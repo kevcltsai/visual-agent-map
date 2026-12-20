@@ -2975,6 +2975,71 @@ test('W trial (live v6 〈土壤〉): the reasons a trial chapter had survive to
   assert.match(problems, /writing call failed/, problems); assert.match(problems, /WRONGDATE/, problems); assert.doesNotMatch(problems, /shorter than/, problems);
 });
 
+test('fix round without chapter text (live 2026-12-20 咖啡): the chapter keeps its text, the issue says the fix failed (fix_no_body), not that the chapter has no text, and keeps the open reasons', async () => {
+  const seen = [];
+  const r = await lenRig({ trial: true, planReview: true, script: { ...factCard, proof: async request => verdictOf(request, 'unmet', 'WRONGDATE') } });
+  const id = r.nodes[1].id;
+  const write = lengthAuthor(r, seen, 10, 10);
+  r.script.author = async input => {
+    if (input.nodeId === id && input.requirements !== undefined) {
+      seen.push([input.nodeId, input.instruction]);
+      await input.admission.reserve();
+      const out = await r.repo.updateNoteGuarded(input.path, { detail: '### 來源\n\n- [S](https://s.example/a)' }, { authorize: input.authorize, finalize: input.finalize });
+      return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' };
+    }
+    return write(input);
+  };
+  await r.runs.start(r.mapPath); await idle(r);
+  await r.runs.startTrial(r.mapPath); await idle(r);
+  await confirmDone(r.runs, r.mapPath);
+  const note = await r.note(1);
+  assert.ok(note.detail.trim().length > 0 && !note.detail.includes('s.example'), 'the old chapter text stays');
+  assert.match(note.pipelineIssue, /^write failed: fix_no_body \+ /);
+  assert.match(note.pipelineIssue, /P1/, 'the reasons the chapter still has are kept');
+  const { needsReviewMustReasonOf } = S.load('core/book-pipeline/open-issues.ts');
+  assert.notEqual(needsReviewMustReasonOf(note.pipelineIssue), 'no_text', 'the open-issues page does not say the chapter has no text');
+  const problems = (await boxReasons(r, 1)).map(p => p.text).join(' / ');
+  assert.doesNotMatch(problems, /didn't write|no body|沒寫出正文/i, problems);
+  assert.match(problems, /WRONGDATE/, problems);
+  // The owner's own rerun of that chapter (after an automatic fix) brings no text either: it is a rewrite, not an automatic fix.
+  r.script.author = async input => {
+    seen.push([input.nodeId, input.instruction]);
+    await input.admission.reserve();
+    const out = await r.repo.updateNoteGuarded(input.path, { detail: '### 來源\n\n- [S](https://s.example/a)' }, { authorize: input.authorize, finalize: input.finalize });
+    return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' };
+  };
+  await r.runs.rerunCard(r.mapPath, id); while (r.runs.isRunning(r.mapPath)) await tick(); await settle();
+  const after = await r.note(1);
+  assert.equal(after.detail, note.detail, 'the chapter keeps its text');
+  assert.match(after.pipelineIssue, /^write failed: rewrite_no_body\b/, after.pipelineIssue);
+  assert.equal(needsReviewMustReasonOf(after.pipelineIssue), 'rewrite_kept_text');
+  const ui = S.load('experiences/visual-map/book-pipeline-ui.ts');
+  const line = ui.bookIssueText(after.pipelineIssue);
+  assert.doesNotMatch(line, /automatic fix|didn't write|no text at all|自動修正|沒寫出正文|沒有正文/i, line);
+  assert.match(line, /earlier text is still there|原本的內容還在/, line);
+});
+
+test('a rerun of a written chapter that brings no text back says the rewrite got no text and the old text stays (rewrite_no_body); text from before the book (research) stays no_body', async () => {
+  const r = await rig();
+  await finish(r);
+  const before = await r.note(1);
+  assert.ok(before.detail.trim(), 'chapter 1 was written');
+  r.script.author = async input => {
+    await input.admission.reserve();
+    const out = await r.repo.updateNoteGuarded(input.path, { detail: '### 來源\n\n- [S](https://s.example/a)' }, { authorize: input.authorize, finalize: input.finalize });
+    return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' };
+  };
+  await rerun(r, 1);
+  const note = await r.note(1);
+  assert.equal(note.detail, before.detail, 'the written chapter stays');
+  assert.match(note.pipelineIssue, /^write failed: rewrite_no_body\b/, note.pipelineIssue);
+  // A card whose Detail is research from before the book (never written by the program): its text is not a kept chapter.
+  await r.repo.updateNote(r.nodes[2].path, { detail: 'RESEARCH NOTES from before the book.' });
+  await r.runs.rerunCard(r.mapPath, r.nodes[2].id, { overwrite: { operation: 'op-r', fingerprint: integrityFpRaw(r.raw(2)) } });
+  while (r.runs.isRunning(r.mapPath)) await tick(); await settle();
+  assert.equal((await r.note(2)).pipelineIssue, 'write failed: no_body');
+});
+
 // The expansion of a too-short chapter: the one redo sees the chapter and returns change blocks; the program puts them in.
 const DRAFT = ['## 開場', '', '開場段落。', '', '### 土壤', '', '土壤段落。', '', '### 小結', '', '結尾一句，帶到下一章。'].join('\n');
 const expandAuthor = (r, seen, answer) => async input => {
@@ -5852,12 +5917,49 @@ test('fix again: chapters that failed their check (no AI proofread problem at al
   assert.equal(open, 0, 'no AI proofread problem is open');
   const plan = fixAgainPlan(await r.state(), 2, 2);
   assert.deepEqual([plan.items, plan.retry, plan.calls], [0, 2, 20]);
-  const before = r.stat.author.slice(); st.fail = false;
+  // The owner's plan (applied through the chief editor) is in the card's Prompt: "fix again" keeps it and only writes and checks again.
+  await r.repo.updateNoteRawGuarded(r.nodes[1].path, c => c.replace(/(本章會講|This chapter covers)[:：][^\n]*/, m => `${m} OWNER-PLAN`), {});
+  const promptBefore = (await r.note(1)).prompt;
+  assert.match(promptBefore, /OWNER-PLAN/);
+  const before = r.stat.author.slice(); const plansBefore = r.stat.plan.length; st.fail = false;
   await r.runs.fixAgain(r.mapPath); await settleRuns(r);
   const added = r.stat.author.slice(before.length);
   assert.deepEqual([...new Set(added)].sort(), [r.nodes[1].id, r.nodes[2].id].sort(), 'only the failed chapters are written again');
+  assert.deepEqual(r.stat.plan.slice(plansBefore), [], 'fix again does not plan the chapters again');
+  assert.equal((await r.note(1)).prompt, promptBefore, "the chapter's plan stays as it was");
   assert.equal(stageOf(r.raw(1)), 'checked'); assert.equal(stageOf(r.raw(2)), 'checked');
   assert.equal((await r.state()).phase, 'done');
+});
+
+test('fix again: a kept plan whose first writing attempt fails for a moment is written on the next attempt, not given up after one failure (PR 602 review)', async () => {
+  const bad = new Set(); const st = { fail: true, once: new Set() };
+  const r = await aiRig({ author: async (input, n) => {
+    if (bad.has(input.nodeId) && st.fail) throw new Error('boom');
+    if (st.once.has(input.nodeId)) { st.once.delete(input.nodeId); throw new Error('provider timeout'); }
+    await input.admission.reserve(); const note = await r.repo.readNote(input.path); await r.repo.updateNoteGuarded(input.path, { detail: bodyOf(note.title) }, { authorize: input.authorize, finalize: input.finalize }); return { outcome: 'written' };
+  } });
+  bad.add(r.nodes[1].id);
+  await finishAi(r);
+  assert.equal(stageOf(r.raw(1)), 'needs-review');
+  const before = r.stat.author.length; const plansBefore = r.stat.plan.length;
+  st.fail = false; st.once.add(r.nodes[1].id);
+  await r.runs.fixAgain(r.mapPath); await settleRuns(r);
+  assert.deepEqual(r.stat.plan.slice(plansBefore), [], 'the plan is kept');
+  assert.equal(r.stat.author.length - before, 2, 'the failed attempt and the one that worked');
+  assert.equal(stageOf(r.raw(1)), 'checked', 'the chapter is written, not given up');
+  assert.equal((await r.state()).phase, 'done');
+});
+
+test('fix again steps: a planned chapter is only written and checked again; a failed or missing plan is planned first', () => {
+  const { fixAgainSteps } = S.load('experiences/visual-map/book-fix-again-retry.ts');
+  const card = (prompt, issue) => ({ prompt, fields: { pipelineIssue: issue } });
+  assert.deepEqual([...fixAgainSteps(card('本章會講：先用牧羊人傳說，再講葉門史料', 'write failed: fix_no_body + proof unmet: P1'))], ['write', 'proof']);
+  assert.deepEqual([...fixAgainSteps(card('本章會講：x', 'plan failed: invalid_reply'))], ['plan', 'write', 'proof']);
+  assert.deepEqual([...fixAgainSteps(card('', 'proof unmet: P1'))], ['plan', 'write', 'proof']);
+  assert.deepEqual([...fixAgainSteps(undefined)], ['plan', 'write', 'proof']);
+  // A plan is a plan without its "covers" line too (the owner may have taken it out): its checklist or headings keep it.
+  assert.deepEqual([...fixAgainSteps(card('內容標題：傳說 · 史料\n驗收清單：\n- C1 [事實型] 葉門', 'proof unmet: P1'))], ['write', 'proof']);
+  assert.deepEqual([...fixAgainSteps(card('隨手寫的提示', 'proof unmet: P1'))], ['plan', 'write', 'proof']);
 });
 
 test('P1 fix again: the only fixable chapter was changed by the reader (key differs): refused "nothing" with no call, no write, no limit change, the saved state untouched (R1 finding 3)', async () => {

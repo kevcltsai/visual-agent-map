@@ -256,7 +256,6 @@ interface PendingRename {
 }
 /** The plugin's public repository page (the README's address): the contact part of the Wikimedia User-Agent. */
 const PUBLIC_REPO_URL = "https://github.com/kevcltsai/visual-agent-map";
-
 /** One transport for every picture look: Node https, no automatic redirect, no private address (see picture-transport.ts). */
 const pictureFetch = createPictureFetch({ userAgent: `VisualAgentMap-Obsidian-plugin (${PUBLIC_REPO_URL})` });
 
@@ -1028,6 +1027,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       vamVersion: this.manifest.version || "0.0.0",
       language: this.settings.language,
       internalFolders: [this.settings.workspaceFolder, this.settings.mindMapsFolder, this.noteStyles.folder()],
+      fetchWebImage: pictureFetch,
       ...(saveOnly
         ? { saveOnly: true, layout: "ebook" as const }
         : {

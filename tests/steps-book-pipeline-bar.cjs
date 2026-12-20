@@ -16,7 +16,7 @@ export * from "./experiences/visual-map/book-pipeline-ui";
 export { BookReviewMemory, runTrackedRerun } from "./experiences/visual-map/book-pipeline-review";
 export { BookPipelineRuns, BookPipelineRunError } from "./experiences/visual-map/book-pipeline-run";
 export { VisualAgentMapView } from "./experiences/visual-map/view";
-export { setUiLanguage } from "./i18n";
+export { setUiLanguage, t } from "./i18n";
 export { shortHash } from "./core/book-pipeline/image-slots";
 export { bookStructure } from "./core/book-pipeline/structure";
 export { BookStructurePanel } from "./experiences/visual-map/book-structure-panel";
@@ -313,11 +313,11 @@ test('right-click: the rerun item and its disabled sub line show at gate 2 and d
   const h = await viewRig();
   const node = h.view.map.nodes[1];
   h.progress(h.prog('gate1'));
-  assert.ok(h.menu(node).every(i => i.title !== '重寫這一章'), 'no rerun item at gate 1');
+  assert.ok(h.menu(node).every(i => i.title !== '重寫這一篇'), 'no rerun item at gate 1');
   for (const phase of ['gate2', 'done']) {
     h.progress(h.prog(phase));
     const items = h.menu(node);
-    const at = items.findIndex(i => i.title === '重寫這一章');
+    const at = items.findIndex(i => i.title === '重寫這一篇');
     assert.ok(at >= 0, phase);
     assert.equal(items[at].disabled, false);
     // The second line is a note (never the permanent grey "disabled" line it was): it describes the rerun while it can be used.
@@ -325,7 +325,7 @@ test('right-click: the rerun item and its disabled sub line show at gate 2 and d
     assert.notEqual(items[at + 1].disabled, true);
   }
   // When it cannot be used the second line says why.
-  const why = progressOver => { h.progress(h.prog('gate2', progressOver)); const items = h.menu(node); const at = items.findIndex(i => i.title === '重寫這一章'); return { disabled: items[at].disabled, line: items[at + 1].title }; };
+  const why = progressOver => { h.progress(h.prog('gate2', progressOver)); const items = h.menu(node); const at = items.findIndex(i => i.title === '重寫這一篇'); return { disabled: items[at].disabled, line: items[at + 1].title }; };
   assert.deepEqual(why({ active: true }), { disabled: true, line: '圖文書正在執行，等它結束後再重跑' });
   assert.deepEqual(why({ busyCards: [node.id] }), { disabled: true, line: '這一張正在重跑' });
   assert.deepEqual(why({ rerun: { nodeId: node.id, startedAt: 1 } }), { disabled: true, line: '這一張正在重跑' });
@@ -334,11 +334,11 @@ test('right-click: the rerun item and its disabled sub line show at gate 2 and d
   assert.deepEqual(why({}), { disabled: true, line: '對話進行中，等它結束後再重跑' });
   h.view.chatChainRunner = null;
   h.progress(h.prog('writing'));
-  assert.equal(h.menu(node).some(i => i.title === '重寫這一章'), false, 'not while planning or writing');
+  assert.equal(h.menu(node).some(i => i.title === '重寫這一篇'), false, 'not while planning or writing');
   h.progress(h.prog('gate2'));
   let reread = 0;
   h.view.bookBar.rereadBookCard = async () => { reread++; };
-  h.menu(node).find(i => i.title === '重寫這一章').click();
+  h.menu(node).find(i => i.title === '重寫這一篇').click();
   await settle();
   assert.deepEqual(h.calls, [['rerun', MAP, node.id]]);
   assert.equal(reread, 1);
@@ -351,7 +351,7 @@ test('right-click rerun through the view: "same result" lands on the review memo
   h.view.bookBar.rereadBookCard = async () => {};
     let next = { unchanged: true };
   h.plugin.rerunBookCard = async () => next;
-  const click = async () => { h.menu(node).find(i => i.title === '重寫這一章').click(); await settle(); };
+  const click = async () => { h.menu(node).find(i => i.title === '重寫這一篇').click(); await settle(); };
   await click();
   assert.ok(h.view.chapterReview.memory.unchanged.has(node.id), 'the same result is remembered');
   next = { unchanged: false };
@@ -548,7 +548,7 @@ test('P8c bar: the plan review has two buttons (go and stop) and one hint line; 
   const hint = one(bar, 'vam-book-plan-hint');
   assert.equal(hint.children.length, 1);
   assert.equal(hint.children[0].tag, 'b');
-  assert.equal(hint.children[0].text, '想改就直接跟左邊的總編輯說。');
+  assert.equal(hint.children[0].text, '想改就直接在 AI 對話裡跟總編輯說。');
   assert.equal(texts(bar).filter(x => x.includes('都企劃好了')).length, 0, 'no counts sentence');
   // The approved mockup keeps the track at the plan review: only plan lights are lit, so it has the plan colour only.
   const planTrack = one(bar, 'vam-book-track');
@@ -974,7 +974,7 @@ const settingsBundle = loadSource(`
 export { BookSettingsViewModal } from "./experiences/visual-map/book-pipeline-start-modal";
 export { effectiveSettings } from "./core/book-pipeline/settings";
 export { parseBookPlanDecisions } from "./core/book-pipeline/plan-text";
-export { setUiLanguage } from "./i18n";
+export { setUiLanguage, t } from "./i18n";
 `, { obsidian: { ...S.obsidian, Modal: dom.makeModal(), Notice: dom.makeNotice([]) } }, { createFragment: dom.createFragment });
 const settingsData = (over = {}) => ({ v: 1, runId: 'r', phase: 'writing', status: 'running', order: ['a', 'b', 'c'], budget: { used: 1, limit: 300 }, revision: 1, startedAt: 'x', phaseStartedAt: 'x', ...over });
 const drawSettings = (state, actions) => { const bar = dom.element('div'); bundle.renderBookBar(bar, state, { stop() {}, resume() {}, addBudget() {}, confirmGate1() {}, ...actions }); return bar; };
@@ -1199,6 +1199,37 @@ test('length block: the line carries the numbers of lengthSummary, the preface i
   setUiLanguage('zh-TW');
 });
 
+test('structure list beside the length block: undoing the rename of a merge does not say every change is undone while the merge stands; the list points to the length block', () => {
+  setUiLanguage('zh-TW');
+  const { data, state, control, draw } = lengthCase();
+  const d = data();
+  const rename = { id: 'o4', op: { id: 'o4', kind: 'rename', card: 'a', title: 'Alpha and Delta', reason: 'merged' }, before: { parent: 'r', title: 'Alpha' } };
+  d.structureEdit = { ...d.structureEdit, applied: [...d.structureEdit.applied, rename], undone: ['o3', 'o4'] };
+  const st = state(d);
+  assert.equal(st.structureEdit.active, 0, 'the rename is undone');
+  assert.equal(st.structureEdit.elsewhere, 2, 'the remove and the merge still stand, listed in the length block');
+  const bar = draw(st, { length: control(), undoStructure() {}, structureFold: { expanded: false, toggle() {} } });
+  const head = one(bar, 'vam-book-structure-sum').text;
+  assert.notEqual(head, '結構調整都已還原 ·');
+  assert.equal(head, '這裡列的調整都已還原 ·');
+  assert.equal(one(bar, 'vam-book-structure-elsewhere').text, '另有 2 處合併或沒放進書的調整還在，列在上方「這本書的長度」，按「看明細 ▸」可以逐項還原。');
+  // with nothing left elsewhere the head says all is undone, and no pointer line
+  const back = data();
+  back.structureEdit = { ...back.structureEdit, applied: [...back.structureEdit.applied, rename], undone: ['o1', 'o2', 'o3', 'o4'] };
+  const bar2 = draw(state(back), { length: control(), undoStructure() {} });
+  assert.equal(one(bar2, 'vam-book-structure-sum').text, '結構調整都已還原 ·');
+  assert.equal(all(bar2, 'vam-book-structure-elsewhere').length, 0);
+  setUiLanguage('en');
+  assert.equal(one(draw(state(d), { length: control() }), 'vam-book-structure-elsewhere').text, '2 more changes (merged or left-out chapters) still stand. They are listed under “Length of this book” above; open “Details ▸” to undo them one by one.');
+  setUiLanguage('zh-TW');
+});
+
+test('chat line after a structure change does not send the owner to a list that may not hold the change', () => {
+  setUiLanguage('zh-TW');
+  assert.ok(!bundle.t('ui.map_chat_line_book_struct_none').includes('結構清單'));
+  assert.ok(!bundle.t('ui.map_chat_line_book_struct_0_1').includes('結構清單'));
+});
+
 test('length block: put back calls the undo with that op id; a chapter says how many sections come back; busy and refused states', () => {
   setUiLanguage('zh-TW');
   const { data, state, control, draw } = lengthCase();
@@ -1268,4 +1299,32 @@ test('length block: the archive wording only for a run whose structureEdit.archi
   assert.equal(text(remove(undefined)).includes('封存'), false, 'a run without archived: stays on the map');
   assert.equal(text(remove({ other: 'Archive/Other.md' })).includes('移到封存'), false, 'archived holds another card only');
   assert.ok(text(remove(undefined)).includes('留在心智圖上'));
+});
+
+test('book words say what the program does (Sophia trial 2026-12-20): no promise the behaviour breaks, in all three languages', () => {
+  const read = (lang, key, ...args) => { setUiLanguage(lang); return bundle.t(key, ...args); };
+  for (const lang of ['zh-TW', 'zh-CN', 'en']) {
+    // An empty whole-book field is decided by the plan, not filled from the grey example.
+    assert.doesNotMatch(read(lang, 'ui.book_start_settings'), /不填就用它|leave a field empty to use it/, lang);
+    // The per-chapter ceiling sits in the whole-book settings: there is no "Advanced settings" block.
+    assert.doesNotMatch(read(lang, 'ui.book_start_length_smaller'), /進階設定|高级设置|Advanced settings/, lang);
+    // Inside words and the retired engine: plain words.
+    assert.doesNotMatch(read(lang, 'ui.book_kind_illustrated_desc'), /跟現在一樣|跟现在一样|Same as before/, lang);
+    assert.doesNotMatch(read(lang, 'ui.book_v2_notice'), /新版|newer engine/, lang);
+    // The plan title does not name a button the bar may not have.
+    assert.doesNotMatch(read(lang, 'ui.book_plan_title_book'), /方向對|方向对|Direction is right/, lang);
+    // The chat may be folded away: the hint does not say where it is.
+    assert.doesNotMatch(read(lang, 'ui.book_bar_plan_hint'), /左邊|左边|on the left/, lang);
+    // The must list is drawn above the sentence.
+    assert.doesNotMatch(read(lang, 'ui.book_say_unfinished_sub'), /下面|下方|below/, lang);
+    // The percentage counts steps: "100%" beside "not finished yet" must not read as a finished book.
+    assert.match(read(lang, 'ui.book_foot_0', 100), /流程|steps/, lang);
+    // Removing the book keeps the book's text on the cards, not the research they had; other book sections stay.
+    for (const key of ['ui.book_remove_body', 'ui.book_abandon_body', 'ui.book_abandoned'])
+      assert.doesNotMatch(read(lang, key), /全部保留|只拿掉了圖文書的提示框|只去掉了图文书的提示框|only the picture-book hint boxes were removed/, `${lang} ${key}`);
+    assert.match(read(lang, 'ui.book_remove_body'), /備份|备份|backups/, lang);
+    // One name for the rerun button.
+    assert.equal(read(lang, 'ui.book_panel_rerun_card'), read(lang, 'ui.book_note_attention_rerun'), lang);
+  }
+  setUiLanguage('zh-TW');
 });

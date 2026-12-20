@@ -9,7 +9,6 @@
  * author runs; Stop aborts every call (a provider that ignores abort cannot hang it); after dispose nothing is written, not even
  * the map file. Only ids, counts and codes are logged.
  */
-import { NOTE_READS, mapPool } from "../../core/map-pool";
 import {
   aiProofBody,
   aiProofKey,
@@ -39,7 +38,6 @@ import {
   unsafeBody
 } from "../../core/book-pipeline/body-safety";
 import { formatPipelineLog } from "../../core/book-pipeline/log";
-import { dedupeFigures } from "../../core/book-pipeline/refind-slot";
 import { composeOpenIssuesNote } from "../../core/book-pipeline/open-issues";
 import {
   PipelineStore,
@@ -90,6 +88,9 @@ import {
   type PipelineAction,
   type StepToken
 } from "../../core/book-pipeline/machine";
+import { clearDraft } from "../../core/book-pipeline/draft";
+import { draftResume } from "./book-draft-resume";
+import { atlasOrderAgain, carriedDetail } from "./book-authored-tidy";
 import {
   MAX_STEP_ATTEMPTS,
   attemptsOf,
@@ -106,17 +107,12 @@ import {
 } from "../../core/book-pipeline/model";
 import { findNotes } from "../../core/book-pipeline/book-notes";
 import {
-  appendResearchNote,
-  carryWorkLog,
   neutralizeDetail,
   quoteAll,
-  hidePipelineLog,
   extractProofRecords,
-  carryImageSection,
   dropPlaceholderSections,
   removeBookPlanCallout,
   normalizeWorkRecords,
-  workLogLines,
   chapterBody,
   detailBlockOf,
   dropProcessNotes,
@@ -157,7 +153,7 @@ import {
 } from "../../core/book-pipeline/length-plan";
 import type { MapDocument } from "../../map-model";
 import type { NotePatch } from "../../repository";
-import { markerPlaceLines, type ImageSlot, type SlotDiagram } from "../../core/book-pipeline/image-slots";
+import { type ImageSlot } from "../../core/book-pipeline/image-slots";
 import { untilAborted } from "../../core/abort";
 import {
   avoidSourcesInstruction,
@@ -191,7 +187,15 @@ import { type AtlasReservation, ChapterPictures, shortAtlasCard } from "./book-c
 import { PROBE_PARALLEL, PROBE_PER_CHAPTER, bookStepBase } from "./book-picture-search";
 import { composeChapterFigures } from "./book-figure-compose";
 import { previewWithoutAuto } from "./book-preview-auto";
-import { bookRoundAllLocked, failedChapterIds, fixAgainCalls, redoFailedChapters } from "./book-fix-again-retry";
+import {
+  bookRoundAllLocked,
+  failedChapterIds,
+  fixAgainCalls,
+  fixAgainStepsOf,
+  redoFailedChapters
+} from "./book-fix-again-retry";
+import { noBodyReason } from "./book-no-body";
+import { authorChapters, proofChapters } from "./book-chapter-lines";
 
 import {
   stepCounts,
@@ -419,11 +423,6 @@ import { ProofStep } from "./proof-step";
 
 const STEP_OF = { card_plan: "plan", card_write: "write", card_proof: "proof" } as const;
 const ACTION_OF = { plan: "card_plan", write: "card_write", proof: "card_proof" } as const;
-/** How many characters of one chapter's covers line the proofread gets (15 chapters stay a few thousand characters). */
-const PROOF_COVERS_MAX = 160;
-const singleLineText = (value: string, max: number): string =>
-  Array.from(value.replace(/\s+/g, " ").trim()).slice(0, max).join("");
-
 const isHttps = (url: string): boolean => /^https:\/\//i.test(url);
 
 export { LOOKS_PER_CHAPTER, PROBE_PARALLEL, PROBE_PER_CHAPTER };
@@ -570,7 +569,7 @@ export class BookPipelineRuns {
       authorize: (drive, token) => this.authorize(drive, token),
       lengthOf: (drive, nodeId, body) => this.lengthOf(drive, nodeId, body),
       plannedSlots: (prompt, always) => this.plannedSlots(prompt, always),
-      proofChapters: (drive, nodeId, card) => this.proofChapters(drive, nodeId, card),
+      proofChapters: (drive, nodeId, card) => proofChapters(drive, nodeId, card, path => this.ports.readCard(path)),
       stillOnMap: (drive, nodeId) => this.stillOnMap(drive, nodeId),
       setStage: (...args) => this.writes.setStage(...args),
       ensureBackup: (...args) => this.writes.ensureBackup(...args),
@@ -1259,7 +1258,7 @@ export class BookPipelineRuns {
             }
           }
           await redoFailedChapters(retryIds, drive, () => Date.parse(this.ports.now()), live, {
-            run: id => this.runCardJob(drive, id, ["plan", "write", "proof"]),
+            run: async id => this.runCardJob(drive, id, await fixAgainStepsOf(drive, id, this.ports, this.writes)),
             proof: id => this.proofAfterRerun(drive, id),
             finished
           });
@@ -2102,6 +2101,7 @@ export class BookPipelineRuns {
           return "dropped";
         }
         await outcome.after?.();
+        if (action.type === "card_write" && nodeId) await drive.store.commit(state => clearDraft(state, nodeId));
         if (action.type === "card_plan") await this.neighbourPlans.refreshSkippedPlans(drive, nodeId);
         this.progress.recordDuration(drive, kind, nodeId, Date.parse(this.ports.now()), drive.store.state.phase);
         await report("ok");
@@ -2132,6 +2132,8 @@ export class BookPipelineRuns {
           return "dropped";
         }
         drive.reasons.set(key, outcome.reason);
+        // A failed write starts over next time, as it always did: only a cut-off one goes on from its draft.
+        if (action.type === "card_write" && nodeId) await drive.store.commit(state => clearDraft(state, nodeId));
         if (failed.needsReview || outcome.forceReview) settleReserved(true);
         if (nodeId && kind !== "global" && (failed.needsReview || outcome.forceReview))
           await this.writes.markReview(drive, nodeId, kind, outcome.reason);
@@ -2769,14 +2771,21 @@ export class BookPipelineRuns {
       if ("outcome" in made) return made.outcome;
       atlas = made.atlas;
     } else drive.pictures.claims.releaseReservation(nodeId);
-    if (!expanding && !atlas && slots && this.ports.findImages) drive.pictures.startSearch(nodeId, info.path, slots);
+    // A write cut off after its draft was saved goes on from there (see draftResume); a redo, an expansion and an atlas chapter write afresh.
+    const draft = draftResume(this.ports, drive, token, card, info.path, expanding || !!atlas, pictureStep.attempt);
+    const resumed = draft.resumed;
+    // A chapter whose pictures are already in (a resumed, filled draft) needs no search.
+    if (!expanding && !atlas && slots && this.ports.findImages && !draft.filled)
+      drive.pictures.startSearch(nodeId, info.path, slots);
     const leafKind = leafKindOf(drive, nodeId);
     // A figure book's author, its length check and its in-place redo hold the whole ceiling (a chapter that kept draft sections is a complete draft); only the compose step holds the share.
     const lengthSetting = this.lengthSettingOf(drive, nodeId, ownerSettings.length, page, undefined, true);
     const composedLength = this.lengthSettingOf(drive, nodeId, ownerSettings.length, page);
     const settings = { ...ownerSettings, ...(lengthSetting ? { length: lengthSetting } : {}) } as BookSettings;
     // A first write sees the whole plan (every chapter is planned before any is written); an in-place expansion does not.
-    const chapters = expanding ? undefined : await this.authorChapters(drive, nodeId, card);
+    const chapters = expanding
+      ? undefined
+      : await authorChapters(drive, nodeId, card, path => this.ports.readCard(path));
     const oldBody = chapterBody(card.detail);
     // A chapter over its ceiling is asked to be shorter in this redo (the ceiling itself holds, not the 1.2x of the first verdict); a short one never is.
     const now = expanding ? lengthReason(settings.length, lengthBody(oldBody, leafKind), undefined, true) : undefined;
@@ -3013,92 +3022,79 @@ export class BookPipelineRuns {
           ms: 0
         })
       );
-    const done = await callAuthor();
-    logMerge(done.outcome);
-    if (changedByHand) return { kind: "failed", reason: "hand_edited", forceReview: true };
-    if (unsafe) {
-      logRefused();
-      return { kind: "failed", reason: "unsafe_body", forceReview: true };
+    if (!resumed) {
+      const done = await callAuthor();
+      logMerge(done.outcome);
+      if (changedByHand) return { kind: "failed", reason: "hand_edited", forceReview: true };
+      if (unsafe) {
+        logRefused();
+        return { kind: "failed", reason: "unsafe_body", forceReview: true };
+      }
+      if (noEdits) return { kind: "failed", reason: "fix_no_edits", forceReview: true };
+      if (done.outcome === "budget-exhausted") return { kind: "budget" };
+      if (done.outcome === "cancelled") return { kind: "cancelled" };
+      if (lostText) return { kind: "failed", reason: "fix_lost_text", forceReview: true };
+      if (emptyBody) return { kind: "failed", reason: noBodyReason(drive, nodeId, card.raw, oldBody, expanding) };
+      if (done.outcome === "failed") return { kind: "failed", reason: done.reason };
+      if (done.outcome === "discarded") return { kind: "failed", reason: "discarded" };
     }
-    if (noEdits) return { kind: "failed", reason: "fix_no_edits", forceReview: true };
-    if (done.outcome === "budget-exhausted") return { kind: "budget" };
-    if (done.outcome === "cancelled") return { kind: "cancelled" };
-    if (lostText) return { kind: "failed", reason: "fix_lost_text", forceReview: true };
-    if (emptyBody) return { kind: "failed", reason: "no_body" };
-    if (done.outcome === "failed") return { kind: "failed", reason: done.reason };
-    if (done.outcome === "discarded") return { kind: "failed", reason: "discarded" };
     drive.authorModels.set(nodeId, drive.config.authorModel);
     // What is saved holds only standard https pictures. The program (not the model) probes them; a failed one becomes a plain "no picture" line.
     const path = await this.stillOnMap(drive, nodeId);
     if (!path) return { kind: "failed", reason: "card_removed" };
-    let written = await this.ports.readCard(path);
-    // An atlas chapter's markers must stand in the arranged order: a wrong order is asked again (the reservation stays); on the last try it is kept and logged, and the proof shows the notice.
-    if (atlas && !atlas.plain) {
-      // Where each picture will stand (a marker inside a paragraph puts its picture after that paragraph; pictures of one paragraph go in slot order).
-      const lines = [...markerPlaceLines(written.detail, atlas.slots)].sort((a, b) => a[0] - b[0]).map(one => one[1]);
-      if (lines.some((at, i) => i > 0 && at < lines[i - 1])) {
-        const tries = attemptsOf(drive.store.state, nodeId).write;
-        this.ports.log(
-          formatPipelineLog({
-            event: "atlas_order",
-            runId: token.runId,
-            card: nodeId,
-            step: "write",
-            attempt: tries,
-            result: tries < MAX_STEP_ATTEMPTS ? "again" : "accepted",
-            ms: 0
-          })
+    if (!resumed) {
+      let written = await this.ports.readCard(path);
+      // An atlas chapter's markers out of the arranged order are asked again (see atlasOrderAgain).
+      if (
+        atlas &&
+        !atlas.plain &&
+        atlasOrderAgain(line => this.ports.log(line), drive, token.runId, nodeId, written.detail, atlas)
+      )
+        return { kind: "failed", reason: "atlas_order" };
+      // The card's earlier work records and picture section come back after a whole-Detail rewrite (see carriedDetail).
+      const carried = carriedDetail(card.detail, written.detail, slots !== undefined, drive.backupPaths.get(nodeId));
+      if (carried !== written.detail) {
+        const outcome = await this.ports.updateNoteGuarded(
+          path,
+          { detail: programStamp(written.detail, carried) },
+          { expectedContent: written.raw, authorize }
         );
-        if (tries < MAX_STEP_ATTEMPTS) return { kind: "failed", reason: "atlas_order" };
+        if (outcome === "discarded") return { kind: "failed", reason: "discarded" };
+        written = await this.ports.readCard(path);
       }
-    }
-    // A rewrite that replaced the whole Detail drops the work records and the picture section: the card's earlier log lines, its latest proof record
-    // (its lines are in `knownLines` by construction) and its `### 圖像` section come back; the next proof replaces the record.
-    // The write-back's own log section (or an older Research notes section) is turned into the hidden callout first, the card's first write in the new form.
-    // Only the card's own earlier content (never what the author wrote this time) is turned into the hidden form.
-    const earlier = normalizeWorkRecords(card.detail);
-    let carried = carryWorkLog(
-      earlier,
-      hidePipelineLog(written.detail, new Set(workLogLines(earlier)), drive.backupPaths.get(nodeId))
-    );
-    for (const record of extractProofRecords(earlier).slice(-1)) carried = appendResearchNote(carried, record).text;
-    // #12: an old Prompt (no picture plan) keeps the card's picture section; a card with a plan gets its pictures from the slots.
-    if (slots === undefined) carried = carryImageSection(card.detail, carried);
-    // The author's rewrites and the fix/expand passes can leave one picture more than once; each address stays once.
-    carried = dedupeFigures(carried).detail;
-    if (carried !== written.detail) {
-      const outcome = await this.ports.updateNoteGuarded(
-        path,
-        { detail: programStamp(written.detail, carried) },
-        { expectedContent: written.raw, authorize }
-      );
-      if (outcome === "discarded") return { kind: "failed", reason: "discarded" };
-      written = await this.ports.readCard(path);
-    }
-    const replacements = new Map<string, string>();
-    for (const url of bodyImageUrls(written.raw)) {
-      const probed = await untilAborted(signal, this.ports.probeImage(url, signal)).catch((error: unknown) => {
-        if (signal.aborted) throw error;
-        return { ok: false as const, reason: "探測失敗" };
-      });
-      if (!probed.ok) replacements.set(url, noPicture(drive.config.language, probed.reason));
-    }
-    if (replacements.size) {
-      // The cover block (under the title) is not body text: it is lifted out first and put back as it was, so the rebuild below cannot touch it.
-      const cover = trustedCoverBlock(written.raw);
-      const bare = cover === undefined ? written.raw : stripCoverBlock(written.raw);
-      const held = holdProofLines(bare, knownLines);
-      const rebuilt = programStampRaw(bare, held.restore(replaceBodyImages(held.text, replacements)));
-      const cleaned = cover === undefined ? rebuilt : putCoverBlock(rebuilt, cover);
-      const outcome = await this.ports.updateNoteRawGuarded(path, () => cleaned, {
-        expectedContent: written.raw,
-        authorize
-      });
-      if (outcome === "discarded") return { kind: "failed", reason: "discarded" };
+      const replacements = new Map<string, string>();
+      for (const url of bodyImageUrls(written.raw)) {
+        const probed = await untilAborted(signal, this.ports.probeImage(url, signal)).catch((error: unknown) => {
+          if (signal.aborted) throw error;
+          return { ok: false as const, reason: "探測失敗" };
+        });
+        if (!probed.ok) replacements.set(url, noPicture(drive.config.language, probed.reason));
+      }
+      if (replacements.size) {
+        // The cover block (under the title) is not body text: it is lifted out first and put back as it was, so the rebuild below cannot touch it.
+        const cover = trustedCoverBlock(written.raw);
+        const bare = cover === undefined ? written.raw : stripCoverBlock(written.raw);
+        const held = holdProofLines(bare, knownLines);
+        const rebuilt = programStampRaw(bare, held.restore(replaceBodyImages(held.text, replacements)));
+        const cleaned = cover === undefined ? rebuilt : putCoverBlock(rebuilt, cover);
+        const outcome = await this.ports.updateNoteRawGuarded(path, () => cleaned, {
+          expectedContent: written.raw,
+          authorize
+        });
+        if (outcome === "discarded") return { kind: "failed", reason: "discarded" };
+      }
+      if (!expanding) await draft.save("authored");
     }
     // A figure book: the researched draft becomes blocks of one figure and a short text (program-checked), before the fill.
-    let composedFigures: Map<number, SlotDiagram> | undefined;
-    if (!expanding && leafKind === "figures" && slots?.length && this.ports.composeFigures && this.ports.checkFigures) {
+    let composedFigures = draft.figures();
+    if (
+      !draft.composed &&
+      !expanding &&
+      leafKind === "figures" &&
+      slots?.length &&
+      this.ports.composeFigures &&
+      this.ports.checkFigures
+    ) {
       const composed = await composeChapterFigures(
         this.ports,
         (cleaned, allowed) => this.exitCheck(cleaned, allowed),
@@ -3114,6 +3110,8 @@ export class BookPipelineRuns {
       if (changedByHand) return { kind: "failed", reason: "hand_edited", forceReview: true };
       if ("outcome" in composed) return composed.outcome;
       composedFigures = composed.drawn;
+      // A compose that did not run (no figures map) wrote nothing: the draft record stays as it was.
+      if (composedFigures) await draft.save("composed", composedFigures);
     }
     // The author is done: the picture work (search, probes, cover download) runs under its own cap and frees this write's pool place.
     if (!expanding && slots) {
@@ -3126,8 +3124,9 @@ export class BookPipelineRuns {
     drive.sub.set(nodeId, { step: "images", startedAt: Date.parse(this.ports.now()) });
     this.ports.progressed?.(drive.mapPath);
     // An expansion keeps the chapter's pictures and their record: no new search, only a stray marker line goes.
-    const filled =
-      expanding || !slots
+    const filled = draft.filled
+      ? undefined
+      : expanding || !slots
         ? await drive.pictures.settleStrayMarkers(path, authorize)
         : await drive.pictures.fill(
             pictureStep,
@@ -3140,6 +3139,7 @@ export class BookPipelineRuns {
             composedFigures
           );
     if (filled) return filled;
+    if (!expanding && !draft.filled) await draft.save("filled");
     drive.imagesDone.add(nodeId);
     return {
       kind: "ok",
@@ -3179,44 +3179,6 @@ export class BookPipelineRuns {
   /** The independent exit check of an author result (a method so a test can force it to fail). */
   private exitCheck(cleaned: string, allowed: ReadonlySet<string>): boolean {
     return unsafeBody(cleaned, allowed);
-  }
-
-  /** The book's chapters for the author: the proofread's list with this chapter marked (the whole plan, so links and ownership are known). */
-  private async authorChapters(
-    drive: Drive,
-    nodeId: string,
-    card: { title: string; prompt: string }
-  ): Promise<{ title: string; covers: string; entry?: string; current?: boolean }[]> {
-    const ids = effectiveOrder(drive.store.state).filter(id => drive.cards.has(id));
-    const chapters: { title: string; covers: string; entry?: string }[] = await this.proofChapters(
-      drive,
-      nodeId,
-      card,
-      true
-    );
-    return chapters.map((chapter, at) => (ids[at] === nodeId ? { ...chapter, current: true } : chapter));
-  }
-
-  /** The book's chapters in reading order for the proofread: each title and its Prompt's covers line (an unreadable card keeps its title only). */
-  private async proofChapters(
-    drive: Drive,
-    nodeId: string,
-    card: { title: string; prompt: string },
-    withEntry = false
-  ): Promise<{ title: string; covers: string; entry?: string }[]> {
-    const own = drive.cards.get(nodeId);
-    const shown = effectiveOrder(drive.store.state).flatMap(id => drive.cards.get(id) ?? []);
-    return mapPool(shown, NOTE_READS, async info => {
-      const other = info === own ? card : await this.ports.readCard(info.path).catch(() => undefined);
-      const covers = other ? (parseCardPrompt(other.prompt).covers ?? "") : "";
-      const entry =
-        withEntry && other ? singleLineText(parseCardPrompt(other.prompt).entry ?? "", PROOF_COVERS_MAX) : "";
-      return {
-        title: other?.title ?? info.title,
-        covers: singleLineText(covers, PROOF_COVERS_MAX),
-        ...(entry ? { entry } : {})
-      };
-    });
   }
 
   /** The chapter's length reason against the effective `length` setting (read now, so a changed setting counts at once); a setting that cannot be read as one range is logged and not checked. */

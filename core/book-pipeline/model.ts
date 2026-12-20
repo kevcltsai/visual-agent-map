@@ -247,6 +247,23 @@ export interface BookLengthPlan {
 }
 /** A card left out of the book (it stays on the map; `into`: merged into that card). */
 export type BookLeftOut = Record<string, { into?: string }>;
+/**
+ * A chapter's write step that was cut off (a stop, a map change, the budget) after the author's draft was saved: where it got to, so the
+ * next start of the same step goes on from there instead of asking the author again. Valid only while the card's revision, the length round
+ * and the fingerprint of its Prompt and Detail are still the ones written here (a hand edit or any other change means a fresh write).
+ */
+export interface BookDraft {
+  /** The card's revision the step started under ({@link BookPipelineData.revisions}). */
+  revision: number;
+  /** The length round the step started in; absent for a run without a length plan. */
+  lengthRound?: number;
+  /** `hashText` of the card's Prompt and Detail as the program last wrote them in this step. */
+  fingerprint: string;
+  /** authored: the author's draft is saved; composed: a figure book's blocks are saved too; filled: the pictures are in as well. */
+  stage: "authored" | "composed" | "filled";
+  /** With `composed`: the figures the compose step drew, by slot (the picture fill needs them). */
+  figures?: { slot: number; title: string; mermaid: string; fence?: "vam-figure" }[];
+}
 
 /** Map.md `bookPipeline`. `attempts.global` is the whole-book plan's count; every other key is a node id. */
 export interface BookPipelineData {
@@ -292,6 +309,8 @@ export interface BookPipelineData {
   planEditAttempts?: number;
   /** The chief editor's opening words to the author, written by that pass; shown once in the chat at the plan review. Cleared with {@link BookPipelineData.planEdited}. Absent = none. */
   planOpening?: string;
+  /** Per chapter, where a cut-off write step got to (see {@link BookDraft}). Absent = none; an unreadable one is dropped on read (the chapter is written again). */
+  drafted?: Record<string, BookDraft>;
   /** The length plan (reading time first). Absent = an older run: the per-chapter length range and 3-6 points. */
   lengthPlan?: BookLengthPlan;
   /** The kind of book, copied from the root's `book-kind` at start (never changed during a run). Absent = illustrated (today's order); any unknown value reads as illustrated (see `bookKindOf`). */
@@ -692,6 +711,29 @@ function problem(raw: unknown): string | undefined {
   return undefined;
 }
 
+function draftedShape(value: unknown): value is Record<string, BookDraft> {
+  if (!isObject(value)) return false;
+  return Object.values(value).every(
+    entry =>
+      isObject(entry) &&
+      isCount(entry.revision) &&
+      (entry.lengthRound === undefined || isCount(entry.lengthRound)) &&
+      typeof entry.fingerprint === "string" &&
+      /^[0-9a-f]{8,64}$/.test(entry.fingerprint) &&
+      (entry.stage === "authored" || entry.stage === "composed" || entry.stage === "filled") &&
+      (entry.figures === undefined ||
+        (Array.isArray(entry.figures) &&
+          entry.figures.every(
+            (figure: unknown) =>
+              isObject(figure) &&
+              isCount(figure.slot) &&
+              typeof figure.title === "string" &&
+              typeof figure.mermaid === "string" &&
+              (figure.fence === undefined || figure.fence === "vam-figure")
+          )))
+  );
+}
+
 /** Reads `map.bookPipeline`. A missing key is `absent`; anything that fails validation is `unusable` (and must be kept as saved). */
 export function readBookPipeline(map: { bookPipeline?: unknown }): BookPipelineRead {
   if (map.bookPipeline === undefined) return { kind: "absent" };
@@ -701,6 +743,11 @@ export function readBookPipeline(map: { bookPipeline?: unknown }): BookPipelineR
   // The opening is only words for the chat: a malformed or over-long one is dropped, never a reason to refuse the run.
   if (data.planOpening !== undefined && (typeof data.planOpening !== "string" || data.planOpening.length > 2000)) {
     const { planOpening: _opening, ...rest } = data;
+    data = rest;
+  }
+  // An unreadable draft record is dropped: the chapter is then written again, as before the record existed.
+  if (data.drafted !== undefined && !draftedShape(data.drafted)) {
+    const { drafted: _drafted, ...rest } = data;
     data = rest;
   }
   // Unreadable models are dropped too: the run then gets its models as an older run does (`keepRunModels`).

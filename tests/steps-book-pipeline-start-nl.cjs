@@ -264,7 +264,7 @@ test('length first: the "smaller wins" line shows only while the per-chapter cei
   const modal = card({ settings: {} });
   const line = () => byCls(modal, 'vam-book-start-length-smaller')[0];
   assert.equal(line().text, '');
-  type(modal, '每章最多字數', '不超過 1200 字'); assert.equal(line().text, '進階設定裡的每章最多字數也有填時，兩個限制取比較小的。');
+  type(modal, '每章最多字數', '不超過 1200 字'); assert.equal(line().text, '全書設定裡的「每章最多字數」也有填時，兩個限制取比較小的。');
   type(modal, '每章最多字數', ''); assert.equal(line().text, '');
   modal.close();
 });
@@ -312,7 +312,7 @@ test('book kinds: a radio group "想做哪一種書？" sits above the reader an
 
 test('book kinds: each radio is named by its kind and described by its line (aria-labelledby / aria-describedby point at real elements); the drawing is hidden from assistive technology; the radios are native, so the arrow keys move the choice', () => {
   const modal = card();
-  const expected = [['插圖書', '文字說明，圖片幫忙。跟現在一樣。'], ['圖解書', '圖表和短文一起講，少了一邊就看不懂。'], ['圖集', '一張圖帶出一個想法，最後留一個問題給你。']];
+  const expected = [['插圖書', '文字為主，圖片輔助說明。'], ['圖解書', '圖表和短文一起講，少了一邊就看不懂。'], ['圖集', '一張圖帶出一個想法，最後留一個問題給你。']];
   kinds(modal).forEach((radio, i) => {
     assert.equal(byId(modal, radio.attrs['aria-labelledby']).text, expected[i][0]);
     assert.equal(byId(modal, radio.attrs['aria-describedby']).text, expected[i][1]);

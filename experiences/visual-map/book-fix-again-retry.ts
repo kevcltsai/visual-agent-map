@@ -1,9 +1,11 @@
 import { needsReviewMustReasonOf } from "../../core/book-pipeline/open-issues";
+import { parseCardPoints, parseCardPrompt, parseChecklist } from "../../core/book-pipeline/plan-text";
 import {
   BOOK_RETRY_CHAPTER_CALLS,
   MAX_STEP_ATTEMPTS,
   effectiveOrder,
-  type BookPipelineData
+  type BookPipelineData,
+  type PipelineStep
 } from "../../core/book-pipeline/model";
 import type { Drive, PipelineCard } from "./book-run-types";
 
@@ -22,6 +24,41 @@ export async function failedChapterIds(
   }
   return ids;
 }
+
+/**
+ * The steps "fix again" runs for one chapter. Its plan stays (it may be the owner's, applied through the chief editor): only the text is
+ * written and checked again. A chapter whose planning failed, or whose Prompt holds no chapter plan at all (no "covers" line, headings or
+ * checklist), is planned first. Every planned card (preface, chapter, section) has the same plan lines.
+ */
+export function fixAgainSteps(card: Pick<PipelineCard, "prompt" | "fields"> | undefined): PipelineStep[] {
+  return card && !fixAgainReplans(String(card.fields.pipelineIssue ?? "")) && hasCardPlan(card.prompt)
+    ? ["write", "proof"]
+    : ["plan", "write", "proof"];
+}
+/**
+ * The steps "fix again" runs for the chapter `id`, from its card as it is now (a card that cannot be read is planned first). A kept plan
+ * stands for the planning it skips: the card is set back to "planned" as that planning did, or its old needs-review stage would end the
+ * writing after its first failed attempt (the run reads that stage as its own last failure).
+ */
+export async function fixAgainStepsOf(
+  drive: Drive,
+  id: string,
+  ports: { readCard(path: string): Promise<PipelineCard> },
+  writes: { setStage(drive: Drive, nodeId: string, stage: "planned", issue: null): Promise<void> }
+): Promise<PipelineStep[]> {
+  const path = drive.cards.get(id)?.path;
+  const steps = fixAgainSteps(path ? await ports.readCard(path).catch(() => undefined) : undefined);
+  if (steps[0] === "write" && drive.stages.get(id) === "needs-review")
+    await writes.setStage(drive, id, "planned", null);
+  return steps;
+}
+/** A chapter whose last planning failed is planned again by "fix again" (the confirmation card counts these from the issue alone). */
+export const fixAgainReplans = (issue: string): boolean => /^plan failed/.test(issue.trim());
+/** The Prompt holds a chapter plan: what it covers, its content headings or its checklist. */
+const hasCardPlan = (prompt: string): boolean =>
+  parseCardPrompt(prompt).covers !== undefined ||
+  !!parseCardPoints(prompt)?.length ||
+  parseChecklist(prompt).length > 0;
 
 /** Those chapters go through the card rerun's own steps (plan, write, check, then the AI proofread), one after the other. */
 export async function redoFailedChapters(

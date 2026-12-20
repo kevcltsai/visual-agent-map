@@ -570,3 +570,19 @@ test('only the known calls keep a web model of their own', () => {
   const main = require('node:fs').readFileSync(`${root}/main.ts`, 'utf8');
   assert.equal(main.match(/webModel: .*mediaModelFor\("research", \{ model \}\)/g)?.length, 2, 'both AiCalls of the plugin search on the automatic research model');
 });
+
+test('a stopped call still counts the tokens its runtime reported: the usage store and the run\'s token limit both get them', async () => {
+  const records = []; const spent = [];
+  const runtime = {
+    capabilities: mod.CLAUDE_CAPABILITIES,
+    run: async request => {
+      request.controls.onMilestones({ usage: { inputTokens: 5008, outputTokens: 121 } });
+      const error = new Error('stopped'); error.name = 'AbortError'; throw error;
+    }
+  };
+  const calls = new mod.AiCalls({ runtimeFor: () => runtime, exchanges: () => null, usage: () => ({ record: entry => records.push(entry) }) });
+  await assert.rejects(calls.run(prepared(), options({ admission: { reserve: async () => {}, spend: tokens => spent.push(tokens) } }), raw => raw));
+  assert.deepEqual(spent, [5129]);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].inputTokens, 5008); assert.equal(records[0].outputTokens, 121); assert.equal(records[0].estimated, false);
+});

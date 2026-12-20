@@ -971,3 +971,43 @@ test('Claude gets the page deadline only for a call that sets one', async () => 
   await runtime.runTask('b', 'sonnet', 'low', undefined, { webSearch: true });
   assert.deepEqual(envs.map(env => ({ ...env })), [{ PATH: '/bin', CLAUDE_CODE_WEBFETCH_DEADLINE_MS: '30000' }, { PATH: '/bin' }]);
 });
+
+test('Claude stream-json: a call stopped before its result record still reports what the streamed messages spent; a result record wins', async () => {
+  const { EventEmitter } = require('node:events'); let child;
+  const ev = event => JSON.stringify({ type: 'stream_event', parent_tool_use_id: null, event });
+  const sub = JSON.stringify({ type: 'stream_event', parent_tool_use_id: 'toolu_1', event: { type: 'message_start', message: { usage: { input_tokens: 999, output_tokens: 1 } } } });
+  const lines = [
+    ev({ type: 'message_start', message: { usage: { input_tokens: 3, cache_creation_input_tokens: 2000, cache_read_input_tokens: 500, output_tokens: 1 } } }),
+    ev({ type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 40 } }),
+    ev({ type: 'message_delta', delta: {}, usage: { output_tokens: 120 } }),
+    sub,
+    ev({ type: 'message_start', message: { usage: { input_tokens: 5, cache_read_input_tokens: 2500, output_tokens: 1 } } }),
+    ev({ type: 'message_delta', delta: {}, usage: { output_tokens: 'x' } })
+  ];
+  const spawn = () => {
+    child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
+    child.kill = signal => { if (signal === 'SIGTERM') process.nextTick(() => child.emit('close', null, signal)); return true; };
+    child.stdin = { on() {}, end: (_text, done) => { done?.(); process.nextTick(() => child.stdout.emit('data', Buffer.from(lines.join('\n') + '\n'))); } };
+    return child;
+  };
+  const { ClaudeCodeCliRuntime } = load('ai/runtime/claude-code-cli.ts', { 'node:child_process': { spawn } });
+  const runtime = new ClaudeCodeCliRuntime({ executable: 'claude', cwd: '/plugin', env: {}, spawn });
+  const stop = new AbortController();
+  const milestones = [];
+  const task = runtime.runTask('p', 'opus', 'low', { type: 'object' }, { stream: true, signal: stop.signal, onMilestones: data => milestones.push(JSON.parse(JSON.stringify(data))) });
+  await until(() => child);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  stop.abort();
+  await assert.rejects(task);
+  // Two main-agent messages (the subagent's is not the main agent's): input 3+2000+500 and 5+2500, output 120 (the last count) and 1.
+  assert.deepEqual(milestones.at(-1).usage, { inputTokens: 5008, outputTokens: 121, cacheReadInputTokens: 3000, cacheWriteInputTokens: 2000 });
+
+  const { ClaudeTranscriptFacts } = load('ai/runtime/claude-stream.ts');
+  const facts = new ClaudeTranscriptFacts(true);
+  for (const line of lines.slice(0, 3)) facts.read(JSON.parse(line));
+  facts.read({ type: 'result', usage: { input_tokens: 10, output_tokens: 5 } });
+  assert.deepEqual(JSON.parse(JSON.stringify(facts.milestones().usage)), { inputTokens: 10, outputTokens: 5 }, 'the result record wins');
+  const none = new ClaudeTranscriptFacts(true);
+  none.read(JSON.parse(ev({ type: 'message_start' })));
+  assert.equal('usage' in none.milestones(), false, 'a stream without counts claims nothing');
+});

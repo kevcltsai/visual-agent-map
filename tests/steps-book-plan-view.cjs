@@ -158,7 +158,7 @@ test('the plan-review bar has one hint key; the old "edit hint", "open summary" 
 
 // Requirement change (owner-approved mockup 2026-11-22): the plan-review hint points at the chief editor in the chat, as one sentence.
 test('the plan-review bar hint sends the owner to the chief editor in one sentence', () => {
-  for (const [dict, editor, exact] of [[zhTW, '總編輯', '想改就直接跟左邊的總編輯說。'], [zhCN, '总编辑', '想改就直接跟左边的总编辑说。'], [en, 'chief editor', 'To change anything, just tell the chief editor on the left.']]) {
+  for (const [dict, editor, exact] of [[zhTW, '總編輯', '想改就直接在 AI 對話裡跟總編輯說。'], [zhCN, '总编辑', '想改就直接在 AI 对话里跟总编辑说。'], [en, 'chief editor', 'To change anything, just tell the chief editor in the AI chat.']]) {
     const hint = dict['ui.book_bar_plan_hint'];
     assert.equal(hint, exact);
     assert.ok(hint.includes(editor));

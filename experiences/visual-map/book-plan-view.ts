@@ -150,7 +150,7 @@ export function markPlanCallouts(root: HTMLElement, env: PlanViewEnv): void {
     relabel(content, locale);
     title.textContent =
       kind.kind === "book"
-        ? translate(locale, "ui.book_plan_title_book", translate(locale, "ui.book_bar_plan_go"))
+        ? translate(locale, "ui.book_plan_title_book")
         : translate(locale, planTitleKey(kind.kind, card));
   }
 }

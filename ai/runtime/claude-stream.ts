@@ -13,26 +13,34 @@ type Block = {
   is_error?: unknown;
   content?: unknown;
 };
+interface ClaudeUsageRow {
+  input_tokens?: unknown;
+  output_tokens?: unknown;
+  cache_creation_input_tokens?: unknown;
+  cache_read_input_tokens?: unknown;
+}
 export interface ClaudeRecord {
   type?: unknown;
   subtype?: unknown;
   error_status?: unknown;
   trigger?: unknown;
   parent_tool_use_id?: unknown;
-  usage?: {
-    input_tokens?: unknown;
-    output_tokens?: unknown;
-    cache_creation_input_tokens?: unknown;
-    cache_read_input_tokens?: unknown;
-  };
+  usage?: ClaudeUsageRow;
   message?: { content?: Block[] };
   event?: {
     type?: unknown;
     index?: unknown;
     content_block?: Block;
     delta?: { type?: unknown; text?: unknown; partial_json?: unknown };
+    /** message_start: the message with its usage so far (the input side). */
+    message?: { usage?: ClaudeUsageRow };
+    /** message_delta: the usage of the message so far (the output side, counted from its start). */
+    usage?: ClaudeUsageRow;
   };
 }
+
+const USAGE_KEYS = ["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"] as const;
+const isCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
 
 /** Text that is the answer itself (JSON, or a `"summary"` field), not a short remark such as "Let me search". */
 function looksLikeAnswer(text: string): boolean {
@@ -54,6 +62,11 @@ export class ClaudeTranscriptFacts {
   private structured = false;
   private enforce = false;
   private usage: AiMilestones["usage"];
+  /**
+   * The usage of each model message the stream showed (message_start, then message_delta): what a call cut off before its result record
+   * (a stop) is known to have spent. The result record's own usage wins whenever there is one.
+   */
+  private readonly messages: Partial<Record<(typeof USAGE_KEYS)[number], number>>[] = [];
   private texts: string[] = [];
   private kept = 0;
   private incomplete = false;
@@ -83,6 +96,10 @@ export class ClaudeTranscriptFacts {
       return;
     }
     if (record.parent_tool_use_id) return;
+    if (record.type === "stream_event") {
+      this.streamUsage(record.event);
+      return;
+    }
     if (record.type === "assistant") {
       for (const block of record.message?.content ?? []) {
         if (block.type === "tool_use" && block.name === "StructuredOutput") this.structured = true;
@@ -94,6 +111,29 @@ export class ClaudeTranscriptFacts {
       this.enforce = true;
   }
 
+  private streamUsage(event: ClaudeRecord["event"]): void {
+    const row =
+      event?.type === "message_start"
+        ? event.message?.usage
+        : event?.type === "message_delta"
+          ? event.usage
+          : undefined;
+    if (event?.type === "message_start") this.messages.push({});
+    const current = this.messages.at(-1);
+    if (!row || typeof row !== "object" || !current) return;
+    // A later count of the same message replaces the earlier one (the counts are totals of the message so far).
+    for (const key of USAGE_KEYS) if (isCount(row[key])) current[key] = row[key];
+  }
+
+  /** What the streamed messages spent, for a call that ended without a result record; undefined when the stream showed none. */
+  private streamedUsage(): AiMilestones["usage"] {
+    const counted = this.messages.filter(message => Object.keys(message).length);
+    if (!counted.length) return undefined;
+    const sum: Record<string, number> = {};
+    for (const message of counted) for (const key of USAGE_KEYS) sum[key] = (sum[key] ?? 0) + (message[key] ?? 0);
+    return claudeReportedUsage(sum);
+  }
+
   /** A record was lost (an unreadable line): what came before a tool call can no longer be claimed either way. */
   markIncomplete(): void {
     this.incomplete = true;
@@ -101,8 +141,9 @@ export class ClaudeTranscriptFacts {
 
   milestones(): AiMilestones {
     const chars = this.texts.reduce((sum, text) => sum + text.trim().length, 0);
+    const usage = this.usage ?? this.streamedUsage();
     return {
-      ...(this.usage ? { usage: this.usage } : {}),
+      ...(usage ? { usage } : {}),
       ...(this.structured && !this.incomplete
         ? {
             textBeforeTool: this.texts.some(looksLikeAnswer) || chars > ANSWER_TEXT_CHARS,

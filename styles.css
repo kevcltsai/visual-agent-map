@@ -2140,7 +2140,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-book-structure-kind.is-move { color: var(--color-blue); }
 .vam-book-structure-kind.is-merge, .vam-book-structure-kind.is-remove { color: var(--vam-warning, var(--color-orange)); }
 .vam-book-structure-what { min-width: 0; overflow-wrap: anywhere; }
-.vam-book-structure-why, .vam-book-structure-dep, .vam-book-structure-skipped, .vam-book-structure-foot { color: var(--vam-muted, var(--text-muted)); font-size: var(--font-ui-smaller); }
+.vam-book-structure-why, .vam-book-structure-dep, .vam-book-structure-skipped, .vam-book-structure-elsewhere, .vam-book-structure-foot { color: var(--vam-muted, var(--text-muted)); font-size: var(--font-ui-smaller); }
 .vam-book-structure-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--vam-space-3, 12px); }
 .vam-book-structure-foot button { margin-left: auto; }
 .vam-book-structure-status.is-failed { color: var(--vam-error, var(--text-error)); }

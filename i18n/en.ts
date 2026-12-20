@@ -1711,9 +1711,9 @@ export const en = {
   "ui.map_chat_skip_book_thread_none": "the book's main line was not found in the plan, so nothing was changed",
   "ui.map_chat_line_book_thread": "; the book's main line is updated (the chapters' plans do not follow by themselves)",
   "ui.map_chat_line_book_struct_0_1":
-    "; structure changed, planning {0} cards again (about {1} AI calls), I will tell you when it is done. To change it back, undo items in the structure list above",
+    "; structure changed, planning {0} cards again (about {1} AI calls), I will tell you when it is done. To change it back, undo the changes one by one in the book bar above",
   "ui.map_chat_line_book_struct_none":
-    "; structure changed, no AI planning needed, only the links between chapters are updated. To change it back, undo items in the structure list above",
+    "; structure changed, no AI planning needed, only the links between chapters are updated. To change it back, undo the changes one by one in the book bar above",
   "ui.map_chat_line_book_struct_left_0": " (left as they are: {0})",
   "ui.map_chat_opening_book_struct_0":
     "Done: {0} cards are planned again to the new structure, and the links between chapters are updated too. What else would you like to change?",
@@ -1768,6 +1768,8 @@ export const en = {
   "ui.book_open_ch_no_text": "The chapter has no text",
   "ui.book_open_ch_hand_edited": "You edited this chapter by hand, so it was left alone",
   "ui.book_open_ch_fix_interrupted": "A fix was interrupted halfway",
+  "ui.book_open_ch_fix_kept_text":
+    "The automatic fix didn't work; the earlier text is still there, but its problems are not solved yet",
   "ui.book_open_ch_image_mismatch": "A picture may not fit this section; please check it",
   "ui.book_open_ch_proof_unmet": "Some checks after writing did not pass",
   "ui.book_open_ch_structure_unmet": "The chapter structure does not match the plan yet",
@@ -1790,6 +1792,8 @@ export const en = {
   "ui.book_open_advisory_0": "Worth a look before sharing: {0} notices",
   "ui.book_open_ch_facts_unverified": "A source was only seen in search summaries",
   "ui.book_open_ch_diagram_fallback": "No suitable photo was found; an AI-drawn diagram is used instead",
+  "ui.book_open_ch_rewrite_kept_text":
+    "The rewrite brought no new text; the earlier text is still there, but its problems are not solved yet",
   "ui.book_bar_done_hints_0_1": "{0} done · {1} notices to look at before sharing",
   "ui.book_bar_open_hints": "See notices",
   "ui.book_open_picture_0": "Picture {0}",
@@ -2797,8 +2801,10 @@ export const en = {
   "share.ebook_source_label": "Source: ",
   "share.ebook_source_unverified": "(source not verified)",
   "share.preview_topics_0": "{0} topics",
-  "share.preview_counts_0_1_2": "{0} topics · {1} with note content · {2} images",
+  "share.preview_counts_0_1_2": "{0} topics · {1} with note content · {2} images saved in the file",
   "share.preview_size_0": "File size: {0}",
+  "share.preview_web_images_0": "{0} more pictures are links to the web: they show only with an internet connection.",
+  "share.preview_web_images_one": "1 more picture is a link to the web: it shows only with an internet connection.",
   "share.progress_start": "Preparing…",
   "share.progress_render_0_1": "Preparing notes… {0} of {1}",
   "share.progress_images_0_1": "Converting images… {0} of {1}",
@@ -3373,7 +3379,8 @@ export const en = {
   "ui.book_start_asked_0_1": "For: {0} · {1} min",
   "ui.book_start_asked_reader_blank": "left to the chief editor",
   "ui.book_start_asked_change": "Change",
-  "ui.book_start_settings": "Whole-book settings (grey text is a suggestion; leave a field empty to use it)",
+  "ui.book_start_settings":
+    "Whole-book settings (grey text is only an example; leave a field empty and the AI decides it while planning)",
   "ui.book_start_go": "Start",
   "ui.book_reading_label": "How long should it take to read?",
   "ui.book_reading_30": "30 min",
@@ -3391,7 +3398,7 @@ export const en = {
   "ui.book_start_fit_all_words_0_1": "The book has at most about {0} words. All {1} cards fit.",
   "ui.book_kind_label": "Which kind of book?",
   "ui.book_kind_illustrated": "Illustrated book",
-  "ui.book_kind_illustrated_desc": "Text explains, pictures help. Same as before.",
+  "ui.book_kind_illustrated_desc": "Text explains, pictures help.",
   "ui.book_kind_figures": "Figure book",
   "ui.book_kind_figures_desc": "Figures and short text explain together; you need both.",
   "ui.book_kind_atlas": "Picture sequence",
@@ -3407,7 +3414,7 @@ export const en = {
     "All {1} cards stay in the book; each is kept shorter. Even at their shortest they need more than {0} words of text, so the book will take about {2} minutes to read.",
   "ui.book_settings_view_kind": "Kind of book",
   "ui.book_start_length_smaller":
-    'If "Most words per chapter" in Advanced settings is also set, the smaller limit wins.',
+    "If “Most words per chapter” in the whole-book settings is also filled in, the smaller limit wins.",
   "ui.book_settings_view_reading": "Reading time",
   "ui.book_settings_view_reading_value_0": "At most about {0} minutes",
   "ui.book_settings_view_hint_length":
@@ -3507,19 +3514,20 @@ export const en = {
   "ui.book_refind_undo_done": "The earlier picture is back.",
   "ui.book_refind_undo_refused":
     "The undo did not go through (the picture was changed since), so the chapter was not changed.",
-  "ui.book_v2_notice": "This book was made by the newer engine, which is retired. Give it up to start again.",
+  "ui.book_v2_notice":
+    "This book was made with a retired version of the picture-book feature and can't continue. Give it up to start again.",
   "ui.book_v2_give_up": "Give up",
   "ui.book_abandon": "Give up this book",
   "ui.book_remove": "Back to plain mind map",
   "ui.book_abandon_title": "Give up this picture book?",
   "ui.book_abandon_body":
-    "The chapter text already written is kept; only the picture-book hint boxes in the notes are removed, along with the picture-book progress on this mind map, and it becomes a normal mind map again. You can press Picture book later to start fresh.",
+    "Chapters already written keep the book's text (what the cards held before the book is in the backups). Only this bar, the book plan and the proofreading boxes in the chapters are removed, and the map becomes a normal mind map; other picture-book sections in the notes stay. Press “Picture book” later to start again.",
   "ui.book_abandon_confirm": "Yes, give it up",
   "ui.book_remove_title": "Back to a plain mind map?",
   "ui.book_remove_body":
-    "This book is finished, and all its chapter text and pictures are kept. Only the picture-book hint boxes in the notes and this progress bar are removed; the mind map works as usual. You can press Picture book later to start again.",
+    "This book is finished. The chapter cards keep the book's text and pictures (what the cards held before the book is in the backups). Only this bar, the book plan and the proofreading boxes in the chapters are removed; other picture-book sections in the notes and the “Still open” page stay, and you can delete them yourself. Press “Picture book” later to start again.",
   "ui.book_abandoned":
-    "This is a normal mind map again. The chapter text was not changed; only the picture-book hint boxes were removed.",
+    "This is a normal mind map again. The progress bar, the book plan and the proofreading boxes were removed; the chapter text was not changed again, and other picture-book sections in the notes are still there.",
   "ui.book_add_budget_0": "Add budget and continue (about {0}M tokens)",
   "ui.book_budget_title_0_1": "Budget almost used up: {0} chapters wrapped up, {1} to go",
   "ui.book_start_estimate_0_1_2_3":
@@ -3540,6 +3548,7 @@ export const en = {
   "ui.book_struct_label": "Editor's structure changes",
   "ui.book_struct_head_0": "{0} structure changes ·",
   "ui.book_struct_head_all_undone": "All structure changes are undone ·",
+  "ui.book_struct_head_rest_undone": "The changes listed here are undone ·",
   "ui.book_struct_kind_add": "Added",
   "ui.book_struct_kind_remove": "Removed",
   "ui.book_struct_kind_merge": "Merged",
@@ -3580,6 +3589,8 @@ export const en = {
   "ui.book_struct_refused_stale": "The map was just changed, so nothing was undone. Press undo again.",
   "ui.book_struct_busy": "Undoing, please wait…",
   "ui.book_struct_failed": "The undo did not finish; the map is back as it was before.",
+  "ui.book_struct_elsewhere_0":
+    "{0} more changes (merged or left-out chapters) still stand. They are listed under “Length of this book” above; open “Details ▸” to undo them one by one.",
   "ui.book_len_label": "Length of this book",
   "ui.book_len_line_0_1_2_3": "Kept {0} · merged {1} · left out {2} · up to about {3} min",
   "ui.book_len_show": "Details ▸",
@@ -3620,25 +3631,26 @@ export const en = {
   "ui.book_fix_again_body_book_0_1":
     "The whole-book proofread still has {0} problems. It gets one fix and one re-check, about {1} AI calls. If the call budget is short, the missing part is added.",
   "ui.book_fix_again_body_retry_0_1_2":
-    "{0} chapters did not pass their check. Each is written again and re-checked, and {1} AI proofread problems are fixed too, about {2} AI calls at most. If the call budget is short, the missing part is added.",
+    "{0} chapters did not pass their check. A chapter that has its plan keeps it: only its text is written again and checked again. {1} AI proofread problems are fixed too, about {2} AI calls at most. If the call budget is short, the missing part is added.",
   "ui.book_fix_again_note_0_1":
     "{0} of them were already fixed for 2 rounds and may still not go away. {1} more are chapter statuses (proofread not passed, pictures that do not match); this round does not touch them.",
   "ui.book_fix_again_note_stubborn_0": "{0} of them were already fixed for 2 rounds and may still not go away.",
   "ui.book_fix_again_note_status_0":
     "{0} more are chapter statuses (proofread not passed, pictures that do not match); this round does not touch them.",
   "ui.book_fix_again_go": "Start fixing",
+  "ui.book_fix_again_replan_0": "{0} of them have no usable plan yet, so they are planned again first, then written.",
   "ui.book_bar_open_issues": "See what is still open",
   "ui.book_locked_skipped_0": "The AI proofread skipped these locked chapters: {0}. Nothing else is open.",
   "ui.book_bar_open_issues_missing": 'The "Still open" page was not found; it may have been renamed or moved.',
   "ui.book_step_self_check": "Author self-check",
-  "ui.book_plan_title_book": 'Book plan: edit freely, then press "{0}"',
+  "ui.book_plan_title_book": "Book plan: edit freely, then press a start button on the book bar above",
   "ui.book_plan_title_preface": "Preface plan — you can edit it here",
   "ui.book_plan_title_chapter": "Chapter plan — you can edit it here",
   "ui.book_plan_title_section": "Section plan — you can edit it here",
   "ui.book_plan_label_entry": "How it opens",
   "ui.book_plan_label_previous": "Idea carried over",
   "ui.book_plan_label_handoff": "Ending and what is left",
-  "ui.book_bar_plan_hint": "To change anything, just tell the chief editor on the left.",
+  "ui.book_bar_plan_hint": "To change anything, just tell the chief editor in the AI chat.",
   "ui.book_stage_pending": "To plan",
   "ui.book_stage_planned": "Planned",
   "ui.book_stage_written": "Written",
@@ -3708,25 +3720,27 @@ export const en = {
   "ui.book_reason_unsafe_body":
     "the written text did not pass the safety check; nothing was written and the card was left as it was",
   "ui.book_reason_fix_no_edits": "the automatic fix gave no usable edit, so the chapter was left as it was",
+  "ui.book_reason_fix_no_body": "the automatic fix sent back no chapter text, so the chapter keeps its earlier text",
   "ui.book_reason_fix_lost_text":
     "the automatic fix would have removed a picture or made the chapter too short, so the chapter was left as it was",
   "ui.book_reason_no_view": "the map is no longer open, so the run stopped",
+  "ui.book_reason_rewrite_no_body": "the rewrite sent back no chapter text, so the chapter keeps its earlier text",
   "ui.book_plain_write_no_body":
-    'The AI wrote no chapter text this time, so the card is unchanged. Use "Rerun this card" to write it again.',
+    "The AI wrote no chapter text this time, so the card is unchanged. Use “Rewrite this part” to write it again.",
   "ui.book_plain_proof_no_body":
-    'This card has no chapter text to check. Use "Rerun this card" to rewrite it, or open the card and add the text yourself.',
+    "This card has no chapter text to check. Use “Rewrite this part” to rewrite it, or open the card and add the text yourself.",
   "ui.book_plain_proof_empty_list":
-    "This card has no checklist, so it cannot be checked. Add the checklist in the plan, then rerun this card.",
+    "This card has no checklist, so it cannot be checked. Add the checklist in the plan, then use “Rewrite this part”.",
   "ui.book_plain_proof_unparsable":
-    'The checking AI\'s reply could not be read, so this card is not checked yet. Use "Rerun this card" to try again.',
+    "The checking AI's reply could not be read, so this card is not checked yet. Use “Rewrite this part” to try again.",
   "ui.book_plain_proof_mismatch":
-    'The checklist does not match the plan, so this card was not checked. Use "Rerun this card" to check it again.',
+    "The checklist does not match the plan, so this card was not checked. Use “Rewrite this part” to check it again.",
   "ui.book_plain_proof_no_open_page":
-    'None of the source pages could be opened, so nothing could be checked. Use "Rerun this card", or open the card and check it yourself.',
+    "None of the source pages could be opened, so nothing could be checked. Use “Rewrite this part”, or open the card and check it yourself.",
   "ui.book_plain_proof_invalid_reply":
-    'The checking AI\'s reply had the wrong format after several tries. Use "Rerun this card" to try again.',
+    "The checking AI's reply had the wrong format after several tries. Use “Rewrite this part” to try again.",
   "ui.book_plain_proof_failed":
-    'Checking stopped with an error, so this card is not checked yet. Use "Rerun this card" to try again.',
+    "Checking stopped with an error, so this card is not checked yet. Use “Rewrite this part” to try again.",
   "ui.book_field_reader": "Reader",
   "ui.book_field_goal": "Goal",
   "ui.book_field_angle": "Angle",
@@ -3745,7 +3759,7 @@ export const en = {
   "ui.book_ai_box_title_0_1_2": "AI proofread: checked {0}, fixed {1}, {2} not fixed",
   "ui.book_ai_box_title_incomplete": "AI proofread: this chapter was not fully checked, listed on the book's last page",
   "ui.book_note_attention_title": "Please look at this chapter",
-  "ui.book_note_attention_rerun": "Rerun this chapter",
+  "ui.book_note_attention_rerun": "Rewrite this part",
   "ui.book_note_attention_open_map": "Open this book's mind map first, then try again",
   "ui.book_note_attention_cannot_now": "This chapter can't be rerun right now",
   "ui.book_ai_box_fixed_0": "Fixed: {0}",
@@ -3825,10 +3839,14 @@ export const en = {
   "ui.book_review_hand_before_book":
     "This card had its own text before it joined the book; this rerun did not rewrite it",
   "ui.book_plain_write_images_search_failed":
-    'The picture search did not work, so this chapter was not written this time. Use "Rerun this chapter" to try again.',
+    'The picture search did not work, so this chapter was not written this time. Use "Rewrite this part" to try again.',
   "ui.book_plain_write_hand_edited": "The chapter has your own edits, so it was left as it is.",
   "ui.book_plain_write_author_failed":
-    'The writing call failed this time, so the card is unchanged. Use "Rerun this card" to write it again.',
+    "The writing call failed this time, so the card is unchanged. Use “Rewrite this part” to write it again.",
+  "ui.book_plain_write_fix_no_body":
+    "This automatic fix didn't work: the AI sent back no chapter text, so nothing was changed and the earlier text is still there. Press “Rewrite this part” to try again, or edit it yourself.",
+  "ui.book_plain_write_rewrite_no_body":
+    "This rewrite got no chapter text back from the AI, so nothing was changed and the earlier text is still there. Press “Rewrite this part” to try again, or edit it yourself.",
   "ui.book_refused_gate_cancelled": "Stopped. The button you pressed was not applied; the book stays where it was.",
   "ui.book_gate_waiting": "Wrapping up the last step. Your button press applies as soon as it is done.",
   "ui.book_refused_text_changed": "The chapter text changed since you chose to rewrite it, so nothing was overwritten.",
@@ -3849,11 +3867,11 @@ export const en = {
   "ui.book_progress_line_fix_card_0_1_2": "Fixing chapter {0} · {1}/{2} cards done",
   "ui.book_progress_line_fix_section_0_1_2": "Fixing “{0}” · {1}/{2} cards done",
   "ui.book_progress_step_images": "Pictures",
-  "ui.book_panel_rerun_card": "Rerun this card",
+  "ui.book_panel_rerun_card": "Rewrite this part",
   "ui.book_panel_rerun_card_0": "Rerun this book card: {0} (plan → write → check)",
   "ui.book_seam_label": "Check seam",
   "ui.book_seam_reason": "A neighboring card's plan or body changed and has not been checked by hand.",
-  "ui.book_card_menu_rerun": "Rewrite this chapter",
+  "ui.book_card_menu_rerun": "Rewrite this part",
   "ui.book_card_menu_rerun_sub":
     "About 2 minutes; the chapters before and after only get their linking sentences changed",
   "ui.book_pages_menu": "Rewrite chapter pages (keep sections)",
@@ -3864,7 +3882,7 @@ export const en = {
   "ui.book_pages_changed": "A chapter page changed after you confirmed, so nothing was rewritten. Try again.",
   "ui.book_pages_go": "Start rewriting",
   "ui.book_pages_none":
-    'You edited every chapter page, so none can be rewritten. To rewrite one, use "Rewrite this chapter" on that chapter.',
+    'You edited every chapter page, so none can be rewritten. To rewrite one, use "Rewrite this part" on that chapter.',
   "ui.book_pages_none_ok": "Got it",
   "ui.book_pages_progress": "Rewriting chapter pages {0} / {1}",
   "ui.book_pages_done": "Chapter pages rewritten: {0}",
@@ -3939,8 +3957,8 @@ export const en = {
   "ui.book_say_stopped_sub": "Press “Continue from where it stopped” on the book bar to pick up again.",
   "ui.book_say_unfinished_0": "Not finished yet: {0} to review.",
   "ui.book_say_unfinished_sub":
-    "Open the chapters listed below, or press “Fix another round”. Notices to look at before sharing do not count here.",
-  "ui.book_foot_0": "{0}% done",
+    "Open the chapters listed in the book bar, or press “Fix another round”. Notices to look at before sharing do not count here.",
+  "ui.book_foot_0": "{0}% of the steps done",
   "ui.book_work_write_chapter_0_1_2": "Writing chapter {0} of {1}: “{2}”",
   "ui.book_work_write_section_0_1_2": "Writing chapter {0} of {1}, section “{2}”",
   "ui.book_work_write_preface_0": "Writing the preface ({0} chapters in the book)",

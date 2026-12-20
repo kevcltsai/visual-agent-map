@@ -26,7 +26,8 @@ import {
   type StageCell
 } from "../../core/book-pipeline/progress";
 import { aiNumbers, mustItemView, renderMustList, withUnfinished, type BookMustView } from "./book-must-list";
-import { joinReasons, splitCarriedIssue } from "./book-pipeline-reasons";
+import { fixAgainReplans } from "./book-fix-again-retry";
+import { joinReasons, plainIssueText, splitCarriedIssue } from "./book-pipeline-reasons";
 import {
   closingPageSkipped,
   effectiveOrder,
@@ -92,7 +93,10 @@ export interface BookBarState {
   /** A "fix again" round is running (memory only): slots finished and slots to work on; the bar shows them with a stop button. */
   again?: { done: number; total: number };
   /** A finished book with AI proofread problems a round could fix: what the "fix again" button and its card say (absent: no button). */
-  fixAgain?: FixAgainPlan;
+  fixAgain?: FixAgainPlan & {
+    /** Of the chapters done again, those whose planning failed: they are planned first (every other one keeps its plan). */
+    replan?: number;
+  };
   /** A finished book that has no closing page (every chapter AI-locked, nothing checked): the bar shows no button to it. */
   noClosingPage?: true;
   /** The plan review of a run with a length plan: the numbers and the three groups of the length block (absent for an older run). */
@@ -128,6 +132,8 @@ export interface BookStructureEditView {
   items: BookStructureItem[];
   /** Changes that stand (not undone). */
   active: number;
+  /** Merges and removals that stand but are listed in the length block instead (a run with a length plan); absent when none. */
+  elsewhere?: number;
   /** Proposals not applied: over the cap, or counted by why. */
   notApplied?: { overCap: boolean; locked: number; other: number };
 }
@@ -285,8 +291,14 @@ export function bookBarState(
   const again = mode === "done" && progress?.active && progress.again ? progress.again : undefined;
   // A must-fix chapter that failed its check is done again by the round, so it counts even with no AI proofread problem left.
   const failedChapters = mustItems.filter(item => item.source === "chapter").length;
+  // Of those, a chapter whose planning failed is planned first: the card says so apart (every other chapter keeps its plan).
+  const replan = mustItems.filter(
+    item => item.source === "chapter" && !!item.nodeId && fixAgainReplans(issueOf?.(item.nodeId) ?? "")
+  ).length;
   const fixAgain =
-    mode === "done" && !again && !rerunning ? fixAgainPlan(data, counts["needs-review"], failedChapters) : undefined;
+    mode === "done" && !again && !rerunning
+      ? { ...fixAgainPlan(data, counts["needs-review"], failedChapters), ...(replan ? { replan } : {}) }
+      : undefined;
   return {
     mode,
     phase,
@@ -425,8 +437,12 @@ function structureEditField(
     );
   // An undone change is not in the tree any more: a later change is shown against the tree without it, and an undone one against the changes up to it.
   const afterActive = placeAfter(edit.applied.filter(a => !undone.has(a.id)));
+  let elsewhere = 0;
   const items: BookStructureItem[] = edit.applied.flatMap((a, index) => {
-    if (withoutLeftOut && (a.op.kind === "remove" || a.op.kind === "merge")) return [];
+    if (withoutLeftOut && (a.op.kind === "remove" || a.op.kind === "merge")) {
+      if (!undone.has(a.id)) elsewhere++;
+      return [];
+    }
     const { op } = a;
     const after = undone.has(a.id)
       ? placeAfter(edit.applied.slice(0, index + 1).filter(x => x.id === a.id || !undone.has(x.id)))
@@ -463,6 +479,7 @@ function structureEditField(
       key: [edit.runId, ...edit.applied.map(a => a.id), ...rejected.map(r => r.id)].join("|"),
       items,
       active: active.length,
+      ...(elsewhere ? { elsewhere } : {}),
       ...(notApplied ? { notApplied } : {})
     }
   };
@@ -1038,7 +1055,11 @@ function renderStructureEdit(bar: HTMLElement, view: BookStructureEditView, acti
     const head = box.createDiv("vam-book-structure-head");
     head.createSpan({
       cls: "vam-book-structure-sum",
-      text: view.active ? t("ui.book_struct_head_0", view.active) : t("ui.book_struct_head_all_undone")
+      text: view.active
+        ? t("ui.book_struct_head_0", view.active)
+        : view.elsewhere
+          ? t("ui.book_struct_head_rest_undone")
+          : t("ui.book_struct_head_all_undone")
     });
     if (fold) {
       const toggle = makeButton(
@@ -1051,6 +1072,9 @@ function renderStructureEdit(bar: HTMLElement, view: BookStructureEditView, acti
       toggle.setAttr("aria-controls", "vam-book-structure-list");
     }
   }
+  // A merge or removal stands in the length block: the list says so, folded or not, so "all undone" is never read as the whole story.
+  if (view.items.length && view.elsewhere)
+    box.createDiv({ cls: "vam-book-structure-elsewhere", text: t("ui.book_struct_elsewhere_0", view.elsewhere) });
   if (!expanded) return;
   const list = box.createDiv("vam-book-structure-list");
   list.id = "vam-book-structure-list";
@@ -1249,6 +1273,8 @@ function renderFixAgainCard(
     : plan.statusItems
       ? t("ui.book_fix_again_note_status_0", plan.statusItems)
       : "";
+  if (plan.retry && plan.replan)
+    card.createEl("p", { cls: "vam-book-fix-again-replan", text: t("ui.book_fix_again_replan_0", plan.replan) });
   if (note) card.createEl("p", { cls: "vam-book-fix-again-note", text: note });
   const row = card.createDiv("vam-book-abandon-actions");
   makeButton(row, t("ui.cancel"), "vam-book-fix-again-cancel", ask.cancel);
@@ -1405,52 +1431,6 @@ const ROLE_KEY: Record<BookRole, TranslationKey> = {
   gallery: "ui.book_role_gallery",
   closing: "ui.book_role_closing"
 };
-const STEP_KEY = { plan: "ui.book_step_plan", write: "ui.book_step_write", proof: "ui.book_step_self_check" } as const;
-const REASON_KEY: Record<string, TranslationKey> = {
-  missing: "ui.book_reason_missing",
-  card_removed: "ui.book_reason_card_removed",
-  backup_failed: "ui.book_reason_backup_failed",
-  discarded: "ui.book_reason_discarded",
-  empty_list: "ui.book_reason_empty_list",
-  no_body: "ui.book_reason_no_body",
-  invalid_reply: "ui.book_reason_invalid_reply",
-  failed: "ui.book_reason_failed",
-  images_search_failed: "ui.book_reason_images_search_failed",
-  author_failed: "ui.book_reason_author_failed",
-  unparsable: "ui.book_reason_unparsable",
-  missing_item: "ui.book_reason_checklist_mismatch",
-  duplicate_item: "ui.book_reason_checklist_mismatch",
-  unknown_item: "ui.book_reason_checklist_mismatch",
-  no_open_page: "ui.book_reason_no_open_page",
-  all_facts_unverified: "ui.book_reason_all_facts_unverified",
-  invalid_step: "ui.book_reason_invalid_reply",
-  unsafe_body: "ui.book_reason_unsafe_body",
-  fix_no_edits: "ui.book_reason_fix_no_edits",
-  fix_lost_text: "ui.book_reason_fix_lost_text",
-  no_view: "ui.book_reason_no_view",
-  chapters_too_long: "ui.book_reason_chapters_too_long"
-};
-
-/** A step failure with a plain sentence (cause and next step) instead of "step failed: reason"; keyed `step:code`. */
-const PLAIN_KEY: Record<string, TranslationKey> = {
-  "plan:ai_locked": "ui.ai_locked_notice",
-  "write:ai_locked": "ui.ai_locked_notice",
-  "proof:ai_locked": "ui.ai_locked_notice",
-  "write:no_body": "ui.book_plain_write_no_body",
-  "write:author_failed": "ui.book_plain_write_author_failed",
-  "write:images_search_failed": "ui.book_plain_write_images_search_failed",
-  "write:hand_edited": "ui.book_plain_write_hand_edited",
-  "proof:no_body": "ui.book_plain_proof_no_body",
-  "proof:empty_list": "ui.book_plain_proof_empty_list",
-  "proof:unparsable": "ui.book_plain_proof_unparsable",
-  "proof:missing_item": "ui.book_plain_proof_mismatch",
-  "proof:duplicate_item": "ui.book_plain_proof_mismatch",
-  "proof:unknown_item": "ui.book_plain_proof_mismatch",
-  "proof:no_open_page": "ui.book_plain_proof_no_open_page",
-  "proof:invalid_reply": "ui.book_plain_proof_invalid_reply",
-  "proof:failed": "ui.book_plain_proof_failed"
-};
-
 /** Turns the neutral issue code (`write failed: invalid_reply`, `proof unmet: C1 C3`) into the sentence shown on the card. */
 export function bookIssueText(issue: string): string {
   const carried = splitCarriedIssue(issue);
@@ -1491,24 +1471,6 @@ export function lengthText(length: LengthReason): string {
     String(length.max)
   );
 }
-function plainIssueText(issue: string): string {
-  if (issue.trim() === "consistency") return t("ui.book_issue_consistency");
-  const failed = /^(plan|write|proof) failed: (\S+)$/.exec(issue.trim());
-  if (failed) {
-    const step = failed[1] as keyof typeof STEP_KEY;
-    const plain = Object.prototype.hasOwnProperty.call(PLAIN_KEY, `${step}:${failed[2]}`)
-      ? PLAIN_KEY[`${step}:${failed[2]}`]
-      : undefined;
-    if (plain) return t(plain);
-    const reason = Object.prototype.hasOwnProperty.call(REASON_KEY, failed[2]) ? REASON_KEY[failed[2]] : undefined;
-    if (reason) return t("ui.book_issue_step_0_1", t(STEP_KEY[step]), t(reason));
-  }
-  const unmet = /^proof unmet: (\S+(?: \S+)*)$/.exec(issue.trim());
-  if (unmet && unmet[1] === "facts_unverified") return t("ui.book_reason_all_facts_unverified");
-  if (unmet) return t("ui.book_issue_unmet_0", unmet[1]);
-  return t("ui.book_issue_unknown");
-}
-
 /**
  * A checked card's `structure unmet: C2 C3 image_1` issue as a small note (counts only). Picture tokens (`image_*`) are "worth a look",
  * not unmet structure items: they are counted apart; anything else shows nothing.

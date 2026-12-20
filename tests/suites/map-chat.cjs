@@ -3722,9 +3722,9 @@ test('Book entry 13: after the book example, a reply that leaves a book outline 
   const offers = () => findAll(c.logEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-book-offer'));
   c.begin('plain question'); c.finish('answer', []); assert.equal(offers().length, 0, 'no book example used: no button');
   exampleButtons(c)[1].click();
-  c.begin('picture book about art'); ready = false; c.finish('not yet a book', [{ status: 'done', text: 'Done: y' }]); c.settleBookOffer(); assert.equal(offers().length, 0, 'map not in a book shape: no button');
-  c.begin('answer only, picture book'); ready = true; c.finish('Just an answer.', []); c.settleBookOffer(); assert.equal(offers().length, 0, 'a reply that wrote nothing: no button');
-  c.begin('again, picture book'); c.finish('I built the outline: 1 title, 3 chapters.', [{ status: 'done', text: 'Done: x' }]); c.settleBookOffer();
+  c.begin('make a picture book about art'); ready = false; c.finish('not yet a book', [{ status: 'done', text: 'Done: y' }]); c.settleBookOffer(); assert.equal(offers().length, 0, 'map not in a book shape: no button');
+  c.begin('answer only, make a picture book'); ready = true; c.finish('Just an answer.', []); c.settleBookOffer(); assert.equal(offers().length, 0, 'a reply that wrote nothing: no button');
+  c.begin('again, make a picture book'); c.finish('I built the outline: 1 title, 3 chapters.', [{ status: 'done', text: 'Done: x' }]); c.settleBookOffer();
   assert.equal(offers().length, 1); assert.equal(offers()[0].text, 'Make it a picture book →');
   offers()[0].click(); assert.deepEqual(started, ['book']);
   c.begin('more'); c.finish('more', []); assert.equal(offers().length, 1, 'offered once per conversation');
@@ -3749,7 +3749,7 @@ test('Book entry 13b: a chained turn keeps the book intent after a root-only rou
 test('Book entry 13: a reply that waits on its plan card offers the book only once the plan is applied', () => {
   const f = heroFixture({ bookReady: () => ({ ok: true }), startBook: () => {} }); const c = f.panel;
   const offers = () => findAll(c.logEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-book-offer'));
-  exampleButtons(c)[1].click(); c.begin('picture book');
+  exampleButtons(c)[1].click(); c.begin('make a picture book'); // the example's text asks to make one
   c.finish('Here is the plan.', []);
   const plan = { reasons: ['r'], items: ['i'], estimate: 'e', state: 'pending', apply() {}, cancel() {} }; c.showPlan(plan);
   assert.equal(offers().length, 0, 'nothing written yet');

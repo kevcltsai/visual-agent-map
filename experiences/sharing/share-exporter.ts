@@ -9,6 +9,7 @@ import {
   type TFile
 } from "obsidian";
 import type { MapDocument } from "../../map-model";
+import type { PictureFetch } from "../../core/steps/book-pipeline/image-fit-check";
 import type { Note } from "../../repository";
 import { translate } from "../../i18n";
 import { createAssetRegistry, cleanShareMarkdown } from "./share-clean";
@@ -19,6 +20,7 @@ import { replaceMediaWithLinks } from "./share-media";
 import { mathFromLatex, MATHML_NS, MATH_NOTE_CLASS, MATH_SOURCE_CLASS } from "./share-math";
 import {
   assertCurrent,
+  StaleBuildError,
   assetNamesInHtml,
   attachTranslations,
   type AttachTranslationsOptions,
@@ -75,6 +77,16 @@ import { figuresOf, withoutFigures, type FigureProblem } from "./share-image-che
 import { cleanBookForReader } from "./share-reader-clean";
 import { topLevelSvgs } from "./share-translate-segments";
 import { withoutPlanRegions } from "../../core/research-plan-region";
+import {
+  embedWebImages,
+  sniffRasterMime,
+  WEB_ASSET_PREFIX,
+  WEB_IMAGE_MAX_BYTES,
+  WEB_IMAGE_TIMEOUT_MS,
+  WEB_IMAGES_MAX_TOTAL_BYTES,
+  webImageAddress,
+  webImageSources
+} from "./share-web-images";
 
 /** Everything the exporter reads from the open map. A snapshot: later edits to the map do not change an export in progress. */
 export interface ShareSource {
@@ -112,6 +124,20 @@ export function illustratedBookTitle(source: Pick<ShareSource, "map" | "notes">)
   return plainWikilinks(note?.title ?? "").trim();
 }
 
+/**
+ * The distinct web pictures (`<img src="https://…">`) the cards' notes link to, in every language the file carries: the file does not
+ * carry them, a reader needs a connection.
+ */
+export function webImageCount(
+  nodes: readonly { detailHtml?: string; translations?: Record<string, { detailHtml?: string }> }[]
+): { webImages?: number } {
+  const urls = new Set<string>();
+  for (const node of nodes)
+    for (const html of [node.detailHtml, ...Object.values(node.translations ?? {}).map(one => one.detailHtml)])
+      for (const match of html?.matchAll(/<img\b[^>]*\ssrc="(https:\/\/[^"]+)"/g) ?? []) urls.add(match[1]);
+  return urls.size ? { webImages: urls.size } : {};
+}
+
 /** The name the share file is suggested under: an illustrated book's title, else (or when untitled) the map's name. */
 export function shareTitleOf(source: Pick<ShareSource, "map" | "notes">): string {
   return (isIllustratedBook(source) ? illustratedBookTitle(source) : "") || source.map.title;
@@ -128,11 +154,13 @@ export function isIllustratedBook(source: Pick<ShareSource, "map" | "notes">): b
 }
 /**
  * The cards of an illustrated book that are on the map but not in the book: the run's `leftOut` (left out, or merged into another
- * card). Empty for a map with no run, an older run, unreadable run data and the retired v2 engine. `ignored` cards are not here.
+ * card), the new cards the owner kept out with "carry on as before" (`ignored`) and the chapters the run marked `removed`. Empty for
+ * a map with no run, an older run, unreadable run data and the retired v2 engine.
  */
 export function bookLeftOutIds(map: Pick<MapDocument, "bookPipeline">): Set<string> {
   const read = readBookPipeline(map);
-  return new Set(read.kind === "usable" ? Object.keys(read.data.leftOut ?? {}) : []);
+  if (read.kind !== "usable") return new Set();
+  return new Set([...Object.keys(read.data.leftOut ?? {}), ...(read.data.ignored ?? []), ...(read.data.removed ?? [])]);
 }
 /** The kind a run stored for its book (`figures` or `atlas`); undefined for an illustrated book, no run, an older run or unreadable run data. */
 export function bookKindOfRun(map: Pick<MapDocument, "bookPipeline">): StoredBookKind | undefined {
@@ -149,7 +177,8 @@ export interface ShareBuildResult {
   /** The finished file text; absent when the leak gate blocked it. */
   html?: string;
   bytes: number;
-  counts: { topics: number; notesWithContent: number; images: number };
+  /** `images`: the pictures the file carries; `webImages`: the distinct web pictures it only links to (absent when none). */
+  counts: { topics: number; notesWithContent: number; images: number; webImages?: number };
   /** Categories only, never the matched text. Empty means the gate passed. */
   leakCategories: LeakCategory[];
   /** The topics whose own text set off the gate, with the text around the hit, so the user knows what to fix. Shown in the dialog only. */
@@ -210,7 +239,14 @@ interface ExporterConfig {
   now?: () => Date;
   /** Parses and serializes note HTML to rebuild compact translations; defaults to the platform's DOMParser. */
   rebuildDom?: RebuildDom;
+  /** The picture transport (main.ts pictureFetch: no automatic redirect, no private address, size cap while streaming). Absent: web pictures stay links. */
+  fetchWebImage?: PictureFetch;
+  /** How long one web picture may take to download. */
+  webImageTimeoutMs?: number;
 }
+
+/** downloadWebImage: the picture stays a link this time, and the next build asks again. */
+const RETRY_WEB_IMAGE = Symbol("retry");
 
 const platformRebuildDom: RebuildDom = {
   parse: html => new DOMParser().parseFromString(html, "text/html").body,
@@ -467,6 +503,10 @@ export class ShareExporter {
   private readonly rendered = new Map<string, RenderedNote>();
   /** name -> data URL, or null when the file could not be read or decoded. */
   private readonly images = new Map<string, string | null>();
+  /** A web picture's `src` value (as the note HTML writes it) -> its asset name and data URL; null when it stays a web link. */
+  private readonly webImages = new Map<string, { name: string; data: string } | null>();
+  /** Bytes of the web pictures downloaded so far (WEB_IMAGES_MAX_TOTAL_BYTES). */
+  private webBytes = 0;
   private readonly registry = createAssetRegistry();
   private readonly ownerPath = new Map<string, string>();
   /** File name (`file-N`) -> the vault file a card stands for (null: not found or not shareable) and its size. Names are shared across the notes of one export. */
@@ -533,6 +573,7 @@ export class ShareExporter {
     this.container = null;
     this.rendered.clear();
     this.images.clear();
+    this.webImages.clear();
     this.files.clear();
     this.fileNames.clear();
     this.fileData.clear();
@@ -1059,7 +1100,12 @@ export class ShareExporter {
       ])
     ];
     const todo = names.filter(name => !this.images.has(name));
-    let done = names.length - todo.length;
+    const web = this.config.fetchWebImage
+      ? [...new Set([...this.rendered.values()].flatMap(note => webImageSources(note.html)))]
+      : [];
+    const webTodo = web.filter(src => !this.webImages.has(src));
+    const total = names.length + web.length;
+    let done = total - todo.length - webTodo.length;
     const refs = new Map(this.registry.entries().map(item => [item.name, item.ref]));
     const converted: (string | null)[] = [];
     let next = 0;
@@ -1068,7 +1114,7 @@ export class ShareExporter {
       while (next < todo.length) {
         const index = next++;
         assertCurrent(ticket);
-        onProgress({ phase: "images", done, total: names.length });
+        onProgress({ phase: "images", done, total });
         let data: string | null = null;
         try {
           const found = this.resolveImage(todo[index], refs.get(todo[index]));
@@ -1086,8 +1132,88 @@ export class ShareExporter {
     };
     await Promise.all(Array.from({ length: Math.min(IMAGES_AT_ONCE, todo.length) }, worker));
     if (this.disposed) return;
-    onProgress({ phase: "images", done: names.length, total: names.length });
+    let nextWeb = 0;
+    const webWorker = async (): Promise<void> => {
+      while (nextWeb < webTodo.length) {
+        const src = webTodo[nextWeb++];
+        assertCurrent(ticket);
+        onProgress({ phase: "images", done, total });
+        const data = await this.downloadWebImage(webImageAddress(src), ticket);
+        assertCurrent(ticket);
+        if (this.disposed) return;
+        // Names follow the order the downloads finish in; they are only keys inside the file. A failed or slow download is not
+        // remembered, so the next build of this dialog tries it again.
+        if (data !== RETRY_WEB_IMAGE)
+          this.webImages.set(src, data ? { name: `${WEB_ASSET_PREFIX}${this.webImages.size + 1}`, data } : null);
+        done++;
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(IMAGES_AT_ONCE, webTodo.length) }, webWorker));
+    if (this.disposed) return;
+    onProgress({ phase: "images", done: total, total });
     await this.readFiles(ticket);
+  }
+
+  /**
+   * One web picture as a data URL; null when it stays a web link for good (not a PNG, JPEG, GIF or WebP picture by its own bytes, never
+   * the Content-Type; too big; an address the transport refuses; undecodable); RETRY_WEB_IMAGE when it stays a link this time only (the
+   * download failed or took too long, or the file already carries WEB_IMAGES_MAX_TOTAL_BYTES). The timeout and a cancelled build abort
+   * the download itself; a cancelled build throws StaleBuildError.
+   */
+  private async downloadWebImage(url: string, ticket: BuildTicket): Promise<string | null | typeof RETRY_WEB_IMAGE> {
+    const fetch = this.config.fetchWebImage;
+    if (!fetch || this.webBytes >= WEB_IMAGES_MAX_TOTAL_BYTES) return RETRY_WEB_IMAGE;
+    const download = new AbortController();
+    let timer: number | undefined;
+    let onAbort: (() => void) | undefined;
+    // The fetch stops on the signal; the race also stops waiting for one that does not.
+    const stopped = new Promise<typeof RETRY_WEB_IMAGE>((resolve, reject) => {
+      timer = window.setTimeout(() => {
+        download.abort();
+        resolve(RETRY_WEB_IMAGE);
+      }, this.config.webImageTimeoutMs ?? WEB_IMAGE_TIMEOUT_MS);
+      onAbort = () => {
+        download.abort();
+        reject(new StaleBuildError());
+      };
+      if (ticket.signal.aborted) onAbort();
+      else ticket.signal.addEventListener("abort", onAbort, { once: true });
+    });
+    let answer: Awaited<ReturnType<PictureFetch>> | null | typeof RETRY_WEB_IMAGE;
+    try {
+      answer = await Promise.race([
+        // A refused address or a picture over the cap (PictureFetchError "url" / "size") is final; anything else is tried again.
+        fetch(url, { signal: download.signal, maxBytes: WEB_IMAGE_MAX_BYTES }).catch((error: unknown) => {
+          const reason = (error as { reason?: unknown } | null)?.reason;
+          return reason === "url" || reason === "size" ? null : RETRY_WEB_IMAGE;
+        }),
+        stopped
+      ]);
+    } finally {
+      window.clearTimeout(timer);
+      if (onAbort) ticket.signal.removeEventListener("abort", onAbort);
+    }
+    if (!answer || answer === RETRY_WEB_IMAGE) return answer;
+    if (answer.status < 200 || answer.status > 299) return RETRY_WEB_IMAGE;
+    const bytes = answer.bytes;
+    if (bytes.byteLength === 0 || bytes.byteLength > WEB_IMAGE_MAX_BYTES) return null;
+    const mime = sniffRasterMime(bytes);
+    if (!mime) return null;
+    if (this.webBytes + bytes.byteLength > WEB_IMAGES_MAX_TOTAL_BYTES) return RETRY_WEB_IMAGE;
+    this.webBytes += bytes.byteLength;
+    return this.encodeWebImage(bytes, mime);
+  }
+
+  /** Re-encodes a downloaded picture like a vault picture (decoded to pixels and drawn again: nothing else in the bytes travels). */
+  private encodeWebImage(bytes: ArrayBuffer, mime: string): Promise<string | null> {
+    return encodeShareImage(bytes, mime);
+  }
+
+  /** `src` value -> asset name of the web pictures the file carries (empty without images). */
+  private webAssetNames(includeImages: boolean): Map<string, string> {
+    const names = new Map<string, string>();
+    if (includeImages) for (const [src, entry] of this.webImages) if (entry) names.set(src, entry.name);
+    return names;
   }
 
   forbiddenStrings(): ForbiddenString[] {
@@ -1150,6 +1276,7 @@ export class ShareExporter {
     const failed = new Set([...this.images].filter(([, data]) => data === null).map(([name]) => name));
     const notesById: Record<string, ShareNoteInput> = {};
     let notesWithContent = 0;
+    const webNames = this.webAssetNames(options.includeImages);
     let undrawn = 0;
     let blocked = 0;
     for (const node of this.source.map.nodes) {
@@ -1174,13 +1301,20 @@ export class ShareExporter {
       }
       if (options.includeDetail && rendered) {
         const dropNames = options.includeImages ? failed : null;
-        entry.detailHtml = omitAssetImages(rendered.html, dropNames, omitted);
+        entry.detailHtml = embedWebImages(omitAssetImages(rendered.html, dropNames, omitted), webNames);
       }
       notesById[node.id] = entry;
     }
     const assets: Record<string, string> = {};
     if (options.includeDetail && options.includeImages)
       for (const [name, data] of this.images) if (data) assets[name] = data;
+    // A downloaded web picture travels only when a note of this file shows it.
+    if (options.includeDetail && options.includeImages) {
+      const shown = new Set(Object.values(notesById).flatMap(note => (note.detailHtml ? [note.detailHtml] : [])));
+      for (const entry of this.webImages.values())
+        if (entry && [...shown].some(html => html.includes(`src="vam-asset:${entry.name}"`)))
+          assets[entry.name] = entry.data;
+    }
     // The files the shown notes carry as cards; their bytes travel only with notes and images on, and only when they were read (size limit).
     const fileNames = options.includeDetail
       ? [...new Set(payloadNodeIds(this.source.map.nodes).flatMap(id => this.rendered.get(id)?.files ?? []))]
@@ -1310,7 +1444,8 @@ export class ShareExporter {
     const counts = {
       topics: carried.nodes.length,
       notesWithContent: scoped.notesWithContent,
-      images: Object.values(carried.assets).filter(data => data.startsWith("data:image/")).length
+      images: Object.values(carried.assets).filter(data => data.startsWith("data:image/")).length,
+      ...webImageCount(carried.nodes)
     };
     const shared = {
       payload,

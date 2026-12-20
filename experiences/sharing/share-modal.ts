@@ -39,6 +39,7 @@ import { figuresOf, type FigureProblem } from "./share-image-check";
 import { shareNoteMarkdown } from "./share-embeds";
 import { saveShareFile, type SaveEnvironment } from "./share-save";
 import type { ShareTranslationCache } from "./share-translate-plan";
+import type { PictureFetch } from "../../core/steps/book-pipeline/image-fit-check";
 import type {
   ShareLanguageResult,
   ShareTranslateDom,
@@ -146,6 +147,8 @@ export interface ShareModalOptions {
   onLayoutChange?: (value: ShareLayout) => void;
   /** A finished book's "Save as HTML": the full ebook file with pictures, only its save button (no layout, translation or publish choice). */
   saveOnly?: boolean;
+  /** The picture transport web pictures are downloaded with (absent: they stay links). */
+  fetchWebImage?: PictureFetch;
 }
 
 /**
@@ -210,7 +213,8 @@ export class ShareModal extends Modal {
         vamVersion: options.vamVersion,
         language: options.language,
         mermaidTimeoutMs: options.mermaidTimeoutMs,
-        internalFolders: options.internalFolders
+        internalFolders: options.internalFolders,
+        fetchWebImage: options.fetchWebImage
       });
   }
 
@@ -756,6 +760,13 @@ export class ShareModal extends Modal {
       this.detailsEl.createDiv({
         text: t("share.preview_counts_0_1_2", counts.topics, counts.notesWithContent, counts.images)
       });
+      if (counts.webImages)
+        this.detailsEl.createDiv({
+          text:
+            counts.webImages === 1
+              ? t("share.preview_web_images_one")
+              : t("share.preview_web_images_0", counts.webImages)
+        });
       if (result.html)
         this.detailsEl.createDiv({ text: t("share.preview_size_0", formatBytes(result.bytes)), cls: "vam-share-size" });
     } else {

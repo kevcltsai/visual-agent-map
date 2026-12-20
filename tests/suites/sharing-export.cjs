@@ -350,6 +350,36 @@ test('share dialog: builds a preview with counts and exact size, defaults to ful
   assert.ok(h.button('Close'), 'the Cancel button becomes Close after saving');
 });
 
+test('share dialog: web pictures the file only links to get their own line (they need a connection to show)', async () => {
+  const exporter = fakeExporter({ results: [okResult({ counts: { topics: 2, notesWithContent: 1, images: 1, webImages: 7 } })] });
+  const h = modalHarness({ exporter });
+  h.modal.open();
+  await tick(); await tick();
+  assert.match(h.text(), /2 topics · 1 with note content · 1 images saved in the file/);
+  assert.match(h.text(), /7 more pictures are links to the web: they show only with an internet connection\./);
+  const none = modalHarness({ exporter: fakeExporter() });
+  none.modal.open();
+  await tick(); await tick();
+  assert.doesNotMatch(none.text(), /links to the web/);
+  // One web picture reads in the singular.
+  const one = modalHarness({ exporter: fakeExporter({ results: [okResult({ counts: { topics: 2, notesWithContent: 1, images: 1, webImages: 1 } })] }) });
+  one.modal.open();
+  await tick(); await tick();
+  assert.match(one.text(), /1 more picture is a link to the web: it shows only with an internet connection\./);
+  assert.doesNotMatch(one.text(), /1 more pictures/);
+});
+
+test('share counts: the web pictures of the translated text are counted too, each address once', () => {
+  const { webImageCount } = load('experiences/sharing/share-exporter.ts', { obsidian });
+  const img = url => `<p><img src="${url}"></p>`;
+  const nodes = [
+    { detailHtml: img('https://a.example/1.jpg'), translations: { en: { title: 'T', summary: '', detailHtml: img('https://a.example/1.jpg') + img('https://b.example/2.jpg') } } },
+    { translations: { ja: { title: 'T', summary: '', detailHtml: img('https://c.example/3.jpg') } } }
+  ];
+  assert.deepEqual(plain(webImageCount(nodes)), { webImages: 3 });
+  assert.deepEqual(plain(webImageCount([{ detailHtml: '<p>x</p>' }])), {});
+});
+
 test('share dialog: flipping a switch starts a new build and the older build never shows its result', async () => {
   let release;
   const gate = () => new Promise(resolve => { release = resolve; });
@@ -763,7 +793,7 @@ test('share exporter covers: a topic-cover picture is collected, counted and emb
     ['a', note('A', 'Body of A')],
     ['b', note('B')],
     ['c', note('C', '![[Pics/own.png]]\n\nBody of C')],
-    ['d', note('D', 'Body of D')]
+    ['d', note('D', 'Body of D\n\n![w1](https://example.org/p.png) ![w1 again](https://example.org/p.png) ![w2](https://example.org/q.png)')]
   ]);
   const covers = new Map([['a', 'Pics/cover-a.png'], ['b', 'Pics/cover-b.png'], ['c', 'Pics/own.png']]);
   const exporter = new module.ShareExporter({ vault: { adapter: new FileSystemAdapter(), getName: () => 'V' } }, { map, notes, covers, mapPath: 'Folder/Map.md' }, { vamVersion: '1', language: 'en' });
@@ -772,7 +802,7 @@ test('share exporter covers: a topic-cover picture is collected, counted and emb
   exporter.renderOne = async markdown => {
     seen.push(markdown);
     const cleaned = clean.cleanShareMarkdown(markdown, { titleOf: () => undefined, assets: exporter.registry });
-    const html = cleaned.markdown.replace(/!\[[^\]]*\]\((vam-asset:[^)]+)\)/g, '<img src="$1">');
+    const html = cleaned.markdown.replace(/!\[[^\]]*\]\(((?:vam-asset:|https:\/\/)[^)]+)\)/g, '<img src="$1">');
     return { html, diagrams: [], diagramsUnsourced: 0, localRefs: 0, attachments: cleaned.attachments.map(item => item.name), mermaidUndrawn: 0, mermaidBlocked: 0 };
   };
   const ticket = { generation: 0, signal: new AbortController().signal, isCurrent: () => true };
@@ -784,8 +814,9 @@ test('share exporter covers: a topic-cover picture is collected, counted and emb
   assert.match(html('a'), /<img src="vam-asset:image-\d">/, 'a card with detail shows its cover');
   assert.match(html('b'), /<img src="vam-asset:image-\d">/, 'a cover-only card still gets its picture');
   assert.equal((html('c').match(/<img /g) ?? []).length, 1, 'a cover the detail already embeds is not doubled');
-  assert.equal(result.payload.nodes.find(item => item.id === 'd').detailHtml.includes('<img'), false, 'a card without a cover gets no picture');
+  assert.equal(result.payload.nodes.find(item => item.id === 'd').detailHtml.includes('<img src="vam-asset:'), false, 'a card without a cover gets no picture');
   assert.equal(result.counts.images, 3, 'the cover pictures are counted');
+  assert.equal(result.counts.webImages, 2, 'the web pictures the file only links to are counted apart (each address once)');
   assert.equal(Object.keys(result.payload.assets).length, 3);
   assert.ok(result.html.includes('data:image/webp;base64,image-1'), 'the finished file carries the cover picture data');
   assert.ok(seen.some(markdown => markdown.startsWith('![[Pics/cover-b.png]]')));
@@ -1584,7 +1615,13 @@ test('ebook export: only the cards in the book travel; the mind-map share keeps 
   assert.equal(mapShare.html.includes('T c2') && mapShare.html.includes('T c3'), true);
   const asBefore = build({}, 'ebook').html; // unreadable run data
   assert.equal(carried({ html: asBefore }).nodes.length, ids.length);
-  for (const same of [build(run(), 'ebook'), build(run({ leftOut: {} }), 'ebook'), build(run({ ignored: ['c3'] }), 'ebook'), build(run({ leftOut: { c2: 5 } }), 'ebook'), build({ ...run(), v: 2, leftOut: { c2: {} } }, 'ebook'), build(undefined, 'ebook')])
+  // A card the owner kept out with "carry on as before" (ignored), or one the run marked removed, is not in the book either.
+  const ignored = build(run({ ignored: ['c3'], removed: ['c2'] }), 'ebook');
+  assert.deepEqual(carried(ignored).nodes.map(n => n.id), ['root', 'c1', 's2', 'c4']);
+  assert.equal(ignored.counts.topics, 4, 'the book counts only its own chapters');
+  assert.equal(ignored.html.includes('T c3'), false, 'no text of an ignored card in the book');
+  assert.equal(plain(build(run({ ignored: ['c3'] }), 'map').payload).nodes.length, ids.length, 'the mind-map share still holds an ignored card');
+  for (const same of [build(run(), 'ebook'), build(run({ leftOut: {} }), 'ebook'), build(run({ leftOut: { c2: 5 } }), 'ebook'), build({ ...run(), v: 2, leftOut: { c2: {} } }, 'ebook'), build(undefined, 'ebook')])
     assert.equal(same.html, asBefore, 'ebook output is the old output');
 });
 
@@ -1601,4 +1638,216 @@ test('ebook export: an unreadable picture counts as failed only when its card is
   assert.equal(await failedFor(['Pics/shared.png'], { b: {} }, 'ebook'), 1, 'the failed picture belongs to a card in the book');
   assert.equal(await failedFor(['Pics/cover-b.png'], { b: {} }, 'map'), 1, 'the mind-map share holds every card');
   assert.equal(await failedFor(['Pics/cover-b.png'], {}, 'ebook'), 1, 'nothing left out: counted as before');
+});
+
+// Web pictures in the notes are downloaded at export time and carried in the file (it reads offline); see share-web-images.ts.
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4];
+const JPEG = [0xff, 0xd8, 0xff, 0xe0, 5, 6];
+const bytesOf = list => new Uint8Array(list).buffer;
+// `fetch(url, options)` answers the bytes (a 200) or throws; `transport` is a whole picture fetch (status and bytes).
+const webHarness = ({ html, fetch, transport, timeoutMs }) => {
+  const harness = matchMapHarness({ files: [], notes: { a: 'Body' } });
+  const fetched = [];
+  const answer = transport ?? (async (url, options) => ({ status: 200, bytes: await fetch(url, options) }));
+  harness.exporter.config.fetchWebImage = async (url, options) => { fetched.push(url); return answer(url, options); };
+  if (timeoutMs) harness.exporter.config.webImageTimeoutMs = timeoutMs;
+  harness.exporter.renderOne = async () => ({ html, diagrams: [], diagramsUnsourced: 0, localRefs: 0, attachments: [], files: [], mermaidUndrawn: 0, mermaidBlocked: 0 });
+  // The sandbox has no canvas: the stand-in encoder keeps the bytes and the type the bytes named.
+  harness.exporter.encodeWebImage = async (bytes, mime) => `data:${mime};base64,${Buffer.from(bytes).toString('base64')}`;
+  const prepare = async (current = ticket()) => {
+    await harness.exporter.ensureRendered(current, () => {});
+    await harness.exporter.ensureImages(current, () => {});
+  };
+  return { ...harness, fetched, prepare };
+};
+
+test('share exporter web pictures: raster pictures are carried in the file; SVG, HTML, a lying Content-Type, failures and oversized pictures stay links and are counted as links', async () => {
+  const { WEB_IMAGE_MAX_BYTES } = load('experiences/sharing/share-web-images.ts');
+  const html = [
+    '<p>Intro</p>',
+    '<img src="https://a.example/one.png?x=1&amp;y=2" alt="one" srcset="https://a.example/one-2x.png 2x">',
+    '<img alt="two" src="https://a.example/two.jpg">',
+    '<img src="https://a.example/three.svg">',
+    '<img src="https://a.example/page.png">',
+    '<img src="https://a.example/broken.png">',
+    '<img src="https://a.example/huge.png">',
+    '<img src="https://a.example/one.png?x=1&amp;y=2">'
+  ].join('');
+  const huge = new Uint8Array(WEB_IMAGE_MAX_BYTES + 1); huge.set(PNG);
+  const answers = {
+    'https://a.example/one.png?x=1&y=2': bytesOf(PNG),
+    'https://a.example/two.jpg': bytesOf(JPEG),
+    'https://a.example/three.svg': new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>').buffer,
+    // Served as image/png, but the bytes are a web page.
+    'https://a.example/page.png': new TextEncoder().encode('<!doctype html><script>x</script>').buffer,
+    'https://a.example/huge.png': huge.buffer
+  };
+  const harness = webHarness({ html, fetch: async url => { if (!(url in answers)) throw new Error('404'); return answers[url]; } });
+  await harness.prepare();
+  assert.deepEqual(harness.fetched.sort(), Object.keys(answers).concat('https://a.example/broken.png').sort(), 'each distinct picture is asked for once, with its real address');
+  for (const layout of ['map', 'ebook']) {
+    const result = harness.exporter.assemble({ includeDetail: true, includeImages: true, layout });
+    assert.deepEqual(plain(result.leakCategories), [], layout);
+    const node = result.payload.nodes.find(item => item.id === 'a');
+    const detail = node.detailHtml;
+    assert.equal((detail.match(/src="vam-asset:web-\d+"/g) ?? []).length, 3, `${layout}: two pictures, one of them shown twice`);
+    assert.equal(detail.includes('one.png'), false, `${layout}: the carried picture keeps no web address (srcset included)`);
+    assert.equal(detail.includes('two.jpg'), false);
+    for (const kept of ['three.svg', 'page.png', 'broken.png', 'huge.png']) assert.ok(detail.includes(`src="https://a.example/${kept}"`), `${layout}: ${kept} stays a link`);
+    const web = Object.entries(plain(result.payload.assets)).filter(([name]) => name.startsWith('web-'));
+    assert.equal(web.length, 2);
+    assert.deepEqual(web.map(([, data]) => data.split(';')[0]).sort(), ['data:image/jpeg', 'data:image/png']);
+    assert.equal(result.counts.webImages, 4, `${layout}: only the pictures left as links are counted as links`);
+    assert.equal(result.counts.images, 2, layout);
+    assert.ok(result.html.includes('data:image/png;base64,'), `${layout}: the finished file carries the bytes`);
+  }
+  const noImages = harness.exporter.assemble({ includeDetail: true, includeImages: false });
+  assert.equal(noImages.payload.nodes.find(item => item.id === 'a').detailHtml.includes('vam-asset:web-'), false, 'images off: nothing is carried');
+  assert.equal(noImages.counts.webImages, 6);
+  await harness.prepare();
+  assert.deepEqual(harness.fetched.slice(6), ['https://a.example/broken.png'], 'a second build asks again only for the one that failed');
+});
+
+test('share exporter web pictures: at most three download at a time, a slow one gives up and stays a link, and the total has a limit', async () => {
+  const { WEB_IMAGE_MAX_BYTES, WEB_IMAGES_MAX_TOTAL_BYTES } = load('experiences/sharing/share-web-images.ts');
+  const urls = Array.from({ length: 7 }, (_, i) => `https://b.example/p${i}.png`);
+  let open = 0, most = 0;
+  const harness = webHarness({
+    html: urls.map(url => `<img src="${url}">`).join(''),
+    timeoutMs: 30,
+    fetch: async url => {
+      most = Math.max(most, ++open);
+      try {
+        if (url.endsWith('p0.png')) { await new Promise(resolve => setTimeout(resolve, 200)); return bytesOf(PNG); }
+        await new Promise(resolve => setTimeout(resolve, 2));
+        return bytesOf(PNG);
+      } finally { open--; }
+    }
+  });
+  await harness.prepare();
+  assert.equal(most, 3);
+  const result = harness.exporter.assemble({ includeDetail: true, includeImages: true });
+  assert.ok(result.payload.nodes[0].detailHtml.includes('src="https://b.example/p0.png"'), 'the slow picture stays a link');
+  assert.equal(result.counts.webImages, 1);
+  assert.equal(Object.keys(plain(result.payload.assets)).length, 6);
+
+  // Pictures at the size limit: the total holds this many, the next one stays a link.
+  const fits = Math.floor(WEB_IMAGES_MAX_TOTAL_BYTES / WEB_IMAGE_MAX_BYTES);
+  const big = new Uint8Array(WEB_IMAGE_MAX_BYTES); big.set(PNG);
+  const many = Array.from({ length: fits + 1 }, (_, i) => `https://d.example/p${i}.png`);
+  const capped = webHarness({ html: many.map(url => `<img src="${url}">`).join(''), fetch: async () => big.buffer });
+  capped.exporter.encodeWebImage = async () => 'data:image/png;base64,AAAA';
+  await capped.prepare();
+  const cappedResult = capped.exporter.assemble({ includeDetail: true, includeImages: true });
+  assert.equal(cappedResult.counts.images, fits, 'the last picture would pass the total limit');
+  assert.equal(cappedResult.counts.webImages, 1);
+});
+
+test('share exporter web pictures: a cancelled build stops waiting for downloads and starts no more', async () => {
+  const urls = Array.from({ length: 6 }, (_, i) => `https://c.example/p${i}.png`);
+  const abort = new AbortController();
+  let live = true;
+  const harness = webHarness({ html: urls.map(url => `<img src="${url}">`).join(''), fetch: () => new Promise(() => {}) });
+  await harness.exporter.ensureRendered(ticket(), () => {});
+  const done = harness.exporter.ensureImages({ generation: 1, signal: abort.signal, isCurrent: () => live }, () => {});
+  await new Promise(resolve => setTimeout(resolve, 5));
+  live = false;
+  abort.abort();
+  await assert.rejects(done, { name: 'StaleBuildError' });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(harness.fetched.length, 3, 'only the first three were asked for');
+  assert.equal(harness.exporter.webImages.size, 0, 'nothing is stored');
+});
+
+test('share web pictures: the picture type comes from the bytes, never from the address or the server', () => {
+  const { sniffRasterMime, embedWebImages, webImageSources } = load('experiences/sharing/share-web-images.ts');
+  const ascii = text => new TextEncoder().encode(text).buffer;
+  assert.equal(sniffRasterMime(bytesOf(PNG)), 'image/png');
+  assert.equal(sniffRasterMime(bytesOf(JPEG)), 'image/jpeg');
+  assert.equal(sniffRasterMime(ascii('GIF89a....')), 'image/gif');
+  assert.equal(sniffRasterMime(ascii('RIFF\0\0\0\0WEBPVP8 ')), 'image/webp');
+  for (const other of ['<svg/>', '<?xml version="1.0"?><svg/>', '<!doctype html>', 'RIFF\0\0\0\0WAVE', '', 'BM....']) assert.equal(sniffRasterMime(ascii(other)), null, JSON.stringify(other));
+  const html = '<a href="https://x.example/p.png"><img src="https://x.example/p.png"></a><img data-src="https://x.example/p.png" src="https://x.example/q.png">';
+  assert.deepEqual(plain(webImageSources(html)), ['https://x.example/p.png', 'https://x.example/q.png']);
+  assert.equal(embedWebImages(html, new Map([['https://x.example/p.png', 'web-1']])), '<a href="https://x.example/p.png"><img src="vam-asset:web-1"></a><img data-src="https://x.example/p.png" src="https://x.example/q.png">', 'the link around it and other pictures stay');
+  assert.equal(embedWebImages(html, new Map()), html);
+});
+
+test('share exporter web pictures: the download goes through the picture transport; a private host, a redirect to one and a non-2xx answer stay links', async () => {
+  const { createPictureFetch } = load('experiences/visual-map/picture-transport.ts');
+  const { WEB_IMAGE_MAX_BYTES } = load('experiences/sharing/share-web-images.ts');
+  const { EventEmitter } = require('node:events');
+  const asked = [];
+  // A fake https.request: a.example answers a PNG, r.example redirects to a private address, n.example answers 404.
+  const request = (url, options, onResponse) => {
+    const req = new EventEmitter();
+    req.destroy = () => { req.destroyed = true; };
+    req.end = () => {
+      asked.push(String(url));
+      const res = new EventEmitter();
+      const host = new URL(String(url)).hostname;
+      res.statusCode = host === 'r.example' ? 302 : host === 'n.example' ? 404 : 200;
+      res.headers = host === 'r.example' ? { location: 'https://192.168.1.5/p.png' } : {};
+      onResponse(res);
+      if (host === 'a.example') res.emit('data', Buffer.from(PNG));
+      if (host === 'n.example') res.emit('data', Buffer.from(PNG));
+      if (!req.destroyed) res.emit('end');
+    };
+    return req;
+  };
+  const transport = createPictureFetch({ request, lookup: () => {} });
+  const options = [];
+  const html = ['https://a.example/p.png', 'https://127.0.0.1/p.png', 'https://192.168.0.2/p.png', 'https://printer.local/p.png', 'https://r.example/p.png', 'https://n.example/p.png']
+    .map(url => `<img src="${url}">`).join('');
+  const harness = webHarness({ html, transport: (url, given) => { options.push(given); return transport(url, given); } });
+  await harness.prepare();
+  assert.equal(options.every(given => given.maxBytes === WEB_IMAGE_MAX_BYTES && given.signal instanceof AbortSignal), true, 'the size cap and a signal are handed to the transport');
+  assert.equal(asked.some(url => /127\.0\.0\.1|192\.168|printer\.local/.test(url)), false, 'no private address is ever requested');
+  const detail = harness.exporter.assemble({ includeDetail: true, includeImages: true }).payload.nodes[0].detailHtml;
+  assert.equal((detail.match(/src="vam-asset:web-\d+"/g) ?? []).length, 1, 'only the public picture is carried');
+  for (const kept of ['127.0.0.1', '192.168.0.2', 'printer.local', 'r.example', 'n.example']) assert.ok(detail.includes(`src="https://${kept}/p.png"`), `${kept} stays a link`);
+});
+
+test('share exporter web pictures: a download that takes too long is really stopped, and is tried again on the next build', async () => {
+  const signals = [];
+  let slow = true;
+  const harness = webHarness({
+    html: '<img src="https://s.example/p.png">',
+    timeoutMs: 20,
+    transport: (url, { signal }) => {
+      signals.push(signal);
+      if (!slow) return Promise.resolve({ status: 200, bytes: bytesOf(PNG) });
+      return new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }));
+    }
+  });
+  await harness.prepare();
+  assert.equal(signals[0].aborted, true, 'the timeout aborts the download itself');
+  assert.ok(harness.exporter.assemble({ includeDetail: true, includeImages: true }).payload.nodes[0].detailHtml.includes('src="https://s.example/p.png"'));
+  slow = false;
+  await harness.prepare();
+  assert.equal(signals.length, 2, 'a timeout is not remembered as a final answer');
+  assert.ok(harness.exporter.assemble({ includeDetail: true, includeImages: true }).payload.nodes[0].detailHtml.includes('src="vam-asset:web-1"'));
+});
+
+test('share exporter web pictures: a cancelled build aborts the download in flight', async () => {
+  const abort = new AbortController();
+  let live = true;
+  const signals = [];
+  const harness = webHarness({ html: '<img src="https://c.example/p.png">', transport: (url, { signal }) => { signals.push(signal); return new Promise(() => {}); } });
+  await harness.exporter.ensureRendered(ticket(), () => {});
+  const done = harness.exporter.ensureImages({ generation: 1, signal: abort.signal, isCurrent: () => live }, () => {});
+  await new Promise(resolve => setTimeout(resolve, 5));
+  live = false;
+  abort.abort();
+  await assert.rejects(done, { name: 'StaleBuildError' });
+  assert.equal(signals[0].aborted, true);
+});
+
+test('share exporter web pictures: without a picture transport nothing is downloaded and web pictures stay links', async () => {
+  const harness = webHarness({ html: '<img src="https://a.example/p.png">', fetch: async () => bytesOf(PNG) });
+  delete harness.exporter.config.fetchWebImage;
+  await harness.prepare();
+  const result = harness.exporter.assemble({ includeDetail: true, includeImages: true });
+  assert.ok(result.payload.nodes[0].detailHtml.includes('src="https://a.example/p.png"'));
+  assert.equal(result.counts.webImages, 1);
 });

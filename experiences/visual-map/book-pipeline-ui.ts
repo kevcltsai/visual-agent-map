@@ -803,10 +803,10 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
       makeButton(buttons, t("ui.book_restart"), "vam-book-restart", actions.restart);
   } else if (state.mode === "planning" || state.mode === "writing")
     makeButton(buttons, t("ui.book_stop"), "vam-book-stop", actions.stop);
-  // At a gate nothing runs unless a trial retry or a card rerun does (their own stop is below); stopping only holds the run.
+  // At a gate nothing runs unless a trial retry or a card rerun does (stop below; a rerun in a fix-again round or a map change has one above).
   else if (state.mode === "gate1" && !state.rerun)
     makeButton(buttons, t("ui.book_stop"), "vam-book-stop", actions.stop);
-  if (state.rerun && state.mode !== "planning" && state.mode !== "writing")
+  if (state.rerun && state.mode !== "planning" && state.mode !== "writing" && !buttons.querySelector(".vam-book-stop"))
     makeButton(buttons, t("ui.book_stop"), "vam-book-stop", actions.stop);
   // Wherever a stop button is drawn, "book settings" sits right before the first one.
   const firstStop = buttons.querySelector(".vam-book-stop");

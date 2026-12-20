@@ -1000,11 +1000,11 @@ test('book settings button: planning, writing, plan review, budget and map-chang
   }
 });
 
-test('book settings button: two Stop buttons (map changed + rerun) still draw only one; no action, no button; a click calls the action; stopped/done bars (no Stop) show none', () => {
+test('book settings button: map changed + rerun draw one Stop (both stopped the same run) and one settings button; no action, no button; a click calls the action; stopped/done bars (no Stop) show none', () => {
   setUiLanguage('zh-TW');
   const changed = bundle.bookBarState(settingsData({ status: 'stopped', pauseReason: 'map', changed: { added: ['x'], missing: ['y'] } }), undefined, () => undefined);
   const two = drawSettings({ ...changed, rerun: true }, { showSettings() {} });
-  assert.equal(all(two, 'vam-book-stop').length, 2);
+  assert.equal(all(two, 'vam-book-stop').length, 1, 'one run, one stop');
   assert.equal(all(two, 'vam-book-settings-view').length, 1);
   assert.equal(all(drawSettings(changed, {}), 'vam-book-settings-view').length, 0, 'a bar drawn without the action shows none');
   const calls = [];
@@ -1327,4 +1327,23 @@ test('book words say what the program does (Sophia trial 2026-12-20): no promise
     assert.equal(read(lang, 'ui.book_panel_rerun_card'), read(lang, 'ui.book_note_attention_rerun'), lang);
   }
   setUiLanguage('zh-TW');
+});
+
+test('fix again: one stop button while a round retries a chapter (Sophia trial 2026-12-20 showed two side by side; both stopped the same run)', () => {
+  setUiLanguage('zh-TW');
+  const stops = [];
+  const draw = (data, progress) => {
+    const bar = dom.element('div');
+    bundle.renderBookBar(bar, bundle.bookBarState(data, progress, () => 'checked'), { stop: () => stops.push('stop'), resume() {}, addBudget() {}, confirmGate1() {}, openIssues() {} });
+    return bar;
+  };
+  const round = { ...writingProgress, phase: 'done', again: { done: 0, total: 1 }, rerun: { nodeId: 'a', startedAt: 1 } };
+  const bar = draw(aiData({ phase: 'done' }), round);
+  assert.match(one(bar, 'vam-book-done-counts').text, /^AI 修正中 0 \/ 1・仍有問題 \d+$/);
+  const buttons = all(bar, 'vam-book-stop');
+  assert.equal(buttons.length, 1, 'the round and the chapter retried in it are one run: one stop');
+  buttons[0].click();
+  assert.deepEqual(stops, ['stop']);
+  // A single-card rerun on a finished book (no round) keeps its own stop.
+  assert.equal(all(draw(aiData({ phase: 'done' }), { ...round, again: undefined }), 'vam-book-stop').length, 1);
 });

@@ -81,3 +81,25 @@ export class ShareTreePick extends Modal {
     this.contentEl.empty();
   }
 }
+
+/** Opens the share dialog for a tree: its source, and what the dialog says about the tree (absent when the whole map is shared as it is). */
+export type ShareOpener = (source: ShareSource, tree?: { treeLabel: string; onChangeTree: () => void }) => void;
+
+/** The start of a share: says why a map cannot be shared, else opens the dialog directly (one tree) or after the first step (several). */
+export function startShareFlow(
+  app: App,
+  snapshot: ShareSource | "none" | "empty" | undefined,
+  open: ShareOpener
+): void {
+  if (!snapshot || snapshot === "none") return void new Notice(t("share.unavailable_no_map"));
+  if (snapshot === "empty") return void new Notice(t("share.unavailable_empty"));
+  const choices = treeChoices(snapshot);
+  if (!choices.length) return open(snapshot);
+  const pick = (): void =>
+    void new ShareTreePick(app, choices, choice => {
+      const source = sourceForChoice(snapshot, choice);
+      if (source) open(source, { treeLabel: choice.shown, onChangeTree: pick });
+      return source !== null;
+    }).open();
+  pick();
+}

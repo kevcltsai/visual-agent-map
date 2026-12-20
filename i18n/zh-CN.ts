@@ -2740,7 +2740,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "share.tree_current_0": "分享的是：{0}",
   "share.tree_change": "换一棵树",
   "share.tree_kind_unknown_0":
-    "看不出「{0}」是哪一种书（插图书、图解书或图集），所以先不分享。请先完成这本书的设定，或改选别棵树。",
+    "看不出“{0}”是哪一种书（插图书、图解书或图集），所以先不分享。请先完成这本书的设定，或改选别棵树。",
   "share.tree_untitled": "未命名",
   // Clipboard: copy and paste of branches inside one map
   "ui.clipboard_copy_failed": "无法把选择的内容复制成分支。",

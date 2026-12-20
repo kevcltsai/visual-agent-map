@@ -49,6 +49,8 @@ import type {
   ShareTranslateSource
 } from "./share-translate-service";
 
+export { startShareFlow, type ShareOpener } from "./share-tree-pick";
+
 /** What the dialog needs from the exporter (a test double stands in for the Obsidian-bound one). */
 export interface ShareExporterLike {
   ensureRendered(ticket: BuildTicket, onProgress: (progress: ShareProgress) => void): Promise<void>;

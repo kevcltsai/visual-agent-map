@@ -170,9 +170,7 @@ import { KfOperationStore } from "./core/kf-operation-store";
 import { withAtomicReplace } from "./store-fs-adapter";
 import { OutlineView, OUTLINE_VIEW_TYPE } from "./ui/outline-view";
 import { chooseAndImportExchange } from "./experiences/visual-map/outline-exchange-io";
-import { ShareTreePick, sourceForChoice, treeChoices } from "./experiences/sharing/share-tree-pick";
-import { ShareModal } from "./experiences/sharing/share-modal";
-import type { ShareSource } from "./experiences/sharing/share-exporter";
+import { ShareModal, startShareFlow, type ShareOpener } from "./experiences/sharing/share-modal";
 import { releaseMermaidCapture } from "./experiences/sharing/share-exporter";
 import { ShareTranslationCache } from "./experiences/sharing/share-translate-plan";
 import { obsidianTranslateDom } from "./experiences/sharing/share-translate-dom";
@@ -1017,13 +1015,10 @@ export default class VisualAgentMapPlugin extends Plugin {
     } finally {
       this.sharePreparing = false;
     }
-    const snapshot = view?.mapExport.shareSnapshot();
-    if (!snapshot || snapshot === "none") return void new Notice(t("share.unavailable_no_map"));
-    if (snapshot === "empty") return void new Notice(t("share.unavailable_empty"));
-    const open = (source: ShareSource, tree?: { label: string; change: () => void }): void =>
+    const open: ShareOpener = (source, tree) =>
       new ShareModal(this.app, {
         source,
-        ...(tree ? { treeLabel: tree.label, onChangeTree: tree.change } : {}),
+        ...tree,
         vamVersion: this.manifest.version || "0.0.0",
         language: this.settings.language,
         internalFolders: [this.settings.workspaceFolder, this.settings.mindMapsFolder, this.noteStyles.folder()],
@@ -1031,8 +1026,8 @@ export default class VisualAgentMapPlugin extends Plugin {
         ...(saveOnly
           ? { saveOnly: true, layout: "ebook" as const }
           : {
-              layout: this.settings.shareOpenMapIds?.includes(snapshot.map.id) ? ("map" as const) : ("ebook" as const),
-              onLayoutChange: (value: "map" | "ebook") => void this.rememberShareLayout(snapshot.map.id, value)
+              layout: this.settings.shareOpenMapIds?.includes(source.map.id) ? ("map" as const) : ("ebook" as const),
+              onLayoutChange: (value: "map" | "ebook") => void this.rememberShareLayout(source.map.id, value)
             }),
         translation: {
           service: this.shareTranslate,
@@ -1044,15 +1039,7 @@ export default class VisualAgentMapPlugin extends Plugin {
           confirmAiUsage: (model, run) => this.confirmAiUsage(model, run)
         }
       }).open();
-    const choices = treeChoices(snapshot);
-    const pick = (): void =>
-      void new ShareTreePick(this.app, choices, choice => {
-        const source = sourceForChoice(snapshot, choice);
-        if (source) open(source, { label: choice.shown, change: pick });
-        return source !== null;
-      }).open();
-    if (choices.length) pick();
-    else open(snapshot);
+    startShareFlow(this.app, view?.mapExport.shareSnapshot(), open);
   }
   /** Remembers per book which layout its share uses; only the mind-map choice is stored (a name in the list means mind map, otherwise ebook). */
   private async rememberShareLayout(mapId: string, value: "map" | "ebook"): Promise<void> {

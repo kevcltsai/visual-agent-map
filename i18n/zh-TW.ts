@@ -2472,6 +2472,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "error.batch_copy_rollback_failed": "批次複製失敗，且無法完整復原",
   "note.copy_suffix": "副本",
   "note.source_topic_label": "來源議題：",
+  "note.source_quote": "原文：「{0}」",
+  "note.source_quote_open": "打開網頁",
   "note.research_plan_title": "研究企劃",
   "note.research_plan_assumed": "假設",
   "note.research_plan_shared": "共用假設",

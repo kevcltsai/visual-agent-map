@@ -27,6 +27,7 @@ import { type Note } from "../../repository";
 import { chartPreserves, type WritebackRecord } from "../../ai/note-writeback";
 import type { MapDocument } from "../../map-model";
 import { neutralizeText } from "../../core/book-pipeline/note-sections";
+import { chooseSourceQuotes, setSourceQuotes } from "../../core/source-quotes";
 import { stopWindow, proofReason, type GuardedNoteStore, type ResearchGuard } from "./research-guard";
 
 /** The proofread's own calls: the AI, the page transport (closed by `signal`), the HTML reader and the one time limit it shares with the fix. */
@@ -280,18 +281,28 @@ export class ResearchProof {
       outcome.unreadable = proof.unreadable;
       outcome.unverified = proof.unverified;
       outcome.unchanged = proof.problems;
-      if (!proof.targets.length) return outcome;
-      phase = "fix";
-      const edits = await watch(runNoteFix(aiCalls, { ...request, parts, targets: proof.targets }, run()));
-      const applied = applyNoteProof({ summary: saved.summary, detail: saved.detail }, parts, proof, edits);
-      // The user's own summary is not the run's text to correct.
-      if (summaryLeftByProof(saved)) applied.summary = saved.summary;
-      // top: the old text must still be there, piece by piece, after the fix.
-      const sound = !record || chartPreserves(record, applied.detail);
-      if (!sound || !applied.fixed) {
-        outcome.skipped = { phase, reason: "refused" };
-        return outcome;
+      // The page sentences of the facts found right: checked against the fetched text here, written under their sources below.
+      const fresh = chooseSourceQuotes(proof.quotes, parts);
+      let applied: ReturnType<typeof applyNoteProof> | undefined;
+      let edits: Awaited<ReturnType<typeof runNoteFix>> = [];
+      if (proof.targets.length) {
+        phase = "fix";
+        edits = await watch(runNoteFix(aiCalls, { ...request, parts, targets: proof.targets }, run()));
+        applied = applyNoteProof({ summary: saved.summary, detail: saved.detail }, parts, proof, edits);
+        // The user's own summary is not the run's text to correct.
+        if (summaryLeftByProof(saved)) applied.summary = saved.summary;
+        // top: the old text must still be there, piece by piece, after the fix.
+        const sound = !record || chartPreserves(record, applied.detail);
+        if (!sound || !applied.fixed) {
+          outcome.skipped = { phase, reason: "refused" };
+          applied = undefined;
+        }
       }
+      // The quotes go with the fix in one write; without a fix they are a write of their own (one undo step either way).
+      let detail = applied?.detail ?? saved.detail;
+      const quoted = setSourceQuotes(detail, fresh, input.language);
+      if (quoted !== detail && (!record || chartPreserves(record, quoted))) detail = quoted;
+      if (!applied && detail === saved.detail) return outcome;
       // A run that held private documents: a fix may not bring back a picture or tag the writing guard wrote as text (removing the
       // backslash of `\![x](url)`). The saved note is `old` and nothing is newly given, so what was live there stays.
       const guard = (text: string, old: string): string =>
@@ -299,25 +310,29 @@ export class ResearchProof {
       const wrote = await this.host.guard().write(
         path,
         saved,
-        {
-          summary: neutralizeText(guard(applied.summary, saved.summary)),
-          detail: neutralizeText(guard(applied.detail, saved.detail)),
-          // The AI's longer preview stays when no fact changed and the summary is as the run wrote it. The proofreader did not read
-          // it, so after a fact fix it could still say the old fact, and after a reworded summary it would put the old wording back
-          // as a second paragraph: the corrected summary takes its place.
-          ...(result.preview &&
-          applied.summary === saved.summary &&
-          edits.every(edit => proof.wording.includes(edit.id))
-            ? { autoPreview: neutralizeText(result.preview) }
-            : {})
-        },
+        applied
+          ? {
+              summary: neutralizeText(guard(applied.summary, saved.summary)),
+              detail: neutralizeText(guard(detail, saved.detail)),
+              // The AI's longer preview stays when no fact changed and the summary is as the run wrote it. The proofreader did not read
+              // it, so after a fact fix it could still say the old fact, and after a reworded summary it would put the old wording back
+              // as a second paragraph: the corrected summary takes its place.
+              ...(result.preview &&
+              applied.summary === saved.summary &&
+              edits.every(edit => proof.wording.includes(edit.id))
+                ? { autoPreview: neutralizeText(result.preview) }
+                : {})
+            }
+          : // Only the quotes: the summary and its preview stay as they are.
+            { detail: neutralizeText(guard(detail, saved.detail)) },
         input,
         own.signal,
         why,
         options.onProofWritten
       );
       if (typeof wrote === "string") {
-        outcome.skipped = { phase, reason: wrote };
+        // A quote that could not be written is no skipped proofread: the note simply has none.
+        if (applied) outcome.skipped = { phase, reason: wrote };
         return outcome;
       }
       input.written(wrote);
@@ -329,8 +344,10 @@ export class ResearchProof {
           figure => !numberTokens(figure.value).some(number => before.has(number) && !after.has(number))
         );
       }
-      outcome.fixed = applied.fixed;
-      outcome.unchanged = Math.max(proof.problems - applied.fixed, 0);
+      if (applied) {
+        outcome.fixed = applied.fixed;
+        outcome.unchanged = Math.max(proof.problems - applied.fixed, 0);
+      }
       return outcome;
     } catch (error) {
       outcome.skipped = { phase, reason: why(error) };

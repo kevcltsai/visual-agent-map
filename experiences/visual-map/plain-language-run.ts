@@ -33,6 +33,7 @@ import {
 } from "../../core/steps/plain-language/step";
 import { mapPool, NOTE_READS } from "../../core/map-pool";
 import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
+import { withoutSourceQuotes } from "../../core/source-quotes";
 import { errorNotice } from "./note-style-picker";
 import { runReport, type SkipReason } from "./research-report";
 import type { PlanNode } from "./subtree-plan";
@@ -100,9 +101,10 @@ interface PlainCard extends PlainLanguageText {
   whole: string;
 }
 
-/** The content of a card without the open-items marker; a content that is only pictures has nothing to rewrite. */
+/** The content of a card without the open-items marker and the source quotes; a content that is only pictures has nothing to rewrite. */
 const originalContent = (detail: string): string => {
-  const text = splitOpenItems(detail).text.trim();
+  // The program's source quotes belong to the original note: a tab neither rewrites nor shows them.
+  const text = withoutSourceQuotes(splitOpenItems(detail).text).trim();
   return withoutPictures(text) ? text : "";
 };
 /** What the stored text was made from: a picture added to or taken from the original changes no word of it. */

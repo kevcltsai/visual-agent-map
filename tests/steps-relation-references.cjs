@@ -1,5 +1,5 @@
 // Topic relations in Reference Links (relation references 01): a rebuild lists each relation at both ends, worded by
-// direction, one line per wording, after Child topics and before Source topic, in the note's own label language.
+// direction, one line per wording, after Child cards and before Source topic, in the note's own label language.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { fixture } = require('./support.cjs');
@@ -86,7 +86,7 @@ test('R2: several relations of one wording share one line, joined like Child top
   assert.equal(h.refs(two).some(line => line.startsWith('支持：')), false, 'no start line at a finish-only end');
 });
 
-test('R3: relation lines come after Child topics and before Source topic, in kind order, start wording first', async () => {
+test('R3: relation lines come after Child cards and before Source topic, in kind order, start wording first', async () => {
   const h = await mapWith(['Root', 'Hub', 'S', 'C', 'V', 'D', 'P', 'R', 'In']);
   const [root, hub, s, c, v, d, p, r, into] = h.nodes;
   const source = h.contents.get(hub.path).replace('---\n', `---\nsource-notes:\n  - ${root.path}\n`);

@@ -144,7 +144,7 @@ test('S5: a failing startup filename sync does not reject ready, shows a Notice,
   const saves = [];
   const { plugin, notices } = await startPlugin(saved, saves, { eacces: true });
   await assert.doesNotReject(plugin.ready);
-  assert.ok(notices.some(text => text.includes('子議題檔名同步失敗')), `notices: ${JSON.stringify(notices)}`);
+  assert.ok(notices.some(text => text.includes('子卡片檔名同步失敗')), `notices: ${JSON.stringify(notices)}`);
   assert.ok(!saves.some(data => data.structureVersion >= 2), 'structureVersion is not advanced after a failure');
   // Control: the same start without the failure advances it (so the assertion above is not a blind spot).
   const ok = [];

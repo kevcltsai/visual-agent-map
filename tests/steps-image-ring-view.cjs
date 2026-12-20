@@ -572,7 +572,7 @@ test('image root edge entry (finding b): it keeps its size at every zoom, so it 
   }
 });
 
-// ---- Image root: the "+ Topic card" entry (finding 3) -------------------------------------------------------------------------
+// ---- Image root: the "+ card" entry (finding 3) -------------------------------------------------------------------------
 test('image root edge entry: it sits above the bar (the ring margin), so it covers no part of the ring; wide and narrow pictures, 12 parts; an ordinary card keeps its side', () => {
   const PILL = { w: 140, up: 20, down: 2 };
   for (const w of [720, 200]) {

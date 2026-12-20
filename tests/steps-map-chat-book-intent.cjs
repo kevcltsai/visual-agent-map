@@ -111,7 +111,7 @@ test('refusal reason: the three texts say how to fix it in every language', () =
   for (const lang of ['zh-TW', 'zh-CN', 'en']) {
     const src = read(`i18n/${lang}.ts`);
     const text = key => src.match(new RegExp(`"${key}":\\s*"([^"]+)"`))[1];
-    assert.match(text('ui.book_refused_root'), /同一個根議題|同一个根议题|under one root/, lang);
+    assert.match(text('ui.book_refused_root'), /同一個最上層卡片|同一个最上层卡片|under one top-level card/, lang);
     assert.match(text('ui.book_refused_empty'), /章|chapter/i, lang);
     assert.match(text('ui.book_refused_exists'), /進度條|进度条|bar at the top/, lang);
   }

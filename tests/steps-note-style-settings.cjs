@@ -108,7 +108,7 @@ test('P3 card: the top of the Note style page is the "How notes are written" car
   await flush();
   assert.notEqual(view.heading, true);
   assert.equal(view.name, 'How notes are written');
-  assert.equal(view.desc, 'Applies to every topic. To make one type different, change it below.');
+  assert.equal(view.desc, 'Applies to every card. To make one type different, change it below.');
   assert.equal(view.buttons.length, 1);
   assert.equal(view.buttons[0].text, 'Preview AI instructions');
   assert.equal(view.buttons[0].buttonEl.hasClass('mod-muted'), true);

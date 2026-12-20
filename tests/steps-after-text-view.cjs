@@ -143,7 +143,7 @@ test('plus: an attached text block has a + like a card; its menu lists topic kin
   const h = await harness();
   const add = find(h.textEl('t1'), i => i.hasClass('vam-text-add'));
   assert.ok(add, 'the + is drawn');
-  assert.equal(add.attrs['aria-label'], 'Add a topic after this text');
+  assert.equal(add.attrs['aria-label'], 'Add a card after this text');
   add.fire('click', { stopPropagation() {} });
   const menu = h.menus.at(-1);
   assert.ok(menu.items.length >= 1);

@@ -217,7 +217,7 @@ test('10 out-of-scope action: not applied, sentence gets the out_of_scope line',
   const r = rig({ chat: async () => reply([addOut], 'R') });
   await r.ask();
   assert.ok(!names(r.log).includes('apply'));
-  assert.equal(lastTurn(r).text, 'R\n\nParts outside this topic were skipped.');
+  assert.equal(lastTurn(r).text, 'R\n\nParts outside this card were skipped.');
   assert.equal(lines(r)[0].status, 'done');
 });
 
@@ -256,7 +256,7 @@ test('12 allowed action failed: failed with its line; an ignored action line is 
 test('13 empty reply and no lines: result_unknown', async () => {
   const r = rig({ chat: async () => reply([], '  ') });
   await r.ask();
-  assert.equal(lastTurn(r).text, 'See the topic itself for this result.');
+  assert.equal(lastTurn(r).text, 'See the card itself for this result.');
   assert.equal(lines(r)[0].status, 'done');
 });
 

@@ -43,7 +43,7 @@ test('an unreadable file and a malformed file create nothing', async () => {
   assert.match(notices[0], /could not be read/); assert.match(notices[1], /not a valid/);
 });
 
-test('an accepted file reaches the new-map flow with its topics and the file name as source', async () => {
+test('an accepted file reaches the new-map flow with its cards and the file name as source', async () => {
   notices.length = 0; const h = host();
   assert.equal(await io.importExchangeFile(h, file('plan.opml', opml('<outline text="Root"><outline text="Kid"/></outline>'))), true);
   assert.equal(h.calls.length, 1);

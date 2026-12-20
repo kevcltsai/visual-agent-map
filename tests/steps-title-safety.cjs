@@ -42,7 +42,7 @@ class Modal { constructor() { this.titleEl = element('title'); this.contentEl = 
 test('name dialog (new card, rename, new map, rename map) refuses unsafe titles with a reason and never rewrites them', () => {
   const { NameModal } = load('ui/modals/name-modal.ts', { obsidian: { ...obsidian, Modal } });
   const saved = [];
-  const modal = new NameModal({}, 'New topic name', 'Heat', v => saved.push(v));
+  const modal = new NameModal({}, 'New card name', 'Heat', v => saved.push(v));
   modal.onOpen();
   const input = all(modal.contentEl, i => i.tag === 'input')[0];
   const save = all(modal.modalEl, i => i.tag === 'button' && i.text === 'Save')[0];

@@ -126,7 +126,7 @@ test('R2-N4: a synthesis topic whose rebuild fails keeps the synthesis label on 
   assert.equal(view.map.nodes.length, 2, 'the synthesis topic is saved');
   const entry = view.history.undoEntry;
   assert.ok(entry, 'the entry is in history');
-  assert.equal(entry.label, 'Create synthesis topic');
+  assert.equal(entry.label, 'Create synthesis card');
 });
 
 test('persona-03: a synthesis topic is a conclusion and derives from every source', async () => {

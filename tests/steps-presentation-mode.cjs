@@ -169,8 +169,8 @@ test('42: next / previous keys move one topic, are taken from the cards and spea
 test('42: at either end the position stays and the end is spoken; nothing wraps', async () => {
   const h = await harness();
   h.view.selection.setSelected(null); h.view.presentationSession.startPresentation();
-  h.press('ArrowLeft'); assert.equal(h.current(), h.ids.root); assert.equal(h.spoken(), 'Already the first topic');
-  h.press('End'); h.press(' '); assert.equal(h.current(), h.ids.branch); assert.equal(h.spoken(), 'Already the last topic');
+  h.press('ArrowLeft'); assert.equal(h.current(), h.ids.root); assert.equal(h.spoken(), 'Already the first card');
+  h.press('End'); h.press(' '); assert.equal(h.current(), h.ids.branch); assert.equal(h.spoken(), 'Already the last card');
   h.press('ArrowRight'); assert.equal(h.current(), h.ids.branch);
 });
 
@@ -414,8 +414,8 @@ test('bug bash #05: during a presentation the card menu Collapse row leaves no u
   const rows = [];
   const menu = { addItem(build) { const row = {}; const chain = { setTitle(v) { row.title = v; return chain; }, setIcon() { return chain; }, setDisabled() { return chain; }, setWarning() { return chain; }, onClick(fn) { row.fn = fn; return chain; } }; build(chain); rows.push(row); return menu; }, addSeparator() { return menu; } };
   h.view.cardMenu.addCardMenuActions(menu, h.view.map.nodes.find(n => n.id === h.ids.root));
-  const collapse = rows.find(row => row.title === 'Collapse subtopics');
-  assert.ok(collapse, 'the root card menu has a Collapse subtopics row');
+  const collapse = rows.find(row => row.title === 'Collapse subcards');
+  assert.ok(collapse, 'the root card menu has a Collapse subcards row');
   assert.equal(h.view.history.canUndo, false, 'nothing to undo before');
   h.view.selection.setSelected(h.ids.root);
   h.view.presentationSession.startPresentation();

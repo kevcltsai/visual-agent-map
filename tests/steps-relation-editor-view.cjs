@@ -290,7 +290,7 @@ test('10. add row: a kind with no legal target disables the search with the reas
   kind.value = 'contradicts'; kind.fire('change');
   const input = find(noneHost, i => i.tag === 'input' && i.attrs['aria-label'] === 'Other card');
   assert.equal(input.disabled, true);
-  assert.equal(input.attrs.placeholder, 'There is no topic this one can be linked to with “Contradicts”.');
+  assert.equal(input.attrs.placeholder, 'There is no card this one can be linked to with “Contradicts”.');
 
   const h = await real({ relations: SUPPORTS });
   const host = h.panel();
@@ -322,7 +322,7 @@ test('11. "Point on an image…": entries read "image · anchor", a linked one i
   const modal = h.modals.at(-1);
   const entry = text => find(modal.modalEl, i => i.tag === 'button' && i.text === text);
   assert.ok(entry('cow scan · cow back').disabled, 'taken');
-  assert.ok(find(modal.modalEl, i => i.text === 'Already linked to this topic'));
+  assert.ok(find(modal.modalEl, i => i.text === 'Already linked to this card'));
   assert.equal(entry('cow scan · hind').disabled, false);
   // The pair becomes related behind the dialog's back: the entry is stale and the write is refused.
   await h.view.canvasItemEdits.changeCanvasItems('img1', items => canvas.addAnchorRelation(items, 'img1', { kind: 'supports', from: 'p2', to: h.ids.root }));
@@ -331,7 +331,7 @@ test('11. "Point on an image…": entries read "image · anchor", a linked one i
   const n = h.view.history.past.length;
   entry('cow scan · hind').click();
   await h.settle();
-  assert.deepEqual(h.notices, ['This point was not linked: it already has a relation with this topic, or the image has too many relations.']);
+  assert.deepEqual(h.notices, ['This point was not linked: it already has a relation with this card, or the image has too many relations.']);
   assert.deepEqual((await h.onDisk()).canvasItems, before);
   assert.equal(h.view.history.past.length, n);
   find(host, i => i.hasClass('vam-relation-add-anchor')).click();

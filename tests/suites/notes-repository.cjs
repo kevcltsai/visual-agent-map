@@ -232,8 +232,8 @@ integrationTest('a language switch never relabels an existing note: writes and r
   assert.match(contents.get(bare), /## Current Summary\n\nNo conclusion yet/, 'a note with no derived labels uses the current UI language');
 });
 integrationTest('editing a note heading updates its card title and survives later note writes', async () => {
-  const { repo, contents } = fixture(); const n = await topicNote(repo, '新的子議題');
-  contents.set(n.path, contents.get(n.path).replace('# 新的子議題', '# 要如何推廣VAM'));
+  const { repo, contents } = fixture(); const n = await topicNote(repo, '新的子卡片');
+  contents.set(n.path, contents.get(n.path).replace('# 新的子卡片', '# 要如何推廣VAM'));
   assert.equal((await repo.readNote(n.path)).title, '要如何推廣VAM');
   await repo.updateNote(n.path, { summary: '新的摘要' });
   assert.equal((await repo.readNote(n.path)).title, '要如何推廣VAM');
@@ -574,7 +574,7 @@ integrationTest('text undo uses field patches and preserves AI details arriving 
 });
 integrationTest('generated child filenames are migrated to their topic titles and maps stay linked', async () => {
   const { repo, app } = fixture(), mapPath = await repo.createMap('Filename migration'), mapDoc = await repo.readMap(mapPath);
-  const child = await repo.createNote('新的子議題', 'a', mapDoc, mapPath, 'workspace');
+  const child = await repo.createNote('新的子卡片', 'a', mapDoc, mapPath, 'workspace');
   await repo.updateNote(child.path, { title: '清楚的子議題名稱' }); mapDoc.nodes.push(child); await repo.saveMap(mapPath, mapDoc);
   const { renamed: count, failed } = await repo.normalizeGeneratedNoteFilenames(), updated = await repo.readMap(mapPath);
   assert.equal(count, 1); assert.equal(failed, 0); assert.match(updated.nodes[0].path, /清楚的子議題名稱\.md$/); assert.ok(app.vault.getAbstractFileByPath(updated.nodes[0].path));
@@ -1248,7 +1248,7 @@ integrationTest('note-style-editorial: a note that still carries the 0.29.0 head
   }
 });
 
-// Merge topics: structure merge with a real repository fixture.
+// Merge cards: structure merge with a real repository fixture.
 const mergeHarness = async ({ details = ['Alpha detail', '', 'Gamma detail'], parentModel = 'a', parentSource = 'workspace', shim = obsidian, origin, globals = {} } = {}) => {
   const {repo,app,contents} = fixture(), path = await repo.createMap('Merge ops', []), mapDoc = await repo.readMap(path);
   const names = ['Alpha', 'Beta', 'Gamma'], kids = {};
@@ -1288,7 +1288,7 @@ integrationTest('merging sibling topics builds the new note, moves sources to Un
   assert.equal(note.sourcePaths.length, 3); assert.deepEqual([...note.sourcePaths].sort(), unassigned.slice().sort());
   assert.equal(sourcePaths.some(p => h.app.vault.getAbstractFileByPath(p)), false);
   assert.equal(h.view.selection.state.selected, merged.id); assert.equal(h.view.selection.state.multiSelectMode, false);
-  assert.equal(h.view.history.undoEntry.label, 'Merge topics');
+  assert.equal(h.view.history.undoEntry.label, 'Merge cards');
   assert.notEqual(historyBefore, undefined); assert.ok(before.nodes.length === 5);
 });
 integrationTest('merging empty topics gives an idea note with an empty Detail', async () => {
@@ -1344,7 +1344,7 @@ integrationTest('merge is refused while a selected topic has an AI task running,
   await h.view.mergeFlow.mergeSelected('Merged', { path: h.path, mapId: h.mapDoc.id, sources: h.sources.map(n => ({ id: n.id, path: n.path })) });
   assert.deepEqual(await h.shape(), original); assert.equal(h.view.history.canUndo, false);
 });
-// Merge topics, AI merge: a stubbed model, a real repository, the real view code.
+// Merge cards, AI merge: a stubbed model, a real repository, the real view code.
 const aiMergeHarness = async (options = {}) => {
   const dom = require('../support-dom.cjs'), notices = [];
   const shim = { ...obsidian, Notice: dom.makeNotice(notices), Modal: dom.makeModal() };
@@ -1388,7 +1388,7 @@ integrationTest('AI merge: usage notice first, a locked "merging" task while the
   for (const source of h.sources) assert.equal(h.view.runAvailability.isMerging(source.id), false);
   const merged = await h.mergedNode('AI merged'); assert.ok(merged, 'the AI result was applied without any review');
   assert.equal((await h.repo.readNote(merged.path)).summary, 'Merged one-liner');
-  assert.equal(h.view.history.undoEntry.label, 'Merge topics');
+  assert.equal(h.view.history.undoEntry.label, 'Merge cards');
   assert.deepEqual(h.notices.filter(m => /Merged into/.test(m)), ['Merged into “AI merged”. You can undo.']);
   assert.equal(h.notices.some(m => /draft/i.test(m)), false, 'no “merge draft” Notice any more');
   assert.equal(h.view.reviewMergeDraft, undefined, 'no review step exists');
@@ -1451,7 +1451,7 @@ integrationTest('AI merge: the result is written through the structure merge in 
   const unassigned = (await h.repo.collectionFiles(h.path, 'Unassigned')).map(f => f.path);
   assert.equal(unassigned.length, 3); assert.deepEqual([...note.sourcePaths].sort(), unassigned.slice().sort());
   for (const file of unassigned) assert.equal(h.fm(file).state, 'unassigned');
-  assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, 'the task ends with the write'); assert.equal(h.view.history.undoEntry.label, 'Merge topics');
+  assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, 'the task ends with the write'); assert.equal(h.view.history.undoEntry.label, 'Merge cards');
   const done = await h.shape();
   await h.view.historyTravel.travel(false); assert.deepEqual((await h.shape()).nodes, original.nodes);
   await h.view.historyTravel.travel(true); assert.deepEqual(await h.shape(), done);
@@ -1498,7 +1498,7 @@ integrationTest('AI merge check: a dropped number or link and an invented number
   assert.match(repair.task, /- 42\n/); assert.match(repair.task, /- https:\/\/example\.org\/a\n/); assert.match(repair.task, /- 99\n/); assert.doesNotMatch(repair.task, /- 7\n/);
   assert.deepEqual(warnings(h), []); assert.deepEqual(h.failures, []);
   const merged = await h.mergedNode('AI merged'); assert.match((await h.repo.readNote(merged.path)).detail, /Alpha 42 units/);
-  assert.equal(h.view.history.undoEntry.label, 'Merge topics'); assert.deepEqual(h.notices.filter(m => /Merged into/.test(m)).length, 1);
+  assert.equal(h.view.history.undoEntry.label, 'Merge cards'); assert.deepEqual(h.notices.filter(m => /Merged into/.test(m)).length, 1);
 });
 // ---- Plan E W2: the merge request shows stage and unsaved preview under its own task key ----
 const mergeProgress = async (options, ask) => {
@@ -1706,7 +1706,7 @@ integrationTest('AI merge: a source edit after the source comparison and before 
     assert.equal(h.view.history.canUndo, false, mode);
     assert.match((await h.repo.readNote(edited)).detail, /Changed in the gap/, `${mode}: the edit is kept`);
     if (mode === 'parent') assert.equal(h.contents.get(h.parent.path), parentText, 'the parent is not rewritten');
-    assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['A source topic changed or left the map, so nothing was merged'], mode);
+    assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['A source card changed or left the map, so nothing was merged'], mode);
   }
 });
 integrationTest('AI merge check: Stop, closing the view or a source edit during the repair writes nothing', async () => {
@@ -1724,7 +1724,7 @@ integrationTest('AI merge check: Stop, closing the view or a source edit during 
     if (scenario === 'close') { h.view.closed = true; for (const t of h.view.mergeFlow.mergeDrafts.tasks.values()) t.controller.abort(); }
     await h.untilSettled(task);
     assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, scenario); assert.equal(h.view.history.canUndo, false, scenario); assert.deepEqual((await h.shape()).nodes, original.nodes, scenario);
-    if (scenario === 'stale') { assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['A source topic changed or left the map, so nothing was merged']); assert.notDeepEqual(h.files(), files); }
+    if (scenario === 'stale') { assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['A source card changed or left the map, so nothing was merged']); assert.notDeepEqual(h.files(), files); }
     else { assert.deepEqual(h.files(), files, scenario); assert.equal(h.notices.length, 0, scenario); }
     assert.equal(h.asks.length, 2, scenario);
   }
@@ -1768,7 +1768,7 @@ integrationTest('parent merge (structure): the parent keeps its card, id, path, 
   const unassigned = (await h.repo.collectionFiles(h.path, 'Unassigned')).map(f => f.path);
   assert.equal(unassigned.length, 2); assert.deepEqual([...note.sourcePaths].sort(), unassigned.slice().sort());
   for (const file of unassigned) assert.equal(h.fm(file).state, 'unassigned');
-  assert.equal(h.view.history.undoEntry.label, 'Merge topics'); assert.equal(h.view.selection.state.selected, h.parent.id);
+  assert.equal(h.view.history.undoEntry.label, 'Merge cards'); assert.equal(h.view.selection.state.selected, h.parent.id);
   assert.notDeepEqual((await h.shape()).nodes, original.nodes);
 });
 integrationTest('parent merge (structure): a new name changes only the title, never the path or id', async () => {
@@ -1794,17 +1794,17 @@ integrationTest('parent merge: undo and redo are refused, before any file moves,
   const h = await mergeHarness(); await parentOf(h);
   await parentMerge(h, 'Parent'); const merged = await h.shape();
   await h.repo.updateNote(h.parent.path, { summary: 'Edited later' }); const editedText = h.contents.get(h.parent.path);
-  await assert.rejects(() => h.view.historyTravel.travel(false), /merged topic was edited/);
+  await assert.rejects(() => h.view.historyTravel.travel(false), /merged card was edited/);
   assert.deepEqual(await h.shape(), merged); assert.equal(h.contents.get(h.parent.path), editedText); assert.equal(h.view.history.canUndo, true, 'the entry is still undoable');
   await h.repo.updateNote(h.parent.path, { detail: 'Detail edited later' }); 
-  await assert.rejects(() => h.view.historyTravel.travel(false), /merged topic was edited/);
+  await assert.rejects(() => h.view.historyTravel.travel(false), /merged card was edited/);
   assert.deepEqual(await h.shape(), merged);
 });
 integrationTest('parent merge: redo is refused when the parent was edited after the undo', async () => {
   const h = await mergeHarness(); await parentOf(h);
   await parentMerge(h, 'Parent'); await h.view.historyTravel.travel(false); const undone = await h.shape();
   await h.repo.updateNote(h.parent.path, { summary: 'Edited after undo' });
-  await assert.rejects(() => h.view.historyTravel.travel(true), /merged topic was edited/);
+  await assert.rejects(() => h.view.historyTravel.travel(true), /merged card was edited/);
   assert.deepEqual(await h.shape(), undone); assert.equal((await h.repo.readNote(h.parent.path)).summary, 'Edited after undo');
 });
 integrationTest('parent merge: a failure while moving a subtopic puts the parent text, files and map back, with no history', async () => {
@@ -1876,7 +1876,7 @@ integrationTest('V4a: synthesis merge whose view refresh (hydrate) fails keeps t
   const h = await aiMergeHarness(); h.view.mapWrite.hydrate = async () => { throw new Error('hydrate broke'); };
   await h.merge('Merged');
   assert.deepEqual(h.notices.filter(m => m === REFRESH_FAILED), [REFRESH_FAILED]);
-  assert.equal(h.view.history.canUndo, true); assert.equal(h.view.history.undoEntry.label, 'Merge topics');
+  assert.equal(h.view.history.canUndo, true); assert.equal(h.view.history.undoEntry.label, 'Merge cards');
   const m = await h.repo.readMap(h.path); assert.equal(m.nodes.some(n => h.sources.some(s => s.id === n.id)), false, 'Map.md is the merged one');
 });
 integrationTest('V4b: parent merge whose view refresh (hydrate) fails keeps the merge and its history entry and shows the refresh Notice', async () => {
@@ -1989,11 +1989,11 @@ integrationTest('V11: a guard refusal carries kind "guard" and the merged-topic 
   const h = await mergeHarness(); await parentOf(h); await parentMerge(h, 'Parent');
   await h.repo.updateNote(h.parent.path, { summary: 'Edited later' });
   const refused = await h.view.historyTravel.travel(false).then(() => assert.fail('expected a rejection'), e => e);
-  assert.equal(refused.kind, 'guard'); assert.match(refused.message, /merged topic was edited/); assert.equal(h.view.history.canUndo, true);
+  assert.equal(refused.kind, 'guard'); assert.match(refused.message, /merged card was edited/); assert.equal(h.view.history.canUndo, true);
   await h.repo.updateNote(h.parent.path, { summary: 'Parent summary' });
   await h.view.historyTravel.travel(false); await h.repo.updateNote(h.parent.path, { summary: 'Edited after undo' });
   const redo = await h.view.historyTravel.travel(true).then(() => assert.fail('expected a rejection'), e => e);
-  assert.equal(redo.kind, 'guard'); assert.match(redo.message, /merged topic was edited/); assert.equal(h.view.history.canRedo, true);
+  assert.equal(redo.kind, 'guard'); assert.match(redo.message, /merged card was edited/); assert.equal(h.view.history.canRedo, true);
 });
 const parentBegin = async (h, title) => {
   const snapshot = parentSnapshot(h);
@@ -2034,7 +2034,7 @@ integrationTest('parent merge (AI): editing the parent while the AI runs makes t
     let release; const gate = new Promise(resolve => { release = resolve; });
     h.answer = async () => { await gate; return { summary: 'S', detail: 'D', visualReferences: [], formatIssues: [], suggestions: [] }; };
     const { task } = await parentBegin(h, 'Parent'); await edit(h); const edited = h.files(); release(); await h.untilSettled(task);
-    assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, 'the task is cleared'); assert.ok(h.notices.includes('A source topic changed or left the map, so nothing was merged')); assert.deepEqual(h.files(), edited); assert.notDeepEqual(edited, before); assert.deepEqual((await h.shape()).nodes, original.nodes); assert.equal(h.view.history.canUndo, false);
+    assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, 'the task is cleared'); assert.ok(h.notices.includes('A source card changed or left the map, so nothing was merged')); assert.deepEqual(h.files(), edited); assert.notDeepEqual(edited, before); assert.deepEqual((await h.shape()).nodes, original.nodes); assert.equal(h.view.history.canUndo, false);
   }
 });
 integrationTest('AI merge: a missing, blank or over-long AI name falls back to the first source title', async () => {
@@ -2100,7 +2100,7 @@ integrationTest('AI merge: a source that changes while the model runs fails with
   const h = await aiMergeHarness(); const files = h.files();
   h.answer = async () => { await h.repo.updateNote(h.sources[0].path, { detail: 'Changed meanwhile' }); return { summary: 's', detail: 'd', visualReferences: [], formatIssues: [], suggestions: [] }; };
   const { task } = await h.begin(); await h.untilSettled(task);
-  assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0); assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['A source topic changed or left the map, so nothing was merged']);
+  assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0); assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['A source card changed or left the map, so nothing was merged']);
   assert.equal(h.notices.some(m => /Merged into/.test(m)), false);
   assert.equal(h.view.history.canUndo, false); assert.equal((await h.repo.readMap(h.path)).nodes.length, 5);
   assert.notDeepEqual(h.files(), files, 'only the test edit changed a file');
@@ -2119,7 +2119,7 @@ integrationTest('AI merge: when the sources or the map change during the run (so
     await h.untilSettled(task);
     assert.deepEqual(h.files(), files, `${name}: no file created or moved`); assert.equal(JSON.stringify(h.view.map.nodes), nodes, name);
     assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, name); assert.equal(h.view.history.canUndo, false, name);
-    assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['A source topic changed or left the map, so nothing was merged'], name);
+    assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['A source card changed or left the map, so nothing was merged'], name);
     assert.equal((await h.repo.readMap(h.path)).nodes.length, 5, name);
   }
 });
@@ -3586,7 +3586,7 @@ integrationTest('AI merge with a preview: the new card gets the AI preview from 
   const merged = await h.mergedNode('AI merged'); const note = await h.repo.readNote(merged.path);
   assert.equal(note.summary, 'Merged one-liner'); assert.equal(note.preview, MERGE_PREVIEW);
   assert.match(note.previewAutoHash, /^v1:/);
-  assert.equal(h.view.history.undoEntry.label, 'Merge topics');
+  assert.equal(h.view.history.undoEntry.label, 'Merge cards');
   await h.view.historyTravel.travel(false);
   assert.equal(await h.mergedNode('AI merged'), undefined, 'undo removes the merged card');
   await h.view.historyTravel.travel(true);

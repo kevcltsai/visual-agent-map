@@ -1,5 +1,5 @@
 // V3.3 B08: the card toolbar from the action list (card-actions.ts CARD_TOOLBAR), the Style button wired to style-popover.ts
-// and its write gates, and the entries that left the toolbar (Add subtopic, Add summary) kept in the card ⋯ and right-click.
+// and its write gates, and the entries that left the toolbar (Add subcard, Add summary) kept in the card ⋯ and right-click.
 // Real view + repository.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -175,7 +175,7 @@ test('B08 render: an ordinary card builds one action context and never looks the
   assert.equal(findAll(h.view.mapCanvas.cardEls.get(h.node('b').id), i => has(i, 'vam-card-tool-run')).length, 0, 'no Run');
 });
 
-test('B08 toolbar: Add subtopic and Add summary left the toolbar and are in both the card ⋯ and its right-click menu', async () => {
+test('B08 toolbar: Add subcard and Add summary left the toolbar and are in both the card ⋯ and its right-click menu', async () => {
   const h = await harness([['a', null, { noAi: true }]]);
   const tools = paint(h, 'a');
   const moreButton = buttons(tools).find(b => has(b, 'vam-card-tool-more'));
@@ -186,7 +186,7 @@ test('B08 toolbar: Add subtopic and Add summary left the toolbar and are in both
   const context = new Menu();
   h.view.cardMenu.addCardMenuActions(context, h.node('a'));
   const right = context.items.map(i => i.title);
-  for (const title of ['Add subtopic', 'Add summary']) {
+  for (const title of ['Add subcard', 'Add summary']) {
     assert.ok(more.includes(title), `⋯ has ${title}: ${more.join(' | ')}`);
     assert.ok(right.includes(title), `right-click has ${title}: ${right.join(' | ')}`);
   }

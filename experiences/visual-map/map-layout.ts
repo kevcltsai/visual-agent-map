@@ -173,7 +173,7 @@ export class MapLayout {
   private get map(): MapDocument | null {
     return this.session.map;
   }
-  private zonesAllowed(): boolean {
+  zonesAllowed(): boolean {
     return this.host.zonesAllowed();
   }
   private textAnchoredX(id: string, from: number, to: number): number {

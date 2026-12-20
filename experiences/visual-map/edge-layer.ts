@@ -5,7 +5,6 @@ import type { RelationLines } from "./relation-lines";
 import type { KnowledgeRefLayer } from "./knowledge-ref-layer";
 import type { CardMarks } from "./card-marks";
 import type { TopicSelection } from "./topic-selection";
-import type { ResearchAllControl } from "./research-all-control";
 import type { RunAvailability } from "./run-availability";
 import type { TreeAlignment } from "./tree-alignment";
 import type { TreeProofMenu } from "./tree-proof-menu";
@@ -46,16 +45,13 @@ export interface EdgeLayerHost {
   knowledgeRefLayer(): KnowledgeRefLayer;
   cardMarks(): CardMarks;
   selection(): TopicSelection;
-  researchAll(): ResearchAllControl;
   runAvailability(): RunAvailability;
   treeAlignment(): TreeAlignment;
   canvasNodes(): MapNode[];
   relationsEnabled(): boolean;
   treeProofMenu(): TreeProofMenu;
   plainTabBar(): PlainTabBar;
-  /** The map's zoom, to turn a dragged distance on screen into the map's own units. */
-  zoom(): number;
-  /** Moves the whole tree of `rootId` among the trees by the dragged distance (map units); the host writes it as one undo step. */
+  /** Moves the whole tree of `rootId` among the trees by the dragged distance (map units); written as one undo step. */
   moveTree(rootId: string, delta: number, zones: readonly Zone[]): void;
 }
 
@@ -82,9 +78,6 @@ export class EdgeLayer {
   }
   private get cardMarks(): CardMarks {
     return this.host.cardMarks();
-  }
-  private get researchAll(): ResearchAllControl {
-    return this.host.researchAll();
   }
   private get runAvailability(): RunAvailability {
     return this.host.runAvailability();
@@ -166,7 +159,7 @@ export class EdgeLayer {
   }
   /** The trees that get an area now, or none. */
   zoneTreesNow(): ZoneTree[] {
-    return this.zonesEl && this.map && this.researchAll.zonesAllowed()
+    return this.zonesEl && this.map && this.mapLayout.zonesAllowed()
       ? zoneTrees(this.map.nodes, new Set(this.mapLayout.rootsOf().keys()))
       : [];
   }
@@ -203,7 +196,7 @@ export class EdgeLayer {
       down.stopPropagation();
       const startX = down.clientX;
       const startY = down.clientY;
-      const zoom = this.host.zoom() || 1;
+      const zoom = this.map?.viewport.zoom || 1;
       const axis = this.treeAxis();
       const along = (event: PointerEvent): number => (axis === "y" ? event.clientY - startY : event.clientX - startX);
       group.addClass("is-dragging");

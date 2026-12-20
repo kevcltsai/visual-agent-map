@@ -4705,16 +4705,13 @@ export class VisualAgentMapView extends ItemView {
       knowledgeRefLayer: () => this.knowledgeRefLayer,
       cardMarks: () => this.cardMarks,
       selection: () => this.selection,
-      researchAll: () => this.researchAll,
       runAvailability: () => this.runAvailability,
       treeAlignment: () => this.treeAlignment,
       canvasNodes: () => this.keyboardNav.canvasNodes(),
       relationsEnabled: () => this.cardContext.relationsEnabled(),
       plainTabBar: () => this.treeProof.plainBar,
       treeProofMenu: () => this.treeProofMenu,
-      zoom: () => this.map?.viewport.zoom ?? 1,
-      moveTree: (rootId, delta, zones) =>
-        this.mapQueue.enqueue(() => this.topicMove.moveTreeByGrip(rootId, delta, zones, this.edgeLayer.treeAxis()))
+      moveTree: (rootId, delta, zones) => this.topicMove.moveTreeByGrip(rootId, delta, zones)
     }));
   }
   private cardDragLinesState?: CardDragLines;

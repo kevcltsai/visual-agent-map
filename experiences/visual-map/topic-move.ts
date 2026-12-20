@@ -394,9 +394,14 @@ export class TopicMove {
    * changes (the layout stacks them in that order), so the whole map is laid out again in the same, single undo step and
    * "arrange map" later keeps the order. Nothing is written when the order stays.
    */
-  async moveTreeByGrip(rootId: string, delta: number, zones: readonly Zone[], axis: "x" | "y"): Promise<void> {
+  moveTreeByGrip(rootId: string, delta: number, zones: readonly Zone[]): void {
+    this.mapQueue.enqueue(() => this.writeTreeOrder(rootId, delta, zones));
+  }
+  private async writeTreeOrder(rootId: string, delta: number, zones: readonly Zone[]): Promise<void> {
     const map = this.map;
     if (!map || map.aim || this.host.offTab([rootId])) return;
+    const direction = layoutOf(map).direction;
+    const axis = direction === "down" || direction === "up" ? "x" : "y";
     const current = map.nodes
       .filter(node => !node.parentId && zones.some(zone => zone.rootId === node.id))
       .map(node => node.id);

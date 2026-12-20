@@ -38,6 +38,7 @@ import {
   bookExpectedUsd,
   bookModelPrice,
   bookLengthFactor,
+  bookOptionalShare,
   bookWholeCalls
 } from "../../core/book-pipeline/estimate";
 import {
@@ -73,6 +74,12 @@ export const BOOK_STEP_SECONDS: Record<"global" | keyof BookStartModels, { secon
   proof: { seconds: 19, model: "sonnet" }
 };
 export { BOOK_IMAGE_SEARCHES, BOOK_IMAGE_CALLS_PER_SEARCH, bookChapterCalls, bookWholeCalls };
+/**
+ * The measured runs (BOOK_TIME_RUNS in core/book-pipeline/estimate.ts) took about half of what the model above gives (0.64 and 0.34 of it; the P75 call times,
+ * the Opus speed and the length scaling are all on the slow side). 0.5 rounds their geometric mean (0.46) up, so the card leans to a
+ * little more time rather than less: the two runs then read 0.8x and 1.5x of what they took. Two runs only: an estimate, not a promise.
+ */
+export const BOOK_TIME_CALIBRATION = 0.5;
 
 /** The three ready choices of the reading time (minutes); anything else is "Custom". */
 export const READING_CHOICES = [30, 60, 180] as const;
@@ -279,7 +286,7 @@ export interface BookStartEstimate {
   mayExceed: boolean;
   /** True when the limit is the owner's number (its own field shows it; the estimate line never shows a limit). */
   ownerLimit: boolean;
-  /** The plan, then the trial cards and the rest {@link BOOK_POOL} at a time, each card with its redo and both searches (no language retry). */
+  /** The expected time: the plan, then the trial cards and the rest {@link BOOK_POOL} at a time, each card's optional calls at the measured share, times {@link BOOK_TIME_CALIBRATION}. */
   seconds: number;
 }
 /** Time relative to a Sonnet-class model (an assumption, not a measurement): Haiku is about twice as fast, Opus slower. Calls do not change with the model. */
@@ -318,21 +325,27 @@ export function bookStartEstimate(
         bookModelPrice(models.proof)) /
       4
     : 1;
-  const writes = 1 + MAX_AUTO_FIXES;
-  // The AI proofread of a chapter (and of the whole book): one check, then per fix round one fix (the author) and one more check.
-  // Not measured: each check is timed like one author's check and each fix like one write (an assumption).
-  const aiProof = time("proof") + MAX_AI_FIX_ROUNDS * (time("write") + time("proof"));
+  // The EXPECTED time, on the same measured share as the cost (not the upper bound, which stays the token limit and the call cap).
+  // A card's critical path: its plan, the author's write with the picture search started beside it, the author's check and the AI
+  // check; then the optional calls (the redo, the AI fix rounds, the picture looks, the kind's extra calls) at the share a run makes.
+  const share = bookOptionalShare(kind);
+  const fixRound = time("write") + time("proof");
+  const extra = bookKindProfile(bookKindOf(kind)).extraCalls;
   const perCard =
     time("plan") +
-    writes * (time("write") + time("proof")) +
-    BOOK_IMAGE_SEARCHES * time("images") +
-    LOOKS_PER_CHAPTER * time("images") +
-    aiProof +
-    // The kind's extra calls per card, timed like the step they resemble (an assumption, not measured): the atlas's contact sheet and cover search look at pictures, the figures' compose call and its re-ask write.
-    bookKindProfile(bookKindOf(kind)).extraCalls * time(bookKindOf(kind) === "atlas" ? "images" : "write");
-  // The trial cards run first, the rest follow, BOOK_POOL at a time (nothing waits for the owner any more).
+    Math.max(time("write"), BOOK_IMAGE_SEARCHES * time("images")) +
+    2 * time("proof") +
+    share *
+      ((MAX_AUTO_FIXES + MAX_AI_FIX_ROUNDS) * fixRound +
+        LOOKS_PER_CHAPTER * time("images") +
+        // The kind's extra calls, timed like the step they resemble (an assumption): the atlas looks at pictures, the figures write.
+        extra * time(bookKindOf(kind) === "atlas" ? "images" : "write"));
+  // The writing runs BOOK_POOL cards at once: the trial cards first, then the rest.
   const trial = Math.min(n, Math.max(0, Math.floor(trialCards)));
-  const rounds = Math.ceil(trial / BOOK_POOL) + Math.ceil((n - trial) / BOOK_POOL);
+  const waves = Math.ceil(trial / BOOK_POOL) + Math.ceil((n - trial) / BOOK_POOL);
+  // The whole-book AI proofread (two chapters or more): one check and its expected fix rounds.
+  const bookProof = n >= 2 ? time("proof") + share * MAX_AI_FIX_ROUNDS * fixRound : 0;
+  const modelled = time("global") + (n >= PLAN_EDIT_MIN_CARDS ? time("plan") : 0) + waves * perCard + bookProof;
   return {
     cards: n,
     // The whole-book plan and proofread, and every chapter's calls: an upper bound.
@@ -342,7 +355,7 @@ export function bookStartEstimate(
     limit: tokenLimit ?? bookAutoTokenLimit(n, kind),
     mayExceed: tokenLimit !== undefined && tokenLimit < bookEstimatedTokens(n, kind),
     ownerLimit: tokenLimit !== undefined,
-    seconds: time("global") + (n >= PLAN_EDIT_MIN_CARDS ? time("plan") : 0) + rounds * perCard + (n >= 2 ? aiProof : 0)
+    seconds: modelled * BOOK_TIME_CALIBRATION
   };
 }
 /** The one cost line: cards, about how long, about what it costs (the main numbers) and the tokens (secondary); it is an estimate, not a limit. */

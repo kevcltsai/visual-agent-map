@@ -354,6 +354,7 @@ export async function collectExportScene(
     });
   }
   const edges: SceneEdge[] = [];
+  const topEdges: SceneEdge[] = [];
   const labels: SceneLabel[] = [];
   for (const el of source.edges()) {
     const tag = el.tagName?.toLowerCase();
@@ -388,7 +389,8 @@ export async function collectExportScene(
     const style = computed(el);
     const stroke = colorOf(style.stroke);
     if (!d || !stroke || stroke === "none" || style.display === "none") continue;
-    edges.push({
+    // A line from an anchor is drawn over the picture (the canvas puts pictures behind lines).
+    (el.getAttribute("data-anchor-relation") !== null ? topEdges : edges).push({
       d,
       stroke,
       // A text block's link and the line from a picture to a part of its root without an anchor are drawn dashed.
@@ -426,6 +428,7 @@ export async function collectExportScene(
     },
     boundaries,
     edges,
+    ...(topEdges.length ? { topEdges } : {}),
     summaries: summaryScenes,
     cards,
     images,

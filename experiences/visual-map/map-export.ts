@@ -101,6 +101,8 @@ export interface MapScene {
   theme?: SceneTheme;
   boundaries?: SceneBoundary[];
   edges?: SceneEdge[];
+  /** Lines from a picture's anchors: drawn over the pictures, as the screen draws them. */
+  topEdges?: SceneEdge[];
   summaries?: SceneSummary[];
   cards?: SceneCard[];
   images?: SceneImage[];
@@ -214,13 +216,17 @@ export function buildMapSvg(scene: MapScene): string {
     );
     out.push("</g>");
   }
-  for (const edge of scene.edges ?? []) {
-    if (typeof edge?.d !== "string" || !PATH_DATA.test(edge.d) || edge.d.length > 4000) continue;
-    out.push(
-      `<path d="${edge.d.trim()}" fill="none" stroke="${color(edge.stroke, strokeColor)}" stroke-width="${numberIn(edge.width, 0.5, 8) ?? 1.5}"${edge.dashed === true ? ' stroke-dasharray="5 4"' : ""}/>`
-    );
-  }
+  const pushEdges = (edges: SceneEdge[] | undefined): void => {
+    for (const edge of edges ?? []) {
+      if (typeof edge?.d !== "string" || !PATH_DATA.test(edge.d) || edge.d.length > 4000) continue;
+      out.push(
+        `<path d="${edge.d.trim()}" fill="none" stroke="${color(edge.stroke, strokeColor)}" stroke-width="${numberIn(edge.width, 0.5, 8) ?? 1.5}"${edge.dashed === true ? ' stroke-dasharray="5 4"' : ""}/>`
+      );
+    }
+  };
+  pushEdges(scene.edges);
   for (const image of scene.images ?? []) out.push(imageElement(image));
+  pushEdges(scene.topEdges);
   // The anchors on the pictures, as the screen draws them: a 14px ring with a thin halo in the background colour.
   for (const dot of scene.dots ?? []) {
     const [x, y] = [num(dot?.x), num(dot?.y)];

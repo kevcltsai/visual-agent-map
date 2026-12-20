@@ -462,10 +462,11 @@ test('export: PNG/SVG scene carries the anchor lines, the relation names and the
   const got = await h.view.mapExport.collectExportScene(() => true);
   assert.equal(got.refuse, undefined);
   const ds = got.scene.edges.map(e => e.d);
+  const tops = (got.scene.topEdges ?? []).map(e => e.d);
   assert.ok(ds.includes(h.pathOf(`a${SEP}b${SEP}related`).attrs.d), 'the topic relation is exported');
-  for (const key of h.lines().filter(k => k.startsWith('anchor:'))) assert.ok(ds.includes(h.pathOf(key).attrs.d), `${key} is exported`);
+  for (const key of h.lines().filter(k => k.startsWith('anchor:'))) assert.ok(tops.includes(h.pathOf(key).attrs.d) && !ds.includes(h.pathOf(key).attrs.d), `${key} is exported, over the pictures`);
   // The invisible hit paths add nothing: every exported line has a colour.
-  assert.ok(got.scene.edges.every(edge => edge.stroke));
+  assert.ok([...got.scene.edges, ...got.scene.topEdges].every(edge => edge.stroke));
   // The three names, as text, where the screen put them.
   assert.equal(got.scene.labels.length, 3);
   assert.equal(got.scene.labels.map(label => label.text.join(' ')).sort().join('|'), 'Derives from|Related|Supports');

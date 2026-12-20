@@ -358,9 +358,9 @@ test('map export run: edges: only drawn paths; dashed, thick (0 falls back to 4)
     edge({ d: 'M4 4' }, {}, { props: { getBBox() { throw new Error('no box'); } } })
   ];
   const got = await run.collectExportScene(source({ edges: () => edges }), () => true);
-  // An anchor line is drawn like any other line now (image question 3A: what you see is what you get).
+  // An anchor line is drawn too (image question 3A), in its own layer over the pictures (the canvas puts pictures behind lines).
+  assert.deepEqual(plain(got.scene.topEdges), [{ d: 'M0 0', stroke: '#333333' }]);
   assert.deepEqual(plain(got.scene.edges), [
-    { d: 'M0 0', stroke: '#333333' },
     { d: 'M1 1', stroke: '#333333', dashed: true },
     { d: 'M2 2', stroke: '#333333', width: 4 },
     { d: 'M3 3', stroke: '#333333', width: 3 },

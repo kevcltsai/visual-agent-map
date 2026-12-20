@@ -182,3 +182,9 @@ test('persona 15: several roots go under one map-title heading so the import acc
   const chain = Array.from({ length: 8 }, (_, i) => ({ id: `n${i}`, parentId: i ? `n${i - 1}` : null }));
   assert.ok(ex.mapOutline(chain, id => id).split('\n').every(line => !line.startsWith('#######')));
 });
+
+test('image question 3A: a line from an anchor is drawn over the picture, an ordinary line under it', () => {
+  const svg = ex.buildMapSvg({ ...base, images: [{ x: 0, y: 0, w: 100, h: 100, href: PNG }], edges: [{ d: 'M1 1 L2 2', stroke: '#111' }], topEdges: [{ d: 'M3 3 L4 4', stroke: '#111' }] });
+  const at = text => svg.indexOf(text);
+  assert.ok(at('M1 1') < at('<image') && at('<image') < at('M3 3'), 'under, picture, over');
+});

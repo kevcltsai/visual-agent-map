@@ -624,24 +624,53 @@ export class PlainView {
       map.plainTabs = withPlainTabs(map.plainTabs, rootId, tabs);
     }, false);
   }
+  /**
+   * Saves the tabs as a step of the map's history, named `label`. Through the write queue: Map.md written outside it is an
+   * outside edit, which clears every undo and redo step of the map.
+   */
+  private saveTabsStep(rootId: string, tabs: () => PlainTab[] | null, label: string): Promise<void> {
+    return this.host.mutate(async () => {
+      const next = tabs();
+      if (!next) return;
+      const { history } = this.host.session();
+      const top = history.undoEntry;
+      await this.saveTabs(rootId, next);
+      const own = history.undoEntry;
+      if (own && own !== top) own.label = label;
+    });
+  }
 
   /** A new tab (at most {@link PLAIN_TABS_MAX} per tree), shown at once: its cards are empty until the user presses 全部改寫. */
   async addTab(rootId: string, draft: PlainTabDraft): Promise<void> {
-    const tabs = this.tabsOf(rootId);
-    if (tabs.length >= PLAIN_TABS_MAX) return void new Notice(t("ui.plain_tab_limit"));
-    const tab: PlainTab = { id: newPlainTabId(tabs.map(item => item.id)), ...draft };
-    await this.saveTabs(rootId, [...tabs, tab]);
-    await this.select(rootId, tab.id);
+    if (this.tabsOf(rootId).length >= PLAIN_TABS_MAX) return void new Notice(t("ui.plain_tab_limit"));
+    let id: string | undefined;
+    await this.saveTabsStep(
+      rootId,
+      () => {
+        const tabs = this.tabsOf(rootId);
+        if (tabs.length >= PLAIN_TABS_MAX) return null;
+        const tab: PlainTab = { id: newPlainTabId(tabs.map(item => item.id)), ...draft };
+        id = tab.id;
+        return [...tabs, tab];
+      },
+      t("ui.plain_menu_add")
+    );
+    if (id) await this.select(rootId, id);
   }
 
   /** Saves a tab's name and tone; what is written stays as it is. */
   async editTab(rootId: string, tabId: string, draft: PlainTabDraft): Promise<void> {
-    const tabs = this.tabsOf(rootId);
-    if (!tabs.some(item => item.id === tabId)) return;
-    const before = tabs.find(item => item.id === tabId)!;
-    await this.saveTabs(
+    const before = this.tabsOf(rootId).find(item => item.id === tabId);
+    if (!before) return;
+    await this.saveTabsStep(
       rootId,
-      tabs.map(item => (item.id === tabId ? { id: tabId, ...draft } : item))
+      () => {
+        const tabs = this.tabsOf(rootId);
+        return tabs.some(item => item.id === tabId)
+          ? tabs.map(item => (item.id === tabId ? { id: tabId, ...draft } : item))
+          : null;
+      },
+      t("ui.plain_menu_settings")
     );
     this.host.render();
     this.offerUndo(t("ui.plain_tab_saved_0", draft.name), async () => {

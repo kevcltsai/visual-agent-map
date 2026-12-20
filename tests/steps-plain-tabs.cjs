@@ -155,6 +155,36 @@ test('a tab whose notes cannot be backed up is not deleted, and says so', async 
   assert.match(notices.at(-1), /沒有刪除|was not deleted/);
 });
 
+test('B9: a new tab and new tab settings are written through the write queue, so the undo steps before them stay; each is a step of its own', async () => {
+  const h = await tree();
+  const history = h.view.session.history;
+  // Like the plugin: Map.md written outside its write queue is an outside edit, which clears the undo history (map-sync).
+  let depth = 0, saves = 0;
+  const { mutate } = h.view.plugin;
+  h.view.plugin.mutate = async work => { depth++; try { return await mutate(work); } finally { depth--; } };
+  const { modify } = h.app.vault;
+  h.app.vault.modify = function (file, ...rest) { if (file.path === MAP) { saves++; if (!depth) history.clear(); } return modify.call(this, file, ...rest); };
+  const { process } = h.app.vault;
+  h.app.vault.process = function (file, ...rest) { if (file.path === MAP) { saves++; if (!depth) history.clear(); } return process.call(this, file, ...rest); };
+  const earlier = { label: 'earlier', undo: async () => {}, redo: async () => {} };
+  history.push(earlier);
+  const tab = await h.add();
+  assert.ok(saves > 0, 'Map.md was written');
+  assert.equal(history.past.includes(earlier), true, 'the earlier step is still there');
+  assert.match(history.undoEntry.label, /New tab|新增分頁/);
+  await h.pv.editTab(h.root.id, tab.id, { name: '朋友', instruction: '像朋友聊天' });
+  assert.equal(history.past.includes(earlier), true, 'still there after the settings were saved');
+  // Undo and redo run in the write queue too, as the buttons and Mod+Z run them.
+  const travel = redo => h.view.plugin.mutate(() => h.view.historyTravel.travel(redo));
+  await travel(false);
+  assert.equal(h.pv.tabsOf(h.root.id)[0].name, DRAFT.name, 'undo puts the settings back');
+  await travel(false);
+  assert.equal(h.pv.tabsOf(h.root.id).length, 0, 'undo takes the new tab away');
+  assert.equal(history.undoEntry, earlier);
+  await travel(true);
+  assert.equal(h.pv.tabsOf(h.root.id).length, 1, 'redo adds it again');
+});
+
 const notesOf = h => [h.root, ...h.kids].map(node => h.contents.get(node.path));
 const written = async () => {
   const h = await tree();

@@ -1428,6 +1428,7 @@ test('draft record: kept only for the run and the revision it was made under; an
   assert.equal(draftFor(saved.state, token).stage, 'authored');
   assert.equal(draftFor(saved.state, { ...token, revision: 3 }), undefined);
   assert.equal(draftFor(saved.state, { ...token, lengthRound: 1 }), undefined, 'a new length round writes again');
+  assert.equal(draftFor(saved.state, { ...token, runId: 'r2' }), undefined, 'a step of another run');
   assert.equal(clearDraft(saved.state, 'a').state.drafted, undefined);
   assert.equal(clearDraft(base, 'a').accepted, false);
   const fresh = plain(S.load('core/book-pipeline/machine.ts').newBookPipeline({ runId: 'r1', order: ['a'], now: '2026-12-20T00:00:00.000Z' }));
@@ -1439,6 +1440,27 @@ test('draft record: kept only for the run and the revision it was made under; an
     assert.equal(read.kind, 'usable', JSON.stringify(bad));
     assert.equal(read.data.drafted, undefined, JSON.stringify(bad));
   }
+});
+
+test('draft resume: the saved fingerprint is the program\'s own text: the Prompt the step was given and a Detail that carries the program\'s fingerprint; a hand edit before the save records nothing', async () => {
+  const { draftResume } = S.load('experiences/visual-map/book-draft-resume.ts');
+  const { stampDetail } = S.load('core/book-pipeline/body-integrity.ts');
+  const { hashText } = S.load('core/book-pipeline/text.ts');
+  const START = '<!-- visual-agent-map:detail:start -->', END = '<!-- visual-agent-map:detail:end -->';
+  const rawOf = detail => `# 第一章\n\n${START}${detail}${END}\n`;
+  const written = stampDetail('\n程式寫的正文。\n');
+  const token = { runId: 'r1', kind: 'write', nodeId: 'a', revision: 2, stopEpoch: 0 };
+  const saveWith = async now => {
+    let state = { runId: 'r1', revisions: { a: 2 }, revision: 5 };
+    const store = { get state() { return state; }, commit: async work => { const out = work(state); if (out.accepted) state = out.state; return out; } };
+    const drive = { store, avoid: new Set(), rerun: undefined };
+    const resume = draftResume({ readCard: async () => now, log: () => {} }, drive, token, { raw: rawOf(''), prompt: '計畫的 Prompt' }, 'a.md', false, 1);
+    await resume.save('authored');
+    return state.drafted?.a;
+  };
+  const kept = await saveWith({ raw: rawOf(written), prompt: '讀卡時已被改掉的 Prompt' });
+  assert.equal(kept.fingerprint, hashText(`計畫的 Prompt\n\u0000\n${written}`), 'the Prompt the step was given, not the one read back');
+  assert.equal(await saveWith({ raw: rawOf(written.replace('程式寫的正文', '讀者改過的正文')), prompt: '計畫的 Prompt' }), undefined, 'a text the program did not write is not recorded');
 });
 
 test('draft resume: a card added while a chapter is being written pauses the run; "carry on as before" finishes that chapter without a second author call', async () => {

@@ -4,12 +4,12 @@ import {
   loadMermaid,
   MarkdownRenderer,
   normalizePath,
-  requestUrl,
   sanitizeHTMLToDom,
   type App,
   type TFile
 } from "obsidian";
 import type { MapDocument } from "../../map-model";
+import type { PictureFetch } from "../../core/steps/book-pipeline/image-fit-check";
 import type { Note } from "../../repository";
 import { translate } from "../../i18n";
 import { createAssetRegistry, cleanShareMarkdown } from "./share-clean";
@@ -239,14 +239,14 @@ interface ExporterConfig {
   now?: () => Date;
   /** Parses and serializes note HTML to rebuild compact translations; defaults to the platform's DOMParser. */
   rebuildDom?: RebuildDom;
-  /** Downloads a web picture's bytes (throws on failure); defaults to Obsidian's requestUrl. */
-  fetchWebImage?: (url: string) => Promise<ArrayBuffer>;
+  /** The picture transport (main.ts pictureFetch: no automatic redirect, no private address, size cap while streaming). Absent: web pictures stay links. */
+  fetchWebImage?: PictureFetch;
   /** How long one web picture may take to download. */
   webImageTimeoutMs?: number;
 }
 
-const requestWebImage = async (url: string): Promise<ArrayBuffer> =>
-  (await requestUrl({ url, method: "GET", throw: true })).arrayBuffer;
+/** downloadWebImage: the picture stays a link this time, and the next build asks again. */
+const RETRY_WEB_IMAGE = Symbol("retry");
 
 const platformRebuildDom: RebuildDom = {
   parse: html => new DOMParser().parseFromString(html, "text/html").body,
@@ -1100,7 +1100,9 @@ export class ShareExporter {
       ])
     ];
     const todo = names.filter(name => !this.images.has(name));
-    const web = [...new Set([...this.rendered.values()].flatMap(note => webImageSources(note.html)))];
+    const web = this.config.fetchWebImage
+      ? [...new Set([...this.rendered.values()].flatMap(note => webImageSources(note.html)))]
+      : [];
     const webTodo = web.filter(src => !this.webImages.has(src));
     const total = names.length + web.length;
     let done = total - todo.length - webTodo.length;
@@ -1139,8 +1141,10 @@ export class ShareExporter {
         const data = await this.downloadWebImage(webImageAddress(src), ticket);
         assertCurrent(ticket);
         if (this.disposed) return;
-        // Names follow the order the downloads finish in; they are only keys inside the file.
-        this.webImages.set(src, data ? { name: `${WEB_ASSET_PREFIX}${this.webImages.size + 1}`, data } : null);
+        // Names follow the order the downloads finish in; they are only keys inside the file. A failed or slow download is not
+        // remembered, so the next build of this dialog tries it again.
+        if (data !== RETRY_WEB_IMAGE)
+          this.webImages.set(src, data ? { name: `${WEB_ASSET_PREFIX}${this.webImages.size + 1}`, data } : null);
         done++;
       }
     };
@@ -1151,32 +1155,51 @@ export class ShareExporter {
   }
 
   /**
-   * One web picture as a data URL, or null when it stays a web link: the download failed or took too long, the bytes are not a
-   * PNG, JPEG, GIF or WebP picture (judged by the bytes, never the Content-Type), it is too big, the file already carries
-   * WEB_IMAGES_MAX_TOTAL_BYTES, or it cannot be decoded. A cancelled build stops waiting at once (throws StaleBuildError).
+   * One web picture as a data URL; null when it stays a web link for good (not a PNG, JPEG, GIF or WebP picture by its own bytes, never
+   * the Content-Type; too big; an address the transport refuses; undecodable); RETRY_WEB_IMAGE when it stays a link this time only (the
+   * download failed or took too long, or the file already carries WEB_IMAGES_MAX_TOTAL_BYTES). The timeout and a cancelled build abort
+   * the download itself; a cancelled build throws StaleBuildError.
    */
-  private async downloadWebImage(url: string, ticket: BuildTicket): Promise<string | null> {
-    if (this.webBytes >= WEB_IMAGES_MAX_TOTAL_BYTES) return null;
-    const fetch = this.config.fetchWebImage ?? requestWebImage;
+  private async downloadWebImage(url: string, ticket: BuildTicket): Promise<string | null | typeof RETRY_WEB_IMAGE> {
+    const fetch = this.config.fetchWebImage;
+    if (!fetch || this.webBytes >= WEB_IMAGES_MAX_TOTAL_BYTES) return RETRY_WEB_IMAGE;
+    const download = new AbortController();
     let timer: number | undefined;
     let onAbort: (() => void) | undefined;
-    // requestUrl cannot be stopped: the build stops waiting for it instead.
-    const stopped = new Promise<null>((resolve, reject) => {
-      timer = window.setTimeout(() => resolve(null), this.config.webImageTimeoutMs ?? WEB_IMAGE_TIMEOUT_MS);
-      onAbort = () => reject(new StaleBuildError());
+    // The fetch stops on the signal; the race also stops waiting for one that does not.
+    const stopped = new Promise<typeof RETRY_WEB_IMAGE>((resolve, reject) => {
+      timer = window.setTimeout(() => {
+        download.abort();
+        resolve(RETRY_WEB_IMAGE);
+      }, this.config.webImageTimeoutMs ?? WEB_IMAGE_TIMEOUT_MS);
+      onAbort = () => {
+        download.abort();
+        reject(new StaleBuildError());
+      };
       if (ticket.signal.aborted) onAbort();
       else ticket.signal.addEventListener("abort", onAbort, { once: true });
     });
-    let bytes: ArrayBuffer | null;
+    let answer: Awaited<ReturnType<PictureFetch>> | null | typeof RETRY_WEB_IMAGE;
     try {
-      bytes = await Promise.race([fetch(url).catch(() => null), stopped]);
+      answer = await Promise.race([
+        // A refused address or a picture over the cap (PictureFetchError "url" / "size") is final; anything else is tried again.
+        fetch(url, { signal: download.signal, maxBytes: WEB_IMAGE_MAX_BYTES }).catch((error: unknown) => {
+          const reason = (error as { reason?: unknown } | null)?.reason;
+          return reason === "url" || reason === "size" ? null : RETRY_WEB_IMAGE;
+        }),
+        stopped
+      ]);
     } finally {
       window.clearTimeout(timer);
       if (onAbort) ticket.signal.removeEventListener("abort", onAbort);
     }
-    if (!bytes || bytes.byteLength === 0 || bytes.byteLength > WEB_IMAGE_MAX_BYTES) return null;
+    if (!answer || answer === RETRY_WEB_IMAGE) return answer;
+    if (answer.status < 200 || answer.status > 299) return RETRY_WEB_IMAGE;
+    const bytes = answer.bytes;
+    if (bytes.byteLength === 0 || bytes.byteLength > WEB_IMAGE_MAX_BYTES) return null;
     const mime = sniffRasterMime(bytes);
-    if (!mime || this.webBytes + bytes.byteLength > WEB_IMAGES_MAX_TOTAL_BYTES) return null;
+    if (!mime) return null;
+    if (this.webBytes + bytes.byteLength > WEB_IMAGES_MAX_TOTAL_BYTES) return RETRY_WEB_IMAGE;
     this.webBytes += bytes.byteLength;
     return this.encodeWebImage(bytes, mime);
   }

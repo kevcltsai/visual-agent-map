@@ -39,6 +39,7 @@ import { figuresOf, type FigureProblem } from "./share-image-check";
 import { shareNoteMarkdown } from "./share-embeds";
 import { saveShareFile, type SaveEnvironment } from "./share-save";
 import type { ShareTranslationCache } from "./share-translate-plan";
+import type { PictureFetch } from "../../core/steps/book-pipeline/image-fit-check";
 import type {
   ShareLanguageResult,
   ShareTranslateDom,
@@ -146,6 +147,8 @@ export interface ShareModalOptions {
   onLayoutChange?: (value: ShareLayout) => void;
   /** A finished book's "Save as HTML": the full ebook file with pictures, only its save button (no layout, translation or publish choice). */
   saveOnly?: boolean;
+  /** The picture transport web pictures are downloaded with (absent: they stay links). */
+  fetchWebImage?: PictureFetch;
 }
 
 /**
@@ -210,7 +213,8 @@ export class ShareModal extends Modal {
         vamVersion: options.vamVersion,
         language: options.language,
         mermaidTimeoutMs: options.mermaidTimeoutMs,
-        internalFolders: options.internalFolders
+        internalFolders: options.internalFolders,
+        fetchWebImage: options.fetchWebImage
       });
   }
 

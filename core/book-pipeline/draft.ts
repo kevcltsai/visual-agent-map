@@ -29,9 +29,9 @@ export function recordDraft(
   return { state: next, accepted: true };
 }
 
-/** The draft record a write step may go on from: same revision and length round as `token`. Undefined when there is none or it is stale. */
+/** The draft record a write step may go on from: same run, revision and length round as `token`. Undefined when there is none or it is stale. */
 export function draftFor(data: BookPipelineData, token: StepToken): BookDraft | undefined {
-  const draft = token.nodeId ? data.drafted?.[token.nodeId] : undefined;
+  const draft = token.nodeId && data.runId === token.runId ? data.drafted?.[token.nodeId] : undefined;
   if (!draft || draft.revision !== token.revision || (draft.lengthRound ?? 0) !== (token.lengthRound ?? 0))
     return undefined;
   return draft;

@@ -4,12 +4,19 @@ import { draftFor, recordDraft } from "../../core/book-pipeline/draft";
 import { formatPipelineLog } from "../../core/book-pipeline/log";
 import { detailBlockOf } from "../../core/book-pipeline/note-sections";
 import { hashText } from "../../core/book-pipeline/text";
+import { integrityFp, readBodyRecord } from "../../core/book-pipeline/body-integrity";
 import type { SlotDiagram } from "../../core/book-pipeline/image-slots";
 import type { Drive, PipelineCard } from "./book-run-types";
 
 /** What a saved draft record is checked against: the card's Prompt and its Detail block as saved (see BookDraft). */
 const draftFingerprint = (raw: string, prompt: string): string =>
   hashText(`${prompt}\n\u0000\n${detailBlockOf(raw) ?? ""}`);
+/** The Detail is the program's own text: it carries the fingerprint the program's write gave it, and still matches it. */
+const programWrote = (raw: string): boolean => {
+  const detail = detailBlockOf(raw) ?? "";
+  const fp = readBodyRecord(detail)?.fp;
+  return !!fp && fp === integrityFp(detail);
+};
 
 export interface DraftResume {
   /** The draft this write step goes on from; undefined = the author writes as usual. */
@@ -20,7 +27,10 @@ export interface DraftResume {
   filled: boolean;
   /** The figures a resumed compose drew, by slot; undefined when there are none. */
   figures(): Map<number, SlotDiagram> | undefined;
-  /** Saves where this step got to, from the card as it is now (each stage after a program write of this step). */
+  /**
+   * Saves where this step got to (each stage after a program write of this step): the Prompt this step was given and the Detail the
+   * program wrote. A Detail changed by hand since (no longer the program's fingerprint) is not recorded: the chapter is then written again.
+   */
   save(stage: BookDraft["stage"], figures?: Map<number, SlotDiagram>): Promise<void>;
 }
 
@@ -77,7 +87,8 @@ export function draftResume(
         : undefined,
     save: async (stage, figures) => {
       const now = await ports.readCard(path);
-      const fingerprint = draftFingerprint(now.raw, now.prompt);
+      if (!programWrote(now.raw)) return;
+      const fingerprint = draftFingerprint(now.raw, card.prompt);
       const listed = figures
         ? [...figures].map(([slot, figure]) => ({
             slot,

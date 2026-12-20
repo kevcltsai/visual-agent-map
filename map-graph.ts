@@ -180,6 +180,11 @@ export function descendants(nodes: MapNode[], id: string): Set<string> {
   walkDescendants(childIndex(nodes), id, found);
   return found;
 }
+/** The descendants of `id` the canvas draws: those not under a collapsed branch (a collapsed card itself counts, what it hides does not). */
+export function visibleDescendants(nodes: MapNode[], id: string): Set<string> {
+  const shown = new Set(visibleNodes(nodes).map(node => node.id));
+  return new Set([...descendants(nodes, id)].filter(node => shown.has(node)));
+}
 /**
  * The nodes the canvas draws: everything not under a collapsed branch. `rootId` narrows the result to that node and its
  * branch (a view-only focus; the branch is drawn by its own collapsed flags, whatever its ancestors say), and `expand`

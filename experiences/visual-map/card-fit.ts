@@ -337,7 +337,8 @@ export class CardFit {
   }
   /** A map opened zoomed out had no first look yet (settleCardHeights skips the zoom tiers): when the zoom returns to normal it gets it. */
   settleFirstLookAfterTier(): void {
-    if (this.map && this.mapLayout.heightsSeenMap !== this.map.id) this.settleCardHeights();
+    // Also a map already seen: a card whose text grew while zoomed out (a research ended) was left alone in the tier and is looked at now.
+    if (this.map) this.settleCardHeights();
   }
   /**
    * Cards of a free height whose summary runs over the lines it was cut at before it was shown whole (3; 2 on a diamond or an

@@ -512,6 +512,7 @@ const openingHarness = async (rows, tall) => {
   view.mapLayout.cardHeightOf = heightOf;
   const cardsNow = () => new Map(view.map.nodes.map(n => [n.id, { isConnected: false, style: {}, dataset: {}, get offsetHeight() { return heightOf(n.id); }, querySelector: () => ({ ownerDocument, offsetHeight: tall.has(n.id) ? 140 : 40 }) }]));
   view.mapCanvas.cardEls = cardsNow();
+  h.installCards = () => { view.mapCanvas.cardEls = cardsNow(); };
   h.open = async () => { view.cardFit.settleCardHeights(); for (let i = 0; i < 12; i++) { await h.settled(); await new Promise(resolve => setTimeout(resolve, 2)); } };
   return h;
 };
@@ -549,6 +550,25 @@ test('first look: a map opened zoomed out (under 60%) has no cards covering each
   assert.equal(h.view.history.past.length, writes, 'back at normal zoom nothing more is written');
 });
 
+test('a card that grew while zoomed out (a research ended) pushes the next card when the zoom returns to normal', async () => {
+  const tall = new Set();
+  const h = await openingHarness([['a', 'r', 380, 0], ['b', 'r', 380, 124]], tall);
+  await h.settled();
+  h.installCards();
+  h.view.cardFit.settleCardHeights();
+  const before = h.named('b').y;
+  h.view.mapCanvas.zoomTier = 'overview';
+  tall.add(h.named('a').id);
+  // These cards carry no picture: only their text grew.
+  h.installCards();
+  h.view.mapCanvas.cardEls.forEach(c => { const q = c.querySelector; c.querySelector = sel => (sel === '.vam-card-cover' || sel === '.vam-card-summary-input' ? null : q(sel)); });
+  h.view.cardFit.settleCardHeights();
+  assert.equal(h.named('b').y, before, 'zoomed out nothing moves');
+  h.view.mapCanvas.zoomTier = 'normal';
+  h.view.cardFit.settleFirstLookAfterTier();
+  for (let i = 0; i < 12; i++) { await h.settled(); await new Promise(resolve => setTimeout(resolve, 2)); }
+  assert.equal(h.named('b').y >= 180, true, 'b is below the grown a after the zoom came back');
+});
 test('cardsOverlapAny measures each shown card at most once and answers as it did with a measure per pair', () => {
   const layout = support.load('map-layout.ts'), graph = support.load('map-graph.ts');
   // The answer as it was computed before: both boxes measured for every pair.

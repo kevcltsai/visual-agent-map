@@ -76,3 +76,12 @@ test('bookRootOf: the marked book root; the only root of an older map; nothing w
   assert.equal(bookRootOf([research, book, { id: 'b2', parentId: null, treeKind: 'book' }]), undefined);
   assert.equal(bookRootOf([]), undefined);
 });
+
+test('research progress counts the research tree only: the book tree cards are left out of the total', () => {
+  const { withoutBookTrees } = S.load('core/book-tree.ts', { obsidian: S.obsidian });
+  const nodes = [...research(), node('b0', null, { treeKind: 'book' }), node('b1', 'b0'), node('b2', 'b0'), node('b3', 'b1')];
+  assert.deepEqual(S.plain(withoutBookTrees(nodes).map(n => n.id)), ['r', 'a', 'b', 'a1']);
+  assert.equal(withoutBookTrees(research()).length, 4);
+  const withAnalysis = [...research(), node('q', null, { treeKind: 'analysis' }), node('q1', 'q')];
+  assert.equal(withoutBookTrees(withAnalysis).length, 6);
+});

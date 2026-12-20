@@ -36,6 +36,7 @@ import { Modal } from "obsidian";
 import { type ResearchRun } from "./research-run";
 import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
+import { chapterReferenceSources } from "./chapter-ref-sources";
 
 /** What starting and running a picture book needs from the map view. */
 export interface BookStartHost {
@@ -345,9 +346,17 @@ export class BookStart {
     };
     this.bookBar.bookAuthoring.set(node.path, Date.now());
     try {
+      // The research cards this chapter points at (cross-map references) are read now, from the originals: their latest text, nothing stored.
+      const linked = this.map
+        ? await chapterReferenceSources(this.map, node.id, this.plugin.repo.knowledgeRefIO(), "chapter-refs").catch(
+            () => ({ group: null, cut: 0 })
+          )
+        : { group: null, cut: 0 };
+      if (linked.cut)
+        this.plugin.logs.appendLog("warn", `Book chapter ${node.id}: ${linked.cut} linked cards not sent`);
       await this.researchRun.researchCard(node, {
-        // A chapter is written from its requirements alone: no map sources, no research plan.
-        choices: { ...choices, referenceGroups: [] },
+        // A chapter is written from its requirements and the research cards linked to it: no map sources, no research plan.
+        choices: { ...choices, referenceGroups: linked.group ? [linked.group] : [] },
         plan: "none",
         signal: input.signal,
         charts: false,

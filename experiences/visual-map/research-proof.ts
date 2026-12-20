@@ -343,7 +343,7 @@ export class ResearchProof {
         chooseWriterQuotes(result.sourceQuotes ?? [], pageOf)
       );
       const missing = everyPage
-        ? missingSourceQuotes(sources, fresh, pageInput.allowed, pageOf)
+        ? missingSourceQuotes(sources, fresh, pageInput.allowed, pageOf, result.sourceQuotes ?? [])
         : new Map<string, QuoteMissing>();
       // The quotes go with the fix in one write; without a fix they are a write of their own (one undo step either way).
       let detail = applied?.detail ?? saved.detail;

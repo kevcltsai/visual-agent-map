@@ -159,12 +159,22 @@ export function sourceQuoteLine(language: ContentLanguage, url: string, sentence
   return `    ${body} %%vam-q:${markOf(webUrlKey(url), body)}%%`;
 }
 
-/** Why a cited page has no sentence: it could not be read (not fetched, failed, not a web page), or it was read and none was found in it. */
-export type QuoteMissing = "unread" | "unmatched";
+/**
+ * Why a cited page has no sentence: it could not be read (not fetched, failed, not a web page); it was read and a sentence handed in for
+ * it was not found in it (`unmatched`); or nobody handed in a sentence for it, so none was compared (`none`: not a fault of the page).
+ */
+export type QuoteMissing = "unread" | "unmatched" | "none";
 
 /** The note line under the source with address `url` that says it has no page sentence, and why. */
 export function sourceQuoteMissingLine(language: ContentLanguage, url: string, why: QuoteMissing): string {
-  const body = translateNote(language, why === "unread" ? "note.source_quote_unread" : "note.source_quote_unmatched");
+  const body = translateNote(
+    language,
+    why === "unread"
+      ? "note.source_quote_unread"
+      : why === "none"
+        ? "note.source_quote_none"
+        : "note.source_quote_unmatched"
+  );
   return `    ${body} %%vam-q:${markOf(webUrlKey(url), body)}%%`;
 }
 
@@ -405,15 +415,18 @@ export function mergeSourceQuotes(
 /**
  * The cited web pages of this run that got no page sentence, and why: every address the writing run opened, searched or was given
  * and the note cites. "unread": it may not be fetched (not https, a refused host) or no text came; "unmatched": its text came and no
- * sentence was found in it. An address the run did not use was not checked now and gets nothing; neither does one past the fetch limit.
+ * sentence handed in for it was found in it, "none": its text came and no sentence was handed in for it (`offered`: the
+ * candidates of the writer or the look-up, any of them for that address). An address the run did not use was not checked now and gets nothing; neither does one past the fetch limit.
  */
 export function missingSourceQuotes(
   sources: readonly ProofSource[],
   fresh: ReadonlyMap<string, readonly string[]>,
   allowed: readonly string[],
-  pageOf: (url: string) => string | undefined
+  pageOf: (url: string) => string | undefined,
+  offered: readonly { url: string }[] = []
 ): Map<string, QuoteMissing> {
   const used = new Set(allowed.map(webUrlKey));
+  const handed = new Set(offered.map(item => webUrlKey(item.url)));
   const found = new Set([...fresh].filter(([, sentences]) => sentences.length).map(([url]) => webUrlKey(url)));
   const out = new Map<string, QuoteMissing>();
   for (const source of sources) {
@@ -426,7 +439,7 @@ export function missingSourceQuotes(
     }
     const page = pageOf(source.url);
     if (page === undefined) continue;
-    out.set(source.url, page ? "unmatched" : "unread");
+    out.set(source.url, !page ? "unread" : handed.has(key) ? "unmatched" : "none");
   }
   return out;
 }

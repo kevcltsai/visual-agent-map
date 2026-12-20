@@ -1,6 +1,7 @@
 import { instructionLanguageOf, translate, type ContentLanguage } from "../../../i18n";
 import type { TaskContext } from "../../../ai/types";
 import { openedUrlsFromEvents, searchedUrlsFromEvents } from "../../argument-map/source-proof";
+import { parseSourceQuotes } from "../task/parse";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
 import { webUrlKey } from "../../web-sources";
 import { cleanPlanField } from "../research-plan/step";
@@ -47,6 +48,8 @@ export interface LookupFact {
   url: string;
   title: string;
   opened: boolean;
+  /** The one sentence of the page the fact rests on, as the model copied it; empty when it gave none. A candidate only (see {@link lookupQuotes}). */
+  quote?: string;
 }
 export interface LookupMedia {
   kind: "picture" | "video";
@@ -62,6 +65,7 @@ export interface LookupReply {
 }
 
 const text = (extra: Record<string, unknown> = {}) => ({ type: "string", ...extra });
+/** The reply format without the sentence field: the outline look-up reads search results only, so no page sentence exists there. */
 export const RESEARCH_LOOKUP_SCHEMA = {
   type: "object",
   additionalProperties: false,
@@ -101,6 +105,22 @@ export const RESEARCH_LOOKUP_SCHEMA = {
   required: ["facts", "media", "notFound"]
 };
 
+/** The card look-up's reply format: each fact also carries `quote`, the sentence of its page (empty when none). */
+export const RESEARCH_LOOKUP_QUOTE_SCHEMA = {
+  ...RESEARCH_LOOKUP_SCHEMA,
+  properties: {
+    ...RESEARCH_LOOKUP_SCHEMA.properties,
+    facts: {
+      type: "array",
+      items: {
+        ...RESEARCH_LOOKUP_SCHEMA.properties.facts.items,
+        properties: { ...RESEARCH_LOOKUP_SCHEMA.properties.facts.items.properties, quote: text() },
+        required: [...RESEARCH_LOOKUP_SCHEMA.properties.facts.items.required, "quote"]
+      }
+    }
+  }
+};
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -121,7 +141,8 @@ export function parseLookupReply(raw: string): LookupReply {
       date: str(item, "date"),
       url: str(item, "url"),
       title: str(item, "title"),
-      opened: item.opened === true
+      opened: item.opened === true,
+      quote: str(item, "quote")
     })),
     media: value.media.filter(isRecord).map(item => ({
       kind: item.kind === "video" ? "video" : "picture",
@@ -162,7 +183,7 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
       ...about
     });
   },
-  schema: RESEARCH_LOOKUP_SCHEMA,
+  schema: RESEARCH_LOOKUP_QUOTE_SCHEMA,
   parse: raw => parseLookupReply(raw)
 };
 
@@ -198,6 +219,22 @@ const plain = (value: string, limit = 400): string =>
     .trim();
 /** Link text may not hold a bracket, or it could close the link early. */
 const linkText = (value: string): string => plain(value, 200).replace(/[[\]()]/g, "");
+
+/**
+ * The page sentences the look-up handed in, for the proofread: only a fact whose page the program's own web events show opened
+ * counts, and its sentence goes under the address of that event (never the model's text). A search-only look-up has no page text and
+ * hands none. These are candidates, never shown as given: the proofread keeps one only when it finds it word for word in the page it
+ * fetched itself, and a page summary is not the page.
+ */
+export function lookupQuotes(reply: LookupReply, events: readonly unknown[]): { url: string; quote: string }[] {
+  const opened = new Map<string, string>();
+  for (const url of openedUrlsFromEvents(events)) if (!opened.has(webUrlKey(url))) opened.set(webUrlKey(url), url);
+  const items = reply.facts.flatMap(item => {
+    const url = opened.get(webUrlKey(item.url));
+    return url ? [{ url, quote: item.quote ?? "" }] : [];
+  });
+  return parseSourceQuotes(items);
+}
 
 /**
  * The look-up as the writing call reads it. Every address comes from the web events the program received, never from the

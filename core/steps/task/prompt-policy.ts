@@ -80,7 +80,7 @@ export function outlineWanted(context: TaskContext): boolean {
 /**
  * A standard or deep web research of a card asks for the page sentence each cited page rests on (`sourceQuotes`), written down when
  * it cites. The proofread checks every one word for word against the page the program fetched itself. Quick research opens no page,
- * a look-up-based or search-only run has no page text, and local research cites no web page: none of them asks.
+ * a look-up-based writer has no web and no page text (the look-up call asks instead: `research-lookup`, which opens the pages and hands the sentences on to `AiResult.sourceQuotes`), a search-only run has no page text, and local research cites no web page: none of them asks.
  */
 export function sourceQuotesWanted(context: TaskContext): boolean {
   return (

@@ -174,3 +174,48 @@ test('a look-up stops once every point has a checked answer; normal opens two or
   assert.ok(!stop.test(deep) && two.test(deep) && !sites.test(deep));
   for (const prompt of [normal, deep]) assert.ok(/Every point needs at least one source you opened/.test(prompt));
 });
+
+// ---- The page sentence ("原文") comes from the step that opens the pages: the look-up --------------------------------------------
+const QUOTE = 'Average rent is NT$ 1,200 per ping in 2026.';
+const { sourceQuotesWanted } = load('core/steps/task/prompt-policy.ts');
+
+test('the look-up call itself asks for each fact\'s page sentence: `quote` is in the schema the model gets and the prompt says how', async () => {
+  const looked = await lookUp([claudeOpen(OPENED)], reply({ facts: [fact({ quote: QUOTE })] }));
+  const { schema, prompt } = looked.calls[0];
+  assert.deepEqual(Object.keys(schema.properties.facts.items.properties).slice(-1), ['quote'], 'the field is in the format of the call that opens the pages');
+  assert.ok(schema.properties.facts.items.required.includes('quote'));
+  assert.match(prompt, /quote holds one sentence of that page[\s\S]*word for word/);
+  // The writing call after it has no web and no page text, so it is not the one asked: the look-up is the only place that can.
+  assert.equal(sourceQuotesWanted({ researchMode: 'research', researchDepth: 'normal', mode: 'task', lookup: { text: 'x', webEvents: [] } }), false);
+  assert.equal(sourceQuotesWanted({ researchMode: 'research', researchDepth: 'normal', mode: 'task' }), true);
+});
+
+test('look-up sentences: kept only under an address the program\'s own events show opened; an empty one, a searched-only page and an unopened claim give none', async () => {
+  const looked = await lookUp([claudeSearch([OPENED, SEARCHED]), claudeOpen(OPENED)], reply({ facts: [
+    fact({ quote: QUOTE }),
+    fact({ fact: 'Lead', url: SEARCHED, opened: true, quote: 'A sentence from a page that was never opened.' }),
+    fact({ fact: 'Claim', url: CLAIMED, opened: true, quote: 'A sentence from a page nobody opened.' }),
+    fact({ fact: 'Summary only', quote: '' })
+  ] }));
+  assert.deepEqual(JSON.parse(JSON.stringify(looked.quotes)), [{ url: OPENED, quote: QUOTE }]);
+  const none = await lookUp([claudeOpen(OPENED)], reply());
+  assert.equal(none.quotes, undefined, 'a reply without the field (an older reply shape) is still a reply');
+});
+
+test('a 淺研究 look-up and the outline look-up never hand in page sentences', async () => {
+  const brief = await lookUp([claudeSearch([OPENED])], reply({ facts: [fact({ quote: QUOTE })] }), { searchOnly: true });
+  assert.equal(brief.quotes, undefined, 'no page was opened, so nothing counts');
+  const outline = load('core/steps/research-outline-lookup/step.ts');
+  assert.equal('quote' in outline.researchOutlineLookupStep.schema.properties.facts.items.properties, false);
+});
+
+test('the writing call after a look-up carries the look-up\'s sentences in its result, and without a look-up nothing is added', async () => {
+  const looked = await lookUp([claudeOpen(OPENED)], reply({ facts: [fact({ quote: QUOTE })] }));
+  const detail = `Rent is 1,200 ([report](${OPENED})).`;
+  const { result, calls } = await writing(looked, detail);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.sourceQuotes)), [{ url: OPENED, quote: QUOTE }]);
+  assert.ok(!calls[0].prompt.includes(QUOTE), 'the sentence is not sent to the writer: it is no page text');
+  assert.ok(!('sourceQuotes' in calls[0].schema.properties), 'the writer is not asked for any');
+  const plain = await writing({ text: looked.text, webEvents: looked.webEvents }, detail);
+  assert.equal(plain.result.sourceQuotes, undefined);
+});

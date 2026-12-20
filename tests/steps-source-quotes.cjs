@@ -229,7 +229,11 @@ test('missingSourceQuotes: every cited page this run used gets a result; one it 
   const pageOf = url => sources.find(s => s.url === url)?.page ?? fetched.get(url);
   const allowed = [URL_A, URL_B, 'https://late.example.org/a', 'https://more.example.org/a', 'https://127.0.0.1/a'];
   const missing = quotes.missingSourceQuotes(sources, new Map([[URL_A, ['s']]]), allowed, pageOf);
-  assert.deepEqual(plain([...missing]), [[URL_B, 'unread'], ['https://late.example.org/a', 'unmatched'], ['https://127.0.0.1/a', 'unread']]);
+  assert.deepEqual(plain([...missing]), [[URL_B, 'unread'], ['https://late.example.org/a', 'none'], ['https://127.0.0.1/a', 'unread']], 'a read page nobody handed a sentence in for is "none", not a page without the sentence');
+  // The sentence was handed in (by the writer or the look-up) for that address and is not in the page: that is "unmatched".
+  const handed = quotes.missingSourceQuotes(sources, new Map([[URL_A, ['s']]]), allowed, pageOf, [{ url: 'https://late.example.org/a#x', quote: 'q' }]);
+  assert.equal(handed.get('https://late.example.org/a'), 'unmatched');
+  assert.match(quotes.sourceQuoteMissingLine('zh-TW', URL_A, 'none'), /沒有附原句/);
 });
 
 test('fetchQuotePages fetches only the cited pages the proofread did not, that the run used, https and allowed; never throws', async () => {

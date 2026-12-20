@@ -3759,6 +3759,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.tree_proof_skip_gone_0": "{0} 組的卡已被刪除",
   "ui.tree_proof_skip_too_long_0": "{0} 組內容太長，一次校對不完",
   "ui.tree_proof_skip_failed_0": "{0} 組校對失敗",
+  "ui.tree_grip_label": "拖曳以上下搬移整棵樹",
   "ui.research_all_again": "全部重新研究",
   "ui.research_all_again_pick_title": "全部重新研究：選哪棵樹",
   "ui.research_all_outline": "詳細摘要",

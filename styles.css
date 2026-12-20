@@ -2579,6 +2579,10 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-plain-template-tone { width: 100%; min-height: 4.5em; resize: vertical; }
 .vam-plain-template-add { align-self: stretch; height: auto; padding: 10px 14px; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--text-accent); text-align: left; cursor: pointer; }
 .vam-plain-template-add:hover { background: var(--background-modifier-hover); }
+.vam-tree-grip { pointer-events: all; cursor: grab; font-size: 22px; text-anchor: end; dominant-baseline: hanging; fill: var(--text-muted); opacity: 0.6; user-select: none; touch-action: none; }
+.vam-tree-zone:hover .vam-tree-grip, .vam-tree-grip:hover { opacity: 1; fill: var(--text-normal); }
+.vam-tree-zone.is-dragging { opacity: 0.75; }
+.vam-tree-zone.is-dragging .vam-tree-grip { cursor: grabbing; }
 
 /* Share dialog, first step: one tree per row; the current-tree line keeps its button apart. */
 .vam-share-tree-list {

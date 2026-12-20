@@ -3862,5 +3862,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_templates_delete": "删除",
   "ui.plain_templates_edit_list": "编辑模板",
   "ui.plain_templates_done": "完成",
+  "ui.unsourced_tag": "查不到来源",
+  "ui.unsourced_no_sources": "引用的来源都打不开",
   "ui.removal_undo_after_change": "这次移除之后图又改过，无法从这里复原。可按 Cmd／Ctrl+Z 一步步退回。"
 };

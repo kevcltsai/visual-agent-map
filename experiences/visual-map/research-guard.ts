@@ -150,7 +150,14 @@ export class ResearchGuard {
     saved: Note,
     patch: Pick<
       NotePatch,
-      "summary" | "summaryTextHash" | "autoPreview" | "previewEdits" | "detail" | "researchOutline" | "aiDetail"
+      | "summary"
+      | "summaryTextHash"
+      | "autoPreview"
+      | "previewEdits"
+      | "detail"
+      | "researchOutline"
+      | "aiDetail"
+      | "researchUnsourced"
     >,
     input: {
       template: DetailTemplate | undefined;

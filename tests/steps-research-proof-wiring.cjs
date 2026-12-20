@@ -67,6 +67,9 @@ async function harness({ read = false, detail = read ? `${SENTENCE} [a](${READ})
 }
 
 
+/** The file without the 查不到來源 mark (frontmatter `research-unsourced` and its list items) and the write time. */
+const withoutMark = raw => raw.replace(/^research-unsourced:\n(?:  - .*\n)+/m, '').replace(/^updated: .*\n/m, '');
+
 test('Standard: the writing call, one proof call; a clean proofread writes nothing more and says so', async () => {
   const h = await harness({ read: true });
   await h.run();
@@ -151,8 +154,22 @@ test('an unverifiable fact on a readable source leaves the note byte-identical, 
   assert.deepEqual(h.log.order, ['write', 'proof']);
   assert.equal(h.log.done[0].proof.unverified, 1);
   assert.equal(h.log.done[0].proof.skipped, undefined);
-  assert.equal(h.raw(), h.log.rawAtProof);
+  assert.equal(h.raw(), h.log.rawAtProof, 'one unconfirmed claim is below the 查不到來源 bar: nothing is written');
+  assert.equal((await h.note()).researchUnsourced, undefined);
   assert.ok(!(await h.note()).detail.includes('could not be verified'));
+});
+
+test('three unconfirmed claims add only the 查不到來源 mark to the note, with no fix call', async () => {
+  const THIRD = 'The guild kept a ledger.';
+  const detail = `${SENTENCE} [a](https://e.org/a)\n\n${OTHER} [a](https://e.org/a)\n\n${THIRD} [a](https://e.org/a)`;
+  const unv = (id, quote) => check({ id, quote, verdict: 'unverifiable', problem: '', fixable: false, suggestion: '' });
+  const h = await harness({ detail, script: { proof: () => proofReply(unv('C1', SENTENCE), unv('C2', OTHER), unv('C3', THIRD)) } });
+  h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'page text' });
+  h.host.askModel = async (_c, _m, _r, _s, _e, accepted) => { h.log.writing++; h.log.order.push('write'); accepted?.(); return { summary: 'AI summary', detail, visualReferences: [], suggestions: [], sourceUrls: ['https://e.org/a'] }; };
+  await h.run();
+  assert.equal(h.log.done[0].proof.unverified, 3);
+  assert.equal(withoutMark(h.raw()), withoutMark(h.log.rawAtProof), 'only the 查不到來源 mark is added');
+  assert.equal((await h.note()).researchUnsourced[0].count, 3);
 });
 
 test('the note is written before the proofread starts', async () => {
@@ -357,7 +374,7 @@ test('top: an unverifiable sentence in the new text leaves the whole note byte-i
   h.host.askModel = async (_c, _m, _r, _s, _e, accepted) => { accepted?.(); return { summary: 'S', detail, visualReferences: [], suggestions: [], sourceUrls: ['https://e.org/a'] }; };
   await h.run({ request: { updateMode: 'top' } });
   assert.equal(h.log.done[0].proof.unverified, 1);
-  assert.equal(h.raw(), h.log.rawAtProof);
+  assert.equal(h.raw(), h.log.rawAtProof, 'one unconfirmed claim is below the 查不到來源 bar: nothing is written');
   assert.ok((await h.note()).detail.includes('Old sentence one.\n\nOld sentence two.'));
 });
 

@@ -4146,6 +4146,8 @@ export const en = {
   "ui.plain_templates_delete": "Delete",
   "ui.plain_templates_edit_list": "Edit templates",
   "ui.plain_templates_done": "Done",
+  "ui.unsourced_tag": "No source found",
+  "ui.unsourced_no_sources": "none of the cited sources could be opened",
   "ui.removal_undo_after_change":
     "The map changed after this removal, so it can't be undone from here. Press Cmd/Ctrl+Z to step back."
 } as const;

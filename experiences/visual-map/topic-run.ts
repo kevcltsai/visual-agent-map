@@ -1251,13 +1251,14 @@ export class TopicRuns {
       } finally {
         shown?.end(path, proofId);
       }
-      // 查不到來源: the card says so while its text is what the proofread judged. A clean result takes an older mark away.
+      // 查不到來源: the card says so while its text is what the proofread judged. A clean result writes nothing: an older mark is
+      // about older text, and an undo of this research brings that text, and so its mark, back.
       const unsourced = result.proof ? unsourcedCount(result.proof) : undefined;
-      if (!controller.signal.aborted && (unsourced !== undefined || written.researchUnsourced)) {
+      if (!controller.signal.aborted && unsourced !== undefined) {
         const marked = await this.guard.write(
           path,
           written,
-          { researchUnsourced: unsourced === undefined ? null : { count: unsourced } },
+          { researchUnsourced: { count: unsourced } },
           { template: writeContext.detailTemplate, options },
           controller.signal,
           () => "failed",

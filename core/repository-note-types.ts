@@ -54,10 +54,10 @@ export interface Note extends PipelineFields {
    */
   researchOutline?: boolean;
   /**
-   * Frontmatter `research-unsourced` (see core/research-unsourced.ts): how many claims the proofread of the last 完整研究 could not
-   * confirm from a source (0: none of the cited sources opened), and the hash of the prose it judged. Never shared, exported or sent to an AI.
+   * Frontmatter `research-unsourced` (see core/research-unsourced.ts): for each recent proofread that found claims no source confirms,
+   * how many (0: none of the cited sources opened) and the hash of the prose it judged. Never shared, exported or sent to an AI.
    */
-  researchUnsourced?: { count: number; hash: string };
+  researchUnsourced?: { count: number; hash: string }[];
   /** The settings' content model (with `reasoning`), never a value stored in the note. */
   model: string;
   reasoning?: ReasoningLevel;
@@ -113,7 +113,7 @@ export interface Note extends PipelineFields {
   researchRetrievedAt?: string;
 }
 export type NotePatch = Partial<Omit<Note, "model" | "reasoning" | "researchUnsourced">> & {
-  /** Write-only: the proofread's mark, stamped with the saved prose by the repository; `null` removes it. */
+  /** Write-only: a proofread's mark, stamped with the saved prose by the repository; `null` removes every mark. */
   researchUnsourced?: { count: number } | null;
   /** Write-only: the AI's longer preview, stored as an auto-written preview (never `manual`). */
   autoPreview?: string;

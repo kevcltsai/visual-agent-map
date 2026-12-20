@@ -4,20 +4,39 @@ import type { ResearchProofOutcome } from "./steps/research-proof/outcome";
 import type { Note, NotePatch } from "./repository-note-types";
 
 /**
- * Frontmatter `research-unsourced`: `"<count> v1:<hex>"`, written by the proofread of a researched card that found claims no source
+ * Frontmatter `research-unsourced`: a list of `"<count> v1:<hex>"`, one per proofread of a researched card that found claims no source
  * confirms. `count` is how many claims (0: none of the cited sources could be opened); the hash is that of the note's prose as the
- * proofread left it, so any other change to the prose (the user's edit, a new research) hides the mark, and an undo that puts the text
- * back shows it again. Never shared, exported or sent to an AI.
+ * proofread left it. The mark shows while the prose matches one entry: the user's edit or a new research hides it, and an undo that
+ * puts an earlier text back finds that text's entry again (so nothing is ever taken out for a clean result; the newest few are kept).
+ * Never shared, exported or sent to an AI.
  */
 export const UNSOURCED_KEY = "research-unsourced";
+const KEPT = 5;
+type Mark = { count: number; hash: string };
 
 /** The prose the mark is about: what the proofreader reads (no pictures, charts, sources or research notes). */
 export const unsourcedHash = (note: Pick<Note, "summary" | "detail">): string =>
   `v1:${contentHash(`${proofBody(note.summary)}\n${proofBody(note.detail)}`)}`;
 
+const parse = (value: unknown): Mark | undefined => {
+  const match = typeof value === "string" ? /^(\d{1,4}) (v1:[0-9a-f]{14})$/.exec(value) : null;
+  return match ? { count: Number(match[1]), hash: match[2] } : undefined;
+};
+const marksIn = (value: unknown): Mark[] =>
+  (Array.isArray(value) ? value : [value]).flatMap(item => parse(item) ?? []).slice(-KEPT);
+const store = (fm: Record<string, unknown>, marks: Mark[]): void => {
+  // One entry per text, the newest last.
+  const last = new Map<string, Mark>();
+  for (const mark of marks) {
+    last.delete(mark.hash);
+    last.set(mark.hash, mark);
+  }
+  fm[UNSOURCED_KEY] = [...last.values()].slice(-KEPT).map(mark => `${mark.count} ${mark.hash}`);
+};
+
 export function readUnsourced(fm: Record<string, unknown>): Pick<Note, "researchUnsourced"> {
-  const match = typeof fm[UNSOURCED_KEY] === "string" ? /^(\d{1,4}) (v1:[0-9a-f]{14})$/.exec(fm[UNSOURCED_KEY]) : null;
-  return match ? { researchUnsourced: { count: Number(match[1]), hash: match[2] } } : {};
+  const marks = marksIn(fm[UNSOURCED_KEY]);
+  return marks.length ? { researchUnsourced: marks } : {};
 }
 
 /** What the proofread's outcome marks: undefined = no mark (a clean result, or nothing was proofread at all). */
@@ -29,26 +48,27 @@ export function unsourcedCount(outcome: ResearchProofOutcome): number | undefine
   return undefined;
 }
 
-/** The prose hash of a note read once per note object: the cards are painted often. */
+/** The prose hash of a note read once per text: the cards are painted often. */
 const hashes = new WeakMap<object, { summary: string; detail: string; hash: string }>();
 
-/** The mark to show for a card now: only while its prose is exactly what the proofread judged. */
+/** The mark to show for a card now: only while its prose is exactly what a proofread judged. */
 export function shownUnsourced(
   note: Pick<Note, "summary" | "detail" | "researchUnsourced"> | undefined
 ): number | undefined {
-  const mark = note?.researchUnsourced;
-  if (!mark) return undefined;
+  if (!note?.researchUnsourced?.length) return undefined;
   let known = hashes.get(note);
   if (!known || known.summary !== note.summary || known.detail !== note.detail) {
     known = { summary: note.summary, detail: note.detail, hash: unsourcedHash(note) };
     hashes.set(note, known);
   }
-  return mark.hash === known.hash ? mark.count : undefined;
+  const hash = known.hash;
+  return note.researchUnsourced.find(mark => mark.hash === hash)?.count;
 }
 
 /**
- * Writes the mark of a patch into `fm`; `before` and `after` are the note as it was and as it is saved. A patch that sets the mark stamps
- * the saved prose; `null` removes it. A program step on AI text (a picture, a chart, a proofread fix) keeps a mark that was shown before.
+ * Writes the mark of a patch into `fm`; `before` and `after` are the note as it was and as it is saved. A patch that sets the mark adds
+ * the saved prose's entry; `null` removes them all. A program step on AI text (a picture, a chart, a proofread fix) carries a mark that
+ * was shown before to the new text.
  */
 export function patchUnsourced(
   fm: Record<string, unknown>,
@@ -60,12 +80,14 @@ export function patchUnsourced(
     delete fm[UNSOURCED_KEY];
     return;
   }
+  const marks = marksIn(fm[UNSOURCED_KEY]);
   if (patch.researchUnsourced) {
-    fm[UNSOURCED_KEY] =
-      `${Math.min(Math.max(Math.floor(patch.researchUnsourced.count), 0), 9999)} ${unsourcedHash(after())}`;
+    const count = Math.min(Math.max(Math.floor(patch.researchUnsourced.count), 0), 9999);
+    store(fm, [...marks, { count, hash: unsourcedHash(after()) }]);
     return;
   }
-  if (patch.aiDetail !== "follow-up") return;
-  const { researchUnsourced: mark } = readUnsourced(fm);
-  if (mark && mark.hash === unsourcedHash(before())) fm[UNSOURCED_KEY] = `${mark.count} ${unsourcedHash(after())}`;
+  if (patch.aiDetail !== "follow-up" || !marks.length) return;
+  const was = unsourcedHash(before());
+  const shown = marks.find(mark => mark.hash === was);
+  if (shown) store(fm, [...marks, { count: shown.count, hash: unsourcedHash(after()) }]);
 }

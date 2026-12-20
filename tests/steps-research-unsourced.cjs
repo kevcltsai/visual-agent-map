@@ -27,19 +27,34 @@ test('the mark shows only while the prose is what the proofread judged; pictures
   assert.equal(shownUnsourced(note), undefined);
 });
 
-test('a program step on AI text carries a shown mark; a user write does not; null removes it', () => {
-  const fm = { [UNSOURCED_KEY]: `1 ${unsourcedHash(note)}` };
+test('a program step on AI text carries a shown mark; a user write does not; null removes every mark', () => {
+  const fm = { [UNSOURCED_KEY]: [`1 ${unsourcedHash(note)}`] };
   const after = { ...note, detail: `${note.detail}\n補一句。` };
   patchUnsourced(fm, { aiDetail: 'follow-up' }, () => note, () => after);
   assert.equal(shownUnsourced({ ...after, ...readUnsourced(fm) }), 1);
-  const kept = fm[UNSOURCED_KEY];
+  const kept = JSON.stringify(fm[UNSOURCED_KEY]);
   patchUnsourced(fm, { detail: 'x' }, () => after, () => ({ ...after, detail: 'x' }));
-  assert.equal(fm[UNSOURCED_KEY], kept, 'a user write leaves the key; the hash no longer matches');
+  assert.equal(JSON.stringify(fm[UNSOURCED_KEY]), kept, 'a user write leaves the key; the hash no longer matches');
   patchUnsourced(fm, { researchUnsourced: null }, () => after, () => after);
   assert.equal(fm[UNSOURCED_KEY], undefined);
+});
+
+test('a later research keeps the earlier text\'s mark, so undoing it to the earlier text shows that mark again', () => {
+  const fm = {};
+  patchUnsourced(fm, { researchUnsourced: { count: 2 } }, () => note, () => note);
+  const next = { summary: '新的摘要。', detail: '全部查到了。' };
+  patchUnsourced(fm, { summary: next.summary, detail: next.detail, aiDetail: 'result' }, () => note, () => next);
+  assert.equal(shownUnsourced({ ...next, ...readUnsourced(fm) }), undefined, 'a clean result shows nothing');
+  assert.equal(shownUnsourced({ ...note, ...readUnsourced(fm) }), 2, 'undo to the old text');
+  patchUnsourced(fm, { researchUnsourced: { count: 1 } }, () => next, () => next);
+  assert.equal(shownUnsourced({ ...next, ...readUnsourced(fm) }), 1);
+  assert.equal(shownUnsourced({ ...note, ...readUnsourced(fm) }), 2);
+  for (let n = 0; n < 8; n++) patchUnsourced(fm, { researchUnsourced: { count: n } }, () => note, () => ({ summary: `s${n}`, detail: 'd' }));
+  assert.equal(fm[UNSOURCED_KEY].length, 5, 'only the newest few are kept');
 });
 
 test('a malformed stored value is no mark', () => {
   assert.equal(readUnsourced({ [UNSOURCED_KEY]: 'two v1:abc' }).researchUnsourced, undefined);
   assert.equal(readUnsourced({ [UNSOURCED_KEY]: 3 }).researchUnsourced, undefined);
+  assert.equal(readUnsourced({ [UNSOURCED_KEY]: `2 ${unsourcedHash(note)}` }).researchUnsourced.length, 1, 'a single string reads as one');
 });

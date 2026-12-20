@@ -81,8 +81,9 @@ export class ChatReplyLayout {
         await this.host.mapChange(map => {
           this.host.arrangeAll(map);
         }, false);
-        // The view keeps its frame (P2.4): a corner hint says how many cards came and goes to them on request.
-        if (!focuses) this.chatHighlight.showChatAddedHint(run.created);
+        // The view keeps its frame (P2.4): a corner hint says how many cards came and goes to them on request. A map that was
+        // empty has no frame to keep: the view shows the whole map that was just made.
+        if (!focuses) this.showAdded(run.created);
         arranged = true;
       });
     }
@@ -156,10 +157,20 @@ export class ChatReplyLayout {
             )
           );
         }
-        // The view keeps its frame here too; the corner hint points to the batch.
-        if (local && !reply.stopped && !ringed && !focuses) this.chatHighlight.showChatAddedHint(run.created);
+        // The view keeps its frame here too; the corner hint points to the batch (on a map that was empty, the view shows it).
+        if (local && !reply.stopped && !ringed && !focuses) this.showAdded(run.created);
       });
     }
+  }
+  /**
+   * After a batch: on a map that had no card before the reply (a map made from the opening screen) the view frames the whole
+   * map, since the frame it had shows nothing; on a map that had cards it keeps its frame and the corner hint names the batch.
+   */
+  private showAdded(created: readonly string[]): void {
+    const nodes = this.map?.nodes ?? [];
+    const made = new Set(created);
+    if (nodes.length && nodes.every(node => made.has(node.id))) this.host.fitCards(new Set(nodes.map(node => node.id)));
+    else this.chatHighlight.showChatAddedHint(created);
   }
   /** Places the cards a reply made (and only those): each new branch beside its parent, a new tree below the others. */
   private placeChatCards(

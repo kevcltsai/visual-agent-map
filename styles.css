@@ -299,6 +299,8 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-aim-status-title { font-size: var(--font-ui-small); font-weight: 800; letter-spacing: .02em; }
 .vam-aim-status-value { font-size: var(--font-ui-small); font-weight: 650; }
 .vam-aim-statusbar.is-active { background: var(--background-modifier-hover); }
+/* The integration bar (choose a direction, running, stopped) has the same bar look as the other status bars: it was a bare line of unstyled text. */
+.vam-integration-progress { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-height: 42px; padding: 8px 14px; border-bottom: 1px solid var(--background-modifier-border); border-left: 4px solid var(--interactive-accent); background: var(--background-secondary); font-size: var(--font-ui-small); }
 /* A narrow pane: the header keeps title, undo and ⋯ (the rest is at the top of ⋯); a running bar keeps one line and its Stop. */
 .vam-view.is-header-narrow .vam-header-wide, .vam-view.is-header-narrow .vam-header-sources .vam-sources-button { display: none; }
 .vam-view.is-header-narrow .vam-aim-statusbar, .vam-view.is-header-narrow .vam-integration-progress { flex-wrap: nowrap; gap: var(--vam-space-2); min-width: 0; padding: var(--vam-space-2) var(--vam-space-3); }
@@ -2196,6 +2198,8 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-view .vam-viewport.is-zoom-overview .vam-node.is-image-root > .vam-node-header > .vam-collapse-button { visibility: visible; transform: scale(min(1.2, calc(0.9 / var(--vam-zoom, 1)))); transform-origin: right center; }
 .vam-view .vam-viewport.is-zoom-overview .vam-node.is-image-root.has-fold > .vam-card-title { right: calc((var(--vam-card-padding) + 150px) / var(--vam-overview-title-zoom)); }
 .vam-viewport.is-zoom-overview .vam-node-header > .vam-status-error, .vam-viewport.is-zoom-overview .vam-node-header > .vam-node-stop { visibility: visible; transform: scale(calc(0.85 / var(--vam-zoom, 1))); transform-origin: left center; }
+/* A card that shows its Stop button keeps its overview title under the button row (the title is laid over the padded card and covered the button), on one line. */
+.vam-view .vam-viewport.is-zoom-overview .vam-node.has-run-stop > .vam-card-title { top: calc((var(--vam-card-padding) + 28px) / var(--vam-overview-title-zoom)); -webkit-line-clamp: 1; max-height: 1lh; }
 .vam-book-state.is-rerun { font-weight: 600; color: color-mix(in srgb, var(--color-blue) 70%, var(--vam-text, var(--text-normal))); }
 .vam-book-state.is-rerun::before { background: var(--color-blue); }
 .vam-book-menu-note { color: var(--vam-muted, var(--text-muted)); font-size: var(--font-ui-smaller); pointer-events: none; }
@@ -2579,3 +2583,23 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-tree-zone:hover .vam-tree-grip, .vam-tree-grip:hover { opacity: 1; fill: var(--text-normal); }
 .vam-tree-zone.is-dragging { opacity: 0.75; }
 .vam-tree-zone.is-dragging .vam-tree-grip { cursor: grabbing; }
+
+/* Share dialog, first step: one tree per row; the current-tree line keeps its button apart. */
+.vam-share-tree-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.vam-share-tree-option {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.vam-share-tree-current {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}

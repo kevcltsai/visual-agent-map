@@ -2964,7 +2964,7 @@ export class VisualAgentMapView extends ItemView {
             : task.state === "applying"
               ? t("ui.integration_running")
               : task.state === "directions"
-                ? t("ui.choose_synthesis_direction")
+                ? t("ui.background_synthesis_directions_ready")
                 : task.state === "failed"
                   ? task.progress || t("ui.integration_failed")
                   : t("ui.research_stopped_existing_content_was_preserved")

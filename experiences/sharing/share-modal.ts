@@ -49,6 +49,8 @@ import type {
   ShareTranslateSource
 } from "./share-translate-service";
 
+export { startShareFlow, type ShareOpener } from "./share-tree-pick";
+
 /** What the dialog needs from the exporter (a test double stands in for the Obsidian-bound one). */
 export interface ShareExporterLike {
   ensureRendered(ticket: BuildTicket, onProgress: (progress: ShareProgress) => void): Promise<void>;
@@ -149,6 +151,9 @@ export interface ShareModalOptions {
   saveOnly?: boolean;
   /** The picture transport web pictures are downloaded with (absent: they stay links). */
   fetchWebImage?: PictureFetch;
+  /** A map with several trees: what the file carries ("title・kind" for a book), and the way back to the first step. */
+  treeLabel?: string;
+  onChangeTree?: () => void;
 }
 
 /**
@@ -222,6 +227,15 @@ export class ShareModal extends Modal {
     const saveOnly = this.options.saveOnly === true;
     this.titleEl.setText(t(saveOnly ? "ui.book_bar_save_html" : "share.title"));
     if (!saveOnly) this.contentEl.createEl("p", { text: t("share.intro"), cls: "vam-modal-intro" });
+    if (this.options.treeLabel !== undefined) {
+      const line = this.contentEl.createDiv({ cls: "vam-share-tree-current" });
+      line.createSpan({ text: t("share.tree_current_0", this.options.treeLabel) });
+      if (this.options.onChangeTree)
+        line.createEl("button", { text: t("share.tree_change") }).addEventListener("click", () => {
+          this.close();
+          this.options.onChangeTree?.();
+        });
+    }
     this.fullSetting = new Setting(this.contentEl)
       .setName(t("share.option_full_name"))
       .setDesc(t(this.includeDetail ? "share.option_full_desc_on" : "share.option_full_desc"))
@@ -850,6 +864,7 @@ export class ShareModal extends Modal {
     const advice = sizeAdvice(result.bytes, this.includeImages && this.includeDetail, thresholds);
     if (advice.level !== "ok") add(t("share.size_warn_0", formatBytes(thresholds.warn)), "vam-share-warning");
     if (advice.suggestNoImages) add(t("share.size_large_0", formatBytes(thresholds.large)), "vam-share-warning");
+    if (result.bookKindUnreadable) add(t("share.book_kind_unreadable"), "vam-share-warning");
     if (result.failedImages) add(t("share.images_failed_0", result.failedImages), "vam-share-warning");
     this.renderImageCheck();
     if (result.mermaidBlocked) add(t("share.mermaid_blocked_warning_0", result.mermaidBlocked), "vam-share-warning");

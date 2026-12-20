@@ -84,7 +84,7 @@ import { createCommonsPorts } from "./experiences/visual-map/commons-ports";
 import { ResearchCovers } from "./experiences/visual-map/research-covers";
 import { withCover } from "./experiences/visual-map/card-cover";
 import { runSuggestSettings, type BookSuggestInput } from "./core/steps/book-pipeline/suggest-settings";
-import type { BookSettings } from "./core/book-pipeline/model";
+import { bookKindFieldsOfNote, type BookSettings } from "./core/book-pipeline/model";
 import {
   t,
   setUiLanguage,
@@ -170,7 +170,7 @@ import { KfOperationStore } from "./core/kf-operation-store";
 import { withAtomicReplace } from "./store-fs-adapter";
 import { OutlineView, OUTLINE_VIEW_TYPE } from "./ui/outline-view";
 import { chooseAndImportExchange } from "./experiences/visual-map/outline-exchange-io";
-import { ShareModal } from "./experiences/sharing/share-modal";
+import { ShareModal, startShareFlow, type ShareOpener } from "./experiences/sharing/share-modal";
 import { releaseMermaidCapture } from "./experiences/sharing/share-exporter";
 import { ShareTranslationCache } from "./experiences/sharing/share-translate-plan";
 import { obsidianTranslateDom } from "./experiences/sharing/share-translate-dom";
@@ -745,7 +745,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       sourceCheck: note.bookSourceCheck ?? "summary",
       ...(note.bookTokenLimit !== undefined ? { tokenLimit: note.bookTokenLimit } : {}),
       ...(note.bookReadingMinutes !== undefined ? { readingMinutes: note.bookReadingMinutes } : {}),
-      ...(note.bookKind ? { bookKind: note.bookKind } : {}),
+      ...bookKindFieldsOfNote(note),
       fields: {
         ...(note.pipelineStage ? { pipelineStage: note.pipelineStage } : {}),
         ...(note.bookRole ? { bookRole: note.bookRole } : {}),
@@ -1015,31 +1015,31 @@ export default class VisualAgentMapPlugin extends Plugin {
     } finally {
       this.sharePreparing = false;
     }
-    const snapshot = view?.mapExport.shareSnapshot();
-    if (!snapshot || snapshot === "none") return void new Notice(t("share.unavailable_no_map"));
-    if (snapshot === "empty") return void new Notice(t("share.unavailable_empty"));
-    new ShareModal(this.app, {
-      source: snapshot,
-      vamVersion: this.manifest.version || "0.0.0",
-      language: this.settings.language,
-      internalFolders: [this.settings.workspaceFolder, this.settings.mindMapsFolder, this.noteStyles.folder()],
-      fetchWebImage: pictureFetch,
-      ...(saveOnly
-        ? { saveOnly: true, layout: "ebook" as const }
-        : {
-            layout: this.settings.shareOpenMapIds?.includes(snapshot.map.id) ? ("map" as const) : ("ebook" as const),
-            onLayoutChange: (value: "map" | "ebook") => void this.rememberShareLayout(snapshot.map.id, value)
-          }),
-      translation: {
-        service: this.shareTranslate,
-        cache: this.shareTranslationCache,
-        dom: obsidianTranslateDom(),
-        modelLabel: model => this.modelLabel(model),
-        currentModel: () => this.currentModelChoice().model,
-        reasoning: () => this.currentModelChoice().reasoning,
-        confirmAiUsage: (model, run) => this.confirmAiUsage(model, run)
-      }
-    }).open();
+    const open: ShareOpener = (source, tree) =>
+      new ShareModal(this.app, {
+        source,
+        ...tree,
+        vamVersion: this.manifest.version || "0.0.0",
+        language: this.settings.language,
+        internalFolders: [this.settings.workspaceFolder, this.settings.mindMapsFolder, this.noteStyles.folder()],
+        fetchWebImage: pictureFetch,
+        ...(saveOnly
+          ? { saveOnly: true, layout: "ebook" as const }
+          : {
+              layout: this.settings.shareOpenMapIds?.includes(source.map.id) ? ("map" as const) : ("ebook" as const),
+              onLayoutChange: (value: "map" | "ebook") => void this.rememberShareLayout(source.map.id, value)
+            }),
+        translation: {
+          service: this.shareTranslate,
+          cache: this.shareTranslationCache,
+          dom: obsidianTranslateDom(),
+          modelLabel: model => this.modelLabel(model),
+          currentModel: () => this.currentModelChoice().model,
+          reasoning: () => this.currentModelChoice().reasoning,
+          confirmAiUsage: (model, run) => this.confirmAiUsage(model, run)
+        }
+      }).open();
+    startShareFlow(this.app, view?.mapExport.shareSnapshot(), open);
   }
   /** Remembers per book which layout its share uses; only the mind-map choice is stored (a name in the list means mind map, otherwise ebook). */
   private async rememberShareLayout(mapId: string, value: "map" | "ebook"): Promise<void> {

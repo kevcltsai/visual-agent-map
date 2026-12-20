@@ -95,6 +95,8 @@ export interface Note extends PipelineFields {
   bookReadingMinutes?: number;
   /** From root `book-kind`; set only for "figures" or "atlas" (absent = illustrated, also for any unknown value). */
   bookKind?: Exclude<BookKind, "illustrated">;
+  /** Set when `book-kind` is on the card but is not a kind this version knows: the kind reads as illustrated, and this says it was a guess. */
+  bookKindUnreadable?: true;
   /** From `topic-kind` frontmatter; set only for a hypothesis (absent = ordinary topic). */
   topicKind?: Exclude<TopicKind, "topic">;
   /** From `hypothesis-leaning`; set only for a hypothesis (missing or invalid reads as undecided). */

@@ -1,5 +1,6 @@
 // Plugin-level progress store for in-flight research, keyed by note path. No DOM; views subscribe and re-read via get().
 import type { ResearchSource } from "../../ai/research-observer";
+import type { TaskContext } from "../../ai/types";
 
 export type ResearchStage = "waiting" | "searching" | "reading" | "writing" | "charts" | "proof" | "image";
 /** A step the card counts ("step 2 of 4"): what the reader can tell apart, not each tool call. */
@@ -12,6 +13,25 @@ export type ResearchStep = "lookup" | "write" | "proof" | "image";
 export interface ResearchSteps {
   readonly list: readonly ResearchStep[];
   reached?: ResearchStep;
+}
+/**
+ * The steps a card counts while it researches, from what is known at the start: looking up (web on), writing, the
+ * proofread (full research) and the picture search (pictures on). Charts run on their own and are not counted. Mirrors
+ * the conditions of TopicRuns.finishResearch (a host with a proofread port, never calling it here); whether a picture is really searched is known only after writing.
+ */
+export function planSteps(
+  context: Pick<TaskContext, "mode" | "researchDepth" | "visualMode" | "switches">,
+  online: boolean,
+  run: { pipeline?: unknown },
+  host: { proof?: unknown; settings(): { webResearch?: boolean } }
+): ResearchSteps {
+  const list: ResearchStep[] = [];
+  if (online) list.push("lookup");
+  list.push("write");
+  if (!run.pipeline && host.proof && context.mode === "task" && context.researchDepth !== "fast") list.push("proof");
+  const web = (context.switches?.web ?? host.settings().webResearch) !== false;
+  if (!run.pipeline && context.visualMode === "on" && web) list.push("image");
+  return { list };
 }
 /** Which step of its plan a running research is on, or nothing when it has no plan of two steps or more (charts, one step). */
 export function researchStepOf(progress: ResearchProgress): { index: number; total: number } | undefined {
@@ -85,10 +105,23 @@ export class ResearchProgressStore {
   private listeners = new Set<(path: string) => void>();
   private lastNotified = new Map<string, number>();
   private pending = new Map<string, { handle: unknown }>();
+  /** The plan of each path's latest research; its proofread and picture entries (which begin anew) count on with it. */
+  private plans = new Map<string, readonly ResearchStep[]>();
   constructor(private clock: ResearchProgressClock = realClock) {}
 
-  begin(path: string, attemptId: string, now: number, model?: string, style?: string, steps?: ResearchSteps): void {
+  /** `steps`: a research's plan (it starts a new count), or the step a later entry of the same research is on. */
+  begin(
+    path: string,
+    attemptId: string,
+    now: number,
+    model?: string,
+    style?: string,
+    steps?: ResearchSteps | ResearchStep
+  ): void {
     this.cancelPending(path);
+    if (typeof steps === "object") this.plans.set(path, steps.list);
+    const list = steps === undefined ? undefined : this.plans.get(path);
+    const plan = list && { list, ...(typeof steps === "string" ? { reached: steps } : {}) };
     this.entries.set(path, {
       attemptId,
       startedAt: now,
@@ -97,7 +130,7 @@ export class ResearchProgressStore {
       slow: false,
       ...(model ? { model } : {}),
       ...(style ? { style } : {}),
-      ...(steps ? { steps: { list: steps.list, ...(steps.reached ? { reached: steps.reached } : {}) } } : {})
+      ...(plan ? { steps: plan } : {})
     });
     this.notify(path);
   }
@@ -117,15 +150,6 @@ export class ResearchProgressStore {
     else if (stage !== "searching") delete entry.query;
     this.keepReached(entry);
     this.notify(path);
-  }
-  /** The run moved on to a step its stages do not show yet (the writing call is about to start). Never moves back. */
-  reach(path: string, step: ResearchStep): void {
-    const entry = this.entries.get(path);
-    const steps = entry?.steps;
-    if (!entry || !steps || !steps.list.includes(step)) return;
-    const before = researchStepOf(entry)?.index;
-    if (!steps.reached || steps.list.indexOf(step) > steps.list.indexOf(steps.reached)) steps.reached = step;
-    if (researchStepOf(entry)?.index !== before) this.notify(path);
   }
   /** Remembers the furthest step, so that a new attempt (which starts at "waiting") does not count back. */
   private keepReached(entry: ResearchProgress): void {

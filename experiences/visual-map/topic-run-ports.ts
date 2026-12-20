@@ -23,10 +23,16 @@ import type { RunOnceModel } from "./modals";
 
 /** The part of the research progress store a research run uses. */
 export interface RunProgress extends ChartProgress {
-  begin(path: string, attemptId: string, now: number, model?: string, label?: string, steps?: ResearchSteps): void;
+  begin(
+    path: string,
+    attemptId: string,
+    now: number,
+    model?: string,
+    label?: string,
+    steps?: ResearchSteps | ResearchStep
+  ): void;
   newAttempt(path: string, attemptId: string, now: number): void;
   setModel?(path: string, model: string): void;
-  reach?(path: string, step: ResearchStep): void;
   stage(
     path: string,
     attemptId: string,
@@ -174,8 +180,6 @@ export interface RunProgressHandle {
   observer?: ResearchObserver;
   /** The model of the call that comes next, for the progress line. */
   setModel?: (model: string) => void;
-  /** The run moved on to this counted step (see ResearchSteps). */
-  reach?: (step: ResearchStep) => void;
   end: () => void;
 }
 

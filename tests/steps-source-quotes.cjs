@@ -399,6 +399,18 @@ test('number check: a sentence citing two sources is fine when either holds the 
   assert.equal(gapLines(out).length, 1);
 });
 
+test('number check: English sentences with the footnote right after the full stop are separate sentences', () => {
+  let note = gapNote(['A costs 500 dollars.[^1] B costs 600 dollars.[^2] C costs 2.5 dollars."[^1]', '', '### Sources', '', `[^1]: [A](${SRC_A})`, `[^2]: [B](${SRC_B})`]);
+  note = quotes.setSourceQuotes(note, new Map([[SRC_A, ['It costs 600 dollars and 2.5 dollars.']], [SRC_B, ['It costs 500 dollars.']]]), 'en');
+  const out = markNumberGaps(note, 'en');
+  const lines = out.split('\n').filter(line => /^ +(Check|核對)/.test(line));
+  // Pooled into one sentence, every number would be found in one of the two sources and nothing would be named.
+  assert.equal(lines.length, 2, lines.join('\n'));
+  assert.match(lines.join('\n'), /500/);
+  assert.match(lines.join('\n'), /600/);
+  assert.doesNotMatch(lines.join('\n'), /2\.5/);
+});
+
 test('number check: a source that lists two pages names the site on its lines', () => {
   let note = gapNote(['甲 111 元[^1]。', '', '### 來源', '', `[^1]: [A](${SRC_A}) 與 [B](${SRC_B})`]);
   note = withQuote(note, SRC_B, ['乙為 222 元，丙為 333 元。']);

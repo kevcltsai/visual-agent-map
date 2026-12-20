@@ -55,7 +55,7 @@ const MARKS = String.raw`(?:\s*\[\^[^\]\n]+\])*`;
 const CLOSERS = String.raw`[」』”’"'）)\]】》]*`;
 /** A sentence, with the footnote marks that follow its full stop (they cite it). */
 const SENTENCE = new RegExp(
-  String.raw`(?:[^。！？!?；]*?(?:[。！？!?；]+|(?<!\d)\.(?=\s|$))${CLOSERS}${MARKS}|[^。！？!?；]+$)`,
+  String.raw`(?:[^。！？!?；]*?(?:[。！？!?；]+|(?<!\d)\.(?=\s|$|${CLOSERS}\s*\[\^))${CLOSERS}${MARKS}|[^。！？!?；]+$)`,
   "g"
 );
 

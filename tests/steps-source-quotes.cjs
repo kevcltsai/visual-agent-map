@@ -607,3 +607,17 @@ test('a page listed twice says where its sentences are; an earlier quote line wi
   assert.ok(updated.includes('原文（rent.example.tw）：「甲為 500 元。」'), updated);
   assert.equal(updated.split('\n').filter(line => /^ +原文：「/.test(line)).length, 0);
 });
+
+test('number check: switched off, so the research run writes no 核對 line and an old one is dropped on the next write', () => {
+  const check = load('core/source-number-check.ts');
+  assert.equal(check.NUMBER_CHECK_ENABLED, false);
+  const proof = require('fs').readFileSync(require('path').join(__dirname, '..', 'experiences/visual-map/research-proof.ts'), 'utf8');
+  assert.match(proof, /everyPage && NUMBER_CHECK_ENABLED\s*\?\s*markNumberGaps\(/);
+  PAGES = {};
+  let note = gapNote(['價格 8,000 元[^1]。', '', '### 來源', '', `[^1]: [A](${SRC_A})`]);
+  note = withQuote(note, SRC_A, ['價格為 500 元。']);
+  const flagged = markNumberGaps(note, 'zh-TW');
+  assert.equal(gapLines(flagged).length, 1, 'the checker itself still works when called directly');
+  const rewritten = quotes.setSourceQuotes(flagged, new Map([[SRC_A, ['價格為 500 元。']]]), 'zh-TW');
+  assert.equal(gapLines(rewritten).length, 0, rewritten);
+});

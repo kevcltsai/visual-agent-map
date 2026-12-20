@@ -24,6 +24,14 @@ import {
   splitSourceQuotes
 } from "./source-quotes";
 
+/**
+ * The number check is built and tested but switched off: four live checks gave 75-100% false flags (the note's own sums, rounded and
+ * converted figures, units in a table note) and the rate did not fall. A reader who sees mostly wrong flags stops trusting the right
+ * quotes too. Turning it back on needs each number tagged with its source (or "estimate") when the note is written, so the check only
+ * looks at tagged numbers. The pipeline calls {@link markNumberGaps} only while this is true.
+ */
+export const NUMBER_CHECK_ENABLED = false;
+
 /** At most this many numbers are named in one line; the rest are counted by the line's wording ("…"). */
 export const NUMBER_GAP_MAX = 10;
 

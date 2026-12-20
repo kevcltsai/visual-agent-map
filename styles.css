@@ -149,6 +149,7 @@
 .vam-view .vam-annotated-note.is-empty { color: var(--text-faint); font-style: italic; }
 .vam-view input.vam-annotated-note-input { flex: 1 1 auto; min-width: 0; height: auto; padding: 0 4px; font-size: var(--font-ui-smaller); line-height: 1.4; }
 .vam-view .vam-annotated-count { flex: none; color: var(--text-muted); }
+.vam-view .vam-annotated-count:empty { display: none; }
 .vam-view button.vam-annotated-showall { flex: none; height: auto; padding: 0 6px; font-size: var(--font-ui-smaller); line-height: 1.4; color: var(--interactive-accent); background: transparent; border: 1px solid var(--interactive-accent); border-radius: 4px; box-shadow: none; cursor: pointer; }
 .vam-view button.vam-annotated-showall:hover { background: color-mix(in srgb, var(--interactive-accent) 12%, transparent); }
 /* An image root (the picture's topic): its card is the picture's one-line title bar, as wide as the picture, standing on its top edge. Written under .vam-view so the share viewer's stylesheet does not pick it up. The card keeps its own states (selected, running, error, locked) from the .vam-node rules. */

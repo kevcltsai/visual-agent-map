@@ -39,6 +39,8 @@ export interface CanvasImageLayerHost {
   mapCanvas(): MapCanvas;
   mapLayout(): MapLayout;
   enqueue(work: () => Promise<void>): void;
+  /** Draws the whole map again (the note field opens or closes in the picture's bar). */
+  render(): void;
 }
 
 /** The free images on the canvas: drawing them, dragging and resizing one, and what moves along with a picture. */
@@ -127,7 +129,11 @@ export class CanvasImageLayer {
       // root topic has its title bar in the root's card (renderNode), so it shows the bar only while its note is being written.
       const writing = this.noteEdit?.id === image.id && editable;
       if (writing || (annotated && !rooted?.has(annotated.id)))
-        this.renderNoteBar(el, annotated ?? { ...(image as ImageItem), kind: "annotated-image", anchors: [] }, editable);
+        this.renderNoteBar(
+          el,
+          annotated ?? { ...(image as ImageItem), kind: "annotated-image", anchors: [] },
+          editable
+        );
       let picture: HTMLElement | null = null;
       const placeholder = (): void => {
         // An annotated image keeps its title bar (and handle) when the picture is missing.
@@ -188,9 +194,10 @@ export class CanvasImageLayer {
   /** Opens the note of picture `id` for writing in its bar (the menu's "Edit note…"); a plain picture gets its bar for it. */
   editImageNote(id: string): void {
     const item = (this.map?.canvasItems ?? []).find(entry => (entry as { id?: unknown }).id === id);
-    if (!item || (item.kind !== "image" && !isAnnotatedImage(item)) || !this.canvasItemEdits.canEditCanvasItems()) return;
+    if (!item || (item.kind !== "image" && !isAnnotatedImage(item)) || !this.canvasItemEdits.canEditCanvasItems())
+      return;
     this.noteEdit = { id, draft: isAnnotatedImage(item) ? (item.note ?? "") : "" };
-    this.renderCanvasItems();
+    this.host.render();
   }
   /**
    * The one-line bar above a picture: its note (the user's or the AI's draft), the anchor count when it has anchors and the "show
@@ -216,13 +223,13 @@ export class CanvasImageLayer {
         if (done) return;
         done = true;
         this.noteEdit = null;
+        this.mapCanvas.focusItemId = image.id;
         const next = input.value;
         if (save && next.trim() !== (image.note ?? "").trim())
           this.host.enqueue(() =>
             this.canvasItemEdits.changeCanvasItems(image.id, items => setImageNote(items, image.id, next))
           );
-        else this.renderCanvasItems();
-        this.mapCanvas.focusItemId = image.id;
+        else this.host.render();
       };
       input.addEventListener("input", () => {
         if (this.noteEdit?.id === image.id) this.noteEdit.draft = input.value;

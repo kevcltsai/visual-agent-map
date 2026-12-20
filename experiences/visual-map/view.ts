@@ -2124,7 +2124,8 @@ export class VisualAgentMapView extends ItemView {
       planPreview: () => this.planPreview,
       chatPicture: () => this.chatPicture,
       cardDragLines: () => this.cardDragLines,
-      enqueue: work => this.mapQueue.enqueue(work)
+      enqueue: work => this.mapQueue.enqueue(work),
+      render: () => this.render()
     }));
   }
   private imageAnchorsState?: ImageAnchors;
@@ -3346,8 +3347,7 @@ export class VisualAgentMapView extends ItemView {
     title.setAttr("dir", "auto");
     // The picture's anchor count (and the "show all" button of hidden anchors) close the one-line bar.
     if (rootImage) {
-      const count = this.planPreview.countText(rootImage);
-      if (count) card.createSpan({ text: count, cls: "vam-annotated-count" });
+      card.createSpan({ text: this.planPreview.countText(rootImage), cls: "vam-annotated-count" });
       this.imageAnchors.renderShowAllAnchors(card, rootImage);
     }
     // An AI card's star, question line and glyph hang on the title, so they are painted once it exists.

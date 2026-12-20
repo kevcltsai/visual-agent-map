@@ -1338,8 +1338,9 @@ test('ebook golden: the mind-map share of the fixture is byte-identical to the o
     // Re-taken when the cards' unused bottom line (links, type, sub-topics) left the stylesheet the viewer style is cut from.
     // Golden values taken from origin/main 2efdaa64; re-taken in 0.37.2 when viewer.css lost its duplicate min-height (the 100dvh line now sits in an @supports block, same rendering); re-taken for the image root (A3): only the viewer script and style differ from the file built at 08e4e5a19; re-taken again for picture nesting in the viewer drag (same: only the viewer script and style differ); re-taken when a question tree follows the map direction (only the viewer script differs); re-taken for the side lines of a question tree laid out sideways (only the viewer script differs); re-taken when the argument map was removed (only its card styles left the viewer); re-taken when the change tag grew a reason line (only the card rules the viewer takes from styles.css differ).
     // Re-taken when show all starts at the top of a map too tall for the zoom floor (fitViewport in the viewer script); the rest is the same.
-    assert.equal(hashOf([]), '515da305333c4f5edada3c2d1f3aba0dfc365938d34e8677d434066185875c8b');
-    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '32d1890d876545b18ab5f2bd7809c752759e68c6d93bc25de2c58b92f6254a19');
+    // Re-taken when a picture's label became "Image" instead of "Annotated image" (image question 1A; only the viewer's text differs).
+    assert.equal(hashOf([]), '8fa010dccd0d9ce8862db723b3404fec32b5bd1b88ba7d714af3762f6c6d051c');
+    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '31a54dc925979796e9c9423bc3e0056b43062d642c93158f3bf7eb706dc60d74');
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

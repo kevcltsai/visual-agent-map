@@ -87,28 +87,32 @@ test('plain image: no annotated class, no title bar, same aria-label', async () 
   assert.equal(bar(el), undefined);
 });
 
-test('annotated image: accent class, title bar with pill, note and anchor count, aria-label', async () => {
+// INTENDED CONTRACT CHANGE (image question 1A, 2026-12-20): the bar names no "annotated image"; it shows the note (or a prompt to write
+// one), and "N anchors" only when the picture has anchors.
+test('image with a note: accent class, the bar shows the note and the anchor count, aria-label says Image', async () => {
   const h = await harness([annotated({ note: 'Cow scan', anchors: [anchor('a1'), anchor('a2')] })]);
   h.view.render();
   const el = h.imageEl();
   assert.ok(el.hasClass('is-annotated'));
-  assert.equal(el.attrs['aria-label'], 'Annotated image: Cow scan');
+  assert.equal(el.attrs['aria-label'], 'Image: Cow scan');
   assert.equal(el.attrs.role, 'group');
   assert.equal(el.tabIndex, 0);
   const b = bar(el);
-  assert.equal(find(b, i => i.hasClass('vam-annotated-pill')).children.map(c => c.text).join(''), 'Annotated image');
-  assert.equal(find(b, i => i.hasClass('vam-annotated-pill-icon')).iconName, 'map-pin');
+  assert.equal(find(b, i => i.hasClass('vam-annotated-pill')), undefined, 'no "annotated image" pill');
   assert.equal(find(b, i => i.hasClass('vam-annotated-note')).text, 'Cow scan');
   assert.equal(find(b, i => i.hasClass('vam-annotated-count')).text, '2 anchor(s)');
   assert.equal(find(el, i => i.tag === 'img').attrs.src, 'app://vault/attachments/a.png');
   assert.ok(find(el, i => i.hasClass('vam-canvas-image-handle')));
 });
 
-test('annotated image without a note shows the file name', async () => {
+test('image with no note and no anchors: the bar invites a note and shows no count', async () => {
   const h = await harness([annotated()]);
   h.view.render();
-  assert.equal(find(bar(h.imageEl()), i => i.hasClass('vam-annotated-note')).text, 'a.png');
-  assert.equal(h.imageEl().attrs['aria-label'], 'Annotated image: a.png');
+  const note = find(bar(h.imageEl()), i => i.hasClass('vam-annotated-note'));
+  assert.equal(note.text, 'Add a note: what is this picture?');
+  assert.ok(note.hasClass('is-empty'));
+  assert.equal(find(bar(h.imageEl()), i => i.hasClass('vam-annotated-count')), undefined);
+  assert.equal(h.imageEl().attrs['aria-label'], 'Image: a.png');
 });
 
 test('counter-example (security): hostile notes stay plain text in the bar and the aria-label', async () => {
@@ -119,7 +123,7 @@ test('counter-example (security): hostile notes stay plain text in the bar and t
     const note = h.view.map.canvasItems[0].note;
     assert.ok(note.length <= 200 && !note.includes('\n'), hostile);
     assert.equal(find(bar(el), i => i.hasClass('vam-annotated-note')).text, note);
-    assert.equal(el.attrs['aria-label'], `Annotated image: ${note}`);
+    assert.equal(el.attrs['aria-label'], `Image: ${note}`);
     const imgs = findAll(el, i => i.tag === 'img');
     assert.equal(imgs.length, 1, 'only the real picture is an img element');
     assert.equal(imgs[0].attrs.onerror, undefined);
@@ -152,31 +156,35 @@ test('a missing picture that fails to load keeps the bar too', async () => {
   assert.equal(find(el, i => i.tag === 'img'), undefined);
 });
 
-test('menu on a plain image: image exploration, convert, open original, delete; the Menu key opens it beside the image', async () => {
+// INTENDED CONTRACT CHANGE (image questions 1A and 2C, 2026-12-20): one menu for every picture; no "Image exploration", no
+// "Convert to annotated image" and no "Convert back"; the note is written in place in the bar above the picture.
+test('one menu for every picture: place anchor, edit note, open original, delete; the Menu key opens it beside the image', async () => {
   const h = await harness([image()]);
   h.view.render();
   const menu = h.contextMenu();
   assert.ok(menu.prevented && menu.mouse);
-  assert.deepEqual(menu.items.map(h.titleOf), ['Image exploration…', 'Convert to annotated image…', 'Open original file', 'Delete image']);
+  assert.deepEqual(menu.items.map(h.titleOf), ['Place anchor', 'Edit note…', 'Open original file', 'Delete image']);
   const key = h.contextMenu(true);
   assert.deepEqual(plain(key.at), { x: 7, y: 99 });
   menu.items[2].fn();
   assert.deepEqual(h.opened, ['attachments/a.png']);
+  const withAnchors = await harness([annotated({ note: 'old', anchors: [anchor()] })]);
+  withAnchors.view.render();
+  assert.deepEqual(withAnchors.contextMenu().items.map(withAnchors.titleOf), ['Place anchor', 'Edit note…', 'Open original file', 'Delete (with its anchors and relations)']);
 });
 
-test('convert: dialog with note, hint and buttons; Convert writes one undo step and undo restores the plain image', async () => {
+test('note in place on a plain picture: "Edit note…" opens a field in the bar; Enter writes the note (the picture converts) as one undo step', async () => {
   const h = await harness([image()]);
   h.view.render();
-  h.pick(h.contextMenu(), 'Convert').fn();
-  const modal = h.modals.at(-1);
-  assert.equal(modal.titleEl.text, 'Convert to annotated image');
-  assert.ok(findAll(modal.modalEl, i => i.text.startsWith('Write what this picture is')).length);
-  assert.deepEqual(dom.buttons(modal.modalEl), ['Cancel', 'Convert']);
-  const input = find(modal.modalEl, i => i.tag === 'input');
+  assert.equal(bar(h.imageEl()), undefined, 'a plain picture has no bar');
+  h.pick(h.contextMenu(), 'Edit note').fn();
+  const input = find(bar(h.imageEl()), i => i.tag === 'input');
   assert.equal(input.attrs.maxlength, '200');
+  assert.equal(input.value, '');
   input.value = '  Cow scan  ';
+  input.fire('input', {});
   const entries = h.view.history.past.length;
-  dom.button(modal.modalEl, 'Convert').click();
+  input.fire('keydown', { key: 'Enter', preventDefault() {}, stopPropagation() {} });
   await h.settle();
   assert.equal(h.view.history.past.length, entries + 1);
   assert.deepEqual(await h.onDisk(), [annotated({ note: 'Cow scan' })]);
@@ -184,79 +192,32 @@ test('convert: dialog with note, hint and buttons; Convert writes one undo step 
   assert.deepEqual(await h.onDisk(), [image()]);
 });
 
-test('convert with a blank note keeps no note field', async () => {
-  const h = await harness([image()]);
+test('note in place: a click on the note edits it; the user\'s note clears the AI draft mark; blank clears the note; Esc keeps the old one', async () => {
+  const h = await harness([annotated({ note: 'old', noteByAi: true, anchors: [anchor()] })]);
   h.view.render();
-  h.pick(h.contextMenu(), 'Convert').fn();
-  dom.button(h.modals.at(-1).modalEl, 'Convert').click();
-  await h.settle();
-  assert.deepEqual(await h.onDisk(), [annotated()]);
-});
-
-test('counter-example (cancel): Cancel or closing the dialog leaves the map and the undo stack alone', async () => {
-  const h = await harness([image()]);
-  h.view.render();
-  const before = h.fileText(), entries = h.view.history.past.length;
-  h.pick(h.contextMenu(), 'Convert').fn();
-  find(h.modals.at(-1).modalEl, i => i.tag === 'input').value = 'typed';
-  dom.button(h.modals.at(-1).modalEl, 'Cancel').click();
-  h.pick(h.contextMenu(), 'Convert').fn();
-  h.modals.at(-1).close();
-  await h.settle();
-  assert.equal(h.fileText(), before);
-  assert.equal(h.view.history.past.length, entries);
-});
-
-test('edit note: dialog starts with the current note; Save changes it in one undo step; blank clears it', async () => {
-  const h = await harness([annotated({ note: 'old', anchors: [anchor()] })]);
-  h.view.render();
-  assert.deepEqual(h.contextMenu().items.map(i => h.titleOf(i).split(' | ')[0]), ['Image exploration', 'Place anchor', 'Edit note…', 'Convert back to plain image', 'Delete (with its anchors and relations)']);
-  h.pick(h.contextMenu(), 'Edit note').fn();
-  const modal = h.modals.at(-1);
-  assert.equal(modal.titleEl.text, 'Edit note');
-  const input = find(modal.modalEl, i => i.tag === 'input');
+  find(bar(h.imageEl()), i => i.hasClass('vam-annotated-note')).click();
+  let input = find(bar(h.imageEl()), i => i.tag === 'input');
   assert.equal(input.value, 'old');
   input.value = 'new';
-  const entries = h.view.history.past.length;
-  dom.button(modal.modalEl, 'Save').click();
+  input.fire('keydown', { key: 'Enter', preventDefault() {}, stopPropagation() {} });
   await h.settle();
-  assert.equal(h.view.history.past.length, entries + 1);
-  assert.deepEqual(await h.onDisk(), [annotated({ note: 'new', anchors: [anchor()] })]);
-  await h.view.history.undoEntry.undo();
-  assert.deepEqual(await h.onDisk(), [annotated({ note: 'old', anchors: [anchor()] })]);
+  assert.deepEqual(await h.onDisk(), [annotated({ note: 'new', anchors: [anchor()] })], 'the AI draft mark is gone');
   h.view.render();
   h.pick(h.contextMenu(), 'Edit note').fn();
-  find(h.modals.at(-1).modalEl, i => i.tag === 'input').value = '';
-  dom.button(h.modals.at(-1).modalEl, 'Save').click();
+  input = find(bar(h.imageEl()), i => i.tag === 'input');
+  input.value = 'typed';
+  const before = h.fileText(), entries = h.view.history.past.length;
+  input.fire('keydown', { key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  await h.settle();
+  assert.equal(h.fileText(), before, 'Esc writes nothing');
+  assert.equal(h.view.history.past.length, entries);
+  assert.equal(find(bar(h.imageEl()), i => i.tag === 'input'), undefined);
+  h.pick(h.contextMenu(), 'Edit note').fn();
+  input = find(bar(h.imageEl()), i => i.tag === 'input');
+  input.value = '';
+  input.fire('keydown', { key: 'Enter', preventDefault() {}, stopPropagation() {} });
   await h.settle();
   assert.equal('note' in (await h.onDisk())[0], false);
-});
-
-test('counter-example (convert back): disabled with anchors and a click changes nothing; with none it gives a field-for-field plain image', async () => {
-  const h = await harness([annotated({ note: 'n', anchors: [anchor(), anchor('a2')] })]);
-  h.view.render();
-  const item = h.pick(h.contextMenu(), 'Convert back');
-  assert.equal(item.disabled, true);
-  assert.equal(h.titleOf(item), 'Convert back to plain image | Delete the 2 anchor(s) first to convert back');
-  const before = h.fileText(), entries = h.view.history.past.length;
-  item.fn();
-  await h.settle();
-  assert.equal(h.fileText(), before);
-  assert.equal(h.view.history.past.length, entries);
-
-  const free = await harness([annotated({ note: 'n' })]);
-  free.view.render();
-  const ok = free.pick(free.contextMenu(), 'Convert back');
-  assert.equal(ok.disabled, false);
-  const count = free.view.history.past.length;
-  ok.fn();
-  await free.settle();
-  assert.equal(free.view.history.past.length, count + 1);
-  const [back] = await free.onDisk();
-  assert.deepEqual(back, image());
-  assert.deepEqual(Object.keys(back).sort(), Object.keys(image()).sort(), 'no note, anchors or relations field');
-  await free.view.history.undoEntry.undo();
-  assert.deepEqual(await free.onDisk(), [annotated({ note: 'n' })]);
 });
 
 test('delete: menu and Delete key remove the image with its anchors and relations in one undo step', async () => {
@@ -321,10 +282,12 @@ test('counter-example (read-only): selection mode draws the look but give no men
       assert.equal(el.listeners.pointerdown, undefined, mode);
       assert.equal(el.listeners.keydown, undefined, mode);
     }
-    // V3.3 G04-x: the menu opens, every row greyed (an annotated image has no read-only row) and none runs.
-    assert.ok(h.contextMenu().items.every(i => i.disabled && !i.fn), mode);
+    // V3.3 G04-x: the menu opens, every writing row greyed and none runs; only "Open original file" (it writes nothing) stays.
+    assert.ok(h.contextMenu().items.every(i => h.titleOf(i) === 'Open original file' || (i.disabled && !i.fn)), mode);
     const before = h.fileText();
-    h.view.imageActions.convertImageDialog('img2');
+    h.view.canvasImageLayer.editImageNote('img2');
+    assert.equal(find(h.view.mapCanvas.stageEl, i => i.tag === 'input'), undefined, mode);
+    assert.equal(find(bar(els[0]), i => i.attrs?.role === 'button'), undefined, 'the note is not editable');
     await h.view.canvasItemEdits.removeCanvasItem('img1');
     assert.equal(h.modals.length, 0, mode);
     assert.equal(h.fileText(), before, mode);
@@ -394,7 +357,7 @@ test('anchors: pointerdown and click on an anchor do not reach the image (no dra
 test('place mode: menu item starts it with a centred crosshair and the hint bar; arrows move 2%, Shift 10%, clamped to 0-1', async () => {
   const h = await harness([annotated({ note: 'n' })]);
   h.view.render();
-  assert.equal(h.titleOf(h.contextMenu().items[1]), 'Place anchor');
+  assert.equal(h.titleOf(h.contextMenu().items[0]), 'Place anchor');
   h.pick(h.contextMenu(), 'Place anchor').fn();
   assert.equal(hint(h).attrs.role, 'status');
   assert.equal(hint(h).text, '← ↑ → ↓ to move, Shift to move further, Enter to place, Esc to cancel, or just click with the mouse');
@@ -412,15 +375,40 @@ test('place mode: menu item starts it with a centred crosshair and the hint bar;
   assert.equal(crosshair(h).style.left, '100%');
 });
 
-test('place mode: Enter on the focused annotated image enters it; a plain image does nothing', async () => {
+// INTENDED CONTRACT CHANGE (image question 1A, 2026-12-20): a plain picture takes anchors too; it converts in the same undo step as its first anchor.
+test('place mode: Enter on any focused picture enters it, a plain one too', async () => {
   const h = await harness([annotated({ note: 'n' })]);
   h.view.render();
   assert.ok(key(h.imageEl(), 'Enter'));
   assert.ok(hint(h));
   const p = await harness([image()]);
   p.view.render();
-  key(p.imageEl(), 'Enter');
-  assert.equal(hint(p), undefined);
+  assert.ok(key(p.imageEl(), 'Enter'));
+  assert.ok(hint(p));
+});
+
+test('the first anchor on a plain picture converts it in the same undo step; Esc before that writes nothing', async () => {
+  const h = await harness([image()]);
+  h.view.render();
+  const before = h.fileText(), entries = h.view.history.past.length;
+  h.pick(h.contextMenu(), 'Place anchor').fn();
+  stageKey(h, 'Escape');
+  await h.settle();
+  assert.equal(h.fileText(), before, 'cancelled: still a plain picture');
+  h.view.imageAnchors.startPlacingAnchor('img1');
+  stageKey(h, 'Enter');
+  find(h.modals.at(-1).modalEl, i => i.tag === 'input' && i.type === 'radio' && i.attrs?.value === 'none')?.fire('change', {});
+  const radios = findAll(h.modals.at(-1).modalEl, i => i.tag === 'input' && i.type === 'radio');
+  radios[2].checked = true; radios[2].fire('change', {});
+  dom.button(h.modals.at(-1).modalEl, 'Done').click();
+  await h.settle();
+  assert.equal(h.view.history.past.length, entries + 1);
+  const [img] = await h.onDisk();
+  assert.equal(img.kind, 'annotated-image');
+  assert.equal(img.anchors.length, 1);
+  assert.equal('note' in img, false);
+  await h.view.history.undoEntry.undo();
+  assert.deepEqual(await h.onDisk(), [image()]);
 });
 
 test('counter-example (cancel): Esc leaves the place mode, the map and the undo stack unchanged', async () => {
@@ -598,7 +586,7 @@ test('first anchor on an image without a note: a Notice, once per image', async 
     h.view.render();
   };
   await place();
-  assert.deepEqual(h.notices, ['This image has no note yet. Research and expansion don\'t look at images; add one sentence on what it is and what to research. Mind map chat can see the image you select.']);
+  assert.deepEqual(h.notices, ['This image has no note yet. Research and expansion don\'t look at images, only at its note and the anchor notes: click the line above the image to write what it is.']);
   await place();
   assert.equal(h.notices.length, 1, 'only once');
   const withNote = await harness([annotated({ note: 'has note' })]);
@@ -1094,13 +1082,13 @@ test('counter-example (preview anchor): a preview span without data-anchor-id st
   const h = await harness(withRelations);
   h.view.render();
   const menu = anchorMenu(h, { preview: true });
-  assert.deepEqual(menu.items.map(i => h.titleOf(i).split(' | ')[0]), ['Image exploration', 'Place anchor', 'Edit note…', 'Convert back to plain image', 'Delete (with its anchors and relations)']);
+  assert.deepEqual(menu.items.map(i => h.titleOf(i).split(' | ')[0]), ['Place anchor', 'Edit note…', 'Open original file', 'Delete (with its anchors and relations)']);
 });
 
-test('counter-example (image blank area): right-click outside any anchor keeps the image menu (Image exploration first, then the four image items)', async () => {
+test('counter-example (image blank area): right-click outside any anchor keeps the image menu (the four image items)', async () => {
   const h = await harness(withRelations);
   h.view.render();
-  assert.deepEqual(h.contextMenu().items.map(i => h.titleOf(i).split(' | ')[0]), ['Image exploration', 'Place anchor', 'Edit note…', 'Convert back to plain image', 'Delete (with its anchors and relations)']);
+  assert.deepEqual(h.contextMenu().items.map(i => h.titleOf(i).split(' | ')[0]), ['Place anchor', 'Edit note…', 'Open original file', 'Delete (with its anchors and relations)']);
 });
 
 test('regression: deleting the image from its menu keeps every topic of a ringed map', async () => {
@@ -1139,7 +1127,7 @@ test('counter-example (modes): in place mode or topic-pick mode a right-click on
     else h.view.imageAnchors.picking = { topicId: 't', kind: 'related' };
     assert.ok(h.view.imageAnchors[mode], mode);
     const menu = anchorMenu(h);
-    assert.deepEqual(menu.items.map(i => h.titleOf(i).split(' | ')[0]), ['Image exploration', 'Place anchor', 'Edit note…', 'Convert back to plain image', 'Delete (with its anchors and relations)'], mode);
+    assert.deepEqual(menu.items.map(i => h.titleOf(i).split(' | ')[0]), ['Place anchor', 'Edit note…', 'Open original file', 'Delete (with its anchors and relations)'], mode);
   }
 });
 
@@ -1427,70 +1415,33 @@ test('the click that ends an anchor drag does not toggle the anchor', async () =
   assert.equal(h.view.imageAnchors.anchorClickSuppressed, false);
 });
 
-// V3.3 G05 / P5.4: only a picture that would really be sent (an annotated one) becomes the chat picture by focus or click.
-test('focus and click: an annotated image becomes the chat picture; an ordinary image does not (and drops an earlier choice)', async () => {
+// INTENDED CONTRACT CHANGE (image questions 1A and 2C, 2026-12-20): every picture is sent when it is chosen, plain or not, and
+// asking alone writes nothing; "Image exploration" is gone.
+test('focus and click: any picture becomes the chat picture, plain or with a note, and nothing is written', async () => {
   const h = await harness([annotated({ note: 'n' })]);
   h.view.render();
   h.imageEl().fire('focus');
   assert.equal(h.view.chatPicture.chatImageId, 'img1');
   const g = await harness([image()]);
   g.view.render();
+  const before = g.fileText(), entries = g.view.history.past.length;
   g.imageEl().fire('focus'); g.imageEl().click();
-  assert.equal(g.view.chatPicture.chatImageId, null, 'a plain image is not sent, so it is not the chat picture');
-  assert.equal(g.view.chatPicture.chatImage(), null);
-  g.view.chatPicture.chatImageId = 'other'; g.imageEl().fire('focus');
-  assert.equal(g.view.chatPicture.chatImageId, null, 'focusing an ordinary image takes the earlier choice off');
-});
-
-// V3.3 G04 / P5.3: "Image exploration" is the image right-click's first row, drawn from the card action list (image-explore).
-test('image exploration (annotated): the menu row makes the image the chat picture at once and writes nothing', async () => {
-  const h = await harness([annotated({ note: 'n' })]);
-  h.view.render();
-  const before = h.fileText(), entries = h.view.history.past.length;
-  const row = h.contextMenu().items[0];
-  assert.equal(h.titleOf(row), 'Image exploration');
-  assert.equal(row.icon, 'scan-search');
-  assert.equal(row.disabled, false);
-  row.fn();
-  await h.settle();
-  assert.equal(h.view.chatPicture.chatImageId, 'img1');
-  assert.deepEqual(plain(h.view.chatPicture.chatImage()), { id: 'img1', kind: 'annotated', note: 'n', name: 'a.png' });
-  assert.equal(h.modals.length, 0);
-  assert.equal(h.fileText(), before);
-  assert.equal(h.view.history.past.length, entries);
-});
-
-test('image exploration (plain): it asks first; Convert and explore converts in one undo step, then the chat gets the picture', async () => {
-  const h = await harness([image()]);
-  h.view.render();
-  const entries = h.view.history.past.length;
-  h.pick(h.contextMenu(), 'Image exploration…').fn();
-  const modal = h.modals.at(-1);
-  assert.equal(modal.titleEl.text, 'Convert to an annotated image and let the AI see it?');
-  assert.deepEqual(dom.buttons(modal.modalEl), ['Cancel', 'Convert and explore']);
-  assert.equal(h.view.chatPicture.chatImageId, null, 'nothing goes to the chat before the user agrees');
-  find(modal.modalEl, i => i.tag === 'input').value = 'Cow scan';
-  dom.button(modal.modalEl, 'Convert and explore').click();
-  await h.settle();
-  assert.deepEqual(await h.onDisk(), [annotated({ note: 'Cow scan' })]);
-  assert.equal(h.view.history.past.length, entries + 1);
-  assert.equal(h.view.chatPicture.chatImageId, 'img1');
-  assert.equal(h.view.chatPicture.chatImage().kind, 'annotated');
-});
-
-test('counter-example (cancel): Cancel or closing the image exploration dialog writes nothing and gives the chat no picture', async () => {
-  const h = await harness([image()]);
-  h.view.render();
-  const before = h.fileText(), entries = h.view.history.past.length;
-  h.pick(h.contextMenu(), 'Image exploration…').fn();
-  find(h.modals.at(-1).modalEl, i => i.tag === 'input').value = 'typed';
-  dom.button(h.modals.at(-1).modalEl, 'Cancel').click();
-  h.pick(h.contextMenu(), 'Image exploration…').fn();
-  h.modals.at(-1).close();
-  await h.settle();
-  assert.equal(h.fileText(), before);
-  assert.equal(h.view.history.past.length, entries);
-  assert.equal(h.view.chatPicture.chatImageId, null);
+  assert.equal(g.view.chatPicture.chatImageId, 'img1');
+  assert.deepEqual(plain(g.view.chatPicture.chatImage()), { id: 'img1', note: '', name: 'a.png' });
+  // The request describes a plain picture as one with no note and no anchors: the reply may draft its note or place anchors.
+  const chosen = plain(g.view.chatPicture.chatSelectedImage('img1'));
+  assert.equal(chosen.selected.kind, 'annotated');
+  assert.equal(chosen.selected.note, '');
+  assert.equal(chosen.selected.noteByUser, false);
+  assert.deepEqual(chosen.selected.anchors, []);
+  await g.settle();
+  assert.equal(g.fileText(), before, 'asking writes nothing');
+  assert.equal(g.view.history.past.length, entries);
+  // A note the user wrote is marked as theirs; the AI's own draft is not.
+  const mine = await harness([annotated({ note: 'mine' })]);
+  assert.equal(plain(mine.view.chatPicture.chatSelectedImage('img1')).selected.noteByUser, true);
+  const draft = await harness([annotated({ note: 'draft', noteByAi: true })]);
+  assert.equal(plain(draft.view.chatPicture.chatSelectedImage('img1')).selected.noteByUser, false);
 });
 
 test('counter-example (stale menu): a row clicked after the map turned read-only, selection mode or a presentation does nothing', async () => {
@@ -1499,14 +1450,13 @@ test('counter-example (stale menu): a row clicked after the map turned read-only
       const h = await harness(items);
       h.view.render();
       const before = h.fileText();
-      const row = h.contextMenu().items[0];
+      const rows = h.contextMenu().items.filter(row => h.titleOf(row) !== 'Open original file');
       if (mode === 'loading') h.view.noteLoading.notesLoading = () => true;
       if (mode === 'selection') h.view.selection.toggleMultiSelect();
       if (mode === 'presentation') h.view.presentationSession.presentation = {};
-      row.fn();
+      for (const row of rows) if (/^Edit note/.test(h.titleOf(row))) row.fn();
       await h.settle();
       assert.equal(h.modals.length, 0, mode);
-      assert.equal(h.view.chatPicture.chatImageId, null, mode);
       assert.equal(h.fileText(), before, mode);
     }
 });
@@ -1517,8 +1467,8 @@ const reasonOf = item => find(item.dom, i => i.hasClass('vam-menu-reason'))?.tex
 for (const [mode, reason] of [['loading', 'Notes are still loading'], ['selection', 'Not available while selecting several topics']])
   test(`G04-x: ${mode}: the image menu opens, its writing rows greyed with "${reason}"; a click writes nothing and sets no chat picture`, async () => {
     for (const [items, titles] of [
-      [[image()], ['Image exploration…', 'Convert to annotated image…', 'Open original file', 'Delete image']],
-      [[annotated({ note: 'n' })], ['Image exploration', 'Place anchor', 'Edit note…', 'Convert back to plain image', 'Delete (with its anchors and relations)']]
+      [[image()], ['Place anchor', 'Edit note…', 'Open original file', 'Delete image']],
+      [[annotated({ note: 'n' })], ['Place anchor', 'Edit note…', 'Open original file', 'Delete image']]
     ]) {
       const h = await harness(items);
       h.view.render();
@@ -1541,7 +1491,7 @@ for (const [mode, reason] of [['loading', 'Notes are still loading'], ['selectio
       assert.equal(h.view.imageAnchors.placing ?? null, null, mode);
       assert.equal(h.fileText(), before, mode);
       assert.equal(h.view.history.past.length, entries, mode);
-      assert.deepEqual(h.opened, items[0].kind === 'image' ? ['attachments/a.png'] : [], mode);
+      assert.deepEqual(h.opened, ['attachments/a.png'], mode);
     }
   });
 
@@ -1562,10 +1512,12 @@ test('G04-x counter-example (presentation): the image menu does not open, loadin
   }
 });
 
-test('image exploration: the plain image row in Traditional Chinese (the annotated name is checked in steps-card-actions)', async () => {
+test('the image menu in Traditional Chinese never says 標註圖', async () => {
   const h = await harness([image()], 'zh-TW');
   h.view.render();
-  assert.equal(h.titleOf(h.contextMenu().items[0]), '圖像探索…');
+  const titles = h.contextMenu().items.map(h.titleOf);
+  assert.equal(titles[0], '放錨點');
+  assert.ok(titles.every(title => !title.includes('標註圖') && !title.includes('圖像探索')), titles.join(','));
 });
 
 // V3.3 G04-y: the right-click goes through the real binding (setupCanvasImageInput on the viewport), not the handler. It was
@@ -1579,8 +1531,8 @@ const boundRightClick = h => {
   return h.menus.length > before ? h.menus.at(-1) : null;
 };
 const G04Y_ITEMS = [
-  ['plain', [image()], ['Image exploration…', 'Convert to annotated image…', 'Open original file', 'Delete image']],
-  ['annotated', [annotated({ note: 'n' })], ['Image exploration', 'Place anchor', 'Edit note…', 'Convert back to plain image', 'Delete (with its anchors and relations)']]
+  ['plain', [image()], ['Place anchor', 'Edit note…', 'Open original file', 'Delete image']],
+  ['annotated', [annotated({ note: 'n' })], ['Place anchor', 'Edit note…', 'Open original file', 'Delete image']]
 ];
 const assertGreyed = (h, menu, titles, reason, label) => {
   assert.ok(menu, label);
@@ -1615,7 +1567,7 @@ for (const [kind, items, titles] of G04Y_ITEMS) {
     h.view.presentationSession.presentation = null;
     const menu = boundRightClick(h);
     assert.deepEqual(menu.items.map(h.titleOf), titles);
-    assert.ok(menu.items.filter(row => h.titleOf(row) !== 'Convert back to plain image').every(row => !row.disabled && row.fn));
+    assert.ok(menu.items.every(row => !row.disabled && row.fn));
   });
 }
 

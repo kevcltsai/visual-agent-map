@@ -358,7 +358,9 @@ test('map export run: edges: only drawn paths; dashed, thick (0 falls back to 4)
     edge({ d: 'M4 4' }, {}, { props: { getBBox() { throw new Error('no box'); } } })
   ];
   const got = await run.collectExportScene(source({ edges: () => edges }), () => true);
+  // An anchor line is drawn like any other line now (image question 3A: what you see is what you get).
   assert.deepEqual(plain(got.scene.edges), [
+    { d: 'M0 0', stroke: '#333333' },
     { d: 'M1 1', stroke: '#333333', dashed: true },
     { d: 'M2 2', stroke: '#333333', width: 4 },
     { d: 'M3 3', stroke: '#333333', width: 3 },
@@ -415,4 +417,27 @@ test('B12-x: the export box takes the layout height, so a detail-tier card (tall
   assert.equal(got.scene.cards[0].h, 119);
   const plainGot = await run.collectExportScene(source({ cards: new Map([['a', card({ h: 119 })]]) }), () => true);
   assert.equal(plainGot.scene.cards[0].h, 119, 'without the port the DOM height is used');
+});
+
+// Image question 3A (2026-12-20): PNG/SVG carry the anchors and relation names as the screen draws them.
+test('map export run: a picture\'s anchors go with it (at the picture\'s place), relation names as shown, hidden names left out', async () => {
+  reset();
+  const items = [{ kind: 'annotated-image', id: 'j', path: 'i.png', x: 20, y: 10, w: 100, h: 50, anchors: [{ id: 'p', at: { kind: 'image-2d', x: 0.5, y: 0.2 } }, { id: 'q', at: { kind: 'later-3d' } }] }];
+  const map = { title: 'T', nodes: [node('a')], canvasItems: items };
+  const label = (text, display = '') => {
+    const el = element('text');
+    el.tagName = 'text';
+    el.addClass('vam-relation-label');
+    el.attrs = { x: '40', y: '30' };
+    el.getAttribute = name => el.attrs[name] ?? null;
+    el.text = text;
+    el.computed = { display, fill: '#555555', stroke: '#ffffff', fontSize: '12px' };
+    return el;
+  };
+  const got = await run.collectExportScene(source({ map, imageReader: () => async () => png(), edges: () => [label('Related'), label('Supports', 'none')] }), () => true);
+  assert.deepEqual(plain(got.scene.dots.map(dot => [dot.x, dot.y])), [[70, 20]], 'only the 2D anchor, at x 20 + 0.5 × 100, y 10 + 0.2 × 50');
+  assert.deepEqual(plain(got.scene.labels), [{ x: 40, y: 30, text: ['Related'], fill: '#555555', halo: '#ffffff', size: 12 }]);
+  const svg = load('experiences/visual-map/map-export.ts').buildMapSvg(got.scene);
+  assert.ok(svg.includes('<circle cx="70" cy="20"'));
+  assert.ok(svg.includes('>Related</text>') && !svg.includes('>Supports</text>'));
 });

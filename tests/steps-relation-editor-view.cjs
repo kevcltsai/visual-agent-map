@@ -247,7 +247,7 @@ test('8. anchor row: a click on the row opens the anchor editor; note saved on c
   assert.equal(h.modals.length, 1);
   let modal = h.modals[0];
   assert.ok(modal.modalEl.hasClass('vam-topic-modal') && modal.modalEl.hasClass('vam-review-modal'));
-  assert.ok(find(modal.modalEl, i => i.hasClass('vam-relation-sentence') && i.text === 'Supports: Annotated image · cow back → Root'));
+  assert.ok(find(modal.modalEl, i => i.hasClass('vam-relation-sentence') && i.text === 'Supports: Image · cow back → Root'));
   note(modal).value = 'a  note\nhere';
   modal.close();
   await h.settle();

@@ -63,7 +63,7 @@ test('A5: a 300 character note stays one JSON string', () => {
 });
 
 const base = { title: 'Topic T', summary: 'S', rules: 'R', detail: 'D', task: 'Do X', ancestors: 'A', mode: 'task', researchMode: 'research', researchDepth: 'normal', visualMode: 'auto' };
-const marker = { en: 'Points the user marked on an annotated image', zh: '使用者在標註圖上標的點' };
+const marker = { en: 'Points the user marked on an image', zh: '使用者在圖片上標的點' };
 
 test('A4: the task prompt carries the labelled section after the user text blocks; empty or absent adds nothing', async () => {
   const anchorContext = ac.anchorContextFor([beef()], 't1', titleOf, 'zh-TW');

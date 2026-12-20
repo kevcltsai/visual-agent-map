@@ -296,7 +296,7 @@ export async function collectExportScene(
     images.push({ x: image.x, y: image.y, w: image.w, h: image.h, href, fit: "fill" });
     // What you see is what you get: a picture's anchors go with it, where the screen puts them.
     if (isAnnotatedImage(image))
-      for (const anchor of image.anchors) {
+      for (const anchor of image.anchors ?? []) {
         if (!isImage2dAnchor(anchor)) continue;
         dots.push({ x: image.x + anchor.at.x * image.w, y: image.y + anchor.at.y * image.h, stroke: accent });
       }
@@ -358,12 +358,18 @@ export async function collectExportScene(
   for (const el of source.edges()) {
     const tag = el.tagName?.toLowerCase();
     // A relation's name (anchor lines too), as shown: a hidden one (labels off, a quiet ring line) stays out.
-    if (tag === "text" && (el.getAttribute("class") ?? "").split(/\s+/).includes("vam-relation-label")) {
+    if (tag === "text" && el.classList?.contains("vam-relation-label")) {
       const style = computed(el);
       const [x, y] = [parseFloat(el.getAttribute("x") ?? ""), parseFloat(el.getAttribute("y") ?? "")];
       const parts = Array.from(el.children ?? []).map(part => part.textContent ?? "");
       const text = (parts.length ? parts : [el.textContent ?? ""]).map(line => line.trim()).filter(Boolean);
-      if (style.display === "none" || style.visibility === "hidden" || !text.length || !isFinite(x) || !isFinite(y))
+      if (
+        style.display === "none" ||
+        style.visibility === "hidden" ||
+        !text.length ||
+        !Number.isFinite(x) ||
+        !Number.isFinite(y)
+      )
         continue;
       const size = parseFloat(style.fontSize);
       labels.push({

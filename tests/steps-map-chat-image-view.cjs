@@ -165,7 +165,10 @@ test('A5 skip: a picture that was deleted, turned back into an ordinary one, a f
   h = await harness();
   await h.edit(items => items.map(i => i.id === 'img1' ? { id: 'img1', kind: 'image', path: i.path, x: i.x, y: i.y, w: i.w, h: i.h } : i));
   lines = await h.apply([addAnchor('p1', 0.2, 0.2, 'A'), link('old1', h.ids.a)]);
-  assert.deepEqual(statuses(lines), ['skipped', 'skipped']); assert.match(lines[0].text, /no longer an annotated image/);
+  // Image question 1A (2026-12-20): any picture takes anchors; an ordinary one becomes one with anchors in the same write.
+  assert.deepEqual(statuses(lines), ['done', 'skipped'], JSON.stringify(lines));
+  assert.equal((await h.image()).kind, 'annotated-image');
+  assert.equal((await h.image()).anchors.length, 1, 'only the new anchor: the old one went with the earlier change');
   // full
   h = await harness({ items: [ANNOTATED({ anchors: Array.from({ length: 200 }, (_, i) => anchorOf(`f${i}`, 0.5, 0.5)) })] });
   lines = await h.apply([addAnchor('p1', 0.2, 0.2, 'A'), link('f0', h.ids.a)]);
@@ -220,6 +223,7 @@ test('send: no picture selected, the request is the one it is today (no selected
   assert.equal('imageId' in h.chat.transcriptList[0].origin, false, 'origin has no picture');
 });
 
+const SENT_PLAIN = { id: 'img2', kind: 'annotated-image', note: '', noteWrittenByUser: false, anchors: [], relations: [], imageAttached: true };
 test('send: a selected annotated image goes with its words in the context and its picture as imageDataUrl; origin keeps only the id', async () => {
   const h = await harness();
   h.select('img1');
@@ -227,7 +231,7 @@ test('send: a selected annotated image goes with its words in the context and it
   const request = h.control.requests[0];
   assert.match(request.imageDataUrl, /^data:image\/png;base64,/);
   const sent = JSON.parse(request.context.json).selectedImage;
-  assert.deepEqual(plain(sent), { id: 'img1', kind: 'annotated-image', note: 'Cow cuts', anchors: [{ id: 'old1', x: 0.1, y: 0.1, note: 'Chuck' }], relations: [], imageAttached: true });
+  assert.deepEqual(plain(sent), { id: 'img1', kind: 'annotated-image', note: 'Cow cuts', noteWrittenByUser: true, anchors: [{ id: 'old1', x: 0.1, y: 0.1, note: 'Chuck' }], relations: [], imageAttached: true });
   assert.equal(request.context.json.includes('data:image'), false, 'the picture is not in the prompt text');
   assert.equal(h.chat.transcriptList[0].origin.imageId, 'img1');
   assert.equal(JSON.stringify(h.chat.transcriptList[0].origin).includes('data:image'), false);
@@ -252,14 +256,17 @@ test('records: a turn that sent a picture writes the words and the context to th
   assert.equal(written.includes('imageDataUrl'), false);
 });
 
-test('send: a selected ordinary image sends only that it is ordinary, no picture, no read', async () => {
+// Image question 1A (2026-12-20): any picture can be asked about; a plain one goes as it is, with no note yet.
+test('send: a selected ordinary image goes as a picture too, with no note and no anchors; the map is not changed by asking', async () => {
   const h = await harness();
+  const before = plain(await h.saved());
   h.select('img2');
   await h.send('what is this');
   const request = h.control.requests[0];
-  assert.equal(h.control.reads, 0);
-  assert.equal('imageDataUrl' in request, false);
-  assert.deepEqual(plain(JSON.parse(request.context.json).selectedImage), { id: 'img2', kind: 'image', imageAttached: false });
+  assert.equal(h.control.reads, 1);
+  assert.match(request.imageDataUrl, /^data:image\/png;base64,/);
+  assert.deepEqual(plain(JSON.parse(request.context.json).selectedImage), SENT_PLAIN);
+  assert.deepEqual(plain(await h.saved()), before, 'asking alone writes nothing');
 });
 
 test('send D5: a picture that cannot be read abandons the turn with a Notice: no AI call, the draft is back', async () => {
@@ -285,7 +292,7 @@ test('send (G05): a runtime without image input says so at selection time and re
   assert.deepEqual(asked(h), []); assert.equal(h.control.requests.length, 0); assert.equal(h.control.reads, 0); assert.equal(h.chat.draft, 'place anchors');
   assert.deepEqual(plain(h.notices), [], 'the explanation is on screen already, no late Notice');
   h.select('img2');
-  assert.equal(h.view.chatPicture.chatImageNotice(), null, 'an ordinary picture is never sent, so the model does not matter');
+  assert.equal(h.view.chatPicture.chatImageNotice(), 'This model cannot read pictures. Pick another model or select no picture. Nothing was sent.', 'an ordinary picture is sent too, so the model matters');
 });
 
 test('send (G05): with image input there is no explanation and the picture goes', async () => {
@@ -441,9 +448,9 @@ test('D7 selection: chatImage() names the selected picture; a card choice, Esc, 
   const h = await harness();
   const heard = []; const stop = h.view.chatPicture.watchChatImage(() => heard.push(h.view.chatPicture.chatImage()?.id ?? null));
   h.view.chatPicture.setChatImage('img1');
-  assert.deepEqual(plain(h.view.chatPicture.chatImage()), { id: 'img1', kind: 'annotated', note: 'Cow cuts', name: 'a.png' });
+  assert.deepEqual(plain(h.view.chatPicture.chatImage()), { id: 'img1', note: 'Cow cuts', name: 'a.png' });
   h.view.chatPicture.setChatImage('img2');
-  assert.deepEqual(plain(h.view.chatPicture.chatImage()), { id: 'img2', kind: 'plain', note: '', name: 'b.png' });
+  assert.deepEqual(plain(h.view.chatPicture.chatImage()), { id: 'img2', note: '', name: 'b.png' });
   h.view.selectionState.applySelectionChange({ touched: [h.ids.a], multiSelectModeChanged: false, relationChanged: false });
   assert.equal(h.view.chatPicture.chatImage(), null, 'choosing a card clears it');
   h.view.chatPicture.setChatImage('img1'); h.view.chatPicture.clearChatImage();
@@ -491,9 +498,10 @@ test('P4a seen: only a turn that really sent a picture is marked "seen", with th
   await h.edit(items => items.map(i => i.id === 'img1' ? { ...i, note: '' } : i));
   await h.send('look again');
   assert.deepEqual(plain(h.chat.marks.at(-1)), { seenImage: { note: 'a.png' } });
-  h.select('img2'); await h.send('ordinary'); // an ordinary picture is never sent as a picture
+  h.select('img2'); await h.send('ordinary'); // image question 1A: an ordinary picture is sent too
+  assert.deepEqual(plain(h.chat.marks.at(-1)), { seenImage: { note: 'b.png' } });
   h.view.chatPicture.clearChatImage(); await h.send('no picture');
-  assert.equal(h.chat.marks.length, 2, 'ordinary picture and no picture: no seen line');
+  assert.equal(h.chat.marks.length, 3, 'no picture: no seen line');
 });
 
 test('P4a undo: "apply at once" gives the turn the undo step of its reply; "show me first" never does, nor does a reply that wrote nothing', async () => {
@@ -615,7 +623,7 @@ test('P4b preview: one dashed dot per add_anchor, drawn without changing the map
   assert.equal(dots(el()).length, 3, 'one dot per add_anchor');
   assert.equal(solid(el()).length, 1, 'the real anchor is still the only solid one');
   assert.equal(countText(el()), '1 anchor(s) · 3 in preview');
-  assert.equal(el().attrs['aria-label'], 'Annotated image: Cow cuts. 3 anchor(s) in the plan preview.');
+  assert.equal(el().attrs['aria-label'], 'Image: Cow cuts. 3 anchor(s) in the plan preview.');
   for (const dot of dots(el())) { assert.equal(dot.tag, 'span'); assert.equal(dot.attrs['aria-hidden'], 'true'); assert.equal(dot.children.length, 0, 'a fixed span: nothing inside'); assert.match(dot.style.left, /^[\d.]+%$/); assert.match(dot.style.top, /^[\d.]+%$/); }
   assert.deepEqual(plain(dots(el()).map(d => [d.style.left, d.style.top])), [['10%', '20%'], ['50%', '50%'], ['100%', '0%']]);
   assert.ok(dom.find(el(), i => i.hasClass('vam-anchor-preview-note')), 'the ghost note is there');
@@ -644,7 +652,7 @@ test('P4b preview (counter-example): Apply, Cancel, the next message, abort, a p
   assert.equal(solid(dom.find(o.h.view.mapCanvas.stageEl, i => i.hasClass('is-annotated'))).length, 4); assert.equal(countText(dom.find(o.h.view.mapCanvas.stageEl, i => i.hasClass('is-annotated'))), '4 anchor(s)');
   // Cancel.
   o = await planned(); o.card.cancel();
-  assert.equal(dots(o.el()).length, 0, 'cancelled'); assert.equal(countText(o.el()), '1 anchor(s)'); assert.equal(o.el().attrs['aria-label'], 'Annotated image: Cow cuts');
+  assert.equal(dots(o.el()).length, 0, 'cancelled'); assert.equal(countText(o.el()), '1 anchor(s)'); assert.equal(o.el().attrs['aria-label'], 'Image: Cow cuts');
   assert.equal((await o.h.image()).anchors.length, 1);
   // Superseded by the next message.
   o = await planned(); o.h.chat.isBusy = false;
@@ -1239,7 +1247,7 @@ test('G06b preview: a pending move_anchor draws a dashed marker at the suggested
   const real = solid(el());
   assert.equal(real.length, 1); assert.deepEqual(plain([real[0].style.left, real[0].style.top]), ['10%', '10%'], 'the real anchor stays where it is');
   assert.equal(countText(el()), '1 anchor(s)', 'a move adds no anchor to the count');
-  assert.equal(el().attrs['aria-label'], 'Annotated image: Cow cuts. Plan preview: 1 anchor(s) would move.');
+  assert.equal(el().attrs['aria-label'], 'Image: Cow cuts. Plan preview: 1 anchor(s) would move.');
   assert.deepEqual(await posOf(h), { kind: 'image-2d', x: 0.1, y: 0.1 }, 'the data is not moved');
   assert.equal(h.view.history.undoEntry, undefined);
   h.view.mapCanvas.stageEl = dom.element('div'); h.view.canvasImageLayer.renderCanvasItems();
@@ -1254,7 +1262,7 @@ test('G06b apply: Apply takes the preview away and moves the anchor once; one un
   card.apply(); await settled(h);
   assert.equal(moveTargets(el()).length, 0); assert.equal(moveLinks(el()).length, 0); assert.equal(h.view.planPreview.current, null);
   assert.deepEqual(await posOf(h), { kind: 'image-2d', x: 0.6123, y: 0.7 });
-  assert.equal(el().attrs['aria-label'], 'Annotated image: Cow cuts');
+  assert.equal(el().attrs['aria-label'], 'Image: Cow cuts');
   await h.view.historyTravel.travel(false);
   assert.deepEqual(plain(await h.saved()), before, 'one undo restores the old position');
   assert.equal(h.view.history.undoEntry.label, 'earlier');
@@ -1284,7 +1292,7 @@ test('G06b (counter-example): the anchor deleted while the preview is up: no mar
   h.view.mapCanvas.stageEl = dom.element('div'); h.view.canvasImageLayer.renderCanvasItems(); h.view.planPreview.syncImages();
   const again = dom.find(h.view.mapCanvas.stageEl, i => i.hasClass?.('is-annotated'));
   assert.equal(moveTargets(again).length, 0); assert.equal(moveLinks(again).length, 0);
-  assert.equal(again.attrs['aria-label'], 'Annotated image: Cow cuts', 'no phantom move in the text');
+  assert.equal(again.attrs['aria-label'], 'Image: Cow cuts', 'no phantom move in the text');
   const file = h.contents.get(MAP);
   card.apply(); await settled(h);
   assert.equal(h.contents.get(MAP), file); assert.equal(h.view.history.undoEntry, undefined);
@@ -1313,7 +1321,7 @@ test('G06b (counter-example): the picture file replaced while the preview is up:
   h.view.mapCanvas.stageEl = dom.element('div'); h.view.canvasImageLayer.renderCanvasItems();
   const again = dom.find(h.view.mapCanvas.stageEl, i => i.hasClass?.('is-annotated'));
   assert.equal(moveTargets(again).length, 0); assert.equal(moveLinks(again).length, 0);
-  assert.equal(again.attrs['aria-label'], 'Annotated image: Cow cuts');
+  assert.equal(again.attrs['aria-label'], 'Image: Cow cuts');
 });
 
 // ---- A4 wiring: the picture check of a place_image (port, wording of the codes, retry, the estimate) ----

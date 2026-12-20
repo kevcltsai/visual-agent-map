@@ -970,7 +970,7 @@ integrationTest('AI history refuses to undo over a later edit and retains the un
   await repo.updateNote(node.path, { summary: 'AI answer', detail: 'AI detail', status: 'completed' });
   const after = await repo.readNote(node.path);
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
-  const view = new VisualAgentMapView({ app }, { repo }); view.map = map([node]); view.render = () => {}; view.mapWrite.hydrate = async () => {};
+  const view = new VisualAgentMapView({ app }, { repo, abortChartJobs: () => {} }); view.map = map([node]); view.render = () => {}; view.mapWrite.hydrate = async () => {};
   view.noteRecord.recordNoteWrite(node.path, before, after, 'Research');
   await repo.updateNote(node.path, { detail: 'Manual follow-up' });
   await assert.rejects(() => view.historyTravel.travel(false));

@@ -43,6 +43,8 @@ Object.defineProperties(El.prototype, Object.getOwnPropertyDescriptors({
   toggleClass(name, on) { if (on) this.classes.add(name); else this.classes.delete(name); },
   insertBefore(child, ref) { child.parent?.children.splice(child.parent.children.indexOf(child), 1); child.parent = this; const at = ref ? this.children.indexOf(ref) : -1; if (at < 0) this.children.push(child); else this.children.splice(at, 0, child); return child; },
   get childElementCount() { return this.children.length; },
+  get parentElement() { return this.parent ?? null; }, get lastElementChild() { return this.children.at(-1) ?? null; },
+  replaceWith(next) { next.parent.children.splice(next.parent.children.indexOf(next), 1); next.parent = this.parent; this.parent.children.splice(this.parent.children.indexOf(this), 1, next); this.parent = null; },
   setCssProps() {}, setSelectionRange(a, b) { this.selection = [a, b]; },
   get selectionStart() { return this.selection?.[0] ?? null; }, get selectionEnd() { return this.selection?.[1] ?? null; }
 }));
@@ -413,9 +415,14 @@ test('the end of a run keeps the name field being typed in, shows the cards and 
   const field = h.view.cardTextEdit.inlineNameInput; field.focus();
   const cards = []; h.view.refreshCard = node => cards.push(node.id);
   const before = h.view.paintCount;
+  const meter = () => h.contentEl.querySelectorAll('.vam-research-progress-label').map(el => el.textContent);
+  assert.deepEqual(meter(), ['Researched 0 / 2']);
   await writeLeaf(h);
+  const { path } = h.view.map.nodes.find(node => node.id === h.ids.leaf);
+  await h.repo.updateNote(path, { status: 'completed' });
   await runEnd(h);
   assert.equal(h.view.paintCount, before, 'not redrawn under the field');
+  assert.deepEqual(meter(), ['Researched 1 / 2'], 'the header counts the result at once, in one meter');
   assert.ok(h.active() === field && field.isConnected);
   assert.deepEqual(cards, [h.ids.leaf], 'the card with the result shows it at once, no other card is touched');
   h.view.cardTextEdit.inlineName = null; leafCard(h).focus();

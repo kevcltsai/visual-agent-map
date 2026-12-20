@@ -266,6 +266,18 @@ export class ResearchPaint {
     return withoutBookTrees(this.map?.nodes ?? []).filter(node => this.notes.get(node.id)?.status === "completed")
       .length;
   }
+  /**
+   * After cards were refreshed in place: the edges, and the header's meter redrawn alone (no map redraw, so a field being
+   * typed in stays).
+   */
+  follow(drawn: boolean, root: HTMLElement, plain: { done: number; total: number } | null): void {
+    if (drawn) this.edgeLayer.drawEdges();
+    const old = root.querySelector<HTMLElement>(".vam-research-progress");
+    const toolbar = old?.parentElement;
+    if (!old || !toolbar) return;
+    this.renderResearchProgress(toolbar, plain);
+    old.replaceWith(toolbar.lastElementChild!);
+  }
   /** `plain`: how far 全部改寫 is, shown where research shows how many it runs; so is 深摘要. */
   renderResearchProgress(parent: HTMLElement, plain: { done: number; total: number } | null): void {
     const allNodes = this.map?.nodes ?? [];

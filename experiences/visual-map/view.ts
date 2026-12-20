@@ -1615,7 +1615,7 @@ export class VisualAgentMapView extends ItemView {
       mapCanvas: () => this.mapCanvas,
       canvasHold: () => this.canvasHold,
       cardMarks: () => this.cardMarks,
-      edgeLayer: () => this.edgeLayer,
+      followCards: drawn => this.researchPaint.follow(drawn, this.contentEl, this.treeProof.levels.plainProgress()),
       render: () => this.render(),
       refreshCard: (node, redraw, measure) => this.refreshCard(node, redraw, measure),
       running: node => this.cardRuns.holds(node, "paint") || this.researchPaint.isResearchQueued(node),

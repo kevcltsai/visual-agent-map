@@ -158,7 +158,7 @@ const fullWidth = (text: string): string =>
 
 export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLanguageReply> = {
   id: "plain-language",
-  version: 6,
+  version: 7,
   render: request =>
     renderTemplate(zh(request) ? promptZh : promptEn, {
       treeRule: request.question ? `\n${(zh(request) ? questionRuleZh : questionRuleEn).trimEnd()}` : "",

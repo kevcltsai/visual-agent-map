@@ -8,6 +8,7 @@ import { cardPlanPlaceOf, neighbourPosition } from "../../core/book-pipeline/pla
 import { placeText, type CardPlanPlace } from "../../core/steps/book-pipeline/card-plan";
 import { BookPipelineRunError } from "./book-pipeline-run-error";
 import { bookReadingOrder } from "./presentation-order";
+import { bookScopeNodes } from "../../core/book-tree";
 import type { MapNode } from "../../map-graph";
 import { type Drive, type PipelineCard } from "./book-run-types";
 
@@ -78,7 +79,7 @@ export function planPlaceOf(_drive: Drive, structure: BookStructure, id: string)
   return cardPlanPlaceOf(structure, id);
 }
 export function orderOf(map: MapDocument): string[] {
-  const roots = map.nodes.filter(node => !node.parentId);
+  const roots = bookScopeNodes(map.nodes).filter(node => !node.parentId);
   if (roots.length !== 1) throw new BookPipelineRunError("root");
   const order = bookReadingOrder(map);
   // A root alone has no chapter to write.

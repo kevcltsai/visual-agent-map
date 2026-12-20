@@ -85,3 +85,43 @@ test('research progress counts the research tree only: the book tree cards are l
   const withAnalysis = [...research(), node('q', null, { treeKind: 'analysis' }), node('q1', 'q')];
   assert.equal(withoutBookTrees(withAnalysis).length, 6);
 });
+
+test('a map with a book tree beside the research tree starts a book from the book tree only; the research tree stays out', () => {
+  const { bookScopeNodes, bookScopedMap } = S.load('core/book-tree.ts', { obsidian: S.obsidian });
+  const nodes = [...research(), node('b0', null, { treeKind: 'book' }), node('b1', 'b0'), node('b2', 'b0')];
+  assert.deepEqual(S.plain(bookScopeNodes(nodes).map(n => n.id)), ['b0', 'b1', 'b2']);
+  assert.equal(bookScopeNodes(nodes).filter(n => !n.parentId).length, 1);
+  const map = { id: 'm', nodes };
+  assert.equal(bookScopedMap(map).nodes.length, 3);
+  assert.equal(map.nodes.length, 7, 'the map itself is not changed');
+  // no book tree, one root, or several book trees: the whole map, as before
+  assert.equal(bookScopeNodes(research()).length, 4);
+  assert.equal(bookScopeNodes([node('b0', null, { treeKind: 'book' }), node('b1', 'b0')]).length, 2);
+  const two = [...nodes, node('c0', null, { treeKind: 'book' }), node('c1', 'c0')];
+  assert.equal(bookScopeNodes(two).length, two.length);
+});
+
+test('a chapter of a book tree is written from the research cards it derives from: that card and its branch, never another book tree', async () => {
+  const { sameMapSources, chapterReferenceSources } = S.load('experiences/visual-map/chapter-ref-sources.ts', { obsidian: S.obsidian });
+  const nodes = [...research(), node('b0', null, { treeKind: 'book' }), node('b1', 'b0'), node('b2', 'b0')];
+  const topicRelations = [
+    { kind: 'derives_from', from: 'b0', to: 'r' },
+    { kind: 'derives_from', from: 'b1', to: 'a' },
+    { kind: 'derives_from', from: 'b2', to: 'b' },
+    { kind: 'related', from: 'b1', to: 'b' },
+    { kind: 'derives_from', from: 'b2', to: 'b1' }
+  ];
+  assert.deepEqual(S.plain(sameMapSources({ nodes, topicRelations }, 'b1')), ['Notes/a.md', 'Notes/a1.md']);
+  assert.deepEqual(S.plain(sameMapSources({ nodes, topicRelations }, 'b2')), ['Notes/b.md']);
+  assert.deepEqual(S.plain(sameMapSources({ nodes, topicRelations }, 'a')), []);
+  const read = [];
+  const io = {
+    noteFrontmatter: async () => ({}),
+    readNote: async p => { read.push(p); return { title: `T ${p}`, summary: 'S 1,332,488', detail: 'D 70%' }; }
+  };
+  const found = await chapterReferenceSources({ id: 'm', nodes, topicRelations }, 'b1', io, 'Linked');
+  assert.deepEqual(S.plain(found.group.documents.map(d => d.path)), ['Notes/a.md', 'Notes/a1.md']);
+  assert.match(found.group.documents[0].content, /1,332,488/);
+  const locked = { ...io, noteFrontmatter: async () => ({ 'ai-locked': true }) };
+  assert.equal((await chapterReferenceSources({ id: 'm', nodes, topicRelations }, 'b1', locked, 'Linked')).group, null);
+});

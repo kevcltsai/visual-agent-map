@@ -1,4 +1,4 @@
-import { bookRootOf } from "../../core/book-tree";
+import { bookRootOf, bookScopeNodes } from "../../core/book-tree";
 import { bookLanguage } from "../../core/book-pipeline/run-models";
 import { refusedWithoutWeb } from "./web-switch";
 import { unitForLanguage } from "../../core/book-pipeline/length-plan";
@@ -174,7 +174,8 @@ export class BookStart {
       return;
     }
     const path = this.path;
-    const roots = map.nodes.filter(node => !node.parentId);
+    const scoped = bookScopeNodes(map.nodes);
+    const roots = scoped.filter(node => !node.parentId);
     // A map with a run still going (or one that cannot be read) has nothing to confirm: the entry answers with its own sentence.
     // So does a map without exactly one root topic: the card would only lead to the same refusal.
     const existing = readBookPipeline(map);
@@ -183,7 +184,7 @@ export class BookStart {
     const startable =
       existing.kind === "absent" || (existing.kind === "usable" && existing.data.phase === "done") || restart;
     // A root alone (no chapter cards) gets the runner's plain refusal instead of a card that could only lead to it.
-    if (!startable || roots.length !== 1 || map.nodes.length < 2)
+    if (!startable || roots.length !== 1 || scoped.length < 2)
       return this.bookBar.bookEntry(() => this.plugin.startBookPipeline(path));
     if (this.bookStartModal?.isShown) return;
     // Before anything is asked: no AI tool found opens the setup with Codex and Claude Code; only Claude Code switches to Sonnet.
@@ -408,9 +409,10 @@ export class BookStart {
 export function bookReadiness(
   map: MapDocument | null | undefined
 ): { ok: true } | { ok: false; reason: "root" | "empty" | "exists" } {
-  const roots = map?.nodes.filter(node => !node.parentId) ?? [];
+  const nodes = bookScopeNodes(map?.nodes ?? []);
+  const roots = nodes.filter(node => !node.parentId);
   if (roots.length !== 1) return { ok: false, reason: "root" };
-  if (!map?.nodes.some(node => node.parentId === roots[0].id)) return { ok: false, reason: "empty" };
-  if (readBookPipeline(map).kind !== "absent") return { ok: false, reason: "exists" };
+  if (!nodes.some(node => node.parentId === roots[0].id)) return { ok: false, reason: "empty" };
+  if (!map || readBookPipeline(map).kind !== "absent") return { ok: false, reason: "exists" };
   return { ok: true };
 }

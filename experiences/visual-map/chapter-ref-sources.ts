@@ -22,18 +22,40 @@ export interface ChapterRefSources {
 }
 
 export async function chapterReferenceSources(
-  map: { id: string; nodes: readonly { id: string }[]; knowledgeRefs?: unknown },
+  map: {
+    id: string;
+    nodes: readonly { id: string; path?: string; parentId?: string | null; treeKind?: string }[];
+    knowledgeRefs?: unknown;
+    topicRelations?: readonly { kind: string; from: string; to: string }[];
+  },
   chapterId: string,
   io: KnowledgeRefIO,
   name: string
 ): Promise<ChapterRefSources> {
   const all = visibleKnowledgeRefs(map).filter(ref => ref.parentId === chapterId);
-  if (!all.length) return { group: null, cut: 0 };
+  const own = sameMapSources(map, chapterId);
+  if (!all.length && !own.length) return { group: null, cut: 0 };
   const refs = all.slice(0, CHAPTER_REF_LIMIT);
   let cut = all.length - refs.length;
-  const resolved = await resolveKnowledgeRefs(refs, io, { withBody: true });
+  const resolved = refs.length
+    ? await resolveKnowledgeRefs(refs, io, { withBody: true })
+    : new Map<string, Awaited<ReturnType<typeof resolveKnowledgeRefs>> extends Map<string, infer V> ? V : never>();
   const documents: ReferenceDocument[] = [];
   let size = 0;
+  // The research cards this chapter was derived from on the same map (a book tree's "derived from" link), read the same way:
+  // the original card's latest text, nothing copied, a locked or unreadable card left out.
+  for (const path of own) {
+    const read = await Promise.resolve(io.readNote(path)).catch(() => null);
+    const fm = read ? await Promise.resolve(io.noteFrontmatter(path)).catch(() => null) : null;
+    if (!read || !fm || readAiLocked(fm)) continue;
+    const content = [`# ${read.title}`, read.summary ?? "", read.detail ?? ""].filter(Boolean).join("\n\n");
+    if (size + content.length > REFERENCE_BATCH_CHARACTER_LIMIT) {
+      cut++;
+      continue;
+    }
+    size += content.length;
+    documents.push({ path, content, ...(read.revision ? { rev: read.revision } : {}) });
+  }
   for (const ref of refs) {
     const read = resolved.get(ref.id);
     if (!read?.ok) continue;
@@ -50,4 +72,46 @@ export async function chapterReferenceSources(
   return documents.length
     ? { group: { id: `chapter-refs:${chapterId}`, name, location: "", documents }, cut }
     : { group: null, cut };
+}
+
+/**
+ * The note paths of the cards on this same map that `chapterId` is derived from: the target of each "derived from" link that starts
+ * at the chapter, and the cards below it (the research branch), parents first. A target inside a book tree is not research and is
+ * skipped; so is any card without a path. At most {@link CHAPTER_REF_LIMIT} cards.
+ */
+export function sameMapSources(
+  map: {
+    nodes: readonly { id: string; path?: string; parentId?: string | null; treeKind?: string }[];
+    topicRelations?: readonly { kind: string; from: string; to: string }[];
+  },
+  chapterId: string
+): string[] {
+  const byId = new Map(map.nodes.map(node => [node.id, node]));
+  const rootOf = (id: string): { treeKind?: string } | undefined => {
+    const seen = new Set<string>();
+    let cur = byId.get(id);
+    while (cur?.parentId && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      cur = byId.get(cur.parentId);
+    }
+    return cur;
+  };
+  const kids = new Map<string, string[]>();
+  for (const node of map.nodes)
+    if (node.parentId) kids.set(node.parentId, [...(kids.get(node.parentId) ?? []), node.id]);
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const visit = (id: string): void => {
+    if (seen.has(id) || out.length >= CHAPTER_REF_LIMIT) return;
+    seen.add(id);
+    const path = byId.get(id)?.path;
+    if (path) out.push(path);
+    for (const child of kids.get(id) ?? []) visit(child);
+  };
+  for (const link of map.topicRelations ?? []) {
+    if (link.kind !== "derives_from" || link.from !== chapterId || !byId.has(link.to)) continue;
+    if (rootOf(link.to)?.treeKind === "book") continue;
+    visit(link.to);
+  }
+  return out;
 }

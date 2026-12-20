@@ -83,3 +83,24 @@ export function withoutBookTrees<T extends Pick<MapNode, "id" | "parentId" | "tr
   };
   return nodes.filter(node => !inBook(node));
 }
+
+/**
+ * The cards a picture book is made of when the map holds a book tree beside other trees: exactly one root marked `treeKind: "book"`
+ * and more than one root on the map gives that tree's cards; any other map (no book tree, one root, or several book trees, where
+ * there is no single answer yet) comes back whole. The research tree is only read, never part of the book. Pure.
+ */
+export function bookScopeNodes<T extends Pick<MapNode, "id" | "parentId" | "treeKind">>(nodes: readonly T[]): T[] {
+  const roots = nodes.filter(node => !node.parentId);
+  const marked = roots.filter(node => node.treeKind === "book");
+  if (roots.length < 2 || marked.length !== 1) return [...nodes];
+  const research = new Set(withoutBookTrees(nodes).map(node => node.id));
+  return nodes.filter(node => !research.has(node.id));
+}
+
+/** `map` seen as the book sees it (see `bookScopeNodes`); the same object when nothing is left out. */
+export function bookScopedMap<M extends { nodes: readonly Pick<MapNode, "id" | "parentId" | "treeKind">[] }>(
+  map: M
+): M {
+  const nodes = bookScopeNodes(map.nodes);
+  return nodes.length === map.nodes.length ? map : { ...map, nodes };
+}

@@ -8,13 +8,14 @@ const outcome = extra => ({ fixed: 0, unverified: 0, unreadable: 0, unchanged: 0
 const note = { summary: '咖啡店租金約每坪 3,000 元。', detail: '## 租金\n台北市區店面租金每坪 3,000 元[^1]。\n\n![門口](cafe.jpg)' };
 
 test('only a finished proofread that found unconfirmed claims, or opened none of the cited sources, marks the card', () => {
-  assert.equal(unsourcedCount(outcome({ unverified: 2 })), 2);
-  assert.equal(unsourcedCount(outcome({ unverified: 2, skipped: { phase: 'fix', reason: 'refused' } })), 2);
+  assert.equal(unsourcedCount(outcome({ unverified: 3 })), 3);
+  assert.equal(unsourcedCount(outcome({ unverified: 6, skipped: { phase: 'fix', reason: 'refused' } })), 6);
+  assert.equal(unsourcedCount(outcome({ unverified: 2 })), undefined, 'one or two unconfirmed claims are below the bar (9 and 12 of 14 cards marked at one)');
   assert.equal(unsourcedCount(outcome({ noSources: true, unreadable: 3 })), 0);
   assert.equal(unsourcedCount(outcome({})), undefined);
   assert.equal(unsourcedCount(outcome({ unreadable: 1 })), undefined, 'some sources unread, every claim confirmed: no mark');
   assert.equal(unsourcedCount(outcome({ noSources: true, unreadable: 0 })), undefined, 'no sources at all (web off): no mark');
-  assert.equal(unsourcedCount(outcome({ unverified: 2, skipped: { phase: 'proof', reason: 'timeout' } })), undefined);
+  assert.equal(unsourcedCount(outcome({ unverified: 5, skipped: { phase: 'proof', reason: 'timeout' } })), undefined);
 });
 
 test('the mark shows only while the prose is what the proofread judged; pictures and charts added later do not hide it', () => {

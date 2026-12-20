@@ -39,10 +39,16 @@ export function readUnsourced(fm: Record<string, unknown>): Pick<Note, "research
   return marks.length ? { researchUnsourced: marks } : {};
 }
 
+/**
+ * How many unconfirmed claims make a card worth a mark. Two live 全部研究 runs of one 14-card map marked 9 and 12 cards at one claim,
+ * which tells the reader nothing; at three, 6 and 5 (about a third) stand out.
+ */
+export const UNSOURCED_MIN = 3;
+
 /** What the proofread's outcome marks: undefined = no mark (a clean result, or nothing was proofread at all). */
 export function unsourcedCount(outcome: ResearchProofOutcome): number | undefined {
   if (outcome.skipped?.phase === "proof") return undefined;
-  if (outcome.unverified > 0) return outcome.unverified;
+  if (outcome.unverified >= UNSOURCED_MIN) return outcome.unverified;
   // Sources were cited and none could be opened. A run with no sources at all (web off, no documents) is not marked.
   if (outcome.noSources && outcome.unreadable > 0) return 0;
   return undefined;

@@ -1,3 +1,4 @@
+import { bookRootOf } from "../../core/book-tree";
 import { bookLanguage } from "../../core/book-pipeline/run-models";
 import { refusedWithoutWeb } from "./web-switch";
 import { unitForLanguage } from "../../core/book-pipeline/length-plan";
@@ -119,7 +120,7 @@ export class BookStart {
   }
   /** The bar's "Book settings": the root topic's six settings as the run reads them (its own value, else the plan's decision), read-only. */
   async showBookSettings(): Promise<void> {
-    const root = this.map?.nodes.find(node => !node.parentId);
+    const root = this.map ? bookRootOf(this.map.nodes) : undefined;
     const run = this.map ? readBookPipeline(this.map) : undefined;
     try {
       if (!root) throw new Error("missing");
@@ -132,8 +133,12 @@ export class BookStart {
           card.tokenLimit ?? null,
           // The run's own reading time (an older run has none: nothing is shown, and the old hint stays).
           run?.kind === "usable" ? run.data.lengthPlan?.minutes : undefined,
-          // The run's own copy of the kind (an older run has none and reads as illustrated); no run, nothing shown.
-          run?.kind === "usable" ? bookKindOf(run.data.kind) : undefined
+          // The kind is the book tree's own (its root's `book-kind`); a value this version cannot read is said so, never shown as illustrated.
+          card.bookKindUnreadable
+            ? "unreadable"
+            : run?.kind === "usable" || card.bookKind
+              ? bookKindOf(card.bookKind ?? (run?.kind === "usable" ? run.data.kind : undefined))
+              : undefined
         )
       );
     } catch {

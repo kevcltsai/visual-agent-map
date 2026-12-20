@@ -478,7 +478,7 @@ export class BookSettingsViewModal extends Modal {
     /** The run's reading time in minutes; undefined = a run without one (older books): nothing is shown. */
     private readingMinutes?: number,
     /** The run's own kind of book; undefined = no run to read it from: nothing is shown. */
-    private kind?: BookKind
+    private kind?: BookKind | "unreadable"
   ) {
     super(app);
   }
@@ -494,7 +494,8 @@ export class BookSettingsViewModal extends Modal {
     }
     if (this.kind !== undefined) {
       list.createEl("dt", { text: t("ui.book_settings_view_kind") });
-      list.createEl("dd", { text: t(KIND_KEY[bookKindOf(this.kind)].name) });
+      if (this.kind === "unreadable") list.createEl("dd", { text: t("ui.book_kind_unreadable"), cls: "is-empty" });
+      else list.createEl("dd", { text: t(KIND_KEY[bookKindOf(this.kind)].name) });
     }
     if (this.readingMinutes !== undefined) {
       list.createEl("dt", { text: t("ui.book_settings_view_reading") });

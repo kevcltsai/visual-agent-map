@@ -201,7 +201,7 @@ export function bookReadingMinutesFrontmatter(minutes: number | undefined): Reco
 }
 
 export type { BookKind } from "./book-kind";
-export { readBookKind, bookKindFrontmatter, bookKindOf } from "./book-kind";
+export { readBookKind, bookKindFrontmatter, bookKindOf, checkBookKind } from "./book-kind";
 
 export type StepAttempts = Record<PipelineStep, number>;
 export interface PipelineBudget {

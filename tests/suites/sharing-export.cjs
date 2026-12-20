@@ -1458,6 +1458,23 @@ test('share exporter: bookKindOfRun gives the stored kind of a usable run and no
     assert.equal(bookKindOfRun({ bookPipeline }), undefined, JSON.stringify(bookPipeline));
 });
 
+test('share exporter: the kind comes from the book tree\'s own root, not the whole map; a kind it cannot read is said, not guessed', () => {
+  const { bookKindOfSource } = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter: class {}, Component: class {} } });
+  const run = kind => ({ v: 1, runId: 'r', phase: 'writing', status: 'running', order: [], globalPlanned: false, attempts: { global: 0 }, revisions: {}, revision: 0, budget: { used: 0, limit: 300 }, startedAt: 'x', phaseStartedAt: 'x', kind });
+  // Two books on one map: the active run says atlas, but this tree's root says figures.
+  const two = { nodes: [{ id: 'r', parentId: null }, { id: 'b', parentId: null, treeKind: 'book' }, { id: 'c', parentId: 'b' }], bookPipeline: run('atlas') };
+  assert.deepEqual(plain(bookKindOfSource({ map: two, notes: new Map([['b', { bookKind: 'figures' }]]) })), { kind: 'figures', unreadable: false });
+  assert.deepEqual(plain(bookKindOfSource({ map: two, notes: new Map([['b', {}]]) })), { unreadable: false }, 'a root with no key is an illustrated book, whatever another book says');
+  assert.deepEqual(plain(bookKindOfSource({ map: two, notes: new Map([['b', { bookKindUnreadable: true }]]) })), { unreadable: true });
+  // An older one-book map: its only root, and the run's copy when the note is not there.
+  const one = { nodes: [{ id: 'r', parentId: null }, { id: 'c', parentId: 'r' }], bookPipeline: run('atlas') };
+  assert.equal(bookKindOfSource({ map: one, notes: new Map([['r', { bookKind: 'atlas' }]]) }).kind, 'atlas');
+  assert.equal(bookKindOfSource({ map: one, notes: new Map() }).kind, 'atlas');
+  // Several roots and none marked: no book root, so the run's copy.
+  const none = { nodes: [{ id: 'x', parentId: null }, { id: 'y', parentId: null }], bookPipeline: run('figures') };
+  assert.equal(bookKindOfSource({ map: none, notes: new Map([['x', { bookKind: 'atlas' }]]) }).kind, 'figures');
+});
+
 test('share exporter: isIllustratedBook is true for a bookPipeline, or for any card with a book role, and false for neither', () => {
   const module = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter: class {}, Component: class {} } });
   const map = { id: 'm', nodes: [] };

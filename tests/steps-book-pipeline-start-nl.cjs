@@ -404,6 +404,9 @@ test('book kinds: the settings view shows the run\'s kind (a run without one rea
   assert.ok(rows('figures').includes('圖解書'));
   assert.ok(rows('illustrated').includes('插圖書'));
   assert.ok(!rows(undefined).includes('書的種類'));
+  const bad = rows('unreadable');
+  assert.ok(bad.includes('書的種類') && bad.some(x => x.includes('讀不到')), 'a kind that cannot be read is said');
+  assert.ok(!bad.includes('插圖書'), 'and never shown as 插圖書');
 });
 
 test('book kinds: three languages carry the new lines; the choice has a focus ring, an on state and a narrow-window rule in VAM-scoped CSS made of plugin variables', () => {

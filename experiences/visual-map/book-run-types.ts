@@ -59,6 +59,8 @@ export interface PipelineCard {
   readingMinutes?: number;
   /** The root's `book-kind` (figures or atlas); absent = an illustrated book. Read once at start and copied into the run. */
   bookKind?: StoredBookKind;
+  /** The root's `book-kind` is there but not a kind this version knows (it reads as illustrated; the screen says so). */
+  bookKindUnreadable?: true;
 }
 export interface BookRunConfig {
   planModel: string;

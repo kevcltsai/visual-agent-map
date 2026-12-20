@@ -157,6 +157,7 @@ import {
   readBookTokenLimit,
   bookReadingMinutesFrontmatter,
   bookKindFrontmatter,
+  checkBookKind,
   readBookKind,
   readBookReadingMinutes,
   readBookSourceCheck,
@@ -788,6 +789,7 @@ export class Repository {
       ...(readBookTokenLimit(fm) !== undefined ? { bookTokenLimit: readBookTokenLimit(fm) } : {}),
       ...(readBookReadingMinutes(fm) !== undefined ? { bookReadingMinutes: readBookReadingMinutes(fm) } : {}),
       ...(readBookKind(fm) !== "illustrated" ? { bookKind: readBookKind(fm) as "figures" | "atlas" } : {}),
+      ...(checkBookKind(fm["book-kind"]).unreadable ? { bookKindUnreadable: true as const } : {}),
       ...(topicKind !== "topic" ? { topicKind } : {}),
       ...(topicKind === "hypothesis"
         ? { hypothesisLeaning: readHypothesisLeaning(fm), hypothesisStrength: readHypothesisStrength(fm) }

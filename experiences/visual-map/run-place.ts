@@ -78,6 +78,12 @@ export function placeOf(drive: Drive, structure: BookStructure, id: string): str
 export function planPlaceOf(_drive: Drive, structure: BookStructure, id: string): CardPlanPlace {
   return cardPlanPlaceOf(structure, id);
 }
+/** The id of the book's one root topic (the marked book tree's, when the map holds other trees too); anything else is refused. */
+export function bookRootId(map: MapDocument): string {
+  const roots = bookScopeNodes(map.nodes).filter(node => !node.parentId);
+  if (roots.length !== 1) throw new BookPipelineRunError("root");
+  return roots[0].id;
+}
 export function orderOf(map: MapDocument): string[] {
   const roots = bookScopeNodes(map.nodes).filter(node => !node.parentId);
   if (roots.length !== 1) throw new BookPipelineRunError("root");

@@ -2655,7 +2655,7 @@ integrationTest('hypothesis-evidence: panel rows read "Name → B" going out, "A
   const rows = dom.findAll(panel, c => c.tag === 'li');
   assert.deepEqual(rows.map(r => r.attrs['aria-label']), ['Supports → HYP. measured twice', 'OTHER → Derives from', 'Related — EXTRA']);
   assert.ok(rows.every(r => r.tabIndex === 0), 'every row can take focus');
-  assert.deepEqual(dom.texts(panel).filter(x => /^(This card|OTHER|HYP|FACT)\b/.test(x)), ['This card supports HYP', 'OTHER is derived from this card', 'This card is related to EXTRA'], 'the visible sentence reads "A relation B" with this card named (C6, decision 35); the aria-labels above keep the old strings');
+  assert.deepEqual(dom.texts(panel).filter(x => /^(This card \w|OTHER|HYP|FACT)/.test(x)), ['This card supports HYP', 'OTHER is derived from this card', 'This card is related to EXTRA'], 'the visible sentence reads "A relation B" with this card named (C6, decision 35); the aria-labels above keep the old strings');
   assert.ok(dom.texts(panel).includes('measured twice'));
   for (const text of ['Supports → HYP', 'OTHER → Derives from', 'Related — EXTRA']) { assert.ok(dom.byLabel(panel, `Edit relation: ${text}`)); assert.ok(dom.byLabel(panel, `Remove relation: ${text}`)); }
   const hypPanel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(hypPanel, view.map.nodes[1]);

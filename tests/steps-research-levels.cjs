@@ -937,7 +937,7 @@ test('a card that only holds a place ("待補", the default name) is not sent to
   const h = await tree();
   const [first, second] = h.kids;
   await h.repo.updateNote(first.path, { title: '待補' });
-  await h.repo.updateNote(second.path, { title: 'New card 2', status: 'completed', detail: 'Rent rose 5% a year.' });
+  await h.repo.updateNote(second.path, { title: 'New topic 2', status: 'completed', detail: 'Rent rose 5% a year.' });
   await h.sync();
   const before = await h.raw(first);
   await h.view.treeProof.levels.start('outline');

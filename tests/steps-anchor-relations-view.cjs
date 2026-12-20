@@ -671,7 +671,7 @@ test('add from topic: "Point on an image…" lists existing anchors ("image · a
   find(host, i => i.hasClass('vam-relation-add-anchor')).click();
   const modal = h.modals.at(-1);
   const entry = text => find(modal.modalEl, i => i.tag === 'button' && i.text === text);
-  assert.ok(entry('cow scan · cow back').disabled, 'already linked to this card');
+  assert.ok(entry('cow scan · cow back').disabled, 'already linked to this topic');
   assert.ok(find(modal.modalEl, i => i.text === 'Already linked to this card'));
   assert.equal(entry('cow scan · hind').disabled, false);
   assert.ok(entry('cow scan · Anchor (no note)'));

@@ -75,7 +75,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.analysis_build_no_topics": "這張心智圖沒有卡片，無法建立問題樹。",
   "ui.analysis_build_scope_gone": "範圍卡片已不在這張圖中，請重新選擇範圍。",
   "ui.analysis_review_heading": "確認大綱",
-  "ui.analysis_review_hint": "會建立一張新圖，每一行是一張卡片片。可以直接改字、增刪。",
+  "ui.analysis_review_hint": "會建立一張新圖，每一行是一張卡片。可以直接改字、增刪。",
   "ui.analysis_review_keys_hint":
     "在某一行按 Enter 新增同層，Tab／Shift+Tab 調整層級，Alt+上／下移動順序，Cmd／Ctrl+Z 復原。",
   "ui.analysis_review_row_0": "卡片標題，第 {0} 層",
@@ -132,7 +132,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.analysis_review_rebuild_confirm": "再按一次重新產生",
   "ui.analysis_review_rebuild_confirm_hint": "大綱已修改，重新產生會丟掉修改。5 秒內再按一次確認。",
   "ui.analysis_new_map_title_label": "新圖標題",
-  "ui.analysis_review_hint_here": "會在這張圖新增一棵問題樹，每一行是一張卡片片。可以直接改字、增刪。",
+  "ui.analysis_review_hint_here": "會在這張圖新增一棵問題樹，每一行是一張卡片。可以直接改字、增刪。",
   "ui.analysis_review_late_here_0": "問題樹已在你關閉視窗之後加入這張圖：{0}",
   "error.plain_analysis_context": "問題樹沒有完成",
   "ui.command_import_outline": "匯入大綱",
@@ -1108,8 +1108,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.no_preview_content_yet": "尚未加入預覽內容",
   "ui.card_menu_add_sibling": "新增同層卡片",
   "ui.card_menu_impact": "影響分析",
-  "ui.card_edge_add": "＋ 卡片片",
-  "ui.card_edge_add_label": "在此卡片下新增卡片片",
+  "ui.card_edge_add": "＋ 卡片",
+  "ui.card_edge_add_label": "在此卡片下新增卡片",
   "ui.card_tool_note": "筆記",
   "ui.card_tool_add_summary": "加摘要",
   "ui.card_tool_note_label": "筆記：在右側欄開啟（⌘／Ctrl 點＝新分頁）",
@@ -2064,11 +2064,11 @@ export const zhTW: Record<TranslationKey, string> = {
   "detail.description_open_questions": "還沒查證或資料不足、值得下一步研究的問題。",
   "detail.description_update_log": "只新增一行，寫這次更新了什麼。",
   "detail.description_core_conclusions_answer_first":
-    "第一句直接回答卡片的問題，再用 2–4 點理由支持；每點一句結論加一句理由。不放背景介紹。",
+    "第一句直接回答議題的問題，再用 2–4 點理由支持；每點一句結論加一句理由。不放背景介紹。",
   "detail.description_background_and_mechanism": "理解結論需要的概念、數據和運作方式；不重複核心結論，也不放不同看法。",
   "detail.description_disagreements_and_limits":
     "有爭議的地方、反例、適用條件，以及這次研究沒涵蓋的範圍；沒有爭議就只寫限制。",
-  "detail.description_open_questions_to_check": "還沒查證、值得開成子卡片的問題；每點寫成一個可以研究的問句。",
+  "detail.description_open_questions_to_check": "還沒查證、值得開成子議題的問題；每點寫成一個可以研究的問句。",
   "detail.description_sources_heading": "正文用註腳標出處；這段只放來源清單，來源清單會自動放在這段最後，不重述正文。",
   "ui.detail_template_standard": "標準",
   "ui.detail_template_textbook": "教科書",
@@ -2264,13 +2264,13 @@ export const zhTW: Record<TranslationKey, string> = {
   "research.normal": "一般研究：提供足以支持結論的主要證據、限制與待確認事項。",
   "research.deep": "深入研究：檢查來源間的一致與分歧，詳列重要證據、限制與待查問題。",
   "research.local":
-    "只使用本次提供的卡片與來源背景，不要搜尋網路或讀取其他檔案。若現有資料無法支持答案，明確寫出「現有資料不足」及缺少什麼，不得用模型記憶補成確定事實或編造來源。",
+    "只使用本次提供的議題與來源背景，不要搜尋網路或讀取其他檔案。若現有資料無法支持答案，明確寫出「現有資料不足」及缺少什麼，不得用模型記憶補成確定事實或編造來源。",
   "research.web":
     "需要外部事實時即可搜尋，搜尋次數與來源數沒有固定上限。只要合理的新搜尋仍可能解決會影響判斷的不確定性，就繼續查證；答案已有足夠支撐或後續搜尋的預期價值偏低時停止。明確列出仍未解的缺口。",
   "research.web_required":
-    "這次研究必須上網。卡片目前的 Detail 沒有來源，或寫著「尚未查證」時，要先搜尋才能停止，並引用查到的來源。不得以「本次未進行外部搜尋」之類的說明就結束；要嘛搜尋，要嘛明確說明無法連上網路。",
+    "這次研究必須上網。議題目前的 Detail 沒有來源，或寫著「尚未查證」時，要先搜尋才能停止，並引用查到的來源。不得以「本次未進行外部搜尋」之類的說明就結束；要嘛搜尋，要嘛明確說明無法連上網路。",
   "research.web_judgement":
-    "是否上網由你自己判斷。答案取決於會變動或具體的事實（數字、日期、價格、人名、產品、近期事件，或使用者說「最新」「今年」「今天」）時要搜尋；只有不隨時間變的概念，或純改寫、重新整理已給的文字，才可以不查。不確定就查。需要最新事實的卡片，不得以「本次未進行外部搜尋」之類的說明就結束：要嘛搜尋，要嘛明確說明無法連上網路。",
+    "是否上網由你自己判斷。答案取決於會變動或具體的事實（數字、日期、價格、人名、產品、近期事件，或使用者說「最新」「今年」「今天」）時要搜尋；只有不隨時間變的概念，或純改寫、重新整理已給的文字，才可以不查。不確定就查。需要最新事實的議題，不得以「本次未進行外部搜尋」之類的說明就結束：要嘛搜尋，要嘛明確說明無法連上網路。",
   "research.web_forced":
     "回答之前一定要先上網搜尋，即使你認為已經知道答案；使用查到的內容並引用來源。不得以「本次未進行外部搜尋」之類的說明就結束：要嘛搜尋，要嘛明確說明無法連上網路。",
   "research.light":
@@ -2435,7 +2435,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "log.codex_not_ready_0": "Codex App Server 尚未就緒：{0}",
   "note.kept_from_earlier_version": "舊版內容（改寫時未保留）",
   "note.no_conclusion_yet": "尚未形成結論",
-  "note.untitled_topic": "未命名心智圖",
+  "note.untitled_topic": "未命名主題",
   "note.source_unconfirmed_0": "來源待確認：{0}",
   "note.source_unverified": "（來源未驗證）",
   "note.external_source_0": "外部來源：{0}",
@@ -2467,7 +2467,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "error.copy_rollback_restore_failed": "復原複製失敗，且無法完整回復",
   "error.batch_copy_rollback_failed": "批次複製失敗，且無法完整復原",
   "note.copy_suffix": "副本",
-  "note.source_topic_label": "來源卡片：",
+  "note.source_topic_label": "來源議題：",
   "note.source_quote": "原文：「{0}」",
   "note.source_quote_open": "打開網頁",
   "note.source_quote_unread": "原文：沒有找到（網頁打不開，或不是一般網頁）",

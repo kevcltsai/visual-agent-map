@@ -22,7 +22,7 @@ In ### 核心結論, use one `> [!summary]` callout: 先講結論。
 ### 更新紀錄 gets only one new line summarizing this update; do not repeat the full answer.
 ### 更新紀錄: 一行摘要。
 
-Normal research: provide the main evidence, limitations, and open questions needed to support the conclusion. Use only the provided card and source context. Do not search the web or read other files. If the available evidence cannot support an answer, explicitly write "Insufficient information" and identify what is missing; do not present model memory or invented sources as verified facts.
+Normal research: provide the main evidence, limitations, and open questions needed to support the conclusion. Use only the provided topic and source context. Do not search the web or read other files. If the available evidence cannot support an answer, explicitly write "Insufficient information" and identify what is missing; do not present model memory or invented sources as verified facts.
 
 Do not search for new images; synthesis may reuse a relevant image already included in the provided source context.
 

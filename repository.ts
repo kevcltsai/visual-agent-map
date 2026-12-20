@@ -2353,7 +2353,7 @@ export class Repository {
       let mapRenamed = 0;
       for (const node of map.nodes) {
         const file = this.app.vault.getAbstractFileByPath(node.path);
-        if (!(file instanceof TFile) || !/^新的子議題(?: \d+)*$/.test(file.basename)) continue;
+        if (!(file instanceof TFile) || !/^新的子(?:議題|卡片)(?: \d+)*$/.test(file.basename)) continue;
         const note = await this.readNote(node.path);
         if (!note.title.trim() || safeName(note.title) === file.basename) continue;
         const oldPath = node.path;
@@ -2383,7 +2383,7 @@ export class Repository {
       }
     }
     for (const file of await this.markedFiles("agent-map-node")) {
-      if (failedPaths.has(file.path) || !/^新的子議題(?: \d+)*$/.test(file.basename)) continue;
+      if (failedPaths.has(file.path) || !/^新的子(?:議題|卡片)(?: \d+)*$/.test(file.basename)) continue;
       const note = await this.readNoteIfManaged(file);
       if (!note || !note.title.trim() || safeName(note.title) === file.basename) continue;
       const oldPath = file.path;

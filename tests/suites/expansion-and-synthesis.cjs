@@ -1129,11 +1129,11 @@ integrationTest('selection bar shows Research; starting leaves selection mode an
   const bar = (view = h.view) => { const root = element('workspace'); view.selectionBar.renderSelectionBar(root); return all(root); };
   const toolbar = () => { const root = element('content'); h.view.researchStatus.renderMultiResearchStatus(root); return all(root); };
   h.view.notes = new Map(h.nodes.map(n => [n.id, { title: n.id }]));
-  let items = bar(); const research = () => items.find(i => i.tag === 'button' && /^Research( 1 card)?$/.test(i.text));
+  let items = bar(); const research = () => items.find(i => i.tag === 'button' && /^Research( 1 topic)?$/.test(i.text));
   items = bar(); assert.equal(research(), undefined, 'no topic picked: no bar yet');
   h.view.selection.replaceMulti([h.nodes[0].id]); items = bar(); assert.equal(research().disabled, false); assert.equal(research().text, 'Research'); assert.equal(research().attrs['aria-label'], 'Research 1 card');
   assert.equal(toolbar().length, 1);
-  h.view.selection.selectsubcards([h.nodes[0].id]); // enters selection mode like the user's own pick
+  h.view.selection.selectSubtopics([h.nodes[0].id]); // enters selection mode like the user's own pick
   await h.view.multiResearch.startMultiResearch(h.request); await until(() => h.runs.length === 1);
   assert.equal(h.view.selection.state.multiSelectMode, false); assert.equal(h.view.selection.state.multiSelected.size, 0);
   h.view.selection.replaceMulti([h.nodes[1].id]); items = bar(); assert.equal(research().disabled, false, 'B09: stays focusable'); assert.equal(research().attrs['aria-disabled'], 'true');
@@ -1206,7 +1206,7 @@ integrationTest('multi research without a chosen model runs a workspace topic on
 integrationTest('multi research keeps selection mode when nothing starts', async () => {
   const h = await multiResearchHarness(['A']);
   h.plugin.running.add(h.nodes[0].path);
-  h.view.selection.selectsubcards([h.nodes[0].id]); // enters selection mode like the user's own pick
+  h.view.selection.selectSubtopics([h.nodes[0].id]); // enters selection mode like the user's own pick
   await h.view.multiResearch.startMultiResearch(h.request);
   assert.equal(h.view.selection.state.multiSelectMode, true); assert.equal(h.view.selection.state.multiSelected.size, 1);
 });
@@ -1818,7 +1818,7 @@ integrationTest('R1-L1 / counterexample 11: a topic tone that is gone is told on
   await h.run();
   assert.equal('toneText' in h.contexts.at(-1), false, 'academic rigor adds no tone text');
   assert.equal(h.notices.length, 1, h.notices.map(String).join('|'));
-  assert.match(String(h.notices[0]), /The writing voice "gone" was not found; this card now uses Professional\./);
+  assert.match(String(h.notices[0]), /The writing voice "gone" was not found; this topic now uses Professional\./);
   assert.deepEqual(require('../support-dom.cjs').findAll(h.notices[0], i => i.tag === 'button').map(b => b.text), ['Use another style']);
   const after = await h.app.vault.read(h.app.vault.getAbstractFileByPath(h.topic.path));
   assert.equal(after.includes('tone: "gone"') || after.includes('tone: gone'), true, 'the note keeps the tone');

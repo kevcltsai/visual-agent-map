@@ -1255,7 +1255,7 @@ export const en = {
   "ui.topic_chat_sources_note_map_0": "Sources: this card's note + {0} data sources",
   "ui.topic_chat_quick_scope_0": "Integrating the {0} direct subcards only.",
   "ui.topic_chat_other_ways": "Other ways to integrate",
-  "ui.parent_topic": "parent card",
+  "ui.parent_topic": "Parent card",
   "ui.no_parent_root_topic": "No parent (top-level card)",
   "ui.circular_links_are_not_allowed": "Circular links are not allowed.",
   "ui.outline_move_readonly": "This map is read-only right now, so nothing was moved.",
@@ -1350,7 +1350,7 @@ export const en = {
     "Folder name inside {0} where new maps are created. Changing it renames the existing folder, so its maps move with it. Settings closes while it runs, and Obsidian may ask about links for each map.",
   "ui.synced_0_subtopic_filenames_with_their_names": "Synced {0} subcard filenames with their names.",
   "ui.subtopic_filename_sync_failed_will_retry":
-    "subcard filename sync failed (the folder cannot be written). Other mind maps still open; it will be tried again at the next start.",
+    "Subcard filename sync failed (the folder cannot be written). Other mind maps still open; it will be tried again at the next start.",
   "ui.synced_0_topic_filenames": "Synced {0} card filenames.",
   "ui.topic_note_display_repaired": "Card note display repaired.",
   "ui.map_saved_but_reference_update_failed_0": "Map saved, but reference update failed: {0}",
@@ -1601,7 +1601,7 @@ export const en = {
   "ui.map_chat_guard_map_unparseable": "the edit would break the map file",
   "ui.map_chat_guard_topic_identity_changed": "the edit would change the card's identity fields",
   "ui.map_chat_guard_hypothesis_frontmatter_changed":
-    "the edit would change a card's type or hypothesis fields (card-kind, hypothesis-leaning or hypothesis-strength)",
+    "the edit would change a card's type or hypothesis fields (topic-kind, hypothesis-leaning or hypothesis-strength)",
   "ui.map_chat_guard_reserved_frontmatter": "the new file would use fields reserved by this plugin",
   "ui.map_chat_guard_identity_added": "this edit would add the card fields reserved by this plugin to a regular note",
   "ui.map_chat_guard_map_file": "the file is a map file; use the card actions instead",
@@ -2189,13 +2189,13 @@ export const en = {
   "detail.description_open_questions": "Questions not yet verified or lacking data that are worth researching next.",
   "detail.description_update_log": "Add only one line saying what this update changed.",
   "detail.description_core_conclusions_answer_first":
-    "The first sentence answers the card's question directly, then 2–4 reasons, each one sentence of conclusion plus one sentence of reason. No background here.",
+    "The first sentence answers the topic's question directly, then 2–4 reasons, each one sentence of conclusion plus one sentence of reason. No background here.",
   "detail.description_background_and_mechanism":
     "The concepts, data and workings needed to understand the conclusions; do not repeat the core conclusions or the disagreements.",
   "detail.description_disagreements_and_limits":
     "Where the evidence is contested, counterexamples, when the conclusions apply, and what this research did not cover; write only limits if nothing is contested.",
   "detail.description_open_questions_to_check":
-    "Questions not yet verified that are worth opening as subcards; write each as a question that can be researched.",
+    "Questions not yet verified that are worth opening as subtopics; write each as a question that can be researched.",
   "detail.description_sources_heading":
     "Mark sources with footnotes in the body; this section holds only the source list, which is added to the end of this section automatically, without restating the body.",
   "ui.detail_template_standard": "Standard",
@@ -2224,7 +2224,7 @@ export const en = {
   "ui.preview_sample_rules": "Rules of the map (sample).",
   "ui.preview_sample_detail": "The card's current note text (sample).",
   "ui.preview_sample_task": "Research this card: the task you typed goes here (sample).",
-  "ui.preview_sample_ancestors": "parent card > this card (sample).",
+  "ui.preview_sample_ancestors": "Parent card > this card (sample).",
   "ui.preview_sample_findings": "An earlier finding about this card (sample).",
   "ui.preview_sample_sources": "[S1] A source passage the research found (sample).",
   "ui.preview_prompt_title": "AI instructions preview",
@@ -2411,13 +2411,13 @@ export const en = {
   "research.deep":
     "Deep research: compare sources for agreement and disagreement, and detail key evidence, limitations, and open questions.",
   "research.local":
-    'Use only the provided card and source context. Do not search the web or read other files. If the available evidence cannot support an answer, explicitly write "Insufficient information" and identify what is missing; do not present model memory or invented sources as verified facts.',
+    'Use only the provided topic and source context. Do not search the web or read other files. If the available evidence cannot support an answer, explicitly write "Insufficient information" and identify what is missing; do not present model memory or invented sources as verified facts.',
   "research.web":
     "Search when external facts are needed. There is no fixed query or source count. Continue while a likely useful search can resolve a decision-relevant uncertainty; stop when the answer is sufficiently supported or further searches have low expected value. Identify unresolved gaps.",
   "research.web_required":
-    'This research must use the web. If the card\'s current Detail cites no source, or says it is not verified yet, search before you stop and cite what you found. Do not finish with a note such as "no external search was done": either search, or say plainly that the web could not be reached.',
+    'This research must use the web. If the topic\'s current Detail cites no source, or says it is not verified yet, search before you stop and cite what you found. Do not finish with a note such as "no external search was done": either search, or say plainly that the web could not be reached.',
   "research.web_judgement":
-    'Decide yourself whether to search the web. Search when the answer depends on facts that change or are specific (numbers, dates, prices, names, products, recent events, or the user says latest, this year or today). Skip the search only for timeless concepts or for pure rewriting or reorganising of the given text. When unsure, search. Do not finish with a note such as "no external search was done" for a card that needs current facts: search, or say plainly that the web could not be reached.',
+    'Decide yourself whether to search the web. Search when the answer depends on facts that change or are specific (numbers, dates, prices, names, products, recent events, or the user says latest, this year or today). Skip the search only for timeless concepts or for pure rewriting or reorganising of the given text. When unsure, search. Do not finish with a note such as "no external search was done" for a topic that needs current facts: search, or say plainly that the web could not be reached.',
   "research.web_forced":
     'Search the web before you answer, even if you think you already know the answer; use what you find and cite it. Do not finish with a note such as "no external search was done": either search, or say plainly that the web could not be reached.',
   "research.light":
@@ -2589,7 +2589,7 @@ export const en = {
   "log.codex_not_ready_0": "Codex App Server is not ready yet: {0}",
   "note.kept_from_earlier_version": "Earlier version (not kept in the rewrite)",
   "note.no_conclusion_yet": "No conclusion yet",
-  "note.untitled_topic": "Untitled mind map",
+  "note.untitled_topic": "Untitled topic",
   "note.source_unconfirmed_0": "Source to confirm: {0}",
   "note.source_unverified": "(source not verified)",
   "note.external_source_0": "External source: {0}",
@@ -2609,7 +2609,7 @@ export const en = {
   "note.cover_source_entry_0_1": "Picture “{0}” (cover): {1}",
   "log.ai_split_failed": "AI split failed",
   "log.integration_directions_failed": "Integration direction suggestions failed",
-  "log.child_integration_failed": "subcard integration failed",
+  "log.child_integration_failed": "Subcard integration failed",
   "log.ai_task_failed": "AI task failed",
   "log.stale_result_not_written": "The card changed; the stale AI result was not written.",
   "log.result_refused_not_written":
@@ -2623,7 +2623,7 @@ export const en = {
   "error.copy_rollback_restore_failed": "Undoing the copy failed and could not be fully restored",
   "error.batch_copy_rollback_failed": "Batch copy failed and could not be fully undone",
   "note.copy_suffix": "copy",
-  "note.source_topic_label": "Source card: ",
+  "note.source_topic_label": "Source topic: ",
   "note.source_quote": 'Original: "{0}"',
   "note.source_quote_open": "Open page",
   "note.source_quote_unread": "Original: not found (the page could not be opened, or is not a web page)",
@@ -2691,7 +2691,7 @@ export const en = {
   "share.viewer_topic_details": "Card details",
   "share.viewer_details_button": "Details",
   "share.viewer_expand_0": "Expand {0}",
-  "share.viewer_subtopics": "subcards",
+  "share.viewer_subtopics": "Subcards",
   "share.viewer_no_content": "This card has no notes in the shared file.",
   "share.viewer_image_omitted": "[image not included]",
   "share.viewer_image_source_0": "Source: {0}",
@@ -3184,7 +3184,7 @@ export const en = {
   "ui.map_chat_impact_empty": "Nothing is connected to this card, and no other card’s text mentions it.",
   "ui.map_chat_impact_missing": "This card is no longer on the map.",
   "ui.map_chat_impact_kind_relation": "Relation",
-  "ui.map_chat_impact_kind_descendant": "subcard",
+  "ui.map_chat_impact_kind_descendant": "Subcard",
   "ui.map_chat_impact_kind_reference": "Reference card",
   "ui.map_chat_impact_reference_card": "Reference card",
   "ui.map_chat_impact_guess_0": "Guess: the text mentions “{0}”",

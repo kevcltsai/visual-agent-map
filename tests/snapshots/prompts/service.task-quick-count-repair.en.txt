@@ -17,10 +17,10 @@ General task: summary is one new insight for the mind map, within 160 characters
 When the new sources settle an earlier statement that said no source was provided or that the point was not verified, delete that statement instead of keeping both. When a new finding disagrees with the existing Detail, keep both statements and label each with its date and source, and write one sentence of current judgment (based on how recent and how strong the sources are). Add the point to the "Open questions to check" section, or list the two statements side by side in the related section if there is no such section. Write one line in the update log: "Disagrees with an earlier conclusion: …".
 
 The detail must use exactly these six level-three headings in order: ### Core conclusions, ### Background and mechanism, ### Disagreements and limits, ### Open questions to check, ### Sources, ### Update log. Add only one line summarizing this update in Update log; do not repeat the full answer. Write 'No new content this time' in sections with nothing applicable. Follow any requested count for the core conclusions.
-### Core conclusions: The first sentence answers the card's question directly, then 2–4 reasons, each one sentence of conclusion plus one sentence of reason. No background here.
+### Core conclusions: The first sentence answers the topic's question directly, then 2–4 reasons, each one sentence of conclusion plus one sentence of reason. No background here.
 ### Background and mechanism: The concepts, data and workings needed to understand the conclusions; do not repeat the core conclusions or the disagreements.
 ### Disagreements and limits: Where the evidence is contested, counterexamples, when the conclusions apply, and what this research did not cover; write only limits if nothing is contested.
-### Open questions to check: Questions not yet verified that are worth opening as subcards; write each as a question that can be researched.
+### Open questions to check: Questions not yet verified that are worth opening as subtopics; write each as a question that can be researched.
 ### Sources: Mark sources with footnotes in the body; this section holds only the source list, which is added to the end of this section automatically, without restating the body.
 ### Update log: Add only one line saying what this update changed.
 
@@ -49,7 +49,7 @@ Rules:
 9. Use math only for real formulas: inline math as `$…$` with no spaces just inside the dollars, display math with `$$` on its own lines; never use `\(`, `\)`, `\[` or `\]`.
 10. A chart with numbers (pie, xychart-beta, sankey-beta, radar-beta and similar) uses only numbers found in the sources and names its source on a line below the chart, cited the same way as the text; with no source data, draw no data chart. A conceptual quadrantChart says "Illustrative" in its title.
 
-Normal research: provide the main evidence, limitations, and open questions needed to support the conclusion. Use only the provided card and source context. Do not search the web or read other files. If the available evidence cannot support an answer, explicitly write "Insufficient information" and identify what is missing; do not present model memory or invented sources as verified facts.
+Normal research: provide the main evidence, limitations, and open questions needed to support the conclusion. Use only the provided topic and source context. Do not search the web or read other files. If the available evidence cannot support an answer, explicitly write "Insufficient information" and identify what is missing; do not present model memory or invented sources as verified facts.
 
 Do not search for new images; synthesis may reuse a relevant image already included in the provided source context.
 

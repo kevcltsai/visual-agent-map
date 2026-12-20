@@ -62,7 +62,7 @@ test('FG20-02 safeName strips leading dots and trailing dots or spaces', () => {
   assert.equal(safeName('...second'), 'second');
   assert.equal(safeName('...brouillon.'), 'brouillon');
   assert.equal(safeName('.hidden'), 'hidden');
-  assert.equal(safeName('...'), 'Untitled mind map');
+  assert.equal(safeName('...'), 'Untitled topic');
   assert.equal(safeName('v1.2 notes'), 'v1.2 notes');
 });
 

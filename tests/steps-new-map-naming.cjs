@@ -10,7 +10,7 @@ test('21 names: first "Untitled mind map", then " 1", " 2" (gaps are reused, oth
   assert.equal(names.uniqueDefaultName('Untitled mind map', []), 'Untitled mind map');
   assert.equal(names.uniqueDefaultName('Untitled mind map', ['Untitled mind map']), 'Untitled mind map 1');
   assert.equal(names.uniqueDefaultName('未命名心智圖', ['未命名心智圖', '未命名心智圖 1', 'Other']), '未命名心智圖 2');
-  assert.equal(names.uniqueDefaultName('New card', ['New card', 'New card 2']), 'New card 1');
+  assert.equal(names.uniqueDefaultName('New topic', ['New topic', 'New topic 2']), 'New topic 1');
 });
 
 test('21 names: only a placeholder name (any interface language, optional number) counts as "never named"', () => {

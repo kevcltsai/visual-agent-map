@@ -194,7 +194,7 @@ test('P3 outline import: adding under a topic says how many topics were added an
   const outline = [{ index: 0, title: 'One', level: 1, parent: null, line: 1 }, { index: 1, title: 'Two', level: 1, parent: null, line: 2 }];
   await h.view.outlineImport.importOutline({ nodes: outline, source: null, shallowResearch: false, placement: { kind: 'under', parentId: parent.id } });
   const notices = takeNotices();
-  assert.ok(notices.includes('Added 2 topics to Under the selected card (Budget).'), `notices: ${JSON.stringify(notices)}`);
+  assert.ok(notices.includes('Added 2 cards to Under the selected card (Budget).'), `notices: ${JSON.stringify(notices)}`);
 });
 
 // The plain merge harness of tests/steps-merge-filename.cjs, reduced to what the done notice needs.

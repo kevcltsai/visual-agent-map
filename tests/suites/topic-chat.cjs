@@ -142,7 +142,7 @@ test('topic chat ⚙ popover: sources line from the host, the writable scope; no
   assert.equal(zhTW['ui.topic_chat_scope_text'], '目前卡片與其子樹');
   assert.equal(zhCN['ui.topic_chat_scope_text'], '目前卡片与其子树');
   assert.equal(t('ui.topic_chat_scope_text'), 'This card and its subtree');
-  assert.equal(zhTW['ui.topic_chat_title'], '議題探索');
+  assert.equal(zhTW['ui.topic_chat_title'], '卡片探索');
 });
 
 test('topic chat shows an AI answer to a question through the markdown whitelist and the question as plain text', () => {
@@ -238,7 +238,7 @@ test('topic chat ⚙ popover: Escape closes only the popover and returns to its 
   assert.equal(f.calls.close, 1);
 });
 
-test('topic chat composer: header with 議題探索 and the topic name; no web/quick sign (requirement change D-2026-12-02)', () => {
+test('topic chat composer: header with 卡片探索 and the topic name; no web/quick sign (requirement change D-2026-12-02)', () => {
   const f = fixture();
   assert.equal(findAll(f.win.el, i => hasClass(i, 'vam-topic-chat-web-label')).length, 0, 'no web/quick sign');
   assert.equal(find(f.win.el, i => hasClass(i, 'vam-topic-chat-title')).text, t('ui.topic_chat_title'));
@@ -257,7 +257,7 @@ test('topic chat ⚙ popover: no web search box, no mode toggle or menu, no lock
   assert.equal(findAll(menu, i => i.tag === 'hr').length, 0, 'no separator left after the web box');
 });
 
-test('topic chat ⚙ popover shows the real writable scope: this card and its subtree, for every kind', () => {
+test('topic chat ⚙ popover shows the real writable scope: this topic and its subtree, for every kind', () => {
   const f = fixture();
   assert.equal(f.scope().text, t('ui.topic_chat_scope_text'));
   assert.ok(f.scope().parent && hasClass(f.scope().parent, 'vam-topic-chat-settings-menu'), 'inside the ⚙ popover');
@@ -610,7 +610,7 @@ async function harness() {
 const outlineOf = markdown => ({ markdown, nodes: outlineApi.parseOutline(markdown).nodes });
 const waitFor = async predicate => { for (let i = 0; i < 800; i++) { if (predicate()) return; await new Promise(r => setTimeout(r, 5)); } throw new Error('condition not reached'); };
 const finished = h => waitFor(() => h.plugin.running.size === 0 && h.plugin.activeTasks.size === 0 && !h.entry('a').session.running);
-// subcards that count as researched, so a synthesis goes straight to the integration.
+// Subtopics that count as researched, so a synthesis goes straight to the integration.
 const researched = async h => { const load0 = h.view.mapWrite.hydrate; h.view.mapWrite.hydrate = async () => { await load0(); for (const note of h.view.notes.values()) note.status = 'completed'; }; await h.view.mapWrite.hydrate(); };
 const stubResearch = h => {
   const calls = [];

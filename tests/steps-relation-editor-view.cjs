@@ -290,7 +290,7 @@ test('10. add row: a kind with no legal target disables the search with the reas
   kind.value = 'contradicts'; kind.fire('change');
   const input = find(noneHost, i => i.tag === 'input' && i.attrs['aria-label'] === 'Other card');
   assert.equal(input.disabled, true);
-  assert.equal(input.attrs.placeholder, 'There is no topic this one can be linked to with “Contradicts”.');
+  assert.equal(input.attrs.placeholder, 'There is no card this one can be linked to with “Contradicts”.');
 
   const h = await real({ relations: SUPPORTS });
   const host = h.panel();

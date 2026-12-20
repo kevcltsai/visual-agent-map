@@ -599,7 +599,7 @@ test('P3: each row names the item (built-ins marked), says "Used in: ..." or tha
   assert.deepEqual(rowTexts(weekly).slice(0, 2), ['Used in: Hypothesis', `Mine · Gone · Standard format · ${'New on top'}`]);
   assert.match(rowTexts(weekly)[2], /^⚠ Line 3: /);
   const general = rowFor(root, 'General research');
-  assert.equal(rowTexts(general)[0], 'Used in: Topic');
+  assert.equal(rowTexts(general)[0], 'Used in: Card');
   assert.equal(rowTexts(rowFor(root, 'Textbook'))[0], 'No card type uses it now');
 });
 
@@ -1384,7 +1384,7 @@ test('P5a Delete asks first and lists where the style is used; Cancel changes no
   const text = dom.texts(windows[1].contentEl).join('\n');
   assert.match(windows[1].titleEl.text, /Weekly/);
   assert.match(text, /Hypothesis, Action/);
-  assert.match(text, /2 topics/);
+  assert.match(text, /2 cards/);
   dom.button(windows[1].modalEl, 'Cancel').click();
   await settle();
   assert.equal(snapshot(setup), before, 'Cancel changes nothing');

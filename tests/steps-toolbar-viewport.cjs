@@ -1150,7 +1150,7 @@ test('card tool rows: a full repaint keeps the several-selected class on the new
   assert.match(next, /this\.cardToolbar\.syncToolsVisibility\(\);/, 'the new viewport gets is-multi-selected before cards show');
 });
 
-// V3.3 B28 fix: the selected card's tool row must never sit over its own edge entries ("+ card", "✦ AI card"). Both are
+// V3.3 B28 fix: the selected card's tool row must never sit over its own edge entries ("+ Topic card", "✦ AI card"). Both are
 // counter-scaled below 100% (styles.css), so on screen the pills keep their 22px height, 4px off the card edge, and the
 // column (right/left: two pills, 8px gap) or row (up/down: 74px + 8px + 70px) is centred on the card's side.
 function edgePillRect(card, side, zoom) {
@@ -1194,7 +1194,7 @@ test('B28 fix: the view hands the selected card\'s own edge entries to the tool-
   const edge = { getBoundingClientRect: () => edgePillRect(rectOf(c2), 'right', view.map.viewport.zoom) };
   for (const node of nodes) view.mapCanvas.cardEls.set(node.id, { isConnected: true, getBoundingClientRect: () => rectOf(node), querySelector: selector => (selector === ':scope > .vam-node-tools' ? tools : node === c2 && selector === ':scope > .vam-card-edge' ? edge : null) });
   view.cardToolbar.alignCardTools(view.mapCanvas.cardEls.get('c2'));
-  assert.equal(classes.has('is-side-right'), false, 'the row is not put beside the card over the "+ card" entries');
+  assert.equal(classes.has('is-side-right'), false, 'the row is not put beside the card over the "+ Topic card" entries');
 });
 
 test('chooseCardToolsSpot: at 25% a selected 70x25 card keeps its centre free of the tool row, so the second click of a double-click hits the card', () => {

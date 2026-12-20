@@ -215,7 +215,7 @@ test('outline modal: preview, errors block creation, shallow option and single s
   assert.ok(h.find(modal.contentEl, item => /only one top-level heading/.test(item.text)));
   textarea.value = '# Trip\n## Food\n### Breakfast'; textarea.listeners.input();
   assert.equal(create.disabled, false);
-  assert.ok(h.find(modal.contentEl, item => item.text === '3 topics, 3 levels'));
+  assert.ok(h.find(modal.contentEl, item => item.text === '3 cards, 3 levels'));
   h.find(modal.contentEl, item => item.tag === 'input' && item.type === 'checkbox').checked = true;
   create.listeners.click(); create.listeners.click();
   assert.equal(requests.length, 1); assert.equal(create.disabled, true);
@@ -333,7 +333,7 @@ integrationTest('importOutline writes Reference Links (parent, children, map) in
   const byTitle = new Map(); for (const node of map.nodes) byTitle.set((await repo.readNote(node.path)).title, node);
   const a = await app.vault.read(app.vault.getAbstractFileByPath(byTitle.get('A').path));
   assert.match(a, /## Reference Links/);
-  assert.ok(a.includes(`parent card: [[${byTitle.get('R').path.replace(/\.md$/, '')}]]`), a);
+  assert.ok(a.includes(`Parent topic: [[${byTitle.get('R').path.replace(/\.md$/, '')}]]`), a);
   assert.ok(a.includes(`Child topics: [[${byTitle.get('B').path.replace(/\.md$/, '')}]]`), a);
 });
 
@@ -610,7 +610,7 @@ integrationTest('importOutline as a new tree: a new top-level topic in the open 
   assert.match(topNote.detail, /Imported from an outline \(\d{4}-\d\d-\d\d\): \[\[Inbox\/o\.md\]\]/);
   for (const item of fresh) assert.equal((await h.repo.readNote(item.path)).model, 'gpt-6-luna', 'tree uses the workspace model');
   const a = await h.app.vault.read(h.app.vault.getAbstractFileByPath(byTitle.get('A').path));
-  assert.ok(a.includes(`parent card: [[${top.path.replace(/\.md$/, '')}]]`), a);
+  assert.ok(a.includes(`Parent topic: [[${top.path.replace(/\.md$/, '')}]]`), a);
   assert.ok(a.includes(`Child topics: [[${byTitle.get('A1').path.replace(/\.md$/, '')}]]`), a);
   assert.equal(saved.title, 'Existing'); assert.equal(saved.detailTemplateId, undefined);
   assert.equal(h.researched.length, 0); assert.equal(h.notices.length, 1, 'only the done notice'); assert.match(h.notices[0], /^Added \d+ topics to /);
@@ -918,7 +918,7 @@ integrationTest('outline AI in the background: Review reopens the window with ev
   assert.equal(dom.find(modal.contentEl, i => i.type === 'checkbox' && dom.hasCls(i.parent ?? {}, 'vam-outline-check')).checked, true, 'shallow research is back');
   // requirement change D-2026-12-02: the AI mode is gone from the window.
   assert.equal(dom.findAll(modal.contentEl, i => i.tag === 'button' && i.attrs?.role === 'radio').length, 0, 'no AI-mode switch in the window');
-  assert.ok(dom.find(modal.contentEl, i => i.text === '3 topics, 3 levels'), 'previewed like pasted text');
+  assert.ok(dom.find(modal.contentEl, i => i.text === '3 cards, 3 levels'), 'previewed like pasted text');
 });
 integrationTest('outline AI in the background: a failure is a Notice plus a failed status entry; Review reopens with the inputs and the reason', async () => {
   const h = await draftHarness();

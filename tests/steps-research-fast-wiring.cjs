@@ -369,7 +369,7 @@ test('the look-up also reads the text under the card, the points on its pictures
   await h.repo.updateNote(h.kids[0].path, { newFindings: 'OLD-FINDING' });
   await h.start(); await h.finished();
   const scope = title => h.looks.find(item => item.title === title).request.scope;
-  assert.match(scope('Kid1'), /Q Kid1[\s\S]*\n\nUser-written text under this card[^\n]*:\n- USER-TEXT\n\nPoints the user marked[^\n]*:\n- ANCHOR\n\nOlder findings[^\n]*:\nOLD-FINDING$/);
+  assert.match(scope('Kid1'), /Q Kid1[\s\S]*\n\nUser-written text under this topic[^\n]*:\n- USER-TEXT\n\nPoints the user marked[^\n]*:\n- ANCHOR\n\nOlder findings[^\n]*:\nOLD-FINDING$/);
   assert.doesNotMatch(scope('Kid2'), /User-written|Points the user|Older findings/);
 });
 

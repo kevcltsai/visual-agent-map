@@ -75,7 +75,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.analysis_build_no_topics": "这张思维导图没有卡片，无法建立问题树。",
   "ui.analysis_build_scope_gone": "范围卡片已不在这张图中，请重新选择范围。",
   "ui.analysis_review_heading": "确认大纲",
-  "ui.analysis_review_hint": "会建立一张新图，每一行是一张卡片片。可以直接改字、增删。",
+  "ui.analysis_review_hint": "会建立一张新图，每一行是一张卡片。可以直接改字、增删。",
   "ui.analysis_review_keys_hint":
     "在某一行按 Enter 新增同层，Tab／Shift+Tab 调整层级，Alt+上／下移动顺序，Cmd／Ctrl+Z 撤销。",
   "ui.analysis_review_row_0": "卡片标题，第 {0} 层",
@@ -132,7 +132,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.analysis_review_rebuild_confirm": "再按一次重新生成",
   "ui.analysis_review_rebuild_confirm_hint": "大纲已修改，重新生成会丢掉修改。5 秒内再按一次确认。",
   "ui.analysis_new_map_title_label": "新图标题",
-  "ui.analysis_review_hint_here": "会在这张图新增一棵问题树，每一行是一张卡片片。可以直接改字、增删。",
+  "ui.analysis_review_hint_here": "会在这张图新增一棵问题树，每一行是一张卡片。可以直接改字、增删。",
   "ui.analysis_review_late_here_0": "问题树已在你关闭窗口之后加入这张图：{0}",
   "error.plain_analysis_context": "问题树没有完成",
   "ui.command_import_outline": "导入大纲",
@@ -1108,8 +1108,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.no_preview_content_yet": "尚未加入预览内容",
   "ui.card_menu_add_sibling": "添加同层卡片",
   "ui.card_menu_impact": "影响分析",
-  "ui.card_edge_add": "＋ 卡片片",
-  "ui.card_edge_add_label": "在此卡片下添加卡片片",
+  "ui.card_edge_add": "＋ 卡片",
+  "ui.card_edge_add_label": "在此卡片下添加卡片",
   "ui.card_tool_note": "笔记",
   "ui.card_tool_add_summary": "加摘要",
   "ui.card_tool_note_label": "笔记：在右侧栏打开（⌘／Ctrl 点＝新标签页）",
@@ -2063,11 +2063,11 @@ export const zhCN: Record<TranslationKey, string> = {
   "detail.description_open_questions": "还没查证或数据不足、值得下一步研究的问题。",
   "detail.description_update_log": "只添加一行，写这次更新了什么。",
   "detail.description_core_conclusions_answer_first":
-    "第一句直接回答卡片的问题，再用 2–4 点理由支持；每点一句结论加一句理由。不放背景介绍。",
+    "第一句直接回答议题的问题，再用 2–4 点理由支持；每点一句结论加一句理由。不放背景介绍。",
   "detail.description_background_and_mechanism": "理解结论需要的概念、数据和运作方式；不重复核心结论，也不放不同看法。",
   "detail.description_disagreements_and_limits":
     "有争议的地方、反例、适用条件，以及这次研究没涵盖的范围；没有争议就只写限制。",
-  "detail.description_open_questions_to_check": "还没查证、值得开成子卡片的问题；每点写成一个可以研究的问句。",
+  "detail.description_open_questions_to_check": "还没查证、值得开成子议题的问题；每点写成一个可以研究的问句。",
   "detail.description_sources_heading": "正文用脚注标出处；这段只放来源列表，来源列表会自动放在这段最后，不重述正文。",
   "ui.detail_template_standard": "标准",
   "ui.detail_template_textbook": "教科书",
@@ -2264,13 +2264,13 @@ export const zhCN: Record<TranslationKey, string> = {
   "research.normal": "一般研究：提供足以支持结论的主要证据、限制与待确认事项。",
   "research.deep": "深入研究：检查来源间的一致与分歧，详列重要证据、限制与待查问题。",
   "research.local":
-    "只使用本次提供的卡片与来源背景，不要搜索网络或读取其他文件。若现有数据无法支持答案，明确写出“现有数据不足”及缺少什么，不得用模型记忆补成确定事实或编造来源。",
+    "只使用本次提供的议题与来源背景，不要搜索网络或读取其他文件。若现有数据无法支持答案，明确写出“现有数据不足”及缺少什么，不得用模型记忆补成确定事实或编造来源。",
   "research.web":
     "需要外部事实时即可搜索，搜索次数与来源数没有固定上限。只要合理的新搜索仍可能解决会影响判断的不确定性，就继续查证；答案已有足够支撑或后续搜索的预期价值偏低时停止。明确列出仍未解的缺口。",
   "research.web_required":
-    "这次研究必须联网。卡片目前的 Detail 没有来源，或写着“尚未查证”时，要先搜索才能停止，并引用查到的来源。不得以“本次未进行外部搜索”之类的说明就结束；要么搜索，要么明确说明无法连上网络。",
+    "这次研究必须联网。议题目前的 Detail 没有来源，或写着“尚未查证”时，要先搜索才能停止，并引用查到的来源。不得以“本次未进行外部搜索”之类的说明就结束；要么搜索，要么明确说明无法连上网络。",
   "research.web_judgement":
-    "是否联网由你自己判断。答案取决于会变动或具体的事实（数字、日期、价格、人名、产品、近期事件，或用户说“最新”“今年”“今天”）时要搜索；只有不随时间变的概念，或纯改写、重新整理已给的文字，才可以不查。不确定就查。需要最新事实的卡片，不得以“本次未进行外部搜索”之类的说明就结束：要么搜索，要么明确说明无法连上网络。",
+    "是否联网由你自己判断。答案取决于会变动或具体的事实（数字、日期、价格、人名、产品、近期事件，或用户说“最新”“今年”“今天”）时要搜索；只有不随时间变的概念，或纯改写、重新整理已给的文字，才可以不查。不确定就查。需要最新事实的议题，不得以“本次未进行外部搜索”之类的说明就结束：要么搜索，要么明确说明无法连上网络。",
   "research.web_forced":
     "回答之前一定要先联网搜索，即使你认为已经知道答案；使用查到的内容并引用来源。不得以“本次未进行外部搜索”之类的说明就结束：要么搜索，要么明确说明无法连上网络。",
   "research.light":
@@ -2435,7 +2435,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "log.codex_not_ready_0": "Codex App Server 尚未就绪：{0}",
   "note.kept_from_earlier_version": "旧版内容（改写时未保留）",
   "note.no_conclusion_yet": "尚未形成结论",
-  "note.untitled_topic": "未命名心智图",
+  "note.untitled_topic": "未命名主题",
   "note.source_unconfirmed_0": "来源待确认：{0}",
   "note.source_unverified": "（来源未验证）",
   "note.external_source_0": "外部来源：{0}",
@@ -2467,7 +2467,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "error.copy_rollback_restore_failed": "复原复制失败，且无法完整回复",
   "error.batch_copy_rollback_failed": "批量复制失败，且无法完整恢复",
   "note.copy_suffix": "副本",
-  "note.source_topic_label": "来源卡片：",
+  "note.source_topic_label": "来源议题：",
   "note.source_quote": "原文：“{0}”",
   "note.source_quote_open": "打开网页",
   "note.source_quote_unread": "原文：没有找到（网页打不开，或不是一般网页）",

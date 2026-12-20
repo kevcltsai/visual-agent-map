@@ -122,7 +122,7 @@ test('outline import: Generate hides the window once AI starts; the result comes
   assert.equal(byLabel(reopened.ai, 'Preset instructions').value, 'Unsaved wording', 'the unsaved preset text is restored');
   assert.equal(find(reopened.modal.contentEl, i => i.type === 'checkbox' && hasCls(i.parent ?? {}, 'vam-outline-check')).checked, true, 'shallow research is restored');
   assert.equal(reopened.textarea().value, '# Sleep\n## Stages\n### REM');
-  assert.ok(find(reopened.modal.contentEl, i => i.text === '3 topics, 3 levels'), 'previewed like pasted text');
+  assert.ok(find(reopened.modal.contentEl, i => i.text === '3 cards, 3 levels'), 'previewed like pasted text');
   assert.equal(reopened.status(), '3 headings filled in below. Edit them before adding.');
   assert.deepEqual(reopened.created, [], 'reopening writes nothing');
   // The user edits the result before adding it.

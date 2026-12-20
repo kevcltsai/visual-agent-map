@@ -505,7 +505,7 @@ test('21: the card "+" and the toolbar "+ Topic" open a type list (six types and
   assert.equal(menu.shown, true); assert.equal(menu.selected, 0, 'Enter takes the first row');
   assert.equal(menu.items.length, 7, 'six types, then the text block');
   assert.ok(!menu.items.some(i => i.title === 'AI card'));
-  assert.equal(menu.items[0].title, 'Topic'); assert.equal(menu.items.at(-1).title, 'Add text');
+  assert.equal(menu.items[0].title, 'Card'); assert.equal(menu.items.at(-1).title, 'Add text');
   assert.equal(h.modals.filter(m => m.constructor.name === 'NameModal').length, 0);
   assert.equal(h.map().nodes.length, 4, 'nothing is made before a pick');
   menu.items[0].run(); await until(() => h.map().nodes.length === 5); await tick();
@@ -567,7 +567,7 @@ test('F21: Mod+Enter, Shift+Enter, the type list and the card "+" all leave the 
     assertAllSelected(h, entry + ' after a second focus');
     // Once the user types, a re-focus keeps the caret at the end instead of selecting again.
     const field = nameField(h, freshCard(h).id);
-    field.value = 'New card!'; field.handlers.get('input')({});
+    field.value = 'New topic!'; field.handlers.get('input')({});
     h.view.cardTextEdit.focusInlineName(); await tick();
     const typed = nameField(h, freshCard(h).id);
     assert.deepEqual([typed.selectionStart, typed.selectionEnd], [10, 10], entry + ': after typing the caret stays at the end');

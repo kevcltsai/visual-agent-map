@@ -355,3 +355,23 @@ test('rename rebase preserves a concurrent Map.md title and coordinate edit insi
   assert.equal(after.title, 'Owner edit');
   assert.equal(after.nodes[1].x, 987);
 });
+
+test('P31: renaming an unrelated picture keeps the undo steps; a picture the map places clears them', async () => {
+  const h = harness();
+  const mapPath = await h.map('Pictures', 1);
+  const folder = folderOf(mapPath);
+  await h.app.vault.createBinary('Elsewhere/free.png', 'PNG');
+  await h.app.vault.createBinary(`${folder}/placed.png`, 'PNG');
+  const doc = await h.repo.readMap(mapPath);
+  doc.canvasItems = [{ id: 'i1', kind: 'image', path: `${folder}/placed.png`, x: 0, y: 0, w: 1, h: 1 }];
+  await h.repo.saveMap(mapPath, doc);
+  const view = await h.open(mapPath);
+  view.history.push({ label: 'earlier', undo: async () => {}, redo: async () => {} });
+  await h.app.fileManager.renameFile(h.files.get('Elsewhere/free.png'), 'Elsewhere/free2.png');
+  await settle(h.plugin);
+  assert.equal(view.history.canUndo, true, 'an attachment no map uses leaves the steps alone');
+  await h.app.fileManager.renameFile(h.files.get(`${folder}/placed.png`), `${folder}/placed2.png`);
+  await settle(h.plugin);
+  assert.equal(view.history.canUndo, false, 'a picture on this map moved outside VAM clears the steps, as a note does');
+  assert.equal(view.map.canvasItems[0].path, `${folder}/placed2.png`);
+});

@@ -173,11 +173,14 @@ export class MapSync {
   renamed(pairs: readonly RenamePair[], outside: boolean): void {
     if (!this.map) return;
     const rebase = chainRebase(pairs);
-    rebaseMapNotePaths(this.map, rebase);
+    const changed = rebaseMapNotePaths(this.map, rebase);
     // A reply's staged cards live on this.map; the map they started from follows the same moves, or a card another tab
     // parked in Unassigned/ meanwhile looks changed by the reply when the batch is written.
     if (this.session.staging?.base) rebaseMapNotePaths(this.session.staging.base, rebase);
-    if (outside) this.history.clear();
+    // A picture or other file that is not a note (counted for the stale-link repair, P31) clears the undo steps only when
+    // this map places it: renaming an unrelated attachment keeps them.
+    const notes = pairs.some(([from, to]) => /\.md$/i.test(from) || /\.md$/i.test(to));
+    if (outside && (notes || changed)) this.history.clear();
   }
   deleted(file: TFile): void {
     if (file.path === this.path) {

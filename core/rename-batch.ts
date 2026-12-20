@@ -47,3 +47,16 @@ export function mentionsOldPath(list: unknown, pairs: readonly RenamePair[]): bo
 export function touchedPaths(pairs: readonly RenamePair[]): string[] {
   return [...new Set(pairs.flat())];
 }
+
+/**
+ * A move that counts for VAM whatever the metadata cache says (P31): a file that is not a note (a picture a card embeds
+ * or a map places; its cache entry is `null` or `{}` depending on whether the plugin loaded with Obsidian or later, and a
+ * picture left out of the batch is missing from the moves the stale-link repair recognises), or one in a map folder.
+ */
+export function alwaysFollowedMove(
+  extension: string,
+  paths: readonly string[],
+  mapFolders: readonly string[]
+): boolean {
+  return extension !== "md" || paths.some(path => mapFolders.some(folder => path.startsWith(`${folder}/`)));
+}

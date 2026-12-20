@@ -106,6 +106,8 @@ export interface ShareSource {
   refTitles?: ReadonlyMap<string, string | null>;
   /** Vault path of the map file (only used to build the leak scan's forbidden strings; never written out). */
   mapPath: string;
+  /** Set when the source was cut down to one tree (core/share-trees.ts): the whole map and notes, for card embeds and the leak scan. */
+  whole?: { map: MapDocument; notes: ReadonlyMap<string, Note> };
 }
 /** The two layouts of an illustrated book's share: the mind-map file or the ebook file. */
 export type ShareLayout = "map" | "ebook";
@@ -713,11 +715,13 @@ export class ShareExporter {
       // A card's own note gives only what the card shows (its detail, never Prompt, Rules or the summary block); any
       // other VAM note in the map's folder (unassigned, archived) shows its title only.
       const mapFolder = this.source.mapPath.split("/").slice(0, -1).join("/");
-      const card = this.source.map.nodes.find(node => node.path === file.path);
+      // Cards of every tree count, also when the file carries one tree only: another tree's card gives only what a card gives.
+      const cards = this.source.whole ?? this.source;
+      const card = cards.map.nodes.find(node => node.path === file.path);
       if (!card && mapFolder && file.path.startsWith(`${mapFolder}/`)) continue;
       let text: string;
       try {
-        text = card ? shareNoteMarkdown(this.source.notes.get(card.id)) : await this.app.vault.cachedRead(file);
+        text = card ? shareNoteMarkdown(cards.notes.get(card.id)) : await this.app.vault.cachedRead(file);
       } catch (error) {
         // Deleted or locked meanwhile: its title only, as for a missing note; the rest of the file is still built.
         console.error("VAM: an embedded note could not be read for sharing", error);
@@ -1246,8 +1250,9 @@ export class ShareExporter {
           externalPaths: externalForbiddenPaths(loadExternalSources(this.app, this.source.map.id)),
           internalFolders: this.config.internalFolders
         },
-        this.source.map,
-        [...this.source.notes.values()]
+        // Every tree's note paths and models, also when the file carries one tree only.
+        (this.source.whole ?? this.source).map,
+        [...(this.source.whole ?? this.source).notes.values()]
       );
     }
     return this.forbidden;

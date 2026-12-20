@@ -104,6 +104,8 @@ export interface TreeSource<M, N> {
   covers?: ReadonlyMap<string, string>;
   coverLooks?: ReadonlyMap<string, unknown>;
   ringHeights?: ReadonlyMap<string, number>;
+  /** The whole map and notes a restricted source was cut from (see restrictSourceToTree). */
+  whole?: { map: unknown; notes: ReadonlyMap<string, unknown> };
 }
 
 const onlyIds = <V>(map: ReadonlyMap<string, V> | undefined, ids: ReadonlySet<string>): Map<string, V> | undefined =>
@@ -111,7 +113,8 @@ const onlyIds = <V>(map: ReadonlyMap<string, V> | undefined, ids: ReadonlySet<st
 
 /**
  * A copy of the share source holding only the tree under `rootId`: its cards and notes, the links between them, and the canvas items
- * that belong to it. The run record (`bookPipeline` and the other books' records) stays only for a book tree; for any other tree the
+ * that belong to it. `whole` keeps the uncut map and notes: an embed of another tree's card is still known as a card (it gives only
+ * what a card gives, never the raw note), and the leak scan still blocks every tree's note paths and model names. The run record (`bookPipeline` and the other books' records) stays only for a book tree; for any other tree the
  * file is an ordinary mind map. The input is not changed.
  */
 export function restrictSourceToTree<S extends TreeSource<object, unknown>>(source: S, rootId: string): S {
@@ -137,7 +140,8 @@ export function restrictSourceToTree<S extends TreeSource<object, unknown>>(sour
   const out = {
     ...source,
     map,
-    notes: onlyIds(source.notes, ids) ?? new Map()
+    notes: onlyIds(source.notes, ids) ?? new Map(),
+    whole: source.whole ?? { map: source.map, notes: source.notes }
   } as unknown as Record<string, unknown>;
   for (const key of ["covers", "coverLooks", "ringHeights"] as const) {
     const kept = onlyIds(source[key], ids);

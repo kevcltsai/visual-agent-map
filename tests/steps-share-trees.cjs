@@ -94,3 +94,34 @@ test('without the root note, the run counts only when it works on this tree; oth
   assert.equal(trees.bookTreeKind({ bookPipeline: run('figures') }, ids), 'figures');
   assert.equal(trees.bookTreeKind({ bookPipeline: run('figures') }, trees.treeCardIds(full.map.nodes, 'k')), 'unknown', 'a run of the other tree says nothing about this one');
 });
+
+test('a card of another tree embedded in the shared tree is still a card: only its detail, never its raw note', async () => {
+  // The book's chapter lives outside the map's folder, as cards may: a raw read would carry its Prompt and frontmatter.
+  const notes = new Map(NOTES);
+  notes.set('b1', note('Chapter one', { bookRole: 'chapter', detail: 'CARD-DETAIL' }));
+  const files = { 'Notes/b1.md': { path: 'Notes/b1.md', extension: 'md', basename: 'b1', text: '---\nprompt: SECRET-PROMPT\n---\nRAW-NOTE-BODY' } };
+  const reads = [];
+  const app = {
+    vault: { adapter: new FileSystemAdapter(), getName: () => 'V', cachedRead: async file => { reads.push(file.path); return file.text; } },
+    metadataCache: { getFirstLinkpathDest: ref => files[`Notes/${ref}.md`] ?? null }
+  };
+  const knowledge = trees.restrictSourceToTree({ ...source(), notes }, 'k');
+  const exporter = new exporterModule.ShareExporter(app, knowledge, { vamVersion: '1', language: 'en' });
+  const embeds = await exporter.readEmbeds('![[b1]]', 'Notes/k1.md', 'k1', 0);
+  assert.equal(embeds.get('b1'), 'CARD-DETAIL');
+  assert.deepEqual(reads, [], "the other tree's card is never read from the vault");
+});
+
+test('the leak scan of one shared tree still blocks the note paths and model names of every other tree', () => {
+  const notes = new Map(NOTES);
+  notes.set('b1', note('Chapter one', { bookRole: 'chapter', model: 'secret-model-x' }));
+  const knowledge = trees.restrictSourceToTree({ ...source(), notes }, 'k');
+  const values = new exporterModule.ShareExporter({ vault: { adapter: new FileSystemAdapter(), getName: () => 'V' } }, knowledge, { vamVersion: '1', language: 'en' })
+    .forbiddenStrings()
+    .map(item => item.value);
+  for (const value of ['Notes/b1.md', 'Notes/b2.md', 'secret-model-x', 'Notes/k1.md']) assert.ok(values.includes(value), value);
+  const leaking = { ...knowledge, notes: new Map([...knowledge.notes, ['k1', note('Beans', { summary: 'see Notes/b1.md' })]]) };
+  const result = share(leaking, 'map');
+  assert.ok(result.leakCategories.includes('note-path'), "a path of the other tree in the shared text blocks the file");
+  assert.equal(result.html, undefined);
+});

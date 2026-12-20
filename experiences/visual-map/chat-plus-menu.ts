@@ -2,6 +2,7 @@ import { setIcon } from "obsidian";
 import { t } from "../../i18n";
 import { type MapChatChip, clip, baseName } from "./map-chat-types";
 import { menuKey } from "./chat-head-menu";
+import { fitPopover } from "./popover-fit";
 
 /** What the ＋ menu needs from the panel. */
 export interface ChatPlusMenuHost {
@@ -123,6 +124,7 @@ export class ChatPlusMenu {
     this.plusOpen = true;
     this.plusMenuEl.hidden = false;
     this.plusEl.setAttr("aria-expanded", "true");
+    fitPopover(this.plusMenuEl);
     const doc = this.host.ownerDocument();
     const outside = (event: Event): void => {
       const target = event.target as Node | null;

@@ -1,6 +1,7 @@
 import { setIcon } from "obsidian";
 import { t } from "../../i18n";
 import { MapChatRunSettings } from "./map-chat-run-settings";
+import { fitPopover } from "./popover-fit";
 
 /** What the execution settings popover needs from the panel. */
 export interface ChatSettingsMenuHost {
@@ -77,6 +78,7 @@ export class ChatSettingsMenu {
     this.settingsMenuEl.hidden = false;
     this.settingsEl.setAttr("aria-expanded", "true");
     this.host.runSettings.renderSwitches(); // the setting can change in the settings tab while the panel stays open
+    fitPopover(this.settingsMenuEl);
     const doc = this.host.ownerDocument();
     const outside = (event: Event): void => {
       const target = event.target as Node | null;

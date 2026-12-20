@@ -801,6 +801,8 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-map-chat-plus:focus-visible, .vam-map-chat-plus-item:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
 .vam-map-chat-plus-menu { position: absolute; left: 6px; bottom: 38px; z-index: var(--layer-popover); box-sizing: border-box; display: flex; flex-direction: column; min-width: 200px; max-width: calc(100% - 12px); max-height: min(60vh, 24em); overflow-y: auto; padding: 4px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); cursor: default; }
 .vam-map-chat-plus-menu[hidden] { display: none; }
+/* fitPopover: where there is more room under the message box than above it, the menus open below it. */
+.vam-map-chat-plus-menu.is-below, .vam-map-chat-settings-menu.is-below, .vam-model-menu.is-below { top: calc(100% + 4px); bottom: auto; }
 .vam-map-chat-plus-menu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--background-modifier-border); }
 .vam-map-chat-plus-label { padding: 4px 8px 2px; color: var(--text-faint); font-size: var(--font-ui-smaller); }
 .vam-map-chat-composer button.vam-map-chat-plus-item { display: flex; flex-direction: column; align-items: flex-start; gap: 0; width: 100%; height: auto; padding: 4px 8px; border: 0; border-radius: var(--radius-s); background: transparent; box-shadow: none; color: var(--text-normal); text-align: start; white-space: normal; cursor: pointer; }
@@ -991,7 +993,8 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 /* Opening screen: one raised surface in the middle of the empty canvas. */
 .vam-chat-hero-slot { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; overflow: auto; pointer-events: none; }
 .vam-map-chat.is-hero { width: min(560px, 100%); max-height: 100%; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-l); box-shadow: var(--shadow-s); pointer-events: auto; animation: vam-chat-hero-in 240ms cubic-bezier(0.16, 1, 0.3, 1); }
-.vam-map-chat.is-hero .vam-map-chat-body { gap: 12px; padding: 16px 20px 20px; }
+/* The opening card is as tall as its message box: a scrolling body would cut off the menus that open above the box (B1). */
+.vam-map-chat.is-hero .vam-map-chat-body { gap: 12px; padding: 16px 20px 20px; overflow: visible; }
 .vam-map-chat.is-hero .vam-map-chat-log { display: none; }
 .vam-map-chat.is-hero .vam-map-chat-composer { padding-bottom: 36px; }
 .vam-map-chat.is-hero .vam-map-chat-input { padding: 10px 12px 4px; }

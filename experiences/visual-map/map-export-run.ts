@@ -398,7 +398,8 @@ export async function collectExportScene(
     if (relation) {
       // A relation line as the screen draws it: its own width and pattern (the inner line of a derived-from pair is the canvas
       // colour, so the pair shows as two rails), and its arrowhead drawn out because the SVG whitelist has no markers.
-      const dash = style.strokeDasharray;
+      // The screen reports a pattern with units ("8px, 4px"); the SVG gets the plain numbers.
+      const dash = typeof style.strokeDasharray === "string" ? style.strokeDasharray.replace(/px/g, "") : "";
       const width = parseFloat(style.strokeWidth);
       target.push({
         d,

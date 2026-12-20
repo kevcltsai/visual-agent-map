@@ -458,16 +458,17 @@ test('map export run: relation lines keep their width, dash and arrowhead; the i
     line('vam-relation vam-relation-derives_from', { strokeWidth: '4.5px' }, { marker: true }),
     line('vam-relation-gap', { stroke: '#ffffff', strokeWidth: '1.5px' }),
     line('vam-relation vam-relation-prerequisite', { strokeWidth: '1.75px', strokeDasharray: '10px, 4px' }),
-    line('vam-relation vam-relation-contradicts', { strokeWidth: '1.75px', strokeDasharray: '8 4' }, { marker: true })
+    line('vam-relation vam-relation-contradicts', { strokeWidth: '1.75px', strokeDasharray: '8px, 4px' }, { marker: true })
   ];
   const got = await run.collectExportScene(source({ edges: () => edges }), () => true);
   const list = plain(got.scene.edges);
   assert.deepEqual(list.slice(0, 3).map(e => [e.stroke ?? null, e.width ?? null, e.fill ?? null]), [['#444444', 4.5, null], ['#ffffff', 1.5, null], ['#444444', 1.75, null]], 'the rail, then the thin canvas-colour line over it');
   assert.equal(list.find(e => e.fill).d, 'M 100 0 L 90 5 L 90 -5 Z');
   assert.ok(list.findIndex(e => e.fill) > list.findIndex(e => e.stroke === '#ffffff'), 'the arrowhead is drawn after the thin line');
-  assert.ok(list.some(e => e.dash === '8 4'), 'the dash is kept');
+  assert.ok(list.some(e => e.dash === '8, 4'), 'the dash is kept, units taken off');
+  assert.ok(list.some(e => e.dash === '10, 4'), 'a dash with units is kept too');
   assert.ok(list.some(e => e.width === 2 && e.d === 'M 87 5 L 87 -5'), 'a contradicts line has the bar behind its arrowhead');
   const svg = load('experiences/visual-map/map-export.ts').buildMapSvg(got.scene);
-  assert.ok(svg.includes('stroke-width="4.5"') && svg.includes('stroke-dasharray="8 4"') && svg.includes('fill="#444444" stroke="none"'));
+  assert.ok(svg.includes('stroke-width="4.5"') && svg.includes('stroke-dasharray="8, 4"') && svg.includes('fill="#444444" stroke="none"'));
   assert.ok(!svg.includes('url('));
 });

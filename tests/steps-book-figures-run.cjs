@@ -1417,7 +1417,7 @@ test('draft resume: a hand edit made while the run was stopped is never overwrit
 });
 
 test('draft record: kept only for the run and the revision it was made under; an unreadable one is dropped on read (the chapter is then written again)', () => {
-  const { recordDraft, draftFor, clearDraft } = S.load('core/book-pipeline/machine.ts');
+  const { recordDraft, draftFor, clearDraft } = S.load('core/book-pipeline/draft.ts');
   const base = { runId: 'r1', revisions: { a: 2 }, revision: 5 };
   const token = { runId: 'r1', kind: 'write', nodeId: 'a', revision: 2, stopEpoch: 0 };
   const saved = recordDraft(base, token, { fingerprint: '0123456789abcdef', stage: 'authored' });

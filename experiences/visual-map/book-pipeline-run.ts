@@ -38,7 +38,6 @@ import {
   unsafeBody
 } from "../../core/book-pipeline/body-safety";
 import { formatPipelineLog } from "../../core/book-pipeline/log";
-import { dedupeFigures } from "../../core/book-pipeline/refind-slot";
 import { composeOpenIssuesNote } from "../../core/book-pipeline/open-issues";
 import {
   PipelineStore,
@@ -86,13 +85,12 @@ import {
   backToPlan,
   stopRun,
   failRun,
-  clearDraft,
-  draftFor,
-  recordDraft,
   type PipelineAction,
   type StepToken
 } from "../../core/book-pipeline/machine";
-import { hashText } from "../../core/book-pipeline/text";
+import { clearDraft } from "../../core/book-pipeline/draft";
+import { draftResume } from "./book-draft-resume";
+import { atlasOrderAgain, carriedDetail } from "./book-authored-tidy";
 import {
   MAX_STEP_ATTEMPTS,
   attemptsOf,
@@ -109,17 +107,12 @@ import {
 } from "../../core/book-pipeline/model";
 import { findNotes } from "../../core/book-pipeline/book-notes";
 import {
-  appendResearchNote,
-  carryWorkLog,
   neutralizeDetail,
   quoteAll,
-  hidePipelineLog,
   extractProofRecords,
-  carryImageSection,
   dropPlaceholderSections,
   removeBookPlanCallout,
   normalizeWorkRecords,
-  workLogLines,
   chapterBody,
   detailBlockOf,
   dropProcessNotes,
@@ -160,7 +153,7 @@ import {
 } from "../../core/book-pipeline/length-plan";
 import type { MapDocument } from "../../map-model";
 import type { NotePatch } from "../../repository";
-import { markerPlaceLines, type ImageSlot, type SlotDiagram } from "../../core/book-pipeline/image-slots";
+import { type ImageSlot } from "../../core/book-pipeline/image-slots";
 import { untilAborted } from "../../core/abort";
 import {
   avoidSourcesInstruction,
@@ -431,9 +424,6 @@ import { ProofStep } from "./proof-step";
 const STEP_OF = { card_plan: "plan", card_write: "write", card_proof: "proof" } as const;
 const ACTION_OF = { plan: "card_plan", write: "card_write", proof: "card_proof" } as const;
 const isHttps = (url: string): boolean => /^https:\/\//i.test(url);
-/** What a saved draft record is checked against: the card's Prompt and its Detail block as saved (see BookDraft). */
-const draftFingerprint = (raw: string, prompt: string): string =>
-  hashText(`${prompt}\n\u0000\n${detailBlockOf(raw) ?? ""}`);
 
 export { LOOKS_PER_CHAPTER, PROBE_PARALLEL, PROBE_PER_CHAPTER };
 export { BookPipelineRunError };
@@ -2781,47 +2771,11 @@ export class BookPipelineRuns {
       if ("outcome" in made) return made.outcome;
       atlas = made.atlas;
     } else drive.pictures.claims.releaseReservation(nodeId);
-    // A write cut off after the author's draft was saved (a stop, a map change, the budget) goes on from where it got to: the author is not
-    // asked again while the card's Prompt and Detail are still exactly what this step wrote (a hand edit, or a plan changed meanwhile, means
-    // a fresh write under the usual rules). A redo, a source swap, the owner's rerun and an atlas chapter (its pictures are arranged anew) always write.
-    const draft =
-      !expanding && !atlas && !drive.avoid.has(nodeId) && drive.rerun?.nodeId !== nodeId
-        ? draftFor(drive.store.state, token)
-        : undefined;
-    const resumed = draft && draft.fingerprint === draftFingerprint(card.raw, card.prompt) ? draft : undefined;
-    // Saves where this step got to, from the card as it is now (each stage after a program write of this step).
-    const saveDraft = async (
-      stage: "authored" | "composed" | "filled",
-      figures?: Map<number, SlotDiagram>
-    ): Promise<void> => {
-      const now = await this.ports.readCard(info.path);
-      const fingerprint = draftFingerprint(now.raw, now.prompt);
-      const listed = figures
-        ? [...figures].map(([slot, figure]) => ({
-            slot,
-            title: figure.title,
-            mermaid: figure.mermaid,
-            ...(figure.fence ? { fence: figure.fence } : {})
-          }))
-        : undefined;
-      await drive.store.commit(state =>
-        recordDraft(state, token, { fingerprint, stage, ...(listed ? { figures: listed } : {}) })
-      );
-    };
-    if (resumed)
-      this.ports.log(
-        formatPipelineLog({
-          event: "draft_resumed",
-          runId: token.runId,
-          card: nodeId,
-          step: "write",
-          attempt: pictureStep.attempt,
-          result: resumed.stage,
-          ms: 0
-        })
-      );
+    // A write cut off after its draft was saved goes on from there (see draftResume); a redo, an expansion and an atlas chapter write afresh.
+    const draft = draftResume(this.ports, drive, token, card, info.path, expanding || !!atlas, pictureStep.attempt);
+    const resumed = draft.resumed;
     // A chapter whose pictures are already in (a resumed, filled draft) needs no search.
-    if (!expanding && !atlas && slots && this.ports.findImages && resumed?.stage !== "filled")
+    if (!expanding && !atlas && slots && this.ports.findImages && !draft.filled)
       drive.pictures.startSearch(nodeId, info.path, slots);
     const leafKind = leafKindOf(drive, nodeId);
     // A figure book's author, its length check and its in-place redo hold the whole ceiling (a chapter that kept draft sections is a complete draft); only the compose step holds the share.
@@ -3090,40 +3044,15 @@ export class BookPipelineRuns {
     if (!path) return { kind: "failed", reason: "card_removed" };
     if (!resumed) {
       let written = await this.ports.readCard(path);
-      // An atlas chapter's markers must stand in the arranged order: a wrong order is asked again (the reservation stays); on the last try it is kept and logged, and the proof shows the notice.
-      if (atlas && !atlas.plain) {
-        // Where each picture will stand (a marker inside a paragraph puts its picture after that paragraph; pictures of one paragraph go in slot order).
-        const lines = [...markerPlaceLines(written.detail, atlas.slots)].sort((a, b) => a[0] - b[0]).map(one => one[1]);
-        if (lines.some((at, i) => i > 0 && at < lines[i - 1])) {
-          const tries = attemptsOf(drive.store.state, nodeId).write;
-          this.ports.log(
-            formatPipelineLog({
-              event: "atlas_order",
-              runId: token.runId,
-              card: nodeId,
-              step: "write",
-              attempt: tries,
-              result: tries < MAX_STEP_ATTEMPTS ? "again" : "accepted",
-              ms: 0
-            })
-          );
-          if (tries < MAX_STEP_ATTEMPTS) return { kind: "failed", reason: "atlas_order" };
-        }
-      }
-      // A rewrite that replaced the whole Detail drops the work records and the picture section: the card's earlier log lines, its latest proof record
-      // (its lines are in `knownLines` by construction) and its `### 圖像` section come back; the next proof replaces the record.
-      // The write-back's own log section (or an older Research notes section) is turned into the hidden callout first, the card's first write in the new form.
-      // Only the card's own earlier content (never what the author wrote this time) is turned into the hidden form.
-      const earlier = normalizeWorkRecords(card.detail);
-      let carried = carryWorkLog(
-        earlier,
-        hidePipelineLog(written.detail, new Set(workLogLines(earlier)), drive.backupPaths.get(nodeId))
-      );
-      for (const record of extractProofRecords(earlier).slice(-1)) carried = appendResearchNote(carried, record).text;
-      // #12: an old Prompt (no picture plan) keeps the card's picture section; a card with a plan gets its pictures from the slots.
-      if (slots === undefined) carried = carryImageSection(card.detail, carried);
-      // The author's rewrites and the fix/expand passes can leave one picture more than once; each address stays once.
-      carried = dedupeFigures(carried).detail;
+      // An atlas chapter's markers out of the arranged order are asked again (see atlasOrderAgain).
+      if (
+        atlas &&
+        !atlas.plain &&
+        atlasOrderAgain(line => this.ports.log(line), drive, token.runId, nodeId, written.detail, atlas)
+      )
+        return { kind: "failed", reason: "atlas_order" };
+      // The card's earlier work records and picture section come back after a whole-Detail rewrite (see carriedDetail).
+      const carried = carriedDetail(card.detail, written.detail, slots !== undefined, drive.backupPaths.get(nodeId));
       if (carried !== written.detail) {
         const outcome = await this.ports.updateNoteGuarded(
           path,
@@ -3154,26 +3083,12 @@ export class BookPipelineRuns {
         });
         if (outcome === "discarded") return { kind: "failed", reason: "discarded" };
       }
-      if (!expanding) await saveDraft("authored");
+      if (!expanding) await draft.save("authored");
     }
     // A figure book: the researched draft becomes blocks of one figure and a short text (program-checked), before the fill.
-    let composedFigures: Map<number, SlotDiagram> | undefined =
-      resumed && resumed.stage !== "authored" && resumed.figures
-        ? new Map(
-            resumed.figures.map(figure => [
-              figure.slot,
-              {
-                title: figure.title,
-                mermaid: figure.mermaid,
-                composed: true as const,
-                ...(figure.fence ? { fence: figure.fence } : {})
-              }
-            ])
-          )
-        : undefined;
+    let composedFigures = draft.figures();
     if (
-      resumed?.stage !== "composed" &&
-      resumed?.stage !== "filled" &&
+      !draft.composed &&
       !expanding &&
       leafKind === "figures" &&
       slots?.length &&
@@ -3196,7 +3111,7 @@ export class BookPipelineRuns {
       if ("outcome" in composed) return composed.outcome;
       composedFigures = composed.drawn;
       // A compose that did not run (no figures map) wrote nothing: the draft record stays as it was.
-      if (composedFigures) await saveDraft("composed", composedFigures);
+      if (composedFigures) await draft.save("composed", composedFigures);
     }
     // The author is done: the picture work (search, probes, cover download) runs under its own cap and frees this write's pool place.
     if (!expanding && slots) {
@@ -3209,23 +3124,22 @@ export class BookPipelineRuns {
     drive.sub.set(nodeId, { step: "images", startedAt: Date.parse(this.ports.now()) });
     this.ports.progressed?.(drive.mapPath);
     // An expansion keeps the chapter's pictures and their record: no new search, only a stray marker line goes.
-    const filled =
-      resumed?.stage === "filled"
-        ? undefined
-        : expanding || !slots
-          ? await drive.pictures.settleStrayMarkers(path, authorize)
-          : await drive.pictures.fill(
-              pictureStep,
-              nodeId,
-              path,
-              atlas ? atlas.slots : slots,
-              authorize,
-              leafKindOf(drive, nodeId) === "figures",
-              atlas,
-              composedFigures
-            );
+    const filled = draft.filled
+      ? undefined
+      : expanding || !slots
+        ? await drive.pictures.settleStrayMarkers(path, authorize)
+        : await drive.pictures.fill(
+            pictureStep,
+            nodeId,
+            path,
+            atlas ? atlas.slots : slots,
+            authorize,
+            leafKindOf(drive, nodeId) === "figures",
+            atlas,
+            composedFigures
+          );
     if (filled) return filled;
-    if (!expanding && resumed?.stage !== "filled") await saveDraft("filled");
+    if (!expanding && !draft.filled) await draft.save("filled");
     drive.imagesDone.add(nodeId);
     return {
       kind: "ok",

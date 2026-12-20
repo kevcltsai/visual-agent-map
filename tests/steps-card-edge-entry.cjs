@@ -1,4 +1,4 @@
-// V3.3 A6: the selected card's edge entry "+ Topic card" (show/hide matrix, one card per click, blank new name cancels). Real view + repository; DOM stand-in from support-dom.cjs.
+// V3.3 A6: the selected card's edge entry "+ card" (show/hide matrix, one card per click, blank new name cancels). Real view + repository; DOM stand-in from support-dom.cjs.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load, core, fixture, DEFAULT_SETTINGS, obsidian, withExpansionCoordinator, until } = require('./support.cjs');
@@ -178,7 +178,7 @@ test('the edge container sits on the side the children grow toward (layout direc
   assert.ok(edgeOf(h, 'leaf').classes.has('is-edge-right'), 'non-axis layouts fall back to right');
 });
 
-test('the edge container holds only "+ Topic card"; the empty canvas only "+ Add first card" (no AI card entry)', async () => {
+test('the edge container holds only "+ card"; the empty canvas only "+ Add first card" (no AI card entry)', async () => {
   const h = await harness();
   assert.deepEqual(edgeOf(h, 'leaf').children.map(c => [...c.classes].find(x => /^vam-card-edge-(add|ai)$/.test(x))), ['vam-card-edge-add']);
   h.view.map.nodes = [];

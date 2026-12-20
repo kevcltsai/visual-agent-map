@@ -214,7 +214,7 @@ test('D-3: up is the mirror image of down: same x, bottom edges aligned per leve
     }
 });
 
-test('D-4: down and up at three spacings never overlap, including converging joins, collapsed topics and new branches/trees', () => {
+test('D-4: down and up at three spacings never overlap, including converging joins, collapsed cards and new branches/trees', () => {
   for (const [name, [nodes, heightOf]] of Object.entries(fixtures()))
     for (const direction of ['down', 'up'])
       for (const spacing of SPACINGS) {

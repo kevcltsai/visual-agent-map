@@ -451,7 +451,7 @@ integrationTest('synthesis content is explicit for one, three and four children,
     assert.notEqual((await repo.readNote(parent.path)).summary, 'Draft');
   }
 });
-integrationTest('multi-select synthesis honors content choice and leaves unselected topics and extra Markdown unchanged', async () => {
+integrationTest('multi-select synthesis honors content choice and leaves unselected cards and extra Markdown unchanged', async () => {
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   for (const choice of [undefined, 'full', 'summary']) {
     const { repo, app, contents } = fixture(), a = await topicNote(repo, 'Selected A', 'model-a'), b = await topicNote(repo, 'Selected B', 'model-a'), excluded = await topicNote(repo, 'Not selected', 'model-a');
@@ -1387,7 +1387,7 @@ integrationTest('a research after an import that failed for a card ends in a Not
   const ended = () => h.notices.filter(text => /^Quick research finished with failures/.test(text));
   await h.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true, placement: { kind: 'tree' } });
   await until(() => h.contexts.length === 2 && ended().length);
-  assert.deepEqual(plain(ended()), ['Quick research finished with failures: 2 cards, 1 done, 1 failed. Failed: Two. Only the subtopics were researched; "Root" was not part of it.']);
+  assert.deepEqual(plain(ended()), ['Quick research finished with failures: 2 cards, 1 done, 1 failed. Failed: Two. Only the subcards were researched; "Root" was not part of it.']);
   h.notices.length = 0; h.contexts.length = 0;
   await h.view.outlineImport.importOutline({ nodes: nodes.slice(0, 2), source: null, shallowResearch: true, placement: { kind: 'tree' } });
   await until(() => h.contexts.length === 1 && !h.plugin.running.size);
@@ -1818,7 +1818,7 @@ integrationTest('R1-L1 / counterexample 11: a topic tone that is gone is told on
   await h.run();
   assert.equal('toneText' in h.contexts.at(-1), false, 'academic rigor adds no tone text');
   assert.equal(h.notices.length, 1, h.notices.map(String).join('|'));
-  assert.match(String(h.notices[0]), /The writing voice "gone" was not found; this topic now uses Professional\./);
+  assert.match(String(h.notices[0]), /The writing voice "gone" was not found; this card now uses Professional\./);
   assert.deepEqual(require('../support-dom.cjs').findAll(h.notices[0], i => i.tag === 'button').map(b => b.text), ['Use another style']);
   const after = await h.app.vault.read(h.app.vault.getAbstractFileByPath(h.topic.path));
   assert.equal(after.includes('tone: "gone"') || after.includes('tone: gone'), true, 'the note keeps the tone');

@@ -1472,7 +1472,7 @@ integrationTest('map chat: expand with an outline that has nothing below the roo
   h.notices.length = 0;
   await apply(h, [{ kind: 'run_map_action', action: 'expand', nodeIds: [leaf.id], title: '', goal: '', direction: '' }]);
   await withTimeout(until(() => h.plugin.running.size === 0 && h.notices.length > 0), 4000);
-  assert.equal((await h.saved()).length, before); assert.match(h.notices.at(-1), /does not recommend splitting this topic further/i);
+  assert.equal((await h.saved()).length, before); assert.match(h.notices.at(-1), /does not recommend splitting this card further/i);
   const gate = deferred(); let signal;
   h.plugin.outlineGeneration = { generate: async (_r, s2) => { signal = s2; await gate.promise; return { markdown: '# Body\n## X', nodes: outlineApi.parseOutline('# Body\n## X').nodes }; } };
   await apply(h, [{ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a], title: '', goal: '', direction: '' }]);
@@ -3128,7 +3128,7 @@ integrationTest('B1 plan: 16 actions wait for Apply; until then the map, the not
   assert.equal(planCard(h).length, 1, 'the plan card is in the conversation'); assert.equal(chat.pendingPlan().state, 'pending');
   assert.equal(chat.isBusy, false); assert.equal(h.control.mutates, 0, 'no write was queued'); assert.equal(vaultState(h), before, 'the vault is byte for byte as it was');
   assert.match(visibleText(planCard(h)[0]), /Add or create \(16\)/); openDetails(h.view.chat.logEl); assert.match(visibleText(planCard(h)[0]), /16 actions/); assert.match(visibleText(planCard(h)[0]), /No extra AI calls/);
-  assert.equal(findAll(planCard(h)[0], i => i.tag === 'li' && /Add subtopic/.test(visibleText(i))).length, 16, 'every action is listed');
+  assert.equal(findAll(planCard(h)[0], i => i.tag === 'li' && /Add subcard/.test(visibleText(i))).length, 16, 'every action is listed');
   assert.equal(planButton(h, 'apply').attrs.type, 'button'); assert.equal(planButton(h, 'cancel').attrs.type, 'button');
   planButton(h, 'apply').click(); await until(() => chat.pendingPlan() === null && !h.view.mapChatConversation.applying);
   assert.equal(children(h, h.ids.root).length, 18); assert.notEqual(vaultState(h), before);
@@ -3777,8 +3777,8 @@ test('Book entry 13: a reply that waits on its plan card offers the book only on
 test('Upgrade offers: research the program held shows its button although the reply wrote nothing', () => {
   const sent = []; const f = heroFixture({ sendUpgrade: text => sent.push(text) }); const c = f.panel;
   const choices = () => findAll(c.logEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-choice'));
-  c.begin('held'); c.finish('Research has not started.', []); c.attachUpgrades([{ label: 'Research these cards', message: 'Research these topics: A' }], true);
-  assert.equal(choices().length, 1); choices()[0].click(); assert.deepEqual(sent, ['Research these topics: A']);
+  c.begin('held'); c.finish('Research has not started.', []); c.attachUpgrades([{ label: 'Research these cards', message: 'Research these cards: A' }], true);
+  assert.equal(choices().length, 1); choices()[0].click(); assert.deepEqual(sent, ['Research these cards: A']);
 });
 test('Upgrade offers: a reply that wrote cards shows its offers as buttons; a click sends that offer\'s message, nothing before', () => {
   const sent = []; const f = heroFixture({ sendUpgrade: text => sent.push(text) }); const c = f.panel;
@@ -3833,7 +3833,7 @@ integrationTest('UX B10: "Create an empty mind map" clears the draft typed on th
   h.type('half a question for the AI'); chat.emptyMapEl.click(); await tick();
   assert.equal(chat.isHero, false); assert.equal(chat.draft, '', 'no stale draft waits in the side window');
   const box = element('div'); h.view.emptyMap.fillEmptyMap(box);
-  assert.match(visibleText(box), /This mind map has no topics yet\./); assert.doesNotMatch(visibleText(box), /＋ Topic|\+ Topic/, 'no pointer to the removed toolbar button');
+  assert.match(visibleText(box), /This mind map has no cards yet\./); assert.doesNotMatch(visibleText(box), /＋ Topic|\+ Topic/, 'no pointer to the removed toolbar button');
   const addButtons = findAll(box, i => i.tag === 'button');
   assert.deepEqual(addButtons.map(b => b.text), ['+ Add first card'], 'the empty canvas has the one "Add first topic" button');
   const opened = []; h.view.cardMenu.openAddMenu = (event, parent) => opened.push([event, parent]);
@@ -4193,7 +4193,7 @@ integrationTest('B1 fix 3: while a plan is applied the window says so and offers
   const lines = chat.transcript().at(-1).lines; assert.equal(lines.filter(l => l.status === 'done').length, 2, JSON.stringify(lines.slice(0, 4)));
   assert.ok(lines.some(l => l.status === 'skipped' && /you stopped it/.test(l.text)), JSON.stringify(lines.slice(-3)));
   assert.equal(chat.stopEl.hidden, true); assert.equal(chat.sendEl.hidden, false); assert.equal(chat.statusEl.text, '');
-  assert.equal(h.view.map.nodes.length, 4 + lines.filter(l => l.status === 'done' && /Add subtopic/.test(l.text)).length, 'what was done is kept');
+  assert.equal(h.view.map.nodes.length, 4 + lines.filter(l => l.status === 'done' && /Add subcard/.test(l.text)).length, 'what was done is kept');
 });
 
 test('B1 fix 5: a new message, and a pick in any list, end every list of maps shown so far', () => {
@@ -4694,7 +4694,7 @@ integrationTest('E2-tx: another tab removes the parent the staged cards hang on;
   assert.equal(saved.nodes.length, 3, `no new card: ${saved.nodes.length}`);
   eq([...h.files.keys()].filter(p => !before.has(p) && !trashed.has(p) && p.startsWith('Agent Workspace/Topics/map-a/') && !p.includes('/Chats/')), [], 'no new note file is left');
 });
-// P2.2-b: the user removes the batch's target parent on THIS tab (Delete + "only this topic", through the write queue) while the reply is in flight.
+// P2.2-b: the user removes the batch's target parent on THIS tab (Delete + "only this card", through the write queue) while the reply is in flight.
 for (const when of ['before the first card is staged', 'after the 4th card is staged', 'after the 8th card is staged']) integrationTest(`E2-tx P2.2-b: the user removes the target parent on this tab ${when}; the batch writes no card under it and leaves no note`, async () => {
   const h = await harness({ realRender: true, viaSync: true }); await h.view.mapWrite.hydrate();
   const trashed = new Set(); const trash = h.app.fileManager.trashFile; h.app.fileManager.trashFile = async item => { trashed.add(item.path); return trash(item); };
@@ -4926,7 +4926,7 @@ integrationTest('B2 research with images: when the batch ends, topics that got n
     return { h, added: chat.transcript().at(-1).lines.slice(count).map(l => [l.status, l.text]) };
   };
   const { h, added } = await run(true, { a: '\n![Cave](https://upload.wikimedia.org/a.jpg)\n' });
-  eq(added, [['skipped', `No images found for 1 topic(s) (「${h.node('b').title}」); the research text was written.`]], 'only the succeeded topic without an image; the failed one is told by the batch box');
+  eq(added, [['skipped', `No images found for 1 card(s) (「${h.node('b').title}」); the research text was written.`]], 'only the succeeded topic without an image; the failed one is told by the batch box');
   eq((await run(true, { a: '\n![[cave.png]]\n', b: '\n![x](https://e.org/b.png)\n' })).added, [], 'every succeeded topic has an image');
   eq((await run(false, {})).added, [], 'no images asked');
 });
@@ -5354,7 +5354,7 @@ integrationTest('R1-10 find_images: one action per card (what the model sends) i
   const lines = await apply(h, keys.map(k => findAct(h, k, { direction: `espresso ${titles[k]}` }))); chat.finish('Looking.', lines);
   eq(lines.map(l => l.status), ['done', 'done', 'done', 'done'], 'one line per action for the caller'); eq(resultTexts(h), [], 'while searching, the block shows the progress and the result row is not drawn a second time'); assert.match(find(h.view.chat.logEl, i => hasClass(i, 'vam-map-chat-images-progress')).text, /0 of 4/, 'the block keeps its progress');
   gate.resolve(); await waitImages(h); await tick();
-  eq(resultTexts(h), ['Pictures put into 4 topic(s) (label(claude:sonnet))']); assert.equal(chat.transcript().at(-1).lines.length, 1, 'the saved turn has one line');
+  eq(resultTexts(h), ['Pictures put into 4 card(s) (label(claude:sonnet))']); assert.equal(chat.transcript().at(-1).lines.length, 1, 'the saved turn has one line');
   assert.equal(findAll(h.view.chat.logEl, i => hasClass(i, 'vam-map-chat-images')).length, 1, 'one result block'); assert.equal(imageRows(h).length, 4);
 });
 integrationTest('B3 results stay under the reply that asked for them when the next message is sent', async () => {
@@ -5508,7 +5508,7 @@ integrationTest('B3 find_images: the reader hears the result once, when the last
 const resultTexts = h => (openDetails(h.view.chat.logEl), findAll(h.view.chat.logEl, i => hasClass(i, 'vam-map-chat-line')).map(i => i.text));
 integrationTest('B3-polish P1-2: the result line starts as "Looking for pictures" and ends as the blocks end (placed / none / failed / stopped), never "Pictures put into 1" for a failure, on screen and in the saved turn', async () => {
   const cases = [
-    ['ready', async h => { h.control.search = async () => imageItems(3); }, /^Pictures put into 1 topic\(s\) \(label\(claude:sonnet\)\)$/, 'done'],
+    ['ready', async h => { h.control.search = async () => imageItems(3); }, /^Pictures put into 1 card\(s\) \(label\(claude:sonnet\)\)$/, 'done'],
     ['empty', async h => { h.control.probe = async () => []; }, /^Pictures put into 0 topic\(s\), 1 not found \(label\(claude:sonnet\)\)$/, 'skipped'],
     ['failed', async h => { h.control.search = async () => { throw new Error('quota used up'); }; }, /^Pictures put into 0 topic\(s\), 1 not found \(label\(claude:sonnet\)\)$/, 'failed']
   ];
@@ -5542,7 +5542,7 @@ integrationTest('B3-polish P1-2: writing the line back moves no focus and the re
   input.focus(); input.fire('compositionstart'); input.value = 'ni hao';
   gate.resolve(); await withTimeout(until(() => lastImages(h).state === 'ready'));
   assert.equal(h.page.doc.activeElement, input); assert.equal(chat.isComposing, true); assert.equal(input.value, 'ni hao'); // before View details is pressed: pressing it would move the focus itself
-  eq(resultTexts(h), ['Pictures put into 1 topic(s) (label(claude:sonnet))']);
+  eq(resultTexts(h), ['Pictures put into 1 card(s) (label(claude:sonnet))']);
   assert.equal(chat.liveEl.text.match(/Put pictures into 1 topic\(s\)/g).length, 1); assert.doesNotMatch(chat.liveEl.text, /Pictures put into/);
 });
 integrationTest('B3-polish P1-2: save as a note writes the final line, not a made-up success for a failed search', async () => {
@@ -6120,7 +6120,7 @@ integrationTest('MS-03: result rows end with the current model label, whatever a
   assert.match(label('find_images', { ids: [h.ids.a], fields: { direction: 'x' } }), /^Start looking for pictures for “Body” \(label\(claude:sonnet\)\)$/, 'the picture search model');
   assert.match(label('synthesize', { ids: [h.ids.a, h.ids.b] }), / \(label\(claude:opus\)\)$/);
   assert.match(label('synthesize', { ids: [h.ids.a] }), / \(label\(claude:opus\)\)$/);
-  assert.equal(label('merge', { ids: [h.ids.a, h.ids.b], fields: { title: 'Both' } }), 'Merge the selected topics into “Both”', 'merge is MS-05');
+  assert.equal(label('merge', { ids: [h.ids.a, h.ids.b], fields: { title: 'Both' } }), 'Merge the selected cards into “Both”', 'merge is MS-05');
 });
 
 integrationTest('MS-03: the result line a chat research shows carries the model label', async () => {
@@ -6138,7 +6138,7 @@ integrationTest('MS-03: every picture-search line (looking, placed, none, failed
   const block = lastImages(h); assert.equal(block.modelLabel, 'label(claude:sonnet)');
   const { settledLine } = load('experiences/visual-map/map-chat.ts', { obsidian });
   gate.resolve(); await withTimeout(until(() => block.state === 'ready'));
-  assert.match(settledLine({ status: 'done', text: '', imageGroup: [block] }).text, /^Pictures put into 1 topic\(s\) \(label\(claude:sonnet\)\)$/);
+  assert.match(settledLine({ status: 'done', text: '', imageGroup: [block] }).text, /^Pictures put into 1 card\(s\) \(label\(claude:sonnet\)\)$/);
   for (const state of ['empty', 'failed'])
     assert.match(settledLine({ status: 'done', text: '', imageGroup: [{ ...block, state, reason: 'why', items: [] }] }).text, /^Pictures put into 0 topic\(s\), 1 not found \(label\(claude:sonnet\)\)$/, state);
   assert.match(settledLine({ status: 'done', text: '', imageGroup: [block, { ...block, modelLabel: 'label(claude:haiku)', state: 'empty', items: [] }] }).text, /\(label\(claude:sonnet\), label\(claude:haiku\)\)$|\(label\(claude:sonnet\)\/label\(claude:haiku\)\)$|label\(claude:sonnet\).*label\(claude:haiku\)/, 'two models are both named');
@@ -6159,7 +6159,7 @@ integrationTest('MS-03: the saved transcript writes the same picture line text a
   h.control.search = async () => imageItems(2);
   const lines = await apply(h, [findAct(h, 'a')]); await waitImages(h);
   h.view.chat.finish('Looking.', lines);
-  assert.equal(h.view.chat.transcript().at(-1).lines[0].text, 'Pictures put into 1 topic(s) (label(claude:sonnet))');
+  assert.equal(h.view.chat.transcript().at(-1).lines[0].text, 'Pictures put into 1 card(s) (label(claude:sonnet))');
   assert.equal(resultTexts(h)[0], h.view.chat.transcript().at(-1).lines[0].text, 'the same text on screen and in the saved turn');
 });
 
@@ -6313,22 +6313,22 @@ integrationTest('bug bash #31: the plan card lists an add_child without a parent
   ], rejected: [] });
   h.type('many'); await h.view.chatControl.sendMapChat(); openDetails(h.view.chat.logEl);
   const lines = findAll(planCard(h)[0], i => i.tag === 'li').map(i => i.text);
-  assert.ok(lines.includes('Add root topic “Rootling”'), JSON.stringify(lines));
-  assert.ok(lines.includes('Add root topic “Nullroot”'), JSON.stringify(lines));
-  assert.ok(lines.includes('Add subtopic “Child 0”'), JSON.stringify(lines));
-  assert.ok(!lines.some(line => line.startsWith('Add subtopic “Rootling')), 'a root topic is not called a subtopic');
+  assert.ok(lines.includes('Add top-level card “Rootling”'), JSON.stringify(lines));
+  assert.ok(lines.includes('Add top-level card “Nullroot”'), JSON.stringify(lines));
+  assert.ok(lines.includes('Add subcard “Child 0”'), JSON.stringify(lines));
+  assert.ok(!lines.some(line => line.startsWith('Add subcard “Rootling')), 'a root topic is not called a subtopic');
 });
 integrationTest('bug bash #31: a chat add_child without a parent is labelled as a root topic; with a parent it stays a subtopic', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
   const add = parentId => ({ kind: 'add_child', title: 'T', summary: '', ...(parentId === undefined ? {} : { parentId }) });
-  for (const empty of [undefined, null, '']) assert.equal(h.view.chatReplyLater.chatActionLabel(add(empty)), 'Add root topic “T”', `parentId=${String(empty)}`);
-  assert.equal(h.view.chatReplyLater.chatActionLabel(add(h.ids.a)), 'Add subtopic “T”');
+  for (const empty of [undefined, null, '']) assert.equal(h.view.chatReplyLater.chatActionLabel(add(empty)), 'Add top-level card “T”', `parentId=${String(empty)}`);
+  assert.equal(h.view.chatReplyLater.chatActionLabel(add(h.ids.a)), 'Add subcard “T”');
 });
 integrationTest('final question: the plan row of an add_child or set_topic_kind that carries a brief shows the whole brief, and one without does not change', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
   const brief = 'Budget 1M, Taipei\nChoose by rent per ping';
-  assert.equal(h.view.chatReplyLater.chatActionLabel({ kind: 'add_child', parentId: '', title: 'Q', summary: '', topicKind: 'conclusion', question: brief }), 'Add root topic “Q”\n' + brief);
-  assert.equal(h.view.chatReplyLater.chatActionLabel({ kind: 'add_child', parentId: '', title: 'Q', summary: '', topicKind: 'conclusion' }), 'Add root topic “Q”');
+  assert.equal(h.view.chatReplyLater.chatActionLabel({ kind: 'add_child', parentId: '', title: 'Q', summary: '', topicKind: 'conclusion', question: brief }), 'Add top-level card “Q”\n' + brief);
+  assert.equal(h.view.chatReplyLater.chatActionLabel({ kind: 'add_child', parentId: '', title: 'Q', summary: '', topicKind: 'conclusion' }), 'Add top-level card “Q”');
   const set = h.view.chatReplyLater.chatActionLabel({ kind: 'set_topic_kind', nodeIds: [h.ids.a], topicKind: 'conclusion', question: brief });
   assert.ok(set.endsWith('\n' + brief) && set.length > brief.length + 1, set);
   assert.equal(h.view.chatReplyLater.chatActionLabel({ kind: 'set_topic_kind', nodeIds: [h.ids.a], topicKind: 'conclusion' }), set.slice(0, set.length - brief.length - 1));
@@ -6427,7 +6427,7 @@ integrationTest('chat 03: the two other choices send a new chat message that say
   const sent = []; h.view.chatControl.sendMapChat = async (origin, retry) => { sent.push({ origin, retry }); };
   shown[0].options[1].pick(); shown[0].options[2].pick();
   eq(sent.map(s => s.origin.selectedIds), [[h.ids.a, h.ids.b], [h.ids.a, h.ids.b]]);
-  assert.equal(sent[0].origin.text, 'Split “Body”, “Mind” into topics that each hold one single concept, and give each of them the type Atomic knowledge.');
+  assert.equal(sent[0].origin.text, 'Split “Body”, “Mind” into cards that each hold one single concept, and give each of them the type Atomic knowledge.');
   assert.equal(sent[1].origin.text, 'Change the type of “Body”, “Mind” to Atomic knowledge, and rewrite each note to fit that type.');
   assert.equal(sent[0].retry, undefined, 'a plain new turn: sendMapChat has no re-send flag any more');
 });
@@ -6804,7 +6804,7 @@ integrationTest('persona 23: one reorder_topics action sorts the five siblings, 
   const order = ['Dusk', 'Noon', 'Mind', 'Dawn', 'Body'];
   const lines = await apply(h, [{ kind: 'reorder_topics', parentId: h.ids.root, nodeIds: order.map(title => ids[title]) }]);
   eq(lines.map(l => l.status), ['done'], JSON.stringify(lines));
-  assert.equal(lines[0].text, 'Done: Put 5 topics under “Sleep” in a new order');
+  assert.equal(lines[0].text, 'Done: Put 5 cards under “Sleep” in a new order');
   eq(await kidsOf(h, h.ids.root), order);
   const ys = (await h.saved()).filter(n => n.parentId === h.ids.root).sort((l, r) => l.y - r.y).map(n => h.view.notes.get(n.id)?.title);
   eq(ys, order);

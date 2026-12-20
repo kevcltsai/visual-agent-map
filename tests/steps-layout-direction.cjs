@@ -365,7 +365,7 @@ test('V3: in a left map ArrowLeft goes to the first child and ArrowRight to the 
   assert.equal(right.view.keyboardNav.keyboardNeighbor(right.named('A'), 'ArrowLeft').id, right.named('Root').id);
 });
 
-test('V4: in a left map new, moved and copied topics and a fold re-layout go to the left of their parent', async () => {
+test('V4: in a left map new, moved and copied cards and a fold re-layout go to the left of their parent', async () => {
   const spec = [['Root', null, 1000, 80], ['Target', 'Root', 640, 0], ['Src', 'Root', 640, 400], ['Leaf', 'Src', 280, 400]];
   const h = await harness(spec, LEFT_MAP);
   await h.view.topicCreate.addNode(h.named('Root'), 'Added');

@@ -471,7 +471,7 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the �
   h.view.onCanvasContextMenu(event());
   const menu = h.menus.at(-1);
   const titles = menu.items.map(i => i.title);
-  // B08 (mockup stage-b §4): the toolbar part is AI explore, Style, Open note; Add subtopic and Add summary left the toolbar,
+  // B08 (mockup stage-b §4): the toolbar part is AI explore, Style, Open note; Add subcard and Add summary left the toolbar,
   // so they sit at their ⋯ place.
   // Rows and separators in order; a row added later is not this test's subject.
   const rows = ['AI explore', 'Style…', 'Open note', '—', 'Card settings…', 'Focus on this branch', 'Add summary', 'Select subcards', 'Add summary bracket', 'Tidy this branch', 'Note style…', '—', 'Add subcard', 'Add sibling card', 'Add another type', 'Copy as reference', 'Impact analysis', '—', 'Collapse subcards', 'Remove from map'];

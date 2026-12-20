@@ -687,17 +687,17 @@
       "schema": false
     },
     "outline-generate-note.en": {
-      "builder": "core/outline-generation-service.ts buildOutlineGeneratePrompt (note with an injection attempt and existing subtopics)",
+      "builder": "core/outline-generation-service.ts buildOutlineGeneratePrompt (note with an injection attempt and existing subcards)",
       "language": "en",
       "schema": false
     },
     "outline-generate-note.zh": {
-      "builder": "core/outline-generation-service.ts buildOutlineGeneratePrompt (note with an injection attempt and existing subtopics)",
+      "builder": "core/outline-generation-service.ts buildOutlineGeneratePrompt (note with an injection attempt and existing subcards)",
       "language": "zh-TW",
       "schema": false
     },
     "outline-generate-note.zh-CN": {
-      "builder": "core/outline-generation-service.ts buildOutlineGeneratePrompt (note with an injection attempt and existing subtopics)",
+      "builder": "core/outline-generation-service.ts buildOutlineGeneratePrompt (note with an injection attempt and existing subcards)",
       "language": "zh-CN",
       "schema": false
     },
@@ -732,17 +732,17 @@
       "schema": false
     },
     "outline-generate-sources.en": {
-      "builder": "core/outline-generation-service.ts buildOutlineGeneratePrompt (map data sources with an injection attempt, then note and existing subtopics)",
+      "builder": "core/outline-generation-service.ts buildOutlineGeneratePrompt (map data sources with an injection attempt, then note and existing subcards)",
       "language": "en",
       "schema": false
     },
     "outline-generate-sources.zh": {
-      "builder": "core/outline-generation-service.ts buildOutlineGeneratePrompt (map data sources with an injection attempt, then note and existing subtopics)",
+      "builder": "core/outline-generation-service.ts buildOutlineGeneratePrompt (map data sources with an injection attempt, then note and existing subcards)",
       "language": "zh-TW",
       "schema": false
     },
     "outline-generate-sources.zh-CN": {
-      "builder": "core/outline-generation-service.ts buildOutlineGeneratePrompt (map data sources with an injection attempt, then note and existing subtopics)",
+      "builder": "core/outline-generation-service.ts buildOutlineGeneratePrompt (map data sources with an injection attempt, then note and existing subcards)",
       "language": "zh-CN",
       "schema": false
     },

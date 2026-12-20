@@ -101,12 +101,12 @@ const TABLE = [
   // B08: Style (each popover choice also goes through mergeUnlocked). B19b-x (decision #62): the structure lock covers parent
   // and order only, so Style stays under both picture-book locks.
   ['style', 'toolbar', 'a', 'ok ro ok ok pr ms ok ok'],
-  // B08: Add subtopic left the toolbar (the edge "+ Topic card" and Cmd+Enter replace it); the right-click keeps it.
+  // B08: Add subcard left the toolbar (the edge "+ card" and Cmd+Enter replace it); the right-click keeps it.
   ['add-child', 'context', 'a', 'ok ro ok ok pr ms ok bk'],
   // Note: a plain button since V3.3 A5 (no whenEditing): it works while loading and presenting.
   ['open-note', 'toolbar', 'a', 'ok ok ok ok ok ms ok ok'],
   ['add-summary-field', 'more', 'a', 'ok ro ok ok pr ms ok ok'], // B08: out of the toolbar into ⋯ (summaryFieldOffered)
-  // Edge "+ Topic card" (paintCardEdgeEntries, V3.3 A6): drawn while cardTextEditable (not loading, presenting or picking) and
+  // Edge "+ card" (paintCardEdgeEntries, V3.3 A6): drawn while cardTextEditable (not loading, presenting or picking) and
   // !bookLock.structure; the click goes through whenEditing. It reads neither merging nor the AI locks.
   ['edge-add-topic', 'edge', 'a', 'ok ro ok ok pr ms ok bk'],
   ['edge-add-topic', 'edge', 'ai', 'ok ro ok ok pr ms ok bk'],
@@ -497,7 +497,7 @@ test('card actions: no card action is offered on an image (Image exploration rem
     for (const key of ['ui.image_explore', 'ui.image_explore_ask', 'ui.image_explore_title', 'ui.image_explore_button']) assert.equal(dictionary[key], undefined, key);
 });
 
-test('card actions: the edge "+ Topic card" (V3.3 A6) as paintCardEdgeEntries and addTopicFromEdge have it', () => {
+test('card actions: the edge "+ card" (V3.3 A6) as paintCardEdgeEntries and addTopicFromEdge have it', () => {
   const ids = (surface, ctx) => actionsFor(surface, ctx).map(entry => entry.action.id);
   // Drawn on a card with a note on a managed map.
   eq(ids('edge', ctxFor('a', 'normal')), ['edge-add-topic']);

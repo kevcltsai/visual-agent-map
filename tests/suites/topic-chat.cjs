@@ -257,7 +257,7 @@ test('topic chat ⚙ popover: no web search box, no mode toggle or menu, no lock
   assert.equal(findAll(menu, i => i.tag === 'hr').length, 0, 'no separator left after the web box');
 });
 
-test('topic chat ⚙ popover shows the real writable scope: this topic and its subtree, for every kind', () => {
+test('topic chat ⚙ popover shows the real writable scope: this card and its subtree, for every kind', () => {
   const f = fixture();
   assert.equal(f.scope().text, t('ui.topic_chat_scope_text'));
   assert.ok(f.scope().parent && hasClass(f.scope().parent, 'vam-topic-chat-settings-menu'), 'inside the ⚙ popover');

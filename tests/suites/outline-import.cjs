@@ -700,7 +700,7 @@ integrationTest('importOutline into the open map: a summary write that throws af
 integrationTest('importOutline under a topic that is no longer on the map rejects and creates nothing', async () => {
   const h = await placementHarness();
   const files = h.notesInFolder();
-  await assert.rejects(h.view.outlineImport.importOutline({ nodes: api.parseOutline('# R\n## A').nodes, source: null, shallowResearch: false, placement: { kind: 'under', parentId: 'gone' } }), /The selected topic is no longer on the map\./);
+  await assert.rejects(h.view.outlineImport.importOutline({ nodes: api.parseOutline('# R\n## A').nodes, source: null, shallowResearch: false, placement: { kind: 'under', parentId: 'gone' } }), /The selected card is no longer on the map\./);
   assert.deepEqual(h.notesInFolder(), files); assert.equal((await h.repo.readMap(h.mapPath)).nodes.length, 2);
   h.view.map = null;
   await assert.rejects(h.view.outlineImport.importOutline({ nodes: api.parseOutline('# R').nodes, source: null, shallowResearch: false, placement: { kind: 'tree' } }), /No editable mind map is open\./);

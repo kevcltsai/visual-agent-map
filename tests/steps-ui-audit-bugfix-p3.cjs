@@ -33,12 +33,12 @@ const notesOf = [];
 const NoticeStub = class { constructor(message) { notesOf.push(String(message)); } };
 const takeNotices = () => notesOf.splice(0);
 
-// Two generated subtopic notes ("新的子議題") whose titles differ from their file names, in one map.
+// Two generated subtopic notes ("新的子卡片") whose titles differ from their file names, in one map.
 async function renameHarness(titles = ['Alpha', 'Beta']) {
   const { repo, app, files } = fixture('zh-TW');
   const mapPath = await repo.createMap('Rename map'), mapDoc = await repo.readMap(mapPath);
   for (const title of titles) {
-    const child = await repo.createNote('新的子議題', 'a', mapDoc, mapPath, 'workspace');
+    const child = await repo.createNote('新的子卡片', 'a', mapDoc, mapPath, 'workspace');
     await repo.updateNote(child.path, { title });
     mapDoc.nodes.push(child);
   }
@@ -50,14 +50,14 @@ test('P3 filenames: one note that cannot be renamed is counted as failed and the
   const { repo, mapPath } = await renameHarness(['Alpha', 'Beta']);
   const real = repo.renameNote.bind(repo);
   repo.renameNote = async (path, title, exact) => {
-    if (path.endsWith('新的子議題.md') && title === 'Alpha') throw new Error('EACCES: permission denied, rename');
+    if (path.endsWith('新的子卡片.md') && title === 'Alpha') throw new Error('EACCES: permission denied, rename');
     return real(path, title, exact);
   };
   const result = await repo.normalizeGeneratedNoteFilenames();
   assert.deepEqual(plain(result), { renamed: 1, failed: 1 }, 'one renamed, one failed; the failure does not stop the queue');
   const map = await repo.readMap(mapPath);
   assert.ok(map.nodes.some(node => /Beta\.md$/.test(node.path)), 'the renameable note was renamed and the map points at it');
-  assert.ok(map.nodes.some(node => /新的子議題\.md$/.test(node.path)), 'the failing note keeps its old path in the map');
+  assert.ok(map.nodes.some(node => /新的子卡片\.md$/.test(node.path)), 'the failing note keeps its old path in the map');
 });
 
 test('P3 filenames counter-example: a legal rename of every note reports all renamed and none failed', async () => {

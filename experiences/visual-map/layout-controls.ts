@@ -8,7 +8,7 @@ import { type NoteLoading } from "./note-loading";
 import { type UiParts } from "./ui-parts";
 import { type PresentationState } from "./presentation-mode";
 import { type MapDocument, type MapNode, clone } from "../../map-model";
-import { visibleDescendants } from "../../map-graph";
+import { visibleDescendants } from "./visible-descendants";
 import { type History } from "../../map-history";
 import { computeTidy } from "./layout-preview";
 import { Notice, type Menu } from "obsidian";

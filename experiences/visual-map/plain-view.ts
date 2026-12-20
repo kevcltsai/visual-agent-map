@@ -1,7 +1,8 @@
 import { Notice, TFile, type Vault } from "obsidian";
 import { t } from "../../i18n";
 import { applyCollapseLevel, clone, type MapDocument, type MapNode } from "../../map-model";
-import { visibleDescendants, visibleNodes } from "../../map-graph";
+import { visibleNodes } from "../../map-graph";
+import { visibleDescendants } from "./visible-descendants";
 import { isPlaceholder, type Repository } from "../../repository";
 import { readPlain, readPlainDetail, type PlainStored } from "../../core/plain-language/note-store";
 import {

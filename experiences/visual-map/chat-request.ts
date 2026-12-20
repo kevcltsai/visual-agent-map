@@ -649,10 +649,10 @@ export class ChatRequest {
     });
     // Titles let the model tell "make a new map" from "go to that one"; a failure to list them only leaves the list empty.
     const mapTitles = await this.mapTitles(signal).catch(() => [] as string[]);
-    // The selected picture: its words go into the context; the picture itself (an annotated one only) travels beside it, once.
+    // The selected picture: its words go into the context; the picture itself travels beside it, once.
     const picture = this.chatPicture.chatSelectedImage(origin.imageId);
     let imageDataUrl: string | undefined;
-    if (picture?.selected.kind === "annotated") {
+    if (picture) {
       imageDataUrl = await this.chatPicture.readChatImage(picture.path, choice.model, signal);
       picture.selected.imageAttached = true;
     }

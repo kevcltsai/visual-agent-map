@@ -3,7 +3,10 @@ import {
   addAnchorRelation,
   anchorRelationAllowed,
   ANCHOR_LIMIT,
+  convertToAnnotatedImage,
+  findAnchorableImage,
   findAnnotatedImage,
+  setImageNote,
   isAnnotatedImage,
   isImage2dAnchor,
   updateAnchor,
@@ -359,7 +362,7 @@ export class ChatActionWriter {
         }
         if (!same()) return skipped("ui.map_chat_skip_map_changed");
         const items = this.map.canvasItems ?? [];
-        const image = action.imageId ? findAnnotatedImage(items, action.imageId) : undefined;
+        const image = action.imageId ? findAnchorableImage(items, action.imageId) : undefined;
         if (action.imageId && !image) return skipped("ui.map_chat_skip_image_gone");
         const roots = imageRoots(items, this.map.nodes);
         // A picture stands for one topic: one that got its root since the message was sent keeps it.
@@ -403,7 +406,8 @@ export class ChatActionWriter {
           }, false);
         if (image)
           await this.ports.mapChange(map => {
-            map.canvasItems = (map.canvasItems ?? []).map(item => {
+            // A plain picture gets its card too: it is converted in the same step.
+            map.canvasItems = convertToAnnotatedImage(map.canvasItems ?? [], image.id).map(item => {
               if (!isAnnotatedImage(item) || item.id !== image.id) return item;
               // `relations` stays after `topicId`, the order Map.md is read back in: another order looks like an outside edit and clears the undo history.
               const { relations, ...head } = item;
@@ -432,6 +436,8 @@ export class ChatActionWriter {
         return this.chatChangeAnchor(action, real, run);
       case "move_anchor":
         return this.chatMoveAnchor(action);
+      case "set_image_note":
+        return this.chatSetImageNote(action);
       case "set_appearance":
         return this.chatSetAppearance(action, real, run);
       case "collapse_topic":
@@ -863,13 +869,9 @@ export class ChatActionWriter {
   ): Promise<ChatOutcome> {
     if (!this.map || !this.ports.relationsEnabled()) return skipped("ui.map_chat_skip_unavailable");
     const items = this.map.canvasItems ?? [];
-    const image = findAnnotatedImage(items, action.imageId);
-    if (!image)
-      return skipped(
-        items.some(item => item.id === action.imageId && item.kind === "image")
-          ? "ui.map_chat_skip_image_plain"
-          : "ui.map_chat_skip_image_gone"
-      );
+    // A plain picture takes its first anchor too: the write below converts it, in the same step.
+    const image = findAnchorableImage(items, action.imageId);
+    if (!image) return skipped("ui.map_chat_skip_image_gone");
     if (action.kind === "add_anchor") {
       if (image.anchors.length >= ANCHOR_LIMIT) return skipped("ui.map_chat_skip_anchor_limit");
       const taken = new Set([...this.map.nodes.map(node => node.id), ...image.anchors.map(anchor => anchor.id)]);
@@ -878,11 +880,11 @@ export class ChatActionWriter {
       while (taken.has(anchorId));
       const box: { refused: TranslationKey | null } = { refused: null };
       await this.ports.mapChange(map => {
-        const current = findAnnotatedImage(map.canvasItems ?? [], action.imageId);
+        const current = findAnchorableImage(map.canvasItems ?? [], action.imageId);
         if (!current) box.refused = "ui.map_chat_skip_image_gone";
         else if (current.anchors.length >= ANCHOR_LIMIT) box.refused = "ui.map_chat_skip_anchor_limit";
         else
-          map.canvasItems = addAnchor(map.canvasItems ?? [], action.imageId, {
+          map.canvasItems = addAnchor(convertToAnnotatedImage(map.canvasItems ?? [], action.imageId), action.imageId, {
             id: anchorId,
             at: { kind: "image-2d", x: action.x, y: action.y },
             ...(action.note ? { note: action.note } : {})
@@ -947,6 +949,26 @@ export class ChatActionWriter {
     return { status: "done" };
   }
   /**
+   * set_image_note: the AI's draft of what the picture shows, marked as the AI's. A plain picture becomes one with a note (in the same
+   * step as the rest of the reply). Checked again against the map being edited: a note the user wrote meanwhile is kept, never
+   * overwritten. Never on an AIM map.
+   */
+  private async chatSetImageNote(action: Extract<MapChatAction, { kind: "set_image_note" }>): Promise<ChatOutcome> {
+    if (!this.map || !this.ports.relationsEnabled()) return skipped("ui.map_chat_skip_unavailable");
+    const userNote = (image: AnnotatedImageItem): boolean => !!image.note && !image.noteByAi;
+    const image = findAnchorableImage(this.map.canvasItems ?? [], action.imageId);
+    if (!image) return skipped("ui.map_chat_skip_image_gone");
+    if (userNote(image)) return skipped("ui.map_chat_skip_image_note_user");
+    const box: { refused: TranslationKey | null } = { refused: null };
+    await this.ports.mapChange(map => {
+      const current = findAnchorableImage(map.canvasItems ?? [], action.imageId);
+      if (!current) box.refused = "ui.map_chat_skip_image_gone";
+      else if (userNote(current)) box.refused = "ui.map_chat_skip_image_note_user";
+      else map.canvasItems = setImageNote(map.canvasItems ?? [], action.imageId, action.note, true);
+    }, false);
+    return box.refused ? skipped(box.refused) : { status: "done" };
+  }
+  /**
    * move_anchor (G06a): runs only from a confirmed plan. The same Map.md write as dragging an anchor by hand (`updateAnchor`),
    * checked again against the map being edited: a picture that was deleted or turned back into an ordinary one, or an anchor
    * that is gone, is stale and writes nothing. Never on an AIM map.
@@ -954,13 +976,9 @@ export class ChatActionWriter {
   private async chatMoveAnchor(action: Extract<MapChatAction, { kind: "move_anchor" }>): Promise<ChatOutcome> {
     if (!this.map || !this.ports.relationsEnabled()) return skipped("ui.map_chat_skip_unavailable");
     const items = this.map.canvasItems ?? [];
-    const image = findAnnotatedImage(items, action.imageId);
-    if (!image)
-      return skipped(
-        items.some(item => item.id === action.imageId && item.kind === "image")
-          ? "ui.map_chat_skip_image_plain"
-          : "ui.map_chat_skip_image_gone"
-      );
+    // A plain picture has no anchor to move.
+    const image = findAnchorableImage(items, action.imageId);
+    if (!image) return skipped("ui.map_chat_skip_image_gone");
     /** Why this write is stale or cannot move the anchor now; null = it can. */
     const refusal = (current: AnnotatedImageItem): TranslationKey | null => {
       // The picture file was replaced since the suggestion: the position was meant for another picture.

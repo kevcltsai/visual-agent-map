@@ -279,7 +279,8 @@ export class RelationEditor {
     new AnchorPickModal(
       this.ports.app(),
       entries,
-      items.some(item => isAnnotatedImage(item)),
+      // Any picture can take a new point: a plain one is converted when it is written.
+      items.some(item => item.kind === "image" || isAnnotatedImage(item)),
       entry =>
         this.ports.enqueue(async () => {
           const relation = { kind: kind(), from: entry.anchorId, to: node.id };

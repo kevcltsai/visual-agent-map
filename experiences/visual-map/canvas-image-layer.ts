@@ -1,6 +1,8 @@
 import {
   IMAGE_MIN_SIZE,
   isAnnotatedImage,
+  NOTE_LIMIT,
+  setImageNote,
   resizeKeepRatio,
   type AnnotatedImageItem,
   type ImageItem,
@@ -19,7 +21,7 @@ import type { MapLayout } from "./map-layout";
 import type { Summaries } from "./summaries";
 import type { TextNodeLayer } from "./text-node-layer";
 import type { MapSession } from "./session/map-session";
-import { setIcon, TFile, type App } from "obsidian";
+import { TFile, type App } from "obsidian";
 import { t } from "../../i18n";
 import { descendants, type MapDocument } from "../../map-model";
 
@@ -121,8 +123,11 @@ export class CanvasImageLayer {
       el.style.height = `${image.h}px`;
       const file = this.app.vault.getAbstractFileByPath(image.path);
       const source = file instanceof TFile ? this.app.vault.getResourcePath?.(file) : undefined;
-      // A picture with a root topic has its title bar in the root's card (renderNode); only one without keeps this bar.
-      if (annotated && !rooted?.has(annotated.id)) this.renderAnnotatedBar(el, annotated, name);
+      // The note bar: a picture with a note or anchors shows it, and any picture while its note is being written. A picture with a
+      // root topic has its title bar in the root's card (renderNode), so it shows the bar only while its note is being written.
+      const writing = this.noteEdit?.id === image.id && editable;
+      if (writing || (annotated && !rooted?.has(annotated.id)))
+        this.renderNoteBar(el, annotated ?? { ...(image as ImageItem), kind: "annotated-image", anchors: [] }, editable);
       let picture: HTMLElement | null = null;
       const placeholder = (): void => {
         // An annotated image keeps its title bar (and handle) when the picture is missing.
@@ -151,7 +156,7 @@ export class CanvasImageLayer {
       el.addEventListener("keydown", event => {
         if (event.target !== el) return; // keys of an anchor are the anchor's own
         if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-        if (event.key === "Enter" && annotated) {
+        if (event.key === "Enter") {
           event.preventDefault();
           event.stopPropagation();
           this.imageAnchors.startPlacingAnchor(image.id);
@@ -178,14 +183,84 @@ export class CanvasImageLayer {
     this.mapCanvas.focusItemId = null;
     this.imageAnchors.focusAnchorRef = null;
   }
-  /** The title bar above an annotated image: pill with the map-pin icon, the one-line note, the anchor count. */
-  private renderAnnotatedBar(el: HTMLElement, image: AnnotatedImageItem, name: string): void {
+  /** The picture whose note is being written in its bar, and the text typed so far (kept across a repaint). */
+  private noteEdit: { id: string; draft: string } | null = null;
+  /** Opens the note of picture `id` for writing in its bar (the menu's "Edit note…"); a plain picture gets its bar for it. */
+  editImageNote(id: string): void {
+    const item = (this.map?.canvasItems ?? []).find(entry => (entry as { id?: unknown }).id === id);
+    if (!item || (item.kind !== "image" && !isAnnotatedImage(item)) || !this.canvasItemEdits.canEditCanvasItems()) return;
+    this.noteEdit = { id, draft: isAnnotatedImage(item) ? (item.note ?? "") : "" };
+    this.renderCanvasItems();
+  }
+  /**
+   * The one-line bar above a picture: its note (the user's or the AI's draft), the anchor count when it has anchors and the "show
+   * all" button of hidden anchors. A click on the note (or Enter on it) writes it in place: Enter or leaving the field saves, Esc
+   * keeps the old note. A note written here is the user's: the AI never rewrites it. The note is untrusted text: setText only.
+   */
+  private renderNoteBar(el: HTMLElement, image: AnnotatedImageItem, editable: boolean): void {
     const bar = el.createDiv("vam-annotated-bar");
-    const pill = bar.createSpan("vam-annotated-pill");
-    setIcon(pill.createSpan("vam-annotated-pill-icon"), "map-pin");
-    pill.createSpan({ text: t("ui.annotated_image_pill") });
-    bar.createSpan({ text: image.note || name, cls: "vam-annotated-note" });
-    bar.createSpan({ text: this.planPreview.countText(image), cls: "vam-annotated-count" });
+    // Pointer presses in the bar are the bar's own: they never start dragging the picture or select it for the chat.
+    bar.addEventListener("pointerdown", event => event.stopPropagation());
+    bar.addEventListener("click", event => event.stopPropagation());
+    const editing = this.noteEdit?.id === image.id ? this.noteEdit : null;
+    if (editing && editable) {
+      const input = bar.createEl("input", {
+        type: "text",
+        value: editing.draft,
+        cls: "vam-annotated-note-input",
+        attr: { maxlength: String(NOTE_LIMIT), placeholder: t("ui.image_note_placeholder") }
+      });
+      input.setAttr("aria-label", t("ui.annotated_image_note_label"));
+      let done = false;
+      const finish = (save: boolean): void => {
+        if (done) return;
+        done = true;
+        this.noteEdit = null;
+        const next = input.value;
+        if (save && next.trim() !== (image.note ?? "").trim())
+          this.host.enqueue(() =>
+            this.canvasItemEdits.changeCanvasItems(image.id, items => setImageNote(items, image.id, next))
+          );
+        else this.renderCanvasItems();
+        this.mapCanvas.focusItemId = image.id;
+      };
+      input.addEventListener("input", () => {
+        if (this.noteEdit?.id === image.id) this.noteEdit.draft = input.value;
+      });
+      input.addEventListener("keydown", event => {
+        event.stopPropagation();
+        if (event.isComposing) return;
+        if (event.key === "Enter") {
+          event.preventDefault();
+          finish(true);
+        } else if (event.key === "Escape") {
+          event.preventDefault();
+          finish(false);
+        }
+      });
+      input.addEventListener("blur", () => window.setTimeout(() => finish(true), 0));
+      window.setTimeout(() => input.focus({ preventScroll: true }), 0);
+    } else {
+      const note = bar.createSpan({
+        text: image.note || (editable ? t("ui.image_note_placeholder") : ""),
+        cls: image.note ? "vam-annotated-note" : "vam-annotated-note is-empty"
+      });
+      note.setAttr("dir", "auto");
+      if (editable) {
+        note.setAttr("role", "button");
+        note.setAttr("aria-label", t("ui.image_note_edit_0", image.note || t("ui.image_note_placeholder")));
+        note.tabIndex = 0;
+        note.addEventListener("click", () => this.editImageNote(image.id));
+        note.addEventListener("keydown", event => {
+          if (event.key !== "Enter" || event.isComposing) return;
+          event.preventDefault();
+          event.stopPropagation();
+          this.editImageNote(image.id);
+        });
+      }
+    }
+    const count = this.planPreview.countText(image);
+    if (count) bar.createSpan({ text: count, cls: "vam-annotated-count" });
     this.imageAnchors.renderShowAllAnchors(bar, image);
   }
   /** One gesture, one pointerup, one undo step: the image follows the pointer on screen and Map.md is written on release. */

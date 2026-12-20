@@ -7,6 +7,8 @@ import {
   removeAnchor,
   updateAnchor,
   findAnnotatedImage,
+  findAnchorableImage,
+  convertToAnnotatedImage,
   type AnnotatedImageItem
 } from "./canvas-items";
 import { AnchorModal, type AnchorTarget } from "./annotated-image-modals";
@@ -351,7 +353,8 @@ export class ImageAnchors {
   ): void {
     const stage = this.mapCanvas.stageEl;
     if (!stage || !this.canvasItemEdits.canEditCanvasItems() || !this.mapCanvas.canvasImageEls.has(imageId)) return;
-    const image = findAnnotatedImage(this.map?.canvasItems ?? [], imageId);
+    // A plain picture takes anchors too: it is converted when the first one is written (nothing is written before).
+    const image = findAnchorableImage(this.map?.canvasItems ?? [], imageId);
     if (!image) return;
     // Say it before the crosshair and the note dialog, not after the note was typed: a full image takes no new anchor.
     if (image.anchors.length >= ANCHOR_LIMIT) {
@@ -481,10 +484,6 @@ export class ImageAnchors {
       event.stopPropagation();
       const picked = this.picking;
       if (!picked) return;
-      if (!findAnnotatedImage(this.map?.canvasItems ?? [], id)) {
-        new Notice(t("ui.anchor_pick_plain_image"));
-        return;
-      }
       this.cancelPicking(false);
       this.startPlacingAnchor(id, at => {
         this.mapCanvas.focusItemId = id;
@@ -513,11 +512,10 @@ export class ImageAnchors {
     // Closing the panel dialog gives the focus back to something that is gone; Esc needs it inside the view.
     window.setTimeout(() => {
       if (!this.picking) return;
-      for (const [id, el] of this.mapCanvas.canvasImageEls)
-        if (findAnnotatedImage(this.map?.canvasItems ?? [], id)) {
-          el.focus?.({ preventScroll: true });
-          break;
-        }
+      for (const el of this.mapCanvas.canvasImageEls.values()) {
+        el.focus?.({ preventScroll: true });
+        break;
+      }
     }, 0);
   }
   /** Leaves the pick mode without writing anything; `announce` tells a screen reader it was cancelled. */
@@ -583,7 +581,7 @@ export class ImageAnchors {
     target: { kind: "none" } | { kind: "new" } | { kind: "existing"; topicId: string; relationKind?: TopicRelationKind }
   ): Promise<void> {
     if (!this.map || !this.canvasItemEdits.canEditCanvasItems()) return;
-    const current = findAnnotatedImage(this.map.canvasItems ?? [], imageId);
+    const current = findAnchorableImage(this.map.canvasItems ?? [], imageId);
     if (!current) return;
     if (this.canvasItemEdits.offTab([...cardsOfItem(current), ...(target.kind === "existing" ? [target.topicId] : [])]))
       return;
@@ -618,7 +616,8 @@ export class ImageAnchors {
           }
           map.nodes.push(added);
         }
-        let items = addAnchor(map.canvasItems ?? [], imageId, {
+        // The first anchor on a plain picture converts it, in this same undo step.
+        let items = addAnchor(convertToAnnotatedImage(map.canvasItems ?? [], imageId), imageId, {
           id: anchorId,
           at: { kind: "image-2d", x: at.x, y: at.y },
           ...(note.trim() ? { note } : {})

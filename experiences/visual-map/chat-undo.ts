@@ -125,7 +125,7 @@ export class ChatUndo {
     }
     if (!request.imageDataUrl) return;
     const picture = this.chatPicture.chatSelectedImage(origin.imageId);
-    const note = picture?.selected.kind === "annotated" ? (picture.selected.note ?? "").trim() : "";
+    const note = (picture?.selected.note ?? "").trim();
     const name = picture ? (picture.path.split("/").pop() ?? picture.path) : "";
     const entry = this.host.imageMode() === "direct" ? written : undefined;
     this.host.chat()?.markTurn({

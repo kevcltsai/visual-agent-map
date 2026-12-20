@@ -1,4 +1,4 @@
-import { Notice, TFile, type App, type Menu, type MenuItem } from "obsidian";
+import { Notice, TFile, type App, type MenuItem } from "obsidian";
 import { t } from "../../i18n";
 import { CARD_ACTION_REASONS } from "./card-actions";
 import { type CanvasItemEdits } from "./canvas-item-edits";
@@ -10,6 +10,7 @@ import { type MapSession } from "./session/map-session";
 import { type TopicSelection } from "./topic-selection";
 import { type UiParts } from "./ui-parts";
 import { type NoteLoading } from "./note-loading";
+import { type CanvasImageLayer } from "./canvas-image-layer";
 
 /** What the image menus need from the map view. */
 export interface ImageMenuHost {
@@ -22,7 +23,7 @@ export interface ImageMenuHost {
   mapQueue(): MapQueue;
   selection(): TopicSelection;
   noteLoading(): NoteLoading;
-  addCardActions(menu: Menu, surface: "context", node: { image: { id: string; annotated: boolean } }): void;
+  canvasImageLayer(): CanvasImageLayer;
 }
 
 /** The right-click menus of a canvas image and of one anchor on an annotated image. */
@@ -53,10 +54,7 @@ export class ImageMenu {
       menu.showAtPosition({ x: box.left, y: box.bottom });
     } else menu.showAtMouseEvent(event);
   }
-  /**
-   * The right-click / Shift+F10 / Menu-key menu of one image. A plain image offers conversion; an annotated image its own
-   * actions. P3b adds "Place anchor" at the marked spot.
-   */
+  /** The right-click / Shift+F10 / Menu-key menu of one image: the same rows for every picture, plain or with anchors. */
   openImageMenu(event: MouseEvent, el: HTMLElement): void {
     const id = el.dataset.itemId,
       image = (this.host.session().map?.canvasItems ?? []).find(
@@ -82,72 +80,39 @@ export class ImageMenu {
       (item as unknown as { dom?: HTMLElement }).dom?.addClass("vam-menu-has-reason");
       this.host.uiParts().menuHint(item, off, "vam-menu-reason");
     };
-    // P5.3 Image exploration comes first, from the card action list.
-    this.host.addCardActions(menu, "context", { image: { id, annotated: !!annotated } });
+    // One menu for every picture: a plain one becomes one with anchors or a note when the first of either is written.
+    menu.addItem(item =>
+      writes(item.setTitle(t("ui.annotated_image_place_anchor")).setIcon("map-pin"), () =>
+        this.host.imageAnchors().startPlacingAnchor(id)
+      )
+    );
+    menu.addItem(item =>
+      writes(item.setTitle(t("ui.annotated_image_edit_note")).setIcon("pencil"), () =>
+        this.host.canvasImageLayer().editImageNote(id)
+      )
+    );
+    if (annotated && this.host.imageActions().canMakeImageRoot(id))
+      menu.addItem(item =>
+        writes(item.setTitle(t("ui.annotated_image_make_root")).setIcon("network"), () =>
+          this.host.mapQueue().enqueue(() => this.host.imageActions().makeImageRoot(id))
+        )
+      );
+    menu.addItem(item =>
+      item
+        .setTitle(t("ui.annotated_image_open_original"))
+        .setIcon("external-link")
+        .onClick(() => this.openImageOriginal(image.path))
+    );
     menu.addSeparator();
-    if (annotated) {
-      menu.addItem(item =>
-        writes(item.setTitle(t("ui.annotated_image_place_anchor")).setIcon("map-pin"), () =>
-          this.host.imageAnchors().startPlacingAnchor(id)
-        )
-      );
-      menu.addItem(item =>
-        writes(item.setTitle(t("ui.annotated_image_edit_note")).setIcon("pencil"), () =>
-          this.host.imageActions().editImageNote(annotated)
-        )
-      );
-      if (this.host.imageActions().canMakeImageRoot(id))
-        menu.addItem(item =>
-          writes(item.setTitle(t("ui.annotated_image_make_root")).setIcon("network"), () =>
-            this.host.mapQueue().enqueue(() => this.host.imageActions().makeImageRoot(id))
-          )
-        );
-      const anchors = annotated.anchors.length;
-      const make = (window as { createFragment?: typeof createFragment }).createFragment;
-      menu.addItem(item => {
-        // With anchors the entry is disabled and a second, muted line says why (loading and selection say theirs instead).
-        const first = t("ui.annotated_image_convert_back"),
-          why = anchors && !off ? t("ui.annotated_image_convert_back_blocked", anchors) : "";
+    menu.addItem(item =>
+      writes(
         item
-          .setTitle(
-            why && make
-              ? make(frag => {
-                  frag.createSpan({ text: first });
-                  frag.createSpan({ text: why, cls: "vam-menu-subtitle" });
-                })
-              : why
-                ? `${first} (${why})`
-                : first
-          )
-          .setIcon("image")
-          .setDisabled(anchors > 0);
-        writes(item, () => this.host.mapQueue().enqueue(() => this.host.imageActions().convertImageBack(id)));
-      });
-      menu.addSeparator();
-      menu.addItem(item =>
-        writes(item.setTitle(t("ui.annotated_image_delete")).setIcon("trash-2").setWarning(true), () =>
-          this.host.mapQueue().enqueue(() => this.host.canvasItemEdits().removeCanvasItem(id))
-        )
-      );
-    } else {
-      menu.addItem(item =>
-        writes(item.setTitle(t("ui.annotated_image_convert")).setIcon("map-pin"), () =>
-          this.host.imageActions().convertImageDialog(id)
-        )
-      );
-      menu.addItem(item =>
-        item
-          .setTitle(t("ui.annotated_image_open_original"))
-          .setIcon("external-link")
-          .onClick(() => this.openImageOriginal(image.path))
-      );
-      menu.addSeparator();
-      menu.addItem(item =>
-        writes(item.setTitle(t("ui.annotated_image_delete_plain")).setIcon("trash-2").setWarning(true), () =>
-          this.host.mapQueue().enqueue(() => this.host.canvasItemEdits().removeCanvasItem(id))
-        )
-      );
-    }
+          .setTitle(t(annotated?.anchors.length ? "ui.annotated_image_delete" : "ui.annotated_image_delete_plain"))
+          .setIcon("trash-2")
+          .setWarning(true),
+        () => this.host.mapQueue().enqueue(() => this.host.canvasItemEdits().removeCanvasItem(id))
+      )
+    );
     // The Menu key and Shift+F10 send a contextmenu event at (0, 0): put the menu beside the image.
     if (event.clientX === 0 && event.clientY === 0) {
       const box = el.getBoundingClientRect();

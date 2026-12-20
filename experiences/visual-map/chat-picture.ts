@@ -1,4 +1,10 @@
-import { isImage2dAnchor, isAnnotatedImage, type AnnotatedImageItem, type ImageItem } from "./canvas-items";
+import {
+  findAnchorableImage,
+  isImage2dAnchor,
+  isAnnotatedImage,
+  type AnnotatedImageItem,
+  type ImageItem
+} from "./canvas-items";
 import { sniffImage } from "./image-input";
 import { toDataUri } from "./map-export";
 import { t } from "../../i18n";
@@ -31,14 +37,13 @@ export class ChatPicture {
    * The canvas image the chat is about now, or null (none chosen, or it is gone from the map). `note` is untrusted text: only
    * setText / aria may show it. For the chat panel's chip; `watchChatImage` tells it when this changes.
    */
-  chatImage(): { id: string; kind: "annotated" | "plain"; note: string; name: string } | null {
+  chatImage(): { id: string; note: string; name: string } | null {
     const id = this.chatImageId;
     const item = id ? (this.host.map()?.canvasItems ?? []).find(entry => entry.id === id) : undefined;
     if (!item || (item.kind !== "image" && !isAnnotatedImage(item))) return null;
     const image = item as ImageItem | AnnotatedImageItem;
     return {
       id: image.id,
-      kind: isAnnotatedImage(image) ? "annotated" : "plain",
       note: isAnnotatedImage(image) ? (image.note ?? "") : "",
       name: image.path.split("/").pop() ?? image.path
     };
@@ -48,13 +53,10 @@ export class ChatPicture {
     this.chatImageListeners.add(listener);
     return () => this.chatImageListeners.delete(listener);
   }
-  /**
-   * A press or focus on a canvas picture. Only a picture the chat would really send (an annotated one) becomes the chat picture;
-   * an ordinary picture is never sent, so it takes any earlier choice off instead of showing a chip that says otherwise.
-   */
+  /** A press or focus on a canvas picture: any picture, plain or with a note, becomes the chat picture and is sent with the next message. */
   pickChatImage(id: string): void {
     const item = (this.host.map()?.canvasItems ?? []).find(entry => entry.id === id);
-    if (item && isAnnotatedImage(item)) this.setChatImage(id);
+    if (item && (item.kind === "image" || isAnnotatedImage(item))) this.setChatImage(id);
     else this.clearChatImage();
   }
   /**
@@ -62,7 +64,7 @@ export class ChatPicture {
    * nothing is wrong. The send is refused while this is set, so nothing is sent and the model is not asked.
    */
   chatImageNotice(): string | null {
-    if (this.chatImage()?.kind !== "annotated") return null;
+    if (!this.chatImage()) return null;
     return this.host.plugin().aiCalls.capabilitiesFor(this.host.plugin().currentModelChoice().model).imageInput
       ? null
       : t("ui.map_chat_image_unsupported");
@@ -83,22 +85,25 @@ export class ChatPicture {
     this.syncChatImageOutline();
     for (const listener of [...this.chatImageListeners]) listener();
   }
-  /** The selected picture for the context, as the file is now. A picture that is gone from the map is simply not selected. */
+  /**
+   * The selected picture for the context, as the file is now. A picture that is gone from the map is simply not selected. A plain
+   * picture is described as an annotated one with no note and no anchors: the reply may write its note draft or place anchors, and
+   * the writer converts it then (nothing is written by asking alone).
+   */
   chatSelectedImage(
     imageId: string | undefined
   ): { selected: NonNullable<Parameters<typeof buildMapChatContext>[0]["selectedImage"]>; path: string } | null {
-    const item = imageId ? (this.host.map()?.canvasItems ?? []).find(entry => entry.id === imageId) : undefined;
-    if (!item || (item.kind !== "image" && !isAnnotatedImage(item))) return null;
-    const image = item as ImageItem | AnnotatedImageItem;
-    if (!isAnnotatedImage(image))
-      return { selected: { id: image.id, kind: "plain", imageAttached: false }, path: image.path };
     const map = this.host.map();
-    const rootId = map ? imageRoots(map.canvasItems ?? [], map.nodes).get(image.id) : undefined;
+    const image = imageId && map ? findAnchorableImage(map.canvasItems ?? [], imageId) : undefined;
+    if (!map || !image) return null;
+    const rootId = imageRoots(map.canvasItems ?? [], map.nodes).get(image.id);
     return {
       selected: {
         id: image.id,
         kind: "annotated",
         note: image.note ?? "",
+        // A note the user wrote stays theirs; an empty one or the AI's own draft may be (re)written.
+        noteByUser: !!image.note && !image.noteByAi,
         ...(rootId ? { topicId: rootId } : {}),
         anchors: image.anchors.filter(isImage2dAnchor).map(anchor => ({
           id: anchor.id,

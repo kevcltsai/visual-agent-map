@@ -502,7 +502,6 @@ export interface MapChatRestoredConversation {
 /** The picture the chat is about (a canvas image chosen by the user); `note` is untrusted text. */
 export interface MapChatImageInfo {
   id: string;
-  kind: "annotated" | "plain";
   note: string;
   name: string;
 }

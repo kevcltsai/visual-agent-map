@@ -127,6 +127,7 @@ export class ChatWriteGate {
       case "add_anchor":
       case "link_anchor":
       case "move_anchor":
+      case "set_image_note":
       case "auto_layout":
         paths.push(this.host.path());
         break;

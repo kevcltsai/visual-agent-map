@@ -2071,9 +2071,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (this.imageNotice()) return;
     this.handOffFocus(() => this.host.send());
   }
-  /** The explanation for a chosen picture the model cannot read; Send stays off while it shows. Only an annotated picture is sent. */
+  /** The explanation for a chosen picture the model cannot read; Send stays off while it shows. */
   private imageNotice(): string | null {
-    return this.host.image?.()?.kind === "annotated" ? (this.host.imageNotice?.() ?? null) : null;
+    return this.host.image?.() ? (this.host.imageNotice?.() ?? null) : null;
   }
   /** Runs `start` (which begins a turn); if the keyboard was in the window and fell out of it, Stop (the one control of a waiting turn) takes it. */
   private handOffFocus(start: () => void): void {

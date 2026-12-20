@@ -2157,7 +2157,7 @@ export class VisualAgentMapView extends ItemView {
       mapQueue: () => this.mapQueue,
       selection: () => this.selection,
       noteLoading: () => this.noteLoading,
-      addCardActions: (menu, surface, node) => this.cardMenu.addCardActions(menu, surface, node)
+      canvasImageLayer: () => this.canvasImageLayer
     }));
   }
   /** A new text block changes the map's structure: refused while a picture-book run locks it (decision #35); existing blocks stay editable. */
@@ -2662,8 +2662,7 @@ export class VisualAgentMapView extends ItemView {
       addFrame: () => this.chatMapLinks.openAddBoundary(),
       setAiLock: (nodes, locked) => this.mapQueue.enqueue(() => this.aiLockControl.setAiLock(nodes, locked)),
       removeSelected: () => this.topicRemoval.confirmRemoveSelected(),
-      finishSelection: () => this.selectionState.applySelectionChange(this.selection.toggleMultiSelect()),
-      exploreImage: id => this.imageActions.exploreImage(id)
+      finishSelection: () => this.selectionState.applySelectionChange(this.selection.toggleMultiSelect())
     };
     const ids = node ? [node.id] : ((target as readonly string[] | null) ?? []);
     return {
@@ -3347,7 +3346,8 @@ export class VisualAgentMapView extends ItemView {
     title.setAttr("dir", "auto");
     // The picture's anchor count (and the "show all" button of hidden anchors) close the one-line bar.
     if (rootImage) {
-      card.createSpan({ text: this.planPreview.countText(rootImage), cls: "vam-annotated-count" });
+      const count = this.planPreview.countText(rootImage);
+      if (count) card.createSpan({ text: count, cls: "vam-annotated-count" });
       this.imageAnchors.renderShowAllAnchors(card, rootImage);
     }
     // An AI card's star, question line and glyph hang on the title, so they are painted once it exists.

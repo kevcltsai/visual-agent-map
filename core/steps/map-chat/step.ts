@@ -76,7 +76,8 @@ export const MAP_CHAT_ACTION_KINDS = [
   "edit_book_plan",
   "edit_book_thread",
   "place_image",
-  "move_anchor"
+  "move_anchor",
+  "set_image_note"
 ] as const;
 export type MapChatActionKind = (typeof MAP_CHAT_ACTION_KINDS)[number];
 /** The kinds that change a book plan's structure or text: grouped into `edit_book_structure` (the first four) or dropped while the plan is being re-planned. */
@@ -279,7 +280,12 @@ export type MapChatAction =
       y: number;
       /** Set by the parser from the selected picture's file path, never from the reply: a picture replaced before Apply is stale. */
       imageRef?: string;
-    };
+    }
+  /**
+   * The AI's one-line draft of what the selected picture shows (at most {@link NOTE_LIMIT} characters). Only when the picture has no
+   * note or only the AI's own draft: a note the user wrote is never rewritten. A plain picture becomes one with a note.
+   */
+  | { kind: "set_image_note"; imageId: string; note: string };
 
 export type MapChatRejectCode =
   | "bad_item"
@@ -1128,6 +1134,21 @@ export function parseMapChat(
           anchorCount++;
           anchorRefs.add(ref);
           actions.push({ kind: "add_anchor", imageId: text("imageId"), ref, x, y, note });
+          break;
+        }
+        case "set_image_note": {
+          image();
+          if (shown?.noteLocked) throw new Dropped("bad_value");
+          const note = [...rawText("note")]
+            .map(char => (char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127 ? " " : char))
+            .join("")
+            .trim()
+            .slice(0, NOTE_LIMIT)
+            .trim();
+          if (!note) throw new Dropped("missing_field");
+          // One draft per reply: a second one is dropped.
+          if (actions.some(done => done.kind === "set_image_note")) throw new Dropped("bad_value");
+          actions.push({ kind: "set_image_note", imageId: text("imageId"), note });
           break;
         }
         case "link_anchor": {

@@ -178,6 +178,8 @@ export interface MapChatSelectedImage {
   /** "annotated" has anchors and relations the reply may act on; "plain" is an ordinary image: nothing on it may be changed. */
   kind: "annotated" | "plain";
   note?: string;
+  /** The note was written by the user: the reply never rewrites it. False when it is empty or the AI's own draft. */
+  noteByUser?: boolean;
   /** The topic that stands for this picture (its image root), when it has one. */
   topicId?: string;
   anchors?: { id: string; x: number; y: number; note?: string }[];
@@ -197,6 +199,8 @@ export interface MapChatImageScope {
   topicId?: string;
   /** The picture file's path at selection time (never sent to the model). */
   path?: string;
+  /** The note is the user's own: set_image_note is refused. */
+  noteLocked?: boolean;
 }
 /** The fixed note next to a selected annotated image (a constant, never built from the image's own text). */
 export const MAP_CHAT_IMAGE_NOTE =
@@ -573,6 +577,7 @@ function imageParts(image: MapChatSelectedImage): {
       id: image.id,
       kind: "annotated-image",
       note: clip(image.note ?? "", IMAGE_NOTE_LIMIT),
+      noteWrittenByUser: image.noteByUser === true,
       ...(image.topicId ? { topicId: image.topicId } : {}),
       anchors,
       relations,
@@ -585,7 +590,8 @@ function imageParts(image: MapChatSelectedImage): {
       anchorIds: anchors.map(anchor => anchor.id),
       relations: relations.map(link => ({ from: link.from, to: link.to })),
       ...(image.topicId ? { topicId: image.topicId } : {}),
-      ...(image.path ? { path: image.path } : {})
+      ...(image.path ? { path: image.path } : {}),
+      ...(image.noteByUser === true ? { noteLocked: true } : {})
     }
   };
 }

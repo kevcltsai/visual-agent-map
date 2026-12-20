@@ -6,16 +6,8 @@ import { supersededAimNodeIds, type MapDocument } from "../../map-model";
 import { DEFAULT_CARD_HEIGHT } from "../../map-layout";
 import { ringImagesInTheWay } from "../../map-layout-text";
 import { isManagedMapPath, type ModelSource, type NewNoteInitial, type Note } from "../../repository";
-import { ImageNoteModal } from "./annotated-image-modals";
 import { cardsOfItem, type CanvasItemEdits } from "./canvas-item-edits";
-import {
-  convertToAnnotatedImage,
-  convertToPlainImage,
-  findAnnotatedImage,
-  isAnnotatedImage,
-  setImageNote,
-  type AnnotatedImageItem
-} from "./canvas-items";
+import { findAnnotatedImage } from "./canvas-items";
 import { type ChatPicture } from "./chat-picture";
 import { applyImageRootConversion, dockImageRoots, imageRootTitle, planImageRootConversion } from "./image-root";
 import { type MapCanvas } from "./map-canvas";
@@ -49,7 +41,7 @@ export interface ImageActionsHost {
   mapQueue(): MapQueue;
 }
 
-/** The actions on a picture of the map: explore it, edit or convert it, or make it a root topic. */
+/** The actions on a picture of the map: make it a root topic. */
 export class ImageActions {
   constructor(private readonly host: ImageActionsHost) {}
   private get map(): MapDocument | null {
@@ -63,40 +55,6 @@ export class ImageActions {
   }
   private get mapCanvas(): MapCanvas {
     return this.host.mapCanvas();
-  }
-  /**
-   * P5.3 Image exploration: an annotated image becomes the map chat's picture at once. A plain image is converted first, only
-   * after the user agrees: Cancel writes nothing and gives the chat no picture.
-   */
-  exploreImage(id: string): void {
-    const image = (this.map?.canvasItems ?? []).find(item => (item as { id?: unknown }).id === id);
-    if (!image) return;
-    if (isAnnotatedImage(image)) return this.showImageInChat(id);
-    if (image.kind !== "image" || !this.host.canvasItemEdits().canEditCanvasItems()) return;
-    new ImageNoteModal(this.host.plugin().app, "explore", "", note =>
-      this.host.mapQueue().enqueue(async () => {
-        await this.host.canvasItemEdits().changeCanvasItems(id, items => convertToAnnotatedImage(items, id, note));
-        if (findAnnotatedImage(this.map?.canvasItems ?? [], id)) this.showImageInChat(id);
-      })
-    ).open();
-  }
-  /** Makes `id` the chat's picture and opens the map chat at its message field. */
-  private showImageInChat(id: string): void {
-    this.host.chatPicture().setChatImage(id);
-    const chat = this.host.chat();
-    if (!chat) return;
-    if (chat.isHero) chat.focusInput();
-    else chat.setOpen(true, true);
-  }
-  convertImageDialog(id: string): void {
-    if (!this.host.canvasItemEdits().canEditCanvasItems()) return;
-    new ImageNoteModal(this.host.plugin().app, "convert", "", note =>
-      this.host
-        .mapQueue()
-        .enqueue(() =>
-          this.host.canvasItemEdits().changeCanvasItems(id, items => convertToAnnotatedImage(items, id, note))
-        )
-    ).open();
   }
   /** A map that lets a picture become a root topic: an ordinary managed map, not an AIM map, not presenting, not locked by a picture-book run. */
   private imageRootAllowed(): boolean {
@@ -237,21 +195,5 @@ export class ImageActions {
     map.nodes = nodes;
     map.canvasItems = canvasItems;
     this.host.mapLayout().solveRingsIn(map, { imageIds: only, enlarge: true });
-  }
-  editImageNote(image: AnnotatedImageItem): void {
-    if (!this.host.canvasItemEdits().canEditCanvasItems()) return;
-    new ImageNoteModal(this.host.plugin().app, "edit", image.note ?? "", note =>
-      this.host
-        .mapQueue()
-        .enqueue(() =>
-          this.host.canvasItemEdits().changeCanvasItems(image.id, items => setImageNote(items, image.id, note))
-        )
-    ).open();
-  }
-  /** Only an annotated image with no anchors goes back; the data layer refuses otherwise and the map stays as it is. */
-  async convertImageBack(id: string): Promise<void> {
-    const current = findAnnotatedImage(this.map?.canvasItems ?? [], id);
-    if (!current || current.anchors.length) return;
-    await this.host.canvasItemEdits().changeCanvasItems(id, items => convertToPlainImage(items, id) ?? [...items]);
   }
 }

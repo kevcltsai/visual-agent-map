@@ -97,6 +97,7 @@ export function chatPlanGroupOf(kind: MapChatAction["kind"]): ChatPlanGroup {
     case "set_appearance":
     case "rename_map":
     case "move_anchor":
+    case "set_image_note":
       return "change";
     case "delete_topic":
     case "remove_relation":

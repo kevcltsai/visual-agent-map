@@ -2,83 +2,51 @@
 
 ## [Unreleased]
 
-### Added
+## [0.39.0] - 2026-12-20
 
-- Research all has three deeper levels, in the menu beside the button: a deep summary (every card gets a short paragraph of about 100 characters that makes one idea clear, and a preview, written in one go), light research (a short text of about 1,000 characters, no charts), and deep research. Light and deep research skip the cards that already have them or more. A deep summary writes every card anew each time you run it: a researched card gets its paragraph from its own note, and its preview and text stay. Summaries you wrote and cards locked for the AI stay, and the result says how many cards were written, kept, skipped and failed. One card can be given light research from its menu.
-- A deep summary can come with a cover picture from Wikimedia Commons, shown with its source when you point at the card. It follows the web research and picture switches.
-- "Rewrite summary with AI" in a card's menu replaces a summary you wrote; the old note is backed up and one undo brings it back.
-- A knowledge tree or a question tree has tabs, shown as bookmarks beside it: "Original", and up to three more of the same tree in another tone. ⋯ adds a tab: give it a name and say in a sentence how it should sound, or click a template (plain language, ten-year-old, friendly chat). On a tab the toolbar has one button, "Rewrite all", which looks nothing up. Every tab has the same shape: a card shows one or two sentences and its preview the full version. A tone that only changes the voice (plain language, a friendly chat) explains the same idea in that voice and keeps the original's facts, without a story or new figures. One that asks for another angle (a fable, a courtroom debate, a letter) is retold from scratch: the idea and its conditions stay, the preview is the whole story, which may make up its own prices and counts. On a question tree no tone or angle may bring in a figure the original does not have. A card that cannot be explained without current figures or specific facts is left as it is and named in the result, to be researched in Original first. The result names each card that was not written, and why. When the original of a card has changed since, the tab's bookmark shows a dot with the number of cards, and ⋯ rewrites just those; text you edited stays. A tab's text never counts as a source for research, proofreading or chat. Click a summary to edit it, and open the note to read the content. ⋯ also changes the name and tone, rewrites all again, and deletes the tab together with its texts in the notes; Undo brings both back, your own edits included. Titles, pictures and the shape of the tree are changed in the original: on a tab every way to do it (menus, keys, dragging, pasting, the outline, map chat) leaves the tree as it is and says so, while other trees on the map are not affected. The map search looks through the text the tab shows, an open note follows the tab, and a duplicated map keeps its tabs; the share page and the exported picture still show the original. On a tab the cards show their whole text and move apart to make room, at any zoom. "Tidy map" and collapsing or expanding levels there change only what you see on the tab, and a direction or spacing chosen on a tab places the original exactly as choosing it on the original would.
-- The tab dialog has more templates (conclusion first, for experts), and the templates are yours: the settings have a "Tone templates" section listing them. Click one to change its name and tone right there, Delete removes it, and "+ New template" adds one. The dialog offers them in that order. "Edit templates" in the dialog turns its chips into the same list, so you can change, delete and add templates right there; "Done" goes back to the chips.
+VAM now introduces itself with one sentence: turn a fuzzy question into a map you can see, with AI that helps you think instead of thinking for you.
 
-### Changed
+### Research all, in three depths
 
-- VAM introduces itself with one sentence everywhere: "Turn a fuzzy question into a map you can see, with AI that helps you think instead of thinking for you." The plugin description and both READMEs use it, and a check keeps them the same from now on.
-- Zoomed in past 125%, a card no longer shows the extra bottom line (link count, topic type, sub-topic count); it covered the end of the summary. The summary shows whole at every zoom.
-- The PNG export draws a card's whole summary instead of cutting its last line with "…"; only a card whose height you set yourself is still cut at its frame.
-- Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".
-- A picture book is written in the language of its content, not the interface's. The start card has a "Book language" field: the language you pick there wins, then the language the map remembers, then the language the root topic and chapter titles are written in, and only then the interface's. A Chinese book made in an English interface now has its preface, chapters, summaries and captions in Chinese. The run keeps the language it started with.
-- A card grows with its summary and shows all of it, instead of cutting it at 3 lines (2 on a diamond or an ellipse); the zoomed-in view, the share page and the picture export show the same. A card whose height you set keeps it. A map saved before this moves a card only if a longer summary now covers the next one, once, when it is first opened.
-- The AI model and the reasoning level (low, medium, high) are now set in one place: the button in the message box of map chat and topic chat. All AI work uses that choice, and work that is running keeps the one it started with. The settings no longer have separate models for chat, trees, web look-up and pictures, and the share dialog no longer has its own model for translations; look-up and picture search pick a fast model themselves. Your old choices are backed up, the writing model becomes the shared one, and a notice says so once. Picture books keep their own four models (plan, write, pictures, proofread), set in the settings and on the start card; a book that is already running keeps the models it started with, and choices made before are brought back.
-- A summary you wrote or changed stays as it is at every research level, and the result says how many were kept. Empty it, or use "Rewrite summary with AI", to let the AI write it.
-- The web research and picture switches now apply to every level of Research all; with web research off, none of them goes online.
-- Light research now searches and reads sources with a web look-up model (Sonnet on Claude), then writes with the writing model. The card shows which model is working.
-- Research on one card, from topic chat and for the overview of new cards works the same way: the web look-up model searches and reads, the writing model writes from what it found and does not go online. This is one more AI call per card; with web research off nothing is looked up.
-- The deep summary of a tree works the same way: one look-up of at most 5 searches for the whole tree, then the writing model writes every card from it. Rewriting one summary with AI does the same for its card.
-- Expanding a topic and writing an outline with AI no longer go online, with web research on or off: the AI lists the topics from what it knows and your notes, and research looks up the facts.
-- The prompt preview of a note style no longer lists "Break into subtopics": expanding a topic does not use that prompt any more.
-- Annotations in a Markdown note run on the web look-up model (Sonnet on Claude) while web research is on, because they may search; with it off they use your shared model. It stays one AI call.
-- Picture search in map chat (into a card and onto the canvas) uses the picture search model, like research does.
-- A topic no longer has its own model: every topic uses the shared model. Notes that stored one open as before and are not changed.
-- Building a mind map in map chat no longer starts research on its own; the reply offers a "Research this tree" button instead.
-- Point at a card marked "Changed" or "Affected" to see why it is marked and what to do next.
-- A card locked for AI says "Locked" instead of "Changed" or "Affected". After Proofread all, a card the proofread cannot change (a formula, an outside source, a refused fix, your own text) says "Needs you" instead. Point at either to see why. The reason is kept on this device, so it stays after the map is closed and opened again; a card you change counts as changed again until the next proofread. Other changed or affected cards are marked as before.
-- The picture book's start card shows what the book is expected to cost: about how much in US dollars, about how long, and the tokens beside them, marked as an estimate and not a limit. It is calibrated on a measured 30-minute book (about 3.2 million tokens, US$7.8), where the old number was 3.5 times too high, and it follows the reading time you choose. The token limit and the pause rules are unchanged.
-- Starting a picture book first checks your AI tools, from both the toolbar button and the chat. With neither Codex nor Claude Code found, the first screen is a setup card that lists both ways to connect, before it asks who the book is for or how long you want to read; what you typed stays. With only Claude Code found and no model chosen by you, the shared model becomes Claude Sonnet and the start card says so; a model you chose is never changed.
-- A reading time you state in the chat ("30 minutes") reaches the start card even when the map already has chapters.
+The menu beside "Research all" offers three levels, so you choose how much work the AI does.
 
-### Fixed
+- **Detailed summary** gives every card a short paragraph that makes one idea clear, plus a preview, and can add a cover picture from Wikimedia Commons.
+- **Quick research** writes a short text of about 1,000 characters per card; **Full research** goes deep. Both skip cards that already have as much or more.
+- Summaries you wrote and cards locked for the AI stay as they are; "Rewrite summary with AI" in a card's menu replaces one on purpose, and one undo brings the old one back.
 
-- Renaming a map, or moving or renaming its folder or a picture in the file explorer, no longer leaves the pictures on its canvas blank: plain and annotated pictures follow the move, with their anchors and notes.
-- A picture in a note written as `![](path)` can now be replaced by its translated version, like one written as `![[path]]`.
-- While the current model is a Claude one, the picture translation buttons are off beside the "needs Codex" hint, instead of failing after a click.
-- An annotated picture with 200 anchors says so when you start placing one, before you type its note, instead of after.
-- The notice before the first send to Claude or Codex says pictures you include are sent too.
-- A map chat about a picture now counts in the usage panel (today and this map); its tokens were left out before.
-- Shift+F10 on a Mac opens the menu of the selected card, picture or anchor, as the keyboard help says; macOS never sent that menu.
-- Clicking an anchor linked to the central topic, or to the picture's own root, no longer hides the whole map and the picture's "Show all" button with it.
-- Typing on the map is no longer broken off when a research run ends: text being composed with an input method (Chinese, Japanese, Korean) stays, the cursor stays where it was in a card's title or summary, and the next key no longer replaces the whole text of a text block.
-- While a picture book is written, the open map no longer reads all its notes again after every step; a note changed outside VAM is read alone, and the map is drawn again only when something looks different.
-- Opening, dragging and typing on a map with many cards and pictures does less measuring and redrawing, and research on many cards reads each note once.
-- Large vaults and large maps: deleting or moving a branch, undoing an import, renaming a map and the first chat message after a start are faster, and typing is no longer held up when a research on another card ends. Nothing about the notes or the maps themselves changes.
-- When a card title, a summary, a text block or a bracket cannot be saved, its field opens again with what you typed. A new card that does not reach the map leaves no stray note in the folder.
-- Removing a selection works when one of its notes is already gone, and Space-drag keeps working when a map is moved to another window.
-- In a large vault, a map chat message no longer reads every card again after each change: only the changed cards are read.
-- Map chat says so when a step could not be finished, when a reply cannot be undone, and when conversation records or sources cannot be read, instead of passing over it.
-- In a large vault, renaming or moving a topic, adding or moving cards, and changes made outside VAM no longer check every note in the vault: only the notes of that map are updated, so Obsidian no longer freezes for seconds. The first card you remove after starting Obsidian is fast too.
-- A source you add to a card just before its topic is moved now follows the move. Duplicating a map whose card has lost its note makes no half copy, and rebuilding a lost map keeps the ids of its cards.
-- In a picture book, one chapter that cannot be read no longer stops the plan lines of the others, a chapter that cannot be opened says so, and when a run fails, the calls still working for it are stopped.
-- Stopping one card of a batch no longer fails the other cards that share its sources, and Stop no longer waits for a page that is still loading.
-- Sharing a large map prepares faster, and the shared page and ebook open, switch language and turn pages with less waiting. The check for private information looks at the same texts as before.
-- One embedded note that cannot be read no longer stops the whole export, and a save that fails leaves no half-written file.
-- Settings that could not be saved, and annotations that could not be stored, now say so. The window that shows what was sent to the AI stays fast and keeps your place while calls run.
-- Dropping several sources on a map stores them in one step, and a map is no longer taken for a plain folder when the list of maps cannot be read.
-- When a style cannot be saved, the structure file written with it is put back. When one picture annotation fails, the others still run. Stop no longer waits for a web image that is still downloading.
-- Undo and redo of adding, removing or moving a card no longer freeze Obsidian for seconds in a large vault: they update the notes of that map instead of checking every note in the vault. Removing a card is faster for the same reason.
-- The suggested file name when saving or downloading an illustrated book is now its title (the root card), not the map name; an untitled root card still uses the map name.
-- An illustrated book shared as an ebook (or mind-map file) is titled by its root card on the cover, in the browser tab and on the copyright page, instead of the map name ("New mind map"). An untitled root card still falls back to the map name.
-- A shared picture book no longer carries traces of how it was made: the "Open questions" section, the production note on diagram captions ("drawn from this chapter's text…"), site-only "Source: domain" lines (the sites are listed once in the end notes) and the word "UNRELEASED" are left out of the file. A book's shared file always leaves out pictures of unknown licence; the share dialog no longer offers them. Your notes do not change.
-- In the research dialogs, the focus frame around "Use another style this time" and the text fields is no longer cut off at the edge.
-- In the other dialogs (name, choice, merge, style picker, book start and more), the focus frame of a field or button at the top or bottom edge is no longer cut off.
-- On a narrow window, a long style name in the note style picker, the file-or-screen choices of the changed-map dialog and the two mode buttons of the analysis tree dialog wrap instead of running past the edge.
-- On a narrow window, the "Opens in" menu of the share dialog no longer runs past the edge.
-- With web research off, map chat no longer goes online to find a picture; it says that web research is needed. Research you ask for "with pictures" does not search for one either.
-- "At most N AI calls" counts the web look-up of each researched card, the plan of each tree, the settled figures and the cross proofread, and no look-up or picture search with web research off. The text says that automatic resends after a failure are extra.
-- With diagrams on, a parent card integrated by Research all or by map chat when it brings results up to the question gets diagrams too, like a card integrated on its own.
-- Picture books find photos on Wikimedia Commons again: its new thumbnail addresses were refused, and a busy search counted as "no picture".
-- Map chat answers much sooner when it changes the map: a reply with cards is no longer written twice, and no longer spells out empty fields.
-- Map chat answers from what it already knows unless you ask for research; research that stopped is no longer started again by itself. A button starts it when you want it.
-- Map chat with Claude starts answering about a second sooner: Claude gets ready while you type.
-- Map chat no longer shows the AI's raw planning table while it changes the map; a table in an answer is shown as a real table.
+### Tone tabs
+
+A tree can show the same ideas in another voice, as tabs beside it: "Original" and up to three more.
+
+- Pick a template (plain language, for a ten-year-old, friendly chat, conclusion first, for experts) or describe the tone in one sentence. "Rewrite all" rewrites the tab without looking anything up.
+- A tab never adds facts or figures the original does not have, and names any card it could not rewrite.
+- When the original changes, the tab's bookmark shows how many cards to update, and one click updates just those.
+- Templates are yours: add, change and delete them right in the tab dialog with "Edit templates", or in the settings.
+
+### One model choice for everything
+
+- The model and reasoning level are set in one place, the button in the chat box, and all AI work uses it. Picture books keep their own four models.
+- Web look-up and picture search pick a fast model themselves; with web research off, nothing goes online.
+- A picture book's start card shows the expected cost in US dollars and time, marked as an estimate, and first checks that Codex or Claude Code is set up.
+
+### Cards are easier to read
+
+- A card grows with its summary and shows all of it, at every zoom, in the share page and in the picture export.
+- Point at a card marked "Changed", "Affected", "Locked" or "Needs you" to see why and what to do next.
+- A picture book is written in the language of its content, not the interface's.
+
+### Faster on large vaults and maps
+
+Renaming, moving, undoing, typing and map chat no longer check every note in the vault, so Obsidian no longer freezes for seconds on large vaults. Map chat answers sooner, and research on many cards reads each note once.
+
+### Fixes
+
+- Pictures on a canvas follow a renamed or moved map, folder or picture.
+- Typing on the map is no longer broken off when a research run ends, including text typed with an input method.
+- When something cannot be saved, the field opens again with what you typed, and settings, annotations, exports and map chat say so when a step fails.
+- Picture books find Wikimedia Commons photos again, and a shared book is titled by its root card and carries no traces of how it was made.
+- Focus frames in dialogs are no longer cut off, and narrow windows wrap long names instead of running past the edge.
+- Undo, menus, tone rewrites, tall maps and chart steps have several smaller fixes.
 
 ## [0.38.0] - 2026-12-15
 

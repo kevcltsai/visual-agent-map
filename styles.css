@@ -2199,7 +2199,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-view .vam-viewport.is-zoom-overview .vam-node.is-image-root.has-fold > .vam-card-title { right: calc((var(--vam-card-padding) + 150px) / var(--vam-overview-title-zoom)); }
 .vam-viewport.is-zoom-overview .vam-node-header > .vam-status-error, .vam-viewport.is-zoom-overview .vam-node-header > .vam-node-stop { visibility: visible; transform: scale(calc(0.85 / var(--vam-zoom, 1))); transform-origin: left center; }
 /* A card that shows its Stop button keeps its overview title under the button row (the title is laid over the padded card and covered the button), on one line. */
-.vam-view .vam-viewport.is-zoom-overview .vam-node.has-run-stop > .vam-card-title { top: calc((var(--vam-card-padding) + 16px + 12px * 0.85 / var(--vam-zoom, 1)) / var(--vam-overview-title-zoom)); -webkit-line-clamp: 1; max-height: 1lh; }
+.vam-view .vam-viewport.is-zoom-overview .vam-node.has-run-stop > .vam-card-title { top: calc((var(--vam-card-padding) + 24px + 12px * 0.85 / var(--vam-zoom, 1)) / var(--vam-overview-title-zoom)); -webkit-line-clamp: 1; max-height: 1lh; }
 .vam-book-state.is-rerun { font-weight: 600; color: color-mix(in srgb, var(--color-blue) 70%, var(--vam-text, var(--text-normal))); }
 .vam-book-state.is-rerun::before { background: var(--color-blue); }
 .vam-book-menu-note { color: var(--vam-muted, var(--text-muted)); font-size: var(--font-ui-smaller); pointer-events: none; }

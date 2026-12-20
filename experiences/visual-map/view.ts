@@ -1069,12 +1069,8 @@ export class VisualAgentMapView extends ItemView {
       (sibling: boolean) =>
       (event: KeyboardEvent): boolean => {
         if (this.closed || event.isComposing || event.defaultPrevented) return true;
-        if (
-          this.presentationSession.presentation ||
-          this.noteLoading.notesLoading() ||
-          this.runAvailability.bookLock().structure
-        )
-          return false;
+        // The book lock is asked per card by cardKeyAction below (only the book tree is locked, not a research tree beside it).
+        if (this.presentationSession.presentation || this.noteLoading.notesLoading()) return false;
         if (this.selection.state.multiSelectMode) return true;
         const active = this.contentEl.ownerDocument?.activeElement;
         const entry = active ? [...this.mapCanvas.cardEls.entries()].find(([, card]) => card === active) : undefined;
@@ -2281,7 +2277,7 @@ export class VisualAgentMapView extends ItemView {
   private paintCardEdgeEntries(card: HTMLElement, node: MapNode): void {
     if (
       !this.cardTextEdit.cardTextEditable() ||
-      this.runAvailability.bookLock().structure ||
+      this.runAvailability.bookLock([node.id]).structure ||
       !this.plugin.settings ||
       !isManagedMapPath(this.plugin.settings, this.path)
     )
@@ -2671,7 +2667,7 @@ export class VisualAgentMapView extends ItemView {
       presentation: !!this.presentationSession.presentation,
       ...this.treeProof.actionState(node, ids, this.noteLoading.notesLoading()),
       multiSelect: this.selection.state.multiSelectMode,
-      bookLock: this.runAvailability.bookLock(),
+      bookLock: this.runAvailability.bookLock(ids),
       hasViewport: !!this.mapCanvas.viewportEl,
       managedMap: !!this.plugin.settings && isManagedMapPath(this.plugin.settings, this.path),
       emptyCanvas: !!this.map && !this.map.nodes.length && this.emptyMap.emptyCanvasState() === "idle",
@@ -4505,7 +4501,7 @@ export class VisualAgentMapView extends ItemView {
         hoverEl = el;
       };
       const targetAt = (e: PointerEvent): { node: MapNode; invalid: boolean } | null => {
-        if (!this.selectionState.canSelectTopics() || !this.map || this.runAvailability.bookLock().structure)
+        if (!this.selectionState.canSelectTopics() || !this.map || this.runAvailability.bookLock([node.id]).structure)
           return null;
         const self = this.map.nodes.find(item => item.id === node.id);
         const roots = group ? this.topicRemoval.selectedRoots() : self ? [self] : [];
@@ -4516,12 +4512,14 @@ export class VisualAgentMapView extends ItemView {
           typeof this.mapCanvas.stageEl?.getBoundingClientRect === "function"
             ? this.mapCanvas.stageEl.getBoundingClientRect()
             : null;
-        return this.cardDrop.reparentTargetAt(
+        const hit = this.cardDrop.reparentTargetAt(
           stage ? (e.clientX - stage.left) / z : origin.x + grab.x + (e.clientX - start.x) / z,
           stage ? (e.clientY - stage.top) / z : origin.y + grab.y + (e.clientY - start.y) / z,
           roots,
           node.id
         );
+        // A card of another tree dropped onto a book card would change the book's structure: refused like any book edit.
+        return hit && this.runAvailability.bookLock([hit.node.id]).structure ? { ...hit, invalid: true } : hit;
       };
       // Sizes and the far end of each touching edge are read once; a move then only writes.
       const edges = group || rooted ? null : this.cardDragLines.dragEdges(node.id, card);

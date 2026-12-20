@@ -525,7 +525,7 @@ export class TopicMove {
     if (
       this.presentationSession.presentation ||
       this.noteLoading.notesLoading() ||
-      this.runAvailability.bookLock().structure ||
+      this.runAvailability.bookLock([id]).structure ||
       map.aim
     )
       return t("ui.outline_move_readonly");

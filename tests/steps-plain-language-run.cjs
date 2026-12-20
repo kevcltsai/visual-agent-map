@@ -347,6 +347,9 @@ test('the step: a number, link or address the original does not have rejects tha
   assert.equal(reply.rejected.get('c'), 'empty', 'a part the original has and the reply left out');
   assert.deepEqual(plain(numbers.newNumbers('3.2% 與 2024', '漲 3.2%')), []);
   assert.deepEqual(plain(numbers.newNumbers('3.2%', '漲 3.5%')), ['3.5']);
+  // The number of a list item is no figure; the same digits inside a sentence still are.
+  assert.deepEqual(plain(numbers.newNumbers('先看量，再看起因', '三步：\n\n1. 先看量\n2. 再看起因\n- 3) 最後')), []);
+  assert.deepEqual(plain(numbers.newNumbers('先看量', '1. 先看量，約 2 成')), ['2']);
 });
 
 test('the step: links go out as short names and come back as they were, also with Chinese right after them; nothing new gets through', () => {

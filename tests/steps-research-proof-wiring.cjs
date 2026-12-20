@@ -67,6 +67,9 @@ async function harness({ read = false, detail = read ? `${SENTENCE} [a](${READ})
 }
 
 
+/** The file without the 查不到來源 mark (frontmatter `research-unsourced` and its list items) and the write time. */
+const withoutMark = raw => raw.replace(/^research-unsourced:\n(?:  - .*\n)+/m, '').replace(/^updated: .*\n/m, '');
+
 test('Standard: the writing call, one proof call; a clean proofread writes nothing more and says so', async () => {
   const h = await harness({ read: true });
   await h.run();
@@ -151,7 +154,8 @@ test('an unverifiable fact on a readable source leaves the note byte-identical, 
   assert.deepEqual(h.log.order, ['write', 'proof']);
   assert.equal(h.log.done[0].proof.unverified, 1);
   assert.equal(h.log.done[0].proof.skipped, undefined);
-  assert.equal(h.raw(), h.log.rawAtProof);
+  assert.equal(withoutMark(h.raw()), withoutMark(h.log.rawAtProof), 'only the 查不到來源 mark is added');
+  assert.equal((await h.note()).researchUnsourced[0].count, 1);
   assert.ok(!(await h.note()).detail.includes('could not be verified'));
 });
 
@@ -357,7 +361,8 @@ test('top: an unverifiable sentence in the new text leaves the whole note byte-i
   h.host.askModel = async (_c, _m, _r, _s, _e, accepted) => { accepted?.(); return { summary: 'S', detail, visualReferences: [], suggestions: [], sourceUrls: ['https://e.org/a'] }; };
   await h.run({ request: { updateMode: 'top' } });
   assert.equal(h.log.done[0].proof.unverified, 1);
-  assert.equal(h.raw(), h.log.rawAtProof);
+  assert.equal(withoutMark(h.raw()), withoutMark(h.log.rawAtProof), 'only the 查不到來源 mark is added');
+  assert.equal((await h.note()).researchUnsourced[0].count, 1);
   assert.ok((await h.note()).detail.includes('Old sentence one.\n\nOld sentence two.'));
 });
 

@@ -90,23 +90,48 @@ export function anyBoxOffscreen(
   });
 }
 
-/** Show-all viewport: the bounds are fitted and centred in the area left inside the inset. */
+/**
+ * Where a fitted map starts on one axis (screen pixels from the canvas edge). Centred in the free area, as long as that
+ * keeps the near end on the canvas. When the zoom floor holds and centring would push the near end off the canvas, the
+ * frame starts at the near end instead (just inside the inset, or as far in as keeps the far end on the canvas), so the
+ * cut falls on the far end only.
+ */
+function fitStart(length: number, canvas: number, insets: [number, number], margin: number, fromEnd: boolean): number {
+  const [insetStart, insetEnd] = insets;
+  const centred = insetStart + (canvas - insetStart - insetEnd - length) / 2;
+  if (centred >= 0 && centred + length <= canvas) return centred;
+  const inset = fromEnd ? insetEnd : insetStart;
+  const near = length <= canvas ? Math.min(inset + margin, canvas - length) : inset + margin;
+  return fromEnd ? canvas - near - length : near;
+}
+
+/**
+ * Show-all viewport: the bounds are fitted and centred in the area left inside the inset. At the zoom floor a map too tall
+ * (or too wide) for the canvas starts at its top (horizontally, on the side of `anchor`, the central card; left when there
+ * is none) instead of being centred with both ends cut off, so the reader sees where the map begins.
+ */
 export function fitViewport(
   bounds: { minX: number; minY: number; maxX: number; maxY: number },
   size: { width: number; height: number },
   inset: CanvasInset,
-  maxZoom = 1.2
+  maxZoom = 1.2,
+  anchor?: { x: number; y: number }
 ): MapViewport {
   const box = normalizeInset(inset);
   const availableWidth = Math.max(1, size.width - box.left - box.right);
   const availableHeight = Math.max(1, size.height - box.top - box.bottom);
+  const margin = 40;
   const w = bounds.maxX - bounds.minX,
     h = bounds.maxY - bounds.minY;
-  const zoom = Math.max(FIT_MIN_ZOOM, Math.min(maxZoom, (availableWidth - 80) / w, (availableHeight - 80) / h));
+  const zoom = Math.max(
+    FIT_MIN_ZOOM,
+    Math.min(maxZoom, (availableWidth - 2 * margin) / w, (availableHeight - 2 * margin) / h)
+  );
+  const fromRight = !!anchor && anchor.x - bounds.minX > bounds.maxX - anchor.x;
   return {
     zoom,
-    x: box.left + (availableWidth - w * zoom) / 2 - bounds.minX * zoom,
-    y: box.top + (availableHeight - h * zoom) / 2 - bounds.minY * zoom
+    x: fitStart(w * zoom, size.width, [box.left, box.right], margin, fromRight) - bounds.minX * zoom,
+    y: fitStart(h * zoom, size.height, [box.top, box.bottom], margin, false) - bounds.minY * zoom
   };
 }
 

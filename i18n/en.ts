@@ -1792,6 +1792,8 @@ export const en = {
   "ui.book_open_advisory_0": "Worth a look before sharing: {0} notices",
   "ui.book_open_ch_facts_unverified": "A source was only seen in search summaries",
   "ui.book_open_ch_diagram_fallback": "No suitable photo was found; an AI-drawn diagram is used instead",
+  "ui.book_open_ch_rewrite_kept_text":
+    "The rewrite brought no new text; the earlier text is still there, but its problems are not solved yet",
   "ui.book_bar_done_hints_0_1": "{0} done · {1} notices to look at before sharing",
   "ui.book_bar_open_hints": "See notices",
   "ui.book_open_picture_0": "Picture {0}",
@@ -3720,6 +3722,7 @@ export const en = {
   "ui.book_reason_fix_lost_text":
     "the automatic fix would have removed a picture or made the chapter too short, so the chapter was left as it was",
   "ui.book_reason_no_view": "the map is no longer open, so the run stopped",
+  "ui.book_reason_rewrite_no_body": "the rewrite sent back no chapter text, so the chapter keeps its earlier text",
   "ui.book_plain_write_no_body":
     "The AI wrote no chapter text this time, so the card is unchanged. Use “Rerun this chapter” to write it again.",
   "ui.book_plain_proof_no_body":
@@ -3840,6 +3843,8 @@ export const en = {
     "The writing call failed this time, so the card is unchanged. Use “Rerun this chapter” to write it again.",
   "ui.book_plain_write_fix_no_body":
     "This automatic fix didn't work: the AI sent back no chapter text, so nothing was changed and the earlier text is still there. Press “Rerun this chapter” to try again, or edit it yourself.",
+  "ui.book_plain_write_rewrite_no_body":
+    "This rewrite got no chapter text back from the AI, so nothing was changed and the earlier text is still there. Press “Rerun this chapter” to try again, or edit it yourself.",
   "ui.book_refused_gate_cancelled": "Stopped. The button you pressed was not applied; the book stays where it was.",
   "ui.book_gate_waiting": "Wrapping up the last step. Your button press applies as soon as it is done.",
   "ui.book_refused_text_changed": "The chapter text changed since you chose to rewrite it, so nothing was overwritten.",

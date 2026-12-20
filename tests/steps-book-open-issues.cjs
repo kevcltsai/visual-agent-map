@@ -219,6 +219,8 @@ test('too long is an advisory hint (owner decision 2026-12-04), and so is an old
   assert.equal(oi.needsReviewMustReasonOf('write failed: no_body + proof unmet: P1'), 'no_text');
   assert.equal(oi.needsReviewMustReasonOf('write failed: fix_no_body + proof unmet: P1 images:off:1'), 'fix_kept_text', 'a failed fix of a chapter that kept its text is not "no text"');
   assert.equal(oi.reasonText({ source: 'chapter', reason: 'fix_kept_text' }, 'zh-TW'), '自動修正沒成功，原本的內容還在，問題還沒解決');
+  assert.equal(oi.needsReviewMustReasonOf('write failed: rewrite_no_body + proof unmet: P1'), 'rewrite_kept_text', 'a rerun that got no text: the chapter kept its text, not an automatic fix');
+  assert.equal(oi.reasonText({ source: 'chapter', reason: 'rewrite_kept_text' }, 'zh-TW'), '這次重寫沒拿到正文，原本的內容還在，問題還沒解決');
   assert.equal(oi.severityOf({ source: 'chapter', reason: 'too_long' }), 'advisory');
   assert.equal(oi.severityOf({ source: 'chapter', reason: 'too_short' }), 'advisory');
   assert.equal(oi.severityOf({ source: 'chapter', reason: 'no_text' }), 'must');

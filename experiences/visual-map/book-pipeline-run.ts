@@ -183,6 +183,7 @@ import {
   integrityFpRaw,
   isKept,
   mayRewriteRaw,
+  programChapterRaw,
   programStamp,
   programStampRaw,
   stampRaw
@@ -3035,12 +3036,16 @@ export class BookPipelineRuns {
     if (done.outcome === "budget-exhausted") return { kind: "budget" };
     if (done.outcome === "cancelled") return { kind: "cancelled" };
     if (lostText) return { kind: "failed", reason: "fix_lost_text", forceReview: true };
-    // A fix round that came back without chapter text left the chapter as it was: it still has its text, only the fix failed.
-    if (emptyBody)
-      return {
-        kind: "failed",
-        reason: oldBody.trim() && (expanding || autoFixesOf(drive.store.state, nodeId) > 0) ? "fix_no_body" : "no_body"
-      };
+    // A write that came back without chapter text left the card as it was. A chapter the program had written keeps that text: an
+    // automatic fix round says the fix failed, the owner's rerun or "fix again" says the rewrite got no text. Anything else (research or
+    // notes from before the book, an empty card) is still a chapter without text.
+    if (emptyBody) {
+      const stage = drive.stages.get(nodeId);
+      const hadChapter =
+        !!oldBody.trim() && (programChapterRaw(card.raw) || stage === "written" || stage === "checked");
+      const autoFix = expanding || (autoFixesOf(drive.store.state, nodeId) > 0 && drive.rerun?.nodeId !== nodeId);
+      return { kind: "failed", reason: hadChapter ? (autoFix ? "fix_no_body" : "rewrite_no_body") : "no_body" };
+    }
     if (done.outcome === "failed") return { kind: "failed", reason: done.reason };
     if (done.outcome === "discarded") return { kind: "failed", reason: "discarded" };
     drive.authorModels.set(nodeId, drive.config.authorModel);

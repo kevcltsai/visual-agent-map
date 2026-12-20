@@ -1687,6 +1687,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_open_advisory_0": "分享前可看：{0} 項提示",
   "ui.book_open_ch_facts_unverified": "來源只看過搜尋摘要",
   "ui.book_open_ch_diagram_fallback": "沒找到合適的照片，已改用 AI 畫的圖表",
+  "ui.book_open_ch_rewrite_kept_text": "這次重寫沒拿到正文，原本的內容還在，問題還沒解決",
   "ui.book_bar_done_hints_0_1": "{0}完成・分享前可看 {1} 項提示",
   "ui.book_bar_open_hints": "看提示",
   "ui.book_open_picture_0": "第 {0} 張圖",
@@ -3478,6 +3479,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_reason_fix_no_body": "自動修正沒交回正文，章節保留原本的內容",
   "ui.book_reason_fix_lost_text": "自動修正會刪掉圖片或讓章節太短，章節維持原樣",
   "ui.book_reason_no_view": "心智圖已不在畫面上，執行已停止",
+  "ui.book_reason_rewrite_no_body": "這次重寫沒拿到正文，章節保留原本的內容",
   "ui.book_plain_write_no_body": "AI 這次沒寫出正文，卡片維持原樣。請按「重跑這一章」再寫一次。",
   "ui.book_plain_proof_no_body": "這張卡還沒有正文，沒東西可校對。請按「重跑這一章」重寫，或打開卡片自己補上內文。",
   "ui.book_plain_proof_empty_list": "這張卡沒有驗收清單，無法校對。請回到企劃補上清單，再重跑這一章。",
@@ -3584,6 +3586,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_plain_write_author_failed": "寫作呼叫失敗，卡片維持原樣。請按「重跑這一章」再寫一次。",
   "ui.book_plain_write_fix_no_body":
     "這次自動修正沒成功：AI 沒交回正文，所以沒有改動，原本的內容還在。可以按「重跑這一章」再試，或自己修改。",
+  "ui.book_plain_write_rewrite_no_body":
+    "這次重寫沒拿到正文，所以沒有改動，原本的內容還在。可以按「重跑這一章」再試，或自己修改。",
   "ui.book_refused_gate_cancelled": "已停止，你剛按的按鍵沒有套用，這本書維持原狀。",
   "ui.book_gate_waiting": "正在收尾上一步，好了就套用你剛按的按鍵。",
   "ui.book_refused_text_changed": "你選擇重寫之後，這章的文字又變了，所以沒有蓋掉任何東西。",

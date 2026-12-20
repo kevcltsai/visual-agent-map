@@ -208,6 +208,11 @@ export function pipelineWroteRaw(raw: string): boolean {
 export const bodyStateRaw = (raw: string): BodyState =>
   bodyState(detailBlockOf(raw) ?? "", cardDetailOf(raw), pipelineWroteRaw(raw));
 export const integrityFpRaw = (raw: string): string => integrityFp(detailBlockOf(raw) ?? "");
+/**
+ * The Detail holds chapter text the program wrote (it carries the program's fingerprint record, edited since or not). Research or notes
+ * from before the book carry none, even on a card the plan already marked: they are never "the chapter's own text".
+ */
+export const programChapterRaw = (raw: string): boolean => !!readBodyRecord(detailBlockOf(raw) ?? "")?.fp;
 
 // ---- whose chapter text this is (product glossary: 章節文字歸屬) ----
 

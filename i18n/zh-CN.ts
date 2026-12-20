@@ -1686,6 +1686,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_open_advisory_0": "分享前可看：{0} 项提示",
   "ui.book_open_ch_facts_unverified": "来源只看过搜索摘要",
   "ui.book_open_ch_diagram_fallback": "没找到合适的照片，已改用 AI 画的图表",
+  "ui.book_open_ch_rewrite_kept_text": "这次重写没拿到正文，原来的内容还在，问题还没解决",
   "ui.book_bar_done_hints_0_1": "{0}完成・分享前可看 {1} 项提示",
   "ui.book_bar_open_hints": "看提示",
   "ui.book_open_picture_0": "第 {0} 张图",
@@ -3476,6 +3477,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_reason_fix_no_body": "自动修正没交回正文，章节保留原来的内容",
   "ui.book_reason_fix_lost_text": "自动修正会删掉图片或让章节太短，章节保持原样",
   "ui.book_reason_no_view": "地图已不在界面上，运行已停止",
+  "ui.book_reason_rewrite_no_body": "这次重写没拿到正文，章节保留原来的内容",
   "ui.book_plain_write_no_body": "AI 这次没写出正文，卡片保持原样。请点“重跑这一章”再写一次。",
   "ui.book_plain_proof_no_body": "这张卡还没有正文，没有东西可校对。请点“重跑这一章”重写，或打开卡片自己补上内文。",
   "ui.book_plain_proof_empty_list": "这张卡没有验收清单，无法校对。请回到企划补上清单，再重跑这一章。",
@@ -3582,6 +3584,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_plain_write_author_failed": "写作调用失败，卡片保持原样。请点“重跑这一章”再写一次。",
   "ui.book_plain_write_fix_no_body":
     "这次自动修正没有成功：AI 没交回正文，所以没有改动，原来的内容还在。可以点“重跑这一章”再试，或者自己修改。",
+  "ui.book_plain_write_rewrite_no_body":
+    "这次重写没拿到正文，所以没有改动，原来的内容还在。可以点“重跑这一章”再试，或者自己修改。",
   "ui.book_refused_gate_cancelled": "已停止，你刚按的按键没有套用，这本书保持原状。",
   "ui.book_gate_waiting": "正在收尾上一步，好了就套用你刚按的按键。",
   "ui.book_refused_text_changed": "你选择重写之后，这章的文字又变了，所以没有盖掉任何东西。",

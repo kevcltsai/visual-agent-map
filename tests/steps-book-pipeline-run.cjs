@@ -3001,6 +3001,43 @@ test('fix round without chapter text (live 2026-12-20 咖啡): the chapter keeps
   const problems = (await boxReasons(r, 1)).map(p => p.text).join(' / ');
   assert.doesNotMatch(problems, /didn't write|no body|沒寫出正文/i, problems);
   assert.match(problems, /WRONGDATE/, problems);
+  // The owner's own rerun of that chapter (after an automatic fix) brings no text either: it is a rewrite, not an automatic fix.
+  r.script.author = async input => {
+    seen.push([input.nodeId, input.instruction]);
+    await input.admission.reserve();
+    const out = await r.repo.updateNoteGuarded(input.path, { detail: '### 來源\n\n- [S](https://s.example/a)' }, { authorize: input.authorize, finalize: input.finalize });
+    return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' };
+  };
+  await r.runs.rerunCard(r.mapPath, id); while (r.runs.isRunning(r.mapPath)) await tick(); await settle();
+  const after = await r.note(1);
+  assert.equal(after.detail, note.detail, 'the chapter keeps its text');
+  assert.match(after.pipelineIssue, /^write failed: rewrite_no_body\b/, after.pipelineIssue);
+  assert.equal(needsReviewMustReasonOf(after.pipelineIssue), 'rewrite_kept_text');
+  const ui = S.load('experiences/visual-map/book-pipeline-ui.ts');
+  const line = ui.bookIssueText(after.pipelineIssue);
+  assert.doesNotMatch(line, /automatic fix|didn't write|no text at all|自動修正|沒寫出正文|沒有正文/i, line);
+  assert.match(line, /earlier text is still there|原本的內容還在/, line);
+});
+
+test('a rerun of a written chapter that brings no text back says the rewrite got no text and the old text stays (rewrite_no_body); text from before the book (research) stays no_body', async () => {
+  const r = await rig();
+  await finish(r);
+  const before = await r.note(1);
+  assert.ok(before.detail.trim(), 'chapter 1 was written');
+  r.script.author = async input => {
+    await input.admission.reserve();
+    const out = await r.repo.updateNoteGuarded(input.path, { detail: '### 來源\n\n- [S](https://s.example/a)' }, { authorize: input.authorize, finalize: input.finalize });
+    return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' };
+  };
+  await rerun(r, 1);
+  const note = await r.note(1);
+  assert.equal(note.detail, before.detail, 'the written chapter stays');
+  assert.match(note.pipelineIssue, /^write failed: rewrite_no_body\b/, note.pipelineIssue);
+  // A card whose Detail is research from before the book (never written by the program): its text is not a kept chapter.
+  await r.repo.updateNote(r.nodes[2].path, { detail: 'RESEARCH NOTES from before the book.' });
+  await r.runs.rerunCard(r.mapPath, r.nodes[2].id, { overwrite: { operation: 'op-r', fingerprint: integrityFpRaw(r.raw(2)) } });
+  while (r.runs.isRunning(r.mapPath)) await tick(); await settle();
+  assert.equal((await r.note(2)).pipelineIssue, 'write failed: no_body');
 });
 
 // The expansion of a too-short chapter: the one redo sees the chapter and returns change blocks; the program puts them in.

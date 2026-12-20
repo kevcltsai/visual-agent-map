@@ -6,7 +6,6 @@ import { type MapWrite } from "./map-write";
 import { type MapCanvas } from "./map-canvas";
 import { type CanvasHold } from "./canvas-hold";
 import { type CardMarks } from "./card-marks";
-import { type EdgeLayer } from "./edge-layer";
 import { type MapNode, type MapDocument } from "../../map-model";
 import { UnsyncedPaths, needsReadBack } from "../../core/sync-scope";
 import { TFile } from "obsidian";
@@ -24,7 +23,8 @@ export interface MapDiskSyncHost {
   mapCanvas(): MapCanvas;
   canvasHold(): CanvasHold;
   cardMarks(): CardMarks;
-  edgeLayer(): EdgeLayer;
+  /** After cards are refreshed in place: the edges (when a card was) and the header's "researched x / y" follow. */
+  followCards(drawn: boolean): void;
   render(): void;
   refreshCard(node: MapNode, redraw: boolean, measure: boolean): void;
   /** A run holds the card, or it waits for one: what is drawn on it (its mark, the text coming in) is the run's. */
@@ -77,9 +77,6 @@ export class MapDiskSync {
   }
   private get cardMarks(): CardMarks {
     return this.host.cardMarks();
-  }
-  private get edgeLayer(): EdgeLayer {
-    return this.host.edgeLayer();
   }
   private render(): void {
     this.host.render();
@@ -213,11 +210,12 @@ export class MapDiskSync {
   }
   /** Shows the notes of `nodes` (default: all) on the cards already drawn, without replacing any element (a field being typed in stays). */
   refreshCards(nodes: readonly MapNode[] = this.map?.nodes ?? []): void {
-    if (!nodes.length) return;
     // Cards are refreshed without redrawing the edges each time (a redraw reads every card's layout); once at the end.
-    this.cardMarks.withPaintMarks(() => {
-      for (const node of nodes) this.refreshCard(node, false, false);
-    });
-    this.edgeLayer.drawEdges();
+    if (nodes.length)
+      this.cardMarks.withPaintMarks(() => {
+        for (const node of nodes) this.refreshCard(node, false, false);
+      });
+    // Also with no card to refresh: a run that ended changes the header's count of running ones.
+    this.host.followCards(nodes.length > 0);
   }
 }

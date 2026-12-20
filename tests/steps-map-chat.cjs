@@ -1457,6 +1457,14 @@ test('final question: the context lists it with its uses and unresearched cards 
   assert.equal(ctx.hasFinalQuestion, true);
   assert.equal(context({ aim: true, finalQuestions: [{ id: 'r', title: 'Q', brief: 'b', uses: [], unresearched: [], open: true }] }).hasFinalQuestion, undefined);
 });
+test('final question: its prompt hash stays in the baseline when the card is also selected or attached whole (a premise given on it must not be refused as "never seen")', () => {
+  const question = { id: 'r', title: 'Which?', brief: 'old brief', uses: [], unresearched: [], open: true };
+  for (const extra of [{ selected: [topic('r')] }, { references: [topic('r')] }, {}]) {
+    const ctx = context({ ...extra, finalQuestions: [question] });
+    assert.equal(ctx.topicHashes.r.promptHash, contentHash('old brief'), JSON.stringify(Object.keys(extra)));
+  }
+  assert.equal(context({ selected: [topic('r')], finalQuestions: [question] }).topicHashes.r.detailHash, contentHash('r detail'), 'the whole-card hash is kept too');
+});
 test('final question: the prompt holds the creation rule without one and the working rule with one, in both languages', () => {
   const ask = (ctx, language) => mapChatStep.render({ ...request({ context: ctx, language }), today: '2026-12-07' });
   const withQ = context({ finalQuestions: [{ id: 'r', title: 'Q', brief: 'b', uses: [], unresearched: [], open: true }] });

@@ -761,7 +761,10 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
         basis.read.push({ id: ref.id, path: ref.path, title: ref.title });
       }
     }
+    // Spread first: the final question's prompt hash was recorded before this card was sent whole (selected or attached), and
+    // dropping it made a premise the user gave on that very card refuse with "the AI did not see the full note".
     topicHashes[ref.id] = {
+      ...(topicHashes[ref.id]?.promptHash !== undefined ? { promptHash: topicHashes[ref.id].promptHash } : {}),
       title: ref.title,
       parentId: node?.parentId ?? null,
       summary: ref.summary,

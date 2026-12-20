@@ -1584,7 +1584,13 @@ test('ebook export: only the cards in the book travel; the mind-map share keeps 
   assert.equal(mapShare.html.includes('T c2') && mapShare.html.includes('T c3'), true);
   const asBefore = build({}, 'ebook').html; // unreadable run data
   assert.equal(carried({ html: asBefore }).nodes.length, ids.length);
-  for (const same of [build(run(), 'ebook'), build(run({ leftOut: {} }), 'ebook'), build(run({ ignored: ['c3'] }), 'ebook'), build(run({ leftOut: { c2: 5 } }), 'ebook'), build({ ...run(), v: 2, leftOut: { c2: {} } }, 'ebook'), build(undefined, 'ebook')])
+  // A card the owner kept out with "carry on as before" (ignored), or one the run marked removed, is not in the book either.
+  const ignored = build(run({ ignored: ['c3'], removed: ['c2'] }), 'ebook');
+  assert.deepEqual(carried(ignored).nodes.map(n => n.id), ['root', 'c1', 's2', 'c4']);
+  assert.equal(ignored.counts.topics, 4, 'the book counts only its own chapters');
+  assert.equal(ignored.html.includes('T c3'), false, 'no text of an ignored card in the book');
+  assert.equal(plain(build(run({ ignored: ['c3'] }), 'map').payload).nodes.length, ids.length, 'the mind-map share still holds an ignored card');
+  for (const same of [build(run(), 'ebook'), build(run({ leftOut: {} }), 'ebook'), build(run({ leftOut: { c2: 5 } }), 'ebook'), build({ ...run(), v: 2, leftOut: { c2: {} } }, 'ebook'), build(undefined, 'ebook')])
     assert.equal(same.html, asBefore, 'ebook output is the old output');
 });
 

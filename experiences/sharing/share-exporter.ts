@@ -128,11 +128,13 @@ export function isIllustratedBook(source: Pick<ShareSource, "map" | "notes">): b
 }
 /**
  * The cards of an illustrated book that are on the map but not in the book: the run's `leftOut` (left out, or merged into another
- * card). Empty for a map with no run, an older run, unreadable run data and the retired v2 engine. `ignored` cards are not here.
+ * card), the new cards the owner kept out with "carry on as before" (`ignored`) and the chapters the run marked `removed`. Empty for
+ * a map with no run, an older run, unreadable run data and the retired v2 engine.
  */
 export function bookLeftOutIds(map: Pick<MapDocument, "bookPipeline">): Set<string> {
   const read = readBookPipeline(map);
-  return new Set(read.kind === "usable" ? Object.keys(read.data.leftOut ?? {}) : []);
+  if (read.kind !== "usable") return new Set();
+  return new Set([...Object.keys(read.data.leftOut ?? {}), ...(read.data.ignored ?? []), ...(read.data.removed ?? [])]);
 }
 /** The kind a run stored for its book (`figures` or `atlas`); undefined for an illustrated book, no run, an older run or unreadable run data. */
 export function bookKindOfRun(map: Pick<MapDocument, "bookPipeline">): StoredBookKind | undefined {

@@ -235,6 +235,7 @@ export class OutlineAiDraft {
             model: used.model,
             reasoning: used.reasoning,
             ...(request.byContent ? { byContent: true as const } : {}),
+            ...(request.levels === 1 ? { levels: 1 as const } : {}),
             // The card's own note and its current subtopics, so the new subtopics follow the note and do not repeat (quoted as data).
             noteDetail: note.detail,
             existingChildren: (this.host.session.map?.nodes ?? [])
@@ -251,9 +252,10 @@ export class OutlineAiDraft {
         this.summaries.set(node.id, outlineSummaryBank(result.nodes, true));
         return result.nodes;
       },
-      create: nodes => {
+      create: (nodes, pushEntry) => {
         check();
         return this.host.importOutline({
+          ...(pushEntry ? { pushEntry } : {}),
           nodes: applyOutlineSummaries(nodes, this.summaries.get(node.id) ?? new Map()),
           placement: { kind: "under", parentId: node.id },
           source: null,

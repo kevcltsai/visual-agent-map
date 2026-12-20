@@ -111,7 +111,10 @@ export class CardRunFace {
     // An unresearched topic (idea, not running or queued) has nothing to say, so it earns no pill; researched, running,
     // queued, error and the rest do. Screen readers hear the status through the card label either way.
     if (research) {
-      const chip = header.createSpan({ cls: "vam-status vam-status-running" });
+      const chip = header.createSpan({ cls: "vam-status vam-status-running vam-research-chip" });
+      // The step stands apart from the stage text, so a narrow card cuts the stage, never the count.
+      const step = this.researchStageClock.researchStepText(research);
+      if (step) chip.createSpan({ cls: "vam-research-step", text: step });
       // Not a live region: this card is rebuilt on every render. Stage changes go through the view's announcer.
       const stageEl = chip.createSpan({ cls: "vam-research-stage", text: statusText });
       stageEl.setAttr("title", statusText);
@@ -123,6 +126,7 @@ export class CardRunFace {
       this.researchStageClock.trackResearchElapsed(elapsedEl, research.startedAt);
       if (research.slow)
         header.createSpan({ cls: "vam-status vam-research-slow", text: t("ui.research_slow_waiting") });
+      return this.researchStageClock.withStep(research, statusText);
     } else if (!note || (note.status !== "idea" && note.status !== "completed") || active || queued) {
       const chip = header.createSpan({
         cls: `vam-status vam-status-${active ? "running" : queued ? "queued" : (note?.status ?? "error")}`,

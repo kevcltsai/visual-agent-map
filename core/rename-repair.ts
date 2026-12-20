@@ -137,8 +137,8 @@ const PROTECTED = [
 
 /**
  * What Obsidian's link update would have done: links (wiki or markdown) to a renamed note, as written with its old path
- * or its bare old name, now point at the new one. Frontmatter, the references block and the Living Node region are
- * VAM's and already followed the rename, so they are left as they are.
+ * or its bare old name, now point at the new one. The references block, the Living Node region and the frontmatter's
+ * plain path lists are VAM's and already followed the rename, so they are left as they are; frontmatter wikilinks follow.
  */
 export function followRenamedLinks(content: string, pairs: readonly RenamePair[]): string {
   const keep: [number, number][] = [];
@@ -154,29 +154,45 @@ export function followRenamedLinks(content: string, pairs: readonly RenamePair[]
         return target;
       }
     }
-    const found = bare(decoded);
+    let found = bare(decoded);
     const extension = /\.md$/i.test(decoded) ? ".md" : "";
+    // The moves apply in order, as a chain: after A -> B and back B -> A, a link at A (VAM already wrote the final
+    // place) stays at A instead of following only the first move.
+    let moved = false;
     for (const [from, to] of pairs) {
       const old = bare(from),
         next = bare(to);
       let replacement: string | undefined;
       if (found === old) replacement = next;
       else if (old.endsWith(`/${found}`)) replacement = next.slice(next.lastIndexOf("/") + 1);
-      if (replacement !== undefined) return encoded ? encodeURI(replacement + extension) : replacement + extension;
+      if (replacement === undefined) continue;
+      found = replacement;
+      moved = true;
     }
-    return target;
+    if (!moved) return target;
+    return encoded ? encodeURI(found + extension) : found + extension;
   };
-  return content
-    .replace(
-      /(!?\[\[)([^\]|#^\n]+)((?:[#^|][^\]\n]*)?\]\])/g,
-      (all, open: string, target: string, rest: string, at: number) =>
-        inside(at) ? all : `${open}${rename(target, false)}${rest}`
+  const wiki = /(!?\[\[)([^\]|#^\n]+)((?:[#^|][^\]\n]*)?\]\])/g;
+  const followed = content
+    .replace(wiki, (all, open: string, target: string, rest: string, at: number) =>
+      inside(at) ? all : `${open}${rename(target, false)}${rest}`
     )
     .replace(
       /(!?\[[^\]\n]*\]\(<?)([^)#>\n]+)((?:#[^)\n]*)?>?\))/g,
       (all, open: string, target: string, rest: string, at: number) =>
         inside(at) ? all : `${open}${rename(target, true)}${rest}`
     );
+  // The frontmatter was left alone above, but its wikilinks (`topic-cover: "[[...]]"`) are Obsidian's to update, not VAM's
+  // (P31): follow them here, last, so no offset above moved. VAM's own path lists there are plain paths.
+  const head = new RegExp(PROTECTED[0]).exec(followed);
+  if (!head || head.index !== 0) return followed;
+  // A new target that would need escaping in its YAML scalar (a quote or backslash) is left as it was: a broken
+  // frontmatter would lose the card's own properties, a stale cover only shows "picture not found".
+  const block = head[0].replace(wiki, (all, open: string, target: string, rest: string) => {
+    const next = rename(target, false);
+    return /['"\\]/.test(next) ? all : `${open}${next}${rest}`;
+  });
+  return block + followed.slice(head[0].length);
 }
 
 /**

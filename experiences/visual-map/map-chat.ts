@@ -49,7 +49,7 @@ import {
   chatNoteTexts
 } from "./map-chat-types";
 import { ChatReplyBasis } from "./chat-reply-basis";
-import { ChatImages } from "./chat-images";
+import { ChatImages, NextStep } from "./chat-images";
 import { ChatPlanCard } from "./chat-plan-card";
 import { ChatImpact } from "./chat-impact";
 import { ChatSettingsMenu } from "./chat-settings-menu";
@@ -535,7 +535,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       retireChoices: picked => this.retireChoices(picked)
     });
   }
-
+  readonly nextStep = new NextStep(this, m => this.host.sendUpgrade?.(m));
   constructor(private readonly host: MapChatHost) {
     this.runSettings = new MapChatRunSettings({
       host,

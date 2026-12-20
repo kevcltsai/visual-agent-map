@@ -20,8 +20,9 @@
 - why：fixable 為 false 時填 sources_conflict（來源互相不同）或 source_unreachable（來源讀不到、或沒涵蓋這句）；否則空字串。
 - suggestion：problem 且 fixable 時用一句話說怎麼改，依據是哪個來源；否則空字串。
 - sources：這一項你依據的來源 id（S1、S2……，只能是下面清單裡的），沒有就空陣列。
+- source_quote：只在 verdict 為 ok、kind 為 fact、number 或 citation、且 sources 只有一個網頁來源（有 url）時填：從那個來源的 text 逐字複製「一句」支持這一項的原句（原文語言，不翻譯、不改寫、不用刪節號、不拼接、單行，保留年份、地區、單位等限定語）。筆記自己推算的數字（平均、換算、加總，或標「推算」的）來源裡沒有原句，留空。找不到一字不差的句子就留空，不要用意思相近的句子代替；程式會逐字核對，對不到就丟棄。其餘情況一律空字串。
 
-所有欄位寫單行純文字，不用 Markdown。只回傳 JSON：{"checks":[{"id":"C1","kind":"fact","chapter":2,"quote":"","verdict":"ok","problem":"","fixable":false,"why":"","suggestion":"","sources":[""]}],"prior":[]}。prior 一律為空陣列，不要加其他欄位。
+所有欄位寫單行純文字，不用 Markdown。只回傳 JSON：{"checks":[{"id":"C1","kind":"fact","chapter":2,"quote":"","verdict":"ok","problem":"","fixable":false,"why":"","suggestion":"","sources":[""],"source_quote":""}],"prior":[]}。prior 一律為空陣列，不要加其他欄位。
 
 problem、suggestion 與所有自由文字用筆記的語言寫（見下方語言說明），即使來源是另一種語言；只有 JSON 的鍵名與固定字（kind、verdict、why 的代碼）保持原樣。
 

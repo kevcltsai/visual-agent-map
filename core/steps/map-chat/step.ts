@@ -173,6 +173,16 @@ export type MapChatAction =
       title: string;
       /** expand: optional direction. research_standard: extra requirements for the research. find_images: the search words ("" = the target card's title, decided by the view). */
       direction: string;
+      /**
+       * expand: the levels the user named; absent = not named (a card with a parent then grows one level, a root card its whole
+       * tree), -1 = the whole branch, N = that many levels. Ignored by every other action.
+       */
+      levels?: number;
+      /**
+       * expand, set by the program only (never read from a reply): the user pressed "Grow each branch of X one more level"; the
+       * one target is X, and every card at the end of its branches grows one level, as one undo step.
+       */
+      each?: true;
       /** research_standard: the mode the user asked for; "" = not named (the view uses the map's remembered mode). Ignored by every other action. */
       mode: MapChatResearchMode | "";
       /** research_standard: true = also search for images (Standard only; a Quick research never does). Ignored by every other action. */
@@ -439,6 +449,7 @@ export const MAP_CHAT_SCHEMA = {
             enum: [...MAP_RUN_ACTIONS, ""]
           },
           direction: STRING,
+          levels: { type: "number" },
           mode: { type: "string", enum: [...MAP_CHAT_RESEARCH_MODES, ""] },
           images: { type: "boolean" },
           needsWeb: { type: "boolean" },
@@ -970,12 +981,15 @@ export function parseMapChat(
             if (legacy) given = "standard";
           }
           const mode = given as MapChatResearchMode | "";
+          // expand only: a whole number; anything else (missing, 0, a string) is "not named", never a dropped action.
+          const levels = action === "expand" && Number.isInteger(item.levels) ? (item.levels as number) : 0;
           actions.push({
             kind: "run_map_action",
             action: action as MapRunAction,
             nodeIds,
             title,
             direction: text("direction", false),
+            ...(levels ? { levels: levels > 5 ? -1 : Math.max(-1, levels) } : {}),
             mode,
             images: research && flag("images") && !flag("imagesOff"),
             // Only a boolean `true` counts: a missing field (an older reply) or a string "true" is false.
@@ -1373,7 +1387,7 @@ export function renderMapChatSteer(text: string): string {
 /** One conversation turn: the user's message plus the context the panel gathered. The reply is JSON; actions are applied by the view. */
 export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
   id: "map-chat",
-  version: 50,
+  version: 51,
   render: request => {
     const language = request.contentLanguage ?? request.language;
     const zh = instructionLanguageOf(language) === "zh";

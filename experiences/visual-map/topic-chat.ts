@@ -52,6 +52,8 @@ export interface TopicChatSession {
   progress?: string;
   /** Set after a deeper integration ran its quick option: the log then offers "Other ways to integrate". */
   otherWays?: object | null;
+  /** Right after a card with a parent grew its one level: the "Grow each branch of X one more level" button (its sentence). */
+  nextStep?: { label: string } | null;
 }
 
 export interface TopicChatRect {
@@ -98,6 +100,8 @@ export interface TopicChatHost {
   cancelChoice(): void;
   /** After a quick integration of a deeper branch: shows the depth card for the other ways. */
   showOtherWays(): void;
+  /** Sends the next-step button's sentence as the user's own message and runs it. */
+  runNextStep(): void;
 }
 
 const KINDS: readonly TopicChatButtonKind[] = ["research", "expand", "synthesize"];
@@ -691,6 +695,14 @@ export class TopicChatWindow {
         attr: { type: "button" }
       });
       other.addEventListener("click", () => this.host.showOtherWays());
+    }
+    if (session.nextStep && !session.choice && !session.running) {
+      const next = this.logEl.createEl("button", {
+        cls: "vam-topic-chat-other-ways vam-topic-chat-next-step",
+        text: session.nextStep.label,
+        attr: { type: "button" }
+      });
+      next.addEventListener("click", () => this.host.runNextStep());
     }
     if (session.running) this.paintProgress(session, heldPart);
     this.logEl.scrollTop = this.logEl.scrollHeight;

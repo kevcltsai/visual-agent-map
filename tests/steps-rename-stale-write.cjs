@@ -318,15 +318,18 @@ test('P31: a folder rename that moves a card\'s embedded picture is put back whe
   // Turned on while Obsidian runs: the picture already has a cache entry (the fixture answers `{}` for every file).
   await h.app.vault.createBinary('Sources/pic.png', 'PNG');
   assert.notEqual(h.app.metadataCache.getFileCache(h.files.get('Sources/pic.png')), null, 'precondition: the picture is cached');
-  const card = h.contents.get(h.note.path).replace(/^(---\n[\s\S]*?\n---\n)/, '$1\n![[Sources/pic.png]]\n');
+  const card = h.contents
+    .get(h.note.path)
+    .replace(/^---\n/, '---\ntopic-cover: "[[Sources/pic.png]]"\n')
+    .replace(/^(---\n[\s\S]*?\n---\n)/, '$1\n![[Sources/pic.png]]\n');
   h.contents.set(h.note.path, card);
   const handlers = {};
   h.app.vault.on = (name, handler) => { handlers[name] = handler; return {}; };
   h.plugin.collectUnsynced = () => {};
   h.plugin.registerVaultEvents();
   // What Obsidian collects before its dialog: every link to a moved file, at its offset in the card as it is now.
-  const moves = [['[[Sources/Src0]]', '[[Sources moved/Src0]]'], ['![[Sources/pic.png]]', '![[Sources moved/pic.png]]']];
-  const spans = moves.flatMap(([old, next]) => [...card.matchAll(new RegExp(old.replace(/[![\]/.]/g, '\\$&'), 'g'))].map(m => [m.index, m.index + old.length, next]));
+  const moves = [['[[Sources/Src0]]', '[[Sources moved/Src0]]'], ['![[Sources/pic.png]]', '![[Sources moved/pic.png]]'], ['"[[Sources/pic.png]]"', '"[[Sources moved/pic.png]]"']];
+  const spans = moves.flatMap(([old, next]) => [...card.matchAll(new RegExp(old.replace(/[![\]/."]/g, '\\$&'), 'g'))].map(m => [m.index, m.index + old.length, next]));
   assert.equal(spans.length >= 2, true, 'precondition: the card links to a moved note and embeds the moved picture');
   const moved = [...h.files.keys()].filter(path => path.startsWith('Sources/'));
   const files = moved.map(path => h.files.get(path));
@@ -346,6 +349,32 @@ test('P31: a folder rename that moves a card\'s embedded picture is put back whe
   const repaired = h.contents.get(h.note.path);
   for (const mark of ['references:start -->', 'references:end -->']) assert.ok(repaired.includes(mark), `${mark}\n${repaired}`);
   assert.ok(repaired.includes('![[Sources moved/pic.png]]'), repaired);
+  assert.match(repaired, /^topic-cover: "\[\[Sources moved\/pic\.png\]\]"$/m, 'the cover in the frontmatter follows too');
   assert.ok(!/\[\[Sources\/(?:Src0|pic)/.test(repaired), repaired);
   assert.ok(h.lines.some(line => line.includes('rename_stale_link_write_repaired')), h.lines.join('\n'));
+});
+
+test('P31: frontmatter wikilinks follow a rename unless the new path would need escaping in its YAML scalar', () => {
+  const note = "---\ntopic-cover: '[[Sources/pic.png]]'\nsource-notes:\n  - Sources/Src0.md\n---\nbody ![[Sources/pic.png]]\n";
+  const moved = followRenamedLinks(note, [['Sources/pic.png', 'Moved/pic.png'], ['Sources/Src0.md', 'Moved/Src0.md']]);
+  assert.match(moved, /^topic-cover: '\[\[Moved\/pic\.png\]\]'$/m);
+  assert.match(moved, /^ {2}- Sources\/Src0\.md$/m, "VAM's plain path list is left to VAM");
+  assert.match(moved, /body !\[\[Moved\/pic\.png\]\]/);
+  const quoted = followRenamedLinks(note, [['Sources/pic.png', "O'Brien/pic.png"]]);
+  assert.match(quoted, /^topic-cover: '\[\[Sources\/pic\.png\]\]'$/m, 'an apostrophe would end the quoted scalar');
+});
+
+test('P31: a folder renamed and renamed back within the watch keeps links already at the original place', () => {
+  const pairs = [
+    ['W/Map.md', 'W2/Map.md'],
+    ['W/pic.png', 'W2/pic.png'],
+    ['W2/Map.md', 'W/Map.md'],
+    ['W2/pic.png', 'W/pic.png']
+  ];
+  const note = '---\nagent-map-references:\n  - "所屬心智圖：[[W/Map]]"\ntopic-cover: "[[W/pic.png]]"\n---\nbody [[W/Map|W]] ![[W2/pic.png]]\n';
+  const followed = followRenamedLinks(note, pairs);
+  assert.match(followed, /所屬心智圖：\[\[W\/Map\]\]/, 'a frontmatter link VAM already wrote back stays');
+  assert.match(followed, /^topic-cover: "\[\[W\/pic\.png\]\]"$/m);
+  assert.match(followed, /body \[\[W\/Map\|W\]\]/, 'a body link at the original place stays');
+  assert.match(followed, /!\[\[W\/pic\.png\]\]/, 'a link left at the middle name ends at the final one');
 });

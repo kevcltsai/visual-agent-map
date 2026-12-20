@@ -1162,7 +1162,7 @@ export class Repository {
       patch.detailAiHash ? (fm[DETAIL_AI_HASH_KEY] = patch.detailAiHash) : delete fm[DETAIL_AI_HASH_KEY];
     if (patch.alignedTo !== undefined)
       patch.alignedTo.length ? (fm[ALIGNED_TO_KEY] = patch.alignedTo) : delete fm[ALIGNED_TO_KEY];
-    patchResearchMarks(fm, patch);
+    patchResearchMarks(fm, patch, raw => this.readableNote(raw).content, content, file);
     const summaryOf = (raw: string): string => section(this.readableNote(raw).content, "Current Summary");
     patchSummaryHashes(
       fm,

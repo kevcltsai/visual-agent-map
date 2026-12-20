@@ -14,9 +14,11 @@ export function numberTokens(text: string): string[] {
   return out;
 }
 
-/** The note body without diagrams, link targets, URLs, footnote markers and comments. */
+/** The note body without diagrams, link targets, URLs, footnote markers, comments and the program's source quotes. */
 function noteProse(detail: string): string {
-  let t = detail.replace(/\r\n/g, "\n");
+  // Source quote lines (core/source-quotes.ts, marked %%vam-q:…%%) are the pages' sentences, not the note's: their numbers are no
+  // evidence of the note. Matched here by their mark alone, so this file keeps no imports.
+  let t = detail.replace(/\r\n/g, "\n").replace(/^[ \t]+[^\n]*%%vam-q:[0-9a-f]{8}%%[ \t]*(?:\n|$)/gm, "");
   t = t.replace(/^[ \t]*(`{3,}|~{3,})[ \t]*mermaid[^\n]*\n[\s\S]*?\n[ \t]*\1[ \t]*$/gm, "");
   return t
     .replace(/\]\([^)]*\)/g, "]")

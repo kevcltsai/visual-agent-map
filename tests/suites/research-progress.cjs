@@ -249,3 +249,51 @@ test('research progress: finished searches and opened pages are listed per attem
   store.newAttempt('a.md', 'x2', 5);
   assert.equal(store.get('a.md').sources, undefined, 'a new attempt starts with an empty list');
 });
+
+test('research progress: the step count keeps its total, skips nothing back and starts later entries where they are', () => {
+  const { researchStepOf } = load('experiences/visual-map/research-progress.ts');
+  const { store } = setup();
+  const list = ['lookup', 'write', 'proof', 'image'];
+  const at = () => { const step = researchStepOf(store.get('a.md')); return step && { ...step }; };
+  store.begin('a.md', 'x1', 0, undefined, undefined, { list });
+  assert.deepEqual(at(), { index: 1, total: 4 }, 'waiting for the model counts as looking up');
+  store.stage('a.md', 'x1', 'searching', 1, 'q');
+  store.stage('a.md', 'x1', 'reading', 2);
+  assert.deepEqual(at(), { index: 1, total: 4 }, 'searching and reading are one step');
+  store.stage('a.md', 'x1', 'writing', 3);
+  assert.deepEqual(at(), { index: 2, total: 4 });
+  store.newAttempt('a.md', 'x2', 3);
+  assert.deepEqual(at(), { index: 2, total: 4 }, 'a new attempt starts at waiting but never counts back');
+  store.end('a.md', 'x2');
+  store.begin('a.md', 'proof-1', 5, undefined, undefined, 'proof');
+  assert.deepEqual(at(), { index: 3, total: 4 }, 'the proofread entry starts at its own step');
+  store.stage('a.md', 'proof-1', 'proof', 6);
+  assert.deepEqual(at(), { index: 3, total: 4 }, 'no picture search: the run ends at 3 of 4, the total is unchanged');
+  store.begin('b.md', 'proof-2', 7, undefined, undefined, 'proof');
+  assert.equal(researchStepOf(store.get('b.md')), undefined, 'a later entry without a research plan counts nothing');
+  store.begin('a.md', 'charts-1', 7);
+  store.stage('a.md', 'charts-1', 'charts', 8);
+  assert.equal(at(), undefined, 'diagrams are not counted');
+});
+
+test('research progress: the plan follows the run: web, depth, pictures and the book', () => {
+  const { planSteps } = load('experiences/visual-map/research-progress.ts');
+  const ports = (web = true) => ({ proof: () => ({}), settings: () => ({ webResearch: web }) });
+  const list = (context, online, run = {}, p = ports()) => [...planSteps(context, online, run, p).list];
+  assert.deepEqual(list({ mode: 'task', researchDepth: 'deep', visualMode: 'on' }, true), ['lookup', 'write', 'proof', 'image']);
+  assert.deepEqual(list({ mode: 'task', researchDepth: 'fast', visualMode: 'off' }, true), ['lookup', 'write'], 'quick research has no proofread');
+  assert.deepEqual(list({ mode: 'task', researchDepth: 'fast', visualMode: 'on' }, false, {}, ports(false)), ['write'], 'web off: no look-up, no picture');
+  assert.deepEqual(list({ mode: 'task', researchDepth: 'deep', visualMode: 'on' }, true, { pipeline: {} }), ['lookup', 'write'], 'the book runs no proofread or picture');
+  assert.deepEqual(list({ mode: 'task', researchDepth: 'deep', visualMode: 'off' }, true, {}, { settings: () => ({}) }), ['lookup', 'write'], 'no proofread port, no proofread');
+});
+
+test('research progress: one step or no plan shows no count; web off starts at writing', () => {
+  const { researchStepOf } = load('experiences/visual-map/research-progress.ts');
+  const { store } = setup();
+  store.begin('a.md', 'x', 0, undefined, undefined, { list: ['write'] });
+  assert.equal(researchStepOf(store.get('a.md')), undefined);
+  store.begin('a.md', 'y', 0);
+  assert.equal(researchStepOf(store.get('a.md')), undefined);
+  store.begin('a.md', 'z', 0, undefined, undefined, { list: ['write', 'proof'] });
+  assert.deepEqual({ ...researchStepOf(store.get('a.md')) }, { index: 1, total: 2 });
+});

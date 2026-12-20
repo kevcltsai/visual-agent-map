@@ -232,6 +232,15 @@ export class TopicChatWindows {
         entry.session.turns.push({ role: "ai", text: t("ui.topic_chat_choice_cancelled") });
         this.topicChatRequest.notifyTopicChat(entry);
       },
+      runNextStep: () => {
+        const target = node();
+        const next = entry.session.nextStep;
+        if (!target || !next || entry.session.running || entry.session.choice) return;
+        entry.eachOf = next.parentId;
+        void this.submitTopicChat(entry, target, "expand", next.label).then(went => {
+          if (!went) entry.eachOf = null;
+        });
+      },
       showOtherWays: () => {
         const other = entry.session.otherWays;
         if (!other || entry.session.running || entry.session.choice) return;
@@ -358,6 +367,7 @@ export class TopicChatWindows {
       }
       entry.session.turns.push(userTurn);
       entry.session.otherWays = otherWays;
+      entry.session.nextStep = null;
       if (otherWays)
         entry.session.turns.push({ role: "ai", text: t("ui.topic_chat_quick_scope_0", otherWays.children) });
       entry.session.running = true;

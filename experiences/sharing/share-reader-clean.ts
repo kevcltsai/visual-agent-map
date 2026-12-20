@@ -2,10 +2,12 @@
  * What an illustrated book's note text loses on its way to a reader (pure; the note itself is never written): the Open
  * questions section (a to-do list for the author) and the production note a diagram caption carries ("drawn from this
  * chapter's text, not a source image"). Only the fixed section and the fixed caption suffix go: a sentence in the
- * chapter text that merely uses those words stays. Fenced code is left alone.
+ * chapter text that merely uses those words stays. Fenced code is left alone. The program's source quotes under footnotes go too: an
+ * illustrated book does not carry them (yet).
  */
 import { isOpenQuestionsHeading } from "../../ai/section-aliases";
 import { fencedLines } from "../../core/book-pipeline/note-sections";
+import { withoutSourceQuotes } from "../../core/source-quotes";
 
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
 const DIAGRAM_LEAD = /(?:示意圖｜|示意图｜|Diagram \| )/;
@@ -13,7 +15,7 @@ const PRODUCTION_NOTE =
   /[ \t]*(?:（依本章[內内]文整理，非史料原[圖图]）|\(drawn from this chapter's text, not a source image\))/;
 
 export function cleanBookForReader(markdown: string): string {
-  const lines = markdown.split("\n");
+  const lines = withoutSourceQuotes(markdown).split("\n");
   const fenced = fencedLines(lines);
   const out: string[] = [];
   let skipLevel = 0;

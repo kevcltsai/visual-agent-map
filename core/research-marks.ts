@@ -1,18 +1,42 @@
 import type { Note, NotePatch } from "./repository-note-types";
+import { patchUnsourced, readUnsourced } from "./research-unsourced";
+import { detailWithOpenItems, section } from "./repository-note-body";
 
 const OVERVIEW_KEY = "research-overview";
 const OUTLINE_KEY = "research-outline";
 
 /** How far a card's research went, from its frontmatter: `researchOverview` (a brief) and `researchOutline` (one sentence). */
-export function readResearchMarks(fm: Record<string, unknown>): Pick<Note, "researchOverview" | "researchOutline"> {
+export function readResearchMarks(
+  fm: Record<string, unknown>
+): Pick<Note, "researchOverview" | "researchOutline" | "researchUnsourced"> {
   return {
+    ...readUnsourced(fm),
     ...(fm[OVERVIEW_KEY] === true ? { researchOverview: true } : {}),
     ...(fm[OUTLINE_KEY] === true ? { researchOutline: true } : {})
   };
 }
 
-/** Writes the marks of a patch. A summary written by anything but the outline is no longer the outline's. */
-export function patchResearchMarks(fm: Record<string, unknown>, patch: NotePatch): void {
+/**
+ * Writes the marks of a patch. A summary written by anything but the outline is no longer the outline's. For 查不到來源, `readable`
+ * gives the note text of a file; `before` is the file as it was and `after()` as it is saved.
+ */
+export function patchResearchMarks(
+  fm: Record<string, unknown>,
+  patch: NotePatch,
+  readable: (raw: string) => string,
+  before: string,
+  after: () => string
+): void {
+  const prose = (raw: string): Pick<Note, "summary" | "detail"> => {
+    const text = readable(raw);
+    return { summary: section(text, "Current Summary"), detail: detailWithOpenItems(text) };
+  };
+  patchUnsourced(
+    fm,
+    patch,
+    () => prose(before),
+    () => prose(after())
+  );
   if (patch.researchOverview) fm[OVERVIEW_KEY] = true;
   else if (patch.researchOverview === false) delete fm[OVERVIEW_KEY];
   if (patch.researchOutline) fm[OUTLINE_KEY] = true;

@@ -139,8 +139,9 @@ export class ChatImages {
   buildChoices(row: HTMLElement, choices: MapChatChoices): void {
     const box = row.createDiv({ cls: "vam-map-chat-choices" });
     box.setAttr("role", "group");
-    box.setAttr("aria-label", choices.prompt);
-    box.createDiv({ cls: "vam-map-chat-choices-prompt", text: choices.prompt });
+    box.setAttr("aria-label", choices.prompt || choices.options.map(option => option.label).join(" "));
+    // A lone next step has no heading: the button says it all.
+    if (choices.prompt) box.createDiv({ cls: "vam-map-chat-choices-prompt", text: choices.prompt });
     if (choices.stale) {
       box.addClass("is-stale");
       box.createDiv({ cls: "vam-map-chat-stale-note", text: t("ui.map_chat_record_stale") });
@@ -169,5 +170,32 @@ export class ChatImages {
         this.host.focusInput();
       });
     }
+  }
+}
+
+/**
+ * The one next-step button under the last answer ("Grow each branch of X one more level"): no heading; a click sends its sentence
+ * as the user's own words, like an upgrade offer. The offer stands until the next message is sent, whatever it says.
+ */
+export class NextStep {
+  private current: { message: string; parentId: string } | null = null;
+  constructor(
+    private readonly panel: { showChoices(choices: MapChatChoices): void },
+    private readonly send: (message: string) => void
+  ) {}
+  /** Shows the button; `parentId` is the card whose branch ends the sentence grows. */
+  offer(message: string, parentId: string): void {
+    this.current = { message, parentId };
+    this.panel.showChoices({
+      prompt: "",
+      options: [{ label: message, pick: () => this.send(message) }],
+      picked: false
+    });
+  }
+  /** A message is being sent: the card of the offer when it is the offer's own sentence. The offer ends either way. */
+  take(message: string): { parentId: string } | null {
+    const offer = this.current;
+    this.current = null;
+    return offer && offer.message === message.trim() ? { parentId: offer.parentId } : null;
   }
 }

@@ -1,7 +1,55 @@
 // Plugin-level progress store for in-flight research, keyed by note path. No DOM; views subscribe and re-read via get().
 import type { ResearchSource } from "../../ai/research-observer";
+import type { TaskContext } from "../../ai/types";
 
 export type ResearchStage = "waiting" | "searching" | "reading" | "writing" | "charts" | "proof" | "image";
+/** A step the card counts ("step 2 of 4"): what the reader can tell apart, not each tool call. */
+export type ResearchStep = "lookup" | "write" | "proof" | "image";
+/**
+ * The steps a research run planned when it started. The total never changes: a step that turns out not to be needed
+ * (the picture search) counts as done. `reached` is the furthest step so far; the count never goes back, not even on
+ * a resend, which repeats only the call that was slow.
+ */
+export interface ResearchSteps {
+  readonly list: readonly ResearchStep[];
+  reached?: ResearchStep;
+}
+/**
+ * The steps a card counts while it researches, from what is known at the start: looking up (web on), writing, the
+ * proofread (full research) and the picture search (pictures on). Charts run on their own and are not counted. Mirrors
+ * the conditions of TopicRuns.finishResearch (a host with a proofread port, never calling it here); whether a picture is really searched is known only after writing.
+ */
+export function planSteps(
+  context: Pick<TaskContext, "mode" | "researchDepth" | "visualMode" | "switches">,
+  online: boolean,
+  run: { pipeline?: unknown },
+  host: { proof?: unknown; settings(): { webResearch?: boolean } }
+): ResearchSteps {
+  const list: ResearchStep[] = [];
+  if (online) list.push("lookup");
+  list.push("write");
+  if (!run.pipeline && host.proof && context.mode === "task" && context.researchDepth !== "fast") list.push("proof");
+  const web = (context.switches?.web ?? host.settings().webResearch) !== false;
+  if (!run.pipeline && context.visualMode === "on" && web) list.push("image");
+  return { list };
+}
+/** Which step of its plan a running research is on, or nothing when it has no plan of two steps or more (charts, one step). */
+export function researchStepOf(progress: ResearchProgress): { index: number; total: number } | undefined {
+  const steps = progress.steps;
+  if (!steps || steps.list.length < 2 || progress.stage === "charts") return undefined;
+  const step: ResearchStep =
+    progress.stage === "writing"
+      ? "write"
+      : progress.stage === "proof"
+        ? "proof"
+        : progress.stage === "image"
+          ? "image"
+          : steps.list.includes("lookup")
+            ? "lookup"
+            : "write";
+  const index = Math.max(steps.list.indexOf(step), steps.reached ? steps.list.indexOf(steps.reached) : -1);
+  return index < 0 ? undefined : { index: index + 1, total: steps.list.length };
+}
 export interface ResearchPreview {
   summary?: string;
   detailTail?: string;
@@ -27,6 +75,8 @@ export interface ResearchProgress {
   model?: string;
   /** The note style line ("Note style: … · …"); shown after the model. Absent unless a style file or a topic-type structure applies. */
   style?: string;
+  /** The run's planned steps; absent for runs that count none (synthesis, merge, charts). */
+  steps?: ResearchSteps;
 }
 export interface ResearchProgressClock {
   now(): number;
@@ -55,10 +105,23 @@ export class ResearchProgressStore {
   private listeners = new Set<(path: string) => void>();
   private lastNotified = new Map<string, number>();
   private pending = new Map<string, { handle: unknown }>();
+  /** The plan of each path's latest research; its proofread and picture entries (which begin anew) count on with it. */
+  private plans = new Map<string, readonly ResearchStep[]>();
   constructor(private clock: ResearchProgressClock = realClock) {}
 
-  begin(path: string, attemptId: string, now: number, model?: string, style?: string): void {
+  /** `steps`: a research's plan (it starts a new count), or the step a later entry of the same research is on. */
+  begin(
+    path: string,
+    attemptId: string,
+    now: number,
+    model?: string,
+    style?: string,
+    steps?: ResearchSteps | ResearchStep
+  ): void {
     this.cancelPending(path);
+    if (typeof steps === "object") this.plans.set(path, steps.list);
+    const list = steps === undefined ? undefined : this.plans.get(path);
+    const plan = list && { list, ...(typeof steps === "string" ? { reached: steps } : {}) };
     this.entries.set(path, {
       attemptId,
       startedAt: now,
@@ -66,7 +129,8 @@ export class ResearchProgressStore {
       stageAt: now,
       slow: false,
       ...(model ? { model } : {}),
-      ...(style ? { style } : {})
+      ...(style ? { style } : {}),
+      ...(plan ? { steps: plan } : {})
     });
     this.notify(path);
   }
@@ -84,7 +148,13 @@ export class ResearchProgressStore {
     entry.stageAt = now;
     if (query !== undefined) entry.query = query;
     else if (stage !== "searching") delete entry.query;
+    this.keepReached(entry);
     this.notify(path);
+  }
+  /** Remembers the furthest step, so that a new attempt (which starts at "waiting") does not count back. */
+  private keepReached(entry: ResearchProgress): void {
+    const at = researchStepOf(entry);
+    if (at && entry.steps) entry.steps.reached = entry.steps.list[at.index - 1];
   }
   markSlow(path: string, attemptId: string, slow: boolean, resend?: () => void): void {
     const entry = this.current(path, attemptId);

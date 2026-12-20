@@ -1096,6 +1096,7 @@ export const en = {
   "ui.research_one_topic": "Research 1 topic",
   "ui.delete_selected": "Delete selected",
   "ui.remove_selected_topics": "Remove selected topics",
+  "ui.remove_selected_ai_writing_0": '"{0}" is being researched; remove it when that finishes',
   "ui.selected_branches_leave_the_map_their_notes_move_to_unassign":
     "Selected branches leave the map; their notes move to Unassigned and can be restored.",
   "ui.confirm_removal": "Confirm removal",
@@ -1300,6 +1301,10 @@ export const en = {
   "ui.archived_0": "Archived ({0})",
   "ui.selected_0_1_2": "Selected {0}: {1}{2}",
   "ui.expand_0": "Expand {0}",
+  "ui.expand_each_label_0": 'Grow each branch of "{0}" one more level',
+  "ui.expand_each_done_0_1": 'Added {1} cards under "{0}".',
+  "ui.expand_each_none_0": 'The AI found nothing more to split under each branch of "{0}".',
+  "ui.expand_layer_complete_0": 'Every part of this level of "{0}" is already on the map.',
   "ui.0_moved": "{0} (moved)",
   "ui.workspace_location_0_legacy_topics_1": "Workspace: {0} · Legacy Topics folder (still readable): {1}",
   "ui.legacy_map_view_only": "This map uses the pre-0.4 structure and is view-only.",
@@ -2617,6 +2622,8 @@ export const en = {
   "error.batch_copy_rollback_failed": "Batch copy failed and could not be fully undone",
   "note.copy_suffix": "copy",
   "note.source_topic_label": "Source topic: ",
+  "note.source_quote": 'Original: "{0}"',
+  "note.source_quote_open": "Open page",
   "note.research_plan_title": "Research plan",
   "note.research_plan_assumed": "assumption",
   "note.research_plan_shared": "Shared assumptions",
@@ -4060,6 +4067,8 @@ export const en = {
     "This research does not look at the picture: it reads only the picture's note and the anchor notes.",
   "ui.research_no_image_done":
     "Research done. It did not look at the picture: it used only the picture's note and the anchor notes.",
+  "ui.research_step_0_1": "Step {0} of {1}",
+  "ui.research_step_with_stage_0_1": "{0}, {1}",
   "ui.plan_then_search": "Plan, then look up",
   "ui.sentence_end": ".",
   "ui.other_language_0_1":
@@ -4131,7 +4140,11 @@ export const en = {
   "ui.plain_templates_add": "New template",
   "ui.plain_templates_delete": "Delete",
   "ui.plain_templates_edit_list": "Edit templates",
-  "ui.plain_templates_done": "Done"
+  "ui.plain_templates_done": "Done",
+  "ui.unsourced_tag": "No source found",
+  "ui.unsourced_no_sources": "none of the cited sources could be opened",
+  "ui.removal_undo_after_change":
+    "The map changed after this removal, so it can't be undone from here. Press Cmd/Ctrl+Z to step back."
 } as const;
 
 export type TranslationKey = keyof typeof en;

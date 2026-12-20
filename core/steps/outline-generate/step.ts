@@ -16,6 +16,10 @@ import languageEn from "./language.en.md";
 import languageZh from "./language.zh.md";
 import limitsEn from "./limits.en.md";
 import limitsZh from "./limits.zh.md";
+import limitsOneLevelEn from "./limits-one-level.en.md";
+import limitsOneLevelZh from "./limits-one-level.zh.md";
+import closingFull from "./closing-full.md";
+import closingOneLevel from "./closing-one-level.md";
 import template from "./prompt.md";
 import sourceBlock from "./source-block.md";
 import sourceChildren from "./source-children.md";
@@ -41,6 +45,11 @@ export interface OutlineGenerateRequest {
   reasoning: ReasoningLevel;
   /** The content decides how far to split: replaces the preset's own count and depth (the outline ceiling still holds). */
   byContent?: true;
+  /**
+   * Only the one level directly under the topic, listed in full (an expand of a card that has a parent): replaces the
+   * by-content limits and the closing line. The caller still keeps only that level of the reply.
+   */
+  levels?: 1;
   /** Untrusted: the topic's current note body, quoted as data in the prompt (expansion only). Blank = none. */
   noteDetail?: string;
   /** Untrusted: titles of the topic's current subtopics, quoted as data; the outline must not repeat them. */
@@ -230,7 +239,7 @@ export function parseOutlineReply(raw: string, language: ContentLanguage): Outli
  */
 export const outlineGenerateStep: StepDefinition<OutlineGenerateRequest, OutlineGenerateResult> = {
   id: "outline-generate",
-  version: 9,
+  version: 10,
   render: request => {
     const content = request.contentLanguage ?? request.language;
     const hasSource = !!sourceSection(request);
@@ -244,9 +253,13 @@ export const outlineGenerateStep: StepDefinition<OutlineGenerateRequest, Outline
         kind: "topic",
         text: request.topic
       }),
-      preset: request.byContent
-        ? `${applyTopicToPreset(request.presetText, request.topic, content)}\n\n${inLanguage({ zh: limitsZh, en: limitsEn }, content)}`
-        : applyTopicToPreset(request.presetText, request.topic, content)
+      preset:
+        request.levels === 1
+          ? `${applyTopicToPreset(request.presetText, request.topic, content)}\n\n${inLanguage({ zh: limitsOneLevelZh, en: limitsOneLevelEn }, content)}`
+          : request.byContent
+            ? `${applyTopicToPreset(request.presetText, request.topic, content)}\n\n${inLanguage({ zh: limitsZh, en: limitsEn }, content)}`
+            : applyTopicToPreset(request.presetText, request.topic, content),
+      closingLine: (request.levels === 1 ? closingOneLevel : closingFull).trimEnd()
     });
   },
   policy: (prompt, request) => {

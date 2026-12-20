@@ -1026,6 +1026,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_one_topic": "研究 1 个议题",
   "ui.delete_selected": "删除所选",
   "ui.remove_selected_topics": "删除选择的议题",
+  "ui.remove_selected_ai_writing_0": "“{0}”正在研究，完成后才能删",
   "ui.selected_branches_leave_the_map_their_notes_move_to_unassign":
     "选择的分支会从图中移除，笔记移到 Unassigned，可撤销。",
   "ui.confirm_removal": "确认移除",
@@ -1223,6 +1224,10 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.archived_0": "归档（{0}）",
   "ui.selected_0_1_2": "已选 {0} 个：{1}{2}",
   "ui.expand_0": "展开 {0}",
+  "ui.expand_each_label_0": "“{0}”每支再长一层",
+  "ui.expand_each_done_0_1": "在“{0}”底下又长了 {1} 张。",
+  "ui.expand_each_none_0": "“{0}”底下每一支，AI 都认为不需要再拆。",
+  "ui.expand_layer_complete_0": "“{0}”这一层的面向都已经在图上了。",
   "ui.0_moved": "{0}（已移动）",
   "ui.workspace_location_0_legacy_topics_1": "工作区：{0}　旧主题文件夹（仍可读取）：{1}",
   "ui.legacy_map_view_only": "此心智图使用 0.4 前的旧结构，只能查看。",
@@ -2460,6 +2465,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "error.batch_copy_rollback_failed": "批量复制失败，且无法完整恢复",
   "note.copy_suffix": "副本",
   "note.source_topic_label": "来源议题：",
+  "note.source_quote": "原文：“{0}”",
+  "note.source_quote_open": "打开网页",
   "note.research_plan_title": "研究企划",
   "note.research_plan_assumed": "假设",
   "note.research_plan_shared": "共用假设",
@@ -3784,6 +3791,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_by_depth_note": "其他交给研究深度：快速研究是文字和图表；完整研究另外找图片和视频。",
   "ui.research_no_image_start": "这次研究没看图：只读图片说明和锚点说明。",
   "ui.research_no_image_done": "研究完成。这次研究没看图，只用了图片说明和锚点说明。",
+  "ui.research_step_0_1": "第 {0}／{1} 步",
+  "ui.research_step_with_stage_0_1": "{0}，{1}",
   "ui.plan_then_search": "先做企划再查",
   "ui.sentence_end": "。",
   "ui.other_language_0_1": "AI 没有用{0}写{1}。内容已保留；想要{0}的内容，请再执行一次，或改用别的模型。",
@@ -3846,5 +3855,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_templates_add": "新增模板",
   "ui.plain_templates_delete": "删除",
   "ui.plain_templates_edit_list": "编辑模板",
-  "ui.plain_templates_done": "完成"
+  "ui.plain_templates_done": "完成",
+  "ui.unsourced_tag": "查不到来源",
+  "ui.unsourced_no_sources": "引用的来源都打不开",
+  "ui.removal_undo_after_change": "这次移除之后图又改过，无法从这里复原。可按 Cmd／Ctrl+Z 一步步退回。"
 };

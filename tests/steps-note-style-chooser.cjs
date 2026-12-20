@@ -42,15 +42,15 @@ const apply = modal => D.button(modal.modalEl, 'Apply');
 const cancel = modal => D.button(modal.modalEl, 'Cancel');
 const rowNamed = (modal, name) => radios(modal).find(r => nameOf(r).startsWith(name));
 
-test('picker: the one in force is first and marked; Follow the topic type (X) is that one when the topic has no style of its own; only 4 rows show and the rest sit under "Other N styles" with the right N; the AIM report never appears', async () => {
+test('picker: the one in force is first and marked; Follow the card type (X) is that one when the topic has no style of its own; only 4 rows show and the rest sit under "Other N styles" with the right N; the AIM report never appears', async () => {
   const w = await world({ 'WS/S/Styles/Mine.md': '---\nstructure: Standard\n---\n', 'WS/S/Styles/Broken.md': '---\nstructure: Nope\nupdate: bogus\n---\n' });
   const { modal, writes } = await open(w, { note: {}, kind: 'topic' });
-  assert.equal(modal.titleEl.text, 'Note style of this topic');
+  assert.equal(modal.titleEl.text, 'Note style of this card');
   const first = radios(modal)[0];
-  assert.match(nameOf(first), /^Follow the topic type \(General research\) · Current setting$/);
+  assert.match(nameOf(first), /^Follow the card type \(General research\) · Current setting$/);
   assert.deepEqual(checked(modal), [first], 'only the one in force is checked');
   assert.ok(hasClass(first, 'is-current'));
-  assert.deepEqual(names(shownRadios(modal)).map(n => n.replace(/ · Current setting$/, '')), ['Follow the topic type (General research)', 'General research', 'Atomic note', 'Hypothesis test'], 'four rows on show');
+  assert.deepEqual(names(shownRadios(modal)).map(n => n.replace(/ · Current setting$/, '')), ['Follow the card type (General research)', 'General research', 'Atomic note', 'Hypothesis test'], 'four rows on show');
   const all = names(radios(modal));
   assert.ok(!all.some(label => /AIM/i.test(label)));
   assert.ok(all.includes('Textbook'));
@@ -63,28 +63,28 @@ test('picker: the one in force is first and marked; Follow the topic type (X) is
   assert.ok(radios(modal).every(r => /^[^·]+ · [^·]+ · [^·]+ · [^·]+$/.test(descOf(r))), 'one line of four labels under every row');
   assert.deepEqual(writes, [], 'opening writes nothing');
   const hypothesis = await open(w, { note: {}, kind: 'hypothesis' });
-  assert.match(nameOf(radios(hypothesis.modal)[0]), /^Follow the topic type \(Hypothesis test\)/, 'X follows the topic type');
+  assert.match(nameOf(radios(hypothesis.modal)[0]), /^Follow the card type \(Hypothesis test\)/, 'X follows the topic type');
 });
 
-test('picker: a topic with its own style shows that style first and marked, Follow the topic type is no longer the current one (counterexample 1); the 0.28.0 pair is the current Old setting row', async () => {
+test('picker: a topic with its own style shows that style first and marked, Follow the card type is no longer the current one (counterexample 1); the 0.28.0 pair is the current Old setting row', async () => {
   const w = await world();
   const own = await open(w, { note: { noteStyle: 'builtin:textbook' }, kind: 'topic' });
   const rows = radios(own.modal);
   assert.match(nameOf(rows[0]), /^Textbook · Current setting$/);
   assert.equal(rows[0].attrs['aria-checked'], 'true');
   assert.deepEqual(checked(own.modal), [rows[0]]);
-  assert.doesNotMatch(nameOf(rowNamed(own.modal, 'Follow the topic type')), /Current setting/);
+  assert.doesNotMatch(nameOf(rowNamed(own.modal, 'Follow the card type')), /Current setting/);
   assert.equal(rows.filter(r => nameOf(r).startsWith('Textbook')).length, 1, 'the current one is not listed twice');
   assert.equal(shownRadios(own.modal).length, 4);
   const old = await open(w, { note: { detailTemplateId: 'textbook', toneId: 'plain' }, kind: 'topic' });
   assert.match(nameOf(radios(old.modal)[0]), /^Old setting \(Intro \+ six · Plain explanation\) · Current setting$/);
-  assert.doesNotMatch(nameOf(rowNamed(old.modal, 'Follow the topic type')), /Current setting/);
+  assert.doesNotMatch(nameOf(rowNamed(old.modal, 'Follow the card type')), /Current setting/);
   assert.equal(old.writes.length, 0);
   const gone = await open(w, { note: { toneId: 'gone' }, kind: 'topic' });
   assert.match(nameOf(radios(gone.modal)[0]), /^Old setting/, 'an unreadable tone alone is still an old setting');
 });
 
-test('picker: choosing writes nothing; Apply writes the chosen ref (Follow the topic type writes null) and closes; Cancel and Esc write nothing and call dismissed; choosing the current one leaves Apply disabled (counterexamples 1, 2, 3)', async () => {
+test('picker: choosing writes nothing; Apply writes the chosen ref (Follow the card type writes null) and closes; Cancel and Esc write nothing and call dismissed; choosing the current one leaves Apply disabled (counterexamples 1, 2, 3)', async () => {
   const w = await world();
   let dismissed = 0;
   const a = await open(w, { note: {}, kind: 'topic', dismissed: () => dismissed++ });
@@ -93,7 +93,7 @@ test('picker: choosing writes nothing; Apply writes the chosen ref (Follow the t
   assert.equal(a.writes.length, 0, 'choosing alone writes nothing');
   assert.deepEqual(checked(a.modal).map(nameOf), ['Atomic note']);
   assert.equal(apply(a.modal).disabled, false);
-  rowNamed(a.modal, 'Follow the topic type').click();
+  rowNamed(a.modal, 'Follow the card type').click();
   assert.equal(apply(a.modal).disabled, true, 'back on the current one: nothing to apply');
   apply(a.modal).click();
   assert.deepEqual(a.writes, [], 'a disabled Apply is a no-op');
@@ -104,7 +104,7 @@ test('picker: choosing writes nothing; Apply writes the chosen ref (Follow the t
   assert.equal(dismissed, 0, 'applying is not dismissing');
 
   const own = await open(w, { note: { noteStyle: 'builtin:textbook' }, kind: 'topic', dismissed: () => dismissed++ });
-  rowNamed(own.modal, 'Follow the topic type').click();
+  rowNamed(own.modal, 'Follow the card type').click();
   apply(own.modal).click();
   assert.deepEqual(own.writes, [null]);
 
@@ -137,7 +137,7 @@ test('picker keyboard: focus opens on the current row; arrows move and choose, w
   assert.equal(rows[0].attrs['aria-checked'], 'true', 'and ArrowDown wraps back');
   rows[0].keydown({ key: 'ArrowRight' });
   rows[1].keydown({ key: 'Enter' });
-  assert.deepEqual(writes, [null], 'the second row is Follow the topic type');
+  assert.deepEqual(writes, [null], 'the second row is Follow the card type');
   assert.equal(modal.closeCount, 1);
   const order = D.findAll(modal.modalEl, i => i.tag === 'button' && i.attrs.role !== 'radio').map(b => b.text);
   assert.deepEqual(order.slice(-2), ['Cancel', 'Apply'], 'Cancel then Apply at the end of the Tab order');
@@ -185,7 +185,7 @@ test('P4 picker: AI suggested is listed (with its tags) for a general topic only
 test('picker without a style store (a plugin test double) still lists the built-ins and opens', async () => {
   const w = { plugin: { settings: { language: 'en', detailTemplates: [], promptPresets: [] } } };
   const { modal } = await open(w, { note: {}, kind: 'topic' });
-  assert.match(nameOf(radios(modal)[0]), /^Follow the topic type \(General research\)/);
+  assert.match(nameOf(radios(modal)[0]), /^Follow the card type \(General research\)/);
   assert.ok(radios(modal).length >= 8, 'a plugin test double without a store still lists the built-ins');
 });
 

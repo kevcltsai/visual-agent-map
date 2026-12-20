@@ -2167,7 +2167,7 @@ export { BookPipelineRunError } from "./experiences/visual-map/book-pipeline-run
   assert.equal(r.calls.length, 1);
   assert.equal((await r.state()).budget.used, used + 1, 'the call was spent (it was made)');
   assert.ok(!(await r.note(0)).pipelineSeam && !(await r.note(2)).pipelineSeam, 'no seam is marked');
-  assert.match(ui.bookRefusalText(new ui.BookPipelineRunError(caught.code)), /^(?:Topic is locked; AI will not change it|議題已鎖定，AI 不會修改)$/, 'the reader gets the locked notice');
+  assert.match(ui.bookRefusalText(new ui.BookPipelineRunError(caught.code)), /^(?:Card is locked; AI will not change it|卡片已鎖定，AI 不會修改)$/, 'the reader gets the locked notice');
   assert.equal(r.runs.isApplyingNotes(r.mapPath), false, 'the slot is released (can be tried again)');
 });
 test('apply notes (B33-y, control): with no lock the same answer is applied', async () => {
@@ -6395,7 +6395,7 @@ test('figure slots: stop during the call, or a card edited before the write, wri
 
 // ai-flows §AI 鎖定: a chapter with `ai-locked: true` is skipped before any call (no plan, write or proof for it), its text stays, and its
 // reason is the locked one (not "dropped"); the other chapters run. Program bookkeeping (stage, issue, role keys) is not an AI write.
-const LOCKED = /^(?:Topic is locked; AI will not change it|議題已鎖定，AI 不會修改)$/;
+const LOCKED = /^(?:Card is locked; AI will not change it|卡片已鎖定，AI 不會修改)$/;
 const withoutProgramKeys = raw => raw.replace(/^(?:book-role|book-role-by|pipeline-[a-z]+):.*\n/gm, '');
 test('AI lock: a locked chapter costs no AI call, keeps its text and shows the locked reason; the other chapters still run', async () => {
   const r = await rig();

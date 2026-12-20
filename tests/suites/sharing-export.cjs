@@ -339,7 +339,7 @@ test('share dialog: builds a preview with counts and exact size, defaults to ful
   assert.equal(h.button('Save…').disabled, true, 'nothing to save while the build runs');
   await tick(); await tick();
   assert.deepEqual(exporter.calls.assemble, [{ includeDetail: true, includeImages: true }]);
-  assert.match(h.text(), /2 topics · 1 with note content · 1 images/);
+  assert.match(h.text(), /2 cards · 1 with note content · 1 images/);
   assert.match(h.text(), /File size: 1\.5 KB/);
   assert.match(h.text(), /Some email services block HTML attachments/);
   assert.equal(h.button('Save…').disabled, false);
@@ -355,7 +355,7 @@ test('share dialog: web pictures the file only links to get their own line (they
   const h = modalHarness({ exporter });
   h.modal.open();
   await tick(); await tick();
-  assert.match(h.text(), /2 topics · 1 with note content · 1 images saved in the file/);
+  assert.match(h.text(), /2 cards · 1 with note content · 1 images saved in the file/);
   assert.match(h.text(), /7 more pictures are links to the web: they show only with an internet connection\./);
   const none = modalHarness({ exporter: fakeExporter() });
   none.modal.open();
@@ -728,8 +728,8 @@ test('share dialog: a leak warning also says where: the topic and the text aroun
   const h = modalHarness({ exporter });
   h.modal.open();
   await tick(); await tick();
-  assert.match(h.text(), /In topic “Linear algebra”: …uses \[\[2,0\],\[0,1\]\] to stretch…/);
-  assert.match(h.text(), /In topic “Topology”/);
+  assert.match(h.text(), /In card “Linear algebra”: …uses \[\[2,0\],\[0,1\]\] to stretch…/);
+  assert.match(h.text(), /In card “Topology”/);
   assert.equal(h.button('Save…').disabled, true);
 });
 

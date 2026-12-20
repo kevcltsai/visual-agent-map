@@ -44,6 +44,12 @@ export interface ImageActionsHost {
 /** The actions on a picture of the map: make it a root topic. */
 export class ImageActions {
   constructor(private readonly host: ImageActionsHost) {}
+  /** After "ask about this spot" wrote its anchor: the picture is what the chat is about and the message field starts with the pointer. */
+  askedAbout(id: string): void {
+    this.host.chatPicture().setChatImage(id);
+    this.host.chat()?.setOpen(true, true);
+    this.host.chat()?.restoreDraft([t("ui.ask_here_draft")]);
+  }
   private get map(): MapDocument | null {
     return this.host.session().map;
   }

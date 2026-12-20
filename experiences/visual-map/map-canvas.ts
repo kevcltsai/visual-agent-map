@@ -45,7 +45,7 @@ export class MapCanvas {
   viewportEl: HTMLElement | null = null;
   stageEl: HTMLElement | null = null;
   edgesEl: SVGSVGElement | null = null;
-  zoneEls = new Map<string, { rect: SVGRectElement; label: SVGTextElement }>();
+  zoneEls = new Map<string, { rect: SVGRectElement; label: SVGTextElement; grip: SVGElement }>();
   /** The canvas image that had keyboard focus when a change repainted the canvas; focus goes back to it. */
   focusItemId: string | null = null;
   /** Persistent, visually hidden live region for research stage changes; outside contentEl so a render never rebuilds it. */

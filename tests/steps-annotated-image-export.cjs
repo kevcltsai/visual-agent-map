@@ -78,7 +78,7 @@ test('the file round trip keeps the image out of the exchange input shape (only 
   assert.equal(exchange.toFreeMind(input, notes).includes(SECRET), false);
 });
 
-// P6 (image centre layout, A15): several top-level topics and a ring relation change nothing in the exports.
+// P6 (image centre layout, A15): several top-level cards and a ring relation change nothing in the exports.
 const ringMap = withImage => ({
   id: 'map-x', title: 'Plan', version: 1, viewport: { x: 0, y: 0, zoom: 1 }, topicRelations: [],
   nodes: [node('r1', null, 0), node('r2', null, 100), node('r3', null, 200)],

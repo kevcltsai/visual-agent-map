@@ -111,7 +111,7 @@ integrationTest('map transaction: a failing restore still restores the rest and 
   assert.equal(error.name, 'AggregateError');
   assert.equal(error.errors[0].message, 'injected setLifecycle 3');
   assert.equal(error.errors[1].message, 'injected moveExact 1');
-  assert.equal(error.message, 'Changing the topic state failed and could not be fully undone');
+  assert.equal(error.message, 'Changing the card state failed and could not be fully undone');
   assert.equal(isTransactionError(error, 'rollback-failed'), true);
   assert.equal(isStaleError(error), false);
   assert.equal(h.counts.applied.length, 0, 'no entry and no onApplied');

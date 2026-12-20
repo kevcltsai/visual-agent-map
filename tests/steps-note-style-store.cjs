@@ -426,10 +426,10 @@ test('AI suggested: the label has no bracket for decide and follow, even from th
   const tone = store.runStyle({ kind: 'topic', outputLanguage: 'en' }).label.toneName;
   assert.equal(label(''), `Note style: AI decides sections · ${tone}`);
   assert.equal(label(noteWith(['A', 'B'])), `Note style: Keep the note's sections · ${tone}`);
-  assert.match(label('plain text'), /\(structure from topic type\)$/);
+  assert.match(label('plain text'), /\(structure from card type\)$/);
   const general = makeStore();
   await general.store.refresh();
-  assert.match(M.runStyleLabelText(general.store.runStyle({ kind: 'topic', outputLanguage: 'en' }).label, 'en'), /\(structure from topic type\)$/);
+  assert.match(M.runStyleLabelText(general.store.runStyle({ kind: 'topic', outputLanguage: 'en' }).label, 'en'), /\(structure from card type\)$/);
 });
 
 test('AI suggested: not selected means the same shape as before (no aiSections anywhere)', async () => {

@@ -121,7 +121,7 @@ for (const kind of ['tree', 'under']) {
     assert.equal(updates, 0, 'the style is not recorded on any created topic');
     // The done notice ("Added N topics to …") is the only notice; a failure would add a second one.
     assert.equal(h.notices.length, 1, `only the done notice: ${JSON.stringify(h.notices)}`);
-    assert.match(h.notices[0], /^Added 4 topics to /);
+    assert.match(h.notices[0], /^Added 4 cards to /);
   });
 }
 

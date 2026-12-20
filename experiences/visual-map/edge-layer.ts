@@ -5,7 +5,6 @@ import type { RelationLines } from "./relation-lines";
 import type { KnowledgeRefLayer } from "./knowledge-ref-layer";
 import type { CardMarks } from "./card-marks";
 import type { TopicSelection } from "./topic-selection";
-import type { ResearchAllControl } from "./research-all-control";
 import type { RunAvailability } from "./run-availability";
 import type { TreeAlignment } from "./tree-alignment";
 import type { TreeProofMenu } from "./tree-proof-menu";
@@ -46,13 +45,14 @@ export interface EdgeLayerHost {
   knowledgeRefLayer(): KnowledgeRefLayer;
   cardMarks(): CardMarks;
   selection(): TopicSelection;
-  researchAll(): ResearchAllControl;
   runAvailability(): RunAvailability;
   treeAlignment(): TreeAlignment;
   canvasNodes(): MapNode[];
   relationsEnabled(): boolean;
   treeProofMenu(): TreeProofMenu;
   plainTabBar(): PlainTabBar;
+  /** Moves the whole tree of `rootId` among the trees by the dragged distance (map units); written as one undo step. */
+  moveTree(rootId: string, delta: number, zones: readonly Zone[]): void;
 }
 
 /**
@@ -78,9 +78,6 @@ export class EdgeLayer {
   }
   private get cardMarks(): CardMarks {
     return this.host.cardMarks();
-  }
-  private get researchAll(): ResearchAllControl {
-    return this.host.researchAll();
   }
   private get runAvailability(): RunAvailability {
     return this.host.runAvailability();
@@ -162,7 +159,7 @@ export class EdgeLayer {
   }
   /** The trees that get an area now, or none. */
   zoneTreesNow(): ZoneTree[] {
-    return this.zonesEl && this.map && this.researchAll.zonesAllowed()
+    return this.zonesEl && this.map && this.mapLayout.zonesAllowed()
       ? zoneTrees(this.map.nodes, new Set(this.mapLayout.rootsOf().keys()))
       : [];
   }
@@ -186,6 +183,51 @@ export class EdgeLayer {
       )
     );
   }
+  /** The areas as last drawn: what a dragged grip is measured against. */
+  private zonesNow: readonly Zone[] = [];
+  /**
+   * The grip of a tree's area (⠿, top right): drag it up or down and the whole tree takes the place it is dropped at among the
+   * trees. While dragging the area follows the pointer; the cards move when it is dropped (one undo step).
+   */
+  private dragTreeByGrip(grip: SVGElement, group: SVGElement, rootId: string): void {
+    grip.addEventListener("pointerdown", down => {
+      if (down.button !== 0) return;
+      down.preventDefault();
+      down.stopPropagation();
+      const startX = down.clientX;
+      const startY = down.clientY;
+      const zoom = this.map?.viewport.zoom || 1;
+      const axis = this.treeAxis();
+      const along = (event: PointerEvent): number => (axis === "y" ? event.clientY - startY : event.clientX - startX);
+      group.addClass("is-dragging");
+      const move = (event: PointerEvent): void => {
+        const d = along(event) / zoom;
+        group.setAttribute("transform", axis === "y" ? `translate(0 ${d})` : `translate(${d} 0)`);
+      };
+      const end = (event: PointerEvent, drop: boolean): void => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+        window.removeEventListener("pointercancel", cancel);
+        group.removeClass("is-dragging");
+        group.removeAttribute("transform");
+        const delta = along(event) / zoom;
+        if (drop && Math.abs(delta) > 4) this.host.moveTree(rootId, delta, this.zonesNow);
+      };
+      const up = (event: PointerEvent): void => end(event, true);
+      const cancel = (event: PointerEvent): void => end(event, false);
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+      window.addEventListener("pointercancel", cancel);
+    });
+    // A click on the grip is not a click on the map behind it.
+    for (const type of ["mousedown", "click", "dblclick"])
+      grip.addEventListener(type, event => event.stopPropagation());
+  }
+  /** The axis the trees are stacked on: side by side for a downward or upward layout, else one under the other. */
+  treeAxis(): "x" | "y" {
+    const direction = this.map ? layoutOf(this.map).direction : "right";
+    return direction === "down" || direction === "up" ? "x" : "y";
+  }
   /** Sets the areas' places; only a change in which trees have one rebuilds the elements. */
   paintZones(zones: readonly Zone[]): void {
     const zonesEl = this.zonesEl;
@@ -202,9 +244,16 @@ export class EdgeLayer {
         rect.setAttribute("rx", "18");
         const label = createSvg("text");
         label.textContent = t(TREE_KIND_KEY[zone.kind]);
-        group.append(rect, label);
+        const grip = createSvg("text");
+        grip.addClass("vam-tree-grip");
+        grip.textContent = "⠿";
+        const tip = createSvg("title");
+        tip.textContent = t("ui.tree_grip_label");
+        grip.appendChild(tip);
+        this.dragTreeByGrip(grip, group, zone.rootId);
+        group.append(rect, label, grip);
         zonesEl.appendChild(group);
-        this.mapCanvas.zoneEls.set(zone.rootId, { rect, label });
+        this.mapCanvas.zoneEls.set(zone.rootId, { rect, label, grip });
       }
       this.host.treeProofMenu().markPickedZones();
     }
@@ -217,7 +266,10 @@ export class EdgeLayer {
       els.rect.setAttribute("height", String(zone.rect.h));
       els.label.setAttribute("x", String(zone.rect.x + ZONE_PAD));
       els.label.setAttribute("y", String(zone.rect.y + 6));
+      els.grip.setAttribute("x", String(zone.rect.x + zone.rect.w - ZONE_PAD));
+      els.grip.setAttribute("y", String(zone.rect.y + 6));
     }
+    this.zonesNow = zones;
     this.host.plainTabBar().paint(zones);
   }
   drawEdges(): void {

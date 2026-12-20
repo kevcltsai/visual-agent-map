@@ -42,7 +42,7 @@ Embed useful images directly in relevant detail paragraphs with source-page link
 Today's date: 2026-01-15.
 
 Current topic:
-(AI names the merged topic)
+(AI names the merged card)
 
 Current summary:
 No summary yet

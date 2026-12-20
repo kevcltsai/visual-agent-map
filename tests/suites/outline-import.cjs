@@ -215,7 +215,7 @@ test('outline modal: preview, errors block creation, shallow option and single s
   assert.ok(h.find(modal.contentEl, item => /only one top-level heading/.test(item.text)));
   textarea.value = '# Trip\n## Food\n### Breakfast'; textarea.listeners.input();
   assert.equal(create.disabled, false);
-  assert.ok(h.find(modal.contentEl, item => item.text === '3 topics, 3 levels'));
+  assert.ok(h.find(modal.contentEl, item => item.text === '3 cards, 3 levels'));
   h.find(modal.contentEl, item => item.tag === 'input' && item.type === 'checkbox').checked = true;
   create.listeners.click(); create.listeners.click();
   assert.equal(requests.length, 1); assert.equal(create.disabled, true);
@@ -255,7 +255,7 @@ test('outline modal: the one-line style choice sits in the research options and 
     modal.open();
     const options = h.find(modal.contentEl, item => /vam-outline-research-options/.test(item.cls));
     assert.ok(h.find(options, item => /vam-style-choice-text/.test(item.cls)), 'the line sits inside the research options');
-    assert.equal(h.all(options, item => item.tag === 'strong').at(-1).text, 'Follow the topic type');
+    assert.equal(h.all(options, item => item.tag === 'strong').at(-1).text, 'Follow the card type');
     h.find(options, item => item.tag === 'button' && item.text === 'Use another style this time').listeners.click({ preventDefault() {} });
     const select = h.find(options, item => item.tag === 'select' && item['aria-label'] === 'Note style for this run');
     assert.ok(select, 'inside the research options');
@@ -347,7 +347,7 @@ integrationTest('importOutline reports a partial creation', async () => {
   const view = new VisualAgentMapView({ app }, plugin); view.render = () => {}; view.mapCamera.fit = () => {}; view.mapQueue.enqueue = work => work();
   view.openMapInMutation = async () => {};
   await view.outlineImport.importOutline({ nodes: api.parseOutline('# R\n## A').nodes, source: null, shallowResearch: false });
-  assert.deepEqual(notices, ['Created 1 of 2 topics: disk full']);
+  assert.deepEqual(notices, ['Created 1 of 2 cards: disk full']);
 });
 
 integrationTest('importOutline still saves the map when the view switched away during creation', async () => {
@@ -509,7 +509,7 @@ test('outline modal: "Put it in" offers only places in the open map, a new tree 
   const m = placementModal({ map: 'editable' });
   assert.ok(m.h.find(m.modal.contentEl, item => item.text === 'Put it in'));
   assert.deepEqual(plain(m.radios.map(radio => [radio.value, radio.checked])), [['tree', true], ['under', false]], 'no new-map option');
-  assert.equal(m.text('tree'), 'This mind map, as a new tree'); assert.equal(m.text('under'), 'Under the selected topic');
+  assert.equal(m.text('tree'), 'This mind map, as a new tree'); assert.equal(m.text('under'), 'Under the selected card');
   const order = []; const walk = item => { order.push(item); item.children.forEach(walk); }; walk(m.modal.contentEl);
   assert.ok(order.indexOf(m.radios[0]) < order.findIndex(item => item.tag === 'input' && item.type === 'checkbox'), 'before the shallow-research checkbox');
   assert.deepEqual(plain((await m.submit()).placement), { kind: 'tree' });
@@ -521,7 +521,7 @@ test('outline modal: "Put it in" offers only places in the open map, a new tree 
 test('outline modal: an editable map allows a new tree; under needs a selected topic', async () => {
   const m = placementModal({ map: 'editable' });
   assert.deepEqual(plain(m.radios.map(radio => radio.disabled)), [false, true]);
-  assert.deepEqual(m.hints(), ['Select a topic on the map first.']);
+  assert.deepEqual(m.hints(), ['Select a card on the map first.']);
   m.choose('tree');
   assert.deepEqual(plain((await m.submit()).placement), { kind: 'tree' });
 });
@@ -529,7 +529,7 @@ test('outline modal: an editable map allows a new tree; under needs a selected t
 test('outline modal: under the selected topic shows its title and sends its id', async () => {
   const m = placementModal({ map: 'editable', selected: { id: 'n1', title: 'Food' } });
   assert.deepEqual(plain(m.radios.map(radio => radio.disabled)), [false, false]);
-  assert.equal(m.text('under'), 'Under the selected topic (Food)');
+  assert.equal(m.text('under'), 'Under the selected card (Food)');
   assert.deepEqual(m.hints(), []);
   m.choose('under');
   assert.deepEqual(plain((await m.submit()).placement), { kind: 'under', parentId: 'n1' });
@@ -540,11 +540,11 @@ test('outline modal: placement labels in Traditional Chinese', () => {
   assert.equal(translate('zh-TW', 'ui.outline_import_placement'), '放到哪裡');
   assert.equal(translate('zh-TW', 'ui.outline_import_add'), '加入心智圖');
   assert.equal(translate('zh-TW', 'ui.outline_import_placement_tree'), '目前心智圖（新增一棵樹）');
-  assert.equal(translate('zh-TW', 'ui.outline_import_placement_under'), '選取的議題底下');
-  assert.equal(translate('zh-TW', 'ui.outline_import_placement_under_named', 'X'), '選取的議題底下（X）');
+  assert.equal(translate('zh-TW', 'ui.outline_import_placement_under'), '選取的卡片底下');
+  assert.equal(translate('zh-TW', 'ui.outline_import_placement_under_named', 'X'), '選取的卡片底下（X）');
   assert.equal(translate('zh-TW', 'ui.outline_import_placement_no_map'), '目前沒有開啟可加入的心智圖。');
-  assert.equal(translate('zh-TW', 'ui.outline_import_placement_no_selection'), '先在心智圖上選一個議題。');
-  assert.equal(translate('zh-TW', 'ui.outline_import_selected_missing'), '選取的議題已不在心智圖上。');
+  assert.equal(translate('zh-TW', 'ui.outline_import_placement_no_selection'), '先在心智圖上選一張卡片。');
+  assert.equal(translate('zh-TW', 'ui.outline_import_selected_missing'), '選取的卡片已不在心智圖上。');
 });
 
 async function placementHarness(settingsOverrides = {}, obsidianOverrides = {}, globals = {}) {
@@ -613,7 +613,7 @@ integrationTest('importOutline as a new tree: a new top-level topic in the open 
   assert.ok(a.includes(`Parent topic: [[${top.path.replace(/\.md$/, '')}]]`), a);
   assert.ok(a.includes(`Child topics: [[${byTitle.get('A1').path.replace(/\.md$/, '')}]]`), a);
   assert.equal(saved.title, 'Existing'); assert.equal(saved.detailTemplateId, undefined);
-  assert.equal(h.researched.length, 0); assert.equal(h.notices.length, 1, 'only the done notice'); assert.match(h.notices[0], /^Added \d+ topics to /);
+  assert.equal(h.researched.length, 0); assert.equal(h.notices.length, 1, 'only the done notice'); assert.match(h.notices[0], /^Added \d+ cards to /);
   assert.equal(h.view.history.canUndo, true);
   await h.view.history.undo().undo();
   assert.deepEqual(plain((await h.repo.readMap(h.mapPath)).nodes.map(item => item.id)), plain(before.map(item => item.id)));
@@ -700,7 +700,7 @@ integrationTest('importOutline into the open map: a summary write that throws af
 integrationTest('importOutline under a topic that is no longer on the map rejects and creates nothing', async () => {
   const h = await placementHarness();
   const files = h.notesInFolder();
-  await assert.rejects(h.view.outlineImport.importOutline({ nodes: api.parseOutline('# R\n## A').nodes, source: null, shallowResearch: false, placement: { kind: 'under', parentId: 'gone' } }), /The selected topic is no longer on the map\./);
+  await assert.rejects(h.view.outlineImport.importOutline({ nodes: api.parseOutline('# R\n## A').nodes, source: null, shallowResearch: false, placement: { kind: 'under', parentId: 'gone' } }), /The selected card is no longer on the map\./);
   assert.deepEqual(h.notesInFolder(), files); assert.equal((await h.repo.readMap(h.mapPath)).nodes.length, 2);
   h.view.map = null;
   await assert.rejects(h.view.outlineImport.importOutline({ nodes: api.parseOutline('# R').nodes, source: null, shallowResearch: false, placement: { kind: 'tree' } }), /No editable mind map is open\./);
@@ -918,7 +918,7 @@ integrationTest('outline AI in the background: Review reopens the window with ev
   assert.equal(dom.find(modal.contentEl, i => i.type === 'checkbox' && dom.hasCls(i.parent ?? {}, 'vam-outline-check')).checked, true, 'shallow research is back');
   // requirement change D-2026-12-02: the AI mode is gone from the window.
   assert.equal(dom.findAll(modal.contentEl, i => i.tag === 'button' && i.attrs?.role === 'radio').length, 0, 'no AI-mode switch in the window');
-  assert.ok(dom.find(modal.contentEl, i => i.text === '3 topics, 3 levels'), 'previewed like pasted text');
+  assert.ok(dom.find(modal.contentEl, i => i.text === '3 cards, 3 levels'), 'previewed like pasted text');
 });
 integrationTest('outline AI in the background: a failure is a Notice plus a failed status entry; Review reopens with the inputs and the reason', async () => {
   const h = await draftHarness();

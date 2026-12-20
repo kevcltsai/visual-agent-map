@@ -152,7 +152,7 @@ test('timeline: a group with a first-level topic does not move and says why once
   const h = harness({ layout: 'timeline', notes });
   h.down('a'); h.fire('a', 'pointermove', 40, 0); h.fire('a', 'pointermove', 60, 0); h.flush(); h.fire('a', 'pointerup', 60, 0);
   assert.equal(h.changes.length, 0); assert.equal(h.cards.a.style.left, '400px');
-  assert.deepEqual(notes, ['First-level topics in a timeline are reordered by dragging and cannot move as a group; uncheck them and drag again']);
+  assert.deepEqual(notes, ['First-level cards in a timeline are reordered by dragging and cannot move as a group; uncheck them and drag again']);
   const ok = harness({ layout: 'timeline' });
   setSelection(ok.view, ok.view.selection.state.multiSelectMode, ['c']);
   ok.down('c'); ok.fire('c', 'pointermove', 40, 0); ok.fire('c', 'pointerup', 40, 0);

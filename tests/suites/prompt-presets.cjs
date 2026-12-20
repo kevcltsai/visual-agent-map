@@ -123,5 +123,5 @@ test('note style (D9, replaces the five-preset and styleLabel tests): the old pr
 test('note style: the settings and dialog strings that remain read in both languages', () => {
   const { translate } = load('i18n.ts');
   assert.equal(translate('zh-TW', 'ui.note_style'), '筆記風格'); assert.equal(translate('en', 'ui.note_style'), 'Note style');
-  assert.equal(translate('zh-TW', 'ui.note_style_each_topic'), '各議題自己的設定'); /* was ui.note_style_keep_each (key removed, D3) */
+  assert.equal(translate('zh-TW', 'ui.note_style_each_topic'), '各卡片自己的設定'); /* was ui.note_style_keep_each (key removed, D3) */
 });

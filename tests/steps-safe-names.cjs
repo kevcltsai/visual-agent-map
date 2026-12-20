@@ -114,7 +114,7 @@ test('FG20-03 a collision the plugin cannot see is retried with the next suffix 
 test('FG20-20 renaming a map onto a case-only variant of another map is a localized error that changes nothing', async () => {
   const env = foldingVault('en'); const lower = await env.repo.createMap('модель'); const other = await env.repo.createMap('Модель 2');
   const before = env.paths(), content = new Map(env.contents);
-  await assert.rejects(env.repo.renameTopic(other, 'МОДЕЛЬ'), error => error.message === 'A topic folder with this name already exists.');
+  await assert.rejects(env.repo.renameTopic(other, 'МОДЕЛЬ'), error => error.message === 'A mind map folder with this name already exists.');
   assert.deepEqual(env.paths(), before);
   for (const [path, text] of content) assert.equal(env.contents.get(path), text);
   const again = await env.repo.createMap('МОДЕЛЬ');

@@ -451,7 +451,7 @@ integrationTest('synthesis content is explicit for one, three and four children,
     assert.notEqual((await repo.readNote(parent.path)).summary, 'Draft');
   }
 });
-integrationTest('multi-select synthesis honors content choice and leaves unselected topics and extra Markdown unchanged', async () => {
+integrationTest('multi-select synthesis honors content choice and leaves unselected cards and extra Markdown unchanged', async () => {
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   for (const choice of [undefined, 'full', 'summary']) {
     const { repo, app, contents } = fixture(), a = await topicNote(repo, 'Selected A', 'model-a'), b = await topicNote(repo, 'Selected B', 'model-a'), excluded = await topicNote(repo, 'Not selected', 'model-a');
@@ -1131,13 +1131,13 @@ integrationTest('selection bar shows Research; starting leaves selection mode an
   h.view.notes = new Map(h.nodes.map(n => [n.id, { title: n.id }]));
   let items = bar(); const research = () => items.find(i => i.tag === 'button' && /^Research( 1 topic)?$/.test(i.text));
   items = bar(); assert.equal(research(), undefined, 'no topic picked: no bar yet');
-  h.view.selection.replaceMulti([h.nodes[0].id]); items = bar(); assert.equal(research().disabled, false); assert.equal(research().text, 'Research'); assert.equal(research().attrs['aria-label'], 'Research 1 topic');
+  h.view.selection.replaceMulti([h.nodes[0].id]); items = bar(); assert.equal(research().disabled, false); assert.equal(research().text, 'Research'); assert.equal(research().attrs['aria-label'], 'Research 1 card');
   assert.equal(toolbar().length, 1);
   h.view.selection.selectSubtopics([h.nodes[0].id]); // enters selection mode like the user's own pick
   await h.view.multiResearch.startMultiResearch(h.request); await until(() => h.runs.length === 1);
   assert.equal(h.view.selection.state.multiSelectMode, false); assert.equal(h.view.selection.state.multiSelected.size, 0);
   h.view.selection.replaceMulti([h.nodes[1].id]); items = bar(); assert.equal(research().disabled, false, 'B09: stays focusable'); assert.equal(research().attrs['aria-disabled'], 'true');
-  assert.ok(items.find(i => i.cls === 'vam-selection-why' && i.text.includes('A multi-topic research is already running on this map.')), 'the reason is written under the row');
+  assert.ok(items.find(i => i.cls === 'vam-selection-why' && i.text.includes('A multi-card research is already running on this map.')), 'the reason is written under the row');
   h.notices.length = 0; research().listeners.click({ stopPropagation() {} }); await new Promise(r => setTimeout(r, 20));
   assert.equal(h.runs.length, 1, 'B09: an aria-disabled Research never starts another run'); assert.equal(h.notices.length, 1, 'B09: and says why'); assert.match(String(h.notices[0]), /already running/);
   assert.equal(items.find(i => i.text === 'In progress: 0 of 1 done'), undefined);
@@ -1387,7 +1387,7 @@ integrationTest('a research after an import that failed for a card ends in a Not
   const ended = () => h.notices.filter(text => /^Quick research finished with failures/.test(text));
   await h.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true, placement: { kind: 'tree' } });
   await until(() => h.contexts.length === 2 && ended().length);
-  assert.deepEqual(plain(ended()), ['Quick research finished with failures: 2 cards, 1 done, 1 failed. Failed: Two. Only the subtopics were researched; "Root" was not part of it.']);
+  assert.deepEqual(plain(ended()), ['Quick research finished with failures: 2 cards, 1 done, 1 failed. Failed: Two. Only the subcards were researched; "Root" was not part of it.']);
   h.notices.length = 0; h.contexts.length = 0;
   await h.view.outlineImport.importOutline({ nodes: nodes.slice(0, 2), source: null, shallowResearch: true, placement: { kind: 'tree' } });
   await until(() => h.contexts.length === 1 && !h.plugin.running.size);
@@ -1728,10 +1728,10 @@ const withoutKeys = (text, keys) => text.split('\n').filter(line => !keys.some(k
 integrationTest('topic style picker: the one in force is first and marked, then the old pair row, four rows on show and the rest under "Other N styles", never the AIM report; opening writes nothing (counterexample 8; was: the rows of the choice list)', async () => {
   const h = await chooserHarness(OLD_PAIR, { files: { 'WS/S/Styles/Mine.md': '---\nstructure: Standard\n---\n', 'WS/S/Styles/Broken.md': '---\nstructure: Nope\nupdate: bogus\n---\n' } });
   const modal = await h.open();
-  assert.equal(modal.titleEl.text, 'Note style of this topic');
+  assert.equal(modal.titleEl.text, 'Note style of this card');
   const rows = h.radios(modal);
   assert.equal(h.nameOf(rows[0]), 'Old setting (Intro + six · Plain explanation)'); assert.equal(rows[0].attrs['aria-checked'], 'true', 'a topic with only the old pair is on the old setting, first and marked');
-  assert.equal(h.nameOf(rows[1]), 'Follow the topic type (General research)'); assert.equal(rows[1].attrs['aria-checked'], 'false');
+  assert.equal(h.nameOf(rows[1]), 'Follow the card type (General research)'); assert.equal(rows[1].attrs['aria-checked'], 'false');
   const labels = rows.map(h.nameOf);
   assert.ok(!labels.some(label => /AIM/i.test(label)), labels.join('|'));
   assert.ok(labels.includes('Textbook'), labels.join('|'));
@@ -1739,13 +1739,13 @@ integrationTest('topic style picker: the one in force is first and marked, then 
   assert.match(more.text, /^Other \d+ styles$/);
   assert.equal(h.processes(), 0, 'opening the picker writes nothing');
 });
-integrationTest('topic style chooser: Follow the topic type removes note-style, detail-template and tone, keeps every other line and the body, leaves updated alone, and undo gives the file back byte for byte (counterexample 1, #15; was: map style chosen on the map)', async () => {
+integrationTest('topic style chooser: Follow the card type removes note-style, detail-template and tone, keeps every other line and the body, leaves updated alone, and undo gives the file back byte for byte (counterexample 1, #15; was: map style chosen on the map)', async () => {
   const h = await chooserHarness({ ...OLD_PAIR, noteStyle: 'builtin:evidence' });
   const before = await h.read();
   assert.ok(/^tone: /m.test(before) && /^detail-template: /m.test(before) && /^note-style: /m.test(before));
   const modal = await h.open();
   assert.equal(h.nameOf(h.radios(modal)[0]), 'Evidence record', 'the stored note-style is the one in force, first'); assert.equal(h.radios(modal)[0].attrs['aria-checked'], 'true');
-  await h.choose(modal, 'Follow the topic type (General research)');
+  await h.choose(modal, 'Follow the card type (General research)');
   const after = await h.read();
   assert.equal(after, withoutKeys(before, ['note-style', 'detail-template', 'tone']), 'only the three keys are gone: other lines, updated and the body keep their bytes');
   assert.equal(h.view.history.past.length, 1);
@@ -1791,7 +1791,7 @@ integrationTest('topic style picker: choosing alone writes nothing; the row in f
   assert.equal(h.processes(), 0); assert.equal(h.view.history.past.length, 0);
   const bare = await chooserHarness();
   const second = await bare.open();
-  assert.equal(bare.nameOf(bare.radios(second)[0]), 'Follow the topic type (General research)'); assert.equal(bare.radios(second)[0].attrs['aria-checked'], 'true', 'a topic with no style follows the topic type');
+  assert.equal(bare.nameOf(bare.radios(second)[0]), 'Follow the card type (General research)'); assert.equal(bare.radios(second)[0].attrs['aria-checked'], 'true', 'a topic with no style follows the topic type');
   bare.pick(second, 'Textbook').click(); second.close();
   assert.equal(bare.processes(), 0); assert.equal(bare.view.history.past.length, 0);
 });
@@ -1818,7 +1818,7 @@ integrationTest('R1-L1 / counterexample 11: a topic tone that is gone is told on
   await h.run();
   assert.equal('toneText' in h.contexts.at(-1), false, 'academic rigor adds no tone text');
   assert.equal(h.notices.length, 1, h.notices.map(String).join('|'));
-  assert.match(String(h.notices[0]), /The writing voice "gone" was not found; this topic now uses Professional\./);
+  assert.match(String(h.notices[0]), /The writing voice "gone" was not found; this card now uses Professional\./);
   assert.deepEqual(require('../support-dom.cjs').findAll(h.notices[0], i => i.tag === 'button').map(b => b.text), ['Use another style']);
   const after = await h.app.vault.read(h.app.vault.getAbstractFileByPath(h.topic.path));
   assert.equal(after.includes('tone: "gone"') || after.includes('tone: gone'), true, 'the note keeps the tone');
@@ -1834,7 +1834,7 @@ integrationTest('counterexample 12 and the Notice action: an unreadable note-sty
   assert.equal(h.notices.length, 1); assert.match(String(h.notices[0]), /"Deleted\.md" is missing/);
   const button = require('../support-dom.cjs').findAll(h.notices[0], i => i.tag === 'button')[0];
   button.click(); await until(() => h.modals.length === 1);
-  assert.equal(h.modals[0].titleEl.text, 'Note style of this topic');
+  assert.equal(h.modals[0].titleEl.text, 'Note style of this card');
   assert.equal(await h.app.vault.read(h.app.vault.getAbstractFileByPath(h.topic.path)), before, 'the Notice and the picker write nothing');
 });
 integrationTest('run-style P3: the style line of the synthesis dialog names the style the run really uses (topic type voice, topic override, topic style file; the map tone and the workspace tone block are not read; was: "Keep as is (…)" naming style and tone; grilling Q5/Q10/Q15, D3)', async () => {
@@ -2660,7 +2660,7 @@ integrationTest('map transaction C5: synthesis topic undo parks the note, and re
   await createIntegratedNode(h.view, 'Combined', [h.topic, other], 'Compare');
   const integrated = h.view.map.nodes.at(-1);
   assert.equal((await h.repo.readNote(integrated.path)).title, 'Combined');
-  assert.equal(h.view.history.undoEntry.label, 'Create synthesis topic');
+  assert.equal(h.view.history.undoEntry.label, 'Create synthesis card');
   await h.view.historyTravel.travel(false);
   assert.equal(h.view.map.nodes.some(n => n.id === integrated.id), false);
   const parked = [...h.contents.keys()].find(p => p.startsWith('Agent Workspace/Topics/map-a/Unassigned/'));

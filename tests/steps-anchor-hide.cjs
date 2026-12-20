@@ -21,7 +21,7 @@ test('nothing hidden hides nothing', () => {
   assert.deepEqual(ids(hide.anchorHiddenTopicIds(items, nodes, new Set())), []);
 });
 
-test('a hidden anchor hides its linked topics and their whole branch, not unknown ids', () => {
+test('a hidden anchor hides its linked cards and their whole branch, not unknown ids', () => {
   assert.deepEqual(ids(hide.anchorHiddenTopicIds(items, nodes, new Set([hide.anchorRef('img', 'p1')]))), ['a', 'a1', 'a11']);
 });
 

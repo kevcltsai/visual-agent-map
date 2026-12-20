@@ -43,7 +43,7 @@ test('empty topic and an over-budget request are refused before any provider cal
   assert.throws(() => prepareStep(outlineGenerateStep, outlineRequest({ presetText: 'x'.repeat(OUTLINE_GENERATE_TOKEN_BUDGET * 4 + 1) })), error => error.code === 'over_budget');
 });
 
-test('outline prompt with a note: the note and existing subtopics are quoted untrusted data before the preset; blank note and no subtopics add nothing', () => {
+test('outline prompt with a note: the note and existing subcards are quoted untrusted data before the preset; blank note and no subtopics add nothing', () => {
   const plain = outline.buildOutlineGeneratePrompt(outlineRequest());
   for (const blank of [{}, { noteDetail: '  \n ', existingChildren: [] }, { noteDetail: undefined, existingChildren: ['  '] }])
     assert.equal(outline.buildOutlineGeneratePrompt(outlineRequest(blank)), plain, 'no note block without a note or subtopics');

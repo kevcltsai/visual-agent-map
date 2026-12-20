@@ -195,7 +195,7 @@ test('settings page: every control and saved key is still reachable after the re
   assert.ok(rows.some(r => r.control && r.control.key === 'claudePath'));
   assert.equal(rows.some(r => ['cliModel', 'cliReasoning', 'treeModel', 'treeReasoning'].includes(r.control?.key)), false, 'the model and level are set in the chat box only');
   const names = rows.map(r => r.name);
-  for (const name of ['Interface language', 'Hover preview size', 'Mind Maps folder', 'Record AI exchanges', 'Save map AI conversations', 'Reconnect existing Workspace', 'File location', 'Topic']) assert.ok(names.includes(name), `${name} is on the page`);
+  for (const name of ['Interface language', 'Hover preview size', 'Mind Maps folder', 'Record AI exchanges', 'Save map AI conversations', 'Reconnect existing Workspace', 'File location', 'Card']) assert.ok(names.includes(name), `${name} is on the page`);
   for (const name of ['AIM folder', 'AIM conclusion note']) assert.equal(names.includes(name), false, `${name} is gone with AIM (the saved aimFolder value is kept)`);
 });
 
@@ -234,11 +234,11 @@ test('AI connection entry: shows how many CLIs are connected and warns only when
   assert.equal(statusOf(page), null);
 });
 
-test('Note style page: a "Topic types" group of six rows in kind order (no AIM row since AIM was removed), then "My styles" with one row, then "More" with only File location; no Structure, Voice or By topic type row', () => {
+test('Note style page: a "Card types" group of six rows in kind order (no AIM row since AIM was removed), then "My styles" with one row, then "More" with only File location; no Structure, Voice or By topic type row', () => {
   const note = pageNamed(groupedTab().tab, 'Note style');
   const groups = note.items.filter(item => item.type === 'group');
-  assert.deepEqual(plain(groups.map(group => group.heading)), ['Topic types', 'My styles', 'More']);
-  assert.deepEqual(plain(groups[0].items.map(row => row.name)), ['Topic', 'Atomic knowledge', 'Hypothesis', 'Evidence', 'Conclusion', 'Action']);
+  assert.deepEqual(plain(groups.map(group => group.heading)), ['Card types', 'My styles', 'More']);
+  assert.deepEqual(plain(groups[0].items.map(row => row.name)), ['Card', 'Atomic knowledge', 'Hypothesis', 'Evidence', 'Conclusion', 'Action']);
   assert.deepEqual(plain(groups[1].items.map(row => row.name)), ['My styles']);
   assert.deepEqual(plain(groups[2].items.map(row => row.name)), ['File location']);
   const names = flattenDefinitions(note.items).map(row => row.name);

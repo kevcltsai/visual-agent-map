@@ -107,7 +107,7 @@ test('prompt (zh and en): remaining, researchNotes, researchDeferred and continu
   const req = language => ({ message: 'm', context: context({ researchNotes: [note('a', 5)] }), language, model: 'claude:sonnet', reasoning: 'low' });
   const en = mapChatStep.render(req('en')), zh = mapChatStep.render(req('zh-TW'));
   for (const pattern of [/"remaining" is a short one-line string/, /"researchDeferred" lists notes that were not sent: never say you read them/, /researchNotes, continuation, Markdown snippets/, /build the cards from its content/]) assert.match(en, pattern, String(pattern));
-  for (const pattern of [/"remaining" 是一行短字串/, /不可說你讀過它們/, /researchNotes、continuation、Markdown/, /依其內容建議題/]) assert.match(zh, pattern, String(pattern));
+  for (const pattern of [/"remaining" 是一行短字串/, /不可說你讀過它們/, /researchNotes、continuation、Markdown/, /依其內容建卡片/]) assert.match(zh, pattern, String(pattern));
 });
 
 // ---- plan (decision 2, R1 L3) ----

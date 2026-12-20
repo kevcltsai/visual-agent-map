@@ -1,7 +1,7 @@
 {
   "id": "visual-agent-map",
   "name": "Visual Agent Map",
-  "version": "0.38.0",
+  "version": "0.39.0",
   "minAppVersion": "1.13.7",
   "description": "Turn a fuzzy question into a map you can see, with AI that helps you think instead of thinking for you. Start from a question, a topic or a picture; everything stays as editable Markdown.",
   "author": "Kevin Tsai",

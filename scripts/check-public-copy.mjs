@@ -2,7 +2,7 @@
 // the README subtitles or the manifest description drift from it, when the description breaks Obsidian's directory rules
 // (at most 250 characters, ends with a period, no emoji, does not open with "This is a plugin"), or when a public page
 // still names a removed feature. Runs in `npm run lint`, so CI and the release workflow both enforce it.
-// `--by-hand` prints the places outside the repo that a release must update by hand (used by .github/workflows/release.yml).
+// `--by-hand` prints the places outside the repo that a release must update by hand (run it after tagging a release).
 // Usage: node scripts/check-public-copy.mjs [--by-hand]
 import { readFileSync } from "node:fs";
 import path from "node:path";

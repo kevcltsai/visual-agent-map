@@ -2216,7 +2216,7 @@ export class Repository {
     if (this.renameWatch.watching(path)) return this.renameWatch.followWrite(path, before, after);
     const now = Date.now();
     const pairs = this.recentRenames.filter(entry => now - entry.at <= RECENT_RENAME_MS).map(entry => entry.pair);
-    const spans = pairs.length ? linkSpans(before, pairs) : [];
+    const spans = pairs.length ? linkSpans(before, pairs, path) : [];
     if (spans.length) this.renameWatch.remember(path, after, pairs, spans, before);
   }
 
@@ -2277,7 +2277,7 @@ export class Repository {
               : content;
           const written = next;
           if (written !== content && mayUpdate)
-            this.renameWatch.remember(file.path, written, watchedPairs, linkSpans(content, watchedPairs), content);
+            this.renameWatch.remember(file.path, written, watchedPairs, linkSpans(content, watchedPairs, file.path), content);
           return written;
         });
       } catch (error) {

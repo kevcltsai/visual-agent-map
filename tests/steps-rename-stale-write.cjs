@@ -378,3 +378,24 @@ test('P31: a folder renamed and renamed back within the watch keeps links alread
   assert.match(followed, /body \[\[W\/Map\|W\]\]/, 'a body link at the original place stays');
   assert.match(followed, /!\[\[W\/pic\.png\]\]/, 'a link left at the middle name ends at the final one');
 });
+
+test('P31: relative image links (../Attachments/x.webp) are seen, followed and recognised in Obsidian\'s stale write', () => {
+  const pairs = [
+    ['Topics/A/Notes/journey.md', 'Topics/B/Notes/journey.md'],
+    ['Topics/A/Attachments/x.webp', 'Topics/B/Attachments/x.webp']
+  ];
+  const path = 'Topics/B/Notes/journey.md';
+  const vam = 'intro ![shot](../Attachments/x.webp) body\n<!-- visual-agent-map:detail:start -->\ntext\n<!-- visual-agent-map:detail:end -->\n';
+  const spans = linkSpans(vam, pairs, path);
+  assert.equal(spans.length, 1, 'the relative link is a span Obsidian collects');
+  assert.equal(linkSpans(vam, pairs).length, 0, 'without the note path nothing resolves (old behaviour)');
+  // Obsidian's stale write: the span at its recorded offset is replaced, here at an offset VAM's rewrite shifted.
+  const shifted = [[spans[0][0] + 2, spans[0][1] + 2]];
+  const stale = vam.slice(0, shifted[0][0]) + '![shot](../Attachments/x.webp)' + vam.slice(shifted[0][1]);
+  assert.equal(isStaleLinkWrite(vam, stale, pairs, shifted, undefined, path), true);
+  // Followed: a link written against the old folder ends at the new place, relative to the note.
+  const moved = followRenamedLinks('a ![s](../Attachments/x.webp) [[Topics/A/Attachments/x.webp]]\n', pairs, path);
+  assert.equal(moved, 'a ![s](../Attachments/x.webp) [[Topics/B/Attachments/x.webp]]\n');
+  const other = followRenamedLinks('a ![s](../Attachments/x.webp)\n', [['Pics/x.webp', 'Pics2/x.webp'], ['Topics/A/Notes/journey.md', 'Topics/A/Deep/journey.md'], ['Topics/A/Attachments/x.webp', 'Topics/A/Attachments2/x.webp']], 'Topics/A/Deep/journey.md');
+  assert.equal(other, 'a ![s](../Attachments2/x.webp)\n');
+});

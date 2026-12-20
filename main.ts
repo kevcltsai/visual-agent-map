@@ -943,12 +943,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     let why: string | undefined;
     for (const view of this.views()) {
       const result = view.rerunBookChapterFromNote(notePath);
-      if (result === null) continue;
-      if (result === "") {
-        void this.app.workspace.revealLeaf(view.leaf);
-        return;
-      }
-      why ??= result;
+      if (result === "") return void this.app.workspace.revealLeaf(view.leaf);
+      if (result !== null) why ??= result;
     }
     new Notice(why ?? t("ui.book_note_attention_open_map"));
   }
@@ -1326,7 +1322,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       this.onCurrentMap(view => view.openAnalysisBuild())
     );
     this.addLocalizedCommand("build-book-tree", "ui.command_build_book_tree", () =>
-      this.onCurrentMap(view => view.makeBookTree())
+      this.onCurrentMap(view => view.openAnalysisBuild(true))
     );
     this.addLocalizedCommand("import-outline-exchange", "ui.command_import_exchange", () =>
       this.onCurrentMap(view => chooseAndImportExchange(view.outlineImport))

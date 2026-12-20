@@ -19,7 +19,11 @@ export interface BookTreeHost {
   /** Writes the new notes and the map edit (cards, links) as one transaction and one history step. */
   writeNewBranches(
     before: MapDocument,
-    create: (copies: MapNode[], relations: TopicRelation[]) => Promise<void>,
+    create: (
+      copies: MapNode[],
+      pairs: Array<{ from: string; to: string }>,
+      relations: TopicRelation[]
+    ) => Promise<void>,
     placeTree: (nodes: MapNode[], copies: MapNode[], map: MapDocument) => MapNode[]
   ): Promise<MapNode[]>;
   cardHeightOf(): HeightOf;
@@ -73,7 +77,7 @@ export class BookTreeBuild {
         const { model } = this.host.plugin().currentModelChoice();
         const tops = await this.host.writeNewBranches(
           before,
-          async (copies, relations) => {
+          async (copies, _pairs, relations) => {
             const cards = [plan.root, ...plan.chapters];
             const notes: MapNode[] = [];
             for (const card of cards)

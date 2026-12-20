@@ -2804,6 +2804,7 @@ export const en = {
   "share.preview_counts_0_1_2": "{0} topics · {1} with note content · {2} images saved in the file",
   "share.preview_size_0": "File size: {0}",
   "share.preview_web_images_0": "{0} more pictures are links to the web: they show only with an internet connection.",
+  "share.preview_web_images_one": "1 more picture is a link to the web: it shows only with an internet connection.",
   "share.progress_start": "Preparing…",
   "share.progress_render_0_1": "Preparing notes… {0} of {1}",
   "share.progress_images_0_1": "Converting images… {0} of {1}",
@@ -3725,21 +3726,21 @@ export const en = {
   "ui.book_reason_no_view": "the map is no longer open, so the run stopped",
   "ui.book_reason_rewrite_no_body": "the rewrite sent back no chapter text, so the chapter keeps its earlier text",
   "ui.book_plain_write_no_body":
-    "The AI wrote no chapter text this time, so the card is unchanged. Use “Rerun this chapter” to write it again.",
+    "The AI wrote no chapter text this time, so the card is unchanged. Use “Rewrite this part” to write it again.",
   "ui.book_plain_proof_no_body":
-    "This card has no chapter text to check. Use “Rerun this chapter” to rewrite it, or open the card and add the text yourself.",
+    "This card has no chapter text to check. Use “Rewrite this part” to rewrite it, or open the card and add the text yourself.",
   "ui.book_plain_proof_empty_list":
-    "This card has no checklist, so it cannot be checked. Add the checklist in the plan, then rerun this chapter.",
+    "This card has no checklist, so it cannot be checked. Add the checklist in the plan, then use “Rewrite this part”.",
   "ui.book_plain_proof_unparsable":
-    "The checking AI's reply could not be read, so this card is not checked yet. Use “Rerun this chapter” to try again.",
+    "The checking AI's reply could not be read, so this card is not checked yet. Use “Rewrite this part” to try again.",
   "ui.book_plain_proof_mismatch":
-    "The checklist does not match the plan, so this card was not checked. Use “Rerun this chapter” to check it again.",
+    "The checklist does not match the plan, so this card was not checked. Use “Rewrite this part” to check it again.",
   "ui.book_plain_proof_no_open_page":
-    "None of the source pages could be opened, so nothing could be checked. Use “Rerun this chapter”, or open the card and check it yourself.",
+    "None of the source pages could be opened, so nothing could be checked. Use “Rewrite this part”, or open the card and check it yourself.",
   "ui.book_plain_proof_invalid_reply":
-    "The checking AI's reply had the wrong format after several tries. Use “Rerun this chapter” to try again.",
+    "The checking AI's reply had the wrong format after several tries. Use “Rewrite this part” to try again.",
   "ui.book_plain_proof_failed":
-    "Checking stopped with an error, so this card is not checked yet. Use “Rerun this chapter” to try again.",
+    "Checking stopped with an error, so this card is not checked yet. Use “Rewrite this part” to try again.",
   "ui.book_field_reader": "Reader",
   "ui.book_field_goal": "Goal",
   "ui.book_field_angle": "Angle",
@@ -3758,7 +3759,7 @@ export const en = {
   "ui.book_ai_box_title_0_1_2": "AI proofread: checked {0}, fixed {1}, {2} not fixed",
   "ui.book_ai_box_title_incomplete": "AI proofread: this chapter was not fully checked, listed on the book's last page",
   "ui.book_note_attention_title": "Please look at this chapter",
-  "ui.book_note_attention_rerun": "Rerun this chapter",
+  "ui.book_note_attention_rerun": "Rewrite this part",
   "ui.book_note_attention_open_map": "Open this book's mind map first, then try again",
   "ui.book_note_attention_cannot_now": "This chapter can't be rerun right now",
   "ui.book_ai_box_fixed_0": "Fixed: {0}",
@@ -3838,14 +3839,14 @@ export const en = {
   "ui.book_review_hand_before_book":
     "This card had its own text before it joined the book; this rerun did not rewrite it",
   "ui.book_plain_write_images_search_failed":
-    'The picture search did not work, so this chapter was not written this time. Use "Rerun this chapter" to try again.',
+    'The picture search did not work, so this chapter was not written this time. Use "Rewrite this part" to try again.',
   "ui.book_plain_write_hand_edited": "The chapter has your own edits, so it was left as it is.",
   "ui.book_plain_write_author_failed":
-    "The writing call failed this time, so the card is unchanged. Use “Rerun this chapter” to write it again.",
+    "The writing call failed this time, so the card is unchanged. Use “Rewrite this part” to write it again.",
   "ui.book_plain_write_fix_no_body":
-    "This automatic fix didn't work: the AI sent back no chapter text, so nothing was changed and the earlier text is still there. Press “Rerun this chapter” to try again, or edit it yourself.",
+    "This automatic fix didn't work: the AI sent back no chapter text, so nothing was changed and the earlier text is still there. Press “Rewrite this part” to try again, or edit it yourself.",
   "ui.book_plain_write_rewrite_no_body":
-    "This rewrite got no chapter text back from the AI, so nothing was changed and the earlier text is still there. Press “Rerun this chapter” to try again, or edit it yourself.",
+    "This rewrite got no chapter text back from the AI, so nothing was changed and the earlier text is still there. Press “Rewrite this part” to try again, or edit it yourself.",
   "ui.book_refused_gate_cancelled": "Stopped. The button you pressed was not applied; the book stays where it was.",
   "ui.book_gate_waiting": "Wrapping up the last step. Your button press applies as soon as it is done.",
   "ui.book_refused_text_changed": "The chapter text changed since you chose to rewrite it, so nothing was overwritten.",
@@ -3866,11 +3867,11 @@ export const en = {
   "ui.book_progress_line_fix_card_0_1_2": "Fixing chapter {0} · {1}/{2} cards done",
   "ui.book_progress_line_fix_section_0_1_2": "Fixing “{0}” · {1}/{2} cards done",
   "ui.book_progress_step_images": "Pictures",
-  "ui.book_panel_rerun_card": "Rerun this chapter",
+  "ui.book_panel_rerun_card": "Rewrite this part",
   "ui.book_panel_rerun_card_0": "Rerun this book card: {0} (plan → write → check)",
   "ui.book_seam_label": "Check seam",
   "ui.book_seam_reason": "A neighboring card's plan or body changed and has not been checked by hand.",
-  "ui.book_card_menu_rerun": "Rewrite this chapter",
+  "ui.book_card_menu_rerun": "Rewrite this part",
   "ui.book_card_menu_rerun_sub":
     "About 2 minutes; the chapters before and after only get their linking sentences changed",
   "ui.book_pages_menu": "Rewrite chapter pages (keep sections)",
@@ -3881,7 +3882,7 @@ export const en = {
   "ui.book_pages_changed": "A chapter page changed after you confirmed, so nothing was rewritten. Try again.",
   "ui.book_pages_go": "Start rewriting",
   "ui.book_pages_none":
-    'You edited every chapter page, so none can be rewritten. To rewrite one, use "Rewrite this chapter" on that chapter.',
+    'You edited every chapter page, so none can be rewritten. To rewrite one, use "Rewrite this part" on that chapter.',
   "ui.book_pages_none_ok": "Got it",
   "ui.book_pages_progress": "Rewriting chapter pages {0} / {1}",
   "ui.book_pages_done": "Chapter pages rewritten: {0}",

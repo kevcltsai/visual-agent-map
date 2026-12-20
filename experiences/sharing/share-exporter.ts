@@ -112,11 +112,17 @@ export function illustratedBookTitle(source: Pick<ShareSource, "map" | "notes">)
   return plainWikilinks(note?.title ?? "").trim();
 }
 
-/** The distinct web pictures (`<img src="https://…">`) the cards' notes link to: the file does not carry them, a reader needs a connection. */
-function webImageCount(nodes: readonly { detailHtml?: string }[]): { webImages?: number } {
+/**
+ * The distinct web pictures (`<img src="https://…">`) the cards' notes link to, in every language the file carries: the file does not
+ * carry them, a reader needs a connection.
+ */
+export function webImageCount(
+  nodes: readonly { detailHtml?: string; translations?: Record<string, { detailHtml?: string }> }[]
+): { webImages?: number } {
   const urls = new Set<string>();
   for (const node of nodes)
-    for (const match of node.detailHtml?.matchAll(/<img\b[^>]*\ssrc="(https:\/\/[^"]+)"/g) ?? []) urls.add(match[1]);
+    for (const html of [node.detailHtml, ...Object.values(node.translations ?? {}).map(one => one.detailHtml)])
+      for (const match of html?.matchAll(/<img\b[^>]*\ssrc="(https:\/\/[^"]+)"/g) ?? []) urls.add(match[1]);
   return urls.size ? { webImages: urls.size } : {};
 }
 

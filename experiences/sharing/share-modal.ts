@@ -756,7 +756,13 @@ export class ShareModal extends Modal {
       this.detailsEl.createDiv({
         text: t("share.preview_counts_0_1_2", counts.topics, counts.notesWithContent, counts.images)
       });
-      if (counts.webImages) this.detailsEl.createDiv({ text: t("share.preview_web_images_0", counts.webImages) });
+      if (counts.webImages)
+        this.detailsEl.createDiv({
+          text:
+            counts.webImages === 1
+              ? t("share.preview_web_images_one")
+              : t("share.preview_web_images_0", counts.webImages)
+        });
       if (result.html)
         this.detailsEl.createDiv({ text: t("share.preview_size_0", formatBytes(result.bytes)), cls: "vam-share-size" });
     } else {

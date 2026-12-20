@@ -313,11 +313,11 @@ test('right-click: the rerun item and its disabled sub line show at gate 2 and d
   const h = await viewRig();
   const node = h.view.map.nodes[1];
   h.progress(h.prog('gate1'));
-  assert.ok(h.menu(node).every(i => i.title !== '重寫這一章'), 'no rerun item at gate 1');
+  assert.ok(h.menu(node).every(i => i.title !== '重寫這一篇'), 'no rerun item at gate 1');
   for (const phase of ['gate2', 'done']) {
     h.progress(h.prog(phase));
     const items = h.menu(node);
-    const at = items.findIndex(i => i.title === '重寫這一章');
+    const at = items.findIndex(i => i.title === '重寫這一篇');
     assert.ok(at >= 0, phase);
     assert.equal(items[at].disabled, false);
     // The second line is a note (never the permanent grey "disabled" line it was): it describes the rerun while it can be used.
@@ -325,7 +325,7 @@ test('right-click: the rerun item and its disabled sub line show at gate 2 and d
     assert.notEqual(items[at + 1].disabled, true);
   }
   // When it cannot be used the second line says why.
-  const why = progressOver => { h.progress(h.prog('gate2', progressOver)); const items = h.menu(node); const at = items.findIndex(i => i.title === '重寫這一章'); return { disabled: items[at].disabled, line: items[at + 1].title }; };
+  const why = progressOver => { h.progress(h.prog('gate2', progressOver)); const items = h.menu(node); const at = items.findIndex(i => i.title === '重寫這一篇'); return { disabled: items[at].disabled, line: items[at + 1].title }; };
   assert.deepEqual(why({ active: true }), { disabled: true, line: '圖文書正在執行，等它結束後再重跑' });
   assert.deepEqual(why({ busyCards: [node.id] }), { disabled: true, line: '這一張正在重跑' });
   assert.deepEqual(why({ rerun: { nodeId: node.id, startedAt: 1 } }), { disabled: true, line: '這一張正在重跑' });
@@ -334,11 +334,11 @@ test('right-click: the rerun item and its disabled sub line show at gate 2 and d
   assert.deepEqual(why({}), { disabled: true, line: '對話進行中，等它結束後再重跑' });
   h.view.chatChainRunner = null;
   h.progress(h.prog('writing'));
-  assert.equal(h.menu(node).some(i => i.title === '重寫這一章'), false, 'not while planning or writing');
+  assert.equal(h.menu(node).some(i => i.title === '重寫這一篇'), false, 'not while planning or writing');
   h.progress(h.prog('gate2'));
   let reread = 0;
   h.view.bookBar.rereadBookCard = async () => { reread++; };
-  h.menu(node).find(i => i.title === '重寫這一章').click();
+  h.menu(node).find(i => i.title === '重寫這一篇').click();
   await settle();
   assert.deepEqual(h.calls, [['rerun', MAP, node.id]]);
   assert.equal(reread, 1);
@@ -351,7 +351,7 @@ test('right-click rerun through the view: "same result" lands on the review memo
   h.view.bookBar.rereadBookCard = async () => {};
     let next = { unchanged: true };
   h.plugin.rerunBookCard = async () => next;
-  const click = async () => { h.menu(node).find(i => i.title === '重寫這一章').click(); await settle(); };
+  const click = async () => { h.menu(node).find(i => i.title === '重寫這一篇').click(); await settle(); };
   await click();
   assert.ok(h.view.chapterReview.memory.unchanged.has(node.id), 'the same result is remembered');
   next = { unchanged: false };

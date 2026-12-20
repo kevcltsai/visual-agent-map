@@ -361,6 +361,23 @@ test('share dialog: web pictures the file only links to get their own line (they
   none.modal.open();
   await tick(); await tick();
   assert.doesNotMatch(none.text(), /links to the web/);
+  // One web picture reads in the singular.
+  const one = modalHarness({ exporter: fakeExporter({ results: [okResult({ counts: { topics: 2, notesWithContent: 1, images: 1, webImages: 1 } })] }) });
+  one.modal.open();
+  await tick(); await tick();
+  assert.match(one.text(), /1 more picture is a link to the web: it shows only with an internet connection\./);
+  assert.doesNotMatch(one.text(), /1 more pictures/);
+});
+
+test('share counts: the web pictures of the translated text are counted too, each address once', () => {
+  const { webImageCount } = load('experiences/sharing/share-exporter.ts', { obsidian });
+  const img = url => `<p><img src="${url}"></p>`;
+  const nodes = [
+    { detailHtml: img('https://a.example/1.jpg'), translations: { en: { title: 'T', summary: '', detailHtml: img('https://a.example/1.jpg') + img('https://b.example/2.jpg') } } },
+    { translations: { ja: { title: 'T', summary: '', detailHtml: img('https://c.example/3.jpg') } } }
+  ];
+  assert.deepEqual(plain(webImageCount(nodes)), { webImages: 3 });
+  assert.deepEqual(plain(webImageCount([{ detailHtml: '<p>x</p>' }])), {});
 });
 
 test('share dialog: flipping a switch starts a new build and the older build never shows its result', async () => {

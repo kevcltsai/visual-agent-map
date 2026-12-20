@@ -399,3 +399,20 @@ test('P31: relative image links (../Attachments/x.webp) are seen, followed and r
   const other = followRenamedLinks('a ![s](../Attachments/x.webp)\n', [['Pics/x.webp', 'Pics2/x.webp'], ['Topics/A/Notes/journey.md', 'Topics/A/Deep/journey.md'], ['Topics/A/Attachments/x.webp', 'Topics/A/Attachments2/x.webp']], 'Topics/A/Deep/journey.md');
   assert.equal(other, 'a ![s](../Attachments2/x.webp)\n');
 });
+
+test('P31: Obsidian\'s stale write followed at once by VAM\'s derived rebuild is put right inside that rebuild', async () => {
+  const h = await harness();
+  const stale = obsidianUpdater(h, '[[Sources/Src0]]', '[[S1]]');
+  await rename(h, 'Sources/Src0.md', 'Sources/S1.md');
+  const vam = h.contents.get(h.note.path);
+  await stale();
+  assert.equal(markersLost(vam, h.contents.get(h.note.path)), true, 'precondition: the stale write damaged the card');
+  // The rebuild writes before the watch's own check runs (14 ms apart in the live run of the 617 card).
+  await h.repo.rebuildDerivedData('all');
+  const whole = text => ['references:start -->', 'references:end -->', 'living text'].every(mark => text.includes(mark)) && structureIsHealthy(text) && !/\[\[Sour\[\[/.test(text);
+  assert.ok(whole(h.contents.get(h.note.path)), h.contents.get(h.note.path));
+  assert.ok(!markersLost(vam, h.contents.get(h.note.path)), h.contents.get(h.note.path));
+  assert.ok(h.lines.some(line => line.includes('rename_stale_link_write_repaired')) || h.repo.renameWatch.watching(h.note.path), h.lines.join('\n'));
+  await modified(h);
+  assert.ok(whole(h.contents.get(h.note.path)), h.contents.get(h.note.path));
+});

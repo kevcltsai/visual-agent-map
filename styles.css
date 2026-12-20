@@ -801,6 +801,8 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-map-chat-plus:focus-visible, .vam-map-chat-plus-item:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
 .vam-map-chat-plus-menu { position: absolute; left: 6px; bottom: 38px; z-index: var(--layer-popover); box-sizing: border-box; display: flex; flex-direction: column; min-width: 200px; max-width: calc(100% - 12px); max-height: min(60vh, 24em); overflow-y: auto; padding: 4px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); cursor: default; }
 .vam-map-chat-plus-menu[hidden] { display: none; }
+/* fitPopover: where there is more room under the message box than above it, the menus open below it. */
+.vam-map-chat-plus-menu.is-below, .vam-map-chat-settings-menu.is-below, .vam-model-menu.is-below { top: calc(100% + 4px); bottom: auto; }
 .vam-map-chat-plus-menu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--background-modifier-border); }
 .vam-map-chat-plus-label { padding: 4px 8px 2px; color: var(--text-faint); font-size: var(--font-ui-smaller); }
 .vam-map-chat-composer button.vam-map-chat-plus-item { display: flex; flex-direction: column; align-items: flex-start; gap: 0; width: 100%; height: auto; padding: 4px 8px; border: 0; border-radius: var(--radius-s); background: transparent; box-shadow: none; color: var(--text-normal); text-align: start; white-space: normal; cursor: pointer; }
@@ -991,7 +993,8 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 /* Opening screen: one raised surface in the middle of the empty canvas. */
 .vam-chat-hero-slot { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; overflow: auto; pointer-events: none; }
 .vam-map-chat.is-hero { width: min(560px, 100%); max-height: 100%; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-l); box-shadow: var(--shadow-s); pointer-events: auto; animation: vam-chat-hero-in 240ms cubic-bezier(0.16, 1, 0.3, 1); }
-.vam-map-chat.is-hero .vam-map-chat-body { gap: 12px; padding: 16px 20px 20px; }
+/* The opening card is as tall as its message box: a scrolling body would cut off the menus that open above the box (B1). */
+.vam-map-chat.is-hero .vam-map-chat-body { gap: 12px; padding: 16px 20px 20px; overflow: visible; }
 .vam-map-chat.is-hero .vam-map-chat-log { display: none; }
 .vam-map-chat.is-hero .vam-map-chat-composer { padding-bottom: 36px; }
 .vam-map-chat.is-hero .vam-map-chat-input { padding: 10px 12px 4px; }
@@ -999,6 +1002,8 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 @media (prefers-reduced-motion: reduce) { .vam-map-chat.is-hero { animation: none; } .vam-map-chat-resizer::after { transition: none; } }
 .has-chat-hero .vam-empty { display: none; }
 .vam-empty.is-building, .vam-empty.is-waiting { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+/* A pending plan's dashed cards already show where the map will be: the line saying so would sit on top of them (B7). */
+.vam-stage.has-plan-ghosts ~ .vam-empty.is-waiting { display: none; }
 .vam-chat-skeleton { display: flex; gap: 12px; }
 .vam-chat-skeleton-card { width: 120px; height: 56px; border: 1px dashed var(--background-modifier-border); border-radius: var(--radius-m); }
 /* The user's turn is a right-aligned bubble; the AI's turn is plain text. Their names stay for screen readers only. */
@@ -2173,6 +2178,8 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-viewport.is-zoom-overview .vam-node > .vam-card-title, .vam-viewport.is-zoom-overview .vam-node > .vam-card-title-input { visibility: visible; }
 /* Overview: the title grows as the map zooms out (zoom keeps a topic's own text size and wraps inside the card), up to 2.2 times and two lines, so the topic stays readable. It is placed over the card (absolute, inside the padding) so the card keeps its size. */
 .vam-viewport.is-zoom-overview .vam-node > .vam-card-title { --vam-overview-title-zoom: min(2.2, calc(0.9 / var(--vam-zoom, 1))); zoom: var(--vam-overview-title-zoom); position: absolute; inset: calc(var(--vam-card-padding) / var(--vam-overview-title-zoom)); margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-height: 2lh; overflow: hidden; }
+/* B11: on a short card the room inside the padding is not a whole number of grown lines (at 25% a title-only card has room for about one and a half), so the last line was cut through. A held card (card-fit.ts sets --vam-held-height) shows only the whole lines that fit, at least one (a line short by up to a fifth still counts: it ends inside the padding); a card without it keeps the two-line box. Under .vam-view: the share viewer holds no card and does not take it. */
+.vam-view .vam-viewport.is-zoom-overview .vam-node[data-detail-hold] > .vam-card-title { --vam-overview-title-room: calc((var(--vam-held-height, 1000px) - 2px - 2 * var(--vam-card-padding)) / var(--vam-overview-title-zoom)); bottom: auto; min-height: 1lh; max-height: clamp(1lh, round(down, calc(var(--vam-overview-title-room) + 0.2lh), 1lh), 2lh); }
 /* An image root's bar is 44 px high and keeps one line: its overview title is not laid over the whole padded card (that left it 15-20 px and cut the line). It stays one line, centred on the bar, up to 1.4 times, so the line always fits. */
 .vam-view .vam-viewport.is-zoom-overview .vam-node.is-image-root > .vam-card-title { --vam-overview-title-zoom: min(1.4, calc(0.9 / var(--vam-zoom, 1))); inset: auto calc(var(--vam-card-padding) / var(--vam-overview-title-zoom)); top: 50%; transform: translateY(-50%); display: block; -webkit-line-clamp: unset; max-height: none; white-space: nowrap; text-overflow: ellipsis; }
 .vam-viewport.is-zoom-overview .vam-node-header > :not(.vam-status-error):not(.vam-node-stop) { visibility: hidden; }

@@ -3314,17 +3314,20 @@ integrationTest('B1 view operations: collapse, expand, auto layout and focus eac
   await apply(h, [{ kind: 'expand_topic', nodeId: h.ids.a }]); assert.equal(!!(await h.saved()).find(n => n.id === h.ids.a).collapsed, false);
 });
 // A9：P1.4 局部推開取代整圖重排（決策 A9-UI）。舊：第六行是自動整圖排版；新：卡片局部放置，沒有整圖排版行。
-integrationTest('P2.4: after a reply adds five cards the corner says so (role=status) and Locate goes to the first new card without Show all; it times out and a map switch clears it; four cards show nothing', async () => {
+integrationTest('P2.4: after a reply adds five cards the corner says so (role=status) and Locate goes to the first new card without Show all; it times out and a map switch clears it; four cards show nothing; a map that was empty is shown whole instead (B6)', async () => {
   const tree = count => [addRoot('r', 'Root'), ...Array.from({ length: count - 1 }, (_, i) => addRoot(`c${i}`, `Kid ${i}`, 'new:r'))];
-  const withCorner = async () => { const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.corner = h.view.contentEl.createDiv('vam-canvas-overlay vam-canvas-controls'); h.view.canvasChrome.canvasControlsEl = h.corner; return h; };
+  const withCorner = async (options = {}) => { const h = await harness(options); await h.view.mapWrite.hydrate(); h.corner = h.view.contentEl.createDiv('vam-canvas-overlay vam-canvas-controls'); h.view.canvasChrome.canvasControlsEl = h.corner; return h; };
   const hint = h => findAll(h.corner, i => hasClass(i, 'vam-chat-added-hint'));
   const four = await withCorner(); await apply(four, tree(4)); assert.equal(hint(four).length, 0, 'four cards: no hint');
-  const five = await withCorner(); await apply(five, tree(5)); const root = five.view.map.nodes.find(n => !n.parentId);
+  const five = await withCorner(); await apply(five, tree(5)); const root = five.view.map.nodes.find(n => !n.parentId && !Object.values(five.ids).includes(n.id));
   assert.equal(hint(five).length, 1); assert.equal(hint(five)[0].attrs.role, 'status'); assert.match(visibleText(hint(five)[0]), /Added 5 cards/); eq(five.fits, [], 'the view is not re-framed');
   find(hint(five)[0], i => hasClass(i, 'vam-chat-added-locate')).click();
   eq(five.focused, [root.id], 'Locate goes to the first new card'); eq(five.fits, []); assert.equal(hint(five).length, 0, 'and the hint is gone');
   const late = await withCorner(); await apply(late, tree(5)); late.clock.advance(8000); assert.equal(hint(late).length, 0, 'it goes away by itself');
   const moved = await withCorner(); await apply(moved, tree(5)); moved.view.chatHighlight.clearChatHighlight(); assert.equal(hint(moved).length, 0, 'leaving the map clears it');
+  // B6: a map that had no card (made from the opening screen) has no frame to keep: the view shows the whole new map, no hint.
+  const blank = await withCorner({ empty: true }); await apply(blank, tree(5)); assert.equal(hint(blank).length, 0, 'an empty map: no hint'); eq(blank.fits.length, 1, 'an empty map: the view shows the whole new map'); eq(blank.focused, []);
+  const blankFour = await withCorner({ empty: true }); await apply(blankFour, tree(4)); eq(blankFour.fits, [], 'four cards on an empty map: nothing moves, as before');
 });
 integrationTest('P2.4a: each result line names the one card it is about (the card an add_child made, a new: ref, a single nodeIds), none for many cards', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
@@ -3394,13 +3397,13 @@ test('E2-stop: in a narrow pane with chips and a wrapped scope line the message 
   assert.ok(hasClass(formEl, 'vam-map-chat-form'), 'the message box is in the form'); assert.ok(find(box, i => hasClass(i, 'vam-map-chat-stop')), 'Stop is inside the message box, hence inside the sticky form');
   assert.ok(find(box, i => hasClass(i, 'vam-map-chat-send')), 'Send is in the same sticky box');
 });
-integrationTest('B1 view operations: a reply that adds five cards is arranged once, the view keeps its frame, and the new root is selected; four cards are not; an explicit auto_layout is not doubled', async () => {
+integrationTest('B1 view operations: a reply that adds five cards is arranged once, the empty map it was made on is shown whole (B6), and the new root is selected; four cards are not; an explicit auto_layout is not doubled', async () => {
   const counted = async () => { const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.layouts = 0; const original = h.view.mapWrite.mapChange.bind(h.view.mapWrite); h.view.mapWrite.mapChange = async (change, rebuild) => { h.layouts++; return original(change, rebuild); }; return h; };
   const tree = count => [addRoot('r', 'Root'), ...Array.from({ length: count - 1 }, (_, i) => addRoot(`c${i}`, `Kid ${i}`, 'new:r'))];
   const four = await counted(); const fourLines = await apply(four, tree(4));
   assert.equal(four.layouts, 0, 'four cards: no layout'); eq(four.focused, []); eq(four.fits, []); eq([four.view.selection.state.selected], [four.view.map.nodes.find(n => !n.parentId).id]); assert.ok(!fourLines.some(l => /Arranged the map automatically/.test(l.text)));
   const five = await counted(); const fiveLines = await apply(five, tree(5)); const root = five.view.map.nodes.find(n => !n.parentId);
-  assert.equal(five.layouts, 1, 'five cards: exactly one layout'); eq(five.focused, []); eq(five.fits.length, 0, 'P2.4: no Show all after the batch'); eq([five.view.selection.state.selected], [root.id]); assert.ok(!fiveLines.some(l => /Arranged the map automatically/.test(l.text)), JSON.stringify(fiveLines)); // A9: the batch is placed locally, no whole-map layout line
+  assert.equal(five.layouts, 1, 'five cards: exactly one layout'); eq(five.focused, []); eq(five.fits.length, 1, 'B6: the map was empty, so the view shows the whole new map'); eq([five.view.selection.state.selected], [root.id]); assert.ok(!fiveLines.some(l => /Arranged the map automatically/.test(l.text)), JSON.stringify(fiveLines)); // A9: the batch is placed locally, no whole-map layout line
   assert.equal(fiveLines.length, 5, 'one line per card, nothing after the last card line'); // A9: no whole-map layout line any more
   const explicit = await counted(); const explicitLines = await apply(explicit, [...tree(5), { kind: 'auto_layout' }]);
   assert.equal(explicit.layouts, 1, 'the reply\'s own auto_layout is the only one'); assert.equal(explicitLines.filter(l => /Arrange/.test(l.text)).length, 1);
@@ -4189,12 +4192,12 @@ test('B1 fix 5: a new message, and a pick in any list, end every list of maps sh
   findAll(g.parts.log(), i => hasClass(i, 'vam-map-chat-choice')).at(-1).click(); eq(findAll(g.parts.log(), i => hasClass(i, 'vam-map-chat-choice')).map(b => !b.disabled), [false, false], 'a pick ends every list');
 });
 
-integrationTest('B1 fix 6: a reply that asks to look at a card keeps that view; without it the view keeps its frame', async () => {
+integrationTest('B1 fix 6: a reply that asks to look at a card keeps that view; without it a map that was empty is shown whole (B6)', async () => {
   const h = await harness({ empty: true }); await h.view.mapWrite.hydrate();
   const tree = [addRoot('r', 'Root'), ...Array.from({ length: 5 }, (_, i) => addRoot(`c${i}`, `Kid ${i}`, 'new:r'))];
   await apply(h, [...tree, { kind: 'focus_topic', nodeId: 'new:c2' }]);
   const kid = h.view.map.nodes.filter(n => n.parentId)[2]; eq(h.focused, [kid.id], 'only the card the reply named'); eq(h.fits, [], 'the view is not moved to show the whole map');
-  const plain = await harness({ empty: true }); await plain.view.mapWrite.hydrate(); await apply(plain, tree); eq(plain.focused, [], 'no centring on one card'); eq(plain.fits.length, 0, 'without focus_topic the view keeps its frame too (P2.4)');
+  const plain = await harness({ empty: true }); await plain.view.mapWrite.hydrate(); await apply(plain, tree); eq(plain.focused, [], 'no centring on one card'); eq(plain.fits.length, 1, 'without focus_topic, a map that was empty is shown whole (B6)');
 });
 
 test('B1 fix 8: the count a plan names is the one it was judged by (a selection made earlier in the reply counts)', () => {
@@ -6482,6 +6485,28 @@ for (const [what, change, ...rest] of [
     assert.equal(JSON.stringify([...h.contents.entries()].sort()), files);
     assert.equal(h.view.history.undoEntry, entry, 'the step stays where it was');
   });
+integrationTest('chat 04 (B2): after an expand and a research of the reply\'s cards are undone, Undo takes the reply back (a later step\'s undo stamps a new `updated` and may reorder the frontmatter)', async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate();
+  const before = JSON.stringify((await h.saved()).map(n => n.id).sort());
+  await apply(h, [{ kind: 'add_child', parentId: h.ids.b, title: 'Dreams', summary: 'What we dream' }, { kind: 'add_child', parentId: h.ids.b, title: 'Naps', summary: 'Short sleep' }]);
+  const [dreams, naps] = h.view.map.nodes.filter(n => !Object.values(h.ids).includes(n.id));
+  // An expand of one card the reply made: its own step, which writes the card's note (its child list).
+  await withTimeout(h.view.outlineAi.quickOutline(dreams).create(outlineApi.parseOutline('# Dreams\n## Lucid\n## Nightmares').nodes));
+  // A research of the other: a note write of the research fields, its own step.
+  const old = await h.repo.readNote(naps.path);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  await h.repo.updateNote(naps.path, { summary: 'Researched', autoPreview: 'Longer preview', detail: 'Found', aiDetail: 'rewrite', visualReferences: '', newFindings: '', status: 'completed', researchMode: 'local', researchOverview: false, researchRetrievedAt: new Date().toISOString() }, { newVisualReferences: true });
+  h.view.noteRecord.recordNoteWrite(naps.path, old, await h.repo.readNote(naps.path), 'Research', true);
+  assert.equal(h.view.history.past.length, 3);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  await h.view.historyTravel.travel(false);
+  await h.view.historyTravel.travel(false);
+  assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
+  await h.view.historyTravel.travel(false);
+  assert.equal(JSON.stringify((await h.saved()).map(n => n.id).sort()), before, 'the reply\'s cards are taken back');
+  assert.equal(h.view.history.canUndo, false);
+  assert.equal(h.view.history.redoEntry.label, 'AI chat reply');
+});
 integrationTest('chat 04: a reply that starts AI work keeps its writes undoable, says only the AI work is not undone, and its undo leaves the AI work alone', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const started = [];
   h.view.multiResearch.startMultiResearch = async request => { started.push(request); };

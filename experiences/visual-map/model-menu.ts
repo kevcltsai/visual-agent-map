@@ -4,6 +4,7 @@ import { providerForModel } from "../../ai/providers/provider";
 import type { ReasoningLevel } from "../../ai/types";
 import type { ModelDiscoveryState } from "../../core/model-discovery";
 import { levelsOf } from "./model-choices";
+import { fitPopover } from "./popover-fit";
 
 /** The one model and reasoning level of the app, as the chat boxes show and change it. */
 export interface ModelMenuSource {
@@ -196,6 +197,7 @@ export class ModelMenu {
     this.menu.hidden = false;
     this.button.setAttr("aria-expanded", "true");
     this.paint();
+    fitPopover(this.menu);
     const doc = this.menu.ownerDocument;
     const outside = (event: Event): void => {
       const target = event.target as Node | null;

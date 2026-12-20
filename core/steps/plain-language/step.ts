@@ -1,7 +1,14 @@
 import { neutralizeAiMarkdown } from "../../../ai/markdown-neutralize";
 import { instructionLanguageOf } from "../../../i18n";
 import { singleLine } from "../../book-pipeline/text";
-import { longLinks, longPictures, newDestinations, shortLinks, shortPictures } from "../../plain-language/links";
+import {
+  anchorsAsLinks,
+  longLinks,
+  longPictures,
+  newDestinations,
+  shortLinks,
+  shortPictures
+} from "../../plain-language/links";
 import { amountsIn } from "../../evidence-tokens";
 import { newNumbers, newQuantities } from "../../plain-language/numbers";
 import { PLAIN_INSTRUCTION_MAX } from "../../plain-language/tabs";
@@ -119,11 +126,11 @@ function outlineText(nodes: PlainLanguageRequest["outline"]): string {
     })
     .join("\n");
 }
-/** The texts of a card with short names for its link addresses and the pictures of its preview and content, and what they stand for. */
+/** The texts of a card with short names for its link addresses (a research link tag as a Markdown link) and the pictures of its preview and content, and what they stand for. */
 function named(card: Pick<PlainLanguageRequest["cards"][number], "summary" | "preview" | "content">) {
   const addresses: string[] = [];
   const pictures: string[] = [];
-  const short = (text: string): string => shortLinks(text, addresses);
+  const short = (text: string): string => shortLinks(anchorsAsLinks(text), addresses);
   const preview = short(shortPictures(card.preview, pictures));
   const content = short(shortPictures(card.content, pictures));
   return { text: { summary: short(card.summary), preview, content }, addresses, pictures };
@@ -209,7 +216,8 @@ export const plainLanguageStep: StepDefinition<PlainLanguageRequest, PlainLangua
       const { addresses, pictures } = named(card);
       const written = (want: boolean, to: unknown): string => {
         if (!want) return "";
-        const back = longLinks(reads(to), addresses);
+        // A link tag the AI wrote anyway is a Markdown link too: as a tag it would come out as text.
+        const back = longLinks(anchorsAsLinks(reads(to)), addresses);
         return safe(zh(request) ? fullWidth(back) : back);
       };
       // Every tab has both the short and the full version, whichever of the two the card had.

@@ -22,7 +22,7 @@ import {
   writePlain,
   writePlainDetail
 } from "../../core/plain-language/note-store";
-import { withoutPictures } from "../../core/plain-language/links";
+import { linkSites, withoutPictures } from "../../core/plain-language/links";
 import { readPlainTabs, type PlainTab } from "../../core/plain-language/tabs";
 import { runPlainLanguage } from "../../core/plain-language-service";
 import {
@@ -76,10 +76,13 @@ const LACKING_NOTICE_MS = 30000;
 const refusedCard = (title: string, why: string): string => {
   const said = why.split("; ").map(reason => {
     const [, kind, what] = /^(numbers|links) (.*)$/.exec(reason) ?? [];
+    const sites = kind === "links" ? linkSites(what).join(t("ui.list_separator")) : "";
     return kind === "numbers"
       ? t("ui.plain_refused_numbers_0", what)
       : kind === "links"
-        ? t("ui.plain_refused_links_0", what)
+        ? sites
+          ? t("ui.plain_refused_links_0", sites)
+          : t("ui.plain_refused_links")
         : t("ui.plain_refused_other");
   });
   return t("ui.plain_refused_card_0_1", title, [...new Set(said)].join(t("ui.list_separator")));
@@ -197,7 +200,7 @@ export class PlainLanguageRun {
       for (const [key, instruction] of cards) memory.set(key, instruction);
     };
     const after = taken();
-    return { name, undo: async () => put(before), redo: async () => put(after) };
+    return { name, quiet: true, undo: async () => put(before), redo: async () => put(after) };
   }
 
   async run(trees: readonly PlainTree[], run: PlainRunContext, { tabs, redo }: PlainOrder): Promise<void> {
@@ -551,8 +554,8 @@ export class PlainLanguageRun {
       if (await this.swap(path, raw, next, stop))
         return {
           name,
-          undo: async () => this.swapBack(path, next, raw),
-          redo: async () => this.swapBack(path, raw, next)
+          undo: async () => this.swapBack(path, next, raw, tabId),
+          redo: async () => this.swapBack(path, raw, next, tabId)
         };
     }
     return undefined;
@@ -570,8 +573,27 @@ export class PlainLanguageRun {
     });
     return swapped;
   }
-  private async swapBack(path: string, from: string, to: string): Promise<void> {
-    if (!(await this.swap(path, from, to))) throw new Error(path);
+  private async swapBack(path: string, from: string, to: string, tabId: string): Promise<void> {
+    if (!(await this.swap(path, from, to)) && !(await this.swapTab(path, from, to, tabId))) throw new Error(path);
+  }
+  /**
+   * A note written again since by something else (its links rebuilt, its frontmatter written anew, the original edited) is not
+   * `from` byte for byte. While this tab's own texts in it are still those of `from`, only the tab goes to what `to` held of it,
+   * and every other part of the note stays as it is now. A tab text changed since (the user's) leaves the note alone.
+   */
+  private async swapTab(path: string, from: string, to: string, tabId: string): Promise<boolean> {
+    const vault = this.host.noteRecord().vault();
+    const file = vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile)) return false;
+    const tabOf = (raw: string): string =>
+      JSON.stringify([readPlain(raw, tabId) ?? null, readPlainDetail(raw, tabId) ?? null]);
+    let swapped = false;
+    await vault.process(file, current => {
+      if (tabOf(current) !== tabOf(from)) return current;
+      swapped = true;
+      return putPlainTabBack(removePlainTab(current, tabId), to, tabId);
+    });
+    return swapped;
   }
   private async backup(path: string, raw: string): Promise<boolean> {
     try {

@@ -132,6 +132,46 @@ test('全部重新改寫 writes every card again after a backup; each run is one
   assert.deepEqual(await h.raws(), start);
 });
 
+test('B3: undo of 全部改寫 after the notes were written again (links rebuilt, frontmatter rewritten) takes back only the tab; a card whose tab text the user edited stays and is named', async () => {
+  const h = await tree();
+  await h.rewrite();
+  await h.repo.rebuildDerivedData();
+  const rebuilt = await h.raws();
+  assert.ok(rebuilt.every(raw => /Reference Links/.test(raw)), 'the rebuild wrote every note again');
+  await h.app.vault.process(h.file(h.kids[1]), text => text.replace(`白話：原文內容 ${h.kids[1].id}`, '我改的內容'));
+  const edited = await h.raw(h.kids[1]);
+  const [step] = h.steps;
+  await step.undo();
+  for (const node of [h.root, h.kids[0]]) {
+    const raw = await h.raw(node);
+    assert.equal(store.readPlain(raw, 'kid'), undefined, node.id);
+    assert.equal(store.readPlainDetail(raw, 'kid'), undefined, node.id);
+    assert.match(raw, /Reference Links/, 'what the rebuild wrote stays');
+  }
+  assert.equal(await h.raw(h.kids[1]), edited, 'the edited card is left as it is');
+  assert.deepEqual([...step.skipped], [(await h.note(h.kids[1])).title]);
+  await step.redo();
+  for (const node of [h.root, h.kids[0]]) assert.match(store.readPlain(await h.raw(node), 'kid').summary, /^白話：/);
+});
+
+test('B3: when every card of 全部改寫 was edited since, undo changes nothing, says nothing is done, and the step is not used up', async () => {
+  const h = await tree();
+  await h.rewrite();
+  for (const node of h.nodes) await h.app.vault.process(h.file(node), text => text.replace(`白話：原文內容 ${node.id}`, `我改的 ${node.id}`));
+  const files = await h.raws();
+  const [step] = h.steps;
+  const owed = () => h.nodes.map(node => h.view.treeProof.levels.plainRun.owes(node.path, TAB));
+  const owing = owed();
+  await assert.rejects(step.undo(), /沒有改動|Nothing was changed/);
+  assert.deepEqual(await h.raws(), files);
+  assert.deepEqual(owed(), owing, 'what the run owes is not touched either');
+  assert.equal(step.skipped.length, 3);
+  // A later undo, once a card can go back, still works: the step was not spent.
+  await h.app.vault.process(h.file(h.kids[0]), text => text.replace(`我改的 ${h.kids[0].id}`, `白話：原文內容 ${h.kids[0].id}`));
+  await step.undo();
+  assert.equal(store.readPlain(await h.raw(h.kids[0]), 'kid'), undefined);
+});
+
 test('what the user edited is never replaced, not by 全部重新改寫 either; the summary and the content are kept apart', async () => {
   const h = await tree();
   await h.rewrite();
@@ -324,6 +364,43 @@ test('the step: links go out as short names and come back as they were, also wit
   }
   const bare = [card('a', '', '', '見[甲](https://b.example)。好')];
   assert.equal(parse(bare, [{ content: '看[甲](https://b.example)。evil.example' }]).texts.has('a'), false, 'a host with no slash after it keeps the strict reading');
+});
+
+test('the step: a research link tag goes out as a Markdown link, and the words after an address are not part of it; a new address is still stopped', () => {
+  const research = '物價見 <a href="https://x.com/a">美國勞工局說明</a>，另見 https://x.com/b中文說明，與 [報告](https://x.com/c)。';
+  const cards = [card('a', '', '', research)];
+  const prompt = step.plainLanguageStep.render(ask(cards));
+  assert.ok(prompt.includes('[美國勞工局說明](L1)') && !prompt.includes('href'), 'the tag is a short-named link');
+  const named = parse(cards, [{ content: '東西變貴可以看[官方的解釋](L1)，也可以看 https://x.com/b白話的說明，還有[報告](L2)。' }]);
+  assert.equal(named.texts.get('a')?.content, '東西變貴可以看[官方的解釋](https://x.com/a)，也可以看 https://x.com/b白話的說明，還有[報告](https://x.com/c)。');
+  const copied = '東西變貴可以看 <a href="https://x.com/a">官方的解釋</a>，也可以看 https://x.com/b白話的說明，還有 [報告](https://x.com/c)。';
+  assert.equal(parse(cards, [{ content: copied }]).texts.get('a')?.content, copied.replace('<a href="https://x.com/a">官方的解釋</a>', '[官方的解釋](https://x.com/a)'), 'a tag copied as it was is the same link');
+  assert.equal(parse([card('a', '', '', "看 <a href='https://x.com/a'>這裡</a>「https://x.com/d」")], [{ content: "請看 <a href='https://x.com/a'>那裡</a>「https://x.com/d」" }]).texts.get('a')?.content, '請看 [那裡](https://x.com/a)「https://x.com/d」', 'single quotes and full-width marks end an address');
+  for (const bad of [
+    `${copied} 再看 https://evil.example/z`,
+    copied.replace('href="https://x.com/a"', 'href="https://evil.example/a"'),
+    copied.replace('https://x.com/b', 'https://x.com/b2'),
+    `${copied}<a href=https://evil.example/u>點</a>`,
+    `${copied}看https://evil.example/z說明`,
+    `${copied}看[乙](L3)`
+  ]) {
+    assert.match(parse(cards, [{ content: bad }]).rejected.get('a') ?? '', /^links /, bad);
+  }
+  const links = load('core/plain-language/links.ts', { obsidian });
+  assert.deepEqual(plain(links.newDestinations('No links', 'See https://例子.测试/')), ['https://例子.测试/'], 'an internationalized host is still an address');
+  assert.deepEqual(plain(links.newDestinations('No links', '見https://例子.测试說明')), ['https://例子.测试說明'], 'a host with no slash after it keeps the strict reading');
+  assert.deepEqual(plain(links.newDestinations('見 https://例子.测试/a中文', '看 https://例子.测试/a白話')), [], 'the words after its path are not part of it');
+  assert.deepEqual(plain(links.linkSites('<a href="https://Evil.example/a">中文</a> https://user@b.example:8080/x javascript:alert(1)')), ['evil.example', 'b.example']);
+});
+
+test('a card refused for a link says only the site in its notice, never the HTML the check read', async () => {
+  const h = await tree();
+  h.reply = request => { const reply = all(request); const [a, b] = request.cards; reply.texts.delete(a.id); reply.texts.delete(b.id); reply.rejected.set(a.id, 'links href="https://evil.example/x">壞</a'); reply.rejected.set(b.id, 'links javascript:alert(1)'); return reply; };
+  await h.rewrite();
+  const said = notices.at(-1);
+  assert.match(said, /evil\.example/);
+  assert.doesNotMatch(said, /href|<\/?a|javascript|https:/);
+  assert.match(said, new RegExp(`${h.calls[0].cards[1].title}\\s*[（(][^:：）)]+[）)]`), 'a link with no site is said without an address');
 });
 
 test('the step: a picture line goes out as a name and the original line comes back in its place; the AI can add no picture', () => {

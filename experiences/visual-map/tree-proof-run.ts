@@ -104,6 +104,8 @@ export interface TreeProofResult {
   notChanged: Array<{ card: string; reason: NotChangedReason }>;
   /** `card` is the head of the family. */
   notProofread: Array<{ card: string; reason: NotProofreadReason }>;
+  /** How many families the run had to proofread (a head and the cards right below it). */
+  families: number;
   missing: Array<{ card: string; topic: string; why: string }>;
   calls: number;
   stopped: boolean;
@@ -137,6 +139,7 @@ export async function runTreeProofs(
     notChanged: [],
     notProofread: [],
     missing: [],
+    families: 0,
     calls: 0,
     stopped: false
   };
@@ -372,6 +375,7 @@ export async function runTreeProofs(
   }
 
   const first = families(options.cards, options.scope);
+  result.families = first.flat().length;
   for (const item of first.flat()) for (const member of item.members) wanted.add(member.id);
   const kept = new Map<string, Seen>();
   await waves(first, kept);

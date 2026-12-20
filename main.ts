@@ -834,6 +834,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     () => this.claudeDiagnostic().installed
   );
   private outlineSourceView: VisualAgentMapView | null = null;
+  /** The map tab the user was last on (kept while another kind of tab is active), for commands that act on "the current map". */
+  private lastMapView: VisualAgentMapView | null = null;
   private settingTab!: VisualAgentMapSettingTab;
   private readonly nodeDetailsSidebar = new NodeDetailsSidebar(
     () => this.app,
@@ -951,6 +953,20 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
     new Notice(why ?? t("ui.book_note_attention_open_map"));
   }
+  /** Runs `use` on the map the user is on, or was last on (brought forward); only without one is a map opened (activateView takes the first tab). */
+  private onCurrentMap(use: (view: VisualAgentMapView) => void): void {
+    const workspace = this.app.workspace;
+    const active = workspace.getActiveViewOfType(VisualAgentMapView);
+    const last = this.lastMapView;
+    const recent =
+      active ?? (last && workspace.getLeavesOfType(VIEW_TYPE).some(leaf => leaf.view === last) ? last : null);
+    void (active ? this.ready : recent ? this.showLeaf(recent.leaf) : this.activateView())
+      .then(() => {
+        const view = recent ?? workspace.getActiveViewOfType(VisualAgentMapView) ?? this.views()[0];
+        if (view) use(view);
+      })
+      .catch(error => new Notice(String(error)));
+  }
   views(): VisualAgentMapView[] {
     return this.app.workspace
       .getLeavesOfType(VIEW_TYPE)
@@ -1051,6 +1067,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.styleNodeLeaf(leaf);
     if (leaf?.view instanceof OutlineView) return;
     if (leaf?.view instanceof VisualAgentMapView) {
+      this.lastMapView = leaf.view;
       this.useOutlineSource(leaf.view);
       return;
     }
@@ -1301,32 +1318,15 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.addLocalizedCommand("open-map", "ui.command_open_map", () => {
       void this.activateView().catch(error => new Notice(String(error)));
     });
-    this.addLocalizedCommand("import-outline", "ui.command_import_outline", () => {
-      void this.activateView()
-        .then(() => this.views()[0]?.outlineImport.openOutlineImport())
-        .catch(error => new Notice(String(error)));
-    });
-    this.addLocalizedCommand("build-analysis-tree", "ui.command_build_analysis_tree", () => {
-      // The map tab the user is on; only without one is a map brought forward (activateView takes the first map tab).
-      const current = this.app.workspace.getActiveViewOfType(VisualAgentMapView);
-      void (current ? this.ready : this.activateView())
-        .then(() =>
-          (
-            current ??
-            this.app.workspace.getActiveViewOfType(VisualAgentMapView) ??
-            this.views()[0]
-          )?.openAnalysisBuild()
-        )
-        .catch(error => new Notice(String(error)));
-    });
-    this.addLocalizedCommand("import-outline-exchange", "ui.command_import_exchange", () => {
-      void this.activateView()
-        .then(() => {
-          const view = this.views()[0];
-          if (view) chooseAndImportExchange(view.outlineImport);
-        })
-        .catch(error => new Notice(String(error)));
-    });
+    this.addLocalizedCommand("import-outline", "ui.command_import_outline", () =>
+      this.onCurrentMap(view => view.outlineImport.openOutlineImport())
+    );
+    this.addLocalizedCommand("build-analysis-tree", "ui.command_build_analysis_tree", () =>
+      this.onCurrentMap(view => view.openAnalysisBuild())
+    );
+    this.addLocalizedCommand("import-outline-exchange", "ui.command_import_exchange", () =>
+      this.onCurrentMap(view => chooseAndImportExchange(view.outlineImport))
+    );
     this.localizedCommands.push({
       command: this.addCommand({
         id: "add-text-node",

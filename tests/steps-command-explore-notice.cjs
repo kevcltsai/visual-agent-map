@@ -6,7 +6,7 @@ const support = require('./support.cjs');
 const dom = require('./support-dom.cjs');
 
 async function registered(notices) {
-  const { default: Plugin } = support.load('main.ts', { obsidian: { ...support.obsidian, Notice: dom.makeNotice(notices) } }, { createFragment: dom.createFragment });
+  const { default: Plugin, VisualAgentMapView } = support.load('main.ts', { obsidian: { MarkdownView: class {}, ...support.obsidian, Notice: dom.makeNotice(notices) } }, { createFragment: dom.createFragment });
   const bare = new Plugin();
   const plugin = new Proxy(bare, { get: (target, key, receiver) => key in target || typeof key !== 'string' || !/^(register|add)/.test(key) ? Reflect.get(target, key, receiver) : () => ({ setAttribute() {}, addClass() {}, addEventListener() {} }) });
   const commands = [];
@@ -23,7 +23,7 @@ async function registered(notices) {
   plugin.saveData = async () => {};
   plugin.addCommand = command => { commands.push(command); return command; };
   await plugin.onload(); await plugin.ready; await new Promise(resolve => setImmediate(resolve));
-  return { bare, commands, setActive: view => { active = view; } };
+  return { bare, commands, VisualAgentMapView, setActive: view => { active = view; } };
 }
 
 // `pinned` is the model an old card stored, which must not matter; `ready` lists what discovery reports.
@@ -96,4 +96,40 @@ test('command Build Bottom-up analysis tree opens the build on the active map ta
 
 test('command Build Bottom-up analysis tree with no map tab active still brings a map forward and builds there', async () => {
   assert.deepEqual(await buildAnalysis({ onMap: false }), ['first']);
+});
+
+// B10: "Import outline" with two map tabs open adds to the map the user is on (or was last on), never the first tab.
+async function importOutline({ on }) {
+  const { bare, commands, VisualAgentMapView, setActive } = await registered([]);
+  const opened = [];
+  const shown = [];
+  const tab = name => {
+    const leaf = { setViewState: async () => {} };
+    // A real map view's prototype, so the plugin's own checks see a map tab; only what the command reads is filled in.
+    const own = { leaf, name, outlineImport: { openOutlineImport: () => opened.push(name) }, getState: () => ({}), syncOutline() {} };
+    leaf.view = Object.create(VisualAgentMapView.prototype, Object.fromEntries(Object.entries(own).map(([key, value]) => [key, { value }])));
+    return leaf;
+  };
+  const first = tab('first'), second = tab('second');
+  const workspace = bare.app.workspace;
+  workspace.getLeavesOfType = type => (type === 'markdown' ? [] : [first, second]);
+  workspace.revealLeaf = async () => {};
+  workspace.setActiveLeaf = leaf => { shown.push(leaf.view.name); setActive(leaf.view); };
+  if (on === 'second' || on === 'note after second') bare.onActiveLeafChange(second);
+  setActive(on === 'second' ? second.view : null);
+  commands.find(item => item.id === 'import-outline').callback();
+  for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
+  return { opened, shown };
+}
+
+test('B10: command Import outline adds to the active map tab, not the first one, and does not switch tabs', async () => {
+  assert.deepEqual(await importOutline({ on: 'second' }), { opened: ['second'], shown: [] });
+});
+
+test('B10: command Import outline from a note tab goes to the map tab the user was last on and brings it forward', async () => {
+  assert.deepEqual(await importOutline({ on: 'note after second' }), { opened: ['second'], shown: ['second'] });
+});
+
+test('B10: command Import outline with no map tab used yet still brings a map forward and opens there', async () => {
+  assert.deepEqual(await importOutline({ on: 'none' }), { opened: ['first'], shown: ['first'] });
 });

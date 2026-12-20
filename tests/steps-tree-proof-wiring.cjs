@@ -275,6 +275,31 @@ test('locked and busy cards: a locked card is never written and shows 可能過�
   assert.ok(!h.requests.some(request => titles(request).includes('Visits')), 'the busy family is not asked');
 });
 
+test('B4: on trees with nothing researched the run asks nothing and says, in plain words, to research a few cards first', async () => {
+  const h = await tree();
+  for (const node of h.all) await h.repo.updateNote(node.path, { status: 'idea' });
+  await sync(h);
+  const start = notices.length;
+  await finish(h);
+  assert.equal(h.requests.length, 0);
+  assert.deepEqual(noticesFrom(start), ['There is no researched content to proofread yet. Proofreading compares a card with the cards right below it, and both need to be researched. Research a few cards first, then try again.']);
+});
+
+test('B4: families left out are counted with their reason; a run where every family ran says nothing more', async () => {
+  const h = await tree();
+  await h.repo.updateNote(h.visits.path, { status: 'idea' });
+  h.view.cardRuns.startingTasks.set(h.rent.path, new AbortController());
+  await sync(h);
+  const start = notices.length;
+  await finish(h);
+  assert.equal(h.requests.length, 1, 'only the top family was asked');
+  assert.deepEqual(noticesFrom(start), ['Proofread all is done. Skipped: 1 group(s) not researched yet (a card and at least one card below it must be researched first), 1 group(s) in use by another AI run; try again later.']);
+  const all = await tree();
+  const mark = notices.length;
+  await finish(all);
+  assert.deepEqual(noticesFrom(mark), []);
+});
+
 test('a card queued for research counts as busy', async () => {
   const h = await tree();
   h.host.expansionCoordinator.isQueued = file => file === h.rent.path;

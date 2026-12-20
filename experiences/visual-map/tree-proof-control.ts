@@ -12,7 +12,7 @@ import { MapWrite } from "./map-write";
 import { NoteWriteRecord } from "./note-write-record";
 import { RunAvailability } from "./run-availability";
 import { CardRuns } from "./card-runs";
-import { t } from "../../i18n";
+import { t, type TranslationKey } from "../../i18n";
 import { Notice } from "obsidian";
 import { ResearchAllRuns } from "./research-all";
 import { MapSession } from "./session/map-session";
@@ -23,7 +23,13 @@ import { type Note } from "../../repository";
 import { ProgressRender } from "./progress-render";
 import { detailAiHash, summaryLeftByProof, summaryOwner, writtenBy } from "../../core/detail-ai-hash";
 import { errorNotice } from "./note-style-picker";
-import { runTreeProofs, type NotChangedReason, type ProofCard } from "./tree-proof-run";
+import {
+  runTreeProofs,
+  type NotChangedReason,
+  type NotProofreadReason,
+  type ProofCard,
+  type TreeProofResult
+} from "./tree-proof-run";
 import { currentAlignment, hashOf } from "./tree-changes";
 import type VisualAgentMapPlugin from "../../main";
 
@@ -100,6 +106,35 @@ function readManual(raw: unknown): Map<string, ManualRecord> {
         : [];
     })
   );
+}
+
+/** Each reason a family was left out, as the end message counts it. */
+const SKIP_REASONS: ReadonlyArray<[NotProofreadReason, TranslationKey]> = [
+  ["not researched", "ui.tree_proof_skip_not_researched_0"],
+  ["busy", "ui.tree_proof_skip_busy_0"],
+  ["too long", "ui.tree_proof_skip_too_long_0"],
+  ["gone", "ui.tree_proof_skip_gone_0"],
+  ["failed", "ui.tree_proof_skip_failed_0"]
+];
+/**
+ * What a finished 全部校對 tells the user when it left cards out: that there was nothing to proofread (no card with cards below it, or
+ * none of them researched), or how many groups it skipped and why. `groups` counts the cards in scope with cards below them: each heads
+ * a group once it and one below it are researched. Null when every group ran (the tags say the rest) or the run was stopped.
+ */
+export function treeProofSkippedNotice(result: TreeProofResult, groups: number): string | null {
+  if (result.stopped) return null;
+  if (!groups) return t("ui.tree_proof_no_families");
+  if (!result.families) return t("ui.tree_proof_none_researched");
+  const reasons = [
+    ...new Map(result.notProofread.map(item => [item.card, item.reason])).values(),
+    ...Array<NotProofreadReason>(Math.max(0, groups - result.families)).fill("not researched")
+  ];
+  if (!reasons.length) return null;
+  const said = SKIP_REASONS.map(([reason, key]) => [reasons.filter(item => item === reason).length, key] as const)
+    .filter(([count]) => count)
+    .map(([count, key]) => t(key, count))
+    .join(t("ui.list_separator"));
+  return reasons.length >= groups ? t("ui.tree_proof_none_done_0", said) : t("ui.tree_proof_skipped_0", said);
 }
 
 /** 全部校對 on this map: its menu label, the run over the picked trees, its stop and what it leaves on the cards. */
@@ -536,5 +571,8 @@ export class TreeProofControl {
     if (!live()) return;
     this.progress.cancel();
     this.render();
+    const groups = cards.filter(card => scope.has(card.id) && card.basisIds.length).length;
+    const skipped = treeProofSkippedNotice(result, groups);
+    if (skipped) new Notice(skipped, 12000);
   }
 }

@@ -3973,6 +3973,18 @@ export const en = {
   "ui.tree_proof_tag_checking": "Proofreading",
   "ui.tree_proof_tag_checked": "Proofread",
   "ui.tree_proof_tag_outdated": "May be out of date",
+  "ui.tree_proof_no_families":
+    "Nothing to proofread. Proofreading compares a card with the cards right below it, and these trees have no card below another yet.",
+  "ui.tree_proof_none_researched":
+    "There is no researched content to proofread yet. Proofreading compares a card with the cards right below it, and both need to be researched. Research a few cards first, then try again.",
+  "ui.tree_proof_none_done_0": "Nothing was proofread: {0}.",
+  "ui.tree_proof_skipped_0": "Proofread all is done. Skipped: {0}.",
+  "ui.tree_proof_skip_not_researched_0":
+    "{0} group(s) not researched yet (a card and at least one card below it must be researched first)",
+  "ui.tree_proof_skip_busy_0": "{0} group(s) in use by another AI run; try again later",
+  "ui.tree_proof_skip_gone_0": "{0} group(s) whose cards were deleted",
+  "ui.tree_proof_skip_too_long_0": "{0} group(s) too long to proofread at once",
+  "ui.tree_proof_skip_failed_0": "{0} group(s) could not be proofread",
   "ui.research_all_again": "Re-research all",
   "ui.research_all_again_pick_title": "Re-research all: which trees",
   "ui.research_all_outline": "Detailed summary",

@@ -240,7 +240,7 @@ test('refusal text: every refusal code has a Chinese sentence in all three langu
   await ui.runBookEntry(() => Promise.reject(new runModule.BookPipelineRunError('root')), m => messages.push(m));
   await ui.runBookEntry(() => Promise.resolve(), m => messages.push(m));
   assert.equal(messages.length, 1);
-  assert.match(messages[0], /根議題/);
+  assert.match(messages[0], /最上層卡片/);
 });
 
 test('issue text: neutral codes become Chinese reasons; unknown codes get the generic sentence', () => {
@@ -565,7 +565,7 @@ test('toolbar button and command: start calls the plugin entry; a refusal is a m
     await startFromCard(h);
   }
   assert.equal(h.notices.length, 5);
-  assert.match(h.notices[2], /根議題/);
+  assert.match(h.notices[2], /最上層卡片/);
   h.plugin.startBookPipeline = async () => { throw new TypeError('network down'); };
   await startFromCard(h);
   assert.match(h.notices[5], /圖文書流水線無法執行/);

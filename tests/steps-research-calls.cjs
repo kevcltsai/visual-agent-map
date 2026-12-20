@@ -121,8 +121,8 @@ test('confirmation texts say the most calls: Brief and Standard, pictures on and
     }
   }
   M.setUiLanguage('zh-TW');
-  assert.equal(M.t('ui.multi_research_intro', 4, 12, 20), '在背景研究已選的 4 個議題，最多同時 12 個。會使用 AI 額度，最多 20 次 AI 呼叫（失敗後自動重送、整理很長的參考文件另計）。');
-  assert.equal(M.t('ui.topic_chat_choice_quick_hint_0_1', 2, 7), '2 個子議題完整內容＋其餘議題的標題與摘要，最多 7 次 AI（失敗後自動重送、很長的參考文件另計）');
+  assert.equal(M.t('ui.multi_research_intro', 4, 12, 20), '在背景研究已選的 4 張卡片，最多同時 12 個。會使用 AI 額度，最多 20 次 AI 呼叫（失敗後自動重送、整理很長的參考文件另計）。');
+  assert.equal(M.t('ui.topic_chat_choice_quick_hint_0_1', 2, 7), '2 個子卡片完整內容＋其餘卡片的標題與摘要，最多 7 次 AI（失敗後自動重送、很長的參考文件另計）');
   M.setUiLanguage('zh-CN');
   assert.equal(M.t('ui.map_chat_plan_calls_0', 7), '最多 7 次 AI 调用（失败后自动重发、整理很长的参考文档另计）');
   M.setUiLanguage('en');

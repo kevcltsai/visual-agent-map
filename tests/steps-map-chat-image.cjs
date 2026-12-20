@@ -289,14 +289,14 @@ test('image root (replaces P6 A14, an intended contract change): both prompts as
   const read = lang => ['prompt', 'selected-image'].map(name => fs.readFileSync(path.join(dir, `${name}.${lang}.md`), 'utf8')).join('\n');
   const zh = read('zh');
   const en = read('en');
-  assert.equal(zh.includes('為圖上每個部位各建一個頂層議題'), false);
-  assert.equal(zh.includes('不要另建代表整張圖的議題'), false);
+  assert.equal(zh.includes('為圖上每個部位各建一個頂層卡片'), false);
+  assert.equal(zh.includes('不要另建代表整張圖的卡片'), false);
   assert.equal(en.includes('add_child one top-level card (parentId empty, with a ref) for each part'), false);
   assert.equal(en.includes('do not add a card that stands for the whole picture'), false);
-  assert.ok(zh.includes('先建代表這張圖的議題：add_child 帶 imageId 與 ref') && zh.includes('每個部位建成它的子議題') && zh.includes('"selectedImage.topicId" 有值就用它'));
+  assert.ok(zh.includes('先建代表這張圖的卡片：add_child 帶 imageId 與 ref') && zh.includes('每個部位建成它的子卡片') && zh.includes('"selectedImage.topicId" 有值就用它'));
   assert.ok(en.includes('first add the card that stands for it: add_child with imageId and a ref') && en.includes('Add each part as its child') && en.includes('when "selectedImage.topicId" is set, use that card instead'));
   // The parentId field text of add_child (empty string = a new root topic) is unchanged.
-  assert.ok(zh.includes('parentId（既有議題 id；或 "new:<ref>"') && zh.includes('或空字串，表示新的根議題'));
+  assert.ok(zh.includes('parentId（既有卡片 id；或 "new:<ref>"') && zh.includes('或空字串，表示新的最上層卡片'));
   assert.ok(en.includes('or an empty string for a new root topic'));
 });
 const rootItem = (fields = {}) => ({ kind: 'add_child', parentId: '', title: 'Back muscles', summary: '', ref: 'root', imageId: 'img1', ...fields });
@@ -427,7 +427,7 @@ test('prompts: the picture note rule is sent with a selected picture, never asks
   assert.equal(en.includes('convert it to an annotated image'), false);
   for (const name of ['anchor-actions.zh.md', 'prompt.zh.md']) assert.equal(read(name).includes('標註圖'), false, name);
   // Only what was asked: a request for anchors does not rename, move or delete.
-  assert.ok(zh.includes('使用者只要求放錨點或標部位時，只做這件事') && zh.includes('不要改心智圖或任何議題的名稱'));
+  assert.ok(zh.includes('使用者只要求放錨點或標部位時，只做這件事') && zh.includes('不要改心智圖或任何卡片的名稱'));
   assert.ok(en.includes('When the user only asks to place anchors or mark parts, do only that') && en.includes('do not rename the map or any card'));
   assert.ok(read('anchor-actions.zh.md').includes('- set_image_note：') && read('anchor-actions.en.md').includes('- set_image_note:'));
 });

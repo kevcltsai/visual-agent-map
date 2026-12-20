@@ -339,7 +339,7 @@ const singleResult = () => makeDraft({ nodes: ROOT_ONLY(), requiredFrameworkCove
 test('spec 6 zero-child root: the warning says the map would be one card; the first Create asks to confirm and writes nothing', async () => {
   const m = await open({ result: singleResult() });
   assert.ok(dom.texts(m.el).includes(t('ui.analysis_issue_root_has_no_children')));
-  assert.match(t('ui.analysis_issue_root_has_no_children'), /only a root topic/i);
+  assert.match(t('ui.analysis_issue_root_has_no_children'), /only a top-level card/i);
   btn(m, 'ui.analysis_review_create').click();
   await dom.tick();
   assert.equal(m.calls.create.length, 0, 'the first click is not an approval');

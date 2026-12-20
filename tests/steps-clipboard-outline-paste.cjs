@@ -167,7 +167,7 @@ test('P5 text paste: line 101 refuses the whole text, names the line, and create
   assert.equal(event.defaultPrevented, true);
   await settled(h);
   assert.equal(h.map().nodes.length, 5); assert.deepEqual(files(h), filesBefore); assert.equal(h.history(), 0);
-  assert.match(h.notices.at(-1), /Line 101/); assert.match(h.notices.at(-1), /100 topics/);
+  assert.match(h.notices.at(-1), /Line 101/); assert.match(h.notices.at(-1), /100 cards/);
   // Exactly 100 lines are fine.
   pasteOf(h, { 'text/plain': text.split('\n').slice(0, 100).join('\n') });
   await until(() => h.map().nodes.length === 105, 6000); await settled(h);

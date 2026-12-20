@@ -12342,7 +12342,7 @@ integrationTest('grow each: no offer after a root card, after several cards, aft
 test('card wording: the chat prompt tells the AI that old words (議題, 主題, 節點, topic, node, 子議題 …) all mean a card, in both languages', () => {
   const en = fs.readFileSync(path.join(root, 'core/steps/map-chat/prompt.en.md'), 'utf8'); const zh = fs.readFileSync(path.join(root, 'core/steps/map-chat/prompt.zh.md'), 'utf8');
   for (const word of ['議題', '主題', '節點', 'topic', 'node', '子議題', '根議題', '母議題']) assert.ok(zh.includes(word), `zh prompt maps "${word}" to a card`);
-  for (const word of ['topic', 'issue', 'node', '議題', 'subtopic', 'root topic', 'parent topic']) assert.ok(en.includes(word), `en prompt maps "${word}" to a card`);
+  for (const word of ['topic', 'issue', 'node', 'subtopic', 'root topic', 'parent topic']) assert.ok(en.includes(word), `en prompt maps "${word}" to a card`);
   assert.match(zh, /用語對照：畫面上一格叫「卡片」/); assert.match(en, /one box of the map is called a "card"/);
   assert.equal(/議題/.test(zh.replace(/用語對照：[^\n]*\n/, '')), false, 'outside the wording note the zh prompt says 卡片, not 議題');
 });

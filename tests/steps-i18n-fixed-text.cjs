@@ -22,13 +22,13 @@ test('map text language: registry languages stay, output-only and unknown values
 test('synthesis default name: zh-TW, zh-CN, en and ja maps use that language\'s ui text', () => {
   assert.equal(nameFor(mapOf('東京五天自由行'), 'zh-TW', ['甲', '乙']), '整合：甲、乙');
   assert.equal(nameFor(mapOf('东京', { contentLanguage: 'zh-TW' }), 'zh-CN', ['甲', '乙']), '整合：甲、乙');
-  assert.equal(nameFor(mapOf('东京', { contentLanguage: 'zh-TW' }), 'zh-CN', names), '整合：A 等 4 个议题');
-  assert.equal(nameFor(mapOf('東京五天自由行'), 'zh-TW', names), '整合：A 等 4 個議題');
+  assert.equal(nameFor(mapOf('东京', { contentLanguage: 'zh-TW' }), 'zh-CN', names), '整合：A 等 4 张卡片');
+  assert.equal(nameFor(mapOf('東京五天自由行'), 'zh-TW', names), '整合：A 等 4 張卡片');
   assert.equal(nameFor(mapOf('Trip to Tokyo'), 'zh-TW', ['A', 'B']), 'Synthesis: A, B');
-  assert.equal(nameFor(mapOf('Trip to Tokyo'), 'zh-TW', names), 'Synthesis: A and others (4 topics)');
+  assert.equal(nameFor(mapOf('Trip to Tokyo'), 'zh-TW', names), 'Synthesis: A and others (4 cards)');
   // A Japanese map has no dictionary: English text, even in a Chinese interface.
   assert.equal(nameFor(mapOf('ありがとうございます東京'), 'zh-TW', ['A', 'B']), 'Synthesis: A, B');
-  assert.equal(nameFor({ ...mapOf('x'), outputLanguage: 'ja' }, 'zh-CN', names), 'Synthesis: A and others (4 topics)');
+  assert.equal(nameFor({ ...mapOf('x'), outputLanguage: 'ja' }, 'zh-CN', names), 'Synthesis: A and others (4 cards)');
   // A Spanish map (follow-the-input row) and a remembered follow-the-input choice read English too.
   assert.equal(nameFor(mapOf('Viaje a Tokio'), 'zh-TW', ['A', 'B']), 'Synthesis: A, B');
   assert.equal(nameFor({ ...mapOf('東京五天自由行'), outputLanguage: 'same-as-input' }, 'zh-TW', ['A']), 'Synthesis: A');

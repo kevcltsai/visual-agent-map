@@ -50,7 +50,8 @@ export function anchorHiddenTopicIds(
   const kept = new Set<string>();
   for (const item of items) {
     if (!isAnnotatedImage(item) || item.topicId === undefined) continue;
-    for (let id: string | undefined = item.topicId; id !== undefined && !kept.has(id); id = parents.get(id)) kept.add(id);
+    for (let id: string | undefined = item.topicId; id !== undefined && !kept.has(id); id = parents.get(id))
+      kept.add(id);
   }
   while (stack.length) {
     const id = stack.pop()!;

@@ -3796,6 +3796,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_hint_full_offline": "含圖表・不上網",
   "ui.research_settings_open": "研究設定…",
   "ui.research_by_depth_note": "其他交給研究深度：快速研究是文字和圖表；完整研究另外找圖片和影片。",
+  "ui.research_step_0_1": "第 {0}／{1} 步",
+  "ui.research_step_with_stage_0_1": "{0}，{1}",
   "ui.plan_then_search": "先做企劃再查",
   "ui.sentence_end": "。",
   "ui.other_language_0_1": "AI 沒有用{0}寫{1}。內容已保留；想要{0}的內容，請再執行一次，或改用別的模型。",

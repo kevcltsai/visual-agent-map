@@ -1955,6 +1955,7 @@ integrationTest('S5: stage, preview and slow notice reach the store while the ru
   assert.equal(entry.preview.detailTail.length, 600); assert.ok(entry.preview.detailTail.endsWith('TAIL'));
   assert.equal(detailDuring, before.detail, 'the note is not written before the final result'); assert.equal(summaryDuring, before.summary);
   assert.equal(seen[3], 'resend');
+  assert.ok(entry.steps.list.includes('write'), 'a research run plans the steps its card counts');
   assert.equal(h.store.get(h.topic.path), undefined, 'the entry (and its preview) is gone when the run ends');
   const after = await h.noteNow(); assert.match(after.detail, /Final detail/); assert.equal(after.summary, 'Final summary');
 });
@@ -1992,6 +1993,11 @@ test('S4: card helpers show the stage text, tick the seconds as text only and th
   assert.equal(view.researchStageClock.researchStageText({ stage: 'searching', query: 'synthetic query' }), 'Searching: synthetic query');
   assert.equal(view.researchStageClock.researchStageText({ stage: 'searching' }), 'Searching');
   assert.deepEqual(['waiting', 'reading', 'writing', 'charts'].map(stage => view.researchStageClock.researchStageText({ stage })), ['Waiting for the model', 'Reading sources', 'Writing', 'Adding diagrams']);
+  const steps = { list: ['lookup', 'write', 'proof', 'image'] };
+  assert.equal(view.researchStageClock.researchStepText({ stage: 'writing', steps }), 'Step 2 of 4');
+  assert.equal(view.researchStageClock.withStep({ stage: 'writing', steps }, 'Writing'), 'Step 2 of 4, Writing', 'the card name and the announcement say the step');
+  assert.equal(view.researchStageClock.researchStepText({ stage: 'charts', steps }), '', 'diagrams are not counted');
+  assert.equal(view.researchStageClock.researchStepText({ stage: 'writing' }), '', 'a run without a plan shows no count');
   const el = { isConnected: true, text: '', setText(value) { this.text = value; } };
   view.researchStageClock.trackResearchElapsed(el, Date.now() - 65_000);
   interval(); assert.match(el.text, /1:0[4-6]/);

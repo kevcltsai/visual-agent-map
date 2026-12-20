@@ -87,6 +87,7 @@ import { titleSuggestionToStore } from "../../core/title-suggestion";
 import { SelectionSynthesis } from "./selection-synthesis-run";
 import { IntegrateChildren } from "./integrate-children";
 import { TopicWaits } from "./topic-waits";
+import type { ResearchStep, ResearchSteps } from "./research-progress";
 
 /** The i18n key of the Stop button on a card: expanding (proposing subtopics) is not research. */
 export function stopLabelKey(
@@ -361,6 +362,8 @@ interface ResearchJob {
   readonly unsure: string | null;
   readonly progress: RunProgressHandle;
   readonly observer: ResearchObserver;
+  /** The steps the card counts, planned at the start; the proofread and the picture search continue them. */
+  readonly steps: ResearchSteps;
   /** The exchange of the run's latest call; "" before it has one. */
   exchangeId: string;
   /** Resolves once the AI accepted a request. */
@@ -522,12 +525,18 @@ export class TopicRuns {
   }
 
   /** One progress entry, owned by this request until it ends or another job replaces it. */
-  private startProgress(path: string, model: string, style?: string, replace = false): RunProgressHandle {
+  private startProgress(
+    path: string,
+    model: string,
+    style?: string,
+    replace = false,
+    steps?: ResearchSteps
+  ): RunProgressHandle {
     const progress = this.ports.progress() as (RunProgress & { get?(path: string): unknown }) | undefined;
     if (!progress || (!replace && progress.get?.(path))) return { end: () => {} };
     let attempt = "starting";
     let ended = false;
-    progress.begin(path, attempt, Date.now(), model, style);
+    progress.begin(path, attempt, Date.now(), model, style, steps);
     const entry = progress.get?.(path);
     const owns = (): boolean => !ended && (!progress.get || (entry !== undefined && progress.get(path) === entry));
     const observer: ResearchObserver = {
@@ -554,6 +563,9 @@ export class TopicRuns {
       observer,
       setModel: next => {
         if (owns()) progress.setModel?.(path, next);
+      },
+      reach: step => {
+        if (owns()) progress.reach?.(path, step);
       },
       end: () => {
         if (!owns()) return;
@@ -842,7 +854,8 @@ export class TopicRuns {
         : undefined;
     const looksUp = staged && online;
     const firstModel = looksUp ? mediaModelFor("research", used) : used.model;
-    const progress = this.startProgress(path, firstModel, styleLabel, true);
+    const steps = this.researchSteps(context, options, online);
+    const progress = this.startProgress(path, firstModel, styleLabel, true, steps);
     const observer = progress.observer ?? {};
     const releaseRun = (): void => {
       overrides.signal?.removeEventListener("abort", abortFromTaskModal);
@@ -919,6 +932,7 @@ export class TopicRuns {
       unsure,
       progress,
       observer,
+      steps,
       exchangeId: "",
       accepted,
       markAccepted,
@@ -955,6 +969,7 @@ export class TopicRuns {
       const write = (parts: Partial<TaskContext>): Promise<AiResult> => {
         // What follows the write (proofread, charts) reads the request without the looked-up material.
         job.context = { ...job.context, ...parts, lookup: undefined };
+        job.progress.reach?.("write");
         const lookup = web ? parts.lookup : undefined;
         // Without looked-up material the call goes online itself, on the look-up model (see AiCallsOptions.webModel).
         job.progress.setModel?.(web && !lookup ? lookupModel : used.model);
@@ -1216,6 +1231,27 @@ export class TopicRuns {
     return () => this.finishResearch(job, result, { saved, writeContext, mode, composed });
   }
 
+  /**
+   * The steps a card counts while it researches, from what is known at the start: looking up (web on), writing,
+   * the proofread (full research) and the picture search (pictures on). Charts run on their own and are not counted.
+   * Mirrors the conditions of {@link finishResearch}; whether a picture is really searched is known only after writing.
+   */
+  private researchSteps(context: TaskContext, options: ResearchStart, online: boolean): ResearchSteps {
+    const list: ResearchStep[] = [];
+    if (online) list.push("lookup");
+    list.push("write");
+    if (!options.pipeline && this.ports.proof?.() && context.mode === "task" && context.researchDepth !== "fast")
+      list.push("proof");
+    if (
+      !options.pipeline &&
+      this.ports.image?.() &&
+      context.visualMode === "on" &&
+      (context.switches?.web ?? this.ports.settings().webResearch) !== false
+    )
+      list.push("image");
+    return { list };
+  }
+
   /** Finish, outside the mutation queue: the proofread's calls are long. Then the picture search, then the charts. */
   private async finishResearch(job: ResearchJob, result: AiResult, after: Written): Promise<void> {
     const { path, options, used, controller, context } = job;
@@ -1227,7 +1263,7 @@ export class TopicRuns {
       // 校對中: the note is already written and readable; the entry ends with the proofread, on success, failure and Stop.
       const proofId = this.guard.nextProgressId("proof");
       const shown = this.ports.progress();
-      shown?.begin(path, proofId, Date.now(), used.model);
+      shown?.begin(path, proofId, Date.now(), used.model, undefined, { list: job.steps.list, reached: "proof" });
       shown?.stage(path, proofId, "proof", Date.now());
       try {
         result.proof = await this.proof.proofread({
@@ -1267,7 +1303,7 @@ export class TopicRuns {
       const imageId = this.guard.nextProgressId("image");
       const shown = this.ports.progress();
       const imageModel = mediaModelFor("image", used);
-      shown?.begin(path, imageId, Date.now(), imageModel);
+      shown?.begin(path, imageId, Date.now(), imageModel, undefined, { list: job.steps.list, reached: "image" });
       shown?.stage(path, imageId, "image", Date.now());
       try {
         result.image = await this.image.findImage({

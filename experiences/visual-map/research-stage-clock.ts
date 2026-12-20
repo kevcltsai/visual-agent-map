@@ -1,6 +1,6 @@
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
-import type { ResearchProgress } from "./research-progress";
+import { researchStepOf, type ResearchProgress } from "./research-progress";
 import { MapCanvas } from "./map-canvas";
 import { MapSession } from "./session/map-session";
 
@@ -54,22 +54,34 @@ export class ResearchStageClock {
       this.announcedStages.delete(key);
       return;
     }
-    const signature = `${progress.stage}|${progress.slow ? 1 : 0}`;
+    const signature = `${progress.stage}|${progress.slow ? 1 : 0}|${this.researchStepText(progress)}`;
     if (this.announcedStages.get(key) === signature) return;
     this.announcedStages.set(key, signature);
     this.mapCanvas.announcer?.setText(
       t(
         "ui.research_announcement_0_1",
         title,
-        progress.slow ? t("ui.research_slow_waiting") : this.researchStageText(progress)
+        this.withStep(progress, progress.slow ? t("ui.research_slow_waiting") : this.researchStageText(progress))
       )
     );
   }
   researchSig(progress: ResearchProgress | undefined): string {
     return progress
       ? [progress.stage, progress.query ?? "", progress.slow ? 1 : 0, progress.resend ? 1 : 0].join("|") +
-          (progress.model ? `|${progress.model}` : "")
+          (progress.model ? `|${progress.model}` : "") +
+          // Last, so that a new step changes the flags the in-place patch compares and the chip is redrawn.
+          (researchStepOf(progress) ? `|${this.researchStepText(progress)}` : "")
       : "";
+  }
+  /** "Step 2 of 4" for a research that counts its steps; "" otherwise (one step, charts, synthesis, merge). */
+  researchStepText(progress: ResearchProgress): string {
+    const at = researchStepOf(progress);
+    return at ? t("ui.research_step_0_1", at.index, at.total) : "";
+  }
+  /** A status text with the step in front, for the card's name and the spoken announcement. */
+  withStep(progress: ResearchProgress, text: string): string {
+    const step = this.researchStepText(progress);
+    return step ? t("ui.research_step_with_stage_0_1", step, text) : text;
   }
   researchStageText(progress: ResearchProgress, withQuery = true): string {
     const stage = this.researchStageName(progress, withQuery);

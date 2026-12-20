@@ -3794,6 +3794,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_hint_full_offline": "含图表・不联网",
   "ui.research_settings_open": "研究设置…",
   "ui.research_by_depth_note": "其他交给研究深度：快速研究是文字和图表；完整研究另外找图片和视频。",
+  "ui.research_step_0_1": "第 {0}／{1} 步",
+  "ui.research_step_with_stage_0_1": "{0}，{1}",
   "ui.plan_then_search": "先做企划再查",
   "ui.sentence_end": "。",
   "ui.other_language_0_1": "AI 没有用{0}写{1}。内容已保留；想要{0}的内容，请再执行一次，或改用别的模型。",

@@ -1,6 +1,7 @@
 import { type ProofPorts } from "./research-proof";
 import { type ImagePorts } from "./research-image";
 import { type ChartProgress, type ChartTasks } from "./research-charts";
+import type { ResearchStep, ResearchSteps } from "./research-progress";
 import { type ContentLanguage, type NoteLanguage, type UiLanguage } from "../../i18n";
 import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
 import type { DetailTemplate } from "../../ai/detail-templates";
@@ -22,9 +23,10 @@ import type { RunOnceModel } from "./modals";
 
 /** The part of the research progress store a research run uses. */
 export interface RunProgress extends ChartProgress {
-  begin(path: string, attemptId: string, now: number, model?: string, label?: string): void;
+  begin(path: string, attemptId: string, now: number, model?: string, label?: string, steps?: ResearchSteps): void;
   newAttempt(path: string, attemptId: string, now: number): void;
   setModel?(path: string, model: string): void;
+  reach?(path: string, step: ResearchStep): void;
   stage(
     path: string,
     attemptId: string,
@@ -172,6 +174,8 @@ export interface RunProgressHandle {
   observer?: ResearchObserver;
   /** The model of the call that comes next, for the progress line. */
   setModel?: (model: string) => void;
+  /** The run moved on to this counted step (see ResearchSteps). */
+  reach?: (step: ResearchStep) => void;
   end: () => void;
 }
 

@@ -1258,7 +1258,7 @@ export class BookPipelineRuns {
             }
           }
           await redoFailedChapters(retryIds, drive, () => Date.parse(this.ports.now()), live, {
-            run: async id => this.runCardJob(drive, id, await fixAgainStepsOf(drive, id, p => this.ports.readCard(p))),
+            run: async id => this.runCardJob(drive, id, await fixAgainStepsOf(drive, id, this.ports, this.writes)),
             proof: id => this.proofAfterRerun(drive, id),
             finished
           });

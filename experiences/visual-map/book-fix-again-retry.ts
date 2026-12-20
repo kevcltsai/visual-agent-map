@@ -35,14 +35,22 @@ export function fixAgainSteps(card: Pick<PipelineCard, "prompt" | "fields"> | un
     ? ["write", "proof"]
     : ["plan", "write", "proof"];
 }
-/** The steps "fix again" runs for the chapter `id`, from its card as it is now (a card that cannot be read is planned first). */
+/**
+ * The steps "fix again" runs for the chapter `id`, from its card as it is now (a card that cannot be read is planned first). A kept plan
+ * stands for the planning it skips: the card is set back to "planned" as that planning did, or its old needs-review stage would end the
+ * writing after its first failed attempt (the run reads that stage as its own last failure).
+ */
 export async function fixAgainStepsOf(
-  drive: Pick<Drive, "cards">,
+  drive: Drive,
   id: string,
-  readCard: (path: string) => Promise<PipelineCard>
+  ports: { readCard(path: string): Promise<PipelineCard> },
+  writes: { setStage(drive: Drive, nodeId: string, stage: "planned", issue: null): Promise<void> }
 ): Promise<PipelineStep[]> {
   const path = drive.cards.get(id)?.path;
-  return fixAgainSteps(path ? await readCard(path).catch(() => undefined) : undefined);
+  const steps = fixAgainSteps(path ? await ports.readCard(path).catch(() => undefined) : undefined);
+  if (steps[0] === "write" && drive.stages.get(id) === "needs-review")
+    await writes.setStage(drive, id, "planned", null);
+  return steps;
 }
 /** A chapter whose last planning failed is planned again by "fix again" (the confirmation card counts these from the issue alone). */
 export const fixAgainReplans = (issue: string): boolean => /^plan failed/.test(issue.trim());

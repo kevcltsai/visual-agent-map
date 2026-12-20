@@ -5931,6 +5931,25 @@ test('fix again: chapters that failed their check (no AI proofread problem at al
   assert.equal((await r.state()).phase, 'done');
 });
 
+test('fix again: a kept plan whose first writing attempt fails for a moment is written on the next attempt, not given up after one failure (PR 602 review)', async () => {
+  const bad = new Set(); const st = { fail: true, once: new Set() };
+  const r = await aiRig({ author: async (input, n) => {
+    if (bad.has(input.nodeId) && st.fail) throw new Error('boom');
+    if (st.once.has(input.nodeId)) { st.once.delete(input.nodeId); throw new Error('provider timeout'); }
+    await input.admission.reserve(); const note = await r.repo.readNote(input.path); await r.repo.updateNoteGuarded(input.path, { detail: bodyOf(note.title) }, { authorize: input.authorize, finalize: input.finalize }); return { outcome: 'written' };
+  } });
+  bad.add(r.nodes[1].id);
+  await finishAi(r);
+  assert.equal(stageOf(r.raw(1)), 'needs-review');
+  const before = r.stat.author.length; const plansBefore = r.stat.plan.length;
+  st.fail = false; st.once.add(r.nodes[1].id);
+  await r.runs.fixAgain(r.mapPath); await settleRuns(r);
+  assert.deepEqual(r.stat.plan.slice(plansBefore), [], 'the plan is kept');
+  assert.equal(r.stat.author.length - before, 2, 'the failed attempt and the one that worked');
+  assert.equal(stageOf(r.raw(1)), 'checked', 'the chapter is written, not given up');
+  assert.equal((await r.state()).phase, 'done');
+});
+
 test('fix again steps: a planned chapter is only written and checked again; a failed or missing plan is planned first', () => {
   const { fixAgainSteps } = S.load('experiences/visual-map/book-fix-again-retry.ts');
   const card = (prompt, issue) => ({ prompt, fields: { pipelineIssue: issue } });

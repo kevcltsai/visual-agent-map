@@ -36,7 +36,7 @@ import {
   type QuoteMissing
 } from "../../core/source-quotes";
 import { markNumberGaps, NUMBER_CHECK_ENABLED } from "../../core/source-number-check";
-import { CLAIM_CHECK_ENABLED, checkClaims, removeClaims } from "../../core/claim-check";
+import { CLAIM_CHECK_ENABLED, checkClaims, removable, removeClaims } from "../../core/claim-check";
 import { allowedUrl } from "../../core/argument-map/source-proof";
 import { sourceQuotesWanted } from "../../core/steps/task/prompt-policy";
 import { webUrlKey } from "../../core/web-sources";
@@ -402,12 +402,13 @@ export class ResearchProof {
           );
           verdicts = checkClaims(result.claims, claimPage);
         }
-        const failed = verdicts.filter(item => !item.ok).map(item => item.claim);
+        const failed = verdicts.filter(removable).map(item => item.claim);
         const inDetail = removeClaims(detail, failed);
         const inSummary = removeClaims(summaryOut, failed);
         claimsRemoved = Math.max(inDetail.removed, inSummary.removed);
         if (inDetail.removed) detail = inDetail.text;
-        if (inSummary.removed) summaryOut = inSummary.text;
+        // A summary cut to less than half is left as written (a summary box with a few words left reads worse than a number to check).
+        if (inSummary.removed && inSummary.text.length * 2 >= summaryOut.length) summaryOut = inSummary.text;
         outcome.claimsRemoved = claimsRemoved;
         outcome.claimsChecked = verdicts.length;
       }

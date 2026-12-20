@@ -84,15 +84,23 @@ function plainRun(run: string, next: string | undefined): string {
  * 百分之五點四二 and 5.42%, 一半 and 50%, 6千5百 and 三萬五千 as 6500 and 35000, 十二 as 12.
  */
 export function spelled(text: string): string {
-  return text
-    .normalize("NFKC")
-    .replace(new RegExp(`百分之\\s*(${CN_NUMBER})`, "g"), (_all, n: string) => `${chineseDecimal(n)}%`)
-    .replace(
-      /([一二兩两三四五六七八九]|\d+(?:\.\d+)?)\s*成(?:\s*([一二三四五六七八九]))?/g,
-      (_all, n: string, m: string | undefined) => `${(DIGITS[n] ?? Number(n)) * 10 + (m ? DIGITS[m] : 0)}%`
-    )
-    .replace(/一半/g, "50%")
-    .replace(CN_RUN, (run, at: number, whole: string) => plainRun(run, whole[at + run.length]));
+  return (
+    text
+      .normalize("NFKC")
+      // 一五0 (a page's 一五０) is 150: a run of digits written partly in Chinese, with a zero or an ASCII digit, is read place by place.
+      .replace(/[零〇一二三四五六七八九0-9]{2,}/g, run =>
+        /[零〇一二三四五六七八九]/.test(run) && /[零〇0-9]/.test(run) && !/^\d+$/.test(run)
+          ? [...run].map(char => (char in CN_DIGITS ? CN_DIGITS[char] : char)).join("")
+          : run
+      )
+      .replace(new RegExp(`百分之\\s*(${CN_NUMBER})`, "g"), (_all, n: string) => `${chineseDecimal(n)}%`)
+      .replace(
+        /([一二兩两三四五六七八九]|\d+(?:\.\d+)?)\s*成(?:\s*([一二三四五六七八九]))?/g,
+        (_all, n: string, m: string | undefined) => `${(DIGITS[n] ?? Number(n)) * 10 + (m ? DIGITS[m] : 0)}%`
+      )
+      .replace(/一半/g, "50%")
+      .replace(CN_RUN, (run, at: number, whole: string) => plainRun(run, whole[at + run.length]))
+  );
 }
 
 /** The value of a run of Chinese numerals: 十二 = 12, 三千 = 3000, 二〇二六 = 2026. */

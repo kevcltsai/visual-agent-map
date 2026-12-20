@@ -58,3 +58,28 @@ test('gate: correct tags are never flagged (< 30% false flags) and altered numbe
   for (const n of altered) if (!checkClaims([src(n, A)], pageOf)[0].ok && !checkClaims([src(n, B)], pageOf)[0].ok) caught++;
   assert.ok(caught / altered.length >= 0.9, `caught ${caught}/${altered.length}`);
 });
+
+test('wordings are not enforced; 一五０ is 150; rounded and per-100 estimates hold', () => {
+  const P = 'https://p.example.tw/law';
+  const pages = { [P]: '營業面積一五０平方公尺以下。新車掛牌占比 5.5%，月租由 80 萬調高到 110 萬。' };
+  const of = url => pages[url];
+  const v = checkClaims([
+    { text: '集中在永康街與東區', url: P, basis: 'source', from: [] },
+    { text: '150 平方公尺以下', url: P, basis: 'source', from: [] },
+    { text: '5.5%', url: P, basis: 'source', from: [] },
+    { text: '80 萬', url: P, basis: 'source', from: [] },
+    { text: '110 萬', url: P, basis: 'source', from: [] },
+    { text: '每 100 輛約 5 到 6 輛', url: '', basis: 'estimate', from: ['5.5'] },
+    { text: '漲幅約 37.5%', url: '', basis: 'estimate', from: ['80', '110'] }
+  ], of);
+  assert.deepEqual(v.map(x => x.ok), [true, true, true, true, true, true, true]);
+});
+
+test('a cut that would leave a lone ** is not made; an unread page is never removed', () => {
+  const claim = { text: '3,300 元', url: A, basis: 'source', from: [] };
+  const line = '**每坪 3,300 元。巷弄約七成。**';
+  assert.equal(removeClaims(line, [claim]).removed, 0);
+  const { removable } = load('core/claim-check.ts');
+  assert.equal(removable({ claim, ok: false, why: 'unread' }), false);
+  assert.equal(removable({ claim, ok: false, why: 'absent' }), true);
+});

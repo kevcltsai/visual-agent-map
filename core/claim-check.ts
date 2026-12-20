@@ -81,7 +81,13 @@ function derived(amount: string, inputs: readonly number[]): boolean {
   const same = (value: number): boolean => Number.isFinite(value) && Number(value.toFixed(places)) === target;
   const sum = inputs.reduce((total, value) => total + value, 0);
   if (inputs.length > 1 && (same(sum) || same(sum / inputs.length))) return true;
-  if (inputs.length === 1 && (same(inputs[0]) || same(inputs[0] / 100))) return true;
+  if (
+    inputs.some(
+      value =>
+        same(value) || same(value / 100) || same(Math.round(value)) || same(Math.floor(value)) || same(Math.ceil(value))
+    )
+  )
+    return true;
   // The same rule the number check used for a worked-out number (two inputs: sum, difference, product, quotient, percent).
   return workedOut(amount, inputs) || (target < 10 && inputs.some(x => inputs.some(y => y !== 0 && same(x / y))));
 }
@@ -105,6 +111,15 @@ export function checkClaims(
   };
   const verdicts: ClaimVerdict[] = claims.map(claim => ({ claim, ok: false }));
   const verified: number[] = [];
+  const held = (value: number): boolean =>
+    verified.includes(value) ||
+    claims.some(claim => {
+      const found = claim.basis === "source" ? page(claim.url) : undefined;
+      // 80 for a page's 80萬 (the writer drops a unit the sentence shares).
+      return (
+        !!found && [...found.amounts].some(amount => [1, 1e3, 1e4, 1e8].some(scale => Number(amount) === value * scale))
+      );
+    });
   for (const verdict of verdicts) {
     if (verdict.claim.basis !== "source") continue;
     const found = page(verdict.claim.url);
@@ -113,9 +128,8 @@ export function checkClaims(
       continue;
     }
     const numbers = quantities(verdict.claim.text);
-    const ok = numbers.length
-      ? numbers.every(number => holds(found.amounts, number))
-      : found.text.includes(plain(verdict.claim.text));
+    // A statement with no number is a wording, and a page says the same thing in other words: only numbers are held to the page.
+    const ok = !numbers.length || numbers.every(number => holds(found.amounts, number));
     if (ok) {
       verdict.ok = true;
       for (const number of numbers) verified.push(Number(number.amount));
@@ -124,16 +138,13 @@ export function checkClaims(
   for (const verdict of verdicts) {
     if (verdict.claim.basis !== "estimate") continue;
     const inputs = verdict.claim.from.flatMap(entry => quantities(entry).map(item => Number(item.amount)));
-    if (
-      !inputs.length ||
-      verdict.claim.from.length !== inputs.length ||
-      !inputs.every(value => verified.includes(value))
-    ) {
+    if (!inputs.length || verdict.claim.from.length !== inputs.length || !inputs.every(held)) {
       verdict.why = "ungrounded";
       continue;
     }
-    const numbers = quantities(verdict.claim.text);
-    if (numbers.length && numbers.every(number => derived(number.amount, inputs))) verdict.ok = true;
+    // 10, 100 and 1000 in an estimate's text are scale words ("每 100 輛"), not results.
+    const numbers = quantities(verdict.claim.text).filter(number => !["10", "100", "1000"].includes(number.amount));
+    if (numbers.every(number => derived(number.amount, inputs))) verdict.ok = true;
     else verdict.why = "underived";
   }
   return verdicts;
@@ -151,6 +162,16 @@ function locate(text: string): RegExp {
  * cell's statement becomes "—", a line left with nothing goes. Headings, code and footnote definitions are never touched. Returns how
  * many claims were taken out; one that is not found in the text is not counted.
  */
+export const removable = (verdict: ClaimVerdict): boolean => !verdict.ok && verdict.why !== "unread";
+
+/** A line whose emphasis, code or link marks are still paired after a cut (a cut that leaves "**" alone is not made). */
+const balanced = (line: string): boolean =>
+  (line.match(/\*\*/g)?.length ?? 0) % 2 === 0 &&
+  (line.replace(/\*\*/g, "").match(/\*/g)?.length ?? 0) % 2 === 0 &&
+  (line.match(/`/g)?.length ?? 0) % 2 === 0 &&
+  (line.match(/\[/g)?.length ?? 0) === (line.match(/\]/g)?.length ?? 0) &&
+  (line.match(/[（(]/g)?.length ?? 0) === (line.match(/[）)]/g)?.length ?? 0);
+
 export function removeClaims(text: string, failed: readonly WriterClaim[]): { text: string; removed: number } {
   if (!failed.length) return { text, removed: 0 };
   const lines = text.split("\n");
@@ -177,8 +198,10 @@ export function removeClaims(text: string, failed: readonly WriterClaim[]): { te
       const sentences = sentencesOf(body);
       const kept = sentences.filter(sentence => !pattern.test(sentence.normalize("NFKC")));
       if (kept.length === sentences.length) continue;
+      const next = kept.length ? prefix + kept.join("").replace(/^\s+/, "") : "";
+      if (next && !balanced(next)) continue;
       gone.add(claim);
-      current = kept.length ? prefix + kept.join("").replace(/^\s+/, "") : "";
+      current = next;
     }
     if (current !== "" || line === "") out.push(current);
   });

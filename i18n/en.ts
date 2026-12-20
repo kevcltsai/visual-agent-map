@@ -4140,7 +4140,9 @@ export const en = {
   "ui.plain_templates_add": "New template",
   "ui.plain_templates_delete": "Delete",
   "ui.plain_templates_edit_list": "Edit templates",
-  "ui.plain_templates_done": "Done"
+  "ui.plain_templates_done": "Done",
+  "ui.unsourced_tag": "No source found",
+  "ui.unsourced_no_sources": "none of the cited sources could be opened"
 } as const;
 
 export type TranslationKey = keyof typeof en;

@@ -53,6 +53,11 @@ export interface Note extends PipelineFields {
    * Absent = false. Any later write of the summary removes the key. Never shared, exported or sent to an AI.
    */
   researchOutline?: boolean;
+  /**
+   * Frontmatter `research-unsourced` (see core/research-unsourced.ts): how many claims the proofread of the last 完整研究 could not
+   * confirm from a source (0: none of the cited sources opened), and the hash of the prose it judged. Never shared, exported or sent to an AI.
+   */
+  researchUnsourced?: { count: number; hash: string };
   /** The settings' content model (with `reasoning`), never a value stored in the note. */
   model: string;
   reasoning?: ReasoningLevel;
@@ -107,7 +112,9 @@ export interface Note extends PipelineFields {
   /** Written only: `research-retrieved-at`, when a Standard research last retrieved from the web (ISO, replaced each time). readNote leaves it unset. */
   researchRetrievedAt?: string;
 }
-export type NotePatch = Partial<Omit<Note, "model" | "reasoning">> & {
+export type NotePatch = Partial<Omit<Note, "model" | "reasoning" | "researchUnsourced">> & {
+  /** Write-only: the proofread's mark, stamped with the saved prose by the repository; `null` removes it. */
+  researchUnsourced?: { count: number } | null;
   /** Write-only: the AI's longer preview, stored as an auto-written preview (never `manual`). */
   autoPreview?: string;
   /** Write-only: the passages a proofread changed. A preview that holds more than the summary keeps its content and takes the same changes. */

@@ -12,6 +12,7 @@ import { type MapCanvas } from "./map-canvas";
 import { type MapSession } from "./session/map-session";
 import { PROOF_TAGS, type ManualReason, type TreeProofControl } from "./tree-proof-control";
 import { type ChangeWhy } from "./tree-changes";
+import { shownUnsourced } from "../../core/research-unsourced";
 /** Why a card the proofread keeps as it is is marked "needs you" (or "locked" for an AI-locked note). */
 const MANUAL_WHY = {
   locked: "ui.tree_change_manual_why_locked",
@@ -168,6 +169,20 @@ export class CardMarks {
       });
     else if (this.treeProof.levels.isQueued(id))
       card.createSpan({ cls: "vam-proof-tag", text: t("ui.research_outline_tag_queued") });
+    // 查不到來源: read only, while the text is what the proofread of its 完整研究 judged.
+    const unsourced =
+      proofMark || this.treeProof.levels.isWriting(id) || this.treeProof.levels.isQueued(id)
+        ? undefined
+        : shownUnsourced(this.notes.get(id));
+    const unsourcedWhy =
+      unsourced === undefined ? "" : unsourced ? t("ui.proof_unverified_0", unsourced) : t("ui.unsourced_no_sources");
+    const unsourcedText = unsourcedWhy && `${t("ui.unsourced_tag")}：${unsourcedWhy}`;
+    if (unsourcedWhy) {
+      // The hover says why; a click or drag on it is the card's (it is inside the card).
+      const tag = card.createSpan({ cls: "vam-proof-tag is-unsourced", text: t("ui.unsourced_tag") });
+      tag.setAttr("aria-hidden", "true");
+      tag.setAttr("aria-label", unsourcedWhy);
+    }
     const { changed, affected, why } = this.paintMarks ?? this.host.shownChanges();
     const kind = changed.has(id) ? "changed" : affected.has(id) ? "affected" : null;
     if (kind) {
@@ -184,7 +199,9 @@ export class CardMarks {
               : "ui.tree_change_affected"
       );
       const lines = manual ? [t(MANUAL_WHY[manual])] : reason ? [reason.why, reason.next] : [];
-      const text = lines.length ? `${label}：${lines.join("。")}` : label;
+      const text = [lines.length ? `${label}：${lines.join("。")}` : label, unsourcedText]
+        .filter(Boolean)
+        .join(t("ui.list_separator"));
       card.dataset.treeChange = kind;
       card.dataset.treeChangeText = text;
       card.createSpan({ cls: `vam-change-tag is-${kind}`, text: label }).setAttr("aria-hidden", "true");
@@ -193,8 +210,9 @@ export class CardMarks {
       if (named) this.labelCard(card, t("ui.topic_card_label_0_1", named, text));
     } else {
       delete card.dataset.treeChange;
-      delete card.dataset.treeChangeText;
-      if (named) this.labelCard(card, named);
+      if (unsourcedText) card.dataset.treeChangeText = unsourcedText;
+      else delete card.dataset.treeChangeText;
+      if (named) this.labelCard(card, unsourcedText ? t("ui.topic_card_label_0_1", named, unsourcedText) : named);
     }
   }
   /** The 深摘要 run: the research paint reads how far it is. */

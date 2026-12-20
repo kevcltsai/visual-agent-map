@@ -40,6 +40,7 @@ export type {
 export type { QueuedCharts, WritebackHooks } from "./research-write";
 import { TopicSyntheses, type SelectionSynthesisTask, type TopicSynthesisTask } from "./topic-synthesis";
 import { lookUpResearchOutline, runResearchOutline } from "../../core/research-outline-service";
+import { unsourcedCount } from "../../core/research-unsourced";
 import type { ResearchOutlineReply, ResearchOutlineRequest } from "../../core/steps/research-outline/step";
 import { noteIdentity, outlinePatch, ResearchGuard, researchVersion } from "./research-guard";
 import { ResearchProof } from "./research-proof";
@@ -1249,6 +1250,20 @@ export class TopicRuns {
         });
       } finally {
         shown?.end(path, proofId);
+      }
+      // 查不到來源: the card says so while its text is what the proofread judged. A clean result takes an older mark away.
+      const unsourced = result.proof ? unsourcedCount(result.proof) : undefined;
+      if (!controller.signal.aborted && (unsourced !== undefined || written.researchUnsourced)) {
+        const marked = await this.guard.write(
+          path,
+          written,
+          { researchUnsourced: unsourced === undefined ? null : { count: unsourced } },
+          { template: writeContext.detailTemplate, options },
+          controller.signal,
+          () => "failed",
+          undefined
+        );
+        if (typeof marked !== "string") written = marked;
       }
     }
     // The text is final: whoever waits for this topic's content may read it now, and the picture waits for them.

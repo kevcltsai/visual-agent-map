@@ -463,7 +463,7 @@ export function isInsideMapFolder(path: string, folder: string | undefined): boo
 
 /** The plan a reply needs, or null when it can be applied at once. `diagrams` is the "Add diagrams after research" setting. */
 export function planFor(
-  actions: readonly MapChatAction[],
+  given: readonly MapChatAction[],
   context: PlanContext,
   options: ResearchCallBasis & {
     imageMode?: MapChatImageMode;
@@ -497,6 +497,9 @@ export function planFor(
     changeRequested?: boolean;
   } = {}
 ): MapChatPlan | null {
+  // The AI's one-line draft of a picture's note only fills in an empty note or rewrites its own draft (never the user's): it never
+  // makes a reply a plan by itself. When the rest of the reply is a plan, the draft waits on it with everything else.
+  const actions = given.filter(action => action.kind !== "set_image_note");
   const reasons: MapChatPlanReason[] = [];
   const notRequested = options.changeRequested === false;
   // Auto-apply is only for what the user asked to change: a question does not turn into writes with the switch on.

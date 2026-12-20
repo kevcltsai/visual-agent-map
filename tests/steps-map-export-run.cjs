@@ -358,6 +358,8 @@ test('map export run: edges: only drawn paths; dashed, thick (0 falls back to 4)
     edge({ d: 'M4 4' }, {}, { props: { getBBox() { throw new Error('no box'); } } })
   ];
   const got = await run.collectExportScene(source({ edges: () => edges }), () => true);
+  // An anchor line is drawn too (image question 3A), in its own layer over the pictures (the canvas puts pictures behind lines).
+  assert.deepEqual(plain(got.scene.topEdges), [{ d: 'M0 0', stroke: '#333333' }]);
   assert.deepEqual(plain(got.scene.edges), [
     { d: 'M1 1', stroke: '#333333', dashed: true },
     { d: 'M2 2', stroke: '#333333', width: 4 },
@@ -415,4 +417,58 @@ test('B12-x: the export box takes the layout height, so a detail-tier card (tall
   assert.equal(got.scene.cards[0].h, 119);
   const plainGot = await run.collectExportScene(source({ cards: new Map([['a', card({ h: 119 })]]) }), () => true);
   assert.equal(plainGot.scene.cards[0].h, 119, 'without the port the DOM height is used');
+});
+
+// Image question 3A (2026-12-20): PNG/SVG carry the anchors and relation names as the screen draws them.
+test('map export run: a picture\'s anchors go with it (at the picture\'s place), relation names as shown, hidden names left out', async () => {
+  reset();
+  const items = [{ kind: 'annotated-image', id: 'j', path: 'i.png', x: 20, y: 10, w: 100, h: 50, anchors: [{ id: 'p', at: { kind: 'image-2d', x: 0.5, y: 0.2 } }, { id: 'q', at: { kind: 'later-3d' } }] }];
+  const map = { title: 'T', nodes: [node('a')], canvasItems: items };
+  const label = (text, display = '') => {
+    const el = element('text');
+    el.tagName = 'text';
+    el.addClass('vam-relation-label');
+    el.attrs = { x: '40', y: '30' };
+    el.getAttribute = name => el.attrs[name] ?? null;
+    el.text = text;
+    el.computed = { display, fill: '#555555', stroke: '#ffffff', fontSize: '12px' };
+    return el;
+  };
+  const got = await run.collectExportScene(source({ map, imageReader: () => async () => png(), edges: () => [label('Related'), label('Supports', 'none')] }), () => true);
+  assert.deepEqual(plain(got.scene.dots.map(dot => [dot.x, dot.y])), [[70, 20]], 'only the 2D anchor, at x 20 + 0.5 × 100, y 10 + 0.2 × 50');
+  assert.deepEqual(plain(got.scene.labels), [{ x: 40, y: 30, text: ['Related'], fill: '#555555', halo: '#ffffff', size: 12 }]);
+  const svg = load('experiences/visual-map/map-export.ts').buildMapSvg(got.scene);
+  assert.ok(svg.includes('<circle cx="70" cy="20"'));
+  assert.ok(svg.includes('>Related</text>') && !svg.includes('>Supports</text>'));
+});
+
+// Image question 3A, live check: a relation line keeps its width, pattern and arrowhead; a derived-from pair stays two rails.
+test('map export run: relation lines keep their width, dash and arrowhead; the inner canvas-colour line of a derived-from pair is a thin line on top', async () => {
+  reset();
+  const line = (cls, computed, props = {}) => {
+    const el = element('path');
+    el.tagName = 'path';
+    el.attrs = { d: 'M0 0 L100 0', class: cls, ...(props.marker ? { 'marker-end': 'url(#m)' } : {}) };
+    el.getAttribute = name => el.attrs[name] ?? null;
+    el.computed = { stroke: '#444444', display: '', ...computed };
+    if (props.marker) { el.getTotalLength = () => 100; el.getPointAtLength = at => ({ x: at, y: 0 }); }
+    return el;
+  };
+  const edges = [
+    line('vam-relation vam-relation-derives_from', { strokeWidth: '4.5px' }, { marker: true }),
+    line('vam-relation-gap', { stroke: '#ffffff', strokeWidth: '1.5px' }),
+    line('vam-relation vam-relation-prerequisite', { strokeWidth: '1.75px', strokeDasharray: '10px, 4px' }),
+    line('vam-relation vam-relation-contradicts', { strokeWidth: '1.75px', strokeDasharray: '8px, 4px' }, { marker: true })
+  ];
+  const got = await run.collectExportScene(source({ edges: () => edges }), () => true);
+  const list = plain(got.scene.edges);
+  assert.deepEqual(list.slice(0, 3).map(e => [e.stroke ?? null, e.width ?? null, e.fill ?? null]), [['#444444', 4.5, null], ['#ffffff', 1.5, null], ['#444444', 1.75, null]], 'the rail, then the thin canvas-colour line over it');
+  assert.equal(list.find(e => e.fill).d, 'M 100 0 L 90 5 L 90 -5 Z');
+  assert.ok(list.findIndex(e => e.fill) > list.findIndex(e => e.stroke === '#ffffff'), 'the arrowhead is drawn after the thin line');
+  assert.ok(list.some(e => e.dash === '8, 4'), 'the dash is kept, units taken off');
+  assert.ok(list.some(e => e.dash === '10, 4'), 'a dash with units is kept too');
+  assert.ok(list.some(e => e.width === 2 && e.d === 'M 87 5 L 87 -5'), 'a contradicts line has the bar behind its arrowhead');
+  const svg = load('experiences/visual-map/map-export.ts').buildMapSvg(got.scene);
+  assert.ok(svg.includes('stroke-width="4.5"') && svg.includes('stroke-dasharray="8, 4"') && svg.includes('fill="#444444" stroke="none"'));
+  assert.ok(!svg.includes('url('));
 });

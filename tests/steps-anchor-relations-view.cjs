@@ -182,7 +182,7 @@ test('label: kind name; hovered or selected shows "Name: anchor -> topic" and th
     h.view.relationLines.hoverRelation = key; h.view.relationLines.syncRelationClasses();
     assert.ok(label.hasClass('is-expanded'));
     const parts = label.children.map(c => c.text);
-    assert.equal(parts[0], 'Supports: Annotated image · cow back → Title a');
+    assert.equal(parts[0], 'Supports: Image · cow back → Title a');
     const chars = Array.from(description);
     assert.equal(parts[1], chars.length > 60 ? `${chars.slice(0, 60).join('')}…` : description, 'the note is text, cut at 60 characters');
     assert.ok(!findAll(label, i => i.tag === 'img' || i.tag === 'a').length, 'no element made from the text');
@@ -191,7 +191,7 @@ test('label: kind name; hovered or selected shows "Name: anchor -> topic" and th
   const h = harness({ relations: [rel('related', 'p2', 'a')] });
   h.view.draw();
   h.view.relationLines.hoverRelation = KEY('img1', 'p2', 'a'); h.view.relationLines.syncRelationClasses();
-  assert.equal(h.view.relationLines.relationLabelEls.get(KEY('img1', 'p2', 'a')).children[0].text, 'Related: Annotated image · anchor — Title a', 'an anchor without a note, related has a dash');
+  assert.equal(h.view.relationLines.relationLabelEls.get(KEY('img1', 'p2', 'a')).children[0].text, 'Related: Image · anchor — Title a', 'an anchor without a note, related has a dash');
 });
 
 test('labels hide below zoom 0.6 and show from 0.6 (the same stage attribute as topic relations)', () => {
@@ -447,25 +447,38 @@ test('card mark: "N image relations" with a map-pin icon and plain text; nothing
   assert.equal(findAll(aimCard, i => i.hasClass('vam-image-relations-mark')).length, 0, 'AIM maps show no mark');
 });
 
-test('export: PNG/SVG scene has no anchor line, label or hit path; the topic relation is still there', async () => {
+// INTENDED CONTRACT CHANGE (image question 3A, 2026-12-20): PNG/SVG export what the screen shows: anchor lines, relation names and the
+// anchors themselves go with the picture (they used to be left out).
+test('export: PNG/SVG scene carries the anchor lines, the relation names and the anchors, as drawn; hit paths and hidden names stay out', async () => {
   const h = harness({ relations: [rel('supports', 'p1', 'a'), rel('derives_from', 'p2', 'b')], topicRelations: [rel('related', 'a', 'b')] });
   h.view.draw();
   assert.ok(h.lines().length === 3);
-  // Give every drawn path a colour like the stylesheet would, so only the exclusion decides what the scene gets.
-  for (const el of h.view.mapCanvas.edgesEl.children) if (el.tagName === 'path') el.computed = style({ stroke: 'rgb(34, 34, 34)', display: 'inline' });
+  // Colour every drawn part like the stylesheet would: lines dark, hit paths transparent, names with a halo.
+  for (const el of h.view.mapCanvas.edgesEl.children) {
+    const cls = String(el.attrs?.class ?? '') + ' ' + [...(el.classes ?? [])].join(' ');
+    if (el.tagName === 'path') el.computed = style({ stroke: /vam-relation-hit/.test(cls) || el.hasClass?.('vam-relation-hit') ? 'transparent' : 'rgb(34, 34, 34)', display: 'inline' });
+    if (el.tagName === 'text') el.computed = style({ fill: 'rgb(90, 90, 90)', stroke: 'rgb(255, 255, 255)', fontSize: '12px', display: 'inline' });
+  }
   const got = await h.view.mapExport.collectExportScene(() => true);
   assert.equal(got.refuse, undefined);
   const ds = got.scene.edges.map(e => e.d);
-  const topicD = h.pathOf(`a${SEP}b${SEP}related`).attrs.d;
-  assert.ok(ds.includes(topicD), 'the topic relation is exported');
-  for (const key of h.lines().filter(k => k.startsWith('anchor:'))) {
-    assert.ok(!ds.includes(h.pathOf(key).attrs.d), `${key} is not exported`);
-    assert.ok(!ds.includes(h.view.relationLines.relationHitEls.get(key).attrs.d));
-  }
-  assert.ok(!ds.some(d => d.startsWith('M 200 650') || d.startsWith('M 150 675') || d.includes(' 200 650')));
-  // The SVG written from it has no anchor-line coordinates either.
+  const tops = (got.scene.topEdges ?? []).map(e => e.d);
+  assert.ok(ds.includes(h.pathOf(`a${SEP}b${SEP}related`).attrs.d), 'the topic relation is exported');
+  for (const key of h.lines().filter(k => k.startsWith('anchor:'))) assert.ok(tops.includes(h.pathOf(key).attrs.d) && !ds.includes(h.pathOf(key).attrs.d), `${key} is exported, over the pictures`);
+  // The invisible hit paths add nothing: every exported line has a colour.
+  assert.ok([...got.scene.edges, ...got.scene.topEdges].every(edge => edge.stroke));
+  // The three names, as text, where the screen put them.
+  assert.equal(got.scene.labels.length, 3);
+  assert.equal(got.scene.labels.map(label => label.text.join(' ')).sort().join('|'), 'Derives from|Related|Supports');
+  // The anchors on the picture, at the picture's position plus their relative spot.
+  // (Only a picture that is exported takes its anchors; this harness has no picture file, so there are none to draw.)
+  assert.equal((got.scene.dots ?? []).length > 0, got.scene.images.length > 0);
   const svg = support.load('experiences/visual-map/map-export.ts').buildMapSvg(got.scene);
-  assert.ok(!svg.includes('M 200 650'));
+  assert.ok(svg.includes('>Supports</text>'));
+  // A hidden name (labels switched off) stays out.
+  for (const el of h.view.mapCanvas.edgesEl.children) if (el.tagName === 'text') el.computed = style({ display: 'none' });
+  const hidden = await h.view.mapExport.collectExportScene(() => true);
+  assert.equal(hidden.scene.labels, undefined);
 });
 
 test('annotated image element is a group with its label; a plain image stays an image', async () => {
@@ -481,7 +494,7 @@ test('annotated image element is a group with its label; a plain image stays an 
   const plain = find(layer, i => i.hasClass && i.hasClass('vam-canvas-image') && !i.hasClass('is-annotated'));
   assert.ok(ann && plain);
   assert.equal(ann.attrs.role, 'group');
-  assert.equal(ann.attrs['aria-label'], 'Annotated image: cow scan');
+  assert.equal(ann.attrs['aria-label'], 'Image: cow scan');
   assert.equal(plain.attrs.role, 'img');
 });
 
@@ -540,7 +553,7 @@ async function real(items) {
 }
 const rowTexts = host => findAll(host, i => i.hasClass('vam-relation-row')).map(r => r.attrs['aria-label']);
 
-test('P4b rows: the panel lists anchor relations as "kind <- Annotated image · anchor" (arrow follows the direction, related uses a dash), with the note', async () => {
+test('P4b rows: the panel lists anchor relations as "kind <- Image · anchor" (arrow follows the direction, related uses a dash), with the note', async () => {
   const h = await real((root, child) => [
     ann({ anchors: [pt('p1', 'cow back'), pt('p2'), pt('p3', 'hind')], relations: [
       { kind: 'supports', from: 'p1', to: root, description: 'strong' },
@@ -550,9 +563,9 @@ test('P4b rows: the panel lists anchor relations as "kind <- Annotated image · 
   ]);
   const host = h.panel();
   assert.deepEqual(rowTexts(host), [
-    'Supports ← Annotated image · cow back. strong',
-    'Contradicts → Annotated image · anchor',
-    'Related ← Annotated image · hind'
+    'Supports ← Image · cow back. strong',
+    'Contradicts → Image · anchor',
+    'Related ← Image · hind'
   ]);
   assert.equal(findAll(host, i => i.hasClass('vam-relation-empty')).length, 0, 'the empty hint is gone when only image relations exist');
   const first = h.rows(host)[0];
@@ -672,7 +685,7 @@ test('add from topic: "Point on an image…" lists existing anchors ("image · a
   assert.equal((await h.onDisk())[0].relations.length, 2, 'the linked anchor got no second relation');
 });
 
-test('pick mode: "new point" closes the panel and shows the hint (role status); a plain image gives a Notice and stays in the mode; Esc leaves map and undo stack unchanged', async () => {
+test('pick mode: "new point" closes the panel and shows the hint (role status); Esc leaves map and undo stack unchanged', async () => {
   const h = await real([ann({ anchors: [] }), { id: 'plain1', kind: 'image', path: 'attachments/a.png', x: 0, y: 0, w: 10, h: 10 }]);
   h.view.render();
   const host = h.panel();
@@ -683,13 +696,9 @@ test('pick mode: "new point" closes the panel and shows the hint (role status); 
   const hint = find(h.view.contentEl, i => i.hasClass('vam-place-hint'));
   assert.ok(hint);
   assert.equal(hint.attrs.role, 'status');
-  assert.ok(findAll(hint, i => i.text === 'Pick mode: only annotated images can be clicked').length === 1);
+  assert.ok(findAll(hint, i => i.text === 'Pick mode: click an image').length === 1);
   assert.ok(findAll(hint, i => i.text === 'Esc to cancel').length === 1);
-  const [annotatedEl, plainEl] = h.imageEls();
-  h.view.contentEl.fire('click', { target: plainEl });
-  assert.deepEqual(h.notices, ['This is a plain image. Right-click it and choose “Convert to annotated image” first, then you can place a point.']);
-  assert.ok(find(h.view.contentEl, i => i.hasClass('vam-place-hint')), 'still in the mode');
-  assert.equal(h.view.map.canvasItems[1].kind, 'image', 'not converted');
+  const [annotatedEl] = h.imageEls();
   let prevented = false;
   h.view.contentEl.fire('keydown', { key: 'Escape', target: annotatedEl, preventDefault() { prevented = true; } });
   assert.ok(prevented);
@@ -734,7 +743,7 @@ test('counter-example (read-only P4b): selection mode shows the rows but no add 
     const h = await real(root => [ann({ anchors: [pt('p1', 'x')], relations: [{ kind: 'related', from: 'p1', to: root }] })]);
     if (mode === 'selection') h.view.selection.toggleMultiSelect();
     const host = h.panel();
-    assert.deepEqual(rowTexts(host), ['Related ← Annotated image · x'], mode);
+    assert.deepEqual(rowTexts(host), ['Related ← Image · x'], mode);
     assert.equal(findAll(host, i => i.hasClass('vam-relation-add-anchor')).length, 0, mode);
     assert.equal(findAll(host, i => i.tag === 'button' && /Edit relation|Remove relation/.test(i.attrs['aria-label'] ?? '')).length, 0, mode);
     const row = h.rows(host)[0];

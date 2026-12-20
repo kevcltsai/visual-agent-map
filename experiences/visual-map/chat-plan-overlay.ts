@@ -88,11 +88,14 @@ export class PlanPreview {
     if (previewed) label = t("ui.annotated_image_label_preview_0_1", label, previewed);
     return moved ? t("ui.annotated_image_label_move_0_1", label, moved) : label;
   }
+  /** "N anchors" (and the plan's preview count); empty when the picture has no anchor and the plan places none. */
   countText(image: AnnotatedImageItem): string {
     const previewed = this.anchorsOf(image.id).length;
     return previewed
       ? t("ui.annotated_image_anchor_count_preview_0_1", image.anchors.length, previewed)
-      : t("ui.annotated_image_anchor_count", image.anchors.length);
+      : image.anchors.length
+        ? t("ui.annotated_image_anchor_count", image.anchors.length)
+        : "";
   }
   /**
    * Draws the plan's anchors as dashed dots on one annotated image, replacing what was drawn before. The dots are fixed spans

@@ -1,4 +1,4 @@
-image=標註圖
+image=圖片
 anchor=錨點
 relation=關係
 topic=議題

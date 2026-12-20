@@ -229,7 +229,9 @@ test('A2: the 0.28.0 sanitizeTopicRelations drops nothing from a new map', () =>
 const plainImage = (over = {}) => ({ id: 'g1', kind: 'image', path: 'a/b.png', x: 1, y: 2, w: 30, h: 40, ...over });
 const byId = (items, id) => plain(items).find(i => i.id === id);
 
-test('A3: convert image to annotated image and back; back only with no anchors', () => {
+// INTENDED CONTRACT CHANGE (image question 1A, 2026-12-20): there is no way back to a plain image any more; a plain picture becomes
+// one with a note or anchors when the first of them is written, and the AI's note draft is marked so the user's own note is never overwritten.
+test('A3: convert image to annotated image (no way back); a note converts a plain image; the AI draft mark', () => {
   const items = [plainImage(), plainImage({ id: 'g2' })];
   const conv = ci.convertToAnnotatedImage(items, 'g1', ' Floor\nplan ');
   assert.deepEqual(byId(conv, 'g1'), { id: 'g1', kind: 'annotated-image', path: 'a/b.png', x: 1, y: 2, w: 30, h: 40, note: 'Floor plan', anchors: [] });
@@ -237,11 +239,25 @@ test('A3: convert image to annotated image and back; back only with no anchors',
   assert.equal('note' in byId(ci.convertToAnnotatedImage(items, 'g1'), 'g1'), false, 'note may be blank');
   assert.deepEqual(plain(ci.convertToAnnotatedImage(conv, 'g1')), plain(conv), 'already annotated: unchanged');
   assert.deepEqual(plain(ci.convertToAnnotatedImage(items, 'nope')), plain(items));
-  assert.deepEqual(byId(ci.convertToPlainImage(conv, 'g1'), 'g1'), plainImage(), 'back drops the note and anchors list');
-  const withAnchor = ci.addAnchor(conv, 'g1', anchor('p1'));
-  assert.equal(ci.convertToPlainImage(withAnchor, 'g1'), null, 'refused while an anchor exists');
-  assert.equal(ci.convertToPlainImage(items, 'g1'), null, 'not an annotated image');
-  assert.notEqual(ci.convertToPlainImage(ci.removeAnchor(withAnchor, 'g1', 'p1'), 'g1'), null, 'allowed again after the last anchor goes');
+  assert.equal('convertToPlainImage' in ci, false, 'no way back');
+  assert.equal(byId(ci.convertToAnnotatedImage(items, 'g1', 'Web: x', true), 'g1').noteByAi, true, 'an AI draft is marked');
+  assert.equal('noteByAi' in byId(ci.convertToAnnotatedImage(items, 'g1', '', true), 'g1'), false, 'no note, no mark');
+  // A note on a plain picture converts it; the AI's draft is marked, the user's own note clears the mark.
+  const drafted = ci.setImageNote(items, 'g1', 'Back muscles', true);
+  assert.deepEqual(byId(drafted, 'g1'), { id: 'g1', kind: 'annotated-image', path: 'a/b.png', x: 1, y: 2, w: 30, h: 40, anchors: [], note: 'Back muscles', noteByAi: true });
+  const mine = ci.setImageNote(drafted, 'g1', 'My back');
+  assert.equal(byId(mine, 'g1').note, 'My back');
+  assert.equal('noteByAi' in byId(mine, 'g1'), false);
+  assert.equal('note' in byId(ci.setImageNote(drafted, 'g1', '  '), 'g1'), false, 'blank clears');
+  // The mark is read back only with a note, and only as true.
+  const items2 = ci.sanitizeCanvasItems([{ ...byId(drafted, 'g1') }, { ...byId(mine, 'g1'), id: 'g3', noteByAi: 'yes' }, { ...byId(drafted, 'g1'), id: 'g4', note: '' }]);
+  assert.equal(byId(items2, 'g1').noteByAi, true);
+  assert.equal('noteByAi' in byId(items2, 'g3'), false);
+  assert.equal('noteByAi' in byId(items2, 'g4'), false);
+  // A plain picture is anchorable as an annotated one with nothing on it; anything else is not.
+  assert.deepEqual(plain(ci.findAnchorableImage(items, 'g1')), { id: 'g1', kind: 'annotated-image', path: 'a/b.png', x: 1, y: 2, w: 30, h: 40, anchors: [] });
+  assert.deepEqual(plain(ci.findAnchorableImage(conv, 'g1')), plain(byId(conv, 'g1')));
+  assert.equal(ci.findAnchorableImage(items, 'nope'), undefined);
 });
 
 test('A3: add, edit and remove anchors; removing an anchor removes its relations, removing a relation keeps the anchor', () => {

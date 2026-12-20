@@ -2124,7 +2124,8 @@ export class VisualAgentMapView extends ItemView {
       planPreview: () => this.planPreview,
       chatPicture: () => this.chatPicture,
       cardDragLines: () => this.cardDragLines,
-      enqueue: work => this.mapQueue.enqueue(work)
+      enqueue: work => this.mapQueue.enqueue(work),
+      render: () => this.render()
     }));
   }
   private imageAnchorsState?: ImageAnchors;
@@ -2157,7 +2158,7 @@ export class VisualAgentMapView extends ItemView {
       mapQueue: () => this.mapQueue,
       selection: () => this.selection,
       noteLoading: () => this.noteLoading,
-      addCardActions: (menu, surface, node) => this.cardMenu.addCardActions(menu, surface, node)
+      canvasImageLayer: () => this.canvasImageLayer
     }));
   }
   /** A new text block changes the map's structure: refused while a picture-book run locks it (decision #35); existing blocks stay editable. */
@@ -2660,8 +2661,7 @@ export class VisualAgentMapView extends ItemView {
       addFrame: () => this.chatMapLinks.openAddBoundary(),
       setAiLock: (nodes, locked) => this.mapQueue.enqueue(() => this.aiLockControl.setAiLock(nodes, locked)),
       removeSelected: () => this.topicRemoval.removeSelectedNow(),
-      finishSelection: () => this.selectionState.applySelectionChange(this.selection.toggleMultiSelect()),
-      exploreImage: id => this.imageActions.exploreImage(id)
+      finishSelection: () => this.selectionState.applySelectionChange(this.selection.toggleMultiSelect())
     };
     const ids = node ? [node.id] : ((target as readonly string[] | null) ?? []);
     return {

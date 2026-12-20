@@ -163,7 +163,7 @@ test('an annotated selectedImage is sent with its anchors, relations, a fixed un
   const context = ctx(annotated());
   const sent = JSON.parse(context.json);
   assert.deepEqual(sent.selectedImage, {
-    id: 'img1', kind: 'annotated-image', note: 'Beef cuts', imageAttached: true,
+    id: 'img1', kind: 'annotated-image', note: 'Beef cuts', noteWrittenByUser: false, imageAttached: true,
     anchors: [{ id: 'anc-1', x: 0.25, y: 0.5, note: 'Ribeye' }],
     relations: [{ kind: 'related', from: 'anc-1', to: 'a' }]
   });
@@ -199,7 +199,7 @@ test('injection strings from the note and anchors stay string values of the JSON
   assert.equal(typeof sent.selectedImage.note, 'string');
   assert.equal(typeof sent.selectedImage.anchors[0].note, 'string');
   assert.ok(!sent.selectedImage.note.includes('\n'));
-  assert.deepEqual(Object.keys(sent.selectedImage).sort(), ['anchors', 'id', 'imageAttached', 'kind', 'note', 'relations']);
+  assert.deepEqual(Object.keys(sent.selectedImage).sort(), ['anchors', 'id', 'imageAttached', 'kind', 'note', 'noteWrittenByUser', 'relations']);
   // Only the one JSON text goes into the prompt, and the structure is unchanged by what the strings say.
   assert.deepEqual(Object.keys(sent).filter(key => key.startsWith('selectedImage')).sort(), ['selectedImage', 'selectedImageNote']);
 });
@@ -384,4 +384,50 @@ test('place_image is not a find_images and not image-safe: the image-attached tu
   assert.equal(planFor([find], parents, { imageAttached: true, imageMode: 'direct' }), null);
   assert.ok(planFor([placeAction(), anchorAction], parents, { imageAttached: true, imageMode: 'direct' }));
   assert.equal(planFor([anchorAction, linkAction], parents, { imageAttached: true, imageMode: 'direct' }), null);
+});
+
+// ---- picture note draft (image question 1A, 2026-12-20) ----
+test('set_image_note: the selected picture gets one AI draft when its note is empty or the AI\'s own; a note the user wrote is refused', () => {
+  const draft = { kind: 'set_image_note', imageId: 'img1', note: ' Back\nmuscles ' };
+  const empty = parse(reply(draft), ctx(annotated({ note: '' })));
+  assert.deepEqual(empty.rejected, []);
+  assert.deepEqual(empty.actions, [{ kind: 'set_image_note', imageId: 'img1', note: 'Back muscles' }]);
+  // The user's own note is never rewritten: the context says so and the parser refuses it.
+  const mine = ctx(annotated({ noteByUser: true }));
+  assert.equal(JSON.parse(mine.json).selectedImage.noteWrittenByUser, true);
+  assert.equal(plain(mine.selectedImage).noteLocked, true);
+  const refused = parse(reply(draft), mine);
+  assert.equal(refused.actions.length, 0);
+  assert.equal(refused.rejected.length, 1);
+  // One per reply; another picture, a blank note and no selection are refused.
+  const twice = parse(reply(draft, { ...draft, note: 'Again' }));
+  assert.equal(twice.actions.length, 1);
+  assert.equal(parse(reply({ ...draft, imageId: 'img9' })).actions.length, 0);
+  assert.equal(parse(reply({ ...draft, note: '  ' })).actions.length, 0);
+  assert.equal(parse(reply(draft), ctx(undefined)).actions.length, 0);
+});
+test('set_image_note never makes a reply a plan by itself, not even for a question the user did not ask to change anything', () => {
+  const draft = { kind: 'set_image_note', imageId: 'img1', note: 'Back muscles' };
+  assert.equal(planFor([draft], parents, { imageMode: 'preview', imageAttached: true, changeRequested: false }), null);
+  assert.equal(planFor([draft], parents, { imageMode: 'direct', imageAttached: true, chain: { round: 2 } }), null);
+  // With other writes that need a plan, the plan's reasons are the same as without the draft.
+  assert.deepEqual(
+    plain(planFor([draft, anchorAction], parents, { imageMode: 'preview', imageAttached: true })).reasons,
+    plain(planFor([anchorAction], parents, { imageMode: 'preview', imageAttached: true })).reasons
+  );
+});
+test('prompts: the picture note rule is sent with a selected picture, never asks to convert, and never names annotated images', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const dir = path.join(__dirname, '..', 'core', 'steps', 'map-chat');
+  const read = name => fs.readFileSync(path.join(dir, name), 'utf8');
+  const zh = read('selected-image.zh.md'), en = read('selected-image.en.md');
+  assert.ok(zh.includes('set_image_note') && zh.includes('"noteWrittenByUser" 為 true 時，說明是使用者寫的，絕不送 set_image_note'));
+  assert.ok(en.includes('set_image_note') && en.includes('When "noteWrittenByUser" is true the note is the user\'s: never send set_image_note'));
+  assert.equal(zh.includes('轉成標註圖'), false);
+  assert.equal(en.includes('convert it to an annotated image'), false);
+  for (const name of ['anchor-actions.zh.md', 'prompt.zh.md']) assert.equal(read(name).includes('標註圖'), false, name);
+  // Only what was asked: a request for anchors does not rename, move or delete.
+  assert.ok(zh.includes('使用者只要求放錨點或標部位時，只做這件事') && zh.includes('不要改心智圖或任何議題的名稱'));
+  assert.ok(en.includes('When the user only asks to place anchors or mark parts, do only that') && en.includes('do not rename the map or any card'));
+  assert.ok(read('anchor-actions.zh.md').includes('- set_image_note：') && read('anchor-actions.en.md').includes('- set_image_note:'));
 });

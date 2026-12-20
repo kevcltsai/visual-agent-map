@@ -16,9 +16,9 @@ const parse = (items, context = ctx(annotated())) => plain(parseMapChat(JSON.str
 const codes = result => result.rejected.map(entry => entry.code);
 const planContext = { selectedCount: 0, nodeIds: ['r'], parents: { r: null } };
 
-test('G06a kinds: move_anchor is the last of 30 kinds and in the schema enum', () => {
-  assert.equal(MAP_CHAT_ACTION_KINDS.length, 30);
-  assert.equal(MAP_CHAT_ACTION_KINDS.at(-1), 'move_anchor');
+test('G06a kinds: move_anchor follows place_image, before set_image_note (31 kinds), and is in the schema enum', () => {
+  assert.equal(MAP_CHAT_ACTION_KINDS.length, 31);
+  assert.equal(MAP_CHAT_ACTION_KINDS.at(-2), 'move_anchor');
   assert.ok(MAP_CHAT_SCHEMA.properties.actions.items.properties.kind.enum.includes('move_anchor'));
 });
 test('G06a parse: a valid move names an existing anchor of the selected picture and keeps x and y as given', () => {

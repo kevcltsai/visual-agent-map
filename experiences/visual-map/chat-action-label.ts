@@ -126,6 +126,8 @@ export function chatActionLabel(
       return t("ui.map_chat_do_remove_relation_0_1", title(action.fromId), title(action.toId));
     case "add_anchor":
       return action.note ? t("ui.map_chat_do_add_anchor_0", action.note) : t("ui.map_chat_do_add_anchor_empty");
+    case "set_image_note":
+      return t("ui.map_chat_do_set_image_note_0", action.note);
     case "move_anchor":
       // A move names an anchor that exists already: never one of this reply's new ones.
       return t(

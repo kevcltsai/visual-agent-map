@@ -73,6 +73,8 @@ export interface AnnotatedImageItem {
   h: number;
   /** What the picture is / what to research, one line, at most {@link NOTE_LIMIT} characters. */
   note?: string;
+  /** The note is the AI's draft (written when the picture was first asked about or placed): only `true` is stored. A note the user writes clears it, and the AI never rewrites a note without it. */
+  noteByAi?: true;
   /** The ordinary topic that stands for this picture (its image root); the parts are that topic's children. At most one image per topic. */
   topicId?: string;
   anchors: ImageAnchor[];
@@ -211,6 +213,7 @@ function cleanAnnotatedImage(raw: Record<string, unknown>, tally: Tally): Annota
   };
   const note = cleanNote(raw.note);
   if (note !== undefined) item.note = note;
+  if (note !== undefined && raw.noteByAi === true) item.noteByAi = true;
   if (typeof raw.topicId === "string" && ID.test(raw.topicId)) item.topicId = raw.topicId;
   const anchors: ImageAnchor[] = [];
   const anchorIds = new Set<string>();
@@ -403,8 +406,16 @@ const withRelations = (image: AnnotatedImageItem, relations: AnchorRelation[]): 
   return relations.length ? { ...rest, relations } : rest;
 };
 
-/** Turns a plain image into an annotated image with no anchors. `note` is cleaned (one line, 200 characters); blank means none. */
-export function convertToAnnotatedImage(items: readonly CanvasItem[], id: string, note?: string): CanvasItem[] {
+/**
+ * Turns a plain image into an annotated image with no anchors; any other item (an image that already is one) stays as it is.
+ * `note` is cleaned (one line, 200 characters); blank means none. `byAi` marks the note as the AI's draft.
+ */
+export function convertToAnnotatedImage(
+  items: readonly CanvasItem[],
+  id: string,
+  note?: string,
+  byAi = false
+): CanvasItem[] {
   return items.map(i => {
     if (i.kind !== "image" || (i as ImageItem).id !== id) return i;
     const image = i as ImageItem;
@@ -420,27 +431,31 @@ export function convertToAnnotatedImage(items: readonly CanvasItem[], id: string
     };
     const clean = cleanNote(note);
     if (clean !== undefined) out.note = clean;
+    if (clean !== undefined && byAi) out.noteByAi = true;
     return out;
   });
 }
 
-/** Turns an annotated image back into a plain image. Only allowed with no anchors; otherwise (or when it is not one) returns null. */
-export function convertToPlainImage(items: readonly CanvasItem[], id: string): CanvasItem[] | null {
-  const image = findAnnotatedImage(items, id);
-  if (!image || image.anchors.length > 0) return null;
-  return items.map(i =>
-    i === image ? { id: image.id, kind: "image", path: image.path, x: image.x, y: image.y, w: image.w, h: image.h } : i
-  );
+/**
+ * Sets or clears (blank) the image's own note. A plain image becomes an annotated one first (a note is what makes it one).
+ * `byAi` marks the note as the AI's draft; a note without it (the user's) clears the mark.
+ */
+export function setImageNote(items: readonly CanvasItem[], id: string, note: string, byAi = false): CanvasItem[] {
+  return mapImage(convertToAnnotatedImage(items, id), id, image => {
+    const { note: _old, noteByAi: _by, ...rest } = image;
+    void _old;
+    void _by;
+    const clean = cleanNote(note);
+    return clean === undefined ? rest : { ...rest, note: clean, ...(byAi ? { noteByAi: true as const } : {}) };
+  });
 }
 
-/** Sets or clears (blank) the image's own note. */
-export function setImageNote(items: readonly CanvasItem[], id: string, note: string): CanvasItem[] {
-  return mapImage(items, id, image => {
-    const { note: _old, ...rest } = image;
-    void _old;
-    const clean = cleanNote(note);
-    return clean === undefined ? rest : { ...rest, note: clean };
-  });
+/** The image `id` as an annotated image: an annotated one as it is, a plain one as it becomes when it is converted (no note, no anchors). */
+export function findAnchorableImage(items: readonly CanvasItem[], id: string): AnnotatedImageItem | undefined {
+  const annotated = findAnnotatedImage(items, id);
+  if (annotated) return annotated;
+  const plain = items.find((item): item is ImageItem => item.kind === "image" && (item as ImageItem).id === id);
+  return plain ? { ...plain, kind: "annotated-image", anchors: [] } : undefined;
 }
 
 /** Adds an anchor (id must be new on this image; at most {@link ANCHOR_LIMIT}). Coordinates are clamped to 0-1. */

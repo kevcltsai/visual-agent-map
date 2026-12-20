@@ -169,7 +169,7 @@ export const SHARE_VIEWER_UI_DEFAULT: Readonly<ShareViewerUi> = {
   markerLabel: "Markers: {0}",
   linksLabel: "Links: {0}",
   linkOpen: "Open link: {0}",
-  annotatedImage: "Annotated image",
+  annotatedImage: "Image",
   annotatedAnchors: "{0} anchors",
   anchorNamed: "Anchor: {0}",
   anchorUnnamed: "Anchor (no note)",

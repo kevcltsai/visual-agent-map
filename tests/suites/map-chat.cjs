@@ -7263,7 +7263,7 @@ integrationTest('persona G12: moving a card with its own branch up under another
 });
 
 // ---- P4a: picture chip, "before AI edits the picture" switch, "AI looked at this picture", "Undo this reply" ---------------------
-const imageHostFixture = (start = { id: 'i1', kind: 'annotated', note: 'Cow cuts', name: 'a.png' }, extra = {}) => {
+const imageHostFixture = (start = { id: 'i1', note: 'Cow cuts', name: 'a.png' }, extra = {}) => {
   const state = { image: start, mode: 'preview', listeners: [], sets: [], undo: new Map(), undone: [], later: 0 };
   const token = { label: 'reply' };
   const f = panelFixture({
@@ -7291,23 +7291,25 @@ test('P4a settings: mapChatImageMode is "preview" by default, takes only "previe
   for (const bad of ['Direct', 'ask', '', true, 1, null, {}, ['direct']]) assert.equal(settingsFromSaved({ mapChatImageMode: bad }).mapChatImageMode, 'preview', JSON.stringify(bad));
 });
 
-test('P4a chip: an annotated picture reads "Selected: annotated image · words" (file name when there are none), an ordinary one "Selected: image · file name"; no × button; it follows the selection', () => {
+// Image question 1A (2026-12-20): every picture is just "image"; the word for a picture with anchors is never shown.
+test('P4a chip: a picture reads "Selected: image · words" (file name when there are none), whether it has anchors or not; no × button; it follows the selection', () => {
   const f = imageHostFixture(); const chipTexts = () => f.parts.chipTexts();
   f.panel.refreshSelection();
-  assert.deepEqual(chipTexts(), ['Selected: annotated image · Cow cuts']);
+  assert.deepEqual(chipTexts(), ['Selected: image · Cow cuts']);
   assert.equal(findAll(f.panel.chipsEl, i => i.tag === 'button').length, 0, 'the chip has no × button');
-  f.set({ id: 'i1', kind: 'annotated', note: '   ', name: 'a.png' }); assert.deepEqual(chipTexts(), ['Selected: annotated image · a.png']);
-  f.set({ id: 'i2', kind: 'plain', note: '', name: 'b.png' }); assert.deepEqual(chipTexts(), ['Selected: image · b.png']);
+  f.set({ id: 'i1', note: '   ', name: 'a.png' }); assert.deepEqual(chipTexts(), ['Selected: image · a.png']);
+  f.set({ id: 'i2', note: '', name: 'b.png' }); assert.deepEqual(chipTexts(), ['Selected: image · b.png']);
   f.set(null); assert.deepEqual(chipTexts(), []);
   f.panel.dispose(); assert.equal(f.state.listeners.length, 0, 'the panel stops listening when the view closes');
 });
 
 // V3.3 G05 / P5.4: the chip says the picture goes to the AI; a runtime that cannot read pictures is told at selection time, Send is off.
-test('G05 chip: an annotated picture chip says "This image goes to the AI" beside its label; an ordinary one does not', () => {
+test('G05 chip: every picture chip says "This image goes to the AI" beside its label (image question 1A: plain pictures are sent too)', () => {
   const f = imageHostFixture(); const sent = () => findAll(f.panel.chipsEl, i => hasClass(i, 'vam-map-chat-chip-sent')).map(i => i.text);
   f.panel.refreshSelection();
   assert.deepEqual(sent(), ['This image goes to the AI']);
-  f.set({ id: 'i2', kind: 'plain', note: '', name: 'b.png' }); assert.deepEqual(sent(), [], 'an ordinary picture is never sent');
+  f.set({ id: 'i2', note: '', name: 'b.png' }); assert.deepEqual(sent(), ['This image goes to the AI'], 'a picture without a note goes too');
+  f.set(null); assert.deepEqual(sent(), []);
 });
 
 test('G05 no image input: the explanation shows under the chip at once, Send is disabled and pressing Send or Enter asks the host for nothing; with image input there is no explanation', () => {
@@ -7338,7 +7340,7 @@ test('G05-x no image input: the chip does not say the picture goes to the AI whi
 test('P4a switch: a named group of two aria-pressed buttons, only while a picture is chosen; clicking switches, remembers through the host, and a second click on the same button changes nothing', () => {
   const f = imageHostFixture(null);
   assert.equal(f.modeEl().hidden, true, 'no picture: no switch');
-  f.set({ id: 'i1', kind: 'annotated', note: 'x', name: 'a.png' });
+  f.set({ id: 'i1', note: 'x', name: 'a.png' });
   assert.equal(f.modeEl().hidden, false);
   assert.equal(f.group().attrs['aria-label'], 'Before AI edits the picture');
   const [show, direct] = f.buttons();
@@ -7353,7 +7355,7 @@ test('P4a switch: a named group of two aria-pressed buttons, only while a pictur
   show.click(); assert.deepEqual(f.state.sets, ['direct', 'preview']);
   // The choice is remembered: the switch hides with the picture and comes back showing the same choice.
   direct.click(); f.set(null); assert.equal(f.modeEl().hidden, true);
-  f.set({ id: 'i2', kind: 'plain', note: '', name: 'b.png' }); assert.deepEqual(f.buttons().map(b => b.attrs['aria-pressed']), ['false', 'true']);
+  f.set({ id: 'i2', note: '', name: 'b.png' }); assert.deepEqual(f.buttons().map(b => b.attrs['aria-pressed']), ['false', 'true']);
 });
 
 test('P4a seen: "AI looked at this picture" shows only under a turn that was marked as having sent one; its words are plain text, never markup', () => {
@@ -7367,8 +7369,8 @@ test('P4a seen: "AI looked at this picture" shows only under a turn that was mar
   assert.equal(seen()[0].children.length, 0, 'text only: no child elements');
   assert.equal(findAll(f.panel.logEl, i => i.tag === 'img' || i.tag === 'script').length, 0);
   // The hostile words are also only text in the chip.
-  f.set({ id: 'i1', kind: 'annotated', note: hostile, name: 'a.png' });
-  assert.ok(f.parts.chipTexts()[0].startsWith('Selected: annotated image · <img src=x onerror=alert(1)>'), 'shown as the characters it is');
+  f.set({ id: 'i1', note: hostile, name: 'a.png' });
+  assert.ok(f.parts.chipTexts()[0].startsWith('Selected: image · <img src=x onerror=alert(1)>'), 'shown as the characters it is');
   assert.equal(findAll(f.panel.chipsEl, i => i.tag === 'img' || i.tag === 'script').length, 0);
   assert.equal(findAll(f.panel.chipsEl, i => hasClass(i, 'vam-map-chat-chip-label')).every(i => i.children.length === 0), true, 'text only');
 });
@@ -8193,14 +8195,14 @@ test('F-b M5 chip: a picture chip has a pin icon and no separate heading (the ch
   const f = imageHostFixture(null); const label = () => findAll(f.panel.chipsEl, i => hasClass(i, 'vam-map-chat-refs-label'));
   f.panel.refreshSelection();
   assert.equal(label().length, 0, 'no picture: no heading');
-  f.set({ id: 'i1', kind: 'annotated', note: 'Cow cuts', name: 'a.png' });
+  f.set({ id: 'i1', note: 'Cow cuts', name: 'a.png' });
   assert.equal(label().length, 0, 'AI-01: no standalone references heading, with or without a picture');
   const chip = find(f.panel.chipsEl, i => hasClass(i, 'is-image'));
   const icon = find(chip, i => hasClass(i, 'vam-map-chat-chip-icon'));
   assert.equal(icon.iconName, 'map-pin'); assert.equal(icon.attrs['aria-hidden'], 'true');
-  assert.deepEqual(f.parts.chipTexts(), ['Selected: annotated image · Cow cuts'], 'the label text is unchanged');
+  assert.deepEqual(f.parts.chipTexts(), ['Selected: image · Cow cuts'], 'the label text is unchanged');
   f.set(null); assert.equal(label().length, 0);
-  f.set({ id: 'i1', kind: 'annotated', note: 'n', name: 'a.png' });
+  f.set({ id: 'i1', note: 'n', name: 'a.png' });
   f.panel.begin('q'); f.panel.finish('a', []); f.panel.markTurn({ seenImage: { note: 'n' } });
   const seen = findAll(f.panel.logEl, i => hasClass(i, 'vam-map-chat-seen'))[0];
   const eye = find(seen.parent ?? f.panel.logEl, i => hasClass(i, 'vam-map-chat-seen-icon'));
@@ -12153,7 +12155,7 @@ integrationTest('brief fallback conditions: the typed message is the brief only 
     ['a book map', async () => fallbackOf(await harness(), text, {}, h => { h.view.map.bookPipeline = reviewData(h.view); })],
     ['an attached card', async () => fallbackOf(await harness({ empty: true }), text, { chips: [{ kind: 'topic', id: 'x' }] })],
     ['an own file of the conversation', async () => fallbackOf(await harness({ empty: true }), text, {}, h => { h.view.chatFiles.carry = async () => [{ path: 'Agent Workspace/own.md', content: 'x' }]; })],
-    ['a selected picture', async () => fallbackOf(await harness({ empty: true }), text, { imageId: 'img' }, h => { h.view.map.canvasItems = [{ id: 'img', kind: 'image', path: 'p.png', x: 0, y: 0, width: 1, height: 1 }]; })],
+    ['a selected picture', async () => fallbackOf(await harness({ empty: true }), text, { imageId: 'img' }, h => { h.view.map.canvasItems = [{ id: 'img', kind: 'image', path: 'p.png', x: 0, y: 0, width: 1, height: 1 }]; h.view.chatPicture.readChatImage = async () => 'data:image/png;base64,AA=='; })],
     ['research text of the conversation', async () => fallbackOf(await harness(), text, {}, async h => { h.view.chatTurn.chatResearched.set(h.ids.c, { title: 'REM', status: 'succeeded' }); await h.repo.updateNote(h.view.map.nodes.find(n => n.id === h.ids.c).path, { detail: 'REM text', status: 'completed' }); })],
     ['the map data sources', async () => fallbackOf(await harness({ empty: true }), text, {}, h => { h.view.chatRequest.chatMapSources = async () => ({ text: 'Facts.', paths: [] }); })],
     ['cards of other maps', async () => fallbackOf(await harness({ empty: true }), text, {}, h => { h.view.chatRequest.takeOtherMapCards = async () => [{ id: 'o', title: 'Other', summary: '', detail: '', mapTitle: 'M', path: 'o.md' }]; })],

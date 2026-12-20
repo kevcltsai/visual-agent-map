@@ -1619,7 +1619,7 @@ test('sharing viewer images: new interface text exists in every language and the
       assert.match(source.anchorNamed, /\{0\}/, `${lang}.anchorNamed`);
     }
   }
-  assert.equal(text.shareViewerUiFor('zh-TW').annotatedImage, '標註圖');
+  assert.equal(text.shareViewerUiFor('zh-TW').annotatedImage, '圖片');
   // The tree-line rules (direction per branch, line kind, depth) live in one module that the map view imports, so the two cannot drift.
   const view = read('experiences/visual-map/view.ts') + read('experiences/visual-map/topic-move.ts');
   assert.match(view, /from "\.\/tree-edge-rules"/);
@@ -1702,8 +1702,8 @@ test('sharing viewer images: opening keeps every saved place and fold, draws the
     assert.deepEqual(plain({ x: report.opened.pictures.img1.x, y: report.opened.pictures.img1.y, w: report.opened.pictures.img1.w, h: report.opened.pictures.img1.h }), { x: 500, y: 400, w: 400, h: 300 });
     assert.equal(report.picture.classes, 'vam-canvas-image is-annotated');
     assert.equal(report.picture.role, 'group');
-    assert.equal(report.picture.label, 'Annotated image: Beef chart');
-    assert.deepEqual([report.picture.pill, report.picture.note, report.picture.count], ['Annotated image', 'Beef chart', '4 anchors']);
+    assert.equal(report.picture.label, 'Image: Beef chart');
+    assert.deepEqual([report.picture.pill, report.picture.note, report.picture.count], ['Image', 'Beef chart', '4 anchors']);
     assert.equal(report.picture.src, 'data:image/png;base64,', 'the picture comes from assets');
     assert.equal(report.picture.missing, false);
     assert.equal(report.picture.inView, true, 'the first view includes the picture');

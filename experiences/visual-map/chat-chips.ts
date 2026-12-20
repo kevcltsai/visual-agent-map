@@ -88,13 +88,10 @@ export class ChatChips {
       setIcon(pin, "map-pin");
       chip.createSpan({
         cls: "vam-map-chat-chip-label",
-        text: t(
-          picture.kind === "annotated" ? "ui.map_chat_ref_image_annotated_0" : "ui.map_chat_ref_image_plain_0",
-          clip(picture.kind === "annotated" ? name : picture.name)
-        )
+        text: t("ui.map_chat_ref_image_0", clip(name))
       });
-      // Only an annotated picture goes along; an ordinary one is never sent, nor one the model cannot read (the notice says so).
-      if (picture.kind === "annotated" && !this.host.imageNotice())
+      // Every picture goes along, except one the model cannot read (the notice says so).
+      if (!this.host.imageNotice())
         chip.createSpan({ cls: "vam-map-chat-chip-sent", text: t("ui.map_chat_image_sent") });
     }
     const unreadable = this.host.imageNotice();

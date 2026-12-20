@@ -501,8 +501,23 @@ export class ResearchRun {
    * and the undo step.
    */
   runAgent(node: MapNode, run: AgentRun = {}): Promise<AgentTaskHandle | null> {
-    const { request, runOnce, done, failed, steer, pipeline, staged, watch, sendAgain, chartOwner } = run;
-    const { accepted, onSaved, onTextFinal } = run;
+    const { request, runOnce, failed, steer, pipeline, staged, watch, sendAgain, chartOwner } = run;
+    const { onSaved, onTextFinal } = run;
+    // A card tied to anchors on a picture: the research reads the picture's note and the anchor notes, never the picture itself.
+    // Said when it starts and again with the result, so nobody takes it for a research that looked at the picture.
+    const noImage = !pipeline && !!this.anchorContextText(node.id, "en");
+    const accepted = noImage
+      ? (): void => {
+          new Notice(t("ui.research_no_image_start"));
+          run.accepted?.();
+        }
+      : run.accepted;
+    const done = noImage
+      ? (...args: Parameters<NonNullable<AgentRun["done"]>>): void => {
+          new Notice(t("ui.research_no_image_done"));
+          run.done?.(...args);
+        }
+      : run.done;
     // The cards as the prompt's tree showed them: a proposal's basis (titles, parents) is what the model saw.
     let shown: PlanNode[] = [];
     const startMapId = this.session.map?.id;

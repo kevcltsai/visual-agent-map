@@ -205,7 +205,8 @@ export class ChatImageWrites {
                 w,
                 h
               });
-              target.canvasItems = convertToAnnotatedImage(added, id, note);
+              // The search words are only a first draft of the note: the next round, which sees the picture, may rewrite it.
+              target.canvasItems = convertToAnnotatedImage(added, id, note, true);
             })
             .commit({ deferRebuild: true, label: t("ui.map_chat_canvas_image_undo_label") });
           push(entry);

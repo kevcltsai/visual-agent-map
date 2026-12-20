@@ -54,8 +54,7 @@ export type CardActionId =
   | "summary-add-selected"
   | "ai-lock-selected"
   | "remove-selected"
-  | "finish-selection"
-  | "image-explore";
+  | "finish-selection";
 /**
  * Where an action is offered: the card toolbar or the selection bar, their ⋯ lists, the right-click menu, the command palette, a
  * key, the selected card's edge entries (V3.3 A6, card-edge-entry.ts), or the empty canvas's buttons (fillEmptyMap, V3.3 A7).
@@ -132,8 +131,6 @@ export interface CardActionHost {
   setAiLock(nodes: readonly MapNode[], locked: boolean): void;
   removeSelected(): void;
   finishSelection(): void;
-  /** P5.3 Image exploration (exploreImage): an annotated image goes to the map chat; a plain one is converted first, if the user agrees. */
-  exploreImage(id: string): void;
 }
 
 /** What an action reads about the moment: plain state plus a few cheap lookups (VisualAgentMapView.cardActionContext). */
@@ -865,21 +862,6 @@ const ACTIONS: readonly CardAction[] = [
     group: 3,
     available: () => OK,
     run: ctx => ctx.host.finishSelection()
-  },
-  {
-    // P5.3: the image right-click's first row. A plain image asks first (the dialog's "…"); nothing goes to the AI unasked.
-    id: "image-explore",
-    titleKey: "ui.image_explore",
-    titleFor: ctx => (ctx.image?.annotated ? "ui.image_explore" : "ui.image_explore_ask"),
-    icon: "scan-search",
-    scope: ["image"],
-    surfaces: ["context"],
-    order: 420,
-    group: 3,
-    available: ctx => gate(ctx, CARD),
-    run: ctx => {
-      if (ctx.image) ctx.host.exploreImage(ctx.image.id);
-    }
   }
 ];
 

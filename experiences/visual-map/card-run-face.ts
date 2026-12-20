@@ -111,7 +111,7 @@ export class CardRunFace {
     // An unresearched topic (idea, not running or queued) has nothing to say, so it earns no pill; researched, running,
     // queued, error and the rest do. Screen readers hear the status through the card label either way.
     if (research) {
-      const chip = header.createSpan({ cls: "vam-status vam-status-running" });
+      const chip = header.createSpan({ cls: "vam-status vam-status-running vam-research-chip" });
       // The step stands apart from the stage text, so a narrow card cuts the stage, never the count.
       const step = this.researchStageClock.researchStepText(research);
       if (step) chip.createSpan({ cls: "vam-research-step", text: step });

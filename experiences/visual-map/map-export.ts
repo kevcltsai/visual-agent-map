@@ -50,6 +50,11 @@ export interface SceneEdge {
   dashed?: boolean;
   /** card-style: the line width in px, only for a thick line (default 1.5). */
   width?: number;
+  /** A relation line's dash pattern (numbers only, as the screen draws it) and round dots. */
+  dash?: string;
+  round?: boolean;
+  /** An arrowhead: a closed shape filled with this colour instead of a line. */
+  fill?: string;
 }
 export interface SceneBoundary {
   x: number;
@@ -219,8 +224,13 @@ export function buildMapSvg(scene: MapScene): string {
   const pushEdges = (edges: SceneEdge[] | undefined): void => {
     for (const edge of edges ?? []) {
       if (typeof edge?.d !== "string" || !PATH_DATA.test(edge.d) || edge.d.length > 4000) continue;
+      if (edge.fill !== undefined) {
+        out.push(`<path d="${edge.d.trim()}" fill="${color(edge.fill, strokeColor)}" stroke="none"/>`);
+        continue;
+      }
+      const dash = typeof edge.dash === "string" && /^[\d.\s,]{1,40}$/.test(edge.dash) ? edge.dash.trim() : "";
       out.push(
-        `<path d="${edge.d.trim()}" fill="none" stroke="${color(edge.stroke, strokeColor)}" stroke-width="${numberIn(edge.width, 0.5, 8) ?? 1.5}"${edge.dashed === true ? ' stroke-dasharray="5 4"' : ""}/>`
+        `<path d="${edge.d.trim()}" fill="none" stroke="${color(edge.stroke, strokeColor)}" stroke-width="${numberIn(edge.width, 0.5, 8) ?? 1.5}"${dash ? ` stroke-dasharray="${dash}"` : edge.dashed === true ? ' stroke-dasharray="5 4"' : ""}${edge.round === true ? ' stroke-linecap="round"' : ""}/>`
       );
     }
   };

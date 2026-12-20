@@ -355,6 +355,8 @@ export async function collectExportScene(
   }
   const edges: SceneEdge[] = [];
   const topEdges: SceneEdge[] = [];
+  // Arrowheads go last, over the thin canvas-colour line of a derived-from pair, as the screen's own marker does.
+  const arrows: [SceneEdge[], SceneEdge][] = [];
   const labels: SceneLabel[] = [];
   for (const el of source.edges()) {
     const tag = el.tagName?.toLowerCase();
@@ -390,19 +392,60 @@ export async function collectExportScene(
     const stroke = colorOf(style.stroke);
     if (!d || !stroke || stroke === "none" || style.display === "none") continue;
     // A line from an anchor is drawn over the picture (the canvas puts pictures behind lines).
-    (el.getAttribute("data-anchor-relation") !== null ? topEdges : edges).push({
-      d,
-      stroke,
-      // A text block's link and the line from a picture to a part of its root without an anchor are drawn dashed.
-      ...((el.getAttribute("class") ?? "")
-        .split(/\s+/)
-        .some(name => name === "vam-text-link" || name === "vam-image-part-line")
-        ? { dashed: true }
-        : {}),
-      ...((el.getAttribute("data-line-thick") ?? null) !== null
-        ? { width: parseFloat(style.strokeWidth) > 0 ? parseFloat(style.strokeWidth) : 4 }
-        : {})
-    });
+    const target = el.getAttribute("data-anchor-relation") !== null ? topEdges : edges;
+    const classes = (el.getAttribute("class") ?? "").split(/\s+/);
+    const relation = classes.includes("vam-relation") || classes.includes("vam-relation-gap");
+    if (relation) {
+      // A relation line as the screen draws it: its own width and pattern (the inner line of a derived-from pair is the canvas
+      // colour, so the pair shows as two rails), and its arrowhead drawn out because the SVG whitelist has no markers.
+      const dash = style.strokeDasharray;
+      const width = parseFloat(style.strokeWidth);
+      target.push({
+        d,
+        stroke,
+        ...(width > 0 ? { width } : {}),
+        ...(typeof dash === "string" && /^[\d.\s,]+$/.test(dash.trim()) && dash.trim() !== "0"
+          ? { dash: dash.trim() }
+          : {}),
+        ...(style.strokeLinecap === "round" ? { round: true } : {})
+      });
+      const marker = classes.includes("vam-relation") ? (el.getAttribute("marker-end") ?? "") : "";
+      const geometry = el as unknown as SVGGeometryElement;
+      if (marker && typeof geometry.getTotalLength === "function") {
+        try {
+          const length = geometry.getTotalLength();
+          const tip = geometry.getPointAtLength(length);
+          const back = geometry.getPointAtLength(Math.max(0, length - 1));
+          const [dx, dy] = [tip.x - back.x, tip.y - back.y];
+          const norm = Math.hypot(dx, dy);
+          if (norm > 0) {
+            const [ux, uy] = [dx / norm, dy / norm];
+            const [nx, ny] = [-uy, ux];
+            const point = (along: number, side: number): string =>
+              `${+(tip.x - ux * along + nx * side).toFixed(1)} ${+(tip.y - uy * along + ny * side).toFixed(1)}`;
+            arrows.push([target, { d: `M ${point(0, 0)} L ${point(10, 5)} L ${point(10, -5)} Z`, fill: stroke }]);
+            // A contradicts line ends in an arrowhead with a bar behind it.
+            if (classes.includes("vam-relation-contradicts"))
+              arrows.push([target, { d: `M ${point(13, 5)} L ${point(13, -5)}`, stroke, width: 2 }]);
+          }
+        } catch {
+          // A line that cannot be measured is still drawn; it only has no arrowhead.
+        }
+      }
+    } else
+      target.push({
+        d,
+        stroke,
+        // A text block's link and the line from a picture to a part of its root without an anchor are drawn dashed.
+        ...((el.getAttribute("class") ?? "")
+          .split(/\s+/)
+          .some(name => name === "vam-text-link" || name === "vam-image-part-line")
+          ? { dashed: true }
+          : {}),
+        ...((el.getAttribute("data-line-thick") ?? null) !== null
+          ? { width: parseFloat(style.strokeWidth) > 0 ? parseFloat(style.strokeWidth) : 4 }
+          : {})
+      });
     try {
       const bbox = (el as unknown as SVGGraphicsElement).getBBox?.();
       if (bbox) grow(bbox.x, bbox.y, bbox.width, bbox.height);
@@ -410,6 +453,7 @@ export async function collectExportScene(
       // A path that cannot be measured is still drawn; it only does not widen the picture.
     }
   }
+  for (const [list, arrow] of arrows) list.push(arrow);
   if (!cards.length && !images.length) return { refuse: "empty" };
   const margin = 24;
   const root = computed(source.styleRoot());

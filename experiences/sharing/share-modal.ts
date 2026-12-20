@@ -49,6 +49,8 @@ import type {
   ShareTranslateSource
 } from "./share-translate-service";
 
+export { startShareFlow, type ShareOpener } from "./share-tree-pick";
+
 /** What the dialog needs from the exporter (a test double stands in for the Obsidian-bound one). */
 export interface ShareExporterLike {
   ensureRendered(ticket: BuildTicket, onProgress: (progress: ShareProgress) => void): Promise<void>;
@@ -149,6 +151,9 @@ export interface ShareModalOptions {
   saveOnly?: boolean;
   /** The picture transport web pictures are downloaded with (absent: they stay links). */
   fetchWebImage?: PictureFetch;
+  /** A map with several trees: what the file carries ("title・kind" for a book), and the way back to the first step. */
+  treeLabel?: string;
+  onChangeTree?: () => void;
 }
 
 /**
@@ -222,6 +227,15 @@ export class ShareModal extends Modal {
     const saveOnly = this.options.saveOnly === true;
     this.titleEl.setText(t(saveOnly ? "ui.book_bar_save_html" : "share.title"));
     if (!saveOnly) this.contentEl.createEl("p", { text: t("share.intro"), cls: "vam-modal-intro" });
+    if (this.options.treeLabel !== undefined) {
+      const line = this.contentEl.createDiv({ cls: "vam-share-tree-current" });
+      line.createSpan({ text: t("share.tree_current_0", this.options.treeLabel) });
+      if (this.options.onChangeTree)
+        line.createEl("button", { text: t("share.tree_change") }).addEventListener("click", () => {
+          this.close();
+          this.options.onChangeTree?.();
+        });
+    }
     this.fullSetting = new Setting(this.contentEl)
       .setName(t("share.option_full_name"))
       .setDesc(t(this.includeDetail ? "share.option_full_desc_on" : "share.option_full_desc"))

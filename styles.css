@@ -2575,3 +2575,23 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-plain-template-tone { width: 100%; min-height: 4.5em; resize: vertical; }
 .vam-plain-template-add { align-self: stretch; height: auto; padding: 10px 14px; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--text-accent); text-align: left; cursor: pointer; }
 .vam-plain-template-add:hover { background: var(--background-modifier-hover); }
+
+/* Share dialog, first step: one tree per row; the current-tree line keeps its button apart. */
+.vam-share-tree-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.vam-share-tree-option {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.vam-share-tree-current {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}

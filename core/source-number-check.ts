@@ -83,16 +83,24 @@ function plainRun(run: string, next: string | undefined): string {
  * Text with its other ways of writing a number made plain, so that the note's and a page's are one: 三成 and 30% (三成五 is 35%),
  * 百分之五點四二 and 5.42%, 一半 and 50%, 6千5百 and 三萬五千 as 6500 and 35000, 十二 as 12.
  */
-function spelled(text: string): string {
-  return text
-    .normalize("NFKC")
-    .replace(new RegExp(`百分之\\s*(${CN_NUMBER})`, "g"), (_all, n: string) => `${chineseDecimal(n)}%`)
-    .replace(
-      /([一二兩两三四五六七八九]|\d+(?:\.\d+)?)\s*成(?:\s*([一二三四五六七八九]))?/g,
-      (_all, n: string, m: string | undefined) => `${(DIGITS[n] ?? Number(n)) * 10 + (m ? DIGITS[m] : 0)}%`
-    )
-    .replace(/一半/g, "50%")
-    .replace(CN_RUN, (run, at: number, whole: string) => plainRun(run, whole[at + run.length]));
+export function spelled(text: string): string {
+  return (
+    text
+      .normalize("NFKC")
+      // 一五0 (a page's 一五０) is 150: a run of digits written partly in Chinese, with a zero or an ASCII digit, is read place by place.
+      .replace(/[零〇一二三四五六七八九0-9]{2,}/g, run =>
+        /[零〇一二三四五六七八九]/.test(run) && /[零〇0-9]/.test(run) && !/^\d+$/.test(run)
+          ? [...run].map(char => (char in CN_DIGITS ? CN_DIGITS[char] : char)).join("")
+          : run
+      )
+      .replace(new RegExp(`百分之\\s*(${CN_NUMBER})`, "g"), (_all, n: string) => `${chineseDecimal(n)}%`)
+      .replace(
+        /([一二兩两三四五六七八九]|\d+(?:\.\d+)?)\s*成(?:\s*([一二三四五六七八九]))?/g,
+        (_all, n: string, m: string | undefined) => `${(DIGITS[n] ?? Number(n)) * 10 + (m ? DIGITS[m] : 0)}%`
+      )
+      .replace(/一半/g, "50%")
+      .replace(CN_RUN, (run, at: number, whole: string) => plainRun(run, whole[at + run.length]))
+  );
 }
 
 /** The value of a run of Chinese numerals: 十二 = 12, 三千 = 3000, 二〇二六 = 2026. */
@@ -120,7 +128,7 @@ function chineseAmounts(text: string): string[] {
 }
 
 /** The amounts a page holds, however it writes them. */
-const pageAmountsOf = (page: string): Set<string> => {
+export const pageAmountsOf = (page: string): Set<string> => {
   const plain = spelled(page);
   return new Set([...amountsIn(plain), ...chineseAmounts(plain)]);
 };
@@ -128,7 +136,7 @@ const pageAmountsOf = (page: string): Set<string> => {
 const decimals = (amount: string): number => amount.split(".")[1]?.length ?? 0;
 
 /** A number of the note and how finely it is written (see `amountsWithStep`). */
-interface Written {
+export interface Written {
   amount: string;
   step: number;
   /** A number of a table cell whose column header names the unit: the number as the cell writes it, tried too when the unit finds nothing. */
@@ -140,7 +148,7 @@ interface Written {
  * the note's 16.8萬; page 9.141 is the note's 9.14). A decimal of the note is never found in a page number
  * that is less exact than it (page 10 is not the note's 10.46).
  */
-function holds(amounts: ReadonlySet<string>, note: Written): boolean {
+export function holds(amounts: ReadonlySet<string>, note: Written): boolean {
   if (note.alt && holds(amounts, note.alt)) return true;
   if (amounts.has(note.amount)) return true;
   const target = Number(note.amount);
@@ -168,7 +176,7 @@ const WHEN: RegExp[] = [
   /第\s*\d+\s*[季期]/g,
   /(?<![\d,.])(?:19|20)\d{2}(?![\d,]|\.\d|\s*(?:元|坪|輛|辆|人|件|%|萬|万|億|亿|筆|笔|戶|户|間|间|家|台|公尺|平方|點|点))/g
 ];
-const withoutWhen = (text: string): string => WHEN.reduce((rest, pattern) => rest.replace(pattern, " "), text);
+export const withoutWhen = (text: string): string => WHEN.reduce((rest, pattern) => rest.replace(pattern, " "), text);
 
 /** A sentence's own word that a number in its clause is worked out (not read from the page). */
 const WORKED_OUT = new RegExp(`${ESTIMATED.source}|反推|推論|推论|推斷|推断|相減|相减|相加|加總|加总|折合`, "i");
@@ -183,7 +191,7 @@ const SENTENCE = new RegExp(
 );
 
 /** The sentences of a line of the note: a table row is one. */
-function sentencesOf(line: string): string[] {
+export function sentencesOf(line: string): string[] {
   if (/^[\s>]*\|/.test(line)) return [line];
   return [...line.matchAll(SENTENCE)].map(match => match[0]).filter(item => item.trim());
 }
@@ -233,7 +241,7 @@ interface Citing {
 }
 
 /** Whether `amount` is the sum, difference, product, quotient or percent of two numbers of its sentence that a cited page holds. */
-function workedOut(amount: string, pool: readonly number[]): boolean {
+export function workedOut(amount: string, pool: readonly number[]): boolean {
   const target = Number(amount);
   // A small whole number is too often equal to some quotient of two others by chance.
   if (!Number.isFinite(target) || (target < 10 && !decimals(amount))) return false;

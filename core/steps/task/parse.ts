@@ -4,6 +4,7 @@ import { parsePictureSlots } from "../../picture-slots";
 import { truncateSummary } from "../../../ai/result-utils";
 import { wikimediaThumbnail, wikimediaThumbnails } from "../../image-candidates";
 import type { AiResult, TreeProposalDraft, PlanFigureReport } from "../../../ai/types";
+import { parseClaims } from "../../claim-check";
 import { sanitizeModelTitle } from "../../title-safety";
 import { readTitleSuggestionReply } from "../../title-suggestion";
 import { t, type ContentLanguage, translateNote } from "../../../i18n";
@@ -167,6 +168,7 @@ export function parseAiResult(
     titleSuggestion?: unknown;
     pictureSlots?: unknown;
     sourceQuotes?: unknown;
+    claims?: unknown;
   } = JSON.parse(extractJsonObject(cleaned)) as {
     summary?: unknown;
     detail?: unknown;
@@ -178,6 +180,7 @@ export function parseAiResult(
     titleSuggestion?: unknown;
     pictureSlots?: unknown;
     sourceQuotes?: unknown;
+    claims?: unknown;
   };
   if (typeof parsed.summary !== "string" || typeof parsed.detail !== "string")
     throw new Error(t("error.ai_reply_missing_summary_0", label));
@@ -223,6 +226,7 @@ export function parseAiResult(
   const titleSuggestion = readTitleSuggestionReply(parsed.titleSuggestion);
   const slots = pictureSlots ? parsePictureSlots(parsed.pictureSlots) : [];
   const quotes = parseSourceQuotes(parsed.sourceQuotes);
+  const claims = parseClaims(parsed.claims);
   const detail = briefOf === undefined ? parsed.detail.trim() : withoutNewCharts(parsed.detail.trim(), briefOf);
   const result: AiResult = {
     summary: wikimediaThumbnails(summaryText(parsed.summary, deepSummary)),
@@ -234,6 +238,7 @@ export function parseAiResult(
     ...(titleSuggestion ? { titleSuggestion } : {}),
     ...(slots.length ? { pictureSlots: slots } : {}),
     ...(quotes.length ? { sourceQuotes: quotes } : {}),
+    ...(claims.length ? { claims } : {}),
     // Optional: only non-empty text counts; absent, null, empty or any other type is no preview, never an error.
     ...previewResult(parsed.preview),
     ...(planFigureNames?.length ? { figures: parsePlanFigures(parsed.figures, planFigureNames) } : {})

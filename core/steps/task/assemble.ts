@@ -89,6 +89,7 @@ import {
   PLAN_BRIEF_RULES,
   PLAN_FIGURES,
   SOURCE_QUOTES,
+  CLAIMS,
   RESEARCH_OUTLINE,
   SYNTHESIZE,
   SYNTHESIZE_FRESH,
@@ -108,6 +109,7 @@ import {
   readerFacingDetail,
   previewCoversExistingNote,
   sourceQuotesWanted,
+  claimsWanted,
   wantsNotePreview
 } from "./prompt-policy";
 import { renderTemplate } from "../../step-runner";
@@ -508,6 +510,7 @@ export function assembleTaskPrompt(
       )
     );
   if (sourceQuotesWanted(context)) add(fixed(inLanguage(SOURCE_QUOTES, language), "source-quotes"));
+  if (claimsWanted(context)) add(fixed(inLanguage(CLAIMS, language), "claims"));
   if (wantsNotePreview(context))
     add(
       previewCoversExistingNote(context)

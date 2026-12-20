@@ -1,0 +1,96 @@
+// The claim check of a full research: tagged statements are held against fetched page text; an estimate must come of verified
+// source numbers; what neither holds is taken out of the note. Includes the re-enable gate (false flags < 30%, altered numbers caught >= 90%).
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { load } = require('./support.cjs');
+const { checkClaims, removeClaims, parseClaims } = load('core/claim-check.ts');
+
+const A = 'https://a.example.tw/ev';
+const B = 'https://b.example.tw/ev';
+const PAGES = {
+  [A]: 'Gogoro 2026 年上半年掛牌 28,176 輛，全市場共 708,406 輛。大安區一樓店面平均月租為每坪 3,200 元，較上季微升 1.6%。巷弄店面租金約為主要幹道的六至七成。',
+  [B]: '捷運全線日均運量 210.2 萬人次，營運里程 131.1 公里。月租 120,000 元，面積 26 坪。'
+};
+const pageOf = url => PAGES[url];
+const src = (text, url) => ({ text, url, basis: 'source', from: [] });
+const est = (text, from) => ({ text, url: '', basis: 'estimate', from });
+
+test('source claims hold when the page has every number of the text, in any spelling', () => {
+  const v = checkClaims([src('每坪 3,200 元', A), src('1.6%', A), src('210.2萬人次', B), src('七成', A), src('28176 輛', A)], pageOf);
+  assert.deepEqual(v.map(x => x.ok), [true, true, true, true, true]);
+});
+
+test('a number the page does not hold, or an unread page, fails', () => {
+  const v = checkClaims([src('每坪 3,300 元', A), src('占 3.98%', A), src('210.2萬人次', 'https://c.example.tw/x')], pageOf);
+  assert.deepEqual(v.map(x => [x.ok, x.why]), [[false, 'absent'], [false, 'absent'], [false, 'unread']]);
+});
+
+test('an estimate is valid when its inputs are verified source numbers and it comes of them', () => {
+  const ok = checkClaims([src('28,176 輛', A), src('708,406 輛', A), est('3.98%', ['28,176', '708,406'])], pageOf);
+  assert.equal(ok[2].ok, true);
+  const rent = checkClaims([src('120,000 元', B), src('26 坪', B), est('4,615 元', ['120,000', '26'])], pageOf);
+  assert.equal(rent[2].ok, true);
+  const wrong = checkClaims([src('28,176 輛', A), src('708,406 輛', A), est('5.5%', ['28,176', '708,406'])], pageOf);
+  assert.equal(wrong[2].ok, true, 'the arithmetic of an estimate is shown, not judged');
+  const ungrounded = checkClaims([est('3.98%', ['28,176', '708,406'])], pageOf);
+  assert.equal(ungrounded[0].why, 'ungrounded');
+});
+
+test('removeClaims takes out the sentence, the table cell, and leaves headings and sources', () => {
+  const note = ['## 租金 3,300', '大安區月租每坪 3,300 元[^1]。巷弄約七成[^1]。', '| 區 | 租金 |', '| --- | --- |', '| 大安 | 3,300 元 |', '- 空置率 9%[^1]。', '', '[^1]: 租金 3,300 元的來源 https://a.example.tw/ev'].join('\n');
+  const out = removeClaims(note, [src('3,300 元', A), src('9%', A)]);
+  assert.equal(out.removed, 2);
+  assert.equal(out.text, ['## 租金 3,300', '巷弄約七成[^1]。', '| 區 | 租金 |', '| --- | --- |', '| 大安 | — |', '', '[^1]: 租金 3,300 元的來源 https://a.example.tw/ev'].join('\n'));
+});
+
+test('parseClaims keeps only well-formed tags', () => {
+  const list = parseClaims([{ text: 'x 5', url: 'https://a.example.tw', basis: 'source', from: [] }, { text: 'y', url: 'http://no', basis: 'source', from: [] }, { text: 'z 3', url: '', basis: 'estimate', from: ['1', '2'] }, { text: 'bad', basis: 'guess' }]);
+  assert.equal(list.length, 2);
+});
+
+test('gate: correct tags are never flagged (< 30% false flags) and altered numbers are caught (>= 90%)', () => {
+  const truths = ['28,176', '708,406', '3,200', '1.6', '210.2', '131.1', '120,000', '26'];
+  let flagged = 0;
+  for (const n of truths) if (!checkClaims([src(`${n}`, n === '210.2' || n === '131.1' || n === '120,000' || n === '26' ? B : A)], pageOf)[0].ok) flagged++;
+  assert.ok(flagged / truths.length < 0.3, `false flags ${flagged}/${truths.length}`);
+  const altered = ['28,716', '708,046', '3,230', '1.9', '201.2', '131.7', '102,000', '28', '3.98', '4,100'];
+  let caught = 0;
+  for (const n of altered) if (!checkClaims([src(n, A)], pageOf)[0].ok && !checkClaims([src(n, B)], pageOf)[0].ok) caught++;
+  assert.ok(caught / altered.length >= 0.9, `caught ${caught}/${altered.length}`);
+});
+
+test('wordings are not enforced; 一五０ is 150; rounded and per-100 estimates hold', () => {
+  const P = 'https://p.example.tw/law';
+  const pages = { [P]: '營業面積一五０平方公尺以下。新車掛牌占比 5.5%，月租由 80 萬調高到 110 萬。' };
+  const of = url => pages[url];
+  const v = checkClaims([
+    { text: '集中在永康街與東區', url: P, basis: 'source', from: [] },
+    { text: '150 平方公尺以下', url: P, basis: 'source', from: [] },
+    { text: '5.5%', url: P, basis: 'source', from: [] },
+    { text: '80 萬', url: P, basis: 'source', from: [] },
+    { text: '110 萬', url: P, basis: 'source', from: [] },
+    { text: '每 100 輛約 5 到 6 輛', url: '', basis: 'estimate', from: ['5.5'] },
+    { text: '漲幅約 37.5%', url: '', basis: 'estimate', from: ['80', '110'] }
+  ], of);
+  assert.deepEqual(v.map(x => x.ok), [true, true, true, true, true, true, true]);
+});
+
+test('a cut that would leave a lone ** is not made; an unread page is never removed', () => {
+  const claim = { text: '3,300 元', url: A, basis: 'source', from: [] };
+  const line = '**每坪 3,300 元。巷弄約七成。**';
+  assert.equal(removeClaims(line, [claim]).removed, 0);
+  const { removable } = load('core/claim-check.ts');
+  assert.equal(removable({ claim, ok: false, why: 'unread' }), false);
+  assert.equal(removable({ claim, ok: false, why: 'absent' }), true);
+});
+
+test('an input that is a range ("10–15%") counts as its two numbers', () => {
+  const P = 'https://r.example.tw/rent';
+  const of = () => '營業額約 2,786 萬元，租金占營收 10–15%。';
+  const v = checkClaims([
+    { text: '2,786', url: P, basis: 'source', from: [] },
+    { text: '10–15%', url: P, basis: 'source', from: [] },
+    { text: '約 18,573 元', url: '', basis: 'estimate', from: ['2,786', '10–15%'] }
+  ], of);
+  assert.equal(v[2].ok, true);
+});

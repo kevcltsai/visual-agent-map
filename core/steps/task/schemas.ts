@@ -10,6 +10,7 @@ import {
   pictureSlotsWanted,
   previewCoversExistingNote,
   sourceQuotesWanted,
+  claimsWanted,
   wantsNotePreview
 } from "./prompt-policy";
 import { MAX_PICTURE_SLOTS } from "../../picture-slots";
@@ -73,6 +74,23 @@ const SOURCE_QUOTES_SCHEMA = {
     additionalProperties: false,
     properties: { url: { type: "string" }, quote: { type: "string" } },
     required: ["url", "quote"]
+  }
+};
+
+/** Every checkable statement of the note, tagged with its page or its inputs; optional, so a reply without it is still a reply. */
+const CLAIMS_SCHEMA = {
+  type: "array",
+  maxItems: 120,
+  items: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      text: { type: "string" },
+      url: { type: "string" },
+      basis: { type: "string", enum: ["source", "estimate"] },
+      from: { type: "array", maxItems: 12, items: { type: "string" } }
+    },
+    required: ["text", "url", "basis", "from"]
   }
 };
 
@@ -146,7 +164,8 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
   const names = [...new Set(context.planFigureNames ?? [])];
   const pictures = pictureSlotsWanted(context);
   const quotes = sourceQuotesWanted(context);
-  if (!tree && !preview && !pictures && !quotes && !context.titleCheck && !names.length)
+  const claims = claimsWanted(context);
+  if (!tree && !preview && !pictures && !quotes && !claims && !context.titleCheck && !names.length)
     return { schema: responseSchema };
   return {
     schema: {
@@ -156,6 +175,7 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
         ...responseSchema.properties,
         // Optional (not in `required`): a reply without it keeps the note; the proofread then finds no sentence to check.
         ...(quotes ? { sourceQuotes: SOURCE_QUOTES_SCHEMA } : {}),
+        ...(claims ? { claims: CLAIMS_SCHEMA } : {}),
         ...(preview ? { preview: previewSchema(context, language) } : {}),
         ...(tree ? { treeProposals: TREE_PROPOSALS_SCHEMA } : {}),
         ...(pictures ? { pictureSlots: PICTURE_SLOTS_SCHEMA } : {}),

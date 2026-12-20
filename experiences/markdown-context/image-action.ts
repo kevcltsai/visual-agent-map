@@ -55,6 +55,23 @@ function locateImageToken(
 }
 
 /**
+ * The link target of a Markdown image, `![alt](target "title")`: angle brackets and a title are dropped, and a
+ * percent-encoded local path (`My%20Picture.png`) is decoded so it resolves like the vault path it names.
+ */
+export function markdownImageTarget(token: string): string {
+  const raw = token.match(/\]\((.+)\)$/)?.[1]?.trim() ?? "";
+  const target = raw.startsWith("<")
+    ? raw.slice(1, raw.indexOf(">") < 0 ? undefined : raw.indexOf(">"))
+    : raw.replace(/\s+"[^"]*"$/, "");
+  if (/^[a-z][a-z0-9+.-]*:/i.test(target)) return target;
+  try {
+    return decodeURI(target);
+  } catch {
+    return target;
+  }
+}
+
+/**
  * The image action of Markdown notes: clicking an image in a note offers a translated version of it. (Selected text is
  * handled by annotations, see `annotations/controller.ts`.)
  */
@@ -82,13 +99,13 @@ export class MarkdownImageAction extends Component {
       const markdown = view.editor.getValue();
       const embeddedPath = image.closest(".internal-embed")?.getAttribute("src");
       const tokens = [...markdown.matchAll(/!\[\[[^\]\n]+\]\]|!\[[^\]\n]*\]\([^\n]+?\)/g)].filter(match => {
+        const target = match[0].startsWith("![[") ? match[0].slice(3, -2).split("|")[0] : markdownImageTarget(match[0]);
         if (embeddedPath) {
-          const target = match[0].startsWith("![[") ? match[0].slice(3, -2).split("|")[0] : "";
+          // Obsidian renders a local picture as an embed whichever syntax wrote it: ![[a.png]] and ![](a.png) both match.
           const source = this.app.metadataCache.getFirstLinkpathDest(embeddedPath.split("#")[0], view.file!.path);
           const candidate = this.app.metadataCache.getFirstLinkpathDest(target.split("#")[0], view.file!.path);
           return !!source && source === candidate;
         }
-        const target = match[0].match(/\]\(([^)]+)\)$/)?.[1]?.replace(/^<|>$/g, "");
         return target === image.currentSrc || target === image.src;
       });
       // An image offers one action, a translated version of itself.

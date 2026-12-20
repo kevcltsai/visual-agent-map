@@ -229,23 +229,23 @@ export class ImageTranslateAction extends Component {
     const status = popover.createDiv({ cls: "vam-image-action-status" });
     status.setAttribute("role", "status");
     status.setAttribute("aria-live", "polite");
-    // Image generation needs Codex: say so beside the buttons while the current model is a Claude one. A run still
-    // goes ahead, so the runtime's own error stays the last line of defence.
+    // Image generation needs Codex: say so beside the buttons, and keep them off, while the current model is a Claude
+    // one (a click could only end in the same refusal). The runtime's own error stays the last line of defence.
     const hint = popover.createDiv({ cls: "vam-image-action-hint" });
     hint.setAttribute("role", "note");
-    const refreshHint = (): void => {
-      hint.setText(this.options.imageNeedsCodex?.() ? t("ui.image_translate_needs_codex") : "");
-      hint.hidden = !hint.textContent;
-    };
-    refreshHint();
     const actions = popover.createDiv({ cls: "vam-image-action-buttons" });
     const replace = actions.createEl("button", { text: t("ui.image_translate_replace") });
     const add = actions.createEl("button", { text: t("ui.image_translate_new"), cls: "mod-cta" });
-    if (!target.token) {
+    const refreshHint = (): void => {
+      const needsCodex = !!this.options.imageNeedsCodex?.();
+      hint.setText(needsCodex ? t("ui.image_translate_needs_codex") : "");
+      hint.hidden = !hint.textContent;
+      add.disabled = needsCodex;
       // Replacing needs the one embed this image came from; without it only a new image can be added.
-      replace.disabled = true;
-      status.setText(t("ui.image_translate_replace_unavailable"));
-    }
+      replace.disabled = needsCodex || !target.token;
+    };
+    refreshHint();
+    if (!target.token) status.setText(t("ui.image_translate_replace_unavailable"));
     if (this.running) this.showRunning(status, actions);
     const start = (placement: Placement): void => {
       this.language = select.value as ContentLanguage;

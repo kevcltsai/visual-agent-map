@@ -29,7 +29,7 @@ class FakeElement {
   remove() {}
 }
 
-function setup(modelRef, autoOpen = true) {
+function setup(modelRef, autoOpen = true, page = {}) {
   const listeners = {};
   class Component {
     load() { this.onload?.(); }
@@ -39,7 +39,7 @@ function setup(modelRef, autoOpen = true) {
     addChild(child) { child.load(); return child; }
   }
   class MarkdownView {}
-  class HTMLImageElement { constructor() { this.alt = 'image'; this.src = ''; this.currentSrc = ''; this.isConnected = true; } getAttribute() { return null; } closest() { return null; } getBoundingClientRect() { return { left: 0, right: 10, top: 0, bottom: 10, width: 10, height: 10 }; } }
+  class HTMLImageElement { constructor() { this.alt = 'image'; this.src = ''; this.currentSrc = ''; this.isConnected = true; } getAttribute() { return null; } closest(selector) { return selector === '.internal-embed' && page.embed ? { getAttribute: () => page.embed } : null; } getBoundingClientRect() { return { left: 0, right: 10, top: 0, bottom: 10, width: 10, height: 10 }; } }
   class Setting { addButton(build) { const button = { setButtonText() { return button; }, setCta() { return button; }, onClick() { return button; } }; build(button); return this; } }
   const obsidian = { Component, MarkdownView, MarkdownRenderer: { render: async () => {} }, Notice: class {}, Setting, setIcon() {}, Platform: { isMacOS: true }, requestUrl: async () => ({ json: {} }) };
   const globals = {
@@ -47,8 +47,8 @@ function setup(modelRef, autoOpen = true) {
     document: { activeElement: null },
     window: { getSelection: () => null, innerWidth: 1000, innerHeight: 800, requestAnimationFrame: () => 1, cancelAnimationFrame() {}, setTimeout, clearTimeout }
   };
-  const { MarkdownImageAction } = load('experiences/markdown-context/image-action.ts', { obsidian }, globals);
-  const markdown = 'Intro. Selected words here. Outro.';
+  const { MarkdownImageAction, markdownImageTarget } = load('experiences/markdown-context/image-action.ts', { obsidian }, globals);
+  const markdown = page.markdown ?? 'Intro. Selected words here. Outro.';
   const selected = 'Selected words here.';
   const view = Object.assign(new MarkdownView(), {
     file: { path: 'Note.md' }, containerEl: new FakeElement(), getMode: () => 'source',
@@ -56,13 +56,13 @@ function setup(modelRef, autoOpen = true) {
   });
   const app = {
     workspace: { containerEl: new FakeElement(), getLeavesOfType: () => [{ view }], getActiveViewOfType: () => view, on: () => ({}) },
-    metadataCache: { getFirstLinkpathDest: () => null }
+    metadataCache: { getFirstLinkpathDest: link => page.resolve?.(link) ?? null }
   };
   const sentModels = [];
   const ai = new MarkdownImageAction(app, { model: () => modelRef.value, imageNeedsCodex: () => modelRef.value.startsWith('claude:'), autoOpen: () => autoOpen, language: () => 'English', run: async (_prepared, model) => { sentModels.push(model); return ''; } });
   ai.load();
   const fire = (type, event = {}) => { for (const listener of listeners[type] ?? []) listener(event); };
-  return { ai, app, fire, sentModels, image: new HTMLImageElement() };
+  return { ai, app, fire, sentModels, image: new HTMLImageElement(), markdownImageTarget };
 }
 
 const hintOf = app => {
@@ -105,6 +105,37 @@ test('pressing a translate button re-reads the model, so a switch to Claude show
   assert.equal(hintOf(app).hidden, false, 'the hint appears on press');
   for (let turn = 0; turn < 20; turn++) await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(sentModels, ['claude:sonnet'], 'the run still sends, so the runtime error stays the last defence');
+});
+
+test('under a Claude current model both translate buttons are off, under Codex they are on', () => {
+  for (const [model, off] of [['claude:sonnet', true], ['gpt-5.6-luna', false]]) {
+    const { app, fire, image } = setup({ value: model });
+    openPopover(app, fire, image);
+    const popover = app.workspace.containerEl.children.find(item => item.cls.includes('vam-image-action-popover'));
+    const [replace, add] = popover.descendants().find(item => item.cls === 'vam-image-action-buttons').children;
+    assert.equal(add.disabled, off, `${model}: new picture`);
+    assert.equal(replace.disabled, true, `${model}: replace stays off without a located embed`);
+  }
+});
+
+test('a local picture written as ![](path) is located like ![[path]], so it can be replaced', () => {
+  const picture = { path: 'Attachments/a.png' };
+  const resolve = link => (['Attachments/a.png', 'a.png'].includes(link) ? picture : null);
+  for (const markdown of ['Intro\n![](Attachments/a.png)\nOutro', 'Intro\n![alt](<Attachments/a.png> "title")\n', 'Intro\n![[a.png]]\n']) {
+    const { app, fire, image } = setup({ value: 'gpt-5.6-luna' }, true, { markdown, embed: 'Attachments/a.png', resolve });
+    openPopover(app, fire, image);
+    const popover = app.workspace.containerEl.children.find(item => item.cls.includes('vam-image-action-popover'));
+    const [replace] = popover.descendants().find(item => item.cls === 'vam-image-action-buttons').children;
+    assert.equal(replace.disabled, false, markdown);
+  }
+});
+
+test('markdownImageTarget reads the target of a Markdown image', () => {
+  const { markdownImageTarget } = setup({ value: 'gpt-5.6-luna' });
+  assert.equal(markdownImageTarget('![](Attachments/a.png)'), 'Attachments/a.png');
+  assert.equal(markdownImageTarget('![x](<My Picture.png>)'), 'My Picture.png');
+  assert.equal(markdownImageTarget('![x](My%20Picture.png "t")'), 'My Picture.png');
+  assert.equal(markdownImageTarget('![x](https://e.com/a%20b.png)'), 'https://e.com/a%20b.png');
 });
 
 test('the image action takes the model from plugin.currentModelChoice()', () => {

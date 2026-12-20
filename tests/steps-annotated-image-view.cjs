@@ -570,6 +570,21 @@ test('counter-example (cancel): the dialog Cancel or closing it places no anchor
   assert.equal(h.view.history.past.length, entries);
 });
 
+test('counter-example (limit): a full image says so before the crosshair or the note dialog, and places nothing', async () => {
+  const anchors = Array.from({ length: 200 }, (_, index) => at(`a${index}`, (index % 20) / 20, Math.floor(index / 20) / 10));
+  const h = await harness([annotated({ note: 'n', anchors })]);
+  h.view.render();
+  const before = h.fileText();
+  h.view.imageAnchors.startPlacingAnchor('img1');
+  assert.equal(crosshair(h), undefined, 'no place mode');
+  assert.equal(hint(h), undefined);
+  assert.equal(h.notices.length, 1);
+  assert.match(h.notices[0], /200/);
+  stageKey(h, 'Enter');
+  assert.equal(h.modals.length, 0, 'no note dialog to type into');
+  assert.equal(h.fileText(), before);
+});
+
 test('first anchor on an image without a note: a Notice, once per image', async () => {
   const h = await harness([annotated()]);
   h.view.render();

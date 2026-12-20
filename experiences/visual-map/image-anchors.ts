@@ -351,7 +351,13 @@ export class ImageAnchors {
   ): void {
     const stage = this.mapCanvas.stageEl;
     if (!stage || !this.canvasItemEdits.canEditCanvasItems() || !this.mapCanvas.canvasImageEls.has(imageId)) return;
-    if (!findAnnotatedImage(this.map?.canvasItems ?? [], imageId)) return;
+    const image = findAnnotatedImage(this.map?.canvasItems ?? [], imageId);
+    if (!image) return;
+    // Say it before the crosshair and the note dialog, not after the note was typed: a full image takes no new anchor.
+    if (image.anchors.length >= ANCHOR_LIMIT) {
+      new Notice(t("ui.anchor_limit", ANCHOR_LIMIT));
+      return;
+    }
     this.cancelPlacing(false);
     this.placing = { imageId, x: 0.5, y: 0.5, done };
     this.bindPlacing(stage);

@@ -738,3 +738,67 @@ test('B10: keys in a field inside the card, during IME composition, or with focu
   }
   assert.deepEqual(rec.calls, []); assert.deepEqual(rec.ids, []);
 });
+
+// 2026-12-20: Remove selected asks nothing first; it shows the same Undo notice as Delete, counting folded subtopics too.
+const removePicked = async (h, keys) => {
+  setSelection(h.view, true, keys.map(key => h.ids[key]));
+  h.view.topicRemoval.removeSelectedNow();
+  await until(() => keys.every(key => !h.map().nodes.some(n => n.id === h.ids[key])));
+  for (let i = 0; i < 4; i++) await tick();
+};
+
+test('Remove selected: no confirmation; one step; the notice counts every card that left and Undo brings them all back', async () => {
+  const h = await harness();
+  const before = h.view.history.past.length;
+  await removePicked(h, ['leaf', 'branch']);
+  assert.equal(modalNames(h).length, 0, 'no confirmation');
+  assert.equal(h.map().nodes.some(n => n.id === h.ids.kid), false, 'the subtopic under a picked card left too');
+  assert.equal(h.view.history.past.length, before + 1, 'one history step');
+  assert.ok(unassignedHas(h, 'Kid'), 'its note is in Unassigned');
+  const notice = h.Notice.all.at(-1);
+  assert.equal(String(notice.message), 'Removed 3 cards (Leaf, Branch). Undo to bring them back.');
+  assert.deepEqual(notice.actions.map(b => b.text), ['Undo'], 'one step: Undo, not Undo all');
+  notice.actions[0].click();
+  await until(() => ['leaf', 'branch', 'kid'].every(key => h.map().nodes.some(n => n.id === h.ids[key])));
+  await tick(); await tick();
+  assert.equal(h.view.history.past.length, before);
+  assert.equal(h.map().nodes.find(n => n.id === h.ids.kid).parentId, h.ids.branch, 'the subtopic is back under its card');
+  const { translate } = load('i18n.ts');
+  assert.equal(translate('zh-TW', 'ui.removed_0_cards_1_undo_available', '3', 'Leaf、Branch'), '已移除 3 張卡片（Leaf、Branch），可復原');
+});
+
+test('Remove selected: one card leaves with the one-card notice', async () => {
+  const h = await harness();
+  await removePicked(h, ['leaf']);
+  assert.equal(String(h.Notice.all.at(-1).message), 'Removed "Leaf". Undo to bring it back.');
+});
+
+test('Remove selected after Delete joins its notice: the cards add up and Undo all takes both steps back', async () => {
+  const h = await harness();
+  const before = h.view.history.past.length;
+  setSelection(h.view, false, []);
+  send(h, 'leaf', 'Delete');
+  await until(() => !h.map().nodes.some(n => n.id === h.ids.leaf)); await tick(); await tick();
+  await removePicked(h, ['branch']);
+  const merged = h.Notice.all.at(-1);
+  assert.equal(String(merged.message), 'Removed 3 cards (Leaf, Branch). Undo to bring them back.');
+  assert.deepEqual(merged.actions.map(b => b.text), ['Undo all']);
+  merged.actions[0].click();
+  await until(() => ['leaf', 'branch', 'kid'].every(key => h.map().nodes.some(n => n.id === h.ids[key])));
+  await tick(); await tick();
+  assert.equal(h.view.history.past.length, before, 'both steps undone');
+});
+
+test('Undo on a removal notice after the map changed says why and undoes nothing', async () => {
+  const h = await harness();
+  await removePicked(h, ['leaf', 'branch']);
+  const notice = h.Notice.all.at(-1);
+  await h.plugin.mutate(() => h.view.mapWrite.mapChange(map => { map.title = 'Renamed'; }));
+  const steps = h.view.history.past.length, count = h.Notice.all.length;
+  notice.actions[0].click();
+  for (let i = 0; i < 4; i++) await tick();
+  assert.equal(h.view.history.past.length, steps, 'nothing undone');
+  assert.equal(h.map().nodes.some(n => n.id === h.ids.leaf), false);
+  assert.equal(h.Notice.all.length, count + 1);
+  assert.equal(String(h.Notice.all.at(-1).message), "The map changed after this removal, so it can't be undone from here. Press Cmd/Ctrl+Z to step back.");
+});

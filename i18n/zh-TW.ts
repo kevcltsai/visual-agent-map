@@ -1040,6 +1040,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_one_topic": "研究 1 個議題",
   "ui.delete_selected": "刪除所選",
   "ui.remove_selected_topics": "刪除選取的議題",
+  "ui.remove_selected_ai_writing_0": "「{0}」正在研究，完成後才能刪",
   "ui.selected_branches_leave_the_map_their_notes_move_to_unassign":
     "選取的分支會從圖中移除，筆記移到 Unassigned，可復原。",
   "ui.confirm_removal": "確認移除",
@@ -3858,5 +3859,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_templates_add": "新增範本",
   "ui.plain_templates_delete": "刪除",
   "ui.plain_templates_edit_list": "編輯範本",
-  "ui.plain_templates_done": "完成"
+  "ui.plain_templates_done": "完成",
+  "ui.removal_undo_after_change": "這次移除之後圖又改過，無法從這裡復原。可按 Cmd／Ctrl+Z 一步步退回。"
 };

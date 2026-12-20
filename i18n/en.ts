@@ -1111,6 +1111,7 @@ export const en = {
   "ui.research_one_topic": "Research 1 topic",
   "ui.delete_selected": "Delete selected",
   "ui.remove_selected_topics": "Remove selected topics",
+  "ui.remove_selected_ai_writing_0": '"{0}" is being researched; remove it when that finishes',
   "ui.selected_branches_leave_the_map_their_notes_move_to_unassign":
     "Selected branches leave the map; their notes move to Unassigned and can be restored.",
   "ui.confirm_removal": "Confirm removal",
@@ -4140,7 +4141,9 @@ export const en = {
   "ui.plain_templates_add": "New template",
   "ui.plain_templates_delete": "Delete",
   "ui.plain_templates_edit_list": "Edit templates",
-  "ui.plain_templates_done": "Done"
+  "ui.plain_templates_done": "Done",
+  "ui.removal_undo_after_change":
+    "The map changed after this removal, so it can't be undone from here. Press Cmd/Ctrl+Z to step back."
 } as const;
 
 export type TranslationKey = keyof typeof en;

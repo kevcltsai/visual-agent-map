@@ -4711,7 +4711,10 @@ export class VisualAgentMapView extends ItemView {
       canvasNodes: () => this.keyboardNav.canvasNodes(),
       relationsEnabled: () => this.cardContext.relationsEnabled(),
       plainTabBar: () => this.treeProof.plainBar,
-      treeProofMenu: () => this.treeProofMenu
+      treeProofMenu: () => this.treeProofMenu,
+      zoom: () => this.map?.viewport.zoom ?? 1,
+      moveTree: (rootId, delta, zones) =>
+        this.mapQueue.enqueue(() => this.topicMove.moveTreeByGrip(rootId, delta, zones, this.edgeLayer.treeAxis()))
     }));
   }
   private cardDragLinesState?: CardDragLines;

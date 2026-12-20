@@ -28,6 +28,8 @@ import { type Note } from "../../repository";
 import { type AiLockReason } from "../../core/ai-lock";
 import { t } from "../../i18n";
 import { bySiblingAxis } from "./presentation-order";
+import { treeOrderAfterDrop, withTreeOrder } from "./tree-order";
+import type { Zone } from "./tree-zones";
 import { sideFromOffset } from "../../layouts/balanced";
 import { TopicTreeModal } from "../../ui/modals/topic-tree-modal";
 import { type OutlineMove } from "../../ui/outline-view";
@@ -386,6 +388,25 @@ export class TopicMove {
     } finally {
       this.mapCanvas.focusNodeId = null;
     }
+  }
+  /**
+   * Drags a whole tree by its grip: the tree takes the place among the trees it was dropped at. Only the order of the trees
+   * changes (the layout stacks them in that order), so the whole map is laid out again in the same, single undo step and
+   * "arrange map" later keeps the order. Nothing is written when the order stays.
+   */
+  async moveTreeByGrip(rootId: string, delta: number, zones: readonly Zone[], axis: "x" | "y"): Promise<void> {
+    const map = this.map;
+    if (!map || map.aim || this.host.offTab([rootId])) return;
+    const current = map.nodes
+      .filter(node => !node.parentId && zones.some(zone => zone.rootId === node.id))
+      .map(node => node.id);
+    const order = treeOrderAfterDrop(zones, current, { rootId, delta }, axis);
+    if (withTreeOrder(map.nodes, order) === map.nodes) return;
+    if (!this.runAvailability.mergeUnlocked(map.nodes.map(node => node.id))) return;
+    await this.mapWrite.mapChange(change => {
+      change.nodes = withTreeOrder(change.nodes, order);
+      this.mapLayout.arrangeAll(change);
+    });
   }
   chooseSelectedParent(copyNodes: boolean): void {
     if (!this.map) return;

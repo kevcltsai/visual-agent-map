@@ -4013,6 +4013,7 @@ export const en = {
   "ui.tree_proof_skip_gone_0": "{0} group(s) whose cards were deleted",
   "ui.tree_proof_skip_too_long_0": "{0} group(s) too long to proofread at once",
   "ui.tree_proof_skip_failed_0": "{0} group(s) could not be proofread",
+  "ui.tree_grip_label": "Drag to move this whole tree up or down",
   "ui.research_all_again": "Re-research all",
   "ui.research_all_again_pick_title": "Re-research all: which trees",
   "ui.research_all_outline": "Detailed summary",

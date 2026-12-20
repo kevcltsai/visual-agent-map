@@ -1639,3 +1639,134 @@ test('ebook export: an unreadable picture counts as failed only when its card is
   assert.equal(await failedFor(['Pics/cover-b.png'], { b: {} }, 'map'), 1, 'the mind-map share holds every card');
   assert.equal(await failedFor(['Pics/cover-b.png'], {}, 'ebook'), 1, 'nothing left out: counted as before');
 });
+
+// Web pictures in the notes are downloaded at export time and carried in the file (it reads offline); see share-web-images.ts.
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4];
+const JPEG = [0xff, 0xd8, 0xff, 0xe0, 5, 6];
+const bytesOf = list => new Uint8Array(list).buffer;
+const webHarness = ({ html, fetch, timeoutMs }) => {
+  const harness = matchMapHarness({ files: [], notes: { a: 'Body' } });
+  const fetched = [];
+  harness.exporter.config.fetchWebImage = async url => { fetched.push(url); return fetch(url); };
+  if (timeoutMs) harness.exporter.config.webImageTimeoutMs = timeoutMs;
+  harness.exporter.renderOne = async () => ({ html, diagrams: [], diagramsUnsourced: 0, localRefs: 0, attachments: [], files: [], mermaidUndrawn: 0, mermaidBlocked: 0 });
+  // The sandbox has no canvas: the stand-in encoder keeps the bytes and the type the bytes named.
+  harness.exporter.encodeWebImage = async (bytes, mime) => `data:${mime};base64,${Buffer.from(bytes).toString('base64')}`;
+  const prepare = async (current = ticket()) => {
+    await harness.exporter.ensureRendered(current, () => {});
+    await harness.exporter.ensureImages(current, () => {});
+  };
+  return { ...harness, fetched, prepare };
+};
+
+test('share exporter web pictures: raster pictures are carried in the file; SVG, HTML, a lying Content-Type, failures and oversized pictures stay links and are counted as links', async () => {
+  const { WEB_IMAGE_MAX_BYTES } = load('experiences/sharing/share-web-images.ts');
+  const html = [
+    '<p>Intro</p>',
+    '<img src="https://a.example/one.png?x=1&amp;y=2" alt="one" srcset="https://a.example/one-2x.png 2x">',
+    '<img alt="two" src="https://a.example/two.jpg">',
+    '<img src="https://a.example/three.svg">',
+    '<img src="https://a.example/page.png">',
+    '<img src="https://a.example/broken.png">',
+    '<img src="https://a.example/huge.png">',
+    '<img src="https://a.example/one.png?x=1&amp;y=2">'
+  ].join('');
+  const huge = new Uint8Array(WEB_IMAGE_MAX_BYTES + 1); huge.set(PNG);
+  const answers = {
+    'https://a.example/one.png?x=1&y=2': bytesOf(PNG),
+    'https://a.example/two.jpg': bytesOf(JPEG),
+    'https://a.example/three.svg': new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>').buffer,
+    // Served as image/png, but the bytes are a web page.
+    'https://a.example/page.png': new TextEncoder().encode('<!doctype html><script>x</script>').buffer,
+    'https://a.example/huge.png': huge.buffer
+  };
+  const harness = webHarness({ html, fetch: async url => { if (!(url in answers)) throw new Error('404'); return answers[url]; } });
+  await harness.prepare();
+  assert.deepEqual(harness.fetched.sort(), Object.keys(answers).concat('https://a.example/broken.png').sort(), 'each distinct picture is asked for once, with its real address');
+  for (const layout of ['map', 'ebook']) {
+    const result = harness.exporter.assemble({ includeDetail: true, includeImages: true, layout });
+    assert.deepEqual(plain(result.leakCategories), [], layout);
+    const node = result.payload.nodes.find(item => item.id === 'a');
+    const detail = node.detailHtml;
+    assert.equal((detail.match(/src="vam-asset:web-\d+"/g) ?? []).length, 3, `${layout}: two pictures, one of them shown twice`);
+    assert.equal(detail.includes('one.png'), false, `${layout}: the carried picture keeps no web address (srcset included)`);
+    assert.equal(detail.includes('two.jpg'), false);
+    for (const kept of ['three.svg', 'page.png', 'broken.png', 'huge.png']) assert.ok(detail.includes(`src="https://a.example/${kept}"`), `${layout}: ${kept} stays a link`);
+    const web = Object.entries(plain(result.payload.assets)).filter(([name]) => name.startsWith('web-'));
+    assert.equal(web.length, 2);
+    assert.deepEqual(web.map(([, data]) => data.split(';')[0]).sort(), ['data:image/jpeg', 'data:image/png']);
+    assert.equal(result.counts.webImages, 4, `${layout}: only the pictures left as links are counted as links`);
+    assert.equal(result.counts.images, 2, layout);
+    assert.ok(result.html.includes('data:image/png;base64,'), `${layout}: the finished file carries the bytes`);
+  }
+  const noImages = harness.exporter.assemble({ includeDetail: true, includeImages: false });
+  assert.equal(noImages.payload.nodes.find(item => item.id === 'a').detailHtml.includes('vam-asset:web-'), false, 'images off: nothing is carried');
+  assert.equal(noImages.counts.webImages, 6);
+  await harness.prepare();
+  assert.equal(harness.fetched.length, 6, 'a second build does not download again');
+});
+
+test('share exporter web pictures: at most three download at a time, a slow one gives up and stays a link, and the total has a limit', async () => {
+  const { WEB_IMAGE_MAX_BYTES, WEB_IMAGES_MAX_TOTAL_BYTES } = load('experiences/sharing/share-web-images.ts');
+  const urls = Array.from({ length: 7 }, (_, i) => `https://b.example/p${i}.png`);
+  let open = 0, most = 0;
+  const harness = webHarness({
+    html: urls.map(url => `<img src="${url}">`).join(''),
+    timeoutMs: 30,
+    fetch: async url => {
+      most = Math.max(most, ++open);
+      try {
+        if (url.endsWith('p0.png')) { await new Promise(resolve => setTimeout(resolve, 200)); return bytesOf(PNG); }
+        await new Promise(resolve => setTimeout(resolve, 2));
+        return bytesOf(PNG);
+      } finally { open--; }
+    }
+  });
+  await harness.prepare();
+  assert.equal(most, 3);
+  const result = harness.exporter.assemble({ includeDetail: true, includeImages: true });
+  assert.ok(result.payload.nodes[0].detailHtml.includes('src="https://b.example/p0.png"'), 'the slow picture stays a link');
+  assert.equal(result.counts.webImages, 1);
+  assert.equal(Object.keys(plain(result.payload.assets)).length, 6);
+
+  // Pictures at the size limit: the total holds this many, the next one stays a link.
+  const fits = Math.floor(WEB_IMAGES_MAX_TOTAL_BYTES / WEB_IMAGE_MAX_BYTES);
+  const big = new Uint8Array(WEB_IMAGE_MAX_BYTES); big.set(PNG);
+  const many = Array.from({ length: fits + 1 }, (_, i) => `https://d.example/p${i}.png`);
+  const capped = webHarness({ html: many.map(url => `<img src="${url}">`).join(''), fetch: async () => big.buffer });
+  capped.exporter.encodeWebImage = async () => 'data:image/png;base64,AAAA';
+  await capped.prepare();
+  const cappedResult = capped.exporter.assemble({ includeDetail: true, includeImages: true });
+  assert.equal(cappedResult.counts.images, fits, 'the last picture would pass the total limit');
+  assert.equal(cappedResult.counts.webImages, 1);
+});
+
+test('share exporter web pictures: a cancelled build stops waiting for downloads and starts no more', async () => {
+  const urls = Array.from({ length: 6 }, (_, i) => `https://c.example/p${i}.png`);
+  const abort = new AbortController();
+  let live = true;
+  const harness = webHarness({ html: urls.map(url => `<img src="${url}">`).join(''), fetch: () => new Promise(() => {}) });
+  await harness.exporter.ensureRendered(ticket(), () => {});
+  const done = harness.exporter.ensureImages({ generation: 1, signal: abort.signal, isCurrent: () => live }, () => {});
+  await new Promise(resolve => setTimeout(resolve, 5));
+  live = false;
+  abort.abort();
+  await assert.rejects(done, { name: 'StaleBuildError' });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(harness.fetched.length, 3, 'only the first three were asked for');
+  assert.equal(harness.exporter.webImages.size, 0, 'nothing is stored');
+});
+
+test('share web pictures: the picture type comes from the bytes, never from the address or the server', () => {
+  const { sniffRasterMime, embedWebImages, webImageSources } = load('experiences/sharing/share-web-images.ts');
+  const ascii = text => new TextEncoder().encode(text).buffer;
+  assert.equal(sniffRasterMime(bytesOf(PNG)), 'image/png');
+  assert.equal(sniffRasterMime(bytesOf(JPEG)), 'image/jpeg');
+  assert.equal(sniffRasterMime(ascii('GIF89a....')), 'image/gif');
+  assert.equal(sniffRasterMime(ascii('RIFF\0\0\0\0WEBPVP8 ')), 'image/webp');
+  for (const other of ['<svg/>', '<?xml version="1.0"?><svg/>', '<!doctype html>', 'RIFF\0\0\0\0WAVE', '', 'BM....']) assert.equal(sniffRasterMime(ascii(other)), null, JSON.stringify(other));
+  const html = '<a href="https://x.example/p.png"><img src="https://x.example/p.png"></a><img data-src="https://x.example/p.png" src="https://x.example/q.png">';
+  assert.deepEqual(plain(webImageSources(html)), ['https://x.example/p.png', 'https://x.example/q.png']);
+  assert.equal(embedWebImages(html, new Map([['https://x.example/p.png', 'web-1']])), '<a href="https://x.example/p.png"><img src="vam-asset:web-1"></a><img data-src="https://x.example/p.png" src="https://x.example/q.png">', 'the link around it and other pictures stay');
+  assert.equal(embedWebImages(html, new Map()), html);
+});

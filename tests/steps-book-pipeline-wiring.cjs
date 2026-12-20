@@ -130,6 +130,7 @@ function authorView(behaviour) {
   const calls = [];
   const view = {
     map: { nodes: [{ id: 'n1', path: 'N1.md' }] }, bookBar: { bookAuthoring: new Map() },
+    plugin: { repo: { knowledgeRefIO: () => ({}) }, logs: { appendLog() {} } },
     researchRun: { researchCard: async (...args) => { calls.push(args); return behaviour(...args); } }
   };
   const input = (over = {}) => ({

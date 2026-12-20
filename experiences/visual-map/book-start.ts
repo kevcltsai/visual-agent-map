@@ -343,18 +343,12 @@ export class BookStart {
     try {
       // The research cards this chapter points at (cross-map references) are read now, from the originals: their latest text, nothing stored.
       const linked = this.map
-        ? await chapterReferenceSources(
-            this.map,
-            node.id,
-            this.plugin.repo.knowledgeRefIO(),
-            "Research cards linked to this chapter"
-          ).catch(() => ({ group: null, cut: 0 }))
+        ? await chapterReferenceSources(this.map, node.id, this.plugin.repo.knowledgeRefIO(), "chapter-refs").catch(
+            () => ({ group: null, cut: 0 })
+          )
         : { group: null, cut: 0 };
       if (linked.cut)
-        this.plugin.logs.appendLog(
-          "warn",
-          `Book chapter ${node.id}: ${linked.cut} linked research card(s) not sent (too many or too long)`
-        );
+        this.plugin.logs.appendLog("warn", `Book chapter ${node.id}: ${linked.cut} linked cards not sent`);
       await this.researchRun.researchCard(node, {
         // A chapter is written from its requirements and the research cards linked to it: no map sources, no research plan.
         choices: { ...choices, referenceGroups: linked.group ? [linked.group] : [] },

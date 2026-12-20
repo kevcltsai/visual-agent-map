@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import vm from 'node:vm';
-import { canonicalVault, restorePreviousInstall, prepareTestVault, updateCurrentTestVault, verifyTestVault, sameRepoCleanCandidate, assertContainsOriginMain, root, main, sourceFingerprint, assertSourceUnchanged, prepareObsidianProfile, ensureSessionProfile, selectObsidianRuntime, sessionVault, sessionVaultPrefix, ownerVaultPath, focusAction, whichInstalled, runHarnessCli, greenInstallRun, prepareSessionCandidate, verificationSatisfies, assertSessionOwner, withSessionLock, sessionDisableExpression, reloadSessionVault, reloadPluginExpression, reloadRunningPlugin, reloadOwnerObsidian, ownerBusyViaCli, vaultOpenInObsidian, ensureTestApp, testAppBundleId, launchArgs } from '../scripts/test-harness.mjs';
+import { canonicalVault, restorePreviousInstall, prepareTestVault, updateCurrentTestVault, verifyTestVault, sameRepoCleanCandidate, assertContainsOriginMain, root, main, sourceFingerprint, assertSourceUnchanged, prepareObsidianProfile, ensureSessionProfile, selectObsidianRuntime, sessionVault, sessionVaultPrefix, ownerVaultPath, focusAction, whichInstalled, runHarnessCli, greenInstallRun, prepareSessionCandidate, assertBuildMatchesManifest, verificationSatisfies, assertSessionOwner, withSessionLock, sessionDisableExpression, reloadSessionVault, reloadPluginExpression, reloadRunningPlugin, reloadOwnerObsidian, ownerBusyViaCli, vaultOpenInObsidian, ensureTestApp, testAppBundleId, launchArgs } from '../scripts/test-harness.mjs';
 import { fetchDepsTable, refreshDepsTable } from '../scripts/test-affected.mjs';
 import { typecheckArgs } from '../scripts/build-product.mjs';
 import { viewerCacheEnabled, viewerInputs, viewerCacheKey, viewerCacheHit, readViewerCache, saveViewerCache } from '../scripts/viewer-cache.mjs';
@@ -815,7 +815,7 @@ test('session preparation selects exactly one verification policy, preserves ful
     ['affected', green, { VAM_CLEAN_BUILD: '1' }, 'local-affected', ['run build', 'run test:affected']],
     ['affected', green, { CI: 'true' }, 'local-affected', ['run build', 'run test:affected']],
     ['preview', green, {}, 'preview-unverified', ['run build']],
-    ['owner', green, {}, 'ci-full', ['lookup', '--test tests/test-vault.mjs']],
+    ['owner', green, {}, 'ci-full', ['lookup', 'run build', '--test tests/test-vault.mjs']],
     ['owner', null, {}, 'preview-unverified', ['lookup', 'run build']],
     ['full', green, {}, 'local-full', ['run build', 'run test:unit', 'run test:integration']]
   ]) {
@@ -1236,4 +1236,14 @@ test('an unreachable CLI fails the owner reload at once instead of waiting for i
   assert.equal(slept, 0, 'no waiting');
   // Vault not open: success-style message path, no CLI call. AI busy: waits (covered by waitOwnerIdle tests).
   assert.deepEqual(reloadOwnerObsidian('/x/v', { isOpen: () => false, runCli: unreachable }), { open: false });
+});
+
+test('an owner install refuses a main.js built for another manifest version', () => {
+  const files = (banner) => ({ 'manifest.json': JSON.stringify({ version: '0.39.0' }), 'main.js': `/*! ${banner} — AGPL-3.0-only. */\n` });
+  const check = (banner) => () => assertBuildMatchesManifest('/x', f => files(banner)[f]);
+  assert.doesNotThrow(check('Visual Agent Map release 0.39.0'));
+  assert.doesNotThrow(check('UNRELEASED CANDIDATE 0.39.0'));
+  assert.throws(check('Visual Agent Map release 0.38.0'), /not built from manifest version 0\.39\.0/);
+  assert.throws(check('UNRELEASED CANDIDATE 0.39.01'), /not built/);
+  assert.throws(check('Visual Agent Map release 0x39x0'), /not built/);
 });

@@ -57,7 +57,7 @@ test('withinLevels keeps only the asked levels below the root, whatever the mode
   assert.deepEqual(withinLevels(items, 'full').map(i => i.title), ['A', 'A1', 'A1a', 'B', 'B1']);
 });
 
-test('map chat: expand reads `levels` (missing or not a whole number = not named; -1 = whole branch; capped at 5); other actions ignore it', () => {
+test('map chat: expand reads `levels` (missing or not a whole number = not named; -1 = whole branch; more than 5 = whole branch); other actions ignore it', () => {
   const outline = [
     { id: 'r', title: 'Root', summary: '', parentId: null, depth: 0 },
     { id: 'a', title: 'A', summary: '', parentId: 'r', depth: 1 }
@@ -66,7 +66,7 @@ test('map chat: expand reads `levels` (missing or not a whole number = not named
   const run = fields => JSON.parse(JSON.stringify(parseMapChat(JSON.stringify({ reply: 'ok', actions: [{ kind: 'run_map_action', imagesOff: false, nodeIds: ['a'], ...fields }] }), context))).actions[0];
   assert.equal(run({ action: 'expand', levels: 2 }).levels, 2);
   assert.equal(run({ action: 'expand', levels: -1 }).levels, -1);
-  assert.equal(run({ action: 'expand', levels: 40 }).levels, 5);
+  assert.equal(run({ action: 'expand', levels: 40 }).levels, -1, 'more than five levels reads as the whole branch');
   assert.equal('levels' in run({ action: 'expand' }), false);
   assert.equal('levels' in run({ action: 'expand', levels: 0 }), false);
   assert.equal('levels' in run({ action: 'expand', levels: '2' }), false, 'a string is not a number of levels, and the action is kept');

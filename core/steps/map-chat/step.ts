@@ -983,7 +983,7 @@ export function parseMapChat(
             nodeIds,
             title,
             direction: text("direction", false),
-            ...(levels ? { levels: Math.max(-1, Math.min(levels, 5)) } : {}),
+            ...(levels ? { levels: levels > 5 ? -1 : Math.max(-1, levels) } : {}),
             mode,
             images: research && flag("images") && !flag("imagesOff"),
             // Only a boolean `true` counts: a missing field (an older reply) or a string "true" is false.

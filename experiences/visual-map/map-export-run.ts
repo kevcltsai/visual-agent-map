@@ -71,6 +71,7 @@ export interface MapExportPorts extends ExportSceneSource {
   notice(text: string): void;
 }
 
+class CoverRefuse extends Error {}
 const boxOf = (card: HTMLElement, layoutHeight?: number): { x: number; y: number; width: number; height: number } => ({
   x: card.offsetLeft,
   y: card.offsetTop,
@@ -157,110 +158,137 @@ export async function collectExportScene(
     bounds.maxX = Math.max(bounds.maxX, x + w);
     bounds.maxY = Math.max(bounds.maxY, y + h);
   };
-  for (const [id, card] of source.cards()) {
-    const node = map.nodes.find(item => item.id === id);
-    if (!node) continue;
-    const box = boxOf(card, source.layoutHeight?.(id));
-    grow(box.x, box.y, box.width, box.height);
-    const style = savedLook(card);
-    const titleEl = card.querySelector<HTMLElement>(".vam-card-title");
-    const title = (titleEl?.textContent ?? source.noteTitle(id) ?? "").trim();
-    const item: SceneCard = {
-      x: box.x,
-      y: box.y,
-      w: box.width,
-      h: box.height,
-      // An image root is a one-line title bar: a long title is cut with "…" instead of wrapping to a second line.
-      title: card.classList.contains("is-image-root")
-        ? oneLineTitle(title, box.width - 28)
-        : wrapText(title, box.width - 28),
-      fill: colorOf(style.backgroundColor),
-      stroke: colorOf(style.borderTopColor),
-      textColor: colorOf(titleEl ? computed(titleEl).color : undefined),
-      accent: card.dataset.topicColor ? colorOf(computed(card, "::before").backgroundColor) : undefined
-    };
-    // card-height: only a fixed-height card that cuts its content says so, so a map without heights exports unchanged.
-    if (node.height && card.classList.contains("is-clipped")) item.clipped = true;
-    // topic-cover-position: under or beside the picture the title is not below the cover, so it goes where the card
-    // draws it (and wraps at its own width). A top cover leaves the scene as it was.
-    const placedTitle = ["has-cover-bottom", "has-cover-left", "has-cover-right"].some(cls =>
-      card.classList.contains(cls)
-    );
-    if (placedTitle && titleEl && titleEl.offsetWidth > 0) {
-      item.titleAt = { x: box.x + titleEl.offsetLeft, y: box.y + titleEl.offsetTop };
-      item.title = wrapText(title, titleEl.offsetWidth);
-    }
-    // The summary the card shows (at most its clamp of lines) is drawn where the screen puts it.
-    const summaryEl = card.querySelector<HTMLElement>(".vam-card-summary");
-    const summaryText = (
-      summaryEl?.querySelector<HTMLElement>(".vam-card-preview-text") ?? summaryEl
-    )?.textContent?.trim();
-    if (summaryEl && summaryText && summaryEl.offsetWidth > 0) {
-      const summaryStyle = computed(summaryEl);
-      const clamp = parseInt(summaryStyle.getPropertyValue("-webkit-line-clamp"), 10);
-      const size = parseFloat(summaryStyle.fontSize);
-      const lines = wrapText(summaryText, summaryEl.offsetWidth);
-      item.summary = {
-        lines: Number.isFinite(clamp) && clamp > 0 ? lines.slice(0, clamp) : lines,
-        x: box.x + summaryEl.offsetLeft,
-        y: box.y + summaryEl.offsetTop,
-        size: Number.isFinite(size) && size > 0 ? Math.round((size * 13) / 15) : undefined,
-        textColor: colorOf(summaryStyle.color)
+  // The zoom tier is a view-only state, but it moves things: in the overview a card's title is laid over the card (absolute), so the summary below it is read at the card's top and the export drew it on the title. The export is always the normal-zoom card: the tier classes come off while the cards are measured (no await in between) and go back at once.
+  const tierEl = source.styleRoot();
+  const tierOn = ["is-zoom-overview", "is-zoom-detail"].filter(name => tierEl.classList.contains(name));
+  if (tierOn.length) for (const name of tierOn) tierEl.classList.remove(name);
+  const covers: Array<() => Promise<boolean>> = [];
+  try {
+    for (const [id, card] of source.cards()) {
+      const node = map.nodes.find(item => item.id === id);
+      if (!node) continue;
+      const box = boxOf(card, source.layoutHeight?.(id));
+      grow(box.x, box.y, box.width, box.height);
+      const style = savedLook(card);
+      const titleEl = card.querySelector<HTMLElement>(".vam-card-title");
+      const title = (titleEl?.textContent ?? source.noteTitle(id) ?? "").trim();
+      const item: SceneCard = {
+        x: box.x,
+        y: box.y,
+        w: box.width,
+        h: box.height,
+        // An image root is a one-line title bar: a long title is cut with "…" instead of wrapping to a second line.
+        title: card.classList.contains("is-image-root")
+          ? oneLineTitle(title, box.width - 28)
+          : wrapText(title, box.width - 28),
+        fill: colorOf(style.backgroundColor),
+        stroke: colorOf(style.borderTopColor),
+        textColor: colorOf(titleEl ? computed(titleEl).color : undefined),
+        accent: card.dataset.topicColor ? colorOf(computed(card, "::before").backgroundColor) : undefined
       };
-      if (item.summary.lines.length < lines.length) item.summary.lines[item.summary.lines.length - 1] += "…";
-    }
-    // card-style: only a styled card carries these, so an unstyled map's scene is unchanged.
-    if (card.dataset.topicStyleSize) {
-      const size = parseFloat(titleEl ? computed(titleEl).fontSize : "");
-      // The screen's small / large title relative to the 13 px export default (medium is 15 px on screen).
-      if (Number.isFinite(size) && size > 0) item.titleSize = Math.round((size * 13) / 15);
-    }
-    if (card.dataset.topicStyleBold) item.titleWeight = 800;
-    if (card.dataset.topicStyleBorder) {
-      const width = parseFloat(style.borderTopWidth);
-      if (Number.isFinite(width) && width > 0) item.strokeWidth = width;
-    }
-    const frame = card.querySelector<HTMLElement>(".vam-card-cover");
-    const coverInfo = frame ? source.coverOf(node.path) : null;
-    if (frame && coverInfo) {
-      const href = await imageHref(coverInfo.path);
-      if (!isCurrent()) return null;
-      if (href === false) return { refuse: "embedded" };
-      // Only a sized cover has the region's own shape; the lazy 96 px placeholder would stretch the region, so it
-      // exports the whole picture proportionally (meet) instead.
-      const win =
-        coverInfo.frame && frame.classList.contains("is-sized")
-          ? frame.querySelector<HTMLElement>(".vam-card-cover-window")
+      // card-height: only a fixed-height card that cuts its content says so, so a map without heights exports unchanged.
+      if (node.height && card.classList.contains("is-clipped")) item.clipped = true;
+      // topic-cover-position: under or beside the picture the title is not below the cover, so it goes where the card
+      // draws it (and wraps at its own width). A top cover leaves the scene as it was.
+      const placedTitle = ["has-cover-bottom", "has-cover-left", "has-cover-right"].some(cls =>
+        card.classList.contains(cls)
+      );
+      if (placedTitle && titleEl && titleEl.offsetWidth > 0) {
+        item.titleAt = { x: box.x + titleEl.offsetLeft, y: box.y + titleEl.offsetTop };
+        item.title = wrapText(title, titleEl.offsetWidth);
+      }
+      // The summary the card shows (at most its clamp of lines) is drawn where the screen puts it.
+      const summaryEl = card.querySelector<HTMLElement>(".vam-card-summary");
+      const summaryText = (
+        summaryEl?.querySelector<HTMLElement>(".vam-card-preview-text") ?? summaryEl
+      )?.textContent?.trim();
+      if (summaryEl && summaryText && summaryEl.offsetWidth > 0) {
+        const summaryStyle = computed(summaryEl);
+        const clamp = parseInt(summaryStyle.getPropertyValue("-webkit-line-clamp"), 10);
+        const size = parseFloat(summaryStyle.fontSize);
+        const lines = wrapText(summaryText, summaryEl.offsetWidth);
+        item.summary = {
+          lines: Number.isFinite(clamp) && clamp > 0 ? lines.slice(0, clamp) : lines,
+          x: box.x + summaryEl.offsetLeft,
+          y: box.y + summaryEl.offsetTop,
+          size: Number.isFinite(size) && size > 0 ? Math.round((size * 13) / 15) : undefined,
+          textColor: colorOf(summaryStyle.color)
+        };
+        if (item.summary.lines.length < lines.length) item.summary.lines[item.summary.lines.length - 1] += "…";
+      }
+      // card-style: only a styled card carries these, so an unstyled map's scene is unchanged.
+      if (card.dataset.topicStyleSize) {
+        const size = parseFloat(titleEl ? computed(titleEl).fontSize : "");
+        // The screen's small / large title relative to the 13 px export default (medium is 15 px on screen).
+        if (Number.isFinite(size) && size > 0) item.titleSize = Math.round((size * 13) / 15);
+      }
+      if (card.dataset.topicStyleBold) item.titleWeight = 800;
+      if (card.dataset.topicStyleBorder) {
+        const width = parseFloat(style.borderTopWidth);
+        if (Number.isFinite(width) && width > 0) item.strokeWidth = width;
+      }
+      const frame = card.querySelector<HTMLElement>(".vam-card-cover");
+      const coverInfo = frame ? source.coverOf(node.path) : null;
+      if (frame && coverInfo) {
+        // Everything the cover needs from the DOM is read now (tier classes off); the picture is fetched afterwards.
+        const geo = {
+          frameLeft: frame.offsetLeft,
+          frameTop: frame.offsetTop,
+          frameW: frame.offsetWidth,
+          frameH: frame.offsetHeight,
+          sized: frame.classList.contains("is-sized")
+        };
+        const sizedWin =
+          coverInfo.frame && geo.sized ? frame.querySelector<HTMLElement>(".vam-card-cover-window") : null;
+        const winGeo = sizedWin
+          ? { w: sizedWin.offsetWidth, h: sizedWin.offsetHeight, left: sizedWin.offsetLeft, top: sizedWin.offsetTop }
           : null;
-      if (href && coverInfo.frame && win && win.offsetWidth > 0 && win.offsetHeight > 0) {
-        // A masked cover: the whole picture is placed so the framed region fills the window (at the window's own place
-        // in the cover, cover-layout.ts); the export clips to the window, and to the cover when a short card cuts it.
-        const mask = coverInfo.frame;
-        const winX = box.x + frame.offsetLeft + win.offsetLeft;
-        const winY = box.y + frame.offsetTop + win.offsetTop;
-        const w = win.offsetWidth / mask.w;
-        const h = win.offsetHeight / mask.h;
-        const shownHeight = Math.min(win.offsetHeight, Math.max(0, frame.offsetHeight - win.offsetTop));
-        item.cover = {
-          x: winX - mask.x * w,
-          y: winY - mask.y * h,
-          w,
-          h,
-          href,
-          fit: "fill",
-          window: { x: winX, y: winY, w: win.offsetWidth, h: shownHeight || win.offsetHeight }
-        };
-      } else if (href)
-        item.cover = {
-          x: box.x + frame.offsetLeft,
-          y: box.y + frame.offsetTop,
-          w: frame.offsetWidth,
-          h: frame.offsetHeight,
-          href,
-          fit: "contain"
-        };
+        covers.push(async () => {
+          const href = await imageHref(coverInfo.path);
+          if (!isCurrent()) return false;
+          if (href === false) throw new CoverRefuse();
+          // Only a sized cover has the region's own shape; the lazy 96 px placeholder would stretch the region, so it
+          // exports the whole picture proportionally (meet) instead.
+          if (href && coverInfo.frame && winGeo && winGeo.w > 0 && winGeo.h > 0) {
+            // A masked cover: the whole picture is placed so the framed region fills the window (at the window's own place
+            // in the cover, cover-layout.ts); the export clips to the window, and to the cover when a short card cuts it.
+            const mask = coverInfo.frame;
+            const winX = box.x + geo.frameLeft + winGeo.left;
+            const winY = box.y + geo.frameTop + winGeo.top;
+            const w = winGeo.w / mask.w;
+            const h = winGeo.h / mask.h;
+            const shownHeight = Math.min(winGeo.h, Math.max(0, geo.frameH - winGeo.top));
+            item.cover = {
+              x: winX - mask.x * w,
+              y: winY - mask.y * h,
+              w,
+              h,
+              href,
+              fit: "fill",
+              window: { x: winX, y: winY, w: winGeo.w, h: shownHeight || winGeo.h }
+            };
+          } else if (href)
+            item.cover = {
+              x: box.x + geo.frameLeft,
+              y: box.y + geo.frameTop,
+              w: geo.frameW,
+              h: geo.frameH,
+              href,
+              fit: "contain"
+            };
+          return true;
+        });
+      }
+      cards.push(item);
     }
-    cards.push(item);
+  } finally {
+    if (tierOn.length) for (const name of tierOn) tierEl.classList.add(name);
+  }
+  try {
+    for (const read of covers) if (!(await read())) return null;
+  } catch (error) {
+    if (error instanceof CoverRefuse) return { refuse: "embedded" };
+    throw error;
   }
   // Text nodes as drawn (tree-text-node): plain text with no box, wrapped; the line to the parent is in edgesEl.
   for (const el of source.texts()) {

@@ -137,8 +137,8 @@ const PROTECTED = [
 
 /**
  * What Obsidian's link update would have done: links (wiki or markdown) to a renamed note, as written with its old path
- * or its bare old name, now point at the new one. Frontmatter, the references block and the Living Node region are
- * VAM's and already followed the rename, so they are left as they are.
+ * or its bare old name, now point at the new one. The references block, the Living Node region and the frontmatter's
+ * plain path lists are VAM's and already followed the rename, so they are left as they are; frontmatter wikilinks follow.
  */
 export function followRenamedLinks(content: string, pairs: readonly RenamePair[]): string {
   const keep: [number, number][] = [];
@@ -166,17 +166,25 @@ export function followRenamedLinks(content: string, pairs: readonly RenamePair[]
     }
     return target;
   };
-  return content
-    .replace(
-      /(!?\[\[)([^\]|#^\n]+)((?:[#^|][^\]\n]*)?\]\])/g,
-      (all, open: string, target: string, rest: string, at: number) =>
-        inside(at) ? all : `${open}${rename(target, false)}${rest}`
+  const wiki = /(!?\[\[)([^\]|#^\n]+)((?:[#^|][^\]\n]*)?\]\])/g;
+  const followed = content
+    .replace(wiki, (all, open: string, target: string, rest: string, at: number) =>
+      inside(at) ? all : `${open}${rename(target, false)}${rest}`
     )
     .replace(
       /(!?\[[^\]\n]*\]\(<?)([^)#>\n]+)((?:#[^)\n]*)?>?\))/g,
       (all, open: string, target: string, rest: string, at: number) =>
         inside(at) ? all : `${open}${rename(target, true)}${rest}`
     );
+  // The frontmatter was left alone above, but its wikilinks (`topic-cover: "[[...]]"`) are Obsidian's to update, not VAM's
+  // (P31): follow them here, last, so no offset above moved. VAM's own path lists there are plain paths.
+  const head = new RegExp(PROTECTED[0]).exec(followed);
+  if (!head || head.index !== 0) return followed;
+  const block = head[0].replace(
+    wiki,
+    (_all, open: string, target: string, rest: string) => `${open}${rename(target, false)}${rest}`
+  );
+  return block + followed.slice(head[0].length);
 }
 
 /**

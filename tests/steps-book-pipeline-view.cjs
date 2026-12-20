@@ -2032,7 +2032,7 @@ test('P4 headings: a planned card with 內容標題 shows them; written/checked 
   const rerunning = ui.bookCardView({ pipelineStage: 'planned', prompt }, false, false, false, undefined, true);
   assert.equal(rerunning.points, undefined);
   assert.equal(rerunning.summaryPrefix, ui.bookCardView({ pipelineStage: 'written', prompt }).summaryPrefix);
-  assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences', 'visual-map', 'card-body.ts'), 'utf8'), /bookCard\.points && this\.runAvailability\.hasBookPipeline\(\)/);
+  assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences', 'visual-map', 'card-body.ts'), 'utf8'), /bookCard\.points && this\.runAvailability\.hasBookPipelineFor\(node\.id\)/);
   const face_ts = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences', 'visual-map', 'card-book-face.ts'), 'utf8');
   assert.match(face_ts, /bookCardView\(\s*note \?\? \{\},\s*bookDone,\s*bookStale,\s*this\.chapterReview\.isResolved\(node\.id\),\s*bookPlace,\s*bookRerunning\s*\)/);
   assert.match(face_ts, /getBookPipelineProgress\(this\.path\)\?\.rerun\?\.nodeId === node\.id/);

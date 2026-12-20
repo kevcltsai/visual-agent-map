@@ -91,3 +91,11 @@ test('startTaskProgress takes the task model and every call site passes the mode
   started.end();
   assert.equal(store.get('task:merge:M.md'), undefined);
 });
+
+test('the research chip is a flex row whose stage text alone shrinks, so a narrow card keeps the step and the seconds (live check: 254px chip hid the stage)', () => {
+  assert.match(read('experiences/visual-map/card-run-face.ts'), /cls: "vam-status vam-status-running vam-research-chip"/);
+  const css = read('styles.css');
+  assert.match(css, /\.vam-research-chip \{ display: inline-flex;/);
+  assert.match(css, /\.vam-research-chip \.vam-research-step, \.vam-research-chip \.vam-research-elapsed \{ flex: none; \}/);
+  assert.match(css, /\.vam-research-chip \.vam-research-stage \{ flex: 0 1 auto; min-width: 0; \}/);
+});

@@ -1,3 +1,4 @@
+import { withoutBookTrees } from "../../core/book-tree";
 import { cardSummary } from "../../core/deep-summary";
 import { type MapSession } from "./session/map-session";
 import { type MapCanvas } from "./map-canvas";
@@ -262,11 +263,14 @@ export class ResearchPaint {
   }
   /** Researched topics. */
   private researchedCount(): number {
-    return (this.map?.nodes ?? []).filter(node => this.notes.get(node.id)?.status === "completed").length;
+    return withoutBookTrees(this.map?.nodes ?? []).filter(node => this.notes.get(node.id)?.status === "completed")
+      .length;
   }
   /** `plain`: how far 全部改寫 is, shown where research shows how many it runs; so is 深摘要. */
   renderResearchProgress(parent: HTMLElement, plain: { done: number; total: number } | null): void {
-    const nodes = this.map?.nodes ?? [];
+    const allNodes = this.map?.nodes ?? [];
+    // Book cards are not researched: the progress counts the research tree only.
+    const nodes = withoutBookTrees(allNodes);
     const done = this.researchedCount();
     const progress = parent.createDiv("vam-research-progress");
     progress.setAttr("role", "progressbar");
@@ -280,7 +284,7 @@ export class ResearchPaint {
     });
     const fill = progress.createDiv("vam-research-progress-track").createDiv("vam-research-progress-fill");
     fill.style.width = `${nodes.length ? (done / nodes.length) * 100 : 0}%`;
-    const running = nodes.filter(
+    const running = allNodes.filter(
       node => this.plugin.topicRuns.isBusy(node.path) || this.plugin.quickExpandPending?.has(node.path)
     ).length;
     if (running) progress.createSpan({ cls: "vam-status vam-status-running", text: t("ui.researching_0", running) });

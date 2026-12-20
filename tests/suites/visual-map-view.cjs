@@ -4968,7 +4968,7 @@ test('screen defects: the integration bar has its own bar look, and an overview 
   const bar = css.match(/\n\.vam-integration-progress \{([^}]*)\}/);
   assert.ok(bar, 'a base rule for the integration bar');
   for (const part of [/display: flex;/, /padding: 8px 14px;/, /border-left: 4px solid var\(--interactive-accent\);/, /background: var\(--background-secondary\);/]) assert.match(bar[1], part);
-  const title = css.match(/\.vam-node:has\(> \.vam-node-header > \.vam-node-stop\) > \.vam-card-title \{([^}]*)\}/);
+  const title = css.match(/\.vam-node\.has-run-stop > \.vam-card-title \{([^}]*)\}/);
   assert.ok(title, 'a card showing Stop moves its overview title down');
   assert.match(title[1], /top: calc\(\(var\(--vam-card-padding\) \+ 28px\)/); assert.match(title[1], /-webkit-line-clamp: 1;/);
   const view = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');

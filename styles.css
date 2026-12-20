@@ -1002,6 +1002,8 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 @media (prefers-reduced-motion: reduce) { .vam-map-chat.is-hero { animation: none; } .vam-map-chat-resizer::after { transition: none; } }
 .has-chat-hero .vam-empty { display: none; }
 .vam-empty.is-building, .vam-empty.is-waiting { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+/* A pending plan's dashed cards already show where the map will be: the line saying so would sit on top of them (B7). */
+.vam-stage.has-plan-ghosts ~ .vam-empty.is-waiting { display: none; }
 .vam-chat-skeleton { display: flex; gap: 12px; }
 .vam-chat-skeleton-card { width: 120px; height: 56px; border: 1px dashed var(--background-modifier-border); border-radius: var(--radius-m); }
 /* The user's turn is a right-aligned bubble; the AI's turn is plain text. Their names stay for screen readers only. */

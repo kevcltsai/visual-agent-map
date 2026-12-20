@@ -173,6 +173,8 @@ export class PlanPreview {
     const stage = this.host.stage();
     if (!stage) return;
     for (const old of Array.from(stage.querySelectorAll(".vam-plan-ghosts"))) old.remove();
+    // While dashed cards are drawn, the empty canvas's "the map will appear here" line steps aside (styles.css): it sat on them.
+    stage.removeClass("has-plan-ghosts");
     const preview = this.current;
     const map = this.host.session.map;
     if ((!preview?.cards?.length && !preview?.relations?.length) || preview.token !== this.host.planToken() || !map)
@@ -212,6 +214,7 @@ export class PlanPreview {
     );
     if (!layout.cards.length && !layout.relations.length) return;
     const layer = stage.createDiv("vam-plan-ghosts");
+    stage.addClass("has-plan-ghosts");
     layer.setAttr("aria-hidden", "true");
     // Each line is a dashed rule turned from one end to the other (plain boxes: nothing the edge layer reads).
     const rule = (edge: PlanGhostEdge, cls: string): void => {

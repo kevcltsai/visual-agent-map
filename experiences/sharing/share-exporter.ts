@@ -107,6 +107,8 @@ export interface ShareSource {
   mapPath: string;
   /** Set when one tree of a map with several was picked (share-trees.ts): whether it is a book, and which kind. Decides over the map's own book state. */
   tree?: { book: false } | { book: true; kind: BookKind };
+  /** With `tree`: the whole map and notes it was cut from. A card of another tree embedded here gives only what a card gives, and the leak scan covers every tree. */
+  whole?: { map: MapDocument; notes: ReadonlyMap<string, Note> };
 }
 /** The two layouts of an illustrated book's share: the mind-map file or the ebook file. */
 export type ShareLayout = "map" | "ebook";
@@ -698,11 +700,12 @@ export class ShareExporter {
       // A card's own note gives only what the card shows (its detail, never Prompt, Rules or the summary block); any
       // other VAM note in the map's folder (unassigned, archived) shows its title only.
       const mapFolder = this.source.mapPath.split("/").slice(0, -1).join("/");
-      const card = this.source.map.nodes.find(node => node.path === file.path);
+      const cards = this.source.whole ?? this.source;
+      const card = cards.map.nodes.find(node => node.path === file.path);
       if (!card && mapFolder && file.path.startsWith(`${mapFolder}/`)) continue;
       let text: string;
       try {
-        text = card ? shareNoteMarkdown(this.source.notes.get(card.id)) : await this.app.vault.cachedRead(file);
+        text = card ? shareNoteMarkdown(cards.notes.get(card.id)) : await this.app.vault.cachedRead(file);
       } catch (error) {
         // Deleted or locked meanwhile: its title only, as for a missing note; the rest of the file is still built.
         console.error("VAM: an embedded note could not be read for sharing", error);
@@ -1231,8 +1234,8 @@ export class ShareExporter {
           externalPaths: externalForbiddenPaths(loadExternalSources(this.app, this.source.map.id)),
           internalFolders: this.config.internalFolders
         },
-        this.source.map,
-        [...this.source.notes.values()]
+        (this.source.whole ?? this.source).map,
+        [...(this.source.whole ?? this.source).notes.values()]
       );
     }
     return this.forbidden;

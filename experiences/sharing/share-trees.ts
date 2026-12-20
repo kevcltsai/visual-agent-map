@@ -157,6 +157,7 @@ export function sourceForTree(source: ShareSource, tree: ShareTree, kind?: BookK
     ...(covers ? { covers } : {}),
     ...(coverLooks ? { coverLooks } : {}),
     ...(ringHeights ? { ringHeights } : {}),
-    tree: book ? { book: true, kind: kind ?? tree.rootKind ?? "illustrated" } : { book: false }
+    tree: book ? { book: true, kind: kind ?? tree.rootKind ?? "illustrated" } : { book: false },
+    whole: source.whole ?? { map: source.map, notes: source.notes }
   };
 }

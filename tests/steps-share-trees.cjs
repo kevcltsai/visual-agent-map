@@ -146,3 +146,33 @@ test('the cut-down source keeps only the picked tree\'s notes, covers and canvas
   assert.equal(knowledge.map.title, 'Microeconomics');
   assert.equal(source.map.nodes.length, 6, 'the snapshot itself is not changed');
 });
+
+test('a card of another tree embedded in the picked tree gives only what a card gives (its detail), never its raw note', async () => {
+  const source = twoTrees({ rootKind: 'figures', runKind: 'figures' });
+  // The book's chapter lives outside the map's folder, as cards may: a raw read would carry its Prompt and frontmatter.
+  source.map.nodes = source.map.nodes.map(n => (n.id === 'b1' ? { ...n, path: 'Elsewhere/b1.md' } : n));
+  source.notes.set('b1', note('Qzsupply chapter', { bookRole: 'chapter', detail: 'CARD-DETAIL' }));
+  const files = { 'Elsewhere/b1.md': { path: 'Elsewhere/b1.md', extension: 'md', basename: 'b1', text: '---\nprompt: SECRET-PROMPT\n---\nRAW-NOTE-BODY' } };
+  const reads = [];
+  const app = {
+    vault: { adapter: new FileSystemAdapter(), getName: () => 'V', cachedRead: async file => { reads.push(file.path); return file.text; } },
+    metadataCache: { getFirstLinkpathDest: ref => files[`Elsewhere/${ref}.md`] ?? null }
+  };
+  const cut = new exporter.ShareExporter(app, pick(source, 'k'), { vamVersion: '1', language: 'en' });
+  const embeds = await cut.readEmbeds('![[b1]]', 'Folder/k1.md', 'k1', 0);
+  assert.equal(embeds.get('b1'), 'CARD-DETAIL');
+  assert.deepEqual(reads, [], 'the other tree\'s card is never read from the vault');
+});
+
+test('the leak scan of a picked tree still blocks the note paths and model names of every other tree', () => {
+  const source = twoTrees({ rootKind: 'figures', runKind: 'figures' });
+  source.notes.set('b1', note('Qzsupply chapter', { bookRole: 'chapter', model: 'secret-model-x' }));
+  const knowledge = pick(source, 'k');
+  const values = new exporter.ShareExporter({ vault: { adapter: new FileSystemAdapter(), getName: () => 'V' } }, knowledge, { vamVersion: '1', language: 'en' })
+    .forbiddenStrings().map(item => item.value);
+  for (const value of ['Folder/b1.md', 'Folder/b2.md', 'secret-model-x', 'Folder/k1.md']) assert.ok(values.includes(value), value);
+  knowledge.notes.set('k1', note('Supply', { summary: 'see Folder/b1.md' }));
+  const file = assemble(knowledge, 'ebook');
+  assert.ok(file.leakCategories.includes('note-path'), 'a path of the other tree in the shared text blocks the file');
+  assert.equal(file.html, undefined);
+});

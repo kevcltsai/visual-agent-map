@@ -193,7 +193,9 @@ export const QUOTE_FETCH_AT_ONCE = 6;
  */
 export async function fetchQuotePages(
   sources: readonly ProofSource[],
-  input: Pick<ProofSourceInput, "allowed" | "fetch" | "parseHtml" | "signal" | "timeoutMs">
+  input: Pick<ProofSourceInput, "allowed" | "fetch" | "parseHtml" | "signal" | "timeoutMs">,
+  /** Filled page by page as the texts come, so a caller that stops waiting still holds the pages read so far. */
+  out: Map<string, string> = new Map()
 ): Promise<Map<string, string>> {
   const allowed = new Set(input.allowed.map(webUrlKey));
   const urls = sources
@@ -207,7 +209,6 @@ export async function fetchQuotePages(
     )
     .map(source => source.url as string)
     .slice(0, QUOTE_MAX_PAGES);
-  const out = new Map<string, string>();
   let next = 0;
   const worker = async (): Promise<void> => {
     while (next < urls.length && !input.signal?.aborted) {

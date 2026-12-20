@@ -39,6 +39,9 @@ import { sourceQuotesWanted } from "../../core/steps/task/prompt-policy";
 import { webUrlKey } from "../../core/web-sources";
 import { stopWindow, proofReason, type GuardedNoteStore, type ResearchGuard } from "./research-guard";
 
+/** The time kept back for the write when the wait for the extra pages is cut short. */
+const QUOTE_WRITE_MARGIN_MS = 15_000;
+
 /** The proofread's own calls: the AI, the page transport (closed by `signal`), the HTML reader and the one time limit it shares with the fix. */
 export interface ProofPorts {
   aiCalls(): AiCalls;
@@ -291,7 +294,8 @@ export class ResearchProof {
       // Only a run that asked the writer for its sentences (web research, standard or deep) checks every cited page and says which
       // have none; any other run keeps the proofreader's sentences alone, as before.
       const everyPage = sourceQuotesWanted(context);
-      const morePages = everyPage ? fetchQuotePages(sources, pageInput) : Promise.resolve(new Map<string, string>());
+      const pages = new Map<string, string>();
+      const morePages = everyPage ? fetchQuotePages(sources, pageInput, pages) : Promise.resolve(pages);
       // Nothing cited was read: a proofreader could only smooth the wording, so no call is made (the sentences are still checked).
       const proof = sources.some(source => source.status === "read")
         ? await watch(runNoteProof(aiCalls, { ...request, parts, sources, citations }, run()))
@@ -306,19 +310,11 @@ export class ResearchProof {
       }
       // The page sentences: the proofreader's for the facts it found right, then the writer's for each page it cited; every one is
       // checked against the page the program fetched. A cited page of this run with none gets the line that says why.
-      const pages = await watch(morePages);
       const pageOf = (url: string): string | undefined => {
         const key = webUrlKey(url);
         const source = sources.find(item => item.url && webUrlKey(item.url) === key);
         return source?.page !== undefined ? source.page : pages.get(key);
       };
-      const fresh = mergeSourceQuotes(
-        proof ? chooseSourceQuotes(proof.quotes, parts) : new Map(),
-        chooseWriterQuotes(result.sourceQuotes ?? [], pageOf)
-      );
-      const missing = everyPage
-        ? missingSourceQuotes(sources, fresh, pageInput.allowed, pageOf)
-        : new Map<string, QuoteMissing>();
       let applied: ReturnType<typeof applyNoteProof> | undefined;
       let edits: Awaited<ReturnType<typeof runNoteFix>> = [];
       if (proof?.targets.length) {
@@ -334,6 +330,21 @@ export class ResearchProof {
           applied = undefined;
         }
       }
+      // The extra pages were fetched while the proofreader and the fix ran. A page not in yet when the time is nearly up is left
+      // out (no sentence, no line saying why): the proofread work already done is never lost to a slow page.
+      await Promise.race([
+        morePages.catch(() => undefined),
+        new Promise<void>(resolve =>
+          window.setTimeout(resolve, Math.max(deadline - Date.now() - QUOTE_WRITE_MARGIN_MS, 0))
+        )
+      ]);
+      const fresh = mergeSourceQuotes(
+        proof ? chooseSourceQuotes(proof.quotes, parts) : new Map(),
+        chooseWriterQuotes(result.sourceQuotes ?? [], pageOf)
+      );
+      const missing = everyPage
+        ? missingSourceQuotes(sources, fresh, pageInput.allowed, pageOf)
+        : new Map<string, QuoteMissing>();
       // The quotes go with the fix in one write; without a fix they are a write of their own (one undo step either way).
       let detail = applied?.detail ?? saved.detail;
       const quoted = setSourceQuotes(detail, fresh, input.language, missing);

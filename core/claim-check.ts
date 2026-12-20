@@ -73,25 +73,6 @@ const plain = (text: string): string => text.normalize("NFKC").replace(/\s+/g, "
 
 const quantities = (text: string): Written[] => amountsWithStep(withoutWhen(spelled(text)));
 
-/** The mean, sum or one of the plain operations of the inputs gives `amount`. */
-function derived(amount: string, inputs: readonly number[]): boolean {
-  const target = Number(amount);
-  if (!Number.isFinite(target) || !inputs.length) return false;
-  const places = amount.split(".")[1]?.length ?? 0;
-  const same = (value: number): boolean => Number.isFinite(value) && Number(value.toFixed(places)) === target;
-  const sum = inputs.reduce((total, value) => total + value, 0);
-  if (inputs.length > 1 && (same(sum) || same(sum / inputs.length))) return true;
-  if (
-    inputs.some(
-      value =>
-        same(value) || same(value / 100) || same(Math.round(value)) || same(Math.floor(value)) || same(Math.ceil(value))
-    )
-  )
-    return true;
-  // The same rule the number check used for a worked-out number (two inputs: sum, difference, product, quotient, percent).
-  return workedOut(amount, inputs) || (target < 10 && inputs.some(x => inputs.some(y => y !== 0 && same(x / y))));
-}
-
 /**
  * Each claim against the pages (`pageOf`: the text of a page the program fetched; undefined: not read). A source claim holds when the
  * page holds every number of its text (or, with no number, the text itself); an estimate when each input is a number of a verified source
@@ -138,14 +119,19 @@ export function checkClaims(
   for (const verdict of verdicts) {
     if (verdict.claim.basis !== "estimate") continue;
     const inputs = verdict.claim.from.flatMap(entry => quantities(entry).map(item => Number(item.amount)));
-    if (!inputs.length || verdict.claim.from.length !== inputs.length || !inputs.every(held)) {
-      verdict.why = "ungrounded";
-      continue;
-    }
-    // 10, 100 and 1000 in an estimate's text are scale words ("每 100 輛"), not results.
-    const numbers = quantities(verdict.claim.text).filter(number => !["10", "100", "1000"].includes(number.amount));
-    if (numbers.every(number => derived(number.amount, inputs))) verdict.ok = true;
-    else verdict.why = "underived";
+    // An estimate stands on its inputs: each must be a number of a page the claims cite (a small count such as "3 年" may be the
+    // writer's own when another input is a page number). The arithmetic is not judged: it is shown (the inputs are listed), and a
+    // program that knows only some operations would cut right estimates (compound growth, two-step sums).
+    const grounded = inputs.filter(held);
+    const small = inputs.filter(value => !held(value) && Number.isInteger(value) && value <= 100);
+    if (
+      inputs.length &&
+      verdict.claim.from.length === inputs.length &&
+      grounded.length &&
+      grounded.length + small.length === inputs.length
+    )
+      verdict.ok = true;
+    else verdict.why = "ungrounded";
   }
   return verdicts;
 }
@@ -198,7 +184,7 @@ export function removeClaims(text: string, failed: readonly WriterClaim[]): { te
       const sentences = sentencesOf(body);
       const kept = sentences.filter(sentence => !pattern.test(sentence.normalize("NFKC")));
       if (kept.length === sentences.length) continue;
-      const next = kept.length ? prefix + kept.join("").replace(/^\s+/, "") : "";
+      const next = kept.length ? (prefix + kept.join("").replace(/^\s+/, "")).replace(/[，；;,]\s*$/, "。") : "";
       if (next && !balanced(next)) continue;
       gone.add(claim);
       current = next;

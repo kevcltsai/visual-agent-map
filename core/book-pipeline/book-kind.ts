@@ -35,6 +35,26 @@ export function checkBookKind(value: unknown): { kind: BookKind; unreadable: boo
   return { kind: "illustrated", unreadable: !plain };
 }
 
+/** The note fields a root's `book-kind` gives: `bookKind` for figures/atlas, `bookKindUnreadable` for a value that is not a known kind. */
+export function bookKindFields(fm: Record<string, unknown>): {
+  bookKind?: StoredBookKind;
+  bookKindUnreadable?: true;
+} {
+  const { kind, unreadable } = checkBookKind(fm["book-kind"]);
+  return isStoredBookKind(kind) ? { bookKind: kind } : unreadable ? { bookKindUnreadable: true } : {};
+}
+
+/** The fields a book card carries for the chat and the runner (the same two keys, from a read note). */
+export function bookKindFieldsOfNote(note: { bookKind?: StoredBookKind; bookKindUnreadable?: true }): {
+  bookKind?: StoredBookKind;
+  bookKindUnreadable?: true;
+} {
+  return {
+    ...(note.bookKind ? { bookKind: note.bookKind } : {}),
+    ...(note.bookKindUnreadable ? { bookKindUnreadable: true as const } : {})
+  };
+}
+
 /** The root's kind. */
 export function readBookKind(fm: Record<string, unknown>): BookKind {
   return bookKindOf(fm["book-kind"]);

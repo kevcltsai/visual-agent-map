@@ -117,6 +117,55 @@ export const BOOK_EXPECTED_CALL_SHARE = 0.41;
 export const BOOK_EXPECTED_TOKENS_PER_CALL = 27_800;
 /** US dollars of one all-Sonnet call, measured: 7.81 / 116 (prompt caching included). */
 export const BOOK_EXPECTED_USD_PER_CALL = 0.0673;
+/**
+ * Measured runs with their time, the calibration points of the start card's time (Sophia's trials, 2026-12-20, version 0.38.0,
+ * reading time 30 minutes). `shownMinutes` is what the old worst-case time showed; `seconds` is from Start to the first finish:
+ * the first run includes the owner's own clicks at the gates, the second a stop with "continue" and a map change that rewrote
+ * chapters (so a clean run of it is shorter still). 59 calls were recorded in the second run, plus 8 stopped ones it did not record.
+ */
+export const BOOK_TIME_RUNS = [
+  {
+    date: "2026-12-20",
+    models: { plan: "claude:sonnet", write: "claude:sonnet", images: "claude:sonnet", proof: "claude:sonnet" },
+    kind: "illustrated",
+    cards: 6,
+    readingMinutes: 30,
+    seconds: 8 * 60 + 24,
+    shownMinutes: 37
+  },
+  {
+    date: "2026-12-20",
+    models: { plan: "claude:sonnet", write: "claude:opus", images: "claude:haiku", proof: "claude:sonnet" },
+    kind: "figures",
+    cards: 5,
+    readingMinutes: 30,
+    seconds: 11 * 60 + 25,
+    calls: 59,
+    shownMinutes: 84
+  }
+] as const satisfies readonly {
+  date: string;
+  models: Record<"plan" | "write" | "images" | "proof", string>;
+  kind: BookKind;
+  cards: number;
+  readingMinutes: number;
+  seconds: number;
+  calls?: number;
+  shownMinutes: number;
+}[];
+/** The calls every card makes once in any run: its plan, the author's write, the picture search, the author's check and the AI check. */
+export const BOOK_REQUIRED_CALLS_PER_CARD = 5;
+/**
+ * The share of a card's other calls (the redo, the AI fix rounds, the language retry, the picture looks, the diagram call, the kind's
+ * extra calls) a run really makes, derived from {@link BOOK_EXPECTED_CALL_SHARE}: the expected calls of a card minus its required ones,
+ * over the optional ones. The time and the cost so rest on the same measured share.
+ */
+export function bookOptionalShare(kind?: BookKind): number {
+  const per = bookChapterCalls(kind);
+  const bound = per.plan + per.write + per.images + per.look + per.diagram + per.proof + per.aiProof + (per.kind ?? 0);
+  const expected = bound * BOOK_RETRY_ALLOWANCE * BOOK_EXPECTED_CALL_SHARE;
+  return Math.min(1, Math.max(0, (expected - BOOK_REQUIRED_CALLS_PER_CARD) / (bound - BOOK_REQUIRED_CALLS_PER_CARD)));
+}
 /** Price relative to Sonnet by model family (an assumption from public list prices, not measured). */
 export function bookModelPrice(model: string): number {
   const id = model.toLowerCase();

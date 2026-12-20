@@ -17,7 +17,8 @@ class OptionStub { constructor(text, value) { const o = dom.element('option', { 
 // One bundle, so the view, the screen parts and the language setting share one copy of the interface language.
 const bundle = loadSource(`
 export * from "./experiences/visual-map/book-pipeline-ui";
-export { bookChapterCalls, bookWholeCalls, bookStartEstimate, bookStartEstimateText, bookSettingsPatch, BookStartModal, BOOK_SUGGEST_TIMEOUT_MS } from "./experiences/visual-map/book-pipeline-start-modal";
+export { bookChapterCalls, bookWholeCalls, bookStartEstimate, bookStartEstimateText, bookSettingsPatch, BookStartModal, BOOK_SUGGEST_TIMEOUT_MS, BOOK_TIME_CALIBRATION } from "./experiences/visual-map/book-pipeline-start-modal";
+export { BOOK_TIME_RUNS, bookOptionalShare } from "./core/book-pipeline/estimate";
 export { deletedChapterTitles, mentionedDeletedChapters, renderBookSettingsFields } from "./experiences/visual-map/book-pipeline-start-modal";
 export { BookStepError } from "./core/steps/book-pipeline/base";
 export { BookPipelineRunError, stepCounts } from "./experiences/visual-map/book-pipeline-run";
@@ -666,7 +667,7 @@ test('start card: opens with the estimate (every step counted, about minutes), t
   assert.ok(modal.isOpen);
   assert.equal(h.entries.length, 0, 'nothing starts before the owner presses Start');
   const all = texts(modal.modalEl);
-  assert.ok(all.includes('3 張卡 · 約 59 分鐘 · 約 US$4.7 · 約 195 萬 token（估計值，不是上限）'), all.join('|'));
+  assert.ok(all.includes('3 張卡 · 約 12 分鐘 · 約 US$4.7 · 約 195 萬 token（估計值，不是上限）'), all.join('|'));
   assert.ok(all.includes('AI 會企劃、寫作、找圖、校對每一章；企劃好後停下來讓你看方向。'), 'one intro sentence holds the old promise lines');
   assert.ok(!all.some(x => /只會停一次|重跑那一章|前言 \+/.test(x)), 'no promise lines, no breakdown (the call-limit hint now says the book stops and asks when the limit is used up)');
   assert.equal(dom.find(modal.modalEl, i => i.tag === 'details'), undefined, 'no collapsed block: the settings are always open');
@@ -901,26 +902,25 @@ test('start card: the estimate counts every step of a chapter (plan, write and i
   assert.equal(start.bookStartEstimate(15, 3, undefined, 5_000_000).mayExceed, true, 'a typed limit below the estimate warns');
   assert.equal(start.bookStartEstimate(15, 3, undefined, 305 * 35_000).mayExceed, false);
   assert.equal(start.bookStartEstimate(20, 99).calls, start.bookStartEstimate(20, 20).calls, 'a trial cannot be larger than the book');
-  // Time: the 20 s plan, the trial round and two rounds of eight, each card plan + 2 x (write + author check) + 1 search + the AI
-  // proofread (1 check + 2 x (fix as a write + check); an assumption, not measured), then the whole-book AI proofread the same way.
+  // Time: the expected run (the measured call share), not the worst case. A card: plan + the write with the picture search beside it
+  // + the author check + the AI check, then the optional calls at the share; the cards in waves of eight; x the calibration 0.5.
   const owner = { plan: 'claude:opus', write: 'claude:sonnet', images: 'claude:haiku', proof: 'claude:sonnet' };
-  const aiProof = 19 + 2 * (63 + 19);
-  const perCard = 20 + 2 * (63 + 19) + 55 + 3 * 55 + aiProof; // 3 picture looks timed like a picture call
-  assert.equal(start.bookStartEstimate(15, 3, owner).seconds, 20 + 20 + 3 * perCard + aiProof);
-  assert.equal(start.bookStartEstimate(15, 3).seconds, 20 + 20 + 3 * perCard + aiProof, 'no models: the measured ones');
-  // Another model scales its step: Sonnet for pictures doubles the picture time.
-  assert.equal(start.bookStartEstimate(1, 3, { ...owner, images: 'claude:sonnet' }).seconds, 20 + 20 + 2 * (63 + 19) + 110 + 3 * 110 + aiProof);
-  { const zero = start.bookStartEstimate(0, 3); assert.deepEqual([zero.cards, zero.calls, zero.tokens, zero.limit, zero.mayExceed, zero.ownerLimit, zero.seconds], [0, 2, 55_600, 10_000_000, false, false, 20]); }
-  // The chief editor's one pass over the plans (three cards or more) is timed like one plan call; below three cards it adds nothing (two cards: none).
-  assert.equal(start.bookStartEstimate(3, 3, owner).seconds - start.bookStartEstimate(2, 2, owner).seconds, 20, 'a third card adds the plan edit (same rounds) and nothing else');
-  // Rounds: the trial in rounds of eight, then the rest in rounds of eight (BOOK_POOL = 8).
-  assert.equal(start.bookStartEstimate(10, 4, owner).seconds, 20 + 20 + (1 + 1) * perCard + aiProof, '4 trial cards: 1 round; 6 more: 1 round');
-  assert.equal(start.bookStartEstimate(10, 10, owner).seconds, 20 + 20 + 2 * perCard + aiProof, '10 trial cards: 2 rounds');
-  assert.equal(start.bookStartEstimate(17, 8, owner).seconds, 20 + 20 + (1 + 2) * perCard + aiProof, '8 trial cards: 1 round; 9 more: 2 rounds');
+  const share = start.bookOptionalShare();
+  assert.ok(share > 0.2 && share < 0.35, `an illustrated card makes about a quarter of its optional calls (${share})`);
+  const perCard = 20 + Math.max(63, 55) + 2 * 19 + share * (3 * (63 + 19) + 3 * 55);
+  const bookProof = 19 + share * 2 * (63 + 19);
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} vs ${b}`);
+  near(start.bookStartEstimate(15, 3, owner).seconds, 0.5 * (20 + 20 + 3 * perCard + bookProof));
+  near(start.bookStartEstimate(15, 3).seconds, start.bookStartEstimate(15, 3, owner).seconds);
+  { const zero = start.bookStartEstimate(0, 3); assert.deepEqual([zero.cards, zero.calls, zero.tokens, zero.limit, zero.mayExceed, zero.ownerLimit, zero.seconds], [0, 2, 55_600, 10_000_000, false, false, 10]); }
+  near(start.bookStartEstimate(3, 3, owner).seconds - start.bookStartEstimate(2, 2, owner).seconds, 0.5 * 20);
+  // Waves: the trial in waves of eight, then the rest in waves of eight (BOOK_POOL = 8).
+  near(start.bookStartEstimate(10, 4, owner).seconds, 0.5 * (20 + 20 + 2 * perCard + bookProof));
+  near(start.bookStartEstimate(17, 8, owner).seconds, 0.5 * (20 + 20 + 3 * perCard + bookProof));
   lang('zh-TW');
-  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), '15 張卡 · 約 33 分鐘 · 約 US$8.4 · 約 348 萬 token（估計值，不是上限）');
+  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), '15 張卡 · 約 7 分鐘 · 約 US$8.4 · 約 348 萬 token（估計值，不是上限）');
   lang('en');
-  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), "15 cards · about 33 minutes · about US$8.4 · about 3.5M tokens (an estimate, not a limit)");
+  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), "15 cards · about 7 minutes · about US$8.4 · about 3.5M tokens (an estimate, not a limit)");
   lang('zh-TW');
 });
 
@@ -2895,6 +2895,28 @@ test('estimate accuracy: the coffee benchmark book (30 min, illustrated, 14 card
   assert.ok(at(30, 14, { ...sonnet, write: 'claude:opus' }).usd > base.usd, 'a dearer model costs more');
   // The bound stays the token limit: the 10 million floor is not the estimate.
   assert.equal(base.limit, Math.max(10_000_000, base.calls * 35_000));
+});
+
+test('estimate accuracy, time: the two measured runs of 2026-12-20 (Sophia trials) are estimated within 0.7x to 2x of what they took (the old worst case showed 4.4x and 7.4x)', () => {
+  const runs = bundleStart.BOOK_TIME_RUNS;
+  assert.equal(runs.length, 2);
+  for (const run of runs) {
+    const estimate = bundleStart.bookStartEstimate(run.cards, 2, run.models, undefined, { minutes: run.readingMinutes, unit: '字' }, run.kind);
+    const ratio = estimate.seconds / run.seconds;
+    assert.ok(ratio >= 0.7 && ratio <= 2, `${run.kind} ${run.cards} cards: ${(estimate.seconds / 60).toFixed(1)} min vs ${(run.seconds / 60).toFixed(1)} measured (${ratio.toFixed(2)}x)`);
+    assert.ok(estimate.seconds / 60 < run.shownMinutes / 2, 'well under what the old worst case showed');
+    assert.ok(run.date && run.models.write && run.seconds > 0, 'each point keeps its date, models and time');
+  }
+  // The calls the second run recorded (59) match the expected calls the cost rests on: time and cost share one base.
+  const second = runs[1];
+  const expectedCalls = Math.round(bundleStart.bookStartEstimate(second.cards, 2, second.models, undefined, undefined, second.kind).calls * 0.41);
+  assert.ok(Math.abs(expectedCalls - second.calls) / second.calls < 0.2, `${expectedCalls} expected calls vs ${second.calls} recorded`);
+  // Still an estimate that grows with the work: more cards, a longer reading time, a slower model take longer.
+  const base = bundleStart.bookStartEstimate(14, 3, runs[0].models, undefined, { minutes: 30, unit: '字' });
+  assert.ok(bundleStart.bookStartEstimate(33, 3, runs[0].models, undefined, { minutes: 30, unit: '字' }).seconds > base.seconds);
+  assert.ok(bundleStart.bookStartEstimate(14, 3, runs[0].models, undefined, { minutes: 180, unit: '字' }).seconds > base.seconds);
+  assert.ok(bundleStart.bookStartEstimate(14, 3, { ...runs[0].models, write: 'claude:opus' }, undefined, { minutes: 30, unit: '字' }).seconds > base.seconds);
+  assert.equal(bundleStart.BOOK_TIME_CALIBRATION, 0.5);
 });
 
 test('fix again (failed chapters): 3 chapters failed their check and the AI proofread has 0 open items -> not Finished, the button shows, the card asks first with the calls, cancel runs nothing, confirm runs the round', () => {

@@ -64,6 +64,12 @@ const PART = new RegExp(`(${NUMBER})\\s*(${UNIT})`, "g");
 /** The unit a table names once for its numbers: "(萬元)", "單位:萬元", "(NT$ million)". */
 const HEAD_UNIT = new RegExp(String.raw`[(:$幣]\s*(${UNIT})`, "g");
 
+/** The unit a table's column header names ("運量（萬人次）" is 萬, "單位:億元" is 億), if it names one. */
+export function headerUnit(header: string): string | undefined {
+  for (const match of header.normalize("NFKC").matchAll(HEAD_UNIT)) return match[1].trim();
+  return undefined;
+}
+
 /**
  * The amounts of a text as plain digits with how finely each is written: its `step` (16.8萬 is 168000 to the nearest 1,000; 10.46 to the
  * nearest 0.01; a figure of 1,000 or more that ends in two zeros, 2,500, to the nearest 100, as a round figure is read). A rounded number

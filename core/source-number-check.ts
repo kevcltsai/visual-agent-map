@@ -12,7 +12,7 @@
  */
 import { fencedLines } from "../ai/markdown-blocks";
 import { type ContentLanguage } from "../i18n";
-import { amountsIn, amountsWithStep } from "./evidence-tokens";
+import { amountsIn, amountsWithStep, headerUnit } from "./evidence-tokens";
 import { DEFINITION } from "./steps/research-proof/citations";
 import { webUrlKey, webUrlsIn } from "./web-sources";
 import {
@@ -31,14 +31,60 @@ const DIGITS: Record<string, number> = { 一: 1, 二: 2, 兩: 2, 两: 2, 三: 3,
 const CN_DIGITS: Record<string, number> = { 零: 0, 〇: 0, ...DIGITS };
 const CN_UNITS: Record<string, number> = { 十: 10, 百: 100, 千: 1000 };
 
-/** Text with its 成 (tenths) written as a percent, so "三成" and "30%" are one number. */
+const CN_DIGIT = "零〇一二兩两三四五六七八九";
+const CN_RUN = new RegExp(`[${CN_DIGIT}十百千萬万億亿\\d.,]+`, "g");
+const CN_NUMBER = `(?:[${CN_DIGIT}十百千]+(?:點[${CN_DIGIT}]+)?|\\d+(?:\\.\\d+)?)`;
+
+/** The value of a Chinese number with a decimal part: 五點四二 = 5.42. */
+function chineseDecimal(text: string): number {
+  const [whole, fraction] = text.split("點");
+  const head = /^\d/.test(whole) ? Number(whole) : chineseValue(whole);
+  return fraction ? Number(`${head}.${[...fraction].map(char => CN_DIGITS[char]).join("")}`) : head;
+}
+
+/** A run like 6千5百, 三萬五千 or 十二 as one plain number; a run that only looks like one (十分, 萬一, 統一) is left as written. */
+function plainRun(run: string, next: string | undefined): string {
+  const lead = run.match(/^[.,]*/)?.[0] ?? "";
+  const body = run.slice(lead.length).replace(/[.,]+$/, "");
+  const tail = run.slice(lead.length + body.length);
+  const chinese =
+    new RegExp(`^[${CN_DIGIT}十]`).test(body) &&
+    new RegExp(`[${CN_DIGIT}]`).test(body) &&
+    /[十百千萬万億亿]/.test(body);
+  if (!(chinese || /^\d[\d,.]*\s*[十百千]\s*\d/.test(body)) || (next && !tail && "分貨货姓里".includes(next)))
+    return run;
+  let total = 0;
+  let section = 0;
+  let pending: number | undefined;
+  for (const [token] of body.matchAll(new RegExp(`\\d[\\d,]*(?:\\.\\d+)?|[${CN_DIGIT}]+|[十百千萬万億亿]`, "g"))) {
+    if (/^\d/.test(token)) pending = Number(token.replace(/,/g, ""));
+    else if (token in CN_UNITS) {
+      section += (pending ?? 1) * CN_UNITS[token];
+      pending = undefined;
+    } else if (/[萬万億亿]/.test(token)) {
+      total += (section + (pending ?? 0) || 1) * (/[億亿]/.test(token) ? 1e8 : 1e4);
+      section = 0;
+      pending = undefined;
+    } else pending = Number([...token].map(char => CN_DIGITS[char]).join(""));
+  }
+  const sum = total + section + (pending ?? 0);
+  return Number.isFinite(sum) ? `${lead} ${Number(sum.toPrecision(12))} ${tail}` : run;
+}
+
+/**
+ * Text with its other ways of writing a number made plain, so that the note's and a page's are one: 三成 and 30% (三成五 is 35%),
+ * 百分之五點四二 and 5.42%, 一半 and 50%, 6千5百 and 三萬五千 as 6500 and 35000, 十二 as 12.
+ */
 function spelled(text: string): string {
   return text
     .normalize("NFKC")
+    .replace(new RegExp(`百分之\\s*(${CN_NUMBER})`, "g"), (_all, n: string) => `${chineseDecimal(n)}%`)
     .replace(
-      /([一二兩两三四五六七八九]|\d+(?:\.\d+)?)\s*成/g,
-      (_all, n: string) => `${(DIGITS[n] ?? Number(n)) * 10}%`
-    );
+      /([一二兩两三四五六七八九]|\d+(?:\.\d+)?)\s*成(?:\s*([一二三四五六七八九]))?/g,
+      (_all, n: string, m: string | undefined) => `${(DIGITS[n] ?? Number(n)) * 10 + (m ? DIGITS[m] : 0)}%`
+    )
+    .replace(/一半/g, "50%")
+    .replace(CN_RUN, (run, at: number, whole: string) => plainRun(run, whole[at + run.length]));
 }
 
 /** The value of a run of Chinese numerals: 十二 = 12, 三千 = 3000, 二〇二六 = 2026. */
@@ -77,6 +123,8 @@ const decimals = (amount: string): number => amount.split(".")[1]?.length ?? 0;
 interface Written {
   amount: string;
   step: number;
+  /** A number of a table cell whose column header names the unit: the number as the cell writes it, tried too when the unit finds nothing. */
+  alt?: Written;
 }
 
 /**
@@ -85,6 +133,7 @@ interface Written {
  * that is less exact than it (page 10 is not the note's 10.46).
  */
 function holds(amounts: ReadonlySet<string>, note: Written): boolean {
+  if (note.alt && holds(amounts, note.alt)) return true;
   if (amounts.has(note.amount)) return true;
   const target = Number(note.amount);
   if (!Number.isFinite(target)) return false;
@@ -131,6 +180,35 @@ function sentencesOf(line: string): string[] {
   return [...line.matchAll(SENTENCE)].map(match => match[0]).filter(item => item.trim());
 }
 
+const TABLE_ROW = /^[\s>]*\|/;
+const TABLE_RULE = /^[\s>]*\|?[\s:|-]*-[\s:|-]*$/;
+const CELL_BAR = /(?<!\\)\|/;
+
+/**
+ * A table cell with the unit of its column written after each of its bare numbers (210.2 under 運量（萬人次） is 210.2萬); `alts` keeps,
+ * for each number so made, the number as the cell writes it.
+ */
+function inUnit(cell: string, unit: string, alts: Map<string, Written>): string {
+  // A citation (footnote mark, link, address) is no number of the cell.
+  return cell
+    .split(/(\[[^\]\n]*\]\([^)\n]*\)|\[\^[^\]\n]+\]|https?:\/\/[^\s<>)\]]+)/)
+    .map((piece, at) =>
+      at % 2
+        ? piece
+        : piece.replace(
+            /(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?![\d.,]|\s*[%％萬万億亿千百年月日號号])/g,
+            (_all, whole: string, fraction: string | undefined) => {
+              const plain = `${whole}${fraction ?? ""}`;
+              const [scaled] = amountsWithStep(`${plain}${unit}`);
+              const [asWritten] = amountsWithStep(plain);
+              if (scaled && asWritten && !alts.has(scaled.amount)) alts.set(scaled.amount, asWritten);
+              return `${plain}${unit}`;
+            }
+          )
+    )
+    .join("");
+}
+
 /** A citation (footnote mark or link) in a sentence is held as this mark and its number, so its own digits are never read. */
 const CITE = /\uE000(\d+)\uE001/g;
 const CITE_RUN = /((?:\uE000\d+\uE001\s*)+)/;
@@ -166,11 +244,28 @@ function citingSentences(bare: string, byLabel: ReadonlyMap<string, string[]>): 
   const lines = bare.split("\n");
   const code = fencedLines([...lines]);
   const out: Citing[] = [];
+  let header: string[] | undefined;
   lines.forEach((line, at) => {
     if (code[at] || DEFINITION.test(line)) return;
+    const row = TABLE_ROW.test(line);
+    const isHeader = row && TABLE_RULE.test(lines[at + 1] ?? "");
+    if (isHeader) header = line.split(CELL_BAR);
+    else if (!row) header = undefined;
     // A heading, a list or quote mark and an ordered list's number are no quantity of the note.
     const body = line.replace(/^[\s>]*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)/, "");
-    for (const sentence of sentencesOf(body)) {
+    for (const found of sentencesOf(body)) {
+      const alts = new Map<string, Written>();
+      // A table cell of a column whose header names a unit (萬人次): its bare numbers are in that unit (or as written).
+      const sentence =
+        row && header && !isHeader
+          ? found
+              .split(CELL_BAR)
+              .map((cell, column) => {
+                const unit = column > 0 ? headerUnit(header?.[column] ?? "") : undefined;
+                return unit ? inUnit(withoutWhen(spelled(cell)), unit, alts) : cell;
+              })
+              .join("|")
+          : found;
       const cites: string[][] = [];
       const marked = sentence.replace(
         /\[([^\]\n]*)\]\(([^)\n]*)\)|\[\^([^\]\n]+)\]|https?:\/\/[^\s<>)\]]+/g,
@@ -191,7 +286,9 @@ function citingSentences(bare: string, byLabel: ReadonlyMap<string, string[]>): 
         if (!hasNumber(clause) && index > 0) skip[index - 1] = true;
       });
       const text = clauses.map((clause, index) => (skip[index] ? keepCites(clause) : clause)).join("");
-      const pool = amountsWithStep(clauses.join("").replace(CITE, " "));
+      const withAlt = (list: Written[]): Written[] =>
+        alts.size ? list.map(item => (alts.has(item.amount) ? { ...item, alt: alts.get(item.amount) } : item)) : list;
+      const pool = withAlt(amountsWithStep(clauses.join("").replace(CITE, " ")));
       const pieces = text.split(CITE_RUN);
       const parts: Citing["parts"] = [];
       const groupKeys = (run: string): string[] => {
@@ -202,7 +299,7 @@ function citingSentences(bare: string, byLabel: ReadonlyMap<string, string[]>): 
       };
       let last: string[] = [];
       for (let piece = 0; piece < pieces.length; piece += 2) {
-        const amounts = amountsWithStep(pieces[piece]);
+        const amounts = withAlt(amountsWithStep(pieces[piece]));
         // The numbers written before a group of citations belong to it; those after the last one, to the last.
         const keys = piece + 1 < pieces.length ? groupKeys(pieces[piece + 1]) : last;
         last = keys;
@@ -254,18 +351,34 @@ export function markNumberGaps(
     }
     return cache.get(key);
   };
+  const heldByQuotes = new Map<string, Set<string> | undefined>();
+  const quoteAmounts = (key: string): Set<string> | undefined => {
+    if (!heldByQuotes.has(key)) {
+      const lines = (quotes.get(key) ?? []).filter(line => !isNumberGapLine(line));
+      const text = lines
+        .map(line => line.replace(/%%vam-q:[^%]*%%/g, " ").replace(/\[[^\]\n]*\]\([^)\n]*\)/g, " "))
+        .join("\n");
+      heldByQuotes.set(key, text.trim() ? pageAmountsOf(text) : undefined);
+    }
+    return heldByQuotes.get(key);
+  };
   const gaps = new Map<string, string[]>();
   for (const { parts, pool, keys } of citingSentences(bare, byLabel)) {
     const pages = keys.map(pageAmounts).filter((amounts): amounts is Set<string> => !!amounts);
     if (!pages.length) continue;
+    // What the sentences quoted under any source it cites hold is on a page too, a page that was not read here as well.
+    for (const key of keys) {
+      const held = quoteAmounts(key);
+      if (held) pages.push(held);
+    }
     const grounded = pool.filter(item => pages.some(amounts => holds(amounts, item))).map(item => Number(item.amount));
     for (const part of parts) {
       const own = part.keys.filter(key => pageAmounts(key));
       if (!own.length) continue;
       for (const written of part.amounts) {
-        const amount = written.amount;
+        const amount = written.alt?.amount ?? written.amount;
         // On any page the sentence cites: not a gap (the number may stand next to another citation). Worked out of two others: not asked.
-        if (pages.some(amounts => holds(amounts, written)) || workedOut(amount, grounded)) continue;
+        if (pages.some(amounts => holds(amounts, written)) || workedOut(written.amount, grounded)) continue;
         for (const key of own) {
           const list = gaps.get(key) ?? [];
           if (!list.includes(amount)) list.push(amount);

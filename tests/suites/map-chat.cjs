@@ -5551,7 +5551,7 @@ integrationTest('B3-polish P1-2: save as a note writes the final line, not a mad
   chat.finish('Looking.', lines);
   saveButton(h).click(); await withTimeout(until(() => savedPaths(h).length === 1));
   const text = h.contents.get(savedPaths(h)[0]);
-  assert.match(text, /Pictures put into 0 topic.{1,3}s.{1,3}, 1 not found/); assert.match(text, /quota used up/); assert.doesNotMatch(text, /Looking for pictures: 0 of/);
+  assert.match(text, /Pictures put into 0 card.{1,3}s.{1,3}, 1 not found/); assert.match(text, /quota used up/); assert.doesNotMatch(text, /Looking for pictures: 0 of/);
 });
 integrationTest('B3 find_images: arrival of results does not move the focus or interrupt an IME composition', async () => {
   const { h } = await imageHarness(); const input = h.view.chat.inputEl; input.focus(); input.fire('compositionstart'); input.value = 'ni hao';
@@ -6845,7 +6845,7 @@ integrationTest('chat 08 / L1: set_appearance counts the cards it could not touc
   h.view.notes.delete(h.ids.c);
   const lines = await apply(h, [lookAct([h.ids.a, h.ids.c, 'no-such-card'], { color: 'red' })]);
   eq(lines.map(l => l.status), ['done']); assert.match(lines[0].text, /^Done: Set the appearance of 3 cards/);
-  assert.match(lines[0].text, /2 topics skipped/, lines[0].text);
+  assert.match(lines[0].text, /2 cards skipped/, lines[0].text);
   eq((await looksOf(h, 'a')).color, 'red');
   const clean = await apply(h, [lookAct([h.ids.b], { color: 'red' })]);
   assert.doesNotMatch(clean[0].text, /skipped/, 'no filtered card, nothing to count');

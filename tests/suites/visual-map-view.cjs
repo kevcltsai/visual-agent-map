@@ -731,7 +731,7 @@ integrationTest('select mode: the narrow bar names Merge / Research by count, ke
   const countBar = view.selectionBar.renderSelectionBar(selectionDom()('div'));
   assert.equal(countBar.children[0].text, '3 selected'); assert.match(countBar.children[0].attrs['aria-label'], /^Selected 3: /, 'the names moved to the aria-label');
   const { translate } = load('i18n.ts');
-  assert.equal(translate('zh-TW', 'ui.synthesize_0_topics', 3), '整合 3 個議題'); assert.equal(translate('zh-TW', 'ui.research_0_topics', 3), '研究 3 個議題');
+  assert.equal(translate('zh-TW', 'ui.synthesize_0_topics', 3), '整合 3 張卡片'); assert.equal(translate('zh-TW', 'ui.research_0_topics', 3), '研究 3 張卡片');
   // Everything the old panel had that the bar does not show is in More.
   view.selectionState.applySelectionChange(view.selection.replaceMulti(['a', 'b', 'c']));
   const bar = view.selectionBar.renderSelectionBar(selectionDom()('div'));
@@ -1723,9 +1723,9 @@ const heDrawn = (view, boxes) => {
   view.mapCanvas.stageEl = view.mapCanvas.stageEl ?? {}; view.mapCanvas.edgeEls = new Map(); view.keyboardNav.canvasNodes = () => view.map.nodes; view.edgeLayer.drawEdges();
   return view.mapCanvas.edgesEl.kids;
 };
-const heKindNames = ['Topic', 'Action', 'Atomic knowledge', 'Hypothesis', 'Evidence', 'Conclusion'];
+const heKindNames = ['Card', 'Action', 'Atomic knowledge', 'Hypothesis', 'Evidence', 'Conclusion'];
 const heDialogKindIds = ['topic', 'atomic', 'hypothesis', 'evidence', 'conclusion', 'action'];
-const heDialogKindNames = ['Topic', 'Atomic knowledge', 'Hypothesis', 'Evidence', 'Conclusion', 'Action'];
+const heDialogKindNames = ['Card', 'Atomic knowledge', 'Hypothesis', 'Evidence', 'Conclusion', 'Action'];
 const heKindIds = ['topic', 'action', 'atomic', 'hypothesis', 'evidence', 'conclusion'];
 integrationTest('hypothesis-evidence: the add menu for a new top-level topic (empty-map button) lists the six types in order, each creating that type', () => {
   const { view, menus } = heFixture();
@@ -1999,7 +1999,7 @@ integrationTest('hypothesis-evidence: the panel type control is a labelled group
   assert.equal(group().attrs.role, 'group'); assert.equal(group().attrs['aria-label'], 'Card type');
   const pressed = () => dom.findAll(group(), c => c.tag === 'button' && c.attrs['aria-pressed'] === 'true').map(c => c.text);
   assert.deepEqual(dom.findAll(group(), c => c.tag === 'button').map(c => c.text), heDialogKindNames, 'dialog order of spec section 2 (decision 35 C4); the menus keep the TOPIC_KINDS order');
-  assert.deepEqual(pressed(), ['Topic']);
+  assert.deepEqual(pressed(), ['Card']);
   const strengths = () => dom.buttons(panel).filter(label => ['None', 'Weak', 'Medium', 'Strong'].includes(label));
   assert.deepEqual(strengths(), [], 'no strength control for an ordinary topic');
   dom.button(group(), 'Hypothesis').click(); await dom.tick();
@@ -4088,7 +4088,7 @@ integrationTest('C3: the map switcher is a fuzzy search list; rows say topic cou
   assert.equal(modal.getItemText(items[0]), 'Old Work', 'two folders: the folder is searchable too');
   const one = mapSwitcherDetail(items[0], true, now), many = mapSwitcherDetail(items[1], true, now);
   assert.match(one, /^1 card · edited .*2026.* · Work$/);
-  assert.match(many, /^12 topics · edited \d{1,2}:\d{2}.* · Personal$/, 'today: the time');
+  assert.match(many, /^12 cards · edited \d{1,2}:\d{2}.* · Personal$/, 'today: the time');
   assert.notEqual(one, many, 'the rows are not all the same');
   assert.doesNotMatch(mapSwitcherDetail(items[0], false, now), /Work/, 'one folder only: not repeated on every row');
   const single = new MapSwitcherModal({}, [items[0], { ...items[1], folder: 'Work' }], '', () => {});

@@ -154,17 +154,23 @@ export function followRenamedLinks(content: string, pairs: readonly RenamePair[]
         return target;
       }
     }
-    const found = bare(decoded);
+    let found = bare(decoded);
     const extension = /\.md$/i.test(decoded) ? ".md" : "";
+    // The moves apply in order, as a chain: after A -> B and back B -> A, a link at A (VAM already wrote the final
+    // place) stays at A instead of following only the first move.
+    let moved = false;
     for (const [from, to] of pairs) {
       const old = bare(from),
         next = bare(to);
       let replacement: string | undefined;
       if (found === old) replacement = next;
       else if (old.endsWith(`/${found}`)) replacement = next.slice(next.lastIndexOf("/") + 1);
-      if (replacement !== undefined) return encoded ? encodeURI(replacement + extension) : replacement + extension;
+      if (replacement === undefined) continue;
+      found = replacement;
+      moved = true;
     }
-    return target;
+    if (!moved) return target;
+    return encoded ? encodeURI(found + extension) : found + extension;
   };
   const wiki = /(!?\[\[)([^\]|#^\n]+)((?:[#^|][^\]\n]*)?\]\])/g;
   const followed = content

@@ -167,7 +167,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.shortcut_toggle_collapse": "折叠或展开卡片",
   "ui.shortcut_remove": "把卡片从图中移除",
   "ui.shortcut_card_tools": "移到卡片的工具",
-  "ui.shortcut_context_menu": "打开卡片菜单",
+  "ui.shortcut_context_menu": "打开选中的卡片、图片或锚点的菜单",
   "ui.shortcut_search_map": "搜索心智图",
   "ui.shortcut_undo": "撤销",
   "ui.shortcut_redo": "重做",

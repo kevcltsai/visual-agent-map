@@ -717,6 +717,8 @@ export class ImageAnchors {
     if (!anchorTopicIds(this.map?.canvasItems ?? [], imageId, anchorId).length) return;
     const ref = `${imageId}\u0000${anchorId}`;
     const hide = !this.hiddenAnchors.has(ref);
+    // An anchor linked only to the picture's own root or a topic above it hides nothing (see anchorHiddenTopicIds).
+    if (hide && !anchorHiddenTopicIds(this.map?.canvasItems ?? [], this.map?.nodes ?? [], new Set([ref])).size) return;
     if (hide) this.hiddenAnchors.add(ref);
     else this.hiddenAnchors.delete(ref);
     this.focusAnchorRef = ref;

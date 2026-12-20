@@ -41,3 +41,12 @@ test('image root: hiding an anchor of a rooted picture hides its part and the pa
   const tree = [{ id: 'hub', parentId: null }, { id: 'part', parentId: 'hub' }, { id: 'sub', parentId: 'part' }, { id: 'whole', parentId: 'hub' }];
   assert.deepEqual(ids(hide.anchorHiddenTopicIds(rooted, tree, new Set([hide.anchorRef('img', 'p1')]))), ['part', 'sub']);
 });
+
+test('counter-example (central topic): an anchor linked to the picture\'s root or a topic above it hides neither them nor their branches', () => {
+  const rooted = [{ id: 'img', kind: 'annotated-image', path: 'a.png', x: 0, y: 0, w: 10, h: 10, topicId: 'hub', anchors: [anchor('p1'), anchor('p2'), anchor('p3')],
+    relations: [{ kind: 'related', from: 'p1', to: 'center' }, { kind: 'related', from: 'p2', to: 'hub' }, { kind: 'related', from: 'p3', to: 'side' }] }];
+  const tree = [{ id: 'center', parentId: null }, { id: 'hub', parentId: 'center' }, { id: 'part', parentId: 'hub' }, { id: 'side', parentId: 'center' }, { id: 'leaf', parentId: 'side' }];
+  assert.deepEqual(ids(hide.anchorHiddenTopicIds(rooted, tree, new Set([hide.anchorRef('img', 'p1')]))), [], 'the central topic keeps the root card and its show-all button');
+  assert.deepEqual(ids(hide.anchorHiddenTopicIds(rooted, tree, new Set([hide.anchorRef('img', 'p2')]))), []);
+  assert.deepEqual(ids(hide.anchorHiddenTopicIds(rooted, tree, new Set([hide.anchorRef('img', 'p1'), hide.anchorRef('img', 'p3')]))), ['leaf', 'side'], 'a branch beside the root still hides');
+});

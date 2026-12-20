@@ -178,7 +178,7 @@ export const en = {
   "ui.shortcut_toggle_collapse": "Collapse or expand the card",
   "ui.shortcut_remove": "Remove the card from the map",
   "ui.shortcut_card_tools": "Reach the card's tools",
-  "ui.shortcut_context_menu": "Open the card's menu",
+  "ui.shortcut_context_menu": "Open the menu of the selected card, picture or anchor",
   "ui.shortcut_search_map": "Search the map",
   "ui.shortcut_undo": "Undo",
   "ui.shortcut_redo": "Redo",

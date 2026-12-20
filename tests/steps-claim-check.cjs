@@ -83,3 +83,14 @@ test('a cut that would leave a lone ** is not made; an unread page is never remo
   assert.equal(removable({ claim, ok: false, why: 'unread' }), false);
   assert.equal(removable({ claim, ok: false, why: 'absent' }), true);
 });
+
+test('an input that is a range ("10–15%") counts as its two numbers', () => {
+  const P = 'https://r.example.tw/rent';
+  const of = () => '營業額約 2,786 萬元，租金占營收 10–15%。';
+  const v = checkClaims([
+    { text: '2,786', url: P, basis: 'source', from: [] },
+    { text: '10–15%', url: P, basis: 'source', from: [] },
+    { text: '約 18,573 元', url: '', basis: 'estimate', from: ['2,786', '10–15%'] }
+  ], of);
+  assert.equal(v[2].ok, true);
+});

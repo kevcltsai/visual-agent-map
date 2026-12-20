@@ -118,7 +118,7 @@ export function checkClaims(
     const small = inputs.filter(value => !held(value) && Number.isInteger(value) && value <= 100);
     if (
       inputs.length &&
-      verdict.claim.from.length === inputs.length &&
+      verdict.claim.from.every(entry => quantities(entry).length > 0) &&
       grounded.length &&
       grounded.length + small.length === inputs.length
     )

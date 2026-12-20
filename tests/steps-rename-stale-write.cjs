@@ -158,16 +158,31 @@ test('Do not update: nothing waits, a Run Card commit right after the rename suc
   assert.match(h.contents.get(h.note.path), /Sources\/S1\.md/);
 });
 
-test('Always update: Obsidian wrote first, VAM rewrites on the fresh content and watches nothing', async () => {
+test('Always update: Obsidian wrote first, VAM rewrites on the fresh content; the watch it starts has nothing to repair', async () => {
   const h = await harness({ alwaysUpdate: true });
   const stale = obsidianUpdater(h, '[[Sources/Src0]]', '[[S1]]');
   const file = h.files.get('Sources/Src0.md');
   await h.app.vault.rename(file, 'Sources/S1.md');
   await stale();
   await h.plugin.applyRenames([{ pair: ['Sources/Src0.md', 'Sources/S1.md'], file, external: true }]);
-  assert.equal(h.repo.renameWatch.watching(h.note.path), false);
+  const written = h.contents.get(h.note.path);
+  await modified(h);
+  assert.equal(h.contents.get(h.note.path), written, 'nothing to repair');
   assertIntact(h.contents.get(h.note.path));
   assert.ok(!h.contents.get(h.note.path).includes('Src0'));
+});
+
+test('P31: "Always update" already on from the start: Obsidian\'s stale write after VAM\'s rewrite is still put right', async () => {
+  const h = await harness({ alwaysUpdate: true });
+  h.repo.obsidianMayUpdateLinks();
+  const stale = obsidianUpdater(h, '[[Sources/Src0]]', '[[S1]]');
+  await rename(h, 'Sources/Src0.md', 'Sources/S1.md');
+  const vam = h.contents.get(h.note.path);
+  await stale();
+  assert.equal(markersLost(vam, h.contents.get(h.note.path)), true, 'precondition: the stale write damaged the card');
+  await modified(h);
+  assert.equal(h.contents.get(h.note.path), vam);
+  assertIntact(h.contents.get(h.note.path));
 });
 
 test('after a repair the user\'s own links to the renamed note follow it too, markers intact', async () => {
@@ -377,4 +392,42 @@ test('P31: a folder renamed and renamed back within the watch keeps links alread
   assert.match(followed, /^topic-cover: "\[\[W\/pic\.png\]\]"$/m);
   assert.match(followed, /body \[\[W\/Map\|W\]\]/, 'a body link at the original place stays');
   assert.match(followed, /!\[\[W\/pic\.png\]\]/, 'a link left at the middle name ends at the final one');
+});
+
+test('P31: relative image links (../Attachments/x.webp) are seen, followed and recognised in Obsidian\'s stale write', () => {
+  const pairs = [
+    ['Topics/A/Notes/journey.md', 'Topics/B/Notes/journey.md'],
+    ['Topics/A/Attachments/x.webp', 'Topics/B/Attachments/x.webp']
+  ];
+  const path = 'Topics/B/Notes/journey.md';
+  const vam = 'intro ![shot](../Attachments/x.webp) body\n<!-- visual-agent-map:detail:start -->\ntext\n<!-- visual-agent-map:detail:end -->\n';
+  const spans = linkSpans(vam, pairs, path);
+  assert.equal(spans.length, 1, 'the relative link is a span Obsidian collects');
+  assert.equal(linkSpans(vam, pairs).length, 0, 'without the note path nothing resolves (old behaviour)');
+  // Obsidian's stale write: the span at its recorded offset is replaced, here at an offset VAM's rewrite shifted.
+  const shifted = [[spans[0][0] + 2, spans[0][1] + 2]];
+  const stale = vam.slice(0, shifted[0][0]) + '![shot](../Attachments/x.webp)' + vam.slice(shifted[0][1]);
+  assert.equal(isStaleLinkWrite(vam, stale, pairs, shifted, undefined, path), true);
+  // Followed: a link written against the old folder ends at the new place, relative to the note.
+  const moved = followRenamedLinks('a ![s](../Attachments/x.webp) [[Topics/A/Attachments/x.webp]]\n', pairs, path);
+  assert.equal(moved, 'a ![s](../Attachments/x.webp) [[Topics/B/Attachments/x.webp]]\n');
+  const other = followRenamedLinks('a ![s](../Attachments/x.webp)\n', [['Pics/x.webp', 'Pics2/x.webp'], ['Topics/A/Notes/journey.md', 'Topics/A/Deep/journey.md'], ['Topics/A/Attachments/x.webp', 'Topics/A/Attachments2/x.webp']], 'Topics/A/Deep/journey.md');
+  assert.equal(other, 'a ![s](../Attachments2/x.webp)\n');
+});
+
+test('P31: Obsidian\'s stale write followed at once by VAM\'s derived rebuild is put right inside that rebuild', async () => {
+  const h = await harness();
+  const stale = obsidianUpdater(h, '[[Sources/Src0]]', '[[S1]]');
+  await rename(h, 'Sources/Src0.md', 'Sources/S1.md');
+  const vam = h.contents.get(h.note.path);
+  await stale();
+  assert.equal(markersLost(vam, h.contents.get(h.note.path)), true, 'precondition: the stale write damaged the card');
+  // The rebuild writes before the watch's own check runs (14 ms apart in the live run of the 617 card).
+  await h.repo.rebuildDerivedData('all');
+  const whole = text => ['references:start -->', 'references:end -->', 'living text'].every(mark => text.includes(mark)) && structureIsHealthy(text) && !/\[\[Sour\[\[/.test(text);
+  assert.ok(whole(h.contents.get(h.note.path)), h.contents.get(h.note.path));
+  assert.ok(!markersLost(vam, h.contents.get(h.note.path)), h.contents.get(h.note.path));
+  assert.ok(h.lines.some(line => line.includes('rename_stale_link_write_repaired')) || h.repo.renameWatch.watching(h.note.path), h.lines.join('\n'));
+  await modified(h);
+  assert.ok(whole(h.contents.get(h.note.path)), h.contents.get(h.note.path));
 });

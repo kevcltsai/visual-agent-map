@@ -1228,6 +1228,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       }
     }
     this.repo = new Repository(this.app, this.settings, recovery);
+    this.repo.renameWatch.log = line => this.logs.appendLog("info", line); // a stale link update of a renamed note is put right (RenameRepairWatch)
     this.repo.obsidianMayUpdateLinks(); // note which "update links" setting is on before any dialog changes it
     this.repo.onUnreadableMaps = failures => this.reportUnreadableMaps(failures);
     // Takes back card notes whose Map.md write a crash cut off, before any rebuildDerivedData strips their map id and
@@ -1537,9 +1538,8 @@ export default class VisualAgentMapPlugin extends Plugin {
       this.app.vault.on("modify", file => {
         if (file instanceof TFile) this.collectUnsynced(file.path);
         if (!this.writing && file instanceof TFile) for (const view of this.views()) view.mapSync.changed(file);
-        // Obsidian's stale-position link update of a note VAM just rewrote on rename is put right (RenameRepairWatch).
         if (file instanceof TFile && this.repo.renameWatch.watching(file.path))
-          this.runMutation(() => this.repo.renameWatch.check(file.path, line => this.logs.appendLog("info", line)));
+          this.runMutation(() => this.repo.renameWatch.check(file.path));
       })
     );
     this.registerEvent(

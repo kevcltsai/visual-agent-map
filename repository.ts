@@ -128,7 +128,7 @@ import { citedPaths, notesLinkedToMaps, readMaps, unreadableFrontmatterMaps } fr
 import { splitFrontmatter } from "./core/link-rewrite";
 import { rewriteCopiedLinks } from "./core/copy-links";
 import { keepFrontmatterFormatting } from "./core/rename-link-guard";
-import { linkSpans, RenameRepairWatch } from "./core/rename-repair";
+import { RenameRepairWatch } from "./core/rename-repair";
 import { alwaysFollowedMove, chainRebase, mentionsOldPath, rebasePathList, type RenamePair } from "./core/rename-batch";
 import {
   managedHeadingValue,
@@ -2208,18 +2208,6 @@ export class Repository {
     return !always || chosenNow;
   }
 
-  /**
-   * VAM rewrites a note that links to a note renamed within the last minutes (the derived-data rebuild after a rename): the
-   * Obsidian update still pending for it was measured on `before`, so the watch starts (or follows) with the spans in `before`.
-   */
-  private watchRenameWrite(path: string, before: string, after: string): void {
-    if (this.renameWatch.watching(path)) return this.renameWatch.followWrite(path, before, after);
-    const now = Date.now();
-    const pairs = this.recentRenames.filter(entry => now - entry.at <= RECENT_RENAME_MS).map(entry => entry.pair);
-    const spans = pairs.length ? linkSpans(before, pairs) : [];
-    if (spans.length) this.renameWatch.remember(path, after, pairs, spans, before);
-  }
-
   async replaceSourcePath(oldPath: string, newPath: string): Promise<void> {
     await this.replaceSourcePaths([[oldPath, newPath]]);
   }
@@ -2235,9 +2223,9 @@ export class Repository {
     // too, so a rename right after one that was watched is watched as well (the "Always update" click comes once).
     const now = Date.now();
     this.recentRenames = this.recentRenames.filter(entry => now - entry.at <= RECENT_RENAME_MS);
-    const mayUpdate = this.obsidianMayUpdateLinks() || this.recentRenames.length > 0;
-    const watchedPairs = mayUpdate ? [...this.recentRenames.map(entry => entry.pair), ...pairs] : pairs;
-    if (mayUpdate) for (const pair of pairs) this.recentRenames.push({ pair, at: now });
+    // Always watched: with "Always update" already on, Obsidian still writes at stale offsets 1 ms after this rewrite (P31).
+    const watchedPairs = [...this.recentRenames.map(entry => entry.pair), ...pairs];
+    for (const pair of pairs) this.recentRenames.push({ pair, at: now });
     for (const { file, known } of await this.linkIndex.vamNotes(error => failures.push(error))) {
       if (!known.listsPaths) continue;
       try {
@@ -2276,8 +2264,7 @@ export class Repository {
                 )
               : content;
           const written = next;
-          if (written !== content && mayUpdate)
-            this.renameWatch.remember(file.path, written, watchedPairs, linkSpans(content, watchedPairs), content);
+          if (written !== content) this.renameWatch.remember(file.path, written, watchedPairs, undefined, content);
           return written;
         });
       } catch (error) {
@@ -2464,10 +2451,19 @@ export class Repository {
       const cached = await this.app.vault.cachedRead(file),
         derived = this.derivedNoteContent(file, cached, ownership, topics);
       if (derived === null || derived === cached) return;
-      await this.app.vault.process(file, content => {
+      await this.app.vault.process(file, current => {
+        // Obsidian's stale link write may have landed since VAM's rename rewrite: put it right before deriving from it.
+        const content = this.renameWatch.heal(file.path, current);
         const next = this.derivedNoteContent(file, content, ownership, topics) ?? content;
-        if (next !== content) this.watchRenameWrite(file.path, content, next);
-        if (next !== content) limits?.onWrite?.(file.path, content, next);
+        const now = Date.now();
+        if (next !== current)
+          this.renameWatch.rewritten(
+            file.path,
+            content,
+            next,
+            this.recentRenames.filter(entry => now - entry.at <= RECENT_RENAME_MS).map(entry => entry.pair)
+          );
+        if (next !== current) limits?.onWrite?.(file.path, current, next);
         return next;
       });
     });

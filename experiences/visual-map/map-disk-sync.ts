@@ -149,9 +149,16 @@ export class MapDiskSync {
       this.session.adopt(disk);
       this.history.clear();
       this.crossMapPaste.restoreCrossProxies();
-    } else if (JSON.stringify(disk.bookPipeline) !== JSON.stringify(map.bookPipeline)) {
+    } else if (
+      JSON.stringify([disk.bookPipeline, disk.bookPipelines, disk.activeBookId]) !==
+      JSON.stringify([map.bookPipeline, map.bookPipelines, map.activeBookId])
+    ) {
       // A runner write of only the book's bookkeeping: the data is taken in place, with no redraw (the cards would flicker).
       map.bookPipeline = disk.bookPipeline;
+      if (disk.bookPipelines === undefined) delete map.bookPipelines;
+      else map.bookPipelines = disk.bookPipelines;
+      if (disk.activeBookId === undefined) delete map.activeBookId;
+      else map.activeBookId = disk.activeBookId;
       this.history.clear();
     }
     // The cards and the settings are the same: the notes that did not change are as this view has them. (A book run saves

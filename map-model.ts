@@ -75,6 +75,13 @@ export interface MapDocument {
    */
   bookPipeline?: unknown;
   /**
+   * Progress records of the other books of this map, by book id (`bookPipeline` is the active book's). Carried through untouched; absent on
+   * a map with one book. core/book-pipeline/books.ts owns it.
+   */
+  bookPipelines?: Record<string, unknown>;
+  /** The id of the book `bookPipeline` holds; absent = the first book. */
+  activeBookId?: string;
+  /**
    * Cross-map read-only references (P4.3). Carried through parse and serialize untouched, like the other carried keys: an entry this
    * version cannot read is saved back exactly as it was; experiences/visual-map/knowledge-refs.ts `readKnowledgeRefs` decides
    * which entries are usable. Absent on every map that has none (the key is removed with the last entry).

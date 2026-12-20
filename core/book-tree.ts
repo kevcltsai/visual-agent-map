@@ -40,6 +40,17 @@ export function planBookTree(
   };
 }
 
+/**
+ * The root a book's own settings (its kind among them) live on: the root marked as a book tree; else, on a map with no marked root
+ * (an older one-book map), its only root. With several roots and none marked there is no answer, never "the first one".
+ */
+export function bookRootOf<T extends Pick<MapNode, "parentId" | "treeKind">>(nodes: readonly T[]): T | undefined {
+  const roots = nodes.filter(node => !node.parentId);
+  const marked = roots.filter(node => node.treeKind === "book");
+  if (marked.length === 1) return marked[0];
+  return marked.length === 0 && roots.length === 1 ? roots[0] : undefined;
+}
+
 /** The cards of the book tree, in note order (root first): the root carries the mark, every chapter hangs on the root. */
 export function bookTreeNodes(plan: BookTreePlan, notes: readonly MapNode[]): MapNode[] {
   return [plan.root, ...plan.chapters].map((card, index) => {

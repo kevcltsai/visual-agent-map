@@ -84,7 +84,7 @@ import { createCommonsPorts } from "./experiences/visual-map/commons-ports";
 import { ResearchCovers } from "./experiences/visual-map/research-covers";
 import { withCover } from "./experiences/visual-map/card-cover";
 import { runSuggestSettings, type BookSuggestInput } from "./core/steps/book-pipeline/suggest-settings";
-import type { BookSettings } from "./core/book-pipeline/model";
+import { bookKindFieldsOfNote, type BookSettings } from "./core/book-pipeline/model";
 import {
   t,
   setUiLanguage,
@@ -745,7 +745,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       sourceCheck: note.bookSourceCheck ?? "summary",
       ...(note.bookTokenLimit !== undefined ? { tokenLimit: note.bookTokenLimit } : {}),
       ...(note.bookReadingMinutes !== undefined ? { readingMinutes: note.bookReadingMinutes } : {}),
-      ...(note.bookKind ? { bookKind: note.bookKind } : {}),
+      ...bookKindFieldsOfNote(note),
       fields: {
         ...(note.pipelineStage ? { pipelineStage: note.pipelineStage } : {}),
         ...(note.bookRole ? { bookRole: note.bookRole } : {}),

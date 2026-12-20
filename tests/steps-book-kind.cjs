@@ -18,6 +18,12 @@ test('root key: figures and atlas read back; absent or any unknown value reads a
     assert.equal(kind.readBookKind(raw), 'illustrated', JSON.stringify(raw));
 });
 
+test('checkBookKind: an unknown value reads as illustrated but is flagged; absent, null and illustrated are not', () => {
+  for (const v of [undefined, null, 'illustrated']) assert.deepEqual(plain(kind.checkBookKind(v)), { kind: 'illustrated', unreadable: false }, String(v));
+  for (const v of ['comic', 3, ['atlas'], 'Atlas', '']) assert.deepEqual(plain(kind.checkBookKind(v)), { kind: 'illustrated', unreadable: true }, JSON.stringify(v));
+  assert.deepEqual(plain(kind.checkBookKind('atlas')), { kind: 'atlas', unreadable: false });
+});
+
 test('root key write: figures and atlas set it, illustrated removes it, nothing else in the note changes', () => {
   assert.deepEqual(plain(kind.bookKindFrontmatter('atlas')), { 'book-kind': 'atlas' });
   assert.deepEqual(plain(kind.bookKindFrontmatter('figures')), { 'book-kind': 'figures' });

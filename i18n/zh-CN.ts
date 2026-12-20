@@ -2730,6 +2730,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "share.translate_images_note": "图片里的文字不会翻译。",
   "share.translate_total_size_0": "加上这些语言后的文件大小：{0}",
   "share.translate_languages_included_0": "文件包含的语言：{0}",
+  "share.book_kind_unreadable": "读不到这本书的种类，文件暂以图文书制作。",
   // Clipboard: copy and paste of branches inside one map
   "ui.clipboard_copy_failed": "无法把选择的内容复制成分支。",
   "ui.clipboard_paste_readonly": "这张图在这里是只读的，没有粘贴任何内容。",
@@ -3188,6 +3189,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_kind_atlas": "图集",
   "ui.book_kind_atlas_desc": "一张图带出一个想法，最后留一个问题给你。",
   "ui.book_kind_preview_label": "成品范例页（不是你的内容）",
+  "ui.book_kind_unreadable": "读不到（暂以图文书显示）",
   "ui.book_start_fit_all_looking_chars_0_1": "全书文字最多约 {0} 字，其余时间看图。{1} 张卡都放得下。",
   "ui.book_start_fit_all_looking_words_0_1": "全书文字最多约 {0} 个英文单词，其余时间看图。{1} 张卡都放得下。",
   "ui.book_start_fit_looking_chars_0_1_2":

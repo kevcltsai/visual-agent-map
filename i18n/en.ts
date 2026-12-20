@@ -2898,6 +2898,7 @@ export const en = {
   "share.translate_images_note": "Text inside images is not translated.",
   "share.translate_total_size_0": "Total size with these languages: {0}",
   "share.translate_languages_included_0": "Languages in the file: {0}",
+  "share.book_kind_unreadable": "This book's kind could not be read, so the file is made as an illustrated book.",
   // Clipboard: copy and paste of branches inside one map
   "ui.clipboard_copy_failed": "Could not copy the selection as a branch.",
   "ui.clipboard_paste_readonly": "This map is read-only here, so nothing was pasted.",
@@ -3407,6 +3408,7 @@ export const en = {
   "ui.book_kind_atlas": "Picture sequence",
   "ui.book_kind_atlas_desc": "One picture opens one idea, and leaves you with a question.",
   "ui.book_kind_preview_label": "Sample page (not your content)",
+  "ui.book_kind_unreadable": "Unreadable (shown as illustrated book)",
   "ui.book_start_fit_all_looking_chars_0_1":
     "The book has at most about {0} characters of text; the rest of the time is for looking. All {1} cards fit.",
   "ui.book_start_fit_all_looking_words_0_1":

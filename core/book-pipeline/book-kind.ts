@@ -24,6 +24,37 @@ export function bookKindOf(value: unknown): BookKind {
   return isStoredBookKind(value) ? value : "illustrated";
 }
 
+/**
+ * What a stored value says, without hiding a bad one: `unreadable` is true when the key is there but is not a kind this version knows
+ * (a typo, a hand edit, a kind from a newer version). The kind still reads as illustrated so a run never breaks, but the caller can say so.
+ * Absent, null or "illustrated" is a plain illustrated book, not an unreadable one.
+ */
+export function checkBookKind(value: unknown): { kind: BookKind; unreadable: boolean } {
+  if (isStoredBookKind(value)) return { kind: value, unreadable: false };
+  const plain = value === undefined || value === null || value === "illustrated";
+  return { kind: "illustrated", unreadable: !plain };
+}
+
+/** The note fields a root's `book-kind` gives: `bookKind` for figures/atlas, `bookKindUnreadable` for a value that is not a known kind. */
+export function bookKindFields(fm: Record<string, unknown>): {
+  bookKind?: StoredBookKind;
+  bookKindUnreadable?: true;
+} {
+  const { kind, unreadable } = checkBookKind(fm["book-kind"]);
+  return isStoredBookKind(kind) ? { bookKind: kind } : unreadable ? { bookKindUnreadable: true } : {};
+}
+
+/** The fields a book card carries for the chat and the runner (the same two keys, from a read note). */
+export function bookKindFieldsOfNote(note: { bookKind?: StoredBookKind; bookKindUnreadable?: true }): {
+  bookKind?: StoredBookKind;
+  bookKindUnreadable?: true;
+} {
+  return {
+    ...(note.bookKind ? { bookKind: note.bookKind } : {}),
+    ...(note.bookKindUnreadable ? { bookKindUnreadable: true as const } : {})
+  };
+}
+
 /** The root's kind. */
 export function readBookKind(fm: Record<string, unknown>): BookKind {
   return bookKindOf(fm["book-kind"]);

@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const S = require('./support.cjs');
 
-const { planBookTree, bookTreeNodes, bookTreeRelations, BOOK_TREE_MAX_CHAPTERS } = S.load('core/book-tree.ts', { obsidian: S.obsidian });
+const { bookRootOf, planBookTree, bookTreeNodes, bookTreeRelations, BOOK_TREE_MAX_CHAPTERS } = S.load('core/book-tree.ts', { obsidian: S.obsidian });
 const { parseMap, serializeMap, treeKindOf, isBookRoot } = S.load('map-model.ts', { obsidian: S.obsidian });
 const zones = S.load('experiences/visual-map/tree-zones.ts', { obsidian: S.obsidian });
 
@@ -65,6 +65,16 @@ test('the book tree name exists in all three languages', () => {
   const want = { 'en.ts': 'Book tree', 'zh-TW.ts': '書樹', 'zh-CN.ts': '书树' };
   for (const [file, name] of Object.entries(want))
     assert.match(fs.readFileSync(`${__dirname}/../i18n/${file}`, 'utf8'), new RegExp(`"ui.tree_kind_book": "${name}"`), file);
+});
+
+test('bookRootOf: the marked book root; the only root of an older map; nothing when several roots and none marked', () => {
+  const research = { id: 'r', parentId: null };
+  const book = { id: 'b', parentId: null, treeKind: 'book' };
+  assert.equal(bookRootOf([research, book, { id: 'c', parentId: 'b' }]).id, 'b');
+  assert.equal(bookRootOf([research, { id: 'c', parentId: 'r' }]).id, 'r');
+  assert.equal(bookRootOf([research, { id: 'y', parentId: null }]), undefined);
+  assert.equal(bookRootOf([research, book, { id: 'b2', parentId: null, treeKind: 'book' }]), undefined);
+  assert.equal(bookRootOf([]), undefined);
 });
 
 test('research progress counts the research tree only: the book tree cards are left out of the total', () => {

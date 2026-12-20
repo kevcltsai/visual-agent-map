@@ -362,6 +362,11 @@ integrationTest('large vaults: map discovery, unrelated renames and rebuilds rea
   assert.equal(repo.renameAffectsVam(app.vault.getAbstractFileByPath(node.path), 'Elsewhere/tracked.md'), true, 'a VAM note is relevant');
   await repo.updateNote(node.path, { sourcePaths: ['Personal/old-3.md'] });
   assert.equal(repo.renameAffectsVam(app.vault.getAbstractFileByPath('Personal/note-3.md'), 'Personal/old-3.md'), true, 'a note cited by a VAM note is relevant');
+  await app.vault.createBinary('Personal/pic.png', 'PNG');
+  assert.equal(repo.renameAffectsVam(app.vault.getAbstractFileByPath('Personal/pic.png'), 'Personal/old.png'), true, 'a picture is relevant even with a cache entry (P31)');
+  const inMapFolder = `${repo.settings.mindMapsFolder}/Perf/plain.md`;
+  await app.vault.create(inMapFolder, 'Plain text.');
+  assert.equal(repo.renameAffectsVam(app.vault.getAbstractFileByPath(inMapFolder), `${repo.settings.mindMapsFolder}/Perf/old.md`), true, 'a plain note in a map folder is relevant');
   assert.deepEqual(reads, [], 'relevance checks read no file');
 });
 integrationTest('healthy map paths do not trigger a vault-wide node candidate scan', async () => {

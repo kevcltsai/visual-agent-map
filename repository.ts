@@ -1847,9 +1847,19 @@ export class Repository {
 
   /**
    * Whether a rename of `file` (previously at `oldPath`) can affect VAM data, decided from the metadata cache without
-   * reading notes: the file is a VAM note or map, or a VAM note cites the old path. Uncached files count as relevant.
+   * reading notes: the file is a VAM note or map, lies in a map folder, is not a note at all (a picture a card embeds or
+   * a map places), or a VAM note cites the old path. Uncached files count as relevant.
+   * A picture always counts: its cache entry is `null` or `{}` depending on whether the plugin loaded with Obsidian or was
+   * turned on later, and a picture left out of the batch is missing from the moves the stale-link repair recognises (P31).
    */
   renameAffectsVam(file: TFile, oldPath: string): boolean {
+    if (file.extension !== "md") return true;
+    if (
+      [oldPath, file.path].some(path =>
+        managedMapContainers(this.settings).some(folder => path.startsWith(`${folder}/`))
+      )
+    )
+      return true;
     const own = this.app.metadataCache.getFileCache(file);
     if (!own || marker(own.frontmatter?.["agent-map-node"]) || marker(own.frontmatter?.["visual-agent-map"]))
       return true;

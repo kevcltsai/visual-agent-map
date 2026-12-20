@@ -312,3 +312,40 @@ test('P2.7-c live: "Always update" chosen in this very dialog (config flips to t
   await modified(h);
   assert.equal(h.contents.get(h.note.path), vam.replace('[[Sources/Src0.md|Src0]]', '[[Sources/Src0 renamed.md|Src0]]'));
 });
+
+test('P31: a folder rename that moves a card\'s embedded picture is put back when the plugin was turned on after Obsidian started', async () => {
+  const h = await harness({ living: false });
+  // Turned on while Obsidian runs: the picture already has a cache entry (the fixture answers `{}` for every file).
+  await h.app.vault.createBinary('Sources/pic.png', 'PNG');
+  assert.notEqual(h.app.metadataCache.getFileCache(h.files.get('Sources/pic.png')), null, 'precondition: the picture is cached');
+  const card = h.contents.get(h.note.path).replace(/^(---\n[\s\S]*?\n---\n)/, '$1\n![[Sources/pic.png]]\n');
+  h.contents.set(h.note.path, card);
+  const handlers = {};
+  h.app.vault.on = (name, handler) => { handlers[name] = handler; return {}; };
+  h.plugin.collectUnsynced = () => {};
+  h.plugin.registerVaultEvents();
+  // What Obsidian collects before its dialog: every link to a moved file, at its offset in the card as it is now.
+  const moves = [['[[Sources/Src0]]', '[[Sources moved/Src0]]'], ['![[Sources/pic.png]]', '![[Sources moved/pic.png]]']];
+  const spans = moves.flatMap(([old, next]) => [...card.matchAll(new RegExp(old.replace(/[![\]/.]/g, '\\$&'), 'g'))].map(m => [m.index, m.index + old.length, next]));
+  assert.equal(spans.length >= 2, true, 'precondition: the card links to a moved note and embeds the moved picture');
+  const moved = [...h.files.keys()].filter(path => path.startsWith('Sources/'));
+  const files = moved.map(path => h.files.get(path));
+  await h.app.fileManager.renameFile(h.files.get('Sources'), 'Sources moved');
+  for (const [index, file] of files.entries()) handlers.rename(file, moved[index]);
+  for (let i = 0; i < 8; i++) await h.plugin.queue;
+  const vam = h.contents.get(h.note.path);
+  assert.notEqual(vam, card, 'precondition: VAM rewrote the card for the move');
+  // "Just once": Obsidian replaces its stale offsets, from the end of the note backwards.
+  await h.app.vault.process(h.files.get(h.note.path), current => {
+    let out = current;
+    for (const [start, end, next] of [...spans].sort((a, b) => b[0] - a[0])) out = out.slice(0, start) + next + out.slice(end);
+    return out;
+  });
+  assert.equal(markersLost(vam, h.contents.get(h.note.path)) || h.contents.get(h.note.path) !== vam, true, 'precondition: the stale write landed');
+  await modified(h);
+  const repaired = h.contents.get(h.note.path);
+  for (const mark of ['references:start -->', 'references:end -->']) assert.ok(repaired.includes(mark), `${mark}\n${repaired}`);
+  assert.ok(repaired.includes('![[Sources moved/pic.png]]'), repaired);
+  assert.ok(!/\[\[Sources\/(?:Src0|pic)/.test(repaired), repaired);
+  assert.ok(h.lines.some(line => line.includes('rename_stale_link_write_repaired')), h.lines.join('\n'));
+});

@@ -105,7 +105,13 @@ export class TopicChatWindows {
   }
 
   openTopicChat(node: MapNode, opener?: { focus(): void; isConnected?: boolean } | null): void {
-    if (this.closed || !this.map || this.notesLoading() || this.presentation || this.runAvailability.bookLock().ai)
+    if (
+      this.closed ||
+      !this.map ||
+      this.notesLoading() ||
+      this.presentation ||
+      this.runAvailability.bookLock([node.id]).ai
+    )
       return;
     if (this.runAvailability.aiLockReason("write", [node.id])) {
       new Notice(t("ui.ai_locked_notice"));

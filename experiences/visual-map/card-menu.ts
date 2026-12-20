@@ -71,7 +71,7 @@ export class CardMenu {
    * it; Enter takes the first row, "Topic". Esc closes the list and adds nothing.
    */
   openAddMenu(event: MouseEvent, parent: MapNode | null, afterTextId?: string): void {
-    if (this.presentation || this.host.runAvailability().bookLock().structure) return;
+    if (this.presentation || this.host.runAvailability().bookLock(parent ? [parent.id] : undefined).structure) return;
     const menu = this.uiParts.newMenu();
     this.uiParts.drawInDom(menu);
     this.fillAddMenu(menu, parent, afterTextId);

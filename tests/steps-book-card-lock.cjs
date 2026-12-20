@@ -10,6 +10,7 @@ const { loadSource } = require('./support-replay.cjs');
 
 const root = path.resolve(__dirname, '..');
 const MAP = 'Agent Workspace/Topics/map-bk1/Map.md';
+const plain = v => JSON.parse(JSON.stringify(v));
 const notices = [];
 const timers = { hold: false, held: [] };
 class OptionStub { constructor(text, value) { const o = dom.element('option', { text }); o.optionValue = value; o.value = value; o.disabled = false; return o; } }
@@ -19,7 +20,7 @@ export { bookChapterCalls, bookWholeCalls, bookStartEstimate, bookStartEstimateT
 export { deletedChapterTitles, mentionedDeletedChapters, renderBookSettingsFields } from "./experiences/visual-map/book-pipeline-start-modal";
 export { BookStepError } from "./core/steps/book-pipeline/base";
 export { BookPipelineRunError, stepCounts } from "./experiences/visual-map/book-pipeline-run";
-export { readBookPipeline } from "./core/book-pipeline/model";
+export { readBookPipeline, bookTreeIds } from "./core/book-pipeline/model";
 export { fixAgainPlan } from "./core/book-pipeline/machine";
 export { bookStructure } from "./core/book-pipeline/structure";
 export { OPEN_ISSUES_MARKER } from "./core/book-pipeline/open-issues";
@@ -154,6 +155,21 @@ test('book lock: the saved phase counts when the runner knows nothing (after a r
   assert.ok(!menuOf(h, 'a').includes(tr('ui.ai_explore')));
 });
 
+test('book lock: only the book tree is locked; a research tree (another root) on the same map keeps its AI and structure tools', async () => {
+  const h = await harness({ book: true, stages: { a: 'planned' } });
+  atPhase(h, 'writing');
+  h.view.map.nodes.push({ ...h.view.map.nodes[0], id: 'research-root', parentId: null }, { ...h.view.map.nodes[1], id: 'research-leaf', parentId: 'research-root' });
+  const lock = ids => h.view.runAvailability.bookLock(ids);
+  assert.deepEqual(plain(lock([h.ids.a])), { ai: true, structure: true }, 'a book card is locked');
+  assert.deepEqual(plain(lock(['research-root'])), { ai: false, structure: false }, 'a research root is free');
+  assert.deepEqual(plain(lock(['research-leaf'])), { ai: false, structure: false }, 'a research card is free');
+  assert.deepEqual(plain(lock([h.ids.a, 'research-leaf'])), { ai: true, structure: true }, 'a mixed selection holds the book part');
+  assert.deepEqual(plain(lock()), { ai: true, structure: true }, 'a map-level entry stays locked');
+  const ctx = id => plain(h.view.cardActionContext(h.view.map.nodes.find(n => n.id === id)).bookLock);
+  assert.deepEqual(ctx('research-leaf'), { ai: false, structure: false }, 'the card actions ask per card');
+  assert.deepEqual(ctx(h.ids.b), { ai: true, structure: true });
+});
+
 test('book lock: done, and a map without a book, give every tool back', async () => {
   const h = await harness({ book: true, stages: { a: 'checked' } });
   atPhase(h, 'done');
@@ -191,7 +207,7 @@ test('book lock: the entries refuse too while the book writes (AI chat, the + li
   card.fire('keydown', { key: 'Delete', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false, isComposing: false, currentTarget: card });
   assert.equal(removed, 1, 'once the book is done the Delete key works again (the test reaches the real handler)');
   // Drag: the reparent target check refuses while locked (source: the one check sits in targetAt).
-  assert.ok(view_ts.includes('if (!this.selectionState.canSelectTopics() || !this.map || this.runAvailability.bookLock().structure) return null;'), 'targetAt finds no new parent while locked');
+  assert.ok(view_ts.includes('if (!this.selectionState.canSelectTopics() || !this.map || this.runAvailability.bookLock([node.id]).structure) return null;'), 'targetAt finds no new parent while locked');
 });
 
 test('book lock: a structure lock adds no text block from any entry (the panel and palette add, a free block, the canvas right-click): Map.md is not written', async () => {

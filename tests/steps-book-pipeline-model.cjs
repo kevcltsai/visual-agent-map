@@ -462,3 +462,14 @@ test('lengthOnlyFixes is optional: an old map reads without it, a valid one roun
     assert.equal(model.readBookPipeline(core.parseMap(text)).kind, 'unusable', JSON.stringify(bad));
   }
 });
+
+test('bookTreeIds: only the tree the book chapters hang from; another root (a research tree) is outside it', () => {
+  const nodes = [
+    { id: 'r', parentId: null }, { id: 'a', parentId: 'r' }, { id: 'a1', parentId: 'a' }, { id: 'new', parentId: 'r' },
+    { id: 'q', parentId: null }, { id: 'q1', parentId: 'q' }
+  ];
+  const tree = model.bookTreeIds(nodes, { order: ['a', 'a1'] });
+  assert.deepEqual([...tree].sort(), ['a', 'a1', 'new', 'r']);
+  assert.equal(tree.has('q1'), false);
+  assert.equal(model.bookTreeIds(nodes, { order: ['gone'] }), null, 'no chapter on the map: the caller locks the whole map');
+});

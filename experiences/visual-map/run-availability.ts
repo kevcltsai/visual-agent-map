@@ -5,7 +5,7 @@ import { ResearchAllRuns } from "./research-all";
 import { classifyProviderError, otherProviderModel, providerOfFailure } from "../../ai/provider-error";
 import { type MapDocument, type MapNode } from "../../map-model";
 import type { Note } from "../../repository";
-import { bookCardLock, type PipelinePhase, readBookPipeline } from "../../core/book-pipeline/model";
+import { bookCardLock, bookTreeIds, type PipelinePhase, readBookPipeline } from "../../core/book-pipeline/model";
 import { styleMayRepairCounts, type ResearchCallBasis } from "../../core/research-calls";
 import { NOTE_READS, mapPool } from "../../core/map-pool";
 import { aiLockBlock, type AiLockOp, type AiLockReason, managedNodeIds } from "../../core/ai-lock";
@@ -153,11 +153,20 @@ export class RunAvailability {
     }
     return this.bookPipelineSeen.usable;
   }
-  /** The one check every card AI and structure entry asks: what a picture-book run that owns this map takes away now (bookCardLock). */
-  bookLock(): { ai: boolean; structure: boolean } {
+  /**
+   * The one check every card AI and structure entry asks: what a picture-book run that owns this map takes away now (bookCardLock).
+   * With `ids` (the cards the entry acts on) only the book tree is locked: when none of them is in it (a research tree on the same
+   * map) nothing is taken away. Without `ids`, or when the book tree cannot be told, the whole map is locked as before.
+   */
+  bookLock(ids?: readonly string[]): { ai: boolean; structure: boolean } {
     if (!this.hasBookPipeline()) return bookCardLock(undefined);
     const live = this.path ? this.plugin.getBookPipelineProgress(this.path)?.phase : undefined;
-    return bookCardLock(live ?? this.bookPipelineSeen?.phase);
+    const lock = bookCardLock(live ?? this.bookPipelineSeen?.phase);
+    if (!ids?.length || (!lock.ai && !lock.structure) || !this.map) return lock;
+    const read = readBookPipeline(this.map);
+    const tree = read.kind === "usable" ? bookTreeIds(this.map.nodes, read.data) : null;
+    if (tree && !ids.some(id => tree.has(id))) return bookCardLock(undefined);
+    return lock;
   }
   multiResearchKey(): string {
     return `multi-research:${this.path}`;

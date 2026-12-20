@@ -798,6 +798,40 @@ export function bookCardLock(phase: PipelinePhase | undefined): { ai: boolean; s
   return { ai: true, structure: phase !== "gate1" };
 }
 
+/**
+ * The cards that belong to the book tree: every card under the root topic(s) the run's chapters hang from. Another tree on the same
+ * map (a research tree, a root added later) is not in it, so the book's locks never reach it. Null when no chapter can be found on the
+ * map (the run is unreadable against it): the caller then keeps the whole map locked, as before.
+ */
+export function bookTreeIds(
+  nodes: readonly { id: string; parentId?: string | null }[],
+  data: Pick<BookPipelineData, "order" | "accepted">
+): Set<string> | null {
+  const byId = new Map(nodes.map(node => [node.id, node]));
+  const rootOf = (id: string): string | null => {
+    const seen = new Set<string>();
+    let cur = byId.get(id);
+    while (cur && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      if (!cur.parentId) return cur.id;
+      cur = byId.get(cur.parentId);
+    }
+    return null;
+  };
+  const roots = new Set<string>();
+  for (const id of [...data.order, ...(data.accepted ?? [])]) {
+    const root = byId.has(id) ? rootOf(id) : null;
+    if (root) roots.add(root);
+  }
+  if (!roots.size) return null;
+  const ids = new Set<string>();
+  for (const node of nodes) {
+    const root = rootOf(node.id);
+    if (root && roots.has(root)) ids.add(node.id);
+  }
+  return ids;
+}
+
 /** The cards the run works on: `order` without the cards the map lost. The one list scheduling, completion, counts, neighbours and the chapter list share. */
 export function effectiveOrder(data: Pick<BookPipelineData, "order" | "removed">): string[] {
   const gone = data.removed;

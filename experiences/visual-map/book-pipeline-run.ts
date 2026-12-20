@@ -87,9 +87,13 @@ import {
   backToPlan,
   stopRun,
   failRun,
+  clearDraft,
+  draftFor,
+  recordDraft,
   type PipelineAction,
   type StepToken
 } from "../../core/book-pipeline/machine";
+import { hashText } from "../../core/book-pipeline/text";
 import {
   MAX_STEP_ATTEMPTS,
   attemptsOf,
@@ -432,6 +436,9 @@ const singleLineText = (value: string, max: number): string =>
   Array.from(value.replace(/\s+/g, " ").trim()).slice(0, max).join("");
 
 const isHttps = (url: string): boolean => /^https:\/\//i.test(url);
+/** What a saved draft record is checked against: the card's Prompt and its Detail block as saved (see BookDraft). */
+const draftFingerprint = (raw: string, prompt: string): string =>
+  hashText(`${prompt}\n\u0000\n${detailBlockOf(raw) ?? ""}`);
 
 export { LOOKS_PER_CHAPTER, PROBE_PARALLEL, PROBE_PER_CHAPTER };
 export { BookPipelineRunError };
@@ -2114,6 +2121,7 @@ export class BookPipelineRuns {
           return "dropped";
         }
         await outcome.after?.();
+        if (action.type === "card_write" && nodeId) await drive.store.commit(state => clearDraft(state, nodeId));
         if (action.type === "card_plan") await this.neighbourPlans.refreshSkippedPlans(drive, nodeId);
         this.progress.recordDuration(drive, kind, nodeId, Date.parse(this.ports.now()), drive.store.state.phase);
         await report("ok");
@@ -2144,6 +2152,8 @@ export class BookPipelineRuns {
           return "dropped";
         }
         drive.reasons.set(key, outcome.reason);
+        // A failed write starts over next time, as it always did: only a cut-off one goes on from its draft.
+        if (action.type === "card_write" && nodeId) await drive.store.commit(state => clearDraft(state, nodeId));
         if (failed.needsReview || outcome.forceReview) settleReserved(true);
         if (nodeId && kind !== "global" && (failed.needsReview || outcome.forceReview))
           await this.writes.markReview(drive, nodeId, kind, outcome.reason);
@@ -2781,7 +2791,48 @@ export class BookPipelineRuns {
       if ("outcome" in made) return made.outcome;
       atlas = made.atlas;
     } else drive.pictures.claims.releaseReservation(nodeId);
-    if (!expanding && !atlas && slots && this.ports.findImages) drive.pictures.startSearch(nodeId, info.path, slots);
+    // A write cut off after the author's draft was saved (a stop, a map change, the budget) goes on from where it got to: the author is not
+    // asked again while the card's Prompt and Detail are still exactly what this step wrote (a hand edit, or a plan changed meanwhile, means
+    // a fresh write under the usual rules). A redo, a source swap, the owner's rerun and an atlas chapter (its pictures are arranged anew) always write.
+    const draft =
+      !expanding && !atlas && !drive.avoid.has(nodeId) && drive.rerun?.nodeId !== nodeId
+        ? draftFor(drive.store.state, token)
+        : undefined;
+    const resumed = draft && draft.fingerprint === draftFingerprint(card.raw, card.prompt) ? draft : undefined;
+    // Saves where this step got to, from the card as it is now (each stage after a program write of this step).
+    const saveDraft = async (
+      stage: "authored" | "composed" | "filled",
+      figures?: Map<number, SlotDiagram>
+    ): Promise<void> => {
+      const now = await this.ports.readCard(info.path);
+      const fingerprint = draftFingerprint(now.raw, now.prompt);
+      const listed = figures
+        ? [...figures].map(([slot, figure]) => ({
+            slot,
+            title: figure.title,
+            mermaid: figure.mermaid,
+            ...(figure.fence ? { fence: figure.fence } : {})
+          }))
+        : undefined;
+      await drive.store.commit(state =>
+        recordDraft(state, token, { fingerprint, stage, ...(listed ? { figures: listed } : {}) })
+      );
+    };
+    if (resumed)
+      this.ports.log(
+        formatPipelineLog({
+          event: "draft_resumed",
+          runId: token.runId,
+          card: nodeId,
+          step: "write",
+          attempt: pictureStep.attempt,
+          result: resumed.stage,
+          ms: 0
+        })
+      );
+    // A chapter whose pictures are already in (a resumed, filled draft) needs no search.
+    if (!expanding && !atlas && slots && this.ports.findImages && resumed?.stage !== "filled")
+      drive.pictures.startSearch(nodeId, info.path, slots);
     const leafKind = leafKindOf(drive, nodeId);
     // A figure book's author, its length check and its in-place redo hold the whole ceiling (a chapter that kept draft sections is a complete draft); only the compose step holds the share.
     const lengthSetting = this.lengthSettingOf(drive, nodeId, ownerSettings.length, page, undefined, true);
@@ -3025,101 +3076,127 @@ export class BookPipelineRuns {
           ms: 0
         })
       );
-    const done = await callAuthor();
-    logMerge(done.outcome);
-    if (changedByHand) return { kind: "failed", reason: "hand_edited", forceReview: true };
-    if (unsafe) {
-      logRefused();
-      return { kind: "failed", reason: "unsafe_body", forceReview: true };
+    if (!resumed) {
+      const done = await callAuthor();
+      logMerge(done.outcome);
+      if (changedByHand) return { kind: "failed", reason: "hand_edited", forceReview: true };
+      if (unsafe) {
+        logRefused();
+        return { kind: "failed", reason: "unsafe_body", forceReview: true };
+      }
+      if (noEdits) return { kind: "failed", reason: "fix_no_edits", forceReview: true };
+      if (done.outcome === "budget-exhausted") return { kind: "budget" };
+      if (done.outcome === "cancelled") return { kind: "cancelled" };
+      if (lostText) return { kind: "failed", reason: "fix_lost_text", forceReview: true };
+      // A write that came back without chapter text left the card as it was. A chapter the program had written keeps that text: an
+      // automatic fix round says the fix failed, the owner's rerun or "fix again" says the rewrite got no text. Anything else (research or
+      // notes from before the book, an empty card) is still a chapter without text.
+      if (emptyBody) {
+        const stage = drive.stages.get(nodeId);
+        const hadChapter =
+          !!oldBody.trim() && (programChapterRaw(card.raw) || stage === "written" || stage === "checked");
+        const autoFix = expanding || (autoFixesOf(drive.store.state, nodeId) > 0 && drive.rerun?.nodeId !== nodeId);
+        return { kind: "failed", reason: hadChapter ? (autoFix ? "fix_no_body" : "rewrite_no_body") : "no_body" };
+      }
+      if (done.outcome === "failed") return { kind: "failed", reason: done.reason };
+      if (done.outcome === "discarded") return { kind: "failed", reason: "discarded" };
     }
-    if (noEdits) return { kind: "failed", reason: "fix_no_edits", forceReview: true };
-    if (done.outcome === "budget-exhausted") return { kind: "budget" };
-    if (done.outcome === "cancelled") return { kind: "cancelled" };
-    if (lostText) return { kind: "failed", reason: "fix_lost_text", forceReview: true };
-    // A write that came back without chapter text left the card as it was. A chapter the program had written keeps that text: an
-    // automatic fix round says the fix failed, the owner's rerun or "fix again" says the rewrite got no text. Anything else (research or
-    // notes from before the book, an empty card) is still a chapter without text.
-    if (emptyBody) {
-      const stage = drive.stages.get(nodeId);
-      const hadChapter =
-        !!oldBody.trim() && (programChapterRaw(card.raw) || stage === "written" || stage === "checked");
-      const autoFix = expanding || (autoFixesOf(drive.store.state, nodeId) > 0 && drive.rerun?.nodeId !== nodeId);
-      return { kind: "failed", reason: hadChapter ? (autoFix ? "fix_no_body" : "rewrite_no_body") : "no_body" };
-    }
-    if (done.outcome === "failed") return { kind: "failed", reason: done.reason };
-    if (done.outcome === "discarded") return { kind: "failed", reason: "discarded" };
     drive.authorModels.set(nodeId, drive.config.authorModel);
     // What is saved holds only standard https pictures. The program (not the model) probes them; a failed one becomes a plain "no picture" line.
     const path = await this.stillOnMap(drive, nodeId);
     if (!path) return { kind: "failed", reason: "card_removed" };
-    let written = await this.ports.readCard(path);
-    // An atlas chapter's markers must stand in the arranged order: a wrong order is asked again (the reservation stays); on the last try it is kept and logged, and the proof shows the notice.
-    if (atlas && !atlas.plain) {
-      // Where each picture will stand (a marker inside a paragraph puts its picture after that paragraph; pictures of one paragraph go in slot order).
-      const lines = [...markerPlaceLines(written.detail, atlas.slots)].sort((a, b) => a[0] - b[0]).map(one => one[1]);
-      if (lines.some((at, i) => i > 0 && at < lines[i - 1])) {
-        const tries = attemptsOf(drive.store.state, nodeId).write;
-        this.ports.log(
-          formatPipelineLog({
-            event: "atlas_order",
-            runId: token.runId,
-            card: nodeId,
-            step: "write",
-            attempt: tries,
-            result: tries < MAX_STEP_ATTEMPTS ? "again" : "accepted",
-            ms: 0
-          })
-        );
-        if (tries < MAX_STEP_ATTEMPTS) return { kind: "failed", reason: "atlas_order" };
+    if (!resumed) {
+      let written = await this.ports.readCard(path);
+      // An atlas chapter's markers must stand in the arranged order: a wrong order is asked again (the reservation stays); on the last try it is kept and logged, and the proof shows the notice.
+      if (atlas && !atlas.plain) {
+        // Where each picture will stand (a marker inside a paragraph puts its picture after that paragraph; pictures of one paragraph go in slot order).
+        const lines = [...markerPlaceLines(written.detail, atlas.slots)].sort((a, b) => a[0] - b[0]).map(one => one[1]);
+        if (lines.some((at, i) => i > 0 && at < lines[i - 1])) {
+          const tries = attemptsOf(drive.store.state, nodeId).write;
+          this.ports.log(
+            formatPipelineLog({
+              event: "atlas_order",
+              runId: token.runId,
+              card: nodeId,
+              step: "write",
+              attempt: tries,
+              result: tries < MAX_STEP_ATTEMPTS ? "again" : "accepted",
+              ms: 0
+            })
+          );
+          if (tries < MAX_STEP_ATTEMPTS) return { kind: "failed", reason: "atlas_order" };
+        }
       }
-    }
-    // A rewrite that replaced the whole Detail drops the work records and the picture section: the card's earlier log lines, its latest proof record
-    // (its lines are in `knownLines` by construction) and its `### 圖像` section come back; the next proof replaces the record.
-    // The write-back's own log section (or an older Research notes section) is turned into the hidden callout first, the card's first write in the new form.
-    // Only the card's own earlier content (never what the author wrote this time) is turned into the hidden form.
-    const earlier = normalizeWorkRecords(card.detail);
-    let carried = carryWorkLog(
-      earlier,
-      hidePipelineLog(written.detail, new Set(workLogLines(earlier)), drive.backupPaths.get(nodeId))
-    );
-    for (const record of extractProofRecords(earlier).slice(-1)) carried = appendResearchNote(carried, record).text;
-    // #12: an old Prompt (no picture plan) keeps the card's picture section; a card with a plan gets its pictures from the slots.
-    if (slots === undefined) carried = carryImageSection(card.detail, carried);
-    // The author's rewrites and the fix/expand passes can leave one picture more than once; each address stays once.
-    carried = dedupeFigures(carried).detail;
-    if (carried !== written.detail) {
-      const outcome = await this.ports.updateNoteGuarded(
-        path,
-        { detail: programStamp(written.detail, carried) },
-        { expectedContent: written.raw, authorize }
+      // A rewrite that replaced the whole Detail drops the work records and the picture section: the card's earlier log lines, its latest proof record
+      // (its lines are in `knownLines` by construction) and its `### 圖像` section come back; the next proof replaces the record.
+      // The write-back's own log section (or an older Research notes section) is turned into the hidden callout first, the card's first write in the new form.
+      // Only the card's own earlier content (never what the author wrote this time) is turned into the hidden form.
+      const earlier = normalizeWorkRecords(card.detail);
+      let carried = carryWorkLog(
+        earlier,
+        hidePipelineLog(written.detail, new Set(workLogLines(earlier)), drive.backupPaths.get(nodeId))
       );
-      if (outcome === "discarded") return { kind: "failed", reason: "discarded" };
-      written = await this.ports.readCard(path);
-    }
-    const replacements = new Map<string, string>();
-    for (const url of bodyImageUrls(written.raw)) {
-      const probed = await untilAborted(signal, this.ports.probeImage(url, signal)).catch((error: unknown) => {
-        if (signal.aborted) throw error;
-        return { ok: false as const, reason: "探測失敗" };
-      });
-      if (!probed.ok) replacements.set(url, noPicture(drive.config.language, probed.reason));
-    }
-    if (replacements.size) {
-      // The cover block (under the title) is not body text: it is lifted out first and put back as it was, so the rebuild below cannot touch it.
-      const cover = trustedCoverBlock(written.raw);
-      const bare = cover === undefined ? written.raw : stripCoverBlock(written.raw);
-      const held = holdProofLines(bare, knownLines);
-      const rebuilt = programStampRaw(bare, held.restore(replaceBodyImages(held.text, replacements)));
-      const cleaned = cover === undefined ? rebuilt : putCoverBlock(rebuilt, cover);
-      const outcome = await this.ports.updateNoteRawGuarded(path, () => cleaned, {
-        expectedContent: written.raw,
-        authorize
-      });
-      if (outcome === "discarded") return { kind: "failed", reason: "discarded" };
+      for (const record of extractProofRecords(earlier).slice(-1)) carried = appendResearchNote(carried, record).text;
+      // #12: an old Prompt (no picture plan) keeps the card's picture section; a card with a plan gets its pictures from the slots.
+      if (slots === undefined) carried = carryImageSection(card.detail, carried);
+      // The author's rewrites and the fix/expand passes can leave one picture more than once; each address stays once.
+      carried = dedupeFigures(carried).detail;
+      if (carried !== written.detail) {
+        const outcome = await this.ports.updateNoteGuarded(
+          path,
+          { detail: programStamp(written.detail, carried) },
+          { expectedContent: written.raw, authorize }
+        );
+        if (outcome === "discarded") return { kind: "failed", reason: "discarded" };
+        written = await this.ports.readCard(path);
+      }
+      const replacements = new Map<string, string>();
+      for (const url of bodyImageUrls(written.raw)) {
+        const probed = await untilAborted(signal, this.ports.probeImage(url, signal)).catch((error: unknown) => {
+          if (signal.aborted) throw error;
+          return { ok: false as const, reason: "探測失敗" };
+        });
+        if (!probed.ok) replacements.set(url, noPicture(drive.config.language, probed.reason));
+      }
+      if (replacements.size) {
+        // The cover block (under the title) is not body text: it is lifted out first and put back as it was, so the rebuild below cannot touch it.
+        const cover = trustedCoverBlock(written.raw);
+        const bare = cover === undefined ? written.raw : stripCoverBlock(written.raw);
+        const held = holdProofLines(bare, knownLines);
+        const rebuilt = programStampRaw(bare, held.restore(replaceBodyImages(held.text, replacements)));
+        const cleaned = cover === undefined ? rebuilt : putCoverBlock(rebuilt, cover);
+        const outcome = await this.ports.updateNoteRawGuarded(path, () => cleaned, {
+          expectedContent: written.raw,
+          authorize
+        });
+        if (outcome === "discarded") return { kind: "failed", reason: "discarded" };
+      }
+      if (!expanding) await saveDraft("authored");
     }
     // A figure book: the researched draft becomes blocks of one figure and a short text (program-checked), before the fill.
-    let composedFigures: Map<number, SlotDiagram> | undefined;
-    if (!expanding && leafKind === "figures" && slots?.length && this.ports.composeFigures && this.ports.checkFigures) {
+    let composedFigures: Map<number, SlotDiagram> | undefined =
+      resumed && resumed.stage !== "authored" && resumed.figures
+        ? new Map(
+            resumed.figures.map(figure => [
+              figure.slot,
+              {
+                title: figure.title,
+                mermaid: figure.mermaid,
+                composed: true as const,
+                ...(figure.fence ? { fence: figure.fence } : {})
+              }
+            ])
+          )
+        : undefined;
+    if (
+      resumed?.stage !== "composed" &&
+      resumed?.stage !== "filled" &&
+      !expanding &&
+      leafKind === "figures" &&
+      slots?.length &&
+      this.ports.composeFigures &&
+      this.ports.checkFigures
+    ) {
       const composed = await composeChapterFigures(
         this.ports,
         (cleaned, allowed) => this.exitCheck(cleaned, allowed),
@@ -3135,6 +3212,8 @@ export class BookPipelineRuns {
       if (changedByHand) return { kind: "failed", reason: "hand_edited", forceReview: true };
       if ("outcome" in composed) return composed.outcome;
       composedFigures = composed.drawn;
+      // A compose that did not run (no figures map) wrote nothing: the draft record stays as it was.
+      if (composedFigures) await saveDraft("composed", composedFigures);
     }
     // The author is done: the picture work (search, probes, cover download) runs under its own cap and frees this write's pool place.
     if (!expanding && slots) {
@@ -3148,19 +3227,22 @@ export class BookPipelineRuns {
     this.ports.progressed?.(drive.mapPath);
     // An expansion keeps the chapter's pictures and their record: no new search, only a stray marker line goes.
     const filled =
-      expanding || !slots
-        ? await drive.pictures.settleStrayMarkers(path, authorize)
-        : await drive.pictures.fill(
-            pictureStep,
-            nodeId,
-            path,
-            atlas ? atlas.slots : slots,
-            authorize,
-            leafKindOf(drive, nodeId) === "figures",
-            atlas,
-            composedFigures
-          );
+      resumed?.stage === "filled"
+        ? undefined
+        : expanding || !slots
+          ? await drive.pictures.settleStrayMarkers(path, authorize)
+          : await drive.pictures.fill(
+              pictureStep,
+              nodeId,
+              path,
+              atlas ? atlas.slots : slots,
+              authorize,
+              leafKindOf(drive, nodeId) === "figures",
+              atlas,
+              composedFigures
+            );
     if (filled) return filled;
+    if (!expanding && resumed?.stage !== "filled") await saveDraft("filled");
     drive.imagesDone.add(nodeId);
     return {
       kind: "ok",

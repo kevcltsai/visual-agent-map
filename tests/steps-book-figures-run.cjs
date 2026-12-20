@@ -426,7 +426,7 @@ test('figures run: a stop while the compose call runs leaves the draft and a sta
   assert.notEqual(stageOf(r.raw(1)), 'written');
 });
 
-test('figures run: a stop after the compose write leaves the short text with its markers and no figure, the stage not written; a resume writes the chapter again from the author', async () => {
+test('figures run: a stop after the compose write leaves the short text with its markers and no figure, the stage not written; a resume goes on from the composed text (no new author or compose call) and places both figures', async () => {
   const hold = defer();
   const r = await figRig({ finder: async () => { await hold.promise; return found({}); } });
   await goWith(r);
@@ -437,8 +437,12 @@ test('figures run: a stop after the compose write leaves the short text with its
   assert.match(stopped, /〔圖位 1：/); assert.match(stopped, /〔圖位 3：/, 'the photo marker is kept');
   assert.notEqual(stageOf(r.raw(1)), 'written');
   const authors = r.order.filter(x => x === 'author:ChapA').length;
+  const composes = r.composeCalls.length;
+  // Changed on purpose (Sophia's run 2: a resume wrote finished Opus drafts again): the saved draft record carries the step on.
   await r.runs.resume(r.mapPath); while (r.runs.isRunning(r.mapPath)) await tick(); await settle();
-  assert.equal(r.order.filter(x => x === 'author:ChapA').length, authors + 1, 'the chapter is written again from the author');
+  assert.equal(r.order.filter(x => x === 'author:ChapA').length, authors, 'the author is not asked again');
+  assert.equal(r.composeCalls.length, composes, 'the compose is not asked again: its figures come from the record');
+  assert.ok(r.stat.logs.some(l => /draft_resumed/.test(l) && /composed/.test(l)));
   const done = await detailA(r);
   assert.equal(fences(done), 2); assert.ok(!/〔圖位/.test(done.replace(/book-[a-z]+:v1[^\n]*/g, '')));
 });
@@ -1275,7 +1279,7 @@ test('leftover: a check call that fails leaves the draft and writes no drawn cha
   assert.ok(d.includes('數字本身沒有意義') && !/〔圖位/.test(d));
 });
 
-test('leftover: a stop between the compose write and the fill, then a reopen: the chapter is composed again and the refused chart still never reaches the note', async () => {
+test('leftover: a stop between the compose write and the fill, then a reopen: the chapter goes on from its composed text and the refused chart still never reaches the note', async () => {
   const hold = defer();
   const draws = { n: 0 };
   const r = await figRig({ compose: oneRefused, check: refuseSwap, finder: async () => { await hold.promise; return found({}); }, ports: { drawDiagrams: swapDraw(draws), diagramsOn: () => true } });
@@ -1286,7 +1290,8 @@ test('leftover: a stop between the compose write and the fill, then a reopen: th
   const asks = r.composeCalls.length;
   const runs2 = new BookPipelineRuns(r.ports);
   await runs2.resume(r.mapPath); while (runs2.isRunning(r.mapPath)) await tick(); await settle();
-  assert.ok(r.composeCalls.length > asks, 'the compose ran again after the reopen');
+  // Changed on purpose: the reopened run goes on from the saved draft record instead of writing and composing the chapter again.
+  assert.equal(r.composeCalls.length, asks, 'the compose is not asked again after the reopen');
   const d = noRecords(await detailA(r));
   assert.ok(!hasSwap(d)); assert.equal(fences(d), 1);
 });
@@ -1335,4 +1340,124 @@ test('figure caption: the ebook and the AI-fix figure guard read the short compo
   const { figureTokens } = S.load('core/book-pipeline/ai-fix.ts');
   for (const line of ['示意圖｜錨定', 'Diagram | Anchor', '示意图｜锚定'])
     assert.notEqual(figureTokens('a\n\n' + line + '\n\nb'), figureTokens('a\n\nb'), line);
+});
+
+// ---- a cut-off write goes on from the saved draft (Sophia's run 2: a resume or "carry on as before" wrote finished drafts again) ----
+const authorsOf = r => r.order.filter(x => x === 'author:ChapA').length;
+const draftOf = async r => (await r.state()).drafted?.[r.nodes[1].id];
+
+test('draft resume: a stop after the author (while the compose call runs), then a resume: the author is not asked again, the compose is; the chapter is finished and the record goes', async () => {
+  const hold = defer();
+  let held = true;
+  const r = await figRig({ compose: async request => { if (held) await hold.promise; return goodBlocks(request); } });
+  await goWith(r);
+  assert.ok(r.order.includes('compose'), r.order.join());
+  assert.equal((await draftOf(r))?.stage, 'authored', 'the draft is recorded once the author wrote it');
+  held = false;
+  await stopHeld(r, hold);
+  assert.equal(authorsOf(r), 1);
+  await r.runs.resume(r.mapPath); await settleRun(r);
+  assert.equal(authorsOf(r), 1, 'no second author call');
+  assert.equal(r.composeCalls.length, 2, 'the compose that was cut off runs again');
+  const done = await detailA(r);
+  assert.equal(fences(done), 2, done);
+  assert.equal(stageOf(r.raw(1)), 'checked');
+  assert.equal(await draftOf(r), undefined, 'a written chapter keeps no draft record');
+});
+
+test('draft resume: a restart right after the picture fill (before the step was saved): the reopened run asks neither the author, the compose nor the search again', async () => {
+  const searched = [];
+  const r = await figRig({ finder: async q => { searched.push(q.chapter); return found({}); } });
+  const updateMap = r.ports.updateMap;
+  let cut = false;
+  r.ports.updateMap = async (path, change) => {
+    const out = await updateMap(path, change);
+    const saved = readBookPipeline(await r.repo.readMap(path)).data;
+    if (!cut && saved?.drafted?.[r.nodes[1].id]?.stage === 'filled') { cut = true; r.runs.dispose(); }
+    return out;
+  };
+  await r.runs.start(r.mapPath); await r.runs.confirmGate1(r.mapPath); await settle();
+  assert.ok(cut, 'the run was cut after the fill');
+  const filled = await detailA(r);
+  assert.equal(fences(filled), 2, filled);
+  assert.notEqual(stageOf(r.raw(1)), 'checked');
+  const counts = { authors: authorsOf(r), composes: r.composeCalls.length, searches: searched.filter(c => /ChapA/.test(c)).length };
+  const again = new BookPipelineRuns(r.ports);
+  await again.resume(r.mapPath); while (again.isRunning(r.mapPath)) await tick(); await settle();
+  assert.deepEqual({ authors: authorsOf(r), composes: r.composeCalls.length, searches: searched.filter(c => /ChapA/.test(c)).length }, counts, 'nothing of the write step is asked again');
+  assert.ok(r.stat.logs.some(l => /draft_resumed/.test(l) && /filled/.test(l)));
+  const textOf = d => d.split(/^> \[!/m)[0];
+  assert.equal(textOf(await detailA(r)), textOf(filled), 'the filled chapter text is kept as it was (only the proofread record is added)');
+  assert.equal(stageOf(r.raw(1)), 'checked');
+});
+
+test('draft resume: a hand edit made while the run was stopped is never overwritten (hand_edited, no author call); a plan changed meanwhile is written afresh', async () => {
+  const hold = defer();
+  const r = await figRig({ finder: async () => { await hold.promise; return found({}); } });
+  await goWith(r);
+  await stopHeld(r, hold);
+  assert.equal((await draftOf(r))?.stage, 'composed');
+  await r.repo.updateNoteRawGuarded(r.nodes[1].path, c => c.replace('先看到的數字像一個錨', '先看到的數字像一個錨（我改的）'), {});
+  const authors = authorsOf(r);
+  await r.runs.resume(r.mapPath); await settleRun(r);
+  assert.equal(authorsOf(r), authors, 'the author is not asked');
+  assert.ok((await detailA(r)).includes('（我改的）'), 'the hand edit stays');
+  assert.equal(stageOf(r.raw(1)), 'needs-review');
+  assert.match(await issueOfNote(r, 1), /hand_edited/);
+
+  const hold2 = defer();
+  const p = await figRig({ finder: async () => { await hold2.promise; return found({}); } });
+  await goWith(p);
+  await stopHeld(p, hold2);
+  await p.repo.updateNoteGuarded(p.nodes[1].path, { prompt: `${(await p.note(1)).prompt}\n\n- 我加的重點` }, {});
+  const before = authorsOf(p);
+  await p.runs.resume(p.mapPath); await settleRun(p);
+  assert.equal(authorsOf(p), before + 1, 'a changed plan is written again from the author');
+  assert.ok(!p.stat.logs.some(l => /draft_resumed/.test(l)));
+});
+
+test('draft record: kept only for the run and the revision it was made under; an unreadable one is dropped on read (the chapter is then written again)', () => {
+  const { recordDraft, draftFor, clearDraft } = S.load('core/book-pipeline/machine.ts');
+  const base = { runId: 'r1', revisions: { a: 2 }, revision: 5 };
+  const token = { runId: 'r1', kind: 'write', nodeId: 'a', revision: 2, stopEpoch: 0 };
+  const saved = recordDraft(base, token, { fingerprint: '0123456789abcdef', stage: 'authored' });
+  assert.equal(saved.accepted, true);
+  assert.deepEqual(plain(saved.state.drafted), { a: { revision: 2, fingerprint: '0123456789abcdef', stage: 'authored' } });
+  assert.equal(recordDraft({ ...base, revisions: { a: 3 } }, token, { fingerprint: '0123456789abcdef', stage: 'authored' }).accepted, false, 'a card written since');
+  assert.equal(recordDraft({ ...base, runId: 'r2' }, token, { fingerprint: '0123456789abcdef', stage: 'authored' }).accepted, false, 'another run');
+  assert.equal(draftFor(saved.state, token).stage, 'authored');
+  assert.equal(draftFor(saved.state, { ...token, revision: 3 }), undefined);
+  assert.equal(draftFor(saved.state, { ...token, lengthRound: 1 }), undefined, 'a new length round writes again');
+  assert.equal(clearDraft(saved.state, 'a').state.drafted, undefined);
+  assert.equal(clearDraft(base, 'a').accepted, false);
+  const fresh = plain(S.load('core/book-pipeline/machine.ts').newBookPipeline({ runId: 'r1', order: ['a'], now: '2026-12-20T00:00:00.000Z' }));
+  const kept = readBookPipeline({ bookPipeline: { ...fresh, drafted: { a: { revision: 0, fingerprint: '0123456789abcdef', stage: 'composed', figures: [{ slot: 1, title: 't', mermaid: '{}', fence: 'vam-figure' }] } } } });
+  assert.equal(kept.kind, 'usable');
+  assert.equal(kept.data.drafted.a.figures[0].slot, 1);
+  for (const bad of [{ a: { revision: -1, fingerprint: '0123456789abcdef', stage: 'authored' } }, { a: { revision: 0, fingerprint: 'nope', stage: 'authored' } }, { a: { revision: 0, fingerprint: '0123456789abcdef', stage: 'done' } }, { a: { revision: 0, fingerprint: '0123456789abcdef', stage: 'composed', figures: [{ slot: 1, title: 't', mermaid: 3 }] } }, 'x']) {
+    const read = readBookPipeline({ bookPipeline: { ...fresh, drafted: bad } });
+    assert.equal(read.kind, 'usable', JSON.stringify(bad));
+    assert.equal(read.data.drafted, undefined, JSON.stringify(bad));
+  }
+});
+
+test('draft resume: a card added while a chapter is being written pauses the run; "carry on as before" finishes that chapter without a second author call', async () => {
+  const hold = defer();
+  const r = await figRig({ compose: async request => { await hold.promise; return goodBlocks(request); } });
+  await goWith(r);
+  assert.equal(authorsOf(r), 1);
+  const doc = await r.repo.readMap(r.mapPath);
+  const extra = await r.repo.createNote('SecretTitleNew', 'model-a', doc, r.mapPath, 'workspace', { summary: 'new' });
+  extra.x = 900; extra.y = 0; extra.parentId = r.nodes[0].id;
+  await r.repo.updateMap(r.mapPath, d => { d.nodes.push(extra); });
+  hold.resolve(); await settleRun(r);
+  let s = await r.state();
+  assert.equal(s.pauseReason, 'map', `${s.status} ${s.phase}`);
+  assert.ok(!['written', 'checked'].includes(stageOf(r.raw(1))), 'the chapter\'s write was cut off by the pause');
+  assert.ok(await draftOf(r), 'its draft is recorded');
+  await r.runs.keepBookMap(r.mapPath); await settleRun(r);
+  s = await r.state();
+  assert.equal(s.phase, 'done');
+  assert.equal(authorsOf(r), 1, 'the chapter is not written again');
+  assert.equal(fences(await detailA(r)), 2);
 });

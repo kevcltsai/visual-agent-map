@@ -12,15 +12,7 @@
 import { fencedLines } from "../ai/markdown-blocks";
 import { amountsWithStep } from "./evidence-tokens";
 import { DEFINITION } from "./steps/research-proof/citations";
-import {
-  holds,
-  pageAmountsOf,
-  sentencesOf,
-  spelled,
-  withoutWhen,
-  workedOut,
-  type Written
-} from "./source-number-check";
+import { holds, pageAmountsOf, sentencesOf, spelled, withoutWhen, type Written } from "./source-number-check";
 
 /** One tagged statement of the writer's note. */
 export interface WriterClaim {

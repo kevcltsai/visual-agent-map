@@ -2364,6 +2364,14 @@ test('R2 M3: a stage or query change in a running research patches the card chip
     h.store.stage('a.md', 'x', 'writing', 3); h.view.researchPaint.onResearchProgress('a.md'); assert.equal(h.log.renders, 1, 'leaving charts redraws'); }
   { // begin: nothing drawn yet
     const h = make(); h.view.researchStageClock.researchSigs.delete('a.md'); h.view.researchPaint.onResearchProgress('a.md'); assert.equal(h.log.renders, 1, 'begin redraws'); }
+  { // a counted run with a model: slow still redraws (it adds the slow notice and Resend), a new step redraws too
+    const h = make(); h.store.begin('a.md', 'x', 1, 'm1', undefined, { list: ['lookup', 'write', 'proof'] });
+    h.view.researchStageClock.researchSigs.set('a.md', h.view.researchStageClock.researchSig(h.store.get('a.md')));
+    h.store.stage('a.md', 'x', 'reading', 2); h.view.researchPaint.onResearchProgress('a.md'); assert.equal(h.log.renders, 0, 'same step: patched in place');
+    h.store.markSlow('a.md', 'x', true, () => {}); h.view.researchPaint.onResearchProgress('a.md'); assert.equal(h.log.renders, 1, 'slow with model and step redraws');
+    const g = make(); g.store.begin('a.md', 'x', 1, 'm1', undefined, { list: ['lookup', 'write', 'proof'] });
+    g.view.researchStageClock.researchSigs.set('a.md', g.view.researchStageClock.researchSig(g.store.get('a.md')));
+    g.store.stage('a.md', 'x', 'writing', 2); g.view.researchPaint.onResearchProgress('a.md'); assert.equal(g.log.renders, 1, 'a new step redraws'); }
   { // resend
     const h = make(); h.store.stage('a.md', 'x', 'reading', 2); h.view.researchStageClock.researchSigs.set('a.md', 'reading||0|1'); h.view.researchPaint.onResearchProgress('a.md');
     assert.equal(h.log.renders, 1, 'a resend flag change redraws'); }

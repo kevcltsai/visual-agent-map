@@ -67,9 +67,14 @@ export class ResearchStageClock {
   }
   researchSig(progress: ResearchProgress | undefined): string {
     return progress
-      ? [progress.stage, progress.query ?? "", progress.slow ? 1 : 0, progress.resend ? 1 : 0].join("|") +
+      ? // The query's own "|" is replaced, so that the fields after it (compared by the in-place patch) split cleanly.
+        [
+          progress.stage,
+          (progress.query ?? "").replaceAll("|", "¦"),
+          progress.slow ? 1 : 0,
+          progress.resend ? 1 : 0
+        ].join("|") +
           (progress.model ? `|${progress.model}` : "") +
-          // Last, so that a new step changes the flags the in-place patch compares and the chip is redrawn.
           (researchStepOf(progress) ? `|${this.researchStepText(progress)}` : "")
       : "";
   }

@@ -472,3 +472,20 @@ test('map export run: relation lines keep their width, dash and arrowhead; the i
   assert.ok(svg.includes('stroke-width="4.5"') && svg.includes('stroke-dasharray="8, 4"') && svg.includes('fill="#444444" stroke="none"'));
   assert.ok(!svg.includes('url('));
 });
+
+test('map export run: measured at normal zoom: the zoom tier classes are off while cards are read and back after', async () => {
+  reset();
+  const root = element('div', { cls: 'is-zoom-overview vam-viewport' });
+  root.computed = THEME;
+  const seen = [];
+  const el = card();
+  const summary = el.createDiv('vam-card-summary');
+  Object.assign(summary, { offsetWidth: 80, offsetLeft: 6 });
+  Object.defineProperty(summary, 'offsetTop', { get() { seen.push(root.hasClass('is-zoom-overview')); return 30; } });
+  summary.text = 'summary text';
+  summary.computed = { '-webkit-line-clamp': '3', fontSize: '15px', color: '#000000' };
+  const scene = await run.collectExportScene(source({ cards: new Map([['a', el]]), styleRoot: () => root }), () => true);
+  assert.ok(scene.scene);
+  assert.ok(seen.length > 0 && seen.every(on => on === false), 'overview class is off while the summary is read');
+  assert.ok(root.hasClass('is-zoom-overview') && root.hasClass('vam-viewport'), 'the screen keeps its tier');
+});

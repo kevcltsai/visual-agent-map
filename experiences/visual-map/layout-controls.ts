@@ -7,7 +7,8 @@ import { type MapQueue } from "./map-queue";
 import { type NoteLoading } from "./note-loading";
 import { type UiParts } from "./ui-parts";
 import { type PresentationState } from "./presentation-mode";
-import { type MapDocument, type MapNode, descendants, clone } from "../../map-model";
+import { type MapDocument, type MapNode, clone } from "../../map-model";
+import { visibleDescendants } from "./visible-descendants";
 import { type History } from "../../map-history";
 import { computeTidy } from "./layout-preview";
 import { Notice, type Menu } from "obsidian";
@@ -95,7 +96,7 @@ export class LayoutControls {
   }
   private tidyArrange(map: MapDocument, branchId?: string): void {
     this.mapLayout.relaid = true;
-    if (branchId) this.mapLayout.arrangeBranch(map, branchId, descendants(map.nodes, branchId));
+    if (branchId) this.mapLayout.arrangeBranch(map, branchId, visibleDescendants(map.nodes, branchId));
     else this.mapLayout.arrangeAll(map);
   }
   /**

@@ -245,3 +245,16 @@ for (const dir of ['down', 'up']) {
     noOverlap({ nodes: out }, heights(), (a, b) => a.id === 'root' || b.id === 'root');
   });
 }
+
+// Tidying a branch: a collapsed card is one card, what it hides takes no room (the same as when the whole map is tidied).
+test('tidy branch: cards hidden under a collapsed card keep no room', () => {
+  const graph = load('experiences/visual-map/visible-descendants.ts');
+  const kids = ['b1', 'b2', 'b3', 'b4'].map(id => node(id, 'b', 0, 0));
+  const nodes = [node('root', null, 0, 0), node('a', 'root', 0, 0), node('b', 'root', 0, 0, { collapsed: true }), node('c', 'root', 0, 0), ...kids];
+  const visible = graph.visibleDescendants(nodes, 'root');
+  assert.deepEqual([...visible].sort(), ['a', 'b', 'c']);
+  const out = layout.arrangeNewBranch(nodes.map(item => ({ ...item })), 'root', visible, heights());
+  const y = id => out.find(item => item.id === id).y;
+  assert.equal(y('c') - y('b'), y('b') - y('a'));
+  assert.ok(y('c') - y('a') < 400, 'siblings sit close: no room kept for the four hidden cards');
+});

@@ -834,6 +834,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     () => this.claudeDiagnostic().installed
   );
   private outlineSourceView: VisualAgentMapView | null = null;
+  /** The map tab the user was last on (kept while another kind of tab is active), for commands that act on "the current map". */
+  private lastMapView: VisualAgentMapView | null = null;
   private settingTab!: VisualAgentMapSettingTab;
   private readonly nodeDetailsSidebar = new NodeDetailsSidebar(
     () => this.app,
@@ -951,6 +953,11 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
     new Notice(why ?? t("ui.book_note_attention_open_map"));
   }
+  /** The map tab the user was last on, while it is still open; null otherwise. */
+  private lastOpenMapView(): VisualAgentMapView | null {
+    const last = this.lastMapView;
+    return last && this.app.workspace.getLeavesOfType(VIEW_TYPE).some(leaf => leaf.view === last) ? last : null;
+  }
   views(): VisualAgentMapView[] {
     return this.app.workspace
       .getLeavesOfType(VIEW_TYPE)
@@ -1051,6 +1058,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.styleNodeLeaf(leaf);
     if (leaf?.view instanceof OutlineView) return;
     if (leaf?.view instanceof VisualAgentMapView) {
+      this.lastMapView = leaf.view;
       this.useOutlineSource(leaf.view);
       return;
     }
@@ -1302,8 +1310,17 @@ export default class VisualAgentMapPlugin extends Plugin {
       void this.activateView().catch(error => new Notice(String(error)));
     });
     this.addLocalizedCommand("import-outline", "ui.command_import_outline", () => {
-      void this.activateView()
-        .then(() => this.views()[0]?.outlineImport.openOutlineImport())
+      // The map the user is on, or was last on (brought forward); only without one is a map opened (activateView takes the first tab).
+      const active = this.app.workspace.getActiveViewOfType(VisualAgentMapView);
+      const recent = active ?? this.lastOpenMapView();
+      void (active ? this.ready : recent ? this.showLeaf(recent.leaf) : this.activateView())
+        .then(() =>
+          (
+            recent ??
+            this.app.workspace.getActiveViewOfType(VisualAgentMapView) ??
+            this.views()[0]
+          )?.outlineImport.openOutlineImport()
+        )
         .catch(error => new Notice(String(error)));
     });
     this.addLocalizedCommand("build-analysis-tree", "ui.command_build_analysis_tree", () => {

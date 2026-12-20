@@ -5,6 +5,13 @@
 const INLINE_WEB_LINK =
   /\]\((https?:\/\/[^\s()<>\\/?#]+\/(?:[^\s()<>\\]|\([^\s()<>\\]*\))*|<https?:\/\/[^\s<>\\/?#]+\/[^\s<>\\]*>)\)/gi;
 
+/**
+ * The rest of a bare address: it ends at a space, a quote, a backtick, `<`, `>` or the first character outside ASCII (Chinese text, a
+ * full-width mark), none of which an address in running text has (one with Chinese in its path is compared up to there). Reading on
+ * would take the words after it into the address, and every rewrite of those words would be a "new link".
+ */
+const ADDRESS = "[^\\s\"'`<>\\u0080-\\uffff]+";
+
 /** A line that is one picture and nothing else. */
 const PICTURE_LINE = /^[ \t]*(?:!\[[^\]\n]*\]\([^)\n]*\)|!\[\[[^\]\n]*\]\])[ \t]*$/gm;
 export const withoutPictures = (text: string): string =>
@@ -18,6 +25,17 @@ export const shortPictures = (text: string, pictures: string[]): string =>
 export const longPictures = (text: string, pictures: readonly string[]): string =>
   text.replace(/^[ \t]*\[P(\d+)\][ \t]*$/gm, (name, at: string) => pictures[Number(at) - 1] ?? name);
 
+/**
+ * A research link as the topic card writes it, `<a href="https://…">text</a>` on one line with no other attribute (or in single quotes): the rewrite is a
+ * plain note, where such a tag would be written as text (`&lt;a …`) and so never stand as it did, so it goes out as `[text](address)`.
+ */
+const SOURCE_ANCHOR =
+  /<a href=(?:"((?:https?|mailto):[^"'<>\s\\]*)"|'((?:https?|mailto):[^"'<>\s\\]*)')>([^<>[\]\n]*)<\/a>/gi;
+export const anchorsAsLinks = (text: string): string =>
+  text.replace(SOURCE_ANCHOR, (_, double: string | undefined, single: string | undefined, label: string) => {
+    const address = double ?? single ?? "";
+    return `[${label.trim() || address}](${address})`;
+  });
 /** `text` with each such address as a short name (`L1`), which the AI copies without a mistake; {@link longLinks} puts them back. */
 export function shortLinks(text: string, addresses: string[]): string {
   return text.replace(INLINE_WEB_LINK, (_, address: string) => {
@@ -32,9 +50,10 @@ export const longLinks = (text: string, addresses: readonly string[]): string =>
 
 /**
  * What in `text` could send the reader somewhere or hide where: every link, reference definition, autolink, address of any scheme,
- * HTML link attribute and character entity. Each is taken whole (an {@link INLINE_WEB_LINK} up to its bracket, the rest up to the next
- * space: Chinese prose has no space after a link) and must stand word for word in the original, so the AI can keep the original's links
- * and add none; an unreadable construct is judged by what it looks like.
+ * HTML link attribute and character entity. Each is taken whole (an {@link INLINE_WEB_LINK} up to its bracket, a bare address up to the
+ * first character no address has: Chinese prose has no space after a link, and an `<a href="…">` is followed by its quote, `>` and text)
+ * and must stand word for word in the original, so the AI can keep the original's links and add none; an unreadable construct is judged
+ * by what it looks like.
  */
 export function newDestinations(original: string, text: string): string[] {
   // Read the way a renderer would: no quote or list prefixes at the start of a line.
@@ -56,12 +75,12 @@ export function newDestinations(original: string, text: string): string[] {
     );
   };
   const strictParts = (source: string): string[] => [
-    ...(source.match(/[a-z][a-z0-9+.-]*:\/\/\S+/gi) ?? []),
-    ...(source.match(/\b(?:mailto|obsidian|file|javascript|data|tel|vbscript):\S+/gi) ?? []),
+    ...(source.match(new RegExp(`[a-z][a-z0-9+.-]*:\\/\\/${ADDRESS}`, "gi")) ?? []),
+    ...(source.match(new RegExp(`\\b(?:mailto|obsidian|file|javascript|data|tel|vbscript):${ADDRESS}`, "gi")) ?? []),
     ...[...source.matchAll(/\]\(\s*(?:<([^>\n]*)>?|(\S*))/g)].map(match => match[1] ?? match[2] ?? "(empty)"),
     ...[...source.matchAll(/\]:\s*(?:<([^>\n]*)>?|(\S*))/g)].map(match => match[1] ?? match[2] ?? "(empty)"),
     ...(source.match(/<[a-z][a-z0-9+.-]*:[^\s>]*>|<[^\s<>@]+@[^\s<>]+>/gi) ?? []),
-    ...(source.match(/\b(?:href|src)\s*=\s*\S+/gi) ?? []),
+    ...(source.match(new RegExp(`\\b(?:href|src)\\s*=\\s*(?:"[^"\\n]*"?|'[^'\\n]*'?|${ADDRESS})`, "gi")) ?? []),
     ...(source.match(/&#?[a-z0-9]+;/gi) ?? [])
   ];
   const known = new Set(parts(original));
@@ -73,3 +92,15 @@ export function newDestinations(original: string, text: string): string[] {
     ...new Set([...parts(text).filter(item => !known.has(item)), ...angled(text).filter(item => !sameAngles.has(item))])
   ];
 }
+
+/**
+ * The site of each address in what {@link newDestinations} found, to tell the user where a refused link went: only the host. What the
+ * check took can be a piece of HTML or markdown, which reads as code in a notice; a link with no address of a site has none.
+ */
+export const linkSites = (found: string): string[] => [
+  ...new Set(
+    [...found.matchAll(/[a-z][a-z0-9+.-]*:\/\/(?:[^\s/?#@"'<>\\]*@)?([^\s/?#"'<>\\:]+)/gi)].map(match =>
+      match[1].toLowerCase()
+    )
+  )
+];

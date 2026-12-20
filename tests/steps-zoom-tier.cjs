@@ -424,4 +424,12 @@ test('B11 stylesheet: on a held card the overview title shows whole lines only (
   assert.match(rule, /bottom: auto;/, 'the box is as tall as its lines, not as the room');
   assert.match(rule, /min-height: 1lh;/);
   assert.match(rule, /max-height: clamp\(1lh, round\(down, [^;]*, 1lh\), 2lh\);/, 'rounded down to whole lines');
+  // B11 (PR 601 recheck): with only the max-height a two-line clamp lost its second line with no ellipsis ("每月固定與變動成本"
+  // showed without "本"). The clamp now counts the same whole lines, so the cut line ends in "…".
+  const room = rule.match(/max-height: clamp\(1lh, round\(down, calc\(([^;]*?) \+ 0\.2lh\), 1lh\), 2lh\);/)[1];
+  const clamp = rule.match(/-webkit-line-clamp: ([^;]*);/);
+  assert.ok(clamp, 'the held title sets its own line clamp');
+  assert.equal(clamp[1], `clamp(1, round(down, tan(atan2(calc(${room} + 0.2lh), 1lh)), 1), 2)`, 'the same room and the same fifth-of-a-line rule as the max-height');
+  const parent = css.split('\n').find(line => line.startsWith('.vam-viewport.is-zoom-overview .vam-node > .vam-card-title {'));
+  assert.match(parent, /display: -webkit-box;/, 'the clamp needs the box display of the overview title');
 });

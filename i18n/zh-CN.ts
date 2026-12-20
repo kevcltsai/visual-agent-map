@@ -3695,6 +3695,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_share_unfinished_0_1": "这本书还没完成：{0} 项需要你看。仍可分享。\n{1}",
   "ui.tree_proof_answer_changed": "答案已改变",
   "ui.history_kept_cards_0": "已完成，但这些卡之后又改过，所以保持现状：{0}",
+  "ui.history_kept_all_cards_0": "没有改动：这些卡之后又改过，所以保持现状：{0}",
   "ui.tree_proof_all": "全部校对",
   "ui.tree_proof_all_0": "全部校对 {0}",
   "ui.tree_proof_more": "更多树的操作",

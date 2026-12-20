@@ -3697,6 +3697,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_share_unfinished_0_1": "這本書還沒完成：{0} 項需要你看。仍可分享。\n{1}",
   "ui.tree_proof_answer_changed": "答案已改變",
   "ui.history_kept_cards_0": "已完成，但這些卡之後又改過，所以維持現狀：{0}",
+  "ui.history_kept_all_cards_0": "沒有改動：這些卡之後又改過，所以維持現狀：{0}",
   "ui.tree_proof_all": "全部校對",
   "ui.tree_proof_all_0": "全部校對 {0}",
   "ui.tree_proof_more": "更多樹的操作",

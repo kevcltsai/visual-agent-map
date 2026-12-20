@@ -533,3 +533,20 @@ test('joinCardUndo: undo runs the cards newest first, skips the ones changed sin
   const part = await runCardUndo(items);
   assert.deepEqual([...part.done.map(x => x.name)], ['C', 'B', 'A']);
 });
+
+test('joinCardUndo (B3): a quiet item is bookkeeping, not a card: when every card changed since, the step throws, the quiet item does not run, and nothing says it is done', async () => {
+  const { joinCardUndo } = load('map-history.ts');
+  const log = [], changed = new Set(['A', 'B']);
+  const item = name => ({ name, undo: async () => { if (changed.has(name)) throw new Error('changed'); log.push(`undo ${name}`); }, redo: async () => { log.push(`redo ${name}`); } });
+  const owed = { name: 'run', quiet: true, undo: async () => { log.push('undo owed'); }, redo: async () => { log.push('redo owed'); } };
+  const entry = joinCardUndo([item('A'), item('B'), owed], 'rewrite');
+  await assert.rejects(entry.undo(), /Nothing was changed|沒有改動/);
+  assert.deepEqual(log, [], 'the quiet item did not run');
+  changed.delete('A');
+  await entry.undo();
+  assert.deepEqual(log, ['undo A', 'undo owed']);
+  assert.deepEqual([...entry.skipped], ['B'], 'only cards are named');
+  log.length = 0;
+  await entry.redo();
+  assert.deepEqual(log, ['redo A', 'redo owed']);
+});

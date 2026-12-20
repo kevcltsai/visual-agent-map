@@ -132,6 +132,46 @@ test('全部重新改寫 writes every card again after a backup; each run is one
   assert.deepEqual(await h.raws(), start);
 });
 
+test('B3: undo of 全部改寫 after the notes were written again (links rebuilt, frontmatter rewritten) takes back only the tab; a card whose tab text the user edited stays and is named', async () => {
+  const h = await tree();
+  await h.rewrite();
+  await h.repo.rebuildDerivedData();
+  const rebuilt = await h.raws();
+  assert.ok(rebuilt.every(raw => /Reference Links/.test(raw)), 'the rebuild wrote every note again');
+  await h.app.vault.process(h.file(h.kids[1]), text => text.replace(`白話：原文內容 ${h.kids[1].id}`, '我改的內容'));
+  const edited = await h.raw(h.kids[1]);
+  const [step] = h.steps;
+  await step.undo();
+  for (const node of [h.root, h.kids[0]]) {
+    const raw = await h.raw(node);
+    assert.equal(store.readPlain(raw, 'kid'), undefined, node.id);
+    assert.equal(store.readPlainDetail(raw, 'kid'), undefined, node.id);
+    assert.match(raw, /Reference Links/, 'what the rebuild wrote stays');
+  }
+  assert.equal(await h.raw(h.kids[1]), edited, 'the edited card is left as it is');
+  assert.deepEqual([...step.skipped], [(await h.note(h.kids[1])).title]);
+  await step.redo();
+  for (const node of [h.root, h.kids[0]]) assert.match(store.readPlain(await h.raw(node), 'kid').summary, /^白話：/);
+});
+
+test('B3: when every card of 全部改寫 was edited since, undo changes nothing, says nothing is done, and the step is not used up', async () => {
+  const h = await tree();
+  await h.rewrite();
+  for (const node of h.nodes) await h.app.vault.process(h.file(node), text => text.replace(`白話：原文內容 ${node.id}`, `我改的 ${node.id}`));
+  const files = await h.raws();
+  const [step] = h.steps;
+  const owed = () => h.nodes.map(node => h.view.treeProof.levels.plainRun.owes(node.path, TAB));
+  const owing = owed();
+  await assert.rejects(step.undo(), /沒有改動|Nothing was changed/);
+  assert.deepEqual(await h.raws(), files);
+  assert.deepEqual(owed(), owing, 'what the run owes is not touched either');
+  assert.equal(step.skipped.length, 3);
+  // A later undo, once a card can go back, still works: the step was not spent.
+  await h.app.vault.process(h.file(h.kids[0]), text => text.replace(`我改的 ${h.kids[0].id}`, `白話：原文內容 ${h.kids[0].id}`));
+  await step.undo();
+  assert.equal(store.readPlain(await h.raw(h.kids[0]), 'kid'), undefined);
+});
+
 test('what the user edited is never replaced, not by 全部重新改寫 either; the summary and the content are kept apart', async () => {
   const h = await tree();
   await h.rewrite();

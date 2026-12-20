@@ -9,6 +9,11 @@ export interface HistoryMark {
 /** The undo of one card of a run. It throws, writing nothing, when the card changed since. */
 export interface CardUndoItem {
   name: string;
+  /**
+   * Bookkeeping that goes back and forth with the cards of the step (what a run still owes), not a card: it never fails, is not
+   * named, and does not count as something that went back. It runs only when a card did.
+   */
+  quiet?: boolean;
   undo: (scope?: Repository) => Promise<void>;
   redo: (scope?: Repository) => Promise<void>;
 }
@@ -38,7 +43,7 @@ export const reverseCardUndo = (item: CardUndoItem): CardUndoItem => ({
 });
 /**
  * The per-card undo items of one run as one history step. Its undo and redo skip the cards that changed since (`skipped` names
- * them after each run) and throw only when no card could go back, so the step is not lost for nothing.
+ * them after each run) and throw only when no card could go back, writing nothing: the step stays where it was, not lost for nothing.
  */
 export function joinCardUndo(
   items: readonly CardUndoItem[],
@@ -54,10 +59,17 @@ export function joinCardUndo(
   const step =
     (redo: boolean) =>
     async (scope?: Repository): Promise<void> => {
-      const { done, skipped } = await runCardUndo(going, redo, scope);
+      const cards = going.filter(item => !item.quiet);
+      const { done, skipped } = await runCardUndo(cards, redo, scope);
       entry.skipped = skipped;
-      if (going.length && !done.length) throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
-      going = going.filter(item => done.includes(item));
+      if (cards.length && !done.length)
+        throw new Error(t("ui.history_kept_all_cards_0", [...new Set(skipped)].join(t("ui.proof_join"))));
+      await runCardUndo(
+        going.filter(item => item.quiet),
+        redo,
+        scope
+      );
+      going = going.filter(item => item.quiet || done.includes(item));
     };
   const entry = { label, skipped: [] as string[], undo: step(false), redo: step(true) };
   return entry;

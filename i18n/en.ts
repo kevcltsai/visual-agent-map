@@ -3960,6 +3960,7 @@ export const en = {
   "ui.book_share_unfinished_0_1": "This book is not finished: {0} to review. Sharing is still allowed.\n{1}",
   "ui.tree_proof_answer_changed": "The answer changed",
   "ui.history_kept_cards_0": "Done, but these cards were changed since, so they stay as they are: {0}",
+  "ui.history_kept_all_cards_0": "Nothing was changed: these cards were changed since, so they stay as they are: {0}",
   "ui.tree_proof_all": "Proofread all",
   "ui.tree_proof_all_0": "Proofread all {0}",
   "ui.tree_proof_more": "More tree actions",

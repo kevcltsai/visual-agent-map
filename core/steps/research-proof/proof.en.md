@@ -20,8 +20,9 @@ For each item you report:
 - why: when fixable is false, sources_conflict (sources differ) or source_unreachable (the source cannot be read or does not cover the sentence); otherwise an empty string.
 - suggestion: for a fixable problem, one sentence saying how to correct it and on which source; otherwise an empty string.
 - sources: the ids (S1, S2, ...) from the list below of the sources you relied on, or an empty list.
+- source_quote: only when the verdict is ok, the kind is fact, number or citation, and sources names exactly one web source (one with a url): ONE sentence copied character for character from that source's text that supports the item (in the source's language, not translated, no paraphrase, no ellipsis, no joined pieces, one line; keep its year, place, unit and other qualifiers). A number the note works out itself (an average, a conversion, a sum, or one marked as estimated) has no such sentence: leave it empty. If no sentence stands there word for word, leave it empty; never put a similar sentence in its place. The program checks it against the text and drops it when it is not there. In every other case an empty string.
 
-Write plain single-line text in every field, no Markdown. Return only JSON: {"checks":[{"id":"C1","kind":"fact","chapter":2,"quote":"","verdict":"ok","problem":"","fixable":false,"why":"","suggestion":"","sources":[""]}],"prior":[]}. prior is always an empty list. Do not add other fields.
+Write plain single-line text in every field, no Markdown. Return only JSON: {"checks":[{"id":"C1","kind":"fact","chapter":2,"quote":"","verdict":"ok","problem":"","fixable":false,"why":"","suggestion":"","sources":[""],"source_quote":""}],"prior":[]}. prior is always an empty list. Do not add other fields.
 
 Write problem, suggestion and every free-text field in the language of the note (named below), even when a source is in another language; only the JSON keys and the fixed words (kind, verdict, why codes) stay as given.
 

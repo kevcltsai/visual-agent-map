@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- After a full research, a web source's footnote can carry the page's own sentence for the facts the proofread found right (「原文」, at most three, copied word for word from the fetched page and checked by the program), with an "Open page" link that asks the browser to scroll to it. No sentence is ever made up or swapped for a similar one; quick research, older notes, tone tabs and illustrated books stay as they are.
+
 ## [0.39.0] - 2026-12-20
 
 VAM now introduces itself with one sentence: turn a fuzzy question into a map you can see, with AI that helps you think instead of thinking for you.

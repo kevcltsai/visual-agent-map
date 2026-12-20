@@ -2630,6 +2630,8 @@ export const en = {
   "error.batch_copy_rollback_failed": "Batch copy failed and could not be fully undone",
   "note.copy_suffix": "copy",
   "note.source_topic_label": "Source topic: ",
+  "note.source_quote": 'Original: "{0}"',
+  "note.source_quote_open": "Open page",
   "note.research_plan_title": "Research plan",
   "note.research_plan_assumed": "assumption",
   "note.research_plan_shared": "Shared assumptions",
@@ -4069,6 +4071,8 @@ export const en = {
   "ui.research_settings_open": "Research settings…",
   "ui.research_by_depth_note":
     "Everything else follows the research depth: quick research gives text and charts; full research also finds images and videos.",
+  "ui.research_step_0_1": "Step {0} of {1}",
+  "ui.research_step_with_stage_0_1": "{0}, {1}",
   "ui.plan_then_search": "Plan, then look up",
   "ui.sentence_end": ".",
   "ui.other_language_0_1":

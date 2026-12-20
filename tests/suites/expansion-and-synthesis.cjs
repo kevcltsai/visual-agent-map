@@ -1955,6 +1955,7 @@ integrationTest('S5: stage, preview and slow notice reach the store while the ru
   assert.equal(entry.preview.detailTail.length, 600); assert.ok(entry.preview.detailTail.endsWith('TAIL'));
   assert.equal(detailDuring, before.detail, 'the note is not written before the final result'); assert.equal(summaryDuring, before.summary);
   assert.equal(seen[3], 'resend');
+  assert.ok(entry.steps.list.includes('write'), 'a research run plans the steps its card counts');
   assert.equal(h.store.get(h.topic.path), undefined, 'the entry (and its preview) is gone when the run ends');
   const after = await h.noteNow(); assert.match(after.detail, /Final detail/); assert.equal(after.summary, 'Final summary');
 });
@@ -1992,6 +1993,11 @@ test('S4: card helpers show the stage text, tick the seconds as text only and th
   assert.equal(view.researchStageClock.researchStageText({ stage: 'searching', query: 'synthetic query' }), 'Searching: synthetic query');
   assert.equal(view.researchStageClock.researchStageText({ stage: 'searching' }), 'Searching');
   assert.deepEqual(['waiting', 'reading', 'writing', 'charts'].map(stage => view.researchStageClock.researchStageText({ stage })), ['Waiting for the model', 'Reading sources', 'Writing', 'Adding diagrams']);
+  const steps = { list: ['lookup', 'write', 'proof', 'image'] };
+  assert.equal(view.researchStageClock.researchStepText({ stage: 'writing', steps }), 'Step 2 of 4');
+  assert.equal(view.researchStageClock.withStep({ stage: 'writing', steps }, 'Writing'), 'Step 2 of 4, Writing', 'the card name and the announcement say the step');
+  assert.equal(view.researchStageClock.researchStepText({ stage: 'charts', steps }), '', 'diagrams are not counted');
+  assert.equal(view.researchStageClock.researchStepText({ stage: 'writing' }), '', 'a run without a plan shows no count');
   const el = { isConnected: true, text: '', setText(value) { this.text = value; } };
   view.researchStageClock.trackResearchElapsed(el, Date.now() - 65_000);
   interval(); assert.match(el.text, /1:0[4-6]/);
@@ -2358,6 +2364,14 @@ test('R2 M3: a stage or query change in a running research patches the card chip
     h.store.stage('a.md', 'x', 'writing', 3); h.view.researchPaint.onResearchProgress('a.md'); assert.equal(h.log.renders, 1, 'leaving charts redraws'); }
   { // begin: nothing drawn yet
     const h = make(); h.view.researchStageClock.researchSigs.delete('a.md'); h.view.researchPaint.onResearchProgress('a.md'); assert.equal(h.log.renders, 1, 'begin redraws'); }
+  { // a counted run with a model: slow still redraws (it adds the slow notice and Resend), a new step redraws too
+    const h = make(); h.store.begin('a.md', 'x', 1, 'm1', undefined, { list: ['lookup', 'write', 'proof'] });
+    h.view.researchStageClock.researchSigs.set('a.md', h.view.researchStageClock.researchSig(h.store.get('a.md')));
+    h.store.stage('a.md', 'x', 'reading', 2); h.view.researchPaint.onResearchProgress('a.md'); assert.equal(h.log.renders, 0, 'same step: patched in place');
+    h.store.markSlow('a.md', 'x', true, () => {}); h.view.researchPaint.onResearchProgress('a.md'); assert.equal(h.log.renders, 1, 'slow with model and step redraws');
+    const g = make(); g.store.begin('a.md', 'x', 1, 'm1', undefined, { list: ['lookup', 'write', 'proof'] });
+    g.view.researchStageClock.researchSigs.set('a.md', g.view.researchStageClock.researchSig(g.store.get('a.md')));
+    g.store.stage('a.md', 'x', 'writing', 2); g.view.researchPaint.onResearchProgress('a.md'); assert.equal(g.log.renders, 1, 'a new step redraws'); }
   { // resend
     const h = make(); h.store.stage('a.md', 'x', 'reading', 2); h.view.researchStageClock.researchSigs.set('a.md', 'reading||0|1'); h.view.researchPaint.onResearchProgress('a.md');
     assert.equal(h.log.renders, 1, 'a resend flag change redraws'); }

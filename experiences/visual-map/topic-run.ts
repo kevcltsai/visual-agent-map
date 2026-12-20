@@ -87,6 +87,7 @@ import { titleSuggestionToStore } from "../../core/title-suggestion";
 import { SelectionSynthesis } from "./selection-synthesis-run";
 import { IntegrateChildren } from "./integrate-children";
 import { TopicWaits } from "./topic-waits";
+import { planSteps, type ResearchSteps } from "./research-progress";
 
 /** The i18n key of the Stop button on a card: expanding (proposing subtopics) is not research. */
 export function stopLabelKey(
@@ -522,12 +523,12 @@ export class TopicRuns {
   }
 
   /** One progress entry, owned by this request until it ends or another job replaces it. */
-  private startProgress(path: string, model: string, style?: string, replace = false): RunProgressHandle {
+  private startProgress(path: string, model: string, style?: string, steps?: ResearchSteps): RunProgressHandle {
     const progress = this.ports.progress() as (RunProgress & { get?(path: string): unknown }) | undefined;
-    if (!progress || (!replace && progress.get?.(path))) return { end: () => {} };
+    if (!progress || (!steps && progress.get?.(path))) return { end: () => {} };
     let attempt = "starting";
     let ended = false;
-    progress.begin(path, attempt, Date.now(), model, style);
+    progress.begin(path, attempt, Date.now(), model, style, steps);
     const entry = progress.get?.(path);
     const owns = (): boolean => !ended && (!progress.get || (entry !== undefined && progress.get(path) === entry));
     const observer: ResearchObserver = {
@@ -546,7 +547,7 @@ export class TopicRuns {
         if (owns()) progress.source?.(path, id, source);
       }
     };
-    if (replace)
+    if (steps)
       observer.onSlow = (id, slow, resend) => {
         if (owns()) progress.markSlow(path, id, slow, resend);
       };
@@ -842,7 +843,7 @@ export class TopicRuns {
         : undefined;
     const looksUp = staged && online;
     const firstModel = looksUp ? mediaModelFor("research", used) : used.model;
-    const progress = this.startProgress(path, firstModel, styleLabel, true);
+    const progress = this.startProgress(path, firstModel, styleLabel, planSteps(context, online, options, this.ports));
     const observer = progress.observer ?? {};
     const releaseRun = (): void => {
       overrides.signal?.removeEventListener("abort", abortFromTaskModal);
@@ -1227,7 +1228,7 @@ export class TopicRuns {
       // 校對中: the note is already written and readable; the entry ends with the proofread, on success, failure and Stop.
       const proofId = this.guard.nextProgressId("proof");
       const shown = this.ports.progress();
-      shown?.begin(path, proofId, Date.now(), used.model);
+      shown?.begin(path, proofId, Date.now(), used.model, undefined, "proof");
       shown?.stage(path, proofId, "proof", Date.now());
       try {
         result.proof = await this.proof.proofread({
@@ -1267,7 +1268,7 @@ export class TopicRuns {
       const imageId = this.guard.nextProgressId("image");
       const shown = this.ports.progress();
       const imageModel = mediaModelFor("image", used);
-      shown?.begin(path, imageId, Date.now(), imageModel);
+      shown?.begin(path, imageId, Date.now(), imageModel, undefined, "image");
       shown?.stage(path, imageId, "image", Date.now());
       try {
         result.image = await this.image.findImage({

@@ -1596,6 +1596,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .markdown-rendered a.vam-link-scope.footnote-backref:hover { color: var(--text-normal); }
 /* Research progress: stage + seconds on the card, and the unsaved answer preview in the hover card. */
 .vam-research-stage { display: inline-block; max-width: 16em; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.vam-research-step { font-weight: var(--font-semibold); margin-inline-end: 0.4em; }
 .vam-research-slow { color: color-mix(in srgb, var(--text-warning, var(--text-muted)) 70%, var(--text-normal)); }
 .vam-hover-research-preview { margin: 0 0 10px; padding: 8px 10px; border: 1px dashed var(--background-modifier-border); border-radius: 8px; }
 .vam-hover-research-preview[hidden], .vam-hover-research-detail[hidden] { display: none; }

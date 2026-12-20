@@ -19,10 +19,11 @@ import { SOURCE_LINE, stripImageLines } from "../../book-pipeline/image-slots";
 import { safeHref } from "../../book-pipeline/proof";
 import { singleLine } from "../../book-pipeline/text";
 import { withoutFullText } from "../../full-text";
+import { withoutSourceQuotes, type QuoteCandidate } from "../../source-quotes";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
 import { AI_BOOK_PROOF_SCHEMA, parseAiProof } from "../book-pipeline/ai-proof";
 import { parseAiFix } from "../book-pipeline/ai-fix";
-import { fail, languageInstruction, overBudget, type BookStepBase } from "../book-pipeline/base";
+import { fail, languageInstruction, overBudget, parseJson, type BookStepBase } from "../book-pipeline/base";
 import { textOnlyCall } from "../book-pipeline/run";
 import { DEFINITION, sourcesOf, type NoteCitations } from "./citations";
 import type { ProofSource } from "./sources";
@@ -50,11 +51,12 @@ const isSystemHeading = (name: string, sources: boolean): boolean =>
   (!sources && isNewSourcesHeading(name));
 
 /**
- * The prose of `text`: no code, picture lines, the credit line under a picture, full-text blocks, update log or research notes;
+ * The prose of `text`: no code, picture lines, the credit line under a picture, full-text blocks, the program's source quotes, update
+ * log or research notes;
  * `sources` keeps the sources sections too, and the footnote definitions (with their continuation lines) inside the skipped sections.
  */
 function prose(text: string, sources: boolean): string {
-  const lines = withoutFullText(text).replace(/\r\n?/g, "\n").split("\n");
+  const lines = withoutSourceQuotes(withoutFullText(text).replace(/\r\n?/g, "\n")).split("\n");
   const code = fencedLines(lines);
   const kept: string[] = [];
   let skip = 0;
@@ -108,18 +110,39 @@ export const NOTE_PROOF_SCHEMA = {
         ...checkItem,
         properties: {
           ...Object.fromEntries(Object.entries(checkItem.properties).filter(([key]) => key !== "otherChapter")),
-          kind: { type: "string", enum: [...AI_NOTE_CHECK_KINDS] }
+          kind: { type: "string", enum: [...AI_NOTE_CHECK_KINDS] },
+          source_quote: { type: "string" }
         },
-        required: checkItem.required.filter(key => key !== "otherChapter")
+        required: [...checkItem.required.filter(key => key !== "otherChapter"), "source_quote"]
       }
     }
   }
 };
 
+/** A note proofread's reply: the proofread, and what each check (by id) copied from its source page (`source_quote`). */
+export interface RawNoteProof extends RawAiProof {
+  sourceQuotes: Map<string, string>;
+}
+
+/** The `source_quote` of each check of a reply, by check id: one line, at most 500 characters; empty ones are left out. */
+function sourceQuotesOf(raw: string): Map<string, string> {
+  const out = new Map<string, string>();
+  const checks = parseJson(raw).checks;
+  if (!Array.isArray(checks)) return out;
+  for (const entry of checks) {
+    if (!entry || typeof entry !== "object") continue;
+    const { id, source_quote: quote } = entry as Record<string, unknown>;
+    if (typeof id !== "string" || typeof quote !== "string") continue;
+    const line = quote.trim();
+    if (line && line.length <= 500 && !/[\r\n]/.test(line) && !out.has(id.trim())) out.set(id.trim(), line);
+  }
+  return out;
+}
+
 /** The proofread of one note: two text-only prompts' worth of data, no web (the program fetched the sources). */
-export const noteProofStep: StepDefinition<NoteProofRequest, RawAiProof> = {
+export const noteProofStep: StepDefinition<NoteProofRequest, RawNoteProof> = {
   id: "research-proof.proof",
-  version: 1,
+  version: 2,
   render: request =>
     renderTemplate(zh(request.language) ? proofZh : proofEn, {
       languageInstruction: languageInstruction(request.language, request.parts.join("\n")),
@@ -140,7 +163,7 @@ export const noteProofStep: StepDefinition<NoteProofRequest, RawAiProof> = {
     if (!request.parts.some(text => text.trim())) fail("A note proofread needs the note text");
     overBudget(prompt, NOTE_PROOF_SCHEMA);
   },
-  parse: raw => parseAiProof(raw)
+  parse: raw => ({ ...parseAiProof(raw), sourceQuotes: sourceQuotesOf(raw) })
 };
 
 /** ok, problem and unverifiable are the proofreader's; not_checked is the program's: the evidence a verdict needs is not there. */
@@ -156,6 +179,8 @@ export interface NoteProof {
   unverified: number;
   /** Sources not read completely (unreadable: not fetched, not allowed, failed, over the limit, not text or no content; cut: too long to send), and the ones with no address or document. */
   unreadable: number;
+  /** Facts found right in exactly one web page that was read and that their sentence cites, with what the proofreader copied from it. Not yet checked against the page. */
+  quotes: QuoteCandidate[];
 }
 
 const LINK_IN_QUOTE = /\[|\]\(|https?:\/\//;
@@ -173,7 +198,7 @@ const LINK_IN_QUOTE = /\[|\]\(|https?:\/\//;
  * An unverifiable check changes nothing; it is only counted.
  */
 export function reviewNoteProof(
-  raw: RawAiProof,
+  raw: RawAiProof & { sourceQuotes?: ReadonlyMap<string, string> },
   parts: Parts,
   sources: readonly ProofSource[],
   citations: NoteCitations
@@ -186,7 +211,25 @@ export function reviewNoteProof(
   const kept: { check: AiCheck; verdict: NoteVerdict }[] = [];
   let facts = 0;
   let fluency = 0;
+  const named = (name: string): ProofSource | undefined =>
+    sources.find(
+      source =>
+        source.id === name || (!!source.url && webUrlKey(safeHref(source.url) ?? source.url) === webUrlKey(name))
+    );
+  const quotes: QuoteCandidate[] = [];
   for (const check of review.checks) {
+    const copied = raw.sourceQuotes?.get(check.id);
+    if (
+      copied &&
+      check.verdict === "ok" &&
+      (check.kind === "fact" || check.kind === "number" || check.kind === "citation")
+    ) {
+      // One web page, read whole, that the sentence itself cites: the fact rests on that page alone.
+      const page = check.sources.length === 1 ? named(check.sources[0]) : undefined;
+      const cited = citations.of(check.chapter ?? 1, check.quote);
+      if (page?.url && page.status === "read" && !cited.unresolved && sourcesOf(cited, sources).includes(page))
+        quotes.push({ chapter: check.chapter ?? 1, claim: check.quote, url: page.url, page: page.text, copied });
+    }
     if (check.kind === "fluency") {
       if (check.verdict === "problem" && ++fluency <= NOTE_PROOF_MAX_FLUENCY) kept.push({ check, verdict: "problem" });
       continue;
@@ -195,17 +238,12 @@ export function reviewNoteProof(
     const cited = citations.of(check.chapter ?? 1, check.quote);
     const resolved = sourcesOf(cited, sources);
     const backs = (source: ProofSource | undefined): boolean => source?.status === "read";
-    const named = check.sources.map(name =>
-      sources.find(
-        source =>
-          source.id === name || (!!source.url && webUrlKey(safeHref(source.url) ?? source.url) === webUrlKey(name))
-      )
-    );
+    const names = check.sources.map(named);
     const evidence =
       !cited.unresolved &&
       resolved.length > 0 &&
       resolved.every(backs) &&
-      (check.kind === "consistency" || (named.length > 0 && named.every(backs)));
+      (check.kind === "consistency" || (names.length > 0 && names.every(backs)));
     if (evidence) kept.push({ check, verdict: "problem" });
   }
   return {
@@ -213,7 +251,8 @@ export function reviewNoteProof(
     wording: kept.filter(item => item.check.kind === "fluency").map(item => item.check.id),
     problems: raw.checks.filter(check => check.verdict === "problem").length,
     unverified: raw.checks.filter(check => check.verdict === "unverifiable" && check.kind !== "fluency").length,
-    unreadable: sources.filter(source => source.status !== "read").length + citations.unplaced
+    unreadable: sources.filter(source => source.status !== "read").length + citations.unplaced,
+    quotes
   };
 }
 

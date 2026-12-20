@@ -12,6 +12,7 @@
 
 ### Changed
 
+- VAM introduces itself with one sentence everywhere: "Turn a fuzzy question into a map you can see, with AI that helps you think instead of thinking for you." The plugin description and both READMEs use it, and a check keeps them the same from now on.
 - Zoomed in past 125%, a card no longer shows the extra bottom line (link count, topic type, sub-topic count); it covered the end of the summary. The summary shows whole at every zoom.
 - The PNG export draws a card's whole summary instead of cutting its last line with "…"; only a card whose height you set yourself is still cut at its frame.
 - Cards no longer carry a "Preliminary" tag after a deep summary, and "Remove the Preliminary tag" is gone from the menus. The summary itself is unchanged; only the label went. While a deep summary is being written, the card still says "Summarizing".

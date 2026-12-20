@@ -70,6 +70,21 @@ export interface SceneSummary {
   stroke?: string;
   textColor?: string;
 }
+/** An anchor on a picture, as drawn: a ring centred on (x, y). */
+export interface SceneDot {
+  x: number;
+  y: number;
+  stroke?: string;
+}
+/** A relation line's name as drawn beside the line (anchor lines included): centred on (x, y), one string per line, with a halo. */
+export interface SceneLabel {
+  x: number;
+  y: number;
+  text: string | string[];
+  fill?: string;
+  halo?: string;
+  size?: number;
+}
 export interface SceneTheme {
   background?: string;
   text?: string;
@@ -89,6 +104,10 @@ export interface MapScene {
   summaries?: SceneSummary[];
   cards?: SceneCard[];
   images?: SceneImage[];
+  /** Anchors on the pictures (drawn over them). */
+  dots?: SceneDot[];
+  /** Relation names beside their lines. */
+  labels?: SceneLabel[];
 }
 
 const DATA_IMAGE = /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
@@ -202,6 +221,28 @@ export function buildMapSvg(scene: MapScene): string {
     );
   }
   for (const image of scene.images ?? []) out.push(imageElement(image));
+  // The anchors on the pictures, as the screen draws them: a 14px ring with a thin halo in the background colour.
+  for (const dot of scene.dots ?? []) {
+    const [x, y] = [num(dot?.x), num(dot?.y)];
+    if (x === null || y === null) continue;
+    out.push(
+      `<circle cx="${x}" cy="${y}" r="6" fill="none" stroke="${background}" stroke-width="4"/><circle cx="${x}" cy="${y}" r="6" fill="none" stroke="${color(dot.stroke, strokeColor)}" stroke-width="2"/>`
+    );
+  }
+  // The relation names, centred on their place by the line, with a halo so a line under them does not cross the words.
+  for (const label of scene.labels ?? []) {
+    const [x, y] = [num(label?.x), num(label?.y)];
+    if (x === null || y === null) continue;
+    const lines = textLines(label.text).slice(0, 2);
+    const size = numberIn(label.size, 8, 24) ?? 12;
+    const step = Math.round(size * 1.3);
+    const top = y - ((lines.length - 1) * step) / 2;
+    lines.forEach((line, i) =>
+      out.push(
+        `<text x="${x}" y="${Math.round((top + i * step) * 100) / 100}" text-anchor="middle" dominant-baseline="middle" font-family="${FONT}" font-size="${size}" font-weight="500" fill="${color(label.fill, strokeColor)}" stroke="${color(label.halo, background)}" stroke-width="4" paint-order="stroke">${escapeXml(line)}</text>`
+      )
+    );
+  }
   for (const card of scene.cards ?? []) {
     const box = rect(card?.x, card?.y, card?.w, card?.h);
     if (!box) continue;

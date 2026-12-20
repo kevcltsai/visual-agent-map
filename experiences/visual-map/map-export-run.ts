@@ -4,7 +4,7 @@
  * run is loaded and tested without a view.
  */
 import { errorMessage } from "../../core/error-message";
-import { effectiveSummaryRange, isAnnotatedImage } from "./canvas-items";
+import { effectiveSummaryRange, isAnnotatedImage, isImage2dAnchor } from "./canvas-items";
 import type { AnnotatedImageItem, BoundaryItem, ImageItem, SummaryItem } from "./canvas-items";
 import { sniffImage } from "./image-input";
 import {
@@ -23,8 +23,10 @@ import {
   type SceneBoundary,
   type SceneSummary,
   type SceneCard,
+  type SceneDot,
   type SceneEdge,
-  type SceneImage
+  type SceneImage,
+  type SceneLabel
 } from "./map-export";
 import type { ReferenceOutline } from "./knowledge-refs";
 import type { BracketResult } from "./summary-bracket-geometry";
@@ -281,6 +283,8 @@ export async function collectExportScene(
     });
   }
   const images: SceneImage[] = [];
+  const dots: SceneDot[] = [];
+  const accent = colorOf(computed(source.styleRoot()).getPropertyValue("--interactive-accent"));
   for (const item of map.canvasItems ?? []) {
     if (item.kind !== "image" && !isAnnotatedImage(item)) continue;
     const image = item as ImageItem | AnnotatedImageItem;
@@ -290,6 +294,12 @@ export async function collectExportScene(
     if (!href) continue;
     grow(image.x, image.y, image.w, image.h);
     images.push({ x: image.x, y: image.y, w: image.w, h: image.h, href, fit: "fill" });
+    // What you see is what you get: a picture's anchors go with it, where the screen puts them.
+    if (isAnnotatedImage(image))
+      for (const anchor of image.anchors) {
+        if (!isImage2dAnchor(anchor)) continue;
+        dots.push({ x: image.x + anchor.at.x * image.w, y: image.y + anchor.at.y * image.h, stroke: accent });
+      }
   }
   // Frames as drawn on screen: measured from the same cards, so they follow the layout; a frame with no card is left out.
   const boundaries: SceneBoundary[] = [];
@@ -344,10 +354,30 @@ export async function collectExportScene(
     });
   }
   const edges: SceneEdge[] = [];
+  const labels: SceneLabel[] = [];
   for (const el of source.edges()) {
-    if (el.tagName?.toLowerCase() !== "path") continue;
-    // Anchor lines are a view of the image notes, not of the map picture: the export has none of them.
-    if (el.getAttribute("data-anchor-relation") !== null) continue;
+    const tag = el.tagName?.toLowerCase();
+    // A relation's name (anchor lines too), as shown: a hidden one (labels off, a quiet ring line) stays out.
+    if (tag === "text" && (el.getAttribute("class") ?? "").split(/\s+/).includes("vam-relation-label")) {
+      const style = computed(el);
+      const [x, y] = [parseFloat(el.getAttribute("x") ?? ""), parseFloat(el.getAttribute("y") ?? "")];
+      const parts = Array.from(el.children ?? []).map(part => part.textContent ?? "");
+      const text = (parts.length ? parts : [el.textContent ?? ""]).map(line => line.trim()).filter(Boolean);
+      if (style.display === "none" || style.visibility === "hidden" || !text.length || !isFinite(x) || !isFinite(y))
+        continue;
+      const size = parseFloat(style.fontSize);
+      labels.push({
+        x,
+        y,
+        text,
+        fill: colorOf(style.fill),
+        halo: colorOf(style.stroke),
+        ...(size > 0 ? { size } : {})
+      });
+      grow(x - 60, y - 10, 120, 20);
+      continue;
+    }
+    if (tag !== "path") continue;
     const d = el.getAttribute("d");
     const style = computed(el);
     const stroke = colorOf(style.stroke);
@@ -392,7 +422,9 @@ export async function collectExportScene(
     edges,
     summaries: summaryScenes,
     cards,
-    images
+    images,
+    ...(dots.length ? { dots } : {}),
+    ...(labels.length ? { labels } : {})
   };
   return { scene };
 }

@@ -4056,6 +4056,10 @@ export const en = {
   "ui.research_settings_open": "Research settings…",
   "ui.research_by_depth_note":
     "Everything else follows the research depth: quick research gives text and charts; full research also finds images and videos.",
+  "ui.research_no_image_start":
+    "This research does not look at the picture: it reads only the picture's note and the anchor notes.",
+  "ui.research_no_image_done":
+    "Research done. It did not look at the picture: it used only the picture's note and the anchor notes.",
   "ui.plan_then_search": "Plan, then look up",
   "ui.sentence_end": ".",
   "ui.other_language_0_1":

@@ -75,26 +75,6 @@
         "additionalProperties": false
       }
     },
-    "preview": {
-      "type": "string",
-      "description": "整個議題的收斂內容，約 150–300 字，只從 detail 濃縮。detail 有比較表或在比較選項時，格式是：一段文字、空一行、一個 Markdown 表格（2–5 列，最多 3 欄）、空一行、一段文字"
-    },
-    "titleSuggestion": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "title": {
-          "type": "string"
-        },
-        "reason": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "title",
-        "reason"
-      ]
-    },
     "sourceQuotes": {
       "type": "array",
       "maxItems": 60,
@@ -114,6 +94,26 @@
           "quote"
         ]
       }
+    },
+    "preview": {
+      "type": "string",
+      "description": "整個議題的收斂內容，約 150–300 字，只從 detail 濃縮。detail 有比較表或在比較選項時，格式是：一段文字、空一行、一個 Markdown 表格（2–5 列，最多 3 欄）、空一行、一段文字"
+    },
+    "titleSuggestion": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "reason"
+      ]
     }
   },
   "required": [

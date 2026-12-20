@@ -154,6 +154,8 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
       properties: {
         ...(planned ? { outline: { type: "string" } } : {}),
         ...responseSchema.properties,
+        // Optional (not in `required`): a reply without it keeps the note; the proofread then finds no sentence to check.
+        ...(quotes ? { sourceQuotes: SOURCE_QUOTES_SCHEMA } : {}),
         ...(preview ? { preview: previewSchema(context, language) } : {}),
         ...(tree ? { treeProposals: TREE_PROPOSALS_SCHEMA } : {}),
         ...(pictures ? { pictureSlots: PICTURE_SLOTS_SCHEMA } : {}),
@@ -168,9 +170,7 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
               }
             }
           : {}),
-        ...(names.length ? { figures: figuresSchema(names) } : {}),
-        // Optional (not in `required`): a reply without it keeps the note; the proofread then finds no sentence to check.
-        ...(quotes ? { sourceQuotes: SOURCE_QUOTES_SCHEMA } : {})
+        ...(names.length ? { figures: figuresSchema(names) } : {})
       },
       required: [
         ...(planned ? ["outline"] : []),

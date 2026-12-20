@@ -118,7 +118,6 @@ import {
   readDetailAiHash
 } from "./core/detail-ai-hash";
 import { patchResearchMarks, readResearchMarks } from "./core/research-marks";
-import { patchUnsourced, readUnsourced } from "./core/research-unsourced";
 import { readOnce, type NoteReadContext } from "./core/note-read-context";
 import { aiWriteGate } from "./core/ai-write-gate";
 import type { VaultWriteRecovery } from "./core/vault-write-recovery";
@@ -768,7 +767,6 @@ export class Repository {
       ...readSummaryHashes(fm),
       ...readAlignedTo(fm[ALIGNED_TO_KEY]),
       ...readResearchMarks(fm),
-      ...readUnsourced(fm),
       // The settings decide: the stored `model`, `model-source` and `reasoning-level` are kept as written and never read.
       model: this.settings.cliModel,
       reasoning: normalizeReasoningLevel(this.settings.cliReasoning),
@@ -1164,23 +1162,13 @@ export class Repository {
       patch.detailAiHash ? (fm[DETAIL_AI_HASH_KEY] = patch.detailAiHash) : delete fm[DETAIL_AI_HASH_KEY];
     if (patch.alignedTo !== undefined)
       patch.alignedTo.length ? (fm[ALIGNED_TO_KEY] = patch.alignedTo) : delete fm[ALIGNED_TO_KEY];
-    patchResearchMarks(fm, patch);
+    patchResearchMarks(fm, patch, raw => this.readableNote(raw).content, content, file);
     const summaryOf = (raw: string): string => section(this.readableNote(raw).content, "Current Summary");
     patchSummaryHashes(
       fm,
       patch,
       () => summaryOf(content),
       () => summaryOf(file())
-    );
-    const proseOf = (raw: string): { summary: string; detail: string } => {
-      const read = this.readableNote(raw).content;
-      return { summary: section(read, "Current Summary"), detail: detailWithOpenItems(read) };
-    };
-    patchUnsourced(
-      fm,
-      patch,
-      () => proseOf(content),
-      () => proseOf(file())
     );
     if (patch.aiDetail && patch.detail !== undefined) {
       const detailOf = (raw: string): string => detailWithOpenItems(this.readableNote(raw).content);

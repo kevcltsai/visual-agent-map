@@ -28,6 +28,7 @@ import { chartPreserves, type WritebackRecord } from "../../ai/note-writeback";
 import type { MapDocument } from "../../map-model";
 import { neutralizeText } from "../../core/book-pipeline/note-sections";
 import { stopWindow, proofReason, type GuardedNoteStore, type ResearchGuard } from "./research-guard";
+import { unsourcedCount } from "../../core/research-unsourced";
 
 /** The proofread's own calls: the AI, the page transport (closed by `signal`), the HTML reader and the one time limit it shares with the fix. */
 export interface ProofPorts {
@@ -209,7 +210,29 @@ export class ResearchProof {
    * The proofread and the fix share one time limit (the AI task limit); Stop and the limit end them, and a late reply is dropped.
    * The long calls are not in the mutation queue; only the final write is.
    */
-  async proofread(input: {
+  async proofread(input: Parameters<ResearchProof["check"]>[0]): Promise<ResearchProofOutcome> {
+    let latest = input.saved;
+    const outcome = await this.check({ ...input, written: after => input.written((latest = after)) });
+    // 查不到來源: the card says so while its text is what the proofread judged. A clean result writes nothing: an older mark is about
+    // older text, and an undo of this research brings that text, and so its mark, back.
+    const count = unsourcedCount(outcome);
+    if (count === undefined || input.controller.signal.aborted) return outcome;
+    const marked = await this.host
+      .guard()
+      .write(
+        input.path,
+        latest,
+        { researchUnsourced: { count } },
+        { template: input.template, options: input.options },
+        input.controller.signal,
+        () => "failed",
+        undefined
+      );
+    if (typeof marked !== "string") input.written(marked);
+    return outcome;
+  }
+
+  private async check(input: {
     path: string;
     saved: Note;
     result: AiResult;

@@ -531,12 +531,12 @@ test('n: the progress line shows N / M as reads arrive (failed reads count), is 
   assert.equal(statusEls(h).length, 0, 'no line before the loading frame (fast open shows none)');
   fireFrame();
   let [el] = statusEls(h);
-  assert.equal(el.text, 'Reading topic notes 0 / 3');
+  assert.equal(el.text, 'Reading card notes 0 / 3');
   assert.equal(el.attrs.role, 'status');
   h.release(1);
   await flush();
   assert.equal(statusEls(h).length, 1);
-  assert.equal(statusEls(h)[0].text, 'Reading topic notes 1 / 3');
+  assert.equal(statusEls(h)[0].text, 'Reading card notes 1 / 3');
   h.release(0, 2);
   await done;
   assert.equal(statusEls(h).filter(e => !e.removed).length, 0);
@@ -554,7 +554,7 @@ test('o: a repaint during the load recreates the line; closing mid-load removes 
   h.view.render();
   const els = statusEls(h);
   assert.equal(els.length, 1);
-  assert.equal(els[0].text, 'Reading topic notes 1 / 3');
+  assert.equal(els[0].text, 'Reading card notes 1 / 3');
   const shown = h.view.noteLoading.loadStatusEl;
   await h.view.onClose();
   assert.equal(shown.removed, true);

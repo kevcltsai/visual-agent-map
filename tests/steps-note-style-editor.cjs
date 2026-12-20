@@ -958,7 +958,7 @@ test('counter 10 (decision #41 D3): saving a style made from a built-in one swit
   saveOf(ed).click();
   await settle();
   assert.deepEqual(plain(setup.settings.noteStyleByKind), { atomic: 'file:Mine G', hypothesis: 'builtin:evidence', topic: 'file:Mine G' });
-  const note = notices.find(text => text.includes('Mine G') && text.includes('Topic'));
+  const note = notices.find(text => text.includes('Mine G') && text.includes('Card'));
   assert.ok(note && note.includes('Atomic knowledge') && !note.includes('Hypothesis'), notices.join('|'));
   assert.deepEqual(ed.saved, ['file:Mine G']);
   assert.equal(setup.made.settingSaves, 2, 'one save per row that changed');
@@ -1002,7 +1002,7 @@ test('Save: the style file is written but the settings cannot be saved - one Not
   assert.equal(setup.settings.noteStyleByKind.topic, 'file:Mine G', 'in use until the restart');
   assert.equal(setup.settings.noteStyleDefaults.voice, 'builtin:plain');
   const note = notices.filter(text => text.includes('could not be saved'));
-  assert.equal(note.length, 1); assert.match(note[0], /Mine G.*Topic.*Voice/);
+  assert.equal(note.length, 1); assert.match(note[0], /Mine G.*Card.*Voice/);
   assert.equal(notices.some(text => text === M.translate('en', 'ui.editor_apply_notice_0', 'Plain explanation')), false);
 });
 

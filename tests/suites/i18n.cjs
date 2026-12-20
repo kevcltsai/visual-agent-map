@@ -340,7 +340,7 @@ test('bug bash #31: the root-topic action label exists in all three languages an
   const { translate } = load('i18n.ts');
   assert.equal(translate('en', 'ui.map_chat_do_add_root_0'), 'Add top-level card “{0}”');
   assert.equal(translate('zh-TW', 'ui.map_chat_do_add_root_0'), '新增最上層卡片「{0}」');
-  assert.equal(translate('zh-CN', 'ui.map_chat_do_add_root_0'), '新增最上層卡片“{0}”');
+  assert.equal(translate('zh-CN', 'ui.map_chat_do_add_root_0'), '新增最上层卡片“{0}”');
 });
 
 test('bug bash #30: the delete-to-Unassigned label says 未歸類 / 未归类, never 未分配', () => {

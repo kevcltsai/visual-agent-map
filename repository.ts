@@ -129,7 +129,7 @@ import { splitFrontmatter } from "./core/link-rewrite";
 import { rewriteCopiedLinks } from "./core/copy-links";
 import { keepFrontmatterFormatting } from "./core/rename-link-guard";
 import { linkSpans, RenameRepairWatch } from "./core/rename-repair";
-import { chainRebase, mentionsOldPath, rebasePathList, type RenamePair } from "./core/rename-batch";
+import { alwaysFollowedMove, chainRebase, mentionsOldPath, rebasePathList, type RenamePair } from "./core/rename-batch";
 import {
   managedHeadingValue,
   readAiLocked,
@@ -1845,21 +1845,9 @@ export class Repository {
     return { readable, skippedRoots: failures.map(item => this.topicRoot(item.path)) };
   }
 
-  /**
-   * Whether a rename of `file` (previously at `oldPath`) can affect VAM data, decided from the metadata cache without
-   * reading notes: the file is a VAM note or map, lies in a map folder, is not a note at all (a picture a card embeds or
-   * a map places), or a VAM note cites the old path. Uncached files count as relevant.
-   * A picture always counts: its cache entry is `null` or `{}` depending on whether the plugin loaded with Obsidian or was
-   * turned on later, and a picture left out of the batch is missing from the moves the stale-link repair recognises (P31).
-   */
+  /** Whether moving `file` from `oldPath` affects VAM: alwaysFollowedMove, a VAM note or map, or a cited (or uncached) note. */
   renameAffectsVam(file: TFile, oldPath: string): boolean {
-    if (file.extension !== "md") return true;
-    if (
-      [oldPath, file.path].some(path =>
-        managedMapContainers(this.settings).some(folder => path.startsWith(`${folder}/`))
-      )
-    )
-      return true;
+    if (alwaysFollowedMove(file.extension, [oldPath, file.path], managedMapContainers(this.settings))) return true;
     const own = this.app.metadataCache.getFileCache(file);
     if (!own || marker(own.frontmatter?.["agent-map-node"]) || marker(own.frontmatter?.["visual-agent-map"]))
       return true;

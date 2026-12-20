@@ -180,10 +180,12 @@ export function followRenamedLinks(content: string, pairs: readonly RenamePair[]
   // (P31): follow them here, last, so no offset above moved. VAM's own path lists there are plain paths.
   const head = new RegExp(PROTECTED[0]).exec(followed);
   if (!head || head.index !== 0) return followed;
-  const block = head[0].replace(
-    wiki,
-    (_all, open: string, target: string, rest: string) => `${open}${rename(target, false)}${rest}`
-  );
+  // A new target that would need escaping in its YAML scalar (a quote or backslash) is left as it was: a broken
+  // frontmatter would lose the card's own properties, a stale cover only shows "picture not found".
+  const block = head[0].replace(wiki, (all, open: string, target: string, rest: string) => {
+    const next = rename(target, false);
+    return /['"\\]/.test(next) ? all : `${open}${next}${rest}`;
+  });
   return block + followed.slice(head[0].length);
 }
 

@@ -353,3 +353,13 @@ test('P31: a folder rename that moves a card\'s embedded picture is put back whe
   assert.ok(!/\[\[Sources\/(?:Src0|pic)/.test(repaired), repaired);
   assert.ok(h.lines.some(line => line.includes('rename_stale_link_write_repaired')), h.lines.join('\n'));
 });
+
+test('P31: frontmatter wikilinks follow a rename unless the new path would need escaping in its YAML scalar', () => {
+  const note = "---\ntopic-cover: '[[Sources/pic.png]]'\nsource-notes:\n  - Sources/Src0.md\n---\nbody ![[Sources/pic.png]]\n";
+  const moved = followRenamedLinks(note, [['Sources/pic.png', 'Moved/pic.png'], ['Sources/Src0.md', 'Moved/Src0.md']]);
+  assert.match(moved, /^topic-cover: '\[\[Moved\/pic\.png\]\]'$/m);
+  assert.match(moved, /^ {2}- Sources\/Src0\.md$/m, "VAM's plain path list is left to VAM");
+  assert.match(moved, /body !\[\[Moved\/pic\.png\]\]/);
+  const quoted = followRenamedLinks(note, [['Sources/pic.png', "O'Brien/pic.png"]]);
+  assert.match(quoted, /^topic-cover: '\[\[Sources\/pic\.png\]\]'$/m, 'an apostrophe would end the quoted scalar');
+});

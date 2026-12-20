@@ -76,3 +76,20 @@ export function deepSummaryWanted(context: TaskContext): boolean {
 export function outlineWanted(context: TaskContext): boolean {
   return mapTreeWanted(context) && context.researchDepth !== "fast";
 }
+
+/**
+ * A standard or deep web research of a card asks for the page sentence each cited page rests on (`sourceQuotes`), written down when
+ * it cites. The proofread checks every one word for word against the page the program fetched itself. Quick research opens no page,
+ * a look-up-based or search-only run has no page text, and local research cites no web page: none of them asks.
+ */
+export function sourceQuotesWanted(context: TaskContext): boolean {
+  return (
+    context.researchMode === "research" &&
+    context.researchDepth !== "fast" &&
+    (context.mode ?? "task") === "task" &&
+    !context.searchOnly &&
+    !context.lookup &&
+    !context.countRepair &&
+    !context.intermediateDetail
+  );
+}

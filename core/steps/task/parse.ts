@@ -166,6 +166,7 @@ export function parseAiResult(
     treeProposals?: unknown;
     titleSuggestion?: unknown;
     pictureSlots?: unknown;
+    sourceQuotes?: unknown;
   } = JSON.parse(extractJsonObject(cleaned)) as {
     summary?: unknown;
     detail?: unknown;
@@ -176,6 +177,7 @@ export function parseAiResult(
     treeProposals?: unknown;
     titleSuggestion?: unknown;
     pictureSlots?: unknown;
+    sourceQuotes?: unknown;
   };
   if (typeof parsed.summary !== "string" || typeof parsed.detail !== "string")
     throw new Error(t("error.ai_reply_missing_summary_0", label));
@@ -220,6 +222,7 @@ export function parseAiResult(
   const proposals = treeProposals ? parseTreeProposals(parsed.treeProposals) : [];
   const titleSuggestion = readTitleSuggestionReply(parsed.titleSuggestion);
   const slots = pictureSlots ? parsePictureSlots(parsed.pictureSlots) : [];
+  const quotes = parseSourceQuotes(parsed.sourceQuotes);
   const detail = briefOf === undefined ? parsed.detail.trim() : withoutNewCharts(parsed.detail.trim(), briefOf);
   const result: AiResult = {
     summary: wikimediaThumbnails(summaryText(parsed.summary, deepSummary)),
@@ -230,11 +233,32 @@ export function parseAiResult(
     ...(treeProposals && proposals.length ? { treeProposals: proposals } : {}),
     ...(titleSuggestion ? { titleSuggestion } : {}),
     ...(slots.length ? { pictureSlots: slots } : {}),
+    ...(quotes.length ? { sourceQuotes: quotes } : {}),
     // Optional: only non-empty text counts; absent, null, empty or any other type is no preview, never an error.
     ...previewResult(parsed.preview),
     ...(planFigureNames?.length ? { figures: parsePlanFigures(parsed.figures, planFigureNames) } : {})
   };
   return result;
+}
+
+/**
+ * The writer's page sentences: well-formed items only, an https address and one line of at most 500 characters each, at most 60.
+ * Nothing here is trusted: the proofread shows only a sentence it finds word for word in the page it fetched.
+ */
+export function parseSourceQuotes(value: unknown): { url: string; quote: string }[] {
+  if (!Array.isArray(value)) return [];
+  const out: { url: string; quote: string }[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const { url, quote } = item as Record<string, unknown>;
+    if (typeof url !== "string" || typeof quote !== "string") continue;
+    const address = url.trim();
+    const line = quote.trim();
+    if (!/^https:\/\/\S+$/i.test(address) || !line || line.length > 500 || /[\r\n]/.test(line)) continue;
+    out.push({ url: address, quote: line });
+    if (out.length >= 60) break;
+  }
+  return out;
 }
 
 /** The preview as one text: a string, or the `known` and `findings` parts of a new-findings update in that order. */

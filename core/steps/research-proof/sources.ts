@@ -28,6 +28,11 @@ export interface ProofSource {
   path?: string;
   status: ProofSourceStatus;
   text: string;
+  /**
+   * The web page's whole text as fetched, also when it was too long to send (`cut`), for checking page sentences; "" when it was
+   * fetched for this proofread and no text came; absent when it was not fetched. Never sent to the proofreader.
+   */
+  page?: string;
 }
 
 export interface ProofSourceInput {
@@ -138,6 +143,7 @@ export async function fetchProofSources(input: ProofSourceInput): Promise<ProofS
     fetchable.map(async source => {
       if (input.signal?.aborted) return;
       const text = await readPage(source.url as string, input);
+      source.page = text ?? "";
       if (text) pages.push({ source, text });
     })
   );
@@ -173,4 +179,48 @@ export async function fetchProofSources(input: ProofSourceInput): Promise<ProofS
     })
   );
   return sources;
+}
+
+/** At most this many more cited pages are fetched for their sentences alone (no model reads them), this many at a time. */
+export const QUOTE_MAX_PAGES = 40;
+export const QUOTE_FETCH_AT_ONCE = 6;
+
+/**
+ * The page texts of the cited web addresses the proofread did not fetch (`sources` with no `page`), for checking page sentences only:
+ * the same rule as {@link fetchProofSources} (listed in the note, opened, searched or given in the writing run, https, allowed host),
+ * at most {@link QUOTE_MAX_PAGES}, {@link QUOTE_FETCH_AT_ONCE} at a time. By address key: the text, or "" when the page could not be
+ * read. An address that may not be fetched is not in the map. Never throws; no model call.
+ */
+export async function fetchQuotePages(
+  sources: readonly ProofSource[],
+  input: Pick<ProofSourceInput, "allowed" | "fetch" | "parseHtml" | "signal" | "timeoutMs">
+): Promise<Map<string, string>> {
+  const allowed = new Set(input.allowed.map(webUrlKey));
+  const urls = sources
+    .filter(
+      source =>
+        !!source.url &&
+        source.page === undefined &&
+        source.url.startsWith("https://") &&
+        allowed.has(webUrlKey(source.url)) &&
+        !!allowedUrl(source.url)
+    )
+    .map(source => source.url as string)
+    .slice(0, QUOTE_MAX_PAGES);
+  const out = new Map<string, string>();
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < urls.length && !input.signal?.aborted) {
+      const url = urls[next++];
+      let text: string | undefined;
+      try {
+        text = await readPage(url, input);
+      } catch {
+        text = undefined;
+      }
+      out.set(webUrlKey(url), text ?? "");
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(QUOTE_FETCH_AT_ONCE, urls.length) }, worker));
+  return out;
 }

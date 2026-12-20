@@ -231,6 +231,11 @@ export interface AiResult {
   retrievals?: number;
   /** How many of `retrievals` were searches; the others opened a page. */
   searches?: number;
+  /**
+   * Standard and deep web research only: the page sentences the writer said each cited page rests on, as sent (one line each,
+   * clipped). Never shown as written: the proofread keeps only a sentence it finds word for word in the page it fetched itself.
+   */
+  sourceQuotes?: { url: string; quote: string }[];
   /** Reader-facing task results: the web addresses this run opened, got from its search or was given (the proofread fetches only cited ones among them). */
   sourceUrls?: string[];
   /** Title-check runs only: a corrected claim-title with its reason, already cleaned; never an applied rename. Absent otherwise. */

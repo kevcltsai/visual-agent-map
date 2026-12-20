@@ -10,7 +10,7 @@ import {
   type CrossProofRequest
 } from "../../core/steps/research-proof/cross";
 import { runTreeProof, type TreeProofReply, type TreeProofRequest } from "../../core/steps/tree-proof/step";
-import { fetchProofSources } from "../../core/steps/research-proof/sources";
+import { fetchProofSources, fetchQuotePages } from "../../core/steps/research-proof/sources";
 import {
   applyNoteProof,
   noteSourceText,
@@ -27,7 +27,16 @@ import { type Note } from "../../repository";
 import { chartPreserves, type WritebackRecord } from "../../ai/note-writeback";
 import type { MapDocument } from "../../map-model";
 import { neutralizeText } from "../../core/book-pipeline/note-sections";
-import { chooseSourceQuotes, setSourceQuotes } from "../../core/source-quotes";
+import {
+  chooseSourceQuotes,
+  chooseWriterQuotes,
+  mergeSourceQuotes,
+  missingSourceQuotes,
+  setSourceQuotes,
+  type QuoteMissing
+} from "../../core/source-quotes";
+import { sourceQuotesWanted } from "../../core/steps/task/prompt-policy";
+import { webUrlKey } from "../../core/web-sources";
 import { stopWindow, proofReason, type GuardedNoteStore, type ResearchGuard } from "./research-guard";
 
 /** The proofread's own calls: the AI, the page transport (closed by `signal`), the HTML reader and the one time limit it shares with the fix. */
@@ -271,21 +280,48 @@ export class ResearchProof {
           timeoutMs: limit
         })
       );
-      // Nothing cited was read: a proofreader could only smooth the wording, so no call is made.
-      if (!sources.some(source => source.status === "read")) {
+      // The cited pages the proofreader does not get are fetched meanwhile, for their sentences alone (no model reads them).
+      const pageInput = {
+        allowed: result.sourceUrls ?? [],
+        fetch: ports.pageFetch(own.signal),
+        parseHtml: (html: string) => ports.parseHtml(html),
+        signal: own.signal,
+        timeoutMs: limit
+      };
+      // Only a run that asked the writer for its sentences (web research, standard or deep) checks every cited page and says which
+      // have none; any other run keeps the proofreader's sentences alone, as before.
+      const everyPage = sourceQuotesWanted(context);
+      const morePages = everyPage ? fetchQuotePages(sources, pageInput) : Promise.resolve(new Map<string, string>());
+      // Nothing cited was read: a proofreader could only smooth the wording, so no call is made (the sentences are still checked).
+      const proof = sources.some(source => source.status === "read")
+        ? await watch(runNoteProof(aiCalls, { ...request, parts, sources, citations }, run()))
+        : undefined;
+      if (proof) {
+        outcome.unreadable = proof.unreadable;
+        outcome.unverified = proof.unverified;
+        outcome.unchanged = proof.problems;
+      } else {
         outcome.unreadable = sources.length + citations.unplaced;
         outcome.noSources = true;
-        return outcome;
       }
-      const proof = await watch(runNoteProof(aiCalls, { ...request, parts, sources, citations }, run()));
-      outcome.unreadable = proof.unreadable;
-      outcome.unverified = proof.unverified;
-      outcome.unchanged = proof.problems;
-      // The page sentences of the facts found right: checked against the fetched text here, written under their sources below.
-      const fresh = chooseSourceQuotes(proof.quotes, parts);
+      // The page sentences: the proofreader's for the facts it found right, then the writer's for each page it cited; every one is
+      // checked against the page the program fetched. A cited page of this run with none gets the line that says why.
+      const pages = await watch(morePages);
+      const pageOf = (url: string): string | undefined => {
+        const key = webUrlKey(url);
+        const source = sources.find(item => item.url && webUrlKey(item.url) === key);
+        return source?.page !== undefined ? source.page : pages.get(key);
+      };
+      const fresh = mergeSourceQuotes(
+        proof ? chooseSourceQuotes(proof.quotes, parts) : new Map(),
+        chooseWriterQuotes(result.sourceQuotes ?? [], pageOf)
+      );
+      const missing = everyPage
+        ? missingSourceQuotes(sources, fresh, pageInput.allowed, pageOf)
+        : new Map<string, QuoteMissing>();
       let applied: ReturnType<typeof applyNoteProof> | undefined;
       let edits: Awaited<ReturnType<typeof runNoteFix>> = [];
-      if (proof.targets.length) {
+      if (proof?.targets.length) {
         phase = "fix";
         edits = await watch(runNoteFix(aiCalls, { ...request, parts, targets: proof.targets }, run()));
         applied = applyNoteProof({ summary: saved.summary, detail: saved.detail }, parts, proof, edits);
@@ -300,7 +336,7 @@ export class ResearchProof {
       }
       // The quotes go with the fix in one write; without a fix they are a write of their own (one undo step either way).
       let detail = applied?.detail ?? saved.detail;
-      const quoted = setSourceQuotes(detail, fresh, input.language);
+      const quoted = setSourceQuotes(detail, fresh, input.language, missing);
       if (quoted !== detail && (!record || chartPreserves(record, quoted))) detail = quoted;
       if (!applied && detail === saved.detail) return outcome;
       // A run that held private documents: a fix may not bring back a picture or tag the writing guard wrote as text (removing the
@@ -319,7 +355,7 @@ export class ResearchProof {
               // as a second paragraph: the corrected summary takes its place.
               ...(result.preview &&
               applied.summary === saved.summary &&
-              edits.every(edit => proof.wording.includes(edit.id))
+              edits.every(edit => proof?.wording.includes(edit.id))
                 ? { autoPreview: neutralizeText(result.preview) }
                 : {})
             }
@@ -344,7 +380,7 @@ export class ResearchProof {
           figure => !numberTokens(figure.value).some(number => before.has(number) && !after.has(number))
         );
       }
-      if (applied) {
+      if (applied && proof) {
         outcome.fixed = applied.fixed;
         outcome.unchanged = Math.max(proof.problems - applied.fixed, 0);
       }

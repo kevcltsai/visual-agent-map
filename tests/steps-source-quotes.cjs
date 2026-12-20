@@ -161,3 +161,135 @@ test('the English note writes its own label', () => {
   const line = quotes.sourceQuoteLine('en', URL_A, 'Rents rose 3.5% in 2026.', true);
   assert.match(line, /^ {4}Original: "Rents rose 3\.5% in 2026\." \[Open page\]\(https:\/\/rent\.example\.tw\/2026-q2#:~:text=[^)\s]+\) %%vam-q:[0-9a-f]{8}%%$/);
 });
+
+// ---- Step 2: the writer hands in the sentence when it cites; the program checks every cited page it may fetch -----------------
+const sourcesMod = load('core/steps/research-proof/sources.ts');
+const { parseSourceQuotes } = load('core/steps/task/parse.ts');
+const URL_B = 'https://coffee.example.tw/survey';
+
+test('the writer\'s sentences: only https, one line, clipped in number; nothing else of the reply is taken', () => {
+  assert.deepEqual(plain(parseSourceQuotes([
+    { url: ` ${URL_A} `, quote: ' 大安區一樓店面平均月租為每坪 3,200 元 ' },
+    { url: 'http://plain.example.org/a', quote: 'not https' },
+    { url: URL_A, quote: 'two\nlines' },
+    { url: URL_A, quote: 'x'.repeat(501) },
+    { url: URL_A },
+    'junk'
+  ])), [{ url: URL_A, quote: '大安區一樓店面平均月租為每坪 3,200 元' }]);
+  assert.deepEqual(plain(parseSourceQuotes(null)), []);
+  assert.equal(parseSourceQuotes(Array.from({ length: 80 }, () => ({ url: URL_A, quote: 'a sentence here' }))).length, 60);
+});
+
+test('chooseWriterQuotes: a writer sentence is kept only when it stands word for word in the fetched page, as the page writes it', () => {
+  const pageOf = url => (url.split('#')[0] === URL_A ? PAGE : undefined);
+  const chosen = quotes.chooseWriterQuotes([
+    { url: URL_A, quote: '大安區一樓店面平均月租為每坪3,200元' },
+    { url: URL_A, quote: '大安區一樓店面平均月租約每坪 3,200 元' },
+    { url: URL_A + '#frag', quote: '空置率方面，大安區一樓店面約 4.8%' },
+    { url: URL_B, quote: '一句沒有抓到網頁的原句，不能顯示。' }
+  ], pageOf);
+  assert.deepEqual(plain([...chosen]), [[URL_A, ['大安區一樓店面平均月租為每坪 3,200 元，較上季微升 1.6%。', '空置率方面，大安區一樓店面約 4.8%，低於全市平均。']]]);
+});
+
+test('mergeSourceQuotes: the proofreader\'s first, then the writer\'s, each sentence once, at most three per address', () => {
+  const merged = quotes.mergeSourceQuotes(new Map([[URL_A, ['a1', 'a2']]]), new Map([[URL_A + '#x', ['a2', 'a3', 'a4']], [URL_B, ['b1']]]));
+  assert.deepEqual(plain([...merged]), [[URL_A, ['a1', 'a2', 'a3']], [URL_B, ['b1']]]);
+});
+
+const TWO = () => ['甲[^1]乙[^2]。', '', '### 來源', '', `[^1]: [租金季報](${URL_A})`, `[^2]: [調查](${URL_B})`, '', '### 其他', 'x'].join('\n');
+
+test('a cited page with no sentence says so and why; a sentence of an earlier check is not covered; a new sentence replaces the line', () => {
+  const out = quotes.setSourceQuotes(TWO(), new Map(), 'zh-TW', new Map([[URL_A, 'unread'], [URL_B, 'unmatched']]));
+  const lines = out.split('\n');
+  assert.match(lines[lines.findIndex(l => l.startsWith('[^1]:')) + 1], /^ {4}原文：沒有找到（網頁打不開，或不是一般網頁） %%vam-q:[0-9a-f]{8}%%$/);
+  assert.match(lines[lines.findIndex(l => l.startsWith('[^2]:')) + 1], /^ {4}原文：沒有找到（網頁上沒有逐字相同的句子） %%vam-q:[0-9a-f]{8}%%$/);
+  // The line is the program's: out of the proofread text and the note's numbers, and taken out before a rewrite.
+  assert.equal(quotes.splitSourceQuotes(out).text, TWO());
+  assert.ok(!step.proofBody(out).includes('沒有找到'));
+  // A later run finds the sentence: it takes the line's place.
+  const found = quotes.setSourceQuotes(out, new Map([[URL_A, ['大安區一樓店面平均月租為每坪 3,200 元，較上季微升 1.6%。']]]), 'zh-TW', new Map([[URL_B, 'unmatched']]));
+  assert.equal(found.split('\n').filter(l => l.includes('沒有找到')).length, 1);
+  assert.ok(found.includes('原文：「大安區'));
+  // A later run that finds none keeps the sentence an earlier run found in the page.
+  const kept = quotes.setSourceQuotes(found, new Map(), 'zh-TW', new Map([[URL_A, 'unread']]));
+  assert.equal(kept, found);
+  assert.match(quotes.sourceQuoteMissingLine('en', URL_A, 'unmatched'), /^ {4}Original: not found \(no sentence on the page matches word for word\) %%vam-q:/);
+});
+
+test('missingSourceQuotes: every cited page this run used gets a result; one it did not use, or past the fetch limit, gets none', () => {
+  const sources = [
+    { id: 'S1', url: URL_A, status: 'read', text: PAGE, page: PAGE },
+    { id: 'S2', url: URL_B, status: 'unreadable', text: '', page: '' },
+    { id: 'S3', url: 'https://late.example.org/a', status: 'unreadable', text: '' },
+    { id: 'S4', url: 'https://old.example.org/a', status: 'unreadable', text: '' },
+    { id: 'S5', url: 'https://more.example.org/a', status: 'unreadable', text: '' },
+    { id: 'S6', url: 'https://127.0.0.1/a', status: 'unreadable', text: '' }
+  ];
+  const fetched = new Map([['https://late.example.org/a', 'late page text']]);
+  const pageOf = url => sources.find(s => s.url === url)?.page ?? fetched.get(url);
+  const allowed = [URL_A, URL_B, 'https://late.example.org/a', 'https://more.example.org/a', 'https://127.0.0.1/a'];
+  const missing = quotes.missingSourceQuotes(sources, new Map([[URL_A, ['s']]]), allowed, pageOf);
+  assert.deepEqual(plain([...missing]), [[URL_B, 'unread'], ['https://late.example.org/a', 'unmatched'], ['https://127.0.0.1/a', 'unread']]);
+});
+
+test('fetchQuotePages fetches only the cited pages the proofread did not, that the run used, https and allowed; never throws', async () => {
+  const asked = [];
+  const fetch = async request => {
+    asked.push(request.url);
+    if (request.url.includes('boom')) throw new Error('down');
+    return { status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: `text of ${request.url}` };
+  };
+  const sources = [
+    { id: 'S1', url: URL_A, status: 'read', text: 'x', page: 'x' },
+    { id: 'S2', url: 'https://more.example.org/a', status: 'unreadable', text: '' },
+    { id: 'S3', url: 'https://boom.example.org/a', status: 'unreadable', text: '' },
+    { id: 'S4', url: 'https://unused.example.org/a', status: 'unreadable', text: '' },
+    { id: 'S5', url: 'http://plain.example.org/a', status: 'unreadable', text: '' },
+    { id: 'S6', path: 'Notes/a.md', status: 'read', text: 'doc' }
+  ];
+  const allowed = [URL_A, 'https://more.example.org/a', 'https://boom.example.org/a', 'http://plain.example.org/a'];
+  const pages = await sourcesMod.fetchQuotePages(sources, { allowed, fetch, parseHtml: x => x });
+  assert.deepEqual(asked.sort(), ['https://boom.example.org/a', 'https://more.example.org/a']);
+  assert.deepEqual(plain([...pages].sort()), [['boom.example.org/a', ''], ['more.example.org/a', 'text of https://more.example.org/a']]);
+  const many = Array.from({ length: 50 }, (_, i) => ({ id: `S${i}`, url: `https://m.example.org/${i}`, status: 'unreadable', text: '' }));
+  const at = { now: 0, max: 0 };
+  const slow = async request => { at.now++; at.max = Math.max(at.max, at.now); await new Promise(r => setTimeout(r, 1)); at.now--; return { status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'p' }; };
+  const got = await sourcesMod.fetchQuotePages(many, { allowed: many.map(s => s.url), fetch: slow, parseHtml: x => x });
+  assert.equal(got.size, sourcesMod.QUOTE_MAX_PAGES);
+  assert.ok(at.max <= sourcesMod.QUOTE_FETCH_AT_ONCE);
+});
+
+test('fetchProofSources keeps each fetched page whole for the sentences, also one too long to send', async () => {
+  const urls = ['https://example.org/short', 'https://example.org/long'];
+  const fetch = async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: request.url.endsWith('long') ? 'y'.repeat(200_000) : 'short page text' });
+  const text = urls.map(url => `Claim. [a](${url})`).join('\n\n');
+  const got = await sourcesMod.fetchProofSources({ parts: [], citations: noteCitations({ parts: ['', text], notes: ['', text], lookup: ['', text], documents: [] }), allowed: urls, fetch, parseHtml: x => x });
+  assert.deepEqual(plain(got.map(s => [s.status, s.page.length])), [['read', 15], ['cut', 200_000]]);
+});
+
+test('the editor hides the mark of a quote line only: an indented line ending in a mark', () => {
+  const line = quotes.sourceQuoteMissingLine('zh-TW', URL_A, 'unread');
+  const mark = quotes.sourceQuoteMark(line);
+  assert.ok(mark && line.slice(mark.from).trim().startsWith('%%vam-q:') && mark.to === line.length);
+  assert.ok(!line.slice(0, mark.from).includes('%%'));
+  assert.equal(quotes.sourceQuoteMark('not indented %%vam-q:1a2b3c4d%%'), undefined);
+  assert.equal(quotes.sourceQuoteMark('    no mark here'), undefined);
+});
+
+test('a standard or deep web research asks for the sentences when it cites; quick, local, look-up and search-only runs do not', () => {
+  const { taskPrompt } = load('core/steps/task/render.ts');
+  const { taskResponseShape } = load('core/steps/task/schemas.ts');
+  const ctx = extra => ({ title: 'T', summary: '', rules: '', detail: '', task: 'x', ancestors: '', sourceContext: '', mode: 'task', researchMode: 'research', researchDepth: 'normal', visualMode: 'off', ...extra });
+  for (const language of ['zh-TW', 'en']) {
+    const marker = '"sourceQuotes"';
+    for (const depth of ['normal', 'deep']) {
+      assert.ok(taskPrompt(ctx({ researchDepth: depth }), language).includes(marker), `${language} ${depth}`);
+      assert.ok('sourceQuotes' in taskResponseShape(ctx({ researchDepth: depth }), language).schema.properties);
+    }
+    for (const extra of [{ researchDepth: 'fast' }, { researchMode: 'local' }, { searchOnly: true }, { lookup: { text: 'x', webEvents: [] } }, { mode: 'synthesize' }]) {
+      assert.ok(!taskPrompt(ctx(extra), language).includes(marker), `${language} ${JSON.stringify(extra)}`);
+      assert.equal('sourceQuotes' in (taskResponseShape(ctx(extra), language).schema.properties ?? {}), false);
+    }
+  }
+  assert.equal(taskResponseShape(ctx({}), 'en').schema.required.includes('sourceQuotes'), false, 'optional: a reply without it is still a reply');
+});

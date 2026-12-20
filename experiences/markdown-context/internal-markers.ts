@@ -1,6 +1,7 @@
 import { editorLivePreviewField, type Plugin } from "obsidian";
 import { RangeSetBuilder } from "@codemirror/state";
 import { Decoration, ViewPlugin, type DecorationSet, type EditorView, type ViewUpdate } from "@codemirror/view";
+import { sourceQuoteMark } from "../../core/source-quotes";
 
 /**
  * VAM's machine markers in a note: the Detail and Reference Links frame comments, the AIM open-items marker saved
@@ -31,7 +32,57 @@ function decorations(view: EditorView): DecorationSet {
   return builder.finish();
 }
 
+/**
+ * The program mark that ends a source quote line (`%%vam-q:…%%`, core/source-quotes.ts) is a comment Live Preview shows in grey: it is
+ * hidden there, except on a line the cursor or a selection touches, so it can still be seen and edited. Nothing in the note changes.
+ */
+function quoteMarks(view: EditorView): DecorationSet {
+  const builder = new RangeSetBuilder<Decoration>();
+  if (!view.state.field(editorLivePreviewField, false)) return builder.finish();
+  const doc = view.state.doc;
+  const touched = new Set<number>();
+  for (const range of view.state.selection.ranges)
+    for (let number = doc.lineAt(range.from).number; number <= doc.lineAt(range.to).number; number++)
+      touched.add(number);
+  let last = 0;
+  for (const { from, to } of view.visibleRanges) {
+    for (let at = from; at <= to;) {
+      const line = doc.lineAt(at);
+      // Visible ranges may share a line; each line is decorated once, in order.
+      if (line.number > last) {
+        last = line.number;
+        const mark =
+          line.text.includes("%%vam-q:") && !touched.has(line.number) ? sourceQuoteMark(line.text) : undefined;
+        if (mark) builder.add(line.from + mark.from, line.from + mark.to, Decoration.replace({}));
+      }
+      at = line.to + 1;
+    }
+  }
+  return builder.finish();
+}
+
 export function registerInternalMarkerPresentation(plugin: Plugin): void {
+  plugin.registerEditorExtension(
+    ViewPlugin.fromClass(
+      class {
+        decorations: DecorationSet;
+        constructor(view: EditorView) {
+          this.decorations = quoteMarks(view);
+        }
+        update(update: ViewUpdate): void {
+          if (
+            update.docChanged ||
+            update.selectionSet ||
+            update.viewportChanged ||
+            update.startState.field(editorLivePreviewField, false) !== update.state.field(editorLivePreviewField, false)
+          )
+            this.decorations = quoteMarks(update.view);
+        }
+      },
+      { decorations: instance => instance.decorations }
+    )
+  );
+
   plugin.registerEditorExtension(
     ViewPlugin.fromClass(
       class {

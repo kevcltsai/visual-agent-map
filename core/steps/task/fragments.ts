@@ -88,6 +88,8 @@ import PlanBriefRulesZH from "./plan-brief-rules.zh.md";
 import PlanBriefRulesEN from "./plan-brief-rules.en.md";
 import PlanFiguresZH from "./plan-figures.zh.md";
 import PlanFiguresEN from "./plan-figures.en.md";
+import SourceQuotesZH from "./source-quotes.zh.md";
+import SourceQuotesEN from "./source-quotes.en.md";
 import LabelDetailTopZH from "./label-detail-top.zh.md";
 import LabelDetailTopEN from "./label-detail-top.en.md";
 import JsonZH from "./json.zh.md";
@@ -217,6 +219,8 @@ export const DEEP_SUMMARY_RULE: FragmentPair = pair(DeepSummaryRuleZH, DeepSumma
 export const PLAN_BRIEF_RULES: FragmentPair = pair(PlanBriefRulesZH, PlanBriefRulesEN);
 /** A template, not text: assemble fills its `<<names>>` with the JSON array of the figure names the card owns. */
 export const PLAN_FIGURES: FragmentPair = pair(PlanFiguresZH, PlanFiguresEN);
+/** Standard and deep web research: the page sentence each cited page rests on, in the optional `sourceQuotes` array. */
+export const SOURCE_QUOTES: FragmentPair = pair(SourceQuotesZH, SourceQuotesEN);
 export const LABEL_DETAIL_TOP: FragmentPair = pair(LabelDetailTopZH, LabelDetailTopEN);
 /** A template, not text: {@link jsonContractFor} (assemble.ts) fills `{{shape}}` and `{{notes}}`. */
 export const JSON_CONTRACT: FragmentPair = { zh: JsonZH, en: JsonEN };

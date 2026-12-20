@@ -9,6 +9,7 @@ import {
   outlineWanted,
   pictureSlotsWanted,
   previewCoversExistingNote,
+  sourceQuotesWanted,
   wantsNotePreview
 } from "./prompt-policy";
 import { MAX_PICTURE_SLOTS } from "../../picture-slots";
@@ -60,6 +61,18 @@ const TREE_PROPOSALS_SCHEMA = {
       reason: { type: "string" }
     },
     required: ["kind", "ref", "toRef", "titles", "reason"]
+  }
+};
+
+/** The page sentences the cited web pages rest on; optional, so a reply without them is still a reply. */
+const SOURCE_QUOTES_SCHEMA = {
+  type: "array",
+  maxItems: 60,
+  items: {
+    type: "object",
+    additionalProperties: false,
+    properties: { url: { type: "string" }, quote: { type: "string" } },
+    required: ["url", "quote"]
   }
 };
 
@@ -132,7 +145,9 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
   // Research editor: the figures this card owns.
   const names = [...new Set(context.planFigureNames ?? [])];
   const pictures = pictureSlotsWanted(context);
-  if (!tree && !preview && !pictures && !context.titleCheck && !names.length) return { schema: responseSchema };
+  const quotes = sourceQuotesWanted(context);
+  if (!tree && !preview && !pictures && !quotes && !context.titleCheck && !names.length)
+    return { schema: responseSchema };
   return {
     schema: {
       ...responseSchema,
@@ -153,7 +168,9 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
               }
             }
           : {}),
-        ...(names.length ? { figures: figuresSchema(names) } : {})
+        ...(names.length ? { figures: figuresSchema(names) } : {}),
+        // Optional (not in `required`): a reply without it keeps the note; the proofread then finds no sentence to check.
+        ...(quotes ? { sourceQuotes: SOURCE_QUOTES_SCHEMA } : {})
       },
       required: [
         ...(planned ? ["outline"] : []),

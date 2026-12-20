@@ -2474,6 +2474,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "note.source_topic_label": "来源议题：",
   "note.source_quote": "原文：“{0}”",
   "note.source_quote_open": "打开网页",
+  "note.source_quote_unread": "原文：没有找到（网页打不开，或不是一般网页）",
+  "note.source_quote_unmatched": "原文：没有找到（网页上没有逐字相同的句子）",
   "note.research_plan_title": "研究企划",
   "note.research_plan_assumed": "假设",
   "note.research_plan_shared": "共用假设",

@@ -22,7 +22,7 @@ import {
   writePlain,
   writePlainDetail
 } from "../../core/plain-language/note-store";
-import { withoutPictures } from "../../core/plain-language/links";
+import { linkSites, withoutPictures } from "../../core/plain-language/links";
 import { readPlainTabs, type PlainTab } from "../../core/plain-language/tabs";
 import { runPlainLanguage } from "../../core/plain-language-service";
 import {
@@ -76,10 +76,13 @@ const LACKING_NOTICE_MS = 30000;
 const refusedCard = (title: string, why: string): string => {
   const said = why.split("; ").map(reason => {
     const [, kind, what] = /^(numbers|links) (.*)$/.exec(reason) ?? [];
+    const sites = kind === "links" ? linkSites(what).join(t("ui.list_separator")) : "";
     return kind === "numbers"
       ? t("ui.plain_refused_numbers_0", what)
       : kind === "links"
-        ? t("ui.plain_refused_links_0", what)
+        ? sites
+          ? t("ui.plain_refused_links_0", sites)
+          : t("ui.plain_refused_links")
         : t("ui.plain_refused_other");
   });
   return t("ui.plain_refused_card_0_1", title, [...new Set(said)].join(t("ui.list_separator")));

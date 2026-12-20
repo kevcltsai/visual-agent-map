@@ -3815,6 +3815,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_refused_card_0_1": "{0}（{1}）",
   "ui.plain_refused_numbers_0": "出现原版没有的数字 {0}",
   "ui.plain_refused_links_0": "出现原版没有的链接 {0}",
+  "ui.plain_refused_links": "出现原版没有的链接",
   "ui.plain_refused_other": "回复不完整",
   "ui.plain_start_0": "分页改写：改写 {0} 张。",
   "ui.plain_start_all_0": "分页改写：重新改写 {0} 张。",

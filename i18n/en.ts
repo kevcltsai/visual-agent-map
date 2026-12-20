@@ -4094,6 +4094,7 @@ export const en = {
   "ui.plain_refused_card_0_1": "{0} ({1})",
   "ui.plain_refused_numbers_0": "a number the original does not have: {0}",
   "ui.plain_refused_links_0": "a link the original does not have: {0}",
+  "ui.plain_refused_links": "a link the original does not have",
   "ui.plain_refused_other": "the reply was incomplete",
   "ui.plain_start_0": "Tab rewrite: rewriting {0} cards.",
   "ui.plain_start_all_0": "Tab rewrite: rewriting all {0} cards again.",

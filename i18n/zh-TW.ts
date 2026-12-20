@@ -3817,6 +3817,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_refused_card_0_1": "{0}（{1}）",
   "ui.plain_refused_numbers_0": "出現原版沒有的數字 {0}",
   "ui.plain_refused_links_0": "出現原版沒有的連結 {0}",
+  "ui.plain_refused_links": "出現原版沒有的連結",
   "ui.plain_refused_other": "回覆不完整",
   "ui.plain_start_0": "分頁改寫：改寫 {0} 張。",
   "ui.plain_start_all_0": "分頁改寫：重新改寫 {0} 張。",

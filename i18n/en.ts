@@ -2898,6 +2898,16 @@ export const en = {
   "share.translate_images_note": "Text inside images is not translated.",
   "share.translate_total_size_0": "Total size with these languages: {0}",
   "share.translate_languages_included_0": "Languages in the file: {0}",
+  "share.tree_pick_intro": "This map has more than one tree. Which one do you want to share?",
+  "share.tree_pick_button": "Share this one",
+  "share.tree_untitled": "Untitled",
+  "share.tree_book_unsure": "book (kind to check)",
+  "share.tree_book_line_0_1": "“{0}” · {1}",
+  "share.tree_kind_conflict_0_1_2":
+    "The kind of “{0}” does not match: the book's root card says {1}, its writing record says {2}. Which kind should the file use?",
+  "share.tree_kind_unreadable": "unreadable",
+  "share.tree_kind_use_0": "Use {0}",
+  "share.tree_back": "Back",
   // Clipboard: copy and paste of branches inside one map
   "ui.clipboard_copy_failed": "Could not copy the selection as a branch.",
   "ui.clipboard_paste_readonly": "This map is read-only here, so nothing was pasted.",

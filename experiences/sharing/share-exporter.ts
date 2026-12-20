@@ -56,7 +56,7 @@ import {
   type ShareOptions
 } from "./share-format";
 import { renderEbookHtml, renderEbookShell, renderShareHtml, renderShareShell, serializeEbookJson } from "./share-html";
-import { isStoredBookKind, type StoredBookKind } from "../../core/book-pipeline/book-kind";
+import { isStoredBookKind, type BookKind, type StoredBookKind } from "../../core/book-pipeline/book-kind";
 import { readBookPipeline } from "../../core/book-pipeline/model";
 import { toEbookPayload } from "./share-ebook-format";
 import { ebookViewerUiFor } from "./share-ebook-text";
@@ -105,6 +105,8 @@ export interface ShareSource {
   refTitles?: ReadonlyMap<string, string | null>;
   /** Vault path of the map file (only used to build the leak scan's forbidden strings; never written out). */
   mapPath: string;
+  /** Set when one tree of a map with several was picked (share-trees.ts): whether it is a book, and which kind. Decides over the map's own book state. */
+  tree?: { book: false } | { book: true; kind: BookKind };
 }
 /** The two layouts of an illustrated book's share: the mind-map file or the ebook file. */
 export type ShareLayout = "map" | "ebook";
@@ -139,7 +141,7 @@ export function webImageCount(
 }
 
 /** The name the share file is suggested under: an illustrated book's title, else (or when untitled) the map's name. */
-export function shareTitleOf(source: Pick<ShareSource, "map" | "notes">): string {
+export function shareTitleOf(source: Pick<ShareSource, "map" | "notes" | "tree">): string {
   return (isIllustratedBook(source) ? illustratedBookTitle(source) : "") || source.map.title;
 }
 
@@ -147,7 +149,8 @@ export function shareTitleOf(source: Pick<ShareSource, "map" | "notes">): string
  * An illustrated book: the map carries a book pipeline, or any card has a book role. The pipeline is the state of the
  * writing run (an abandoned or restarted book loses it); the roles stay on the notes.
  */
-export function isIllustratedBook(source: Pick<ShareSource, "map" | "notes">): boolean {
+export function isIllustratedBook(source: Pick<ShareSource, "map" | "notes" | "tree">): boolean {
+  if (source.tree) return source.tree.book;
   if (source.map.bookPipeline !== undefined) return true;
   for (const note of source.notes?.values() ?? []) if (note.bookRole) return true;
   return false;
@@ -1384,7 +1387,11 @@ export class ShareExporter {
       options.layout === "ebook" && isIllustratedBook(this.source)
         ? {
             ui: ebookViewerUiFor(language),
-            payload: toEbookPayload(payload, bookLeftOutIds(this.source.map), bookKindOfRun(this.source.map))
+            payload: toEbookPayload(
+              payload,
+              bookLeftOutIds(this.source.map),
+              this.source.tree?.book ? this.source.tree.kind : bookKindOfRun(this.source.map)
+            )
           }
         : null;
     if (ebook) {

@@ -222,6 +222,12 @@ export class ShareModal extends Modal {
     const saveOnly = this.options.saveOnly === true;
     this.titleEl.setText(t(saveOnly ? "ui.book_bar_save_html" : "share.title"));
     if (!saveOnly) this.contentEl.createEl("p", { text: t("share.intro"), cls: "vam-modal-intro" });
+    const tree = this.options.source.tree;
+    if (tree?.book)
+      this.contentEl.createEl("p", {
+        text: t("share.tree_book_line_0_1", shareTitleOf(this.options.source), t(`ui.book_kind_${tree.kind}`)),
+        cls: "vam-share-book-line"
+      });
     this.fullSetting = new Setting(this.contentEl)
       .setName(t("share.option_full_name"))
       .setDesc(t(this.includeDetail ? "share.option_full_desc_on" : "share.option_full_desc"))

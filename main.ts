@@ -170,7 +170,7 @@ import { KfOperationStore } from "./core/kf-operation-store";
 import { withAtomicReplace } from "./store-fs-adapter";
 import { OutlineView, OUTLINE_VIEW_TYPE } from "./ui/outline-view";
 import { chooseAndImportExchange } from "./experiences/visual-map/outline-exchange-io";
-import { ShareModal } from "./experiences/sharing/share-modal";
+import { openShareFor } from "./experiences/sharing/share-tree-pick";
 import { releaseMermaidCapture } from "./experiences/sharing/share-exporter";
 import { ShareTranslationCache } from "./experiences/sharing/share-translate-plan";
 import { obsidianTranslateDom } from "./experiences/sharing/share-translate-dom";
@@ -1018,7 +1018,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     const snapshot = view?.mapExport.shareSnapshot();
     if (!snapshot || snapshot === "none") return void new Notice(t("share.unavailable_no_map"));
     if (snapshot === "empty") return void new Notice(t("share.unavailable_empty"));
-    new ShareModal(this.app, {
+    openShareFor(this.app, {
       source: snapshot,
       vamVersion: this.manifest.version || "0.0.0",
       language: this.settings.language,
@@ -1039,7 +1039,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         reasoning: () => this.currentModelChoice().reasoning,
         confirmAiUsage: (model, run) => this.confirmAiUsage(model, run)
       }
-    }).open();
+    });
   }
   /** Remembers per book which layout its share uses; only the mind-map choice is stored (a name in the list means mind map, otherwise ebook). */
   private async rememberShareLayout(mapId: string, value: "map" | "ebook"): Promise<void> {

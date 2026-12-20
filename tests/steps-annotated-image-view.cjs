@@ -2280,3 +2280,29 @@ test('A2b 8: a hand-placed anchor makes its topic under the root when there is o
   disk = await without.repo.readMap(MAP);
   assert.equal(disk.nodes.at(-1).parentId, null, 'top-level without a root');
 });
+
+test('ask about this spot: a right-click on a picture offers it first; it writes one anchor at the click, no dialog, and the chat is told', async () => {
+  const h = await harness([image()]);
+  h.view.render();
+  const drafts = [];
+  h.view.chat = { prefillDraft: text => drafts.push(text) };
+  const open = (clientX, clientY) => {
+    const el = h.imageEl(), before = h.menus.length;
+    el.getBoundingClientRect = () => ({ left: 100, top: 50, width: 200, height: 100, bottom: 150 });
+    h.view.onCanvasContextMenu({ target: { closest: sel => (sel === '.vam-canvas-image' ? el : null) }, clientX, clientY, preventDefault() {} });
+    return h.menus.length > before ? h.menus.at(-1) : null;
+  };
+  const menu = open(150, 75);
+  assert.equal(h.titleOf(menu.items[0]), 'Ask about this spot');
+  assert.equal(h.titleOf(menu.items[1]), 'Place anchor');
+  assert.equal(open(0, 0).items.some(i => h.titleOf(i) === 'Ask about this spot'), false, 'the Menu key has no pointer position');
+  menu.items[0].fn();
+  await h.settle();
+  assert.equal(h.modals.length, 0, 'no dialog');
+  const item = (await h.onDisk())[0];
+  assert.equal(item.kind, 'annotated-image');
+  assert.equal(item.anchors.length, 1);
+  assert.deepEqual([item.anchors[0].at.x, item.anchors[0].at.y, item.anchors[0].note], [0.25, 0.25, '📍Here']);
+  assert.deepEqual(drafts, ['📍Here: ']);
+  assert.equal(h.view.chatPicture.chatImageId, 'img1');
+});

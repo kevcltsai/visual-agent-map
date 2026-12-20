@@ -2154,7 +2154,12 @@ export class VisualAgentMapView extends ItemView {
       mapQueue: () => this.mapQueue,
       selection: () => this.selection,
       noteLoading: () => this.noteLoading,
-      canvasImageLayer: () => this.canvasImageLayer
+      canvasImageLayer: () => this.canvasImageLayer,
+      askHere: (id, at) =>
+        this.imageAnchors.placeAskAnchor(id, at, () => {
+          this.chatPicture.setChatImage(id);
+          this.chat?.prefillDraft(t("ui.ask_here_draft"));
+        })
     }));
   }
   /** A new text block changes the map's structure: refused while a picture-book run locks it (decision #35); existing blocks stay editable. */

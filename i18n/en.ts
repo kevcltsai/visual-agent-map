@@ -4174,7 +4174,10 @@ export const en = {
   "ui.unsourced_tag": "No source found",
   "ui.unsourced_no_sources": "none of the cited sources could be opened",
   "ui.removal_undo_after_change":
-    "The map changed after this removal, so it can't be undone from here. Press Cmd/Ctrl+Z to step back."
+    "The map changed after this removal, so it can't be undone from here. Press Cmd/Ctrl+Z to step back.",
+  "ui.ask_here": "Ask about this spot",
+  "ui.ask_here_note": "📍Here",
+  "ui.ask_here_draft": "📍Here: "
 } as const;
 
 export type TranslationKey = keyof typeof en;

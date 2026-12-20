@@ -2,7 +2,7 @@ import { MERGE_DONE_NOTICE_MS } from "./merge-flow";
 import { isTransactionError, type TransactionEntry } from "./map-transaction";
 import { backgroundResultNotice } from "../../ui/background-run";
 import { t } from "../../i18n";
-import { type App, type Notice, type TFile } from "obsidian";
+import { type App, Notice, type TFile } from "obsidian";
 import { ChoiceModal } from "../../ui/modals/choice-modal";
 import { type Action } from "./session/map-session";
 import {
@@ -42,12 +42,15 @@ export interface TopicRemovalHost {
   closed(): boolean;
   render(): void;
   travel(redo: boolean): Promise<void>;
+  /** AI is writing the card's note now (research, its charts, a task). */
+  aiWriting?(card: MapNode): boolean;
 }
 
 /** Taking cards off the map (remove, park, relink): the confirmations, the writes and the Undo notice. */
 export class TopicRemoval {
-  /** The run of key removals the showing Notice reports; a removal inside it replaces that Notice. */
-  private removalRun: { notice: Notice; entries: Action[]; titles: string[]; until: number } | null = null;
+  /** The run of removals the showing Notice reports; a removal inside it replaces that Notice. `cards` counts every card that left. */
+  private removalRun: { notice: Notice; entries: Action[]; titles: string[]; cards: number; until: number } | null =
+    null;
   constructor(private readonly host: TopicRemovalHost) {}
   private get map(): MapSession["map"] {
     return this.host.session().map;
@@ -156,39 +159,55 @@ export class TopicRemoval {
     await this.mapWrite.refreshAfterSavedChange();
     return entry;
   }
+  /** AI is writing this card's note now (research, its charts, a task): the card may not leave the map. */
+  aiWriting(id: string): boolean {
+    const card = this.map?.nodes.find(node => node.id === id);
+    return !!card && this.host.aiWriting?.(card) === true;
+  }
   /** A card and everything below it. */
   branchIds(id: string): string[] {
     return [id, ...(this.map ? descendants(this.map.nodes, id) : [])];
   }
   /**
-   * The Undo notice of a removal by key. While the last one still shows and nothing else entered the history since,
-   * the new removal joins it: one Notice with the count and "Undo all", which undoes the whole run (approved mockup,
-   * 2026-11-08, option A). Mod+Z still undoes one card at a time.
+   * The Undo notice of a removal by key or of the selection (`cards` left the map; `titles` name what was picked). While the
+   * last one still shows and nothing else entered the history since, the new removal joins it: one Notice with the card
+   * count and "Undo all", which undoes the whole run (approved mockup, 2026-11-08, option A). Every removal notice stands
+   * where Obsidian puts its notices, like the other result notices (owner, 2026-12-20: like notices show in one place).
+   * The button says "Undo" for one history step, however many cards it holds; Mod+Z still undoes one step at a time.
    */
-  private removalNotice(title: string, previous: Action | undefined): void {
+  private removalNotice(titles: readonly string[], cards: number, previous: Action | undefined): void {
     const entry = this.history.undoEntry;
-    if (!entry || entry === previous) return;
+    if (!entry || entry === previous || !titles.length) return;
     const prior = this.removalRun;
     const joins = !!prior && prior.until > Date.now() && prior.entries.at(-1) === previous;
     prior?.notice.hide();
     const entries = joins ? [...prior.entries, entry] : [entry],
-      titles = joins ? [...prior.titles, title] : [title];
-    const names = titles.slice(0, 3).join(t("ui.list_separator")) + (titles.length > 3 ? "…" : "");
+      named = joins ? [...prior.titles, ...titles] : [...titles],
+      total = (joins ? prior.cards : 0) + cards;
+    const names = named.slice(0, 3).join(t("ui.list_separator")) + (named.length > 3 ? "…" : "");
     const message =
-      entries.length === 1
-        ? t("ui.removed_0_undo_available", title)
-        : t("ui.removed_0_cards_1_undo_available", String(entries.length), names);
+      total === 1
+        ? t("ui.removed_0_undo_available", named[0])
+        : t("ui.removed_0_cards_1_undo_available", String(total), names);
     const notice = backgroundResultNotice(
       message,
       {
         label: entries.length === 1 ? t("ui.undo") : t("ui.undo_all"),
         open: () => {
           if (this.removalRun?.notice === notice) this.removalRun = null;
-          if (this.closed || this.history.undoEntry !== entries.at(-1)) return;
+          if (this.closed) return;
+          // The map changed after the removal: Undo here would take that change back too, so it says why and points to Mod+Z.
+          if (this.history.undoEntry !== entries.at(-1)) {
+            new Notice(t("ui.removal_undo_after_change"));
+            return;
+          }
           // Newest first; stops at the first step that is no longer on top (an outside change or a failed undo).
           this.mapQueue.enqueue(async () => {
             for (const step of [...entries].reverse()) {
-              if (this.history.undoEntry !== step) return;
+              if (this.history.undoEntry !== step) {
+                new Notice(t("ui.removal_undo_after_change"));
+                return;
+              }
               await this.host.travel(false);
             }
           });
@@ -196,7 +215,7 @@ export class TopicRemoval {
       },
       MERGE_DONE_NOTICE_MS
     );
-    this.removalRun = { notice, entries, titles, until: Date.now() + MERGE_DONE_NOTICE_MS };
+    this.removalRun = { notice, entries, titles: named, cards: total, until: Date.now() + MERGE_DONE_NOTICE_MS };
   }
   /** A removal that hands its links to another card records what was dropped, like a merge does. */
   private takeRetargetDrops(result: { droppedCycles: number; droppedSamePair: number }): void {
@@ -215,20 +234,30 @@ export class TopicRemoval {
     }
     return picked.filter(node => !below.has(node.id));
   }
-  confirmRemoveSelected(): void {
-    if (!this.runAvailability.mergeUnlocked(this.selectedRoots().flatMap(root => this.branchIds(root.id)))) return;
-    new ChoiceModal(
-      this.app,
-      t("ui.remove_selected_topics"),
-      t("ui.selected_branches_leave_the_map_their_notes_move_to_unassign"),
-      [
-        {
-          label: t("ui.confirm_removal"),
-          warning: true,
-          action: () => this.mapQueue.enqueue(() => this.removeSelected())
-        }
-      ]
-    ).open();
+  /**
+   * Remove selected: the picked branches leave the map at once (their notes go to Unassigned) with the same Undo notice as
+   * Delete on a card, naming the picked cards and counting every card that left, folded subtopics included (owner,
+   * 2026-12-20: a removal that can be undone asks nothing first).
+   */
+  removeSelectedNow(): void {
+    const roots = this.selectedRoots();
+    if (!roots.length || !this.runAvailability.mergeUnlocked(roots.flatMap(root => this.branchIds(root.id)))) return;
+    this.mapQueue.enqueue(async () => {
+      const previous = this.history.undoEntry,
+        picked = this.selectedRoots();
+      // The menu offered the removal before this ran: AI work that started since (or queued ahead) holds it back again.
+      const branchIds = new Set(picked.flatMap(root => this.branchIds(root.id)));
+      const busy = this.map?.nodes.find(node => branchIds.has(node.id) && this.aiWriting(node.id));
+      if (busy) {
+        new Notice(t("ui.remove_selected_ai_writing_0", this.notes.get(busy.id)?.title ?? busy.path));
+        return;
+      }
+      const titles = picked.map(root => this.notes.get(root.id)?.title ?? root.path),
+        cards = branchIds.size;
+      await this.removeSelected();
+      // No new history step (refused, or nothing left to remove): no notice.
+      this.removalNotice(titles, cards, previous);
+    });
   }
   /**
    * Delete or Backspace on a focused card. A leaf leaves the map at once with an Undo notice (it only moves to
@@ -255,7 +284,7 @@ export class TopicRemoval {
       } finally {
         this.mapCanvas.focusNodeId = null;
       }
-      this.removalNotice(title, previous);
+      this.removalNotice([title], 1, previous);
     });
   }
   /** The delete confirmation. `hooks` lets a caller run the chosen removal itself and hear about a cancel. */

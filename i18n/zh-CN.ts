@@ -1040,6 +1040,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_one_topic": "研究 1 个议题",
   "ui.delete_selected": "删除所选",
   "ui.remove_selected_topics": "删除选择的议题",
+  "ui.remove_selected_ai_writing_0": "“{0}”正在研究，完成后才能删",
   "ui.selected_branches_leave_the_map_their_notes_move_to_unassign":
     "选择的分支会从图中移除，笔记移到 Unassigned，可撤销。",
   "ui.confirm_removal": "确认移除",
@@ -3860,5 +3861,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_templates_add": "新增模板",
   "ui.plain_templates_delete": "删除",
   "ui.plain_templates_edit_list": "编辑模板",
-  "ui.plain_templates_done": "完成"
+  "ui.plain_templates_done": "完成",
+  "ui.removal_undo_after_change": "这次移除之后图又改过，无法从这里复原。可按 Cmd／Ctrl+Z 一步步退回。"
 };

@@ -26,6 +26,7 @@ import {
   type StageCell
 } from "../../core/book-pipeline/progress";
 import { aiNumbers, mustItemView, renderMustList, withUnfinished, type BookMustView } from "./book-must-list";
+import { fixAgainReplans } from "./book-fix-again-retry";
 import { joinReasons, splitCarriedIssue } from "./book-pipeline-reasons";
 import {
   closingPageSkipped,
@@ -92,7 +93,10 @@ export interface BookBarState {
   /** A "fix again" round is running (memory only): slots finished and slots to work on; the bar shows them with a stop button. */
   again?: { done: number; total: number };
   /** A finished book with AI proofread problems a round could fix: what the "fix again" button and its card say (absent: no button). */
-  fixAgain?: FixAgainPlan;
+  fixAgain?: FixAgainPlan & {
+    /** Of the chapters done again, those whose planning failed: they are planned first (every other one keeps its plan). */
+    replan?: number;
+  };
   /** A finished book that has no closing page (every chapter AI-locked, nothing checked): the bar shows no button to it. */
   noClosingPage?: true;
   /** The plan review of a run with a length plan: the numbers and the three groups of the length block (absent for an older run). */
@@ -287,8 +291,14 @@ export function bookBarState(
   const again = mode === "done" && progress?.active && progress.again ? progress.again : undefined;
   // A must-fix chapter that failed its check is done again by the round, so it counts even with no AI proofread problem left.
   const failedChapters = mustItems.filter(item => item.source === "chapter").length;
+  // Of those, a chapter whose planning failed is planned first: the card says so apart (every other chapter keeps its plan).
+  const replan = mustItems.filter(
+    item => item.source === "chapter" && !!item.nodeId && fixAgainReplans(issueOf?.(item.nodeId) ?? "")
+  ).length;
   const fixAgain =
-    mode === "done" && !again && !rerunning ? fixAgainPlan(data, counts["needs-review"], failedChapters) : undefined;
+    mode === "done" && !again && !rerunning
+      ? { ...fixAgainPlan(data, counts["needs-review"], failedChapters), ...(replan ? { replan } : {}) }
+      : undefined;
   return {
     mode,
     phase,
@@ -1263,6 +1273,8 @@ function renderFixAgainCard(
     : plan.statusItems
       ? t("ui.book_fix_again_note_status_0", plan.statusItems)
       : "";
+  if (plan.retry && plan.replan)
+    card.createEl("p", { cls: "vam-book-fix-again-replan", text: t("ui.book_fix_again_replan_0", plan.replan) });
   if (note) card.createEl("p", { cls: "vam-book-fix-again-note", text: note });
   const row = card.createDiv("vam-book-abandon-actions");
   makeButton(row, t("ui.cancel"), "vam-book-fix-again-cancel", ask.cancel);

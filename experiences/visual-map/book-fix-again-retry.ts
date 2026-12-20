@@ -1,5 +1,5 @@
 import { needsReviewMustReasonOf } from "../../core/book-pipeline/open-issues";
-import { parseCardPrompt } from "../../core/book-pipeline/plan-text";
+import { parseCardPoints, parseCardPrompt, parseChecklist } from "../../core/book-pipeline/plan-text";
 import {
   BOOK_RETRY_CHAPTER_CALLS,
   MAX_STEP_ATTEMPTS,
@@ -27,13 +27,21 @@ export async function failedChapterIds(
 
 /**
  * The steps "fix again" runs for one chapter. Its plan stays (it may be the owner's, applied through the chief editor): only the text is
- * written and checked again. A chapter whose planning failed, or that has no chapter plan in its Prompt, is planned first.
+ * written and checked again. A chapter whose planning failed, or whose Prompt holds no chapter plan at all (no "covers" line, headings or
+ * checklist), is planned first. Every planned card (preface, chapter, section) has the same plan lines.
  */
 export function fixAgainSteps(card: Pick<PipelineCard, "prompt" | "fields"> | undefined): PipelineStep[] {
-  const issue = String(card?.fields.pipelineIssue ?? "");
-  const planned = !!card && parseCardPrompt(card.prompt).covers !== undefined && !/^plan failed/.test(issue.trim());
-  return planned ? ["write", "proof"] : ["plan", "write", "proof"];
+  return card && !fixAgainReplans(String(card.fields.pipelineIssue ?? "")) && hasCardPlan(card.prompt)
+    ? ["write", "proof"]
+    : ["plan", "write", "proof"];
 }
+/** A chapter whose last planning failed is planned again by "fix again" (the confirmation card counts these from the issue alone). */
+export const fixAgainReplans = (issue: string): boolean => /^plan failed/.test(issue.trim());
+/** The Prompt holds a chapter plan: what it covers, its content headings or its checklist. */
+const hasCardPlan = (prompt: string): boolean =>
+  parseCardPrompt(prompt).covers !== undefined ||
+  !!parseCardPoints(prompt)?.length ||
+  parseChecklist(prompt).length > 0;
 
 /** Those chapters go through the card rerun's own steps (plan, write, check, then the AI proofread), one after the other. */
 export async function redoFailedChapters(

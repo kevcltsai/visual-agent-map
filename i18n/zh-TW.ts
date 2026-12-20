@@ -3392,12 +3392,13 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_fix_again_body_book_0_1":
     "全書校對還有 {0} 項問題，修一次、再查一次，大約 {1} 次 AI 呼叫。額度不夠的部分會一起加上。",
   "ui.book_fix_again_body_retry_0_1_2":
-    "有 {0} 章沒通過檢查，會照各章目前的企劃重寫正文並重新檢查（企劃不變），另外修 {1} 項 AI 校對問題，最多約 {2} 次 AI 呼叫。呼叫額度不夠時會自動補上。",
+    "有 {0} 章沒通過檢查：已有企劃的章保留企劃，只重寫正文並重新檢查。另外修 {1} 項 AI 校對問題，最多約 {2} 次 AI 呼叫。呼叫額度不夠時會自動補上。",
   "ui.book_fix_again_note_0_1":
     "其中 {0} 項已經修過 2 輪，可能還是修不掉。另外 {1} 項是章節狀態（校對沒過、圖片對不上），這一輪不處理。",
   "ui.book_fix_again_note_stubborn_0": "其中 {0} 項已經修過 2 輪，可能還是修不掉。",
   "ui.book_fix_again_note_status_0": "另外 {0} 項是章節狀態（校對沒過、圖片對不上），這一輪不處理。",
   "ui.book_fix_again_go": "開始修",
+  "ui.book_fix_again_replan_0": "其中 {0} 章還沒有可用的企劃，會先重做企劃再寫。",
   "ui.book_bar_open_issues": "看仍有問題",
   "ui.book_locked_skipped_0": "AI 校對略過了已鎖定的章：{0}。其他章都沒有問題。",
   "ui.book_bar_open_issues_missing": "找不到「仍有問題」那一頁，可能被改名或移走了。",

@@ -3630,13 +3630,14 @@ export const en = {
   "ui.book_fix_again_body_book_0_1":
     "The whole-book proofread still has {0} problems. It gets one fix and one re-check, about {1} AI calls. If the call budget is short, the missing part is added.",
   "ui.book_fix_again_body_retry_0_1_2":
-    "{0} chapters did not pass their check. Each one's text is written again from its current plan (the plan is kept) and checked again, and {1} AI proofread problems are fixed too, about {2} AI calls at most. If the call budget is short, the missing part is added.",
+    "{0} chapters did not pass their check. A chapter that has its plan keeps it: only its text is written again and checked again. {1} AI proofread problems are fixed too, about {2} AI calls at most. If the call budget is short, the missing part is added.",
   "ui.book_fix_again_note_0_1":
     "{0} of them were already fixed for 2 rounds and may still not go away. {1} more are chapter statuses (proofread not passed, pictures that do not match); this round does not touch them.",
   "ui.book_fix_again_note_stubborn_0": "{0} of them were already fixed for 2 rounds and may still not go away.",
   "ui.book_fix_again_note_status_0":
     "{0} more are chapter statuses (proofread not passed, pictures that do not match); this round does not touch them.",
   "ui.book_fix_again_go": "Start fixing",
+  "ui.book_fix_again_replan_0": "{0} of them have no usable plan yet, so they are planned again first, then written.",
   "ui.book_bar_open_issues": "See what is still open",
   "ui.book_locked_skipped_0": "The AI proofread skipped these locked chapters: {0}. Nothing else is open.",
   "ui.book_bar_open_issues_missing": 'The "Still open" page was not found; it may have been renamed or moved.',

@@ -2902,6 +2902,22 @@ test('fix again (failed chapters): 3 chapters failed their check and the AI proo
   const open = draw1(true);
   const card = classOf(open.bar, 'vam-book-fix-again-card');
   assert.ok(texts(card).some(x => x.includes('3 章沒通過檢查') && x.includes('30 次 AI 呼叫')));
+  // What the card says is what the round does: a chapter that has its plan keeps it (only its text is rewritten); nothing claims every plan stays.
+  assert.ok(texts(card).some(x => x.includes('已有企劃的章保留企劃，只重寫正文')), texts(card).join('|'));
+  assert.ok(!texts(card).join('').includes('企劃不變'));
+  assert.equal(classOf(card, 'vam-book-fix-again-replan'), undefined, 'no chapter is planned again: no such line');
+  // A chapter whose planning failed is planned first: the card counts it apart.
+  const replanState = ui.bookBarState(three, prog, stage, undefined, undefined, id => 'T' + id, id => (id === 'y' ? 'plan failed: invalid_reply' : 'proof unmet: x'));
+  assert.equal(replanState.fixAgain.replan, 1);
+  const ra = againActions(true); const rc = calls(); rc.actions.fixAgain = ra.fixAgain; rc.actions.openIssues = () => {};
+  const replanCard = classOf(ui.renderBookBar(dom.element('div'), replanState, rc.actions), 'vam-book-fix-again-card');
+  assert.ok(texts(replanCard).includes('其中 1 章還沒有可用的企劃，會先重做企劃再寫。'), texts(replanCard).join('|'));
+  for (const language of ['en', 'zh-CN']) {
+    lang(language);
+    const text = texts(classOf(ui.renderBookBar(dom.element('div'), replanState, rc.actions), 'vam-book-fix-again-card')).join('|');
+    assert.ok(!/ui\.book/.test(text) && /1/.test(text), language);
+  }
+  lang('zh-TW');
   dom.find(card, i => i.cls.includes('vam-book-fix-again-cancel')).click();
   assert.deepEqual(open.a.log, ['cancel'], 'cancel runs nothing');
   dom.find(card, i => i.cls.includes('vam-book-fix-again-go')).click();

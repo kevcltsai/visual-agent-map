@@ -5938,6 +5938,9 @@ test('fix again steps: a planned chapter is only written and checked again; a fa
   assert.deepEqual([...fixAgainSteps(card('本章會講：x', 'plan failed: invalid_reply'))], ['plan', 'write', 'proof']);
   assert.deepEqual([...fixAgainSteps(card('', 'proof unmet: P1'))], ['plan', 'write', 'proof']);
   assert.deepEqual([...fixAgainSteps(undefined)], ['plan', 'write', 'proof']);
+  // A plan is a plan without its "covers" line too (the owner may have taken it out): its checklist or headings keep it.
+  assert.deepEqual([...fixAgainSteps(card('內容標題：傳說 · 史料\n驗收清單：\n- C1 [事實型] 葉門', 'proof unmet: P1'))], ['write', 'proof']);
+  assert.deepEqual([...fixAgainSteps(card('隨手寫的提示', 'proof unmet: P1'))], ['plan', 'write', 'proof']);
 });
 
 test('P1 fix again: the only fixable chapter was changed by the reader (key differs): refused "nothing" with no call, no write, no limit change, the saved state untouched (R1 finding 3)', async () => {

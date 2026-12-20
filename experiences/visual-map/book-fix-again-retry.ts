@@ -1,9 +1,11 @@
 import { needsReviewMustReasonOf } from "../../core/book-pipeline/open-issues";
+import { parseCardPrompt } from "../../core/book-pipeline/plan-text";
 import {
   BOOK_RETRY_CHAPTER_CALLS,
   MAX_STEP_ATTEMPTS,
   effectiveOrder,
-  type BookPipelineData
+  type BookPipelineData,
+  type PipelineStep
 } from "../../core/book-pipeline/model";
 import type { Drive, PipelineCard } from "./book-run-types";
 
@@ -21,6 +23,16 @@ export async function failedChapterIds(
     if (card && needsReviewMustReasonOf(String(card.fields.pipelineIssue ?? "")) !== undefined) ids.push(id);
   }
   return ids;
+}
+
+/**
+ * The steps "fix again" runs for one chapter. Its plan stays (it may be the owner's, applied through the chief editor): only the text is
+ * written and checked again. A chapter whose planning failed, or that has no chapter plan in its Prompt, is planned first.
+ */
+export function fixAgainSteps(card: Pick<PipelineCard, "prompt" | "fields"> | undefined): PipelineStep[] {
+  const issue = String(card?.fields.pipelineIssue ?? "");
+  const planned = !!card && parseCardPrompt(card.prompt).covers !== undefined && !/^plan failed/.test(issue.trim());
+  return planned ? ["write", "proof"] : ["plan", "write", "proof"];
 }
 
 /** Those chapters go through the card rerun's own steps (plan, write, check, then the AI proofread), one after the other. */

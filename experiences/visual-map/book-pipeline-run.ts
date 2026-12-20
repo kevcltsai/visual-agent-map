@@ -191,7 +191,13 @@ import { type AtlasReservation, ChapterPictures, shortAtlasCard } from "./book-c
 import { PROBE_PARALLEL, PROBE_PER_CHAPTER, bookStepBase } from "./book-picture-search";
 import { composeChapterFigures } from "./book-figure-compose";
 import { previewWithoutAuto } from "./book-preview-auto";
-import { bookRoundAllLocked, failedChapterIds, fixAgainCalls, redoFailedChapters } from "./book-fix-again-retry";
+import {
+  bookRoundAllLocked,
+  failedChapterIds,
+  fixAgainCalls,
+  fixAgainSteps,
+  redoFailedChapters
+} from "./book-fix-again-retry";
 
 import {
   stepCounts,
@@ -1259,7 +1265,12 @@ export class BookPipelineRuns {
             }
           }
           await redoFailedChapters(retryIds, drive, () => Date.parse(this.ports.now()), live, {
-            run: id => this.runCardJob(drive, id, ["plan", "write", "proof"]),
+            // The chapter's plan stays (the owner may have changed it through the chief editor): only its text is redone.
+            run: async id => {
+              const path = drive.cards.get(id)?.path;
+              const card = path ? await this.ports.readCard(path).catch(() => undefined) : undefined;
+              await this.runCardJob(drive, id, fixAgainSteps(card));
+            },
             proof: id => this.proofAfterRerun(drive, id),
             finished
           });

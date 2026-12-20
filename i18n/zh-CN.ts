@@ -1610,9 +1610,9 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_skip_book_thread_none": "企划里找不到全书主线，没有改",
   "ui.map_chat_line_book_thread": "；全书主线已更新（各章企划不会自动跟着改）",
   "ui.map_chat_line_book_struct_0_1":
-    "；已改好结构，正在重新规划 {0} 张卡（约 {1} 次 AI 调用），好了我会再告诉你。要还原，可以在上方的图文书进度栏逐项还原",
+    "；已改好结构，正在重新企划 {0} 张卡（约 {1} 次 AI 调用），好了我会再告诉你。要还原，可以在上方的图文书进度栏逐项还原",
   "ui.map_chat_line_book_struct_none":
-    "；已改好结构，不用 AI 重新规划，只更新前后章的衔接句。要还原，可以在上方的图文书进度栏逐项还原",
+    "；已改好结构，不用 AI 重新企划，只更新前后章的衔接句。要还原，可以在上方的图文书进度栏逐项还原",
   "ui.map_chat_line_book_struct_left_0": "（没改：{0}）",
   "ui.map_chat_opening_book_struct_0": "改好了：{0} 张卡照新结构重新企划完，前后章的衔接也更新了。还有哪里想调整？",
   "ui.map_chat_opening_book_struct_none": "改好了，前后章的衔接也更新了。还有哪里想调整？",
@@ -3387,7 +3387,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_fix_again_body_book_0_1":
     "全书校对还有 {0} 项问题，修一次、再查一次，大约 {1} 次 AI 调用。额度不够的部分会一起加上。",
   "ui.book_fix_again_body_retry_0_1_2":
-    "有 {0} 章没通过检查，会各自重写并重新检查，另外修 {1} 项 AI 校对问题，最多约 {2} 次 AI 调用。调用额度不够时会自动补上。",
+    "有 {0} 章没通过检查，会按各章现在的企划重写正文并重新检查（企划不变），另外修 {1} 项 AI 校对问题，最多约 {2} 次 AI 调用。调用额度不够时会自动补上。",
   "ui.book_fix_again_note_0_1":
     "其中 {0} 项已经修过 2 轮，可能还是修不掉。另外 {1} 项是章节状态（校对没过、图片对不上），这一轮不处理。",
   "ui.book_fix_again_note_stubborn_0": "其中 {0} 项已经修过 2 轮，可能还是修不掉。",

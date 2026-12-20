@@ -5880,12 +5880,27 @@ test('fix again: chapters that failed their check (no AI proofread problem at al
   assert.equal(open, 0, 'no AI proofread problem is open');
   const plan = fixAgainPlan(await r.state(), 2, 2);
   assert.deepEqual([plan.items, plan.retry, plan.calls], [0, 2, 20]);
-  const before = r.stat.author.slice(); st.fail = false;
+  // The owner's plan (applied through the chief editor) is in the card's Prompt: "fix again" keeps it and only writes and checks again.
+  await r.repo.updateNoteRawGuarded(r.nodes[1].path, c => c.replace(/(本章會講|This chapter covers)[:：][^\n]*/, m => `${m} OWNER-PLAN`), {});
+  const promptBefore = (await r.note(1)).prompt;
+  assert.match(promptBefore, /OWNER-PLAN/);
+  const before = r.stat.author.slice(); const plansBefore = r.stat.plan.length; st.fail = false;
   await r.runs.fixAgain(r.mapPath); await settleRuns(r);
   const added = r.stat.author.slice(before.length);
   assert.deepEqual([...new Set(added)].sort(), [r.nodes[1].id, r.nodes[2].id].sort(), 'only the failed chapters are written again');
+  assert.deepEqual(r.stat.plan.slice(plansBefore), [], 'fix again does not plan the chapters again');
+  assert.equal((await r.note(1)).prompt, promptBefore, "the chapter's plan stays as it was");
   assert.equal(stageOf(r.raw(1)), 'checked'); assert.equal(stageOf(r.raw(2)), 'checked');
   assert.equal((await r.state()).phase, 'done');
+});
+
+test('fix again steps: a planned chapter is only written and checked again; a failed or missing plan is planned first', () => {
+  const { fixAgainSteps } = S.load('experiences/visual-map/book-fix-again-retry.ts');
+  const card = (prompt, issue) => ({ prompt, fields: { pipelineIssue: issue } });
+  assert.deepEqual([...fixAgainSteps(card('本章會講：先用牧羊人傳說，再講葉門史料', 'write failed: fix_no_body + proof unmet: P1'))], ['write', 'proof']);
+  assert.deepEqual([...fixAgainSteps(card('本章會講：x', 'plan failed: invalid_reply'))], ['plan', 'write', 'proof']);
+  assert.deepEqual([...fixAgainSteps(card('', 'proof unmet: P1'))], ['plan', 'write', 'proof']);
+  assert.deepEqual([...fixAgainSteps(undefined)], ['plan', 'write', 'proof']);
 });
 
 test('P1 fix again: the only fixable chapter was changed by the reader (key differs): refused "nothing" with no call, no write, no limit change, the saved state untouched (R1 finding 3)', async () => {

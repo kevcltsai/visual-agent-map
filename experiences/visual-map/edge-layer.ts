@@ -218,8 +218,7 @@ export class EdgeLayer {
       els.label.setAttribute("x", String(zone.rect.x + ZONE_PAD));
       els.label.setAttribute("y", String(zone.rect.y + 6));
     }
-    // A book tree has no plain-language tabs.
-    this.host.plainTabBar().paint(zones.filter(zone => zone.kind !== "book"));
+    this.host.plainTabBar().paint(zones);
   }
   drawEdges(): void {
     if (!this.mapCanvas.edgesEl || !this.mapCanvas.stageEl || !this.map) return;

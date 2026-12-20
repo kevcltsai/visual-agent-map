@@ -2274,8 +2274,8 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-tree-zone rect { fill: color-mix(in srgb, var(--text-muted) 14%, var(--background-primary)); }
 .vam-tree-zone.is-issue rect { fill: color-mix(in srgb, var(--interactive-accent) 14%, var(--background-primary)); }
 .vam-tree-zone text { font-size: calc(16px * min(2, max(1, calc(0.9 / var(--vam-zoom, 1))))); font-weight: 700; dominant-baseline: hanging; fill: var(--text-muted); }
-.vam-tree-zone.is-book rect { fill: color-mix(in srgb, var(--color-orange, #d9822b) 16%, var(--background-primary)); }
-.vam-tree-zone.is-book text { fill: color-mix(in srgb, var(--color-orange, #d9822b) 70%, var(--text-normal)); }
+.vam-tree-zone.is-book rect { fill: color-mix(in srgb, var(--color-orange) 16%, var(--background-primary)); }
+.vam-tree-zone.is-book text { fill: color-mix(in srgb, var(--color-orange) 70%, var(--text-normal)); }
 .vam-tree-zone.is-issue text { fill: color-mix(in srgb, var(--interactive-accent) 60%, var(--text-normal)); }
 /* A tree's tabs are bookmarks in a column beside it (plain-tab-bar.ts), one colour each, the shown one wider and brighter; a thin line in that colour runs down the tree's right edge. */
 .vam-plain-tabs { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }

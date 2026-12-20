@@ -79,9 +79,11 @@ export class PlainTabBar {
     if (canvas) this.resized?.observe(canvas);
   }
 
-  paint(zones: readonly Zone[]): void {
+  paint(areas: readonly Zone[]): void {
     const layer = this.layer;
     if (!layer) return;
+    // A book tree has no plain-language tabs.
+    const zones = areas.filter(zone => zone.kind !== "book");
     const view = this.host.plainView();
     this.zones = zones;
     for (const [id, bar] of [...this.bars])

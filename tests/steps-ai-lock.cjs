@@ -489,6 +489,52 @@ for (const [name, becomeAi] of [
   assert.equal(h.calls.length, 0, 'no research call');
 });
 
+// Leon trial (undo during "adding charts"): a research was undone while its chart step still ran, then the card's note was
+// parked by a later undo. The chart result then read the old path and the write queue showed "File not found".
+async function lateChartHarness() {
+  const h = await harness(['A']);
+  const [a] = h.nodes;
+  const failed = [], release = [];
+  h.host.researchProgress = new Proxy({}, { get: () => () => {} });
+  h.host.aiTasks = {
+    chartEligible: () => true,
+    chartDetail: request => { request.onExchange?.('chart-x'); return new Promise((resolve, reject) => { release.push(() => resolve(`${request.detail}\n\nCHART`)); request.signal.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }))); }); },
+    failExchange: (id, reason) => failed.push([id, reason])
+  };
+  const errors = [];
+  h.host.mutate = async work => { try { await work(); } catch (error) { errors.push(error); throw error; } };
+  h.host.addChartsAfterWrite = job => h.host.topicRuns.charts.addChartsAfterWrite(job);
+  h.host.abortChartJobs = path => h.host.topicRuns.charts.abortCharts(path);
+  delete h.view.noteRecord.queueCharts; // the harness stubs it out; this test drives the real one
+  const before = await h.repo.readNote(a.path);
+  await h.repo.updateNote(a.path, { summary: 'Researched', detail: 'Researched detail', status: 'completed' });
+  const saved = await h.repo.readNote(a.path);
+  h.view.noteRecord.recordNoteWrite(a.path, before, saved, 'Research');
+  h.view.noteRecord.queueCharts({ path: a.path, saved, context: { title: 'A' }, detail: saved.detail, model: 'gpt-6-luna', language: 'zh-TW' });
+  await until(() => release.length === 1);
+  return { h, a, failed, release, errors };
+}
+
+test('Leon undo: undoing the research write stops the chart step still running on that card', async () => {
+  const { h, a, failed } = await lateChartHarness();
+  assert.equal(h.host.topicRuns.charts.chartJobs.has(a.path), true, 'the chart step runs');
+  await h.view.history.undoEntry.undo();
+  assert.equal((await h.repo.readNote(a.path)).detail.includes('Researched detail'), false, 'the research is undone');
+  assert.equal(h.host.topicRuns.charts.chartJobs.has(a.path), false, 'its chart step is stopped with it');
+  await until(() => failed.length === 1);
+  assert.equal(failed[0][1], t('log.chart_stopped_not_applied'));
+});
+
+test('Leon undo: a chart result for a note that is no longer at its path is dropped as stale, without a "file not found" error', async () => {
+  const { h, a, failed, release, errors } = await lateChartHarness();
+  // A later undo parks the card's note (an undone AI card goes to Unassigned).
+  await h.app.vault.rename(h.app.vault.getAbstractFileByPath(a.path), 'Agent Workspace/Topics/map-a/Unassigned/A.md');
+  release[0]();
+  await until(() => failed.length === 1);
+  assert.deepEqual(errors.map(error => error.message), [], 'nothing fails in the write queue (that is the notice the user saw)');
+  assert.equal(failed[0][1], t('log.chart_stale_not_applied'));
+});
+
 // UI audit bugfix-2 P2 (FLOWS.md AI 任務): a synthesis that picks a locked topic is refused before any AI call, with the reason.
 test('04 integrate selection: a locked source refuses the synthesis before any AI call; no topic is added or written', async () => {
   const h = await harness(['A', 'B']);

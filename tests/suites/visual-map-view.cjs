@@ -726,7 +726,7 @@ integrationTest('select mode: the narrow bar names Merge / Research by count, ke
   assert.deepEqual(labels([]), [], 'no card picked: the bar is empty');
   // B09, B19b: Color, Move to…, Merge, Research, ⋯, Done selecting (the "?" is the last row of ⋯).
   assert.deepEqual(labels(['a']).slice(0, 5), [['Merge', false, undefined], ['Research', false, 'Research 1 card'], ['Color ▾', false, undefined], ['Size ▾', false, undefined], ['Move to…', false, undefined]]);
-  assert.deepEqual(labels(['a', 'b', 'c']).slice(0, 5), [['Merge', false, undefined], ['Research', false, 'Research 3 topics'], ['Color ▾', false, undefined], ['Size ▾', false, undefined], ['Move to…', false, undefined]]);
+  assert.deepEqual(labels(['a', 'b', 'c']).slice(0, 5), [['Merge', false, undefined], ['Research', false, 'Research 3 cards'], ['Color ▾', false, undefined], ['Size ▾', false, undefined], ['Move to…', false, undefined]]);
   assert.deepEqual(labels(['a', 'b', 'c']).map(([text]) => text), ['Merge', 'Research', 'Color ▾', 'Size ▾', 'Move to…', '⋯', 'Done']);
   const countBar = view.selectionBar.renderSelectionBar(selectionDom()('div'));
   assert.equal(countBar.children[0].text, '3 selected'); assert.match(countBar.children[0].attrs['aria-label'], /^Selected 3: /, 'the names moved to the aria-label');
@@ -736,7 +736,7 @@ integrationTest('select mode: the narrow bar names Merge / Research by count, ke
   view.selectionState.applySelectionChange(view.selection.replaceMulti(['a', 'b', 'c']));
   const bar = view.selectionBar.renderSelectionBar(selectionDom()('div'));
   const entries = recordMenus(view)(bar.children.find(child => child.classes.has('vam-selection-more')));
-  assert.deepEqual(entries.map(entry => entry.title), ['Synthesize 3 topics', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', 'Delete selected']);
+  assert.deepEqual(entries.map(entry => entry.title), ['Synthesize 3 cards', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', 'Delete selected']);
   view.selectionState.applySelectionChange(view.selection.replaceMulti(['a']));
   const single = recordMenus(view)(view.selectionBar.renderSelectionBar(selectionDom()('div')).children.find(child => child.classes.has('vam-selection-more')));
   assert.equal(single.find(entry => entry.title === 'Synthesize').disabled, true, 'integration needs two topics');
@@ -4087,7 +4087,7 @@ integrationTest('C3: the map switcher is a fuzzy search list; rows say topic cou
   assert.deepEqual(plain(modal.getItems().map(item => item.title)), ['New', 'Old'], 'the most recently edited map first');
   assert.equal(modal.getItemText(items[0]), 'Old Work', 'two folders: the folder is searchable too');
   const one = mapSwitcherDetail(items[0], true, now), many = mapSwitcherDetail(items[1], true, now);
-  assert.match(one, /^1 topic · edited .*2026.* · Work$/);
+  assert.match(one, /^1 card · edited .*2026.* · Work$/);
   assert.match(many, /^12 topics · edited \d{1,2}:\d{2}.* · Personal$/, 'today: the time');
   assert.notEqual(one, many, 'the rows are not all the same');
   assert.doesNotMatch(mapSwitcherDetail(items[0], false, now), /Work/, 'one folder only: not repeated on every row');

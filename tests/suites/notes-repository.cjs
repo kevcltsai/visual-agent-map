@@ -1794,17 +1794,17 @@ integrationTest('parent merge: undo and redo are refused, before any file moves,
   const h = await mergeHarness(); await parentOf(h);
   await parentMerge(h, 'Parent'); const merged = await h.shape();
   await h.repo.updateNote(h.parent.path, { summary: 'Edited later' }); const editedText = h.contents.get(h.parent.path);
-  await assert.rejects(() => h.view.historyTravel.travel(false), /merged topic was edited/);
+  await assert.rejects(() => h.view.historyTravel.travel(false), /merged card was edited/);
   assert.deepEqual(await h.shape(), merged); assert.equal(h.contents.get(h.parent.path), editedText); assert.equal(h.view.history.canUndo, true, 'the entry is still undoable');
   await h.repo.updateNote(h.parent.path, { detail: 'Detail edited later' }); 
-  await assert.rejects(() => h.view.historyTravel.travel(false), /merged topic was edited/);
+  await assert.rejects(() => h.view.historyTravel.travel(false), /merged card was edited/);
   assert.deepEqual(await h.shape(), merged);
 });
 integrationTest('parent merge: redo is refused when the parent was edited after the undo', async () => {
   const h = await mergeHarness(); await parentOf(h);
   await parentMerge(h, 'Parent'); await h.view.historyTravel.travel(false); const undone = await h.shape();
   await h.repo.updateNote(h.parent.path, { summary: 'Edited after undo' });
-  await assert.rejects(() => h.view.historyTravel.travel(true), /merged topic was edited/);
+  await assert.rejects(() => h.view.historyTravel.travel(true), /merged card was edited/);
   assert.deepEqual(await h.shape(), undone); assert.equal((await h.repo.readNote(h.parent.path)).summary, 'Edited after undo');
 });
 integrationTest('parent merge: a failure while moving a subtopic puts the parent text, files and map back, with no history', async () => {
@@ -1989,11 +1989,11 @@ integrationTest('V11: a guard refusal carries kind "guard" and the merged-topic 
   const h = await mergeHarness(); await parentOf(h); await parentMerge(h, 'Parent');
   await h.repo.updateNote(h.parent.path, { summary: 'Edited later' });
   const refused = await h.view.historyTravel.travel(false).then(() => assert.fail('expected a rejection'), e => e);
-  assert.equal(refused.kind, 'guard'); assert.match(refused.message, /merged topic was edited/); assert.equal(h.view.history.canUndo, true);
+  assert.equal(refused.kind, 'guard'); assert.match(refused.message, /merged card was edited/); assert.equal(h.view.history.canUndo, true);
   await h.repo.updateNote(h.parent.path, { summary: 'Parent summary' });
   await h.view.historyTravel.travel(false); await h.repo.updateNote(h.parent.path, { summary: 'Edited after undo' });
   const redo = await h.view.historyTravel.travel(true).then(() => assert.fail('expected a rejection'), e => e);
-  assert.equal(redo.kind, 'guard'); assert.match(redo.message, /merged topic was edited/); assert.equal(h.view.history.canRedo, true);
+  assert.equal(redo.kind, 'guard'); assert.match(redo.message, /merged card was edited/); assert.equal(h.view.history.canRedo, true);
 });
 const parentBegin = async (h, title) => {
   const snapshot = parentSnapshot(h);

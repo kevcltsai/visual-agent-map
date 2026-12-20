@@ -578,7 +578,7 @@ integrationTest('B2 synthesize (chat): the selection is the target when the repl
 integrationTest('B2 synthesize (chat) counterexample: a card without subtopics is skipped with the reason, no dialog, no request', async () => {
   const h = await synthesisHarness();
   const lines = await chatApply(h, [synth([h.kids[0].id])], 'Integrate');
-  assert.deepEqual(plain(lines.map(l => l.status)), ['skipped']); assert.match(lines[0].text, /no subtopics/);
+  assert.deepEqual(plain(lines.map(l => l.status)), ['skipped']); assert.match(lines[0].text, /no subcards/);
   assert.equal(h.modals.length, 0); assert.equal(h.calls.length, 0);
 });
 integrationTest('B2 synthesize (chat) counterexample: an integration already running on the card is skipped; the first one still finishes', async () => {

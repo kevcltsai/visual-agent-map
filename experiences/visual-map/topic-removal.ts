@@ -159,6 +159,11 @@ export class TopicRemoval {
     await this.mapWrite.refreshAfterSavedChange();
     return entry;
   }
+  /** AI is writing this card's note now (research, its charts, a task): the card may not leave the map. */
+  aiWriting(id: string): boolean {
+    const card = this.map?.nodes.find(node => node.id === id);
+    return !!card && this.host.aiWriting?.(card) === true;
+  }
   /** A card and everything below it. */
   branchIds(id: string): string[] {
     return [id, ...(this.map ? descendants(this.map.nodes, id) : [])];
@@ -242,7 +247,7 @@ export class TopicRemoval {
         picked = this.selectedRoots();
       // The menu offered the removal before this ran: AI work that started since (or queued ahead) holds it back again.
       const branchIds = new Set(picked.flatMap(root => this.branchIds(root.id)));
-      const busy = this.map?.nodes.find(node => branchIds.has(node.id) && this.host.aiWriting?.(node));
+      const busy = this.map?.nodes.find(node => branchIds.has(node.id) && this.aiWriting(node.id));
       if (busy) {
         new Notice(t("ui.remove_selected_ai_writing_0", this.notes.get(busy.id)?.title ?? busy.path));
         return;

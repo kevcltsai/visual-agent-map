@@ -83,9 +83,14 @@ test('setSourceQuotes writes up to three quotes under the first definition of th
   assert.match(lines[at + 3], /^ {4}原文：「A」/);
   assert.equal(lines[at + 4], '', 'a blank line closes the block');
   assert.ok(lines[at + 5].startsWith('[^2]:'), 'at most three');
-  // A second run replaces the program's lines of that address and leaves the others.
+  // A second run puts its sentence first and keeps the sentences of the earlier run (the note's text may still rest on them).
   const again = quotes.setSourceQuotes(out, new Map([[URL_A, ['只有一句新的原句在這裡。']]]), 'zh-TW');
-  assert.equal(again.split('\n').filter(line => line.includes('%%vam-q:')).length, 1);
+  assert.equal(again.split('\n').filter(line => line.includes('%%vam-q:')).length, 4);
+  assert.ok(again.indexOf('只有一句新的原句在這裡') < again.indexOf('其中巷弄店面租金'));
+  // The same sentence found again is not written twice.
+  const same = quotes.setSourceQuotes(out, new Map([[URL_A, [sentences[1]]]]), 'zh-TW');
+  assert.equal(same.split('\n').filter(line => line.includes('其中巷弄店面租金')).length, 1);
+  assert.equal(same.split('\n').filter(line => line.includes('%%vam-q:')).length, 3);
   assert.equal(quotes.setSourceQuotes(again, new Map(), 'zh-TW'), again);
 });
 
@@ -351,4 +356,268 @@ test('a note written before the blank line (no blank under the quote blocks) is 
   assert.equal(quotes.splitSourceQuotes(old).text, LONG_NOTE());
   assert.equal(quotes.setSourceQuotes(old, LONG_FRESH(), 'zh-TW'), out);
   assert.equal(quotes.setSourceQuotes(old, new Map(), 'zh-TW', new Map([[URL_A, 'none']])), out);
+});
+
+const gapNote = lines => lines.join('\n');
+const SRC_A = 'https://rent.example.tw/2026-q2';
+const SRC_B = 'https://news.example.tw/rent';
+// The fetched page of an address: what the number check looks in (the quoted sentences are only part of it).
+let PAGES = {};
+const withQuote = (note, url, sentences, page = sentences.join('\n')) => {
+  PAGES[url] = page;
+  return quotes.setSourceQuotes(note, new Map([[url, sentences]]), 'zh-TW');
+};
+const { markNumberGaps: markGaps } = load('core/source-number-check.ts');
+const markNumberGaps = (note, language) => markGaps(note, language, url => PAGES[url]);
+const gapLines = text => text.split('\n').filter(line => /^ +核對/.test(line));
+
+test('number check: a number the cited page sentences lack is named under that source; one they hold is not', () => {
+  PAGES = {};
+  let note = gapNote(['大安區店面平均月租每坪 3,200 元[^1]。空置率約 4.8%，租金為 8,000 元[^1]。', '', '### 來源', '', `[^1]: [季報](${SRC_A})`]);
+  note = withQuote(note, SRC_A, ['大安區一樓店面平均月租為每坪 3,200 元，空置率約 4.8%。']);
+  const out = markNumberGaps(note, 'zh-TW');
+  assert.equal(gapLines(out).length, 1);
+  assert.match(gapLines(out)[0], /^ {4}核對：正文的 8,000 在這個來源的網頁上找不到 %%vam-q:[0-9a-f]{8}%%$/);
+  // The note itself is untouched, and the line goes out with the other program lines.
+  assert.equal(quotes.splitSourceQuotes(out).text, quotes.splitSourceQuotes(note).text);
+  assert.ok(!noteNumbers(out).has('4.8') || noteNumbers(note).has('4.8'));
+  // Again: nothing more changes. After the number is gone from the note, the line goes.
+  assert.equal(markNumberGaps(out, 'zh-TW'), out);
+  const fixed = out.replace('，租金為 8,000 元', '');
+  assert.equal(gapLines(markNumberGaps(fixed, 'zh-TW')).length, 0);
+});
+
+test('number check: units and spellings are one amount (3.2千, 三成, 28萬, ％), a worked-out number and a source without sentences are left alone', () => {
+  PAGES = {};
+  let note = gapNote(['月租 3,200 元，空置約三成，總額 28 萬元[^1]。', '合計 99 元，為推算值[^1]。', '另有 7,777 元[^2]。', '', '### 來源', '', `[^1]: [A](${SRC_A})`, `[^2]: [B](${SRC_B})`]);
+  note = withQuote(note, SRC_A, ['平均月租 3.2 千元，空置率 30％，總額為 280,000 元。']);
+  note = quotes.setSourceQuotes(note, new Map(), 'zh-TW', new Map([[SRC_B, 'unmatched']]));
+  const out = markNumberGaps(note, 'zh-TW');
+  assert.equal(gapLines(out).length, 0, gapLines(out).join('\n'));
+});
+
+test('number check: a sentence citing two sources is fine when either holds the number; a citation after the full stop belongs to its sentence', () => {
+  PAGES = {};
+  let note = gapNote(['甲為 500 元，乙為 600 元。[^1][^2] 丙為 700 元。[^2]', '', '### 來源', '', `[^1]: [A](${SRC_A})`, `[^2]: [B](${SRC_B})`]);
+  note = withQuote(note, SRC_A, ['甲為 500 元。']);
+  note = withQuote(note, SRC_B, ['乙為 600 元，丁為 700 元。']);
+  assert.equal(gapLines(markNumberGaps(note, 'zh-TW')).length, 0);
+  const missing = note.replace('丙為 700 元', '丙為 701 元');
+  const out = markNumberGaps(missing, 'zh-TW');
+  assert.match(gapLines(out).join('\n'), /701/);
+  assert.equal(gapLines(out).length, 1);
+});
+
+test('number check: a table column whose header names the unit (萬人次) holds its bare numbers in that unit, or as written', () => {
+  PAGES = {};
+  let note = gapNote(['| 年 | 運量（萬人次） | 備註 |', '| --- | --- | --- |', '| 2019 | 320.6[^1] | 第 3 季 |', '| 2020 | 210.2[^1] | |', '| 2021 | 77.7[^1] | |', '', '### 來源', '', `[^1]: [A](${SRC_A})`]);
+  note = withQuote(note, SRC_A, ['總運量為320.6萬餘人次。'], '總運量為320.6萬餘人次，日運量2,101,700人次，另有 77.7 個站。');
+  const out = markNumberGaps(note, 'zh-TW');
+  assert.equal(gapLines(out).length, 0, gapLines(out).join('\n'));
+  // A number the page has in no unit is still named, as the cell writes it.
+  const wrong = note.replace('| 320.6[^1]', '| 330.6[^1]');
+  assert.match(gapLines(markNumberGaps(wrong, 'zh-TW')).join('\n'), /330\.6/);
+});
+
+test('number check: Chinese numerals are numbers (三成五, 百分之五點四二, 三萬五千, 6千5百, 一半, 十二)', () => {
+  PAGES = {};
+  let note = gapNote(['占比由三成五降到 5.42%，約 35,000 輛，單價 6,500 元，租金為一樓的 50%，共 12 間[^1]。', '', '### 來源', '', `[^1]: [A](${SRC_A})`]);
+  note = withQuote(note, SRC_A, ['二○一九年逾三成五、約三萬五千輛，降至百分之五點四二；單價約6千5百元，樓上的租金只有一樓的一半，共十二間。']);
+  assert.equal(gapLines(markNumberGaps(note, 'zh-TW')).length, 0, gapLines(markNumberGaps(note, 'zh-TW')).join('\n'));
+  // And the note may write them in Chinese too; a wrong one is still named.
+  const chinese = gapNote(['占比三成五，百分之五點四二，約三萬五千輛，6千5百元，一半，十二間[^1]。', '', '### 來源', '', `[^1]: [A](${SRC_A})`]);
+  assert.equal(gapLines(markNumberGaps(withQuote(chinese, SRC_A, ['占比35%，5.42%，35,000 輛，6,500 元，50%，12 間。']), 'zh-TW')).length, 0);
+  PAGES = {};
+  const wrong = gapNote(['占比三成六[^1]。', '', '### 來源', '', `[^1]: [A](${SRC_A})`]);
+  assert.match(gapLines(markNumberGaps(withQuote(wrong, SRC_A, ['占比三成五。']), 'zh-TW')).join('\n'), /36/);
+});
+
+test('number check: a number held by the sentence quoted under another source it cites is not named', () => {
+  PAGES = {};
+  let note = gapNote(['占比由 79.4% 降到 57.3%[^1][^2]。', '', '### 來源', '', `[^1]: [A](${SRC_A})`, `[^2]: [B](${SRC_B})`]);
+  note = withQuote(note, SRC_A, ['占比降至 57.3%。'], '另一頁沒有這些數字 100');
+  // The page of B was not read here; its quoted sentence still holds 79.4.
+  note = quotes.setSourceQuotes(note, new Map([[SRC_B, ['2021 年占比 79.4%。']]]), 'zh-TW');
+  delete PAGES[SRC_B];
+  assert.equal(gapLines(markNumberGaps(note, 'zh-TW')).length, 0, gapLines(markNumberGaps(note, 'zh-TW')).join('\n'));
+});
+
+test('number check: English sentences with the footnote right after the full stop are separate sentences', () => {
+  PAGES = {};
+  let note = gapNote(['A costs 500 dollars.[^1] B costs 600 dollars.[^2] C costs 2.5 dollars."[^1]', '', '### Sources', '', `[^1]: [A](${SRC_A})`, `[^2]: [B](${SRC_B})`]);
+  PAGES[SRC_A] = 'It costs 600 dollars and 2.5 dollars.';
+  PAGES[SRC_B] = 'It costs 500 dollars.';
+  note = quotes.setSourceQuotes(note, new Map([[SRC_A, ['It costs 600 dollars and 2.5 dollars.']], [SRC_B, ['It costs 500 dollars.']]]), 'en');
+  const out = markNumberGaps(note, 'en');
+  const lines = out.split('\n').filter(line => /^ +(Check|核對)/.test(line));
+  // Pooled into one sentence, every number would be found in one of the two sources and nothing would be named.
+  assert.equal(lines.length, 2, lines.join('\n'));
+  assert.match(lines.join('\n'), /500/);
+  assert.match(lines.join('\n'), /600/);
+  assert.doesNotMatch(lines.join('\n'), /2\.5/);
+});
+
+test('number check: a source that lists two pages names the site on its lines', () => {
+  PAGES = {};
+  let note = gapNote(['甲 111 元[^1]。', '', '### 來源', '', `[^1]: [A](${SRC_A}) 與 [B](${SRC_B})`]);
+  note = withQuote(note, SRC_B, ['乙為 222 元，丙為 333 元。']);
+  note = withQuote(note, SRC_A, ['甲為 444 元，其餘不詳。']);
+  assert.ok(note.includes('原文（news.example.tw）：「乙為'), note);
+  assert.ok(note.includes('原文（rent.example.tw）：「甲為'));
+  const out = markNumberGaps(note, 'zh-TW');
+  assert.equal(gapLines(out).length, 2);
+  assert.ok(gapLines(out).every(line => /核對（(?:rent|news)\.example\.tw）/.test(line)));
+});
+
+test('number check: a long note as written by a real run keeps every source and line, and the check lines hide with the other marks', () => {
+  PAGES = {};
+  const body = [];
+  const defs = [];
+  let note;
+  for (let i = 1; i <= 12; i++) {
+    body.push(`- 第 ${i} 項：月租中位數約 ${1000 + i} 元，另有 ${i + 50}% 的店面空置[^${i}]。`);
+    defs.push(`[^${i}]: [來源 ${i}](https://s${i}.example.tw/page) ${'補充說明'.repeat(60)}`, `[^${i}b]: unused`);
+  }
+  note = [body.join('\n'), '', '### 來源', '', ...defs.filter((_, at) => at % 2 === 0)].join('\n');
+  for (let i = 1; i <= 12; i++) note = withQuote(note, `https://s${i}.example.tw/page`, [`月租中位數約 ${1000 + i} 元。`, `店面空置率不詳。`]);
+  const out = markNumberGaps(note, 'zh-TW');
+  assert.equal(gapLines(out).length, 12);
+  assert.equal(out.split('\n').filter(l => /^\[\^\d+\]:/.test(l)).length, 12);
+  for (const line of gapLines(out)) assert.ok(quotes.sourceQuoteMark(line));
+  assert.equal(quotes.splitSourceQuotes(out).text, quotes.splitSourceQuotes(note).text);
+  // The update puts the earlier sentences back in too and the check is worked out again.
+  const again = quotes.setSourceQuotes(out, new Map([['https://s1.example.tw/page', ['新的一句 99 元。']]]), 'zh-TW');
+  assert.equal(gapLines(again).length, 0, 'the check lines of an earlier run are not carried over');
+  assert.equal(gapLines(markNumberGaps(again, 'zh-TW')).length, 12);
+});
+
+// The cases below are the kinds of false and true alarms found in a real run (assets/leon/2026-12-20-source-quotes-live5/check-lines.txt).
+const gapBody = (...defs) => gapNote(['', '### 來源', '', ...defs]);
+const noteWith = (text, pages) => {
+  PAGES = {};
+  let note = gapNote([text, '', '### 來源', '', `[^1]: [A](${SRC_A})`, `[^2]: [B](${SRC_B})`]);
+  for (const [url, page] of Object.entries(pages)) {
+    PAGES[url] = page;
+    note = quotes.setSourceQuotes(note, new Map([[url, [page.split('\n')[0]]]]), 'zh-TW');
+  }
+  return note;
+};
+
+test('number check: a year, a date, a month, a quarter and a Republic year are no quantity (the page says 今年), and never shown as 2,026', () => {
+  const note = noteWith(
+    '2026 年上半年店面最高為每坪 9,798 元[^1]。(2026-08 更新) 租金為 109 年的兩倍，116年至119年間，6 月掛牌，2026 第 2 季[^1]。報導於 2026[^1]',
+    { [SRC_A]: '今年上半年北市店面最高為每坪 9,798 元。' }
+  );
+  const out = markNumberGaps(note, 'zh-TW');
+  assert.equal(gapLines(out).length, 0, gapLines(out).join('\n'));
+  assert.doesNotMatch(out, /2,026/);
+});
+
+test('number check: another way of writing the same number is found (八公尺, 十二, 九萬, 三成, 9.141 and 9.14)', () => {
+  const note = noteWith('巷寬 8 公尺，共 12 家，月租 9 萬元，空置 30%，成長 9.14%[^1]。', {
+    [SRC_A]: '巷寬約八公尺，共有十二家店，月租九萬元，空置約三成，成長 9.141%。'
+  });
+  assert.equal(gapLines(markNumberGaps(note, 'zh-TW')).length, 0, gapLines(markNumberGaps(note, 'zh-TW')).join('\n'));
+});
+
+test('number check: a number the quoted sentence lacks but the page has is not named; one the whole page lacks is', () => {
+  const note = noteWith('中山站 25 坪店面月租由 9 萬元調至 19 萬元，另有 5,555 元[^1]。', {
+    [SRC_A]: '多是採訪個案。\n房仲表示，25 坪店面月租由 9 萬元漲到 19 萬元。'
+  });
+  const out = markNumberGaps(note, 'zh-TW');
+  assert.equal(gapLines(out).length, 1);
+  assert.match(gapLines(out)[0], /核對：正文的 5,555 在這個來源的網頁上找不到/);
+  // The page has no number but the quoted one: the true gap is named.
+  const real = noteWith('25 坪店面月租由 9 萬元調至 19 萬元[^1]。', { [SRC_A]: '多是採訪個案，25 坪店面月租漲幅不小。' });
+  assert.match(gapLines(markNumberGaps(real, 'zh-TW'))[0], /正文的 90,000, 190,000 在這個來源的網頁上找不到/);
+});
+
+test('number check: a gap is named under the source next to the number; a number on any cited page is no gap', () => {
+  const pages = { [SRC_A]: '甲為 500 元。', [SRC_B]: '乙為 600 元。' };
+  let note = noteWith('甲為 500 元[^1]，乙為 777 元[^2]。', pages);
+  let out = markNumberGaps(note, 'zh-TW');
+  assert.equal(gapLines(out).length, 1, gapLines(out).join('\n'));
+  assert.ok(out.split('\n').findIndex(line => /^ +核對/.test(line)) > out.split('\n').findIndex(line => line.startsWith('[^2]:')), 'under the second source');
+  // 777 is on the first source's page: not a gap, though it stands next to the second.
+  note = noteWith('甲為 500 元[^1]，乙為 777 元[^2]。', { ...pages, [SRC_A]: '甲為 500 元，丙為 777 元。' });
+  assert.equal(gapLines(markNumberGaps(note, 'zh-TW')).length, 0);
+});
+
+test('number check: only the worked-out number of a sentence is left out, the others are still checked; a sum, a ratio and a percent of the sentence are worked out', () => {
+  let note = noteWith('合計 99 元，為推算值，另有 4,686 輛[^1]。', { [SRC_A]: '掛牌 4,691 輛。' });
+  let out = markNumberGaps(note, 'zh-TW');
+  assert.equal(gapLines(out).length, 1);
+  assert.match(gapLines(out)[0], /4,686/);
+  assert.doesNotMatch(gapLines(out)[0], /99/);
+  note = noteWith('月租 9 萬元漲到 19 萬元，漲幅約 111%，兩者相差 10 萬元[^1]。', { [SRC_A]: '月租 9 萬元漲到 19 萬元。' });
+  assert.equal(gapLines(markNumberGaps(note, 'zh-TW')).length, 0, gapLines(markNumberGaps(note, 'zh-TW')).join('\n'));
+});
+
+test('number check: a decimal is found only at its own precision, never in a whole number of the page', () => {
+  const gaps = (text, page) => gapLines(markNumberGaps(noteWith(text, { [SRC_A]: page }), 'zh-TW'));
+  // The page has 10 (the count of shops) nearby: 市占率 10.46% is not on it.
+  assert.equal(gaps('市占率為 10.46%[^1]。', '共 10 間，市占率 12%。').length, 1);
+  assert.match(gaps('市占率為 10.46%[^1]。', '共 10 間。')[0], /10\.46/);
+  // The page is more exact than the note: 9.141 is the note's 9.14; the note more exact than the page is not found.
+  assert.equal(gaps('年增 9.14%[^1]。', '年增 9.141%。').length, 0);
+  assert.equal(gaps('年增 9.141%[^1]。', '年增 9.14%。').length, 1);
+  // A whole number of the note may be the page's decimal rounded.
+  assert.equal(gaps('年增 9%[^1]。', '年增 9.141%。').length, 0);
+});
+
+test('number check: a rounded number is found by the unit and the precision the note writes', () => {
+  const gaps = (text, page) => gapLines(markNumberGaps(noteWith(text, { [SRC_A]: page }), 'zh-TW'));
+  assert.equal(gaps('掛牌約 16.8 萬輛[^1]。', '累計全年掛牌量達 168,496 輛。').length, 0);
+  assert.equal(gaps('日均 145.5 萬人次[^1]。', '日均 1,455,124 人次。').length, 0);
+  assert.equal(gaps('月租 2,500–3,200 元[^1]。', '月租 2,529 至 3,193 元。').length, 0);
+  assert.equal(gaps('約 3 億人次[^1]。', '合計 2.6 億人次。').length, 0);
+  // Not rounded to what the note writes: still named.
+  assert.equal(gaps('掛牌約 17.8 萬輛[^1]。', '累計全年掛牌量達 168,496 輛。').length, 1);
+  assert.equal(gaps('月租 2,700 元[^1]。', '月租 2,529 元。').length, 1);
+  assert.equal(gaps('月租 9 萬元漲到 19 萬元[^1]。', '月租 9 萬元。').length, 1);
+});
+
+test('number check: a number on the page of another source the sentence cites is no gap', () => {
+  const note = noteWith('甲 500 元[^1]，乙 13,195 輛[^2]。', { [SRC_A]: '甲為 500 元。', [SRC_B]: '乙共 13,195 輛。' });
+  assert.equal(gapLines(markNumberGaps(note, 'zh-TW')).length, 0);
+});
+
+test('number check: a source whose page was not read is not checked, and up to ten numbers are named', () => {
+  const note = noteWith('數字 111 與 222[^1]。', { [SRC_A]: '沒有數字。' });
+  assert.equal(markGaps(note, 'zh-TW', () => undefined), note);
+  const many = noteWith(`${Array.from({ length: 8 }, (_, i) => 1001 + i * 7).join('、')}[^1]。`, { [SRC_A]: '沒有數字。' });
+  assert.doesNotMatch(gapLines(markNumberGaps(many, 'zh-TW')).join(''), /…/);
+});
+
+test('a page listed twice says where its sentences are; an earlier quote line without the site gets it', () => {
+  PAGES = {};
+  let note = gapNote(['甲[^1]，乙[^2]。', '', '### 來源', '', `[^1]: [A](${SRC_A})`, `[^2]: [A 的另一筆](${SRC_A})`]);
+  note = quotes.setSourceQuotes(note, new Map([[SRC_A, ['甲為 500 元。']]]), 'zh-TW');
+  const lines = note.split('\n');
+  assert.match(lines[lines.findIndex(line => line.startsWith('[^2]:')) + 1], /^ +原文：和「A」是同一個網頁/);
+  assert.doesNotMatch(lines[lines.findIndex(line => line.startsWith('[^2]:')) + 1], /\[1\]/, 'no footnote number: the reading view numbers them again');
+  assert.equal([...quotes.splitSourceQuotes(note).quotes.values()].flat().length, 1, 'the pointer line is not a page sentence');
+  assert.equal(quotes.setSourceQuotes(note, new Map([[SRC_A, ['甲為 500 元。']]]), 'zh-TW'), note, 'again: nothing changes');
+  // The same source then lists two pages: the earlier line (no site) is written again with it.
+  let two = gapNote(['甲[^1]。', '', '### 來源', '', `[^1]: [A](${SRC_A})`]);
+  two = quotes.setSourceQuotes(two, new Map([[SRC_A, ['甲為 500 元。']]]), 'zh-TW');
+  two = two.replace(`[^1]: [A](${SRC_A})`, `[^1]: [A](${SRC_A}) 與 [B](${SRC_B})`);
+  const updated = quotes.setSourceQuotes(two, new Map([[SRC_A, ['乙為 600 元。']]]), 'zh-TW');
+  assert.ok(updated.includes('原文（rent.example.tw）：「乙為 600 元。」'), updated);
+  assert.ok(updated.includes('原文（rent.example.tw）：「甲為 500 元。」'), updated);
+  assert.equal(updated.split('\n').filter(line => /^ +原文：「/.test(line)).length, 0);
+});
+
+test('number check: switched off, so the research run writes no 核對 line and an old one is dropped on the next write', () => {
+  const check = load('core/source-number-check.ts');
+  assert.equal(check.NUMBER_CHECK_ENABLED, false);
+  const proof = require('fs').readFileSync(require('path').join(__dirname, '..', 'experiences/visual-map/research-proof.ts'), 'utf8');
+  assert.match(proof, /everyPage && NUMBER_CHECK_ENABLED\s*\?\s*markNumberGaps\(/);
+  PAGES = {};
+  let note = gapNote(['價格 8,000 元[^1]。', '', '### 來源', '', `[^1]: [A](${SRC_A})`]);
+  note = withQuote(note, SRC_A, ['價格為 500 元。']);
+  const flagged = markNumberGaps(note, 'zh-TW');
+  assert.equal(gapLines(flagged).length, 1, 'the checker itself still works when called directly');
+  const rewritten = quotes.setSourceQuotes(flagged, new Map([[SRC_A, ['價格為 500 元。']]]), 'zh-TW');
+  assert.equal(gapLines(rewritten).length, 0, rewritten);
 });

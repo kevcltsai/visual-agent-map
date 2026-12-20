@@ -35,6 +35,7 @@ import {
   setSourceQuotes,
   type QuoteMissing
 } from "../../core/source-quotes";
+import { markNumberGaps, NUMBER_CHECK_ENABLED } from "../../core/source-number-check";
 import { sourceQuotesWanted } from "../../core/steps/task/prompt-policy";
 import { webUrlKey } from "../../core/web-sources";
 import { stopWindow, proofReason, type GuardedNoteStore, type ResearchGuard } from "./research-guard";
@@ -370,7 +371,11 @@ export class ResearchProof {
         : new Map<string, QuoteMissing>();
       // The quotes go with the fix in one write; without a fix they are a write of their own (one undo step either way).
       let detail = applied?.detail ?? saved.detail;
-      const quoted = setSourceQuotes(detail, fresh, input.language, missing);
+      // (Switched off, see NUMBER_CHECK_ENABLED.) The numbers of the note's sentences that stand in none of the page sentences of the sources they cite are named under those sources.
+      const quoted =
+        everyPage && NUMBER_CHECK_ENABLED
+          ? markNumberGaps(setSourceQuotes(detail, fresh, input.language, missing), input.language, pageOf)
+          : setSourceQuotes(detail, fresh, input.language, missing);
       if (quoted !== detail && (!record || chartPreserves(record, quoted))) detail = quoted;
       if (!applied && detail === saved.detail) return outcome;
       // A run that held private documents: a fix may not bring back a picture or tag the writing guard wrote as text (removing the

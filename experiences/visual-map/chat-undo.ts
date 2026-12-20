@@ -3,7 +3,7 @@ import { withVerifiedNoteHistory, type TransactionEntry } from "./map-transactio
 import { type ChatRun } from "./chat-action-writer";
 import { t } from "../../i18n";
 import { errorMessage } from "../../core/error-message";
-import { type App, type Editor, Notice, TFile } from "obsidian";
+import { type App, type Editor, Notice, TFile, parseYaml } from "obsidian";
 import { MapChatPanel, type MapChatOrigin } from "./map-chat";
 import { MapChatTurnRecord } from "./map-chat-turn-record";
 import { type MapChatImageMode } from "../../core/map-chat-plan";
@@ -12,6 +12,32 @@ import type { MapSession } from "./session/map-session";
 import type { ChatTurnState } from "./chat-turn-state";
 import type { ChatPicture } from "./chat-picture";
 import type { ChatRequest } from "./chat-request";
+
+/**
+ * Frontmatter keys that only stamp when a note was last written. Any write sets `updated` anew, the undo of a later step too
+ * (an undone research leaves the note as it was, with a new time), so they are not something the user changed.
+ */
+const WRITE_TIMES = ["updated", "research-retrieved-at"];
+/**
+ * A card note as the reply's undo compares it: its frontmatter as data, without the write times and in no particular key
+ * order (a rewrite of the frontmatter may order its keys anew), and its body exactly. A word typed by hand still differs.
+ */
+function comparableNoteText(text: string): string {
+  const head = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
+  if (!head) return text;
+  let data: unknown;
+  try {
+    data = parseYaml(head[1]);
+  } catch {
+    return text;
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) return text;
+  const fields = data as Record<string, unknown>;
+  const keys = Object.keys(fields)
+    .filter(key => !WRITE_TIMES.includes(key))
+    .sort();
+  return JSON.stringify([keys.map(key => [key, fields[key]]), text.slice(head[0].length)]);
+}
 
 /** What undoing a chat reply needs from the map view. */
 export interface ChatUndoHost {
@@ -116,7 +142,8 @@ export class ChatUndo {
   }
   /**
    * What a reply's undo step checks before it touches anything: the structure of Map.md (positions and viewport are layout,
-   * as in every map transaction), the whole text of every note the reply wrote, and of every Markdown file it edited or created.
+   * as in every map transaction), every note the reply wrote (see {@link comparableNoteText}: the write times of a later step that
+   * was undone do not count), and the whole text of every Markdown file it edited or created.
    */
   private async chatReplyFingerprint(
     mapPath: string,
@@ -131,7 +158,7 @@ export class ChatUndo {
       if (noteIds.has(node.id)) {
         const file = this.app.vault.getAbstractFileByPath(node.path);
         const text = file instanceof TFile ? await this.app.vault.read(file) : null;
-        notes.push([node.id, text]);
+        notes.push([node.id, text === null ? null : comparableNoteText(text)]);
         if (file instanceof TFile && text !== null) snapshots?.set(file, text);
       }
     const texts: [string, string | null][] = [];
@@ -140,7 +167,7 @@ export class ChatUndo {
     for (const path of parked) {
       const file = this.app.vault.getAbstractFileByPath(path);
       const text = await this.chatFileText(path);
-      texts.push([path, text]);
+      texts.push([path, text === null ? null : comparableNoteText(text)]);
       if (file instanceof TFile && text !== null) snapshots?.set(file, text);
     }
     return JSON.stringify({

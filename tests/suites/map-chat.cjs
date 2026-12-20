@@ -6482,6 +6482,28 @@ for (const [what, change, ...rest] of [
     assert.equal(JSON.stringify([...h.contents.entries()].sort()), files);
     assert.equal(h.view.history.undoEntry, entry, 'the step stays where it was');
   });
+integrationTest('chat 04 (B2): after an expand and a research of the reply\'s cards are undone, Undo takes the reply back (a later step\'s undo stamps a new `updated` and may reorder the frontmatter)', async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate();
+  const before = JSON.stringify((await h.saved()).map(n => n.id).sort());
+  await apply(h, [{ kind: 'add_child', parentId: h.ids.b, title: 'Dreams', summary: 'What we dream' }, { kind: 'add_child', parentId: h.ids.b, title: 'Naps', summary: 'Short sleep' }]);
+  const [dreams, naps] = h.view.map.nodes.filter(n => !Object.values(h.ids).includes(n.id));
+  // An expand of one card the reply made: its own step, which writes the card's note (its child list).
+  await withTimeout(h.view.outlineAi.quickOutline(dreams).create(outlineApi.parseOutline('# Dreams\n## Lucid\n## Nightmares').nodes));
+  // A research of the other: a note write of the research fields, its own step.
+  const old = await h.repo.readNote(naps.path);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  await h.repo.updateNote(naps.path, { summary: 'Researched', autoPreview: 'Longer preview', detail: 'Found', aiDetail: 'rewrite', visualReferences: '', newFindings: '', status: 'completed', researchMode: 'local', researchOverview: false, researchRetrievedAt: new Date().toISOString() }, { newVisualReferences: true });
+  h.view.noteRecord.recordNoteWrite(naps.path, old, await h.repo.readNote(naps.path), 'Research', true);
+  assert.equal(h.view.history.past.length, 3);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  await h.view.historyTravel.travel(false);
+  await h.view.historyTravel.travel(false);
+  assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
+  await h.view.historyTravel.travel(false);
+  assert.equal(JSON.stringify((await h.saved()).map(n => n.id).sort()), before, 'the reply\'s cards are taken back');
+  assert.equal(h.view.history.canUndo, false);
+  assert.equal(h.view.history.redoEntry.label, 'AI chat reply');
+});
 integrationTest('chat 04: a reply that starts AI work keeps its writes undoable, says only the AI work is not undone, and its undo leaves the AI work alone', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const started = [];
   h.view.multiResearch.startMultiResearch = async request => { started.push(request); };

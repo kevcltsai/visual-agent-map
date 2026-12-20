@@ -4963,6 +4963,17 @@ integrationTest('B17 narrow header: under 480px the pane gets is-header-narrow a
   width = 0; fx.view.onResize(); assert.equal(fx.header.hasClass('is-header-narrow'), true, 'a hidden pane (width 0) keeps its state');
   width = 520; fx.view.onResize(); assert.equal(fx.header.hasClass('is-header-narrow'), false);
 });
+test('screen defects: the integration bar has its own bar look, and an overview title stays under the Stop button', () => {
+  const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
+  const bar = css.match(/\n\.vam-integration-progress \{([^}]*)\}/);
+  assert.ok(bar, 'a base rule for the integration bar');
+  for (const part of [/display: flex;/, /padding: 8px 14px;/, /border-left: 4px solid var\(--interactive-accent\);/, /background: var\(--background-secondary\);/]) assert.match(bar[1], part);
+  const title = css.match(/\.vam-node\.has-run-stop > \.vam-card-title \{([^}]*)\}/);
+  assert.ok(title, 'a card showing Stop moves its overview title down');
+  assert.match(title[1], /top: calc\(\(var\(--vam-card-padding\) \+ 28px\)/); assert.match(title[1], /-webkit-line-clamp: 1;/);
+  const view = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
+  assert.doesNotMatch(view, /task\.state === "directions"\s*\? t\("ui\.choose_synthesis_direction"\)/, 'the bar text must not repeat its own button label');
+});
 test('B17 styles: the narrow header hides all but title, undo and ⋯; the chat edge is 28px; a narrow status bar keeps one line and its Stop', () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   assert.match(css, /\.vam-view\.is-header-narrow \.vam-header-wide[^{]*\{ display: none; \}/);

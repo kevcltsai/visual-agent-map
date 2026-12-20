@@ -211,5 +211,7 @@ export class CardRunFace {
         this.uiParts.button(tools, t("ui.discard_synthesis"), () => this.discardSynthesis(node));
       }
     }
+    // The overview title makes room under a Stop button: the card says whether it shows one.
+    header.parentElement?.toggleClass("has-run-stop", !!header.querySelector(".vam-node-stop"));
   }
 }

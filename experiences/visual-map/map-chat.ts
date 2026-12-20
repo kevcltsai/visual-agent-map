@@ -49,7 +49,7 @@ import {
   chatNoteTexts
 } from "./map-chat-types";
 import { ChatReplyBasis } from "./chat-reply-basis";
-import { ChatImages } from "./chat-images";
+import { ChatImages, NextStep } from "./chat-images";
 import { ChatPlanCard } from "./chat-plan-card";
 import { ChatImpact } from "./chat-impact";
 import { ChatSettingsMenu } from "./chat-settings-menu";
@@ -535,7 +535,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       retireChoices: picked => this.retireChoices(picked)
     });
   }
-
+  readonly nextStep = new NextStep(this, m => this.host.sendUpgrade?.(m));
   constructor(private readonly host: MapChatHost) {
     this.runSettings = new MapChatRunSettings({
       host,
@@ -2134,16 +2134,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     last.upgrades = upgrades;
     this.offerUpgrades(last, heldResearch);
     this.renderLog();
-  }
-  /** One next-step button under the last answer, no heading; a click sends `message` as the user's own words (like an upgrade offer). */
-  offerNextStep(message: string): void {
-    const host = this.host;
-    if (!host.sendUpgrade) return;
-    this.showChoices({
-      prompt: "",
-      options: [{ label: message, pick: () => host.sendUpgrade?.(message) }],
-      picked: false
-    });
   }
   /** Turns the waiting upgrade offers of `message` into buttons; a click sends that offer's message. Nothing runs before the click. */
   private offerUpgrades(message: MapChatMessage, heldResearch = false): void {

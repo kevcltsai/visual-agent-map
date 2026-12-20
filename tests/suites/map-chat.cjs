@@ -12332,8 +12332,8 @@ integrationTest('grow each: no offer after a root card, after several cards, aft
   h.view.map.nodes = real;
   assert.ok(h.view.chatExpander.expandEachOffer(h.node('a')), 'within the limit');
   // An offer stands only until the next message: a typed message clears it, so the sentence later goes to the model as written.
-  h.view.chatTurn.expandEachOffer = { message: 'Grow each branch of "Body" one more level', parentId: h.ids.a };
+  chat.nextStep.offer('Grow each branch of "Body" one more level', h.ids.a);
   chainReplies(h, say('Just a question.', [], '', false));
   h.type('what is this?'); await h.view.chatControl.sendMapChat(); await settled(h);
-  assert.equal(h.view.chatTurn.expandEachOffer, null);
+  assert.equal(chat.nextStep.take('Grow each branch of "Body" one more level'), null, 'a message ends the offer');
 });

@@ -40,7 +40,6 @@ export interface ChatExpanderHost {
   chat(): MapChatPanel | null;
   closed(): boolean;
   render(): void;
-  updateHistoryButtons(): void;
 }
 
 /** "Grow each branch of X one more level" is offered only for this many branch ends or fewer (no number is shown). */
@@ -266,7 +265,8 @@ export class ChatExpander {
       session.history.mark().epoch === historyMark.epoch
     ) {
       session.history.pushSolo(entry);
-      this.host.updateHistoryButtons();
+      // The toolbar's undo and redo buttons are repainted with it.
+      this.host.render();
     }
     return {
       targets: targets.length,
@@ -479,10 +479,7 @@ export class ChatExpander {
           expandChat.transcript().length === expandTurns
         ) {
           const offer = this.expandEachOffer(parent);
-          if (offer) {
-            this.chatTurn.expandEachOffer = { message: offer.label, parentId: offer.parentId };
-            expandChat.offerNextStep(offer.label);
-          }
+          if (offer) expandChat.nextStep.offer(offer.label, offer.parentId);
         }
         return outcome;
       });

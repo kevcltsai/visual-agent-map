@@ -4330,11 +4330,6 @@ export class VisualAgentMapView extends ItemView {
       rollupRewrites: (run, actions) => this.chatRollup.rewrites(run, actions),
       briefFallback: request => this.chatTurn.chatBriefFallback.get(request.context) ?? "",
       briefAnyCard: request => this.chatTurn.chatBriefMayApply.has(request.context),
-      takeExpandEachOffer: message => {
-        const offer = this.chatTurn.expandEachOffer;
-        this.chatTurn.expandEachOffer = null;
-        return offer && offer.message === message.trim() ? { parentId: offer.parentId } : null;
-      },
       beginRecord: (turn, request, origin) => this.chatLog.begin(this.chat!, turn, request, origin),
       endRecord: (status, fields) => this.chatLog.end(status, fields),
       markLogged: answer => this.chatLog.session.markLogged(answer),
@@ -5184,8 +5179,7 @@ export class VisualAgentMapView extends ItemView {
       chatHighlight: () => this.chatHighlight,
       chat: () => this.chat,
       closed: () => this.closed,
-      render: () => this.render(),
-      updateHistoryButtons: () => this.historyTravel.updateHistoryButtons()
+      render: () => this.render()
     }));
   }
   private chatCombineState?: ChatCombine;

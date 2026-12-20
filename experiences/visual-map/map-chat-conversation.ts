@@ -58,6 +58,7 @@ export type ChatTurnPanel = ChatPlanPanel &
   Pick<
     MapChatPanel,
     | "draft"
+    | "nextStep"
     | "transcript"
     | "clearDraft"
     | "attachments"
@@ -198,8 +199,6 @@ export interface MapChatConversationPorts {
   briefFallback?(request: MapChatRequest): string;
   /** True when the typed message may become the brief of any such card (the first message on an empty map); else only a card the reply links with derives_from. */
   briefAnyCard?(request: MapChatRequest): boolean;
-  /** The "Grow each branch of X one more level" button the last reply offered, when `message` is its sentence; the offer ends either way. */
-  takeExpandEachOffer?(message: string): { parentId: string } | null;
   replyEntry(): TransactionEntry | undefined;
   markTurn(
     origin: MapChatOrigin,
@@ -723,7 +722,7 @@ export class MapChatConversation {
     const autoOrigin = again?.chain;
     if (!autoOrigin && !retryOf) this.ports.chain().interruptChain(this.ports.chain().current, "user_took_over");
     // The button's sentence sent while its offer stands: the program decides what runs, not the model (its words are kept).
-    const eachOffer = !autoOrigin && !retryOf ? (this.ports.takeExpandEachOffer?.(message) ?? null) : null;
+    const eachOffer = !autoOrigin && !retryOf ? chat.nextStep.take(message) : null;
     // The turn has its own copy: follow-ups that go in are added to it, and a copy keeps the earlier turn's retry as it was.
     const imageId = this.ports.imageId();
     const origin: MapChatOrigin = again

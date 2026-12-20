@@ -61,8 +61,6 @@ export class ChatTurnState {
   chatFound = new WeakMap<object, { cards: CorpusCard[]; cut: boolean; byWords: boolean }>();
   /** The cards the AI picked last: an action with no cards named works on these, not on what the user clicked meanwhile. */
   aiTargets: string[] | null = null;
-  /** The "Grow each branch of X one more level" button under the last reply: sending its sentence runs it (see ChatExpander.expandEach). */
-  expandEachOffer: { message: string; parentId: string } | null = null;
   constructor(private readonly host: ChatTurnStateHost) {}
   private get chatLog(): ChatRecords {
     return this.host.chatLog();

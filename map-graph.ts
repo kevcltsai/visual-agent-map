@@ -20,9 +20,11 @@ export interface MapNode {
   afterTextId?: string;
   /**
    * The kind of the tree this card is the root of: "analysis" marks a Bottom-up analysis tree, read only on a root (a
-   * child inherits its root's kind through `treeKindOf`). Absent, or any other value, is a Top-down mind map.
+   * child inherits its root's kind through `treeKindOf`). "book" marks a book tree: it lays out top-down like a knowledge
+   * tree (so `treeKindOf` still says "topdown") and only gets its own area and name (`isBookRoot`). Absent, or any other
+   * value, is a Top-down mind map.
    */
-  treeKind?: "analysis";
+  treeKind?: "analysis" | "book";
   aimKind?: AimNodeKind;
   aimQuestion?: {
     requestId: string;
@@ -46,6 +48,10 @@ export function treeKindOf(nodes: readonly MapNode[], id: string): "analysis" | 
     node = byId.get(node.parentId);
   }
   return node && !node.parentId && node.treeKind === "analysis" ? "analysis" : "topdown";
+}
+/** True for the root of a book tree (a root card marked `treeKind: "book"`). */
+export function isBookRoot(node: Pick<MapNode, "parentId" | "treeKind"> | undefined): boolean {
+  return !!node && !node.parentId && node.treeKind === "book";
 }
 /** Every card of every analysis tree: "root" for the marked conclusion, "member" for the cards below it. One pass for a whole paint. */
 export function analysisRoles(nodes: readonly MapNode[]): Map<string, "root" | "member"> {

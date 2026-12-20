@@ -38,6 +38,7 @@ import { focusIsLost } from "./map-focus";
 import type { CorpusCard } from "./cross-map-corpus";
 import { MapSearchControl } from "./map-search-control";
 import { MapClipboard } from "./map-clipboard";
+import { BookTreeBuild } from "./book-tree-build";
 import { AnalysisTreeBuild } from "./analysis-tree-build";
 import { ChatPicture } from "./chat-picture";
 import { ChatRecords } from "./chat-records";
@@ -1992,6 +1993,31 @@ export class VisualAgentMapView extends ItemView {
     return stylePickerFor(this.app, this.plugin);
   }
   private analysisTreeState?: AnalysisTreeBuild;
+  private bookTreeState: BookTreeBuild | null = null;
+  private get bookTree(): BookTreeBuild {
+    return (this.bookTreeState ??= new BookTreeBuild({
+      plugin: () => this.plugin,
+      map: () => this.map,
+      path: () => this.path,
+      notes: () => this.notes,
+      selection: () => this.selection,
+      writeNewBranches: (before, create, placeTree) =>
+        this.crossMapPaste.writeNewBranches(
+          before,
+          null,
+          (copies, _pairs, relations) => create(copies, relations),
+          undefined,
+          placeTree
+        ),
+      cardHeightOf: () => this.mapLayout.cardHeightOf,
+      render: () => this.render(),
+      focusNode: node => this.mapCamera.focusNode(node, false)
+    }));
+  }
+  /** The command "Make a book tree from the selected topic". */
+  makeBookTree(): void {
+    void this.bookTree.make();
+  }
   private get analysisTree(): AnalysisTreeBuild {
     return (this.analysisTreeState ??= new AnalysisTreeBuild({
       app: () => this.app,

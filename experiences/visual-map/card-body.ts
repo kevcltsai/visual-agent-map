@@ -97,10 +97,20 @@ export class CardBody {
     if (!node.parentId && this.researchAll.zonesAllowed() && !this.mapLayout.rootsOf().has(node.id)) {
       const hasChildren = (this.cardPaintPass.paintChildren?.get(node.id)?.length ?? 0) > 0;
       const named = this.cardMarks.cardName(card);
-      if (named && (analysisRole || hasChildren))
+      if (named && (analysisRole || node.treeKind === "book" || hasChildren))
         this.cardMarks.labelCard(
           card,
-          t("ui.topic_card_label_0_1", named, t(analysisRole ? "ui.tree_kind_analysis" : "ui.tree_kind_topdown"))
+          t(
+            "ui.topic_card_label_0_1",
+            named,
+            t(
+              analysisRole
+                ? "ui.tree_kind_analysis"
+                : node.treeKind === "book"
+                  ? "ui.tree_kind_book"
+                  : "ui.tree_kind_topdown"
+            )
+          )
         );
     }
   }

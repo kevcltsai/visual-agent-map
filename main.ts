@@ -1325,6 +1325,9 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.addLocalizedCommand("build-analysis-tree", "ui.command_build_analysis_tree", () =>
       this.onCurrentMap(view => view.openAnalysisBuild())
     );
+    this.addLocalizedCommand("build-book-tree", "ui.command_build_book_tree", () =>
+      this.onCurrentMap(view => view.makeBookTree())
+    );
     this.addLocalizedCommand("import-outline-exchange", "ui.command_import_exchange", () =>
       this.onCurrentMap(view => chooseAndImportExchange(view.outlineImport))
     );

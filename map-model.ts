@@ -22,6 +22,7 @@ import {
   branchSize,
   childIndex,
   descendants,
+  isBookRoot,
   parentIdsForNode,
   treeKindOf,
   visibleNodes,
@@ -34,6 +35,7 @@ export {
   branchSize,
   childIndex,
   descendants,
+  isBookRoot,
   parentIdsForNode,
   treeKindOf,
   visibleNodes

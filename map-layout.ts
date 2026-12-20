@@ -351,7 +351,7 @@ function treeZoneRoom(nodes: MapNode[], roots: MapNode[], direction: string): Ma
   let shift = 0;
   let above = false;
   roots.forEach((root, index) => {
-    const zone = kids.has(root.id) || root.treeKind === "analysis";
+    const zone = kids.has(root.id) || root.treeKind === "analysis" || root.treeKind === "book";
     if (index) shift += (above ? TREE_ZONE_PAD : 0) + (zone ? TREE_ZONE_PAD + TREE_LABEL_ROOM : 0);
     above = zone;
     const tree = [root.id];
@@ -700,8 +700,8 @@ export function arrangeNewTree(
   const { direction, column: COLUMN, gap: LAYOUT_GAP } = resolveLayout(layout);
   const root = nodes.find(node => node.id === rootId);
   if (!root || !newIds.has(rootId)) return nodes;
-  // An analysis tree carries a kind label above its root; the space between trees is shorter than that label.
-  const gap = LAYOUT_GAP + (root.treeKind === "analysis" ? TREE_LABEL_ROOM : 0);
+  // An analysis tree and a book tree carry a kind label above its root; the space between trees is shorter than that label.
+  const gap = LAYOUT_GAP + (root.treeKind === "analysis" || root.treeKind === "book" ? TREE_LABEL_ROOM : 0);
   const fixed = nodes.filter(node => !newIds.has(node.id));
   const fixedRoots = fixed.filter(node => !node.parentId);
   if (isVertical(direction)) {

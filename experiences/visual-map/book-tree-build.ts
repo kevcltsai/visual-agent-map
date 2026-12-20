@@ -1,0 +1,110 @@
+import { Notice } from "obsidian";
+import { t } from "../../i18n";
+import { clone, type MapDocument, type MapNode, type TopicRelation } from "../../map-model";
+import { layoutOf, type HeightOf } from "../../map-layout";
+import { allowsBranchLayout } from "../../layouts/compose";
+import { isManagedMapPath, type Note } from "../../repository";
+import { addAnalysisTree } from "../../core/analysis-commit-here";
+import { bookTreeNodes, bookTreeRelations, planBookTree } from "../../core/book-tree";
+import type VisualAgentMapPlugin from "../../main";
+import type { TopicSelection } from "./topic-selection";
+
+/** What making a book tree needs from the map view. */
+export interface BookTreeHost {
+  plugin(): VisualAgentMapPlugin;
+  map(): MapDocument | null;
+  path(): string;
+  notes(): Map<string, Note>;
+  selection(): TopicSelection;
+  /** Writes the new notes and the map edit (cards, links) as one transaction and one history step. */
+  writeNewBranches(
+    before: MapDocument,
+    create: (copies: MapNode[], relations: TopicRelation[]) => Promise<void>,
+    placeTree: (nodes: MapNode[], copies: MapNode[], map: MapDocument) => MapNode[]
+  ): Promise<MapNode[]>;
+  cardHeightOf(): HeightOf;
+  render(): void;
+  focusNode(node: MapNode): void;
+}
+
+/**
+ * "Make a book tree": from the selected topic, a third kind of tree grows on the same map. The book is a new root with one chapter
+ * for each branch under the topic, and each of them points back with a "derived from" link. The research tree is not changed, and no
+ * text is copied (the chapters are empty cards; writing them is a later step).
+ */
+export class BookTreeBuild {
+  constructor(private readonly host: BookTreeHost) {}
+
+  /** A book tree needs a managed, ordinary map whose direction lets one tree stand on its own (the same rule as a new issue tree). */
+  available(): boolean {
+    const map = this.host.map();
+    if (!map || !isManagedMapPath(this.host.plugin().settings, this.host.path())) return false;
+    if (map.aim) return false;
+    return allowsBranchLayout(layoutOf(map).direction);
+  }
+
+  async make(): Promise<void> {
+    const map = this.host.map();
+    if (!map || !this.available()) {
+      new Notice(t("ui.book_tree_unavailable"));
+      return;
+    }
+    const selected = this.host.selection().state.selected;
+    const titleOf = (id: string): string => this.host.notes().get(id)?.title || "";
+    const plan = selected
+      ? planBookTree(
+          map.nodes,
+          selected,
+          titleOf,
+          title => t("ui.book_tree_root_0", title),
+          () => crypto.randomUUID()
+        )
+      : null;
+    if (!plan) {
+      new Notice(t("ui.book_tree_need_topic"));
+      return;
+    }
+    let made: MapNode | undefined;
+    try {
+      await this.host.plugin().mutate(async () => {
+        const current = this.host.map();
+        if (!current) throw new Error("no map");
+        const before = clone(current);
+        const { model } = this.host.plugin().currentModelChoice();
+        const tops = await this.host.writeNewBranches(
+          before,
+          async (copies, relations) => {
+            const cards = [plan.root, ...plan.chapters];
+            const notes: MapNode[] = [];
+            for (const card of cards)
+              notes.push(
+                await this.host.plugin().repo.createNote(card.title, model, before, this.host.path(), "workspace", {
+                  nodeId: card.id
+                })
+              );
+            copies.push(...bookTreeNodes(plan, notes));
+            relations.push(...bookTreeRelations(plan));
+          },
+          (nodes, copies, now) =>
+            addAnalysisTree(
+              nodes.filter(node => !copies.some(copy => copy.id === node.id)),
+              copies,
+              this.host.cardHeightOf(),
+              layoutOf(now)
+            )
+        );
+        made = tops[0];
+      });
+    } catch {
+      new Notice(t("ui.book_tree_failed"));
+      return;
+    }
+    if (!made) return;
+    new Notice(t("ui.book_tree_made_0", String(plan.chapters.length)));
+    const root = this.host.map()?.nodes.find(node => node.id === made?.id);
+    if (!root) return;
+    this.host.selection().setSelected(root.id);
+    this.host.render();
+    this.host.focusNode(root);
+  }
+}

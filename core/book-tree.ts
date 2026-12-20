@@ -1,0 +1,54 @@
+import type { MapNode } from "../map-graph";
+import type { TopicRelation } from "../map-model";
+
+/**
+ * A book tree made from a research topic: a new root (the book) and one chapter for each branch right under the topic. Nothing of
+ * the research is copied; the book points back instead, with the existing "derived from" link (`from` is the book card, `to` the
+ * research card). The research tree is only read. Pure.
+ */
+
+/** The most chapters a first draft of the tree starts with; more branches are left for the book's own planning. */
+export const BOOK_TREE_MAX_CHAPTERS = 40;
+
+export interface BookTreeCard {
+  id: string;
+  title: string;
+  /** The research card this one is derived from. */
+  sourceId: string;
+}
+
+export interface BookTreePlan {
+  root: BookTreeCard;
+  chapters: BookTreeCard[];
+}
+
+/** The plan for the topic `sourceId`, or null when it is not on the map or has no branch under it. */
+export function planBookTree(
+  nodes: readonly MapNode[],
+  sourceId: string,
+  titleOf: (id: string) => string,
+  rootTitle: (sourceTitle: string) => string,
+  newId: () => string
+): BookTreePlan | null {
+  const source = nodes.find(node => node.id === sourceId);
+  if (!source) return null;
+  const branches = nodes.filter(node => node.parentId === sourceId).slice(0, BOOK_TREE_MAX_CHAPTERS);
+  if (!branches.length) return null;
+  return {
+    root: { id: newId(), title: rootTitle(titleOf(sourceId)), sourceId },
+    chapters: branches.map(branch => ({ id: newId(), title: titleOf(branch.id), sourceId: branch.id }))
+  };
+}
+
+/** The cards of the book tree, in note order (root first): the root carries the mark, every chapter hangs on the root. */
+export function bookTreeNodes(plan: BookTreePlan, notes: readonly MapNode[]): MapNode[] {
+  return [plan.root, ...plan.chapters].map((card, index) => {
+    const node = { ...notes[index], id: card.id, parentId: index === 0 ? null : plan.root.id };
+    return index === 0 ? { ...node, treeKind: "book" as const } : node;
+  });
+}
+
+/** The links from the book back to the research: the book to the topic, each chapter to its branch. */
+export function bookTreeRelations(plan: BookTreePlan): TopicRelation[] {
+  return [plan.root, ...plan.chapters].map(card => ({ kind: "derives_from", from: card.id, to: card.sourceId }));
+}

@@ -1254,7 +1254,7 @@ export const en = {
   "ui.card_settings_locked": "Locked, AI won't change it",
   "ui.card_settings_unlock": "Unlock",
   "ui.card_open_question_0": "To check: {0}",
-  "ui.card_open_question_hint": 'Open the card to read the note, or ask in chat: "look into this".',
+  "ui.card_open_question_hint": "Open the card to read the note, or ask in chat: “look into this”.",
   "ui.topic_chat_sources_note": "Sources: this card's note",
   "ui.topic_chat_sources_note_map_one": "Sources: this card's note + 1 data source",
   "ui.topic_chat_sources_note_map_0": "Sources: this card's note + {0} data sources",

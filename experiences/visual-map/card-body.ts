@@ -166,7 +166,7 @@ export class CardBody {
     if (open.length) {
       const more = open.length > 1 ? ` +${open.length - 1}` : "";
       card.createEl("p", {
-        cls: "vam-card-open-question",
+        cls: "vam-open-question-line",
         text: `${t("ui.card_open_question_0", open[0])}${more}`,
         attr: { title: `${open.join("\n")}\n\n${t("ui.card_open_question_hint")}` }
       });

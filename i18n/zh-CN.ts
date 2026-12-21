@@ -1176,7 +1176,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.card_settings_locked": "已锁定，AI 不会改",
   "ui.card_settings_unlock": "解锁",
   "ui.card_open_question_0": "待确认：{0}",
-  "ui.card_open_question_hint": "点开卡片读笔记，或在聊天说「帮我查这件」。",
+  "ui.card_open_question_hint": "点开卡片读笔记，或在聊天说“帮我查这件”。",
   "ui.topic_chat_sources_note": "来源：本卡笔记",
   "ui.topic_chat_sources_note_map_one": "来源：本卡笔记＋1 份数据源",
   "ui.topic_chat_sources_note_map_0": "来源：本卡笔记＋{0} 份数据源",

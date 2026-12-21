@@ -634,3 +634,24 @@ test('M2: createNote: markers in the first detail, summary or origin never make 
   assert.equal(h.contents.get(clean.path).includes('plain <!-- other --> text'), true);
   assert.equal((await h.repo.readNote(clean.path)).detail, 'plain <!-- other --> text');
 });
+
+test('a Detail, references or callout marker inside a text field is cut out: the owner\'s own section beside the Detail stays', async () => {
+  const { repo, contents } = fixture('en');
+  const mapPath = await repo.createMap('Markers'), mapDoc = await repo.readMap(mapPath);
+  const n = await repo.createNote('Card', 'model-a', mapDoc, mapPath, 'workspace');
+  await repo.updateNote(n.path, { summary: 'Sum', detail: 'First detail' });
+  const own = contents.get(n.path).replace('## Detail', '## My section\n\nMINE BETWEEN\n\n## Detail') + '\n## Mine\n\nMINE AFTER\n';
+  const marks = ['<!-- visual-agent-map:detail:start -->', '<!-- visual-agent-map:detail:end -->', '<!-- visual-agent-map:references:start -->', '<!-- visual-agent-map:references:end -->', '<!-- visual-agent-map:callout:end -->', '<!--visual-agent-map:detail:start-->'];
+  for (const mark of marks) for (const patch of [{ summary: `Key point. ${mark}` }, { detail: `one\n${mark}\nTAIL` }, { summary: `S ${mark}`, detail: `D ${mark} tail` }]) {
+    contents.set(n.path, own);
+    await repo.updateNote(n.path, patch);
+    await repo.updateNote(n.path, { status: 'completed' });
+    const text = contents.get(n.path), label = `${mark} in ${Object.keys(patch).join('+')}`;
+    assert.ok(text.includes('MINE BETWEEN') && text.includes('MINE AFTER'), `${label}: the owner's sections stay`);
+    assert.equal(text.split('<!-- visual-agent-map:detail:start -->').length - 1, 1, `${label}: one Detail block`);
+    assert.equal(text.split('<!-- visual-agent-map:detail:end -->').length - 1, 1, `${label}: one Detail end`);
+    assert.equal(/visual-agent-map:(detail|references|callout)/.test(text.match(/^---\n[\s\S]*?\n---\n/)[0]), false, `${label}: no marker in the frontmatter`);
+    const note = await repo.readNote(n.path);
+    if (patch.detail) assert.match(note.detail, /tail|TAIL/i, `${label}: the text around the marker is kept in the Detail`);
+  }
+});

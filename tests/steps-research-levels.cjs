@@ -11,6 +11,11 @@ const deep = id => `OUT-${id} is one short paragraph that explains the one idea,
 const replyTo = (request, extra = {}) => new Map([...request.write].map(id => [id, { summary: deep(id), preview: `Preview of ${id}.`, ...extra }]));
 
 const ended = async h => { await until(() => !h.view.researchBar.researchAllRunning(), 'the run ends'); await settled(); };
+/** The user empties the summaries of the cards (as the card's menu does before it rewrites): a card without a detailed summary is written anew. */
+const forget = async (h, nodes = [h.root, ...h.kids], summary = 'Old.') => {
+  for (const node of nodes) await h.repo.updateNote(node.path, { summary, aiDetail: 'result' });
+  await h.sync();
+};
 const titles = h => h.asks.map(entry => entry.title).sort();
 
 /** Root with two Kids; `outline(request, signal)` is the AI's reply to the outline call. The view's notes follow the files. */
@@ -63,7 +68,6 @@ test('a researched card gets a whole new summary from its own note, in a call of
   await h.sync();
   const before = await h.note(h.kids[0]);
   const id = h.kids[0].id;
-  const originals = (await Promise.all([h.root, ...h.kids].map(h.note))).map(item => item.summary);
   await h.view.treeProof.levels.start('outline');
   // The researched card waits for no look-up, so its call may start first.
   h.calls.sort((a, b) => b.write.length - a.write.length);
@@ -83,7 +87,11 @@ test('a researched card gets a whole new summary from its own note, in a call of
   assert.deepEqual(rest(note), rest(before));
   assert.equal(summaryOwner(note), 'ai');
   assert.equal(h.view.notes.get(id).summary, note.summary, 'the open map shows it');
-  // Again: every card is written anew, also the ones that have their points, and the AI's own text needs no backup.
+  // Again: a card that has its summary is left alone; once the summaries are gone every card is written anew, and the AI's own text needs no backup.
+  await h.view.treeProof.levels.start('outline');
+  assert.equal(h.calls.length, 2, 'nothing is written again');
+  assert.ok(notices.at(-1).includes('already have a detailed summary'), notices.at(-1));
+  await forget(h);
   const backups = () => [...h.contents.keys()].filter(file => /Backup/i.test(file)).length;
   const saved = backups();
   const first = await Promise.all([h.root, ...h.kids].map(h.note));
@@ -95,10 +103,7 @@ test('a researched card gets a whole new summary from its own note, in a call of
   assert.ok(notices.at(-1).includes('3 cards: 3 updated, 0 of your own kept, 0 skipped, 0 failed.'), notices.at(-1));
   await steps[1].undo();
   assert.deepEqual((await Promise.all([h.root, ...h.kids].map(h.note))).map(item => item.summary), first.map(item => item.summary));
-  assert.deepEqual((await Promise.all([h.root, h.kids[1]].map(h.note))).map(item => item.researchOutline), [true, true], 'an unresearched card keeps its mark');
-  await steps[0].undo();
-  assert.equal(steps[0].skipped.length, 0);
-  assert.deepEqual((await Promise.all([h.root, ...h.kids].map(h.note))).map(item => item.summary), originals);
+  assert.deepEqual((await Promise.all([h.root, h.kids[1]].map(h.note))).map(item => item.researchOutline), [undefined, undefined], 'the cards are as they were before the second run');
 });
 
 test('a second deep summary does not read the first summary that an automatic preview still starts with; a preview the user wrote is read whole', async () => {
@@ -110,6 +115,7 @@ test('a second deep summary does not read the first summary that an automatic pr
   await h.view.treeProof.levels.start('outline');
   assert.match((await h.note(auto)).preview, /Wages are 10k/, 'the preview stays');
   h.calls.length = 0;
+  await forget(h, [h.root, ...h.kids]);
   await h.view.treeProof.levels.start('outline');
   const contentOf = kid => h.calls.flatMap(call => call.cards).find(card => card.id === kid.id && card.content).content;
   assert.equal(contentOf(auto).trim(), 'Wages are 40k.');
@@ -123,6 +129,7 @@ test('a second deep summary of a card that is not researched does not show the A
   const shown = () => new Map(h.calls.at(-1).cards.map(card => [card.id, card.summary]));
   await h.view.treeProof.levels.start('outline');
   assert.equal(shown().get(h.kids[0].id), 'What the rent is about.');
+  await forget(h, undefined, '');
   await h.view.treeProof.levels.start('outline');
   assert.deepEqual([...shown().values()].join(''), '');
 });
@@ -206,7 +213,11 @@ test('a new summary of a researched card does not mark the cards built on it as 
   await steps[0].redo();
   await h.sync();
   assert.equal(marks(), 0);
-  // What the user changed in a card before the run is still a change after it.
+  // The summaries are emptied and the tree aligned again; what the user changed in a card before the run is still a change after it.
+  await forget(h);
+  await h.view.treeAlignment.markAligned([h.root.id]);
+  await h.sync();
+  assert.equal(marks(), 0);
   await h.repo.updateNote(h.kids[0].path, { detail: 'The user changed the note.' });
   await h.sync();
   assert.ok(marks() > 0);
@@ -335,7 +346,7 @@ test('the outline leaves locked cards and the summaries the user wrote alone; th
   await h.repo.writeAiLocked(h.kids[1].path, false);
   await h.sync();
   await h.view.treeProof.levels.start('outline');
-  assert.deepEqual([...h.calls[1].write], [h.root.id, h.kids[1].id], 'a card that has its outline is written again');
+  assert.deepEqual([...h.calls[1].write], [h.kids[1].id], 'only the card that has no outline is written');
 });
 
 test("a card changed while the outline is written is not overwritten; the user's own sentence is replaced only with a backup", async () => {
@@ -529,7 +540,7 @@ test('a summary the user changed stays; only its preview is written', async () =
   assert.equal(note.summary, 'Rent is 45k');
   assert.match(note.preview, /Preview of/);
   await h.view.treeProof.levels.start('outline');
-  assert.deepEqual([...h.calls[1].write], [h.root.id, h.kids[1].id], 'it is not asked for again');
+  assert.equal(h.calls.length, 1, 'nothing is asked for again');
   assert.equal((await h.note(h.kids[0])).summary, 'Rent is 45k');
 });
 
@@ -834,7 +845,6 @@ test('a card called researched whose note has no text is written like one that i
   h.view.session.history.pushSolo = step => steps.push(step);
   const [card] = h.kids;
   await oneSentence(h, card);
-  const before = await h.raw(card);
   await h.view.treeProof.levels.start('outline');
   assert.equal(h.calls.length, 1, 'in the call of the other cards');
   assert.equal(h.calls[0].findings, 'FOUND');
@@ -845,7 +855,8 @@ test('a card called researched whose note has no text is written like one that i
   assert.match(note.preview, /Preview 1 of/);
   assert.ok([...h.contents].some(([file, text]) => /Backup/i.test(file) && text.includes('Dry soil, no standing water.')));
   assert.ok(notices.at(-1).includes('3 cards: 3 updated, 0 of your own kept, 0 skipped, 0 failed.'), notices.at(-1));
-  const file = async () => (await h.raw(card)).replace(/^updated:.*$/m, '');
+  const file = async () => (await h.raw(card)).replace(/^updated:.*$/m, '').replace(/^summary:.*$/m, '');
+  await forget(h, [card], '');
   const first = await file();
   await h.view.treeProof.levels.start('outline');
   assert.equal(h.calls.length, 2, 'its first preview is not taken for its note');
@@ -854,10 +865,6 @@ test('a card called researched whose note has no text is written like one that i
   assert.match(note.preview, /Preview 2 of/);
   await steps[1].undo();
   assert.equal(await file(), first);
-  await steps[0].undo();
-  assert.equal((await h.note(card)).summary, 'Dry soil, no standing water.');
-  assert.equal((await h.raw(card)).split('## Detail')[1], before.split('## Detail')[1]);
-  assert.ok(!(await h.raw(card)).includes('Preview'));
 });
 
 test('a card called researched without text keeps a summary the user wrote; one that got text since is written from it', async () => {
@@ -869,18 +876,18 @@ test('a card called researched without text keeps a summary the user wrote; one 
   assert.equal((await h.note(h.kids[0])).summary, 'My own words');
   // Without the mark (the user removed it) the preview of that run is still not its text.
   await h.repo.updateNote(h.kids[1].path, { researchOutline: false });
-  await h.sync();
+  await forget(h, [h.kids[1]], '');
   h.calls.length = 0;
   await h.view.treeProof.levels.start('outline');
   assert.ok(h.calls.length && h.calls.every(call => call.cards.every(item => item.content === undefined)));
   await h.repo.updateNote(h.kids[1].path, { detail: 'Rent rose 5% a year.' });
-  await h.sync();
+  await forget(h, [h.kids[1]], '');
   h.calls.length = 0;
   await h.view.treeProof.levels.start('outline');
   const content = () => h.calls.flatMap(call => call.cards).find(item => item.id === h.kids[1].id && item.content).content;
   assert.match(content(), /Rent rose 5%/);
   await h.repo.updateNote(h.kids[1].path, { detail: '', preview: 'My own view of rents.' });
-  await h.sync();
+  await forget(h, [h.kids[1]], '');
   h.calls.length = 0;
   await h.view.treeProof.levels.start('outline');
   assert.match(content(), /My own view of rents/);
@@ -906,7 +913,7 @@ test('a paragraph the user adds below the preview of a deep summary is the text 
   await oneSentence(h, h.kids[0]);
   await h.view.treeProof.levels.start('outline');
   await h.app.vault.process(h.app.vault.getAbstractFileByPath(h.kids[0].path), text => text.replace(/(> Preview of .*\n)/, '$1>\n> I measured pH 6 myself.\n'));
-  await h.sync();
+  await forget(h, [h.kids[0]], '');
   h.calls.length = 0;
   await h.view.treeProof.levels.start('outline');
   assert.equal(h.calls.flatMap(call => call.cards).find(item => item.content).content.trim(), 'I measured pH 6 myself.');
@@ -1402,21 +1409,22 @@ test('the deep summary goes a few cards at a time: the rest wait, each written c
   for (const id of first) assert.notEqual(h.view.notes.get(id).summary, deep(id));
 });
 
-test('after a failed call the next deep summary writes only the failed cards, then all again', async () => {
+test('after a failed call the next deep summary writes only the failed cards, then none', async () => {
   let n = 0;
   const h = await tree({ children: 7, outline: async request => { if (++n === 2) throw new Error('boom'); return replyTo(request); } });
   await h.view.treeProof.levels.start('outline');
   const failed = [...h.calls[1].write];
   h.calls.length = 0;
   await h.view.treeProof.levels.start('outline');
-  assert.ok(notices.some(line => line.includes('only the 4 cards not written last time')));
+  assert.ok(notices.some(line => line.includes('only the 4 cards without one')));
   assert.deepEqual(h.calls.flatMap(call => [...call.write]), failed);
   h.calls.length = 0;
   await h.view.treeProof.levels.start('outline');
-  assert.equal(h.calls.flatMap(call => [...call.write]).length, 8, 'everything was written: all again');
+  assert.equal(h.calls.flatMap(call => [...call.write]).length, 0, 'everything was written: nothing again');
+  assert.ok(notices.at(-1).includes('already have a detailed summary'), notices.at(-1));
 });
 
-test('after a stop the next deep summary writes only the cards left; a finished one, an undo or a new limit writes all', async () => {
+test('after a stop the next deep summary writes only the cards left; a finished one writes none', async () => {
   const { h, gates, levels, all } = await gated(23);
   const steps = [];
   h.view.session.history.pushSolo = step => steps.push(step);
@@ -1450,19 +1458,11 @@ test('after a stop the next deep summary writes only the cards left; a finished 
   const first = await stopped();
   assert.ok(notices.at(-1).includes('24 cards: 4 updated'), notices.at(-1));
   const second = await finish();
-  assert.ok(notices.some(line => line.includes('only the 20 cards not written last time')));
+  assert.ok(notices.some(line => line.includes('only the 20 cards without one')));
   assert.deepEqual([...second].sort(), all.filter(id => !first.includes(id)).sort());
   assert.ok(notices.at(-1).includes('20 cards: 20 updated'), notices.at(-1));
-  assert.equal((await finish()).length, 24, 'a finished run: all again');
-
-  await stopped();
-  h.view.plugin.settings.deepSummaryMax = 120;
-  assert.equal((await finish()).length, 24, 'a new limit: all again');
-
-  await stopped();
-  await steps.at(-1).undo();
-  await h.sync();
-  assert.equal((await finish()).length, 24, 'undone: all again');
+  assert.equal((await finish()).length, 0, 'a finished run: nothing is written again');
+  assert.ok(notices.at(-1).includes('All 24 cards already have a detailed summary'), notices.at(-1));
 });
 
 test('a stop while a card is being written is reported as not written yet, not as changed meanwhile', async () => {
@@ -1485,4 +1485,25 @@ test('the deep summary writes the root and the first level before the cards furt
   h.kids.slice(2).forEach((kid, at) => (map.nodes.find(node => node.id === kid.id).parentId = at < 2 ? a.id : b.id));
   await h.view.treeProof.levels.start('outline');
   assert.deepEqual(h.calls.flatMap(call => [...call.write]), [h.root.id, a.id, b.id, h.kids[2].id, h.kids[3].id, h.kids[4].id, h.kids[5].id]);
+});
+
+test('a whole tree that is already a detailed summary writes only the cards added since, and says so when nothing is left', async () => {
+  const h = await tree({ children: 2 });
+  await h.view.treeProof.levels.start('outline');
+  assert.deepEqual(h.calls.flatMap(call => [...call.write]).sort(), [h.root.id, ...h.kids.map(kid => kid.id)].sort());
+  // A new card (as 展開 adds) has only a quick summary: it is the only card asked for, the others are context.
+  await forget(h, [h.kids[1]], '');
+  h.calls.length = 0;
+  const before = await Promise.all([h.root, h.kids[0]].map(h.raw));
+  await h.view.treeProof.levels.start('outline');
+  assert.deepEqual(h.calls.flatMap(call => [...call.write]), [h.kids[1].id]);
+  assert.ok(h.calls.every(call => call.cards.length === 3), 'the whole tree is still read');
+  assert.ok(notices.some(line => line.includes('only the 1 cards without one; the 2 that have one stay')), notices.join('|'));
+  assert.deepEqual(await Promise.all([h.root, h.kids[0]].map(h.raw)), before, 'the others are not touched');
+  // Everything has one: a clear notice, no call, no AI-use prompt.
+  h.calls.length = 0;
+  await h.view.treeProof.levels.start('outline');
+  assert.equal(h.calls.length, 0);
+  assert.ok(notices.at(-1).includes('All 3 cards already have a detailed summary'), notices.at(-1));
+  assert.ok(notices.at(-1).includes('Rewrite summary with AI'), 'it says how to write one again');
 });

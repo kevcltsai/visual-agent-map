@@ -168,6 +168,14 @@ const replacesOutline = (note: Note): boolean =>
   (note.researchOutline === true || (summaryOwner(note) === "ai" && isDeepSummary(note.summary ?? ""))) &&
   summaryRule(note) !== "keep";
 
+/**
+ * A card that already has its 詳細摘要: the AI's own paragraph (the old list form is written anew once), or the mark of an earlier run. 詳細摘要 of a whole tree leaves it
+ * alone and writes only the cards without one; clearing a card's summary makes it a card to write again.
+ */
+export const hasDetailSummary = (note: Note): boolean =>
+  note.researchOutline === true ||
+  (summaryOwner(note) === "ai" && !deepSummaryOf(note.summary ?? "") && isDeepSummary(note.summary ?? ""));
+
 /** The cards that only hold a place: no text, no summary about a subject, no card below, and a title that names nothing. */
 const emptyPlaces = (
   cards: ReadonlyArray<{ id: string; title: string; parentId: string | null; summary: string; content?: unknown }>
@@ -585,7 +593,16 @@ export class ResearchLevels {
    * A few calls of a few cards at a time, each with the whole tree to read: a group's summaries show when it is written and the
    * next one starts. The covers are looked for after all text is written.
    */
-  private async outline(chosen: readonly LevelTree[], run: LevelRun): Promise<void> {
+  private async outline(all: readonly LevelTree[], run: LevelRun): Promise<void> {
+    // Cards that already have their 詳細摘要 are left alone: only the others are written.
+    const have = new Set<string>();
+    const pathsById = new Map(run.map.nodes.map(node => [node.id, node.path]));
+    for (const id of all.flatMap(tree => tree.write)) {
+      const note = await this.plugin.repo.readNote(pathsById.get(id) ?? "", run.map).catch(() => null);
+      if (note && !note.aiLocked && hasDetailSummary(note) && summaryRule(note) !== "keep") have.add(id);
+    }
+    const chosen = all.map(tree => ({ ...tree, write: tree.write.filter(id => !have.has(id)) }));
+    if (!chosen.some(tree => tree.write.length)) return void new Notice(t("ui.research_outline_all_have_0", have.size));
     const { model, reasoning } = this.host.runAvailability().runChoice();
     const confirmed = await this.plugin.confirmAiUsage(model, async () => {
       const state: OutlineRunState = {
@@ -607,7 +624,7 @@ export class ResearchLevels {
       const trees = rest
         ? chosen.map(tree => ({ ...tree, write: tree.write.filter(id => !alreadyWritten(id)) }))
         : chosen;
-      const before = every.length - trees.flatMap(tree => tree.write).length;
+      const before = every.length - trees.flatMap(tree => tree.write).length + have.size;
       const paths = chosen.flatMap(tree => tree.cards.map(card => pathOf.get(card.id)!));
       if (!rest) for (const path of paths) stopped.delete(path);
       const round: string[] = [];
@@ -646,7 +663,13 @@ export class ResearchLevels {
       // Stable: within that, each tree keeps its branch after branch order.
       queue.sort((a, b) => Number(b.top) - Number(a.top));
       if (!run.signal.aborted)
-        new Notice(t(rest ? "ui.research_outline_rest_0" : "ui.research_outline_all_0", state.ids.size));
+        new Notice(
+          rest
+            ? t("ui.research_outline_rest_0", state.ids.size)
+            : have.size
+              ? t("ui.research_outline_missing_0_1", state.ids.size, have.size)
+              : t("ui.research_outline_all_0", state.ids.size)
+        );
       const worker = async (): Promise<void> => {
         for (let next = queue.shift(); next && !run.signal.aborted; next = queue.shift()) await next.run();
       };

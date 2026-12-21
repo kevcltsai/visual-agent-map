@@ -1646,7 +1646,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-map-chat .vam-map-chat-hero-actions { display: flex; flex-wrap: wrap; justify-content: center; align-self: stretch; gap: 8px; margin-top: 8px; }
 .vam-map-chat .vam-map-chat-hero-actions[hidden] { display: none; }
 .vam-map-chat button.vam-map-chat-empty-map[hidden] { display: none; }
-.vam-map-chat .vam-map-chat-examples { container-type: inline-size; display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; width: 100%; }
+.vam-map-chat .vam-map-chat-examples { container-type: inline-size; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
 .vam-map-chat button.vam-map-chat-example { display: flex; flex-direction: column; align-items: stretch; gap: 6px; height: auto; padding: 6px; border: 1px solid var(--background-modifier-border); border-radius: 8px; background: transparent; box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-small); text-align: left; white-space: normal; cursor: pointer; }
 .vam-map-chat button.vam-map-chat-example:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
 .vam-map-chat .vam-map-chat-example-thumb { display: block; border-radius: 5px; background: var(--background-secondary); line-height: 0; }

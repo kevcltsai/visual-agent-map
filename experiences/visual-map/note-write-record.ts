@@ -4,7 +4,7 @@ import { MERGE_DONE_NOTICE_MS } from "./merge-flow";
 import { backgroundResultNotice } from "../../ui/background-run";
 import { noteLanguageOf, outputStructure, t, type ContentLanguage } from "../../i18n";
 import { Notice, TFile } from "obsidian";
-import { noteUndoStep } from "./note-undo";
+import { noteUndoStep, type ExactBytes } from "./note-undo";
 import { type MapDocument } from "../../map-model";
 import { History, type CardUndoItem } from "../../map-history";
 import { type Note, type Repository } from "../../repository";
@@ -196,9 +196,16 @@ export class NoteWriteRecord {
       }
     });
   }
-  recordNoteWrite(path: string, before: Note, after: Note, label: string, followsAligned = false): void {
+  recordNoteWrite(
+    path: string,
+    before: Note,
+    after: Note,
+    label: string,
+    followsAligned = false,
+    exact?: ExactBytes
+  ): void {
     this.runTexts.set(path, { summary: after.summary, detail: after.detail });
-    const written = noteUndoStep({ repo: this.plugin.repo, path, before, after, label, followsAligned });
+    const written = noteUndoStep({ repo: this.plugin.repo, path, before, after, label, followsAligned, exact });
     // Undoing the write also stops the diagrams still being made for it: they could only land on text the user took back.
     const step = {
       ...written,

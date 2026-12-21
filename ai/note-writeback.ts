@@ -575,7 +575,8 @@ function composeTop(input: WritebackInput): WritebackResult {
       const at = oldView.starts[oldView.headings[0].line];
       const lead = at > 0 && old.slice(at - 2, at) !== "\n\n" ? "\n" : "";
       plan.push({ at, text: `${lead}${batch.join("\n\n")}\n\n`, order: 0 });
-    } else endParts.push(batch.join("\n\n"));
+    } else if (!input.planned && old.trim()) plan.push({ at: 0, text: `${batch.join("\n\n")}\n\n`, order: 0 });
+    else endParts.push(batch.join("\n\n"));
   }
 
   // The plugin's own log line goes last in the log section; a missing section is added at the end.

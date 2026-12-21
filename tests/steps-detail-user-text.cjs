@@ -299,3 +299,36 @@ test('an explicit planned rewrite replaces handwriting, keeps a backup and recor
   await entry.redo();
   assert.equal((await h.ai('AI-TWO')).updateMode, 'merge');
 });
+
+// ---- a plain research on hand-written text without headings ----
+test('plain research on hand-written Detail without headings: the new findings go above, undo and redo are byte for byte, a second run adds a dated block, a later edit is not undone over', async () => {
+  const h = await keepHarness({ detail: '', style: { updateMode: 'merge' } }), node = h.kids[0];
+  h.view.plugin.settings.planThenSearch = false;
+  h.kidReply = () => h.reply;
+  const record = h.view.noteRecord.recordNoteWrite.bind(h.view.noteRecord);
+  h.view.noteRecord.recordNoteWrite = (path, ...rest) => { record(path, ...rest); if (path === node.path) h.entry = h.view.history.undoEntry; };
+  await h.repo.updateNote(node.path, { summary: 'HAND', detail: 'Mine first.\n\nMy last paragraph.' });
+  // The user's own spacing: a blank line before the end marker, which the app never writes itself.
+  h.contents.set(node.path, rawOf(h, node).replace('My last paragraph.\n<!--', 'My last paragraph.\n\n<!--'));
+  const original = rawOf(h, node);
+  const run = async name => { h.reply = reply(name); h.select([node.id]); await startRaw(h, {}); await h.finished(); };
+  await run('AI-ONE');
+  const one = rawOf(h, node), detail = await detailOf(h, node);
+  assert.ok(detail.indexOf('AI-ONE conclusion.') < detail.indexOf('Mine first.'), 'above the hand-written text');
+  assert.ok(detail.includes('Mine first.\n\nMy last paragraph.'), 'the hand-written text is whole');
+  const firstEntry = h.entry;
+  await firstEntry.undo();
+  assert.equal(rawOf(h, node), original, 'undo: the file is byte for byte as before the run');
+  await firstEntry.redo();
+  assert.equal(rawOf(h, node), one, 'redo: byte for byte as the run wrote it');
+  await run('AI-TWO');
+  const two = await detailOf(h, node);
+  assert.ok(two.includes('AI-ONE conclusion.') && two.includes('AI-TWO conclusion.') && two.includes('Mine first.\n\nMy last paragraph.'));
+  await h.entry.undo();
+  assert.equal(rawOf(h, node), one, 'the second undo goes back to the first run');
+  // The user types after the run: undo must not write over it.
+  typeIn(h, node, old => `${old}\n\nTYPED-LATER`);
+  const typedFile = rawOf(h, node);
+  await assert.rejects(firstEntry.undo());
+  assert.equal(rawOf(h, node), typedFile, 'nothing was written over the later text');
+});

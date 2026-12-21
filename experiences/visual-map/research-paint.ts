@@ -10,6 +10,7 @@ import { type EdgeLayer } from "./edge-layer";
 import { type CanvasHold } from "./canvas-hold";
 import { type CardCoverLayer } from "./card-cover-layer";
 import { type MapDocument, type MapNode } from "../../map-model";
+import { openQuestionsFor } from "../../core/open-questions";
 import { type Note, isPlaceholder } from "../../repository";
 import { type NoteWriteRecord, TASK_PROGRESS_PREFIX } from "./note-write-record";
 import { type HoverCard } from "./hover-card";
@@ -266,6 +267,15 @@ export class ResearchPaint {
     return withoutBookTrees(this.map?.nodes ?? []).filter(node => this.notes.get(node.id)?.status === "completed")
       .length;
   }
+  /** How many questions the researched cards' notes already list as still to check (read only; a book card has none). */
+  private openQuestionCount(): number {
+    let total = 0;
+    for (const node of withoutBookTrees(this.map?.nodes ?? [])) {
+      const note = this.notes.get(node.id);
+      if (note?.status === "completed") total += openQuestionsFor(node.id, note.detail).length;
+    }
+    return total;
+  }
   /**
    * After cards were refreshed in place: the edges, and the header's meter redrawn alone (no map redraw, so a field being
    * typed in stays).
@@ -294,6 +304,13 @@ export class ResearchPaint {
       cls: "vam-research-progress-label",
       text: t("ui.research_progress_0_of_1", done, nodes.length)
     });
+    const open = this.openQuestionCount();
+    if (open)
+      progress.createSpan({
+        cls: "vam-research-progress-open",
+        text: `· ${t("ui.research_progress_open_0", open)}`,
+        attr: { title: t("ui.research_progress_open_hint") }
+      });
     const fill = progress.createDiv("vam-research-progress-track").createDiv("vam-research-progress-fill");
     fill.style.width = `${nodes.length ? (done / nodes.length) * 100 : 0}%`;
     const running = allNodes.filter(

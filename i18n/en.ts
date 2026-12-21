@@ -1030,6 +1030,9 @@ export const en = {
   "ui.topic_card_label_0_1": "{0}, {1}",
   "ui.researching_0": "Researching {0}",
   "ui.research_progress_0_of_1": "Researched {0} / {1}",
+  "ui.research_progress_open_0": "{0} open questions in them",
+  "ui.research_progress_open_hint":
+    "Counts only the questions the researched cards' notes already list. A card with none listed is not necessarily settled.",
   "ui.preview_card_size": "Hover preview size",
   "ui.preview_card_size_desc": "Scale of the note preview shown when you hover a card on the map.",
   "ui.drag_empty_space_to_pan_scroll_to_zoom_click_a_node_to_open":
@@ -1250,6 +1253,8 @@ export const en = {
   "ui.card_settings_cover": "Cover picture",
   "ui.card_settings_locked": "Locked, AI won't change it",
   "ui.card_settings_unlock": "Unlock",
+  "ui.card_open_question_0": "To check: {0}",
+  "ui.card_open_question_hint": 'Open the card to read the note, or ask in chat: "look into this".',
   "ui.topic_chat_sources_note": "Sources: this card's note",
   "ui.topic_chat_sources_note_map_one": "Sources: this card's note + 1 data source",
   "ui.topic_chat_sources_note_map_0": "Sources: this card's note + {0} data sources",

@@ -3794,7 +3794,10 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_outline_progress_0_1": "詳細摘要 {0}／{1}",
   "ui.research_outline_looking_0_1": "正在查資料，詳細摘要 {0}／{1}",
   "ui.research_outline_all_0": "詳細摘要：全部重寫，共 {0} 張。",
+  "ui.research_outline_all_have_0":
+    "這 {0} 張卡都已經有詳細摘要，沒有要補的。想重寫某張，請在那張卡的選單選「用 AI 重寫摘要」。",
   "ui.research_outline_rest_0": "詳細摘要：只補上次沒寫到的 {0} 張。",
+  "ui.research_outline_missing_0_1": "詳細摘要：只補沒有的 {0} 張，已有的 {1} 張不動。",
   "ui.research_run_finished_0_1_2_3_4": "{0}結束，共 {1} 張：更新 {2}、略過 {3}、失敗 {4}。",
   "ui.research_run_stopped_0_1_2_3_4": "{0}已停止，共 {1} 張：更新 {2}、略過 {3}、失敗 {4}。",
   "ui.research_skipped_why_0": "略過原因：{0}。",

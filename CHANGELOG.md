@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Fixed: the view-only notice for a Finder-copied map no longer flashes over another map when the window opens a default map first; it shows only if that copy is still the map on screen after a moment.
 - Picture book plan: before planning the chapters, the AI now reads the title and summary of the research cards each chapter was built from (never their text), and the plan's "章節根據" list shows, per chapter, which research cards it read as links you can click to open them. A chapter with more than 20 research cards says how many were not read. Research cards are only read, never changed.
 - Fixed: starting a picture book from the toolbar on a map with one root topic and no book tree no longer writes into your research cards (the plan paragraph, properties, positions, and later their text). The book now grows first as its own tree beside the research, linked back to it, and the book is written there. A map that already has a book (started or finished) goes on as before.
 - A map folder copied in Finder (same map, cards still pointing at the original folder) now opens view only, with a notice in the top right that points to Duplicate in the title menu, so editing the copy can no longer change the original's notes. A folder you only moved or renamed is not taken for a copy. A greyed card or image menu on such a copy says it is view only and points to Duplicate, instead of "notes loading".

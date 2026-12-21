@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Fixed: a plain research (without "plan first, then search") on a card whose Detail has text you wrote no longer merges into it. Your text stays exactly as it is and the new findings are added above it, as a planned research already did.
 - Detailed summary on a whole tree now writes only the cards that have none yet (for example the cards 展開 just added) and leaves the ones that already have it alone, so you no longer redo a whole tree for a few new cards. When every card already has one, a notice says so and points to "Rewrite summary with AI" in a card's menu to write one again.
 - Fixed: in a question tree, a premise you gave in the chat while the question card was selected (or attached) was skipped with "the AI did not see the full note", so the question card kept no background and the AI asked again next time. The card's brief now stays writable whenever it was sent to the AI.
 - After a full research, a web source's footnote can carry the page's own sentence for the facts the proofread found right (「原文」, at most three, copied word for word from the fetched page and checked by the program), with an "Open page" link that asks the browser to scroll to it. No sentence is ever made up or swapped for a similar one; quick research, older notes, tone tabs and illustrated books stay as they are.

@@ -122,7 +122,7 @@ export const isPureAiDetail = (note: DetailState): boolean =>
         LOCAL_NOTHING_NEW.includes(line)
     );
 
-/** A planned run may merge only into a pure AI Detail; any other Detail stays as it is and gets the new findings on top. */
+/** A research run (planned or not; `planned` is false only for the picture-book pipeline) may merge only into a pure AI Detail; any other Detail stays as it is and gets the new findings on top. */
 export const plannedUpdateMode = (
   mode: UpdateMode | undefined,
   planned: boolean,

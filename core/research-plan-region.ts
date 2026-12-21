@@ -46,6 +46,19 @@ export function withoutPlanMarkers(value: string): string {
 
 const strip = (value: string): string => value.replace(/<!--\s*visual-agent-map:plan:(?:start|end)\s*-->/g, "");
 
+/**
+ * Any marker comment the note file is cut up by (plan, Detail, references, callout), typed inside AI or user text: left in a
+ * field it would move the edge of a managed block, and the next write would take the owner's text beside it for program text.
+ */
+export function withoutRegionMarkers(value: string): string {
+  let text = value;
+  for (let next = stripRegions(text); next !== text; next = stripRegions(text)) text = next;
+  return text;
+}
+
+const stripRegions = (value: string): string =>
+  value.replace(/<!--\s*visual-agent-map:(?:plan|detail|references|callout):(?:start|end)\s*-->/g, "");
+
 function linesOf(text: string): Line[] {
   const out: Line[] = [];
   let from = frontmatterEnd(text);

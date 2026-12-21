@@ -433,6 +433,18 @@ integrationTest('renaming the Mind Maps folder setting renames the folder; its m
   assert.equal(await repo.createMap('Next'), 'Agent Workspace/Ideas/Next/Map.md');
 });
 
+integrationTest('changing the Mind Maps folder leaves the old folder when it still holds hidden content on disk', async () => {
+  for (const hidden of [true, false]) {
+    const { repo, app, trashed } = fixture('en');
+    await repo.createMap('Keep me');
+    const old = repo.settings.mindMapsFolder;
+    // Obsidian's vault tree does not list dot-files, so the folder looks empty there once the maps have moved out.
+    if (hidden) await app.vault.adapter.write(`${old}/.hidden-notes.md`, 'mine');
+    assert.equal((await repo.changeMapFolder('mindMapsFolder', 'Agent Workspace/Ideas')).size, 1);
+    assert.deepEqual(trashed, hidden ? [] : [old], hidden ? 'a folder with hidden content is not trashed' : 'an empty old folder still goes to the trash');
+  }
+});
+
 integrationTest('map folder changes are refused with the setting unchanged: existing target, empty, Topics-related, clashing, failing rename', async () => {
   const { repo, app } = fixture('en');
   app.vault.modify = async (file, content) => app.vault.process(file, () => content);

@@ -14,8 +14,6 @@
 
 [**開始使用**](#開始使用) · [查看最新正式版](https://github.com/kevcltsai/visual-agent-map/releases/latest) · [安裝指南](INSTALL.md)
 
-![13 秒預覽：一個問題變成心智圖，一個議題長成圖文書](https://raw.githubusercontent.com/kevcltsai/visual-agent-map/HEAD/assets/vam-intro.gif)
-
 <div hidden style="display:none">
 
 https://github.com/user-attachments/assets/bd760e58-ec9c-4357-9167-1449bac21889

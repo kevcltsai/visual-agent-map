@@ -1,5 +1,4 @@
-// The start card (owner 2026-12-09: the "say it in a sentence or two" box is gone; 2026-12-22 simplification D: the source check, the call
-// limit and the six settings fold into one "More settings" block that opens by itself when something there is already set; an empty field stays
+// The start card (owner 2026-12-09: the "say it in a sentence or two" box is gone, the settings are always open, an empty field stays
 // empty for the global plan, and reader and time asked in the map chat show as one summary line). Unit level on a stand-in DOM; the
 // real look (open, focus, themes, languages, narrow window) is UI evidence.
 const { test } = require('node:test');
@@ -38,7 +37,7 @@ const card = ({ settings = {}, sourceCheck, tokenLimit, onStart = () => {}, card
   return modal;
 };
 
-test('start nl: no "say it in a sentence or two" box; the intro, the estimate and the four models are open, the rest folds into "More settings" (closed by default)', () => {
+test('start nl: no "say it in a sentence or two" box and no fold: the intro, the estimate, the models and six settings are all open', () => {
   const modal = card();
   assert.equal(dom.find(modal.modalEl, i => i.attrs.id === 'vam-book-chat-input'), undefined);
   assert.equal(byCls(modal, 'vam-book-start-ask').length, 0);
@@ -47,22 +46,12 @@ test('start nl: no "say it in a sentence or two" box; the intro, the estimate an
   assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'select').length, 4);
   assert.equal(dom.focusedNow().text, '取消', 'the keyboard still starts on Cancel');
   const more = dom.find(modal.modalEl, i => i.tag === 'details');
-  assert.ok(more, 'one fold');
-  assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'details').length, 1);
-  assert.ok(!more.open, 'closed while nothing there is set');
+  assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'details').length, 1, 'only the source check and call limit fold ("More settings"); the six settings stay open');
+  assert.ok(more && !more.open);
   assert.ok(dom.texts(modal.modalEl).includes('更多設定（已預先選好，不用動也能開始）'));
   assert.ok(dom.texts(modal.modalEl).includes('AI 會企劃、寫作、找圖、校對每一章；企劃好後停下來讓你看方向。'));
-  for (const el of dom.findAll(modal.modalEl, i => i.tag === 'select')) assert.ok(shown(el), 'the four models stay in view');
-  for (const el of dom.findAll(modal.modalEl, i => i.tag === 'textarea')) assert.equal(shown(el), el === field(modal, '讀者'), 'the reader stays on top; the other five settings sit in the closed fold');
-  more.open = true;
-  for (const el of dom.findAll(modal.modalEl, i => i.tag === 'textarea')) assert.ok(shown(el));
+  for (const el of dom.findAll(modal.modalEl, i => i.tag === 'textarea' || i.tag === 'select')) assert.ok(shown(el));
   modal.close();
-  const typed = card({ settings: { tone: '輕鬆' } });
-  assert.ok(dom.find(typed.modalEl, i => i.tag === 'details').open, 'opens by itself when a setting is already filled');
-  typed.close();
-  const limited = card({ tokenLimit: 5_000_000 });
-  assert.ok(dom.find(limited.modalEl, i => i.tag === 'details').open, 'and when a call limit is set');
-  limited.close();
 });
 
 test('start nl: blank means the chief editor decides: Start never writes a grey suggestion; hand edits and a cleared field are written, untouched fields are not', () => {

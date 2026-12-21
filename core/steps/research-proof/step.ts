@@ -27,6 +27,7 @@ import { fail, languageInstruction, overBudget, parseJson, type BookStepBase } f
 import { textOnlyCall } from "../book-pipeline/run";
 import { DEFINITION, sourcesOf, type NoteCitations } from "./citations";
 import type { ProofSource } from "./sources";
+import type { UsageSources } from "../../ai-usage-store";
 import fixEn from "./fix.en.md";
 import fixZh from "./fix.zh.md";
 import proofEn from "./proof.en.md";
@@ -263,6 +264,22 @@ export interface NoteRun {
   timeoutMs?: number;
 }
 
+/** Counts and sizes of the sources one proofread sends (no content), for the usage record. */
+export function proofSourceSizes(sources: readonly ProofSource[]): UsageSources {
+  const size = (text: string): number => JSON.stringify(text).length - 2;
+  const sum = { read: 0, cut: 0, unreadable: 0, chars: 0, cutChars: 0 };
+  for (const source of sources) {
+    if (source.status === "read") {
+      sum.read++;
+      sum.chars += size(source.text);
+    } else if (source.status === "cut") {
+      sum.cut++;
+      sum.cutChars += size(source.page ?? "");
+    } else sum.unreadable++;
+  }
+  return sum;
+}
+
 /** One text-only proofread call. The proofreader has no web tool, so what it knows of the sources is what `sources` holds. */
 export async function runNoteProof(aiCalls: AiCalls, request: NoteProofRequest, run: NoteRun): Promise<NoteProof> {
   const prepared = prepareStep(noteProofStep, request);
@@ -271,7 +288,8 @@ export async function runNoteProof(aiCalls: AiCalls, request: NoteProofRequest, 
     textOnlyCall(request, run, {
       topic: "Card research proofread",
       taskName: "research-proof",
-      task: { ...(run.timeoutMs ? { timeoutMs: run.timeoutMs } : {}) }
+      task: { ...(run.timeoutMs ? { timeoutMs: run.timeoutMs } : {}) },
+      sources: proofSourceSizes(request.sources)
     }),
     raw => reviewNoteProof(prepared.parse(raw), request.parts, request.sources, request.citations)
   );

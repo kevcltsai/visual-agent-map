@@ -88,10 +88,10 @@ test('rename-batch: moves apply in event order; a chain follows and a rollback e
   assert.equal(batch.rebasePath([['B', 'C'], ['A', 'B']], 'A'), 'B', 'pairs are not sorted');
   assert.equal(batch.rebasePath([['A', 'B'], ['B', 'A']], 'A'), 'A', 'a rolled-back move is not merged away');
   assert.equal(batch.rebasePath([], 'A'), 'A');
-  const map = { nodes: [{ path: 'A' }, { path: 'X' }, { path: 'B' }] };
-  assert.equal(rebaseMapNotePaths(map, batch.chainRebase([['A', 'B'], ['B', 'C']])), true);
-  assert.deepEqual(map.nodes.map(node => node.path), ['C', 'X', 'C']);
-  assert.equal(rebaseMapNotePaths(map, batch.chainRebase([['A', 'B']])), false, 'nothing named A any more');
+  const map = { nodes: [{ path: 'A.md' }, { path: 'X.md' }, { path: 'B.md' }] };
+  assert.equal(rebaseMapNotePaths(map, batch.chainRebase([['A.md', 'B.md'], ['B.md', 'C.md']])), true);
+  assert.deepEqual(map.nodes.map(node => node.path), ['C.md', 'X.md', 'C.md']);
+  assert.equal(rebaseMapNotePaths(map, batch.chainRebase([['A.md', 'B.md']])), false, 'nothing named A any more');
   assert.equal(rebaseMapNotePaths(map, batch.chainRebase([])), false);
 });
 

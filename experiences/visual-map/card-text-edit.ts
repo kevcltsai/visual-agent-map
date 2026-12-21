@@ -298,11 +298,13 @@ export class CardTextEdit {
       await this.host.travel(false);
       // A conflict window may have come up instead of the undo: then the topic stays as it was.
       if (this.history.redoEntry !== step) return;
-      // Undo parks the new note in Unassigned; the cancelled topic leaves no note behind, and redo must not bring it back.
+      // Undo parks the new note in Unassigned; the cancelled topic leaves no note behind (unless the note was written to meanwhile), and redo must not bring it back.
       this.history.dropRedo();
       for (const path of step.createdParkPaths?.() ?? []) {
         const file = this.app.vault.getAbstractFileByPath(path);
-        if (file instanceof TFile) await this.app.fileManager.trashFile(file);
+        // A note that got text since the card was made stays (parked in Unassigned): cancelling the card never trashes written text.
+        if (file instanceof TFile && !(await this.mapWrite.noteHoldsText(path)))
+          await this.app.fileManager.trashFile(file);
       }
       handBackFocus();
       this.host.render();

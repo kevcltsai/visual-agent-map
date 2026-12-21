@@ -101,6 +101,10 @@ export class AnalysisTreeBuild {
   makeBook(): void {
     void new BookTreeBuild(this.host).make();
   }
+  /** The book tree for the topic `sourceId`, made the same way (the picture-book start uses it so the research is never written to). */
+  makeBookFrom(sourceId: string): Promise<boolean> {
+    return new BookTreeBuild(this.host).make(sourceId);
+  }
   /** The Build window's inputs when it was closed without creating (this view's memory only; created or reloaded: empty). */
   private analysisBuildMemo: AnalysisBuildMemo | null = null;
   /**

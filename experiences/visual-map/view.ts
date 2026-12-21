@@ -4042,9 +4042,7 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   /** The toolbar button and the command: start a picture-book run on this map. */
-  startBookPipelineFromUi(
-    options: { restart?: boolean; prefill?: { reader?: string; minutes: number } } = {}
-  ): Promise<void> {
+  startBookPipelineFromUi(options: Parameters<BookStart["startBookPipelineFromUi"]>[0] = {}): Promise<void> {
     return this.bookStart.startBookPipelineFromUi(options);
   }
   bookPipelineBlocked(): boolean {
@@ -5073,6 +5071,7 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       render: () => this.render(),
       notesLoading: () => this.noteLoading.notesLoading(),
+      makeBookTreeFrom: id => this.analysisTree.makeBookFrom(id),
       openMapModal: modal => this.uiParts.openMapModal(modal)
     }));
   }

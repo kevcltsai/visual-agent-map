@@ -350,7 +350,7 @@ test('card labels: dot-and-word state beside a role tag; the writing state shows
 });
 
 // ---- the view: a real renderNode on a fake vault, with and without bookPipeline ----
-async function harness({ book, stages = {}, issue, phase, keys = ['root', 'a', 'b'] }) {
+async function harness({ book, stages = {}, issue, phase, keys = ['root', 'a', 'b'], realTree = false }) {
   const { repo, app } = support.fixture('zh-TW', { linkIndex: true });
   const settings = { ...support.DEFAULT_SETTINGS, language: 'zh-TW', cliModel: 'gpt-6-luna' };
   repo.settings = settings;
@@ -389,6 +389,8 @@ async function harness({ book, stages = {}, issue, phase, keys = ['root', 'a', '
   support.attachTopicRuns(plugin);
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = dom.element('div'); view.contentEl = dom.element('div');
+  // Most tests here start the card on a map the start does not turn into a book tree first; the `realTree` cases do.
+  if (!realTree) view.bookStart.bookTreePreview = () => null;
   view.mapCamera.focusNode = () => {}; view.openDetails = () => {}; view.cardMarks.labelCard = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
@@ -396,7 +398,7 @@ async function harness({ book, stages = {}, issue, phase, keys = ['root', 'a', '
   view.render = () => { view.rendered = (view.rendered ?? 0) + 1; };
   view.selection.moveTabStop(view.keyboardNav.defaultTabStop(view.map.nodes));
   const paint = () => { view.mapCanvas.stageEl = dom.element('div'); view.mapCanvas.cardEls.clear(); for (const n of view.map.nodes) view.renderNode(n); return view.mapCanvas.stageEl; };
-  return { view, ids, paint, entries, languages, notices, plugin, ctl };
+  return { view, ids, paint, entries, languages, notices, plugin, ctl, repo, app };
 }
 /** The toolbar entry opens the start card; pressing its Start button runs the entry. */
 async function startFromCard(h) {
@@ -2964,4 +2966,97 @@ test('fix again (failed chapters): 3 chapters failed their check and the AI proo
   assert.equal(hints.fixAgain, undefined);
   for (const language of ['en', 'zh-CN']) { lang(language); const l = classOf(draw1(true).bar, 'vam-book-fix-again-card'); assert.ok(!/ui\.book/.test(texts(l).join('|')), language); }
   lang('zh-TW');
+});
+
+test('start without a book tree: opening and cancelling the card writes nothing; Start makes the book tree first and the research cards are not written', async () => {
+  const h = await harness({ book: false, realTree: true });
+  const snap = async () => Promise.all([h.ids.root, h.ids.a, h.ids.b].map(async id => JSON.stringify(await h.plugin.repo.readNote(h.view.map.nodes.find(n => n.id === id).path))));
+  const before = await snap();
+  const mapBefore = JSON.stringify(h.view.map.nodes);
+  await h.view.startBookPipelineFromUi();
+  const modal = h.view.bookStart.bookStartModal;
+  assert.ok(modal?.isOpen, 'the start card opens');
+  assert.equal(JSON.stringify(h.view.map.nodes), mapBefore, 'no book tree on the map while the card is open');
+  dom.findAll(modal.modalEl, i => i.tag === 'button').find(b => b.text === '取消').click();
+  await dom.tick();
+  assert.equal(JSON.stringify(h.view.map.nodes), mapBefore, 'Cancel leaves the map as it was');
+  await h.view.startBookPipelineFromUi();
+  const card = h.view.bookStart.bookStartModal;
+  dom.findAll(card.modalEl, i => i.tag === 'button').find(b => b.text === '開始').click();
+  await dom.tick(); await dom.tick();
+  const roots = h.view.map.nodes.filter(n => !n.parentId);
+  assert.equal(roots.length, 2, 'the book is a second tree beside the research');
+  const book = roots.find(n => n.treeKind === 'book');
+  assert.ok(book, 'the new root is marked as a book tree');
+  assert.equal(h.view.map.nodes.filter(n => n.parentId === book.id).length, 2, 'one chapter for each branch of the research');
+  assert.equal(h.entries.filter(e => e[0] === 'start').length, 1, 'the run starts once');
+  assert.deepEqual(await snap(), before, 'research notes unchanged');
+  assert.equal(JSON.stringify(h.view.map.nodes.filter(n => !(n.id === book.id || n.parentId === book.id))), mapBefore, 'research cards stay where they were');
+});
+
+test('start with a book run already on the map (an older book) makes no book tree and goes on as before', async () => {
+  const h = await harness({ book: false, realTree: true });
+  h.view.map.bookPipeline = bookData({ phase: 'done', order: [h.ids.root, h.ids.a, h.ids.b] });
+  await h.view.startBookPipelineFromUi();
+  assert.equal(h.view.map.nodes.filter(n => !n.parentId).length, 1, 'no second tree');
+  assert.ok(h.view.bookStart.bookStartModal?.isOpen);
+});
+
+// The whole path from the header entry: Start, then the real runner writes a chapter. Fake AI: a plan, an author and a proofreader that
+// answer by step type. Every research note (one made by VAM, one written by hand) must come out of the run exactly as it went in.
+test('header start to a written chapter: research notes (VAM-made and hand-made) keep their text, properties and card positions', async () => {
+  const { BookPipelineRuns } = support.load('experiences/visual-map/book-pipeline-run.ts');
+  const { bookScopeNodes } = support.load('core/book-tree.ts');
+  const h = await harness({ book: false, realTree: true, keys: ['root', 'a', 'b', 'c'] });
+  const { repo, app } = h;
+  const research = h.view.map.nodes.map(n => ({ id: n.id, path: n.path }));
+  // Card c is hand-made: plain frontmatter and text, none of the scaffolding VAM writes.
+  const handPath = h.view.map.nodes.find(n => n.id === h.ids.c).path;
+  await app.vault.adapter.write(handPath, `---\nnode-id: ${h.ids.c}\n---\n# c\nhand written text\n`);
+  await h.view.mapWrite.hydrate();
+  // The only change allowed is the "derived by" back-link VAM itself keeps in a note's link list when a book card points at it (the same one the book-tree command makes).
+  const withoutBackLinks = text => text.split('\n').filter(line => !/^\s*-\s*推導出：\[\[/.test(line)).join('\n');
+  const read = async () => Object.fromEntries(await Promise.all(research.map(async n => [n.id, withoutBackLinks(await app.vault.adapter.read(n.path))])));
+  const place = () => JSON.stringify(research.map(n => { const m = h.view.map.nodes.find(x => x.id === n.id); return [m.id, m.parentId, m.x, m.y, m.collapsed]; }));
+  const before = await read();
+  const placed = place();
+  let queue = Promise.resolve();
+  let n = 0;
+  const bookIds = async () => bookScopeNodes((await repo.readMap(MAP)).nodes).map(x => x.id);
+  const ports = {
+    mutate: work => { const next = queue.then(work); queue = next.catch(() => undefined); return next; },
+    readMap: path => repo.readMap(path),
+    updateMap: (path, change) => repo.updateMap(path, d => { change(d); }),
+    readCard: async path => { const note = await repo.readNote(path); return { path, title: note.title, summary: note.summary, prompt: note.prompt, detail: note.detail, raw: await app.vault.adapter.read(path), settings: note.bookSettings ?? {}, fields: { ...(note.pipelineStage ? { pipelineStage: note.pipelineStage } : {}), ...(note.bookRole ? { bookRole: note.bookRole } : {}) } }; },
+    writePipelineFields: (path, patch) => repo.writePipelineFields(path, patch),
+    updateNoteGuarded: (path, patch, options) => repo.updateNoteGuarded(path, patch, options),
+    updateNoteRawGuarded: (path, transform, options) => repo.updateNoteRawGuarded(path, transform, options),
+    runPlan: async (step, request, run) => {
+      await run.admission.reserve();
+      if (step.id === 'book-pipeline.global-plan') { const order = await bookIds(); return { thread: 'one thread', cards: order.map((id, i) => ({ id, role: i ? 'body' : 'intro' })), materials: [{ name: 'm', use: 'u' }], decisions: { reader: 'kids' } }; }
+      return { covers: 'covers', entry: 'entry', handoff: 'handoff', previous: 'p', next: 'n', checklist: [{ id: 'C1', type: 'structure', text: 'has a beginning' }] };
+    },
+    runProofread: async (request, run) => { await run.admission.reserve(); return { items: request.checklist.map(c => ({ id: c.id, type: c.type, status: 'met', note: 'fine', sources: [] })), aggregate: 'checked' }; },
+    author: async input => { await input.admission.reserve(); const out = await repo.updateNoteGuarded(input.path, { detail: `written chapter ${++n}` }, { authorize: input.authorize, finalize: input.finalize }); return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' }; },
+    probeImage: async () => ({ ok: true }),
+    backupNote: async path => ({ ok: true, path: `${path}.bak` }),
+    blocked: () => false,
+    config: () => ({ planModel: 'm1', authorModel: 'm2', imageModel: 'm4', proofModel: 'm3', reasoning: 'low', language: 'zh-TW' }),
+    now: () => '2026-11-17T00:00:00.000Z',
+    newId: () => `run-${++n}`,
+    log: () => {}
+  };
+  const runs = new BookPipelineRuns(ports);
+  // The header's Start hands the run to the runner (here the real one over the same repository).
+  h.plugin.startBookPipeline = async (path, options) => { await runs.start(path, options); };
+  await h.view.startBookPipelineFromUi();
+  dom.findAll(h.view.bookStart.bookStartModal.modalEl, i => i.tag === 'button').find(b => b.text === '開始').click();
+  for (let i = 0; i < 60; i++) await dom.tick();
+  await runs.confirmGate1(MAP);
+  while (runs.isRunning(MAP)) await new Promise(resolve => setImmediate(resolve));
+  const written = [];
+  for (const id of await bookIds()) { const m = h.view.map.nodes.find(x => x.id === id) ?? (await repo.readMap(MAP)).nodes.find(x => x.id === id); if (m && /written chapter/.test(await app.vault.adapter.read(m.path))) written.push(id); }
+  assert.ok(written.length >= 1, 'at least one chapter was written (on the book tree)');
+  assert.deepEqual(await read(), before, 'every research note is byte-for-byte what it was');
+  assert.equal(place(), placed, 'research cards keep their positions');
 });

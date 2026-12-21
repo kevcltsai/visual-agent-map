@@ -1176,7 +1176,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.card_settings_locked": "已鎖定，AI 不會改",
   "ui.card_settings_unlock": "解鎖",
   "ui.card_open_question_0": "待確認：{0}",
-  "ui.card_open_question_hint": "點開卡片讀筆記，或在聊天說「幫我查這件」。",
+  "ui.card_open_question_hint": "點開卡片讀筆記，或在聊天請 AI 研究這張卡。",
   "ui.topic_chat_sources_note": "來源：本卡筆記",
   "ui.topic_chat_sources_note_map_one": "來源：本卡筆記＋1 份資料來源",
   "ui.topic_chat_sources_note_map_0": "來源：本卡筆記＋{0} 份資料來源",

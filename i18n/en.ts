@@ -1221,6 +1221,8 @@ export const en = {
   "ui.card_action_off_deeper": "This card already has full research",
   "ui.card_action_off_plain_tab":
     "A tab is for reading and editing its text: research and change the tree on “Original”",
+  "ui.card_action_off_folder_copy":
+    "View only: this map is a copy of a folder. Use Duplicate in the title menu to make your own",
   "ui.selection_locked_one_0":
     "△ 1 of them is locked or being merged ({0}), so this group cannot change color, size, position or merge. Take it out of the selection, or unlock it first.",
   "ui.selection_locked_0_1":

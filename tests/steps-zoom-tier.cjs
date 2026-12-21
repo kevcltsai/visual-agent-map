@@ -184,7 +184,7 @@ function tierView(tier) {
   view.mapLayout.heightsSeenMap = 'm';
   view.mapCanvas.zoomTier = tier;
   const heights = tier === 'normal' ? normal : tall;
-  view.mapCanvas.cardEls = new Map(Object.entries(heights).map(([id, h]) => [id, { offsetHeight: h }]));
+  view.mapCanvas.cardEls = new Map(Object.entries(heights).map(([id, h]) => [id, { offsetHeight: h, dataset: {} }]));
   return view;
 }
 
@@ -201,6 +201,15 @@ test('B12 layout: cardHeightOf and the arranged y are the same in detail and ove
   const fresh = tierView('detail');
   fresh.mapLayout.heightsSeen = new Map();
   assert.equal(fresh.mapLayout.cardHeightOf('a'), undefined, 'no record in a tier and no set height: never the enlarged offsetHeight');
+});
+
+test('B12 layout: a card first painted while zoomed in or out is arranged at its held height, not the median', () => {
+  for (const tier of ['detail', 'overview']) {
+    const view = tierView(tier);
+    view.mapLayout.heightsSeen.delete('b');
+    view.mapCanvas.cardEls.set('b', { offsetHeight: 79, dataset: { detailHold: '1' }, style: { height: '79px' } });
+    assert.equal(view.mapLayout.cardHeightOf('b'), 79, tier);
+  }
 });
 
 test('B12 share: ringHeights in detail equal the normal ones, and none are written without a record', () => {

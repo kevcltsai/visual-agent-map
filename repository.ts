@@ -2,6 +2,7 @@ import { isLegacyAiCard, withLegacyRegionHeld } from "./core/legacy-ai-card";
 import { managedNodeIds } from "./core/ai-lock";
 import { sourceRevision } from "./ai/reference-materials";
 import { parentPath, baseName, isCopyOfNote } from "./core/repository-paths";
+import { copyAttachments, mapAttachmentPaths } from "./core/duplicate-attachments";
 import {
   type OrganizePlan,
   type MoveProgress,
@@ -1335,9 +1336,11 @@ export class Repository {
    * written for the copy's place, following the copies of this run. Only copies are written.
    */
   async rewriteCopiedNoteLinks(
-    pairs: Array<{ from: string; to: string }>
+    pairs: Array<{ from: string; to: string }>,
+    /** Files that were copied with the notes (pictures): links to them follow too, but they are never rewritten themselves. */
+    alsoCopied: Array<{ from: string; to: string }> = []
   ): Promise<{ rewritten: number; unverified: string[] }> {
-    const copies = new Map(pairs.map(pair => [pair.from, pair.to])),
+    const copies = new Map([...pairs, ...alsoCopied].map(pair => [pair.from, pair.to])),
       resolve = (linkPath: string, fromPath: string): string | undefined =>
         linkPath ? this.app.metadataCache.getFirstLinkpathDest(linkPath, fromPath)?.path : undefined,
       unverified: string[] = [];
@@ -2718,54 +2721,69 @@ export class Repository {
     const copies = new Map<string, MapNode>(),
       pairs: Array<{ from: string; to: string }> = [];
     const mapPath = await this.createMap(title);
-    const target = await this.readMap(mapPath);
-    for (const node of source.nodes) {
-      const copy = await this.duplicateNote(node.path, target, mapPath, { keepTitle: true });
-      copies.set(node.id, copy);
-      pairs.push({ from: node.path, to: copy.path });
-    }
-    await this.rewriteCopiedNoteLinks(pairs);
-    const fresh = (id: string): string => copies.get(id)?.id ?? id;
-    const freshIds = (ids: string[]): string[] => ids.map(fresh);
-    await this.updateMap(mapPath, map => {
-      map.nodes = source.nodes.map(node => {
-        const copy = copies.get(node.id)!;
-        return {
-          ...cloneJson(node),
-          id: copy.id,
-          path: copy.path,
-          parentId: node.parentId && nodes.has(node.parentId) ? fresh(node.parentId) : null
-        };
-      });
-      map.viewport = { ...source.viewport };
-      for (const key of ["outputLanguage", "aiMode", "layout", "detailTemplateId", "toneId"] as const)
-        if (source[key] !== undefined) (map as unknown as Record<string, unknown>)[key] = cloneJson(source[key]);
-      Object.assign(map, duplicatedCardLinks(source, new Map([...copies].map(([id, copy]) => [id, copy.id]))));
-      if (source.canvasItems)
-        map.canvasItems = source.canvasItems.map(item => {
-          const next = cloneJson(item) as Record<string, unknown>;
-          // Boundaries, summaries and text notes name topics by id; a copy of them names the copied topics.
-          if (typeof next.parentId === "string") next.parentId = fresh(next.parentId);
-          if (Array.isArray(next.members)) next.members = freshIds(next.members as string[]);
-          if (Array.isArray(next.links)) next.links = freshIds(next.links as string[]);
-          // An annotated image's root topic is the copied topic.
-          if (next.kind === "annotated-image" && typeof next.topicId === "string") next.topicId = fresh(next.topicId);
-          // An annotated image's anchor relations: the topic end is the copied topic, the anchor id stays.
-          if (next.kind === "annotated-image" && Array.isArray(next.relations)) {
-            const anchors = new Set(
-              (Array.isArray(next.anchors) ? (next.anchors as Array<{ id?: unknown }>) : []).map(anchor => anchor.id)
-            );
-            next.relations = (next.relations as Array<{ from: string; to: string }>).map(relation => ({
-              ...relation,
-              from: anchors.has(relation.from) ? relation.from : fresh(relation.from),
-              to: anchors.has(relation.to) ? relation.to : fresh(relation.to)
-            }));
-          }
-          return next as unknown as CanvasItem;
+    try {
+      const target = await this.readMap(mapPath);
+      for (const node of source.nodes) {
+        const copy = await this.duplicateNote(node.path, target, mapPath, { keepTitle: true });
+        copies.set(node.id, copy);
+        pairs.push({ from: node.path, to: copy.path });
+      }
+      // The pictures the map holds are copied with it, so the copy keeps them when the original's are deleted.
+      const attachments = await copyAttachments(
+        this.app,
+        this.topicRoot(mapPath),
+        mapAttachmentPaths(this.app, source)
+      );
+      const attachmentCopy = new Map(attachments.map(pair => [pair.from, pair.to]));
+      await this.rewriteCopiedNoteLinks(pairs, attachments);
+      const fresh = (id: string): string => copies.get(id)?.id ?? id;
+      const freshIds = (ids: string[]): string[] => ids.map(fresh);
+      await this.updateMap(mapPath, map => {
+        map.nodes = source.nodes.map(node => {
+          const copy = copies.get(node.id)!;
+          return {
+            ...cloneJson(node),
+            id: copy.id,
+            path: copy.path,
+            parentId: node.parentId && nodes.has(node.parentId) ? fresh(node.parentId) : null
+          };
         });
-    });
-    await this.rebuildDerivedData({ roots: [this.topicRoot(mapPath)] });
-    return mapPath;
+        map.viewport = { ...source.viewport };
+        for (const key of ["outputLanguage", "aiMode", "layout", "detailTemplateId", "toneId"] as const)
+          if (source[key] !== undefined) (map as unknown as Record<string, unknown>)[key] = cloneJson(source[key]);
+        Object.assign(map, duplicatedCardLinks(source, new Map([...copies].map(([id, copy]) => [id, copy.id]))));
+        if (source.canvasItems)
+          map.canvasItems = source.canvasItems.map(item => {
+            const next = cloneJson(item) as Record<string, unknown>;
+            if (typeof next.path === "string") next.path = attachmentCopy.get(next.path) ?? next.path;
+            // Boundaries, summaries and text notes name topics by id; a copy of them names the copied topics.
+            if (typeof next.parentId === "string") next.parentId = fresh(next.parentId);
+            if (Array.isArray(next.members)) next.members = freshIds(next.members as string[]);
+            if (Array.isArray(next.links)) next.links = freshIds(next.links as string[]);
+            // An annotated image's root topic is the copied topic.
+            if (next.kind === "annotated-image" && typeof next.topicId === "string") next.topicId = fresh(next.topicId);
+            // An annotated image's anchor relations: the topic end is the copied topic, the anchor id stays.
+            if (next.kind === "annotated-image" && Array.isArray(next.relations)) {
+              const anchors = new Set(
+                (Array.isArray(next.anchors) ? (next.anchors as Array<{ id?: unknown }>) : []).map(anchor => anchor.id)
+              );
+              next.relations = (next.relations as Array<{ from: string; to: string }>).map(relation => ({
+                ...relation,
+                from: anchors.has(relation.from) ? relation.from : fresh(relation.from),
+                to: anchors.has(relation.to) ? relation.to : fresh(relation.to)
+              }));
+            }
+            return next as unknown as CanvasItem;
+          });
+      });
+      await this.rebuildDerivedData({ roots: [this.topicRoot(mapPath)] });
+      return mapPath;
+    } catch (error) {
+      // Nothing of a failed copy is left: its folder (made just now, holding only what this copy wrote) goes to the trash.
+      const folder = this.app.vault.getAbstractFileByPath(this.topicRoot(mapPath));
+      if (folder) await this.app.fileManager.trashFile(folder).catch(() => undefined);
+      throw error;
+    }
   }
 
   /** What {@link FolderMoves} works through: this view, so a scoped view's write guard stays on its moves. */

@@ -1,5 +1,6 @@
 import type { AdmissionContext } from "../../admission";
 import type { AiCallOptions, AiCalls } from "../../ai-calls";
+import type { UsageSources } from "../../ai-usage-store";
 import { prepareStep, type StepDefinition } from "../../step-runner";
 import { isBadRequest, isProviderError, providerErrorText } from "../../../ai/bad-request";
 import { isBookStepError, type BookStepBase } from "./base";
@@ -31,6 +32,8 @@ export function textOnlyCall(
     taskName: string;
     failMessage?: (error: unknown) => string;
     task?: Omit<NonNullable<AiCallOptions["task"]>, "textOnly" | "searchBudget">;
+    /** Counts of the source texts in the prompt, for the usage record. */
+    sources?: UsageSources;
   }
 ): AiCallOptions {
   return {
@@ -42,7 +45,7 @@ export function textOnlyCall(
     localCodex: true,
     noContentLog: true,
     failMessage: call.failMessage ?? planFailMessage,
-    usage: { action: "other", mapPath: request.usageMapPath },
+    usage: { action: "other", mapPath: request.usageMapPath, ...(call.sources ? { sources: call.sources } : {}) },
     ...(run.admission ? { admission: run.admission } : {}),
     task: { textOnly: true, searchBudget: 0, ...call.task }
   };

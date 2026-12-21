@@ -399,6 +399,36 @@ integrationTest('external rename reconciliation only follows a unique matching n
   assert.equal(await second.repo.reconcileMissingNodePaths(), 0);
   assert.equal((await second.repo.readMap(otherMap)).nodes[0].path, other.path);
 });
+integrationTest('a conflict copy of a missing card note is not taken for its new place, a real move beside it is', async () => {
+  const { repo, app, contents, files } = fixture(); const n = await topicNote(repo, 'Synced');
+  const mapPath = 'Agent Workspace/Topics/map-a/Map.md', doc = { id: 'map-a', title: 'Map A', version: 1, nodes: [n], viewport: { x: 0, y: 0, zoom: 1 } };
+  await app.vault.create(mapPath, core.serializeMap(doc));
+  const original = contents.get(n.path), dir = n.path.slice(0, n.path.lastIndexOf('/'));
+  files.delete(n.path); contents.delete(n.path); // the original is not there (yet)
+  for (const copy of [`${dir}/Synced 2.md`, `${dir}/Synced (1).md`, `${dir}/Synced (conflict copy).md`]) {
+    await app.vault.create(copy, original);
+    assert.equal(await repo.reconcileMissingNodePaths(), 0);
+    assert.equal((await repo.readMap(mapPath)).nodes[0].path, n.path, 'the card stays on its note, not on a copy');
+    files.delete(copy); contents.delete(copy);
+  }
+  const moved = `${dir}/Renamed by hand.md`;
+  await app.vault.create(moved, original);
+  assert.equal(await repo.reconcileMissingNodePaths(), 1);
+  assert.equal((await repo.readMap(mapPath)).nodes[0].path, moved);
+});
+test('a card note renamed to another extension stays at its .md path in the map, so the map still reads; a picture path still follows', () => {
+  const { rebaseMapNotePaths, moveNotePath } = load('core/repository-map-content.ts');
+  const doc = { id: 'm', title: 'M', version: 1, viewport: { x: 0, y: 0, zoom: 1 },
+    nodes: [{ id: 'a', path: 'Maps/M/Notes/a.md', parentId: null, x: 0, y: 0, collapsed: false }],
+    canvasItems: [{ kind: 'image', id: 'i', path: 'Maps/M/a.png', x: 0, y: 0, width: 10, height: 10 }] };
+  assert.equal(rebaseMapNotePaths(doc, moveNotePath('Maps/M/Notes/a.md', 'Maps/M/Notes/a.txt')), false);
+  assert.equal(doc.nodes[0].path, 'Maps/M/Notes/a.md');
+  assert.doesNotThrow(() => core.parseMap(core.serializeMap(doc)));
+  assert.equal(rebaseMapNotePaths(doc, moveNotePath('Maps/M/a.png', 'Maps/M/b.jpg')), true);
+  assert.equal(doc.canvasItems[0].path, 'Maps/M/b.jpg');
+  assert.equal(rebaseMapNotePaths(doc, moveNotePath('Maps/M/Notes/a.md', 'Maps/M/Notes/b.md')), true);
+  assert.equal(doc.nodes[0].path, 'Maps/M/Notes/b.md');
+});
 integrationTest('a note backup is never taken for the new place of a card note', async () => {
   const { repo, app, contents, files } = fixture(); const n = await topicNote(repo, 'Backed up');
   const mapPath = 'Agent Workspace/Topics/map-a/Map.md', doc = { id: 'map-a', title: 'Map A', version: 1, nodes: [n], viewport: { x: 0, y: 0, zoom: 1 } };
@@ -799,6 +829,33 @@ integrationTest('the user\'s text survives every later write, also under an empt
     await repo.updateNote(n.path, research);
     assert.equal(contents.get(n.path).replace(/^updated:.*\n/m, ''), before.replace(/^updated:.*\n/m, ''), `${name}: the same write again changes nothing`);
   }
+});
+integrationTest('undo and redo of a card text edit refuse when the note text was changed since, and leave the typed words', async () => {
+  const { repo, app, contents } = fixture('en'), n = await topicNote(repo, 'Typed');
+  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
+  const view = new VisualAgentMapView({ app }, { repo, rebuildDerivedData: async () => {}, topicRuns: { stopTask() {} } });
+  view.refreshCard = () => {}; view.historyTravel.updateHistoryButtons = () => {}; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.map = map([n]);
+  await repo.updateNote(n.path, { summary: 'Before' });
+  // Undo: the owner rewrote the summary in the note after the card edit.
+  await view.mapWrite.noteChange(n, { summary: 'On the card' });
+  contents.set(n.path, contents.get(n.path).replaceAll('On the card', 'Typed in the note'));
+  const typed = contents.get(n.path);
+  await assert.rejects(view.historyTravel.travel(false), /changed elsewhere/);
+  assert.equal(contents.get(n.path), typed, 'a refused undo writes nothing');
+  assert.equal((await repo.readNote(n.path)).summary, 'Typed in the note');
+  // Redo: the owner rewrote it after the undo.
+  await view.mapWrite.noteChange(n, { summary: 'Second card edit' });
+  await view.historyTravel.travel(false);
+  assert.equal((await repo.readNote(n.path)).summary, 'Typed in the note', 'an unchanged note is still undone');
+  contents.set(n.path, contents.get(n.path).replaceAll('Typed in the note', 'Typed after the undo'));
+  const after = contents.get(n.path);
+  await assert.rejects(view.historyTravel.travel(true), /changed elsewhere/);
+  assert.equal(contents.get(n.path), after, 'a refused redo writes nothing');
+  // The title goes the same way.
+  await view.mapWrite.noteChange(n, { title: 'Card title' });
+  contents.set(n.path, contents.get(n.path).replace(/^title: .*$/m, 'title: Own title').replace(/^# .*$/m, '# Own title'));
+  await assert.rejects(view.historyTravel.travel(false), /changed elsewhere/);
+  assert.equal((await repo.readNote(n.path)).title, 'Own title');
 });
 integrationTest('text typed under the preview survives undo and redo of the summary change above it', async () => {
   const { repo, app, contents } = fixture('zh-TW'), n = await topicNote(repo, 'Undo');

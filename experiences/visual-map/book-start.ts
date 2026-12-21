@@ -1,4 +1,4 @@
-import { bookRootOf, bookScopeNodes } from "../../core/book-tree";
+import { bookRootOf, bookScopeNodes, bookTreeNodes, planBookTree } from "../../core/book-tree";
 import { bookLanguage } from "../../core/book-pipeline/run-models";
 import { refusedWithoutWeb } from "./web-switch";
 import { unitForLanguage } from "../../core/book-pipeline/length-plan";
@@ -51,6 +51,8 @@ export interface BookStartHost {
   closed(): boolean;
   render(): void;
   notesLoading(): boolean;
+  /** Makes a book tree from the topic (see book-tree-build.ts); true when it was made. */
+  makeBookTreeFrom(sourceId: string): Promise<boolean>;
   openMapModal<M extends Modal>(modal: M): M;
 }
 
@@ -167,13 +169,16 @@ export class BookStart {
   async startBookPipelineFromUi(
     options: { restart?: boolean; prefill?: { reader?: string; minutes: number } } = {}
   ): Promise<void> {
-    const map = this.map;
-    if (!this.path || !map || refusedWithoutWeb(this.plugin.settings)) return;
+    if (!this.path || !this.map || refusedWithoutWeb(this.plugin.settings)) return;
     if (this.bookBar.isV2BookMap()) {
       new Notice(t("ui.book_v2_notice"));
       return;
     }
     const path = this.path;
+    // A map with research and no book yet: the card opens on the book tree that Start will make (nothing is on the map until then).
+    const preview = this.bookTreePreview();
+    const map = preview?.map ?? this.map;
+    if (!map) return;
     const scoped = bookScopeNodes(map.nodes);
     const roots = scoped.filter(node => !node.parentId);
     // A map with a run still going (or one that cannot be read) has nothing to confirm: the entry answers with its own sentence.
@@ -190,7 +195,7 @@ export class BookStart {
     // Before anything is asked: no AI tool found opens the setup with Codex and Claude Code; only Claude Code switches to Sonnet.
     if (this.plugin.bookAiBlocked?.()) return;
     const root = roots.length === 1 ? roots[0] : undefined;
-    const rootNote = root ? await this.plugin.repo.readNote(root.path).catch(() => null) : null;
+    const rootNote = root && !preview ? await this.plugin.repo.readNote(root.path).catch(() => null) : null;
     if (this.closed || this.bookStartModal?.isShown) return;
     // The grey suggestions: one call on the picture model, dropped when the card closes (Start, Cancel, view closed) or after 20 s.
     const suggesting = new AbortController();
@@ -199,7 +204,9 @@ export class BookStart {
     const chapterTitles = new Map(
       map.nodes.map(node => [
         node.id,
-        this.notes.get(node.id)?.title ?? (node.path.split("/").pop() ?? "").replace(/\.md$/, "")
+        preview?.titles.get(node.id) ??
+          this.notes.get(node.id)?.title ??
+          (node.path.split("/").pop() ?? "").replace(/\.md$/, "")
       ])
     );
     // The card's language: the map's remembered one, else the one the titles are written in, else the interface's (the owner may change it).
@@ -247,6 +254,13 @@ export class BookStart {
         void this.bookBar.bookEntry(async () => {
           // A chat chain holding the map refuses before anything is written.
           if (this.bookPipelineBlocked()) throw new BookPipelineRunError("blocked");
+          // The book tree is made only now: a card closed with Cancel leaves the map as it was. The settings go on its root.
+          let target = root;
+          if (preview) {
+            if (!(await this.host.makeBookTreeFrom(preview.sourceId))) return;
+            target = this.map ? bookRootOf(this.map.nodes) : undefined;
+            if (!target) return;
+          }
           // The models picked in the card are saved only now (a Cancel leaves the settings as they were).
           const keys = {
             plan: "bookPlanModel",
@@ -262,19 +276,20 @@ export class BookStart {
             }
           if (modelsChanged) await this.plugin.saveSettings();
           // Only the fields the owner changed are written, and only to the root topic; an empty field is left for the global plan.
-          if (root && Object.keys(patch).length) await this.plugin.repo.writeBookSettings(root.path, patch);
+          if (target && Object.keys(patch).length) await this.plugin.repo.writeBookSettings(target.path, patch);
           // The source check is stored on the root only when it changed (summary removes the key).
-          if (root && sourceCheck !== (rootNote?.bookSourceCheck ?? "summary"))
-            await this.plugin.repo.writeBookSourceCheck(root.path, sourceCheck);
+          if (target && sourceCheck !== (rootNote?.bookSourceCheck ?? "summary"))
+            await this.plugin.repo.writeBookSourceCheck(target.path, sourceCheck);
           // The token limit is stored on the root only when it changed (automatic removes the key).
-          if (root && tokenLimit !== rootNote?.bookTokenLimit)
-            await this.plugin.repo.writeBookTokenLimit(root.path, tokenLimit);
+          if (target && tokenLimit !== rootNote?.bookTokenLimit)
+            await this.plugin.repo.writeBookTokenLimit(target.path, tokenLimit);
           // The reading time is saved before the run starts: the runner reads it from the root and keeps it with the run. A failed write
           // throws here, so the run never starts with another length.
-          if (root && minutes !== rootNote?.bookReadingMinutes)
-            await this.plugin.repo.writeBookReadingMinutes(root.path, minutes);
+          if (target && minutes !== rootNote?.bookReadingMinutes)
+            await this.plugin.repo.writeBookReadingMinutes(target.path, minutes);
           // The kind of book is saved the same way (illustrated removes the key), still before the run reads it.
-          if (root && kind !== bookKindOf(rootNote?.bookKind)) await this.plugin.repo.writeBookKind(root.path, kind);
+          if (target && kind !== bookKindOf(rootNote?.bookKind))
+            await this.plugin.repo.writeBookKind(target.path, kind);
           await this.plugin.startBookPipeline(path, {
             ...(restart ? { restart: true } : {}),
             ...(chosen ? { language: chosen } : {})
@@ -289,10 +304,12 @@ export class BookStart {
         const chapters = (
           await Promise.all(
             children.map(node =>
-              this.plugin.repo.readNote(node.path).then(
-                note => note.title,
-                () => ""
-              )
+              preview
+                ? Promise.resolve(chapterTitles.get(node.id) ?? "")
+                : this.plugin.repo.readNote(node.path).then(
+                    note => note.title,
+                    () => ""
+                  )
             )
           )
         ).filter(Boolean);
@@ -315,6 +332,35 @@ export class BookStart {
     this.host.openMapModal(modal);
     // No call is made (every field filled, or no root): the "thinking up suggestions" line must not stay.
     if (!suggestCall) modal.setSuggestions(null);
+  }
+  /**
+   * The old whole-map start rewrote the research cards (plan callout, properties, positions, then their text). A map with exactly one
+   * root, no book tree and no book run yet therefore starts on a book tree made from that root; this is that tree as the start card
+   * shows it (cards in memory only). Null for any other map: one with a run already (an older book, started or finished) or a book
+   * tree is left as it is.
+   */
+  private bookTreePreview(): { map: MapDocument; sourceId: string; titles: Map<string, string> } | null {
+    const map = this.map;
+    if (!map) return null;
+    const roots = map.nodes.filter(node => !node.parentId);
+    if (roots.length !== 1 || roots[0].treeKind === "book") return null;
+    if (readBookPipeline(map).kind !== "absent") return null;
+    const titleOf = (id: string): string => this.notes.get(id)?.title || "";
+    const plan = planBookTree(
+      map.nodes,
+      roots[0].id,
+      titleOf,
+      title => t("ui.book_tree_root_0", title),
+      () => crypto.randomUUID()
+    );
+    if (!plan) return null;
+    const cards = [plan.root, ...plan.chapters];
+    const blank = cards.map(() => ({ id: "", path: "", parentId: null, x: 0, y: 0, collapsed: false }));
+    return {
+      map: { ...map, nodes: [...map.nodes, ...bookTreeNodes(plan, blank)] },
+      sourceId: roots[0].id,
+      titles: new Map(cards.map(card => [card.id, card.title]))
+    };
   }
   /** True while a conversation chain or a multi-select research holds this map: a picture-book run must not start or write then. */
   bookPipelineBlocked(): boolean {

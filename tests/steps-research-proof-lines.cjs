@@ -84,7 +84,7 @@ async function harness({ script = {}, depth = 'normal' } = {}) {
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
   await app.vault.create(MAP, core.serializeMap(mapDoc));
   const node = await repo.createNote('Tower', 'gpt-6-luna', mapDoc, MAP, 'workspace');
-  await repo.updateNote(node.path, { prompt: 'Research the tower', detail: 'Old text.' });
+  await repo.updateNote(node.path, { prompt: 'Research the tower', detail: 'Old text.', aiDetail: 'result' });
   mapDoc.nodes.push(node);
   await repo.saveMap(MAP, mapDoc);
   const log = { proof: 0, done: [], notices: [], stages: [], readable: [] };

@@ -13,7 +13,7 @@ import { type Action, MapSession } from "./session/map-session";
 import { type PendingCard } from "./session/staged-edit";
 import { clone, type MapDocument, type MapNode } from "../../map-model";
 import { History, type FollowingMove } from "../../map-history";
-import { type Note, type NotePatch, type Repository } from "../../repository";
+import { type Note, type NotePatch, type Repository, isPlaceholder } from "../../repository";
 import { MapConflictModal } from "./modals";
 
 /** Puts the cards and canvas items that still stand where `from` has them to where `to` has them. */
@@ -54,6 +54,9 @@ export interface MapWriteHost {
   updateHistoryButtons(): void;
   captureViewSession(): () => boolean;
 }
+
+/** The note fields that hold the owner's words: an undo or redo of a text edit only writes over the text its step left. */
+const NOTE_TEXT_FIELDS = ["title", "summary", "detail", "prompt", "rules", "preview"] as const;
 
 /** The open map's writes and reads: one change as one undo step, the conflict check against Map.md, reading the notes, and note edits. */
 export class MapWrite {
@@ -193,6 +196,25 @@ export class MapWrite {
       initial: { ...card.initial, nodeId: card.node.id },
       parkFolder
     };
+  }
+  /**
+   * Whether the note at `path` holds any text a person or the AI wrote (a summary other than the placeholder, a detail, references or
+   * findings). A note that cannot be read counts as written: the one asking then leaves it alone.
+   */
+  async noteHoldsText(path: string): Promise<boolean> {
+    try {
+      const note = await this.plugin.repo.readNote(path);
+      const summary = note.summary.trim();
+      return !!(
+        (summary && !isPlaceholder(summary)) ||
+        note.detail.trim() ||
+        note.detailLead?.trim() ||
+        note.visualReferences.trim() ||
+        note.newFindings.trim()
+      );
+    } catch {
+      return true;
+    }
   }
   /** After a step made card notes: the cards' notes are read from the files they were written to (their path is final now). */
   async readMadeNotes(cards: PendingCard[]): Promise<void> {
@@ -478,7 +500,15 @@ export class MapWrite {
       )) === "discarded"
     )
       return "discarded";
-    const written = followsSummary ? await this.plugin.repo.readNote(node.path, this.map ?? undefined) : null;
+    const after = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
+    const written = followsSummary ? after : null;
+    // Undo and redo put text back only over the text this step left: words typed in the note since stay, and the step refuses.
+    const typed = NOTE_TEXT_FIELDS.filter(key => key in patch);
+    const unchangedSince = async (repo: Repository, from: Note | NotePatch): Promise<void> => {
+      const latest = await repo.readNote(node.path, this.map ?? undefined);
+      if (typed.some(key => (latest[key] ?? "") !== ((from as Partial<Note>)[key] ?? "")))
+        throw new Error(t("error.map_transaction_stale"));
+    };
     if (
       [
         "title",
@@ -496,6 +526,7 @@ export class MapWrite {
       this.plugin.topicRuns.stopTask(node.path);
     sink({
       undo: async (scope?: Repository) => {
+        await unchangedSince(scope ?? this.plugin.repo, after);
         let restore = before;
         if (written) {
           // The preview is put back only while it is still exactly what this change wrote; a later edit of it stays.
@@ -509,9 +540,12 @@ export class MapWrite {
         }
         await (scope ?? this.plugin.repo).updateNote(node.path, restore);
       },
-      redo: (scope?: Repository) => (scope ?? this.plugin.repo).updateNote(node.path, patch)
+      redo: async (scope?: Repository) => {
+        await unchangedSince(scope ?? this.plugin.repo, before);
+        await (scope ?? this.plugin.repo).updateNote(node.path, patch);
+      }
     });
-    this.notes.set(node.id, await this.plugin.repo.readNote(node.path, this.map ?? undefined));
+    this.notes.set(node.id, after);
     this.render();
     return "written";
   }

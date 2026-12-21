@@ -523,8 +523,11 @@ export class ResearchRun {
     const startMapId = this.session.map?.id;
     // The notes of the cards above, shared by the two texts made of them.
     let above: Promise<Note[]> | undefined;
+    // The file as the run found it, read before the run marks the card running: undo puts these bytes back.
+    const hooks = this.noteRecord.writebackHooks();
+    const fileBefore = Promise.resolve(hooks.readRaw?.(node.path)).catch(() => undefined);
     return this.plugin.topicRuns.start(node.path, "research", {
-      ...this.noteRecord.writebackHooks(),
+      ...hooks,
       ...(steer ? { steer } : {}),
       ...(pipeline ? { pipeline } : {}),
       ...(staged ? { staged } : {}),
@@ -552,7 +555,13 @@ export class ResearchRun {
         this.render();
       },
       onWritten: ({ before, after }) => {
-        this.noteRecord.recordNoteWrite(node.path, before, after, t("ui.research_task"), true);
+        const written = Promise.resolve(hooks.readRaw?.(node.path)).catch(() => undefined);
+        // The note must be recorded at once (the batch and its undo step wait for it); the bytes join the step when read.
+        this.noteRecord.recordNoteWrite(node.path, before, after, t("ui.research_task"), true, {
+          bytes: Promise.all([fileBefore, written]).then(([from, to]) =>
+            from && to ? { before: from, after: to } : undefined
+          )
+        });
         watch?.saved(after);
         onSaved?.();
       },

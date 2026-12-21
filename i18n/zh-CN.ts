@@ -964,6 +964,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.topic_card_label_0_1": "{0}，{1}",
   "ui.researching_0": "研究中 {0}",
   "ui.research_progress_0_of_1": "已研究 {0} / {1}",
+  "ui.research_progress_open_0": "其中 {0} 个待确认问题",
+  "ui.research_progress_open_hint": "只算已研究卡片的笔记里写出的待确认问题；没写不代表已经确定。",
   "ui.preview_card_size": "悬停预览大小",
   "ui.preview_card_size_desc": "在心智图上把鼠标移到卡片时，笔记预览卡的缩放比例。",
   "ui.drag_empty_space_to_pan_scroll_to_zoom_click_a_node_to_open":
@@ -1144,6 +1146,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.card_action_off_no_lockable": "选取的卡都不能锁定",
   "ui.card_action_off_deeper": "这张卡已有完整研究",
   "ui.card_action_off_plain_tab": "分页只能看和改文字；研究和改树请到“原版”",
+  "ui.card_action_off_folder_copy": "只能查看：这是复制文件夹得到的副本，要编辑请用标题菜单的“复制”",
   "ui.selection_locked_one_0":
     "△ 其中 1 张已锁定或正在合并（{0}），这一组不能改颜色、尺寸、位置或合并。把它移出选取，或先解除锁定。",
   "ui.selection_locked_0_1":
@@ -1173,6 +1176,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.card_settings_cover": "封面图片",
   "ui.card_settings_locked": "已锁定，AI 不会改",
   "ui.card_settings_unlock": "解锁",
+  "ui.card_open_question_0": "待确认：{0}",
+  "ui.card_open_question_hint": "点开卡片读笔记，或在聊天请 AI 研究这张卡。",
   "ui.topic_chat_sources_note": "来源：本卡笔记",
   "ui.topic_chat_sources_note_map_one": "来源：本卡笔记＋1 份数据源",
   "ui.topic_chat_sources_note_map_0": "来源：本卡笔记＋{0} 份数据源",
@@ -1270,6 +1275,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.aim_maps_folder": "AIM 文件夹",
   "ui.map_folder_name_desc":
     "新的项目会创建在 {0} 内的这个文件夹。修改名称会一并重命名既有文件夹，里面的项目会跟着移动。运行时设置窗口会关闭，Obsidian 可能会逐份询问链接处理方式。",
+  "ui.map_folder_copy_read_only":
+    "这张思维导图是在 Obsidian 外复制文件夹得到的副本，只能查看。要复制思维导图，请用标题菜单的“复制”。",
   "ui.synced_0_subtopic_filenames_with_their_names": "已将 {0} 份子卡片文件名同步为卡片名称。",
   "ui.subtopic_filename_sync_failed_will_retry":
     "子卡片文件名同步失败（文件夹无法写入）。其他心智图仍可打开，下次启动会再试一次。",

@@ -232,8 +232,8 @@ export class TreeProofControl {
   actionState(
     node: MapNode | null,
     ids: readonly string[],
-    loading: boolean
-  ): { readOnly: boolean | "plain"; folded: boolean } {
+    loading: boolean | "copy"
+  ): { readOnly: boolean | "plain" | "copy"; folded: boolean } {
     return {
       readOnly: loading || (ids.some(id => this.plain.holds(id)) && "plain"),
       folded: !!node && !!this.plain.folded([node])[0].collapsed

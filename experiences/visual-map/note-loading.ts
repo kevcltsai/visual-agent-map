@@ -62,7 +62,11 @@ export class NoteLoading {
     const maps = (await repo.readableMaps?.())?.map(item => ({ path: item.file.path, map: item.map })) ?? [];
     const locked = isFolderCopy(maps, path, card => !!this.host.app().vault.getAbstractFileByPath(card));
     if (!isCurrent()) return locked;
-    if (locked && !this.copyLocked) new Notice(t("ui.map_folder_copy_read_only"));
+    // A window that opens a default map first and the asked-for one right after must not flash this notice over the wrong map.
+    if (locked && !this.copyLocked)
+      window.setTimeout(() => {
+        if (this.copyLocked && this.host.session().path === path) new Notice(t("ui.map_folder_copy_read_only"));
+      }, 800);
     this.copyLocked = locked;
     return locked;
   }

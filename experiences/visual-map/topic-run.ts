@@ -740,12 +740,7 @@ export class TopicRuns {
         detailTemplate,
         ...runStyle.contextFields,
         // A run that asks for its own update mode (a whole rewrite from the map chat) wins over the style's.
-        // A Detail with hand-written text keeps it and gets the new findings on top, planned or not; only the picture-book pipeline writes its own text.
-        updateMode: plannedUpdateMode(
-          overrides.updateMode ?? runStyle.updateMode,
-          !!overrides.planBrief || !options.pipeline,
-          note
-        ),
+        updateMode: plannedUpdateMode(overrides.updateMode ?? runStyle.updateMode, !options.pipeline, note),
         addCharts: overrides.addCharts ?? true,
         // A plain research run may report that the card's claim-title does not hold (never the picture-book pipeline).
         ...(options.pipeline || (options.map && readBookPipeline(options.map).kind !== "absent")

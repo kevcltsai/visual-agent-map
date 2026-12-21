@@ -1656,7 +1656,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 /* A narrow pane: one short row per example (small picture beside its label), so the opening card never grows taller than its slot. */
 @container (max-width: 330px) {
   .vam-map-chat .vam-map-chat-examples { grid-template-columns: 1fr; gap: 6px; }
-  .vam-map-chat button.vam-map-chat-example { flex-direction: row; align-items: center; gap: 8px; padding: 4px; }
+  .vam-map-chat button.vam-map-chat-example { flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; padding: 4px; }
   .vam-map-chat .vam-map-chat-example-thumb { flex: 0 0 64px; width: 64px; }
 }
 .vam-map-chat .vam-thumb-card { fill: var(--background-primary); stroke: var(--background-modifier-border-hover); stroke-width: 1.2; }

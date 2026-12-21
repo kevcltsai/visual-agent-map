@@ -10,6 +10,7 @@ interface ReferenceText {
   readonly none: string;
   readonly archived: string;
   readonly unassigned: string;
+  readonly image: string;
   readonly colon: string;
   readonly listSeparator: string;
   /**
@@ -25,6 +26,7 @@ export const REFERENCE_TEXT: Readonly<Record<NoteLanguage, ReferenceText>> = {
     none: "無",
     archived: "已封存",
     unassigned: "未歸類",
+    image: "原圖",
     colon: "：",
     listSeparator: "、",
     relations: [
@@ -41,6 +43,7 @@ export const REFERENCE_TEXT: Readonly<Record<NoteLanguage, ReferenceText>> = {
     none: "None",
     archived: "Archived",
     unassigned: "Unassigned",
+    image: "Image",
     colon: ": ",
     listSeparator: ", ",
     relations: [
@@ -86,6 +89,25 @@ export function relationReferences(
         );
   }
   return lines;
+}
+
+/**
+ * The picture line of the topic `nodeId`: one `Image: [[path]]` entry listing each annotated image the topic is the
+ * root of or has an anchor relation with, so a note that talks about "the picture" links back to the file. A link only,
+ * never an embed. Empty when the topic has no such image.
+ */
+export function imageReferences(map: MapDocument, nodeId: string, language: NoteLanguage): string[] {
+  const ref = REFERENCE_TEXT[language];
+  const paths: string[] = [];
+  for (const item of map.canvasItems ?? []) {
+    if (item.kind !== "annotated-image" || typeof item.path !== "string" || !item.path) continue;
+    const image = item as { path: string; topicId?: string; relations?: { from: string; to: string }[] };
+    const touches = image.topicId === nodeId || (image.relations ?? []).some(r => r.from === nodeId || r.to === nodeId);
+    if (touches && !paths.includes(image.path)) paths.push(image.path);
+  }
+  return paths.length
+    ? [`${ref.image}${ref.colon}${paths.map(path => `[[${noteLink(path)}]]`).join(ref.listSeparator)}`]
+    : [];
 }
 
 export function localizeReference(value: string, language: NoteLanguage): string {

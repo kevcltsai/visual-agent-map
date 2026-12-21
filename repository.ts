@@ -56,6 +56,7 @@ import {
 import {
   REFERENCE_TEXT,
   relationReferences,
+  imageReferences,
   derivedLabelLanguage,
   withReferenceLinks,
   noteLink,
@@ -2580,7 +2581,8 @@ export class Repository {
         `${childLabel}${ref.colon}${
           children.length ? children.map(child => `[[${noteLink(child.path)}]]`).join(ref.listSeparator) : ref.none
         }`,
-        ...relationReferences(owner.map, owner.node.id, language, path => this.isNoteFile(path))
+        ...relationReferences(owner.map, owner.node.id, language, path => this.isNoteFile(path)),
+        ...imageReferences(owner.map, owner.node.id, language)
       ];
       body = withoutReference(body);
     } else if (topic && (state === "unassigned" || state === "archived")) {

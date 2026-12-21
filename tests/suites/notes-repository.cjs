@@ -405,10 +405,12 @@ integrationTest('a conflict copy of a missing card note is not taken for its new
   await app.vault.create(mapPath, core.serializeMap(doc));
   const original = contents.get(n.path), dir = n.path.slice(0, n.path.lastIndexOf('/'));
   files.delete(n.path); contents.delete(n.path); // the original is not there (yet)
-  for (const copy of [`${dir}/Synced 2.md`, `${dir}/Synced (1).md`, `${dir}/Synced (conflict copy).md`]) await app.vault.create(copy, original);
-  assert.equal(await repo.reconcileMissingNodePaths(), 0);
-  assert.equal((await repo.readMap(mapPath)).nodes[0].path, n.path, 'the card stays on its note, not on a copy');
-  files.forEach((_, path) => { if (/Synced (2|\(1\)|\(conflict)/.test(path)) { files.delete(path); contents.delete(path); } });
+  for (const copy of [`${dir}/Synced 2.md`, `${dir}/Synced (1).md`, `${dir}/Synced (conflict copy).md`]) {
+    await app.vault.create(copy, original);
+    assert.equal(await repo.reconcileMissingNodePaths(), 0);
+    assert.equal((await repo.readMap(mapPath)).nodes[0].path, n.path, 'the card stays on its note, not on a copy');
+    files.delete(copy); contents.delete(copy);
+  }
   const moved = `${dir}/Renamed by hand.md`;
   await app.vault.create(moved, original);
   assert.equal(await repo.reconcileMissingNodePaths(), 1);

@@ -176,7 +176,7 @@ test('settings page: eight top-level groups in order, twenty rows (the Research 
   const defs = tab.getSettingDefinitions();
   assert.ok(defs.every(d => d.type === 'group'), 'the top level holds only groups');
   assert.deepEqual(plain(defs.map(d => d.heading)), ['General', 'AI', 'Quality, time and usage', 'Notes', 'Map', 'Research', 'Tone templates', 'Advanced']);
-  assert.equal(defs.reduce((n, d) => n + d.items.length, 0), 20);
+  assert.equal(defs.reduce((n, d) => n + d.items.length, 0), 19);
   assert.equal(flattenDefinitions(defs).some(r => r.name === 'Research depth'), false, 'the research depth row is gone');
   assert.deepEqual(plain(pagesOf(defs).map(p => p.name)), ['AI connection', 'Time and usage details', 'Note style', 'Advanced and troubleshooting']);
   const note = pageNamed(tab, 'Note style');
@@ -188,7 +188,7 @@ test('settings page: every control and saved key is still reachable after the re
   const rows = flattenDefinitions(groupedTab().tab.getSettingDefinitions());
   const namesOf = (defs, heading) => defs.find(d => d.heading === heading).items.map(i => i.name);
   const quality = namesOf(groupedTab().tab.getSettingDefinitions(), 'Quality, time and usage');
-  assert.deepEqual(plain(quality.slice(0, quality.indexOf('Models for picture books'))), ['Model and reasoning level', 'Time and usage details'], 'the home holds the pointer to the chat box and one page for the rest');
+  assert.deepEqual(plain(quality.slice(0, quality.indexOf('Models for picture books'))), ['Time and usage details'], 'the home holds one page for the rest; the model row had nothing to set and is gone');
   assert.deepEqual(plain(pageNamed(groupedTab().tab, 'Time and usage details').items.map(i => i.name).slice(1)), ['AI task time limit', 'Quick research after an outline import', 'Most AI calls in one automatic run', 'Note style (paragraph structure, tone, update method) also affects length and quality. Set it on the Note style page.'], 'the page keeps the time limit, short research, call limit and the note-style text row, in that order (the all on / all off row leads it)');
   assert.deepEqual(plain(namesOf(groupedTab().tab.getSettingDefinitions(), 'Research').slice(0, 2)), ['Web research', 'Detailed summary limit (characters)'], 'the research menus open this group (研究設定…)');
   for (const name of ['Find images', 'Find images while researching', 'Find videos while researching', 'Add diagrams after research']) assert.equal(rows.some(r => r.name === name), false, `${name} follows the research depth: no settings row`);
@@ -563,15 +563,14 @@ test('resolveMediaModel: a model chosen by hand is kept for pictures only; the w
   assert.equal(modelResolution.resolveMediaModel(media({ model: 'gpt-5.5', provider: 'codex', chosen: true })), 'gpt-5.5', 'a run moved to the other service looks up there too');
 });
 
-test('settings page: the model and level row has no control, only where to set them; the AI connection page lists the models found and looks again on request', () => {
+test('settings page: the AI connection page lists the models found and looks again on request', () => {
   const { tab, plugin } = groupedTab();
   const asked = []; plugin.modelDiscoveryState = provider => ({ provider, status: 'ready', models: [] }); plugin.refreshModelDiscovery = async provider => { asked.push(provider); };
   const rows = flattenDefinitions(tab.getSettingDefinitions());
   const seen = { desc: '' }; let click;
   const status = { text: '', setText(value) { this.text = value; } };
   const setting = { descEl: { createDiv: () => status }, setName() { return this; }, setDesc(value) { seen.desc = value; return this; }, addButton(cb) { cb({ setButtonText() { return this; }, onClick(run) { click = run; return this; } }); return this; } };
-  rows.find(row => row.name === 'Model and reasoning level').render(setting);
-  assert.match(seen.desc, /chat box/);
+  assert.ok(!rows.some(row => row.name === 'Model and reasoning level'), 'no row without a control');
   rows.find(row => row.name === 'Available models').render(setting);
   assert.notEqual(status.text, ''); assert.deepEqual(asked, [], 'known models are not looked up again');
   click(); assert.deepEqual(asked, ['codex', 'claude']);

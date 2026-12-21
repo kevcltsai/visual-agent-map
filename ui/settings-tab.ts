@@ -1049,10 +1049,6 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
         type: "group",
         heading: t("ui.settings_group_quality"),
         items: [
-          {
-            name: t("ui.model_menu_title"),
-            render: setting => void setting.setName(t("ui.model_menu_title")).setDesc(t("ui.settings_model_in_chat"))
-          },
           qualityMorePage,
           {
             name: t("ui.settings_group_book"),

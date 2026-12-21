@@ -11,7 +11,6 @@ shipped, based on Git history and release tags.
 | `assets/screenshots/image-anchors.png` | 0.34.0 | Apache-2.0; full text retained in `LICENSES/Apache-2.0.txt` |
 | `assets/screenshots/map-overview.png` | 0.4.0 | AGPL-3.0-only |
 | `assets/screenshots/picture-book.png` | 0.34.0 | Apache-2.0; full text retained in `LICENSES/Apache-2.0.txt` |
-| `assets/vam-intro.gif` | unreleased (derived from `assets/vam-intro.mp4`) | AGPL-3.0-only |
 | `tests/fixtures/color/mermaid/architecture.svg` | 0.27.0 | Apache-2.0; full text retained in `LICENSES/Apache-2.0.txt` |
 | `tests/fixtures/color/mermaid/gantt.svg` | 0.27.0 | Apache-2.0; full text retained in `LICENSES/Apache-2.0.txt` |
 | `tests/fixtures/color/mermaid/gitGraph.svg` | 0.27.0 | Apache-2.0; full text retained in `LICENSES/Apache-2.0.txt` |

@@ -38,7 +38,7 @@ const writeLevelOne = directory => {
   return file;
 };
 const LANGUAGES = ['en', 'zh-TW', 'zh-CN'];
-const INSTALL_URL = 'https://github.com/kevcltsai/visual-agent-map?ref=share';
+const INSTALL_URL = 'https://obsidian.md/plugins?id=visual-agent-map&ref=share';
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const forbiddenFor = () => {
   const map = parseMap(read('tests/fixtures/sharing/Map.md'));

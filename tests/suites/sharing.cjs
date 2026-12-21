@@ -1340,8 +1340,9 @@ test('ebook golden: the mind-map share of the fixture is byte-identical to the o
     // Re-taken when show all starts at the top of a map too tall for the zoom floor (fitViewport in the viewer script); the rest is the same.
     // Re-taken when a picture's label became "Image" instead of "Annotated image" (image question 1A; only the viewer's text differs).
     // Re-taken for the book tree: the layout the viewer shares gives a book root room for its name (only the viewer script differs).
-    assert.equal(hashOf([]), '29529afa928667fab5adb0e0dd050cad8154bcc74d5a288cd96b6e2403e03ea6');
-    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '3d6a5bf79cfd1fb8d0cc776ab3d6af97e4d8b29d099c63300d53ce6e15e8ea16');
+    // Re-taken when the install link moved from GitHub to the Obsidian directory page (only the viewer script differs).
+    assert.equal(hashOf([]), '874dbeed66101ca18de877a7656f82d9eeced0de9be3fbb0ee723f04176a4cef');
+    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), 'd00817ac2b73b507a6dadf8ddbe897131f9fad33069fbc10240c9c65e87aa235');
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

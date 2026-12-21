@@ -225,7 +225,7 @@ test('sharing viewer: the shell loads nothing from the network and links only fr
     assert.match(shell, /http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: https:;/);
   }
   assert.ok(bundle.SHARE_VIEWER_JS.includes(INSTALL_URL));
-  assert.equal(INSTALL_URL, 'https://github.com/kevcltsai/visual-agent-map?ref=share');
+  assert.equal(INSTALL_URL, 'https://obsidian.md/plugins?id=visual-agent-map&ref=share');
   assert.ok(!/Open in VAM|在 VAM 開啟/.test(bundle.SHARE_VIEWER_JS + bundle.SHARE_VIEWER_CSS), 'P1 has no open-in-VAM');
 });
 test('AGPL distribution: plugin and share HTML carry both license texts and the candidate source offer', () => {

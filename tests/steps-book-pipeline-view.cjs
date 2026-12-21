@@ -389,8 +389,8 @@ async function harness({ book, stages = {}, issue, phase, keys = ['root', 'a', '
   support.attachTopicRuns(plugin);
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = dom.element('div'); view.contentEl = dom.element('div');
-  // The start makes a book tree first on a map without one; most tests here start from the finished tree, so it is a no-op there.
-  if (!realTree) view.analysisTree.makeBookFrom = async () => true;
+  // Most tests here start the card on a map the start does not turn into a book tree first; the `realTree` cases do.
+  if (!realTree) view.bookStart.bookTreePreview = () => null;
   view.mapCamera.focusNode = () => {}; view.openDetails = () => {}; view.cardMarks.labelCard = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
@@ -2968,20 +2968,30 @@ test('fix again (failed chapters): 3 chapters failed their check and the AI proo
   lang('zh-TW');
 });
 
-test('start without a book tree: the research cards are not written; a book tree is made first and the start card opens on it', async () => {
+test('start without a book tree: opening and cancelling the card writes nothing; Start makes the book tree first and the research cards are not written', async () => {
   const h = await harness({ book: false, realTree: true });
-  const before = await Promise.all([h.ids.root, h.ids.a, h.ids.b].map(async id => JSON.stringify(await h.plugin.repo.readNote(h.view.map.nodes.find(n => n.id === id).path))));
-  const mapBefore = JSON.stringify(h.view.map.nodes.map(n => [n.id, n.parentId, n.x, n.y]));
+  const snap = async () => Promise.all([h.ids.root, h.ids.a, h.ids.b].map(async id => JSON.stringify(await h.plugin.repo.readNote(h.view.map.nodes.find(n => n.id === id).path))));
+  const before = await snap();
+  const mapBefore = JSON.stringify(h.view.map.nodes);
   await h.view.startBookPipelineFromUi();
+  const modal = h.view.bookStart.bookStartModal;
+  assert.ok(modal?.isOpen, 'the start card opens');
+  assert.equal(JSON.stringify(h.view.map.nodes), mapBefore, 'no book tree on the map while the card is open');
+  dom.findAll(modal.modalEl, i => i.tag === 'button').find(b => b.text === '取消').click();
+  await dom.tick();
+  assert.equal(JSON.stringify(h.view.map.nodes), mapBefore, 'Cancel leaves the map as it was');
+  await h.view.startBookPipelineFromUi();
+  const card = h.view.bookStart.bookStartModal;
+  dom.findAll(card.modalEl, i => i.tag === 'button').find(b => b.text === '開始').click();
+  await dom.tick(); await dom.tick();
   const roots = h.view.map.nodes.filter(n => !n.parentId);
   assert.equal(roots.length, 2, 'the book is a second tree beside the research');
   const book = roots.find(n => n.treeKind === 'book');
   assert.ok(book, 'the new root is marked as a book tree');
   assert.equal(h.view.map.nodes.filter(n => n.parentId === book.id).length, 2, 'one chapter for each branch of the research');
-  assert.ok(h.view.bookStart.bookStartModal?.isOpen, 'the start card opens on the book tree');
-  const after = await Promise.all([h.ids.root, h.ids.a, h.ids.b].map(async id => JSON.stringify(await h.plugin.repo.readNote(h.view.map.nodes.find(n => n.id === id).path))));
-  assert.deepEqual(after.map(x => JSON.parse(x).body ?? JSON.parse(x).detail), before.map(x => JSON.parse(x).body ?? JSON.parse(x).detail), 'research text unchanged');
-  assert.equal(JSON.stringify(h.view.map.nodes.filter(n => !(n.id === book.id || n.parentId === book.id)).map(n => [n.id, n.parentId, n.x, n.y])), mapBefore, 'research cards stay where they were');
+  assert.equal(h.entries.filter(e => e[0] === 'start').length, 1, 'the run starts once');
+  assert.deepEqual(await snap(), before, 'research notes unchanged');
+  assert.equal(JSON.stringify(h.view.map.nodes.filter(n => !(n.id === book.id || n.parentId === book.id))), mapBefore, 'research cards stay where they were');
 });
 
 test('start with a book run already on the map (an older book) makes no book tree and goes on as before', async () => {

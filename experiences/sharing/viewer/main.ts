@@ -62,7 +62,7 @@ import {
 } from "./topic-shapes";
 
 /** Where "Install VAM" points. The only link the viewer itself carries. */
-export const INSTALL_URL = "https://github.com/kevcltsai/visual-agent-map?ref=share";
+export const INSTALL_URL = "https://obsidian.md/plugins?id=visual-agent-map&ref=share";
 /** `contentLanguage` of a file whose original language is unknown; a test keeps it equal to SHARE_UNKNOWN_LANGUAGE (no runtime import: the viewer bundle stays free of plugin modules). */
 const UNKNOWN_ORIGINAL = "und";
 const SVG_NS = "http://www.w3.org/2000/svg";

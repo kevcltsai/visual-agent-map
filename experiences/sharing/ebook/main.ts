@@ -34,7 +34,7 @@ import {
   type Fold
 } from "./book";
 
-const BOOK_URL = "https://github.com/kevcltsai/visual-agent-map";
+const BOOK_URL = "https://obsidian.md/plugins?id=visual-agent-map";
 const READ_SCALE_KEY = "vam-read-scale";
 const ATLAS_MODE_KEY = "vam-atlas-mode";
 const UNKNOWN_ORIGINAL = "und";
@@ -508,7 +508,7 @@ export function startEbook(doc: Document): void {
     const closing: HTMLElement[] = [];
     const invite = make("p", "at-invite", `${ui.invite} `);
     const about = make("a", undefined, ui.aboutVam);
-    about.href = `${BOOK_URL}?ref=share`;
+    about.href = `${BOOK_URL}&ref=share`;
     about.target = "_blank";
     about.rel = "noopener noreferrer";
     invite.append(about);
@@ -816,7 +816,7 @@ export function startEbook(doc: Document): void {
     const invite = make("aside", "eb-invite");
     invite.append(make("span", "eb-invite-text", `${ui.invite} `));
     const inviteLink = make("a", "eb-invite-link", ui.aboutVam);
-    inviteLink.href = `${BOOK_URL}?ref=share`;
+    inviteLink.href = `${BOOK_URL}&ref=share`;
     inviteLink.target = "_blank";
     inviteLink.rel = "noopener noreferrer";
     invite.append(inviteLink);
@@ -829,8 +829,8 @@ export function startEbook(doc: Document): void {
     }
     colophon.append(make("p", "eb-col-title", bookTitle()));
     const made = make("p", "eb-col-made", `${ui.madeWith} `);
-    const madeLink = make("a", "eb-col-url", BOOK_URL.replace(/^https?:\/\//, ""));
-    madeLink.href = `${BOOK_URL}?ref=share`;
+    const madeLink = make("a", "eb-col-url", "obsidian.md/plugins");
+    madeLink.href = `${BOOK_URL}&ref=share`;
     madeLink.target = "_blank";
     madeLink.rel = "noopener noreferrer";
     made.append(madeLink);

@@ -248,8 +248,11 @@ export class MapLayout {
   }
   /** A drawn card's height for layout and share: at overview / detail zoom the cards are taller on purpose, so the last normal-zoom height counts. */
   layoutCardHeightOf(id: string): number | undefined {
-    if (this.inZoomTier()) return this.heightsSeenMap === this.map?.id ? this.heightsSeen.get(id) : undefined;
-    return this.mapCanvas.cardEls.get(id)?.offsetHeight;
+    const card = this.mapCanvas.cardEls.get(id);
+    if (!this.inZoomTier()) return card?.offsetHeight;
+    const seen = this.heightsSeenMap === this.map?.id ? this.heightsSeen.get(id) : undefined;
+    // A card first painted in the tier was never seen at normal zoom; it is held at its measured normal height.
+    return seen ?? (card?.dataset.detailHold ? parseFloat(card.style.height) : undefined);
   }
   /** A text block's width for the layout: its measured width, else a guess from its text when nothing can be measured. */
   textWidthOf = (id: string): number | undefined => {

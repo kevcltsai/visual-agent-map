@@ -1,3 +1,4 @@
+import { joinLooseRoots } from "./single-root";
 import { escapeRegExp } from "../../escape-regexp";
 import { localDate } from "../../map-chat-transcript";
 import { normalizeProgress, type MapChatProgress } from "../../map-chat-progress";
@@ -1235,6 +1236,7 @@ export function parseMapChat(
       rejected.push({ index, code: error.code });
     }
   });
+  if (created) joinLooseRoots(actions, refs, MAP_CHAT_NEW_PREFIX);
   // The thread goes in before the briefs that follow it, and the structure last (the apply order).
   const thread = actions.findIndex(action => action.kind === "edit_book_thread");
   const firstBrief = actions.findIndex(action => action.kind === "edit_book_plan");

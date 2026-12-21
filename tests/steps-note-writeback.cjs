@@ -269,12 +269,12 @@ test('top, partly matching: the matching section gets a dated insert and the sec
   assert.ok(result.detail.includes(`### ${names.questions}\n\n#### ${TODAY}\n\n新問題 Q\n\n舊問題`));
 });
 
-test('top, the old note has no heading at all: the new sections and the log section are appended at the end', () => {
+test('top, the old note has no heading at all: the new sections go above it and the log section is appended at the end', () => {
   const old = '只有一段文字，沒有任何標題。\n\n[^1]: 註腳';
   const result = compose({ oldDetail: old, aiDetail: section(names.core, '新結論') });
   assert.equal(result.ok, true);
   assert.equal(cutInserts(result), old);
-  assert.ok(result.detail.startsWith(`${old}\n\n### ${names.core}\n\n#### ${TODAY}\n\n新結論\n\n### ${names.log}\n\n${TODAY}　本次摘要 S`));
+  assert.ok(result.detail.startsWith(`### ${names.core}\n\n#### ${TODAY}\n\n新結論\n\n${old}\n\n### ${names.log}\n\n${TODAY}　本次摘要 S`));
   const empty = compose({ oldDetail: '', aiDetail: section(names.core, '新結論') });
   assert.equal(empty.ok, true);
   assert.ok(empty.detail.startsWith(`### ${names.core}`));

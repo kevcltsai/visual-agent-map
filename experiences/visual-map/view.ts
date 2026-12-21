@@ -140,6 +140,7 @@ import { type ExternalScope } from "./external-sources";
 import { cardFailure } from "../../ai/plain-error";
 import { UsageControl } from "./usage-panel";
 import { titleProblemText } from "../../ui/modals/title-check";
+import { isFolderCopy } from "../../core/folder-copy";
 import { sanitizeGeneratedTitle } from "../../core/title-safety";
 import { activeTitleSuggestion } from "../../core/title-suggestion";
 import { chatRefTitles } from "./chat-action-label";
@@ -1883,6 +1884,13 @@ export class VisualAgentMapView extends ItemView {
     }
     let map = await this.plugin.repo.readMap(path);
     if (!isCurrent()) return;
+    // A map folder copied in Finder shares its cards' notes with the original: view only, and the copy menu is the way to copy.
+    const repo = this.plugin.repo;
+    const maps = (await repo.readableMaps()).map(item => ({ path: item.file.path, map: item.map }));
+    const locked = isFolderCopy(maps, path, card => !!this.app.vault.getAbstractFileByPath(card));
+    if (!isCurrent()) return;
+    if (locked && !(this.noteLoading.copyLocked && this.path === path)) new Notice(t("ui.map_folder_copy_read_only"));
+    this.noteLoading.copyLocked = locked;
     // Another map, or the first one this window shows: the cards are drawn before the notes are read (a slow disk or a busy
     // machine can take a second per note). Opening the map already on screen keeps its cards until the read ends, as before.
     const progressive = map.nodes.length > 0 && (this.path !== path || this.paintCount === 0);
@@ -1944,11 +1952,11 @@ export class VisualAgentMapView extends ItemView {
           : undefined
       );
       if (!isCurrent()) return;
-      await this.recoverInterruptedNotes(isCurrent);
+      if (!locked) await this.recoverInterruptedNotes(isCurrent);
       if (!isCurrent()) return;
       this.noteLoading.endNoteLoad(load);
       this.render();
-      void this.chapterReview.reconcile(path, isCurrent);
+      if (!locked) void this.chapterReview.reconcile(path, isCurrent);
       this.app.workspace.requestSaveLayout();
     } catch (error) {
       // A read that fails half way must not leave the map looking half read.

@@ -50,8 +50,11 @@ export class NoteLoading {
   private get closed(): boolean {
     return this.host.closed();
   }
+  /** True while this map is a Finder copy of another map's folder: its cards are that map's notes, so nothing may be written. */
+  copyLocked = false;
+  /** True while nothing may be written: the notes are read one by one, or the map is a read-only copy (`copyLocked`). */
   notesLoading(): boolean {
-    return !!this.noteLoad;
+    return !!this.noteLoad || this.copyLocked;
   }
   /** A card whose note is not read yet, or a note left at "running" by a closed Obsidian that nobody runs (recovery has not run yet). */
   cardLoading(node: MapNode): boolean {

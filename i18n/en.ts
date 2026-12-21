@@ -1211,7 +1211,7 @@ export const en = {
   "ui.ai_locked_outline_skipped_0": "Card is locked; AI will not change it. {0} outline cards were not added.",
   "ui.ai_unlock_selected": "Unlock for AI",
   "ui.ai_locked_some_0_1": "{0} of {1} locked",
-  "ui.card_action_off_notes_loading": "Notes are still loading",
+  "ui.card_action_off_notes_loading": "Notes are still loading, or this map is a view-only copy",
   "ui.card_action_off_merging": "This card is being merged; try again when it finishes",
   "ui.card_action_off_ai_lock": "This card is locked from AI; unlock it in the toolbar first",
   "ui.card_action_off_book_lock": "The picture book is running on this mind map; try again when it stops",
@@ -1349,6 +1349,8 @@ export const en = {
   "ui.aim_maps_folder": "AIM folder",
   "ui.map_folder_name_desc":
     "Folder name inside {0} where new maps are created. Changing it renames the existing folder, so its maps move with it. Settings closes while it runs, and Obsidian may ask about links for each map.",
+  "ui.map_folder_copy_read_only":
+    "This map is a copy of a folder made outside Obsidian, so it is view only. To copy a map, use Duplicate in the title menu.",
   "ui.synced_0_subtopic_filenames_with_their_names": "Synced {0} subcard filenames with their names.",
   "ui.subtopic_filename_sync_failed_will_retry":
     "Subcard filename sync failed (the folder cannot be written). Other mind maps still open; it will be tried again at the next start.",

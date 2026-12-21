@@ -1135,7 +1135,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.ai_locked_outline_skipped_0": "卡片已鎖定，AI 不會修改。{0} 個大綱卡片未加入。",
   "ui.ai_unlock_selected": "解除 AI 鎖定",
   "ui.ai_locked_some_0_1": "{1} 個中有 {0} 個已鎖定",
-  "ui.card_action_off_notes_loading": "筆記載入中",
+  "ui.card_action_off_notes_loading": "筆記載入中，或這張心智圖是只能檢視的複本",
   "ui.card_action_off_merging": "這張卡正在合併，完成後再操作",
   "ui.card_action_off_ai_lock": "這張卡已鎖定，不讓 AI 修改；先在工具列解除鎖定",
   "ui.card_action_off_book_lock": "圖文書正在這張心智圖上執行，停止後再操作",
@@ -1270,6 +1270,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.aim_maps_folder": "AIM 資料夾",
   "ui.map_folder_name_desc":
     "新的項目會建立在 {0} 內的這個資料夾。修改名稱會一併重新命名既有資料夾，裡面的項目會跟著移動。執行時設定視窗會關閉，Obsidian 可能會逐份詢問連結處理方式。",
+  "ui.map_folder_copy_read_only":
+    "這張心智圖是在 Obsidian 外複製資料夾得到的複本，只能檢視。要複製心智圖，請用標題選單的「複製」。",
   "ui.synced_0_subtopic_filenames_with_their_names": "已將 {0} 份子卡片檔名同步為卡片名稱。",
   "ui.subtopic_filename_sync_failed_will_retry":
     "子卡片檔名同步失敗（資料夾無法寫入）。其他心智圖仍可開啟，下次啟動會再試一次。",

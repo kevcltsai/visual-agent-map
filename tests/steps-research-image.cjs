@@ -25,7 +25,7 @@ async function harness({ slots, proof = false, detail = `${SENTENCE}${proof ? ` 
   const parent = await repo.createNote(parentTitle, 'gpt-6-luna', mapDoc, MAP, 'workspace');
   mapDoc.nodes.push(parent);
   const node = await repo.createNote(title, 'gpt-6-luna', mapDoc, MAP, 'workspace');
-  await repo.updateNote(node.path, { prompt: 'Research the tower', detail: 'Old text.' });
+  await repo.updateNote(node.path, { prompt: 'Research the tower', detail: 'Old text.', aiDetail: 'result' });
   node.parentId = parent.id;
   mapDoc.nodes.push(node);
   await repo.saveMap(MAP, mapDoc);

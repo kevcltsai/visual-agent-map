@@ -67,7 +67,7 @@ import {
   putPlanRegions,
   readPlanLines,
   takePlanRegions,
-  withoutPlanMarkers,
+  withoutMarkersIn,
   withoutPlanRegions,
   writePlanLines,
   type PlanBlockRead
@@ -993,14 +993,12 @@ export class Repository {
   }
 
   private patchedNote(path: string, content: string, patch: NotePatch, options: NoteWriteOptions): string {
-    // A plan marker inside a text field (AI or typed) would make a block of its own: it is cut out.
-    const clean = Object.values(patch).some(
-      value => typeof value === "string" && value.includes("visual-agent-map:plan:")
-    )
+    // A marker comment inside a text field (AI or typed) would make a block of its own or move the edge of one: it is cut out.
+    const clean = Object.values(patch).some(value => typeof value === "string" && value.includes("visual-agent-map:"))
       ? (Object.fromEntries(
           Object.entries(patch).map(([key, value]) => [
             key,
-            typeof value === "string" ? withoutPlanMarkers(value) : value
+            typeof value === "string" ? withoutMarkersIn(key, value) : value
           ])
         ) as NotePatch)
       : patch;
@@ -1258,7 +1256,7 @@ export class Repository {
       "topic-state": "active",
       "agent-map-id": map.id,
       title,
-      ...newSummaryFields(placeholder(this.noteLanguage), withoutPlanMarkers(initial.summary ?? "")),
+      ...newSummaryFields(placeholder(this.noteLanguage), withoutMarkersIn("summary", initial.summary ?? "")),
       model,
       "model-source": modelSource,
       ...(initial.researchMode ? { "research-mode": initial.researchMode } : {}),
@@ -1271,9 +1269,9 @@ export class Repository {
     };
     // A plan marker typed into the first text must not make a plan block.
     const origin = initial.thinkingOrigin
-      ? `## Thinking Origin\n\n${originMarkdown(withoutPlanMarkers(initial.thinkingOrigin))}`
+      ? `## Thinking Origin\n\n${originMarkdown(withoutMarkersIn("thinkingOrigin", initial.thinkingOrigin))}`
       : "";
-    const shell = `---\n${stringifyYaml(metadata)}---\n${localizeHeadings(noteBody(title, withoutPlanMarkers(initial.summary ?? placeholder(this.noteLanguage)), this.noteLanguage, "", "", placeholder(this.noteLanguage), withoutPlanMarkers(initial.detail ?? ""), "", "", origin), this.headingsFor(this.noteLanguage))}`;
+    const shell = `---\n${stringifyYaml(metadata)}---\n${localizeHeadings(noteBody(title, withoutMarkersIn("summary", initial.summary ?? placeholder(this.noteLanguage)), this.noteLanguage, "", "", placeholder(this.noteLanguage), withoutMarkersIn("detail", initial.detail ?? ""), "", "", origin), this.headingsFor(this.noteLanguage))}`;
     return { id, shell };
   }
 

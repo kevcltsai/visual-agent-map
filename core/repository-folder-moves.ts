@@ -127,8 +127,8 @@ export class FolderMoves {
       }
       mapping = await this.runTopicMoves(host, moves, [next], onProgress);
       const left = host.app.vault.getAbstractFileByPath(current);
-      // Never delete a non-empty folder; a failed removal only leaves an empty folder behind.
-      if (left instanceof TFolder && left.children.length === 0) {
+      // Never delete a non-empty folder (hidden content on disk counts); a failed removal only leaves an empty folder behind.
+      if (left instanceof TFolder && left.children.length === 0 && (await this.emptyOnDisk(host, current))) {
         try {
           await host.app.fileManager.trashFile(left);
         } catch {

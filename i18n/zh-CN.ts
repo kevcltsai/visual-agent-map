@@ -1270,6 +1270,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.aim_maps_folder": "AIM 文件夹",
   "ui.map_folder_name_desc":
     "新的项目会创建在 {0} 内的这个文件夹。修改名称会一并重命名既有文件夹，里面的项目会跟着移动。运行时设置窗口会关闭，Obsidian 可能会逐份询问链接处理方式。",
+  "ui.map_folder_copy_read_only":
+    "这张思维导图是在 Obsidian 外复制文件夹得到的副本，只能查看。要复制思维导图，请用标题菜单的“复制”。",
   "ui.synced_0_subtopic_filenames_with_their_names": "已将 {0} 份子卡片文件名同步为卡片名称。",
   "ui.subtopic_filename_sync_failed_will_retry":
     "子卡片文件名同步失败（文件夹无法写入）。其他心智图仍可打开，下次启动会再试一次。",

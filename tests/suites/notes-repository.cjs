@@ -830,6 +830,33 @@ integrationTest('the user\'s text survives every later write, also under an empt
     assert.equal(contents.get(n.path).replace(/^updated:.*\n/m, ''), before.replace(/^updated:.*\n/m, ''), `${name}: the same write again changes nothing`);
   }
 });
+integrationTest('undo and redo of a card text edit refuse when the note text was changed since, and leave the typed words', async () => {
+  const { repo, app, contents } = fixture('en'), n = await topicNote(repo, 'Typed');
+  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
+  const view = new VisualAgentMapView({ app }, { repo, rebuildDerivedData: async () => {}, topicRuns: { stopTask() {} } });
+  view.refreshCard = () => {}; view.historyTravel.updateHistoryButtons = () => {}; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.map = map([n]);
+  await repo.updateNote(n.path, { summary: 'Before' });
+  // Undo: the owner rewrote the summary in the note after the card edit.
+  await view.mapWrite.noteChange(n, { summary: 'On the card' });
+  contents.set(n.path, contents.get(n.path).replaceAll('On the card', 'Typed in the note'));
+  const typed = contents.get(n.path);
+  await assert.rejects(view.historyTravel.travel(false), /changed elsewhere/);
+  assert.equal(contents.get(n.path), typed, 'a refused undo writes nothing');
+  assert.equal((await repo.readNote(n.path)).summary, 'Typed in the note');
+  // Redo: the owner rewrote it after the undo.
+  await view.mapWrite.noteChange(n, { summary: 'Second card edit' });
+  await view.historyTravel.travel(false);
+  assert.equal((await repo.readNote(n.path)).summary, 'Typed in the note', 'an unchanged note is still undone');
+  contents.set(n.path, contents.get(n.path).replaceAll('Typed in the note', 'Typed after the undo'));
+  const after = contents.get(n.path);
+  await assert.rejects(view.historyTravel.travel(true), /changed elsewhere/);
+  assert.equal(contents.get(n.path), after, 'a refused redo writes nothing');
+  // The title goes the same way.
+  await view.mapWrite.noteChange(n, { title: 'Card title' });
+  contents.set(n.path, contents.get(n.path).replace(/^title: .*$/m, 'title: Own title').replace(/^# .*$/m, '# Own title'));
+  await assert.rejects(view.historyTravel.travel(false), /changed elsewhere/);
+  assert.equal((await repo.readNote(n.path)).title, 'Own title');
+});
 integrationTest('text typed under the preview survives undo and redo of the summary change above it', async () => {
   const { repo, app, contents } = fixture('zh-TW'), n = await topicNote(repo, 'Undo');
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });

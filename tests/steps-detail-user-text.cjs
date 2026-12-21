@@ -271,7 +271,8 @@ for (const item of [ROUTES[0], ROUTES[2]]) for (const mode of ['merge', 'top', '
       }
       await unplanned(h, node, mode);
       const ask = h.asks.at(-1);
-      assert.deepEqual([ask.updateMode, ask.planBrief], [mode, undefined]);
+      // A card's own research keeps hand-written text: a merge becomes "top" (new findings above, the text untouched); the parent's integration is as before.
+      assert.deepEqual([ask.updateMode, ask.planBrief], [item === ROUTES[2] && mode === 'merge' ? 'top' : mode, undefined]);
       results.push(await detailOf(h, node));
       assert.equal(!!hashOf(h, node), marked && mode === 'fresh', `hash after ${mode}`);
       if (mode === 'fresh') assert.ok([...h.contents].some(([path, text]) => path !== node.path && text.includes('Mine two.')), 'the backup');

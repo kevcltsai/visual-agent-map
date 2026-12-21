@@ -23,7 +23,7 @@ async function harness({ read = false, detail = read ? `${SENTENCE} [a](${READ})
   // The picture the notes of these tests show.
   await app.vault.create('attachments/a.png', '');
   const node = await repo.createNote('Tower', 'gpt-6-luna', mapDoc, MAP, 'workspace');
-  await repo.updateNote(node.path, { prompt: 'Research the tower', detail: 'Old text.' });
+  await repo.updateNote(node.path, { prompt: 'Research the tower', detail: 'Old text.', aiDetail: 'result' });
   mapDoc.nodes.push(node);
   await repo.saveMap(MAP, mapDoc);
   const log = { rawAtProof: undefined, writing: 0, proof: [], fix: [], order: [], charts: [], done: [], notices: [] };

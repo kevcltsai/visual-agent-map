@@ -1270,6 +1270,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.aim_maps_folder": "AIM 資料夾",
   "ui.map_folder_name_desc":
     "新的項目會建立在 {0} 內的這個資料夾。修改名稱會一併重新命名既有資料夾，裡面的項目會跟著移動。執行時設定視窗會關閉，Obsidian 可能會逐份詢問連結處理方式。",
+  "ui.map_folder_copy_read_only":
+    "這張心智圖是在 Obsidian 外複製資料夾得到的複本，只能檢視。要複製心智圖，請用標題選單的「複製」。",
   "ui.synced_0_subtopic_filenames_with_their_names": "已將 {0} 份子卡片檔名同步為卡片名稱。",
   "ui.subtopic_filename_sync_failed_will_retry":
     "子卡片檔名同步失敗（資料夾無法寫入）。其他心智圖仍可開啟，下次啟動會再試一次。",

@@ -433,6 +433,18 @@ integrationTest('renaming the Mind Maps folder setting renames the folder; its m
   assert.equal(await repo.createMap('Next'), 'Agent Workspace/Ideas/Next/Map.md');
 });
 
+integrationTest('changing the Mind Maps folder leaves the old folder when it still holds hidden content on disk', async () => {
+  for (const hidden of [true, false]) {
+    const { repo, app, trashed } = fixture('en');
+    await repo.createMap('Keep me');
+    const old = repo.settings.mindMapsFolder;
+    // Obsidian's vault tree does not list dot-files, so the folder looks empty there once the maps have moved out.
+    if (hidden) await app.vault.adapter.write(`${old}/.hidden-notes.md`, 'mine');
+    assert.equal((await repo.changeMapFolder('mindMapsFolder', 'Agent Workspace/Ideas')).size, 1);
+    assert.deepEqual(trashed, hidden ? [] : [old], hidden ? 'a folder with hidden content is not trashed' : 'an empty old folder still goes to the trash');
+  }
+});
+
 integrationTest('map folder changes are refused with the setting unchanged: existing target, empty, Topics-related, clashing, failing rename', async () => {
   const { repo, app } = fixture('en');
   app.vault.modify = async (file, content) => app.vault.process(file, () => content);
@@ -1201,4 +1213,28 @@ integrationTest('after a failed folder-setting change its target container no lo
   const stray = 'Agent Workspace/Ideas/Stray/Map.md';
   await app.vault.create(stray, core.serializeMap({ ...map([]), id: 'stray', title: 'Stray' }));
   await assert.rejects(repo.renameTopic(stray, 'Other'), /view-only/);
+});
+
+integrationTest('a folder copied in Finder is a read-only copy; a moved or renamed folder is not', async () => {
+  const { isFolderCopy } = load('core/folder-copy.ts');
+  const { repo, app } = fixture('en');
+  const mapPath = await repo.createMap('Original');
+  const doc = await repo.readMap(mapPath);
+  const card = await repo.createNote('Card one', 'a', doc, mapPath, 'workspace');
+  await repo.updateMap(mapPath, current => { current.nodes.push(card); });
+  const original = await repo.readMap(mapPath);
+  const copyPath = 'Agent Workspace/Ideas/Original copy/Map.md';
+  await repo.ensureTopicFolders('Agent Workspace/Ideas/Original copy');
+  // What Finder does: the same Map.md text in another folder; the card paths still name the first folder.
+  await app.vault.create(copyPath, await app.vault.read(repo.file(mapPath)));
+  const exists = path => app.vault.getAbstractFileByPath(path) !== null;
+  const maps = await repo.readableMaps();
+  assert.equal(maps.length, 2);
+  const list = maps.map(item => ({ path: item.file.path, map: item.map }));
+  assert.equal(isFolderCopy(list, copyPath, exists), true, 'the copy is read-only');
+  assert.equal(isFolderCopy(list, mapPath, exists), false, 'the original stays editable');
+  assert.equal(isFolderCopy(list.filter(item => item.path === mapPath), mapPath, exists), false, 'a single map is never a copy');
+  assert.ok(original.nodes.length === 1);
+  // A map whose folder was moved: one map, its cards named at the old place: not a copy.
+  assert.equal(isFolderCopy(list.filter(item => item.path === copyPath), copyPath, exists), false, 'a moved folder is not a copy');
 });

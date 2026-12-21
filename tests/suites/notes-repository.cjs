@@ -399,6 +399,21 @@ integrationTest('external rename reconciliation only follows a unique matching n
   assert.equal(await second.repo.reconcileMissingNodePaths(), 0);
   assert.equal((await second.repo.readMap(otherMap)).nodes[0].path, other.path);
 });
+integrationTest('a conflict copy of a missing card note is not taken for its new place, a real move beside it is', async () => {
+  const { repo, app, contents, files } = fixture(); const n = await topicNote(repo, 'Synced');
+  const mapPath = 'Agent Workspace/Topics/map-a/Map.md', doc = { id: 'map-a', title: 'Map A', version: 1, nodes: [n], viewport: { x: 0, y: 0, zoom: 1 } };
+  await app.vault.create(mapPath, core.serializeMap(doc));
+  const original = contents.get(n.path), dir = n.path.slice(0, n.path.lastIndexOf('/'));
+  files.delete(n.path); contents.delete(n.path); // the original is not there (yet)
+  for (const copy of [`${dir}/Synced 2.md`, `${dir}/Synced (1).md`, `${dir}/Synced (conflict copy).md`]) await app.vault.create(copy, original);
+  assert.equal(await repo.reconcileMissingNodePaths(), 0);
+  assert.equal((await repo.readMap(mapPath)).nodes[0].path, n.path, 'the card stays on its note, not on a copy');
+  files.forEach((_, path) => { if (/Synced (2|\(1\)|\(conflict)/.test(path)) { files.delete(path); contents.delete(path); } });
+  const moved = `${dir}/Renamed by hand.md`;
+  await app.vault.create(moved, original);
+  assert.equal(await repo.reconcileMissingNodePaths(), 1);
+  assert.equal((await repo.readMap(mapPath)).nodes[0].path, moved);
+});
 integrationTest('a note backup is never taken for the new place of a card note', async () => {
   const { repo, app, contents, files } = fixture(); const n = await topicNote(repo, 'Backed up');
   const mapPath = 'Agent Workspace/Topics/map-a/Map.md', doc = { id: 'map-a', title: 'Map A', version: 1, nodes: [n], viewport: { x: 0, y: 0, zoom: 1 } };

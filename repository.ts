@@ -1,7 +1,7 @@
 import { isLegacyAiCard, withLegacyRegionHeld } from "./core/legacy-ai-card";
 import { managedNodeIds } from "./core/ai-lock";
 import { sourceRevision } from "./ai/reference-materials";
-import { parentPath, baseName } from "./core/repository-paths";
+import { parentPath, baseName, isCopyOfNote } from "./core/repository-paths";
 import {
   type OrganizePlan,
   type MoveProgress,
@@ -1914,7 +1914,8 @@ export class Repository {
             if (id && !isNoteBackupPath(file.path)) candidates.set(id, [...(candidates.get(id) ?? []), file.path]);
           }
         }
-        const matches = candidates.get(node.id) ?? [];
+        // A conflict copy of the missing note shares its node id; the card is not moved onto it (the original may be on its way).
+        const matches = (candidates.get(node.id) ?? []).filter(path => !isCopyOfNote(node.path, path));
         if (matches.length !== 1) continue;
         const oldPath = node.path;
         repairs.push({ id: node.id, from: oldPath, to: matches[0] });

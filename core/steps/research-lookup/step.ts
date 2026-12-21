@@ -18,11 +18,19 @@ import paceZh from "./pace.zh.md";
 import templateEn from "./prompt.en.md";
 import templateZh from "./prompt.zh.md";
 
+/**
+ * Experiment (token usage): the most source pages a standard look-up may open per point, in all rounds together. 0 turns it off (the
+ * prompt is then exactly the old one). A request's own `pageCap` wins, so a test can compare both without a rebuild.
+ */
+export const RESEARCH_LOOKUP_PAGE_CAP = 3;
+
 /** One card's look-up: what to find out for a note. The scope and the known numbers are the user's map content (data in the prompt). */
 export interface ResearchLookupRequest {
   /** Trusted: the map file for token-usage accounting only; never serialized into a prompt. */
   usageMapPath?: string;
   title: string;
+  /** Overrides {@link RESEARCH_LOOKUP_PAGE_CAP} for this look-up (0 = no cap). */
+  pageCap?: number;
   /** The card's own question and points. */
   scope: string;
   /** Numbers other notes already hold (not looked up). */
@@ -154,6 +162,13 @@ export function parseLookupReply(raw: string): LookupReply {
   };
 }
 
+function pageCapSentence(cap: number, zh: boolean): string {
+  if (!Number.isInteger(cap) || cap < 1) return "";
+  return zh
+    ? `每個要點最多打開 ${cap} 個來源頁（所有回合合計），不重開已打開的頁；已有兩個核對過的來源就不再開。`
+    : `Open at most ${cap} source pages per point in total over all rounds, never reopen a page, and open no more for a point that already has two checked sources.`;
+}
+
 export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupReply> = {
   id: "research-lookup",
   version: 1,
@@ -178,7 +193,9 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
     return renderTemplate(zh ? templateZh : templateEn, {
       pace: deep
         ? `${translate(language, "research.deep")} ${translate(language, "research.web")} ${(zh ? paceDeepZh : paceDeepEn).trimEnd()}`
-        : (zh ? paceZh : paceEn).trimEnd(),
+        : [(zh ? paceZh : paceEn).trimEnd(), pageCapSentence(request.pageCap ?? RESEARCH_LOOKUP_PAGE_CAP, zh)]
+            .filter(Boolean)
+            .join(zh ? "" : " "),
       media: media ? `${media}\n` : "",
       ...about
     });

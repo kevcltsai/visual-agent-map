@@ -219,3 +219,14 @@ test('the writing call after a look-up carries the look-up\'s sentences in its r
   const plain = await writing({ text: looked.text, webEvents: looked.webEvents }, detail);
   assert.equal(plain.result.sourceQuotes, undefined);
 });
+
+test('a standard look-up caps the pages opened per point, a request can switch the cap off, and deep research keeps its own pace', () => {
+  const { researchLookupStep, RESEARCH_LOOKUP_PAGE_CAP } = load('core/steps/research-lookup/step.ts');
+  const render = extra => researchLookupStep.render({ title: 'Cafe rent', scope: 'Find the rent', language: 'en', ...extra });
+  assert.ok(RESEARCH_LOOKUP_PAGE_CAP >= 1);
+  assert.match(render({}), /Open at most 3 source pages per point/);
+  assert.match(render({ pageCap: 2 }), /at most 2 source pages/);
+  assert.ok(!/source pages per point in total/.test(render({ pageCap: 0 })), 'cap 0 is the old prompt');
+  assert.ok(!/source pages per point in total/.test(render({ researchDepth: 'deep' })));
+  assert.match(render({ language: 'zh-TW' }), /最多打開 3 個來源頁/);
+});

@@ -303,7 +303,8 @@ export class CardTextEdit {
       for (const path of step.createdParkPaths?.() ?? []) {
         const file = this.app.vault.getAbstractFileByPath(path);
         // A note that got text since the card was made stays (parked in Unassigned): cancelling the card never trashes written text.
-        if (file instanceof TFile && !(await this.mapWrite.noteHoldsText(path))) await this.app.fileManager.trashFile(file);
+        if (file instanceof TFile && !(await this.mapWrite.noteHoldsText(path)))
+          await this.app.fileManager.trashFile(file);
       }
       handBackFocus();
       this.host.render();

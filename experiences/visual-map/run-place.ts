@@ -154,7 +154,9 @@ export function researchBesideBook(map: MapDocument): { research: MapNode[]; ids
 /** `bookCards` (a structure edit's result) with the untouched research trees put back where the map had them. */
 export function withResearchBack(bookCards: MapNode[], research: MapNode[], map: MapDocument): MapNode[] {
   if (!research.length) return bookCards;
-  return research.some(node => node.id === map.nodes[0]?.id) ? [...research, ...bookCards] : [...bookCards, ...research];
+  return research.some(node => node.id === map.nodes[0]?.id)
+    ? [...research, ...bookCards]
+    : [...bookCards, ...research];
 }
 /** A card's summary as a neighbour description: the "no conclusion yet" placeholder says nothing, so it is blank. */
 export const summaryText = (summary: string): string => (isPlaceholder(summary.trim()) ? "" : summary);

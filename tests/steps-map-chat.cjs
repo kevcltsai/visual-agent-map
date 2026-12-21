@@ -2605,3 +2605,20 @@ test('the editor-in-chief rules come from one text: the map chat prompt carries 
     assert.ok(!sent.includes('{{'), `${lang}: no placeholder left`);
   }
 });
+
+test('a new map whose AI left the parent empty on its branches becomes one tree', () => {
+  const create = item('create_map', { title: '咖啡廳選址' });
+  const root = item('add_child', { title: '選址', ref: 'r1' });
+  const branches = ['人流', '租金', '競爭', '交通', '客群'].map(title => item('add_child', { title }));
+  const result = parse(reply(create, root, ...branches));
+  const adds = result.actions.filter(action => action.kind === 'add_child');
+  assert.equal(adds[0].parentId, '');
+  for (const card of adds.slice(1)) assert.equal(card.parentId, 'new:r1');
+});
+
+test('a new map keeps two independent roots, and a map without create_map is never re-linked', () => {
+  const two = parse(reply(item('create_map', { title: 'M' }), item('add_child', { title: 'A' }), item('add_child', { title: 'B' })));
+  assert.deepEqual(two.actions.filter(action => action.kind === 'add_child').map(action => action.parentId), ['', '']);
+  const open = parse(reply(...['A', 'B', 'C', 'D'].map(title => item('add_child', { title }))));
+  assert.ok(open.actions.every(action => action.parentId === ''));
+});

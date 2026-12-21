@@ -20,9 +20,9 @@ https://github.com/user-attachments/assets/bd760e58-ec9c-4357-9167-1449bac21889
 
 </div>
 
-<video src="https://raw.githubusercontent.com/kevcltsai/visual-agent-map/HEAD/assets/vam-intro.mp4" controls preload="metadata" width="100%"></video>
+<video src="https://raw.githubusercontent.com/kevcltsai/visual-agent-map/HEAD/assets/vam-intro.mp4" controls preload="metadata" poster="https://raw.githubusercontent.com/kevcltsai/visual-agent-map/HEAD/assets/screenshots/map-overview.png" width="100%"></video>
 
-*Illustrative animation, not a screen recording; on-screen text is in Chinese. It includes features new in 0.37.0, such as Research all.*
+*A 56-second illustrative animation, not a screen recording; on-screen text is in Chinese.*
 
 ## Mind map: from one question to topics
 

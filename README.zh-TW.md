@@ -20,9 +20,9 @@ https://github.com/user-attachments/assets/bd760e58-ec9c-4357-9167-1449bac21889
 
 </div>
 
-<video src="https://raw.githubusercontent.com/kevcltsai/visual-agent-map/HEAD/assets/vam-intro.mp4" controls preload="metadata" width="100%"></video>
+<video src="https://raw.githubusercontent.com/kevcltsai/visual-agent-map/HEAD/assets/vam-intro.mp4" controls preload="metadata" poster="https://raw.githubusercontent.com/kevcltsai/visual-agent-map/HEAD/assets/screenshots/map-overview.png" width="100%"></video>
 
-*示意動畫，非實際操作錄影。包含 0.37.0 新增的功能，例如「全部研究」。*
+*56 秒示意動畫，非實際操作錄影，畫面文字為中文。*
 
 ## 心智圖：從一個問題拆成卡片
 

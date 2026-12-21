@@ -55,6 +55,26 @@ const failure = code => error => error.name === 'ProofFailure' && error.code ===
 
 // ---- text written into notes ----
 
+test('global plan: research cards ride along as title+summary, capped by tokens one per chapter in turn, and shownSources says what was sent', () => {
+  const src = (n, len = 10) => Array.from({ length: n }, (_, i) => ({ title: `T${i}`, summary: '摘'.repeat(len) }));
+  const base = globalRequest();
+  const cards = base.cards.map((card, i) => i === 1 ? { ...card, sources: src(3), moreSources: 2 } : card);
+  const request = { ...base, cards };
+  const prompt = globalPlan.globalPlanStep.render(request);
+  assert.match(prompt, /"sources":\[\{"title":"T0"/);
+  assert.match(prompt, /"moreSources":2/);
+  assert.match(prompt, /research cards the chapter was built from/);
+  assert.doesNotMatch(globalPlan.globalPlanStep.render(base), /"sources"|research cards the chapter/, 'no research: the request is the old one');
+  assert.equal(globalPlan.shownSources(request).get(cards[1].id), 3);
+  // huge lists: each chapter gets cards in turn, the total stays under the cap and the request inside the step budget
+  const big = { ...base, cards: base.cards.map(card => ({ ...card, sources: src(20, 400) })) };
+  const shown = globalPlan.shownSources(big);
+  const counts = [...shown.values()];
+  assert.ok(counts.length === base.cards.length && Math.max(...counts) - Math.min(...counts) <= 1, 'fair share: ' + counts);
+  assert.doesNotThrow(() => globalPlan.globalPlanStep.policy(globalPlan.globalPlanStep.render(big), big));
+  assert.match(globalPlan.globalPlanStep.render(big), /"moreSources":/);
+});
+
 test('headings: a model line that starts a section is demoted, nothing else changes', () => {
   assert.equal(textLib.demoteHeadings('## Detail\nplain ## not a heading\n# Title\n### keep'), '### Detail\nplain ## not a heading\n### Title\n### keep');
   assert.equal(textLib.singleLine('## Detail\n\n  more   words '), '### Detail more words');
@@ -149,7 +169,7 @@ test('global plan: a material names the card that owns it (home); an unknown hom
   assert.match(prompt, /"materials":\[\{"name":"","use":"","home":""\}\]/);
   assert.match(prompt, /never require every chapter to open with a daily-life scene or to end on a question/);
   assert.deepEqual(plain(globalPlan.GLOBAL_PLAN_SCHEMA.properties.materials.items.required), ['name', 'use', 'home']);
-  assert.equal(globalPlan.globalPlanStep.version, 2);
+  assert.equal(globalPlan.globalPlanStep.version, 3);
 });
 
 test('the material register shows each material\'s home and reads back; an old line without a home still reads', () => {
@@ -1292,7 +1312,7 @@ test('global plan structure: the prompt names the rules and the checks, locked c
   assert.ok(/check it as the editor/.test(prompt) && /Return an empty array only when/.test(prompt));
   assert.ok(/do not rename or reorder for wording or taste alone/.test(prompt));
   assert.ok(!/only when the book clearly needs it/.test(prompt));
-  assert.equal(globalPlan.globalPlanStep.version, 2);
+  assert.equal(globalPlan.globalPlanStep.version, 3);
 });
 
 // ---- chapter page scope (owns / leaves, sections retold) ----

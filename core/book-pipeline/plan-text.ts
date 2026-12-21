@@ -93,7 +93,8 @@ const L = {
   structure: { zh: "全書結構", en: "Book structure" },
   decisions: { zh: "編輯決定", en: "Editorial decisions" },
   materials: { zh: "素材登記表", en: "Material register" },
-  home: { zh: "歸屬", en: "Home" }
+  home: { zh: "歸屬", en: "Home" },
+  sources: { zh: "章節根據", en: "Research behind each chapter" }
 } satisfies Record<string, Words>;
 
 /** One safe line of model text for a note: one line, no heading, and no Markdown/Obsidian syntax that could take effect. */
@@ -533,6 +534,28 @@ export interface BookPlanText {
   decisions: BookSettings;
   /** `home`: the title of the card that owns the material (shown as its home); absent or empty when unknown. */
   materials: readonly { name: string; use: string; home?: string }[];
+  /**
+   * The research cards each chapter was planned from, one line per chapter (the chapter's title): a link to each card's note, so the
+   * owner can open it. `more` counts cards the editor did not read. Absent or empty = no such part is written.
+   */
+  sources?: readonly {
+    card: string;
+    notes: readonly { path: string; title: string }[];
+    more?: number;
+  }[];
+  /** The lines of an already saved sources part, kept as they are when the plan is composed again (an undo): used when `sources` is absent. */
+  sourceLines?: readonly string[];
+}
+
+/** A link to a note the owner can open: `[[path|title]]` when the path is safe inside a link, else the plain title. */
+function noteLink(path: string, title: string): string {
+  const name = title
+    .replace(/[[\]|\r\n]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80);
+  const target = path.replace(/\.md$/i, "");
+  return !target || /[[\]|#^\r\n]/.test(target) ? safe(name || target, 120) : `[[${target}|${name || target}]]`;
 }
 
 /** The root's `## 全書企劃` section as composed (the pipeline stores its body in a hidden callout, see `replaceBookPlanSection`), ending with a newline. Sub-headings are `###`, so the section stays one section. */
@@ -556,8 +579,29 @@ export function composeBookPlan(plan: BookPlanText, language: ContentLanguage): 
     "",
     `### ${pick(L.materials, language)}`,
     ...materials,
-    ""
+    "",
+    ...(plan.sources
+      ? sourcesPart(plan.sources, language)
+      : plan.sourceLines?.length
+        ? [`### ${pick(L.sources, language)}`, ...plan.sourceLines, ""]
+        : [])
   ].join("\n");
+}
+
+function sourcesPart(sources: BookPlanText["sources"], language: ContentLanguage): string[] {
+  const rows = (sources ?? []).filter(row => row.notes.length || row.more);
+  if (!rows.length) return [];
+  const c = colon(language);
+  const zh = instructionLanguageOf(language) === "zh";
+  return [
+    `### ${pick(L.sources, language)}`,
+    ...rows.map(row => {
+      const links = row.notes.map(note => noteLink(note.path, note.title)).join(zh ? "、" : ", ");
+      const more = row.more ? (zh ? `（另有 ${row.more} 張沒讀到）` : ` (${row.more} more not read)`) : "";
+      return `- ${safe(row.card, 120)}${c}${links}${more}`;
+    }),
+    ""
+  ];
 }
 
 /** Whether a rendered text is the (colon-less) label of a card's image plan / acceptance checklist block (either language). */
@@ -663,6 +707,24 @@ export function parseBookPlanDecisions(markdown: string): BookSettings {
     if (!m) continue;
     const field = BOOK_SETTING_FIELDS.find(key => matches(SETTING_WORDS[key], m[1].trim()));
     if (field && out[field] === undefined) out[field] = unescapeMarkdownText(m[2]);
+  }
+  return out;
+}
+
+/** The lines under the saved `### 章節根據` part of the plan (no heading, no trailing blank lines); [] when there is none. */
+export function parseBookPlanSourceLines(markdown: string): string[] {
+  const plan = planLines(markdown);
+  const out: string[] = [];
+  if (!plan) return out;
+  let inside = false;
+  for (const line of plan) {
+    if (/^##(?!#)/.test(line)) break;
+    const sub = /^###[ \t]+(.+?)\s*$/.exec(line);
+    if (sub) {
+      inside = matches(L.sources, sub[1]);
+      continue;
+    }
+    if (inside && line.trim()) out.push(line);
   }
   return out;
 }

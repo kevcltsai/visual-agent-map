@@ -522,6 +522,7 @@ export class BookPipelineRuns {
         ports.updateNoteGuarded(path, patch, { ...options, rejectAiCard: true })
     });
     this.globalStep = new RunGlobal({
+      readMap: path => ports.readMap(path),
       childCardsOf: (drive, nodeId) => this.childCardsOf(drive, nodeId),
       stillOnMap: (drive, nodeId) => this.stillOnMap(drive, nodeId),
       authorize: (drive, token) => this.authorize(drive, token),
@@ -2452,7 +2453,6 @@ export class BookPipelineRuns {
     const map = await this.ports.readMap(mapPath).catch(() => undefined);
     if (map && !this.dead(drive)) drive.members = new Set(map.nodes.map(node => node.id));
   }
-  /** The card's current path when it is still on the map, else undefined (checked after the call, before any write). */
   /** Every AI raw write of the run goes through here: a locked card is refused (main.ts adds the same flag to every book write). */
   private writeRaw(
     path: string,

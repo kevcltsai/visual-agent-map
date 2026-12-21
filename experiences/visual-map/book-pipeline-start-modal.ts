@@ -770,9 +770,17 @@ export class BookStartModal extends Modal {
       onChange: () => this.refreshEstimate()
     });
     this.sourceCheck = this.input.sourceCheck === "open" ? "open" : "summary";
-    this.renderSourceCheck(contentEl);
-    this.renderTokenLimit(contentEl);
-    const settings = contentEl.createDiv({ cls: "vam-book-start-settings" });
+    // Everything below the four models has a ready default: it folds into one "More settings" block, open only when the owner already changed something.
+    const more = contentEl.createEl("details", { cls: "vam-book-start-more" });
+    more.open =
+      this.sourceCheck === "open" ||
+      this.input.tokenLimit !== undefined ||
+      BOOK_SETTING_FIELDS.some(field => !!this.input.settings[field]?.trim()) ||
+      !!this.input.prefill?.reader?.trim();
+    more.createEl("summary", { cls: "vam-book-start-more-summary", text: t("ui.book_start_more") });
+    this.renderSourceCheck(more);
+    this.renderTokenLimit(more);
+    const settings = more.createDiv({ cls: "vam-book-start-settings" });
     settings.setAttr("role", "group");
     settings.setAttr("aria-label", t("ui.book_start_settings"));
     settings.createEl("strong", { text: t("ui.book_start_settings") });

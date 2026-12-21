@@ -2603,3 +2603,6 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
   gap: 12px;
   margin-bottom: 12px;
 }
+
+.vam-book-start-more { margin: 8px 0 10px; }
+.vam-book-start-more-summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }

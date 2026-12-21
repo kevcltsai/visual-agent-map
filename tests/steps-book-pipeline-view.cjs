@@ -661,7 +661,7 @@ const shown = el => { for (let n = el; n; n = n.parent) if (n.hidden || (n.tag =
 const modelSelects = modal => dom.findAll(modal.modalEl, i => i.tag === 'select' && i.cls.includes('vam-book-start-model'));
 const field = (modal, label) => dom.findAll(modal.modalEl, i => i.tag === 'textarea').find(f => f.attrs['aria-label'] === label);
 
-test('start card: opens with the estimate (every step counted, about minutes), the six settings open (no <details>), the four model dropdowns always shown below the estimate (no summary, no change link); nothing starts yet', async () => {
+test('start card: opens with the estimate (every step counted, about minutes), the six settings in one closed "More settings" fold, the four model dropdowns always shown below the estimate (no summary, no change link); nothing starts yet', async () => {
   const h = await harness({ book: false });
   const modal = await openCard(h);
   assert.ok(modal.isOpen);
@@ -670,10 +670,13 @@ test('start card: opens with the estimate (every step counted, about minutes), t
   assert.ok(all.includes('3 張卡 · 約 12 分鐘 · 約 US$4.7 · 約 195 萬 token（估計值，不是上限）'), all.join('|'));
   assert.ok(all.includes('AI 會企劃、寫作、找圖、校對每一章；企劃好後停下來讓你看方向。'), 'one intro sentence holds the old promise lines');
   assert.ok(!all.some(x => /只會停一次|重跑那一章|前言 \+/.test(x)), 'no promise lines, no breakdown (the call-limit hint now says the book stops and asks when the limit is used up)');
-  assert.equal(dom.find(modal.modalEl, i => i.tag === 'details'), undefined, 'no collapsed block: the settings are always open');
+  const more = dom.find(modal.modalEl, i => i.tag === 'details');
+  assert.ok(more && !more.open, 'one "More settings" fold, closed while nothing there is set');
   const areas = dom.findAll(modal.modalEl, i => i.tag === 'textarea');
   assert.equal(areas.length, 6);
-  for (const area of areas) assert.ok(shown(area), 'each field is on screen');
+  more.open = true;
+  for (const area of areas) assert.ok(shown(area), 'each field is on screen once the fold is open');
+  more.open = false;
   const s = h.plugin.settings;
   assert.ok(!all.some(x => x.startsWith('模型：')), 'no summary line');
   const selects = modelSelects(modal);
@@ -785,6 +788,7 @@ test('suggestions: one call on the picture model\'s entry with only the root tit
     assert.equal(area.attrs.placeholder, SUGGEST[key]);
     assert.equal(area.value, '', 'the suggestion is a placeholder, not text the owner would have to delete');
     assert.ok(area.hasClass('vam-book-start-suggested'));
+    dom.find(modal.modalEl, i => i.tag === 'details').open = true;
     assert.ok(shown(area));
   }
   assert.ok(!texts(modal.modalEl).includes('AI 正在依主題想建議，好了會以灰字提示在空白的框裡'), 'the waiting line is gone');

@@ -2808,6 +2808,9 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_max_auto_calls_cost": "上限越高越能一次做完，用量也可能越多",
   "ui.settings_max_auto_calls_0": "{0} 次",
   "ui.settings_quality_note_style_note": "笔记风格（段落结构、口吻、更新方式）也会影响长度与质量，在“笔记风格”页设置。",
+  "ui.settings_quality_more_name": "时间与用量细节",
+  "ui.settings_quality_more_desc":
+    "质量一键开关、AI 单次等待时间、自动快速研究、自动 AI 次数上限。默认值已经可以直接用。",
   "ui.settings_group_notes": "笔记",
   "ui.settings_group_map": "心智图",
   "ui.settings_group_advanced": "高级",
@@ -3327,6 +3330,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_start_tip_images": "替每章想找图关键词，并判断找到的图合不合用。工作简单，用快又省的模型就够。",
   "ui.book_start_tip_proof": "检查每章的事实、来源和前后一致。用和写作不同的模型，比较抓得到错。",
   "ui.book_start_proof_same_as_author": "最好和作者不同",
+  "ui.book_start_more": "更多设置（已预先选好，不用动也能开始）",
   "ui.book_phase_plan_review": "全书企划好了，看方向对不对",
   "ui.book_struct_label": "总编辑的结构调整",
   "ui.book_struct_head_0": "{0} 处结构调整 ·",

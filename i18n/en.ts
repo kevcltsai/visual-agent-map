@@ -2982,6 +2982,9 @@ export const en = {
   "ui.settings_max_auto_calls_0": "{0} calls",
   "ui.settings_quality_note_style_note":
     "Note style (paragraph structure, tone, update method) also affects length and quality. Set it on the Note style page.",
+  "ui.settings_quality_more_name": "Time and usage details",
+  "ui.settings_quality_more_desc":
+    "Quality presets, AI task time limit, automatic quick research and the cap on automatic AI calls. The ready-made values already work.",
   "ui.settings_group_notes": "Notes",
   "ui.settings_group_map": "Map",
   "ui.settings_group_advanced": "Advanced",
@@ -3561,6 +3564,7 @@ export const en = {
   "ui.book_start_tip_proof":
     "Checks each chapter's facts, sources and consistency. A model different from the author's catches more mistakes.",
   "ui.book_start_proof_same_as_author": "Best a different model from the author",
+  "ui.book_start_more": "More settings (ready-made choices are already set)",
   "ui.book_phase_plan_review": "Whole-book plan ready, check the direction",
   "ui.book_struct_label": "Editor's structure changes",
   "ui.book_struct_head_0": "{0} structure changes ·",

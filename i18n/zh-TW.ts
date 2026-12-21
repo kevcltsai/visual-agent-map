@@ -2809,6 +2809,9 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_max_auto_calls_0": "{0} 次",
   "ui.settings_quality_note_style_note":
     "筆記風格（段落結構、口吻、更新方式）也會影響長度與品質，在『筆記風格』頁設定。",
+  "ui.settings_quality_more_name": "時間與用量細節",
+  "ui.settings_quality_more_desc":
+    "品質一鍵開關、AI 單次等候時間、自動快速研究、自動 AI 次數上限。預設值已經可以直接用。",
   "ui.settings_group_notes": "筆記",
   "ui.settings_group_map": "心智圖",
   "ui.settings_group_advanced": "進階",
@@ -3329,6 +3332,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_start_tip_images": "替每章想找圖關鍵字，並判斷找到的圖合不合用。工作簡單，用快又省的模型就夠。",
   "ui.book_start_tip_proof": "檢查每章的事實、來源和前後一致。用和寫作不同的模型，比較抓得到錯。",
   "ui.book_start_proof_same_as_author": "最好和作者不同",
+  "ui.book_start_more": "更多設定（已預先選好，不用動也能開始）",
   "ui.book_phase_plan_review": "全書企劃好了，看方向對不對",
   "ui.book_struct_label": "總編輯的結構調整",
   "ui.book_struct_head_0": "{0} 處結構調整 ·",

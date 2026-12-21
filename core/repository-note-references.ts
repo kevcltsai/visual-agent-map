@@ -61,7 +61,7 @@ export const REFERENCE_TEXT: Readonly<Record<NoteLanguage, ReferenceText>> = {
  * start wording first, the other ends joined like Child topics. A relation is skipped when either end is not a topic
  * of the map with a Markdown note (`hasNote`). Descriptions are never written.
  */
-export function relationReferences(
+function topicRelationLines(
   map: MapDocument,
   nodeId: string,
   language: NoteLanguage,
@@ -96,7 +96,7 @@ export function relationReferences(
  * root of or has an anchor relation with, so a note that talks about "the picture" links back to the file. A link only,
  * never an embed. Empty when the topic has no such image.
  */
-export function imageReferences(map: MapDocument, nodeId: string, language: NoteLanguage): string[] {
+function imageReferences(map: MapDocument, nodeId: string, language: NoteLanguage): string[] {
   const ref = REFERENCE_TEXT[language];
   const paths: string[] = [];
   for (const item of map.canvasItems ?? []) {
@@ -108,6 +108,16 @@ export function imageReferences(map: MapDocument, nodeId: string, language: Note
   return paths.length
     ? [`${ref.image}${ref.colon}${paths.map(path => `[[${noteLink(path)}]]`).join(ref.listSeparator)}`]
     : [];
+}
+
+/** The generated relationship lines after the fixed ones: topic relations, then the topic's picture file(s). */
+export function relationReferences(
+  map: MapDocument,
+  nodeId: string,
+  language: NoteLanguage,
+  hasNote: (path: string) => boolean
+): string[] {
+  return [...topicRelationLines(map, nodeId, language, hasNote), ...imageReferences(map, nodeId, language)];
 }
 
 export function localizeReference(value: string, language: NoteLanguage): string {

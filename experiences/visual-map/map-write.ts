@@ -13,7 +13,7 @@ import { type Action, MapSession } from "./session/map-session";
 import { type PendingCard } from "./session/staged-edit";
 import { clone, type MapDocument, type MapNode } from "../../map-model";
 import { History, type FollowingMove } from "../../map-history";
-import { type Note, type NotePatch, type Repository } from "../../repository";
+import { type Note, type NotePatch, type Repository, isPlaceholder } from "../../repository";
 import { MapConflictModal } from "./modals";
 
 /** Puts the cards and canvas items that still stand where `from` has them to where `to` has them. */
@@ -196,6 +196,25 @@ export class MapWrite {
       initial: { ...card.initial, nodeId: card.node.id },
       parkFolder
     };
+  }
+  /**
+   * Whether the note at `path` holds any text a person or the AI wrote (a summary other than the placeholder, a detail, references or
+   * findings). A note that cannot be read counts as written: the one asking then leaves it alone.
+   */
+  async noteHoldsText(path: string): Promise<boolean> {
+    try {
+      const note = await this.plugin.repo.readNote(path);
+      const summary = note.summary.trim();
+      return !!(
+        (summary && !isPlaceholder(summary)) ||
+        note.detail.trim() ||
+        note.detailLead?.trim() ||
+        note.visualReferences.trim() ||
+        note.newFindings.trim()
+      );
+    } catch {
+      return true;
+    }
   }
   /** After a step made card notes: the cards' notes are read from the files they were written to (their path is final now). */
   async readMadeNotes(cards: PendingCard[]): Promise<void> {

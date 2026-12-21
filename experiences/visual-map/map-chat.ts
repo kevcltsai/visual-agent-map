@@ -64,6 +64,7 @@ import { ChatTaskDetail } from "./chat-task-detail";
 import { ChatChips } from "./chat-chips";
 import { ChatTaskLine } from "./chat-task-line";
 import { ModelMenu } from "./model-menu";
+import { MAP_CHAT_THUMB_HEIGHT, MAP_CHAT_THUMB_WIDTH, mapChatExampleThumbShapes } from "./map-chat-example-thumbs";
 export * from "./map-chat-types";
 
 /** The lines that are results of actions (what the next round of a continuation is told), without the explanation notes. */
@@ -85,37 +86,33 @@ let panelSequence = 0;
 
 /**
  * The opening screen's examples (owner 2026-11-23: two; 2026-12-02: a third, break a topic down to atomic concepts; 2026-12-03:
- * a fourth, build up from the bottom): picture, book, atomic, bottom-up, all marked new; `slot` is the blank the field selects.
+ * a fourth, build up from the bottom): picture, book, atomic, bottom-up, each shown as a small picture of its result; `slot` is the blank the field selects.
  */
 const MAP_CHAT_EXAMPLES = [
   {
     book: false,
-    isNew: true,
-    icon: "🖼",
+    thumb: "image",
     label: "ui.map_chat_example_image",
     prompt: "ui.map_chat_example_image_prompt",
     slot: "ui.map_chat_example_image_slot"
   },
   {
     book: true,
-    isNew: true,
-    icon: "📖",
+    thumb: "book",
     label: "ui.map_chat_example_book",
     prompt: "ui.map_chat_example_book_prompt",
     slot: "ui.map_chat_example_book_slot"
   },
   {
     book: false,
-    isNew: true,
-    icon: "🧩",
+    thumb: "atomic",
     label: "ui.map_chat_example_atomic",
     prompt: "ui.map_chat_example_atomic_prompt",
     slot: "ui.map_chat_example_atomic_slot"
   },
   {
     book: false,
-    isNew: true,
-    icon: "🌱",
+    thumb: "bottomup",
     label: "ui.map_chat_example_bottomup",
     prompt: "ui.map_chat_example_bottomup_prompt",
     slot: "ui.map_chat_example_bottomup_slot"
@@ -2107,12 +2104,27 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.examplesEl.empty();
     for (const example of MAP_CHAT_EXAMPLES) {
       const button = this.examplesEl.createEl("button", {
-        cls: `vam-map-chat-example${example.isNew ? " is-new" : ""}`,
-        attr: { type: "button" }
+        cls: "vam-map-chat-example",
+        attr: { type: "button", title: t(example.prompt) }
       });
-      button.createSpan({ cls: "vam-map-chat-example-icon", text: example.icon, attr: { "aria-hidden": "true" } });
-      button.createSpan({ text: t(example.label) });
-      if (example.isNew) button.createSpan({ cls: "vam-map-chat-example-new", text: t("ui.map_chat_example_new") });
+      // The picture shows the result the sentence builds; the label sits under it and the sentence it fills is the tooltip.
+      const picture = button.createSpan({ cls: "vam-map-chat-example-thumb", attr: { "aria-hidden": "true" } });
+      const svg = createSvg("svg");
+      for (const [name, value] of Object.entries({
+        viewBox: `0 0 ${MAP_CHAT_THUMB_WIDTH} ${MAP_CHAT_THUMB_HEIGHT}`,
+        width: MAP_CHAT_THUMB_WIDTH,
+        height: MAP_CHAT_THUMB_HEIGHT,
+        focusable: "false"
+      }))
+        svg.setAttribute(name, String(value));
+      for (const shape of mapChatExampleThumbShapes(example.thumb)) {
+        const part = createSvg(shape.tag);
+        for (const [name, value] of Object.entries(shape.attrs)) part.setAttribute(name, String(value));
+        svg.appendChild(part);
+      }
+      picture.appendChild(svg);
+      const caption = button.createSpan({ cls: "vam-map-chat-example-caption" });
+      caption.createSpan({ cls: "vam-map-chat-example-name", text: t(example.label) });
       // A click only fills the field; sending is the owner's own Enter or send key.
       button.addEventListener("click", () => {
         const text = t(example.prompt);

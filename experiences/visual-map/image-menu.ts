@@ -66,11 +66,14 @@ export class ImageMenu {
     const menu = this.host.uiParts().newMenu(),
       annotated = isAnnotatedImage(image) ? image : null;
     // Loading or topic selection (decision #35): a row that writes is greyed, its reason on the next line, and has no click.
-    const off = this.host.noteLoading().notesLoading()
-      ? t(CARD_ACTION_REASONS.readOnly)
-      : this.host.selection().state.multiSelectMode
-        ? t(CARD_ACTION_REASONS.multiSelect)
-        : "";
+    const loading = this.host.noteLoading();
+    const off = loading.copyLocked
+      ? t(CARD_ACTION_REASONS.folderCopy)
+      : loading.notesLoading()
+        ? t(CARD_ACTION_REASONS.readOnly)
+        : this.host.selection().state.multiSelectMode
+          ? t(CARD_ACTION_REASONS.multiSelect)
+          : "";
     const writes = (item: MenuItem, run: () => void): void => {
       if (!off) {
         item.onClick(run);

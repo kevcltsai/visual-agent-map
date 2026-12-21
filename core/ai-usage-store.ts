@@ -28,6 +28,19 @@ export interface UsageEntry extends UsageTokens {
   /** At least one provider-reported side is unavailable; numeric fields are known subtotals. */
   incomplete?: true;
   durationMs?: number;
+  /** How much source text went into the prompt (counts only, never content); set by the research proofread. */
+  sources?: UsageSources;
+}
+
+/** Sizes of the source texts one call was sent: pages read whole, pages too long to send, and their characters as sent. */
+export interface UsageSources {
+  read: number;
+  cut: number;
+  unreadable: number;
+  /** Characters of the page texts sent (JSON-escaped, as in the prompt). */
+  chars: number;
+  /** Characters of the pages that were cut (fetched but not sent), for judging the budget. */
+  cutChars: number;
 }
 
 /** A query answer: the value, or "unreadable" when `ai-usage.json` could not be read (never shown as zero). */
@@ -73,7 +86,16 @@ function isEntry(value: unknown): value is UsageEntry {
     isTokens(value) &&
     typeof value.estimated === "boolean" &&
     (value.incomplete === undefined || value.incomplete === true) &&
-    (value.durationMs === undefined || isCount(value.durationMs))
+    (value.durationMs === undefined || isCount(value.durationMs)) &&
+    (value.sources === undefined ||
+      (isRecord(value.sources) &&
+        [
+          value.sources.read,
+          value.sources.cut,
+          value.sources.unreadable,
+          value.sources.chars,
+          value.sources.cutChars
+        ].every(isCount)))
   );
 }
 

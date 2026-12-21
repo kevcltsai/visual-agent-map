@@ -1,4 +1,5 @@
 import { cardSummary } from "../../core/deep-summary";
+import { openQuestionsFor } from "../../core/open-questions";
 import { type MapSession } from "./session/map-session";
 import { type CardTaskContext } from "./card-task-context";
 import { type ResearchAllControl } from "./research-all-control";
@@ -159,6 +160,16 @@ export class CardBody {
           summaryText.createSpan({ cls: "vam-book-summary-prefix", text: bookCard.summaryPrefix }),
           summaryText.firstChild
         );
+    }
+    // A researched card's notes may already list what is still unsettled: show the first one (read only, as the note wrote it).
+    const open = note?.status === "completed" && node.treeKind !== "book" ? openQuestionsFor(node.id, note.detail) : [];
+    if (open.length) {
+      const more = open.length > 1 ? ` +${open.length - 1}` : "";
+      card.createEl("p", {
+        cls: "vam-open-question-line",
+        text: `${t("ui.card_open_question_0", open[0])}${more}`,
+        attr: { title: `${open.join("\n")}\n\n${t("ui.card_open_question_hint")}` }
+      });
     }
     if (held) card.addClass("vam-plain-held");
     if (note && bookCard.issueText && this.runAvailability.hasBookPipelineFor(node.id))

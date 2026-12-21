@@ -27,7 +27,7 @@ async function harness({ style = 'builtin:ai-suggested', detail } = {}) {
   const node = await repo.createNote('Swing plane', 'gpt-6-luna', mapDoc, MAP, 'workspace', {});
   mapDoc.nodes.push(node);
   await repo.saveMap(MAP, mapDoc);
-  if (detail !== undefined) await repo.updateNote(node.path, { detail });
+  if (detail !== undefined) await repo.updateNote(node.path, { detail, aiDetail: 'result' });
   const contexts = [], notices = [], jobs = [];
   const replies = [], prompts = [];
   // The real AiTaskService over a fake provider: the reply is what the model sends back, the service parses and judges it.

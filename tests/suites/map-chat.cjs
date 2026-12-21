@@ -47,8 +47,10 @@ function panelEntryFile() {
   fs.writeFileSync(file, `export { MapChatPanel, chatResultLines, expandFailureLine } from ${JSON.stringify(path.join(root, 'experiences/visual-map/map-chat'))};\nexport { setUiLanguage } from ${JSON.stringify(path.join(root, 'i18n'))};\n`);
   return file;
 }
+/** A bare SVG node: the panel draws the opening screen's example pictures with it. */
+const svgNode = tag => ({ tag, attrs: {}, children: [], setAttribute(name, value) { this.attrs[name] = value; }, appendChild(child) { this.children.push(child); return child; } });
 function loadPanelModule(windowValues = {}) {
-  return load(path.relative(root, panelEntryFile()), { obsidian: { ...obsidian, Keymap: { isModEvent: event => !!event.ctrlKey } } }, windowValues);
+  return load(path.relative(root, panelEntryFile()), { obsidian: { ...obsidian, Keymap: { isModEvent: event => !!event.ctrlKey } } }, { createSvg: svgNode, ...windowValues });
 }
 function panelFixture(overrides = {}, windowValues = {}) {
   const { MapChatPanel, setUiLanguage } = loadPanelModule(windowValues);
@@ -501,6 +503,23 @@ test('AI-03 flow: the whole-flow block is in the popover, reachable by keyboard 
   findAll(setMenu(f), i => i.tag === 'button' && i.text === 'Off')[0].click(); assert.equal(flow.hidden, true);
 });
 
+test('opening screen: each example is a picture of its result with its label, no words in the picture, and a click only fills the field', () => {
+  const f = panelFixture();
+  const buttons = findAll(f.panel.examplesEl, i => i.tag === 'button');
+  assert.equal(buttons.length, 4, 'the four examples stay');
+  for (const button of buttons) {
+    const thumb = find(button, i => hasClass(i, 'vam-map-chat-example-thumb'));
+    const svg = thumb.children[0];
+    assert.equal(svg.tag, 'svg'); assert.equal(svg.attrs.viewBox, '0 0 160 96');
+    assert.ok(svg.children.length > 10, 'the picture has its shapes');
+    assert.ok(svg.children.every(shape => ['rect', 'line', 'path', 'circle'].includes(shape.tag)), 'shapes only, so no text in any language');
+    assert.ok(find(button, i => hasClass(i, 'vam-map-chat-example-name')).text.length > 0, 'the label sits under the picture');
+    assert.ok(button.attrs.title.length > 20, 'the sentence it fills is the tooltip');
+    assert.ok(!find(button, i => hasClass(i, 'vam-map-chat-example-sentence')), 'no cut-off sentence on the screen');
+  }
+  const before = f.calls.send; buttons[1].click();
+  assert.match(f.parts.input().value, /圖文書|picture book/); assert.equal(f.calls.send, before, 'a click sends nothing and costs nothing');
+});
 test('AI-02 plus: on the opening screen the hero examples are untouched and the plus works', () => {
   const f = heroFixture(); const c = f.panel;
   assert.ok(findAll(c.examplesEl, i => i.tag === 'button').length > 0, 'the empty-map examples stay'); assert.equal(plusBtn(f).hidden, false);
@@ -3689,14 +3708,12 @@ const exampleButtons = chat => {
   const input = chat.inputEl; input.setSelectionRange = (a, b) => { input.selectionStart = a; input.selectionEnd = b; };
   return findAll(chat.examplesEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-example'));
 };
-test('Book entry 12: the opening screen shows two examples under the field (owner 2026-11-23), the picture one first, then the book one, both marked new (owner 2026-11-24); a click fills the field and selects the blank', () => {
+test('Book entry 12: the opening screen shows two examples under the field (owner 2026-11-23), the picture one first, then the book one, each drawn as a picture of its result; a click fills the field and selects the blank', () => {
   const f = heroFixture(); const c = f.panel; const buttons = exampleButtons(c);
   assert.equal(buttons.length, 4, 'four examples (owner 2026-12-02 added the atomic one, 2026-12-03 the bottom-up one)');
   assert.equal(c.examplesEl.parent, c.heroActionsEl, 'in the opening screen\'s actions, below the composer'); assert.equal(c.examplesEl.attrs.role, 'group'); assert.equal(c.examplesEl.attrs['aria-label'], 'Examples');
-  assert.ok(hasClass(buttons[0], 'is-new')); assert.match(visibleText(buttons[0]), /Start from a picture.*New/);
-  assert.equal(find(buttons[0], i => i.text === '🖼').attrs['aria-hidden'], 'true', 'the picture icon is not read out');
-  assert.ok(hasClass(buttons[1], 'is-new'), 'the book one is marked new too'); assert.match(visibleText(buttons[1]), /picture book.*New/i);
-  assert.equal(find(buttons[1], i => i.text === '📖').attrs['aria-hidden'], 'true', 'the book icon is not read out');
+  assert.match(visibleText(buttons[0]), /Start from a picture/); assert.equal(find(buttons[0], i => hasClass(i, 'vam-map-chat-example-thumb')).attrs['aria-hidden'], 'true', 'the picture is not read out');
+  assert.match(visibleText(buttons[1]), /picture book/i); assert.ok(!find(buttons[1], i => hasClass(i, 'vam-map-chat-example-new')), 'no new tag');
   assert.equal(c.heroActionsEl.hidden, false);
   buttons[1].click();
   assert.equal(c.inputEl.value, 'I want to make a picture book about “topic”. Build the outline first.');
@@ -3705,30 +3722,28 @@ test('Book entry 12: the opening screen shows two examples under the field (owne
   assert.equal(f.calls.send, 0, 'a click does not send');
   buttons[0].click(); assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), 'back stretches');
   assert.equal(f.calls.send, 0, 'the picture example does not send either');
-  assert.ok(hasClass(buttons[2], 'is-new')); assert.match(visibleText(buttons[2]), /atomic concepts.*New/);
-  assert.equal(find(buttons[2], i => i.text === '🧩').attrs['aria-hidden'], 'true', 'the atomic icon is not read out');
+  assert.match(visibleText(buttons[2]), /atomic concepts/);
   buttons[2].click(); assert.match(c.inputEl.value, /every leaf card is one atomic concept/);
   assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), 'topic');
   assert.equal(c.bookFlow.bookIntent, false, 'the atomic example is not the book flow');
   assert.equal(f.calls.send, 0, 'the atomic example does not send either');
-  assert.ok(hasClass(buttons[3], 'is-new')); assert.match(visibleText(buttons[3]), /Build up from the bottom.*New/);
-  assert.equal(find(buttons[3], i => i.text === '🌱').attrs['aria-hidden'], 'true', 'the bottom-up icon is not read out');
+  assert.match(visibleText(buttons[3]), /Build up from the bottom/);
   buttons[3].click(); assert.match(c.inputEl.value, /from the bottom up.*one overall conclusion/);
   assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), 'topic');
   assert.equal(c.bookFlow.bookIntent, false, 'the bottom-up example is not the book flow'); assert.equal(f.calls.send, 0, 'it does not send either');
 });
-test('Book entry 12: the examples are in Traditional Chinese: both with the new tag, the picture one with the owner\'s sentence, the book one with the 「主題」 blank', () => {
+test('Book entry 12: the examples are in Traditional Chinese: labels, the picture one with the owner\'s sentence, the book one with the 「主題」 blank', () => {
   const f = heroFixture(); f.setLanguage('zh-TW'); f.panel.relabel(); const c = f.panel; const buttons = exampleButtons(c);
-  assert.match(visibleText(buttons[0]), /從一張圖展開.*新/); buttons[0].click();
+  assert.match(visibleText(buttons[0]), /從一張圖展開/); buttons[0].click();
   assert.equal(c.inputEl.value, '我想做一個「背部伸展」的圖片心智圖，幫我找一個背部肌肉的圖片當作最上層卡片, 在各部位酸痛肌肉部位上面設置錨點. 每個對應的酸痛肌肉部位, 幫我找相關的伸展動作, 包含影片, 跟圖片');
   assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), '背部伸展');
-  assert.match(visibleText(buttons[1]), /做一本圖文書新/); buttons[1].click();
+  assert.match(visibleText(buttons[1]), /做一本圖文書/); buttons[1].click();
   assert.equal(c.inputEl.value, '我想做一本關於「主題」的圖文書，先幫我建大綱');
   assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), '主題');
-  assert.match(visibleText(buttons[2]), /拆到原子概念新/); buttons[2].click();
+  assert.match(visibleText(buttons[2]), /拆到原子概念/); buttons[2].click();
   assert.equal(c.inputEl.value, '幫我把「主題」拆成心智圖：一層一層往下拆，直到每個最末端的卡片都是一個原子概念——只講一件事、不能再拆、單獨看也懂');
   assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), '主題');
-  assert.match(visibleText(buttons[3]), /由下往上歸納新/); buttons[3].click();
+  assert.match(visibleText(buttons[3]), /由下往上歸納/); buttons[3].click();
   assert.equal(c.inputEl.value, '我有一些關於「主題」的零散想法和事實，幫我由下往上建問題樹：先列出最具體的事實與觀察，把相近的歸成一群，每群寫一句上一層的結論，再一層層往上歸納，直到最上面只剩一句總結論');
   assert.equal(c.inputEl.value.slice(c.inputEl.selectionStart, c.inputEl.selectionEnd), '主題');
   f.setLanguage('en');
@@ -6338,7 +6353,7 @@ integrationTest('final question: the plan row of an add_child or set_topic_kind 
 async function languageView(language) {
   const modals = [];
   class Modal { constructor(app) { this.app = app; } open() { modals.push(this); } close() {} }
-  const { default: Plugin, VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Modal } });
+  const { default: Plugin, VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Modal } }, { createSvg: svgNode });
   const plugin = new Plugin();
   plugin.settings = { ...DEFAULT_SETTINGS, language: 'en' };
   plugin.saveData = async () => {};

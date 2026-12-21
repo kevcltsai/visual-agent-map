@@ -70,7 +70,7 @@ async function card(...messages) {
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
   await app.vault.create(MAP, core.serializeMap(map));
   const node = await repo.createNote('Tower', 'gpt-6-luna', map, MAP, 'workspace');
-  await repo.updateNote(node.path, { prompt: 'Research the tower', detail: 'Old text.' });
+  await repo.updateNote(node.path, { prompt: 'Research the tower', detail: 'Old text.', aiDetail: 'result' });
   map.nodes.push(node);
   const call = failing(...messages), failures = [];
   const host = withExpansionCoordinator({

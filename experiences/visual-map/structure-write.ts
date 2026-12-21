@@ -25,7 +25,7 @@ import { arrangeMap, layoutOf } from "../../map-layout";
 import type { StructureResult, StructureWork } from "./book-structure-port";
 import { mayRewriteRaw } from "../../core/book-pipeline/body-integrity";
 import { type StructureParts, type CardInfo, type Drive, type PipelineCard, type GuardOptions } from "./book-run-types";
-import { placeLeftOut, summaryText } from "./run-place";
+import { placeLeftOut, researchBesideBook, summaryText, withResearchBack } from "./run-place";
 
 /** What a structure change needs from the runner. `authorize` is asked inside the write queue: nothing here caches it. */
 export interface StructureWriteHost {
@@ -410,18 +410,19 @@ export class StructureWrite {
           ...Object.keys(state.leftOut ?? {}),
           ...oldIds
         ]);
-        const rest = map.nodes.filter(node => !inBook.has(node.id));
+        // The research trees beside a book tree are not the run's cards: they are neither checked nor touched.
+        const beside = researchBesideBook(map);
+        const rest = map.nodes.filter(node => !inBook.has(node.id) && !beside.ids.has(node.id));
         if (rest.some(node => !known.has(node.id))) throw new Error("map changed");
         for (const id of Object.keys(leftNow)) {
           const node = byId.get(id);
           if (!node) throw new Error("card missing from the map");
           leftOutNotes[id] = node.path;
         }
-        const all = placeLeftOut(
-          nodes,
-          rest,
-          bookReadingOrder(map),
-          new Map(map.nodes.map(node => [node.id, node.parentId]))
+        const all = withResearchBack(
+          placeLeftOut(nodes, rest, bookReadingOrder(map), new Map(map.nodes.map(node => [node.id, node.parentId]))),
+          beside.research,
+          map
         );
         if (all.length !== map.nodes.length + refs.length) throw new Error("map changed");
         map.nodes = arrangeMap(all, undefined, undefined, layoutOf(map));

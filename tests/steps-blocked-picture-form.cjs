@@ -52,7 +52,7 @@ async function run(fixMode, withPreview) {
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
   await app.vault.create(MAP, core.serializeMap(mapDoc));
   const node = await repo.createNote('Tower', 'gpt-6-luna', mapDoc, MAP, 'workspace');
-  await repo.updateNote(node.path, { prompt: 'Research the tower', detail: 'Old text.' });
+  await repo.updateNote(node.path, { prompt: 'Research the tower', detail: 'Old text.', aiDetail: 'result' });
   mapDoc.nodes.push(node);
   await repo.saveMap(MAP, mapDoc);
   const reply = JSON.stringify({

@@ -198,7 +198,7 @@ test('card actions: the table covers every action, and every unavailable answer 
   reasons.add('ui.select_at_least_two_topics').add('ui.multi_research_already_running').add('ui.card_action_off_no_lockable');
   for (const key of [...reasons, ...Object.values(R)])
     for (const [name, dictionary] of [['en', en], ['zh-TW', zhTW], ['zh-CN', zhCN]]) assert.ok(dictionary[key]?.trim(), `${key} in ${name}`);
-  assert.equal(Object.keys(R).length, 8);
+  assert.equal(Object.keys(R).length, 9);
   assert.equal(zhTW[R.aiLock], '這張卡已鎖定，不讓 AI 修改；先在工具列解除鎖定');
 });
 
@@ -582,10 +582,13 @@ test('a 白話 tab greys every structure action with its own reason; notes still
     const ctx = action.scope.includes('card') ? ctxFor('b', 'normal') : ctxFor(null, 'normal');
     assert.equal(action.available({ ...ctx, readOnly: 'plain' }).reasonKey, R.plainTab, action.id);
     assert.equal(action.available({ ...ctx, readOnly: true }).reasonKey, R.readOnly, action.id);
+    assert.equal(action.available({ ...ctx, readOnly: 'copy' }).reasonKey, R.folderCopy, action.id);
   }
   const fold = CARD_ACTIONS.find(action => action.id === 'toggle-collapse');
   assert.equal(fold.available({ ...ctxFor('a', 'normal'), readOnly: 'plain' }).ok, true, 'folding is of the view');
   assert.equal(R.plainTab, 'ui.card_action_off_plain_tab');
+  assert.match(en[R.folderCopy], /copy/);
+  assert.match(zhTW[R.folderCopy], /複製/);
   assert.notEqual(en[R.plainTab], en[R.readOnly]);
   assert.match(zhTW[R.plainTab], /分頁只能看.*原版/);
   // What only looks or marks is named here, so an action added later is refused on a tab until somebody decides it may run there.

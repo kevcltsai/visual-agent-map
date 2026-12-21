@@ -141,5 +141,22 @@ export function placeLeftOut(
   walk(null);
   return out;
 }
+/**
+ * The cards of a map that are not in the book: the research trees standing beside a marked book tree. A structure edit only reads and
+ * moves the book's own cards; these are kept as they are and put back after the book's cards (before them when the map listed a
+ * research tree first), so the edit neither fails on them nor drops them. Empty for a map with no book tree beside others.
+ */
+export function researchBesideBook(map: MapDocument): { research: MapNode[]; ids: Set<string> } {
+  const inBook = new Set(bookScopeNodes(map.nodes).map(node => node.id));
+  const research = map.nodes.filter(node => !inBook.has(node.id));
+  return { research, ids: new Set(research.map(node => node.id)) };
+}
+/** `bookCards` (a structure edit's result) with the untouched research trees put back where the map had them. */
+export function withResearchBack(bookCards: MapNode[], research: MapNode[], map: MapDocument): MapNode[] {
+  if (!research.length) return bookCards;
+  return research.some(node => node.id === map.nodes[0]?.id)
+    ? [...research, ...bookCards]
+    : [...bookCards, ...research];
+}
 /** A card's summary as a neighbour description: the "no conclusion yet" placeholder says nothing, so it is blank. */
 export const summaryText = (summary: string): string => (isPlaceholder(summary.trim()) ? "" : summary);

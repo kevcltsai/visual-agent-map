@@ -36,6 +36,12 @@ export function leftInsetFromRects(canvasLeft: number, panelRect?: { left: numbe
   return Math.max(0, Math.ceil(panelRect.right - canvasLeft));
 }
 
+/** Right safe area: the tab column (原版 and tone tabs) sits just right of a tree at screen size, so Show all leaves its width free. 0 when no column is shown. */
+export const PLAIN_TAB_WIDTH = 42;
+export function rightInsetForTabs(shown: boolean): number {
+  return shown ? PLAIN_TAB_WIDTH + INSET_GAP : 0;
+}
+
 /** Safe area height: the toolbar's bottom edge measured from the canvas top, plus a gap. 0 when it is not laid out. */
 export function insetFromRects(canvasTop: number, toolsRect?: { top: number; bottom: number }): number {
   if (!toolsRect || !(toolsRect.bottom > toolsRect.top)) return 0;

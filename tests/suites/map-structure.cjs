@@ -386,7 +386,7 @@ async function viewHarness() {
   const four = () => ({ add: suggestion('strengthen', 'root'), move: suggestion('move', 'c', { newParentId: ids.b }), merge: suggestion('merge', 'e', { mergeIntoId: ids.a }), remove: suggestion('reduce', 'd') });
   const choose = async label => {
     const dialog = opened.at(-1);
-    const choice = dialog.contentEl.choiceButtons.find(b => b.text === label);
+    const choice = dialog.contentEl.choiceButtons.find(b => b.text === label || b.text.startsWith(label + ' ('));
     assert.ok(choice, `choice ${label}`); choice.run();
     await until(() => true); await tick(); await tick(); await tick();
   };

@@ -1101,7 +1101,7 @@ export const en = {
   "ui.remove_selected_topics": "Remove selected cards",
   "ui.remove_selected_ai_writing_0": '"{0}" is being researched; remove it when that finishes',
   "ui.selected_branches_leave_the_map_their_notes_move_to_unassign":
-    "Selected branches leave the map; their notes move to Unassigned and can be restored.",
+    "Selected branches leave the map; their notes move to the Unassigned folder and can be restored.",
   "ui.confirm_removal": "Confirm removal",
   "ui.choose_a_new_parent_topic": "Choose a new parent card",
   "ui.choose_another_note_source_first": "Nothing to synthesize yet.",
@@ -1261,9 +1261,10 @@ export const en = {
   "ui.outline_move_readonly": "This map is read-only right now, so nothing was moved.",
   "ui.changing_the_parent_affects_context_for_the_next_ai_task_the": "The parent shapes what the next AI task reads.",
   "ui.the_note_will_move_to_this_topic_s_unassigned_folder_you_can":
-    "The note will move to this mind map's Unassigned folder. You can add it back or undo.",
+    "The note will move to the Unassigned folder inside this mind map's folder. You can add it back or undo.",
   "ui.remove_only_this_node_children_become_roots": "Remove only this node; children become roots",
   "ui.remove_entire_branch": "Remove entire branch",
+  "ui.remove_entire_branch_0": "Remove entire branch ({0} cards)",
   "ui.removed_0_undo_available": 'Removed "{0}". Undo to bring it back.',
   "ui.removed_0_cards_1_undo_available": "Removed {0} cards ({1}). Undo to bring them back.",
   "ui.no_topics_with_a_missing_map_md": "No mind maps with a missing Map.md.",

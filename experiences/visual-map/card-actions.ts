@@ -69,6 +69,7 @@ export type CardAvailability =
 /** The plain reasons an action cannot run now (more specific ones come from the selection, such as mergeCheck's). */
 export const CARD_ACTION_REASONS = {
   readOnly: "ui.card_action_off_notes_loading",
+  folderCopy: "ui.card_action_off_folder_copy",
   plainTab: "ui.card_action_off_plain_tab",
   merging: "ui.card_action_off_merging",
   aiLock: "ui.card_action_off_ai_lock",
@@ -147,8 +148,8 @@ export interface CardActionContext {
   /** `node` is folded as it is drawn: a tab folds in its own view, the stored node does not say. */
   folded: boolean;
   presentation: boolean;
-  /** The notes are still being read (true), or a card acted on stands on a tab ("plain"): the tree is not changed from here (whenEditing, canEditSummary). */
-  readOnly: boolean | "plain";
+  /** The notes are still being read (true), or a card acted on stands on a tab ("plain"), or the map is a view-only folder copy ("copy"): the tree is not changed from here (whenEditing, canEditSummary). */
+  readOnly: boolean | "plain" | "copy";
   /** Topic selection mode. */
   multiSelect: boolean;
   bookLock: { ai: boolean; structure: boolean };
@@ -224,7 +225,8 @@ type Gate = "presentation" | "readOnly" | "multiSelect" | "bookAi" | "bookStruct
 /** The gates in the order their reason is given. */
 function gate(ctx: CardActionContext, gates: readonly Gate[]): CardAvailability {
   if (gates.includes("presentation") && ctx.presentation) return off(CARD_ACTION_REASONS.presentation);
-  if (gates.includes("readOnly") && ctx.readOnly) return off(CARD_ACTION_REASONS.readOnly);
+  if (gates.includes("readOnly") && ctx.readOnly)
+    return off(ctx.readOnly === "copy" ? CARD_ACTION_REASONS.folderCopy : CARD_ACTION_REASONS.readOnly);
   if (gates.includes("multiSelect") && ctx.multiSelect) return off(CARD_ACTION_REASONS.multiSelect);
   if (gates.includes("bookAi") && ctx.bookLock.ai) return off(CARD_ACTION_REASONS.bookLock);
   if (gates.includes("bookStructure") && ctx.bookLock.structure) return off(CARD_ACTION_REASONS.bookLock);

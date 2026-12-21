@@ -86,6 +86,7 @@ export class CardToolbar {
     if (
       !availability.ok &&
       (availability.reasonKey === CARD_ACTION_REASONS.readOnly ||
+        availability.reasonKey === CARD_ACTION_REASONS.folderCopy ||
         availability.reasonKey === CARD_ACTION_REASONS.bookLock)
     )
       return;

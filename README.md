@@ -14,8 +14,6 @@ Details: [Data and permissions](INSTALL.md#data-and-permissions)
 
 [**Get started**](#get-started) · [Latest release](https://github.com/kevcltsai/visual-agent-map/releases/latest) · [Installation guide](INSTALL.md)
 
-![A 13-second preview: one question becomes a mind map, and one topic becomes a picture book](https://raw.githubusercontent.com/kevcltsai/visual-agent-map/HEAD/assets/vam-intro.gif)
-
 <div hidden style="display:none">
 
 https://github.com/user-attachments/assets/bd760e58-ec9c-4357-9167-1449bac21889

@@ -409,7 +409,7 @@ test('C6: Share is one labelled header button; its menu lists four formats, then
   assert.equal(button.attrs['aria-label'], 'Export or share map');
   let menu = open();
   const formats = ['Markdown', 'Image (PNG)', 'Vector (SVG)', 'Web page (HTML)'];
-  assert.deepEqual(h.menuTitles, [...formats, 'Save to vault', 'Download']);
+  assert.deepEqual(h.menuTitles, [...formats, 'Exports save to the vault', 'Exports download as a file']);
   assert.deepEqual(menu.separators, [4], 'the destination is set apart from the formats');
   assert.deepEqual(menu.items.slice(4).map(item => item.checked), [true, false], 'vault is the first-time default');
   menu.items[1].fn();
@@ -424,7 +424,7 @@ test('C6: Share is one labelled header button; its menu lists four formats, then
   assert.deepEqual(shared, [h.view], 'HTML opens the same dialog as the share command');
   h.view.map.aim = { branches: [] };
   open();
-  assert.deepEqual(h.menuTitles, [...formats, 'Save to vault', 'Download'], 'an old AIM map shares like any map, so HTML is offered');
+  assert.deepEqual(h.menuTitles, [...formats, 'Exports save to the vault', 'Exports download as a file'], 'an old AIM map shares like any map, so HTML is offered');
   h.view.app.loadLocalStorage = () => { throw new Error('no storage'); };
   menu = open();
   assert.deepEqual(menu.items.slice(4).map(item => item.checked), [true, false], 'unreadable storage falls back to vault');

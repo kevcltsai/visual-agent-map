@@ -24,7 +24,8 @@ function plain(item: string): string {
  * and not counted; an empty section or the filler "本次無新增內容" gives none. A note without the section gives none, which says
  * nothing about whether the card is settled.
  */
-export function openQuestionsOf(detail: string): string[] {
+export function openQuestionsOf(detail: string | undefined): string[] {
+  if (!detail) return [];
   const lines = detail.split("\n");
   const fenced = fencedLines(lines);
   const found: string[] = [];
@@ -50,10 +51,10 @@ export function openQuestionsOf(detail: string): string[] {
 
 const memo = new Map<string, { detail: string; questions: string[] }>();
 /** `openQuestionsOf` for a card, kept until its Detail changes (the header recounts on every refresh while research streams). */
-export function openQuestionsFor(id: string, detail: string): string[] {
+export function openQuestionsFor(id: string, detail: string | undefined): string[] {
   const hit = memo.get(id);
-  if (hit && hit.detail === detail) return hit.questions;
+  if (hit && hit.detail === (detail ?? "")) return hit.questions;
   const questions = openQuestionsOf(detail);
-  memo.set(id, { detail, questions });
+  memo.set(id, { detail: detail ?? "", questions });
   return questions;
 }

@@ -42,6 +42,11 @@ test('footnote marks and emphasis do not reach the card; code blocks are skipped
   same(openQuestionsOf('```\n### 待確認問題\n- 不算\n```\n'), []);
 });
 
+test('a note without Detail text gives nothing', () => {
+  same(openQuestionsOf(undefined), []);
+  same(openQuestionsFor('c2', undefined), []);
+});
+
 test('the cached read follows the text', () => {
   same(openQuestionsFor('c1', '### 待確認問題\n- 甲\n'), ['甲']);
   same(openQuestionsFor('c1', '### 待確認問題\n- 乙\n'), ['乙']);

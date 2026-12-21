@@ -1,4 +1,5 @@
-import { type App, TFile } from "obsidian";
+import { type App, Notice, TFile } from "obsidian";
+import { isFolderCopy } from "../../core/folder-copy";
 import type VisualAgentMapPlugin from "../../main";
 import { t } from "../../i18n";
 import { type MapNode } from "../../map-model";
@@ -52,6 +53,19 @@ export class NoteLoading {
   }
   /** True while this map is a Finder copy of another map's folder: its cards are that map's notes, so nothing may be written. */
   copyLocked = false;
+  /**
+   * A map folder copied in Finder shares its cards' notes with the original: it opens view only, with a notice that points to
+   * Duplicate. Sets `copyLocked` (only if `isCurrent` still holds) and returns it; a repository that cannot list maps locks nothing.
+   */
+  async refreshCopyLock(path: string, isCurrent: () => boolean): Promise<boolean> {
+    const repo = this.plugin.repo;
+    const maps = (await repo.readableMaps?.())?.map(item => ({ path: item.file.path, map: item.map })) ?? [];
+    const locked = isFolderCopy(maps, path, card => !!this.host.app().vault.getAbstractFileByPath(card));
+    if (!isCurrent()) return locked;
+    if (locked && !this.copyLocked) new Notice(t("ui.map_folder_copy_read_only"));
+    this.copyLocked = locked;
+    return locked;
+  }
   /** True while nothing may be written: the notes are read one by one, or the map is a read-only copy (`copyLocked`). */
   notesLoading(): boolean {
     return !!this.noteLoad || this.copyLocked;

@@ -140,7 +140,6 @@ import { type ExternalScope } from "./external-sources";
 import { cardFailure } from "../../ai/plain-error";
 import { UsageControl } from "./usage-panel";
 import { titleProblemText } from "../../ui/modals/title-check";
-import { isFolderCopy } from "../../core/folder-copy";
 import { sanitizeGeneratedTitle } from "../../core/title-safety";
 import { activeTitleSuggestion } from "../../core/title-suggestion";
 import { chatRefTitles } from "./chat-action-label";
@@ -1883,16 +1882,9 @@ export class VisualAgentMapView extends ItemView {
       this.mapSourcesControl.mapSourcesOpen = false;
     }
     let map = await this.plugin.repo.readMap(path);
+    const locked = await this.noteLoading.refreshCopyLock(path, isCurrent);
     if (!isCurrent()) return;
-    // A map folder copied in Finder shares its cards' notes with the original: view only, and the copy menu is the way to copy.
-    const repo = this.plugin.repo;
-    const maps = (await repo.readableMaps()).map(item => ({ path: item.file.path, map: item.map }));
-    const locked = isFolderCopy(maps, path, card => !!this.app.vault.getAbstractFileByPath(card));
-    if (!isCurrent()) return;
-    if (locked && !(this.noteLoading.copyLocked && this.path === path)) new Notice(t("ui.map_folder_copy_read_only"));
-    this.noteLoading.copyLocked = locked;
-    // Another map, or the first one this window shows: the cards are drawn before the notes are read (a slow disk or a busy
-    // machine can take a second per note). Opening the map already on screen keeps its cards until the read ends, as before.
+    // Another map, or the first one this window shows: its cards are drawn before the notes are read (a slow disk is slow per note).
     const progressive = map.nodes.length > 0 && (this.path !== path || this.paintCount === 0);
     if (this.path !== path) this.plugin.closeStaleDetails();
     if (this.path !== path) this.mapQueue.dropMapBackground();

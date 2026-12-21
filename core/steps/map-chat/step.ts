@@ -1,3 +1,4 @@
+import { joinLooseRoots } from "./single-root";
 import { escapeRegExp } from "../../escape-regexp";
 import { localDate } from "../../map-chat-transcript";
 import { normalizeProgress, type MapChatProgress } from "../../map-chat-progress";
@@ -1235,24 +1236,7 @@ export function parseMapChat(
       rejected.push({ index, code: error.code });
     }
   });
-  // A brand-new map built in one reply is one tree. When the AI leaves the parent empty on the cards after the first root, the
-  // map would be a heap of unlinked cards, so they go under that root (no extra AI call). One further root alone is kept as asked.
-  if (created) {
-    const roots = actions.filter(
-      (action): action is Extract<MapChatAction, { kind: "add_child" }> =>
-        action.kind === "add_child" && !action.parentId && !action.imageId
-    );
-    if (roots.length >= 3 && !roots.some(root => root.topicKind === "conclusion")) {
-      const [first, ...loose] = roots;
-      let ref = first.ref;
-      if (!ref) {
-        ref = "root";
-        for (let n = 2; refs.has(ref); n++) ref = `root${n}`;
-        first.ref = ref;
-      }
-      for (const card of loose) card.parentId = `${MAP_CHAT_NEW_PREFIX}${ref}`;
-    }
-  }
+  if (created) joinLooseRoots(actions, refs, MAP_CHAT_NEW_PREFIX);
   // The thread goes in before the briefs that follow it, and the structure last (the apply order).
   const thread = actions.findIndex(action => action.kind === "edit_book_thread");
   const firstBrief = actions.findIndex(action => action.kind === "edit_book_plan");

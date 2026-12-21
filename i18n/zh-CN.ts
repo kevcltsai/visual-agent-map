@@ -1030,7 +1030,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.remove_selected_topics": "删除选择的卡片",
   "ui.remove_selected_ai_writing_0": "“{0}”正在研究，完成后才能删",
   "ui.selected_branches_leave_the_map_their_notes_move_to_unassign":
-    "选择的分支会从图中移除，笔记移到 Unassigned，可撤销。",
+    "选择的分支会从图中移除，笔记移到 Unassigned 文件夹（放暂时不在图上的笔记），可撤销。",
   "ui.confirm_removal": "确认移除",
   "ui.choose_a_new_parent_topic": "选择新的上层卡片",
   "ui.choose_another_note_source_first": "目前没有可整合的内容。",
@@ -1184,9 +1184,10 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.outline_move_readonly": "目前这张图是只读，所以没有移动。",
   "ui.changing_the_parent_affects_context_for_the_next_ai_task_the": "上层卡片会影响下次 AI 读到的背景。",
   "ui.the_note_will_move_to_this_topic_s_unassigned_folder_you_can":
-    "笔记会移至当前心智图的 Unassigned，可重新认领或复原。",
+    "笔记会移到这张心智图文件夹里的 Unassigned 文件夹（放暂时不在图上的笔记），可以重新认领或撤销。",
   "ui.remove_only_this_node_children_become_roots": "只移除此卡片，子卡片变成最上层卡片",
   "ui.remove_entire_branch": "移除整个分支",
+  "ui.remove_entire_branch_0": "移除整个分支（共 {0} 张卡）",
   "ui.removed_0_undo_available": "已移除“{0}”，可撤销",
   "ui.removed_0_cards_1_undo_available": "已移除 {0} 张卡片（{1}），可撤销",
   "ui.no_topics_with_a_missing_map_md": "没有缺少 Map.md 的心智图。",
@@ -1332,7 +1333,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.structure_review_stale_content": "这项建议已过期：相关卡片在查看后被改过，没有应用。",
   "ui.structure_review_merge_title": "把“{0}”合并到“{1}”",
   "ui.structure_review_merge_desc":
-    "“{0}”的子卡片会移到“{1}”底下，接着“{0}”离开心智图，笔记移到这张图的 Unassigned。可以用撤销还原。",
+    "“{0}”的子卡片会移到“{1}”底下，接着“{0}”离开心智图，笔记移到这张图的 Unassigned 文件夹（放暂时不在图上的笔记）。可以用撤销还原。",
   "ui.structure_review_merge_confirm": "合并并移除“{0}”",
   "ui.map_chat_open": "打开 AI 对话",
   "ui.map_chat_close": "关闭 AI 对话",

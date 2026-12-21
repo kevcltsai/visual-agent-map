@@ -309,7 +309,7 @@ export class TopicRemoval {
           action: () => run(() => this.removeInQueue(node, false))
         },
         {
-          label: t("ui.remove_entire_branch"),
+          label: t("ui.remove_entire_branch_0", this.branchIds(node.id).length),
           warning: true,
           action: () => run(() => this.removeInQueue(node, true))
         }

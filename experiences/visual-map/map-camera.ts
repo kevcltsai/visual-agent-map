@@ -20,6 +20,7 @@ import {
   type CanvasInsets,
   bottomInsetFromRects,
   leftInsetFromRects,
+  rightInsetForTabs,
   initialViewport,
   clearToolbar,
   rectsIntersect,
@@ -299,8 +300,12 @@ export class MapCamera {
     const rectOf = (selector: string) =>
       this.contentEl?.querySelector<HTMLElement>(selector)?.getBoundingClientRect?.();
     return {
-      top: insetFromRects(canvas.top, rectOf(".vam-map-tools")),
-      right: 0,
+      // The open search box floats over the top right: the card a search steps to must land below it.
+      top: Math.max(
+        insetFromRects(canvas.top, rectOf(".vam-map-tools")),
+        insetFromRects(canvas.top, rectOf(".vam-map-search"))
+      ),
+      right: rightInsetForTabs(!!this.contentEl?.querySelector(".vam-plain-bar")),
       bottom: bottomInsetFromRects(canvas.bottom, rectOf(".vam-zoom-controls")),
       left: leftInsetFromRects(canvas.left, rectOf(".vam-map-chat.is-overlay"))
     };

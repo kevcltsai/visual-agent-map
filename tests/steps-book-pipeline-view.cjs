@@ -350,7 +350,7 @@ test('card labels: dot-and-word state beside a role tag; the writing state shows
 });
 
 // ---- the view: a real renderNode on a fake vault, with and without bookPipeline ----
-async function harness({ book, stages = {}, issue, phase, keys = ['root', 'a', 'b'] }) {
+async function harness({ book, stages = {}, issue, phase, keys = ['root', 'a', 'b'], realTree = false }) {
   const { repo, app } = support.fixture('zh-TW', { linkIndex: true });
   const settings = { ...support.DEFAULT_SETTINGS, language: 'zh-TW', cliModel: 'gpt-6-luna' };
   repo.settings = settings;
@@ -389,6 +389,8 @@ async function harness({ book, stages = {}, issue, phase, keys = ['root', 'a', '
   support.attachTopicRuns(plugin);
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = dom.element('div'); view.contentEl = dom.element('div');
+  // The start makes a book tree first on a map without one; most tests here start from the finished tree, so it is a no-op there.
+  if (!realTree) view.analysisTree.makeBookFrom = async () => true;
   view.mapCamera.focusNode = () => {}; view.openDetails = () => {}; view.cardMarks.labelCard = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
@@ -2964,4 +2966,28 @@ test('fix again (failed chapters): 3 chapters failed their check and the AI proo
   assert.equal(hints.fixAgain, undefined);
   for (const language of ['en', 'zh-CN']) { lang(language); const l = classOf(draw1(true).bar, 'vam-book-fix-again-card'); assert.ok(!/ui\.book/.test(texts(l).join('|')), language); }
   lang('zh-TW');
+});
+
+test('start without a book tree: the research cards are not written; a book tree is made first and the start card opens on it', async () => {
+  const h = await harness({ book: false, realTree: true });
+  const before = await Promise.all([h.ids.root, h.ids.a, h.ids.b].map(async id => JSON.stringify(await h.plugin.repo.readNote(h.view.map.nodes.find(n => n.id === id).path))));
+  const mapBefore = JSON.stringify(h.view.map.nodes.map(n => [n.id, n.parentId, n.x, n.y]));
+  await h.view.startBookPipelineFromUi();
+  const roots = h.view.map.nodes.filter(n => !n.parentId);
+  assert.equal(roots.length, 2, 'the book is a second tree beside the research');
+  const book = roots.find(n => n.treeKind === 'book');
+  assert.ok(book, 'the new root is marked as a book tree');
+  assert.equal(h.view.map.nodes.filter(n => n.parentId === book.id).length, 2, 'one chapter for each branch of the research');
+  assert.ok(h.view.bookStart.bookStartModal?.isOpen, 'the start card opens on the book tree');
+  const after = await Promise.all([h.ids.root, h.ids.a, h.ids.b].map(async id => JSON.stringify(await h.plugin.repo.readNote(h.view.map.nodes.find(n => n.id === id).path))));
+  assert.deepEqual(after.map(x => JSON.parse(x).body ?? JSON.parse(x).detail), before.map(x => JSON.parse(x).body ?? JSON.parse(x).detail), 'research text unchanged');
+  assert.equal(JSON.stringify(h.view.map.nodes.filter(n => !(n.id === book.id || n.parentId === book.id)).map(n => [n.id, n.parentId, n.x, n.y])), mapBefore, 'research cards stay where they were');
+});
+
+test('start with a book run already on the map (an older book) makes no book tree and goes on as before', async () => {
+  const h = await harness({ book: false, realTree: true });
+  h.view.map.bookPipeline = bookData({ phase: 'done', order: [h.ids.root, h.ids.a, h.ids.b] });
+  await h.view.startBookPipelineFromUi();
+  assert.equal(h.view.map.nodes.filter(n => !n.parentId).length, 1, 'no second tree');
+  assert.ok(h.view.bookStart.bookStartModal?.isOpen);
 });

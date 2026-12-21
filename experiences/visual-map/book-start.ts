@@ -51,6 +51,8 @@ export interface BookStartHost {
   closed(): boolean;
   render(): void;
   notesLoading(): boolean;
+  /** Makes a book tree from the topic (see book-tree-build.ts); true when it was made. */
+  makeBookTreeFrom(sourceId: string): Promise<boolean>;
   openMapModal<M extends Modal>(modal: M): M;
 }
 
@@ -167,12 +169,15 @@ export class BookStart {
   async startBookPipelineFromUi(
     options: { restart?: boolean; prefill?: { reader?: string; minutes: number } } = {}
   ): Promise<void> {
-    const map = this.map;
-    if (!this.path || !map || refusedWithoutWeb(this.plugin.settings)) return;
+    if (!this.path || !this.map || refusedWithoutWeb(this.plugin.settings)) return;
     if (this.bookBar.isV2BookMap()) {
       new Notice(t("ui.book_v2_notice"));
       return;
     }
+    // A map with research and no book yet: the book grows as its own tree first, so the writing never touches the research cards.
+    if (!(await this.ensureBookTree())) return;
+    const map = this.map;
+    if (!map) return;
     const path = this.path;
     const scoped = bookScopeNodes(map.nodes);
     const roots = scoped.filter(node => !node.parentId);
@@ -315,6 +320,21 @@ export class BookStart {
     this.host.openMapModal(modal);
     // No call is made (every field filled, or no root): the "thinking up suggestions" line must not stay.
     if (!suggestCall) modal.setSuggestions(null);
+  }
+  /**
+   * The old whole-map start rewrote the research cards (plan callout, properties, positions, then their text). A map with exactly one
+   * root, no book tree and no book run yet gets a book tree from that root first; the run then works on that tree only. A map with
+   * a run already (an older book, started or finished) or a book tree is left as it is. False when the start must stop here.
+   */
+  private async ensureBookTree(): Promise<boolean> {
+    const map = this.map;
+    if (!map) return false;
+    const roots = map.nodes.filter(node => !node.parentId);
+    if (roots.length !== 1 || roots[0].treeKind === "book") return true;
+    if (readBookPipeline(map).kind !== "absent") return true;
+    // Nothing under the root: the usual refusal ("nothing to write") answers, and nothing is written.
+    if (!map.nodes.some(node => node.parentId === roots[0].id)) return true;
+    return this.host.makeBookTreeFrom(roots[0].id);
   }
   /** True while a conversation chain or a multi-select research holds this map: a picture-book run must not start or write then. */
   bookPipelineBlocked(): boolean {

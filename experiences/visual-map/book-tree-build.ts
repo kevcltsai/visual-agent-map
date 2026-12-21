@@ -47,13 +47,14 @@ export class BookTreeBuild {
     return allowsBranchLayout(layoutOf(map).direction);
   }
 
-  async make(): Promise<void> {
+  /** Makes the tree from `sourceId`, else from the selected topic; true when it was made. */
+  async make(sourceId?: string): Promise<boolean> {
     const map = this.host.map();
     if (!map || !this.available()) {
       new Notice(t("ui.book_tree_unavailable"));
-      return;
+      return false;
     }
-    const selected = this.host.selection().state.selected;
+    const selected = sourceId ?? this.host.selection().state.selected;
     const titleOf = (id: string): string => this.host.notes().get(id)?.title || "";
     const plan = selected
       ? planBookTree(
@@ -66,7 +67,7 @@ export class BookTreeBuild {
       : null;
     if (!plan) {
       new Notice(t("ui.book_tree_need_topic"));
-      return;
+      return false;
     }
     let made: MapNode | undefined;
     try {
@@ -101,14 +102,15 @@ export class BookTreeBuild {
       });
     } catch {
       new Notice(t("ui.book_tree_failed"));
-      return;
+      return false;
     }
-    if (!made) return;
+    if (!made) return false;
     new Notice(t("ui.book_tree_made_0", String(plan.chapters.length)));
     const root = this.host.map()?.nodes.find(node => node.id === made?.id);
-    if (!root) return;
+    if (!root) return false;
     this.host.selection().setSelected(root.id);
     this.host.render();
     this.host.focusNode(root);
+    return true;
   }
 }

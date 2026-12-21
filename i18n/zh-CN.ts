@@ -964,6 +964,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.topic_card_label_0_1": "{0}，{1}",
   "ui.researching_0": "研究中 {0}",
   "ui.research_progress_0_of_1": "已研究 {0} / {1}",
+  "ui.research_progress_open_0": "其中 {0} 个待确认问题",
+  "ui.research_progress_open_hint": "只算已研究卡片的笔记里写出的待确认问题；没写不代表已经确定。",
   "ui.preview_card_size": "悬停预览大小",
   "ui.preview_card_size_desc": "在心智图上把鼠标移到卡片时，笔记预览卡的缩放比例。",
   "ui.drag_empty_space_to_pan_scroll_to_zoom_click_a_node_to_open":
@@ -1174,6 +1176,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.card_settings_cover": "封面图片",
   "ui.card_settings_locked": "已锁定，AI 不会改",
   "ui.card_settings_unlock": "解锁",
+  "ui.card_open_question_0": "待确认：{0}",
+  "ui.card_open_question_hint": "点开卡片读笔记，或在聊天请 AI 研究这张卡。",
   "ui.topic_chat_sources_note": "来源：本卡笔记",
   "ui.topic_chat_sources_note_map_one": "来源：本卡笔记＋1 份数据源",
   "ui.topic_chat_sources_note_map_0": "来源：本卡笔记＋{0} 份数据源",

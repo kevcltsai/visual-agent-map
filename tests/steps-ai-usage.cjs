@@ -491,3 +491,32 @@ test('usage store: a burst during an in-flight write coalesces snapshots without
   same(ok(reloaded.totals()), { inputTokens: 1010, outputTokens: 505 });
   await store.dispose();
 });
+
+test('usage store: source sizes of a proofread are kept and reloaded; a bad shape is refused', async () => {
+  const file = tempFile();
+  const store = newStore(file);
+  const sources = { read: 3, cut: 1, unreadable: 2, chars: 41000, cutChars: 88000 };
+  store.record(row({ sources }));
+  await store.flush?.();
+  await waitFor(() => fs.existsSync(file) && JSON.parse(fs.readFileSync(file, 'utf8')).entries.length === 1);
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+  same(saved.entries[0].sources, sources);
+  const errors = [];
+  const reloaded = newStore(file, { errors });
+  await reloaded.load();
+  assert.equal(reloaded.status, 'ready');
+  fs.writeFileSync(file, JSON.stringify({ version: 1, entries: [{ ...saved.entries[0], sources: { read: 'x' } }], monthly: {} }));
+  const bad = newStore(file, { errors });
+  await bad.load();
+  assert.equal(bad.status, 'unreadable');
+});
+
+test('proofSourceSizes counts read, cut and unreadable pages by characters as sent', () => {
+  const { proofSourceSizes } = load('core/steps/research-proof/step.ts');
+  const sizes = proofSourceSizes([
+    { id: 'S1', url: 'https://a.example/', status: 'read', text: 'abc\n"d"' },
+    { id: 'S2', url: 'https://b.example/', status: 'cut', text: '', page: 'x'.repeat(100) },
+    { id: 'S3', url: 'https://c.example/', status: 'unreadable', text: '' }
+  ]);
+  same(sizes, { read: 1, cut: 1, unreadable: 1, chars: 'abc\\n\\"d\\"'.length, cutChars: 100 });
+});

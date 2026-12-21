@@ -56,6 +56,33 @@ test('19 duplicateMap: editing the copy never changes the original', async () =>
   assert.equal((await repo.readMap(mapPath)).nodes.length, map.nodes.length);
 });
 
+test('duplicateMap: the pictures of the map are copied with it, and the copy points at its own', async () => {
+  const { repo, app, mapPath } = await sourceMap();
+  const dir = `${mapPath.replace(/\/Map\.md$/, '')}/Attachments`, picture = `${dir}/plan.png`;
+  await app.vault.createFolder(dir);
+  await app.vault.createBinary(picture, 'PNGDATA');
+  await repo.updateMap(mapPath, m => { m.canvasItems.push({ id: 'p1', kind: 'image', path: picture, x: 0, y: 0, w: 10, h: 10 }); });
+  const copyPath = await repo.duplicateMap(mapPath, 'Trip copy');
+  const own = (await repo.readMap(copyPath)).canvasItems.find(item => item.id === 'p1').path;
+  assert.notEqual(own, picture);
+  assert.ok(own.startsWith(`${copyPath.replace(/\/Map\.md$/, '')}/Attachments/`), own);
+  assert.equal(await app.vault.readBinary(app.vault.getAbstractFileByPath(own)), 'PNGDATA');
+  assert.ok(app.vault.getAbstractFileByPath(picture), 'the original picture stays');
+  assert.equal((await repo.readMap(mapPath)).canvasItems.find(item => item.id === 'p1').path, picture);
+});
+
+test('duplicateMap: a copy that fails leaves nothing behind: its folder goes to the trash, the original is untouched', async () => {
+  const { repo, mapPath, trashed } = await sourceMap();
+  const real = repo.duplicateNote.bind(repo);
+  let calls = 0;
+  repo.duplicateNote = async (...args) => { if (++calls === 2) throw new Error('disk full'); return real(...args); };
+  const before = JSON.stringify(await repo.readMap(mapPath));
+  await assert.rejects(repo.duplicateMap(mapPath, 'Trip copy'), /disk full/);
+  assert.equal(trashed.length, 1, 'one folder is trashed');
+  assert.ok(!(trashed[0] + '/').startsWith(mapPath.replace(/Map\.md$/, '')), "it is the copy's folder, not the original's");
+  assert.equal(JSON.stringify(await repo.readMap(mapPath)), before);
+});
+
 test('19 duplicateMap: an AIM map is refused', async () => {
   const { repo, mapPath } = await sourceMap();
   await repo.updateMap(mapPath, m => { m.aim = { runs: [], branches: [] }; });

@@ -5168,6 +5168,26 @@ test('a structure change rebuilds only its own map: a book card of another map k
   assert.match(r.contents.get(renamed), /agent-map-references/, 'the own map\'s derived data is still rebuilt');
 });
 
+test('a structure change works with a research tree beside the book tree, and leaves the research cards as they were', async () => {
+  const { r } = await structureRig(SOP);
+  const topic = await r.repo.createNote('ResearchTopic', 'model-a', await r.repo.readMap(r.mapPath), r.mapPath, 'workspace', { summary: 'research summary' });
+  const sub = await r.repo.createNote('ResearchSub', 'model-a', await r.repo.readMap(r.mapPath), r.mapPath, 'workspace', { summary: 'sub summary' });
+  await r.repo.updateMap(r.mapPath, d => {
+    d.nodes.find(n => n.id === r.nodes[0].id).treeKind = 'book';
+    d.nodes.unshift({ ...sub, parentId: topic.id, x: 0, y: 0 }); d.nodes.unshift({ ...topic, parentId: null, x: 0, y: 0 });
+  });
+  const before = await mapNow(r);
+  const researchOf = map => plain(map.nodes.filter(n => n.id === topic.id || n.id === sub.id).map(n => [n.id, n.parentId, n.path]));
+  const researchBefore = researchOf(before);
+  await r.runs.start(r.mapPath);
+  const s = await r.state();
+  assert.equal(s.phase, 'gate1'); assert.notEqual(s.pauseReason, 'map');
+  assert.equal(s.structureEdit.applied.length, 3, 'the edit was written');
+  const after = await mapNow(r);
+  assert.equal(after.nodes.length, before.nodes.length + 1, 'one card added, none lost');
+  same(researchOf(after), researchBefore);
+});
+
 test('P2a apply: add, merge (left out, not archived) and rename in one transaction; the map and the run agree and the run never pauses for the map change', async () => {
   const { r, requests } = await structureRig(SOP);
   const works = []; const port = r.ports.editBookStructure;

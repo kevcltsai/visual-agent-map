@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { AiExchangeLog, AiMilestones } from "../ai-exchange-log";
 import { t } from "../i18n";
 import type { AdmissionContext } from "./admission";
-import { estimateUsageTokens, type AiUsageStore, type UsageAction } from "./ai-usage-store";
+import { estimateUsageTokens, type AiUsageStore, type UsageAction, type UsageSources } from "./ai-usage-store";
 import { normalizeReportedUsage, reportedUsageSubtotal, type ReportedAiUsage } from "./ai-usage-measurement";
 import type { AiRuntime, AiRuntimeCapabilities, AiRuntimePrewarmOptions, RuntimeTaskControls } from "./ai-runtime";
 import { StepRunner, stepLabel, type PreparedStep, type StepProvider } from "./step-runner";
@@ -67,7 +67,7 @@ export interface AiCallOptions {
   /** The failed entry's message when the call throws; the error's own message when absent. Unused with `entryEnd: "caller"`. */
   failMessage?: (error: unknown) => string;
   /** What the usage store files this call under; `action` defaults to "other". Every call is recorded exactly once, here. */
-  usage?: { action?: UsageAction; mapPath?: string };
+  usage?: { action?: UsageAction; mapPath?: string; sources?: UsageSources };
   /**
    * Optional admission context: one call is reserved (and saved) right before every actual provider request, so an inner
    * retry or repair re-send counts too. A refusal throws `BudgetExhaustedError` (outcome `budget-exhausted`) and nothing is
@@ -374,6 +374,7 @@ export class AiCalls {
         action: options.usage?.action ?? "other",
         ...(options.usage?.mapPath ? { mapPath: options.usage.mapPath } : {}),
         ...(options.topic ? { topic: options.topic } : {}),
+        ...(options.usage?.sources ? { sources: options.usage.sources } : {}),
         provider,
         model: options.model,
         ...tokens,

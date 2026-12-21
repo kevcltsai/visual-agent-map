@@ -22,6 +22,10 @@ test('requestedLevels: a named number of levels, the whole branch, or nothing na
   assert.equal(requestedLevels('把這張卡片拆成子卡片往下探索，每個子卡片要能各自研究。'), undefined);
   assert.equal(requestedLevels('Break this card into subcards to explore further; each subcard should be researchable on its own.'), undefined);
   assert.equal(requestedLevels('再多一點'), undefined);
+  // "Level after level" is a way of going down, not one level (the logic-tree and Why-Why method sentences).
+  assert.equal(requestedLevels('用邏輯樹把這張卡片拆成達成它的做法，一層一層往下。'), undefined);
+  assert.equal(requestedLevels('用 Why-Why 連續追問為什麼，把這張卡片拆成一層層的根本原因。'), undefined);
+  assert.equal(requestedLevels('一层一层往下拆'), undefined);
   assert.equal(requestedLevels(''), undefined);
 });
 

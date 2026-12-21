@@ -113,6 +113,42 @@ async function rig(over = {}) {
 /** Lowers the saved call limit (the pipeline has no port for it; the file is the owner's control). */
 const setLimit = (r, limit) => r.repo.updateMap(r.mapPath, d => { d.bookPipeline.budget.limit = limit; });
 
+test('whole-book plan: the editor reads each chapter\'s research cards (title and summary), the plan lists them as links, research notes stay untouched', async () => {
+  const r = await rig();
+  const research = [];
+  for (const title of ['Research root', 'Finding one', 'Finding two', 'Locked finding']) research.push(await r.repo.createNote(title, 'model-a', await r.repo.readMap(r.mapPath), r.mapPath, 'workspace', { summary: `found: ${title}` }));
+  research.forEach((node, i) => { node.x = i * 300; node.y = 400; node.parentId = i ? research[0].id : null; });
+  await r.repo.updateMap(r.mapPath, d => {
+    d.nodes[0].treeKind = 'book';
+    d.nodes.push(...research);
+    d.topicRelations = [{ kind: 'derives_from', from: r.nodes[1].id, to: research[0].id }, { kind: 'derives_from', from: r.nodes[2].id, to: research[1].id }];
+  });
+  const lockedPath = research[3].path;
+  r.contents.set(lockedPath, r.contents.get(lockedPath).replace(/^---\n/, '---\nai-locked: true\n'));
+  const before = research.map(node => r.contents.get(node.path));
+  let seen;
+  r.script.global = request => { seen = request; return { thread: 'one thread', cards: r.nodes.map((n, i) => ({ id: n.id, role: i ? 'body' : 'intro' })), materials: [], decisions: {} }; };
+  await r.runs.start(r.mapPath);
+  const byId = Object.fromEntries(seen.cards.map(card => [card.id, card]));
+  assert.deepEqual([...byId[r.nodes[1].id].sources.map(x => x.title)], ['Research root', 'Finding one', 'Finding two'], 'the research card and its branch, the locked one left out');
+  assert.equal(byId[r.nodes[1].id].sources[1].summary, 'found: Finding one');
+  assert.deepEqual([...byId[r.nodes[2].id].sources.map(x => x.title)], ['Finding one']);
+  assert.equal(byId[r.nodes[0].id].sources, undefined, 'a card with no derived-from link has none');
+  for (const x of byId[r.nodes[1].id].sources) assert.deepEqual([...Object.keys(x).sort()], ['summary', 'title'], 'only title and summary leave the vault');
+  assert.match(r.raw(0), /### 章節根據\n> - SecretTitleA：\[\[[^\]|]+\|Research root\]\]、\[\[[^\]|]+\|Finding one\]\]、\[\[[^\]|]+\|Finding two\]\]/);
+  assert.doesNotMatch(r.raw(0), /Locked finding/);
+  assert.deepEqual(research.map(node => r.contents.get(node.path)), before, 'the run never writes a research note');
+});
+
+test('whole-book plan: a book with no derived-from research gets no sources part', async () => {
+  const r = await rig();
+  let seen;
+  r.script.global = request => { seen = request; return { thread: 't', cards: r.nodes.map((n, i) => ({ id: n.id, role: i ? 'body' : 'intro' })), materials: [], decisions: {} }; };
+  await r.runs.start(r.mapPath);
+  assert.ok(seen.cards.every(card => card.sources === undefined && card.moreSources === undefined));
+  assert.doesNotMatch(r.raw(0), /章節根據/);
+});
+
 test('three cards run to gate 1, wait there, then write and proof to gate 2 after confirmGate1', async () => {
   const r = await rig();
   await r.runs.start(r.mapPath);

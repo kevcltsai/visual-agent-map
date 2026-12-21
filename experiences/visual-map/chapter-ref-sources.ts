@@ -77,14 +77,15 @@ export async function chapterReferenceSources(
 /**
  * The note paths of the cards on this same map that `chapterId` is derived from: the target of each "derived from" link that starts
  * at the chapter, and the cards below it (the research branch), parents first. A target inside a book tree is not research and is
- * skipped; so is any card without a path. At most {@link CHAPTER_REF_LIMIT} cards.
+ * skipped; so is any card without a path. At most `limit` cards (default {@link CHAPTER_REF_LIMIT}).
  */
 export function sameMapSources(
   map: {
     nodes: readonly { id: string; path?: string; parentId?: string | null; treeKind?: string }[];
     topicRelations?: readonly { kind: string; from: string; to: string }[];
   },
-  chapterId: string
+  chapterId: string,
+  limit: number = CHAPTER_REF_LIMIT
 ): string[] {
   const byId = new Map(map.nodes.map(node => [node.id, node]));
   const rootOf = (id: string): { treeKind?: string } | undefined => {
@@ -102,7 +103,7 @@ export function sameMapSources(
   const out: string[] = [];
   const seen = new Set<string>();
   const visit = (id: string): void => {
-    if (seen.has(id) || out.length >= CHAPTER_REF_LIMIT) return;
+    if (seen.has(id) || out.length >= limit) return;
     seen.add(id);
     const path = byId.get(id)?.path;
     if (path) out.push(path);

@@ -8,7 +8,12 @@ import {
   type PipelineStep
 } from "../../core/book-pipeline/model";
 import { replaceBookPlanSection } from "../../core/book-pipeline/note-sections";
-import { composeBookPlan, parseBookPlanBody, parseBookPlanDecisions } from "../../core/book-pipeline/plan-text";
+import {
+  composeBookPlan,
+  parseBookPlanBody,
+  parseBookPlanDecisions,
+  parseBookPlanSourceLines
+} from "../../core/book-pipeline/plan-text";
 import { bookAutoTokenLimit, bookCallCap } from "../../core/book-pipeline/estimate";
 import { BookPipelineRunError } from "./book-pipeline-run-error";
 import { bookReadingOrder } from "./presentation-order";
@@ -408,7 +413,12 @@ export class StructureUndo {
             }
       if (!changed) return;
       const section = composeBookPlan(
-        { thread: book.thread, decisions: parseBookPlanDecisions(card.raw), materials },
+        {
+          thread: book.thread,
+          decisions: parseBookPlanDecisions(card.raw),
+          materials,
+          sourceLines: parseBookPlanSourceLines(card.raw)
+        },
         drive.config.language
       ).replace(/^## .*\n\n?/, "");
       await this.host.updateNoteRawGuarded(root.path, content => replaceBookPlanSection(content, section), {

@@ -5,6 +5,7 @@ import { composeBookPlan } from "../../core/book-pipeline/plan-text";
 import {
   globalPlanLengthStep,
   globalPlanStep,
+  shownSources,
   type GlobalPlanRequest,
   type GlobalPlanResult
 } from "../../core/steps/book-pipeline/global-plan";
@@ -13,6 +14,7 @@ import { bookParentOf, type StructureNode } from "../../core/book-pipeline/struc
 import { bookStepBase } from "./book-picture-search";
 import { type Outcome, type CardInfo, type Drive, type GuardOptions } from "./book-run-types";
 import { structureOf, placeOf, summaryText } from "./run-place";
+import { CHAPTER_REF_LIMIT, sameMapSources } from "./chapter-ref-sources";
 import { StructureWrite } from "./structure-write";
 import { RunWrites } from "./run-writes";
 import type { BookPipelinePorts } from "./book-pipeline-run";
@@ -20,6 +22,7 @@ import type { BookPipelinePorts } from "./book-pipeline-run";
 /** What the whole-book plan step needs from the runner. `authorize` is asked inside the write queue: nothing here caches it. */
 export interface RunGlobalHost {
   childCardsOf(drive: Drive, nodeId: string): { title: string; summary: string }[];
+  readMap: BookPipelinePorts["readMap"];
   stillOnMap(drive: Drive, nodeId: string): Promise<string | undefined>;
   authorize(drive: Drive, token: StepToken): () => boolean;
   writeRole(drive: Drive, nodeId: string, role: BookRole): Promise<boolean>;
@@ -39,9 +42,39 @@ export interface RunGlobalHost {
   ): Promise<"written" | "discarded">;
 }
 
+const sourcesField = (
+  found: { notes: { title: string; summary: string }[]; more: number } | undefined
+): Pick<GlobalPlanRequest["cards"][number], "sources" | "moreSources"> =>
+  found && (found.notes.length || found.more)
+    ? {
+        ...(found.notes.length ? { sources: found.notes.map(({ title, summary }) => ({ title, summary })) } : {}),
+        ...(found.more ? { moreSources: found.more } : {})
+      }
+    : {};
+
 /** The whole-book plan step: the editor's plan written into the book card and its structure changes. */
 export class RunGlobal {
   constructor(private readonly host: RunGlobalHost) {}
+
+  /**
+   * The research cards a book card was built from on the same map (its "derived from" cards and their branch): path, title and summary
+   * only, at most the chapter author's cap, and how many more there are. An AI-locked or unreadable card is left out. Reads, never writes.
+   */
+  async sourcesOf(
+    drive: Drive,
+    nodeId: string
+  ): Promise<{ notes: { path: string; title: string; summary: string }[]; more: number }> {
+    const paths = sameMapSources(await this.host.readMap(drive.mapPath), nodeId, Number.POSITIVE_INFINITY);
+    const notes: { path: string; title: string; summary: string }[] = [];
+    let at = 0;
+    for (; at < paths.length && notes.length < CHAPTER_REF_LIMIT; at++) {
+      const card = await this.host.readCard(paths[at]).catch(() => undefined);
+      if (card && !card.aiLocked)
+        notes.push({ path: paths[at], title: card.title, summary: summaryText(card.summary) });
+    }
+    // The cards past the cap are not read: only their number is told.
+    return { notes, more: paths.length - at };
+  }
 
   async execGlobal(drive: Drive, token: StepToken): Promise<Outcome> {
     const signal = drive.controller.signal;
@@ -56,6 +89,8 @@ export class RunGlobal {
     const structure = structureOf(drive, order);
     const locked = await this.host.structure.lockedCards(drive, order);
     const lengthPlan = drive.store.state.lengthPlan;
+    const sourced = new Map<string, Awaited<ReturnType<RunGlobal["sourcesOf"]>>>();
+    for (const id of order) sourced.set(id, await this.sourcesOf(drive, id).catch(() => ({ notes: [], more: 0 })));
     const request: GlobalPlanRequest = {
       ...bookStepBase(drive, drive.config.planModel),
       bookTitle: before.title,
@@ -69,6 +104,7 @@ export class RunGlobal {
           title: info.title,
           summary: summaryText(info.summary),
           ...(children.length ? { children } : {}),
+          ...sourcesField(sourced.get(id)),
           ...(locked.has(id) ? { locked: true as const } : {})
         };
       }),
@@ -76,6 +112,14 @@ export class RunGlobal {
         ? { lengthPlan: { minutes: lengthPlan.minutes, unit: lengthPlan.unit, total: lengthPlan.total } }
         : {})
     };
+    // What the owner is shown as "the research behind this chapter" is what the request really carries (after the token cap), nothing more.
+    const shownCount = shownSources(request);
+    const sourceRows = order.flatMap(id => {
+      const found = sourced.get(id);
+      const count = shownCount.get(id) ?? 0;
+      if (!found || (!count && !found.more)) return [];
+      return [{ id, notes: found.notes.slice(0, count), more: found.notes.length - count + found.more }];
+    });
     const result: GlobalPlanResult = await untilAborted(
       signal,
       this.host.runPlan(lengthPlan ? globalPlanLengthStep : globalPlanStep, request, {
@@ -109,6 +153,11 @@ export class RunGlobal {
           materials: result.materials.map(({ home, ...material }) => {
             const title = home ? titleOf(home) : undefined;
             return title ? { ...material, home: title } : material;
+          }),
+          // A card the plan removed or merged is gone from the book: its research is not listed under a chapter that no longer exists.
+          sources: sourceRows.flatMap(row => {
+            const card = titleOf(row.id);
+            return card ? [{ card, notes: row.notes.map(({ path, title }) => ({ path, title })), more: row.more }] : [];
           })
         },
         drive.config.language

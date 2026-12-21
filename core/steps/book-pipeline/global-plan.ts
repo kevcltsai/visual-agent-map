@@ -24,6 +24,7 @@ import {
 } from "./base";
 import template from "./global-plan.md";
 import childrenTemplate from "./global-plan-children.md";
+import sourcesTemplate from "./global-plan-sources.md";
 import legacyTemplate from "./global-plan-legacy.md";
 import lengthTemplate from "./global-plan-length.md";
 
@@ -37,6 +38,14 @@ export interface GlobalPlanCard {
   locked?: true;
   /** Titles of the card's child cards on the map, in reading order (titles only). */
   children?: readonly string[];
+  /** The research cards this card is built on (title and summary only, never the body), in the order the owner would meet them. */
+  sources?: readonly GlobalPlanSource[];
+  /** Research cards of this card that are not listed (the run's own cap, or no room): said to the editor so it does not claim to have read them. */
+  moreSources?: number;
+}
+export interface GlobalPlanSource {
+  title: string;
+  summary: string;
 }
 export interface GlobalPlanRequest extends BookStepBase {
   bookTitle: string;
@@ -293,6 +302,10 @@ const cap = (value: string, max: number): string => singleLine(value, max);
 export const GLOBAL_CHILD_TITLE_MAX = 80;
 /** All child titles together are cut to about this many tokens (the existing estimate), in reading order. */
 export const GLOBAL_CHILD_TOKENS = 3000;
+/** All listed research cards together are cut to about this many tokens (the existing estimate), one card of each chapter in turn. */
+export const GLOBAL_SOURCE_TOKENS = 10000;
+export const GLOBAL_SOURCE_TITLE_MAX = 80;
+export const GLOBAL_SOURCE_SUMMARY_MAX = 160;
 type CardEntry = {
   id: string;
   place: string;
@@ -301,8 +314,18 @@ type CardEntry = {
   locked?: true;
   children?: string[];
   moreChildren?: number;
+  sources?: GlobalPlanSource[];
+  moreSources?: number;
 };
-const entriesOf = (request: GlobalPlanRequest, shown: ReadonlyMap<number, number>): CardEntry[] =>
+const sourceOf = (source: GlobalPlanSource): GlobalPlanSource => ({
+  title: cap(source.title, GLOBAL_SOURCE_TITLE_MAX),
+  summary: cap(source.summary, GLOBAL_SOURCE_SUMMARY_MAX)
+});
+const entriesOf = (
+  request: GlobalPlanRequest,
+  shown: ReadonlyMap<number, number>,
+  sourcesShown: ReadonlyMap<number, number>
+): CardEntry[] =>
   request.cards.map((card, at) => {
     const entry: CardEntry = {
       id: card.id,
@@ -311,6 +334,13 @@ const entriesOf = (request: GlobalPlanRequest, shown: ReadonlyMap<number, number
       summary: cap(card.summary, 500),
       ...(card.locked ? { locked: true as const } : {})
     };
+    const sources = card.sources ?? [];
+    if (sources.length || card.moreSources) {
+      const j = sourcesShown.get(at) ?? 0;
+      if (j) entry.sources = sources.slice(0, j).map(sourceOf);
+      const more = sources.length - j + (card.moreSources ?? 0);
+      if (more > 0) entry.moreSources = more;
+    }
     const all = (card.children ?? []).map(title => cap(title, GLOBAL_CHILD_TITLE_MAX));
     if (!all.length) return entry;
     const k = shown.get(at) ?? 0;
@@ -356,47 +386,101 @@ const lengthVariables = (request: GlobalPlanRequest): Record<string, string> => 
     ...variantFields(lengthBlock)
   };
 };
-const render = (request: GlobalPlanRequest, shown: ReadonlyMap<number, number>, rule: boolean): string =>
+const render = (
+  request: GlobalPlanRequest,
+  shown: ReadonlyMap<number, number>,
+  rule: boolean,
+  sourcesShown: ReadonlyMap<number, number>,
+  sourceRule: boolean
+): string =>
   renderTemplate(template, {
     languageInstruction: languageInstruction(request.language, request.bookTitle),
     bookTitle: JSON.stringify(cap(request.bookTitle, 200)),
     settings: JSON.stringify(request.settings),
-    cards: JSON.stringify(entriesOf(request, shown)),
+    cards: JSON.stringify(entriesOf(request, shown, sourcesShown)),
     ...lengthVariables(request)
-  }) + (rule ? `\n\n${childrenTemplate}` : "");
+  }) +
+  (rule ? `\n\n${childrenTemplate}` : "") +
+  (sourceRule ? `\n\n${sourcesTemplate}` : "");
 const schemaOf = (request: GlobalPlanRequest): unknown =>
   request.lengthPlan ? GLOBAL_PLAN_LENGTH_SCHEMA : GLOBAL_PLAN_SCHEMA;
-/** The request as it will be sent: child titles in reading order up to the token cap and the room the step's budget leaves. */
+/** The request as it will be sent: child titles in reading order, then research cards (one of each chapter in turn), each up to its token cap and the room the step's budget leaves. */
 function fitGlobalPlan(request: GlobalPlanRequest): string {
   const none = new Map<number, number>();
-  const withChildren = request.cards.some(card => card.children?.length);
-  if (!withChildren) return render(request, none, false);
-  const room = Math.min(
-    GLOBAL_CHILD_TOKENS,
-    BOOK_STEP_TOKEN_BUDGET - estimateTokens(render(request, none, true) + JSON.stringify(schemaOf(request)))
+  const fit = fitOf(request);
+  if (!fit) return render(request, none, false, none, false);
+  return render(request, fit.shown, fit.withChildren, fit.sourcesShown, fit.withSources);
+}
+/** How many research cards of each card (by id) the request really carries, after the token cap: what the owner is told the editor read. */
+export function shownSources(request: GlobalPlanRequest): Map<string, number> {
+  const fit = fitOf(request);
+  return new Map(
+    request.cards.flatMap((card, at) => {
+      const count = fit?.sourcesShown.get(at) ?? 0;
+      return count ? [[card.id, count] as [string, number]] : [];
+    })
   );
-  const shown = new Map<number, number>();
-  let spent = 0;
-  let full = true;
-  request.cards.forEach((card, at) => {
-    let k = 0;
-    for (const title of card.children ?? []) {
-      const cost = estimateTokens(JSON.stringify(cap(title, GLOBAL_CHILD_TITLE_MAX))) + 1;
-      if (!full || spent + cost > room) {
-        full = false;
-        break;
-      }
-      spent += cost;
-      k++;
+}
+function fitOf(request: GlobalPlanRequest):
+  | {
+      shown: Map<number, number>;
+      sourcesShown: Map<number, number>;
+      withChildren: boolean;
+      withSources: boolean;
     }
-    shown.set(at, k);
-  });
-  return render(request, shown, true);
+  | undefined {
+  const none = new Map<number, number>();
+  const withChildren = request.cards.some(card => card.children?.length);
+  const withSources = request.cards.some(card => card.sources?.length || card.moreSources);
+  if (!withChildren && !withSources) return undefined;
+  const schema = JSON.stringify(schemaOf(request));
+  const shown = new Map<number, number>();
+  if (withChildren) {
+    const room = Math.min(
+      GLOBAL_CHILD_TOKENS,
+      BOOK_STEP_TOKEN_BUDGET - estimateTokens(render(request, none, true, none, withSources) + schema)
+    );
+    let spent = 0;
+    let full = true;
+    request.cards.forEach((card, at) => {
+      let k = 0;
+      for (const title of card.children ?? []) {
+        const cost = estimateTokens(JSON.stringify(cap(title, GLOBAL_CHILD_TITLE_MAX))) + 1;
+        if (!full || spent + cost > room) {
+          full = false;
+          break;
+        }
+        spent += cost;
+        k++;
+      }
+      shown.set(at, k);
+    });
+  }
+  const sourcesShown = new Map<number, number>();
+  if (withSources) {
+    const room = Math.min(
+      GLOBAL_SOURCE_TOKENS,
+      BOOK_STEP_TOKEN_BUDGET - estimateTokens(render(request, shown, withChildren, none, true) + schema)
+    );
+    let spent = 0;
+    const deepest = Math.max(0, ...request.cards.map(card => card.sources?.length ?? 0));
+    // One research card of each chapter in turn, so a late chapter is not left without when the room runs out.
+    rounds: for (let depth = 0; depth < deepest; depth++)
+      for (const [at, card] of request.cards.entries()) {
+        const source = card.sources?.[depth];
+        if (!source) continue;
+        const cost = estimateTokens(JSON.stringify(sourceOf(source))) + 1;
+        if (spent + cost > room) break rounds;
+        spent += cost;
+        sourcesShown.set(at, depth + 1);
+      }
+  }
+  return { shown, sourcesShown, withChildren, withSources };
 }
 /** The whole-book plan: one call over every card's title and summary. Text-only. */
 export const globalPlanStep: StepDefinition<GlobalPlanRequest, GlobalPlanResult> = {
   id: "book-pipeline.global-plan",
-  version: 2,
+  version: 3,
   render: request => fitGlobalPlan(request),
   schema: GLOBAL_PLAN_SCHEMA,
   policy: (prompt, request) => {
@@ -408,6 +492,6 @@ export const globalPlanStep: StepDefinition<GlobalPlanRequest, GlobalPlanResult>
 /** The same plan for a run with a length plan: its reply also carries the weights and the minutes, so its schema says so. */
 export const globalPlanLengthStep: StepDefinition<GlobalPlanRequest, GlobalPlanResult> = {
   ...globalPlanStep,
-  version: 3,
+  version: 4,
   schema: GLOBAL_PLAN_LENGTH_SCHEMA
 };

@@ -66,7 +66,7 @@ import {
   putPlanRegions,
   readPlanLines,
   takePlanRegions,
-  withoutRegionMarkers,
+  withoutMarkersIn,
   withoutPlanRegions,
   writePlanLines,
   type PlanBlockRead
@@ -997,7 +997,7 @@ export class Repository {
       ? (Object.fromEntries(
           Object.entries(patch).map(([key, value]) => [
             key,
-            typeof value === "string" ? withoutRegionMarkers(value) : value
+            typeof value === "string" ? withoutMarkersIn(key, value) : value
           ])
         ) as NotePatch)
       : patch;
@@ -1255,7 +1255,7 @@ export class Repository {
       "topic-state": "active",
       "agent-map-id": map.id,
       title,
-      ...newSummaryFields(placeholder(this.noteLanguage), withoutRegionMarkers(initial.summary ?? "")),
+      ...newSummaryFields(placeholder(this.noteLanguage), withoutMarkersIn("summary", initial.summary ?? "")),
       model,
       "model-source": modelSource,
       ...(initial.researchMode ? { "research-mode": initial.researchMode } : {}),
@@ -1268,9 +1268,9 @@ export class Repository {
     };
     // A plan marker typed into the first text must not make a plan block.
     const origin = initial.thinkingOrigin
-      ? `## Thinking Origin\n\n${originMarkdown(withoutRegionMarkers(initial.thinkingOrigin))}`
+      ? `## Thinking Origin\n\n${originMarkdown(withoutMarkersIn("thinkingOrigin", initial.thinkingOrigin))}`
       : "";
-    const shell = `---\n${stringifyYaml(metadata)}---\n${localizeHeadings(noteBody(title, withoutRegionMarkers(initial.summary ?? placeholder(this.noteLanguage)), this.noteLanguage, "", "", placeholder(this.noteLanguage), withoutRegionMarkers(initial.detail ?? ""), "", "", origin), this.headingsFor(this.noteLanguage))}`;
+    const shell = `---\n${stringifyYaml(metadata)}---\n${localizeHeadings(noteBody(title, withoutMarkersIn("summary", initial.summary ?? placeholder(this.noteLanguage)), this.noteLanguage, "", "", placeholder(this.noteLanguage), withoutMarkersIn("detail", initial.detail ?? ""), "", "", origin), this.headingsFor(this.noteLanguage))}`;
     return { id, shell };
   }
 

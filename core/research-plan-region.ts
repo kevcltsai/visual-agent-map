@@ -50,11 +50,18 @@ const strip = (value: string): string => value.replace(/<!--\s*visual-agent-map:
  * Any marker comment the note file is cut up by (plan, Detail, references, callout), typed inside AI or user text: left in a
  * field it would move the edge of a managed block, and the next write would take the owner's text beside it for program text.
  */
-export function withoutRegionMarkers(value: string): string {
+function withoutRegionMarkers(value: string): string {
   let text = value;
   for (let next = stripRegions(text); next !== text; next = stripRegions(text)) text = next;
   return text;
 }
+
+/**
+ * The text of note field `field` as it may be saved. Thinking Origin is stored quoted (a marker in it is the owner's text and
+ * cannot cut the note), so only plan markers leave it; every other field loses every region marker.
+ */
+export const withoutMarkersIn = (field: string, value: string): string =>
+  field === "thinkingOrigin" ? withoutPlanMarkers(value) : withoutRegionMarkers(value);
 
 const stripRegions = (value: string): string =>
   value.replace(/<!--\s*visual-agent-map:(?:plan|detail|references|callout):(?:start|end)\s*-->/g, "");

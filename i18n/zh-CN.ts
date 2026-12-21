@@ -3793,7 +3793,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_outline_looking_0_1": "正在查资料，详细摘要 {0}／{1}",
   "ui.research_outline_all_0": "详细摘要：全部重写，共 {0} 张。",
   "ui.research_outline_all_have_0":
-    "这 {0} 张卡都已经有详细摘要，没有要补的。想重写某张，请在那张卡的菜单选「用 AI 重写摘要」。",
+    "这 {0} 张卡都已经有详细摘要，没有要补的。想重写某张，请在那张卡的菜单选“用 AI 重写摘要”。",
   "ui.research_outline_rest_0": "详细摘要：只补上次没写到的 {0} 张。",
   "ui.research_outline_missing_0_1": "详细摘要：只补没有的 {0} 张，已有的 {1} 张不动。",
   "ui.research_run_finished_0_1_2_3_4": "{0}结束，共 {1} 张：更新 {2}、略过 {3}、失败 {4}。",

@@ -416,6 +416,19 @@ integrationTest('a conflict copy of a missing card note is not taken for its new
   assert.equal(await repo.reconcileMissingNodePaths(), 1);
   assert.equal((await repo.readMap(mapPath)).nodes[0].path, moved);
 });
+test('a card note renamed to another extension stays at its .md path in the map, so the map still reads; a picture path still follows', () => {
+  const { rebaseMapNotePaths, moveNotePath } = load('core/repository-map-content.ts');
+  const doc = { id: 'm', title: 'M', version: 1, viewport: { x: 0, y: 0, zoom: 1 },
+    nodes: [{ id: 'a', path: 'Maps/M/Notes/a.md', parentId: null, x: 0, y: 0, collapsed: false }],
+    canvasItems: [{ kind: 'image', id: 'i', path: 'Maps/M/a.png', x: 0, y: 0, width: 10, height: 10 }] };
+  assert.equal(rebaseMapNotePaths(doc, moveNotePath('Maps/M/Notes/a.md', 'Maps/M/Notes/a.txt')), false);
+  assert.equal(doc.nodes[0].path, 'Maps/M/Notes/a.md');
+  assert.doesNotThrow(() => core.parseMap(core.serializeMap(doc)));
+  assert.equal(rebaseMapNotePaths(doc, moveNotePath('Maps/M/a.png', 'Maps/M/b.jpg')), true);
+  assert.equal(doc.canvasItems[0].path, 'Maps/M/b.jpg');
+  assert.equal(rebaseMapNotePaths(doc, moveNotePath('Maps/M/Notes/a.md', 'Maps/M/Notes/b.md')), true);
+  assert.equal(doc.nodes[0].path, 'Maps/M/Notes/b.md');
+});
 integrationTest('a note backup is never taken for the new place of a card note', async () => {
   const { repo, app, contents, files } = fixture(); const n = await topicNote(repo, 'Backed up');
   const mapPath = 'Agent Workspace/Topics/map-a/Map.md', doc = { id: 'map-a', title: 'Map A', version: 1, nodes: [n], viewport: { x: 0, y: 0, zoom: 1 } };

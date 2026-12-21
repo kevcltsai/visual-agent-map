@@ -20,7 +20,11 @@ const line = (cls: string, x1: number, y1: number, x2: number, y2: number): Thum
   tag: "line",
   attrs: { class: cls, x1, y1, x2, y2 }
 });
-const path = (cls: string, d: string): ThumbShape => ({ tag: "path", attrs: { class: cls, d } });
+/** A path from its parts, e.g. ("M", 10, 84, "L", 10, 62): short pieces, joined. */
+const path = (cls: string, ...parts: (string | number)[]): ThumbShape => ({
+  tag: "path",
+  attrs: { class: cls, d: parts.join(" ") }
+});
 const circle = (cls: string, cx: number, cy: number, r: number): ThumbShape => ({
   tag: "circle",
   attrs: { class: cls, cx, cy, r }
@@ -33,12 +37,12 @@ const card = (x: number, y: number, w: number, h: number, cls = ""): ThumbShape[
   ...(h >= 14 ? [line("vam-thumb-text", x + 4, y + h * 0.68, x + w * 0.6, y + h * 0.68)] : [])
 ];
 const link = (x1: number, y1: number, x2: number, y2: number): ThumbShape =>
-  path("vam-thumb-link", `M${x1} ${y1} C${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}`);
+  path("vam-thumb-link", "M", x1, y1, "C", (x1 + x2) / 2, y1, (x1 + x2) / 2, y2, x2, y2);
 const linkDown = (x1: number, y1: number, x2: number, y2: number): ThumbShape =>
-  path("vam-thumb-link", `M${x1} ${y1} C${x1} ${(y1 + y2) / 2} ${x2} ${(y1 + y2) / 2} ${x2} ${y2}`);
+  path("vam-thumb-link", "M", x1, y1, "C", x1, (y1 + y2) / 2, x2, (y1 + y2) / 2, x2, y2);
 /** A small filled arrowhead pointing up at (x, y): shows the flow runs upward. */
 const arrowHead = (x: number, y: number): ThumbShape =>
-  path("vam-thumb-arrow", `M${x - 3.2} ${y + 5} L${x} ${y} L${x + 3.2} ${y + 5} Z`);
+  path("vam-thumb-arrow", "M", x - 3.2, y + 5, "L", x, y, "L", x + 3.2, y + 5, "Z");
 
 function image(): ThumbShape[] {
   // A picture (a landscape: sun and hills, the same glyph as a photo placeholder) with three marked points, each linked to a card.
@@ -52,7 +56,31 @@ function image(): ThumbShape[] {
     rect("vam-thumb-card", 6, 8, 70, 80, 4),
     rect("vam-thumb-photo", 10, 12, 62, 72, 3),
     circle("vam-thumb-photo-ink", 56, 26, 6),
-    path("vam-thumb-photo-ink", "M10 84 L10 62 L28 40 L42 56 L54 46 L72 66 L72 84 Z"),
+    path(
+      "vam-thumb-photo-ink",
+      "M",
+      10,
+      84,
+      "L",
+      10,
+      62,
+      "L",
+      28,
+      40,
+      "L",
+      42,
+      56,
+      "L",
+      54,
+      46,
+      "L",
+      72,
+      66,
+      "L",
+      72,
+      84,
+      "Z"
+    ),
     ...anchors.map(([x, y]) => circle("vam-thumb-anchor", x, y, 3.8)),
     ...anchors.map(([x, y], i) => link(x, y, 100, rows[i] + 10)),
     ...rows.flatMap(y => card(100, y, 54, 20))
@@ -62,15 +90,44 @@ function image(): ThumbShape[] {
 function book(): ThumbShape[] {
   // An open book: a picture and text on the left page, text and a picture on the right.
   return [
-    path("vam-thumb-card", "M10 14 Q45 6 80 16 Q115 6 150 14 L150 84 Q115 76 80 86 Q45 76 10 84 Z"),
+    path(
+      "vam-thumb-card",
+      "M",
+      10,
+      14,
+      "Q",
+      45,
+      6,
+      80,
+      16,
+      "Q",
+      115,
+      6,
+      150,
+      14,
+      "L",
+      150,
+      84,
+      "Q",
+      115,
+      76,
+      80,
+      86,
+      "Q",
+      45,
+      76,
+      10,
+      84,
+      "Z"
+    ),
     line("vam-thumb-fold", 80, 16, 80, 86),
     rect("vam-thumb-photo", 20, 24, 48, 30, 2),
-    path("vam-thumb-photo-ink", "M22 52 L36 38 L46 47 L54 40 L66 52 Z"),
+    path("vam-thumb-photo-ink", "M", 22, 52, "L", 36, 38, "L", 46, 47, "L", 54, 40, "L", 66, 52, "Z"),
     ...[62, 68, 74].map((y, i) => line("vam-thumb-text", 20, y, i === 2 ? 48 : 68, y)),
     ...[26, 32, 38].map(y => line("vam-thumb-text", 92, y, 140, y)),
     rect("vam-thumb-photo", 92, 46, 48, 28, 2),
     circle("vam-thumb-photo-ink", 104, 56, 4),
-    path("vam-thumb-photo-ink", "M94 72 L108 60 L118 68 L126 62 L138 72 Z")
+    path("vam-thumb-photo-ink", "M", 94, 72, "L", 108, 60, "L", 118, 68, "L", 126, 62, "L", 138, 72, "Z")
   ];
 }
 
@@ -110,4 +167,19 @@ const SHAPES: Record<MapChatExampleThumb, () => ThumbShape[]> = { image, book, a
 /** The shapes of one thumbnail (fixed, wordless). */
 export function mapChatExampleThumbShapes(kind: MapChatExampleThumb): ThumbShape[] {
   return SHAPES[kind]();
+}
+
+/** Draws one thumbnail into `parent` (the panel's picture slot). */
+export function drawMapChatExampleThumb(parent: HTMLElement, kind: MapChatExampleThumb): void {
+  const svg = createSvg("svg");
+  svg.setAttribute("viewBox", `0 0 ${MAP_CHAT_THUMB_WIDTH} ${MAP_CHAT_THUMB_HEIGHT}`);
+  svg.setAttribute("width", String(MAP_CHAT_THUMB_WIDTH));
+  svg.setAttribute("height", String(MAP_CHAT_THUMB_HEIGHT));
+  svg.setAttribute("focusable", "false");
+  for (const shape of mapChatExampleThumbShapes(kind)) {
+    const part = createSvg(shape.tag);
+    for (const [name, value] of Object.entries(shape.attrs)) part.setAttribute(name, String(value));
+    svg.appendChild(part);
+  }
+  parent.appendChild(svg);
 }

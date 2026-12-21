@@ -1349,6 +1349,8 @@ export const en = {
   "ui.aim_maps_folder": "AIM folder",
   "ui.map_folder_name_desc":
     "Folder name inside {0} where new maps are created. Changing it renames the existing folder, so its maps move with it. Settings closes while it runs, and Obsidian may ask about links for each map.",
+  "ui.map_folder_copy_read_only":
+    "This map is a copy of a folder made outside Obsidian, so it is view only. To copy a map, use Duplicate in the title menu.",
   "ui.synced_0_subtopic_filenames_with_their_names": "Synced {0} subcard filenames with their names.",
   "ui.subtopic_filename_sync_failed_will_retry":
     "Subcard filename sync failed (the folder cannot be written). Other mind maps still open; it will be tried again at the next start.",

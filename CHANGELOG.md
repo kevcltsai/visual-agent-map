@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- A map folder copied in Finder (same map, cards still pointing at the original folder) now opens view only, with a notice in the top right that points to Duplicate in the title menu, so editing the copy can no longer change the original's notes. A folder you only moved or renamed is not taken for a copy.
 - Fixed: undoing or redoing a title or summary you edited on a card no longer writes over words you typed in the note afterwards. The step is refused with a notice and the note stays as you left it.
 - Fixed: an AI answer that happened to contain one of VAM's hidden section markers could make the same write remove a section of your own next to the Detail. The markers are now cut out of the text before it is saved.
 - Fixed: changing the Mind Maps or AIM folder in the settings no longer moves the old folder to the trash when it still holds hidden files.

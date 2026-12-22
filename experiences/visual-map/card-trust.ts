@@ -19,7 +19,7 @@ export function paintCardTrust(card: HTMLElement, note: Note | undefined): Trust
   const level = trustLevel(note);
   if (!level) return undefined;
   const mark = card.createSpan({ cls: TRUST_CLASS, text: String(level) });
-  mark.dataset.trust = String(level);
+  mark.setAttr("data-trust", String(level));
   mark.setAttr("title", t("ui.trust_hover_0_1", level, t(LEVEL_KEY[level])));
   mark.setAttr("aria-hidden", "true");
   return level;

@@ -133,8 +133,11 @@ async function build(dir, name, shim) {
   const target = made.get('new:b'); const { title, summary } = await repo.readNote(target.path, map);
   const lookup = await service.lookUp({ title, scope: summary, language: 'zh-TW', searchOnly: true }, 'claude:sonnet', 'low');
   assert.ok(lookup.webEvents.length, 'the web search reaches the product'); assert.match(lookup.text, /example\.com\/onion/);
-  const reply = await service.askModel({ title, summary, rules: '', detail: '', task: '研究', ancestors: '', sourceContext: '', mode: 'task', researchMode: 'research', researchDepth: 'fast', visualMode: 'off', lookup }, 'claude:sonnet', 'low');
+  const input = { title, summary, rules: '', detail: '', task: '研究', ancestors: '', sourceContext: '', mode: 'task', researchMode: 'research', researchDepth: 'fast', visualMode: 'off', lookup };
+  const reply = await service.askModel(input, 'claude:sonnet', 'low');
   await repo.updateNote(target.path, { summary: reply.summary, detail: reply.detail, status: 'completed', researchMode: 'research', researchOverview: true });
+  // The product asks once more for charts after the note is saved; the stand-in has none, so the note stays as it is.
+  assert.equal(await service.chartDetail({ input: { ...input, addCharts: true }, detail: reply.detail, model: 'claude:sonnet', reasoning: 'low' }), reply.detail);
   runtimes.dispose();
   const vault = path.join(dir, name); fs.mkdirSync(vault); fs.writeFileSync(path.join(vault, '.vam-test-environment.json'), '{}');
   for (const [file, text] of contents) { fs.mkdirSync(path.dirname(path.join(vault, file)), { recursive: true }); fs.writeFileSync(path.join(vault, file), text); }
@@ -146,19 +149,19 @@ test('dry run with no AI: stand-in, record, replay, export; the replay gives the
   const dir = box(t), standin = path.join(dir, 'standin'); assert.equal(cli('standin', standin).status, 0);
   const { folder, shim } = await recorder(dir, standin);
   const first = await build(dir, 'recorded', shim);
-  assert.match(cli('status', folder).stdout, /3 call\(s\) sent, 3600 tokens\./); assert.deepEqual(plain(first.seen).map(row => row.inputTokens + row.outputTokens), [1200]);
+  assert.match(cli('status', folder).stdout, /4 call\(s\) sent, 4800 tokens\./); assert.deepEqual(plain(first.seen).map(row => row.inputTokens + row.outputTokens), [1200]);
   for (const saved of readCalls(folder)) assert.equal(callTokens(saved.stdout).total, saved.tokens.total);
   // From here the stand-in is gone: only the recording can answer.
   fs.rmSync(standin, { recursive: true });
-  const replayed = cli('replay', folder, `--vault=${path.join(dir, 'vault')}`); assert.equal(replayed.status, 0, replayed.stderr); assert.match(replayed.stdout, /3 recorded/);
+  const replayed = cli('replay', folder, `--vault=${path.join(dir, 'vault')}`); assert.equal(replayed.status, 0, replayed.stderr); assert.match(replayed.stdout, /4 recorded/);
   const second = await build(dir, 'replayed', shim);
-  assert.equal(call(shim).status, 97, 'each recorded call answers once'); assert.equal(readCalls(folder).length, 3, 'a replay records nothing'); assert.deepEqual(plain(second.seen), plain(first.seen));
+  assert.equal(call(shim).status, 97, 'each recorded call answers once'); assert.equal(readCalls(folder).length, 4, 'a replay records nothing'); assert.deepEqual(plain(second.seen), plain(first.seen));
   const Q = '為什麼切洋蔥會流眼淚，怎麼切才不會', sentence = `我想搞懂${Q}，幫我拆成一棵知識樹，10 張卡以內`; const wanted = { id: 'onion-tears', sentence, slot: Q };
   const example = await readExample({ vault: first.vault, ...wanted });
   assert.deepEqual(await readExample({ vault: second.vault, ...wanted }), example);
   assert.deepEqual([example.language, example.testData, example.firstSentence, example.slot], ['zh-TW', false, sentence, Q]);
   assert.deepEqual(example.cards.map(card => [card.id, card.parentId, card.title, card.trust]), [['c1', null, '替身：切洋蔥', undefined], ['c2', 'c1', '替身：為什麼', undefined], ['c3', 'c1', '替身：怎麼切', 2], ['c4', 'c3', '替身：刀', undefined]]);
-  const full = example.cards[2].fullNote; assert.match(full, /^### 核心結論/); assert.match(full, /\[\^1\]: .*https:\/\/example\.com\/onion/); assert.doesNotMatch(full, /^---|<!--|agent-map/m);
+  const full = example.cards[2].fullNote; assert.match(full, /^### 核心結論/); assert.match(full, /\[\^1\]: .*https:\/\/example\.com\/onion/); assert.doesNotMatch(full, /^---|<!--|agent-map|更新紀錄|2026-12-22/m);
   const out = path.join(dir, 'out.json'); const refused = cli('export', `--vault=${first.vault}`, '--id=onion-tears', `--sentence=${sentence}`, `--slot=${Q}`, `--out=${out}`);
   assert.equal(refused.status, 1, refused.stderr); assert.match(refused.stdout, /PROBLEM c1「替身：切洋蔥」: title holds stand-in text/); assert.match(refused.stdout, /OPEN AND CHECK https:\/\/example\.com\/onion/); assert.equal(fs.existsSync(out), false);
   // With real-looking texts the same vault exports, word for word.
@@ -191,6 +194,8 @@ test('the two recording scenarios are well formed, type the sentence of the step
     const run = await runScenario({ steps, vault: '/nonexistent' }, { logDir, connect: none, wait: none }); fs.rmSync(logDir, { recursive: true }); assert.doesNotMatch(run.lines.join('\n'), /invalid scenario/);
     assert.ok(steps.findIndex(step => step.theme) < steps.findIndex(step => step.eval), name);
   }
+  const research = scenario('onboarding-record-research').steps, wait = research.findIndex(step => /chartJobs\.size===0/.test(step.waitUntil ?? ''));
+  assert.ok(wait > research.findIndex(step => /researchMode/.test(step.waitUntil ?? '')), 'the chart call has ended before the scenario does, or a stop would cut a call that is using tokens');
   const typed = /i\.value='([^']+)'/.exec(JSON.stringify(scenario('onboarding-record-map')))[1]; const Q = /Q='([^']+)'/.exec(guide)[1];
   assert.equal(typed, /S="([^"]+)"/.exec(guide)[1].replace('$Q', Q));
 });

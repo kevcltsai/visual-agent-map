@@ -30,6 +30,13 @@
    "sleep": 3000
   },
   {
+   "waitUntil": "app.plugins.plugins['visual-agent-map'].chartJobs.size===0",
+   "timeoutMs": 900000
+  },
+  {
+   "sleep": 1000
+  },
+  {
    "assert": "the note holds a finished text",
    "eval": "(async()=>{const p=app.plugins.plugins['visual-agent-map'];const v=p.views()[0];const map=await p.repo.readMap(v.mapPath);for(const n of map.nodes){const note=await p.repo.readNote(n.path,map);if(note.title===window.__card)return note.detail.length>100}return false})()"
   },

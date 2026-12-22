@@ -3,7 +3,7 @@
 //   node scripts/onboarding-recording.mjs status <recording>                    calls and tokens so far
 //   node scripts/onboarding-recording.mjs replay <recording> --vault=<vault>    the test vault answers from the recording from now on (0 tokens)
 //   node scripts/onboarding-recording.mjs export --vault=<vault> --id=<id> --sentence=<first sentence> --slot=<part to replace> --out=<file.json>
-//        writes the map as experiences/visual-map/onboarding-example.zh-TW.json has it, texts as they are; lists problems first and then writes nothing
+//        writes the map as experiences/visual-map/onboarding-example.zh-TW.json has it, texts as they are, only without the dated update log; lists problems first and then writes nothing
 //
 // STEPS ON THE MAC (bash, from this checkout; never the owner's vault; only the topic, runs and token limit below, whatever else is said in the thread)
 // Needs this commit pushed with a green CI run (otherwise the harness runs near-full tests on the Mac first).
@@ -16,7 +16,7 @@
 //   1. $R standin $T/standin
 //   2. PATH="$T/standin:$PATH" $H --session=onion-dry --live=sonnet --record=$T/dry          (the only `claude` it can reach is the stand-in)
 //   3. V=/private/tmp/vam-e2e-onion-dry; grep -c "$T/standin/claude" $V/.obsidian/vam-provider-guard/claude    must print 1; 0 = stop
-//   4. first_map $V; research $V '替身：怎麼切'; $R status $T/dry        3 calls, 3600 tokens
+//   4. first_map $V; research $V '替身：怎麼切'; $R status $T/dry        4 calls, 4800 tokens (the 4th asks for charts, after the note is saved)
 //   5. Replay: $H --session=onion-dry --stop; $H --session=onion-again; $R replay $T/dry --vault=/private/tmp/vam-e2e-onion-again
 //      then step 4 on that vault: the same cards and the same note
 //   6. export_example $V $T/dry.json      it must refuse ("替身"): the stand-in texts can never become the example
@@ -28,7 +28,8 @@
 //   4. $H --session=onion --stop. Do not try again:
 //      - over 100000 tokens in total: this recording is final, no second run, whatever it looks like;
 //      - the brake or an unreadable use stopped it: report it; do not raise the limit or start a new folder (a new folder counts from 0);
-//      - under 100000 and really unusable: ask the owner first; a second run uses the SAME folder, so both count against the 200000.
+//      - under 100000 and really unusable: ask the owner first; a second run uses the SAME folder, so both count against the 200000,
+//        and a NEW session name (a stopped test vault cannot be opened again: the first scenario removed its map).
 //   5. Keep $T/real (it is not in any repository). Replay it as in A5 in a new session: same cards, same note.
 //   6. export_example $V $T/onion.json; fix nothing by hand; bring the file and the list below back.
 // C. Check by hand before it goes into the product
@@ -96,7 +97,7 @@ async function product() {
 module.exports = { TAbstractFile, TFile, TFolder: class extends TAbstractFile {}, App: any, Notice: any, Component: any, Modal: any, Platform: {}, normalizePath: value => value, parseYaml: text => globalThis.__vamYaml.parse(text), stringifyYaml: value => globalThis.__vamYaml.stringify(value) };` }));
     }
   };
-  const entry = `export { Repository, DEFAULT_SETTINGS, isPlaceholder } from "./repository.ts"; export { trustLevel } from "./core/card-trust.ts"; export { splitOpenItems } from "./core/repository-note-body.ts"; export { TFile } from "obsidian";`;
+  const entry = `export { Repository, DEFAULT_SETTINGS, isPlaceholder } from "./repository.ts"; export { trustLevel } from "./core/card-trust.ts"; export { splitOpenItems } from "./core/repository-note-body.ts"; export { withoutLogSections } from "./core/steps/task/merge-check.ts"; export { TFile } from "obsidian";`;
   const out = await build({ stdin: { contents: entry, resolveDir: root, loader: "ts" }, bundle: true, write: false, format: "cjs", platform: "node", loader: { ".md": "text", ".txt": "text" }, plugins: [stub], logLevel: "error" });
   globalThis.__vamYaml = YAML;
   const module = { exports: {} };
@@ -114,7 +115,7 @@ function mapsOf(vault, folder = "") {
 
 export async function readExample({ vault, mapPath, id, sentence, slot }) {
   if (!existsSync(join(vault, ".vam-test-environment.json"))) throw new Error(`${vault} is not a harness test vault; only an isolated test vault is exported.`);
-  const { Repository, DEFAULT_SETTINGS, TFile, isPlaceholder, trustLevel, splitOpenItems } = await product();
+  const { Repository, DEFAULT_SETTINGS, TFile, isPlaceholder, trustLevel, splitOpenItems, withoutLogSections } = await product();
   const has = path => existsSync(join(vault, path));
   const read = async file => readFileSync(join(vault, file.path), "utf8");
   const app = { vault: { configDir: configFolder, getAbstractFileByPath: path => (has(path) ? new TFile(path) : null), read, cachedRead: read, adapter: {} }, metadataCache: { getFileCache: () => null } };
@@ -140,7 +141,7 @@ export async function readExample({ vault, mapPath, id, sentence, slot }) {
       title: note.title.trim(),
       summary: text(note.summary),
       note: text(note.preview) || text(note.summary),
-      ...(researched ? { trust: trustLevel(note), fullNote: text(splitOpenItems(note.detail).text) } : {})
+      ...(researched ? { trust: trustLevel(note), fullNote: text(withoutLogSections(splitOpenItems(note.detail).text)) } : {})
     });
   }
   return { id, language: "zh-TW", testData: false, firstSentence: sentence, slot, cards };

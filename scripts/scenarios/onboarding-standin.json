@@ -119,9 +119,21 @@
    },
    "structured": {
     "summary": "替身：研究後的摘要。",
-    "detail": "### 核心結論\n\n替身：據報，這是演練用的固定筆記，用來確認錄製、重播和匯出接得起來，不是真的內容，也不能放進產品。這裡刻意寫長一點，讓劇本看得出筆記已經存好。[^1]\n\n### 來源\n\n[^1]: [替身來源](https://example.com/onion)",
+    "detail": "### 核心結論\n\n替身：據報，這是演練用的固定筆記，用來確認錄製、重播和匯出接得起來，不是真的內容，也不能放進產品。這裡刻意寫長一點，讓劇本看得出筆記已經存好。[^1]\n\n### 更新紀錄\n\n- 2026-12-22 替身：建立\n\n### 來源\n\n[^1]: [替身來源](https://example.com/onion)",
     "suggestions": [],
     "visualReferences": []
+   }
+  },
+  {
+   "match": "\"charts\"",
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 898,
+    "cache_read_input_tokens": 100,
+    "output_tokens": 200
+   },
+   "structured": {
+    "charts": []
    }
   }
  ]

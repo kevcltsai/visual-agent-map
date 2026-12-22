@@ -2694,3 +2694,25 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-book-plan-sources > summary { cursor: pointer; color: var(--text-muted); }
 .vam-book-plan-sources ul { margin: 4px 0 0; padding-left: 18px; max-height: 40vh; overflow-y: auto; }
 .vam-book-plan-source-link { margin-right: 2px; }
+
+/* Feedback: the survey and the problem report. */
+.vam-feedback-map { margin-bottom: 14px; padding: 8px 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); overflow-wrap: anywhere; }
+.vam-feedback-map-title { font-weight: var(--font-semibold); }
+.vam-feedback-note { color: var(--text-muted); font-size: var(--font-ui-small); font-weight: var(--font-normal); }
+.vam-feedback-progress { display: block; width: 100%; height: 4px; margin-bottom: 14px; accent-color: var(--interactive-accent); }
+.vam-feedback-question { margin-bottom: 16px; }
+.vam-feedback-question-text { margin-bottom: 6px; }
+.vam-feedback-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.vam-feedback-modal button.vam-feedback-choice { height: auto; min-height: var(--input-height); max-width: 100%; white-space: normal; text-align: left; }
+.vam-feedback-modal button.vam-feedback-choice[aria-pressed="true"], .vam-feedback-modal button.vam-feedback-choice[aria-pressed="true"]:hover { box-shadow: inset 0 0 0 1px var(--interactive-accent); background: color-mix(in srgb, var(--interactive-accent) 18%, transparent); color: var(--text-normal); }
+.vam-feedback-check { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0; overflow-wrap: anywhere; }
+.vam-feedback-check input { flex: none; margin-top: 3px; }
+.vam-feedback-text { display: block; margin: 12px 0; }
+.vam-feedback-text textarea { display: block; width: 100%; margin-top: 6px; resize: vertical; }
+.vam-feedback-address { width: 100%; }
+.vam-feedback-preview { max-height: 40vh; margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; font-size: var(--font-ui-small); }
+.vam-feedback-long { color: var(--text-warning); }
+.vam-feedback-actions { flex-wrap: wrap; }
+.vam-feedback-modal button.vam-feedback-quiet { box-shadow: none; background: transparent; color: var(--text-muted); }
+.vam-feedback-modal button.vam-feedback-quiet:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.vam-feedback-modal .is-hidden { display: none; }

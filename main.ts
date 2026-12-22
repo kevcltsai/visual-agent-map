@@ -208,6 +208,7 @@ import { MarkdownAnnotations } from "./experiences/markdown-context/annotations/
 import { AnnotationStore } from "./experiences/markdown-context/annotations/store";
 import { noticeInWindowOf } from "./ui/modals/notice-in-window";
 import { openInWindowOf } from "./ui/modals/open-in-window";
+import { createFeedback } from "./ui/feedback/plugin-feedback";
 import { hasLegacyChatModel, settingsFromSaved } from "./settings-from-saved";
 
 export {
@@ -274,6 +275,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     port: noteStylePort(() => this.app),
     save: () => this.saveSettings()
   });
+  /** The survey invitation and the feedback windows. */
+  readonly feedback = createFeedback(this);
   ready: Promise<void> = Promise.resolve();
   /** Settles once startup adoption of crash-orphaned card notes is done; a chat batch waits for it before staging cards. */
   orphansAdopted: Promise<void> = Promise.resolve();
@@ -2423,6 +2426,15 @@ export default class VisualAgentMapPlugin extends Plugin {
     return false;
   }
 
+  /** True while any AI job runs, also between the calls of one job (a book, a batch, a chat continuation) and while its result is written. */
+  aiWorkRunning(): boolean {
+    return (
+      [this.activeTasks, this.running, this.chartJobs, this.quickExpandPending].some(jobs => jobs.size > 0) ||
+      [...this.expansionBatches.values()].some(batch => batch.status === "running") ||
+      this.bookPipelineRuns.anyRunning ||
+      this.views().some(view => view.aiWorking())
+    );
+  }
   closeStaleDetails(): void {
     this.nodeDetailsSidebar.closeStaleDetails();
   }

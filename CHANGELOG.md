@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- New: "Feedback and problem reports" in the ⋯ menu at the top right. Report a problem (also from a failed AI chat reply), or answer a short survey. VAM shows you the exact text first and opens it as a draft in your own mail program, or copies it; nothing is sent unless you send it, and notes, mind map names and file paths are never included. If you have built several mind maps and used VAM for a while, it may invite you to the survey, twice at most and never while AI runs; "No thanks" ends it for good.
 - A picture book now starts from one short screen: pick the kind of book, see the time and tokens beside Start, and go. Reader, reading time, language and the other whole-book settings are under "More settings" with ready values. The four models are set on the settings page only, and the AI suggestions for those fields are asked for only when you open them.
 - The settings page is shorter: the time and usage limits have their own page, and rows with nothing to set are gone.
 - A presentation shows only the map. The header keeps one row in a narrower window, and the canvas buttons and hint no longer overlap.

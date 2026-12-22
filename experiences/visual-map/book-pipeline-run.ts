@@ -591,6 +591,10 @@ export class BookPipelineRuns {
   isRunning(mapPath: string): boolean {
     return this.drives.has(mapPath);
   }
+  /** True while any map's book runs (one that waits for the author at a gate included) or its notes are applied. */
+  get anyRunning(): boolean {
+    return this.drives.size > 0 || this.noteJobs.jobs.size > 0;
+  }
   /** The notes slot's jobs by map: the owner-idle and session-reload guards read this on the live plugin. */
   get notesJobs(): ReadonlyMap<string, AbortController> {
     return this.noteJobs.jobs;

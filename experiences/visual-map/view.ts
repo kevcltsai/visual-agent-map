@@ -976,6 +976,29 @@ export class VisualAgentMapView extends ItemView {
         } else this.render();
       }
     }
+    void this.plugin.feedback?.mapOpened();
+  }
+  /** True while this view has AI work going, also between two calls of it. */
+  aiWorking(): boolean {
+    const phase = this.chatChainRunner.current?.state.phase;
+    return (
+      phase === "round" ||
+      phase === "waiting" ||
+      !!this.chat?.isBusy ||
+      this.mapChatConversation.applying ||
+      this.researchAllRuns.anyRunning ||
+      this.treeProof.proofRuns.anyRunning
+    );
+  }
+  /** A map is on screen and nothing is laid over it, so an invitation would not cover work. */
+  readyForInvitation(): boolean {
+    return (
+      !this.closed &&
+      !!this.map &&
+      !this.mapCanvas.hiddenTab() &&
+      !this.noteLoading.notesLoading() &&
+      !this.presentationSession.presentation
+    );
   }
   private onMapKeydown(event: KeyboardEvent): void {
     // Escape inside the chat window folds the window (the panel handles it); it never clears the map's selection.
@@ -2723,7 +2746,8 @@ export class VisualAgentMapView extends ItemView {
       analysis: () => this.openAnalysisBuild(),
       organize: () => this.mapQueue.enqueue(() => this.looseNotes.openOrganizer()),
       repair: () => this.mapQueue.enqueue(() => this.mapFiles.repairMissingTopic()),
-      shortcuts: () => this.openKeyboardShortcuts()
+      shortcuts: () => this.openKeyboardShortcuts(),
+      feedback: () => this.plugin.feedback.open()
     });
     this.uiParts.showMenuUnder(menu, event);
   }
@@ -4176,6 +4200,11 @@ export class VisualAgentMapView extends ItemView {
       retry: origin => {
         void this.chatControl.sendMapChat(origin);
       },
+      reportProblem: message =>
+        this.plugin.feedback.reportProblem({
+          error: message.technical ?? message.text,
+          feature: t("ui.feedback_report_feature_chat")
+        }),
       resumeChain: message => this.chatChainRunner.resumeChatChain(message),
       rerunBatch: message => {
         void this.chatResearch.rerunChatBatch(message).catch(error => errorNotice(error));

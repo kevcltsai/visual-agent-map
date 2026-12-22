@@ -2662,7 +2662,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const retryable = this.canRetry(message, asked);
     const resumable = this.resumeBlock.resumeShown(message) && !!message.resume;
     const undoable = !!message.replyUndo && !undoPlaced;
-    const actions = resumable || undoable || retryable ? row.createDiv({ cls: "vam-map-chat-actions" }) : null;
+    const reportable = !!message.error && !!this.host.reportProblem;
+    const actions =
+      resumable || undoable || retryable || reportable ? row.createDiv({ cls: "vam-map-chat-actions" }) : null;
     if (resumable && message.resume && actions) {
       this.resumeBlock.buildResume(row, message, message.resume, actions);
       row.appendChild(actions);
@@ -2692,6 +2694,14 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         more.addEventListener("click", () => {
           if (!this.working) this.handOffFocus(() => this.host.retry?.(origin));
         });
+    }
+    if (reportable && actions) {
+      const report = actions.createEl("button", {
+        cls: "vam-map-chat-report",
+        text: t("ui.feedback_report_this"),
+        attr: { type: "button" }
+      });
+      report.addEventListener("click", () => this.host.reportProblem?.(message));
     }
     return { row, body, more };
   }

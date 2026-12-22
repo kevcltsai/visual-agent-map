@@ -1165,7 +1165,7 @@ integrationTest('A4 two states: an unselected card keeps links and the secondary
 });
 integrationTest('header ⋯ menu: View, AI and upkeep groups (no layout, no select several), then the maintenance entries; map management is not here', () => {
   const menus = [];
-  const { view } = selectionView(load, { activateOutline: async () => ran.push('outline') }, { ...obsidian, Menu: class Menu { constructor() { this.items = []; this.separators = []; menus.push(this); } addItem(cb) { const item = { setTitle(v) { this.title = v; return this; }, setIcon() { return this; }, setWarning(v) { this.warning = v; return this; }, setChecked(v) { this.checked = v; return this; }, onClick(fn) { this.click = fn; return this; } }; cb(item); this.items.push(item); return this; } addSeparator() { this.separators.push(this.items.length); return this; } showAtPosition(at) { this.at = at; return this; } showAtMouseEvent() { this.mouse = true; return this; } } });
+  const { view } = selectionView(load, { activateOutline: async () => ran.push('outline'), feedback: { open: () => ran.push('feedback') } }, { ...obsidian, Menu: class Menu { constructor() { this.items = []; this.separators = []; menus.push(this); } addItem(cb) { const item = { setTitle(v) { this.title = v; return this; }, setIcon() { return this; }, setWarning(v) { this.warning = v; return this; }, setChecked(v) { this.checked = v; return this; }, onClick(fn) { this.click = fn; return this; } }; cb(item); this.items.push(item); return this; } addSeparator() { this.separators.push(this.items.length); return this; } showAtPosition(at) { this.at = at; return this; } showAtMouseEvent() { this.mouse = true; return this; } } });
   const ran = [];
   view.presentationSession.canPresent = () => true;
   view.presentationSession.startPresentation = () => ran.push('present');
@@ -1180,10 +1180,10 @@ integrationTest('header ⋯ menu: View, AI and upkeep groups (no layout, no sele
   const menu = menus.at(-1);
   assert.deepEqual(plain(menu.at), { x: 40, y: 30 }, 'the menu sits under the button, also for a keyboard click');
   // P2: no Layout and no Select several (they live at the bottom right); view | AI | upkeep, a separator between the groups (no group labels: a label is bigger than the items and takes keyboard focus). Research all moved to the toolbar (owner 2026-12-03).
-  assert.deepEqual(menu.items.map(item => item.title), ['Start presentation', 'Card outline', 'Focus mode', 'Build issue tree', 'Organize notes and folders', 'Repair missing mind map', 'Keyboard shortcuts']);
-  assert.deepEqual(menu.separators, [3, 4]);
+  assert.deepEqual(menu.items.map(item => item.title), ['Start presentation', 'Card outline', 'Focus mode', 'Build issue tree', 'Organize notes and folders', 'Repair missing mind map', 'Keyboard shortcuts', 'Feedback and problem reports']);
+  assert.deepEqual(menu.separators, [3, 4, 7]);
   for (const item of menu.items) item.click?.();
-  assert.deepEqual(ran, ['present', 'outline', 'focus true', 'build', 'queued', 'queued', 'keys']);
+  assert.deepEqual(ran, ['present', 'outline', 'focus true', 'build', 'queued', 'queued', 'keys', 'feedback']);
   view.presentationSession.canPresent = () => false;
   view.selection.state.multiSelectMode = true;
   view.openMapActions();

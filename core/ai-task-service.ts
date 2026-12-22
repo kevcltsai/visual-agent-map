@@ -846,7 +846,6 @@ export class AiTaskService {
             [...(top ? [] : old.pages), ...searchedPages, ...body.links.filter(link => found.has(webUrlKey(link.url)))],
             outputLanguage,
             template,
-            old.detail,
             top ? webUrlsIn(input.detail ?? "") : []
           );
         } else if (sourceCheck === "open")

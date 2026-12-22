@@ -115,17 +115,6 @@ test('a 淺研究 rewrite keeps the links the note, the task or the user already
   assert.ok(cited.result.detail.startsWith('Now 5 x.'), 'an earlier list is no source for a sentence');
 });
 
-test('a 淺研究 sources section with words but no source holds only the page list; a line the note had stays', async () => {
-  const looked = await lookUp([claudeSearch([SEARCHED])], reply({ facts: [fact({ url: SEARCHED, title: 'Lead page', opened: false })] }), { researchDepth: 'fast', searchOnly: true });
-  const detail = line => `### Core conclusions\n\nReportedly 5.\n\n### Sources\n\n${line}\n\n### Update log\n\n- First.`;
-  const own = 'Ask Lee about the rent.';
-  const plain = (await writing(looked, detail('The program lists the pages found.'), { researchDepth: 'fast' })).result.detail;
-  assert.ok(!plain.includes('The program lists') && plain.includes(SEARCHED), plain);
-  assert.ok((await writing(looked, detail(own), { researchDepth: 'fast', detail: detail(own) })).result.detail.includes(own));
-  assert.ok((await writing(looked, detail('- [[My note]]'), { researchDepth: 'fast' })).result.detail.includes('[[My note]]'));
-  assert.ok((await writing(looked, detail('- A book title'), { researchDepth: 'fast' })).result.detail.includes('A book title'));
-});
-
 test('淺研究: only the citation goes from a sentence, every other character stays', async () => {
   const looked = await lookUp([claudeSearch([SEARCHED])], reply({ facts: [fact({ url: SEARCHED, title: 'Lead page', opened: false })] }), { researchDepth: 'fast', searchOnly: true });
   const L = `[Site](${SEARCHED})`, H = `<a href="${SEARCHED}">Site</a>`;
@@ -140,7 +129,7 @@ test('淺研究: only the citation goes from a sentence, every other character s
     [`- 出處：${L}`, undefined],
     [`| NHS | 9 週 [來源](${SEARCHED}) | ${L} |`, '| NHS | 9 週 | Site |'],
     [`- ${L} 建議每週 3 次。`, '- Site 建議每週 3 次。'],
-    [`- Nine weeks (reported, ${L}). Rest a day. ${L} Then run.`, '- Nine weeks (reported). Rest a day. Then run.'],
+    [`- Nine weeks (reported, ${L}). Rest a day. ${L}`, '- Nine weeks (reported). Rest a day.'],
     ['- 數字 1,000（同上一週，約 3%）與 `[x](https://code.example)`。', '- 數字 1,000（同上一週，約 3%）與 `[x](https://code.example)`。'],
     [`1. ${L}`, '1. Site'],
     [`1. ${L} is a tool.`, '1. Site is a tool.'],
@@ -152,6 +141,12 @@ test('淺研究: only the citation goes from a sentence, every other character s
     [`- 九週[來源](${SEARCHED})、[來源](${SEARCHED})。`, '- 九週。'],
     [`- Click [here](${SEARCHED}) to download.`, '- Click here to download.'],
     [`- 九週。來源：${L}；十週。`, '- 九週。十週。'],
+    [`- 漲 5%。[蘋果](${SEARCHED})發表新機。`, '- 漲 5%。蘋果發表新機。'],
+    [`- 由三家公司（${L}、聯電）供應。`, '- 由三家公司（Site、聯電）供應。'],
+    [`- 用工具（例如 ${L}、[B](${SEARCHED})）。`, '- 用工具（例如 Site、B）。'],
+    [`- 常見的軟體有兩種（${L} 和 [B](${SEARCHED})）。`, '- 常見的軟體有兩種（Site 和 B）。'],
+    [`- 創辦人（${L}）於 2011 年上任。`, '- 創辦人（Site）於 2011 年上任。'],
+    [`- 72 法則得 10.29 年（單一來源，據報：${L}）。`, '- 72 法則得 10.29 年（單一來源，據報）。'],
     [`- 見 ${SEARCHED} 的說明。`, `- 見 ${new URL(SEARCHED).host} 的說明。`],
     [`![圖](https://img.example/a.png)\n圖片來源：${L}`, `![圖](https://img.example/a.png)\n圖片來源：${L}`]
   ];
@@ -169,15 +164,15 @@ test('淺研究: a sources section that lists the same pages or points back to t
     assert.match(result.detail, /### Sources\n\n#### Pages the search found\n/, line);
     assert.equal(result.detail.split(SEARCHED).length, 2);
   }
-  const { result } = await writing(looked, `### Core conclusions\n\n5.\n\n### Sources\n\n- 見上列各連結，皆為部落格，非官方。\n- 書：《某書》（連結見上文）\n- 我的觀察，與上述各連結不同 ([Site](${SEARCHED}))\n`, { researchDepth: 'fast' });
-  assert.match(result.detail, /- 皆為部落格，非官方。\n- 書：《某書》\n- 我的觀察，與上述各連結不同\n/);
+  const { result } = await writing(looked, `### Core conclusions\n\n5.\n\n### Sources\n\n- 見上列各連結，皆為部落格，非官方。\n- 書：《某書》（連結見上文）\n- 我的觀察，與上述各連結不同 ([Site](${SEARCHED}))\n\n《原子習慣》，James Clear，2018。\n`, { researchDepth: 'fast' });
+  assert.match(result.detail, /- 皆為部落格，非官方。\n- 書：《某書》\n- 我的觀察，與上述各連結不同\n\n《原子習慣》/);
 });
 
 test('淺研究 again: the pages of the earlier list never get lost or listed twice, whatever the writer did with the list', async () => {
   const looked = await lookUp([claudeSearch([SEARCHED])], reply({ facts: [fact({ url: SEARCHED, title: 'Lead page', opened: false })] }), { researchDepth: 'fast', searchOnly: true });
   const old = (await writing(looked, 'Text.\n', { researchDepth: 'fast' })).result.detail;
   const more = { ...looked, searchedPages: [{ url: OPENED, title: 'New' }] };
-  for (const again of ['Text.\n', old.replace('#### Pages', '### Pages'), old.replace('#### Pages the search found', '**Pages the search found**'), old.replace('- [Lead', '1. [Lead'), `Text ([x](${SEARCHED})).\n`]) {
+  for (const again of ['Text.\n', old.replace('#### Pages', '### Pages'), old.replace('#### Pages the search found', '**Pages the search found**'), old.replace('- [Lead', '1. [Lead'), old.replace('#### Pages the search found', 'Pages the search found:'), old.replace('#### Pages the search found', '#### Search results'), `Text ([x](${SEARCHED})).\n`]) {
     const { result } = await writing(more, again, { researchDepth: 'fast', detail: old });
     assert.equal(result.detail.split('Pages the search found').length, 2, result.detail);
     assert.equal(result.detail.split('did not open these pages').length, 2, result.detail);

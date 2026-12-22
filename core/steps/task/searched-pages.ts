@@ -20,8 +20,6 @@ const headingOf = (line: string, level: 3 | 4): string | undefined => {
 
 const HEADINGS = new Set(LOCALES.map(locale => lower(translateNote(locale, "note.searched_pages"))));
 const EXPLAINED = new Set(LOCALES.map(locale => lower(translateNote(locale, "note.searched_pages_explained"))));
-/** A line that may name a source: a list item, an address, a vault link or embed, a [S1] marker or a footnote. */
-const SOURCE = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]|https?:\/\/|\[\[|\]\(|\[S\d+|\[\^/i;
 /** A list line that holds one link and nothing else. */
 const PAGE_LINE = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\[(.*)\]\(<?(https?:\/\/[^\s>]+?)>?\)[ \t]*$/;
 
@@ -37,10 +35,12 @@ export function takeSearchedPages(detail: string, keepLinks = false): { detail: 
   let inside = false;
   let found = false;
   const kept = lines.filter((line, index) => {
-    // The model may copy the block with another heading level, or its name in bold.
-    const heading = code[index] ? null : /^(?:#{1,6}[ \t]+(.+?)|\*\*(.+?)\*\*)[ \t]*$/.exec(line);
+    // The model may copy the block with another heading level, its name in bold or as plain text, or another name above the same line.
+    const name = code[index] ? "" : lower(line.replace(/^#{1,6}[ \t]+|[*：:]+/g, ""));
+    const next = lines.slice(index + 1, index + 4).find(item => item.trim()) ?? "";
+    const heading = !code[index] && (HEADINGS.has(name) || /^(?:#{1,6}[ \t]+.+|\*\*.+\*\*[ \t]*)$/.test(line));
     if (heading) {
-      inside = HEADINGS.has(lower(heading[1] ?? heading[2]));
+      inside = HEADINGS.has(name) || (/^(?:####|\*\*)/.test(line) && EXPLAINED.has(lower(next)));
       found ||= inside;
       return !inside;
     }
@@ -59,7 +59,7 @@ export function takeSearchedPages(detail: string, keepLinks = false): { detail: 
  * used to put beside a sentence led to a page without that statement). The pages are listed here, by the program, in their own block
  * at the end of the sources section, with one line saying what they are. `detail` holds no such block any more
  * ({@link takeSearchedPages}); a page the note links elsewhere is not listed. A note without a sources section gets one, before its
- * update log. `previous` is the earlier Detail. `elsewhere`: addresses the note already has outside `detail` ("top", whose reply is
+ * update log. `elsewhere`: addresses the note already has outside `detail` ("top", whose reply is
  * only the new part); they are not listed again.
  */
 export function listSearchedPages(
@@ -67,7 +67,6 @@ export function listSearchedPages(
   pages: readonly SearchedPage[],
   language: ContentLanguage,
   template: DetailTemplate,
-  previous = "",
   elsewhere: readonly string[] = []
 ): string {
   const have = new Set([...webUrlsIn(detail), ...elsewhere].map(webUrlKey));
@@ -93,14 +92,11 @@ export function listSearchedPages(
   ];
   const sources = find(sourcesHeadingKeys(template));
   if (sources >= 0) {
-    // Without a source of its own the section only says again that nothing was opened (or that the program lists the pages): the
-    // block says it. A line the earlier note had is not the model's and stays.
+    // "Nothing new" is no longer true with a list of pages under it.
     let end = lines.findIndex((line, index) => index > sources && !code[index] && /^###[ \t]/.test(line));
     if (end < 0) end = lines.length;
-    const earlier = new Set(previous.split("\n").map(line => line.trim()));
     const nothing = new Set(LOCALES.map(locale => lower(translateNote(locale, "note.no_new_information"))));
-    const body = lines.slice(sources + 1, end).filter(line => line.trim() && !nothing.has(lower(line)));
-    if (!body.some(line => SOURCE.test(line) || earlier.has(line.trim())))
+    if (!lines.slice(sources + 1, end).some(line => line.trim() && !nothing.has(lower(line))))
       return [...lines.slice(0, sources + 1), "", ...block, "", ...lines.slice(end)].join("\n");
     return insertAfterBlock(lines, code, sources, block, /^###[ \t]/, true);
   }

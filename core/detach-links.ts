@@ -32,15 +32,14 @@ const BRACKETS = [/[（(]([^（()）]*)[)）]/g, /[（(]((?:[^（()）]|[（(][^
 const ITEMS = /([，,、；;]?)((?:[（(][^（()）]*[)）]|[^，,、；;（(]|[（(])*)/g;
 /** The words before a bracket that lists the things themselves, not where a statement comes from. */
 const LISTS_THINGS = new RegExp(
-  `${either("工具 網站 网站 平台 軟體 软件 服務 服务 課程 课程 頻道 频道 書籍 书籍 tools? sites? websites? apps? courses? services?")}$`,
+  `(?:${either("工具 網站 网站 平台 軟體 软件 服務 服务 課程 课程 頻道 频道 書籍 书籍 tools? sites? websites? apps? courses? services?")}|(?:[兩两二三四五六七八九十幾几\\d][ \\t]?[家種种款個个本項项台位部支間间]|${either("推薦 推荐 例如 包括 包含 常見 常见 picks? such\\sas including")})[^，,。；;]{0,15})$`,
   "i"
 );
+/** `據報：[Site](url)` keeps its first word. */
+const REPORTED = new RegExp(`^(${either("據報 据报 reportedly reported")})[ \\t]{0,3}[:：]?[ \\t]{0,3}${LINKS}$`, "i");
 const STATEMENT_ENDS = /[。！？!?）)」』]$/;
 const ABBREVIATION = /(?:^|[\s(（])(?:Dr|Mr|Mrs|Ms|Prof|St|Inc|Ltd|Co|Corp|Jr|Sr|vs|No|etc|e\.g|i\.e|[A-Z])\.$/;
-/** The sentence goes on after the link: its text is the subject and stays. */
-const GOES_ON =
-  /^(?:[a-z]|[是則则為为有在可會会也的以將将由於于提指建認认表稱称說说寫写列給给把讓让都並并及與与和或，,、：:])/;
-const LINE_START = /^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)?$/;
+const LINE_START = /^[ \t>]*(?:(?:[-*+]|\d+[.)]|[a-z]\))[ \t]+)?$/i;
 /** A link text that says nothing without its link. */
 const EMPTY_TITLE = new RegExp(
   `^(?:${either("來源 来源 資料來源 资料来源 出處 出处 連結 链接 原文 sources? links? \\[?\\d{1,3}\\]?")})?$`,
@@ -61,18 +60,31 @@ function cleanBrackets(line: string): string {
   let text = line;
   for (const bracket of BRACKETS)
     text = text.replace(bracket, (whole: string, inner: string, offset: number) => {
-      const items = [...inner.matchAll(ITEMS)].filter(item => item[0]);
-      const cites = (item: string): boolean => CITES.test(item.trim()) || POINTS_BACK.test(item.trim());
-      if (!items.some(item => cites(item[2]))) return whole;
-      const kept = items.filter(item => item[2].trim() && !cites(item[2]));
-      if (kept.length) {
-        const rest = kept.map((item, index) => (index ? item[1] : "") + item[2]).join("");
-        return `${whole[0]}${rest.trim()}${whole.slice(-1)}`;
+      const items = [...inner.matchAll(ITEMS)]
+        .filter(item => item[0])
+        .map(item => ({ join: item[1], text: item[2].trim().replace(REPORTED, "$1"), whole: item[2] }));
+      const cites = (item: { text: string }): boolean => CITES.test(item.text) || POINTS_BACK.test(item.text);
+      if (!items.some(item => cites(item) || item.text !== item.whole.trim())) return whole;
+      const kept = items.filter(item => item.text && !cites(item));
+      if (inner.includes("\uE000")) {
+        // `（[A](a)、B）` is one list of names; `（[A](a)）` with the sentence going on after it may be its subject's name; `三個工具（…）`
+        // lists the tools. In doubt the words stay.
+        const names =
+          kept.length > 0 &&
+          items.some((item, index) => index > 0 && item.join === "、" && !cites(item) !== !cites(items[index - 1]));
+        const goesOn =
+          !kept.length &&
+          !/[。！？]$/.test(text.slice(0, offset)) &&
+          /^[^\s，,。.；;：:、！!？?|（()）」』]/.test(text.slice(offset + whole.length).trimStart());
+        const things =
+          inner.split("\uE000").length > 2 && LISTS_THINGS.test(text.slice(Math.max(0, offset - 30), offset).trimEnd());
+        if (names || goesOn || things) return whole;
       }
-      return inner.split("\uE000").length > 2 &&
-        LISTS_THINGS.test(text.slice(Math.max(0, offset - 20), offset).trimEnd())
-        ? whole
-        : GAP;
+      if (!kept.length) return GAP;
+      const rest = kept
+        .map((item, index) => (index ? item.join + /^[ \t]*/.exec(item.whole)?.[0] : "") + item.text)
+        .join("");
+      return `${whole[0]}${rest}${whole.slice(-1)}`;
     });
   return text.replace(/[ \t]?\uE003/g, "");
 }
@@ -96,7 +108,11 @@ function cleanRuns(line: string, titles: readonly string[]): string {
     const goes = label
       ? (sentence || start || /[；;]$/.test(said)) && (ends || stops)
       : sentence
-        ? !GOES_ON.test(rest) || numbers.every(index => EMPTY_TITLE.test(titles[index].trim()))
+        ? ends ||
+          stops ||
+          /^[（(]/.test(rest) ||
+          (/[。！？）]$/.test(said) && /^[A-Z]/.test(rest)) ||
+          numbers.every(index => EMPTY_TITLE.test(titles[index].trim()))
         : numbers.every(index => EMPTY_TITLE.test(titles[index].trim())) &&
           !start &&
           (ends || /[。.，,、；;）)]/.test(next));
@@ -105,7 +121,7 @@ function cleanRuns(line: string, titles: readonly string[]): string {
       done = before + (sentence && !label ? `\uE000${numbers[numbers.length - 1]}\uE001` : run);
       continue;
     }
-    done = said;
+    done = ends ? said.replace(/[；;]$/, match => (match === "；" ? "。" : ".")) : said;
     // The sentence had its stop before the citation: the one after it goes.
     if (stops && (start || /[。！？!?.；;]$/.test(said))) after = line.indexOf(next, after) + 1;
     while (/[ \t]/.test(line[after] ?? "")) after++;

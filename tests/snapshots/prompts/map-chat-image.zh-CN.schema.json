@@ -45,7 +45,9 @@
               "edit_book_thread",
               "place_image",
               "move_anchor",
-              "set_image_note"
+              "set_image_note",
+              "set_goal",
+              "clear_goal"
             ]
           },
           "nodeId": {

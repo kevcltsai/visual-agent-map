@@ -126,7 +126,7 @@ const UNSAFE = [
 test('A9 plan: CHAIN_SAFE is exactly the safe kinds, and run_map_action is judged by its action', () => {
   for (const action of SAFE) assert.equal(isChainSafe(action), true, `${action.kind} ${action.action ?? ''}`);
   for (const action of UNSAFE) assert.equal(isChainSafe(action), false, `${action.kind} ${action.action ?? ''}`);
-  assert.deepEqual([...CHAIN_SAFE].sort(), ['add_child', 'add_relation', 'auto_layout', 'collapse_topic', 'expand_topic', 'focus_topic', 'read_md_file', 'select_topics', 'set_appearance', 'set_topic_kind', 'update_summary']);
+  assert.deepEqual([...CHAIN_SAFE].sort(), ['add_child', 'add_relation', 'auto_layout', 'clear_goal', 'collapse_topic', 'expand_topic', 'focus_topic', 'read_md_file', 'select_topics', 'set_appearance', 'set_goal', 'set_topic_kind', 'update_summary']);
 });
 // find_images is outside CHAIN_SAFE as a kind of action, but the owner decided pictures are put in without asking: it never makes a plan (see the next test).
 const PLANNED = UNSAFE.filter(action => action.action !== 'find_images');

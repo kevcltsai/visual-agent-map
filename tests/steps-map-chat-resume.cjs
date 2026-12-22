@@ -75,12 +75,12 @@ test('the list is capped, and a hand-edited huge message is cut', () => {
   assert.ok(summary.items.every(item => item.subject.length <= 120));
 });
 
-test('the summary is pure: it reads no module that can call a provider, and the record format and action kinds are unchanged', () => {
+test('the summary is pure: it reads no module that can call a provider, and the record format and action kinds are the known ones', () => {
   const source = fs.readFileSync(`${root}/core/map-chat-resume.ts`, 'utf8');
   const imports = [...source.matchAll(/from "([^"]+)"/g)].map(match => match[1]);
   same(imports, ['./map-chat-records']);
   assert.equal(records.RECORD_VERSION, 1);
-  assert.equal(step.MAP_CHAT_ACTION_KINDS.length, 31);
+  assert.equal(step.MAP_CHAT_ACTION_KINDS.length, 33);
 });
 
 test('the session reads every record file of the map and writes nothing (contents unchanged)', async () => {

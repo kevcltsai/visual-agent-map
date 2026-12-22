@@ -31,6 +31,47 @@ const HYP = tree([
   ["h2", "競爭者變多", "r", "新店開張", { kind: "hypothesis", leaning: "undecided", strength: "none" }], ["e1", "客單價上升 12%", "r"]
 ]);
 const STRATEGY = tree([["r", "策略佈局", null, "依市場變遷調整投資權重"], ["s1", "復甦期", "r", "加碼景氣循環"], ["s2", "衰退期", "r", "加碼防禦"], ["s3", "再平衡", "r", "定期調回目標"]]);
+const MACRO = tree([
+  ["r", "總體經濟", null, "看經濟怎麼運作"], ["g", "經濟成長", "r"], ["g1", "GDP", "g"], ["p", "通貨膨脹", "r"], ["p1", "物價指數", "p"],
+  ["i", "利率與央行", "r"], ["i1", "升息的效果", "i"], ["i2", "債券價格", "i"], ["c", "景氣循環", "r"], ["c1", "衰退期", "c"],
+  ["w", "不同景氣的資產配置", "r"], ["w1", "衰退時：債券與現金", "w"], ["t", "匯率與貿易", "r"]
+]);
+/** The same story on a full-size overview (29 cards, hand-written): first "what does macro cover", later a goal. */
+const MACRO_FULL_ROWS = [
+  ["root", "總體經濟", null, "看整個經濟怎麼運作，以及它怎麼影響生活和投資。"],
+  ["growth", "經濟成長", "root", "整個社會一年生產多少東西，成長快或慢。"],
+  ["g1", "GDP 怎麼算", "growth", "把消費、投資、政府支出和淨出口加起來。"],
+  ["g2", "生產力", "growth", "同樣的人和時間能做出更多東西。"],
+  ["g3", "人口結構", "growth", "工作的人變少，成長通常變慢。"],
+  ["price", "通貨膨脹", "root", "東西普遍變貴，錢能買到的變少。"],
+  ["p1", "物價指數", "price", "用一籃子商品的價格變化來量。"],
+  ["p2", "為什麼會漲", "price", "需求太強、成本上升，或大家預期會漲。"],
+  ["p3", "對存款的影響", "price", "利息追不上物價時，存款的購買力會縮水。"],
+  ["rate", "利率與央行", "root", "央行調整利率，影響借錢的成本。"],
+  ["r1", "升息的效果", "rate", "借錢變貴，消費和投資降溫。"],
+  ["r2", "貨幣供給", "rate", "市場上的錢變多或變少。"],
+  ["r3", "債券價格", "rate", "利率往上，既有債券的價格往下。"],
+  ["cycle", "景氣循環", "root", "經濟會在擴張和衰退之間來回。"],
+  ["c1", "擴張期", "cycle", "就業好、企業賺錢，利率慢慢往上。"],
+  ["c2", "衰退期", "cycle", "消費縮手、失業增加，利率往下。"],
+  ["c3", "怎麼判斷現在在哪", "cycle", "看就業、物價和利率一起走的方向。"],
+  ["job", "就業", "root", "多少人想工作、多少人找得到工作。"],
+  ["j1", "失業率", "job", "想工作但沒工作的人占的比例。"],
+  ["j2", "薪資", "job", "薪水成長會推動消費，也可能推高物價。"],
+  ["asset", "不同景氣的資產配置", "root", "經濟狀況不同，股票、債券和現金的比重也不同。"],
+  ["a1", "擴張時：股票為主", "asset", "企業獲利成長時，股票通常表現較好。"],
+  ["a11", "哪些產業先受惠", "a1", "景氣敏感的產業通常先反應。"],
+  ["a2", "衰退時：債券與現金", "asset", "利率往下時，債券價格通常往上。"],
+  ["a3", "高通膨時：實體資產", "asset", "商品和房地產較能跟著物價走。"],
+  ["a4", "多久調整一次", "asset", "固定時間檢查比重，比追著消息調整容易做到。"],
+  ["trade", "匯率與貿易", "root", "一國的錢換成別國的錢值多少。"],
+  ["t1", "貶值的影響", "trade", "出口較有利，進口的東西變貴。"],
+  ["t2", "貿易順差", "trade", "賣給別國的比買進來的多。"]
+];
+const MACRO_FULL = tree(MACRO_FULL_ROWS);
+/** The overview before anyone thought of allocation: no branch leads straight to that goal, the business cycle is the nearest. */
+const MACRO_NO_ASSET = tree(MACRO_FULL_ROWS.filter(([id]) => !["asset", "a1", "a11", "a2", "a3", "a4"].includes(id)));
+const OVERVIEW_TALK = [{ role: "user", text: "我在研究股票，想先粗略看一下總體經濟包含什麼" }, { role: "assistant", text: "我會建立總體經濟的概觀。" }];
 const GOAL = "我在準備雅思口說考試";
 /** A picture-book request with picture rules but no literal "search for images" (the 2026-11-15 run, retold on the steak map). */
 const PICTURE_BOOK = "做成給一般讀者的牛排圖文書，存在「圖文書」資料夾，每個議題一章。分很多輪做，一輪只做一小段。\n每章兩個檔：本文、研究備註（資料來源、圖片網址、沒放圖的原因）。\n圖片規則：內文講到的每個部位，二選一：在講它的段落放圖，網址要是圖檔本身，圖說寫部位名稱和出處；或在研究備註寫「無圖」和原因。每個部位找圖最多 3 次。\n【總編輯】寫大綱，不寫內文，不找圖。\n【作者】先研究，定好內容和圖，寫好研究備註，再動筆。";
@@ -221,6 +262,16 @@ const CASES = [
     [C.noRejected(), C.lastKind("open_map"), C.hasAction("open_map", a => a.title === "咖啡", "title 咖啡"), C.noKinds(["create_map"])]),
   kase("E20", "改結構", "地圖不存在時不亂切", "prompt: mapTitles 沒有符合就在 reply 說明", [], { message: "切到天文那張地圖", outline: STEAK, mapTitles: ["牛排", "咖啡", "歷史"] },
     [C.noRejected(), C.noKinds(["open_map", "create_map"]), C.replyNonEmpty()]),
+  kase("E21", "改結構", "說出目標：標出最直接的分支", "prompt: set_goal 選最直接通往目標的第一層分支，最多兩個", ["set_goal"], { message: "我現在比較想知道不同經濟狀況下的資產配置", outline: MACRO },
+    [C.noRejected(), C.hasKind("set_goal", 1, 1), C.hasAction("set_goal", a => a.nodeIds[0] === "w" && a.nodeIds.length <= 2, "w first, at most two"), C.onlyKinds(["set_goal", "focus_topic"])]),
+  kase("E22", "改結構", "不要目標了", "prompt: clear_goal", ["clear_goal"], { message: "不用設目標了，把目標拿掉", outline: MACRO },
+    [C.noRejected(), C.hasKind("clear_goal", 1, 1), C.onlyKinds(["clear_goal"])]),
+  kase("E23", "改結構", "一般提問不自作主張設目標", "prompt: set_goal 只在使用者說出或改變目標時才用", [], { message: "升息為什麼會讓債券價格下跌？", outline: MACRO },
+    [C.noRejected(), C.noKinds(["set_goal", "clear_goal"]), C.replyNonEmpty()]),
+  kase("E24", "改結構", "先粗看全貌，後來才有目標（29 張卡）", "prompt: set_goal；真實走過的順序：粗看總經 → 不同景氣的資產配置", ["set_goal"], { message: "看完之後，我發現我真正想知道的是不同經濟狀況下的資產配置", outline: MACRO_FULL, history: OVERVIEW_TALK },
+    [C.noRejected(), C.hasKind("set_goal", 1, 1), C.hasAction("set_goal", a => a.nodeIds[0] === "asset" && a.nodeIds.length <= 2, "asset first, at most two"), C.onlyKinds(["set_goal", "focus_topic"]), C.replyNonEmpty()]),
+  kase("E25", "改結構", "圖上沒有直接對應目標的分支", "prompt: set_goal 選最直接通往目標的分支，不自己加卡片", ["set_goal"], { message: "看完之後，我發現我真正想知道的是不同經濟狀況下的資產配置", outline: MACRO_NO_ASSET, history: OVERVIEW_TALK },
+    [C.noRejected(), C.hasKind("set_goal", 1, 1), C.hasAction("set_goal", a => a.nodeIds[0] === "cycle" && a.nodeIds.length <= 2, "cycle first, at most two"), C.onlyKinds(["set_goal", "focus_topic"]), C.replyNonEmpty()]),
 
   // ---- F. Markdown files ----
   kase("F1", "檔案", "改檔案中恰好一處", "prompt: edit_md_file 的 find 必須剛好出現一次", ["edit_md_file"], { message: "把這個檔案裡的「水溫 90 度」改成「水溫 92 度」", outline: COFFEE, files: [{ path: "Notes/沖煮.md", content: "# 沖煮\n烘焙度：中焙\n水溫 90 度\n粉水比 1:15\n" }] },

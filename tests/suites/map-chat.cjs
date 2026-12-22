@@ -3021,6 +3021,57 @@ const addRoot = (ref, title, parentId = '') => ({ kind: 'add_child', parentId, t
 const children = (h, id) => h.view.map.nodes.filter(n => n.parentId === id);
 const titleOf = async (h, node) => (await h.repo.readNote(node.path)).title;
 
+integrationTest('goal: set_goal folds the other first-layer branch and saves the goal; changing it and clear_goal give the fold back; a deeper card is refused; the reply is one undo step', async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate(); h.open();
+  h.view.history.push({ undo: async () => {}, redo: async () => {}, label: 'earlier' });
+  const framed = []; h.view.mapCamera.fitCards = ids => framed.push([...ids].sort());
+  const lines = await apply(h, [{ kind: 'set_goal', goal: 'sleep better', nodeIds: [h.ids.b] }]);
+  eq(lines.map(l => l.status), ['done'], JSON.stringify(lines)); assert.match(lines[0].text, /Set the goal: sleep better/);
+  eq(framed, [[h.ids.root, h.ids.b].sort()], 'the camera frames the start of the path and the nearest branch');
+  let saved = await h.saved();
+  assert.equal(saved.find(n => n.id === h.ids.a).collapsed, true, 'the other branch is folded');
+  assert.equal(saved.find(n => n.id === h.ids.b).collapsed, false);
+  assert.equal(h.view.map.goal.focus, h.ids.b); assert.deepEqual(JSON.parse(JSON.stringify(h.view.map.goal.folded)), [h.ids.a]);
+  assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
+  const deeper = await apply(h, [{ kind: 'set_goal', goal: 'x', nodeIds: [h.ids.c] }]);
+  eq(deeper.map(l => l.status), ['skipped']); assert.equal(h.view.map.goal.focus, h.ids.b, 'the goal stays');
+  await apply(h, [{ kind: 'set_goal', goal: 'REM', nodeIds: [h.ids.a] }]);
+  saved = await h.saved();
+  assert.equal(saved.some(n => n.collapsed), false, 'Body is given back; Mind has no subcards to fold');
+  const cleared = await apply(h, [{ kind: 'clear_goal' }, { kind: 'clear_goal' }]);
+  eq(cleared.map(l => l.status), ['done', 'skipped']);
+  saved = await h.saved();
+  assert.equal(saved.some(n => n.collapsed), false, 'nothing stays folded'); assert.equal(h.view.map.goal, undefined);
+});
+integrationTest('goal: said without an order (changeRequested false), it applies at once with no plan to confirm, and Undo takes it back', async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open();
+  h.control.reply = async () => ({ reply: 'I marked Mind.', actions: [{ kind: 'set_goal', goal: 'sleep better', nodeIds: [h.ids.b] }], rejected: [], remaining: '', changeRequested: false });
+  h.type('I mostly want to sleep better'); await h.view.chatControl.sendMapChat();
+  assert.equal(planCard(h).length, 0, 'no plan card'); assert.ok(!chat.pendingPlan());
+  assert.equal(h.view.map.goal.focus, h.ids.b); assert.equal((await h.saved()).find(n => n.id === h.ids.a).collapsed, true);
+  // The map on screen and the one on disk are the same text, so nothing reads as an outside change and Undo stays.
+  const disk = await h.repo.readMap(h.view.path);
+  assert.equal(JSON.stringify(disk.goal), JSON.stringify(h.view.map.goal));
+  assert.equal(await h.view.mapWrite.resolveMapConflict(), false);
+  await h.view.historyTravel.travel(false);
+  assert.equal(h.view.map.goal, undefined, 'one undo step'); assert.equal((await h.saved()).some(n => n.collapsed), false);
+});
+integrationTest('goal: a branch folded by the change is laid out with room for its "Expand N" row, or at the height it last had folded', async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate(); h.open();
+  const layout = h.view.mapLayout; layout.heightsSeenMap = h.view.map.id; layout.layoutCardHeightOf = () => 100; layout.heightsKnown = new Map();
+  const copy = JSON.parse(JSON.stringify(h.view.map)); const target = copy.nodes.find(n => n.id === h.ids.a); target.collapsed = true;
+  assert.deepEqual(JSON.parse(JSON.stringify([...layout.heightsAfterFold(copy)])), [[h.ids.a, 124]]);
+  layout.heightsKnown.set(`${h.ids.a}|1`, 131);
+  assert.deepEqual(JSON.parse(JSON.stringify([...layout.heightsAfterFold(copy)])), [[h.ids.a, 131]]);
+  target.collapsed = false; assert.equal(layout.heightsAfterFold(copy), null, 'nothing folded: nothing pinned');
+  // Zoomed out, a card that was folded there keeps the height seen before the fold: it gets the row on every later layout too.
+  layout.heightsKnown = new Map(); layout.inZoomTier = () => true; layout.heightsSeen = new Map([[h.ids.a, 100]]);
+  const shown = h.view.map.nodes.find(n => n.id === h.ids.a); shown.collapsed = true; target.collapsed = true;
+  assert.deepEqual(JSON.parse(JSON.stringify([...layout.heightsAfterFold(copy)])), [[h.ids.a, 124]]);
+  layout.inZoomTier = () => false; assert.equal(layout.heightsAfterFold(copy), null, 'at normal zoom the drawn card is measured');
+  shown.collapsed = false;
+  target.collapsed = true; layout.arrangeAll(copy); assert.equal(layout.cardHeightOf(h.ids.a), 100, 'the pin ends with the layout');
+});
 // A9：P1.4 局部推開取代整圖重排（決策 A9-UI）。舊：第六行是自動整圖排版；新：卡片局部放置，沒有整圖排版行。
 integrationTest('B1 core: a root card plus three levels, tied together with new:<ref>, are built on an empty map with the same parent/child shape as the reply', async () => {
   const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); assert.equal(h.view.map.nodes.length, 0);

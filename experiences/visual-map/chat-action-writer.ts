@@ -57,6 +57,7 @@ import { aiLockBlock, type AiLockOp, type AiLockReason } from "../../core/ai-loc
 import { MAP_CHAT_ANCHOR_PREFIX, MAP_CHAT_NEW_PREFIX, type MapChatAction } from "../../core/steps/map-chat/step";
 import type VisualAgentMapPlugin from "../../main";
 import { notePictures } from "./research-write";
+import { applyGoal, clearGoal, firstLayerBranches, noteUserToggle } from "../../core/map-goal";
 
 /** What one chat action came to: written, skipped with a reason (shown in the chat), or failed. */
 export type ChatOutcome =
@@ -249,7 +250,8 @@ export interface ChatWriterPorts {
   chatMoveBefore(node: MapNode, parent: MapNode, before: MapNode): Promise<boolean>;
   chatReorderChildren(parent: MapNode, ids: string[]): Promise<void>;
   arrangeAll(map: MapDocument): void;
-  focusNode(target: MapNode): void;
+  /** Centres the card; with `around`, frames those cards instead. */
+  focusNode(target: MapNode, around?: ReadonlySet<string>): void;
   flushChatRender(): void;
   readChatFile(path: string): Promise<{ file: TFile; text: string; editor: Editor | null } | null>;
   chatFileText(path: string): Promise<string | null>;
@@ -452,7 +454,48 @@ export class ChatActionWriter {
         await this.ports.mapChange(map => {
           const target = map.nodes.find(item => item.id === node.id);
           if (target) target.collapsed = collapsed;
+          // Asked for by the reader, so it is their own fold: the goal does not override it later.
+          if (target && map.goal) map.goal = noteUserToggle(map.goal, target.id) ?? map.goal;
           this.ports.arrangeAll(map);
+        });
+        return done;
+      }
+      case "set_goal": {
+        this.ports.flushChatRender();
+        const ids = action.nodeIds.map(id => real(id));
+        if (ids.some(id => id === null)) return skipped("ui.map_chat_skip_parent_missing");
+        // Only first-layer branches can be near: anything else is left out, never guessed.
+        const live = new Set(firstLayerBranches(this.map.nodes));
+        if (!ids.every(id => id !== null && live.has(id))) return skipped("ui.map_chat_skip_goal_branch");
+        let applied = false;
+        await this.ports.mapChange(map => {
+          const goal = applyGoal(map.nodes, map.goal, {
+            text: action.goal,
+            focus: ids[0] as string,
+            second: ids[1] ?? undefined
+          });
+          if (!goal) return;
+          map.goal = goal;
+          applied = true;
+          this.ports.arrangeAll(map);
+        });
+        if (!applied) return skipped("ui.map_chat_skip_goal_branch");
+        // The marked path is on screen at once: where it starts, the nearest branch and its first cards.
+        this.ports.flushChatRender();
+        const near = nodeOf(ids[0] as string);
+        if (near) {
+          const kids = this.map.nodes.filter(node => node.parentId === near.id).map(node => node.id);
+          this.ports.focusNode(near, new Set([near.parentId as string, near.id, ...(near.collapsed ? [] : kids)]));
+        }
+        return done;
+      }
+      case "clear_goal": {
+        this.ports.flushChatRender();
+        if (!this.map.goal) return skipped("ui.map_chat_skip_no_goal");
+        await this.ports.mapChange(map => {
+          const placed = clearGoal(map.nodes, map.goal);
+          delete map.goal;
+          if (!placed) this.ports.arrangeAll(map);
         });
         return done;
       }
@@ -1155,6 +1198,10 @@ export class ChatActionWriter {
       case "collapse_topic":
       case "expand_topic":
         return check("write", [real(action.nodeId)]);
+      // The goal only changes how the map is shown, like focus: no card note is written.
+      case "set_goal":
+      case "clear_goal":
+        return null;
       case "move_topic":
         return check("move", [action.nodeId], real(action.newParentId));
       case "reorder_topics":

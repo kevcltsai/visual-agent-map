@@ -15,7 +15,9 @@ import { Notice, type Menu } from "obsidian";
 import { t } from "../../i18n";
 import { layoutOf, type LayoutKind, type LayoutSpacing, cardsOverlapAny } from "../../map-layout";
 import { actionNotice } from "./note-style-picker";
+import { clearGoal, firstLayerBranches, noteUserToggle } from "../../core/map-goal";
 import { mountTrustLegend } from "./card-trust";
+import { renderGoalBar } from "./goal-bar";
 import type VisualAgentMapPlugin from "../../main";
 
 const BRANCH_DIRECTIONS: BranchDirection[] = ["right", "left", "down", "up"];
@@ -185,6 +187,8 @@ export class LayoutControls {
       this.openLayoutMenu(event);
     });
     if (this.map?.nodes.length && zoom.parentElement) mountTrustLegend(zoom.parentElement, openTrust);
+    if (this.map && zoom.parentElement)
+      renderGoalBar(zoom.parentElement, this.plugin.app, this.map, () => this.clearGoalNow());
   }
   /** The zoom cluster's Layout menu: collapse or expand levels, then re-arrange the whole map. */
   private openLayoutMenu(event?: MouseEvent): void {
@@ -275,6 +279,8 @@ export class LayoutControls {
       if (plain.applyLevel(clone(this.map.nodes), shownLevels)) {
         await this.mapWrite.mapChange(map => {
           plain.applyLevel(map.nodes, shownLevels);
+          // The reader set every fold by hand, so the goal gives none of them back and folds none of them again.
+          if (map.goal) map.goal = noteUserToggle(map.goal, ...firstLayerBranches(map.nodes));
           plain.asOriginal(() => this.mapLayout.arrangeAll(map));
         });
         if (this.history.undoEntry) this.history.undoEntry.label = t("ui.collapse_levels");
@@ -302,6 +308,8 @@ export class LayoutControls {
               ? this.mapLayout.heightsKnown.get(this.mapLayout.foldKey(n.id, !n.collapsed))
               : undefined;
           this.mapLayout.heightPin = pinned ? { id: n.id, height: pinned } : null;
+          // A fold the reader makes by hand is theirs: a goal never overrides it.
+          if (map.goal) map.goal = noteUserToggle(map.goal, n.id);
           n.collapsed = !n.collapsed;
           // Folding moves nothing; unfolding keeps the revealed cards where they were stored and pushes only what they cover.
           if (tidy || !this.mapLayout.placesLocally(map)) this.mapLayout.arrangeAll(map);
@@ -337,6 +345,18 @@ export class LayoutControls {
       }
       const placed = this.map?.nodes.find(item => item.id === node.id);
       if (placed) this.focusNode(placed, true, true);
+    });
+  }
+  /** The goal bar's clear button: removes the goal and gives back the branches it folded; one undo step. */
+  clearGoalNow(): void {
+    this.mapQueue.enqueue(async () => {
+      if (!this.map?.goal) return;
+      await this.mapWrite.mapChange(map => {
+        const placed = clearGoal(map.nodes, map.goal);
+        delete map.goal;
+        // Only folds change; a tree shown on a tab keeps its own, so the stored map is laid out as the original.
+        if (!placed) this.host.plain().asOriginal(() => this.mapLayout.arrangeAll(map));
+      });
     });
   }
   /** The directions this branch may take of its own: those the parse keeps (never the one opposite its parent's). */

@@ -27,7 +27,7 @@ function product() {
 
 const PRODUCT_BACKED = new Set(["delete_topic", "reorder_topics", "set_appearance"]);
 const SIMPLE_WRITE = new Set(["add_child", "rename_topic", "update_summary", "rename_map", "edit_topic_note"]);
-const NO_EFFECT = new Set(["collapse_topic", "expand_topic", "focus_topic", "auto_layout", "select_topics", "ask_topic_kind", "create_map", "open_map", "create_md_file", "edit_md_file", "add_anchor", "link_anchor"]);
+const NO_EFFECT = new Set(["collapse_topic", "expand_topic", "set_goal", "clear_goal", "focus_topic", "auto_layout", "select_topics", "ask_topic_kind", "create_map", "open_map", "create_md_file", "edit_md_file", "add_anchor", "link_anchor"]);
 
 class SimMap {
   constructor(title, rows = []) {

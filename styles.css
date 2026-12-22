@@ -211,6 +211,13 @@
 .vam-node.is-selected > .vam-card-resize-corner, .vam-node:focus-within > .vam-card-resize-corner { opacity: 0.6; }
 .vam-card-resize-corner:hover { opacity: 1; }
 /* Mind-map-only polish (decision 35). None of these starts with a class the share viewer collects (scripts/viewer-css.mjs), so the viewer's stylesheet is unchanged. The parent line is a thin low-saturation line, lighter than the semantic lines; AIM and the sample edges do not carry the attribute. */
+/* Goal: one orange for the nearest branch (thick) and the second branch (thinner, paler), away from the purple of every other line, the teal of the trust frames and the amber of "just changed". Widths hold on screen when the map is zoomed out; the other lines step back so a big tree stays calm. */
+.vam-view { --vam-goal-line: #d9480f; --vam-goal-soft: 60%; }
+.vam-view .vam-stage { --vam-goal-px: calc(1px * min(3, max(1, calc(1 / var(--vam-zoom, 1))))); }
+.theme-dark .vam-view { --vam-goal-line: #ff7a3d; --vam-goal-soft: 75%; }
+.vam-view .vam-edge[data-goal-line="primary"] { stroke: var(--vam-goal-line); stroke-width: calc(5 * var(--vam-goal-px)); stroke-linecap: round; }
+.vam-view .vam-edge[data-goal-line="secondary"] { stroke: color-mix(in srgb, var(--vam-goal-line) var(--vam-goal-soft), var(--background-primary)); stroke-width: calc(2.5 * var(--vam-goal-px)); stroke-linecap: round; }
+.vam-view .vam-edge[data-goal-line="other"] { opacity: 0.45; }
 path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35%, var(--text-muted)); stroke-width: 1.5px; }
 /* An ordinary card's frame was invisible on the dotted canvas: use the hover token, one step deeper on hover. The typed cards' own border rules are more specific and keep winning. :where keeps the specificity of the rules above and below (status, selected) so they still win. */
 :where([data-node-id]).vam-node:where(:not([data-aim-kind])) { border-color: color-mix(in srgb, var(--text-muted) 45%, var(--background-modifier-border-hover)); }
@@ -2694,3 +2701,12 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-book-plan-sources > summary { cursor: pointer; color: var(--text-muted); }
 .vam-book-plan-sources ul { margin: 4px 0 0; padding-left: 18px; max-height: 40vh; overflow-y: auto; }
 .vam-book-plan-source-link { margin-right: 2px; }
+
+/* Goal bar: top-left of the canvas, only while the map has a goal. One small line; the explanation and the next step are behind its ⓘ. */
+.vam-map-goal { position: absolute; top: 12px; display: inline-flex; align-items: center; gap: 2px; max-width: min(360px, 40%); padding: 2px 4px 2px 10px; border: 1px solid var(--vam-goal-line); border-radius: var(--radius-m); background: var(--background-primary); font-size: var(--font-ui-small); pointer-events: auto; }
+.vam-map-goal { left: var(--vam-goal-left, 12px); }
+.vam-map-goal.is-beside-tools { left: calc(var(--vam-goal-left, 12px) + 52px); }
+.vam-map-goal-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-normal); }
+.vam-map-goal-button { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--text-muted); }
+.vam-map-goal-button:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
+.vam-map-goal-button svg { width: 14px; height: 14px; }

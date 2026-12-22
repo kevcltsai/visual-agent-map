@@ -303,7 +303,8 @@ export class MapCamera {
       // The open search box floats over the top right: the card a search steps to must land below it.
       top: Math.max(
         insetFromRects(canvas.top, rectOf(".vam-map-tools")),
-        insetFromRects(canvas.top, rectOf(".vam-map-search"))
+        insetFromRects(canvas.top, rectOf(".vam-map-search")),
+        insetFromRects(canvas.top, rectOf(".vam-map-goal"))
       ),
       right: rightInsetForTabs(!!this.contentEl?.querySelector(".vam-plain-bar")),
       bottom: bottomInsetFromRects(canvas.bottom, rectOf(".vam-zoom-controls")),

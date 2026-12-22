@@ -41,7 +41,7 @@ const STATEMENT_ENDS = /[。！？!?）)」』]$/;
 const ABBREVIATION = /(?:^|[\s(（])(?:Dr|Mr|Mrs|Ms|Prof|St|Inc|Ltd|Co|Corp|Jr|Sr|vs|No|etc|e\.g|i\.e|[A-Z])\.$/;
 const LINE_START = /^[ \t>]*(?:(?:[-*+]|\d+[.)]|[a-z]\))[ \t]+)?$/i;
 /** A link text that says nothing without its link. */
-const EMPTY_TITLE = new RegExp(
+export const EMPTY_TITLE = new RegExp(
   `^(?:${either("來源 来源 資料來源 资料来源 出處 出处 連結 链接 原文 sources? links? \\[?\\d{1,3}\\]?")})?$`,
   "i"
 );
@@ -220,9 +220,10 @@ export function detachLinks(
   const notes = new Set<string>();
   let inSources = false;
   const out = marked.map((line, index) => {
-    if (stays[index]) return line;
-    const heading = /^###[ \t]+(.+?)[ \t]*$/.exec(line);
+    // The heading counts also when the earlier note had the same one.
+    const heading = code[index] ? null : /^###[ \t]+(.+?)[ \t]*$/.exec(line);
     if (heading) inSources = sourceNames.has(heading[1].toLocaleLowerCase());
+    if (stays[index]) return line;
     const own = inSources && !heading ? sourcesLine(line, titles) : line;
     if (own === undefined) return undefined;
     const note = /^[ \t]*\[\^([^\]\s]+)\]:[ \t]*(.*)$/.exec(own);

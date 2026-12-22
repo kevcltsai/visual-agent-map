@@ -1,6 +1,7 @@
 import { sourcesHeadingKeys, type DetailTemplate } from "../../../ai/detail-templates";
 import { fencedLines } from "../../../ai/markdown-blocks";
 import { type ContentLanguage, translateNote } from "../../../i18n";
+import { EMPTY_TITLE } from "../../detach-links";
 import { webUrlKey, webUrlsIn } from "../../web-sources";
 import { insertAfterBlock } from "./carry-sources";
 
@@ -70,13 +71,19 @@ export function listSearchedPages(
   elsewhere: readonly string[] = []
 ): string {
   const have = new Set([...webUrlsIn(detail), ...elsewhere].map(webUrlKey));
-  const items: string[] = [];
+  // Two pages of one site may both be called "NHS": of the names a page was given, the longest says most.
+  const titles = new Map<string, { url: string; title: string }>();
   for (const page of pages) {
     const key = webUrlKey(page.url);
     if (have.has(key)) continue;
-    have.add(key);
-    items.push(`- [${page.title.trim() || new URL(page.url).host}](<${page.url}>)`);
+    const title = page.title.trim();
+    const known = titles.get(key) ?? { url: page.url, title: "" };
+    titles.set(key, {
+      url: known.url,
+      title: !EMPTY_TITLE.test(title) && title.length > known.title.length ? title : known.title
+    });
   }
+  const items = [...titles.values()].map(({ url, title }) => `- [${title || new URL(url).host}](<${url}>)`);
   if (!items.length) return detail;
   const lines = detail.split("\n");
   const code = fencedLines(lines);

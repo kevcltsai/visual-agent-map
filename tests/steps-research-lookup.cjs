@@ -179,6 +179,12 @@ test('淺研究 again: the pages of the earlier list never get lost or listed tw
     assert.equal(result.detail.split(SEARCHED).length, 2, result.detail);
     assert.ok(result.detail.includes(`- [New](<${OPENED}>)`));
   }
+  // The writer repeats its sources section: the names never pile up above the list, and the fuller name of a page wins.
+  const again = `### Core conclusions\n\n5 ([S](${SEARCHED})).\n\n### Sources\n\n- [Lead page of 2026](${SEARCHED})\n\n### Update log\n\n- First.`;
+  const once = (await writing(looked, again, { researchDepth: 'fast' })).result.detail;
+  const twice = (await writing(looked, again, { researchDepth: 'fast', detail: once })).result.detail;
+  assert.equal(twice, once);
+  assert.ok(once.includes(`### Sources\n\n#### Pages`) && once.includes(`- [Lead page of 2026](<${SEARCHED}>)`), once);
   // "top": the reply is only the new part and the note keeps its list, so only a page the note lacks is written.
   const same = await writing({ ...looked, searchedPages: [{ url: SEARCHED, title: 'Another title' }] }, 'New part.\n', { researchDepth: 'fast', detail: old, updateMode: 'top' });
   assert.ok(!same.result.detail.includes(SEARCHED), same.result.detail);

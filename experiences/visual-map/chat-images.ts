@@ -162,6 +162,7 @@ export class ChatImages {
         text: option.label,
         attr: { type: "button" }
       });
+      if (option.note) button.createSpan({ cls: "vam-map-chat-choice-note", text: option.note });
       button.disabled = choices.picked;
       buttons.push(button);
       button.addEventListener("click", () => {

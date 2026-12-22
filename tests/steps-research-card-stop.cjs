@@ -10,7 +10,7 @@ const tree = async (options = {}) => {
   notices.length = 0;
   return h;
 };
-const notFailed = () => { assert.match(last(), /0 failed/, notices.join('|')); assert.match(last(), /stopped by you 1/); assert.doesNotMatch(last(), /not reached/); };
+const notFailed = () => { assert.doesNotMatch(last(), /failed|失敗/, notices.join('|')); assert.match(last(), /stopped by you 1/); assert.doesNotMatch(last(), /not reached/); };
 
 test('全部研究 of a knowledge tree: the stopped card is told as stopped, the others are written', async () => {
   const h = await tree({ knowledge: true });
@@ -50,7 +50,21 @@ test('淺研究 of a tree and of one card: the stopped card is told as stopped',
   await until(() => one.write.hit.length === 1);
   one.host.topicRuns.stopTask(one.kids[0].path);
   await alone; await settled();
-  assert.match(last(), /stopped/); assert.match(last(), /0 failed/);
+  assert.match(last(), /stopped/); assert.doesNotMatch(last(), /failed/i);
+});
+
+test('several selected cards, one stopped by itself and then the rest: it is not counted again among the cards not done', async () => {
+  const h = await fast({ holds: ['ask'], children: 3 });
+  notices.length = 0;
+  const run = h.start();
+  await until(() => h.write.hit.length >= 4);
+  h.host.topicRuns.stopTask(h.kids[2].path);
+  await until(() => h.state().stoppedPaths.length === 1);
+  h.view.multiResearch.stopMultiResearch();
+  h.write.open(); await run; await settled();
+  assert.equal(h.state().status, 'stopped');
+  assert.ok(last().includes(`Cards not done: ${h.state().total - 1};`), last());
+  assert.match(last(), /You stopped 1/);
 });
 
 test('several selected cards: the stopped card is no failure, has no retry, and the notice names it', async () => {

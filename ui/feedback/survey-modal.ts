@@ -1,7 +1,7 @@
 import { Menu, type App } from "obsidian";
 import { t } from "../../i18n";
 import type { FeedbackMap } from "../../core/feedback/invitation";
-import { hasAnswers, surveyMessage, type SurveyAnswers } from "../../core/feedback/message";
+import { hasAnswers, surveyMessage, surveyPreview, type SurveyAnswers } from "../../core/feedback/message";
 import {
   FEEDBACK_QUESTIONS,
   MORE_TEXT_LIMIT,
@@ -205,7 +205,11 @@ export class FeedbackSurveyModal extends FeedbackWindow {
       cls: "vam-modal-intro"
     });
     if (answered) {
-      content.createEl("pre", { text: message.body, cls: "vam-feedback-preview" });
+      content.createEl("pre", {
+        text: surveyPreview(this.answers, this.options.version),
+        cls: "vam-feedback-preview"
+      });
+      this.exactText(content)(message);
       content.createEl("p", { text: t("ui.feedback_not_attached"), cls: "vam-feedback-note" });
       content.createEl("p", { text: words.where, cls: "vam-feedback-note" });
       if (!fits) content.createEl("p", { text: t("ui.feedback_too_long"), cls: "vam-feedback-long" });

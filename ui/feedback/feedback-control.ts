@@ -1,4 +1,5 @@
 import type { App } from "obsidian";
+import type { TranslationKey, UiLanguage } from "../../i18n";
 import { safeErrorText } from "../../core/feedback/error-text";
 import {
   canAskLater,
@@ -117,7 +118,7 @@ export class FeedbackControl {
   }
 
   /** The problem report; `about` is the failure it was opened from (the menu takes the latest one VAM logged). */
-  reportProblem(about?: { error: string; feature: string }): void {
+  reportProblem(about?: { error: string; feature: TranslationKey }): void {
     const raw = about?.error ?? this.ports.lastError();
     new ProblemReportModal(this.ports.app, {
       delivery: this.ports.delivery,
@@ -125,7 +126,7 @@ export class FeedbackControl {
       openLink: url => this.ports.openLink(url),
       context: {
         ...this.ports.reportContext(),
-        ...(raw ? { error: safeErrorText(raw) } : {}),
+        ...(raw ? { error: (locale: UiLanguage) => safeErrorText(raw, locale) } : {}),
         ...(about ? { feature: about.feature } : {})
       }
     }).open();

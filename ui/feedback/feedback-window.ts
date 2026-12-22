@@ -1,7 +1,7 @@
 import { Modal, Notice, type App } from "obsidian";
-import { t } from "../../i18n";
+import { getUiLanguage, t } from "../../i18n";
 import type { FeedbackDelivery } from "../../core/feedback/delivery";
-import type { FeedbackMessage } from "../../core/feedback/message";
+import { MAIL_LANGUAGE, type FeedbackMessage } from "../../core/feedback/message";
 
 /** What the feedback windows need from outside; tests replace the clipboard. */
 export interface FeedbackWindowPorts {
@@ -40,6 +40,15 @@ export abstract class FeedbackWindow extends Modal {
     return this.ports.delivery.words(this.kind);
   }
 
+  /** The mail word for word, when the window shows it in another language. Returns how to show a changed message. */
+  protected exactText(parent: HTMLElement): (message: FeedbackMessage) => void {
+    if (getUiLanguage() === MAIL_LANGUAGE) return () => undefined;
+    parent.createEl("p", { text: t("ui.feedback_mail_english"), cls: "vam-feedback-note" });
+    const details = parent.createEl("details", { cls: "vam-feedback-exact" });
+    details.createEl("summary", { text: t("ui.feedback_mail_exact") });
+    const text = details.createEl("pre", { cls: "vam-feedback-preview" });
+    return message => text.setText(message.body);
+  }
   protected async copy(text: string): Promise<boolean> {
     try {
       await this.ports.copy(text);

@@ -93,7 +93,7 @@ function harness(options = {}) {
     saveState: async state => { if (h.failSave) throw new Error('disk full'); h.saves++; h.state = plain(state); },
     maps: async () => { h.reads++; h.onRead?.(); return options.maps ?? LONG_USER; },
     busy: () => h.busy,
-    reportContext: () => ({ version: '0.40.0', obsidianVersion: '1.13.7', system: 'macOS', language: '繁體中文', aiTool: { name: 'Claude Code', found: false } }),
+    reportContext: () => ({ version: '0.40.0', obsidianVersion: '1.13.7', system: 'macOS', aiTool: { name: 'Claude Code', found: false } }),
     lastError: () => options.lastError,
     copy: async text => { if (h.failCopy) throw new Error('denied'); h.copied.push(text); },
     openLink: url => h.links.push(url), wait: async () => {}, now: () => h.now, log: line => h.logs.push(line)
@@ -173,6 +173,8 @@ test('an invitation that cannot be remembered is not shown', async () => {
   assert.match(h.logs.join(), /disk full/);
 });
 
+// The mail word for word: the last text block (the first one is in the interface language).
+const exact = modal => dom.findAll(modal.contentEl, el => el.hasClass?.('vam-feedback-preview')).at(-1).text;
 const SECRET = 'My-secret-plan';
 async function answered(options = {}) {
   const h = harness({ maps: [map(SECRET, 1), map(`${SECRET}-2`, 9), map(`${SECRET}-3`, 30)], ...options });
@@ -192,7 +194,7 @@ test('the first page names the latest map; what is sent never holds a map name, 
   for (const language of LANGUAGES) {
     const { h, modal } = await answered({ language });
     await press(modal, 'ui.feedback_review');
-    const shown = dom.find(modal.contentEl, el => el.hasClass?.('vam-feedback-preview')).text;
+    const shown = exact(modal);
     await press(modal, 'ui.feedback_mail_send');
     const link = new URL(h.links[0]);
     assert.equal(link.protocol, 'mailto:');
@@ -200,7 +202,7 @@ test('the first page names the latest map; what is sent never holds a map name, 
     assert.equal(link.searchParams.get('body').replace(/\r\n/g, '\n'), shown, `${language}: the mail is exactly the text on screen`);
     assert.equal(link.searchParams.get('subject'), shown.split('\n')[0]);
     for (const secret of [SECRET, 'Agent Workspace', 'Map.md', '/']) assert.ok(!decodeURIComponent(h.links[0]).includes(secret), `${language}: ${secret}`);
-    assert.match(shown, /detour.*\n.*related.*\n.*new_map,ai_chat/);
+    assert.match(shown, /detour\n.*related\n.*new map, ai chat/);
     // The user has done their part: VAM does not invite again.
     assert.equal(h.state.closed, true);
     assert.equal(modal.titleEl.text, t('ui.feedback_mail_done_title'));
@@ -210,27 +212,41 @@ test('the first page names the latest map; what is sent never holds a map name, 
   assert.ok(allText(top()).includes(SECRET));
 });
 
-test('every answer has a wording and a line in each language; the longest answers fall back to copying', async () => {
+test('every answer has a wording and a line in each language; even with every option ticked and the text field full of Chinese, the mail fits its link', async () => {
   for (const language of LANGUAGES) {
     setUiLanguage(language);
     const choices = {};
     for (const question of Object.values(FEEDBACK_QUESTIONS)) {
       for (const key of [question.text, question.label, ...question.options.map(option => option[1])]) assert.notEqual(t(key), key);
       assert.equal(new Set(question.options.map(([code]) => code)).size, question.options.length);
-      choices[question.id] = question.multi ? question.options.map(([code]) => code) : [question.options[0][0]];
+      choices[question.id] = question.multi ? question.options.map(([code]) => code) : [question.options.map(([code]) => code).sort((a, b) => b.length - a.length)[0]];
     }
-    const message = bundle.surveyMessage({ choices, willing: true, more: '字'.repeat(80) }, '0.40.0');
-    assert.equal(new bundle.MailDraftDelivery(() => {}).accepts(message), false, language);
+    const mail = new bundle.MailDraftDelivery(() => {});
+    for (const [without] of FEEDBACK_QUESTIONS.without.options) {
+      const message = bundle.surveyMessage({ choices: { ...choices, without: [without] }, willing: true, more: '字'.repeat(80) }, '0.40.10');
+      assert.equal(mail.accepts(message), true, `${language} ${without}: ${bundle.mailLink(message).length}`);
+    }
   }
 });
 
+test('the preview in the interface language and the mail say the same, line by line', () => {
+  setUiLanguage('zh-TW');
+  const answers = { choices: { purpose: ['detour'], problems: ['notes_lost', 'waiting'] }, willing: true, more: '謝謝' };
+  const seen = bundle.surveyPreview(answers, '0.40.0').split('\n');
+  const sent = bundle.surveyMessage(answers, '0.40.0').body.split('\n');
+  assert.equal(seen.length, sent.length);
+  assert.ok(seen.includes('碰過的問題：等太久、筆記被改掉或不見 (waiting, notes lost)'), seen.join('|'));
+  assert.ok(sent.includes('Problems met: waiting, notes lost'));
+  assert.ok(sent.includes('Anything else: 謝謝'));
+});
+
 test('too long for a mail link: no send button, the copy button takes its place and nothing is opened', async () => {
-  const { h, modal } = await answered();
-  for (const code of ['connect', 'accuracy', 'unclear', 'layout', 'notes_lost', 'allowance']) choose(modal, 'problems', code);
-  const more = dom.findAll(modal.contentEl, el => el.tag === 'textarea')[0];
-  more.value = '想'.repeat(80); more.input();
+  const links = [];
+  const mail = new bundle.MailDraftDelivery(url => links.push(url));
+  mail.accepts = () => false;
+  const { h, modal } = await answered({ delivery: mail });
   await press(modal, 'ui.feedback_review');
-  const shown = dom.find(modal.contentEl, el => el.hasClass?.('vam-feedback-preview')).text;
+  const shown = exact(modal);
   assert.equal(has(modal, 'ui.feedback_mail_send'), false);
   assert.ok(allText(modal).includes(t('ui.feedback_too_long')));
   h.failCopy = true;
@@ -240,7 +256,7 @@ test('too long for a mail link: no send button, the copy button takes its place 
   h.failCopy = false;
   await press(modal, 'ui.feedback_copy');
   assert.deepEqual(h.copied, [shown]);
-  assert.deepEqual(h.links, []);
+  assert.deepEqual(links, []);
   assert.ok(allText(modal).includes(t('ui.feedback_copied_0', 'visualagentmap@gmail.com')));
 });
 
@@ -313,34 +329,37 @@ test('an error in a report: VAM\'s own wording with the values taken out, never 
   for (const language of LANGUAGES) {
     setUiLanguage(language);
     for (const raw of raws) {
-      const safe = safeErrorText(raw);
+      const safe = safeErrorText(raw, language);
       for (const secret of [SECRET, 'kim', 'Vault', 'Fed rate', '這張卡片', 'SECRETPLAN']) assert.ok(!safe.includes(secret), `${language}: ${secret} in ${safe}`);
     }
-    assert.match(safeErrorText(raws[0]), /ENOENT/);
-    assert.ok(safeErrorText(raws[1]).includes(t('ui.feedback_report_error_unknown')));
-    assert.ok(safeErrorText(raws[3]).includes(t('error.plain_reason_quota')));
+    assert.match(safeErrorText(raws[0], language), /ENOENT/);
+    assert.ok(safeErrorText(raws[1], language).includes(t('ui.feedback_report_error_unknown')));
+    assert.ok(safeErrorText(raws[3], language).includes(t('error.plain_reason_quota')));
     // A message with a value in it is recognized and keeps its wording only.
-    const known = safeErrorText(`log：${t('log.exchange_log_save_failed_0', SECRET)}`);
+    const known = safeErrorText(`log：${t('log.exchange_log_save_failed_0', SECRET)}`, language);
     assert.equal(known, t('log.exchange_log_save_failed_0', '…'));
   }
 });
 
 test('the problem report shows each line as it is sent; an unticked one stays out', async () => {
   const h = harness({ lastError: `open /Users/kim/${SECRET}.md` });
-  h.control.reportProblem({ error: `EACCES: permission denied, open '/Users/kim/${SECRET}.md'`, feature: 'AI chat' });
+  h.control.reportProblem({ error: `EACCES: permission denied, open '/Users/kim/${SECRET}.md'`, feature: 'ui.feedback_report_feature_chat' });
   const modal = top();
   const rows = dom.findAll(modal.contentEl, el => el.hasClass?.('vam-feedback-check'));
   assert.equal(rows.length, 5);
   assert.ok(!allText(modal).includes(SECRET) && !allText(modal).includes('kim'));
   const what = dom.findAll(modal.contentEl, el => el.tag === 'textarea')[0];
   what.value = '一直轉圈'; what.input();
-  const texts = rows.map(row => dom.findAll(row, el => el.tag === 'span')[0].text);
+  const all = exact(modal).split('\n').slice(-5);
   const box = dom.findAll(rows[2], el => el.type === 'checkbox')[0];
   box.checked = false; box.change();
+  const shown = exact(modal);
   await press(modal, 'ui.feedback_mail_send');
   const body = new URL(h.links[0]).searchParams.get('body');
+  assert.equal(body.replace(/\r\n/g, '\n'), shown);
   assert.ok(body.includes('一直轉圈'));
-  texts.forEach((text, i) => assert.equal(body.includes(text), i !== 2, text));
+  assert.ok(!all.some(text => /[\u4e00-\u9fff]/.test(text)), 'the fixed lines of the mail are English');
+  all.forEach((text, i) => assert.equal(body.includes(text), i !== 2, text));
   assert.match(body, /EACCES/);
 });
 

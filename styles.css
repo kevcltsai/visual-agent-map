@@ -2716,3 +2716,5 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-feedback-modal button.vam-feedback-quiet { box-shadow: none; background: transparent; color: var(--text-muted); }
 .vam-feedback-modal button.vam-feedback-quiet:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
 .vam-feedback-modal .is-hidden { display: none; }
+.vam-feedback-exact { margin-bottom: 10px; font-size: var(--font-ui-small); }
+.vam-feedback-exact > summary { margin-bottom: 6px; color: var(--text-muted); cursor: pointer; }

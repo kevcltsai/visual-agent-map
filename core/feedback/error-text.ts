@@ -1,5 +1,5 @@
 import { en, type TranslationKey } from "../../i18n/en";
-import { t } from "../../i18n";
+import { t, translate, type UiLanguage } from "../../i18n";
 import { classifyProviderError } from "../../ai/provider-error";
 
 /** Keys whose texts are failures VAM words itself. */
@@ -42,30 +42,32 @@ function matches(message: string, pieces: readonly string[]): boolean {
 /**
  * An error message in a form that is safe to send. Errors can quote a note, a file path or an AI reply, so nothing is copied
  * out of `raw`: the result is VAM's own wording of the message it recognizes, every inserted value shown as "…", plus system
- * error codes from a fixed list. A message it does not recognize is described, not quoted.
+ * error codes from a fixed list. A message it does not recognize is described, not quoted. `raw` is in the interface language; the answer is in `locale`.
  */
-export function safeErrorText(raw: string): string {
-  let best = "";
+export function safeErrorText(raw: string, locale: UiLanguage): string {
+  let best: TranslationKey | null = null;
   let bestFixed = MIN_FIXED - 1;
   for (const key of Object.keys(en) as TranslationKey[]) {
     if (!FAILURE_KEY.test(key)) continue;
-    const template = t(key);
-    const pieces = template.split(/\{\d+\}/).filter(piece => piece.trim());
+    const pieces = t(key)
+      .split(/\{\d+\}/)
+      .filter(piece => piece.trim());
     const fixed = pieces.join("").length;
     if (fixed <= bestFixed || !matches(raw, pieces)) continue;
-    best = template.replace(/\{\d+\}/g, "…");
+    best = key;
     bestFixed = fixed;
   }
   const kind = classifyProviderError(raw);
   const reason =
     kind === "quota"
-      ? t("error.plain_reason_quota")
+      ? translate(locale, "error.plain_reason_quota")
       : kind === "auth"
-        ? t("error.plain_reason_auth")
+        ? translate(locale, "error.plain_reason_auth")
         : kind === "model-unavailable"
-          ? t("error.plain_reason_model")
+          ? translate(locale, "error.plain_reason_model")
           : "";
   const codes = [...new Set(raw.match(CODES) ?? [])].filter(code => /\d/.test(code) || SYSTEM_CODES.has(code));
-  const known = [best, reason].filter(Boolean).join(" ") || t("ui.feedback_report_error_unknown");
+  const wording = best ? translate(locale, best).replace(/\{\d+\}/g, "…") : "";
+  const known = [wording, reason].filter(Boolean).join(" ") || translate(locale, "ui.feedback_report_error_unknown");
   return codes.length ? `${known} (${codes.join(", ")})` : known;
 }

@@ -4203,7 +4203,7 @@ export class VisualAgentMapView extends ItemView {
       reportProblem: message =>
         this.plugin.feedback.reportProblem({
           error: message.technical ?? message.text,
-          feature: t("ui.feedback_report_feature_chat")
+          feature: "ui.feedback_report_feature_chat"
         }),
       resumeChain: message => this.chatChainRunner.resumeChatChain(message),
       rerunBatch: message => {

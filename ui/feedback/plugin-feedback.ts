@@ -1,5 +1,4 @@
 import { Platform, apiVersion } from "obsidian";
-import { getUiLanguage, supportedLanguageLabel } from "../../i18n";
 import { MailDraftDelivery } from "../../core/feedback/delivery";
 import type VisualAgentMapPlugin from "../../main";
 import { FeedbackControl } from "./feedback-control";
@@ -44,7 +43,6 @@ export function createFeedback(plugin: VisualAgentMapPlugin): FeedbackControl {
         version: plugin.manifest.version,
         obsidianVersion: apiVersion,
         system: systemName(),
-        language: supportedLanguageLabel(getUiLanguage()),
         aiTool: claude
           ? { name: "Claude Code", found: plugin.claudeDiagnostic().installed }
           : { name: "Codex", found: plugin.codexDiagnostic().installed }

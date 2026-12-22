@@ -4373,8 +4373,7 @@ export const en = {
   "ui.feedback_survey_tag": "[VAM survey]",
   "ui.feedback_survey_version_0": "survey version {0}",
   "ui.feedback_preview_title": "Check before sending",
-  "ui.feedback_preview_intro":
-    "This is everything that will be sent (the codes in brackets help the author sort the answers). Nothing leaves VAM unless you send it.",
+  "ui.feedback_preview_intro": "This is everything that will be sent. Nothing leaves VAM unless you send it.",
   "ui.feedback_preview_empty": "You have not answered anything yet. Go back and answer at least one question.",
   "ui.feedback_not_attached":
     "Not attached: your notes, card content, mind map names, file paths, folder names, AI chats.",
@@ -4394,6 +4393,9 @@ export const en = {
   "ui.feedback_mail_fallback_title": "No mail program opened?",
   "ui.feedback_mail_fallback_0":
     "Press “Copy the content”, paste it into the mail you normally use and send it to {0}.",
+  "ui.feedback_mail_english":
+    "In the mail, the fixed parts are written in short English; the content is the same. Your own words stay as you typed them.",
+  "ui.feedback_mail_exact": "Show the mail word for word",
   "ui.feedback_copied_title": "Copied, one step left",
   "ui.feedback_copied_0": "Paste it into the mail you normally use and send it to {0}. Nothing has been sent yet.",
   "ui.feedback_send_failed": "Could not open the mail program. Copy the content instead.",

@@ -16,7 +16,7 @@ export interface ReportOptions extends FeedbackWindowPorts {
   openLink(url: string): void;
 }
 
-/** The problem report: one text field and the facts VAM adds, each one shown exactly as it is sent and each one optional. */
+/** The problem report: one text field and the facts VAM adds, each one shown and each one optional. */
 export class ProblemReportModal extends FeedbackWindow {
   private what = "";
   private readonly facts: ReportFact[];
@@ -54,13 +54,14 @@ export class ProblemReportModal extends FeedbackWindow {
       const row = group.createEl("label", { cls: "vam-feedback-check" });
       const box = row.createEl("input", { type: "checkbox" });
       box.checked = true;
-      row.createSpan({ text: fact.text });
+      row.createSpan({ text: fact.shown });
       box.addEventListener("change", () => {
         if (box.checked) this.left.delete(fact.id);
         else this.left.add(fact.id);
         refresh();
       });
     }
+    const showExact = this.exactText(content);
     content.createEl("p", { text: t("ui.feedback_not_attached"), cls: "vam-feedback-note" });
     const words = this.words();
     content.createEl("p", { text: words.where, cls: "vam-feedback-note" });
@@ -70,7 +71,9 @@ export class ProblemReportModal extends FeedbackWindow {
     const copy = this.button(actions, t("ui.feedback_copy"), () => void this.copyAndFinish(this.message()));
     const send = this.button(actions, words.send, () => void this.sendAndFinish(this.message()), "mod-cta");
     const refresh = (): void => {
-      const fits = this.options.delivery.accepts(this.message());
+      const message = this.message();
+      showExact(message);
+      const fits = this.options.delivery.accepts(message);
       long.toggleClass("is-hidden", fits);
       send.toggleClass("is-hidden", !fits);
       copy.toggleClass("mod-cta", !fits);

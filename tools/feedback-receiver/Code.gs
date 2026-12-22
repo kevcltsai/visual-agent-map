@@ -97,6 +97,19 @@ function sendOnce(id, mail, issue, version) {
   }
 }
 
+/** Run this once in the editor after storing the key: Google asks for the permission, and the log says whether the key works. GitHub refuses an issue without a title (422), and only after checking the key, so nothing is opened. */
+function testGitHub() {
+  const key = PropertiesService.getScriptProperties().getProperty("GITHUB_KEY");
+  if (!key) return console.log("找不到 GITHUB_KEY");
+  const reply = UrlFetchApp.fetch("https://api.github.com/repos/" + REPOSITORY + "/issues", {
+    method: "post",
+    contentType: "application/json",
+    headers: { Authorization: "Bearer " + key.trim(), Accept: "application/vnd.github+json" },
+    payload: "{}",
+    muteHttpExceptions: true
+  });
+  console.log(reply.getResponseCode() === 422 ? "GitHub 正常" : "GitHub 回應 " + reply.getResponseCode());
+}
 /** Run one of these in the editor to stop or go on opening issues. Mails keep arriving either way. */
 function stopIssues() {
   PropertiesService.getScriptProperties().setProperty("issues", "off");
@@ -122,7 +135,7 @@ function issueNote(id, issue, version, store, today) {
     const response = UrlFetchApp.fetch("https://api.github.com/repos/" + REPOSITORY + "/issues", {
       method: "post",
       contentType: "application/json",
-      headers: { Authorization: "Bearer " + key, Accept: "application/vnd.github+json" },
+      headers: { Authorization: "Bearer " + key.trim(), Accept: "application/vnd.github+json" },
       payload: JSON.stringify(publicIssue(text, issue.error, version)),
       muteHttpExceptions: true
     });
@@ -132,7 +145,7 @@ function issueNote(id, issue, version, store, today) {
     return "GitHub issue：" + url;
   } catch (error) {
     console.error(String(error));
-    return "沒有開成 GitHub issue：連不上 GitHub。";
+    return "沒有開成 GitHub issue：連不上 GitHub（" + kindOf(error) + "）。";
   }
 }
 

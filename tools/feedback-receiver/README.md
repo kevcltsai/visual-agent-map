@@ -22,6 +22,7 @@ Off until a key is stored. Survey answers are never public.
 1. On GitHub: Settings > Developer settings > Fine-grained tokens > Generate new token. Repository access: only
    `visual-agent-map`. Permissions: **Issues: Read and write**, nothing else.
 2. In the script: Project Settings > Script properties > add `GITHUB_KEY` with that token. It stays in Google; never put it in the plugin.
+3. Choose `testGitHub` in the toolbar, press Run and allow what Google asks. The log must say 「GitHub 正常」. It opens no issue.
 
 The issue holds what the user wrote, the VAM version and the kind of error. Email addresses, links, file names and paths,
 keys and long numbers in the text are replaced first. The user's address and the ZIP are only in the mail, which also

@@ -39,6 +39,8 @@ export interface StageCell {
   /** Cards needing a person's look in this stage (orange lights). */
   warn: number;
   total: number;
+  /** Every card is through this stage, its whole-book job (plan: the chief editor's read, proof: the whole-book proofread) is still to come or in work: a full count would read as finished. */
+  bookLeft?: true;
 }
 /** What the explanation line says now; the surface puts it in words. */
 export type SayCode =
@@ -54,6 +56,9 @@ export type SayCode =
   | "done_review"
   /** The run is over but a must-fix problem is still open: never "finished" (the bar sets it from its must-fix count). */
   | "unfinished"
+  /** A finished book that is at work again: a round of "fix again" (`round`), or anything else (a chapter written again, its proofread). */
+  | "fixing"
+  | "updating"
   | "stopped";
 export interface BookSay {
   code: SayCode;
@@ -61,8 +66,10 @@ export interface BookSay {
   act: boolean;
   /** The whole-book job in work, for its live clock. */
   job?: { key: "global" | "chief" | "bookProof"; startedAt: number };
-  /** `unfinished` only: the must-fix problems still open. */
+  /** `unfinished` and `fixing`: the must-fix problems still open. */
   open?: number;
+  /** `fixing` only: slots finished and slots to work on. */
+  round?: { done: number; total: number };
 }
 export interface BookProgressModel {
   cards: CardLights[];
@@ -187,6 +194,7 @@ export function bookProgress(input: BookProgressInput): BookProgressModel {
         : planList.warn
           ? "warn"
           : "off";
+  if (phase === "planning" && !inTrial && total && planList.done === total && !jobs.chief.lit) planList.bookLeft = true;
   const trialCards = cards.filter(card => trial.includes(card.nodeId));
   const trialCell = cell("trial", "off", trialCards, "proof");
   trialCell.running = trialCards.filter(
@@ -223,6 +231,8 @@ export function bookProgress(input: BookProgressInput): BookProgressModel {
             : phase === "writing" && input.active
               ? "run"
               : "off";
+    const bookDue = phase !== "gate2" && phase !== "done" && !jobs.bookProof.lit;
+    if (key === "proof" && c.total && c.done === c.total && (jobRun || bookDue)) c.bookLeft = true;
     return c;
   };
   const stages: StageCell[] = [

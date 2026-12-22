@@ -748,7 +748,9 @@ export function settleNote(input: {
   const pointed = pointToConfirmed(cut, settled);
   const summary = settleSummary(input.summary, settled, language);
   // The mark is the program's own text, no sentence of the note.
-  const read = [summary, pointed].map(text => text.split(translateNote(language, "note.sentence_source_unread")).join(""));
+  const read = [summary, pointed].map(text =>
+    text.split(translateNote(language, "note.sentence_source_unread")).join("")
+  );
   const open = [
     ...new Set([
       ...openAfter(settled, read, pageOf),

@@ -6,7 +6,6 @@ import { actionStatus, modalActions } from "../../ui/modals/action-bar";
 import { titleProblemText } from "../../ui/modals/title-check";
 import { sanitizeGeneratedTitle, sanitizeModelTitle } from "../../core/title-safety";
 import { bodyStateRaw, readBodyRecord, stampDetail, stampRaw } from "../../core/book-pipeline/body-integrity";
-import type { Status } from "../../core/repository-note-types";
 import type { TopicColor, TopicStyle } from "../../topic-colors";
 import type { TopicMarker } from "../../topic-markers";
 

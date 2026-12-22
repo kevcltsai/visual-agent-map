@@ -25,6 +25,7 @@ import {
   type MapChatPlan,
   type MapChatPlanReason
 } from "../../core/map-chat-plan";
+import { applyUserQuickResearch } from "../../core/quick-research";
 import type { RecordTurnStatus } from "../../core/map-chat-records";
 import type { MapChatRequest, MapChatResult, MapChatService } from "../../core/map-chat-service";
 import { mapChatStep, type MapChatAction } from "../../core/steps/map-chat/step";
@@ -1026,7 +1027,7 @@ export class MapChatConversation {
                 ? { ...outcome, reply: t("ui.map_chat_reply_format_rejected") }
                 : {
                     ...outcome,
-                    actions: keepPastedVideoUrls(images.actions, userWords)
+                    actions: keepPastedVideoUrls(applyUserQuickResearch(images.actions, fullMessage), userWords)
                   };
             if (eachOffer) {
               result.actions = [

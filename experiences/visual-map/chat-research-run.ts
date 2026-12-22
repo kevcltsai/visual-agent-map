@@ -8,6 +8,8 @@ import { isPlaceholder, type Note } from "../../repository";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import { clip } from "../../core/clip";
 import { errorNotice } from "./note-style-picker";
+import { aiModeOptions, briefOptions } from "./ai-mode";
+import type { PlanNode } from "./subtree-plan";
 import { MapChatPanel, type MapChatLine, type MapChatHost, type MapChatMessage } from "./map-chat";
 import { type MapChatAction } from "../../core/steps/map-chat/step";
 import { type ChatResearchOutcome, type ChatRoundWork, type ChatWorkTopic } from "./map-chat-chain-run";
@@ -450,8 +452,22 @@ export class ChatResearchRun {
     await this.runAgain(chat, message, batch, pending, {
       ...batch.request,
       // The cards left over do what the whole batch did, also when only one is left.
-      ...(total >= 2 ? { rewrite: true } : {})
+      ...(total >= 2 && batch.request.researchDepth !== "fast" ? { rewrite: true } : {})
     });
+  }
+  /** The options of 快速研究, the same as when it is started on a card; nothing for a full research. */
+  private quickOptions(request: ChatBatchRequest): Pick<ResearchRequestWithReferences, "settled" | "rewrite"> {
+    if (request.researchDepth !== "fast") return {};
+    const { webResearch, mapChatFindImages } = this.plugin.settings;
+    return {
+      settled: briefOptions(aiModeOptions(mapChatFindImages, false, "fast", webResearch !== false, true)),
+      // A card that holds the user's own text keeps it, unless they asked for a rewrite.
+      rewrite: request.rewrite === true
+    };
+  }
+  /** 快速研究 makes no research plan: each card gets its place in the tree instead, as on the card menu. */
+  private quickPlan(request: ChatBatchRequest): { outline?: PlanNode[] } {
+    return request.researchDepth === "fast" ? { outline: this.cardContext.subtreePlanNodes() } : {};
   }
   /** Researches some cards of a batch the chat already told about, with `request`. */
   private async runAgain(
@@ -474,6 +490,7 @@ export class ChatResearchRun {
       await this.host.startMultiResearch(
         {
           ...request,
+          ...this.quickOptions(request),
           imagesRequired: request.imageSearch,
           ...(sourceGroups.length ? { referenceGroups: sourceGroups } : {})
         },
@@ -496,7 +513,7 @@ export class ChatResearchRun {
         watch.onTopic,
         undefined,
         undefined,
-        { userWords: this.chatUserWords() }
+        { userWords: this.chatUserWords(), ...this.quickPlan(request) }
       );
     } catch (error) {
       errorNotice(error);
@@ -552,6 +569,7 @@ export class ChatResearchRun {
     const { model: batchModel, reasoning: batchReasoning } = this.runAvailability.chatChoice();
     const request: ChatBatchRequest = {
       ...chatResearchRequest(action, () => this.runAvailability.modeOptions()),
+      ...(action.quick ? { researchDepth: "fast" as const } : {}),
       ...(retryModel ? { model: retryModel } : {}),
       batchModel,
       batchReasoning
@@ -590,6 +608,7 @@ export class ChatResearchRun {
         this.host.startMultiResearch(
           {
             ...request,
+            ...this.quickOptions(request),
             // The chat sets imageSearch only when the user asked for images: they are required.
             imagesRequired: request.imageSearch,
             ...(referenceGroups.length ? { referenceGroups } : {})
@@ -613,7 +632,10 @@ export class ChatResearchRun {
             : undefined,
           undefined,
           undefined,
-          { userWords: [...(continuation ? [] : [message]), ...this.chatUserWords()].filter(Boolean) }
+          {
+            userWords: [...(continuation ? [] : [message]), ...this.chatUserWords()].filter(Boolean),
+            ...this.quickPlan(request)
+          }
         )
       ).catch(error => {
         errorNotice(error);

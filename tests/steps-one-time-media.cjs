@@ -31,3 +31,15 @@ test('map chat: 「A 要找圖，B 這次不要找圖」 keeps the pictures of t
   assert.deepEqual(plain(of('研究 A 和 B，A 加上示意照片，B 這次不要找圖', research('a', { images: true }), research('b', { images: false }))), [[[true, false], [false, true]], true]);
   assert.deepEqual(plain(of('研究 A 和 B，這次不要找圖', research('a', { images: true }), research('b', { images: true }))), [[[false, true], [false, true]], false]);
 });
+
+test('map chat: a request that names the quick research gets the quick one; asking about it, turning it down or naming the full one does not', () => {
+  const { applyUserQuickResearch } = load('core/quick-research.ts');
+  const research = { kind: 'run_map_action', action: 'research_standard', nodeIds: ['a'], title: '', direction: 'costs', mode: '' };
+  const depth = words => (applyUserQuickResearch([research], words)[0].quick === true ? 'fast' : 'normal');
+  for (const words of ['快速研究：上網查清楚一週進台北一次要花多少錢', '幫我快速研究這張卡', '快速研究这三张', 'Quick research: what does it cost?', 'quickly research these'])
+    assert.equal(depth(words), 'fast', words);
+  for (const words of ['研究這張卡', '不要快速研究，查仔細一點', '這次不用快速研究', '不要用快速研究', '別只做快速研究，做完整研究', '快速研究和完整研究都做', 'no quick research', "don't do a quick research", 'research it quickly but well'])
+    assert.equal(depth(words), 'normal', words);
+  const other = { kind: 'run_map_action', action: 'expand', nodeIds: ['a'], title: '', direction: '' };
+  assert.equal('quick' in applyUserQuickResearch([other], '快速研究')[0], false);
+});

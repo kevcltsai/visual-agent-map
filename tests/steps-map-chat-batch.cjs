@@ -252,8 +252,8 @@ async function rig(options = {}) {
     readMapSourceGroups: async () => [],
     render() {}
   });
-  instance.multiResearch.startMultiResearch = async (request, _retry, web, outcome, _signal, onTopic) => {
-    starts.push({ web, request: plain(request), selected: [...instance.selection.state.multiSelected], onTopic, outcome });
+  instance.multiResearch.startMultiResearch = async (request, _retry, web, outcome, _signal, onTopic, _ids, _key, planned) => {
+    starts.push({ plan: plain(planned ?? {}), web, request: plain(request), selected: [...instance.selection.state.multiSelected], onTopic, outcome });
   };
   Object.assign(instance.chatTurn, { chatConversation: 1, chatResearched: new Map(), chatTurnReferences: [] });
   globalThis.__notices = notices;
@@ -386,6 +386,29 @@ test('chat research: images the user asked for start the batch with imagesRequir
   const other = await chatRig();
   await other.run();
   assert.equal(other.starts[0].request.imagesRequired, false);
+});
+test('chat research: the quick research the user named runs as it does from the card menu, in a rerun too; a full one is as before', async () => {
+  const quick = await chatRig();
+  quick.instance.cardContext.subtreePlanNodes = () => [{ id: 'n1' }];
+  quick.instance.plugin.repo = { readNote: async () => ({ title: 'T', summary: 'S.', status: 'completed', detail: '' }) };
+  assert.equal((await quick.instance.chatActions.runChatSelection({ kind: 'run_map_action', action: 'research_standard', nodeIds: ['n1', 'n2'], direction: 'costs', quick: true })).status, 'done');
+  const check = ({ request, plan }) => {
+    assert.equal(request.settled.researchDepth, 'fast');
+    assert.equal(request.settled.switches.briefCharts, true);
+    assert.equal(request.rewrite, false, 'the user\'s own text stays');
+    assert.equal(request.requirements, 'costs');
+    assert.deepEqual(plan.outline, [{ id: 'n1' }], 'no research plan is made');
+  };
+  check(quick.starts[0]);
+  const { batch } = quick.chat.messages[0];
+  assert.equal('settled' in batch.request, false, 'the record keeps the level only');
+  quick.starts[0].outcome({ kind: 'settled', succeeded: 1, failed: 1, stopped: 0, topics: [done(1), { ...done(2), status: 'failed' }] });
+  await quick.instance.chatResearch.rerunChatBatch({ batch });
+  check(quick.starts[1]);
+  const full = await chatRig();
+  await full.run();
+  assert.equal('settled' in full.starts[0].request, false);
+  assert.equal('outline' in full.starts[0].plan, false);
 });
 test('chat research: a rerun keeps the batch model, its level and the required images even after the menu changed', async () => {
   const { instance, starts } = await rig();

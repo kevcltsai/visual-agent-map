@@ -25,6 +25,7 @@ import {
   type MapChatPlan,
   type MapChatPlanReason
 } from "../../core/map-chat-plan";
+import { applyUserQuickResearch, asksQuickResearch } from "../../core/quick-research";
 import type { RecordTurnStatus } from "../../core/map-chat-records";
 import type { MapChatRequest, MapChatResult, MapChatService } from "../../core/map-chat-service";
 import { mapChatStep, type MapChatAction } from "../../core/steps/map-chat/step";
@@ -1029,7 +1030,7 @@ export class MapChatConversation {
                 ? { ...outcome, reply: t("ui.map_chat_reply_format_rejected") }
                 : {
                     ...outcome,
-                    actions: keepPastedVideoUrls(images.actions, userWords)
+                    actions: keepPastedVideoUrls(applyUserQuickResearch(images.actions, fullMessage), userWords)
                   };
             if (eachOffer) {
               result.actions = [
@@ -1059,6 +1060,9 @@ export class MapChatConversation {
               if (!kept.length) result.remaining = "";
               result.actions = kept;
             }
+            // A research that waits for a button keeps the depth the user named.
+            const asQuick = (text: string): string =>
+              asksQuickResearch(fullMessage) ? t("ui.map_chat_quick_request_0", text) : text;
             // Building a tree does not start its research: the last reply of the request offers it as a button instead.
             const tree = holdNewTreeResearch(result.actions, run.builtTree, run.createdIds);
             run.builtTree = tree.tree;
@@ -1068,10 +1072,10 @@ export class MapChatConversation {
               if (!tree.actions.length) result.remaining = "";
             }
             if (run.heldResearch && !result.remaining) {
-              const label = t("ui.map_chat_research_tree_label");
+              const label = asQuick(t("ui.map_chat_research_tree_label"));
               result.reply = `${result.reply.trimEnd()}\n\n${t("ui.map_chat_research_tree_held_0", label)}`;
               result.upgrades = [
-                { label, message: t("ui.map_chat_research_tree_message") },
+                { label, message: asQuick(t("ui.map_chat_research_tree_message")) },
                 ...(result.upgrades ?? [])
               ].slice(0, 3);
             }
@@ -1087,14 +1091,16 @@ export class MapChatConversation {
               )
             );
             if (asked.held) {
-              const label = t("ui.map_chat_research_ask_label");
+              const label = asQuick(t("ui.map_chat_research_ask_label"));
               const titles = asked.held.map(id => {
                 const made = result.actions.find(a => a.kind === "add_child" && a.ref && id === `new:${a.ref}`);
                 return made?.kind === "add_child" ? made.title : this.ports.chain().titleOf(id);
               });
-              const message = titles.length
-                ? t("ui.map_chat_research_ask_message_0", titles.map(title => `「${title}」`).join(""))
-                : t("ui.map_chat_research_ask_selected");
+              const message = asQuick(
+                titles.length
+                  ? t("ui.map_chat_research_ask_message_0", titles.map(title => `「${title}」`).join(""))
+                  : t("ui.map_chat_research_ask_selected")
+              );
               result.upgrades = [
                 {
                   label,

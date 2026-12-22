@@ -427,7 +427,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     }));
   }
   private canRetry(message: MapChatMessage, asked: MapChatMessage | undefined): boolean {
-    return this.taskDetail.canRetry(message, asked);
+    return this.taskDetail.canRetry(message, asked, this.messages);
   }
   private contextChipsPart?: ChatChips;
   private get contextChips(): ChatChips {

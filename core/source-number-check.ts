@@ -87,6 +87,11 @@ export function spelled(text: string): string {
   return (
     text
       .normalize("NFKC")
+      // 148.7十億 (how a writer puts a page's 148.7 billion) is 1487億.
+      .replace(
+        /(?<![\d.,])(\d[\d,]*(?:\.\d+)?)\s*十\s*([億亿萬万])/g,
+        (_all, n: string, unit: string) => `${Number((Number(n.replace(/,/g, "")) * 10).toPrecision(12))}${unit}`
+      )
       // 一五0 (a page's 一五０) is 150: a run of digits written partly in Chinese, with a zero or an ASCII digit, is read place by place.
       .replace(/[零〇一二三四五六七八九0-9]{2,}/g, run =>
         /[零〇一二三四五六七八九]/.test(run) && /[零〇0-9]/.test(run) && !/^\d+$/.test(run)

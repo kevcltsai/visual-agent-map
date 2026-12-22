@@ -94,3 +94,14 @@ test('an input that is a range ("10–15%") counts as its two numbers', () => {
   ], of);
   assert.equal(v[2].ok, true);
 });
+
+// Both statements were cut from a right note in the live check of 2026-12-22 (coffee market).
+test('148.7十億 is a page\'s 148.7 billion, and an estimate may name 26.95 for a page\'s 26.95 million', () => {
+  const C = 'https://c.example.tw/coffee';
+  const page = 'The market is USD 148.7 billion in 2026. World consumption is 179.3 million bags, the US 26.95 million bags.';
+  const v = checkClaims(
+    [src('148.7十億美元', C), src('179.3百萬袋', C), src('26.95百萬袋', C), est('約占全球15%', ['26.95', '179.3']), src('184.7十億美元', C), est('9%', ['27.95', '179.3'])],
+    () => page
+  );
+  assert.deepEqual(v.map(x => x.ok), [true, true, true, true, false, false]);
+});

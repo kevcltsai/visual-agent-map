@@ -3952,5 +3952,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.trust_done_0_1": "完整研究做完：{0} 張到「高」，{1} 張沒有。",
   "ui.trust_done_why": "看原因和下一步",
   "ui.trust_run_all_0": "可信度：{0} 張都到「高」。",
-  "ui.trust_run_0_1": "可信度：{0} 張到「高」，{1} 張沒有。"
+  "ui.trust_run_0_1": "可信度：{0} 張到「高」，{1} 張沒有。",
+  "ui.trust_on_map_0_1": "{0}：{1}"
 };

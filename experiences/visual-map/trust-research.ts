@@ -101,6 +101,8 @@ export interface TrustShortfall {
   gap: TrustGap;
 }
 
+const onMap = (name: string, title: string): string => (name ? t("ui.trust_on_map_0_1", name, title) : title);
+
 /** Which cards to research: a list to pick from, about how many tokens it takes, and the start. */
 export class TrustResearchModal extends Modal {
   private readonly picked: Set<string>;
@@ -111,7 +113,9 @@ export class TrustResearchModal extends Modal {
     picked: Iterable<string>,
     private readonly web: boolean,
     private readonly start: (ids: string[]) => void,
-    private readonly openSettings: () => void
+    private readonly openSettings: () => void,
+    /** The map the cards are on, named when it is not the one on the screen. */
+    private readonly mapName = ""
   ) {
     super(app);
     const known = new Set(cards.map(card => card.id));
@@ -119,7 +123,7 @@ export class TrustResearchModal extends Modal {
   }
   onOpen(): void {
     const { contentEl } = this;
-    this.titleEl.setText(t("ui.research_all_notes"));
+    this.titleEl.setText(onMap(this.mapName, t("ui.research_all_notes")));
     this.modalEl.addClass("vam-trust-modal");
     if (!this.cards.length) {
       contentEl.createEl("p", { cls: "vam-modal-intro", text: t("ui.trust_pick_none") });
@@ -210,13 +214,15 @@ export class TrustShortfallModal extends Modal {
     app: App,
     private readonly cards: readonly TrustShortfall[],
     /** Undefined: another map is open now, so the window says where to go instead of offering a run it cannot start. */
-    private readonly again: ((ids: string[]) => void) | undefined
+    private readonly again: ((ids: string[]) => void) | undefined,
+    /** The map the cards are on, named when it is not the one on the screen. */
+    private readonly mapName = ""
   ) {
     super(app);
   }
   onOpen(): void {
     const { contentEl } = this;
-    this.titleEl.setText(t("ui.trust_left_title_0", this.cards.length));
+    this.titleEl.setText(onMap(this.mapName, t("ui.trust_left_title_0", this.cards.length)));
     this.modalEl.addClass("vam-trust-modal");
     const list = contentEl.createDiv("vam-trust-left");
     for (const card of this.cards) {
@@ -286,13 +292,20 @@ export class TrustResearch {
       })
     );
   }
-  private openShortfall(): void {
+  /** This map is the only one on the screen: its windows need no name. */
+  private alone(): boolean {
+    const shown = this.plugin.views().filter(view => view.containerEl.isShown());
+    return shown.length > 0 && shown.every(view => view.mapPath === this.host.session().path);
+  }
+  private openShortfall(mapName = ""): void {
     const left = this.leftNow();
     if (left.length)
-      this.host.uiParts().openMapModal(new TrustShortfallModal(this.plugin.app, left, ids => this.openPicker(ids)));
+      this.host
+        .uiParts()
+        .openMapModal(new TrustShortfallModal(this.plugin.app, left, ids => this.openPicker(ids, mapName), mapName));
   }
   /** `picked`: the cards ticked at first; else the ones selected on the map. None selected: none ticked, so no run is large by accident. */
-  openPicker(picked?: readonly string[]): void {
+  openPicker(picked?: readonly string[], mapName = ""): void {
     const { map, notes } = this.host.session();
     if (!map || this.host.noteLoading().notesLoading() || this.plugin.bookAiBlocked?.()) return;
     const runs = this.host.runAvailability();
@@ -313,7 +326,8 @@ export class TrustResearch {
         picked ?? (multiSelected.size ? multiSelected : selected ? [selected] : []),
         this.plugin.settings.webResearch !== false,
         ids => void this.run(ids),
-        () => this.plugin.openSettingsTab()
+        () => this.plugin.openSettingsTab(),
+        mapName
       )
     );
   }
@@ -375,6 +389,8 @@ export class TrustResearch {
       if (lead || all) new Notice([lead, all].filter(Boolean).join(" "));
       return;
     }
+    const { map, path: open } = this.host.session();
+    const mapName = (open === path && map?.title) || path.split("/").pop()!.replace(/\.md$/, "");
     // It stays until the user closes it: tokens were spent and the colour alone does not say why it did not change.
     const notice = new Notice(
       [lead, t(lead ? "ui.trust_run_0_1" : "ui.trust_done_0_1", high, left.length)].filter(Boolean).join(" "),
@@ -388,8 +404,8 @@ export class TrustResearch {
     button?.addEventListener("click", () => {
       notice.hide?.();
       // The notice outlives the tab: a closed one, or one that shows another map now, cannot start a run on these cards.
-      if (!this.host.closed() && this.host.session().path === path) this.openShortfall();
-      else new TrustShortfallModal(this.plugin.app, left, undefined).open();
+      if (!this.host.closed() && this.host.session().path === path) this.openShortfall(this.alone() ? "" : mapName);
+      else new TrustShortfallModal(this.plugin.app, left, undefined, mapName).open();
     });
   }
 }

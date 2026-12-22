@@ -123,21 +123,23 @@ test('why a card is not High, from what the run itself recorded', () => {
   assert.equal(M.trustGap({ status: 'succeeded' }, false), 'offline', 'nothing was looked up at all');
 });
 
-function harness({ topics, saved, selected = null, tab = { closed: false } }) {
+function harness({ topics, saved, selected = null, tab = { closed: false }, shown = [true] }) {
+  const session = { map: { title: 'Investing', nodes: [node('a'), node('b')] }, path: 'Map.md' };
   notices.length = 0;
   const opened = [];
   const calls = [];
-  const nodes = [node('a'), node('b')];
   const notes = new Map([['a', aiCard('A')], ['b', aiCard('B')]]);
+  session.notes = notes;
   const plugin = {
     app: {},
     settings: { webResearch: true },
     repo: { readNote: async path => saved[path] },
     expansionCoordinator: { isRunning: () => false },
-    openSettingsTab: () => {}
+    openSettingsTab: () => {},
+    views: () => shown.map(own => ({ mapPath: own ? 'Map.md' : 'Other.md', containerEl: { isShown: () => true } }))
   };
   const host = {
-    session: () => ({ map: { nodes }, notes, path: 'Map.md' }),
+    session: () => session,
     selection: () => ({ state: { selected, multiSelected: new Set() } }),
     plugin: () => plugin,
     runAvailability: () => ({ bookLock: () => ({ ai: false }), multiResearchKey: () => 'k', aiLockReason: () => null }),
@@ -246,4 +248,17 @@ test('the notice outlives its tab: with the tab closed it still explains, and of
   tab.closed = true;
   press.click();
   assert.equal(h.opened.length, 1, 'nothing is opened from the closed tab');
+});
+
+test('the window names the map its cards are on when another map is on the screen, and so does the list to pick from', async () => {
+  const run = async options => {
+    const h = harness({ topics: [], saved: { 'b.md': researched('B') }, ...options });
+    await h.trust.reportRun('Map.md', [{ id: 'b', title: 'B', status: 'succeeded' }], new Map([['b', 'b.md']]));
+    btns(notices[0].messageEl)[0].click();
+    btns(h.opened[0].modalEl).at(-1).click();
+    return h.opened.map(modal => text(modal.titleEl));
+  };
+  assert.deepEqual(await run({}), ['1 did not reach High', 'Full research'], 'its own map: no name');
+  for (const shown of [[false], [true, false]])
+    assert.deepEqual(await run({ shown }), ['Investing: 1 did not reach High', 'Investing: Full research'], JSON.stringify(shown));
 });

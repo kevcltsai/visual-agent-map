@@ -4235,7 +4235,8 @@ export const en = {
   "ui.trust_done_0_1": "Full research done: {0} now High, {1} not.",
   "ui.trust_done_why": "Why, and what next",
   "ui.trust_run_all_0": "Trust: all {0} cards reached High.",
-  "ui.trust_run_0_1": "Trust: {0} reached High, {1} did not."
+  "ui.trust_run_0_1": "Trust: {0} reached High, {1} did not.",
+  "ui.trust_on_map_0_1": "{0}: {1}"
 } as const;
 
 export type TranslationKey = keyof typeof en;

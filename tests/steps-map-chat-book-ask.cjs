@@ -387,12 +387,14 @@ test('06: the chat send runs the same AI check, the setup card is general and st
 });
 
 test('07: check again: nothing found keeps the card open; only Claude Code found and no model chosen switches to Sonnet; a chosen model is kept', async () => {
-  const { recheckAiTools } = load('experiences/visual-map/book-ai-gate.ts', { obsidian: { ...S.obsidian, Modal: class {}, Notice: class {} } });
+  const notices = [];
+  const { recheckAiTools } = load('experiences/visual-map/book-ai-gate.ts', { obsidian: { ...S.obsidian, Modal: class {}, Notice: class { constructor(text) { notices.push(text); } } } });
   const rig = ({ codex, claude, settings }) => {
     const refreshed = [], saved = [];
     const plugin = {
       settings: { cliModel: 'gpt-5.6-luna', ...settings }, currentModelListeners: new Set(),
       codexDiagnostic: () => ({ executable: 'codex', installed: codex }), claudeDiagnostic: () => ({ executable: 'claude', installed: claude }),
+      currentModelChoice: () => ({ model: plugin.settings.cliModel }),
       refreshModelDiscovery: async provider => { refreshed.push(provider); },
       saveSettings: async () => { saved.push(plugin.settings.cliModel); }, rereadAllViews() {}
     };
@@ -401,11 +403,12 @@ test('07: check again: nothing found keeps the card open; only Claude Code found
   let r = rig({ codex: false, claude: false });
   assert.equal(await recheckAiTools(r.plugin), false);
   assert.deepEqual(r.refreshed.sort(), ['claude', 'codex']);
-  assert.deepEqual(r.saved, []);
+  assert.deepEqual([r.saved, notices], [[], []], 'nothing found: no "found" notice');
   r = rig({ codex: false, claude: true });
   assert.equal(await recheckAiTools(r.plugin), true);
   assert.equal(r.plugin.settings.cliModel, 'claude:sonnet');
   assert.notEqual(r.plugin.settings.cliModelChosen, true, 'the switch is not a choice');
+  assert.equal(notices.at(-1), t('ui.ai_found_claude_code_send_to_start'));
   r = rig({ codex: false, claude: true, settings: { cliModel: 'claude:opus', cliModelChosen: true } });
   assert.equal(await recheckAiTools(r.plugin), true);
   assert.equal(r.plugin.settings.cliModel, 'claude:opus', 'the owner\'s own choice is never overwritten');
@@ -413,4 +416,13 @@ test('07: check again: nothing found keeps the card open; only Claude Code found
   r = rig({ codex: true, claude: false });
   assert.equal(await recheckAiTools(r.plugin), true);
   assert.equal(r.plugin.settings.cliModel, 'gpt-5.6-luna');
+  assert.equal(notices.at(-1), t('ui.ai_found_codex_send_to_start'));
+});
+
+test('08: the setup card has no path lines, one hint to the settings path, a terminal step for each tool', () => {
+  const modal = read('ui/settings-tab.ts').match(/class BookAiSetupModal[\s\S]*?\n}\n/)[0];
+  assert.doesNotMatch(modal, /path_currently_checked/);
+  assert.match(modal, /ui\.ai_setup_already_installed_hint/);
+  assert.match(modal, /run_codex_in_terminal/);
+  assert.match(modal, /run_claude_in_terminal/);
 });

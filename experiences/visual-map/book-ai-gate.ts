@@ -1,3 +1,5 @@
+import { Notice } from "obsidian";
+import { t } from "../../i18n";
 import { modelChosenExplicitly, useClaudeSonnet } from "./model-choices";
 import { checkBookAi } from "../../core/book-ai-tools";
 import type VisualAgentMapPlugin from "../../main";
@@ -15,11 +17,7 @@ export function bookAiBlocked(plugin: VisualAgentMapPlugin): boolean {
     modelChosen: modelChosenExplicitly(plugin.settings)
   });
   if (check === "none") {
-    new BookAiSetupModal(
-      plugin.app,
-      { codex: plugin.codexDiagnostic().executable, claude: plugin.claudeDiagnostic().executable },
-      () => recheckAiTools(plugin)
-    ).open();
+    new BookAiSetupModal(plugin.app, () => recheckAiTools(plugin)).open();
     return true;
   }
   if (check === "use-claude") void useClaudeSonnet(plugin);
@@ -39,5 +37,11 @@ export async function recheckAiTools(plugin: VisualAgentMapPlugin): Promise<bool
   });
   if (check === "none") return false;
   if (check === "use-claude") await useClaudeSonnet(plugin);
+  // "Found", not "connected": only the install is checked, not the sign-in.
+  const claude =
+    check === "use-claude" ||
+    !plugin.codexDiagnostic().installed ||
+    plugin.currentModelChoice().model.startsWith("claude");
+  new Notice(t(claude ? "ui.ai_found_claude_code_send_to_start" : "ui.ai_found_codex_send_to_start"));
   return true;
 }

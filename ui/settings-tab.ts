@@ -583,6 +583,7 @@ export class ClaudeSetupModal extends Modal {
       href: this.url,
       attr: { target: "_blank", rel: "noopener noreferrer" }
     });
+    steps.createEl("li", { text: t("ui.run_claude_in_terminal_and_sign_in_with_your_claude_account") });
     steps.createEl("li", { text: t("ui.return_to_vam_and_check_the_cli_path_again") });
     this.contentEl.createEl("p", { text: t("ui.path_currently_checked_0", this.executable), cls: "vam-setup-path" });
     new Setting(this.contentEl)
@@ -602,7 +603,6 @@ export class ClaudeSetupModal extends Modal {
 export class BookAiSetupModal extends Modal {
   constructor(
     app: App,
-    private paths: { codex: string; claude: string },
     /** Looks for the tools again; true when one was found (the card closes), false keeps the card and its steps open. */
     private recheck: () => Promise<boolean>
   ) {
@@ -611,7 +611,7 @@ export class BookAiSetupModal extends Modal {
   onOpen(): void {
     this.titleEl.setText(t("ui.book_ai_setup_title"));
     this.contentEl.createEl("p", { text: t("ui.book_ai_setup_intro"), cls: "vam-modal-intro" });
-    const option = (heading: string, steps: Array<[string, string?, string?]>, executable: string): void => {
+    const option = (heading: string, steps: Array<[string, string?, string?]>): void => {
       this.contentEl.createEl("strong", { text: heading });
       const list = this.contentEl.createEl("ol", { cls: "vam-setup-steps" });
       for (const [text, linkText, href] of steps) {
@@ -620,31 +620,24 @@ export class BookAiSetupModal extends Modal {
         if (linkText && href)
           item.createEl("a", { text: linkText, href, attr: { target: "_blank", rel: "noopener noreferrer" } });
       }
-      this.contentEl.createEl("p", { text: t("ui.path_currently_checked_0", executable), cls: "vam-setup-path" });
     };
-    option(
-      t("ui.book_ai_setup_codex"),
+    option(t("ui.book_ai_setup_codex"), [
       [
-        [
-          t("ui.open_the_official_codex_cli_installation_guide_and_complete"),
-          t("ui.official_codex_cli_installation_guide"),
-          CODEX_INSTALL_URL
-        ],
-        [t("ui.run_codex_in_terminal_and_sign_in_with_your_chatgpt_account")]
+        t("ui.open_the_official_codex_cli_installation_guide_and_complete"),
+        t("ui.official_codex_cli_installation_guide"),
+        CODEX_INSTALL_URL
       ],
-      this.paths.codex
-    );
-    option(
-      t("ui.book_ai_setup_claude"),
+      [t("ui.run_codex_in_terminal_and_sign_in_with_your_chatgpt_account")]
+    ]);
+    option(t("ui.book_ai_setup_claude"), [
       [
-        [
-          t("ui.install_claude_code_and_sign_in_with_your_claude_account"),
-          t("ui.official_claude_code_installation_guide"),
-          CLAUDE_INSTALL_URL
-        ]
+        t("ui.install_claude_code_and_sign_in_with_your_claude_account"),
+        t("ui.official_claude_code_installation_guide"),
+        CLAUDE_INSTALL_URL
       ],
-      this.paths.claude
-    );
+      [t("ui.run_claude_in_terminal_and_sign_in_with_your_claude_account")]
+    ]);
+    this.contentEl.createEl("p", { text: t("ui.ai_setup_already_installed_hint"), cls: "vam-setup-note" });
     new Setting(this.contentEl)
       .addButton(button => button.setButtonText(t("ui.do_this_later")).onClick(() => this.close()))
       .addButton(button =>

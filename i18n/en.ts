@@ -214,7 +214,7 @@ export const en = {
   "ui.claude_code_is_only_needed_for_ai_tasks":
     "Claude Code is only needed for AI tasks. You can create and edit mind maps without it.",
   "ui.install_claude_code_and_sign_in_with_your_claude_account":
-    "Install Claude Code and sign in with your Claude account: ",
+    "Install Claude Code by following the official guide: ",
   "ui.official_claude_code_installation_guide": "Official Claude Code installation guide",
   "ui.return_to_vam_and_check_the_cli_path_again": "Return to VAM and check the CLI path again.",
   "ui.claude_model_is_not_supported_0": "This Claude model is not supported by VAM: {0}",
@@ -405,11 +405,12 @@ export const en = {
     "To answer, VAM sends your message and what the task needs from the current map (and any notes and pictures you include) to Codex, through your signed-in Codex account. It uses that account's Codex allowance; how much you can use depends on your ChatGPT plan.",
   "ui.understand_and_run": "Agree and send",
   "ui.install_and_connect_codex": "Install and connect Codex",
-  "ui.open_the_official_codex_cli_installation_guide_and_complete":
-    "Open the official Codex CLI installation guide and complete installation: ",
+  "ui.open_the_official_codex_cli_installation_guide_and_complete": "Install Codex by following the official guide: ",
   "ui.official_codex_cli_installation_guide": "Official Codex CLI installation guide",
   "ui.run_codex_in_terminal_and_sign_in_with_your_chatgpt_account":
-    "Run codex in Terminal and sign in with your ChatGPT account.",
+    "Open the built-in Terminal app, type codex and press Enter, then sign in with your ChatGPT account as shown on screen.",
+  "ui.run_claude_in_terminal_and_sign_in_with_your_claude_account":
+    "Open the built-in Terminal app, type claude and press Enter, then sign in with your Claude account as shown on screen.",
   "ui.return_to_vam_and_select_i_ve_finished_check_again": "Return to VAM and select “I've finished — check again.”",
   "ui.path_currently_checked_0": "Path currently checked: {0}",
   "ui.do_this_later": "Do this later",
@@ -2143,6 +2144,10 @@ export const en = {
   "ui.ai_not_ready_unknown_0": "{0} is not ready. It may not be signed in, or it did not list its models.",
   "ui.ai_not_ready_where": "Settings → Visual Agent Map → AI connection shows its status.",
   "ui.ai_setup_still_not_found": "Still not found. Finish the steps in the window, then check again.",
+  "ui.ai_setup_already_installed_hint":
+    "Already installed but not found? Set where it is installed in Settings → Visual Agent Map → AI connection.",
+  "ui.ai_found_claude_code_send_to_start": "Found Claude Code. Press send to start.",
+  "ui.ai_found_codex_send_to_start": "Found Codex. Press send to start.",
   "ui.current_model_is_unavailable": "Current model is unavailable",
   "ui.auto": "Auto",
   "ui.stop_research": "Stop research",

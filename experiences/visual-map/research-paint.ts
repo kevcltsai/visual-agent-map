@@ -280,6 +280,11 @@ export class ResearchPaint {
       !!this.plugin.topicRuns.charts?.chartJobs.has(node.path)
     );
   }
+  /** Of the cards at work: those that expand or integrate. */
+  private isOtherWork(node: MapNode): boolean {
+    const kind = this.plugin.topicRuns.runKind?.(node.path) ?? "research";
+    return !!this.plugin.quickExpandPending?.has(node.path) || kind !== "research";
+  }
   /** The questions a researched card's note already lists as still to check (read only). */
   private openQuestionCount(node: MapNode): number {
     const note = this.notes.get(node.id);
@@ -333,8 +338,15 @@ export class ResearchPaint {
         t("ui.research_progress_open_hint"),
         asking.map(({ node, count }) => ({ node, text: t("ui.research_left_open_0_1", titleOf(node), count) }))
       );
-    const running = allNodes.filter(node => this.isResearching(node)).length;
+    // Expanding and integrating are not research: they are counted under their own word.
+    const busy = allNodes.filter(node => this.isResearching(node));
+    const running = busy.filter(node => !this.isOtherWork(node)).length;
     if (running) progress.createSpan({ cls: "vam-status vam-status-running", text: t("ui.researching_0", running) });
+    if (busy.length > running)
+      progress.createSpan({
+        cls: "vam-status vam-status-running",
+        text: t("ui.ai_working_0", busy.length - running)
+      });
     if (plain)
       progress.createSpan({
         cls: "vam-status vam-status-running",

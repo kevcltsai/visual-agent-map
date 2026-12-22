@@ -230,6 +230,7 @@ test('stop after the first family: it stays, nothing more is written, its step a
   assert.doesNotMatch(raw(h, h.root), /The answer is no/);
   assert.equal(history(h).length, 1, 'what was written has its step');
   assert.equal(h.view.treeProof.proofRuns.isRunning(h.view.researchAll.treeProofKey()), false);
+  assert.equal(notices.at(-1), 'Proofread all stopped. Cards changed before that: 1. Undo brings the old text back.');
   assert.equal(typeof release, 'function');
   assert.ok(![...h.view.treeProof.proof.tags.values()].includes('checking'), 'no card is shown as being proofread any more');
 });

@@ -4171,6 +4171,8 @@ export const en = {
   "ui.tree_proof_done_same": "Proofread all is done. Nothing needed changing.",
   "ui.tree_proof_changed_0": "Cards changed: {0}. Undo brings the old text back.",
   "ui.tree_proof_left_0_1": "Not fully fixed: {0} ({1}). Check these cards, or proofread again.",
+  "ui.tree_proof_stopped_0": "Proofread all stopped. Cards changed before that: {0}. Undo brings the old text back.",
+  "ui.tree_proof_stopped_same": "Proofread all stopped. No card was changed.",
   "ui.tree_grip_label": "Drag to move this whole tree up or down",
   "ui.research_all_again": "Re-research all",
   "ui.research_all_again_pick_title": "Re-research all: which trees",

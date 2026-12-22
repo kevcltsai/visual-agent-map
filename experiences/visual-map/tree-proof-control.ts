@@ -141,17 +141,13 @@ export function treeProofSkippedNotice(result: TreeProofResult, groups: number):
 /** How many cards a notice names; the rest are in the count only. */
 const NAMED_CARDS = 3;
 /**
- * The one notice of a 全部校對 that ran to its end: done, what it left out, how many cards it changed, and the cards where it found
- * something it could not change (locked, not written, …). Only a run with none of these had nothing to change. Null for a stopped run.
+ * The one notice at the end of a 全部校對: done, what it left out, how many cards it changed, and the cards where it found something it
+ * could not change (locked, not written, …). Only a run with none of these had nothing to change. A stopped run says what it had changed.
  */
-export function treeProofEndNotice(
-  result: TreeProofResult,
-  groups: number,
-  titleOf: (id: string) => string
-): string | null {
-  if (result.stopped) return null;
-  const skipped = treeProofSkippedNotice(result, groups);
+export function treeProofEndNotice(result: TreeProofResult, groups: number, titleOf: (id: string) => string): string {
   const changed = new Set(result.changed.map(item => item.card)).size;
+  if (result.stopped) return changed ? t("ui.tree_proof_stopped_0", changed) : t("ui.tree_proof_stopped_same");
+  const skipped = treeProofSkippedNotice(result, groups);
   const left = [...new Set([...result.notChanged.map(item => item.card), ...result.outdated])];
   if (!changed && !left.length) return skipped ?? t("ui.tree_proof_done_same");
   const names = left.slice(0, NAMED_CARDS).map(titleOf).join(t("ui.list_separator"));
@@ -621,7 +617,9 @@ export class TreeProofControl {
     this.progress.cancel();
     this.render();
     const groups = cards.filter(card => scope.has(card.id) && card.basisIds.length).length;
-    const ended = treeProofEndNotice(result, groups, id => this.session.notes.get(id)?.title ?? id);
-    if (ended) new Notice(ended, 12000);
+    new Notice(
+      treeProofEndNotice(result, groups, id => this.session.notes.get(id)?.title ?? id),
+      12000
+    );
   }
 }

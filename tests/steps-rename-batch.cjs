@@ -398,3 +398,20 @@ test('a merge that keeps a source card\'s name: the merged card stays on its own
   assert.deepEqual(await only(), [name], 'redo puts the merged card back on the merged note');
   assert.match(h.contents.get(name), new RegExp(`node-id: "?${view.map.nodes[0].id}`));
 });
+
+test('a new card that takes the name of a card removed in the same busy moment keeps its own note', async () => {
+  const h = harness();
+  const mapPath = await h.map('Alpha', 2);
+  const view = await h.open(mapPath);
+  const [old] = view.map.nodes, parked = old.path.replace('/Notes/', '/Unassigned/');
+  let added;
+  await h.plugin.mutate(async () => {
+    await h.app.fileManager.renameFile(h.files.get(old.path), parked);
+    const map = await h.repo.readMap(mapPath);
+    added = await h.repo.createNote('Card 1', 'model-a', map, mapPath, 'workspace');
+    await h.repo.updateMap(mapPath, doc => { doc.nodes = [...doc.nodes.filter(node => node.id !== old.id), added]; });
+  });
+  await h.plugin.mutate(async () => {});
+  assert.equal(added.path, old.path, 'the free name was taken again');
+  assert.equal((await h.repo.readMap(mapPath)).nodes.find(node => node.id === added.id).path, added.path);
+});

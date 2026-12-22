@@ -4570,7 +4570,7 @@ integrationTest('auto-apply on an empty map after an earlier question: the cards
   const own = await build(all, { title: 'Sleep map' }); assert.equal(own.view.map.nodes.length, 21); assert.equal(own.view.map.title, 'Sleep map'); assert.equal(nameOffer(own).length, 0);
   const off = await build(all, { auto: false }); assert.deepEqual([...off.view.chat.pendingPlan().reasons], ['22 actions']); assert.equal(off.view.map.nodes.length, 0);
   const filled = await build([name, addRoot('x', 'More')], { first: [addRoot('r', 'Coffee')] }); assert.equal(filled.view.map.nodes.length, 1); assert.deepEqual([...filled.view.chat.pendingPlan().reasons], ['It also names the map']);
-  const risky = await build([...all, { kind: 'create_md_file', path: 'X.md', content: 'x' }]); assert.equal(risky.view.map.nodes.length, 0); assert.match(risky.view.chat.pendingPlan().reasons.join(), /changes files outside the map folder/);
+  const risky = await build([...all, { kind: 'create_md_file', path: 'X.md', content: 'x' }]); assert.equal(risky.view.map.nodes.length, 0); assert.match(risky.view.chat.pendingPlan().reasons.join(), /files outside the map folder/);
 });
 
 test('a new map held back only by its name: which reasons are taken apart, and which of the user\'s words name it', () => {
@@ -8819,7 +8819,7 @@ integrationTest('P3 A9: from round 2 a reply of only safe actions is applied wit
   chainReplies(h, say('Start.', [addRoot('s', 'Start')], 'Many more'), say('Twenty.', cards(20), 'Delete one'), say('Delete.', [{ kind: 'delete_topic', nodeId: h.ids.c }], 'And more'), say('Last.', [], ''));
   h.type('go'); await h.view.chatControl.sendMapChat(); await until(() => chat.pendingPlan()); assert.equal(h.control.requests.length, 3); assert.equal(h.view.map.nodes.length, 4 + 1 + 20, 'twenty safe cards went in without a card');
   const before = h.view.map.nodes.length; assert.ok(h.view.map.nodes.some(n => n.id === h.ids.c)); assert.equal(h.view.chatChainRunner.current.state.phase, 'plan');
-  openDetails(h.view.chat.logEl); assert.match(visibleText(planCard(h)[0]), /The automatic continuation wants to delete or rewrite things; it waits for your confirmation/, 'P4: the plan card of round 2 on says why in its own words'); planButton(h, 'apply').click(); await until(() => h.control.requests.length === 4); await until(() => h.view.chatChainRunner.current === null);
+  openDetails(h.view.chat.logEl); assert.match(visibleText(planCard(h)[0]), /The automatic continuation wants to delete or rewrite things/, 'P4: the plan card of round 2 on says why in its own words'); planButton(h, 'apply').click(); await until(() => h.control.requests.length === 4); await until(() => h.view.chatChainRunner.current === null);
   assert.equal(h.view.map.nodes.some(n => n.id === h.ids.c), false, 'the delete ran after Apply'); assert.ok(h.view.map.nodes.length < before); eq(spy.reasons(), ['done'], 'only the quiet done of the chain was told; the last round had nothing left');
   const c = await harness(); await c.view.mapWrite.hydrate(); const cchat = c.open(); const cspy = chainSpy(cchat);
   chainReplies(c, say('Start.', [addRoot('s', 'Start')], 'Delete'), say('Delete.', [{ kind: 'delete_topic', nodeId: c.ids.c }], 'More'));

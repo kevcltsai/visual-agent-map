@@ -28,22 +28,9 @@ export function chainRebase(pairs: readonly RenamePair[]): (path: string) => str
 }
 
 /**
- * The paths the moves left and another file then took: after a merge that keeps a source's name, `Budget.md → Unassigned/Budget.md,
- * Budget 2.md → Budget.md`. Such a path in a map is either the old card's (it follows the first move) or the new card's, whose map
- * already names it.
+ * {@link chainRebase} for cards: a card whose own note is the one now at the path (`holders`: path to node id) stays there. A merge
+ * that keeps a source's name parks `Budget.md` and gives the merged note that name, and the map already names the merged note.
  */
-export function refilledPaths(pairs: readonly RenamePair[]): string[] {
-  const left = new Set<string>(),
-    refilled = new Set<string>();
-  for (const [from, to] of pairs) {
-    refilled.delete(from);
-    if (left.has(to)) refilled.add(to);
-    left.add(from);
-  }
-  return [...refilled];
-}
-
-/** {@link chainRebase} for cards: a card whose own note is the one now at the path (`holders`: path to node id) stays there. */
 export function cardRebase(
   pairs: readonly RenamePair[],
   holders: ReadonlyMap<string, string>

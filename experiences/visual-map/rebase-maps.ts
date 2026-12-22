@@ -3,15 +3,15 @@ import { TFile } from "obsidian";
 import { rebaseMapNotePaths, type Repository } from "../../repository";
 import { frontmatter } from "../../core/repository-frontmatter";
 import type { RebuildScope } from "../../core/rebuild-scope";
-import { cardRebase, refilledPaths, touchedPaths, type RenamePair } from "../../core/rename-batch";
+import { cardRebase, touchedPaths, type RenamePair } from "../../core/rename-batch";
 
 /** Which note is at a path: path to node id. */
 export type NoteHolders = ReadonlyMap<string, string>;
 
-/** The node id of the note now at each path the moves left and refilled; a file that is gone or no card's note is left out. */
+/** The node id of the note now at each path the moves left; a path nothing took since, or that holds no card's note, is left out. */
 export async function refilledHolders(repo: Repository, pairs: readonly RenamePair[]): Promise<NoteHolders> {
   const holders = new Map<string, string>();
-  for (const path of refilledPaths(pairs)) {
+  for (const path of new Set(pairs.map(([from]) => from))) {
     const file = repo.app.vault.getAbstractFileByPath(path);
     const id = file instanceof TFile ? frontmatter(await repo.app.vault.read(file).catch(() => ""))["node-id"] : "";
     if (typeof id === "string" && id) holders.set(path, id);

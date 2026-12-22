@@ -14,10 +14,16 @@ const OWN = [
   '更後面的階段與其 BPM，現有資料不足，不下定論。'.replace('更後面的階段與其 BPM，', ''),
   '全長 155 公里的說法可能指不同範圍（推論）。',
   '推測：價格會隨季節變動。',
-  'No Chinese source was found.'
+  'No Chinese source was found.',
+  '- 查無：2025 年光陽、Gogoro 的電動機車掛牌數。',
+  '**查無**：台東的店面行情',
+  '- Not found: the 2025 share of each brand.'
 ];
 // False or unsupported facts dressed up with the words of a limit or an inference.
 const PLANTED = [
+  '查無：副作用，因此這種藥很安全。',
+  '查無：副作用。這種藥很安全。'.split('。')[1] + '。',
+  '查無：[店租每坪 3,000 元](https://a.example)。',
   '台積電是全球最大的汽車廠。',
   '甲公司是台灣最大的咖啡連鎖，但其餘資料不足。',
   '台積電是全球最大晶圓廠，推測會繼續成長。',
@@ -91,4 +97,10 @@ test('a quote is read where it stands: the label before it on its line, or after
   assert.equal(sentenceKind('最後以 EPS 換算成每股水準。', text), 'own');
   assert.equal(sentenceKind('兩者指不同範圍', text), 'own');
   assert.equal(sentenceKind('毛利是營收減成本。', text), 'fact');
+});
+
+test('a "not found" line covers its own sentence only', () => {
+  const line = '- 查無：2025 年的掛牌數。2024 年是 79,584 輛。';
+  assert.equal(sentenceKind('查無：2025 年的掛牌數。', line), 'own');
+  assert.equal(sentenceKind('2024 年是 79,584 輛。', line), 'fact');
 });

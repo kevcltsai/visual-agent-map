@@ -1,1 +1,1 @@
-For prices, market rates and statistics try to find two independent sources and list each as its own entry.
+For prices, market rates and statistics try to find two independent sources and list each as its own entry. Before you report, go through every year, brand, place and number the scope asks for: list each one without a fact as its own entry in notFound.

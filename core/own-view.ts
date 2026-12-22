@@ -45,6 +45,10 @@ const HINTS = new RegExp(
   "i"
 );
 
+/** "查無：…": what the note prompts ask for when a search found nothing. It covers its own sentence, not the ones after it on the line. */
+const MISSING = /^[\s>*_=-]*(?:查無|查无|Not found)[\s*_=]*[：:]/i;
+const CITES = /https?:|\]\(|\[\^/i;
+
 const clausesOf = (sentence: string): string[] =>
   sentence
     .replace(/\[\^[^\]\n]+\]|\[([^\]\n]*)\]\([^)\n]*\)|<[^>\n]*>/g, "$1")
@@ -59,6 +63,11 @@ export function sentenceKind(quote: string, text = ""): SentenceKind {
   if (line && LEADS.test(line)) return "own";
   const sentence = (line && linkSafeSentences(line).find(item => item.includes(wanted))) || wanted;
   if (LEADS.test(sentence)) return "own";
+  // One clause without a page is what is missing and nothing else; "查無：副作用，因此很安全" says more.
+  if (MISSING.test(sentence))
+    return !CITES.test(sentence) && clausesOf(sentence.replace(MISSING, "").replace(/、/g, " ")).length === 1
+      ? "own"
+      : "mixed";
   const labelled = TRAILS.test(sentence);
   const clauses = clausesOf(labelled ? sentence.replace(TRAILS, "") : sentence);
   if (!clauses.length) return "fact";

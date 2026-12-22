@@ -8,9 +8,8 @@ export function aiWorkRunning(plugin: VisualAgentMapPlugin): boolean {
   const books = plugin.bookPipelineRuns;
   return (
     plugin.expansionCoordinator.anyRunning ||
-    [plugin.running, plugin.chartJobs, plugin.quickExpandPending, books.drives, books.notesJobs].some(
-      jobs => jobs.size > 0
-    ) ||
+    books.isRunning(null) ||
+    [plugin.running, plugin.chartJobs, plugin.quickExpandPending, books.notesJobs].some(jobs => jobs.size > 0) ||
     plugin.views().some(view => view.aiWorking())
   );
 }

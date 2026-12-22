@@ -383,7 +383,7 @@ test('AI work: any one running job, also between two calls, counts as busy', () 
   const { ShallowExpansionCoordinator } = load('experiences/visual-map/expansion-batch.ts', { obsidian });
   const idle = () => {
     const activeTasks = new Map(), expansionBatches = new Map([['a', { status: 'completed' }]]);
-    return { activeTasks, expansionBatches, expansionCoordinator: new ShallowExpansionCoordinator(activeTasks, expansionBatches), running: new Set(), chartJobs: new Map(), quickExpandPending: new Set(), bookPipelineRuns: { drives: new Map(), notesJobs: new Map() }, views: () => [{ aiWorking: () => false }] };
+    return { activeTasks, expansionBatches, expansionCoordinator: new ShallowExpansionCoordinator(activeTasks, expansionBatches), running: new Set(), chartJobs: new Map(), quickExpandPending: new Set(), bookPipelineRuns: { drives: new Map(), isRunning(path) { return path === null && this.drives.size > 0; }, notesJobs: new Map() }, views: () => [{ aiWorking: () => false }] };
   };
   assert.equal(aiWorkRunning(idle()), false);
   for (const change of [

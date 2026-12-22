@@ -1334,7 +1334,7 @@ export class TopicRuns {
         t("log.topic_write_failed_0", error instanceof Error ? error.message : String(error))
       );
     await this.settleRunning(repo, path, {
-      status: options.pipeline?.keepStatusOnFailure ? note.status : "error",
+      status: options.pipeline?.keepStatusOnFailure || options.superseded ? note.status : "error",
       lastError: failureReason(error)
     });
     fail(this.ports.recordFailure(t("log.ai_task_failed"), error));

@@ -1109,6 +1109,10 @@ test('research pipeline: keepStatusOnFailure (the book\'s in-place fix, live v6 
   const plain = guardedRuns({ ask: boom });
   await (await plain.runs.start('A.md', 'research', plain.options({ pipeline: hooks().pipeline }))).finished;
   assert.equal(plain.store.get('A.md').status, 'error');
+  // The chat's look-up again: the answer it asked about still stands, and the chat tells that the look-up failed.
+  const again = guardedRuns({ ask: boom });
+  await (await again.runs.start('A.md', 'research', again.options({ superseded: [] }))).finished;
+  assert.equal(again.store.get('A.md').status, 'idea'); assert.equal(again.log.failed.length, 1);
 });
 
 test('research pipeline: without the pipeline option a budget error is an ordinary failure, exactly as before', async () => {

@@ -48,6 +48,7 @@ import {
   chatNoteTexts
 } from "./map-chat-types";
 import { ChatReplyBasis } from "./chat-reply-basis";
+import { followKept } from "./growing-kept";
 import { ChatImages, NextStep } from "./chat-images";
 import { ChatPlanCard } from "./chat-plan-card";
 import { ChatImpact } from "./chat-impact";
@@ -1291,12 +1292,13 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     return shown;
   }
   /** The turn ended without an answer. */
-  fail(text: string, announce?: string, technical?: string): void {
+  fail(text: string, announce?: string, technical?: string, record?: string): void {
     const last = this.messages.at(-1);
     if (last?.streaming) {
       last.text = text;
       last.error = true;
       last.technical = technical || undefined;
+      last.record = record;
       last.streaming = false;
     }
     this.busy = false;
@@ -1449,7 +1451,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   }
   /** The batch of `message` changed: its row is laid out again, the keyboard stays on the box, and the reader hears a finished one once. */
   refreshBatch(message: MapChatMessage): void {
-    if (!this.messages.includes(message)) return;
+    if (!this.messages.some(own => own === message || (!!own.batch && own.batch === message.batch))) return;
     const box = (): HTMLElement | null => this.rows.get(message)?.row.querySelector(".vam-map-chat-batch") ?? null;
     const active = this.built ? this.host.activeElement() : null;
     const held = !!active && !!box()?.contains(active);
@@ -2281,16 +2283,12 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.renderLog();
   }
 
-  /** The undo step of a reply moved (undone, redone, buried): its button follows. */
+  /** The undo step of a reply moved (undone, redone, buried): its button follows, and what it says of cards it kept. */
   refreshReplyUndo(): void {
-    if (!this.built) return;
-    for (const message of this.messages) {
-      const button = message.replyUndo
-        ? this.rows.get(message)?.row.querySelector<HTMLButtonElement>(".vam-map-chat-undo-reply")
-        : null;
-      if (button && message.replyUndo)
-        button.disabled = this.host.replyUndoState?.(message.replyUndo.token) === "undone";
-    }
+    const moved = this.messages.filter(message => followKept(message, step => this.host.replyUndoState?.(step)));
+    if (moved.length) this.renderLog();
+    for (const message of this.built ? this.messages : [])
+      if (message.replyUndo) this.replyParts.refreshUndoButton(this.rows.get(message)?.row, message.replyUndo.token);
   }
 
   /** The task a message answers; one that is in no task (an opening) is a task of its own. */
@@ -2470,7 +2468,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
               .join(",")}`
         )
         .join(";"),
-      message.text
+      this.taskDetail.textNow(message, this.messages)
     ].join("\u0001");
   }
   private renderLog(forceEnd = false): void {
@@ -2521,7 +2519,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const markdown = message.role === "assistant" && !message.error;
     const body = row.createDiv({ cls: `vam-map-chat-text${markdown ? " is-markdown" : ""}` });
     if (markdown) renderChatMarkdown(body, message.text, t("ui.map_chat_overflow_note"));
-    else body.setText(message.text);
+    else body.setText(this.taskDetail.textNow(message, this.messages));
     this.batchView.buildAnswers(row, message);
     if (message.replyBasis && !message.batch) this.replyParts.buildReplyBasis(row, message.replyBasis);
     for (const steer of message.steers ?? []) this.replyParts.buildSteer(row, steer);
@@ -2558,8 +2556,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         text: t("ui.map_chat_seen_image_0", clip(message.seenImage.note, 80))
       });
     }
-    if (message.chainNote)
-      row.createDiv({ cls: `vam-map-chat-chain-note is-${message.chainNote.reason}`, text: message.chainNote.text });
+    this.taskDetail.buildChainNote(row, message, this.messages);
     this.batchView.buildBatch(row, message);
     // One flat action row (resume, retry, undo) lives in the message's own box; no box inside a box.
     const asked = this.messages[this.messages.indexOf(message) - 1];

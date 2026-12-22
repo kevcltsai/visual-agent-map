@@ -95,6 +95,22 @@ test('default upgrades: missing, null or empty upgrades on a finished tree get t
   }
 });
 
+test('web research off: the prompt gets one section and nothing else changes, both chats set it, and no offer goes online', () => {
+  const read = name => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', name), 'utf8');
+  for (const [language, tag] of [['zh-TW', 'zh'], ['en', 'en'], ['zh-CN', 'zh']]) {
+    const request = { language, message: '研究這張卡', context: { ...ctx, json: '{}' }, model: 'm', reasoning: 'low', today: '2026-01-15' };
+    const section = `${read(`core/steps/map-chat/web-off.${tag}.md`).trim()}\n\n`;
+    const off = mapChatStep.render({ ...request, context: { ...request.context, webOff: true } });
+    assert.ok(off.includes(section));
+    assert.equal(off.replace(section, ''), mapChatStep.render(request));
+  }
+  for (const name of ['chat-request', 'topic-chat-request'])
+    assert.match(read(`experiences/visual-map/${name}.ts`), /if \(settings\.webResearch === false\) context\.webOff = true;/);
+  const raw = JSON.stringify({ reply: '將建一棵樹。', actions: tree(), remaining: '', changeRequested: true });
+  const offers = mapChatStep.parse(raw, { language: 'zh-TW', message: '要不要換工作？幫我建分析樹', context: { ...ctx, webOff: true } }).upgrades;
+  assert.deepEqual(plain(offers).map(offer => offer.label), ['標明把握度']);
+});
+
 test('default upgrades: the kind follows the request (book, atomic ideas, decision, otherwise a knowledge tree) and the language', () => {
   assert.equal(built('我想做一本關於「哲學」的圖文書，先幫我建大綱').upgrades[0].label, '補章節銜接');
   assert.equal(built('把「光合作用」拆成心智圖，直到每個末端都是一個原子概念').upgrades[0].label, '把名詞改成主張');

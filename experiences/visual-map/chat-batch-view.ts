@@ -19,7 +19,8 @@ interface ChatBatchPanel {
 
 /** Every press of "Look it up again" is answered in one line, also when nothing is left open. */
 const lookedWords = (outcome: ChatLookOutcome): string => {
-  if (outcome.kind === "failed") return t("ui.map_chat_look_failed");
+  if (outcome.kind === "failed")
+    return outcome.reason ? t("ui.map_chat_look_failed_0", outcome.reason) : t("ui.map_chat_look_failed");
   if (outcome.kind === "unchecked")
     return outcome.was && outcome.now
       ? t("ui.map_chat_look_unchecked_0_1", outcome.was, outcome.now)
@@ -59,6 +60,9 @@ export class ChatBatchView {
       t("ui.map_chat_look_unchecked"),
       t("ui.map_chat_open_more_0", 0),
       t("ui.map_chat_unproved_quick"),
+      t("ui.map_chat_unproved_unchecked"),
+      t("ui.map_chat_answer_now_0", ""),
+      t("ui.map_chat_answer_was_0", ""),
       t("ui.map_chat_unproved_offline"),
       t("ui.map_chat_unproved_check"),
       t("ui.map_chat_open_again_title"),
@@ -119,10 +123,16 @@ export class ChatBatchView {
     for (const answer of shown) {
       const line = box.createDiv("vam-map-chat-answer");
       if (answers.length > 1) line.createEl("strong", { text: answer.title });
-      line.createDiv({ cls: "vam-map-chat-answer-text", text: answer.text });
+      // The latest result first; what the chat said at the time stays under it, marked as such.
+      line.createDiv({
+        cls: "vam-map-chat-answer-text",
+        text: answer.now ? t("ui.map_chat_answer_now_0", answer.now) : answer.text
+      });
       if (answer.open?.length) this.buildOpen(line, message, answer, answer.open);
       else if (answer.unproved) this.buildUnproved(line, message, answer);
       else if (answer.outcome) line.createDiv({ cls: "vam-map-chat-answer-note", text: lookedWords(answer.outcome) });
+      if (answer.now)
+        line.createDiv({ cls: "vam-map-chat-answer-note", text: t("ui.map_chat_answer_was_0", answer.text) });
     }
     if (answers.length > shown.length)
       box.createDiv({
@@ -137,7 +147,7 @@ export class ChatBatchView {
     box.createDiv({
       text: answer.outcome
         ? lookedWords(answer.outcome)
-        : t(answer.unproved === "quick" ? "ui.map_chat_unproved_quick" : "ui.map_chat_unproved_offline")
+        : t(`ui.map_chat_unproved_${answer.unproved ?? "unchecked"}` as const)
     });
     if (answer.looking) {
       box.createDiv({ cls: "vam-map-chat-answer-note", text: t("ui.map_chat_open_looking") });

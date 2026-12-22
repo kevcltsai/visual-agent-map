@@ -104,6 +104,8 @@ export class HistoryTravel {
     } catch (error) {
       if (redo) this.history.undo();
       else this.history.redo();
+      // The step is back where it was: whatever was drawn from its place meanwhile follows.
+      this.updateHistoryButtons();
       throw error;
     }
   }

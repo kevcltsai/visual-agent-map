@@ -32,8 +32,9 @@
 .vam-outline-empty.is-stale { color: var(--text-warning); }
 .vam-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; min-height: 48px; padding: 6px 10px 6px 6px; border-bottom: 1px solid var(--background-modifier-border); background: var(--background-primary); flex-shrink: 0; }
 .vam-toolbar button, .vam-map-tools button, .vam-actions button { font-size: var(--font-ui-small); }
-/* A long title asks for 80px and grows into what the buttons leave, so it shortens instead of pushing them to a second row. */
-.vam-toolbar .vam-map-switcher { display: inline-flex; flex: 1 1 80px; align-items: center; gap: 6px; font-size: var(--font-ui-medium); min-width: 0; max-width: fit-content; height: auto; padding: 0; border: 0; border-radius: var(--radius-m); background: transparent; box-shadow: none; color: var(--text-normal); }
+.vam-toolbar .vam-map-switcher { display: inline-flex; align-items: center; gap: 6px; font-size: var(--font-ui-medium); min-width: 0; max-width: min(460px, 45%); height: auto; padding: 0; border: 0; border-radius: var(--radius-m); background: transparent; box-shadow: none; color: var(--text-normal); }
+/* A long title asks for 80px and grows into what the buttons leave, so it shortens instead of pushing them to a second row. Under .vam-view, so the shared page keeps its own header. */
+.vam-view .vam-toolbar .vam-map-switcher { flex: 1 1 80px; max-width: fit-content; }
 .vam-toolbar .vam-map-switcher button { display: inline-flex; align-items: center; min-width: 0; height: auto; padding: 6px 8px; border: 0; border-radius: var(--radius-m); background: transparent; box-shadow: none; color: var(--text-normal); font-size: var(--font-ui-medium); cursor: pointer; }
 .vam-toolbar .vam-map-switcher button:hover { background: var(--background-modifier-hover); }
 .vam-toolbar .vam-map-switcher .vam-map-title-input { min-width: 0; max-width: 100%; font-size: var(--font-ui-medium); font-weight: 650; }

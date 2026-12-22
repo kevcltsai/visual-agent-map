@@ -27,6 +27,7 @@ const TRACKED: readonly (keyof Note)[] = [
   "researchMode",
   "researchOverview",
   "researchOutline",
+  "integratedFrom",
   "titleSuggestion",
   "alignedTo"
 ];
@@ -46,9 +47,14 @@ const TOGETHER: readonly (readonly [keyof Note, readonly (keyof Note)[]])[] = [
  */
 const TEXT: readonly (keyof Note)[] = ["summary", "detail"];
 
-// The overview and outline marks are flags the note reads as absent: a restore of "absent" has to write false (undefined changes nothing).
+// The overview and outline marks are flags the note reads as absent: a restore of "absent" has to write false (undefined changes
+// nothing); for the integration mark it is null.
 const valueOf = (note: Note, field: keyof Note): unknown =>
-  field === "researchOverview" || field === "researchOutline" ? note[field] === true : note[field];
+  field === "researchOverview" || field === "researchOutline"
+    ? note[field] === true
+    : field === "integratedFrom"
+      ? (note.integratedFrom ?? null)
+      : note[field];
 const differs = (a: unknown, b: unknown): boolean => JSON.stringify(a) !== JSON.stringify(b);
 
 /** True when an undo sees no difference between the two: a write may then join the step that ended with `a`. */

@@ -535,7 +535,7 @@ async function backgroundSynthesisFixture(askModel) {
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.cardContext.ancestorContext = async () => '';
   const options = () => ({ researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] });
   const draftResult = { summary: 'Draft summary', detail: 'Draft detail', visualReferences: [], suggestions: [] };
-  return { repo, parent, plugin, view, contexts, options, draftResult };
+  return { app, repo, parent, plugin, view, contexts, options, draftResult };
 }
 // Integrating the whole subtree (P1): the update mode default and the outline the root's prompt carries.
 async function subtreeFixture(parentStyle, ask) {
@@ -566,6 +566,25 @@ integrationTest('integration with no note style set is a whole rewrite: the old 
   assert.equal(context.updateMode, 'fresh');
   assert.match(context.subtreeOutline, /- Child\n {2}- Grand topic — Grand summary \[unresearched\]/);
   assert.match(context.subtreeOutline, /Unresearched topics: 1 of 2\. Grand topic\./);
+});
+// 可信度: an integration looks nothing up, so it never shows a level its cards do not have (a new card is in web mode from the start).
+integrationTest('an integration records whether its cards were looked up: 低 from cards never researched, 中 from researched ones; undo and the next research end the record', async () => {
+  const { trustLevel } = load('core/card-trust.ts', { obsidian });
+  const f = await subtreeFixture();
+  const read = () => f.repo.readNote(f.parent.path), raw = () => f.app.vault.read(f.app.vault.getAbstractFileByPath(f.parent.path));
+  const integrate = () => f.view.topicIntegration.integrateChildren(f.parent, { ...f.options(), subtreeIntegration: true }, 'Integrate', undefined, m => assert.fail(m));
+  await f.repo.updateNote(f.parent.path, { researchMode: 'research', aiDetail: 'rewrite', summary: 'AI conclusion', detail: 'AI knowledge' });
+  await integrate();
+  assert.match(await raw(), /integrated-from: unchecked/);
+  assert.equal(trustLevel(await read()), 1);
+  await f.view.history.undo().undo();
+  assert.doesNotMatch(await raw(), /integrated-from/);
+  await f.repo.updateNote(f.child.path, { researchMode: 'research', researchRetrievedAt: '2026-12-22T10:00:00.000Z', aiDetail: 'result', summary: 'Looked up summary', detail: 'Looked up finding.' });
+  await integrate();
+  assert.match(await raw(), /integrated-from: checked/);
+  assert.equal(trustLevel(await read()), 2);
+  await f.repo.updateNote(f.parent.path, { researchOverview: false, summary: 'Researched', detail: 'Researched.', aiDetail: 'result', status: 'completed' });
+  assert.doesNotMatch(await raw(), /integrated-from/, "a research's write");
 });
 integrationTest('an explicit note style that merges keeps the merge update (and the old Detail) in the integration', async () => {
   const f = await subtreeFixture('builtin:general');

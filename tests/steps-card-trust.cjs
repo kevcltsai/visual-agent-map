@@ -5,7 +5,7 @@ const { load, obsidian } = require('./support.cjs');
 const dom = require('./support-dom.cjs');
 const btns = root => dom.findAll(root, el => el.tag === 'button');
 
-const { trustLevel, allMatched, editedSinceAi } = load('core/card-trust.ts', { obsidian });
+const { trustLevel, allMatched, editedSinceAi, integrationLookedUp } = load('core/card-trust.ts', { obsidian });
 const { patchChecked, readChecked, shownChecked, CHECKED_KEY } = load('core/research-checked.ts', { obsidian });
 const { detailAiHash, summaryTextHash } = load('core/detail-ai-hash.ts', { obsidian });
 const { unsourcedHash } = load('core/research-unsourced.ts', { obsidian });
@@ -15,6 +15,7 @@ const researched = (extra = {}) => ({
   ...prose,
   status: 'completed',
   researchMode: 'research',
+  researchRetrievedAt: '2026-12-22T10:00:00.000Z',
   detailAiHash: detailAiHash(prose.detail),
   summaryTextHash: summaryTextHash(prose.summary),
   ...extra
@@ -31,6 +32,35 @@ test('a map built by the AI, or researched without the web, is 1', () => {
   assert.equal(trustLevel(researched({ researchMode: 'local' })), 1, 'web off: the AI wrote it from its own knowledge');
   assert.equal(trustLevel(researched({ status: 'idea' })), 1);
   assert.equal(trustLevel(researched({ researchOutline: true })), 1, 'a deep-summary sentence is not a research');
+});
+
+test('a finished card in web mode that never used the web is 1; an older research, from before the time stamp, is told by its web addresses', () => {
+  // A new card is in web mode from the start, so an integration alone made it look researched.
+  const never = researched({ researchRetrievedAt: undefined });
+  assert.equal(trustLevel(never), 1);
+  assert.equal(trustLevel({ ...never, researchOverview: true }), 1);
+  const detail = `${prose.detail}\n\n[^1]: https://example.com/rent`;
+  assert.equal(trustLevel({ ...never, detail, detailAiHash: detailAiHash(detail) }), 2);
+});
+
+test('an integration is as good as the weakest card it was made from, never 3, whatever an earlier research left on the card', () => {
+  assert.equal(trustLevel(checked(researched({ integratedFrom: 'checked' }))), 2);
+  assert.equal(trustLevel(checked(researched({ integratedFrom: 'unchecked' }))), 1);
+  const own = { ...prose, detail: '', status: 'idea', researchMode: 'research' };
+  const idea = { ...prose, status: 'idea', researchMode: 'research' };
+  const empty = { ...idea, summary: '', detail: '' };
+  const from = extra => integrationLookedUp({ own, fresh: true, cards: [researched()], below: 0, lookup: false, ...extra });
+  assert.equal(from(), true);
+  assert.equal(from({ cards: [researched(), empty] }), true, 'a card with nothing to give does not count');
+  assert.equal(from({ cards: [researched(), idea] }), false);
+  assert.equal(from({ cards: [empty] }), false);
+  assert.equal(from({ cards: [], below: 2, lookup: true }), true, 'written from the look-ups of the cards below');
+  assert.equal(from({ cards: [researched()], below: 2 }), false);
+  const old = researched({ researchRetrievedAt: undefined });
+  assert.equal(from({ own: old }), true, "a fresh write drops the AI's own old text");
+  assert.equal(from({ own: old, fresh: false }), false, 'a merge keeps it');
+  assert.equal(from({ own: { ...old, detail: '我自己寫的' } }), false, "the user's words may stay in a fresh write");
+  assert.equal(from({ own: researched(), fresh: false }), true);
 });
 
 test('a quick research is 2; a full research with no record of its proofread (an old card) is 2', () => {

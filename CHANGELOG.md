@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Fixed: a card that was only integrated from the cards below it, or researched without anything being looked up on the web, no longer shows the trust level Medium. An integration now shows Medium only when every card it was made from was looked up; otherwise Low. Cards from before this version are told apart by their research time or the web addresses in their text.
 - Fixed: the token count was too low whenever Claude searched the web, because the smaller model that does the searching was left out. In the one run recorded both ways VAM showed 53.5k and the real use was 98.3k. The usage panel, the picture book's token limit and the estimates before a book or a full research now count every model. Numbers recorded before this version stay as they were. A token limit you set yourself on a book now also counts the searches, so the book may pause earlier; you can add more and go on.
 - The picture book's start screen shows the model of each step again, under "More settings", and you change it there; the ⓘ beside each step says what it does and how strong a model it needs, and what you typed stays. The change is saved when you press Start, as the new setting. When writing and proofreading use the same model, a line says that a different one finds more mistakes.
 - Fixed: in the picture book's start screen, a purple line no longer lies on the heading of the whole-book settings while the AI prepares its suggestions. The same line is gone from a reference card on the map while its card is being read.

@@ -204,6 +204,8 @@ export interface IntegrateChildrenStart extends WritebackHooks {
   around?: (ask: () => Promise<AiResult>, signal: AbortSignal) => Promise<AiResult>;
   /** True only when the whole of the parent's Working Findings was in the prompt. */
   findingsSent: () => boolean;
+  /** Whether everything the text is made from was looked up on the web (可信度: see `integrationLookedUp`). Absent: not known, so no. */
+  basisLookedUp?: () => boolean;
   accepted?: () => void;
   drafted: IntegrateWrite;
   /** The note before and after the write: the view records undo, reloads and redraws. */

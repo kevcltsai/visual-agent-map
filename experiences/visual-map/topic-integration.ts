@@ -24,6 +24,7 @@ import {
   type ResearchPlanSession,
   type CardOutcome
 } from "../../core/research-plan";
+import { integrationLookedUp } from "../../core/card-trust";
 import { childContribution } from "../../core/integration-content";
 import { TaskOptions, type RunOnceModel, type SynthesisObserver } from "./modals";
 import type VisualAgentMapPlugin from "../../main";
@@ -464,6 +465,7 @@ export class TopicIntegration {
       });
     const selectedSources = options?.referenceGroups ?? [];
     let findingsSent = false;
+    let basisLookedUp = false;
     let synthesisRun: Awaited<ReturnType<CardTaskContext["detailTemplateFor"]>> | undefined;
     let updateMode: UpdateMode | undefined;
     let task = "";
@@ -534,6 +536,13 @@ export class TopicIntegration {
       buildContext: async note => {
         const language = this.plugin.settings.language;
         const run = synthesisRun!;
+        basisLookedUp = integrationLookedUp({
+          own: note,
+          fresh: updateMode === "fresh",
+          cards: await Promise.all(read.map(card => this.plugin.repo.readNote(card.path, this.map ?? undefined))),
+          below: staged ? children.length - read.length : 0,
+          lookup: !!staged?.lookup
+        });
         const above = this.host.cards().ancestorNotes(node);
         const synthesisStyle = {
           tone: run.toneText ? { toneText: run.toneText } : {},
@@ -588,6 +597,7 @@ export class TopicIntegration {
         );
       },
       findingsSent: () => findingsSent,
+      basisLookedUp: () => basisLookedUp,
       accepted,
       ...(staged ? { around: staged.around } : {}),
       drafted:

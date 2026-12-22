@@ -63,6 +63,12 @@ export interface Note extends PipelineFields {
    * matched to a page. Shows as 可信度 3 while the prose is one of them. Never shared, exported or sent to an AI.
    */
   researchChecked?: string[];
+  /**
+   * Frontmatter `integrated-from`: the text was put together from the cards below, not looked up itself. "checked": every card (and
+   * look-up) it was made from had been looked up on the web; "unchecked": at least one had not. The next research of the card removes
+   * the key. Absent = not an integration, or one from before the key existed. In a patch, `null` removes it. Never shared, exported or sent to an AI.
+   */
+  integratedFrom?: "checked" | "unchecked" | null;
   /** The settings' content model (with `reasoning`), never a value stored in the note. */
   model: string;
   reasoning?: ReasoningLevel;
@@ -116,7 +122,7 @@ export interface Note extends PipelineFields {
   color?: TopicColor;
   /** From `topic-style` frontmatter, whitelisted tokens only (one text size at most); absent when there are none. */
   style?: TopicStyle[];
-  /** Written only: `research-retrieved-at`, when a Standard research last retrieved from the web (ISO, replaced each time). readNote leaves it unset. */
+  /** `research-retrieved-at`, when a research last retrieved from the web (ISO, replaced each time); absent on a card that never did, or did before 0.37. */
   researchRetrievedAt?: string;
 }
 export type NotePatch = Partial<Omit<Note, "model" | "reasoning" | "researchUnsourced" | "researchChecked">> & {

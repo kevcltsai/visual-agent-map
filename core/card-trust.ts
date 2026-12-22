@@ -1,4 +1,5 @@
-import { matchesAiHash, summaryOwner } from "./detail-ai-hash";
+import { isPureAiDetail, matchesAiHash, summaryOwner } from "./detail-ai-hash";
+import { childContribution } from "./integration-content";
 import { shownChecked } from "./research-checked";
 import { shownUnsourced } from "./research-unsourced";
 import type { ResearchProofOutcome } from "./steps/research-proof/outcome";
@@ -14,6 +15,8 @@ import type { Note } from "./repository-note-types";
  *  2  a quick research (search summaries only), or a full research that still has numbers nothing holds (`uncovered` above 0: a
  *     sentence with a number that no tag, page or sum holds; not the same as the 查不到來源 mark, which is about tagged claims and
  *     gives 1). A card researched before this level existed has no record of its proofread and reads as 2.
+ *  An integration (`integrated-from`) looks nothing up: it is as good as the weakest card it was made from, and never above 2.
+ *  Integrations from before that key are told from researches by `lookedUp`.
  *  3  a full research whose proofread found every number held by a page it read (`research-checked`), text unchanged since.
  */
 export type TrustLevel = 1 | 2 | 3;
@@ -33,6 +36,8 @@ type TrustNote = Pick<
   | "summaryNeverWritten"
   | "researchChecked"
   | "researchUnsourced"
+  | "integratedFrom"
+  | "researchRetrievedAt"
 >;
 
 /** The text is no longer what the AI last wrote: the user changed the detail or the summary after the research. */
@@ -41,6 +46,12 @@ export function editedSinceAi(note: TrustNote): boolean {
   return summaryOwner(note) === "user";
 }
 
+/**
+ * Signs that a research of the card used the web: its time stamp (since 0.37), or a web address in the text (older cards). A new card
+ * is in web mode from the start, so the mode and the finished status alone also fit a card that was only integrated.
+ */
+const lookedUp = (note: TrustNote): boolean => !!note.researchRetrievedAt || /https?:\/\//.test(note.detail);
+
 /** The level to show: every card has one; undefined only when there is no note. */
 export function trustLevel(note: TrustNote | undefined): TrustLevel | undefined {
   if (!note) return undefined;
@@ -48,8 +59,29 @@ export function trustLevel(note: TrustNote | undefined): TrustLevel | undefined 
   if (!researched) return 1; // includes a card the user wrote and never researched: no web check was ever done
   if (editedSinceAi(note)) return 1;
   if (shownUnsourced(note) !== undefined) return 1; // a mark that still shows: claims on the card with no source behind them
-  if (note.researchOverview) return 2;
-  return shownChecked(note) ? 3 : 2;
+  if (note.integratedFrom) return note.integratedFrom === "checked" ? 2 : 1;
+  if (!note.researchOverview && shownChecked(note)) return 3;
+  return lookedUp(note) ? 2 : 1;
+}
+
+/**
+ * Whether everything an integration is made from was looked up on the web. `cards`: the cards it reads (one with nothing to give does
+ * not count). `below`: it is also written from the look-ups of cards still being written (`lookup`: there were some). `own`: the card
+ * as it was; its old text stays in the new one unless the write is a `fresh` one, and then only words of the user may still go in.
+ */
+export function integrationLookedUp(input: {
+  own: Note;
+  fresh: boolean;
+  cards: readonly Note[];
+  below: number;
+  lookup: boolean;
+}): boolean {
+  const { own, fresh, below, lookup } = input;
+  const cards = input.cards.filter(card => childContribution(card, true) !== "none");
+  if (!cards.length && !lookup) return false;
+  if (below > 0 && !lookup) return false;
+  if (own.detail.trim() && !(fresh && isPureAiDetail(own)) && (trustLevel(own) ?? 1) < 2) return false;
+  return cards.every(card => (trustLevel(card) ?? 1) >= 2);
 }
 
 /** What a proofread's outcome adds for `allMatched`: the number-coverage count of a full research (PR 681's `uncovered`, with `claimsChecked`). */

@@ -146,3 +146,11 @@ test('a fact nobody looked at (no source, no number, the proofread silent) is na
   const log = pass({ detail: `${LONG}### 更新紀錄\n\n- 2026-12-01 改寫了開店流程的說明。`, pages });
   assert.deepEqual(log.open, []);
 });
+
+test('words without a figure behind a page that was read are named open, not taken out, when the second look finds nothing', () => {
+  const said = '店面最好靠近車站。';
+  const out = detail => pass({ detail: `${LONG}${detail}\n`, pages, doubted: [said], found: { facts: [], notFound: [said] } });
+  const kept = out(`${said}[乙](${OPEN})`);
+  assert.ok(body(kept.detail).includes(said) && kept.open.includes(said) && kept.removed === 0);
+  assert.ok(!body(out(said).detail).includes(said), 'with no source it goes, as before');
+});

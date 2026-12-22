@@ -26,12 +26,11 @@ import { AI_BOOK_PROOF_SCHEMA, parseAiProof } from "../book-pipeline/ai-proof";
 import { parseAiFix } from "../book-pipeline/ai-fix";
 import { fail, languageInstruction, overBudget, parseJson, type BookStepBase } from "../book-pipeline/base";
 import { textOnlyCall } from "../book-pipeline/run";
-import { DEFINITION, sourcesOf, type NoteCitations } from "./citations";
+import { DEFINITION, sourcesOf, type Cited, type NoteCitations } from "./citations";
 import type { ProofSource } from "./sources";
 import type { UsageSources } from "../../ai-usage-store";
 import { statedFacts } from "../../unread-recheck";
-import { holds, pageAmountsOf, type Written } from "../../source-number-check";
-import { scaled, sourceNumbers } from "../../number-coverage";
+import { carriesFigures, tellsSomething } from "../../sentence-proof";
 import factsEn from "./facts.en.md";
 import factsZh from "./facts.zh.md";
 import fixEn from "./fix.en.md";
@@ -117,6 +116,10 @@ export interface NoteFact {
   text: string;
   /** The line of the note it stands in, where its sources are written. */
   line: string;
+  /** As the note writes it, its own sources included. */
+  raw: string;
+  /** The header of the table it is a row of: the units of its numbers may stand there. */
+  header?: string;
 }
 
 /** What a full web research asks the proofread about, sentence by sentence: the program lists them, so none can be passed over in silence. */
@@ -371,27 +374,26 @@ export function reviewNoteProof(
       sentenceKind(check.quote, parts.join("\n")) !== "own"
   );
   const problems = raw.checks.filter(check => check.verdict === "problem");
-  // A sentence is right only when the program finds the proof itself: every page sentence word for word on a page it read, one the
-  // sentence cites when it cites any, and every number of the sentence on those pages.
+  // A sentence is right only when the program finds the proof itself: every copied sentence word for word on a page it read, one the
+  // sentence cites when it cites any (its line's sources when it has none of its own), and every figure of the sentence in them.
   const answers = new Map((raw.answers ?? []).map(answer => [answer.id, answer]));
   const proven = listed.filter(fact => {
     const answer = answers.get(fact.id);
-    if (answer?.verdict === "gap") return saysOnlyGap(fact.text);
+    const itself = citations.in(fact.raw);
+    const cites = (cited: Cited): boolean => cited.unresolved || cited.urls.length + cited.docs.length > 0;
+    if (answer?.verdict === "gap") return !cites(itself) && saysOnlyGap(fact.text);
     if (answer?.verdict !== "ok" || !answer.proofs.length) return false;
-    const cited = citations.of(fact.chapter, fact.line);
-    const own = cited.unresolved ? [] : sourcesOf(cited, sources).filter(Boolean);
+    const cited = cites(itself) ? itself : citations.of(fact.chapter, fact.line);
+    if (cited.unresolved) return false;
+    const own = sourcesOf(cited, sources);
     const pages = answer.proofs.map(proof => {
       const page = named(proof.source);
       if (page?.status !== "read" || (own.length && !own.includes(page))) return undefined;
-      return pageHolds(page.text, proof.quote) ? page : undefined;
+      return tellsSomething(proof.quote) && pageHolds(page.text, proof.quote) ? page : undefined;
     });
     if (pages.some(page => !page)) return false;
-    const amounts = pages.map(page => pageAmountsOf(page!.text));
-    // A table cell leaves its unit to the column header: its 148.7 is the page's "148.7 billion".
-    const cell = fact.line.trimStart().startsWith("|");
-    const backed = (held: ReadonlySet<string>, number: Written): boolean =>
-      holds(held, number) || (cell && [...held].some(amount => scaled(amount, number.amount)));
-    if (!sourceNumbers(fact.text).every(number => amounts.some(held => backed(held, number)))) return false;
+    const copied = answer.proofs.map(proof => proof.quote);
+    if (!carriesFigures(fact.raw, copied, fact.header)) return false;
     if (answer.proofs.length === 1 && pages[0]!.url)
       quotes.push({
         chapter: fact.chapter,

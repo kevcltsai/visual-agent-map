@@ -464,12 +464,14 @@ export class ResearchProof {
             detail,
             ...(result.preview === undefined ? {} : { preview: result.preview }),
             verdicts: verdicts.filter(item => item.ok || item.why === "unread"),
-            // A sentence the fix put right on the word of a source it read has its answer too.
+            // A sentence the fix put right on the word of a source it read has its answer too, except where every sentence needs a page
+            // sentence of its own: nobody compared the new wording with a page, so it is named open.
             checked: [
               ...(proof?.rightQuotes ?? []),
-              ...(applied ? edits.filter(edit => proof?.targets.some(item => item.id === edit.id)) : []).map(
-                edit => edit.replacement
-              )
+              ...(applied && !proof?.answered
+                ? edits.filter(edit => proof?.targets.some(item => item.id === edit.id))
+                : []
+              ).map(edit => edit.replacement)
             ],
             answered: proof?.answered ?? false,
             doubted: [...(proof?.unverifiedQuotes ?? []), ...bare.dropped],

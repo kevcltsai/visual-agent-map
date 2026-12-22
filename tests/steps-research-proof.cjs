@@ -512,3 +512,48 @@ test('a table cell whose unit stands in the column header is found in a page tha
   const out = step.reviewNoteProof({ checks: [], prior: [], answers: facts.map(({ id }) => answer(id, [['S1', page]])) }, parts, sources, cite(parts), facts);
   assert.deepEqual(plain(out.rightQuotes), [facts.find(({ line }) => line.includes('| 148.7')).text]);
 });
+
+test('every figure of the sentence must stand in the copied sentences, with its unit; a piece of a sentence is no proof', () => {
+  const B = 'https://b.example/page';
+  const lines = [
+    'The tower was built in 1930 by the guild.', 'The house has 12 floors and a cellar below.', 'Imports made up 45% of the total.', 'The other wing is 38% marble.',
+    'Sales reached 148.7 million dollars in 2026.', 'The market was 45 billion dollars in 2026.', 'It opened on September 30, 1985.', 'The hall was closed for a long time.'
+  ];
+  const other = 'The hall was closed for a long time.';
+  const page = lines.join('\n');
+  const right = (note, quotes, source = 'S1') => {
+    const parts = ['', note];
+    const sources = [{ id: 'S1', url: A, status: 'read', text: page, page }, { id: 'S2', url: B, status: 'read', text: other, page: other }];
+    const facts = step.noteFacts(parts);
+    return step.reviewNoteProof({ checks: [], prior: [], answers: facts.map(({ id }) => answer(id, quotes.map(quote => [source, quote]))) }, parts, sources, cite(parts), facts).rightQuotes.length;
+  };
+  const table = (head, cell) => `| Item | ${head} |\n| --- | --- |\n| Market | ${cell} |`;
+  for (const [note, quotes, expected, source] of [
+    [`The tower was built in 1930. [a](${A})`, [lines[0]], 1],
+    [`The tower was built in 1985. [a](${A})`, [lines[0]], 0],
+    [`The house has 12 floors. [a](${A})`, [lines[1]], 1],
+    [`The house has 7 floors. [a](${A})`, [lines[1]], 0],
+    [`The other wing is 45% marble. [a](${A})`, [lines[3]], 0],
+    [`It opened on 1985年9月30日. [a](${A})`, [lines[6]], 1],
+    [`It opened on 1985年8月30日. [a](${A})`, [lines[6]], 0],
+    [`The tower was built by monks. [a](${A})`, ['The tower'], 0],
+    [`The hall was closed. [b](${B})`, [lines[7]], 0, 'S1'],
+    [`The hall was closed. [b](${B})`, [lines[7]], 1, 'S2'],
+    // The sentence's own source, not one cited earlier in the line.
+    [`The house has 12 floors. [a](${A}) The hall was closed. [b](${B})`, [lines[7]], 0, 'S1'],
+    ['The hall was closed.[^9]', [lines[7]], 0],
+    [table('USD million', '148.7'), [lines[4]], 1],
+    [table('USD billion', '148.7'), [lines[4]], 0],
+    [table('Share (%)', '45'), [lines[5]], 0],
+    [table('Share (%)', '45'), [lines[2]], 1],
+    [table('USD billion', '45'), [lines[5]], 1]
+  ])
+    assert.equal(right(note, quotes, source), expected, note);
+});
+
+test('a fact is no gap, whatever the proofread says', () => {
+  const { saysOnlyGap } = load('core/own-view.ts');
+  for (const text of ['Brazil is not the largest source of coffee.', '政府未能確認疫苗的安全性。', 'Coffee has no confirmed health benefit.', '巴西是最大產國且消費量未查到。', '警方未查到。', '國家圖書館資料不足。'])
+    assert.equal(saysOnlyGap(text), false, text);
+  for (const text of ['ICO各年消費量未查到。', '2024/25與2025/26全球消費量沒有已核對數字。', 'No figure for the EU was found.']) assert.equal(saysOnlyGap(text), true, text);
+});

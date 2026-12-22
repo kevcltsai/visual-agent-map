@@ -16,7 +16,9 @@ function answersFor({ facts = [], sources }, checks) {
   return facts.map(({ id, text }) => {
     const page = sources.find(source => source.text.includes(text));
     const doubted = checks.some(item => item.quote.includes(text) && item.verdict !== 'ok');
-    return page && !doubted ? { id, verdict: 'ok', proofs: [{ source: page.id, quote: text }] } : { id, verdict: 'unverifiable', proofs: [] };
+    // The whole line of the page, as a proofread copies a sentence, not the piece that matches.
+    const quote = page?.text.split('\n').find(line => line.includes(text));
+    return page && !doubted ? { id, verdict: 'ok', proofs: [{ source: page.id, quote }] } : { id, verdict: 'unverifiable', proofs: [] };
   });
 }
 const research = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] };
@@ -784,6 +786,16 @@ test('a full research whose tagged claims the page holds and with no number left
   const note = await h.note();
   assert.equal(note.researchChecked?.length, 1);
   assert.equal(trustOf(note), 3);
+});
+
+test('a sentence the fix rewrote is named open in a full research: nobody compared the new words with a page', async () => {
+  const h = await harness({ read: true, detail: `${SENTENCE} [a](${READ})\n\n${OTHER}`, script: { proof: () => proofReply(check()), fix: () => fixReply('The tower was built in 1530 by Leonardo.') } });
+  h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: `The tower was built in 1530 by the masons. AI summary. ${OTHER}` });
+  const ask = h.host.askModel;
+  h.host.askModel = async (...args) => ({ ...(await ask(...args)), claims: [held] });
+  await h.run({ request: { researchMode: 'research', researchDepth: 'normal' } });
+  assert.deepEqual(openOf(h), ['The tower was built in 1530 by Leonardo.']);
+  assert.equal(trustOf(await h.note()), 2);
 });
 
 test('a full research with a sentence number no tag and no page holds stays 2 (the uncovered count reaches the write condition)', async () => {

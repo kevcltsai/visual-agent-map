@@ -638,11 +638,21 @@ const rowText = (row: string): string =>
       .join(" ")
   );
 
+export interface StatedFact {
+  text: string;
+  /** The line of the note it stands in. */
+  line: string;
+  /** As the note writes it, with its own sources. */
+  raw: string;
+  /** Of a table row: the header of its table. */
+  header?: string;
+}
+
 /** The sentences and table rows of a note text that state something, each once: what the proofread is asked to answer for, one by one. */
-export function statedFacts(text: string): { text: string; line: string }[] {
-  const out = new Map<string, string>();
-  silentFacts(text, [], [], true, (fact, line) => out.has(fact) || out.set(fact, line));
-  return [...out].map(([fact, line]) => ({ text: fact, line }));
+export function statedFacts(text: string): StatedFact[] {
+  const out = new Map<string, StatedFact>();
+  silentFacts(text, [], [], true, fact => out.has(fact.text) || out.set(fact.text, fact));
+  return [...out.values()];
 }
 
 /**
@@ -657,8 +667,8 @@ export function silentFacts(
   verdicts: readonly ClaimVerdict[] = [],
   /** The proofread answered for every sentence it was given: one with a source, and a table row, needs its answer too. */
   every = false,
-  /** Told of each one with the line of the note it stands in. */
-  found?: (text: string, line: string) => void
+  /** Told of each one and where it stands. */
+  found?: (fact: StatedFact) => void
 ): string[] {
   const lines = detail.split("\n");
   const code = fencedLines([...lines]);
@@ -671,32 +681,40 @@ export function silentFacts(
     .filter(Boolean);
   const nothing = new Set([...nothingNewSentences()].map(squeeze));
   const out: string[] = [];
-  const add = (fact: string, line: string): void => {
-    out.push(fact);
-    found?.(fact, line);
+  const add = (fact: StatedFact): void => {
+    out.push(fact.text);
+    found?.(fact);
   };
+  let header: string | undefined;
   lines.forEach((line, at) => {
     if (code[at] || quiet[at]) return;
+    if (!TABLE.test(line)) header = undefined;
+    else if (RULE.test(lines[at + 1] ?? "")) header = line;
     if (TABLE.test(line)) {
       // A row is one statement; the header (the row above the rule) and the rule are none.
       if (!every || RULE.test(line) || RULE.test(lines[at + 1] ?? "")) return;
       const row = rowText(line);
-      if (row && !known.includes(squeeze(row)) && !worked.some(item => squeeze(row).includes(item))) add(row, line);
+      if (row && !known.includes(squeeze(row)) && !worked.some(item => squeeze(row).includes(item)))
+        add({ text: row, line, raw: line, ...(header ? { header } : {}) });
       return;
     }
     if (!every && citedBy(line, byLabel).length) return;
-    const text = line.replace(PREFIX, "");
-    if (/^\[!\w+\]/.test(text.trim()) || text.includes("%%vam-")) return;
-    for (const sentence of sentencesOf(text)) {
+    const body = line.replace(PREFIX, "");
+    if (/^\[!\w+\]/.test(body.trim()) || body.includes("%%vam-")) return;
+    for (const sentence of sentencesOf(body)) {
       const said = squeeze(sentence);
       // "開店前要準備：" leads in a list; a longer lead-in, or one with clauses, can hide a fact.
       if (/[:：]\s*$/.test(sentence) && said.length <= 14 && !/[，,；;]/.test(sentence)) continue;
       if (pointsOnly(sentence) || nothing.has(said)) continue;
       // Worked out by the writer from numbers the pages hold.
       if (worked.some(item => said.includes(item))) continue;
-      if (sentenceKind(sentence, text) === "own") continue;
-      if (!known.some(item => item.includes(said) || (said.includes(item) && item.length >= said.length * 0.7)))
-        add(asRead(sentence.replace(TRAILING_CITATION, "")), line);
+      if (sentenceKind(sentence, body) === "own") continue;
+      const text = asRead(sentence.replace(TRAILING_CITATION, ""));
+      // With an answer for every sentence, only its own counts: "X causes Y" is not confirmed by "nothing shows that X causes Y".
+      const answered = every
+        ? known.includes(squeeze(text))
+        : known.some(item => item.includes(said) || (said.includes(item) && item.length >= said.length * 0.7));
+      if (!answered) add({ text, line, raw: sentence });
     }
   });
   return out;
@@ -775,9 +793,17 @@ export function settleNote(input: {
     const wanted = squeeze(claim.text);
     return sentences.some(sentence => sentence.includes(wanted) && wanted.length < sentence.length * 0.7);
   };
+  // Words without a figure behind a page that was read: only the proofread called them unsupported, so they are named, not taken out.
+  const byLabel = footnoteUrls(input.detail.split("\n"));
+  const readPage = (claim: Statement): boolean =>
+    !sourceNumbers(claim.text).length &&
+    input.detail
+      .split("\n")
+      .flatMap(line => sentencesOf(line.replace(PREFIX, "")))
+      .some(sentence => isIn(sentence, claim) && citedBy(sentence, byLabel).some(url => !!pageOf(url)));
   const keep = (claim: Statement): boolean =>
     claim.sentence
-      ? part(claim)
+      ? part(claim) || readPage(claim)
       : sourceNumbers(claim.text).some(number => needed.some(item => item.amount === number.amount));
   let settled: Settled = {
     confirmed: input.settled.confirmed,

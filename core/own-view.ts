@@ -52,6 +52,26 @@ const clausesOf = (sentence: string): string[] =>
     .map(clause => clause.replace(/^[\s>*_=「」-]+|[\s*_=「」]+$/g, ""))
     .filter(Boolean);
 
+const GAP =
+  /(?:資料|资料|數字|数字|數據|数据|來源|来源).{0,8}(?:不足|無法|无法)|(?:沒有?|没有?|未能?|尚未|無法|无法)(?:已)?(?:查到|找到|查證|查证|核對|核对|讀到|读到|判斷|判断|確認|确认)|\b(?:no|not|could not|insufficient)\b.{0,24}\b(?:found|available|data|source|sources|opened|confirmed|verified|figures?)\b/i;
+/** A clause that only asks: it states nothing. */
+const ASKS = /^(?:至於|至于)?(?:哪|是否|為什麼|为什么|which\b|whether\b)/i;
+/**
+ * A sentence that says only what the research did not get, in words {@link sentenceKind} does not know ("ICO 各年消費量未查到"). The program
+ * cannot tell alone, so it counts only when the proofread says so too: every clause has words of not finding or only asks the open
+ * question ("哪個較貼近實際，現有資料無法判斷"), and no figure but years.
+ */
+export function saysOnlyGap(sentence: string): boolean {
+  // "歐盟、巴西…" lists names; it does not start another clause.
+  const clauses = clausesOf(sentence.replaceAll("、", ""));
+  const figures = clauses.join(" ").replace(/(?:19|20)\d\d(?:\s*[/／–-]\s*\d{2,4})?/g, "");
+  return (
+    clauses.some(clause => GAP.test(clause)) &&
+    clauses.every(clause => GAP.test(clause) || ASKS.test(clause)) &&
+    !/\d/.test(figures)
+  );
+}
+
 /** What kind of sentence `quote` is, read where it stands in `text` (a quote may leave out the label around it). */
 export function sentenceKind(quote: string, text = ""): SentenceKind {
   const wanted = quote.trim();

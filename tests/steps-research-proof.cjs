@@ -473,6 +473,8 @@ test('an ok counts only with a page sentence word for word, on a source the sent
     // The number of the sentence is on no page named.
     [answer('F4', [['S2', 'The mill stands on two arches.']])],
     [answer('F2', [built], 'fine')],
+    // Not a sentence about a gap, whatever the reply says.
+    [answer('F2', [], 'gap')],
     []
   ];
   for (const answers of refused) assert.deepEqual(plain(answered(answers).rightQuotes), [], JSON.stringify(answers));
@@ -491,4 +493,13 @@ test('the prompt asks sentence by sentence only when the program lists sentences
   assert.ok(!step.noteProofStep.render(request).includes('"F1"'));
   assert.equal(step.noteFactsProofStep.parse('{"checks":[],"prior":[]}').answers, undefined);
   assert.deepEqual(plain(step.noteFactsProofStep.parse('{"checks":[],"prior":[],"facts":[{"id":"F1","verdict":"ok","proofs":[{"source":"S1","quote":"q"},{"source":2}]},null,{"id":"F1","verdict":"problem"}]}').answers), [{ id: 'F1', verdict: 'ok', proofs: [{ source: 'S1', quote: 'q' }] }]);
+});
+
+test('a sentence that only says what was not found needs the proofread and the program to agree; a long page sentence is a proof too', () => {
+  const long = `The survey counted 512 mills, ${'which stood along the river and its side arms, '.repeat(8)}and nothing else.`;
+  const parts = ['', `ICO各年消費量未查到。\n\n歐盟、巴西等主要消費國沒有已核對數字。\n\nICO各年消費量未查到，因為該組織已停止統計。\n\n全球排名第 3 的產地資料不足。\n\n哪個較貼近實際，現有資料無法判斷。\n\nThere were 512 mills. [a](${A})`];
+  const sources = [{ id: 'S1', url: A, status: 'read', text: long, page: long }];
+  const facts = step.noteFacts(parts);
+  const out = step.reviewNoteProof({ checks: [], prior: [], answers: facts.map(({ id, text }) => (text.includes('mills') ? answer(id, [['S1', long]]) : answer(id, [], 'gap'))) }, parts, sources, cite(parts), facts);
+  assert.deepEqual(plain(out.rightQuotes), ['ICO各年消費量未查到。', '歐盟、巴西等主要消費國沒有已核對數字。', '哪個較貼近實際，現有資料無法判斷。', 'There were 512 mills.']);
 });

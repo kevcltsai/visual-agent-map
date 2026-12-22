@@ -107,6 +107,12 @@ export function pageSentence(page: string, quote: string): string | undefined {
   return shown;
 }
 
+/** Whether `page` holds `quote` word for word inside one paragraph: a proof, however long it is (`pageSentence` picks one short enough to show). */
+export function pageHolds(page: string, quote: string): boolean {
+  const wanted = comparable(quote).text;
+  return wanted.length >= SOURCE_QUOTE_MIN && page.split(/\r?\n/).some(line => comparable(line).text.includes(wanted));
+}
+
 /** A text fragment term: percent-encoded, with the fragment syntax (`-`, `,`, `&`) and Markdown's parentheses encoded too. */
 const term = (text: string): string =>
   encodeURIComponent(text).replace(/[-!'()*~]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);

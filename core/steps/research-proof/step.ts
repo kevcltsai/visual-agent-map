@@ -19,8 +19,8 @@ import { SOURCE_LINE, stripImageLines } from "../../book-pipeline/image-slots";
 import { safeHref } from "../../book-pipeline/proof";
 import { singleLine } from "../../book-pipeline/text";
 import { withoutFullText } from "../../full-text";
-import { sentenceKind } from "../../own-view";
-import { pageSentence, withoutSourceQuotes, type QuoteCandidate } from "../../source-quotes";
+import { saysOnlyGap, sentenceKind } from "../../own-view";
+import { pageHolds, withoutSourceQuotes, type QuoteCandidate } from "../../source-quotes";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
 import { AI_BOOK_PROOF_SCHEMA, parseAiProof } from "../book-pipeline/ai-proof";
 import { parseAiFix } from "../book-pipeline/ai-fix";
@@ -159,7 +159,7 @@ export const NOTE_PROOF_FACTS_SCHEMA = {
         additionalProperties: false,
         properties: {
           id: { type: "string" },
-          verdict: { type: "string", enum: ["ok", "problem", "unverifiable"] },
+          verdict: { type: "string", enum: ["ok", "problem", "unverifiable", "gap"] },
           proofs: {
             type: "array",
             items: {
@@ -376,18 +376,19 @@ export function reviewNoteProof(
   const answers = new Map((raw.answers ?? []).map(answer => [answer.id, answer]));
   const proven = listed.filter(fact => {
     const answer = answers.get(fact.id);
+    if (answer?.verdict === "gap") return saysOnlyGap(fact.text);
     if (answer?.verdict !== "ok" || !answer.proofs.length) return false;
     const cited = citations.of(fact.chapter, fact.line);
     const own = cited.unresolved ? [] : sourcesOf(cited, sources).filter(Boolean);
     const pages = answer.proofs.map(proof => {
       const page = named(proof.source);
       if (page?.status !== "read" || (own.length && !own.includes(page))) return undefined;
-      return pageSentence(page.text, proof.quote) ? page : undefined;
+      return pageHolds(page.text, proof.quote) ? page : undefined;
     });
     if (pages.some(page => !page)) return false;
     const amounts = pages.map(page => pageAmountsOf(page!.text));
     if (!sourceNumbers(fact.text).every(number => amounts.some(held => holds(held, number)))) return false;
-    if (pages.length === 1 && pages[0]!.url)
+    if (answer.proofs.length === 1 && pages[0]!.url)
       quotes.push({
         chapter: fact.chapter,
         claim: fact.text,

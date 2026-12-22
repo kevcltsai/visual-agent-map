@@ -6,7 +6,9 @@ type ProviderErrorKind = "quota" | "auth" | "model-unavailable";
 type FailedProvider = "codex" | "claude";
 
 // Matched against the raw failure message (the note's `last-error`), never a new log field.
-const QUOTA = /usage limit|rate[ -]?limit|quota|額度|额度|用量上限/i;
+// Claude Code says "You've hit your limit · resets 3pm" and "You've hit your session limit" (2.1.353).
+const QUOTA =
+  /usage limit|(?:hit|reached) your [^.\n]{0,20}limit|(?:session|weekly|daily|\d-hour) limit|rate[ -]?limit|quota|額度|额度|用量上限/i;
 const AUTH = /not logged in|please (?:run )?\/login|\/login|\b401\b|invalid api key|unauthori[sz]ed/i;
 const MODEL_UNAVAILABLE =
   /model[^.]{0,40}(?:not found|not supported|does not exist|unavailable)|(?:unknown|unsupported) model|model_not_found/i;

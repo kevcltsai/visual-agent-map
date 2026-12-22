@@ -3300,9 +3300,13 @@ export const en = {
   "ui.map_chat_name_offer_take": "Use this name",
   "ui.map_chat_answer_found": "Answer",
   "ui.map_chat_answer_more_0": "{0} more findings are on their cards.",
+  "ui.map_chat_answer_now_0": "Researched again later, the result is: {0}",
+  "ui.map_chat_answer_was_0": "First answer: {0}",
   "ui.map_chat_look_failed": "That look-up did not work out. The answer has not changed.",
   "ui.map_chat_look_failed_notice":
     "That look-up did not work out. The answer has not changed. To retry, press the button under the answer in the AI chat.",
+  "ui.map_chat_look_failed_0":
+    "That look-up did not work out: {0}. The answer has not changed. Press again once that is solved, or switch to the other AI service first.",
   "ui.map_chat_look_same": "Looked up again: the answer stays the same.",
   "ui.map_chat_look_changed": "Looked up again: the answer is updated.",
   "ui.map_chat_look_changed_0_1": "Looked up again: {0} is now {1}.",
@@ -3315,6 +3319,8 @@ export const en = {
   "ui.map_chat_unproved_offline":
     "“Web research” was off, so nothing was looked up online. Turn it on in the research settings, then press “Check the sources”.",
   "ui.map_chat_unproved_gone_0": "The card “{0}” is no longer on the map, so its sources cannot be checked.",
+  "ui.map_chat_unproved_unchecked":
+    "The sources of this answer could not be checked this time. Checking them runs a full research of this card, which takes a while.",
   "ui.map_chat_quick_request_0": "Quick research: {0}",
   "ui.map_growing_0_1": "{0} cards so far. Writing the branch “{1}”",
   "ui.map_growing_stopped_0": "Stopped. The {0} finished cards stay on the map; it is not complete.",

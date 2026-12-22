@@ -16,6 +16,8 @@ import anchorActionsEn from "./anchor-actions.en.md";
 import anchorActionsZh from "./anchor-actions.zh.md";
 import aimRuleEn from "./aim-rule.en.md";
 import aimRuleZh from "./aim-rule.zh.md";
+import webOffEn from "./web-off.en.md";
+import webOffZh from "./web-off.zh.md";
 
 /** The size sentence of an outline asked with an answer (reader, reading time, about how many cards fit); nothing without one. */
 function bookLengthRule(length: MapChatBookLength | undefined, zh: boolean): string {
@@ -38,7 +40,13 @@ export function contextSections(
   context: MapChatContext,
   zh: boolean
 ): Record<
-  "bookOutlineRule" | "selectedImageRule" | "bookPlanRule" | "anchorActions" | "aimRule" | "firstLevelRule",
+  | "bookOutlineRule"
+  | "selectedImageRule"
+  | "bookPlanRule"
+  | "anchorActions"
+  | "aimRule"
+  | "firstLevelRule"
+  | "webOffRule",
   string
 > {
   return {
@@ -53,6 +61,8 @@ export function contextSections(
       : "",
     // Without a selection only the section's last sentence applies (ask the user to click the picture; no actions).
     selectedImageRule: `${(context.selectedImage ? (zh ? selectedImageZh : selectedImageEn) : zh ? noSelectedImageZh : noSelectedImageEn).trim()}\n\n`,
-    bookPlanRule: context.bookPlan ? `${(zh ? bookPlanZh : bookPlanEn).trim()}\n\n` : ""
+    bookPlanRule: context.bookPlan ? `${(zh ? bookPlanZh : bookPlanEn).trim()}\n\n` : "",
+    // Without it the reply promises a look-up that the program then has to take back under the answer.
+    webOffRule: context.webOff ? `${(zh ? webOffZh : webOffEn).trim()}\n\n` : ""
   };
 }

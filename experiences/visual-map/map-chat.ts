@@ -1451,7 +1451,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   }
   /** The batch of `message` changed: its row is laid out again, the keyboard stays on the box, and the reader hears a finished one once. */
   refreshBatch(message: MapChatMessage): void {
-    if (!this.messages.includes(message)) return;
+    if (!this.messages.some(own => own === message || (!!own.batch && own.batch === message.batch))) return;
     const box = (): HTMLElement | null => this.rows.get(message)?.row.querySelector(".vam-map-chat-batch") ?? null;
     const active = this.built ? this.host.activeElement() : null;
     const held = !!active && !!box()?.contains(active);

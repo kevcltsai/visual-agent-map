@@ -121,8 +121,8 @@ export class ChatBatchView {
       if (answers.length > 1) line.createEl("strong", { text: answer.title });
       line.createDiv({ cls: "vam-map-chat-answer-text", text: answer.text });
       if (answer.open?.length) this.buildOpen(line, message, answer, answer.open);
+      else if (answer.unproved) this.buildUnproved(line, message, answer);
       else if (answer.outcome) line.createDiv({ cls: "vam-map-chat-answer-note", text: lookedWords(answer.outcome) });
-      if (answer.unproved && !answer.open?.length) this.buildUnproved(line, message, answer);
     }
     if (answers.length > shown.length)
       box.createDiv({
@@ -133,8 +133,11 @@ export class ChatBatchView {
   /** An answer whose sources nobody checked looks like one that was: it says so, with what the user can do. */
   private buildUnproved(line: HTMLElement, message: MapChatMessage, answer: ChatBatchAnswer): void {
     const box = line.createDiv("vam-map-chat-open");
+    // After a check that came to nothing its own words say it, once.
     box.createDiv({
-      text: t(answer.unproved === "quick" ? "ui.map_chat_unproved_quick" : "ui.map_chat_unproved_offline")
+      text: answer.outcome
+        ? lookedWords(answer.outcome)
+        : t(answer.unproved === "quick" ? "ui.map_chat_unproved_quick" : "ui.map_chat_unproved_offline")
     });
     if (answer.looking) {
       box.createDiv({ cls: "vam-map-chat-answer-note", text: t("ui.map_chat_open_looking") });

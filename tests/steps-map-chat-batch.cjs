@@ -612,6 +612,11 @@ test('answer: a quick research says its sources were not checked, and one press 
   // The proofread did not run: the answer is as unchecked as before.
   await settle(starts[1], [done(1, { proof: { ...PROOF, skipped: { phase: 'proof', reason: 'timeout' } } })]);
   assert.deepEqual([message.batch.answers[0].unproved, message.batch.answers[0].outcome.kind], ['quick', 'unchecked']);
+  const again = makePanel();
+  again.panel.refreshBatch(again.panel.attachBatch({ ...batchOf(1, 1), answers: message.batch.answers }));
+  const said = dom.texts(again.panel.logEl).join('|');
+  assert.ok(said.includes(t('ui.map_chat_look_unchecked')) && said.includes(t('ui.map_chat_unproved_check')), said);
+  assert.equal(said.includes(t('ui.map_chat_unproved_quick')), false, 'said once');
   await instance.chatResearch.lookUpAgain(message, 'n1');
   await settle(starts[2], [done(1, { proof: { ...PROOF, unverified: 0 } })]);
   assert.deepEqual(plain(message.batch.answers[0]), { id: 'n1', title: 'Topic 1', text: 'About 700 by taxi.', outcome: { kind: 'backed' } });

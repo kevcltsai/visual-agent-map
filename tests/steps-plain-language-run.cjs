@@ -251,7 +251,7 @@ test('a stop keeps every call that came back; a call stopped on the way is not a
   await h.rewrite();
   assert.equal(h.written(), 5, 'the five cards of the first call stay');
   assert.match(notices.at(-1), /停止|stopped/);
-  assert.match(notices.at(-1), /失敗 0|0 failed/);
+  assert.doesNotMatch(notices.at(-1), /失敗|failed/i);
 });
 
 test('after a stop no further call is sent; what was written stays and the rest keeps no text', async () => {
@@ -575,7 +575,7 @@ test('a card the AI would not retell is not written and the end message names it
   const left = h.calls[0].cards[1];
   assert.equal(store.readPlain(await h.raw(h.nodes.find(node => node.id === left.id)), 'kid'), undefined);
   assert.equal((await h.raws()).filter(raw => store.readPlain(raw, 'kid')).length, 2);
-  assert.match(notices.at(-1), /失敗 0|0 failed/);
+  assert.doesNotMatch(notices.at(-1), /失敗|failed/i);
   assert.match(notices.at(-1), /資料不足 1|1 need research/);
   assert.ok(notices.at(-1).includes(left.title) && /原版|Original/.test(notices.at(-1)), notices.at(-1));
 });

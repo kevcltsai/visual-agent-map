@@ -89,6 +89,12 @@ export function stoppedWhy(done: number, reasons: readonly SkipReason[], skipped
     .join(" ");
 }
 
+/** What to do about failed cards: press the run again when it only does what is left (`resumes`: its name), or research them alone. */
+export function failedNext(failed: number, resumes?: string): string {
+  if (!failed) return "";
+  return resumes ? t("ui.failed_next_rest_0", resumes) : t("ui.failed_next_select");
+}
+
 /** The counts of a run in one sentence, only those that are not zero (a row of zeros hides the one that matters). */
 export function runCounts(run: {
   name: string;
@@ -129,6 +135,8 @@ export function runReport(input: {
   failed: number;
   /** The titles of the failed cards, as far as they are known. */
   failedTitles?: readonly string[];
+  /** The run that, pressed again, only does what is left; without it the failed cards are selected and researched again. */
+  resumes?: boolean;
   /** One for each skipped card whose reason is known. */
   reasons: Iterable<SkipReason>;
 }): string {
@@ -146,6 +154,8 @@ export function runReport(input: {
       failed: input.failed
     }),
     failedCards(input.failedTitles ?? [], input.failed),
+    // Cards a check refused are not named here: another press would end the same.
+    failedNext(input.failedTitles?.length ?? 0, input.resumes ? input.name : undefined),
     input.stopped ? stoppedWhy(input.done + kept, [...input.reasons], skipped) : skippedWhy(input.reasons, skipped)
   ]
     .filter(Boolean)

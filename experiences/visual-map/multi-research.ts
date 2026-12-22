@@ -63,13 +63,14 @@ function endedWords(state: ExpansionBatchState, skipped: number, lookedUpAgain: 
     const reason = providerReason(failures[0]);
     return reason ? t("ui.map_chat_look_failed_0", reason) : t("ui.map_chat_look_failed_notice");
   }
-  const left = Math.max(0, total - succeeded - failures.length - skipped);
+  // The cards the user stopped one by one are told in a sentence of their own.
+  const left = Math.max(0, total - succeeded - failures.length - skipped - state.stoppedPaths.length);
   const stopped = status === "stopped";
   return [
-    stopped ? t("ui.multi_research_stopped_0", succeeded) : "",
+    stopped ? (succeeded ? t("ui.multi_research_stopped_0", succeeded) : t("ui.multi_research_stopped_none")) : "",
     !stopped && succeeded ? t("ui.multi_research_finished_all_0", succeeded) : "",
     stopped && left ? t("ui.multi_research_left_0", left) : "",
-    failures.length ? t("ui.multi_research_failed_0", failures.length) : "",
+    failures.length && !lookedUpAgain ? t("ui.multi_research_failed_0", failures.length) : "",
     skipped ? t("ui.multi_research_skipped", skipped) : ""
   ]
     .filter(Boolean)

@@ -1217,7 +1217,7 @@ integrationTest('multi research: stop before any topic is accepted gives exactly
   await h.view.multiResearch.startMultiResearch(h.request);
   await until(() => h.plugin.expansionBatches.get(h.key).status !== 'running');
   assert.equal(h.notices.length, 1, h.notices.join('|'));
-  assert.equal(h.notices[0], 'Research stopped. Updated cards: 0. Not done: 1; their content is unchanged.');
+  assert.equal(h.notices[0], 'Research stopped. Cards not done: 1; their content has not changed.');
 });
 integrationTest('multi research: a topic that became busy before dispatch is skipped, not failed', async () => {
   const h = await multiResearchHarness([...'ABCDEFGHIJKLM']);
@@ -1399,11 +1399,15 @@ integrationTest('a research after an import that failed for a card ends in a Not
   const ended = () => h.notices.filter(text => /^Quick research updated cards/.test(text));
   await h.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true, placement: { kind: 'tree' } });
   await until(() => h.contexts.length === 2 && ended().length);
-  assert.deepEqual(plain(ended()), ['Quick research updated cards: 1. Failed: Two. To try them again, select “Root” and press “Retry failed cards”. Only the subcards were researched; "Root" was not part of it.']);
+  assert.deepEqual(plain(ended()), ['Quick research updated cards: 1. Failed: Two. To try them again, select “Root” and press “Retry failed cards” in the toolbar next to it. Only the subcards were researched; "Root" was not part of it.']);
   h.notices.length = 0; h.contexts.length = 0;
   await h.view.outlineImport.importOutline({ nodes: nodes.slice(0, 2), source: null, shallowResearch: true, placement: { kind: 'tree' } });
   await until(() => h.contexts.length === 1 && !h.plugin.running.size);
   assert.deepEqual(plain(ended()), [], 'nothing failed: no such Notice');
+  h.notices.length = 0; h.contexts.length = 0;
+  await h.view.outlineImport.importOutline({ nodes: [{ title: 'Two', level: 1, parent: null, line: 1 }], source: null, shallowResearch: true, placement: { kind: 'tree' } });
+  await until(() => h.notices.some(text => /^Failed: Two/.test(text)));
+  assert.ok(h.notices.includes('Failed: Two. To try again, select these cards and research them.'), 'a card alone has no retry button of its batch');
 });
 integrationTest('FB1 F2: an unreadable block with the output language different from the interface language falls back to the built-in template in the output language, and keeps file and line', async () => {
   const h = await templateHarness({ language: 'zh-TW', settings: badBlockSettings, reply: () => ({ summary: 'English summary', detail: '### Core conclusions\n\nC', visualReferences: [], suggestions: [] }) });

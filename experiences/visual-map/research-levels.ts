@@ -23,6 +23,7 @@ import { coverFolderName } from "../../core/book-pipeline/cover";
 import { addTally, researchWebText, type ResearchWebTally } from "./chat-research-run";
 import {
   failedCards,
+  failedNext,
   runCounts,
   runReport,
   skippedWhy,
@@ -708,6 +709,7 @@ export class ResearchLevels {
             failed
           }),
           failedCards(results.flatMap(item => item.failedTitles)),
+          failedNext(failed, t("ui.research_all_outline")),
           run.signal.aborted ? stoppedWhy(done, reasons, skipped) : skippedWhy(reasons, skipped),
           unsure ? t("ui.summary_unsure_backed_up_0", unsure) : ""
         ]

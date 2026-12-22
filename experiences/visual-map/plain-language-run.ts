@@ -354,6 +354,7 @@ export class PlainLanguageRun {
         done,
         failed: failedTitles.length + refused.length,
         failedTitles,
+        resumes: true,
         reasons
       });
       // Cards stopped by the check or short of facts are named, and the message stays long enough to be read.

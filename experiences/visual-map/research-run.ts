@@ -376,7 +376,8 @@ export class ResearchRun {
                   state.failedPaths.map(path => titles.get(path) ?? path),
                   state.failures.length
                 ),
-                t("ui.shallow_research_retry_0", top),
+                self ? t("ui.failed_next_select") : t("ui.shallow_research_retry_0", top),
+                state.stoppedPaths.length ? t("ui.research_cards_stopped_0", state.stoppedPaths.length) : "",
                 self ? "" : t("ui.shallow_research_top_left_0", top)
               ]
                 .filter(Boolean)

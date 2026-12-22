@@ -576,6 +576,8 @@ export const en = {
   "ui.codex_app_server_returned_an_error": "Codex App Server returned an error",
   "ui.codex_turn_0": "Codex turn {0}",
   "ui.failed": "failed",
+  "ui.failed_next_rest_0": "Run “{0}” again to do only what is left.",
+  "ui.failed_next_select": "To try again, select these cards and research them.",
   "ui.codex_status_interrupted": "interrupted",
   "ui.codex_app_server_0_did_not_respond_within_1_seconds": "Codex App Server {0} did not respond within {1} seconds",
   "ui.codex_app_server_has_not_started": "Codex App Server has not started",
@@ -707,11 +709,11 @@ export const en = {
   "ui.relation_delete": "Delete relation",
   "ui.relation_gone": "This relation no longer exists.",
   "ui.merge_dropped_cycles_0":
-    "Removed {0} derives-from or prerequisite relation(s) that would run in a circle after the merge. To get them back, undo the merge.",
+    "Removed {0} derives-from or prerequisite relation(s) that would run in a circle after the merge. To get them back, undo the whole merge.",
   "ui.merge_dropped_same_pair_0":
-    "Removed {0} extra relation(s): two cards keep only one relation between them. To get them back, undo the merge.",
+    "Removed {0} extra relation(s): two cards keep only one relation between them. To get them back, undo the whole merge.",
   "ui.cross_cut_dropped_image_relations_0":
-    "Removed {0} relation(s) between the cut cards and pictures on the old map; they cannot move along. To get them back, undo the paste.",
+    "Removed {0} relation(s) between the cut cards and pictures on the old map; they cannot move along. To get them back, undo the whole paste.",
   "ui.relation_label_full_0_1_2": "{0}: {1} → {2}",
   "ui.relation_label_full_related_0_1_2": "{0}: {1} — {2}",
   "ui.collapse_levels": "Collapse or expand the whole map",
@@ -1369,7 +1371,8 @@ export const en = {
   "ui.multi_research_failed_0":
     "Research did not work out, cards: {0}. Press “Retry failed cards” at the top of the map.",
   "ui.multi_research_stopped_0": "Research stopped. Updated cards: {0}.",
-  "ui.multi_research_left_0": "Not done: {0}; their content is unchanged.",
+  "ui.multi_research_stopped_none": "Research stopped.",
+  "ui.multi_research_left_0": "Cards not done: {0}; their content has not changed.",
   "ui.prompt_run_not_written": "This card did not write a result.",
   "ui.prompt_run_sources_group": "Prompt data sources",
   "ui.moved_under_0": "Moved under “{0}”.",
@@ -2137,7 +2140,8 @@ export const en = {
   "ui.shallow_research_stopped": "stopped",
   "ui.shallow_research_top_left_0": 'Only the subcards were researched; "{0}" was not part of it.',
   "ui.shallow_research_done_0": "Quick research updated cards: {0}.",
-  "ui.shallow_research_retry_0": "To try them again, select “{0}” and press “Retry failed cards”.",
+  "ui.shallow_research_retry_0":
+    "To try them again, select “{0}” and press “Retry failed cards” in the toolbar next to it.",
   "ui.research_task": "Research task",
   "ui.codex_cli_path": "Codex CLI path",
   "ui.vam_uses_this_executable_to_start_codex_app_server": "VAM uses this executable to start codex app-server.",
@@ -3338,8 +3342,8 @@ export const en = {
   "ui.map_growing_unfinished_0": "The branch “{0}” may not be complete.",
   "ui.map_growing_add_0": "To get the rest, type what is missing, for example: add the branch “{0}”.",
   "ui.map_growing_undone_0_1": "{0} The {1} finished cards were on the map; an undo took them away.",
-  "ui.map_saved_but_reference_update_failed":
-    "The map is saved, but the links kept in its card notes were not updated. To update them, run the command “Maintenance: refresh VAM data”.",
+  "ui.map_saved_but_reference_update_failed_0":
+    "The map is saved, but the links kept in its card notes were not updated. To update them, run “Maintenance: Refresh VAM data” from Obsidian's command palette. Cause: {0}",
   "ui.settings_preview_size_desc": "Size of the preview card when you hover a card.",
   "ui.settings_map_folder_desc_0": "Inside {0}/. Renaming moves existing files too.",
   "ui.settings_advanced_name": "Advanced and troubleshooting",

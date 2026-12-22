@@ -961,9 +961,10 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.output_settings": "输出设置",
   "ui.topic_card_label_0_1": "{0}，{1}",
   "ui.researching_0": "研究中 {0}",
-  "ui.research_progress_0_of_1": "已研究 {0} / {1}",
-  "ui.research_progress_open_0": "其中 {0} 个待确认问题",
-  "ui.research_progress_open_hint": "只算已研究卡片的笔记里写出的待确认问题；没写不代表已经确定。",
+  "ui.research_progress_0_of_1": "研究完成 {0} / {1}",
+  "ui.research_progress_open_0_1": "{0} 张还有 {1} 个待确认问题",
+  "ui.research_progress_open_hint":
+    "这些卡片研究过了，但笔记里还有待确认的问题，所以不算完成。点开有橙字的卡片：已经清楚的问题就删掉那一行，还不清楚的，在聊天请 AI 研究这张卡。",
   "ui.preview_card_size": "悬停预览大小",
   "ui.preview_card_size_desc": "在心智图上把鼠标移到卡片时，笔记预览卡的缩放比例。",
   "ui.drag_empty_space_to_pan_scroll_to_zoom_click_a_node_to_open":
@@ -3716,6 +3717,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_say_unfinished_0": "还没完成：{0} 项需要你看。",
   "ui.book_say_unfinished_sub": "请打开进度栏上列出的章节，或点“再修一轮”。“分享前值得看”的提示不算在内。",
   "ui.book_foot_0": "流程完成 {0}%",
+  "ui.book_foot_open_0_1": "流程完成 {0}%・还有 {1} 项要你看",
   "ui.book_work_write_chapter_0_1_2": "正在写第 {0} 章（共 {1} 章）：〈{2}〉",
   "ui.book_work_write_section_0_1_2": "正在写第 {0} 章（共 {1} 章）的小节〈{2}〉",
   "ui.book_work_write_preface_0": "正在写前言（全书共 {0} 章）",

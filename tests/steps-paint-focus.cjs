@@ -416,18 +416,32 @@ test('the end of a run keeps the name field being typed in, shows the cards and 
   const cards = []; h.view.refreshCard = node => cards.push(node.id);
   const before = h.view.paintCount;
   const meter = () => h.contentEl.querySelectorAll('.vam-research-progress-label').map(el => el.textContent);
-  assert.deepEqual(meter(), ['Researched 0 / 2']);
+  assert.deepEqual(meter(), ['Research finished 0 / 2']);
   await writeLeaf(h);
   const { path } = h.view.map.nodes.find(node => node.id === h.ids.leaf);
   await h.repo.updateNote(path, { status: 'completed' });
   await runEnd(h);
   assert.equal(h.view.paintCount, before, 'not redrawn under the field');
-  assert.deepEqual(meter(), ['Researched 1 / 2'], 'the header counts the result at once, in one meter');
+  assert.deepEqual(meter(), ['Research finished 1 / 2'], 'the header counts the result at once, in one meter');
   assert.ok(h.active() === field && field.isConnected);
   assert.deepEqual(cards, [h.ids.leaf], 'the card with the result shows it at once, no other card is touched');
   h.view.cardTextEdit.inlineName = null; leafCard(h).focus();
   await new Promise(resolve => setTimeout(resolve, 400));
   assert.equal(h.view.paintCount, before + 1, 'the full redraw follows');
+});
+
+test('the header counts a researched card as finished only when its note lists no question still to check', async () => {
+  const h = await harness();
+  const research = (key, detail) => h.view.notes.set(h.ids[key], { ...h.view.notes.get(h.ids[key]), status: 'completed', detail });
+  const said = cls => h.contentEl.querySelectorAll(cls).map(el => el.textContent);
+  research('root', 'Settled.'); research('leaf', '### Open questions\n- One?\n- Two?\n');
+  h.view.render();
+  assert.deepEqual(said('.vam-research-progress-label'), ['Research finished 1 / 2'], 'never full while a question is left');
+  assert.deepEqual(said('.vam-research-progress-open'), ['· 2 open questions left in 1 card(s)']);
+  research('leaf', '### Open questions\n- [x] One?\n');
+  h.view.render();
+  assert.deepEqual(said('.vam-research-progress-label'), ['Research finished 2 / 2']);
+  assert.deepEqual(said('.vam-research-progress-open'), [], 'nothing left, nothing said');
 });
 
 test('the end of a run leaves a hidden map whose notes did not change until it is shown', async () => {

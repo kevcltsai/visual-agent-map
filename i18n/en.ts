@@ -1026,10 +1026,10 @@ export const en = {
   "ui.output_settings": "Output",
   "ui.topic_card_label_0_1": "{0}, {1}",
   "ui.researching_0": "Researching {0}",
-  "ui.research_progress_0_of_1": "Researched {0} / {1}",
-  "ui.research_progress_open_0": "{0} open questions in them",
+  "ui.research_progress_0_of_1": "Research finished {0} / {1}",
+  "ui.research_progress_open_0_1": "{1} open questions left in {0} card(s)",
   "ui.research_progress_open_hint":
-    "Counts only the questions the researched cards' notes already list. A card with none listed is not necessarily settled.",
+    "These cards are researched, but their notes still list questions to check, so they do not count as finished. Open a card with an orange line: delete the questions you have settled, or ask the AI in the chat to research that card.",
   "ui.preview_card_size": "Hover preview size",
   "ui.preview_card_size_desc": "Scale of the note preview shown when you hover a card on the map.",
   "ui.drag_empty_space_to_pan_scroll_to_zoom_click_a_node_to_open":
@@ -3978,6 +3978,7 @@ export const en = {
   "ui.book_say_unfinished_sub":
     "Open the chapters listed in the book bar, or press “Fix another round”. Notices to look at before sharing do not count here.",
   "ui.book_foot_0": "{0}% of the steps done",
+  "ui.book_foot_open_0_1": "{0}% of the steps done · {1} still need you to look",
   "ui.book_work_write_chapter_0_1_2": "Writing chapter {0} of {1}: “{2}”",
   "ui.book_work_write_section_0_1_2": "Writing chapter {0} of {1}, section “{2}”",
   "ui.book_work_write_preface_0": "Writing the preface ({0} chapters in the book)",

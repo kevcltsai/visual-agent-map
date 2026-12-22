@@ -1005,25 +1005,36 @@ function renderSay(bar: HTMLElement, state: BookBarState, actions: BookBarAction
   say.createDiv({ cls: "vam-book-say-sub", text: words.sub });
 }
 
-/** "45% done": only lit lights count; the denominator is cards x 3 + the 3 whole-book jobs (the light count is not shown, owner 2026-12-09). */
+/**
+ * The steps a full bar stands for: cards x 3 + the 3 whole-book jobs, or more when a finished run has more problems open than lights
+ * unlit, so 100% always means nothing is left (owner 2026-12-22).
+ */
+const bookStepTotal = (model: BookProgressModel): number =>
+  Math.max(model.denominator, model.lit + (model.say.code === "unfinished" ? (model.say.open ?? 0) : 0));
+
+/** "45% done": only lit lights count (the light count is not shown, owner 2026-12-09), and what still needs the owner after the run. */
 export function bookFootText(model: BookProgressModel): string {
-  const pct = model.denominator ? Math.round((model.lit / model.denominator) * 100) : 0;
-  return t("ui.book_foot_0", pct);
+  const total = bookStepTotal(model);
+  const pct = total ? Math.round((model.lit / total) * 100) : 0;
+  const shown = model.lit < total ? Math.min(pct, 99) : pct;
+  const open = model.say.code === "unfinished" ? (model.say.open ?? 0) : 0;
+  return open ? t("ui.book_foot_open_0_1", shown, open) : t("ui.book_foot_0", shown);
 }
 /** The track in three colours (plan, writing, proofread lit lights) and its foot: percentage, and the time left once known. */
 function renderTrack(bar: HTMLElement, model: BookProgressModel): void {
   const track = bar.createDiv("vam-book-track");
   const foot = bookFootText(model);
+  const total = bookStepTotal(model);
   track.setAttr("role", "progressbar");
   track.setAttr("aria-label", t("ui.book_bar_label"));
   track.setAttr("aria-valuemin", "0");
-  track.setAttr("aria-valuemax", String(model.denominator));
+  track.setAttr("aria-valuemax", String(total));
   track.setAttr("aria-valuenow", String(model.lit));
   track.setAttr("aria-valuetext", foot);
   for (const key of ["plan", "write", "proof"] as const) {
     const count = model.segments[key];
-    if (!count || !model.denominator) continue;
-    track.createSpan({ cls: `vam-book-seg is-${key}` }).style.width = `${(count / model.denominator) * 100}%`;
+    if (!count || !total) continue;
+    track.createSpan({ cls: `vam-book-seg is-${key}` }).style.width = `${(count / total) * 100}%`;
   }
   const row = bar.createDiv("vam-book-foot");
   row.createSpan({ cls: "vam-book-foot-pct", text: foot });

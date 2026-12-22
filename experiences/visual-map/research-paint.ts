@@ -262,19 +262,21 @@ export class ResearchPaint {
     if (check) check.after(label);
     else header.prepend(label);
   }
-  /** Researched topics. */
-  private researchedCount(): number {
-    return withoutBookTrees(this.map?.nodes ?? []).filter(node => this.notes.get(node.id)?.status === "completed")
-      .length;
-  }
-  /** How many questions the researched cards' notes already list as still to check (read only; a book card has none). */
-  private openQuestionCount(): number {
-    let total = 0;
+  /**
+   * How far the research is. A card is finished once it is researched and its note lists no question still to check, so a full count
+   * means nothing is left; the researched cards with questions left are counted apart (read only; a book card has none).
+   */
+  private researchState(): { finished: number; unsettled: number; questions: number } {
+    const state = { finished: 0, unsettled: 0, questions: 0 };
     for (const node of withoutBookTrees(this.map?.nodes ?? [])) {
       const note = this.notes.get(node.id);
-      if (note?.status === "completed") total += openQuestionsFor(node.id, note.detail).length;
+      if (note?.status !== "completed") continue;
+      const open = openQuestionsFor(node.id, note.detail).length;
+      state.questions += open;
+      if (open) state.unsettled++;
+      else state.finished++;
     }
-    return total;
+    return state;
   }
   /**
    * After cards were refreshed in place: the edges, and the header's meter redrawn alone (no map redraw, so a field being
@@ -293,7 +295,7 @@ export class ResearchPaint {
     const allNodes = this.map?.nodes ?? [];
     // Book cards are not researched: the progress counts the research tree only.
     const nodes = withoutBookTrees(allNodes);
-    const done = this.researchedCount();
+    const { finished: done, unsettled, questions } = this.researchState();
     const progress = parent.createDiv("vam-research-progress");
     progress.setAttr("role", "progressbar");
     progress.setAttr("aria-valuemin", "0");
@@ -304,11 +306,10 @@ export class ResearchPaint {
       cls: "vam-research-progress-label",
       text: t("ui.research_progress_0_of_1", done, nodes.length)
     });
-    const open = this.openQuestionCount();
-    if (open)
+    if (questions)
       progress.createSpan({
         cls: "vam-research-progress-open",
-        text: `· ${t("ui.research_progress_open_0", open)}`,
+        text: `· ${t("ui.research_progress_open_0_1", unsettled, questions)}`,
         attr: { title: t("ui.research_progress_open_hint") }
       });
     const fill = progress.createDiv("vam-research-progress-track").createDiv("vam-research-progress-fill");

@@ -2801,6 +2801,10 @@ test('completion status: 0 must-fix = finished; 1 or more = "not finished: N nee
   assert.equal(ui.bookTitleText(hintsOnly.state), '圖文書：已完成');
   assert.ok(!classOf(hintsOnly.bar, 'vam-book-unfinished'));
   assert.equal(hintsOnly.state.model.say.code, 'done');
+  // Owner 2026-12-22: 100% means nothing is left. Every light is lit in both books; only the one with nothing open reads 100%.
+  const full = model => ({ ...model, lit: model.denominator });
+  assert.equal(ui.bookFootText(full(hintsOnly.state.model)), '流程完成 100%');
+  assert.equal(ui.bookFootText({ ...hintsOnly.state.model, lit: 299, denominator: 300 }), '流程完成 99%', 'never rounded up to 100');
   // 1 and several must-fix
   for (const n of [1, 3]) {
     const items = Array.from({ length: n }, (_, i) => item(String(i)));
@@ -2810,6 +2814,7 @@ test('completion status: 0 must-fix = finished; 1 or more = "not finished: N nee
     assert.equal(ui.bookTitleText(r.state), '圖文書：還沒完成');
     assert.equal(r.state.model.say.code, 'unfinished');
     assert.equal(ui.bookSayText(r.state.model).main, `還沒完成：${n} 項需要你看。`);
+    assert.match(ui.bookFootText(full(r.state.model)), new RegExp(`^流程完成 [1-9]?\\d%・還有 ${n} 項要你看$`), 'below 100 and says what is left');
     const all = texts(r.bar).join('|');
     assert.ok(!/已完成|Finished/.test(all), 'no finished wording');
     assert.ok(all.includes(`還沒完成：${n} 項需要你看`));

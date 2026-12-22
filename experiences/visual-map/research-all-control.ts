@@ -281,7 +281,7 @@ export class ResearchAllControl {
       } catch {
         // A stop (or a read failure) while the sources are read: no sources; the chain halts on the signal below.
       }
-      if (controller.signal.aborted) return void new Notice(report(0, 0, true));
+      if (controller.signal.aborted) return void backgroundResultNotice(report(0, 0, true));
       const settledIds = (outcome: ChatResearchOutcome): string[] =>
         outcome.kind === "settled"
           ? (outcome.topics ?? []).filter(topic => topic.status === "succeeded").map(topic => topic.id)

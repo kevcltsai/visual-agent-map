@@ -461,7 +461,8 @@ export class TrustResearch {
     LEFT.set(this.plugin, kept.set(path, left));
     if (!left.length) {
       const all = high ? t(lead ? "ui.trust_run_all_0" : "ui.trust_done_all_0", high) : "";
-      if (lead || all) backgroundResultNotice([lead, all].filter(Boolean).join(" "));
+      // The end of a 全部研究 waits for the user, however well it went.
+      if (lead || all) backgroundResultNotice([lead, all].filter(Boolean).join(" "), undefined, lead ? 0 : undefined);
       return;
     }
     const { map, path: open } = this.host.session();

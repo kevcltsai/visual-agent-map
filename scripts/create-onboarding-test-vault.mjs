@@ -1,4 +1,4 @@
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { constants, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -64,7 +64,7 @@ export function createTestVault({ vault, artifact = root, profile: requested = "
   const config = join(vault, ".ob" + "sidian");
   const plugin = join(config, "plugins/visual-agent-map");
   mkdirSync(plugin, { recursive: true });
-  for (const name of assets) copyFileSync(join(artifact, name), join(plugin, name));
+  for (const name of assets) copyFileSync(join(artifact, name), join(plugin, name), constants.COPYFILE_FICLONE);
   writeFileSync(join(config, "community-plugins.json"), JSON.stringify(["visual-agent-map"], null, 2));
   writeFileSync(join(config, "app.json"), JSON.stringify({ promptDelete: false }, null, 2));
   // Native menus are invisible to CDP and need a focused window; Obsidian's own DOM menus work in the background.

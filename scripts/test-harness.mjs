@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +15,7 @@ import { queueOwnerInstall, queuedInstallBlocked } from "./owner-install-queue.m
 import { connectCdp } from "./obsidian-cdp.mjs";
 import { sourceFingerprint } from "./candidate-id.mjs";
 import { recordDevEvent, timedSync, timedAsync } from "./dev-metrics.mjs";
+import { markVaultLive, removeVault, stampVault, sweepInBackground, vaultOutcome } from "./test-cleanup.mjs";
 export { sourceFingerprint };
 
 export const root = fileURLToPath(new URL("..", import.meta.url));
@@ -169,7 +170,7 @@ export function updateCurrentTestVault({ vault = canonicalVault, artifact = root
   }
   const staging = mkdtempSync(join(plugin, ".vam-update-")), replaced = [];
   try {
-    for (const name of assets) copyFileSync(join(artifact, name), join(staging, name));
+    for (const name of assets) copyFileSync(join(artifact, name), join(staging, name), constants.COPYFILE_FICLONE);
     const newHashes = hashes(staging);
     if (JSON.stringify(newHashes) !== JSON.stringify(hashes(artifact))) throw new Error("Staged plugin artifacts failed hash verification.");
     for (const name of assets) if (existsSync(join(plugin, name))) copyFileSync(join(plugin, name), join(staging, `${name}.previous`));
@@ -197,7 +198,7 @@ export function prepareObsidianProfile(vault, runtime, { cli = true } = {}) {
   writeFileSync(join(directory, "obsidian.json"), JSON.stringify({ vaults: { [id]: { path: resolve(vault), ts: 0, open: true } }, updateDisabled: true, cli }, null, 2));
   if (runtime) {
     const destination = join(directory, `obsidian-${runtime.version}.asar`);
-    copyFileSync(runtime.path, destination);
+    copyFileSync(runtime.path, destination, constants.COPYFILE_FICLONE); // on APFS every test profile shares the archive's disk space, yet has its own file
     if (hash(readFileSync(destination)) !== runtime.hash) throw new Error("Obsidian runtime changed during preparation.");
   }
   return directory;
@@ -251,7 +252,7 @@ export function ensureSessionProfile(vault, runtime, { running = false } = {}) {
   const staging = mkdtempSync(join(profile, ".vam-runtime-"));
   try {
     const file = join(staging, name);
-    copyFileSync(runtime.path, file);
+    copyFileSync(runtime.path, file, constants.COPYFILE_FICLONE);
     if (hash(readFileSync(file)) !== runtime.hash) throw new Error("Obsidian runtime changed during preparation.");
     renameSync(file, current);
     return profile;
@@ -614,14 +615,22 @@ export function assertSessionGuardable(vault, args, owner = canonicalVault) {
 const liveOf = args => { const values = args.filter(arg => arg.startsWith("--live=")); if (values.length > 1) throw new Error("Give --live once."); return values.length ? parseLive(values[0].slice("--live=".length)) : null; };
 
 function sessionMain(args) {
-  for (const arg of args) if (!/^--session=/.test(arg) && !["--stop", "--preview", "--full", "--reload"].includes(arg) && !/^--profile=(normal|onboarding|reinstall)$/.test(arg) && !arg.startsWith("--live=") && arg !== "--unguarded") throw new Error(`--session cannot be combined with: ${arg}`);
+  for (const arg of args) if (!/^--session=/.test(arg) && !["--stop", "--keep", "--preview", "--full", "--reload"].includes(arg) && !/^--profile=(normal|onboarding|reinstall)$/.test(arg) && !arg.startsWith("--live=") && arg !== "--unguarded") throw new Error(`--session cannot be combined with: ${arg}`);
   if (args.filter(arg => arg.startsWith("--session=")).length !== 1) throw new Error("Exactly one session name is required.");
   assertOnboardingChoice(args);
   if ((args.includes("--preview") && args.includes("--full")) || (args.includes("--stop") && args.some(arg => arg === "--preview" || arg === "--full" || arg === "--reload" || arg.startsWith("--profile=") || arg.startsWith("--live=")))) throw new Error("Conflicting session options.");
+  if (args.includes("--keep") && !args.includes("--stop")) throw new Error("--keep applies only to --stop.");
   if (args.includes("--reload") && args.some(arg => arg.startsWith("--live="))) throw new Error("--live cannot be combined with --reload (a running Obsidian keeps the settings it loaded).");
   const mode = args.includes("--preview") ? "preview" : args.includes("--full") ? "full" : "affected";
   const vault = sessionVault(args.find(arg => arg.startsWith("--session=")).slice("--session=".length));
   return withSessionLock(vault, () => sessionMainLocked(args, vault, mode));
+}
+
+// The end of a session's test: passed or failed, its notes, records, logs and screenshots go to the evidence folder and the vault is removed.
+// What is still in use, or could not be saved in full, stays with the reason; so does a vault made before cleanup stamps existed.
+export function finishSession(vault, args = [], { remove = removeVault, owner = canonicalVault } = {}) {
+  if (args.includes("--keep")) return { removed: false, reason: "--keep：先留著，一天沒動才會自動清掉" };
+  return { outcome: vaultOutcome(vault), ...remove(vault, { finished: true, ownerVault: owner }) };
 }
 
 function sessionMainLocked(args, vault, mode) {
@@ -632,13 +641,15 @@ function sessionMainLocked(args, vault, mode) {
     spawnSync("pkill", ["-TERM", "-f", "--", instancePattern(appProfile)]);
     for (let wait = 0; wait < 40 && instanceRunning(appProfile); wait++) spawnSync("sleep", ["0.25"]);
     if (instanceRunning(appProfile)) throw new Error(`Obsidian on ${vault} did not stop.`);
-    process.stdout.write(`${JSON.stringify({ vault, stopped: true })}\n`);
+    process.stdout.write(`${JSON.stringify({ vault, stopped: true, ...finishSession(vault, args) })}\n`);
     return;
   }
   if (process.platform !== "darwin") throw new Error("Automatic Obsidian preparation/launch currently supports macOS only; automated tests are cross-platform.");
   const running = instanceRunning(appProfile), reload = args.includes("--reload");
-  if (running && !reload) throw new Error("Obsidian is running on " + vault + ". Finish or stop its work; use --stop or explicitly --reload.");
+  if (running && !reload) throw new Error("Obsidian is running on " + vault + ". Finish or stop its work; use --stop --keep (plain --stop removes the vault) or explicitly --reload.");
   if (reload && !running) throw new Error("No running session to reload; run ordinary session preparation.");
+  const swept = sweepInBackground();
+  if (swept) process.stdout.write(`${swept}\n`);
   const exists = existsSync(vault);
   if (exists && args.some(arg => arg.startsWith("--profile="))) throw new Error(`${vault} exists and is updated in place; --profile applies only when it is first created.`);
   if (exists) assertSessionOwner(vault);
@@ -667,6 +678,8 @@ function sessionMainLocked(args, vault, mode) {
     : prepareTestVault({ vault, profile: args.find(arg => arg.startsWith("--profile="))?.split("=")[1] || "normal", source, live }));
   // Session vaults are always fail-closed: an older vault gets the guard too, and --live is re-decided on every run.
   if (exists) applySessionGuard(vault, live);
+  if (!exists) stampVault(vault);
+  if (live || args.includes("--unguarded")) markVaultLive(vault);
   ensureSessionProfile(vault, runtime);
   launchObsidian(appProfile);
   const cdp = `node scripts/obsidian-cdp.mjs --vault=${vault}`;
@@ -722,9 +735,11 @@ function assertObsidianClosed() {
 // The name "smoke" stays reserved for a session vault: the old AIM smoke profile used this vault path.
 export const smokeVault = process.platform === "darwin" ? "/private/tmp/vam-e2e-smoke" : join(tmpdir(), "vam-e2e-smoke");
 
-export const usage = `Usage: node scripts/test-harness.mjs [--ui | --prepare [--profile=normal|onboarding|reinstall] | --update-current [--queue | --wait-idle | --owner-idle-confirmed] | --session=<name> [--stop | --preview | --full] [--reload] [--profile=...] [--live=<model>] [--unguarded (onboarding vaults and vaults with no data.json yet)] | --which-installed | --help]
+export const usage = `Usage: node scripts/test-harness.mjs [--ui | --prepare [--profile=normal|onboarding|reinstall] | --update-current [--queue | --wait-idle | --owner-idle-confirmed] | --session=<name> [--stop [--keep] | --preview | --full] [--reload] [--profile=...] [--live=<model>] [--unguarded (onboarding vaults and vaults with no data.json yet)] | --which-installed | --help]
   (no option)        build + unit + integration tests only
   --session=<name>   isolated vault /private/tmp/vam-e2e-<name>, background Obsidian driven over CDP (see scripts/obsidian-cdp.mjs, scripts/run-scenario.mjs)
+  --stop             session only: close its Obsidian and remove the vault; notes, records and screenshots move to the evidence folder it prints.
+                     --keep: stopped only to start it again
   --preview          session only: build and install for inspection; verification NOT RUN, not acceptance
   --full             session only: force build + full unit and integration tests
   --reload           session only: explicitly refresh a running owned idle session; refuses uncertain state

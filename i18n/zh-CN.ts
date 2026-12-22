@@ -3985,6 +3985,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.feedback_send_failed": "没有发送成功，你写的内容还在。检查网络后再试一次。",
   "ui.feedback_send": "发送",
   "ui.feedback_send_again": "再试一次",
+  "ui.feedback_send_not_taken": "没有发送成功，你写的内容还在。我们这边暂时收不到，请稍后再试。",
   "ui.feedback_email": "你的邮箱",
   "ui.feedback_email_open": "想收到回复？留下邮箱",
   "ui.feedback_email_wrong": "这个邮箱看起来不完整，请再看一下。",

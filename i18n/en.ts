@@ -4284,6 +4284,8 @@ export const en = {
   "ui.feedback_send_failed": "Not sent. What you wrote is still here. Check the connection and try again.",
   "ui.feedback_send": "Send",
   "ui.feedback_send_again": "Try again",
+  "ui.feedback_send_not_taken":
+    "Not sent. What you wrote is still here. We can't receive it right now; please try again later.",
   "ui.feedback_email": "Your email",
   "ui.feedback_email_open": "Want a reply? Leave your email",
   "ui.feedback_email_wrong": "This email address does not look complete.",

@@ -109,7 +109,8 @@ export class PluginFeedback extends FeedbackControl {
             });
             return { status, text };
           },
-          randomUUID
+          randomUUID,
+          line => plugin.logs.appendLog("warn", line)
         )
       : null
   ) {

@@ -1,6 +1,6 @@
 import { Modal, Notice, type App } from "obsidian";
 import { t } from "../../i18n";
-import type { FeedbackDelivery } from "../../core/feedback/delivery";
+import { NotTakenError, type FeedbackDelivery } from "../../core/feedback/delivery";
 import { isAddress, type FeedbackMessage } from "../../core/feedback/message";
 import { TEXT_LIMIT } from "../../core/feedback/questions";
 
@@ -83,8 +83,8 @@ export abstract class FeedbackWindow extends Modal {
     this.problem.setText("");
     try {
       await this.delivery.send(this.message());
-    } catch {
-      const failed = t("ui.feedback_send_failed");
+    } catch (error) {
+      const failed = t(error instanceof NotTakenError ? "ui.feedback_send_not_taken" : "ui.feedback_send_failed");
       if (this.shown) this.problem.setText(failed);
       else new Notice(failed);
       button.disabled = false;

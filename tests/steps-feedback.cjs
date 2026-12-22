@@ -419,6 +419,27 @@ test('only the receiver\'s own "ok" counts as sent: an error page or a refusal k
   }
 });
 
+test('a receiver that answers but does not take it: nobody is told to check the connection, and the log says why', async () => {
+  const h = harness();
+  h.receiver.down = true;
+  h.control.report();
+  type(top(), 'textarea', '研究卡住');
+  await press(top(), 'ui.feedback_send');
+  assert.ok(allText(top()).includes(t('ui.feedback_send_not_taken')));
+  assert.ok(!allText(top()).includes(t('ui.feedback_send_failed')));
+  h.receiver.down = false;
+  await press(top(), 'ui.feedback_send_again');
+  assert.equal(h.receiver.mails.length, 1);
+
+  const lines = [];
+  const message = { kind: 'report', subject: 's', body: SECRET, replyTo: '' };
+  const refused = new bundle.ServiceDelivery('https://receiver.test/exec', async () => ({ status: 200, text: '{"ok":false,"problem":"failed"}' }), () => 'id', line => lines.push(line));
+  await assert.rejects(refused.send(message));
+  const offline = new bundle.ServiceDelivery('https://receiver.test/exec', async () => { throw new Error('ERR ' + SECRET); }, () => 'id', line => lines.push(line));
+  await assert.rejects(offline.send(message));
+  assert.deepEqual(lines, ['feedback: not taken over (200, failed)', 'feedback: receiver not reached']);
+});
+
 test('the receiver: refuses what VAM does not send, writes only to its own mailbox, and stops at 80 mails a day', () => {
   const g = receiver();
   const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;

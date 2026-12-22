@@ -1086,8 +1086,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.usage_out_0": "输出 {0}",
   "ui.usage_estimated_0": "约 {0}",
   "ui.usage_empty": "这张心智图还没有 AI 请求记录。",
-  "ui.usage_unreadable":
-    "现在读不到用量数据，所以先不显示数字。原本的数据文件还在。请重新启动 Obsidian 再看一次；还是不行，原因在调试日志（命令面板：“诊断：打开调试日志”）。",
+  "ui.usage_unreadable": "现在读不到用量，重新启动 Obsidian 再看看。数据没有被删。",
   "ui.usage_footer_scope": "只计算 VAM 发出的 AI 请求。",
   "ui.usage_footer_estimates": "标“约”的是估算值或不完整小计；未报告的 token 未计入。",
   "ui.the_map_or_parent_topic_changed_while_ai_was_running_no_subt":
@@ -2666,7 +2665,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "share.size_warn_0": "这个文件超过 {0}，部分邮箱与聊天软件可能不接受。",
   "share.size_large_0": "这个文件超过 {0}。关闭“包含图片”可以大幅缩小。",
   "share.email_hint": "部分邮箱会拦截 HTML 附件；若被拦截，请改用其他方式发送文件。",
-  "share.images_failed_0": "有 {0} 张图片无法读取，改以文字标示。想放进去，请确认图片打得开，再重新打开这个窗口。",
+  "share.images_failed_0": "有 {0} 张图片读不到，改用文字标示。请确认图片打得开，再重新打开这个窗口。",
   "share.image_check_title_0": "有 {0} 张图的授权不明或有限制，分享出去前请确认。",
   "share.image_chip_unknown": "授权不明",
   "share.image_chip_nc": "不可商用",
@@ -2675,7 +2674,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "share.image_check_drop_0": "从分享文件拿掉这 {0} 张图（你的笔记不会变）",
   "share.mermaid_blocked_warning_0":
     "有 {0} 张图表因为这个 vault 尚未允许 Mermaid，只以源码呈现。请打开含图表的笔记并点“Allow”，再重新打开这个窗口。",
-  "share.mermaid_undrawn_warning_0": "有 {0} 张图表未能在时限内画完，只以源码呈现。想重画，请关掉这个窗口再重新打开。",
+  "share.mermaid_undrawn_warning_0": "有 {0} 张图表没画完，先放源代码。重新打开这个窗口会再画一次。",
   "share.mermaid_blocked_note": "［图表未绘制：制作此文件时尚未允许 Mermaid，改显示源码。］",
   "share.mermaid_undrawn_note": "［图表未能画完，改显示源码。］",
   "share.math_source_note": "［公式无法转成数学记号，改显示源码。］",
@@ -2755,7 +2754,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "share.tree_kind_unknown_0":
     "看不出“{0}”是哪一种书（插图书、图解书或图集），所以先不分享。请先完成这本书的设定，或改选别棵树。",
   "share.tree_untitled": "未命名",
-  "share.book_kind_unreadable": "读不到这本书的种类，文件暂以图文书制作。请先到书本设置确认种类。",
+  "share.book_kind_unreadable": "读不到这本书的种类，先当成图文书。请到书本设定确认。",
   // Clipboard: copy and paste of branches inside one map
   "ui.clipboard_copy_failed": "无法把选择的内容复制成分支。",
   "ui.clipboard_paste_readonly": "这张图在这里是只读的，没有粘贴任何内容。",
@@ -3088,8 +3087,7 @@ export const zhCN: Record<TranslationKey, string> = {
     "逐章查事实、数字、前后一致和引用，查到就直接修。最好和作者用不同的模型；作者用 Sonnet 时建议 Opus。",
   "ui.settings_book_proof_cost": "每章再读一遍，用量大",
   "ui.settings_book_note": "变更下一次流水线才生效，进行中的不受影响。",
-  "ui.settings_save_failed":
-    "这项设置没有保存成功。现在可以用，但 Obsidian 重新启动后会变回原来的值。请确认插件文件夹可以写入，再改一次；仍失败请打开调试日志。",
+  "ui.settings_save_failed": "这项设置没有保存成功，Obsidian 重开后会变回原本的值。请再改一次。",
   "ui.settings_research_web_desc": "关掉后只用卡片内容和 AI 已知的知识，不联网查，也不找图片和视频。",
   "ui.settings_summary_max_name": "详细摘要字数上限",
   "ui.settings_summary_max_desc_0_1": "输入 {0} 到 {1} 的整数。下一次详细摘要开始使用，已写好的不会重写。",

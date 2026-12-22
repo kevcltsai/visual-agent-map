@@ -1781,6 +1781,23 @@ test('T9 G: a chapter holding the reader\'s own notes asks before the card\'s re
   assert.ok(r.asked(), 'the reader\'s note is an edit: asked');
   assert.deepEqual(r.calls, [], 'nothing runs before the answer');
 });
+test('T9 G: "rewrite chapter pages" on the book root beside a research tree: offered there, and a page holding the reader\'s note is skipped, not rewritten', async () => {
+  lang('zh-TW');
+  const r = await askRig({ edited: false });
+  const map = r.view.map;
+  const bookRoot = map.nodes.find(n => n.id === r.ids.root);
+  bookRoot.treeKind = 'book';
+  map.nodes.find(n => n.id === r.ids.b).parentId = r.ids.a;
+  map.nodes.unshift({ ...bookRoot, id: 'research', path: 'Notes/research.md', treeKind: undefined });
+  const pages = r.view.chapterRewrite;
+  assert.equal(pages.pagesOf(bookRoot)?.map(page => page.id).join(), r.ids.a, 'the book root, though the research root comes first');
+  assert.equal(pages.pagesOf(map.nodes[0]), undefined, 'not on the research root');
+  pages.askPages(bookRoot); await dom.tick(); await dom.tick();
+  assert.deepEqual([pages.pagesAsk.rewrite.length, pages.pagesAsk.skipped.length], [1, 0], 'a clean page is rewritten');
+  await r.type(stampDetail('第一段，==某句話==%%備註#1：留著%%。\n\n第二段。'));
+  pages.askPages(bookRoot); await dom.tick(); await dom.tick();
+  assert.deepEqual([pages.pagesAsk.rewrite.length, pages.pagesAsk.skipped.length], [0, 1], 'the page with the note is skipped');
+});
 test('T9 G: cancel drops the question and runs nothing', async () => {
   lang('zh-TW');
   const r = await askRig();
@@ -2494,7 +2511,7 @@ test('T5 pages wiring: the menu item is on the root card only, at gate 2 or done
   assert.match(rewrite_ts, /ui\.book_pages_why_running/);
   assert.match(rewrite_ts, /this\.addPagesItem\(target, node, menu\)/);
   assert.match(rewrite_ts, /integrityFpRaw\(raw\) !== page\.fp\) \{\s*new Notice\(t\("ui.book_pages_changed"\)\);\s*return;/, "a changed page expires the question and says so");
-  assert.match(rewrite_ts, /chapterPagesPlan\(readable, raw => mayRewriteRaw\(raw, \{ rerun: true \}\)\)/);
+  assert.match(rewrite_ts, /mayRewriteRaw\(raw, \{ rerun: true, holdNotes: true \}\)/);
   assert.match(rewrite_ts, /active: !!progress\?\.active \|\| !!this\.pagesRun/);
   assert.match(rewrite_ts, /rewriteBookChapterPages\(path, ids/);
 });

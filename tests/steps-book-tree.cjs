@@ -138,9 +138,9 @@ test('the book root is the marked book tree\'s root even when a research tree co
 test('the book bar, the structure panel and the structure port look for the book root through bookScopeRoot, never the first parentless card', () => {
   const fs = require('node:fs');
   const path = require('node:path');
-  for (const file of ['book-bar.ts', 'book-structure-panel.ts', 'book-structure-port.ts']) {
+  for (const file of ['book-bar.ts', 'book-structure-panel.ts', 'book-structure-port.ts', 'book-chapter-rewrite.ts', 'book-note-jobs.ts']) {
     const text = fs.readFileSync(path.join(__dirname, '..', 'experiences', 'visual-map', file), 'utf8');
-    assert.ok(!/nodes\.find\(\s*node => !node\.parentId\s*\)/.test(text), `${file} picks the first parentless card`);
+    assert.ok(!/nodes\.find\(\s*(\w+) => !\1\.parentId\s*\)/.test(text), `${file} picks the first parentless card`);
     assert.ok(text.includes('bookScopeRoot'), `${file} uses bookScopeRoot`);
   }
 });

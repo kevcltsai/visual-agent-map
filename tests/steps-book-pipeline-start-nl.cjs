@@ -133,6 +133,10 @@ test('start nl: reader and time answered in the map chat show as one summary lin
   assert.ok(shown(field(asked, '讀者')) && shown(reading(asked)[0]));
   assert.equal(field(asked, '讀者').value, '進階的AI使用者');
   startWith(asked);
+  const byValue = card({ folded: true, extra: { prefill: { reader: '進階的AI使用者', minutes: 15 } } });
+  byCls(byValue, 'vam-book-start-value')[0].click();
+  assert.equal(byCls(byValue, 'vam-book-start-asked').length, 0, 'the reader field is open now: one reader on screen, not two');
+  byValue.close();
   const blank = card({ extra: { prefill: { minutes: 30 } } });
   assert.equal(byCls(blank, 'vam-book-start-asked-text')[0].text, '給：由總編輯決定');
   blank.close();

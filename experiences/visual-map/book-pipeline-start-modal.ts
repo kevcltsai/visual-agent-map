@@ -736,16 +736,27 @@ export class BookStartModal extends Modal {
     this.estimateEl.setAttr("role", "status");
     this.limitWarn = actions.createEl("p", { cls: "vam-book-start-limit-over is-empty" });
     const values = actions.createDiv({ cls: "vam-book-start-values" });
-    const value = (focus: () => void): HTMLButtonElement => {
+    const value = (field: () => HTMLElement | null | undefined, focus: () => void): HTMLButtonElement => {
       const button = values.createEl("button", { cls: "vam-book-start-value", attr: { type: "button" } });
       button.addEventListener("click", () => {
+        // The reader's own field is on screen now: the summary line would keep the old one.
+        asked?.remove();
         more.open = true;
         focus();
+        // The focus alone stops at the lower edge of the scrolling part, with the field cut off.
+        field()?.scrollIntoView?.({ block: "center" });
       });
       return button;
     };
-    if (languageSelect) this.languageValue = value(() => languageSelect.focus());
-    this.readingValue = value(() => this.reading?.focus());
+    if (languageSelect)
+      this.languageValue = value(
+        () => languageSelect.parentElement,
+        () => languageSelect.focus()
+      );
+    this.readingValue = value(
+      () => this.reading?.group,
+      () => this.reading?.focus()
+    );
     this.refreshEstimate();
     const cancel = actions.createEl("button", { text: t("ui.cancel") });
     cancel.addEventListener("click", () => this.close());

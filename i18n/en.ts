@@ -1457,7 +1457,7 @@ export const en = {
   "ui.map_chat_plus_cause_0": "Analyze the causes and effects of {0} with a cause tree.",
   "ui.map_chat_plus_compare_0": "Compare {0} from different standpoints.",
   "ui.map_chat_plus_future_0": "Explore the possible futures of {0} with a scenario tree.",
-  "ui.map_chat_plus_whole_map": "AI reads every card's title and summary each time.",
+  "ui.map_chat_plus_whole_map": "AI reads the whole map's titles and summaries each time.",
   "ui.map_chat_ref_topic_0": "Card: {0}",
   "ui.map_chat_ref_selected_0": "Selected: {0}",
   "ui.map_chat_ref_image_0": "Selected: image · {0}",

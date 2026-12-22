@@ -99,7 +99,7 @@ export class ChatPlusMenu {
       });
     // Not a row to press: the outline of the whole map (titles and summaries) goes with every message already.
     menu.createDiv({
-      cls: "vam-map-chat-plus-label",
+      cls: "vam-map-chat-plus-label vam-map-chat-plus-fact",
       text: t("ui.map_chat_plus_whole_map"),
       attr: { id: `${menu.id}-whole-map`, role: "presentation" }
     });

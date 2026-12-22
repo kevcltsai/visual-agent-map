@@ -812,6 +812,7 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-map-chat-plus-menu.is-below, .vam-map-chat-settings-menu.is-below, .vam-model-menu.is-below { top: calc(100% + 4px); bottom: auto; }
 .vam-map-chat-plus-menu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--background-modifier-border); }
 .vam-map-chat-plus-label { padding: 4px 8px 2px; color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.vam-map-chat-plus-label.vam-map-chat-plus-fact { color: var(--text-muted); }
 .vam-map-chat-composer button.vam-map-chat-plus-item { display: flex; flex-direction: column; align-items: flex-start; gap: 0; width: 100%; height: auto; padding: 4px 8px; border: 0; border-radius: var(--radius-s); background: transparent; box-shadow: none; color: var(--text-normal); text-align: start; white-space: normal; cursor: pointer; }
 .vam-map-chat-composer button.vam-map-chat-plus-item:hover:not(.is-disabled), .vam-map-chat-composer button.vam-map-chat-plus-item:focus-visible { background: var(--background-modifier-hover); }
 .vam-map-chat-composer button.vam-map-chat-plus-item.is-disabled { color: var(--text-muted); cursor: default; }

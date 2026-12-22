@@ -105,6 +105,19 @@
       "waitFor": ".vam-book-start-go"
     },
     {
+      "click": ".vam-book-start-value:first-child"
+    },
+    {
+      "sleep": 600
+    },
+    {
+      "assert": "the language field has the keyboard and is whole on screen",
+      "eval": "document.activeElement.id==='vam-book-start-language'&&(()=>{const r=document.querySelector('#vam-book-start-language').getBoundingClientRect(),b=document.querySelector('.modal-content').getBoundingClientRect();return r.top>=b.top&&r.bottom<=b.bottom-8})()"
+    },
+    {
+      "screenshot": "book-start-language-open"
+    },
+    {
       "click": ".vam-book-start-value:last-child"
     },
     {
@@ -113,6 +126,10 @@
     {
       "assert": "a press opens More settings with the keyboard on the reading time",
       "eval": "document.querySelector('.vam-book-start-more').open&&document.activeElement.name==='vam-book-reading'"
+    },
+    {
+      "assert": "the reading times are whole on screen",
+      "eval": "(()=>{const r=document.querySelector('.vam-book-start-reading-options').getBoundingClientRect(),b=document.querySelector('.modal-content').getBoundingClientRect();return r.top>=b.top&&r.bottom<=b.bottom-8})()"
     },
     {
       "screenshot": "book-start-reading-open"
@@ -133,6 +150,16 @@
     },
     {
       "sleep": 800
+    },
+    {
+      "click": ".vam-book-start-value:last-child"
+    },
+    {
+      "sleep": 600
+    },
+    {
+      "assert": "narrow: the reading times are whole on screen",
+      "eval": "(()=>{const r=document.querySelector('.vam-book-start-reading-options').getBoundingClientRect(),b=document.querySelector('.modal-content').getBoundingClientRect();return r.top>=b.top&&r.bottom<=b.bottom-8})()"
     },
     {
       "screenshot": "book-start-narrow"

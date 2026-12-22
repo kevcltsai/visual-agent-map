@@ -4,7 +4,8 @@ import type { MapChatContext } from "./map-chat-context";
 import { mapChatAutoMaxCalls } from "./map-chat-chain";
 import { costliestTrees, researchBatchCalls, type ResearchCallBasis } from "./research-calls";
 import { groupByRoot } from "./research-plan";
-import { BOOK_REQUEST, MAP_CHAT_NEW_PREFIX, type MapChatAction } from "./steps/map-chat/step";
+import { BOOK_REQUEST } from "./steps/map-chat/default-upgrades";
+import { MAP_CHAT_NEW_PREFIX, type MapChatAction } from "./steps/map-chat/step";
 import { oneTimeMediaFrom } from "./one-time-media";
 import { videoUrlsInText, youtubeVideoId } from "./video-embeds";
 

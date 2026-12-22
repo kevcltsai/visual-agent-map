@@ -744,6 +744,7 @@ export class ChatRequest {
       otherMapCards,
       bookPlan
     });
+    if (settings.webResearch === false) context.webOff = true;
     // From this turn on the conversation holds source text (and what the model made of it): its writes need the user's yes.
     // After markBrief, which asks whether an earlier turn already did.
     if (context.mapSourcesSent) this.chatTurn.chatReadsSources = true;

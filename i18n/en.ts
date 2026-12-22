@@ -1636,6 +1636,7 @@ export const en = {
   "ui.map_chat_rejected_0": "{0} suggested changes were invalid and were ignored.",
   "ui.map_chat_error_over_budget": "The references are too large to send. Remove some and try again.",
   "ui.map_chat_error_invalid": "The AI reply could not be read. Try again.",
+  "ui.map_chat_error_invalid_past": "The AI reply could not be read.",
   "ui.map_chat_error_failed_0": "The AI chat failed: {0}",
   "ui.map_chat_guard_outside_vault": "the path is outside the vault",
   "ui.map_chat_guard_config_dir": "the path is in the Obsidian settings folder",
@@ -3343,9 +3344,13 @@ export const en = {
   "ui.map_chat_name_offer_take": "Use this name",
   "ui.map_chat_answer_found": "Answer",
   "ui.map_chat_answer_more_0": "{0} more findings are on their cards.",
+  "ui.map_chat_answer_now_0": "Researched again later, the result is: {0}",
+  "ui.map_chat_answer_was_0": "First answer: {0}",
   "ui.map_chat_look_failed": "That look-up did not work out. The answer has not changed.",
   "ui.map_chat_look_failed_notice":
     "That look-up did not work out. The answer has not changed. To retry, press the button under the answer in the AI chat.",
+  "ui.map_chat_look_failed_0":
+    "That look-up did not work out: {0}. The answer has not changed. Press again once that is solved, or switch to the other AI service first.",
   "ui.map_chat_look_same": "Looked up again: the answer stays the same.",
   "ui.map_chat_look_changed": "Looked up again: the answer is updated.",
   "ui.map_chat_look_changed_0_1": "Looked up again: {0} is now {1}.",
@@ -3358,6 +3363,8 @@ export const en = {
   "ui.map_chat_unproved_offline":
     "“Web research” was off, so nothing was looked up online. Turn it on in the research settings, then press “Check the sources”.",
   "ui.map_chat_unproved_gone_0": "The card “{0}” is no longer on the map, so its sources cannot be checked.",
+  "ui.map_chat_unproved_unchecked":
+    "The sources of this answer could not be checked this time. Checking them runs a full research of this card, which takes a while.",
   "ui.map_chat_quick_request_0": "Quick research: {0}",
   "ui.map_growing_0_1": "{0} cards so far. Writing the branch “{1}”",
   "ui.map_growing_stopped_0": "Stopped. The {0} finished cards stay on the map; it is not complete.",
@@ -3371,6 +3378,7 @@ export const en = {
   "ui.map_growing_missing_0": "First level not written yet: {0}.",
   "ui.map_growing_unfinished_0": "The branch “{0}” may not be complete.",
   "ui.map_growing_add_0": "To get the rest, type what is missing, for example: add the branch “{0}”.",
+  "ui.map_growing_undone_0_1": "{0} The {1} finished cards were on the map; an undo took them away.",
   "ui.settings_preview_size_desc": "Size of the preview card when you hover a card.",
   "ui.settings_map_folder_desc_0": "Inside {0}/. Renaming moves existing files too.",
   "ui.settings_advanced_name": "Advanced and troubleshooting",

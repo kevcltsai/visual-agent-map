@@ -597,7 +597,7 @@ test('answer: another answer that nobody checked says what changed and can be lo
 test('answer: a quick research says its sources were not checked, and one press checks them with a full research', async () => {
   const notes = { n1: { summary: 'About 700 by taxi.', detail: 'A taxi costs 700.' } };
   const { instance, message, start, starts } = await answered({ notes });
-  message.batch.request.researchDepth = 'fast';
+  message.batch.request = { ...message.batch.request, researchDepth: 'fast' };
   await settle(start, [done(1)]);
   assert.equal(message.batch.answers[0].unproved, 'quick');
   const shown = makePanel();
@@ -611,7 +611,7 @@ test('answer: a quick research says its sources were not checked, and one press 
   assert.equal('settled' in starts[1].request, false, 'a full research');
   // The proofread did not run: the answer is as unchecked as before.
   await settle(starts[1], [done(1, { proof: { ...PROOF, skipped: { phase: 'proof', reason: 'timeout' } } })]);
-  assert.deepEqual([message.batch.answers[0].unproved, message.batch.answers[0].outcome.kind], ['quick', 'unchecked']);
+  assert.deepEqual([message.batch.answers[0].unproved, message.batch.answers[0].outcome.kind], ['unchecked', 'unchecked']);
   const again = makePanel();
   again.panel.refreshBatch(again.panel.attachBatch({ ...batchOf(1, 1), answers: message.batch.answers }));
   const said = dom.texts(again.panel.logEl).join('|');
@@ -640,6 +640,84 @@ test('answer: with web research off the chat says nothing was looked up, and whe
   instance.map.nodes = instance.map.nodes.filter(node => node.id !== 'n1');
   await instance.chatResearch.lookUpAgain(message, 'n1');
   assert.equal('unproved' in message.batch.answers[0], false);
+});
+test('answer: a card researched again outside the chat is told under the old answer, with the state of the new research', async () => {
+  const notes = { n1: { summary: 'About 700 by taxi.', detail: 'A taxi costs 700.' }, n2: {} };
+  const { instance, chat, message, start } = await answered({ notes, size: 2 });
+  await settle(start, [done(1, { proof: { ...PROOF, open: ['A taxi costs 700.'] } }), done(2)]);
+  assert.equal(message.batch.answers[0].open.length, 1);
+  // The panel hands out copies of its messages; the batch in them is its own.
+  chat.transcript = () => [{ role: 'user', text: 'q' }, { ...message }];
+  const elsewhere = async (topics, quick = false, offline = false) => {
+    instance.chatResearch.cardsResearched(topics, quick, offline);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    return plain(message.batch.answers[0]);
+  };
+  assert.equal((await elsewhere([done(1, { status: 'failed' })])).open.length, 1, 'a run that failed changes nothing');
+  notes.n1 = { summary: 'About 900 by taxi.', detail: 'A taxi costs 900.' };
+  assert.deepEqual(await elsewhere([done(1, { proof: { ...PROOF, unverified: 0 } })]), { id: 'n1', title: 'Topic 1', text: 'About 700 by taxi.', now: 'About 900 by taxi.' });
+  assert.equal(message.batch.answers.length, 2, 'the other answers stay');
+  const shown = makePanel();
+  shown.panel.refreshBatch(shown.panel.attachBatch({ ...batchOf(2, 2), answers: message.batch.answers }));
+  assert.ok(dom.texts(shown.panel.logEl).join('|').includes(t('ui.map_chat_answer_now_0', 'About 900 by taxi.')));
+  const live = shown.panel.transcript().at(-1);
+  live.batch.answers[0].now = 'About 950 by taxi.';
+  shown.panel.refreshBatch(live);
+  assert.ok(dom.texts(shown.panel.logEl).join('|').includes('About 950 by taxi.'), 'a copy of the message repaints its row');
+  assert.equal((await elsewhere([done(1)], true)).unproved, 'quick');
+  notes.n1 = { summary: 'About 700 by taxi.', detail: 'A taxi costs 700.' };
+  assert.deepEqual(await elsewhere([done(1, { proof: { ...PROOF, unverified: 0 } })]), { id: 'n1', title: 'Topic 1', text: 'About 700 by taxi.' });
+  message.batch.running = true;
+  notes.n1.summary = 'Something else.';
+  assert.equal('now' in (await elsewhere([done(1)])), false, "the chat's own run tells its own");
+});
+test('answer: two answers about one card: the look-up again tells its own result under its own answer', async () => {
+  const notes = { n1: { summary: 'About 700 by taxi.', detail: 'A taxi costs 700.' } };
+  const { instance, chat, message, start, starts } = await answered({ notes });
+  await settle(start, [done(1)]);
+  const older = message;
+  const newer = { batch: { ...batchOf(1, 0), request: { ...message.batch.request, researchDepth: 'fast', model: 'worn-out', batchModel: 'worn-out' } } };
+  await instance.chatResearch.rerunChatBatch(newer);
+  await settle(starts[1], [done(1)]);
+  assert.equal(newer.batch.answers[0].unproved, 'quick');
+  chat.transcript = () => [{ ...older }, { ...newer }];
+  await instance.chatResearch.lookUpAgain(newer, 'n1');
+  assert.equal(starts[2].request.model, undefined);
+  assert.notEqual(starts[2].request.batchModel, 'worn-out', 'the model chosen now, not the one that failed');
+  const topics = [done(1, { proof: { ...PROOF, unverified: 0, skipped: { phase: 'proof', reason: 'timeout' } } })];
+  // As the batch does: the earlier answers first, then the outcome.
+  instance.chatResearch.cardsResearched(topics, false, false);
+  await settle(starts[2], topics);
+  assert.deepEqual(plain(newer.batch.answers[0]), { id: 'n1', title: 'Topic 1', text: 'About 700 by taxi.', outcome: { kind: 'unchecked' }, unproved: 'unchecked' });
+  // The error arrives as the sentence the run already made of it.
+  const { plainFailure } = load('ai/plain-error.ts');
+  let run = 3;
+  for (const [raw, reason] of [['You have hit your usage limit', 'quota'], ["You've hit your limit · resets 3pm", 'quota'], ["You've hit your session limit", 'quota'], ['Not logged in. Please run /login', 'auth'], ['fetch failed', 'network']]) {
+    await instance.chatResearch.lookUpAgain(newer, 'n1');
+    await settle(starts[run++], [done(1, { status: 'failed', error: plainFailure('這張卡的 AI 步驟沒有完成', raw) })]);
+    assert.equal(newer.batch.answers[0].outcome.reason, t(`error.plain_reason_${reason}`), raw);
+  }
+});
+test('answer: a later research that checked nothing leaves the warning, keeps the open sentences, and takes no other answer away', async () => {
+  const notes = { n1: { summary: 'About 700 by taxi.', detail: 'A taxi costs 700.' }, n2: {} };
+  const { instance, chat, message, start } = await answered({ notes, size: 2 });
+  message.batch.request = { ...message.batch.request, researchDepth: 'normal' };
+  await settle(start, [done(1, { proof: { ...PROOF, open: ['A taxi costs 700.'] } }), done(2, { proof: { ...PROOF, skipped: { phase: 'proof', reason: 'timeout' } } })]);
+  assert.equal(message.batch.answers[1].unproved, 'unchecked', 'a first research whose check did not happen says so too');
+  const fixed = await answered({ notes });
+  fixed.message.batch.request = message.batch.request;
+  await settle(fixed.start, [done(1, { proof: { ...PROOF, skipped: { phase: 'fix', reason: 'refused' } } })]);
+  assert.equal('unproved' in fixed.message.batch.answers[0], false, 'proofread, only the correction was not written');
+  const whole = await answered({ notes, size: 2, parents: { n2: 'n1' } });
+  whole.message.batch.request = message.batch.request;
+  await settle(whole.start, [done(1), done(2, { proof: { ...PROOF, skipped: { phase: 'proof', reason: 'timeout' } } })]);
+  assert.equal(whole.message.batch.answers[0].unproved, 'unchecked', 'a card written from unchecked ones');
+  chat.transcript = () => [{ ...message }];
+  instance.map.nodes = instance.map.nodes.filter(node => node.id !== 'n2');
+  instance.chatResearch.cardsResearched([done(1, { proof: { ...PROOF, skipped: { phase: 'proof', reason: 'timeout' } } })], false, false);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual(plain(message.batch.answers[0].open), ['A taxi costs 700.']);
+  assert.equal(message.batch.answers.length, 2);
 });
 test('answer: the folded record tells the look-up again after the first run, as its own', async () => {
   const { instance, message, start, starts } = await answered({ notes: { n1: { summary: 'About 700 by taxi.' } } });
@@ -710,7 +788,7 @@ test('answer: a reopened conversation still has the finding; a broken line is ig
     ev(1, 'research_batch', { topics: ids(2), request: REQUEST }),
     ev(1, 'research_batch_topic', { id: 'n1', status: 'succeeded' }),
     ev(1, 'research_batch_end'),
-    ev(1, 'research_batch_answer', { id: 'n1', text: 'x'.repeat(5000), open: ['a', 3, ' ', 'b'], unproved: 'quick' }),
+    ev(1, 'research_batch_answer', { id: 'n1', text: 'x'.repeat(5000), open: ['a', 3, ' ', 'b'], unproved: 'quick', now: 'later' }),
     ev(1, 'research_batch_answer', { id: 'nope', text: 'y' }),
     ev(1, 'research_batch_answer', { id: 'n2', text: 7 })
   ]).turns[0].batch;
@@ -719,4 +797,5 @@ test('answer: a reopened conversation still has the finding; a broken line is ig
   assert.equal(batch.answers[0].text.length, batchCore.CHAT_ANSWER_CHARS);
   assert.deepEqual(plain(batch.answers[0].open), ['a', 'b']);
   assert.equal(batch.answers[0].unproved, 'quick');
+  assert.equal(batch.answers[0].now, 'later');
 });

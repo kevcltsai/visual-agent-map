@@ -98,10 +98,16 @@ export class ChatReplyBasis {
   }
 
   /** An undone reply says so where its button was: its text still tells what it had written. */
-  showUndoState(button: HTMLButtonElement, token: object): void {
+  private showUndoState(button: HTMLButtonElement, token: object): void {
     const undone = this.host.replyUndoState(token) === "undone";
     button.disabled = undone;
     button.setText(t(undone ? "ui.map_chat_reply_undone" : "ui.map_chat_undo_reply"));
+  }
+
+  /** The undo step of a reply moved: its button follows. */
+  refreshUndoButton(row: HTMLElement | undefined, token: object): void {
+    const button = row?.querySelector<HTMLButtonElement>(".vam-map-chat-undo-reply");
+    if (button) this.showUndoState(button, token);
   }
 
   /**

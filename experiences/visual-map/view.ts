@@ -3736,6 +3736,7 @@ export class VisualAgentMapView extends ItemView {
       researchRun: () => this.researchRun,
       treeAlignment: () => this.treeAlignment,
       noteRecord: () => this.noteRecord,
+      cardsResearched: (...args) => this.chatResearch.cardsResearched(...args),
       render: () => this.render(),
       closed: () => this.closed
     }));
@@ -5127,7 +5128,6 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private chatResearchState?: ChatResearchRun;
-  /** The research batches the map chat starts and reruns, and what the chat is told as they run (chat-research-run.ts). */
   private get chatResearch(): ChatResearchRun {
     return (this.chatResearchState ??= new ChatResearchRun({
       plugin: () => this.plugin,

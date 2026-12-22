@@ -147,7 +147,7 @@ export class CardMarks {
    * Later tags (校對中, 已校對, 答案已改變, 可能過時) are added to `tags` here.
    */
   paintTreeTag(card: HTMLElement, id: string): void {
-    // 可信度: the pale digit in the card's corner; drawn here because every card paint, first or in place, comes through this call.
+    // 可信度: kept as `data-trust` for the card's frame; set here because every card paint, first or in place, comes through this call.
     paintCardTrust(card, this.notes.get(id));
     card.querySelector(":scope > .vam-change-tag")?.remove();
     card.querySelector(":scope > .vam-change-why")?.remove();

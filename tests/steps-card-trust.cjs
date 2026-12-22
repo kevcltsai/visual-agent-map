@@ -139,6 +139,6 @@ test('legend: level 1 line stands alone, one word for checking; nothing is drawn
   assert.ok(/\.vam-trust-info dd, \.vam-trust-info p \{ text-wrap: pretty/.test(css));
   const face = fs.readFileSync(path.join(root, 'experiences/visual-map/card-trust.ts'), 'utf8');
   const paint = face.slice(face.indexOf('export function paintCardTrust'), face.indexOf('export class TrustInfoModal'));
-  assert.ok(/data-trust/.test(paint) && !/create(Span|Div|El)|setText|textContent/.test(paint), 'a card is for reading: the level adds nothing to its face');
+  assert.ok(/dataset\.trust/.test(paint) && !/create(Span|Div|El)|setText|textContent/.test(paint), 'a card is for reading: the level adds nothing to its face');
   assert.ok(!/\.vam-node > \.vam-trust/.test(css), 'no digit on the card');
 });

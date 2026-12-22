@@ -11,8 +11,8 @@ const LEVEL_TEXT = { 1: "ui.trust_level_1_text", 2: "ui.trust_level_2_text", 3: 
  */
 export function paintCardTrust(card: HTMLElement, note: Note | undefined): TrustLevel | undefined {
   const level = trustLevel(note);
-  if (level) card.setAttribute("data-trust", String(level));
-  else card.removeAttribute("data-trust");
+  if (level) card.dataset.trust = String(level);
+  else delete card.dataset.trust;
   return level;
 }
 

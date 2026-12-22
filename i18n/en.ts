@@ -4191,8 +4191,7 @@ export const en = {
   "ui.goal_info_title": "About the goal",
   "ui.goal_info_what":
     "The thick orange lines lead to what is closest to your goal; start reading there. The thinner ones are secondary. Other branches are folded; zoom in and press Expand on a card to open it.",
-  "ui.goal_info_next":
-    "To change the goal, tell the AI chat the new one. If you no longer need it, press Clear the goal.",
+  "ui.goal_info_next": "To change the goal, say the new one in AI chat.",
   "ui.goal_info_gone":
     "The branch marked for this goal is no longer on the first layer, so no line is marked now. Tell the AI chat your goal again to mark one.",
   "ui.goal_clear": "Clear the goal",

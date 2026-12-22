@@ -3908,7 +3908,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.goal_info_title": "关于目标",
   "ui.goal_info_what":
     "粗橙线最接近目标，从这里读；细橙线是次要参考。其他分支已折叠，放大画面后点击卡片上的“展开”可打开。",
-  "ui.goal_info_next": "要换目标，在 AI 对话里说新的；不需要就点击“清除目标”。",
+  "ui.goal_info_next": "要换目标，在 AI 对话里说新的。",
   "ui.goal_info_gone": "原本标出的分支已经不在第一层，所以现在没有标示。在 AI 对话里再说一次你的目标，就会重新标出。",
   "ui.goal_clear": "清除目标",
   "ui.trust_title": "可信度",

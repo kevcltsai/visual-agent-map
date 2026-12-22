@@ -464,6 +464,7 @@ function turnRig(options = {}) {
     buildRequest: (message, origin, signal, choice) => { log.push(['build', message]); (state.builtWith ??= []).push(choice.model); state.buildSignal = signal; return state.build(message, origin, signal); },
     confirmAiUsage: async (model, run, hooks) => {
       log.push(['confirm']); (state.confirmedFor ??= []).push(model);
+      if (state.confirmAs === 'explained') { hooks.explained(); return false; }
       if (state.pending && !state.confirmAs.startsWith('hold')) { if (state.confirmAs === 'declined') { hooks.noticeOpening?.(); return false; } state.pending = false; }
       if (state.confirmAs === 'throw') throw new Error('confirm boom');
       if (state.confirmAs === 'declined') { hooks.noticeOpening?.(); return false; }
@@ -709,6 +710,14 @@ for (const [name, confirmAs, again, text] of [
     assert.equal(r.state.requests.length, 0);
   });
 }
+
+test('turn: a card already said why nothing was sent: the text goes back without a second Notice', async () => {
+  const r = turnRig({ pending: true, confirmAs: 'explained' });
+  await start(r);
+  assert.equal(all(r, 'notice').length, 0);
+  assert.deepEqual(first(r, 'retract'), ['retract', 'hello']);
+  assert.equal(all(r, 'interrupt').at(-1)[1], 'not_ready');
+});
 
 test('turn: the two not-sent Notices differ (draft vs kept)', async () => {
   const a = turnRig({ confirmAs: 'declined' });
@@ -1261,7 +1270,7 @@ test('turn: no AI tool found: the setup card has opened, nothing is built or sen
   assert.equal(r.state.requests.length, 0);
   assert.deepEqual(all(r, 'retract')[0], ['retract', 'hello']);
   assert.equal(all(r, 'interrupt').at(-1)[1], 'not_ready');
-  assert.equal(all(r, 'notice').length, 1);
+  assert.equal(all(r, 'notice').length, 0, 'the card says it; no second notice');
 });
 
 test('turn: a tool is found (not blocked): the turn goes on as before', async () => {

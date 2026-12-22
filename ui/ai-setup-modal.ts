@@ -1,4 +1,4 @@
-import { Modal, Setting, type App } from "obsidian";
+import { Modal, Platform, Setting, type App } from "obsidian";
 import { t } from "../i18n";
 import type { AiSetupLook } from "../core/ai-sign-in";
 import { CLAUDE_INSTALL_URL, CODEX_INSTALL_URL } from "./settings-tab";
@@ -104,10 +104,15 @@ export class AiSetupModal extends Modal {
         button.buttonEl.setAttr("aria-label", `${name} ${label}`);
       });
     }
-    this.contentEl.createEl("p", { text: t(missing ? "ui.ai_setup_paste_install" : "ui.ai_setup_paste_sign_in") });
+    const steps = this.contentEl.createEl("ol", { cls: "vam-setup-steps" });
+    steps.createEl("li", { text: t(Platform.isMacOS ? "ui.ai_setup_open_terminal_mac" : "ui.ai_setup_open_terminal") });
+    steps.createEl("li", { text: t(missing ? "ui.ai_setup_paste_install" : "ui.ai_setup_paste_sign_in") });
     this.statusEl = this.contentEl.createEl("p", { text: t("ui.ai_setup_looks_again"), attr: { role: "status" } });
     if (missing) {
-      const links = this.contentEl.createEl("p", { cls: "vam-setup-note vam-setup-links" });
+      // Only needed when the command did not work, so it stays folded.
+      const trouble = this.contentEl.createEl("details", { cls: "vam-setup-note" });
+      trouble.createEl("summary", { text: t("ui.ai_setup_trouble") });
+      const links = trouble.createEl("p", { cls: "vam-setup-links" });
       for (const [key, href] of [
         ["ui.official_codex_cli_installation_guide", CODEX_INSTALL_URL],
         ["ui.official_claude_code_installation_guide", CLAUDE_INSTALL_URL]

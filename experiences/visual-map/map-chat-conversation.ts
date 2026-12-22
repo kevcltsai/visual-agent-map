@@ -182,7 +182,12 @@ export interface MapChatConversationPorts {
     signal: AbortSignal,
     choice: ModelChoice
   ): Promise<MapChatRequest>;
-  confirmAiUsage(model: string, run: () => Promise<void>, hooks: { noticeOpening?: () => void }): Promise<boolean>;
+  /** `explained`: the answer is no and a card or notice already told the user why, so no "not sent" notice is added. */
+  confirmAiUsage(
+    model: string,
+    run: () => Promise<void>,
+    hooks: { noticeOpening?: () => void; explained?: () => void }
+  ): Promise<boolean>;
   beginRecord(turn: MapChatTurnHandle, request: MapChatRequest, origin: MapChatOrigin): MapChatTurnRecord | null;
   endRecord(status: RecordTurnStatus, fields?: TurnEndFields): void;
   markLogged(answer: MapChatMessage): void;
@@ -818,14 +823,17 @@ export class MapChatConversation {
     // Building the request can call the AI (source condensing, past-card ranking): it starts only once this model's usage notice is
     // accepted. A notice already accepted opens nothing here, and the question below then asks nothing.
     if (this.ports.aiBlocked?.()) {
-      abandon(notSent(), "not_ready");
+      // The setup card is open and says what to do; the text is back in the box.
+      abandon(undefined, "not_ready");
       return;
     }
     const choice = (run.choice ??= this.ports.modelChoice());
     if (this.ports.usageNoticePending(choice.model)) {
       let ready = false;
+      let explained = false;
       try {
         ready = await this.ports.confirmAiUsage(choice.model, async () => {}, {
+          explained: () => (explained = true),
           noticeOpening: () => {
             if (preparingCurrent()) chat.setStage("consent");
           }
@@ -839,7 +847,7 @@ export class MapChatConversation {
         return;
       }
       if (!ready) {
-        abandon(notSent(), "not_ready");
+        abandon(explained ? undefined : notSent(), "not_ready");
         return;
       }
       chat.setStage("preparing");

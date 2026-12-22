@@ -2316,9 +2316,9 @@ export default class VisualAgentMapPlugin extends Plugin {
   async confirmAiUsage(
     model: string,
     run: () => Promise<void>,
-    hooks?: { noticeOpening?: () => void }
+    hooks?: { noticeOpening?: () => void; explained?: () => void }
   ): Promise<boolean> {
-    if ((await aiSignedOut(this, model)) || !(await this.aiReadyForModel(model))) return false;
+    if ((await aiSignedOut(this, model, hooks)) || !(await this.aiReadyForModel(model))) return false;
     if (this.usageNoticePending(model)) {
       const provider = this.runtimeIdFor(model);
       hooks?.noticeOpening?.();

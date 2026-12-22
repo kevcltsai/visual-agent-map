@@ -94,8 +94,13 @@ export async function recheckAiTools(plugin: VisualAgentMapPlugin): Promise<AiSe
 /**
  * Before the first usage notice of a tool: true when that tool says nobody is signed in. The setup card then opens with the sign-in
  * command (or, when the other tool can be used and no model was chosen, that one is taken and the user is told to send again).
+ * `explained` is called then: the user already sees why nothing was sent and what to do.
  */
-export async function aiSignedOut(plugin: VisualAgentMapPlugin, model: string): Promise<boolean> {
+export async function aiSignedOut(
+  plugin: VisualAgentMapPlugin,
+  model: string,
+  hooks?: { explained?: () => void }
+): Promise<boolean> {
   // Asked only on the first use of a tool: once its usage notice is accepted a send waits for nothing more.
   if (!plugin.usageNoticePending(model)) return false;
   const provider = plugin.aiRuntime.runtimeFor(model).capabilities.id;
@@ -103,5 +108,6 @@ export async function aiSignedOut(plugin: VisualAgentMapPlugin, model: string): 
   if (!installed || (await plugin.aiRuntime.signIn(provider, executable)) !== "out") return false;
   const look = await recheckAiTools(plugin);
   if (look.state !== "ready") openSetupCard(plugin, look);
+  hooks?.explained?.();
   return true;
 }

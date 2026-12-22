@@ -131,7 +131,9 @@ test('installed but not signed in: the card turns into the sign-in step of that 
 
 test('before the first usage notice: signed out opens the sign-in card; signed in, unknown or missing goes on', async () => {
   let r = rig({ codex: 'out' });
-  assert.equal(await Gate.aiSignedOut(r.plugin, 'gpt-5.6-luna'), true);
+  let explained = 0;
+  assert.equal(await Gate.aiSignedOut(r.plugin, 'gpt-5.6-luna', { explained: () => { explained++; } }), true);
+  assert.equal(explained, 1, 'the caller adds no notice of its own');
   assert.equal(cards.length, 1); assert.equal(cards[0].titleEl.text, t('ui.ai_setup_sign_in_title'));
   for (const answer of ['in', 'unknown', null]) {
     r = rig({ codex: answer });
@@ -156,6 +158,20 @@ test('a found tool never stops running work: the runtimes are only reset when no
   r.plugin.aiCalls.idle = false;
   assert.equal((await Gate.recheckAiTools(r.plugin)).state, 'ready');
   assert.equal(r.seen.resets, 0);
+});
+
+test('the terminal is explained step by step; the links for when it fails are folded', () => {
+  for (const [mac, key] of [[true, 'ui.ai_setup_open_terminal_mac'], [false, 'ui.ai_setup_open_terminal']]) {
+    mocks.obsidian.Platform.isMacOS = mac;
+    cards.length = 0;
+    const r = rig();
+    Gate.bookAiBlocked(r.plugin);
+    const card = cards[0];
+    assert.deepEqual(plain(findAll(card.contentEl, el => el.tag === 'li').map(el => el.text)), [t(key), t('ui.ai_setup_paste_install')]);
+    const folded = findAll(card.contentEl, el => el.tag === 'details')[0];
+    assert.equal(findAll(folded, el => el.tag === 'a').length, 3);
+    assert.equal(findAll(card.contentEl, el => el.tag === 'a').length, 3, 'no link outside the fold');
+  }
 });
 
 test('"Set its location" closes the card and opens the settings', () => {

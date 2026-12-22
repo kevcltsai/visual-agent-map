@@ -2649,6 +2649,7 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-trust-left-row { display: flex; flex-direction: column; gap: 3px; padding: 10px 0; line-height: 1.5; }
 .vam-trust-left-name { display: flex; align-items: center; gap: 8px; }
 .vam-trust-left-next { color: var(--text-muted); }
+.vam-trust-left-which { margin: 0; padding-inline-start: 1.2em; overflow-wrap: anywhere; }
 /* 語氣範本: the tab dialog's chips wrap; the editable list (dialog and settings) opens a row in place. */
 .vam-plain-templates-row .setting-item-control { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .vam-plain-templates-row .vam-field-link { color: var(--text-accent); font-size: var(--font-ui-small); cursor: pointer; }

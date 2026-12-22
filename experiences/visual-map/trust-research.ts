@@ -94,12 +94,17 @@ const GAP_NEXT = {
   changed: "ui.trust_next_again"
 } as const;
 
+/** More than this in one card is a wall of text: the rest is counted. */
+const SENTENCES_SHOWN = 5;
+
 /** A card that did not reach 高, and why. */
 export interface TrustShortfall {
   id: string;
   title: string;
   level: TrustLevel;
   gap: TrustGap;
+  /** The sentences no source was found to hold, so the user knows which ones to look at. */
+  sentences?: string[];
 }
 
 const onMap = (name: string, title: string): string => (name ? t("ui.trust_on_map_0_1", name, title) : title);
@@ -231,7 +236,17 @@ export class TrustShortfallModal extends Modal {
       const name = row.createDiv("vam-trust-left-name");
       trustSample(name, card.level);
       name.createEl("strong", { text: card.title, attr: { dir: "auto" } });
-      row.createDiv({ text: t(GAP_WHY[card.gap]) });
+      row.createDiv({
+        text: t(card.gap === "numbers" && card.sentences?.length ? "ui.trust_gap_sentences" : GAP_WHY[card.gap])
+      });
+      const sentences = card.sentences ?? [];
+      if (sentences.length) {
+        const which = row.createEl("ul", { cls: "vam-trust-left-which" });
+        for (const sentence of sentences.slice(0, SENTENCES_SHOWN))
+          which.createEl("li", { text: sentence, attr: { dir: "auto" } });
+        if (sentences.length > SENTENCES_SHOWN)
+          which.createEl("li", { text: t("ui.trust_left_more_0", sentences.length - SENTENCES_SHOWN) });
+      }
       row.createDiv({ cls: "vam-trust-left-next", text: t(GAP_NEXT[card.gap]) });
     }
     // Nothing to gain from another run on a card with nothing to check; one put together from the cards below it has to run alone.
@@ -381,7 +396,11 @@ export class TrustResearch {
       const level = trustLevel(note);
       if (!level) continue;
       if (level === 3) high++;
-      else left.push({ id: topic.id, title: topic.title, level, gap: trustGap(topic, web) });
+      else {
+        const gap = trustGap(topic, web);
+        const sentences = gap === "numbers" || gap === "pages" ? topic.proof?.open : undefined;
+        left.push({ id: topic.id, title: topic.title, level, gap, ...(sentences?.length ? { sentences } : {}) });
+      }
     }
     const kept = LEFT.get(this.plugin) ?? new Map<string, TrustShortfall[]>();
     LEFT.set(this.plugin, kept.set(path, left));

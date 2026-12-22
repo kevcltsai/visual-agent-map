@@ -432,7 +432,12 @@ async function sourced({ detail, summary = 'AI summary', allowed = [SA, SB], dow
   h.host.askModel = async (_c, _m, _r, _s, _e, accepted) => { h.log.writing++; h.log.order.push('write'); accepted?.(); return { summary, detail, visualReferences: [], suggestions: [], sourceUrls: allowed }; };
   return h;
 }
-const proofOf = h => JSON.parse(JSON.stringify(h.log.done[0].proof));
+/** The counts; which sentences they are (`open`) has its own checks. */
+const proofOf = h => {
+  const { open: _open, ...counts } = JSON.parse(JSON.stringify(h.log.done[0].proof));
+  return counts;
+};
+const openOf = h => [...(h.log.done[0].proof.open ?? [])];
 const standard = `### Background\n\n${SENTENCE}[^1]\n\n${OTHER}[^2]\n\n### 來源\n\n[^1]: Tower survey：${SA}（來源未驗證）\n[^2]: Guild book：${SB}`;
 const problem = (quote, over = {}) => check({ id: 'C2', quote, suggestion: 'reword', sources: [], ...over });
 const fixOther = () => ({ edits: [{ id: 'C2', chapter: 2, quote: OTHER, replacement: 'The guild met each spring.' }] });
@@ -448,6 +453,7 @@ test('sources: the standard layout, footnote definitions under the Sources headi
   assert.ok(note.detail.includes('built in 1503') && note.detail.includes(OTHER) && !note.detail.includes('could not be verified'));
   assert.ok(note.detail.includes(`[^1]: Tower survey：${SA}（來源未驗證）\n[^2]: Guild book：${SB}`), 'the sources section stays as written');
   assert.deepEqual(proofOf(h), { fixed: 1, unverified: 1, unreadable: 0, unchanged: 0, noSources: false });
+  assert.deepEqual(openOf(h), [OTHER], 'the fixed sentence is not named, the one no source holds is');
 });
 
 test('sources: the same with one source unreadable: the other sentence is still fixed, nothing is marked, and the line counts the source', async () => {
@@ -772,6 +778,7 @@ test('a full research with a sentence number no tag and no page holds stays 2 (t
   const bare = 'It had 7 floors and 30 rooms.';
   const h = await fullResearch({ detail: `${SENTENCE} [a](${READ})\n\n${bare}`, page: 'Records say the tower was built in 1530 by the guild.', claims: [held] });
   assert.ok(h.log.done[0].proof.uncovered > 0);
+  assert.deepEqual([...h.log.done[0].proof.open], [bare], 'which sentence it was reaches the reason window');
   const note = await h.note();
   assert.equal(note.researchChecked, undefined);
   assert.equal(trustOf(note), 2);

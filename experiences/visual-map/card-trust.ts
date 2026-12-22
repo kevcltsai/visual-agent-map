@@ -18,10 +18,15 @@ export function paintCardTrust(card: HTMLElement, note: Note | undefined): Trust
   card.querySelector(`:scope > .${TRUST_CLASS}`)?.remove();
   const level = trustLevel(note);
   if (!level) return undefined;
-  const mark = card.createSpan({ cls: TRUST_CLASS, text: String(level) });
-  mark.setAttr("data-trust", String(level));
-  mark.setAttr("title", t("ui.trust_hover_0_1", level, t(LEVEL_KEY[level])));
-  mark.setAttr("aria-hidden", "true");
+  card.createSpan({
+    cls: TRUST_CLASS,
+    text: String(level),
+    attr: {
+      "data-trust": String(level),
+      title: t("ui.trust_hover_0_1", level, t(LEVEL_KEY[level])),
+      "aria-hidden": "true"
+    }
+  });
   return level;
 }
 

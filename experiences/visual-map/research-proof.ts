@@ -20,7 +20,8 @@ import {
   noteSourceText,
   proofBody,
   runNoteFix,
-  runNoteProof
+  runNoteProof,
+  noteFacts
 } from "../../core/steps/research-proof/step";
 import { type ContentLanguage } from "../../i18n";
 import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
@@ -341,7 +342,13 @@ export class ResearchProof {
       const morePages = everyPage ? fetchQuotePages(sources, pageInput, pages) : Promise.resolve(pages);
       // Nothing cited was read: a proofreader could only smooth the wording, so no call is made (the sentences are still checked).
       const proof = sources.some(source => source.status === "read")
-        ? await watch(runNoteProof(aiCalls, { ...request, parts, sources, citations }, run()))
+        ? await watch(
+            runNoteProof(
+              aiCalls,
+              { ...request, parts, sources, citations, ...(everyPage && !record ? { facts: noteFacts(parts) } : {}) },
+              run()
+            )
+          )
         : undefined;
       if (proof) {
         outcome.unreadable = proof.unreadable;
@@ -457,7 +464,14 @@ export class ResearchProof {
             detail,
             ...(result.preview === undefined ? {} : { preview: result.preview }),
             verdicts: verdicts.filter(item => item.ok || item.why === "unread"),
-            checked: proof?.rightQuotes ?? [],
+            // A sentence the fix put right on the word of a source it read has its answer too.
+            checked: [
+              ...(proof?.rightQuotes ?? []),
+              ...(applied ? edits.filter(edit => proof?.targets.some(item => item.id === edit.id)) : []).map(
+                edit => edit.replacement
+              )
+            ],
+            answered: proof?.answered ?? false,
             doubted: [...(proof?.unverifiedQuotes ?? []), ...bare.dropped],
             pageOf: claimPage,
             read: url => readPage(url, pageInput),

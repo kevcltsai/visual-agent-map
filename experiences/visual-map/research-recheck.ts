@@ -27,6 +27,8 @@ export interface Recheck {
   doubted: readonly string[];
   /** The sentences the proofread found right. */
   checked: readonly string[];
+  /** The proofread was asked about every sentence: one it did not confirm stays open, also with a source behind it. */
+  answered?: boolean;
   /** The page the program read for an address; undefined: not read. */
   pageOf: (url: string) => string | undefined;
   /** Reads one page the look-up names. */
@@ -107,6 +109,7 @@ export async function recheckNote(input: Recheck): Promise<Rechecked> {
     ...(input.preview === undefined ? {} : { preview: input.preview }),
     verdicts: input.verdicts,
     checked: input.checked,
+    ...(input.answered ? { answered: true } : {}),
     settled,
     pageOf,
     language,

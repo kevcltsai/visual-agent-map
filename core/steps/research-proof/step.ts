@@ -20,7 +20,7 @@ import { safeHref } from "../../book-pipeline/proof";
 import { singleLine } from "../../book-pipeline/text";
 import { withoutFullText } from "../../full-text";
 import { sentenceKind } from "../../own-view";
-import { withoutSourceQuotes, type QuoteCandidate } from "../../source-quotes";
+import { pageSentence, withoutSourceQuotes, type QuoteCandidate } from "../../source-quotes";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
 import { AI_BOOK_PROOF_SCHEMA, parseAiProof } from "../book-pipeline/ai-proof";
 import { parseAiFix } from "../book-pipeline/ai-fix";
@@ -29,6 +29,11 @@ import { textOnlyCall } from "../book-pipeline/run";
 import { DEFINITION, sourcesOf, type NoteCitations } from "./citations";
 import type { ProofSource } from "./sources";
 import type { UsageSources } from "../../ai-usage-store";
+import { statedFacts } from "../../unread-recheck";
+import { holds, pageAmountsOf } from "../../source-number-check";
+import { sourceNumbers } from "../../number-coverage";
+import factsEn from "./facts.en.md";
+import factsZh from "./facts.zh.md";
 import fixEn from "./fix.en.md";
 import fixZh from "./fix.zh.md";
 import proofEn from "./proof.en.md";
@@ -36,6 +41,8 @@ import proofZh from "./proof.zh.md";
 
 export const NOTE_PROOF_MAX_FACTS = 12;
 export const NOTE_PROOF_MAX_FLUENCY = 5;
+/** At most this many sentences are put to the proofread one by one; what is past it has no answer, so it stays open. */
+export const NOTE_PROOF_MAX_ANSWERS = 80;
 
 /** A note as stored: the two parts that are proofread, each on its own. */
 export interface NoteText {
@@ -99,6 +106,25 @@ export interface NoteProofRequest extends BookStepBase {
   sources: readonly ProofSource[];
   /** What the sentences cite, from the whole note (the proofreader's reply only names what it relied on). */
   citations: NoteCitations;
+  /** Full web research: the sentences that each need an answer. */
+  facts?: readonly NoteFact[];
+}
+
+/** One sentence or table row of the note the proofread must answer for. */
+export interface NoteFact {
+  id: string;
+  chapter: number;
+  text: string;
+  /** The line of the note it stands in, where its sources are written. */
+  line: string;
+}
+
+/** What a full web research asks the proofread about, sentence by sentence: the program lists them, so none can be passed over in silence. */
+export function noteFacts(parts: Parts): NoteFact[] {
+  return parts
+    .flatMap((text, at) => statedFacts(text).map(fact => ({ chapter: at + 1, ...fact })))
+    .slice(0, NOTE_PROOF_MAX_ANSWERS)
+    .map((fact, at) => ({ id: `F${at + 1}`, ...fact }));
 }
 
 const checkItem = AI_BOOK_PROOF_SCHEMA.properties.checks.items;
@@ -121,9 +147,69 @@ export const NOTE_PROOF_SCHEMA = {
   }
 };
 
+/** The schema of a proofread that answers for every listed sentence. */
+export const NOTE_PROOF_FACTS_SCHEMA = {
+  ...NOTE_PROOF_SCHEMA,
+  properties: {
+    ...NOTE_PROOF_SCHEMA.properties,
+    facts: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          id: { type: "string" },
+          verdict: { type: "string", enum: ["ok", "problem", "unverifiable"] },
+          proofs: {
+            type: "array",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              properties: { source: { type: "string" }, quote: { type: "string" } },
+              required: ["source", "quote"]
+            }
+          }
+        },
+        required: ["id", "verdict", "proofs"]
+      }
+    }
+  },
+  required: [...NOTE_PROOF_SCHEMA.required, "facts"]
+};
+
+/** The proofread's answer for one listed sentence, with the page sentences it rests on. */
+export interface FactAnswer {
+  id: string;
+  verdict: string;
+  proofs: { source: string; quote: string }[];
+}
+
+/** The `facts` of a reply; anything that is not an answer is left out, and what is left out has no answer. */
+function answersOf(raw: string): FactAnswer[] | undefined {
+  const facts = parseJson(raw).facts;
+  if (!Array.isArray(facts)) return undefined;
+  const out = new Map<string, FactAnswer>();
+  for (const entry of facts) {
+    if (!entry || typeof entry !== "object") continue;
+    const { id, verdict, proofs } = entry as Record<string, unknown>;
+    if (typeof id !== "string" || typeof verdict !== "string" || out.has(id.trim())) continue;
+    out.set(id.trim(), {
+      id: id.trim(),
+      verdict: verdict.trim(),
+      proofs: (Array.isArray(proofs) ? proofs : []).slice(0, 4).flatMap(item => {
+        const { source, quote } = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+        return typeof source === "string" && typeof quote === "string" ? [{ source: source.trim(), quote }] : [];
+      })
+    });
+  }
+  return [...out.values()];
+}
+
 /** A note proofread's reply: the proofread, and what each check (by id) copied from its source page (`source_quote`). */
 export interface RawNoteProof extends RawAiProof {
   sourceQuotes: Map<string, string>;
+  /** Absent: the reply answers for no listed sentence. */
+  answers?: FactAnswer[];
 }
 
 /** The `source_quote` of each check of a reply, by check id: one line, at most 500 characters; empty ones are left out. */
@@ -168,6 +254,24 @@ export const noteProofStep: StepDefinition<NoteProofRequest, RawNoteProof> = {
   parse: raw => ({ ...parseAiProof(raw), sourceQuotes: sourceQuotesOf(raw) })
 };
 
+/** The proofread of a full web research: the same, and an answer for every sentence the program lists. */
+export const noteFactsProofStep: StepDefinition<NoteProofRequest, RawNoteProof> = {
+  ...noteProofStep,
+  id: "research-proof.proof-facts",
+  version: 1,
+  render: request =>
+    `${noteProofStep.render(request)}\n\n${renderTemplate(zh(request.language) ? factsZh : factsEn, {
+      facts: JSON.stringify((request.facts ?? []).map(({ id, chapter, text }) => ({ id, chapter, text })))
+    })}`,
+  schema: NOTE_PROOF_FACTS_SCHEMA,
+  policy: (prompt, request) => {
+    if (!request.facts?.length) fail("No sentences to answer for");
+    noteProofStep.policy?.(prompt, request);
+    overBudget(prompt, NOTE_PROOF_FACTS_SCHEMA);
+  },
+  parse: raw => ({ ...parseAiProof(raw), sourceQuotes: sourceQuotesOf(raw), answers: answersOf(raw) })
+};
+
 /** ok, problem and unverifiable are the proofreader's; not_checked is the program's: the evidence a verdict needs is not there. */
 type NoteVerdict = AiVerdict | "not_checked";
 export interface NoteProof {
@@ -186,6 +290,8 @@ export interface NoteProof {
   unverifiedQuotes: string[];
   /** The sentences the proofread found right, as quoted. */
   rightQuotes: string[];
+  /** The proofread was asked about every sentence: `rightQuotes` are then the ones whose proof the program found on the page. */
+  answered: boolean;
   /** The sentences behind `problems`, as quoted. */
   problemQuotes: string[];
   /** Sources not read completely (unreadable: not fetched, not allowed, failed, over the limit, not text or no content; cut: too long to send), and the ones with no address or document. */
@@ -209,10 +315,11 @@ const LINK_IN_QUOTE = /\[|\]\(|https?:\/\//;
  * An unverifiable check changes nothing; it is only counted.
  */
 export function reviewNoteProof(
-  raw: RawAiProof & { sourceQuotes?: ReadonlyMap<string, string> },
+  raw: RawAiProof & { sourceQuotes?: ReadonlyMap<string, string>; answers?: readonly FactAnswer[] },
   parts: Parts,
   sources: readonly ProofSource[],
-  citations: NoteCitations
+  citations: NoteCitations,
+  listed: readonly NoteFact[] = []
 ): NoteProof {
   const review = reviewAiProof(raw, {
     body: [...parts],
@@ -264,16 +371,48 @@ export function reviewNoteProof(
       sentenceKind(check.quote, parts.join("\n")) !== "own"
   );
   const problems = raw.checks.filter(check => check.verdict === "problem");
+  // A sentence is right only when the program finds the proof itself: every page sentence word for word on a page it read, one the
+  // sentence cites when it cites any, and every number of the sentence on those pages.
+  const answers = new Map((raw.answers ?? []).map(answer => [answer.id, answer]));
+  const proven = listed.filter(fact => {
+    const answer = answers.get(fact.id);
+    if (answer?.verdict !== "ok" || !answer.proofs.length) return false;
+    const cited = citations.of(fact.chapter, fact.line);
+    const own = cited.unresolved ? [] : sourcesOf(cited, sources).filter(Boolean);
+    const pages = answer.proofs.map(proof => {
+      const page = named(proof.source);
+      if (page?.status !== "read" || (own.length && !own.includes(page))) return undefined;
+      return pageSentence(page.text, proof.quote) ? page : undefined;
+    });
+    if (pages.some(page => !page)) return false;
+    const amounts = pages.map(page => pageAmountsOf(page!.text));
+    if (!sourceNumbers(fact.text).every(number => amounts.some(held => holds(held, number)))) return false;
+    if (pages.length === 1 && pages[0]!.url)
+      quotes.push({
+        chapter: fact.chapter,
+        claim: fact.text,
+        url: pages[0]!.url,
+        page: pages[0]!.text,
+        copied: answer.proofs[0].quote
+      });
+    return true;
+  });
+  // Said to be nowhere in the sources: worth another look, as an unverifiable check is.
+  const nowhere = listed
+    .filter(fact => answers.get(fact.id)?.verdict === "unverifiable")
+    .map(fact => fact.text)
+    .filter(text => !unverified.some(check => check.quote.includes(text) || text.includes(check.quote)));
   return {
     targets: fixTargetsOf(kept.map(item => item.check)).filter(target => !LINK_IN_QUOTE.test(target.quote)),
     wording: kept.filter(item => item.check.kind === "fluency").map(item => item.check.id),
     problems: problems.length,
     problemQuotes: problems.map(check => check.quote),
-    rightQuotes: raw.checks
-      .filter(check => check.verdict === "ok" && check.kind !== "fluency")
-      .map(check => check.quote),
-    unverified: unverified.length,
-    unverifiedQuotes: unverified.map(check => check.quote),
+    rightQuotes: listed.length
+      ? proven.map(fact => fact.text)
+      : raw.checks.filter(check => check.verdict === "ok" && check.kind !== "fluency").map(check => check.quote),
+    answered: listed.length > 0,
+    unverified: unverified.length + nowhere.length,
+    unverifiedQuotes: [...unverified.map(check => check.quote), ...nowhere],
     unreadable: sources.filter(source => source.status !== "read").length + citations.unplaced,
     quotes
   };
@@ -304,7 +443,7 @@ export function proofSourceSizes(sources: readonly ProofSource[]): UsageSources 
 
 /** One text-only proofread call. The proofreader has no web tool, so what it knows of the sources is what `sources` holds. */
 export async function runNoteProof(aiCalls: AiCalls, request: NoteProofRequest, run: NoteRun): Promise<NoteProof> {
-  const prepared = prepareStep(noteProofStep, request);
+  const prepared = prepareStep(request.facts?.length ? noteFactsProofStep : noteProofStep, request);
   return aiCalls.run(
     prepared,
     textOnlyCall(request, run, {
@@ -313,7 +452,7 @@ export async function runNoteProof(aiCalls: AiCalls, request: NoteProofRequest, 
       task: { ...(run.timeoutMs ? { timeoutMs: run.timeoutMs } : {}) },
       sources: proofSourceSizes(request.sources)
     }),
-    raw => reviewNoteProof(prepared.parse(raw), request.parts, request.sources, request.citations)
+    raw => reviewNoteProof(prepared.parse(raw), request.parts, request.sources, request.citations, request.facts)
   );
 }
 

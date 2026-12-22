@@ -628,6 +628,23 @@ function openAfter(settled: Settled, texts: readonly string[], pageOf: PageOf): 
   return [...new Set(out.map(text => asRead(text.replace(TRAILING_CITATION, ""))).filter(Boolean))];
 }
 
+/** A table row as one line: its cells without the bars. */
+const rowText = (row: string): string =>
+  asRead(
+    row
+      .split(BAR)
+      .map(cell => cell.trim())
+      .filter(Boolean)
+      .join(" ")
+  );
+
+/** The sentences and table rows of a note text that state something, each once: what the proofread is asked to answer for, one by one. */
+export function statedFacts(text: string): { text: string; line: string }[] {
+  const out = new Map<string, string>();
+  silentFacts(text, [], [], true, (fact, line) => out.has(fact) || out.set(fact, line));
+  return [...out].map(([fact, line]) => ({ text: fact, line }));
+}
+
 /**
  * Facts nobody looked at: a sentence with no source on its line, no label that it is the writer's own view, and none of the sentences
  * the proofread confirmed (it reports the most important ones, not all). A number the pages hold does not vouch for the words around it
@@ -637,7 +654,11 @@ function openAfter(settled: Settled, texts: readonly string[], pageOf: PageOf): 
 export function silentFacts(
   detail: string,
   confirmed: readonly string[],
-  verdicts: readonly ClaimVerdict[] = []
+  verdicts: readonly ClaimVerdict[] = [],
+  /** The proofread answered for every sentence it was given: one with a source, and a table row, needs its answer too. */
+  every = false,
+  /** Told of each one with the line of the note it stands in. */
+  found?: (text: string, line: string) => void
 ): string[] {
   const lines = detail.split("\n");
   const code = fencedLines([...lines]);
@@ -650,8 +671,20 @@ export function silentFacts(
     .filter(Boolean);
   const nothing = new Set([...nothingNewSentences()].map(squeeze));
   const out: string[] = [];
+  const add = (fact: string, line: string): void => {
+    out.push(fact);
+    found?.(fact, line);
+  };
   lines.forEach((line, at) => {
-    if (code[at] || quiet[at] || TABLE.test(line) || citedBy(line, byLabel).length) return;
+    if (code[at] || quiet[at]) return;
+    if (TABLE.test(line)) {
+      // A row is one statement; the header (the row above the rule) and the rule are none.
+      if (!every || RULE.test(line) || RULE.test(lines[at + 1] ?? "")) return;
+      const row = rowText(line);
+      if (row && !known.includes(squeeze(row)) && !worked.some(item => squeeze(row).includes(item))) add(row, line);
+      return;
+    }
+    if (!every && citedBy(line, byLabel).length) return;
     const text = line.replace(PREFIX, "");
     if (/^\[!\w+\]/.test(text.trim()) || text.includes("%%vam-")) return;
     for (const sentence of sentencesOf(text)) {
@@ -663,7 +696,7 @@ export function silentFacts(
       if (worked.some(item => said.includes(item))) continue;
       if (sentenceKind(sentence, text) === "own") continue;
       if (!known.some(item => item.includes(said) || (said.includes(item) && item.length >= said.length * 0.7)))
-        out.push(asRead(sentence));
+        add(asRead(sentence.replace(TRAILING_CITATION, "")), line);
     }
   });
   return out;
@@ -684,6 +717,13 @@ function heldNumbers(text: string, claims: readonly ClaimVerdict[], pageOf: Page
           out.push({ text: sentence, url, basis: "source", from: [] });
       }
   return out;
+}
+
+/** The sentences of the note that hold a statement the second look confirmed. */
+function foundSentences(text: string, settled: Settled): string[] {
+  return statedFacts(text)
+    .map(fact => fact.text)
+    .filter(sentence => settled.confirmed.some(item => isIn(sentence, item.claim)));
 }
 
 export interface NoteSettled {
@@ -711,6 +751,8 @@ export function settleNote(input: {
   date: string;
   /** The sentences the proofread found right. */
   checked?: readonly string[];
+  /** The proofread was asked about every sentence, so `checked` is all that has an answer. */
+  answered?: boolean;
   /** Writes the unread mark after the sentences that cite a page nobody read. */
   mark(text: string): string;
 }): NoteSettled {
@@ -754,7 +796,15 @@ export function settleNote(input: {
   const open = [
     ...new Set([
       ...openAfter(settled, read, pageOf),
-      ...read.flatMap(text => silentFacts(text, input.checked ?? [], input.verdicts))
+      ...read.flatMap(text =>
+        silentFacts(
+          text,
+          // A sentence whose source the second look found has its page.
+          [...(input.checked ?? []), ...(input.answered ? foundSentences(text, settled) : [])],
+          input.verdicts,
+          input.answered
+        )
+      )
     ])
   ];
   // What a cut could not take (it would have broken the line) still stands: it is not logged as gone.

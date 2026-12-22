@@ -439,3 +439,56 @@ test('an unverifiable sentence that only says nothing was found is not counted; 
   assert.equal(proof.unverified, 1);
   assert.deepEqual([...proof.unverifiedQuotes], ['Built in 1530.']);
 });
+
+// ---- An answer for every sentence (full web research) ---------------------------------------------------------------------------
+const PAGE_A = 'The tower was built in 1530 by the guild. It has 12 floors.';
+const PAGE_B = 'The mill stands on two arches. Entry costs 185 crowns.';
+const answeredParts = ['The tower dates from 1530.', `The tower was built in 1530. [a](${A})\n\nEntry costs 185 crowns. [b](${B})\n\n| part | floors |\n|---|---|\n| tower | 12 |\n\n（推論）It may close soon.`];
+const answeredSources = [{ id: 'S1', url: A, status: 'read', text: PAGE_A, page: PAGE_A }, { id: 'S2', url: B, status: 'read', text: PAGE_B, page: PAGE_B }];
+const answer = (id, proofs, verdict = 'ok') => ({ id, verdict, proofs: proofs.map(([source, quote]) => ({ source, quote })) });
+const answered = answers => step.reviewNoteProof({ checks: [], prior: [], answers }, answeredParts, answeredSources, cite(answeredParts), step.noteFacts(answeredParts));
+
+test('the program lists every sentence and table row that states something, without the header, the links and the labelled view', () => {
+  assert.deepEqual(plain(step.noteFacts(answeredParts).map(({ id, chapter, text }) => [id, chapter, text])), [
+    ['F1', 1, 'The tower dates from 1530.'], ['F2', 2, 'The tower was built in 1530.'], ['F3', 2, 'Entry costs 185 crowns.'], ['F4', 2, 'tower 12']
+  ]);
+  const long = ['', Array.from({ length: 200 }, (_, i) => `Fact number ${i} is here.`).join('\n')];
+  assert.equal(step.noteFacts(long).length, step.NOTE_PROOF_MAX_ANSWERS);
+});
+
+test('an ok counts only with a page sentence word for word, on a source the sentence cites, that holds its numbers; every other sentence is unconfirmed', () => {
+  const built = ['S1', 'The tower was built in 1530 by the guild.'];
+  const good = answered([answer('F1', [built]), answer('F2', [built]), answer('F3', [['S2', 'Entry costs 185 crowns.']]), answer('F4', [['S1', 'It has 12 floors.']])]);
+  assert.deepEqual(plain(good.rightQuotes), step.noteFacts(answeredParts).map(fact => fact.text));
+  assert.equal(good.answered, true);
+  assert.equal(good.unverified, 0);
+  const refused = [
+    [answer('F2', [])],
+    [answer('F2', [['S1', 'The tower was built around 1530 by a guild.']])],
+    [answer('F2', [['S9', built[1]]])],
+    // The words stand on another page than the one the sentence cites.
+    [answer('F3', [built])],
+    // One invented quote spoils the answer, also beside a real one.
+    [answer('F2', [built, ['S1', 'Everybody says so in the records.']])],
+    // The number of the sentence is on no page named.
+    [answer('F4', [['S2', 'The mill stands on two arches.']])],
+    [answer('F2', [built], 'fine')],
+    []
+  ];
+  for (const answers of refused) assert.deepEqual(plain(answered(answers).rightQuotes), [], JSON.stringify(answers));
+});
+
+test('a sentence the sources do not hold is worth a second look; one without an answer is not said to be missing', () => {
+  const out = answered([answer('F2', [], 'unverifiable')]);
+  assert.deepEqual(plain(out.unverifiedQuotes), ['The tower was built in 1530.']);
+  assert.equal(out.unverified, 1);
+});
+
+test('the prompt asks sentence by sentence only when the program lists sentences; a reply without answers is still read', () => {
+  const request = { language: 'en', parts: answeredParts, sources: answeredSources, citations: cite(answeredParts), model: 'm', reasoning: 'low', facts: step.noteFacts(answeredParts) };
+  const prompt = step.noteFactsProofStep.render(request);
+  assert.ok(prompt.includes('"id":"F4"') && prompt.includes('one that is not there counts as no answer') && !prompt.includes('"line"'));
+  assert.ok(!step.noteProofStep.render(request).includes('"F1"'));
+  assert.equal(step.noteFactsProofStep.parse('{"checks":[],"prior":[]}').answers, undefined);
+  assert.deepEqual(plain(step.noteFactsProofStep.parse('{"checks":[],"prior":[],"facts":[{"id":"F1","verdict":"ok","proofs":[{"source":"S1","quote":"q"},{"source":2}]},null,{"id":"F1","verdict":"problem"}]}').answers), [{ id: 'F1', verdict: 'ok', proofs: [{ source: 'S1', quote: 'q' }] }]);
+});

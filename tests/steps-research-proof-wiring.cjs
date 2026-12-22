@@ -11,6 +11,14 @@ const READ = 'https://e.org/a';
 const check = (over = {}) => ({ id: 'C1', kind: 'fact', chapter: 2, quote: SENTENCE, verdict: 'problem', problem: 'wrong year', fixable: true, why: '', suggestion: 'use 1503', sources: [READ], ...over });
 const proofReply = (...checks) => ({ checks, prior: [] });
 const fixReply = (replacement = 'The tower was built in 1503 by the guild.', over = {}) => ({ edits: [{ id: 'C1', chapter: 2, quote: SENTENCE, replacement, ...over }] });
+/** The answers of a proofread double that reads: ok with the page sentence when a source says the sentence word for word, else unverifiable. */
+function answersFor({ facts = [], sources }, checks) {
+  return facts.map(({ id, text }) => {
+    const page = sources.find(source => source.text.includes(text));
+    const doubted = checks.some(item => item.quote.includes(text) && item.verdict !== 'ok');
+    return page && !doubted ? { id, verdict: 'ok', proofs: [{ source: page.id, quote: text }] } : { id, verdict: 'unverifiable', proofs: [] };
+  });
+}
 const research = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] };
 const forever = signal => new Promise((_, reject) => signal?.addEventListener('abort', () => reject(new Error('aborted'))));
 
@@ -35,6 +43,7 @@ async function harness({ read = false, detail = read ? `${SENTENCE} [a](${READ})
       log.order.push(kind);
       log.rawAtProof ??= contents.get(node.path);
       const reply = await (script[kind] ?? (() => (kind === 'proof' ? proofReply() : fixReply())))(options, prepared.input);
+      if (kind === 'proof' && reply && typeof reply === 'object' && !reply.facts) reply.facts = answersFor(prepared.input, reply.checks ?? []);
       return finish(JSON.stringify(reply), {});
     }
   };
@@ -756,7 +765,7 @@ const trustOf = S.load('core/card-trust.ts', { obsidian }).trustLevel;
 /** A full web research whose page says `page`; the writer's reply is `detail` with `claims` (askModel adds `claims`). */
 async function fullResearch({ detail, page, claims, right = [OTHER] }) {
   const h = await harness({ read: true, detail, script: { proof: () => proofReply(SUMMARY_RIGHT, ...right.map(rightCheck)) } });
-  h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: page });
+  h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: `${page} AI summary. ${right.join(' ')}` });
   const ask = h.host.askModel;
   h.host.askModel = async (...args) => ({ ...(await ask(...args)), claims });
   await h.run({ request: { researchMode: 'research', researchDepth: 'normal' } });
@@ -768,7 +777,7 @@ const SUMMARY_RIGHT = check({ id: 'S1', chapter: 1, quote: 'AI summary', verdict
 const held = { text: SENTENCE, url: READ, basis: 'source', from: [] };
 
 test('a full research whose tagged claims the page holds and with no number left unheld is trust 3', async () => {
-  const h = await fullResearch({ detail: `${SENTENCE} [a](${READ})\n\n${OTHER}`, page: 'Records say the tower was built in 1530 by the guild. The guild met every spring.', claims: [held] });
+  const h = await fullResearch({ detail: `${SENTENCE} [a](${READ})\n\n${OTHER}`, page: 'The records say: The tower was built in 1530 by the guild. The guild met every spring.', claims: [held] });
   const proof = h.log.done[0].proof;
   assert.equal(proof.uncovered, 0);
   assert.ok(proof.claimsChecked > 0);
@@ -779,7 +788,7 @@ test('a full research whose tagged claims the page holds and with no number left
 
 test('a full research with a sentence number no tag and no page holds stays 2 (the uncovered count reaches the write condition)', async () => {
   const bare = 'It had 7 floors and 30 rooms.';
-  const h = await fullResearch({ detail: `${SENTENCE} [a](${READ})\n\n${bare}`, page: 'Records say the tower was built in 1530 by the guild.', claims: [held] });
+  const h = await fullResearch({ detail: `${SENTENCE} [a](${READ})\n\n${bare}`, page: 'The records say: The tower was built in 1530 by the guild.', claims: [held] });
   assert.ok(h.log.done[0].proof.uncovered > 0);
   assert.deepEqual([...h.log.done[0].proof.open], [bare], 'which sentence it was reaches the reason window');
   const note = await h.note();
@@ -804,7 +813,7 @@ async function lookedAgain({ second, limit, unverified = [], tail = '', tags = [
   const asked = [], shown = [];
   const h = await harness({ read: true, detail, ...(limit ? { timeoutMs: limit } : {}), script: { proof: () => proofReply(SUMMARY_RIGHT, ...unverified.map((quote, i) => check({ id: `C${i + 1}`, quote, verdict: 'unverifiable', problem: '', fixable: false, suggestion: '', sources: [] }))) } });
   if (web === false) h.host.settings.webResearch = false;
-  h.host.proofPorts.pageFetch = () => async request => request.url.startsWith(SHUT) ? ({ status: 403, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'no' }) : ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: request.url.startsWith(ELSEWHERE) ? 'Visitors pay: a ticket costs 185 crowns at the gate.' : 'The tower was built in 1530 by the guild. The old mill by the river stands on two stone arches.' });
+  h.host.proofPorts.pageFetch = () => async request => request.url.startsWith(SHUT) ? ({ status: 403, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'no' }) : ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: request.url.startsWith(ELSEWHERE) ? 'Visitors pay: a ticket costs 185 crowns at the gate.' : 'The tower was built in 1530 by the guild. The old mill by the river stands on two stone arches. AI summary.' });
   const store = h.host.researchProgress = new (S.load('experiences/visual-map/research-progress.ts').ResearchProgressStore)();
   const ask = h.host.askModel;
   h.host.askModel = async (...args) => ({ ...(await ask(...args)), sourceUrls: [READ, SHUT], claims: [held, { text: '185 crowns', url: SHUT, basis: 'source', from: [] }, ...tags] });

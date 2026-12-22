@@ -123,7 +123,7 @@ test('why a card is not High, from what the run itself recorded', () => {
   assert.equal(M.trustGap({ status: 'succeeded' }, false), 'offline', 'nothing was looked up at all');
 });
 
-function harness({ topics, saved, selected = null }) {
+function harness({ topics, saved, selected = null, tab = { closed: false } }) {
   notices.length = 0;
   const opened = [];
   const calls = [];
@@ -149,7 +149,8 @@ function harness({ topics, saved, selected = null }) {
       }
     }),
     uiParts: () => ({ openMapModal: modal => (opened.push(modal), modal.open(), modal) }),
-    noteLoading: () => ({ notesLoading: () => false })
+    noteLoading: () => ({ notesLoading: () => false }),
+    closed: () => tab.closed
   };
   return { trust: new M.TrustResearch(host), opened, calls, notes };
 }
@@ -233,4 +234,16 @@ test('the toolbar\'s full research says it in its own notice: the report, then w
   const none = harness({ topics, saved: {} });
   await none.trust.reportRun('Map.md', [], paths, 'REPORT.');
   assert.equal(notices.map(item => item.message).join(), 'REPORT.', 'a run that wrote nothing still gives its report');
+});
+
+test('the notice outlives its tab: with the tab closed it still explains, and offers no run on it', async () => {
+  const tab = { closed: false };
+  const h = harness({ topics: [], saved: { 'b.md': researched('B') }, tab });
+  await h.trust.reportRun('Map.md', [{ id: 'b', title: 'B', status: 'succeeded' }], new Map([['b', 'b.md']]));
+  const press = btns(notices[0].messageEl)[0];
+  press.click();
+  assert.equal(h.opened.length, 1, 'the tab is open: its own window, with the way to run again');
+  tab.closed = true;
+  press.click();
+  assert.equal(h.opened.length, 1, 'nothing is opened from the closed tab');
 });

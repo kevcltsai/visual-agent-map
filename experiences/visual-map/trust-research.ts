@@ -255,6 +255,7 @@ export interface TrustResearchHost {
   multiResearch(): MultiResearch;
   uiParts(): UiParts;
   noteLoading(): NoteLoading;
+  closed(): boolean;
 }
 
 /** What the last 完整研究 started here left below 高, by map file; kept until the next one or a reload of Obsidian. */
@@ -386,7 +387,8 @@ export class TrustResearch {
     });
     button?.addEventListener("click", () => {
       notice.hide?.();
-      if (this.host.session().path === path) this.openShortfall();
+      // The notice outlives the tab: a closed one, or one that shows another map now, cannot start a run on these cards.
+      if (!this.host.closed() && this.host.session().path === path) this.openShortfall();
       else new TrustShortfallModal(this.plugin.app, left, undefined).open();
     });
   }

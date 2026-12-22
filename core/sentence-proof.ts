@@ -133,7 +133,27 @@ const monthsIn = (text: string): number[] => [
 export const monthsNamed = (text: string): number[] => [...new Set(monthsIn(plain(text)))];
 /** "the largest", but not "the second-largest" (第2大). */
 const LARGEST =
-  /(?<!第\s*\d+\s*[- ]?)(?:最大|最多|最高|居首|首位|之冠|冠軍|冠军|奪冠|夺冠|\b(?:largest|biggest|top|leading|maximum|max|highest|most)\b)/i;
+  /(?<!第\s*\d+\s*[- ]?)(?:最大|最多|最高|居首|首位|之冠|\b(?:largest|biggest|top|leading|maximum|max|highest|most)\b)/i;
+/** Won the first place: 奪冠, 拿下冠軍, 冠軍仍由…拿下; not 奪冠失利, 丟掉冠軍, 緊追冠軍. */
+const WON =
+  /奪冠(?!失|未|無|不)|(?:蟬聯|奪得|奪下|拿下|摘下|獲得|贏得|成為|穩坐|坐穩)[^，。；\d]{0,20}冠軍|冠軍[^。；\d]{0,30}(?:拿下|奪得|奪下)|\b(?:won|took|kept|retained) (?:the )?(?:first place|title|championship)/i;
+const LOST =
+  /丟|失去|失利|失守|緊追|挑戰|落後|輸|不敵|無緣|讓出|未能|沒有?|未(?=蟬|奪|拿)|前任|力拚|目標|有望|可望|\b(?:lost|not|never|nearly|almost)\b/i;
+/** The words after "only behind": who leads is another. */
+const BEHIND =
+  /(?:僅|仅)?次於[^，。；]*|(?:僅|仅)次于[^，。；]*|\b(?:second only to|behind|trail\w*|next to)\b[^,.;]*/gi;
+/** Whether a text says that something is first. */
+function isFirst(text: string): boolean {
+  const own = text.replace(BEHIND, " ");
+  const form = own
+    .replace(/蝉/g, "蟬")
+    .replace(/联/g, "聯")
+    .replace(/夺/g, "奪")
+    .replace(/军/g, "軍")
+    .replace(/获/g, "獲")
+    .replace(/赢/g, "贏");
+  return LARGEST.test(own) || form.split(/[。；]/).some(sentence => WON.test(sentence) && !LOST.test(sentence));
+}
 const parts = (text: string): number[] =>
   [...text.matchAll(/\{([\d.]+)\/(\d+)\}/g)].map(match => (Number(match[1]) / Number(match[2])) * 100);
 
@@ -234,7 +254,7 @@ function figuresOf(quotes: readonly string[]): Figures {
   for (const match of text.matchAll(COUNT)) numbers.add(han(match[1]));
   // A page that calls it the largest ranks it first.
   const marked = new Set(markedIn(text));
-  if (LARGEST.test(text)) marked.add("第1");
+  if (isFirst(text)) marked.add("第1");
   for (const rank of marked) if (rank.startsWith("第")) numbers.add(Number(rank.slice(1)));
   return {
     text,

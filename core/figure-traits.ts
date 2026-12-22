@@ -5,6 +5,8 @@
  * compared between a Chinese sentence and an English page.
  */
 
+import { comparedIn } from "./figure-records";
+
 /** Characters pages write in simplified and notes in traditional form (or as a variant), in pairs. */
 const FORMS =
   "产產销銷额額价價总總数數资資车車电電动動业業东東区區县縣台臺进進务務费費国國机機贸貿场場发發线線门門湾灣广廣乡鄉镇鎮岛島龙龍华華长長兰蘭韩韓欧歐亚亞单單积積约約农農药藥盘盤饮飲馆館铁鐵运運货貨艺藝术術医醫师師员員岁歲龄齡间間软軟网網计計余餘占佔纯純净淨储儲设設识識级級层層项項类類组組团團队隊宽寬连連锁鎖钢鋼铜銅锂鋰轻輕轨軌桥橋楼樓环環节節绿綠红紅蓝藍黄黃减減涨漲较較达達为為后後润潤营營卖賣库庫赢贏盈盈罗羅荷荷来來与與购購买買测測试試验驗写寫会會议議报報纸紙图圖书書钟鐘针針";
@@ -132,6 +134,8 @@ interface Traits {
   move?: "by" | "to";
   watts?: string;
   under: boolean;
+  /** The year it is compared with. */
+  against?: string;
   measures: Set<string>;
   places: Set<string>;
 }
@@ -157,6 +161,9 @@ function traitsOf(text: string, start: number, end: number): Traits {
   const right = after.slice(0, after.search(STOP) < 0 ? undefined : after.search(STOP));
   const period = nearest(left, right, PERIODS) ?? nearest(before, after, PERIODS);
   const way = nearest(left, right, DIRECTIONS);
+  // 較2030年衰退21.4%, "grew 8.3% compared with 2030"; "Compared with 2030, it grew 8.3%" when no number stands between.
+  const lead = before.slice([...before.replace(/(?:19|20)\d\d/g, "    ").matchAll(/\d/g)].at(-1)?.index ?? 0);
+  const against = comparedIn(left).at(-1) ?? comparedIn(right)[0] ?? comparedIn(lead).at(-1);
   // A piece that does not say it goes on from the one before it.
   const within = (kind: Kind): Set<string> => {
     const own = found(`${left} ${right}`, kind).map(item => item.id);
@@ -167,7 +174,7 @@ function traitsOf(text: string, start: number, end: number): Traits {
     ...(period && period !== "year" ? { period } : {}),
     base: nearest(left, right, BASES),
     way,
-    ...(!way || (EITHER.test(left) && /^\s*%/.test(right))
+    ...(!way || (EITHER.test(left) && !/[佔率]|\bshare\b/i.test(left) && /^\s*%/.test(right))
       ? {}
       : SIZE_OF.test(left)
         ? { move: "by" as const }
@@ -178,6 +185,7 @@ function traitsOf(text: string, start: number, end: number): Traits {
             : {}),
     watts: found(right, WATTS)[0]?.id ?? found(before, WATTS).at(-1)?.id,
     under: UNDER.test(left),
+    ...(against ? { against } : {}),
     measures: within(MEASURES),
     places: within(PLACES)
   };
@@ -190,6 +198,7 @@ function alike(page: Traits, note: Traits, changes: boolean): boolean {
   if (page.period !== note.period || page.under !== note.under) return false;
   if (page.base && note.base ? page.base !== note.base : (page.base ?? note.base ?? "year") !== "year" && !!note.way)
     return false;
+  if (page.against && note.against && page.against !== note.against) return false;
   if (page.way && note.way && page.way !== note.way) return false;
   if (page.move && note.move ? page.move !== note.move : note.move === "by" && !page.way && !changes) return false;
   // The size of a change is no share: 成長幅度達12.6% does not say 市占12.6%.

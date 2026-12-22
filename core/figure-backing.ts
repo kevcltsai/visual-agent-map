@@ -186,9 +186,10 @@ function cellsOf(row: string, header: string): Part[] {
     const share = /[佔占率%％]|\bshare\b/i;
     if (!outer || !inner || !share.test(outer[2]) || !/[%％]/.test(inner[2]) || /[%％]/.test(inner[1]))
       return [[head, cell]];
+    const about = outer[2].split(/[，、,;；]/);
     return [
-      [outer[1], inner[1]],
-      [`${outer[1]} ${outer[2]}`, inner[2]]
+      [`${outer[1]} ${about.filter(item => !share.test(item)).join(" ")}`, inner[1]],
+      [`${outer[1]} ${about.filter(item => share.test(item)).join(" ")}`, inner[2]]
     ];
   });
   return split.flatMap(([head, cell]) => {
@@ -202,21 +203,68 @@ function cellsOf(row: string, header: string): Part[] {
   });
 }
 
+/** Words that give a number another time than the year its sentence names. */
+const OTHER_TIME =
+  /去年|前年|隔年|次年|翌年|下一?年|前一年|上一年|今年|同年度|隨後|随后|後來|后来|目前|(?<!出)(?:現在|现在)|現今|如今|至今|迄今|以來|以来|成立於|成立于|創立|创立|創辦|创办|開幕|开幕|\b(?:founded|established|opened|now|currently|today|then|later|since|following year|next year|previous year|last year|this year|year before|year after|ahead of)\b/i;
+/** Without 較去年 and 比前一年, which only compare. */
+const timeless = (text: string): string =>
+  text.replace(
+    /(?:相較於|相較|較|较|比|與|与)(?:去年|前年|前一年|上一年)|\bthan (?:last year|the (?:previous year|year before))/gi,
+    " "
+  );
+/** Whether the page gives a number of `part` in a sentence with a year, and with words between the two that name another time. */
+function atOtherTime(part: string, text: string): boolean {
+  if (OTHER_TIME.test(timeless(part))) return false;
+  const sentences = text.split(/(?<=[。！？])|(?<=[a-z\d%)]\.)\s+(?=[A-Z])/);
+  const having = sentences.filter(sentence => numbersIn(part, sentence, "some"));
+  return (
+    having.length > 0 &&
+    having.every(sentence => {
+      if (!datesIn(sentence).length) return false;
+      // From the last year before the number to the stop after it.
+      const pieces = sentence.split(/(?<=[，；、])|(?<=,)(?!\d)/);
+      const at = pieces.findIndex(piece => numbersIn(part, piece, "some"));
+      if (at < 0) return false;
+      let from = at;
+      while (from > 0 && !datesIn(pieces[from]).length) from--;
+      return OTHER_TIME.test(timeless(pieces.slice(from, at + 1).join("")));
+    })
+  );
+}
+
 interface Held {
   text: string;
   years: readonly string[];
   months: readonly number[];
   record?: FigureProof;
 }
+/** "2024年為78,757輛，較2023年的79,584輛下滑1.04%": the amount is the compared year's, the change that of the year before it. */
+const AGAINST =
+  /((?:相較於|相較|較|较|比|\bcompared (?:with|to)\s)\s*(?:19|20)\d\d\s*年?度?的?[^\d，。；]{0,8}\d[\d,]*(?:\.\d+)?\s*[^\d，。；\s增減减升降成下衰微大小略]{0,3})(?=[^\d，。；]{0,6}(?:[增減减升降跌漲涨]|成長|下滑|衰退)[^\d，。；]{0,4}\d)/g;
+const withOwnYear = (text: string): string =>
+  text.replace(AGAINST, (all, _said: string, at: number) => {
+    const own = datesIn(text.slice(0, at)).at(-1);
+    return own && /^\d{4}$/.test(own) ? `${all}，${own}年` : all;
+  });
 /** A copied sentence as proofs: whole, or by its parts when it has several years and every number has a year of its own beside it. */
-function heldOf(text: string): Held[] {
+function heldOf(copied: string): Held[] {
+  const text = withOwnYear(copied);
   const years = datesIn(text);
   const whole = { text, years, months: monthsNamed(text) };
   if (years.length < 2 || /respectively|分別|分别/i.test(text)) return [whole];
   const parts = partsOf(text);
-  const dated = parts.filter(part => part.years.length === 1);
-  // A number without a year of its own beside it is left to the whole, which has several and so gives none.
-  return parts.length > 1 && dated.length ? (dated.length === parts.length ? parts : [...dated, whole]) : [whole];
+  // A number without a year of its own beside it, or of a year only told from another (隔年, 是2030年的成績): the whole gives none. "超過2倍" is no such number.
+  const plainly = parts.filter(part => part.years.length === 1 && !OTHER_TIME.test(timeless(part.text)));
+  const others = parts.filter(part => !plainly.includes(part));
+  const small = others.every(part => !part.years.length && !/\d/.test(part.text.replace(/\d+(?:\.\d+)?\s*倍/g, "")));
+  if (
+    parts.length < 2 ||
+    !plainly.length ||
+    !small ||
+    parts.some(part => /^\s*(?:是|為|即)\s*(?:19|20)\d\d/.test(part.text))
+  )
+    return [whole];
+  return others.length ? [...plainly, whole] : parts;
 }
 
 const RESPECTIVE = /\brespectively\b|分別|分别|依序/i;
@@ -252,16 +300,33 @@ function numbersIn(part: string, proof: string, way: "every" | "some"): boolean 
   ];
   return way === "some" ? found.some(Boolean) : found.every(Boolean);
 }
-/** The months a copied text gives the numbers of `part`: the last it names before each, until it speaks of a whole year or another year. */
+/** "…，出現在 9 月", ", its best September": said of the number before it. */
+const OF_THE_LAST =
+  /^\s*(?:出現在|出现在|落在|發生在|发生在|為|为|是|即|[這这此](?:只|僅|仅)?是|創|创|就在|也是|its\b|the (?:best|highest|lowest|worst)\b|in\b|for\b|a record\b)/i;
+/** 單月最高: a number of one month, whichever it is. */
+const ONE_MONTH = /單月|单月|\b(?:single|one) month\b|\bmonthly (?:high|low|record|peak)\b/i;
+/**
+ * The months a copied text gives the numbers of `part`: the last it names before each, until it speaks of a whole year or another year, or the
+ * one a clause right after it adds. 0: of one month that it does not name.
+ */
 function monthsOf(part: string, text: string): readonly number[] {
   const own: number[] = [];
-  let [found, months]: [boolean, number[]] = [false, []];
-  for (const piece of partsOf(text)) {
-    if (piece.months.length) months = piece.months;
-    else if (piece.years.length || /全年|\bfull[ -]year\b/i.test(piece.text)) months = [];
-    if (!numbersIn(part, piece.text, "some")) continue;
+  let [found, last, months]: [boolean, boolean, number[]] = [false, false, []];
+  for (const clause of text.split(/[，；;。、]|,(?!\d)|\band\b/)) {
+    const named = monthsNamed(clause);
+    const back = named.length > 0 && OF_THE_LAST.test(clause) && !numbersIn(part, clause, "some");
+    if (back) {
+      if (last) own.splice(0, own.length, ...own.filter(month => month > 0), ...named);
+      last = false;
+      continue;
+    }
+    if (named.length) months = named;
+    else if (periodsIn(clause).length || /全年|\b(?:full|whole)[ -]year\b/i.test(clause)) months = [];
+    if (!/\d/.test(undated(clause))) continue;
+    last = numbersIn(part, clause, "some");
+    if (!last) continue;
     found = true;
-    own.push(...months);
+    own.push(...(months.length ? months : ONE_MONTH.test(clause) && !ONE_MONTH.test(part) ? [0] : []));
   }
   return found ? own : monthsNamed(text);
 }
@@ -281,16 +346,35 @@ const without = (text: string, value: string): string =>
     " "
   );
 
-/** "從 71.23% 降到 57.3%": the first number is of the earlier year. */
-function rising(sentence: string, records: readonly FigureProof[]): boolean {
-  if (!/[從从由].*\d.*(?:到|至|為|为).*\d|\bfrom\b.*\d.*\bto\b.*\d/i.test(sentence) || records.length !== 2)
+const FROM_TO = new RegExp(
+  String.raw`(?:[從从由]|\bfrom\b)[^\d]{0,8}(\d[\d,]*(?:\.\d+)?)([^\d，。；]*?)(?:到|至|為|为|成|\bto\b)[^\d，。；]{0,8}(\d[\d,]*(?:\.\d+)?)`,
+  "i"
+);
+const amount = (text: string): number => Number(text.replace(/,/g, ""));
+/** "從 47.2% 降到 55.8%": the word goes the other way than the two numbers. */
+function wrongWay(sentence: string): boolean {
+  const text = sentence.normalize("NFKC");
+  const match = FROM_TO.exec(text);
+  if (!match || recordScale(match[2]) || /[萬万億亿千]/.test(text.slice(match.index + match[0].length).slice(0, 2)))
     return false;
+  if ([match[1], match[3]].some(number => /^(?:19|20)\d\d$/.test(number))) return false;
+  const said = `${text.slice(Math.max(0, match.index - 20), match.index)} ${match[2]}`;
+  const [up, down] = [
+    /[升增漲涨]|成長|提高|\b(?:rose|grew|up|climbed|increased)\b/i,
+    /[降減减跌]|下滑|衰退|縮小|\b(?:fell|dropped|down|declined|decreased|slipped)\b/i
+  ].map(way => way.test(said));
+  const change = amount(match[3]) - amount(match[1]);
+  return up !== down && ((up && change < 0) || (down && change > 0));
+}
+/** "從 71.23% 降到 57.3%" without a year: the first number is of the earlier one, of the same subject, and no span of time is told. */
+function rising(sentence: string, records: readonly FigureProof[]): boolean {
+  const text = sentence.normalize("NFKC");
+  if (!FROM_TO.test(text) || records.length !== 2 || flat(records[0].subject) !== flat(records[1].subject))
+    return false;
+  if (/[年月季天週周]|\b(?:years?|months?|quarters?|weeks?|decades?|days?)\b/i.test(text)) return false;
   if (records.some(record => record.periods.length !== 1 || monthsNamed(record.text).length)) return false;
   const [first, second] = records
-    .map(record => ({
-      at: sentence.normalize("NFKC").indexOf(record.value.normalize("NFKC")),
-      year: record.periods[0]
-    }))
+    .map(record => ({ at: text.indexOf(record.value.normalize("NFKC")), year: record.periods[0] }))
     .sort((one, other) => one.at - other.at);
   return first.at >= 0 && first.at < second.at && first.year < second.year;
 }
@@ -317,7 +401,7 @@ export function backs(
   const all = [...quotes, ...texts];
   // "41,000 and 38,500 respectively": whose number is whose is told by the order alone.
   if (quotes.some(quote => RESPECTIVE.test(`${sentence} ${quote}`) && !sameOrder(sentence, quote))) return false;
-  if (!carriesFigures(sentence, all, around.header)) return false;
+  if (wrongWay(sentence) || !carriesFigures(sentence, all, around.header)) return false;
   const bare = sentence.replace(CITE, " ");
   // Each record is about the sentence and gives it a number.
   for (const record of records) {
@@ -375,6 +459,7 @@ export function backs(
       }
       if (at && (proof.years.length > 1 || (proof.years.length ? proof.years[0] !== at : proof.record !== undefined)))
         return false;
+      if (at && atOtherTime(part.text, proof.record ? (proof.record.words ?? "") : proof.text)) return false;
       const months = proof.record ? proof.months : monthsOf(part.text, proof.text);
       if (month.length ? months.some(item => !month.includes(item)) : at && months.length) return false;
       // The copied text has a month, but not for this number.

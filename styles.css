@@ -2647,8 +2647,8 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-trust-left-name { display: flex; align-items: center; gap: 8px; }
 .vam-trust-left-next { margin: 4px 0 10px; color: var(--text-muted); }
 .vam-trust-left-which { margin: 0; padding-inline-start: 1.2em; overflow-wrap: anywhere; }
-.vam-trust-left-which button { height: auto; padding: 0; border: 0; background: none; box-shadow: none; color: inherit; font: inherit; line-height: inherit; text-align: start; white-space: normal; text-decoration: underline; text-decoration-color: var(--text-faint); text-underline-offset: 3px; cursor: pointer; }
-.vam-trust-left-which button:hover { text-decoration-color: currentColor; }
+.vam-trust-left-which button { height: auto; padding: 0; border: 0; background: none; box-shadow: none; color: inherit; font: inherit; line-height: inherit; text-align: start; white-space: normal; text-decoration: underline; cursor: pointer; }
+.vam-trust-left-which button:hover { color: var(--text-accent); }
 .vam-trust-left-more > summary { width: fit-content; color: var(--text-muted); cursor: pointer; }
 /* 語氣範本: the tab dialog's chips wrap; the editable list (dialog and settings) opens a row in place. */
 .vam-plain-templates-row .setting-item-control { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

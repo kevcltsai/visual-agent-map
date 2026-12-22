@@ -7,7 +7,7 @@
 Start with a question, a topic or a picture. VAM's AI lays it out as a visual map, researches it with you, and keeps everything as editable Markdown in your vault.
 
 - **Your notes stay yours.** Everything VAM makes is plain Markdown in your vault.
-- **VAM collects no data.** No telemetry, no stored API keys; AI runs on your own Codex or Claude Code account. We receive feedback only when you write and send it yourself.
+- **VAM collects nothing on its own.** No telemetry, no stored API keys; AI runs on your own Codex or Claude Code account. VAM sends something to us only when you press Send in its survey or its problem report ([what is sent](INSTALL.md#feedback)).
 - **It asks before spending.** VAM asks you to confirm AI usage first, and big jobs say how many AI calls they may take.
 
 Details: [Data and permissions](INSTALL.md#data-and-permissions)

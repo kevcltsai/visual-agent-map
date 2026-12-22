@@ -1,193 +1,183 @@
 import type { TranslationKey } from "../../i18n";
 
-/** Raise it when a question or an option changes its meaning: every answer names the version it was given to. */
+/** Raise it when a question or an option changes its meaning: every reply names the version it answers. */
 export const SURVEY_VERSION = 1;
-export const MORE_TEXT_LIMIT = 80;
+export const TEXT_LIMIT = 2000;
 
-export type FeedbackQuestionId =
-  "purpose" | "next" | "where" | "without" | "compared" | "why_less" | "features" | "wish" | "problems";
+type Option = readonly [code: string, text: TranslationKey];
+/** What VAM does besides building a map, in the words of its own screens. */
+const FEATURES: readonly Option[] = [
+  ["book", "ui.feedback_work_book"],
+  ["image", "ui.feedback_work_image"],
+  ["chat", "ui.feedback_work_chat"],
+  ["research", "ui.feedback_work_research"]
+];
+export const featureText = (code: string | undefined): TranslationKey | undefined =>
+  FEATURES.find(([feature]) => feature === code)?.[1];
 
-export interface FeedbackQuestion {
-  id: FeedbackQuestionId;
+export type SurveyQuestionId =
+  | "most"
+  | "trouble"
+  | "kind"
+  | "trust"
+  | "amount"
+  | "find"
+  | "least"
+  | "why"
+  | "after"
+  | "learn"
+  | "change"
+  | "missing";
+/** The code of the pressed answer, or what was typed. */
+export type SurveyAnswers = Partial<Record<SurveyQuestionId, string>>;
+
+export interface SurveyQuestion {
+  id: SurveyQuestionId;
   text: TranslationKey;
-  /** The question's short name in the text that is sent. */
-  label: TranslationKey;
-  multi: boolean;
-  /** The most options that can be chosen (multi only). */
-  max?: number;
-  /** The option that rules out all others ("none"). */
-  alone?: string;
-  /** `[code, wording]`: the code is what the author sorts by, the same in every language. */
-  options: readonly (readonly [string, TranslationKey])[];
+  /** Left out: this one is answered in the user's own words. */
+  options?: (answers: SurveyAnswers) => readonly Option[];
+  /** Left out: everyone is asked. */
+  when?: (answers: SurveyAnswers) => boolean;
 }
 
-export const FEEDBACK_QUESTIONS: Readonly<Record<FeedbackQuestionId, FeedbackQuestion>> = {
-  purpose: {
-    id: "purpose",
-    text: "ui.feedback_q_purpose",
-    label: "ui.feedback_q_purpose_label",
-    multi: false,
-    options: [
-      ["overview", "ui.feedback_a_purpose_overview"],
-      ["detour", "ui.feedback_a_purpose_detour"],
-      ["work", "ui.feedback_a_purpose_work"],
-      ["writing", "ui.feedback_a_purpose_writing"],
-      ["planning", "ui.feedback_a_purpose_planning"],
-      ["trying", "ui.feedback_a_purpose_trying"],
-      ["other", "ui.feedback_a_purpose_other"]
-    ]
+const fixed =
+  (...options: Option[]) =>
+  (): readonly Option[] =>
+    options;
+
+/**
+ * One question per page, one press per question, the most useful ones first, as people may stop at any page. Each answer
+ * decides something VAM would do differently; nobody is asked about something they have not used.
+ */
+export const SURVEY_QUESTIONS: readonly SurveyQuestion[] = [
+  { id: "most", text: "ui.feedback_q_most", options: fixed(...FEATURES, ["only", "ui.feedback_most_only"]) },
+  {
+    id: "trouble",
+    text: "ui.feedback_q_trouble",
+    options: fixed(
+      ["connect", "ui.feedback_trouble_connect"],
+      ["map", "ui.feedback_trouble_map"],
+      ["research", "ui.feedback_work_research"],
+      ["chat", "ui.feedback_work_chat"],
+      ["find", "ui.feedback_trouble_find"],
+      ["make", "ui.feedback_trouble_make"],
+      ["other", "ui.feedback_other"],
+      ["smooth", "ui.feedback_trouble_smooth"]
+    )
   },
-  next: {
-    id: "next",
-    text: "ui.feedback_q_next",
-    label: "ui.feedback_q_next_label",
-    multi: false,
-    options: [
-      ["deeper", "ui.feedback_a_next_deeper"],
-      ["related", "ui.feedback_a_next_related"],
-      ["different", "ui.feedback_a_next_different"],
-      ["none", "ui.feedback_a_next_none"]
-    ]
+  {
+    id: "kind",
+    text: "ui.feedback_q_kind",
+    when: ({ trouble }) => !!trouble && trouble !== "smooth",
+    options: fixed(
+      ["error", "ui.feedback_kind_error"],
+      ["slow", "ui.feedback_kind_slow"],
+      ["result", "ui.feedback_kind_result"],
+      ["how", "ui.feedback_kind_how"],
+      ["other", "ui.feedback_other"]
+    )
   },
-  where: {
-    id: "where",
-    text: "ui.feedback_q_where",
-    label: "ui.feedback_q_where_label",
-    multi: true,
-    options: [
-      ["same_map", "ui.feedback_a_where_same_map"],
-      ["new_map", "ui.feedback_a_where_new_map"],
-      ["ai_chat", "ui.feedback_a_where_ai_chat"],
-      ["notebooklm", "ui.feedback_a_where_notebooklm"],
-      ["own_notes", "ui.feedback_a_where_own_notes"],
-      ["search", "ui.feedback_a_where_search"],
-      ["undecided", "ui.feedback_a_where_undecided"]
-    ]
+  {
+    id: "trust",
+    text: "ui.feedback_q_trust",
+    options: fixed(
+      ["yes", "ui.feedback_trust_yes"],
+      ["some", "ui.feedback_trust_some"],
+      ["most", "ui.feedback_trust_most"],
+      ["no", "ui.feedback_trust_no"],
+      ["unused", "ui.feedback_trust_unused"]
+    )
   },
-  without: {
-    id: "without",
-    text: "ui.feedback_q_without",
-    label: "ui.feedback_q_without_label",
-    multi: false,
-    options: [
-      ["very_disappointed", "ui.feedback_a_without_very_disappointed"],
-      ["a_little_disappointed", "ui.feedback_a_without_a_little_disappointed"],
-      ["not_disappointed", "ui.feedback_a_without_not_disappointed"],
-      ["rarely_use", "ui.feedback_a_without_rarely_use"]
-    ]
+  {
+    id: "amount",
+    text: "ui.feedback_q_amount",
+    when: ({ trust }) => trust !== "unused",
+    options: fixed(
+      ["1", "ui.feedback_amount_1"],
+      ["2", "ui.feedback_amount_2"],
+      ["3", "ui.feedback_amount_3"],
+      ["4", "ui.feedback_amount_4"],
+      ["5", "ui.feedback_amount_5"]
+    )
   },
-  compared: {
-    id: "compared",
-    text: "ui.feedback_q_compared",
-    label: "ui.feedback_q_compared_label",
-    multi: true,
-    options: [
-      ["structure", "ui.feedback_a_compared_structure"],
-      ["follow_up", "ui.feedback_a_compared_follow_up"],
-      ["in_notes", "ui.feedback_a_compared_in_notes"],
-      ["sources", "ui.feedback_a_compared_sources"],
-      ["same", "ui.feedback_a_compared_same"],
-      ["hassle", "ui.feedback_a_compared_hassle"],
-      ["other", "ui.feedback_a_compared_other"]
-    ]
+  {
+    id: "find",
+    text: "ui.feedback_q_find",
+    options: fixed(
+      ["fast", "ui.feedback_find_fast"],
+      ["some", "ui.feedback_find_some"],
+      ["often", "ui.feedback_find_often"],
+      ["small", "ui.feedback_find_small"]
+    )
   },
-  why_less: {
-    id: "why_less",
-    text: "ui.feedback_q_why_less",
-    label: "ui.feedback_q_why_less_label",
-    multi: true,
-    max: 2,
-    options: [
-      ["start", "ui.feedback_a_why_less_start"],
-      ["setup", "ui.feedback_a_why_less_setup"],
-      ["quality", "ui.feedback_a_why_less_quality"],
-      ["slow", "ui.feedback_a_why_less_slow"],
-      ["no_need", "ui.feedback_a_why_less_no_need"],
-      ["other_tool", "ui.feedback_a_why_less_other_tool"],
-      ["notes_changed", "ui.feedback_a_why_less_notes_changed"]
-    ]
+  {
+    id: "least",
+    text: "ui.feedback_q_least",
+    options: ({ most }) => [...FEATURES.filter(([code]) => code !== most), ["none", "ui.feedback_least_none"]]
   },
-  features: {
-    id: "features",
-    text: "ui.feedback_q_features",
-    label: "ui.feedback_q_features_label",
-    multi: true,
-    options: [
-      ["split", "ui.feedback_a_features_split"],
-      ["research", "ui.feedback_a_features_research"],
-      ["chat", "ui.feedback_a_features_chat"],
-      ["book", "ui.feedback_a_features_book"],
-      ["image", "ui.feedback_a_features_image"],
-      ["issue_tree", "ui.feedback_a_features_issue_tree"],
-      ["by_hand", "ui.feedback_a_features_by_hand"],
-      ["share", "ui.feedback_a_features_share"]
-    ]
+  {
+    id: "why",
+    text: "ui.feedback_q_why_0",
+    when: ({ least }) => !!featureText(least),
+    options: fixed(
+      ["unknown", "ui.feedback_why_unknown"],
+      ["when", "ui.feedback_why_when"],
+      ["result", "ui.feedback_why_result"],
+      ["slow", "ui.feedback_why_slow"],
+      ["need", "ui.feedback_why_need"]
+    )
   },
-  wish: {
-    id: "wish",
-    text: "ui.feedback_q_wish",
-    label: "ui.feedback_q_wish_label",
-    multi: false,
-    options: [
-      ["export", "ui.feedback_a_wish_export"],
-      ["book_layouts", "ui.feedback_a_wish_book_layouts"],
-      ["mobile", "ui.feedback_a_wish_mobile"],
-      ["ai_tools", "ui.feedback_a_wish_ai_tools"],
-      ["organize", "ui.feedback_a_wish_organize"],
-      ["together", "ui.feedback_a_wish_together"],
-      ["other", "ui.feedback_a_wish_other"]
-    ]
+  {
+    id: "after",
+    text: "ui.feedback_q_after",
+    options: fixed(
+      ["self", "ui.feedback_after_self"],
+      ["write", "ui.feedback_after_write"],
+      ["share", "ui.feedback_after_share"],
+      ["decide", "ui.feedback_after_decide"],
+      ["rarely", "ui.feedback_after_rarely"]
+    )
   },
-  problems: {
-    id: "problems",
-    text: "ui.feedback_q_problems",
-    label: "ui.feedback_q_problems_label",
-    multi: true,
-    alone: "none",
-    options: [
-      ["connect", "ui.feedback_a_problems_connect"],
-      ["waiting", "ui.feedback_a_problems_waiting"],
-      ["accuracy", "ui.feedback_a_problems_accuracy"],
-      ["unclear", "ui.feedback_a_problems_unclear"],
-      ["layout", "ui.feedback_a_problems_layout"],
-      ["notes_lost", "ui.feedback_a_problems_notes_lost"],
-      ["allowance", "ui.feedback_a_problems_allowance"],
-      ["none", "ui.feedback_a_problems_none"]
-    ]
+  {
+    id: "learn",
+    text: "ui.feedback_q_learn",
+    options: fixed(
+      ["connect", "ui.feedback_trouble_connect"],
+      ["ask", "ui.feedback_learn_ask"],
+      ["buttons", "ui.feedback_learn_buttons"],
+      ["deeper", "ui.feedback_learn_deeper"],
+      ["still", "ui.feedback_learn_still"],
+      ["fast", "ui.feedback_learn_fast"]
+    )
+  },
+  { id: "change", text: "ui.feedback_q_change" },
+  { id: "missing", text: "ui.feedback_q_missing" }
+];
+
+/** The questions this user is asked, given the answers so far. */
+export const surveyQuestions = (answers: SurveyAnswers): SurveyQuestion[] =>
+  SURVEY_QUESTIONS.filter(({ when }) => !when || when(answers));
+
+/** `answers` with one more: an answer it makes pointless (the reason for something no longer chosen) is dropped. */
+export function withAnswer(answers: SurveyAnswers, id: SurveyQuestionId, value: string): SurveyAnswers {
+  const next: SurveyAnswers = { ...answers, [id]: value };
+  if (id === "trouble" && value !== answers.trouble) delete next.kind;
+  if (next.least === next.most) delete next.least;
+  if (next.least !== answers.least) delete next.why;
+  for (const question of SURVEY_QUESTIONS) if (question.when && !question.when(next)) delete next[question.id];
+  return next;
+}
+
+/** Saved answers with everything unknown dropped; nothing left = undefined. */
+export function normalizeAnswers(value: unknown): SurveyAnswers | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const saved = value as Record<string, unknown>;
+  const kept: SurveyAnswers = {};
+  for (const { id, options, when } of SURVEY_QUESTIONS) {
+    const answer = saved[id];
+    if (typeof answer !== "string" || !answer || (when && !when(kept))) continue;
+    if (!options) kept[id] = answer.slice(0, TEXT_LIMIT);
+    else if (options(kept).some(([code]) => code === answer)) kept[id] = answer;
   }
-};
-
-/** The chosen codes by question; a question left out was skipped. */
-export type FeedbackChoices = Partial<Record<FeedbackQuestionId, readonly string[]>>;
-
-/** What follows "if VAM stopped working": someone who would not miss it is asked why, everyone else what is different. */
-function followUpOf(choices: FeedbackChoices): FeedbackQuestionId | null {
-  const without = choices.without?.[0];
-  if (!without) return null;
-  return without === "not_disappointed" || without === "rarely_use" ? "why_less" : "compared";
-}
-
-/** The three pages of the survey, given what was chosen so far. */
-export function surveyPages(choices: FeedbackChoices): FeedbackQuestionId[][] {
-  const followUp = followUpOf(choices);
-  return [
-    ["purpose", "next", "where"],
-    ["without", ...(followUp ? [followUp] : []), "features"],
-    ["wish", "problems"]
-  ];
-}
-
-/** The choices after `code` was pressed: single choices replace each other, a full multiple choice takes no more. */
-export function toggleChoice(choices: FeedbackChoices, id: FeedbackQuestionId, code: string): FeedbackChoices {
-  const question = FEEDBACK_QUESTIONS[id];
-  const chosen = choices[id] ?? [];
-  let next: string[];
-  if (chosen.includes(code)) next = chosen.filter(item => item !== code);
-  else if (!question.multi || code === question.alone) next = [code];
-  else {
-    const others = chosen.filter(item => item !== question.alone);
-    if (question.max !== undefined && others.length >= question.max) return choices;
-    next = [...others, code];
-  }
-  return { ...choices, [id]: next };
+  return Object.keys(kept).length ? kept : undefined;
 }

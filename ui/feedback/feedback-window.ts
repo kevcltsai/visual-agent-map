@@ -1,95 +1,98 @@
 import { Modal, Notice, type App } from "obsidian";
-import { getUiLanguage, t } from "../../i18n";
+import { t } from "../../i18n";
 import type { FeedbackDelivery } from "../../core/feedback/delivery";
-import { MAIL_LANGUAGE, type FeedbackMessage } from "../../core/feedback/message";
+import { isAddress, type FeedbackMessage } from "../../core/feedback/message";
+import { TEXT_LIMIT } from "../../core/feedback/questions";
 
-/** What the feedback windows need from outside; tests replace the clipboard. */
-export interface FeedbackWindowPorts {
-  delivery: FeedbackDelivery;
-  copy(text: string): Promise<void>;
-}
-
-/** The parts the survey and the problem report share: buttons, copying, sending and the closing page. */
+/** The survey and the problem report: the same quiet window, and one press of Send that finishes. */
 export abstract class FeedbackWindow extends Modal {
+  private shown = false;
+  protected body!: HTMLElement;
+  /** The row at the bottom of the page: quiet actions on the left, the one that goes on at the right. */
+  protected foot!: HTMLElement;
+  private problem!: HTMLElement;
+
   constructor(
     app: App,
-    protected readonly ports: FeedbackWindowPorts,
-    private readonly kind: "survey" | "report"
+    private readonly delivery: FeedbackDelivery
   ) {
     super(app);
   }
+  protected abstract message(): FeedbackMessage;
+  /** The message was taken over: nothing typed is needed any more. */
+  protected abstract sent(): void;
 
-  /** Called once the text was copied or handed to the delivery. */
-  protected handedOver(): void {}
-
-  protected page(title: string): HTMLElement {
+  protected page(title: string): void {
+    this.shown = true;
     this.modalEl.addClass("vam-feedback-modal");
     this.titleEl.setText(title);
     this.contentEl.empty();
-    return this.contentEl;
+    this.body = this.contentEl.createDiv();
+    this.problem = this.contentEl.createEl("p", { cls: "vam-feedback-problem", attr: { role: "alert" } });
+    this.foot = this.contentEl.createDiv({ cls: "vam-feedback-foot" });
   }
-  protected actions(): HTMLElement {
-    return this.contentEl.createDiv({ cls: "modal-button-container vam-feedback-actions" });
+  onClose(): void {
+    this.shown = false;
   }
-  protected button(parent: HTMLElement, text: string, press: () => void, cls = ""): HTMLButtonElement {
+  protected button(parent: HTMLElement, text: string, press: () => void, cls: string): HTMLButtonElement {
     const button = parent.createEl("button", { text, cls, attr: { type: "button" } });
     button.addEventListener("click", press);
     return button;
   }
-  protected words(): ReturnType<FeedbackDelivery["words"]> {
-    return this.ports.delivery.words(this.kind);
+  protected quiet(text: string, press: () => void): HTMLButtonElement {
+    return this.button(this.foot, text, press, "vam-feedback-quiet");
+  }
+  protected textField(label: string, example: string, value: string, typed: (text: string) => void): HTMLElement {
+    const field = this.body.createEl("textarea", {
+      cls: "vam-feedback-field",
+      attr: { rows: "4", maxlength: String(TEXT_LIMIT), "aria-label": label, placeholder: example }
+    });
+    field.value = value;
+    field.addEventListener("input", () => typed(field.value));
+    return field;
+  }
+  /** One line that opens the address field, so nobody has to read past a field they do not want. */
+  protected emailField(value: string, typed: (text: string) => void): void {
+    const place = this.body.createDiv({ cls: "vam-feedback-email" });
+    const open = (): HTMLElement => {
+      place.empty();
+      const label = t("ui.feedback_email");
+      const field = place.createEl("input", {
+        type: "email",
+        cls: "vam-feedback-field",
+        attr: { "aria-label": label, placeholder: label }
+      });
+      field.value = value;
+      field.addEventListener("input", () => typed(field.value));
+      return field;
+    };
+    if (value) open();
+    else this.button(place, t("ui.feedback_email_open"), () => open().focus(), "vam-feedback-quiet");
   }
 
-  /** The mail word for word, when the window shows it in another language. Returns how to show a changed message. */
-  protected exactText(parent: HTMLElement): (message: FeedbackMessage) => void {
-    if (getUiLanguage() === MAIL_LANGUAGE) return () => undefined;
-    parent.createEl("p", { text: t("ui.feedback_mail_english"), cls: "vam-feedback-note" });
-    const details = parent.createEl("details", { cls: "vam-feedback-exact" });
-    details.createEl("summary", { text: t("ui.feedback_mail_exact") });
-    const text = details.createEl("pre", { cls: "vam-feedback-preview" });
-    return message => text.setText(message.body);
-  }
-  protected async copy(text: string): Promise<boolean> {
+  /** Runs from a press of Send. A failure keeps the page as it is, and the same button tries again. */
+  protected async send(button: HTMLButtonElement, email: string): Promise<void> {
+    if (button.disabled) return;
+    if (!isAddress(email)) return this.problem.setText(t("ui.feedback_email_wrong"));
+    const before = button.textContent ?? "";
+    button.disabled = true;
+    button.setText(t("ui.feedback_sending"));
+    this.problem.setText("");
     try {
-      await this.ports.copy(text);
-      return true;
+      await this.delivery.send(this.message());
     } catch {
-      new Notice(t("ui.feedback_copy_failed"));
-      return false;
-    }
-  }
-  protected async copyAndFinish(message: FeedbackMessage): Promise<void> {
-    if (!(await this.copy(message.body))) return;
-    this.handedOver();
-    this.finished(t("ui.feedback_copied_title"), this.words().copied);
-  }
-  protected async sendAndFinish(message: FeedbackMessage): Promise<void> {
-    try {
-      await this.ports.delivery.send(message);
-    } catch {
-      new Notice(t("ui.feedback_send_failed"));
+      const failed = t("ui.feedback_send_failed");
+      if (this.shown) this.problem.setText(failed);
+      else new Notice(failed);
+      button.disabled = false;
+      button.setText(button.hasClass("mod-cta") ? t("ui.feedback_send_again") : before);
       return;
     }
-    this.handedOver();
-    const { done } = this.words();
-    this.finished(done.title, done.text, done.help, message);
-  }
-
-  /** Nothing more to do in VAM: what happens next, and a second way when the first did not open. */
-  private finished(
-    title: string,
-    text: string,
-    help?: { title: string; text: string },
-    message?: FeedbackMessage
-  ): void {
-    const content = this.page(title);
-    content.createEl("p", { text, cls: "vam-modal-intro" });
-    if (help) {
-      content.createEl("h4", { text: help.title });
-      content.createEl("p", { text: help.text, cls: "vam-feedback-note" });
-    }
-    const actions = this.actions();
-    if (help && message) this.button(actions, t("ui.feedback_copy"), () => void this.copyAndFinish(message));
-    this.button(actions, t("ui.feedback_finish"), () => this.close(), "mod-cta").focus();
+    this.sent();
+    if (!this.shown) return void new Notice(t("ui.feedback_sent"));
+    this.page("");
+    const done = this.body.createDiv({ cls: "vam-feedback-done", attr: { role: "status" } });
+    done.createDiv({ text: "✓", cls: "vam-feedback-tick", attr: { "aria-hidden": "true" } });
+    done.createEl("p", { text: t("ui.feedback_sent") });
   }
 }

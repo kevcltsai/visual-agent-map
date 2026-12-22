@@ -185,6 +185,7 @@ test('P2: the Layout button opens the Layout menu and names Tidy map T in its to
 
 test('P2: the header ⋯ menu has no Layout and no Select several; four groups with separators', () => {
   const view = harness();
+  view.plugin.feedback = { available: true, report() {} };
   view.researchAllRuns = { isRunning: () => false };
   view.runAvailability.researchAllKey = () => 'research-all:map';
   const menu = menuOf(view);

@@ -469,6 +469,8 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-card-summary.vam-book-points { display: block; -webkit-line-clamp: unset; padding-left: 1.3em; list-style: disc; }
 .vam-card-error-details { margin: 4px 0 0; font-size: var(--font-ui-smaller); }
 .vam-card-error-details pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 8em; overflow: auto; user-select: text; }
+.vam-node button.vam-card-error-report { align-self: flex-start; margin: 4px 0 0; padding: 0; height: auto; border: 0; box-shadow: none; background: transparent; color: var(--text-muted); font-size: var(--font-ui-smaller); text-decoration: underline; cursor: pointer; }
+.vam-node button.vam-card-error-report:hover { background: transparent; color: var(--text-normal); }
 .vam-map-chat-error-details { margin: 6px 0 0; font-size: var(--font-ui-smaller); }
 .vam-map-chat-error-details pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 8em; overflow: auto; user-select: text; }
 .vam-card-error { margin: 6px 0 0; color: color-mix(in srgb, var(--color-red) 80%, var(--text-normal)); font-size: var(--font-ui-smaller); line-height: 1.45; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -2696,25 +2698,27 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-book-plan-source-link { margin-right: 2px; }
 
 /* Feedback: the survey and the problem report. */
-.vam-feedback-map { margin-bottom: 14px; padding: 8px 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); overflow-wrap: anywhere; }
-.vam-feedback-map-title { font-weight: var(--font-semibold); }
-.vam-feedback-note { color: var(--text-muted); font-size: var(--font-ui-small); font-weight: var(--font-normal); }
-.vam-feedback-progress { display: block; width: 100%; height: 4px; margin-bottom: 14px; accent-color: var(--interactive-accent); }
-.vam-feedback-question { margin-bottom: 16px; }
-.vam-feedback-question-text { margin-bottom: 6px; }
-.vam-feedback-choices { display: flex; flex-wrap: wrap; gap: 8px; }
-.vam-feedback-modal button.vam-feedback-choice { height: auto; min-height: var(--input-height); max-width: 100%; white-space: normal; text-align: left; }
-.vam-feedback-modal button.vam-feedback-choice[aria-pressed="true"], .vam-feedback-modal button.vam-feedback-choice[aria-pressed="true"]:hover { box-shadow: inset 0 0 0 1px var(--interactive-accent); background: color-mix(in srgb, var(--interactive-accent) 18%, transparent); color: var(--text-normal); }
-.vam-feedback-check { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0; overflow-wrap: anywhere; }
-.vam-feedback-check input { flex: none; margin-top: 3px; }
-.vam-feedback-text { display: block; margin: 12px 0; }
-.vam-feedback-text textarea { display: block; width: 100%; margin-top: 6px; resize: vertical; }
-.vam-feedback-address { width: 100%; }
-.vam-feedback-preview { max-height: 40vh; margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; font-size: var(--font-ui-small); }
-.vam-feedback-long { color: var(--text-warning); }
-.vam-feedback-actions { flex-wrap: wrap; }
-.vam-feedback-modal button.vam-feedback-quiet { box-shadow: none; background: transparent; color: var(--text-muted); }
+.modal.vam-feedback-modal { width: min(560px, calc(100vw - 24px)); padding: 40px; }
+.vam-feedback-modal .modal-title { margin: 0 0 20px; padding-inline-end: 16px; font-size: 24px; font-weight: 600; line-height: 1.4; }
+.vam-feedback-modal .modal-content { display: flow-root; font-size: 16px; }
+.vam-feedback-progress { position: absolute; inset: 0 0 auto; height: 4px; background: var(--background-modifier-border); }
+.vam-feedback-progress > div { height: 100%; background: var(--interactive-accent); }
+.vam-feedback-intro { margin: -8px 0 4px; color: var(--text-muted); }
+.vam-feedback-note { margin: 0 0 14px; color: var(--text-muted); font-size: 14px; }
+.vam-feedback-choices { border-top: 1px solid var(--background-modifier-border); }
+.vam-feedback-modal button.vam-feedback-choice { display: flex; justify-content: flex-start; gap: 14px; width: 100%; height: auto; min-height: 52px; padding: 10px 12px; border-bottom: 1px solid var(--background-modifier-border); border-radius: 0; box-shadow: none; background: transparent; font-size: 16px; white-space: normal; text-align: start; }
+.vam-feedback-choice::before { content: ""; flex: none; box-sizing: border-box; width: 20px; height: 20px; border: 2px solid var(--text-muted); border-radius: 50%; }
+.vam-feedback-modal button.vam-feedback-choice:hover { background: var(--background-modifier-hover); }
+.vam-feedback-modal button.vam-feedback-choice[aria-pressed="true"] { background: var(--background-modifier-active-hover); }
+.vam-feedback-choice[aria-pressed="true"]::before { border: 6px solid var(--interactive-accent); }
+.vam-feedback-modal .vam-feedback-field { display: block; width: 100%; height: auto; margin: 0 0 12px; padding: 12px 14px; font-size: 16px; resize: none; }
+.vam-feedback-problem { margin: 8px 0 0; color: var(--text-error); }
+.vam-feedback-problem:empty { display: none; }
+.vam-feedback-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.vam-feedback-foot button.mod-cta { height: auto; padding: 9px 22px; font-size: 16px; }
+.vam-feedback-foot:empty { display: none; }
+.vam-feedback-space { flex: 1; }
+.vam-feedback-modal button.vam-feedback-quiet { margin-inline: -10px; padding: 8px 10px; box-shadow: none; background: transparent; color: var(--text-muted); }
 .vam-feedback-modal button.vam-feedback-quiet:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
-.vam-feedback-modal .is-hidden { display: none; }
-.vam-feedback-exact { margin-bottom: 10px; font-size: var(--font-ui-small); }
-.vam-feedback-exact > summary { margin-bottom: 6px; color: var(--text-muted); cursor: pointer; }
+.vam-feedback-done { padding: 24px 0 12px; text-align: center; font-size: 20px; font-weight: 600; }
+.vam-feedback-tick { width: 56px; margin: 0 auto 16px; border-radius: 50%; background: var(--background-modifier-hover); color: var(--interactive-accent); font-size: 26px; line-height: 56px; }

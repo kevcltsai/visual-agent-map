@@ -1,6 +1,7 @@
 import { en, type TranslationKey } from "../../i18n/en";
-import { t, translate, type UiLanguage } from "../../i18n";
+import { t, translate } from "../../i18n";
 import { classifyProviderError } from "../../ai/provider-error";
+import { READER_LANGUAGE } from "./message";
 
 /** Keys whose texts are failures VAM words itself. */
 const FAILURE_KEY = /^(?:error|log)\.|^ui\..*(?:fail|error|cannot|could_not|not_found|unavailable|missing)/;
@@ -39,12 +40,21 @@ function matches(message: string, pieces: readonly string[]): boolean {
   return true;
 }
 
-/**
- * An error message in a form that is safe to send. Errors can quote a note, a file path or an AI reply, so nothing is copied
- * out of `raw`: the result is VAM's own wording of the message it recognizes, every inserted value shown as "…", plus system
- * error codes from a fixed list. A message it does not recognize is described, not quoted. `raw` is in the interface language; the answer is in `locale`.
- */
-export function safeErrorText(raw: string, locale: UiLanguage): string {
+/** Failures of the JavaScript engine: the fixed part of the message says what went wrong, the rest can quote anything. */
+const ENGINE = [
+  /Cannot (?:read|set) properties of (?:undefined|null)/,
+  /is not (?:a function|iterable|defined|a constructor|valid JSON)/,
+  /Cannot access '[^']*' before initialization/,
+  /Maximum call stack size exceeded/,
+  /Invalid (?:array length|time value|regular expression)/,
+  /Unexpected (?:end of JSON input|token)/,
+  /Failed to (?:fetch|execute)/,
+  /The operation was aborted/
+];
+const quotesNothing = (text: string): string => text.replace(/'[^']*'/g, "…");
+
+/** VAM's own message that `raw` (in the interface language) was made from: the longest wording that fits. */
+function messageKey(raw: string): TranslationKey | null {
   let best: TranslationKey | null = null;
   let bestFixed = MIN_FIXED - 1;
   for (const key of Object.keys(en) as TranslationKey[]) {
@@ -57,17 +67,43 @@ export function safeErrorText(raw: string, locale: UiLanguage): string {
     best = key;
     bestFixed = fixed;
   }
+  return best;
+}
+
+/**
+ * An error message in a form that is safe to send. Errors can quote a note, a file path or an AI reply, so nothing is copied
+ * out of `raw`: the result is VAM's own wording of the message it recognizes with its key, every inserted value shown as
+ * "…", plus engine messages, provider reasons and system error codes from fixed lists. The rest is described, not quoted.
+ */
+export function describeError(raw: string): string {
+  const key = messageKey(raw);
+  const engine = ENGINE.flatMap(pattern => pattern.exec(raw)?.slice(0, 1) ?? []).map(quotesNothing);
   const kind = classifyProviderError(raw);
-  const reason =
-    kind === "quota"
-      ? translate(locale, "error.plain_reason_quota")
-      : kind === "auth"
-        ? translate(locale, "error.plain_reason_auth")
-        : kind === "model-unavailable"
-          ? translate(locale, "error.plain_reason_model")
-          : "";
   const codes = [...new Set(raw.match(CODES) ?? [])].filter(code => /\d/.test(code) || SYSTEM_CODES.has(code));
-  const wording = best ? translate(locale, best).replace(/\{\d+\}/g, "…") : "";
-  const known = [wording, reason].filter(Boolean).join(" ") || translate(locale, "ui.feedback_report_error_unknown");
-  return codes.length ? `${known} (${codes.join(", ")})` : known;
+  const known = [
+    ...(key ? [`${key}: ${translate(READER_LANGUAGE, key).replace(/\{\d+\}/g, "…")}`] : []),
+    ...engine,
+    ...(kind ? [`provider: ${kind}`] : []),
+    ...codes
+  ];
+  return known.join(" | ") || `(unrecognized message, ${raw.length} characters, not included)`;
+}
+
+const FRAME = /^\s*at (?:(.*?) \()?(.*?):(\d+):(\d+)\)?$/;
+/** Names from code; a name built from a note's text could hold anything else. */
+const CODE_NAME = /^(?:async |new )*[\w$.<>#]+(?: \[as [\w$]+\])?$/;
+function fileOf(place: string): string {
+  if (/(?:^|[/:])visual-agent-map(?:$|[/:])/.test(place)) return "VAM";
+  if (/^node:/.test(place)) return "node";
+  if (/(?:^|\/)app\.js$/.test(place)) return "Obsidian";
+  return "other";
+}
+/** The calls that led to an error, as names and positions in the code; the message and all file paths are left out. */
+export function safeStack(stack: string): string[] {
+  return stack.split("\n").flatMap(text => {
+    const frame = FRAME.exec(text);
+    if (!frame) return [];
+    const [, name = "", place, row, column] = frame;
+    return [`    at ${CODE_NAME.test(name) ? name : "…"} (${fileOf(place)}:${row}:${column})`];
+  });
 }

@@ -1,3 +1,5 @@
+import { normalizeAnswers, type SurveyAnswers } from "./questions";
+
 /**
  * Who is invited to the survey, and when. The rules read numbers and dates only (how many cards a map has, when it was last
  * edited); nothing here is ever sent. The thresholds are assumptions to be checked against the first answers.
@@ -23,6 +25,8 @@ export interface FeedbackState {
   lastAsked?: string;
   /** "No thanks" was pressed or the survey was handed over: never invite again. */
   closed?: true;
+  /** Answers of a survey that was closed half-way; the next invitation goes on from them. */
+  answers?: SurveyAnswers;
 }
 
 export interface FeedbackMap {
@@ -48,13 +52,15 @@ const daysBetween = (from: string, to: string): number => Math.round((Date.parse
 export function normalizeFeedbackState(value: unknown): FeedbackState | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const saved = value as Record<string, unknown>;
+  const answers = normalizeAnswers(saved.answers);
   const kept: FeedbackState = {
     ...(isDay(saved.firstSeen) ? { firstSeen: saved.firstSeen } : {}),
     ...(isDay(saved.lastSeen) ? { lastSeen: saved.lastSeen } : {}),
     ...(isCount(saved.days) ? { days: saved.days } : {}),
     ...(isCount(saved.asked) ? { asked: saved.asked } : {}),
     ...(isDay(saved.lastAsked) ? { lastAsked: saved.lastAsked } : {}),
-    ...(saved.closed === true ? { closed: true as const } : {})
+    ...(saved.closed === true ? { closed: true as const } : {}),
+    ...(answers ? { answers } : {})
   };
   return Object.keys(kept).length ? kept : undefined;
 }
@@ -106,8 +112,4 @@ export function invitationDue(state: FeedbackState, maps: readonly FeedbackMap[]
 /** The state once an invitation is on screen; written before it opens, so a crash cannot bring it back. */
 export function invitationShown(state: FeedbackState, now: number): FeedbackState {
   return { ...state, asked: (state.asked ?? 0) + 1, lastAsked: dayOf(now) };
-}
-/** Whether another invitation follows if the one on screen is put off. */
-export function canAskLater(state: FeedbackState): boolean {
-  return mayStillInvite(state);
 }

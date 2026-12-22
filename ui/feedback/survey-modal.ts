@@ -1,229 +1,131 @@
-import { Menu, type App } from "obsidian";
+import type { App } from "obsidian";
 import { t } from "../../i18n";
-import type { FeedbackMap } from "../../core/feedback/invitation";
-import { hasAnswers, surveyMessage, surveyPreview, type SurveyAnswers } from "../../core/feedback/message";
+import type { FeedbackDelivery } from "../../core/feedback/delivery";
+import { surveyMessage, type FeedbackMessage } from "../../core/feedback/message";
 import {
-  FEEDBACK_QUESTIONS,
-  MORE_TEXT_LIMIT,
-  surveyPages,
-  toggleChoice,
-  type FeedbackQuestionId
+  featureText,
+  surveyQuestions,
+  withAnswer,
+  type SurveyAnswers,
+  type SurveyQuestion
 } from "../../core/feedback/questions";
-import { FeedbackWindow, type FeedbackWindowPorts } from "./feedback-window";
+import { FeedbackWindow } from "./feedback-window";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-/** The maps "Pick another mind map" lists. */
-const MAPS_LISTED = 12;
+/** The chosen answer stays visible for a moment before the next question comes. */
+const NEXT_DELAY_MS = 180;
 
-export interface SurveyOptions extends FeedbackWindowPorts {
+export interface SurveyOptions {
+  delivery: FeedbackDelivery;
   version: string;
-  /** Kept by the caller, so closing the window half way loses nothing until VAM is closed. */
+  /** From a survey that was closed half-way. */
   answers: SurveyAnswers;
-  /** The user's own maps, latest first; their names are shown on the first page only. */
-  maps: readonly FeedbackMap[];
-  /** VAM opened the window by itself. Absent: the user chose it from the menu. */
-  invitation?: { decline(): void; canAskLater: boolean };
-  handedOver(): void;
+  /** "No thanks", or the answers were taken over: never asked again. */
+  finish(): void;
+  /** Closed half-way: the answers are kept for the next invitation. */
+  keep(answers: SurveyAnswers): void;
 }
 
-/** The survey: the user's latest map with the first question, three pages, the exact text that is sent, and what to do next. */
+/** The survey: one question per page and one press each. Every page can send what was answered so far. */
 export class FeedbackSurveyModal extends FeedbackWindow {
-  private map: FeedbackMap | undefined;
+  private answers: SurveyAnswers;
+  private email = "";
+  private finished = false;
 
   constructor(
     app: App,
     private readonly options: SurveyOptions
   ) {
-    super(app, options, "survey");
-    this.map = options.maps[0];
+    super(app, options.delivery);
+    this.answers = options.answers;
   }
-  private get answers(): SurveyAnswers {
-    return this.options.answers;
+  protected message(): FeedbackMessage {
+    return surveyMessage(this.answers, this.email, this.options.version);
   }
-  protected handedOver(): void {
-    this.options.handedOver();
+  protected sent(): void {
+    this.finished = true;
+    this.options.finish();
   }
-
   onOpen(): void {
-    if (this.map) this.showFirst(this.map);
-    else this.showPage(0);
+    const questions = surveyQuestions(this.answers);
+    const next = questions.findIndex(({ id }) => !this.answers[id]);
+    this.show(next < 0 ? questions.length - 1 : next);
+  }
+  onClose(): void {
+    super.onClose();
+    if (!this.finished && Object.keys(this.answers).length) this.options.keep(this.answers);
   }
 
-  private showFirst(map: FeedbackMap): void {
-    const content = this.page(t("ui.feedback_invite_title"));
-    content.createEl("p", { text: t("ui.feedback_invite_intro"), cls: "vam-modal-intro" });
-    const box = content.createDiv({ cls: "vam-feedback-map" });
-    box.createDiv({
-      cls: "vam-feedback-note",
-      text: t(map === this.options.maps[0] ? "ui.feedback_invite_map" : "ui.feedback_invite_map_chosen")
+  private show(index: number): void {
+    const questions = surveyQuestions(this.answers);
+    const question = questions[index];
+    const last = index === questions.length - 1;
+    const feature = featureText(this.answers.least);
+    const title = t(question.text, feature ? t(feature) : "");
+    this.page(title);
+    const progress = this.body.createDiv({
+      cls: "vam-feedback-progress",
+      attr: { role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "" }
     });
-    const days = Math.floor((Date.now() - map.modified) / DAY_MS);
-    const facts = box.createDiv();
-    facts.createSpan({ text: map.title, cls: "vam-feedback-map-title" });
-    facts.createSpan({
-      cls: "vam-feedback-note",
-      text: ` · ${t("ui.feedback_invite_cards_0", map.topicCount)} · ${days > 0 ? t("ui.feedback_invite_days_0", days) : t("ui.feedback_invite_today")}`
-    });
-    this.question(content, "purpose", t("ui.feedback_invite_question"));
-    content.createEl("p", { text: t("ui.feedback_invite_note"), cls: "vam-feedback-note" });
-    const actions = this.actions();
-    if (this.options.maps.length > 1) {
-      const other = this.button(actions, t("ui.feedback_other_map"), () => this.pickMap(other), "vam-feedback-quiet");
+    const percent = Math.max(4, Math.round((index / questions.length) * 100));
+    progress.setAttr("aria-valuenow", String(percent));
+    progress.createDiv().style.width = `${percent}%`;
+    if (!index) {
+      this.body.createEl("p", { text: t("ui.feedback_invite_intro"), cls: "vam-feedback-intro" });
+      this.body.createEl("p", { text: t("ui.feedback_survey_note"), cls: "vam-feedback-note" });
     }
-    const { invitation } = this.options;
-    if (invitation) {
-      const decline = (): void => {
-        invitation.decline();
-        this.close();
-      };
-      this.button(actions, t("ui.feedback_decline"), decline, "vam-feedback-quiet");
-      if (invitation.canAskLater) this.button(actions, t("ui.feedback_later"), () => this.close());
+    if (index) this.quiet(t("ui.feedback_back"), () => this.show(index - 1));
+    else this.quiet(t("ui.feedback_decline"), () => this.decline());
+    this.foot.createDiv({ cls: "vam-feedback-space" });
+    if (index && !last) {
+      const stop = this.quiet(t("ui.feedback_send_so_far"), () => void this.send(stop, this.email));
     }
-    this.button(actions, t("ui.feedback_next"), () => this.showPage(0), "mod-cta");
+    if (question.options) this.choices(question, title, index);
+    else this.words(question, title, index, last);
   }
-  private pickMap(button: HTMLElement): void {
-    const menu = new Menu();
-    for (const map of this.options.maps.slice(0, MAPS_LISTED))
-      menu.addItem(item =>
-        item
-          .setTitle(map.title)
-          .setChecked(map === this.map)
-          .onClick(() => {
-            this.map = map;
-            this.showFirst(map);
-          })
-      );
-    const box = button.getBoundingClientRect();
-    menu.showAtPosition({ x: box.left, y: box.bottom });
-  }
-
-  private showPage(index: number): void {
-    const count = surveyPages(this.answers.choices).length;
-    const content = this.page(t("ui.feedback_title"));
-    content.createEl("p", { text: t("ui.feedback_step_0_1", index + 1, count), cls: "vam-modal-intro" });
-    const progress = content.createEl("progress", { cls: "vam-feedback-progress" });
-    progress.max = count;
-    progress.value = index + 1;
-    progress.setAttr("aria-hidden", "true");
-    this.questions(content.createDiv(), index);
-    const last = index === count - 1;
-    if (last) this.closingFields(content);
-    const actions = this.actions();
-    if (index > 0) this.button(actions, t("ui.feedback_back"), () => this.showPage(index - 1), "vam-feedback-quiet");
-    else if (this.map) {
-      const { map } = this;
-      this.button(actions, t("ui.feedback_back"), () => this.showFirst(map), "vam-feedback-quiet");
-    }
-    if (last) this.button(actions, t("ui.feedback_review"), () => this.showPreview(), "mod-cta");
-    else this.button(actions, t("ui.feedback_next"), () => this.showPage(index + 1), "mod-cta");
-    // The pressed button is gone: the keyboard goes on at the first answer.
-    content.querySelector<HTMLElement>(".vam-feedback-choice")?.focus();
-  }
-
-  /** The questions of one page; the answer to "if VAM stopped working" decides which question follows it. */
-  private questions(parent: HTMLElement, index: number): void {
-    parent.empty();
-    const shown = surveyPages(this.answers.choices)[index];
-    for (const id of shown) {
-      // Asked on the first page already, beside the map it is about.
-      if (id === "purpose" && this.map) continue;
-      this.question(parent, id, t(FEEDBACK_QUESTIONS[id].text), () => {
-        const next = surveyPages(this.answers.choices)[index];
-        if (next.join() === shown.join()) return;
-        this.questions(parent, index);
-        const chosen = this.answers.choices[id]?.[0];
-        parent.querySelector<HTMLElement>(`[data-choice="${id}-${chosen}"]`)?.focus();
-      });
-    }
-  }
-  private question(parent: HTMLElement, id: FeedbackQuestionId, text: string, changed?: () => void): void {
-    const question = FEEDBACK_QUESTIONS[id];
-    const hint = !question.multi
-      ? t("ui.feedback_single")
-      : question.max
-        ? t("ui.feedback_multi_max_0", question.max)
-        : t("ui.feedback_multi");
-    const group = parent.createDiv({ cls: "vam-feedback-question", attr: { role: "group", "aria-label": text } });
-    const heading = group.createDiv({ cls: "vam-feedback-question-text" });
-    heading.createSpan({ text });
-    heading.createSpan({ text: ` ${hint}`, cls: "vam-feedback-note" });
-    const choices = group.createDiv({ cls: "vam-feedback-choices" });
-    const buttons = question.options.map(([code, key]) => {
+  private choices(question: SurveyQuestion, title: string, index: number): void {
+    const page = this.body;
+    const list = page.createDiv({ cls: "vam-feedback-choices", attr: { role: "group", "aria-label": title } });
+    const buttons: HTMLElement[] = [];
+    for (const [code, text] of question.options?.(this.answers) ?? []) {
       const button = this.button(
-        choices,
-        t(key),
+        list,
+        t(text),
         () => {
-          this.answers.choices = toggleChoice(this.answers.choices, id, code);
-          paint();
-          changed?.();
+          this.answers = withAnswer(this.answers, question.id, code);
+          for (const other of buttons) other.setAttr("aria-pressed", String(other === button));
+          // A second press meanwhile changes the answer; only the page that is still shown goes on.
+          window.setTimeout(() => {
+            if (this.body === page && this.answers[question.id] === code) this.show(index + 1);
+          }, NEXT_DELAY_MS);
         },
         "vam-feedback-choice"
       );
-      button.dataset.choice = `${id}-${code}`;
-      return { button, code };
-    });
-    const paint = (): void => {
-      for (const { button, code } of buttons)
-        button.setAttr("aria-pressed", String(!!this.answers.choices[id]?.includes(code)));
-    };
-    paint();
-  }
-
-  private closingFields(content: HTMLElement): void {
-    const willing = content.createEl("label", { cls: "vam-feedback-check" });
-    const box = willing.createEl("input", { type: "checkbox" });
-    box.checked = this.answers.willing;
-    willing.createSpan({ text: t("ui.feedback_willing") });
-    if (this.options.delivery.asksReplyAddress) {
-      const address = content.createEl("input", {
-        type: "email",
-        cls: "vam-feedback-address",
-        attr: { "aria-label": t("ui.feedback_reply_address"), placeholder: t("ui.feedback_reply_address") }
-      });
-      address.value = this.answers.replyAddress ?? "";
-      address.toggleClass("is-hidden", !this.answers.willing);
-      address.addEventListener("input", () => (this.answers.replyAddress = address.value));
-      box.addEventListener("change", () => address.toggleClass("is-hidden", !box.checked));
+      buttons.push(button);
+      button.dataset.choice = `${question.id}-${code}`;
+      button.setAttr("aria-pressed", String(this.answers[question.id] === code));
     }
-    box.addEventListener("change", () => (this.answers.willing = box.checked));
-    const label = content.createEl("label", { cls: "vam-feedback-text" });
-    label.createSpan({ text: t("ui.feedback_more") });
-    label.createSpan({ text: ` ${t("ui.feedback_optional_0", MORE_TEXT_LIMIT)}`, cls: "vam-feedback-note" });
-    const more = label.createEl("textarea", { attr: { rows: "2", maxlength: String(MORE_TEXT_LIMIT) } });
-    more.value = this.answers.more;
-    more.addEventListener("input", () => (this.answers.more = more.value));
+    // The pressed button is gone: the keyboard goes on at the first answer.
+    if (index) buttons[0]?.focus();
   }
-
-  private showPreview(): void {
-    const message = surveyMessage(this.answers, this.options.version);
-    const answered = hasAnswers(this.answers);
-    const fits = this.options.delivery.accepts(message);
-    const words = this.words();
-    const content = this.page(t("ui.feedback_preview_title"));
-    content.createEl("p", {
-      text: t(answered ? "ui.feedback_preview_intro" : "ui.feedback_preview_empty"),
-      cls: "vam-modal-intro"
+  private words(question: SurveyQuestion, title: string, index: number, last: boolean): void {
+    const example = t(last ? "ui.feedback_example_send" : "ui.feedback_example_skip");
+    const label = (): string => t(this.answers[question.id]?.trim() ? "ui.feedback_next" : "ui.feedback_skip");
+    const field = this.textField(title, example, this.answers[question.id] ?? "", text => {
+      this.answers = { ...this.answers, [question.id]: text };
+      if (!last) go.setText(label());
     });
-    if (answered) {
-      content.createEl("pre", {
-        text: surveyPreview(this.answers, this.options.version),
-        cls: "vam-feedback-preview"
-      });
-      this.exactText(content)(message);
-      content.createEl("p", { text: t("ui.feedback_not_attached"), cls: "vam-feedback-note" });
-      content.createEl("p", { text: words.where, cls: "vam-feedback-note" });
-      if (!fits) content.createEl("p", { text: t("ui.feedback_too_long"), cls: "vam-feedback-long" });
-    }
-    const actions = this.actions();
-    const edit = this.button(
-      actions,
-      t("ui.feedback_edit"),
-      () => this.showPage(surveyPages(this.answers.choices).length - 1),
-      "vam-feedback-quiet"
+    if (last) this.emailField(this.email, email => (this.email = email));
+    const go = this.button(
+      this.foot,
+      last ? t("ui.feedback_send") : label(),
+      () => (last ? void this.send(go, this.email) : this.show(index + 1)),
+      "mod-cta"
     );
-    edit.focus();
-    if (!answered) return;
-    this.button(actions, t("ui.feedback_copy"), () => void this.copyAndFinish(message), fits ? "" : "mod-cta");
-    if (fits) this.button(actions, words.send, () => void this.sendAndFinish(message), "mod-cta");
+    field.focus();
+  }
+  private decline(): void {
+    this.finished = true;
+    this.options.finish();
+    this.close();
   }
 }

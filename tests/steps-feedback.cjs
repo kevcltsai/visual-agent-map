@@ -38,11 +38,9 @@ test('"No thanks" and a handed-over survey are final; putting it off brings it b
   const later = days => NOW + days * DAY;
   assert.equal(rules.invitationDue({ closed: true }, LONG_USER, later(400)), false);
   const first = rules.invitationShown({}, NOW);
-  assert.equal(rules.canAskLater(first), true);
   assert.equal(rules.invitationDue(first, LONG_USER, later(13)), false);
   assert.equal(rules.invitationDue(first, LONG_USER, later(14)), true);
   const second = rules.invitationShown(first, later(14));
-  assert.equal(rules.canAskLater(second), false);
   assert.equal(rules.invitationDue(second, LONG_USER, later(400)), false, 'twice at most');
 });
 
@@ -51,54 +49,69 @@ test('the saved state: broken fields are dropped, "closed" survives a save and l
   assert.equal('feedback' in settingsFromSaved({}), false);
   assert.equal('feedback' in settingsFromSaved({ feedback: ['x'] }), false);
   assert.deepEqual(
-    plain(settingsFromSaved({ feedback: { closed: true, asked: -1, days: 'many', lastAsked: 'yesterday', firstSeen: '2026-12-01', title: 'Macro' } }).feedback),
-    { firstSeen: '2026-12-01', closed: true }
+    plain(settingsFromSaved({ feedback: { closed: true, asked: -1, days: 'many', lastAsked: 'yesterday', firstSeen: '2026-12-01', title: 'Macro', answers: { most: 'book', kind: 'slow', trust: 'x', change: 'faster' } } }).feedback),
+    { firstSeen: '2026-12-01', closed: true, answers: { most: 'book', change: 'faster' } }
   );
 });
 
 // Everything in one bundle, so the interface language and the windows share one module state.
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), vm = require('node:vm');
+const { execFileSync } = require('node:child_process');
 const notices = [];
-const menus = [];
-const Setting = class {
-  constructor(parent) { this.el = parent.createDiv({ cls: 'setting-item' }); }
-  setName() { return this; } setDesc() { return this; }
-  addButton(build) { const el = this.el.createEl('button'); build({ setButtonText(text) { el.setText(text); return this; }, onClick(fn) { el.addEventListener('click', fn); return this; } }); return this; }
-};
-const Menu = class {
-  constructor() { this.rows = []; menus.push(this); }
-  addItem(build) { const row = {}; const item = { setTitle(v) { row.title = v; return item; }, setChecked(v) { row.checked = v; return item; }, onClick(fn) { row.click = fn; return item; } }; build(item); this.rows.push(row); return this; }
-  showAtPosition() {}
-};
 const opened = [];
 const Modal = class extends dom.makeModal() { open() { opened.push(this); super.open(); } };
 const Notice = dom.makeNotice(notices);
-const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const root = path.resolve(__dirname, '..');
 const bundle = (() => {
-  const root = path.resolve(__dirname, '..');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-feedback-'));
   const entry = path.join(dir, 'entry.ts');
-  const from = file => JSON.stringify(path.join(root, file));
-  fs.writeFileSync(entry, ['ui/feedback/feedback-control.ts', 'core/feedback/message.ts', 'core/feedback/questions.ts', 'core/feedback/delivery.ts', 'core/feedback/error-text.ts', 'i18n.ts'].map(file => `export * from ${from(file)};`).join('\n'));
-  try { return load(path.relative(root, entry), { obsidian: { ...obsidian, Modal, Notice, Setting, Menu } }); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  const files = ['ui/feedback/feedback-control.ts', 'ui/feedback/press-recorder.ts', 'core/feedback/message.ts', 'core/feedback/questions.ts', 'core/feedback/delivery.ts', 'core/feedback/error-text.ts', 'core/feedback/diagnostics.ts', 'core/feedback/zip.ts', 'i18n.ts'];
+  fs.writeFileSync(entry, files.map(file => `export * from ${JSON.stringify(path.join(root, file))};`).join('\n'));
+  // The pause before the next question is only for the eye.
+  try { return load(path.relative(root, entry), { obsidian: { ...obsidian, Modal, Notice } }, { setTimeout: fn => { fn(); return 0; } }); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 })();
-const { t, setUiLanguage, FEEDBACK_QUESTIONS } = bundle;
+const { t, setUiLanguage } = bundle;
 const LANGUAGES = ['zh-TW', 'zh-CN', 'en'];
+const ZIP = { name: 'vam-report.zip', bytes: bundle.zipFiles([{ name: 'log.txt', text: '紀錄' }], new Date(NOW)) };
+
+/** The receiver as it is deployed (tools/feedback-receiver/Code.gs), on stand-ins for Google's services. */
+function receiver() {
+  const g = { mails: [], cache: new Map(), props: new Map(), down: false };
+  const context = vm.createContext({
+    console: { error() {} },
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: text => ({ text, setMimeType() { return this; } }) },
+    Session: { getEffectiveUser: () => ({ getEmail: () => 'mailbox@example.com' }) },
+    Utilities: { base64Decode: text => [...Buffer.from(text, 'base64')], newBlob: (bytes, type, name) => ({ bytes, type, name }) },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
+    CacheService: { getScriptCache: () => ({ get: key => g.cache.get(key) ?? null, put: (key, value) => g.cache.set(key, value) }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: key => g.props.get(key) ?? null, setProperty: (key, value) => g.props.set(key, value) }) },
+    MailApp: { sendEmail: mail => { if (g.down) throw new Error('mail down'); g.mails.push(plain(mail)); } }
+  });
+  vm.runInContext(fs.readFileSync(path.join(root, 'tools/feedback-receiver/Code.gs'), 'utf8'), context);
+  g.post = contents => JSON.parse(context.doPost({ postData: { contents } }).text);
+  return g;
+}
 
 function harness(options = {}) {
   setUiLanguage(options.language ?? 'zh-TW');
-  opened.length = 0; notices.length = 0; menus.length = 0;
-  const h = { state: options.state ?? {}, saves: 0, links: [], copied: [], logs: [], busy: false, reads: 0, now: NOW };
+  opened.length = 0; notices.length = 0;
+  const h = { state: options.state ?? {}, saves: 0, logs: [], failures: [], busy: false, reads: 0, now: NOW, receiver: receiver(), offline: false, posted: [] };
+  let id = 0;
+  const post = async (url, body) => {
+    if (h.offline) throw new Error('net::ERR_INTERNET_DISCONNECTED');
+    h.posted.push(body);
+    const text = JSON.stringify(h.receiver.post(body));
+    if (h.loseAnswer) { h.loseAnswer = false; throw new Error('connection reset'); }
+    return { status: 200, text };
+  };
   const ports = {
-    app: {}, state: () => h.state,
+    app: {}, version: () => '0.40.0', state: () => h.state,
     saveState: async state => { if (h.failSave) throw new Error('disk full'); h.saves++; h.state = plain(state); },
     maps: async () => { h.reads++; h.onRead?.(); return options.maps ?? LONG_USER; },
-    busy: () => h.busy,
-    reportContext: () => ({ version: '0.40.0', obsidianVersion: '1.13.7', system: 'macOS', aiTool: { name: 'Claude Code', found: false } }),
-    lastError: () => options.lastError,
-    copy: async text => { if (h.failCopy) throw new Error('denied'); h.copied.push(text); },
-    openLink: url => h.links.push(url), wait: async () => {}, now: () => h.now, log: line => h.logs.push(line)
+    busy: () => h.busy, attachment: () => ZIP, recordFailure: raw => h.failures.push(raw),
+    wait: async () => {}, now: () => h.now, log: line => h.logs.push(line),
+    delivery: options.nowhere ? null : new bundle.ServiceDelivery('https://receiver.test/exec', post, () => `00000000-0000-4000-8000-${String(++id).padStart(12, '0')}`)
   };
-  ports.delivery = options.delivery ?? new bundle.MailDraftDelivery(url => h.links.push(url));
   // A new control is a new Obsidian session over the same saved state.
   h.session = () => (h.control = new bundle.FeedbackControl(ports));
   h.session();
@@ -106,9 +119,19 @@ function harness(options = {}) {
 }
 const top = () => opened.at(-1);
 const allText = modal => [modal.titleEl, modal.contentEl].flatMap(el => dom.findAll(el, () => true)).map(el => el.text).filter(Boolean).join('\n');
-const press = (modal, key, ...values) => { const el = dom.findAll(modal.contentEl, item => item.tag === 'button' && item.text === t(key, ...values))[0]; assert.ok(el, `button ${key}`); el.click(); return dom.tick(); };
-const has = (modal, key) => dom.findAll(modal.contentEl, item => item.tag === 'button' && item.text === t(key) && !item.hasClass('is-hidden')).length > 0;
-const choose = (modal, id, code) => { const el = dom.findAll(modal.contentEl, item => item.dataset?.choice === `${id}-${code}`)[0]; assert.ok(el, `${id}-${code}`); el.click(); };
+const buttonOf = (modal, key) => dom.button(modal.contentEl, t(key));
+const settle = async () => { for (let i = 0; i < 5; i++) await dom.tick(); };
+const press = (modal, key) => { const el = buttonOf(modal, key); assert.ok(el, `button ${key}`); el.click(); return settle(); };
+const choose = (modal, id, code) => { const el = dom.find(modal.contentEl, item => item.dataset?.choice === `${id}-${code}`); assert.ok(el, `${id}-${code} on "${modal.titleEl.text}"`); el.click(); };
+const type = (modal, tag, value) => { const el = dom.find(modal.contentEl, item => item.tag === tag); assert.ok(el, tag); el.value = value; el.input(); };
+
+test('while there is nowhere to send to: no invitation, no report window, and the maps are not read', async () => {
+  const h = harness({ nowhere: true });
+  await h.control.mapOpened();
+  h.control.report();
+  assert.equal(h.control.available, false);
+  assert.equal(opened.length + h.reads + h.saves, 0);
+});
 
 test('opening VAM: someone who does not qualify sees nothing, and no invitation is counted', async () => {
   const h = harness({ maps: LONG_USER.slice(1) });
@@ -148,21 +171,21 @@ test('"No thanks" ends it for good: later sessions do not even read the maps', a
   assert.equal(h.reads, 1);
 });
 
-test('"Ask me in two weeks" and closing the window: one more invitation, without that button, then never again', async () => {
-  for (const put_off of [modal => press(modal, 'ui.feedback_later'), modal => modal.close()]) {
-    const h = harness();
-    await h.control.mapOpened();
-    await put_off(top());
-    opened.length = 0;
-    h.now = NOW + 13 * DAY; h.session(); await h.control.mapOpened();
-    assert.equal(opened.length, 0);
-    h.now = NOW + 14 * DAY; h.session(); await h.control.mapOpened();
-    assert.equal(opened.length, 1);
-    assert.equal(has(top(), 'ui.feedback_later'), false, 'it would promise a third time');
-    top().close();
-    h.now = NOW + 60 * DAY; h.session(); await h.control.mapOpened();
-    assert.equal(opened.length, 1);
-  }
+test('closed half-way: one more invitation after two weeks, which goes on from the kept answers; then never again', async () => {
+  const h = harness();
+  await h.control.mapOpened();
+  choose(top(), 'most', 'chat'); choose(top(), 'trouble', 'research');
+  top().close(); await settle();
+  assert.deepEqual(h.state.answers, { most: 'chat', trouble: 'research' });
+  opened.length = 0;
+  h.now = NOW + 13 * DAY; h.session(); await h.control.mapOpened();
+  assert.equal(opened.length, 0);
+  h.now = NOW + 14 * DAY; h.session(); await h.control.mapOpened();
+  assert.equal(opened.length, 1);
+  assert.equal(top().titleEl.text, t('ui.feedback_q_kind'));
+  top().close(); await settle();
+  h.now = NOW + 60 * DAY; h.session(); await h.control.mapOpened();
+  assert.equal(opened.length, 1);
 });
 
 test('an invitation that cannot be remembered is not shown', async () => {
@@ -173,209 +196,209 @@ test('an invitation that cannot be remembered is not shown', async () => {
   assert.match(h.logs.join(), /disk full/);
 });
 
-// The mail word for word: the last text block (the first one is in the interface language).
-const exact = modal => dom.findAll(modal.contentEl, el => el.hasClass?.('vam-feedback-preview')).at(-1).text;
 const SECRET = 'My-secret-plan';
-async function answered(options = {}) {
-  const h = harness({ maps: [map(SECRET, 1), map(`${SECRET}-2`, 9), map(`${SECRET}-3`, 30)], ...options });
-  await h.control.mapOpened();
-  const modal = top();
-  choose(modal, 'purpose', 'detour');
-  await press(modal, 'ui.feedback_next');
-  choose(modal, 'next', 'related'); choose(modal, 'where', 'new_map'); choose(modal, 'where', 'ai_chat');
-  await press(modal, 'ui.feedback_next');
-  choose(modal, 'without', 'very_disappointed'); choose(modal, 'compared', 'structure'); choose(modal, 'features', 'research');
-  await press(modal, 'ui.feedback_next');
-  choose(modal, 'wish', 'export'); choose(modal, 'problems', 'waiting');
-  return { h, modal };
-}
-
-test('the first page names the latest map; what is sent never holds a map name, a path or a note, in any language', async () => {
+/** One press per question, up to the two that are typed. */
+const PRESSES = [['most', 'chat'], ['trouble', 'research'], ['kind', 'slow'], ['trust', 'some'], ['amount', '2'], ['find', 'some'], ['least', 'book'], ['why', 'when'], ['after', 'write'], ['learn', 'deeper']];
+test('the whole survey in each language: one press per question, then Send; the mail holds the answers and no map name', async () => {
   for (const language of LANGUAGES) {
-    const { h, modal } = await answered({ language });
-    await press(modal, 'ui.feedback_review');
-    const shown = exact(modal);
-    await press(modal, 'ui.feedback_mail_send');
-    const link = new URL(h.links[0]);
-    assert.equal(link.protocol, 'mailto:');
-    assert.equal(link.pathname, 'visualagentmap@gmail.com');
-    assert.equal(link.searchParams.get('body').replace(/\r\n/g, '\n'), shown, `${language}: the mail is exactly the text on screen`);
-    assert.equal(link.searchParams.get('subject'), shown.split('\n')[0]);
-    for (const secret of [SECRET, 'Agent Workspace', 'Map.md', '/']) assert.ok(!decodeURIComponent(h.links[0]).includes(secret), `${language}: ${secret}`);
-    assert.match(shown, /detour\n.*related\n.*new map, ai chat/);
-    // The user has done their part: VAM does not invite again.
+    const h = harness({ language, maps: [map(SECRET, 1), map(`${SECRET}-2`, 9), map(`${SECRET}-3`, 30)] });
+    await h.control.mapOpened();
+    const modal = top();
+    for (const [id, code] of PRESSES) choose(modal, id, code);
+    assert.equal(modal.titleEl.text, t('ui.feedback_q_change'));
+    type(modal, 'textarea', '研究時告訴我還要多久');
+    await press(modal, 'ui.feedback_next');
+    await press(modal, 'ui.feedback_email_open');
+    type(modal, 'input', 'reader@example.org');
+    await press(modal, 'ui.feedback_send');
+    assert.ok(allText(modal).includes(t('ui.feedback_sent')), allText(modal));
+    const [mail] = h.receiver.mails;
+    assert.equal(mail.to, 'mailbox@example.com');
+    assert.equal(mail.replyTo, 'reader@example.org');
+    assert.equal(mail.subject, '[VAM 問卷] v0.40.0');
+    assert.equal(mail.attachments, undefined);
+    for (const [id, code] of PRESSES) assert.ok(mail.body.includes(`(${id}=${code})`), id);
+    assert.ok(mail.body.includes('很少「做圖文書」，主要是因為？\n不知道什麼時候該用 (why=when)'), mail.body);
+    assert.ok(mail.body.includes('研究時告訴我還要多久'));
+    for (const secret of [SECRET, 'Agent Workspace', 'Map.md']) assert.ok(!h.posted[0].includes(secret));
     assert.equal(h.state.closed, true);
-    assert.equal(modal.titleEl.text, t('ui.feedback_mail_done_title'));
+    assert.equal(h.state.answers, undefined, 'nothing is kept once it was sent');
+    modal.close(); await settle();
+    assert.equal(h.state.answers, undefined);
   }
-  const h = harness({ maps: [map(SECRET, 3), ...LONG_USER.slice(1)] });
-  await h.control.mapOpened();
-  assert.ok(allText(top()).includes(SECRET));
 });
 
-test('every answer has a wording and a line in each language; even with every option ticked and the text field full of Chinese, the mail fits its link', async () => {
+test('nobody is asked about what they do not use, and a changed answer takes its follow-up with it', () => {
+  const { surveyQuestions, withAnswer, SURVEY_QUESTIONS } = bundle;
+  const ids = answers => plain(surveyQuestions(answers).map(({ id }) => id));
+  const smooth = { most: 'chat', trouble: 'smooth', trust: 'unused', least: 'none' };
+  assert.deepEqual(ids(smooth), ['most', 'trouble', 'trust', 'find', 'least', 'after', 'learn', 'change', 'missing']);
+  let answers = {};
+  for (const [id, code] of PRESSES) answers = withAnswer(answers, id, code);
+  assert.equal(surveyQuestions(answers).length, 12);
+  answers = withAnswer(answers, 'trouble', 'smooth');
+  assert.equal(answers.kind, undefined);
+  answers = withAnswer(answers, 'trust', 'unused');
+  assert.equal(answers.amount, undefined);
+  answers = withAnswer(answers, 'most', 'book');
+  assert.deepEqual([answers.least, answers.why], [undefined, undefined], 'the feature used most cannot be the one used least');
   for (const language of LANGUAGES) {
     setUiLanguage(language);
-    const choices = {};
-    for (const question of Object.values(FEEDBACK_QUESTIONS)) {
-      for (const key of [question.text, question.label, ...question.options.map(option => option[1])]) assert.notEqual(t(key), key);
-      assert.equal(new Set(question.options.map(([code]) => code)).size, question.options.length);
-      choices[question.id] = question.multi ? question.options.map(([code]) => code) : [question.options.map(([code]) => code).sort((a, b) => b.length - a.length)[0]];
-    }
-    const mail = new bundle.MailDraftDelivery(() => {});
-    for (const [without] of FEEDBACK_QUESTIONS.without.options) {
-      const message = bundle.surveyMessage({ choices: { ...choices, without: [without] }, willing: true, more: '字'.repeat(80) }, '0.40.10');
-      assert.equal(mail.accepts(message), true, `${language} ${without}: ${bundle.mailLink(message).length}`);
-    }
+    for (const { text, options } of SURVEY_QUESTIONS) for (const key of [text, ...(options?.({}) ?? []).map(option => option[1])]) assert.notEqual(t(key), key);
   }
 });
 
-test('the preview in the interface language and the mail say the same, line by line', () => {
-  setUiLanguage('zh-TW');
-  const answers = { choices: { purpose: ['detour'], problems: ['notes_lost', 'waiting'] }, willing: true, more: '謝謝' };
-  const seen = bundle.surveyPreview(answers, '0.40.0').split('\n');
-  const sent = bundle.surveyMessage(answers, '0.40.0').body.split('\n');
-  assert.equal(seen.length, sent.length);
-  assert.ok(seen.includes('碰過的問題：等太久、筆記被改掉或不見 (waiting, notes lost)'), seen.join('|'));
-  assert.ok(sent.includes('Problems met: waiting, notes lost'));
-  assert.ok(sent.includes('Anything else: 謝謝'));
-});
-
-test('too long for a mail link: no send button, the copy button takes its place and nothing is opened', async () => {
-  const links = [];
-  const mail = new bundle.MailDraftDelivery(url => links.push(url));
-  mail.accepts = () => false;
-  const { h, modal } = await answered({ delivery: mail });
-  await press(modal, 'ui.feedback_review');
-  const shown = exact(modal);
-  assert.equal(has(modal, 'ui.feedback_mail_send'), false);
-  assert.ok(allText(modal).includes(t('ui.feedback_too_long')));
-  h.failCopy = true;
-  await press(modal, 'ui.feedback_copy');
-  assert.equal(notices.at(-1), t('ui.feedback_copy_failed'));
-  assert.notEqual(h.state.closed, true, 'a failed copy is not a finished survey');
-  h.failCopy = false;
-  await press(modal, 'ui.feedback_copy');
-  assert.deepEqual(h.copied, [shown]);
-  assert.deepEqual(links, []);
-  assert.ok(allText(modal).includes(t('ui.feedback_copied_0', 'visualagentmap@gmail.com')));
-});
-
-test('the follow-up question goes with the answer before it, and only the asked one is sent', () => {
-  const { toggleChoice, surveyPages, surveyMessage } = bundle;
-  setUiLanguage('en');
-  let choices = toggleChoice({}, 'without', 'very_disappointed');
-  assert.deepEqual(plain(surveyPages({}))[1], ['without', 'features']);
-  assert.deepEqual(plain(surveyPages(choices))[1], ['without', 'compared', 'features']);
-  choices = toggleChoice(choices, 'compared', 'sources');
-  choices = toggleChoice(choices, 'without', 'rarely_use');
-  assert.deepEqual(plain(surveyPages(choices))[1], ['without', 'why_less', 'features']);
-  for (const code of ['slow', 'setup', 'start']) choices = toggleChoice(choices, 'why_less', code);
-  assert.deepEqual(plain(choices.why_less), ['slow', 'setup'], 'two at most');
-  const { body } = surveyMessage({ choices, willing: false, more: '' }, '0.40.0');
-  assert.ok(!body.includes('sources'));
-  choices = toggleChoice(toggleChoice({}, 'problems', 'waiting'), 'problems', 'none');
-  assert.deepEqual(plain(choices.problems), ['none']);
-  assert.deepEqual(plain(toggleChoice(choices, 'problems', 'layout').problems), ['layout']);
-});
-
-test('from the menu: nothing to decline, nothing saved, an empty survey cannot be sent, answers survive closing', async () => {
+test('stopping early: what was answered so far is sent from any page', async () => {
   const h = harness();
-  h.control.open();
-  await press(top(), 'ui.feedback_home_survey');
-  await dom.tick();
-  let modal = top();
-  assert.equal(has(modal, 'ui.feedback_decline'), false);
-  for (const key of ['ui.feedback_next', 'ui.feedback_next', 'ui.feedback_next', 'ui.feedback_review']) await press(modal, key);
-  assert.equal(has(modal, 'ui.feedback_mail_send'), false);
-  assert.equal(has(modal, 'ui.feedback_copy'), false);
-  await press(modal, 'ui.feedback_edit');
-  choose(modal, 'wish', 'mobile');
-  modal.close();
-  assert.equal(h.saves, 0);
-  h.control.open();
-  await press(top(), 'ui.feedback_home_survey');
-  await dom.tick();
-  modal = top();
-  for (const key of ['ui.feedback_next', 'ui.feedback_next', 'ui.feedback_next']) await press(modal, key);
-  assert.equal(dom.findAll(modal.contentEl, el => el.dataset?.choice === 'wish-mobile')[0].attrs['aria-pressed'], 'true');
+  await h.control.mapOpened();
+  assert.equal(buttonOf(top(), 'ui.feedback_send_so_far'), undefined, 'nothing to send on the first page');
+  choose(top(), 'most', 'only'); choose(top(), 'trouble', 'smooth');
+  await press(top(), 'ui.feedback_send_so_far');
+  assert.match(h.receiver.mails[0].body, /most=only[^]*trouble=smooth/);
+  assert.equal(h.state.closed, true);
 });
 
-test('another way of sending needs no change to the windows: a direct delivery asks for an address and sends in VAM', async () => {
-  const sent = [];
-  const direct = { asksReplyAddress: true, accepts: () => true, send: async message => { sent.push(message); }, words: () => ({ send: 'Send now', where: 'To the VAM service', done: { title: 'Sent', text: 'Thank you' }, copied: 'Copied' }) };
-  const { h, modal } = await answered({ delivery: direct });
-  const [willing] = dom.findAll(modal.contentEl, el => el.type === 'checkbox');
-  willing.checked = true; willing.change();
-  const address = dom.find(modal.contentEl, el => el.hasClass?.('vam-feedback-address'));
-  assert.equal(address.hasClass('is-hidden'), false);
-  address.value = 'me@example.com'; address.input();
-  await press(modal, 'ui.feedback_review');
-  dom.findAll(modal.contentEl, el => el.text === 'Send now')[0].click();
-  await dom.tick();
-  assert.match(sent[0].body, /me@example\.com/);
-  assert.deepEqual(h.links, []);
-  assert.equal(modal.titleEl.text, 'Sent');
+test('the report: one field and Send; the ZIP goes along, and a failure that was on screen is put into the record', async () => {
+  const h = harness();
+  h.control.report(`EACCES: permission denied, open '/Users/kim/${SECRET}.md'`);
+  const modal = top();
+  assert.equal(h.failures.length, 1);
+  assert.equal(dom.findAll(modal.contentEl, el => ['textarea', 'input'].includes(el.tag)).length, 1);
+  assert.equal(buttonOf(modal, 'ui.feedback_send').disabled, true);
+  type(modal, 'textarea', '一直轉圈');
+  await press(modal, 'ui.feedback_send');
+  const [mail] = h.receiver.mails;
+  assert.equal(mail.subject, '[VAM 回報] v0.40.0');
+  assert.match(mail.body, /^一直轉圈\n/);
+  assert.equal(mail.replyTo, undefined);
+  assert.deepEqual(mail.attachments[0].bytes, [...ZIP.bytes]);
+  assert.ok(!h.posted[0].includes(SECRET));
+  h.control.report();
+  assert.equal(dom.find(top().contentEl, el => el.tag === 'textarea').value, '', 'the next report starts empty');
 });
 
-test('an error in a report: VAM\'s own wording with the values taken out, never the text around it', () => {
-  const { safeErrorText } = bundle;
+test('no connection: the words stay, also after closing the window, and trying again sends them once', async () => {
+  const h = harness();
+  h.offline = true;
+  h.control.report();
+  type(top(), 'textarea', '研究卡住');
+  await press(top(), 'ui.feedback_send');
+  assert.ok(allText(top()).includes(t('ui.feedback_send_failed')));
+  top().close();
+  h.control.report();
+  assert.equal(dom.find(top().contentEl, el => el.tag === 'textarea').value, '研究卡住');
+  h.offline = false;
+  // The mail went out, only its answer was lost: the second try must not become a second mail.
+  h.loseAnswer = true;
+  await press(top(), 'ui.feedback_send');
+  await press(top(), 'ui.feedback_send_again');
+  assert.equal(h.posted.length, 2);
+  assert.equal(h.receiver.mails.length, 1);
+  assert.ok(allText(top()).includes(t('ui.feedback_sent')));
+});
+
+test('an address with a mistake is pointed out and nothing is sent', async () => {
+  const h = harness();
+  h.control.report();
+  type(top(), 'textarea', 'x');
+  await press(top(), 'ui.feedback_email_open');
+  type(top(), 'input', 'reader@example');
+  await press(top(), 'ui.feedback_send');
+  assert.ok(allText(top()).includes(t('ui.feedback_email_wrong')));
+  assert.equal(h.posted.length, 0);
+});
+
+test('only the receiver\'s own "ok" counts as sent: an error page or a refusal keeps the words', async () => {
+  for (const answer of [{ status: 200, text: '<html>Sorry, unable to open the file</html>' }, { status: 200, text: '{"ok":false,"problem":"full"}' }, { status: 500, text: '{"ok":true}' }]) {
+    const delivery = new bundle.ServiceDelivery('https://receiver.test/exec', async () => answer, () => 'id');
+    await assert.rejects(delivery.send({ kind: 'report', subject: 's', body: 'b', replyTo: '' }), answer.text);
+  }
+});
+
+test('the receiver: refuses what VAM does not send, writes only to its own mailbox, and stops at 80 mails a day', () => {
+  const g = receiver();
+  const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const good = { format: 1, id: id(1), kind: 'report', subject: '[VAM 回報] v0.40.0', body: 'x', replyTo: '' };
+  const send = change => g.post(JSON.stringify({ ...good, ...change }));
+  assert.equal(g.post('').problem, 'size');
+  assert.equal(g.post('x'.repeat(3000001)).problem, 'size');
+  assert.equal(g.post('not json').problem, 'format');
+  for (const change of [{ format: 2 }, { kind: 'constructor' }, { id: '../x' }, { body: ' ' }, { body: 5 }]) assert.equal(send(change).problem, 'format', JSON.stringify(change));
+  assert.equal(send({ attachment: { name: 'x.exe', base64: 'TVqQ' } }).problem, 'attachment');
+  assert.equal(g.mails.length, 0);
+  assert.equal(send({ to: 'victim@example.org', replyTo: 'a@b.co\nBcc: victim@example.org', subject: 'Buy now' }).ok, true);
+  assert.deepEqual([g.mails[0].to, g.mails[0].subject, g.mails[0].replyTo], ['mailbox@example.com', '[VAM 回報]', undefined]);
+  g.down = true;
+  assert.equal(send({ id: id(2) }).ok, false);
+  g.down = false;
+  assert.equal(send({ id: id(2) }).ok, true, 'a mail that failed is not remembered as sent');
+  for (let n = 3; n <= 80; n++) assert.equal(send({ id: id(n) }).ok, true);
+  assert.equal(send({ id: id(81) }).problem, 'full');
+  assert.equal(g.mails.length, 80);
+});
+
+test('the ZIP opens with the usual tools and holds every file as written', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-zip-'));
+  try {
+    const files = [{ name: 'log.txt', text: '第一行\nsecond' }, { name: 'environment.json', text: '{"vam":"0.40.0"}' }];
+    fs.writeFileSync(path.join(dir, 'r.zip'), bundle.zipFiles(files, new Date(NOW)));
+    const script = 'import json,sys,zipfile\nz=zipfile.ZipFile(sys.argv[1])\nassert z.testzip() is None\nprint(json.dumps({n:z.read(n).decode() for n in z.namelist()}))';
+    const read = JSON.parse(execFileSync('python3', ['-c', script, path.join(dir, 'r.zip')], { encoding: 'utf8' }));
+    assert.deepEqual(read, Object.fromEntries(files.map(({ name, text }) => [name, text])));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('an error in the record: VAM\'s own wording and code positions, never a note, a name or a path', () => {
   const raws = [
     `ENOENT: no such file or directory, open '/Users/kim/Vault/Agent Workspace/${SECRET}/Notes/Fed rate.md'`,
     `Unexpected token '這', "${SECRET} 這張卡片" is not valid JSON`,
     `C:\\Users\\kim\\${SECRET}.md is locked`,
     `usage limit reached for ${SECRET}`,
-    `SECRETPLAN ${SECRET} exit code 1`
+    `SECRETPLAN ${SECRET} exit code 1`,
+    `Cannot read properties of undefined (reading '${SECRET}')`
   ];
+  const stack = `Error: ${SECRET}\n    at MapRepository.save (/Users/kim/Vault/.obsidian/plugins/visual-agent-map/main.js:12:34)\n    at ${SECRET} 這張 (/Users/kim/x.js:1:2)\n    at async run (app.js:5:6)`;
   for (const language of LANGUAGES) {
     setUiLanguage(language);
-    for (const raw of raws) {
-      const safe = safeErrorText(raw, language);
-      for (const secret of [SECRET, 'kim', 'Vault', 'Fed rate', '這張卡片', 'SECRETPLAN']) assert.ok(!safe.includes(secret), `${language}: ${secret} in ${safe}`);
-    }
-    assert.match(safeErrorText(raws[0], language), /ENOENT/);
-    assert.ok(safeErrorText(raws[1], language).includes(t('ui.feedback_report_error_unknown')));
-    assert.ok(safeErrorText(raws[3], language).includes(t('error.plain_reason_quota')));
-    // A message with a value in it is recognized and keeps its wording only.
-    const known = safeErrorText(`log：${t('log.exchange_log_save_failed_0', SECRET)}`, language);
-    assert.equal(known, t('log.exchange_log_save_failed_0', '…'));
+    const text = bundle.diagnosticText(raws.map(raw => ({ at: '2026-12-22T02:00:00.000Z', kind: 'log', text: raw, stack })));
+    for (const secret of [SECRET, 'kim', 'Vault', 'Fed rate', '這張', 'SECRETPLAN']) assert.ok(!text.includes(secret), `${language}: ${secret}`);
+    for (const kept of ['ENOENT', 'is not valid JSON', 'provider: quota', 'exit code 1', 'Cannot read properties of undefined', 'at MapRepository.save (VAM:12:34)', 'at … (other:1:2)', 'at async run (Obsidian:5:6)']) assert.ok(text.includes(kept), `${language}: ${kept} in ${text}`);
+    assert.ok(bundle.describeError(`log：${t('log.exchange_log_save_failed_0', SECRET)}`).startsWith('log.exchange_log_save_failed_0: '));
   }
 });
 
-test('the problem report shows each line as it is sent; an unticked one stays out', async () => {
-  const h = harness({ lastError: `open /Users/kim/${SECRET}.md` });
-  h.control.reportProblem({ error: `EACCES: permission denied, open '/Users/kim/${SECRET}.md'`, feature: 'ui.feedback_report_feature_chat' });
-  const modal = top();
-  const rows = dom.findAll(modal.contentEl, el => el.hasClass?.('vam-feedback-check'));
-  assert.equal(rows.length, 5);
-  assert.ok(!allText(modal).includes(SECRET) && !allText(modal).includes('kim'));
-  const what = dom.findAll(modal.contentEl, el => el.tag === 'textarea')[0];
-  what.value = '一直轉圈'; what.input();
-  const all = exact(modal).split('\n').slice(-5);
-  const box = dom.findAll(rows[2], el => el.type === 'checkbox')[0];
-  box.checked = false; box.change();
-  const shown = exact(modal);
-  await press(modal, 'ui.feedback_mail_send');
-  const body = new URL(h.links[0]).searchParams.get('body');
-  assert.equal(body.replace(/\r\n/g, '\n'), shown);
-  assert.ok(body.includes('一直轉圈'));
-  assert.ok(!all.some(text => /[\u4e00-\u9fff]/.test(text)), 'the fixed lines of the mail are English');
-  all.forEach((text, i) => assert.equal(body.includes(text), i !== 2, text));
-  assert.match(body, /EACCES/);
+test('the record: survives a restart, keeps the newest 400 lines and starts over when its file is broken', async () => {
+  const files = new Map();
+  const adapter = { exists: async p => files.has(p), read: async p => files.get(p), write: async (p, data) => void files.set(p, data), remove: async p => void files.delete(p), rename: async (from, to) => { files.set(to, files.get(from)); files.delete(from); } };
+  const first = new bundle.DiagnosticRecord(() => NOW);
+  await first.keepIn(adapter, 'diagnostics.json');
+  first.add('press', 'ui.research'); first.log({ timestamp: 0, level: 'error', message: 'broken', stack: 'Error\n    at a (b.js:1:1)' }); first.log({ timestamp: 0, level: 'info', message: 'fine' });
+  await first.flush();
+  const second = new bundle.DiagnosticRecord(() => NOW);
+  second.add('start', 'VAM 0.40.0');
+  await second.keepIn(adapter, 'diagnostics.json');
+  assert.deepEqual(plain(second.list().map(({ kind, text }) => [kind, text])), [['press', 'ui.research'], ['log', 'broken'], ['start', 'VAM 0.40.0']]);
+  for (let i = 0; i < 500; i++) second.add('press', String(i));
+  assert.equal(second.list().length, 400);
+  files.set('diagnostics.json', '{broken');
+  const third = new bundle.DiagnosticRecord(() => NOW);
+  await third.keepIn(adapter, 'diagnostics.json');
+  assert.equal(third.list().length, 0);
 });
 
-test('the public GitHub report: prefilled when it fits a link, copied when it does not', async () => {
-  const h = harness();
-  h.control.reportProblem();
-  await press(top(), 'ui.feedback_report_github');
-  assert.match(h.links[0], /^https:\/\/github\.com\/kevcltsai\/visual-agent-map\/issues\/new\?title=.+&body=.+/);
-  h.control.reportProblem();
-  const what = dom.findAll(top().contentEl, el => el.tag === 'textarea')[0];
-  what.value = '字'.repeat(200); what.input();
-  assert.equal(has(top(), 'ui.feedback_mail_send'), false);
-  await press(top(), 'ui.feedback_report_github');
-  assert.equal(h.copied.length, 1);
-  assert.ok(!h.links[1].includes('&body='));
-  assert.equal(notices.at(-1), t('ui.feedback_report_github_pasted'));
+test('a pressed button is recorded by its name in the code, never by what it shows', () => {
+  setUiLanguage('zh-TW');
+  const press = ({ text = '', style, menu = false }) => {
+    const control = { textContent: text, getAttribute: () => null, closest: () => (style ? { classList: [style] } : null), matches: selector => (selector === '.menu-item' ? menu : style === 'vam-node') };
+    return bundle.pressName({ closest: () => control });
+  };
+  assert.match(press({ text: t('ui.feedback_send'), style: 'vam-feedback-modal' }), /ui\.feedback_send.* in \.vam-feedback-modal$/);
+  assert.equal(press({ text: SECRET, style: 'vam-map-switcher' }), '.vam-map-switcher');
+  assert.equal(press({ text: t('ui.feedback_menu'), style: 'vam-node' }), '.vam-node', 'a card is never read');
+  assert.equal(press({ text: t('ui.feedback_menu'), menu: true }), 'menu: ui.feedback_menu');
+  assert.equal(press({ text: SECRET, menu: true }), null, 'another plugin\'s menu');
+  assert.equal(press({ text: t('ui.feedback_send') }), null, 'outside VAM');
+  assert.equal(bundle.pressName({ closest: () => null }), null);
 });
 
 test('AI work: any one running job, also between two calls, counts as busy', () => {

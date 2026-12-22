@@ -2576,13 +2576,10 @@ export class VisualAgentMapView extends ItemView {
       }
     }));
   }
-  /** True when branches cannot be changed here: integration mode, AIM, or no saved map. */
+  /** True when branches cannot be changed here: presenting, loading, integration mode, AIM, or no saved map. */
   private clipboardReadOnly(): boolean {
-    return (
-      this.noteLoading.notesLoading() ||
-      this.selection.state.multiSelectMode ||
-      this.outlineImportRun.outlineImportTarget().map !== "editable"
-    );
+    if (this.presentationSession.presentation || this.noteLoading.notesLoading()) return true;
+    return this.selection.state.multiSelectMode || this.outlineImportRun.outlineImportTarget().map !== "editable";
   }
   /** Shows the card in the right pane: the user's request, or (`follow`) a selection the pane follows when it is shown. */
   private openDetails(node: MapNode, intent: "user" | "follow" = "user"): void {

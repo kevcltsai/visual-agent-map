@@ -11,6 +11,7 @@
  */
 import { fencedLines } from "../ai/markdown-blocks";
 import { amountsWithStep } from "./evidence-tokens";
+import { linkSafeSentences } from "./number-coverage";
 import { ESTIMATED } from "./source-quotes";
 import { DEFINITION } from "./steps/research-proof/citations";
 import {
@@ -72,7 +73,17 @@ export function parseClaims(value: unknown): WriterClaim[] {
 
 const plain = (text: string): string => text.normalize("NFKC").replace(/\s+/g, "").toLocaleLowerCase();
 
-const quantities = (text: string): Written[] => amountsWithStep(withoutWhen(spelled(joinedUnits(text))));
+/**
+ * The numbers of a statement, read both ways as a page is (see `pageAmountsOf`): "7 萬 8,930" as one number and as two, because the page
+ * may write it 7 萬 8930, or it may be two ("3 萬 1,200 人"). The first way that `ok` accepts whole, else the first.
+ */
+function quantities(text: string, ok: (number: Written) => boolean = () => true): Written[] {
+  const read = (plainText: string): Written[] => amountsWithStep(withoutWhen(spelled(plainText)));
+  const joined = read(joinedUnits(text));
+  if (joined.every(ok)) return joined;
+  const apart = read(text);
+  return apart.every(ok) ? apart : joined;
+}
 
 /**
  * Each claim against the pages (`pageOf`: the text of a page the program fetched; undefined: not read). A source claim holds when the
@@ -114,7 +125,7 @@ export function checkClaims(
       verdict.why = "unread";
       continue;
     }
-    const numbers = quantities(verdict.claim.text);
+    const numbers = quantities(verdict.claim.text, number => holds(found.amounts, number));
     // A statement with no number is a wording, and a page says the same thing in other words: only numbers are held to the page.
     const ok = !numbers.length || numbers.every(number => holds(found.amounts, number));
     if (ok) {
@@ -124,7 +135,9 @@ export function checkClaims(
   }
   for (const verdict of verdicts) {
     if (verdict.claim.basis !== "estimate") continue;
-    const inputs = verdict.claim.from.flatMap(entry => quantities(entry).map(item => Number(item.amount)));
+    const inputs = verdict.claim.from.flatMap(entry =>
+      quantities(entry, item => held(Number(item.amount))).map(item => Number(item.amount))
+    );
     // An estimate stands on its inputs: each must be a number of a page the claims cite (a small count such as "3 年" may be the
     // writer's own when another input is a page number). The arithmetic is not judged: it is shown (the inputs are listed), and a
     // program that knows only some operations would cut right estimates (compound growth, two-step sums).
@@ -152,9 +165,10 @@ export function locateClaim(text: string): RegExp {
   return new RegExp(`${from}${[...plainText].map(escape).join("\\s*")}${to}`);
 }
 
-const APPROX = "(?:大約|大约|約|约|近|about|around|~|≈)";
+/** 約 and 近 are a word of their own, not the end of one (合約, 節約, 最近). */
+const APPROX = "(?:大約|大约|(?<![\\u4e00-\\u9fff])[約约近]|\\babout|\\baround|~|≈)";
 /** What stands beside a cell's number that was taken out and says nothing without it: 約 before it, （推算） after it. */
-const NO_NUMBER = new RegExp(`\\s*\\(([^()|]*)\\)`, "g");
+const NO_NUMBER = /(?<![\]`\w])\s*\(([^()|]*)\)/g; // not a link's or a picture's address, nor code
 function tidyCell(cell: string): string {
   const bare = cell
     .replace(new RegExp(`${APPROX}\\s*—`, "gi"), "—")
@@ -224,11 +238,14 @@ export function removeClaims(
   return { text: out.join("\n"), removed: gone.size };
 }
 
-const RANGE = "[-~\u2013\u2014至到]";
-/** `locateClaim` for a number that is not the start of a longer one (3 萬 in 3 萬 5,000) or, `alone`, an end of a range (8% in 5%~8%). */
+const RANGE = "(?:[-~\u2212\u2013\u2014至到]|\\bto\\b|\\band\\b)";
+/** What goes on with a number written before it: a digit or numeral after its unit (3 萬 5,000, 3 萬五千, 3 萬多), or a bigger unit (100 萬). */
+const LONGER =
+  "(?!\\s*(?:[千萬万億亿多餘余]|[一二兩两三四五六七八九十百]+[千百萬万]|(?:thousand|million|billion|trillion)\\b))";
+/** `locateClaim` for a number that is not a part of a longer one (3 萬 in 3 萬 5,000) or, `alone`, an end of a range (8% in 5%~8%). */
 function locateWhole(text: string, alone: boolean): RegExp {
-  const before = alone ? `(?<!\\d\\s*[%萬万億亿]?\\s*${RANGE}\\s*)` : "";
-  const longer = /[萬万億亿]\s*$/.test(text) ? "(?!\\s*\\d)" : "";
+  const before = alone ? `(?<!\\d\\s*[%萬万億亿]?\\s*${RANGE}\\s*)(?<![億亿]\\s*)` : "";
+  const longer = (/[千萬万億亿]\s*$/.test(text) ? "(?!\\s*\\d)" : "") + (/[\d千萬万億亿]\s*$/.test(text) ? LONGER : "");
   return new RegExp(`${before}${locateClaim(text).source}${longer}${alone ? `(?!\\s*${RANGE}\\s*\\d)` : ""}`);
 }
 
@@ -265,7 +282,7 @@ export function cutFromSummary(
     .map((line, at) => {
       if (code[at] || DEFINITION.test(line) || !states(line)) return line;
       if (/^[\s>]*\|/.test(line)) return removeClaims(line, gone, claim => patterns.get(claim)!).text;
-      return sentencesOf(line)
+      return linkSafeSentences(line)
         .map(sentence => (states(sentence) ? sentence.replace(/([；;]?)(\s*)$/, `${mark}$1$2`) : sentence))
         .join("");
     })

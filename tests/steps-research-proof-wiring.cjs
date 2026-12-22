@@ -811,6 +811,8 @@ test('a worked-out number the body lost is gone from the summary, the preview an
   assert.match(h.raw(), /The tower dates from 1530/, 'the rest of the preview stays');
   const note = await h.note();
   assert.equal(note.summary, 'The tower was built in 1530 by the guild. The guild met there every spring.');
+  const apart = await run({ ...said, preview: 'The tower dates from 1530, the guild says.\n\nThe guild met there every spring.' });
+  assert.match(apart.raw(), /The tower dates from 1530, the guild says\.\n>\n> The guild met there every spring\./, 'a longer preview that never stated it is not replaced by the cut summary');
   const whole = await run({ summary: 'It is 6.9% of the town.', preview: undefined });
   assert.equal((await whole.note()).summary, 'It is 6.9% of the town.(no source found)', 'it says so where it stands');
   assert.ok(whole.log.done[0].proof.uncovered > 0);

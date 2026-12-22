@@ -179,3 +179,36 @@ test('a rounded number the body lost takes out no other number', () => {
   assert.equal(cutLost(taipei, 'about 5%', 'Sales grew 5% in Taipei [a](https://a.example.tw/ev).').text, taipei);
   assert.doesNotMatch(cutLost('占比降至 8%。' + more, '約 8%').text, /8%/, '降至 is no range');
 });
+
+test('a claim and its page may write the same number apart or together, with or without the comma', () => {
+  const holdsOn = (text, page) => checkClaims([src(text)], () => page)[0].ok;
+  for (const [text, page] of [
+    ['月租 3 萬 5,000 元', '月租 3 萬 5000 元'], ['月薪 7 萬 8,930 元', '平均月薪 7 萬 8930 元'], ['3 萬 5 千元', '租金 3 萬 5000元'],
+    ['預算 3 萬 1,200 人參加', '預算 3 萬，共 1,200 人參加'], ['1,280 萬 3,200 坪', '總價 1,280 萬，3,200 坪'], ['月薪 78,930 元', '平均月薪 7 萬 8,930 元']
+  ]) assert.equal(holdsOn(text, page), true, `${text} on ${page}`);
+  assert.equal(holdsOn('月薪 7 萬 8,930 元', '平均月薪 7 萬 9,930 元'), false);
+  assert.equal(holdsOn('30,500 人', '補助 3 萬 500 人參加'), false);
+});
+
+test('the mark never stands inside a link, and a cell keeps its words, links and pictures', () => {
+  for (const text of ['占比 6.9% [來源](https://a.example/c?id=1)。', 'Share is 6.9% ([IEA](https://iea.example/r?id=9)).', '占比 6.9%，見 https://a.example/c?id=1 。']) {
+    const shown = cutLost(text, '6.9%').text;
+    for (const url of text.match(/https:[^\s)]+/g)) assert.ok(shown.includes(url), shown);
+    assert.match(shown, /查不到來源/);
+  }
+  const cell = (value, lost) => removeClaims(`| 項目 | ${value} |`, [est(lost, ['1'])]).text.split('|')[2].trim();
+  assert.equal(cell('合約 6.9%', '6.9%'), '合約 —');
+  assert.equal(cell('接近 3 萬', '3 萬'), '接近 —');
+  assert.equal(cell('約 6.9%（推算）', '6.9%'), '—');
+  assert.equal(cell('占比 6.9% [IEA](https://iea.example/estimated-sales)', '6.9%'), '占比 — [IEA](https://iea.example/estimated-sales)');
+  assert.equal(cell('6.9% ![x](estimate.png)', '6.9%'), '— ![x](estimate.png)');
+  assert.equal(cell('6.9% `f(estimate)`', '6.9%'), '— `f(estimate)`');
+});
+
+test('a rounded number is no part of a longer number, a range in words, or another unit', () => {
+  const more = '另外還有一段說明，寫的是別的事情，而且寫得比較長一點。';
+  for (const [lost, text] of [
+    ['約 3 萬', '月租 3 萬五千元。'], ['約 3 萬', '參加的有 3 萬多人。'], ['約 3 千', '來了 3 千 5 百人。'], ['約 200 萬', '資本額 5 億 200 萬元。'],
+    ['約 100', '有 100 萬人。'], ['about 500', 'It sold 500 million units. '], ['about 8%', 'Growth is 5% to 8%. '], ['about 8%', 'It grew between 5% and 8%. '], ['約 8%', '漲幅 5%\u22128%。']
+  ]) assert.equal(cutLost(text + more, lost).text, text + more, `${lost}: ${text}`);
+});

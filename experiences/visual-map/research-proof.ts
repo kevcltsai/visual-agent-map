@@ -538,8 +538,10 @@ export class ResearchProof {
             {
               detail: neutralizeText(guard(detail, saved.detail)),
               ...(summaryCut || previewCut ? { summary: neutralizeText(guard(summaryOut, saved.summary)) } : {}),
-              // The longer preview loses the same statements; one that was not looked at stays as it is.
-              ...(previewOut !== undefined && previewCut ? { autoPreview: neutralizeText(previewOut) } : {})
+              // The longer preview loses the same statements; one that made none goes along too, or the new summary would take its place.
+              ...(previewOut !== undefined && (summaryCut || previewCut)
+                ? { autoPreview: neutralizeText(previewOut) }
+                : {})
             },
         input,
         own.signal,

@@ -91,6 +91,15 @@ test('select all leaves the user\'s own cards; they can be ticked one by one', (
   assert.deepEqual(h.started, [['a', 'b', 'c']]);
 });
 
+test('a card the last run found nothing to check in is marked, and select all leaves it', () => {
+  const list = [{ id: 'a', title: 'A', level: 2, own: false }, { id: 'n', title: 'N', level: 2, own: false, nothing: true }];
+  const modal = new M.TrustResearchModal({}, list, [], true, () => {}, () => {});
+  modal.open();
+  assert.match(text(modal.contentEl), /N Nothing to check/);
+  btns(modal.contentEl)[0].click();
+  assert.equal(boxes(modal).map(box => box.checked).join(), 'true,false');
+});
+
 test('web research off: the run cannot raise a card, so it does not start and the way to the setting is there', () => {
   const h = picker(['a'], false);
   assert.equal(h.go().disabled, true);

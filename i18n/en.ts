@@ -4187,7 +4187,7 @@ export const en = {
   "ui.trust_title": "Trust",
   "ui.trust_low": "Low",
   "ui.trust_low_text":
-    "Only the AI's own knowledge, or written by you. Not necessarily wrong, just not checked on the web yet.",
+    'Not checked on the web: the AI\'s own knowledge, or text you wrote or changed. Also cards that were looked up with no source found (tagged "No source found"). Not necessarily wrong; check before you rely on it.',
   "ui.trust_mid": "Medium",
   "ui.trust_mid_text":
     "The AI looked on the web but not everything is matched: it only read search results, or some numbers did not match a source.",
@@ -4214,6 +4214,7 @@ export const en = {
   "ui.trust_pick_first": "Pick a card first",
   "ui.trust_pick_tokens_0_1": "Estimate: {0}M–{1}M tokens, from a few earlier runs. Fewer cards use less.",
   "ui.trust_pick_offline": "Web research is off, so a run would not raise trust. Turn it on in the research settings.",
+  "ui.trust_pick_nothing": "Nothing to check",
   "ui.trust_gap_unfinished": "This card was not finished.",
   "ui.trust_gap_below": "It was put together from the cards below it and not checked on the web itself.",
   "ui.trust_gap_check": "The text is written, but the final check did not finish.",
@@ -4222,11 +4223,11 @@ export const en = {
   "ui.trust_gap_nothing": "It has no statement that needs comparing with a source.",
   "ui.trust_gap_changed": "The text was adjusted after the check.",
   "ui.trust_next_again": "Next: run it again.",
-  "ui.trust_next_below": "Next: pick only this card and run it again.",
+  "ui.trust_next_below": "Next: from the ⓘ, pick only this card and run it.",
   "ui.trust_next_pages": "Next: run it again, it may find pages that open; or open the sources in the card yourself.",
   "ui.trust_next_numbers": "Next: if it matters, run it again; open the source before you rely on a number.",
   "ui.trust_next_nothing": "No need to run it again; Medium is normal here.",
-  "ui.trust_again": "Run again",
+  "ui.trust_again": "Pick cards and run again",
   "ui.trust_done_all_0": "Full research done: {0} now High.",
   "ui.trust_done_0_1": "Full research done: {0} now High, {1} not.",
   "ui.trust_done_why": "Why, and what next"

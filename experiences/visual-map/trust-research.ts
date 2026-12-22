@@ -33,6 +33,8 @@ export interface TrustCandidate {
   title: string;
   level: TrustLevel;
   own: boolean;
+  /** The last 完整研究 found nothing in it to compare with a source: another run gains nothing, so 全選 leaves it too. */
+  nothing?: boolean;
 }
 
 /** Some of the card's text is the user's, or the records cannot tell who wrote it (an older note): not to be replaced unasked. */
@@ -132,7 +134,8 @@ export class TrustResearchModal extends Modal {
       trustSample(row, card.level);
       const words = row.createSpan({ cls: "vam-trust-pick-title", text: card.title });
       words.setAttr("dir", "auto");
-      if (card.own) row.createSpan({ cls: "vam-trust-pick-own", text: t("ui.trust_pick_own") });
+      const why = card.own ? "ui.trust_pick_own" : card.nothing ? "ui.trust_pick_nothing" : undefined;
+      if (why) row.createSpan({ cls: "vam-trust-pick-own", text: t(why) });
       box.addEventListener("change", () => {
         if (box.checked) this.picked.add(card.id);
         else this.picked.delete(card.id);
@@ -151,13 +154,15 @@ export class TrustResearchModal extends Modal {
       });
     }
     const go = actions.createEl("button", { cls: "mod-cta" });
-    // 全選 leaves the user's own cards: they are picked one by one.
-    const wanted = boxes.filter(item => !item.card.own);
+    // 全選 leaves the user's own cards and the ones with nothing to check: they are picked one by one.
+    const wanted = boxes.filter(item => !item.card.own && !item.card.nothing);
     const update = (): void => {
       const count = this.picked.size;
       const all = wanted.length > 0 && wanted.every(item => this.picked.has(item.card.id));
       every.setText(
-        t(all ? "ui.trust_pick_clear" : wanted.length < boxes.length ? "ui.trust_pick_all_ai" : "ui.trust_pick_all")
+        t(
+          all ? "ui.trust_pick_clear" : boxes.some(item => item.card.own) ? "ui.trust_pick_all_ai" : "ui.trust_pick_all"
+        )
       );
       go.setText(count ? t("ui.trust_pick_start_0", count) : t("ui.trust_pick_first"));
       go.disabled = !count || !this.web;
@@ -287,11 +292,12 @@ export class TrustResearch {
     if (runs.bookLock().ai) return void new Notice(t("ui.card_action_off_book_lock"));
     if (this.plugin.expansionCoordinator.isRunning(runs.multiResearchKey()))
       return void new Notice(t("ui.multi_research_already_running"));
+    const nothing = new Set(this.leftNow().flatMap(card => (card.gap === "nothing" ? [card.id] : [])));
     const cards = trustCandidates(
       map,
       notes,
       id => this.host.cardContext().isFinalQuestionId(id) || !!runs.aiLockReason("write", [id])
-    );
+    ).map(card => (nothing.has(card.id) ? { ...card, nothing: true } : card));
     const { selected, multiSelected } = this.host.selection().state;
     this.host.uiParts().openMapModal(
       new TrustResearchModal(

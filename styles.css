@@ -2594,6 +2594,8 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-view .vam-node[data-trust]:not([data-aim-kind], [data-status="running"], [data-status="queued"], [data-status="error"]):not([data-trust="1"]) { --vam-trust-frame: inset 0 0 0 calc(var(--vam-trust-inner) * var(--vam-trust-px)) var(--vam-trust-line); box-shadow: var(--vam-trust-frame), var(--shadow-s); }
 .vam-view .vam-node[data-trust]:not([data-aim-kind], [data-status="running"], [data-status="queued"], [data-status="error"]):not([data-trust="1"]).vam-structure-suggested { box-shadow: var(--vam-trust-frame), 0 0 0 3px var(--background-primary), 0 0 0 6px var(--color-orange); }
 .vam-view .vam-node[data-trust]:not([data-aim-kind], [data-status="running"], [data-status="queued"], [data-status="error"]):not([data-trust="1"]).vam-book-working { box-shadow: var(--vam-trust-frame), 0 0 0 3px var(--background-primary), 0 0 0 6px var(--interactive-accent); }
+/* On a dark map 中 and 高 differ less in tone, so 高 is wider there. */
+.theme-dark .vam-view [data-trust="3"] { --vam-trust-inner: 3; --vam-trust-kind: 4.5px; }
 /* The shapes of a question tree have no frame: their drawn outline takes the colour; fill and shape still tell the kind. */
 [data-topic-kind="atomic"].vam-node[data-trust][data-trust][data-trust][data-trust]:not([data-aim-kind], [data-status="running"], [data-status="queued"], [data-status="error"]),
 [data-topic-kind="hypothesis"].vam-node[data-trust][data-trust][data-trust][data-trust]:not([data-aim-kind], [data-status="running"], [data-status="queued"], [data-status="error"]),

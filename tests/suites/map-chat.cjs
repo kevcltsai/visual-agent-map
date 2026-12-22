@@ -4455,8 +4455,19 @@ integrationTest('growing map: a first try that made nothing does not end the fir
   for (const otherMaps of [false, true]) for (const reply of [fails, works]) {
     const h = await second(otherMaps, reply); const label = `${otherMaps ? 'with' : 'without'} other maps, ${reply === fails ? 'fails' : 'works'}`;
     assert.equal(h.view.chat.pendingPlan(), null, label); assert.equal(h.view.map.nodes.length, 21, label); assert.equal(h.view.map.title, otherMaps ? 'Why is coffee sour' : 'Sour coffee', label);
+    if (reply === fails) { h.view.chat.messages.at(-2).origin.text += '\n\nand decaf?'; h.view.chat.renderLog(); }
     assert.equal(findAll(h.view.chat.el, i => hasClass(i, 'vam-map-chat-retry')).length, 0, `${label}: no try can be sent once more on top of these cards`);
   }
+});
+
+integrationTest('growing map: a first try that left AI text ends the first build, and a retry whose card carries a brief still waits', async () => {
+  const many = Array.from({ length: 20 }, (_, i) => addRoot(`c${i}`, `Part ${i}`, 'new:r')); const works = root => async () => ({ reply: 'Here is the map.', actions: [root, ...many], rejected: [], changeRequested: true });
+  const stopped = await growingMap(); stopped.h.view.chat.streamReply('I will build'); stopped.h.view.mapChatConversation.stopMapChat(); await tick();
+  stopped.h.control.reply = works(addRoot('r', 'Coffee')); stopped.h.type('Why is coffee sour?'); await stopped.h.view.chatControl.sendMapChat();
+  assert.ok(stopped.h.view.chat.pendingPlan(), 'the stopped answer is in the conversation'); assert.equal(stopped.h.view.map.nodes.length, 0);
+  const brief = await growingMap(); brief.gate.resolve(Promise.reject(new Error('socket hang up'))); await brief.sent;
+  brief.h.control.reply = works({ ...addRoot('r', 'Coffee'), topicKind: 'conclusion', question: 'A brief the AI wrote' }); brief.h.type('Why is coffee sour?'); await brief.h.view.chatControl.sendMapChat();
+  assert.ok(brief.h.view.chat.pendingPlan(), 'a brief'); assert.equal(brief.h.view.map.nodes.length, 0);
 });
 
 integrationTest('growing map: kept cards never come with an invitation to send it all again (Stop, an unreadable reply, a quota, auto-apply)', async () => {

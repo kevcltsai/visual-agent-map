@@ -176,10 +176,12 @@ export class ChatTaskDetail {
   }
   canRetry(message: MapChatMessage, asked: MapChatMessage | undefined, messages: readonly MapChatMessage[]): boolean {
     // A failed question that went out again belongs to its newest try: one more send from here could make that try's cards twice.
+    // `text` too: a follow-up that went into the newer try changes its `origin.text`, never what was sent first.
+    const question = asked?.origin?.text;
     const sentAgain = (): boolean =>
       messages
         .slice(messages.indexOf(message) + 1)
-        .some(later => later.role === "user" && later.origin?.text === asked?.origin?.text);
+        .some(later => later.role === "user" && (later.text === question || later.origin?.text === question));
     return (
       message.role === "assistant" &&
       (!!message.error || retryableCheck(message)) &&

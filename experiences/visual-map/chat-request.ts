@@ -552,8 +552,8 @@ export class ChatRequest {
       bookPlan
     } = facts;
     // A brief applies without a plan only on an empty map (no cards, text boxes or canvas items), with no earlier entry (failed ones too), as the first round, with nothing attached or included.
-    // The cards of a first map also when every earlier try failed: such an answer holds the program's words only, so neither the AI
-    // nor text it had read is in the conversation. What was read then (`chatReadsSources`) still counts for the plan rule itself.
+    // The cards of a first map also when every earlier try failed: a failed answer and its question are never sent to the AI (see
+    // MapChatPanel.turns), so the conversation it reads is empty. What was read then (`chatReadsSources`) still counts for the plan rule.
     const onlyFailed = (): boolean =>
       chat
         .transcript()

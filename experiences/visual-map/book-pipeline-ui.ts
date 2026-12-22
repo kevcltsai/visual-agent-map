@@ -366,8 +366,15 @@ function workLineOf(
     [chapterId, ...structure.sectionsOf(chapterId)].every(cardId => ok(stageOf(cardId)));
   const proofread = (stage: PipelineStage | undefined): boolean => stage === "checked" || stage === "needs-review";
   const written = structure.chapters.filter(c => all(c, stage => stage === "written" || proofread(stage))).length;
-  const checked = structure.chapters.filter(c => all(c, proofread)).length;
-  return { at, done: t("ui.book_work_done_0_1", written, checked) };
+  // "Proofread" counts only chapters that passed; one still marked "needs you" is named apart so it is not read as finished.
+  const checked = structure.chapters.filter(c => all(c, stage => stage === "checked")).length;
+  const needsYou = structure.chapters.filter(c => all(c, proofread) && !all(c, stage => stage === "checked")).length;
+  return {
+    at,
+    done: needsYou
+      ? t("ui.book_work_done_needs_you_0_1_2", written, checked, needsYou)
+      : t("ui.book_work_done_0_1", written, checked)
+  };
 }
 
 /** The phase to show: the runner's live one, except that a saved "done" of the same run is final. */

@@ -1,14 +1,25 @@
 import { Notice } from "obsidian";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
-import { ClaudeSetupModal, CodexSetupModal, CLAUDE_INSTALL_URL } from "../../ui/settings-tab";
+import type { AiProviderId } from "../../ai/providers/provider";
+import type { AiSetupLook } from "../../core/ai-sign-in";
+import { AiSetupModal } from "../../ui/ai-setup-modal";
 
-/** Opens the Codex setup card; its recheck button runs {@link recheckCodex} without opening the card again. */
-export function openCodexSetupGuide(plugin: VisualAgentMapPlugin): void {
-  new CodexSetupModal(plugin.app, plugin.codexDiagnostic().executable, () => {
-    void recheckCodex(plugin, false);
-  }).open();
+/** The setup card for one tool; when the user comes back and the tool is there, `found` checks it and tells the result. */
+function openGuide(plugin: VisualAgentMapPlugin, provider: AiProviderId, found: () => Promise<void>): void {
+  const missing = { state: "missing", tools: [provider] } as const;
+  const look = async (): Promise<AiSetupLook> => {
+    const diagnostic = provider === "codex" ? plugin.codexDiagnostic() : plugin.claudeDiagnostic();
+    if (!diagnostic.installed) return missing;
+    await found();
+    return { state: "ready" };
+  };
+  new AiSetupModal(plugin.app, look, missing).open();
 }
+export const openCodexSetupGuide = (plugin: VisualAgentMapPlugin): void =>
+  openGuide(plugin, "codex", () => recheckCodex(plugin, false));
+export const openClaudeSetupGuide = (plugin: VisualAgentMapPlugin): void =>
+  openGuide(plugin, "claude", () => recheckClaude(plugin));
 
 export async function recheckCodex(plugin: VisualAgentMapPlugin, showGuide = true): Promise<void> {
   const diagnostic = plugin.codexDiagnostic();
@@ -27,12 +38,6 @@ export async function recheckCodex(plugin: VisualAgentMapPlugin, showGuide = tru
       )
     );
   else new Notice(t("ui.codex_cli_was_not_found_0_set_the_codex_cli_path_in_vam_sett", diagnostic.executable));
-}
-
-export function openClaudeSetupGuide(plugin: VisualAgentMapPlugin): void {
-  new ClaudeSetupModal(plugin.app, plugin.claudeDiagnostic().executable, CLAUDE_INSTALL_URL, () => {
-    void recheckClaude(plugin);
-  }).open();
 }
 
 export async function recheckClaude(plugin: VisualAgentMapPlugin): Promise<void> {

@@ -1,4 +1,4 @@
-// Connecting an AI tool: the setup card (commands to copy, looking again when the user comes back) and "installed but not signed in".
+// Connecting an AI tool: the setup card (the makers' own pages, looking again when the user comes back) and "installed but not signed in".
 // No process is started, no sign-in is touched and no AI is called: the tools' answers are given.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -7,8 +7,7 @@ const { element, findAll, makeNotice } = require('./support-dom.cjs');
 
 const plain = value => JSON.parse(JSON.stringify(value));
 const wait = () => new Promise(resolve => setTimeout(resolve, 0));
-const notices = [], cards = [], copied = [];
-let thenCalls = 0;
+const notices = [], cards = [], opened = [];
 class Modal {
   constructor(app) {
     this.app = app; this.titleEl = element('div'); this.contentEl = element('div'); this.focus = new Set();
@@ -25,30 +24,30 @@ class Setting {
   addButton(build) {
     const buttonEl = this.el.createEl('button');
     const button = { buttonEl, setButtonText: text => { buttonEl.setText(text); return button; }, setCta: () => button,
-      // Obsidian's own component has a `then`: a promise that is given the button calls it.
-      then: fn => { thenCalls++; if (thenCalls < 5) fn(button); return button; }, onClick: fn => { buttonEl.addEventListener('click', fn); return button; } };
+      onClick: fn => { buttonEl.addEventListener('click', fn); return button; } };
     build(button); return this;
   }
 }
 const mocks = { obsidian: { ...S.obsidian, Modal, Setting, Notice: makeNotice(notices) } };
-const globals = { navigator: { clipboard: { writeText: async text => { copied.push(text); } } } };
+const globals = { open: (url, target) => { assert.equal(target, '_blank'); opened.push(url); } };
 const Gate = S.load('experiences/visual-map/book-ai-gate.ts', mocks, globals);
 const SignIn = S.load('core/ai-sign-in.ts');
+const Pages = S.load('core/ai-official-pages.ts');
+const Desktop = S.load('core/desktop-app-tools.ts');
 const { t } = S.load('i18n.ts');
 
 const CODEX = '/Users/a/.local/bin/codex', CLAUDE = '/Users/a/.local/bin/claude';
-function rig({ codex = null, claude = null, settings = {}, pending = true } = {}) {
-  notices.length = 0; cards.length = 0; copied.length = 0;
-  const now = { codex, claude }, seen = { resets: 0, refreshed: [], asked: [], settingsOpened: 0 };
+function rig({ codex = null, claude = null, settings = {}, pending = true, inApp = false } = {}) {
+  notices.length = 0; cards.length = 0; opened.length = 0;
+  const now = { codex, claude }, seen = { resets: 0, refreshed: [], asked: [] };
   const plugin = {
     app: {}, settings: { cliModel: 'gpt-5.6-luna', ...settings }, currentModelListeners: new Set(), aiCalls: { idle: true },
     codexDiagnostic: () => ({ executable: CODEX, installed: now.codex !== null }),
-    claudeDiagnostic: () => ({ executable: CLAUDE, installed: now.claude !== null }),
+    claudeDiagnostic: () => ({ executable: CLAUDE, installed: now.claude !== null, ...(inApp ? { inApp } : {}) }),
     usageNoticePending: () => pending,
     currentModelChoice: () => ({ model: plugin.settings.cliModel }),
     aiRuntime: { runtimeFor: model => ({ capabilities: { id: model.startsWith('claude:') ? 'claude' : 'codex' } }), signIn: async provider => { seen.asked.push(provider); return now[provider]; }, reset: () => { seen.resets++; } },
     refreshModelDiscovery: async provider => { seen.refreshed.push(provider); },
-    openSettingsTab: () => { seen.settingsOpened++; },
     saveSettings: async () => {}, rereadAllViews() {}
   };
   return { plugin, now, seen };
@@ -69,21 +68,6 @@ test('sign-in answers: only a plain "not signed in" is out; an old tool, a time-
   assert.equal(readSignIn('claude', null, ''), 'unknown');
 });
 
-test('commands: the official installers, then the sign-in by full path; a path with spaces or quotes is quoted', () => {
-  const { installCommand, signInCommand } = SignIn;
-  assert.equal(installCommand('codex', false), 'curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh && ~/.local/bin/codex login');
-  assert.equal(installCommand('claude', false), 'curl -fsSL https://claude.ai/install.sh | bash && ~/.local/bin/claude auth login');
-  assert.equal(signInCommand('codex', '/opt/homebrew/bin/codex', false), '/opt/homebrew/bin/codex login');
-  assert.equal(signInCommand('claude', "/Users/a b/it's/claude", false), "'/Users/a b/it'\\''s/claude' auth login");
-});
-
-test('Windows: the official PowerShell installers, then the sign-in where they put the tool; never a Mac command', () => {
-  const { installCommand, signInCommand } = SignIn;
-  assert.equal(installCommand('codex', true), `$env:CODEX_NON_INTERACTIVE='1'; powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"; & "$env:LOCALAPPDATA\\Programs\\OpenAI\\Codex\\bin\\codex.exe" login`);
-  assert.equal(installCommand('claude', true), `powershell -ExecutionPolicy ByPass -c "irm https://claude.ai/install.ps1 | iex"; & "$env:USERPROFILE\\.local\\bin\\claude.exe" auth login`);
-  assert.equal(signInCommand('codex', "C:\\Users\\O'Neil B\\codex.exe", true), "& 'C:\\Users\\O''Neil B\\codex.exe' login");
-});
-
 test('Windows: a missing tool is seen as missing, and one installed while Obsidian is open is found where the installer puts it', () => {
   const { AiRuntimeService, windowsExecutableCandidates } = S.load('core/ai-runtime-service.ts');
   const env = { LOCALAPPDATA: 'C:\\Users\\a\\AppData\\Local', USERPROFILE: 'C:\\Users\\a', PATH: 'C:\\Windows;D:\\tools' };
@@ -91,6 +75,10 @@ test('Windows: a missing tool is seen as missing, and one installed while Obsidi
   assert.ok(windowsExecutableCandidates('codex', env).includes(codex)); assert.ok(windowsExecutableCandidates('claude', env).includes(claude));
   assert.ok(windowsExecutableCandidates('codex', env).includes('D:\\tools\\codex.exe'));
   assert.deepEqual(plain(windowsExecutableCandidates('D:\\x\\codex.cmd', env)), ['D:\\x\\codex.cmd']);
+  // npm gives a .cmd, which is not started without a shell: the program inside the package is found.
+  const more = windowsExecutableCandidates('claude', { ...env, APPDATA: 'C:\\Users\\a\\AppData\\Roaming' });
+  assert.ok(more.includes('C:\\Users\\a\\AppData\\Roaming\\npm\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe'));
+  assert.ok(more.includes('C:\\Users\\a\\AppData\\Local\\Microsoft\\WinGet\\Links\\claude.exe'));
   const files = new Set();
   const service = new AiRuntimeService({ codexPath: () => 'codex', claudePath: () => 'claude', clientVersion: () => '1', onLog() {}, windows: true,
     probe: { listDirectory: () => [], firstExisting: list => list.find(path => files.has(path)) ?? null } });
@@ -99,29 +87,64 @@ test('Windows: a missing tool is seen as missing, and one installed while Obsidi
   assert.deepEqual(plain(service.diagnostic('D:\\x\\codex.exe')), { executable: 'D:\\x\\codex.exe', installed: true });
 });
 
-test('nothing installed: both tools with a copy button; the command shows once copied; a second send opens no second card', async () => {
+test('only the desktop app is installed: its tool is found, newest version first, in every layout seen so far', () => {
+  const app = '/Users/a/Library/Application Support/Claude/claude-code';
+  const mac = { [app]: ['2.1.99', '2.1.354'], [`${app}/2.1.354`]: ['b8af'], [`${app}/2.1.99`]: ['claude.app'] };
+  const list = tree => directory => tree[directory] ?? [];
+  const claude = plain(Desktop.desktopAppCandidates('claude', { HOME: '/Users/a' }, false, list(mac)));
+  const program = 'claude.app/Contents/MacOS/claude';
+  assert.ok(claude.indexOf(`${app}/2.1.354/b8af/${program}`) >= 0);
+  assert.ok(claude.indexOf(`${app}/2.1.354/b8af/${program}`) < claude.indexOf(`${app}/2.1.99/${program}`));
+  assert.ok(Desktop.desktopAppCandidates('codex', {}, false, list({})).includes('/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex'));
+  const local = 'C:\\L', data = `${local}\\Claude-Data`, versions = `${data}\\claude_x\\claude-code`;
+  const windows = { [data]: ['claude_x', 'other'], [versions]: ['2.1.3'], [`${versions}\\2.1.3`]: ['a3'] };
+  assert.ok(Desktop.desktopAppCandidates('claude', { LOCALAPPDATA: local }, true, list(windows)).includes(`${versions}\\2.1.3\\a3\\claude.exe`));
+  assert.deepEqual(plain(Desktop.desktopAppCandidates('/own/path/claude', { HOME: '/Users/a' }, false, list(mac))), []);
+});
+
+test('a tool of its own is taken before the one in a desktop app; a path the user set is never replaced', () => {
+  const { AiRuntimeService } = S.load('core/ai-runtime-service.ts');
+  const files = new Set(['/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex']);
+  const service = new AiRuntimeService({ codexPath: () => 'codex', claudePath: () => 'claude', clientVersion: () => '1', onLog() {}, windows: false,
+    probe: { listDirectory: () => [], firstExisting: list => list.find(path => files.has(path)) ?? null } });
+  assert.deepEqual(plain(service.diagnostic('codex')), { executable: [...files][0], installed: true, inApp: true });
+  assert.equal(service.resolveExecutable('codex'), [...files][0]);
+  assert.equal(service.diagnostic('/gone/codex').installed, false);
+  files.add('/usr/local/bin/codex');
+  assert.deepEqual(plain(service.diagnostic('codex')), { executable: '/usr/local/bin/codex', installed: true });
+  assert.equal(service.resolveExecutable('codex'), '/usr/local/bin/codex');
+});
+
+test('nothing installed: one sentence and two buttons to the official pages, no steps or commands; a second send opens no second card', () => {
   const { plugin } = rig();
   assert.equal(Gate.bookAiBlocked(plugin), true);
   assert.equal(Gate.bookAiBlocked(plugin), true);
   assert.equal(cards.length, 1);
   const card = cards[0];
   assert.equal(card.titleEl.text, t('ui.ai_setup_title'));
-  assert.doesNotMatch(textOf(card.contentEl), /curl/, 'no command before it is asked for');
-  buttons(card)[0].click(); await wait();
-  assert.deepEqual(copied, [SignIn.installCommand('codex', false)]);
-  assert.match(textOf(card.contentEl), /curl -fsSL https:\/\/chatgpt\.com/);
-  assert.equal(buttons(card)[0].text, t('ui.ai_setup_copied'));
-  assert.equal(thenCalls, 0, 'the button is never handed to a promise (in Obsidian that freezes the app)');
+  assert.equal(textOf(card.contentEl), [t('ui.ai_setup_intro'), t('ui.ai_setup_install_codex'), t('ui.ai_setup_install_claude')].join('\n'));
+  for (const button of buttons(card)) button.click();
+  assert.deepEqual(opened, ['https://learn.chatgpt.com/docs/codex/cli', 'https://code.claude.com/docs/en/setup']);
+  assert.equal(card.open_, true, 'it waits for the user to come back');
 });
 
-test('coming back: still nothing keeps the card and the shown command and says so; a signed-in tool closes it with one notice and sends nothing', async () => {
+test('the Claude Code pages open in the interface language, and README and INSTALL link to the same pages', () => {
+  assert.equal(Pages.aiOfficialPage('claude', 'install', 'zh-TW'), 'https://code.claude.com/docs/zh-TW/setup');
+  const fs = require('node:fs'), path = require('node:path');
+  for (const [file, times] of [['README.md', 1], ['README.zh-TW.md', 1], ['INSTALL.md', 4]]) {
+    const text = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+    for (const provider of ['codex', 'claude']) assert.equal(text.split(`(${Pages.aiOfficialPage(provider, 'install', 'en')})`).length - 1, times, `${file} ${provider}`);
+    assert.doesNotMatch(text, /developers\.openai\.com\/codex|docs\.anthropic\.com/, file);
+  }
+});
+
+test('coming back: still nothing keeps the card and says so; a signed-in tool closes it with one notice and sends nothing', async () => {
   const { plugin, now, seen } = rig();
   Gate.bookAiBlocked(plugin);
   const card = cards[0];
-  buttons(card)[0].click(); await wait();
   await comeBack(card);
   assert.equal(card.open_, true);
-  assert.match(textOf(card.contentEl), /curl/); assert.match(textOf(card.contentEl), new RegExp(t('ui.ai_setup_not_found_yet')));
+  assert.match(textOf(card.contentEl), new RegExp(t('ui.ai_setup_not_found_yet')));
   assert.deepEqual([notices.length, seen.resets, seen.refreshed.length], [0, 0, 0]);
   now.codex = 'in';
   await comeBack(card);
@@ -139,8 +162,8 @@ test('installed but not signed in: the card turns into the sign-in step of that 
   assert.equal(card.titleEl.text, t('ui.ai_setup_sign_in_title'));
   assert.equal(notices.length, 0, 'found is not said while nobody is signed in');
   assert.match(textOf(card.contentEl), /Claude Code/); assert.doesNotMatch(textOf(card.contentEl), /Codex/);
-  buttons(card)[0].click(); await wait();
-  assert.deepEqual(copied, [`${CLAUDE} auth login`]);
+  buttons(card)[0].click();
+  assert.deepEqual(opened, ['https://code.claude.com/docs/en/authentication']);
   await comeBack(card);
   assert.match(textOf(card.contentEl), new RegExp(t('ui.ai_setup_not_signed_in_yet')));
   now.claude = 'in';
@@ -182,28 +205,21 @@ test('a found tool never stops running work: the runtimes are only reset when no
   assert.equal(r.seen.resets, 0);
 });
 
-test('the terminal is explained step by step; the links for when it fails are folded', () => {
-  for (const [system, key] of [['mac', 'ui.ai_setup_open_terminal_mac'], ['win', 'ui.ai_setup_open_terminal_windows'], ['linux', 'ui.ai_setup_open_terminal']]) {
-    Object.assign(mocks.obsidian.Platform, { isMacOS: system === 'mac', isWin: system === 'win' });
-    cards.length = 0;
-    const r = rig();
-    Gate.bookAiBlocked(r.plugin);
-    const card = cards[0];
-    assert.deepEqual(plain(findAll(card.contentEl, el => el.tag === 'li').map(el => el.text)), [t(key), t('ui.ai_setup_paste_install')]);
-    buttons(card)[0].click();
-    assert.equal(/curl/.test(textOf(card.contentEl)), system !== 'win'); assert.equal(/powershell/.test(textOf(card.contentEl)), system === 'win');
-    const folded = findAll(card.contentEl, el => el.tag === 'details')[0];
-    assert.equal(findAll(folded, el => el.tag === 'a').length, 3);
-    assert.equal(findAll(card.contentEl, el => el.tag === 'a').length, 3, 'no link outside the fold');
-  }
+test('only the Claude app, not signed in for the command line: the install page comes first, not a sign-in page about a command it lacks', async () => {
+  const { plugin } = rig({ claude: 'out', inApp: true });
+  assert.deepEqual(plain(await Gate.recheckAiTools(plugin)), { state: 'missing', tools: ['codex', 'claude'] });
 });
 
-test('"Set its location" closes the card and opens the settings', () => {
-  const { plugin, seen } = rig();
-  Gate.bookAiBlocked(plugin);
-  const link = findAll(cards[0].contentEl, el => el.tag === 'a' && el.text === t('ui.ai_setup_set_location'))[0];
-  link.click();
-  assert.equal(cards[0].open_, false); assert.equal(seen.settingsOpened, 1);
+test('the guide of one tool (settings) shows that tool only, and checks it when the user comes back', async () => {
+  const Guides = S.load('experiences/visual-map/ai-setup-guides.ts', mocks, globals);
+  const { plugin, now } = rig();
+  plugin.refreshModelDiscovery = async () => ({ status: 'ready' });
+  Guides.openClaudeSetupGuide(plugin);
+  assert.deepEqual(buttons(cards[0]).map(button => button.text), [t('ui.ai_setup_install_claude')]);
+  now.claude = 'in';
+  await comeBack(cards[0]);
+  assert.equal(cards[0].open_, false);
+  assert.deepEqual(plain(notices), [t('ui.claude_cli_found_0', CLAUDE)]);
 });
 
 test('the runtime asks the tool\'s own status command and gives back only in, out or unknown', async () => {

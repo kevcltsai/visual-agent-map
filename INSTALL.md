@@ -5,7 +5,7 @@ This guide takes you from installation to your first editable VAM map. VAM requi
 ## What you need
 
 - Obsidian Desktop 1.13.7 or later.
-- For AI tasks only: install either the [Codex CLI](https://developers.openai.com/codex/cli/) or [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview), then sign in with its corresponding account. You may install both and choose a model per topic.
+- For AI tasks only: install either the [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) or [Claude Code](https://code.claude.com/docs/en/setup), then sign in with its corresponding account. You may install both and choose a model per topic.
 
 VAM does not require its own API key. Standalone CLI installations do not require npm; Node.js and npm are only needed when building VAM from source.
 
@@ -33,7 +33,7 @@ Do not install files from the repository's `main` branch into a production vault
 
 ## 3. Prepare an AI service
 
-1. Install either the [Codex CLI](https://developers.openai.com/codex/cli/) or [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview).
+1. Install either the [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) or [Claude Code](https://code.claude.com/docs/en/setup).
 2. Open the CLI in Terminal and complete sign-in with the corresponding account.
 3. Return to VAM and open **Settings → Visual Agent Map**. Check or set the installed CLI path and use **Check again**.
 4. In VAM settings, choose a **Model** from the available provider models (Claude models include Haiku); research, integration, proofreading and topic chat use it (this model writes content). **Drawing the tree and the map chat** have their own model and reasoning level in the same settings; they are automatic by default, which means the fast model of the same provider. Some task windows, such as researching several topics or the AI outline import, let you pick another model for that run. A task keeps its provider for the full run; it will not switch providers automatically. A topic given its own model in an earlier version now follows these settings too.
@@ -114,7 +114,7 @@ Share files: web images are not embedded: they keep their original address and a
 ## 需要準備
 
 - Obsidian Desktop 1.13.7 或更新版本。
-- 僅執行 AI 任務時需要安裝 [Codex CLI](https://developers.openai.com/codex/cli/) 或 [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview)，並使用對應帳號登入。兩者都安裝時，可在每個議題選擇模型。
+- 僅執行 AI 任務時需要安裝 [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) 或 [Claude Code](https://code.claude.com/docs/en/setup)，並使用對應帳號登入。兩者都安裝時，可在每個議題選擇模型。
 
 VAM 不需要專屬 API key。獨立 CLI 不需要 npm；只有從原始碼建置 VAM 才需要 Node.js 與 npm。
 
@@ -142,7 +142,7 @@ VAM 不需要專屬 API key。獨立 CLI 不需要 npm；只有從原始碼建�
 
 ## 3. 為 AI 任務準備服務
 
-1. 安裝 [Codex CLI](https://developers.openai.com/codex/cli/) 或 [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview)。
+1. 安裝 [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) 或 [Claude Code](https://code.claude.com/docs/en/setup)。
 2. 在 Terminal 開啟安裝的 CLI，並依照流程使用對應帳號登入。
 3. 回到 VAM，開啟 **Settings → Visual Agent Map**，確認該服務的 CLI 路徑並選擇 **重新檢查**。
 4. 在 VAM 設定的「模型」從可用模型中選擇（Claude 模型包含 Haiku）；研究、整合、校對與卡片對話都用它（這個模型負責寫內容）。同一個設定頁另有「畫樹與地圖對話」的模型與推理等級，預設自動，也就是同一個服務的快速模型。部分任務視窗（例如一次研究多個議題、AI 大綱匯入）可以為該次執行另選模型。任務執行期間固定使用同一個服務，不會自動切換。舊版為議題指定的模型不再使用，一律照這裡的設定。

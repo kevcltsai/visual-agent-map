@@ -15,6 +15,7 @@ export function paintCardQuestion(
   line.createSpan({ cls: "vam-open-question-text", text: t("ui.card_open_question_0", question) });
   if (!actions) return;
   const row = card.createDiv("vam-open-question-actions");
+  row.createSpan({ cls: "vam-open-question-said", text: question });
   const button = (text: string, run: () => void): void => {
     row.createEl("button", { text, attr: { type: "button" } }).addEventListener("click", event => {
       event.stopPropagation();

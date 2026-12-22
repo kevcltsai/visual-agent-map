@@ -873,7 +873,7 @@ test('a card\'s question is answered or skipped on the card, on every card that 
   for (const key of ['leaf', 'kid']) await h.repo.updateNote(at(key), { detail: DETAIL, status: 'completed', aiDetail: 'rewrite' });
   await h.view.mapWrite.hydrate(); h.build();
   const before = await noteOf(h, 'leaf');
-  const buttons = key => findAll(h.card(key), i => i.parent?.classes.has('vam-open-question-actions'));
+  const buttons = key => findAll(h.card(key), i => i.parent?.classes.has('vam-open-question-actions') && !i.classes.has('vam-open-question-said'));
   assert.deepEqual(buttons('leaf').map(b => b.text), ['回答', '略過']);
   const press = async button => { button.handlers.get('click')({ stopPropagation() {} }); await until(() => h.notices.length); await tick(); };
   const steps = h.view.history.past.length; h.notices.length = 0;

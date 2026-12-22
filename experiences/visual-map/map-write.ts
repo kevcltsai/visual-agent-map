@@ -108,7 +108,7 @@ export class MapWrite {
   private render(): void {
     return this.host.render();
   }
-  private updateHistoryButtons(): void {
+  updateHistoryButtons(): void {
     return this.host.updateHistoryButtons();
   }
   private captureViewSession(): () => boolean {

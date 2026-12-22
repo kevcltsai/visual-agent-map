@@ -437,7 +437,7 @@ export class CardTextEdit {
           );
         }
       } finally {
-        if (steps.length)
+        if (steps.length) {
           this.history.push({
             undo: async scope => {
               for (const step of [...steps].reverse()) await step.undo(scope);
@@ -446,6 +446,8 @@ export class CardTextEdit {
               for (const step of steps) await step.redo(scope);
             }
           });
+          this.mapWrite.updateHistoryButtons();
+        }
       }
       new Notice(
         t(!steps.length ? "ui.card_question_gone" : answer ? "ui.card_question_answered" : "ui.card_question_skipped")

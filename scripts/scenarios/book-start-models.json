@@ -50,6 +50,27 @@
       "screenshot": "models"
     },
     {
+      "eval": "document.querySelector('.vam-book-start-models .vam-book-start-info').dispatchEvent(new FocusEvent('focus'))"
+    },
+    {
+      "waitFor": ".tooltip"
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "screenshot": "models-tip"
+    },
+    {
+      "assert": "the ⓘ of the first step says what it does, inside the window",
+      "eval": "(()=>{const e=document.querySelector('.tooltip'),r=e.getBoundingClientRect();return e.textContent.includes('決定全書結構')&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight})()"
+    },
+    {
+      "assert": "all four steps have an ⓘ",
+      "eval": "document.querySelectorAll('.vam-book-start-models .vam-book-start-info').length",
+      "equals": 4
+    },
+    {
       "assert": "the four lists show the models in the settings",
       "eval": "(()=>{const s=app.plugins.plugins['visual-agent-map'].settings;return document.querySelector('#vam-book-start-model-plan').value===s.bookPlanModel&&document.querySelector('#vam-book-start-model-write').value===s.bookWriteModel&&document.querySelector('#vam-book-start-model-images').value===s.bookImageModel&&document.querySelector('#vam-book-start-model-proof').value===s.bookProofModel})()"
     },

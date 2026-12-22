@@ -717,7 +717,8 @@ test('start card: a model picked under "More settings" is saved when Start is pr
   const modal = await openCard(h);
   pick(modal); cardButton(modal, '取消').click();
   assert.equal(h.ctl.saves.length, 0);
-  const second = await openCard(h);
+  const second = await openCard(h), save = h.plugin.saveSettings;
+  h.plugin.saveSettings = async () => { assert.equal(h.entries.length, 0, 'saved before the run starts'); await save(); };
   pick(second); cardButton(second, '開始').click();
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(h.ctl.saves.length, 1); assert.equal(h.ctl.saves[0].bookWriteModel, 'claude:haiku');

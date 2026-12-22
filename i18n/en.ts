@@ -3597,6 +3597,11 @@ export const en = {
   "ui.book_start_models_same": "Proofreading uses the same model as writing. A different one finds more mistakes.",
   "ui.book_start_value_language_0": "Language: {0}",
   "ui.book_start_value_reading_0": "Reading time: {0}",
+  "ui.book_start_tip_plan": "Decides the book's structure and what each chapter covers: the strongest model is best.",
+  "ui.book_start_tip_write": "Writes the text of each chapter: a strong model is best.",
+  "ui.book_start_tip_images": "Finds and picks the pictures for each chapter: a fast, light model is enough.",
+  "ui.book_start_tip_proof":
+    "Checks facts, sources and consistency: a different model from writing finds more mistakes.",
   "ui.book_phase_plan_review": "Whole-book plan ready, check the direction",
   "ui.book_struct_label": "Editor's structure changes",
   "ui.book_struct_head_0": "{0} structure changes ·",

@@ -1,4 +1,4 @@
-import { App, Modal } from "obsidian";
+import { App, Modal, displayTooltip, setTooltip } from "obsidian";
 import { OUTPUT_LANGUAGE_CHOICES, SUPPORTED_LANGUAGES, t, type ContentLanguage, type TranslationKey } from "../../i18n";
 import { modalActions } from "../../ui/modals/action-bar";
 import { syncModelSelect } from "../../core/model-discovery";
@@ -434,12 +434,12 @@ export interface BookStartInput {
   onClose?: () => void;
 }
 
-/** The four steps in the order they run. */
-const MODEL_STEPS: readonly { step: keyof BookStartModels; label: TranslationKey }[] = [
-  { step: "plan", label: "ui.book_step_plan" },
-  { step: "write", label: "ui.book_step_write" },
-  { step: "images", label: "ui.book_step_images" },
-  { step: "proof", label: "ui.book_step_proof" }
+/** The four steps in the order they run, each with what it does and how strong a model it needs. */
+const MODEL_STEPS: readonly { step: keyof BookStartModels; label: TranslationKey; tip: TranslationKey }[] = [
+  { step: "plan", label: "ui.book_step_plan", tip: "ui.book_start_tip_plan" },
+  { step: "write", label: "ui.book_step_write", tip: "ui.book_start_tip_write" },
+  { step: "images", label: "ui.book_step_images", tip: "ui.book_start_tip_images" },
+  { step: "proof", label: "ui.book_step_proof", tip: "ui.book_start_tip_proof" }
 ];
 
 const FIELD_LABEL: Record<BookSettingField, TranslationKey> = {
@@ -892,9 +892,18 @@ export class BookStartModal extends Modal {
     let same: HTMLElement | null = null;
     const refreshSame = (): void =>
       same?.setText(this.models.proof === this.models.write ? t("ui.book_start_models_same") : "");
-    for (const { step, label: name } of MODEL_STEPS) {
+    for (const { step, label: name, tip: tipKey } of MODEL_STEPS) {
       const id = `vam-book-start-model-${step}`;
-      group.createEl("label", { text: t(name), attr: { for: id } });
+      const head = group.createDiv({ cls: "vam-book-start-model-label" });
+      head.createEl("label", { text: t(name), attr: { for: id } });
+      const tip = t(tipKey);
+      const info = head.createSpan({
+        cls: "vam-book-start-info",
+        text: "ⓘ",
+        attr: { tabindex: "0", role: "img", "aria-label": tip }
+      });
+      setTooltip(info, tip);
+      info.addEventListener("focus", () => displayTooltip(info, tip));
       const select = group.createEl("select", { cls: "dropdown", attr: { id } });
       select.add(new Option(this.models[step], this.models[step]));
       select.value = this.models[step];

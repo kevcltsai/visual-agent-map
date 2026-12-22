@@ -4308,8 +4308,7 @@ export class VisualAgentMapView extends ItemView {
           : null,
       refTitles: actions => chatRefTitles(actions),
       actionLabel: (action, refTitles, selection) => this.chatReplyLater.chatActionLabel(action, refTitles, selection),
-      // Read at call time (a wrapped or replaced applyMapChatActions is used).
-      applyActions: (...args) => this.chatReplyLoop.applyMapChatActions(...args),
+      applyActions: (...args) => this.chatReplyLoop.applyMapChatActions(...args), // read at call time (may be wrapped)
       notesLoading: () => this.noteLoading.notesLoading(),
       selectionIds: () => this.chatControl.chatSelectionIds(),
       imageId: () => this.chatPicture.chatImageId,

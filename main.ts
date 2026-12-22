@@ -150,7 +150,7 @@ import { type MapDocument } from "./map-model";
 import { type MapMoves, ownMoves, rebaseMaps, refilledHolders } from "./experiences/visual-map/rebase-maps";
 import { watchLinkIndex } from "./core/link-index";
 import { relinkAtStartup } from "./experiences/visual-map/merged-card-relink";
-import { outsideRenames, touchedPaths, type QueuedMove } from "./core/rename-batch";
+import { lastPlaced, outsideRenames, placedKey, touchedPaths, type QueuedMove } from "./core/rename-batch";
 import {
   DEFAULT_SETTINGS,
   isManagedMapPath,
@@ -1527,7 +1527,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         }
       })
     );
-    this.repo.ownMoves = ownMoves(this.repo, () => this.pendingRenames ?? []);
+    this.repo.ownMoves = ownMoves(() => this.pendingRenames ?? []);
     // Renames are queued even while VAM is writing (handling is idempotent), so a user rename during a write is not lost.
     // A folder rename reports every file inside it: the first event queues a batch at once (where a single handler was
     // queued before), and every event that arrives before that batch starts joins it (perf ticket 10).
@@ -1576,10 +1576,8 @@ export default class VisualAgentMapPlugin extends Plugin {
       } catch (replaceError) {
         sourceError = replaceError instanceof Error ? replaceError : new Error(String(replaceError));
       }
-      const { changed, error, nodePaths, scope, ...rest } = await this.rebaseMaps(
-        pairs,
-        holders,
-        (mapId, index) => !!renames[index].inMaps?.has(mapId)
+      const { changed, error, nodePaths, scope, ...rest } = await this.rebaseMaps(pairs, holders, (mapId, path, id) =>
+        lastPlaced(renames, placedKey(mapId, id, path))
       );
       placed = rest.placed;
       // A map node whose title was its old file name follows the new one (a custom title, a folder move and other notes are left alone).

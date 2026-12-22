@@ -507,10 +507,10 @@ async function wrongMerge() {
   const card = map.nodes.find(node => node.path === sources[0].path), parked = sources[0].path.replace('/Notes/', '/Unassigned/');
   card.path = parked;
   await h.repo.saveMap(mapPath, map);
-  for (const file of h.files.values()) if (file.stat) file.stat.ctime = Date.now() - 3000;
   return { ...made, card, parked };
 }
-const { relinkMergedCards } = load('experiences/visual-map/merged-card-relink.ts', { obsidian: quiet });
+const relink = load('experiences/visual-map/merged-card-relink.ts', { obsidian: quiet });
+const relinkMergedCards = async (repo, failed) => { const names = []; await relink.relinkMergedCards(repo, name => names.push(name), failed); return names; };
 
 test('a card an earlier version left on a parked note after a merge goes back to the merged note, once, and no note loses text', async () => {
   const { h, sources, cards, card, parked } = await wrongMerge();
@@ -534,4 +534,54 @@ test('a parked note that was written after the merge stays on its card; so does 
   const twice = await wrongMerge();
   await twice.h.app.vault.create(twice.sources[0].path.replace('Card 1', 'Card 1 copy'), twice.h.contents.get(twice.sources[0].path));
   assert.deepEqual(plain(await relinkMergedCards(twice.h.repo)), []);
+});
+
+test('the startup repair leaves a card whose other source was moved since, and a map that cannot be written does not hide the others', async () => {
+  const back = await wrongMerge();
+  const other = back.sources[1].path.replace('/Notes/', '/Unassigned/');
+  await back.h.app.fileManager.renameFile(back.h.files.get(other), back.sources[1].path); await settle(back.h.plugin);
+  assert.deepEqual(plain(await relinkMergedCards(back.h.repo)), []);
+  const { h, mapPath, sources, cards, card } = await wrongMerge();
+  await h.map('Beta', 1);
+  const broken = await h.repo.readMap('Agent Workspace/Mind Maps/Beta/Map.md').catch(() => null);
+  assert.ok(broken, 'the second map is there');
+  h.failWrites(file => file.path === mapPath);
+  const errors = [];
+  assert.deepEqual(plain(await relinkMergedCards(h.repo, error => errors.push(error))), []);
+  assert.equal(errors.length, 1);
+  h.failWrites(null);
+  assert.deepEqual(plain(await relinkMergedCards(h.repo)), ['Card 1']);
+  assert.equal((await cards())[card.id], sources[0].path);
+});
+
+test('only the cards a step placed skip its moves: a copy of the map with the same id, and a second card on the note, still follow', async () => {
+  const { h, mapPath, sources, idle, cards, merge } = await mergedPair(async (h, mapPath) => {
+    const map = await h.repo.readMap(mapPath);
+    map.nodes.push({ ...map.nodes[0], id: 'twin' });
+    await h.repo.saveMap(mapPath, map);
+  });
+  const copyPath = mapPath.replace('/Alpha/', '/Alpha copy/');
+  await h.app.vault.createFolder(folderOf(copyPath));
+  await h.app.vault.create(copyPath, h.contents.get(mapPath));
+  await merge(); await idle();
+  const parked = sources[0].path.replace('/Notes/', '/Unassigned/');
+  assert.equal((await cards()).twin, parked, 'the second card stays with its note');
+  const copy = Object.fromEntries(Array.from((await h.repo.readMap(copyPath)).nodes, node => [node.id, node.path]));
+  assert.equal(copy[sources[0].id], parked);
+  assert.equal(copy[sources[1].id], sources[1].path.replace('/Notes/', '/Unassigned/'));
+});
+
+test('a card added at a name freed earlier in the same batch keeps its note, whatever freed the name', async () => {
+  const { h, mapPath, view, sources, idle, cards } = await mergedPair();
+  const freed = sources[0].path, waiting = freed.replace('/Notes/', '/Unassigned/');
+  await h.app.vault.createFolder(folderOf(mapPath) + '/Unassigned').catch(() => {});
+  await h.app.vault.create(waiting, h.contents.get(freed).replace(/^node-id: .*$/m, 'node-id: old-one'));
+  await h.plugin.mutate(async () => {
+    await h.app.fileManager.renameFile(h.files.get(freed), freed.replace('Card 1', 'Renamed'));
+    await view.topicMove.claimToCurrent(h.files.get(waiting));
+  });
+  await idle();
+  const now = await cards();
+  assert.equal(now[sources[0].id], freed.replace('Card 1', 'Renamed'));
+  assert.equal(Object.entries(now).find(([, path]) => path === freed)?.[0] !== undefined, true, JSON.stringify(now));
 });

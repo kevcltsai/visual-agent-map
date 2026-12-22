@@ -6,7 +6,8 @@ import type { RebuildScope } from "../../core/rebuild-scope";
 import {
   cardRebase,
   chainRebase,
-  movesWritten,
+  placedKey,
+  cardsPlaced,
   touchedPaths,
   type NoteHolders,
   type OwnMoves,
@@ -40,8 +41,8 @@ export async function refilledHolders(repo: Repository, pairs: readonly RenamePa
 }
 
 /** Marks what VAM already wrote of its own moves on the rename events that wait in `queue`. */
-export const ownMoves = (repo: Repository, queue: () => readonly QueuedMove[]): OwnMoves => ({
-  inMap: (map, moves) => movesWritten(queue(), map, moves, path => !!repo.app.vault.getAbstractFileByPath(path)),
+export const ownMoves = (queue: () => readonly QueuedMove[]): OwnMoves => ({
+  inMap: (before, after, moves) => cardsPlaced(queue(), before, after, moves),
   inLists: ([from, to]) => {
     const waiting = queue().filter(({ pair, inLists }) => !inLists && pair[0] === from && pair[1] === to);
     if (waiting.length) waiting[waiting.length - 1].inLists = true;
@@ -51,9 +52,6 @@ export const ownMoves = (repo: Repository, queue: () => readonly QueuedMove[]): 
 /** What {@link rebaseMaps} is given beside the repository. */
 export type MapMoves = Parameters<typeof rebaseMaps> extends [Repository, ...infer Moves] ? Moves : never;
 
-/** One card at one path of one map, as {@link rebaseMaps} reports it. */
-export const placedKey = (mapId: string, nodeId: string, path: string): string => `${mapId}\n${nodeId}\n${path}`;
-
 /**
  * Rebases every readable map through the moves. A map whose save failed is read and rebased once more after the others
  * (its file was not written, so the moves still apply to it); a second failure is returned, after the other maps.
@@ -62,8 +60,8 @@ export async function rebaseMaps(
   repo: Repository,
   pairs: readonly RenamePair[],
   holders: NoteHolders = new Map(),
-  /** Whether the map with this id was already written with the move at `index` in it. */
-  done: (mapId: string, index: number) => boolean = () => false
+  /** The last of the moves that the card at `path` of the map with this id already follows, or -1. */
+  upTo: (mapId: string, path: string, nodeId: string) => number = () => -1
 ): Promise<{ changed: boolean; error?: Error; nodePaths: Set<string>; placed: Set<string>; scope: RebuildScope }> {
   let changed = false;
   const failed: string[] = [];
@@ -73,7 +71,7 @@ export async function rebaseMaps(
   const follow = (map: MapDocument): boolean =>
     rebaseMapNotePaths(
       map,
-      cardRebase(pairs, holders, index => done(map.id, index))
+      cardRebase(pairs, holders, (path, nodeId) => upTo(map.id, path, nodeId))
     );
   // The maps a move touches: rebased, holding a moved note, or with a moved path in their folder; and the moved notes.
   const moved = touchedPaths(pairs);

@@ -8,8 +8,7 @@ import { type BookStructurePanel } from "./book-structure-panel";
 import { type DeletedMap } from "./session/map-file";
 import { type MapDocument } from "../../map-model";
 import { type TFile } from "obsidian";
-import { type NoteHolders, type RenamePair, cardRebase } from "../../core/rename-batch";
-import { placedKey } from "./rebase-maps";
+import { type NoteHolders, type RenamePair, cardRebase, placedKey } from "../../core/rename-batch";
 import { rebaseMapNotePaths } from "../../repository";
 import type VisualAgentMapPlugin from "../../main";
 

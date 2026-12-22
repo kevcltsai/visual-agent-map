@@ -18,23 +18,24 @@ export function rebasePath(pairs: readonly RenamePair[], path: string): string {
 }
 
 /**
- * The rebase function for one immutable event batch, in event order as {@link rebasePath}. A move that is `done` (by its place in
- * `pairs`) was already written where this function is used, so it is not applied a second time: it only carries on a path that an
- * earlier move of the batch, one not written yet, brought there.
+ * The rebase function for one immutable event batch, in event order as {@link rebasePath}; `after` leaves out the moves up to that
+ * place in `pairs`. A move that is `done` was already written where this function is used, so it is not applied a second time: it
+ * only carries on a path that an earlier move of the batch, one not written yet, brought there.
  */
 export function chainRebase(
   pairs: readonly RenamePair[],
   done: (index: number) => boolean = () => false
-): (path: string) => string {
+): (path: string, nodeId?: string, after?: number) => string {
   const leaving = new Map<string, number[]>();
   pairs.forEach(([from], index) => {
     const list = leaving.get(from);
     if (list) list.push(index);
     else leaving.set(from, [index]);
   });
-  return path => {
-    for (let at = -1; ;) {
-      const next = leaving.get(path)?.find(index => index > at && (at >= 0 || !done(index)));
+  return (path, _nodeId, after = -1) => {
+    let moved = false;
+    for (let at = after; ; moved = true) {
+      const next = leaving.get(path)?.find(index => index > at && (moved || !done(index)));
       if (next === undefined) return path;
       path = pairs[next][1];
       at = next;
@@ -45,55 +46,77 @@ export function chainRebase(
 /** Which note is at a path: path to `node-id`. */
 export type NoteHolders = ReadonlyMap<string, string>;
 
+/** The last place in the batch that the card at this path already follows, or -1. */
+export type WrittenUpTo = (path: string, nodeId: string) => number;
+
 /**
- * {@link chainRebase} for cards: a card whose own note is the one now at the path, and is not (also) where the moves lead, stays
- * there. A merge that keeps a source's name parks `Budget.md` and gives the merged note that name.
+ * {@link chainRebase} for cards: a card a step placed itself follows only the moves after that step (`upTo`), and a card whose own
+ * note is the one now at the path, and is not (also) where the moves lead, stays there. A merge that keeps a source's name parks
+ * `Budget.md` and gives the merged note that name.
  */
 export function cardRebase(
   pairs: readonly RenamePair[],
   holders: NoteHolders,
-  done?: (index: number) => boolean
+  upTo: WrittenUpTo = () => -1
 ): (path: string, nodeId?: string) => string {
-  const rebase = chainRebase(pairs, done);
+  const rebase = chainRebase(pairs);
   return (path, nodeId) => {
-    const next = rebase(path);
+    const next = rebase(path, nodeId, nodeId ? upTo(path, nodeId) : -1);
     return nodeId && holders.get(path) === nodeId && holders.get(next) !== nodeId ? path : next;
   };
 }
 
+/** One card at one path of one map. */
+export const placedKey = (mapId: string, nodeId: string, path: string): string => `${mapId}\n${nodeId}\n${path}`;
+
 /** A rename event that waits for its batch, and where its move is already written. */
 export interface QueuedMove {
   pair: RenamePair;
-  /** The maps (by id) a step wrote together with this move. */
-  inMaps?: Set<string>;
+  /** The cards (see {@link placedKey}) that the step of this move placed. */
+  placed?: Set<string>;
   /** Whether the source lists of the notes already follow it. */
   inLists?: boolean;
 }
 
+/** The last place in `queue` whose step placed this card, or -1. */
+export function lastPlaced(queue: readonly QueuedMove[], key: string): number {
+  let at = queue.length - 1;
+  while (at >= 0 && !queue[at].placed?.has(key)) at--;
+  return at;
+}
+
+/** A map as far as its cards' notes go. */
+interface Cards {
+  id: string;
+  nodes: readonly { id: string; path: string }[];
+}
+
 /** Told what VAM wrote of its own moves, so that the batch of their rename events does not write it a second time. */
 export interface OwnMoves {
-  /** A step wrote `map` with its `moves` in it. */
-  inMap(map: { id: string; nodes: readonly { path: string }[] }, moves: readonly RenamePair[]): void;
+  /** A step with these `moves` wrote a map: `before` it, and `after`. */
+  inMap(before: Cards, after: Cards, moves: readonly RenamePair[]): void;
   /** Every source list follows the move. */
   inLists(move: RenamePair): void;
 }
 
 /**
- * A step wrote `map` with its own `moves` in it: replaying them would take a card off its note wherever the step gave a name to
- * another note (a merge, or its undo), and a card's id does not always tell (a note added from Unassigned keeps its old `node-id`).
- * A map that still names a path the moves emptied is not marked.
+ * Marks on the step's own events in `queue` the cards the step added to the map or gave another path. Replaying the events for them
+ * would take a card off its note wherever the step gave a name to another note (a merge, or its undo), and a card's id does not
+ * always tell (a note added from Unassigned keeps its old `node-id`). A card the step left as it was still follows the moves.
  */
-export function movesWritten(
+export function cardsPlaced(
   queue: readonly QueuedMove[],
-  map: { id: string; nodes: readonly { path: string }[] },
-  moves: readonly RenamePair[],
-  exists: (path: string) => boolean
+  before: Cards,
+  after: Cards,
+  moves: readonly RenamePair[]
 ): void {
-  const left = new Set(moves.map(([from]) => from));
-  if (map.nodes.some(node => left.has(node.path) && !exists(node.path))) return;
+  const was = new Map(before.nodes.map(node => [node.id, node.path]));
+  const keys = after.nodes
+    .filter(node => was.get(node.id) !== node.path)
+    .map(node => placedKey(after.id, node.id, node.path));
   for (const item of queue)
     if (moves.some(([from, to]) => from === item.pair[0] && to === item.pair[1]))
-      (item.inMaps ??= new Set()).add(map.id);
+      for (const key of keys) (item.placed ??= new Set()).add(key);
 }
 
 /**

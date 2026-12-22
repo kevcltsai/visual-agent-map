@@ -986,7 +986,7 @@ export function settleNote(input: {
     held
   );
   let settled: Settled = {
-    confirmed: input.settled.confirmed,
+    ...input.settled,
     missing: input.settled.missing.filter(claim => !keep(claim)),
     unsure: [...input.settled.unsure, ...input.settled.missing.filter(keep)]
   };

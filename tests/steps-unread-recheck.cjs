@@ -241,7 +241,8 @@ test('a sentence a read page speaks for is kept, and keeping it is no reason to 
 test('a page sentence that lacks one figure: the sentence stays in the summary too, named open', () => {
   const said = '2025 年巴西出口 45 萬噸咖啡豆。';
   const quote = '巴西全年共出口 45 萬噸咖啡豆到世界各地。';
-  const out = pass({ summary: `${said}開店前先看地點與人事。`, detail: `${LONG}${said}\n`, pages, doubted: [said], found: { facts: [{ fact: said, value: '', url: NEW, quote }], notFound: [] }, more: { [NEW]: quote } });
+  const out = pass({ summary: `${said}開店前先看地點與人事。租金以外還有原料與設備。`, detail: `${LONG}${said}\n`, pages, preview: `${said}開店前先看地點與人事。租金以外還有原料與設備。`, doubted: [said], found: { facts: [{ fact: said, value: '', url: NEW, quote }], notFound: [] }, more: { [NEW]: quote } });
   assert.ok(out.summary.includes(said), JSON.stringify(out.settled));
+  assert.ok(out.preview.includes(said));
   assert.ok(out.open.includes(said));
 });

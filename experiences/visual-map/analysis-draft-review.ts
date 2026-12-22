@@ -129,7 +129,7 @@ export class AnalysisDraftReview {
     }
   }
 
-  mount(parent: HTMLElement, bar: HTMLElement, anchor: HTMLElement): void {
+  mount(parent: HTMLElement, bar: HTMLElement): void {
     this.root = parent.createDiv({
       cls: "vam-analysis-review",
       attr: { role: "group", "aria-label": t("ui.analysis_review_heading") }
@@ -160,18 +160,17 @@ export class AnalysisDraftReview {
     this.root.createDiv({ cls: "vam-hint", text: t("ui.analysis_review_keys_hint") });
     this.issuesEl = this.root.createDiv({ cls: "vam-analysis-issues", attr: { role: "status" } });
     this.banner = this.root.createDiv({ cls: "vam-analysis-banner", attr: { role: "alert" } });
-    // One button row for the whole window: these go into the window's bar, in front of Cancel.
+    // One button row for the whole window: these go into the window's bar, after Cancel, the main button last.
     const barButton = (text: string, cls?: string): HTMLButtonElement => {
       const button = bar.createEl("button", { text, ...(cls ? { cls } : {}), attr: { type: "button" } });
-      bar.insertBefore(button, anchor);
       this.barButtons.push(button);
       return button;
     };
     this.rebuildLabel = t("ui.analysis_review_rebuild");
     this.rebuildButton = barButton(this.rebuildLabel);
-    this.createButton = barButton(t("ui.analysis_review_create"), "mod-cta");
     this.retryButton = barButton(t("ui.analysis_review_retry"));
     this.openButton = barButton(t("ui.analysis_review_open"));
+    this.createButton = barButton(t("ui.analysis_review_create"), "mod-cta");
 
     this.mapTitle.addEventListener("input", () =>
       this.edit(draft => editMapTitle(draft, this.mapTitle.value), { rows: false, typing: "map-title" })

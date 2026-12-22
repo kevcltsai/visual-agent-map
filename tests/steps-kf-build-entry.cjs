@@ -142,12 +142,12 @@ test('double press of Generate starts one run', async () => {
   assert.equal(started, 1);
 });
 
-test('KF23: keyboard order is mode choice, scope, change scope, picker, goal, framework, Generate, Stop, Cancel; every field has an aria-label', () => {
+test('KF23: keyboard order is mode choice, scope, change scope, picker, goal, framework, Cancel, Stop, Generate; every field has an aria-label', () => {
   const m = open();
   const order = dom.findAll(m.modal.modalEl, i => ['button', 'select', 'textarea'].includes(i.tag)).map(i => i.attrs['aria-label'] ?? i.text);
   assert.deepEqual(order, [
     t('ui.analysis_build_mode_material'), t('ui.analysis_build_mode_goal'), t('ui.analysis_build_change_scope'), t('ui.analysis_build_scope_select'), t('ui.analysis_build_goal_label'),
-    t('ui.analysis_build_framework_label'), t('ui.analysis_build_generate'), t('ui.analysis_build_stop'), t('ui.cancel')
+    t('ui.analysis_build_framework_label'), t('ui.cancel'), t('ui.analysis_build_stop'), t('ui.analysis_build_generate')
   ]);
   assert.equal(dom.focusedNow(), goalBox(m), 'opens on the goal');
   const status = dom.find(m.modal.modalEl, i => i.hasClass('vam-next-status'));

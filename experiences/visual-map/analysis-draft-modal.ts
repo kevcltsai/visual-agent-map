@@ -214,16 +214,17 @@ export class AnalysisDraftModal extends Modal {
     });
 
     const actions = (this.actionBar = modalActions(this));
+    // Cancel first, the main button last, as in the other windows.
+    const cancel = actions.createEl("button", { text: t("ui.cancel"), attr: { type: "button" } });
+    this.cancelButton = cancel;
+    this.cancelLabel = t("ui.cancel");
+    this.stopButton = actions.createEl("button", { text: t("ui.analysis_build_stop"), attr: { type: "button" } });
+    this.stopButton.hidden = true;
     this.generateButton = actions.createEl("button", {
       text: t("ui.analysis_build_generate"),
       cls: "mod-cta",
       attr: { type: "button" }
     });
-    this.stopButton = actions.createEl("button", { text: t("ui.analysis_build_stop"), attr: { type: "button" } });
-    this.stopButton.hidden = true;
-    const cancel = actions.createEl("button", { text: t("ui.cancel"), attr: { type: "button" } });
-    this.cancelButton = cancel;
-    this.cancelLabel = t("ui.cancel");
     this.status = actionStatus(actions);
     this.generateButton.addEventListener("click", () => void this.generate());
     this.stopButton.addEventListener("click", () => this.stop());
@@ -433,7 +434,7 @@ export class AnalysisDraftModal extends Modal {
     this.review = review;
     this.page = 2;
     this.syncPage();
-    review.mount(this.contentEl, this.actionBar, this.cancelButton);
+    review.mount(this.contentEl, this.actionBar);
   }
 
   private hold(on: boolean): void {

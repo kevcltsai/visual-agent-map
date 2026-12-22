@@ -4,7 +4,6 @@ import type { ReasoningLevel, ResearchDepth, ResearchMode } from "../../ai/types
 import type { AiModeOptions } from "./ai-mode";
 import { styleChoiceField, type FieldLinks } from "./research-fields";
 import { modalActions } from "../../ui/modals/action-bar";
-import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
 
 export interface MultiResearchRequest {
   /**
@@ -64,7 +63,7 @@ export class MultiResearchModal extends Modal {
   onOpen(): void {
     this.titleEl.setText(t("ui.multi_research_title"));
     this.contentEl.createEl("p", {
-      text: t("ui.multi_research_intro", this.names.length, MAX_BATCH_CONCURRENCY, this.maxCalls),
+      text: t("ui.multi_research_intro", this.names.length, this.maxCalls),
       cls: "vam-modal-intro"
     });
     if (this.replaces) this.contentEl.createEl("p", { text: t("ui.multi_research_replaces"), cls: "vam-modal-intro" });

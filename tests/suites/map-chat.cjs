@@ -297,7 +297,7 @@ test('AI-02 plus: the key is in the composer, labelled, collapsed; a press opens
   assert.equal(plusBtn(f).attrs['aria-label'], 'Add references or ways to explore'); assert.equal(plusBtn(f).attrs['aria-expanded'], 'false'); assert.equal(plusMenu(f).hidden, true);
   plusBtn(f).click();
   assert.equal(plusBtn(f).attrs['aria-expanded'], 'true'); assert.equal(plusMenu(f).hidden, false);
-  eq(plusItems(f).map(i => i.children[0].text), ['Add current note', 'Add the whole map', 'Free exploration', 'Break it down systematically', 'Cause and effect', 'Compare viewpoints', 'Future scenarios']);
+  eq(plusItems(f).map(i => i.children[0].text), ['Add current note', 'Free exploration', 'Break it down systematically', 'Cause and effect', 'Compare viewpoints', 'Future scenarios']);
   assert.equal(f.page.doc.activeElement, plusItems(f)[0], 'the first item takes the focus');
   assert.equal(f.calls.send, 0); eq(f.panel.attachments(), []);
   plusBtn(f).click(); assert.equal(plusMenu(f).hidden, true); assert.equal(plusBtn(f).attrs['aria-expanded'], 'false'); assert.equal(f.page.doc.activeElement, plusBtn(f), 'a second press closes it and keeps the focus on the key');
@@ -316,12 +316,6 @@ test('AI-02 plus: "current note" follows the real visible note: unavailable when
   item.click();
   assert.equal(f.panel.currentNote(), 'Notes/A.md'); assert.equal(plusMenu(f).hidden, true); assert.equal(f.page.doc.activeElement, plusBtn(f));
   eq(f.panel.attachments(), [], 'the visible note is the note chip, not a second attachment'); assert.equal(f.calls.send, 0);
-});
-
-test('AI-02 plus: "whole map" says the map is already read and adds nothing, no chip, no permission change', () => {
-  const f = panelFixture(); f.panel.setOpen(true); plusBtn(f).click();
-  const item = plusItem(f, 'Add the whole map'); assert.equal(item.attrs['aria-disabled'], 'true'); assert.match(item.children[1].text, /Already read with every message/);
-  item.click(); assert.equal(plusMenu(f).hidden, false); eq(f.panel.attachments(), []); assert.equal(f.panel.chipsEl.hidden, true);
 });
 
 test('AI-02 plus: a suggestion appends localized text at a paragraph boundary, keeps the draft, focuses the field and never sends', () => {

@@ -381,7 +381,7 @@ test('34: the new CSS stays out of the share viewer: every rule starts with .vam
   // The topic chat window's own block is appended after these and is not part of this check.
   const rules = block.split('\n').filter(l => l.trim() && !l.startsWith('/*'));
   assert.ok(rules.length >= 5);
-  for (const rule of rules) assert.ok(rule.startsWith('.vam-view '), rule);
+  for (const rule of rules) assert.match(rule, /^\.vam-view(?:\[data-presenting\])? /, rule);
 });
 
 test('map search: detached field cannot change the current query or close the new bar', async () => {

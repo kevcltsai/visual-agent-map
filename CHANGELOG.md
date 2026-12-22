@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- A picture book now starts from one short screen: pick the kind of book, see the time and tokens beside Start, and go. Reader, reading time, language and the other whole-book settings are under "More settings" with ready values. The four models are set on the settings page only, and the AI suggestions for those fields are asked for only when you open them.
+- The settings page is shorter: the time and usage limits have their own page, and rows with nothing to set are gone.
+- A presentation shows only the map. The header keeps one row in a narrower window, and the canvas buttons and hint no longer overlap.
 - The card no longer has two ways into AI: the "AI explore" button is gone from the card toolbar and the right-click menu, so AI starts in the one chat window (Ask AI), which already takes the selected card as its reference. The right-click menu keeps Quick research and Rewrite summary with AI. The palette command is now "Ask AI about the selected card": it opens the chat window with the keyboard in its message field, and a hotkey you bound to it keeps working.
 - Fixed: a picture book's start card no longer shows an expected cost in US dollars. VAM runs on your own subscription, so no money is spent directly; the card shows the cards, the time and the tokens only.
 - Fixed: the view-only notice for a Finder-copied map no longer flashes over another map when the window opens a default map first; it shows only if that copy is still the map on screen after a moment.

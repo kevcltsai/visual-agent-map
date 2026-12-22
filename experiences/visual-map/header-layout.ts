@@ -12,7 +12,7 @@ import { type MapSession } from "./session/map-session";
 import { type TreeProofControl } from "./tree-proof-control";
 
 /** Under this pane width the header keeps only the title, undo and ⋯ (the rest moves into ⋯). */
-const HEADER_NARROW_WIDTH = 480;
+const HEADER_NARROW_WIDTH = 560;
 
 /** One entry a narrow header moves into ⋯ (see narrowHeaderItems). */
 export interface MapActionItem {

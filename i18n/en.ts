@@ -293,8 +293,7 @@ export const en = {
   "ui.outline_import_selected_missing": "The selected card is no longer on the map.",
   "ui.multi_research": "Research",
   "ui.multi_research_title": "Research selected cards",
-  "ui.multi_research_intro":
-    "Research {0} selected cards in the background, up to {1} at a time. This uses AI quota: at most {2} AI calls (automatic resends after a failure and condensing very long reference documents are extra).",
+  "ui.multi_research_intro": "Researches the {0} selected cards in the background, normally within {1} AI calls.",
   "ui.multi_research_replaces": "Text already in a card is replaced as a whole; the old version is backed up first.",
   "ui.multi_research_topics": "Cards to research",
   "ui.multi_research_progress": "In progress: {0} of {1} done",
@@ -1459,8 +1458,6 @@ export const en = {
   "ui.map_chat_plus_note": "Add current note",
   "ui.map_chat_plus_note_none": "No note is visible right now",
   "ui.map_chat_plus_note_added_0": "Already added: {0}",
-  "ui.map_chat_plus_map": "Add the whole map",
-  "ui.map_chat_plus_map_read": "Already read with every message; nothing is added twice",
   "ui.map_chat_plus_explore": "Ways to explore · fills an editable instruction",
   "ui.map_chat_plus_this_map": "this map",
   "ui.map_chat_settings_label": "Execution settings",
@@ -3558,16 +3555,9 @@ export const en = {
   "ui.book_start_language": "Book language",
   "ui.book_start_language_hint":
     "The whole book is written in this language: chapters, preface, summaries and captions. Pre-filled from your mind map and its titles; change it if you want another.",
-  "ui.book_start_tip_plan":
-    "Reads the whole map and decides the book's structure, what each chapter covers and how chapters connect. It needs deep thinking: the strongest model is best.",
-  "ui.book_start_tip_write":
-    "Writes each chapter's text from the plan; it decides how well the book reads. A strong model is best.",
-  "ui.book_start_tip_images":
-    "Thinks up picture search words for each chapter and judges whether the pictures found fit. A simple job: a fast, cheap model is enough.",
-  "ui.book_start_tip_proof":
-    "Checks each chapter's facts, sources and consistency. A model different from the author's catches more mistakes.",
-  "ui.book_start_proof_same_as_author": "Best a different model from the author",
   "ui.book_start_more": "More settings (ready-made choices are already set)",
+  "ui.book_start_models_where": "The models of the four steps are set on the settings page.",
+  "ui.book_start_models_open": "Open settings",
   "ui.book_phase_plan_review": "Whole-book plan ready, check the direction",
   "ui.book_struct_label": "Editor's structure changes",
   "ui.book_struct_head_0": "{0} structure changes ·",
@@ -3727,7 +3717,6 @@ export const en = {
   "ui.book_step_plan": "Planning",
   "ui.book_step_write": "Writing",
   "ui.book_step_proof": "Proofreading",
-  "ui.book_step_ai_proof": "AI proofread (different from the author)",
   "ui.book_reason_missing": "the card or top-level card was not found",
   "ui.book_reason_card_removed": "the card was removed from the map",
   "ui.book_reason_backup_failed": "the backup failed, so the original was not rewritten",
@@ -3892,7 +3881,6 @@ export const en = {
   "ui.book_progress_line_fix_preface_0_1": "Fixing the preface · {0}/{1} cards done",
   "ui.book_progress_line_fix_card_0_1_2": "Fixing chapter {0} · {1}/{2} cards done",
   "ui.book_progress_line_fix_section_0_1_2": "Fixing “{0}” · {1}/{2} cards done",
-  "ui.book_progress_step_images": "Pictures",
   "ui.book_panel_rerun_card": "Rewrite this part",
   "ui.book_panel_rerun_card_0": "Rerun this book card: {0} (plan → write → check)",
   "ui.book_seam_label": "Check seam",

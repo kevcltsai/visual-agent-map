@@ -1,4 +1,4 @@
-import { App, Modal, displayTooltip, setTooltip } from "obsidian";
+import { App, Modal } from "obsidian";
 import { OUTPUT_LANGUAGE_CHOICES, SUPPORTED_LANGUAGES, t, type ContentLanguage, type TranslationKey } from "../../i18n";
 import { modalActions } from "../../ui/modals/action-bar";
 import {
@@ -46,15 +46,15 @@ import {
   bookKindProfile,
   type BookKind
 } from "../../core/book-pipeline/book-kind";
-import { syncModelSelect } from "../../core/model-discovery";
 import { BOOK_POOL } from "./book-pipeline-run";
 import { KIND_PREVIEW_IMAGES } from "./book-kind-previews";
 import { TOKENS_PER_WAN, bookTokensNumber } from "./book-tokens-text";
 
 /**
- * The card shown when "Picture book" is pressed: what will happen, about how long and how many AI calls; the model of each step (four
- * dropdowns) and the six whole-book settings (a grey italic suggestion shows in an empty field as a hint only: a field left empty stays
- * empty and the global plan decides it). The only decisions are Start and Cancel.
+ * The card shown when "Picture book" is pressed: the kind of book, what will happen, and about how long and how many tokens beside
+ * Start. Everything else has a ready value and folds into "More settings" (owner 2026-12-22): reader, reading time, language, the other
+ * whole-book settings (a grey italic suggestion shows in an empty field as a hint only: a field left empty stays empty and the global plan
+ * decides it), source check and token limit. The four models are set on the settings page only.
  */
 
 /** How long the start card waits for its grey suggestions before it stays blank. */
@@ -215,6 +215,7 @@ export function renderReadingChoice(
       option.toggleClass("is-on", radio.checked);
     }
     input.disabled = preset;
+    custom.hidden = preset;
     if (!preset) input.value = String(minutes);
   };
   for (const choice of choices) {
@@ -378,34 +379,18 @@ export interface BookStartModels {
   images: string;
   proof: string;
 }
-/** The settings key of each step's model (the settings page uses the same keys). */
-export type BookModelKey = "bookPlanModel" | "bookWriteModel" | "bookImageModel" | "bookProofModel";
-const MODEL_ROWS: { key: BookModelKey; step: keyof BookStartModels; label: TranslationKey; tip: TranslationKey }[] = [
-  { key: "bookPlanModel", step: "plan", label: "ui.book_step_plan", tip: "ui.book_start_tip_plan" },
-  { key: "bookWriteModel", step: "write", label: "ui.book_step_write", tip: "ui.book_start_tip_write" },
-  { key: "bookImageModel", step: "images", label: "ui.book_progress_step_images", tip: "ui.book_start_tip_images" },
-  { key: "bookProofModel", step: "proof", label: "ui.book_step_ai_proof", tip: "ui.book_start_tip_proof" }
-];
-export interface BookModelChoiceInput {
-  /** The model id each step uses now. */
-  models: BookStartModels;
-  /** The same list and labels as the AI model dropdown. */
-  options: () => string[];
-  label: (model: string) => string;
-  /** The owner picked a model for a step: save it (the settings page keeps the same values). */
-  onChange: (key: BookModelKey, model: string) => void;
-}
-
 export interface BookStartInput {
   cards: number;
   /** How many of the cards the trial covers (`bookStructure().trialOf()`). */
   trialCards: number;
   /** The preface + chapters + sections (`bookStructure()`); no longer shown: the cost line names the card count only. */
   structure?: { chapters: number; sections: number };
-  /** The model ids the four steps use (from the settings). */
+  /** The model ids the four steps use (from the settings page): the estimate counts with them. */
   models: BookStartModels;
-  /** Lists and labels for the four dropdowns, and where a pick is saved. */
-  modelChoice: Omit<BookModelChoiceInput, "models">;
+  /** Opens the settings page, where the four models are set. */
+  openSettings?: () => void;
+  /** Called once, when "More settings" is first open: the grey suggestions are asked for only then. */
+  onMoreOpen?: () => void;
   /** The root topic's current whole-book settings, shown in the fields. */
   settings: BookSettings;
   /** The book's source check as stored (absent = summary). */
@@ -426,12 +411,11 @@ export interface BookStartInput {
   deletedChapterTitles?: readonly string[];
   /** Titles of the chapters still on the map (a mention of one is not a mention of a deleted chapter inside it). */
   chapterTitles?: readonly string[];
-  /** Called once, after the card closed, with what the owner changed (possibly nothing), and the four models picked in the card (saved only now, never by a Cancel). */
+  /** Called once, after the card closed, with what the owner changed (possibly nothing). */
   /** `minutes`: the reading time chosen in the card (10-600); the caller saves it on the root before the run starts. */
   /** `tokenLimit`: the tokens the owner left in the field (typed in 10-thousands, held to 1 million..500 million), undefined when it is empty (automatic). */
   onStart: (
     patch: BookSettingsPatch,
-    models: BookStartModels,
     sourceCheck: BookSourceCheck,
     tokenLimit: number | undefined,
     minutes: number,
@@ -610,49 +594,6 @@ export function renderBookSettingsFields(
   };
 }
 
-/** The four model dropdowns (plan, author, pictures, proofread). Shared with the trial-confirmation screen. */
-export function renderBookModelChoice(parent: HTMLElement, input: BookModelChoiceInput): void {
-  let warning: HTMLElement | null = null;
-  // The AI proofread works best with a model other than the author's: a reminder (never a block) while they are the same.
-  const refreshWarning = (): void => {
-    warning?.setText(input.models.proof === input.models.write ? t("ui.book_start_proof_same_as_author") : "");
-  };
-  for (const row of MODEL_ROWS) {
-    const id = `vam-book-start-model-${row.step}`;
-    const name = t(row.label);
-    // The label and an ⓘ that says what the step does (hover, or keyboard focus).
-    const head = parent.createDiv({ cls: "vam-book-start-model-label" });
-    head.createEl("label", { text: name, attr: { for: id } });
-    const tip = t(row.tip);
-    const info = head.createSpan({
-      cls: "vam-book-start-info",
-      text: "ⓘ",
-      attr: { tabindex: "0", role: "img", "aria-label": tip }
-    });
-    setTooltip(info, tip);
-    info.addEventListener("focus", () => displayTooltip(info, tip));
-    const select = parent.createEl("select", {
-      cls: "dropdown vam-book-start-model",
-      attr: { id, "aria-label": name }
-    });
-    const selected = input.models[row.step];
-    select.add(new Option(selected, selected));
-    select.value = selected;
-    syncModelSelect(select, input.options(), input.label, t("ui.current_model_is_unavailable"));
-    select.addEventListener("change", () => {
-      if (!select.value) return;
-      input.models[row.step] = select.value;
-      refreshWarning();
-      input.onChange(row.key, select.value);
-    });
-    if (row.step === "proof") {
-      warning = parent.createSpan({ cls: "vam-book-start-model-warning" });
-      warning.setAttr("role", "status");
-    }
-  }
-  refreshWarning();
-}
-
 export class BookStartModal extends Modal {
   private started = false;
   private opened = false;
@@ -660,6 +601,7 @@ export class BookStartModal extends Modal {
   private fields: BookSettingsFields | null = null;
   private suggested: BookSettings = {};
   private suggestingEl: HTMLElement | null = null;
+  private moreOpened = false;
   private settingsEl: HTMLElement | null = null;
   private estimateEl: HTMLElement | null = null;
   /** The source check the card shows now. */
@@ -711,20 +653,33 @@ export class BookStartModal extends Modal {
     );
     this.kind = bookKindOf(this.input.kind);
     this.language = this.input.language;
-    // The kind of book comes first, then reader and reading time (they decide the book).
+    // The first screen asks for the kind of book only; everything with a ready value is under "More settings".
     const top = contentEl.createDiv({ cls: "vam-book-start-top" });
     renderKindChoice(top, this.kind, kind => {
       this.kind = kind;
       this.refreshReading();
     });
-    // Reader and time already answered in the map chat: one summary line; "Change" opens the two fields.
     const prefill = this.input.prefill;
     const asked = prefill ? top.createDiv({ cls: "vam-book-start-asked" }) : null;
-    const askedFields = top.createDiv({ cls: "vam-book-start-asked-fields" });
-    const readerBox = askedFields.createDiv({ cls: "vam-book-start-reader" });
-    this.renderReading(askedFields);
+    contentEl.createEl("p", { cls: "vam-modal-intro", text: t("ui.book_start_intro") });
+    this.sourceCheck = this.input.sourceCheck === "open" ? "open" : "summary";
+    // Open from the start only when the book already holds a value of the owner's, so nothing they set is applied unseen.
+    const more = contentEl.createEl("details", { cls: "vam-book-start-more" });
+    more.addEventListener("toggle", () => {
+      if (!more.open || this.moreOpened) return;
+      this.moreOpened = true;
+      this.input.onMoreOpen?.();
+    });
+    more.open =
+      this.sourceCheck === "open" ||
+      this.input.tokenLimit !== undefined ||
+      (this.input.readingMinutes ?? DEFAULT_READING_MINUTES) !== DEFAULT_READING_MINUTES ||
+      BOOK_SETTING_FIELDS.some(field => !!this.input.settings[field]?.trim());
+    more.createEl("summary", { cls: "vam-book-start-more-summary", text: t("ui.book_start_more") });
+    const readerBox = more.createDiv({ cls: "vam-book-start-reader" });
+    this.renderReading(more);
+    // Reader and time already answered in the map chat: one summary line; "Change" opens the two fields.
     if (asked && prefill) {
-      askedFields.hidden = true;
       asked.createSpan({
         cls: "vam-book-start-asked-text",
         text: t(
@@ -739,28 +694,12 @@ export class BookStartModal extends Modal {
       });
       change.addEventListener("click", () => {
         asked.remove();
-        askedFields.hidden = false;
+        more.open = true;
         this.fields?.areas.get("reader")?.focus();
       });
     }
-    contentEl.createEl("p", { cls: "vam-modal-intro", text: t("ui.book_start_intro") });
-    this.renderLanguage(contentEl);
-    const choice = contentEl.createDiv({ cls: "vam-book-start-model-choice" });
-    renderBookModelChoice(choice, {
-      ...this.input.modelChoice,
-      models: this.input.models,
-      // A pick only changes this card's copy; it is saved when Start is pressed.
-      onChange: () => this.refreshEstimate()
-    });
-    this.sourceCheck = this.input.sourceCheck === "open" ? "open" : "summary";
-    // The source check and the call limit have ready defaults: they fold into "More settings", open only when the owner already changed one.
-    // The whole-book settings below stay open (owner 2026-12-09).
-    const more = contentEl.createEl("details", { cls: "vam-book-start-more" });
-    more.open = this.sourceCheck === "open" || this.input.tokenLimit !== undefined;
-    more.createEl("summary", { cls: "vam-book-start-more-summary", text: t("ui.book_start_more") });
-    this.renderSourceCheck(more);
-    this.renderTokenLimit(more);
-    const settings = contentEl.createDiv({ cls: "vam-book-start-settings" });
+    this.renderLanguage(more);
+    const settings = more.createDiv({ cls: "vam-book-start-settings" });
     settings.setAttr("role", "group");
     settings.setAttr("aria-label", t("ui.book_start_settings"));
     settings.createEl("strong", { text: t("ui.book_start_settings") });
@@ -780,6 +719,14 @@ export class BookStartModal extends Modal {
       field => (field === "reader" ? readerBox : settings)
     );
     this.fields.areas.get("length")?.addEventListener("input", () => this.refreshReading());
+    this.renderSourceCheck(more);
+    this.renderTokenLimit(more);
+    const models = more.createEl("p", { cls: "vam-book-start-models-where" });
+    models.createSpan({ text: t("ui.book_start_models_where") });
+    if (this.input.openSettings) {
+      const open = models.createEl("button", { text: t("ui.book_start_models_open"), attr: { type: "button" } });
+      open.addEventListener("click", () => this.input.openSettings?.());
+    }
     // Time and tokens sit in the fixed action bar, beside Start: they are on screen before the first scroll.
     const actions = modalActions(this);
     actions.addClass("vam-book-start-actions");
@@ -926,7 +873,7 @@ export class BookStartModal extends Modal {
     const value = Number(text);
     return Number.isFinite(value) ? clampBookTokenLimit(value * TOKENS_PER_WAN) : undefined;
   }
-  /** The estimate follows the models in the dropdowns. */
+  /** Time and tokens for the reading time, the kind and the models as they are now. */
   private refreshEstimate(): void {
     const length = { minutes: this.minutes, unit: this.unit() };
     const estimate = bookStartEstimate(
@@ -959,14 +906,6 @@ export class BookStartModal extends Modal {
     // An empty field stays empty: the global plan decides it (the grey suggestion was only a hint).
     const patch = bookSettingsPatch(this.input.settings, typed);
     this.close();
-    this.input.onStart(
-      patch,
-      { ...this.input.models },
-      this.sourceCheck,
-      this.currentTokenLimit(),
-      this.minutes,
-      this.kind,
-      this.language
-    );
+    this.input.onStart(patch, this.sourceCheck, this.currentTokenLimit(), this.minutes, this.kind, this.language);
   }
 }

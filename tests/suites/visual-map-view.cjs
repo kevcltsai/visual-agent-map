@@ -4936,7 +4936,7 @@ integrationTest('B17 reader toggle: folds and unfolds the Obsidian right sidebar
   assert.equal(b17Header({ popout: true }).reader(), undefined, 'a popout window has no reader toggle');
   const zh = fs.readFileSync(path.join(root, 'i18n/zh-TW.ts'), 'utf8'); assert.match(zh, /"ui\.reader_toggle": "閱讀器"/);
 });
-integrationTest('B17 narrow header: under 480px the pane gets is-header-narrow and ⋯ lists the hidden header tools first; wide ⋯ is unchanged', () => {
+integrationTest('B17 narrow header: under 560px the pane gets is-header-narrow and ⋯ lists the hidden header tools first; wide ⋯ is unchanged', () => {
   const menus = [];
   const fx = b17Header();
   fx.view.uiParts.newMenu = () => { const menu = { items: [], separators: [], addItem(cb) { const item = { setTitle(v) { this.title = v; return this; }, setIcon(v) { this.icon = v; return this; }, setWarning() { return this; }, setChecked(v) { this.checked = v; return this; }, setDisabled(v) { this.disabled = v; return this; }, onClick(fn) { this.click = fn; return this; } }; cb(item); menu.items.push(item); return menu; }, addSeparator() { menu.separators.push(menu.items.length); return menu; }, showAtPosition() { return menu; }, showAtMouseEvent() { return menu; } }; menus.push(menu); return menu; };
@@ -4961,7 +4961,7 @@ integrationTest('B17 narrow header: under 480px the pane gets is-header-narrow a
   let searched = 0; fx.view.mapFind.openMapSearch = () => searched++; tool('Search this map').click(); assert.equal(searched, 1);
   tool('Data sources').click(); assert.equal(fx.view.mapSourcesControl.mapSourcesOpen, true, 'the sources entry opens the panel');
   width = 0; fx.view.onResize(); assert.equal(fx.header.hasClass('is-header-narrow'), true, 'a hidden pane (width 0) keeps its state');
-  width = 520; fx.view.onResize(); assert.equal(fx.header.hasClass('is-header-narrow'), false);
+  width = 600; fx.view.onResize(); assert.equal(fx.header.hasClass('is-header-narrow'), false);
 });
 test('screen defects: the integration bar has its own bar look, and an overview title stays under the Stop button', () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');

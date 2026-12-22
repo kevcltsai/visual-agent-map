@@ -654,16 +654,21 @@ test('bar: a saved done of the same run is final even when the runner record sti
 });
 
 // ---- T3: the start card and the plain-words progress ----
-const openCard = async h => { await h.view.startBookPipelineFromUi(); return h.view.bookStart.bookStartModal; };
+// Everything but the kind sits under "More settings" (owner 2026-12-22): opened here, as the owner would, unless a test asks for the first screen.
+const openCard = async (h, folded = false) => {
+  await h.view.startBookPipelineFromUi();
+  const modal = h.view.bookStart.bookStartModal, more = modal?.isOpen && !folded ? dom.find(modal.modalEl, i => i.tag === 'details') : null;
+  if (more) { more.open = true; more.fire('toggle'); }
+  return modal;
+};
 const cardButton = (modal, text) => dom.findAll(modal.modalEl, i => i.tag === 'button').find(b => b.text === text);
 const rootPath = h => h.view.map.nodes.find(n => n.id === h.ids.root).path;
 
 /** Shown on screen as far as a stand-in DOM can tell: no ancestor is hidden or a closed <details>. The real computed style is checked live. */
 const shown = el => { for (let n = el; n; n = n.parent) if (n.hidden || (n.tag === 'details' && !n.open)) return false; return true; };
-const modelSelects = modal => dom.findAll(modal.modalEl, i => i.tag === 'select' && i.cls.includes('vam-book-start-model'));
 const field = (modal, label) => dom.findAll(modal.modalEl, i => i.tag === 'textarea').find(f => f.attrs['aria-label'] === label);
 
-test('start card: opens with the estimate (every step counted, about minutes), the whole-book settings open, the four model dropdowns always shown (no summary, no change link); nothing starts yet', async () => {
+test('start card: opens with the estimate (every step counted, about minutes), the settings under "More settings", no model list; nothing starts yet', async () => {
   const h = await harness({ book: false });
   const modal = await openCard(h);
   assert.ok(modal.isOpen);
@@ -672,25 +677,17 @@ test('start card: opens with the estimate (every step counted, about minutes), t
   assert.ok(all.includes('3 張卡 · 約 12 分鐘 · 約 195 萬 token（估計值，不是上限）'), all.join('|'));
   assert.ok(all.includes('AI 會企劃、寫作、找圖、校對每一章；企劃好後停下來讓你看方向。'), 'one intro sentence holds the old promise lines');
   assert.ok(!all.some(x => /只會停一次|重跑那一章|前言 \+/.test(x)), 'no promise lines, no breakdown (the call-limit hint now says the book stops and asks when the limit is used up)');
-  assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'details').length, 1, 'one fold for the source check and call limit; the settings are always open');
+  assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'details').length, 1, 'one fold for everything with a ready value');
   const areas = dom.findAll(modal.modalEl, i => i.tag === 'textarea');
   assert.equal(areas.length, 6);
   for (const area of areas) assert.ok(shown(area), 'each field is on screen');
-  const s = h.plugin.settings;
-  assert.ok(!all.some(x => x.startsWith('模型：')), 'no summary line');
-  const selects = modelSelects(modal);
-  assert.equal(selects.length, 4);
-  for (const select of selects) assert.ok(shown(select), 'the four dropdowns are always shown');
-  assert.equal(dom.find(modal.modalEl, i => i.cls.includes('vam-book-start-models-change')), undefined, 'no change link');
-  assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'select' && !i.cls.includes('vam-book-start-model')).map(i => i.attrs.id), ['vam-book-start-language'], 'the other list is the book language');
-  assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'button').map(b => b.text), ['取消', '開始']);
-  // DOM order: intro, models, settings, then the estimate in the action bar.
+  assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'select').map(i => i.attrs.id), ['vam-book-start-language'], 'the only list is the book language');
+  assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'button').map(b => b.text), ['打開設定頁', '取消', '開始']);
+  // DOM order: kind, intro, "More settings", then the estimate in the action bar.
   const order = dom.findAll(modal.modalEl, () => true);
-  const at = pred => order.findIndex(pred);
-  const iIntro = at(i => i.cls.includes('vam-modal-intro')), iEst = at(i => i.cls.includes('vam-book-start-estimate'));
-  const iModels = at(i => i.cls.includes('vam-book-start-model-choice')), iSettings = at(i => i.cls.includes('vam-book-start-settings'));
-  assert.ok(iIntro >= 0 && iIntro < iModels && iModels < iSettings && iSettings < iEst, [iIntro, iModels, iSettings, iEst].join(','));
-  void s;
+  const at = cls => order.findIndex(i => i.cls.split(' ').includes(cls));
+  const places = ['vam-book-kind', 'vam-modal-intro', 'vam-book-start-more', 'vam-book-start-settings', 'vam-book-start-estimate'].map(at);
+  assert.ok(places[0] >= 0 && places.every((n, i) => !i || places[i - 1] < n), places.join(','));
   assert.equal(dom.focusedNow().text, '取消', 'the keyboard starts on Cancel, so a stray Enter never starts the run');
   cardButton(modal, '取消').click();
   assert.equal(modal.isOpen, false);
@@ -714,49 +711,17 @@ test('start card: the book language shows the content language by default (not t
   assert.deepEqual(again.languages, ['en']);
 });
 
-test('start card: the four dropdowns (plan, author, pictures, proofread) carry the AI model list; a pick is saved on Start only and the estimate follows it', async () => {
+test('start card: the first screen makes no AI call; the suggestions are asked for once, when "More settings" is opened', async () => {
   const h = await harness({ book: false });
-  const modal = await openCard(h);
-  const selects = modelSelects(modal);
-  for (const select of selects) assert.ok(shown(select));
-  assert.deepEqual(selects.map(x => x.attrs['aria-label']), ['企劃', '寫作', '找圖', 'AI 校對（和作者不同）']);
-  assert.deepEqual(selects[1].children.map(o => o.optionValue), ['claude:sonnet', 'claude:opus', 'claude:haiku']);
-  assert.equal(selects[1].value, h.plugin.settings.bookWriteModel);
-  const before = texts(modal.modalEl).find(x => x.startsWith('3 張卡 · '));
-  selects[1].value = 'claude:sonnet'; selects[1].change();
-  assert.notEqual(h.plugin.settings.bookWriteModel, 'claude:sonnet', 'a pick is not saved while the card is open');
-  assert.equal(h.ctl.saves.length, 0);
-  const after = texts(modal.modalEl).find(x => x.startsWith('3 張卡 · '));
-  assert.notEqual(before, after, 'the estimate follows the model');
-  cardButton(modal, '開始').click(); await dom.tick();
-  assert.equal(h.plugin.settings.bookWriteModel, 'claude:sonnet', 'Start saves the pick');
-  assert.equal(h.ctl.saves.length, 1);
-});
-
-test('start card: the AI proofread dropdown reminds "best different from the author" only while it equals the author', async () => {
-  const h = await harness({ book: false });
-  const modal = await openCard(h);
-  const selects = modelSelects(modal);
-  const warn = () => dom.find(modal.modalEl, i => i.cls.includes('vam-book-start-model-warning')).text;
-  selects[1].value = 'claude:sonnet'; selects[1].change();
-  selects[3].value = 'claude:opus'; selects[3].change();
-  assert.equal(warn(), '', 'different models: no reminder');
-  selects[3].value = 'claude:sonnet'; selects[3].change();
-  assert.equal(warn(), '最好和作者不同');
-  selects[1].value = 'claude:opus'; selects[1].change();
-  assert.equal(warn(), '', 'the author changed away: the reminder goes');
+  h.ctl.impl = async () => SUGGEST;
+  const modal = await openCard(h, true);
+  await dom.tick(); await dom.tick();
+  assert.equal(h.ctl.calls.length, 0);
+  const more = dom.find(modal.modalEl, i => i.tag === 'details');
+  for (const open of [true, false, true]) { more.open = open; more.fire('toggle'); }
+  await dom.tick();
+  assert.equal(h.ctl.calls.length, 1);
   cardButton(modal, '取消').click();
-});
-
-test('start card: Cancel after changing the models leaves the saved models exactly as they were (nothing saved, nothing started)', async () => {
-  const h = await harness({ book: false });
-  const was = { plan: h.plugin.settings.bookPlanModel, write: h.plugin.settings.bookWriteModel, images: h.plugin.settings.bookImageModel, proof: h.plugin.settings.bookProofModel };
-  const modal = await openCard(h);
-  const selects = modelSelects(modal);
-  selects[0].value = 'claude:opus'; selects[0].change();
-  selects[1].value = 'claude:haiku'; selects[1].change();
-  cardButton(modal, '取消').click(); await dom.tick();
-  assert.deepEqual({ plan: h.plugin.settings.bookPlanModel, write: h.plugin.settings.bookWriteModel, images: h.plugin.settings.bookImageModel, proof: h.plugin.settings.bookProofModel }, was);
   assert.equal(h.ctl.saves.length, 0); assert.equal(h.entries.length, 0);
 });
 
@@ -926,15 +891,10 @@ test('start card: the estimate counts every step of a chapter (plan, write and i
   lang('zh-TW');
 });
 
-test('start card (2026-11-23 mockup 10, 11): an ⓘ beside each model label explains its step (focusable, aria-label, tooltip); while the suggestions load a spinner shows beside the line and the fields shimmer, both gone when they arrive', async () => {
+test('start card (2026-11-23 mockup 11): while the suggestions load a spinner shows beside the line and the fields shimmer, both gone when they arrive', async () => {
   const h = await harness({ book: false });
   const answer = pending(); h.ctl.impl = () => answer.promise;
   const modal = await openCard(h);
-  const infos = dom.findAll(modal.modalEl, i => i.cls.includes('vam-book-start-info'));
-  assert.equal(infos.length, 4);
-  assert.deepEqual(infos.map(i => i.attrs['aria-label']), ['ui.book_start_tip_plan', 'ui.book_start_tip_write', 'ui.book_start_tip_images', 'ui.book_start_tip_proof'].map(k => tr(k)));
-  assert.ok(infos[0].attrs['aria-label'].startsWith('讀整張心智圖'));
-  for (const info of infos) assert.equal(info.attrs.tabindex, '0', 'reachable by keyboard');
   const settings = dom.find(modal.modalEl, i => i.cls.includes('vam-book-start-settings'));
   assert.ok(settings.hasClass('is-loading'));
   assert.ok(dom.find(modal.modalEl, i => i.cls.includes('vam-book-start-spinner')));

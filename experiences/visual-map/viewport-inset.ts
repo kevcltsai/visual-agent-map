@@ -73,6 +73,11 @@ export function focusViewport(
 
 /** The smallest zoom Show all will use; below it the text can no longer be read. */
 export const FIT_MIN_ZOOM = 0.25;
+/**
+ * A first map is never shown smaller than this: below it the cards show their titles only (zoom-tier.ts). A map that would need less
+ * keeps to its first level, and when that is still too much the rest is off the canvas.
+ */
+export const READABLE_ZOOM = 0.6;
 
 /**
  * True when some box would be (even partly) outside the real canvas after the viewport is applied. Judged against the
@@ -134,7 +139,8 @@ export function fitViewport(
   size: { width: number; height: number },
   inset: CanvasInset,
   maxZoom = 1.2,
-  anchor?: { x: number; y: number }
+  anchor?: { x: number; y: number },
+  minZoom = FIT_MIN_ZOOM
 ): MapViewport {
   const box = normalizeInset(inset);
   const availableWidth = Math.max(1, size.width - box.left - box.right);
@@ -143,7 +149,7 @@ export function fitViewport(
   const w = bounds.maxX - bounds.minX,
     h = bounds.maxY - bounds.minY;
   const zoom = Math.max(
-    FIT_MIN_ZOOM,
+    minZoom,
     Math.min(maxZoom, (availableWidth - 2 * margin) / w, (availableHeight - 2 * margin) / h)
   );
   const fromRight = !!anchor && anchor.x - bounds.minX > bounds.maxX - anchor.x;

@@ -5,6 +5,12 @@
     "reply": {
       "type": "string"
     },
+    "firstLevel": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "actions": {
       "type": "array",
       "items": {

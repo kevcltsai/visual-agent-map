@@ -25,10 +25,18 @@ function plain(item: string): string {
  * nothing about whether the card is settled.
  */
 export function openQuestionsOf(detail: string | undefined): string[] {
-  if (!detail) return [];
-  const lines = detail.split("\n");
-  const fenced = fencedLines(lines);
   const found: string[] = [];
+  for (const { text } of openItems(detail?.split("\n") ?? [])) {
+    const item = plain(text);
+    if (item && !NOTHING.test(item)) found.push(item);
+  }
+  return found;
+}
+
+/** The list items under an open-questions heading that are not ticked: the line each is on and its text as written. */
+function openItems(lines: string[]): { at: number; text: string }[] {
+  const fenced = fencedLines(lines);
+  const found: { at: number; text: string }[] = [];
   let level = 0;
   lines.forEach((raw, at) => {
     if (fenced[at]) return;
@@ -43,14 +51,24 @@ export function openQuestionsOf(detail: string | undefined): string[] {
     if (!level) return;
     const item = ITEM.exec(line);
     if (!item || /^\[[xX]\][ \t]/.test(item[1])) return;
-    const text = plain(item[1]);
-    if (text && !NOTHING.test(text)) found.push(text);
+    found.push({ at, text: item[1] });
   });
   return found;
 }
 
 /** How a note marks the one question only the user can answer; the note prompts ask for these words. */
 const FOR_USER = /^(?:要你回答|Your answer needed)[ \t]*[：:][ \t]*/i;
+
+/**
+ * Gives each question for the user its checkbox, which skips the question when ticked. The prompts do not ask for the box: a note style may rule
+ * task lists out, and this one is a control the program reads.
+ */
+export function withAnswerBoxes(detail: string): string {
+  const lines = detail.split("\n");
+  for (const { at, text } of openItems(lines))
+    if (!/^\[ \]/.test(text) && FOR_USER.test(plain(text))) lines[at] = lines[at].replace(text, () => `[ ] ${text}`);
+  return lines.join("\n");
+}
 
 const memo = new Map<string, { detail: string; question: string | null }>();
 /**

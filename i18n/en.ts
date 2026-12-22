@@ -2212,7 +2212,7 @@ export const en = {
   "detail.description_disagreements_and_limits":
     'Where the evidence is contested, counterexamples, when the conclusions apply, and what this research did not cover; what was asked but not found goes here, once each, as "Not found: …"; write only limits if nothing is contested.',
   "detail.description_open_questions_to_check":
-    'Follow-ups worth researching, each as "- Could research next: …". At most one question, usually none, that only the user can answer and that changes the conclusion (budget, condition, preference), as "- [ ] Your answer needed: …". Nothing that was not found. Keep ticked questions; never re-ask them.',
+    'Follow-ups worth researching, each as "- Could research next: …". At most one question, usually none, that only the user can answer and that changes the conclusion (budget, condition, preference), as "- Your answer needed: …". Nothing that was not found. Keep ticked questions; never re-ask them.',
   "detail.description_sources_heading":
     "Mark sources with footnotes in the body; this section holds only the source list, which is added to the end of this section automatically, without restating the body.",
   "ui.detail_template_standard": "Standard",

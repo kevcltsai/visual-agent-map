@@ -268,3 +268,9 @@ test('stopping during the second round stops the look-up', async () => {
   await assert.rejects(rig.instance.lookUp(request({ lookAgain: true }), MODEL, 'low', stop.signal));
   assert.equal(rig.calls.length, 2);
 });
+
+test('a written question for the user reaches the note with the box that skips it', async () => {
+  const looked = await lookUp([claudeOpen(OPENED)]);
+  const { result } = await writing(looked, 'Text.\n\n### Open questions to check\n- Could research next: Taxes?\n- Your answer needed: Which budget?');
+  assert.ok(result.detail.includes('- Could research next: Taxes?\n- [ ] Your answer needed: Which budget?'), result.detail);
+});

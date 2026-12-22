@@ -2083,7 +2083,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "detail.description_disagreements_and_limits":
     "有爭議的地方、反例、適用條件，以及這次研究沒涵蓋的範圍；問了但查不到的，每件在這段寫一次「查無：…」；沒有爭議就只寫限制。",
   "detail.description_open_questions_to_check":
-    "每點寫成一個問句，分兩種。值得之後再研究的延伸問題，寫成「- 可以接著研究：…」。只有答案會改變結論、而且只有使用者自己知道的事（例如預算、條件、偏好），才寫成「- [ ] 要你回答：…」，整篇最多一點，多數筆記不需要。查過仍沒找到的不寫在這裡；使用者已打勾的問題照原樣保留，不再問。",
+    "每點寫成一個問句，分兩種。值得之後再研究的延伸問題，寫成「- 可以接著研究：…」。只有答案會改變結論、而且只有使用者自己知道的事（例如預算、條件、偏好），才寫成「- 要你回答：…」，整篇最多一點，多數筆記不需要。查過仍沒找到的不寫在這裡；使用者已打勾的問題照原樣保留，不再問。",
   "detail.description_sources_heading": "正文用註腳標出處；這段只放來源清單，來源清單會自動放在這段最後，不重述正文。",
   "ui.detail_template_standard": "標準",
   "ui.detail_template_textbook": "教科書",

@@ -2717,6 +2717,7 @@ export const en = {
   "note.research_plan_line": "{0}: {1}",
   "note.research_plan_line_assumed": "{0}: {1} ({2})",
   "note.sentence_source_unread": "(this source could not be read)",
+  "note.sentence_source_too_long": "(this page was too long to read)",
   "note.sentence_unsourced": "(no source found)",
   "note.searched_pages": "Pages the search found",
   "note.searched_pages_explained":

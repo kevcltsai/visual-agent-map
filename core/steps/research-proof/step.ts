@@ -44,6 +44,8 @@ const SHAPE =
 const JSON_ZH = `只回傳 JSON：${SHAPE}`;
 const JSON_EN = `Return only JSON: ${SHAPE}`;
 
+/** At four characters a token, for the longest sources that sources.ts lets through: English pages. */
+export const NOTE_PROOF_TOKEN_BUDGET = 80_000;
 export const NOTE_PROOF_MAX_FACTS = 12;
 export const NOTE_PROOF_MAX_FLUENCY = 5;
 
@@ -236,7 +238,7 @@ export const noteProofStep: StepDefinition<NoteProofRequest, RawNoteProof> = {
   schema: NOTE_PROOF_SCHEMA,
   policy: (prompt, request) => {
     if (!request.parts.some(text => text.trim())) fail("A note proofread needs the note text");
-    overBudget(prompt, NOTE_PROOF_SCHEMA);
+    overBudget(prompt, NOTE_PROOF_SCHEMA, NOTE_PROOF_TOKEN_BUDGET);
   },
   parse: raw => ({ ...parseAiProof(raw), sourceQuotes: sourceQuotesOf(raw) })
 };
@@ -268,7 +270,7 @@ export const noteFactsProofStep: StepDefinition<NoteProofRequest, RawNoteProof> 
   schema: NOTE_PROOF_FACTS_SCHEMA,
   policy: (prompt, request) => {
     if (!request.cited?.length) fail("No sentence to compare");
-    overBudget(prompt, NOTE_PROOF_FACTS_SCHEMA);
+    overBudget(prompt, NOTE_PROOF_FACTS_SCHEMA, NOTE_PROOF_TOKEN_BUDGET);
   },
   parse: raw => ({ ...parseAiProof(raw), sourceQuotes: sourceQuotesOf(raw), answers: answersOf(raw) })
 };
@@ -290,7 +292,11 @@ export interface NoteProof {
   /** The sentences behind `unverified`, as quoted: for the console, so a card kept below 高 can be explained. */
   unverifiedQuotes: string[];
   /** Asked of a full web research: the sentences a page holds, the ones it was not confirmed for with what was answered, and how many state no fact. */
-  compared?: { backed: Backed[]; open: { sentence: CitedSentence; answer?: SourceAnswer }[]; own: number };
+  compared?: {
+    backed: (Backed & { answer: SourceAnswer })[];
+    open: { sentence: CitedSentence; answer?: SourceAnswer }[];
+    own: number;
+  };
   /** The sentences behind `problems`, as quoted. */
   problemQuotes: string[];
   /** The ones among them that are about a fact, not about wording. */
@@ -395,7 +401,7 @@ export function compareCited(
   for (const sentence of cited) {
     const answer = answers.find(item => item.id === sentence.id);
     const backed = backedBy(sentence, answer, sources);
-    if (backed) compared.backed.push(backed);
+    if (backed && answer) compared.backed.push({ ...backed, answer });
     else if (answer?.verdict === "own") compared.own++;
     else compared.open.push({ sentence, ...(answer ? { answer } : {}) });
   }

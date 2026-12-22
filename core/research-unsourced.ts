@@ -48,9 +48,9 @@ export const UNSOURCED_MIN = 3;
 /** What the proofread's outcome marks: undefined = no mark (a clean result, or nothing was proofread at all). */
 export function unsourcedCount(outcome: ResearchProofOutcome): number | undefined {
   if (outcome.skipped?.phase === "proof") return undefined;
-  // A sentence with a source that its page does not confirm is named one by one; only a number with no source at all is "no source".
-  const unsourced = outcome.compared ? (outcome.uncovered ?? 0) : outcome.unverified;
-  if (unsourced >= UNSOURCED_MIN) return unsourced;
+  // Every sentence was compared with the pages: the ones not found are named one by one, and the card is not called unchecked.
+  if (outcome.compared !== undefined) return undefined;
+  if (outcome.unverified >= UNSOURCED_MIN) return outcome.unverified;
   // Sources were cited and none could be opened. A run with no sources at all (web off, no documents) is not marked.
   if (outcome.noSources && outcome.unreadable > 0) return 0;
   return undefined;

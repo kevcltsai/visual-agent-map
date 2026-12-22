@@ -36,15 +36,15 @@ async function harness({ read = false, detail = read ? `${SENTENCE} [a](${READ})
   await repo.updateNote(node.path, { prompt: 'Research the tower', detail: 'Old text.', aiDetail: 'result' });
   mapDoc.nodes.push(node);
   await repo.saveMap(MAP, mapDoc);
-  const log = { rawAtProof: undefined, writing: 0, proof: [], fix: [], order: [], charts: [], done: [], notices: [] };
+  const log = { rawAtProof: undefined, writing: 0, proof: [], fix: [], recheck: [], order: [], charts: [], done: [], notices: [] };
   const aiCalls = {
     run: async (prepared, options, finish) => {
-      const kind = options.topic.endsWith('fix') ? 'fix' : 'proof';
+      const kind = options.topic.endsWith('recheck') ? 'recheck' : options.topic.endsWith('fix') ? 'fix' : 'proof';
       await options.admission?.reserve();
       log[kind].push({ options, input: prepared.input });
       log.order.push(kind);
       log.rawAtProof ??= contents.get(node.path);
-      const reply = await (script[kind] ?? (() => (kind === 'proof' ? proofReply() : fixReply())))(options, prepared.input);
+      const reply = await (script[kind] ?? (() => (kind === 'proof' ? proofReply() : kind === 'recheck' ? { facts: [] } : fixReply())))(options, prepared.input);
       if (kind === 'proof' && reply && typeof reply === 'object' && !reply.facts) reply.facts = answersFor(prepared.input, reply.checks ?? []);
       return finish(JSON.stringify(reply), {});
     }
@@ -518,7 +518,7 @@ test('sources: a problem the program left unchanged for lack of evidence is coun
 
 test('sources: pages too long to send whole are cut: each counts as not checked, and with none read the line says there was nothing to check', async () => {
   const h = await sourced({ detail: standard, script: { proof: () => proofReply(check({ sources: [SA] })), fix: () => fixReply() } });
-  h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'x'.repeat(120000) });
+  h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: '工'.repeat(120000) });
   await h.run();
   assert.deepEqual(proofOf(h), { fixed: 0, unverified: 0, unreadable: 2, unchanged: 0, noSources: true });
   assert.equal(h.log.proof.length, 0);
@@ -635,7 +635,7 @@ test('unchanged: a quote that holds a link and a refused quote are counted; prob
 });
 
 test('a note so long that no source text fits beside it: no call is made and the note is kept', async () => {
-  const detail = Array.from({ length: 1400 }, (_, i) => `Sentence ${i} of the very long note stands here. ${'word '.repeat(18)}`).join('\n\n') + `\n\n[a](${READ})`;
+  const detail = Array.from({ length: 1400 }, (_, i) => `Sentence ${i} of the very long note stands here. ${'很長的筆記'.repeat(18)}`).join('\n\n') + `\n\n[a](${READ})`;
   const h = await harness({ read: true, detail });
   await h.run();
   assert.equal(h.log.proof.length, 0, 'no call was made');
@@ -869,6 +869,70 @@ test('a sentence whose page did not open says so and is not asked about; nobody 
   const note = await h.note();
   assert.ok(note.detail.includes(`A ticket costs 185 crowns. [b](${shut})(this source could not be read)`), note.detail);
   assert.equal(trustOf(note), 2);
+});
+
+/** A note with a wrong year: the proofread answers with the page's words, the fix puts `fixed` there, the recheck answers `again`. */
+async function rewritten({ fixed, again, wording }) {
+  const page = 'The tower was built in 1503 by the guild.';
+  const facts = (_options, { cited }) => ({ ...proofReply(check(wording ? { kind: 'fluency', sources: [] } : {})), facts: cited.map(({ id, text }) => text.includes('tower') ? { id, verdict: wording ? 'same' : 'different', proofs: [{ source: 'S1', quote: wording ? SENTENCE : page }], year: '' } : { id, verdict: 'own', proofs: [], year: '' }) });
+  const h = await harness({ read: true, detail: `${SENTENCE} [a](${READ})`, script: { proof: facts, fix: () => fixReply(fixed), recheck: again } });
+  h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: `${wording ? SENTENCE : page} And much more that is not sent twice.` });
+  const ask = h.host.askModel;
+  h.host.askModel = async (...args) => ({ ...(await ask(...args)), claims: [] });
+  await h.run({ request: { researchMode: 'research', researchDepth: 'normal' } });
+  return h;
+}
+const agree = (_options, { items }) => ({ facts: items.map(({ id }) => ({ id, verdict: 'same' })) });
+
+test('a sentence the fix rewrote is held once more against the passages already copied, and only that one', async () => {
+  const fixed = 'The tower was built in 1503 by the guild.';
+  const h = await rewritten({ fixed, again: agree });
+  assert.deepEqual(h.log.order, ['write', 'proof', 'fix', 'recheck']);
+  const [{ input }] = h.log.recheck;
+  assert.deepEqual(JSON.parse(JSON.stringify(input.items)), [{ id: input.items[0].id, text: fixed, passages: [fixed] }]);
+  assert.ok(!JSON.stringify(input).includes('not sent twice'));
+  const note = await h.note();
+  assert.ok(note.detail.includes(`${fixed} [a](${READ}#:~:text=`), note.detail);
+  assert.deepEqual([h.log.done[0].proof.open, trustOf(note)], [undefined, 3]);
+  // Not confirmed, or no answer because the call failed: it is named, and the rest of the proofread stands.
+  for (const again of [() => ({ facts: [] }), () => { throw new Error('boom'); }]) {
+    const doubt = await rewritten({ fixed, again });
+    const { proof } = doubt.log.done[0];
+    assert.deepEqual([[...proof.open], proof.openFrom[0].group, proof.skipped, trustOf(await doubt.note())], [[fixed], 'unconfirmed', undefined, 2]);
+  }
+});
+
+test('a sentence that was right and got other words is compared again too', async () => {
+  const fixed = 'Built in 1530, the tower is the work of the guild.';
+  const h = await rewritten({ fixed, wording: true, again: () => ({ facts: [] }) });
+  assert.deepEqual([...h.log.done[0].proof.open], [fixed]);
+  assert.equal(trustOf(await (await rewritten({ fixed, wording: true, again: agree })).note()), 3);
+});
+
+test('a remark on wording the fix could not take up, or a fix that failed, does not hold the card down', async () => {
+  for (const fix of [() => ({ edits: [] }), () => { throw new Error('boom'); }]) {
+    const h = await harness({ read: true, detail: `${SENTENCE} [a](${READ})`, script: { proof: () => proofReply(check({ kind: 'fluency', sources: [], verdict: 'problem' })), fix } });
+    h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: SENTENCE });
+    const proofOf = h.host.proofPorts.aiCalls();
+    h.host.proofPorts.aiCalls = () => ({ run: (prepared, options, finish) => proofOf.run(prepared, options, (raw, meta) => {
+      const reply = JSON.parse(raw);
+      if (reply.facts) reply.facts = prepared.input.cited.map(({ id, text }) => text === SENTENCE ? { id, verdict: 'same', proofs: [{ source: 'S1', quote: SENTENCE }], year: '' } : { id, verdict: 'own', proofs: [], year: '' });
+      return finish(JSON.stringify(reply), meta);
+    }) });
+    await h.run({ request: { researchMode: 'research', researchDepth: 'normal' } });
+    const note = await h.note();
+    assert.equal(trustOf(note), 3);
+    assert.ok(note.detail.includes('#:~:text='), 'the way to the passage is written all the same');
+  }
+});
+
+test('a page too long to be read is told apart from one that did not open', async () => {
+  const h = await harness({ read: true, detail: `${SENTENCE} [a](${READ})` });
+  h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: `${SENTENCE} ${'x'.repeat(270000)}` });
+  await h.run({ request: { researchMode: 'research', researchDepth: 'normal' } });
+  const note = await h.note();
+  assert.ok(note.detail.includes('(this page was too long to read)') && !note.detail.includes('could not be read'), note.detail);
+  assert.equal(trustOf(note), 1, 'no page was read, so nothing was compared');
 });
 
 test('a quick research never writes the record', async () => {

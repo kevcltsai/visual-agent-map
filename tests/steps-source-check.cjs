@@ -87,6 +87,8 @@ test('an answer counts only when it says the same, and every passage it copied s
   assert.ok(backed(note, same([PERU, ['S1', DRINK]])));
   // Written over two lines, with other quote marks or spaces: the same words.
   assert.ok(backed(note, same([['S1', 'Peru 4,120']])));
+  // A piece too short to find by is left out; the rest still has to stand there.
+  assert.deepEqual(plain(backed(note, same([PERU, ['S1', '用量']])).shown), ['Peru\n4,120']);
   for (const [why, answer] of [
     ['no answer', undefined], ['another verdict', { ...same([PERU]), verdict: 'different' }], ['no passage', same([])], ['words that are not there', same([PERU, ['S1', 'Peru\n4,121']])],
     ['a source the sentence does not cite', same([OSLO])], ['a page that was not read', same([['S3', 'Peru\n4,120']])], ['too few words', same([['S1', 'Peru']])]
@@ -143,7 +145,9 @@ test('of a compared note only the sentences not confirmed count; they are never 
   assert.deepEqual([proof.compared.backed.length, proof.unverified], [1, 1]);
   const outcome = { fixed: 0, unverified: 4, unreadable: 0, unchanged: 0, noSources: false, compared: 9, uncovered: 0, claimsChecked: 0 };
   assert.equal(unsourcedCount(outcome), undefined);
-  assert.equal(unsourcedCount({ ...outcome, uncovered: 3 }), 3);
+  assert.equal(unsourcedCount({ ...outcome, uncovered: 3 }), undefined, 'compared with the pages: never called unchecked');
+  assert.equal(allMatched({ ...outcome, unchanged: 1, skipped: { phase: 'fix', reason: 'refused' } }), true, 'a remark on wording that was not taken up');
+  assert.equal(allMatched({ ...outcome, skipped: { phase: 'proof', reason: 'timeout' } }), false);
   assert.equal(allMatched({ ...outcome, open: ['x'] }), false);
   // A picture's address that did not open rests under no sentence.
   assert.equal(allMatched({ ...outcome, unverified: 0, unreadable: 2 }), true);

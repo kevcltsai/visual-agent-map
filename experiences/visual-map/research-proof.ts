@@ -50,7 +50,19 @@ import { allowedUrl } from "../../core/argument-map/source-proof";
 import { sourceQuotesWanted } from "../../core/steps/task/prompt-policy";
 import { webUrlKey } from "../../core/web-sources";
 import { stopWindow, proofReason, type GuardedNoteStore, type ResearchGuard } from "./research-guard";
-import { CITED_MAX, noteSentences, linkPassages, namedAs, openReasons } from "../../core/source-check";
+import {
+  backedBy,
+  CITED_MAX,
+  linkPassages,
+  namedAs,
+  noteSentences,
+  openReasons,
+  reworded,
+  type Backed,
+  type CitedSentence,
+  type SourceAnswer
+} from "../../core/source-check";
+import { runRecheck } from "../../core/steps/research-proof/recheck";
 import { unsourcedCount } from "../../core/research-unsourced";
 import { allMatched } from "../../core/card-trust";
 
@@ -358,11 +370,22 @@ export class ResearchProof {
             )
           )
         : undefined;
+      /** The sentences the fix rewrote and nothing confirmed since. */
+      const changed: { sentence: CitedSentence; answer?: SourceAnswer }[] = [];
+      const undatedIn = (list: readonly Backed[]): string[] =>
+        list.filter(item => item.undated).map(item => namedAs(item.sentence.raw));
       if (proof?.compared) {
         const { backed: held, open: unheld } = proof.compared;
         // One whose pages were not read is named too: nobody could compare it.
         doubted.push(...unread.map(sentence => namedAs(sentence.raw)));
-        reasonsOf = open => openReasons(open, sources, [...cited, ...unread], unheld);
+        doubted.push(...undatedIn(held));
+        reasonsOf = open =>
+          openReasons(
+            open,
+            sources,
+            [...changed.map(item => item.sentence), ...cited, ...unread],
+            [...changed, ...unheld]
+          );
         outcome.compared = held.length + unheld.length;
         // A fact with no source beside it that no page read holds.
         outcome.uncovered = unheld.filter(
@@ -390,14 +413,20 @@ export class ResearchProof {
       let edits: Awaited<ReturnType<typeof runNoteFix>> = [];
       if (proof?.targets.length) {
         phase = "fix";
-        edits = await watch(runNoteFix(aiCalls, { ...request, parts, targets: proof.targets }, run()));
+        try {
+          edits = await watch(runNoteFix(aiCalls, { ...request, parts, targets: proof.targets }, run()));
+        } catch (error) {
+          // What was compared stands without the fix: its passages are still written.
+          if (!proof.compared || own.signal.aborted) throw error;
+          outcome.skipped = { phase, reason: why(error) };
+        }
         applied = applyNoteProof({ summary: saved.summary, detail: saved.detail }, parts, proof, edits);
         // The user's own summary is not the run's text to correct.
         if (summaryLeftByProof(saved)) applied.summary = saved.summary;
         // top: the old text must still be there, piece by piece, after the fix.
         const sound = !record || chartPreserves(record, applied.detail);
         if (!sound || !applied.fixed) {
-          outcome.skipped = { phase, reason: "refused" };
+          outcome.skipped ??= { phase, reason: "refused" };
           applied = undefined;
         }
       }
@@ -409,11 +438,35 @@ export class ResearchProof {
           window.setTimeout(resolve, Math.max(deadline - Date.now() - QUOTE_WRITE_MARGIN_MS, 0))
         )
       ]);
-      const backed = proof?.compared?.backed ?? [];
-      // Nobody compared the words of a fixed sentence with the page: it is named.
-      for (const { sentence } of proof?.compared?.open ?? []) {
-        const raw = edits.reduce((text, edit) => text.replace(edit.quote, () => edit.replacement), sentence.raw);
-        if (raw !== sentence.raw && `${applied?.summary}\n${applied?.detail}`.includes(raw)) doubted.push(namedAs(raw));
+      let backed: Backed[] = proof?.compared?.backed ?? [];
+      if (proof?.compared && applied) {
+        // The words of a sentence the fix rewrote were never compared: they are held against the passages already copied for it.
+        const { summary, detail: body } = applied;
+        const text = `${summary}\n${body}`;
+        const again = [...proof.compared.backed, ...proof.compared.open].flatMap(({ sentence, answer }) => {
+          const next = reworded(sentence, answer, edits, sources);
+          return next && text.includes(next.sentence.raw) ? [{ ...next, answer, before: sentence }] : [];
+        });
+        const items = again
+          .filter(item => item.passages.length)
+          .map(({ sentence, passages }) => ({ id: sentence.id, text: sentence.text, passages }));
+        let same = new Set<string>();
+        try {
+          if (items.length) same = await watch(runRecheck(aiCalls, { ...request, items }, run()));
+        } catch (error) {
+          if (own.signal.aborted) throw error;
+        }
+        backed = backed.filter(item => !again.some(({ before }) => before === item.sentence));
+        for (const { sentence, answer } of again) {
+          // Other words for what was rightly not found need no passage.
+          const verdict = answer?.verdict === "nothing" ? "nothing" : same.has(sentence.id) ? "same" : "";
+          const held = answer && backedBy(sentence, { ...answer, verdict }, sources);
+          if (held) backed.push(held);
+          else {
+            changed.push({ sentence, ...(answer ? { answer } : {}) });
+            doubted.push(namedAs(sentence.raw));
+          }
+        }
       }
       doubted.push(...cited.slice(CITED_MAX).map(sentence => namedAs(sentence.raw)));
       const fresh = mergeSourceQuotes(
@@ -494,7 +547,10 @@ export class ResearchProof {
         // A page too long to be sent whole was not read either.
         const cut = new Set(sources.flatMap(item => (item.status === "cut" && item.url ? [webUrlKey(item.url)] : [])));
         const readPageOf = (url: string): string | undefined => (cut.has(webUrlKey(url)) ? undefined : pageOf(url));
-        const marks = markUnreadSources(detail, readPageOf, input.language, record ? { only: detailText } : {});
+        const marks = markUnreadSources(detail, readPageOf, input.language, {
+          ...(record ? { only: detailText } : {}),
+          tooLong: url => cut.has(webUrlKey(url))
+        });
         if (marks.marked && (!record || chartPreserves(record, marks.text))) detail = marks.text;
       }
       // (Switched off, see NUMBER_CHECK_ENABLED.) The numbers of the note's sentences that stand in none of the page sentences of the sources they cite are named under those sources.
@@ -505,7 +561,7 @@ export class ResearchProof {
       if (quoted !== detail && (!record || chartPreserves(record, quoted))) detail = quoted;
       // The source beside a sentence opens the page at the passage; a year from elsewhere on the page, or from nowhere, is said.
       detail = linkPassages(detail, backed, input.language);
-      const undated = backed.filter(item => item.undated).map(item => namedAs(item.sentence.raw));
+      const undated = undatedIn(backed);
       if (undated.length) outcome.undated = undated.length;
       doubted.push(...undated);
       const summaryCut = summaryOut !== (applied?.summary ?? saved.summary);
@@ -570,7 +626,7 @@ export class ResearchProof {
       return outcome;
     } finally {
       // The words the program put into the note stand between its own.
-      const marks = ["note.sentence_source_unread", "note.year_not_given"] as const;
+      const marks = ["note.sentence_source_unread", "note.sentence_source_too_long", "note.year_not_given"] as const;
       const asWritten = marks.reduce((text, key) => text.split(translateNote(input.language, key)).join(""), noteNow);
       const open = openSentences(doubted, asWritten);
       if (open.length) outcome.open = open;

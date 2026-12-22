@@ -18,6 +18,8 @@ export interface OpenReason {
   /** The page to compare with, at the passage when there is one, and whether the program read it. */
   url?: string;
   read?: boolean;
+  /** It opened, but was too long to be read. */
+  tooLong?: true;
 }
 
 export interface ResearchProofOutcome {

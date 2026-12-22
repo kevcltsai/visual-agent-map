@@ -349,18 +349,21 @@ export function markUnreadSources(
   text: string,
   pageOf: (url: string) => string | undefined,
   language: ContentLanguage,
-  options: { only?: string } = {}
+  options: { only?: string; tooLong?: (url: string) => boolean } = {}
 ): { text: string; marked: number } {
   const lines = text.split("\n");
   const code = fencedLines([...lines]);
   const byLabel = footnoteUrls(lines);
-  const mark = translateNote(language, "note.sentence_source_unread");
+  const unread = translateNote(language, "note.sentence_source_unread");
+  const long = translateNote(language, "note.sentence_source_too_long");
+  const markOf = (urls: readonly string[]): string =>
+    urls.filter(url => !pageOf(url)).every(url => options.tooLong?.(url)) ? long : unread;
   const onlyText = options.only?.normalize("NFKC").replace(CITE, "").replace(/\s+/g, "");
   let marked = 0;
   const out = lines.map((line, at) => {
     if (code[at] || DEFINITION.test(line) || /^\s*#{1,6}\s/.test(line) || MEDIA_LINE.test(line)) return line;
     // A mark written before is taken off and put back, so a second pass changes nothing.
-    const bare = line.split(mark).join("");
+    const bare = line.split(unread).join("").split(long).join("");
     if (/^[\s>]*\|/.test(line)) {
       if (onlyText && !onlyText.includes(bare.normalize("NFKC").replace(/\s+/g, "").replace(CITE, ""))) return line;
       // In a table the cell that names the source says it.
@@ -368,7 +371,7 @@ export function markUnreadSources(
         .split(/(?<!\\)\|/)
         .map(cell =>
           citedBy(cell, byLabel).some(url => !pageOf(url))
-            ? `${cell.trimEnd()}${mark}${/\s$/.test(cell) ? " " : ""}`
+            ? `${cell.trimEnd()}${markOf(citedBy(cell, byLabel))}${/\s$/.test(cell) ? " " : ""}`
             : cell
         )
         .join("|");
@@ -383,7 +386,7 @@ export function markUnreadSources(
       if (onlyText && !onlyText.includes(sentence.normalize("NFKC").replace(/\s+/g, "").replace(CITE, "")))
         return sentence;
       added += 1;
-      return `${sentence.replace(/\s+$/, "")}${mark}${/\s$/.test(sentence) ? " " : ""}`;
+      return `${sentence.replace(/\s+$/, "")}${markOf(urls)}${/\s$/.test(sentence) ? " " : ""}`;
     });
     if (!added) return line;
     const result = prefix + next.join("");

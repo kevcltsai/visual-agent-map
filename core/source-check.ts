@@ -178,8 +178,8 @@ export interface Backed {
   undated?: true;
 }
 
-/** The longest passage taken as a proof. */
-export const PASSAGE_MAX = 600;
+/** The longest passage taken as a proof; the proofreader is asked for 600. */
+export const PASSAGE_MAX = 1500;
 /** A passage shorter than this (spaces aside) says too little. */
 const PASSAGE_MIN = 6;
 /** Letters and digits as they are read: one kind of quote mark and dash, no spaces, no bold marks. */
@@ -216,14 +216,16 @@ export function backedBy(
   sources: readonly ProofSource[]
 ): Backed | undefined {
   if (answer?.verdict === "nothing") return { sentence, shown: [] };
-  if (answer?.verdict !== "same" || !answer.proofs.length) return undefined;
-  if (!answer.proofs.every(proof => standsIn(proof, sentence, sources))) return undefined;
-  const source = sources.find(item => item.id === answer.proofs[0].source)!;
+  if (answer?.verdict !== "same") return undefined;
+  // A piece too short to find by (a column's head) neither helps nor harms.
+  const proofs = answer.proofs.filter(proof => flat(proof.quote).length >= PASSAGE_MIN);
+  if (!proofs.length || !proofs.every(proof => standsIn(proof, sentence, sources))) return undefined;
+  const source = sources.find(item => item.id === proofs[0].source)!;
   const year = answer.year.trim();
   return {
     sentence,
     ...(source.url ? { url: source.url } : {}),
-    shown: answer.proofs.filter(item => item.source === source.id).map(item => item.quote.trim()),
+    shown: proofs.filter(item => item.source === source.id).map(item => item.quote.trim()),
     ...(/^none$/i.test(year) ? { undated: true as const } : year && onPage(source.text, year) ? { yearFrom: year } : {})
   };
 }
@@ -268,6 +270,34 @@ export function linkPassages(text: string, backed: readonly Backed[], language: 
   return lines.join("\n");
 }
 
+/** A sentence whose words the fix changed, and the copied passages that stand on its pages, to compare it with again. */
+export interface Reworded {
+  sentence: CitedSentence;
+  passages: string[];
+}
+
+/** What `edits` made of a sentence, or undefined when they left it. */
+export function reworded(
+  sentence: CitedSentence,
+  answer: SourceAnswer | undefined,
+  edits: readonly { quote: string; replacement: string }[],
+  sources: readonly ProofSource[]
+): Reworded | undefined {
+  const edited = (text: string): string =>
+    edits.reduce((now, { quote, replacement }) => now.replace(quote, () => replacement), text);
+  const raw = edited(sentence.raw);
+  if (raw === sentence.raw) return undefined;
+  const text = edited(sentence.text);
+  const page = sources.find(item => item.id === answer?.proofs[0]?.source)?.text ?? "";
+  return {
+    sentence: { ...sentence, raw, text: text === sentence.text ? bare(raw) : text },
+    passages: [
+      ...(answer?.proofs ?? []).filter(proof => standsIn(proof, sentence, sources)).map(proof => proof.quote),
+      ...(answer && onPage(page, answer.year) ? [answer.year] : [])
+    ]
+  };
+}
+
 /** Why each sentence of `open` is open, and the page to look at. `asked`: the sentences of the note, `compared`: the proofread's answers. */
 export function openReasons(
   open: readonly string[],
@@ -289,7 +319,11 @@ export function openReasons(
       group: told?.verdict === "found" && proof ? "found_after_all" : source || from.link ? "unconfirmed" : "no_source",
       ...(!from.row && squeezed(from.text) !== squeezed(from.raw) ? { text: from.text } : {}),
       ...(source?.url
-        ? { url: proof ? passageUrl(source.url, [proof.quote]) : source.url, read: wasRead(source) }
+        ? {
+            url: proof ? passageUrl(source.url, [proof.quote]) : source.url,
+            read: wasRead(source),
+            ...(source.status === "cut" ? { tooLong: true as const } : {})
+          }
         : from.link
           ? { url: from.link, read: false }
           : {})

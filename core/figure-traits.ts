@@ -5,7 +5,7 @@
  * compared between a Chinese sentence and an English page.
  */
 
-import { comparedIn } from "./figure-records";
+import { comparedIn } from "./years-named";
 
 /** Characters pages write in simplified and notes in traditional form (or as a variant), in pairs. */
 const FORMS =

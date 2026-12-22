@@ -5,7 +5,8 @@
  * compares names of one language only; whether a Chinese sentence means the row of an English page is left to the proofread, and so is what
  * a copied page sentence without a record is about.
  */
-import { CHANGE, datesIn, flat, periodsIn, recordScale, type FigureProof } from "./figure-records";
+import { CHANGE, flat, recordScale, type FigureProof } from "./figure-records";
+import { datesIn, periodsIn } from "./years-named";
 import { agrees, oneForm } from "./figure-traits";
 import { sourceNumbers } from "./number-coverage";
 import { carriesFigures, CITE, monthsNamed, plain } from "./sentence-proof";

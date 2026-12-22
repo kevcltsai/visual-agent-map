@@ -4226,7 +4226,5 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.run_count_updated_0": "更新 {0}",
   "ui.run_count_kept_0": "保留手寫 {0}",
   "ui.run_count_skipped_0": "略過 {0}",
-  "ui.run_count_failed_0": "失敗 {0}",
-  "ui.old_text_undo": "舊內容可以復原。",
-  "ui.old_text_undo_each": "舊內容可以復原，一次一張。"
+  "ui.run_count_failed_0": "失敗 {0}"
 };

@@ -1,5 +1,12 @@
 import { Component, MarkdownView, type App } from "obsidian";
-import { ImageTranslateAction, type ImageToken, type ImageTranslateOptions } from "./image-translate-action";
+import {
+  ImageTranslateAction,
+  markdownImageTarget,
+  type ImageToken,
+  type ImageTranslateOptions
+} from "./image-translate-action";
+
+export { markdownImageTarget };
 
 interface MarkdownImageActionOptions extends ImageTranslateOptions {
   /** Offer the translate action when an image in a note is clicked (the setting). */
@@ -52,23 +59,6 @@ function locateImageToken(
     item => item.getAttribute("src") === image.getAttribute("src")
   );
   return rendered.length === matches.length ? toToken(matches[rendered.indexOf(image)]) : null;
-}
-
-/**
- * The link target of a Markdown image, `![alt](target "title")`: angle brackets and a title are dropped, and a
- * percent-encoded local path (`My%20Picture.png`) is decoded so it resolves like the vault path it names.
- */
-export function markdownImageTarget(token: string): string {
-  const raw = token.match(/\]\((.+)\)$/)?.[1]?.trim() ?? "";
-  const target = raw.startsWith("<")
-    ? raw.slice(1, raw.indexOf(">") < 0 ? undefined : raw.indexOf(">"))
-    : raw.replace(/\s+"[^"]*"$/, "");
-  if (/^[a-z][a-z0-9+.-]*:/i.test(target)) return target;
-  try {
-    return decodeURI(target);
-  } catch {
-    return target;
-  }
 }
 
 /**

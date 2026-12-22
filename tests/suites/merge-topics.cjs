@@ -144,11 +144,9 @@ test('book map merge (re-verify item 5): a merge of record-less cards is stamped
   assert.equal(bookMergeStampRaw(empty), empty);
 });
 
-test('merged status: completed only when every text was researched; merged summary: the own ones of the sources', () => {
-  const card = (detail, status) => ({ detail, status });
-  assert.equal(mergedStatus([card('x', 'completed'), card('', 'idea')]), 'completed', 'every text was researched');
-  assert.equal(mergedStatus([card('x', 'completed'), card('y', 'idea')]), 'idea', 'a text nobody researched is not counted as researched');
-  assert.equal(mergedStatus([card('', 'completed'), card('  \n', 'idea')]), 'idea');
+test('merged status: completed with any text; merged summary: the own ones of the sources', () => {
+  assert.equal(mergedStatus('x'), 'completed', 'a research of the blank cards never rewrites it');
+  assert.equal(mergedStatus('  \n'), 'idea');
   const none = text => text === 'NONE';
   assert.equal(mergedSummary([{ summary: 'A sum.' }, { summary: 'NONE' }, { summary: ' B sum. ' }, { summary: 'A sum.' }], none), 'A sum.\nB sum.');
   assert.equal(mergedSummary([{ summary: '' }, { summary: 'NONE' }], none), '');

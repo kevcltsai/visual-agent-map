@@ -799,7 +799,7 @@ export class MergeFlow {
                 patch: {
                   ...(summary ? { summary } : {}),
                   sourcePaths: sources.map(source => source.path),
-                  status: mergedStatus(sourceNotes),
+                  status: mergedStatus(detail),
                   webBasis
                 }
               }
@@ -879,7 +879,7 @@ export class MergeFlow {
       };
     } else {
       const detail = mergedDetail(sourceNotes.map(note => ({ title: note.title, detail: note.detail })));
-      patch = { detail, status: mergedStatus(sourceNotes), sourcePaths };
+      patch = { detail, status: mergedStatus(detail), sourcePaths };
     }
     // A merge by hand joins the Details and keeps the parent's Summary: a merged card with no Detail is not in the result.
     patch.webBasis = webBasisOf(content ? sourceNotes : sourceNotes.filter((note, at) => !at || note.detail.trim()));

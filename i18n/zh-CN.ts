@@ -4223,7 +4223,5 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.run_count_updated_0": "更新 {0}",
   "ui.run_count_kept_0": "保留手写 {0}",
   "ui.run_count_skipped_0": "略过 {0}",
-  "ui.run_count_failed_0": "失败 {0}",
-  "ui.old_text_undo": "旧内容可以撤销找回。",
-  "ui.old_text_undo_each": "旧内容可以撤销找回，一次一张。"
+  "ui.run_count_failed_0": "失败 {0}"
 };

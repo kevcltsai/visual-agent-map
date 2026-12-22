@@ -613,7 +613,9 @@ export class TreeProofControl {
     }
     // At once, while the run's step is the newest: its Undo button takes back what the run changed in the user's notes.
     const groups = cards.filter(card => scope.has(card.id) && card.basisIds.length).length;
-    this.noteRecord.undoNotice(treeProofEndNotice(result, groups, titleOf), previous);
+    const ended = treeProofEndNotice(result, groups, titleOf);
+    if (step) this.noteRecord.undoNotice(ended, previous);
+    else new Notice(ended, 12000);
     for (const [id, tag] of state.tags) if (tag === "checking") state.tags.delete(id);
     const checked = [...state.tags].filter(([, tag]) => tag === "checked").map(([id]) => id);
     this.keptMarks.save(map, checked, { answer: result.answerChanged, outdated: result.outdated });

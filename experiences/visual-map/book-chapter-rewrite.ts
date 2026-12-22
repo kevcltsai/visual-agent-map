@@ -226,13 +226,20 @@ export class BookChapterRewrite {
           if (!this.host.closed()) this.host.render();
         });
         const skipText = skipped.length ? t("ui.book_pages_done_skip", this.pagesLabels(skipped)) : "";
-        // This write is no undo step: the old pages are only in the backup folder.
-        const old = result.done ? ` ${t("ui.book_pages_old")}` : "";
+        // This write is no undo step: the old pages are only in the backup folder. Also after a stop: the page in hand may be written.
         new Notice(
           (result.stopped ? t("ui.book_pages_stopped", result.done) : t("ui.book_pages_done", result.done) + skipText) +
-            old,
-          old ? 12000 : undefined
+            `${t("ui.sentence_end")} ${t("ui.book_pages_old")}`,
+          12000
         );
+      } catch (error) {
+        // A later page failed: the ones before it are rewritten.
+        if (this.pagesRun && this.pagesRun.index > 1)
+          new Notice(
+            `${t("ui.book_pages_done", this.pagesRun.index - 1)}${t("ui.sentence_end")} ${t("ui.book_pages_old")}`,
+            12000
+          );
+        throw error;
       } finally {
         this.pagesRun = null;
         if (current()) {

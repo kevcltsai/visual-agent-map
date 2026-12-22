@@ -4544,9 +4544,7 @@ export const en = {
   "ui.run_count_updated_0": "{0} updated",
   "ui.run_count_kept_0": "{0} of your own kept",
   "ui.run_count_skipped_0": "{0} skipped",
-  "ui.run_count_failed_0": "{0} failed",
-  "ui.old_text_undo": "Undo brings the old text back.",
-  "ui.old_text_undo_each": "Undo brings the old text back, one card at a time."
+  "ui.run_count_failed_0": "{0} failed"
 } as const;
 
 export type TranslationKey = keyof typeof en;

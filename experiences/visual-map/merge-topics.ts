@@ -92,13 +92,9 @@ export function mergedDetail(sources: { title: string; detail: string }[]): stri
  */
 export const bookMergeStampRaw = (raw: string): string => (bodyStateRaw(raw) === "empty" ? raw : stampRaw(raw));
 
-/**
- * A merged note is completed (counted as researched) only when it has content and every source with content was: joining the texts of
- * cards nobody researched is no research.
- */
-export function mergedStatus(sources: readonly { detail: string; status: Status }[]): "completed" | "idea" {
-  const filled = sources.filter(source => source.detail.trim());
-  return filled.length && filled.every(source => source.status === "completed") ? "completed" : "idea";
+/** A merged note with any content is completed; an all-empty merge stays an idea. */
+export function mergedStatus(detail: string): "completed" | "idea" {
+  return detail.trim() ? "completed" : "idea";
 }
 
 /** The new card's summary after a merge by hand: the sources' own ones, one per line, so none is left behind in a parked note. */

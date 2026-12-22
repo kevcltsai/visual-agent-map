@@ -1,4 +1,4 @@
-import { cardsWithText, failedCards, oldTextNote } from "./research-report";
+import { failedCards } from "./research-report";
 import { providerReason } from "../../ai/plain-error";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import { errorMessage } from "../../core/error-message";
@@ -340,10 +340,6 @@ export class MultiResearch {
         let summaryOnly = 0;
         // How each card of the batch came out (the cards that never ran when the batch was stopped are filled in at the end).
         const topics = new Map<string, ChatWorkTopic>();
-        const hadText = cardsWithText(
-          this.session.notes,
-          nodes.map(node => node.id)
-        );
         const come = (topic: ChatWorkTopic): void => {
           topics.set(topic.id, topic);
           try {
@@ -718,10 +714,6 @@ export class MultiResearch {
                           .filter(node => state.failedPaths.includes(node.path))
                           .map(node => topics.get(node.id)?.title ?? this.session.notes.get(node.id)?.title ?? "")
                           .filter(Boolean)
-                      ),
-                      oldTextNote(
-                        [...topics.values()].filter(item => item.status === "succeeded" && hadText.has(item.id)).length,
-                        !this.session.history.grouping
                       ),
                       state.stoppedPaths.length ? t("ui.research_cards_stopped_0", state.stoppedPaths.length) : "",
                       researchWebText(web),

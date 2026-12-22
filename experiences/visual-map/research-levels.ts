@@ -724,7 +724,8 @@ export class ResearchLevels {
       if (!run.live()) return void new Notice(ended);
       const previous = this.session.history.undoEntry;
       if (undo.length) this.pushUndo(undo, t("ui.research_all_outline"), run.map, changes);
-      this.host.noteRecord().undoNotice(ended, previous);
+      if (undo.length) this.host.noteRecord().undoNotice(ended, previous);
+      else new Notice(ended);
       await this.host.mapWrite().hydrate();
     });
     if (!confirmed) new Notice(t("ui.research_all_not_started"));

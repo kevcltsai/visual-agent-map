@@ -1271,15 +1271,6 @@ test('a deep research names a card that was deleted after it failed, and the car
   assert.match(notices.at(-1), /3 failed\. Failed: .*Kid1.*Kid2/);
 });
 
-test('what a research replaced can come back: told only for cards that held a text, one by one when each is a step of its own', () => {
-  const { cardsWithText, oldTextNote } = load('experiences/visual-map/research-report.ts');
-  const notes = new Map([['a', { detail: 'Old.' }], ['b', { detail: ' \n' }]]);
-  assert.deepEqual([...cardsWithText(notes, ['a', 'b', 'gone'])], ['a']);
-  assert.deepEqual([oldTextNote(0, true), oldTextNote(1, true), oldTextNote(2, false), oldTextNote(2, true)], [
-    '', 'Undo brings the old text back.', 'Undo brings the old text back.', 'Undo brings the old text back, one card at a time.'
-  ]);
-});
-
 test('the message of a stopped run says what is saved and what was not written', () => {
   const { runReport } = load('experiences/visual-map/research-report.ts');
   const say = input => runReport({ name: 'Run', total: 5, done: 2, failed: 0, reasons: [], stopped: true, ...input });

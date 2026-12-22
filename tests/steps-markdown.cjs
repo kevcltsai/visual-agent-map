@@ -188,6 +188,7 @@ test('translated image is written in place of the clicked copy, below it, or at 
   const undo = async text => { let content = text; const app = { workspace: { getLeavesOfType: () => [] }, vault: { process: async (_file, edit) => { content = edit(content); } } };
     await new ImageTranslateAction(app, {}).write({ token: back }, { path: 'Note.md' }, embed, 'back'); return content; };
   assert.equal(await undo((await write(note, one, 'replace')).content), note);
+  assert.equal(await undo(note), note, 'taken back already with the editor');
   await assert.rejects(undo('Intro\n\nOutro\n'), /the original image was not put back/);
   assert.deepEqual(['![[pics/egg.png|300]]', '![egg](https://x/egg.png)', '![egg](<pics/my egg.png> "t")', '![[egg.png#left]]'].map(embeddedFile), ['pics/egg.png', 'https://x/egg.png', 'pics/my egg.png', 'egg.png']);
   // In a callout the new image stays inside it; after a table row it goes below the table.

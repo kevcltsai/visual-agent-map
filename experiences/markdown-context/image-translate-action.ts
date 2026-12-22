@@ -52,11 +52,26 @@ function occurrences(source: string, text: string): number[] {
 type Placement = "replace" | "new" | "back";
 const REPLACED_NOTICE_MS = 15000;
 
-/** The file or address an image embed shows: `![[a.png|300]]` and `![alt](a.png)`. */
-export function embeddedFile(embed: string): string {
-  const wiki = /^!\[\[([^\]|#]+)/.exec(embed)?.[1];
-  return (wiki ?? /\]\(<?([^>)]+?)>?(?:\s+"[^"]*")?\)$/.exec(embed)?.[1] ?? embed).trim();
+/**
+ * The link target of a Markdown image, `![alt](target "title")`: angle brackets and a title are dropped, and a
+ * percent-encoded local path (`My%20Picture.png`) is decoded so it resolves like the vault path it names.
+ */
+export function markdownImageTarget(token: string): string {
+  const raw = token.match(/\]\((.+)\)$/)?.[1]?.trim() ?? "";
+  const target = raw.startsWith("<")
+    ? raw.slice(1, raw.indexOf(">") < 0 ? undefined : raw.indexOf(">"))
+    : raw.replace(/\s+"[^"]*"$/, "");
+  if (/^[a-z][a-z0-9+.-]*:/i.test(target)) return target;
+  try {
+    return decodeURI(target);
+  } catch {
+    return target;
+  }
 }
+
+/** The file or address an image embed shows: `![[a.png|300]]` and `![alt](a.png)`. */
+export const embeddedFile = (embed: string): string =>
+  embed.startsWith("![[") ? embed.slice(3, -2).split(/[|#]/)[0].trim() : markdownImageTarget(embed);
 
 /** Interface languages first, then the output-only languages (the menu puts those in their own group). */
 export function imageLanguageChoices(): {
@@ -387,6 +402,8 @@ export class ImageTranslateAction extends Component {
             : -1;
       const token = target.token?.text ?? "";
       const unique = at >= 0;
+      // Taken back already, with the editor's own undo.
+      if (!copies.length && placement === "back" && text.includes(embed)) return text;
       if (!unique && placement === "back") throw new Error(t("ui.image_translate_back_failed"));
       if (unique && placement !== "new") {
         outcome = "ui.image_translate_replaced";

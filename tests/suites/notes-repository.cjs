@@ -1313,7 +1313,6 @@ const mergeHarness = async ({ details = ['Alpha detail', '', 'Gamma detail'], pa
   const sources = [];
   for (const [index, name] of names.entries()) {
     const n = await repo.createNote(name,'a',mapDoc,path,'workspace',{detail: details[index]}); n.parentId = parent.id; n.x = 400; n.y = 300 - index * 100; mapDoc.nodes.push(n); sources.push(n);
-    if (details[index]) await repo.updateNote(n.path, { status: 'completed' });
     if (origin && index === 0) await repo.updateNote(n.path, { thinkingOrigin: origin });
   }
   const kid = await repo.createNote('Alpha child','a',mapDoc,path,'workspace'); kid.parentId = sources[0].id; mapDoc.nodes.push(kid);

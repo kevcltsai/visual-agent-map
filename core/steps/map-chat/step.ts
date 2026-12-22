@@ -418,6 +418,8 @@ export const MAP_CHAT_SCHEMA = {
   additionalProperties: false,
   properties: {
     reply: STRING,
+    // Before `actions` on purpose: written first, it shows the first level of a new map while its cards are still being written.
+    firstLevel: { type: "array", items: STRING },
     actions: {
       type: "array",
       items: {
@@ -1389,7 +1391,7 @@ export function renderMapChatSteer(text: string): string {
 /** One conversation turn: the user's message plus the context the panel gathered. The reply is JSON; actions are applied by the view. */
 export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
   id: "map-chat",
-  version: 51,
+  version: 52,
   render: request => {
     const language = request.contentLanguage ?? request.language;
     const zh = instructionLanguageOf(language) === "zh";

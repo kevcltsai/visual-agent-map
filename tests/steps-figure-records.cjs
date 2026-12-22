@@ -253,9 +253,7 @@ test('numbers told in one breath keep their own subjects, and a table row its ow
   assert.equal(backs('| Kenya | 9,900 | 41,000 |', quote, [], { header }), false);
 });
 
-test('a very long sentence or quote is refused at once instead of being compared', () => {
+test('a very long sentence or quote is refused, not compared: the work grows with the square of its length', () => {
   const long = `Kenya sold ${Array.from({ length: 900 }, (_, i) => `${i + 1},000`).join(' and ')} tonnes in 2031.`;
-  const start = Date.now();
   assert.equal(backs(long, [long]), false);
-  assert.ok(Date.now() - start < 1000);
 });

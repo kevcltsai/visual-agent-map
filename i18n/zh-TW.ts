@@ -941,7 +941,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.researched": "已研究",
   "ui.output_settings": "輸出設定",
   "ui.topic_card_label_0_1": "{0}，{1}",
-  "ui.research_progress_0_of_1": "這次做好 {0} / {1} 張",
+  "ui.research_progress_0_of_1": "做好 {0}／{1} 張",
   "ui.research_progress_open_0": "{0} 個問題待確認",
   "ui.research_progress_open_hint":
     "按一下看是哪張卡。在筆記裡把那一點打勾或刪掉，就不再算。沒寫出問題的卡，不代表已經確定。",

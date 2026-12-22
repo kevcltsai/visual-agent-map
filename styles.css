@@ -51,11 +51,11 @@
 .vam-new-map-icon svg { width: 14px; height: 14px; }
 .vam-research-progress { display: inline-flex; align-items: center; gap: 8px; color: var(--text-muted); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .vam-research-progress-track { width: 88px; height: 4px; overflow: hidden; border-radius: 2px; background: var(--background-modifier-border); }
-/* In the map header it asks for little and grows into the room there is (like the title): the bar gives way first, then the words shorten, so the buttons never wrap to a second row. */
+/* In the map header it asks for little and grows into the room there is (like the title): the bar gives way first, then the words shorten, so the buttons never wrap to a second row. A hint is cut at its end: the number it starts with stays. */
 .vam-view .vam-toolbar > .vam-research-progress { flex: 100 1 180px; min-width: 0; max-width: fit-content; }
 .vam-view .vam-toolbar .vam-research-progress > * { flex: 0 0 auto; }
 .vam-view .vam-toolbar .vam-research-progress > .vam-research-progress-track { flex: 0 1000 88px; min-width: 0; }
-.vam-view .vam-toolbar .vam-research-progress > .vam-research-progress-open { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.vam-view .vam-toolbar .vam-research-progress > .vam-research-progress-open { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; text-align: start; text-overflow: ellipsis; }
 .vam-research-progress-fill { height: 100%; border-radius: inherit; background: var(--interactive-accent); }
 .vam-toolbar-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 2px; max-width: 100%; margin-left: auto; }
 .vam-toolbar-actions .vam-share-button { margin-left: 4px; white-space: nowrap; }

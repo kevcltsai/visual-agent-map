@@ -942,7 +942,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.researched": "已研究",
   "ui.output_settings": "输出设置",
   "ui.topic_card_label_0_1": "{0}，{1}",
-  "ui.research_progress_0_of_1": "这次做好 {0} / {1} 张",
+  "ui.research_progress_0_of_1": "做好 {0}／{1} 张",
   "ui.research_progress_open_0": "{0} 个问题待确认",
   "ui.research_progress_open_hint":
     "点一下看是哪张卡。在笔记里把那一点打勾或删掉，就不再算。没写出问题的卡，不代表已经确定。",

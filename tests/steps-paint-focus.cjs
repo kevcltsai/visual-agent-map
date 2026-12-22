@@ -418,13 +418,13 @@ test('the end of a run keeps the name field being typed in, shows the cards and 
   const meter = () => h.contentEl.querySelectorAll('.vam-research-progress-label').map(el => el.textContent);
   let done = 0; h.view.researchAll.progress = () => ({ done, total: 2 }); // 全部研究 is on
   h.view.researchPaint.follow(false, h.contentEl, null);
-  assert.deepEqual(meter(), ['This run: 0 / 2 cards done']);
+  assert.deepEqual(meter(), ['0 / 2 cards done']);
   await writeLeaf(h); done = 1;
   const { path } = h.view.map.nodes.find(node => node.id === h.ids.leaf);
   await h.repo.updateNote(path, { status: 'completed' });
   await runEnd(h);
   assert.equal(h.view.paintCount, before, 'not redrawn under the field');
-  assert.deepEqual(meter(), ['This run: 1 / 2 cards done'], 'the header counts the result at once, in one meter');
+  assert.deepEqual(meter(), ['1 / 2 cards done'], 'the header counts the result at once, in one meter');
   assert.ok(h.active() === field && field.isConnected);
   assert.deepEqual(cards, [h.ids.leaf], 'the card with the result shows it at once, no other card is touched');
   h.view.cardTextEdit.inlineName = null; leafCard(h).focus();
@@ -577,11 +577,11 @@ test('the header shows no count of researched cards, only what is left: failed c
   const key = runAvailability.researchAllKey(), [, , knowledge] = runAvailability.researchAllBatchKeys();
   const controller = researchAllRuns.begin(key);
   expansionBatches.set(knowledge, { status: 'running', total: 5, completed: 3, succeeded: 2 });
-  assert.deepEqual(header()[0], ['This run: 2 / 5 cards done'], 'while 全部研究 runs: the cards it wrote; not the one that failed');
+  assert.deepEqual(header()[0], ['2 / 5 cards done'], 'while 全部研究 runs: the cards it wrote; not the one that failed');
   assert.equal(track(), 1);
   const cards = { path: h.view.session.path, wanted: new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g']), written: new Set(['a']) };
   h.view.researchAll.inWork = cards;
-  assert.deepEqual(header()[0], ['This run: 3 / 7 cards done'], 'the batch and the cards written before it; a card already completed (an earlier 整合) is not in it');
+  assert.deepEqual(header()[0], ['3 / 7 cards done'], 'the batch and the cards written before it; a card already completed (an earlier 整合) is not in it');
   h.view.researchAll.inWork = null;
   expansionBatches.set(knowledge, { status: 'running', total: 5, completed: 5, succeeded: 5 });
   assert.deepEqual([header()[0], track()], [[], 0], 'never a full count while it still runs');

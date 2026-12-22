@@ -1005,7 +1005,7 @@ export const en = {
   "ui.researched": "Researched",
   "ui.output_settings": "Output",
   "ui.topic_card_label_0_1": "{0}, {1}",
-  "ui.research_progress_0_of_1": "This run: {0} / {1} cards done",
+  "ui.research_progress_0_of_1": "{0} / {1} cards done",
   "ui.research_progress_open_0": "{0} open questions",
   "ui.research_progress_open_hint":
     "Click to see which card. Tick or delete the point in its note and it no longer counts. A card that lists none is not necessarily settled.",

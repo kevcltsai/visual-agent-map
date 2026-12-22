@@ -1087,7 +1087,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.usage_estimated_0": "約 {0}",
   "ui.usage_empty": "這張心智圖還沒有 AI 請求紀錄。",
   "ui.usage_unreadable":
-    "現在讀不到用量資料，所以先不顯示數字。你的資料沒有被刪，關掉面板再開一次試試；還是不行就開啟偵錯日誌看原因。",
+    "現在讀不到用量資料，所以先不顯示數字。原本的資料檔還在。請重新啟動 Obsidian 再看一次；還是不行，原因在偵錯日誌（命令面板：「診斷：開啟偵錯日誌」）。",
   "ui.usage_footer_scope": "只計算 VAM 發出的 AI 請求。",
   "ui.usage_footer_estimates": "標「約」的是估算值或不完整小計；未回報的 token 未計入。",
   "ui.the_map_or_parent_topic_changed_while_ai_was_running_no_subt":
@@ -2666,7 +2666,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "share.size_warn_0": "這個檔案超過 {0}，部分信箱與聊天軟體可能不接受。",
   "share.size_large_0": "這個檔案超過 {0}。關閉「包含圖片」可以大幅縮小。",
   "share.email_hint": "部分信箱會擋 HTML 附件；若被擋，請改用其他方式傳送檔案。",
-  "share.images_failed_0": "有 {0} 張圖片無法讀取，改以文字標示。想放進去，請確認圖片檔還在，再重新開啟這個視窗。",
+  "share.images_failed_0": "有 {0} 張圖片無法讀取，改以文字標示。想放進去，請確認圖片打得開，再重新開啟這個視窗。",
   "share.image_check_title_0": "有 {0} 張圖的授權不明或有限制，分享出去前請確認。",
   "share.image_chip_unknown": "授權不明",
   "share.image_chip_nc": "不可商用",

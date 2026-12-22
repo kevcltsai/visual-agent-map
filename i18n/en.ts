@@ -1161,7 +1161,7 @@ export const en = {
   "ui.usage_estimated_0": "~{0}",
   "ui.usage_empty": "No AI requests recorded for this mind map yet.",
   "ui.usage_unreadable":
-    "Usage data can't be read right now, so no numbers are shown. Your data was not deleted. Close this panel and open it again; if it still fails, open the debug log to see why.",
+    "Usage data can't be read right now, so no numbers are shown. The data file is still there. Restart Obsidian and look again; if it still fails, the reason is in the debug log (command palette: “Diagnostics: Open debug log”).",
   "ui.usage_footer_scope": "Counts only AI requests sent by VAM.",
   "ui.usage_footer_estimates":
     "Values marked ~ are estimates or incomplete subtotals; missing token counts are not included.",
@@ -2831,7 +2831,7 @@ export const en = {
   "share.size_large_0": "This file is larger than {0}. Turning off Include images makes it much smaller.",
   "share.email_hint": "Some email services block HTML attachments. If yours does, send the file another way.",
   "share.images_failed_0":
-    "{0} images could not be read and are marked in the text instead. To include them, check the image files still exist, then reopen this window.",
+    "{0} images could not be read and are marked in the text instead. To include them, check that each image opens, then reopen this window.",
   "share.image_check_title_0": "{0} pictures have an unknown or restricted licence. Please check before you share.",
   "share.image_chip_unknown": "Unknown licence",
   "share.image_chip_nc": "No commercial use",

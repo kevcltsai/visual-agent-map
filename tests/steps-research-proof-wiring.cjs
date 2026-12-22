@@ -49,7 +49,7 @@ async function harness({ read = false, detail = read ? `${SENTENCE} [a](${READ})
     },
     ...plugin
   });
-  if (!noPort) host.proofPorts = { aiCalls: () => aiCalls, pageFetch: () => read ? async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'page text' }) : async () => { throw new Error('no network'); }, parseHtml: x => x, timeoutMs: () => timeoutMs };
+  if (!noPort) host.proofPorts = { aiCalls: () => aiCalls, pageFetch: () => read ? async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'page text' }) : async () => { throw new Error('no network'); }, parseHtml: x => x, timeoutMs: () => timeoutMs, secondLook: true };
   repo.settings = host.settings;
   const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { log.notices.push(message); } } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
@@ -918,4 +918,19 @@ test('a quick research never writes the record', async () => {
   const h = await harness({ read: true });
   await h.run({ request: { researchMode: 'research', researchDepth: 'fast' } });
   assert.equal((await h.note()).researchChecked, undefined);
+});
+
+test('as released, there is no second look: a number on a page that did not open stays, says so and keeps the card at 2', async () => {
+  const h = await harness({ read: true, detail: `${SENTENCE} [a](${READ})\n\nA ticket costs 185 crowns. [b](https://shut.example.org/a)`, script: { proof: () => proofReply() } });
+  delete h.host.proofPorts.secondLook;
+  h.host.proofPorts.pageFetch = () => async request => request.url.startsWith('https://shut') ? ({ status: 403, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'no' }) : ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: SENTENCE });
+  const ask = h.host.askModel;
+  h.host.askModel = async (...args) => ({ ...(await ask(...args)), claims: [held, { text: '185 crowns', url: 'https://shut.example.org/a', basis: 'source', from: [] }] });
+  let looked = 0;
+  h.host.stagePorts = { settle: async () => [], lookUp: async request => { if (request.recheck) looked++; return { text: '- found', webEvents: [] }; } };
+  await h.run({ request: { researchMode: 'research', researchDepth: 'normal' } });
+  const note = await h.note();
+  assert.equal(looked, 0);
+  assert.match(note.detail, /A ticket costs 185 crowns\..*could not be read/);
+  assert.equal(trustOf(note), 2);
 });

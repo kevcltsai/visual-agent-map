@@ -55,12 +55,20 @@ import { allMatched } from "../../core/card-trust";
 /** The time kept back for the write when the wait for the extra pages is cut short. */
 const QUOTE_WRITE_MARGIN_MS = 15_000;
 
+/**
+ * Whether what no page backs is looked at once more at another source, and is taken out of the note when nothing is found there. Off:
+ * it was run on one card only, and left a broken sentence in the summary. While it is off a sentence on an unread page says so and stays.
+ */
+export const SECOND_LOOK_ENABLED = false;
+
 /** The proofread's own calls: the AI, the page transport (closed by `signal`), the HTML reader and the one time limit it shares with the fix. */
 export interface ProofPorts {
   aiCalls(): AiCalls;
   pageFetch(signal: AbortSignal): FetchPage;
   parseHtml(html: string): string;
   timeoutMs(): number;
+  /** Set by the tests of the second look; absent: SECOND_LOOK_ENABLED. */
+  secondLook?: boolean;
 }
 
 /** What the proofread reads from the research run's options. */
@@ -459,7 +467,7 @@ export class ResearchProof {
         outcome.claimsChecked = verdicts.length;
         // What no page backs is looked at once more, at another source, and then has its page, is gone, or is counted open. Not in a
         // note the run only added to: its old text must come back as it was.
-        if (!record && !controller.signal.aborted) {
+        if ((ports.secondLook ?? SECOND_LOOK_ENABLED) && !record && !controller.signal.aborted) {
           own.disarm();
           const again = await recheckNote({
             summary: summaryOut,

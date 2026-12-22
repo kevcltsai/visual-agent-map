@@ -905,6 +905,15 @@ integrationTest('aborting before dispatch acceptance leaves a cancelled synthesi
   assert.equal(f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.get(f.parent.path).state, 'cancelled'); assert.equal(f.plugin.activeTasks.size, 0); assert.equal(f.plugin.running.size, 0); assert.equal(failures.length, 1);
   assert.equal((await f.repo.readNote(f.parent.path)).status, 'completed');
 });
+integrationTest('a stopped integration that a chat asked for leaves no mark on the card: the chat tells it and offers it again', async () => {
+  const f = await backgroundSynthesisFixture((_call, signal) => new Promise((_resolve, reject) => { signal.addEventListener('abort', () => { const error = new Error('cancelled'); error.name = 'AbortError'; reject(error); }, { once: true }); }));
+  const controller = new AbortController(); const failures = [];
+  const started = f.view.synthesisDialog.startSynthesis(f.parent, { ...f.options(), signal: controller.signal }, '', (message, stopped) => failures.push(stopped), () => {}, { isOpen: () => false, chatTells: true });
+  await until(() => f.contexts.length === 1);
+  controller.abort(); await started;
+  assert.equal(f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.get(f.parent.path), undefined);
+  assert.deepEqual(failures, [true]); assert.equal(f.plugin.activeTasks.size, 0);
+});
 
 integrationTest('a provider failure before acceptance keeps a failed synthesis with its message on the node', async () => {
   const f = await backgroundSynthesisFixture(async () => { throw new Error('Codex is not signed in'); });

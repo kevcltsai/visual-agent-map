@@ -1441,8 +1441,8 @@ export class TopicRuns {
       if (outcome) return;
       outcome = "failed";
       if (topics.get(path) === task) {
-        // Stopped from the open dialog: nothing was produced, so leave no badge behind.
-        if (controller.signal.aborted && observer?.isOpen()) topics.delete(path);
+        // Stopped from the open dialog or a chat, which say so themselves: leave no badge behind.
+        if (controller.signal.aborted && (observer?.isOpen() || observer?.chatTells)) topics.delete(path);
         else {
           task.state = controller.signal.aborted ? "cancelled" : "failed";
           task.progress = message;

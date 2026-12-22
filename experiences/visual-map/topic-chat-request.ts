@@ -396,6 +396,7 @@ export class TopicChatRequest {
           () => {},
           {
             isOpen: () => false,
+            chatTells: true,
             onWritten: () => {
               written = true;
             }

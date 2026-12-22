@@ -81,13 +81,13 @@ test('the notice stays until it is clicked away, names the model used now and wh
   assert.match(shown[0][0], /^Web and picture searches/, 'only what changed is told');
 });
 
-test('an upgrade notice is taken off the header buttons to the bottom right; a second one joins it', () => {
-  const { upgradeNotice } = load('ui/background-run.ts', { obsidian: { ...obsidian, Notice: class { constructor() { this.containerEl = { ownerDocument: { body } }; made.push(this.containerEl); } } } });
+test('an upgrade notice and the notice of finished work stand off the header buttons, in one column at the bottom right', () => {
+  const { upgradeNotice, backgroundResultNotice } = load('ui/background-run.ts', { obsidian: { ...obsidian, Notice: class { constructor() { this.containerEl = { ownerDocument: { body } }; made.push(this.containerEl); } } } });
   const made = [], places = [];
   const body = { querySelector: selector => places.find(place => selector === `.${place.cls}`) ?? null, createDiv: cls => { const place = { cls, held: [], appendChild(el) { this.held.push(el); } }; places.push(place); return place; } };
-  upgradeNotice('one'); upgradeNotice('two');
+  upgradeNotice('one'); upgradeNotice('two'); backgroundResultNotice('done', undefined, 15000);
   assert.equal(places.length, 1); assert.deepEqual(places[0].held, made);
-  const rule = require('node:fs').readFileSync(require('node:path').join(__dirname, '../styles.css'), 'utf8').match(/\.vam-upgrade-notices \{([^}]*)\}/)[1];
+  const rule = require('node:fs').readFileSync(require('node:path').join(__dirname, '../styles.css'), 'utf8').match(/\.vam-aside-notices \{([^}]*)\}/)[1];
   assert.match(rule, /position: fixed; right: 12px; bottom: 96px;/); assert.doesNotMatch(rule, /top:/);
 });
 test('the cost of a setting is set apart from its description', () => {

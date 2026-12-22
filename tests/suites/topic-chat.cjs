@@ -2849,6 +2849,16 @@ integrationTest('a done notice\'s Undo takes the newest step back; a press that 
   assert.deepEqual(travelled, [false]); assert.equal(told.at(-1), t('ui.undo_already_gone'));
 });
 
+integrationTest('a merge notice\'s Undo that comes too late says why nothing went back', () => {
+  const told = []; const { MergeFlow } = load('experiences/visual-map/merge-flow.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice(told) } });
+  const { History } = load('map-history.ts'); const history = new History(); const travelled = [];
+  const flow = { closed: false, host: { history: () => history, queue: { enqueue: work => void work(), travel: async redo => void travelled.push(redo) } } };
+  const step = label => { const made = { label, undo: async () => {}, redo: async () => {} }; history.push(made); return made; };
+  const merge = step('merge'); step('later'); const press = () => MergeFlow.prototype.undoMerge.call(flow, merge);
+  press(); assert.deepEqual(travelled, []); assert.equal(told.at(-1), t('ui.undo_not_newest'));
+  history.undo(); press(); assert.deepEqual(travelled, [false]); assert.equal(told.length, 1);
+});
+
 integrationTest('card AI menu: an integration that stops half-way still leaves one Undo that brings back the cards it had rewritten', async () => {
   const h = await cardAiHarness(); await researched(h); const requests = providerSpy(h);
   const work = h.view.topicChatWork; const chain = work.runSubtreeChain.bind(work);

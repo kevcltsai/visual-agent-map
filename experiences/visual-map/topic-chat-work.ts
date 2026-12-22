@@ -212,6 +212,7 @@ export class TopicChatWork {
             () => {},
             {
               isOpen: () => false,
+              chatTells: true,
               accepted: cancel => controller.signal.addEventListener("abort", cancel, { once: true }),
               onWritten: () => {
                 written = true;

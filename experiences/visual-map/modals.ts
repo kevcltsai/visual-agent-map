@@ -103,6 +103,8 @@ export interface RunOnceModel {
  */
 export interface SynthesisObserver {
   isOpen: () => boolean;
+  /** The run was asked for in a chat, which says that it was stopped and offers it again: the card gets no mark of its own. */
+  chatTells?: boolean;
   /** The provider accepted the request; `cancel` stops the run from now on. */
   accepted?: (cancel: () => void) => void;
   directions?: (items: Suggestion[]) => void;

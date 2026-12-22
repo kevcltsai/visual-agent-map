@@ -4452,6 +4452,7 @@ integrationTest('growing map: kept cards never come with an invitation to send i
   const unread = await fail(Object.assign(new Error('bad'), { name: 'MapChatError', code: 'invalid' })); assert.match(unread, /rest of the AI's reply could not be read/); assert.doesNotMatch(unread, /try again/i);
   for (const file of ['zh-TW', 'zh-CN']) assert.doesNotMatch(/"ui\.map_growing_failed_invalid":\s*"([^"]+)"/.exec(fs.readFileSync(path.join(root, `i18n/${file}.ts`), 'utf8'))[1], /再/);
   assert.match(await fail(new Error("You've hit your usage limit")), /quota resets|reset/i);
+  const signin = await fail(new Error('Not logged in')); assert.match(signin, /Sign in again in Settings first\./); assert.doesNotMatch(signin, /try again/i);
   await fail(new Error('socket hang up'), true);
 });
 
@@ -4489,7 +4490,7 @@ integrationTest('first build with cards found in other maps: the cards are made 
 test('typed map name: the first sentence of the message, cut at a pause when long', () => {
   const { typedMapName } = load('core/map-chat-own-name.ts');
   assert.equal(typedMapName('  \n為什麼切洋蔥會流眼淚？怎麼切才不會'), '為什麼切洋蔥會流眼淚'); assert.equal(typedMapName('Use v1.5 of it. Now'), 'Use v1.5 of it');
-  assert.equal(typedMapName('我 35 歲，想從會計轉行做資料分析師，可是又擔心薪水變少、家裡開銷變大，幫我建一張心智圖想清楚'), '我 35 歲，想從會計轉行做資料分析師，可是又擔心薪水變少、家裡開銷變大'); assert.equal(typedMapName(' '), ''); assert.equal(typedMapName('1. Compare A and B'), 'Compare A and B'); assert.equal(typedMapName('https://www.youtube.com/watch?v=x'), ''); assert.equal([...typedMapName('字'.repeat(90))].length, 40);
+  assert.equal(typedMapName('我 35 歲，想從會計轉行做資料分析師，可是又擔心薪水變少、家裡開銷變大，幫我建一張心智圖想清楚'), '我 35 歲，想從會計轉行做資料分析師，可是又擔心薪水變少、家裡開銷變大'); assert.equal(typedMapName(' '), ''); assert.equal(typedMapName('1. Compare A and B'), 'Compare A and B'); assert.equal(typedMapName('1、比較A和B'), '比較A和B'); assert.equal(typedMapName('3.5 mm jack'), '3.5 mm jack'); assert.equal(typedMapName('https://www.youtube.com/watch?v=x'), ''); assert.equal([...typedMapName('字'.repeat(90))].length, 40);
 });
 
 test('UX B1: the "consent" stage names no model, offers no Stop, and the model\'s seconds start when the user agrees', () => {

@@ -39,6 +39,7 @@ export function failureReason(error: unknown, text: string): string {
   if ((error as { code?: unknown } | null)?.code === "invalid") return t("ui.map_growing_failed_invalid");
   const reason = (/^.+?(?:。|\.(?=\s|$))/u.exec(text)?.[0] ?? text).trim();
   const kind = classifyProviderError(rawErrorText(error));
-  const first = kind === "quota" ? t("error.plain_next_quota") : kind === "auth" ? t("error.plain_next_signin") : "";
+  const first =
+    kind === "quota" ? t("error.plain_next_quota") : kind === "auth" ? t("ui.map_growing_failed_signin") : "";
   return first ? `${reason}\n${first}\n` : reason;
 }

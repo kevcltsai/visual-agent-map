@@ -10,7 +10,7 @@ const NAME_ONLY: ReadonlySet<MapChatPlanReason> = new Set(["source_text_other_ac
 export function typedMapName(message: string): string {
   const line = message
     .split(/\r?\n/)
-    .map(part => part.replace(/^\s*(?:[-*#>]+|\d+[.)、])\s+/, "").trim())
+    .map(part => part.replace(/^\s*(?:[-*#>]+\s+|\d+[.)、](?:\s+|(?=\p{Script=Han})))/u, "").trim())
     .find(Boolean);
   if (!line || /^\S+:\/\/\S*$/.test(line)) return "";
   const sentence = (/^.+?(?=[。！？!?；]|\.\s|$)/u.exec(line)?.[0] ?? line).trim();

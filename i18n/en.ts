@@ -3290,6 +3290,7 @@ export const en = {
   "ui.map_growing_listed": "Listing the first level…",
   "ui.map_growing_failed_0_1": "{0} The {1} finished cards stay on the map; one undo takes them all back.",
   "ui.map_growing_failed_invalid": "The rest of the AI's reply could not be read.",
+  "ui.map_growing_failed_signin": "Sign in again in Settings first.",
   "ui.map_growing_missing_0": "First level not written yet: {0}.",
   "ui.map_growing_unfinished_0": "The branch “{0}” may not be complete.",
   "ui.map_growing_add_0": "To get the rest, type what is missing, for example: add the branch “{0}”.",

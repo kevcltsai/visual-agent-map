@@ -3081,6 +3081,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_growing_listed": "正在列出第一層…",
   "ui.map_growing_failed_0_1": "{0}寫好的 {1} 張留在圖上，復原一次就能全部拿掉。",
   "ui.map_growing_failed_invalid": "AI 後面寫的內容讀不出來。",
+  "ui.map_growing_failed_signin": "請先到設定重新登入。",
   "ui.map_growing_missing_0": "還沒寫的第一層：{0}。",
   "ui.map_growing_unfinished_0": "「{0}」這一支可能還沒寫完。",
   "ui.map_growing_add_0": "想補上，就打字告訴 AI，例如：補上「{0}」這一支。",

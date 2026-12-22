@@ -510,12 +510,17 @@ async function wrongMerge() {
   return { ...made, card, parked };
 }
 const relink = load('experiences/visual-map/merged-card-relink.ts', { obsidian: quiet });
-const relinkMergedCards = async (repo, failed) => { const names = []; await relink.relinkMergedCards(repo, name => names.push(name), failed); return names; };
+const saved = new Map(), keep = async (path, text) => { saved.set(path, text); return { ok: true }; };
+const relinkMergedCards = async (repo, failed, backup = keep) => { const names = []; await relink.relinkMergedCards(repo, backup, name => names.push(name), failed); return names; };
 
 test('a card an earlier version left on a parked note after a merge goes back to the merged note, once, and no note loses text', async () => {
-  const { h, sources, cards, card, parked } = await wrongMerge();
+  const { h, mapPath, sources, cards, card, parked } = await wrongMerge();
   const before = new Map(h.contents);
+  const errors = [];
+  assert.deepEqual(plain(await relinkMergedCards(h.repo, error => errors.push(error), async () => ({ ok: false }))), [], 'no copy of the map, no change');
+  assert.deepEqual([...h.contents], [...before]); assert.equal(errors.length, 1);
   assert.deepEqual(plain(await relinkMergedCards(h.repo)), ['Card 1']);
+  assert.equal(saved.get(mapPath), before.get(mapPath), 'the map as it was is kept');
   assert.equal((await cards())[card.id], sources[0].path);
   const body = text => text.replace(/^---[\s\S]*?\n---\n/, '').split('<!-- visual-agent-map:references:start -->')[0].trim();
   for (const [path, text] of before) if (!path.endsWith('Map.md')) assert.equal(body(h.contents.get(path)), body(text), path);
@@ -584,4 +589,41 @@ test('a card added at a name freed earlier in the same batch keeps its note, wha
   const now = await cards();
   assert.equal(now[sources[0].id], freed.replace('Card 1', 'Renamed'));
   assert.equal(Object.entries(now).find(([, path]) => path === freed)?.[0] !== undefined, true, JSON.stringify(now));
+});
+
+test('a note the user renames while an undo is still moving others keeps its card', async () => {
+  const { h, view, sources, idle, cards, merge } = await mergedPair();
+  await merge(); await idle();
+  const step = view.history.undoEntry, rename = h.app.vault.rename;
+  let chosen, back;
+  // The user renames the first note that is back just before VAM moves the next one.
+  h.app.vault.rename = async (file, to) => {
+    if (back && !chosen) {
+      chosen = { card: back.id, path: back.path.replace(/Card \d/, 'User name') };
+      await rename(h.files.get(back.path), chosen.path);
+    }
+    await rename(file, to);
+    back ??= sources.find(({ path }) => path === to);
+  };
+  await h.plugin.mutate(() => step.undo());
+  h.app.vault.rename = rename; await idle();
+  assert.equal((await cards())[chosen.card], chosen.path, 'on disk');
+  assert.equal(view.map.nodes.find(node => node.id === chosen.card).path, chosen.path, 'in the open map');
+});
+
+test('rename-batch: a step marks each card it placed on its own last move at that path, not on its last move of all', () => {
+  const queue = [['U2', 'C2'], ['C2', 'Mine'], ['P', 'M'], ['U', 'P']].map(pair => ({ pair }));
+  const nodes = (...paths) => ({ id: 'map', nodes: paths.map(([id, path]) => ({ id, path })) });
+  batch.cardsPlaced(queue, nodes(['m', 'P']), nodes(['one', 'P'], ['two', 'C2'], ['new', 'Elsewhere']), [['U2', 'C2'], ['P', 'M'], ['U', 'P']]);
+  const at = (id, path) => batch.lastPlaced(queue, batch.placedKey('map', id, path));
+  assert.deepEqual([at('two', 'C2'), at('one', 'P'), at('new', 'Elsewhere')], [0, 3, -1]);
+});
+
+test('merging two pairs of cards with the same titles on two maps repairs each card with its own merged note only', async () => {
+  const { h, mapPath, sources, cards, card } = await wrongMerge();
+  const other = await h.map('Beta', 3), healthy = h.contents.get(other);
+  assert.deepEqual(plain(await relinkMergedCards(h.repo)), ['Card 1']);
+  assert.equal((await cards())[card.id], sources[0].path);
+  assert.equal(h.contents.get(other), healthy, 'a healthy map is not written');
+  assert.ok((await h.repo.readMap(mapPath)).nodes.every(node => h.contents.has(node.path)));
 });

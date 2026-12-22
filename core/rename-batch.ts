@@ -111,12 +111,13 @@ export function cardsPlaced(
   moves: readonly RenamePair[]
 ): void {
   const was = new Map(before.nodes.map(node => [node.id, node.path]));
-  const keys = after.nodes
-    .filter(node => was.get(node.id) !== node.path)
-    .map(node => placedKey(after.id, node.id, node.path));
-  for (const item of queue)
-    if (moves.some(([from, to]) => from === item.pair[0] && to === item.pair[1]))
-      for (const key of keys) (item.placed ??= new Set()).add(key);
+  const own = queue.filter(({ pair }) => moves.some(([from, to]) => from === pair[0] && to === pair[1]));
+  // The step's last move at a path, to it or from it: what happened to the note there after that is still to be followed.
+  const last = new Map(own.flatMap(item => item.pair.map(path => [path, item] as const)));
+  for (const { id, path } of after.nodes) {
+    const item = was.get(id) === path ? undefined : last.get(path);
+    if (item) (item.placed ??= new Set()).add(placedKey(after.id, id, path));
+  }
 }
 
 /**

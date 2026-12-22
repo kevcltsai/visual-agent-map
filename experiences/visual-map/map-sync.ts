@@ -8,7 +8,14 @@ import { type BookStructurePanel } from "./book-structure-panel";
 import { type DeletedMap } from "./session/map-file";
 import { type MapDocument } from "../../map-model";
 import { type TFile } from "obsidian";
-import { type NoteHolders, type RenamePair, cardRebase, placedKey } from "../../core/rename-batch";
+import {
+  type NoteHolders,
+  type QueuedMove,
+  type RenamePair,
+  cardRebase,
+  lastPlaced,
+  placedKey
+} from "../../core/rename-batch";
 import { rebaseMapNotePaths } from "../../repository";
 import type VisualAgentMapPlugin from "../../main";
 
@@ -174,11 +181,13 @@ export class MapSync {
     pairs: readonly RenamePair[],
     outside: boolean,
     holders: NoteHolders = new Map(),
-    placed: ReadonlySet<string> = new Set()
+    placed: ReadonlySet<string> = new Set(),
+    /** The events of `pairs`, with the cards VAM's own steps placed. */
+    queue: readonly QueuedMove[] = []
   ): void {
     if (!this.map) return;
     const mapId = this.map.id,
-      follow = cardRebase(pairs, holders);
+      follow = cardRebase(pairs, holders, (path, nodeId) => lastPlaced(queue, placedKey(mapId, nodeId, path)));
     // A card that is already where Map.md has it is not moved again.
     const rebase = (path: string, nodeId?: string): string =>
       nodeId && placed.has(placedKey(mapId, nodeId, path)) ? path : follow(path, nodeId);

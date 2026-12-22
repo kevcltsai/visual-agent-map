@@ -1205,7 +1205,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     // inside `ready`. A failure is logged by mutate, not fatal; views open meanwhile re-read the map through mutate.
     const adopt = (): Promise<void> =>
       this.mutate(async () => {
-        await relinkAtStartup(this.repo, line => this.logs.appendLog("warn", line));
+        await relinkAtStartup(this.repo, line => this.logs.appendLog("warn", line), this);
         const adopted = await this.repo.adoptOrphanNodeNotes({
           skipped: path => this.logs.appendLog("warn", t("log.orphan_note_skipped_duplicate_id_0", path)),
           failed: (mapPath, error) =>
@@ -1614,7 +1614,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       const outside = renames.some(rename => rename.external);
       const seq = ++this.syncSeq;
       for (const view of this.views()) {
-        view.mapSync.renamed(pairs, outside, holders, placed);
+        view.mapSync.renamed(pairs, outside, holders, placed, renames);
         for (const path of touchedPaths(pairs)) view.mapDiskSync.unsynced.add(path, seq);
       }
     }

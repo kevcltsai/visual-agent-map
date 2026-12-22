@@ -96,6 +96,15 @@ export function mergedStatus(detail: string): "completed" | "idea" {
   return detail.trim() ? "completed" : "idea";
 }
 
+/** The new card's summary after a merge by hand: the sources' own ones, one per line, so none is left behind in a parked note. */
+export function mergedSummary(
+  sources: readonly { summary: string }[],
+  isPlaceholderSummary: (summary: string) => boolean
+): string {
+  const summaries = sources.map(source => source.summary.trim());
+  return [...new Set(summaries.filter(text => text && !isPlaceholderSummary(text)))].join("\n");
+}
+
 /**
  * Whether any source has content for an AI merge: Detail text, or a summary that is not the "no conclusion yet"
  * placeholder (`isPlaceholderSummary`). A card that only has a summary (as after an expand) is content too, so its merge

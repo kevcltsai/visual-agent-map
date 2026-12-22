@@ -40,6 +40,22 @@ export interface BookChapterRewriteHost {
 }
 
 /**
+ * How the rewrite of the chapter pages ended: the pages written (`done`; this write is no undo step, so it says where the old ones are) and
+ * the ones that kept their text (`failed`, their names). `stopped` null: an error ended it, and only written pages are worth a word.
+ */
+export function pagesEnded(done: number, stopped: boolean | null, failed: string, skipText: string): string {
+  const end = t("ui.sentence_end");
+  if (stopped === null && !done) return "";
+  return [
+    stopped ? t("ui.book_pages_stopped", done) + end : done ? t("ui.book_pages_done", done) + skipText + end : "",
+    done ? t("ui.book_pages_old") : "",
+    failed ? t("ui.book_pages_failed_0_1", failed, t("ui.book_card_menu_rerun")) : ""
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/**
  * Rewriting a book's chapters and choosing their roles: the card menu's "Picture book" rows and the bar's two questions (rewrite
  * the chapter pages; overwrite your edits). It holds its own asks and the running page count.
  */
@@ -202,33 +218,59 @@ export class BookChapterRewrite {
       }
     };
   }
+  private async pageRaw(path: string | undefined): Promise<string | null> {
+    const file = path ? this.host.app.vault.getAbstractFileByPath(path) : null;
+    return file instanceof TFile ? await this.host.app.vault.read(file).catch(() => null) : null;
+  }
   /** Rewrites the chapter pages one by one (each page: the usual rerun with backup, then its read-through); a page whose text changed since the question is dropped. */
-  private runPages(path: string, rewrite: readonly { id: string; fp: string }[], skipped: readonly number[]): void {
+  private runPages(
+    path: string,
+    rewrite: readonly { id: string; fp: string; number: number }[],
+    skipped: readonly number[]
+  ): void {
     void this.host.entry(async () => {
       const ids: string[] = [];
+      const paths: Array<string | undefined> = [];
       for (const page of rewrite) {
-        const node = this.host.session.map?.nodes.find(item => item.id === page.id);
-        const file = node ? this.host.app.vault.getAbstractFileByPath(node.path) : null;
-        const raw = file instanceof TFile ? await this.host.app.vault.read(file).catch(() => null) : null;
+        const notePath = this.host.session.map?.nodes.find(item => item.id === page.id)?.path;
+        const raw = await this.pageRaw(notePath);
         // The text changed since the question: it expires, nothing is rewritten.
         if (raw === null || integrityFpRaw(raw) !== page.fp) {
           new Notice(t("ui.book_pages_changed"));
           return;
         }
         ids.push(page.id);
+        // Kept: another map may be open when the run ends.
+        paths.push(notePath);
       }
       const current = this.host.review.session();
       this.pagesRun = { path, index: 1, total: ids.length };
       this.host.render();
+      let reached = 0;
+      // By the text now in the notes: a page whose AI steps all failed ends its rerun too, with the old text.
+      const ended = async (stopped: boolean | null): Promise<string> => {
+        const same: number[] = [];
+        let done = 0;
+        for (const [at, page] of rewrite.slice(0, reached).entries()) {
+          const raw = await this.pageRaw(paths[at]);
+          if (raw !== null && integrityFpRaw(raw) !== page.fp) done++;
+          else same.push(page.number);
+        }
+        const skipText = skipped.length ? t("ui.book_pages_done_skip", this.pagesLabels(skipped)) : "";
+        return pagesEnded(done, stopped, stopped ? "" : this.pagesLabels(same), skipText);
+      };
       try {
         const result = await this.host.plugin.rewriteBookChapterPages(path, ids, index => {
+          reached = index;
           if (this.pagesRun) this.pagesRun.index = index;
           if (!this.host.closed()) this.host.render();
         });
-        const skipText = skipped.length ? t("ui.book_pages_done_skip", this.pagesLabels(skipped)) : "";
-        new Notice(
-          result.stopped ? t("ui.book_pages_stopped", result.done) : t("ui.book_pages_done", result.done) + skipText
-        );
+        new Notice(await ended(result.stopped), 12000);
+      } catch (error) {
+        // The error is told on its own; the pages written before it too.
+        const said = await ended(null);
+        if (said) new Notice(said, 12000);
+        throw error;
       } finally {
         this.pagesRun = null;
         if (current()) {

@@ -316,6 +316,8 @@ export interface MapChatPlan {
    * The chat reply itself is not counted.
    */
   estimatedCalls: number;
+  /** The reason that is there only because the reply also names the map (see {@link NAME_HELD}): the card then says so. */
+  nameHeld?: MapChatPlanReason;
 }
 
 type PlanContext = Pick<MapChatContext, "parents" | "selectedCount"> &
@@ -462,12 +464,30 @@ export function isInsideMapFolder(path: string, folder: string | undefined): boo
   return base.every((part, index) => inner[index] === part);
 }
 
+/** The reasons a map's name alone can bring up. */
+const NAME_HELD: ReadonlySet<MapChatPlanReason> = new Set<MapChatPlanReason>([
+  "auto_round_other_actions",
+  "research_text_other_actions",
+  "source_text_other_actions",
+  "image_other_actions",
+  "auto_apply_confirm"
+]);
+
 /** What the first reply on an empty map may do without a plan however many actions it has: it only adds, and one undo takes it all back. */
 const isFirstBuildSafe = (action: MapChatAction): boolean =>
   action.kind === "rename_map" || (action.kind !== "run_map_action" && CHAIN_SAFE.has(action.kind));
 
-/** The plan a reply needs, or null when it can be applied at once. `diagrams` is the "Add diagrams after research" setting. */
-export function planFor(
+/** The plan a reply needs, or null when it can be applied at once. */
+export function planFor(...[given, context, options]: Parameters<typeof judgePlan>): MapChatPlan | null {
+  const plan = judgePlan(given, context, options);
+  const rest = given.filter(action => action.kind !== "rename_map");
+  const held = rest.length < given.length ? plan?.reasons.find(reason => NAME_HELD.has(reason)) : undefined;
+  if (!plan || !held || judgePlan(rest, context, options)?.reasons.includes(held)) return plan;
+  return { ...plan, nameHeld: held };
+}
+
+/** The rule itself (see {@link planFor}). `diagrams` is the "Add diagrams after research" setting. */
+function judgePlan(
   given: readonly MapChatAction[],
   context: PlanContext,
   options: ResearchCallBasis & {

@@ -1744,6 +1744,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_plan_rollup_row_0": "重新整合：{0}",
   "ui.map_chat_plan_reason_image_preview": "會在圖片上放錨點或連線",
   "ui.map_chat_plan_reason_image_other_actions": "這次提問附了圖片，回覆除了錨點與新卡片還想做別的事。圖片內容不可信",
+  "ui.map_chat_plan_reason_name": "這次也會替心智圖取名，取名要等你確認",
   "ui.map_chat_do_add_anchor_0": "放一個錨點：「{0}」",
   "ui.map_chat_do_add_anchor_empty": "放一個錨點（沒有說明）",
   "ui.map_chat_do_move_anchor_0": "移動錨點「{0}」",

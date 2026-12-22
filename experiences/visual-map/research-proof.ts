@@ -2,7 +2,7 @@ import { summaryLeftByProof } from "../../core/detail-ai-hash";
 import type { AiCalls } from "../../core/ai-calls";
 import type { FetchPage } from "../../core/argument-map/source-proof";
 import {
-  unheldSentences,
+  openSentences,
   type ProofSkipReason,
   type ResearchProofOutcome
 } from "../../core/steps/research-proof/outcome";
@@ -507,8 +507,8 @@ export class ResearchProof {
       outcome.skipped = { phase, reason: why(error) };
       return outcome;
     } finally {
-      const unheld = unheldSentences(doubted, noteNow);
-      if (unheld.length) outcome.unheld = unheld;
+      const open = openSentences(doubted, noteNow);
+      if (open.length) outcome.open = open;
       own.end();
     }
   }

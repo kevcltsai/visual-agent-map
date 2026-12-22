@@ -398,7 +398,7 @@ export class TrustResearch {
       if (level === 3) high++;
       else {
         const gap = trustGap(topic, web);
-        const sentences = gap === "numbers" || gap === "pages" ? topic.proof?.unheld : undefined;
+        const sentences = gap === "numbers" || gap === "pages" ? topic.proof?.open : undefined;
         left.push({ id: topic.id, title: topic.title, level, gap, ...(sentences?.length ? { sentences } : {}) });
       }
     }

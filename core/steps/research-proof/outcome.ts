@@ -22,7 +22,7 @@ export interface ResearchProofOutcome {
    * The sentences behind `unverified`, `unchanged` and `uncovered` that are still in the note, as plain text, so the user is told
    * which ones to look at. Kept in memory only.
    */
-  unheld?: string[];
+  open?: string[];
   /** No cited source was read completely: only contradictions and fluency could be checked. */
   noSources: boolean;
   /** Set when something did not happen: "proof" = never proofread; "fix" = problems were found but nothing was written. */
@@ -40,7 +40,7 @@ const asRead = (text: string): string =>
 const squeezed = (text: string): string => asRead(text).normalize("NFKC").replace(/\s+/g, "");
 
 /** The doubted sentences that still stand in `note`, each once and as read; one inside another is left to the longer one. */
-export function unheldSentences(doubted: readonly string[], note: string): string[] {
+export function openSentences(doubted: readonly string[], note: string): string[] {
   const inNote = squeezed(note);
   const found = new Map<string, string>();
   for (const sentence of doubted) {

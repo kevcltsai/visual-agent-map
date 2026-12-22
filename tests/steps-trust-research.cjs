@@ -214,10 +214,10 @@ test('run again leaves out a card with nothing to check, and one put together fr
 });
 
 test('the reason window names the sentences to look at; a long list is counted, and a card with none keeps the plain line', async () => {
-  const proof = unheld => ({ fixed: 0, unverified: 1, unreadable: 0, unchanged: 0, noSources: false, claimsChecked: 4, uncovered: 0, ...(unheld ? { unheld } : {}) });
-  const said = async unheld => {
+  const proof = open => ({ fixed: 0, unverified: 1, unreadable: 0, unchanged: 0, noSources: false, claimsChecked: 4, uncovered: 0, ...(open ? { open } : {}) });
+  const said = async open => {
     const h = harness({ topics: [], saved: { 'a.md': researched('A') } });
-    await h.trust.reportRun('Map.md', [{ id: 'a', title: 'A', status: 'succeeded', proof: proof(unheld) }], new Map([['a', 'a.md']]));
+    await h.trust.reportRun('Map.md', [{ id: 'a', title: 'A', status: 'succeeded', proof: proof(open) }], new Map([['a', 'a.md']]));
     btns(notices.at(-1).messageEl)[0].click();
     return text(h.opened.at(-1).contentEl);
   };

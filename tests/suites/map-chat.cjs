@@ -9891,7 +9891,7 @@ test('chat layout: Undo this reply sits beside the summary (same text, same cond
   undo()[0].click(); await tick(); await tick(); assert.deepEqual(f.state.undone, [f.token]); assert.equal(undo()[0].disabled, true);
   f.panel.begin('plain'); f.panel.finish('answer', [{ status: 'done', text: 'Done: q' }]); assert.equal(undo().length, 1, 'a reply without an undo step still has no button');
   f.panel.begin('failonly'); f.panel.finish('answer', [{ status: 'failed', text: 'Failed: q (x)' }]); f.panel.markTurn({ replyUndo: { token: f.token } });
-  assert.equal(undo().length, 2, 'a reply with only a failure still offers Undo'); assert.equal(undo()[1].text, 'Undo this reply');
+  assert.equal(undo().length, 2, 'a reply with only a failure still has the row'); assert.deepEqual(undo().map(i => i.text), ['Undone', 'Undone'], 'the step was undone above: both rows say so');
 });
 
 test('chat layout: the basis moves behind View details, but a note the AI could not read stays shown', () => {

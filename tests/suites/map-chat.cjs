@@ -4299,8 +4299,8 @@ const grow = (cards, writing, extra = []) => {
 };
 const FIRST_CARDS = [['r', 'Coffee'], ['a', 'Beans', 'new:r'], ['b', 'Water', 'new:r'], ['a1', 'Roast', 'new:a']];
 /** An empty map with a viewport the growing cards are drawn on, and a turn whose reply waits for `gate`. */
-async function growingMap() {
-  const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint();
+async function growingMap(auto = false) {
+  const h = await harness({ empty: true }); if (auto) h.view.chatTurn.chatAutoApply = true; await h.view.mapWrite.hydrate(); h.repaint();
   const viewport = element('div'); Object.assign(viewport, { closest: () => null, clientWidth: 1200, clientHeight: 800, getBoundingClientRect: () => ({ top: 0, left: 0, right: 1200, bottom: 800 }) });
   const box = viewport.createDiv('vam-empty'); box.parentElement = viewport; h.view.emptyMap.emptyMapEl = box; h.view.emptyMap.fillEmptyMap(box);
   const gate = deferred(); const turn = { show: null };
@@ -4503,6 +4503,13 @@ integrationTest('growing map: after an undo the answer no longer says that its c
   }
 });
 
+integrationTest('growing map: kept cards that were undone tell to sign in first only until the question goes out again', async () => {
+  const g = await growingMap(); const { h } = g; g.show(FIRST_CARDS, null); g.gate.resolve(Promise.reject(new Error('Not logged in'))); await g.sent; await until(() => h.view.map.nodes.length === 4 && !h.view.mapChatConversation.applying);
+  await h.view.historyTravel.travel(false); h.view.historyTravel.updateHistoryButtons(); assert.match(visibleText(h.view.chat.logEl), /Sign in again in Settings first\.[^]*took them away/);
+  h.control.reply = async () => ({ reply: 'Here it is.', actions: [], rejected: [] }); findAll(h.view.chat.el, i => hasClass(i, 'vam-map-chat-retry'))[0].click(); await until(() => h.control.requests.length === 2 && !h.view.chat.isBusy);
+  assert.doesNotMatch(visibleText(h.view.chat.logEl), /Sign in again/); assert.match(visibleText(h.view.chat.logEl), /is not signed in\. The 4 finished cards were on the map; an undo took them away\./);
+});
+
 integrationTest('map chat: a failed answer whose question went out again only says what happened, no call to try again', async () => {
   for (const [error, past] of [[new Error('socket hang up'), /The AI chat did not finish: the connection to the AI dropped or timed out\./], [Object.assign(new Error('bad'), { name: 'MapChatError', code: 'invalid' }), /The AI reply could not be read\./], [new Error('Not logged in'), /is not signed in\./]]) {
     const g = await growingMap(); const { h } = g; g.gate.resolve(Promise.reject(error)); await g.sent; assert.match(visibleText(h.view.chat.el), /try again/i);
@@ -4510,6 +4517,10 @@ integrationTest('map chat: a failed answer whose question went out again only sa
     findAll(h.view.chat.el, i => hasClass(i, 'vam-map-chat-retry'))[0].click(); await until(() => h.control.requests.length === 2 && !h.view.chat.isBusy);
     const said = visibleText(h.view.chat.el); assert.match(said, past); assert.doesNotMatch(said, /try again/i);
   }
+  const auto = await growingMap(true); const { h } = auto; auto.gate.resolve(Promise.reject(Object.assign(new Error('timed out'), { name: 'TimeoutError' }))); await auto.sent;
+  assert.match(visibleText(h.view.chat.logEl), /Retry picks up from this round\./); h.control.reply = async () => ({ reply: 'Here it is.', actions: [], rejected: [] });
+  findAll(h.view.chat.el, i => hasClass(i, 'vam-map-chat-retry'))[0].click(); await until(() => h.control.requests.length === 2 && !h.view.chat.isBusy);
+  assert.match(visibleText(h.view.chat.logEl), /Round 1 failed\./); assert.doesNotMatch(visibleText(h.view.chat.logEl), /Retry picks up/);
 });
 
 integrationTest('growing map: a failure before a card is finished keeps nothing and offers Retry as before', async () => {

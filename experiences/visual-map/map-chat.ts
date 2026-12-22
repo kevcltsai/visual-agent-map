@@ -2468,7 +2468,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
               .join(",")}`
         )
         .join(";"),
-      this.taskDetail.textNow(message, asked, this.messages)
+      this.taskDetail.textNow(message, this.messages)
     ].join("\u0001");
   }
   private renderLog(forceEnd = false): void {
@@ -2517,10 +2517,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       text: message.role === "user" ? t("ui.map_chat_role_you") : message.modelLabel || t("ui.map_chat_role_ai")
     });
     const markdown = message.role === "assistant" && !message.error;
-    const asked = this.messages[this.messages.indexOf(message) - 1];
     const body = row.createDiv({ cls: `vam-map-chat-text${markdown ? " is-markdown" : ""}` });
     if (markdown) renderChatMarkdown(body, message.text, t("ui.map_chat_overflow_note"));
-    else body.setText(this.taskDetail.textNow(message, asked, this.messages));
+    else body.setText(this.taskDetail.textNow(message, this.messages));
     this.batchView.buildAnswers(row, message);
     if (message.replyBasis && !message.batch) this.replyParts.buildReplyBasis(row, message.replyBasis);
     for (const steer of message.steers ?? []) this.replyParts.buildSteer(row, steer);
@@ -2557,10 +2556,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         text: t("ui.map_chat_seen_image_0", clip(message.seenImage.note, 80))
       });
     }
-    if (message.chainNote)
-      row.createDiv({ cls: `vam-map-chat-chain-note is-${message.chainNote.reason}`, text: message.chainNote.text });
+    this.taskDetail.buildChainNote(row, message, this.messages);
     this.batchView.buildBatch(row, message);
     // One flat action row (resume, retry, undo) lives in the message's own box; no box inside a box.
+    const asked = this.messages[this.messages.indexOf(message) - 1];
     const retryable = this.canRetry(message, asked);
     const resumable = this.resumeBlock.resumeShown(message) && !!message.resume;
     const undoable = !!message.replyUndo && !undoPlaced;

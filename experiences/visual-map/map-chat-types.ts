@@ -438,6 +438,8 @@ export interface MapChatMessage {
 export interface KeptCards {
   said: string;
   undone: string;
+  /** `undone` once the question went out again: without what to do before a new try. */
+  record?: string;
   /** Their undo step, once they are written. */
   step?: object;
   /** That step is undone now. */

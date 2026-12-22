@@ -56,7 +56,8 @@ export function keptAfterFailure(error: unknown, text: string, count: number, ca
   const reason = failureReason(error, text);
   return {
     said: t("ui.map_growing_failed_0_1", reason, count) + keptNextStep(cards),
-    undone: t("ui.map_growing_undone_0_1", reason, count)
+    undone: t("ui.map_growing_undone_0_1", reason, count),
+    record: t("ui.map_growing_undone_0_1", failureRecord(error, text), count)
   };
 }
 export const keptAfterStop = (count: number, cards: GrowingCards): KeptCards => ({
@@ -78,6 +79,7 @@ export function followKept(
   kept.gone = state === "undone";
   const [from, to] = kept.gone ? [kept.said, kept.undone] : [kept.undone, kept.said];
   if (message.text === from) message.text = to;
+  message.record = kept.gone ? kept.record : undefined;
   // After text that had streamed in, the sentence is a line of its own.
   message.lines = message.lines.map(line => (line.text === from ? { ...line, text: to } : line));
   return true;

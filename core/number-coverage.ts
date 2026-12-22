@@ -39,6 +39,8 @@ const STRUCTURE = [
 ];
 const CITE = /\[\^[^\]\n]+\]|\[[^\]\n]*\]\([^)\n]*\)|https?:\/\/[^\s<>)\]]+/g;
 const BARE_SMALL = 10;
+/** A line with a picture or an address that carries a query (…?w=600&…): its digits are no figure of the note, and a ? or ! in it would cut it into pieces. */
+const MEDIA_LINE = /!\[[^\]\n]*\]\(|<img\b|https?:\/\/[^\s<>)\]]*[?&=]/i;
 
 /**
  * Whether the pipeline cuts what this pass finds. Off until it has run on real full-research notes with the pages they cited and
@@ -138,7 +140,7 @@ export function dropUncovered(
   };
   const out: string[] = [];
   lines.forEach((line, at) => {
-    if (code[at] || DEFINITION.test(line) || /^\s*#{1,6}\s/.test(line)) {
+    if (code[at] || DEFINITION.test(line) || /^\s*#{1,6}\s/.test(line) || MEDIA_LINE.test(line)) {
       out.push(line);
       return;
     }

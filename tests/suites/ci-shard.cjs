@@ -121,10 +121,10 @@ test('ci gate: the real part lists give a non-empty expected set that the real s
   }
 });
 
-test('ci.yml: gate runs always, needs checks and test, and the matrix size matches --shards', () => {
+test('ci.yml: gate runs unless the whole run was cancelled, needs checks and test, and the matrix size matches --shards', () => {
   const workflow = YAML.parse(fs.readFileSync(path.join(root, '.github', 'workflows', 'ci.yml'), 'utf8'));
   const { gate, test: shardJob, checks } = workflow.jobs;
-  assert.match(String(gate.if), /always\(\)/);
+  assert.equal(gate.if, '${{ !cancelled() }}');
   for (const name of ['reuse', 'checks', 'test']) assert.ok(gate.needs.includes(name), `gate needs ${name}`);
   const shards = shardJob.strategy.matrix.shard;
   const gateText = JSON.stringify(gate.steps);

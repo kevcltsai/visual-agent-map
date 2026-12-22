@@ -171,10 +171,11 @@ jobs:
           if-no-files-found: error
 
   # The verdict. A skipped or cancelled job does not fail a run by itself, so this job fails unless checks and test both succeeded (affected runs: checks alone).
+  # Not on a run a newer push cancelled: there the gate only turned "cancelled" into a red mark. That run's conclusion is "cancelled", so it never counts as green.
   gate:
     name: gate
     needs: [reuse, checks, test]
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     timeout-minutes: 15
     runs-on: ubuntu-24.04
     steps:

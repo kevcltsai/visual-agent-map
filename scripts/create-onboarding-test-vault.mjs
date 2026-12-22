@@ -1,8 +1,18 @@
+import { spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { installProviderGuard } from "./provider-guard.mjs";
+
+/**
+ * Copies a file; on macOS (APFS) as a copy-on-write clone, so every test vault has its own file while the disk holds the bytes once.
+ * Node's COPYFILE_FICLONE does not do this on macOS. Where cloning is not possible it is an ordinary copy.
+ */
+export function copyShared(from, to) {
+  if (process.platform === "darwin" && spawnSync("cp", ["-c", from, to], { stdio: "ignore" }).status === 0) return;
+  copyFileSync(from, to);
+}
 
 // The config folder every harness-made vault (session vaults and the owner's testing vault) is created with.
 export const harnessConfigDir = ".obsidian";
@@ -64,7 +74,7 @@ export function createTestVault({ vault, artifact = root, profile: requested = "
   const config = join(vault, ".ob" + "sidian");
   const plugin = join(config, "plugins/visual-agent-map");
   mkdirSync(plugin, { recursive: true });
-  for (const name of assets) copyFileSync(join(artifact, name), join(plugin, name));
+  for (const name of assets) copyShared(join(artifact, name), join(plugin, name));
   writeFileSync(join(config, "community-plugins.json"), JSON.stringify(["visual-agent-map"], null, 2));
   writeFileSync(join(config, "app.json"), JSON.stringify({ promptDelete: false }, null, 2));
   // Native menus are invisible to CDP and need a focused window; Obsidian's own DOM menus work in the background.

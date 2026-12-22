@@ -2716,7 +2716,7 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-trust-left { max-height: 60vh; overflow-y: auto; }
 .vam-trust-left-row { display: flex; flex-direction: column; gap: 3px; padding: 10px 0; line-height: 1.5; }
 .vam-trust-left-name { display: flex; align-items: center; gap: 8px; }
-.vam-trust-left-next { margin: 4px 0 10px; color: var(--text-muted); }
+.vam-trust-left-next { margin: 4px 0 10px; color: var(--text-muted); text-wrap: pretty; }
 .vam-trust-left-why { margin: 0 0 10px; }
 .vam-trust-left-kind { margin: 10px 0 0; font-size: var(--font-ui-medium); font-weight: var(--font-semibold); }
 .vam-trust-left-kind + .vam-trust-left-row { padding-top: 4px; }

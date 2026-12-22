@@ -264,7 +264,9 @@ export class TrustShortfallModal extends Modal {
         return some.length ? [{ card, some }] : [];
       });
       if (!cards.length) continue;
-      if (kind.group !== "unconfirmed") onlyCompare = false;
+      // No page to open for any of them: comparing is not a step the user can take, so it is another run.
+      const compare = kind.group === "unconfirmed" && cards.some(({ some }) => some.some(item => item.url));
+      if (!compare) onlyCompare = false;
       const group = list.createDiv("vam-trust-left-group");
       group.createEl("h3", { cls: "vam-trust-left-kind", text: t(kind.title) });
       for (const { card, some } of cards) {
@@ -272,7 +274,10 @@ export class TrustShortfallModal extends Modal {
         if (!alone) this.name(row, card);
         this.sentences(row, card, some);
       }
-      group.createDiv({ cls: "vam-trust-left-next", text: t(kind.next) });
+      group.createDiv({
+        cls: "vam-trust-left-next",
+        text: t(kind.group === "unconfirmed" && !compare ? "ui.trust_next_sentences" : kind.next)
+      });
     }
     // Said once for all the cards it is the next step of: above the button when it is the same for every card.
     const byNext = new Map<string, TrustShortfall[]>();

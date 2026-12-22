@@ -23,7 +23,7 @@ import {
   runNoteFix,
   runNoteProof
 } from "../../core/steps/research-proof/step";
-import { type ContentLanguage } from "../../i18n";
+import { translateNote, type ContentLanguage } from "../../i18n";
 import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import { guardGivenMedia } from "../../ai/markdown-neutralize";
@@ -41,8 +41,8 @@ import {
   type QuoteMissing
 } from "../../core/source-quotes";
 import { markNumberGaps, NUMBER_CHECK_ENABLED } from "../../core/source-number-check";
-import { COVERAGE_REMOVES, dropUncovered, markUnreadSources } from "../../core/number-coverage";
-import { CLAIM_CHECK_ENABLED, checkClaims, removable, removeClaims } from "../../core/claim-check";
+import { COVERAGE_REMOVES, dropUncovered, markUnreadSources, statedText } from "../../core/number-coverage";
+import { CLAIM_CHECK_ENABLED, checkClaims, cutFromSummary, removable, removeClaims } from "../../core/claim-check";
 import { allowedUrl } from "../../core/argument-map/source-proof";
 import { sourceQuotesWanted } from "../../core/steps/task/prompt-policy";
 import { webUrlKey } from "../../core/web-sources";
@@ -429,11 +429,17 @@ export class ResearchProof {
         const failed = verdicts.filter(removable).map(item => item.claim);
         const inDetail = removeClaims(detail, failed);
         gone.push(...failed.map(claim => claim.text));
-        const inSummary = removeClaims(summaryOut, failed);
-        claimsRemoved = Math.max(inDetail.removed, inSummary.removed);
+        // The summary and the preview do not go on stating what the body lost.
+        const unheld = translateNote(input.language, "note.sentence_unsourced");
+        const stated = statedText(inDetail.text);
+        const inSummary = cutFromSummary(summaryOut, failed, stated, unheld);
+        const inPreview = cutFromSummary(result.preview ?? "", failed, stated, unheld);
+        claimsRemoved = Math.max(inDetail.removed, inSummary.removed, inPreview.removed);
         if (inDetail.removed) detail = inDetail.text;
-        // A summary cut to less than half is left as written (a summary box with a few words left reads worse than a number to check).
-        if (inSummary.removed && inSummary.text.length * 2 >= summaryOut.length) summaryOut = inSummary.text;
+        summaryOut = inSummary.text;
+        if (result.preview !== undefined) previewOut = inPreview.text;
+        // One the summary still states (marked there) is a number nothing holds: the card is not fully matched.
+        const stillStated = new Set([...inSummary.left, ...inPreview.left]).size;
         // The numbers the writer did not tag: counted, not cut. The check has not been run on real notes with their pages yet, so a
         // wrong cut is not risked; the count tells the card its numbers are not all held (see COVERAGE_REMOVES).
         const bare = dropUncovered(detail, claims, claimPage, record ? { only: detailText } : {});
@@ -441,7 +447,7 @@ export class ResearchProof {
           detail = bare.text;
           claimsRemoved += bare.removed;
         }
-        outcome.uncovered = bare.removed;
+        outcome.uncovered = bare.removed + stillStated;
         doubted.push(...bare.dropped);
         // For the live checks: what was counted and the writer's tags, so a check needs no offline rerun.
         if (bare.removed)
@@ -458,7 +464,7 @@ export class ResearchProof {
           const again = await recheckNote({
             summary: summaryOut,
             detail,
-            ...(result.preview === undefined ? {} : { preview: result.preview }),
+            ...(previewOut === undefined ? {} : { preview: previewOut }),
             verdicts: verdicts.filter(item => item.ok || item.why === "unread"),
             checked: proof?.rightQuotes ?? [],
             doubted: [...(proof?.unverifiedQuotes ?? []), ...bare.dropped],
@@ -482,7 +488,7 @@ export class ResearchProof {
           outcome.claimsRemoved += again.removed;
           stillOpen = again.open;
           outcome.unverified = openSentences(proof?.unverifiedQuotes ?? [], stillOpen.join("\n")).length;
-          outcome.uncovered = dropUncovered(detail, claims, again.pageOf).removed;
+          outcome.uncovered = dropUncovered(detail, claims, again.pageOf).removed + stillStated;
           doubted.splice(0, doubted.length, ...(proof?.problemQuotes ?? []));
         }
       }

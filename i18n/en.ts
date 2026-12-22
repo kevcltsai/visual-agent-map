@@ -3553,16 +3553,9 @@ export const en = {
   "ui.book_start_language": "Book language",
   "ui.book_start_language_hint":
     "The whole book is written in this language: chapters, preface, summaries and captions. Pre-filled from your mind map and its titles; change it if you want another.",
-  "ui.book_start_tip_plan":
-    "Reads the whole map and decides the book's structure, what each chapter covers and how chapters connect. It needs deep thinking: the strongest model is best.",
-  "ui.book_start_tip_write":
-    "Writes each chapter's text from the plan; it decides how well the book reads. A strong model is best.",
-  "ui.book_start_tip_images":
-    "Thinks up picture search words for each chapter and judges whether the pictures found fit. A simple job: a fast, cheap model is enough.",
-  "ui.book_start_tip_proof":
-    "Checks each chapter's facts, sources and consistency. A model different from the author's catches more mistakes.",
-  "ui.book_start_proof_same_as_author": "Best a different model from the author",
   "ui.book_start_more": "More settings (ready-made choices are already set)",
+  "ui.book_start_models_where": "The models of the four steps are set on the settings page.",
+  "ui.book_start_models_open": "Open settings",
   "ui.book_phase_plan_review": "Whole-book plan ready, check the direction",
   "ui.book_struct_label": "Editor's structure changes",
   "ui.book_struct_head_0": "{0} structure changes ·",
@@ -3720,7 +3713,6 @@ export const en = {
   "ui.book_step_plan": "Planning",
   "ui.book_step_write": "Writing",
   "ui.book_step_proof": "Proofreading",
-  "ui.book_step_ai_proof": "AI proofread (different from the author)",
   "ui.book_reason_missing": "the card or top-level card was not found",
   "ui.book_reason_card_removed": "the card was removed from the map",
   "ui.book_reason_backup_failed": "the backup failed, so the original was not rewritten",
@@ -3885,7 +3877,6 @@ export const en = {
   "ui.book_progress_line_fix_preface_0_1": "Fixing the preface · {0}/{1} cards done",
   "ui.book_progress_line_fix_card_0_1_2": "Fixing chapter {0} · {1}/{2} cards done",
   "ui.book_progress_line_fix_section_0_1_2": "Fixing “{0}” · {1}/{2} cards done",
-  "ui.book_progress_step_images": "Pictures",
   "ui.book_panel_rerun_card": "Rewrite this part",
   "ui.book_panel_rerun_card_0": "Rerun this book card: {0} (plan → write → check)",
   "ui.book_seam_label": "Check seam",

@@ -197,9 +197,10 @@ export class BookStart {
     const root = roots.length === 1 ? roots[0] : undefined;
     const rootNote = root && !preview ? await this.plugin.repo.readNote(root.path).catch(() => null) : null;
     if (this.closed || this.bookStartModal?.isShown) return;
-    // The grey suggestions: one call on the picture model, dropped when the card closes (Start, Cancel, view closed) or after 20 s.
+    // The grey suggestions: one call on the picture model, made only once "More settings" is open (nobody sees them before), dropped
+    // when the card closes (Start, Cancel, view closed) or after 20 s.
     const suggesting = new AbortController();
-    const suggestTimer = window.setTimeout(() => suggesting.abort(), BOOK_SUGGEST_TIMEOUT_MS);
+    let suggestTimer: number | undefined;
     // A chapter not loaded into the view is named by its file name, so a deleted chapter of the same name is not reported as gone.
     const chapterTitles = new Map(
       map.nodes.map(node => [
@@ -231,8 +232,8 @@ export class BookStart {
         images: this.plugin.settings.bookImageModel,
         proof: this.plugin.settings.bookProofModel
       },
-      // Nothing is saved while the card is open: Start saves the picks (see onStart).
-      modelChoice: { ...this.bookBar.bookModelChoice(), onChange: () => undefined },
+      openSettings: () => this.plugin.openSettingsTab(),
+      onMoreOpen: () => beginSuggesting(),
       settings: rootNote?.bookSettings ?? {},
       sourceCheck: rootNote?.bookSourceCheck ?? "summary",
       tokenLimit: rootNote?.bookTokenLimit,
@@ -250,7 +251,7 @@ export class BookStart {
         window.clearTimeout(suggestTimer);
         suggesting.abort();
       },
-      onStart: (patch, picked, sourceCheck, tokenLimit, minutes, kind, chosen) => {
+      onStart: (patch, sourceCheck, tokenLimit, minutes, kind, chosen) => {
         void this.bookBar.bookEntry(async () => {
           // A chat chain holding the map refuses before anything is written.
           if (this.bookPipelineBlocked()) throw new BookPipelineRunError("blocked");
@@ -261,20 +262,6 @@ export class BookStart {
             target = this.map ? bookRootOf(this.map.nodes) : undefined;
             if (!target) return;
           }
-          // The models picked in the card are saved only now (a Cancel leaves the settings as they were).
-          const keys = {
-            plan: "bookPlanModel",
-            write: "bookWriteModel",
-            images: "bookImageModel",
-            proof: "bookProofModel"
-          } as const;
-          let modelsChanged = false;
-          for (const step of Object.keys(keys) as (keyof typeof keys)[])
-            if (picked[step] && this.plugin.settings[keys[step]] !== picked[step]) {
-              this.plugin.settings[keys[step]] = picked[step];
-              modelsChanged = true;
-            }
-          if (modelsChanged) await this.plugin.saveSettings();
           // Only the fields the owner changed are written, and only to the root topic; an empty field is left for the global plan.
           if (target && Object.keys(patch).length) await this.plugin.repo.writeBookSettings(target.path, patch);
           // The source check is stored on the root only when it changed (summary removes the key).
@@ -298,7 +285,9 @@ export class BookStart {
       }
     });
     const suggestCall = !!root && BOOK_SETTING_FIELDS.some(field => !rootNote?.bookSettings?.[field]?.trim());
-    if (root && suggestCall) {
+    const beginSuggesting = (): void => {
+      if (!root || !suggestCall) return;
+      suggestTimer = window.setTimeout(() => suggesting.abort(), BOOK_SUGGEST_TIMEOUT_MS);
       const children = map.nodes.filter(node => node.parentId === root.id).slice(0, 40);
       const request = (async (): Promise<BookSettings> => {
         const chapters = (
@@ -327,7 +316,7 @@ export class BookStart {
         () => modal.setSuggestions(null)
       );
       request.catch(() => undefined);
-    }
+    };
     this.bookStartModal = modal;
     this.host.openMapModal(modal);
     // No call is made (every field filled, or no root): the "thinking up suggestions" line must not stay.

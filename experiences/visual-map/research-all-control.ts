@@ -586,7 +586,8 @@ export class ResearchAllControl {
     if (!wanted.size) {
       // Every card is researched, or there is no tree: said at once, with what to choose to do them again where that is offered.
       const offered = !!treeCards.length && this.zonesAllowed();
-      backgroundResultNotice(
+      // At the top: the menu with 全部重新研究 opens below the header and would cover it there.
+      new Notice(
         treeCards.length
           ? [
               t("ui.research_all_nothing_left_0", treeCards.length),
@@ -594,7 +595,6 @@ export class ResearchAllControl {
               ...(offered ? [t("ui.research_all_redo_0", t("ui.research_all_again"))] : [])
             ].join(" ")
           : t("ui.research_all_no_tree"),
-        undefined,
         12000
       );
       nothingLeft = offered;

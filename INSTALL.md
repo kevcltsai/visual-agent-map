@@ -65,7 +65,7 @@ Open a mind map and choose **Share this map** (command or button). VAM saves one
 - **CLI not found:** enter its executable path in **Settings → Visual Agent Map**, then select **Check again** for that service.
 - **Authentication failure:** run the selected CLI in Terminal and complete its sign-in flow.
 - **Workspace missing:** use **Find existing Workspace** or **Repair Agent Workspace** in VAM settings. Repair does not overwrite existing notes.
-- **Need diagnostics:** run **Open Debug Log** from the Obsidian Command Palette. Runtime messages stay in memory. AI request and reply logging is off by default; if you enable it in VAM settings, recent exchanges are saved in the vault's plugin folder and can be cleared.
+- **Need diagnostics:** run **Open Debug Log** from the Obsidian Command Palette. Runtime messages stay in memory; the latest failures are also kept in the plugin folder for a problem report. AI request and reply logging is off by default; if you enable it in VAM settings, recent exchanges are saved in the vault's plugin folder and can be cleared.
 
 ## Data and permissions
 
@@ -76,6 +76,14 @@ VAM has no telemetry and does not store API keys. AI tasks send relevant content
 The CLI inherits Obsidian's OS permissions; read-only or tool restrictions are not an OS sandbox. VAM runs the CLI program you installed, and when the AI decides to search the web during research, or when you use picture search, that program searches the web for you. Research that carries your reference documents works from search results and does not open pages; updating a living card with reference documents can still open pages. Picture addresses in notes are loaded from their own websites. The proofread reads only the pages the note cites that the research opened, searched or was given, fetched by VAM without following redirects to private addresses. VAM asks for your consent for a provider before any AI call to it. Thumbnails of picture candidates are loaded from their websites. VAM may read vault Markdown paths to find its workspace and probe CLI paths outside the vault. Share files are written only where you choose in the save window; VAM never uploads them. Optional AI exchange logs and temporary files are stored in plugin data. Copy actions write requested text to the clipboard; VAM does not read clipboard contents or install/update your CLI.
 
 The map AI chat also sends an annotated image you select (the picture itself). Research, expansion and synthesis read the items in the map's data sources. A data source can be a folder outside the vault that you add; VAM reads it only as reference for that map, and the folder list stays on this device. Saving map AI conversations is off by default; when turned on, they are stored in your vault. When a research request asks for the full or original text of a file, VAM itself downloads the raw file from GitHub addresses the AI opened during that request (up to 3 files). When the picture-book writer's picture search leaves a picture position empty, VAM itself searches Wikimedia Commons (commons.wikimedia.org), sending only a short search line for that position. When research writes a YouTube video into a note, VAM asks YouTube's oEmbed service (www.youtube.com) whether that video is public and playable, sending only the video address, and removes the video if it is private or deleted. A picture book may take a body picture from any website (the cover uses only Wikimedia Commons); VAM sends at most 3 non-Wikimedia candidate pictures per chapter to the AI to look at, downloading each once in memory (shrunk before it is sent) and never saving it, and skips a picture it cannot read. Images in a share file that link to the web are loaded by the reader's browser from the original site; whether to publish a share file is up to you. When you share, VAM lists the pictures whose licence is unknown or restricted so you can decide whether to leave them out.
+
+### Feedback
+
+VAM contacts us only when you press **Send**, in the survey or in **Report a problem or an idea** (⋯ menu, and next to failed AI chat replies and cards). It then connects to Google Apps Script (script.google.com), a service that mails what you sent to visualagentmap@gmail.com and opens the GitHub issue of a problem report. We use it so that you do not need a mail program or an account.
+
+- **The survey** sends your answers, the VAM version and your interface language. VAM may ask you twice at most, never while AI runs, once you have built several mind maps and used VAM for a while; "No thanks" ends it for good. What it uses to decide (card counts, edit dates, the days you opened VAM) is kept in VAM's plugin folder and not sent to us, and so are the answers of a survey you close half-way.
+- **A problem report** has a public part and a private one. What you wrote is published as an issue on [VAM's GitHub page](https://github.com/kevcltsai/visual-agent-map/issues), with the VAM version and the kind of error; email addresses, links, file names and paths that VAM recognizes in it are taken out first, but it cannot recognize every name. Only we get your email address, if you leave one, and a ZIP file: the latest failures in VAM's own wording with every inserted value removed, the names of the VAM buttons you pressed lately, the latest AI calls (time, action, model, duration, tokens), your VAM settings that are switches or choices, the number of cards in the open maps, and the versions of VAM and Obsidian. For this, VAM keeps its latest failures and button names in `diagnostics.json` in its plugin folder; an error message there can hold a file name, which is taken out before anything is sent.
+- **Never included:** notes, card content, mind map names, file names and paths, AI chats, passwords and keys. We see your email address only if you type it in, and it is not published. The issue does hold every other word you type, so leave out what should not be public.
 
 ## Interrupted Markdown writes
 
@@ -174,7 +182,7 @@ VAM 不會自行安裝或更新任一 CLI；至少需要一個服務，另一個
 - **找不到 CLI：** 到 **Settings → Visual Agent Map** 填入該服務的執行檔路徑，再選擇該服務的 **重新檢查**。
 - **登入失敗：** 在 Terminal 執行所選 CLI 並完成登入。
 - **Workspace 遺失：** 在 VAM settings 使用 **找回既有 Workspace** 或 **修復 Agent Workspace**。修復不會覆寫既有筆記。
-- **需要診斷資訊：** 從 Obsidian Command Palette 執行 **開啟偵錯日誌 (Open Debug Log)**。一般執行訊息只保存在記憶體；AI 請求與回覆紀錄預設關閉，若於 VAM 設定啟用，最近的往返紀錄會保存在 Vault 的外掛資料夾，且可清除。
+- **需要診斷資訊：** 從 Obsidian Command Palette 執行 **開啟偵錯日誌 (Open Debug Log)**。一般執行訊息只保存在記憶體，最近的錯誤另外存在外掛資料夾供問題回報使用；AI 請求與回覆紀錄預設關閉，若於 VAM 設定啟用，最近的往返紀錄會保存在 Vault 的外掛資料夾，且可清除。
 
 ## 資料與權限
 
@@ -185,6 +193,14 @@ VAM 不含遙測，也不儲存 API key。AI 任務會透過本機 CLI 將相關
 CLI 繼承 Obsidian 的作業系統權限；唯讀或工具限制不等於 OS sandbox。VAM 會執行你安裝的 CLI 程式；AI 在研究中決定上網搜尋，或你使用找圖時，該程式會代你上網搜尋。帶有你的參考文件的研究只用搜尋結果、不開網頁；活卡帶參考文件的更新仍可能開網頁。筆記裡的圖片網址會從各自的網站載入。校對只讀筆記引用、且研究開啟過、搜尋到或你提供的網頁，由 VAM 抓取，不跟隨轉址到私有位址。任何 AI 呼叫前，VAM 都會先請你同意該服務的用量。找圖候選的縮圖會直接從各網站載入。分享檔只會寫到你在存檔視窗選的位置，VAM 不會上傳。VAM 可能讀取 Vault 的 Markdown 路徑來尋找工作區，也會探測 Vault 外的 CLI 路徑。選用的 AI 往返紀錄與暫存檔會保存在外掛資料中。複製操作只將指定文字寫入剪貼簿；VAM 不讀取剪貼簿內容，也不會自行安裝或更新 CLI。
 
 地圖 AI 對話也會送出你選取的標註圖（圖片本身）。研究、展開與收斂會讀取地圖資料來源裡的項目。資料來源也可以是你加入的 Vault 外資料夾；VAM 只把它當成該地圖的參考讀取，資料夾清單只存在這台裝置。保存地圖 AI 對話預設關閉；開啟後對話會存在你的 vault。研究要求某個檔案的全文或原文時，VAM 會自己從 AI 在該次要求中開啟過的 GitHub 位址下載原始檔（最多 3 個）。圖文書找圖後仍有空著的圖位時，VAM 會自己向 Wikimedia Commons（commons.wikimedia.org）搜尋，只送出該圖位的一行簡短搜尋文字。研究把 YouTube 影片寫進筆記時，VAM 會向 YouTube 的 oEmbed 服務（www.youtube.com）確認該影片是公開且可播放的，只送出影片網址；私人或已刪除的影片會被移除。圖文書的內文圖片可能來自任何網站（封面只用 Wikimedia Commons）；VAM 每章最多把 3 張非 Wikimedia 的候選圖片交給 AI 檢視，每張只在記憶體下載一次（送出前先縮小）、不存檔，讀不了的圖片會略過。分享檔裡連到網路的圖片，會由讀者的瀏覽器向原網站載入；要不要發佈分享檔由你決定。分享時，VAM 會列出授權不明或受限的圖片，讓你決定是否拿掉。
+
+### 意見與問題回報
+
+只有你按下 **送出**，VAM 才會聯絡我們。地方有兩個：問卷，以及 **回報問題或想法**（在「⋯」選單，AI 對話和卡片失敗時旁邊也有）。送出時，VAM 會連到 Google Apps Script（script.google.com），由它把內容寄到 visualagentmap@gmail.com，問題回報也由它開成 GitHub issue。這樣你不用開郵件程式，也不用註冊帳號。
+
+- **問卷** 送出你的回答、VAM 版本和介面語言。你建了幾張心智圖、用了一陣子之後，VAM 才可能問你，最多兩次、AI 執行時不會跳出，按「不用了」就不再出現。判斷用的資料（卡片數、編輯日期、開啟 VAM 的日子）只存在 VAM 的外掛資料夾，不會送給我們，填到一半關掉的回答也是。
+- **問題回報** 分成公開和不公開兩部分。你寫的內容會在 [VAM 的 GitHub 頁面](https://github.com/kevcltsai/visual-agent-map/issues) 公開成一則 issue，附上 VAM 版本和錯誤類型；裡面認得出來的 email、網址、檔名和路徑會先拿掉，但不是每個名稱都認得出來。只有我們看得到的，是你留的信箱和一個 ZIP 檔：最近的錯誤（VAM 自己的句子，插入的值全部拿掉）、最近按過的 VAM 按鈕名稱、最近的 AI 呼叫（時間、動作、模型、花多久、token）、開關和選項類的 VAM 設定、開著的心智圖有幾張卡片，以及 VAM 和 Obsidian 的版本。為了這個用途，VAM 會把最近的錯誤和按鈕名稱存在外掛資料夾的 `diagnostics.json`；裡面的錯誤訊息可能含檔名，送出前會拿掉。
+- **一定不包含：** 筆記、卡片內容、心智圖名稱、檔名和路徑、AI 對話、密碼和金鑰。你自己填了信箱，我們才看得到，而且不會公開。你寫的其他文字都會出現在 issue 裡，不想公開的請不要寫。
 
 ## Markdown 寫入中斷
 

@@ -5,6 +5,8 @@ import { classifyProviderError } from "./provider-error";
 const TECHNICAL = /[{}[\]]|schema|json|required|properties|invalid_request|\$\.|\bat \S+:\d+|\b[45]\d\d\b|<\/?\w+>/i;
 /** An internal failure code, bare or with a detail ("living-range-too-large: Intro, Methods"): kebab-case, never a sentence. */
 const CODE_LIKE = /^([a-z0-9]+(?:-[a-z0-9]+)+)(?::|$)/;
+/** The system refused to write a file: "EACCES: permission denied, open '…'". */
+const NOT_WRITABLE = /\b(?:EACCES|EPERM|EROFS): /;
 const NETWORK = /timed? ?out|timeout|etimedout|econn|enotfound|network|socket|fetch failed|offline|aborted by/i;
 
 /** Sentences one after another: a space between Latin sentences, none after a Chinese full stop. */
@@ -20,7 +22,7 @@ export function rawErrorText(error: unknown): string {
 
 /** True when the raw text must stay out of the main message (it goes under "Technical details"). */
 function isTechnicalErrorText(raw: string): boolean {
-  return !raw || raw.length > 400 || TECHNICAL.test(raw) || CODE_LIKE.test(raw);
+  return !raw || raw.length > 400 || TECHNICAL.test(raw) || CODE_LIKE.test(raw) || NOT_WRITABLE.test(raw);
 }
 
 /**
@@ -55,6 +57,8 @@ export function plainFailure(
   const say = (key: Parameters<typeof t>[0], ...values: unknown[]): string =>
     locale ? translate(locale, key, ...values) : t(key, ...values);
   const raw = rawErrorText(error);
+  // A card shows two lines: only the cause and what to do.
+  if (NOT_WRITABLE.test(raw)) return say("error.plain_not_writable");
   const kind = classifyProviderError(raw);
   // A sentence the product wrote itself (already says what happened and what to do) passes through unchanged.
   if (!kind && !NETWORK.test(raw) && !isTechnicalErrorText(raw) && raw.length > 60) return raw;

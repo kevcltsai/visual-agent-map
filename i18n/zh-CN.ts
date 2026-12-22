@@ -3073,7 +3073,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_look_failed_notice": "刚才没查成，答案没有变。要重试，按 AI 对话里的“再查一次”。",
   "ui.map_chat_look_same": "再查过了，答案不变。",
   "ui.map_chat_look_changed": "再查过了，答案已更新。",
-  "ui.map_chat_look_changed_0_1": "再查过了：{0} 改成 {1}。",
+  "ui.map_chat_look_changed_0_1": "再查过了：{0}改成 {1}。",
   "ui.settings_preview_size_desc": "鼠标移到卡片时，预览卡的大小。",
   "ui.settings_map_folder_desc_0": "在 {0}/ 下面。改名会连同既有文件一起搬。",
   "ui.settings_advanced_name": "高级与疑难排解",

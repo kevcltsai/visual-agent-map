@@ -27,6 +27,8 @@ export interface FeedbackState {
   closed?: true;
   /** Answers of a survey that was closed half-way; the next invitation goes on from them. */
   answers?: SurveyAnswers;
+  /** Send was pressed for these answers but failed: this vault offers them again, whatever the other vaults asked. */
+  unsent?: true;
 }
 
 export interface FeedbackMap {
@@ -60,9 +62,30 @@ export function normalizeFeedbackState(value: unknown): FeedbackState | undefine
     ...(isCount(saved.asked) ? { asked: saved.asked } : {}),
     ...(isDay(saved.lastAsked) ? { lastAsked: saved.lastAsked } : {}),
     ...(saved.closed === true ? { closed: true as const } : {}),
-    ...(answers ? { answers } : {})
+    ...(answers ? { answers } : {}),
+    ...(answers && saved.unsent === true ? { unsent: true as const } : {})
   };
   return Object.keys(kept).length ? kept : undefined;
+}
+
+/**
+ * `state` of this vault with what all vaults on this computer share, so that nobody is asked once per vault. Only the
+ * invitations are shared: never answers, and nothing about a vault.
+ */
+export function withShared(state: FeedbackState, shared: FeedbackState): FeedbackState {
+  if (shared.closed) return { ...state, closed: true };
+  if (state.unsent || !shared.asked) return state;
+  const lastAsked = [state.lastAsked ?? "", shared.lastAsked ?? ""].sort()[1];
+  return { ...state, asked: Math.max(state.asked ?? 0, shared.asked), ...(lastAsked ? { lastAsked } : {}) };
+}
+/** What the vaults share after `state`; it only ever grows. Null: nothing new. */
+export function newShared(state: FeedbackState, shared: FeedbackState): FeedbackState | null {
+  const { asked, lastAsked, closed } = withShared(
+    { asked: state.asked, lastAsked: state.lastAsked, closed: state.closed },
+    shared
+  );
+  if (closed === shared.closed && asked === shared.asked && lastAsked === shared.lastAsked) return null;
+  return { asked, lastAsked, closed };
 }
 
 /** Whether an invitation may still come one day; when not, nothing needs to be counted or read any more. */
@@ -111,5 +134,5 @@ export function invitationDue(state: FeedbackState, maps: readonly FeedbackMap[]
 
 /** The state once an invitation is on screen; written before it opens, so a crash cannot bring it back. */
 export function invitationShown(state: FeedbackState, now: number): FeedbackState {
-  return { ...state, asked: (state.asked ?? 0) + 1, lastAsked: dayOf(now) };
+  return { ...state, asked: (state.asked ?? 0) + 1, lastAsked: dayOf(now), unsent: undefined };
 }

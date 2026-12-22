@@ -4,6 +4,9 @@ import {
   invitationDue,
   invitationShown,
   mayStillInvite,
+  newShared,
+  normalizeFeedbackState,
+  withShared,
   type FeedbackMap,
   type FeedbackState
 } from "../../core/feedback/invitation";
@@ -24,6 +27,8 @@ export interface FeedbackControlPorts {
   state(): FeedbackState;
   /** Rejects when it could not be written. */
   saveState(state: FeedbackState): Promise<void>;
+  /** What all vaults on this computer share about the invitations. Lost or unreadable: each vault goes by its own state. */
+  shared: { read(): unknown; write(state: FeedbackState): void };
   maps(): Promise<readonly FeedbackMap[]>;
   /** An AI task runs or waits, or the user is in the middle of something. */
   busy(): boolean;
@@ -62,9 +67,21 @@ export class FeedbackControl {
       this.checking = false;
     }
   }
+  private shared(): FeedbackState {
+    return normalizeFeedbackState(this.ports.shared.read()) ?? {};
+  }
+  private state(): FeedbackState {
+    return withShared(this.ports.state(), this.shared());
+  }
+  private share(state: FeedbackState): void {
+    const shared = newShared(state, this.shared());
+    if (shared) this.ports.shared.write(shared);
+  }
   private async inviteWhenDue(delivery: FeedbackDelivery): Promise<void> {
     const { ports } = this;
-    const before = ports.state();
+    // An answer given before the vaults shared anything counts for all of them too.
+    this.share(ports.state());
+    const before = this.state();
     if (!mayStillInvite(before)) {
       this.settled = true;
       return;
@@ -74,7 +91,7 @@ export class FeedbackControl {
     await ports.wait(INVITE_DELAY_MS);
     if (ports.busy()) return;
     const maps = await ports.maps();
-    if (!invitationDue(ports.state(), maps, ports.now())) {
+    if (!invitationDue(this.state(), maps, ports.now())) {
       this.settled = true;
       return;
     }
@@ -82,17 +99,26 @@ export class FeedbackControl {
     if (ports.busy()) return;
     this.settled = true;
     // Saved first: if this fails, nothing opens, so an invitation that cannot be remembered is never shown again and again.
-    await ports.saveState(invitationShown(ports.state(), ports.now()));
+    const shown = invitationShown(this.state(), ports.now());
+    // Before the wait for the file: another vault that opens at the same moment must see it.
+    this.share(shown);
+    await ports.saveState(shown);
     if (ports.busy()) return;
     const { answers = {} } = ports.state();
     new FeedbackSurveyModal(ports.app, {
       delivery,
       version: ports.version(),
       answers,
-      finish: () => this.save({ closed: true, answers: undefined }),
+      finish: () => {
+        this.share({ closed: true });
+        this.save({ closed: true, answers: undefined, unsent: undefined });
+      },
       // Not sent although the user pressed Send: this invitation does not count, so the next session offers it again.
       keep: (kept, unsent) =>
-        this.save({ answers: kept, ...(unsent ? { asked: before.asked, lastAsked: before.lastAsked } : {}) })
+        this.save({
+          answers: kept,
+          ...(unsent ? { asked: before.asked, lastAsked: before.lastAsked, unsent: true as const } : {})
+        })
     }).open();
   }
   private save(change: Partial<FeedbackState>): void {

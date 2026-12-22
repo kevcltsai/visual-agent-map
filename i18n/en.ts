@@ -3605,7 +3605,7 @@ export const en = {
   "ui.book_token_limit": "Token limit",
   "ui.book_token_limit_unit": "× 10,000 tokens",
   "ui.book_token_limit_hint":
-    "Empty = follow the estimate (the estimate, retries included, at least 10M tokens). A number is used as given (1M–500M); when it runs out the book stops and asks you.",
+    "Empty = follow the estimate (the estimate, retries included, at least 20M tokens). A number is used as given (1M–500M); when it runs out the book stops and asks you.",
   "ui.book_token_limit_auto": "Follows the estimate",
   "ui.book_tokens_scale": "1000000",
   "ui.book_tokens_decimals": "1",

@@ -7,8 +7,33 @@ const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const { load, root } = require('./support-replay.cjs');
 
-const { claudeReportedUsage, codexReportedUsage, normalizeReportedUsage, reportedUsageSubtotal } = load('core/ai-usage-measurement.ts');
+const { ALL_MODELS_FACTOR, claudeReportedUsage, claudeResultUsage, codexReportedUsage, normalizeReportedUsage, reportedUsageSubtotal } = load('core/ai-usage-measurement.ts');
 const plain = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+
+test('Claude result: every model is counted once, the search model too', () => {
+  const usage = { input_tokens: 3, cache_creation_input_tokens: 4000, cache_read_input_tokens: 10000, output_tokens: 1300 };
+  const main = { inputTokens: 3, cacheCreationInputTokens: 4000, cacheReadInputTokens: 10000, outputTokens: 1300, webSearchRequests: 0, costUSD: 1 };
+  const search = { inputTokens: 43000, cacheCreationInputTokens: 0, cacheReadInputTokens: 0, outputTokens: 1805, webSearchRequests: 3, costUSD: 1 };
+  const alone = plain(claudeReportedUsage(usage));
+  assert.deepEqual(plain(claudeResultUsage({ usage, modelUsage: { sonnet: main } })), alone, 'one model: the same number, not twice');
+  // The totals of the recorded look-up: 15,303 for the main model, 44,805 for the search model, 60,108 in all.
+  const both = plain(claudeResultUsage({ usage, modelUsage: { sonnet: main, haiku: search } }));
+  assert.deepEqual(both, { inputTokens: 57003, outputTokens: 3105, cacheReadInputTokens: 10000, cacheWriteInputTokens: 4000 });
+  assert.equal(both.inputTokens + both.outputTokens, 60_108);
+  assert.deepEqual(plain(claudeResultUsage({ usage })), alone, 'an older CLI has no modelUsage');
+  assert.deepEqual(plain(claudeResultUsage({ usage, modelUsage: {} })), alone);
+  assert.deepEqual(plain(claudeResultUsage({ usage, modelUsage: { sonnet: { ...main, inputTokens: 'x' } } })), alone, 'an unreadable row');
+  assert.deepEqual(plain(claudeResultUsage({ usage, modelUsage: { sonnet: { inputTokens: 0, outputTokens: 0 } } })), alone, 'zeroed by a crash');
+  assert.deepEqual(plain(claudeResultUsage({ modelUsage: { sonnet: main } })), alone, 'no usage at all');
+  assert.equal(claudeResultUsage({}), undefined);
+  assert.equal(ALL_MODELS_FACTOR.toFixed(2), '1.84');
+});
+
+test('a count known to miss a part is marked as such down to the usage store', () => {
+  assert.deepEqual(plain(normalizeReportedUsage({ inputTokens: 5, outputTokens: 2, incomplete: true })), { inputTokens: 5, outputTokens: 2, incomplete: true });
+  assert.equal(normalizeReportedUsage({ incomplete: true }), undefined);
+  assert.deepEqual(plain(reportedUsageSubtotal({ inputTokens: 5, outputTokens: 2, incomplete: true })), { inputTokens: 5, outputTokens: 2, incomplete: true });
+});
 
 test('provider usage preserves explicit zeros, rejects invalid facts and does not invent missing counts', () => {
   assert.deepEqual(plain(claudeReportedUsage({ input_tokens: 2, cache_creation_input_tokens: 1000, cache_read_input_tokens: 40000, output_tokens: 300 })), { inputTokens: 41002, outputTokens: 300, cacheReadInputTokens: 40000, cacheWriteInputTokens: 1000 });

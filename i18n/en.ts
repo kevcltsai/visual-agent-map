@@ -50,8 +50,7 @@ export const en = {
   "ui.research_all_pick_title": "Research all: which trees",
   "ui.research_all_pick_start": "Start research",
   "ui.research_all_already_running": "Research all is already running on this map.",
-  "ui.research_all_not_started":
-    'Research all did not start: the AI is not ready, or the usage notice was not confirmed. Press "Research all" again and follow what the screen says.',
+  "ui.research_all_not_started": 'Research all did not start. Press "Research all" again and follow the steps shown.',
   "ui.analysis_build_mode_group": "What to build from",
   "ui.analysis_build_mode_material": "Use this map's cards as material",
   "ui.analysis_build_mode_goal": "Give a topic only",
@@ -975,7 +974,7 @@ export const en = {
   "ui.summary_rewrite_failed_0": 'The summary of "{0}" was not rewritten; your text is unchanged.',
   "ui.summary_rewrite_changed_meanwhile_0": '"{0}" changed meanwhile, so the new summary was not saved.',
   "ui.summary_unsure_backed_up_0":
-    '{0} summary(ies) updated without knowing whether you or AI wrote them. The old notes are in the "Backup" folder inside the note style folder; to go back, copy the text from there.',
+    '{0} summary(ies) of unknown origin were updated. The old text is in the "Backup" folder inside the note style folder.',
   "ui.export_or_share_map": "Export or share map",
   "ui.share": "Share",
   "ui.share_markdown": "Markdown",
@@ -1204,8 +1203,7 @@ export const en = {
   "ui.card_menu_rewrite_summary": "Rewrite summary with AI",
   "ui.book_card_menu": "Picture book",
   "ui.ai_running_ai": "AI running…",
-  "ui.ai_locked_notice":
-    'Card is locked; AI will not change it. To let AI change it, click "Locked" on the card in the map',
+  "ui.ai_locked_notice": 'Card is locked; AI will not change it. To let AI change it, click "Locked" on the card',
   "ui.ai_lock": "AI lock",
   "ui.ai_lock_toggle": "Lock from AI",
   "ui.ai_lock_hint": "AI won't change this card or its subcards; you still can.",
@@ -1266,9 +1264,9 @@ export const en = {
   "ui.topic_chat_other_ways": "Other ways to integrate",
   "ui.parent_topic": "Parent card",
   "ui.no_parent_root_topic": "No parent (top-level card)",
-  "ui.circular_links_are_not_allowed": "A card cannot go under its own branch. Choose a card outside this branch.",
+  "ui.circular_links_are_not_allowed": "A card cannot go under its own branch. Select another card.",
   "ui.outline_move_readonly":
-    "The structure of this map cannot be changed right now, so nothing was moved. It may be presenting, still loading, or writing a book; try again when that is done.",
+    "Cards on this map can't be moved right now. Try again when the presentation, loading or book writing ends.",
   "ui.changing_the_parent_affects_context_for_the_next_ai_task_the": "The parent shapes what the next AI task reads.",
   "ui.the_note_will_move_to_this_topic_s_unassigned_folder_you_can":
     "The note will move to the Unassigned folder inside this mind map's folder. You can add it back or undo.",
@@ -1322,7 +1320,7 @@ export const en = {
   "ui.0_moved": "{0} (moved)",
   "ui.workspace_location_0_legacy_topics_1": "Workspace: {0} · Legacy Topics folder (still readable): {1}",
   "ui.legacy_map_view_only":
-    "This map uses the pre-0.4 structure and is view-only. To edit it, copy its cards and paste them into a new map.",
+    "This map uses an old format and can only be viewed. To edit, copy its cards into a new map.",
   "error.map_folder_invalid":
     "Folder name not changed: it must be a new name inside the workspace, and must not be empty, the legacy Topics folder (or inside/around it), or the other map folder.",
   "error.map_folder_exists": "Folder name not changed: the new folder already contains a topic with the same name.",
@@ -1511,7 +1509,7 @@ export const en = {
   "ui.map_chat_chain_end_call_limit_0": "Used {0} AI calls; stopping here.",
   "ui.map_chat_chain_left_call_limit_0": "Left: {0}.",
   "ui.map_chat_plan_reason_call_budget_0":
-    'This round would take the automatic continuation past {0} AI calls; it waits for your confirmation (the limit is in the settings, "Most AI calls in one automatic run")',
+    "this takes more than {0} AI calls (you can change the limit in the settings)",
   "ui.map_chat_plan_reason_not_requested": "You did not ask for changes",
   "ui.map_chat_plan_reason_auto_apply_confirm":
     "Automatic apply is on, but this reply deletes, merges, creates or switches mind maps, or changes files outside the map folder; it waits for your confirmation",
@@ -1938,7 +1936,7 @@ export const en = {
     "The automatic continuation was cut off when the plugin reloaded: it stopped at round {0} of {1}.",
   "ui.map_chat_chain_resume_0": "Continue from round {0}",
   "ui.map_chat_chain_next_rephrase": "Say what you want in other words to go on.",
-  "ui.map_chat_chain_next_limit": 'To do more in one run, raise "Most AI calls in one automatic run" in the settings.',
+  "ui.map_chat_chain_next_limit": "To do more in one run, raise the AI call limit in the settings.",
   "ui.map_chat_chain_next_after_work": 'When it is done, say "continue" to go on.',
   "ui.map_chat_chain_next_connect": 'Check it under "AI connection" in the settings, then say "continue".',
   "ui.map_chat_batch_running_0": "Running {0} again…",
@@ -2938,9 +2936,9 @@ export const en = {
   "share.tree_untitled": "Untitled",
   "share.book_kind_unreadable": "This book's kind could not be read, so the file is made as an illustrated book.",
   // Clipboard: copy and paste of branches inside one map
-  "ui.clipboard_copy_failed": "Could not copy the selection as a branch. Select the cards again, then copy.",
+  "ui.clipboard_copy_failed": "The branch was not copied. Select the cards and try again.",
   "ui.clipboard_paste_readonly":
-    "This map is read-only now, so nothing was pasted. End the presentation or wait until the cards have loaded, then paste again.",
+    "This map is read-only right now, so nothing was pasted. Try again after the presentation, or when the cards have loaded.",
   "ui.knowledge_ref_group": "Referenced cards from other maps",
   "ui.knowledge_ref_from_0": "↗ Reference from “{0}” · read-only",
   "ui.knowledge_ref_loading": "Reading the original card…",
@@ -2959,20 +2957,18 @@ export const en = {
   "ui.knowledge_ref_ambiguous": "Two maps share this map id, so the original card cannot be told apart.",
   "ui.knowledge_ref_skipped_0": "{0} reference cards were skipped; references are not copied.",
   "ui.synthesis_readonly":
-    "This map is read-only now, so nothing was synthesized. End the presentation or wait until the cards have loaded, then try again.",
+    "This map is read-only right now, so nothing was integrated. Try again after the presentation, or when the cards have loaded.",
   "ui.knowledge_ref_modal_hint": "Read-only: this is the original card as it is now.",
   "ui.knowledge_ref_export_prefix": "[Reference]",
   "ui.knowledge_ref_export_unavailable": "Unavailable reference",
   "ui.knowledge_ref_export_notice": "References are exported as their title only.",
   "ui.clipboard_paste_invalid":
-    "The clipboard does not hold a valid branch, so nothing was pasted. Copy the cards again on their map.",
+    "The clipboard does not hold a valid branch, so nothing was pasted. Copy it again from its map.",
   "ui.clipboard_cut_mark": "Cut",
   "ui.clipboard_cut_readonly":
-    "This map is read-only now, so nothing was cut. End the presentation or wait until the cards have loaded, then cut again.",
-  "ui.clipboard_cut_into_own":
-    "A branch cannot be pasted into itself or its own subcards, so nothing was moved. Choose a card outside this branch.",
-  "ui.clipboard_cut_missing":
-    "The cut branches or the target card are no longer on the map, so nothing was moved. Cut again, then paste.",
+    "This map is read-only right now, so nothing was cut. Try again after the presentation, or when the cards have loaded.",
+  "ui.clipboard_cut_into_own": "A branch cannot be pasted under itself, so nothing was moved. Select another card.",
+  "ui.clipboard_cut_missing": "The cut branch or the target card is gone, so nothing was moved. Cut and paste again.",
   "ui.clipboard_cut_cross_changed":
     "The map the branches were cut from has changed since the cut, so nothing was moved. Cut them again.",
   "ui.clipboard_cut_cross_busy":
@@ -3076,8 +3072,7 @@ export const en = {
   "ui.manage_name_builtin": "This is the name of a built-in, so a file with it would not be used. Pick another name.",
   "ui.manage_name_unsafe": 'The name cannot contain any of : # ^ [ ] * ? " < > |.',
   "ui.manage_name_taken": "A file with this name already exists.",
-  "ui.manage_create_failed":
-    "Cannot create this file. Nothing was overwritten. Check that the style folder can be written to, or use another name, then try again.",
+  "ui.manage_create_failed": "This file could not be created. Try again with another name.",
   "ui.manage_more_aria_0": "More actions: {0}",
   "ui.manage_menu_rename": "Rename…",
   "ui.manage_menu_rename_desc": "Settings and cards that use it follow",
@@ -3105,8 +3100,7 @@ export const en = {
   "ui.manage_delete_styles_0": "Styles that use it: {0}. They fall back to the built-in part and show a problem.",
   "ui.manage_delete_note": "It goes to the Obsidian trash, where you can get it back.",
   "ui.manage_delete_confirm": "Move to trash",
-  "ui.manage_delete_failed":
-    "Could not move the file to the trash. Nothing was changed. Check that the file still exists and is not open in another program, then try again.",
+  "ui.manage_delete_failed": "This file could not be deleted. Close any program that is using it and try again.",
   "ui.manage_unused_banner_0_1": "{0} unused copies: {1}.",
   "ui.manage_unused_trash": "Move to trash",
   "ui.manage_trashed_banner": "Moved to the Obsidian trash. You can get them back from there too.",
@@ -3196,8 +3190,7 @@ export const en = {
     "Saved conversations: {0}. If you keep them, you can pick them up again after turning this back on.",
   "ui.map_chat_records_keep": "Keep",
   "ui.map_chat_records_delete_0": "Delete conversations ({0})",
-  "ui.map_chat_record_failed":
-    "Could not save the conversation record, so this conversation will not be saved for now. Copy what you need, check that the vault can be written to, then start a new conversation. The debug log has the reason.",
+  "ui.map_chat_record_failed": "This chat was not saved. Copy what you need first.",
   "ui.map_chat_new_conversation": "New conversation",
   "ui.map_chat_resume_open": "Resume unfinished work",
   "ui.map_chat_header_title": "AI Chat",
@@ -3396,8 +3389,7 @@ export const en = {
   "ui.topic_chat_subtree_stopped_0_1": "Stopped. Finished {0} of {1}.",
   "ui.topic_chat_subtree_unfinished_0": "Not finished: {0}.",
   "ui.topic_chat_failed_subtree": "No subcard could be integrated.",
-  "ui.topic_chat_record_failed":
-    "The card chat record was not saved. Copy what you need and check that the vault can be written to. The debug log has the reason.",
+  "ui.topic_chat_record_failed": "This card chat was not saved. Copy what you need first.",
   "ui.topic_chat_final_question_no_research":
     "This is the final question: it is answered by integrating the other cards, so it is not researched itself.",
   "ui.exchange_reason_invalid_line_0": "it is not a valid OPML or FreeMind outline (line {0})",
@@ -3412,7 +3404,7 @@ export const en = {
     "Repair failed: “{0}” is a file where a folder should be. Rename or move that file, then repair again.",
   "ui.outline_import_done_0_1": "Added {0} cards to {1}.",
   "ui.outline_import_research_gone":
-    "Quick research did not start: the imported cards are no longer on this map. Select the cards you want and start quick research from them.",
+    "Quick research did not start because the imported cards are gone. Select cards and try again.",
   "ui.argument_list_sep": ", ",
   "ui.book_button": "Picture book",
   "ui.command_book_pipeline": "Picture book",
@@ -3519,7 +3511,7 @@ export const en = {
     "Slower. Every cited source is opened and read first; conclusions follow the original page.",
   "ui.book_settings_view": "Book settings",
   "ui.book_settings_view_failed":
-    "Could not read the book settings. Check that the notes of this book still exist, then open the settings again.",
+    "The book settings could not be read. Check that the book's note still exists and try again.",
   "ui.book_settings_view_hint": "To change them, press Stop first, then tell the chief editor.",
   "ui.book_failed_at_0_1": "Stopped in the {0} phase: {1}",
   "ui.book_retry": "Retry",
@@ -3945,8 +3937,7 @@ export const en = {
   "ui.book_role_set_0": 'Chapter role set to "{0}"; it stays across reruns.',
   "ui.book_role_ai_set": "Chapter role handed back to AI; the next plan may change it.",
   "ui.book_role_running_suffix": "The book is running; this takes effect from the next load.",
-  "ui.book_role_failed":
-    "The chapter role was not changed: the note was just changed or cannot be written now. Choose the role again in a moment.",
+  "ui.book_role_failed": "The chapter role was not changed. Please select it again in a moment.",
   "ui.book_deleted_chapter_hint_0": "This mentions a chapter that is no longer on the map: {0}",
   "ui.book_deleted_chapter_hint_keep":
     "Change this text if you like; if you leave it, the book follows the chapters the map has now.",
@@ -4056,7 +4047,7 @@ export const en = {
   "ui.tree_proof_skip_failed_0": "{0} group(s) could not be proofread",
   "ui.tree_proof_next_answer": "Next: open this card and check that you agree with the new answer",
   "ui.tree_proof_next_outdated":
-    'Next: the card is locked, so AI did not change it. Open it and edit it yourself, or click "Locked" on it to unlock it and proofread again',
+    'Next: the card is locked. Edit it yourself, or click "Locked" to unlock it and proofread again',
   "ui.tree_grip_label": "Drag to move this whole tree up or down",
   "ui.research_all_again": "Re-research all",
   "ui.research_all_again_pick_title": "Re-research all: which trees",
@@ -4165,8 +4156,7 @@ export const en = {
   "ui.plain_rewrite_all": "Tab rewrite",
   "ui.plain_rewrite_stop": "Stop rewriting",
   "ui.plain_rewrite_running": "A tab is being rewritten. To stop it, choose “Stop rewriting” in the ⋯ beside the tabs.",
-  "ui.plain_not_started":
-    "The tab rewrite did not start: the AI is not ready, or the usage notice was not confirmed. Try again and follow what the screen says.",
+  "ui.plain_not_started": "The tab rewrite did not start. Press it again and follow the steps shown.",
   "ui.plain_tag_writing": "Rewriting",
   "ui.plain_summary_not_saved": "The summary was not saved. The note is unchanged.",
   "ui.plain_template_plain": "Plain language",

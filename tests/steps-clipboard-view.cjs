@@ -275,7 +275,7 @@ test('P4 paste: read-only situations (topic selection mode) write nothing and sa
     assert.equal(h.map().nodes.length, nodes, `${label}: no node`);
     assert.deepEqual(files(h), filesBefore, `${label}: no file`);
     assert.equal(h.history(), 0, `${label}: history unchanged`);
-    assert.equal(h.notices.at(-1), 'This map is read-only now, so nothing was pasted. End the presentation or wait until the cards have loaded, then paste again.', label);
+    assert.equal(h.notices.at(-1), 'This map is read-only right now, so nothing was pasted. Try again after the presentation, or when the cards have loaded.', label);
   }
 });
 
@@ -308,7 +308,7 @@ test('P4 paste: hostile payloads write no file and add no node', async () => {
   assert.deepEqual(files(h), filesBefore, 'no new file');
   assert.equal(h.history(), 0);
   assert.equal(h.notices.length, bad.length);
-  assert.ok(h.notices.every(m => m === 'The clipboard does not hold a valid branch, so nothing was pasted. Copy the cards again on their map.'));
+  assert.ok(h.notices.every(m => m === 'The clipboard does not hold a valid branch, so nothing was pasted. Copy it again from its map.'));
   assert.equal(h.view.mapCanvas.cardEls.size, nodes, 'no new card on screen');
 });
 

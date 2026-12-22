@@ -102,7 +102,7 @@ export async function recheckNote(input: Recheck): Promise<Rechecked> {
   const ownPages = [...new Set([...webUrlsIn(detail), ...input.verdicts.map(item => item.claim.url).filter(Boolean)])]
     .map(url => input.pageOf(url))
     .filter((text): text is string => !!text);
-  const settled = settleUnread(statements, asked, found, pageOf, ownPages, url => !!input.pageOf(url));
+  const settled = settleUnread(statements, asked, found, pageOf, ownPages);
   const result = settleNote({
     summary: input.summary,
     detail,

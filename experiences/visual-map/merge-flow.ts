@@ -1,3 +1,4 @@
+import { webBasisOf } from "../../core/card-trust";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import { type MergeDraftPorts, MergeDrafts, type ChatReplyStep, type MergeTask } from "./merge-drafts";
 import { MergeDraftModal } from "./merge-draft-modal";
@@ -756,6 +757,7 @@ export class MergeFlow {
       firstKind = firstNote?.topicKind,
       firstHypothesis = firstNote?.topicKind === "hypothesis" ? firstNote : undefined;
     const mergeTemplate = content ? (await this.host.style.load(language)).template : undefined;
+    const webBasis = webBasisOf(await Promise.all(sources.map(source => repo.readNote(source.path, before))));
     // One write with the finished content (F06-z): a crash can never leave an empty shell for startup adoption to list.
     return await repo.createNote(
       sanitizeGeneratedTitle(title),
@@ -781,6 +783,7 @@ export class MergeFlow {
                   prompt: mergeGoalTask(language),
                   sourcePaths: sources.map(source => source.path),
                   status: "completed",
+                  webBasis,
                   ...formatIssuesPatch(content.formatIssues, language)
                 },
                 options: {
@@ -790,7 +793,7 @@ export class MergeFlow {
                 }
               }
             : {
-                patch: { sourcePaths: sources.map(source => source.path), status: mergedStatus(detail) }
+                patch: { sourcePaths: sources.map(source => source.path), status: mergedStatus(detail), webBasis }
               }
       }
     );
@@ -870,6 +873,7 @@ export class MergeFlow {
       const detail = mergedDetail(sourceNotes.map(note => ({ title: note.title, detail: note.detail })));
       patch = { detail, status: mergedStatus(detail), sourcePaths };
     }
+    patch.webBasis = webBasisOf(sourceNotes);
     if (name && name !== sourceNotes[0].title) patch.title = name;
     const book = this.host.write.hasBookPipeline();
     const parkFolder = repo.topicFolder(mapPath, "Unassigned"),

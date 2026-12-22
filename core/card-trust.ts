@@ -1,4 +1,5 @@
 import { matchesAiHash, summaryOwner } from "./detail-ai-hash";
+import { childContribution } from "./integration-content";
 import { shownChecked } from "./research-checked";
 import { shownUnsourced } from "./research-unsourced";
 import type { ResearchProofOutcome } from "./steps/research-proof/outcome";
@@ -14,6 +15,8 @@ import type { Note } from "./repository-note-types";
  *  2  a quick research (search summaries only), or a full research that still has numbers nothing holds (`uncovered` above 0: a
  *     sentence with a number that no tag, page or sum holds; not the same as the 查不到來源 mark, which is about tagged claims and
  *     gives 1). A card researched before this level existed has no record of its proofread and reads as 2.
+ *  A text with no look-up of its own (`web-basis`: integrated, merged, or a research that found nothing on the web) is as good as the
+ *  weakest card it was made from, and never above 2. Texts from before that key are told apart by `lookedUp`.
  *  3  a full research whose proofread found every number held by a page it read (`research-checked`), text unchanged since.
  */
 export type TrustLevel = 1 | 2 | 3;
@@ -33,6 +36,8 @@ type TrustNote = Pick<
   | "summaryNeverWritten"
   | "researchChecked"
   | "researchUnsourced"
+  | "webBasis"
+  | "researchRetrievedAt"
 >;
 
 /** The text is no longer what the AI last wrote: the user changed the detail or the summary after the research. */
@@ -41,15 +46,45 @@ export function editedSinceAi(note: TrustNote): boolean {
   return summaryOwner(note) === "user";
 }
 
+/**
+ * Signs that a research of the card used the web: its time stamp (since 0.37), or a web address in the text (older cards). A new card
+ * is in web mode from the start, so the mode and the finished status alone also fit a card that was only integrated.
+ */
+const lookedUp = (note: TrustNote): boolean => !!note.researchRetrievedAt || /https?:\/\//.test(note.detail);
+
 /** The level to show: every card has one; undefined only when there is no note. */
 export function trustLevel(note: TrustNote | undefined): TrustLevel | undefined {
   if (!note) return undefined;
-  const researched = note.status === "completed" && note.researchMode === "research" && !note.researchOutline;
-  if (!researched) return 1; // includes a card the user wrote and never researched: no web check was ever done
+  if (note.status !== "completed" || note.researchOutline) return 1; // also a card the user wrote: no web check was ever done
   if (editedSinceAi(note)) return 1;
   if (shownUnsourced(note) !== undefined) return 1; // a mark that still shows: claims on the card with no source behind them
-  if (note.researchOverview) return 2;
-  return shownChecked(note) ? 3 : 2;
+  const researched = note.researchMode === "research";
+  if (researched && !note.researchOverview && shownChecked(note)) return 3;
+  if (note.webBasis) return note.webBasis === "cards" ? 2 : 1;
+  return researched && lookedUp(note) ? 2 : 1;
+}
+
+/**
+ * The `web-basis` of a text put together from cards: "cards" only when every one of them was looked up (one with nothing to give does
+ * not count). The card's own old text is one of them whenever the AI or the merge is given it.
+ */
+export function webBasisOf(cards: readonly Note[]): "cards" | "none" {
+  const given = cards.filter(card => childContribution(card, true) !== "none");
+  return given.length > 0 && given.every(card => (trustLevel(card) ?? 1) >= 2) ? "cards" : "none";
+}
+
+/** Whether everything an integration is written from was looked up on the web. */
+export function basisLookedUp(input: {
+  /** The card as it was, when its old text is sent. */
+  own?: Note;
+  cards: readonly Note[];
+  /** Set when it is also written from the look-ups of cards still being written: whether each of those searched the web. */
+  staged?: { lookedUp: boolean };
+}): boolean {
+  if (input.staged && !input.staged.lookedUp) return false;
+  const cards = [...(input.own?.detail.trim() ? [input.own] : []), ...input.cards];
+  const none = cards.every(card => childContribution(card, true) === "none");
+  return none ? !!input.staged : webBasisOf(cards) === "cards";
 }
 
 /** What a proofread's outcome adds for `allMatched`: the number-coverage count of a full research (PR 681's `uncovered`, with `claimsChecked`). */

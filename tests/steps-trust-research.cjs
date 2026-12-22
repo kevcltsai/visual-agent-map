@@ -28,7 +28,7 @@ const { patchChecked, readChecked } = load('core/research-checked.ts', { obsidia
 const aiCard = (title, extra = {}) => ({
   title, summary: 'AI 寫的摘要', detail: '', status: 'idea', researchMode: 'local', summaryTextHash: summaryTextHash('AI 寫的摘要'), ...extra
 });
-const researched = (title, extra = {}) => aiCard(title, { status: 'completed', researchMode: 'research', detail: '內文 3 元', detailAiHash: detailAiHash('內文 3 元'), ...extra });
+const researched = (title, extra = {}) => aiCard(title, { status: 'completed', researchMode: 'research', researchRetrievedAt: '2026-12-22T10:00:00.000Z', detail: '內文 3 元', detailAiHash: detailAiHash('內文 3 元'), ...extra });
 const checked = note => {
   const fm = {};
   patchChecked(fm, { researchChecked: true }, () => note);

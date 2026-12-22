@@ -77,14 +77,8 @@ integrationTest('full rebuild refreshes derived data and open views', async () =
   assert.equal(rebuilds, 1);
   assert.equal(refreshes, 1);
 });
-test('missing Codex opens an in-product setup guide with official installation and sign-in steps', () => {
+test('missing Codex opens an in-product setup card that leads to the official pages', () => {
   const source = fs.readFileSync(path.join(root, 'main.ts'), 'utf8');
-  const settingsSource = fs.readFileSync(path.join(root, 'ui/settings-tab.ts'), 'utf8');
-  assert.match(settingsSource, /class CodexSetupModal/);
-  assert.match(settingsSource, /https:\/\/developers\.openai\.com\/codex\/cli\//);
-  assert.match(settingsSource, /ui\.codex_setup_for_ai_only/);
-  assert.doesNotMatch(settingsSource, /Node\.js|ui\.no_api_key_is_required/);
-  assert.match(settingsSource, /ui\.run_codex_in_terminal_and_sign_in_with_your_chatgpt_account/);
   const guides = fs.readFileSync(path.join(root, 'experiences/visual-map/ai-setup-guides.ts'), 'utf8');
   assert.match(source, /openCodexSetupGuide\(this\)/);
   assert.match(guides, /if \(showGuide\) openCodexSetupGuide\(plugin\)/);

@@ -950,7 +950,7 @@
   },
   "calls": {
     "researchCardCallsFull": 7,
-    "researchCardCallsBrief": 3,
+    "researchCardCallsBrief": 2,
     "researchCardCallsNoWeb": 4,
     "researchBatchCalls10": 83,
     "researchBatchCalls45": 316,

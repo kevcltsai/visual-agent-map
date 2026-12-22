@@ -18,7 +18,7 @@ import {
 } from "../ai/context-builder";
 import { isLightResearch, normalizeReasoningLevel } from "../ai/task-policy";
 import { canonicalDetail, normalizeOutputScriptHeadings } from "../ai/result-utils";
-import { withAnswerBoxes } from "./open-questions";
+import { keepSettledQuestions, withAnswerBoxes } from "./open-questions";
 import { normalizeDetailHeadings, normalizeMathDelimiters } from "../ai/markdown-blocks";
 import { checkCounts, countIssueText } from "../ai/detail-templates";
 import { decidedTemplateFromDetail, demoteUnknownHeadings } from "../ai/detail-sections";
@@ -800,6 +800,8 @@ export class AiTaskService {
         result.formatIssues = issues;
       }
       result.detail = withAnswerBoxes(result.detail);
+      // A top reply goes above the old Detail, which keeps its own.
+      if (input.updateMode !== "top") result.detail = keepSettledQuestions(result.detail, input.detail);
       // After the count repair (whose reply could drop a marker) and before the program's full-text blocks: a web URL this reply
       // adds that the run never opened and no input held is marked unverified (a Quick run opens none). A top reply is only the new part.
       if (readerFacingDetail(input) && !input.countRepair && role === undefined) {

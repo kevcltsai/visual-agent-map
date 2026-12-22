@@ -1,4 +1,6 @@
 import { SUMMARY_MANUAL } from "../../core/detail-ai-hash";
+import { questionForUser, settleQuestion } from "../../core/open-questions";
+import { CardQuestionModal } from "./card-question";
 import type { TreeProofControl } from "./tree-proof-control";
 import { type TransactionEntry } from "./map-transaction";
 import { t } from "../../i18n";
@@ -15,7 +17,7 @@ import { type MapWrite } from "./map-write";
 import { type NoteLoading } from "./note-loading";
 import { type PresentationState } from "./presentation-mode";
 import { type TopicSelection } from "./topic-selection";
-import { type MapSession } from "./session/map-session";
+import { type Action, type MapSession } from "./session/map-session";
 
 const growSummaryInput = (area: HTMLTextAreaElement): void => {
   area.setCssProps({ "--vam-summary-height": "auto" });
@@ -402,6 +404,50 @@ export class CardTextEdit {
     return (
       !this.closed && !this.noteLoading.notesLoading() && !this.presentation && !this.selection.state.multiSelectMode
     );
+  }
+  /** Asks for the user's answer to a card's question and writes it in the note. */
+  askQuestion(node: MapNode, question: string): void {
+    new CardQuestionModal(this.app, question, answer => this.settleQuestion(node, question, answer)).open();
+  }
+  /**
+   * Answers (or, with `null`, skips) a question on this card and on every other card that asks the same, as one undo step. The Detail stays
+   * the AI's: a tick is no edit of the text, so the card keeps its trust level and the next research may still rewrite it
+   * (`keepSettledQuestions` puts the answer back).
+   */
+  settleQuestion(node: MapNode, question: string, answer: string | null): void {
+    const mapId = this.map?.id;
+    this.mapQueue.enqueue(async () => {
+      if (!this.map || this.map.id !== mapId) return;
+      const same = this.map.nodes.filter(
+        item => item.id !== node.id && questionForUser(item.id, this.notes.get(item.id)?.detail) === question
+      );
+      const steps: Action[] = [];
+      try {
+        for (const card of [node, ...same]) {
+          const now = await this.mapWrite.readCard(card);
+          const detail = settleQuestion(now.detail, question, answer);
+          if (detail === now.detail) continue;
+          await this.mapWrite.noteChange(
+            card,
+            { detail, detailAiHash: now.detailAiHash ?? "", aiDetail: "follow-up" },
+            step => steps.push(step)
+          );
+        }
+      } finally {
+        if (steps.length)
+          this.history.push({
+            undo: async scope => {
+              for (const step of [...steps].reverse()) await step.undo(scope);
+            },
+            redo: async scope => {
+              for (const step of steps) await step.redo(scope);
+            }
+          });
+      }
+      new Notice(
+        t(!steps.length ? "ui.card_question_gone" : answer ? "ui.card_question_answered" : "ui.card_question_skipped")
+      );
+    });
   }
   /** The caret offset inside `el`'s text at a screen point, or null when the browser cannot say. */
   private caretOffsetAt(el: Element, x: number, y: number): number | null {

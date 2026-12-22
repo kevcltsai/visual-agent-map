@@ -464,6 +464,10 @@ export class MapWrite {
       new Notice(t("ui.change_saved_refresh_failed"));
     }
   }
+  /** The card's note as the file holds it now. */
+  readCard(node: MapNode): Promise<Note> {
+    return this.plugin.repo.readNote(node.path, this.map ?? undefined);
+  }
   async noteChange(
     node: MapNode,
     patch: NotePatch,

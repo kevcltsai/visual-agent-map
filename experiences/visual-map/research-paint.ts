@@ -32,7 +32,8 @@ export interface ResearchPaintHost {
   edgeLayer(): EdgeLayer;
   canvasHold(): CanvasHold;
   cardCoverLayer(): CardCoverLayer;
-  focusNode(node: MapNode): void;
+  /** Opens folded branches, selects the card and centres it. */
+  reveal(path: string): void;
 }
 
 /** A saved summary on a card: the first sentence of a 深摘要, with the whole text as its tooltip. */
@@ -347,7 +348,7 @@ export class ResearchPaint {
       text: t(text, cards.length),
       attr: { type: "button", title: t(hint) }
     });
-    button.addEventListener("click", () => this.host.focusNode(cards[0]));
+    button.addEventListener("click", () => this.host.reveal(cards[0].path));
   }
   /** A topic waiting in a batch (multi-topic or shallow research) for a free slot; it is not running yet. */
   isResearchQueued(node: MapNode): boolean {

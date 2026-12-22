@@ -274,3 +274,16 @@ test('a written question for the user reaches the note with the box that skips i
   const { result } = await writing(looked, 'Text.\n\n### Open questions to check\n- Could research next: Taxes?\n- Your answer needed: Which budget?');
   assert.ok(result.detail.includes('- Could research next: Taxes?\n- [ ] Your answer needed: Which budget?'), result.detail);
 });
+
+test('only a card\'s Standard and In-depth look-up may look again; Brief writes what it did not find as not found', () => {
+  const { lookupRequest } = load('experiences/visual-map/card-lookup.ts');
+  const again = researchDepth => lookupRequest({ title: 'T', task: 'Q', researchDepth }, { scope: '', known: '' }, 'en').lookAgain;
+  assert.deepEqual([again('fast'), again('normal'), again('deep')], [false, true, true]);
+});
+
+test('a rewrite that drops an answered question gets it back', async () => {
+  const looked = await lookUp([claudeOpen(OPENED)]);
+  const old = '### Open questions to check\n- [x] Your answer needed: Which budget? (My answer: 300k)\n';
+  const { result } = await writing(looked, '### Core conclusions\nNew text.', { detail: old });
+  assert.ok(result.detail.includes('- [x] Your answer needed: Which budget? (My answer: 300k)'), result.detail);
+});

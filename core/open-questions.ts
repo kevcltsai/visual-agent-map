@@ -1,10 +1,12 @@
-import { isOpenQuestionsHeading } from "../ai/section-aliases";
+import { isNewSourcesHeading, isOpenQuestionsHeading } from "../ai/section-aliases";
 import { fencedLines } from "./book-pipeline/note-sections";
 
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
 const ITEM = /^[ \t]{0,3}(?:[-*+]|\d{1,3}[.)])[ \t]+(.+?)[ \t]*$/;
 /** Filler a note writes under the heading when it has nothing to list. */
 const NOTHING = /^(?:本次無新增內容|本次无新增内容|無|无|none|n\/a|no new content this time)[。.]?$/i;
+
+const TICKED = /^\[[xX]\][ \t]/;
 
 /** The text of one list item as a card shows it: no checkbox, footnote marks, emphasis, link brackets. */
 function plain(item: string): string {
@@ -33,8 +35,12 @@ export function openQuestionsOf(detail: string | undefined): string[] {
   return found;
 }
 
-/** The list items under an open-questions heading that are not ticked: the line each is on and its text as written. */
-function openItems(lines: string[]): { at: number; text: string }[] {
+/** The items under an open-questions heading that are not ticked. */
+const openItems = (lines: string[]): { at: number; text: string }[] =>
+  sectionItems(lines).filter(item => !TICKED.test(item.text));
+
+/** The list items under an open-questions heading: the line each is on and its text as written. */
+function sectionItems(lines: string[]): { at: number; text: string }[] {
   const fenced = fencedLines(lines);
   const found: { at: number; text: string }[] = [];
   let level = 0;
@@ -50,8 +56,7 @@ function openItems(lines: string[]): { at: number; text: string }[] {
     }
     if (!level) return;
     const item = ITEM.exec(line);
-    if (!item || /^\[[xX]\][ \t]/.test(item[1])) return;
-    found.push({ at, text: item[1] });
+    if (item) found.push({ at, text: item[1] });
   });
   return found;
 }
@@ -68,6 +73,60 @@ export function withAnswerBoxes(detail: string): string {
   for (const { at, text } of openItems(lines))
     if (!/^\[ \]/.test(text) && FOR_USER.test(plain(text))) lines[at] = lines[at].replace(text, () => `[ ] ${text}`);
   return lines.join("\n");
+}
+
+/** The answer the user typed, written behind the question on its own line. */
+const ANSWER = /[ \t]*[（(](?:我的回答|My answer)[：:].*[）)]$/;
+const questionIn = (item: string): string => plain(item).replace(FOR_USER, "").replace(ANSWER, "");
+
+/** The Detail with this question ticked, and the user's answer behind it when there is one (`null`: skipped). Unchanged when the note no longer asks it. */
+export function settleQuestion(detail: string, question: string, answer: string | null): string {
+  const lines = detail.split("\n");
+  const said = answer?.replace(/\s+/g, " ").trim();
+  for (const { at, text } of openItems(lines)) {
+    if (!FOR_USER.test(plain(text)) || questionIn(text) !== question) continue;
+    const own = text.replace(/^\[ \][ \t]+/, "");
+    const reply = said ? (/要你回答/.test(own) ? `（我的回答：${said}）` : ` (My answer: ${said})`) : "";
+    lines[at] = lines[at].replace(text, () => `[x] ${own}${reply}`);
+  }
+  return lines.join("\n");
+}
+
+/**
+ * A rewritten Detail with the questions the user answered or skipped in the earlier one, as they stood: the AI may neither drop an answer nor
+ * ask again. They go back under the open-questions heading, or in a section of that name before the sources.
+ */
+export function keepSettledQuestions(detail: string, earlier: string | undefined): string {
+  const old = (earlier ?? "").split("\n");
+  const kept = sectionItems(old).filter(({ text }) => TICKED.test(text) && FOR_USER.test(plain(text)));
+  if (!kept.length) return detail;
+  const settled = new Set(kept.map(({ text }) => questionIn(text)));
+  const lines = detail.split("\n");
+  const again = new Set(
+    sectionItems(lines)
+      .filter(({ text }) => FOR_USER.test(plain(text)) && settled.has(questionIn(text)))
+      .map(item => item.at)
+  );
+  const next = lines.filter((_, at) => !again.has(at));
+  const items = kept.map(item => old[item.at]);
+  const find = (is: (name: string) => boolean, from: string[]): number => {
+    const fenced = fencedLines(from);
+    return from.findIndex((line, at) => {
+      const name = fenced[at] ? null : HEADING.exec(line);
+      return !!name && is(name[2].replace(/[：:]\s*$/, "").trim());
+    });
+  };
+  const section = find(isOpenQuestionsHeading, next);
+  if (section >= 0) {
+    const first = next[section + 1]?.trim() === "" ? section + 2 : section + 1;
+    next.splice(first, 0, ...items);
+  } else {
+    const sources = find(isNewSourcesHeading, next);
+    const block = [old[find(isOpenQuestionsHeading, old)], "", ...items, ""];
+    if (sources >= 0) next.splice(sources, 0, ...block);
+    else next.push("", ...block.slice(0, -1));
+  }
+  return next.join("\n");
 }
 
 const memo = new Map<string, { detail: string; question: string | null }>();

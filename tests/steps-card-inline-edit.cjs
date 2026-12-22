@@ -865,3 +865,35 @@ test('a redraw while a title or summary is typed keeps the text and the caret wh
     keys(now, 'Escape'); await tick();
   }
 });
+
+test('a card\'s question is answered or skipped on the card, on every card that asks it, as one undo step; the note stays the AI\'s', async () => {
+  const h = await harness({ language: 'zh-TW' });
+  const DETAIL = '### 核心結論\n\n- 可以開\n\n### 待確認問題\n\n- [ ] 要你回答：預算上限是多少？\n- 可以接著研究：南部？\n\n### 來源\n\n- x';
+  const at = key => h.view.map.nodes.find(n => n.id === h.ids[key]).path;
+  for (const key of ['leaf', 'kid']) await h.repo.updateNote(at(key), { detail: DETAIL, status: 'completed', aiDetail: 'rewrite' });
+  await h.view.mapWrite.hydrate(); h.build();
+  const before = await noteOf(h, 'leaf');
+  const buttons = key => findAll(h.card(key), i => i.parent?.classes.has('vam-open-question-actions'));
+  assert.deepEqual(buttons('leaf').map(b => b.text), ['回答', '略過']);
+  const press = async button => { button.handlers.get('click')({ stopPropagation() {} }); await until(() => h.notices.length); await tick(); };
+  const steps = h.view.history.past.length; h.notices.length = 0;
+
+  await press(buttons('leaf')[1]);
+  for (const key of ['leaf', 'kid']) {
+    const note = await noteOf(h, key);
+    assert.ok(note.detail.includes('- [x] 要你回答：預算上限是多少？\n'), key);
+    assert.equal(buttons(key).length, 0, 'the question is gone from the card');
+    assert.equal(load('core/detail-ai-hash.ts').matchesAiHash(note), true, 'a tick is no edit of the text');
+  }
+  assert.match(String(h.notices[0].message ?? h.notices[0]), /已略過/);
+  assert.equal(h.view.history.past.length, steps + 1);
+  await h.view.history.past.at(-1).undo(h.repo);
+  for (const key of ['leaf', 'kid']) { const back = await noteOf(h, key); assert.equal(back.detail, before.detail); assert.equal(back.detailAiHash, before.detailAiHash); }
+
+  await h.view.mapWrite.hydrate(); h.build(); h.notices.length = 0;
+  buttons('leaf')[0].handlers.get('click')({ stopPropagation() {} });
+  assert.deepEqual(modalNames(h), ['CardQuestionModal']);
+  h.modals[0].submit('30 萬');
+  await until(() => h.notices.length); await tick();
+  assert.ok((await noteOf(h, 'kid')).detail.includes('- [x] 要你回答：預算上限是多少？（我的回答：30 萬）'));
+});

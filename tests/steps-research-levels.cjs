@@ -732,8 +732,7 @@ test('the calls of one light card are the number that is said, with the web on a
     h.host.settings.webResearch = web;
     await h.view.treeProof.levels.card(h.kids[0].id);
     await settled();
-    // A look-up may go a second round, inside the call this host stands in for.
-    assert.equal(h.looks.length * 2 + h.asks.length, researchCardCalls({ ...h.view.runAvailability.researchCallBasis(), depth: 'fast', images: false }), `web ${web}`);
+    assert.equal(h.looks.length + h.asks.length, researchCardCalls({ ...h.view.runAvailability.researchCallBasis(), depth: 'fast', images: false }), `web ${web}`);
   }
 });
 

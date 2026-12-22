@@ -16,6 +16,7 @@ import { type PlainView } from "./plain-view";
 import { type MapNode } from "../../map-model";
 import { type Note } from "../../repository";
 import { t } from "../../i18n";
+import { paintCardQuestion } from "./card-question";
 import { hypothesisTagText, renderHypothesisTag } from "./hypothesis-label";
 import { TOPIC_KIND_SHAPES } from "./topic-kind-shape";
 
@@ -164,13 +165,17 @@ export class CardBody {
     // The one question of a researched card that only the user can answer (read only, as the note wrote it).
     const open =
       note?.status === "completed" && node.treeKind !== "book" ? questionForUser(node.id, note.detail) : null;
-    if (open) {
-      const line = card.createEl("p", {
-        cls: "vam-open-question-line",
-        attr: { title: `${open}\n\n${t("ui.card_open_question_hint")}` }
-      });
-      line.createSpan({ cls: "vam-open-question-text", text: t("ui.card_open_question_0", open) });
-    }
+    if (open)
+      paintCardQuestion(
+        card,
+        open,
+        textEditable
+          ? {
+              answer: () => this.cardTextEdit.askQuestion(node, open),
+              skip: () => this.cardTextEdit.settleQuestion(node, open, null)
+            }
+          : null
+      );
     if (held) card.addClass("vam-plain-held");
     if (note && bookCard.issueText && this.runAvailability.hasBookPipelineFor(node.id))
       card.createEl("p", { cls: "vam-card-book-issue", text: bookCard.issueText });

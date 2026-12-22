@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { load } = require('./support.cjs');
-const { openQuestionsOf, questionForUser, withAnswerBoxes } = load('core/open-questions.ts');
+const { openQuestionsOf, questionForUser, withAnswerBoxes, settleQuestion, keepSettledQuestions } = load('core/open-questions.ts');
 
 const same = (a, b) => assert.equal(JSON.stringify(a), JSON.stringify(b));
 const fixture = name => fs.readFileSync(path.join(__dirname, 'fixtures', name), 'utf8');
@@ -75,4 +75,19 @@ test('the program adds the box that skips a question; everything else in the not
   const boxed = note.replace('- 要你回答：乙', '- [ ] 要你回答：乙');
   same(withAnswerBoxes(note), boxed);
   same(withAnswerBoxes(boxed), boxed);
+});
+
+test('an answer or a skip ticks the question, and a rewrite of the note keeps it as it stood', () => {
+  const note = '### 核心結論\n- 甲\n\n### 待確認問題\n- [ ] 要你回答：預算上限是多少？\n- 可以接著研究：南部？\n\n### 來源\n- s';
+  const answered = settleQuestion(note, '預算上限是多少？', ' 30 萬\n以內 ');
+  assert.ok(answered.includes('- [x] 要你回答：預算上限是多少？（我的回答：30 萬 以內）\n- 可以接著研究'));
+  assert.ok(settleQuestion(note, '預算上限是多少？', null).includes('- [x] 要你回答：預算上限是多少？\n'));
+  same(settleQuestion(note, '別的問題？', null), note);
+  same(questionForUser('s1', answered), null);
+  // The AI asks again, drops the item, or drops the whole section: the answer is there once either way.
+  same(keepSettledQuestions(note, answered), answered);
+  same(keepSettledQuestions(answered, answered), answered);
+  const bare = keepSettledQuestions('### 核心結論\n- 乙\n\n### 來源\n- s', answered);
+  same(bare, '### 核心結論\n- 乙\n\n### 待確認問題\n\n- [x] 要你回答：預算上限是多少？（我的回答：30 萬 以內）\n\n### 來源\n- s');
+  same(keepSettledQuestions('文字', note), '文字');
 });

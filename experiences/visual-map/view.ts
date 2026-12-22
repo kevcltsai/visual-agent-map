@@ -1466,7 +1466,7 @@ export class VisualAgentMapView extends ItemView {
       edgeLayer: () => this.edgeLayer,
       canvasHold: () => this.canvasHold,
       cardCoverLayer: () => this.cardCoverLayer,
-      focusNode: node => this.mapCamera.focusNode(node, false)
+      reveal: path => void this.revealPath(path)
     }));
   }
   private synthesisDialogState?: SynthesisDialog;

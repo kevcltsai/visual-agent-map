@@ -884,10 +884,10 @@ test('B1/B2 plan: the estimate counts research (the worst case of a researched c
   assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { ...standard, diagrams: false }), 18 + 6, 'with "Add diagrams after research" off there is no chart call: 3 x 6');
   assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { depth: 'normal', images: false }), 18 + 6, 'pictures off: 3 x 6');
   assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { depth: 'deep', diagrams: false, images: false }), 15 + 6, 'deep, no charts, no pictures: 3 x 5');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { depth: 'fast' }), 9 + 6, 'brief makes no chart call, proofread, fix or picture search: 3 x (look-up twice + write)');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { depth: 'fast', images: false }), 9 + 6, 'brief without pictures: 3 x 3');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], images: true })], 0, { depth: 'fast', images: false }), 4, 'brief searches no picture, whatever this request asks');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], imagesOff: true })], 0, { depth: 'fast', images: true }), 4, 'this request says no pictures: it wins over the setting');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { depth: 'fast' }), 6 + 6, 'brief makes no chart call, proofread, fix or picture search: 3 x (look-up + write)');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { depth: 'fast', images: false }), 6 + 6, 'brief without pictures: 3 x 2');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], images: true })], 0, { depth: 'fast', images: false }), 3, 'brief searches no picture, whatever this request asks');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], imagesOff: true })], 0, { depth: 'fast', images: true }), 3, 'this request says no pictures: it wins over the setting');
   assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })]), 21 + 6, 'no map mode = Standard (web default): 7 each');
   assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { mapAiMode: 'quick' }), 21 + 6, 'a remembered Quick map no longer changes the count: 7 each');
   assert.equal(estimate([run('research_standard', { nodeIds: ['x'], mode: 'quick' })], 0, standard), 8, 'a named Quick is ignored (D-2026-12-02): one card, its plan and 7');

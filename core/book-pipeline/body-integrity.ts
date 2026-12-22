@@ -17,7 +17,6 @@ import {
   extractProofRecords,
   fencedLines,
   hasHiddenCallout,
-  hiddenCalloutTitles,
   replaceResearchRecord,
   withoutHiddenCallouts
 } from "./note-sections";
@@ -197,6 +196,15 @@ export const isKeptRaw = (raw: string): boolean => isKept(detailBlockOf(raw) ?? 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
 /** Only the pipeline's proofread sets these stages, and only on a chapter it wrote (a skipped chapter gets planned or needs-review). */
 const WRITTEN_STAGE = /^pipeline-stage:[ \t]*["']?(?:written|checked)["']?[ \t]*\r?$/m;
+/** The title of each hidden `[!vam-book]` callout of a text (outside code). */
+function hiddenCalloutTitles(text: string): string[] {
+  const lines = text.split("\n");
+  const fenced = fencedLines(lines);
+  return lines.flatMap((line, at) => {
+    const m = fenced[at] ? null : /^[ \t]{0,3}>[ \t]?\[!vam-book\][+-]?(?:[ \t]+(.*))?$/i.exec(line.replace(/\r$/, ""));
+    return m ? [(m[1] ?? "").trim()] : [];
+  });
+}
 /**
  * Evidence, in a note's raw text, that the pipeline itself wrote this chapter at some time: one of its hidden `[!vam-book]` callouts (work
  * records, proofread result), or a `written`/`checked` stage. Fields the plan writes on every card of a run (`book-role`, `pipeline-role`)

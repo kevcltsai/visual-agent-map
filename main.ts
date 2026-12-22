@@ -98,7 +98,6 @@ import {
 import {
   addIcon,
   FileSystemAdapter,
-  getLanguage,
   loadMermaid,
   MarkdownView,
   Menu,
@@ -208,6 +207,7 @@ import { MarkdownAnnotations } from "./experiences/markdown-context/annotations/
 import { AnnotationStore } from "./experiences/markdown-context/annotations/store";
 import { noticeInWindowOf } from "./ui/modals/notice-in-window";
 import { openInWindowOf } from "./ui/modals/open-in-window";
+import { obsidianAppLanguage } from "./ui/app-language";
 import { createFeedback } from "./ui/feedback/plugin-feedback";
 import { hasLegacyChatModel, settingsFromSaved } from "./settings-from-saved";
 
@@ -218,6 +218,7 @@ export {
   normalizeNoteStyleRecipeMarker,
   settingsFromSaved
 } from "./settings-from-saved";
+export { obsidianAppLanguage } from "./ui/app-language";
 export { buildPreparedTaskContext } from "./ai/context-builder";
 export { extractJsonObject } from "./core/ai-task-service";
 export { executableCandidates } from "./core/ai-runtime-service";
@@ -226,14 +227,6 @@ export { VisualAgentMapView } from "./experiences/visual-map/view";
 export { VisualAgentMapSettingTab } from "./ui/settings-tab";
 export type { AiRunMetrics, PreparedTaskContext } from "./ai/types";
 
-/** Obsidian's interface language code ("en" when it cannot be read). */
-export function obsidianAppLanguage(): string {
-  try {
-    return typeof getLanguage === "function" ? getLanguage() : "en";
-  } catch {
-    return "en";
-  }
-}
 /** The ports of ai/note-style-references.ts; lazy closures, so the settings and the topics are read when a call runs. A function, not a method, so a stand-in plugin that borrows the facade methods needs no extra member. */
 function noteStylePorts(plugin: VisualAgentMapPlugin): NoteStylePorts {
   return {
@@ -2426,15 +2419,6 @@ export default class VisualAgentMapPlugin extends Plugin {
     return false;
   }
 
-  /** True while any AI job runs, also between the calls of one job (a book, a batch, a chat continuation) and while its result is written. */
-  aiWorkRunning(): boolean {
-    return (
-      [this.activeTasks, this.running, this.chartJobs, this.quickExpandPending].some(jobs => jobs.size > 0) ||
-      [...this.expansionBatches.values()].some(batch => batch.status === "running") ||
-      this.bookPipelineRuns.anyRunning ||
-      this.views().some(view => view.aiWorking())
-    );
-  }
   closeStaleDetails(): void {
     this.nodeDetailsSidebar.closeStaleDetails();
   }

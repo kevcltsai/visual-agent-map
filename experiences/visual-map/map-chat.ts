@@ -2622,7 +2622,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     else body.setText(message.text);
     if (message.replyBasis) this.replyParts.buildReplyBasis(row, message.replyBasis);
     for (const steer of message.steers ?? []) this.replyParts.buildSteer(row, steer);
-    if (message.error && message.technical) this.planCard.buildTechnical(row, message.technical);
+    if (message.error) this.planCard.buildFailure(row, message, this.host.reportProblem);
     // One line per task: the running stage, then what the task came to. It sits on the last answer of the task.
     const task = this.taskOf(message);
     const undoPlaced = task.assistants.at(-1) === message ? this.taskLine.buildTaskLine(row, message, task) : false;
@@ -2662,9 +2662,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const retryable = this.canRetry(message, asked);
     const resumable = this.resumeBlock.resumeShown(message) && !!message.resume;
     const undoable = !!message.replyUndo && !undoPlaced;
-    const reportable = !!message.error && !!this.host.reportProblem;
-    const actions =
-      resumable || undoable || retryable || reportable ? row.createDiv({ cls: "vam-map-chat-actions" }) : null;
+    const actions = resumable || undoable || retryable ? row.createDiv({ cls: "vam-map-chat-actions" }) : null;
     if (resumable && message.resume && actions) {
       this.resumeBlock.buildResume(row, message, message.resume, actions);
       row.appendChild(actions);
@@ -2694,14 +2692,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         more.addEventListener("click", () => {
           if (!this.working) this.handOffFocus(() => this.host.retry?.(origin));
         });
-    }
-    if (reportable && actions) {
-      const report = actions.createEl("button", {
-        cls: "vam-map-chat-report",
-        text: t("ui.feedback_report_this"),
-        attr: { type: "button" }
-      });
-      report.addEventListener("click", () => this.host.reportProblem?.(message));
     }
     return { row, body, more };
   }

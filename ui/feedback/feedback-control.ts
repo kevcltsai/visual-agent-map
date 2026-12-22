@@ -117,6 +117,10 @@ export class FeedbackControl {
     }).open();
   }
 
+  /** "Report this problem" under a failed AI chat reply; `error` is the raw text. */
+  reportChatFailure(error: string): void {
+    this.reportProblem({ error, feature: "ui.feedback_report_feature_chat" });
+  }
   /** The problem report; `about` is the failure it was opened from (the menu takes the latest one VAM logged). */
   reportProblem(about?: { error: string; feature: TranslationKey }): void {
     const raw = about?.error ?? this.ports.lastError();

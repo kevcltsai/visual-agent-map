@@ -3,6 +3,18 @@ import { MailDraftDelivery } from "../../core/feedback/delivery";
 import type VisualAgentMapPlugin from "../../main";
 import { FeedbackControl } from "./feedback-control";
 
+/** True while any AI job runs, also between the calls of one job (a book, a batch, a chat continuation) and while its result is written. */
+export function aiWorkRunning(plugin: VisualAgentMapPlugin): boolean {
+  const books = plugin.bookPipelineRuns;
+  return (
+    plugin.expansionCoordinator.anyRunning ||
+    [plugin.running, plugin.chartJobs, plugin.quickExpandPending, books.drives, books.notesJobs].some(
+      jobs => jobs.size > 0
+    ) ||
+    plugin.views().some(view => view.aiWorking())
+  );
+}
+
 /** A dialog or menu is open, or something typed is waiting in a field. */
 function userOccupied(): boolean {
   if (activeDocument.querySelector(".modal-container, .menu")) return true;
@@ -36,7 +48,7 @@ export function createFeedback(plugin: VisualAgentMapPlugin): FeedbackControl {
       }
     },
     maps: () => plugin.repo.mapSwitcherItems(),
-    busy: () => plugin.aiWorkRunning() || userOccupied() || !plugin.views().some(view => view.readyForInvitation()),
+    busy: () => aiWorkRunning(plugin) || userOccupied() || !plugin.views().some(view => view.readyForInvitation()),
     reportContext: () => {
       const claude = plugin.aiRuntime.runtimeFor(plugin.currentModelChoice().model).capabilities.id === "claude";
       return {

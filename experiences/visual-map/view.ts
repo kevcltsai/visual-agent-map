@@ -956,23 +956,10 @@ export class VisualAgentMapView extends ItemView {
         const files = await this.plugin.repo.mapFiles();
         if (this.closed || this.mapQueue.viewEpoch !== epoch) return;
         if (files.length) {
-          let defaultPath = files[0].path;
-          for (const file of files) {
-            let candidate: MapDocument;
-            try {
-              candidate = await this.plugin.repo.readMap(file.path);
-            } catch {
-              continue;
-            }
-            if (this.closed || this.mapQueue.viewEpoch !== epoch) return;
-            if (this.mapOpenPending()) return;
-            if (!candidate.aim) {
-              defaultPath = file.path;
-              break;
-            }
-          }
-          if (this.mapOpenPending() || this.path) return;
-          await this.openMap(defaultPath);
+          const stale = (): boolean =>
+            this.closed || this.mapQueue.viewEpoch !== epoch || this.mapOpenPending() || !!this.path;
+          const defaultPath = await this.mapFiles.defaultMap(files, stale);
+          if (defaultPath) await this.openMap(defaultPath);
         } else this.render();
       }
     }
@@ -981,24 +968,12 @@ export class VisualAgentMapView extends ItemView {
   /** True while this view has AI work going, also between two calls of it. */
   aiWorking(): boolean {
     const phase = this.chatChainRunner.current?.state.phase;
-    return (
-      phase === "round" ||
-      phase === "waiting" ||
-      !!this.chat?.isBusy ||
-      this.mapChatConversation.applying ||
-      this.researchAllRuns.anyRunning ||
-      this.treeProof.proofRuns.anyRunning
-    );
+    const runs = [this.researchAllRuns, this.treeProof.proofRuns];
+    return phase === "round" || phase === "waiting" || this.hasRunningWork() || runs.some(run => run.anyRunning);
   }
-  /** A map is on screen and nothing is laid over it, so an invitation would not cover work. */
+  /** This view is shown with its cards read and nothing laid over it, so an invitation would not cover work. */
   readyForInvitation(): boolean {
-    return (
-      !this.closed &&
-      !!this.map &&
-      !this.mapCanvas.hiddenTab() &&
-      !this.noteLoading.notesLoading() &&
-      !this.presentationSession.presentation
-    );
+    return !this.mapCanvas.hiddenTab() && !this.noteLoading.notesLoading() && !this.presentationSession.presentation;
   }
   private onMapKeydown(event: KeyboardEvent): void {
     // Escape inside the chat window folds the window (the panel handles it); it never clears the map's selection.
@@ -4200,11 +4175,7 @@ export class VisualAgentMapView extends ItemView {
       retry: origin => {
         void this.chatControl.sendMapChat(origin);
       },
-      reportProblem: message =>
-        this.plugin.feedback.reportProblem({
-          error: message.technical ?? message.text,
-          feature: "ui.feedback_report_feature_chat"
-        }),
+      reportProblem: message => this.plugin.feedback.reportChatFailure(message.technical ?? message.text),
       resumeChain: message => this.chatChainRunner.resumeChatChain(message),
       rerunBatch: message => {
         void this.chatResearch.rerunChatBatch(message).catch(error => errorNotice(error));

@@ -572,7 +572,7 @@ export interface MapChatHost {
   /** "Retry" on a failed turn: send the same question again. */
   retry?(origin: MapChatOrigin): void;
   /** "Report this problem" on a failed turn. */
-  reportProblem?(message: MapChatMessage): void;
+  reportProblem?: (message: MapChatMessage) => void;
   /** "Run the ones not done again" on a research batch the chat started that stopped (the message carries the batch). */
   rerunBatch?(message: MapChatMessage): void;
   /** The button under a reply of an interrupted chain: send the round the record says is next. */

@@ -379,12 +379,15 @@ test('the public GitHub report: prefilled when it fits a link, copied when it do
 });
 
 test('AI work: any one running job, also between two calls, counts as busy', () => {
-  const { default: Plugin } = load('main.ts', { obsidian });
-  const aiWorkRunning = plugin => Plugin.prototype.aiWorkRunning.call(plugin);
-  const idle = () => ({ activeTasks: new Map(), running: new Set(), chartJobs: new Map(), quickExpandPending: new Set(), expansionBatches: new Map([['a', { status: 'completed' }]]), bookPipelineRuns: { anyRunning: false }, views: () => [{ aiWorking: () => false }] });
+  const { aiWorkRunning } = load('ui/feedback/plugin-feedback.ts', { obsidian });
+  const { ShallowExpansionCoordinator } = load('experiences/visual-map/expansion-batch.ts', { obsidian });
+  const idle = () => {
+    const activeTasks = new Map(), expansionBatches = new Map([['a', { status: 'completed' }]]);
+    return { activeTasks, expansionBatches, expansionCoordinator: new ShallowExpansionCoordinator(activeTasks, expansionBatches), running: new Set(), chartJobs: new Map(), quickExpandPending: new Set(), bookPipelineRuns: { drives: new Map(), notesJobs: new Map() }, views: () => [{ aiWorking: () => false }] };
+  };
   assert.equal(aiWorkRunning(idle()), false);
   for (const change of [
     p => p.activeTasks.set('chat', {}), p => p.running.add('a.md'), p => p.chartJobs.set('a.md', {}), p => p.quickExpandPending.add('a.md'),
-    p => p.expansionBatches.set('b', { status: 'running' }), p => { p.bookPipelineRuns.anyRunning = true; }, p => { p.views = () => [{ aiWorking: () => true }]; }
+    p => p.expansionBatches.set('b', { status: 'running' }), p => p.bookPipelineRuns.drives.set('m', {}), p => p.bookPipelineRuns.notesJobs.set('m', {}), p => { p.views = () => [{ aiWorking: () => true }]; }
   ]) { const plugin = idle(); change(plugin); assert.equal(aiWorkRunning(plugin), true, String(change)); }
 });

@@ -1,12 +1,13 @@
 # VAM (Obsidian plugin)
 
 ## Commands
+- First in a fresh clone or cloud session: `npm ci`. It installs the tools and also switches on the git hooks (`prepare`); without it a push goes out unchecked and fails in CI instead.
 - `npm run test:affected`: runs the unit and integration tests a change can reach. A near-full selection (common for shared code) is refused locally; then the branch CI is the test run.
 - `VAM_AFFECTED_TESTS=<test file> npm run test:unit` (or `test:integration`): run one test file.
 - `npm run lint`, `npm run format:check`, `npm run check:i18n`: static checks. `lint` includes the usage budget (`scripts/check-prompt-budget.mjs`): it fails when a prompt gets clearly longer or a flow makes more AI calls. If the growth is intended, run `node scripts/check-prompt-budget.mjs --update`, commit `scripts/prompt-budget.json` and say in the PR why usage grows.
 - `npm run build`: regenerates the bundles and type-checks.
 - Whole test layers are refused locally on purpose (`npm test`, `npm run test:unit` or `test:integration` without a file, `npm run verify`, `npm run verify:fast`): CI runs the full suite on every pushed branch, so push and read CI instead.
-- `git push` of a branch first runs `npm run test:push` (the fast tests and the ones that kept failing in CI; a few minutes on a busy machine): push in the background or with a 10-minute timeout.
+- `git push` of a branch first runs `npm run test:push` (the fast tests and the ones that kept failing in CI; about 4 minutes in the cloud): push with a 10-minute timeout. When it stops the push, fix what it names; never use `--no-verify`.
 - Before calling a change done (live Obsidian check, CI, installing into the owner's vault): use the `vam-verify` skill.
 
 ## Gotchas

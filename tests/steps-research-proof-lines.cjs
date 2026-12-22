@@ -65,8 +65,8 @@ test('batch lines give counts, not a line per card; nothing for no proofread car
   setUiLanguage('zh-TW');
   assert.equal(researchProofLine([]), undefined);
   assert.equal(researchProofLine([o(), o(), o()]), '校對：沒有發現問題');
-  assert.equal(researchProofLine([o({ claimsRemoved: 2 })]), '校對：拿掉 2 處找不到來源的內容');
-  assert.equal(researchProofLine([o({ claimsRemoved: 2 }), o({ undated: 1 })]), '校對：拿掉 2 處找不到來源的內容，1 處沒有查證到');
+  assert.equal(researchProofLine([o({ claimsRemoved: 2 })]), '校對：拿掉 2 處在網頁上找不到的內容');
+  assert.equal(researchProofLine([o({ claimsRemoved: 2 }), o({ undated: 1 })]), '校對：拿掉 2 處在網頁上找不到的內容，1 處沒有查證到');
   assert.equal(researchProofLine([o({ compared: 4, unreadable: 1 })]), '校對：沒有發現問題', 'a picture address that did not open rests under no sentence');
   assert.equal(researchProofLine([o({ fixed: 2, unverified: 1 }), o({ fixed: 1, unreadable: 2 }), o()]), '校對：修正 3 處，1 處沒有查證到，2 個來源沒有核對到');
   assert.equal(researchProofLine([o({ noSources: true }), o({ noSources: true }), o()]), '校對：2 張沒有可核對的來源，沒有校對');

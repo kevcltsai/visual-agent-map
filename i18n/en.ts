@@ -2603,7 +2603,7 @@ export const en = {
   "ui.proof_reason_locked": "the note was locked during the proofread",
   "ui.proof_reason_gone": "the card no longer exists",
   "ui.proof_reason_refused": "the fix did not pass the checks",
-  "ui.proof_removed_0": "{0} statements with no source found were removed",
+  "ui.proof_removed_0": "{0} statements that are not on their web pages were removed",
   "ui.research_stage_image": "Ready to read, finding a picture",
   "ui.research_image_undo": "Research picture",
   "ui.image_prefix_0": "Picture search: {0}",

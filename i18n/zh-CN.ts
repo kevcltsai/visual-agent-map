@@ -2435,7 +2435,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.proof_reason_locked": "笔记在校对期间被锁定",
   "ui.proof_reason_gone": "卡片已不存在",
   "ui.proof_reason_refused": "修正没有通过检查",
-  "ui.proof_removed_0": "删掉 {0} 处找不到来源的内容",
+  "ui.proof_removed_0": "删掉 {0} 处在网页上找不到的内容",
   "ui.research_stage_image": "可以先看，找图中",
   "ui.research_image_undo": "研究找图",
   "ui.image_prefix_0": "找图：{0}",

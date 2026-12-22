@@ -2436,7 +2436,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.proof_reason_locked": "筆記在校對期間被鎖定",
   "ui.proof_reason_gone": "卡片已不存在",
   "ui.proof_reason_refused": "修正沒有通過檢查",
-  "ui.proof_removed_0": "拿掉 {0} 處找不到來源的內容",
+  "ui.proof_removed_0": "拿掉 {0} 處在網頁上找不到的內容",
   "ui.research_stage_image": "可以先看，找圖中",
   "ui.research_image_undo": "研究找圖",
   "ui.image_prefix_0": "找圖：{0}",

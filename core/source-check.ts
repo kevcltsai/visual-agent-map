@@ -23,6 +23,8 @@ export interface CitedSentence {
   raw: string;
   /** The ids of its sources; empty when it cites none: then any page of the note that was read may hold it. */
   sources: string[];
+  /** The first web address it cites, as the note writes it. */
+  link?: string;
   /** A row of a table. */
   row?: true;
 }
@@ -89,16 +91,19 @@ export function noteSentences(
   const ask: CitedSentence[] = [];
   const unread: CitedSentence[] = [];
   /** What a piece of the note cites: nothing, or the sources and whether one of them was read. */
-  const citedIn = (text: string): { read: string[]; closed: string[] } | undefined => {
+  const citedIn = (text: string): { read: string[]; closed: string[]; link?: string } | undefined => {
     const cited = citations.in(text);
     const items = sourcesOf(cited, sources).filter(item => !!item);
     if (!items.length && !cited.unresolved) return undefined;
+    const link = cited.urls[0] ?? webUrlsIn(text)[0];
     return {
+      ...(link ? { link } : {}),
       read: items.filter(wasRead).map(item => item.id),
       closed: items.filter(item => !wasRead(item)).map(item => item.id)
     };
   };
-  const add = (item: Omit<CitedSentence, "id" | "sources">, cited: ReturnType<typeof citedIn>): void => {
+  const add = (said: Omit<CitedSentence, "id" | "sources">, cited: ReturnType<typeof citedIn>): void => {
+    const item = { ...said, ...(cited?.link ? { link: cited.link } : {}) };
     if (cited && !cited.read.length) unread.push({ id: "", ...item, sources: cited.closed });
     else ask.push({ id: `F${ask.length + 1}`, ...item, sources: cited?.read ?? [] });
   };
@@ -281,9 +286,13 @@ export function openReasons(
     const source = sources.find(item => item.id === (proof?.source ?? from.sources[0]));
     return {
       said,
-      group: told?.verdict === "found" && proof ? "found_after_all" : source ? "unconfirmed" : "no_source",
+      group: told?.verdict === "found" && proof ? "found_after_all" : source || from.link ? "unconfirmed" : "no_source",
       ...(!from.row && squeezed(from.text) !== squeezed(from.raw) ? { text: from.text } : {}),
-      ...(source?.url ? { url: proof ? passageUrl(source.url, [proof.quote]) : source.url, read: wasRead(source) } : {})
+      ...(source?.url
+        ? { url: proof ? passageUrl(source.url, [proof.quote]) : source.url, read: wasRead(source) }
+        : from.link
+          ? { url: from.link, read: false }
+          : {})
     };
   });
 }

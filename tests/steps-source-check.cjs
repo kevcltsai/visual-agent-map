@@ -172,3 +172,12 @@ test('an open sentence says why it is open and which page to look at', () => {
   assert.equal(out[2].url, undefined);
   assert.deepEqual([out[1].read, out[3].read], [true, false]);
 });
+
+test('an open sentence with a link nothing was read of counts as one with a source, with that link', () => {
+  const link = 'https://other.example/z';
+  // The footnote is defined twice, so nobody can say which source is meant; the link stands beside the sentence all the same.
+  const parts = ['', `港口有 7 座燈塔。[z](${link}) [^9]\n\n橋長 90 公尺。\n\n[^9]: 甲\n[^9]: 乙`];
+  const { ask, unread } = sentences(parts);
+  const out = check.openReasons(['港口有 7 座燈塔。', '橋長 90 公尺。'], sources, [...ask, ...unread], []);
+  assert.deepEqual(plain(out), [{ said: '港口有 7 座燈塔。', group: 'unconfirmed', url: link, read: false }, { said: '橋長 90 公尺。', group: 'no_source' }]);
+});

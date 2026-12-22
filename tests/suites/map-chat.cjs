@@ -4379,6 +4379,15 @@ integrationTest('growing map: the listed first level stands there before any car
   await until(() => h.view.map.nodes.length === 2 && !h.view.mapChatConversation.applying); assert.equal(g.cards().length, 0);
 });
 
+integrationTest('growing map: on a canvas too small for the first level the frame follows the branch being written, never below 60%', async () => {
+  const g = await growingMap(); Object.assign(g.viewport, { clientWidth: 420, clientHeight: 560 });
+  const titles = ['Coffee', ...Array.from({ length: 8 }, (_, i) => `Branch ${i}`)];
+  const show = i => { g.showAll({ ...grow([['r', 'Coffee'], ...Array.from({ length: i + 1 }, (_, n) => [`b${n}`, `Branch ${n}`, 'new:r'])], { parentId: `new:b${i}`, title: 'Leaf' }), titles }); const [, x, y, zoom] = /translate\((.+)px, (.+)px\) scale\((.+)\)/.exec(findAll(g.viewport, n => hasClass(n, 'vam-growing-stage'))[0].style.transform).map(Number);
+    const leaf = g.cards().find(card => hasClass(card, 'is-writing')).style; assert.ok(zoom >= 0.6, `${zoom}`); return [x + parseFloat(leaf.left) * zoom, y + parseFloat(leaf.top) * zoom]; };
+  for (const i of [0, 4, 7]) { const [left, top] = show(i); assert.ok(left >= 0 && left < 420 && top >= 0 && top < 560, `leaf of branch ${i} at ${left}, ${top}`); }
+  g.gate.resolve({ reply: '', actions: [], rejected: [] }); await g.sent;
+});
+
 integrationTest('growing map: leaving the map drops the cards of the turn; they are neither drawn nor kept on the next map', async () => {
   const g = await growingMap(); const { h } = g;
   g.show(FIRST_CARDS, null); assert.equal(g.cards().length, 4);
@@ -4388,7 +4397,7 @@ integrationTest('growing map: leaving the map drops the cards of the turn; they 
 });
 
 integrationTest('growing map: Stop keeps nothing while the cards are for another new map, and keeps only the cards when more was asked', async () => {
-  for (const [extra, kept] of [[{ kind: 'create_map', title: 'Other' }, 0], [{ kind: 'auto_layout' }, 4]]) {
+  for (const [extra, kept] of [[{ kind: 'create_map', title: 'Other' }, 0], [{ kind: 'auto_layout' }, 4], [{ kind: 'run_map_action', action: 'research_standard', nodeIds: ['new:a'], imagesOff: false }, 4]]) {
     const g = await growingMap(); const { h } = g;
     g.show(FIRST_CARDS, null, [extra]); h.view.mapChatConversation.stopMapChat();
     await until(() => !h.view.mapChatConversation.applying); await tick();

@@ -122,6 +122,7 @@ export class MapChatService {
       const now = JSON.stringify([
         growing.titles,
         growing.cards.length,
+        growing.actions.length,
         growing.cards.at(-1),
         growing.writing,
         growing.ended

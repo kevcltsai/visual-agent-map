@@ -6,7 +6,7 @@ import { type MapDocument } from "../../map-model";
 import { t } from "../../i18n";
 import { layoutOf } from "../../map-layout";
 import { GrowingMap } from "./growing-map";
-import { bottomInsetFromRects, insetFromRects, leftInsetFromRects } from "./viewport-inset";
+import { bottomInsetFromRects, INSET_GAP, insetFromRects, leftInsetFromRects } from "./viewport-inset";
 import type VisualAgentMapPlugin from "../../main";
 
 export interface EmptyMapHost {
@@ -42,6 +42,10 @@ export class EmptyMap {
   /** The first map while the AI writes it, over the empty canvas. */
   private readonly growing = new GrowingMap({
     layout: () => layoutOf(this.map),
+    controlsLeft: viewport => {
+      const bar = viewport.closest(".vam-view")?.querySelector(".vam-zoom-controls")?.getBoundingClientRect();
+      return bar?.width ? bar.left - viewport.getBoundingClientRect().left - INSET_GAP : Infinity;
+    },
     insets: viewport => {
       const canvas = viewport.getBoundingClientRect();
       const rectOf = (selector: string): DOMRect | undefined =>

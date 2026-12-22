@@ -1347,7 +1347,9 @@ export class MapChatConversation {
       const result = mapChatStep.parse(reply, request);
       const options = { ...this.ports.planOptions(run, request), changeRequested: true };
       // Judged with everything the AI had finished; only what makes the map is then kept.
-      if (planFor(result.actions, request.context, options)) return null;
+      // The research of a tree just built never starts by itself, so it does not count here either.
+      const { actions } = holdNewTreeResearch(result.actions, run.builtTree, run.createdIds);
+      if (planFor(actions, request.context, options)) return null;
       result.actions = result.actions.filter(action => action.kind === "add_child" || action.kind === "rename_map");
       return addedCards(result) ? result : null;
     } catch {

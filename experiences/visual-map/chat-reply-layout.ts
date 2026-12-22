@@ -181,7 +181,8 @@ export class ChatReplyLayout {
    */
   private showAdded(created: readonly string[]): void {
     const map = this.map;
-    if (map && this.madeWhole(map, created)) this.host.camera().fitCards(new Set(map.nodes.map(node => node.id)));
+    if (map && this.madeWhole(map, created))
+      this.host.camera().fitCards(new Set(map.nodes.map(node => node.id)), READABLE_ZOOM);
     else this.chatHighlight.showChatAddedHint(created);
   }
   /** A first map too big to read whole shows its first level only, as it already did while it grew (growing-map.ts). */

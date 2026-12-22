@@ -12,16 +12,22 @@ import {
   type GrowthCard
 } from "./growth-layout";
 import { edgePathData, treeEdgePathData } from "./relation-geometry";
-import { fitViewport, READABLE_ZOOM, type CanvasInset } from "./viewport-inset";
+import { fitViewport, READABLE_ZOOM, type CanvasInsets, type MapViewport } from "./viewport-inset";
 
 export interface GrowingMapHost {
   layout(): MapLayout;
-  insets(viewport: HTMLElement): CanvasInset;
+  insets(viewport: HTMLElement): CanvasInsets;
+  /** Where the zoom controls start, from the left of the canvas; the status line stays clear of them. */
+  controlsLeft(viewport: HTMLElement): number;
 }
+/** The room the status line needs beside the zoom controls, and the height it takes when it has to stand above them. */
+const STATUS_MIN_WIDTH = 300;
+const STATUS_HEIGHT = 44;
 /** What is on the canvas now; made anew for each viewport. */
 interface Drawing {
   viewport: HTMLElement;
   layer: HTMLElement;
+  status: HTMLElement;
   stage: HTMLElement;
   lines: HTMLElement;
   statusText: HTMLElement;
@@ -79,6 +85,7 @@ export class GrowingMap {
     this.drawing = {
       viewport,
       layer,
+      status,
       stage,
       lines: stage.createDiv("vam-growing-lines"),
       statusText: status.createSpan("vam-growing-status-text"),
@@ -118,7 +125,12 @@ export class GrowingMap {
     ];
     if (root && first && (layout.direction === "right" || layout.direction === "left"))
       boxes.push({ ...first, x: 2 * first.x - root.x });
-    return this.fit(now, boxes);
+    // Where the AI writes: its first-level card, the column beside it and what stands there.
+    const branch = place.get(now.branch?.id ?? "");
+    const near = branch && root ? [branch, { ...branch, x: 2 * branch.x - root.x }] : [];
+    for (const card of cards)
+      if ((card.writing || card.parentId === now.branch?.id) && place.has(card.id)) near.push(place.get(card.id)!);
+    return this.fit(now, boxes, near);
   }
   private paintCards(now: Drawing, cards: readonly GrowthCard[], under: ReadonlyMap<string, number>): void {
     const shown = new Set(cards.map(card => card.id));
@@ -171,21 +183,30 @@ export class GrowingMap {
     lines.empty();
     lines.appendChild(svg);
   }
-  private fit(now: Drawing, boxes: readonly GrowthBox[]): number {
-    const bounds = {
-      minX: Math.min(...boxes.map(box => box.x)),
-      minY: Math.min(...boxes.map(box => box.y)),
-      maxX: Math.max(...boxes.map(box => box.x + box.width)),
-      maxY: Math.max(...boxes.map(box => box.y + box.height))
-    };
+  /** Shows all `boxes`; on a canvas where that is too small to read, only what is `near` the card being written. */
+  private fit(now: Drawing, boxes: readonly GrowthBox[], near: readonly GrowthBox[]): number {
     const size = { width: now.viewport.clientWidth, height: now.viewport.clientHeight };
-    const root = boxes[0];
-    const view = fitViewport(bounds, size, this.host.insets(now.viewport), 1, {
-      x: root.x + root.width / 2,
-      y: root.y + root.height / 2
-    });
+    const insets = this.host.insets(now.viewport);
+    const line = this.placeStatus(now, size.width, insets);
+    const frame = (shown: readonly GrowthBox[], maxZoom: number, minZoom?: number): MapViewport => {
+      const [root] = shown;
+      const middle = { x: root.x + root.width / 2, y: root.y + root.height / 2 };
+      return fitViewport(boundsOf(shown), size, { ...insets, bottom: insets.bottom + line }, maxZoom, middle, minZoom);
+    };
+    const whole = frame(boxes, 1);
+    const view = whole.zoom >= READABLE_ZOOM ? whole : frame(near.length ? near : boxes, READABLE_ZOOM, READABLE_ZOOM);
     now.stage.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
-    return view.zoom;
+    return whole.zoom;
+  }
+  /** Beside the zoom controls, or above them on a narrow canvas; returns the height it takes from the map there. */
+  private placeStatus(now: Drawing, width: number, insets: CanvasInsets): number {
+    const right = Math.min(width, this.host.controlsLeft(now.viewport));
+    const beside = right - insets.left >= STATUS_MIN_WIDTH;
+    const { style } = now.status;
+    style.left = `${insets.left}px`;
+    style.right = `${beside ? width - right : 0}px`;
+    style.bottom = `${beside ? 20 : insets.bottom + 4}px`;
+    return beside ? 0 : STATUS_HEIGHT;
   }
   private paintStatus(now: Drawing, cards: readonly GrowthCard[], ended: boolean): void {
     const done = cards.filter(card => !card.writing && !card.waiting).length;
@@ -200,6 +221,15 @@ export class GrowingMap {
       cards.some(card => card.writing)
     );
   }
+}
+
+function boundsOf(boxes: readonly GrowthBox[]): { minX: number; minY: number; maxX: number; maxY: number } {
+  return {
+    minX: Math.min(...boxes.map(box => box.x)),
+    minY: Math.min(...boxes.map(box => box.y)),
+    maxX: Math.max(...boxes.map(box => box.x + box.width)),
+    maxY: Math.max(...boxes.map(box => box.y + box.height))
+  };
 }
 
 /** The line a real card would get: a balanced map's left half is drawn like a map that grows left. */

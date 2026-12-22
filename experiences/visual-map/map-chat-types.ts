@@ -597,6 +597,8 @@ export interface MapChatHost {
   setWidth?(width: number, commit: boolean): void;
   /** "Retry" on a failed turn: send the same question again. */
   retry?(origin: MapChatOrigin): void;
+  /** "Report this problem" on a failed turn. */
+  reportProblem?: (message: MapChatMessage) => void;
   /** "Run the ones not done again" on a research batch the chat started that stopped (the message carries the batch). */
   rerunBatch?(message: MapChatMessage): void;
   /** "Skip" and "Look it up again" on the sentences without a source under a finding. */

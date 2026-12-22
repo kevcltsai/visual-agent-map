@@ -2521,7 +2521,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.batchView.buildAnswers(row, message);
     if (message.replyBasis && !message.batch) this.replyParts.buildReplyBasis(row, message.replyBasis);
     for (const steer of message.steers ?? []) this.replyParts.buildSteer(row, steer);
-    if (message.error && message.technical) this.planCard.buildTechnical(row, message.technical);
+    if (message.error) this.planCard.buildFailure(row, message, this.host.reportProblem);
     // One line per task: the running stage, then what the task came to. It sits on the last answer of the task.
     const task = this.taskOf(message);
     const undoPlaced = task.assistants.at(-1) === message ? this.taskLine.buildTaskLine(row, message, task) : false;

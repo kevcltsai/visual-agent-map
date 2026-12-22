@@ -137,7 +137,7 @@ import {
 import { ResearchAllRuns } from "./research-all";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
 import { type ExternalScope } from "./external-sources";
-import { cardFailure } from "../../ai/plain-error";
+import { collectFailure, paintCardError } from "./card-error";
 import { UsageControl } from "./usage-panel";
 import { titleProblemText } from "../../ui/modals/title-check";
 import { sanitizeGeneratedTitle } from "../../core/title-safety";
@@ -955,26 +955,27 @@ export class VisualAgentMapView extends ItemView {
         const files = await this.plugin.repo.mapFiles();
         if (this.closed || this.mapQueue.viewEpoch !== epoch) return;
         if (files.length) {
-          let defaultPath = files[0].path;
-          for (const file of files) {
-            let candidate: MapDocument;
-            try {
-              candidate = await this.plugin.repo.readMap(file.path);
-            } catch {
-              continue;
-            }
-            if (this.closed || this.mapQueue.viewEpoch !== epoch) return;
-            if (this.mapOpenPending()) return;
-            if (!candidate.aim) {
-              defaultPath = file.path;
-              break;
-            }
-          }
-          if (this.mapOpenPending() || this.path) return;
-          await this.openMap(defaultPath);
+          const stale = (): boolean =>
+            this.closed || this.mapQueue.viewEpoch !== epoch || this.mapOpenPending() || !!this.path;
+          const defaultPath = await this.mapFiles.defaultMap(files, stale);
+          if (defaultPath) await this.openMap(defaultPath);
         } else this.render();
       }
     }
+    void this.plugin.feedback?.mapOpened();
+  }
+  /** True while this view has AI work going, also between two calls of it. */
+  aiWorking(): boolean {
+    const phase = this.chatChainRunner.current?.state.phase;
+    const runs = [this.researchAllRuns, this.treeProof.proofRuns];
+    return phase === "round" || phase === "waiting" || this.hasRunningWork() || runs.some(run => run.anyRunning);
+  }
+  cardCount(): number {
+    return this.map?.nodes.length ?? 0;
+  }
+  /** This view is shown with its cards read and nothing laid over it, so an invitation would not cover work. */
+  readyForInvitation(): boolean {
+    return !this.mapCanvas.hiddenTab() && !this.noteLoading.notesLoading() && !this.presentationSession.presentation;
   }
   private onMapKeydown(event: KeyboardEvent): void {
     // Escape inside the chat window folds the window (the panel handles it); it never clears the map's selection.
@@ -2721,7 +2722,8 @@ export class VisualAgentMapView extends ItemView {
       analysis: () => this.openAnalysisBuild(),
       organize: () => this.mapQueue.enqueue(() => this.looseNotes.openOrganizer()),
       repair: () => this.mapQueue.enqueue(() => this.mapFiles.repairMissingTopic()),
-      shortcuts: () => this.openKeyboardShortcuts()
+      shortcuts: () => this.openKeyboardShortcuts(),
+      ...(this.plugin.feedback?.available ? { feedback: () => this.plugin.feedback.report() } : {})
     });
     this.uiParts.showMenuUnder(menu, event);
   }
@@ -3277,11 +3279,7 @@ export class VisualAgentMapView extends ItemView {
       errorDetails.push(...note.detailFormatIssues);
     }
     const technicalDetails: string[] = [];
-    if (note?.status === "error" && note.lastError) {
-      const failure = cardFailure(note.lastError);
-      errorDetails.push(failure.text);
-      if (failure.technical) technicalDetails.push(failure.technical);
-    }
+    collectFailure(this.plugin.topicRuns, node.path, note, errorDetails, technicalDetails);
     this.cardRunFace.paintRuns(node, note, {
       header,
       tools,
@@ -3345,18 +3343,7 @@ export class VisualAgentMapView extends ItemView {
     if (note && !this.selection.state.multiSelectMode)
       card.addEventListener("dblclick", event => this.cardKeys.onCardDoubleClick(event, card, title, node));
     this.cardBody.paintBody(card, node, note, { research, loading, bookCard });
-    if (errorDetails.length) {
-      const error = card.createEl("p", { cls: "vam-card-error", text: errorDetails[0] });
-      error.setAttr("title", errorDetails.join("\n"));
-      if (technicalDetails.length) {
-        const more = card.createEl("details", { cls: "vam-card-error-details" });
-        more.createEl("summary", { text: t("ui.technical_details") });
-        more.createEl("pre", { text: technicalDetails.join("\n\n") });
-        this.uiParts.button(more, t("ui.copy_technical_details"), () => {
-          void navigator.clipboard?.writeText(technicalDetails.join("\n\n"));
-        });
-      }
-    }
+    paintCardError(card, errorDetails, technicalDetails, this.uiParts, this.plugin.feedback);
     // A real press is handled by enableDrag's pointerup (which then holds back the click that follows), so the switch lives here too.
     this.enableDrag(
       card,
@@ -4152,6 +4139,9 @@ export class VisualAgentMapView extends ItemView {
       models: modelMenuSource(this.plugin),
       runningModel: () => this.chatChainRunner.current?.choice ?? null,
       retry: origin => void this.chatControl.sendMapChat(origin),
+      ...(this.plugin.feedback?.available
+        ? { reportProblem: message => this.plugin.feedback.report(message.technical ?? message.text) }
+        : {}),
       resumeChain: message => this.chatChainRunner.resumeChatChain(message),
       ...this.chatResearch.batchActions(),
       planReview: () => reviewRun(this.map) !== undefined || replanRun(this.map) !== undefined,

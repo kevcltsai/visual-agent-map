@@ -99,7 +99,6 @@ import {
 import {
   addIcon,
   FileSystemAdapter,
-  getLanguage,
   loadMermaid,
   MarkdownView,
   Menu,
@@ -209,6 +208,9 @@ import { MarkdownAnnotations } from "./experiences/markdown-context/annotations/
 import { AnnotationStore } from "./experiences/markdown-context/annotations/store";
 import { noticeInWindowOf } from "./ui/modals/notice-in-window";
 import { openInWindowOf } from "./ui/modals/open-in-window";
+import { obsidianAppLanguage } from "./ui/app-language";
+import { errorMessage } from "./core/error-message";
+import { PluginFeedback } from "./ui/feedback/plugin-feedback";
 import { hasLegacyChatModel, settingsFromSaved } from "./settings-from-saved";
 
 export {
@@ -218,6 +220,7 @@ export {
   normalizeNoteStyleRecipeMarker,
   settingsFromSaved
 } from "./settings-from-saved";
+export { obsidianAppLanguage } from "./ui/app-language";
 export { buildPreparedTaskContext } from "./ai/context-builder";
 export { extractJsonObject } from "./core/ai-task-service";
 export { executableCandidates } from "./core/ai-runtime-service";
@@ -226,14 +229,6 @@ export { VisualAgentMapView } from "./experiences/visual-map/view";
 export { VisualAgentMapSettingTab } from "./ui/settings-tab";
 export type { AiRunMetrics, PreparedTaskContext } from "./ai/types";
 
-/** Obsidian's interface language code ("en" when it cannot be read). */
-export function obsidianAppLanguage(): string {
-  try {
-    return typeof getLanguage === "function" ? getLanguage() : "en";
-  } catch {
-    return "en";
-  }
-}
 /** The ports of ai/note-style-references.ts; lazy closures, so the settings and the topics are read when a call runs. A function, not a method, so a stand-in plugin that borrows the facade methods needs no extra member. */
 function noteStylePorts(plugin: VisualAgentMapPlugin): NoteStylePorts {
   return {
@@ -275,6 +270,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     port: noteStylePort(() => this.app),
     save: () => this.saveSettings()
   });
+  /** The survey invitation, the problem report and the record a report carries. */
+  readonly feedback = new PluginFeedback(this);
   ready: Promise<void> = Promise.resolve();
   /** Settles once startup adoption of crash-orphaned card notes is done; a chat batch waits for it before staging cards. */
   orphansAdopted: Promise<void> = Promise.resolve();
@@ -846,7 +843,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   private annotationStore = new AnnotationStore(null, "", () => undefined);
   recordFailure(context: string, error: unknown): string {
     const message = error instanceof Error ? error.message : String(error);
-    this.logs.appendLog("error", `${context}：${message}`);
+    this.logs.appendLog("error", `${context}：${message}`, error);
     // The notice gets plain words; the raw text above stays in the log.
     return plainFailure(context, error);
   }
@@ -878,7 +875,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       // Unload deliberately refuses queued work; do not show a notice from an obsolete plugin instance.
       if (this.unloaded) return;
       const message = error instanceof Error ? error.message : String(error);
-      this.logs.appendLog("error", t("log.operation_failed_0", message));
+      this.logs.appendLog("error", t("log.operation_failed_0", message), error);
       console.error("Visual Agent Map", error);
       // A picture-book refusal is shown by its caller in the owner's words; a second, raw notice would only repeat it.
       if (!(error instanceof BookPipelineRunError)) errorNotice(error);
@@ -1140,31 +1137,22 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.logs.appendLog("info", t("log.plugin_loaded_0", this.manifest.version || "unknown"));
     if (this.app.vault.adapter instanceof FileSystemAdapter && this.manifest.dir) {
       const adapter = withAtomicReplace(this.app.vault.adapter, (path, error) =>
-        this.logs.appendLog(
-          "warn",
-          t("log.store_replace_fallback_0", `${path}: ${error instanceof Error ? error.message : String(error)}`)
-        )
+        this.logs.appendLog("warn", t("log.store_replace_fallback_0", `${path}: ${errorMessage(error)}`))
       );
+      this.feedback.startRecord(adapter);
       this.exchanges = new AiExchangeLog(adapter, normalizePath(`${this.manifest.dir}/ai-exchanges.json`), error =>
-        this.logs.appendLog(
-          "error",
-          t("log.exchange_log_save_failed_0", error instanceof Error ? error.message : String(error))
-        )
+        this.logs.appendLog("error", t("log.exchange_log_save_failed_0", errorMessage(error)))
       );
       await this.exchanges.load();
       this.usage = new AiUsageStore(adapter, normalizePath(`${this.manifest.dir}/ai-usage.json`), error =>
-        this.logs.appendLog("error", `ai-usage.json: ${error instanceof Error ? error.message : String(error)}`)
+        this.logs.appendLog("error", `ai-usage.json: ${errorMessage(error)}`)
       );
       await this.usage.load();
       // pending-suggestions.json (written by earlier versions) is left where it is and no longer read.
       this.pendingTreeProposals = new PendingSuggestions<TreeProposal>(
         adapter,
         normalizePath(`${this.manifest.dir}/pending-tree-proposals.json`),
-        error =>
-          this.logs.appendLog(
-            "error",
-            `pending-tree-proposals.json: ${error instanceof Error ? error.message : String(error)}`
-          ),
+        error => this.logs.appendLog("error", `pending-tree-proposals.json: ${errorMessage(error)}`),
         isTreeProposal
       );
       await (this.pendingTreeProposals as PendingSuggestions<TreeProposal>).load();
@@ -2260,7 +2248,11 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
   }
   private addLocalizedCommand(id: string, key: TranslationKey, callback: () => void): void {
-    this.localizedCommands.push({ command: this.addCommand({ id, name: t(key), callback }), key });
+    const run = (): void => {
+      this.feedback?.record.add("press", key);
+      callback();
+    };
+    this.localizedCommands.push({ command: this.addCommand({ id, name: t(key), callback: run }), key });
   }
   refreshLocalizedEntrypoints(): void {
     this.ribbonIcon?.setAttribute("aria-label", translate(this.settings.language, "ui.open_map"));

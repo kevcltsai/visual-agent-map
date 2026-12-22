@@ -21,6 +21,7 @@ import { ChatRecords } from "./chat-records";
 import { type BookModelChoiceInput } from "./book-pipeline-start-modal";
 import { ResearchStageClock } from "./research-stage-clock";
 import { type App, Notice, TFile } from "obsidian";
+import { parseBookPlanSourceLines, parseBookPlanSourceRows } from "../../core/book-pipeline/plan-text";
 import type VisualAgentMapPlugin from "../../main";
 
 /** What the picture-book bar needs from the map view. */
@@ -252,6 +253,7 @@ export class BookBar {
         void this.host.openShare(true);
       },
       openChapter: nodeId => void this.openBookChapter(nodeId),
+      planSources: body => void this.fillPlanSources(body),
       openIssues: () => void this.openBookOpenIssues(),
       undoStructure: ids => void this.bookStructurePanel.undoBookStructure(path, ids),
       ...(state.length ? { length: this.bookStructurePanel.bookLengthControl() } : {}),
@@ -377,6 +379,33 @@ export class BookBar {
       await this.app.workspace.getLeaf("tab").openFile(file);
     } catch (error) {
       new Notice(error instanceof Error ? error.message : String(error));
+    }
+  }
+  /** The plan review's folded list: for each chapter, the research cards its plan was made from (read from the root's saved plan). */
+  private async fillPlanSources(body: HTMLElement): Promise<void> {
+    const root = this.session.map?.nodes.find(node => !node.parentId);
+    const file = root ? this.app.vault.getAbstractFileByPath(root.path) : null;
+    const text = file instanceof TFile ? await this.app.vault.cachedRead(file).catch(() => "") : "";
+    const rows = parseBookPlanSourceRows(parseBookPlanSourceLines(text));
+    if (!body.isConnected) return;
+    if (!rows.length) {
+      body.createEl("p", { cls: "vam-book-plan-sources-none", text: t("ui.book_plan_sources_none") });
+      return;
+    }
+    const list = body.createEl("ul");
+    for (const row of rows) {
+      const item = list.createEl("li");
+      item.createEl("b", { text: row.card });
+      item.appendText(" ");
+      for (const note of row.notes) {
+        const link = item.createEl("a", { cls: "vam-book-plan-source-link", text: note.title, href: "#" });
+        link.addEventListener("click", event => {
+          event.preventDefault();
+          void this.app.workspace.openLinkText(note.path, root?.path ?? "", "tab");
+        });
+        item.appendText(" ");
+      }
+      if (row.rest) item.appendText(row.rest);
     }
   }
   /** "See what is still open": opens the book's closing page (the marked file named "Still open" in the book's folder). */

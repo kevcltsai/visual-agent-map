@@ -92,7 +92,11 @@ export class ChatChips {
       });
       // Every picture goes along, except one the model cannot read (the notice says so).
       if (!this.host.imageNotice())
-        chip.createSpan({ cls: "vam-map-chat-chip-sent", text: t("ui.map_chat_image_sent") });
+        chip.createSpan({
+          cls: "vam-map-chat-chip-sent",
+          text: t("ui.map_chat_image_sent"),
+          attr: { title: t("ui.map_chat_image_sent_hint") }
+        });
     }
     const unreadable = this.host.imageNotice();
     if (unreadable)

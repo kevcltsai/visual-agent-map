@@ -54,6 +54,7 @@ export interface ResearchAllControlHost {
   researchAllRuns(): ResearchAllRuns;
   proofRuns(): ResearchAllRuns;
   render(): void;
+  updateHistoryButtons(): void;
   closed(): boolean;
 }
 
@@ -120,6 +121,9 @@ export class ResearchAllControl {
       new Notice(t("ui.research_all_already_running"));
       return;
     }
+    // Every card the run writes is a step of its own while it runs; at its end they are one step (one undo, not one per card).
+    const history = this.session.history;
+    const mark = history.mark();
     try {
       // The toolbar key turns into 「■ 停止全部研究」 now, and back when the run ends.
       this.render();
@@ -127,6 +131,11 @@ export class ResearchAllControl {
     } catch (error) {
       errorNotice(error);
     } finally {
+      history.collapseSince(
+        mark,
+        t(again ? "ui.research_all_again" : onlyNew ? "ui.research_all_notes" : "ui.research_all")
+      );
+      this.host.updateHistoryButtons();
       this.researchAllRuns.end(key, controller);
       if (!this.closed) this.render();
     }

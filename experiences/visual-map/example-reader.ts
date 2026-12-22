@@ -24,11 +24,11 @@ export class ExampleReaderModal extends Modal {
     // The title is for screen readers: on screen the sentence below says what this is.
     titleEl.addClass("vam-sr-only");
     titleEl.setText(this.example.cards[0].title);
-    const head = contentEl.createDiv({ cls: "vam-example-head" });
-    const said = head.createDiv({ cls: "vam-example-said" });
+    if (this.example.testData)
+      contentEl.createDiv({ cls: "vam-example-badge", text: t("ui.guide_example_test_badge") });
+    const said = contentEl.createDiv({ cls: "vam-example-said" });
     said.createDiv({ cls: "vam-example-who", text: t("ui.guide_example_you") });
     said.createDiv({ text: this.example.firstSentence });
-    if (this.example.testData) head.createDiv({ cls: "vam-example-badge", text: t("ui.guide_example_test_badge") });
     this.map = new ExampleMap(contentEl, this.example);
     const use = this.map.bar.createEl("button", {
       cls: "mod-cta",

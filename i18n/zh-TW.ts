@@ -3933,7 +3933,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.guide_example_use_mine": "換成我的題目",
   "ui.guide_example_test_badge": "測試範例，不是 AI 做的",
   "ui.guide_example_you": "你說",
-  "ui.guide_example_map_hint": "點卡片看說明",
   "ui.guide_example_map_label": "範例心智圖：方向鍵移動，+ 和 - 縮放，0 看全圖",
   "ui.guide_example_fit": "看全圖",
   "ui.guide_example_dismiss": "關閉這行，不再出現",

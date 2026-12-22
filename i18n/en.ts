@@ -4227,7 +4227,6 @@ export const en = {
   "ui.guide_example_use_mine": "Use my topic",
   "ui.guide_example_test_badge": "Test example, not made by AI",
   "ui.guide_example_you": "You say",
-  "ui.guide_example_map_hint": "Click a card to read more",
   "ui.guide_example_map_label": "Example mind map: arrow keys move it, + and - zoom, 0 shows the whole map",
   "ui.guide_example_fit": "Whole map",
   "ui.guide_example_dismiss": "Close this line for good",

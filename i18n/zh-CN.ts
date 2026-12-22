@@ -3932,7 +3932,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.guide_example_use_mine": "换成我的题目",
   "ui.guide_example_test_badge": "测试范例，不是 AI 做的",
   "ui.guide_example_you": "你说",
-  "ui.guide_example_map_hint": "点卡片看说明",
   "ui.guide_example_map_label": "范例心智图：方向键移动，+ 和 - 缩放，0 看全图",
   "ui.guide_example_fit": "看全图",
   "ui.guide_example_dismiss": "关闭这行，不再出现",

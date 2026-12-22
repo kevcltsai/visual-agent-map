@@ -38,7 +38,10 @@ test('example data: zh-TW only, marked as test data, one root, every parent exis
     for (const card of example.cards) { assert.ok(card.parentId === null || ids.has(card.parentId), card.id); assert.ok(card.title && card.summary && card.note, card.id); }
     assert.ok(example.firstSentence.includes(example.slot), 'the blank is in the first sentence'); assert.equal('turns' in example, false);
   }
-  assert.doesNotMatch(JSON.stringify(data.ONBOARDING_EXAMPLES), /研磨太粗|水溫太低/, 'a later message made these');
+  const cards = data.exampleForLanguage('zh-TW').cards; assert.ok(cards.length >= 8 && cards.length <= 10, `${cards.length} cards`);
+  const under = cards.find(card => card.title.startsWith('萃取不足')); assert.deepEqual(plain(cards.filter(card => card.parentId === under.id).map(card => card.title)), ['研磨太粗', '水溫太低'], 'why it is sour');
+  const fix = cards.find(card => card.title === '怎麼調整'); assert.ok(cards.some(card => card.parentId === fix.id), 'what to change');
+  assert.doesNotMatch(JSON.stringify(cards), /[0-9０-９]/, 'no figure without a source');
 });
 
 test('the example shows tokens and time at most, never a money amount', () => {
@@ -61,25 +64,35 @@ const openReader = (callbacks = {}) => {
 
 test('reader: the sentence that was typed, the test label and the cards; a title for screen readers; no conversation, no app, vault or AI', () => {
   const r = openReader(); const all = dom.texts(r.modal.contentEl);
-  assert.deepEqual(all.slice(0, 3), ['You say', r.example.firstSentence, 'Test example, not made by AI']); assert.equal(all.filter(text => text === r.example.firstSentence).length, 1);
-  for (const card of r.example.cards) { assert.ok(all.includes(card.title), card.title); assert.equal(all.includes(card.note), false, 'a note waits for its card'); }
+  assert.deepEqual(all.slice(0, 3), ['Test example, not made by AI', 'You say', r.example.firstSentence]); assert.equal(all.filter(text => text === r.example.firstSentence).length, 1);
+  for (const card of r.example.cards) { assert.ok(all.includes(card.title), card.title); assert.ok(all.includes(card.summary), card.id); assert.equal(all.includes(card.note), card === r.example.cards[0], 'the main card is open, the other notes wait for theirs'); }
   assert.equal(r.modal.titleEl.text, r.example.cards[0].title); assert.ok(r.modal.titleEl.hasClass('vam-sr-only'));
 });
 
 test('reader: besides the cards one icon key and one button, "use my topic", which hands back, closes and sends nothing; no field to type in', () => {
   const r = openReader(); assert.equal(dom.findAll(r.modal.contentEl, i => ['textarea', 'input'].includes(i.tag)).length, 0, 'nothing to type or edit');
-  const [fit, use, ...more] = dom.findAll(r.modal.contentEl, i => i.tag === 'button' && !i.hasClass('vam-example-card')); assert.equal(more.length, 0);
+  const [fit, use, ...more] = dom.findAll(r.modal.contentEl, i => i.tag === 'button'); assert.equal(more.length, 0);
   assert.equal(fit.text, ''); assert.equal(fit.attrs['aria-label'], 'Whole map'); assert.equal(use.text, 'Use my topic'); use.click(); assert.equal(r.modal.closeCount, 1); assert.deepEqual(r.log, ['useMine']);
   const left = openReader(); left.modal.close(); assert.deepEqual(left.log, [], 'closing the window hands nothing back');
 });
 
-test('reader styles: the window has a set height and only the map gives way, so the button is in view with no scrolling', () => {
-  const css = read('styles.css'); assert.match(css, /\.modal\.vam-example-reader \{[^}]*height: 85vh;/);
-  for (const part of ['head', 'bar']) assert.match(css, new RegExp(`\\.vam-example-reader \\.vam-example-${part} \\{ flex: none;`)); assert.match(css, /\.vam-example-viewport \{[^}]*flex: 1 1 0; min-height: 0;/);
+test('reader styles: the map asks for the height its tree needs and is the only part that gives way, so the button is in view with no scrolling', () => {
+  const css = read('styles.css'); assert.match(css, /\.modal\.vam-example-reader \{[^}]*height: auto; max-height: /);
+  for (const part of ['badge', 'said', 'bar']) assert.match(css, new RegExp(`\\.vam-example-reader \\.vam-example-${part} \\{ flex: none;`)); assert.match(css, /\.vam-example-viewport \{ flex: 0 1 var\(--vam-example-height, 480px\); min-height: 0;/);
+});
+
+test('reader map: drawn with the real map\'s own classes, one card selected as it opens, the tree\'s area behind all cards; no tools, progress or trust legend', () => {
+  const r = openReader(); const { stage, viewport, cards } = parts(r); const [zone, edges] = stage.children.filter(c => c.tag === 'svg');
+  assert.ok(viewport.hasClass('vam-viewport')); assert.ok(stage.hasClass('vam-stage')); assert.deepEqual(cards.map(c => c.hasClass('is-selected')), cards.map((_, i) => i === 0));
+  for (const card of cards) { assert.ok(card.hasClass('vam-node')); assert.ok(card.attrs['data-node-id']); assert.ok(card.children[0].hasClass('vam-card-title')); assert.ok(card.children[1].hasClass('vam-card-summary')); }
+  for (const line of edges.children) { assert.equal(line.attrs.class, 'vam-edge'); assert.equal(line.attrs['data-parent-line'], ''); }
+  const [rect, name] = zone.children[0].children; assert.equal(name.textContent, 'Knowledge tree');
+  for (const card of cards) { const x = parseFloat(card.style.left), y = parseFloat(card.style.top); assert.ok(x >= 16 && x + 280 + 16 <= Number(rect.attrs.width)); assert.ok(y >= 48 && y + 180 + 16 <= Number(rect.attrs.height)); }
+  assert.equal(dom.findAll(r.modal.contentEl, i => /vam-(node-tools|trust|canvas-controls|progress)/.test(String(i.attrs?.class ?? ''))).length, 0);
 });
 
 // Pure functions of the real map (layout, line curve, zoom math): numbers in, numbers out.
-const PURE = ['../../map-graph', '../../map-layout', './relation-geometry', '../mermaid-zoom/zoom-math'];
+const PURE = ['../../map-graph', '../../map-layout', './relation-geometry', '../mermaid-zoom/zoom-math', './tree-zones'];
 const parts = r => ({ stage: dom.find(r.modal.contentEl, i => i.hasClass?.('vam-example-stage')), viewport: dom.find(r.modal.contentEl, i => i.hasClass?.('vam-example-viewport')), note: dom.find(r.modal.contentEl, i => i.hasClass?.('vam-example-card-note')),
   cards: dom.findAll(r.modal.contentEl, i => i.hasClass?.('vam-example-card')), whole: dom.find(r.modal.contentEl, i => i.hasClass?.('vam-example-fit')) });
 
@@ -88,7 +101,7 @@ test('reader map: every card has its own place in the column of its level, one l
   const place = cards.map(card => ({ x: parseFloat(card.style.left), y: parseFloat(card.style.top) }));
   assert.equal(new Set(place.map(p => `${p.x},${p.y}`)).size, list.length, 'no two cards at one place');
   list.forEach((card, i) => { const parent = list.findIndex(c => c.id === card.parentId); if (parent >= 0) assert.ok(place[i].x >= place[parent].x + 280, `${card.id} stands right of its parent`); });
-  const lines = stage.children.find(c => c.tag === 'svg').children; assert.equal(lines.length, list.filter(c => c.parentId).length);
+  const lines = stage.children.filter(c => c.tag === 'svg')[1].children; assert.equal(lines.length, list.filter(c => c.parentId).length);
   for (const line of lines) assert.match(line.attrs.d, /^M [\d.-]+ [\d.-]+ C /);
   const [, x, y, scale] = /translate\((.+)px, (.+)px\) scale\((.+)\)/.exec(stage.style.transform).map(Number);
   // The stand-in has no size of its own, so the map takes its 800 by 480 default; unmeasured cards count as 180 high.
@@ -103,6 +116,7 @@ test('reader map: a press on a card shows its note and marks it; a drag that sta
   assert.ok(dom.texts(note).includes(r.example.cards[4].note)); assert.deepEqual(cards.map(c => c.attrs['aria-pressed']), cards.map((_, i) => String(i === 4))); assert.equal(stage.style.transform, before);
   press(10, 10); viewport.fire('pointermove', { pointerId: 1, clientX: 60, clientY: 40 }); viewport.fire('pointerup', { pointerId: 1 }); cards[0].click();
   assert.notEqual(stage.style.transform, before); assert.deepEqual(captured, [1]); assert.ok(dom.texts(note).includes(r.example.cards[4].note), 'the drag opened nothing');
+  for (const [i, key] of [[2, 'Enter'], [3, ' ']]) { cards[i].fire('keydown', { key }); assert.ok(dom.texts(note).includes(r.example.cards[i].note), `key ${key}`); }
 });
 
 test('reader map: keys and the wheel move and zoom it, one press shows the whole map again', () => {

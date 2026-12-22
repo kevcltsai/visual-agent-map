@@ -14,25 +14,27 @@ import {
 } from "../mermaid-zoom/zoom-math";
 import type { ExampleCard, OnboardingExample } from "./onboarding-example";
 import { edgePathData } from "./relation-geometry";
+import { TREE_KIND_KEY, ZONE_PAD, zoneRects } from "./tree-zones";
 
 const PAN_STEP = 80;
 const FIT_EDGE = 12;
 /** Px the pointer may move in a press that still counts as a click on a card. */
 const CLICK_SLOP = 4;
 /** Below this fitted scale (a narrow window) a card shows its title only. */
-const SUMMARY_SCALE = 0.55;
+const SUMMARY_SCALE = 0.5;
 const LAYOUT = { direction: "right", spacing: "compact" } as const;
 
 /**
  * The example's cards as a picture of a map: laid out and joined by the same pure functions as a real map (`arrangeMap`,
- * `edgePathData`), but with no map file, session, repository or AI port. It can be moved, zoomed and fitted; a press on a card shows
- * its note under the map. Nothing can be edited.
+ * `edgePathData`, `zoneRects`) and drawn with the real map's classes, but with no map file, session, repository or AI port. It can
+ * be moved, zoomed and fitted; one card is always selected and its note stands under the map. Nothing can be edited.
  */
 export class ExampleMap {
   private view: View = { scale: 1, x: 0, y: 0 };
   private natural: Size = { width: CARD_WIDTH, height: CARD_WIDTH };
   private readonly viewport: HTMLElement;
   private readonly stage: HTMLElement;
+  private readonly zone: SVGElement;
   private readonly edges: SVGElement;
   private readonly noteEl: HTMLElement;
   /** The row under the map: the note, the key that shows the whole map, and what the window adds. */
@@ -51,21 +53,23 @@ export class ExampleMap {
     private readonly example: OnboardingExample
   ) {
     this.viewport = root.createDiv({
-      cls: "vam-example-viewport",
+      cls: "vam-viewport vam-example-viewport",
       attr: { role: "group", tabindex: "0", "aria-label": t("ui.guide_example_map_label") }
     });
-    this.stage = this.viewport.createDiv({ cls: "vam-example-stage" });
+    this.stage = this.viewport.createDiv({ cls: "vam-stage vam-example-stage" });
+    this.zone = createSvg("svg");
+    this.zone.setAttribute("class", "vam-tree-zones");
     this.edges = createSvg("svg");
-    this.edges.setAttribute("class", "vam-example-edges");
-    this.edges.setAttribute("aria-hidden", "true");
-    this.stage.appendChild(this.edges);
+    this.edges.setAttribute("class", "vam-edges");
+    for (const layer of [this.zone, this.edges]) {
+      layer.setAttribute("aria-hidden", "true");
+      this.stage.appendChild(layer);
+    }
     for (const card of example.cards) this.cards.set(card.id, this.drawCard(card));
     this.bar = root.createDiv({ cls: "vam-example-bar" });
-    this.noteEl = this.bar.createDiv({
-      cls: "vam-example-card-note",
-      text: t("ui.guide_example_map_hint"),
-      attr: { role: "status" }
-    });
+    this.noteEl = this.bar.createDiv({ cls: "vam-example-card-note", attr: { role: "status" } });
+    // Opens as a freshly built map does: the main card selected, its note in view.
+    this.open(example.cards[0]);
     const whole = this.bar.createEl("button", {
       cls: "vam-example-fit",
       attr: { type: "button", "aria-label": t("ui.guide_example_fit") }
@@ -88,14 +92,20 @@ export class ExampleMap {
   }
 
   private drawCard(card: ExampleCard): HTMLElement {
-    const el = this.stage.createEl("button", {
-      cls: "vam-example-card",
-      attr: { type: "button", "aria-pressed": "false" }
+    // A div, as on the real map: Obsidian's own button look would win over the card's.
+    const el = this.stage.createDiv({
+      cls: "vam-node vam-example-card",
+      attr: { role: "button", tabindex: "0", "aria-pressed": "false", "data-node-id": card.id }
     });
-    el.createSpan({ cls: "vam-example-card-title", text: card.title });
-    el.createSpan({ cls: "vam-example-card-summary", text: card.summary });
+    el.createDiv({ cls: "vam-card-title", text: card.title });
+    el.createEl("p", { cls: "vam-card-summary", text: card.summary });
     el.addEventListener("click", () => {
       if (!this.dragged) this.open(card);
+    });
+    el.addEventListener("keydown", event => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      this.open(card);
     });
     el.addEventListener("focus", () => this.reveal(card.id));
     return el;
@@ -113,16 +123,26 @@ export class ExampleMap {
   private size(): Size {
     return { width: this.viewport.clientWidth || 800, height: this.viewport.clientHeight || 480 };
   }
-  /** Lays the cards out for the room there is. Text, borders and lines are drawn larger the smaller the fitted map is, so they stay readable. */
+  /**
+   * Lays the cards out for the room there is, and gives the map just the height the tree needs (the window follows it, up to its own
+   * limit), so no empty band stays above and below. `--vam-zoom` is the opening scale: as on the real map, words are drawn larger when
+   * it is small.
+   */
   private arrange(): void {
-    const { width } = this.size();
     const levels = Math.max(0, ...this.example.cards.map(card => this.depth(card)));
-    // 330 is the compact column distance of map-layout.ts; a wrong guess here only changes the text size.
-    const scale = Math.min(
-      1,
-      fitScale({ width: levels * 330 + CARD_WIDTH, height: 1 }, { width, height: 1e6 }, FIT_EDGE)
-    );
-    this.stage.setCssProps({ "--vam-example-unit": `${Math.round((1 / scale) * 1000) / 1000}px` });
+    // 330 is the compact column distance of map-layout.ts.
+    const full = { width: levels * 330 + CARD_WIDTH + ZONE_PAD * 2, height: 1 };
+    const widest = Math.min(1, fitScale(full, { width: this.size().width, height: 1e6 }, FIT_EDGE));
+    this.place(widest);
+    this.viewport.setCssProps({
+      "--vam-example-height": `${Math.ceil(this.natural.height * widest) + FIT_EDGE * 2 + 2}px`
+    });
+    // A low window cannot give that height: the words are measured once more for the smaller scale.
+    const scale = fitScale(this.natural, this.size(), FIT_EDGE);
+    if (scale < widest) this.place(scale);
+  }
+  private place(scale: number): void {
+    this.stage.setCssProps({ "--vam-zoom": String(Math.round(scale * 1000) / 1000) });
     this.stage.toggleClass("is-compact", scale < SUMMARY_SCALE);
     const heightOf = (id: string): number | undefined => this.cards.get(id)?.offsetHeight || undefined;
     const nodes = this.example.cards.map((card): MapNode => ({
@@ -134,25 +154,31 @@ export class ExampleMap {
       collapsed: false
     }));
     const placed = arrangeMap(nodes, undefined, heightOf, LAYOUT);
-    const left = Math.min(...placed.map(node => node.x));
-    const top = Math.min(...placed.map(node => node.y));
+    const [area] = zoneRects([{ rootId: nodes[0].id, kind: "knowledge", ids: nodes.map(node => node.id) }], id => {
+      const node = placed.find(item => item.id === id);
+      return node && { x: node.x, y: node.y, w: CARD_WIDTH, h: heightOf(id) ?? DEFAULT_CARD_HEIGHT };
+    });
+    this.natural = { width: area.rect.w, height: area.rect.h };
     this.places.clear();
     for (const node of placed) {
-      const place = { x: node.x - left, y: node.y - top, w: CARD_WIDTH, h: heightOf(node.id) ?? DEFAULT_CARD_HEIGHT };
+      const place = {
+        x: node.x - area.rect.x,
+        y: node.y - area.rect.y,
+        w: CARD_WIDTH,
+        h: heightOf(node.id) ?? DEFAULT_CARD_HEIGHT
+      };
       this.places.set(node.id, place);
       this.cards.get(node.id)?.setCssProps({ left: `${place.x}px`, top: `${place.y}px` });
     }
-    const boxes = [...this.places.values()];
-    this.natural = {
-      width: Math.max(...boxes.map(box => box.x + box.w)),
-      height: Math.max(...boxes.map(box => box.y + box.h))
-    };
+    this.drawArea();
     this.edges.replaceChildren(
       ...placed.flatMap(node => {
         const child = this.places.get(node.id);
         const parent = node.parentId ? this.places.get(node.parentId) : undefined;
         if (!child || !parent) return [];
         const line = createSvg("path");
+        line.setAttribute("class", "vam-edge");
+        line.setAttribute("data-parent-line", "");
         line.setAttribute(
           "d",
           edgePathData(parent.x + parent.w, parent.y + parent.h / 2, child.x, child.y + child.h / 2)
@@ -160,6 +186,21 @@ export class ExampleMap {
         return [line];
       })
     );
+  }
+  /** The tinted area behind the tree with its name, as the real map draws it (edge-layer.ts), without the handle that moves it. */
+  private drawArea(): void {
+    const group = createSvg("g");
+    group.setAttribute("class", "vam-tree-zone is-knowledge");
+    const rect = createSvg("rect");
+    rect.setAttribute("rx", "18");
+    rect.setAttribute("width", String(this.natural.width));
+    rect.setAttribute("height", String(this.natural.height));
+    const name = createSvg("text");
+    name.textContent = t(TREE_KIND_KEY.knowledge);
+    name.setAttribute("x", String(ZONE_PAD));
+    name.setAttribute("y", "6");
+    group.replaceChildren(rect, name);
+    this.zone.replaceChildren(group);
   }
   private depth(card: ExampleCard): number {
     const parent = this.example.cards.find(item => item.id === card.parentId);
@@ -228,7 +269,7 @@ export class ExampleMap {
       this.pointers.delete(event.pointerId);
       if (this.pointers.size) return;
       this.pressed = null;
-      this.viewport.removeClass("is-dragging");
+      this.viewport.removeClass("is-panning");
     };
     // Released outside before the drag captured the pointer: `pointerleave` ends the press.
     for (const type of ["pointerup", "pointercancel", "pointerleave"] as const)
@@ -241,7 +282,7 @@ export class ExampleMap {
     if (!this.dragged) {
       if (this.pointers.size < 2 && Math.hypot(next.x - this.pressed.x, next.y - this.pressed.y) <= CLICK_SLOP) return;
       this.dragged = true;
-      this.viewport.addClass("is-dragging");
+      this.viewport.addClass("is-panning");
     }
     // Captured only once it is a drag: a captured press would send its click to the viewport and not to the card.
     this.viewport.setPointerCapture(event.pointerId);

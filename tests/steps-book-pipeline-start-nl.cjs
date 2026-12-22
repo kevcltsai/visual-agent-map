@@ -191,7 +191,7 @@ test('length first: the reader and the reading time sit above the intro; the est
   const iReader = at(i => i.tag === 'textarea' && i.attrs['aria-label'] === '讀者'), iGroup = at(i => i.attrs.role === 'radiogroup' && i.attrs['aria-labelledby'] === 'vam-book-reading-label');
   const iIntro = at(i => i.cls.includes('vam-modal-intro')), iEst = at(i => i.cls.includes('vam-book-start-estimate'));
   assert.ok(iReader >= 0 && iReader < iGroup && iGroup < iIntro && iIntro < iEst, [iReader, iGroup, iIntro, iEst].join(','));
-  assert.ok(dom.find(modal.modalEl, i => i.cls.includes('vam-next-actions')).children.some(c => c.cls.includes('vam-book-start-estimate')), 'time and cost stay on screen beside Start, whatever the scroll');
+  assert.ok(dom.find(modal.modalEl, i => i.cls.includes('vam-next-actions')).children.some(c => c.cls.includes('vam-book-start-estimate')), 'time and tokens stay on screen beside Start, whatever the scroll');
   assert.deepEqual(reading(modal).map(r => r.attrs.value), ['30', '60', '180', 'custom']);
   assert.equal(readingNow(modal), 1, '1 hour by default');
   assert.deepEqual(byCls(modal, 'vam-book-start-reading-option').map(l => l.children.at(-1).text), ['30 分鐘', '1 小時', '3 小時', '自訂'], 'each radio sits inside its own label');

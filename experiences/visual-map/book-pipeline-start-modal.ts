@@ -780,7 +780,7 @@ export class BookStartModal extends Modal {
       field => (field === "reader" ? readerBox : settings)
     );
     this.fields.areas.get("length")?.addEventListener("input", () => this.refreshReading());
-    // Time and cost sit in the fixed action bar, beside Start: they are on screen before the first scroll.
+    // Time and tokens sit in the fixed action bar, beside Start: they are on screen before the first scroll.
     const actions = modalActions(this);
     actions.addClass("vam-book-start-actions");
     this.estimateEl = actions.createEl("p", { cls: "vam-book-start-estimate" });

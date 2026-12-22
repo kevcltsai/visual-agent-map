@@ -2588,7 +2588,7 @@ export class VisualAgentMapView extends ItemView {
   private openDetails(node: MapNode, intent: "user" | "follow" = "user"): void {
     void this.plugin
       .openDetails(this.plugin.repo.file(node.path), intent, this.treeProof.plain.tabOf(node.id)?.id)
-      .catch(error => new Notice(error instanceof Error ? error.message : String(error)));
+      .catch(error => errorNotice(error));
   }
   /**
    * The map commands of the command palette (they can take a hotkey; main.ts registers CARD_COMMANDS): `checking` answers
@@ -2718,7 +2718,7 @@ export class VisualAgentMapView extends ItemView {
     fillMapActions(menu, extra, {
       map: !!this.map,
       present: this.presentationSession.canPresent() ? () => this.presentationSession.startPresentation() : null,
-      outline: () => void this.plugin.activateOutline(this).catch(error => new Notice(String(error))),
+      outline: () => void this.plugin.activateOutline(this).catch(error => errorNotice(error)),
       focus: () => this.branchFocusView.setFocusMode(true),
       analysis: () => this.openAnalysisBuild(),
       organize: () => this.mapQueue.enqueue(() => this.looseNotes.openOrganizer()),

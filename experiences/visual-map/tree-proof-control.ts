@@ -202,7 +202,7 @@ export class TreeProofControl {
         if (node)
           void plugin
             .openDetails(plugin.repo.file(node.path), "follow", this.plain.tabOf(node.id)?.id ?? "")
-            .catch(error => new Notice(error instanceof Error ? error.message : String(error)));
+            .catch(error => errorNotice(error));
       }
     });
     this.plainBar = new PlainTabBar({

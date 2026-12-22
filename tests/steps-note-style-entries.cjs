@@ -21,7 +21,7 @@ test('error Notice: a style file error offers Open this file; other errors are p
   assert.deepEqual(button.map(b => b.text), ['Open this file']);
   button[0].click(); assert.equal(opened, 1); assert.equal(notice.hidden, true);
   const plainNotice = picker.errorNotice(new Error('boom'));
-  assert.equal(plainNotice.message, 'boom');
+  assert.match(plainNotice.message, /^That did not finish: boom\. You can try again\./);
 });
 
 test('D9 (replaces styleRefOf names the style behind a stored pair): the picker no longer maps a stored template and tone pair to a style', () => {
@@ -45,7 +45,7 @@ test('plugin.mutate: a style file error from a queued write shows Open this file
     buttons[0].click(); assert.equal(opened, 1);
     await mutate(async () => { throw new Error('boom'); }).catch(() => {});
     await host.queue;
-    assert.equal(Notice.all[Notice.all.length - 1].message, 'boom');
+    assert.match(Notice.all[Notice.all.length - 1].message, /^That did not finish: boom\. You can try again\./);
     // A picture-book refusal gets no raw notice here: its caller already shows the translated sentence.
     const before = Notice.all.length;
     await mutate(async () => { throw new loaded.BookPipelineRunError('empty'); }).catch(() => {});

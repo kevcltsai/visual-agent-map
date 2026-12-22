@@ -2695,6 +2695,10 @@ export const en = {
   "error.plain_card_context": "This card's AI step did not finish",
   "error.plain_chat_context": "The AI chat did not finish",
   "error.plain_outline_context": "The outline draft did not finish",
+  "error.notice_failed": "That did not finish.",
+  "error.notice_failed_reason_0": "That did not finish: {0}.",
+  "error.notice_next":
+    "You can try again. The details are in the debug log (command palette: Diagnostics: open debug log).",
   "ui.technical_details": "Technical details",
   "ui.copy_technical_details": "Copy technical details",
   // Share viewer (shipped inside the exported HTML file)

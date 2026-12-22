@@ -339,5 +339,5 @@ test('P3: a narrow pane lifts the zoom cluster and hints above a wrapping select
   assert.match(narrow, /\.vam-selection-bar \{ flex-wrap: wrap; \}/);
   assert.match(narrow, /has-selection-bar \.vam-zoom-controls[^{]*\{ margin-bottom: 132px; \}/);
   assert.match(narrow, /has-selection-why \.vam-zoom-controls[^{]*\{ margin-bottom: 156px; \}/);
-  assert.match(css, /\.vam-canvas\.has-selection-bar \.vam-zoom-controls, \.vam-canvas\.has-selection-bar \.vam-canvas-hint \{ margin-bottom: 44px; \}/, 'wide panes keep 44px');
+  assert.match(css, /\.vam-canvas\.has-selection-bar \.vam-zoom-controls, \.vam-canvas\.has-selection-bar \.vam-canvas-hint, \.vam-canvas\.has-selection-bar \.vam-trust-legend \{ margin-bottom: 44px; \}/, 'wide panes keep 44px');
 });

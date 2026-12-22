@@ -836,7 +836,7 @@ test('statusBarClearance: how far the floating status bar reaches into a target,
 test('the zoom controls, canvas hint, selection bar add the status bar clearance; the viewer defines the variable', () => {
   // The base rules keep their plain pixels (map-chat.cjs and the selection bar test read them); a following rule adds the clearance.
   assert.match(css, /^\.vam-zoom-controls \{ bottom: calc\(12px \+ var\(--vam-status-clearance, 0px\)\); \}$/m);
-  assert.match(css, /^\.vam-canvas-overlay > \.vam-canvas-hint \{ bottom: calc\(12px \+ var\(--vam-status-clearance, 0px\)\); \}$/m);
+  assert.match(css, /^\.vam-canvas-overlay > \.vam-canvas-hint \{ bottom: calc\(50px \+ var\(--vam-status-clearance, 0px\)\); \}$/m);
   assert.match(css, /^\.vam-selection-bar \{ bottom: var\(--vam-status-clearance, 0px\); \}$/m);
   assert.match(read('experiences/sharing/viewer/viewer.css'), /--vam-status-clearance: 0px;/);
   const view = read('experiences/visual-map/view.ts');

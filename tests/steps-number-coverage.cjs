@@ -68,3 +68,10 @@ test('a sentence that cites an unread page gets the mark once; read pages, table
   assert.equal(markUnreadSources(first.text, pageOf, 'zh-TW', { only: lines[0] }).marked, 0);
   assert.equal(markUnreadSources(note(['月租 3,200 元[^1]。']), pageOf, 'zh-TW').marked, 0);
 });
+
+test('a picture or an address with a query is no sentence of the note: its digits are never counted', () => {
+  const lines = ['![圖](https://img.example.tw/a.webp?w=600&output=webp)', '詳見 https://x.example.tw/p?id=9731&page=4。'];
+  const out = dropUncovered(note(lines), [], pageOf);
+  assert.equal(out.removed, 0);
+  assert.equal(out.text, note(lines));
+});

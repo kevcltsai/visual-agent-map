@@ -419,6 +419,12 @@ export class ResearchProof {
           claimsRemoved += bare.removed;
         }
         outcome.uncovered = bare.removed;
+        // For the live checks: what was counted and the writer's tags, so a check needs no offline rerun.
+        if (bare.removed)
+          console.debug("VAM number coverage", {
+            uncovered: bare.dropped,
+            claims: claims.map(claim => ({ ...claim }))
+          });
         outcome.claimsRemoved = claimsRemoved;
         outcome.claimsChecked = verdicts.length;
       }

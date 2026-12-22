@@ -1,5 +1,6 @@
 import { Menu, Notice, TFile, type App } from "obsidian";
 import { integrityFp, integrityFpRaw, mayRewriteRaw } from "../../core/book-pipeline/body-integrity";
+import { bookScopeRoot } from "../../core/book-tree";
 import { effectiveOrder, readBookPipeline, type BookRole } from "../../core/book-pipeline/model";
 import type { BookStructure } from "../../core/book-pipeline/structure";
 import { t } from "../../i18n";
@@ -66,7 +67,7 @@ export class BookChapterRewrite {
   pagesOf(node: MapNode): { id: string; number: number; path: string }[] | undefined {
     const path = this.host.session.path;
     const map = this.host.session.map;
-    const root = map?.nodes.find(item => !item.parentId);
+    const root = map ? bookScopeRoot(map.nodes) : undefined;
     if (!path || !map || !root || node.id !== root.id || !this.host.hasBookPipeline()) return undefined;
     const read = readBookPipeline(map);
     if (read.kind !== "usable") return undefined;
@@ -145,7 +146,11 @@ export class BookChapterRewrite {
       );
       // A page that cannot be read is left out (it is not rewritten blind).
       const readable = read.flatMap(page => (page.raw === null ? [] : [{ ...page, raw: page.raw }]));
-      const plan = chapterPagesPlan(readable, raw => mayRewriteRaw(raw, { rerun: true }));
+      const plan = chapterPagesPlan(
+        readable,
+        // A page holding the reader's own notes is skipped and named in the question, like one the reader edited.
+        raw => mayRewriteRaw(raw, { rerun: true, holdNotes: true })
+      );
       this.pagesAsk = {
         path,
         rewrite: plan.rewrite.map(page => ({ id: page.id, fp: integrityFpRaw(page.raw), number: page.number })),
@@ -289,7 +294,8 @@ export class BookChapterRewrite {
       const raw = file instanceof TFile ? await this.host.app.vault.read(file).catch(() => null) : null;
       if (raw !== null) {
         // A kept text the program wrote itself ("accept as it is") holds no edits: the rerun is the reader's ask, no question.
-        if (!mayRewriteRaw(raw, { rerun: true })) {
+        // The reader's own notes (==text==%%備註#n：…%%) are edits: the rewrite would drop them, so it asks (owner rule: keep what the reader wrote).
+        if (!mayRewriteRaw(raw, { rerun: true, holdNotes: true })) {
           this.rerunAsk = { path, nodeId: node.id, fp: integrityFpRaw(raw) };
           this.host.focusBar("rerun-go");
           return;

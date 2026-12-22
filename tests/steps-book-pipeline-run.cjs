@@ -8933,3 +8933,25 @@ test('open issues page: an earlier page with different text is backed up before 
   await writeOpenIssuesFile(vault, 'b', 'zh-TW', page);
   assert.equal(copies.length, 1, 'the same text is no change: no second copy');
 });
+
+// The one gate every whole-chapter write goes through (execWrite): a rerun is no permission to drop the reader's notes; only the "yes" to the question is.
+test('reader notes: the card\'s own rerun and "rewrite chapter pages" leave a chapter that holds a note as it is; only a permit for that text rewrites it', async () => {
+  const { wrapNote } = S.load('core/book-pipeline/book-notes.ts');
+  const { integrityFpRaw } = S.load('core/book-pipeline/body-integrity.ts');
+  const noted = async () => {
+    const r = await rig();
+    await finish(r);
+    await r.repo.updateNoteRawGuarded(r.nodes[1].path, c => c.replace(bodyOf(TITLES[1]), wrapNote(bodyOf(TITLES[1]), 1, 'keep this note')), {});
+    return { r, authors: r.stat.author.length };
+  };
+  const settled = async r => { while (r.runs.isRunning(r.mapPath)) await tick(); await settle(); };
+  for (const [name, options] of [['rerun', {}], ['chapter page', { pageOnly: true }]]) {
+    const { r, authors } = await noted();
+    await r.runs.rerunCard(r.mapPath, r.nodes[1].id, options); await settled(r);
+    assert.equal(r.stat.author.length, authors, `${name}: the author is not called`);
+    assert.ok((await r.note(1)).detail.includes('%%備註#1：keep this note%%'), `${name}: the note is still there`);
+  }
+  const { r, authors } = await noted();
+  await r.runs.rerunCard(r.mapPath, r.nodes[1].id, { overwrite: { operation: 'op', fingerprint: integrityFpRaw(r.raw(1)) } }); await settled(r);
+  assert.equal(r.stat.author.length, authors + 1, 'the reader said yes to this text: rewritten');
+});

@@ -244,10 +244,11 @@ export interface RewriteAllowance {
 /**
  * Whether the program may rewrite this chapter text without asking: the text is the program's (clean or empty) and the reader has not
  * kept it. A kept text the program wrote itself is open to the card's own rerun; any text is open to a permit for exactly this text.
+ * With `holdNotes` a text carrying the reader's notes is open to that permit only, not to a rerun: the reader is asked first.
  */
 export function mayRewriteRaw(raw: string, allow: RewriteAllowance = {}): boolean {
   const state = bodyStateRaw(raw);
-  const held = !allow.rerun && !!allow.holdNotes && findNotes(detailBlockOf(raw) ?? "").length > 0;
+  const held = !!allow.holdNotes && findNotes(detailBlockOf(raw) ?? "").length > 0;
   if ((state === "clean" || state === "empty") && !held && (!isKeptRaw(raw) || allow.rerun)) return true;
   return !!allow.permit && allow.permit === integrityFpRaw(raw);
 }

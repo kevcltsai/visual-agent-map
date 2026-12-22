@@ -3620,7 +3620,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_review_hand_queued": "⏳ 已排入，全书跑完后重写",
   "ui.book_review_hand_failed_0": "⚠ 没有重写：{0}",
   "ui.book_review_hand_changed": "⚠ 这章的文字又变了，已取消排队的重写",
-  "ui.book_rerun_overwrite_ask": "重跑会盖掉你的修改（改前先备份），仍要重跑吗？",
+  "ui.book_rerun_overwrite_ask":
+    "重跑会盖掉你的修改和备注。旧的内容会先备份到“笔记风格”文件夹的“备份 > 笔记”里，想找回就从那里复制回来。仍要重跑吗？",
   "ui.book_rerun_overwrite_go": "仍要",
   "ui.book_stale_proof": "已修改，未重新校对",
   "ui.book_panel_reason_unmet_plain": "有几项内容没通过校对",

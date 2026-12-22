@@ -1,4 +1,5 @@
-import { MultiResearch } from "./multi-research";
+import { type MultiResearch } from "./multi-research";
+import { type ResearchStatus } from "./research-status";
 import { StructureReviewControl } from "./structure-review-control";
 import { aiModeOptions, briefOptions } from "./ai-mode";
 import { CardTaskContext } from "./card-task-context";
@@ -32,7 +33,7 @@ import { supportOf } from "./question-plan";
 import { MapSession } from "./session/map-session";
 import { type MapDocument, treeKindOf } from "../../map-model";
 import { errorNotice } from "./note-style-picker";
-import { type ChatResearchOutcome } from "./map-chat-chain-run";
+import { type ChatResearchOutcome, type ChatWorkTopic } from "./map-chat-chain-run";
 import { batchPlanModes, planBatchTrees, plannedCards, type ResearchPlanSession } from "../../core/research-plan";
 import { pickableTrees } from "./tree-picker";
 import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
@@ -46,7 +47,8 @@ export interface ResearchAllControlHost {
   runAvailability(): RunAvailability;
   reviewControl(): StructureReviewControl;
   cardRuns(): CardRuns;
-  multiResearch(): MultiResearch;
+  /** The several-topic research this run goes through, and the 可信度 its cards came to. */
+  researchStatus(): ResearchStatus;
   planBlocks(): PlanBlocks;
   mapWrite(): MapWrite;
   topicIntegration(): TopicIntegration;
@@ -79,7 +81,7 @@ export class ResearchAllControl {
     return this.host.cardRuns();
   }
   private get multiResearch(): MultiResearch {
-    return this.host.multiResearch();
+    return this.host.researchStatus().multiResearch;
   }
   private get planBlocks(): PlanBlocks {
     return this.host.planBlocks();
@@ -196,8 +198,13 @@ export class ResearchAllControl {
     const noteFailedIds = (ids: readonly string[]): void => {
       for (const id of ids) failedTitles.set(id, this.cardContext.describeForReview(id)?.title ?? "");
     };
+    // How each card this run wrote or tried came out, for the 可信度 it reached. A card the user stopped is in the report already.
+    const cameOut = new Map<string, ChatWorkTopic>();
+    const pathsNow = new Map((this.session.map?.nodes ?? []).map(node => [node.id, node.path]));
     const noteFailed = (outcome: ChatResearchOutcome, except: readonly string[] = []): void => {
       if (outcome.kind !== "settled") return;
+      for (const topic of outcome.topics ?? [])
+        if (topic.status !== "stopped" && !except.includes(topic.id)) cameOut.set(topic.id, topic);
       for (const topic of outcome.topics ?? [])
         if (topic.status === "failed" && !except.includes(topic.id)) failedTitles.set(topic.id, topic.title);
       for (const id of stoppedAlone(outcome)) leftAlone.set(id, "stopped");
@@ -480,6 +487,12 @@ export class ResearchAllControl {
                 noteFailedIds([id]);
                 throw error;
               });
+            if (outcome === "written" || outcome === "failed")
+              cameOut.set(id, {
+                id,
+                title: this.cardContext.describeForReview(id)?.title ?? "",
+                status: outcome === "written" ? "succeeded" : "failed"
+              });
             if (outcome === "written") {
               writtenIds.add(id);
               if (unsure) web.unsure = (web.unsure ?? 0) + 1;
@@ -512,15 +525,21 @@ export class ResearchAllControl {
       });
       if (result.notStarted) new Notice(t("ui.research_all_not_started"));
       else
-        new Notice(
-          [
-            report(result.done, result.failed, result.stopped),
-            researchWebText(web),
-            ...(summaryOnly ? [t("ui.research_plan_summary_only_0", summaryOnly)] : [])
-          ]
-            .filter(Boolean)
-            .join(" ")
-        );
+        await this.host
+          .researchStatus()
+          .trust.reportRun(
+            mapPath,
+            [...cameOut.values()],
+            pathsNow,
+            [
+              report(result.done, result.failed, result.stopped),
+              researchWebText(web),
+              ...(summaryOnly ? [t("ui.research_plan_summary_only_0", summaryOnly)] : [])
+            ]
+              .filter(Boolean)
+              .join(" "),
+            settled.switches.web
+          );
       reportProposals();
       if (live()) {
         await this.mapWrite.hydrate();

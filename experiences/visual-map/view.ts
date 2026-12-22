@@ -3729,7 +3729,7 @@ export class VisualAgentMapView extends ItemView {
       runAvailability: () => this.runAvailability,
       reviewControl: () => this.reviewControl,
       cardRuns: () => this.cardRuns,
-      multiResearch: () => this.multiResearch,
+      researchStatus: () => this.researchStatus,
       planBlocks: () => this.planBlocks,
       mapWrite: () => this.mapWrite,
       topicIntegration: () => this.topicIntegration,

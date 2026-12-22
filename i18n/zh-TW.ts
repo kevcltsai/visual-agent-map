@@ -3912,7 +3912,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.trust_high_text": "AI 打開網頁逐項核對過，數字都有出處。",
   "ui.trust_raise_title": "想提高可信度？",
   "ui.trust_raise":
-    "挑卡片做「完整研究」：AI 會打開網頁，把內容和來源逐項對過，全部對得上就升到「高」。「全部校對」主要檢查卡片之間有沒有互相矛盾，不會提高可信度。",
+    "挑卡片做「完整研究」：AI 會打開網頁，把內容和來源逐項對過，全部對得上就升到「高」。「快速研究」只看搜尋結果，最多到「中」。「全部校對」主要檢查卡片之間有沒有互相矛盾，不會提高可信度。",
   "ui.trust_raise_button": "挑卡片做完整研究",
   "ui.trust_left_button_0": "上次有 {0} 張沒到「高」",
   "ui.trust_left_title_0": "{0} 張沒有升到「高」",
@@ -3939,14 +3939,18 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.trust_gap_numbers": "有些數字或說法，在來源裡找不到。",
   "ui.trust_gap_nothing": "沒有需要拿來源逐項對的說法。",
   "ui.trust_gap_changed": "核對之後，內容又被調整過。",
+  "ui.trust_gap_offline": "這次「上網研究」關著，所以沒有核對。",
   "ui.trust_next_again": "下一步：再做一次。",
   "ui.trust_next_below": "下一步：從 ⓘ 進去，只挑這一張再做一次。",
   "ui.trust_next_pages": "下一步：再做一次，可能會找到打得開的來源；也可以自己點開卡片裡的來源看。",
   "ui.trust_next_numbers": "下一步：重要的話再做一次；要用裡面的數字前，先點開來源確認。",
   "ui.trust_next_nothing": "不用再做，停在「中」是正常的。",
+  "ui.trust_next_offline": "下一步：到研究設定打開「上網研究」，再做一次。",
   "ui.trust_again": "挑卡片再做一次",
   "ui.trust_again_elsewhere": "要再做一次：回到這些卡片所在的心智圖，從 ⓘ 進去挑。",
   "ui.trust_done_all_0": "完整研究做完：{0} 張到「高」。",
   "ui.trust_done_0_1": "完整研究做完：{0} 張到「高」，{1} 張沒有。",
-  "ui.trust_done_why": "看原因和下一步"
+  "ui.trust_done_why": "看原因和下一步",
+  "ui.trust_run_all_0": "可信度：{0} 張都到「高」。",
+  "ui.trust_run_0_1": "可信度：{0} 張到「高」，{1} 張沒有。"
 };

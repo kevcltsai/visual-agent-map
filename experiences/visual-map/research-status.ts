@@ -57,7 +57,7 @@ export class ResearchStatus {
   private get cardContext(): CardTaskContext {
     return this.host.cardContext();
   }
-  private get multiResearch(): MultiResearch {
+  get multiResearch(): MultiResearch {
     return this.host.multiResearch();
   }
   private get uiParts(): UiParts {

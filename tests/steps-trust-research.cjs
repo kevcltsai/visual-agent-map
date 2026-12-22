@@ -120,6 +120,7 @@ test('why a card is not High, from what the run itself recorded', () => {
   for (const field of ['uncovered', 'unverified', 'unchanged']) assert.equal(gap({ [field]: 1 }), 'numbers', field);
   assert.equal(gap({ claimsChecked: 0 }), 'nothing');
   assert.equal(gap({}), 'changed');
+  assert.equal(M.trustGap({ status: 'succeeded' }, false), 'offline', 'nothing was looked up at all');
 });
 
 function harness({ topics, saved, selected = null }) {
@@ -211,4 +212,25 @@ test('another map is open when the notice is pressed: no button that does nothin
   modal.open();
   assert.equal(btns(modal.modalEl).length, 0);
   assert.match(text(modal.contentEl), /go back to the map/);
+});
+
+test('the toolbar\'s full research says it in its own notice: the report, then which cards stayed below High', async () => {
+  const topics = [{ id: 'a', title: 'A', status: 'succeeded' }, { id: 'b', title: 'B', status: 'succeeded' }];
+  const paths = new Map([['a', 'a.md'], ['b', 'b.md']]);
+  const h = harness({ topics, saved: { 'a.md': checked(researched('A')), 'b.md': researched('B') } });
+  await h.trust.reportRun('Map.md', topics, paths, 'REPORT.');
+  assert.equal(notices.length, 1, 'one run, one notice');
+  assert.match(notices[0].message, /^REPORT\. Trust: 1 reached High, 1 did not\./);
+  assert.equal(notices[0].ms, 0);
+  btns(notices[0].messageEl)[0].click();
+  assert.match(text(h.opened.at(-1).contentEl), /B .*Next:/);
+
+  const high = harness({ topics, saved: { 'a.md': checked(researched('A')) } });
+  await high.trust.reportRun('Map.md', topics.slice(0, 1), paths, 'REPORT.');
+  assert.match(notices[0].message, /^REPORT\. Trust: all 1 cards reached High\./);
+  assert.equal(btns(notices[0].messageEl).length, 0);
+
+  const none = harness({ topics, saved: {} });
+  await none.trust.reportRun('Map.md', [], paths, 'REPORT.');
+  assert.equal(notices.map(item => item.message).join(), 'REPORT.', 'a run that wrote nothing still gives its report');
 });

@@ -4195,7 +4195,7 @@ export const en = {
   "ui.trust_high_text": "The AI opened the web pages and checked item by item; every number has a source.",
   "ui.trust_raise_title": "Want it higher?",
   "ui.trust_raise":
-    'Pick cards for a full research: the AI opens web pages and checks the text against them. When everything matches, the card becomes High. "Proofread all" only looks for cards that contradict each other, so it does not raise trust.',
+    'Pick cards for a full research: the AI opens web pages and checks the text against them. When everything matches, the card becomes High. A quick research only reads search results, so it stops at Medium. "Proofread all" only looks for cards that contradict each other, so it does not raise trust.',
   "ui.trust_raise_button": "Pick cards for full research",
   "ui.trust_left_button_0": "Last time: {0} not High",
   "ui.trust_left_title_0": "{0} did not reach High",
@@ -4222,16 +4222,20 @@ export const en = {
   "ui.trust_gap_numbers": "Some numbers or statements were not found in the sources.",
   "ui.trust_gap_nothing": "It has no statement that needs comparing with a source.",
   "ui.trust_gap_changed": "The text was adjusted after the check.",
+  "ui.trust_gap_offline": "This run had web research off, so nothing was checked.",
   "ui.trust_next_again": "Next: run it again.",
   "ui.trust_next_below": "Next: from the ⓘ, pick only this card and run it.",
   "ui.trust_next_pages": "Next: run it again, it may find pages that open; or open the sources in the card yourself.",
   "ui.trust_next_numbers": "Next: if it matters, run it again; open the source before you rely on a number.",
   "ui.trust_next_nothing": "No need to run it again; Medium is normal here.",
+  "ui.trust_next_offline": "Next: turn on web research in the settings, then run it again.",
   "ui.trust_again": "Pick cards and run again",
   "ui.trust_again_elsewhere": "To run them again, go back to the map these cards are on and use its ⓘ.",
   "ui.trust_done_all_0": "Full research done: {0} now High.",
   "ui.trust_done_0_1": "Full research done: {0} now High, {1} not.",
-  "ui.trust_done_why": "Why, and what next"
+  "ui.trust_done_why": "Why, and what next",
+  "ui.trust_run_all_0": "Trust: all {0} cards reached High.",
+  "ui.trust_run_0_1": "Trust: {0} reached High, {1} did not."
 } as const;
 
 export type TranslationKey = keyof typeof en;

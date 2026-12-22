@@ -58,10 +58,11 @@ export function trustCandidates(
 }
 
 /** Why a card is not 高 after a 完整研究. Each reason has a line that says it and one that says what to do. */
-export type TrustGap = "unfinished" | "below" | "check" | "pages" | "numbers" | "nothing" | "changed";
+export type TrustGap = "unfinished" | "offline" | "below" | "check" | "pages" | "numbers" | "nothing" | "changed";
 
-export function trustGap(topic: Pick<ChatWorkTopic, "status" | "proof">): TrustGap {
+export function trustGap(topic: Pick<ChatWorkTopic, "status" | "proof">, web = true): TrustGap {
   if (topic.status !== "succeeded") return "unfinished";
+  if (!web) return "offline"; // nothing was looked up, so nothing could be compared
   const { proof } = topic;
   if (!proof) return "below"; // put together from the cards below it, never looked up itself
   if (proof.skipped) return "check";
@@ -73,6 +74,7 @@ const gapNumbers = (proof: ResearchProofOutcome): number => proof.unverified + p
 
 const GAP_WHY = {
   unfinished: "ui.trust_gap_unfinished",
+  offline: "ui.trust_gap_offline",
   below: "ui.trust_gap_below",
   check: "ui.trust_gap_check",
   pages: "ui.trust_gap_pages",
@@ -82,6 +84,7 @@ const GAP_WHY = {
 } as const;
 const GAP_NEXT = {
   unfinished: "ui.trust_next_again",
+  offline: "ui.trust_next_offline",
   below: "ui.trust_next_below",
   check: "ui.trust_next_again",
   pages: "ui.trust_next_pages",
@@ -334,7 +337,7 @@ export class TrustResearch {
       outcome => {
         if (outcome.kind !== "settled") return;
         for (const topic of outcome.topics) topics.set(topic.id, topic);
-        void this.report(path, [...topics.values()], paths);
+        void this.reportRun(path, [...topics.values()], paths);
       },
       undefined,
       undefined,
@@ -343,11 +346,16 @@ export class TrustResearch {
       { sourcesRead }
     );
   }
-  /** Reads the cards as they were saved, keeps the ones below 高, and says so with the way to them. */
-  private async report(
+  /**
+   * Reads the cards as they were saved, keeps the ones below 高, and says so with the way to them. `lead`: the report of the
+   * toolbar's 完整研究, which this goes under, so one run posts one notice. `web`: whether the run could look things up.
+   */
+  async reportRun(
     path: string,
     topics: readonly ChatWorkTopic[],
-    paths: ReadonlyMap<string, string>
+    paths: ReadonlyMap<string, string>,
+    lead = "",
+    web = true
   ): Promise<void> {
     const left: TrustShortfall[] = [];
     let high = 0;
@@ -357,13 +365,20 @@ export class TrustResearch {
       const level = trustLevel(note);
       if (!level) continue;
       if (level === 3) high++;
-      else left.push({ id: topic.id, title: topic.title, level, gap: trustGap(topic) });
+      else left.push({ id: topic.id, title: topic.title, level, gap: trustGap(topic, web) });
     }
     const kept = LEFT.get(this.plugin) ?? new Map<string, TrustShortfall[]>();
     LEFT.set(this.plugin, kept.set(path, left));
-    if (!left.length) return void (high && new Notice(t("ui.trust_done_all_0", high)));
+    if (!left.length) {
+      const all = high ? t(lead ? "ui.trust_run_all_0" : "ui.trust_done_all_0", high) : "";
+      if (lead || all) new Notice([lead, all].filter(Boolean).join(" "));
+      return;
+    }
     // It stays until the user closes it: tokens were spent and the colour alone does not say why it did not change.
-    const notice = new Notice(t("ui.trust_done_0_1", high, left.length), 0);
+    const notice = new Notice(
+      [lead, t(lead ? "ui.trust_run_0_1" : "ui.trust_done_0_1", high, left.length)].filter(Boolean).join(" "),
+      0
+    );
     const button = (notice as { messageEl?: HTMLElement }).messageEl?.createEl("button", {
       cls: "vam-plain-notice-undo",
       text: t("ui.trust_done_why"),

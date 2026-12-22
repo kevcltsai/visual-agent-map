@@ -27,7 +27,7 @@ import {
 } from "./number-coverage";
 import { ESTIMATED, pageHolds, pageSentence, siteOf } from "./source-quotes";
 import { carriesFigures, smallFigures } from "./sentence-proof";
-import { sentenceKind } from "./own-view";
+import { inferredFigure, sentenceKind } from "./own-view";
 import type { RecheckFound } from "./steps/research-lookup/step";
 import { holds, pageAmountsOf, type Written } from "./source-number-check";
 import { DEFINITION } from "./steps/research-proof/citations";
@@ -699,6 +699,16 @@ export function silentFacts(
   // Asked sentence by sentence, a tag vouches for its own words only, not for a sentence it is a small part of.
   const covers = (said: string, tag: string): boolean =>
     said.includes(tag) && (!every || tag.length >= said.length * 0.7);
+  // A heading, a title or a lead-in repeats what the note says; one with a figure no sentence or table of the note has says it itself.
+  let told: ReadonlySet<string> | undefined;
+  const alone = (text: string): boolean => {
+    told ??= new Set(
+      lines.flatMap((line, at) =>
+        code[at] || quiet[at] || /[:：]\s*$/.test(line) || /^[\s>]*\[!/.test(line) ? [] : figuresIn(line)
+      )
+    );
+    return figuresIn(text.replace(NUMBERING, "").replace(POINTS, "")).some(figure => !told!.has(figure));
+  };
   const nothing = new Set([...nothingNewSentences()].map(squeeze));
   const out: string[] = [];
   const add = (fact: StatedFact): void => {
@@ -709,12 +719,7 @@ export function silentFacts(
   lines.forEach((line, at) => {
     // A heading with a figure states it, unless the figure only numbers the heading.
     const heading = every && !code[at] && !logged[at] ? /^\s*#{1,6}\s+(.*?)\s*#*\s*$/.exec(line)?.[1] : undefined;
-    if (
-      heading &&
-      figured(heading.replace(NUMBERING, "")) &&
-      !/[?？]$/.test(heading) &&
-      !known.includes(squeeze(asRead(heading)))
-    ) {
+    if (heading && alone(heading) && !/[?？]$/.test(heading) && !known.includes(squeeze(asRead(heading)))) {
       add({ text: asRead(heading), line, raw: heading });
     }
     if (code[at] || quiet[at]) return;
@@ -732,23 +737,19 @@ export function silentFacts(
     const callout = /^\s*\[!\w+\][+-]?\s*/.exec(line.replace(PREFIX, ""))?.[0];
     const body = line.replace(PREFIX, "").slice(callout?.length ?? 0);
     // A callout's own title is a word or two ("重點"); a longer one says something.
-    if ((callout !== undefined && !(every && (squeeze(body).length > 10 || figured(body)))) || body.includes("%%vam-"))
+    if ((callout !== undefined && !(every && (squeeze(body).length > 10 || alone(body)))) || body.includes("%%vam-"))
       return;
     for (const sentence of sentencesOf(body)) {
       const said = squeeze(sentence);
       // "開店前要準備：" leads in a list; a longer lead-in, or one with clauses, can hide a fact.
-      if (
-        /[:：]\s*$/.test(sentence) &&
-        said.length <= 14 &&
-        !/[，,；;]/.test(sentence) &&
-        !(every && figured(sentence))
-      )
+      if (/[:：]\s*$/.test(sentence) && said.length <= 14 && !/[，,；;]/.test(sentence) && !(every && alone(sentence)))
         continue;
       if (pointsOnly(sentence) || nothing.has(said)) continue;
       // Worked out by the writer from numbers the pages hold.
       if (worked.some(item => covers(said, item))) continue;
       // Asked one by one, a label in front covers its own sentence, not the next.
-      if (sentenceKind(sentence, every ? sentence : body) === "own") continue;
+      // An inference with a figure is asked about too: a label is no source. A number written as an assumption is one.
+      if (sentenceKind(sentence, every ? sentence : body) === "own" && !(every && inferredFigure(sentence))) continue;
       const text = asRead(sentence.replace(TRAILING_CITATION, ""));
       // With an answer for every sentence, only its own counts: "X causes Y" is not confirmed by "nothing shows that X causes Y".
       const answered = every
@@ -762,10 +763,16 @@ export function silentFacts(
   return out;
 }
 
-/** The number a heading or a step has as its place ("一、", "步驟 3", "第二章"), which says nothing. */
+/** The number a heading has as its place, or how many points follow ("一、", "1.1", "步驟 3", "第二章", "三大重點", "Top 10"), which says nothing. */
 const NUMBERING =
-  /^\s*(?:[（(]?[\d一二三四五六七八九十]+[)）.、．:：]\s*|(?:步驟|步骤|階段|阶段|方法|step|phase|part)\s*[\d一二三四五六七八九十]+|第\s*[\d一二三四五六七八九十]+\s*(?:章|節|节|步|階段|阶段|部分|週|周|天))/i;
-const figured = (text: string): boolean => sourceNumbers(text).length > 0 || smallFigures(text).length > 0;
+  /^\s*(?:[（(]?\d+(?:\.\d+)*[)）.、．:：]?\s+|[（(]?[\d一二三四五六七八九十]+[)）.、．:：]\s*|(?:步驟|步骤|階段|阶段|方法|案例|情境|選項|选项|方案|表|圖|图|step|phase|part|case|option|table|figure)\s*[\d一二三四五六七八九十]+|第\s*[\d一二三四五六七八九十]+\s*(?:章|節|节|步|階段|阶段|部分|週|周|天))/i;
+const POINTS =
+  /[\d二兩两三四五六七八九十]+\s*(?:大|個|个|種|种|項|项|條|条|點|点)?\s*(?:關鍵|关键|主要|常見|常见|重要)?(?:重點|重点|步驟|步骤|原因|理由|方法|階段|阶段|原則|原则|技巧|建議|建议|面向|方面|類型|类型|風險|风险|特色|優點|优点|缺點|缺点|結論|结论)|\btop\s*\d+|\b(?:two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:[a-z]+\s+)?(?:steps?|ways?|reasons?|tips?|parts?|types?|stages?|factors?|points?|things?|rules?|questions?)\b/gi;
+/** The figures of a text, as strings to compare. */
+const figuresIn = (text: string): string[] => [
+  ...smallFigures(text),
+  ...sourceNumbers(text).map(number => number.amount)
+];
 
 /** The lines of a chart with a figure the note states nowhere else: a chart draws what the note says, so what it alone says has no source. */
 function chartOnly(lines: readonly string[]): string[] {
@@ -877,6 +884,8 @@ export function settleNote(input: {
   // read says the very words, or the writer worked them out. They are named open, not taken out.
   const byLabel = footnoteUrls(input.detail.split("\n"));
   const readPage = (claim: Statement): boolean =>
+    // "開店有三個步驟：" leads what follows it.
+    /[:：]\s*$/.test(claim.text) ||
     webUrlsIn(input.detail).some(url => pageHolds(pageOf(url) ?? "", claim.text)) ||
     input.verdicts.some(item => item.ok && item.claim.basis === "estimate" && isIn(claim.text, item.claim)) ||
     input.detail.split("\n").some(line =>

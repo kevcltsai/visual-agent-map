@@ -15,7 +15,7 @@ const PERCENT = new RegExp(
 );
 /** A whole number that no unit, percent sign or decimals follow. */
 const PLAIN =
-  /(?<![\d.,/])\d+(?![\d%/]|[.,]\d|\s*(?:[%萬万億亿兆千百十]|(?:thousand|million|billion|trillion|percent|per cent)\b))/gi;
+  /(?<![\d.,])\d+(?![\d%]|[.,]\d|\s*(?:[%萬万億亿兆千百十]|(?:thousand|million|billion|trillion|percent|per cent)\b))/gi;
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const MONTH =
   /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(?:uary|ruary|ch|il|e|y|ust|tember|t|ober|ember)?\b/gi;
@@ -23,6 +23,7 @@ const WORDS =
   "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(
     " "
   );
+const TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
 const RANKS =
   "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth".split(
     " "
@@ -54,7 +55,16 @@ function plain(text: string): string {
       /千分之\s*([一二兩两三四五六七八九十]|\d+(?:\.\d+)?)/g,
       (_all, n: string) => ` {${/\d/.test(n) ? n : han(n)}/1000} `
     )
+    // 3/4 of something; 3/4/2019 and 2026/27 are dates.
+    .replace(/(?<![\d/.])([1-9])\s*\/\s*([2-9]|10)(?![\d/])/g, (all, a: string, b: string) =>
+      Number(a) < Number(b) ? ` {${a}/${b}} ` : all
+    )
     .replace(/\bhalf\b/gi, " 50% ")
+    .replace(
+      new RegExp(`\\b(${TENS.join("|")})(?:[\\s-](one|two|three|four|five|six|seven|eight|nine))?\\b`, "gi"),
+      (_all, tens: string, one?: string) =>
+        String((TENS.indexOf(tens.toLowerCase()) + 2) * 10 + (one ? WORDS.indexOf(one.toLowerCase()) + 1 : 0))
+    )
     .replace(
       /(?:增加|增長|增长|上漲|上涨|成長|成长|漲|涨)了?\s*一倍|翻了?\s*(?:一\s*)?倍|\b(?:doubl(?:ed?|ing)|twice|twofold)\b/gi,
       "漲 2倍 "
@@ -190,7 +200,7 @@ interface Figures {
 
 function figuresOf(quotes: readonly string[]): Figures {
   const text = quotes.map(plain).join("\n");
-  const numbers = new Set([...text.matchAll(PLAIN)].map(match => Number(match[0])));
+  const numbers = new Set([...text.replace(MARKED, " ").matchAll(PLAIN)].map(match => Number(match[0])));
   // 2026/27 and 2026-2027 are the same years.
   for (const match of text.matchAll(/(?<!\d)((?:19|20)\d\d)(?:\s*[/–-]\s*(\d{2})(?!\d))?/g)) {
     numbers.add(Number(match[1])).add(Number(match[1]) % 100);
@@ -270,6 +280,11 @@ export function smallFigures(text: string): string[] {
   const rest = made.replace(MARKED, " ");
   return [
     ...markedIn(made),
+    ...percentsIn(made).map(number => `${Number(number.replace(/,/g, ""))}%`),
+    ...[...rest.toLowerCase().matchAll(/[a-z]+/g)]
+      .map(match => WORDS.indexOf(match[0]) + 1)
+      .filter(value => value > 1)
+      .map(String),
     ...[...rest.matchAll(PLAIN)]
       .filter(
         match => !/[a-z_]/i.test(rest[match.index - 1] ?? "") && (Number(match[0]) <= 31 || isYear(Number(match[0])))

@@ -570,6 +570,7 @@ test('ranks, multiples, parts, signs, currencies, units and directions are compa
     ['咖啡銷往45個國家。', '該國的咖啡目前銷往32個國家和地區。'], ['利率上調了50個基點。', '央行宣布將利率上調了25個基點。'], ['氣溫為-5度。', '當地冬季平均氣溫為5度，濕度偏高。'],
     ['市場規模為1487億歐元。', '2026年市場規模為1487億美元。'], ['越南出口下降12%。', '越南出口在該季度增長12%，優於預期。'], ['Revenue doubled in 2025.', 'Revenue tripled in 2025, the company reported.'],
     ['The firm ranks second in Europe.', 'The firm ranks third in Europe by revenue.'], ['The bridge opened on 14 March 1998.', 'The bridge opened on 14 May 1998 after four years of work.'], ['病床數由120張增至180張。', '該院病床數由180張減至120張，並裁撤一個病房。'], ['The dose is 50 mg.', 'The recommended dose is 50 g per day for adults.'],
+    ['美國2031/32消費26.95百萬袋。', 'U.S. consumption is seen at the equivalent of 26.95 million bags.'], ['四分之三的人喝咖啡，即3/4。', 'About 1/4 of the people there drink coffee.'], ['It has thirty shops.', 'It has forty shops across the whole country.'],
     ['巴西是最大的產國。', 'Brazil is the second-largest producer in the world.'], ['公司虧損4.2億元。', '公司2024年淨利為4.2億元，優於前一年。'], ['The loan runs for 18 months.', 'The loan runs for 18 years at a fixed rate.'], ['Less than 40% of farms are organic.', 'More than 40% of farms are organic, a survey found.'],
     ['| 國家 | 年增率（%） |\n|---|---|\n| 越南 | -6.5 |', '越南 2025 年的產量年增率為 6.5%。'], ['| Firm | Revenue (EUR million) |\n|---|---|\n| Alfa | 250 |', 'Alfa reported revenue of USD 250 million for the year.']
   ])

@@ -209,3 +209,15 @@ test("the program's own line under a source is no number of the note", () => {
   const detail = `台北有 12 家店。[^1]\n\n### 來源\n\n[^1]: [T](${OPEN})\n    原文：「There are 12 shops.」 [打開網頁](${OPEN}#:~:text=There) %%vam-q:9212ebc6%%`;
   assert.deepEqual([...dropUncovered(detail, [], () => 'There are 12 shops.').dropped], []);
 });
+
+test('ordinary headings, a figure the note states and an assumption are not asked about; a labelled inference with a figure is, and a lead-in is never taken out', () => {
+  const { statedFacts } = load('core/unread-recheck.ts');
+  const listed = text => [...statedFacts(text).map(fact => fact.text)];
+  for (const name of ['1.1 租金', '三大重點', 'Top 10', '案例 1：小店', '開店的 5 個步驟', 'Three main reasons']) assert.deepEqual(listed(`### ${name}`), [], name);
+  for (const said of ['百分之五的咖啡來自秘魯', '全球 3/4 咖啡來自秘魯', 'Half of coffee is from Peru', 'Peru has three farms']) assert.deepEqual(listed(`### ${said}`), [said]);
+  assert.deepEqual(listed('### 2024 年的產量\n\n秘魯在 2024 年出口 99 噸。'), ['秘魯在 2024 年出口 99 噸。']);
+  assert.deepEqual(listed('市場2027年將達500億美元（推論）。\n\n租金可能是最大的一筆支出（推論）。\n\n每天賣 100 杯（假設）。'), ['市場2027年將達500億美元（推論）。']);
+  const lead = '2024 年重點：';
+  const kept = pass({ detail: `${LONG}${lead}\n\n- 甲\n`, pages, doubted: [lead], found: { facts: [], notFound: [lead] } });
+  assert.ok(body(kept.detail).includes(lead) && kept.removed === 0);
+});

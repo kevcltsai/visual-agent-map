@@ -6,6 +6,7 @@
  * new layout is no change. A card no other card is built on (a root) has nobody to see its own text change, so its list also holds
  * its own `"<id>:<hash>"`. Nothing stores who changed.
  */
+import { withoutAnswers } from "../../core/open-questions";
 import { contentHash } from "../../core/content-hash";
 import { deepSummaryOf } from "../../core/deep-summary";
 import { proofBody } from "../../core/steps/research-proof/step";
@@ -29,12 +30,12 @@ export interface TreeCard {
 const hashes = new Map<string, { summary: string; detail: string; hash: string }>();
 const MAX_HASHES = 1000;
 
-/** What a proofreader reads of a card, as one hash. */
+/** What a proofreader reads of a card, as one hash; whether its question for the user was answered or skipped does not count. */
 export function hashOf({ summary, detail }: { summary: string; detail: string }): string {
   const key = detail || summary;
   const known = hashes.get(key);
   if (known?.summary === summary && known.detail === detail) return known.hash;
-  const hash = contentHash(`${proofBody(summary)}\n${proofBody(detail)}`);
+  const hash = contentHash(`${proofBody(summary)}\n${proofBody(withoutAnswers(detail))}`);
   if (hashes.size >= MAX_HASHES) hashes.clear();
   hashes.set(key, { summary, detail, hash });
   return hash;

@@ -175,3 +175,16 @@ test('the hash of a note text is made once, and again for any other text', () =>
   const again = Math.min(...[1, 2, 3].map(i => ms(() => hashOf({ summary: String(i), detail: long + i }))));
   assert.ok(again < once / 5, `${again} of ${once} ms`);
 });
+
+test("answering or skipping a card's question marks no card built on it; another change of its text still does", () => {
+  const { settleQuestion } = load('core/open-questions.ts');
+  const detail = 'Rent 12萬.\n\n### 待確認問題\n- [ ] 要你回答：預算上限是多少？\n- 可以接著研究：南部？';
+  const cards = aligned(edit(make(), 'a1', { detail }));
+  for (const answer of [null, '30 萬']) {
+    const settled = edit(cards, 'a1', { detail: settleQuestion(detail, '預算上限是多少？', answer) });
+    assert.deepEqual(sorted(tc.changedCards(settled)), []);
+    assert.deepEqual(sorted(tc.affectedCards(settled)), []);
+  }
+  const other = edit(cards, 'a1', { detail: settleQuestion(detail, '預算上限是多少？', '30 萬').replace('12萬', '13萬') });
+  assert.deepEqual(sorted(tc.changedCards(other)), ['a1']);
+});

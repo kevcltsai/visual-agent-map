@@ -93,6 +93,19 @@ export function settleQuestion(detail: string, question: string, answer: string 
 }
 
 /**
+ * The Detail as if its question for the user still stood open. Ticking or answering it adds nothing the cards built on this one could
+ * have used: the conclusion takes an answer in only when this card is researched again.
+ */
+export function withoutAnswers(detail: string): string {
+  if (!/要你回答|Your answer needed/i.test(detail)) return detail;
+  const lines = detail.split("\n");
+  for (const { at, text } of sectionItems(lines))
+    if (FOR_USER.test(plain(text)))
+      lines[at] = lines[at].replace(text, () => text.replace(/^\[[ xX]\][ \t]+/, "").replace(ANSWER, ""));
+  return lines.join("\n");
+}
+
+/**
  * A rewritten Detail with the questions the user answered or skipped in the earlier one, as they stood: the AI may neither drop an answer nor
  * ask again. They go back under the open-questions heading, or in a section of that name before the sources.
  */

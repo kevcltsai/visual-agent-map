@@ -7,6 +7,11 @@ const TECHNICAL = /[{}[\]]|schema|json|required|properties|invalid_request|\$\.|
 const CODE_LIKE = /^([a-z0-9]+(?:-[a-z0-9]+)+)(?::|$)/;
 const NETWORK = /timed? ?out|timeout|etimedout|econn|enotfound|network|socket|fetch failed|offline|aborted by/i;
 
+/** Sentences one after another: a space between Latin sentences, none after a Chinese full stop. */
+function joinSentences(...parts: string[]): string {
+  return parts.reduce((out, part) => (/[\u3000-\u303f\uff00-\uffef]$/.test(out) ? out + part : `${out} ${part}`));
+}
+
 export function rawErrorText(error: unknown): string {
   const message = (error as { message?: unknown } | null)?.message;
   if (typeof message === "string") return message.trim();
@@ -69,7 +74,7 @@ export function plainFailure(
   // "Not changed" is said only when it was checked: the failure codes above are raised before anything is written, or the caller
   // states its step writes nothing. Otherwise the text does not claim it.
   const confirmedUnchanged = options.unchanged === true || tooLarge || ambiguous || stale;
-  return confirmedUnchanged ? `${first} ${say("error.plain_map_unchanged")} ${next}` : `${first} ${next}`;
+  return confirmedUnchanged ? joinSentences(first, say("error.plain_map_unchanged"), next) : joinSentences(first, next);
 }
 
 /** The card's own wording for a stored failure: plain main text plus the raw text when it is technical. */
@@ -97,7 +102,7 @@ function isProductText(raw: string, locale: ContentLanguage): boolean {
 /**
  * The words for a Notice about a failed action that may not be an AI step (open the map, save, copy…). A full sentence the
  * product wrote passes through; a known cause or a short product phrase becomes the reason; anything else only says that
- * it did not finish. Then what to do. The raw text of the last kind is never shown; callers log it.
+ * it did not finish and to try again. The raw text of the last kind is never shown; callers log it.
  */
 export function plainNotice(error: unknown, locale: ContentLanguage = getUiLanguage()): string {
   const raw = rawErrorText(error);
@@ -116,10 +121,9 @@ export function plainNotice(error: unknown, locale: ContentLanguage = getUiLangu
             ? "error.plain_reason_network"
             : null;
   const reason = reasonKey ? translate(locale, reasonKey) : product ? raw : "";
-  const first = reason
-    ? translate(locale, "error.notice_failed_reason_0", reason)
-    : translate(locale, "error.notice_failed");
+  if (!reason) return translate(locale, "error.notice_failed");
+  const first = translate(locale, "error.notice_failed_reason_0", reason);
   const next =
     kind === "auth" ? "error.plain_next_signin" : kind === "quota" ? "error.plain_next_quota" : "error.notice_next";
-  return `${first} ${translate(locale, next)}`;
+  return joinSentences(first, translate(locale, next));
 }

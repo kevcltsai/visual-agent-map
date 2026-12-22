@@ -122,15 +122,16 @@ test('a failed-action notice hides raw errors, keeps a product sentence, and alw
   for (const locale of LOCALES) {
     const raw = plainNotice(new Error(RAW), locale);
     assert.doesNotMatch(raw, /[{}]|"type"|invalid_request|schema|400/i, raw);
-    assert.match(raw, locale === 'en' ? /debug log/ : /偵錯日誌|调试日志/, raw);
+    assert.match(raw, locale === 'en' ? /try again/ : /請再試一次|请再试一次/, raw);
+    assert.doesNotMatch(raw, /debug log|偵錯日誌|调试日志/, 'a user is not sent to a log');
     assert.doesNotMatch(raw, /1 more AI call|再用 1 次 AI/, 'a non-AI action does not promise an AI call');
   }
   assert.equal(plainNotice(new Error('This map uses the old structure.'), 'en'), 'This map uses the old structure.', 'a full product sentence is shown as written');
-  assert.match(plainNotice(new Error('這張卡正在使用中'), 'zh-TW'), /^這個動作沒有完成：這張卡正在使用中。 可以再試一次/);
+  assert.match(plainNotice(new Error('這張卡正在使用中'), 'zh-TW'), /^這個動作沒有完成：這張卡正在使用中。請再試一次。$/);
   for (const raw of ["EACCES: permission denied, open '/tmp/a.md'", "Cannot read properties of undefined (reading 'x')", 'x is not a function'])
     for (const locale of LOCALES) assert.ok(!plainNotice(new Error(raw), locale).includes(raw), `${locale} ${raw}`);
   assert.doesNotMatch(plainNotice(new Error('File not found.'), 'zh-TW'), /File not found/, 'no English error in a Chinese interface');
   assert.match(plainNotice(new Error('Codex is not signed in'), 'en'), /not signed in|sign/i);
   assert.match(plainNotice(new Error('ETIMEDOUT'), 'en'), /timed out|connection/i);
-  assert.match(plainNotice('living-node-busy-or-stale', 'zh-TW'), /^這個動作沒有完成。 /);
+  assert.match(plainNotice('living-node-busy-or-stale', 'zh-TW'), /^這個動作沒有完成，請再試一次。$/);
 });

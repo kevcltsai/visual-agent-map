@@ -27,6 +27,7 @@ import {
 } from "./number-coverage";
 import { ESTIMATED, pageHolds, pageSentence, siteOf } from "./source-quotes";
 import { CITE, carriesFigures, smallFigures } from "./sentence-proof";
+import { pageAround } from "./page-context";
 import { inferred, sentenceKind } from "./own-view";
 import type { RecheckFound } from "./steps/research-lookup/step";
 import { holds, pageAmountsOf, type Written } from "./source-number-check";
@@ -237,7 +238,9 @@ export function settleUnread(
   asked: readonly Statement[],
   found: RecheckFound | undefined,
   pageOf: PageOf,
-  otherPages: readonly string[] = []
+  otherPages: readonly string[] = [],
+  /** A page the proofread has read already: it found nothing there for the sentences it doubted. */
+  readBefore: (url: string) => boolean = () => false
 ): Settled {
   const out: Settled = { confirmed: [], missing: [], unsure: [] };
   const unread = new Set(claims.filter(claim => claim.url).map(claim => webUrlKey(claim.url)));
@@ -275,7 +278,13 @@ export function settleUnread(
       const hit = same.find(
         item => item.page && pageSentence(item.page, item.quote) && every(item.amounts) && every(pages.get(item.url)!)
       );
-      if (hit && carriesFigures(claim.text, [hit.quote])) out.confirmed.push({ claim, url: hit.url });
+      const held =
+        hit &&
+        (figuresIn(claim.text).length
+          ? carriesFigures(claim.text, [hit.quote, ...pageAround(hit.page!, hit.quote)])
+          : // No figure to compare: another page than the proofread's, and one that names whom the sentence names.
+            !readBefore(hit.url) && namesIn(claim.text).every(name => hit.quote.toLowerCase().includes(name)));
+      if (hit && held) out.confirmed.push({ claim, url: hit.url });
       else if (hit) {
         out.unsure.push(claim);
         (out.partly ??= []).push(claim);
@@ -838,6 +847,11 @@ function countsAfter(lines: readonly string[], at: number): Set<number> {
 /** Amounts in words: 上千家, 半數, a dozen. */
 const VAGUE =
   /[上數数幾几近][十百千萬万億亿]+|[十百千萬万億亿]{2,}|半[數数]|[近約约][半百千萬万]|(?<!\p{Script=Han})[百千萬万](?=[人家戶户店])|腰斬|腰斩|減半|减半|[逾超]半|過半|过半|一半|倍|\b(?:dozens?|hundreds?|thousands?|millions?|billions?|half|halv\w+|\w+fold|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|doubl\w+|tripl\w+|twice)\b/giu;
+/** The names a Chinese or English sentence writes in Latin letters: GVR, Mordor, "Grand View". */
+const namesIn = (text: string): string[] =>
+  /\p{Script=Han}/u.test(text)
+    ? [...text.replace(CITE, " ").matchAll(/[A-Za-z][A-Za-z.&-]+/g)].map(match => match[0].toLowerCase())
+    : [...text.replace(CITE, " ").matchAll(/(?<=\s)[A-Z][A-Za-z.&-]+/g)].map(match => match[0].toLowerCase());
 /** Every figure of a text, as strings to compare; more than the claims know, for a number with no unit they know still says something. */
 const figuresIn = (text: string): string[] => {
   // The 2024 of a link or the 3 of [^3] is no figure of the note.
@@ -1017,6 +1031,7 @@ export function settleNote(input: {
   const gone = settled.missing.filter(
     claim =>
       !(claim.sentence && standing.has(squeeze(claim.text))) &&
+      !(claim.sentence && squeeze(summary).includes(squeeze(claim.text))) &&
       !openAfter({ confirmed: [], unsure: [claim], missing: [] }, [pointed], () => "read").length
   );
   const stays = settled.missing.filter(claim => !gone.includes(claim));

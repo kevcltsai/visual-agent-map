@@ -31,6 +31,7 @@ import type { ProofSource } from "./sources";
 import type { UsageSources } from "../../ai-usage-store";
 import { statedFacts } from "../../unread-recheck";
 import { carriesFigures, QUOTE_MAX, tellsSomething } from "../../sentence-proof";
+import { isRow, pageAround } from "../../page-context";
 import factsEn from "./facts.en.md";
 import factsZh from "./facts.zh.md";
 import fixEn from "./fix.en.md";
@@ -388,11 +389,23 @@ export function reviewNoteProof(
     const pages = answer.proofs.map(proof => {
       const page = named(proof.source);
       if (page?.status !== "read" || (own.length && !own.includes(page))) return undefined;
-      return proof.quote.length <= QUOTE_MAX && pageHolds(page.text, proof.quote) ? page : undefined;
+      return proof.quote.length <= QUOTE_MAX && (pageHolds(page.text, proof.quote) || isRow(page.text, proof.quote))
+        ? page
+        : undefined;
     });
-    if (pages.some(page => !page) || !answer.proofs.some(proof => tellsSomething(proof.quote))) return false;
+    if (
+      pages.some(page => !page) ||
+      !answer.proofs.some((proof, at) => tellsSomething(proof.quote) || isRow(pages[at]!.text, proof.quote))
+    )
+      return false;
     const copied = answer.proofs.map(proof => proof.quote);
-    if (!carriesFigures(fact.raw, copied, fact.header)) return false;
+    // The year or the unit may stand before the sentence, or in the title of the table: the program looks there itself.
+    const around = (): string[] => answer.proofs.flatMap((proof, at) => pageAround(pages[at]!.text, proof.quote));
+    if (
+      !carriesFigures(fact.raw, copied, fact.header) &&
+      !carriesFigures(fact.raw, [...copied, ...around()], fact.header)
+    )
+      return false;
     if (answer.proofs.length === 1 && pages[0]!.url)
       quotes.push({
         chapter: fact.chapter,

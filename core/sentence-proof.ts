@@ -167,7 +167,7 @@ const UNITS: RegExp[] = [
   /(?<!平方)公里|千米|(?<!square )\bkilomet(?:re|er)s?\b|\bkm\b(?!²)/i,
   /英里|\bmiles?\b/i,
   /英尺|英呎|\bfeet\b|\bfoot\b|\d\s*ft\b/i,
-  /公斤|千克|\bkg\b|\bkilograms?\b|\bkilos?\b|-kg\b/i,
+  /公斤|千克|(?<![a-z])kg\b|\bkilograms?\b|\bkilos?\b|-kg\b/i,
   /英磅|(?<!英)磅|\blbs?\b|\bpounds?\b(?! sterling)/i,
   /公噸|公吨|\bmetric tons?\b|\btonnes?\b|噸|吨|\btons?\b/i,
   /百分點|百分点|percentage points?|\bpp\b/i,
@@ -178,7 +178,7 @@ const UNITS: RegExp[] = [
   /\d\s*天|\d[\s-]*days?\b/i,
   /\d\s*(?:小時|小时|個鐘頭)|\d[\s-]*hours?\b/i,
   /\d\s*(?:分鐘|分钟)|\d[\s-]*min(?:ute)?s?\b/i,
-  /(?<!\d)\d{1,3}\s*年(?!代)|(?<!\d)\d{1,3}[\s-]*years?\b/i
+  /(?<![\d/–-])\d{1,3}\s*年(?!代)|(?<!\d)\d{1,3}[\s-]*years?\b/i
 ];
 /** Two words that can't both be meant: the sentence says one, the copied text only the other. */
 const OPPOSITES: [RegExp, RegExp][] = [

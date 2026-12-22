@@ -220,6 +220,10 @@ test('a failed card is named in the end message and not tried again by itself; t
   await h.rewrite();
   assert.equal(h.calls.length, 1, 'no retry of its own');
   assert.match(notices.at(-1), /失敗 1|1 failed/);
+  // The next step names the menu item as the menu spells it.
+  const { translate } = load('i18n.ts');
+  for (const lang of ['en', 'zh-TW', 'zh-CN']) assert.ok(translate(lang, 'ui.plain_next_rest').includes(translate(lang, 'ui.plain_menu_rewrite_0', '1').split(/[ （(]*[（(]/)[0]), lang);
+  assert.ok(['en', 'zh-TW'].some(lang => notices.at(-1).endsWith(translate(lang, 'ui.plain_next_rest')) || notices.at(-1).includes(translate(lang, 'ui.plain_next_rest'))), notices.at(-1));
   assert.equal((await h.raws()).filter(raw => store.readPlain(raw, 'kid')).length, 2);
   h.calls.length = 0;
   h.reply = request => all(request);
@@ -251,7 +255,7 @@ test('a stop keeps every call that came back; a call stopped on the way is not a
   await h.rewrite();
   assert.equal(h.written(), 5, 'the five cards of the first call stay');
   assert.match(notices.at(-1), /停止|stopped/);
-  assert.match(notices.at(-1), /失敗 0|0 failed/);
+  assert.doesNotMatch(notices.at(-1), /失敗|failed/i);
 });
 
 test('after a stop no further call is sent; what was written stays and the rest keeps no text', async () => {
@@ -575,7 +579,7 @@ test('a card the AI would not retell is not written and the end message names it
   const left = h.calls[0].cards[1];
   assert.equal(store.readPlain(await h.raw(h.nodes.find(node => node.id === left.id)), 'kid'), undefined);
   assert.equal((await h.raws()).filter(raw => store.readPlain(raw, 'kid')).length, 2);
-  assert.match(notices.at(-1), /失敗 0|0 failed/);
+  assert.doesNotMatch(notices.at(-1), /失敗|failed/i);
   assert.match(notices.at(-1), /資料不足 1|1 need research/);
   assert.ok(notices.at(-1).includes(left.title) && /原版|Original/.test(notices.at(-1)), notices.at(-1));
 });

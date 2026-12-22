@@ -950,8 +950,8 @@ test('counter 4: a name that is empty, padded, has / or \\ or .., is a built-in\
   assert.equal(saveOf(existing).disabled, false);
 });
 
-test('counter 10 (decision #41 D3): saving a style made from a built-in one switches the topic types that use that built-in (stored or by default) to the new file and says which; other types and an edit of a file change nothing', async () => {
-  const setup = await editorSetup(SEED, { noteStyleByKind: { atomic: 'builtin:general', hypothesis: 'builtin:evidence' } });
+test('counter 10 (decision #41 D3): saving a style made from a built-in one switches the topic types that use that built-in (stored; the topic type here chose general research) to the new file and says which; other types and an edit of a file change nothing', async () => {
+  const setup = await editorSetup(SEED, { noteStyleByKind: { atomic: 'builtin:general', hypothesis: 'builtin:evidence', topic: 'builtin:general' } });
   const ed = openEditor(setup, { source: 'builtin:general', name: 'Mine G' });
   await settle();
   pickUpdate(ed, 'fresh');
@@ -990,7 +990,7 @@ test('F1 R7: the sample has no scroll of its own, so the window is the only scro
 });
 
 test('Save: the style file is written but the settings cannot be saved - one Notice names what was not stored and the window closes as saved', async () => {
-  const setup = await editorSetup(SEED);
+  const setup = await editorSetup(SEED, { noteStyleByKind: { topic: 'builtin:general' } });
   setup.plugin.recordFailure = () => '';
   setup.plugin.saveSettings = async () => { throw new Error('disk full'); };
   const ed = openEditor(setup, { source: 'builtin:general', name: 'Mine G' });

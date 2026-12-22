@@ -1272,7 +1272,7 @@ async function templateHarness({ language = 'zh-TW', settings = {}, mapTemplate,
   return { repo, app, contents, view, plugin, doc, mapPath, topic, notices, modals, contexts, run, chartJobs, chartAborts };
 }
 integrationTest('runAgent: context carries the resolved template (run > topic > topic type; the map and workspace keys are not read) (was: topic > map > workspace > Standard; grilling Q5/Q10/Q15)', async () => {
-  const h = await templateHarness({ settings: { detailTemplates: sampleTemplates(), defaultDetailTemplateId: 'C', noteTemplateBlock: 'builtin:textbook', noteTemplateByKind: { topic: 'builtin:textbook' } } });
+  const h = await templateHarness({ settings: { detailTemplates: sampleTemplates(), defaultDetailTemplateId: 'C', noteTemplateBlock: 'builtin:textbook', noteTemplateByKind: { topic: 'builtin:textbook' }, noteStyleByKind: { topic: 'builtin:general' } } });
   await h.run(); assert.equal(h.contexts.at(-1).detailTemplate.id, 'standard', 'workspace keys do not choose the template');
   h.doc.detailTemplateId = 'B'; await h.run(); assert.equal(h.contexts.at(-1).detailTemplate.id, 'standard', 'the map template does not choose it either');
   await h.repo.updateNote(h.topic.path, { detailTemplateId: 'A' }); await h.run(); assert.equal(h.contexts.at(-1).detailTemplate.id, 'A');
@@ -1731,7 +1731,7 @@ integrationTest('topic style picker: the one in force is first and marked, then 
   assert.equal(modal.titleEl.text, 'Note style of this card');
   const rows = h.radios(modal);
   assert.equal(h.nameOf(rows[0]), 'Old setting (Intro + six · Plain explanation)'); assert.equal(rows[0].attrs['aria-checked'], 'true', 'a topic with only the old pair is on the old setting, first and marked');
-  assert.equal(h.nameOf(rows[1]), 'Follow the card type (General research)'); assert.equal(rows[1].attrs['aria-checked'], 'false');
+  assert.equal(h.nameOf(rows[1]), 'Follow the card type (AI suggested)'); assert.equal(rows[1].attrs['aria-checked'], 'false');
   const labels = rows.map(h.nameOf);
   assert.ok(!labels.some(label => /AIM/i.test(label)), labels.join('|'));
   assert.ok(labels.includes('Textbook'), labels.join('|'));
@@ -1745,7 +1745,7 @@ integrationTest('topic style chooser: Follow the card type removes note-style, d
   assert.ok(/^tone: /m.test(before) && /^detail-template: /m.test(before) && /^note-style: /m.test(before));
   const modal = await h.open();
   assert.equal(h.nameOf(h.radios(modal)[0]), 'Evidence record', 'the stored note-style is the one in force, first'); assert.equal(h.radios(modal)[0].attrs['aria-checked'], 'true');
-  await h.choose(modal, 'Follow the card type (General research)');
+  await h.choose(modal, 'Follow the card type (AI suggested)');
   const after = await h.read();
   assert.equal(after, withoutKeys(before, ['note-style', 'detail-template', 'tone']), 'only the three keys are gone: other lines, updated and the body keep their bytes');
   assert.equal(h.view.history.past.length, 1);
@@ -1791,7 +1791,7 @@ integrationTest('topic style picker: choosing alone writes nothing; the row in f
   assert.equal(h.processes(), 0); assert.equal(h.view.history.past.length, 0);
   const bare = await chooserHarness();
   const second = await bare.open();
-  assert.equal(bare.nameOf(bare.radios(second)[0]), 'Follow the card type (General research)'); assert.equal(bare.radios(second)[0].attrs['aria-checked'], 'true', 'a topic with no style follows the topic type');
+  assert.equal(bare.nameOf(bare.radios(second)[0]), 'Follow the card type (AI suggested)'); assert.equal(bare.radios(second)[0].attrs['aria-checked'], 'true', 'a topic with no style follows the topic type');
   bare.pick(second, 'Textbook').click(); second.close();
   assert.equal(bare.processes(), 0); assert.equal(bare.view.history.past.length, 0);
 });

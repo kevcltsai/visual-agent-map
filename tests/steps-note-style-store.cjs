@@ -7,6 +7,7 @@ const { loadSource } = require('./support-replay.cjs');
 const M = loadSource(`
 export * from "./ai/note-style-store";
 export * from "./ai/note-style-file";
+export { setKindStyle } from "./ai/note-style-references";
 export { resolveTemplate, standardTemplate, textbookTemplate, normalizeTemplates, sectionLookup, checkCounts } from "./ai/detail-templates";
 export { resolveToneText } from "./ai/prompt-presets";
 export { canonicalDetail } from "./ai/result-utils";
@@ -169,7 +170,7 @@ test('resolution matrix (was: topic x map x workspace x file tone, 128 cells; gr
     else if (readable(topicStyle)) want = [topicStyle, 'topic'];
     else if (old.template || old.tone) want = ['legacy', 'topic'];
     else if (readable(kind)) want = [kind, 'kind'];
-    else want = ['builtin:general', 'kind'];
+    else want = ['builtin:ai-suggested', 'kind'];
     eq([got.recipe.ref, got.recipe.source], want);
     eq(got.issues.missing, missing);
     if (want[0] === 'legacy') {
@@ -432,8 +433,8 @@ test('AI suggested: the label has no bracket for decide and follow, even from th
   assert.match(M.runStyleLabelText(general.store.runStyle({ kind: 'topic', outputLanguage: 'en' }).label, 'en'), /\(structure from card type\)$/);
 });
 
-test('AI suggested: not selected means the same shape as before (no aiSections anywhere)', async () => {
-  const { store } = makeStore({ noteStylesFolder: 'WS/S' });
+test('AI suggested: not selected (general research chosen) means the same shape as before (no aiSections anywhere)', async () => {
+  const { store } = makeStore({ noteStylesFolder: 'WS/S', noteStyleByKind: { topic: 'builtin:general' } });
   await store.refresh();
   for (const detail of [undefined, '', noteWith(['A'])]) {
     const run = store.runStyle({ kind: 'topic', outputLanguage: 'en', ...(detail === undefined ? {} : { detail }) });
@@ -494,9 +495,9 @@ test('AI suggested name: a user style file with the name in any language or case
     const item = store.listRecipes().find(entry => entry.ref === `file:${name}`);
     assert.ok(item.issues.some(issue => issue.code === 'builtin_name'), name);
     const run = store.runStyle({ kind: 'topic', outputLanguage: 'en', detail: '' });
-    assert.equal(run.recipe.ref, 'builtin:general', `${name} is not used`);
+    assert.equal(run.recipe.ref, 'builtin:ai-suggested', `${name} is not used: the default style answers`);
     assert.deepEqual(plain(run.issues.missing), [`file:${name}`]);
-    assert.equal(run.aiSections, undefined);
+    assert.equal(run.aiSections.mode, 'decide');
   }
   const { store } = makeStore({ noteStylesFolder: 'WS/S', noteStyleByKind: { topic: 'file:Old' } }, { 'WS/S/Styles/Old.md': '---\nstructure: Standard six\nvoice: AI choice\n---\n' });
   await store.refresh();
@@ -514,4 +515,38 @@ test('AI suggested: the three languages name it and the text of the new keys exi
     for (const key of ['ui.note_style_ai_sections_decide', 'ui.note_style_ai_sections_follow', 'ui.note_style_ai_sections_invalid', 'ui.note_style_note_sections_unusable', 'ui.note_style_restored_0', 'note.kept_from_earlier_version'])
       assert.notEqual(M.translate(language, key, '3'), key, `${language} ${key}`);
   assert.match(M.translate('zh-TW', 'ui.note_style_restored_0', '3'), /少了 3 項/);
+});
+
+test('new default: a plain topic starts from AI suggested; a user who saved general research keeps it, and the settings write follows the default', async () => {
+  const kept = makeStore({ noteStylesFolder: 'WS/S', noteStyleByKind: { topic: 'builtin:general' } });
+  await kept.store.refresh();
+  const run = kept.store.runStyle({ kind: 'topic', outputLanguage: 'en', detail: '' });
+  assert.equal(run.recipe.ref, 'builtin:general');
+  assert.equal(run.recipe.source, 'kind');
+  assert.equal('aiSections' in run, false, 'general research keeps the standard six, no AI-decides mode');
+  eq(run.template, M.standardTemplate('en'));
+  const fresh = makeStore({ noteStylesFolder: 'WS/S' });
+  await fresh.store.refresh();
+  assert.equal(fresh.store.runStyle({ kind: 'topic', outputLanguage: 'en' }).recipe.ref, 'builtin:ai-suggested');
+  // setKindStyle: general research is no longer the default, so it is stored; the new default removes the entry
+  const settings = {};
+  let saves = 0;
+  const ports = { settings: () => settings, save: async () => { saves++; } };
+  await M.setKindStyle(ports, 'topic', 'builtin:general');
+  eq(settings.noteStyleByKind, { topic: 'builtin:general' });
+  await M.setKindStyle(ports, 'topic', 'builtin:ai-suggested');
+  assert.equal('noteStyleByKind' in settings, false);
+  assert.equal(saves, 2);
+});
+
+test('new default: a note that already has sections, researched under the default, follows them; an empty note lets the AI decide', async () => {
+  const { store } = makeStore({ noteStylesFolder: 'WS/S' });
+  await store.refresh();
+  const detail = noteWith(['Swing plane', 'Drills', 'Sources']);
+  const follow = store.runStyle({ kind: 'topic', outputLanguage: 'en', detail });
+  assert.equal(follow.recipe.ref, 'builtin:ai-suggested');
+  assert.equal(follow.aiSections.mode, 'follow');
+  eq(follow.template.sections.map(section => section.name), ['Swing plane', 'Drills', 'Sources']);
+  const empty = store.runStyle({ kind: 'topic', outputLanguage: 'en', detail: '' });
+  assert.equal(empty.aiSections.mode, 'decide');
 });

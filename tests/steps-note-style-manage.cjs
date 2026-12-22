@@ -179,7 +179,8 @@ test('listRecipes: nine built-ins (the AIM report is aimOnly and the only one; t
   assert.deepEqual(plain(items.filter(item => item.noCopy).map(item => item.ref)), ['builtin:aim', 'builtin:ai-suggested']);
   const byRef = Object.fromEntries(items.map(item => [item.ref, item]));
   assert.deepEqual(plain(byRef['builtin:hypothesis'].usedByKinds), []);
-  assert.deepEqual(plain(byRef['builtin:general'].usedByKinds), ['topic', 'hypothesis']);
+  assert.deepEqual(plain(byRef['builtin:general'].usedByKinds), ['hypothesis'], 'a plain topic now starts from AI suggested, so general research is used only where it is saved');
+  assert.deepEqual(plain(byRef['builtin:ai-suggested'].usedByKinds), ['topic']);
   assert.deepEqual(plain(byRef['builtin:aim'].usedByKinds), ['aim']);
   assert.deepEqual(plain(byRef['builtin:action'].usedByKinds), [], 'the action kind saved another style');
   assert.deepEqual(plain(byRef['file:Mine'].usedByKinds), ['action']);
@@ -599,7 +600,8 @@ test('P3: each row names the item (built-ins marked), says "Used in: ..." or tha
   assert.deepEqual(rowTexts(weekly).slice(0, 2), ['Used in: Hypothesis', `Mine · Gone · Standard format · ${'New on top'}`]);
   assert.match(rowTexts(weekly)[2], /^⚠ Line 3: /);
   const general = rowFor(root, 'General research');
-  assert.equal(rowTexts(general)[0], 'Used in: Card');
+  assert.equal(rowTexts(general)[0], 'No card type uses it now', 'a plain topic starts from AI suggested');
+  assert.equal(rowTexts(rowFor(root, 'AI suggested'))[0], 'Used in: Card');
   assert.equal(rowTexts(rowFor(root, 'Textbook'))[0], 'No card type uses it now');
 });
 

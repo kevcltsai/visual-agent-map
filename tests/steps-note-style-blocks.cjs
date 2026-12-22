@@ -96,7 +96,7 @@ const fieldsOf = async (store, language = 'en') => { await store.refresh(); retu
 test('counter 1 (was: workspace presets, style file, old template; grilling Q5/Q10): with no style folder every old workspace key is ignored and a run gets no fields and the default prompt, in all three languages', async () => {
   const cases = [...["standard", "textbook", "summary", "plain", "guide"].map(id => ({ defaultNoteStyleId: id })), { defaultNoteStyleId: 'style:Own' }, {}, { defaultDetailTemplateId: 'textbook' }, { noteToneBlock: 'builtin:guide', noteTemplateBlock: 'builtin:textbook' }];
   for (const patch of cases) for (const language of LANGUAGES) {
-    const { store } = makeStore({ ...patch, language }, { [`${STYLES}/Own.md`]: OWN });
+    const { store } = makeStore({ ...patch, language, noteStyleByKind: { topic: 'builtin:general' } }, { [`${STYLES}/Own.md`]: OWN });
     await store.refresh();
     const got = fieldsNow(store, language);
     const resolved = store.runStyle({ outputLanguage: language });
@@ -195,7 +195,7 @@ test('counter 5 (was: a chosen workspace block that was deleted; grilling Q5/Q10
     let resolved;
     assert.doesNotThrow(() => { resolved = store.runStyle({ outputLanguage: 'en' }); });
     assert.equal(resolved.template.id, 'standard', ref);
-    assert.equal(resolved.recipe.ref, 'builtin:general', ref);
+    assert.equal(resolved.recipe.ref, 'builtin:ai-suggested', ref);
     assert.equal(resolved.contextFields.styleSelection, undefined, ref);
     assert.ok(resolved.issues.missing.includes(ref), ref);
     const fields = fieldsNow(store, 'en');

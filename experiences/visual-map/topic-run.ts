@@ -64,7 +64,7 @@ import { intakeAiMarkdown } from "../../ai/markdown-intake";
 import { imageKeysIn } from "../../core/image-keys";
 import { retryForOthers, retryOverloaded } from "../../core/overload-retry";
 import { failureReason, type Note, type NotePatch } from "../../repository";
-import type { UpdateMode } from "../../ai/note-style-recipe";
+import { KIND_DEFAULT_RECIPE, type UpdateMode } from "../../ai/note-style-recipe";
 import type { WritebackMode, WritebackRecord } from "../../ai/note-writeback";
 import type { MapDocument, MapNode } from "../../map-model";
 import type { ModelChoice } from "../../ai/model-resolution";
@@ -750,7 +750,7 @@ export class TopicRuns {
       note
     );
     const styleLabel =
-      runStyle.recipe.source !== "kind" || runStyle.recipe.ref !== "builtin:general"
+      runStyle.recipe.source !== "kind" || runStyle.recipe.ref !== KIND_DEFAULT_RECIPE.topic
         ? runStyleLabelText(runStyle.label, this.ports.settings().language)
         : undefined;
     return { note, used, context, styleLabel, ...(mapTree ? { treeRefs: mapTree.refs } : {}) };

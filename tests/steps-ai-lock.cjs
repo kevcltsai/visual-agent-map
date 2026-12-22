@@ -315,7 +315,7 @@ test('i18n: the locked notice and the toggle names exist in every language', () 
     const text = read(`i18n/${lang}.ts`);
     for (const key of ['ui.ai_locked_notice', 'ui.ai_lock', 'ui.ai_lock_toggle', 'ui.ai_unlock_card']) assert.ok(text.includes(`"${key}"`), `${lang} ${key}`);
   }
-  assert.match(read('i18n/zh-TW.ts'), /"ui\.ai_locked_notice": "卡片已鎖定，AI 不會修改"/);
+  assert.match(read('i18n/zh-TW.ts'), /"ui\.ai_locked_notice": "卡片已鎖定，AI 不會修改；要讓 AI 改，請先在卡片工具列解除鎖定"/);
   assert.match(t('ui.ai_locked_notice'), LOCKED_NOTICE);
 });
 

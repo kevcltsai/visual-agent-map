@@ -325,19 +325,29 @@ test('painting: a locked card, or one the proofread left as it is (a formula, a 
   h.view.cardMarks.paintTreeTag(card, kid);
   assert.equal(card.dataset.treeChange, 'changed', 'the card keeps its change mark (the yellow look)');
   assert.equal(tag().text, 'Locked');
-  assert.equal(hover().text, 'Locked for AI: the proofread does not change this card');
+  assert.equal(hover().text, 'Locked for AI: the proofread does not change this card\nNext: to let AI change it, unlock it in the card toolbar');
   assert.ok(name().includes('Locked') && !name().includes('Changed'));
 
   h.view.session.notes.get(kid).aiLocked = false;
   h.view.treeProof.saveManual(h.view.map, new Set(), [{ card: kid, reason: 'refused' }]);
   h.view.cardMarks.paintTreeTag(card, kid);
   assert.equal(tag().text, 'Needs you');
-  assert.equal(hover().text, 'The proposed fix did not pass the checks, so the text stays as it is');
+  assert.equal(hover().text, 'The proposed fix did not pass the checks, so the text stays as it is\nNext: open the card and edit the text yourself');
   assert.ok(name().includes('Needs you') && !name().includes('Changed'), 'the same words are in the accessible name, once');
 
   h.view.treeProof.saveManual(h.view.map, new Set([kid]), []);
   h.view.cardMarks.paintTreeTag(card, kid);
   assert.equal(tag().text, 'Changed', 'with no proofread on record the card is changed as before');
+
+  // The tags a proofread leaves say what to do about them too, with or without a change mark.
+  shown.changed.clear();
+  for (const [mark, words, next] of [['answer', 'Answer changed', /^Next: open this card and check/], ['outdated', 'May be outdated', /^Next: the card is locked/]]) {
+    h.view.treeProof.proof = { path: h.view.path, done: 1, total: 1, tags: new Map([[kid, mark]]) };
+    h.view.cardMarks.paintTreeTag(card, kid);
+    assert.match(hover().text, next, words);
+    assert.ok(name().includes('Next: '), 'the accessible name says it too');
+  }
+  h.view.treeProof.proof = null;
 });
 
 test('proofread: a "needs you" card keeps its reason across a reopen; an edit of its text or of a card it is built on, or its removal, drops it', async () => {

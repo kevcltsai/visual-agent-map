@@ -1,3 +1,4 @@
+import { plainErrorText } from "../../ui/error-notice-log";
 import {
   addChild,
   addSibling,
@@ -546,7 +547,7 @@ export class AnalysisDraftReview {
           this.approval = null;
           this.opId = null;
         }
-      } else this.banner.setText(error instanceof Error ? error.message : String(error));
+      } else this.banner.setText(plainErrorText(error));
       this.hooks.hold(false);
     }
     this.refresh();

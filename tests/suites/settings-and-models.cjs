@@ -221,8 +221,8 @@ test('settings page: the two sub-page intro rows render with an empty name and t
   assert.notEqual(noteItem.searchable, false, 'the card is a search entry');
 });
 
-test('AI connection entry: shows how many CLIs are connected and warns only when none is', () => {
-  for (const [codex, claude, text, status] of [[true, true, '2 connected', null], [true, false, '1 connected', null], [false, true, '1 connected', null], [false, false, 'Not connected', 'warning']]) {
+test('AI connection entry: shows how many CLIs are installed and warns only when none is', () => {
+  for (const [codex, claude, text, status] of [[true, true, '2 installed', null], [true, false, '1 installed', null], [false, true, '1 installed', null], [false, false, 'Not installed', 'warning']]) {
     const page = pageNamed(groupedTab({ codex, claude }).tab, 'AI connection');
     assert.equal(valueOf(page), text);
     assert.equal(statusOf(page), status);
@@ -231,7 +231,7 @@ test('AI connection entry: shows how many CLIs are connected and warns only when
   const page = pageNamed(tab, 'AI connection');
   assert.equal(statusOf(page), 'warning');
   plugin.codexDiagnostic = () => ({ installed: true, executable: 'codex' });
-  assert.equal(valueOf(page), '1 connected', 'the value is recomputed on every render, not frozen');
+  assert.equal(valueOf(page), '1 installed', 'the value is recomputed on every render, not frozen');
   assert.equal(statusOf(page), null);
 });
 
@@ -304,12 +304,12 @@ test('Bug bash E #19: committing a Codex or Claude CLI path redraws the page aft
   const { tab, plugin, saved } = tabWithDoc();
   const seen = [];
   tab.onUpdate = () => seen.push({ saved: saved.length, value: tab.aiConnectionValue() });
-  assert.equal(tab.aiConnectionValue(), 'Not connected');
+  assert.equal(tab.aiConnectionValue(), 'Not installed');
   await tab.setControlValue('codexPath', ' /ok/codex ');
   assert.equal(plugin.settings.codexPath, '/ok/codex');
   assert.equal(seen.length, 1, 'redrawn once, after the save');
   assert.equal(seen[0].saved, 1);
-  assert.notEqual(seen[0].value, 'Not connected', 'the status follows the diagnostic of the new path');
+  assert.notEqual(seen[0].value, 'Not installed', 'the status follows the diagnostic of the new path');
   await tab.setControlValue('claudePath', '/x/claude');
   assert.equal(seen.length, 2);
   await tab.setControlValue('cliReasoning', 'high');

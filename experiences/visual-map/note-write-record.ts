@@ -1,9 +1,9 @@
 import { isLegacyAiCard } from "../../core/legacy-ai-card";
 import { frontmatter } from "../../core/repository-frontmatter";
 import { MERGE_DONE_NOTICE_MS } from "./merge-flow";
-import { backgroundResultNotice } from "../../ui/background-run";
+import { backgroundResultNotice, lateUndoNotice } from "../../ui/background-run";
 import { noteLanguageOf, outputStructure, t, type ContentLanguage } from "../../i18n";
-import { Notice, TFile } from "obsidian";
+import { TFile } from "obsidian";
 import { noteUndoStep, type ExactBytes } from "./note-undo";
 import { type MapDocument } from "../../map-model";
 import { History, joinCardUndo, type CardUndoItem } from "../../map-history";
@@ -111,12 +111,12 @@ export class NoteWriteRecord {
           open: () => {
             if (this.closed) return;
             if (this.history.undoEntry === entry) this.host.enqueue(() => this.host.travel(false));
-            else new Notice(t(this.history.holds(entry) ? "ui.undo_not_newest" : "ui.undo_already_gone"));
+            else lateUndoNotice(this.history.holds(entry));
           }
         },
         MERGE_DONE_NOTICE_MS
       );
-    else new Notice(message, MERGE_DONE_NOTICE_MS);
+    else backgroundResultNotice(message, undefined, MERGE_DONE_NOTICE_MS);
   }
   /** What "the note is still as written" means for the background diagram step: every field a user or run can change. */
   private chartSnapshot(note: Note): string {

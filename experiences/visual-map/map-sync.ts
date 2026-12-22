@@ -8,7 +8,7 @@ import { type BookStructurePanel } from "./book-structure-panel";
 import { type DeletedMap } from "./session/map-file";
 import { type MapDocument } from "../../map-model";
 import { type TFile } from "obsidian";
-import { type RenamePair, chainRebase } from "../../core/rename-batch";
+import { type RenamePair, cardRebase } from "../../core/rename-batch";
 import { rebaseMapNotePaths } from "../../repository";
 import type VisualAgentMapPlugin from "../../main";
 
@@ -170,9 +170,9 @@ export class MapSync {
    * VAM, which clears the undo steps as each outside rename did before (they may name a path or a source list that
    * moved); VAM's own renames keep them. The map's own path already followed when the event arrived.
    */
-  renamed(pairs: readonly RenamePair[], outside: boolean): void {
+  renamed(pairs: readonly RenamePair[], outside: boolean, holders: ReadonlyMap<string, string> = new Map()): void {
     if (!this.map) return;
-    const rebase = chainRebase(pairs);
+    const rebase = cardRebase(pairs, holders);
     const changed = rebaseMapNotePaths(this.map, rebase);
     // A reply's staged cards live on this.map; the map they started from follows the same moves, or a card another tab
     // parked in Unassigned/ meanwhile looks changed by the reply when the batch is written.

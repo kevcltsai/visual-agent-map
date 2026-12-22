@@ -1,5 +1,4 @@
 import { t } from "../../i18n";
-import { summarizeBasis } from "../../core/map-chat-basis";
 import { createProgressDisclosure, type ProgressDisclosureState } from "../../ui/progress-disclosure";
 import { countChatLines, splitChatLines, type ChatLineCounts } from "../../core/map-chat-layout";
 import {
@@ -70,9 +69,6 @@ export class ChatTaskLine {
     const applied = task.assistants.flatMap(answer =>
       answer.plan && answer.plan.state === "applied" && !answer.plan.stale ? [answer.plan] : []
     );
-    const basis = summarizeBasis(
-      task.assistants.flatMap(answer => answer.lines.flatMap(line => (line.basis ? [line.basis] : [])))
-    ).filter(entry => entry.kind !== "outline_only");
     const rounds = task.users.filter(user => user.auto);
     const retries = task.users.filter(user => user.autoRetry);
     const batch = this.host.taskBatch(task);
@@ -81,7 +77,6 @@ export class ChatTaskLine {
     const hasRecords =
       folded.length > 0 ||
       applied.length > 0 ||
-      basis.length > 0 ||
       rounds.length > 0 ||
       retries.length > 0 ||
       !!batch ||
@@ -138,7 +133,7 @@ export class ChatTaskLine {
       // The finding above says it is done; this line only opens the record.
       line.label.createSpan({ text: t("ui.map_chat_task_record") });
     } else if (batch) {
-      // A research batch of the task: its own record says how far it is, not the AI's result lines.
+      // A research batch of the task: its own record says how it went, not the AI's result lines.
       line.label.createSpan({
         text: t(
           batch.phase === "running"
@@ -151,11 +146,6 @@ export class ChatTaskLine {
                   ? "ui.map_chat_task_partial"
                   : "ui.map_chat_task_failed"
         )
-      });
-      line.label.createSpan({ text: t("ui.map_chat_count_separator") });
-      line.label.createSpan({
-        cls: "vam-map-chat-lines-counts",
-        text: t("ui.map_chat_task_batch_progress_0_1", batch.done, batch.total)
       });
       if (batch.failed) {
         line.label.createSpan({ text: t("ui.map_chat_count_separator") });
@@ -189,14 +179,14 @@ export class ChatTaskLine {
         else if (plan) this.host.buildPlanSummary(line.label.createSpan("vam-map-chat-lines-counts"), plan);
       }
     }
-    if (undo && !running) this.host.buildReplyUndo(line.head, undo.token);
+    // An undone reply says so in the line itself: a button that only says it again is left out.
+    if (undo && !running && !undone) this.host.buildReplyUndo(line.head, undo.token);
     if (!line.detail) return !!undo && !running;
     this.host.buildTaskDetail(line.detail, message, task, {
       running,
       flow,
       folded,
       applied,
-      basis,
       rounds,
       retries,
       batch

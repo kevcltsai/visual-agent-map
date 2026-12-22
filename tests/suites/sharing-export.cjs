@@ -329,7 +329,7 @@ function fakeExporter({ results = [], gate } = {}) {
   return exporter;
 }
 
-test('share dialog: builds a preview with counts and exact size, defaults to full notes with images, and saves the exact file text', async () => {
+test('share dialog: builds the file without telling counts or size, defaults to full notes with images, and saves the exact file text', async () => {
   const log = { written: [] };
   const { env } = saveEnv({});
   env.showSaveFilePicker = picker(log);
@@ -339,8 +339,7 @@ test('share dialog: builds a preview with counts and exact size, defaults to ful
   assert.equal(h.button('Save…').disabled, true, 'nothing to save while the build runs');
   await tick(); await tick();
   assert.deepEqual(exporter.calls.assemble, [{ includeDetail: true, includeImages: true }]);
-  assert.match(h.text(), /2 cards · 1 with note content · 1 images/);
-  assert.match(h.text(), /File size: 1\.5 KB/);
+  assert.doesNotMatch(h.text(), /2 cards|File size|1\.5 KB/);
   assert.match(h.text(), /Some email services block HTML attachments/);
   assert.equal(h.button('Save…').disabled, false);
   h.button('Save…').listeners.click();
@@ -355,7 +354,6 @@ test('share dialog: web pictures the file only links to get their own line (they
   const h = modalHarness({ exporter });
   h.modal.open();
   await tick(); await tick();
-  assert.match(h.text(), /2 cards · 1 with note content · 1 images saved in the file/);
   assert.match(h.text(), /7 more pictures are links to the web: they show only with an internet connection\./);
   const none = modalHarness({ exporter: fakeExporter() });
   none.modal.open();
@@ -396,8 +394,7 @@ test('share dialog: flipping a switch starts a new build and the older build nev
   release();
   await tick(); await tick();
   assert.deepEqual(exporter.calls.assemble, [{ includeDetail: true, includeImages: false }], 'the first build was dropped before it assembled anything');
-  assert.match(h.text(), /File size: 2\.0 KB/);
-  assert.doesNotMatch(h.text(), /4\.0 KB/);
+  assert.equal(h.button('Save…').disabled, false, 'the newer build can be saved');
   h.Setting.all[0].toggle.fn(false);
   await tick(); await tick();
   assert.deepEqual(exporter.calls.assemble.at(-1), { includeDetail: false, includeImages: false });
@@ -439,7 +436,7 @@ test('share dialog: closing while the system save dialog is open writes nothing'
   assert.deepEqual(plain(h.notices), []);
 });
 
-test('share dialog: a leak hit blocks saving, names only the category, and shows no file size', async () => {
+test('share dialog: a leak hit blocks saving, names only the category, and tells no size', async () => {
   const exporter = fakeExporter({ results: [okResult({ html: undefined, bytes: 0, leakCategories: ['vault-path', 'note-path'] })] });
   const h = modalHarness({ exporter });
   h.modal.open();

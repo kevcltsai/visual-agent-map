@@ -33,6 +33,8 @@ export interface ResearchPaintHost {
   edgeLayer(): EdgeLayer;
   canvasHold(): CanvasHold;
   cardCoverLayer(): CardCoverLayer;
+  /** How far 全部研究 of the open map is; null when none runs. */
+  researchAllProgress(): { done: number; total: number } | null;
   /** The view: `revealPath` opens folded branches, selects the card and centres it. */
   owner(): { revealPath(path: string): Promise<boolean>; readonly uiParts: { newMenu(): Menu } };
 }
@@ -265,13 +267,6 @@ export class ResearchPaint {
     if (check) check.after(label);
     else header.prepend(label);
   }
-  /** Researched topics. One that runs again or waits for its turn is not done, so the count is never full while work is left. */
-  private researchedCount(nodes: readonly MapNode[]): number {
-    return nodes.filter(
-      node =>
-        this.notes.get(node.id)?.status === "completed" && !this.isResearching(node) && !this.isResearchQueued(node)
-    ).length;
-  }
   private isResearching(node: MapNode): boolean {
     return (
       this.plugin.topicRuns.isBusy(node.path) ||
@@ -305,16 +300,17 @@ export class ResearchPaint {
   /** `plain`: how far 全部改寫 is, shown where research shows how many it runs; so is 深摘要. The view leaves the meter out while a picture book shows its own bar. */
   renderResearchProgress(parent: HTMLElement, plain: { done: number; total: number } | null): void {
     const allNodes = this.map?.nodes ?? [];
-    // Book cards are not researched: the progress counts the research tree only.
+    // Book cards are not researched: only the research tree is looked at.
     const nodes = withoutBookTrees(allNodes);
-    const done = this.researchedCount(nodes);
     const failed = nodes.filter(
       node => this.notes.get(node.id)?.status === "error" && !this.isResearching(node) && !this.isResearchQueued(node)
     );
     const asking = nodes.map(node => ({ node, count: this.openQuestionCount(node) })).filter(({ count }) => count > 0);
     const progress = parent.createDiv("vam-research-progress");
-    // Full means finished (owner 2026-12-22): with questions still to check, a full count gives way to what is left.
-    if (nodes.length && (done < nodes.length || !asking.length)) this.renderCount(progress, done, nodes.length);
+    // Only while 全部研究 runs, and only that run (owner 2026-12-23: a standing count of researched cards is not needed). A full count
+    // would read as finished, so the last closing steps show none.
+    const run = this.host.researchAllProgress();
+    if (run && run.done < run.total) this.renderCount(progress, run.done, run.total);
     const titleOf = (node: MapNode): string => this.notes.get(node.id)?.title ?? node.path;
     if (failed.length)
       this.renderLeft(
@@ -333,8 +329,6 @@ export class ResearchPaint {
         t("ui.research_progress_open_hint"),
         asking.map(({ node, count }) => ({ node, text: t("ui.research_left_open_0_1", titleOf(node), count) }))
       );
-    const running = allNodes.filter(node => this.isResearching(node)).length;
-    if (running) progress.createSpan({ cls: "vam-status vam-status-running", text: t("ui.researching_0", running) });
     if (plain)
       progress.createSpan({
         cls: "vam-status vam-status-running",

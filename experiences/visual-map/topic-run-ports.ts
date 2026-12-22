@@ -15,6 +15,7 @@ import type { LookupResult } from "../../core/research-stages";
 import type { ResearchFiguresRequest, SettledFigure } from "../../core/steps/research-figures/step";
 import type { ResearchLookupRequest } from "../../core/steps/research-lookup/step";
 import { type Note, type NotePatch } from "../../repository";
+import type { UpdateMode } from "../../ai/note-style-recipe";
 import type { RunStyle } from "../../ai/note-style-store";
 import { type WritebackInput, type WritebackResult } from "../../ai/note-writeback";
 import type { MapDocument } from "../../map-model";
@@ -199,3 +200,23 @@ export type OutlineWrite = {
   signal: AbortSignal;
   onWritten: (change: { before: Note; after: Note }) => void;
 };
+
+/** The view-side checks an integrate-children run makes again before it writes. */
+export interface IntegratePrepared {
+  detailTemplate: DetailTemplate;
+  /** How the result is written back; absent means merge. */
+  updateMode?: UpdateMode;
+  /** True when the map, its open view or the topic's children are no longer what the run started with. */
+  viewChanged: () => boolean;
+  /** True when the child sources read now differ from the ones the run started with. */
+  sourcesChanged: () => Promise<boolean>;
+}
+
+/** Writes the result (or lets a review step hold it): `save` re-checks everything and throws without writing when the topic changed. */
+export type IntegrateWrite = (
+  result: AiResult,
+  save: (summary: string, detail: string) => Promise<void>,
+  summary: string,
+  detail: string,
+  note: Note
+) => void | Promise<void>;

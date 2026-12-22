@@ -281,6 +281,10 @@ export class ShallowExpansionCoordinator {
       if (state.status === "running" && state.queuedPaths.includes(path)) return true;
     return false;
   }
+  /** Whether any AI call or batch is on, for whatever card. */
+  get anyRunning(): boolean {
+    return this.activeTasks.size > 0 || [...this.states.values()].some(state => state.status === "running");
+  }
   isRunning(parentPath: string): boolean {
     return this.states.get(parentPath)?.status === "running";
   }

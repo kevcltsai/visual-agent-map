@@ -32,8 +32,19 @@ export interface ChatPlanCardHost {
 export class ChatPlanCard {
   constructor(private readonly host: ChatPlanCardHost) {}
 
+  /** What goes under the words of a failed turn: its technical details and "Report this problem". */
+  buildFailure(row: HTMLElement, message: MapChatMessage, reportProblem?: (message: MapChatMessage) => void): void {
+    if (message.technical) this.buildTechnical(row, message.technical);
+    if (!reportProblem) return;
+    const report = row.createDiv({ cls: "vam-map-chat-actions is-report" }).createEl("button", {
+      cls: "vam-map-chat-report",
+      text: t("ui.feedback_report_this"),
+      attr: { type: "button" }
+    });
+    report.addEventListener("click", () => reportProblem(message));
+  }
   /** The raw error of a failed turn: folded away, selectable and copyable. */
-  buildTechnical(row: HTMLElement, raw: string): void {
+  private buildTechnical(row: HTMLElement, raw: string): void {
     const more = row.createEl("details", { cls: "vam-map-chat-error-details" });
     more.createEl("summary", { text: t("ui.technical_details") });
     more.createEl("pre", { text: raw });
@@ -102,9 +113,9 @@ export class ChatPlanCard {
     // A diff alone is the whole card; one next to other actions still says them (summary, danger mark, details) like any plan.
     const diffOnly = !!diff && !plan.groups?.length;
     if (!diffOnly) this.buildPlanSummary(card.createDiv("vam-map-chat-plan-summary"), plan);
-    // Why nothing was written is said on the folded card too, not only behind "View details".
-    const notAsked = this.notRequestedLine(plan);
-    if (notAsked && !diffOnly) card.createDiv({ cls: "vam-map-chat-plan-not-requested", text: notAsked });
+    // Why the plan waits is said on the folded card too, not only behind "View details".
+    const why = this.reasonsLine(plan);
+    if (why && !diffOnly) card.createDiv({ cls: "vam-map-chat-plan-why", text: why });
     // Said before the button is pressed, not after: undo takes the plan's changes back, but not the AI work it starts. Always
     // shown (never behind "View details") and only for a plan that does start AI work.
     if (plan.aiWork) card.createDiv({ cls: "vam-map-chat-plan-warning", text: t("ui.map_chat_plan_irreversible") });
@@ -289,24 +300,17 @@ export class ChatPlanCard {
     for (const card of rest) one(more, card);
   }
   /** The plan's one sentence: its own summary, or the reasons (a waiting plan says it needs the user's yes). */
-  private planSentence(plan: MapChatPlanCard, skip?: string): string {
-    const reasons = skip ? plan.reasons.filter(reason => reason !== skip) : plan.reasons;
-    if (skip && !reasons.length) return "";
-    return (
-      plan.summary ??
-      (plan.state === "pending"
-        ? t("ui.map_chat_plan_summary_0", reasons.join(t("ui.map_chat_count_separator")))
-        : reasons.join(t("ui.map_chat_count_separator")))
-    );
+  private planSentence(plan: MapChatPlanCard): string {
+    const reasons = plan.reasons.join(t("ui.map_chat_count_separator"));
+    return plan.summary ?? (plan.state === "pending" ? t("ui.map_chat_plan_summary_0", reasons) : reasons);
   }
   /**
-   * The "you did not ask for changes" reason, when the folded summary (group labels) would not say it: the summary row shows it
-   * itself, so the detail does not repeat it. Empty when the summary already carries the reasons or the plan has its own summary.
+   * Why a waiting plan waits, when its summary row (group labels) would not say it: that row's card shows it itself, so the detail
+   * does not repeat it. Empty when the summary already carries the reasons or the plan has its own summary.
    */
-  private notRequestedLine(plan: MapChatPlanCard): string {
-    const text = t("ui.map_chat_plan_reason_not_requested");
+  private reasonsLine(plan: MapChatPlanCard): string {
     const labelled = (plan.groups ?? []).some(group => group.label);
-    return plan.state === "pending" && !plan.summary && labelled && plan.reasons.includes(text) ? text : "";
+    return plan.state === "pending" && !plan.summary && labelled && plan.reasons.length ? this.planSentence(plan) : "";
   }
   /** One line for a plan: its group labels (the group that removes cards says so in words); the sentence when none has a label. */
   buildPlanSummary(parent: HTMLElement, plan: MapChatPlanCard): void {
@@ -329,7 +333,7 @@ export class ChatPlanCard {
   private buildPlanBody(card: HTMLElement, plan: MapChatPlanCard, title: string): void {
     card.createDiv({ cls: "vam-map-chat-plan-title", text: title });
     // Only a plan still waiting says it needs confirmation; an applied or cancelled one just names what it was.
-    const sentence = this.planSentence(plan, this.notRequestedLine(plan));
+    const sentence = this.reasonsLine(plan) ? "" : this.planSentence(plan);
     if (sentence) card.createDiv({ cls: "vam-map-chat-plan-sentence", text: sentence });
     const groups = plan.groups ?? (plan.items.length ? [{ label: "", items: plan.items }] : []);
     for (const group of groups) {

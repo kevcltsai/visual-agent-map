@@ -100,6 +100,9 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .vam-translate-note[hidden] { display: none; }
 .vam-zoom-controls { right: max(12px, env(safe-area-inset-right, 0px)); bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
 .vam-zoom-controls button { background: transparent; }
+/* The percentage button: only the shared file has one (the map has the "Zoom to 100%" command instead). */
+.vam-zoom { min-width: 52px; padding: 0 6px; text-align: center; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+@container vam-canvas (max-width: 460px) { .vam-zoom-controls .vam-zoom { min-width: 40px; padding: 0 2px; } }
 .vam-node { touch-action: none; }
 .vam-node.is-dragging { cursor: grabbing; z-index: 2; }
 .vam-node .vam-node-tools button, .vam-node-header button { background: transparent; border: 0; }

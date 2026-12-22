@@ -1,3 +1,4 @@
+import type { RestoredTopicTurn } from "../../core/topic-chat-records";
 import type { ChatBuiltTree } from "../../core/map-chat-plan";
 import { t, type TranslationKey } from "../../i18n";
 import type { ResearchSwitchItem } from "./web-switch";
@@ -263,7 +264,8 @@ export const PLAN_DIFF_SHORT = 120;
 /** Maps (or anything else) the user has to pick from; picking runs `pick` once. */
 export interface MapChatChoices {
   prompt: string;
-  options: { label: string; pick(): void }[];
+  /** `note`: a second, quieter line that says what the option does. */
+  options: { label: string; note?: string; pick(): void }[];
   picked: boolean;
   /** Ways to upgrade the tree the reply built: they do not show while that tree is undone. */
   upgrade?: true;
@@ -562,6 +564,8 @@ export interface MapChatHost {
   selectedIds(): string[];
   /** The × of a selected-topic chip: takes this one card out of the canvas selection (the card itself is untouched). Absent: the chip has no ×. */
   deselectTopic?(id: string): void;
+  /** The saved chat of one card (from its own chat window), oldest first; empty when it has none. Reads only. */
+  cardHistory?(id: string): Promise<readonly RestoredTopicTurn[]>;
   /** The user is typing a message to send: the AI process may start waiting for it. Makes no AI call. */
   prewarm?(): void;
   /** The panel asks to send the current draft. */
@@ -610,6 +614,8 @@ export interface MapChatHost {
   setWidth?(width: number, commit: boolean): void;
   /** "Retry" on a failed turn: send the same question again. */
   retry?(origin: MapChatOrigin): void;
+  /** "Report this problem" on a failed turn. */
+  reportProblem?: (message: MapChatMessage) => void;
   /** "Run the ones not done again" on a research batch the chat started that stopped (the message carries the batch). */
   rerunBatch?(message: MapChatMessage): void;
   /** "Skip" and "Look it up again" on the sentences without a source under a finding. */

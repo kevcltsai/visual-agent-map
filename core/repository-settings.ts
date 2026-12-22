@@ -6,6 +6,7 @@ import type { PromptPreset } from "../ai/prompt-presets";
 import type { StyleKind } from "../ai/note-style-recipe";
 import type { DetailTemplate } from "../ai/detail-templates";
 import { clampMapChatWidth, MAP_CHAT_WIDTH_DEFAULT } from "./map-chat-layout";
+import type { FeedbackState } from "./feedback/invitation";
 import { builtinPlainTemplates, type PlainTemplate } from "./plain-language/templates";
 
 /** Minutes offered for the AI task time limit; 3 is the default. */
@@ -112,6 +113,8 @@ export interface Settings {
   canvasHintSeen: boolean;
   /** Fingerprint of the recovery files the startup notice already reported; absent when none were left. */
   reportedRecoveryFiles?: string;
+  /** What this device remembers about inviting to the feedback survey; never sent. */
+  feedback?: FeedbackState;
 }
 const BOOK_PLAN_MODEL = "claude:sonnet";
 const BOOK_WRITE_MODEL = "claude:opus";

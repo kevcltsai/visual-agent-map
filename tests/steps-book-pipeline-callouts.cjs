@@ -139,9 +139,10 @@ test('align: the AI box is written once, kept while its fingerprint is the same,
   assert.doesNotMatch(replaced, /\[ \]|接受現在這樣/, 'the tick box is gone');
   assert.deepEqual(kinds(b.alignCallouts(once, want())), [], 'no ai wanted: the box goes');
 });
-test('aiProofCallout: counts, one sentence per fix and per open item, no tick box or button, reason in words, model text escaped, incomplete says so', () => {
+test('aiProofCallout: how many are left, one sentence per fix and per open item, no tick box or button, reason in words, model text escaped, incomplete says so', () => {
   const text = b.aiProofCallout(AI, 'r1', 'n1');
-  assert.match(text, /\[!vam-review\] AI 校對：查了 14 項，修了 1 處，1 處沒修好/);
+  assert.match(text, /\[!vam-review\] AI 校對：1 處沒修好\n/);
+  assert.match(b.aiProofCallout({ ...AI, open: [] }, 'r1', 'n1'), /\[!vam-review\] AI 校對改了什麼\n> ・修了：年份改成 1503/, 'nothing left: only what was changed');
   assert.match(text, /> ・修了：年份改成 1503/);
   assert.match(text, /> ・沒修好：委託人是誰，兩個來源說法不同，AI 判斷不了，已列到書末/);
   assert.doesNotMatch(text, /\[ \]|\[x\]|按鈕|sources_conflict/);
@@ -211,12 +212,11 @@ test('reconcile: the AI box is drawn at gate 2 and when done on a chapter whose 
   await r.callouts.reconcile('M');
   assert.deepEqual(r.kinds('n1'), ['review:r1']);
   assert.deepEqual(r.kinds('n2'), [], 'not finished: no box');
-  assert.match(r.notes.get('N/n1.md'), /AI 校對：查了 14 項，修了 1 處，1 處沒修好/);
+  assert.match(r.notes.get('N/n1.md'), /AI 校對：1 處沒修好/);
   // the run is done and chapter 1 is run again: the box follows without any other event
   r.map.bookPipeline = DATA({ phase: 'done', aiProof: { n1: SLOT({ fixes: [], fixed: 0, open: [] }), n2: SLOT({ done: false, incomplete: true, checked: 0, fixes: [], open: [] }) } });
   await r.callouts.reconcile('M');
-  assert.match(r.notes.get('N/n1.md'), /AI 校對：查了 14 項，修了 0 處，0 處沒修好/);
-  assert.deepEqual(r.kinds('n1'), ['review:r1'], 'one box');
+  assert.deepEqual(r.kinds('n1'), [], 'nothing changed and nothing left: the old box goes, no empty one comes');
   assert.match(r.notes.get('N/n2.md'), /AI 校對：這章沒有查完，已列到書末/);
   r.map.bookPipeline = DATA({ phase: 'writing' });
   await r.callouts.reconcile('M');

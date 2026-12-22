@@ -738,7 +738,6 @@ export class NoteStyleEditorModal extends Modal {
         new Notice(t("ui.recipe_notice_switch_failed_0_1", styleName, listed(choices)));
       } else if (switched.length)
         new Notice(t("ui.recipe_notice_switched_0_1", styleName, listed(switched.map(kindName))));
-      if (this.draft.applyAll && !unsaved) new Notice(t("ui.editor_apply_notice_0", this.voiceName()));
       if (kept.length) new Notice(t("ui.editor_apply_kept_0", listed(kept.map(kindName))));
       this.forceClose = true;
       super.close();

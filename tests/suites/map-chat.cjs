@@ -4554,6 +4554,23 @@ integrationTest('first build with cards found in other maps: the cards are made 
   }
 });
 
+integrationTest('auto-apply on an empty map after an earlier question: the cards are made at once under the user\'s own words and only the AI\'s name waits; a map with cards, auto-apply off and any other held action still wait', async () => {
+  const name = { kind: 'rename_map', title: 'Sour coffee' }; const cards = Array.from({ length: 20 }, (_, i) => addRoot(`c${i}`, `Part ${i}`, 'new:r'));
+  const build = async (actions, { auto = true, typed = 'Make a map of coffee', title = 'Untitled mind map', first = [] } = {}) => {
+    const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.view.map.title = title; h.view.chatTurn.chatAutoApply = auto; h.repaint();
+    h.control.reply = async () => ({ reply: 'Yes.', actions: first, rejected: [], changeRequested: first.length > 0 }); h.type('Why is coffee sour?'); await h.view.chatControl.sendMapChat();
+    h.control.reply = async () => ({ reply: 'Here is the map.', actions, rejected: [], changeRequested: true }); h.type(typed); await h.view.chatControl.sendMapChat(); return h;
+  };
+  const all = [name, addRoot('r', 'Coffee'), ...cards]; const h = await build(all);
+  assert.equal(h.view.chat.pendingPlan(), null); assert.equal(h.view.map.nodes.length, 21); assert.equal(h.view.map.title, 'Make a map of coffee'); assert.match(visibleText(nameOffer(h)[0]), /“Sour coffee”/);
+  findAll(nameOffer(h)[0], i => i.tag === 'button')[0].click(); await until(() => nameOffer(h).length === 0); assert.equal(h.view.map.title, 'Sour coffee');
+  assert.equal((await build(all, { typed: 'OK, do it' })).view.map.title, 'Why is coffee sour', 'a yes names nothing: the question before it does');
+  const own = await build(all, { title: 'Sleep map' }); assert.equal(own.view.map.nodes.length, 21); assert.equal(own.view.map.title, 'Sleep map'); assert.equal(nameOffer(own).length, 0);
+  const off = await build(all, { auto: false }); assert.deepEqual([...off.view.chat.pendingPlan().reasons], ['22 actions']); assert.equal(off.view.map.nodes.length, 0);
+  const filled = await build([name, addRoot('x', 'More')], { first: [addRoot('r', 'Coffee')] }); assert.equal(filled.view.map.nodes.length, 1); assert.deepEqual([...filled.view.chat.pendingPlan().reasons], ['This reply also names the mind map; a name waits for your confirmation']);
+  const risky = await build([...all, { kind: 'create_md_file', path: 'X.md', content: 'x' }]); assert.equal(risky.view.map.nodes.length, 0); assert.match(risky.view.chat.pendingPlan().reasons.join(), /changes files outside the map folder/);
+});
+
 test('typed map name: the first sentence of the message, cut at a pause when long', () => {
   const { typedMapName } = load('core/map-chat-own-name.ts');
   assert.equal(typedMapName('  \n為什麼切洋蔥會流眼淚？怎麼切才不會'), '為什麼切洋蔥會流眼淚'); assert.equal(typedMapName('Use v1.5 of it. Now'), 'Use v1.5 of it');

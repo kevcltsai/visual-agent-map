@@ -1855,6 +1855,7 @@ export const en = {
   "ui.map_chat_plan_reason_image_preview": "Places or links anchors on the picture",
   "ui.map_chat_plan_reason_image_other_actions":
     "This question came with a picture, and the reply wants more than anchors and new cards. The picture is not trusted",
+  "ui.map_chat_plan_reason_name": "This reply also names the mind map; a name waits for your confirmation",
   "ui.map_chat_do_add_anchor_0": "Place an anchor: “{0}”",
   "ui.map_chat_do_add_anchor_empty": "Place an anchor (no note)",
   "ui.map_chat_do_move_anchor_0": "Move anchor “{0}”",

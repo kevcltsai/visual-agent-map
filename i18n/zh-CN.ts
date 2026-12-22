@@ -1740,6 +1740,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_plan_rollup_row_0": "重新整合：{0}",
   "ui.map_chat_plan_reason_image_preview": "会在图片上放锚点或连线",
   "ui.map_chat_plan_reason_image_other_actions": "这次提问附了图片，回复除了锚点与新卡片还想做别的事。图片内容不可信",
+  "ui.map_chat_plan_reason_name": "这次也会替心智图取名，取名要等你确认",
   "ui.map_chat_do_add_anchor_0": "放一个锚点：“{0}”",
   "ui.map_chat_do_add_anchor_empty": "放一个锚点（没有说明）",
   "ui.map_chat_do_move_anchor_0": "移动锚点“{0}”",

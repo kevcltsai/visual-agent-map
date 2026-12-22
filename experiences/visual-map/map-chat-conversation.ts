@@ -331,8 +331,10 @@ export class MapChatConversation {
     result: Pick<MapChatResult, "actions">,
     selectedCount: number,
     /** Research targets the earlier rounds of the continuation started (the plan counts the whole chain). */
-    researchSoFar = 0
+    researchSoFar = 0,
+    nameHeld?: MapChatPlanReason
   ): string {
+    if (reason === nameHeld) return t("ui.map_chat_plan_reason_name");
     switch (reason) {
       case "not_requested":
         return t("ui.map_chat_plan_reason_not_requested");
@@ -528,7 +530,7 @@ export class MapChatConversation {
         ? { openGroups: true }
         : {}),
       reasons: plan.reasons.map(reason =>
-        this.planReasonText(reason, result, baseline.selectedCount, run?.state.researchTargets ?? 0)
+        this.planReasonText(reason, result, baseline.selectedCount, run?.state.researchTargets ?? 0, plan.nameHeld)
       ),
       items,
       groups,
@@ -1131,16 +1133,15 @@ export class MapChatConversation {
               changeRequested: run.changeRequested,
               rollupRewrites: rewrites.length
             };
-            // Only the name keeps a first map waiting: its cards are made at once, and the name alone is offered (see nameApart).
-            const apart =
-              planOptions.firstBuild && !result.suggestions?.length
-                ? nameApart(result.actions, fullMessage, this.ports.map()?.title ?? "", actions =>
-                    planFor(actions, request.context, planOptions)
-                  )
-                : null;
+            const judge = (some: readonly MapChatAction[]) => planFor(some, request.context, planOptions);
+            // Only the name keeps a new map waiting: its cards are made at once, and the name alone is offered (see nameApart).
+            const words = { message: fullMessage, transcript: () => chat.transcript() };
+            const apart = result.suggestions?.length
+              ? null
+              : nameApart(result.actions, words, this.ports.map(), planOptions, judge);
             if (apart) result.actions = apart.actions;
             const plan =
-              (result.actions.length && !apart ? planFor(result.actions, request.context, planOptions) : null) ??
+              (result.actions.length && !apart ? judge(result.actions) : null) ??
               (result.suggestions?.length
                 ? { reasons: [], estimatedCalls: estimateChatCalls(result.actions, request.context, planOptions) }
                 : null);
@@ -1379,11 +1380,11 @@ export class MapChatConversation {
       const reply = JSON.stringify({ reply: "-", actions: cards.actions, remaining: "", changeRequested: true });
       const result = mapChatStep.parse(reply, request);
       const options = { ...this.ports.planOptions(run, request), changeRequested: true };
-      // Judged with everything the AI had finished; only what makes the map is then kept.
-      // The research of a tree just built never starts by itself, so it does not count here either.
+      // Judged with all the AI had finished (not the research of a new tree, which never starts by itself); only what makes the map is kept.
       const { actions } = holdNewTreeResearch(result.actions, run.builtTree, run.createdIds);
       const judge = (some: readonly MapChatAction[]): MapChatPlan | null => planFor(some, request.context, options);
-      const apart = options.firstBuild ? nameApart(actions, request.message, map.title, judge) : null;
+      const words = { message: request.message, transcript: () => this.ports.panel()?.transcript() ?? [] };
+      const apart = nameApart(actions, words, map, options, judge);
       if (!apart && judge(actions)) return null;
       result.actions = (apart?.actions ?? result.actions).filter(
         action => action.kind === "add_child" || action.kind === "rename_map"

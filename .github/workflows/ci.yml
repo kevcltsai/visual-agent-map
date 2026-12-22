@@ -26,10 +26,7 @@ permissions:
   contents: read
   actions: read
 
-# A newer push to the same ref cancels the older run; runs on main are never cancelled.
-concurrency:
-  group: ci-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+# No concurrency group: an older run finishes when a newer push arrives. GitHub shows a cancelled run as a red mark on its commit, and 15 of 21 red marks on 2026-12-22 were only that.
 
 env:
   MODE: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.full)) && 'full' || 'affected' }}

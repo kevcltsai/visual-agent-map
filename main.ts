@@ -147,10 +147,10 @@ import {
 } from "./experiences/visual-map/ai-setup-guides";
 import { aiSignedOut, bookAiBlocked } from "./experiences/visual-map/book-ai-gate";
 import { type MapDocument } from "./map-model";
-import { type MapMoves, rebaseMaps, refilledHolders } from "./experiences/visual-map/rebase-maps";
+import { type MapMoves, ownMoves, rebaseMaps, refilledHolders } from "./experiences/visual-map/rebase-maps";
 import { watchLinkIndex } from "./core/link-index";
-import { relinkMergedCards } from "./core/merged-card-relink";
-import { movesWritten, touchedPaths, type QueuedMove } from "./core/rename-batch";
+import { relinkAtStartup } from "./experiences/visual-map/merged-card-relink";
+import { outsideRenames, touchedPaths, type QueuedMove } from "./core/rename-batch";
 import {
   DEFAULT_SETTINGS,
   isManagedMapPath,
@@ -1205,11 +1205,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     // inside `ready`. A failure is logged by mutate, not fatal; views open meanwhile re-read the map through mutate.
     const adopt = (): Promise<void> =>
       this.mutate(async () => {
-        const relinked = await relinkMergedCards(this.repo).catch((error: unknown) => {
-          this.logs.appendLog("warn", error instanceof Error ? error.message : String(error));
-          return [];
-        });
-        if (relinked.length) new Notice(t("ui.merged_cards_relinked_0", relinked.join(t("ui.list_separator"))), 0);
+        await relinkAtStartup(this.repo, line => this.logs.appendLog("warn", line));
         const adopted = await this.repo.adoptOrphanNodeNotes({
           skipped: path => this.logs.appendLog("warn", t("log.orphan_note_skipped_duplicate_id_0", path)),
           failed: (mapPath, error) =>
@@ -1531,15 +1527,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         }
       })
     );
-    // What a step of VAM already wrote itself is not applied again when the batch of its rename events runs.
-    this.repo.onMovesWritten = (map, moves) =>
-      movesWritten(this.pendingRenames ?? [], map, moves, path => !!this.app.vault.getAbstractFileByPath(path));
-    this.repo.onSourcesMoved = ([from, to]) => {
-      const move = [...(this.pendingRenames ?? [])]
-        .reverse()
-        .find(({ pair, inLists }) => !inLists && pair[0] === from && pair[1] === to);
-      if (move) move.inLists = true;
-    };
+    this.repo.ownMoves = ownMoves(this.repo, () => this.pendingRenames ?? []);
     // Renames are queued even while VAM is writing (handling is idempotent), so a user rename during a write is not lost.
     // A folder rename reports every file inside it: the first event queues a batch at once (where a single handler was
     // queued before), and every event that arrives before that batch starts joins it (perf ticket 10).
@@ -1595,18 +1583,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       );
       placed = rest.placed;
       // A map node whose title was its old file name follows the new one (a custom title, a folder move and other notes are left alone).
-      // Only the owner's own renames (not VAM's collision numbering) are followed, and a batch is first collapsed to origin -> final
-      // so a chain (A -> B -> C) or a swap through a temporary name reads each file against the name it started with.
-      const origins = new Map<string, string>();
-      for (const {
-        pair: [from, to],
-        external
-      } of renames) {
-        const origin = origins.get(from) ?? from;
-        origins.delete(from);
-        if (external) origins.set(to, origin);
-      }
-      for (const [to, from] of origins)
+      for (const [to, from] of outsideRenames(renames))
         await this.repo
           .followRenamedTitle(from, to, nodePaths, reason =>
             this.logs.appendLog("info", `title_follow_refused reason=${reason}`)

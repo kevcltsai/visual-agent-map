@@ -70,6 +70,14 @@ export interface QueuedMove {
   inLists?: boolean;
 }
 
+/** Told what VAM wrote of its own moves, so that the batch of their rename events does not write it a second time. */
+export interface OwnMoves {
+  /** A step wrote `map` with its `moves` in it. */
+  inMap(map: { id: string; nodes: readonly { path: string }[] }, moves: readonly RenamePair[]): void;
+  /** Every source list follows the move. */
+  inLists(move: RenamePair): void;
+}
+
 /**
  * A step wrote `map` with its own `moves` in it: replaying them would take a card off its note wherever the step gave a name to
  * another note (a merge, or its undo), and a card's id does not always tell (a note added from Unassigned keeps its old `node-id`).
@@ -107,6 +115,25 @@ export function rebasePathList(
 export function mentionsOldPath(list: unknown, pairs: readonly RenamePair[]): boolean {
   if (!Array.isArray(list)) return false;
   return pairs.some(([from, to]) => from !== to && list.includes(from));
+}
+
+/**
+ * Only the owner's own renames (not VAM's collision numbering), each as final path -> original path: a batch is collapsed first, so
+ * a chain (A -> B -> C) or a swap through a temporary name reads each file against the name it started with.
+ */
+export function outsideRenames(
+  renames: readonly { pair: RenamePair; external: boolean }[]
+): ReadonlyMap<string, string> {
+  const origins = new Map<string, string>();
+  for (const {
+    pair: [from, to],
+    external
+  } of renames) {
+    const origin = origins.get(from) ?? from;
+    origins.delete(from);
+    if (external) origins.set(to, origin);
+  }
+  return origins;
 }
 
 /** Every path a list of moves touches (old and new), for the views' scoped read-back. */

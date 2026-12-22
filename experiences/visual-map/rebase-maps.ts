@@ -3,7 +3,16 @@ import { TFile } from "obsidian";
 import { rebaseMapNotePaths, type Repository } from "../../repository";
 import { frontmatter } from "../../core/repository-frontmatter";
 import type { RebuildScope } from "../../core/rebuild-scope";
-import { cardRebase, chainRebase, touchedPaths, type NoteHolders, type RenamePair } from "../../core/rename-batch";
+import {
+  cardRebase,
+  chainRebase,
+  movesWritten,
+  touchedPaths,
+  type NoteHolders,
+  type OwnMoves,
+  type QueuedMove,
+  type RenamePair
+} from "../../core/rename-batch";
 
 /**
  * The node id of the note now at each path the moves left, and of the note they took from there; a path nothing took since, or that
@@ -29,6 +38,15 @@ export async function refilledHolders(repo: Repository, pairs: readonly RenamePa
   }
   return holders;
 }
+
+/** Marks what VAM already wrote of its own moves on the rename events that wait in `queue`. */
+export const ownMoves = (repo: Repository, queue: () => readonly QueuedMove[]): OwnMoves => ({
+  inMap: (map, moves) => movesWritten(queue(), map, moves, path => !!repo.app.vault.getAbstractFileByPath(path)),
+  inLists: ([from, to]) => {
+    const waiting = queue().filter(({ pair, inLists }) => !inLists && pair[0] === from && pair[1] === to);
+    if (waiting.length) waiting[waiting.length - 1].inLists = true;
+  }
+});
 
 /** What {@link rebaseMaps} is given beside the repository. */
 export type MapMoves = Parameters<typeof rebaseMaps> extends [Repository, ...infer Moves] ? Moves : never;

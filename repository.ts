@@ -130,7 +130,8 @@ import { splitFrontmatter } from "./core/link-rewrite";
 import { rewriteCopiedLinks } from "./core/copy-links";
 import { keepFrontmatterFormatting } from "./core/rename-link-guard";
 import { RenameRepairWatch } from "./core/rename-repair";
-import { alwaysFollowedMove, chainRebase, mentionsOldPath, rebasePathList, type RenamePair } from "./core/rename-batch";
+import type { OwnMoves, RenamePair } from "./core/rename-batch";
+import { alwaysFollowedMove, chainRebase, mentionsOldPath, rebasePathList } from "./core/rename-batch";
 import {
   managedHeadingValue,
   readAiLocked,
@@ -549,9 +550,7 @@ export class Repository {
 
   /** Called once per vault-wide scan that skipped unreadable maps. */
   onUnreadableMaps?: (failures: { path: string; error: string }[]) => void;
-  /** Told once a step wrote `map` with its own `moves` in it, and once every source list follows a move VAM made (see movesWritten). */
-  onMovesWritten?: (map: MapDocument, moves: RenamePair[]) => void;
-  onSourcesMoved?: (move: RenamePair) => void;
+  ownMoves?: OwnMoves;
 
   /** The language fixed note text is written in for the current interface language (always "zh-TW" or "en"). */
   private get noteLanguage(): NoteLanguage {
@@ -2214,7 +2213,7 @@ export class Repository {
 
   async replaceSourcePath(oldPath: string, newPath: string): Promise<void> {
     await this.replaceSourcePaths([[oldPath, newPath]]);
-    this.onSourcesMoved?.([oldPath, newPath]);
+    this.ownMoves?.inLists([oldPath, newPath]);
   }
 
   /**
@@ -2224,6 +2223,7 @@ export class Repository {
    */
   async replaceSourcePaths(pairs: readonly RenamePair[], done?: (index: number) => boolean): Promise<void> {
     if (!pairs.some(([from, to]) => from !== to)) return;
+    const moved = (list: readonly string[]): string[] | null => rebasePathList(list, pairs, done);
     const failures: unknown[] = [];
     // Obsidian's update for an earlier rename of the same minutes may still be pending: its offsets shift with this write
     // too, so a rename right after one that was watched is watched as well (the "Always update" click comes once).
@@ -2242,8 +2242,8 @@ export class Repository {
         const metadata = frontmatter(raw);
         if (!marker(metadata["agent-map-node"])) continue;
         const note = await this.parseNote(file.path, raw);
-        const referencePaths = note.referencePaths && rebasePathList(note.referencePaths, pairs, done);
-        const sourcePaths = rebasePathList(note.sourcePaths, pairs, done);
+        const referencePaths = note.referencePaths && moved(note.referencePaths);
+        const sourcePaths = moved(note.sourcePaths);
         if (!referencePaths && !sourcePaths) continue;
         await this.app.vault.process(file, content => {
           const fm = frontmatter(content);
@@ -2254,22 +2254,14 @@ export class Repository {
               ? list.filter((value): value is string => typeof value === "string" && Boolean(value))
               : [];
           };
-          const references = rebasePathList(paths("reference-materials"), pairs, done);
-          const sources = rebasePathList(paths("source-notes"), pairs, done);
+          const references = moved(paths("reference-materials"));
+          const sources = moved(paths("source-notes"));
           if (!references && !sources) return content;
-          const next =
-            references || sources
-              ? this.patchedNote(
-                  file.path,
-                  content,
-                  {
-                    ...(references ? { referencePaths: references } : {}),
-                    ...(sources ? { sourcePaths: sources } : {})
-                  },
-                  {}
-                )
-              : content;
-          const written = next;
+          const patch = {
+            ...(references ? { referencePaths: references } : {}),
+            ...(sources ? { sourcePaths: sources } : {})
+          };
+          const written = this.patchedNote(file.path, content, patch, {});
           if (written !== content) this.renameWatch.remember(file.path, written, watchedPairs, undefined, content);
           return written;
         });

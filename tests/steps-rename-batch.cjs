@@ -510,7 +510,7 @@ async function wrongMerge() {
   for (const file of h.files.values()) if (file.stat) file.stat.ctime = Date.now() - 3000;
   return { ...made, card, parked };
 }
-const { relinkMergedCards } = load('core/merged-card-relink.ts', { obsidian: quiet });
+const { relinkMergedCards } = load('experiences/visual-map/merged-card-relink.ts', { obsidian: quiet });
 
 test('a card an earlier version left on a parked note after a merge goes back to the merged note, once, and no note loses text', async () => {
   const { h, sources, cards, card, parked } = await wrongMerge();

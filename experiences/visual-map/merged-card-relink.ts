@@ -1,7 +1,8 @@
-import { TFile } from "obsidian";
-import type { Repository } from "../repository";
-import { rebaseMapNotePaths } from "./repository-map-content";
-import { frontmatter } from "./repository-frontmatter";
+import { Notice, TFile } from "obsidian";
+import { t } from "../../i18n";
+import type { Repository } from "../../repository";
+import { rebaseMapNotePaths } from "../../core/repository-map-content";
+import { frontmatter } from "../../core/repository-frontmatter";
 
 /** How long the writes of one merge may take: a parked note written later than this after the merged note was changed on purpose. */
 const MERGE_WRITES_MS = 10_000;
@@ -54,6 +55,16 @@ export async function relinkMergedCards(repo: Repository): Promise<string[]> {
     await repo.rebuildDerivedData({ roots: [root] });
   }
   return names;
+}
+
+/** {@link relinkMergedCards} as VAM starts: the notice stays until it is closed, because the cards show another text now. */
+export async function relinkAtStartup(repo: Repository, log: (line: string) => void): Promise<void> {
+  try {
+    const names = await relinkMergedCards(repo);
+    if (names.length) new Notice(t("ui.merged_cards_relinked_0", names.join(t("ui.list_separator"))), 0);
+  } catch (error) {
+    log(error instanceof Error ? error.message : String(error));
+  }
 }
 
 /** The front matter of a note; one that cannot be read or parsed has none. */

@@ -45,7 +45,7 @@ export interface TransactionDeps {
     | "topicRoot"
     | "withNoteWriteGuard"
     | "acceptsNoteHistory"
-    | "onMovesWritten"
+    | "ownMoves"
   >;
   /**
    * `scope` is the repository the step writes through (a scoped view inside a transaction); omit it for the plain one.
@@ -527,7 +527,7 @@ export function begin(deps: TransactionDeps): Transaction {
   /** Last, once nothing of the step can fail any more: the rename events of its moves are not to be applied to its maps again. */
   const report = (journal: Journal): void => {
     const moves = journal.files.map(step => [step.from, step.to] as const);
-    if (moves.length) for (const item of journal.maps) repo.onMovesWritten?.(item.after, moves);
+    if (moves.length) for (const item of journal.maps) repo.ownMoves?.inMap(item.after, moves);
   };
 
   /** Writes `files` then `maps`; on failure reverts everything written and throws (AggregateError when reverting also failed). */

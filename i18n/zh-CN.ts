@@ -1832,6 +1832,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_task_batch_item_not_run": "没跑到",
   "ui.map_chat_task_auto_retry": "这一步失败后，系统自动重试了一次。",
   "ui.map_chat_task_record": "研究过程",
+  "ui.map_chat_task_undone": "已复原",
   "ui.map_chat_retry": "重试",
   "ui.map_chat_batch_stopped_failed_0_1_2_3": "研究停了：做完 {0}／{1} 篇，{2} 篇失败、{3} 篇没跑到。",
   "ui.map_chat_batch_stopped_0_1_2": "研究停了：做完 {0}／{1} 篇，{2} 篇没做。",

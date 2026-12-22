@@ -36,6 +36,7 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { assertTrusted, clickSelector, connectCdp, rendersInBackground, themeExpression, trustExpression, waitForInstance } from "./obsidian-cdp.mjs";
 import { writeReplayScript } from "./provider-guard.mjs";
+import { recordScenario } from "./test-cleanup.mjs";
 import { ensureAiStateFixture } from "./create-onboarding-test-vault.mjs";
 
 const visibleExpression = selector => `(()=>{const els=[...document.querySelectorAll(${JSON.stringify(selector)})];return {count:els.length,visible:els.some(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0})}})()`;
@@ -220,8 +221,13 @@ async function cli(args) {
     process.stdout.write(`CRASH scenario did not finish (app connection lost?) (${passed}/${(state.results ?? []).length} assertions) full log: ${state.logFile ?? "none"}\n`);
     process.exitCode = 2;
   });
+  const vault = option("vault") ?? scenario.vault;
+  // The session's end (test-harness.mjs --stop) reads these to tell a passed test from a failed one. Never a reason for a scenario to fail.
+  const record = entry => { try { if (vault) recordScenario(resolve(vault), { name: resolve(file), logDir, ...entry }); } catch (error) { process.stderr.write(`scenario result not recorded: ${error.message}\n`); } };
+  record({ started: true });
   try {
-    const { exitCode, lines } = await runScenario(scenario, { logDir, vault: option("vault") ?? scenario.vault, state });
+    const { exitCode, lines } = await runScenario(scenario, { logDir, vault, state });
+    record({ exitCode });
     state.done = true;
     return { code: exitCode, text: `${lines.join("\n")}\n` };
   } catch (error) {

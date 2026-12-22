@@ -574,7 +574,8 @@ export function markNumbers(text: string, claims: readonly Statement[], language
           .map(sentence =>
             !whole.some(claim => isIn(sentence, claim)) && (own(sentence) || !states(sentence, numbers, false))
               ? sentence
-              : `${sentence.trimEnd()}${mark}${/\s$/.test(sentence) ? " " : ""}`
+              : // Inside a line the mark stands before the semicolon, or it would read as the next clause's.
+                sentence.replace(/([；;]?)(\s*)$/, (_all, stop: string, space: string) => mark + stop + (space && " "))
           )
           .join("")
       );
@@ -746,10 +747,12 @@ export function settleNote(input: {
   const cut = cutStatements(input.detail, settled.missing, held);
   const pointed = pointToConfirmed(cut, settled);
   const summary = settleSummary(input.summary, settled, language);
+  // The mark is the program's own text, no sentence of the note.
+  const read = [summary, pointed].map(text => text.split(translateNote(language, "note.sentence_source_unread")).join(""));
   const open = [
     ...new Set([
-      ...openAfter(settled, [summary, pointed], pageOf),
-      ...[summary, pointed].flatMap(text => silentFacts(text, input.checked ?? [], input.verdicts))
+      ...openAfter(settled, read, pageOf),
+      ...read.flatMap(text => silentFacts(text, input.checked ?? [], input.verdicts))
     ])
   ];
   // What a cut could not take (it would have broken the line) still stands: it is not logged as gone.

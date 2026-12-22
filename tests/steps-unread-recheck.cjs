@@ -106,6 +106,12 @@ test('taking everything out would empty the note: it is kept, marked and open; s
   assert.ok(lean.open.length > 0);
 });
 
+test('in a summary of one line the mark stands before the semicolon, and the mark itself is never listed as an open sentence', () => {
+  const out = pass({ summary: '平均客單價為 185 元；其餘資料不足。', detail: `平均客單價為 185 元。[甲](${SHUT})`, claims: [tag('185 元')] });
+  assert.equal(out.summary, '平均客單價為 185 元（這個來源沒讀到）；其餘資料不足。');
+  assert.ok(out.open.length > 0 && !out.open.some(text => text.includes('沒讀到')), JSON.stringify(out.open));
+});
+
 test('a number another read page holds is not taken out with the unread one', () => {
   const out = pass({ detail: `${LONG}北區客單價 185 元。[甲](${SHUT})\n\n南區客單價 185 元。[乙](${OPEN})`, claims: [tag('185 元')], pages: { [OPEN]: `${pages[OPEN]}南區客單價 185 元。` }, found: { facts: [], notFound: ['北區客單價 185 元'] } });
   assert.ok(out.detail.includes('南區客單價 185 元'), out.detail);

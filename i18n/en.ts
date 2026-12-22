@@ -4195,7 +4195,8 @@ export const en = {
     "If you edit a researched card, it goes back to 1: its words are no longer the ones that were checked.",
   "ui.trust_note": "The card colour is yours for sorting; it has nothing to do with the trust level.",
   "ui.trust_info_button": "Trust level: what 1, 2 and 3 mean",
-  "ui.trust_hover_0_1": "Trust level {0}: {1}"
+  "ui.trust_hover_0_1": "Trust level {0}: {1}",
+  "ui.trust_unsourced": 'A card tagged "No source found" also counts as 1: it states things no source backs.'
 } as const;
 
 export type TranslationKey = keyof typeof en;

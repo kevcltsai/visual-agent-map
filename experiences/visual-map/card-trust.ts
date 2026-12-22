@@ -46,6 +46,7 @@ export class TrustInfoModal extends Modal {
       list.createEl("dd", { text: t(LEVEL_TEXT[level]) });
     }
     contentEl.createEl("p", { cls: "vam-trust-raise", text: t("ui.trust_raise") });
+    contentEl.createEl("p", { cls: "vam-trust-raise", text: t("ui.trust_unsourced") });
     contentEl.createEl("p", { cls: "vam-trust-raise", text: t("ui.trust_raise_edit") });
     contentEl.createEl("p", { cls: "vam-trust-note", text: t("ui.trust_note") });
   }

@@ -41,9 +41,27 @@ test('3 needs the proofread record for exactly this text; the record never lifts
   assert.equal(trustLevel(checked(researched({ researchOverview: true }))), 2);
 });
 
-test('a full research that still has unmatched claims stays 2 even beside a record', () => {
-  const marked = { ...checked(researched()), researchUnsourced: [{ count: 3, hash: unsourcedHash(prose) }] };
-  assert.equal(trustLevel(marked), 2);
+test('a full research whose proofread left no check record stays 2 (numbers nothing holds), not 1', () => {
+  assert.equal(trustLevel(researched()), 2);
+  assert.equal(allMatched(outcome({ uncovered: 2 })), false, 'uncovered numbers: no 3, the level stays 2');
+});
+
+test('a card showing 查不到來源 is 1, also beside a check record; a mark for other text is not shown and the card is judged as before', () => {
+  const mark = { researchUnsourced: [{ count: 3, hash: unsourcedHash(prose) }] };
+  assert.equal(trustLevel({ ...researched(), ...mark }), 1, 'full research, mark shown');
+  assert.equal(trustLevel({ ...checked(researched()), ...mark }), 1, 'a record of the same text does not lift it');
+  const stale = { researchUnsourced: [{ count: 3, hash: unsourcedHash({ summary: '別的字', detail: '別的字' }) }] };
+  assert.equal(trustLevel({ ...researched(), ...stale }), 2, 'mark of other text: the full research reads 2');
+  assert.equal(trustLevel({ ...checked(researched()), ...stale }), 3, 'a 3 is not touched by a mark that does not show');
+  assert.equal(trustLevel({ ...researched({ researchOverview: true }), ...stale }), 2);
+  const none = { count: 0, hash: unsourcedHash(prose) };
+  assert.equal(trustLevel({ ...researched(), researchUnsourced: [none] }), 1, 'no source could be opened (count 0) is marked too');
+});
+
+test('an edit hides the mark and the card falls to 1 by the edit rule; the undo brings the mark and 1 back', () => {
+  const marked = { ...researched(), researchUnsourced: [{ count: 3, hash: unsourcedHash(prose) }] };
+  assert.equal(trustLevel({ ...marked, detail: marked.detail.replace('3,000', '3,500') }), 1);
+  assert.equal(trustLevel(marked), 1);
 });
 
 test('text the user changed after the research goes back to 1, and an undo that brings the text back brings the level back', () => {

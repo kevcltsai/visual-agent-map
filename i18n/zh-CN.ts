@@ -3907,5 +3907,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.trust_raise_edit": "研究过的卡片，你改了内容就回到 1，因为卡片上的字已不是当时核对的那一段。",
   "ui.trust_note": "卡片颜色是你自己分类用的，和可信度无关。",
   "ui.trust_info_button": "可信度：1、2、3 是什么意思",
-  "ui.trust_hover_0_1": "可信度 {0}：{1}"
+  "ui.trust_hover_0_1": "可信度 {0}：{1}",
+  "ui.trust_unsourced": "卡片挂了“查不到来源”也算 1：说法没有任何来源撑着。"
 };

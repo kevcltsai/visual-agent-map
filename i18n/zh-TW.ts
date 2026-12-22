@@ -3908,5 +3908,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.trust_raise_edit": "研究過的卡片，你改了內容就回到 1，因為卡片上的字已不是當時核對的那一段。",
   "ui.trust_note": "卡片顏色是你自己分類用的，和可信度無關。",
   "ui.trust_info_button": "可信度：1、2、3 是什麼意思",
-  "ui.trust_hover_0_1": "可信度 {0}：{1}"
+  "ui.trust_hover_0_1": "可信度 {0}：{1}",
+  "ui.trust_unsourced": "卡片掛了「查不到來源」也算 1：說法沒有任何來源撐著。"
 };

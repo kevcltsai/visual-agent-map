@@ -378,8 +378,8 @@ export class ResearchProof {
       // once more on a fresh fetch, and one that still does not match is taken out of the note (summary and detail).
       let summaryOut = applied?.summary ?? saved.summary;
       let claimsRemoved = 0;
-      if (everyPage && CLAIM_CHECK_ENABLED && !summaryLeftByProof(saved)) {
-        const claims = result.claims ?? [];
+      if (everyPage && CLAIM_CHECK_ENABLED && result.claims?.length && !summaryLeftByProof(saved)) {
+        const claims = result.claims;
         const reread = new Map<string, string>();
         const claimPage = (url: string): string | undefined => reread.get(webUrlKey(url)) ?? pageOf(url);
         let verdicts = checkClaims(claims, claimPage);

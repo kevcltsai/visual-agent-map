@@ -2996,6 +2996,11 @@ test('skip: the row says 已略過 with 還原 while it is recent, the count dro
   // Everything else skipped and the check done: finished, the skipped one is among the notices.
   delete saved().bookProof.skipped; delete saved().bookProof.incomplete;
   assert.ok(texts(bar()).includes('圖文書：已完成') && texts(bar()).some(text => /分享前可看 1 項提示/.test(text)), texts(bar()).join('|'));
+  assert.ok(!texts(bar()).some(text => /校對完了/.test(text)) && classOf(bar(), 'vam-book-stages') === undefined, 'nothing says every card passed');
+  // A chapter that failed its check and is skipped: its own light does not turn into a pass.
+  const left = { ...againData({}), order: ['x', 'y'], skippedStatus: { x: 'proof unmet: C1' } };
+  const model = ui.bookProgressOf(left, doneProg(), id => (id === 'x' ? 'needs-review' : 'checked'), id => (id === 'x' ? 'proof unmet: C1' : undefined));
+  assert.deepEqual([model.say.code, model.cards.find(card => card.nodeId === 'x').proof.state], ['done', 'warn']);
   for (const language of ['en', 'zh-CN']) { lang(language); saved().bookProof.stale = true; const words = texts(bar()).join('|'); assert.ok(!/ui\.book/.test(words), words); }
   lang('zh-TW');
 });

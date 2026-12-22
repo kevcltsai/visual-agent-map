@@ -41,7 +41,6 @@ import {
 } from "./book-must-list";
 import { fixAgainReplans } from "./book-fix-again-retry";
 import { fixAgainView, renderFixAgainCard, type FixAgainView } from "./book-round-text";
-import { statusSkipped } from "../../core/book-pipeline/ai-round";
 import { fixAgainPlan, roundHasWork, type RoundCard } from "../../core/book-pipeline/round-plan";
 import { joinReasons, plainIssueText, splitCarriedIssue } from "./book-pipeline-reasons";
 import {
@@ -394,7 +393,7 @@ export function bookProgressOf(
     status,
     stageOf,
     ...(issueOf ? { issueOf } : {}),
-    resolved: id => !!resolved?.(id) || statusSkipped(data, id, issueOf?.(id) ?? ""),
+    ...(resolved ? { resolved } : {}),
     active: progress?.active ?? false,
     ...(progress?.current ? { live: progress.current } : {}),
     // The time left is shown only while a drive runs the book (a stopped run or a gate has no speed to go by).
@@ -911,8 +910,9 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
       actions.pagesRun.stop
     );
   }
-  // A finished run with something left (or in a fix round) shows no stage row: "4/4" would read as nothing left.
-  const settled = state.mode !== "done" || state.model.say.code === "done" || state.model.say.code === "updating";
+  // A finished run with something left or skipped (or in a fix round) shows no stage row and no "all proofread": it would read as nothing left.
+  const all = state.model.say.code === "done" && !state.mustItems?.some(item => item.skipped);
+  const settled = state.mode !== "done" || all || state.model.say.code === "updating";
   if (settled) {
     // Nothing in work on any card (the closing moments of an update): full cells would read as finished.
     if (state.updating === undefined || state.model.stages.some(cell => cell.state === "run")) renderStages(bar, state);

@@ -200,6 +200,7 @@ export type MapChatAction =
       otherProvider?: true;
       /** research_standard: true = the user explicitly asked for the whole note to be rewritten; the write-back replaces it ("fresh", with a backup) for this run only. Present only when true. */
       rewrite?: true;
+      quick?: true; // research_standard: the user named the quick research; set by the program (core/quick-research.ts), never by the model
     }
   /**
    * Looks for one picture on the web and puts it on the canvas as an annotated image (not into a card: that is `find_images`).

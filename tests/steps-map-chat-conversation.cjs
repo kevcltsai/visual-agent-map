@@ -1477,6 +1477,21 @@ test('turn: a new tree with research applies the tree only, says so, and offers 
   assert.deepEqual(offers.map(o => o.label), ['Research this tree', 'a', 'b']);
 });
 
+test('turn: the button of a held research keeps the quick research the user named', async () => {
+  const { asksQuickResearch } = load('core/quick-research.ts');
+  for (const [words, quick] of [['build a tree and quick research it', true], ['build a tree and research it', false]]) {
+    const r = turnRig();
+    const offers = [];
+    r.panel.attachUpgrades = list => offers.push(...list);
+    r.ports.applyActions = () => Promise.resolve([{ status: 'done', text: 'ok' }]);
+    r.panel.takeSteerTexts = () => [words];
+    await start(r);
+    r.state.requests[0].resolve(REPLY([add('r', ''), add('c', 'new:r'), study('new:c')], { remaining: '' }));
+    await r.sending;
+    assert.equal(asksQuickResearch(offers[0].message), quick, offers[0].message);
+  }
+});
+
 // Research the user did not ask for waits for a button (owner 2026-12-16: map chat is for fast analysis).
 const { holdUnaskedResearch } = load('core/map-chat-plan.ts');
 test('unasked research: held unless the words ask for it, agree to it, or the research is part of the answer', () => {

@@ -21,7 +21,6 @@ export { deletedChapterTitles, mentionedDeletedChapters, renderBookSettingsField
 export { BookStepError } from "./core/steps/book-pipeline/base";
 export { BookPipelineRunError, stepCounts } from "./experiences/visual-map/book-pipeline-run";
 export { readBookPipeline, bookTreeIds } from "./core/book-pipeline/model";
-export { fixAgainPlan } from "./core/book-pipeline/machine";
 export { bookStructure } from "./core/book-pipeline/structure";
 export { OPEN_ISSUES_MARKER } from "./core/book-pipeline/open-issues";
 export { reviewEntries, putProgramCallout, collapseReviewCallouts, markReviewHandled } from "./experiences/visual-map/book-pipeline-review";

@@ -6232,6 +6232,26 @@ test('leftovers: a chapter that may only be checked, stopped during its proofrea
   assert.equal((await r.state()).redoing, undefined);
 });
 
+test('leftovers: a failed chapter that may not be written again, with a problem the reader skipped: the check is told of it, its sentence is not changed, it stays skipped', async () => {
+  const { r, st } = await againRig();
+  const at = idA(r); const listed = (await r.state()).aiProof[at].open;
+  const { id, quote } = listed.find(i => i.reason === 'still_present');
+  const { chapterBody, detailBlockOf } = S.load('core/book-pipeline/note-sections.ts'); const detailBody = raw => chapterBody(detailBlockOf(raw)).trim();
+  await r.runs.skipBookItem(r.mapPath, { kind: 'open', nodeId: at, id, quote }, true);
+  await r.repo.updateNoteRawGuarded(r.nodes[1].path, c => { const text = detailBody(c); return c.replace(text, `${text.slice(0, -6)}==${text.slice(-6)}==%%備註#1：my note%%`); }, {});
+  const { mayRewriteRaw } = S.load('core/book-pipeline/body-integrity.ts');
+  assert.deepEqual([mayRewriteRaw(r.raw(1)), mayRewriteRaw(r.raw(1), { rerun: true, holdNotes: true })], [true, false], 'the program\'s text with a note: sentences may be fixed, the chapter not written again');
+  await r.repo.writePipelineFields(r.nodes[1].path, { pipelineStage: 'needs-review', pipelineIssue: 'proof unmet: C1' });
+  const told = []; const orig = r.ports.aiProof; const fixes = finishedCalls(r).fix;
+  r.ports.aiProof = async (request, ...rest) => { if (request.title === 'SecretTitleA') told.push((request.prior ?? []).map(p => p.id)); const out = await orig(request, ...rest); return { ...out, checks: out.checks.map(c => ({ ...c, problem: `${c.problem} (reworded)` })), prior: (request.prior ?? []).map(p => ({ id: p.id, status: 'still' })) }; };
+  st.again = true; st.mode = 'same';
+  await r.runs.fixAgain(r.mapPath); await settleRuns(r);
+  assert.ok(told.length && told[0].includes(`S-${id}`), JSON.stringify(told));
+  const open = (await r.state()).aiProof[at].open;
+  assert.equal(open.find(i => i.quote === quote)?.skipped, true, JSON.stringify(open));
+  assert.equal(finishedCalls(r).fix, fixes, 'no fix call'); assert.ok(r.raw(1).includes(quote));
+});
+
 test('leftovers: a failed chapter that holds the reader\'s notes is not written again; the calls it takes are counted with its sentence fixes', async () => {
   const { r } = await cleanBook(); await finishAi(r);
   await r.repo.writePipelineFields(r.nodes[1].path, { pipelineStage: 'needs-review', pipelineIssue: 'proof unmet: C1' });

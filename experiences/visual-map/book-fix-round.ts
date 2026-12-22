@@ -6,6 +6,7 @@ import {
   rekeyBookProof,
   reopenAiCheck,
   reopenAiRound,
+  reopenRedo,
   setSkipped,
   type BookItemRef
 } from "../../core/book-pipeline/ai-round";
@@ -57,11 +58,14 @@ export async function markStaleAfterRerun(host: FixRoundHost, drive: Drive): Pro
  * way says again what it said before the round, so nothing leaves the list without having been looked at.
  */
 export async function settleRedo(host: Pick<FixRoundHost, "giveBack">, drive: Drive): Promise<void> {
-  for (const [id, { issue, held }] of Object.entries(drive.store.state.redoing ?? {})) {
+  for (const [id, { issue, held, proof }] of Object.entries(drive.store.state.redoing ?? {})) {
     const stage = drive.stages.get(id);
     const slot = drive.store.state.aiProof?.[id];
     // A chapter that was only checked still has the text its old problems are about: a check that did not finish replaces none of them.
-    const ended = (stage === "checked" || stage === "needs-review") && !!slot?.done && !(held && slot.incomplete);
+    const ended =
+      (stage === "checked" || stage === "needs-review") &&
+      !!slot?.done &&
+      !(held && (slot.incomplete || slot.key === proof?.key));
     if (!ended && drive.cards.has(id)) await host.giveBack(drive, id, issue);
     await drive.store.commit(state => ({ state: endRedo(state, id, !ended), accepted: true }));
   }
@@ -174,7 +178,14 @@ export async function startFixRound(host: FixRoundHost, drive: Drive, data: Book
           }));
           await host.redo(drive, id, plan.recheck.includes(id));
         },
-        proof: id => host.proofAfterRedo(drive, id),
+        proof: async id => {
+          const now = plan.recheck.includes(id) ? await chapterCard(id) : undefined;
+          if (now) {
+            const { body } = roundCardOfFile(now, undefined);
+            await drive.store.commit(state => reopenRedo(state, id, aiProofKey(cardRevision(state, id), body)));
+          }
+          await host.proofAfterRedo(drive, id);
+        },
         finished
       });
       await settleRedo(host, drive);

@@ -478,6 +478,16 @@ export function beginAiStep(
     }
   };
 }
+/** Every item under an id of its own (a kept one and one of the new check may both be "P1"): a skip names its item by it. */
+const withOwnIds = (open: readonly AiProofOpen[]): AiProofOpen[] => {
+  const used = new Set<string>();
+  return open.map(item => {
+    let id = item.id;
+    for (let n = 2; used.has(id); n++) id = `${item.id}-${n}`;
+    used.add(id);
+    return id === item.id ? item : { ...item, id };
+  });
+};
 const withOpen = (
   open: readonly AiProofOpen[],
   pending: readonly AiProofPending[],
@@ -503,14 +513,17 @@ export function keptForLocked(
   keep: (item: { chapter?: number; quote: string }) => boolean
 ): AiProofOpen[] {
   const kept: AiProofOpen[] = [];
-  const items = [
+  const items: AiProofOpen[] = [
     ...(slot?.before?.open ?? []),
     ...(slot?.open ?? []),
     ...(slot?.pending ?? []).map(item => ({ ...item, reason: "ai_locked" }))
   ];
+  const skipped = items.filter(item => item.skipped);
   for (const item of items) {
     if (!keep(item)) continue;
-    if (kept.some(old => sameSpot(old, item))) continue;
+    // Beside a skipped problem another one on the same sentence is its own item.
+    const own = skipped.some(skip => sameSpot(skip, item));
+    if (kept.some(old => sameSpot(old, item) && (!own || squash(old.problem) === squash(item.problem)))) continue;
     kept.push({
       id: item.id.startsWith("locked-") ? item.id : `locked-${item.id}`,
       ...(item.chapter ? { chapter: item.chapter } : {}),
@@ -599,6 +612,7 @@ export function applyAiProof(
       slot.open = [...kept, ...fresh.filter(item => !seen(item))];
       delete slot.again;
     } else slot.open = fresh;
+    slot.open = withOwnIds(slot.open);
   }
   // A chapter the check did not see was not proofread: never shown as all solved. A check that saw every chapter again lifts it.
   if (result.locked?.length) {

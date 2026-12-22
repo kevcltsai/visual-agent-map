@@ -238,6 +238,12 @@ export function beginRedo(data: BookPipelineData, nodeId: string, issue: string,
   next.revision++;
   return next;
 }
+/** A chapter that is only checked again: its proofread goes on from the saved one ({@link reopenAiCheck}), so what the reader skipped there stays skipped. */
+export function reopenRedo(data: BookPipelineData, nodeId: string, key: string): Committed {
+  const saved = data.redoing?.[nodeId]?.proof;
+  if (!saved?.done) return { state: data, accepted: false };
+  return reopenAiCheck({ ...data, aiProof: { ...(data.aiProof ?? {}), [nodeId]: saved } }, nodeId, key);
+}
 /** The chapter was done again, or (`undo`) was not: its proofread as it was comes back. */
 export function endRedo(data: BookPipelineData, nodeId: string, undo: boolean): BookPipelineData {
   if (!data.redoing?.[nodeId]) return data;

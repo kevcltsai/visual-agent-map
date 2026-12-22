@@ -1278,6 +1278,11 @@ test('skip: it leaves the count and the plan, can be taken back, survives a new 
   const fixed = machine.applyAiFix(f.state, f.token, { applied: 1, appliedIds: ['2'], key: 'k9' }).state;
   const c = begin(fixed, { nodeId: 'a', rerun: true }, 'k9', 'proof');
   assert.deepEqual(plain(machine.applyAiProof(c.state, c.token, { ...reworded, still: ['S-1'] }).state.aiProof.a.open.map(i => [i.id, !!i.skipped])), [['1', true]], 'listed once');
+  // both named P1 by their checks: each is an item of its own, so the new one can be skipped too
+  const clash = machine.applyAiProof(c.state, c.token, { checked: 2, pending: [], open: [{ ...itemOf('1', 'unfixable', 'one'), problem: 'something else' }] }).state;
+  assert.deepEqual(plain(clash.aiProof.a.open.map(i => [i.id, !!i.skipped])), [['1', true], ['1-2', false]]);
+  const locked = machine.keptForLocked(clash.aiProof.a, () => true);
+  assert.equal(locked.length, 2, 'a locked chapter keeps both');
   // a chapter's status: only for the issue it had
   const status = machine.setSkipped(state, { kind: 'status', nodeId: 'b', issue: 'proof unmet: C1' }, true).state;
   assert.equal(machine.statusSkipped(status, 'b', 'proof unmet: C1'), true);

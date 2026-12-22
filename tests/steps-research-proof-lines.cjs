@@ -162,7 +162,7 @@ test('Quick (簡要) shows no 校對中 and its result has no proof, so no line'
 });
 
 test('the card and progress views name the stage 校對中 (all three languages)', () => {
-  for (const [lang, text] of [['en', 'Proofreading'], ['zh-TW', '校對中'], ['zh-CN', '校对中']]) assert.ok(read(`i18n/${lang === 'en' ? 'en' : lang}.ts`).includes(`"ui.research_stage_proof": "${text}`), lang);
+  for (const [lang, text] of [['en', 'Ready to read, proofreading'], ['zh-TW', '可以先看，校對中'], ['zh-CN', '可以先看，校对中']]) assert.ok(read(`i18n/${lang}.ts`).includes(`"ui.research_stage_proof": "${text}"`), `${lang}: what the user can do comes first, a card cuts the end off`);
   assert.match(read('experiences/visual-map/research-stage-clock.ts'), /case "proof":\s*return t\("ui\.research_stage_proof"\)/);
   assert.match(read('experiences/visual-map/research-progress.ts'), /"charts" \| "proof"/);
 });

@@ -138,10 +138,21 @@ export function withUnfinished(
   // A finished run is "finished" only with no must-fix problem left (the closing page's "to fix"); notices alone never hold it back.
   if (model.say.code === "done" || model.say.code === "done_review") {
     const order = effectiveOrder(data);
-    const open = aiNumbers(data, order, needsReview(order), stageOf, issueOf).open;
+    const { open, must } = aiNumbers(data, order, needsReview(order), stageOf, issueOf);
     const code = open ? "unfinished" : "done";
+    // A proofread chapter with a problem left is not "done" in the proofread stage either: "4/4" would read as nothing left.
+    const left = model.cards.filter(
+      card => card.proof.state === "on" && must.some(item => item.nodeId === card.nodeId)
+    ).length;
+    const stages = left
+      ? model.stages.map(cell =>
+          cell.key === "proof"
+            ? { ...cell, state: "warn" as const, done: cell.done - left, warn: cell.warn + left }
+            : cell
+        )
+      : model.stages;
     if (code !== model.say.code)
-      return { ...model, say: { ...model.say, code, act: open > 0, ...(open ? { open } : {}) } };
+      return { ...model, stages, say: { ...model.say, code, act: open > 0, ...(open ? { open } : {}) } };
   }
   return model;
 }

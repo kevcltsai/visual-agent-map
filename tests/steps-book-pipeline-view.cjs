@@ -2815,6 +2815,8 @@ test('completion status: 0 must-fix = finished; 1 or more = "not finished: N nee
     assert.equal(r.state.model.say.code, 'unfinished');
     assert.equal(ui.bookSayText(r.state.model).main, `還沒完成：${n} 項需要你看。`);
     assert.match(ui.bookFootText(full(r.state.model)), new RegExp(`^流程完成 [1-9]?\\d%・還有 ${n} 項要你看$`), 'below 100 and says what is left');
+    const proof = r.state.model.stages.find(cell => cell.key === 'proof');
+    assert.deepEqual([proof.done, proof.warn, proof.total, proof.state], [3, 1, 4, 'warn'], 'the proofread stage is not 4/4 while chapter a has a problem left');
     const all = texts(r.bar).join('|');
     assert.ok(!/已完成|Finished/.test(all), 'no finished wording');
     assert.ok(all.includes(`還沒完成：${n} 項需要你看`));

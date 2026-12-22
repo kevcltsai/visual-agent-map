@@ -1,11 +1,11 @@
 import type { Note, NotePatch } from "./repository-note-types";
 import { patchChecked, readChecked } from "./research-checked";
 import { patchUnsourced, readUnsourced } from "./research-unsourced";
+import { patchWebBasis, readWebBasis } from "./web-basis";
 import { detailWithOpenItems, section } from "./repository-note-body";
 
 const OVERVIEW_KEY = "research-overview";
 const OUTLINE_KEY = "research-outline";
-const BASIS_KEY = "web-basis";
 const RETRIEVED_KEY = "research-retrieved-at";
 
 /** How far a card's research went, from its frontmatter: `researchOverview` (a brief), `researchOutline` (one sentence), `webBasis` (no look-up of its own) and when it last used the web. */
@@ -15,10 +15,9 @@ export function readResearchMarks(
   Note,
   "researchOverview" | "researchOutline" | "researchUnsourced" | "researchChecked" | "webBasis" | "researchRetrievedAt"
 > {
-  const basis = fm[BASIS_KEY];
   const retrieved = fm[RETRIEVED_KEY];
   return {
-    ...(basis === "cards" || basis === "none" ? { webBasis: basis } : {}),
+    ...readWebBasis(fm),
     ...(retrieved instanceof Date
       ? { researchRetrievedAt: retrieved.toISOString() }
       : typeof retrieved === "string" && retrieved
@@ -57,8 +56,12 @@ export function patchResearchMarks(
   else if (patch.researchOverview === false) delete fm[OVERVIEW_KEY];
   if (patch.researchRetrievedAt) fm[RETRIEVED_KEY] = patch.researchRetrievedAt;
   else if (patch.researchRetrievedAt === null) delete fm[RETRIEVED_KEY];
-  if (patch.webBasis) fm[BASIS_KEY] = patch.webBasis;
-  else if (patch.webBasis === null) delete fm[BASIS_KEY];
+  patchWebBasis(
+    fm,
+    patch,
+    () => prose(before),
+    () => prose(after())
+  );
   if (patch.researchOutline) fm[OUTLINE_KEY] = true;
   else if (patch.researchOutline === false || patch.summary !== undefined) delete fm[OUTLINE_KEY];
 }

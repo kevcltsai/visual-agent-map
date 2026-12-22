@@ -1,5 +1,4 @@
 import type { App } from "obsidian";
-import { upgradeNotice } from "../../ui/background-run";
 import { t } from "../../i18n";
 import { normalizeReasoningLevel, type Settings } from "../../repository";
 import { FALLBACK_MODEL, resolveMediaModel, resolveTaskModel, type ModelChoice } from "../../ai/model-resolution";
@@ -11,12 +10,7 @@ import { CLAUDE_ONLY_MODEL } from "../../core/book-ai-tools";
 import type { BookRunConfig } from "./book-run-types";
 import type { AiRuntimeService } from "../../core/ai-runtime-service";
 import type { ModelDiscovery, ModelDiscoveryState } from "../../core/model-discovery";
-import {
-  hasSplitModelSettings,
-  modelMigrationNotice,
-  type ModelMigrationNotice,
-  type OldModelPair
-} from "../../core/model-settings-migration";
+import { hasSplitModelSettings } from "../../core/model-settings-migration";
 
 /** What the model choices read and tell on the plugin. */
 export interface ModelChoicePlugin {
@@ -159,29 +153,11 @@ export function mediaModelFor(task: "research" | "image", used: { model: string;
 export function briefWriter<T extends { model: string; chosen?: boolean }>(used: T, context: Partial<TaskContext>): T {
   return isLightResearch(context) ? { ...used, model: mediaModelFor("research", used) } : used;
 }
-/** Says once, until it is clicked away, that the separate model settings became one choice in the chat box. */
-export function tellModelMigration(plugin: ModelChoicePlugin, told: ModelMigrationNotice | null): void {
-  if (!told) return;
-  const pair = ({ model, reasoning }: OldModelPair): string =>
-    `${model ? modelLabel(model) : t("ui.model_moved_fast")}${t("ui.model_menu_comma")}${t(reasoning ? `ui.${reasoning}` : "ui.auto")}`;
-  const { before } = told;
-  const { model, reasoning } = currentModelChoice(plugin);
-  upgradeNotice(
-    [
-      t("ui.model_moved_0", pair({ model, reasoning })),
-      before ? t("ui.model_moved_before_0_1", pair(before.chat), pair(before.content)) : "",
-      told.mediaReset ? t("ui.model_moved_media") : ""
-    ]
-      .filter(Boolean)
-      .join(" ")
-  );
-}
-
 const MODEL_BACKUP_KEY = "vam-model-settings-backup";
 /**
  * The saved data with the backup of the old model settings this device keeps: a synced device on an older version drops the
  * backup, or the part it does not know, from the settings file and writes the old keys back with defaults. Without it the old
- * values would be lost and the notice told again, so this device's values win, key by key.
+ * values would be lost, so this device's values win, key by key.
  */
 export function withModelBackup(app: App, saved: Partial<Settings> | null): Partial<Settings> | null {
   if (!saved) return saved;
@@ -190,7 +166,7 @@ export function withModelBackup(app: App, saved: Partial<Settings> | null): Part
     ? { ...saved, modelSettingsBackup: { ...saved.modelSettingsBackup, ...kept } }
     : saved;
 }
-/** Removed model settings were migrated while loading: write the data back at once so it runs only once, keep the backup on this device too, and tell the user. */
+/** Removed model settings were migrated while loading: write the data back at once so it runs only once, and keep the backup on this device too. */
 export async function finishModelMigration(
   plugin: ModelChoicePlugin & { app: App },
   saved: Partial<Settings> | null,
@@ -199,5 +175,4 @@ export async function finishModelMigration(
   if (legacyChatModel || hasSplitModelSettings(saved)) await plugin.saveSettings();
   const { modelSettingsBackup } = plugin.settings;
   if (modelSettingsBackup) plugin.app.saveLocalStorage(MODEL_BACKUP_KEY, modelSettingsBackup);
-  tellModelMigration(plugin, modelMigrationNotice(saved));
 }

@@ -818,7 +818,7 @@ test('a full research whose writer tagged no claim stays 2: nothing was held aga
 
 test('a worked-out number the body lost is gone from the summary, the preview and its cell label too; one the summary still states keeps the card at 2', async () => {
   const lost = { text: 'about 6.9%', url: '', basis: 'estimate', from: ['1530', '708,406'] };
-  const said = { summary: 'The tower was built in 1530, about 6.9% of the town. The guild met there every spring.', preview: 'The tower dates from 1530, and it is 6.9% of the town.\n\nThe guild met there every spring.' };
+  const said = { summary: 'The tower was built in 1530 by the guild. It is about 6.9% of the town. The guild met there every spring.', preview: 'The tower dates from 1530, the guild says. It is 6.9% of the town.\n\nThe guild met there every spring.' };
   const run = async words => {
     const h = await harness({ read: true, detail: `${SENTENCE} [a](${READ})\n\n${OTHER}\n\n| Part | Share |\n|---|---|\n| Tower | about 6.9% (estimated) |\n| Guild | all |`, script: { proof: () => proofReply(rightCheck(OTHER, 0)) } });
     h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'The tower was built in 1530 by the guild. The guild met every spring.' });
@@ -831,9 +831,11 @@ test('a worked-out number the body lost is gone from the summary, the preview an
   assert.doesNotMatch(h.raw(), /6\.9|estimated/);
   assert.match(h.raw(), /The tower dates from 1530/, 'the rest of the preview stays');
   const note = await h.note();
-  assert.equal(note.summary, 'The tower was built in 1530. The guild met there every spring.');
+  assert.equal(note.summary, 'The tower was built in 1530 by the guild. The guild met there every spring.');
+  const apart = await run({ ...said, preview: 'The tower dates from 1530, the guild says.\n\nThe guild met there every spring.' });
+  assert.match(apart.raw(), /The tower dates from 1530, the guild says\.\n>\n> The guild met there every spring\./, 'a longer preview that never stated it is not replaced by the cut summary');
   const whole = await run({ summary: 'It is 6.9% of the town.', preview: undefined });
-  assert.equal((await whole.note()).summary, 'It is 6.9% of the town.');
+  assert.equal((await whole.note()).summary, 'It is 6.9% of the town.(no source found)', 'it says so where it stands');
   assert.ok(whole.log.done[0].proof.uncovered > 0);
   assert.equal(trustOf(await whole.note()), 2);
 });

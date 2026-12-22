@@ -109,7 +109,10 @@ export async function runParts(list, layer = "integration", shard = parseShard()
 async function main() {
   const { enterHeavy, refuseLocalFullRun } = await import("./heavy-lock.mjs");
   refuseLocalFullRun("npm run test:integration", { selected: !!process.env.VAM_AFFECTED_TESTS });
+  const { guardRun } = await import("./test-guard.mjs");
+  guardRun({ limitMs: 0 });
   await enterHeavy("npm run test:integration");
+  guardRun();
   (await import("./build-bundle.mjs")).buildBundle();
   const started = performance.now();
   const failed = await runParts(shardParts(parts, parseShard(), { reverse: true }));

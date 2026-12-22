@@ -85,6 +85,13 @@ function unstatedLines(lines: readonly string[], code: readonly boolean[]): bool
   });
 }
 
+/** The detail without the sections that state nothing as found (its update log repeats the summary's words). */
+export function statedText(detail: string): string {
+  const lines = detail.split("\n");
+  const unstated = unstatedLines(lines, fencedLines([...lines]));
+  return lines.filter((_line, at) => !unstated[at]).join("\n");
+}
+
 /**
  * Whether the pipeline cuts what this pass finds. Off until it has run on real full-research notes with the pages they cited and
  * wrongly cut sentences are near 0; until then the pass only counts (`uncovered` of the proof outcome).

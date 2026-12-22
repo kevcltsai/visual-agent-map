@@ -23,7 +23,7 @@ import {
   runNoteFix,
   runNoteProof
 } from "../../core/steps/research-proof/step";
-import { type ContentLanguage } from "../../i18n";
+import { translateNote, type ContentLanguage } from "../../i18n";
 import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import { guardGivenMedia } from "../../ai/markdown-neutralize";
@@ -42,7 +42,7 @@ import {
   type QuoteMissing
 } from "../../core/source-quotes";
 import { markNumberGaps, NUMBER_CHECK_ENABLED } from "../../core/source-number-check";
-import { COVERAGE_REMOVES, dropUncovered, markUnreadSources } from "../../core/number-coverage";
+import { COVERAGE_REMOVES, dropUncovered, markUnreadSources, statedText } from "../../core/number-coverage";
 import { CLAIM_CHECK_ENABLED, checkClaims, cutFromSummary, removable, removeClaims } from "../../core/claim-check";
 import { allowedUrl } from "../../core/argument-map/source-proof";
 import { sourceQuotesWanted } from "../../core/steps/task/prompt-policy";
@@ -452,14 +452,15 @@ export class ResearchProof {
         const inDetail = removeClaims(detail, failed);
         gone.push(...failed.map(claim => claim.text));
         // The summary and the preview do not go on stating what the body lost.
-        const held = verdicts.filter(item => item.ok).map(item => item.claim);
-        const inSummary = cutFromSummary(summaryOut, failed, held);
-        const inPreview = cutFromSummary(result.preview ?? "", failed, held);
+        const unheld = translateNote(input.language, "note.sentence_unsourced");
+        const stated = statedText(inDetail.text);
+        const inSummary = cutFromSummary(summaryOut, failed, stated, unheld);
+        const inPreview = cutFromSummary(result.preview ?? "", failed, stated, unheld);
         claimsRemoved = Math.max(inDetail.removed, inSummary.removed, inPreview.removed);
         if (inDetail.removed) detail = inDetail.text;
         summaryOut = inSummary.text;
-        if (result.preview !== undefined && inPreview.removed) previewOut = inPreview.text;
-        // One the summary still states (it would have lost more than half) is a number nothing holds: the card is not fully matched.
+        if (result.preview !== undefined) previewOut = inPreview.text;
+        // One the summary still states (marked there) is a number nothing holds: the card is not fully matched.
         const stillStated = new Set([...inSummary.left, ...inPreview.left]).size;
         // The numbers the writer did not tag: counted, not cut. The check has not been run on real notes with their pages yet, so a
         // wrong cut is not risked; the count tells the card its numbers are not all held (see COVERAGE_REMOVES).
@@ -525,8 +526,10 @@ export class ResearchProof {
             {
               detail: neutralizeText(guard(detail, saved.detail)),
               ...(summaryCut || previewCut ? { summary: neutralizeText(guard(summaryOut, saved.summary)) } : {}),
-              // The longer preview loses the same statements; one that was not looked at stays as it is.
-              ...(previewOut !== undefined && previewCut ? { autoPreview: neutralizeText(previewOut) } : {})
+              // The longer preview loses the same statements; one that made none goes along too, or the new summary would take its place.
+              ...(previewOut !== undefined && (summaryCut || previewCut)
+                ? { autoPreview: neutralizeText(previewOut) }
+                : {})
             },
         input,
         own.signal,

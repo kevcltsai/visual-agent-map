@@ -162,7 +162,8 @@ test('of a page only what the sentences need is sent: nothing, the lines around 
   assert.equal(part.status, 'part');
   assert.ok(part.text.includes('in 2030 Mombasa sold 40,200 tonnes') && !part.text.includes('Exports'), part.text);
   assert.deepEqual(shares(`車票漲價。${B}`)[1], { status: 'read', text: RAIL });
-  const long = [sources[0], { ...sources[1], page: RAIL + '\n' + 'x'.repeat(check.WHOLE_PAGES_MAX), text: RAIL }];
+  const text = `${RAIL}\n${'x'.repeat(check.WHOLE_PAGES_MAX)}`;
+  const long = [sources[0], { ...sources[1], text, page: text }];
   assert.equal(shares(`車票漲價。${B}`, long)[1].status, 'copied');
   assert.equal(shares(`車票漲價。${B}`, long, [])[1].status, 'read', 'nothing was copied: the page is all there is');
 });

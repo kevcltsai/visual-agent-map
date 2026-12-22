@@ -79,9 +79,18 @@ function plainRun(run: string, next: string | undefined): string {
   return Number.isFinite(sum) ? `${lead} ${Number(sum.toPrecision(12))} ${tail}` : run;
 }
 
-/** 7 萬 before 8,930, 1 億 before 2,000 萬, 3 萬 before 5 千: a number written on after its big unit, with spaces. */
+/**
+ * A number written on after its big unit, with spaces: 7 萬 8,930, 1 億 2,000 萬, 3 萬 5 千. "3 萬 500 人", "1,280 萬 320 坪" and
+ * "80 萬 120 萬" may be two numbers and are not joined.
+ */
 const SPACED_UNIT =
-  /(?<![\d.,])(\d[\d,]*\s*[萬万億亿])[ \t]+(?=(?:\d,\d{3}|\d{3,4}|\d{1,4}(?=\s*[千百萬万]))(?![\d.,]*\d|\s*[年%])|\d,\d{3}\s*[萬万])/g;
+  /(?<![\d.,])(?:(\d[\d,]*\s*[萬万])[ \t]+(?=\d,\d{3}(?!\d|[.,]\d|\s*[年%千百萬万億亿])|\d\s*千)|(\d[\d,]*\s*[億亿])[ \t]+(?=(?:\d,\d{3}|\d{1,4})\s*[萬万]))/g;
+
+/** `text` with each such number written as one. */
+export const joinedUnits = (text: string): string =>
+  text
+    .normalize("NFKC")
+    .replace(SPACED_UNIT, (_all, tens: string | undefined, hundreds: string | undefined) => (tens ?? hundreds)!);
 
 /**
  * Text with its other ways of writing a number made plain, so that the note's and a page's are one: 三成 and 30% (三成五 is 35%),
@@ -91,8 +100,6 @@ export function spelled(text: string): string {
   return (
     text
       .normalize("NFKC")
-      // 7 萬 8,930 (a page's spaces around the unit) is 7萬8,930; "3 萬 5 人" and "2 萬 2025 年" stay two numbers.
-      .replace(SPACED_UNIT, "$1")
       // 148.7十億 (how a writer puts a page's 148.7 billion) is 1487億.
       .replace(
         /(?<![\d.,])(\d[\d,]*(?:\.\d+)?)\s*十\s*([億亿萬万])/g,
@@ -138,12 +145,11 @@ function chineseAmounts(text: string): string[] {
   return out;
 }
 
-/** The amounts a page holds, however it writes them. */
+/** The amounts a page holds, however it writes them. "7 萬 8,930" is read both ways: as one number and, as it may be two, apart. */
 export const pageAmountsOf = (page: string): Set<string> => {
-  const plain = spelled(page);
-  // "5 萬 300 人" may be two numbers: the page's 5萬 is kept beside 50,300.
-  const units = [...page.normalize("NFKC").matchAll(SPACED_UNIT)].flatMap(match => [...amountsIn(match[1])]);
-  return new Set([...amountsIn(plain), ...chineseAmounts(plain), ...units]);
+  const joined = joinedUnits(page);
+  const readings = (joined === page.normalize("NFKC") ? [page] : [page, joined]).map(spelled);
+  return new Set(readings.flatMap(plain => [...amountsIn(plain), ...chineseAmounts(plain)]));
 };
 
 const decimals = (amount: string): number => amount.split(".")[1]?.length ?? 0;

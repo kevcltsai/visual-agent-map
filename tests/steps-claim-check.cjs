@@ -119,10 +119,19 @@ test('a page that writes 7 萬 8,930 with spaces holds 78,930, and a right sente
   assert.deepEqual(checkClaims(claims, () => page).map(item => item.ok), [true, true, true, true]);
   assert.equal(checkClaims([src('7 萬 8,930 輛', A)], () => '共 78,930 輛')[0].ok, true);
   assert.equal(checkClaims([src('78,390 輛', A)], () => page)[0].ok, false);
-  // Two numbers that only stand side by side stay two.
-  assert.ok(pageAmountsOf('約 3 萬 5 人一組').has('30000') && !pageAmountsOf('約 3 萬 5 人一組').has('30005'));
-  assert.ok(!pageAmountsOf('售出 2 萬 2025 年').has('22025'));
-  assert.ok(pageAmountsOf('花 5 萬 300 人參加').has('50000'));
+  // Two numbers that may only stand side by side are both kept, and never make a third.
+  const amounts = text => [...pageAmountsOf(text)];
+  for (const [text, has, not] of [
+    ['約 3 萬 5 人一組', ['30000'], '30005'], ['售出 2 萬 2025 年', ['20000'], '22025'], ['花 5 萬 300 人參加', ['50000', '300'], '50300'],
+    ['補助 3 萬 500 人參加', ['30000', '500'], '30500'], ['總價 1,280 萬 320 坪', ['12800000', '320'], '12800320'], ['3 萬 8000元', ['30000', '8000'], '38000'],
+    ['80 萬 25 萬', ['800000', '250000'], '1050000'], ['營收 80 萬 120 萬 150 萬', ['800000', '1200000', '1500000'], '2000000'], ['3 萬 2024', ['30000', '2024'], '32024'],
+    ['7 萬 8,930 輛', ['70000', '8930', '78930'], '']
+  ]) {
+    for (const amount of has) assert.ok(amounts(text).includes(amount), `${text}: ${amount} in ${amounts(text)}`);
+    assert.ok(!amounts(text).includes(not), `${text}: no ${not}`);
+  }
+  assert.equal(checkClaims([src('500 人', A)], () => '補助 3 萬 500 人參加')[0].ok, true, 'a right sentence stays');
+  assert.equal(checkClaims([src('30,500', A)], () => '補助 3 萬 500 人參加')[0].ok, false);
 });
 
 test('a worked-out number taken out of a cell takes its label with it', () => {
@@ -135,24 +144,71 @@ test('a worked-out number taken out of a cell takes its label with it', () => {
   assert.match(removeClaims('| a | 5%（推算，2024 年） |', [est('5%', [])]).text, /推算,2024 年/);
 });
 
+const MARK = '（查不到來源）';
+const cutLost = (text, lost, body = '') => JSON.parse(JSON.stringify(cutFromSummary(text, [].concat(lost).map(item => est(item, ['1'])), body, MARK)));
+
 test('the summary and preview do not go on stating what the body lost', () => {
-  const lost = [est('約 6.9%', ['49,128', '708,406'])];
-  const summary = '電動機車掛牌數由2022年87,447輛降至2025年49,128輛，占機車市場約12%降至約6.9%；Gogoro份額下滑，光陽電動上升。';
-  assert.deepEqual(JSON.parse(JSON.stringify(cutFromSummary(summary, lost))), {
-    text: '電動機車掛牌數由2022年87,447輛降至2025年49,128輛；Gogoro份額下滑，光陽電動上升。',
-    removed: 1,
-    left: []
-  });
-  const preview = '掛牌數降到 49,128 輛，占比降到 6.9%（推算）。Gogoro 第一。\n\n| 年度 | 占比 |\n|---|---|\n| 2025 | 6.9%（推算） |\n| 2022 | 12% |';
-  const cut = cutFromSummary(preview, lost);
-  assert.doesNotMatch(cut.text, /6\.9|推算/);
-  assert.match(cut.text, /49,128 輛。Gogoro 第一。/);
-  // Another page holds that very number: only the wording that failed goes.
-  assert.match(cutFromSummary('占比 6.9%。另一市場 100 輛。', lost, [src('6.9%', A)]).text, /6\.9%/);
-  // A clause that needs its other half goes whole, and a text that would lose more than half stays and is reported.
-  assert.equal(cutFromSummary('雖然銷量增加，但占比只有 6.9%。Gogoro 仍是第一，光陽第二，兩家都在縮小。', lost).text, 'Gogoro 仍是第一，光陽第二，兩家都在縮小。');
-  assert.equal(cutFromSummary('Gogoro 仍是第一，光陽第二，兩家都在縮小；占比 6.9%。', lost).text, 'Gogoro 仍是第一，光陽第二，兩家都在縮小。');
-  const whole = cutFromSummary('占比 6.9%。', lost);
-  assert.equal(whole.text, '占比 6.9%。');
-  assert.equal(whole.left.length, 1);
+  const summary = '電動機車掛牌數由2022年87,447輛降至2025年49,128輛，為近四年最低。占機車市場約12%降至6.9%。Gogoro份額下滑，光陽電動上升。';
+  const shown = cutLost(summary, '約 6.9%');
+  assert.equal(shown.text, '電動機車掛牌數由2022年87,447輛降至2025年49,128輛，為近四年最低。Gogoro份額下滑，光陽電動上升。');
+  assert.deepEqual([shown.removed, shown.left.length], [1, 0]);
+  const table = cutLost('掛牌數降到 49,128 輛。Gogoro 第一。\n\n| 年度 | 占比 |\n|---|---|\n| 2025 | 6.9%（推算） |\n| 2022 | 12% |', '約 6.9%').text;
+  assert.doesNotMatch(table, /6\.9|推算/);
+  assert.match(table, /12%/);
+  // A text that would lose more than half stays, says so where it stands, and is reported; so is a heading.
+  const whole = cutLost('占比 6.9%。', '約 6.9%');
+  assert.deepEqual([whole.text, whole.left.length], ['占比 6.9%。（查不到來源）', 1]);
+  const heading = cutLost('## 占比 6.9%\n\nGogoro 仍是第一，光陽第二。', '約 6.9%');
+  assert.deepEqual([heading.text.split('\n')[0], heading.left.length], ['## 占比 6.9%（查不到來源）', 1]);
+});
+
+test('a cut leaves no half sentence behind', () => {
+  const rest = 'Gogoro 仍是第一，光陽第二，兩家都在縮小，其他品牌的差距也越來越小。';
+  for (const line of ['根據公路局統計，占比只有 6.9%。', '不只銷量下滑，占比也只剩 6.9%。', '雖然銷量增加，但占比只有 6.9%。']) assert.equal(cutLost(line + rest, '約 6.9%').text, rest);
+  assert.equal(cutLost('In 2025, the share is 6.9%. Gogoro is still the first brand of the country.', 'about 6.9%').text.trim(), 'Gogoro is still the first brand of the country.');
+});
+
+test('a rounded number the body lost takes out no other number', () => {
+  const more = '另外還有一段說明，寫的是別的事情。';
+  for (const [lost, text] of [
+    ['約 3 萬', '月租 3 萬 5,000 元。'], ['約 3 萬', '月租約 3 萬 5,000 元。'], ['約 1 億', '資本額 1 億 2,000 萬元。'], ['約 5', '有 5 家公司。'],
+    ['約 8%', '漲幅 5%～8%。'], ['約 8%', '漲幅 8%-12%。'], ['約', '約有三家。'], ['about', 'It grew about a half.']
+  ]) assert.deepEqual(cutLost(text + more, lost), { text: text + more, removed: 0, left: [] }, `${lost}: ${text}`);
+  // The body still has that number for something else: only the wording that failed goes.
+  const taipei = 'It grew 5% in Taipei. The rest of the country stayed where it was all year.';
+  assert.equal(cutLost(taipei, 'about 5%', 'Sales grew 5% in Taipei [a](https://a.example.tw/ev).').text, taipei);
+  assert.doesNotMatch(cutLost('占比降至 8%。' + more, '約 8%').text, /8%/, '降至 is no range');
+});
+
+test('a claim and its page may write the same number apart or together, with or without the comma', () => {
+  const holdsOn = (text, page) => checkClaims([src(text)], () => page)[0].ok;
+  for (const [text, page] of [
+    ['月租 3 萬 5,000 元', '月租 3 萬 5000 元'], ['月薪 7 萬 8,930 元', '平均月薪 7 萬 8930 元'], ['3 萬 5 千元', '租金 3 萬 5000元'],
+    ['預算 3 萬 1,200 人參加', '預算 3 萬，共 1,200 人參加'], ['1,280 萬 3,200 坪', '總價 1,280 萬，3,200 坪'], ['月薪 78,930 元', '平均月薪 7 萬 8,930 元']
+  ]) assert.equal(holdsOn(text, page), true, `${text} on ${page}`);
+  assert.equal(holdsOn('月薪 7 萬 8,930 元', '平均月薪 7 萬 9,930 元'), false);
+  assert.equal(holdsOn('30,500 人', '補助 3 萬 500 人參加'), false);
+});
+
+test('the mark never stands inside a link, and a cell keeps its words, links and pictures', () => {
+  for (const text of ['占比 6.9% [來源](https://a.example/c?id=1)。', 'Share is 6.9% ([IEA](https://iea.example/r?id=9)).', '占比 6.9%，見 https://a.example/c?id=1 。']) {
+    const shown = cutLost(text, '6.9%').text;
+    for (const url of text.match(/https:[^\s)]+/g)) assert.ok(shown.includes(url), shown);
+    assert.match(shown, /查不到來源/);
+  }
+  const cell = (value, lost) => removeClaims(`| 項目 | ${value} |`, [est(lost, ['1'])]).text.split('|')[2].trim();
+  assert.equal(cell('合約 6.9%', '6.9%'), '合約 —');
+  assert.equal(cell('接近 3 萬', '3 萬'), '接近 —');
+  assert.equal(cell('約 6.9%（推算）', '6.9%'), '—');
+  assert.equal(cell('占比 6.9% [IEA](https://iea.example/estimated-sales)', '6.9%'), '占比 — [IEA](https://iea.example/estimated-sales)');
+  assert.equal(cell('6.9% ![x](estimate.png)', '6.9%'), '— ![x](estimate.png)');
+  assert.equal(cell('6.9% `f(estimate)`', '6.9%'), '— `f(estimate)`');
+});
+
+test('a rounded number is no part of a longer number, a range in words, or another unit', () => {
+  const more = '另外還有一段說明，寫的是別的事情，而且寫得比較長一點。';
+  for (const [lost, text] of [
+    ['約 3 萬', '月租 3 萬五千元。'], ['約 3 萬', '參加的有 3 萬多人。'], ['約 3 千', '來了 3 千 5 百人。'], ['約 200 萬', '資本額 5 億 200 萬元。'],
+    ['約 100', '有 100 萬人。'], ['about 500', 'It sold 500 million units. '], ['about 8%', 'Growth is 5% to 8%. '], ['about 8%', 'It grew between 5% and 8%. '], ['約 8%', '漲幅 5%\u22128%。']
+  ]) assert.equal(cutLost(text + more, lost).text, text + more, `${lost}: ${text}`);
 });

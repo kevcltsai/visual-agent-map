@@ -11,9 +11,18 @@
  */
 import { fencedLines } from "../ai/markdown-blocks";
 import { amountsWithStep } from "./evidence-tokens";
+import { linkSafeSentences } from "./number-coverage";
 import { ESTIMATED } from "./source-quotes";
 import { DEFINITION } from "./steps/research-proof/citations";
-import { holds, pageAmountsOf, sentencesOf, spelled, withoutWhen, type Written } from "./source-number-check";
+import {
+  holds,
+  joinedUnits,
+  pageAmountsOf,
+  sentencesOf,
+  spelled,
+  withoutWhen,
+  type Written
+} from "./source-number-check";
 
 /** One tagged statement of the writer's note. */
 export interface WriterClaim {
@@ -64,7 +73,17 @@ export function parseClaims(value: unknown): WriterClaim[] {
 
 const plain = (text: string): string => text.normalize("NFKC").replace(/\s+/g, "").toLocaleLowerCase();
 
-const quantities = (text: string): Written[] => amountsWithStep(withoutWhen(spelled(text)));
+/**
+ * The numbers of a statement, read both ways as a page is (see `pageAmountsOf`): "7 萬 8,930" as one number and as two, because the page
+ * may write it 7 萬 8930, or it may be two ("3 萬 1,200 人"). The first way that `ok` accepts whole, else the first.
+ */
+function quantities(text: string, ok: (number: Written) => boolean = () => true): Written[] {
+  const read = (plainText: string): Written[] => amountsWithStep(withoutWhen(spelled(plainText)));
+  const joined = read(joinedUnits(text));
+  if (joined.every(ok)) return joined;
+  const apart = read(text);
+  return apart.every(ok) ? apart : joined;
+}
 
 /**
  * Each claim against the pages (`pageOf`: the text of a page the program fetched; undefined: not read). A source claim holds when the
@@ -106,7 +125,7 @@ export function checkClaims(
       verdict.why = "unread";
       continue;
     }
-    const numbers = quantities(verdict.claim.text);
+    const numbers = quantities(verdict.claim.text, number => holds(found.amounts, number));
     // A statement with no number is a wording, and a page says the same thing in other words: only numbers are held to the page.
     const ok = !numbers.length || numbers.every(number => holds(found.amounts, number));
     if (ok) {
@@ -116,7 +135,9 @@ export function checkClaims(
   }
   for (const verdict of verdicts) {
     if (verdict.claim.basis !== "estimate") continue;
-    const inputs = verdict.claim.from.flatMap(entry => quantities(entry).map(item => Number(item.amount)));
+    const inputs = verdict.claim.from.flatMap(entry =>
+      quantities(entry, item => held(Number(item.amount))).map(item => Number(item.amount))
+    );
     // An estimate stands on its inputs: each must be a number of a page the claims cite (a small count such as "3 年" may be the
     // writer's own when another input is a page number). The arithmetic is not judged: it is shown (the inputs are listed), and a
     // program that knows only some operations would cut right estimates (compound growth, two-step sums).
@@ -144,9 +165,10 @@ export function locateClaim(text: string): RegExp {
   return new RegExp(`${from}${[...plainText].map(escape).join("\\s*")}${to}`);
 }
 
-const APPROX = "(?:大約|大约|約|约|近|about|around|~|≈)";
+/** 約 and 近 are a word of their own, not the end of one (合約, 節約, 最近). */
+const APPROX = "(?:大約|大约|(?<![\\u4e00-\\u9fff])[約约近]|\\babout|\\baround|~|≈)";
 /** What stands beside a cell's number that was taken out and says nothing without it: 約 before it, （推算） after it. */
-const NO_NUMBER = new RegExp(`\\s*\\(([^()|]*)\\)`, "g");
+const NO_NUMBER = /(?<![\]`\w])\s*\(([^()|]*)\)/g; // not a link's or a picture's address, nor code
 function tidyCell(cell: string): string {
   const bare = cell
     .replace(new RegExp(`${APPROX}\\s*—`, "gi"), "—")
@@ -172,7 +194,11 @@ export const balanced = (line: string): boolean =>
   (line.match(/\[/g)?.length ?? 0) === (line.match(/\]/g)?.length ?? 0) &&
   (line.match(/[（(]/g)?.length ?? 0) === (line.match(/[）)]/g)?.length ?? 0);
 
-export function removeClaims(text: string, failed: readonly WriterClaim[]): { text: string; removed: number } {
+export function removeClaims(
+  text: string,
+  failed: readonly WriterClaim[],
+  locate: (claim: WriterClaim) => RegExp = claim => locateClaim(claim.text)
+): { text: string; removed: number } {
   if (!failed.length) return { text, removed: 0 };
   const lines = text.split("\n");
   const code = fencedLines([...lines]);
@@ -185,7 +211,7 @@ export function removeClaims(text: string, failed: readonly WriterClaim[]): { te
     }
     let current = line;
     for (const claim of failed) {
-      const pattern = locateClaim(claim.text);
+      const pattern = locate(claim);
       const normalized = current.normalize("NFKC");
       if (!pattern.test(normalized)) continue;
       if (/^[\s>]*\|/.test(current)) {
@@ -212,58 +238,57 @@ export function removeClaims(text: string, failed: readonly WriterClaim[]): { te
   return { text: out.join("\n"), removed: gone.size };
 }
 
-/** `next`, a text that lost sentences, with a full stop where a line now ends in the middle of a sentence ("降至49,128輛；"). `was`: the text before. */
-export function closedLines(next: string, was: string): string {
-  const before = new Set(was.split("\n").map(line => line.trimEnd()));
-  return next
-    .split("\n")
-    .map(line =>
-      before.has(line.trimEnd()) ? line : line.replace(/[；，、]\s*$/, "。").replace(/(?<=\S)\s*[;,]\s*$/, ".")
-    )
-    .join("\n");
+const RANGE = "(?:[-~\u2212\u2013\u2014至到]|\\bto\\b|\\band\\b)";
+/** What goes on with a number written before it: a digit or numeral after its unit (3 萬 5,000, 3 萬五千, 3 萬多), or a bigger unit (100 萬). */
+const LONGER =
+  "(?!\\s*(?:[千萬万億亿多餘余]|[一二兩两三四五六七八九十百]+[千百萬万]|(?:thousand|million|billion|trillion)\\b))";
+/** `locateClaim` for a number that is not a part of a longer one (3 萬 in 3 萬 5,000) or, `alone`, an end of a range (8% in 5%~8%). */
+function locateWhole(text: string, alone: boolean): RegExp {
+  const before = alone ? `(?<!\\d\\s*[%萬万億亿]?\\s*${RANGE}\\s*)(?<![億亿]\\s*)` : "";
+  const longer = (/[千萬万億亿]\s*$/.test(text) ? "(?!\\s*\\d)" : "") + (/[\d千萬万億亿]\s*$/.test(text) ? LONGER : "");
+  return new RegExp(`${before}${locateClaim(text).source}${longer}${alone ? `(?!\\s*${RANGE}\\s*\\d)` : ""}`);
 }
 
-const TURNS =
-  /雖然|虽然|儘管|尽管|即使|如果|因為|因为|由於|由于|不但|不僅|不仅|although|though|while|because|since|\bif\b/i;
-
 /**
- * The card's summary and preview without the statements the body lost, so that they do not go on stating them. A sentence keeps the
- * clauses before the one that states it, where these stand on their own; a text that would lose more than half stays whole.
- * `left`: the statements it still makes.
+ * The card's summary and preview without the sentences that state what the body lost, so that they do not go on stating it. A text that
+ * would lose more than half keeps its sentences; a sentence that still states one (there, or in a heading) gets `mark` after it, so the
+ * reader sees that nothing holds it. `body`: what the detail states after its own cut. `left`: the statements the text still makes.
  */
 export function cutFromSummary(
   text: string,
   failed: readonly WriterClaim[],
-  held: readonly WriterClaim[] = []
+  body: string,
+  mark: string
 ): { text: string; removed: number; left: WriterClaim[] } {
-  const number = (claim: WriterClaim): string =>
-    claim.text.normalize("NFKC").replace(new RegExp(`^\\s*${APPROX}\\s*`, "i"), "");
-  // "約 6.9%" is also a summary's "6.9%", unless another page holds that very number.
-  const kept = new Set(held.map(claim => plain(number(claim))));
-  const gone = failed.map(claim => (kept.has(plain(number(claim))) ? claim : { ...claim, text: number(claim) }));
-  const patterns = gone.map(claim => locateClaim(claim.text));
-  const states = (part: string): boolean => patterns.some(pattern => pattern.test(part.normalize("NFKC")));
-  const shorter = text
-    .split("\n")
-    .map(line => {
-      if (/^[\s>]*\|/.test(line) || !states(line)) return line;
-      return sentencesOf(line)
-        .map(sentence => {
-          if (!states(sentence)) return sentence;
-          const clauses = sentence.split(/(?<=[，、]|,(?!\d))/);
-          const before = clauses
-            .slice(0, clauses.findIndex(states))
-            .join("")
-            .replace(/[，、,]\s*$/, "");
-          const end = sentence.match(/[。！？!?；.]\s*$/)?.[0] ?? "";
-          return before.trim() && !TURNS.test(before) && !states(before) && balanced(before) ? before + end : sentence;
-        })
+  const detail = body.normalize("NFKC");
+  const patterns = new Map<WriterClaim, RegExp>();
+  for (const claim of failed) {
+    const written = claim.text.normalize("NFKC").trim();
+    if (!/[\p{L}\p{N}]/u.test(written.replace(new RegExp(APPROX, "gi"), ""))) continue;
+    const bare = written.replace(new RegExp(`^${APPROX}\\s*`, "i"), "");
+    // "約 6.9%" is also a summary's "6.9%", unless the body still has that number for something else. A bare count ("約 5") says too little.
+    const own =
+      bare !== written && (/[^\d.,\s]/.test(bare) || /\d{3}|\d[.,]\d/.test(bare)) ? locateWhole(bare, true) : undefined;
+    patterns.set(claim, own && !own.test(detail) ? own : locateWhole(written, false));
+  }
+  const gone = [...patterns.keys()];
+  const states = (part: string): boolean =>
+    [...patterns.values()].some(pattern => pattern.test(part.normalize("NFKC")));
+  const cut = removeClaims(text, gone, claim => patterns.get(claim)!).text;
+  const kept = cut.length * 2 >= text.length ? cut : text;
+  const lines = kept.split("\n");
+  const code = fencedLines([...lines]);
+  const next = lines
+    .map((line, at) => {
+      if (code[at] || DEFINITION.test(line) || !states(line)) return line;
+      if (/^[\s>]*\|/.test(line)) return removeClaims(line, gone, claim => patterns.get(claim)!).text;
+      return linkSafeSentences(line)
+        .map(sentence => (states(sentence) ? sentence.replace(/([；;]?)(\s*)$/, `${mark}$1$2`) : sentence))
         .join("");
     })
     .join("\n");
-  const cut = removeClaims(shorter, gone);
-  const next = cut.text.length * 2 >= text.length ? closedLines(cut.text, text) : text;
-  const left = failed.filter((_claim, at) => patterns[at].test(next.normalize("NFKC")));
-  const before = failed.filter((_claim, at) => patterns[at].test(text.normalize("NFKC")));
-  return { text: next, removed: before.length - left.length, left };
+  const makes = (where: string): WriterClaim[] =>
+    gone.filter(claim => patterns.get(claim)!.test(where.normalize("NFKC")));
+  const left = makes(next);
+  return { text: next, removed: makes(text).length - left.length, left };
 }

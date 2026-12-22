@@ -97,7 +97,13 @@ export class ChatPlusMenu {
         this.host.refreshNote();
         this.closePlus(true);
       });
-    // No row for the whole map: it goes with every message already (its outline is part of the context).
+    // Not a row to press: the outline of the whole map (titles and summaries) goes with every message already.
+    menu.createDiv({
+      cls: "vam-map-chat-plus-label",
+      text: t("ui.map_chat_plus_whole_map"),
+      attr: { id: `${menu.id}-whole-map`, role: "presentation" }
+    });
+    menu.setAttr("aria-describedby", `${menu.id}-whole-map`);
     menu.createEl("hr", { attr: { role: "separator" } });
     label(t("ui.map_chat_plus_explore"));
     const kinds = [

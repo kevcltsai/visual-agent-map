@@ -1457,6 +1457,7 @@ export const en = {
   "ui.map_chat_plus_cause_0": "Analyze the causes and effects of {0} with a cause tree.",
   "ui.map_chat_plus_compare_0": "Compare {0} from different standpoints.",
   "ui.map_chat_plus_future_0": "Explore the possible futures of {0} with a scenario tree.",
+  "ui.map_chat_plus_whole_map": "AI reads every card's title and summary each time.",
   "ui.map_chat_ref_topic_0": "Card: {0}",
   "ui.map_chat_ref_selected_0": "Selected: {0}",
   "ui.map_chat_ref_image_0": "Selected: image · {0}",
@@ -2146,6 +2147,7 @@ export const en = {
   "ui.ai_setup_sign_in_claude": "How to sign in to Claude Code",
   "ui.ai_setup_install_codex": "Install Codex (ChatGPT account)",
   "ui.ai_setup_install_claude": "Install Claude Code (Claude account)",
+  "ui.ai_setup_optional": "You can build and edit maps without AI too.",
   "ui.ai_found_claude_code_send_to_start": "Found Claude Code. Press send to start.",
   "ui.ai_found_codex_send_to_start": "Found Codex. Press send to start.",
   "ui.current_model_is_unavailable": "Can't be used now, pick another",
@@ -3424,7 +3426,7 @@ export const en = {
   "ui.book_start_minutes_0": "{0} minutes",
   "ui.book_start_suggesting":
     "The AI is thinking up suggestions from the subject; they show in grey in the empty fields when ready",
-  "ui.book_start_asked_0_1": "For: {0} · {1} min",
+  "ui.book_start_asked_0": "For: {0}",
   "ui.book_start_asked_reader_blank": "left to the chief editor",
   "ui.book_start_asked_change": "Change",
   "ui.book_start_settings":
@@ -3587,6 +3589,8 @@ export const en = {
   "ui.book_start_more": "More settings (ready-made choices are already set)",
   "ui.book_start_models_where": "The models of the four steps are set on the settings page.",
   "ui.book_start_models_open": "Open settings",
+  "ui.book_start_value_language_0": "Language: {0}",
+  "ui.book_start_value_reading_0": "Reading time: {0}",
   "ui.book_phase_plan_review": "Whole-book plan ready, check the direction",
   "ui.book_struct_label": "Editor's structure changes",
   "ui.book_struct_head_0": "{0} structure changes ·",

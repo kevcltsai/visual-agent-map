@@ -31,7 +31,17 @@ import {
   type PipelineStep
 } from "./model";
 import { aiProofKey } from "./ai-proof";
-import { AI_AGAIN_EXCLUDED, aiSlot, closeAiRound, sameSpot, setAiSlot, squash, withSkips } from "./ai-round";
+import {
+  AI_AGAIN_EXCLUDED,
+  aiSlot,
+  closeAiRound,
+  sameProblem,
+  sameSpot,
+  setAiSlot,
+  skippedAgain,
+  squash,
+  withSkips
+} from "./ai-round";
 import { isStoredBookKind, type BookKind } from "./book-kind";
 
 export type PipelineStepKind = "global" | PipelineStep;
@@ -542,26 +552,35 @@ export function applyAiProof(
   const next = clone(data);
   const slot: AiProofState = { ...found, checked: Math.max(found.checked, result.checked), attempts: 0 };
   delete slot.pending;
-  if (result.pending.length && slot.round < MAX_AI_FIX_ROUNDS) {
+  // A problem the reader skipped is left as it is: it is not sent to the fix, only listed (skipped) again.
+  const pending = result.pending.filter(item => !skippedAgain(item, found.before));
+  const open = [
+    ...result.open,
+    ...result.pending.flatMap(item => {
+      const skip = skippedAgain(item, found.before);
+      return skip ? [{ ...skip, id: item.id }] : [];
+    })
+  ];
+  if (pending.length && slot.round < MAX_AI_FIX_ROUNDS) {
     slot.step = "fix";
     // Ids are renumbered by every check: an earlier refusal follows its quote to the new id, and is dropped when no new problem has it.
     const carried: Record<string, string> = {};
     for (const [oldId, reason] of Object.entries(found.refused ?? {})) {
       const old = (found.pending ?? []).find(target => target.id === oldId);
-      const now = old ? result.pending.find(item => sameSpot(item, old)) : undefined;
+      const now = old ? pending.find(item => sameSpot(item, old)) : undefined;
       if (now) carried[now.id] = reason;
     }
     if (Object.keys(carried).length) slot.refused = carried;
     else delete slot.refused;
-    slot.pending = result.pending.map(item => ({ ...item }));
-    slot.open = result.open.map(item => ({ ...item }));
+    slot.pending = pending.map(item => ({ ...item }));
+    slot.open = open.map(item => ({ ...item }));
   } else {
     slot.done = true;
     // Ids are renumbered by every check, so an item is matched to the last fix round's targets by its quote: a match keeps that
     // target's blocked reason (or is still present); one the earlier rounds never saw (first found in this last check) was not fixed in time.
     const prior = found.pending ?? [];
-    const fresh = withOpen(result.open, result.pending, id => {
-      const item = result.pending.find(entry => entry.id === id);
+    const fresh = withOpen(open, pending, id => {
+      const item = pending.find(entry => entry.id === id);
       const before = item ? prior.find(target => sameSpot(target, item)) : undefined;
       // A quote that is (part of) text a fix round wrote: the fix was applied and the problem is still there.
       const quote = item ? squash(item.quote) : "";
@@ -583,7 +602,8 @@ export function applyAiProof(
     } else if (found.again) {
       // One more round over a finished proofread: the problems no edit can fix were never sent, so they stay (in front); the new check's duplicates of them are dropped.
       const kept = found.open.filter(item => item.skipped || AI_AGAIN_EXCLUDED.includes(item.reason));
-      const seen = (item: AiProofOpen): boolean => kept.some(old => sameSpot(old, item));
+      const seen = (item: AiProofOpen): boolean =>
+        kept.some(old => (old.skipped ? sameProblem(old, item) : sameSpot(old, item)));
       slot.open = [...kept, ...fresh.filter(item => !seen(item))];
       delete slot.again;
     } else slot.open = fresh;

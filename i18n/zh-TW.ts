@@ -3568,6 +3568,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_left_out": "不在這本書",
   "ui.book_left_hint_locked": "鎖定的章節解鎖後，「再修一輪」才會處理。",
   "ui.book_left_hint_self": "自己改完後，「再修一輪」會讓 AI 重查。",
+  "ui.book_left_hint_both": "鎖定的章節解鎖，或自己改完後，「再修一輪」才會處理。",
   "ui.book_merged_into_0": "已併入〈{0}〉",
   "ui.book_progress_line_plan_cards_0_1": "正在企劃第 {0}／{1} 張卡",
   "ui.book_progress_line_write_cards_0_1": "正在寫第 {0}／{1} 張卡",

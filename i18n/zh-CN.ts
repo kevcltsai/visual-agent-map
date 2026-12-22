@@ -3566,6 +3566,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_left_out": "不在这本书",
   "ui.book_left_hint_locked": "锁定的章节解锁后，“再修一轮”才会处理。",
   "ui.book_left_hint_self": "自己改完后，“再修一轮”会让 AI 重查。",
+  "ui.book_left_hint_both": "锁定的章节解锁，或自己改完后，“再修一轮”才会处理。",
   "ui.book_merged_into_0": "已并入〈{0}〉",
   "ui.book_progress_line_plan_cards_0_1": "正在企划第 {0}／{1} 张卡",
   "ui.book_progress_line_write_cards_0_1": "正在写第 {0}／{1} 张卡",

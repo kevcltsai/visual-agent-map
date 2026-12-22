@@ -355,6 +355,8 @@ export interface BookPipelineData {
   language?: ContentLanguage;
   /** The chapter statuses the reader decided to leave (card id -> the issue as it was): another issue on the chapter is a new one. */
   skippedStatus?: Record<string, string>;
+  /** Failed chapters a "fix again" round is doing again: what they said before it, given back when the round is cut short. */
+  redoing?: Record<string, { issue: string; proof?: AiProofState }>;
   /** Raised by every owner stop; a step result carries the one it started under (absent = 0). */
   stopEpoch?: number;
   /** The last gate presses and what became of them, newest last (`<time> <action> <outcome> [wait=<ms>]`; codes and times only, never owner text). Written beside the state, kept by every state write. Absent = none. */
@@ -714,6 +716,14 @@ function problem(raw: unknown): string | undefined {
     (!isObject(raw.skippedStatus) || !Object.values(raw.skippedStatus).every(isText))
   )
     return "skippedStatus";
+  if (
+    raw.redoing !== undefined &&
+    (!isObject(raw.redoing) ||
+      !Object.values(raw.redoing).every(
+        entry => isObject(entry) && isText(entry.issue) && (entry.proof === undefined || aiProofShape(entry.proof))
+      ))
+  )
+    return "redoing";
   if (
     raw.readThrough !== undefined &&
     (!isObject(raw.readThrough) ||

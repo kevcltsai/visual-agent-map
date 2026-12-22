@@ -6174,6 +6174,60 @@ test('leftovers: a chapter that failed because the text is the reader\'s is only
   assert.ok(r.raw(1).includes(text)); assert.equal(r.stat.author.length, wrote);
 });
 
+const RESEARCH_TEXT = '### 核心結論\n\n磨豆機每次用後乾刷，定期拆洗刀盤。這是讀者自己的研究正文，不是程式寫的。';
+test('leftovers: text from before the book (no record of the program on it) is only checked: a fixable problem in it is listed, no sentence is changed, not by the chapter fix, the whole-book fix or a later round', async () => {
+  const quote = '磨豆機每次用後乾刷，定期拆洗刀盤。';
+  const v = pageVault(); const st = { on: false };
+  const r = await aiRig({
+    aiProof: async request => ({ checks: st.on && request.body.includes(quote) ? [{ ...probOf(request, 'P1'), quote }] : [okCheck(request)], prior: [], dropped: {} }),
+    aiBookProof: async request => { const at = request.chapters.findIndex(c => c.text.includes(quote)); return { checks: st.on && at >= 0 ? [{ ...bookProblem(request, at + 1, 1), quote }] : [], prior: [], dropped: {} }; },
+    aiFix: async request => request.targets.map(t => ({ id: t.id, ...(t.chapter ? { chapter: t.chapter } : {}), quote, replacement: '這一句被程式改掉了。' }))
+  }, { ports: { writeOpenIssues: v.port } });
+  await r.repo.updateNoteGuarded(r.nodes[1].path, { detail: RESEARCH_TEXT }, {});
+  await finishAi(r);
+  assert.equal((await r.note(1)).pipelineIssue, 'write failed: hand_edited');
+  st.on = true;
+  await r.runs.fixAgain(r.mapPath); await settleRuns(r);
+  assert.equal(stageOf(r.raw(1)), 'checked');
+  assert.deepEqual(plain((await r.state()).aiProof[idA(r)].open.map(i => i.reason)), ['hand_edited']);
+  for (const again of [1, 2]) {
+    await r.repo.updateMap(r.mapPath, d => { d.bookPipeline.bookProof.stale = true; });
+    await r.runs.fixAgain(r.mapPath); await settleRuns(r);
+    assert.ok((await r.note(1)).detail.includes(quote) && !r.raw(1).includes('程式改掉'), `round ${again}: the reader's words are as they were`);
+  }
+});
+
+for (const how of ['stop', 'unload']) test(`leftovers: a failed chapter is being written again when the round is cut short (${how}): the chapter still says what was wrong, the count is what it was, and the button is still there`, async () => {
+  const bad = new Set(); const st = { fail: true, hold: undefined };
+  const v = pageVault();
+  const r = await aiRig({ author: async input => { if (bad.has(input.nodeId) && st.fail) throw new Error('boom'); if (st.hold) { st.hold.reached(); await st.hold.promise; } await input.admission.reserve(); const note = await r.repo.readNote(input.path); await r.repo.updateNoteGuarded(input.path, { detail: bodyOf(note.title) }, { authorize: input.authorize, finalize: input.finalize }); return { outcome: 'written' }; } }, { ports: { writeOpenIssues: v.port } });
+  bad.add(r.nodes[1].id); await finishAi(r);
+  const issue = (await r.note(1)).pipelineIssue; assert.equal(stageOf(r.raw(1)), 'needs-review');
+  st.fail = false; const gate = defer(); let reached; const at = new Promise(done => { reached = done; }); st.hold = { reached, promise: gate.promise };
+  const running = r.runs.fixAgain(r.mapPath).catch(() => undefined); await at;
+  assert.equal((await r.state()).redoing[r.nodes[1].id].issue, issue, 'saved before anything is written');
+  let runs = r.runs;
+  if (how === 'stop') { const stopped = r.runs.stop(r.mapPath); gate.resolve(); await stopped; await running; await settleRuns(r); }
+  else { r.runs.dispose(); gate.resolve(); await running; await settle(); runs = new BookPipelineRuns(r.ports); await runs.repairFinished(r.mapPath); await settle(); }
+  st.hold = undefined;
+  assert.equal(stageOf(r.raw(1)), 'needs-review'); assert.equal((await r.note(1)).pipelineIssue, issue);
+  assert.equal((await r.state()).redoing, undefined);
+  await runs.fixAgain(r.mapPath); while (runs.isRunning(r.mapPath)) await tick(); await settle();
+  assert.equal(stageOf(r.raw(1)), 'checked', 'and it can be done again');
+  assert.equal((await r.state()).redoing, undefined);
+  runs.dispose();
+});
+
+test('leftovers: a failed chapter that holds the reader\'s notes is not written again; the calls it takes are counted with its sentence fixes', async () => {
+  const { r } = await cleanBook(); await finishAi(r);
+  await r.repo.writePipelineFields(r.nodes[1].path, { pipelineStage: 'needs-review', pipelineIssue: 'proof unmet: C1' });
+  const { fixAgainPlan } = S.load('core/book-pipeline/round-plan.ts');
+  const card = own => ({ body: 'x', locked: false, own, held: true, issue: 'proof unmet: C1' });
+  const plan = own => fixAgainPlan(JSON.parse(JSON.stringify(state)), id => id === r.nodes[1].id ? card(own) : undefined);
+  const state = await r.state();
+  assert.deepEqual([plan(true).calls, plan(false).calls], [2, 6]);
+});
+
 test('skip (runner): one press, no AI call; a thing that is not there is refused', async () => {
   const { r, v } = await againRig();
   const open = (await r.state()).aiProof[idA(r)].open; const calls = finishedCalls(r).all;

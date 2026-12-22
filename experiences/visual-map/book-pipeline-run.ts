@@ -185,7 +185,7 @@ import { PROBE_PARALLEL, PROBE_PER_CHAPTER, bookStepBase } from "./book-picture-
 import { composeChapterFigures } from "./book-figure-compose";
 import { previewWithoutAuto } from "./book-preview-auto";
 import { fixAgainStepsOf } from "./book-fix-again-retry";
-import { markStaleAfterRerun, skipItem, startFixRound, type FixRoundHost } from "./book-fix-round";
+import { markStaleAfterRerun, settleRedo, skipItem, startFixRound, type FixRoundHost } from "./book-fix-round";
 import { noBodyReason } from "./book-no-body";
 import { authorChapters, proofChapters } from "./book-chapter-lines";
 
@@ -1159,6 +1159,7 @@ export class BookPipelineRuns {
     redo: async (drive, id, own) =>
       this.runCardJob(drive, id, await fixAgainStepsOf(drive, id, this.ports, this.writes, own)),
     proofAfterRedo: (drive, id) => this.proofAfterRerun(drive, id),
+    giveBack: (drive, id, issue) => this.writes.setStage(drive, id, "needs-review", issue),
     settle: async drive => {
       if (drive.store.state.phase === "done" && !(await this.writeClosingPage(drive)))
         this.progress.log(drive, "open_issues_write", "book", "proof", "failed");
@@ -1176,26 +1177,23 @@ export class BookPipelineRuns {
     if (this.disposed || !this.ports.aiProof || !this.ports.aiFix || !this.ports.aiBookProof) return;
     const read = readBookPipeline(await this.ports.readMap(mapPath));
     if (read.kind !== "usable" || read.data.phase !== "done") return;
-    if (effectiveOrder(read.data).every(id => read.data.aiProof?.[id]?.done) && !read.data.bookProof?.again) return;
+    const { redoing, aiProof, bookProof } = read.data;
+    if (effectiveOrder(read.data).every(id => aiProof?.[id]?.done) && !bookProof?.again && !redoing) return;
     return this.enter(mapPath, async drive => {
-      const data = await this.openSaved(drive, mapPath, { allowDone: true });
+      await this.openSaved(drive, mapPath, { allowDone: true });
+      await settleRedo(this.fixRound, drive);
+      const data = drive.store.state;
       const missing: string[] = [];
       // A round of "fix again" cut short by an unload: the slot is closed with the problems it had, not given up as incomplete.
       const again = effectiveOrder(data).filter(id => data.aiProof?.[id]?.again && !data.aiProof[id].done);
       const bookAgain = !!data.bookProof?.again && !data.bookProof.done;
       for (const id of effectiveOrder(data)) {
         const info = drive.cards.get(id);
-        if (
-          data.aiProof?.[id]?.done ||
-          data.aiProof?.[id]?.again ||
-          !info ||
-          (drive.stages.get(id) !== "checked" && drive.stages.get(id) !== "needs-review")
-        )
-          continue;
+        if (data.aiProof?.[id]?.done || data.aiProof?.[id]?.again || !info || !drive.stages.get(id)) continue;
         const card = await this.ports.readCard(info.path).catch(() => undefined);
         if (card && aiProofBody(chapterBody(card.detail)).trim()) missing.push(id);
       }
-      if ((!missing.length && !again.length && !bookAgain) || this.dead(drive)) return;
+      if ((!missing.length && !again.length && !bookAgain && !redoing) || this.dead(drive)) return;
       await drive.store.commit(state => {
         if (state.phase !== "done") return { state, accepted: false };
         let next = again.reduce((current, id) => closeAiRound(current, id), state);

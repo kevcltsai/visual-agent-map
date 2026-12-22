@@ -35,7 +35,7 @@ export interface FixAgainPlan {
   check: string[];
   /** Chapters that failed their check: written again. */
   retry: string[];
-  /** Chapters that failed their check and hold the reader's text: only checked again. */
+  /** Chapters that failed their check and may not be written again: checked as they are. The reader's text stays; one that only holds their notes may get the usual sentence fixes. */
   recheck: string[];
   /** The whole-book proofread: its known problems (`fix`), or all of it again (`check`, after the chapters). */
   book?: "fix" | "check";
@@ -96,7 +96,7 @@ function planOf(
       if (card.locked) plan.locked = true;
       else if (card.held && card.body.trim()) {
         plan.recheck.push(id);
-        plan.calls += 2;
+        plan.calls += 1 + (card.own ? 1 : ROUND_CHECK_CALLS);
       } else {
         plan.retry.push(id);
         plan.calls += BOOK_RETRY_CHAPTER_CALLS;

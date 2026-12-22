@@ -21,6 +21,9 @@ type Spot = { quote: string; chapter?: number };
 /** The same passage of the same chapter: ids are renumbered by every check, so problems are matched by this. */
 export const sameSpot = (a: Spot, b: Spot): boolean =>
   squash(a.quote) === squash(b.quote) && (a.chapter ?? 1) === (b.chapter ?? 1);
+/** The same problem, as a skip holds: the same passage and the same words about it. Another finding on that sentence is a new one, never hidden by the skip. */
+export const sameProblem = (a: Spot & { problem: string }, b: Spot & { problem: string }): boolean =>
+  sameSpot(a, b) && squash(a.problem) === squash(b.problem);
 /** The open problems no edit can fix: one more fix round never sends them (the AI judged so, the sources decide, or the text is the reader's). */
 export const AI_AGAIN_EXCLUDED: readonly string[] = [
   "unfixable",
@@ -110,11 +113,16 @@ export function reopenAiCheck(data: BookPipelineData, nodeId: string | undefined
 }
 /** What the slot says to the reader now: a whole check in progress still shows what was known before it. */
 export const shownProof = (slot: AiProofState): AiProofState => (slot.before ? { ...slot, ...slot.before } : slot);
-/** A finished whole check: the problems it found, a skipped one still skipped when the same sentence is found again. */
+/** A finished whole check: the problems it found, a skipped one still skipped when the same problem is found again. */
 export const withSkips = (open: readonly AiProofOpen[], before: AiProofState["before"]): AiProofOpen[] =>
   open.map(item =>
-    before?.open.some(old => old.skipped && sameSpot(old, item)) ? { ...item, skipped: true as const } : item
+    before?.open.some(old => old.skipped && sameProblem(old, item)) ? { ...item, skipped: true as const } : item
   );
+/** What a whole check found that the reader skipped before: it is left as it is, so it never goes to the fix. */
+export const skippedAgain = (
+  item: Spot & { problem: string },
+  before: AiProofState["before"]
+): AiProofOpen | undefined => before?.open.find(old => old.skipped && sameProblem(old, item));
 /** A round of {@link reopenAiRound} that did not finish (stopped, out of budget, closed with the map): the slot is closed again with the problems it had before. */
 export function closeAiRound(data: BookPipelineData, nodeId?: string): BookPipelineData {
   const found = aiSlot(data, nodeId);
@@ -190,4 +198,23 @@ export function setSkipped(data: BookPipelineData, ref: BookItemRef, on: boolean
   }
   next.revision++;
   return { state: next, accepted: true };
+}
+/** A failed chapter is done again: what it says now is kept until {@link endRedo}, so a round cut short never loses it. */
+export function beginRedo(data: BookPipelineData, nodeId: string, issue: string): BookPipelineData {
+  const next = clone(data);
+  const proof = next.aiProof?.[nodeId];
+  next.redoing = { ...(next.redoing ?? {}), [nodeId]: { issue, ...(proof ? { proof } : {}) } };
+  next.revision++;
+  return next;
+}
+/** The chapter was done again, or (`undo`) was not: its proofread as it was comes back unless a new one is there. */
+export function endRedo(data: BookPipelineData, nodeId: string, undo: boolean): BookPipelineData {
+  if (!data.redoing?.[nodeId]) return data;
+  const next = clone(data);
+  const proof = next.redoing?.[nodeId].proof;
+  if (undo && proof && !next.aiProof?.[nodeId]?.done) setAiSlot(next, nodeId, proof);
+  delete next.redoing?.[nodeId];
+  if (!Object.keys(next.redoing ?? {}).length) delete next.redoing;
+  next.revision++;
+  return next;
 }

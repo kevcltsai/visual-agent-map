@@ -3827,6 +3827,7 @@ export const en = {
   "ui.book_left_out": "Not in this book",
   "ui.book_left_hint_locked": "Unlock the locked chapters and “Fix another round” takes them too.",
   "ui.book_left_hint_self": "Edit it yourself; “Fix another round” then checks it again.",
+  "ui.book_left_hint_both": "Unlock the locked chapters, edit the rest yourself; “Fix another round” then takes them.",
   "ui.book_merged_into_0": 'Merged into "{0}"',
   "ui.book_progress_line_plan_cards_0_1": "Planning card {0}/{1}",
   "ui.book_progress_line_write_cards_0_1": "Writing card {0}/{1}",

@@ -31,8 +31,9 @@ export function fixAgainView(
   const { titleOf, replan, own } = context;
   const names = (ids: readonly string[]): string => chapterNames(ids, titleOf);
   const changed = [...new Set([...plan.fix, ...plan.bookFix])];
-  const checked = plan.check.filter(id => !own.has(id));
-  const read = [...plan.check.filter(id => own.has(id)), ...plan.recheck];
+  const again = [...plan.check, ...plan.recheck];
+  const checked = again.filter(id => !own.has(id));
+  const read = again.filter(id => own.has(id));
   return {
     checksOnly: plan.only === "checks",
     lines: [

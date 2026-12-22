@@ -1,4 +1,5 @@
 import { parseCardPoints, parseCardPrompt, parseChecklist } from "../../core/book-pipeline/plan-text";
+import { keepRaw, mayRewriteRaw } from "../../core/book-pipeline/body-integrity";
 import type { PipelineStep } from "../../core/book-pipeline/model";
 import type { Drive, PipelineCard } from "./book-run-types";
 
@@ -20,16 +21,21 @@ export function fixAgainSteps(card: Pick<PipelineCard, "prompt" | "fields"> | un
 export async function fixAgainStepsOf(
   drive: Drive,
   id: string,
-  ports: { readCard(path: string): Promise<PipelineCard> },
+  ports: {
+    readCard(path: string): Promise<PipelineCard>;
+    updateNoteRawGuarded(path: string, transform: (content: string) => string, options: object): Promise<unknown>;
+  },
   writes: { setStage(drive: Drive, nodeId: string, stage: "planned" | "written", issue: null): Promise<void> },
-  /** The text is the reader's: it is checked as it is, never written. */
-  own = false
+  /** The chapter may not be written again: it is checked as it is. */
+  held = false
 ): Promise<PipelineStep[]> {
-  if (own) {
+  const path = drive.cards.get(id)?.path;
+  if (held) {
+    // The reader's text is recorded as kept first: a "written" stage alone would make text from before the book read as the program's.
+    if (path) await ports.updateNoteRawGuarded(path, raw => (mayRewriteRaw(raw) ? raw : keepRaw(raw)), {});
     await writes.setStage(drive, id, "written", null);
     return ["proof"];
   }
-  const path = drive.cards.get(id)?.path;
   const steps = fixAgainSteps(path ? await ports.readCard(path).catch(() => undefined) : undefined);
   if (steps[0] === "write" && drive.stages.get(id) === "needs-review")
     await writes.setStage(drive, id, "planned", null);

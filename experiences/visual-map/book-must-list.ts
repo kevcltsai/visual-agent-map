@@ -100,7 +100,9 @@ export function aiNumbers(
     if (/(?:^|\s)cover:off(?=\s|$)/.test(notice)) advisory++;
     // The same rule as the page: a needs-review chapter is must-fix only with a must cause; its picture hints are advisory.
     advisory += advisoryReasonsOf(notice).length;
-    const found = stageOf(id) === "needs-review" ? needsReviewMustReasonOf(notice) : undefined;
+    // A failed chapter being done again still counts until it is.
+    const redo = data.redoing?.[id];
+    const found = redo || stageOf(id) === "needs-review" ? needsReviewMustReasonOf(redo?.issue ?? notice) : undefined;
     if (found !== undefined)
       add(
         {
@@ -112,7 +114,7 @@ export function aiNumbers(
         },
         statusSkipped(data, id, notice)
       );
-    const slot = data.aiProof?.[id];
+    const slot = redo?.proof ?? data.aiProof?.[id];
     if (!slot) continue;
     if (!slot.done && slot.step === "fix") fixing++;
     proofread(slot, { nodeId: id });
@@ -187,7 +189,7 @@ export function renderMustList(
 
 /** The one line for what neither the round nor its button settles: a locked chapter first, else what only the reader can change. */
 export function leftHint(plan: Pick<FixAgainPlan, "locked" | "self">): string | undefined {
-  if (plan.locked) return t("ui.book_left_hint_locked");
+  if (plan.locked) return t(plan.self ? "ui.book_left_hint_both" : "ui.book_left_hint_locked");
   return plan.self ? t("ui.book_left_hint_self") : undefined;
 }
 

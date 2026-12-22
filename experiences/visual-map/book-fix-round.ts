@@ -1,5 +1,7 @@
 import {
+  beginRedo,
   closeAiRound,
+  endRedo,
   markBookStale,
   rekeyBookProof,
   reopenAiCheck,
@@ -29,6 +31,8 @@ export interface FixRoundHost {
   /** A failed chapter again: written and checked (`own`: the reader's text, only checked), then its AI proofread. */
   redo(drive: Drive, nodeId: string, own: boolean): Promise<void>;
   proofAfterRedo(drive: Drive, nodeId: string): Promise<void>;
+  /** The chapter says again what was wrong with it before the round. */
+  giveBack(drive: Drive, nodeId: string, issue: string): Promise<void>;
   /** The closing page and the review notes follow the state. */
   settle(drive: Drive): Promise<void>;
   log(drive: Drive, calls: number): void;
@@ -46,6 +50,19 @@ export async function markStaleAfterRerun(host: FixRoundHost, drive: Drive): Pro
   if (!drive.store.state.bookProof?.done || effectiveOrder(drive.store.state).length < 2) return;
   const key = await keyOfBook(host, drive);
   if (key !== undefined && !host.dead(drive)) await drive.store.commit(state => markBookStale(state, key));
+}
+
+/**
+ * The failed chapters a round did again: one that ended (checked, or failed again) with its proofread closed is done; one cut short on the
+ * way says again what it said before the round, so nothing leaves the list without having been looked at.
+ */
+export async function settleRedo(host: Pick<FixRoundHost, "giveBack">, drive: Drive): Promise<void> {
+  for (const [id, { issue }] of Object.entries(drive.store.state.redoing ?? {})) {
+    const stage = drive.stages.get(id);
+    const ended = (stage === "checked" || stage === "needs-review") && !!drive.store.state.aiProof?.[id]?.done;
+    if (!ended && drive.cards.has(id)) await host.giveBack(drive, id, issue);
+    await drive.store.commit(state => ({ state: endRedo(state, id, !ended), accepted: true }));
+  }
 }
 
 /** Skips one thing left on a finished book, or takes the skip back; the closing page follows. */
@@ -147,15 +164,21 @@ export async function startFixRound(host: FixRoundHost, drive: Drive, data: Book
         }
       }
       await redoFailedChapters(redone, drive, () => host.now(), live, {
-        run: id => host.redo(drive, id, plan.recheck.includes(id)),
+        run: async id => {
+          const issue = cards.get(id)?.issue ?? "";
+          await drive.store.commit(state => ({ state: beginRedo(state, id, issue), accepted: true }));
+          await host.redo(drive, id, plan.recheck.includes(id));
+        },
         proof: id => host.proofAfterRedo(drive, id),
         finished
       });
+      await settleRedo(host, drive);
       // The whole book is read last, so it reads what this round wrote.
       if (plan.book === "check") await book(reopenAiCheck);
     } finally {
       drive.again = undefined;
       if (!host.dead(drive)) {
+        await settleRedo(host, drive).catch(() => undefined);
         await drive.store
           .commit(state => ({
             state: closeAiRound(effectiveOrder(state).reduce((current, id) => closeAiRound(current, id), state)),

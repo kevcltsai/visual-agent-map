@@ -2955,7 +2955,8 @@ test('the line under the left-over list: only what no button settles, one line a
   const edited = hint(againData({ b: slot({ open: [item('1', 'unfixable')] }) }), {}, { b: { body: 'edited', own: true } });
   assert.equal(edited.text, ''); assert.ok(edited.state.fixAgain, 'the text changed: the button is there');
   assert.equal(hint(againData({}, slot({ incomplete: true }))).text, '');
-  assert.equal(hint(againData(chapter, slot({ open: [item('1', 'unfixable')] })), {}, { b: { locked: true } }).text, locked, 'the locked one first');
+  assert.equal(hint(againData(chapter, slot({ open: [item('1', 'unfixable')] })), {}, { b: { locked: true } }).text, '鎖定的章節解鎖，或自己改完後，「再修一輪」才會處理。', 'both kinds in one line');
+  assert.equal(hint(againData(chapter, slot({ open: [] })), {}, { b: { locked: true } }).text, locked);
   const busy = hint(againData(chapter, fixable), { active: true, current: [{ nodeId: 'a', step: 'proof', startedAt: 1 }] });
   assert.deepEqual([busy.text, busy.state.fixAgain, busy.skips], ['', undefined, 0]);
   // The closing moments of an update: no card is in work, so no row of full cells.

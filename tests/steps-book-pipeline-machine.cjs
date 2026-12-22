@@ -1248,7 +1248,7 @@ test('leftovers: every kind has a way out. Never checked, text changed, failed c
   assert.equal(machine.roundHasWork(plan(clean, { a: { issue: 'images unmet: images:off:2' } })), false, 'a picture notice is no reason to write a chapter again');
 });
 
-test('skip: it leaves the count and the plan, can be taken back, survives a new check of the same sentence, and never makes an unfinished check read as done', () => {
+test('skip: it leaves the count and the plan, can be taken back, survives a new check only for the same problem, and never makes an unfinished check read as done', () => {
   const state = doneBook([itemOf('1', 'not_fixed', 'one'), itemOf('2', 'unfixable', 'two')]);
   const ref = { kind: 'open', nodeId: 'a', id: '1', quote: 'one' };
   const off = machine.setSkipped(state, ref, true);
@@ -1259,11 +1259,14 @@ test('skip: it leaves the count and the plan, can be taken back, survives a new 
   assert.equal(machine.setSkipped(off.state, ref, false).state.aiProof.a.open[0].skipped, undefined);
   assert.equal(machine.setSkipped(state, { ...ref, quote: 'other' }, true).accepted, false, 'an item that is not there any more');
   assert.equal(machine.setSkipped(state, { kind: 'check' }, true).accepted, false, 'a finished check has nothing to skip');
-  // a whole new check finds the same sentence again: still skipped; another sentence is listed
+  // a whole new check finds the same problem again: still skipped, and never sent to a fix; another problem on that sentence, or another sentence, is listed
   const opened = machine.reopenAiCheck(off.state, 'a', 'k2').state;
   const p = begin(opened, { nodeId: 'a', rerun: true }, 'k2', 'proof');
-  const seen = machine.applyAiProof(p.state, p.token, { checked: 2, pending: [], open: [itemOf('9', 'unfixable', 'o n e'), itemOf('8', 'unfixable', 'three')] }).state;
-  assert.deepEqual(plain(seen.aiProof.a.open.map(i => [i.id, !!i.skipped])), [['9', true], ['8', false]]);
+  const seen = machine.applyAiProof(p.state, p.token, { checked: 2, pending: [], open: [{ ...itemOf('9', 'unfixable', 'o n e'), problem: off.state.aiProof.a.open[0].problem }, { ...itemOf('7', 'unfixable', 'one'), problem: 'disagrees with chapter 3' }, itemOf('8', 'unfixable', 'three')] }).state;
+  assert.deepEqual(plain(seen.aiProof.a.open.map(i => [i.id, !!i.skipped])), [['9', true], ['7', false], ['8', false]]);
+  const target = (id, quote, problem) => ({ id, quote, problem, suggestion: '' });
+  const again = machine.applyAiProof(p.state, p.token, { checked: 2, pending: [target('9', 'one', off.state.aiProof.a.open[0].problem), target('7', 'one', 'disagrees with chapter 3')], open: [] }).state;
+  assert.deepEqual(plain(again.aiProof.a.pending.map(i => i.id)), ['7'], 'the skipped problem is not fixed');
   // a chapter's status: only for the issue it had
   const status = machine.setSkipped(state, { kind: 'status', nodeId: 'b', issue: 'proof unmet: C1' }, true).state;
   assert.equal(machine.statusSkipped(status, 'b', 'proof unmet: C1'), true);

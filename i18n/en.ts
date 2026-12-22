@@ -1960,6 +1960,7 @@ export const en = {
   "ui.map_chat_task_batch_item_not_run": "not run",
   "ui.map_chat_task_auto_retry": "This step failed and was retried once automatically.",
   "ui.map_chat_task_record": "How it was found",
+  "ui.map_chat_task_undone": "Undone",
   "ui.map_chat_retry": "Retry",
   "ui.map_chat_batch_stopped_failed_0_1_2_3": "Research stopped: {0}/{1} done, {2} failed, {3} never ran.",
   "ui.map_chat_batch_stopped_0_1_2": "Research stopped: {0}/{1} done, {2} not done.",

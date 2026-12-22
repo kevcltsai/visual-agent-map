@@ -42,6 +42,8 @@ export interface ChatApplyOptions {
   continuation?: boolean;
   /** The chain this round belongs to: with auto-apply on, the first write to an existing file in the chain is backed up first. */
   chain?: ChatChainRun | null;
+  /** Something the user took from a finished reply (a name, a relation): its undo is not the undo of that reply, so its record is left alone. */
+  aside?: true;
   /**
    * A topic chat's turn: only the subtree of `rootId` may be written (checked here, at the one place replies are applied).
    * `run` carries out a research, expansion or integration the reply asked for; the side panel's selection is not used.
@@ -167,7 +169,7 @@ export class ChatReplyLoop {
     // The turn this reply belongs to (switch on): undo and redo of its writes are noted in that turn's conversation.
     const scope = options.topicScope;
     // A topic chat's turn leaves the side panel's conversation (its record, its undo step, its selection) alone.
-    const record = scope ? null : this.chatTurn.chatLastRecord;
+    const record = scope || options.aside ? null : this.chatTurn.chatLastRecord;
     const verdicts = scope ? judgeTopicScope(result.actions, this.map?.nodes ?? [], scope.rootId) : null;
     const same = (): boolean => !this.closed && alive() && this.path === anchor.path && this.map?.id === anchor.id;
     /** Why the rest is skipped: the user stopped it, or the map is not the one the reply was about. */

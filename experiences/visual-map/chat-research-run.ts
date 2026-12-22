@@ -476,7 +476,15 @@ export class ChatResearchRun {
           ...(sourceGroups.length ? { referenceGroups: sourceGroups } : {})
         },
         undefined,
-        undefined,
+        // The record above is of the first run: what this one came to is told after it, as its own.
+        web => {
+          if (!request.superseded || conversation !== this.chatTurn.chatConversation) return;
+          const lines = researchWebLines(web).map(line => ({
+            ...line,
+            text: t("ui.map_chat_record_again_0", line.text)
+          }));
+          message.lines = [...message.lines, ...lines];
+        },
         result => {
           if (result.kind === "settled" && conversation === this.chatTurn.chatConversation)
             this.chatTurn.rememberChatResearched(result.topics);

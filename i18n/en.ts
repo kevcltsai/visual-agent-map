@@ -1573,7 +1573,7 @@ export const en = {
   "ui.map_chat_research_ask_selected": "Research the selected cards.",
   "ui.map_chat_research_ask_then_0": "After the research: {0}",
   "ui.map_chat_research_undo":
-    "To take back what this research wrote, press Cmd/Ctrl+Z on the map (later changes are undone first).",
+    "To take back what this research wrote, press Cmd/Ctrl+Z on the map, more than once if needed (later changes are undone first).",
   "ui.map_chat_basis_quote_0": "“{0}”",
   "ui.map_chat_basis_title_separator": ", ",
   "ui.map_chat_basis_research_0_1": "Based on research note {0} (cards: {1})",
@@ -3266,6 +3266,7 @@ export const en = {
   "ui.map_chat_record_stale":
     "No longer valid: this cannot be applied after reopening. Ask again if you still need it.",
   "ui.map_chat_record_stale_short": "No longer valid",
+  "ui.map_chat_record_again_0": "Looked up again: {0}",
   "ui.map_chat_records_delete_failed_0": "Some conversations could not be deleted ({0}).",
   "ui.map_chat_default_upgrade_book_1_label": "Link the chapters",
   "ui.map_chat_default_upgrade_book_1_message":

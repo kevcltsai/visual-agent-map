@@ -59,32 +59,30 @@ export type ChatLookOutcome =
   | { kind: "changed"; was?: string; now?: string };
 
 const TIMES: Record<string, number> = { 百: 1e2, 千: 1e3, 萬: 1e4, 万: 1e4, 億: 1e8, 亿: 1e8 };
-const AMOUNT =
-  /(\d[\d,]*(?:\.\d+)?)\s?([百千]?[萬万億亿]?)\s?(%|元|小時|小时|分鐘|分钟|公里|年|個月|个月|天|次|人|倍)?/g;
+const AMOUNT = /(\d[\d,]*(?:\.\d+)?)\s*([百千]?[萬万億亿]?)/g;
 
-interface Amount {
-  shown: string;
-  value: number;
-  unit: string;
-}
-/** The amounts of a finding as written ("1.5 萬" says more than "1.5"), with what they are worth: "1.2 萬元" is "12,000 元". */
-function amounts(text: string): Map<string, Amount> {
-  const found = new Map<string, Amount>();
-  for (const [shown, number, scale, unit = ""] of text.normalize("NFKC").matchAll(AMOUNT)) {
+/** The words around the numbers of a finding, and each number as written with what it is worth ("1.2 萬" is 12,000). */
+function amounts(text: string): { words: string; numbers: { shown: string; value: number }[] } {
+  const numbers: { shown: string; value: number }[] = [];
+  const words = text.normalize("NFKC").replace(AMOUNT, (shown: string, number: string, scale: string) => {
     const value = [...scale].reduce((sum, mark) => sum * TIMES[mark], Number(number.replace(/,/g, "")));
-    found.set(`${Number(value.toPrecision(12))}${unit}`, { shown: shown.trim(), value, unit });
-  }
-  return found;
+    numbers.push({ shown: shown.trim(), value: Number(value.toPrecision(12)) });
+    return "#";
+  });
+  return { words: words.replace(/\s+/g, ""), numbers };
 }
-/** How a finding changed after it was looked up again. "A became B" is only said of one amount of the same unit. */
+/**
+ * How a finding changed after it was looked up again. "A became B" is only said when one number is all that changed: with other
+ * words around it, it may be another thing, another unit or the same amount written another way.
+ */
 export function lookOutcome(before: string, after: string, backed = false): ChatLookOutcome {
   if (before.trim() === after.trim()) return { kind: backed ? "backed" : "same" };
   const [old, fresh] = [amounts(before), amounts(after)];
-  const gone = [...old].filter(([key]) => !fresh.has(key)).map(([, amount]) => amount);
-  const come = [...fresh].filter(([key]) => !old.has(key)).map(([, amount]) => amount);
-  return gone.length === 1 && come.length === 1 && gone[0].unit === come[0].unit
-    ? { kind: "changed", was: gone[0].shown, now: come[0].shown }
-    : { kind: "changed" };
+  if (old.words !== fresh.words) return { kind: "changed" };
+  const changed = old.numbers.flatMap(({ shown, value }, at) =>
+    value === fresh.numbers[at].value ? [] : [{ was: shown, now: fresh.numbers[at].shown }]
+  );
+  return { kind: "changed", ...(changed.length === 1 ? changed[0] : {}) };
 }
 /** Whether the note (`detail`, without its log) still gives every number of these sentences. */
 export function stillSaid(sentences: readonly string[], detail: string): boolean {

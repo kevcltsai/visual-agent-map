@@ -1477,7 +1477,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_research_ask_message_0": "请研究这些卡片：{0}",
   "ui.map_chat_research_ask_selected": "请研究目前选取的卡片。",
   "ui.map_chat_research_ask_then_0": "研究完成后：{0}",
-  "ui.map_chat_research_undo": "不要这次写进卡片的内容，在心智图上按 Cmd／Ctrl+Z 复原（之后的修改会先复原）。",
+  "ui.map_chat_research_undo":
+    "不要这次写进卡片的内容，在心智图上按 Cmd／Ctrl+Z 复原，可能要按几次（之后的修改会先复原）。",
   "ui.map_chat_basis_quote_0": "“{0}”",
   "ui.map_chat_basis_title_separator": "、",
   "ui.map_chat_basis_research_0_1": "依据：研究笔记{0}{1} 张",
@@ -3063,6 +3064,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_restored_0": "已恢复 {0} 的对话",
   "ui.map_chat_record_stale": "已失效：重新打开后不能应用，需要的话请再说一次。",
   "ui.map_chat_record_stale_short": "已失效",
+  "ui.map_chat_record_again_0": "再查一次：{0}",
   "ui.map_chat_records_delete_failed_0": "有 {0} 段对话无法删除。",
   "ui.map_chat_default_upgrade_book_1_label": "补章节衔接",
   "ui.map_chat_default_upgrade_book_1_message": "帮每章结尾补一段引到下一章的衔接，让章与章读起来是连着的。",

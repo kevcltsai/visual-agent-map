@@ -485,9 +485,11 @@ export function withoutSentences(text: string, sentences: readonly string[]): st
   if (!gone.size) return text;
   return text
     .split(/(?<=[。！？])|(?<=[.!?])(?=\s)|(?=\n)/)
-    .filter(part => {
+    .map(part => {
       const plain = part.replace(/^\s*(?:[-*+]|\d+\.)\s+/, "");
-      return !gone.has(bare(plain)) && !gone.has(bare(plain.replace(/!?\[[^\]\n]*\]\([^)\n]*\)/g, "")));
+      const out = gone.has(bare(plain)) || gone.has(bare(plain.replace(/!?\[[^\]\n]*\]\([^)\n]*\)/g, "")));
+      // The line break before it stays: the lines around it are not run together.
+      return out ? (part.startsWith("\n") ? "\n" : "") : part;
     })
     .join("");
 }

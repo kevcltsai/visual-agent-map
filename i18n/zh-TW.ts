@@ -1478,7 +1478,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_research_ask_message_0": "請研究這些卡片：{0}",
   "ui.map_chat_research_ask_selected": "請研究目前選取的卡片。",
   "ui.map_chat_research_ask_then_0": "研究完成後：{0}",
-  "ui.map_chat_research_undo": "不要這次寫進卡片的內容，在心智圖上按 Cmd／Ctrl+Z 復原（之後的修改會先復原）。",
+  "ui.map_chat_research_undo":
+    "不要這次寫進卡片的內容，在心智圖上按 Cmd／Ctrl+Z 復原，可能要按幾次（之後的修改會先復原）。",
   "ui.map_chat_basis_quote_0": "「{0}」",
   "ui.map_chat_basis_title_separator": "、",
   "ui.map_chat_basis_research_0_1": "依據：研究筆記{0}{1} 張",
@@ -3063,6 +3064,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_restored_0": "已恢復 {0} 的對話",
   "ui.map_chat_record_stale": "已失效：重新開啟後不能套用，需要的話請再說一次。",
   "ui.map_chat_record_stale_short": "已失效",
+  "ui.map_chat_record_again_0": "再查一次：{0}",
   "ui.map_chat_records_delete_failed_0": "有 {0} 段對話無法刪除。",
   "ui.map_chat_default_upgrade_book_1_label": "補章節銜接",
   "ui.map_chat_default_upgrade_book_1_message": "幫每章結尾補一段引到下一章的銜接，讓章與章讀起來是連著的。",

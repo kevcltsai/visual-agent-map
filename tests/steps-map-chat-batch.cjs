@@ -252,8 +252,8 @@ async function rig(options = {}) {
     readMapSourceGroups: async () => [],
     render() {}
   });
-  instance.multiResearch.startMultiResearch = async (request, _retry, _settled, outcome, _signal, onTopic) => {
-    starts.push({ request: plain(request), selected: [...instance.selection.state.multiSelected], onTopic, outcome });
+  instance.multiResearch.startMultiResearch = async (request, _retry, web, outcome, _signal, onTopic) => {
+    starts.push({ web, request: plain(request), selected: [...instance.selection.state.multiSelected], onTopic, outcome });
   };
   Object.assign(instance.chatTurn, { chatConversation: 1, chatResearched: new Map(), chatTurnReferences: [] });
   globalThis.__notices = notices;
@@ -489,7 +489,9 @@ test('answer: a look-up again that leaves nothing open says in one line what cam
   // Another thing, or the same amount written another way, did not "become" the other.
   assert.deepEqual(plain(lookOutcome('每趟約 3.4 小時', '每月約 1.2 萬元')), { kind: 'changed' });
   assert.deepEqual(plain(lookOutcome('每月約 1.2 萬元', '每個月約 12,000 元')), { kind: 'changed' });
-  assert.deepEqual(plain(lookOutcome('每月約 1.2 萬元', '每月約 13,000 元')), { kind: 'changed', was: '1.2 萬元', now: '13,000 元' });
+  assert.deepEqual(plain(lookOutcome('每月約 1.2 萬元', '每月約 13,000 元')), { kind: 'changed', was: '1.2 萬', now: '13,000' });
+  for (const [was, now] of [['重 2 公斤', '重 2,000 公克'], ['要 2 週', '要 14 日'], ['Costs 700 dollars', 'Takes 30 minutes'], ['About 1.5k', 'About 1,500'], ['每月 1.5 萬元', '每年 18 萬元']])
+    assert.deepEqual(plain(lookOutcome(was, now)), { kind: 'changed' }, was);
   const notes = { n1: { summary: 'About 1.5 by taxi.' } };
   const { instance, message, start, starts } = await answered({ notes });
   await settle(start, [done(1, { proof: { fixed: 0, unverified: 1, unreadable: 0, unchanged: 0, noSources: false, open: ['A taxi costs 1.5.'] } })]);
@@ -553,6 +555,17 @@ test('answer: a look-up again whose sources were not checked keeps the sentences
     const [answer] = plain(message.batch.answers);
     assert.deepEqual([answer.open, answer.again, answer.outcome, answer.looking], [open, undefined, { kind: 'unchecked' }, undefined]);
   }
+});
+test('answer: the folded record tells the look-up again after the first run, as its own', async () => {
+  const { instance, message, start, starts } = await answered({ notes: { n1: { summary: 'About 700 by taxi.' } } });
+  message.lines = [{ status: 'done', text: 'Searched the web 1 time.' }];
+  start.web?.({ searches: 9 });
+  assert.equal(message.lines.length, 1, 'a rerun of the cards left over tells nothing more');
+  await settle(start, [done(1, { proof: { ...PROOF, open: ['A taxi costs 700.'] } })]);
+  instance.chat.refreshBatch = () => {};
+  await instance.chatResearch.lookUpAgain(message, 'n1');
+  starts[1].web({ searches: 2 });
+  assert.deepEqual(plain(message.lines.map(line => line.text)), ['Searched the web 1 time.', t('ui.map_chat_record_again_0', t('ui.multi_research_searches_0', 2))]);
 });
 test('answer: a note that cannot be read after a look-up again gives the choice back', async () => {
   const { instance, message, start, starts } = await answered({ notes: { n1: { summary: 'About 700 by taxi.' } } });

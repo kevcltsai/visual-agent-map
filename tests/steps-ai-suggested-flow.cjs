@@ -682,6 +682,7 @@ test('looked up again: a whole sentence is taken out whatever its links or empha
   assert.equal(withoutSentences(text, ['1.5 萬元']), text);
   assert.equal(withoutSentences(text, ['每月約 1.5 萬元，比搭車多 35%。']).endsWith('每週 3 小時。'), true);
   assert.equal(withoutSentences(text, []), text);
+  assert.equal(withoutSentences('- 高鐵 1200 元\n- 計程車 700 元。公車 35 元。', ['計程車 700 元。']), '- 高鐵 1200 元\n公車 35 元。');
 });
 
 // map-chat-hard-rules 02: a whole rewrite the user asked for ("fresh") is not held to the note's old sections.

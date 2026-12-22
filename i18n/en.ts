@@ -3305,6 +3305,10 @@ export const en = {
   "ui.map_chat_look_backed": "Looked up again: there is a source now, the answer stays the same.",
   "ui.map_chat_look_unchecked": "Looked up again, but the sources could not be checked.",
   "ui.map_chat_look_unchecked_0_1": "Looked up again: {0} is now {1}, but the sources could not be checked.",
+  "ui.map_chat_unproved_quick": "Quick research does not check its sources.",
+  "ui.map_chat_unproved_check": "Check the sources",
+  "ui.map_chat_unproved_offline":
+    "Web research is off, so nothing was looked up online. To look it up, turn on “Web research” in the research settings and ask again.",
   "ui.map_growing_0_1": "{0} cards so far. Writing the branch “{1}”",
   "ui.map_growing_stopped_0": "Stopped. The {0} finished cards stay on the map; it is not complete.",
   "ui.map_growing_done_0": "{0} cards written. Finishing…",

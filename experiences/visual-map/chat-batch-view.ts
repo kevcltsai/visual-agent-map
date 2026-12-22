@@ -45,7 +45,7 @@ export class ChatBatchView {
     return [
       `batch:${batch.topics.length}:${batch.succeeded.length}:${batch.failed.length}:${batch.ended ? 1 : 0}:${batch.running ? 1 : 0}:${batch.restored ? 1 : 0}:${batch.topics.map(topic => topic.id).join(",")}:${this.panel.host().rerunBatch ? 1 : 0}`,
       JSON.stringify(batch.answers ?? null),
-      batch.answers?.some(answer => answer.open) && this.panel.working() ? "w" : "",
+      batch.answers?.some(answer => answer.open || answer.unproved) && this.panel.working() ? "w" : "",
       t("ui.map_chat_batch_left_0", ""),
       t("ui.map_chat_batch_more_0", 0),
       t("ui.map_chat_batch_rerun_0", 0),
@@ -58,6 +58,9 @@ export class ChatBatchView {
       t("ui.map_chat_look_same"),
       t("ui.map_chat_look_unchecked"),
       t("ui.map_chat_open_more_0", 0),
+      t("ui.map_chat_unproved_quick"),
+      t("ui.map_chat_unproved_offline"),
+      t("ui.map_chat_unproved_check"),
       t("ui.map_chat_open_again_title"),
       t("ui.map_chat_open_again"),
       t("ui.map_chat_open_looking"),
@@ -119,12 +122,28 @@ export class ChatBatchView {
       line.createDiv({ cls: "vam-map-chat-answer-text", text: answer.text });
       if (answer.open?.length) this.buildOpen(line, message, answer, answer.open);
       else if (answer.outcome) line.createDiv({ cls: "vam-map-chat-answer-note", text: lookedWords(answer.outcome) });
+      if (answer.unproved && !answer.open?.length) this.buildUnproved(line, message, answer);
     }
     if (answers.length > shown.length)
       box.createDiv({
         cls: "vam-map-chat-answer-note",
         text: t("ui.map_chat_answer_more_0", answers.length - shown.length)
       });
+  }
+  /** An answer whose sources nobody checked looks like one that was: it says so, with what the user can do. */
+  private buildUnproved(line: HTMLElement, message: MapChatMessage, answer: ChatBatchAnswer): void {
+    const box = line.createDiv("vam-map-chat-open");
+    box.createDiv({
+      text: t(answer.unproved === "quick" ? "ui.map_chat_unproved_quick" : "ui.map_chat_unproved_offline")
+    });
+    if (answer.unproved !== "quick") return;
+    if (answer.looking) {
+      box.createDiv({ cls: "vam-map-chat-answer-note", text: t("ui.map_chat_open_looking") });
+      return;
+    }
+    this.button(box.createDiv("vam-map-chat-open-actions"), t("ui.map_chat_unproved_check"), this.panel.working(), () =>
+      this.panel.host().lookUpAgain?.(message, answer.id)
+    );
   }
   /** The sentences of a finding no source holds: which ones, and the two things the user can do; either makes them go away. */
   private buildOpen(line: HTMLElement, message: MapChatMessage, answer: ChatBatchAnswer, open: string[]): void {

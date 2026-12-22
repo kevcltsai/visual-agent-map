@@ -118,12 +118,14 @@ const answerRecord = ({
   id,
   text,
   open,
-  again
-}: ChatBatchAnswer): Pick<ChatBatchAnswer, "id" | "text" | "open" | "again"> => ({
+  again,
+  unproved
+}: ChatBatchAnswer): Pick<ChatBatchAnswer, "id" | "text" | "open" | "again" | "unproved"> => ({
   id,
   text,
   ...(open ? { open } : {}),
-  ...(again ? { again } : {})
+  ...(again ? { again } : {}),
+  ...(unproved ? { unproved } : {})
 });
 
 /** What the chat's research batches need from the map view. */
@@ -189,14 +191,13 @@ export class ChatResearchRun {
     const chat = this.host.chat();
     const answer = batch?.answers?.find(item => item.id === id);
     const node = this.map?.nodes.find(item => item.id === id);
-    if (!batch || !chat || !answer?.open?.length || batch.running) return;
+    if (!batch || !chat || !answer || !(answer.open?.length || answer.unproved === "quick") || batch.running) return;
     if (this.researchRunning()) return;
     if (!node) return this.skipOpen(message, id);
-    const ask = t(
-      "ui.map_chat_open_message_0_1",
-      answer.title,
-      answer.open.map(sentence => `- ${sentence}`).join("\n")
-    );
+    const open = answer.open ?? [];
+    const ask = open.length
+      ? t("ui.map_chat_open_message_0_1", answer.title, open.map(sentence => `- ${sentence}`).join("\n"))
+      : "";
     answer.looking = true;
     delete answer.outcome;
     // Only what was asked is looked up: a first request to rewrite the whole note must not replace what the user wrote since.
@@ -204,9 +205,11 @@ export class ChatResearchRun {
     try {
       await this.runAgain(chat, message, batch, [{ id, title: answer.title }], {
         ...request,
+        // Checking sources is what a full research does, also after a quick one.
+        researchDepth: this.runAvailability.modeOptions().researchDepth,
         // What was asked first still stands, so the new finding answers it too.
         requirements: [request.requirements, ask].filter(Boolean).join("\n\n"),
-        superseded: answer.open
+        superseded: open
       });
     } finally {
       // Never started (the usage notice was declined): no outcome came.
@@ -300,6 +303,7 @@ export class ChatResearchRun {
         text?: string;
         open?: string[];
         again?: true;
+        unproved?: "quick" | "offline";
       } = {}
     ): void => {
       const live = this.chatLog.session?.writer ?? null;
@@ -373,6 +377,7 @@ export class ChatResearchRun {
     if (!map) return false;
     const cards = new Map(map.nodes.map(node => [node.id, node]));
     const proofs = new Map(topics.map(topic => [topic.id, topic.proof]));
+    const offline = this.plugin.settings.webResearch === false;
     // In batch order: a rerun of the cards left over keeps its place among those done before.
     const written = batch.topics.filter(topic => batch.succeeded.includes(topic.id) && cards.has(topic.id));
     const speaking = new Set(
@@ -413,14 +418,19 @@ export class ChatResearchRun {
       const outcome: ChatLookOutcome | undefined = unchecked
         ? { ...lookOutcome(looked?.text ?? text, text), kind: "unchecked" }
         : looked && !unsourced.length
-          ? lookOutcome(looked.text, text, stillSaid(before, detail))
+          ? lookOutcome(looked.text, text, before.length ? stillSaid(before, detail) : !!looked.unproved)
           : undefined;
       tell({
         id,
         title: note.title || title,
         text,
         ...(unsourced.length ? { open: unsourced, ...(again ? { again: true as const } : {}) } : {}),
-        ...(outcome ? { outcome } : {})
+        ...(outcome ? { outcome } : {}),
+        ...(offline
+          ? { unproved: "offline" as const }
+          : batch.request.researchDepth === "fast" && (!looked || (unchecked && !unsourced.length))
+            ? { unproved: "quick" as const }
+            : {})
       });
       told = true;
     }

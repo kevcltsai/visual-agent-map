@@ -593,6 +593,38 @@ test('answer: another answer that nobody checked says what changed and can be lo
   shown.panel.refreshBatch(shown.panel.attachBatch({ ...batchOf(1, 1), answers: message.batch.answers }));
   assert.ok(dom.texts(shown.panel.logEl).join('|').includes(t('ui.map_chat_look_unchecked_0_1', '1.5 萬', '1.6 萬')));
 });
+test('answer: a quick research says its sources were not checked, and one press checks them with a full research', async () => {
+  const notes = { n1: { summary: 'About 700 by taxi.', detail: 'A taxi costs 700.' } };
+  const { instance, message, start, starts } = await answered({ notes });
+  message.batch.request.researchDepth = 'fast';
+  await settle(start, [done(1)]);
+  assert.equal(message.batch.answers[0].unproved, 'quick');
+  const shown = makePanel();
+  shown.panel.refreshBatch(shown.panel.attachBatch({ ...batchOf(1, 1), answers: message.batch.answers }));
+  const text = dom.texts(shown.panel.logEl).join('|');
+  assert.ok(text.includes(t('ui.map_chat_unproved_quick')) && text.includes(t('ui.map_chat_unproved_check')), text);
+  instance.chat.refreshBatch = () => {};
+  instance.runAvailability.modeOptions = () => ({ researchMode: 'research', researchDepth: 'normal' });
+  await instance.chatResearch.lookUpAgain(message, 'n1');
+  assert.equal(starts[1].request.researchDepth, 'normal');
+  assert.equal('settled' in starts[1].request, false, 'a full research');
+  // The proofread did not run: the answer is as unchecked as before.
+  await settle(starts[1], [done(1, { proof: { ...PROOF, skipped: { phase: 'proof', reason: 'timeout' } } })]);
+  assert.deepEqual([message.batch.answers[0].unproved, message.batch.answers[0].outcome.kind], ['quick', 'unchecked']);
+  await instance.chatResearch.lookUpAgain(message, 'n1');
+  await settle(starts[2], [done(1, { proof: { ...PROOF, unverified: 0 } })]);
+  assert.deepEqual(plain(message.batch.answers[0]), { id: 'n1', title: 'Topic 1', text: 'About 700 by taxi.', outcome: { kind: 'backed' } });
+});
+test('answer: with web research off the chat says nothing was looked up, and where to turn it on', async () => {
+  const { instance, message, start } = await answered();
+  instance.plugin.settings.webResearch = false;
+  await settle(start, [done(1)]);
+  assert.equal(message.batch.answers[0].unproved, 'offline');
+  const shown = makePanel();
+  shown.panel.refreshBatch(shown.panel.attachBatch({ ...batchOf(1, 1), answers: message.batch.answers }));
+  const text = dom.texts(shown.panel.logEl).join('|');
+  assert.ok(text.includes(t('ui.map_chat_unproved_offline')) && !text.includes(t('ui.map_chat_unproved_check')), text);
+});
 test('answer: the folded record tells the look-up again after the first run, as its own', async () => {
   const { instance, message, start, starts } = await answered({ notes: { n1: { summary: 'About 700 by taxi.' } } });
   message.lines = [{ status: 'done', text: 'Searched the web 1 time.' }];
@@ -662,7 +694,7 @@ test('answer: a reopened conversation still has the finding; a broken line is ig
     ev(1, 'research_batch', { topics: ids(2), request: REQUEST }),
     ev(1, 'research_batch_topic', { id: 'n1', status: 'succeeded' }),
     ev(1, 'research_batch_end'),
-    ev(1, 'research_batch_answer', { id: 'n1', text: 'x'.repeat(5000), open: ['a', 3, ' ', 'b'] }),
+    ev(1, 'research_batch_answer', { id: 'n1', text: 'x'.repeat(5000), open: ['a', 3, ' ', 'b'], unproved: 'quick' }),
     ev(1, 'research_batch_answer', { id: 'nope', text: 'y' }),
     ev(1, 'research_batch_answer', { id: 'n2', text: 7 })
   ]).turns[0].batch;
@@ -670,4 +702,5 @@ test('answer: a reopened conversation still has the finding; a broken line is ig
   assert.equal(batch.answers[0].title, 'Topic 1');
   assert.equal(batch.answers[0].text.length, batchCore.CHAT_ANSWER_CHARS);
   assert.deepEqual(plain(batch.answers[0].open), ['a', 'b']);
+  assert.equal(batch.answers[0].unproved, 'quick');
 });

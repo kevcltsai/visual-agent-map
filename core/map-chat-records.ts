@@ -157,6 +157,7 @@ export interface RecordEventLine extends RecordLineBase {
   /** `research_batch_answer`: one card's finding (`id`, `text`), the sentences without a source, and whether they were looked up twice. */
   open?: string[];
   again?: true;
+  unproved?: "quick" | "offline";
   /** `editor_opening`: which plan the opening belongs to and the words shown. */
   key?: string;
   text?: string;
@@ -596,7 +597,8 @@ export function restoreConversation(id: string, lines: RecordLine[]): RestoredCo
           setChatBatchAnswer(batch, {
             ...topic,
             text: line.text.slice(0, CHAT_ANSWER_CHARS),
-            ...restoredOpen(line.open, line.again)
+            ...restoredOpen(line.open, line.again),
+            ...(line.unproved === "quick" || line.unproved === "offline" ? { unproved: line.unproved } : {})
           });
       } else if (line.kind === "research_batch_end") {
         if (line.status === "not_started") batches.delete(line.turn);

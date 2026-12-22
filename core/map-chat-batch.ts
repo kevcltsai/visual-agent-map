@@ -43,6 +43,8 @@ export interface ChatBatchAnswer {
   open?: string[];
   /** They were looked up again and still have no source: said once more, without a button that would lead nowhere. */
   again?: true;
+  /** Nobody checked the sources of this answer: a quick research never does, and with web research off nothing was looked up. */
+  unproved?: "quick" | "offline";
   /** They are being looked up again now (in memory only: a reload brings the choice back). */
   looking?: true;
   /** What the last look-up again came to (in memory only). Never "found": the sentence may have been taken out instead. */

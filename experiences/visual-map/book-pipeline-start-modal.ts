@@ -87,6 +87,9 @@ const READING_KEY: Record<(typeof READING_CHOICES)[number], TranslationKey> = {
   180: "ui.book_reading_180"
 };
 
+/** Every language a book can be written in. */
+const BOOK_LANGUAGES = [...SUPPORTED_LANGUAGES, ...OUTPUT_LANGUAGE_CHOICES];
+
 /** The words of each kind of book on the start card and the settings view. */
 const KIND_KEY: Record<BookKind, { name: TranslationKey; desc: TranslationKey }> = {
   illustrated: { name: "ui.book_kind_illustrated", desc: "ui.book_kind_illustrated_desc" },
@@ -610,6 +613,9 @@ export class BookStartModal extends Modal {
   private limitInput: HTMLInputElement | null = null;
   private limitHint: HTMLElement | null = null;
   private limitWarn: HTMLElement | null = null;
+  /** The two values that cannot change after Start, shown beside it; each opens its field. */
+  private languageValue: HTMLButtonElement | null = null;
+  private readingValue: HTMLButtonElement | null = null;
   /** The kind of book the card holds now (illustrated unless the root saved another or the owner picked one). */
   private kind: BookKind = "illustrated";
   /** The reading time (always 10-600), its radios and the lines under it. */
@@ -678,15 +684,11 @@ export class BookStartModal extends Modal {
     more.createEl("summary", { cls: "vam-book-start-more-summary", text: t("ui.book_start_more") });
     const readerBox = more.createDiv({ cls: "vam-book-start-reader" });
     this.renderReading(more);
-    // Reader and time already answered in the map chat: one summary line; "Change" opens the two fields.
+    // Reader already answered in the map chat: one summary line; "Change" opens the fields. The time shows beside Start.
     if (asked && prefill) {
       asked.createSpan({
         cls: "vam-book-start-asked-text",
-        text: t(
-          "ui.book_start_asked_0_1",
-          prefill.reader?.trim() || t("ui.book_start_asked_reader_blank"),
-          this.minutes
-        )
+        text: t("ui.book_start_asked_0", prefill.reader?.trim() || t("ui.book_start_asked_reader_blank"))
       });
       const change = asked.createEl("button", {
         cls: "vam-book-start-asked-change",
@@ -698,7 +700,7 @@ export class BookStartModal extends Modal {
         this.fields?.areas.get("reader")?.focus();
       });
     }
-    this.renderLanguage(more);
+    const languageSelect = this.renderLanguage(more);
     const settings = more.createDiv({ cls: "vam-book-start-settings" });
     settings.setAttr("role", "group");
     settings.setAttr("aria-label", t("ui.book_start_settings"));
@@ -733,6 +735,28 @@ export class BookStartModal extends Modal {
     this.estimateEl = actions.createEl("p", { cls: "vam-book-start-estimate" });
     this.estimateEl.setAttr("role", "status");
     this.limitWarn = actions.createEl("p", { cls: "vam-book-start-limit-over is-empty" });
+    const values = actions.createDiv({ cls: "vam-book-start-values" });
+    const value = (field: () => HTMLElement | null | undefined, focus: () => void): HTMLButtonElement => {
+      const button = values.createEl("button", { cls: "vam-book-start-value", attr: { type: "button" } });
+      button.addEventListener("click", () => {
+        // The reader's own field is on screen now: the summary line would keep the old one.
+        asked?.remove();
+        more.open = true;
+        focus();
+        // The focus alone stops at the lower edge of the scrolling part, with the field cut off.
+        field()?.scrollIntoView?.({ block: "center" });
+      });
+      return button;
+    };
+    if (languageSelect)
+      this.languageValue = value(
+        () => languageSelect.parentElement,
+        () => languageSelect.focus()
+      );
+    this.readingValue = value(
+      () => this.reading?.group,
+      () => this.reading?.focus()
+    );
     this.refreshEstimate();
     const cancel = actions.createEl("button", { text: t("ui.cancel") });
     cancel.addEventListener("click", () => this.close());
@@ -746,8 +770,8 @@ export class BookStartModal extends Modal {
     }, 0);
   }
   /** The book's language: a list of every language the book can be written in, showing the one the card was given; a change moves the unit (字 or words). */
-  private renderLanguage(parent: HTMLElement): void {
-    if (!this.language) return;
+  private renderLanguage(parent: HTMLElement): HTMLSelectElement | null {
+    if (!this.language) return null;
     const group = parent.createDiv({ cls: "vam-book-start-language" });
     const label = group.createEl("label", {
       text: t("ui.book_start_language"),
@@ -755,14 +779,14 @@ export class BookStartModal extends Modal {
     });
     label.addClass("vam-book-start-language-label");
     const select = group.createEl("select", { attr: { id: "vam-book-start-language" } });
-    for (const option of [...SUPPORTED_LANGUAGES, ...OUTPUT_LANGUAGE_CHOICES])
-      select.createEl("option", { value: option.id, text: option.label });
+    for (const option of BOOK_LANGUAGES) select.createEl("option", { value: option.id, text: option.label });
     select.value = this.language;
     select.addEventListener("change", () => {
       this.language = select.value as ContentLanguage;
       this.refreshReading();
     });
     group.createEl("small", { cls: "vam-book-start-language-hint", text: t("ui.book_start_language_hint") });
+    return select;
   }
   /** The unit of the book's language as the card holds it now. */
   private unit(): ReadingUnit {
@@ -873,8 +897,18 @@ export class BookStartModal extends Modal {
     const value = Number(text);
     return Number.isFinite(value) ? clampBookTokenLimit(value * TOKENS_PER_WAN) : undefined;
   }
+  /** The language and the reading time beside Start, as the card holds them now. */
+  private refreshValues(): void {
+    const language = BOOK_LANGUAGES.find(option => option.id === this.language);
+    this.languageValue?.setText(t("ui.book_start_value_language_0", language?.label ?? ""));
+    const preset = READING_CHOICES.find(minutes => minutes === this.minutes);
+    this.readingValue?.setText(
+      t("ui.book_start_value_reading_0", preset ? t(READING_KEY[preset]) : t("ui.book_start_minutes_0", this.minutes))
+    );
+  }
   /** Time and tokens for the reading time, the kind and the models as they are now. */
   private refreshEstimate(): void {
+    this.refreshValues();
     const length = { minutes: this.minutes, unit: this.unit() };
     const estimate = bookStartEstimate(
       this.input.cards,

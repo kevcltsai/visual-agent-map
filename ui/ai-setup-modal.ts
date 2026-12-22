@@ -13,7 +13,7 @@ const BUTTONS: Record<NotReady["state"], Record<AiProviderId, TranslationKey>> =
 
 /**
  * No AI tool can be used: one sentence and a button per tool that opens its maker's own page (to install it, or to sign in when it
- * is installed). VAM gives no steps of its own. The card looks again by itself each time the user comes back to this window and
+ * is installed), and that maps work without AI. VAM gives no steps of its own. The card looks again by itself each time the user comes back to this window and
  * closes when a tool is usable.
  */
 export class AiSetupModal extends Modal {
@@ -94,6 +94,7 @@ export class AiSetupModal extends Modal {
             window.open(page, "_blank", "noopener,noreferrer");
           });
       });
+    this.contentEl.createEl("p", { text: t("ui.ai_setup_optional"), cls: "vam-setup-status" });
     this.statusEl = this.contentEl.createEl("p", { cls: "vam-setup-status", attr: { role: "status" } });
   }
 }

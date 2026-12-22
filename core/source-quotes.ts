@@ -135,11 +135,11 @@ function startAndEnd(sentence: string): [string, string] {
  * own fragment is dropped; its parentheses are encoded so the Markdown link holds.
  */
 export function textFragmentUrl(url: string, sentence: string): string {
-  return passageUrl(url, [[sentence]]);
+  return passageUrl(url, [sentence]);
 }
 
-/** The same for several places of the page, each marked: a passage, or a start and an end (the name of a table's row and its number). */
-export function passageUrl(url: string, places: readonly (readonly [string, string?])[]): string {
+/** The same for several passages of the page, each marked. */
+export function passageUrl(url: string, passages: readonly string[]): string {
   let base: string;
   try {
     const parsed = new URL(url);
@@ -149,11 +149,10 @@ export function passageUrl(url: string, places: readonly (readonly [string, stri
     base = url.split("#")[0];
   }
   base = base.replace(/\(/g, "%28").replace(/\)/g, "%29").replace(/ /g, "%20");
-  const fragments = places.map(([from, to]) => {
-    // A passage over several lines of the page (a table row) is its first and last line.
-    const lines = from.trim().split(/\s*\n\s*/);
-    if (to || lines.length > 1)
-      return [lines[0], to ?? lines[lines.length - 1]].map(text => term(text.trim())).join(",");
+  const fragments = passages.map(passage => {
+    // One over several lines of the page (a table row) is its first and last line.
+    const lines = passage.trim().split(/\s*\n\s*/);
+    if (lines.length > 1) return [lines[0], lines[lines.length - 1]].map(term).join(",");
     return [...lines[0]].length <= FRAGMENT_WHOLE_MAX ? term(lines[0]) : startAndEnd(lines[0]).map(term).join(",");
   });
   return `${base}#:~:${[...new Set(fragments)].map(fragment => `text=${fragment}`).join("&")}`;
@@ -173,10 +172,10 @@ export function siteOf(url: string): string {
   }
 }
 
-/** A passage of a page: what a reader is shown (a table's title, column, row and number, or a sentence), and where a browser finds it. */
+/** A passage of a page: what a reader is shown (a sentence, a table row, a table's title), and where a browser finds it. */
 export interface PagePassage {
   shown: string;
-  find: readonly [string, string?];
+  find: string;
 }
 
 /** The page's words as one safe line, cut when long. */
@@ -192,15 +191,16 @@ function shownLine(words: string): string {
 
 /** The passages the sentences of a note were compared with, by address, each once: every one is shown, so a reader can open each. */
 export function shownPassages(
-  backed: readonly { url?: string; shown: readonly string[]; find: readonly PagePassage["find"][] }[]
+  backed: readonly { url?: string; shown: readonly string[] }[]
 ): Map<string, PagePassage[]> {
   const out = new Map<string, PagePassage[]>();
-  for (const { url, shown, find } of backed) {
+  for (const { url, shown } of backed) {
     if (!url) continue;
     const list = out.get(url) ?? [];
-    shown.map(shownLine).forEach((words, at) => {
-      if (words && !list.some(item => item.shown === words)) list.push({ shown: words, find: find[at] });
-    });
+    for (const passage of shown) {
+      const words = shownLine(passage);
+      if (words && !list.some(item => item.shown === words)) list.push({ shown: words, find: passage });
+    }
     out.set(url, list);
   }
   return out;
@@ -217,8 +217,7 @@ export function sourceQuoteLine(
   first: boolean,
   site = false
 ): string {
-  const { shown: sentence, find } =
-    typeof passage === "string" ? { shown: passage, find: [passage] as const } : passage;
+  const { shown: sentence, find } = typeof passage === "string" ? { shown: passage, find: passage } : passage;
   // Each compared passage has its own way to the page; of the other sentences only the first does.
   const open =
     first || typeof passage !== "string"

@@ -1,4 +1,3 @@
-import { FIGURE_RECORDS_MAX, type FigureRecord } from "../../figure-records";
 import { instructionLanguageOf, translate, type ContentLanguage } from "../../../i18n";
 import type { TaskContext } from "../../../ai/types";
 import { openedUrlsFromEvents, searchedUrlsFromEvents } from "../../argument-map/source-proof";
@@ -51,8 +50,6 @@ export interface LookupFact {
   opened: boolean;
   /** The one sentence of the page the fact rests on, as the model copied it; empty when it gave none. A candidate only (see {@link lookupQuotes}). */
   quote?: string;
-  /** Its numbers, each with the page's words around it. A candidate only (see {@link lookupRecords}). */
-  figures?: Omit<FigureRecord, "url" | "pageTitle">[];
 }
 export interface LookupMedia {
   kind: "picture" | "video";
@@ -108,17 +105,7 @@ export const RESEARCH_LOOKUP_SCHEMA = {
   required: ["facts", "media", "notFound"]
 };
 
-/** The card look-up's reply format: each fact also carries `quote`, the sentence of its page (empty when none), and `figures`, where each of its numbers stands. */
-const FIGURE_FIELDS = ["value", "subject", "words", "table", "column", "when"] as const;
-const FIGURES_SCHEMA = {
-  type: "array",
-  items: {
-    type: "object",
-    additionalProperties: false,
-    properties: Object.fromEntries(FIGURE_FIELDS.map(field => [field, text()])),
-    required: [...FIGURE_FIELDS]
-  }
-};
+/** The card look-up's reply format: each fact also carries `quote`, the sentence of its page (empty when none). */
 export const RESEARCH_LOOKUP_QUOTE_SCHEMA = {
   ...RESEARCH_LOOKUP_SCHEMA,
   properties: {
@@ -127,12 +114,8 @@ export const RESEARCH_LOOKUP_QUOTE_SCHEMA = {
       type: "array",
       items: {
         ...RESEARCH_LOOKUP_SCHEMA.properties.facts.items,
-        properties: {
-          ...RESEARCH_LOOKUP_SCHEMA.properties.facts.items.properties,
-          quote: text(),
-          figures: FIGURES_SCHEMA
-        },
-        required: [...RESEARCH_LOOKUP_SCHEMA.properties.facts.items.required, "quote", "figures"]
+        properties: { ...RESEARCH_LOOKUP_SCHEMA.properties.facts.items.properties, quote: text() },
+        required: [...RESEARCH_LOOKUP_SCHEMA.properties.facts.items.required, "quote"]
       }
     }
   }
@@ -159,15 +142,7 @@ export function parseLookupReply(raw: string): LookupReply {
       url: str(item, "url"),
       title: str(item, "title"),
       opened: item.opened === true,
-      quote: str(item, "quote"),
-      figures: (Array.isArray(item.figures) ? item.figures : []).filter(isRecord).map(figure => ({
-        value: str(figure, "value"),
-        subject: str(figure, "subject"),
-        words: str(figure, "words"),
-        table: str(figure, "table"),
-        column: str(figure, "column"),
-        when: str(figure, "when")
-      }))
+      quote: str(item, "quote")
     })),
     media: value.media.filter(isRecord).map(item => ({
       kind: item.kind === "video" ? "video" : "picture",
@@ -259,18 +234,6 @@ export function lookupQuotes(reply: LookupReply, events: readonly unknown[]): { 
     return url ? [{ url, quote: item.quote ?? "" }] : [];
   });
   return parseSourceQuotes(items);
-}
-
-/** Where the look-up says each number stands, for the pages its own web events show opened (same trust as {@link lookupQuotes}): the proofread compares each with the page. */
-export function lookupRecords(reply: LookupReply, events: readonly unknown[]): FigureRecord[] {
-  const opened = new Map<string, string>();
-  for (const url of openedUrlsFromEvents(events)) if (!opened.has(webUrlKey(url))) opened.set(webUrlKey(url), url);
-  return reply.facts
-    .flatMap(item => {
-      const url = opened.get(webUrlKey(item.url));
-      return url ? (item.figures ?? []).map(figure => ({ ...figure, url, pageTitle: item.title })) : [];
-    })
-    .slice(0, FIGURE_RECORDS_MAX);
 }
 
 /** The pages a search-only look-up named for its facts, once each, in their order; only addresses its own search returned. */

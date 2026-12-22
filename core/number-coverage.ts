@@ -126,7 +126,7 @@ export function citedBy(sentence: string, byLabel: ReadonlyMap<string, string[]>
 }
 
 /** The percents a text writes. */
-export function percentsOf(page: string): Set<string> {
+function percentsOf(page: string): Set<string> {
   const text = page.normalize("NFKC");
   const written = [...text.matchAll(/\d[\d,]*(?:\.\d+)?(?=\s*(?:%|percent\b|per cent\b|個?百分點|个?百分点|pp\b))/gi)];
   const range = [...text.matchAll(/\d+(?:\.\d+)?(?=\s*(?:-|–|—|~|至|到|to)\s*\d+(?:\.\d+)?\s*%)/g)];
@@ -214,16 +214,14 @@ const sameSubject = (subjects: ReadonlySet<string>, about: ReadonlySet<string>):
   return shared >= 2;
 };
 
-/** The numbers of a sentence that a source could hold (see the head of this file). `small`: 1 to 10 too. */
-export function sourceNumbers(sentence: string, small = false): Written[] {
+/** The numbers of a sentence that a source could hold (see the head of this file). */
+export function sourceNumbers(sentence: string): Written[] {
   let text = sentence.replace(CITE, " ").normalize("NFKC");
   // "頁面 403 無法開啟": the code of a page that did not open is no figure of the note.
   if (LOOKED_FOR.test(text)) text = text.replace(ERROR_CODE, " ");
   for (const pattern of STRUCTURE) text = text.replace(pattern, " ");
   return amountsWithStep(withoutWhen(spelled(text))).filter(
-    item =>
-      (small || !(Number.isInteger(Number(item.amount)) && Number(item.amount) <= BARE_SMALL)) &&
-      Number(item.amount) > 0
+    item => !(Number.isInteger(Number(item.amount)) && Number(item.amount) <= BARE_SMALL) && Number(item.amount) > 0
   );
 }
 

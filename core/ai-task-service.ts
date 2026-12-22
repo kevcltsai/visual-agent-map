@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { untilAborted } from "./abort";
-import type { FigureRecord } from "./figure-records";
 import { isBudgetExhausted } from "./admission";
 import { demoteUnparsableMermaid, type MermaidSyntaxCheck } from "../ai/mermaid-safety";
 import {
@@ -54,7 +53,6 @@ import {
 import { referenceTask } from "./steps/reference/step";
 import {
   lookupQuotes,
-  lookupRecords,
   lookupPages,
   lookupText,
   researchLookupStep,
@@ -149,8 +147,6 @@ export interface ResearchLookup {
   webEvents: CodexWebSearchEvent[];
   /** The page sentences the look-up handed in (candidates; see `lookupQuotes`). Absent when it gave none. */
   quotes?: { url: string; quote: string }[];
-  /** Where the look-up says each number stands (candidates; see `lookupRecords`). */
-  records?: FigureRecord[];
   /** A search-only look-up: the pages its facts named, listed by the program at the end of the note. */
   searchedPages?: { url: string; title: string }[];
 }
@@ -323,12 +319,10 @@ export class AiTaskService {
     if (signal?.aborted) throw cancelled();
     const reply = JSON.parse(raw) as LookupReply;
     const quotes = lookupQuotes(reply, events);
-    const records = lookupRecords(reply, events);
     return {
       text: lookupText(reply, events, request.contentLanguage ?? request.language, false, request.searchOnly),
       webEvents: [...events],
       ...(quotes.length ? { quotes } : {}),
-      ...(records.length ? { records } : {}),
       ...(request.searchOnly ? { searchedPages: lookupPages(reply, events) } : {})
     };
   }
@@ -816,7 +810,6 @@ export class AiTaskService {
         const sourceUrls = [...new Set([...(context.searchOnly ? [] : pagesOpened), ...searchedAll, ...givenUrls])];
         if (sourceUrls.length) result.sourceUrls = sourceUrls;
         // The writer after a look-up has no web tool: the page sentences come from the look-up that opened the pages. Candidates only.
-        if (withLookup && context.lookup?.records?.length) result.figureRecords = [...context.lookup.records];
         if (withLookup && context.lookup?.quotes?.length)
           result.sourceQuotes = [...(result.sourceQuotes ?? []), ...context.lookup.quotes].slice(0, 120);
         // A full research opened pages: the line that says none was, and to run one, goes; the links stay.

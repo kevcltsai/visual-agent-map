@@ -29,15 +29,7 @@ import { textOnlyCall } from "../book-pipeline/run";
 import { DEFINITION, sourcesOf, type NoteCitations } from "./citations";
 import type { ProofSource } from "./sources";
 import type { UsageSources } from "../../ai-usage-store";
-import {
-  backedBy,
-  namedAs,
-  pageShares,
-  type Backed,
-  type CitedSentence,
-  type Passage,
-  type SourceAnswer
-} from "../../source-check";
+import { backedBy, namedAs, type Backed, type CitedSentence, type SourceAnswer } from "../../source-check";
 import { CLAUDE_STRUCTURED_OUTPUT, inLanguage } from "../_shared/fragments";
 import { claudeModelChoice } from "../../../ai/providers/provider";
 import factsEn from "./facts.en.md";
@@ -48,7 +40,7 @@ import proofEn from "./proof.en.md";
 import proofZh from "./proof.zh.md";
 
 const SHAPE =
-  '{"facts":[{"id":"F1","verdict":"same","proofs":[{"source":"R1","quote":""}],"year":""}],"checks":[{"id":"C1","kind":"fact","chapter":2,"quote":"","verdict":"problem","problem":"","fixable":true,"why":"","suggestion":"","sources":["S1"],"source_quote":""}],"prior":[]}';
+  '{"facts":[{"id":"F1","verdict":"same","proofs":[{"source":"S1","quote":""}],"year":""}],"checks":[{"id":"C1","kind":"fact","chapter":2,"quote":"","verdict":"problem","problem":"","fixable":true,"why":"","suggestion":"","sources":["S1"],"source_quote":""}],"prior":[]}';
 const JSON_ZH = `只回傳 JSON：${SHAPE}`;
 const JSON_EN = `Return only JSON: ${SHAPE}`;
 
@@ -119,8 +111,6 @@ export interface NoteProofRequest extends BookStepBase {
   citations: NoteCitations;
   /** Full web research: the sentences that cite a source, to be compared with it (core/source-check.ts). */
   cited?: readonly CitedSentence[];
-  /** The passages the look-up copied, found on their pages by the program. */
-  passages?: readonly Passage[];
 }
 
 const checkItem = AI_BOOK_PROOF_SCHEMA.properties.checks.items;
@@ -219,19 +209,22 @@ function sourceQuotesOf(raw: string): Map<string, string> {
   return out;
 }
 
+const sourcesJson = (sources: readonly ProofSource[]): string =>
+  JSON.stringify(
+    sources.map(source => ({
+      id: source.id,
+      ...(source.url ? { url: source.url } : { path: source.path }),
+      status: source.status,
+      text: source.text
+    }))
+  );
+
 const renderProof = (request: NoteProofRequest): string =>
   renderTemplate(zh(request.language) ? proofZh : proofEn, {
     languageInstruction: languageInstruction(request.language, request.parts.join("\n")),
     maxFacts: String(NOTE_PROOF_MAX_FACTS),
     maxFluency: String(NOTE_PROOF_MAX_FLUENCY),
-    sources: JSON.stringify(
-      request.sources.map(source => ({
-        id: source.id,
-        ...(source.url ? { url: source.url } : { path: source.path }),
-        status: source.status,
-        text: source.text
-      }))
-    ),
+    sources: sourcesJson(request.sources),
     parts: partsJson(request.parts)
   });
 
@@ -250,14 +243,13 @@ export const noteProofStep: StepDefinition<NoteProofRequest, RawNoteProof> = {
 
 /**
  * The proofread of a full web research: each sentence that cites a source is compared with it, and the note is read for sentences that
- * contradict each other or cannot be understood. Of a page only what the sentences need is sent (`pageShares`).
+ * contradict each other or cannot be understood.
  */
 export const noteFactsProofStep: StepDefinition<NoteProofRequest, RawNoteProof> = {
   id: "research-proof.proof-facts",
-  version: 4,
+  version: 5,
   render: request => {
-    const { cited = [], passages = [], language } = request;
-    const shares = pageShares(request.sources, cited, passages);
+    const { cited = [], language } = request;
     return renderTemplate(zh(language) ? factsZh : factsEn, {
       languageInstruction: languageInstruction(language, request.parts.join("\n")),
       output: claudeModelChoice(request.model)
@@ -266,22 +258,15 @@ export const noteFactsProofStep: StepDefinition<NoteProofRequest, RawNoteProof> 
           ? JSON_ZH
           : JSON_EN,
       maxFluency: String(NOTE_PROOF_MAX_FLUENCY),
-      facts: JSON.stringify(cited.map(({ id, text, sources: from }) => ({ id, text, sources: from }))),
-      records: JSON.stringify(
-        passages.map(({ id, source, text, yearFrom }) => ({
+      facts: JSON.stringify(
+        cited.map(({ id, text, sources: from, missing }) => ({
           id,
-          source,
           text,
-          ...(yearFrom ? { year: yearFrom } : {})
+          sources: from,
+          ...(missing ? { missing } : {})
         }))
       ),
-      sources: JSON.stringify(
-        request.sources.map((source, at) => ({
-          id: source.id,
-          ...(source.url ? { url: source.url } : { path: source.path }),
-          ...shares[at]
-        }))
-      ),
+      sources: sourcesJson(request.sources),
       parts: partsJson(request.parts)
     });
   },
@@ -406,13 +391,12 @@ export function compareCited(
   proof: NoteProof,
   cited: readonly CitedSentence[],
   answers: readonly SourceAnswer[],
-  passages: readonly Passage[],
   sources: readonly ProofSource[]
 ): NoteProof {
   const compared: NonNullable<NoteProof["compared"]> = { backed: [], open: [] };
   for (const sentence of cited) {
     const answer = answers.find(item => item.id === sentence.id);
-    const backed = backedBy(sentence, answer, passages, sources);
+    const backed = backedBy(sentence, answer, sources);
     if (backed) compared.backed.push(backed);
     else compared.open.push({ sentence, ...(answer ? { answer } : {}) });
   }
@@ -448,7 +432,7 @@ export function proofSourceSizes(sources: readonly ProofSource[]): UsageSources 
 
 /** One text-only proofread call. The proofreader has no web tool, so what it knows of the sources is what `sources` holds. */
 export async function runNoteProof(aiCalls: AiCalls, request: NoteProofRequest, run: NoteRun): Promise<NoteProof> {
-  const { cited = [], passages = [] } = request;
+  const { cited = [] } = request;
   const prepared = prepareStep(cited.length ? noteFactsProofStep : noteProofStep, request);
   return aiCalls.run(
     prepared,
@@ -461,7 +445,7 @@ export async function runNoteProof(aiCalls: AiCalls, request: NoteProofRequest, 
     raw => {
       const reply = prepared.parse(raw);
       const proof = reviewNoteProof(reply, request.parts, request.sources, request.citations);
-      return cited.length ? compareCited(proof, cited, reply.answers ?? [], passages, request.sources) : proof;
+      return cited.length ? compareCited(proof, cited, reply.answers ?? [], request.sources) : proof;
     }
   );
 }

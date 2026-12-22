@@ -48,7 +48,7 @@ import { allowedUrl } from "../../core/argument-map/source-proof";
 import { sourceQuotesWanted } from "../../core/steps/task/prompt-policy";
 import { webUrlKey } from "../../core/web-sources";
 import { stopWindow, proofReason, type GuardedNoteStore, type ResearchGuard } from "./research-guard";
-import { backedBy, CITED_MAX, citedSentences, copiedPassages, linkPassages, namedAs } from "../../core/source-check";
+import { CITED_MAX, citedSentences, linkPassages, namedAs } from "../../core/source-check";
 import { unsourcedCount } from "../../core/research-unsourced";
 import { allMatched } from "../../core/card-trust";
 
@@ -336,10 +336,9 @@ export class ResearchProof {
       const everyPage = sourceQuotesWanted(context);
       const pages = new Map<string, string>();
       const morePages = everyPage ? fetchQuotePages(sources, pageInput, pages) : Promise.resolve(pages);
-      // A full research: what the note says with a source is compared with the passage copied from it (core/source-check.ts).
+      // A full research: what the note says with a source is compared with it (core/source-check.ts).
       const workedOut = (result.claims ?? []).flatMap(claim => (claim.basis === "estimate" ? [claim.text] : []));
       const cited = everyPage && !record ? citedSentences(parts, citations, sources, workedOut) : [];
-      const passages = copiedPassages(result.figureRecords ?? [], result.sourceQuotes ?? [], sources);
       // Nothing cited was read: a proofreader could only smooth the wording, so no call is made (the sentences are still checked).
       const proof = sources.some(source => source.status === "read")
         ? await watch(
@@ -350,7 +349,7 @@ export class ResearchProof {
                 parts,
                 sources,
                 citations,
-                ...(everyPage && !record ? { cited: cited.slice(0, CITED_MAX), passages } : {})
+                ...(everyPage && !record ? { cited: cited.slice(0, CITED_MAX) } : {})
               },
               run()
             )
@@ -397,15 +396,11 @@ export class ResearchProof {
           window.setTimeout(resolve, Math.max(deadline - Date.now() - QUOTE_WRITE_MARGIN_MS, 0))
         )
       ]);
-      // A sentence the fix put right is compared again, by the program, with what the proofreader copied for it.
-      const backed = [...(proof?.compared?.backed ?? [])];
-      for (const { sentence, answer } of proof?.compared?.open ?? []) {
+      const backed = proof?.compared?.backed ?? [];
+      // Nobody compared the words of a fixed sentence with the page: it is named.
+      for (const { sentence } of proof?.compared?.open ?? []) {
         const raw = edits.reduce((text, edit) => text.replace(edit.quote, () => edit.replacement), sentence.raw);
-        if (!answer || raw === sentence.raw || !applied?.detail.includes(raw)) continue;
-        const text = edits.reduce((said, edit) => said.replace(edit.quote, () => edit.replacement), sentence.text);
-        const right = backedBy({ ...sentence, raw, text }, { ...answer, verdict: "same" }, passages, sources);
-        if (right) backed.push(right);
-        else doubted.push(namedAs(raw));
+        if (raw !== sentence.raw && applied?.detail.includes(raw)) doubted.push(namedAs(raw));
       }
       doubted.push(...cited.slice(CITED_MAX).map(sentence => namedAs(sentence.raw)));
       const fresh = mergeSourceQuotes(
@@ -485,7 +480,10 @@ export class ResearchProof {
       }
       // A sentence that cites a page the program could not read says so, so the reader sees what stands on a source nobody read.
       if (everyPage && CLAIM_CHECK_ENABLED && !summaryLeftByProof(saved)) {
-        const marks = markUnreadSources(detail, pageOf, input.language, record ? { only: detailText } : {});
+        // A page too long to be sent whole was not read either.
+        const cut = new Set(sources.flatMap(item => (item.status === "cut" && item.url ? [webUrlKey(item.url)] : [])));
+        const readPageOf = (url: string): string | undefined => (cut.has(webUrlKey(url)) ? undefined : pageOf(url));
+        const marks = markUnreadSources(detail, readPageOf, input.language, record ? { only: detailText } : {});
         if (marks.marked && (!record || chartPreserves(record, marks.text))) detail = marks.text;
       }
       // (Switched off, see NUMBER_CHECK_ENABLED.) The numbers of the note's sentences that stand in none of the page sentences of the sources they cite are named under those sources.

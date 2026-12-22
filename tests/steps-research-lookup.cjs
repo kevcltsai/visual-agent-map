@@ -296,10 +296,9 @@ const { sourceQuotesWanted } = load('core/steps/task/prompt-policy.ts');
 test('the look-up call itself asks for each fact\'s page sentence: `quote` is in the schema the model gets and the prompt says how', async () => {
   const looked = await lookUp([claudeOpen(OPENED)], reply({ facts: [fact({ quote: QUOTE })] }));
   const { schema, prompt } = looked.calls[0];
-  assert.deepEqual(Object.keys(schema.properties.facts.items.properties).slice(-2), ['quote', 'figures'], 'the fields are in the format of the call that opens the pages');
+  assert.deepEqual(Object.keys(schema.properties.facts.items.properties).slice(-1), ['quote'], 'the field is in the format of the call that opens the pages');
   assert.ok(schema.properties.facts.items.required.includes('quote'));
   assert.match(prompt, /quote holds one sentence of that page[\s\S]*word for word/);
-  assert.match(prompt, /figures lists, for every amount, price or share in value[\s\S]*never the date the page was published/);
   // The writing call after it has no web and no page text, so it is not the one asked: the look-up is the only place that can.
   assert.equal(sourceQuotesWanted({ researchMode: 'research', researchDepth: 'normal', mode: 'task', lookup: { text: 'x', webEvents: [] } }), false);
   assert.equal(sourceQuotesWanted({ researchMode: 'research', researchDepth: 'normal', mode: 'task' }), true);

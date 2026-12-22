@@ -299,6 +299,7 @@ test('AI-02 plus: the key is in the composer, labelled, collapsed; a press opens
   assert.equal(plusBtn(f).attrs['aria-expanded'], 'true'); assert.equal(plusMenu(f).hidden, false);
   eq(plusItems(f).map(i => i.children[0].text), ['Add current note', 'Free exploration', 'Break it down systematically', 'Cause and effect', 'Compare viewpoints', 'Future scenarios']);
   assert.equal(f.page.doc.activeElement, plusItems(f)[0], 'the first item takes the focus');
+  assert.ok(plusMenu(f).children.some(i => i.text === "AI reads the whole map's titles and summaries each time."), 'the whole map needs no adding: said as a line, not a row');
   assert.equal(f.calls.send, 0); eq(f.panel.attachments(), []);
   plusBtn(f).click(); assert.equal(plusMenu(f).hidden, true); assert.equal(plusBtn(f).attrs['aria-expanded'], 'false'); assert.equal(f.page.doc.activeElement, plusBtn(f), 'a second press closes it and keeps the focus on the key');
 });

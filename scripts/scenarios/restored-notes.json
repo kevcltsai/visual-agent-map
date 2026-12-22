@@ -1,0 +1,180 @@
+{
+  "name": "book start values, AI setup card and chat plus menu say what they used to (needs scripts/book-fixture.mjs; no AI run)",
+  "allowErrors": true,
+  "steps": [
+    {
+      "wait": true
+    },
+    {
+      "trust": true
+    },
+    {
+      "window": "wide"
+    },
+    {
+      "theme": "light"
+    },
+    {
+      "eval": "(async()=>{const p=app.plugins.plugins['visual-agent-map'];await p.changeLanguage('zh-TW');await p.saveSettings();return p.settings.language})()"
+    },
+    {
+      "eval": "app.plugins.plugins['visual-agent-map'].openMapInNewTab('Agent Workspace/Topics/Book Fixture/Map.md').then(view=>{if(!document.querySelector('textarea.vam-map-chat-input'))view.toggleMapChat();return true})"
+    },
+    {
+      "waitFor": "textarea.vam-map-chat-input"
+    },
+    {
+      "sleep": 1500
+    },
+    {
+      "click": ".vam-map-chat-plus"
+    },
+    {
+      "waitFor": ".vam-map-chat-plus-menu"
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "screenshot": "plus-menu"
+    },
+    {
+      "assert": "the plus menu says the AI reads the whole map",
+      "eval": "document.querySelector('.vam-map-chat-plus-menu').textContent.includes('AI 每次都會讀整張圖的標題和摘要。')"
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "click": ".vam-book-button"
+    },
+    {
+      "waitFor": ".vam-book-start-go"
+    },
+    {
+      "sleep": 600
+    },
+    {
+      "screenshot": "book-start"
+    },
+    {
+      "assert": "language and reading time show beside Start",
+      "eval": "[...document.querySelectorAll('.vam-book-start-value')].map(b=>b.textContent).join('|')",
+      "contains": "想讀：1 小時"
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "waitFor": ".vam-book-start-go",
+      "gone": true
+    },
+    {
+      "eval": "(()=>{const p=app.plugins.plugins['visual-agent-map'];p.settings.codexPath='/nowhere/codex';p.settings.claudePath='/nowhere/claude';const i=document.querySelector('textarea.vam-map-chat-input');i.focus();i.value='幫我把這個題目拆細一點';i.dispatchEvent(new Event('input',{bubbles:true}));return true})()"
+    },
+    {
+      "click": ".vam-map-chat-send"
+    },
+    {
+      "waitFor": ".modal .vam-modal-intro"
+    },
+    {
+      "sleep": 500
+    },
+    {
+      "screenshot": "setup-card"
+    },
+    {
+      "assert": "the setup card says maps work without AI",
+      "eval": "document.querySelector('.modal').textContent.includes('不連接 AI，也能自己建立和編輯心智圖。')"
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "waitFor": ".modal",
+      "gone": true
+    },
+    {
+      "eval": "(()=>{const p=app.plugins.plugins['visual-agent-map'];p.settings.codexPath='codex';p.settings.claudePath='claude';return true})()"
+    },
+    {
+      "click": ".vam-book-button"
+    },
+    {
+      "waitFor": ".vam-book-start-go"
+    },
+    {
+      "click": ".vam-book-start-value:first-child"
+    },
+    {
+      "sleep": 600
+    },
+    {
+      "assert": "the language field has the keyboard and is whole on screen",
+      "eval": "document.activeElement.id==='vam-book-start-language'&&(()=>{const r=document.querySelector('#vam-book-start-language').getBoundingClientRect(),b=document.querySelector('.modal-content').getBoundingClientRect();return r.top>=b.top&&r.bottom<=b.bottom-8})()"
+    },
+    {
+      "screenshot": "book-start-language-open"
+    },
+    {
+      "click": ".vam-book-start-value:last-child"
+    },
+    {
+      "sleep": 600
+    },
+    {
+      "assert": "a press opens More settings with the keyboard on the reading time",
+      "eval": "document.querySelector('.vam-book-start-more').open&&document.activeElement.name==='vam-book-reading'"
+    },
+    {
+      "assert": "the reading times are whole on screen",
+      "eval": "(()=>{const r=document.querySelector('.vam-book-start-reading-options').getBoundingClientRect(),b=document.querySelector('.modal-content').getBoundingClientRect();return r.top>=b.top&&r.bottom<=b.bottom-8})()"
+    },
+    {
+      "screenshot": "book-start-reading-open"
+    },
+    {
+      "key": "ArrowLeft"
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "assert": "the value beside Start follows the choice",
+      "eval": "document.querySelector('.vam-book-start-values').textContent",
+      "contains": "想讀：30 分鐘"
+    },
+    {
+      "window": "narrow"
+    },
+    {
+      "sleep": 800
+    },
+    {
+      "click": ".vam-book-start-value:last-child"
+    },
+    {
+      "sleep": 600
+    },
+    {
+      "assert": "narrow: the reading times are whole on screen",
+      "eval": "(()=>{const r=document.querySelector('.vam-book-start-reading-options').getBoundingClientRect(),b=document.querySelector('.modal-content').getBoundingClientRect();return r.top>=b.top&&r.bottom<=b.bottom-8})()"
+    },
+    {
+      "screenshot": "book-start-narrow"
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "waitFor": ".vam-book-start-go",
+      "gone": true
+    },
+    {
+      "assert": "no book run was started",
+      "selector": ".vam-book-bar",
+      "visible": false
+    }
+  ]
+}

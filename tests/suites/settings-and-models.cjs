@@ -189,7 +189,7 @@ test('settings page: every control and saved key is still reachable after the re
   const namesOf = (defs, heading) => defs.find(d => d.heading === heading).items.map(i => i.name);
   const quality = namesOf(groupedTab().tab.getSettingDefinitions(), 'Quality, time and usage');
   assert.deepEqual(plain(quality.slice(0, quality.indexOf('Models for picture books'))), ['Time and usage details'], 'the home holds one page for the rest; the model row had nothing to set and is gone');
-  assert.deepEqual(plain(pageNamed(groupedTab().tab, 'Time and usage details').items.map(i => i.name).slice(1)), ['AI task time limit', 'Quick research after an outline import', 'Most AI calls in one automatic run', 'Note style (paragraph structure, tone, update method) also affects length and quality. Set it on the Note style page.'], 'the page keeps the time limit, short research, call limit and the note-style text row, in that order (the all on / all off row leads it)');
+  assert.deepEqual(plain(pageNamed(groupedTab().tab, 'Time and usage details').items.map(i => i.name)), ['AI task time limit', 'Quick research after an outline import', 'Most AI calls in one automatic run'], 'the page keeps the time limit, short research and the call limit, in that order; every row has a control');
   assert.deepEqual(plain(namesOf(groupedTab().tab.getSettingDefinitions(), 'Research').slice(0, 2)), ['Web research', 'Detailed summary limit (characters)'], 'the research menus open this group (研究設定…)');
   for (const name of ['Find images', 'Find images while researching', 'Find videos while researching', 'Add diagrams after research']) assert.equal(rows.some(r => r.name === name), false, `${name} follows the research depth: no settings row`);
   assert.ok(rows.some(r => r.control && r.control.key === 'codexPath'));
@@ -574,14 +574,6 @@ test('settings page: the AI connection page lists the models found and looks aga
   rows.find(row => row.name === 'Available models').render(setting);
   assert.notEqual(status.text, ''); assert.deepEqual(asked, [], 'known models are not looked up again');
   click(); assert.deepEqual(asked, ['codex', 'claude']);
-});
-test('settings page: all on and all off leave the model and the level alone', async () => {
-  const { tab, plugin } = groupedTab({ settings: { cliModel: 'gpt-a', cliReasoning: 'medium' } });
-  plugin.saveSettings = async () => {}; plugin.rereadAllViews = () => {}; tab.updateKeepingFocus = () => {};
-  for (const on of [true, false]) {
-    await tab.setQualityPreset(on);
-    assert.deepEqual([plugin.settings.autoShortResearch, plugin.settings.cliModel, plugin.settings.cliReasoning], [on, 'gpt-a', 'medium']);
-  }
 });
 
 const providerError = load('ai/provider-error.ts');

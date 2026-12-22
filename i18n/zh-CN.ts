@@ -2792,10 +2792,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_group_general": "常规",
   "ui.settings_group_ai": "AI",
   "ui.settings_group_quality": "质量、时间与用量",
-  "ui.settings_quality_all_on": "全部开",
-  "ui.settings_quality_all_off": "全部关",
-  "ui.settings_quality_note":
-    "“全部开／全部关”会切换导入大纲后的快速研究；时间上限和调用次数上限照你的选择，不受影响。联网研究、找图、找视频、图表在思维导图上“全部研究”旁的箭头切换。",
   "ui.settings_ai_task_timeout_cost": "调高让长任务做完，但等得更久",
   "ui.settings_find_videos_name": "研究时找视频",
   "ui.settings_auto_short_research_name": "导入大纲后自动做快速研究",
@@ -2807,10 +2803,8 @@ export const zhCN: Record<TranslationKey, string> = {
     "思维导图对话自动运行到大约这个次数就会停下来问你。次数是估算值，实际可能多几次。图文书至少可用这么多次（大型图文书会按估算给更多）。",
   "ui.settings_max_auto_calls_cost": "上限越高越能一次做完，用量也可能越多",
   "ui.settings_max_auto_calls_0": "{0} 次",
-  "ui.settings_quality_note_style_note": "笔记风格（段落结构、口吻、更新方式）也会影响长度与质量，在“笔记风格”页设置。",
   "ui.settings_quality_more_name": "时间与用量细节",
-  "ui.settings_quality_more_desc":
-    "质量一键开关、AI 单次等待时间、自动快速研究、自动 AI 次数上限。默认值已经可以直接用。",
+  "ui.settings_quality_more_desc": "AI 单次等待时间、自动快速研究、自动 AI 次数上限。默认值已经可以直接用。",
   "ui.settings_group_notes": "笔记",
   "ui.settings_group_map": "心智图",
   "ui.settings_group_advanced": "高级",
@@ -2955,7 +2949,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_group_plain_templates": "语气模板",
   "ui.settings_group_research": "研究",
   "ui.settings_language_desc": "只影响 VAM，不改 Obsidian 的语言。",
-  "ui.settings_model_in_chat": "在对话框调整。所有思维导图、对话和笔记共用。",
   "ui.settings_ai_task_timeout_name": "AI 任务时间上限",
   "ui.settings_ai_task_timeout_desc":
     "写作一段时间；校对和修正合起来另有同样长的时间。研究与对话任务运行超过这个时间会被中断，未完成的结果不会应用。有些步骤有自己固定的上限，不受这里影响：图表、图片检查、卡片排序、图文书的校对与找图、图片翻译（6 分钟）。思维导图对话自动作业整串最多等 30 分钟。长任务可调高。",

@@ -825,18 +825,6 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
       desc: t("ui.settings_quality_more_desc"),
       items: [
         {
-          name: t("ui.settings_quality_note"),
-          render: (setting: Setting) =>
-            setting
-              .setName(t("ui.settings_quality_note"))
-              .addButton(button =>
-                button.setButtonText(t("ui.settings_quality_all_on")).onClick(() => void this.setQualityPreset(true))
-              )
-              .addButton(button =>
-                button.setButtonText(t("ui.settings_quality_all_off")).onClick(() => void this.setQualityPreset(false))
-              )
-        },
-        {
           name: t("ui.settings_ai_task_timeout_name"),
           render: setting => {
             setting
@@ -884,10 +872,6 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
               });
             costNote(setting, t("ui.settings_max_auto_calls_cost"));
           }
-        },
-        {
-          name: t("ui.settings_quality_note_style_note"),
-          render: (setting: Setting) => setting.setName(t("ui.settings_quality_note_style_note"))
         }
       ]
     };
@@ -1226,12 +1210,6 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
     );
     for (const provider of ["codex", "claude"] as const)
       if (this.plugin.modelDiscoveryState(provider).status === "idle") void this.plugin.refreshModelDiscovery(provider);
-  }
-  /** "All on" / "All off" of the quality, time and usage group: short research of new subtopics; model and reasoning level, time limit, call limit and the research switches on the map stay. */
-  async setQualityPreset(on: boolean): Promise<void> {
-    this.plugin.settings.autoShortResearch = on;
-    await reportSettingsSave(this.plugin, this.plugin.saveSettings());
-    this.updateKeepingFocus();
   }
   async setControlValue(key: string, value: unknown): Promise<void> {
     if (key === "language") {

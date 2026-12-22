@@ -661,7 +661,7 @@ const shown = el => { for (let n = el; n; n = n.parent) if (n.hidden || (n.tag =
 const modelSelects = modal => dom.findAll(modal.modalEl, i => i.tag === 'select' && i.cls.includes('vam-book-start-model'));
 const field = (modal, label) => dom.findAll(modal.modalEl, i => i.tag === 'textarea').find(f => f.attrs['aria-label'] === label);
 
-test('start card: opens with the estimate (every step counted, about minutes), the six settings open (no <details>), the four model dropdowns always shown below the estimate (no summary, no change link); nothing starts yet', async () => {
+test('start card: opens with the estimate (every step counted, about minutes), the whole-book settings open, the four model dropdowns always shown (no summary, no change link); nothing starts yet', async () => {
   const h = await harness({ book: false });
   const modal = await openCard(h);
   assert.ok(modal.isOpen);
@@ -682,12 +682,12 @@ test('start card: opens with the estimate (every step counted, about minutes), t
   assert.equal(dom.find(modal.modalEl, i => i.cls.includes('vam-book-start-models-change')), undefined, 'no change link');
   assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'select' && !i.cls.includes('vam-book-start-model')).map(i => i.attrs.id), ['vam-book-start-language'], 'the other list is the book language');
   assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'button').map(b => b.text), ['取消', '開始']);
-  // DOM order: intro, estimate, models, settings.
+  // DOM order: intro, models, settings, then the estimate in the action bar.
   const order = dom.findAll(modal.modalEl, () => true);
   const at = pred => order.findIndex(pred);
   const iIntro = at(i => i.cls.includes('vam-modal-intro')), iEst = at(i => i.cls.includes('vam-book-start-estimate'));
   const iModels = at(i => i.cls.includes('vam-book-start-model-choice')), iSettings = at(i => i.cls.includes('vam-book-start-settings'));
-  assert.ok(iIntro >= 0 && iIntro < iEst && iEst < iModels && iModels < iSettings, [iIntro, iEst, iModels, iSettings].join(','));
+  assert.ok(iIntro >= 0 && iIntro < iModels && iModels < iSettings && iSettings < iEst, [iIntro, iModels, iSettings, iEst].join(','));
   void s;
   assert.equal(dom.focusedNow().text, '取消', 'the keyboard starts on Cancel, so a stray Enter never starts the run');
   cardButton(modal, '取消').click();

@@ -654,7 +654,7 @@ test('research: a double click is registered before the note is read, so only th
 });
 
 test('a research that found nothing on the web says so in the same write; one that used the web takes that back', async () => {
-  for (const [retrievals, basis] of [[0, 'none'], [2, null]]) {
+  for (const [retrievals, basis] of [[0, 'memory'], [2, null]]) {
     const h = researchRuns({ reply: { retrievals } });
     await (await h.runs.start('A.md', 'research', h.options({}))).finished;
     const patch = h.log.writes.map(([, item]) => item).find(item => item.status === 'completed');

@@ -540,6 +540,7 @@ export class TopicIntegration {
         const ownDetail = updateMode === "fresh" && this.planBriefs.has(node.path) ? "" : note.detail;
         lookedUp = basisLookedUp({
           own: { ...note, detail: ownDetail },
+          fresh: updateMode === "fresh",
           cards: await Promise.all(read.map(card => this.plugin.repo.readNote(card.path, this.map ?? undefined))),
           ...(staged && read.length < children.length ? { staged } : {})
         });

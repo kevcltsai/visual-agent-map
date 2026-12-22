@@ -7,12 +7,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import vm from 'node:vm';
-import { canonicalVault, restorePreviousInstall, prepareTestVault, updateCurrentTestVault, verifyTestVault, sameRepoCleanCandidate, assertContainsOriginMain, root, main, sourceFingerprint, assertSourceUnchanged, prepareObsidianProfile, ensureSessionProfile, selectObsidianRuntime, sessionVault, sessionVaultPrefix, ownerVaultPath, focusAction, whichInstalled, runHarnessCli, greenInstallRun, prepareSessionCandidate, assertBuildMatchesManifest, verificationSatisfies, assertSessionOwner, withSessionLock, sessionDisableExpression, reloadSessionVault, reloadPluginExpression, reloadRunningPlugin, reloadOwnerObsidian, ownerBusyViaCli, vaultOpenInObsidian, ensureTestApp, testAppBundleId, launchArgs } from '../scripts/test-harness.mjs';
+import { canonicalVault, restorePreviousInstall, prepareTestVault, updateCurrentTestVault, verifyTestVault, sameRepoCleanCandidate, assertContainsOriginMain, root, main, sourceFingerprint, assertSourceUnchanged, prepareObsidianProfile, ensureSessionProfile, selectObsidianRuntime, sessionVault, sessionVaultPrefix, ownerVaultPath, focusAction, whichInstalled, runHarnessCli, greenInstallRun, prepareSessionCandidate, assertBuildMatchesManifest, verificationSatisfies, assertSessionOwner, withSessionLock, sessionDisableExpression, reloadSessionVault, reloadPluginExpression, reloadRunningPlugin, reloadOwnerObsidian, ownerBusyViaCli, ownerHolds, vaultOpenInObsidian, ensureTestApp, testAppBundleId, launchArgs } from '../scripts/test-harness.mjs';
 import { fetchDepsTable, refreshDepsTable } from '../scripts/test-affected.mjs';
 import { typecheckArgs } from '../scripts/build-product.mjs';
 import { viewerCacheEnabled, viewerInputs, viewerCacheKey, viewerCacheHit, readViewerCache, saveViewerCache } from '../scripts/viewer-cache.mjs';
 import { matchingEvidence, recordDevEvent } from '../scripts/dev-metrics.mjs';
-import { ownerRunningWork, probeRunningWork, profileRunning, recordBusyReasons, runningWorkExpression, waitOwnerIdle } from '../scripts/owner-idle.mjs';
+import { ownerHoldsExpression, ownerRunningWork, probeRunningWork, profileRunning, recordBusyReasons, runningWorkExpression, waitOwnerIdle } from '../scripts/owner-idle.mjs';
 import { policyAction, applyPolicy, policyExpression, parseFrontApp } from '../scripts/keep-background.mjs';
 
 function environment(t) {
@@ -574,6 +574,26 @@ test('owner install guard: only running work in the open Obsidian refuses; a wai
   for (const name of ['chatChainRunner', 'mapChatConversation', 'researchAllRuns']) assert.match(source('experiences/visual-map/view.ts'), new RegExp(`private readonly ${name} = new `), name);
 });
 
+test('owner install: a chat plan that waits for Apply and an Obsidian in use hold the install; an answered plan does not', () => {
+  const plugin = { activeTasks: new Map(), running: new Set(), writing: 0, expansionBatches: new Map() };
+  const holds = (view, focused, p = plugin) => [...vm.runInNewContext(ownerHoldsExpression, { document: { hasFocus: () => focused }, app: { plugins: { plugins: { 'visual-agent-map': p } }, workspace: { getLeavesOfType: () => [{ view: {} }, { view: { chat: null } }, { view }] } } })];
+  assert.deepEqual(holds({ chat: { pendingPlan: () => null } }, false), []);
+  assert.deepEqual(holds({ chat: { pendingPlan: () => ({}) } }, false), ['chatPlan']);
+  assert.deepEqual(holds({}, true), ['inUse']);
+  assert.deepEqual(holds({}, false, { ...plugin, writing: 1 }), ['writing']);
+  const said = ownerBusyViaCli('/x/v', () => ({ status: 0, stdout: '=> ["writing","chatPlan","inUse"]', stderr: '' }));
+  assert.equal(said.length, 3);
+  assert.match(said[0], /（writing）/); assert.match(said[1], /等使用者確認的計畫/); assert.match(said[2], /正在用/);
+  // Asked before the build: the owner's Obsidian counts, a CLI that cannot answer or a closed vault does not.
+  const ask = extra => ownerHolds('/x/v', { running: () => [], isOpen: () => true, viaCli: () => ['plan'], ...extra });
+  assert.deepEqual(ask({}), ['plan']);
+  assert.deepEqual(ask({ isOpen: () => false }), []);
+  assert.deepEqual(ask({ running: () => ['AI'], viaCli: () => { throw new Error('no CLI'); } }), ['AI']);
+  // The names it reads exist in the product.
+  assert.match(readFileSync(join(root, 'experiences/visual-map/view.ts'), 'utf8'), /^  private chat: MapChatPanel/m);
+  assert.match(readFileSync(join(root, 'experiences/visual-map/map-chat.ts'), 'utf8'), /^  pendingPlan\(\)/m);
+});
+
 test('owner install guard: the child process probe reports busy, idle and unknown', t => {
   const { vault } = environment(t);
   assert.deepEqual(ownerRunningWork(vault), [], 'no Obsidian on this vault');
@@ -683,6 +703,10 @@ test('owner idle wait happens before the heavy lock and rechecks without waiting
   await runHarnessCli(['--update-current', '--wait-idle'], { wait, enter, execute });
   assert.deepEqual(events, ['wait', 'lock', ['--update-current']]);
   events.length = 0;
+  // A queued install waits outside the lock too, up to 12 hours, and stays marked as queued.
+  const steps = [], mark = `--queued=ab:${'0'.repeat(40)}`;
+  await runHarnessCli(['--update-current', '--wait-idle', mark], { wait: () => { steps.push('wait'); }, enter: async () => { steps.push('lock'); }, execute: async argv => { steps.push(argv.join(' ')); } });
+  assert.deepEqual(steps, ['wait', 'lock', `--update-current --wait-idle ${mark}`]);
   await assert.rejects(runHarnessCli(['--update-current', '--wait-idle'], { wait: () => { throw new Error('busy timeout'); }, enter, execute }), /busy timeout/);
   assert.deepEqual(events, []);
   await runHarnessCli(['--update-current', '--owner-idle-confirmed', '--wait-idle'], { wait, enter, execute });

@@ -70,6 +70,12 @@ export class HoverCard {
     if (this.hoverTimer !== null) window.clearTimeout(this.hoverTimer);
     this.hoverTimer = null;
   }
+  /** Takes the preview away at once, also one about to show. */
+  close(): void {
+    this.clearHoverTimer();
+    this.hoverCard?.remove();
+    this.hoverCard = null;
+  }
   hideHoverCardSoon(): void {
     this.clearHoverTimer();
     this.hoverTimer = window.setTimeout(() => {
@@ -84,6 +90,8 @@ export class HoverCard {
     if (this.inlineName || this.inlineSummary) return;
     // Nor while the style panel is open: the preview would cover its choices.
     if (this.styleOpen) return;
+    // Nor behind an open menu.
+    if (this.contentEl.ownerDocument?.querySelector?.("body > .menu")) return;
     // The card is placed against the canvas, not the whole row: the chat window beside it is not part of the map.
     const workspace = this.contentEl.querySelector<HTMLElement>(".vam-canvas");
     if (!workspace) return;

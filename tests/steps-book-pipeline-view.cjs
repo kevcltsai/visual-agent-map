@@ -144,7 +144,7 @@ test('bar: budget pause shows the wrap-up title, one "加額度繼續" with the 
   lang('zh-TW');
   const d = draw(bookData({ status: 'stopped', pauseReason: 'budget' }), progress({ status: 'stopped', active: false, pauseReason: 'budget', budget: { used: 300, limit: 300 } }));
   assert.ok(texts(d.bar).includes('額度快用完：寫好的 2 章已收尾，還差 2 章'));
-  assert.deepEqual(buttonsOf(d.bar).map(b => b.text), ['加額度繼續（約 144 萬 token）', '停止']);
+  assert.deepEqual(buttonsOf(d.bar).map(b => b.text), ['加額度繼續（約 267 萬 token）', '停止']);
   buttonsOf(d.bar)[0].click(); buttonsOf(d.bar)[1].click();
   assert.deepEqual(d.log, ['add', 'stop']);
 });
@@ -546,7 +546,7 @@ test('view: the bar draws for a book map from getBookPipelineProgress and its bu
   h.view.bookBar.renderBookPipelineBar(second);
   buttonsOf(second.children[0]).find(b => /^加額度繼續/.test(b.text)).click();
   await dom.tick();
-  assert.equal(JSON.stringify(h.entries[1]), JSON.stringify(['resume', MAP, { addTokens: 1440000 }]));
+  assert.equal(JSON.stringify(h.entries[1]), JSON.stringify(['resume', MAP, { addTokens: 2670000 }]));
 });
 
 test('view: an unreadable bookPipeline key draws no bar and no labels (the entries refuse it with a message)', async () => {
@@ -674,15 +674,15 @@ test('start card: opens with the estimate (every step counted, about minutes), t
   assert.ok(modal.isOpen);
   assert.equal(h.entries.length, 0, 'nothing starts before the owner presses Start');
   const all = texts(modal.modalEl);
-  assert.ok(all.includes('3 張卡 · 約 12 分鐘 · 約 195 萬 token（估計值，不是上限）'), all.join('|'));
+  assert.ok(all.includes('3 張卡 · 約 12 分鐘 · 約 358 萬 token（估計值，不是上限）'), all.join('|'));
   assert.ok(all.includes('AI 會企劃、寫作、找圖、校對每一章；企劃好後停下來讓你看方向。'), 'one intro sentence holds the old promise lines');
   assert.ok(!all.some(x => /只會停一次|重跑那一章|前言 \+/.test(x)), 'no promise lines, no breakdown (the call-limit hint now says the book stops and asks when the limit is used up)');
   assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'details').length, 1, 'one fold for everything with a ready value');
   const areas = dom.findAll(modal.modalEl, i => i.tag === 'textarea');
   assert.equal(areas.length, 6);
   for (const area of areas) assert.ok(shown(area), 'each field is on screen');
-  assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'select').map(i => i.attrs.id), ['vam-book-start-language'], 'the only list is the book language');
-  assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'button').map(b => b.text), ['打開設定頁', '取消', '開始']);
+  assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'select').map(i => i.attrs.id), ['vam-book-start-language', 'vam-book-start-model-plan', 'vam-book-start-model-write', 'vam-book-start-model-images', 'vam-book-start-model-proof'], 'the book language and the model of each step');
+  assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'button').map(b => b.text), ['書的語言：繁體中文', '想讀：1 小時', '取消', '開始']);
   // DOM order: kind, intro, "More settings", then the estimate in the action bar.
   const order = dom.findAll(modal.modalEl, () => true);
   const at = cls => order.findIndex(i => i.cls.split(' ').includes(cls));
@@ -709,6 +709,25 @@ test('start card: the book language shows the content language by default (not t
   cardButton(second, '開始').click();
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.deepEqual(again.languages, ['en']);
+});
+
+test('start card: a model picked under "More settings" is saved when Start is pressed, before the run; Cancel saves nothing', async () => {
+  const pick = modal => { const list = dom.findAll(modal.modalEl, i => i.tag === 'select' && i.attrs.id === 'vam-book-start-model-write')[0]; list.value = 'claude:haiku'; list.change(); };
+  const h = await harness({ book: false });
+  const modal = await openCard(h);
+  pick(modal); cardButton(modal, '取消').click();
+  assert.equal(h.ctl.saves.length, 0);
+  const second = await openCard(h), save = h.plugin.saveSettings;
+  h.plugin.saveSettings = async () => { assert.equal(h.entries.length, 0, 'saved before the run starts'); await save(); };
+  pick(second); cardButton(second, '開始').click();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(h.ctl.saves.length, 1); assert.equal(h.ctl.saves[0].bookWriteModel, 'claude:haiku');
+  assert.equal(h.entries.length, 1, 'and the run starts');
+});
+
+test('no element of ours is named is-loading: Obsidian draws its own progress line on that class', () => {
+  const files = ['experiences', 'ui', 'core'].flatMap(dir => fs.readdirSync(path.join(root, dir), { recursive: true }).filter(f => String(f).endsWith('.ts')).map(f => path.join(dir, String(f))));
+  for (const file of ['styles.css', ...files]) assert.doesNotMatch(fs.readFileSync(path.join(root, file), 'utf8'), /["'`.]is-loading\b/, file);
 });
 
 test('start card: the first screen makes no AI call; the suggestions are asked for once, when "More settings" is opened', async () => {
@@ -861,13 +880,13 @@ test('start card: the estimate counts every step of a chapter (plan, write and i
   assert.equal(start.bookStartEstimate(2, 2).calls, 46, '38 and a fifth for retries');
   assert.equal(start.bookStartEstimate(1, 1).calls, 21, 'one card: 1 + 16, no whole-book proofread, a fifth for retries');
   assert.equal(start.bookStartEstimate(15, 3).calls, 305, '254 calls and a fifth for retries');
-  assert.equal(start.bookStartEstimate(15, 3).tokens, Math.round(Math.round(305 * 0.41) * 27_800), 'tokens shown = the expected calls x the measured 27,800 (the 35,000 bound is the limit, not the estimate)');
-  assert.equal(start.bookStartEstimate(15, 3).limit, 305 * 35_000, 'automatic limit = the estimate itself (retries already in it)');
-  assert.equal(start.bookStartEstimate(10, 4).limit, 10_000_000, 'a small book: the 10 million floor');
+  assert.equal(start.bookStartEstimate(15, 3).tokens, Math.round(Math.round(305 * 0.41) * 51_100), 'tokens shown = the expected calls x 51,100, every model counted (the 65,000 bound is the limit, not the estimate)');
+  assert.equal(start.bookStartEstimate(20, 3).limit, 404 * 65_000, 'automatic limit = the estimate itself (retries already in it)');
+  assert.equal(start.bookStartEstimate(10, 4).limit, 20_000_000, 'a small book: the 20 million floor');
   assert.equal(start.bookStartEstimate(15, 3).mayExceed, false, 'automatic never warns');
   assert.equal(start.bookStartEstimate(15, 3, undefined, 5_000_000).limit, 5_000_000);
   assert.equal(start.bookStartEstimate(15, 3, undefined, 5_000_000).mayExceed, true, 'a typed limit below the estimate warns');
-  assert.equal(start.bookStartEstimate(15, 3, undefined, 305 * 35_000).mayExceed, false);
+  assert.equal(start.bookStartEstimate(15, 3, undefined, 305 * 65_000).mayExceed, false);
   assert.equal(start.bookStartEstimate(20, 99).calls, start.bookStartEstimate(20, 20).calls, 'a trial cannot be larger than the book');
   // Time: the expected run (the measured call share), not the worst case. A card: plan + the write with the picture search beside it
   // + the author check + the AI check, then the optional calls at the share; the cards in waves of eight; x the calibration 0.5.
@@ -879,15 +898,15 @@ test('start card: the estimate counts every step of a chapter (plan, write and i
   const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} vs ${b}`);
   near(start.bookStartEstimate(15, 3, owner).seconds, 0.5 * (20 + 20 + 3 * perCard + bookProof));
   near(start.bookStartEstimate(15, 3).seconds, start.bookStartEstimate(15, 3, owner).seconds);
-  { const zero = start.bookStartEstimate(0, 3); assert.deepEqual([zero.cards, zero.calls, zero.tokens, zero.limit, zero.mayExceed, zero.ownerLimit, zero.seconds], [0, 2, 55_600, 10_000_000, false, false, 10]); }
+  { const zero = start.bookStartEstimate(0, 3); assert.deepEqual([zero.cards, zero.calls, zero.tokens, zero.limit, zero.mayExceed, zero.ownerLimit, zero.seconds], [0, 2, 102_200, 20_000_000, false, false, 10]); }
   near(start.bookStartEstimate(3, 3, owner).seconds - start.bookStartEstimate(2, 2, owner).seconds, 0.5 * 20);
   // Waves: the trial in waves of eight, then the rest in waves of eight (BOOK_POOL = 8).
   near(start.bookStartEstimate(10, 4, owner).seconds, 0.5 * (20 + 20 + 2 * perCard + bookProof));
   near(start.bookStartEstimate(17, 8, owner).seconds, 0.5 * (20 + 20 + 3 * perCard + bookProof));
   lang('zh-TW');
-  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), '15 張卡 · 約 7 分鐘 · 約 348 萬 token（估計值，不是上限）');
+  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), '15 張卡 · 約 7 分鐘 · 約 639 萬 token（估計值，不是上限）');
   lang('en');
-  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), "15 cards · about 7 minutes · about 3.5M tokens (an estimate, not a limit)");
+  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), "15 cards · about 7 minutes · about 6.4M tokens (an estimate, not a limit)");
   lang('zh-TW');
 });
 
@@ -896,15 +915,16 @@ test('start card (2026-11-23 mockup 11): while the suggestions load a spinner sh
   const answer = pending(); h.ctl.impl = () => answer.promise;
   const modal = await openCard(h);
   const settings = dom.find(modal.modalEl, i => i.cls.includes('vam-book-start-settings'));
-  assert.ok(settings.hasClass('is-loading'));
+  assert.ok(settings.hasClass('is-suggesting'));
+  assert.ok(!settings.hasClass('is-loading'), "Obsidian styles that class itself: a purple line lay on the heading");
   assert.ok(dom.find(modal.modalEl, i => i.cls.includes('vam-book-start-spinner')));
   answer.resolve(SUGGEST); await dom.tick(); await dom.tick(); await dom.tick();
-  assert.ok(!settings.hasClass('is-loading'), 'the shimmer stops when the suggestions arrive');
+  assert.ok(!settings.hasClass('is-suggesting'), 'the shimmer stops when the suggestions arrive');
   assert.equal(dom.find(modal.modalEl, i => i.cls.includes('vam-book-start-spinner')), undefined);
   assert.equal(field(modal, '讀者').attrs.placeholder, SUGGEST.reader);
   // Motion is CSS, with Obsidian variables, and stops for reduced motion.
   assert.match(css, /\.vam-book-start-spinner \{[^}]*border-top-color: var\(--vam-accent, var\(--interactive-accent\)\)[^}]*animation: vam-book-start-spin/);
-  assert.match(css, /\.is-loading \.vam-book-start-field:placeholder-shown \+ \.vam-book-start-shimmer \{[^}]*animation: vam-book-start-shimmer/);
+  assert.match(css, /\.is-suggesting \.vam-book-start-field:placeholder-shown \+ \.vam-book-start-shimmer \{[^}]*animation: vam-book-start-shimmer/);
   const wraps = dom.findAll(modal.modalEl, i => i.cls.includes('vam-book-start-field-wrap'));
   assert.ok(wraps.length > 0, 'the fields have wrappers');
   for (const wrap of wraps) assert.deepEqual(wrap.children.map(c => c.tag + '.' + c.classes[0]), ['textarea.vam-book-start-field', 'span.vam-book-start-shimmer'], 'the shimmer directly follows its field (the CSS uses `field:placeholder-shown + shimmer`)');
@@ -1541,8 +1561,8 @@ test('toolbar done: the sentence has the chapters, what the AI fixed and what is
   done.view.map.bookPipeline.aiProof = { [done.ids.a]: aiSlot(true, 1, 2), [done.ids.b]: aiSlot(true, 0, 1) };
   done.view.map.bookPipeline.bookProof = aiSlot(true, 1, 2);
   const bar = done.drawBar();
-  assert.deepEqual(done.labels(bar), ['讀這本書', '存成 HTML', '分享', '看仍有問題', '再修一輪', '改回一般心智圖', '打開這一章'], 'open AI proofread problems offer one more round, and the not-finished list offers the chapter');
-  assert.ok(texts(bar).includes('還沒完成：2 項需要你看'), JSON.stringify(texts(bar)));
+  assert.deepEqual(done.labels(bar), ['讀這本書', '存成 HTML', '分享', '看仍有問題', '再修一輪', '改回一般心智圖', '打開這一章', '看問題說明'], 'open AI proofread problems offer one more round, and the not-finished list offers the chapter, or the closing page for a problem of the whole book');
+  assert.ok(texts(bar).includes('圖文書：還有 2 項要你看'), JSON.stringify(texts(bar)));
   for (const cls of ['vam-book-panel', 'vam-book-finish', 'vam-book-confirm', 'vam-book-gate1-ask']) assert.equal(dom.find(bar, i => i.cls.includes(cls)), undefined, cls);
   const plain = await harness({ book: false });
   const t = dom.element('div');
@@ -2061,17 +2081,17 @@ test('P4 gate words: the plan review counts, buttons and progress use the new st
 test('P4 words in en and zh-CN; the start dialog line is the card count, time and calls only (no preface/chapter/section breakdown, 2026-11-23); card menu line', () => {
   const est = () => bundle.bookStartEstimateText(bundle.bookStartEstimate(10, 4));
   lang('zh-TW');
-  assert.match(est(), /^10 張卡 · 約 \d+ 分鐘 · 約 234 萬 token（估計值，不是上限）$/);
+  assert.match(est(), /^10 張卡 · 約 \d+ 分鐘 · 約 429 萬 token（估計值，不是上限）$/);
   lang('en');
-  assert.match(est(), /^10 cards · about \d+ minutes · about 2\.3M tokens \(an estimate, not a limit\)$/);
+  assert.match(est(), /^10 cards · about \d+ minutes · about 4\.3M tokens \(an estimate, not a limit\)$/);
   lang('zh-CN');
-  assert.match(est(), /^10 张卡 · 约 \d+ 分钟 · 约 234 万 token（估算值，不是上限）$/);
-  // T6: a small book shows its own estimate (retries included), never the 10 million automatic floor; an owner's limit is not the estimate (its own field shows it).
+  assert.match(est(), /^10 张卡 · 约 \d+ 分钟 · 约 429 万 token（估算值，不是上限）$/);
+  // T6: a small book shows its own estimate (retries included), never the 20 million automatic floor; an owner's limit is not the estimate (its own field shows it).
   lang('zh-TW');
-  assert.doesNotMatch(bundle.bookStartEstimateText(bundle.bookStartEstimate(2, 2)), /1,000 萬/);
-  assert.match(bundle.bookStartEstimateText(bundle.bookStartEstimate(2, 2)), /約 53 萬 token（估計值，不是上限）$/);
-  assert.match(bundle.bookStartEstimateText(bundle.bookStartEstimate(2, 2, undefined, 5_000_000)), /約 53 萬 token（估計值，不是上限）$/);
-  assert.equal(bundle.bookStartEstimate(2, 2).limit, 10_000_000, 'the floor stays as the internal limit');
+  assert.doesNotMatch(bundle.bookStartEstimateText(bundle.bookStartEstimate(2, 2)), /2,000 萬/);
+  assert.match(bundle.bookStartEstimateText(bundle.bookStartEstimate(2, 2)), /約 97 萬 token（估計值，不是上限）$/);
+  assert.match(bundle.bookStartEstimateText(bundle.bookStartEstimate(2, 2, undefined, 5_000_000)), /約 97 萬 token（估計值，不是上限）$/);
+  assert.equal(bundle.bookStartEstimate(2, 2).limit, 20_000_000, 'the floor stays as the internal limit');
   lang('en');
   assert.equal(tr('ui.book_progress_writing_cards_0_1', 3, 6), 'Writing · 3/6 cards done');
   assert.equal(tr('ui.book_stopped_done_cards_0_1', 3, 6), 'Stopped · 3/6 cards done');
@@ -2186,8 +2206,9 @@ test('fix again (running): the bar says AI 修正中 done / total with the open 
   assert.deepEqual(buttonsOf(bar).map(b => b.text), ['停止']);
   buttonsOf(bar)[0].click();
   assert.deepEqual(c.log, ['stop']);
+  for (const cls of ['vam-book-track', 'vam-book-stages']) assert.ok(!classOf(bar, cls), 'a round that is fixing shows its own count only');
   const after = drawAgain(data, doneProg(), againActions());
-  assert.ok(texts(after).includes('圖文書：還沒完成'), 'a must-fix problem left: not finished');
+  assert.ok(texts(after).includes('圖文書：還有 1 項要你看'), 'a must-fix problem left: not finished');
   assert.ok(buttonsOf(after).some(b => b.text === '再修一輪'));
   // a stale `again` from a progress record whose drive ended is not drawn
   assert.ok(!ui.bookBarState(data, doneProg({ active: false, again: { done: 1, total: 2 } }), noStage).again);
@@ -2442,8 +2463,8 @@ test('counterexamples: a finished book and a stopped book: nothing blinks, no ti
   done.view.runAvailability.bookPipelineSeen = null;
   let cards = done.paint();
   let bar = barOf(done);
-  assert.equal(dom.find(bar, i => i.dataset?.code && (i.cls ?? '').startsWith('vam-book-say')).dataset.code, 'unfinished', 'an orange card with a must-fix cause: not finished');
-  assert.equal(stageCell(bar, 'proof').dataset.state, 'warn');
+  assert.ok(texts(bar).includes('圖文書：還有 1 項要你看'), 'an orange card with a must-fix cause: not finished');
+  assert.equal(stageCell(bar, 'proof'), undefined, 'no stage row once the run ended with something left');
   assert.equal(lightsIn(cards, 'proof', 'warn'), 1);
   assert.equal(dom.findAll(cards, i => /is-run$/.test(i.cls ?? '')).length + dom.findAll(bar, i => i.dataset?.state === 'run').length, 0);
   assert.equal(dom.find(bar, i => i.cls === 'vam-book-bar-eta'), undefined);
@@ -2735,7 +2756,7 @@ test('book kinds: every entry that opens the card (toolbar, command, the map cha
   assert.equal(checkedKind(modal), 1, 'the chat entry with a prefill keeps the saved kind');
   assert.equal(dom.focusedNow().text, '取消');
   assert.equal(dom.findAll(modal.modalEl, i => i.attrs.id === 'vam-book-chat-input').length, 0, 'no "say it in a sentence" box');
-  assert.equal(dom.find(modal.modalEl, i => (i.cls ?? '').includes('vam-book-start-asked-text')).text, '給：大學生・30 分鐘');
+  assert.equal(dom.find(modal.modalEl, i => (i.cls ?? '').includes('vam-book-start-asked-text')).text, '給：大學生');
 });
 
 /** The view's own BookStart over a plain fake view (the fake is its own session). */
@@ -2832,18 +2853,24 @@ test('completion status: 0 must-fix = finished; 1 or more = "not finished: N nee
   assert.equal(ui.bookTitleText(hintsOnly.state), '圖文書：已完成');
   assert.ok(!classOf(hintsOnly.bar, 'vam-book-unfinished'));
   assert.equal(hintsOnly.state.model.say.code, 'done');
+  assert.ok(!classOf(hintsOnly.bar, 'vam-book-track'), 'the run ended: no percentage');
+  assert.equal(ui.bookFootText({ ...hintsOnly.state.model, lit: 299, denominator: 300 }), '流程完成 99%', 'a running book is never rounded up to 100');
   // 1 and several must-fix
   for (const n of [1, 3]) {
     const items = Array.from({ length: n }, (_, i) => item(String(i)));
     const r = draw(againData({ a: slot({ open: items }) }), doneProg(), () => 'checked');
     assert.equal(r.state.ai.open, n);
     assert.equal(r.state.mustItems.length, n);
-    assert.equal(ui.bookTitleText(r.state), '圖文書：還沒完成');
+    assert.equal(ui.bookTitleText(r.state), `圖文書：還有 ${n} 項要你看`);
     assert.equal(r.state.model.say.code, 'unfinished');
-    assert.equal(ui.bookSayText(r.state.model).main, `還沒完成：${n} 項需要你看。`);
+    assert.equal(ui.bookSayText(r.state.model).main, `還有 ${n} 項要你看。`);
     const all = texts(r.bar).join('|');
     assert.ok(!/已完成|Finished/.test(all), 'no finished wording');
-    assert.ok(all.includes(`還沒完成：${n} 項需要你看`));
+    assert.equal(all.split(`還有 ${n} 項要你看`).length, 2, 'said once');
+    // Owner 2026-12-22: a full count or 100% means nothing is left, so a run that ended with something left shows neither.
+    assert.ok(!/%|\d\/\d/.test(all), all);
+    for (const cls of ['vam-book-track', 'vam-book-stages', 'vam-book-say']) assert.ok(!classOf(r.bar, cls), cls);
+    assert.equal(ui.bookProgressAnswerText(r.state.model), [`還有 ${n} 項要你看。`, ui.bookSayText(r.state.model).sub].join('\n'), 'the chat gives no percentage either');
     assert.equal(dom.findAll(r.bar, i => i.cls.includes('vam-book-unfinished-item')).length, n);
     const fix = buttonsOf(r.bar).find(b => b.text === '再修一輪');
     assert.ok(fix && fix.cls.includes('mod-cta'), 'fix again is the main button');
@@ -2852,6 +2879,94 @@ test('completion status: 0 must-fix = finished; 1 or more = "not finished: N nee
   const status = draw(againData({}), doneProgStatus());
   assert.ok(status.state.mustItems.length >= 0);
   assert.equal(status.state.mustItems.length, status.state.ai.open);
+});
+
+// Owner 2026-12-22: "done" must mean nothing is left, so a finished book at work again never says it.
+test('a finished book at work again: a chapter written again (and its proofread) or a fix round never reads finished, on the bar or in the chat', () => {
+  lang('zh-TW');
+  const open = againData({ b: slot({ open: [item('1')] }) });
+  for (const [data, prog] of [
+    [againData({}), doneProg({ active: true, rerun: { nodeId: 'a', startedAt: 1 }, current: [{ nodeId: 'a', step: 'write', startedAt: 1 }] })],
+    [againData({}), doneProg({ active: true, current: [{ nodeId: 'a', step: 'proof', startedAt: 1 }] })],
+    [open, doneProg({ active: true, current: [{ nodeId: 'a', step: 'proof', startedAt: 1 }] })]
+  ]) {
+    const state = ui.bookBarState(data, prog, () => 'checked', undefined, undefined, id => 'T' + id);
+    const c = calls(); c.actions.openIssues = () => {};
+    const bar = ui.renderBookBar(dom.element('div'), state, c.actions), all = texts(bar).join('|');
+    assert.equal(ui.bookTitleText(state), '圖文書：正在更新〈Ta〉');
+    assert.ok(!/已完成|完成：|%/.test(all), all);
+    assert.match(all, /1 張進行中/, 'what runs is still shown');
+    assert.ok(buttonsOf(bar).some(b => b.text === '停止'));
+    assert.equal(classOf(bar, 'vam-book-unfinished') !== undefined, data === open, 'an open problem elsewhere stays listed');
+    assert.equal(ui.bookProgressAnswerText(state.model).split('\n')[0], '還沒完成，書正在更新。');
+  }
+  const round = ui.bookBarState(open, doneProg({ active: true, again: { done: 1, total: 2 } }), () => 'checked');
+  assert.equal(ui.bookProgressAnswerText(round.model), 'AI 修正中 1 / 2・仍有問題 1\n做完會自動更新這裡，你不用做事。', 'never "press fix again" during the round');
+});
+
+test('the proofread cell says the whole-book check is left, never a full count, until that check is done; the last gate at work is not finished', () => {
+  lang('zh-TW');
+  const cards = Object.fromEntries(bookData({}).order.map(id => [id, slot()]));
+  const at = (phase, bookProof, current = []) => {
+    const data = bookData({ phase, aiProof: cards, ...(bookProof ? { bookProof } : {}) });
+    const state = ui.bookBarState(data, doneProg({ phase, active: true, current }), () => 'checked');
+    return { state, stages: texts(ui.renderBookBar(dom.element('div'), state, calls().actions)).join('|') };
+  };
+  const n = bookData({}).order.length, full = new RegExp(`校對\\|${n}/${n}`);
+  for (const bar of [at('writing'), at('writing', undefined, [{ nodeId: '#book-proof', step: 'proof', startedAt: 1 }])]) {
+    assert.match(bar.stages, /校對\|還有整本校對/);
+    assert.ok(!full.test(bar.stages), bar.stages);
+  }
+  assert.match(at('writing', slot()).stages, full);
+  // Stopped before the whole-book check: every card is done, the book is not.
+  const stopped = bookData({ phase: 'writing', status: 'stopped', aiProof: cards });
+  const said = texts(ui.renderBookBar(dom.element('div'), ui.bookBarState(stopped, undefined, () => 'checked'), calls().actions)).join('|');
+  assert.ok(said.includes('還有整本校對') && !said.includes(`完成 ${n}/${n}`), said);
+  // The same with chapters still to be proofread by the AI, or one that needs a look.
+  const [first, ...rest] = bookData({}).order;
+  for (const [aiProof, stage] of [
+    [Object.fromEntries(rest.map(id => [id, slot()])), () => 'checked'],
+    [{}, () => 'checked'],
+    [cards, id => (id === first ? 'needs-review' : 'checked')]
+  ]) {
+    const bar = texts(ui.renderBookBar(dom.element('div'), ui.bookBarState({ ...stopped, aiProof }, undefined, stage), calls().actions)).join('|');
+    assert.ok(bar.includes('已停止|還有校對沒做完') && !bar.includes(`完成 ${n}/${n}`), bar);
+  }
+  // The chief editor reads every plan once the cards are planned: the same rule.
+  const plan = current => texts(ui.renderBookBar(dom.element('div'), ui.bookBarState(bookData({ phase: 'planning', globalPlanned: true }), doneProg({ phase: 'planning', active: true, current }), () => 'planned'), calls().actions)).join('|');
+  for (const current of [[], [{ nodeId: '#plan-edit', step: 'plan', startedAt: 1 }]]) assert.match(plan(current), /企劃\|還有總編輯通讀/);
+  assert.equal(ui.bookProgressAnswerText(at('gate2', slot()).state.model).split('\n')[0], '還沒完成，書正在更新。');
+});
+
+test('the line under the left-over list names what settles each kind that is there; none, and no fix button, while the book is at work', () => {
+  lang('zh-TW');
+  const hint = (data, prog = {}) => {
+    const state = ui.bookBarState(data, doneProg(prog), () => 'checked');
+    const c = calls(); c.actions.openIssues = () => {};
+    const all = texts(ui.renderBookBar(dom.element('div'), state, c.actions));
+    assert.ok((state.mustHint ?? []).every(line => all.includes(line)), 'every line is drawn');
+    return { state, text: (state.mustHint ?? []).join('') };
+  };
+  const chapter = { b: slot({ open: [item('1')] }) }, fixable = slot({ open: [item('1')] });
+  assert.match(hint(againData(chapter)).text, /再修一輪.*重寫這一篇/);
+  assert.equal(hint(againData({}, fixable)).text, '整本書的問題先按「再修一輪」；改過或重寫過任何一章後，AI 就修不了，會留著。', 'a rewrite settles no whole-book problem');
+  assert.match(hint(againData(chapter, fixable)).text, /重寫這一篇.*整本書的問題先按「再修一輪」/);
+  const stuck = hint(againData({}, slot({ open: [item('1', 'unfixable')] })));
+  assert.match(stuck.text, /^AI 改不了/);
+  assert.equal(stuck.state.fixAgain, undefined);
+  assert.match(hint(againData({}, slot({ incomplete: true }))).text, /^整本校對沒跑完.*會留著/);
+  // A round that takes no chapter is not offered for the chapter's problem; a locked one is unlocked first.
+  for (const mine of [slot({ open: [item('1', 'unfixable')] }), slot({ incomplete: true })])
+    assert.match(hint(againData({ b: mine }, fixable)).text, /^看過不會減少：在那一章的卡片選「重寫這一篇」。整本書/);
+  assert.match(hint(againData({}, slot({ locked: ['b'], incomplete: true, open: [item('1', 'ai_locked')] }))).text, /^鎖定的章節先解鎖/);
+  // Unlocked, but the re-check failed: there is no fix button, so it is not named.
+  assert.doesNotMatch(hint(againData({}, slot({ incomplete: true, open: [item('1', 'ai_locked')] }))).text, /再修一輪/);
+  const busy = hint(againData(chapter, fixable), { active: true, current: [{ nodeId: 'a', step: 'proof', startedAt: 1 }] });
+  assert.equal(busy.text, '');
+  assert.equal(busy.state.fixAgain, undefined);
+  // The closing moments of an update: no card is in work, so no row of full cells.
+  const closing = ui.bookBarState(againData({}), doneProg({ active: true }), () => 'checked');
+  assert.equal(classOf(ui.renderBookBar(dom.element('div'), closing, calls().actions), 'vam-book-stages'), undefined);
 });
 
 test('completion status: the baseline book (3 cards not passed) reads "not finished: 3 need your look"', () => {
@@ -2867,27 +2982,28 @@ test('completion status: the baseline book (3 cards not passed) reads "not finis
   // The bar speaks the interface language, whatever language the book is written in.
   const said = ui.bookBarState({ ...three, language: 'en' }, doneProg({ counts: { pending: 0, planned: 0, written: 0, checked: 0, 'needs-review': 3 } }), stage, undefined, undefined, id => 'T' + id, () => 'write failed: hand_edited').mustItems.map(i => i.text);
   assert.ok(said.length === 3 && said.every(text => /手改/.test(text)), said.join('|'));
-  assert.equal(ui.bookSayText(state.model).main, '還沒完成：3 項需要你看。');
+  assert.equal(ui.bookSayText(state.model).main, '還有 3 項要你看。');
 });
 
 test('estimate accuracy: the coffee benchmark book (30 min, illustrated, 14 cards, all Sonnet) is estimated within 30% of what it used; the reading time recalculates it', () => {
-  // Measured run: 116 calls, 3,059,232 input + 169,387 output tokens.
-  const actual = { calls: 116, input: 3_059_232, output: 169_387 };
+  // Measured run: 116 calls, 3,059,232 input + 169,387 output tokens of the main model; the searches were not counted then.
+  const { ALL_MODELS_FACTOR } = support.load('core/ai-usage-measurement.ts');
+  const actual = { calls: 116, input: 3_059_232 * ALL_MODELS_FACTOR, output: 169_387 * ALL_MODELS_FACTOR };
   const sonnet = { plan: 'claude:sonnet', write: 'claude:sonnet', images: 'claude:sonnet', proof: 'claude:sonnet' };
   const at = (minutes, cards = 14, models = sonnet) => bundleStart.bookStartEstimate(cards, 3, models, undefined, { minutes, unit: '字' }, 'illustrated');
   const base = at(30);
   const within = (estimate, real) => assert.ok(estimate / real >= 0.7 && estimate / real <= 1.3, `${estimate} vs ${real}: ratio ${(estimate / real).toFixed(2)}`);
   within(base.tokens, actual.input + actual.output);
   within(base.tokens, actual.input);
-  // The old estimate (upper bound x 35,000, about 3.5 times what was used) is no longer the shown number.
-  assert.ok(base.tokens < base.calls * 35_000 / 2, 'the shown tokens are the expected run, not the bound');
+  // The old estimate (the upper bound, about 3.5 times what was used) is no longer the shown number.
+  assert.ok(base.tokens < base.calls * 65_000 / 2, 'the shown tokens are the expected run, not the bound');
   // A longer reading time makes every card longer: the estimate changes and stays in line with the cards (calls do not change).
   const hour = at(60);
   assert.ok(hour.tokens > base.tokens && hour.seconds > base.seconds, 'one hour costs more than half an hour');
   assert.equal(hour.calls, base.calls, 'every card stays: the reading time does not change the card count');
   assert.ok(hour.tokens < base.tokens * 2, 'half of a call is not the chapter text: twice the time is less than twice the tokens');
-  // The bound stays the token limit: the 10 million floor is not the estimate.
-  assert.equal(base.limit, Math.max(10_000_000, base.calls * 35_000));
+  // The bound stays the token limit: the 20 million floor is not the estimate.
+  assert.equal(base.limit, Math.max(20_000_000, base.calls * 65_000));
 });
 
 test('estimate accuracy, time: the two measured runs of 2026-12-20 (Sophia trials) are estimated within 0.7x to 2x of what they took (the old worst case showed 4.4x and 7.4x)', () => {

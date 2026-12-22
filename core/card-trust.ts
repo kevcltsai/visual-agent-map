@@ -55,7 +55,15 @@ export function trustLevel(note: TrustNote | undefined): TrustLevel | undefined 
 /** What a proofread's outcome adds for `allMatched`: the number-coverage count of a full research (PR 681's `uncovered`, with `claimsChecked`). */
 export type ProofResult = Pick<
   ResearchProofOutcome,
-  "unverified" | "unreadable" | "unchanged" | "noSources" | "skipped" | "claimsChecked" | "uncovered"
+  | "unverified"
+  | "unreadable"
+  | "unchanged"
+  | "noSources"
+  | "skipped"
+  | "claimsChecked"
+  | "uncovered"
+  | "settled"
+  | "open"
 >;
 
 /**
@@ -69,8 +77,9 @@ export function allMatched(outcome: ProofResult): boolean {
     !outcome.skipped &&
     !outcome.noSources &&
     outcome.unverified === 0 &&
-    outcome.unreadable === 0 &&
+    (outcome.settled || outcome.unreadable === 0) &&
     outcome.unchanged === 0 &&
+    !outcome.open?.length &&
     (outcome.claimsChecked ?? 0) > 0 &&
     outcome.uncovered === 0
   );

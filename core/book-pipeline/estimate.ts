@@ -1,3 +1,4 @@
+import { ALL_MODELS_FACTOR } from "../ai-usage-measurement";
 import { BOOK_TOKENS_PER_CALL, DEFAULT_BUDGET_LIMIT, MAX_AI_FIX_ROUNDS, MAX_AUTO_FIXES } from "./model";
 
 export { BOOK_TOKENS_PER_CALL };
@@ -91,16 +92,16 @@ export function bookEstimatedTokens(cards: number, kind?: BookKind): number {
   return bookEstimatedCalls(cards, kind) * BOOK_TOKENS_PER_CALL;
 }
 
-/** The automatic token limit: the estimate itself (it already has the retries), but never below 10 million (a small book is not stopped early). */
+/** The automatic token limit: the estimate itself (it already has the retries), but never below 20 million (a small book is not stopped early; it was 10 million while only the main model was counted). */
 export function bookAutoTokenLimit(cards: number, kind?: BookKind): number {
-  return Math.max(10_000_000, bookEstimatedTokens(cards, kind));
+  return Math.max(20_000_000, bookEstimatedTokens(cards, kind));
 }
 
 /*
  * What the start card shows is the EXPECTED run, not the upper bound above (the bound stays the token limit and the call cap).
  * Calibrated on the coffee benchmark book (30 minutes, illustrated, 5 chapters, 14 cards, all Sonnet), measured 2026-12-18:
  * 116 calls, 3,059,232 input + 169,387 output tokens. The bound for 14 cards is 285 calls, so a run really
- * makes about 41% of it; a call really costs about 27.8k tokens (not 35k).
+ * makes about 41% of it; a call cost 27.8k tokens of the main model. The search model was not counted then: see {@link BOOK_EXPECTED_TOKENS_PER_CALL}.
  */
 /** The benchmark book's measured run (see above). */
 export const BOOK_BENCHMARK = {
@@ -112,8 +113,11 @@ export const BOOK_BENCHMARK = {
 } as const;
 /** The share of the upper-bound calls a run really makes: 116 measured / 285 bound (14 cards). */
 export const BOOK_EXPECTED_CALL_SHARE = 0.41;
-/** Tokens (input + output) of one call, measured: 3,228,619 / 116. */
-export const BOOK_EXPECTED_TOKENS_PER_CALL = 27_800;
+/**
+ * Tokens (input + output) of one call, every model counted: the measured 27,800 (3,228,619 / 116, the main model only) x
+ * {@link ALL_MODELS_FACTOR}. The factor comes from a small map with one quick research, not from a book: an estimate until a book is measured again.
+ */
+export const BOOK_EXPECTED_TOKENS_PER_CALL = Math.round((27_800 * ALL_MODELS_FACTOR) / 100) * 100;
 /**
  * Measured runs with their time, the calibration points of the start card's time (Sophia's trials, 2026-12-20, version 0.38.0,
  * reading time 30 minutes). `shownMinutes` is what the old worst-case time showed; `seconds` is from Start to the first finish:

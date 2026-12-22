@@ -10,10 +10,14 @@ import noSelectedImageEn from "./no-selected-image.en.md";
 import noSelectedImageZh from "./no-selected-image.zh.md";
 import bookPlanEn from "./book-plan.en.md";
 import bookPlanZh from "./book-plan.zh.md";
+import firstLevelEn from "./first-level.en.md";
+import firstLevelZh from "./first-level.zh.md";
 import anchorActionsEn from "./anchor-actions.en.md";
 import anchorActionsZh from "./anchor-actions.zh.md";
 import aimRuleEn from "./aim-rule.en.md";
 import aimRuleZh from "./aim-rule.zh.md";
+import webOffEn from "./web-off.en.md";
+import webOffZh from "./web-off.zh.md";
 
 /** The size sentence of an outline asked with an answer (reader, reading time, about how many cards fit); nothing without one. */
 function bookLengthRule(length: MapChatBookLength | undefined, zh: boolean): string {
@@ -35,8 +39,19 @@ function bookLengthRule(length: MapChatBookLength | undefined, zh: boolean): str
 export function contextSections(
   context: MapChatContext,
   zh: boolean
-): Record<"bookOutlineRule" | "selectedImageRule" | "bookPlanRule" | "anchorActions" | "aimRule", string> {
+): Record<
+  | "bookOutlineRule"
+  | "selectedImageRule"
+  | "bookPlanRule"
+  | "anchorActions"
+  | "aimRule"
+  | "firstLevelRule"
+  | "webOffRule",
+  string
+> {
   return {
+    // Only a map that is still empty is drawn while it is written (growing-map.ts), so only then are the titles listed first.
+    firstLevelRule: context.emptyMap ? (zh ? firstLevelZh : firstLevelEn).trim() : "",
     // The anchor actions only work on the selected annotated image; the rest of the turns never need them.
     anchorActions: context.selectedImage ? `\n${(zh ? anchorActionsZh : anchorActionsEn).trim()}` : "",
     // An AIM map has no appearance, types or relations; every other map never reads the sentences.
@@ -46,6 +61,8 @@ export function contextSections(
       : "",
     // Without a selection only the section's last sentence applies (ask the user to click the picture; no actions).
     selectedImageRule: `${(context.selectedImage ? (zh ? selectedImageZh : selectedImageEn) : zh ? noSelectedImageZh : noSelectedImageEn).trim()}\n\n`,
-    bookPlanRule: context.bookPlan ? `${(zh ? bookPlanZh : bookPlanEn).trim()}\n\n` : ""
+    bookPlanRule: context.bookPlan ? `${(zh ? bookPlanZh : bookPlanEn).trim()}\n\n` : "",
+    // Without it the reply promises a look-up that the program then has to take back under the answer.
+    webOffRule: context.webOff ? `${(zh ? webOffZh : webOffEn).trim()}\n\n` : ""
   };
 }

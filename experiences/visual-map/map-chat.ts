@@ -8,7 +8,7 @@ import {
   type MapChatChainPanel,
   type MapChatChainWaiting
 } from "../../core/map-chat-chain";
-import { summarizeChatBatch, type ChatBatchSummary } from "../../core/map-chat-batch";
+import { ChatBatchView } from "./chat-batch-view";
 import { renderChatMarkdown } from "../../core/map-chat-render";
 import { hasUnsavedChat } from "../../core/map-chat-transcript";
 import { groupTasks } from "../../core/map-chat-task";
@@ -18,6 +18,7 @@ import { autoRoundLabel, MapChatRunSettings } from "./map-chat-run-settings";
 import type { ImpactResult } from "../../core/map-impact";
 import { type MapChatComparison } from "../../core/map-chat-comparison";
 import type { MapChatUpgrade } from "../../core/steps/map-chat/step";
+import { drawNameOffer } from "./chat-name-offer";
 import { type BookAnswer } from "./map-chat-book-ask";
 import {
   chainReplyText,
@@ -47,9 +48,11 @@ import {
   chatNoteTexts
 } from "./map-chat-types";
 import { ChatReplyBasis } from "./chat-reply-basis";
+import { followKept } from "./growing-kept";
 import { ChatImages, NextStep } from "./chat-images";
 import { ChatPlanCard } from "./chat-plan-card";
 import { ChatImpact } from "./chat-impact";
+import { ChatCardBar } from "./chat-card-bar";
 import { ChatSettingsMenu } from "./chat-settings-menu";
 import { ChatHeadMenu } from "./chat-head-menu";
 import { ChatPlusMenu } from "./chat-plus-menu";
@@ -225,7 +228,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       pendingPlan: () => this.pendingPlan()
     });
   }
-  /** Kept once made: the impact shown lives in it. */
   private impactPart?: ChatImpact;
   private get impact(): ChatImpact {
     return (this.impactPart ??= new ChatImpact({
@@ -253,49 +255,43 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       runSettings: this.runSettings
     }));
   }
-  private headMenuPart?: ChatHeadMenu;
-  private get headMenu(): ChatHeadMenu {
-    return (this.headMenuPart ??= new ChatHeadMenu({
-      built: () => this.built,
-      hero: () => this.hero,
-      headEl: () => this.headEl,
-      newEl: () => this.newEl,
-      saveEl: () => this.saveEl,
-      resumeOpenEl: () => this.resumeBlock.resumeOpenEl,
-      ownerDocument: () => this.el.ownerDocument,
-      activeElement: () => this.host.activeElement(),
-      closePlus: refocus => {
-        this.modelMenu?.close(false);
-        this.plusMenu.closePlus(refocus);
-      },
-      closeSettings: refocus => this.settingsPopover.closeSettings(refocus)
-    }));
-  }
-  private plusMenuPart?: ChatPlusMenu;
-  private get plusMenu(): ChatPlusMenu {
-    return (this.plusMenuPart ??= new ChatPlusMenu({
-      id: () => this.id,
-      built: () => this.built,
-      ownerDocument: () => this.el.ownerDocument,
-      activeElement: () => this.host.activeElement(),
-      closeSettings: refocus => {
-        this.modelMenu?.close(false);
-        this.settingsPopover.closeSettings(refocus);
-      },
-      closeHeadMenu: refocus => this.headMenu.closeHeadMenu(refocus),
-      inputEl: () => this.inputEl,
-      chips: () => this.chips,
-      selectedIds: () => this.host.selectedIds(),
-      topicTitle: id => this.host.topicTitle(id),
-      visibleNotePath: () => this.host.visibleNotePath(),
-      hasNoteChip: () => !!this.contextChips.noteChip,
-      clearDismissedNote: () => {
-        this.contextChips.showNoteAgain();
-      },
-      refreshNote: () => this.refreshNote(),
-      renderSteerHint: () => this.renderSteerHint()
-    }));
-  }
+  private readonly headMenu = new ChatHeadMenu({
+    built: () => this.built,
+    hero: () => this.hero,
+    headEl: () => this.headEl,
+    newEl: () => this.newEl,
+    saveEl: () => this.saveEl,
+    resumeOpenEl: () => this.resumeBlock.resumeOpenEl,
+    ownerDocument: () => this.el.ownerDocument,
+    activeElement: () => this.host.activeElement(),
+    closePlus: refocus => {
+      this.modelMenu?.close(false);
+      this.plusMenu.closePlus(refocus);
+    },
+    closeSettings: refocus => this.settingsPopover.closeSettings(refocus)
+  });
+  private readonly plusMenu = new ChatPlusMenu({
+    id: () => this.id,
+    built: () => this.built,
+    ownerDocument: () => this.el.ownerDocument,
+    activeElement: () => this.host.activeElement(),
+    closeSettings: refocus => {
+      this.modelMenu?.close(false);
+      this.settingsPopover.closeSettings(refocus);
+    },
+    closeHeadMenu: refocus => this.headMenu.closeHeadMenu(refocus),
+    inputEl: () => this.inputEl,
+    chips: () => this.chips,
+    selectedIds: () => this.host.selectedIds(),
+    topicTitle: id => this.host.topicTitle(id),
+    visibleNotePath: () => this.host.visibleNotePath(),
+    hasNoteChip: () => !!this.contextChips.noteChip,
+    clearDismissedNote: () => {
+      this.contextChips.showNoteAgain();
+    },
+    refreshNote: () => this.refreshNote(),
+    renderSteerHint: () => this.renderSteerHint()
+  });
   private chainWaitPart?: ChatChainWait;
   private get chainWait(): ChatChainWait {
     return (this.chainWaitPart ??= new ChatChainWait({
@@ -342,34 +338,28 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private closeResume(): void {
     this.resumeBlock.closeResume();
   }
-  private improveKeyPart?: ChatImprove;
-  private get improveKey(): ChatImprove {
-    return (this.improveKeyPart ??= new ChatImprove({
-      built: () => this.built,
-      working: () => this.working,
-      el: () => this.el,
-      inputEl: () => this.inputEl,
-      improver: () => this.host.improvePrompt && ((draft, signal) => this.host.improvePrompt!(draft, signal)),
-      renderSteerHint: () => this.renderSteerHint()
-    }));
-  }
+  private readonly improveKey = new ChatImprove({
+    built: () => this.built,
+    working: () => this.working,
+    el: () => this.el,
+    inputEl: () => this.inputEl,
+    improver: () => this.host.improvePrompt && ((draft, signal) => this.host.improvePrompt!(draft, signal)),
+    renderSteerHint: () => this.renderSteerHint()
+  });
   private dismissImprove(): void {
     this.improveKey.dismissImprove();
   }
   private get improveEl(): HTMLButtonElement {
     return this.improveKey.improveEl;
   }
-  private resizerPart?: ChatResizer;
-  private get resizer(): ChatResizer {
-    return (this.resizerPart ??= new ChatResizer({
-      built: () => this.built,
-      el: () => this.el,
-      docked: () => this.docked,
-      floating: () => this.floating,
-      widths: width => this.host.widths?.(width),
-      setWidth: (width, commit) => this.host.setWidth?.(width, commit)
-    }));
-  }
+  private readonly resizer = new ChatResizer({
+    built: () => this.built,
+    el: () => this.el,
+    docked: () => this.docked,
+    floating: () => this.floating,
+    widths: width => this.host.widths?.(width),
+    setWidth: (width, commit) => this.host.setWidth?.(width, commit)
+  });
   private get resizerEl(): HTMLElement {
     return this.resizer.resizerEl;
   }
@@ -438,7 +428,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     }));
   }
   private canRetry(message: MapChatMessage, asked: MapChatMessage | undefined): boolean {
-    return this.taskDetail.canRetry(message, asked);
+    return this.taskDetail.canRetry(message, asked, this.messages);
   }
   private contextChipsPart?: ChatChips;
   private get contextChips(): ChatChips {
@@ -474,6 +464,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   }
   refreshSelection(): void {
     this.contextChips.refreshSelection();
+    this.cardBar.selectionChanged();
   }
   private renderChips(): void {
     this.contextChips.renderChips();
@@ -524,6 +515,14 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       refreshReplyUndo: () => this.refreshReplyUndo()
     });
   }
+  private get batchView(): ChatBatchView {
+    return new ChatBatchView({
+      host: () => this.host,
+      working: () => this.working,
+      makeInert: control => this.replyParts.makeInert(control),
+      handOffFocus: start => this.handOffFocus(start)
+    });
+  }
   private get imageParts(): ChatImages {
     return new ChatImages({
       focusInput: () => this.focusInput(),
@@ -532,6 +531,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     });
   }
   readonly nextStep = new NextStep(this, m => this.host.sendUpgrade?.(m));
+  private cardBarPart?: ChatCardBar;
+  get cardBar(): ChatCardBar {
+    return (this.cardBarPart ??= new ChatCardBar(this, () => this.host));
+  }
   constructor(private readonly host: MapChatHost) {
     this.runSettings = new MapChatRunSettings({
       host,
@@ -658,11 +661,11 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     }
     return turns;
   }
-  /** Finished question and answer pairs, oldest first: what "save as a note" writes (a streaming or failed answer is left out). */
   /** True when finished turns exist that no "save as a note" has written (the chat is memory-only, so closing the view drops them). */
   get hasUnsavedTurns(): boolean {
     return hasUnsavedChat(this.completedTurns().length, this.savedTurnCount);
   }
+  /** Finished question and answer pairs, oldest first: what "save as a note" writes (a streaming or failed answer is left out). */
   completedTurns(): MapChatSavedTurn[] {
     const turns: MapChatSavedTurn[] = [];
     for (let at = 0; at + 1 < this.messages.length; at += 2) {
@@ -870,6 +873,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.slow = null;
     if (this.built && !keepDraft) {
       this.inputEl.value = "";
+      this.cardBar.task.clear();
       this.dismissImprove();
     }
     this.renderLog(true);
@@ -1282,12 +1286,13 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     return shown;
   }
   /** The turn ended without an answer. */
-  fail(text: string, announce?: string, technical?: string): void {
+  fail(text: string, announce?: string, technical?: string, record?: string): void {
     const last = this.messages.at(-1);
     if (last?.streaming) {
       last.text = text;
       last.error = true;
       last.technical = technical || undefined;
+      last.record = record;
       last.streaming = false;
     }
     this.busy = false;
@@ -1299,12 +1304,12 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.markUnread();
   }
   /** The user stopped the turn: whatever text arrived stays, marked as stopped. */
-  markStopped(): void {
+  markStopped(said = t("ui.map_chat_stopped")): void {
     const last = this.messages.at(-1);
     if (last?.streaming) {
-      if (last.text.trim()) last.lines.push({ status: "skipped", text: t("ui.map_chat_stopped") });
+      if (last.text.trim()) last.lines.push({ status: "skipped", text: said });
       else {
-        last.text = t("ui.map_chat_stopped");
+        last.text = said;
         last.error = true;
       }
       last.streaming = false;
@@ -1314,7 +1319,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.clearStage();
     this.renderLog();
     this.renderBusy();
-    this.announce(t("ui.map_chat_stopped"));
+    this.announce(said);
   }
   /** The reply just finished needs the user's yes: shows the plan card on its message. */
   showPlan(plan: MapChatPlanCard): void {
@@ -1440,15 +1445,14 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   }
   /** The batch of `message` changed: its row is laid out again, the keyboard stays on the box, and the reader hears a finished one once. */
   refreshBatch(message: MapChatMessage): void {
-    if (!this.messages.includes(message)) return;
+    if (!this.messages.some(own => own === message || (!!own.batch && own.batch === message.batch))) return;
     const box = (): HTMLElement | null => this.rows.get(message)?.row.querySelector(".vam-map-chat-batch") ?? null;
     const active = this.built ? this.host.activeElement() : null;
     const held = !!active && !!box()?.contains(active);
     this.renderLog();
     if (held) box()?.focus();
-    const batch = message.batch;
-    const summary = batch ? summarizeChatBatch(batch, batch.restored === true) : null;
-    if (batch && summary && batch.ended && !batch.running) this.announce(this.batchTitle(summary));
+    const words = this.batchView.endWords(message);
+    if (words) this.announce(words);
   }
   /** A picture search starts under the last answer. The block is shown at once and changes with {@link settleImages}. */
   addImages(block: MapChatImages): void {
@@ -1488,6 +1492,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   reset(): void {
     this.closeResume();
     this.impact.closeImpact();
+    this.cardBar.reset();
     this.dismissImprove();
     this.paintScope.reset();
     this.rows = new WeakMap();
@@ -1809,6 +1814,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (this.host.resumeSummary) {
       this.resumeBlock.build(form);
     }
+    this.cardBar.history.build(form);
     // "Complete my prompt"'s suggestion, right above the message box; nothing in it sends. Not live: the panel has one live region.
     this.improveKey.buildBox(form);
     // The send / stop key sits inside the message box, bottom right: one box, one key at a time (↵ when idle, ■ while working).
@@ -1816,6 +1822,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const box = form.createDiv("vam-map-chat-composer");
     // The references live inside the box, above the field (no row of their own when there are none).
     this.contextChips.build(box);
+    this.cardBar.task.build(box, () => this.inputEl);
     this.inputEl = box.createEl("textarea", {
       cls: "vam-map-chat-input",
       attr: { rows: "3", "aria-label": t("ui.map_chat_input_label"), placeholder: t("ui.map_chat_input_placeholder") }
@@ -1864,13 +1871,16 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       this.composing = false;
     });
     this.inputEl.addEventListener("keydown", event => this.onKey(event));
-    this.inputEl.addEventListener("input", () => {
-      this.improveKey.draftChanged();
-      this.renderSteerHint();
-      if (!this.working && this.draft.trim()) this.host.prewarm?.();
-    });
+    this.inputEl.addEventListener("input", () => this.draftChanged());
     // The visible note can change without any event the view hears (a collapsed sidebar, say); focusing the field is the last look before typing.
     this.inputEl.addEventListener("focus", () => this.refreshNote());
+  }
+  /** The text of the message field changed, by typing or by a button. */
+  draftChanged(): void {
+    this.improveKey.draftChanged();
+    this.renderSteerHint();
+    this.cardBar.task.render();
+    if (!this.working && this.draft.trim()) this.host.prewarm?.();
   }
   private buildWindowEvents(): void {
     // Escape on any other control of the window folds it too (the message field handles its own, above).
@@ -1897,10 +1907,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.el.addEventListener("drop", event => this.contextChips.onDrop(event));
   }
 
-  /**
-   * The save button: hidden on the opening screen, and "disabled" (still reachable by keyboard, so its title can be read) while
-   * there is no finished turn or the map has no folder to save into.
-   */
   /** "New conversation" exists only while records are on; it waits (aria-disabled) while a turn runs. */
   refreshNewButton(): void {
     if (!this.built) return;
@@ -1933,6 +1939,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     );
     this.headMenu.refreshHeadMenuVisible();
   }
+  /**
+   * The save button: hidden on the opening screen, and "disabled" (still reachable by keyboard, so its title can be read) while
+   * there is no finished turn or the map has no folder to save into.
+   */
   private refreshSave(): void {
     if (!this.built || !this.saveEl) return;
     this.saveEl.hidden = this.hero;
@@ -2059,6 +2069,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (!upgrades.length || !last || last.role !== "assistant" || last.error) return;
     last.upgrades = upgrades;
     this.offerUpgrades(last, heldResearch);
+    this.renderLog();
+  }
+  setNameOffer(message: MapChatMessage, offer?: MapChatMessage["nameOffer"]): void {
+    message.nameOffer = offer;
     this.renderLog();
   }
   /** Turns the waiting upgrade offers of `message` into buttons; a click sends that offer's message. Nothing runs before the click. */
@@ -2269,16 +2283,12 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.renderLog();
   }
 
-  /** The undo step of a reply moved (undone, redone, buried): its button follows. */
+  /** The undo step of a reply moved (undone, redone, buried): its button follows, and what it says of cards it kept. */
   refreshReplyUndo(): void {
-    if (!this.built) return;
-    for (const message of this.messages) {
-      const button = message.replyUndo
-        ? this.rows.get(message)?.row.querySelector<HTMLButtonElement>(".vam-map-chat-undo-reply")
-        : null;
-      if (button && message.replyUndo)
-        button.disabled = this.host.replyUndoState?.(message.replyUndo.token) === "undone";
-    }
+    const moved = this.messages.filter(message => followKept(message, step => this.host.replyUndoState?.(step)));
+    if (moved.length) this.renderLog();
+    for (const message of this.built ? this.messages : [])
+      if (message.replyUndo) this.replyParts.refreshUndoButton(this.rows.get(message)?.row, message.replyUndo.token);
   }
 
   /** The task a message answers; one that is in no task (an opening) is a task of its own. */
@@ -2399,25 +2409,19 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       message.comparisonSave
         ? `cmpsave:${message.comparisonSave.state}:${message.comparisonSave.reason ?? ""}:${this.planCard.comparisonBlock(message) ?? ""}:${t("ui.map_chat_comparison_save")}:${t("ui.map_chat_comparison_saved")}:${t("ui.map_chat_comparison_saving")}`
         : "",
+      message.nameOffer ? `name:${message.nameOffer.title}:${this.working}` : "",
       message.bookOffer ? `book:${t("ui.map_chat_book_offer")}` : "",
       message.bookAsk && this.bookAskTurn?.assistant === message ? `ask:${message.bookAsk.minutes}` : "",
       this.chainWaitingState && this.messages.at(-1) === message
         ? `wait:${this.chainWaitingState.kinds.join(",")}:${this.chainWaitingLeft}:${this.chainWait.waitWord(this.chainWaitingState)}`
         : "",
       message.chainNote ? `chain:${message.chainNote.reason}:${message.chainNote.text}` : "",
-      message.batch
-        ? `batch:${message.batch.topics.length}:${message.batch.succeeded.length}:${message.batch.failed.length}:${message.batch.ended ? 1 : 0}:${message.batch.running ? 1 : 0}:${message.batch.restored ? 1 : 0}:${message.batch.topics.map(topic => topic.id).join(",")}:${this.host.rerunBatch ? 1 : 0}`
-        : "",
+      this.batchView.key(message),
       this.resumeBlock.resumeShown(message)
         ? `resume:${message.resume!.round}:${message.resume!.maxRounds}:${message.resume!.reason ?? ""}:${message.resume!.remaining}:${this.working ? 1 : 0}:${this.host.resumeChain ? 1 : 0}`
         : "",
       t("ui.map_chat_chain_interrupted_0_1", "", ""),
       t("ui.map_chat_chain_resume_0", ""),
-      t("ui.map_chat_batch_left_0", ""),
-      t("ui.map_chat_batch_more_0", 0),
-      t("ui.map_chat_batch_rerun_0", 0),
-      t("ui.map_chat_batch_running_0", 0),
-      t("ui.map_chat_batch_stopped_0_1_2", 0, 0, 0),
       (message.unread ?? []).map(item => `${item.oversize ? "o" : "d"}:${item.title}`).join("\n"),
       JSON.stringify(message.lines.map(line => line.basis ?? null)),
       message.replyBasis ? `rb:${message.replyBasis.notes}:${message.replyBasis.research ? 1 : 0}` : "",
@@ -2464,41 +2468,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
               .join(",")}`
         )
         .join(";"),
-      message.text
+      this.taskDetail.textNow(message, this.messages)
     ].join("\u0001");
-  }
-  private batchTitle(summary: ChatBatchSummary): string {
-    const left = summary.pending.length;
-    if (summary.interrupted) return t("ui.map_chat_batch_interrupted_0_1_2", summary.done, summary.total, left);
-    if (!summary.failed) return t("ui.map_chat_batch_stopped_0_1_2", summary.done, summary.total, left);
-    return summary.notRun
-      ? t("ui.map_chat_batch_stopped_failed_0_1_2_3", summary.done, summary.total, summary.failed, summary.notRun)
-      : t("ui.map_chat_batch_finished_failed_0_1_2", summary.done, summary.total, summary.failed);
-  }
-  /** What a batch that stopped, failed in part or was cut by a reload says, and the one button that runs the rest again. Titles are untrusted text. */
-  private buildBatch(row: HTMLElement, message: MapChatMessage, batch: NonNullable<MapChatMessage["batch"]>): void {
-    const summary = summarizeChatBatch(batch, batch.restored === true);
-    if (!summary || !(batch.ended || summary.interrupted || batch.running)) return;
-    const box = row.createDiv({ cls: "vam-map-chat-batch", attr: { role: "status", tabindex: "-1" } });
-    box.createDiv({ cls: "vam-map-chat-batch-title", text: this.batchTitle(summary) });
-    const shown = summary.pending.slice(0, 5);
-    const left = box.createDiv("vam-map-chat-batch-left");
-    left.createSpan({ text: t("ui.map_chat_batch_left_0", shown.map(topic => `「${topic.title}」`).join("")) });
-    if (summary.pending.length > shown.length)
-      left.createSpan({
-        cls: "vam-map-chat-batch-more",
-        text: t("ui.map_chat_batch_more_0", summary.pending.length - shown.length)
-      });
-    const run = box.createEl("button", {
-      cls: "vam-map-chat-batch-rerun",
-      text: batch.running
-        ? t("ui.map_chat_batch_running_0", summary.pending.length)
-        : t("ui.map_chat_batch_rerun_0", summary.pending.length),
-      attr: { type: "button" }
-    });
-    run.disabled = batch.running === true;
-    if (!this.host.rerunBatch) this.replyParts.makeInert(run);
-    else run.addEventListener("click", () => this.host.rerunBatch?.(message));
   }
   private renderLog(forceEnd = false): void {
     if (!this.built) return;
@@ -2548,8 +2519,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const markdown = message.role === "assistant" && !message.error;
     const body = row.createDiv({ cls: `vam-map-chat-text${markdown ? " is-markdown" : ""}` });
     if (markdown) renderChatMarkdown(body, message.text, t("ui.map_chat_overflow_note"));
-    else body.setText(message.text);
-    if (message.replyBasis) this.replyParts.buildReplyBasis(row, message.replyBasis);
+    else body.setText(this.taskDetail.textNow(message, this.messages));
+    this.batchView.buildAnswers(row, message);
+    if (message.replyBasis && !message.batch) this.replyParts.buildReplyBasis(row, message.replyBasis);
     for (const steer of message.steers ?? []) this.replyParts.buildSteer(row, steer);
     if (message.error) this.planCard.buildFailure(row, message, this.host.reportProblem);
     // One line per task: the running stage, then what the task came to. It sits on the last answer of the task.
@@ -2568,6 +2540,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (message.plan && !applied) this.planCard.buildPlan(row, message.plan, message);
     if (message.choices) this.imageParts.buildChoices(row, message.choices);
     this.taskDetail.buildOutcome(row, message);
+    drawNameOffer(row, message, this.working);
     this.replyParts.buildBasis(row, message);
     if (message.images?.length) this.imageParts.buildImages(row, message.images);
     if (message.comparison) this.planCard.buildComparison(row, message.comparison, message);
@@ -2583,9 +2556,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         text: t("ui.map_chat_seen_image_0", clip(message.seenImage.note, 80))
       });
     }
-    if (message.chainNote)
-      row.createDiv({ cls: `vam-map-chat-chain-note is-${message.chainNote.reason}`, text: message.chainNote.text });
-    if (message.batch) this.buildBatch(row, message, message.batch);
+    this.taskDetail.buildChainNote(row, message, this.messages);
+    this.batchView.buildBatch(row, message);
     // One flat action row (resume, retry, undo) lives in the message's own box; no box inside a box.
     const asked = this.messages[this.messages.indexOf(message) - 1];
     const retryable = this.canRetry(message, asked);
@@ -2598,14 +2570,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     }
     if (undoable && message.replyUndo && actions) this.replyParts.buildReplyUndo(actions, message.replyUndo.token);
     this.bookFlow.drawAsk(row, message);
-    if (message.bookOffer) {
-      const book = row.createEl("button", {
-        cls: "mod-cta vam-map-chat-book-offer",
-        text: t("ui.map_chat_book_offer"),
-        attr: { type: "button" }
-      });
-      book.addEventListener("click", () => this.host.startBook?.(this.bookFlow.startPrefill()));
-    }
+    this.bookFlow.drawOffer(row, message, () => this.host.startBook?.(this.bookFlow.startPrefill()));
     // What the AI actually did comes straight after what it said; the buttons that act on the answer come last.
     let more: HTMLButtonElement | null = null;
     if (retryable && asked?.origin && actions) {

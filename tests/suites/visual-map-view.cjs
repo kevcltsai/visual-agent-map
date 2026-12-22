@@ -1069,7 +1069,7 @@ integrationTest('topic outline: switching to another map tab re-syncs the outlin
   state.views = []; plugin.releaseOutline(a);
   assert.equal(outlined.map, null, 'no map left: the outline empties');
 });
-integrationTest('card toolbar: a selected card shows labelled AI explore, Style, Note and ⋯ buttons (a locked card too; read-only only Note and ⋯); no Add, no hover icon row, no + circle, no select-mode tools (the title is edited in place, so no Rename)', () => {
+integrationTest('card toolbar: a selected card shows labelled AI, Style, Note and ⋯ buttons (a locked card too; read-only only Note and ⋯); no Add, no hover icon row, no + circle, no select-mode tools (the title is edited in place, so no Rename)', () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   // The tools float over the card's top edge, hidden until focus or selection (no longer hover), and take no space.
   assert.match(css, /^\.vam-node > \.vam-node-tools \{ position: absolute;[^}]*bottom: calc\(100% - 6px\);[^}]*opacity: 0; visibility: hidden;[^}]*width: max-content;/m);
@@ -1086,14 +1086,14 @@ integrationTest('card toolbar: a selected card shows labelled AI explore, Style,
     return tools.children.filter(child => child.tag === 'button');
   };
   const names = buttons => buttons.map(button => button.text);
-  const expected = ['Style', 'Note', '⋯'];
-  // Unfolded card with a subtopic, a leaf and a folded card all show the same three buttons; Collapse, This card and Select subcards are not tools any more.
+  const expected = ['AI', 'Style', 'Note', '⋯'];
+  // Unfolded card with a subtopic, a leaf and a folded card all show the same four buttons; Collapse, This card and Select subcards are not tools any more.
   const buttons = toolsOf();
-  assert.deepEqual(names(buttons), expected, 'three labelled buttons in order');
+  assert.deepEqual(names(buttons), expected, 'four labelled buttons in order');
   assert.ok(buttons.every(button => button.classes.has('vam-card-tool') && !button.iconName), 'text buttons, no icon-only tool');
-  assert.deepEqual(buttons.map(button => [...button.classes].find(name => name !== 'vam-card-tool')), ['vam-card-tool-style', 'vam-detail-button', 'vam-card-tool-more']);
-  assert.equal(buttons.filter(button => button.classes.has('vam-ai-explore')).length, 0, 'no AI button: the chat window is the one way into AI');
-  const [, note, more] = buttons;
+  assert.deepEqual(buttons.map(button => [...button.classes].find(name => name !== 'vam-card-tool')), ['vam-card-tool-ai', 'vam-card-tool-style', 'vam-detail-button', 'vam-card-tool-more']);
+  assert.equal(buttons[0].attrs['aria-haspopup'], 'menu', 'AI opens a menu; it starts nothing itself');
+  const [, , note, more] = buttons;
   assert.match(note.attrs['aria-label'], /^Note: open in the right sidebar/); assert.equal(more.attrs['aria-label'], 'More card actions'); assert.equal(more.attrs['aria-haspopup'], 'menu');
   assert.equal(buttons.some(button => button.classes.has('vam-collapse-button')), false, 'the fold control is not a tool');
   assert.deepEqual(names(toolsOf(({ view }) => { view.map.nodes = view.map.nodes.filter(item => item.id !== 'c'); })), expected, 'leaf');
@@ -1253,7 +1253,7 @@ integrationTest('UI wording: short research (subtopic research), not shallow res
   const source = require('../support.cjs').i18nSource();
   const values = [...source.matchAll(/^  "((?:ui|notice|modal|settings)\.[^"]+)": "((?:[^"\\]|\\.)*)"/gm)];
   // 淺研究 names the third research level only (D-2026-12-16b), never the short research of new subtopics.
-  const level = /^ui\.(card_menu_brief_research|research_all_preview(_pick_title)?|research_media_light)$/;
+  const level = /^ui\.(card_menu_brief_research|research_all_preview(_pick_title)?)$/;
   assert.deepEqual(values.filter(([, key, text]) => /shallow research|檢查整合草稿/i.test(text) || (/淺研究/.test(text) && !level.test(key))).map(([, key]) => key), []);
   assert.equal(translate('zh-TW', 'ui.review_the_synthesis_draft'), '請檢閱整合草稿。');
   assert.equal(translate('zh-TW', 'ui.shallow_research_counts', 1, 3), '子卡片快速研究：完成 1／3'); assert.equal(translate('en', 'ui.shallow_research_counts', 1, 3), 'Quick research of the subcards: 1 of 3 done');

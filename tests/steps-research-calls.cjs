@@ -20,8 +20,9 @@ test('researchCardCalls: the table (diagrams on / off, pictures on / off, every 
   const calls = (depth, diagrams, images) => {
     const base = M.researchCardCalls({ depth, diagrams, images, web: false });
     const picture = images && depth !== 'fast' ? 1 : 0; // 淺研究 searches no picture
-    assert.equal(M.researchCardCalls({ depth, diagrams, images }), base + 1 + picture, 'the look-up is one more call');
-    assert.equal(M.researchCardCalls({ depth, diagrams, images, web: true }), base + 1 + picture);
+    const second = depth === 'fast' ? 0 : 1; // one more look at what no page backs
+    assert.equal(M.researchCardCalls({ depth, diagrams, images }), base + 1 + second + picture, 'the look-up is one more call');
+    assert.equal(M.researchCardCalls({ depth, diagrams, images, web: true }), base + 1 + second + picture);
     return base;
   };
   // Brief: the writing call; no proofread, fix or charts.
@@ -31,8 +32,8 @@ test('researchCardCalls: the table (diagrams on / off, pictures on / off, every 
     for (const images of [true, false]) { assert.equal(calls(depth, true, images), 4, depth); assert.equal(calls(depth, false, images), 3, depth); }
   }
   // Nothing said counts as the worst case.
-  assert.equal(M.researchCardCalls(), 6);
-  assert.equal(M.researchCardCalls({}), 6);
+  assert.equal(M.researchCardCalls(), 7);
+  assert.equal(M.researchCardCalls({}), 7);
   assert.equal(M.researchCardCalls({ depth: 'fast' }), 2);
 });
 
@@ -106,7 +107,7 @@ test('parity: no consumer keeps a number of its own; each reads the shared funct
 });
 
 test('confirmation texts say the most calls: Brief and Standard, pictures on and off (zh-TW, en)', () => {
-  const cases = [['fast', true, 2], ['fast', false, 2], ['normal', true, 6], ['normal', false, 5], ['fast', true, 1, false], ['normal', true, 4, false]];
+  const cases = [['fast', true, 2], ['fast', false, 2], ['normal', true, 7], ['normal', false, 6], ['fast', true, 1, false], ['normal', true, 4, false]];
   for (const [lang, plural] of [
     ['zh-TW', n => `最多 ${n} 次 AI 呼叫（失敗後自動重送、整理很長的參考文件另計）`],
     ['en', n => `At most ${n} AI calls (automatic resends after a failure and condensing very long reference documents are extra)`]
@@ -131,7 +132,7 @@ test('confirmation texts say the most calls: Brief and Standard, pictures on and
 test('the book keeps its own estimate: it does not read researchCardCalls and its numbers have no expansion passes', () => {
   const { bookEstimatedCalls, bookEstimatedTokens } = S.load('core/book-pipeline/estimate.ts');
   assert.deepEqual([1, 2, 5, 20].map(bookEstimatedCalls), [21, 46, 107, 404]);
-  assert.deepEqual([1, 2, 5, 20].map(bookEstimatedTokens), [735000, 1610000, 3745000, 14140000]);
+  assert.deepEqual([1, 2, 5, 20].map(bookEstimatedTokens), [1365000, 2990000, 6955000, 26260000]);
   for (const file of ['core/book-pipeline/estimate.ts', 'experiences/visual-map/book-pipeline-start-modal.ts']) assert.doesNotMatch(read(file), /research-calls/, file);
 });
 

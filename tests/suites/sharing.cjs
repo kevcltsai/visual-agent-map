@@ -1342,8 +1342,9 @@ test('ebook golden: the mind-map share of the fixture is byte-identical to the o
     // Re-taken for the book tree: the layout the viewer shares gives a book root room for its name (only the viewer script differs).
     // Re-taken when the install link moved from GitHub to the Obsidian directory page (only the viewer script differs).
     // Re-taken when a zoomed-out map began to show only a plus beside a card (viewer style) and the shared fit learned to keep a covered strip free, which the viewer does not use (viewer script); the rest is the same.
-    assert.equal(hashOf([]), '10cb40954deecb63473da9771b1f08fd54f0dc0bb9cac0b537a6cea9e9d6b44b');
-    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '71936a164c12572a7f13e568b7887a55e89ee4a8513f39129909fc063b280361');
+    // Re-taken when the shared fit learned a smallest zoom, which the viewer does not use (only the viewer script differs, by that parameter).
+    assert.equal(hashOf([]), '134567a8545105824570fb94bc8fa72bdd3bbe4b1f7761ba935478c756164aef');
+    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '450c5076adcc71596d9363d6b87aa2ce1df84111f8ca56c327524a165fccc51b');
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

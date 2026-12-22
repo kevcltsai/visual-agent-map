@@ -62,5 +62,5 @@ test('several selected cards: the stopped card is no failure, has no retry, and 
   h.write.open(); await run; await h.finished(); await settled();
   assert.equal(h.state().failures.length, 0);
   assert.equal(h.state().stoppedPaths.join(), h.kids[2].path);
-  assert.match(last(), /0 failed/); assert.match(last(), /You stopped 1/);
+  assert.doesNotMatch(last(), /failed|did not work out/); assert.match(last(), /You stopped 1/);
 });

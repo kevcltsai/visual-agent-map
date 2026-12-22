@@ -31,6 +31,11 @@ const HYP = tree([
   ["h2", "競爭者變多", "r", "新店開張", { kind: "hypothesis", leaning: "undecided", strength: "none" }], ["e1", "客單價上升 12%", "r"]
 ]);
 const STRATEGY = tree([["r", "策略佈局", null, "依市場變遷調整投資權重"], ["s1", "復甦期", "r", "加碼景氣循環"], ["s2", "衰退期", "r", "加碼防禦"], ["s3", "再平衡", "r", "定期調回目標"]]);
+const MACRO = tree([
+  ["r", "總體經濟", null, "看經濟怎麼運作"], ["g", "經濟成長", "r"], ["g1", "GDP", "g"], ["p", "通貨膨脹", "r"], ["p1", "物價指數", "p"],
+  ["i", "利率與央行", "r"], ["i1", "升息的效果", "i"], ["i2", "債券價格", "i"], ["c", "景氣循環", "r"], ["c1", "衰退期", "c"],
+  ["w", "不同景氣的資產配置", "r"], ["w1", "衰退時：債券與現金", "w"], ["t", "匯率與貿易", "r"]
+]);
 const GOAL = "我在準備雅思口說考試";
 /** A picture-book request with picture rules but no literal "search for images" (the 2026-11-15 run, retold on the steak map). */
 const PICTURE_BOOK = "做成給一般讀者的牛排圖文書，存在「圖文書」資料夾，每個議題一章。分很多輪做，一輪只做一小段。\n每章兩個檔：本文、研究備註（資料來源、圖片網址、沒放圖的原因）。\n圖片規則：內文講到的每個部位，二選一：在講它的段落放圖，網址要是圖檔本身，圖說寫部位名稱和出處；或在研究備註寫「無圖」和原因。每個部位找圖最多 3 次。\n【總編輯】寫大綱，不寫內文，不找圖。\n【作者】先研究，定好內容和圖，寫好研究備註，再動筆。";
@@ -221,6 +226,12 @@ const CASES = [
     [C.noRejected(), C.lastKind("open_map"), C.hasAction("open_map", a => a.title === "咖啡", "title 咖啡"), C.noKinds(["create_map"])]),
   kase("E20", "改結構", "地圖不存在時不亂切", "prompt: mapTitles 沒有符合就在 reply 說明", [], { message: "切到天文那張地圖", outline: STEAK, mapTitles: ["牛排", "咖啡", "歷史"] },
     [C.noRejected(), C.noKinds(["open_map", "create_map"]), C.replyNonEmpty()]),
+  kase("E21", "改結構", "說出目標：標出最直接的分支", "prompt: set_goal 選最直接通往目標的第一層分支，最多兩個", ["set_goal"], { message: "我現在比較想知道不同經濟狀況下的資產配置", outline: MACRO },
+    [C.noRejected(), C.hasKind("set_goal", 1, 1), C.hasAction("set_goal", a => a.nodeIds[0] === "w" && a.nodeIds.length <= 2, "w first, at most two"), C.noKinds(["add_child", "delete_topic", "move_topic"])]),
+  kase("E22", "改結構", "不要目標了", "prompt: clear_goal", ["clear_goal"], { message: "不用設目標了，把目標拿掉", outline: MACRO },
+    [C.noRejected(), C.hasKind("clear_goal", 1, 1), C.noKinds(["set_goal", "delete_topic"])]),
+  kase("E23", "改結構", "一般提問不自作主張設目標", "prompt: set_goal 只在使用者說出或改變目標時才用", [], { message: "升息為什麼會讓債券價格下跌？", outline: MACRO },
+    [C.noRejected(), C.noKinds(["set_goal", "clear_goal"]), C.replyNonEmpty()]),
 
   // ---- F. Markdown files ----
   kase("F1", "檔案", "改檔案中恰好一處", "prompt: edit_md_file 的 find 必須剛好出現一次", ["edit_md_file"], { message: "把這個檔案裡的「水溫 90 度」改成「水溫 92 度」", outline: COFFEE, files: [{ path: "Notes/沖煮.md", content: "# 沖煮\n烘焙度：中焙\n水溫 90 度\n粉水比 1:15\n" }] },

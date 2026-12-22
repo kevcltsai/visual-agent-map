@@ -325,7 +325,7 @@ test('painting: a locked card, or one the proofread left as it is (a formula, a 
   h.view.cardMarks.paintTreeTag(card, kid);
   assert.equal(card.dataset.treeChange, 'changed', 'the card keeps its change mark (the yellow look)');
   assert.equal(tag().text, 'Locked');
-  assert.equal(hover().text, 'Locked for AI: the proofread does not change this card\nNext: to let AI change it, unlock it in the card toolbar');
+  assert.equal(hover().text, 'Locked for AI: the proofread does not change this card\nNext: to let AI change it, click "Locked" on the card');
   assert.ok(name().includes('Locked') && !name().includes('Changed'));
 
   h.view.session.notes.get(kid).aiLocked = false;

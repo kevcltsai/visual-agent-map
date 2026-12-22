@@ -374,7 +374,7 @@ test('stopped while the outline is written: nothing is written', async () => {
   assert.equal((await h.note(h.root)).researchOutline, undefined);
   assert.ok(!h.view.treeProof.levels.isWriting(h.root.id));
   assert.ok(notices.at(-1).includes('stopped'));
-  assert.match(notices.at(-1), /Not reached: \d+; nothing was written to them/);
+  assert.match(notices.at(-1), /Not reached: \d+; their content is unchanged/);
   assert.doesNotMatch(notices.at(-1), /Saved:/, 'nothing was finished');
 });
 
@@ -1274,11 +1274,12 @@ test('a deep research names a card that was deleted after it failed, and the car
 test('the message of a stopped run says what is saved and what was not written', () => {
   const { runReport } = load('experiences/visual-map/research-report.ts');
   const say = input => runReport({ name: 'Run', total: 5, done: 2, failed: 0, reasons: [], stopped: true, ...input });
-  assert.equal(say({}), 'Run stopped, 5 cards: 2 updated, 3 skipped. Saved: 2 finished. Not reached: 3; nothing was written to them and their content is unchanged.');
+  assert.equal(say({}), 'Run stopped, 5 cards: 2 updated, 3 skipped. Saved: 2 finished. Not reached: 3; their content is unchanged.');
   assert.match(say({ reasons: ['locked'] }), /AI[ -]locked 1.*Not reached: 2;/i, 'a card left for another reason keeps that reason');
+  assert.doesNotMatch(say({ reasons: ['locked', 'left', 'left'] }), /left 2|reached 2/i, 'the ones not reached are counted once');
   assert.doesNotMatch(say({ done: 0 }), /Saved:/);
   assert.doesNotMatch(say({ stopped: false }), /Saved:|Not reached: /);
-  assert.equal(say({ kept: 1 }), 'Run stopped, 5 cards: 2 updated, 1 of your own kept, 2 skipped. Saved: 3 finished. Not reached: 2; nothing was written to them and their content is unchanged.', 'the kept ones are counted in the same sentence, as 詳細摘要 does');
+  assert.equal(say({ kept: 1 }), 'Run stopped, 5 cards: 2 updated, 1 of your own kept, 2 skipped. Saved: 3 finished. Not reached: 2; their content is unchanged.', 'the kept ones are counted in the same sentence, as 詳細摘要 does');
 });
 
 test('every run over whole trees ends with one form of message: 更新、（保留手寫、）略過、失敗', () => {

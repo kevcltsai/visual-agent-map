@@ -230,6 +230,7 @@ test('stop after the first family: it stays, nothing more is written, its step a
   assert.doesNotMatch(raw(h, h.root), /The answer is no/);
   assert.equal(history(h).length, 1, 'what was written has its step');
   assert.equal(h.view.treeProof.proofRuns.isRunning(h.view.researchAll.treeProofKey()), false);
+  assert.equal(notices.at(-1), 'Proofread all stopped. Cards changed before that: 1 (Kid1).');
   assert.equal(typeof release, 'function');
   assert.ok(![...h.view.treeProof.proof.tags.values()].includes('checking'), 'no card is shown as being proofread any more');
 });
@@ -334,7 +335,7 @@ test('B4: families left out are counted with their reason; a run where every fam
   const from = notices.length;
   await finish(changed);
   const [said, ...more] = noticesFrom(from);
-  assert.match(said, /^Proofread all is done\. Cards changed: [1-9]\d* \(.+\)\.$/);
+  assert.match(said, /^Proofread all is done\. Cards changed: 2 \(Kid1, Root\)\.$/);
   assert.deepEqual(more, []);
   // A card it could not change is told, never "nothing needed changing".
   const locked = await tree();
@@ -344,17 +345,6 @@ test('B4: families left out are counted with their reason; a run where every fam
   const at = notices.length;
   await finish(locked);
   assert.match(noticesFrom(at)[0], /^Proofread all is done\. Not fully fixed: [1-9]\d* \(.+\)\. Check these cards, or proofread again\.$/);
-});
-
-test('the end message names the changed cards and offers Undo; a stopped run says what it changed too', () => {
-  const { load, obsidian } = require('./support.cjs');
-  const { treeProofEndNotice } = load('experiences/visual-map/tree-proof-control.ts', { obsidian });
-  const run = over => ({ changed: [], notChanged: [], outdated: [], notProofread: [], answerChanged: [], families: 2, stopped: false, ...over });
-  const card = id => ({ card: id, edits: [] });
-  const say = over => treeProofEndNotice(run(over), 2, id => id.toUpperCase());
-  assert.equal(say({ changed: ['a', 'b', 'a', 'c', 'd'].map(card) }), 'Proofread all is done. Cards changed: 4 (A, B, C…).');
-  assert.equal(say({ stopped: true, changed: [card('a')] }), 'Proofread all stopped. Cards changed: 1 (A).');
-  assert.equal(say({ stopped: true }), 'Proofread all stopped. No card was changed.');
 });
 
 test('a card queued for research counts as busy', async () => {

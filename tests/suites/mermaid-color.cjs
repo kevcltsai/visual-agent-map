@@ -11,7 +11,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const { test, root } = require('../support.cjs');
-const { reapIfOrphaned } = require('../support-chrome.cjs');
+const { reapIfOrphaned, chromeEnv } = require('../support-chrome.cjs');
 
 const tokens = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/color/obsidian-default-tokens.json'), 'utf8'));
 const styles = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
@@ -121,10 +121,11 @@ function findChrome() {
 /** Starts headless Chrome over CDP, runs `drive(send)` against `url`, and always ends the whole process group. */
 async function withChrome(chrome, directory, url, drive, timeoutMs = 90000) {
   const profile = path.join(directory, 'profile');
-  const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--use-mock-keychain', '--password-store=basic', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1280,900', 'about:blank'], { stdio: 'ignore', detached: true });
+  const env = chromeEnv();
+  const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--use-mock-keychain', '--password-store=basic', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1280,900', 'about:blank'], { stdio: 'ignore', detached: true, env });
   let timer; let stopped = false; let exitInfo = null;
   child.once('exit', (code, signal) => { exitInfo = { code, signal }; });
-  reapIfOrphaned(child, profile);
+  reapIfOrphaned(child, profile, env.TMPDIR);
   const deadline = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`Chrome run timed out after ${timeoutMs} ms`)), timeoutMs); });
   const work = async () => {
     let target;

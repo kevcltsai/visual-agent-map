@@ -3,6 +3,11 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+// `node --test tests/run.cjs` puts a second `node --test` around the suites. When this process is cut off, Node 22 can then loop for ever in the outer
+// one (one held a CPU core for five days, 2026-12-17), and nothing watches it. The entries that run this file (npm run test:*) are watched.
+if (process.env.NODE_TEST_CONTEXT === 'child-v8' && !process.env.VAM_TEST_GUARD && process.env.CI !== 'true') {
+  throw new Error('Do not run tests/run.cjs with `node --test`: use VAM_AFFECTED_TESTS=<test file> npm run test:unit (or test:integration), or node tests/run.cjs.');
+}
 const suites = [
   'map-model.cjs',
   'settings-and-models.cjs',

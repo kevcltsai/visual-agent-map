@@ -452,6 +452,7 @@ async function main(argv) {
   const small = plan => plan.mode === "files" && (plan.isolatedSuites || plan.files.length <= MAX_ISOLATED_SUITES);
   refuseLocalFullRun("npm run test:affected", { selected: small(result) });
   await enterHeavy("npm run test:affected", { blocking: true }); // spawnSync below: see enterHeavy
+  (await import("./test-guard.mjs")).guardRun();
   // A queued run may see different sources when it finally owns the lock.
   result = planLocal();
   if (result.mode !== "none" && !small(result)) refuseLocalFullRun("npm run test:affected", { reentrant: () => false });

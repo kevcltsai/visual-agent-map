@@ -23,6 +23,7 @@ export const nodeTestFiles = [
   "tests/chat-timeline.mjs",
   "tests/i18n-set.mjs",
   "tests/test-cleanup.mjs",
+  "tests/test-guard.mjs",
   "tests/prompt-snapshots.cjs",
   "tests/card-status-consistent.cjs",
   "tests/replay.cjs",
@@ -52,6 +53,7 @@ async function main() {
   const { enterHeavy, refuseLocalFullRun } = await import("./heavy-lock.mjs");
   refuseLocalFullRun("npm run test:unit", { selected: !!process.env.VAM_AFFECTED_TESTS });
   await enterHeavy("npm run test:unit");
+  (await import("./test-guard.mjs")).guardRun();
   (await import("./build-bundle.mjs")).buildBundle();
   // Imported here so that importing this file (the wiring check does) does not load the runner.
   const { runParts, shardParts, parseShard } = await import("./test-integration.mjs");

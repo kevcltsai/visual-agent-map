@@ -378,7 +378,7 @@ test('05: both entries run the same check, and the Claude switch is not a choice
 });
 
 test('06: the chat send runs the same AI check, the setup card is general and stays open when nothing is found', async () => {
-  assert.match(read('experiences/visual-map/view.ts'), /aiBlocked: \(\) => this\.plugin\.bookAiBlocked\(\)/);
+  assert.match(read('experiences/visual-map/view.ts'), /aiBlocked: \(\) => this\.plugin\.bookAiBlocked\?\.\(\) \?\? false/);
   assert.equal(t('ui.book_ai_setup_title'), 'Connect an AI tool');
   assert.doesNotMatch(t('ui.book_ai_setup_intro'), /book/i);
   const modal = read('ui/settings-tab.ts').match(/class BookAiSetupModal[\s\S]*?\n}\n/)[0];

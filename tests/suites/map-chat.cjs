@@ -3756,7 +3756,7 @@ integrationTest('held question: a send with no AI keeps it, it comes back after 
   const later = await openingView({ saved: back.onDisk() }); assert.equal(later.chat.draft, '');
 });
 integrationTest('held question: "check again" finds a tool: the words stay, nothing is sent', async () => {
-  const h = await openingView(); h.enter('q'); await h.press(); const look = () => h.cards[0].host.look(); assert.equal((await look()).state, 'missing');
+  const h = await openingView(); h.enter('q'); await h.press(); const look = () => h.cards[0].look(); assert.equal((await look()).state, 'missing');
   h.installed = true; assert.equal((await look()).state, 'ready'); await new Promise(resolve => setTimeout(resolve, 30)); assert.equal(h.chat.draft, 'q'); assert.equal(h.aiWork(), 0);
 });
 integrationTest('held question: a picture book held back by the same check is kept too', async () => {

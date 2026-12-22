@@ -372,9 +372,7 @@ test('05: both entries run the same check, and the Claude switch is not a choice
   assert.match(read('experiences/visual-map/book-start.ts'), /this\.plugin\.bookAiBlocked\?\.\(\)/);
   assert.match(read('experiences/visual-map/opening-screen-port.ts'), /bookAiBlocked: \(\) => plugin\.bookAiBlocked\(\(\) => chat\(\)\?\.focusInput\(\)\)/);
   assert.doesNotMatch(read('experiences/visual-map/book-pipeline-start-modal.ts'), /claudeAuto/, 'the start card shows the book models themselves');
-  const modal = read('ui/ai-setup-modal.ts');
-  assert.match(modal, /CODEX_INSTALL_URL/);
-  assert.match(modal, /CLAUDE_INSTALL_URL/);
+  assert.match(read('ui/ai-setup-modal.ts'), /aiOfficialPage/);
 });
 
 test('06: the chat send runs the same AI check (the card itself: steps-ai-setup.cjs)', () => {

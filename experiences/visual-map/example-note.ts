@@ -68,7 +68,7 @@ export class ExampleNote {
   }
   /** Whatever the text still held (HTML, tags): no picture, and only web links and footnotes stay links. */
   private keepWebLinks(page: HTMLElement): void {
-    for (const el of Array.from(page.querySelectorAll("img, video, audio, iframe, .internal-embed"))) el.remove();
+    for (const el of Array.from(page.querySelectorAll("video, audio, [src]"))) el.remove();
     for (const link of Array.from(page.querySelectorAll("a"))) {
       const footnote = link.classList.contains("footnote-link") || link.classList.contains("footnote-backref");
       if (footnote || /^(?:https?:\/\/|mailto:)/i.test(link.getAttribute("href") ?? "")) continue;

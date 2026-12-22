@@ -3024,8 +3024,10 @@ const titleOf = async (h, node) => (await h.repo.readNote(node.path)).title;
 integrationTest('goal: set_goal folds the other first-layer branch and saves the goal; changing it and clear_goal give the fold back; a deeper card is refused; the reply is one undo step', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); h.open();
   h.view.history.push({ undo: async () => {}, redo: async () => {}, label: 'earlier' });
+  const framed = []; h.view.mapCamera.fitCards = ids => framed.push([...ids].sort());
   const lines = await apply(h, [{ kind: 'set_goal', goal: 'sleep better', nodeIds: [h.ids.b] }]);
   eq(lines.map(l => l.status), ['done'], JSON.stringify(lines)); assert.match(lines[0].text, /Set the goal: sleep better/);
+  eq(framed, [[h.ids.root, h.ids.b].sort()], 'the camera frames the start of the path and the nearest branch');
   let saved = await h.saved();
   assert.equal(saved.find(n => n.id === h.ids.a).collapsed, true, 'the other branch is folded');
   assert.equal(saved.find(n => n.id === h.ids.b).collapsed, false);

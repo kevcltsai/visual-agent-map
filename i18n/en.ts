@@ -4190,9 +4190,9 @@ export const en = {
   "ui.ask_here_draft": "📍Here: ",
   "ui.goal_info_title": "About the goal",
   "ui.goal_info_what":
-    "The branches nearest the goal have thick orange lines. The other first-layer branches are folded, with nothing deleted; press a branch's Expand button to open it, and the goal will not fold it again.",
+    "The thick orange lines lead to what is closest to your goal; start reading there. The thinner ones are secondary. Other branches are folded; press Expand to open one.",
   "ui.goal_info_next":
-    "To change the goal, tell the AI chat what you want from this map now. To remove it, press Clear the goal: the folded branches open again. Undo works for both.",
+    "To change the goal, tell the AI chat the new one. If you no longer need it, press Clear the goal.",
   "ui.goal_info_gone":
     "The branch marked for this goal is no longer on the first layer, so no line is marked now. Tell the AI chat your goal again to mark one.",
   "ui.goal_clear": "Clear the goal",

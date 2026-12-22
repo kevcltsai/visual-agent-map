@@ -3906,10 +3906,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.ask_here_note": "📍这里",
   "ui.ask_here_draft": "📍这里：",
   "ui.goal_info_title": "关于目标",
-  "ui.goal_info_what":
-    "离目标最近的分支，连线是粗橙线；其他第一层分支已折叠，内容都还在。点击分支上的“展开”就能打开，目标不会再把它折叠。",
-  "ui.goal_info_next":
-    "要换目标，在 AI 对话里说你现在想从这张图得到什么。要拿掉，点击“清除目标”，折叠的分支会恢复；两者都能撤销。",
+  "ui.goal_info_what": "粗橙线最接近目标，从这里读；细橙线是次要参考。其他分支已折叠，点击“展开”可打开。",
+  "ui.goal_info_next": "要换目标，在 AI 对话里说新的；不需要就点击“清除目标”。",
   "ui.goal_info_gone": "原本标出的分支已经不在第一层，所以现在没有标示。在 AI 对话里再说一次你的目标，就会重新标出。",
   "ui.goal_clear": "清除目标",
   "ui.trust_title": "可信度",

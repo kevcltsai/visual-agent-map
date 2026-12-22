@@ -372,7 +372,7 @@ export class VisualAgentMapView extends ItemView {
     chatMoveBefore: (node, parent, before) => this.topicMove.chatMoveBefore(node, parent, before),
     chatReorderChildren: (parent, ids) => this.chatReorderChildren(parent, ids),
     arrangeAll: map => this.mapLayout.arrangeAll(map),
-    focusNode: target => this.mapCamera.focusNode(target),
+    focusNode: (card, around) => (around ? this.mapCamera.fitCards(around) : this.mapCamera.focusNode(card)),
     flushChatRender: () => this.flushChatRender(),
     readChatFile: path => this.chatSources.readChatFile(path),
     chatFileText: path => this.chatUndo.chatFileText(path),

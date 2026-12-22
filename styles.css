@@ -212,11 +212,11 @@
 .vam-card-resize-corner:hover { opacity: 1; }
 /* Mind-map-only polish (decision 35). None of these starts with a class the share viewer collects (scripts/viewer-css.mjs), so the viewer's stylesheet is unchanged. The parent line is a thin low-saturation line, lighter than the semantic lines; AIM and the sample edges do not carry the attribute. */
 /* Goal: one orange for the nearest branch (thick) and the second branch (thinner, paler), away from the purple of every other line, the teal of the trust frames and the amber of "just changed". Widths hold on screen when the map is zoomed out; the other lines step back so a big tree stays calm. */
-.vam-view { --vam-goal-line: #d9480f; }
+.vam-view { --vam-goal-line: #d9480f; --vam-goal-soft: 60%; }
 .vam-view .vam-stage { --vam-goal-px: calc(1px * min(3, max(1, calc(1 / var(--vam-zoom, 1))))); }
-.theme-dark .vam-view { --vam-goal-line: #ff7a3d; }
+.theme-dark .vam-view { --vam-goal-line: #ff7a3d; --vam-goal-soft: 75%; }
 .vam-view .vam-edge[data-goal-line="primary"] { stroke: var(--vam-goal-line); stroke-width: calc(5 * var(--vam-goal-px)); stroke-linecap: round; }
-.vam-view .vam-edge[data-goal-line="secondary"] { stroke: color-mix(in srgb, var(--vam-goal-line) 60%, var(--background-primary)); stroke-width: calc(2.5 * var(--vam-goal-px)); stroke-linecap: round; }
+.vam-view .vam-edge[data-goal-line="secondary"] { stroke: color-mix(in srgb, var(--vam-goal-line) var(--vam-goal-soft), var(--background-primary)); stroke-width: calc(2.5 * var(--vam-goal-px)); stroke-linecap: round; }
 .vam-view .vam-edge[data-goal-line="other"] { opacity: 0.45; }
 path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35%, var(--text-muted)); stroke-width: 1.5px; }
 /* An ordinary card's frame was invisible on the dotted canvas: use the hover token, one step deeper on hover. The typed cards' own border rules are more specific and keep winning. :where keeps the specificity of the rules above and below (status, selected) so they still win. */

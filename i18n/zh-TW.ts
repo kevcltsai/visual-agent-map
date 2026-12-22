@@ -3907,10 +3907,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.ask_here_note": "📍這裡",
   "ui.ask_here_draft": "📍這裡：",
   "ui.goal_info_title": "關於目標",
-  "ui.goal_info_what":
-    "離目標最近的分支，連線是粗橘線；其他第一層分支已收合，內容都還在。按分支上的「展開」就能打開，目標不會再把它收起來。",
-  "ui.goal_info_next":
-    "要換目標，在 AI 對話裡說你現在想從這張圖得到什麼。要拿掉，按「清除目標」，收合的分支會恢復；兩者都能復原。",
+  "ui.goal_info_what": "粗橘線最接近目標，從這裡讀；細橘線是次要參考。其他分支已收合，按「展開」可打開。",
+  "ui.goal_info_next": "要換目標，在 AI 對話說新的；不需要就按「清除目標」。",
   "ui.goal_info_gone": "原本標出的分支已經不在第一層，所以現在沒有標示。在 AI 對話再說一次你的目標，就會重新標出。",
   "ui.goal_clear": "清除目標",
   "ui.trust_title": "可信度",

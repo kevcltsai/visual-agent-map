@@ -250,7 +250,8 @@ export interface ChatWriterPorts {
   chatMoveBefore(node: MapNode, parent: MapNode, before: MapNode): Promise<boolean>;
   chatReorderChildren(parent: MapNode, ids: string[]): Promise<void>;
   arrangeAll(map: MapDocument): void;
-  focusNode(target: MapNode): void;
+  /** Centres the card; with `around`, frames those cards instead. */
+  focusNode(target: MapNode, around?: ReadonlySet<string>): void;
   flushChatRender(): void;
   readChatFile(path: string): Promise<{ file: TFile; text: string; editor: Editor | null } | null>;
   chatFileText(path: string): Promise<string | null>;
@@ -478,7 +479,15 @@ export class ChatActionWriter {
           applied = true;
           this.ports.arrangeAll(map);
         });
-        return applied ? done : skipped("ui.map_chat_skip_goal_branch");
+        if (!applied) return skipped("ui.map_chat_skip_goal_branch");
+        // The marked path is on screen at once: where it starts, the nearest branch and its first cards.
+        this.ports.flushChatRender();
+        const near = nodeOf(ids[0] as string);
+        if (near) {
+          const kids = this.map.nodes.filter(node => node.parentId === near.id).map(node => node.id);
+          this.ports.focusNode(near, new Set([near.parentId as string, near.id, ...(near.collapsed ? [] : kids)]));
+        }
+        return done;
       }
       case "clear_goal": {
         this.ports.flushChatRender();

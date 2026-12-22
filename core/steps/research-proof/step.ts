@@ -30,8 +30,8 @@ import { DEFINITION, sourcesOf, type NoteCitations } from "./citations";
 import type { ProofSource } from "./sources";
 import type { UsageSources } from "../../ai-usage-store";
 import { statedFacts } from "../../unread-recheck";
-import { holds, pageAmountsOf } from "../../source-number-check";
-import { sourceNumbers } from "../../number-coverage";
+import { holds, pageAmountsOf, type Written } from "../../source-number-check";
+import { scaled, sourceNumbers } from "../../number-coverage";
 import factsEn from "./facts.en.md";
 import factsZh from "./facts.zh.md";
 import fixEn from "./fix.en.md";
@@ -387,7 +387,11 @@ export function reviewNoteProof(
     });
     if (pages.some(page => !page)) return false;
     const amounts = pages.map(page => pageAmountsOf(page!.text));
-    if (!sourceNumbers(fact.text).every(number => amounts.some(held => holds(held, number)))) return false;
+    // A table cell leaves its unit to the column header: its 148.7 is the page's "148.7 billion".
+    const cell = fact.line.trimStart().startsWith("|");
+    const backed = (held: ReadonlySet<string>, number: Written): boolean =>
+      holds(held, number) || (cell && [...held].some(amount => scaled(amount, number.amount)));
+    if (!sourceNumbers(fact.text).every(number => amounts.some(held => backed(held, number)))) return false;
     if (answer.proofs.length === 1 && pages[0]!.url)
       quotes.push({
         chapter: fact.chapter,

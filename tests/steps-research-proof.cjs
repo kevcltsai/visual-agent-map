@@ -503,3 +503,12 @@ test('a sentence that only says what was not found needs the proofread and the p
   const out = step.reviewNoteProof({ checks: [], prior: [], answers: facts.map(({ id, text }) => (text.includes('mills') ? answer(id, [['S1', long]]) : answer(id, [], 'gap'))) }, parts, sources, cite(parts), facts);
   assert.deepEqual(plain(out.rightQuotes), ['ICO各年消費量未查到。', '歐盟、巴西等主要消費國沒有已核對數字。', '哪個較貼近實際，現有資料無法判斷。', 'There were 512 mills.']);
 });
+
+test('a table cell whose unit stands in the column header is found in a page that writes the unit out; the same figure in a sentence is not', () => {
+  const page = 'Coffee market size stands at USD 148.7 billion in 2026, measured at retail prices.';
+  const parts = ['', `| Firm | Year | USD billion |\n| --- | --- | --- |\n| Mordor | 2026 | 148.7 |\n| Mordor | 2026 | 151.3 |\n\nThe market is 148.7 in 2026. [a](${A})`];
+  const sources = [{ id: 'S1', url: A, status: 'read', text: page, page }];
+  const facts = step.noteFacts(parts);
+  const out = step.reviewNoteProof({ checks: [], prior: [], answers: facts.map(({ id }) => answer(id, [['S1', page]])) }, parts, sources, cite(parts), facts);
+  assert.deepEqual(plain(out.rightQuotes), [facts.find(({ line }) => line.includes('| 148.7')).text]);
+});

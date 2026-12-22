@@ -2192,7 +2192,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-open-question-line { margin: 6px 0 0; display: flex; align-items: baseline; gap: 2px; font-size: var(--font-ui-smaller); line-height: 1.45; color: color-mix(in srgb, var(--color-orange) 75%, var(--text-normal)); }
 .vam-open-question-text { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .vam-open-question-more { flex: none; white-space: nowrap; }
-.vam-research-progress-open { color: color-mix(in srgb, var(--color-orange) 75%, var(--text-muted)); }
+.vam-toolbar button.vam-research-progress-open { height: auto; padding: 2px 4px; border: 0; background: transparent; box-shadow: none; font-size: inherit; color: color-mix(in srgb, var(--color-orange) 75%, var(--text-muted)); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .vam-card-book-issue { margin: 6px 0 0; font-size: var(--font-ui-smaller); line-height: 1.45; color: color-mix(in srgb, var(--color-orange) 75%, var(--text-normal)); overflow-wrap: anywhere; }
 .vam-book-bar button.vam-book-link { padding: 0 var(--vam-space-1, 4px); border: 0; background: transparent; box-shadow: none; color: var(--text-accent); text-decoration: underline; cursor: pointer; }
 .vam-book-bar button.vam-book-link:hover { color: var(--text-accent-hover); }

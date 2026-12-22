@@ -1541,8 +1541,8 @@ test('toolbar done: the sentence has the chapters, what the AI fixed and what is
   done.view.map.bookPipeline.aiProof = { [done.ids.a]: aiSlot(true, 1, 2), [done.ids.b]: aiSlot(true, 0, 1) };
   done.view.map.bookPipeline.bookProof = aiSlot(true, 1, 2);
   const bar = done.drawBar();
-  assert.deepEqual(done.labels(bar), ['讀這本書', '存成 HTML', '分享', '看仍有問題', '再修一輪', '改回一般心智圖', '打開這一章'], 'open AI proofread problems offer one more round, and the not-finished list offers the chapter');
-  assert.ok(texts(bar).includes('還沒完成：2 項需要你看'), JSON.stringify(texts(bar)));
+  assert.deepEqual(done.labels(bar), ['讀這本書', '存成 HTML', '分享', '看仍有問題', '再修一輪', '改回一般心智圖', '打開這一章', '看問題說明'], 'open AI proofread problems offer one more round, and the not-finished list offers the chapter, or the closing page for a problem of the whole book');
+  assert.ok(texts(bar).includes('圖文書：還有 2 項要你看'), JSON.stringify(texts(bar)));
   for (const cls of ['vam-book-panel', 'vam-book-finish', 'vam-book-confirm', 'vam-book-gate1-ask']) assert.equal(dom.find(bar, i => i.cls.includes(cls)), undefined, cls);
   const plain = await harness({ book: false });
   const t = dom.element('div');
@@ -2186,8 +2186,9 @@ test('fix again (running): the bar says AI 修正中 done / total with the open 
   assert.deepEqual(buttonsOf(bar).map(b => b.text), ['停止']);
   buttonsOf(bar)[0].click();
   assert.deepEqual(c.log, ['stop']);
+  for (const cls of ['vam-book-track', 'vam-book-stages']) assert.ok(!classOf(bar, cls), 'a round that is fixing shows its own count only');
   const after = drawAgain(data, doneProg(), againActions());
-  assert.ok(texts(after).includes('圖文書：還沒完成'), 'a must-fix problem left: not finished');
+  assert.ok(texts(after).includes('圖文書：還有 1 項要你看'), 'a must-fix problem left: not finished');
   assert.ok(buttonsOf(after).some(b => b.text === '再修一輪'));
   // a stale `again` from a progress record whose drive ended is not drawn
   assert.ok(!ui.bookBarState(data, doneProg({ active: false, again: { done: 1, total: 2 } }), noStage).again);
@@ -2442,8 +2443,8 @@ test('counterexamples: a finished book and a stopped book: nothing blinks, no ti
   done.view.runAvailability.bookPipelineSeen = null;
   let cards = done.paint();
   let bar = barOf(done);
-  assert.equal(dom.find(bar, i => i.dataset?.code && (i.cls ?? '').startsWith('vam-book-say')).dataset.code, 'unfinished', 'an orange card with a must-fix cause: not finished');
-  assert.equal(stageCell(bar, 'proof').dataset.state, 'warn');
+  assert.ok(texts(bar).includes('圖文書：還有 1 項要你看'), 'an orange card with a must-fix cause: not finished');
+  assert.equal(stageCell(bar, 'proof'), undefined, 'no stage row once the run ended with something left');
   assert.equal(lightsIn(cards, 'proof', 'warn'), 1);
   assert.equal(dom.findAll(cards, i => /is-run$/.test(i.cls ?? '')).length + dom.findAll(bar, i => i.dataset?.state === 'run').length, 0);
   assert.equal(dom.find(bar, i => i.cls === 'vam-book-bar-eta'), undefined);
@@ -2832,18 +2833,24 @@ test('completion status: 0 must-fix = finished; 1 or more = "not finished: N nee
   assert.equal(ui.bookTitleText(hintsOnly.state), '圖文書：已完成');
   assert.ok(!classOf(hintsOnly.bar, 'vam-book-unfinished'));
   assert.equal(hintsOnly.state.model.say.code, 'done');
+  assert.ok(!classOf(hintsOnly.bar, 'vam-book-track'), 'the run ended: no percentage');
+  assert.equal(ui.bookFootText({ ...hintsOnly.state.model, lit: 299, denominator: 300 }), '流程完成 99%', 'a running book is never rounded up to 100');
   // 1 and several must-fix
   for (const n of [1, 3]) {
     const items = Array.from({ length: n }, (_, i) => item(String(i)));
     const r = draw(againData({ a: slot({ open: items }) }), doneProg(), () => 'checked');
     assert.equal(r.state.ai.open, n);
     assert.equal(r.state.mustItems.length, n);
-    assert.equal(ui.bookTitleText(r.state), '圖文書：還沒完成');
+    assert.equal(ui.bookTitleText(r.state), `圖文書：還有 ${n} 項要你看`);
     assert.equal(r.state.model.say.code, 'unfinished');
-    assert.equal(ui.bookSayText(r.state.model).main, `還沒完成：${n} 項需要你看。`);
+    assert.equal(ui.bookSayText(r.state.model).main, `還有 ${n} 項要你看。`);
     const all = texts(r.bar).join('|');
     assert.ok(!/已完成|Finished/.test(all), 'no finished wording');
-    assert.ok(all.includes(`還沒完成：${n} 項需要你看`));
+    assert.equal(all.split(`還有 ${n} 項要你看`).length, 2, 'said once');
+    // Owner 2026-12-22: a full count or 100% means nothing is left, so a run that ended with something left shows neither.
+    assert.ok(!/%|\d\/\d/.test(all), all);
+    for (const cls of ['vam-book-track', 'vam-book-stages', 'vam-book-say']) assert.ok(!classOf(r.bar, cls), cls);
+    assert.equal(ui.bookProgressAnswerText(r.state.model), [`還有 ${n} 項要你看。`, ui.bookSayText(r.state.model).sub].join('\n'), 'the chat gives no percentage either');
     assert.equal(dom.findAll(r.bar, i => i.cls.includes('vam-book-unfinished-item')).length, n);
     const fix = buttonsOf(r.bar).find(b => b.text === '再修一輪');
     assert.ok(fix && fix.cls.includes('mod-cta'), 'fix again is the main button');
@@ -2867,7 +2874,7 @@ test('completion status: the baseline book (3 cards not passed) reads "not finis
   // The bar speaks the interface language, whatever language the book is written in.
   const said = ui.bookBarState({ ...three, language: 'en' }, doneProg({ counts: { pending: 0, planned: 0, written: 0, checked: 0, 'needs-review': 3 } }), stage, undefined, undefined, id => 'T' + id, () => 'write failed: hand_edited').mustItems.map(i => i.text);
   assert.ok(said.length === 3 && said.every(text => /手改/.test(text)), said.join('|'));
-  assert.equal(ui.bookSayText(state.model).main, '還沒完成：3 項需要你看。');
+  assert.equal(ui.bookSayText(state.model).main, '還有 3 項要你看。');
 });
 
 test('estimate accuracy: the coffee benchmark book (30 min, illustrated, 14 cards, all Sonnet) is estimated within 30% of what it used; the reading time recalculates it', () => {

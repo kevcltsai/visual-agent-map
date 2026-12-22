@@ -26,6 +26,7 @@ import {
   type StageCell
 } from "../../core/book-pipeline/progress";
 import { workLineOf } from "./book-work-line";
+import { bookEtaText, bookFootText, renderTrack } from "./book-foot";
 import { aiNumbers, mustItemView, renderMustList, withUnfinished, type BookMustView } from "./book-must-list";
 import { fixAgainReplans } from "./book-fix-again-retry";
 import { joinReasons, plainIssueText, splitCarriedIssue } from "./book-pipeline-reasons";
@@ -47,6 +48,8 @@ import {
   type BookRunRefusal,
   type BookSubStep
 } from "./book-pipeline-run";
+
+export { bookEtaText, bookFootText };
 
 /**
  * Picture-book pipeline screen parts (03b): the map's top progress bar, the card badges and the refusal messages.
@@ -648,15 +651,9 @@ export function bookTitleText(state: BookBarState): string {
           : state.again
             ? t("ui.book_phase_fix_again")
             : state.mode === "done" && state.ai.open > 0
-              ? t("ui.book_phase_unfinished")
+              ? t("ui.book_bar_unfinished_0", state.ai.open)
               : t(PHASE_KEY[state.mode]);
   return t("ui.book_bar_title_0", word);
-}
-
-/** "About N minutes left" from seconds, rounded to the minute; under half a minute it says "under 1 minute". */
-export function bookEtaText(seconds: number): string {
-  const minutes = Math.round(seconds / 60);
-  return minutes < 1 ? t("ui.book_eta_under_minute") : t("ui.book_eta_0", minutes);
 }
 
 /** The top progress bar. `parent` is the map's toolbar; the caller decides it is a book-pipeline map. */
@@ -708,13 +705,13 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
       makeButton(buttons, t("ui.book_bar_back_plan"), "vam-book-back-to-plan", actions.backToPlan);
   }
   if (state.mode === "done") {
-    top.createSpan({
-      cls: "vam-book-bar-counts vam-book-done-counts",
-      text: state.again
-        ? t("ui.book_bar_fix_again_0_1_2", state.again.done, state.again.total, state.ai.open)
-        : state.ai.open > 0
-          ? t("ui.book_bar_unfinished_0", state.ai.open)
-          : state.ai.open === 0 && state.ai.advisory > 0
+    // With problems left the title says how many, and the list under it which: nothing more is counted here.
+    if (state.again || state.ai.open === 0)
+      top.createSpan({
+        cls: "vam-book-bar-counts vam-book-done-counts",
+        text: state.again
+          ? t("ui.book_bar_fix_again_0_1_2", state.again.done, state.again.total, state.ai.open)
+          : state.ai.advisory > 0
             ? t(
                 "ui.book_bar_done_hints_0_1",
                 counted(state.structure?.chapters ?? total, "ui.book_bar_chapters_one", "ui.book_bar_chapters_0"),
@@ -726,7 +723,7 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
                 counted(state.ai.fixed, "ui.book_bar_places_one", "ui.book_bar_places_0"),
                 state.ai.open
               )
-    });
+      });
     if (state.readMinutes && !state.again)
       top.createSpan({
         cls: "vam-book-bar-counts vam-book-done-minutes",
@@ -821,7 +818,8 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
   }
   if (actions.fixAgain?.asking && !actions.abandon?.asking && state.fixAgain && !state.again)
     renderFixAgainCard(bar, state.fixAgain, actions.fixAgain);
-  if (state.mode === "done" && state.mustItems?.length) renderMustList(bar, state.mustItems, actions.openChapter);
+  if (state.mode === "done" && state.mustItems?.length)
+    renderMustList(bar, state.mustItems, actions.openChapter, state.noClosingPage ? undefined : actions.openIssues);
   if (state.mode === "gate1" && state.planReview)
     bar.createDiv("vam-book-plan-hint").createEl("b", { text: t("ui.book_bar_plan_hint") });
   if (state.mode === "gate1" && state.planReview && state.length) renderLengthBlock(bar, state.length, actions);
@@ -865,14 +863,18 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
       actions.pagesRun.stop
     );
   }
-  renderStages(bar, state);
-  renderSay(bar, state, actions);
+  // A finished run with something left (or being fixed) shows no stage row: "4/4" would read as nothing left.
+  const settled = state.mode !== "done" || (!state.again && state.model.say.code === "done");
+  if (settled) {
+    renderStages(bar, state);
+    renderSay(bar, state, actions);
+  }
   if (state.gateWaiting)
     bar.createDiv("vam-book-now vam-book-gate-waiting").createSpan({
       cls: "vam-book-now-text",
       text: t("ui.book_gate_waiting")
     });
-  renderTrack(bar, state.model);
+  if (state.mode !== "done") renderTrack(bar, state.model);
   return bar;
 }
 
@@ -950,10 +952,11 @@ export function bookSayText(model: BookProgressModel): { main: string; sub: stri
       return { main: t("ui.book_say_stopped"), sub: t("ui.book_say_stopped_sub") };
   }
 }
-/** The chat's answer to "how far is the book": the explanation line and the percentage, read from the same model as the bar. */
+/** The chat's answer to "how far is the book": the explanation line and, until the run ends, the percentage, read from the same model as the bar. */
 export function bookProgressAnswerText(model: BookProgressModel): string {
   const words = bookSayText(model);
-  return [words.main, words.sub, bookFootText(model)].join("\n");
+  const ended = model.say.code === "done" || model.say.code === "done_review" || model.say.code === "unfinished";
+  return [words.main, words.sub, ...(ended ? [] : [bookFootText(model)])].join("\n");
 }
 /** The explanation line under the stage row (a stopped, budget or changed bar keeps its own sentence instead). */
 function renderSay(bar: HTMLElement, state: BookBarState, actions: BookBarActions): void {
@@ -975,32 +978,6 @@ function renderSay(bar: HTMLElement, state: BookBarState, actions: BookBarAction
   if (state.mode === "writing")
     say.createSpan({ cls: "vam-book-ai-counts", text: t("ui.book_bar_ai_0_1", state.ai.fixing, state.ai.open) });
   say.createDiv({ cls: "vam-book-say-sub", text: words.sub });
-}
-
-/** "45% done": only lit lights count; the denominator is cards x 3 + the 3 whole-book jobs (the light count is not shown, owner 2026-12-09). */
-export function bookFootText(model: BookProgressModel): string {
-  const pct = model.denominator ? Math.round((model.lit / model.denominator) * 100) : 0;
-  return t("ui.book_foot_0", pct);
-}
-/** The track in three colours (plan, writing, proofread lit lights) and its foot: percentage, and the time left once known. */
-function renderTrack(bar: HTMLElement, model: BookProgressModel): void {
-  const track = bar.createDiv("vam-book-track");
-  const foot = bookFootText(model);
-  track.setAttr("role", "progressbar");
-  track.setAttr("aria-label", t("ui.book_bar_label"));
-  track.setAttr("aria-valuemin", "0");
-  track.setAttr("aria-valuemax", String(model.denominator));
-  track.setAttr("aria-valuenow", String(model.lit));
-  track.setAttr("aria-valuetext", foot);
-  for (const key of ["plan", "write", "proof"] as const) {
-    const count = model.segments[key];
-    if (!count || !model.denominator) continue;
-    track.createSpan({ cls: `vam-book-seg is-${key}` }).style.width = `${(count / model.denominator) * 100}%`;
-  }
-  const row = bar.createDiv("vam-book-foot");
-  row.createSpan({ cls: "vam-book-foot-pct", text: foot });
-  // "About N minutes left" only when the runner has a real speed (ETA_MIN_CARDS finished cards); no number is made up.
-  if (model.etaSeconds !== undefined) row.createSpan({ cls: "vam-book-bar-eta", text: bookEtaText(model.etaSeconds) });
 }
 
 const STRUCTURE_KIND_KEY: Record<BookStructureItem["kind"], TranslationKey> = {

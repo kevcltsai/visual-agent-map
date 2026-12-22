@@ -536,3 +536,40 @@ test('a repaint that could not wait ends the hold: later redraws are not blocked
   h.view.render();
   assert.equal(h.view.paintCount, before + 1);
 });
+
+// Owner 2026-12-22: 3/3 or 100% must mean it is really finished.
+test('the header count is full only when nothing is left: open questions replace it, a failed card is named, a rerun is not done', async () => {
+  const h = await harness();
+  const { root, leaf } = h.ids;
+  const set = (id, fields) => h.view.notes.set(id, { ...h.view.notes.get(id), ...fields });
+  const revealed = [], entries = [];
+  h.view.revealPath = async path => { revealed.push(path); return true; };
+  h.view.uiParts.newMenu = () => { const menu = { addItem(build) { const it = {}; const chain = { setTitle(text) { it.text = text; return chain; }, onClick(fn) { it.click = fn; return chain; } }; build(chain); entries.push(it); return menu; }, showAtPosition() {} }; return menu; };
+  const text = cls => h.contentEl.querySelectorAll(cls).map(el => el.textContent);
+  const header = () => { h.view.render(); return [text('.vam-research-progress-label'), text('.vam-research-progress-open')]; };
+  const press = () => h.contentEl.querySelectorAll('.vam-research-progress-open')[0].fire('click');
+  const pathOf = id => h.view.map.nodes.find(node => node.id === id).path;
+  const asks = n => '### Open questions\n\n' + Array.from({ length: n }, (_, i) => `- Question ${i}?\n`).join('');
+
+  set(root, { status: 'completed', detail: asks(2) });
+  assert.deepEqual(header(), [['Researched 1 / 2'], ['2 open questions']], 'a part-researched map keeps its count');
+  press(); assert.deepEqual(revealed.splice(0), [pathOf(root)], 'one card: straight to it');
+
+  set(leaf, { status: 'completed', detail: asks(1) });
+  assert.deepEqual(header(), [[], ['3 open questions']], 'all researched with questions left: no full count');
+  assert.equal(h.contentEl.querySelectorAll('.vam-research-progress-track').length, 0, 'and no full bar');
+  press(); assert.deepEqual(entries.map(it => it.text), ['Root: 2 open', 'Leaf: 1 open'], 'several cards: every one can be reached');
+  entries[1].click(); assert.deepEqual(revealed.splice(0), [pathOf(leaf)]);
+
+  const busy = h.view.plugin.topicRuns.isBusy;
+  h.view.plugin.topicRuns.isBusy = path => path === pathOf(leaf);
+  assert.deepEqual(header()[0], ['Researched 1 / 2'], 'a card that runs again is not done yet');
+  h.view.plugin.topicRuns.isBusy = busy;
+
+  set(leaf, { status: 'error', detail: '' }); entries.length = 0;
+  assert.deepEqual(header(), [['Researched 1 / 2'], ['1 failed']]);
+  press(); assert.deepEqual(entries.map(it => it.text), ['Failed: Leaf', 'Root: 2 open'], 'the questions stay reachable behind the failure');
+
+  set(root, { detail: '### Open questions\n\n- [x] Settled\n' }); set(leaf, { status: 'completed' });
+  assert.deepEqual(header(), [['Researched 2 / 2'], []], 'nothing left: full');
+});

@@ -94,11 +94,12 @@ export function aiNumbers(
   return { fixing, open: must.length + Math.max(0, needsReview - named), advisory, fixed, must };
 }
 
-/** The must-fix list of a book that is not finished: one row per problem (chapter, what is wrong), and the chapter to open. */
+/** The must-fix list of a book that is not finished: one row per problem (chapter, what is wrong), and where to open it. */
 export function renderMustList(
   bar: HTMLElement,
   items: readonly BookMustView[],
-  openChapter?: (nodeId: string) => void
+  openChapter?: (nodeId: string) => void,
+  openIssues?: () => void
 ): void {
   const list = bar.createDiv("vam-book-unfinished");
   list.setAttr("role", "list");
@@ -109,14 +110,16 @@ export function renderMustList(
     if (item.chapter) row.createEl("b", { cls: "vam-book-unfinished-chapter", text: item.chapter });
     row.createSpan({ cls: "vam-book-unfinished-text", text: item.text });
     const { nodeId } = item;
-    if (nodeId && openChapter) {
+    // A problem of the whole book has no chapter to open: the closing page explains it.
+    const open = nodeId ? openChapter && (() => openChapter(nodeId)) : openIssues;
+    if (open) {
       const button = row.createEl("button", {
         cls: "vam-book-unfinished-open",
-        text: t("ui.book_unfinished_open_chapter")
+        text: t(nodeId ? "ui.book_unfinished_open_chapter" : "ui.book_unfinished_open_issue")
       });
       button.addEventListener("click", event => {
         event.stopPropagation();
-        openChapter(nodeId);
+        open();
       });
     }
   }

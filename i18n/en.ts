@@ -1009,9 +1009,11 @@ export const en = {
   "ui.topic_card_label_0_1": "{0}, {1}",
   "ui.researching_0": "Researching {0}",
   "ui.research_progress_0_of_1": "Researched {0} / {1}",
-  "ui.research_progress_open_0": "{0} open questions in them",
+  "ui.research_progress_open_0": "{0} open questions",
   "ui.research_progress_open_hint":
-    "Counts only the questions the researched cards' notes already list. A card with none listed is not necessarily settled.",
+    "Click to see which card. Tick or delete the point in its note and it no longer counts. A card that lists none is not necessarily settled.",
+  "ui.research_progress_failed_0": "{0} failed",
+  "ui.research_progress_failed_hint": "Click to see which card, then research it again.",
   "ui.preview_card_size": "Hover preview size",
   "ui.preview_card_size_desc": "Scale of the note preview shown when you hover a card on the map.",
   "ui.drag_empty_space_to_pan_scroll_to_zoom_click_a_node_to_open":
@@ -3697,7 +3699,6 @@ export const en = {
   "ui.book_bar_places_0": "{0} places",
   "ui.book_bar_done_0_1_2": "{0} · AI fixed {1} · {2} still open",
   "ui.book_phase_fix_again": "AI fixing",
-  "ui.book_phase_unfinished": "Not finished",
   "ui.book_bar_fix_again_0_1_2": "AI fixing {0} / {1} · still open {2}",
   "ui.book_bar_read": "Read this book",
   "ui.book_bar_share": "Share",
@@ -4029,7 +4030,7 @@ export const en = {
     "Open an orange card to see what the problem is; the other {0} are written and proofread.",
   "ui.book_say_stopped": "Stopped.",
   "ui.book_say_stopped_sub": "Press “Continue from where it stopped” on the book bar to pick up again.",
-  "ui.book_say_unfinished_0": "Not finished yet: {0} to review.",
+  "ui.book_say_unfinished_0": "{0} left for you to look at.",
   "ui.book_say_unfinished_sub":
     "Open the chapters listed in the book bar, or press “Fix another round”. Notices to look at before sharing do not count here.",
   "ui.book_foot_0": "{0}% of the steps done",
@@ -4048,8 +4049,9 @@ export const en = {
   "ui.book_bar_plan_go_all": "Direction is right, write them all",
   "ui.book_bar_trial_ok": "OK, write the rest",
   "ui.book_bar_back_plan": "Back to the plan",
-  "ui.book_bar_unfinished_0": "Not finished: {0} to review",
+  "ui.book_bar_unfinished_0": "{0} left for you to look at",
   "ui.book_unfinished_open_chapter": "Open this chapter",
+  "ui.book_unfinished_open_issue": "See the explanation",
   "ui.book_share_unfinished_0_1": "This book is not finished: {0} to review. Sharing is still allowed.\n{1}",
   "ui.book_tree_root_0": "{0}: book",
   "ui.book_tree_need_topic": "Select a card that has branches below it first.",
@@ -4162,10 +4164,12 @@ export const en = {
     "This research does not look at the picture: it reads only the picture's note and the anchor notes.",
   "ui.research_no_image_done":
     "Research done. It did not look at the picture: it used only the picture's note and the anchor notes.",
-  "ui.research_step_0_1": "Step {0} of {1}",
+  "ui.research_step_0_1": "{0} of {1} done",
   "ui.research_step_with_stage_0_1": "{0}, {1}",
   "ui.research_cross_left":
     "The cards may still disagree with each other. Open the arrow beside “Research all” and choose “Proofread all”.",
+  "ui.research_left_failed_0": "Failed: {0}",
+  "ui.research_left_open_0_1": "{0}: {1} open",
   "ui.plan_then_search": "Plan, then look up",
   "ui.sentence_end": ".",
   "ui.other_language_0_1":

@@ -3350,7 +3350,7 @@ export const zhTW: Record<TranslationKey, string> = {
     "整本書（正文、序章、摘要、圖說）都用這個語言寫。預設依這張心智圖與標題判斷，要換別的語言可以在這裡改。",
   "ui.book_start_more": "更多設定（已預先選好，不用動也能開始）",
   "ui.book_start_models": "每個步驟用的模型",
-  "ui.book_start_models_same": "校對和寫作用不同的模型，比較抓得到錯。",
+  "ui.book_start_models_same": "校對和寫作用了同一個模型，換一個比較抓得到錯。",
   "ui.book_start_value_language_0": "書的語言：{0}",
   "ui.book_start_value_reading_0": "想讀：{0}",
   "ui.book_phase_plan_review": "全書企劃好了，看方向對不對",

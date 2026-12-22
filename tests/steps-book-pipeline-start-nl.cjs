@@ -93,9 +93,12 @@ test('start nl: "More settings" shows the model each step uses; a change on the 
   type(modal, '語氣', '手打語氣');
   const before = estimateText(modal), same = byCls(modal, 'vam-book-start-models-same')[0];
   assert.equal(same.text, '');
+  const scrolls = [];
+  same.scrollIntoView = options => scrolls.push(options.block);
   for (const step of ['write', 'proof']) { list(step).value = 'e-opus'; list(step).fire('change'); }
   assert.notEqual(estimateText(modal), before, 'a slower model takes longer');
-  assert.equal(same.text, '校對和寫作用不同的模型，比較抓得到錯。');
+  assert.equal(same.text, '校對和寫作用了同一個模型，換一個比較抓得到錯。');
+  assert.deepEqual(scrolls, ['nearest'], 'the line is brought into sight when it appears, not before');
   assert.equal(field(modal, '語氣').value, '手打語氣');
   assert.equal(models.write, 'b', 'the caller\'s models are not touched: Cancel changes nothing');
   startBtn(modal).click();

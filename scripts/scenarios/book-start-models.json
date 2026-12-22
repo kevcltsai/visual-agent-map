@@ -70,6 +70,10 @@
       "equals": "第一次學睡眠的人"
     },
     {
+      "assert": "wide: the whole line is above the action bar",
+      "eval": "(()=>{const l=document.querySelector('.vam-book-start-models-same').getBoundingClientRect(),b=document.querySelector('.vam-book-start-actions').getBoundingClientRect();return l.height>0&&l.bottom<=b.top})()"
+    },
+    {
       "screenshot": "models-changed"
     },
     {
@@ -86,6 +90,10 @@
     },
     {
       "screenshot": "models-narrow"
+    },
+    {
+      "assert": "narrow: the whole line is above the action bar",
+      "eval": "(()=>{const l=document.querySelector('.vam-book-start-models-same').getBoundingClientRect(),b=document.querySelector('.vam-book-start-actions').getBoundingClientRect();return l.height>0&&l.bottom<=b.top})()"
     },
     {
       "assert": "narrow: the lists stay inside the window",

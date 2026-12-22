@@ -3594,7 +3594,7 @@ export const en = {
     "The whole book is written in this language: chapters, preface, summaries and captions. Pre-filled from your mind map and its titles; change it if you want another.",
   "ui.book_start_more": "More settings (ready-made choices are already set)",
   "ui.book_start_models": "Model for each step",
-  "ui.book_start_models_same": "Proofreading finds more mistakes with a different model from writing.",
+  "ui.book_start_models_same": "Proofreading uses the same model as writing. A different one finds more mistakes.",
   "ui.book_start_value_language_0": "Language: {0}",
   "ui.book_start_value_reading_0": "Reading time: {0}",
   "ui.book_phase_plan_review": "Whole-book plan ready, check the direction",

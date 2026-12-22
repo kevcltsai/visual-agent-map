@@ -904,6 +904,8 @@ export class BookStartModal extends Modal {
         this.models[step] = select.value;
         refreshSame();
         this.refreshEstimate();
+        // The line is the last thing in the scrolling part: it would come up under the fixed action bar.
+        if (same?.textContent) same.scrollIntoView?.({ block: "nearest" });
       });
     }
     same = group.createEl("small", { cls: "vam-book-start-models-same", attr: { role: "status" } });

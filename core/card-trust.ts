@@ -58,7 +58,7 @@ export function trustLevel(note: TrustNote | undefined): TrustLevel | undefined 
   if (!note) return undefined;
   if (note.status !== "completed" || note.researchOutline) return 1; // also a card the user wrote: no web check was ever done
   const basis = webBasisNow(note);
-  if (basis === undefined ? editedSinceAi(note) : basis === "edited") return 1;
+  if (basis === undefined ? editedSinceAi(note) : basis === "edited" || summaryOwner(note) === "user") return 1;
   if (shownUnsourced(note) !== undefined) return 1; // a mark that still shows: claims on the card with no source behind them
   const researched = note.researchMode === "research";
   if (researched && !note.researchOverview && shownChecked(note)) return 3;
@@ -66,10 +66,15 @@ export function trustLevel(note: TrustNote | undefined): TrustLevel | undefined 
   return researched && lookedUp(note) ? 2 : 1;
 }
 
-/** Whether the text of a card is backed by the web, also when its latest run failed or is still on: the text is the one from before. */
-const textLookedUp = (card: Note): boolean =>
-  (trustLevel(card.status === "error" || card.status === "running" ? { ...card, status: "completed" } : card) ?? 1) >=
-  2;
+/**
+ * Whether the text of a card is backed by the web, also when its latest run failed or is still on: the text is the one from before.
+ * It then takes a record of an earlier run: a web address alone may be one the user pasted into a card never researched.
+ */
+function textLookedUp(card: Note): boolean {
+  if (card.status !== "error" && card.status !== "running") return (trustLevel(card) ?? 1) >= 2;
+  const ran = !!card.webBasis || !!card.researchRetrievedAt || matchesAiHash(card);
+  return ran && (trustLevel({ ...card, status: "completed" }) ?? 1) >= 2;
+}
 
 /**
  * The `web-basis` of a text put together from cards: "cards" only when every one of them was looked up (one with nothing to give does

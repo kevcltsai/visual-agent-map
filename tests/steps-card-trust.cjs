@@ -10,7 +10,7 @@ const { patchChecked, readChecked, shownChecked, CHECKED_KEY } = load('core/rese
 const { detailAiHash, summaryTextHash } = load('core/detail-ai-hash.ts', { obsidian });
 const { unsourcedHash } = load('core/research-unsourced.ts', { obsidian });
 
-const { patchWebBasis, readWebBasis } = load('core/web-basis.ts', { obsidian });
+const { keptWebBasis, patchWebBasis, readWebBasis } = load('core/web-basis.ts', { obsidian });
 
 const prose = { title: '租金', summary: '台北市區店面租金每坪 3,000 元。', detail: '## 租金\n台北市區店面租金每坪 3,000 元[^1]。' };
 const researched = (extra = {}) => ({
@@ -72,6 +72,8 @@ test('what a text is made from is judged by the texts, not by how the last run e
   assert.equal(webBasisOf([empty]), 'mixed');
   assert.equal(webBasisOf([researched({ status: 'error' })]), 'cards', 'the text of the research before the failed one');
   assert.equal(webBasisOf([{ ...idea, status: 'error' }]), 'mixed');
+  for (const status of ['error', 'running'])
+    assert.equal(webBasisOf([{ ...idea, status, detailAiHash: undefined, detail: '看 https://example.com/rent' }]), 'mixed', `a link the user pasted, first research ${status}`);
   const old = researched({ researchRetrievedAt: undefined });
   const from = extra => basisLookedUp({ cards: [researched()], fresh: true, ...extra });
   assert.equal(from({ own: { ...idea, detail: '' } }), true);
@@ -84,6 +86,29 @@ test('what a text is made from is judged by the texts, not by how the last run e
   assert.equal(from({ cards: [], staged: { lookedUp: true } }), true, 'written from the look-ups of the cards below');
   assert.equal(from({ staged: { lookedUp: false } }), false);
   assert.equal(from({ cards: [idea], staged: { lookedUp: true } }), false);
+});
+
+test('a record does not cover a summary the user typed, and is not broken by what the program or Obsidian rewrites', () => {
+  assert.equal(trustLevel(based('cards', { summaryTextHash: 'manual' })), 1);
+  const detail = '內文，見 [[Kid2]] 和 [另一張](Kid3.md)。';
+  const note = based('cards', { detail, detailAiHash: undefined });
+  const now = text => trustLevel({ ...note, detail: text });
+  assert.equal(now('內文，見 [[Maps/Unassigned/Kid2]] 和 [另一張](Unassigned/Kid3.md)。'), 2, 'a linked card moved');
+  assert.equal(now(`${detail}\n\n> [!vam-book]- Work record\n> <!-- book-body:v1 {"fp":"a"} -->`), 2, 'the record of the picture-book');
+  assert.equal(now(`${detail}\n\n> 我加的一句`), 1);
+  assert.equal(now(detail.replace('內文', '改過')), 1);
+  assert.equal(now(`${detail} [[Kid4]]`), 1, 'a link the user added');
+});
+
+test('an AI summary, and a picture-book fix with no look-up, keep a record that still holds', () => {
+  const note = based('cards', { summaryTextHash: undefined, summaryAiHash: undefined }), next = { ...note, summary: 'AI 的新摘要' };
+  const write = (patch, before, after) => { const fm = { 'web-basis': before.webBasis }; patchWebBasis(fm, patch, () => before, () => after); return trustLevel({ ...after, ...readWebBasis(fm) }); };
+  assert.equal(write({ summary: next.summary, aiDetail: 'result' }, note, next), 2);
+  assert.equal(write({ summary: next.summary, aiDetail: 'result' }, { ...note, detail: '改過' }, { ...next, detail: '改過' }), 1);
+  assert.equal(write({ summary: next.summary }, note, next), 1, 'the user typed it');
+  assert.deepEqual(keptWebBasis(note), { webBasis: 'cards' });
+  assert.deepEqual(keptWebBasis({ ...note, detail: '改過' }), {});
+  assert.deepEqual(keptWebBasis(researched()), {});
 });
 
 test('a program step (a chart, a proofread fix) carries the record to the new text, but not over an edit; an undo puts the stored one back', () => {

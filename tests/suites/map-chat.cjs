@@ -6822,6 +6822,16 @@ integrationTest('chat 05 / M2: when the AI work a reply started writes to a card
   assert.equal(JSON.stringify([(await h.saved()).map(n => n.id).sort(), [...h.contents.entries()].sort()]), state, 'nothing was changed');
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply', 'the step stays where it was');
 });
+integrationTest('chat 05 / M2: a reply that only started research has no write to take back, so nothing is said about Undo; one that also wrote says it', async () => {
+  const { t } = load('i18n.ts'); const note = t('ui.map_chat_not_undoable');
+  for (const [actions, said] of [[[researchAct({ nodeIds: ['b'] })], false], [[{ kind: 'add_child', parentId: 'b', title: 'Dreams', summary: 'What we dream', ref: 'x' }, researchAct({ nodeIds: ['new:x'] })], true]]) {
+    const h = await harness(); await h.view.mapWrite.hydrate(); h.view.multiResearch.startMultiResearch = async () => {};
+    const own = actions.map(a => ({ ...a, ...(a.nodeIds ? { nodeIds: a.nodeIds.map(id => id === 'b' ? h.ids.b : id) } : {}), ...(a.parentId ? { parentId: h.ids.b } : {}) }));
+    const lines = await withTimeout(h.view.chatReplyLoop.applyMapChatActions({ actions: own, rejected: [] }, { mdHashes: {}, topicHashes: topicBaseline(h) }));
+    assert.ok(lines.some(line => line.status === 'done'));
+    assert.equal(lines.some(line => line.text === note), said);
+  }
+});
 integrationTest('chat 05 / M2: the texts say the AI work is not undone and that writing to these cards ends this reply\'s undo (en, zh-TW, zh-CN)', () => {
   for (const [language, pattern] of [['en', /no longer be undone/], ['zh-TW', /無法再復原/], ['zh-CN', /无法再撤销/]]) {
     const texts = require(`../../i18n/${language}.ts`);

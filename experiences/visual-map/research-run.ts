@@ -113,7 +113,7 @@ export interface CardResearch {
 /** One start on the run module with a request that is already built (see {@link ResearchRun.runAgent}). */
 export interface AgentRun extends Pick<
   ResearchStart,
-  "done" | "failed" | "runOnce" | "steer" | "pipeline" | "staged" | "sendAgain"
+  "done" | "failed" | "runOnce" | "steer" | "pipeline" | "staged" | "sendAgain" | "superseded"
 > {
   request?: Partial<TaskContext> & { runStyle?: RunStyle };
   accepted?: () => void;
@@ -475,6 +475,7 @@ export class ResearchRun {
         accepted?.();
       },
       runOnce: choices.runOnce,
+      superseded: choices.superseded,
       pipeline: book?.pipeline,
       staged: research.staged,
       watch: research.watch,
@@ -532,6 +533,7 @@ export class ResearchRun {
       ...(pipeline ? { pipeline } : {}),
       ...(staged ? { staged } : {}),
       ...(sendAgain ? { sendAgain } : {}),
+      ...(run.superseded ? { superseded: run.superseded } : {}),
       ...(onTextFinal ? { textFinal: onTextFinal } : {}),
       origin: this.host.owner(),
       map: this.session.map ?? undefined,

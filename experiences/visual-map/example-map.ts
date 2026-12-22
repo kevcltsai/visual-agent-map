@@ -139,7 +139,11 @@ export class ExampleMap {
     });
     // A low window cannot give that height: the words are measured once more for the smaller scale.
     const scale = fitScale(this.natural, this.size(), FIT_EDGE);
-    if (scale < widest) this.place(scale);
+    if (scale >= widest) return;
+    this.place(scale);
+    // Larger words make taller cards, so the map may end up smaller than measured: too small for summaries, it shows titles only.
+    const last = fitScale(this.natural, this.size(), FIT_EDGE);
+    if (scale >= SUMMARY_SCALE && last < SUMMARY_SCALE) this.place(last);
   }
   private place(scale: number): void {
     this.stage.setCssProps({ "--vam-zoom": String(Math.round(scale * 1000) / 1000) });

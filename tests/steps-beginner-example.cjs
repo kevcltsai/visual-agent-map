@@ -108,6 +108,16 @@ test('reader map: every card has its own place in the column of its level, one l
   for (const p of place) { assert.ok(p.x * scale + x >= 0 && (p.x + 280) * scale + x <= 800); assert.ok(p.y * scale + y >= 0 && (p.y + 180) * scale + y <= 480); }
 });
 
+test('reader map: a window so low that the summaries would be too small to read shows titles only', () => {
+  const r = openReader(); const { stage, viewport, cards, whole } = parts(r);
+  Object.assign(viewport, { clientWidth: 1048, clientHeight: 380 });
+  // As in the browser: the smaller the map, the larger its words are drawn, so the taller its cards; titles alone need less.
+  for (const card of cards) Object.defineProperty(card, 'offsetHeight', { get: () => (stage.hasClass('is-compact') ? 80 : 50 + 40 / Number(stage.style['--vam-zoom'])) });
+  whole.click();
+  const scale = Number(/scale\((.+)\)/.exec(stage.style.transform)[1]);
+  assert.ok(stage.hasClass('is-compact') || scale >= 0.5, `summaries shown at ${scale}`);
+});
+
 test('reader map: a press on a card shows its note and marks it; a drag that starts on a card moves the map and opens nothing', () => {
   const r = openReader(); const { stage, viewport, cards, note } = parts(r); const before = stage.style.transform;
   viewport.getBoundingClientRect = () => ({ left: 0, top: 0 }); const captured = []; viewport.setPointerCapture = id => captured.push(id);

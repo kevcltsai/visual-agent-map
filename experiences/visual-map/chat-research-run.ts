@@ -476,7 +476,13 @@ export class ChatResearchRun {
       const detail = withoutLogSections(note.detail ?? "");
       const before = prior?.open ?? [];
       // Not proofread, or no source could be read: the new text proves nothing about the sentences that were open.
-      const unproofed = !proof || !!proof.skipped || proof.noSources;
+      // A correction that could not be written (`fix`) is still a proofread. A card written from the ones below it was checked as they were.
+      const under = (child: string | null | undefined): boolean =>
+        !!child && (child === id || under(cards.get(child)?.parentId));
+      const proofed = proof
+        ? [proof]
+        : topics.flatMap(topic => (topic.proof && topic.id !== id && under(topic.id) ? [topic.proof] : []));
+      const unproofed = !proofed.length || proofed.some(item => item.skipped?.phase === "proof" || item.noSources);
       const unchecked = !!prior && unproofed;
       const standing = unchecked
         ? before.filter(
@@ -503,11 +509,11 @@ export class ChatResearchRun {
         ? "offline"
         : looked
           ? unchecked && !unsourced.length
-            ? looked.unproved
+            ? "unchecked"
             : undefined
           : quick
             ? "quick"
-            : proof && unproofed
+            : proofed.length && unproofed
               ? "unchecked"
               : unchecked
                 ? prior.unproved

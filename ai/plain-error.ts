@@ -23,8 +23,18 @@ function isTechnicalErrorText(raw: string): boolean {
   return !raw || raw.length > 400 || TECHNICAL.test(raw) || CODE_LIKE.test(raw);
 }
 
-/** Why the AI service did not answer, as a short phrase; empty when the cause is not the service or the connection. */
+/**
+ * Why the AI service did not answer, as a short phrase; empty when the cause is not the service or the connection. Takes the raw
+ * text or a sentence {@link plainFailure} already made of it, which is what a finished batch hands on.
+ */
 export function providerReason(raw: string): string {
+  const told = [
+    t("error.plain_reason_quota"),
+    t("error.plain_reason_auth"),
+    t("error.plain_reason_model"),
+    t("error.plain_reason_network")
+  ].find(reason => raw.includes(reason));
+  if (told) return told;
   const kind = classifyProviderError(raw);
   if (kind === "quota") return t("error.plain_reason_quota");
   if (kind === "auth") return t("error.plain_reason_auth");

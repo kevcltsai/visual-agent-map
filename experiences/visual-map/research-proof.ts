@@ -36,6 +36,7 @@ import {
   type QuoteMissing
 } from "../../core/source-quotes";
 import { markNumberGaps, NUMBER_CHECK_ENABLED } from "../../core/source-number-check";
+import { dropUncovered } from "../../core/number-coverage";
 import { CLAIM_CHECK_ENABLED, checkClaims, removable, removeClaims } from "../../core/claim-check";
 import { allowedUrl } from "../../core/argument-map/source-proof";
 import { sourceQuotesWanted } from "../../core/steps/task/prompt-policy";
@@ -377,10 +378,11 @@ export class ResearchProof {
       // once more on a fresh fetch, and one that still does not match is taken out of the note (summary and detail).
       let summaryOut = applied?.summary ?? saved.summary;
       let claimsRemoved = 0;
-      if (everyPage && CLAIM_CHECK_ENABLED && result.claims?.length && !summaryLeftByProof(saved)) {
+      if (everyPage && CLAIM_CHECK_ENABLED && !summaryLeftByProof(saved)) {
+        const claims = result.claims ?? [];
         const reread = new Map<string, string>();
         const claimPage = (url: string): string | undefined => reread.get(webUrlKey(url)) ?? pageOf(url);
-        let verdicts = checkClaims(result.claims, claimPage);
+        let verdicts = checkClaims(claims, claimPage);
         const retry = [
           ...new Set(verdicts.filter(item => !item.ok && item.claim.url).map(item => item.claim.url))
         ].filter(
@@ -400,7 +402,7 @@ export class ResearchProof {
               }
             })
           );
-          verdicts = checkClaims(result.claims, claimPage);
+          verdicts = checkClaims(claims, claimPage);
         }
         const failed = verdicts.filter(removable).map(item => item.claim);
         const inDetail = removeClaims(detail, failed);
@@ -409,6 +411,13 @@ export class ResearchProof {
         if (inDetail.removed) detail = inDetail.text;
         // A summary cut to less than half is left as written (a summary box with a few words left reads worse than a number to check).
         if (inSummary.removed && inSummary.text.length * 2 >= summaryOut.length) summaryOut = inSummary.text;
+        // The numbers the writer did not tag: one that no tag, no page the program read and no sum of its own sentence holds goes too
+        // (the user's text stays: for top only the run's new text is looked at).
+        const bare = dropUncovered(detail, claims, claimPage, record ? { only: detailText } : {});
+        const bareSummary = dropUncovered(summaryOut, claims, claimPage);
+        if (bare.removed) detail = bare.text;
+        if (bareSummary.removed && bareSummary.text.length * 2 >= summaryOut.length) summaryOut = bareSummary.text;
+        claimsRemoved += bare.removed;
         outcome.claimsRemoved = claimsRemoved;
         outcome.claimsChecked = verdicts.length;
       }

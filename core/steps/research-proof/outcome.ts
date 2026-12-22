@@ -16,6 +16,8 @@ export interface ResearchProofOutcome {
   /** Full research: tagged statements the program checked against the pages, and how many it took out of the note. */
   claimsChecked?: number;
   claimsRemoved?: number;
+  /** Full research: sentences with a number that no tag, no page read and no sum of the sentence holds (counted; cut only when COVERAGE_REMOVES is on). */
+  uncovered?: number;
   /** No cited source was read completely: only contradictions and fluency could be checked. */
   noSources: boolean;
   /** Set when something did not happen: "proof" = never proofread; "fix" = problems were found but nothing was written. */

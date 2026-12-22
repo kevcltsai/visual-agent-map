@@ -4228,6 +4228,7 @@ export const en = {
   "ui.trust_next_numbers": "Next: if it matters, run it again; open the source before you rely on a number.",
   "ui.trust_next_nothing": "No need to run it again; Medium is normal here.",
   "ui.trust_again": "Pick cards and run again",
+  "ui.trust_again_elsewhere": "To run them again, go back to the map these cards are on and use its ⓘ.",
   "ui.trust_done_all_0": "Full research done: {0} now High.",
   "ui.trust_done_0_1": "Full research done: {0} now High, {1} not.",
   "ui.trust_done_why": "Why, and what next"

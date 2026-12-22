@@ -206,7 +206,8 @@ export class TrustShortfallModal extends Modal {
   constructor(
     app: App,
     private readonly cards: readonly TrustShortfall[],
-    private readonly again: (ids: string[]) => void
+    /** Undefined: another map is open now, so the window says where to go instead of offering a run it cannot start. */
+    private readonly again: ((ids: string[]) => void) | undefined
   ) {
     super(app);
   }
@@ -229,10 +230,12 @@ export class TrustShortfallModal extends Modal {
       .filter(card => card.gap !== "nothing" && (alone || card.gap !== "below"))
       .map(card => card.id);
     if (!ids.length) return;
+    const start = this.again;
+    if (!start) return void contentEl.createEl("p", { cls: "vam-trust-note", text: t("ui.trust_again_elsewhere") });
     const again = modalActions(this).createEl("button", { cls: "mod-cta", text: t("ui.trust_again") });
     again.addEventListener("click", () => {
       this.close();
-      this.again(ids);
+      start(ids);
     });
   }
   onClose(): void {
@@ -369,7 +372,7 @@ export class TrustResearch {
     button?.addEventListener("click", () => {
       notice.hide?.();
       if (this.host.session().path === path) this.openShortfall();
-      else new TrustShortfallModal(this.plugin.app, left, () => {}).open();
+      else new TrustShortfallModal(this.plugin.app, left, undefined).open();
     });
   }
 }

@@ -3945,6 +3945,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.trust_next_numbers": "下一步：重要的話再做一次；要用裡面的數字前，先點開來源確認。",
   "ui.trust_next_nothing": "不用再做，停在「中」是正常的。",
   "ui.trust_again": "挑卡片再做一次",
+  "ui.trust_again_elsewhere": "要再做一次：回到這些卡片所在的心智圖，從 ⓘ 進去挑。",
   "ui.trust_done_all_0": "完整研究做完：{0} 張到「高」。",
   "ui.trust_done_0_1": "完整研究做完：{0} 張到「高」，{1} 張沒有。",
   "ui.trust_done_why": "看原因和下一步"

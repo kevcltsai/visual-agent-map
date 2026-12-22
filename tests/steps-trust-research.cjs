@@ -205,3 +205,10 @@ test('run again leaves out a card with nothing to check, and one put together fr
   assert.deepEqual(again, ['a', 'c']);
   assert.equal(open([card('b', 'nothing')]).length, 0);
 });
+
+test('another map is open when the notice is pressed: no button that does nothing, but where to go', () => {
+  const modal = new M.TrustShortfallModal({}, [{ id: 'a', title: 'A', level: 2, gap: 'pages' }], undefined);
+  modal.open();
+  assert.equal(btns(modal.modalEl).length, 0);
+  assert.match(text(modal.contentEl), /go back to the map/);
+});

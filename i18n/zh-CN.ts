@@ -3943,6 +3943,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.trust_next_numbers": "下一步：重要的话再做一次；要用里面的数字前，先点开来源确认。",
   "ui.trust_next_nothing": "不用再做，停在“中”是正常的。",
   "ui.trust_again": "挑卡片再做一次",
+  "ui.trust_again_elsewhere": "要再做一次：回到这些卡片所在的心智图，从 ⓘ 进去挑。",
   "ui.trust_done_all_0": "完整研究做完：{0} 张到“高”。",
   "ui.trust_done_0_1": "完整研究做完：{0} 张到“高”，{1} 张没有。",
   "ui.trust_done_why": "看原因和下一步"

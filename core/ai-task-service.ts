@@ -56,7 +56,9 @@ import {
   lookupText,
   outlineText,
   researchLookupOutlineStep,
+  recheckFound,
   researchLookupStep,
+  type RecheckFound,
   type LookupReply,
   type ResearchLookupRequest
 } from "./steps/research-lookup/step";
@@ -148,6 +150,8 @@ export interface ResearchLookup {
   quotes?: { url: string; quote: string }[];
   /** `text` opens with the sections the look-up drafted from the card's question; the writing call follows them. */
   outlined?: true;
+  /** A second look only (`recheck`): the facts of opened pages, and what it could not check. */
+  recheck?: RecheckFound;
 }
 
 export interface AiTaskServiceOptions {
@@ -321,11 +325,13 @@ export class AiTaskService {
     const noteLanguage = request.contentLanguage ?? request.language;
     const outline = outlineText(reply, noteLanguage);
     const found = lookupText(reply, events, noteLanguage, false, request.searchOnly);
+    const recheck = request.recheck ? recheckFound(reply, events) : undefined;
     return {
       text: [outline, found].filter(Boolean).join("\n\n"),
       ...(outline ? { outlined: true as const } : {}),
       webEvents: [...events],
-      ...(quotes.length ? { quotes } : {})
+      ...(quotes.length ? { quotes } : {}),
+      ...(recheck ? { recheck } : {})
     };
   }
 

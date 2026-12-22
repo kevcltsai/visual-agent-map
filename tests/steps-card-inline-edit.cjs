@@ -878,6 +878,16 @@ test('a card\'s question is answered or skipped on the card, on every card that 
   const press = async button => { button.handlers.get('click')({ stopPropagation() {} }); await until(() => h.notices.length); await tick(); };
   const steps = h.view.history.past.length; h.notices.length = 0;
 
+  const plainTabs = h.view.treeProof.plain, refuses = plainTabs.refuses, asked = [];
+  plainTabs.refuses = ids => { asked.push([...ids]); return true; };
+  buttons('leaf')[0].handlers.get('click')({ stopPropagation() {} });
+  buttons('leaf')[1].handlers.get('click')({ stopPropagation() {} });
+  await until(() => asked.length === 2); await tick();
+  assert.equal(asked[1].length, 2, 'every card that asks the same is checked');
+  assert.deepEqual(modalNames(h), []);
+  assert.equal((await noteOf(h, 'leaf')).detail, before.detail, 'a tree that stands on a tab is left alone');
+  plainTabs.refuses = refuses;
+
   await press(buttons('leaf')[1]);
   for (const key of ['leaf', 'kid']) {
     const note = await noteOf(h, key);

@@ -407,6 +407,7 @@ export class CardTextEdit {
   }
   /** Asks for the user's answer to a card's question and writes it in the note. */
   askQuestion(node: MapNode, question: string): void {
+    if (this.host.treeProof().plain.refuses([node.id])) return;
     new CardQuestionModal(this.app, question, answer => this.settleQuestion(node, question, answer)).open();
   }
   /**
@@ -421,9 +422,11 @@ export class CardTextEdit {
       const same = this.map.nodes.filter(
         item => item.id !== node.id && questionForUser(item.id, this.notes.get(item.id)?.detail) === question
       );
+      const cards = [node, ...same];
+      if (this.host.treeProof().plain.refuses(cards.map(card => card.id))) return;
       const steps: Action[] = [];
       try {
-        for (const card of [node, ...same]) {
+        for (const card of cards) {
           const now = await this.mapWrite.readCard(card);
           const detail = settleQuestion(now.detail, question, answer);
           if (detail === now.detail) continue;

@@ -213,8 +213,12 @@ test("the program's own line under a source is no number of the note", () => {
 test('ordinary headings, a figure the note states and an assumption are not asked about; a labelled inference with a figure is, and a lead-in is never taken out', () => {
   const { statedFacts } = load('core/unread-recheck.ts');
   const listed = text => [...statedFacts(text).map(fact => fact.text)];
-  for (const name of ['1.1 租金', '三大重點', 'Top 10', '案例 1：小店', '開店的 5 個步驟', 'Three main reasons']) assert.deepEqual(listed(`### ${name}`), [], name);
-  for (const said of ['百分之五的咖啡來自秘魯', '全球 3/4 咖啡來自秘魯', 'Half of coffee is from Peru', 'Peru has three farms']) assert.deepEqual(listed(`### ${said}`), [said]);
+  for (const name of ['三大重點', '2024 年', '第二章 選豆', '3. 租金', 'Top 10', '案例 1：小店', 'Three main reasons']) assert.deepEqual(listed(`### ${name}`), [], name);
+  for (const said of ['百分之五的咖啡來自秘魯', '全球 3/4 咖啡來自秘魯', 'Half of coffee is from Peru', 'Peru has three farms', '40 countries grow coffee', '500 家店去年倒閉', '25 million bags exported by Peru', '4.5 億元虧損', '2024 年秘魯停止出口', '第3天秘魯出口停止', 'Peru banned 40 types of coffee', 'Peru lost 300 points', 'Peru is a top 3 producer', 'Phase 3 trial failed']) assert.deepEqual(listed(`### ${said}`), [said]);
+  assert.deepEqual(listed('### 1.1 租金\n\n### 1.2 人事\n\n### 開店的 2 個步驟\n\n- 甲\n- 乙\n'), []);
+  assert.deepEqual(listed('### 開店的 5 個步驟\n\n- 甲\n- 乙\n'), ['開店的 5 個步驟']);
+  assert.deepEqual(listed('### Peru has three farms\n\n1. a\n2. b\n3. c\n'), ['Peru has three farms']);
+  assert.deepEqual(listed('There are three farms (inference).\n\n市場大約翻倍（推論）。'), ['There are three farms (inference).', '市場大約翻倍（推論）。']);
   assert.deepEqual(listed('### 2024 年的產量\n\n秘魯在 2024 年出口 99 噸。'), ['秘魯在 2024 年出口 99 噸。']);
   assert.deepEqual(listed('市場2027年將達500億美元（推論）。\n\n租金可能是最大的一筆支出（推論）。\n\n每天賣 100 杯（假設）。'), ['市場2027年將達500億美元（推論）。']);
   const lead = '2024 年重點：';

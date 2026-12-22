@@ -59,14 +59,14 @@ function plain(text: string): string {
     .replace(/(?<![\d/.])([1-9])\s*\/\s*([2-9]|10)(?![\d/])/g, (all, a: string, b: string) =>
       Number(a) < Number(b) ? ` {${a}/${b}} ` : all
     )
-    .replace(/\bhalf\b/gi, " 50% ")
+    .replace(/\bhalf\b|\{1\/2\}/gi, " 50% ")
     .replace(
       new RegExp(`\\b(${TENS.join("|")})(?:[\\s-](one|two|three|four|five|six|seven|eight|nine))?\\b`, "gi"),
       (_all, tens: string, one?: string) =>
         String((TENS.indexOf(tens.toLowerCase()) + 2) * 10 + (one ? WORDS.indexOf(one.toLowerCase()) + 1 : 0))
     )
     .replace(
-      /(?:增加|增長|增长|上漲|上涨|成長|成长|漲|涨)了?\s*一倍|翻了?\s*(?:一\s*)?倍|\b(?:doubl(?:ed?|ing)|twice|twofold)\b/gi,
+      /(?:增加|增長|增长|上漲|上涨|成長|成长|漲|涨)了?\s*一倍|翻(?:了|一)?\s*倍|\b(?:doubl(?:ed?|ing)|twice|twofold)\b/gi,
       "漲 2倍 "
     )
     .replace(/\b(?:tripl(?:ed?|ing)|threefold)\b/gi, " 3倍 ")

@@ -5,7 +5,7 @@
  * every clause must show by itself, as a whole, that it is one. A sentence with both, or with words that only hint at it, is `mixed`:
  * it counts as unconfirmed, but is not to be deleted as if it were a plain fact.
  */
-import { linkSafeSentences, sourceNumbers } from "./number-coverage";
+import { linkSafeSentences } from "./number-coverage";
 
 export type SentenceKind = "own" | "mixed" | "fact";
 
@@ -93,11 +93,8 @@ export function sentenceKind(quote: string, text = ""): SentenceKind {
   return own.every(Boolean) ? "own" : own.some(Boolean) || HINTS.test(sentence) ? "mixed" : "fact";
 }
 
-/** A sentence labelled as an inference, not as an assumption, that states an amount, a percent, a rank or a multiple. */
-export const inferredFigure = (sentence: string): boolean =>
+/** A sentence labelled as an inference, not as an assumption. */
+export const inferred = (sentence: string): boolean =>
   /[（(]\s*(?:推論|推论|推測|推测|推斷|推断|inference|inferred)|^\s*(?:推論|推论|推測|推测|推斷|推断)/i.test(
     sentence
-  ) &&
-  !/假設|假设|假定|assum/i.test(sentence) &&
-  (sourceNumbers(sentence).length > 0 ||
-    /第\s*[\d一二三四五六七八九十]+|[\d二兩两三四五六七八九十]\s*倍|\d\s*[%％]|\b\d+(?:st|nd|rd|th)\b/i.test(sentence));
+  ) && !/假設|假设|假定|assum/i.test(sentence);

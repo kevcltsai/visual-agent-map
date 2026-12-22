@@ -27,7 +27,7 @@ import {
 } from "./number-coverage";
 import { ESTIMATED, pageHolds, pageSentence, siteOf } from "./source-quotes";
 import { carriesFigures, smallFigures } from "./sentence-proof";
-import { inferredFigure, sentenceKind } from "./own-view";
+import { inferred, sentenceKind } from "./own-view";
 import type { RecheckFound } from "./steps/research-lookup/step";
 import { holds, pageAmountsOf, type Written } from "./source-number-check";
 import { DEFINITION } from "./steps/research-proof/citations";
@@ -701,13 +701,22 @@ export function silentFacts(
     said.includes(tag) && (!every || tag.length >= said.length * 0.7);
   // A heading, a title or a lead-in repeats what the note says; one with a figure no sentence or table of the note has says it itself.
   let told: ReadonlySet<string> | undefined;
-  const alone = (text: string): boolean => {
+  const places = lines.map(line => DECIMAL.exec(line.replace(/^\s*#{1,6}/, ""))?.[1]).filter(Boolean);
+  const alone = (text: string, at: number): boolean => {
     told ??= new Set(
       lines.flatMap((line, at) =>
-        code[at] || quiet[at] || /[:：]\s*$/.test(line) || /^[\s>]*\[!/.test(line) ? [] : figuresIn(line)
+        code[at] || quiet[at] || /[:：]\s*$/.test(line) || /^[\s>]*\[!/.test(line)
+          ? []
+          : figuresIn(line.replace(/^[\s>]*\d+[.)]\s/, ""))
       )
     );
-    return figuresIn(text.replace(NUMBERING, "").replace(POINTS, "")).some(figure => !told!.has(figure));
+    const said = places.length > 1 ? text.replace(DECIMAL, "") : text;
+    const bare = said.replace(NUMBERING, "");
+    if (onlyCounts(bare)) return false;
+    const count = figuresIn(POINTS.exec(bare)?.[0].replace(/^top\s*/i, "") ?? "");
+    const follow = count.length ? countsAfter(lines, at) : undefined;
+    const rest = count.some(figure => follow?.has(Number(figure))) ? bare.replace(POINTS, "") : bare;
+    return figuresIn(rest).some(figure => !told!.has(figure));
   };
   const nothing = new Set([...nothingNewSentences()].map(squeeze));
   const out: string[] = [];
@@ -719,7 +728,7 @@ export function silentFacts(
   lines.forEach((line, at) => {
     // A heading with a figure states it, unless the figure only numbers the heading.
     const heading = every && !code[at] && !logged[at] ? /^\s*#{1,6}\s+(.*?)\s*#*\s*$/.exec(line)?.[1] : undefined;
-    if (heading && alone(heading) && !/[?？]$/.test(heading) && !known.includes(squeeze(asRead(heading)))) {
+    if (heading && alone(heading, at) && !/[?？]$/.test(heading) && !known.includes(squeeze(asRead(heading)))) {
       add({ text: asRead(heading), line, raw: heading });
     }
     if (code[at] || quiet[at]) return;
@@ -737,19 +746,31 @@ export function silentFacts(
     const callout = /^\s*\[!\w+\][+-]?\s*/.exec(line.replace(PREFIX, ""))?.[0];
     const body = line.replace(PREFIX, "").slice(callout?.length ?? 0);
     // A callout's own title is a word or two ("重點"); a longer one says something.
-    if ((callout !== undefined && !(every && (squeeze(body).length > 10 || alone(body)))) || body.includes("%%vam-"))
+    if (
+      (callout !== undefined && !(every && (squeeze(body).length > 10 || alone(body, at)))) ||
+      body.includes("%%vam-")
+    )
       return;
     for (const sentence of sentencesOf(body)) {
       const said = squeeze(sentence);
       // "開店前要準備：" leads in a list; a longer lead-in, or one with clauses, can hide a fact.
-      if (/[:：]\s*$/.test(sentence) && said.length <= 14 && !/[，,；;]/.test(sentence) && !(every && alone(sentence)))
+      if (
+        /[:：]\s*$/.test(sentence) &&
+        said.length <= 14 &&
+        !/[，,；;]/.test(sentence) &&
+        !(every && alone(sentence, at))
+      )
         continue;
       if (pointsOnly(sentence) || nothing.has(said)) continue;
       // Worked out by the writer from numbers the pages hold.
       if (worked.some(item => covers(said, item))) continue;
       // Asked one by one, a label in front covers its own sentence, not the next.
       // An inference with a figure is asked about too: a label is no source. A number written as an assumption is one.
-      if (sentenceKind(sentence, every ? sentence : body) === "own" && !(every && inferredFigure(sentence))) continue;
+      if (
+        sentenceKind(sentence, every ? sentence : body) === "own" &&
+        !(every && inferred(sentence) && figuresIn(sentence).length)
+      )
+        continue;
       const text = asRead(sentence.replace(TRAILING_CITATION, ""));
       // With an answer for every sentence, only its own counts: "X causes Y" is not confirmed by "nothing shows that X causes Y".
       const answered = every
@@ -763,11 +784,46 @@ export function silentFacts(
   return out;
 }
 
-/** The number a heading has as its place, or how many points follow ("一、", "1.1", "步驟 3", "第二章", "三大重點", "Top 10"), which says nothing. */
+/** The number a heading has as its place ("一、", "3.", "(2)", "步驟 3", "第二章", "案例 1："), which says nothing. "40 countries" has none. */
 const NUMBERING =
-  /^\s*(?:[（(]?\d+(?:\.\d+)*[)）.、．:：]?\s+|[（(]?[\d一二三四五六七八九十]+[)）.、．:：]\s*|(?:步驟|步骤|階段|阶段|方法|案例|情境|選項|选项|方案|表|圖|图|step|phase|part|case|option|table|figure)\s*[\d一二三四五六七八九十]+|第\s*[\d一二三四五六七八九十]+\s*(?:章|節|节|步|階段|阶段|部分|週|周|天))/i;
+  /^\s*(?:[（(][\d一二三四五六七八九十]+[)）]\s*|[\d一二三四五六七八九十]+(?:[)）、．:：]\s*|\.\s+)|(?:步驟|步骤|step)\s*[\d一二三四五六七八九十]+(?=\s|[:：.、-]|$)|(?:階段|阶段|方法|案例|情境|選項|选项|方案|表|圖|图|phase|part|case|option|table|figure)\s*[\d一二三四五六七八九十]+(?=\s*(?:[:：.、-]|$))|第\s*[\d一二三四五六七八九十]+\s*(?:章|節|节|步|部分)(?=\s|[:：、]|$)|第\s*[\d一二三四五六七八九十]+\s*(?:階段|阶段|週|周|天)(?=\s*(?:[:：、]|$)))/i;
+/** "1.1 租金": a place only where the note numbers another heading so; "4.5 億元虧損" is an amount. */
+const DECIMAL =
+  /^\s*(\d{1,2}(?:\.\d{1,2})+)\s+(?![%％萬万億亿兆千百十元倍]|(?:thousand|million|billion|trillion|percent)\b)/i;
+/** A heading that only counts what follows, whole ("三大重點", "Top 10", "Three main reasons"), or a year ("2024 年"). */
 const POINTS =
-  /[\d二兩两三四五六七八九十]+\s*(?:大|個|个|種|种|項|项|條|条|點|点)?\s*(?:關鍵|关键|主要|常見|常见|重要)?(?:重點|重点|步驟|步骤|原因|理由|方法|階段|阶段|原則|原则|技巧|建議|建议|面向|方面|類型|类型|風險|风险|特色|優點|优点|缺點|缺点|結論|结论)|\btop\s*\d+|\b(?:two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:[a-z]+\s+)?(?:steps?|ways?|reasons?|tips?|parts?|types?|stages?|factors?|points?|things?|rules?|questions?)\b/gi;
+  /([\d二兩两三四五六七八九十]+)\s*(?:大|個|个|種|种|項|项|條|条|點|点)?\s*(?:關鍵|关键|主要|常見|常见|重要)?(?:重點|重点|步驟|步骤|原因|理由|方法|階段|阶段|原則|原则|技巧|建議|建议|面向|方面|類型|类型|風險|风险|特色|優點|优点|缺點|缺点|結論|结论)|\btop\s*(\d+)|\b(two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:(?:main|key|common|simple|basic|important)\s+)?(?:steps?|ways?|reasons?|tips?|parts?|types?|stages?|factors?|points?|things?|rules?|questions?)\b/i;
+const onlyCounts = (text: string): boolean =>
+  /^\s*(?:19|20)\d\d\s*年?\s*$/.test(text) || (POINTS.test(text) && !/[\p{L}\d]/u.test(text.replace(POINTS, "")));
+/** How many points follow a line, however they are written: list items, table rows, headings one level down. */
+function countsAfter(lines: readonly string[], at: number): Set<number> {
+  const level = (line: string): number => /^\s*(#{1,6})\s/.exec(line)?.[1].length ?? 0;
+  const own = level(lines[at]);
+  const counts = new Set<number>();
+  let items = 0;
+  let indent = 0;
+  let rows = 0;
+  const heads = new Map<number, number>();
+  for (const line of lines.slice(at + 1)) {
+    const depth = level(line);
+    if (depth && (!own || depth <= own)) break;
+    if (depth) heads.set(depth, (heads.get(depth) ?? 0) + 1);
+    const item = /^[>\s]*?(\s*)(?:[-*+]|\d+[.)])\s+\S/.exec(line);
+    if (item && !items) indent = item[1].length;
+    if (item && item[1].length <= indent) items++;
+    if (TABLE.test(line) && !RULE.test(line)) rows++;
+    if (!item && line.trim() && !/^\s{2,}/.test(line)) {
+      if (items) counts.add(items);
+      items = 0;
+      // A lead-in counts the list right under it.
+      if (!own && !TABLE.test(line)) break;
+    }
+  }
+  if (items) counts.add(items);
+  if (rows > 1) counts.add(rows - 1);
+  if (heads.size) counts.add(heads.get(Math.min(...heads.keys()))!);
+  return counts;
+}
 /** The figures of a text, as strings to compare. */
 const figuresIn = (text: string): string[] => [
   ...smallFigures(text),
@@ -885,7 +941,7 @@ export function settleNote(input: {
   const byLabel = footnoteUrls(input.detail.split("\n"));
   const readPage = (claim: Statement): boolean =>
     // "開店有三個步驟：" leads what follows it.
-    /[:：]\s*$/.test(claim.text) ||
+    /[:：][\s*_]*$/.test(claim.text) ||
     webUrlsIn(input.detail).some(url => pageHolds(pageOf(url) ?? "", claim.text)) ||
     input.verdicts.some(item => item.ok && item.claim.basis === "estimate" && isIn(claim.text, item.claim)) ||
     input.detail.split("\n").some(line =>

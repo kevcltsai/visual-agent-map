@@ -1241,6 +1241,18 @@ integrationTest('multi research summary counts only successful topics as succeed
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
   assert.equal(h.notices.at(-1), 'Research finished, updated cards: 1. Research did not work out, cards: 1. Press “Retry failed cards” at the top of the map.');
 });
+integrationTest('multi research: a look-up again the chat asked for fails: the notice points back to the chat, and the map keeps no second retry button', async () => {
+  const h = await multiResearchHarness(['A']);
+  h.view.selection.replaceMulti(h.nodes.map(n => n.id));
+  const told = [];
+  await h.view.multiResearch.startMultiResearch({ ...h.request, superseded: ['Old.'] }, undefined, undefined, result => told.push(result));
+  await until(() => h.runs.length === 1);
+  h.finish.get('A')('boom');
+  await until(() => told.length === 1);
+  assert.equal(told[0].failed, 1);
+  assert.match(h.notices.at(-1), /The answer has not changed\. .*“Look it up again”/);
+  assert.equal(h.plugin.expansionBatches.has(h.key), false);
+});
 integrationTest('multi research summary of a run that went well is one short sentence: no zeros, no settings', async () => {
   const h = await multiResearchHarness(['A']);
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));

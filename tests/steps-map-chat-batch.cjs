@@ -483,6 +483,7 @@ test('answer: the sentences without a source stand under their finding; the user
 test('answer: a look-up again that leaves nothing open says in one line what came of it', async () => {
   const { lookOutcome } = batchCore;
   assert.deepEqual(plain(lookOutcome('1.2 (taxi 1.5)', '1.2 (taxi 1.6)')), { kind: 'changed', was: '1.5', now: '1.6' });
+  assert.deepEqual(plain(lookOutcome('單人約 1.2 萬元（計程車約 1.5 萬）', '單人約 1.2 萬元（計程車約 1.6 萬）')), { kind: 'changed', was: '1.5 萬', now: '1.6 萬' });
   assert.deepEqual(plain(lookOutcome('From 3 to 5', 'From 4 to 6')), { kind: 'changed' });
   assert.deepEqual(plain(lookOutcome('Same 1. ', 'Same 1.')), { kind: 'same' });
   const notes = { n1: { summary: 'About 1.5 by taxi.' } };
@@ -493,6 +494,14 @@ test('answer: a look-up again that leaves nothing open says in one line what cam
   notes.n1.summary = 'About 1.6 by taxi.';
   await settle(starts[1], [done(1)]);
   assert.deepEqual(plain(message.batch.answers), [{ id: 'n1', title: 'Topic 1', text: 'About 1.6 by taxi.', outcome: { kind: 'changed', was: '1.5', now: '1.6' } }]);
+  // The sentence left the note, yet the summary still gives its number (the log of the note does not count): it is still without a source.
+  notes.n1 = { summary: 'About 1.6 by taxi.', detail: '### Costs\nNothing on taxis.\n\n### Update log\n- It was 1.6 by taxi.' };
+  message.batch.answers[0].open = ['A taxi costs 1.6.'];
+  await instance.chatResearch.lookUpAgain(message, 'n1');
+  await settle(starts[2], [done(1)]);
+  assert.deepEqual(plain(message.batch.answers[0].open), ['A taxi costs 1.6.']);
+  assert.equal(message.batch.answers[0].again, true);
+  message.batch.answers = [{ id: 'n1', title: 'Topic 1', text: 'About 1.6 by taxi.', outcome: { kind: 'changed', was: '1.5', now: '1.6' } }];
   const shown = makePanel();
   shown.panel.refreshBatch(shown.panel.attachBatch({ ...batchOf(1, 1), answers: message.batch.answers }));
   assert.ok(dom.texts(shown.panel.logEl).join('|').includes(t('ui.map_chat_look_changed_0_1', '1.5', '1.6')));

@@ -1,3 +1,4 @@
+import { withoutLogSections } from "../../core/steps/task/merge-check";
 import { errorMessage } from "../../core/error-message";
 import { skipped, type ChatOutcome } from "./chat-action-writer";
 import { t } from "../../i18n";
@@ -12,6 +13,7 @@ import { type MapChatAction } from "../../core/steps/map-chat/step";
 import { type ChatResearchOutcome, type ChatRoundWork, type ChatWorkTopic } from "./map-chat-chain-run";
 import {
   answeringCards,
+  leftInFinding,
   lookOutcome,
   CHAT_ANSWER_CHARS,
   markChatBatchTopic,
@@ -369,11 +371,14 @@ export class ChatResearchRun {
       if (!speaking.has(id) || !ran.has(id)) continue;
       const note = await this.plugin.repo.readNote(cards.get(id)!.path, map);
       // A summary the user wrote stays on the card; what the research found is then in the preview.
-      const found = summaryOwner(note) === "user" ? note.preview : note.summary;
-      if (!found?.trim() || isPlaceholder(found)) continue;
-      const text = clip(found.trim(), CHAT_ANSWER_CHARS);
-      const unsourced = openInFinding(text, open.get(id) ?? []);
+      const summary = summaryOwner(note) === "user" ? note.preview : note.summary;
+      if (!summary?.trim() || isPlaceholder(summary)) continue;
+      const text = clip(summary.trim(), CHAT_ANSWER_CHARS);
       const looked = batch.answers?.find(answer => answer.id === id && answer.looking);
+      const found = openInFinding(text, open.get(id) ?? []);
+      const unsourced = found.length
+        ? found
+        : leftInFinding(text, looked?.open ?? [], withoutLogSections(note.detail ?? ""));
       tell({
         id,
         title: note.title || title,

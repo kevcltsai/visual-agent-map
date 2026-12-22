@@ -53,9 +53,10 @@ export interface MultiResearchHost {
 }
 
 /** How a batch the user started ended: what was written, and for cards that failed the button that runs them again. */
-function endedWords(state: ExpansionBatchState, skipped: number): string {
+function endedWords(state: ExpansionBatchState, skipped: number, lookedUpAgain: boolean): string {
   const { status, succeeded, total, failures } = state;
   if (status === "stopped") return t("ui.multi_research_stopped", succeeded, total, failures.length, skipped);
+  if (lookedUpAgain && failures.length) return t("ui.map_chat_look_failed_notice");
   if (skipped) return t("ui.multi_research_finished", succeeded, total, failures.length, skipped);
   return [
     succeeded ? t("ui.multi_research_finished_all_0", succeeded) : "",
@@ -674,7 +675,7 @@ export class MultiResearch {
                 if (!batchKey)
                   new Notice(
                     [
-                      endedWords(state, skipped),
+                      endedWords(state, skipped, !!request.superseded),
                       state.stoppedPaths.length ? t("ui.research_cards_stopped_0", state.stoppedPaths.length) : "",
                       researchWebText(web),
                       ...(summaryOnly ? [t("ui.research_plan_summary_only_0", summaryOnly)] : [])
@@ -716,6 +717,8 @@ export class MultiResearch {
                   stopped: stopped ? Math.max(0, state.total - state.succeeded - state.failures.length - skipped) : 0,
                   topics: [...topics.values()]
                 });
+                // The chat asked for it and offers it again; a second button on the map would leave the chat's answer behind.
+                if (request.superseded) this.plugin.expansionBatches.delete(key);
               }
               if (state?.status === "running") progress.soon();
               else progress.now();

@@ -3279,6 +3279,8 @@ export const en = {
   "ui.map_chat_answer_found": "Answer",
   "ui.map_chat_answer_more_0": "{0} more findings are on their cards.",
   "ui.map_chat_look_failed": "That look-up did not work out. The answer has not changed.",
+  "ui.map_chat_look_failed_notice":
+    "That look-up did not work out. The answer has not changed. Press “Look it up again” in the AI chat to retry.",
   "ui.map_chat_look_same": "Looked up again: the answer stays the same.",
   "ui.map_chat_look_changed": "Looked up again: the answer is updated.",
   "ui.map_chat_look_changed_0_1": "Looked up again: {0} is now {1}.",

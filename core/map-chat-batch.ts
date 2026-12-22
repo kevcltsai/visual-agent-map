@@ -54,13 +54,36 @@ export type ChatLookOutcome =
   /** `was` and `now`: the one number that changed, when it is exactly one. */
   | { kind: "changed"; was?: string; now?: string };
 
+/** The numbers of a finding, each with the unit written after it: "1.5 萬" says more than "1.5". */
+function amounts(text: string): Map<string, string> {
+  const unit = String.raw`(?:\s?(?:[%％]|[百千]?[萬万億亿]|元|小時|小时|分鐘|分钟|公里|年|個月|个月|天|次|人|倍))?`;
+  const shown = new Map<string, string>();
+  for (const [whole, number] of text.normalize("NFKC").matchAll(new RegExp(`(\\d[\\d,]*(?:\\.\\d+)?)${unit}`, "g")))
+    shown.set(number.replace(/,/g, ""), whole);
+  return shown;
+}
 /** How a finding changed after it was looked up again. */
 export function lookOutcome(before: string, after: string): ChatLookOutcome {
   if (before.trim() === after.trim()) return { kind: "same" };
-  const [old, fresh] = [new Set(numberTokens(before)), new Set(numberTokens(after))];
-  const gone = [...old].filter(number => !fresh.has(number));
-  const come = [...fresh].filter(number => !old.has(number));
-  return gone.length === 1 && come.length === 1 ? { kind: "changed", was: gone[0], now: come[0] } : { kind: "changed" };
+  const [old, fresh] = [amounts(before), amounts(after)];
+  const gone = [...new Set(numberTokens(before))].filter(number => !fresh.has(number));
+  const come = [...new Set(numberTokens(after))].filter(number => !old.has(number));
+  return gone.length === 1 && come.length === 1
+    ? { kind: "changed", was: old.get(gone[0]) ?? gone[0], now: fresh.get(come[0]) ?? come[0] }
+    : { kind: "changed" };
+}
+/**
+ * The sentences without a source whose number the finding still gives although the note (`detail`, without its log) has lost it:
+ * the look-up took the sentence out and left the number in the summary, which has no source for it either.
+ */
+export function leftInFinding(finding: string, open: readonly string[], detail: string): string[] {
+  const inNote = new Set(numberTokens(detail).map(normalNumber));
+  const told = new Set(numberTokens(finding).map(normalNumber));
+  return open.filter(sentence =>
+    numberTokens(sentence)
+      .map(normalNumber)
+      .some(number => told.has(number) && !inNote.has(number))
+  );
 }
 /** More sentences than this are only counted. */
 export const CHAT_OPEN_LIMIT = 3;

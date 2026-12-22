@@ -736,7 +736,7 @@ export function silentFacts(
   lines.forEach((line, at) => {
     // A heading with a figure states it, unless the figure only numbers the heading.
     const heading = every && !code[at] && !logged[at] ? /^\s*#{1,6}\s+(.*?)\s*#*\s*$/.exec(line)?.[1] : undefined;
-    if (heading && alone(heading, at) && !/[?？]$/.test(heading) && !known.includes(squeeze(asRead(heading)))) {
+    if (heading && alone(asRead(heading), at) && !/[?？]$/.test(heading) && !known.includes(squeeze(asRead(heading)))) {
       add({ text: asRead(heading), line, raw: heading });
     }
     if (code[at] || quiet[at]) return;
@@ -755,7 +755,7 @@ export function silentFacts(
     const body = line.replace(PREFIX, "").slice(callout?.length ?? 0);
     // A callout's own title is a word or two ("重點"); a longer one says something.
     if (
-      (callout !== undefined && !(every && (squeeze(body).length > 10 || alone(body, at)))) ||
+      (callout !== undefined && !(every && (squeeze(body).length > 10 || alone(asRead(body), at)))) ||
       body.includes("%%vam-")
     )
       return;
@@ -766,7 +766,7 @@ export function silentFacts(
         /[:：]\s*$/.test(sentence) &&
         said.length <= 14 &&
         !/[，,；;]/.test(sentence) &&
-        !(every && alone(sentence, at))
+        !(every && alone(asRead(sentence), at))
       )
         continue;
       if (pointsOnly(sentence) || nothing.has(said)) continue;
@@ -833,11 +833,14 @@ function countsAfter(lines: readonly string[], at: number): Set<number> {
 }
 /** Amounts in words: 上千家, 半數, a dozen. */
 const VAGUE =
-  /[上數数幾几近][十百千萬万億亿]+|[十百千萬万億亿]{2,}|半[數数]|[近約约][半百千萬万]|(?<!\p{Script=Han})[百千萬万](?=[人家戶户店])|腰斬|腰斩|過半|过半|一半|[倍翻]|\b(?:dozens?|hundreds?|thousands?|millions?|billions?|half|halv\w+|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|doubl\w+|tripl\w+|twice)\b/giu;
+  /[上數数幾几近][十百千萬万億亿]+|[十百千萬万億亿]{2,}|半[數数]|[近約约][半百千萬万]|(?<!\p{Script=Han})[百千萬万](?=[人家戶户店])|腰斬|腰斩|減半|减半|[逾超]半|過半|过半|一半|倍|\b(?:dozens?|hundreds?|thousands?|millions?|billions?|half|halv\w+|\w+fold|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|doubl\w+|tripl\w+|twice)\b/giu;
 /** Every figure of a text, as strings to compare; more than the claims know, for a number with no unit they know still says something. */
 const figuresIn = (text: string): string[] => {
   // The 2024 of a link or the 3 of [^3] is no figure of the note.
-  const said = text.replace(CITE, " ").normalize("NFKC");
+  const said = text
+    .replace(/<a\b[^>]*>[^<]*<\/a>|<[a-z/][^>\n]*>|!?\[\[[^\]\n]*\]\]|%%[^%\n]*%%|\s\^[\w-]+\s*$/gi, " ")
+    .replace(CITE, " ")
+    .normalize("NFKC");
   return [
     ...smallFigures(said),
     ...sourceNumbers(said).map(number => number.amount),
@@ -967,17 +970,23 @@ export function settleNote(input: {
         return isIn(sentence, claim) && (own.length ? own : citedBy(line, byLabel)).some(url => !!pageOf(url));
       })
     );
-  const keep = (claim: Statement): boolean =>
+  const leans = (claim: Statement): boolean =>
     claim.sentence
-      ? part(claim) || readPage(claim)
+      ? part(claim)
       : sourceNumbers(claim.text).some(number => needed.some(item => item.amount === number.amount));
+  const keep = (claim: Statement): boolean => leans(claim) || (!!claim.sentence && readPage(claim));
+  // Measured with the sentences a read page speaks for: keeping those is no reason to cut the others.
+  const empties = wouldEmpty(
+    input.detail,
+    input.settled.missing.filter(claim => !leans(claim)),
+    held
+  );
   let settled: Settled = {
     confirmed: input.settled.confirmed,
     missing: input.settled.missing.filter(claim => !keep(claim)),
     unsure: [...input.settled.unsure, ...input.settled.missing.filter(keep)]
   };
-  if (wouldEmpty(input.detail, settled.missing, held))
-    settled = { ...settled, missing: [], unsure: [...settled.unsure, ...settled.missing] };
+  if (empties) settled = { ...settled, missing: [], unsure: [...settled.unsure, ...settled.missing] };
   const cut = cutStatements(input.detail, settled.missing, held);
   const pointed = pointToConfirmed(cut, settled);
   const summary = settleSummary(input.summary, settled, language);

@@ -228,3 +228,12 @@ test('ordinary headings, a figure the note states and an assumption are not aske
   const kept = pass({ detail: `${LONG}${lead}\n\n- 甲\n`, pages, doubted: [lead], found: { facts: [], notFound: [lead] } });
   assert.ok(body(kept.detail).includes(lead) && kept.removed === 0);
 });
+
+test('a sentence a read page speaks for is kept, and keeping it is no reason to cut the others', () => {
+  const said = ['秘魯在去年停止出口咖啡豆。', '越南在去年停止出口咖啡豆。', '印尼在去年停止出口咖啡豆。', '巴西在去年停止出口咖啡豆。'];
+  const cite = [OPEN, SHUT, SHUT, OPEN];
+  const detail = said.map((text, at) => `${text}[乙](${cite[at]})`).join('\n\n');
+  const out = pass({ detail, pages: { [OPEN]: '咖啡店要先選地點。' }, doubted: [said[0]], found: { facts: [], notFound: said.slice(0, 3) } });
+  assert.equal(out.removed, 0);
+  assert.deepEqual(out.open.sort(), said.slice(0, 3).sort());
+});

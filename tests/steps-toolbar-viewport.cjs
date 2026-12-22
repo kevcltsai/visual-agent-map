@@ -1239,10 +1239,12 @@ test('a folded card keeps its Expand button clear of its own tool row, and press
   assert.equal(place(true), false, 'the row is not over the Expand button');
   const button = { on: {}, classes: [], attrs: {}, addClass(...names) { this.classes.push(...names); }, setAttr(name, value) { this.attrs[name] = value; }, addEventListener(name, run) { this.on[name] = run; } };
   let opened = 0, kept = 0;
-  view.uiParts.foldButton({ createEl: () => button }, 4, () => opened++);
+  const order = [];
+  view.uiParts.foldButton({ createEl: () => button, closest: selector => (selector === '.vam-node' ? { focus: () => order.push('focus') } : null) }, 4, () => { opened++; order.push('open'); });
   button.on.mousedown({ preventDefault: () => kept++ });
   button.on.click({ stopPropagation() {} });
   assert.deepEqual([opened, kept, button.attrs['aria-expanded']], [1, 1, 'false']);
+  assert.deepEqual(order, ['focus', 'open'], 'the click gives the card the focus, so the arrow keys go on from it');
 });
 
 test('chooseCardToolsSpot: at 25% a selected 70x25 card keeps its centre free of the tool row, so the second click of a double-click hits the card', () => {

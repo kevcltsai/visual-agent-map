@@ -110,7 +110,11 @@ export class UiParts {
    * pointer before the button is let go, and the click would be lost.
    */
   foldButton(header: HTMLElement, count: number, action: () => void): HTMLButtonElement {
-    const button = this.button(header, t("ui.expand_0", count), action);
+    const button = this.button(header, t("ui.expand_0", count), () => {
+      // Once let go the card does take the focus, so the arrow keys go on from it.
+      header.closest?.<HTMLElement>(".vam-node")?.focus({ preventScroll: true });
+      action();
+    });
     button.addClass("vam-collapse-button", "is-collapsed");
     button.setAttr("aria-expanded", "false");
     button.addEventListener("mousedown", event => event.preventDefault());

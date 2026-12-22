@@ -4225,5 +4225,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.run_count_updated_0": "更新 {0}",
   "ui.run_count_kept_0": "保留手寫 {0}",
   "ui.run_count_skipped_0": "略過 {0}",
-  "ui.run_count_failed_0": "失敗 {0}"
+  "ui.run_count_failed_0": "失敗 {0}",
+  "ui.merged_cards_relinked_0": "已修好之前合併時接錯筆記的卡片：{0}。合併前的卡片在「未歸類筆記」。"
 };

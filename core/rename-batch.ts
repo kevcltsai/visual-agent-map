@@ -17,35 +17,89 @@ export function rebasePath(pairs: readonly RenamePair[], path: string): string {
   return path;
 }
 
-/** The rebase function for one immutable event batch. Walking backwards composes the remaining moves without sorting events. */
-export function chainRebase(pairs: readonly RenamePair[]): (path: string) => string {
-  const destinations = new Map<string, string>();
-  for (let i = pairs.length - 1; i >= 0; i--) {
-    const [from, to] = pairs[i];
-    destinations.set(from, destinations.get(to) ?? to);
-  }
-  return path => destinations.get(path) ?? path;
+/**
+ * The rebase function for one immutable event batch, in event order as {@link rebasePath}. A move that is `done` (by its place in
+ * `pairs`) was already written where this function is used, so it is not applied a second time: it only carries on a path that an
+ * earlier move of the batch, one not written yet, brought there.
+ */
+export function chainRebase(
+  pairs: readonly RenamePair[],
+  done: (index: number) => boolean = () => false
+): (path: string) => string {
+  const leaving = new Map<string, number[]>();
+  pairs.forEach(([from], index) => {
+    const list = leaving.get(from);
+    if (list) list.push(index);
+    else leaving.set(from, [index]);
+  });
+  return path => {
+    for (let at = -1; ;) {
+      const next = leaving.get(path)?.find(index => index > at && (at >= 0 || !done(index)));
+      if (next === undefined) return path;
+      path = pairs[next][1];
+      at = next;
+    }
+  };
 }
 
+/** Which note is at a path: path to `node-id`. */
+export type NoteHolders = ReadonlyMap<string, string>;
+
 /**
- * {@link chainRebase} for cards: a card whose own note is the one now at the path (`holders`: path to node id) stays there. A merge
- * that keeps a source's name parks `Budget.md` and gives the merged note that name, and the map already names the merged note.
+ * {@link chainRebase} for cards: a card whose own note is the one now at the path, and is not (also) where the moves lead, stays
+ * there. A merge that keeps a source's name parks `Budget.md` and gives the merged note that name.
  */
 export function cardRebase(
   pairs: readonly RenamePair[],
-  holders: ReadonlyMap<string, string>
+  holders: NoteHolders,
+  done?: (index: number) => boolean
 ): (path: string, nodeId?: string) => string {
-  const rebase = chainRebase(pairs);
-  return (path, nodeId) => (nodeId && holders.get(path) === nodeId ? path : rebase(path));
+  const rebase = chainRebase(pairs, done);
+  return (path, nodeId) => {
+    const next = rebase(path);
+    return nodeId && holders.get(path) === nodeId && holders.get(next) !== nodeId ? path : next;
+  };
+}
+
+/** A rename event that waits for its batch, and where its move is already written. */
+export interface QueuedMove {
+  pair: RenamePair;
+  /** The maps (by id) a step wrote together with this move. */
+  inMaps?: Set<string>;
+  /** Whether the source lists of the notes already follow it. */
+  inLists?: boolean;
+}
+
+/**
+ * A step wrote `map` with its own `moves` in it: replaying them would take a card off its note wherever the step gave a name to
+ * another note (a merge, or its undo), and a card's id does not always tell (a note added from Unassigned keeps its old `node-id`).
+ * A map that still names a path the moves emptied is not marked.
+ */
+export function movesWritten(
+  queue: readonly QueuedMove[],
+  map: { id: string; nodes: readonly { path: string }[] },
+  moves: readonly RenamePair[],
+  exists: (path: string) => boolean
+): void {
+  const left = new Set(moves.map(([from]) => from));
+  if (map.nodes.some(node => left.has(node.path) && !exists(node.path))) return;
+  for (const item of queue)
+    if (moves.some(([from, to]) => from === item.pair[0] && to === item.pair[1]))
+      (item.inMaps ??= new Set()).add(map.id);
 }
 
 /**
  * A path list (a note's `source-notes` or `reference-materials`) after the moves, or null when none of them names a
  * path in it. A list that names none of the old paths cannot change, so this also decides which notes are read.
  */
-export function rebasePathList(list: readonly string[], pairs: readonly RenamePair[]): string[] | null {
+export function rebasePathList(
+  list: readonly string[],
+  pairs: readonly RenamePair[],
+  done?: (index: number) => boolean
+): string[] | null {
   if (!mentionsOldPath(list, pairs)) return null;
-  const next = list.map(chainRebase(pairs));
+  const rebase = chainRebase(pairs, done);
+  const next = list.map(path => rebase(path));
   return next.some((path, index) => path !== list[index]) ? next : null;
 }
 

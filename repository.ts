@@ -549,6 +549,9 @@ export class Repository {
 
   /** Called once per vault-wide scan that skipped unreadable maps. */
   onUnreadableMaps?: (failures: { path: string; error: string }[]) => void;
+  /** Told once a step wrote `map` with its own `moves` in it, and once every source list follows a move VAM made (see movesWritten). */
+  onMovesWritten?: (map: MapDocument, moves: RenamePair[]) => void;
+  onSourcesMoved?: (move: RenamePair) => void;
 
   /** The language fixed note text is written in for the current interface language (always "zh-TW" or "en"). */
   private get noteLanguage(): NoteLanguage {
@@ -2211,13 +2214,15 @@ export class Repository {
 
   async replaceSourcePath(oldPath: string, newPath: string): Promise<void> {
     await this.replaceSourcePaths([[oldPath, newPath]]);
+    this.onSourcesMoved?.([oldPath, newPath]);
   }
 
   /**
    * Points the `source-notes` and `reference-materials` of every VAM note through the moves `pairs`, applied in event
-   * order (see core/rename-batch), in one pass over the notes: a folder rename's moves are rewritten together.
+   * order (see core/rename-batch), in one pass over the notes: a folder rename's moves are rewritten together. The lists already
+   * follow the moves that are `done`.
    */
-  async replaceSourcePaths(pairs: readonly RenamePair[]): Promise<void> {
+  async replaceSourcePaths(pairs: readonly RenamePair[], done?: (index: number) => boolean): Promise<void> {
     if (!pairs.some(([from, to]) => from !== to)) return;
     const failures: unknown[] = [];
     // Obsidian's update for an earlier rename of the same minutes may still be pending: its offsets shift with this write
@@ -2237,8 +2242,8 @@ export class Repository {
         const metadata = frontmatter(raw);
         if (!marker(metadata["agent-map-node"])) continue;
         const note = await this.parseNote(file.path, raw);
-        const referencePaths = note.referencePaths && rebasePathList(note.referencePaths, pairs);
-        const sourcePaths = rebasePathList(note.sourcePaths, pairs);
+        const referencePaths = note.referencePaths && rebasePathList(note.referencePaths, pairs, done);
+        const sourcePaths = rebasePathList(note.sourcePaths, pairs, done);
         if (!referencePaths && !sourcePaths) continue;
         await this.app.vault.process(file, content => {
           const fm = frontmatter(content);
@@ -2249,8 +2254,8 @@ export class Repository {
               ? list.filter((value): value is string => typeof value === "string" && Boolean(value))
               : [];
           };
-          const references = rebasePathList(paths("reference-materials"), pairs);
-          const sources = rebasePathList(paths("source-notes"), pairs);
+          const references = rebasePathList(paths("reference-materials"), pairs, done);
+          const sources = rebasePathList(paths("source-notes"), pairs, done);
           if (!references && !sources) return content;
           const next =
             references || sources

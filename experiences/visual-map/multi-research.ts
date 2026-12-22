@@ -531,6 +531,7 @@ export class MultiResearch {
               }
               const note = await this.plugin.repo.readNote(child.path, this.session.map ?? undefined);
               let outcome: "written" | undefined;
+              let proof: ResearchProofOutcome | undefined;
               try {
                 const planned = session?.has(child.id) === true;
                 const choices = {
@@ -592,6 +593,7 @@ export class MultiResearch {
                     onResult: result => {
                       // Only reached once the note is written: a failed card reports nothing and its dependants see the gap.
                       if (planned) session!.report(child.id, result.figures);
+                      proof = result.proof;
                       if (result.proof) (web.proof ??= []).push(result.proof);
                       if (result.image) (web.image ??= []).push(result.image);
                       if (!choices.switches?.web || result.retrievals === undefined) return;
@@ -641,7 +643,8 @@ export class MultiResearch {
               come({
                 id: child.id,
                 title: note.title,
-                status: batchSignal.aborted && !outcome ? "stopped" : "succeeded"
+                status: batchSignal.aborted && !outcome ? "stopped" : "succeeded",
+                ...(proof ? { proof } : {})
               });
               return outcome;
             }),

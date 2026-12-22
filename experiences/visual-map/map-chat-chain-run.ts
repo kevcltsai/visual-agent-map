@@ -23,6 +23,7 @@ import {
 } from "../../core/map-chat-chain";
 import { pendingResearchCount, type MapChatContext, type MapChatContinuationInput } from "../../core/map-chat-context";
 import type { MapChatResult } from "../../core/map-chat-service";
+import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import type { MapChatAction } from "../../core/steps/map-chat/step";
 import {
   estimateChatCalls,
@@ -52,6 +53,8 @@ export interface ChatWorkTopic {
   title: string;
   status: "succeeded" | "failed" | "stopped";
   error?: string;
+  /** What the proofread of a card this batch researched on the web came to; absent for a card written from the ones below it. */
+  proof?: ResearchProofOutcome;
 }
 /** How a research batch that the chat started came out. Told exactly once, whichever way the batch ends (or never starts). */
 export type ChatResearchOutcome =

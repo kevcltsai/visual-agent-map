@@ -3088,7 +3088,7 @@ export class VisualAgentMapView extends ItemView {
     });
     // After the zoom buttons: Drag | Select (key S), then Layout (key T tidies the whole map).
     if (this.map.nodes.length) this.selectTools.renderSelectToggle(zoom);
-    this.layoutControls.renderLayoutButton(zoom);
+    this.layoutControls.renderLayoutButton(zoom, () => this.researchStatus.trust.openInfo());
     // Presentation and the tools it hides are in the header ⋯ menu; focus mode leaves only this way back.
     if (this.branchFocusView.focusMode)
       this.uiParts
@@ -3731,7 +3731,7 @@ export class VisualAgentMapView extends ItemView {
       runAvailability: () => this.runAvailability,
       reviewControl: () => this.reviewControl,
       cardRuns: () => this.cardRuns,
-      multiResearch: () => this.multiResearch,
+      researchStatus: () => this.researchStatus,
       planBlocks: () => this.planBlocks,
       mapWrite: () => this.mapWrite,
       topicIntegration: () => this.topicIntegration,

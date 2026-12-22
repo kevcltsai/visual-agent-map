@@ -744,3 +744,49 @@ test('local research: no writer sentences are asked for and no cited page gets a
   await h.run();
   assert.ok(!(await h.note()).detail.includes('%%vam-q:'));
 });
+
+// ---- 可信度 3: the proof outcome of a full research reaches the stored record ------------------------------------------------
+const trustOf = S.load('core/card-trust.ts', { obsidian }).trustLevel;
+/** A full web research whose page says `page`; the writer's reply is `detail` with `claims` (askModel adds `claims`). */
+async function fullResearch({ detail, page, claims }) {
+  const h = await harness({ read: true, detail });
+  h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: page });
+  const ask = h.host.askModel;
+  h.host.askModel = async (...args) => ({ ...(await ask(...args)), claims });
+  await h.run({ request: { researchMode: 'research', researchDepth: 'normal' } });
+  return h;
+}
+const held = { text: SENTENCE, url: READ, basis: 'source', from: [] };
+
+test('a full research whose tagged claims the page holds and with no number left unheld is trust 3', async () => {
+  const h = await fullResearch({ detail: `${SENTENCE} [a](${READ})\n\n${OTHER}`, page: 'Records say the tower was built in 1530 by the guild. The guild met every spring.', claims: [held] });
+  const proof = h.log.done[0].proof;
+  assert.equal(proof.uncovered, 0);
+  assert.ok(proof.claimsChecked > 0);
+  const note = await h.note();
+  assert.equal(note.researchChecked?.length, 1);
+  assert.equal(trustOf(note), 3);
+});
+
+test('a full research with a sentence number no tag and no page holds stays 2 (the uncovered count reaches the write condition)', async () => {
+  const bare = 'It had 7 floors and 30 rooms.';
+  const h = await fullResearch({ detail: `${SENTENCE} [a](${READ})\n\n${bare}`, page: 'Records say the tower was built in 1530 by the guild.', claims: [held] });
+  assert.ok(h.log.done[0].proof.uncovered > 0);
+  const note = await h.note();
+  assert.equal(note.researchChecked, undefined);
+  assert.equal(trustOf(note), 2);
+});
+
+test('a full research whose writer tagged no claim stays 2: nothing was held against a page', async () => {
+  const h = await fullResearch({ detail: `${SENTENCE} [a](${READ})\n\n${OTHER}`, page: 'The tower was built in 1530 by the guild.', claims: [] });
+  assert.ok(!(h.log.done[0].proof.claimsChecked > 0));
+  const note = await h.note();
+  assert.equal(note.researchChecked, undefined);
+  assert.equal(trustOf(note), 2);
+});
+
+test('a quick research never writes the record', async () => {
+  const h = await harness({ read: true });
+  await h.run({ request: { researchMode: 'research', researchDepth: 'fast' } });
+  assert.equal((await h.note()).researchChecked, undefined);
+});

@@ -295,7 +295,8 @@ test('research all keeps its one notice and puts the leaf batches\' web lines in
   const at = view.indexOf('result = joinKnowledge(');
   assert.ok(at > 0);
   const after = view.slice(at, at + 900);
-  assert.equal((after.match(/new Notice\(/g) || []).length, 2, 'one not-started notice and one outcome notice');
+  assert.equal((after.match(/new Notice\(/g) || []).length, 1, 'one not-started notice');
+  assert.equal((after.match(/trust\.reportRun\(/g) || []).length, 1, 'one outcome notice, which the trust report posts (steps-trust-research.cjs)');
   assert.match(after, /report\(result\.done, result\.failed, result\.stopped\)[\s\S]*researchWebText\(web\)/, 'the outcome notice carries the web lines');
   const start = view.slice(view.lastIndexOf('const run = async', at), at);
   assert.match(start, /addWeb = \(settled[^)]*\)[^=]*=> addTally\(web, settled\);[\s\S]*addWeb\(settledWeb\)/, 'each leaf batch adds its tally');

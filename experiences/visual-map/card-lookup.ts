@@ -59,6 +59,7 @@ export function lookupRequest(
     ...(context.outputLanguage ? { contentLanguage: context.outputLanguage } : {}),
     ...(context.usageMapPath ? { usageMapPath: context.usageMapPath } : {}),
     researchDepth: context.researchDepth,
+    lookAgain: true,
     ...(context.researchDepth === "fast" ? { searchOnly: true } : {}),
     pictures: context.visualMode === "on",
     videos: context.videoMode === "on"

@@ -1027,9 +1027,13 @@ export const en = {
   "ui.topic_card_label_0_1": "{0}, {1}",
   "ui.researching_0": "Researching {0}",
   "ui.research_progress_0_of_1": "Researched {0} / {1}",
-  "ui.research_progress_open_0": "{0} open questions in them",
+  "ui.research_progress_open_0": "{0} question(s) need your answer",
   "ui.research_progress_open_hint":
-    "Counts only the questions the researched cards' notes already list. A card with none listed is not necessarily settled.",
+    "Click to go to the card. Answer in the AI chat, or tick the question in the note to skip it.",
+  "ui.research_progress_failed_0": "{0} card(s) not done",
+  "ui.research_progress_failed_hint": "Click to go to the card, then research it again.",
+  "ui.research_progress_left_0": "{0} card(s) not researched yet",
+  "ui.research_progress_left_hint": "Click to go to the next one, then research it.",
   "ui.preview_card_size": "Hover preview size",
   "ui.preview_card_size_desc": "Scale of the note preview shown when you hover a card on the map.",
   "ui.drag_empty_space_to_pan_scroll_to_zoom_click_a_node_to_open":
@@ -1252,8 +1256,8 @@ export const en = {
   "ui.card_settings_cover": "Cover picture",
   "ui.card_settings_locked": "Locked, AI won't change it",
   "ui.card_settings_unlock": "Unlock",
-  "ui.card_open_question_0": "To check: {0}",
-  "ui.card_open_question_hint": "Open the card to read the note, or tell the chat to research this card.",
+  "ui.card_open_question_0": "Your answer needed: {0}",
+  "ui.card_open_question_hint": "Answer in the AI chat, or tick the question in the note to skip it.",
   "ui.card_ask_ai": "Ask AI about the selected card",
   "ui.topic_chat_sources_note": "Sources: this card's note",
   "ui.topic_chat_sources_note_map_one": "Sources: this card's note + 1 data source",
@@ -2206,9 +2210,9 @@ export const en = {
   "detail.description_background_and_mechanism":
     "The concepts, data and workings needed to understand the conclusions; do not repeat the core conclusions or the disagreements.",
   "detail.description_disagreements_and_limits":
-    "Where the evidence is contested, counterexamples, when the conclusions apply, and what this research did not cover; write only limits if nothing is contested.",
+    'Where the evidence is contested, counterexamples, when the conclusions apply, and what this research did not cover; what was asked but not found goes here, once each, as "Not found: …"; write only limits if nothing is contested.',
   "detail.description_open_questions_to_check":
-    "Questions not yet verified that are worth opening as subtopics; write each as a question that can be researched.",
+    'Follow-ups worth researching, each as "- Could research next: …". At most one question, usually none, that only the user can answer and that changes the conclusion (budget, condition, preference), as "- [ ] Your answer needed: …". Nothing that was not found. Keep ticked questions; never re-ask them.',
   "detail.description_sources_heading":
     "Mark sources with footnotes in the body; this section holds only the source list, which is added to the end of this section automatically, without restating the body.",
   "ui.detail_template_standard": "Standard",

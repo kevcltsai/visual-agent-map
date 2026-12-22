@@ -1465,7 +1465,8 @@ export class VisualAgentMapView extends ItemView {
       cardContext: () => this.cardContext,
       edgeLayer: () => this.edgeLayer,
       canvasHold: () => this.canvasHold,
-      cardCoverLayer: () => this.cardCoverLayer
+      cardCoverLayer: () => this.cardCoverLayer,
+      focusNode: node => this.mapCamera.focusNode(node, false)
     }));
   }
   private synthesisDialogState?: SynthesisDialog;
@@ -2903,7 +2904,6 @@ export class VisualAgentMapView extends ItemView {
       });
     }
     this.headerBar.renderNewMapButton(toolbar);
-    // A picture book shows its own progress bar (running, stopped or done): the "researched x / y" meter is hidden while it is there.
     if (this.map && this.map.nodes.length && !this.noteLoading.notesLoading() && !this.bookBar.showsBookBar())
       this.researchPaint.renderResearchProgress(toolbar, this.treeProof.levels.plainProgress());
     const headerActions = toolbar.createDiv("vam-toolbar-actions");

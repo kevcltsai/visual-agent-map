@@ -219,3 +219,52 @@ test('the writing call after a look-up carries the look-up\'s sentences in its r
   const plain = await writing({ text: looked.text, webEvents: looked.webEvents }, detail);
   assert.equal(plain.result.sourceQuotes, undefined);
 });
+
+// `lookAgain`: one further round, only for the points the first one did not find.
+const rounds = (steps, extra = {}) => {
+  const rig = service({ handler: call => {
+    const step = steps[rig.calls.length - 1];
+    for (const event of step.events ?? []) call.controls.onWebSearchEvent?.(event);
+    if (step.error) throw step.error;
+    return step.reply;
+  } });
+  return rig.instance.lookUp(request({ lookAgain: true, ...extra }), MODEL, 'low').then(result => ({ ...result, calls: rig.calls }));
+};
+const SECOND = 'https://second.example/deposit';
+const foundFirst = { events: [claudeOpen(OPENED)], reply: reply({ notFound: ['Deposit', 'Vacancy'] }) };
+
+test('a look-up asks once more for what it did not find, and writes what is still missing as not found', async () => {
+  const second = { events: [claudeOpen(SECOND)], reply: reply({ facts: [fact({ fact: 'Deposit', value: '3 months', url: SECOND, title: 'Deposits' })], notFound: ['Vacancy'] }) };
+  const looked = await rounds([foundFirst, second, { reply: reply() }]);
+  assert.equal(looked.calls.length, 2, 'one further round, never a third');
+  assert.ok(!looked.calls[0].prompt.includes('second look') && looked.calls[1].prompt.includes('["Deposit","Vacancy"]'));
+  const [found, missing] = looked.text.split('Not found:');
+  assert.ok(found.includes(OPENED) && found.includes(SECOND), looked.text);
+  assert.equal(missing.trim(), '- Vacancy');
+  assert.equal(looked.webEvents.length, 2, 'the pages of both rounds count as opened');
+});
+
+test('a look-up that found everything, or was not told to look again, makes one call', async () => {
+  assert.equal((await rounds([{ events: [claudeOpen(OPENED)], reply: reply() }])).calls.length, 1);
+  assert.equal((await rounds([foundFirst], { lookAgain: false })).calls.length, 1);
+});
+
+test('a second round that fails or proves nothing keeps the first one, its missing points included', async () => {
+  const claimed = { reply: reply({ facts: [fact({ fact: 'Deposit', url: CLAIMED })] }) };
+  for (const second of [{ error: new Error('no reply') }, claimed, { reply: 'not json' }]) {
+    const looked = await rounds([foundFirst, second]);
+    assert.ok(looked.text.includes(OPENED) && !looked.text.includes(CLAIMED));
+    assert.match(looked.text, /Not found:\n- Deposit\n- Vacancy$/);
+  }
+});
+
+test('stopping during the second round stops the look-up', async () => {
+  const stop = new AbortController();
+  const rig = service({ handler: call => {
+    if (rig.calls.length === 2) { stop.abort(); throw new Error('stopped'); }
+    for (const event of foundFirst.events) call.controls.onWebSearchEvent?.(event);
+    return foundFirst.reply;
+  } });
+  await assert.rejects(rig.instance.lookUp(request({ lookAgain: true }), MODEL, 'low', stop.signal));
+  assert.equal(rig.calls.length, 2);
+});

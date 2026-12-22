@@ -39,11 +39,11 @@ test('merge research carries the conflict rule exactly once, right after the mod
   }
 });
 
-test('the conflict rule names the five elements in zh and en: keep both, date and source, current judgment, open questions, one log line', () => {
+test('the conflict rule names the five elements in zh and en: keep both, date and source, current judgment, side by side and not a question to the user, one log line', () => {
   const zh = text(M.CONFLICT_RULE, 'zh-TW');
-  for (const word of ['兩種說法都保留', '日期與來源', '目前判斷', '待確認問題', '並列', '更新紀錄寫一行', '與先前結論不一致']) assert.ok(zh.includes(word), word);
+  for (const word of ['兩種說法都保留', '日期與來源', '目前判斷', '不要當成問題留給使用者', '並列', '更新紀錄寫一行', '與先前結論不一致']) assert.ok(zh.includes(word), word);
   const en = text(M.CONFLICT_RULE, 'en');
-  for (const word of ['keep both', 'date and source', 'current judgment', 'Open questions to check', 'side by side', 'one line in the update log', 'Disagrees with an earlier conclusion']) assert.ok(en.includes(word), word);
+  for (const word of ['keep both', 'date and source', 'current judgment', 'do not leave it to the user as a question', 'side by side', 'one line in the update log', 'Disagrees with an earlier conclusion']) assert.ok(en.includes(word), word);
 });
 
 test('the other steps have no conflict rule and no update-mode text: merge, default', () => {

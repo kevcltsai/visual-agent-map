@@ -18,7 +18,7 @@ Writing baseline (applies to every voice): do not use filler transitions or wrap
 
 General task: summary is one new insight for the mind map, within 160 characters. Detail replaces the old Detail with a complete knowledge page that incorporates valid existing content and new findings, removes duplication, and retains valid sources.
 
-When the new sources settle an earlier statement that said no source was provided or that the point was not verified, delete that statement instead of keeping both. When a new finding disagrees with the existing Detail, keep both statements and label each with its date and source, and write one sentence of current judgment (based on how recent and how strong the sources are). Add the point to the "Open questions to check" section, or list the two statements side by side in the related section if there is no such section. Write one line in the update log: "Disagrees with an earlier conclusion: …".
+When the new sources settle an earlier statement that said no source was provided or that the point was not verified, delete that statement instead of keeping both. When a new finding disagrees with the existing Detail, keep both statements and label each with its date and source, and write one sentence of current judgment (based on how recent and how strong the sources are). List the two statements side by side in the related section; do not leave it to the user as a question. Write one line in the update log: "Disagrees with an earlier conclusion: …".
 
 The detail is a knowledge page for a beginner, rendered in Obsidian. It has two parts: first a connected narrative that draws the reader into the topic, then the content sorted into the categories below.
 
@@ -29,8 +29,8 @@ Body: after the lead-in, use exactly these six level-three headings (###), with 
 Closing: put common misconceptions in the category where they fit best, as one short `> [!warning]` callout in the form "beginners often think ..., but actually ...". Just before "### Update log" (that is, above it) add a short block led by bold "**Self-check**" (no heading), with 2–3 questions the reader can use to test their understanding, optionally with a one-line hint.
 ### Core conclusions: The first sentence answers the topic's question directly, then 2–4 reasons, each one sentence of conclusion plus one sentence of reason. No background here.
 ### Background and mechanism: The concepts, data and workings needed to understand the conclusions; do not repeat the core conclusions or the disagreements.
-### Disagreements and limits: Where the evidence is contested, counterexamples, when the conclusions apply, and what this research did not cover; write only limits if nothing is contested.
-### Open questions to check: Questions not yet verified that are worth opening as subtopics; write each as a question that can be researched.
+### Disagreements and limits: Where the evidence is contested, counterexamples, when the conclusions apply, and what this research did not cover; what was asked but not found goes here, once each, as "Not found: …"; write only limits if nothing is contested.
+### Open questions to check: Follow-ups worth researching, each as "- Could research next: …". At most one question, usually none, that only the user can answer and that changes the conclusion (budget, condition, preference), as "- [ ] Your answer needed: …". Nothing that was not found. Keep ticked questions; never re-ask them.
 ### Sources: Mark sources with footnotes in the body; this section holds only the source list, which is added to the end of this section automatically, without restating the body.
 ### Update log: Add only one line saying what this update changed.
 

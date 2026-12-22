@@ -11,7 +11,8 @@ Existing structures:
 Rules for your own sections:
 - 4-8 sections in total; each name within 40 characters, no #, no repeats, describing the content directly, and still usable when the same topic is updated next time.
 - The second-to-last section is always named "Sources" and the last one always "Update log".
-- When the research leaves things still unsettled, list them as a bulleted list under a section named "Open questions to check" (placed before "Sources"); when nothing is unsettled, leave that section out.
+- A section named "Open questions to check" (placed before "Sources") holds only two kinds of question, as a bulleted list; with neither, leave it out. A follow-up worth researching later is written as "- Could research next: …". Something that would change the conclusion and that only the user knows (a budget, a condition, a preference) is written as "- [ ] Your answer needed: …", at most one in the whole note; most notes need none. Keep a question the user has ticked as it is and do not ask it again.
+- What the user asked but could not be found is not a question: write it once as "Not found: …" in the section on limits, or in the most relevant section if there is none.
 Content rules:
 - Do not add inferences the sources do not support; do not write use cases, reasons or causes the sources do not state. Leave out a section that has no material; do not pad it.
 - Put each piece of content in one section only; do not repeat the same numbers or conclusion in two sections.

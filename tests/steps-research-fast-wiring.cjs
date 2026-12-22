@@ -835,10 +835,10 @@ async function counted(web) {
   return { made: h.planCalls.length + h.looks.length + h.settles.length + h.asks.length, said: researchBatchCalls([2], { ...basis, depth: 'fast', images: false }) };
 }
 test('the calls a batch of two makes are the number that is said, with web research on and off', async () => {
-  // On: the number also holds the cross proofread and its second ask, which this host has no calls for.
+  // On: the number also holds a second round for each look-up, inside the look-up call this host stands in for, the cross proofread and its second ask, which this host has no calls for.
   const on = await counted(true);
   assert.equal(on.made, 7, 'the plan, two look-ups, the figures, two notes and one again');
-  assert.equal(on.said, on.made + 2);
+  assert.equal(on.said, on.made + 2 + 2);
   const off = await counted(false);
   assert.equal(off.made, 3, 'the plan and two notes');
   assert.equal(off.said, off.made);
@@ -851,10 +851,10 @@ test('「先做企劃再查」 on: the calls made are the number that is said fo
   const run = async (options, pick) => { const h = await fast(options); h.select(pick(h)); await startRaw(h); await h.finished(); return h; };
   const one = await run({}, h => [h.kids[0].id]);
   assert.equal(one.state().succeeded, 1);
-  assert.deepEqual([tally(one), said(one, [1])], [3, 3], 'the plan, the look-up and the note');
+  assert.deepEqual([tally(one), said(one, [1])], [3, 3 + 1], 'the plan, the look-up and the note; said: the look-up may go a second round');
   const many = await run({ children: 13 }, h => h.kids.map(kid => kid.id));
   assert.equal(many.state().succeeded, 13);
-  assert.deepEqual([tally(many), said(many, [13])], [27, 27], 'the plan of the tree, 13 look-ups and 13 notes');
+  assert.deepEqual([tally(many), said(many, [13])], [27, 27 + 13], 'the plan of the tree, 13 look-ups and 13 notes');
   const two = await run({ make: raHarness, extraTree: true }, h => h.view.map.nodes.map(node => node.id));
   const { groupByRoot } = load('core/research-plan.ts');
   const trees = [...groupByRoot(two.view.map.nodes, two.view.map.nodes.map(node => node.id)).values()].map(ids => ids.length);

@@ -408,6 +408,9 @@ test('a composition whose field lost focus holds no redraw back', async () => {
   assert.equal(h.view.paintCount, before + 1);
 });
 
+/** The header's research text, one entry a meter (the shared El keeps each element's own text only). */
+const headerSays = h => h.contentEl.querySelectorAll('.vam-research-progress').map(el => el.children.map(child => child.textContent).filter(Boolean).join(' '));
+
 test('the end of a run keeps the name field being typed in, shows the cards and redraws after the typing', async () => {
   const h = await harness();
   h.view.render();
@@ -415,19 +418,38 @@ test('the end of a run keeps the name field being typed in, shows the cards and 
   const field = h.view.cardTextEdit.inlineNameInput; field.focus();
   const cards = []; h.view.refreshCard = node => cards.push(node.id);
   const before = h.view.paintCount;
-  const meter = () => h.contentEl.querySelectorAll('.vam-research-progress-label').map(el => el.textContent);
-  assert.deepEqual(meter(), ['Researched 0 / 2']);
+  const meter = () => headerSays(h);
+  assert.deepEqual(meter(), [''], 'a map nobody researched yet is behind on nothing');
   await writeLeaf(h);
   const { path } = h.view.map.nodes.find(node => node.id === h.ids.leaf);
   await h.repo.updateNote(path, { status: 'completed' });
   await runEnd(h);
   assert.equal(h.view.paintCount, before, 'not redrawn under the field');
-  assert.deepEqual(meter(), ['Researched 1 / 2'], 'the header counts the result at once, in one meter');
+  assert.deepEqual(meter(), ['1 card(s) not researched yet'], 'the header follows the result at once, in one meter');
   assert.ok(h.active() === field && field.isConnected);
   assert.deepEqual(cards, [h.ids.leaf], 'the card with the result shows it at once, no other card is touched');
   h.view.cardTextEdit.inlineName = null; leafCard(h).focus();
   await new Promise(resolve => setTimeout(resolve, 400));
   assert.equal(h.view.paintCount, before + 1, 'the full redraw follows');
+});
+
+test('after research the header drops the count and says one next step: failed, then a question, then a card left, then nothing', async () => {
+  const h = await harness();
+  const set = (key, status, detail = '') => h.view.notes.set(h.ids[key], { ...h.view.notes.get(h.ids[key]), status, detail });
+  const said = () => { h.view.render(); return headerSays(h); };
+  const ask = '### Open questions\n- Could research next: More?\n- [ ] Your answer needed: Which budget?\n';
+  set('root', 'completed', ask); set('leaf', 'error');
+  assert.deepEqual(said(), ['1 card(s) not done']);
+  set('leaf', 'completed', ask);
+  assert.deepEqual(said(), ['1 question(s) need your answer'], 'the same question on two cards counts once');
+  set('root', 'completed', ask.replace('[ ]', '[x]')); set('leaf', 'idea');
+  assert.deepEqual(said(), ['1 card(s) not researched yet']);
+  set('leaf', 'completed', '### Open questions\n- An older question?\n');
+  assert.deepEqual(said(), [''], 'nothing left, nothing said; a follow-up is not the user\'s job');
+  const busy = h.view.plugin.topicRuns.isBusy;
+  h.view.plugin.topicRuns.isBusy = path => path === h.view.map.nodes.find(node => node.id === h.ids.leaf).path;
+  assert.match(said()[0], /^Researched 1 \/ 2/, 'a card that runs again is not done yet');
+  h.view.plugin.topicRuns.isBusy = busy;
 });
 
 test('the end of a run leaves a hidden map whose notes did not change until it is shown', async () => {

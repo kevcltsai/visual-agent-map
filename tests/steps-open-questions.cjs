@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { load } = require('./support.cjs');
-const { openQuestionsOf, openQuestionsFor } = load('core/open-questions.ts');
+const { openQuestionsOf, questionForUser } = load('core/open-questions.ts');
 
 const same = (a, b) => assert.equal(JSON.stringify(a), JSON.stringify(b));
 const fixture = name => fs.readFileSync(path.join(__dirname, 'fixtures', name), 'utf8');
@@ -44,10 +44,28 @@ test('footnote marks and emphasis do not reach the card; code blocks are skipped
 
 test('a note without Detail text gives nothing', () => {
   same(openQuestionsOf(undefined), []);
-  same(openQuestionsFor('c2', undefined), []);
+  same(questionForUser('c2', undefined), null);
 });
 
-test('the cached read follows the text', () => {
-  same(openQuestionsFor('c1', '### 待確認問題\n- 甲\n'), ['甲']);
-  same(openQuestionsFor('c1', '### 待確認問題\n- 乙\n'), ['乙']);
+test('only a marked question asks the user, at most one a card; follow-ups and older notes ask nothing', () => {
+  const note = '### 待確認問題\n- 可以接著研究：南部的行情如何？\n- [ ] 要你回答：預算上限是多少？\n- [ ] 要你回答：第二題？\n';
+  same(questionForUser('c1', note), '預算上限是多少？');
+  same(questionForUser('c3', '### Open questions to check\n- Could research next: Taxes?\n- [ ] **Your answer needed:** Which budget?\n'), 'Which budget?');
+  same(questionForUser('c4', fixture('p27c-old-format-note.md')), null);
+  same(questionForUser('c5', '### 核心結論\n- 要你回答：不在這一段\n'), null);
+});
+
+test('a ticked question is gone, and the cached read follows the text', () => {
+  same(questionForUser('c1', '### 待確認問題\n- [ ] 要你回答：甲？\n'), '甲？');
+  same(questionForUser('c1', '### 待確認問題\n- [x] 要你回答：甲？\n'), null);
+});
+
+test('every note prompt asks for the words the card reads, in each language', () => {
+  const root = path.join(__dirname, '..');
+  const files = ['zh-TW', 'zh-CN', 'en'].flatMap(lang => ['standard', 'textbook'].map(name => `core/blocks/template/${name}.${lang}.md`));
+  for (const file of [...files, 'core/steps/task/ai-decided-sections.zh.md', 'core/steps/task/ai-decided-sections.en.md']) {
+    const mark = /「- \[ \] (要你回答：)…」|"- \[ \] (Your answer needed: )…"/.exec(fs.readFileSync(path.join(root, file), 'utf8'));
+    assert.ok(mark, file);
+    same(questionForUser(file, `### 待確認問題\n- [ ] ${mark[1] ?? mark[2]}甲？\n`), '甲？');
+  }
 });

@@ -49,12 +49,20 @@ export function openQuestionsOf(detail: string | undefined): string[] {
   return found;
 }
 
-const memo = new Map<string, { detail: string; questions: string[] }>();
-/** `openQuestionsOf` for a card, kept until its Detail changes (the header recounts on every refresh while research streams). */
-export function openQuestionsFor(id: string, detail: string | undefined): string[] {
+/** How a note marks the one question only the user can answer; the note prompts ask for these words. */
+const FOR_USER = /^(?:要你回答|Your answer needed)[ \t]*[：:][ \t]*/i;
+
+const memo = new Map<string, { detail: string; question: string | null }>();
+/**
+ * The question a card asks its user, without its mark: the first marked item that is not ticked, never more than one a card. The other
+ * items of the section (follow-ups worth researching later, and everything notes listed before the mark existed) ask nothing of the user.
+ * Kept until the Detail changes (the header recounts on every refresh while research streams).
+ */
+export function questionForUser(id: string, detail: string | undefined): string | null {
   const hit = memo.get(id);
-  if (hit && hit.detail === (detail ?? "")) return hit.questions;
-  const questions = openQuestionsOf(detail);
-  memo.set(id, { detail: detail ?? "", questions });
-  return questions;
+  if (hit && hit.detail === (detail ?? "")) return hit.question;
+  const marked = openQuestionsOf(detail).find(item => FOR_USER.test(item));
+  const question = marked?.replace(FOR_USER, "") || null;
+  memo.set(id, { detail: detail ?? "", question });
+  return question;
 }

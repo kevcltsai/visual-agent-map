@@ -27,7 +27,7 @@ import {
 } from "./number-coverage";
 import { ESTIMATED, pageHolds, pageSentence, siteOf } from "./source-quotes";
 import { CITE, carriesFigures, smallFigures } from "./sentence-proof";
-import { pageAround } from "./page-context";
+import { pageAround, withoutAround } from "./page-context";
 import { inferred, sentenceKind } from "./own-view";
 import type { RecheckFound } from "./steps/research-lookup/step";
 import { holds, pageAmountsOf, type Written } from "./source-number-check";
@@ -281,7 +281,8 @@ export function settleUnread(
       const held =
         hit &&
         (figuresIn(claim.text).length
-          ? carriesFigures(claim.text, [hit.quote, ...pageAround(hit.page!, hit.quote)])
+          ? carriesFigures(claim.text, [hit.quote]) ||
+            carriesFigures(withoutAround(claim.text, pageAround(hit.page!, hit.quote)) ?? claim.text, [hit.quote])
           : // No figure to compare: another page than the proofread's, and one that names whom the sentence names.
             !readBefore(hit.url) && namesIn(claim.text).every(name => hit.quote.toLowerCase().includes(name)));
       if (hit && held) out.confirmed.push({ claim, url: hit.url });
@@ -1031,7 +1032,12 @@ export function settleNote(input: {
   const gone = settled.missing.filter(
     claim =>
       !(claim.sentence && standing.has(squeeze(claim.text))) &&
-      !(claim.sentence && squeeze(summary).includes(squeeze(claim.text))) &&
+      // A sentence of the summary alone, which the summary keeps.
+      !(
+        claim.sentence &&
+        squeeze(summary).includes(squeeze(claim.text)) &&
+        !squeeze(input.detail).includes(squeeze(claim.text))
+      ) &&
       !openAfter({ confirmed: [], unsure: [claim], missing: [] }, [pointed], () => "read").length
   );
   const stays = settled.missing.filter(claim => !gone.includes(claim));

@@ -4264,7 +4264,7 @@ integrationTest('B1 fix 12: a blank map outside the managed folders, from the op
 integrationTest('B1 fix 15: the empty canvas follows the chat: building while it works, a line while a plan waits, the usual hint again when it ends or is cancelled', async () => {
   const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; const box = element('div'); h.view.emptyMap.emptyMapEl = box; h.view.emptyMap.fillEmptyMap(box);
   const shown = () => visibleText(box); assert.match(shown(), /no cards/); assert.deepEqual(findAll(box, i => i.tag === 'button').map(b => b.text), ['+ Add first card'], 'the idle empty canvas has "Add first topic"');
-  const gate = deferred(); h.control.reply = async () => { await gate.promise; return { reply: 'plan', actions: planActions(h, 16).map(a => ({ ...a, parentId: '' })), rejected: [] }; };
+  const gate = deferred(); h.control.reply = async () => { await gate.promise; return { reply: 'plan', actions: [...planActions(h, 16).map(a => ({ ...a, parentId: '' })), { kind: 'create_map', title: 'Another map' }], rejected: [] }; };
   h.type('Coffee'); const sent = h.view.chatControl.sendMapChat(); await requestOut(chat);
   assert.match(shown(), /Building the map…/); assert.equal(findAll(box, i => hasClass(i, 'vam-chat-skeleton-card')).length, 3); assert.equal(findAll(box, i => i.tag === 'button').length, 0, 'no manual-create button meanwhile');
   assert.equal(findAll(box, i => hasClass(i, 'vam-chat-skeleton'))[0].attrs['aria-hidden'], 'true');
@@ -4272,6 +4272,24 @@ integrationTest('B1 fix 15: the empty canvas follows the chat: building while it
   planButton(h, 'cancel').click(); await tick(); assert.match(shown(), /no cards/, 'cancelled: the usual hint is back');
   h.control.reply = async () => ({ reply: 'just text', actions: [], rejected: [] }); h.type('hello'); await h.view.chatControl.sendMapChat(); assert.match(shown(), /no cards/, 'a reply that builds nothing leaves the usual hint');
   h.control.reply = async () => { throw new Error('boom'); }; h.type('again'); await h.view.chatControl.sendMapChat(); assert.match(shown(), /no cards/, 'failed: the usual hint');
+});
+
+integrationTest('first build: 30 cards on an empty map are made without a plan, and one undo empties the map again (the notes are parked, as for any reply); redo brings them again', async () => {
+  const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat;
+  const title = h.view.map.title; const notes = () => [...h.contents.keys()].filter(path => /\.md$/.test(path) && /(Coffee|Branch|Leaf)/.test(path) && !/trash/i.test(path)); assert.equal(notes().length, 0); const stepsBefore = h.view.history.past.length;
+  const actions = [{ kind: 'rename_map', title: 'Sour coffee' }, addRoot('r', 'Coffee'), ...Array.from({ length: 5 }, (_, i) => addRoot(`b${i}`, `Branch ${i}`, 'new:r')),
+    ...Array.from({ length: 24 }, (_, i) => addRoot(`l${i}`, `Leaf ${i}`, `new:b${i % 5}`)), { kind: 'add_relation', fromId: 'new:l0', toId: 'new:l1', relationKind: 'supports' }];
+  h.control.reply = async () => ({ reply: 'Here is the map.', actions, rejected: [], changeRequested: true });
+  h.type('Why is pour-over coffee sour? Make a knowledge tree'); await h.view.chatControl.sendMapChat();
+  await until(() => !chat.isBusy && h.view.map.nodes.length === 30);
+  assert.equal(planCard(h).length, 0, 'no plan to apply'); assert.equal(chat.pendingPlan(), null);
+  assert.equal(notes().filter(path => !path.includes('/Unassigned/')).length, 30); assert.equal((await h.saved()).length, 30);
+  assert.equal(h.view.history.past.length, stepsBefore + 1, 'one undo step for the whole reply');
+  await h.view.historyTravel.travel(false);
+  assert.equal(h.view.map.nodes.length, 0); assert.equal((await h.saved()).length, 0, 'the saved map is empty again');
+  assert.equal(notes().filter(path => !path.includes('/Unassigned/')).length, 0, 'no note is left among the topics'); assert.equal(notes().length, 30, 'undo never deletes: the notes wait in Unassigned'); assert.equal((h.view.map.topicRelations ?? []).length, 0); assert.equal(h.view.map.title, title);
+  await h.view.historyTravel.travel(true);
+  assert.equal(h.view.map.nodes.length, 30); assert.equal(notes().filter(path => !path.includes('/Unassigned/')).length, 30);
 });
 
 test('UX B1: the "consent" stage names no model, offers no Stop, and the model\'s seconds start when the user agrees', () => {

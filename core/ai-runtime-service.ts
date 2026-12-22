@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { CodexAppServerRuntime, type ReadLocalFile } from "../ai/runtime/codex-app-server";
 import { ClaudeCodeCliRuntime, type ClaudeProcess, type ClaudeSpawn } from "../ai/runtime/claude-code-cli";
@@ -13,6 +13,7 @@ import {
   type AiRuntimeReadinessResult
 } from "./ai-runtime";
 import type { ModelDiscoveryState } from "./model-discovery";
+import { readSignIn, SIGN_IN_STATUS_ARGS, type AiSignIn } from "./ai-sign-in";
 
 export type ProcessEnvironment = Record<string, string | undefined>;
 
@@ -87,6 +88,33 @@ export const shellExecutableProbe: ExecutableProbe = {
     return (runShell(LIST_DIRECTORY_SCRIPT, [directory]) ?? "").split("\n").filter(Boolean);
   }
 };
+
+/** Runs a short local command and gives its exit code (null: it did not run or took too long) with what it printed. */
+export type RunStatusCommand = (
+  executable: string,
+  args: readonly string[],
+  env: ProcessEnvironment
+) => Promise<{ code: number | null; output: string }>;
+
+const SIGN_IN_TIMEOUT_MS = 8000;
+
+const runStatusCommand: RunStatusCommand = (executable, args, env) =>
+  new Promise(resolve => {
+    try {
+      const child = execFile(
+        executable,
+        [...args],
+        { env, encoding: "utf8", timeout: SIGN_IN_TIMEOUT_MS },
+        (error, stdout, stderr) => {
+          const code = error ? (typeof error.code === "number" ? error.code : null) : 0;
+          resolve({ code, output: `${stdout}\n${stderr}` });
+        }
+      );
+      child.stdin?.end();
+    } catch {
+      resolve({ code: null, output: "" });
+    }
+  });
 
 /** What the runtimes' readiness checks read from the plugin. */
 export interface AiRuntimeChecks {
@@ -179,6 +207,8 @@ export interface AiRuntimeServiceOptions {
   claudeSpawn?: ClaudeSpawn;
   /** Tests replace the shell probe that finds the CLI executables. */
   probe?: ExecutableProbe;
+  /** Tests replace the run of a tool's sign-in status command. */
+  runStatus?: RunStatusCommand;
   /** Obsidian's FileSystemAdapter.readLocalFile, for Codex images saved to disk. */
   readLocalFile?: ReadLocalFile;
   /** The plugin folder the runtimes start in; read when a call runs. Needed only by `runtimeFor`. */
@@ -270,6 +300,13 @@ export class AiRuntimeService {
     // A successful search already proved existence. Only a bare-name fallback was not probed by that search.
     const installed = Boolean(found) || (!/[/\\]/.test(configured) && this.probe.firstExisting([configured]) !== null);
     return { executable, installed };
+  }
+
+  /** Asks an installed tool whether it is signed in: a local command of the tool, no AI call. */
+  async signIn(provider: "codex" | "claude", executable: string): Promise<AiSignIn> {
+    const run = this.options.runStatus ?? runStatusCommand;
+    const { code, output } = await run(executable, SIGN_IN_STATUS_ARGS[provider], this.cliEnvironment(executable));
+    return readSignIn(provider, code, output);
   }
 
   codex(pluginDirectory: string, local = false): CodexAppServerRuntime {

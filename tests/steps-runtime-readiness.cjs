@@ -29,6 +29,8 @@ function fixture({ cliModel = CODEX, refresh = async provider => ({ provider, st
   plugin.settings = { ...plugin.settings, cliModel };
   plugin.logs = { appendLog: (level, message) => seen.logs.push([level, message]) };
   plugin.codexDiagnostic = () => { seen.codexDiag++; return { installed: codexInstalled }; };
+  // The first use asks the tool whether it is signed in (steps-ai-setup.cjs); no process here.
+  plugin.aiRuntime.signIn = async () => 'unknown';
   plugin.refreshModelDiscovery = async provider => { seen.refresh.push(provider); return refresh(provider); };
   plugin.openCodexSetupGuide = () => { seen.codexGuide++; };
   plugin.openClaudeSetupGuide = () => { seen.claudeGuide++; };

@@ -668,6 +668,8 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-setup-steps { padding-left: 24px; line-height: 1.7; }
 .vam-setup-note, .vam-setup-path { color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1.6; }
 .vam-setup-path { overflow-wrap: anywhere; }
+.vam-setup-command { display: block; margin-top: 6px; overflow-wrap: anywhere; user-select: text; }
+.vam-setup-links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .vam-node.is-readonly, .vam-node.is-readonly:active { cursor: pointer; }
 .vam-sample-summary { color: var(--text-muted); line-height: 1.6; }
 .vam-sample-detail { line-height: 1.6; }

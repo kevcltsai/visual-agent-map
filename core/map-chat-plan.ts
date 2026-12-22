@@ -461,6 +461,10 @@ export function isInsideMapFolder(path: string, folder: string | undefined): boo
   return base.every((part, index) => inner[index] === part);
 }
 
+/** What the first reply on an empty map may do without a plan however many actions it has: it only adds, and one undo takes it all back. */
+const isFirstBuildSafe = (action: MapChatAction): boolean =>
+  action.kind === "rename_map" || (action.kind !== "run_map_action" && CHAIN_SAFE.has(action.kind));
+
 /** The plan a reply needs, or null when it can be applied at once. `diagrams` is the "Add diagrams after research" setting. */
 export function planFor(
   given: readonly MapChatAction[],
@@ -477,7 +481,8 @@ export function planFor(
     chatReadSources?: boolean;
     /**
      * The request was built on an empty map, with no earlier turn, as the first round and with nothing attached or included: only
-     * then may a model-written brief (a final question) apply without a plan. Missing means a plan.
+     * then may a model-written brief (a final question) apply without a plan, and only then do more than
+     * `MAP_CHAT_PLAN_ACTION_LIMIT` actions that just add cards. Missing means a plan.
      */
     briefMayApply?: boolean;
     /** How many existing cards the roll-up after this reply would integrate again without the chain having made them: any means a plan. */
@@ -524,7 +529,9 @@ export function planFor(
   // find_images never needs a plan (owner: pictures are put in without asking), so it does not count toward the action limit or the other-actions rules.
   // read_md_file writes nothing and is never shown (decision 2026-11-15-map-chat-file-bugs#2): it does not count either.
   const planned = actions.filter(action => !isFindImages(action) && action.kind !== "read_md_file");
-  if (planned.length > MAP_CHAT_PLAN_ACTION_LIMIT && !imageAddsOnly && !autoOnlySafe && !auto)
+  // The first message on an empty map (`briefMayApply`) has nothing there to damage: its cards are made at once.
+  const firstBuild = options.briefMayApply === true && !notRequested && planned.every(isFirstBuildSafe);
+  if (planned.length > MAP_CHAT_PLAN_ACTION_LIMIT && !imageAddsOnly && !autoOnlySafe && !auto && !firstBuild)
     reasons.push("many_actions");
   const research = researchTargetsOf(actions, context.selectedCount);
   // The roll-up rewrites the user listed on the plan are calls too: the user consents to them.

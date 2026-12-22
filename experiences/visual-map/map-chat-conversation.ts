@@ -29,6 +29,7 @@ import type { RecordTurnStatus } from "../../core/map-chat-records";
 import type { MapChatRequest, MapChatResult, MapChatService } from "../../core/map-chat-service";
 import { mapChatStep, type MapChatAction } from "../../core/steps/map-chat/step";
 import type { GrowingCards } from "../../core/growing-cards";
+import { nameApart } from "../../core/map-chat-own-name";
 import type { ModelChoice } from "../../ai/model-resolution";
 import { t } from "../../i18n";
 import type { MapDocument } from "../../map-model";
@@ -43,6 +44,7 @@ import type {
   MapChatTurnHandle
 } from "./map-chat";
 import { newChatWork, type ChatChainRun, type ChatRoundWork, type MapChatChainRunner } from "./map-chat-chain-run";
+import { failureReason, keptNextStep } from "./growing-kept";
 import { bookPlanDiff, bookStructureCard, bookThreadDiff } from "./book-plan-diff";
 import { planGhostRelations, planGhostSpecs, type PlanGhostRelation, type PlanGhostSpec } from "./chat-plan-preview";
 import type { TransactionEntry } from "./map-transaction";
@@ -77,6 +79,7 @@ export type ChatTurnPanel = ChatPlanPanel &
     | "attachComparison"
     | "attachUpgrades"
     | "fail"
+    | "setNameOffer"
     | "setUnreadNotes"
     | "setReplyBasis"
     | "addSteer"
@@ -116,7 +119,7 @@ export interface MapChatConversationPorts {
   panel(): ChatTurnPanel | null;
   closed(): boolean;
   path(): string;
-  map(): Pick<MapDocument, "id" | "nodes"> | null;
+  map(): Pick<MapDocument, "id" | "nodes" | "title"> | null;
   notesLoading(): boolean;
   selectionIds(): string[];
   imageId(): string | null;
@@ -1122,8 +1125,16 @@ export class MapChatConversation {
               changeRequested: run.changeRequested,
               rollupRewrites: rewrites.length
             };
+            // Only the name keeps a first map waiting: its cards are made at once, and the name alone is offered (see nameApart).
+            const apart =
+              planOptions.firstBuild && !result.suggestions?.length
+                ? nameApart(result.actions, fullMessage, this.ports.map()?.title ?? "", actions =>
+                    planFor(actions, request.context, planOptions)
+                  )
+                : null;
+            if (apart) result.actions = apart.actions;
             const plan =
-              (result.actions.length ? planFor(result.actions, request.context, planOptions) : null) ??
+              (result.actions.length && !apart ? planFor(result.actions, request.context, planOptions) : null) ??
               (result.suggestions?.length
                 ? { reasons: [], estimatedCalls: estimateChatCalls(result.actions, request.context, planOptions) }
                 : null);
@@ -1180,6 +1191,7 @@ export class MapChatConversation {
               if (result.comparison) chat.attachComparison(result.comparison, anchor);
               if (result.upgrades) chat.attachUpgrades(result.upgrades, asked.held !== null);
               chat.setReplyBasis(turn, replyBasisOf(request.context.basis));
+              if (apart?.suggested) this.offerMapName(turn.assistant, apart.suggested, request.context, anchor.id);
               this.showUnreadResearch(chat, turn, request.context);
               this.ports.markTurn(origin, request, entry);
               if (record?.end("done", { reply: result.reply, lines: shown, rejected: result.rejected }))
@@ -1192,6 +1204,14 @@ export class MapChatConversation {
             if (alive()) {
               const failure = this.ports.errorText(error);
               const timedOut = isTimeoutError(error);
+              const kept = this.keepable(run);
+              if (kept) {
+                failure.text =
+                  t("ui.map_growing_failed_0_1", failureReason(error, failure.text), addedCards(kept)) +
+                  keptNextStep(this.grown!.cards);
+                failure.wrapped = true;
+                turn.assistant.kept = true;
+              }
               chat.fail(failure.text, failure.wrapped ? failure.text : undefined, failure.technical);
               record?.end("failed", {
                 reason: timedOut ? "timeout" : "error",
@@ -1200,8 +1220,13 @@ export class MapChatConversation {
                 error: { text: failure.text, technical: failure.technical ?? "" }
               });
               this.returnSteers(steerState);
-              // A round that already waited out the provider's timeout is not sent again on its own: that would double the wait.
-              if (timedOut || !this.ports.chain().retryAutoRound(run, origin))
+              if (kept) {
+                // The task is over before the cards are written; keepGrown takes the drawn ones away.
+                this.releaseChatTask();
+                void this.keepGrown(kept);
+              }
+              // Kept cards are not written a second time by a resend. A round that already waited out the provider's timeout is not sent again on its own: that would double the wait.
+              if (kept || timedOut || !this.ports.chain().retryAutoRound(run, origin))
                 this.ports.chain().interruptChain(run, "failed");
             }
             return;
@@ -1324,7 +1349,9 @@ export class MapChatConversation {
     const kept = this.keepable(run);
     // Before the panel marks the answer stopped: the record keeps the text that had streamed in.
     this.ports.endRecord("stopped");
-    this.ports.panel()?.markStopped(kept ? t("ui.map_growing_stopped_0", addedCards(kept)) : undefined);
+    const said = kept ? t("ui.map_growing_stopped_0", addedCards(kept)) + keptNextStep(this.grown!.cards) : undefined;
+    if (kept && this.steer) this.steer.turn.assistant.kept = true;
+    this.ports.panel()?.markStopped(said);
     if (kept) void this.keepGrown(kept);
     else this.setGrown(null);
     this.ports.chain().interruptChain(run, "stopped");
@@ -1333,7 +1360,7 @@ export class MapChatConversation {
     this.ports.panel()?.focusInput();
   }
   /**
-   * What Stop may keep of a first map that was growing: the finished cards, checked like a reply. Nothing when a whole reply of them
+   * What Stop or a failure may keep of a first map that was growing: the finished cards, checked like a reply. Nothing when a whole reply of them
    * would have waited for the user's yes. The field that says a change was asked for comes after the cards: the user saw them grow.
    */
   private keepable(run: ChatChainRun | null): MapChatResult | null {
@@ -1349,12 +1376,57 @@ export class MapChatConversation {
       // Judged with everything the AI had finished; only what makes the map is then kept.
       // The research of a tree just built never starts by itself, so it does not count here either.
       const { actions } = holdNewTreeResearch(result.actions, run.builtTree, run.createdIds);
-      if (planFor(actions, request.context, options)) return null;
-      result.actions = result.actions.filter(action => action.kind === "add_child" || action.kind === "rename_map");
+      const judge = (some: readonly MapChatAction[]): MapChatPlan | null => planFor(some, request.context, options);
+      const apart = options.firstBuild ? nameApart(actions, request.message, map.title, judge) : null;
+      if (!apart && judge(actions)) return null;
+      result.actions = (apart?.actions ?? result.actions).filter(
+        action => action.kind === "add_child" || action.kind === "rename_map"
+      );
       return addedCards(result) ? result : null;
     } catch {
       return null;
     }
+  }
+  /** The AI's name for a map that was named by the user's own words: one button under the reply, its own undo step. */
+  private offerMapName(
+    message: MapChatMessage,
+    title: string,
+    baseline: PlanBaseline & Pick<MapChatContext, "basis" | "parents">,
+    mapId: string | undefined
+  ): void {
+    const replaces = this.ports.map()?.title;
+    const take = async (): Promise<void> => {
+      const chat = this.ports.panel();
+      const map = this.ports.map();
+      if (!chat || !map || message.nameOffer !== offer || chat.isBusy || this.applying) return;
+      const anchor = { path: this.ports.path(), id: mapId };
+      const blocked = this.ports.applyBlock(anchor);
+      if (blocked !== null) {
+        this.ports.notice(blocked);
+        chat.setNameOffer(message, offer);
+        return;
+      }
+      this.applying = true;
+      let lines: MapChatLine[];
+      try {
+        lines = await this.ports.applyActions(
+          { reply: "", actions: [{ kind: "rename_map", title, replaces }], rejected: [], remaining: "" },
+          baseline,
+          () => !this.ports.closed(),
+          anchor,
+          { context: baseline, work: newChatWork(), continuation: false, chain: null }
+        );
+      } catch (error) {
+        lines = [{ status: "failed", text: errorMessage(error) }];
+      } finally {
+        this.applying = false;
+      }
+      for (const line of lines) if (line.status !== "done") this.ports.notice(line.text);
+      if (!this.ports.closed()) chat.setNameOffer(message);
+      this.flushSteers(true);
+    };
+    const offer = { title, take: (): void => void take() };
+    this.ports.panel()?.setNameOffer(message, offer);
   }
   /** Makes the finished cards real, as one undo step. The unfinished card is dropped. */
   private async keepGrown(kept: MapChatResult): Promise<void> {

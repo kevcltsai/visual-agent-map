@@ -428,6 +428,10 @@ export interface MapChatMessage {
   bookAsk?: BookAsk;
   /** On an assistant message: the reply's upgrade offers, waiting until something it wrote is on the map (in memory only). */
   upgrades?: MapChatUpgrade[];
+  /** On an assistant message: the name the AI would give the map, waiting for the user's press (in memory only). */
+  nameOffer?: { title: string; take(): void };
+  /** On an assistant message: it ended early and its finished cards are on the map, so sending the question again would make them twice. */
+  kept?: boolean;
 }
 
 /** One task: the question the user sent and the rounds that continued it, with their answers. Only the last answer shows the task's line. */

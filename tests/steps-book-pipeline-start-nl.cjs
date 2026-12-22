@@ -210,8 +210,8 @@ test('length first: the reader sits above the reading time under "More settings"
   assert.deepEqual(reading(modal).map(r => r.attrs.value), ['30', '60', '180', 'custom']);
   assert.equal(readingNow(modal), 1, '1 hour by default');
   assert.deepEqual(byCls(modal, 'vam-book-start-reading-option').map(l => l.children.at(-1).text), ['30 分鐘', '1 小時', '3 小時', '自訂'], 'each radio sits inside its own label');
-  assert.ok(shown(reading(modal)[0]) && shown(customBox(modal)), 'on screen');
-  assert.equal(customBox(modal).disabled, true, 'the number field waits until Custom is chosen');
+  assert.ok(shown(reading(modal)[0]), 'on screen');
+  assert.ok(customBox(modal).disabled && !shown(customBox(modal)), 'the number field shows only once Custom is chosen');
   modal.close();
 });
 
@@ -220,7 +220,7 @@ test('length first: a saved reading time is preselected (ready choice or custom 
   const saved = card({ extra: { readingMinutes: 180 }, onStart: (p, s, l, minutes) => got.push(minutes) });
   assert.equal(readingNow(saved), 2); startWith(saved);
   const odd = card({ extra: { readingMinutes: 95 }, onStart: (p, s, l, minutes) => got.push(minutes) });
-  assert.equal(readingNow(odd), 3, 'custom'); assert.equal(customBox(odd).value, '95'); assert.equal(customBox(odd).disabled, false); startWith(odd);
+  assert.equal(readingNow(odd), 3, 'custom'); assert.equal(customBox(odd).value, '95'); assert.ok(!customBox(odd).disabled && shown(customBox(odd))); startWith(odd);
   const pre = card({ extra: { readingMinutes: 180, prefill: { reader: '常熬夜的上班族', minutes: 30 } }, settings: { reader: '舊讀者' }, onStart: (p, s, l, minutes) => got.push([minutes, p.reader]) });
   assert.equal(readingNow(pre), 0, 'the chat answer beats the saved time'); assert.equal(field(pre, '讀者').value, '常熬夜的上班族'); startWith(pre);
   const plain = card({ onStart: (p, s, l, minutes) => got.push(minutes) }); startWith(plain);

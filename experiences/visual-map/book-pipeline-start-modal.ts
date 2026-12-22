@@ -215,6 +215,7 @@ export function renderReadingChoice(
       option.toggleClass("is-on", radio.checked);
     }
     input.disabled = preset;
+    custom.hidden = preset;
     if (!preset) input.value = String(minutes);
   };
   for (const choice of choices) {

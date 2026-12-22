@@ -2579,6 +2579,7 @@ export class VisualAgentMapView extends ItemView {
   /** True when branches cannot be changed here: integration mode, AIM, or no saved map. */
   private clipboardReadOnly(): boolean {
     return (
+      !!this.presentationSession.presentation ||
       this.noteLoading.notesLoading() ||
       this.selection.state.multiSelectMode ||
       this.outlineImportRun.outlineImportTarget().map !== "editable"

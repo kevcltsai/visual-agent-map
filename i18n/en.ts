@@ -2136,14 +2136,14 @@ export const en = {
   "ui.ai_not_ready_where": "Settings → Visual Agent Map → AI connection shows its status.",
   "ui.ai_setup_title": "Connect an AI tool",
   "ui.ai_setup_intro":
-    "VAM answers with an AI tool on your computer. Install one with its official guide, then come back here.",
+    "VAM answers with an AI tool on your computer. Install one and sign in with its official guide, then come back here.",
   "ui.ai_setup_not_found_yet": "Not found yet. Finish installing and signing in, then come back here.",
   "ui.ai_setup_not_signed_in_yet": "Not signed in yet. Finish signing in, then come back here.",
   "ui.ai_setup_sign_in_title": "One step left: sign in",
   "ui.ai_setup_sign_in_intro":
     "The AI tool is installed, but not signed in. Sign in with its official guide, then come back here.",
-  "ui.ai_setup_sign_in_codex": "Sign in to Codex",
-  "ui.ai_setup_sign_in_claude": "Sign in to Claude Code",
+  "ui.ai_setup_sign_in_codex": "How to sign in to Codex",
+  "ui.ai_setup_sign_in_claude": "How to sign in to Claude Code",
   "ui.ai_setup_install_codex": "Install Codex (ChatGPT account)",
   "ui.ai_setup_install_claude": "Install Claude Code (Claude account)",
   "ui.ai_found_claude_code_send_to_start": "Found Claude Code. Press send to start.",

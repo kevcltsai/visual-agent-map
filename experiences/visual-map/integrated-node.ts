@@ -1,6 +1,7 @@
 import { noteLanguageOf, outputStructure, t, type ContentLanguage } from "../../i18n";
 import { Notice } from "obsidian";
 import { documentsSnapshot } from "../../ai/reference-materials";
+import { webBasisOf } from "../../core/card-trust";
 import { sanitizeModelTitle } from "../../core/title-safety";
 import { type MapNode, relationAllowed, setTopicRelations } from "../../map-model";
 import { arrangeNewTree, layoutOf } from "../../map-layout";
@@ -110,6 +111,9 @@ export class IntegratedNode {
     const detailTemplate = (
       await this.host.cardContext().mapStyle(language, { style: task.options.noteStyle, kind: "topic" })
     ).template;
+    const webBasis = webBasisOf(
+      await Promise.all(sources.map(source => this.plugin.repo.readNote(source.path, this.map ?? undefined)))
+    );
     // One write with the finished content: a crash can never leave an empty shell for startup adoption to list (F06-z).
     const integrated = await this.plugin.repo.createNote(
       sanitizeModelTitle(title),
@@ -144,6 +148,7 @@ export class IntegratedNode {
             // Every note it was read from, the references' originals included.
             sourcePaths: latest.documents.map(document => document.path),
             status: "completed",
+            webBasis,
             ...formatIssuesPatch(result.formatIssues, this.plugin.settings.language)
           },
           options: { detailTemplate, newVisualReferences: true, structure: outputStructure(language) }

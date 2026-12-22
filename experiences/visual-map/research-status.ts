@@ -12,6 +12,7 @@ import { type NoteLoading } from "./note-loading";
 import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
 import { type TopicSelection } from "./topic-selection";
+import { TrustResearch } from "./trust-research";
 import { type UiParts } from "./ui-parts";
 
 /** What the several-topic research and its retries need from the map view. */
@@ -30,7 +31,11 @@ export interface ResearchStatusHost {
 
 /** The several-topic research: its dialog, its status bar, the failure counts and both retry buttons. */
 export class ResearchStatus {
-  constructor(private readonly host: ResearchStatusHost) {}
+  /** The 可信度 legend's ⓘ and the 完整研究 it starts (trust-research.ts). */
+  readonly trust: TrustResearch;
+  constructor(private readonly host: ResearchStatusHost) {
+    this.trust = new TrustResearch(host);
+  }
   private get session(): MapSession {
     return this.host.session();
   }

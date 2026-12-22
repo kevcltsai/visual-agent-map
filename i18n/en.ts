@@ -4184,24 +4184,52 @@ export const en = {
   "ui.ask_here": "Ask about this spot",
   "ui.ask_here_note": "📍Here",
   "ui.ask_here_draft": "📍Here: ",
-  "ui.trust_title": "Trust level (3 is highest)",
-  "ui.trust_level_3_text":
-    "Full research: the AI opened the pages and checked them. Numbers have sources; calculated or assumed ones are stated.",
-  "ui.trust_level_3_short": "pages opened and checked",
-  "ui.trust_level_2_text":
-    "Quick research: the AI searched the web but only read the search summaries, without opening the pages.",
-  "ui.trust_level_2_short": "search summaries only",
-  "ui.trust_level_1_text":
-    "Not checked on the web (the AI's own knowledge, or written by you). Not necessarily wrong, just not checked.",
-  "ui.trust_level_1_short": "not checked on the web",
+  "ui.trust_title": "Trust",
+  "ui.trust_low": "Low",
+  "ui.trust_low_text":
+    "Only the AI's own knowledge, or written by you. Not necessarily wrong, just not checked on the web yet.",
+  "ui.trust_mid": "Medium",
+  "ui.trust_mid_text":
+    "The AI looked on the web but not everything is matched: it only read search results, or some numbers did not match a source.",
+  "ui.trust_high": "High",
+  "ui.trust_high_text": "The AI opened the web pages and checked item by item; every number has a source.",
+  "ui.trust_raise_title": "Want it higher?",
   "ui.trust_raise":
-    "To raise it: Quick research → 2, Full research → 3. If some numbers still don't match, it stays at 2.",
-  "ui.trust_raise_edit":
-    "If you edit a researched card, it goes back to 1: its words are no longer the ones that were checked.",
-  "ui.trust_note": "The card colour is yours for sorting; it has nothing to do with the trust level.",
-  "ui.trust_info_button": "Trust level: what 1, 2 and 3 mean",
-  "ui.trust_hover_0_1": "Trust level {0}: {1}",
-  "ui.trust_unsourced": 'A card tagged "No source found" also counts as 1: it states things no source backs.'
+    'Pick cards for a full research: the AI opens web pages and checks the text against them. When everything matches, the card becomes High. "Proofread all" only looks for cards that contradict each other, so it does not raise trust.',
+  "ui.trust_raise_button": "Pick cards for full research",
+  "ui.trust_left_button_0": "Last time: {0} not High",
+  "ui.trust_left_title_0": "{0} did not reach High",
+  "ui.trust_note":
+    "If you edit a researched card it goes back to Low, because the new words are not checked. The card colour is yours for sorting; it has nothing to do with trust.",
+  "ui.trust_info_button": "What trust means and how to raise it",
+  "ui.trust_pick_none": "There is no card to raise.",
+  "ui.trust_pick_intro": "Pick only the cards that matter to you; there is no need to do them all.",
+  "ui.trust_pick_own": "Yours, will be replaced",
+  "ui.trust_pick_result":
+    "The text is written anew; the old version is backed up first. Not every card may reach High: some pages cannot be opened, some numbers have no source. Afterwards you are told which cards and what to do.",
+  "ui.trust_pick_all": "Select all",
+  "ui.trust_pick_all_ai": "Select all (not yours)",
+  "ui.trust_pick_clear": "Clear",
+  "ui.trust_pick_start_0": "Start full research ({0})",
+  "ui.trust_pick_first": "Pick a card first",
+  "ui.trust_pick_tokens_0_1": "Estimate: {0}M–{1}M tokens, from a few earlier runs. Fewer cards use less.",
+  "ui.trust_pick_offline": "Web research is off, so a run would not raise trust. Turn it on in the research settings.",
+  "ui.trust_gap_unfinished": "This card was not finished.",
+  "ui.trust_gap_below": "It was put together from the cards below it and not checked on the web itself.",
+  "ui.trust_gap_check": "The text is written, but the final check did not finish.",
+  "ui.trust_gap_pages": "Some cited pages could not be opened or read to the end, so they could not be compared.",
+  "ui.trust_gap_numbers": "Some numbers or statements were not found in the sources.",
+  "ui.trust_gap_nothing": "It has no statement that needs comparing with a source.",
+  "ui.trust_gap_changed": "The text was adjusted after the check.",
+  "ui.trust_next_again": "Next: run it again.",
+  "ui.trust_next_below": "Next: pick only this card and run it again.",
+  "ui.trust_next_pages": "Next: run it again, it may find pages that open; or open the sources in the card yourself.",
+  "ui.trust_next_numbers": "Next: if it matters, run it again; open the source before you rely on a number.",
+  "ui.trust_next_nothing": "No need to run it again; Medium is normal here.",
+  "ui.trust_again": "Run again",
+  "ui.trust_done_all_0": "Full research done: {0} now High.",
+  "ui.trust_done_0_1": "Full research done: {0} now High, {1} not.",
+  "ui.trust_done_why": "Why, and what next"
 } as const;
 
 export type TranslationKey = keyof typeof en;

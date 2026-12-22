@@ -207,8 +207,17 @@ export class CardCoverLayer {
       const resolve = (link: string): TFile | null => this.app.metadataCache.getFirstLinkpathDest(link, node.path);
       const declared = this.coverPictureOf(node) ? null : declaredCoverMissing(cache, resolve);
       const lost = new Set(declared ? [declared] : []);
+      // A Markdown image writes its path encoded, the cache gives it decoded.
+      const raw = `${note?.detail ?? ""}\n${note?.prompt ?? ""}`;
+      const decoded = raw.replace(/(?:%[0-9a-f]{2})+/gi, run => {
+        try {
+          return decodeURIComponent(run);
+        } catch {
+          return run;
+        }
+      });
       for (const link of missingImageEmbeds(cache, resolve))
-        if (!note?.detail?.includes(link) && !note?.prompt?.includes(link)) lost.add(link);
+        if (!raw.includes(link) && !decoded.includes(link)) lost.add(link);
       return lost.size;
     } catch {
       return 0;

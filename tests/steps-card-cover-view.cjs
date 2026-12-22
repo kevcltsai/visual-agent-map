@@ -742,6 +742,8 @@ test('share snapshot: cover and preview pictures gone from the vault are counted
   assert.equal(lostOf(gone, { detail: 'text' }), 1, 'a picture in the preview');
   assert.equal(lostOf({ frontmatter: { 'topic-cover': '[[img/gone-for-good.png]]' }, ...gone }), 1, 'the same picture counts once');
   assert.equal(lostOf(gone, { detail: '![[img/gone-for-good.png]]' }), 0, 'the Detail is counted when it renders');
+  const spaced = { embeds: [{ link: '../圖片/not there.png' }] };
+  for (const path of ['../圖片/not%20there.png', encodeURI('../圖片/not there.png'), '<../圖片/not there.png>']) assert.equal(lostOf(spaced, { detail: `![](${path})` }), 0, `counted with the Detail: ${path}`);
   assert.equal(lostOf(gone, { detail: '', prompt: '![[img/gone-for-good.png]]' }), 0, 'the Prompt never travels');
   assert.equal(lostOf({ embeds: [{ link: 'img/share-ring.png' }] }), 0);
   assert.equal(lostOf({ embeds: [{ link: 'Other note' }] }), 0);

@@ -2619,6 +2619,8 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-trust-sample[data-trust="3"] { --vam-trust-line: color-mix(in srgb, var(--color-cyan) 42%, var(--text-normal)); border-width: 3px; }
 /* On a narrow canvas the zoom bar needs the width: the legend stands above it. */
 @container vam-canvas (max-width: 820px) { .vam-trust-legend { bottom: calc(62px + var(--vam-status-clearance, 0px)); } }
+/* Here the zoom controls take two rows. */
+@container vam-canvas (max-width: 420px) { .vam-trust-legend { bottom: calc(96px + var(--vam-status-clearance, 0px)); } }
 /* Its ⓘ window, the choice of cards for 完整研究 and what a run left below 高. */
 .modal.vam-trust-modal { width: 560px; max-width: 92vw; }
 .vam-trust-levels { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; margin: 0; }

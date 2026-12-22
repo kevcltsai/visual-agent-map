@@ -212,6 +212,17 @@ export function removeClaims(text: string, failed: readonly WriterClaim[]): { te
   return { text: out.join("\n"), removed: gone.size };
 }
 
+/** `next`, a text that lost sentences, with a full stop where a line now ends in the middle of a sentence ("降至49,128輛；"). `was`: the text before. */
+export function closedLines(next: string, was: string): string {
+  const before = new Set(was.split("\n").map(line => line.trimEnd()));
+  return next
+    .split("\n")
+    .map(line =>
+      before.has(line.trimEnd()) ? line : line.replace(/[；，、]\s*$/, "。").replace(/(?<=\S)\s*[;,]\s*$/, ".")
+    )
+    .join("\n");
+}
+
 const TURNS =
   /雖然|虽然|儘管|尽管|即使|如果|因為|因为|由於|由于|不但|不僅|不仅|although|though|while|because|since|\bif\b/i;
 
@@ -251,7 +262,7 @@ export function cutFromSummary(
     })
     .join("\n");
   const cut = removeClaims(shorter, gone);
-  const next = cut.text.length * 2 >= text.length ? cut.text : text;
+  const next = cut.text.length * 2 >= text.length ? closedLines(cut.text, text) : text;
   const left = failed.filter((_claim, at) => patterns[at].test(next.normalize("NFKC")));
   const before = failed.filter((_claim, at) => patterns[at].test(text.normalize("NFKC")));
   return { text: next, removed: before.length - left.length, left };

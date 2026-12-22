@@ -53,13 +53,21 @@ export const periodsIn = (text: string): string[] => [
     })
   )
 ];
-/** The years a text is about: one it only compares with (較2031年減少2.4%) is left out when it names another. */
-export const datesIn = (text: string): string[] => {
-  const own = periodsIn(
-    text.replace(/(?:較|较|比|相較於|\bcompared (?:with|to))\s*(?:19|20)\d\d(?!\d)\s*年?度?(?!\s*(?:\d|的))/gi, " ")
+/** "較2031年", "compared with 2031", and what follows up to the next stop. */
+const COMPARED =
+  /((?:相較於|相较于|相較|相较|較|较|比|\bcompared (?:with|to))\s*(?:19|20)\d\d(?!\d)\s*年?度?)(?!\s*(?:\d|的))([^，。；;、\n]*)/gi;
+const MOVES =
+  /[增減减升降跌漲涨長长滑退縮缩多少高低]|\b(?:up|down|rose|fell|grew|gr[eo]w\w*|increas\w*|decreas\w*|declin\w*|drop\w*|higher|lower)\b/i;
+/**
+ * The years a text is about, without one it only compares with (較2031年減少2.4%): that is no year of its number, also when the text names no
+ * other. 相較2031年市占僅3.1% gives a number of that year, so it stays.
+ */
+export const datesIn = (text: string): string[] =>
+  periodsIn(
+    text.replace(COMPARED, (all, _year: string, rest: string) =>
+      /\d/.test(rest) && !MOVES.test(rest) ? all : ` ${rest}`
+    )
   );
-  return own.length ? own : periodsIn(text);
-};
 /** Words that move a column or title to another time than the page's own. */
 const RELATIVE =
   /去年|前年|上年|上月|上個月|上个月|同期|明年|預測|预测|累計至|\b(?:last|prior|previous|next|earlier|forecast|ago|year-ago)\b/i;
@@ -224,7 +232,55 @@ function tableProof(page: Page, record: FigureRecord): FigureProof | undefined {
   return undefined;
 }
 
-/** The passage as the page has it, from the subject to the number. The year must stand in it: one from elsewhere may be another figure's. */
+/** "全年度掛牌…": a sentence that speaks of one year without naming it. */
+const WHOLE_YEAR =
+  /全年|年度|同年|當年|当年|該年|该年|\b(?:annual(?:ly)?|full[ -]year|that year|(?:for|in) the year)\b/i;
+/** The page's sentence that copied words stand in and the one before it in the same paragraph; undefined when they stand in none or in several. */
+function placeOf(lines: readonly string[], copied: string): { sentence: string; before: string } | undefined {
+  const wanted = flat(copied);
+  const places = lines.flatMap(line => {
+    if (!wanted || !flat(line).includes(wanted)) return [];
+    const sentences = line
+      .split(/(?<=[。！？!?])|(?<=[a-z\d%)]\.)\s+(?=[A-Z])/)
+      .map(sentence => sentence.trim())
+      .filter(Boolean);
+    return sentences.flatMap((sentence, at) =>
+      flat(sentence).includes(wanted) ? [{ sentence, before: sentences[at - 1] ?? "" }] : []
+    );
+  });
+  return places.length === 1 ? places[0] : undefined;
+}
+/** The year of the sentence before, for one that speaks of a whole year and names none. */
+function lentYear({ sentence, before }: { sentence: string; before: string }): string | undefined {
+  const years = datesIn(before);
+  return !datesIn(sentence).length && WHOLE_YEAR.test(sentence) && years.length === 1 && /^\d{4}$/.test(years[0])
+    ? years[0]
+    : undefined;
+}
+/** The page's whole sentence around copied words, which may leave out the year or the name at its start, with the year lent to it. */
+export function sentenceAround(page: string, copied: string): string[] | undefined {
+  const place = placeOf(page.split(/\r?\n/), copied);
+  const year = place && lentYear(place);
+  return place && [place.sentence, ...(year ? [`${year}年`] : [])];
+}
+/** The time a passage without a year is of: the one year its sentence names before it, with the months named there. */
+function timeBefore(page: Page, words: string): { year: string; months: number[] } | undefined {
+  const place = placeOf(page.lines, words);
+  if (!place) return undefined;
+  const [sentence, wanted] = [flat(place.sentence), flat(words)];
+  const context = sentence.slice(0, sentence.indexOf(wanted));
+  // "去年賣出…", "第三季…": of a time these words name, not of the year.
+  const other = `${context} ${wanted}`.replace(/(?:較|较|比)[去前上]年/g, " ");
+  if (namesPeriod(other) || RELATIVE.test(other)) return undefined;
+  const lent = lentYear(place);
+  if (lent) return { year: lent, months: monthsNamed(context) };
+  const years = datesIn(place.sentence);
+  return years.length === 1 && datesIn(context).includes(years[0])
+    ? { year: years[0], months: monthsNamed(context) }
+    : undefined;
+}
+
+/** The passage as the page has it, from the subject to the number. The year must stand in it or before it in its sentence ({@link timeBefore}): one from elsewhere may be another figure's. */
 function passageProof(page: Page, record: FigureRecord): FigureProof | undefined {
   const words = record.words.trim();
   const wanted = flat(words);
@@ -256,8 +312,16 @@ function passageProof(page: Page, record: FigureRecord): FigureProof | undefined
   for (let at = page.whole.indexOf(wanted); at >= 0; at = page.whole.indexOf(wanted, at + 1))
     // A number that is a line by itself is a table's cell: its unit stands in the table, which this record leaves out.
     if (lineAt(at + wanted.length - 1) - lineAt(at) < 4 && !numeric(page.lines[lineAt(at + number)]))
-      return { text: words, value: record.value, subject: record.subject, periods: datesIn(words), words };
+      return dated(page, record, words);
   return undefined;
+}
+
+function dated(page: Page, { value, subject }: FigureRecord, words: string): FigureProof {
+  const periods = datesIn(words);
+  const time = periods.length ? undefined : timeBefore(page, words);
+  if (!time) return { text: words, value, subject, periods, words };
+  const months = monthsNamed(words).length ? [] : time.months.map(month => `${month}月`);
+  return { text: [`${time.year}年`, ...months, words].join("; "), value, subject, periods: [time.year], words };
 }
 
 /** What a record says, when the page has all of it together; undefined when the record is not right. */

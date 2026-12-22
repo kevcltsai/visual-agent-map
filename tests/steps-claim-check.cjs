@@ -151,6 +151,7 @@ test('the summary and preview do not go on stating what the body lost', () => {
   assert.match(cutFromSummary('占比 6.9%。另一市場 100 輛。', lost, [src('6.9%', A)]).text, /6\.9%/);
   // A clause that needs its other half goes whole, and a text that would lose more than half stays and is reported.
   assert.equal(cutFromSummary('雖然銷量增加，但占比只有 6.9%。Gogoro 仍是第一，光陽第二，兩家都在縮小。', lost).text, 'Gogoro 仍是第一，光陽第二，兩家都在縮小。');
+  assert.equal(cutFromSummary('Gogoro 仍是第一，光陽第二，兩家都在縮小；占比 6.9%。', lost).text, 'Gogoro 仍是第一，光陽第二，兩家都在縮小。');
   const whole = cutFromSummary('占比 6.9%。', lost);
   assert.equal(whole.text, '占比 6.9%。');
   assert.equal(whole.left.length, 1);

@@ -22,7 +22,7 @@ export interface Around {
 const fold = (text: string): string => flat(oneForm(text));
 
 /** Words of a name that a note leaves out or says in other words. */
-const LOOSE = /全年度?|年度|總計|合計|整體|平均|總|約|的/g;
+const LOOSE = /全年度?|年度|級距|级距|總計|合計|整體|平均|總|約|的/g;
 const TOTAL = /^(?:總|合計|整體|全部|全[國體台臺年]|total\b|overall\b|all\b)/i;
 const SUM = /總|合計|整體|全部|全[國體台臺球市年]|市場|\b(?:total|overall|all|altogether|market|whole)\b/i;
 const FILLER = new Set(
@@ -179,9 +179,20 @@ function cellsOf(row: string, header: string): Part[] {
       .split(/(?<!\\)\|/);
   const [heads, cells] = [cut(header), cut(row)];
   const label = `${heads[0] ?? ""} ${cells[0]}`;
-  return cells.slice(1).flatMap((cell, at) => {
-    if (!/\d/.test(undated(cell))) return [];
+  // "Gogoro（市占）" over "64,663 輛（73.9%）": the head's brackets speak of the number in brackets only.
+  const split = cells.slice(1).flatMap((cell, at): [string, string][] => {
     const head = heads[at + 1] ?? "";
+    const [outer, inner] = [head, cell].map(text => /^([^(（]*)[(（]([^()（）]*)[)）]\s*$/.exec(text));
+    const share = /[佔占率%％]|\bshare\b/i;
+    if (!outer || !inner || !share.test(outer[2]) || !/[%％]/.test(inner[2]) || /[%％]/.test(inner[1]))
+      return [[head, cell]];
+    return [
+      [outer[1], inner[1]],
+      [`${outer[1]} ${outer[2]}`, inner[2]]
+    ];
+  });
+  return split.flatMap(([head, cell]) => {
+    if (!/\d/.test(undated(cell))) return [];
     // The header's unit is the number's: 7,550 under 千袋 is 7,550 thousand.
     const unit = /[%％]|percent/i.test(head) ? "%" : (recordScale(head) ?? "");
     const full = recordScale(cell) || /[%％]/.test(cell) ? cell : cell.replace(/\d[\d,.]*/, `$& ${unit} `);
@@ -203,7 +214,9 @@ function heldOf(text: string): Held[] {
   const whole = { text, years, months: monthsNamed(text) };
   if (years.length < 2 || /respectively|分別|分别/i.test(text)) return [whole];
   const parts = partsOf(text);
-  return parts.length > 1 && parts.every(part => part.years.length === 1) ? parts : [whole];
+  const dated = parts.filter(part => part.years.length === 1);
+  // A number without a year of its own beside it is left to the whole, which has several and so gives none.
+  return parts.length > 1 && dated.length ? (dated.length === parts.length ? parts : [...dated, whole]) : [whole];
 }
 
 const RESPECTIVE = /\brespectively\b|分別|分别|依序/i;
@@ -239,6 +252,19 @@ function numbersIn(part: string, proof: string, way: "every" | "some"): boolean 
   ];
   return way === "some" ? found.some(Boolean) : found.every(Boolean);
 }
+/** The months a copied text gives the numbers of `part`: the last it names before each, until it speaks of a whole year or another year. */
+function monthsOf(part: string, text: string): readonly number[] {
+  const own: number[] = [];
+  let [found, months]: [boolean, number[]] = [false, []];
+  for (const piece of partsOf(text)) {
+    if (piece.months.length) months = piece.months;
+    else if (piece.years.length || /全年|\bfull[ -]year\b/i.test(piece.text)) months = [];
+    if (!numbersIn(part, piece.text, "some")) continue;
+    found = true;
+    own.push(...months);
+  }
+  return found ? own : monthsNamed(text);
+}
 /** Whether `sentence` has the number of a record: the ones of a page to compare it with. */
 export const says = (sentence: string, record: FigureProof): boolean => numbersIn(sentence, amountsOf(record), "some");
 
@@ -254,6 +280,20 @@ const without = (text: string, value: string): string =>
     ),
     " "
   );
+
+/** "從 71.23% 降到 57.3%": the first number is of the earlier year. */
+function rising(sentence: string, records: readonly FigureProof[]): boolean {
+  if (!/[從从由].*\d.*(?:到|至|為|为).*\d|\bfrom\b.*\d.*\bto\b.*\d/i.test(sentence) || records.length !== 2)
+    return false;
+  if (records.some(record => record.periods.length !== 1 || monthsNamed(record.text).length)) return false;
+  const [first, second] = records
+    .map(record => ({
+      at: sentence.normalize("NFKC").indexOf(record.value.normalize("NFKC")),
+      year: record.periods[0]
+    }))
+    .sort((one, other) => one.at - other.at);
+  return first.at >= 0 && first.at < second.at && first.year < second.year;
+}
 
 /** A longer sentence or quote is not compared: the work grows with the square of its length, and nobody writes one figure in so much text. */
 const SENTENCE_MAX = 1000;
@@ -306,7 +346,7 @@ export function backs(
   const every = datesIn(row ? `${around.header ?? ""}\n${bare}` : bare);
   // Numbers of different years without a word about it: which came first is not said, and may be told the wrong way round.
   const times = held.filter(proof => proof.record).map(proof => `${proof.years.join()} ${proof.months.join()}`);
-  if (!every.length && !monthsNamed(bare).length && new Set(times).size > 1) return false;
+  if (!every.length && !monthsNamed(bare).length && new Set(times).size > 1 && !rising(bare, records)) return false;
   // No amount: years, ranks and small counts, which only the whole can be held to.
   if (!parts.length) parts.push({ text: bare, years: every, months: [...new Set(monthsNamed(bare))] });
 
@@ -335,7 +375,10 @@ export function backs(
       }
       if (at && (proof.years.length > 1 || (proof.years.length ? proof.years[0] !== at : proof.record !== undefined)))
         return false;
-      if (month.length ? proof.months.some(item => !month.includes(item)) : at && proof.months.length) return false;
+      const months = proof.record ? proof.months : monthsOf(part.text, proof.text);
+      if (month.length ? months.some(item => !month.includes(item)) : at && months.length) return false;
+      // The copied text has a month, but not for this number.
+      if (month.length && !months.length && proof.months.length) return false;
       const whole = proof.record ? proof.text : (quotes.find(quote => quote.includes(proof.text)) ?? proof.text);
       const same = (one: string, other: string): boolean => numbersIn(one, other, "some");
       const record = proof.record && {

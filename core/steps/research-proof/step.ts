@@ -38,6 +38,7 @@ import {
   gapPassage,
   leadOf,
   pageOfText,
+  sentenceAround,
   UNSEARCHED,
   type FigureProof,
   type FigureRecord
@@ -453,7 +454,21 @@ export function reviewNoteProof(
       return false;
     const quoted = answer.proofs.filter((_proof, at) => !noted[at]).map(proof => proof.quote);
     const recorded = [...new Set(noted.flatMap(record => record ?? []))];
-    if (!figuresBack(fact.raw, quoted, recorded, { header: fact.header, lead: leadOf(fact.line) })) return false;
+    const around = { header: fact.header, lead: leadOf(fact.line) };
+    if (!figuresBack(fact.raw, quoted, recorded, around)) {
+      // Copied too short to show the year or the name: once more with the page's whole sentences around the copied words.
+      const whole = answer.proofs.map((proof, at) => (noted[at] ? [] : sentenceAround(pages[at]!.text, proof.quote)));
+      if (
+        whole.some(sentences => !sentences) ||
+        !figuresBack(
+          fact.raw,
+          whole.flatMap(item => item ?? []),
+          recorded,
+          around
+        )
+      )
+        return false;
+    }
     const shown = noted[0] ? noted[0].words : answer.proofs[0].quote;
     if (answer.proofs.length === 1 && pages[0]!.url && shown)
       quotes.push({

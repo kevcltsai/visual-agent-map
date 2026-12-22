@@ -14,7 +14,7 @@ import { fencedLines } from "../ai/markdown-blocks";
 import { isNewSourcesHeading, isOpenQuestionsHeading, updateLogKeys } from "../ai/section-aliases";
 import { nothingNewSentences } from "../ai/section-locale";
 import { translateNote, type ContentLanguage } from "../i18n";
-import { balanced, locateClaim, type ClaimVerdict, type WriterClaim } from "./claim-check";
+import { balanced, closedLines, locateClaim, type ClaimVerdict, type WriterClaim } from "./claim-check";
 import {
   ASSUMED,
   citedBy,
@@ -578,7 +578,7 @@ export function settleSummary(text: string, settled: Settled, language: ContentL
   const open = [...settled.missing, ...settled.unsure.filter(claim => !partly.includes(claim))];
   const kept = [...settled.confirmed.map(item => item.claim), ...partly];
   if (!open.length) return text;
-  if (!wouldEmpty(text, open, kept)) return cutStatements(text, open, kept);
+  if (!wouldEmpty(text, open, kept)) return closedLines(cutStatements(text, open, kept), text);
   return markNumbers(text, open, language);
 }
 

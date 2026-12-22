@@ -266,3 +266,63 @@ test('a very long sentence or quote is refused, not compared: the work grows wit
   const long = `Kenya sold ${Array.from({ length: 900 }, (_, i) => `${i + 1},000`).join(' and ')} tonnes in 2031.`;
   assert.equal(backs(long, [long]), false);
 });
+
+test('a news paragraph: the year may stand at the start of the sentence or in the one before; months, comparisons and the champion are read as they are meant', () => {
+  const NEWS = ['在需求轉弱的 2031 年，茶市場擴張受限。茶葉級距全年度售出 61,240 噸，整體較 2030 年衰退達 21.4%，單月高峰落在 9 月份，賣出 7,310 噸。',
+    '綠葉在 2031 年面臨改組，在門市擴張下，全年度交出 33,870 噸，成長幅度達 12.6%，市占率為 55.3%。',
+    '相較2029年市占僅4.2%，白茶2031年市占攀升至9.8%，是唯一成長「超過2倍」的品牌。',
+    '品牌排行來看，綠葉去年賣 28,450 噸奪冠，市占 47.5%。', '公司 2019 年成立。目前售出 5,120 噸。'];
+  const page = pageOfText(NEWS.join('\n'));
+  const figure = (subject, value, words) => figureProof(page, record({ pageTitle: '茶市場', subject, value, words }));
+  const all = figure('茶葉級距', '61,240', '茶葉級距全年度售出 61,240 噸');
+  const leafy = figure('綠葉', '33,870', '綠葉在 2031 年面臨改組，在門市擴張下，全年度交出 33,870 噸');
+  const bare = figure('全年度交出', '33,870', '全年度交出 33,870 噸');
+  assert.deepEqual([all, leafy, bare].map(item => plain(item.periods)), [['2031'], ['2031'], ['2031']]);
+  // Another time than the year, and a year that is only somewhere near.
+  assert.deepEqual(plain(figure('綠葉', '28,450', '綠葉去年賣 28,450 噸').periods), []);
+  assert.deepEqual(plain(figure('目前售出', '5,120', '目前售出 5,120 噸').periods), []);
+  assert.deepEqual(plain(figure('單月高峰', '7,310', '單月高峰落在 9 月份，賣出 7,310 噸').periods), ['2031']);
+  const says = (text, ...given) => backs(text, [], given);
+  assert.equal(says('2031 年茶葉賣出 61,240 噸。', all), true);
+  for (const wrong of ['2030 年茶葉賣出 61,240 噸。', '2031 年 9 月茶葉賣出 61,240 噸。', '2031 年綠茶賣出 61,240 噸。']) assert.equal(says(wrong, all), false, wrong);
+  assert.equal(says('2031 年茶葉賣出 7,310 噸。', figure('單月高峰', '7,310', '單月高峰落在 9 月份，賣出 7,310 噸')), false);
+  const [first, growth, share, sold, founded] = [NEWS[0].split('。').slice(1, 2).map(text => `${text}。`).concat('2031年'), [NEWS[1]], [NEWS[2]], [NEWS[3]], [NEWS[4]]];
+  for (const [quotes, right, wrong] of [
+    [first, '2031 年茶葉賣出 61,240 噸，較 2030 年衰退 21.4%。', ['2030 年茶葉賣出 61,240 噸。', '2031 年 9 月茶葉賣出 61,240 噸。', '2031 年茶葉賣出 7,310 噸。', '2031 年茶葉賣出 61,240 噸，較 2029 年衰退 21.4%。']],
+    [first, '2031 年 9 月茶葉賣出 7,310 噸。', ['2031 年 8 月茶葉賣出 7,310 噸。']],
+    [growth, '綠葉 2031 年成長 12.6%。', ['綠葉 2031 年成長到 12.6%。', '綠葉 2031 年衰退 12.6%。', '綠葉 2030 年成長 12.6%。', '綠葉 2031 年成長 55.3%。']],
+    [share, '白茶 2029 年市占 4.2%。', ['白茶 2031 年市占 4.2%。', '白茶 2029 年市占 9.8%。']],
+    [share, '白茶 2031 年市占 9.8%。', ['白茶 2030 年市占 9.8%。']],
+    [sold, '綠葉排名第一，市占 47.5%。', ['綠葉排名第二，市占 47.5%。']]
+  ]) {
+    assert.equal(backs(right, quotes), true, right);
+    for (const sentence of wrong) assert.equal(backs(sentence, quotes), false, sentence);
+  }
+  assert.equal(backs('2019 年售出 5,120 噸。', founded[0].split(/(?<=。)/).slice(1)), false);
+  // The head's brackets speak of the number in brackets.
+  const header = '| 年度 | 綠葉（市占） |';
+  assert.equal(backs('| 2031 | 33,870 噸（55.3%） |', growth, [], { header }), true);
+  for (const wrong of ['| 2031 | 33,870 噸（12.6%） |', '| 2030 | 33,870 噸（55.3%） |']) assert.equal(backs(wrong, growth, [], { header }), false, wrong);
+});
+
+test('"from A to B" without years takes two records in the order of their years only', () => {
+  const page = pageOfText('綠葉 2030 年市占 47.5%。\n綠葉 2031 年市占 55.3%。');
+  const [old, late] = [['47.5', '綠葉 2030 年市占 47.5%'], ['55.3', '綠葉 2031 年市占 55.3%']].map(([value, words]) => figureProof(page, record({ pageTitle: '茶', subject: '綠葉', value, words })));
+  assert.equal(backs('綠葉市占從 47.5% 升到 55.3%。', [], [old, late]), true);
+  assert.equal(backs('綠葉市占從 55.3% 降到 47.5%。', [], [old, late]), false);
+  assert.equal(backs('綠葉市占是 55.3% 和 47.5%。', [], [old, late]), false);
+});
+
+test('a sentence of the page copied too short is read with the rest of it; the copied words must be there once', () => {
+  const page = '在 2031 年，綠葉表現有感成長，全年賣出 33,870 噸。\n白茶賣出 9,120 噸。\n白茶賣出 9,120 噸。';
+  const at = [{ id: 'S1', url: URL_A, status: 'read', text: page, page }];
+  const right = (note, quote) => {
+    const parts = ['', `${note} [a](${URL_A})`];
+    const facts = step.noteFacts(parts);
+    const answers = facts.map(({ id }) => ({ id, verdict: 'ok', proofs: [{ source: 'S1', quote }], terms: [] }));
+    return step.reviewNoteProof({ checks: [], prior: [], answers }, parts, at, noteCitations({ parts, notes: parts, lookup: parts, documents: [] }), facts, []).rightQuotes.length;
+  };
+  assert.equal(right('綠葉 2031 年賣出 33,870 噸。', '綠葉表現有感成長，全年賣出 33,870 噸'), 1);
+  assert.equal(right('綠葉 2030 年賣出 33,870 噸。', '綠葉表現有感成長，全年賣出 33,870 噸'), 0);
+  assert.equal(right('白茶 2031 年賣出 9,120 噸。', '白茶賣出 9,120 噸。'), 0);
+});

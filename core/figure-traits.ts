@@ -143,6 +143,10 @@ const BY = new RegExp(
     HEDGE,
   "i"
 );
+/** 成長幅度達94.4%: the size of a change, not what it came to; 衰退達37.62% may be read either way. */
+const SIZE_OF =
+  /(?:增|減|成長|增長|長|升|降|跌|漲|滑|退|縮)(?:幅度?|率)(?:更|高|則|已|也)*(?:達到?|為|是|至)?\s*(?:約|近|\s)*$/;
+const EITHER = /(?:衰退|減少|增加|成長|增長|下滑|下跌|萎縮)(?:更|高|已)*達\s*(?:約|近|\s)*$/;
 const UNDER = /(?:不到|未達|沒有達到|沒達到|低於|少於|不足|\b(?:less than|under|below|fewer than))[^\d]{0,6}$/i;
 
 /** What `text` says of the number that stands from `start` to `end` in it. */
@@ -163,7 +167,15 @@ function traitsOf(text: string, start: number, end: number): Traits {
     ...(period && period !== "year" ? { period } : {}),
     base: nearest(left, right, BASES),
     way,
-    ...(way && TO.test(left) ? { move: "to" as const } : way && BY.test(left) ? { move: "by" as const } : {}),
+    ...(!way || (EITHER.test(left) && /^\s*%/.test(right))
+      ? {}
+      : SIZE_OF.test(left)
+        ? { move: "by" as const }
+        : TO.test(left)
+          ? { move: "to" as const }
+          : BY.test(left)
+            ? { move: "by" as const }
+            : {}),
     watts: found(right, WATTS)[0]?.id ?? found(before, WATTS).at(-1)?.id,
     under: UNDER.test(left),
     measures: within(MEASURES),
@@ -180,6 +192,8 @@ function alike(page: Traits, note: Traits, changes: boolean): boolean {
     return false;
   if (page.way && note.way && page.way !== note.way) return false;
   if (page.move && note.move ? page.move !== note.move : note.move === "by" && !page.way && !changes) return false;
+  // The size of a change is no share: 成長幅度達12.6% does not say 市占12.6%.
+  if (page.move === "by" && !note.way && note.measures.has("share") && !page.measures.has("share")) return false;
   if (page.watts && note.watts && page.watts !== note.watts) return false;
   return !apart(page.measures, note.measures) && !apart(page.places, note.places);
 }

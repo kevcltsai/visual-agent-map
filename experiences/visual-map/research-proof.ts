@@ -87,6 +87,7 @@ export interface ResearchProofHost {
 export interface ProofProgress {
   begin(path: string, attemptId: string, now: number, model?: string): void;
   stage(path: string, attemptId: string, stage: "proof", now: number): void;
+  secondLook?(path: string, now: number): void;
   end(path: string, attemptId?: string): void;
 }
 
@@ -461,6 +462,7 @@ export class ResearchProof {
             pageOf: claimPage,
             read: url => readPage(url, pageInput),
             stages: this.host.stages?.(),
+            looking: () => this.host.progress()?.secondLook?.(path, Date.now()),
             title: context.title,
             ...request,
             timeoutMs: limit,

@@ -801,25 +801,29 @@ const SHUT = 'https://shut.example.org/a';
 /** A full research of a note whose second sentence stands on a page that does not open; `second` is what the second look brings. */
 async function lookedAgain({ second, limit, unverified = [], tail = '', tags = [], web }) {
   const detail = `${SENTENCE} [a](${READ})\n\nThe old mill by the river stands on two stone arches. [a](${READ})\n\nA ticket costs 185 crowns. [b](${SHUT})${tail}`;
-  const asked = [];
+  const asked = [], shown = [];
   const h = await harness({ read: true, detail, ...(limit ? { timeoutMs: limit } : {}), script: { proof: () => proofReply(SUMMARY_RIGHT, ...unverified.map((quote, i) => check({ id: `C${i + 1}`, quote, verdict: 'unverifiable', problem: '', fixable: false, suggestion: '', sources: [] }))) } });
   if (web === false) h.host.settings.webResearch = false;
   h.host.proofPorts.pageFetch = () => async request => request.url.startsWith(SHUT) ? ({ status: 403, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'no' }) : ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: request.url.startsWith(ELSEWHERE) ? 'Visitors pay: a ticket costs 185 crowns at the gate.' : 'The tower was built in 1530 by the guild. The old mill by the river stands on two stone arches.' });
+  const store = h.host.researchProgress = new (S.load('experiences/visual-map/research-progress.ts').ResearchProgressStore)();
   const ask = h.host.askModel;
   h.host.askModel = async (...args) => ({ ...(await ask(...args)), sourceUrls: [READ, SHUT], claims: [held, { text: '185 crowns', url: SHUT, basis: 'source', from: [] }, ...tags] });
   h.host.stagePorts = { settle: async () => [], lookUp: async (request, model, reasoning, signal) => {
     if (!request.recheck) return { text: '- found', webEvents: [] };
     asked.push(request);
+    shown.push(store.get(h.node.path)?.stage);
     return second(request, signal);
   } };
   await h.run({ request: { researchMode: 'research', researchDepth: 'normal' } });
-  return { ...h, asked, proof: h.log.done[0].proof };
+  return { ...h, asked, shown, stillShown: store.get(h.node.path), proof: h.log.done[0].proof };
 }
 const TICKET = 'A ticket costs 185 crowns.';
 
 test('a number whose page did not open is looked up once at another source; the page the program reads there backs it: trust 3', async () => {
   const h = await lookedAgain({ second: () => ({ text: '', webEvents: [], recheck: { facts: [{ url: ELSEWHERE, fact: TICKET, value: '185 crowns', quote: 'a ticket costs 185 crowns at the gate' }], notFound: [] } }) });
   assert.equal(h.asked.length, 1);
+  // The longest wait of the card says what it waits for, and only while it does.
+  assert.deepEqual([h.shown, h.stillShown], [['recheck'], undefined]);
   assert.ok(h.asked[0].scope.includes('185') && h.asked[0].scope.includes(SHUT), h.asked[0].scope);
   const note = await h.note();
   assert.ok(note.detail.includes(`A ticket costs 185 crowns. [other.example.org](<${ELSEWHERE}>)`), note.detail);

@@ -2453,6 +2453,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_stage_writing": "撰寫中",
   "ui.progress_stage_with_model_0_1": "{0}・{1}",
   "ui.research_stage_charts": "加入圖表中",
+  "ui.research_stage_recheck": "有幾句還沒有來源，正在換一處再查…筆記已寫好，可以先看",
   "ui.research_slow_waiting": "回應較慢，仍在等待",
   "ui.research_announcement_0_1": "{0}：{1}",
   "ui.research_resend": "重新送出",

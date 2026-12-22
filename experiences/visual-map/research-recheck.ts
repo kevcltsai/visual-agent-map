@@ -33,6 +33,8 @@ export interface Recheck {
   read: (url: string) => Promise<string | undefined>;
   /** Absent: web research is off or the host has no look-up; every statement stays open. */
   stages: Pick<StagePorts, "lookUp"> | undefined;
+  /** Called when the look-up starts. */
+  looking?: () => void;
   title: string;
   language: ContentLanguage;
   model: string;
@@ -61,6 +63,7 @@ export async function recheckNote(input: Recheck): Promise<Rechecked> {
   let found: RecheckFound | undefined;
   const more = new Map<string, string>();
   if (asked.length && input.stages && !input.signal.aborted) {
+    input.looking?.();
     const own = stopWindow({ signal: input.signal }, input.timeoutMs);
     const request: ResearchLookupRequest = {
       title: input.title,

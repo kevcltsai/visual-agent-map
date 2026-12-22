@@ -4238,6 +4238,7 @@ export const en = {
   "ui.trust_raise_button": "Pick cards for full research",
   "ui.trust_left_button_0": "Last time: {0} not High",
   "ui.trust_left_title_0": "{0} did not reach High",
+  "ui.trust_left_more_0": "and {0} more",
   "ui.trust_note":
     "If you edit a researched card it goes back to Low, because the new words are not checked. The card colour is yours for sorting; it has nothing to do with trust.",
   "ui.trust_info_button": "What trust means and how to raise it",
@@ -4262,6 +4263,7 @@ export const en = {
   "ui.trust_gap_nothing": "It has no statement that needs comparing with a source.",
   "ui.trust_gap_changed": "The text was adjusted after the check.",
   "ui.trust_gap_offline": "This run had web research off, so nothing was checked.",
+  "ui.trust_gap_sentences": "Not found in the sources:",
   "ui.trust_next_again": "Next: run it again.",
   "ui.trust_next_below": "Next: from the ⓘ, pick only this card and run it.",
   "ui.trust_next_pages": "Next: run it again, it may find pages that open; or open the sources in the card yourself.",

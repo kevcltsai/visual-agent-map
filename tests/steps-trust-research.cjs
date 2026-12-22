@@ -213,6 +213,21 @@ test('run again leaves out a card with nothing to check, and one put together fr
   assert.equal(open([card('b', 'nothing')]).length, 0);
 });
 
+test('the reason window names the sentences to look at; a long list is counted, and a card with none keeps the plain line', async () => {
+  const proof = unheld => ({ fixed: 0, unverified: 1, unreadable: 0, unchanged: 0, noSources: false, claimsChecked: 4, uncovered: 0, ...(unheld ? { unheld } : {}) });
+  const said = async unheld => {
+    const h = harness({ topics: [], saved: { 'a.md': researched('A') } });
+    await h.trust.reportRun('Map.md', [{ id: 'a', title: 'A', status: 'succeeded', proof: proof(unheld) }], new Map([['a', 'a.md']]));
+    btns(notices.at(-1).messageEl)[0].click();
+    return text(h.opened.at(-1).contentEl);
+  };
+  assert.match(await said(['Practise 90 minutes a day.']), /Not found in the sources: Practise 90 minutes a day\. Next:/);
+  const many = await said(['s1', 's2', 's3', 's4', 's5', 's6', 's7']);
+  assert.match(many, /s5 and 2 more/);
+  assert.doesNotMatch(many, /s6/);
+  assert.match(await said(), /Some numbers or statements were not found/);
+});
+
 test('another map is open when the notice is pressed: no button that does nothing, but where to go', () => {
   const modal = new M.TrustShortfallModal({}, [{ id: 'a', title: 'A', level: 2, gap: 'pages' }], undefined);
   modal.open();

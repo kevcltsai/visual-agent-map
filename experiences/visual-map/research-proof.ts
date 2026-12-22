@@ -1,7 +1,11 @@
 import { summaryLeftByProof } from "../../core/detail-ai-hash";
 import type { AiCalls } from "../../core/ai-calls";
 import type { FetchPage } from "../../core/argument-map/source-proof";
-import type { ProofSkipReason, ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
+import {
+  unheldSentences,
+  type ProofSkipReason,
+  type ResearchProofOutcome
+} from "../../core/steps/research-proof/outcome";
 import { noteCitations } from "../../core/steps/research-proof/citations";
 import {
   applyCrossIssue,
@@ -271,6 +275,8 @@ export class ResearchProof {
   }): Promise<ResearchProofOutcome> {
     const { path, saved, result, context, options, controller, ports, record } = input;
     const outcome: ResearchProofOutcome = { fixed: 0, unverified: 0, unreadable: 0, unchanged: 0, noSources: false };
+    const doubted: string[] = [];
+    let noteNow = `${input.saved.summary}\n${input.saved.detail}`;
     const limit = ports.timeoutMs();
     const deadline = Date.now() + limit;
     const own = stopWindow(controller, limit);
@@ -335,6 +341,7 @@ export class ResearchProof {
         outcome.unverified = proof.unverified;
         if (proof.unverified) console.debug("VAM proofread unverified", { quotes: proof.unverifiedQuotes });
         outcome.unchanged = proof.problems;
+        doubted.push(...proof.unverifiedQuotes, ...proof.problemQuotes);
       } else {
         outcome.unreadable = sources.length + citations.unplaced;
         outcome.noSources = true;
@@ -423,6 +430,7 @@ export class ResearchProof {
           claimsRemoved += bare.removed;
         }
         outcome.uncovered = bare.removed;
+        doubted.push(...bare.dropped);
         // For the live checks: what was counted and the writer's tags, so a check needs no offline rerun.
         if (bare.removed)
           console.debug("VAM number coverage", {
@@ -481,6 +489,7 @@ export class ResearchProof {
         return outcome;
       }
       input.written(wrote);
+      noteNow = `${wrote.summary}\n${wrote.detail}`;
       // Research editor: a figure whose number the fix took out of the note is not handed to the cards that wait for it.
       if (result.figures) {
         const before = noteNumbers(`${saved.summary}\n${saved.detail}`);
@@ -498,6 +507,8 @@ export class ResearchProof {
       outcome.skipped = { phase, reason: why(error) };
       return outcome;
     } finally {
+      const unheld = unheldSentences(doubted, noteNow);
+      if (unheld.length) outcome.unheld = unheld;
       own.end();
     }
   }

@@ -184,6 +184,8 @@ export interface NoteProof {
   unverified: number;
   /** The sentences behind `unverified`, as quoted: for the console, so a card kept below 高 can be explained. */
   unverifiedQuotes: string[];
+  /** The sentences behind `problems`, as quoted. */
+  problemQuotes: string[];
   /** Sources not read completely (unreadable: not fetched, not allowed, failed, over the limit, not text or no content; cut: too long to send), and the ones with no address or document. */
   unreadable: number;
   /** Facts found right in exactly one web page that was read and that their sentence cites, with what the proofreader copied from it. Not yet checked against the page. */
@@ -256,10 +258,12 @@ export function reviewNoteProof(
   const unverified = raw.checks.filter(
     check => check.verdict === "unverifiable" && check.kind !== "fluency" && !saysNotFound(check.quote)
   );
+  const problems = raw.checks.filter(check => check.verdict === "problem");
   return {
     targets: fixTargetsOf(kept.map(item => item.check)).filter(target => !LINK_IN_QUOTE.test(target.quote)),
     wording: kept.filter(item => item.check.kind === "fluency").map(item => item.check.id),
-    problems: raw.checks.filter(check => check.verdict === "problem").length,
+    problems: problems.length,
+    problemQuotes: problems.map(check => check.quote),
     unverified: unverified.length,
     unverifiedQuotes: unverified.map(check => check.quote),
     unreadable: sources.filter(source => source.status !== "read").length + citations.unplaced,

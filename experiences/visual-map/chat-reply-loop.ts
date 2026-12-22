@@ -353,7 +353,7 @@ export class ChatReplyLoop {
       let movedRoot: { from: string; to: string } | null = null;
       // The folder moves with the name, so the reply's anchor follows the map to its new path.
       const fromRoot = this.plugin.repo.topicRoot(anchor.path);
-      const outcome = await this.mapSwitch.rename(action.title, anchor, same);
+      const outcome = await this.mapSwitch.rename(action, anchor, same);
       if (outcome.status === "done") {
         reply.wrote = true;
         touched.add(anchor.path);

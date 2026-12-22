@@ -25,6 +25,7 @@ import {
   type LightState,
   type StageCell
 } from "../../core/book-pipeline/progress";
+import { bookFootText, bookStepTotal } from "./book-foot";
 import { workLineOf } from "./book-work-line";
 import { aiNumbers, mustItemView, renderMustList, withUnfinished, type BookMustView } from "./book-must-list";
 import { fixAgainReplans } from "./book-fix-again-retry";
@@ -47,6 +48,8 @@ import {
   type BookRunRefusal,
   type BookSubStep
 } from "./book-pipeline-run";
+
+export { bookFootText };
 
 /**
  * Picture-book pipeline screen parts (03b): the map's top progress bar, the card badges and the refusal messages.
@@ -977,21 +980,6 @@ function renderSay(bar: HTMLElement, state: BookBarState, actions: BookBarAction
   say.createDiv({ cls: "vam-book-say-sub", text: words.sub });
 }
 
-/**
- * The steps a full bar stands for: cards x 3 + the 3 whole-book jobs, or more when a finished run has more problems open than lights
- * unlit, so 100% always means nothing is left (owner 2026-12-22).
- */
-const bookStepTotal = (model: BookProgressModel): number =>
-  Math.max(model.denominator, model.lit + (model.say.code === "unfinished" ? (model.say.open ?? 0) : 0));
-
-/** "45% done": only lit lights count (the light count is not shown, owner 2026-12-09), and what still needs the owner after the run. */
-export function bookFootText(model: BookProgressModel): string {
-  const total = bookStepTotal(model);
-  const pct = total ? Math.round((model.lit / total) * 100) : 0;
-  const shown = model.lit < total ? Math.min(pct, 99) : pct;
-  const open = model.say.code === "unfinished" ? (model.say.open ?? 0) : 0;
-  return open ? t("ui.book_foot_open_0_1", shown, open) : t("ui.book_foot_0", shown);
-}
 /** The track in three colours (plan, writing, proofread lit lights) and its foot: percentage, and the time left once known. */
 function renderTrack(bar: HTMLElement, model: BookProgressModel): void {
   const track = bar.createDiv("vam-book-track");

@@ -64,7 +64,7 @@ import { intakeAiMarkdown } from "../../ai/markdown-intake";
 import { imageKeysIn } from "../../core/image-keys";
 import { retryForOthers, retryOverloaded } from "../../core/overload-retry";
 import { failureReason, type Note, type NotePatch } from "../../repository";
-import type { UpdateMode } from "../../ai/note-style-recipe";
+import { KIND_DEFAULT_RECIPE, type UpdateMode } from "../../ai/note-style-recipe";
 import type { WritebackMode, WritebackRecord } from "../../ai/note-writeback";
 import type { MapDocument, MapNode } from "../../map-model";
 import type { ModelChoice } from "../../ai/model-resolution";
@@ -80,6 +80,7 @@ import { isLookupOverBudget } from "../../ai/context-builder";
 import { lookThenWrite, lookupRequest } from "./card-lookup";
 import type { RunStyle } from "../../ai/note-style-store";
 import { runStyleLabelText } from "../../ai/note-style-label";
+import { needsNewStyle } from "../../ai/note-style-handwriting";
 import { withThinkingOrigin } from "./thinking-origin";
 import type { CardTree } from "./subtree-plan";
 import { readBookPipeline } from "../../core/book-pipeline/model";
@@ -705,10 +706,7 @@ export class TopicRuns {
     // here: resolve again from the Detail this run sends. A whole rewrite ("fresh" is set only by it) is not held to the
     // note's sections: the AI decides them again.
     const rewrite = overrides.updateMode === "fresh";
-    if (
-      runStyle.aiSections &&
-      (runStyle.aiSections.forDetail !== note.detail || (rewrite && runStyle.aiSections.mode !== "decide"))
-    )
+    if (needsNewStyle(runStyle, note, rewrite))
       runStyle = this.ports.runStyle({ note, outputLanguage, ...(rewrite ? { rewrite } : {}) });
     const detailTemplate = runStyle.template;
     const anchorText = options.anchorContext?.(outputLanguage) || undefined;
@@ -750,7 +748,7 @@ export class TopicRuns {
       note
     );
     const styleLabel =
-      runStyle.recipe.source !== "kind" || runStyle.recipe.ref !== "builtin:general"
+      runStyle.recipe.source !== "kind" || runStyle.recipe.ref !== KIND_DEFAULT_RECIPE.topic
         ? runStyleLabelText(runStyle.label, this.ports.settings().language)
         : undefined;
     return { note, used, context, styleLabel, ...(mapTree ? { treeRefs: mapTree.refs } : {}) };

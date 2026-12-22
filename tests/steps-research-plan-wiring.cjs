@@ -1053,6 +1053,20 @@ test('H2 edge: a fence with a "## " line and the same paragraph twice stay whole
   }
 });
 
+for (const style of ['builtin:general', undefined]) {
+  test(`H2 style ${style ?? 'the default (AI suggested)'}: a handwritten note keeps its text whole and its own sections get nothing inserted; the findings go on top`, async () => {
+    const old = '### Mine\n\nMy own paragraph.\n\n### Notes\n\nMore of mine.';
+    const h = await keepHarness({ detail: old });
+    if (style) h.host.settings.noteStyleByKind = { topic: style };
+    h.reply = 'AI one';
+    await h.run();
+    const detail = await rootDetail(h);
+    assert.equal(countOf(detail, old), 1, detail);
+    assert.ok(detail.includes('AI one'), detail);
+    assert.ok(detail.indexOf('AI one') < detail.indexOf('### Mine'), 'the findings sit above the writer\'s sections');
+  });
+}
+
 // D14 b: a planned run carries the old sources as links only, never the old sentence with its old figures.
 const OLD_WITH_FIGURES = 'Old sentence: revenue was 42M last year [Report A](https://old.example/a)[^1].\n\n[^1]: Annual report, revenue 42M, https://old.example/report';
 test('D14 b: a planned parent write carries the links of its old sources, not the old sentence or footnote text with its figures; an unplanned one is unchanged', async () => {

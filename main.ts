@@ -122,6 +122,7 @@ import {
   type SaveRecipeResult,
   type StyleCategory
 } from "./ai/note-style-store";
+import { runNoteStyle } from "./ai/note-style-handwriting";
 import type { PartCategory, StyleKind } from "./ai/note-style-recipe";
 import {
   clearKindStyles,
@@ -326,14 +327,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     settings: () => this.settings,
     exchanges: () => this.exchanges,
     recordFailure: (context, error) => this.recordFailure(context, error),
-    runStyle: ({ note, outputLanguage, rewrite }) =>
-      this.noteStyles.runStyle({
-        topic: { style: note.noteStyle, template: note.detailTemplateId, tone: note.toneId },
-        kind: note.topicKind ?? "topic",
-        outputLanguage,
-        detail: note.detail,
-        ...(rewrite ? { rewrite } : {})
-      }),
+    runStyle: input => runNoteStyle(this.noteStyles, this.settings, input),
     resolveModel: runOnce => resolveTaskModel({ runOnce, current: this.currentModelChoice() }),
     clearOtherHistory: origin => {
       for (const view of this.views()) if (view !== origin) view.historyTravel.clearUndoHistory();

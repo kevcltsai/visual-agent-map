@@ -29,9 +29,13 @@ export const STYLE_KINDS: readonly StyleKind[] = [
   "aim"
 ];
 
-/** The built-in recipe each kind starts from. */
+/**
+ * The built-in recipe each kind starts from. A plain topic starts from "AI suggested" (the AI decides the sections of a
+ * first research; a note that already has sections keeps them), so a new user needs no choice. A user who picks another
+ * style is stored explicitly (`setKindStyle`) and keeps it.
+ */
 export const KIND_DEFAULT_RECIPE: Record<StyleKind, string> = {
-  topic: "builtin:general",
+  topic: "builtin:ai-suggested",
   atomic: "builtin:atomic",
   hypothesis: "builtin:hypothesis",
   evidence: "builtin:evidence",

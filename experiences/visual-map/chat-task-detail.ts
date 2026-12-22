@@ -181,9 +181,15 @@ export class ChatTaskDetail {
     return message.error && message.record && this.sentAgain(message, messages) ? message.record : message.text;
   }
   /** The note at the end of a chain; its sentence about Retry goes when the button does. */
-  buildChainNote(row: HTMLElement, message: MapChatMessage, messages: readonly MapChatMessage[]): void {
+  buildChainNote(
+    row: HTMLElement,
+    message: MapChatMessage,
+    messages: readonly MapChatMessage[],
+    undone: boolean
+  ): void {
     const note = message.chainNote;
-    if (!note) return;
+    // "Done after 3 rounds" is not true of rounds that were all undone; why a chain ended early still is.
+    if (!note || (undone && note.reason === "done")) return;
     const past = message.error && this.sentAgain(message, messages);
     const text = past ? note.text.replace(t("ui.map_chat_chain_end_failed_retry"), "").trim() : note.text;
     row.createDiv({ cls: `vam-map-chat-chain-note is-${note.reason}`, text });

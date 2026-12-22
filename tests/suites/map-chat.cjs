@@ -4476,7 +4476,7 @@ integrationTest('first build with cards found in other maps: the cards are made 
 test('typed map name: the first sentence of the message, cut at a pause when long', () => {
   const { typedMapName } = load('core/map-chat-own-name.ts');
   assert.equal(typedMapName('  \n為什麼切洋蔥會流眼淚？怎麼切才不會'), '為什麼切洋蔥會流眼淚'); assert.equal(typedMapName('Use v1.5 of it. Now'), 'Use v1.5 of it');
-  assert.equal(typedMapName('我 35 歲，想從會計轉行做資料分析師，可是又擔心薪水變少、家裡開銷變大，幫我建一張心智圖想清楚'), '我 35 歲，想從會計轉行做資料分析師，可是又擔心薪水變少'); assert.equal(typedMapName(' '), ''); assert.equal([...typedMapName('字'.repeat(90))].length, 40);
+  assert.equal(typedMapName('我 35 歲，想從會計轉行做資料分析師，可是又擔心薪水變少、家裡開銷變大，幫我建一張心智圖想清楚'), '我 35 歲，想從會計轉行做資料分析師，可是又擔心薪水變少、家裡開銷變大'); assert.equal(typedMapName(' '), ''); assert.equal([...typedMapName('字'.repeat(90))].length, 40);
 });
 
 test('UX B1: the "consent" stage names no model, offers no Stop, and the model\'s seconds start when the user agrees', () => {

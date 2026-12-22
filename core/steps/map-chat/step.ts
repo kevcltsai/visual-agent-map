@@ -211,10 +211,7 @@ export type MapChatAction =
   /** Always the last action: switch to the map the title names (matched by the view, not the model). */
   | { kind: "open_map"; title: string }
   /** Always the first action: names the map the user is talking in (an empty map still waiting for its name); no other map is made. */
-  /**
-   * `typed`: the name is the user's own words, set by VAM, and a name that is taken gets a number. `replaces`: the user took the AI's
-   * suggestion, which may replace exactly this name. The model never sets either one.
-   */
+  // Set by VAM, never by the model. typed: the user's own words (numbered when taken); replaces: the one name an accepted suggestion may replace.
   | { kind: "rename_map"; title: string; typed?: true; replaces?: string }
   | { kind: "collapse_topic"; nodeId: string }
   | { kind: "expand_topic"; nodeId: string }

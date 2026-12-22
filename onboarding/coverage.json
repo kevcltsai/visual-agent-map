@@ -1,0 +1,187 @@
+{
+ "scenarios": [
+  "understand-topic"
+ ],
+ "rows": [
+  {
+   "id": "action:add_child",
+   "shown": [
+    "understand-topic"
+   ]
+  },
+  {
+   "id": "action:rename_topic",
+   "notShown": "advanced"
+  },
+  {
+   "id": "action:update_summary",
+   "notShown": "advanced"
+  },
+  {
+   "id": "action:edit_topic_note",
+   "notShown": "advanced"
+  },
+  {
+   "id": "action:move_topic",
+   "notShown": "advanced"
+  },
+  {
+   "id": "action:delete_topic",
+   "shown": [
+    "understand-topic"
+   ]
+  },
+  {
+   "id": "action:edit_md_file",
+   "notShown": "housekeeping"
+  },
+  {
+   "id": "action:create_md_file",
+   "notShown": "housekeeping"
+  },
+  {
+   "id": "action:select_topics",
+   "shown": [
+    "understand-topic"
+   ]
+  },
+  {
+   "id": "action:run_map_action",
+   "shown": [
+    "understand-topic"
+   ]
+  },
+  {
+   "id": "action:create_map",
+   "notShown": "housekeeping"
+  },
+  {
+   "id": "action:open_map",
+   "notShown": "housekeeping"
+  },
+  {
+   "id": "action:collapse_topic",
+   "notShown": "housekeeping"
+  },
+  {
+   "id": "action:expand_topic",
+   "notShown": "housekeeping"
+  },
+  {
+   "id": "action:auto_layout",
+   "shown": [
+    "understand-topic"
+   ]
+  },
+  {
+   "id": "action:focus_topic",
+   "notShown": "housekeeping"
+  },
+  {
+   "id": "action:set_topic_kind",
+   "notShown": "advanced"
+  },
+  {
+   "id": "action:ask_topic_kind",
+   "notShown": "advanced"
+  },
+  {
+   "id": "action:add_relation",
+   "shown": [
+    "understand-topic"
+   ]
+  },
+  {
+   "id": "action:remove_relation",
+   "notShown": "advanced"
+  },
+  {
+   "id": "action:set_appearance",
+   "notShown": "advanced"
+  },
+  {
+   "id": "action:rename_map",
+   "notShown": "housekeeping"
+  },
+  {
+   "id": "action:reorder_topics",
+   "notShown": "advanced"
+  },
+  {
+   "id": "action:add_anchor",
+   "notShown": "no-room"
+  },
+  {
+   "id": "action:link_anchor",
+   "notShown": "no-room"
+  },
+  {
+   "id": "action:read_md_file",
+   "notShown": "housekeeping"
+  },
+  {
+   "id": "action:edit_book_plan",
+   "notShown": "no-room"
+  },
+  {
+   "id": "action:edit_book_thread",
+   "notShown": "no-room"
+  },
+  {
+   "id": "action:place_image",
+   "notShown": "no-room"
+  },
+  {
+   "id": "action:move_anchor",
+   "notShown": "no-room"
+  },
+  {
+   "id": "action:set_image_note",
+   "notShown": "no-room"
+  },
+  {
+   "id": "run:research_standard",
+   "shown": [
+    "understand-topic"
+   ]
+  },
+  {
+   "id": "run:expand",
+   "shown": [
+    "understand-topic"
+   ]
+  },
+  {
+   "id": "run:synthesize",
+   "shown": [
+    "understand-topic"
+   ]
+  },
+  {
+   "id": "run:merge",
+   "shown": [
+    "understand-topic"
+   ]
+  },
+  {
+   "id": "run:find_images",
+   "notShown": "no-room"
+  },
+  {
+   "id": "tile:image",
+   "scenario": null
+  },
+  {
+   "id": "tile:book",
+   "scenario": null
+  },
+  {
+   "id": "tile:atomic",
+   "scenario": "understand-topic"
+  },
+  {
+   "id": "tile:bottomup",
+   "scenario": null
+  }
+ ]
+}

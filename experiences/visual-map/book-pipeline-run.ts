@@ -2604,12 +2604,12 @@ export class BookPipelineRuns {
 
   /**
    * Whether the program may rewrite this chapter text: as the program left it (or none) and not kept, or the reader gave a one-time permission
-   * for exactly this text. A kept text the program wrote, or one holding the reader's notes, is open only to the card's own rerun (the reader's ask).
+   * for exactly this text. A kept text the program wrote, or (at the start of a write) one holding the reader's notes, is open only to the card's own rerun.
    */
-  private mayOverwriteCard(drive: Drive, nodeId: string, raw: string): boolean {
+  private mayOverwriteCard(drive: Drive, nodeId: string, raw: string, holdNotes = false): boolean {
     const permit = drive.overwrite.get(nodeId);
     return mayRewriteRaw(raw, {
-      holdNotes: true,
+      holdNotes,
       rerun: drive.rerun?.nodeId === nodeId,
       permit: permit?.runId === drive.store.state.runId ? permit.fingerprint : undefined
     });
@@ -2699,8 +2699,8 @@ export class BookPipelineRuns {
     const root = await this.ports.readCard(rootInfo.path);
     // The reader's hand: a chapter whose text is not as the program left it (or whose state is not known) is rewritten only with the
     // reader's one-time permission for exactly this text. The same check runs again inside the write itself (see `authorizeWrite`).
-    const mayOverwrite = (raw: string): boolean => this.mayOverwriteCard(drive, nodeId, raw);
-    if (!mayOverwrite(card.raw)) {
+    const mayOverwrite = (raw: string, hold = false): boolean => this.mayOverwriteCard(drive, nodeId, raw, hold);
+    if (!mayOverwrite(card.raw, true)) {
       // "Keep my version" was chosen for this very text: the chapter stays as it is and goes on to its proofread.
       if (isKept(card.detail)) {
         drive.imagesDone.add(nodeId);

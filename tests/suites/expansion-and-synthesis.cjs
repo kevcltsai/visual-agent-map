@@ -1112,7 +1112,7 @@ integrationTest('a failing topic is recorded and does not stop the others', asyn
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
   const state = h.plugin.expansionBatches.get(h.key);
   assert.equal(state.completed, 3); assert.equal(state.failures.length, 1); assert.match(state.failures[0], /model exploded/);
-  assert.ok(h.notices.some(m => /1 failed/.test(m)), h.notices.join('|'));
+  assert.ok(h.notices.some(text => text.startsWith('Research finished, updated cards: 2. Research did not work out, cards: 1.')), h.notices.join('|'));
 });
 integrationTest('multi research needs at least one topic', async () => {
   const h = await multiResearchHarness(['A']);
@@ -1239,7 +1239,7 @@ integrationTest('multi research summary counts only successful topics as succeed
   await until(() => h.runs.length === 2);
   h.finish.get('A')('boom'); h.finish.get('B')();
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
-  assert.equal(h.notices.at(-1), 'Research finished: 1 of 2 succeeded, 1 failed, 0 skipped.');
+  assert.equal(h.notices.at(-1), 'Research finished, updated cards: 1. Research did not work out, cards: 1. Press “Retry failed cards” at the top of the map.');
 });
 integrationTest('multi research summary of a run that went well is one short sentence: no zeros, no settings', async () => {
   const h = await multiResearchHarness(['A']);

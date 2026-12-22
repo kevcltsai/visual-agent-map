@@ -1385,6 +1385,8 @@ export const en = {
   "ui.title_problem_fence": "A title cannot contain three backticks (```); they would turn the note into a code block.",
   "ui.title_problem_brackets": "A title cannot contain [[ or ]]; they would break the note's links.",
   "ui.multi_research_start_0": "Start research ({0})",
+  "ui.multi_research_failed_0":
+    "Research did not work out, cards: {0}. Press “Retry failed cards” at the top of the map.",
   "ui.prompt_run_not_written": "This card did not write a result.",
   "ui.prompt_run_sources_group": "Prompt data sources",
   "ui.moved_under_0": "Moved under “{0}”.",
@@ -2367,7 +2369,7 @@ export const en = {
   "ui.note_style_note_sections_unusable":
     "The sections already in this note don't meet the rules, so this run uses the General research sections.",
   "ui.note_style_restored_0":
-    "The rewrite dropped {0} old numbers or links. The original text was put back in the note, please check it.",
+    "The rewrite dropped {0} old numbers or links. They are kept in the note under “Earlier version”; delete that part if you do not need it.",
   "ui.structure_name_standard": "Standard six",
   "ui.structure_name_textbook": "Intro + six",
   "ui.structure_name_atomic": "Definition & example",
@@ -4152,7 +4154,8 @@ export const en = {
     "Research done. It did not look at the picture: it used only the picture's note and the anchor notes.",
   "ui.research_step_0_1": "Step {0} of {1}",
   "ui.research_step_with_stage_0_1": "{0}, {1}",
-  "ui.research_cross_left": "The cards may still disagree with each other. Press “Proofread all” to check them again.",
+  "ui.research_cross_left":
+    "The cards may still disagree with each other. Open the arrow beside “Research all” and choose “Proofread all”.",
   "ui.plan_then_search": "Plan, then look up",
   "ui.sentence_end": ".",
   "ui.other_language_0_1":

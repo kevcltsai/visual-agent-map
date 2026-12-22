@@ -151,6 +151,16 @@ export class ChatBookAsk {
     this.bookAskTurn = null;
     this.bookAskUi = null;
   }
+  /** The button that opens the book start card, under the outline the reply built. */
+  drawOffer(row: HTMLElement, message: MapChatMessage, start: () => void): void {
+    if (!message.bookOffer) return;
+    const book = row.createEl("button", {
+      cls: "mod-cta vam-map-chat-book-offer",
+      text: t("ui.map_chat_book_offer"),
+      attr: { type: "button" }
+    });
+    book.addEventListener("click", start);
+  }
   /** The open question, drawn under its reply. */
   drawAsk(row: HTMLElement, message: MapChatMessage): void {
     if (message.bookAsk && this.bookAskTurn?.assistant === message) {

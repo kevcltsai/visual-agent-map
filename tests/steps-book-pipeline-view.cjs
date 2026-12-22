@@ -681,8 +681,8 @@ test('start card: opens with the estimate (every step counted, about minutes), t
   const areas = dom.findAll(modal.modalEl, i => i.tag === 'textarea');
   assert.equal(areas.length, 6);
   for (const area of areas) assert.ok(shown(area), 'each field is on screen');
-  assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'select').map(i => i.attrs.id), ['vam-book-start-language'], 'the only list is the book language');
-  assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'button').map(b => b.text), ['打開設定頁', '書的語言：繁體中文', '想讀：1 小時', '取消', '開始']);
+  assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'select').map(i => i.attrs.id), ['vam-book-start-language', 'vam-book-start-model-plan', 'vam-book-start-model-write', 'vam-book-start-model-images', 'vam-book-start-model-proof'], 'the book language and the model of each step');
+  assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'button').map(b => b.text), ['書的語言：繁體中文', '想讀：1 小時', '取消', '開始']);
   // DOM order: kind, intro, "More settings", then the estimate in the action bar.
   const order = dom.findAll(modal.modalEl, () => true);
   const at = cls => order.findIndex(i => i.cls.split(' ').includes(cls));
@@ -709,6 +709,25 @@ test('start card: the book language shows the content language by default (not t
   cardButton(second, '開始').click();
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.deepEqual(again.languages, ['en']);
+});
+
+test('start card: a model picked under "More settings" is saved when Start is pressed, before the run; Cancel saves nothing', async () => {
+  const pick = modal => { const list = dom.findAll(modal.modalEl, i => i.tag === 'select' && i.attrs.id === 'vam-book-start-model-write')[0]; list.value = 'claude:haiku'; list.change(); };
+  const h = await harness({ book: false });
+  const modal = await openCard(h);
+  pick(modal); cardButton(modal, '取消').click();
+  assert.equal(h.ctl.saves.length, 0);
+  const second = await openCard(h), save = h.plugin.saveSettings;
+  h.plugin.saveSettings = async () => { assert.equal(h.entries.length, 0, 'saved before the run starts'); await save(); };
+  pick(second); cardButton(second, '開始').click();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(h.ctl.saves.length, 1); assert.equal(h.ctl.saves[0].bookWriteModel, 'claude:haiku');
+  assert.equal(h.entries.length, 1, 'and the run starts');
+});
+
+test('no element of ours is named is-loading: Obsidian draws its own progress line on that class', () => {
+  const files = ['experiences', 'ui', 'core'].flatMap(dir => fs.readdirSync(path.join(root, dir), { recursive: true }).filter(f => String(f).endsWith('.ts')).map(f => path.join(dir, String(f))));
+  for (const file of ['styles.css', ...files]) assert.doesNotMatch(fs.readFileSync(path.join(root, file), 'utf8'), /["'`.]is-loading\b/, file);
 });
 
 test('start card: the first screen makes no AI call; the suggestions are asked for once, when "More settings" is opened', async () => {
@@ -896,15 +915,16 @@ test('start card (2026-11-23 mockup 11): while the suggestions load a spinner sh
   const answer = pending(); h.ctl.impl = () => answer.promise;
   const modal = await openCard(h);
   const settings = dom.find(modal.modalEl, i => i.cls.includes('vam-book-start-settings'));
-  assert.ok(settings.hasClass('is-loading'));
+  assert.ok(settings.hasClass('is-suggesting'));
+  assert.ok(!settings.hasClass('is-loading'), "Obsidian styles that class itself: a purple line lay on the heading");
   assert.ok(dom.find(modal.modalEl, i => i.cls.includes('vam-book-start-spinner')));
   answer.resolve(SUGGEST); await dom.tick(); await dom.tick(); await dom.tick();
-  assert.ok(!settings.hasClass('is-loading'), 'the shimmer stops when the suggestions arrive');
+  assert.ok(!settings.hasClass('is-suggesting'), 'the shimmer stops when the suggestions arrive');
   assert.equal(dom.find(modal.modalEl, i => i.cls.includes('vam-book-start-spinner')), undefined);
   assert.equal(field(modal, '讀者').attrs.placeholder, SUGGEST.reader);
   // Motion is CSS, with Obsidian variables, and stops for reduced motion.
   assert.match(css, /\.vam-book-start-spinner \{[^}]*border-top-color: var\(--vam-accent, var\(--interactive-accent\)\)[^}]*animation: vam-book-start-spin/);
-  assert.match(css, /\.is-loading \.vam-book-start-field:placeholder-shown \+ \.vam-book-start-shimmer \{[^}]*animation: vam-book-start-shimmer/);
+  assert.match(css, /\.is-suggesting \.vam-book-start-field:placeholder-shown \+ \.vam-book-start-shimmer \{[^}]*animation: vam-book-start-shimmer/);
   const wraps = dom.findAll(modal.modalEl, i => i.cls.includes('vam-book-start-field-wrap'));
   assert.ok(wraps.length > 0, 'the fields have wrappers');
   for (const wrap of wraps) assert.deepEqual(wrap.children.map(c => c.tag + '.' + c.classes[0]), ['textarea.vam-book-start-field', 'span.vam-book-start-shimmer'], 'the shimmer directly follows its field (the CSS uses `field:placeholder-shown + shimmer`)');

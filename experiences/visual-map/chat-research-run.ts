@@ -1,3 +1,4 @@
+import { landedAfterUndo } from "./chat-undone";
 import { withoutLogSections } from "../../core/steps/task/merge-check";
 import { errorMessage } from "../../core/error-message";
 import { skipped, type ChatOutcome } from "./chat-action-writer";
@@ -388,6 +389,8 @@ export class ChatResearchRun {
       onTopic: topic => {
         if (!current()) return;
         markChatBatchTopic(batch, topic.id, topic.status);
+        // Card by card, not at the end of the batch: findings from before an undo went with it.
+        if (topic.status === "succeeded" && message) landedAfterUndo(message);
         if (topic.status !== "stopped") record("research_batch_topic", { id: topic.id, status: topic.status });
         // A first run repaints too, so the chat's task line counts each card as it finishes, like the map banner.
         if (batch.running || !batch.ended) show();

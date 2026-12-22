@@ -1115,7 +1115,8 @@ button.vam-card-error-report:hover { background: transparent; color: var(--text-
 .vam-progress-disclosure-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 .vam-progress-disclosure.is-partial .vam-progress-disclosure-mark { color: var(--text-warning); }
 .vam-progress-disclosure.is-failed .vam-progress-disclosure-mark { color: var(--text-error); }
-.vam-progress-disclosure.is-stopped .vam-progress-disclosure-mark { color: var(--text-muted); }
+.vam-progress-disclosure.is-stopped .vam-progress-disclosure-mark,
+.vam-progress-disclosure.is-undone .vam-progress-disclosure-mark { color: var(--text-muted); }
 .vam-progress-disclosure-chevron { margin-inline-start: 4px; color: var(--text-faint); }
 .vam-progress-disclosure-detail { display: flex; flex-direction: column; gap: 6px; padding-inline-start: 8px; border-inline-start: 2px solid var(--background-modifier-border); color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-map-chat button.vam-progress-disclosure-button.vam-map-chat-lines-toggle { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: normal; text-align: start; cursor: pointer; }
@@ -2491,7 +2492,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 
 .vam-merge-draft-text { width: 100%; font-family: var(--font-monospace); font-size: var(--font-ui-small); }
 /* A Notice with actions: the message on its own block, the buttons on the next line (a Notice sits outside .vam-view, so the token carries its fallback). */
-.vam-upgrade-notices { position: fixed; right: 12px; bottom: 96px; z-index: var(--layer-notice); display: flex; flex-direction: column; align-items: flex-end; pointer-events: none; }
+.notice-container.vam-notices-under-header { top: var(--vam-notice-top); }
 .vam-background-notice-text { display: block; }
 .vam-background-notice-action { margin-top: var(--vam-space-2, 8px); margin-right: var(--vam-space-2, 8px); }
 

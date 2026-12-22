@@ -47,7 +47,7 @@ function rig(options = {}) {
     plans: () => plans,
     showPreview: (token, anchors) => log.push(['showPreview', token, anchors]),
     clearPreview: () => log.push(['clearPreview']),
-    applyBlock: () => state.block ?? null, mergeBlock: ids => (ids.some(id => state.merging?.includes(id)) ? 'merging' : null), targetStamps: async ids => { (state.asked ??= []).push([...ids]); return Object.fromEntries(ids.map(id => [id, state.stamp ?? 'v1'])); },
+    replyEntry: () => state.entry, applyBlock: () => state.block ?? null, mergeBlock: ids => (ids.some(id => state.merging?.includes(id)) ? 'merging' : null), targetStamps: async ids => { (state.asked ??= []).push([...ids]); return Object.fromEntries(ids.map(id => [id, state.stamp ?? 'v1'])); },
     refTitles: actions => new Map(),
     actionLabel: action => `L:${action.kind}`,
     applyActions: (...args) => { applyCalls.push(args); return state.apply ? state.apply(...args) : Promise.resolve([{ status: 'done', text: 'ok' }]); }

@@ -4204,11 +4204,11 @@ export const en = {
   "ui.trust_info_button": "What trust means and how to raise it",
   "ui.trust_pick_none": "There is no card to raise.",
   "ui.trust_pick_intro": "Pick only the cards that matter to you; there is no need to do them all.",
-  "ui.trust_pick_own": "Yours, will be replaced",
+  "ui.trust_pick_own": "May hold your own text, will be replaced",
   "ui.trust_pick_result":
     "The text is written anew; the old version is backed up first. Not every card may reach High: some pages cannot be opened, some numbers have no source. Afterwards you are told which cards and what to do.",
   "ui.trust_pick_all": "Select all",
-  "ui.trust_pick_all_ai": "Select all (not yours)",
+  "ui.trust_pick_all_ai": "Select the AI's cards",
   "ui.trust_pick_clear": "Clear",
   "ui.trust_pick_start_0": "Start full research ({0})",
   "ui.trust_pick_first": "Pick a card first",

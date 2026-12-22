@@ -125,8 +125,9 @@
 .vam-note-style-custom:not([hidden]) { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; padding-left: 10px; border-left: 2px solid var(--interactive-accent); }
 /* A solid chip like the zoom cluster, so the hint stays readable when it sits over a card. */
 .vam-canvas-overlay > .vam-canvas-hint { position: absolute; left: 12px; bottom: 12px; max-width: 50%; padding: 6px 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); color: var(--text-muted); pointer-events: none; }
-/* The first-use gesture hint stands above the 可信度 legend, which keeps the corner. */
-.vam-canvas-overlay > .vam-canvas-hint { bottom: calc(50px + var(--vam-status-clearance, 0px)); }
+.vam-canvas-overlay > .vam-canvas-hint { bottom: calc(12px + var(--vam-status-clearance, 0px)); }
+/* The first-use gesture hint stands above the 可信度 legend, which keeps the corner (the share viewer has no legend: its hint stays down). */
+.vam-view .vam-canvas-overlay > .vam-canvas-hint { bottom: calc(50px + var(--vam-status-clearance, 0px)); }
 .vam-workspace { display: flex; flex: 1; min-height: 0; min-width: 0; position: relative; }
 .vam-viewport { position: relative; flex: 1; min-width: 0; overflow: hidden; cursor: grab; touch-action: none; background-color: var(--background-secondary); background-image: radial-gradient(var(--background-modifier-border) 1px, transparent 1px); background-size: 24px 24px; }
 .vam-viewport.is-panning { cursor: grabbing; }

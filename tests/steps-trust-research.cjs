@@ -65,6 +65,7 @@ test('a card whose text is the user\'s is known as such', () => {
   assert.equal(M.ownText(aiCard('x', { summaryTextHash: 'manual' })), true);
   assert.equal(M.ownText(aiCard('x', { detail: '我自己寫的內文' })), true);
   assert.equal(M.ownText(researched('x', { detail: '我改過的內文' })), true);
+  assert.equal(M.ownText(aiCard('x', { summaryTextHash: '' })), true, 'an older card with no record of who wrote it is not replaced unasked');
 });
 
 test('nothing is ticked by itself, so no large run starts by accident; the card selected on the map is', () => {

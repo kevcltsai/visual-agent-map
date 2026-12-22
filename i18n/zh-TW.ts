@@ -3920,11 +3920,11 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.trust_info_button": "可信度是什麼、怎麼提高",
   "ui.trust_pick_none": "沒有可以再提高的卡片。",
   "ui.trust_pick_intro": "挑你在意的卡片就好，不用全部做。",
-  "ui.trust_pick_own": "你寫的，會換掉",
+  "ui.trust_pick_own": "可能有你寫的，會換掉",
   "ui.trust_pick_result":
     "內容會重寫，舊版會先自動備份。做完不一定都到「高」：有些網頁打不開，或數字找不到出處。做完會告訴你是哪幾張、接下來怎麼辦。",
   "ui.trust_pick_all": "全選",
-  "ui.trust_pick_all_ai": "全選（不含你寫的）",
+  "ui.trust_pick_all_ai": "全選 AI 寫的",
   "ui.trust_pick_clear": "全部取消",
   "ui.trust_pick_start_0": "開始完整研究（{0} 張）",
   "ui.trust_pick_first": "先挑卡片",

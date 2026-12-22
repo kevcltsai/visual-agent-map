@@ -2,7 +2,7 @@ import { Modal, Notice, type App } from "obsidian";
 import type { ReferenceGroup } from "../../ai/reference-materials";
 import { withoutBookTrees } from "../../core/book-tree";
 import { trustLevel, type TrustLevel } from "../../core/card-trust";
-import { isPureAiDetail, matchesAiHash, summaryOwner } from "../../core/detail-ai-hash";
+import { isPureAiDetail, summaryOwner } from "../../core/detail-ai-hash";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
@@ -27,7 +27,7 @@ import type { UiParts } from "./ui-parts";
  */
 export const FULL_RESEARCH_TOKENS = { low: 80_000, high: 160_000 } as const;
 
-/** One card the user can pick for 完整研究. `own`: its text is the user's, which the research would replace, so it starts unpicked. */
+/** One card the user can pick for 完整研究. `own`: its text is or may be the user's, which the research would replace, so 全選 leaves it. */
 export interface TrustCandidate {
   id: string;
   title: string;
@@ -35,11 +35,10 @@ export interface TrustCandidate {
   own: boolean;
 }
 
-/** The user wrote or changed the card's text (as far as the records tell). */
+/** Some of the card's text is the user's, or the records cannot tell who wrote it (an older note): not to be replaced unasked. */
 export function ownText(note: Note): boolean {
-  if (summaryOwner(note) === "user") return true;
-  if (note.detailAiHash) return !matchesAiHash({ detail: note.detail, detailAiHash: note.detailAiHash });
-  return note.status === "idea" && !isPureAiDetail({ detail: note.detail });
+  const owner = summaryOwner(note);
+  return owner === "user" || owner === "unknown" || !isPureAiDetail(note);
 }
 
 /** The cards below 高 that a research may write, in the map's order; not the cards of a picture book, a final question or a locked card. */

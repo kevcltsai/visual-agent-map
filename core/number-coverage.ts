@@ -47,8 +47,6 @@ const LOOKED_FOR =
 const ERROR_CODE =
   /(?<![\d.,])(?:HTTP\s*)?(?:40[0-9]|410|429|451|50[0-4]|52[0-6])(?![\d%％]|[.,]\d|\s*[萬万億亿千百元美人家件個个])/gi;
 
-/** Whether a sentence only says that the research found nothing: it states no number and nothing a source could hold. */
-export const saysNotFound = (sentence: string): boolean => LOOKED_FOR.test(sentence) && !sourceNumbers(sentence).length;
 /** Whether `full` is `bare` with a unit the note names elsewhere (a table's header). */
 export const scaled = (full: string, bare: string): boolean =>
   [1, 1e3, 1e4, 1e6, 1e8, 1e9].some(

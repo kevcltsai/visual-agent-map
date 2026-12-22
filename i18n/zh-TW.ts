@@ -2668,7 +2668,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "share.size_warn_0": "這個檔案超過 {0}，部分信箱與聊天軟體可能不接受。",
   "share.size_large_0": "這個檔案超過 {0}。關閉「包含圖片」可以大幅縮小。",
   "share.email_hint": "部分信箱會擋 HTML 附件；若被擋，請改用其他方式傳送檔案。",
-  "share.images_failed_0": "有 {0} 張圖片讀不到，改用文字標示。請確認圖片打得開，再重新開啟這個視窗。",
+  "share.images_failed_0": "有 {0} 張圖片讀不到，分享出去會缺圖。請確認圖片還在、打得開，再重新開啟這個視窗。",
   "share.image_check_title_0": "有 {0} 張圖的授權不明或有限制，分享出去前請確認。",
   "share.image_chip_unknown": "授權不明",
   "share.image_chip_nc": "不可商用",

@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const S = require('./support.cjs');
 
-const { bookRootOf, planBookTree, bookTreeNodes, bookTreeRelations, BOOK_TREE_MAX_CHAPTERS } = S.load('core/book-tree.ts', { obsidian: S.obsidian });
+const { bookRootOf, bookScopeRoot, planBookTree, bookTreeNodes, bookTreeRelations, BOOK_TREE_MAX_CHAPTERS } = S.load('core/book-tree.ts', { obsidian: S.obsidian });
 const { parseMap, serializeMap, treeKindOf, isBookRoot } = S.load('map-model.ts', { obsidian: S.obsidian });
 const zones = S.load('experiences/visual-map/tree-zones.ts', { obsidian: S.obsidian });
 
@@ -124,4 +124,23 @@ test('a chapter of a book tree is written from the research cards it derives fro
   assert.match(found.group.documents[0].content, /1,332,488/);
   const locked = { ...io, noteFrontmatter: async () => ({ 'ai-locked': true }) };
   assert.equal((await chapterReferenceSources({ id: 'm', nodes, topicRelations }, 'b1', locked, 'Linked')).group, null);
+});
+
+test('the book root is the marked book tree\'s root even when a research tree comes first on the map; one root or no mark is the first root as before', () => {
+  const book = [node('bk', null, { treeKind: 'book' }), node('c1', 'bk'), node('c2', 'bk')];
+  assert.equal(bookScopeRoot([...research(), ...book]).id, 'bk', 'research tree listed first');
+  assert.equal(bookScopeRoot([...book, ...research()]).id, 'bk', 'book tree listed first');
+  assert.equal(bookScopeRoot(research()).id, 'r', 'a map with no book tree: its first root');
+  assert.equal(bookScopeRoot(book).id, 'bk', 'a map with only the book');
+  assert.equal(bookScopeRoot([]), undefined);
+});
+
+test('the book bar, the structure panel and the structure port look for the book root through bookScopeRoot, never the first parentless card', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  for (const file of ['book-bar.ts', 'book-structure-panel.ts', 'book-structure-port.ts', 'book-chapter-rewrite.ts', 'book-note-jobs.ts']) {
+    const text = fs.readFileSync(path.join(__dirname, '..', 'experiences', 'visual-map', file), 'utf8');
+    assert.ok(!/nodes\.find\(\s*(\w+) => !\1\.parentId\s*\)/.test(text), `${file} picks the first parentless card`);
+    assert.ok(text.includes('bookScopeRoot'), `${file} uses bookScopeRoot`);
+  }
 });

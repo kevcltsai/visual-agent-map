@@ -23,6 +23,7 @@ import {
 } from "../../core/map-chat-chain";
 import { pendingResearchCount, type MapChatContext, type MapChatContinuationInput } from "../../core/map-chat-context";
 import type { MapChatResult } from "../../core/map-chat-service";
+import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import type { MapChatAction } from "../../core/steps/map-chat/step";
 import {
   estimateChatCalls,
@@ -52,6 +53,8 @@ export interface ChatWorkTopic {
   title: string;
   status: "succeeded" | "failed" | "stopped";
   error?: string;
+  /** What the proofread of a card this batch researched on the web came to; absent for a card written from the ones below it. */
+  proof?: ResearchProofOutcome;
 }
 /** How a research batch that the chat started came out. Told exactly once, whichever way the batch ends (or never starts). */
 export type ChatResearchOutcome =
@@ -654,7 +657,8 @@ export class MapChatChainRunner {
     const waiting = {
       kinds: waitFor,
       total: (research.length ? work.researchTargets : 0) + expand.length + (image ? 1 : 0),
-      settled: 0
+      settled: 0,
+      failed: 0
     };
     chat?.setChainWaiting(waiting, run.state.remaining);
     run.waitShown = true;
@@ -667,9 +671,11 @@ export class MapChatChainRunner {
       window.clearTimeout(run.timer);
       arm();
     };
-    const progress = (by: number): void => {
+    /** `by` ones are done with; `failed` of them did not succeed, so they are counted apart, never as finished. */
+    const progress = (by: number, failed = 0): void => {
       if (this.current !== run || run.state.phase !== "waiting") return;
-      waiting.settled = Math.min(waiting.total, waiting.settled + by);
+      waiting.failed = Math.min(waiting.total, waiting.failed + failed);
+      waiting.settled = Math.min(waiting.total - waiting.failed, waiting.settled + by - failed);
       this.ports.panel()?.setChainWaiting(waiting, run.state.remaining);
       touch(this.ports.autoApply());
     };
@@ -713,7 +719,11 @@ export class MapChatChainRunner {
                 run.researched.add(topic.id);
                 run.everResearched.add(topic.id);
               }
-          progress(work.researchTargets);
+          progress(
+            work.researchTargets,
+            work.researchTargets -
+              (researched.kind === "settled" ? Math.min(researched.succeeded, work.researchTargets) : 0)
+          );
         })
       );
     for (const item of expand)
@@ -727,7 +737,7 @@ export class MapChatChainRunner {
             status: outcome.status,
             ...(outcome.status === "failed" ? { error: outcome.reason } : {})
           });
-          progress(1);
+          progress(1, outcome.status === "succeeded" ? 0 : 1);
         })
       );
     // A placement that failed (null) or threw goes on without a picture.
@@ -741,7 +751,7 @@ export class MapChatChainRunner {
           )
           .then(id => {
             placed = id;
-            progress(1);
+            progress(1, id === null ? 1 : 0);
           })
       );
     void Promise.all(pending).then(async () => {
@@ -838,7 +848,7 @@ export class MapChatChainRunner {
       return;
     }
     const signal = work.controller.signal;
-    const waiting = { kinds: ["integrate" as const], total: plan.cards.length, settled: 0 };
+    const waiting = { kinds: ["integrate" as const], total: plan.cards.length, settled: 0, failed: 0 };
     chat.setChainWaiting(waiting, run.state.remaining);
     run.waitShown = true;
     const basis = ports.researchBasis();
@@ -873,7 +883,7 @@ export class MapChatChainRunner {
       for (const card of plan.cards) {
         if (!alive()) return;
         if (!approved) {
-          waiting.settled++;
+          waiting.failed++;
           this.ports.panel()?.setChainWaiting(waiting, run.state.remaining);
           continue;
         }
@@ -892,7 +902,9 @@ export class MapChatChainRunner {
         if (outcome !== "skipped") started += perCard;
         if (outcome === "written" && plan.finals.includes(card.id)) wrote = true;
         if (outcome === "failed") run.details.push(card.title);
-        waiting.settled++;
+        // Only a card that really finished counts as done; a failed or stopped one is counted apart.
+        if (outcome === "failed" || outcome === "stopped") waiting.failed++;
+        else waiting.settled++;
         this.ports.panel()?.setChainWaiting(waiting, run.state.remaining);
         arm();
       }

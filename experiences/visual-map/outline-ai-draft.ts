@@ -163,7 +163,7 @@ export class OutlineAiDraft {
             } catch (error) {
               if (!session() || controller.signal.aborted || this.task !== own) return;
               own.state = "failed";
-              own.message = plainFailure(t("error.plain_outline_context"), error);
+              own.message = plainFailure(t("error.plain_outline_context"), error, undefined, { unchanged: true });
               new Notice(own.message);
             }
             if (session() && this.task === own) this.host.render();

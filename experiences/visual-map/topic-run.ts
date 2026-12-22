@@ -58,7 +58,7 @@ import {
   type UiLanguage
 } from "../../i18n";
 import type { AiResult, ReasoningLevel, Suggestion, TaskContext, TreeProposalDraft } from "../../ai/types";
-import { type DetailTemplate, standardTemplate } from "../../ai/detail-templates";
+import { standardTemplate } from "../../ai/detail-templates";
 import { type ReferenceGroup } from "../../ai/reference-materials";
 import { steerObserver, type ResearchObserver, type ResearchSteer } from "../../ai/research-observer";
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
@@ -66,7 +66,7 @@ import { intakeAiMarkdown } from "../../ai/markdown-intake";
 import { imageKeysIn } from "../../core/image-keys";
 import { retryForOthers, retryOverloaded } from "../../core/overload-retry";
 import { failureReason, type Note, type NotePatch } from "../../repository";
-import { KIND_DEFAULT_RECIPE, type UpdateMode } from "../../ai/note-style-recipe";
+import { KIND_DEFAULT_RECIPE } from "../../ai/note-style-recipe";
 import type { WritebackMode, WritebackRecord } from "../../ai/note-writeback";
 import type { MapDocument, MapNode } from "../../map-model";
 import type { ModelChoice } from "../../ai/model-resolution";

@@ -9,7 +9,7 @@ import { focusAction, frontApp, instancePattern } from "./keep-background.mjs";
 import { enterHeavy, keepProfile, refuseLocalFullRun } from "./heavy-lock.mjs";
 export { focusAction };
 import { createTestVault, ensureSourceSelectionFixture } from "./create-onboarding-test-vault.mjs";
-import { applyProviderGuard, parseLive } from "./provider-guard.mjs";
+import { applyProviderGuard, parseLive, withRecording } from "./provider-guard.mjs";
 import { assertOwnerIdle, ownerRunningWork, recordBusyReasons, runningWorkExpression, waitOwnerIdle, WAIT_IDLE_TIMEOUT_MS } from "./owner-idle.mjs";
 import { queueOwnerInstall, queuedInstallBlocked } from "./owner-install-queue.mjs";
 import { connectCdp } from "./obsidian-cdp.mjs";
@@ -611,20 +611,24 @@ export function assertSessionGuardable(vault, args, owner = canonicalVault) {
 }
 
 // `--live=<model>` / `--live=claude:<model>`: the only provider call a harness vault may really make (see scripts/provider-guard.mjs).
-const liveOf = args => { const values = args.filter(arg => arg.startsWith("--live=")); if (values.length > 1) throw new Error("Give --live once."); return values.length ? parseLive(values[0].slice("--live=".length)) : null; };
+// `--record=<folder>` [`--token-limit=<n>`] records those calls and stops them at a token total (scripts/onboarding-recording.mjs has the steps).
+const optionOf = (args, name) => { const values = args.filter(arg => arg.startsWith(name)); if (values.length > 1) throw new Error(`Give ${name.slice(0, -1)} once.`); return values[0]?.slice(name.length); };
+const liveOf = args => withRecording(liveModelOf(args), optionOf(args, "--record="), optionOf(args, "--token-limit="));
+const liveModelOf = args => { const values = args.filter(arg => arg.startsWith("--live=")); if (values.length > 1) throw new Error("Give --live once."); return values.length ? parseLive(values[0].slice("--live=".length)) : null; };
 
 function sessionMain(args) {
-  for (const arg of args) if (!/^--session=/.test(arg) && !["--stop", "--preview", "--full", "--reload"].includes(arg) && !/^--profile=(normal|onboarding|reinstall)$/.test(arg) && !arg.startsWith("--live=") && arg !== "--unguarded") throw new Error(`--session cannot be combined with: ${arg}`);
+  for (const arg of args) if (!/^--session=/.test(arg) && !["--stop", "--preview", "--full", "--reload"].includes(arg) && !/^--profile=(normal|onboarding|reinstall)$/.test(arg) && !/^--(live|record|token-limit)=/.test(arg) && arg !== "--unguarded") throw new Error(`--session cannot be combined with: ${arg}`);
   if (args.filter(arg => arg.startsWith("--session=")).length !== 1) throw new Error("Exactly one session name is required.");
   assertOnboardingChoice(args);
-  if ((args.includes("--preview") && args.includes("--full")) || (args.includes("--stop") && args.some(arg => arg === "--preview" || arg === "--full" || arg === "--reload" || arg.startsWith("--profile=") || arg.startsWith("--live=")))) throw new Error("Conflicting session options.");
-  if (args.includes("--reload") && args.some(arg => arg.startsWith("--live="))) throw new Error("--live cannot be combined with --reload (a running Obsidian keeps the settings it loaded).");
+  if ((args.includes("--preview") && args.includes("--full")) || (args.includes("--stop") && args.some(arg => arg === "--preview" || arg === "--full" || arg === "--reload" || arg.startsWith("--profile=") || /^--(live|record|token-limit)=/.test(arg)))) throw new Error("Conflicting session options.");
+  if (args.includes("--reload") && args.some(arg => /^--(live|record|token-limit)=/.test(arg))) throw new Error("--live cannot be combined with --reload (a running Obsidian keeps the settings it loaded).");
+  const live = liveOf(args); // checked before anything is built
   const mode = args.includes("--preview") ? "preview" : args.includes("--full") ? "full" : "affected";
   const vault = sessionVault(args.find(arg => arg.startsWith("--session=")).slice("--session=".length));
-  return withSessionLock(vault, () => sessionMainLocked(args, vault, mode));
+  return withSessionLock(vault, () => sessionMainLocked(args, vault, mode, live));
 }
 
-function sessionMainLocked(args, vault, mode) {
+function sessionMainLocked(args, vault, mode, live) {
   const appProfile = join(vault, ".vam-app");
   if (args.includes("--stop")) {
     assertSessionOwner(vault);
@@ -661,7 +665,6 @@ function sessionMainLocked(args, vault, mode) {
       process.stdout.write(JSON.stringify({ vault, reloaded: true, version: record.version, hashes: record.hashes, verification, acceptance: "PENDING" }, null, 2) + "\n");
     });
   }
-  const live = liveOf(args);
   const record = timedSync("install", () => exists
     ? updateCurrentTestVault({ vault, source })
     : prepareTestVault({ vault, profile: args.find(arg => arg.startsWith("--profile="))?.split("=")[1] || "normal", source, live }));
@@ -722,11 +725,12 @@ function assertObsidianClosed() {
 // The name "smoke" stays reserved for a session vault: the old AIM smoke profile used this vault path.
 export const smokeVault = process.platform === "darwin" ? "/private/tmp/vam-e2e-smoke" : join(tmpdir(), "vam-e2e-smoke");
 
-export const usage = `Usage: node scripts/test-harness.mjs [--ui | --prepare [--profile=normal|onboarding|reinstall] | --update-current [--queue | --wait-idle | --owner-idle-confirmed] | --session=<name> [--stop | --preview | --full] [--reload] [--profile=...] [--live=<model>] [--unguarded (onboarding vaults and vaults with no data.json yet)] | --which-installed | --help]
+export const usage = `Usage: node scripts/test-harness.mjs [--ui | --prepare [--profile=normal|onboarding|reinstall] | --update-current [--queue | --wait-idle | --owner-idle-confirmed] | --session=<name> [--stop | --preview | --full] [--reload] [--profile=...] [--live=<model> [--record=<folder> [--token-limit=<n>]]] [--unguarded (onboarding vaults and vaults with no data.json yet)] | --which-installed | --help]
   (no option)        build + unit + integration tests only
   --session=<name>   isolated vault /private/tmp/vam-e2e-<name>, background Obsidian driven over CDP (see scripts/obsidian-cdp.mjs, scripts/run-scenario.mjs)
   --preview          session only: build and install for inspection; verification NOT RUN, not acceptance
   --full             session only: force build + full unit and integration tests
+  --record=<folder>  with --live only: save every real call (outside any repository) and refuse the next one at --token-limit (default 200000)
   --reload           session only: explicitly refresh a running owned idle session; refuses uncertain state
   default session    reuse exact clean pushed-sha full CI artifacts + local vault test, otherwise build + affected tests (full fallback)
   seed a picture-book map into a session vault: node scripts/book-fixture.mjs --session=<name>`;
@@ -739,7 +743,7 @@ export function main(args = process.argv.slice(2)) {
     if (args.length !== 1) throw new Error("--which-installed takes no other options.");
     return process.stdout.write(`${whichInstalled()}\n`);
   }
-  for (const arg of args) if (!["--ui", "--prepare", "--update-current", "--owner-idle-confirmed", "--wait-idle", "--queue"].includes(arg) && !/^--queued=[0-9a-f]+:[0-9a-f]{40}$/.test(arg) && !/^--profile=(normal|onboarding|reinstall)$/.test(arg) && !arg.startsWith("--live=") && arg !== "--unguarded") throw new Error(`Unknown argument: ${arg}`);
+  for (const arg of args) if (!["--ui", "--prepare", "--update-current", "--owner-idle-confirmed", "--wait-idle", "--queue"].includes(arg) && !/^--queued=[0-9a-f]+:[0-9a-f]{40}$/.test(arg) && !/^--profile=(normal|onboarding|reinstall)$/.test(arg) && !/^--(live|record|token-limit)=/.test(arg) && arg !== "--unguarded") throw new Error(`Unknown argument: ${arg}`);
   const ui = args.includes("--ui"), prepare = ui || args.includes("--prepare");
   const update = args.includes("--update-current");
   if (update && prepare) throw new Error("--update-current cannot be combined with reset/prepare options.");
@@ -751,7 +755,7 @@ export function main(args = process.argv.slice(2)) {
   if (queue && (!update || ownerIdleConfirmed || waitIdle)) throw new Error("--queue applies only to --update-current, without --wait-idle or --owner-idle-confirmed.");
   const queued = args.find(arg => arg.startsWith("--queued="))?.slice("--queued=".length).split(":");
   if (queued && !waitIdle) throw new Error("--queued is set only by the detached install that --queue starts.");
-  if (args.some(arg => arg.startsWith("--live=") || arg === "--unguarded")) throw new Error("--live and --unguarded apply only to --session: --prepare, --ui and --update-current handle the owner's testing vault, which is never guarded and never touched by the guard.");
+  if (args.some(arg => /^--(live|record|token-limit)=/.test(arg) || arg === "--unguarded")) throw new Error("--live and --unguarded apply only to --session: --prepare, --ui and --update-current handle the owner's testing vault, which is never guarded and never touched by the guard.");
   if (args.some(arg => arg.startsWith("--profile=")) && !prepare) throw new Error("Profile requires --prepare or --ui.");
   for (const name of ["VAM_TEST_TARGET_VERSION", "VAM_TEST_VAULT_PARENT", "VAM_TEST_ARTIFACT_DIR", "VAM_TEST_WORKSPACE_ROOT"]) if (process.env[name]) throw new Error(`${name} is retired in the current-branch harness; unset it to avoid testing a stale target.`);
   if (prepare) assertObsidianClosed();

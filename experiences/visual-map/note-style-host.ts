@@ -178,11 +178,10 @@ export function topicNoteStyleRefs(plugin: NoteStylePlugin): { path: string; ref
   }
   return found;
 }
-/** Saves a custom style from the editor and says what happened in a Notice; the result goes back to the editor. */
+/** Saves a custom style from the editor and says in a Notice when it was not saved (the closed window says it was); the result goes back to the editor. */
 export async function saveNoteRecipe(plugin: NoteStylePlugin, input: SaveRecipeInput): Promise<SaveRecipeResult> {
   const result = await plugin.noteStyles.saveRecipe(input);
-  if (result.ok) new Notice(t("ui.recipe_notice_saved_0", result.ref.slice("file:".length)));
-  else
+  if (!result.ok)
     new Notice(
       t(
         result.reason === "name"

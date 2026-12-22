@@ -721,7 +721,7 @@ test('the rewrite writes the top cards first: the rest wait and each written car
   assert.equal(h.gates[0].ids[0], h.root.id);
   assert.equal(all_.filter(id => h.levels.isQueued(id)).length, 10);
   assert.deepEqual(plain(h.levels.plainProgress()), { done: 0, total: 70 });
-  assert.ok(notices.some(line => /改寫 70 張|rewriting 70 cards/.test(line)));
+  assert.ok(!notices.some(line => /70/.test(line)), 'the header counts; no notice says it again');
   seen.length = 0;
   h.gates[0].resolve();
   await until(() => h.gates.length === 13, 'the next group starts');
@@ -744,7 +744,6 @@ test('after a stopped redo 改寫這頁 counts and writes only the cards left; a
   assert.equal(await pending(), 65, 'what the menu counts');
   const second = await h.finish(false);
   assert.deepEqual([...second].sort(), ids.filter(id => !first.includes(id)).sort(), 'and what a press writes');
-  assert.ok(notices.some(line => /只補上次沒寫到的 65 張|only the 65 cards/.test(line)));
   assert.equal(await pending(), 0);
   await h.steps.at(-1).undo();
   assert.equal(await pending(), 65, 'the fill undone: they are owed again');

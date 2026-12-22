@@ -1,5 +1,4 @@
 import { t } from "../../i18n";
-import { type BasisSummaryEntry } from "../../core/map-chat-basis";
 import { stepMark } from "../../ui/progress-disclosure";
 import { splitChatLines } from "../../core/map-chat-layout";
 import { autoRoundLabel } from "./map-chat-run-settings";
@@ -28,7 +27,6 @@ export interface ChatTaskDetailHost {
   hasRetry(): boolean;
   needsLook(line: MapChatLine): boolean;
   buildPlan(list: HTMLElement, plan: MapChatPlanCard, message: MapChatMessage): void;
-  buildBasisEntry(box: HTMLElement, entry: BasisSummaryEntry): void;
 }
 
 /** The record of one task: its steps, rounds, batch and result lines. */
@@ -54,7 +52,6 @@ export class ChatTaskDetail {
       flow: MapChatFlow | null;
       folded: MapChatLine[];
       applied: MapChatPlanCard[];
-      basis: BasisSummaryEntry[];
       rounds: MapChatMessage[];
       retries: MapChatMessage[];
       batch: TaskBatch | null;
@@ -99,7 +96,6 @@ export class ChatTaskDetail {
     const hasRecords =
       data.folded.length > 0 ||
       data.applied.length > 0 ||
-      data.basis.length > 0 ||
       data.rounds.length > 0 ||
       data.retries.length > 0 ||
       !!data.batch ||
@@ -156,10 +152,6 @@ export class ChatTaskDetail {
     const list = records.createDiv("vam-map-chat-lines");
     for (const plan of data.applied) this.host.buildPlan(list, plan, message);
     for (const line of data.folded) this.buildResultLine(list, line);
-    if (data.basis.length) {
-      const box = records.createDiv({ cls: "vam-map-chat-basis" });
-      for (const entry of data.basis) this.host.buildBasisEntry(box.createDiv("vam-map-chat-basis-line"), entry);
-    }
   }
 
   /** One result line; "Locate ›" after it when the card it is about is still on the map (the line's own text stays as it is). */

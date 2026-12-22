@@ -329,6 +329,9 @@ export class History<
       redo: scope => run(entries, true, scope),
       ...(label ? { label } : {})
     } as T;
+    // The folded entries still run their own moves (wrapped in their undo/redo); the combined one only reports the cards they grew.
+    const grown = entries.flatMap(entry => this.following.get(entry) ?? []);
+    if (grown.length) this.following.set(combined, grown);
     this.past.push(combined);
     this.future = [];
   }

@@ -21,6 +21,7 @@ import { ChatRecords } from "./chat-records";
 import { type BookModelChoiceInput } from "./book-pipeline-start-modal";
 import { ResearchStageClock } from "./research-stage-clock";
 import { type App, Notice, TFile } from "obsidian";
+import { parseBookPlanSourceLines, parseBookPlanSourceRows } from "../../core/book-pipeline/plan-text";
 import type VisualAgentMapPlugin from "../../main";
 
 /** What the picture-book bar needs from the map view. */
@@ -201,7 +202,7 @@ export class BookBar {
     // A card left open while the book stopped being fixable (or a round started) does not come back by itself later.
     if (this.bookFixAgainAsking === path && !state.fixAgain) this.bookFixAgainAsking = null;
     const rerunAsk = this.chapterRewrite.rerunAskFor(path);
-    renderBookBar(toolbar, state, {
+    const bar = renderBookBar(toolbar, state, {
       stop: () => void this.bookEntry(() => this.plugin.stopBookPipeline(path, { saved: true })),
       showSettings: () => void this.host.showBookSettings(),
       resume: () => this.resumeBook(path),
@@ -265,6 +266,12 @@ export class BookBar {
       ...(rerunAsk ? { rerunAsk } : {}),
       ...this.chapterRewrite.pagesBar(path)
     });
+    // The plan review also shows which research cards each chapter was planned from (folded; read from the plan in the root note).
+    if (state.mode === "gate1" && state.planReview) {
+      const sources = bar.createEl("details", { cls: "vam-book-plan-sources" });
+      sources.createEl("summary", { text: t("ui.book_plan_sources_title") });
+      void this.fillPlanSources(sources.createDiv("vam-book-plan-sources-body"));
+    }
   }
   /** What the bar and the card reruns remember in memory (the repaint rebuilds the DOM). */
   /** Where the keyboard goes after the next paint of the bar (the repaint rebuilds the buttons). */
@@ -377,6 +384,33 @@ export class BookBar {
       await this.app.workspace.getLeaf("tab").openFile(file);
     } catch (error) {
       new Notice(error instanceof Error ? error.message : String(error));
+    }
+  }
+  /** The plan review's folded list: for each chapter, the research cards its plan was made from (read from the root's saved plan). */
+  private async fillPlanSources(body: HTMLElement): Promise<void> {
+    const root = this.session.map?.nodes.find(node => !node.parentId);
+    const file = root ? this.app.vault.getAbstractFileByPath(root.path) : null;
+    const text = file instanceof TFile ? await this.app.vault.cachedRead(file).catch(() => "") : "";
+    const rows = parseBookPlanSourceRows(parseBookPlanSourceLines(text));
+    if (!body.isConnected) return;
+    if (!rows.length) {
+      body.createEl("p", { cls: "vam-book-plan-sources-none", text: t("ui.book_plan_sources_none") });
+      return;
+    }
+    const list = body.createEl("ul");
+    for (const row of rows) {
+      const item = list.createEl("li");
+      item.createEl("b", { text: row.card });
+      item.appendText(" ");
+      for (const note of row.notes) {
+        const link = item.createEl("a", { cls: "vam-book-plan-source-link", text: note.title, href: "#" });
+        link.addEventListener("click", event => {
+          event.preventDefault();
+          void this.app.workspace.openLinkText(note.path, root?.path ?? "", "tab");
+        });
+        item.appendText(" ");
+      }
+      if (row.rest) item.appendText(row.rest);
     }
   }
   /** "See what is still open": opens the book's closing page (the marked file named "Still open" in the book's folder). */

@@ -7319,11 +7319,11 @@ test('P4a chip: a picture reads "Selected: image · words" (file name when there
 });
 
 // V3.3 G05 / P5.4: the chip says the picture goes to the AI; a runtime that cannot read pictures is told at selection time, Send is off.
-test('G05 chip: every picture chip says "This image goes to the AI" beside its label (image question 1A: plain pictures are sent too)', () => {
+test('G05 chip: every picture chip says "Your messages include this image" beside its label (image question 1A: plain pictures are sent too)', () => {
   const f = imageHostFixture(); const sent = () => findAll(f.panel.chipsEl, i => hasClass(i, 'vam-map-chat-chip-sent')).map(i => i.text);
   f.panel.refreshSelection();
-  assert.deepEqual(sent(), ['This image goes to the AI']);
-  f.set({ id: 'i2', note: '', name: 'b.png' }); assert.deepEqual(sent(), ['This image goes to the AI'], 'a picture without a note goes too');
+  assert.deepEqual(sent(), ['Your messages include this image']);
+  f.set({ id: 'i2', note: '', name: 'b.png' }); assert.deepEqual(sent(), ['Your messages include this image'], 'a picture without a note goes too');
   f.set(null); assert.deepEqual(sent(), []);
 });
 
@@ -7349,7 +7349,7 @@ test('G05-x no image input: the chip does not say the picture goes to the AI whi
   f.panel.refreshSelection();
   assert.deepEqual(sent(), [], 'no "goes to the AI" next to "cannot read pictures"');
   state.notice = null; f.panel.refreshSelection();
-  assert.deepEqual(sent(), ['This image goes to the AI']);
+  assert.deepEqual(sent(), ['Your messages include this image']);
 });
 
 test('P4a switch: a named group of two aria-pressed buttons, only while a picture is chosen; clicking switches, remembers through the host, and a second click on the same button changes nothing', () => {

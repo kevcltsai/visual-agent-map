@@ -729,6 +729,31 @@ export function parseBookPlanSourceLines(markdown: string): string[] {
   return out;
 }
 
+/**
+ * The saved `### 章節根據` lines as rows for the plan review: the chapter's title, the notes it was planned from (links as the plan
+ * wrote them) and the trailing remark ("N more not read"), if any. A line that does not look like a row is skipped.
+ */
+export function parseBookPlanSourceRows(
+  lines: readonly string[]
+): { card: string; notes: { path: string; title: string }[]; rest: string }[] {
+  const rows: { card: string; notes: { path: string; title: string }[]; rest: string }[] = [];
+  for (const line of lines) {
+    const m = /^[-*]\s+(.+?)[:：]\s*(.*)$/.exec(line.trim());
+    if (!m) continue;
+    const notes: { path: string; title: string }[] = [];
+    const rest = m[2]
+      .replace(/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g, (_all, path: string, title?: string) => {
+        notes.push({ path: path.trim(), title: (title ?? path).trim() });
+        return "";
+      })
+      .replace(/^[\s、,]+|[\s、,]+$/g, "")
+      .replace(/[\s、,]{2,}/g, " ")
+      .trim();
+    rows.push({ card: m[1].trim(), notes, rest });
+  }
+  return rows;
+}
+
 /** The saved thread and material register of a `## 全書企劃` section found anywhere in the root's body ('' and [] when there is none). */
 export function parseBookPlanBody(markdown: string): {
   thread: string;

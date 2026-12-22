@@ -164,12 +164,13 @@ export class CardBody {
     // A researched card's notes may already list what is still unsettled: show the first one (read only, as the note wrote it).
     const open = note?.status === "completed" && node.treeKind !== "book" ? openQuestionsFor(node.id, note.detail) : [];
     if (open.length) {
-      const more = open.length > 1 ? ` +${open.length - 1}` : "";
-      card.createEl("p", {
+      // The "+N" count sits in its own span so a long first question is cut short, never the count.
+      const line = card.createEl("p", {
         cls: "vam-open-question-line",
-        text: `${t("ui.card_open_question_0", open[0])}${more}`,
         attr: { title: `${open.join("\n")}\n\n${t("ui.card_open_question_hint")}` }
       });
+      line.createSpan({ cls: "vam-open-question-text", text: t("ui.card_open_question_0", open[0]) });
+      if (open.length > 1) line.createSpan({ cls: "vam-open-question-more", text: ` +${open.length - 1}` });
     }
     if (held) card.addClass("vam-plain-held");
     if (note && bookCard.issueText && this.runAvailability.hasBookPipelineFor(node.id))

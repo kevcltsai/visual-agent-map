@@ -23,6 +23,7 @@ import {
 import { TopicChatSteers } from "./topic-chat-steer";
 import type { TopicChatEntry } from "./topic-chat-run";
 import { modelMenuSource } from "./model-menu";
+import { CardAi, type CardAiHost } from "./card-ai";
 
 /** What the topic chat window of a map needs from the view that shows it. */
 export interface TopicChatWindowHost {
@@ -43,7 +44,13 @@ export interface TopicChatWindowHost {
 
 /** The topic chat window of one view and what its controls send. */
 export class TopicChatWindows {
-  constructor(private readonly host: TopicChatWindowHost) {}
+  /** The AI button of a selected card; its work runs through {@link submitTopicChatNow} and shows in the chat window. */
+  readonly cardAi: CardAi;
+  constructor(private readonly host: CardAiHost) {
+    this.cardAi = new CardAi(host, (entry, node, kind, text, depth) =>
+      this.submitTopicChatNow(entry, node, kind, text, undefined, depth)
+    );
+  }
   private get map(): MapDocument | null {
     return this.host.session().map;
   }
@@ -294,6 +301,8 @@ export class TopicChatWindows {
   ): Promise<boolean> {
     const map = this.map;
     if (this.closed || !map || map.id !== entry.mapId || this.presentation) return false;
+    // What waited in the chat window goes back into its field: a message of its own would not be held to this card.
+    if (followUp && entry.chat) return false;
     if ((!followUp && entry.session.running) || this.cardRuns.holds(node, "chat")) {
       new Notice(t("ui.ai_running_ai"));
       return false;

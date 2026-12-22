@@ -579,13 +579,15 @@ export class ResearchAllControl {
     ids: readonly string[],
     onWeb: (web: ResearchWebTally) => void,
     signal: AbortSignal,
-    key = this.runAvailability.researchAllKnowledgeKey()
+    key = this.runAvailability.researchAllKnowledgeKey(),
+    /** The user's own words for the research, sent with every card. */
+    requirements = ""
   ): Promise<ChatResearchOutcome> {
     const { webResearch, mapChatFindImages } = this.plugin.settings;
     return new Promise(resolve => {
       void this.multiResearch.startMultiResearch(
         {
-          requirements: "",
+          requirements,
           settled: briefOptions(aiModeOptions(mapChatFindImages, false, "fast", webResearch !== false, true)),
           // A card that holds the user's own text keeps it.
           rewrite: false

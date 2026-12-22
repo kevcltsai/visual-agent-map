@@ -2622,6 +2622,7 @@ export class VisualAgentMapView extends ItemView {
         ),
       ...this.treeProof.levels.cardActions,
       research: () => askAiAboutSelectedCard(this.chat, this.plugin),
+      openAiMenu: (card, opener) => this.topicChatWindows.cardAi.openMenu(card, opener),
       openStyle: (card, opener) => this.cardStyle.openStyleFor(card, opener),
       rename: card => this.cardTextEdit.startCardTitleEdit(card, { select: true }),
       openNote: (card, newTab) => (newTab ? this.cardMenu.openNoteInTab(card) : this.openDetails(card)),
@@ -3779,7 +3780,8 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       backgroundHooks: (key, node) => this.backgroundHooks(key, node),
       startSynthesis: (...args) => this.synthesisDialog.startSynthesis(...args),
-      mapWrite: () => this.mapWrite
+      mapWrite: () => this.mapWrite,
+      researchAll: () => this.researchAll
     }));
   }
   private topicChatWindowsState?: TopicChatWindows;
@@ -3798,7 +3800,11 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       notesLoading: () => this.noteLoading.notesLoading(),
       presentation: () => !!this.presentationSession.presentation,
-      contentEl: () => this.contentEl
+      contentEl: () => this.contentEl,
+      chat: () => this.chat,
+      chatChainRunner: () => this.chatChainRunner,
+      mapChatConversation: () => this.mapChatConversation,
+      uiParts: () => this.uiParts
     }));
   }
   /** What the topic chat run needs of this view; every port reads the view when called (tests patch it). */
@@ -3815,11 +3821,9 @@ export class VisualAgentMapView extends ItemView {
       applyActions: (...a) => this.chatReplyLoop.applyMapChatActions(...a),
       runAction: (...a) => this.topicChatRequest.runTopicChatAction(...a),
       errorText: e => this.chatControl.chatErrorText(e),
-      notice: t => {
-        new Notice(t);
-      },
+      notice: t => void new Notice(t),
       researchBasis: () => this.runAvailability.researchCallBasis(),
-      window: e => (this.topicChatRequest.topicChatOpen?.entry === e ? this.topicChatRequest.topicChatOpen.win : null),
+      window: e => this.topicChatRequest.windowFor(e),
       notify: e => this.topicChatRequest.notifyTopicChat(e),
       writeLine: (e, l) => this.topicChatRequest.writeTopicChatLine(e, l),
       followUp: (e, n, s) => this.topicChatWindows.submitTopicChatNow(e, n, "ask", "", s)
@@ -4154,18 +4158,15 @@ export class VisualAgentMapView extends ItemView {
       deselectTopic: id =>
         this.selectionState.applySelectionChange(this.selection.deselect(id), { keepChatImage: true }),
       prewarm: () => this.chatControl.prewarmMapChat(),
-      send: () => this.chatControl.sendNewMapChat(),
-      stop: () => this.mapChatConversation.stopMapChat(),
-      steer: () => this.mapChatConversation.steerMapChat(),
+      send: () => this.topicChatWindows.cardAi.send() || this.chatControl.sendNewMapChat(),
+      stop: () => this.topicChatWindows.cardAi.stop() || this.mapChatConversation.stopMapChat(),
+      steer: () => this.topicChatWindows.cardAi.steer() || this.mapChatConversation.steerMapChat(),
+      cardHistory: id => this.topicChatRequest.pastTurns(id),
       models: modelMenuSource(this.plugin),
       runningModel: () => this.chatChainRunner.current?.choice ?? null,
-      retry: origin => {
-        void this.chatControl.sendMapChat(origin);
-      },
+      retry: origin => void this.chatControl.sendMapChat(origin),
       resumeChain: message => this.chatChainRunner.resumeChatChain(message),
-      rerunBatch: message => {
-        void this.chatResearch.rerunChatBatch(message).catch(error => errorNotice(error));
-      },
+      rerunBatch: message => void this.chatResearch.rerunChatBatch(message).catch(error => errorNotice(error)),
       planReview: () => reviewRun(this.map) !== undefined || replanRun(this.map) !== undefined,
       resolveLink: link => {
         const file = this.app.metadataCache.getFirstLinkpathDest(
@@ -4176,9 +4177,7 @@ export class VisualAgentMapView extends ItemView {
       },
       activeNotePath: () => this.chatSources.sourceMarkdownFile()?.path ?? null,
       visibleNotePath: () => this.chatSources.visibleMarkdownFile()?.path ?? null,
-      openLink: (href, newLeaf) => {
-        void this.app.workspace.openLinkText(href, this.path, newLeaf);
-      },
+      openLink: (href, newLeaf) => void this.app.workspace.openLinkText(href, this.path, newLeaf),
       activeElement: () => this.contentEl.ownerDocument?.activeElement ?? null,
       layoutChanged: () => this.chatWindow.layoutChanged(),
       width: () => this.chatWindow.chatWidth(),

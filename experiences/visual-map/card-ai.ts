@@ -1,0 +1,315 @@
+import { Notice, type Menu } from "obsidian";
+import { t } from "../../i18n";
+import type { MapNode } from "../../map-model";
+import { shortcutLabel } from "../../ui/modals/keyboard-shortcuts-modal";
+import { CARD_ACTION_REASONS } from "./card-actions";
+import type { MapChatChainRunner } from "./map-chat-chain-run";
+import type { MapChatConversation } from "./map-chat-conversation";
+import type { MapChatPanel, MapChatSteer, MapChatTurnHandle } from "./map-chat";
+import { INTEGRATION_DEPTHS, integrationCalls, subtreeStats, type IntegrationDepth } from "./subtree-plan";
+import { oneTimeMediaFrom } from "../../core/one-time-media";
+import type { TopicChatButtonKind } from "./topic-chat";
+import type { TopicChatEntry } from "./topic-chat-run";
+import type { TopicSteerEntry } from "./topic-chat-steer";
+import type { TopicChatWindowHost } from "./topic-chat-window";
+import type { UiParts } from "./ui-parts";
+
+/** What the card's AI menu and its work need beyond the topic chat's own host. */
+export interface CardAiHost extends TopicChatWindowHost {
+  chat(): MapChatPanel | null;
+  chatChainRunner(): MapChatChainRunner;
+  mapChatConversation(): MapChatConversation;
+  uiParts(): UiParts;
+}
+
+/** Starts one card's work (TopicChatWindows.submitTopicChatNow): true when it started. */
+type SubmitCardWork = (
+  entry: TopicChatEntry,
+  node: MapNode,
+  kind: TopicChatButtonKind,
+  text: string,
+  depth?: IntegrationDepth
+) => Promise<boolean>;
+
+interface CardAiRow {
+  title: string;
+  note: string;
+  icon: string;
+  /** Why it cannot be picked now (shown in place of the note), or null. */
+  off: string | null;
+  kind?: TopicChatButtonKind;
+}
+
+/**
+ * The AI button of a selected card: its menu says what AI can do with the card, a pick puts the sentence in the chat window, and
+ * sending it runs that one piece of work on this card and the cards below it. The program picks what runs, never the model's
+ * reply, so nothing outside the branch can be changed. The conversation and its result are shown in the chat window.
+ */
+export class CardAi {
+  /** The card work the chat window shows: its state, the turn it is drawn in and its follow-ups' rows. */
+  private work: {
+    entry: TopicChatEntry;
+    chat: MapChatPanel;
+    turn: MapChatTurnHandle | null;
+    told: number;
+    rows: Map<TopicSteerEntry, MapChatSteer>;
+  } | null = null;
+  /** A send is between its checks and its start. */
+  private starting = false;
+
+  constructor(
+    private readonly host: CardAiHost,
+    private readonly submit: SubmitCardWork
+  ) {}
+
+  // ---- the menu on the card -------------------------------------------------------------------------------------
+
+  /** What AI can do with one card, in the menu's order. */
+  rows(node: MapNode): CardAiRow[] {
+    const context = this.host.cardContext();
+    const busy = this.host.chat()?.isBusy ? t("ui.ai_running_ai") : null;
+    return [
+      {
+        kind: "expand",
+        title: t("ui.topic_chat_expand"),
+        note: t("ui.card_ai_expand_note"),
+        icon: "git-branch-plus",
+        off: busy
+      },
+      {
+        kind: "research",
+        title: t("ui.topic_chat_research"),
+        note: t("ui.card_ai_research_note"),
+        icon: "search",
+        off: context.isFinalQuestionId(node.id) ? t("ui.topic_chat_final_question_no_research") : busy
+      },
+      {
+        kind: "synthesize",
+        title: t("ui.topic_chat_synthesize"),
+        note: t("ui.card_ai_synthesize_note"),
+        icon: "combine",
+        off: context.basisNodes(node.id).length ? busy : t("ui.topic_chat_no_children")
+      },
+      // Merging needs two cards: the row says how to pick them, and the selection bar has the button.
+      { title: t("ui.card_ai_merge"), note: "", icon: "merge", off: t("ui.card_ai_merge_note_0", shortcutLabel("Mod")) }
+    ];
+  }
+
+  openMenu(node: MapNode, opener?: HTMLElement): void {
+    const parts = this.host.uiParts();
+    const menu: Menu = parts.newMenu(node.id);
+    parts.drawInDom(menu);
+    for (const row of this.rows(node))
+      menu.addItem(item => {
+        item.setTitle(row.title).setIcon(row.icon);
+        (item as unknown as { dom?: HTMLElement }).dom?.addClass("vam-menu-has-reason");
+        parts.menuHint(item, row.off ?? row.note, "vam-menu-reason");
+        const { kind } = row;
+        if (row.off !== null || !kind) item.setDisabled(true);
+        else item.onClick(() => this.pick(node, kind));
+      });
+    const box = opener?.getBoundingClientRect();
+    menu.showAtPosition({ x: box?.left ?? 0, y: box?.bottom ?? 0 });
+  }
+
+  /** One row was picked: the sentence waits in the chat window's field. Nothing is sent. */
+  private pick(node: MapNode, kind: TopicChatButtonKind): void {
+    const chat = this.host.chat();
+    if (!chat) return;
+    const note = this.host.session().notes.get(node.id);
+    // The rule of the right-click's 快速研究: a short note never replaces a full research.
+    const full = note?.status === "completed" && !note.researchOverview;
+    chat.cardBar.task.start({
+      kind,
+      nodeId: node.id,
+      ...(kind === "research" ? { quick: !full, quickBlock: full ? t("ui.card_action_off_deeper") : null } : {})
+    });
+    // An AI tool that is missing or signed out says so now, not only after Send.
+    const plugin = this.host.plugin();
+    void plugin.aiReadyForModel(plugin.currentModelChoice().model);
+  }
+
+  // ---- the chat window's Send, Enter and Stop ---------------------------------------------------------------------
+
+  /** The turn that runs in the chat window is a card's work. */
+  private get running(): boolean {
+    const { work } = this;
+    const chat = this.host.chat();
+    return !!work?.turn && work.chat === chat && work.entry.session.running && chat.isBusy && chat.hasTurn(work.turn);
+  }
+
+  /** Send was pressed: true when the field held a card's work (which is then started or refused here), false for an ordinary message. */
+  send(): boolean {
+    const chat = this.host.chat();
+    const task = chat?.cardBar.task.current;
+    if (!chat || (!task && !this.starting)) return false;
+    if (!task) return true;
+    const text = chat.draft.trim();
+    if (!text || this.starting || chat.isBusy || this.host.mapChatConversation().applying) return true;
+    const node = this.nodeOf(task.nodeId);
+    if (!node) {
+      chat.cardBar.task.clear();
+      new Notice(t("ui.card_task_gone"));
+      return true;
+    }
+    // The setup card has opened; the sentence stays in the field.
+    if (this.host.plugin().bookAiBlocked()) return true;
+    if (this.host.runAvailability().bookLock([node.id]).ai) {
+      new Notice(t(CARD_ACTION_REASONS.bookLock));
+      return true;
+    }
+    if (task.kind === "synthesize" && this.askDepth(chat, node, text)) return true;
+    void this.start(chat, node, task.kind, text, { quick: task.quick === true });
+    return true;
+  }
+
+  /** An addition typed while a card's work runs: true when it was taken here. */
+  steer(): boolean {
+    const chat = this.host.chat();
+    if (!chat) return false;
+    const { work } = this;
+    if (!work || !this.running) {
+      // A sentence for a card is not an addition to another run: it stays in the field.
+      if (!chat.cardBar.task.current || !chat.isBusy) return false;
+      new Notice(t("ui.ai_running_ai"));
+      return true;
+    }
+    const text = chat.draft.trim();
+    const { steers } = work.entry;
+    if (!text || !steers) return true;
+    const row = chat.addSteer(text, steers.waits ? "queued" : "live");
+    if (row) work.rows.set(steers.add(text), row);
+    return true;
+  }
+
+  /** Stop was pressed: true when a card's work runs (what was written stays). */
+  stop(): boolean {
+    if (!this.work || !this.running) return false;
+    const { entry } = this.work;
+    if (!entry.steerEnd) entry.controller?.abort();
+    return true;
+  }
+
+  // ---- running it ---------------------------------------------------------------------------------------------------
+
+  private nodeOf(id: string): MapNode | undefined {
+    return this.host.session().map?.nodes.find(item => item.id === id);
+  }
+
+  private spoken(node: MapNode, kind: TopicChatButtonKind, text: string): string {
+    const title = this.host.session().notes.get(node.id)?.title ?? node.path;
+    return t("ui.card_task_sent_0_1_2", t(`ui.topic_chat_${kind}`), title, text);
+  }
+
+  /** The user speaks: a waiting plan and a continuation of the conversation end, as with any new message. */
+  private takeOver(): void {
+    const chain = this.host.chatChainRunner();
+    chain.interruptChain(chain.current, "user_took_over");
+    this.host.mapChatConversation().supersedeChatPlan();
+  }
+
+  /** More than one level below the card: asks how deep first, each choice with the most AI calls it can make. No AI, no write. */
+  private askDepth(chat: MapChatPanel, node: MapNode, text: string): boolean {
+    const nodes = this.host.cardContext().subtreePlanNodes();
+    const stats = subtreeStats(nodes, node.id);
+    if (stats.levels <= 1) return false;
+    const basis = this.host.runAvailability().researchCallBasis(oneTimeMediaFrom(text));
+    const children = nodes.filter(item => item.parentId === node.id).length;
+    const calls = (depth: IntegrationDepth): number => integrationCalls(stats, depth, basis);
+    const texts: Record<IntegrationDepth, [string, string]> = {
+      quick: [t("ui.topic_chat_choice_quick"), t("ui.topic_chat_choice_quick_hint_0_1", children, calls("quick"))],
+      "bottom-up": [
+        t("ui.topic_chat_choice_bottom_up"),
+        t("ui.topic_chat_choice_bottom_up_hint_0", calls("bottom-up"))
+      ],
+      "research-first": [
+        t("ui.topic_chat_choice_research_first"),
+        t("ui.topic_chat_choice_research_first_hint_0_1", stats.unresearchedLeaves, calls("research-first"))
+      ]
+    };
+    this.takeOver();
+    chat.begin(this.spoken(node, "synthesize", text), undefined, false, "preparing");
+    chat.finish(t("ui.topic_chat_choice_message_0_1_2", stats.levels, stats.topics, stats.researched), []);
+    chat.showChoices({
+      prompt: "",
+      picked: false,
+      options: [
+        ...INTEGRATION_DEPTHS.map(depth => ({
+          label: `${texts[depth][0]}\n${texts[depth][1]}`,
+          pick: () => {
+            const now = this.nodeOf(node.id);
+            if (!now) new Notice(t("ui.card_task_gone"));
+            else void this.start(chat, now, "synthesize", text, { depth, label: texts[depth][0] });
+          }
+        })),
+        {
+          label: t("ui.topic_chat_choice_cancel"),
+          pick: () => chat.appendLines([{ status: "skipped", text: t("ui.topic_chat_choice_cancelled") }])
+        }
+      ]
+    });
+    return true;
+  }
+
+  private async start(
+    chat: MapChatPanel,
+    node: MapNode,
+    kind: TopicChatButtonKind,
+    text: string,
+    how: { quick?: boolean; depth?: IntegrationDepth; label?: string }
+  ): Promise<void> {
+    if (this.starting || chat !== this.host.chat() || chat.isBusy) return;
+    this.starting = true;
+    const entry = this.host.topicChatRequest().newEntry(node);
+    entry.briefResearch = kind === "research" && how.quick === true;
+    entry.chat = {
+      shown: () => chat === this.host.chat() && chat.isOpen,
+      setInputText: draft => {
+        chat.takeQueued();
+        chat.restoreDraft([draft]);
+      }
+    };
+    const work = { entry, chat, turn: null, told: 0, rows: new Map<TopicSteerEntry, MapChatSteer>() };
+    this.work = work;
+    entry.watchers.add(() => this.show(work, this.spoken(node, kind, how.label ?? text)));
+    try {
+      const went = await this.submit(entry, node, kind, text, how.depth);
+      // The field was emptied when the depth was asked: a refused start gives the sentence back, still held to its card.
+      if (!went && how.depth && chat === this.host.chat()) chat.cardBar.task.start({ kind, nodeId: node.id }, text);
+    } catch (error) {
+      new Notice(this.host.plugin().recordFailure(t(`ui.topic_chat_${kind}`), error));
+    } finally {
+      this.starting = false;
+    }
+  }
+
+  /** The work's state changed: draws it as the newest turn of the chat window. A window that moved on (another map) is left alone. */
+  private show(work: NonNullable<CardAi["work"]>, asked: string): void {
+    const { entry, chat } = work;
+    const { session } = entry;
+    if (this.work !== work || chat !== this.host.chat()) return;
+    if (!work.turn) {
+      // Not started yet, or another turn got in first: that one is drawn to its end before this one is.
+      if (chat.isBusy || !(session.running || session.turns.length)) return;
+      this.takeOver();
+      // Clears the field and the strip above it: the work has started.
+      work.turn = chat.begin(asked, undefined, false, "preparing");
+      chat.setStage("waiting");
+    }
+    if (!chat.hasTurn(work.turn)) return;
+    for (const [steer, row] of work.rows) if (steer.state === "queued") chat.setSteerState(row, "queued");
+    const replies = session.turns.filter(turn => turn.role === "ai");
+    if (replies.length > work.told) {
+      work.told = replies.length;
+      const reply = replies[replies.length - 1];
+      if (reply.failed) chat.fail(reply.text);
+      else chat.finish(reply.text, []);
+      chat.cardBar.history.refresh();
+    } else if (session.running && session.progress && chat.isBusy) chat.streamReply(session.progress);
+    if (session.nextStep) {
+      const { label, parentId } = session.nextStep;
+      session.nextStep = null;
+      chat.nextStep.offer(label, parentId);
+    }
+  }
+}

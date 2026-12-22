@@ -1,3 +1,4 @@
+import type { RestoredTopicTurn } from "../../core/topic-chat-records";
 import type { ChatBuiltTree } from "../../core/map-chat-plan";
 import { t, type TranslationKey } from "../../i18n";
 import type { ResearchSwitchItem } from "./web-switch";
@@ -527,6 +528,8 @@ export interface MapChatHost {
   selectedIds(): string[];
   /** The × of a selected-topic chip: takes this one card out of the canvas selection (the card itself is untouched). Absent: the chip has no ×. */
   deselectTopic?(id: string): void;
+  /** The saved chat of one card (from its own chat window), oldest first; empty when it has none. Reads only. */
+  cardHistory?(id: string): Promise<readonly RestoredTopicTurn[]>;
   /** The user is typing a message to send: the AI process may start waiting for it. Makes no AI call. */
   prewarm?(): void;
   /** The panel asks to send the current draft. */

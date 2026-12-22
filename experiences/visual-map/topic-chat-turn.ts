@@ -7,9 +7,10 @@ import { researchMediaLine, type TopicChatWork, type SubtreeChainOutcome } from 
 import { ChatExpander } from "./chat-expand";
 import { expandFailureLine } from "./map-chat";
 import { requestedLevels } from "../../core/expand-levels";
-import { researchWebText, tallyResearch, type ResearchWebTally } from "./chat-research-run";
+import { addTally, researchWebText, tallyResearch, type ResearchWebTally } from "./chat-research-run";
 import type { TopicChatRequest } from "./topic-chat-request";
 import type { MapWrite } from "./map-write";
+import type { ResearchAllControl } from "./research-all-control";
 import type { RunAvailability } from "./run-availability";
 import type { CardRuns } from "./card-runs";
 import type VisualAgentMapPlugin from "../../main";
@@ -45,6 +46,7 @@ export interface TopicChatTurnHost {
     observer?: SynthesisObserver & { onWritten?: () => void }
   ): Promise<void>;
   mapWrite(): MapWrite;
+  researchAll(): Pick<ResearchAllControl, "runBriefs">;
 }
 
 /** One running research or synthesis request: what its steps share. */
@@ -216,6 +218,10 @@ export class TopicChatTurns {
         else this.settleTopicChat(entry, t("ui.topic_chat_failed_0", outcome.reason), live, false, "failed");
         return;
       }
+      if (kind === "research" && entry.briefResearch) {
+        await this.runBrief(entry, node, text, controller, steers, live);
+        return;
+      }
       began = true;
       hooks.begin(controller);
       const job: TopicChatJob = {
@@ -247,6 +253,37 @@ export class TopicChatTurns {
         !stopped,
         stopped ? "stopped" : "failed"
       );
+    }
+  }
+  /** 快速研究 of the card with the sent words, through the batch the right-click's 快速研究 uses (it marks the card as running itself). */
+  private async runBrief(
+    entry: TopicChatEntry,
+    node: MapNode,
+    text: string,
+    controller: AbortController,
+    steers: TopicChatSteers,
+    live: () => boolean
+  ): Promise<void> {
+    // A batch takes no additions while it runs: they wait and go back into the field.
+    steers.live(false);
+    const web: ResearchWebTally = { searches: 0 };
+    const key = `brief:${this.host.session().path}:${node.id}`;
+    const stop = (): void => this.plugin.expansionCoordinator.stop(key);
+    controller.signal.addEventListener("abort", stop, { once: true });
+    const outcome = await this.host
+      .researchAll()
+      .runBriefs([node.id], tally => addTally(web, tally), controller.signal, key, text);
+    controller.signal.removeEventListener("abort", stop);
+    if (outcome.kind === "settled" && outcome.succeeded) {
+      if (live()) await this.mapWrite.hydrate();
+      const line = [t("ui.topic_chat_research_done"), researchWebText(web)].filter(Boolean).join(" ");
+      this.settleTopicChat(entry, line, live, true, "done");
+    } else if (controller.signal.aborted || (outcome.kind === "settled" && outcome.stopped && !outcome.failed))
+      this.settleTopicChat(entry, t("ui.topic_chat_stopped"), live, false, "stopped");
+    else {
+      const reason = outcome.kind === "settled" ? outcome.topics.find(topic => topic.error)?.error : undefined;
+      const why = reason ?? t("ui.shallow_research_did_not_start");
+      this.settleTopicChat(entry, t("ui.topic_chat_failed_0", why), live, true, "failed");
     }
   }
   private async runResearch(job: TopicChatJob): Promise<void> {

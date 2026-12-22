@@ -648,14 +648,14 @@ integrationTest('E1a topic chat meta line counts the map sources (saved and outs
   assert.equal(sources(), t('ui.topic_chat_sources_note_map_0', 3));
 });
 
-integrationTest('topic chat entries: the card toolbar and the right-click menu have no AI entry; the command runs the chat window', async () => {
+integrationTest('topic chat entries: the card toolbar has one AI menu, the right-click menu none; the command runs the chat window', async () => {
   const source = ['view', 'card-toolbar'].map(name => fs.readFileSync(path.join(root, `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
   const list = fs.readFileSync(path.join(root, 'experiences/visual-map/card-actions.ts'), 'utf8');
   const research = list.slice(list.indexOf('id: "research"'), list.indexOf('id: "style"'));
   assert.match(research, /titleKey: "ui\.card_ask_ai"/);
   assert.match(research, /surfaces: \["command"\]/, 'only the palette command is left');
   assert.match(research, /run: \(ctx, options\) => ctx\.host\.research\(/);
-  assert.match(list, /card: \["style", "open-note"\]/, 'the card toolbar lists no AI action');
+  assert.match(list, /card: \["ai", "style", "open-note"\]/, 'AI comes first on the card toolbar');
   assert.match(source, /research: \(\) => askAiAboutSelectedCard\(this\.chat, this\.plugin\)/);
   assert.doesNotMatch(source, /openTopicChatWithReadiness/, 'nothing opens the topic window from a card entry');
 });
@@ -2599,4 +2599,168 @@ integrationTest('topic chat grow each: a card with a parent grows one level and 
   const g = await harness(); g.plugin.outlineGeneration = { generate: async request => outlineOf(`# ${request.topic}\n## X`) };
   await g.host('a').submit('expand', '展開兩層'); await finished(g);
   assert.equal(g.entry('a').session.nextStep ?? null, null);
+});
+
+// ---- The card's AI menu: its work goes through the chat window -----------------------------------------------------------
+/** The harness with the real chat window of the view, open. */
+async function cardAiHarness() {
+  const h = await harness();
+  h.plugin.abortChartJobs = () => {}; h.plugin.addChartsAfterWrite = () => {}; h.plugin.bookAiBlocked = () => false;
+  h.chatNotices = [];
+  const { MapChatPanel } = load('experiences/visual-map/map-chat.ts', { obsidian: { ...obsidian, Keymap: {}, setIcon() {}, Notice: dom.makeNotice(h.chatNotices) } }, { createSvg: tag => Object.assign(element(tag), { setAttribute() {}, appendChild(child) { return child; } }) });
+  const host = h.view.chatHost();
+  Object.assign(host, { activeElement: () => h.page.doc.activeElement, layoutChanged() {}, width: () => undefined, stateChanged() {} });
+  const chat = new MapChatPanel(host);
+  h.view.chat = chat;
+  const place = h.page.root.createDiv('vam-canvas-overlay'); place.ownerDocument = h.page.doc;
+  place.appendChild = node => { node.parent?.children.splice(node.parent.children.indexOf(node), 1); node.parent = place; place.children.push(node); return node; };
+  chat.mount(place); chat.setOpen(true);
+  h.chat = chat;
+  chat.inputEl.select = () => {}; chat.inputEl.setSelectionRange = () => {};
+  h.ai = h.view.topicChatWindows.cardAi;
+  h.select = key => { h.view.selection.setSelected(key ? h.ids[key] : null); chat.refreshSelection(); };
+  h.pick = (key, kind) => { h.select(key); h.ai.pick(h.node(key), kind); };
+  h.strip = () => find(chat.el, i => hasClass(i, 'vam-map-chat-task'));
+  h.key = label => find(h.strip(), i => i.tag === 'button' && i.text === label);
+  h.send = () => byLabel(chat.el, t('ui.map_chat_send')).click();
+  h.settled = () => waitFor(() => !chat.isBusy && h.plugin.running.size === 0 && h.plugin.activeTasks.size === 0 && h.ai.work && !h.ai.work.entry.session.running);
+  h.last = () => chat.messages.at(-1);
+  h.choices = () => findAll(chat.el, i => hasClass(i, 'vam-map-chat-choice'));
+  h.free = 0; h.view.chatControl.sendNewMapChat = () => { h.free++; };
+  return h;
+}
+
+integrationTest('card AI menu: the rows say what AI can do and why one is off; a pick only fills the message field, a way replaces an untouched sentence and follows typed words, × empties it', async () => {
+  const h = await cardAiHarness(); const requests = providerSpy(h);
+  const rows = key => h.ai.rows(h.node(key)).map(row => [row.title, row.off]);
+  const merge = [t('ui.card_ai_merge'), h.ai.rows(h.node('a'))[3].off];
+  assert.match(merge[1], /⌘|Ctrl/, 'merging says which key picks a second card');
+  assert.deepEqual(plain(rows('a')), [[t('ui.topic_chat_expand'), null], [t('ui.topic_chat_research'), null], [t('ui.topic_chat_synthesize'), null], merge]);
+  assert.equal(rows('b')[2][1], t('ui.topic_chat_no_children'), 'a card with nothing under it cannot be integrated');
+  h.view.cardContext.isFinalQuestionId = () => true;
+  assert.equal(rows('a')[1][1], t('ui.topic_chat_final_question_no_research'));
+  delete h.view.cardContext.isFinalQuestionId;
+
+  const before = await snapshot(h);
+  assert.equal(h.strip().hidden, true, 'nothing above the field before a pick');
+  h.pick('a', 'expand');
+  assert.equal(h.strip().hidden, false);
+  assert.equal(find(h.strip(), i => hasClass(i, 'vam-map-chat-task-title')).text, t('ui.card_task_title_0_1', t('ui.topic_chat_expand'), 'Body'));
+  assert.equal(h.chat.draft, t('ui.topic_chat_suggest_expand'));
+  const mece = h.key(t('ui.topic_chat_method_mece'));
+  assert.ok(mece, 'the ways of doing it are listed');
+  mece.click();
+  const sentence = h.chat.draft;
+  assert.notEqual(sentence, t('ui.topic_chat_suggest_expand'));
+  assert.equal(h.key(t('ui.topic_chat_method_mece')).attrs['aria-pressed'], 'true');
+  h.chat.inputEl.value = 'My own words'; h.chat.draftChanged();
+  h.key(t('ui.topic_chat_method_mece')).click();
+  assert.equal(h.chat.draft, `My own words\n\n${sentence}`, 'typed words stay');
+  h.select('b');
+  assert.equal(h.strip().hidden, false, 'an edited sentence stays with its card when another is selected');
+  byLabel(h.strip(), t('ui.card_task_cancel')).click();
+  assert.equal(h.strip().hidden, true);
+  assert.equal(h.chat.draft, `My own words\n\n${sentence}`, 'what the user wrote is not thrown away');
+  h.chat.clearDraft();
+  h.pick('a', 'expand'); h.select('b');
+  assert.equal(h.strip().hidden, true, 'an untouched sentence goes with its card'); assert.equal(h.chat.draft, '');
+  h.pick('a', 'research');
+  assert.equal(h.key(t('ui.card_menu_brief_research')).attrs['aria-pressed'], 'true', 'quick research is preselected');
+  byLabel(h.strip(), t('ui.card_task_cancel')).click();
+  assert.equal(h.chat.draft, '');
+  await tick();
+  assert.equal(requests.length, 0, 'no AI call'); assert.equal(h.control.usageAsks, 0);
+  assert.deepEqual(changedPaths(before, await snapshot(h)), [], 'nothing written');
+});
+
+integrationTest('card AI menu: expand, both researches and integrate, sent from the chat window, change only the card and the cards below it; the parent and the sibling stay byte for byte', async () => {
+  for (const [kind, prepare] of [['expand'], ['research', h => h.key(t('ui.research_all_notes')).click()], ['research'], ['synthesize']]) {
+    const h = await cardAiHarness(); await researched(h);
+    const name = `${kind}${prepare ? ' full' : ''}`;
+    const requests = providerSpy(h);
+    const outside = [h.node('root').path, h.node('b').path];
+    const nodes = plain(await h.saved()); const before = await snapshot(h);
+    if (kind === 'research') h.view.notes.get(h.ids.a).status = 'idea';
+    h.pick('a', kind); prepare?.(h);
+    h.send();
+    await waitFor(() => requests.length > 0); await h.settled();
+    assert.equal(h.free, 0, `${name}: not an ordinary message`);
+    assert.equal(h.chat.draft, ''); assert.equal(h.strip().hidden, true, `${name}: the strip goes once it is sent`);
+    assert.equal(h.last().failed, undefined, `${name}: ${h.last().text}`);
+    const changed = changedPaths(before, await snapshot(h));
+    assert.ok(changed.length, `${name}: something was written`);
+    for (const p of outside) assert.ok(!changed.includes(p), `${name}: ${p} changed`);
+    const after = plain(await h.saved());
+    const under = id => { for (let n = after.find(x => x.id === id); n; n = after.find(x => x.id === n.parentId)) if (n.id === h.ids.a) return true; return false; };
+    for (const node of after) if (!nodes.some(x => x.id === node.id)) assert.ok(under(node.id), `${name}: a new card outside the branch`);
+    for (const node of nodes) assert.equal(after.find(x => x.id === node.id)?.parentId, node.parentId, `${name}: no card moved`);
+    assert.match(h.chat.messages.at(-2).text, /Body/, `${name}: the bubble names the card`);
+  }
+});
+
+integrationTest('card AI menu: integrating more than one level asks how deep first with the most calls each way can make; cancel runs nothing; a pick runs that depth', async () => {
+  const h = await cardAiHarness(); await researched(h); const requests = providerSpy(h); const runs = [];
+  h.view.topicChatTurns.runTopicChatTask = async (entry, node, note, kind, text, controller, steers, turn, depth) => {
+    runs.push([node.id, kind, text, depth]);
+    h.view.topicChatRequest.topicChatRun.settle(entry, 'Integrated.', () => true, false, 'done');
+  };
+  const before = await snapshot(h);
+  h.pick('root', 'synthesize'); h.send();
+  assert.equal(h.chat.isBusy, false);
+  let options = h.choices();
+  assert.equal(options.length, 4, 'three depths and Cancel');
+  for (const option of options.slice(0, 3)) assert.match(option.text, /\d/, `the number of calls is said: ${option.text}`);
+  options[3].click(); await tick();
+  assert.equal(requests.length, 0); assert.equal(h.control.usageAsks, 0); assert.deepEqual(runs, []);
+  assert.deepEqual(changedPaths(before, await snapshot(h)), []);
+  h.pick('root', 'synthesize'); h.send();
+  options = h.choices(); options[options.length - 3].click();
+  await waitFor(() => runs.length === 1); await h.settled();
+  assert.deepEqual(runs, [[h.ids.root, 'synthesize', t('ui.topic_chat_suggest_synthesize'), 'bottom-up']]);
+  assert.equal(h.last().text, 'Integrated.');
+  // A start that is refused gives the sentence back with its card.
+  h.pick('root', 'synthesize'); h.send(); h.control.decline = true;
+  h.choices().at(-4).click(); await waitFor(() => h.strip().hidden === false);
+  assert.equal(h.chat.draft, t('ui.topic_chat_suggest_synthesize')); assert.equal(runs.length, 1);
+});
+
+integrationTest('card AI menu: Stop ends the work, an addition waits and comes back to the field instead of going out as a free message; a card deleted before Send runs nothing', async () => {
+  const h = await cardAiHarness(); const gate = deferred(); let signal;
+  h.plugin.outlineGeneration = { generate: async (_r, s) => { signal = s; await Promise.race([gate.promise, new Promise((_, no) => s.addEventListener('abort', () => no(new Error('aborted'))))]); return outlineOf('# Body\n## Light'); } };
+  h.pick('a', 'expand'); h.send(); await waitFor(() => signal);
+  assert.equal(h.chat.isBusy, true);
+  h.chat.inputEl.value = 'also noise'; h.view.chatHost().steer();
+  assert.equal(h.chat.draft, '', 'taken as an addition');
+  assert.equal(h.ai.stop(), true); assert.equal(signal.aborted, true);
+  await h.settled();
+  assert.equal(h.last().text, t('ui.topic_chat_stopped'));
+  assert.equal(h.chat.draft, 'also noise', 'back in the field'); assert.equal(h.free, 0);
+  assert.equal((await h.saved()).filter(n => n.parentId === h.ids.a).length, 1, 'nothing added');
+  assert.equal(h.ai.stop(), false, 'an idle chat stops as it always did');
+  h.chat.clearDraft(); h.pick('b', 'expand');
+  h.view.map.nodes = h.view.map.nodes.filter(n => n.id !== h.ids.b);
+  h.send(); await tick();
+  assert.ok(h.notices.includes(t('ui.card_task_gone'))); assert.equal(h.chat.isBusy, false); assert.equal(h.free, 0);
+  h.chat.inputEl.value = 'hello'; h.send();
+  assert.equal(h.free, 1, 'without a strip the message is an ordinary one');
+});
+
+integrationTest('card AI menu: a card with an earlier chat of its own offers it in the chat window to read; opening it writes nothing and has nothing to send', async () => {
+  const h = await cardAiHarness(); mockChat(h, answer([], 'The **body** sleeps.'));
+  await h.host('a').submit('ask', 'what is here?'); await finished(h); await h.view.topicChatRequest.topicChatWriter().idle();
+  h.view.topicChatWindows.closeTopicChatWindow(); h.view.topicChatRequest.topicChatSessions.clear();
+  const before = await snapshot(h);
+  const line = () => find(h.chat.el, i => hasClass(i, 'vam-map-chat-history-open'));
+  h.select('b'); await tick(); await tick();
+  assert.equal(line(), undefined, 'no line for a card without one');
+  h.select('a'); await waitFor(() => line());
+  assert.equal(line().text, t('ui.card_history_open'));
+  line().click();
+  const box = find(h.chat.el, i => hasClass(i, 'vam-map-chat-history-log'));
+  const words = findAll(box, () => true).map(i => i.text).join('|');
+  assert.ok(words.includes('what is here?') && words.includes('body'), words);
+  assert.deepEqual(findAll(box, i => i.tag === 'button' || i.tag === 'textarea').length, 0, 'to read only');
+  h.select('b'); assert.equal(find(h.chat.el, i => hasClass(i, 'vam-map-chat-history-log')), undefined, 'it goes with its card');
+  assert.deepEqual(changedPaths(before, await snapshot(h)), []);
+  assert.equal(h.requests.length, 1);
 });

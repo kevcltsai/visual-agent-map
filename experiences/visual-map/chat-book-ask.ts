@@ -153,7 +153,7 @@ export class ChatBookAsk {
   }
   /** The button that opens the book start card, under the outline the reply built. */
   drawOffer(row: HTMLElement, message: MapChatMessage, start: () => void): void {
-    if (!message.bookOffer) return;
+    if (!message.bookOffer || message.written?.gone) return;
     const book = row.createEl("button", {
       cls: "mod-cta vam-map-chat-book-offer",
       text: t("ui.map_chat_book_offer"),

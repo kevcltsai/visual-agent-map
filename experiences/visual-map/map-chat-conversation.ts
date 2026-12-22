@@ -45,6 +45,7 @@ import type {
   MapChatTurnHandle
 } from "./map-chat";
 import { newChatWork, type ChatChainRun, type ChatRoundWork, type MapChatChainRunner } from "./map-chat-chain-run";
+import { takenOffer } from "./chat-undone";
 import { failureRecord, keptAfterFailure, keptAfterStop } from "./growing-kept";
 import { bookPlanDiff, bookStructureCard, bookThreadDiff } from "./book-plan-diff";
 import { planGhostRelations, planGhostSpecs, type PlanGhostRelation, type PlanGhostSpec } from "./chat-plan-preview";
@@ -695,7 +696,7 @@ export class MapChatConversation {
     }
     if (!this.ports.closed()) {
       // The lines as shown (failures that came in meanwhile merged): the screen, the record and the chain's next round agree.
-      lines = chat.settlePlan(card, "applied", lines) ?? lines;
+      lines = chat.settlePlan(card, "applied", lines, this.ports.replyEntry()) ?? lines;
       this.ports
         .plans()
         .get(card)
@@ -1193,7 +1194,7 @@ export class MapChatConversation {
             if (alive() && chat.isBusy) {
               // Read at once: the next reply's step replaces `chatReplyEntry`.
               const entry = this.ports.replyEntry();
-              const shown = chat.finish(result.reply, lines);
+              const shown = chat.finish(result.reply, lines, entry);
               if (result.comparison) chat.attachComparison(result.comparison, anchor);
               if (result.upgrades) chat.attachUpgrades(result.upgrades, asked.held !== null);
               chat.setReplyBasis(turn, replyBasisOf(request.context.basis));
@@ -1404,8 +1405,7 @@ export class MapChatConversation {
     const replaces = this.ports.map()?.title;
     const take = async (): Promise<void> => {
       const chat = this.ports.panel();
-      const map = this.ports.map();
-      if (!chat || !map || message.nameOffer !== offer || chat.isBusy || this.applying) return;
+      if (!chat || !this.ports.map() || message.nameOffer !== offer || chat.isBusy || this.applying) return;
       const anchor = { path: this.ports.path(), id: mapId };
       const blocked = this.ports.applyBlock(anchor);
       if (blocked !== null) {
@@ -1429,7 +1429,7 @@ export class MapChatConversation {
         this.applying = false;
       }
       for (const line of lines) if (line.status !== "done") this.ports.notice(line.text);
-      if (!this.ports.closed()) chat.setNameOffer(message);
+      if (!this.ports.closed()) chat.setNameOffer(message, takenOffer(offer, lines, this.ports.replyEntry()));
       this.flushSteers(true);
     };
     const offer = { title, take: (): void => void take() };

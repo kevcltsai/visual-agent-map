@@ -1109,7 +1109,8 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-progress-disclosure-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 .vam-progress-disclosure.is-partial .vam-progress-disclosure-mark { color: var(--text-warning); }
 .vam-progress-disclosure.is-failed .vam-progress-disclosure-mark { color: var(--text-error); }
-.vam-progress-disclosure.is-stopped .vam-progress-disclosure-mark { color: var(--text-muted); }
+.vam-progress-disclosure.is-stopped .vam-progress-disclosure-mark,
+.vam-progress-disclosure.is-undone .vam-progress-disclosure-mark { color: var(--text-muted); }
 .vam-progress-disclosure-chevron { margin-inline-start: 4px; color: var(--text-faint); }
 .vam-progress-disclosure-detail { display: flex; flex-direction: column; gap: 6px; padding-inline-start: 8px; border-inline-start: 2px solid var(--background-modifier-border); color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-map-chat button.vam-progress-disclosure-button.vam-map-chat-lines-toggle { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: normal; text-align: start; cursor: pointer; }

@@ -147,7 +147,7 @@ test('P2: an empty map: S does nothing and is not taken', () => {
 
 test('P2: an empty map draws no Drag | Select switch (the render only calls it when the map has cards)', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(source, /if \(this\.map\.nodes\.length\) this\.selectTools\.renderSelectToggle\(zoom\);\s*this\.layoutControls\.renderLayoutButton\(zoom\);/);
+  assert.match(source, /if \(this\.map\.nodes\.length\) this\.selectTools\.renderSelectToggle\(zoom\);\s*this\.layoutControls\.renderLayoutButton\(zoom, /);
 });
 
 test('P2: the Drag | Select switch: aria-pressed follows the mode, the Select segment shows S, pressing the off segment switches, the on one does nothing', () => {
@@ -339,5 +339,5 @@ test('P3: a narrow pane lifts the zoom cluster and hints above a wrapping select
   assert.match(narrow, /\.vam-selection-bar \{ flex-wrap: wrap; \}/);
   assert.match(narrow, /has-selection-bar \.vam-zoom-controls[^{]*\{ margin-bottom: 132px; \}/);
   assert.match(narrow, /has-selection-why \.vam-zoom-controls[^{]*\{ margin-bottom: 156px; \}/);
-  assert.match(css, /\.vam-canvas\.has-selection-bar \.vam-zoom-controls, \.vam-canvas\.has-selection-bar \.vam-canvas-hint \{ margin-bottom: 44px; \}/, 'wide panes keep 44px');
+  assert.match(css, /\.vam-canvas\.has-selection-bar \.vam-zoom-controls, \.vam-canvas\.has-selection-bar \.vam-canvas-hint, \.vam-canvas\.has-selection-bar \.vam-trust-legend \{ margin-bottom: 44px; \}/, 'wide panes keep 44px');
 });

@@ -1,4 +1,5 @@
 import type { Note, NotePatch } from "./repository-note-types";
+import { patchChecked, readChecked } from "./research-checked";
 import { patchUnsourced, readUnsourced } from "./research-unsourced";
 import { detailWithOpenItems, section } from "./repository-note-body";
 
@@ -8,9 +9,10 @@ const OUTLINE_KEY = "research-outline";
 /** How far a card's research went, from its frontmatter: `researchOverview` (a brief) and `researchOutline` (one sentence). */
 export function readResearchMarks(
   fm: Record<string, unknown>
-): Pick<Note, "researchOverview" | "researchOutline" | "researchUnsourced"> {
+): Pick<Note, "researchOverview" | "researchOutline" | "researchUnsourced" | "researchChecked"> {
   return {
     ...readUnsourced(fm),
+    ...readChecked(fm),
     ...(fm[OVERVIEW_KEY] === true ? { researchOverview: true } : {}),
     ...(fm[OUTLINE_KEY] === true ? { researchOutline: true } : {})
   };
@@ -37,6 +39,7 @@ export function patchResearchMarks(
     () => prose(before),
     () => prose(after())
   );
+  patchChecked(fm, patch, () => prose(after()));
   if (patch.researchOverview) fm[OVERVIEW_KEY] = true;
   else if (patch.researchOverview === false) delete fm[OVERVIEW_KEY];
   if (patch.researchOutline) fm[OUTLINE_KEY] = true;

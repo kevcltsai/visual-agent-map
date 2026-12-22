@@ -158,6 +158,7 @@ export class ResearchGuard {
       | "researchOutline"
       | "aiDetail"
       | "researchUnsourced"
+      | "researchChecked"
     >,
     input: {
       template: DetailTemplate | undefined;

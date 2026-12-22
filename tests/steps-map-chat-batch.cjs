@@ -404,3 +404,88 @@ test('chat research: the batch model is read back from the record; a bad value i
   assert.equal(level('high').batchReasoning, 'high');
   for (const bad of [undefined, 5, '', 'max', ['high']]) assert.equal('batchReasoning' in level(bad), false, String(bad));
 });
+
+// ---- the finding is told under the reply (2026-12-22: "what I asked and what you report have nothing to do with each other") ----
+async function answered(options = {}) {
+  const built = await rig();
+  const { instance, starts, nodes } = built;
+  const notes = options.notes ?? {};
+  const parents = options.parents ?? {};
+  for (const node of nodes) node.parentId = parents[node.id] ?? null;
+  instance.plugin.repo = {
+    readNote: async path => {
+      const id = path.slice('Maps/'.length, -'.md'.length);
+      return { title: `Topic ${id.slice(1)}`, summary: `Finding of ${id}.`, preview: '', status: 'completed', detail: '', ...notes[id] };
+    }
+  };
+  const message = { batch: batchOf(options.size ?? 1, 0) };
+  await instance.chatResearch.rerunChatBatch(message);
+  return { ...built, message, start: starts[0] };
+}
+const settle = async (start, topics) => {
+  start.outcome({ kind: 'settled', succeeded: 0, failed: 0, stopped: 0, topics });
+  await new Promise(resolve => setTimeout(resolve, 5));
+};
+const done = (n, extra = {}) => ({ id: `n${n}`, title: `Topic ${n}`, status: 'succeeded', ...extra });
+
+test('answer: a finished research tells the finding as the saved note has it, and the row is laid out again', async () => {
+  const { message, start, chat } = await answered();
+  const before = chat.refreshed;
+  await settle(start, [done(1)]);
+  assert.deepEqual(plain(message.batch.answers), [{ id: 'n1', title: 'Topic 1', text: 'Finding of n1.' }]);
+  assert.equal(chat.refreshed, before + 2, 'once for the end, once for the finding');
+});
+test('answer: a card written from others of the batch speaks for them; a failed card and an empty note tell nothing', async () => {
+  const whole = await answered({ size: 3, parents: { n2: 'n1', n3: 'n2' } });
+  await settle(whole.start, [done(1), done(2), done(3)]);
+  assert.deepEqual(plain(whole.message.batch.answers).map(answer => answer.id), ['n1']);
+  const part = await answered({ size: 3, notes: { n3: { summary: '' } } });
+  await settle(part.start, [{ ...done(1), status: 'failed' }, done(2), done(3)]);
+  assert.deepEqual(plain(part.message.batch.answers).map(answer => answer.id), ['n2']);
+});
+test('answer: the user\'s own summary is never told as the finding; the preview is', async () => {
+  const { message, start } = await answered({ notes: { n1: { summary: 'Mine', summaryTextHash: 'manual', preview: 'What was found.' } } });
+  await settle(start, [done(1)]);
+  assert.equal(message.batch.answers[0].text, 'What was found.');
+});
+test('answer: a proofread that could not confirm everything marks the finding; a clean one does not', async () => {
+  const clean = { fixed: 1, unverified: 0, unreadable: 0, unchanged: 0, noSources: false };
+  const { message, start } = await answered({ size: 2 });
+  await settle(start, [done(1, { proof: clean }), done(2, { proof: { ...clean, unverified: 1 } })]);
+  assert.deepEqual(plain(message.batch.answers).map(answer => !!answer.doubtful), [false, true]);
+});
+test('answer: nothing is told in another conversation', async () => {
+  const { instance, message, start } = await answered();
+  instance.plugin.repo.readNote = async () => { instance.chatTurn.chatConversation = 2; return { title: 'T', summary: 'Late.', status: 'completed' }; };
+  await settle(start, [done(1)]);
+  assert.equal(message.batch.answers, undefined);
+});
+test('answer: the panel shows one finding as plain text, names the cards when there are several, and counts the rest', () => {
+  const answersBox = panel => dom.find(panel.logEl, el => dom.hasCls(el, 'vam-map-chat-answers'));
+  const finding = (n, extra = {}) => ({ id: `n${n}`, title: `Topic ${n}`, text: `**Finding** ${n}`, ...extra });
+  const one = makePanel();
+  one.panel.refreshBatch(one.panel.attachBatch({ ...batchOf(1, 1), answers: [finding(1)] }));
+  const single = dom.allText(answersBox(one.panel));
+  assert.ok(single.includes('**Finding** 1'), 'text of a note, never markup');
+  assert.ok(!single.includes('Topic 1'));
+  const many = makePanel();
+  many.panel.refreshBatch(many.panel.attachBatch({ ...batchOf(5, 5), answers: [finding(1, { doubtful: true }), finding(2), finding(3), finding(4), finding(5)] }));
+  const text = dom.allText(answersBox(many.panel));
+  for (const part of ['Topic 1', 'Topic 3', t('ui.map_chat_answer_doubtful'), t('ui.map_chat_answer_more_0', 2)]) assert.ok(text.includes(part), part);
+  assert.ok(!text.includes('Topic 4'));
+});
+test('answer: a reopened conversation still has the finding; a broken line is ignored', () => {
+  const batch = restore([
+    startLine(1), endLine(1),
+    ev(1, 'research_batch', { topics: ids(2), request: REQUEST }),
+    ev(1, 'research_batch_topic', { id: 'n1', status: 'succeeded' }),
+    ev(1, 'research_batch_end'),
+    ev(1, 'research_batch_answer', { id: 'n1', text: 'x'.repeat(5000), doubtful: true }),
+    ev(1, 'research_batch_answer', { id: 'nope', text: 'y' }),
+    ev(1, 'research_batch_answer', { id: 'n2', text: 7 })
+  ]).turns[0].batch;
+  assert.equal(batch.answers.length, 1);
+  assert.equal(batch.answers[0].title, 'Topic 1');
+  assert.equal(batch.answers[0].text.length, batchCore.CHAT_ANSWER_CHARS);
+  assert.equal(batch.answers[0].doubtful, true);
+});

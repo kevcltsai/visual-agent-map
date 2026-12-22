@@ -30,6 +30,42 @@ export interface ChatBatch {
   failed: string[];
   ended: boolean;
   request: ChatBatchRequest;
+  /** What the research found out, told under the reply that started it. */
+  answers?: ChatBatchAnswer[];
+}
+/** One researched card's finding, as its note says it. */
+export interface ChatBatchAnswer {
+  id: string;
+  title: string;
+  text: string;
+  /** The proofread left something it could not confirm. */
+  doubtful?: true;
+}
+/** How many findings the chat shows; the other cards are only counted. */
+export const CHAT_ANSWER_LIMIT = 3;
+export const CHAT_ANSWER_CHARS = 600;
+
+/**
+ * The researched cards whose findings answer the request: a card above others of the batch was written from them, so only the
+ * topmost ones speak.
+ */
+export function answeringCards(ids: readonly string[], parentOf: (id: string) => string | null | undefined): string[] {
+  const batch = new Set(ids);
+  return ids.filter(id => {
+    const seen = new Set<string>([id]);
+    for (let up = parentOf(id); up && !seen.has(up); up = parentOf(up)) {
+      if (batch.has(up)) return false;
+      seen.add(up);
+    }
+    return true;
+  });
+}
+
+/** Adds a card's finding, in place of the one an earlier run of the card gave. */
+export function setChatBatchAnswer(batch: ChatBatch, answer: ChatBatchAnswer): void {
+  const at = (batch.answers ??= []).findIndex(item => item.id === answer.id);
+  if (at < 0) batch.answers.push(answer);
+  else batch.answers[at] = answer;
 }
 export interface ChatBatchSummary {
   total: number;

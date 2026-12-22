@@ -3293,6 +3293,10 @@ export const en = {
     "State how confident the conclusion is, and which assumptions would change it if they turned out wrong.",
   "ui.map_chat_rollup_no_sources_0":
     "The map’s data sources could not be read, so the answer was written without them: {0}",
+  "ui.map_chat_answer_found": "What the research found",
+  "ui.map_chat_answer_doubtful":
+    "The proofread could not confirm everything. Check the sources in the card's note before you rely on this.",
+  "ui.map_chat_answer_more_0": "{0} more findings are on their cards.",
   "ui.settings_preview_size_desc": "Size of the preview card when you hover a card.",
   "ui.settings_map_folder_desc_0": "Inside {0}/. Renaming moves existing files too.",
   "ui.settings_advanced_name": "Advanced and troubleshooting",

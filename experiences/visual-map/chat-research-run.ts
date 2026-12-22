@@ -3,15 +3,21 @@ import { skipped, type ChatOutcome } from "./chat-action-writer";
 import { t } from "../../i18n";
 import { Notice } from "obsidian";
 import { type MapDocument } from "../../map-model";
-import { type Note } from "../../repository";
+import { isPlaceholder, type Note } from "../../repository";
+import { summaryOwner } from "../../core/detail-ai-hash";
+import { clip } from "../../core/clip";
 import { errorNotice } from "./note-style-picker";
 import { MapChatPanel, type MapChatLine, type MapChatMessage } from "./map-chat";
 import { type MapChatAction } from "../../core/steps/map-chat/step";
 import { type ChatResearchOutcome, type ChatRoundWork, type ChatWorkTopic } from "./map-chat-chain-run";
 import {
+  answeringCards,
+  CHAT_ANSWER_CHARS,
   markChatBatchTopic,
+  setChatBatchAnswer,
   summarizeChatBatch,
   type ChatBatch,
+  type ChatBatchAnswer,
   type ChatBatchRequest
 } from "../../core/map-chat-batch";
 import { researchImageLine, researchProofLine } from "./research-proof-lines";
@@ -78,6 +84,10 @@ export function researchWebLines(web: ResearchWebTally): MapChatLine[] {
     ...(web.unsure ? [{ status: "done" as const, text: t("ui.summary_unsure_backed_up_0", web.unsure) }] : [])
   ];
 }
+
+/** The proofread did not happen, or left something in the note it could not confirm. */
+const doubtful = (proof: ResearchProofOutcome): boolean =>
+  !!proof.skipped || proof.unverified > 0 || proof.unchanged > 0 || proof.noSources;
 
 /** {@link researchWebLines} as the running text of one message: each line ends as a sentence. */
 export const researchWebText = (web: ResearchWebTally): string =>
@@ -185,6 +195,8 @@ export class ChatResearchRun {
         request?: Record<string, unknown>;
         id?: string;
         status?: string;
+        text?: string;
+        doubtful?: true;
       } = {}
     ): void => {
       const live = this.chatLog.session?.writer ?? null;
@@ -219,6 +231,16 @@ export class ChatResearchRun {
           for (const topic of result.topics) markChatBatchTopic(batch, topic.id, topic.status);
           batch.ended = true;
           record("research_batch_end");
+          void this.tellAnswers(batch, result.topics, answer => {
+            if (!current()) return;
+            setChatBatchAnswer(batch, answer);
+            const { id, text, doubtful } = answer;
+            record("research_batch_answer", { id, text, ...(doubtful ? { doubtful } : {}) });
+          })
+            .then(told => {
+              if (told) show();
+            })
+            .catch((error: unknown) => this.plugin.logs.appendLog("warn", `Map chat answer: ${errorMessage(error)}`));
         } else if (rerun) {
           batch.ended = true;
           record("research_batch_end");
@@ -230,6 +252,46 @@ export class ChatResearchRun {
         show();
       }
     };
+  }
+  /**
+   * The user asked something, so the chat tells what was found, not only that the work is done. It is read from the saved note
+   * (the proofread may have corrected what the AI first wrote) and costs no AI call. True when anything was told.
+   */
+  private async tellAnswers(
+    batch: ChatBatch,
+    topics: readonly ChatWorkTopic[],
+    tell: (answer: ChatBatchAnswer) => void
+  ): Promise<boolean> {
+    const map = this.map;
+    if (!map) return false;
+    const cards = new Map(map.nodes.map(node => [node.id, node]));
+    const doubted = new Set(topics.filter(topic => topic.proof && doubtful(topic.proof)).map(topic => topic.id));
+    // In batch order: a rerun of the cards left over keeps its place among those done before.
+    const written = batch.topics.filter(topic => batch.succeeded.includes(topic.id) && cards.has(topic.id));
+    const speaking = new Set(
+      answeringCards(
+        written.map(topic => topic.id),
+        id => cards.get(id)?.parentId
+      )
+    );
+    batch.answers = batch.answers?.filter(answer => speaking.has(answer.id));
+    const ran = new Set(topics.filter(topic => topic.status === "succeeded").map(topic => topic.id));
+    let told = false;
+    for (const { id, title } of written) {
+      if (!speaking.has(id) || !ran.has(id)) continue;
+      const note = await this.plugin.repo.readNote(cards.get(id)!.path, map);
+      // A summary the user wrote stays on the card; what the research found is then in the preview.
+      const found = summaryOwner(note) === "user" ? note.preview : note.summary;
+      if (!found?.trim() || isPlaceholder(found)) continue;
+      tell({
+        id,
+        title: note.title || title,
+        text: clip(found.trim(), CHAT_ANSWER_CHARS),
+        ...(doubted.has(id) ? { doubtful: true as const } : {})
+      });
+      told = true;
+    }
+    return told;
   }
   /** What the user wrote in this conversation (messages and follow-ups, not the plugin's own rounds): the words a research plan may rely on. */
   private chatUserWords(): string[] {

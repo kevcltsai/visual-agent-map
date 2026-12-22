@@ -8,7 +8,12 @@ import {
   type MapChatChainPanel,
   type MapChatChainWaiting
 } from "../../core/map-chat-chain";
-import { summarizeChatBatch, type ChatBatchSummary } from "../../core/map-chat-batch";
+import {
+  CHAT_ANSWER_LIMIT,
+  summarizeChatBatch,
+  type ChatBatchAnswer,
+  type ChatBatchSummary
+} from "../../core/map-chat-batch";
 import { renderChatMarkdown } from "../../core/map-chat-render";
 import { hasUnsavedChat } from "../../core/map-chat-transcript";
 import { groupTasks } from "../../core/map-chat-task";
@@ -2408,6 +2413,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       message.batch
         ? `batch:${message.batch.topics.length}:${message.batch.succeeded.length}:${message.batch.failed.length}:${message.batch.ended ? 1 : 0}:${message.batch.running ? 1 : 0}:${message.batch.restored ? 1 : 0}:${message.batch.topics.map(topic => topic.id).join(",")}:${this.host.rerunBatch ? 1 : 0}`
         : "",
+      JSON.stringify(message.batch?.answers ?? null),
+      t("ui.map_chat_answer_found"),
+      t("ui.map_chat_answer_doubtful"),
+      t("ui.map_chat_answer_more_0", 0),
       this.resumeBlock.resumeShown(message)
         ? `resume:${message.resume!.round}:${message.resume!.maxRounds}:${message.resume!.reason ?? ""}:${message.resume!.remaining}:${this.working ? 1 : 0}:${this.host.resumeChain ? 1 : 0}`
         : "",
@@ -2500,6 +2509,23 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (!this.host.rerunBatch) this.replyParts.makeInert(run);
     else run.addEventListener("click", () => this.host.rerunBatch?.(message));
   }
+  /** What the research this reply started found out, straight under the reply. Text of the notes, never markup. */
+  private buildAnswers(row: HTMLElement, answers: readonly ChatBatchAnswer[]): void {
+    const box = row.createDiv("vam-map-chat-answers");
+    box.createDiv({ cls: "vam-map-chat-answers-title", text: t("ui.map_chat_answer_found") });
+    const shown = answers.slice(0, CHAT_ANSWER_LIMIT);
+    for (const answer of shown) {
+      const line = box.createDiv("vam-map-chat-answer");
+      if (answers.length > 1) line.createEl("strong", { text: answer.title });
+      line.createDiv({ cls: "vam-map-chat-answer-text", text: answer.text });
+      if (answer.doubtful) line.createDiv({ cls: "vam-map-chat-answer-note", text: t("ui.map_chat_answer_doubtful") });
+    }
+    if (answers.length > shown.length)
+      box.createDiv({
+        cls: "vam-map-chat-answer-note",
+        text: t("ui.map_chat_answer_more_0", answers.length - shown.length)
+      });
+  }
   private renderLog(forceEnd = false): void {
     if (!this.built) return;
     this.cancelFrame();
@@ -2549,6 +2575,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const body = row.createDiv({ cls: `vam-map-chat-text${markdown ? " is-markdown" : ""}` });
     if (markdown) renderChatMarkdown(body, message.text, t("ui.map_chat_overflow_note"));
     else body.setText(message.text);
+    if (message.batch?.answers?.length) this.buildAnswers(row, message.batch.answers);
     if (message.replyBasis) this.replyParts.buildReplyBasis(row, message.replyBasis);
     for (const steer of message.steers ?? []) this.replyParts.buildSteer(row, steer);
     if (message.error && message.technical) this.planCard.buildTechnical(row, message.technical);

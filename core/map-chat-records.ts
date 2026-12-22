@@ -11,7 +11,14 @@ import { MAP_CHAT_CHAIN_END_REASONS, resumeRound, type MapChatChainEndReason } f
 import { normalizeVaultPath } from "./map-chat-guard";
 import { mergeProgress, normalizeProgress, type MapChatProgress } from "./map-chat-progress";
 import { normalizeRemaining } from "./steps/map-chat/step";
-import { markChatBatchTopic, type ChatBatch, type ChatBatchRequest, type ChatBatchTopic } from "./map-chat-batch";
+import {
+  CHAT_ANSWER_CHARS,
+  markChatBatchTopic,
+  setChatBatchAnswer,
+  type ChatBatch,
+  type ChatBatchRequest,
+  type ChatBatchTopic
+} from "./map-chat-batch";
 
 export const RECORD_VERSION = 1;
 export const RECORDS_SUBPATH = "Chats/records";
@@ -124,6 +131,7 @@ export type RecordEventKind =
   | "cards_found"
   | "research_batch"
   | "research_batch_topic"
+  | "research_batch_answer"
   | "research_batch_end";
 export interface RecordEventLine extends RecordLineBase {
   type: "event";
@@ -144,6 +152,8 @@ export interface RecordEventLine extends RecordLineBase {
   /** `file_written` / `file_attached`: the file and the content hash of what was written / attached. */
   path?: string;
   hash?: string;
+  /** `research_batch_answer`: the proofread left something it could not confirm in the finding (`id`, `text`). */
+  doubtful?: true;
   /** `editor_opening`: which plan the opening belongs to and the words shown. */
   key?: string;
   text?: string;
@@ -567,6 +577,15 @@ export function restoreConversation(id: string, lines: RecordLine[]): RestoredCo
             line.id,
             line.status === "succeeded" ? "succeeded" : line.status === "failed" ? "failed" : "stopped"
           );
+      } else if (line.kind === "research_batch_answer") {
+        const batch = batches.get(line.turn);
+        const topic = batch?.topics.find(item => item.id === line.id);
+        if (batch && topic && typeof line.text === "string" && line.text.trim())
+          setChatBatchAnswer(batch, {
+            ...topic,
+            text: line.text.slice(0, CHAT_ANSWER_CHARS),
+            ...(line.doubtful === true ? { doubtful: true as const } : {})
+          });
       } else if (line.kind === "research_batch_end") {
         if (line.status === "not_started") batches.delete(line.turn);
         else {

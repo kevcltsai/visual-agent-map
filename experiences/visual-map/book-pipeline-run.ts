@@ -2603,13 +2603,13 @@ export class BookPipelineRuns {
   }
 
   /**
-   * Whether the program may rewrite this chapter text: it is as the program left it (or there is none) and not kept, or the reader gave a
-   * one-time permission for exactly this text. A kept choice wins over clean/empty: an older note the reader kept has no program fingerprint.
+   * Whether the program may rewrite this chapter text: as the program left it (or none) and not kept, or the reader gave a one-time permission
+   * for exactly this text. A kept text the program wrote, or one holding the reader's notes, is open only to the card's own rerun (the reader's ask).
    */
   private mayOverwriteCard(drive: Drive, nodeId: string, raw: string): boolean {
-    // A kept text the program wrote itself ("accept as it is"): only the card's own rerun (the reader's explicit ask) rewrites it.
     const permit = drive.overwrite.get(nodeId);
     return mayRewriteRaw(raw, {
+      holdNotes: true,
       rerun: drive.rerun?.nodeId === nodeId,
       permit: permit?.runId === drive.store.state.runId ? permit.fingerprint : undefined
     });

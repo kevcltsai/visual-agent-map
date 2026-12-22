@@ -227,3 +227,35 @@ test('a gap is looked for in table rows too, with the title above them; a longer
   assert.equal(gap('沒有查到智利在 2031 年的消費量居冠的資料。'), 0);
   assert.equal(gap('秘魯居冠，沒有查到智利消費量的資料。'), 0);
 });
+
+const { backs } = load('core/figure-backing.ts');
+test('a number is backed only when the words beside it say the same thing: part of the year, base, direction, by or to, measure, place, watts', () => {
+  // [what the page says, a sentence it backs, sentences with the same number that it does not]
+  const cases = [
+    ['Mombasa port handled 412,000 containers in the third quarter of 2031.', 'Mombasa port handled 412,000 containers in Q3 2031.', ['Mombasa port handled 412,000 containers in Q2 2031.', 'Mombasa port handled 412,000 containers in 2031.', 'Mombasa port handled 412,000 containers in the first half of 2031.']],
+    ['2031 年肯亞茶葉出口量年增 8.4%。', '2031 年肯亞茶葉出口量年增 8.4%。', ['2031 年肯亞茶葉出口量季增 8.4%。', '2031 年肯亞茶葉出口量年減 8.4%。']],
+    ['Kenya tea exports fell by 12% in 2031.', 'Kenya tea exports dropped by 12% in 2031.', ['Kenya tea exports fell to 12% in 2031.', 'Kenya tea exports rose by 12% in 2031.', 'Kenya tea imports fell by 12% in 2031.']],
+    ['Leafy reported revenue of $41 million in 2031.', 'Leafy reported revenue of $41 million in 2031.', ['Leafy reported profit of $41 million in 2031.']],
+    ['The Olkaria plant has a capacity of 830 megawatts.', 'The Olkaria plant has a capacity of 830 megawatts.', ['The Olkaria plant has a capacity of 830 gigawatts.', 'The Olkaria plant has a capacity of 830 kilowatts.']],
+    ['Leafy sold 52,000 boxes in Japan in 2031.', 'Leafy sold 52,000 boxes in Japan in 2031.', ['Leafy sold 52,000 boxes in France in 2031.', 'Leafy sold 52,000 boxes worldwide in 2031.']]
+  ];
+  for (const [page, right, wrong] of cases) {
+    assert.equal(backs(right, [page]), true, right);
+    for (const sentence of wrong) assert.equal(backs(sentence, [page]), false, sentence);
+  }
+});
+
+test('numbers told in one breath keep their own subjects, and a table row its own columns', () => {
+  const page = ['Kenya and Peru sold 41,000 and 38,500 tonnes respectively in 2031.'];
+  assert.equal(backs('Kenya and Peru sold 38,500 and 41,000 tonnes respectively in 2031.', page), false);
+  const quote = ['In 2031 Kenya sold 41,000 tonnes and used 9,900 tonnes.'];
+  const header = '| Country | Sold in 2031 (tonnes) | Used in 2031 (tonnes) |';
+  assert.equal(backs('| Kenya | 9,900 | 41,000 |', quote, [], { header }), false);
+});
+
+test('a very long sentence or quote is refused at once instead of being compared', () => {
+  const long = `Kenya sold ${Array.from({ length: 900 }, (_, i) => `${i + 1},000`).join(' and ')} tonnes in 2031.`;
+  const start = Date.now();
+  assert.equal(backs(long, [long]), false);
+  assert.ok(Date.now() - start < 1000);
+});

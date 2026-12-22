@@ -5,7 +5,8 @@
  * compares names of one language only; whether a Chinese sentence means the row of an English page is left to the proofread, and so is what
  * a copied page sentence without a record is about.
  */
-import { CHANGE, flat, periodsIn, recordScale, type FigureProof } from "./figure-records";
+import { CHANGE, datesIn, flat, periodsIn, recordScale, type FigureProof } from "./figure-records";
+import { agrees, oneForm } from "./figure-traits";
 import { sourceNumbers } from "./number-coverage";
 import { carriesFigures, CITE, monthsNamed, plain } from "./sentence-proof";
 import { holds, pageAmountsOf } from "./source-number-check";
@@ -18,14 +19,7 @@ export interface Around {
   lead?: string;
 }
 
-/** Characters of names and heads that pages write in simplified and notes in traditional form (or as a variant). */
-const FORMS =
-  "产產销銷额額价價总總数數资資车車电電动動业業东東区區县縣台臺进進务務费費国國机機贸貿场場发發线線门門湾灣广廣乡鄉镇鎮岛島龙龍华華长長兰蘭韩韓欧歐亚亞单單积積约約农農药藥盘盤饮飲馆館铁鐵运運货貨艺藝术術医醫师師员員岁歲龄齡间間软軟网網计計余餘占佔";
-const fold = (text: string): string =>
-  flat(text).replace(/\p{Script=Han}/gu, char => {
-    const at = FORMS.indexOf(char);
-    return at >= 0 && at % 2 === 0 ? FORMS[at + 1] : char;
-  });
+const fold = (text: string): string => flat(oneForm(text));
 
 /** Words of a name that a note leaves out or says in other words. */
 const LOOSE = /全年度?|年度|總計|合計|整體|平均|總|約|的/g;
@@ -99,11 +93,13 @@ const MOVED =
 function ofColumn(part: string, record: FigureProof): boolean {
   if (SUMMED.test(part) && !SUMMED.test(`${record.text} ${record.column ?? ""}`)) return false;
   if (record.column === undefined) return true;
-  const own = names(part, record.column);
+  // 2031年出口 and 2031年內銷 are told apart by what follows the year.
+  const bare = (head: string): string => head.replace(/(?:19|20)\d\d\s*年?/g, "");
+  const own = names(part, bare(record.column));
   if (CHANGE.test(record.column)) return MOVED.test(part);
   // A share says what it is a share of.
   if (/[%％]|percent/i.test(record.column) && own === false) return SHARE.test(record.column) && SHARE.test(part);
-  return own === true || !(record.others ?? []).some(other => !periodsIn(other).length && names(part, other) === true);
+  return own === true || !(record.others ?? []).some(other => names(part, bare(other)) === true);
 }
 
 /** What a sentence may add to a table's number that no cell shows: a rank, a record, a cause, a rate. The other side must say so too. */
@@ -132,7 +128,7 @@ const digits = (text: string): Set<string> => new Set(text.normalize("NFKC").mat
 const undated = (text: string): string =>
   text
     .normalize("NFKC")
-    .replace(/(?<![\d.,])(?:19|20)\d\d(?:\s*[/–~-]\s*(?:(?:19|20)\d\d|\d\d)(?!\d))?(?![\d.,]*\d)/g, " ")
+    .replace(/(?<![\d.]|\d,)(?:19|20)\d\d(?:\s*[/–~-]\s*(?:(?:19|20)\d\d|\d\d)(?!\d))?(?![\d.,]*\d)/g, " ")
     // Ranks and centuries are compared as they are written, in the whole sentence.
     .replace(/\d{1,2}\s*(?:月|日)|第\s*\d+|\b\d+(?:st|nd|rd|th)\b|\b\d+\s*世紀/gi, " ");
 const percents = (text: string): number[] =>
@@ -148,11 +144,12 @@ interface Part {
 /** `text` cut so that each part has the words of one number; words without a number go with the next one, the last with the one before. */
 function partsOf(text: string): Part[] {
   const clean = text.replace(CITE, " ");
-  const several = periodsIn(clean).length > 1 || new Set(monthsNamed(clean)).size > 1;
+  const dates = datesIn(clean);
+  const several = dates.length > 1 || new Set(monthsNamed(clean)).size > 1;
   let marked = clean.replace(/[，；;、。]|,(?!\d)|\b(?:and|while|whereas)\b|而(?!且)/g, "$&\u0000");
   if (several)
     marked = marked.replace(
-      /(?:增加|減少|减少|成長|增長|增长|下降|上升|回升|[降減减升增漲涨跌變变])(?:為|为|到|至|成)|\bto\b(?!\s*(?:19|20)\d\d)/g,
+      /(?:增加|減少|减少|成長|增長|增长|下降|上升|回升|提高|擴大|扩大|縮小|缩小|上調|上调|下調|下调|[降減减升增漲涨跌變变])(?:為|为|到|至|成)|\bto\b(?!\s*(?:19|20)\d\d)/g,
       "\u0000$&"
     );
   else marked = marked.replace(/[與与和及跟]/g, "\u0000$&");
@@ -166,7 +163,11 @@ function partsOf(text: string): Part[] {
   }
   if (!texts.length) return [];
   texts[texts.length - 1] += open;
-  return texts.map(part => ({ text: part, years: periodsIn(part), months: [...new Set(monthsNamed(part))] }));
+  return texts.map(part => ({
+    text: part,
+    years: periodsIn(part).filter(year => dates.includes(year)),
+    months: [...new Set(monthsNamed(part))]
+  }));
 }
 /** The cells of a table row as such parts, each with the head of its column; the row's name may hold the year. */
 function cellsOf(row: string, header: string): Part[] {
@@ -198,11 +199,26 @@ interface Held {
 }
 /** A copied sentence as proofs: whole, or by its parts when it has several years and every number has a year of its own beside it. */
 function heldOf(text: string): Held[] {
-  const years = periodsIn(text);
+  const years = datesIn(text);
   const whole = { text, years, months: monthsNamed(text) };
   if (years.length < 2 || /respectively|分別|分别/i.test(text)) return [whole];
   const parts = partsOf(text);
   return parts.length > 1 && parts.every(part => part.years.length === 1) ? parts : [whole];
+}
+
+const RESPECTIVE = /\brespectively\b|分別|分别|依序/i;
+/** Whether what `one` lists stands in the same order in `other`: its numbers, and the names both write. */
+function sameOrder(one: string, other: string): boolean {
+  const listed = (text: string): string[] =>
+    oneForm(text)
+      .match(/\d[\d,]*(?:\.\d+)?|[A-Z][a-z]+|\p{Script=Han}+/gu)
+      ?.flatMap(item => item.split(/[和與及跟的在為是了有]|分別|依序/)) ?? [];
+  const [mine, theirs] = [listed(one), listed(other)];
+  const shared = (items: string[], among: string[]): string[] =>
+    items.filter(item => item && among.includes(item) && items.indexOf(item) === items.lastIndexOf(item));
+  const [first, second] = [shared(mine, theirs), shared(theirs, mine)];
+  const both = first.filter(item => second.includes(item));
+  return both.join("|") === second.filter(item => both.includes(item)).join("|");
 }
 
 /** The amounts a record stands for: its number with the scale that goes with it. */
@@ -239,6 +255,10 @@ const without = (text: string, value: string): string =>
     " "
   );
 
+/** A longer sentence or quote is not compared: the work grows with the square of its length, and nobody writes one figure in so much text. */
+const SENTENCE_MAX = 1000;
+const QUOTE_MAX = 2000;
+
 /** Whether page sentences and records together back every figure of `sentence`, each number with its own year, month, subject and column. */
 export function backs(
   sentence: string,
@@ -246,6 +266,7 @@ export function backs(
   records: readonly FigureProof[] = [],
   around: Around = {}
 ): boolean {
+  if (sentence.length > SENTENCE_MAX || quotes.some(quote => quote.length > QUOTE_MAX)) return false;
   const said = digits(sentence);
   const scaleAround = recordScale(`${around.lead ?? ""} ${around.header ?? ""}`);
   const texts = records.map(record => {
@@ -254,6 +275,8 @@ export function backs(
     return record.scale && record.scale === scaleAround ? `${text}; ${record.value}` : text;
   });
   const all = [...quotes, ...texts];
+  // "41,000 and 38,500 respectively": whose number is whose is told by the order alone.
+  if (quotes.some(quote => RESPECTIVE.test(`${sentence} ${quote}`) && !sameOrder(sentence, quote))) return false;
   if (!carriesFigures(sentence, all, around.header)) return false;
   const bare = sentence.replace(CITE, " ");
   // Each record is about the sentence and gives it a number.
@@ -280,7 +303,7 @@ export function backs(
   ];
   const row = sentence.trimStart().startsWith("|");
   const parts = row ? cellsOf(sentence, around.header ?? "") : partsOf(bare);
-  const every = periodsIn(row ? `${around.header ?? ""}\n${bare}` : bare);
+  const every = datesIn(row ? `${around.header ?? ""}\n${bare}` : bare);
   // Numbers of different years without a word about it: which came first is not said, and may be told the wrong way round.
   const times = held.filter(proof => proof.record).map(proof => `${proof.years.join()} ${proof.months.join()}`);
   if (!every.length && !monthsNamed(bare).length && new Set(times).size > 1) return false;
@@ -290,7 +313,12 @@ export function backs(
   let [year, month, subject]: [string | undefined, number[], string | undefined] = [undefined, [], undefined];
   const subjects = [...new Set(records.map(record => record.subject))];
   const used = new Set<Held>();
+  let passed = 0;
   for (const part of parts) {
+    // Where the part stands in the sentence; a cell is read by itself.
+    const place = row ? -1 : bare.indexOf(part.text, passed);
+    const [told, from] = place < 0 ? [part.text, 0] : [bare, place];
+    passed = from + (place < 0 ? 0 : part.text.length);
     if (part.years.length > 1) return false;
     if (part.years.length) [year, month] = [part.years[0], part.months];
     else if (part.months.length) month = part.months;
@@ -308,6 +336,15 @@ export function backs(
       if (at && (proof.years.length > 1 || (proof.years.length ? proof.years[0] !== at : proof.record !== undefined)))
         return false;
       if (month.length ? proof.months.some(item => !month.includes(item)) : at && proof.months.length) return false;
+      const whole = proof.record ? proof.text : (quotes.find(quote => quote.includes(proof.text)) ?? proof.text);
+      const same = (one: string, other: string): boolean => numbersIn(one, other, "some");
+      const record = proof.record && {
+        value: proof.record.value,
+        changes: CHANGE.test(proof.record.column ?? "")
+      };
+      const lead = around.lead && !told.includes(around.lead) ? `${around.lead} ` : "";
+      if (!agrees(lead + told, [lead.length + from, lead.length + from + part.text.length], whole, same, record))
+        return false;
       if (!proof.record) return true;
       const own = proof.record.subject;
       if (

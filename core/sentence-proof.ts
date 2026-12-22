@@ -198,8 +198,8 @@ const FOREIGN = UNITS.filter(unit =>
 /** Two words that can't both be meant: the sentence says one, the copied text only the other. */
 const OPPOSITES: [RegExp, RegExp][] = [
   [
-    /增加|增至|升至|升到|調高|调高|增長|增长|成長|成长|上升|上漲|上涨|提高|攀升|調升|调升|漲|涨|\b(?:rise[sn]?|rose|rising|gr[eo]w[sn]?|growth|growing|increas\w+|climb\w*|gain\w*|jump\w*|higher|up)\b/i,
-    /減少|减少|減至|减至|降至|降到|下降|下滑|下跌|降低|衰退|萎縮|萎缩|調降|调降|跌|\b(?:fall(?:s|en|ing)?|fell|declin\w+|decreas\w+|drop\w*|shr[aiu]nk\w*|los[et]\w*|lower|down)\b/i
+    /增加|增至|升至|升到|調高|调高|增長|增长|成長|成长|上升|上漲|上涨|提高|攀升|調升|调升|上調|上调|漲|涨|[年季月][增]|\b(?:rise[sn]?|rose|rising|gr[eo]w[sn]?|growth|growing|increas\w+|climb\w*|gain\w*|jump\w*|surg\w+|soar\w*|higher|up)\b/i,
+    /減少|减少|減至|减至|降至|降到|下降|下滑|下跌|降低|衰退|萎縮|萎缩|調降|调降|下修|下調|下调|跌|[年季月][減减]|\b(?:fall(?:s|en|ing)?|fell|declin\w+|decreas\w+|drop\w*|slip\w*|plung\w*|shr[aiu]nk\w*|los[et]\w*|lower|down)\b/i
   ],
   [
     /超過|超过|高於|高于|多於|多于|至少|以上|\b(?:more than|over|above|at least|exceed\w*)\b/i,

@@ -5,6 +5,7 @@
  * stand in the same passage, or for a table in its row, column or title, or in the page's headline; one that stands elsewhere is left out, so a
  * sentence that names the year is then not confirmed.
  */
+import { namesPeriod } from "./figure-traits";
 import { monthsNamed, QUOTE_MAX } from "./sentence-proof";
 
 export interface FigureRecord {
@@ -39,7 +40,7 @@ export const flat = (text: string): string =>
 const name = (text: string): string => flat(text).replace(/:$/, "");
 const numeric = (text: string): boolean => /^[-+−]?[$€£¥]?\d[\d.,]*[%％]?$/.test(flat(text));
 const PERIOD =
-  /(?<![\d.,])(?:19|20)\d\d(?:\s*[/–~-]\s*(?:(?:19|20)\d\d|\d\d)(?![\d/-])|\s*年?\s*(?:至|到|to|and)\s*(?:19|20)\d\d(?!\d))?(?![\d.,]*\d)/gi;
+  /(?<![\d.]|\d,)(?:19|20)\d\d(?:\s*[/–~-]\s*(?:(?:19|20)\d\d|\d\d)(?![\d/-])|\s*年?\s*(?:至|到|to|and)\s*(?:19|20)\d\d(?!\d))?(?![\d.,]*\d)/gi;
 /** The years and seasons a text names, each once: 2025, 2025/26 (also written 2025-2026), 2019-2025 (also "2019 to 2025", 2019至2025年). */
 export const periodsIn = (text: string): string[] => [
   ...new Set(
@@ -52,6 +53,13 @@ export const periodsIn = (text: string): string[] => [
     })
   )
 ];
+/** The years a text is about: one it only compares with (較2031年減少2.4%) is left out when it names another. */
+export const datesIn = (text: string): string[] => {
+  const own = periodsIn(
+    text.replace(/(?:較|较|比|相較於|\bcompared (?:with|to))\s*(?:19|20)\d\d(?!\d)\s*年?度?(?!\s*(?:\d|的))/gi, " ")
+  );
+  return own.length ? own : periodsIn(text);
+};
 /** Words that move a column or title to another time than the page's own. */
 const RELATIVE =
   /去年|前年|上年|上月|上個月|上个月|同期|明年|預測|预测|累計至|\b(?:last|prior|previous|next|earlier|forecast|ago|year-ago)\b/i;
@@ -72,6 +80,8 @@ function hasValue(text: string, value: string): boolean {
 function headlineYear(page: Page, record: FigureRecord, before: number): string | undefined {
   const [title, when] = [flat(record.pageTitle), flat(record.when)];
   const years = periodsIn(record.pageTitle);
+  // The headline of a quarter says nothing of the year.
+  if (namesPeriod(record.pageTitle) && !namesPeriod(`${record.table} ${record.column}`)) return undefined;
   if (title.length < 8 || !when || !title.includes(when) || years.length !== 1) return undefined;
   return periodsIn(record.when)[0] === years[0] && page.flats.slice(0, before).some(line => line.startsWith(title))
     ? years[0]
@@ -128,7 +138,7 @@ export interface FigureProof {
 }
 
 /** A column of changes: "Change (%)", 上月比, 年增率. */
-export const CHANGE = /chang|growth|yoy|y\/y|增減|增减|成長率|增长率|[年月季]增|[年月季期]比|漲跌|涨跌/i;
+export const CHANGE = /chang|growth|yoy|y\/y|增減|增减|成長率|增长率|[年月季]增|[年月季期]比|同比|環比|环比|漲跌|涨跌/i;
 
 /** The cell of a table that the page's text has one cell a line: under `record.table`, in the row `record.subject`, below `record.column`. */
 function tableProof(page: Page, record: FigureRecord): FigureProof | undefined {
@@ -168,7 +178,7 @@ function tableProof(page: Page, record: FigureRecord): FigureProof | undefined {
       const head = values[column];
       const called = record.table
         .normalize("NFKC")
-        .replace(/\d[\d/.,–-]*/g, " ")
+        .replace(/(?<![QH])\d[\d/.,–-]*/gi, " ")
         .trim();
       // What a column adds up from January on is the year's, not that of the title's month.
       const summed = /累計|累计|cumulative|year[ -]to[ -]date|\bytd\b/i.test(head);
@@ -182,6 +192,11 @@ function tableProof(page: Page, record: FigureRecord): FigureProof | undefined {
       const share = /%|percent/i.test(head);
       const scale = share ? undefined : recordScale([called, ...notes, head].join(" "));
       const cell = share && !/%$/.test(own[column]) ? `${own[column]}%` : own[column];
+      // "(days)", "(l)": the unit of a column that no cell repeats.
+      const unit =
+        scale || share
+          ? ""
+          : (/[(（]([\p{L}²]{1,12})[)）]/u.exec(`${head} ${record.table}`)?.[1] ?? "").replace(/^l$/i, "litres");
       const months = summed ? [] : monthsNamed(record.table).map(month => `${month}月`);
       const headText = summed ? head.normalize("NFKC").replace(/\d+\s*月?\s*[~–-]\s*\d+\s*月/g, "") : head;
       return {
@@ -190,8 +205,8 @@ function tableProof(page: Page, record: FigureRecord): FigureProof | undefined {
           ...periods,
           ...months,
           ...notes,
-          headText,
-          `${lines[row]}: ${scale ? `${cell} ${scale}` : cell}`,
+          // In one piece: what the head says is said of the number.
+          `${headText}: ${lines[row]}: ${`${cell} ${scale ?? unit}`.trim()}`,
           // Which way a cell of changes went stands in its sign only.
           ...(CHANGE.test(head) ? [/^[-−]/.test(cell) ? "decrease" : "increase"] : [])
         ].join("; "),
@@ -239,7 +254,7 @@ function passageProof(page: Page, record: FigureRecord): FigureProof | undefined
   for (let at = page.whole.indexOf(wanted); at >= 0; at = page.whole.indexOf(wanted, at + 1))
     // A number that is a line by itself is a table's cell: its unit stands in the table, which this record leaves out.
     if (lineAt(at + wanted.length - 1) - lineAt(at) < 4 && !numeric(page.lines[lineAt(at + number)]))
-      return { text: words, value: record.value, subject: record.subject, periods: periodsIn(words), words };
+      return { text: words, value: record.value, subject: record.subject, periods: datesIn(words), words };
   return undefined;
 }
 

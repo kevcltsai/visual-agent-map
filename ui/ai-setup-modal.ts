@@ -17,7 +17,8 @@ const BUTTONS: Record<NotReady["state"], Record<AiProviderId, TranslationKey>> =
  * closes when a tool is usable.
  */
 export class AiSetupModal extends Modal {
-  private win: Window | null = null;
+  /** Not `win`: Obsidian's Modal keeps its own under that name and clears it before onClose. */
+  private watched: Window | null = null;
   private closed = false;
   private looking = false;
   private lookAgain = false;
@@ -33,12 +34,12 @@ export class AiSetupModal extends Modal {
   }
   onOpen(): void {
     this.render();
-    this.win = this.contentEl.ownerDocument?.defaultView ?? null;
-    this.win?.addEventListener("focus", this.onFocus);
+    this.watched = this.contentEl.ownerDocument?.defaultView ?? null;
+    this.watched?.addEventListener("focus", this.onFocus);
   }
   onClose(): void {
     this.closed = true;
-    this.win?.removeEventListener("focus", this.onFocus);
+    this.watched?.removeEventListener("focus", this.onFocus);
     this.contentEl.empty();
   }
   private readonly onFocus = (): void => {

@@ -16,7 +16,8 @@ class Modal {
     Object.defineProperty(this.contentEl, 'isConnected', { get: () => this.open_ });
   }
   open() { this.open_ = true; cards.push(this); this.onOpen(); }
-  close() { this.open_ = false; this.onClose(); }
+  // Obsidian's Modal has a `win` of its own and clears it before onClose.
+  close() { this.open_ = false; this.win = null; this.onClose(); }
 }
 class Setting {
   constructor(parent) { this.el = parent.createDiv(); this.nameEl = this.el.createDiv(); this.descEl = this.el.createDiv(); }

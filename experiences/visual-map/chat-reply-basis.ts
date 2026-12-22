@@ -98,6 +98,12 @@ export class ChatReplyBasis {
     });
   }
 
+  /** The undo step of a reply moved: its button follows. */
+  refreshUndoButton(row: HTMLElement | undefined, token: object): void {
+    const button = row?.querySelector<HTMLButtonElement>(".vam-map-chat-undo-reply");
+    if (button) button.disabled = this.host.replyUndoState(token) === "undone";
+  }
+
   /**
    * A control of a restored conversation: it says it is no longer valid (aria-disabled, the stale class) and does nothing, with
    * mouse or keyboard. It stays reachable by Tab so its explanation can be read.

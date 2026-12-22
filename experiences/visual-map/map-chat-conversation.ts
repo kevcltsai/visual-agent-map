@@ -45,7 +45,7 @@ import type {
   MapChatTurnHandle
 } from "./map-chat";
 import { newChatWork, type ChatChainRun, type ChatRoundWork, type MapChatChainRunner } from "./map-chat-chain-run";
-import { failureReason, keptNextStep } from "./growing-kept";
+import { failureRecord, keptAfterFailure, keptAfterStop } from "./growing-kept";
 import { bookPlanDiff, bookStructureCard, bookThreadDiff } from "./book-plan-diff";
 import { planGhostRelations, planGhostSpecs, type PlanGhostRelation, type PlanGhostSpec } from "./chat-plan-preview";
 import type { TransactionEntry } from "./map-transaction";
@@ -1211,14 +1211,13 @@ export class MapChatConversation {
               const failure = this.ports.errorText(error);
               const timedOut = isTimeoutError(error);
               const kept = this.keepable(run);
+              const past = kept ? undefined : failureRecord(error, failure.text);
               if (kept) {
-                failure.text =
-                  t("ui.map_growing_failed_0_1", failureReason(error, failure.text), addedCards(kept)) +
-                  keptNextStep(this.grown!.cards);
+                turn.assistant.kept = keptAfterFailure(error, failure.text, addedCards(kept), this.grown!.cards);
+                failure.text = turn.assistant.kept.said;
                 failure.wrapped = true;
-                turn.assistant.kept = true;
               }
-              chat.fail(failure.text, failure.wrapped ? failure.text : undefined, failure.technical);
+              chat.fail(failure.text, failure.wrapped ? failure.text : undefined, failure.technical, past);
               record?.end("failed", {
                 reason: timedOut ? "timeout" : "error",
                 reply: failure.text,
@@ -1229,7 +1228,7 @@ export class MapChatConversation {
               if (kept) {
                 // The task is over before the cards are written; keepGrown takes the drawn ones away.
                 this.releaseChatTask();
-                void this.keepGrown(kept);
+                void this.keepGrown(kept, turn.assistant);
               }
               // Kept cards are not written a second time by a resend. A round that already waited out the provider's timeout is not sent again on its own: that would double the wait.
               if (kept || timedOut || !this.ports.chain().retryAutoRound(run, origin))
@@ -1355,10 +1354,11 @@ export class MapChatConversation {
     const kept = this.keepable(run);
     // Before the panel marks the answer stopped: the record keeps the text that had streamed in.
     this.ports.endRecord("stopped");
-    const said = kept ? t("ui.map_growing_stopped_0", addedCards(kept)) + keptNextStep(this.grown!.cards) : undefined;
-    if (kept && this.steer) this.steer.turn.assistant.kept = true;
-    this.ports.panel()?.markStopped(said);
-    if (kept) void this.keepGrown(kept);
+    const cards = kept ? keptAfterStop(addedCards(kept), this.grown!.cards) : undefined;
+    const answer = this.steer?.turn.assistant;
+    if (answer) answer.kept = cards;
+    this.ports.panel()?.markStopped(cards?.said);
+    if (kept) void this.keepGrown(kept, answer);
     else this.setGrown(null);
     this.ports.chain().interruptChain(run, "stopped");
     // Follow-ups that did not go in are not sent after a stop: they are in the field again.
@@ -1435,7 +1435,7 @@ export class MapChatConversation {
     this.ports.panel()?.setNameOffer(message, offer);
   }
   /** Makes the finished cards real, as one undo step. The unfinished card is dropped. */
-  private async keepGrown(kept: MapChatResult): Promise<void> {
+  private async keepGrown(kept: MapChatResult, answer?: MapChatMessage): Promise<void> {
     const { request, anchor } = this.grown!;
     const token = ++this.planToken;
     const alive = (): boolean => token === this.planToken && !this.ports.closed();
@@ -1447,6 +1447,7 @@ export class MapChatConversation {
         continuation: false,
         chain: null
       });
+      if (answer?.kept) answer.kept.step = this.ports.replyEntry();
     } catch (error) {
       this.ports.notice(errorMessage(error));
     } finally {

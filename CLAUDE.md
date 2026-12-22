@@ -8,6 +8,7 @@
 - `npm run build`: regenerates the bundles and type-checks.
 - Whole test layers are refused locally on purpose (`npm test`, `npm run test:unit` or `test:integration` without a file, `npm run verify`, `npm run verify:fast`): CI runs the full suite on every pushed branch, so push and read CI instead.
 - `git push` of a branch first runs `npm run test:push` (the fast tests and the ones that kept failing in CI; about 4 minutes in the cloud): push with a 10-minute timeout. When it stops the push, fix what it names; never use `--no-verify`.
+- Merge a PR only with `node scripts/merge-pr.mjs <number>`, never with the merge API directly. It refuses until the branch holds the latest `main` and that commit is green: two PRs that are each green can break `main` together.
 - Before calling a change done (live Obsidian check, CI, installing into the owner's vault): use the `vam-verify` skill.
 
 ## Gotchas

@@ -179,6 +179,45 @@ test('ci.yml: the repeat report runs only when the gate has failed, after every 
   assert.match(JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts['verify:push'], /npm run test:push/);
 });
 
+test('merge-pr: merges only an open PR into main that holds the latest main and has a green full run of its head', async () => {
+  const { refusal } = await mod('merge-pr.mjs');
+  const pr = { state: 'open', draft: false, base: { ref: 'main' }, head: { sha: 'a1' } };
+  const green = { head_sha: 'a1', conclusion: 'success', display_title: 'CI full: x' };
+  assert.equal(refusal(pr, 0, [green]), '');
+  assert.match(refusal(pr, 1, [green]), /main has 1 commit/);
+  for (const run of [{ ...green, conclusion: 'failure' }, { ...green, conclusion: 'cancelled' }, { ...green, conclusion: null }, { ...green, head_sha: 'b2' }, { ...green, display_title: 'CI affected: x' }]) {
+    assert.match(refusal(pr, 0, [run]), /no green full CI run/);
+  }
+  assert.match(refusal({ ...pr, state: 'closed' }, 0, [green]), /not open/);
+  assert.match(refusal({ ...pr, draft: true }, 0, [green]), /draft/);
+  assert.match(refusal({ ...pr, base: { ref: 'other' } }, 0, [green]), /into main/);
+});
+
+test('a repeated failure: its file is read from the log, an unchecked push is named, and merge-pr wants the file in the push check', async () => {
+  const { failedFiles, uncheckedPush } = await mod('ci-repeat-failures.mjs');
+  const { withFile, files, ciOnly, MAX_SECONDS } = await mod('test-push.mjs');
+  const { unknownTo } = await mod('merge-pr.mjs');
+  const at = '2026-12-22T17:46:00.0000000Z ';
+  const log = [
+    'not ok 1 - in a suite', "  location: '/r/tests/support.cjs:14:42'", '  stack: |-', '    x (/r/tests/suites/topic-chat.cjs:9:1)', '  ...',
+    'not ok 2 - in a steps file', "  location: '/r/tests/steps-new.cjs:3:1'", '  ...',
+    'not ok 3 - timed out without a stack', "  location: '/r/tests/support.cjs:14:42'", '  ...',
+    'ok 4 - fine', "  location: '/r/tests/steps-fine.cjs:3:1'",
+  ].map(line => at + line).join('\n');
+  assert.deepEqual(failedFiles(log), ['tests/steps-new.cjs', 'tests/suites/topic-chat.cjs']);
+  assert.deepEqual(uncheckedPush(['tests/suites/architecture.cjs', 'tests/steps-new.cjs', 'tests/suites/map-chat.cjs']), ['tests/suites/architecture.cjs']);
+
+  const source = 'export const files = [\n  "tests/a.cjs",\n  "tests/z.cjs",\n];\nexport const ciOnly = {\n};\n';
+  const fast = withFile(source, 'tests/m.cjs', MAX_SECONDS);
+  assert.match(fast, /"tests\/a\.cjs",\n {2}"tests\/m\.cjs",\n {2}"tests\/z\.cjs",\n\];/);
+  assert.equal(withFile(fast, 'tests/m.cjs', 1), fast);
+  const slow = withFile(source, 'tests/m.cjs', 74.4);
+  assert.match(slow, /ciOnly = \{\n {2}"tests\/m\.cjs": 74,\n\};/);
+  assert.deepEqual(unknownTo(source, ['tests/m.cjs', 'tests/a.cjs']), ['tests/m.cjs']);
+  for (const known of [fast, slow]) assert.deepEqual(unknownTo(known, ['tests/m.cjs']), []);
+  assert.deepEqual(Object.keys(ciOnly).filter(file => files.includes(file) || !fs.existsSync(path.join(root, file))), []);
+});
+
 test('npm ci switches on the git hooks, so a clone without them cannot push unchecked', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-prepare-'));
   try {

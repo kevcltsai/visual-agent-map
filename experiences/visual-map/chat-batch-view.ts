@@ -48,7 +48,6 @@ export class ChatBatchView {
       t("ui.map_chat_answer_found"),
       t("ui.map_chat_answer_more_0", 0),
       t("ui.trust_gap_sentences"),
-      t("ui.map_chat_open_one"),
       t("ui.map_chat_look_failed"),
       t("ui.map_chat_look_same"),
       t("ui.map_chat_open_again_title"),
@@ -124,13 +123,7 @@ export class ChatBatchView {
     const box = line.createDiv("vam-map-chat-open");
     if (answer.outcome?.kind === "failed") box.createDiv({ text: t("ui.map_chat_look_failed") });
     box.createDiv({
-      text: t(
-        answer.again
-          ? "ui.map_chat_open_again_title"
-          : open.length === 1
-            ? "ui.map_chat_open_one"
-            : "ui.trust_gap_sentences"
-      )
+      text: t(answer.again ? "ui.map_chat_open_again_title" : "ui.trust_gap_sentences")
     });
     const list = box.createEl("ul");
     for (const sentence of open) list.createEl("li", { text: sentence, attr: { dir: "auto" } });

@@ -1767,7 +1767,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_open_skip": "略過",
   "ui.map_chat_open_message_0_1": "請上網再查一次「{0}」的這幾句。來源說法不同就改正，找不到來源就從筆記拿掉：\n{1}",
   "ui.map_chat_open_looking": "正在再查…",
-  "ui.map_chat_open_one": "這句還沒找到來源：",
   "ui.map_chat_live_done_0": "AI 已回覆：{0}",
   "ui.map_chat_live_failed_0": "AI 對話失敗：{0}",
   "ui.map_chat_live_results_0": "結果：{0}",

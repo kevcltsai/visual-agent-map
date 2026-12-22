@@ -128,6 +128,16 @@ export function hasHiddenCallout(text: string): boolean {
   return hiddenRanges(lines, fencedLines(lines)).length > 0;
 }
 
+/** The title (text after `[!vam-book]`) of each hidden callout of a text, outside code. */
+export function hiddenCalloutTitles(text: string): string[] {
+  const lines = text.split("\n");
+  return hiddenRanges(lines, fencedLines(lines)).map(range =>
+    bare(lines[range.start])
+      .replace(/^[ \t]{0,3}>[ \t]?\[!vam-book\][+-]?[ \t]*/i, "")
+      .trim()
+  );
+}
+
 /** The hidden callout type as Obsidian may read it: spaces inside the brackets, a `|metadata` tail. */
 const HIDDEN_TYPE = /\[!\s*vam-(?:book|trial|review)\s*(?:\|[^\]]*)?\]/gi;
 /** The program's owner markers (`%%vam-trial:…%%`, `%%vam-review:…%%`, the version line): an author's copy is turned into full-width percent signs. */

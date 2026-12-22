@@ -17,9 +17,11 @@ import {
   extractProofRecords,
   fencedLines,
   hasHiddenCallout,
+  hiddenCalloutTitles,
   replaceResearchRecord,
   withoutHiddenCallouts
 } from "./note-sections";
+import { planCalloutKind } from "./plan-view";
 import { hashText } from "./text";
 
 const BODY_LINE = /^(?:[ \t]{0,3}>[ \t]?)*<!-- book-body:v1 (\{.*\}) -->$/;
@@ -201,7 +203,9 @@ const WRITTEN_STAGE = /^pipeline-stage:[ \t]*["']?(?:written|checked)["']?[ \t]*
  * and the owner's role choice (`book-role-by`) are no such evidence: they are there before a single word was written.
  */
 export function pipelineWroteRaw(raw: string): boolean {
-  if (hasHiddenCallout(raw)) return true;
+  // The plan's own boxes (the book plan, a card's Prompt) are written before a word of the chapter is: a reader's draft typed beside
+  // them is the reader's (owner decision 2026-12-22), so only the work records, proof results and the like count.
+  if (hasHiddenCallout(raw) && hiddenCalloutTitles(raw).some(title => !planCalloutKind(title))) return true;
   const fm = FRONTMATTER.exec(raw)?.[1];
   return !!fm && WRITTEN_STAGE.test(fm);
 }

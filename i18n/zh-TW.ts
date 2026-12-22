@@ -1966,6 +1966,11 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.model_menu_level_fixed": "這個模型不能調整等級。",
   "ui.model_menu_shared": "所有心智圖、對話和筆記共用。上網和找圖會自動選模型。",
   "ui.model_menu_running_0": "這一則仍用 {0}。新的選擇從下一則開始。",
+  "ui.model_moved_0":
+    "升級後，有些工作換了 AI 模型或推理等級：對話、畫樹和寫內容現在都用 {0}。想換，請按對話框裡的模型名稱。",
+  "ui.model_moved_before_0_1": "原本：對話 {0}；寫內容 {1}。",
+  "ui.model_moved_media": "上網和找圖現在會自動選模型，不再用你原本指定的。",
+  "ui.model_moved_fast": "快速（自動）",
   "ui.no_recognizable_existing_vam_workspace_was_found": "找不到可辨識的既有 VAM 工作區。",
   "ui.choosing_a_workspace_only_reconnects_the_setting_it_does_not": "選擇後只會重新連結設定，不會搬移或改寫內容。",
   "ui.reconnected_workspace_0": "已重新連結工作區：{0}",

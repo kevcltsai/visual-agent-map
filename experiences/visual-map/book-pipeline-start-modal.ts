@@ -903,7 +903,11 @@ export class BookStartModal extends Modal {
         attr: { tabindex: "0", role: "img", "aria-label": tip }
       });
       setTooltip(info, tip);
-      info.addEventListener("focus", () => displayTooltip(info, tip));
+      info.addEventListener("focus", () => displayTooltip(info, tip, { classes: ["vam-book-start-tip"] }));
+      // Obsidian takes a tooltip away when the mouse leaves, not when the keyboard does: it would stay over the next lists.
+      info.addEventListener("blur", () => {
+        for (const shown of Array.from(info.ownerDocument.querySelectorAll(".vam-book-start-tip"))) shown.remove();
+      });
       const select = group.createEl("select", { cls: "dropdown", attr: { id } });
       select.add(new Option(this.models[step], this.models[step]));
       select.value = this.models[step];

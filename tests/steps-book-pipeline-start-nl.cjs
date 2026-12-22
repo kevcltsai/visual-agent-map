@@ -93,6 +93,10 @@ test('start nl: "More settings" shows the model each step uses; a change on the 
   const tips = byCls(modal, 'vam-book-start-info');
   assert.deepEqual(tips.map(i => i.attrs['aria-label']), ['決定全書結構和每章講什麼，建議用最強的模型。', '寫每一章的正文，建議用強的模型。', '替每章找圖、挑圖，用快又省的模型就夠。', '檢查事實、來源和前後一致，用和寫作不同的模型比較抓得到錯。'], 'each step says what it does and how strong a model it needs');
   assert.ok(tips.every(i => i.attrs.tabindex === '0'), 'and the keyboard reaches it');
+  const removed = [];
+  tips[0].ownerDocument = { querySelectorAll: selector => [{ remove: () => removed.push(selector) }] };
+  tips[0].fire('blur');
+  assert.deepEqual(removed, ['.vam-book-start-tip'], 'the tip goes when the keyboard moves on, so it never covers the next lists');
   type(modal, '語氣', '手打語氣');
   const before = estimateText(modal), same = byCls(modal, 'vam-book-start-models-same')[0];
   assert.equal(same.text, '');

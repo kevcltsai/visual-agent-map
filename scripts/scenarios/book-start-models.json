@@ -71,6 +71,17 @@
       "equals": 4
     },
     {
+      "eval": "document.querySelector('.vam-book-start-models .vam-book-start-info').dispatchEvent(new FocusEvent('blur'))"
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "assert": "the tip goes when the keyboard moves on",
+      "eval": "document.querySelectorAll('.tooltip').length",
+      "equals": 0
+    },
+    {
       "assert": "the four lists show the models in the settings",
       "eval": "(()=>{const s=app.plugins.plugins['visual-agent-map'].settings;return document.querySelector('#vam-book-start-model-plan').value===s.bookPlanModel&&document.querySelector('#vam-book-start-model-write').value===s.bookWriteModel&&document.querySelector('#vam-book-start-model-images').value===s.bookImageModel&&document.querySelector('#vam-book-start-model-proof').value===s.bookProofModel})()"
     },

@@ -7,6 +7,7 @@ import { clone, type MapDocument, type MapNode } from "../../map-model";
 import {
   COVER_POSITION_KEY,
   declaredCoverMissing,
+  missingImageEmbeds,
   parseCoverPosition,
   resolveCoverWithFrame,
   withCoverOff,
@@ -16,7 +17,7 @@ import {
   type CoverLook,
   type CoverPosition
 } from "./card-cover";
-import { type NotePatch } from "../../repository";
+import { type Note, type NotePatch } from "../../repository";
 import { type CardTaskContext } from "./card-task-context";
 import { type TopicKind } from "../../note-values";
 import { frameToWrite } from "./cover-frame-editor";
@@ -192,6 +193,34 @@ export class CardCoverLayer {
       return src ? { src, path: cover.path, frame: cover.frame, size: cover.size, position: cover.position } : null;
     } catch {
       return null;
+    }
+  }
+  /**
+   * How many pictures the card's note names that the vault no longer has and that a share would leave out in silence: the cover, and
+   * the ones in its preview. Those in the Detail are counted when the Detail renders; the Prompt never travels.
+   */
+  lostPictures(node: MapNode, note: Pick<Note, "detail" | "prompt"> | undefined): number {
+    try {
+      const file = this.app.vault.getAbstractFileByPath(node.path);
+      if (!(file instanceof TFile)) return 0;
+      const cache = this.app.metadataCache.getFileCache(file);
+      const resolve = (link: string): TFile | null => this.app.metadataCache.getFirstLinkpathDest(link, node.path);
+      const declared = this.coverPictureOf(node) ? null : declaredCoverMissing(cache, resolve);
+      const lost = new Set(declared ? [declared] : []);
+      // A Markdown image writes its path encoded, the cache gives it decoded.
+      const raw = `${note?.detail ?? ""}\n${note?.prompt ?? ""}`;
+      const decoded = raw.replace(/(?:%[0-9a-f]{2})+/gi, run => {
+        try {
+          return decodeURIComponent(run);
+        } catch {
+          return run;
+        }
+      });
+      for (const link of missingImageEmbeds(cache, resolve))
+        if (!raw.includes(link) && !decoded.includes(link)) lost.add(link);
+      return lost.size;
+    } catch {
+      return 0;
     }
   }
   /** The card cover switch of the topic panel: one `aria-pressed` button, pressed while the cover is turned off. */

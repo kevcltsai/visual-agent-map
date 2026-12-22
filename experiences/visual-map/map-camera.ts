@@ -40,6 +40,8 @@ import type VisualAgentMapPlugin from "../../main";
 
 /** Zoom below which a card's tool row is hidden (its counter-scaled size would cover the neighbouring cards). */
 const TOOLS_MIN_ZOOM = 0.6;
+/** Below this zoom the gap between columns has no room for the words on the edge button. */
+const EDGE_WORDS_MIN_ZOOM = 0.8;
 /** Below this zoom the relation names are hidden; at it they show. */
 const RELATION_LABEL_MIN_ZOOM = 0.6;
 
@@ -139,6 +141,8 @@ export class MapCamera {
     }
     // Below this zoom the tool rows are hidden (they would cover neighbouring cards), see styles.css.
     this.mapCanvas.viewportEl?.toggleClass("is-zoomed-out", zoom < TOOLS_MIN_ZOOM);
+    // Below this zoom the edge button's words are wider than the gap to the next column: only its plus stays, see styles.css.
+    this.mapCanvas.viewportEl?.toggleClass("is-edge-tight", zoom < EDGE_WORDS_MIN_ZOOM);
     if (!tierChanged) return;
     this.mapCanvas.viewportEl?.toggleClass("is-zoom-overview", tier === "overview");
     this.mapCanvas.viewportEl?.toggleClass("is-zoom-detail", tier === "detail");

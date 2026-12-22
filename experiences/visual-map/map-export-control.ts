@@ -317,6 +317,7 @@ export class MapExport {
         notes: Map<string, Note>;
         covers: Map<string, string>;
         coverLooks: Map<string, { frame: CoverFrame | null; size: number; position: CoverPosition }>;
+        lostPictures: Map<string, number>;
         ringHeights?: Map<string, number>;
         refTitles?: Map<string, string | null>;
         mapPath: string;
@@ -334,8 +335,11 @@ export class MapExport {
     }
     const covers = new Map<string, string>();
     const coverLooks = new Map<string, { frame: CoverFrame | null; size: number; position: CoverPosition }>();
+    const lostPictures = new Map<string, number>();
     for (const node of copy.nodes) {
       const cover = this.cardCoverLayer.coverPictureOf(node);
+      const lost = this.cardCoverLayer.lostPictures(node, this.notes.get(node.id));
+      if (lost) lostPictures.set(node.id, lost);
       if (!cover) continue;
       covers.set(node.id, cover.path);
       coverLooks.set(node.id, { frame: cover.frame, size: cover.size, position: cover.position });
@@ -356,6 +360,7 @@ export class MapExport {
       notes: new Map(this.notes),
       covers,
       coverLooks,
+      lostPictures,
       ...(ringHeights.size ? { ringHeights } : {}),
       ...(this.shareRefTitles?.size ? { refTitles: new Map(this.shareRefTitles) } : {}),
       mapPath: this.path

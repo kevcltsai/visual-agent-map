@@ -2860,7 +2860,7 @@ export const en = {
   "share.size_large_0": "This file is larger than {0}. Turning off Include images makes it much smaller.",
   "share.email_hint": "Some email services block HTML attachments. If yours does, send the file another way.",
   "share.images_failed_0":
-    "{0} images could not be read and are marked in the text instead. Check that they open, then reopen this window.",
+    "{0} images could not be read, so the shared file goes without them. Check that they are still there and open, then reopen this window.",
   "share.image_check_title_0": "{0} pictures have an unknown or restricted licence. Please check before you share.",
   "share.image_chip_unknown": "Unknown licence",
   "share.image_chip_nc": "No commercial use",
@@ -4263,7 +4263,7 @@ export const en = {
   "ui.trust_gap_nothing": "It has no statement that needs comparing with a source.",
   "ui.trust_gap_changed": "The text was adjusted after the check.",
   "ui.trust_gap_offline": "This run had web research off, so nothing was checked.",
-  "ui.trust_gap_sentences": "Not found in the sources:",
+  "ui.trust_gap_sentences": "No source found for these yet:",
   "ui.trust_next_again": "Next: run it again.",
   "ui.trust_next_below": "Next: from the ⓘ, pick only this card and run it.",
   "ui.trust_next_pages": "Next: run it again, it may find pages that open; or open the sources in the card yourself.",

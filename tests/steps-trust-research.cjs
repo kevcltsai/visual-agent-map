@@ -221,7 +221,7 @@ test('the reason window names the sentences to look at; a long list is counted, 
     btns(notices.at(-1).messageEl)[0].click();
     return text(h.opened.at(-1).contentEl);
   };
-  assert.match(await said(['Practise 90 minutes a day.']), /Not found in the sources: Practise 90 minutes a day\. Next:/);
+  assert.match(await said(['Practise 90 minutes a day.']), /No source found for these yet: Practise 90 minutes a day\. Next:/);
   const many = await said(['s1', 's2', 's3', 's4', 's5', 's6', 's7']);
   assert.match(many, /s5 and 2 more/);
   assert.doesNotMatch(many, /s6/);

@@ -320,6 +320,22 @@ test('show all at the zoom floor starts at the top of a too-tall map instead of 
 });
 
 
+test('show all beside the floating chat window: a map wider than the free part starts right of the window, never under it', () => {
+  const inset = load('experiences/visual-map/viewport-inset.ts');
+  // A 640px window: the canvas is 568 wide, the chat covers 311 of it, the tabs on the right take 40.
+  const size = { width: 568, height: 600 };
+  const box = { top: 0, right: 40, bottom: 68, left: 311 };
+  const map = { minX: 0, minY: 0, maxX: 1000, maxY: 300 };
+  const left = inset.fitViewport(map, size, box, undefined, { x: 140, y: 150 });
+  assert.equal(left.zoom, 0.25);
+  assert.equal(left.x, 311 + 12, 'the central card is clear of the chat window');
+  const right = inset.fitViewport(map, size, box, undefined, { x: 900, y: 150 });
+  assert.equal(right.x + 1000 * right.zoom, 568 - 40 - 12, 'a map growing left keeps its central card on the right');
+  const small = { ...map, maxX: 400 };
+  const fit = inset.fitViewport(small, size, box);
+  assert.ok(fit.x >= 311 && fit.x + 400 * fit.zoom <= 528, 'a map that fits is centred in the free part');
+});
+
 // Show all frames annotated images too, anchors or not: right-clicking the picture is the only way to place the first anchor.
 const annotatedImage = (id, x, y, w = 320, h = 237) => ({ kind: 'annotated-image', id, path: 'p.png', x, y, w, h, anchors: [], relations: [] });
 const inCanvas = (box, vp, size = { width: 1000, height: 600 }) =>
@@ -1131,7 +1147,8 @@ test('card tool rows: stay clickable below 60% zoom, and with several cards sele
   view.mapCamera.applyStageTransform();
   view.map.viewport.zoom = 0.6;
   view.mapCamera.applyStageTransform();
-  assert.deepEqual(toggles, [['is-zoomed-out', true], ['is-zoomed-out', false]]);
+  assert.deepEqual(toggles.filter(([name]) => name === 'is-zoomed-out'), [['is-zoomed-out', true], ['is-zoomed-out', false]]);
+  assert.deepEqual(toggles.filter(([name]) => name === 'is-edge-tight').map(([, on]) => on), [true, true], 'the edge button keeps only its plus while its words do not fit the column gap');
   toggles.length = 0;
   view.selection.setSelected('a');
   view.selection.replaceMulti([]);

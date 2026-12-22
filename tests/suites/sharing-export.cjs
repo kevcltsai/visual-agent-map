@@ -1012,6 +1012,19 @@ test('share exporter covers: without images or without notes there is no asset, 
   assert.equal(lost.failedImages, 1);
 });
 
+test('share exporter: a cover, a preview or an embedded note\'s picture that is gone from the vault is counted, not dropped in silence', async () => {
+  const harness = matchMapHarness({ notes: { a: 'Body ![[Other]]', b: 'Body' } });
+  const { exporter } = harness;
+  exporter.source.lostPictures = new Map([['b', 1]]);
+  const note = { path: 'Notes/Other.md', extension: 'md', basename: 'Other' };
+  const lookup = exporter.app.metadataCache.getFirstLinkpathDest;
+  exporter.app.metadataCache.getFirstLinkpathDest = ref => (ref === 'Other' ? note : lookup(ref));
+  exporter.app.vault.cachedRead = async () => 'Text ![[gone.png]] ![[shared.png]] ![[gone.pdf]]';
+  await harness.prepare();
+  assert.equal(exporter.assemble({ includeDetail: true, includeImages: true }).failedImages, 2, 'one cover or preview picture, one in an embedded note; a missing file is no picture');
+  assert.equal(exporter.assemble({ includeDetail: true, includeImages: false }).failedImages, 0, 'pictures left out on purpose are no failure');
+});
+
 test('share exporter layout: a non-default map layout and branch layouts are carried, the default is not', () => {
   const extra = [{ id: 'c', path: 'Folder/C.md', parentId: 'a', x: 0, y: 0, collapsed: false, layout: { direction: 'down' } }];
   const right = matchMapHarness({ extraNodes: extra }).exporter.assemble({ includeDetail: false, includeImages: false });

@@ -56,7 +56,7 @@ export abstract class FeedbackWindow extends Modal {
     return field;
   }
   /** One line that opens the address field, so nobody has to read past a field they do not want. */
-  protected emailField(value: string, typed: (text: string) => void): void {
+  protected emailField(invitation: string, value: string, typed: (text: string) => void): void {
     const place = this.body.createDiv({ cls: "vam-feedback-email" });
     const open = (): HTMLElement => {
       place.empty();
@@ -70,7 +70,7 @@ export abstract class FeedbackWindow extends Modal {
       return field;
     };
     if (value) open();
-    else this.button(place, t("ui.feedback_email_open"), () => open().focus(), "vam-feedback-quiet");
+    else this.button(place, invitation, () => open().focus(), "vam-feedback-quiet");
   }
 
   /** Runs from a press of Send. A failure keeps the page as it is, and the same button tries again. */

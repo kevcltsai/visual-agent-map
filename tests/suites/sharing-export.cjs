@@ -474,7 +474,7 @@ test('share dialog: image and diagram problems are reported, and a failed build 
   await tick(); await tick();
   assert.match(h.text(), /2 images could not be read/);
   assert.match(h.text(), /1 diagrams are shown as source text because Mermaid is not allowed/);
-  assert.match(h.text(), /3 diagrams did not finish drawing in time/);
+  assert.match(h.text(), /3 diagrams were not finished/);
 
   const broken = fakeExporter();
   broken.assemble = () => { throw new Error('/Users/someone/private/path'); };
@@ -1010,6 +1010,19 @@ test('share exporter covers: without images or without notes there is no asset, 
   const lost = missing.exporter.assemble({ includeDetail: true, includeImages: true });
   assert.equal('asset' in lost.payload.images[0], false);
   assert.equal(lost.failedImages, 1);
+});
+
+test('share exporter: a cover, a preview or an embedded note\'s picture that is gone from the vault is counted, not dropped in silence', async () => {
+  const harness = matchMapHarness({ notes: { a: 'Body ![[Other]]', b: 'Body' } });
+  const { exporter } = harness;
+  exporter.source.lostPictures = new Map([['b', 1]]);
+  const note = { path: 'Notes/Other.md', extension: 'md', basename: 'Other' };
+  const lookup = exporter.app.metadataCache.getFirstLinkpathDest;
+  exporter.app.metadataCache.getFirstLinkpathDest = ref => (ref === 'Other' ? note : lookup(ref));
+  exporter.app.vault.cachedRead = async () => 'Text ![[gone.png]] ![[shared.png]] ![[gone.pdf]]';
+  await harness.prepare();
+  assert.equal(exporter.assemble({ includeDetail: true, includeImages: true }).failedImages, 2, 'one cover or preview picture, one in an embedded note; a missing file is no picture');
+  assert.equal(exporter.assemble({ includeDetail: true, includeImages: false }).failedImages, 0, 'pictures left out on purpose are no failure');
 });
 
 test('share exporter layout: a non-default map layout and branch layouts are carried, the default is not', () => {
@@ -1734,11 +1747,12 @@ test('share exporter web pictures: at most three download at a time, a slow one 
     timeoutMs: 30,
     fetch: async url => {
       most = Math.max(most, ++open);
-      try {
-        if (url.endsWith('p0.png')) { await new Promise(resolve => setTimeout(resolve, 200)); return bytesOf(PNG); }
-        await new Promise(resolve => setTimeout(resolve, 2));
-        return bytesOf(PNG);
-      } finally { open--; }
+      // The exporter gives the slow one up after 30 ms and starts the next: from then on it is no longer one of the three.
+      const slow = url.endsWith('p0.png');
+      await new Promise(resolve => setTimeout(resolve, slow ? 25 : 2));
+      open--;
+      if (slow) await new Promise(resolve => setTimeout(resolve, 175));
+      return bytesOf(PNG);
     }
   });
   await harness.prepare();

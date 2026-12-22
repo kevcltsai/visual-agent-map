@@ -1383,8 +1383,7 @@ export class VisualAgentMapView extends ItemView {
       travel: toRedo => this.historyTravel.travel(toRedo),
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
       flushChatRender: () => this.flushChatRender(),
-      focusNode: (node, persist, measured) => this.mapCamera.focusNode(node, persist, measured),
-      fit: () => this.mapCamera.fit(),
+      camera: () => this.mapCamera,
       plain: () => this.treeProof.plain
     }));
   }
@@ -2577,19 +2576,16 @@ export class VisualAgentMapView extends ItemView {
       }
     }));
   }
-  /** True when branches cannot be changed here: integration mode, AIM, or no saved map. */
+  /** True when branches cannot be changed here: presenting, loading, integration mode, AIM, or no saved map. */
   private clipboardReadOnly(): boolean {
-    return (
-      this.noteLoading.notesLoading() ||
-      this.selection.state.multiSelectMode ||
-      this.outlineImportRun.outlineImportTarget().map !== "editable"
-    );
+    if (this.presentationSession.presentation || this.noteLoading.notesLoading()) return true;
+    return this.selection.state.multiSelectMode || this.outlineImportRun.outlineImportTarget().map !== "editable";
   }
   /** Shows the card in the right pane: the user's request, or (`follow`) a selection the pane follows when it is shown. */
   private openDetails(node: MapNode, intent: "user" | "follow" = "user"): void {
     void this.plugin
-      .openDetails(this.plugin.repo.file(node.path), intent, this.treeProof.plain.tabOf(node.id)?.id)
-      .catch(error => new Notice(error instanceof Error ? error.message : String(error)));
+      .openDetails(this.plugin.repo.file(node.path), intent, this.treeProof.openedCard(node.id))
+      .catch(error => errorNotice(error));
   }
   /**
    * The map commands of the command palette (they can take a hotkey; main.ts registers CARD_COMMANDS): `checking` answers
@@ -2719,7 +2715,7 @@ export class VisualAgentMapView extends ItemView {
     fillMapActions(menu, extra, {
       map: !!this.map,
       present: this.presentationSession.canPresent() ? () => this.presentationSession.startPresentation() : null,
-      outline: () => void this.plugin.activateOutline(this).catch(error => new Notice(String(error))),
+      outline: () => void this.plugin.activateOutline(this).catch(error => errorNotice(error)),
       focus: () => this.branchFocusView.setFocusMode(true),
       analysis: () => this.openAnalysisBuild(),
       organize: () => this.mapQueue.enqueue(() => this.looseNotes.openOrganizer()),
@@ -2913,13 +2909,6 @@ export class VisualAgentMapView extends ItemView {
     this.bookBar.renderBookPipelineBar(toolbar);
     // Focus mode hides the header; a running book's bar (with its Stop) is the one thing it keeps.
     toolbar.toggleClass("is-focus-empty", this.branchFocusView.focusMode && !toolbar.querySelector(".vam-book-bar"));
-    // The one line an old AIM map shows: AIM was removed, the map is an ordinary map now (no button, nothing to resume).
-    if (this.map?.aim)
-      this.contentEl.createDiv({
-        cls: "vam-aim-attribution",
-        text: t("ui.aim_removed_notice"),
-        attr: { role: "note" }
-      });
     if (!this.map && (this.history.canUndo || this.history.canRedo)) {
       const undo = this.uiParts.button(
         toolbar,
@@ -3324,11 +3313,8 @@ export class VisualAgentMapView extends ItemView {
     if (count) {
       if (shownNode.collapsed) {
         // A folded branch keeps its count on the card; expanding is a header button.
-        const collapse = this.uiParts.button(header, t("ui.expand_0", count), () =>
-          this.whenEditing(() => this.layoutControls.toggleCollapsed(node), [])
-        );
-        collapse.addClass("vam-collapse-button", "is-collapsed");
-        collapse.setAttr("aria-expanded", "false");
+        const unfold = () => this.whenEditing(() => this.layoutControls.toggleCollapsed(node), []);
+        this.uiParts.foldButton(header, count, unfold);
         // The card says so itself: an image root's overview title leaves room for this button (a class, not :has, which the store scan flags).
         if (rootBox) card.addClass("has-fold");
       }
@@ -4335,7 +4321,7 @@ export class VisualAgentMapView extends ItemView {
         callsSoFar: run.state.calls,
         chatStartedResearch: this.chatTurn.chatStartedResearch,
         chatReadSources: this.chatTurn.chatReadsSources || request.context.mapSourcesSent === true,
-        briefMayApply: this.chatTurn.chatBriefMayApply.has(request.context),
+        ...this.chatTurn.firstTurn(request.context),
         trusted: {
           createdIds: run.createdIds,
           researchedIds: new Set(

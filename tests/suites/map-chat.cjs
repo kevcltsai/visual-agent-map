@@ -1697,17 +1697,17 @@ integrationTest('map chat: service errors become readable chat text and unlock t
   assert.match(await fail(named('over_budget', 'big')), /too large to send/);
   assert.match(await fail(named('invalid', 'bad')), /could not be read/);
   assert.equal(await fail(named('stopped', 'stopped')), 'Stopped.');
-  assert.match(await fail(new Error('network down')), /^The AI chat did not finish: .*Your map was not changed\./);
+  assert.match(await fail(new Error('network down')), /^The AI chat did not finish: (?!.*not changed).*Try again/, 'an earlier step of the turn may have changed the map: not claimed');
   assert.equal(chat.isBusy, false); assert.equal(h.plugin.activeTasks.size, 0);
 });
 
-integrationTest('F40: a failed map chat turn reads as three plain sentences and keeps the raw error only under copyable Technical details', async () => {
+integrationTest('F40: a failed map chat turn reads as plain sentences and keeps the raw error only under copyable Technical details', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open();
   const raw = '{"type":"error","error":{"type":"invalid_request_error","message":"schema 400"}}';
   h.control.reply = async () => { throw new Error(raw); }; h.type('go'); await h.view.chatControl.sendMapChat();
   const text = chat.transcript().at(-1).text;
   assert.doesNotMatch(text, /[{}]|invalid_request|schema|400/, 'raw JSON is not in the main message');
-  assert.match(text, /^The AI chat did not finish\. Your map was not changed\. Try again .*1 more AI call/);
+  assert.match(text, /^The AI chat did not finish\. Try again .*1 more AI call/);
   const details = findAll(chat.el, i => hasClass(i, 'vam-map-chat-error-details'));
   assert.equal(details.length, 1, 'one folded Technical details block');
   const parts = findAll(details[0], () => true);
@@ -4264,7 +4264,7 @@ integrationTest('B1 fix 12: a blank map outside the managed folders, from the op
 integrationTest('B1 fix 15: the empty canvas follows the chat: building while it works, a line while a plan waits, the usual hint again when it ends or is cancelled', async () => {
   const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; const box = element('div'); h.view.emptyMap.emptyMapEl = box; h.view.emptyMap.fillEmptyMap(box);
   const shown = () => visibleText(box); assert.match(shown(), /no cards/); assert.deepEqual(findAll(box, i => i.tag === 'button').map(b => b.text), ['+ Add first card'], 'the idle empty canvas has "Add first topic"');
-  const gate = deferred(); h.control.reply = async () => { await gate.promise; return { reply: 'plan', actions: planActions(h, 16).map(a => ({ ...a, parentId: '' })), rejected: [] }; };
+  const gate = deferred(); h.control.reply = async () => { await gate.promise; return { reply: 'plan', actions: [...planActions(h, 16).map(a => ({ ...a, parentId: '' })), { kind: 'create_map', title: 'Another map' }], rejected: [] }; };
   h.type('Coffee'); const sent = h.view.chatControl.sendMapChat(); await requestOut(chat);
   assert.match(shown(), /Building the map…/); assert.equal(findAll(box, i => hasClass(i, 'vam-chat-skeleton-card')).length, 3); assert.equal(findAll(box, i => i.tag === 'button').length, 0, 'no manual-create button meanwhile');
   assert.equal(findAll(box, i => hasClass(i, 'vam-chat-skeleton'))[0].attrs['aria-hidden'], 'true');
@@ -4272,6 +4272,37 @@ integrationTest('B1 fix 15: the empty canvas follows the chat: building while it
   planButton(h, 'cancel').click(); await tick(); assert.match(shown(), /no cards/, 'cancelled: the usual hint is back');
   h.control.reply = async () => ({ reply: 'just text', actions: [], rejected: [] }); h.type('hello'); await h.view.chatControl.sendMapChat(); assert.match(shown(), /no cards/, 'a reply that builds nothing leaves the usual hint');
   h.control.reply = async () => { throw new Error('boom'); }; h.type('again'); await h.view.chatControl.sendMapChat(); assert.match(shown(), /no cards/, 'failed: the usual hint');
+});
+
+integrationTest('first build: 30 cards on an empty map are made without a plan, and one undo empties the map again (the notes are parked, as for any reply); redo brings them again', async () => {
+  const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat;
+  const title = h.view.map.title; const notes = () => [...h.contents.keys()].filter(path => /\.md$/.test(path) && /(Coffee|Branch|Leaf)/.test(path) && !/trash/i.test(path)); assert.equal(notes().length, 0); const stepsBefore = h.view.history.past.length;
+  const actions = [{ kind: 'rename_map', title: 'Sour coffee' }, addRoot('r', 'Coffee'), ...Array.from({ length: 5 }, (_, i) => addRoot(`b${i}`, `Branch ${i}`, 'new:r')),
+    ...Array.from({ length: 24 }, (_, i) => addRoot(`l${i}`, `Leaf ${i}`, `new:b${i % 5}`)), { kind: 'add_relation', fromId: 'new:l0', toId: 'new:l1', relationKind: 'supports' }];
+  h.control.reply = async () => ({ reply: 'Here is the map.', actions, rejected: [], changeRequested: true });
+  h.type('Why is pour-over coffee sour? Make a knowledge tree'); await h.view.chatControl.sendMapChat();
+  await until(() => !chat.isBusy && h.view.map.nodes.length === 30);
+  assert.equal(planCard(h).length, 0, 'no plan to apply'); assert.equal(chat.pendingPlan(), null);
+  assert.equal(notes().filter(path => !path.includes('/Unassigned/')).length, 30); assert.equal((await h.saved()).length, 30);
+  assert.equal(h.view.history.past.length, stepsBefore + 1, 'one undo step for the whole reply');
+  await h.view.historyTravel.travel(false);
+  assert.equal(h.view.map.nodes.length, 0); assert.equal((await h.saved()).length, 0, 'the saved map is empty again');
+  assert.equal(notes().filter(path => !path.includes('/Unassigned/')).length, 0, 'no note is left among the topics'); assert.equal(notes().length, 30, 'undo never deletes: the notes wait in Unassigned'); assert.equal((h.view.map.topicRelations ?? []).length, 0); assert.equal(h.view.map.title, title);
+  await h.view.historyTravel.travel(true);
+  assert.equal(h.view.map.nodes.length, 30); assert.equal(notes().filter(path => !path.includes('/Unassigned/')).length, 30);
+});
+
+integrationTest('first build with cards found in other maps: only added cards go on at once; anything their text could have asked for (a rename) waits, and so does the next message', async () => {
+  const build = async extra => {
+    const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint();
+    h.view.chatRequest.takeOtherMapCards = async () => [{ mapTitle: 'Tea', title: 'Bitter', notePath: 'Tea/Bitter.md', detail: 'Tannins.' }];
+    h.control.reply = async () => ({ reply: 'Here is the map.', actions: [...extra, addRoot('r', 'Coffee'), ...Array.from({ length: 29 }, (_, i) => addRoot(`l${i}`, `Leaf ${i}`, 'new:r'))], rejected: [], changeRequested: true });
+    h.type('Why is coffee sour?'); await h.view.chatControl.sendMapChat(); return h;
+  };
+  const h = await build([]); await until(() => !h.view.chat.isBusy && h.view.map.nodes.length === 30);
+  assert.equal(h.control.requests[0].context.mapSourcesSent, true); assert.equal(h.view.chat.pendingPlan(), null); assert.equal(h.view.chatTurn.chatReadsSources, true, 'later messages stay behind the rule');
+  const renamed = await build([{ kind: 'rename_map', title: 'Sour coffee' }]);
+  assert.ok(renamed.view.chat.pendingPlan()); assert.equal(renamed.view.map.nodes.length, 0);
 });
 
 test('UX B1: the "consent" stage names no model, offers no Stop, and the model\'s seconds start when the user agrees', () => {
@@ -4374,7 +4405,7 @@ test('B1 fix 18: a failure is announced once: a text that already says the chat 
 });
 integrationTest('B1 fix 18: the view announces a service failure once', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); h.control.reply = async () => { throw new Error('boom'); };
-  h.type('hi'); await h.view.chatControl.sendMapChat(); const live = chat.liveEl.text; assert.match(live, /^The AI chat did not finish: boom\. Your map was not changed\./); assert.equal((live.match(/did not finish/g) ?? []).length, 1);
+  h.type('hi'); await h.view.chatControl.sendMapChat(); const live = chat.liveEl.text; assert.match(live, /^The AI chat did not finish: boom\. Try again/); assert.equal((live.match(/did not finish/g) ?? []).length, 1);
 });
 
 integrationTest('B1 fix 20 and 24: the opening screen asks for a topic and hides the old empty hint; a map with content opens the window onto one line of guidance, not a blank log', async () => {
@@ -5119,12 +5150,12 @@ integrationTest('B3 find_images: the chat only picks the card and the words; the
   const gate = deferred(); h.control.search = async () => { await gate.promise; return imageItems(8); };
   const file = noteFile(h, 'a'); const before = h.contents.get(file);
   const lines = await apply(h, [findAct(h, 'a')]); await withTimeout(until(() => h.control.searches.length === 1));
-  eq(lines.map(l => l.status), ['done']); assert.equal(lines[0].text, 'Looking for pictures: 0 of 1 done (label(claude:sonnet))', 'a start is not a "Done"'); assert.doesNotMatch(lines[0].text, /Pictures put into/);
+  eq(lines.map(l => l.status), ['done']); assert.equal(lines[0].text, 'Looking for pictures: handled 0 of 1 (label(claude:sonnet))', 'a start is not a "Done"'); assert.doesNotMatch(lines[0].text, /Pictures put into/);
   assert.equal(h.control.searches.length, 1); assert.equal(h.control.searches[0].query, 'espresso', 'one target: the search words are the direction');
   assert.equal(h.control.searches[0].model, 'claude:sonnet', 'the picture search model, not the chat or the card model'); assert.equal(h.control.models.at(-1), 'claude:sonnet', 'asked its usage notice first');
   assert.equal(h.control.calls.filter(c => c === 'chat').length, 0, 'the chat itself made no request of its own here');
   const block = lastImages(h); assert.equal(block.state, 'searching'); assert.equal(block.nodeId, h.ids.a);
-  assert.match(visibleText(h.view.chat.logEl), /Looking for pictures: Body/); assert.match(visibleText(h.view.chat.logEl), /0 of 1 done/);
+  assert.match(visibleText(h.view.chat.logEl), /Looking for pictures: Body/); assert.match(visibleText(h.view.chat.logEl), /Handled 0\/1/);
   assert.equal(findAll(h.view.chat.logEl, i => hasClass(i, 'vam-map-chat-images-stop')).length, 1, 'one Stop button while it runs');
   assert.equal(h.contents.get(file), before, 'nothing is written before a picture is found');
   gate.resolve(); await withTimeout(until(() => block.state === 'ready'));
@@ -5361,7 +5392,7 @@ integrationTest('R1-10 find_images: one action per card (what the model sends) i
   const { h, chat } = await imageHarness(); const gate = deferred(); h.control.search = async query => { await gate.promise; return perQuery(query); };
   const keys = ['a', 'b', 'c', 'root']; const titles = { a: 'Body', b: 'Mind', c: 'REM', root: 'Sleep' };
   const lines = await apply(h, keys.map(k => findAct(h, k, { direction: `espresso ${titles[k]}` }))); chat.finish('Looking.', lines);
-  eq(lines.map(l => l.status), ['done', 'done', 'done', 'done'], 'one line per action for the caller'); eq(resultTexts(h), [], 'while searching, the block shows the progress and the result row is not drawn a second time'); assert.match(find(h.view.chat.logEl, i => hasClass(i, 'vam-map-chat-images-progress')).text, /0 of 4/, 'the block keeps its progress');
+  eq(lines.map(l => l.status), ['done', 'done', 'done', 'done'], 'one line per action for the caller'); eq(resultTexts(h), [], 'while searching, the block shows the progress and the result row is not drawn a second time'); assert.match(find(h.view.chat.logEl, i => hasClass(i, 'vam-map-chat-images-progress')).text, /Handled 0\/4/, 'the block keeps its progress');
   gate.resolve(); await waitImages(h); await tick();
   eq(resultTexts(h), ['Pictures put into 4 card(s) (label(claude:sonnet))']); assert.equal(chat.transcript().at(-1).lines.length, 1, 'the saved turn has one line');
   assert.equal(findAll(h.view.chat.logEl, i => hasClass(i, 'vam-map-chat-images')).length, 1, 'one result block'); assert.equal(imageRows(h).length, 4);
@@ -6143,7 +6174,7 @@ integrationTest('MS-03: every picture-search line (looking, placed, none, failed
   h.plugin.settings.cliModel = 'claude:opus';
   const gate = deferred(); h.control.search = async () => { await gate.promise; return imageItems(2); };
   const lines = await apply(h, [findAct(h, 'b')]);
-  assert.equal(lines[0].text, 'Looking for pictures: 0 of 1 done (label(claude:sonnet))', 'looking');
+  assert.equal(lines[0].text, 'Looking for pictures: handled 0 of 1 (label(claude:sonnet))', 'looking');
   const block = lastImages(h); assert.equal(block.modelLabel, 'label(claude:sonnet)');
   const { settledLine } = load('experiences/visual-map/map-chat.ts', { obsidian });
   gate.resolve(); await withTimeout(until(() => block.state === 'ready'));
@@ -6157,7 +6188,7 @@ integrationTest('MS-03 counter-example: a picture block saved without a model la
   const { settledLine } = load('experiences/visual-map/map-chat.ts', { obsidian });
   const base = { query: 'q', nodeId: 'n', nodeTitle: 'Body', mapPath: MAP, mapId: 'map-a', items: [] };
   const text = (state, extra = {}) => settledLine({ status: 'done', text: '', imageGroup: [{ ...base, state, ...extra }] }).text;
-  assert.equal(text('searching'), 'Looking for pictures: 0 of 1 done');
+  assert.equal(text('searching'), 'Looking for pictures: handled 0 of 1');
   assert.equal(text('empty'), 'Pictures put into 0 card(s), 1 not found');
   assert.equal(text('failed', { reason: 'boom' }), 'Pictures put into 0 card(s), 1 not found');
   assert.equal(text('ready', { items: [{ candidate: { title: 't', url: 'u', source: 's' }, inserted: 'Body' }] }), 'Pictures put into 1 card(s)');
@@ -8338,7 +8369,7 @@ integrationTest('P3 e2e: one message builds a root and researches it, the resear
   const h = await harness(); await h.view.mapWrite.hydrate();
   const { chat, spy, runs } = await researchChain(h, { second: undefined });
   assert.equal(runs.length, 1); assert.equal(h.control.requests.length, 1); assert.equal(h.view.chatChainRunner.current.state.phase, 'waiting');
-  eq(spy.waits(), [{ kinds: ['research'], total: 1, settled: 0 }]);
+  eq(spy.waits(), [{ kinds: ['research'], total: 1, settled: 0, failed: 0 }]);
   const rootId = runs[0].ids[0]; assert.equal((await textOf(h, rootId)).title, 'Pstack');
   await h.repo.updateNote(h.view.map.nodes.find(n => n.id === rootId).path, { detail: 'RESEARCH TEXT: the pstack list is alpha, beta, gamma.' });
   chainReplies(h, say('Added the subtopics.', [{ kind: 'add_child', parentId: rootId, title: 'Alpha', summary: 'a' }, { kind: 'add_child', parentId: rootId, title: 'Beta', summary: 'b' }], ''));
@@ -8815,18 +8846,18 @@ test('P4 wait: the row says how far, what is left and the seconds (hidden from r
 test('P4 end: every way a continuation ends has its own sentence under the last reply, with what was left and the reasons where they apply (English and Traditional Chinese)', () => {
   const table = [
     ['done', '', undefined, 'Done after 2 rounds.', '已做完，共 2 輪。'],
-    ['no_progress', REMAINING, undefined, 'This round made no new progress, so it stops here. Left to do: Fill in the review skills.', '這一輪沒有新進度，先停在這裡。剩下：Fill in the review skills。'],
+    ['no_progress', REMAINING, undefined, 'This round made no new progress, so it stops here. Left to do: Fill in the review skills. Say what you want in other words to go on.', '這一輪沒有新進度，先停在這裡。剩下：Fill in the review skills。要接著做，請換個說法再說一次。'],
     ['max_rounds', `${REMAINING}.`, undefined, 'It ran all 8 rounds, so it stops here. Left to do: Fill in the review skills. To go on, say “continue”.', '已跑滿 8 輪，先停在這裡。剩下：Fill in the review skills。要繼續就說「繼續」。'],
-    ['research_failed', REMAINING, ['Pstack: no connection', 'Tools: quota'], 'The research did not work, so the subcards were not filled in. Reason: Pstack: no connection; Tools: quota.', '研究沒有成功，所以沒有接著補子卡片。原因：Pstack: no connection；Tools: quota。'],
+    ['research_failed', REMAINING, ['Pstack: no connection', 'Tools: quota'], 'The research did not work, so the subcards were not filled in. Reason: Pstack: no connection; Tools: quota. To go on, say “continue”.', '研究沒有成功，所以沒有接著補子卡片。原因：Pstack: no connection；Tools: quota。要繼續就說「繼續」。'],
     ['stopped', REMAINING, undefined, 'Stopped, and the research stopped with it. The cards already made stay.', '已停止，研究也一起停了。建好的卡都留著。'],
     ['user_took_over', REMAINING, undefined, 'Now following your new message; the automatic continuation ends here.', '已改照你的新訊息做，剛才的自動接續到此結束。'],
-    ['research_stopped', REMAINING, undefined, 'The research was stopped, so it did not go on. Left to do: Fill in the review skills.', '研究已停止，沒有接著做。剩下：Fill in the review skills。'],
-    ['research_not_started', REMAINING, ['A batch is already running'], 'The research did not start, so it did not go on. Reason: A batch is already running.', '研究沒有開始，所以沒有接著做。原因：A batch is already running。'],
-    ['research_not_started', REMAINING, undefined, 'The research did not start, so it did not go on.', '研究沒有開始，所以沒有接著做。'],
-    ['wait_timeout', REMAINING, undefined, 'The research has not finished after 30 minutes, so it does not go on. The research is still running.', '研究超過 30 分鐘還沒結束，先不接著做。研究還在跑。'],
-    ['other_background_work', REMAINING, undefined, 'This round started an integration, merge or prioritizing, and it does not go on by itself after that. Left to do: Fill in the review skills.', '這一輪開始了整合、合併或分級，完成後不會自動接著做。剩下：Fill in the review skills。'],
-    ['not_ready', REMAINING, undefined, 'The AI is not ready to use, so it stops here. Left to do: Fill in the review skills.', 'AI 還不能用，先停在這裡。剩下：Fill in the review skills。'],
-    ['plan_cancelled', REMAINING, undefined, 'The plan was cancelled, so the automatic continuation ends here. Left to do: Fill in the review skills.', '計畫已取消，自動接續到此結束。剩下：Fill in the review skills。']
+    ['research_stopped', REMAINING, undefined, 'The research was stopped, so it did not go on. Left to do: Fill in the review skills. To go on, say “continue”.', '研究已停止，沒有接著做。剩下：Fill in the review skills。要繼續就說「繼續」。'],
+    ['research_not_started', REMAINING, ['A batch is already running'], 'The research did not start, so it did not go on. Reason: A batch is already running. To go on, say “continue”.', '研究沒有開始，所以沒有接著做。原因：A batch is already running。要繼續就說「繼續」。'],
+    ['research_not_started', REMAINING, undefined, 'The research did not start, so it did not go on. To go on, say “continue”.', '研究沒有開始，所以沒有接著做。要繼續就說「繼續」。'],
+    ['wait_timeout', REMAINING, undefined, 'The research has not finished after 30 minutes, so it does not go on. The research is still running. When it is done, say "continue" to go on.', '研究超過 30 分鐘還沒結束，先不接著做。研究還在跑。等它做完，說「繼續」就會接著做。'],
+    ['other_background_work', REMAINING, undefined, 'This round started an integration, merge or prioritizing, and it does not go on by itself after that. Left to do: Fill in the review skills. When it is done, say "continue" to go on.', '這一輪開始了整合、合併或分級，完成後不會自動接著做。剩下：Fill in the review skills。等它做完，說「繼續」就會接著做。'],
+    ['not_ready', REMAINING, undefined, 'The AI is not ready to use, so it stops here. Left to do: Fill in the review skills. Check it under "AI connection" in the settings, then say "continue".', 'AI 還不能用，先停在這裡。剩下：Fill in the review skills。請到設定的「AI 連線」檢查，好了再說「繼續」。'],
+    ['plan_cancelled', REMAINING, undefined, 'The plan was cancelled, so the automatic continuation ends here. Left to do: Fill in the review skills. To go on, say “continue”.', '計畫已取消，自動接續到此結束。剩下：Fill in the review skills。要繼續就說「繼續」。']
   ];
   for (const language of ['en', 'zh-TW']) {
     for (const [reason, remaining, details, en, zh] of table) {
@@ -8855,9 +8886,9 @@ test('P4 end: a failed round says its number and, when its Retry button is there
 
 test('P4 end: the tail of what was left and the reasons is cut to one clean sentence (no doubled full stop, no more than three reasons, long ones clipped)', () => {
   const f = panelFixture(); f.panel.setOpen(true); f.panel.begin('go'); f.panel.finish('Started.', []);
-  f.panel.endChain('research_failed', '', ['a: 1', 'b: 2', 'c: 3', 'd: 4']); eq(noteOf(f), ['The research did not work, so the subcards were not filled in. Reason: a: 1; b: 2; c: 3.']);
+  f.panel.endChain('research_failed', '', ['a: 1', 'b: 2', 'c: 3', 'd: 4']); eq(noteOf(f), ['The research did not work, so the subcards were not filled in. Reason: a: 1; b: 2; c: 3. To go on, say “continue”.']);
   const g = panelFixture(); g.panel.setOpen(true); g.panel.begin('go'); g.panel.finish('Started.', []); g.panel.endChain('no_progress', `${'long '.repeat(80)}...`);
-  assert.ok(noteOf(g)[0].length < 280); assert.doesNotMatch(noteOf(g)[0], /\.\.\./); assert.doesNotMatch(noteOf(g)[0], /\.\.$/);
+  const next = ' Say what you want in other words to go on.'; assert.ok(noteOf(g)[0].endsWith(next), 'how to go on follows the clipped tail'); assert.ok(noteOf(g)[0].length - next.length < 280); assert.doesNotMatch(noteOf(g)[0], /\.\.\./); assert.doesNotMatch(noteOf(g)[0], /\.\.$/);
 });
 
 integrationTest('P4 view: the full flow is on screen - the wait row, Stop, the separator of round 2, the basis of its cards and the closing sentence; a single round says nothing extra', async () => {
@@ -9368,7 +9399,7 @@ integrationTest('R6 M-1: a failed or stopped round: the restored conversation ke
     const { c } = await r6Reopen(lines); eq(r6Notes(c), r6Notes(h.view.chat), 'stopped: the live sentence'); assert.equal(r6Notes(c).length, 1); }
   { const h = await harness({ records: true }); await h.view.mapWrite.hydrate(); const { runs } = await researchChain(h, { remaining: 'Add' });
     settleRun(runs[0], 'failed', 'network down'); await until(() => h.view.chatChainRunner.current === null && !h.view.chat.isBusy); await r5Wait(); await recordIdle(h);
-    const { c } = await r6Reopen(recordLines(h, recordFiles(h)[0])); eq(r6Notes(c), ['The research did not work, so the subcards were not filled in.'], 'no reason is fine'); }
+    const { c } = await r6Reopen(recordLines(h, recordFiles(h)[0])); eq(r6Notes(c), ['The research did not work, so the subcards were not filled in. To go on, say “continue”.'], 'no reason is fine'); }
 });
 
 // ---- R2 (review round 2) ----

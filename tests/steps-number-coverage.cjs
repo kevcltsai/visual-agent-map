@@ -75,3 +75,49 @@ test('a picture or an address with a query is no sentence of the note: its digit
   assert.equal(out.removed, 0);
   assert.equal(out.text, note(lines));
 });
+
+// The cases below are lines of the notes of the second live check (vam-ai-team assets/leon/2026-12-22-number-coverage-live2).
+test('the update log the program writes and the open questions state no figure: neither is counted; the next section is', () => {
+  const lines = [
+    '### 待確認問題', '- 第二個獨立來源（goodinfo）無法開啟（403），未能交叉驗證。',
+    '### 更新紀錄', '2026-12-22　已重新寫入，舊版備份在 備份/筆記/爵士鼓 2026-12-22 210449.md',
+    '### 其他', '空置率達 9.7%[^1]。'
+  ];
+  assert.equal(dropUncovered(note(lines), [], pageOf).dropped.join('|'), '空置率達 9.7%[^1]。');
+});
+
+test('an <a href="…"> link to a page the program read gets no mark; to an unread page it does', () => {
+  const read = `月租 3,200 元（<a href="${A}">來源</a>）。`;
+  const unread = `月租 3,300 元（<a href="${U}">來源</a>）。`;
+  assert.equal(markUnreadSources(note([read]), pageOf, 'zh-TW').marked, 0);
+  assert.equal(markUnreadSources(note([unread]), pageOf, 'zh-TW').marked, 1);
+});
+
+test('an address with a query is one address: a read page gets no mark, and the note keeps every character', () => {
+  const Q = 'https://q.example.tw/p?id=2330&y=2026';
+  const lines = [`月租 3,200 元（[來源](${Q})）。下一句 [^1]。`, `![圖](<${U}>)`];
+  const out = markUnreadSources(note(lines), url => (url === Q ? '3,200' : pageOf(url)), 'zh-TW');
+  assert.equal(out.marked, 0);
+  assert.equal(out.text, note(lines));
+});
+
+test('a page linked inline (no footnote, no tag) holds an untagged number', () => {
+  const B = 'https://b.example.tw/x';
+  const line = `空置率 9.7%（[來源](${B})）。`;
+  assert.equal(dropUncovered(line, [], url => (url === B ? '空置率 9.7%' : undefined)).removed, 0);
+});
+
+// The third live check (assets/leon/2026-12-22-number-coverage-live3): the one counted sentence was a page that did not open.
+test('the error code of a page that did not open is no figure, in any section; a real figure beside it still counts', () => {
+  const line = '> 以上只來自兩個教學網站，不是權威標準；也沒有查到繁體中文來源（uptogo 頁面 403 無法開啟），且沒有核對過圖片或影片。';
+  assert.equal(dropUncovered(note(['### 限制與缺口', line]), [], pageOf).removed, 0);
+  assert.equal(dropUncovered(note(['頁面 403 無法開啟，空置率達 9.7%[^1]。']), [], pageOf).removed, 1);
+  assert.equal(dropUncovered(note(['會員有 403 人[^1]。']), [], pageOf).removed, 1, 'without a word of a failed page it is a number');
+  assert.equal(dropUncovered(note(['沒有查到分區資料，全市約 500 萬輛[^1]。']), [], pageOf).removed, 1, 'a number with a unit is no code');
+});
+
+test('an amount in yen is no date: 230日圓 needs a page like any other amount; 30日 is still a day', () => {
+  assert.equal(dropUncovered(note(['成人單程票價為 230日圓[^1]。']), [], pageOf).removed, 1);
+  assert.equal(dropUncovered(note(['單程票價 230 日元[^1]。']), [], pageOf).removed, 1);
+  assert.equal(dropUncovered(note(['6 月 30日起開放[^1]。']), [], pageOf).removed, 0);
+});

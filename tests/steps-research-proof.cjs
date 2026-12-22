@@ -431,3 +431,11 @@ test('sixty sources with long addresses: the listed sources take room too, so th
   const prompt = step.noteProofStep.render({ parts, sources, citations, language: 'en', model: 'm', reasoning: 'low' });
   assert.doesNotThrow(() => step.noteProofStep.policy(prompt, { parts, sources, citations, language: 'en', model: 'm', reasoning: 'low' }));
 });
+
+test('an unverifiable sentence that only says nothing was found is not counted; a labelled inference neither; a claim is, and is named', () => {
+  const parts = ['S.', '也沒有查到繁體中文來源。\n\n（推論）It may be older.\n\nBuilt in 1530.'];
+  const checks = ['也沒有查到繁體中文來源。', 'It may be older.', 'Built in 1530.'].map((quote, at) => raw({ id: `C${at + 1}`, quote, verdict: 'unverifiable', problem: '', fixable: false }));
+  const proof = step.reviewNoteProof({ checks, prior: [] }, parts, [], cite(parts));
+  assert.equal(proof.unverified, 1);
+  assert.deepEqual([...proof.unverifiedQuotes], ['Built in 1530.']);
+});

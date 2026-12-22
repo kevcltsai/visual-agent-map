@@ -1,3 +1,4 @@
+import { errorNotice } from "../visual-map/note-style-picker";
 import { Component, MarkdownView, Notice, parseYaml, setIcon, type App, type TFile } from "obsidian";
 import { noteTextAiLocked } from "../../note-values";
 import { legacyAiCardText } from "../../core/legacy-ai-card";
@@ -320,7 +321,7 @@ export class ImageTranslateAction extends Component {
       new Notice(t(outcome, saved.path));
       saved = null;
     } catch (error) {
-      if (!controller.signal.aborted) new Notice(error instanceof Error ? error.message : String(error));
+      if (!controller.signal.aborted) errorNotice(error);
       // The image was saved but could not be placed: do not leave an unused file behind.
       if (saved)
         try {

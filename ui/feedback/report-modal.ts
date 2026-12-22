@@ -37,7 +37,7 @@ export class ReportModal extends FeedbackWindow {
       send.disabled = !text.trim();
     });
     this.body.createEl("p", { text: t("ui.feedback_report_note"), cls: "vam-feedback-note" });
-    this.emailField(draft.email, email => (draft.email = email));
+    this.emailField(t("ui.feedback_email_open"), draft.email, email => (draft.email = email));
     const send = this.button(this.foot, t("ui.feedback_send"), () => void this.send(send, draft.email), "mod-cta");
     send.disabled = !draft.text.trim();
     field.focus();

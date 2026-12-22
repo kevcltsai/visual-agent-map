@@ -31,7 +31,7 @@ export interface OrganizePlan {
   skipped: { mapPath: string; error: string }[];
 }
 
-interface WorkspaceMovePorts {
+export interface WorkspaceMovePorts {
   app: App;
   isDisposed(): boolean;
   message(key: TranslationKey): string;

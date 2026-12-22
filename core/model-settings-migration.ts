@@ -27,19 +27,20 @@ export function modelSettingsBackup(saved: unknown): ModelSettingsBackup | undef
 }
 
 /** A model and level of the old settings; an empty model was "fast (automatic)", an empty level "automatic". */
-export interface OldModelPair {
+interface OldModelPair {
   model: string;
   reasoning: ReasoningLevel | "";
 }
-/** What the one-time notice says: the old pairs when the choice really changes for some work, and whether own web or picture models were dropped. */
+/** What the one-time notice says: whether the choice really changes for some work, and whether own web or picture models were dropped. */
 export interface ModelMigrationNotice {
-  before?: { chat: OldModelPair; content: OldModelPair };
+  changed: boolean;
   mediaReset: boolean;
 }
 
 /**
- * What to tell the user once about the move to one model, or null: nothing to move, or told before (a backup is there). The
- * content model and level win, so notes never get a weaker model; an automatic level becomes low.
+ * What to tell the user once about the move to one model, or null: nothing to move, no work changes its model or level, or
+ * told before (a backup is there). The content model and level win, so notes never get a weaker model; an automatic level
+ * becomes low.
  */
 export function modelMigrationNotice(saved: unknown): ModelMigrationNotice | null {
   if (!hasSplitModelSettings(saved)) return null;
@@ -56,8 +57,7 @@ export function modelMigrationNotice(saved: unknown): ModelMigrationNotice | nul
   // Fast (automatic) was this very model on Codex.
   const chatModel = chat.model || (content.model === FALLBACK_MODEL ? FALLBACK_MODEL : "");
   const same = chatModel === content.model && chat.reasoning === now && content.reasoning === now;
-  return {
-    ...(same ? {} : { before: { chat, content } }),
-    mediaReset: !!text(old.researchModel) || !!text(old.imageSearchModel)
-  };
+  const mediaReset = !!text(old.researchModel) || !!text(old.imageSearchModel);
+  if (same && !mediaReset) return null;
+  return { changed: !same, mediaReset };
 }

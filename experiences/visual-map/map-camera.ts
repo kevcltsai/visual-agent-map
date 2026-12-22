@@ -1,3 +1,4 @@
+import { panToShow } from "./viewport-pan";
 import { type MapSession } from "./session/map-session";
 import { type KeyboardNav } from "./keyboard-nav";
 import { type CanvasHold } from "./canvas-hold";
@@ -40,6 +41,8 @@ import type VisualAgentMapPlugin from "../../main";
 
 /** Zoom below which a card's tool row is hidden (its counter-scaled size would cover the neighbouring cards). */
 const TOOLS_MIN_ZOOM = 0.6;
+/** Below this zoom the gap between columns has no room for the words on the edge button. */
+const EDGE_WORDS_MIN_ZOOM = 0.8;
 /** Below this zoom the relation names are hidden; at it they show. */
 const RELATION_LABEL_MIN_ZOOM = 0.6;
 
@@ -139,6 +142,8 @@ export class MapCamera {
     }
     // Below this zoom the tool rows are hidden (they would cover neighbouring cards), see styles.css.
     this.mapCanvas.viewportEl?.toggleClass("is-zoomed-out", zoom < TOOLS_MIN_ZOOM);
+    // Below this zoom the edge button's words are wider than the gap to the next column: only its plus stays, see styles.css.
+    this.mapCanvas.viewportEl?.toggleClass("is-edge-tight", zoom < EDGE_WORDS_MIN_ZOOM);
     if (!tierChanged) return;
     this.mapCanvas.viewportEl?.toggleClass("is-zoom-overview", tier === "overview");
     this.mapCanvas.viewportEl?.toggleClass("is-zoom-detail", tier === "detail");
@@ -498,6 +503,26 @@ export class MapCamera {
     } finally {
       this.fitOnly = undefined;
     }
+  }
+  /** Pans just enough to show the cards a card the user opened reveals beside it; the zoom stays and nothing moves when they show. */
+  showBeside(id: string): void {
+    const map = this.map;
+    if (!map || !this.mapCanvas.viewportEl || this.holdCamera(() => this.showBeside(id))) return;
+    const boxOf = (node: MapNode) => ({
+      x: node.x,
+      y: node.y,
+      w: this.mapLayout.cardWidthOf(node.id) ?? node.width ?? CARD_WIDTH,
+      h: this.mapLayout.cardHeightOf(node.id) ?? 180
+    });
+    const card = map.nodes.find(node => node.id === id);
+    const beside = map.nodes.filter(node => node.parentId === id);
+    if (!card || !beside.length) return;
+    const size = { width: this.mapCanvas.viewportEl.clientWidth, height: this.mapCanvas.viewportEl.clientHeight };
+    const next = panToShow(map.viewport, beside.map(boxOf), boxOf(card), size, this.canvasInsets());
+    if (next.x === map.viewport.x && next.y === map.viewport.y) return;
+    map.viewport = next;
+    this.transform();
+    this.saveViewport();
   }
   /** Centres an outline reveal's card again on the visible area, while the reveal's window lasts. */
   recentreReveal(): void {

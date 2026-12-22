@@ -1,3 +1,4 @@
+import { errorNotice } from "./note-style-picker";
 import { Notice, TFile, type App, type Menu } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
 import { t } from "../../i18n";
@@ -195,7 +196,7 @@ export class CardMenu {
     void this.app.workspace
       .getLeaf("tab")
       .openFile(file)
-      .catch(error => new Notice(error instanceof Error ? error.message : String(error)));
+      .catch(error => errorNotice(error));
   }
   /** True while the notes load on a map shown for editing: a card's list still opens, its writing rows greyed (the toolbar draws no ⋯ in topic selection, so no menu there). */
   cardMenuWhileLoading(): boolean {

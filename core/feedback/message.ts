@@ -1,5 +1,5 @@
 import { getUiLanguage, translate, type TranslationKey, type UiLanguage } from "../../i18n";
-import { SURVEY_VERSION, featureText, surveyQuestions, type SurveyAnswers } from "./questions";
+import { SURVEY_VERSION, surveyOptions, surveyQuestions, type SurveyAnswers } from "./questions";
 
 /** The mails are read by VAM's author: fixed words are in this language, whatever the user's interface speaks. */
 export const READER_LANGUAGE: UiLanguage = "zh-TW";
@@ -17,13 +17,17 @@ export interface FeedbackMessage {
 
 /** The survey as a mail. It takes no map, so a map's name, cards or path cannot get into it. */
 export function surveyMessage(answers: SurveyAnswers, email: string, version: string): FeedbackMessage {
-  const lines = surveyQuestions(answers).flatMap(({ id, text, options }) => {
-    const answer = answers[id]?.trim();
+  const lines = surveyQuestions(answers).flatMap(question => {
+    const { id, text } = question;
+    const answer = answers[id];
     if (!answer) return [];
-    const chosen = options?.(answers).find(([code]) => code === answer);
-    if (options && !chosen) return [];
-    const feature = featureText(answers.least);
-    return [`${say(text, feature ? say(feature) : "")}\n${chosen ? `${say(chosen[1])} (${id}=${answer})` : answer}`];
+    const chosen = surveyOptions(question, answers).filter(([code]) => answer.picked.includes(code));
+    const words = answer.text?.trim();
+    return [
+      [say(text), ...chosen.map(([code, option]) => `${say(option)} (${id}=${code})`), ...(words ? [words] : [])].join(
+        "\n"
+      )
+    ];
   });
   lines.push(`VAM ${version} · ${getUiLanguage()} · ${say("ui.feedback_survey_version_0", SURVEY_VERSION)}`);
   return {

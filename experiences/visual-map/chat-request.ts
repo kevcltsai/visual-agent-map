@@ -571,11 +571,13 @@ export class ChatRequest {
       !imageDataUrl &&
       researchNotes.length === 0 &&
       !mapSources &&
-      otherMapCards.length === 0 &&
       !bookPlan &&
       visibleKnowledgeRefs(map).length === 0
-    )
-      this.chatTurn.chatBriefMayApply.add(context);
+    ) {
+      // Cards VAM found in other maps may have been read here: the new cards only add, but a brief may come from that text and asks.
+      this.chatTurn.chatFirstBuild.add(context);
+      if (otherMapCards.length === 0) this.chatTurn.chatBriefMayApply.add(context);
+    }
     // The user's own typed message may become the brief of a final-question card the reply creates without one: a first round on a map
     // with no final question (not AIM, not a book), with nothing read from research, files, images or the continuation.
     if (
@@ -714,8 +716,6 @@ export class ChatRequest {
       ...(bookPlan ? { bookPlan } : {}),
       ...(continuation ? { continuation } : {})
     });
-    // From this turn on the conversation holds source text (and what the model made of it): its writes need the user's yes.
-    if (context.mapSourcesSent) this.chatTurn.chatReadsSources = true;
     this.chatTurn.chatChipPaths.set(context, chipPaths);
     this.markBrief(context, {
       message,
@@ -737,6 +737,9 @@ export class ChatRequest {
       otherMapCards,
       bookPlan
     });
+    // From this turn on the conversation holds source text (and what the model made of it): its writes need the user's yes.
+    // After markBrief, which asks whether an earlier turn already did.
+    if (context.mapSourcesSent) this.chatTurn.chatReadsSources = true;
     if (foundNow.cards.length) this.chatTurn.chatFound.set(context, foundNow);
     return {
       message,

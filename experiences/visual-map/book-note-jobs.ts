@@ -43,6 +43,7 @@ import { untilAborted } from "../../core/abort";
 import type { MapNode } from "../../map-graph";
 import { programStampRaw } from "../../core/book-pipeline/body-integrity";
 import { type PictureJob, type PictureSearch, PictureSearcher, offText } from "./book-picture-search";
+import { bookScopeRoot } from "../../core/book-tree";
 import { BookPipelineRunError, internalCode } from "./book-pipeline-run-error";
 import type { BookPipelinePorts, PipelineCard } from "./book-pipeline-run";
 
@@ -273,7 +274,7 @@ export class BookNoteJobs {
     const saved = await this.ports.backupNote(path, raw).catch(() => ({ ok: false as const }));
     refuseIfGone();
     if (!saved.ok) throw new BookPipelineRunError("backup_failed");
-    const rootNode = map.nodes.find(item => !item.parentId);
+    const rootNode = bookScopeRoot(map.nodes);
     const [card, root] = await Promise.all([
       this.ports.readCard(path),
       rootNode ? this.ports.readCard(rootNode.path) : undefined

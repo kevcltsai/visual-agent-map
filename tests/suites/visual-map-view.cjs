@@ -4946,6 +4946,9 @@ integrationTest('B17 narrow header: under 560px the pane gets is-header-narrow a
   const more = dom.find(fx.header, c => c.tag === 'button' && c.dataset.icon === 'more-vertical');
   more.click(); const wide = menus.at(-1).items.map(i => i.title);
   assert.equal(wide.includes('Search this map') || wide.includes('Reader'), false, 'wide: none of the header tools is repeated in ⋯');
+  // Short of room but not narrow: the stylesheet folds search and redo away, and ⋯ lists just those two.
+  const fold = dom.find(fx.header, c => dom.hasCls(c, 'vam-header-fold')); fold.offsetParent = null;
+  more.click(); assert.deepEqual(menus.at(-1).items.slice(0, 2).map(i => i.title), ['Search this map', 'Redo']); delete fold.offsetParent;
   width = 380; fx.view.onResize();
   assert.equal(fx.header.hasClass('is-header-narrow'), true, '380px is narrow');
   more.click(); const narrow = menus.at(-1);

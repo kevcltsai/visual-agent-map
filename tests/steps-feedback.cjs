@@ -49,8 +49,8 @@ test('the saved state: broken fields are dropped, "closed" survives a save and l
   assert.equal('feedback' in settingsFromSaved({}), false);
   assert.equal('feedback' in settingsFromSaved({ feedback: ['x'] }), false);
   assert.deepEqual(
-    plain(settingsFromSaved({ feedback: { closed: true, asked: -1, days: 'many', lastAsked: 'yesterday', firstSeen: '2026-12-01', title: 'Macro', answers: { most: 'book', kind: 'slow', trust: 'x', change: 'faster' } } }).feedback),
-    { firstSeen: '2026-12-01', closed: true, answers: { most: 'book', change: 'faster' } }
+    plain(settingsFromSaved({ feedback: { closed: true, asked: -1, days: 'many', lastAsked: 'yesterday', firstSeen: '2026-12-01', title: 'Macro', answers: { use: { picked: ['book', 'x'] }, first: { picked: ['words'] }, end: 'got', most: 'book', wish: { picked: ['x'], text: 'faster' } } } }).feedback),
+    { firstSeen: '2026-12-01', closed: true, answers: { use: { picked: ['book'] }, wish: { picked: [], text: 'faster' } } }
   );
 });
 
@@ -171,21 +171,59 @@ test('"No thanks" ends it for good: later sessions do not even read the maps', a
   assert.equal(h.reads, 1);
 });
 
-test('closed half-way: one more invitation after two weeks, which goes on from the kept answers; then never again', async () => {
+/** From the opening page to the first question, then the answers in turn; a page that waits is moved on. */
+const begin = modal => press(modal, 'ui.feedback_hello_start');
+const answer = async (modal, id, ...codes) => {
+  for (const code of codes) choose(modal, id, code);
+  await settle();
+  if (dom.find(modal.contentEl, el => el.dataset?.choice === `${id}-${codes[0]}`)) await press(modal, 'ui.feedback_next');
+};
+
+test('closed half-way: the answers wait unsent for one more invitation after two weeks, which goes on from them; then never again', async () => {
   const h = harness();
   await h.control.mapOpened();
-  choose(top(), 'most', 'chat'); choose(top(), 'trouble', 'research');
+  await begin(top());
+  await answer(top(), 'use', 'map');
+  await answer(top(), 'want', 'learn');
   top().close(); await settle();
-  assert.deepEqual(h.state.answers, { most: 'chat', trouble: 'research' });
+  assert.equal(top().isOpen, true, 'it asks first');
+  assert.equal(top().titleEl.text, t('ui.feedback_leave_0', 2));
+  await press(top(), 'ui.feedback_leave_go');
+  assert.equal(top().isOpen, false);
+  assert.equal(h.posted.length, 0);
+  assert.deepEqual(h.state.answers, { use: { picked: ['map'] }, want: { picked: ['learn'] } });
   opened.length = 0;
   h.now = NOW + 13 * DAY; h.session(); await h.control.mapOpened();
   assert.equal(opened.length, 0);
   h.now = NOW + 14 * DAY; h.session(); await h.control.mapOpened();
   assert.equal(opened.length, 1);
-  assert.equal(top().titleEl.text, t('ui.feedback_q_kind'));
-  top().close(); await settle();
+  assert.equal(top().titleEl.text, t('ui.feedback_q_end'));
+  top().close(); top().close(); await settle();
+  assert.equal(top().isOpen, false, 'closing the page that asks is leaving');
   h.now = NOW + 60 * DAY; h.session(); await h.control.mapOpened();
   assert.equal(opened.length, 1);
+});
+
+test('leaving: with nothing answered it just closes; otherwise the given answers can be sent, or the survey goes on', async () => {
+  const h = harness();
+  await h.control.mapOpened();
+  await begin(top());
+  top().close(); await settle();
+  assert.equal(top().isOpen, false);
+  assert.equal(h.state.closed, undefined);
+  h.now = NOW + 14 * DAY; h.session(); await h.control.mapOpened();
+  await begin(top());
+  await answer(top(), 'use', 'map');
+  top().close();
+  await press(top(), 'ui.feedback_leave_stay');
+  assert.equal(top().titleEl.text, t('ui.feedback_q_want'));
+  top().close();
+  const send = dom.button(top().contentEl, t('ui.feedback_leave_send_0', 1));
+  send.click(); await settle();
+  assert.match(h.receiver.mails[0].body, /\(use=map\)/);
+  assert.equal(h.state.closed, true);
+  top().close();
+  assert.equal(top().isOpen, false, 'after sending it closes at once');
 });
 
 test('an invitation that cannot be remembered is not shown', async () => {
@@ -197,18 +235,23 @@ test('an invitation that cannot be remembered is not shown', async () => {
 });
 
 const SECRET = 'My-secret-plan';
-/** One press per question, up to the two that are typed. */
-const PRESSES = [['most', 'chat'], ['trouble', 'research'], ['kind', 'slow'], ['trust', 'some'], ['amount', '2'], ['find', 'some'], ['least', 'book'], ['why', 'when'], ['after', 'write'], ['learn', 'deeper']];
-test('the whole survey in each language: one press per question, then Send; the mail holds the answers and no map name', async () => {
+/** Someone who used everything, made a book last and found its content the hardest part: the longest way. */
+const PRESSES = [['use', 'map', 'research', 'chat', 'image', 'book', 'share'], ['last', 'book'], ['want', 'learn'], ['end', 'got'], ['book', 'part'], ['fix', 'depth', 'voice'], ['hard', 'deep'], ['deep', 'long', 'miss'], ['change', 'no']];
+test('the whole survey in each language: the mail holds the answers and the own words, and no map name', async () => {
   for (const language of LANGUAGES) {
     const h = harness({ language, maps: [map(SECRET, 1), map(`${SECRET}-2`, 9), map(`${SECRET}-3`, 30)] });
     await h.control.mapOpened();
     const modal = top();
-    for (const [id, code] of PRESSES) choose(modal, id, code);
-    assert.equal(modal.titleEl.text, t('ui.feedback_q_change'));
+    assert.ok(allText(modal).includes(t('ui.feedback_hello_who')));
+    await begin(modal);
+    for (const [id, ...codes] of PRESSES) {
+      if (id === 'want') type(modal, 'textarea', '總體經濟');
+      await answer(modal, id, ...codes);
+    }
+    assert.equal(modal.titleEl.text, t('ui.feedback_q_wish'));
+    assert.ok(allText(modal).includes(t('ui.feedback_survey_note')), 'what is sent is said before Send');
     type(modal, 'textarea', '研究時告訴我還要多久');
-    await press(modal, 'ui.feedback_next');
-    await press(modal, 'ui.feedback_email_open');
+    await press(modal, 'ui.feedback_email_survey');
     type(modal, 'input', 'reader@example.org');
     await press(modal, 'ui.feedback_send');
     assert.ok(allText(modal).includes(t('ui.feedback_sent')), allText(modal));
@@ -217,8 +260,8 @@ test('the whole survey in each language: one press per question, then Send; the 
     assert.equal(mail.replyTo, 'reader@example.org');
     assert.equal(mail.subject, '[VAM 問卷] v0.40.0');
     assert.equal(mail.attachments, undefined);
-    for (const [id, code] of PRESSES) assert.ok(mail.body.includes(`(${id}=${code})`), id);
-    assert.ok(mail.body.includes('很少「做圖文書」，主要是因為？\n不知道什麼時候該用 (why=when)'), mail.body);
+    for (const [id, ...codes] of PRESSES) for (const code of codes) assert.ok(mail.body.includes(`(${id}=${code})`), `${id}=${code}`);
+    assert.ok(mail.body.includes('弄懂一個主題 (want=learn)\n總體經濟'), mail.body);
     assert.ok(mail.body.includes('研究時告訴我還要多久'));
     for (const secret of [SECRET, 'Agent Workspace', 'Map.md']) assert.ok(!h.posted[0].includes(secret));
     assert.equal(h.state.closed, true);
@@ -228,34 +271,74 @@ test('the whole survey in each language: one press per question, then Send; the 
   }
 });
 
-test('nobody is asked about what they do not use, and a changed answer takes its follow-up with it', () => {
-  const { surveyQuestions, withAnswer, SURVEY_QUESTIONS } = bundle;
-  const ids = answers => plain(surveyQuestions(answers).map(({ id }) => id));
-  const smooth = { most: 'chat', trouble: 'smooth', trust: 'unused', least: 'none' };
-  assert.deepEqual(ids(smooth), ['most', 'trouble', 'trust', 'find', 'least', 'after', 'learn', 'change', 'missing']);
-  let answers = {};
-  for (const [id, code] of PRESSES) answers = withAnswer(answers, id, code);
-  assert.equal(surveyQuestions(answers).length, 12);
-  answers = withAnswer(answers, 'trouble', 'smooth');
-  assert.equal(answers.kind, undefined);
-  answers = withAnswer(answers, 'trust', 'unused');
-  assert.equal(answers.amount, undefined);
-  answers = withAnswer(answers, 'most', 'book');
-  assert.deepEqual([answers.least, answers.why], [undefined, undefined], 'the feature used most cannot be the one used least');
-  for (const language of LANGUAGES) {
-    setUiLanguage(language);
-    for (const { text, options } of SURVEY_QUESTIONS) for (const key of [text, ...(options?.({}) ?? []).map(option => option[1])]) assert.notEqual(t(key), key);
-  }
-});
-
-test('stopping early: what was answered so far is sent from any page', async () => {
+test('own words alone are an answer, a page can be skipped, and a page that names a problem waits for a word', async () => {
   const h = harness();
   await h.control.mapOpened();
-  assert.equal(buttonOf(top(), 'ui.feedback_send_so_far'), undefined, 'nothing to send on the first page');
-  choose(top(), 'most', 'only'); choose(top(), 'trouble', 'smooth');
-  await press(top(), 'ui.feedback_send_so_far');
-  assert.match(h.receiver.mails[0].body, /most=only[^]*trouble=smooth/);
-  assert.equal(h.state.closed, true);
+  await begin(top());
+  const title = key => assert.equal(top().titleEl.text, t(key));
+  assert.equal(buttonOf(top(), 'ui.feedback_next').disabled, true, 'the first page needs an answer');
+  type(top(), 'textarea', '只裝了，還沒用');
+  await press(top(), 'ui.feedback_next');
+  title('ui.feedback_q_want');
+  await press(top(), 'ui.feedback_skip');
+  choose(top(), 'end', 'stuck'); await settle();
+  title('ui.feedback_q_hard');
+  choose(top(), 'hard', 'trouble'); await settle();
+  title('ui.feedback_q_hard');
+  type(top(), 'textarea', '等到睡著');
+  await press(top(), 'ui.feedback_next');
+  title('ui.feedback_q_trouble');
+  await press(top(), 'ui.feedback_back');
+  choose(top(), 'hard', 'none');
+  await press(top(), 'ui.feedback_next');
+  title('ui.feedback_q_change');
+  await press(top(), 'ui.feedback_skip');
+  title('ui.feedback_q_wish');
+  await press(top(), 'ui.feedback_send');
+  const [mail] = h.receiver.mails;
+  assert.ok(mail.body.startsWith('你用 VAM 做過哪些事？\n只裝了，還沒用\n\n'), mail.body);
+  assert.ok(mail.body.includes('都很順 (hard=none)\n等到睡著'));
+  assert.ok(!mail.body.includes('want='), 'a skipped question is left out');
+});
+
+test('every way through: 10 questions at most, and the number shown never grows', () => {
+  const { surveyQuestions, surveyLength, surveyOptions, withAnswer, MOST_QUESTIONS } = bundle;
+  const uses = ['map', 'research', 'chat', 'image', 'book', 'share'];
+  let ways = 0;
+  const walk = (answers, index, shown) => {
+    const question = surveyQuestions(answers)[index];
+    if (!question) { ways++; assert.ok(index <= MOST_QUESTIONS, JSON.stringify(answers)); return; }
+    const length = surveyLength(answers);
+    assert.ok(length <= shown, `${question.id}: ${shown} became ${length}`);
+    const deciding = ['last', 'end', 'book', 'hard'].includes(question.id);
+    const codes = surveyOptions(question, answers).map(([code]) => code).slice(0, deciding ? undefined : 1);
+    for (const code of codes) walk(withAnswer(answers, question.id, { picked: [code] }), index + 1, length);
+    if (deciding || !codes.length) walk(withAnswer(answers, question.id, { picked: [], text: 'x' }), index + 1, length);
+  };
+  for (let mask = 1; mask < 64; mask++) walk(withAnswer({}, 'use', { picked: uses.filter((_, bit) => (mask >> bit) & 1) }), 1, MOST_QUESTIONS);
+  assert.ok(ways > 1000);
+});
+
+test('nobody is asked about what they did not do, and a changed answer takes its follow-ups with it', () => {
+  const { surveyQuestions, surveyOptions, withAnswer, SURVEY_QUESTIONS } = bundle;
+  const ids = answers => plain(surveyQuestions(answers).map(({ id }) => id));
+  const give = (answers, id, ...picked) => withAnswer(answers, id, { picked });
+  let answers = give({}, 'use', 'map');
+  assert.deepEqual(ids(answers), ['use', 'want', 'end', 'map', 'next', 'hard', 'change', 'why', 'wish']);
+  assert.deepEqual(ids(give(answers, 'end', 'forgot')), ['use', 'want', 'end', 'why', 'wish'], 'nothing more about a time they forgot');
+  assert.ok(!ids(give(answers, 'use', 'map', 'share')).includes('next'), 'it would be one question too many');
+  answers = give(give(give(give(answers, 'use', 'map', 'image'), 'last', 'map'), 'map', 'glance'), 'why', 'when');
+  assert.deepEqual(plain(surveyOptions(SURVEY_QUESTIONS[1], answers).map(([code]) => code)), ['map', 'image']);
+  answers = give(give(answers, 'hard', 'first'), 'first', 'words', 'off');
+  assert.equal(give(answers, 'hard', 'obey').first, undefined);
+  answers = give(answers, 'use', 'image', 'book');
+  assert.deepEqual([answers.last, answers.map, answers.why], [undefined, undefined, undefined], 'about the map and the book they had not made');
+  assert.ok(!ids(give(give(answers, 'last', 'book'), 'book', 'plan')).includes('fix'), 'nothing to change in a book not written');
+  assert.equal(give(answers, 'use').use, undefined, 'nothing left = not answered');
+  for (const language of LANGUAGES) {
+    setUiLanguage(language);
+    for (const { text, options, hint } of SURVEY_QUESTIONS) for (const key of [text, ...(hint ? [hint] : []), ...(options ?? []).map(option => option[1])]) assert.notEqual(t(key), key);
+  }
 });
 
 test('the report: one field and Send; the ZIP goes along, and a failure that was on screen is put into the record', async () => {

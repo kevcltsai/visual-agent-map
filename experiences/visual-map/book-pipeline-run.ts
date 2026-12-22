@@ -171,6 +171,7 @@ import {
 import { BookPipelineRunError, internalCode, type BookRunRefusal } from "./book-pipeline-run-error";
 import { CoverMigration } from "./book-cover-migration";
 import { bookReadingOrder } from "./presentation-order";
+import { bookScopeNodes } from "../../core/book-tree";
 import { bookParentOf, type StructureNode } from "../../core/book-pipeline/structure-edit";
 import type { StructureResult, StructureWork } from "./book-structure-port";
 
@@ -756,9 +757,8 @@ export class BookPipelineRuns {
 
   /** Abandon: takes the book-plan callout off the root note (the one hidden box the confirm text promises to remove). An AI-locked root, or a note that cannot be written, is left as it is; the abandon goes on. */
   private async clearBookPlan(drive: Drive, map: MapDocument): Promise<void> {
-    const roots = map.nodes.filter(node => !node.parentId);
-    if (roots.length !== 1) return;
-    const root = roots[0];
+    const [root, other] = bookScopeNodes(map.nodes).filter(node => !node.parentId);
+    if (!root || other) return;
     try {
       const card = await this.ports.readCard(root.path);
       if (card.aiLocked || removeBookPlanCallout(card.raw) === card.raw) return;
@@ -2604,7 +2604,7 @@ export class BookPipelineRuns {
 
   /**
    * Whether the program may rewrite this chapter text: as the program left it (or none) and not kept, or the reader gave a one-time permission
-   * for exactly this text. A kept text the program wrote, or (at the start of a write) one holding the reader's notes, is open only to the card's own rerun.
+   * for exactly this text. A kept text the program wrote is open to the card's own rerun; one holding the reader's notes (at the start of a write) is not.
    */
   private mayOverwriteCard(drive: Drive, nodeId: string, raw: string, holdNotes = false): boolean {
     const permit = drive.overwrite.get(nodeId);

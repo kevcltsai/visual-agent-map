@@ -13,6 +13,7 @@ import {
   usageNoticePending,
   mediaModelFor
 } from "./experiences/visual-map/model-choices";
+import { setErrorNoticeLog } from "./ui/error-notice-log";
 import { MarkdownContextAi, type ImageSearchRun } from "./experiences/markdown-context/markdown-context-ai";
 import {
   editNotePart,
@@ -144,7 +145,7 @@ import {
   recheckClaude,
   recheckCodex
 } from "./experiences/visual-map/ai-setup-guides";
-import { bookAiBlocked } from "./experiences/visual-map/book-ai-gate";
+import { aiSignedOut, bookAiBlocked } from "./experiences/visual-map/book-ai-gate";
 import { type MapDocument } from "./map-model";
 import { rebaseMaps } from "./experiences/visual-map/rebase-maps";
 import { watchLinkIndex } from "./core/link-index";
@@ -939,7 +940,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         const view = recent ?? workspace.getActiveViewOfType(VisualAgentMapView) ?? this.views()[0];
         if (view) use(view);
       })
-      .catch(error => new Notice(String(error)));
+      .catch(error => errorNotice(error));
   }
   views(): VisualAgentMapView[] {
     return this.app.workspace
@@ -1048,15 +1049,14 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
     if (!(leaf?.view instanceof MarkdownView) || !leaf.view.file || !this.isMap(leaf.view.file)) return;
     const path = leaf.view.file.path;
-    void leaf
-      .setViewState({ type: VIEW_TYPE, state: { file: path }, active: true })
-      .catch(error => new Notice(error instanceof Error ? error.message : String(error)));
+    void leaf.setViewState({ type: VIEW_TYPE, state: { file: path }, active: true }).catch(error => errorNotice(error));
   }
   async onload(): Promise<void> {
     const saved = withModelBackup(this.app, (await this.loadData()) as Partial<Settings> | null);
     this.settings = settingsFromSaved(saved, obsidianAppLanguage());
     setMapChatAutoMaxCalls(this.settings.maxAutoCalls);
     setUiLanguage(this.settings.language);
+    setErrorNoticeLog(error => void this.recordFailure(t("error.notice_failed"), error));
     await finishModelMigration(this, saved, hasLegacyChatModel(saved));
     this.applyReadingScale();
     registerInternalMarkerPresentation(this);
@@ -1263,7 +1263,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         )
     );
     this.ribbonIcon = this.addRibbonIcon("brain-circuit", t("ui.open_map"), () => {
-      void this.activateView().catch(error => new Notice(String(error)));
+      void this.activateView().catch(error => errorNotice(error));
     });
     const mapRibbonIcon = this.ribbonIcon;
     this.app.workspace.onLayoutReady(() => this.register(groupRibbonIcons(mapRibbonIcon)));
@@ -1283,7 +1283,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       key: "ui.map_chat_toggle_command"
     });
     this.addLocalizedCommand("open-map", "ui.command_open_map", () => {
-      void this.activateView().catch(error => new Notice(String(error)));
+      void this.activateView().catch(error => errorNotice(error));
     });
     this.addLocalizedCommand("import-outline", "ui.command_import_outline", () =>
       this.onCurrentMap(view => view.outlineImport.openOutlineImport())
@@ -1341,7 +1341,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
     this.addLocalizedCommand("share-map", "ui.command_share_map", () => void this.openShare());
     this.addLocalizedCommand("open-topic-outline", "ui.command_open_topic_outline", () => {
-      void this.activateOutline().catch(error => new Notice(String(error)));
+      void this.activateOutline().catch(error => errorNotice(error));
     });
     this.addLocalizedCommand("rebuild-references", "ui.command_refresh_data", () => {
       this.runMutation(() => this.fullRebuild());
@@ -1365,14 +1365,10 @@ export default class VisualAgentMapPlugin extends Plugin {
       });
     });
     this.addLocalizedCommand("fix-math-formulas", "ui.command_fix_math", () => {
-      void this.offerFixMathFormulas().catch(
-        error => new Notice(error instanceof Error ? error.message : String(error))
-      );
+      void this.offerFixMathFormulas().catch(error => errorNotice(error));
     });
     this.addLocalizedCommand("organize-workspace-folders", "ui.command_organize_folders", () => {
-      void this.offerOrganizeWorkspaceFolders().catch(
-        error => new Notice(error instanceof Error ? error.message : String(error))
-      );
+      void this.offerOrganizeWorkspaceFolders().catch(error => errorNotice(error));
     });
     this.addLocalizedCommand("repair-workspace", "ui.command_repair_workspace", () => {
       this.runMutation(() => this.repairWorkspace());
@@ -1747,7 +1743,7 @@ export default class VisualAgentMapPlugin extends Plugin {
                       : t("ui.fix_math_done_0", result.changed)
                   )
               )
-              .catch(error => new Notice(error instanceof Error ? error.message : String(error)))
+              .catch(error => errorNotice(error))
         }
       ]
     ).open();
@@ -1808,10 +1804,10 @@ export default class VisualAgentMapPlugin extends Plugin {
     );
     openInWindowOf(modal, anchor);
   }
-  codexDiagnostic(): { executable: string; installed: boolean } {
+  codexDiagnostic(): ReturnType<AiRuntimeService["diagnostic"]> {
     return this.aiRuntime.diagnostic(this.settings.codexPath);
   }
-  claudeDiagnostic(): { executable: string; installed: boolean } {
+  claudeDiagnostic(): ReturnType<AiRuntimeService["diagnostic"]> {
     return this.aiRuntime.diagnostic(this.settings.claudePath);
   }
   modelDiscoveryState(provider: "codex" | "claude"): ModelDiscoveryState {
@@ -2312,9 +2308,9 @@ export default class VisualAgentMapPlugin extends Plugin {
   async confirmAiUsage(
     model: string,
     run: () => Promise<void>,
-    hooks?: { noticeOpening?: () => void }
+    hooks?: { noticeOpening?: () => void; explained?: () => void }
   ): Promise<boolean> {
-    if (!(await this.aiReadyForModel(model))) return false;
+    if ((await aiSignedOut(this, model, hooks)) || !(await this.aiReadyForModel(model))) return false;
     if (this.usageNoticePending(model)) {
       const provider = this.runtimeIdFor(model);
       hooks?.noticeOpening?.();

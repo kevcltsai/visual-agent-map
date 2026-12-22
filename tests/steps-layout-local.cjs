@@ -319,6 +319,41 @@ test('Tidy after fold: the Layout menu switch is saved; with it on, a fold or un
   assert.deepEqual(overlapPairs(h), []);
 });
 
+for (const dir of ['right', 'down', 'balanced']) test(`folding to the first level (${dir}) and opening a branch again shows its cards beside it, not where they once were`, async () => {
+  const h = await fixtureHarness(dir);
+  await h.choose('Expand all'); await h.choose('Tidy map'); await h.settled();
+  await h.choose('Expand to level 1'); await h.settled();
+  const shown = () => new Set(Array.from(support.core.visibleNodes(h.view.map.nodes), node => node.id));
+  assert.equal(shown().size, 6);
+  const shownBeside = [];
+  h.view.mapCamera.showBeside = id => shownBeside.push(id);
+  for (const name of ['perf-b2', 'perf-b0', 'perf-b4']) {
+    h.view.layoutControls.toggleCollapsed(h.named(name)); await h.settled(); await h.settled();
+    assert.equal(shownBeside.at(-1), h.named(name).id, 'the camera is asked to show the opened cards');
+    const branch = h.named(name);
+    const kids = h.view.map.nodes.filter(node => node.parentId === branch.id);
+    assert.ok(kids.length >= 6);
+    const across = dir === 'down' ? 'x' : 'y';
+    const from = Math.min(...kids.map(k => k[across])), to = Math.max(...kids.map(k => k[across]));
+    assert.ok(from <= branch[across] && branch[across] <= to, `${name}: ${from}..${to} around ${branch[across]}`);
+    const seen = shown();
+    assert.deepEqual(overlapPairs(h).filter(([a, b]) => seen.has(a) && seen.has(b)), []);
+  }
+});
+
+test('a text block and a nested fold go with the folded card that moves; a hidden card the run placed itself is not moved twice', () => {
+  const { carryFoldedBranches } = support.load('experiences/visual-map/folded-branch.ts');
+  const node = (id, parentId, x, y, collapsed = false) => ({ id, path: `${id}.md`, parentId, x, y, collapsed });
+  const before = [node('r', null, 0, 0), node('a', 'r', 330, 0, true), node('b', 'a', 660, 0, true), node('c', 'b', 990, 0), node('d', 'a', 660, 200)];
+  const after = before.map(n => (n.id === 'a' ? { ...n, x: 340, y: 500 } : n.id === 'd' ? { ...n, x: 1, y: 2 } : n));
+  const text = (id, parentId) => ({ kind: 'text', id, text: 'x', parentId, x: 660, y: 100 });
+  const items = [text('txt-1', 'b'), text('txt-2', 'r')];
+  const out = carryFoldedBranches(before, after, items, new Set());
+  assert.deepEqual(Object.fromEntries(out.nodes.map(n => [n.id, `${n.x},${n.y}`])), { r: '0,0', a: '340,500', b: '670,500', c: '1000,500', d: '1,2' });
+  assert.deepEqual(Array.from(out.items, i => `${i.x},${i.y}`), ['670,600', '660,100']);
+  assert.equal(carryFoldedBranches(before, before, items, new Set()), null);
+});
+
 // A card that grew because text was written into it: the cards below keep the usual space, and the move goes with the writing step.
 const grownHarness = async (spacing, rows) => {
   const h = await harness([['r', null, 0, 0], ...rows], { layout: { direction: 'right', spacing } });

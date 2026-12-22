@@ -1382,8 +1382,7 @@ export class VisualAgentMapView extends ItemView {
       travel: toRedo => this.historyTravel.travel(toRedo),
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
       flushChatRender: () => this.flushChatRender(),
-      focusNode: (node, persist, measured) => this.mapCamera.focusNode(node, persist, measured),
-      fit: () => this.mapCamera.fit(),
+      camera: () => this.mapCamera,
       plain: () => this.treeProof.plain
     }));
   }
@@ -3316,11 +3315,8 @@ export class VisualAgentMapView extends ItemView {
     if (count) {
       if (shownNode.collapsed) {
         // A folded branch keeps its count on the card; expanding is a header button.
-        const collapse = this.uiParts.button(header, t("ui.expand_0", count), () =>
-          this.whenEditing(() => this.layoutControls.toggleCollapsed(node), [])
-        );
-        collapse.addClass("vam-collapse-button", "is-collapsed");
-        collapse.setAttr("aria-expanded", "false");
+        const unfold = () => this.whenEditing(() => this.layoutControls.toggleCollapsed(node), []);
+        this.uiParts.foldButton(header, count, unfold);
         // The card says so itself: an image root's overview title leaves room for this button (a class, not :has, which the store scan flags).
         if (rootBox) card.addClass("has-fold");
       }

@@ -2,6 +2,7 @@ import { type PlainView } from "./plain-view";
 import { type BranchDirection, cleanBranchLayouts, allowsBranchLayout, branchDirectionOf } from "../../layouts/compose";
 import { type MapSession, type Action } from "./session/map-session";
 import { type MapLayout } from "./map-layout";
+import { type MapCamera } from "./map-camera";
 import { type MapWrite } from "./map-write";
 import { type MapQueue } from "./map-queue";
 import { type NoteLoading } from "./note-loading";
@@ -40,8 +41,7 @@ export interface LayoutControlsHost {
   travel(redo: boolean): Promise<void>;
   updateHistoryButtons(): void;
   flushChatRender(): void;
-  focusNode(node: MapNode, persist?: boolean, measured?: boolean): void;
-  fit(): void;
+  camera(): Pick<MapCamera, "focusNode" | "fit" | "showBeside">;
   /** The tabs: a fold or a tidy while one shows changes only the picture. */
   plain(): PlainView;
 }
@@ -86,10 +86,10 @@ export class LayoutControls {
     this.host.flushChatRender();
   }
   private focusNode(node: MapNode, persist?: boolean, measured?: boolean): void {
-    this.host.focusNode(node, persist, measured);
+    this.host.camera().focusNode(node, persist, measured);
   }
   private fit(): void {
-    this.host.fit();
+    this.host.camera().fit();
   }
   /** "Tidy map": applies at once (one undo step) and says what moved, with an Undo button. */
   autoLayout(): void {
@@ -327,7 +327,14 @@ export class LayoutControls {
       } finally {
         this.mapLayout.heightPin = null;
       }
-      if (!tidy || !this.map) return;
+      if (!this.map) return;
+      if (!tidy) {
+        if (this.map.nodes.some(item => item.id === node.id && !item.collapsed)) {
+          this.flushChatRender();
+          this.host.camera().showBeside(node.id);
+        }
+        return;
+      }
       // Cards just unfolded were laid out with guessed heights; drawn now, the map is laid out again with the real ones, in the
       // same undo step as the fold.
       this.flushChatRender();

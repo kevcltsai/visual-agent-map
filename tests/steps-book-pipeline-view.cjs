@@ -1744,7 +1744,7 @@ test('T9 G: rerunning a hand-edited chapter asks first (nothing runs); confirmin
   assert.deepEqual(r.calls, [], 'nothing runs before the answer');
   const ask = r.asked();
   assert.ok(ask);
-  assert.ok(texts(ask).includes('重跑會蓋掉你的修改（改前先備份），仍要重跑嗎？'));
+  assert.ok(texts(ask).includes('重跑會蓋掉你的修改和備註。舊的內容會先備份到「筆記風格」資料夾的「備份 > 筆記」裡，想找回就從那裡複製回來。仍要重跑嗎？'));
   const fp = await r.fpNow();
   r.click(r.drawBar(), '仍要'); await dom.tick(); await dom.tick();
   assert.equal(r.calls.length, 1);
@@ -1772,6 +1772,31 @@ test('T9 G: a kept program text ("accept as it is") reruns at once; a kept text 
   s.view.chapterRewrite.rerun(s.node); await dom.tick(); await dom.tick();
   assert.ok(s.asked(), 'edited after the keep: asked');
   assert.deepEqual(s.calls, []);
+});
+test('T9 G: a chapter holding the reader\'s own notes asks before the card\'s rerun drops them; with "yes" it runs, without it nothing is rewritten', async () => {
+  lang('zh-TW');
+  const r = await askRig({ edited: false });
+  await r.type(stampDetail('第一段，==某句話==%%備註#1：留著%%。\n\n第二段。'));
+  r.view.chapterRewrite.rerun(r.node); await dom.tick(); await dom.tick();
+  assert.ok(r.asked(), 'the reader\'s note is an edit: asked');
+  assert.deepEqual(r.calls, [], 'nothing runs before the answer');
+});
+test('T9 G: "rewrite chapter pages" on the book root beside a research tree: offered there, and a page holding the reader\'s note is skipped, not rewritten', async () => {
+  lang('zh-TW');
+  const r = await askRig({ edited: false });
+  const map = r.view.map;
+  const bookRoot = map.nodes.find(n => n.id === r.ids.root);
+  bookRoot.treeKind = 'book';
+  map.nodes.find(n => n.id === r.ids.b).parentId = r.ids.a;
+  map.nodes.unshift({ ...bookRoot, id: 'research', path: 'Notes/research.md', treeKind: undefined });
+  const pages = r.view.chapterRewrite;
+  assert.equal(pages.pagesOf(bookRoot)?.map(page => page.id).join(), r.ids.a, 'the book root, though the research root comes first');
+  assert.equal(pages.pagesOf(map.nodes[0]), undefined, 'not on the research root');
+  pages.askPages(bookRoot); await dom.tick(); await dom.tick();
+  assert.deepEqual([pages.pagesAsk.rewrite.length, pages.pagesAsk.skipped.length], [1, 0], 'a clean page is rewritten');
+  await r.type(stampDetail('第一段，==某句話==%%備註#1：留著%%。\n\n第二段。'));
+  pages.askPages(bookRoot); await dom.tick(); await dom.tick();
+  assert.deepEqual([pages.pagesAsk.rewrite.length, pages.pagesAsk.skipped.length], [0, 1], 'the page with the note is skipped');
 });
 test('T9 G: cancel drops the question and runs nothing', async () => {
   lang('zh-TW');
@@ -2486,7 +2511,7 @@ test('T5 pages wiring: the menu item is on the root card only, at gate 2 or done
   assert.match(rewrite_ts, /ui\.book_pages_why_running/);
   assert.match(rewrite_ts, /this\.addPagesItem\(target, node, menu\)/);
   assert.match(rewrite_ts, /integrityFpRaw\(raw\) !== page\.fp\) \{\s*new Notice\(t\("ui.book_pages_changed"\)\);\s*return;/, "a changed page expires the question and says so");
-  assert.match(rewrite_ts, /chapterPagesPlan\(readable, raw => mayRewriteRaw\(raw, \{ rerun: true \}\)\)/);
+  assert.match(rewrite_ts, /mayRewriteRaw\(raw, \{ rerun: true, holdNotes: true \}\)/);
   assert.match(rewrite_ts, /active: !!progress\?\.active \|\| !!this\.pagesRun/);
   assert.match(rewrite_ts, /rewriteBookChapterPages\(path, ids/);
 });

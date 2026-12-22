@@ -57,7 +57,7 @@ import {
 } from "./share-format";
 import { renderEbookHtml, renderEbookShell, renderShareHtml, renderShareShell, serializeEbookJson } from "./share-html";
 import { isStoredBookKind, type StoredBookKind } from "../../core/book-pipeline/book-kind";
-import { bookRootOf } from "../../core/book-tree";
+import { bookRootOf, bookScopeRoot } from "../../core/book-tree";
 import { readBookPipeline } from "../../core/book-pipeline/model";
 import { toEbookPayload } from "./share-ebook-format";
 import { ebookViewerUiFor } from "./share-ebook-text";
@@ -122,7 +122,7 @@ export interface ShareOptionsInput {
 
 /** The book's title: the root card's title (empty when the root has none, then the map's name is used). */
 export function illustratedBookTitle(source: Pick<ShareSource, "map" | "notes">): string {
-  const root = source.map.nodes.find(node => !node.parentId);
+  const root = bookScopeRoot(source.map.nodes);
   const note = root ? source.notes.get(root.id) : undefined;
   return plainWikilinks(note?.title ?? "").trim();
 }

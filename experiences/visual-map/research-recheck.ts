@@ -48,6 +48,8 @@ export interface Recheck {
 /** The note after the second look, and the sentences of the pages that confirmed something. */
 export interface Rechecked extends NoteSettled {
   quotes: { url: string; quote: string }[];
+  /** The look-up was made and answered; false: it failed, ran out of time or was not made. */
+  looked: boolean;
   /** A page the program read, the new ones included. */
   pageOf: (url: string) => string | undefined;
 }
@@ -123,6 +125,7 @@ export async function recheckNote(input: Recheck): Promise<Rechecked> {
   const used = new Set(settled.confirmed.map(item => webUrlKey(item.url)));
   return {
     ...result,
+    looked: !!found,
     pageOf,
     quotes: (found?.facts ?? [])
       .filter(item => item.quote && used.has(webUrlKey(item.url)))

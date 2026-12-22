@@ -1,5 +1,6 @@
-import { PLACEHOLDER_MAP_NAMES, isPlaceholderMapTitle } from "../../core/default-names";
+import { PLACEHOLDER_MAP_NAMES, isPlaceholderMapTitle, uniqueDefaultName } from "../../core/default-names";
 import { mapChoiceParts, matchMapTitle } from "../../core/map-chat-plan";
+import type { MapChatAction } from "../../core/steps/map-chat/step";
 import { sanitizeModelTitle } from "../../core/title-safety";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
@@ -71,11 +72,11 @@ export class ChatMapSwitch {
   }
   /** rename_map: names the open map (only while it still has its placeholder name) and moves the anchor to the renamed folder. */
   async rename(
-    title: string,
+    action: Extract<MapChatAction, { kind: "rename_map" }>,
     anchor: { path: string; id: string | undefined },
     same: () => boolean
   ): Promise<ChatOutcome> {
-    const name = sanitizeModelTitle(title).trim();
+    const name = sanitizeModelTitle(action.title).trim();
     if (!name) return skipped("ui.map_chat_skip_unavailable");
     let outcome: ChatOutcome = { status: "done" };
     try {
@@ -84,12 +85,19 @@ export class ChatMapSwitch {
           outcome = skipped("ui.map_chat_skip_map_changed");
           return;
         }
-        // A name the user chose stays; only the placeholder is replaced.
-        if (!isPlaceholderMapTitle(this.host.session.map.title, PLACEHOLDER_MAP_NAMES)) {
+        // A name the user chose stays; only the placeholder is replaced, or the name the suggestion was offered against.
+        const now = this.host.session.map.title;
+        if (now !== action.replaces && !isPlaceholderMapTitle(now, PLACEHOLDER_MAP_NAMES)) {
           outcome = skipped("ui.map_chat_skip_map_named");
           return;
         }
-        await this.host.session.history.ownWrites(() => this.host.renameMapTo(name));
+        const free = action.typed
+          ? uniqueDefaultName(
+              name,
+              (await this.host.plugin.repo.topics()).map(topic => topic.title)
+            )
+          : name;
+        await this.host.session.history.ownWrites(() => this.host.renameMapTo(free));
         anchor.path = this.host.session.path;
       });
     } catch (error) {

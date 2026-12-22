@@ -4535,25 +4535,83 @@ integrationTest('growing map: a message sent while the stopped cards are being s
   await until(() => asked === 1); await until(() => !h.view.chat.isBusy); assert.equal(h.view.map.nodes.length, 4); assert.match(visibleText(h.view.chat.el), /And tea\?/);
 });
 
-integrationTest('growing map: Stop before a card is finished, or with text of other maps in the request and a rename, keeps nothing', async () => {
+integrationTest('growing map: Stop before a card is finished, or with text of other maps in the request and a file to write, keeps nothing', async () => {
   const early = await growingMap(); early.show([], { parentId: '', title: 'Cof' }); early.h.view.mapChatConversation.stopMapChat(); await tick();
   assert.equal(early.h.view.map.nodes.length, 0); assert.equal(early.cards().length, 0);
   const risky = await growingMap(); risky.h.control.requests[0].context.mapSourcesSent = true;
-  risky.show(FIRST_CARDS, null, [{ kind: 'rename_map', title: 'X' }]); risky.h.view.mapChatConversation.stopMapChat(); await tick();
+  risky.show(FIRST_CARDS, null, [{ kind: 'rename_map', title: 'X' }, { kind: 'create_md_file', path: 'X.md', content: 'x' }]); risky.h.view.mapChatConversation.stopMapChat(); await tick();
   assert.equal(risky.h.view.map.nodes.length, 0); assert.equal(risky.cards().length, 0);
 });
 
-integrationTest('first build with cards found in other maps: only added cards go on at once; anything their text could have asked for (a rename) waits, and so does the next message', async () => {
-  const build = async extra => {
-    const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint();
+integrationTest('growing map: with text of other maps in the request, Stop keeps the cards under the name the user typed, not the AI\'s', async () => {
+  const g = await growingMap(); const { h } = g; h.view.map.title = 'Untitled mind map'; h.control.requests[0].context.mapSourcesSent = true;
+  g.show(FIRST_CARDS, null, [{ kind: 'rename_map', title: 'Injected' }]); h.view.mapChatConversation.stopMapChat();
+  await until(() => h.view.map.nodes.length === 4 && !h.view.mapChatConversation.applying);
+  assert.equal(h.view.map.title, 'Why is coffee sour');
+});
+
+const nameOffer = h => findAll(h.view.chat.el, i => hasClass(i, 'vam-map-chat-name-offer'));
+integrationTest('growing map: a failure midway keeps the finished cards, says what is missing and what to type, offers no Retry, and one undo takes them back', async () => {
+  const g = await growingMap(); const { h } = g; const steps = h.view.history.past.length; 
+  g.showAll({ ...grow(FIRST_CARDS, { parentId: 'new:b', title: 'Har' }, [{ kind: 'rename_map', title: 'Sour coffee' }]), titles: ['Coffee', 'Beans', 'Water', 'Time', 'Heat'] });
+  g.gate.resolve(Promise.reject(new Error('socket hang up'))); await g.sent;
+  await until(() => h.view.map.nodes.length === 4 && !h.view.mapChatConversation.applying);
+  const said = visibleText(h.view.chat.el);
+  assert.match(said, /connection to the AI .*The 4 finished cards stay on the map; one undo/i); assert.match(said, /First level not written yet: Time, Heat\./); assert.match(said, /“Water” may not be complete/); assert.match(said, /add the branch “Time”/);
+  assert.doesNotMatch(said, /not changed|try again/i); assert.equal(findAll(h.view.chat.el, i => hasClass(i, 'vam-map-chat-retry')).length, 0);
+  assert.equal(g.cards().length, 0, 'the drawn cards gave way to the real ones'); assert.equal(h.view.history.past.length, steps + 1);
+  await h.view.historyTravel.travel(false); assert.equal(h.view.map.nodes.length, 0);
+});
+
+integrationTest('growing map: kept cards never come with an invitation to send it all again (Stop, an unreadable reply, a quota, auto-apply)', async () => {
+  const retry = h => findAll(h.view.chat.el, i => hasClass(i, 'vam-map-chat-retry')).length; const kept = h => until(() => h.view.map.nodes.length === 4 && !h.view.mapChatConversation.applying);
+  const stopped = await growingMap(); stopped.show(FIRST_CARDS, null); stopped.h.view.mapChatConversation.stopMapChat(); await kept(stopped.h); assert.equal(retry(stopped.h), 0, 'Stop');
+  const fail = async (error, auto = false) => {
+    const g = await growingMap(); g.h.view.map.title = 'Untitled mind map'; g.h.view.chatTurn.chatAutoApply = auto; g.show(FIRST_CARDS, null, [{ kind: 'rename_map', title: 'Sour coffee' }]);
+    g.gate.resolve(Promise.reject(error)); await g.sent; await kept(g.h); assert.equal(retry(g.h), 0); assert.equal(g.h.control.requests.length, 1, 'not sent again'); return visibleText(g.h.view.chat.el);
+  };
+  const unread = await fail(Object.assign(new Error('bad'), { name: 'MapChatError', code: 'invalid' })); assert.match(unread, /rest of the AI's reply could not be read/); assert.doesNotMatch(unread, /try again/i);
+  for (const file of ['zh-TW', 'zh-CN']) assert.doesNotMatch(/"ui\.map_growing_failed_invalid":\s*"([^"]+)"/.exec(fs.readFileSync(path.join(root, `i18n/${file}.ts`), 'utf8'))[1], /再/);
+  assert.match(await fail(new Error("You've hit your usage limit")), /quota resets|reset/i);
+  const signin = await fail(new Error('Not logged in')); assert.match(signin, /Sign in again in Settings first\./); assert.doesNotMatch(signin, /try again/i);
+  await fail(new Error('socket hang up'), true);
+});
+
+integrationTest('growing map: a failure before a card is finished keeps nothing and offers Retry as before', async () => {
+  const g = await growingMap(); g.show([], { parentId: '', title: 'Cof' }); g.gate.resolve(Promise.reject(new Error('socket hang up'))); await g.sent;
+  assert.equal(g.h.view.map.nodes.length, 0); assert.equal(g.cards().length, 0); assert.equal(findAll(g.h.view.chat.el, i => hasClass(i, 'vam-map-chat-retry')).length, 1);
+});
+
+integrationTest('first build with cards found in other maps: the cards are made at once under the user\'s own words, and only the AI\'s name waits for a press; anything else their text could have asked for still waits', async () => {
+  const build = async (extra, title = 'Untitled mind map') => {
+    const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.view.map.title = title; h.repaint();
     h.view.chatRequest.takeOtherMapCards = async () => [{ mapTitle: 'Tea', title: 'Bitter', notePath: 'Tea/Bitter.md', detail: 'Tannins.' }];
     h.control.reply = async () => ({ reply: 'Here is the map.', actions: [...extra, addRoot('r', 'Coffee'), ...Array.from({ length: 29 }, (_, i) => addRoot(`l${i}`, `Leaf ${i}`, 'new:r'))], rejected: [], changeRequested: true });
     h.type('Why is coffee sour?'); await h.view.chatControl.sendMapChat(); return h;
   };
   const h = await build([]); await until(() => !h.view.chat.isBusy && h.view.map.nodes.length === 30);
   assert.equal(h.control.requests[0].context.mapSourcesSent, true); assert.equal(h.view.chat.pendingPlan(), null); assert.equal(h.view.chatTurn.chatReadsSources, true, 'later messages stay behind the rule');
-  const renamed = await build([{ kind: 'rename_map', title: 'Sour coffee' }]);
-  assert.ok(renamed.view.chat.pendingPlan()); assert.equal(renamed.view.map.nodes.length, 0);
+  assert.equal(nameOffer(h).length, 0);
+  const named = await build([{ kind: 'rename_map', title: 'Sour coffee' }]); await until(() => !named.view.chat.isBusy && named.view.map.nodes.length === 30);
+  assert.equal(named.view.chat.pendingPlan(), null); assert.equal(named.view.map.title, 'Why is coffee sour'); const steps = named.view.history.past.length;
+  assert.match(visibleText(nameOffer(named)[0]), /“Sour coffee”/);
+  findAll(nameOffer(named)[0], i => i.tag === 'button')[0].click(); await until(() => nameOffer(named).length === 0);
+  assert.equal(named.view.map.title, 'Sour coffee'); assert.equal(named.view.history.past.length, steps + 1);
+  await named.view.historyTravel.travel(false); assert.equal(named.view.map.title, 'Why is coffee sour'); assert.equal(named.view.map.nodes.length, 30);
+  const own = await build([{ kind: 'rename_map', title: 'Sour coffee' }]); await until(() => !own.view.chat.isBusy && nameOffer(own).length === 1);
+  await own.view.mapFile.rename('Mine'); findAll(nameOffer(own)[0], i => i.tag === 'button')[0].click(); await until(() => nameOffer(own).length === 0);
+  assert.equal(own.view.map.title, 'Mine', 'a name the user gave meanwhile stays');
+  const already = await build([{ kind: 'rename_map', title: 'Sour coffee' }], 'Sleep map'); await until(() => already.view.map.nodes.length === 30 && !already.view.chat.isBusy);
+  assert.equal(already.view.map.title, 'Sleep map'); assert.equal(nameOffer(already).length, 0, 'the user named this map: nothing is offered');
+  for (const risky of [{ kind: 'create_md_file', path: 'X.md', content: 'x' }, { kind: 'run_map_action', action: 'merge', nodeIds: [], title: '', direction: '', mode: '' }]) {
+    const held = await build([{ kind: 'rename_map', title: 'Sour coffee' }, risky]); assert.ok(held.view.chat.pendingPlan(), risky.kind); assert.equal(held.view.map.nodes.length, 0); assert.equal(nameOffer(held).length, 0);
+  }
+});
+
+test('typed map name: the first sentence of the message, cut at a pause when long', () => {
+  const { typedMapName } = load('core/map-chat-own-name.ts');
+  assert.equal(typedMapName('  \n為什麼切洋蔥會流眼淚？怎麼切才不會'), '為什麼切洋蔥會流眼淚'); assert.equal(typedMapName('Use v1.5 of it. Now'), 'Use v1.5 of it');
+  assert.equal(typedMapName('我 35 歲，想從會計轉行做資料分析師，可是又擔心薪水變少、家裡開銷變大，幫我建一張心智圖想清楚'), '我 35 歲，想從會計轉行做資料分析師，可是又擔心薪水變少、家裡開銷變大'); assert.equal(typedMapName(' '), ''); assert.equal(typedMapName('1. Compare A and B'), 'Compare A and B'); assert.equal(typedMapName('1、比較A和B'), '比較A和B'); assert.equal(typedMapName('3.5 mm jack'), '3.5 mm jack'); assert.equal(typedMapName('https://www.youtube.com/watch?v=x'), ''); assert.equal([...typedMapName('字'.repeat(90))].length, 40);
 });
 
 test('UX B1: the "consent" stage names no model, offers no Stop, and the model\'s seconds start when the user agrees', () => {
@@ -6884,6 +6942,16 @@ integrationTest('chat 05 / M2: when the AI work a reply started writes to a card
   await assert.rejects(() => h.view.historyTravel.travel(false), /Files have changed since; this cannot be undone\./);
   assert.equal(JSON.stringify([(await h.saved()).map(n => n.id).sort(), [...h.contents.entries()].sort()]), state, 'nothing was changed');
   assert.equal(h.view.history.undoEntry.label, 'AI chat reply', 'the step stays where it was');
+});
+integrationTest('chat 05 / M2: a reply that only started research has no write to take back, so nothing is said about Undo; one that also wrote says it', async () => {
+  const { t } = load('i18n.ts'); const note = t('ui.map_chat_not_undoable');
+  for (const [actions, said] of [[[researchAct({ nodeIds: ['b'] })], false], [[{ kind: 'add_child', parentId: 'b', title: 'Dreams', summary: 'What we dream', ref: 'x' }, researchAct({ nodeIds: ['new:x'] })], true]]) {
+    const h = await harness(); await h.view.mapWrite.hydrate(); h.view.multiResearch.startMultiResearch = async () => {};
+    const own = actions.map(a => ({ ...a, ...(a.nodeIds ? { nodeIds: a.nodeIds.map(id => id === 'b' ? h.ids.b : id) } : {}), ...(a.parentId ? { parentId: h.ids.b } : {}) }));
+    const lines = await withTimeout(h.view.chatReplyLoop.applyMapChatActions({ actions: own, rejected: [] }, { mdHashes: {}, topicHashes: topicBaseline(h) }));
+    assert.ok(lines.some(line => line.status === 'done'));
+    assert.equal(lines.some(line => line.text === note), said);
+  }
 });
 integrationTest('chat 05 / M2: the texts say the AI work is not undone and that writing to these cards ends this reply\'s undo (en, zh-TW, zh-CN)', () => {
   for (const [language, pattern] of [['en', /no longer be undone/], ['zh-TW', /無法再復原/], ['zh-CN', /无法再撤销/]]) {

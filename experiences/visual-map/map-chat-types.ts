@@ -426,6 +426,10 @@ export interface MapChatMessage {
   bookAsk?: BookAsk;
   /** On an assistant message: the reply's upgrade offers, waiting until something it wrote is on the map (in memory only). */
   upgrades?: MapChatUpgrade[];
+  /** On an assistant message: the name the AI would give the map, waiting for the user's press (in memory only). */
+  nameOffer?: { title: string; take(): void };
+  /** On an assistant message: it ended early and its finished cards are on the map, so sending the question again would make them twice. */
+  kept?: boolean;
 }
 
 /** One task: the question the user sent and the rounds that continued it, with their answers. Only the last answer shows the task's line. */
@@ -595,6 +599,9 @@ export interface MapChatHost {
   retry?(origin: MapChatOrigin): void;
   /** "Run the ones not done again" on a research batch the chat started that stopped (the message carries the batch). */
   rerunBatch?(message: MapChatMessage): void;
+  /** "Skip" and "Look it up again" on the sentences without a source under a finding. */
+  skipOpen?(message: MapChatMessage, id: string): void;
+  lookUpAgain?(message: MapChatMessage, id: string): void;
   /** The button under a reply of an interrupted chain: send the round the record says is next. */
   resumeChain?(message: MapChatMessage): void;
   /** The conversation's state changed (a turn started or ended, a plan appeared or was settled); the canvas may say so. */

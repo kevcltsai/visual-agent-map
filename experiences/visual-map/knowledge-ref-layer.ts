@@ -195,7 +195,7 @@ export class KnowledgeRefLayer {
       el.tabIndex = 0;
       el.style.left = `${parent.x + ref.x}px`;
       el.style.top = `${parent.y + ref.y}px`;
-      if (!found) el.addClass("is-loading");
+      if (!found) el.addClass("is-reading");
       else if (!found.ok) el.addClass("is-unavailable");
       // The title and the map name come from other files: they only ever go in through setText and setAttr.
       el.createDiv({

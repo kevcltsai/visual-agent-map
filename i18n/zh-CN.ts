@@ -1780,7 +1780,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_open_again_title": "再查一次还是没有来源，请当成推测：",
   "ui.map_chat_open_again": "再查一次",
   "ui.map_chat_open_skip": "略过",
-  "ui.map_chat_open_message_0_1": "请上网再查一次「{0}」的这几句。来源说法不同就改正，找不到来源就从笔记拿掉：\n{1}",
+  "ui.map_chat_open_message_0_1": "请上网再查一次“{0}”的这几句。来源说法不同就改正，找不到来源就从笔记拿掉：\n{1}",
   "ui.map_chat_live_done_0": "AI 已回复：{0}",
   "ui.map_chat_live_failed_0": "AI 对话失败：{0}",
   "ui.map_chat_live_results_0": "结果：{0}",

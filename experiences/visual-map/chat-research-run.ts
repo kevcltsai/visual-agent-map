@@ -13,8 +13,8 @@ import { type ChatResearchOutcome, type ChatRoundWork, type ChatWorkTopic } from
 import {
   answeringCards,
   CHAT_ANSWER_CHARS,
-  CHAT_OPEN_LIMIT,
   markChatBatchTopic,
+  openInFinding,
   setChatBatchAnswer,
   summarizeChatBatch,
   type ChatBatch,
@@ -295,7 +295,7 @@ export class ChatResearchRun {
     const map = this.map;
     if (!map) return false;
     const cards = new Map(map.nodes.map(node => [node.id, node]));
-    const open = new Map(topics.map(topic => [topic.id, topic.proof?.open?.slice(0, CHAT_OPEN_LIMIT) ?? []]));
+    const open = new Map(topics.map(topic => [topic.id, topic.proof?.open ?? []]));
     // In batch order: a rerun of the cards left over keeps its place among those done before.
     const written = batch.topics.filter(topic => batch.succeeded.includes(topic.id) && cards.has(topic.id));
     const speaking = new Set(
@@ -313,12 +313,14 @@ export class ChatResearchRun {
       // A summary the user wrote stays on the card; what the research found is then in the preview.
       const found = summaryOwner(note) === "user" ? note.preview : note.summary;
       if (!found?.trim() || isPlaceholder(found)) continue;
+      const text = clip(found.trim(), CHAT_ANSWER_CHARS);
+      const unsourced = openInFinding(text, open.get(id) ?? []);
       tell({
         id,
         title: note.title || title,
-        text: clip(found.trim(), CHAT_ANSWER_CHARS),
-        ...(open.get(id)?.length
-          ? { open: open.get(id), ...(this.lookedUpAgain.has(id) ? { again: true as const } : {}) }
+        text,
+        ...(unsourced.length
+          ? { open: unsourced, ...(this.lookedUpAgain.has(id) ? { again: true as const } : {}) }
           : {})
       });
       this.lookedUpAgain.delete(id);

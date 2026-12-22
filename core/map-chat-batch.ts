@@ -1,3 +1,4 @@
+import { normalNumber, numberTokens } from "./evidence-tokens";
 import type { MapAiMode, ReasoningLevel, ResearchDepth, ResearchMode } from "../ai/types";
 
 /** What a chat-started research batch was asked to do (the fields `startMultiResearch` takes from the chat, plus a one-off model). */
@@ -44,7 +45,7 @@ export interface ChatBatchAnswer {
   again?: true;
 }
 /** More sentences than this are only counted. */
-export const CHAT_OPEN_LIMIT = 5;
+export const CHAT_OPEN_LIMIT = 3;
 /** How many findings the chat shows; the other cards are only counted. */
 export const CHAT_ANSWER_LIMIT = 3;
 export const CHAT_ANSWER_CHARS = 600;
@@ -63,6 +64,27 @@ export function answeringCards(ids: readonly string[], parentOf: (id: string) =>
     }
     return true;
   });
+}
+
+/**
+ * The sentences without a source that the finding rests on: they share a number with it, or one holds the other. The others stay in
+ * the reason window of the card; the chat only asks about what it just told.
+ */
+export function openInFinding(finding: string, open: readonly string[]): string[] {
+  const flat = (text: string): string => text.normalize("NFKC").replace(/\s+/g, "");
+  const whole = flat(finding);
+  const told = new Set(numberTokens(finding).map(normalNumber));
+  return open
+    .filter(sentence => {
+      const part = flat(sentence);
+      return (
+        !!part &&
+        (whole.includes(part) ||
+          part.includes(whole) ||
+          numberTokens(sentence).some(number => told.has(normalNumber(number))))
+      );
+    })
+    .slice(0, CHAT_OPEN_LIMIT);
 }
 
 /** Adds a card's finding, in place of the one an earlier run of the card gave. */

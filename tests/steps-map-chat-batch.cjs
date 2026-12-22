@@ -450,8 +450,8 @@ test('answer: the user\'s own summary is never told as the finding; the preview 
 });
 test('answer: the sentences without a source stand under their finding; the user has them looked up again or skips them, once', async () => {
   const clean = { fixed: 1, unverified: 0, unreadable: 0, unchanged: 0, noSources: false };
-  const { instance, message, start, starts } = await answered({ size: 2 });
-  await settle(start, [done(1, { proof: clean }), done(2, { proof: { ...clean, unverified: 1, open: ['A taxi costs 700.'] } })]);
+  const { instance, message, start, starts } = await answered({ size: 2, notes: { n2: { summary: 'About 700 by taxi.' } } });
+  await settle(start, [done(1, { proof: clean }), done(2, { proof: { ...clean, unverified: 1, open: ['A taxi costs 700.', 'Prices of the two shops cannot be compared.'] } })]);
   assert.deepEqual(plain(message.batch.answers).map(answer => answer.open), [undefined, ['A taxi costs 700.']]);
   instance.chat.refreshBatch = () => {};
   assert.equal(instance.chatResearch.settleOpen(message, 'n1', true), null, 'nothing open there');

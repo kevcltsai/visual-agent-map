@@ -1,0 +1,132 @@
+import { t } from "../../i18n";
+import {
+  CHAT_ANSWER_LIMIT,
+  summarizeChatBatch,
+  type ChatBatchAnswer,
+  type ChatBatchSummary
+} from "../../core/map-chat-batch";
+import type { MapChatHost, MapChatMessage } from "./map-chat-types";
+
+/** What the parts of a research batch need from the chat panel. */
+interface ChatBatchPanel {
+  host(): Pick<MapChatHost, "rerunBatch" | "settleOpen" | "sendUpgrade">;
+  working(): boolean;
+  makeInert(control: HTMLButtonElement): void;
+  handOffFocus(start: () => void): void;
+}
+
+/** Under the reply that started a research: what it found out, and the cards it did not get to. */
+export class ChatBatchView {
+  constructor(private readonly panel: ChatBatchPanel) {}
+
+  private summary(message: MapChatMessage): ChatBatchSummary | null {
+    return message.batch ? summarizeChatBatch(message.batch, message.batch.restored === true) : null;
+  }
+  /** All that these parts show, as text: the row is laid out again when it changes. */
+  key(message: MapChatMessage): string {
+    const batch = message.batch;
+    if (!batch) return "";
+    return [
+      `batch:${batch.topics.length}:${batch.succeeded.length}:${batch.failed.length}:${batch.ended ? 1 : 0}:${batch.running ? 1 : 0}:${batch.restored ? 1 : 0}:${batch.topics.map(topic => topic.id).join(",")}:${this.panel.host().rerunBatch ? 1 : 0}`,
+      JSON.stringify(batch.answers ?? null),
+      batch.answers?.some(answer => answer.open) && this.panel.working() ? "w" : "",
+      t("ui.map_chat_batch_left_0", ""),
+      t("ui.map_chat_batch_more_0", 0),
+      t("ui.map_chat_batch_rerun_0", 0),
+      t("ui.map_chat_batch_running_0", 0),
+      t("ui.map_chat_batch_stopped_0_1_2", 0, 0, 0),
+      t("ui.map_chat_answer_found"),
+      t("ui.map_chat_answer_more_0", 0),
+      t("ui.trust_gap_sentences"),
+      t("ui.map_chat_open_again_title"),
+      t("ui.map_chat_open_again"),
+      t("ui.map_chat_open_skip")
+    ].join("\u0001");
+  }
+  /** What a screen reader hears once when a batch ended with cards left. */
+  endWords(message: MapChatMessage): string {
+    const summary = this.summary(message);
+    return summary && message.batch?.ended && !message.batch.running ? this.title(summary) : "";
+  }
+  private title(summary: ChatBatchSummary): string {
+    const left = summary.pending.length;
+    if (summary.interrupted) return t("ui.map_chat_batch_interrupted_0_1_2", summary.done, summary.total, left);
+    if (!summary.failed) return t("ui.map_chat_batch_stopped_0_1_2", summary.done, summary.total, left);
+    return summary.notRun
+      ? t("ui.map_chat_batch_stopped_failed_0_1_2_3", summary.done, summary.total, summary.failed, summary.notRun)
+      : t("ui.map_chat_batch_finished_failed_0_1_2", summary.done, summary.total, summary.failed);
+  }
+  /** What a batch that stopped, failed in part or was cut by a reload says, and the one button that runs the rest again. Titles are untrusted text. */
+  buildBatch(row: HTMLElement, message: MapChatMessage): void {
+    const batch = message.batch;
+    const summary = this.summary(message);
+    if (!batch || !summary || !(batch.ended || summary.interrupted || batch.running)) return;
+    const box = row.createDiv({ cls: "vam-map-chat-batch", attr: { role: "status", tabindex: "-1" } });
+    box.createDiv({ cls: "vam-map-chat-batch-title", text: this.title(summary) });
+    const shown = summary.pending.slice(0, 5);
+    const left = box.createDiv("vam-map-chat-batch-left");
+    left.createSpan({ text: t("ui.map_chat_batch_left_0", shown.map(topic => `「${topic.title}」`).join("")) });
+    if (summary.pending.length > shown.length)
+      left.createSpan({
+        cls: "vam-map-chat-batch-more",
+        text: t("ui.map_chat_batch_more_0", summary.pending.length - shown.length)
+      });
+    const run = box.createEl("button", {
+      cls: "vam-map-chat-batch-rerun",
+      text: batch.running
+        ? t("ui.map_chat_batch_running_0", summary.pending.length)
+        : t("ui.map_chat_batch_rerun_0", summary.pending.length),
+      attr: { type: "button" }
+    });
+    run.disabled = batch.running === true;
+    if (!this.panel.host().rerunBatch) this.panel.makeInert(run);
+    else run.addEventListener("click", () => this.panel.host().rerunBatch?.(message));
+  }
+  /** What the research found out, straight under the reply. Text of the notes, never markup. */
+  buildAnswers(row: HTMLElement, message: MapChatMessage): void {
+    const answers = message.batch?.answers;
+    if (!answers?.length) return;
+    const box = row.createDiv("vam-map-chat-answers");
+    box.createDiv({ cls: "vam-map-chat-answers-title", text: t("ui.map_chat_answer_found") });
+    const shown = answers.slice(0, CHAT_ANSWER_LIMIT);
+    for (const answer of shown) {
+      const line = box.createDiv("vam-map-chat-answer");
+      if (answers.length > 1) line.createEl("strong", { text: answer.title });
+      line.createDiv({ cls: "vam-map-chat-answer-text", text: answer.text });
+      if (answer.open?.length) this.buildOpen(line, message, answer, answer.open);
+    }
+    if (answers.length > shown.length)
+      box.createDiv({
+        cls: "vam-map-chat-answer-note",
+        text: t("ui.map_chat_answer_more_0", answers.length - shown.length)
+      });
+  }
+  /** The sentences of a finding no source holds: which ones, and the two things the user can do; either makes them go away. */
+  private buildOpen(line: HTMLElement, message: MapChatMessage, answer: ChatBatchAnswer, open: string[]): void {
+    const box = line.createDiv("vam-map-chat-open");
+    box.createDiv({ text: t(answer.again ? "ui.map_chat_open_again_title" : "ui.trust_gap_sentences") });
+    const list = box.createEl("ul");
+    for (const sentence of open) list.createEl("li", { text: sentence, attr: { dir: "auto" } });
+    const actions = box.createDiv("vam-map-chat-open-actions");
+    if (!answer.again)
+      this.button(actions, t("ui.map_chat_open_again"), this.panel.working(), () => {
+        // Asked in the chat like any other request, so the user sees what is sent and the new finding stands under it.
+        const ask = this.panel.host().settleOpen?.(message, answer.id, true);
+        if (ask) this.panel.host().sendUpgrade?.(ask);
+      });
+    this.button(
+      actions,
+      t("ui.map_chat_open_skip"),
+      false,
+      () => void this.panel.host().settleOpen?.(message, answer.id, false)
+    );
+  }
+  private button(actions: HTMLElement, text: string, busy: boolean, press: () => void): void {
+    const el = actions.createEl("button", { text, attr: { type: "button" } });
+    if (!this.panel.host().settleOpen) return this.panel.makeInert(el);
+    el.disabled = busy;
+    el.addEventListener("click", () => {
+      if (!busy || !this.panel.working()) this.panel.handOffFocus(press);
+    });
+  }
+}

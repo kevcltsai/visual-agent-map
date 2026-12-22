@@ -4166,17 +4166,8 @@ export class VisualAgentMapView extends ItemView {
         void this.chatControl.sendMapChat(origin);
       },
       resumeChain: message => this.chatChainRunner.resumeChatChain(message),
-      settleOpen: (message, id, again) => {
-        const chat = this.chat;
-        if (!chat || this.closed || (again && (chat.isBusy || this.mapChatConversation.applying))) return;
-        const text = this.chatResearch.settleOpen(message, id, again);
-        if (!text) return;
-        this.chatTurn.aiTargets = null;
-        void this.chatControl.sendMapChat({ text, chips: [], selectedIds: [id] });
-      },
-      rerunBatch: message => {
-        void this.chatResearch.rerunChatBatch(message).catch(error => errorNotice(error));
-      },
+      settleOpen: (message, id, again) => this.chatResearch.settleOpen(message, id, again),
+      rerunBatch: message => void this.chatResearch.rerunChatBatch(message).catch(error => errorNotice(error)),
       planReview: () => reviewRun(this.map) !== undefined || replanRun(this.map) !== undefined,
       resolveLink: link => {
         const file = this.app.metadataCache.getFirstLinkpathDest(

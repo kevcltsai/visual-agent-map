@@ -3755,6 +3755,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_pages_sep": "、",
   "ui.book_pages_label": "第 {0} 章",
   "ui.book_pages_old": "这一步不能撤销，旧版在笔记风格文件夹的“备份”里。",
+  "ui.book_pages_failed_0_1": "{0}没有写成，内容没有变。要再试，在那张卡的菜单按“{1}”。",
   "ui.book_rerun_tag": "处理中",
   "ui.book_panel_lead_sep": "，",
   "ui.book_panel_reason_unchecked_0": "有 {0} 项没能核对到来源。",

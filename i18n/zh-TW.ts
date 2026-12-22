@@ -3757,6 +3757,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_pages_sep": "、",
   "ui.book_pages_label": "第 {0} 章",
   "ui.book_pages_old": "這一步不能復原，舊版在筆記風格資料夾的「備份」裡。",
+  "ui.book_pages_failed_0_1": "{0}沒有寫成，內容沒有變。要再試，在那張卡的選單按「{1}」。",
   "ui.book_rerun_tag": "處理中",
   "ui.book_panel_lead_sep": "，",
   "ui.book_panel_reason_unchecked_0": "有 {0} 項沒能核對到來源。",

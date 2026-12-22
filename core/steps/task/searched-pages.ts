@@ -23,7 +23,7 @@ const EXPLAINED = new Set(LOCALES.map(locale => lower(translateNote(locale, "not
 /** A line that may name a source: a list item, an address, a vault link or embed, a [S1] marker or a footnote. */
 const SOURCE = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]|https?:\/\/|\[\[|\]\(|\[S\d+|\[\^/i;
 /** A list line that holds one link and nothing else. */
-const PAGE_LINE = /^[ \t]*[-*+][ \t]+\[(.*)\]\(<?(https?:\/\/[^\s>]+?)>?\)[ \t]*$/;
+const PAGE_LINE = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\[(.*)\]\(<?(https?:\/\/[^\s>]+?)>?\)[ \t]*$/;
 
 /**
  * `detail` without the block {@link listSearchedPages} wrote, and the pages it held. The block says quick research opened no page
@@ -37,8 +37,10 @@ export function takeSearchedPages(detail: string, keepLinks = false): { detail: 
   let inside = false;
   let found = false;
   const kept = lines.filter((line, index) => {
-    if (!code[index] && /^#{1,4}[ \t]/.test(line)) {
-      inside = HEADINGS.has(headingOf(line, 4) ?? "");
+    // The model may copy the block with another heading level, or its name in bold.
+    const heading = code[index] ? null : /^(?:#{1,6}[ \t]+(.+?)|\*\*(.+?)\*\*)[ \t]*$/.exec(line);
+    if (heading) {
+      inside = HEADINGS.has(lower(heading[1] ?? heading[2]));
       found ||= inside;
       return !inside;
     }
@@ -57,16 +59,18 @@ export function takeSearchedPages(detail: string, keepLinks = false): { detail: 
  * used to put beside a sentence led to a page without that statement). The pages are listed here, by the program, in their own block
  * at the end of the sources section, with one line saying what they are. `detail` holds no such block any more
  * ({@link takeSearchedPages}); a page the note links elsewhere is not listed. A note without a sources section gets one, before its
- * update log. `previous` is the earlier Detail.
+ * update log. `previous` is the earlier Detail. `elsewhere`: addresses the note already has outside `detail` ("top", whose reply is
+ * only the new part); they are not listed again.
  */
 export function listSearchedPages(
   detail: string,
   pages: readonly SearchedPage[],
   language: ContentLanguage,
   template: DetailTemplate,
-  previous = ""
+  previous = "",
+  elsewhere: readonly string[] = []
 ): string {
-  const have = new Set(webUrlsIn(detail).map(webUrlKey));
+  const have = new Set([...webUrlsIn(detail), ...elsewhere].map(webUrlKey));
   const items: string[] = [];
   for (const page of pages) {
     const key = webUrlKey(page.url);

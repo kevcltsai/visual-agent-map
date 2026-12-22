@@ -62,7 +62,7 @@ import {
   type ResearchLookupRequest
 } from "./steps/research-lookup/step";
 import { taskResponseShape } from "./steps/task/schemas";
-import { detachLinks } from "./steps/task/detach-links";
+import { detachLinks } from "./detach-links";
 import { listSearchedPages, takeSearchedPages } from "./steps/task/searched-pages";
 import {
   fetchableSearches,
@@ -831,7 +831,7 @@ export class AiTaskService {
           const kept = new Set([...known.map(webUrlKey).filter(key => vouched.has(key)), ...givenUrls.map(webUrlKey)]);
           const template =
             result.decidedTemplate ?? input.detailTemplate ?? standardTemplate(noteLanguageOf(outputLanguage));
-          const listed = new Set(old.pages.map(page => webUrlKey(page.url)));
+          const top = input.updateMode === "top";
           const found = new Set(searchedAll.map(webUrlKey));
           const reply = takeSearchedPages(result.detail);
           const body = detachLinks(
@@ -843,14 +843,11 @@ export class AiTaskService {
           );
           result.detail = listSearchedPages(
             body.text,
-            [
-              ...reply.pages.filter(page => listed.has(webUrlKey(page.url))),
-              ...searchedPages,
-              ...body.links.filter(link => found.has(webUrlKey(link.url)))
-            ],
+            [...(top ? [] : old.pages), ...searchedPages, ...body.links.filter(link => found.has(webUrlKey(link.url)))],
             outputLanguage,
             template,
-            old.detail
+            old.detail,
+            top ? webUrlsIn(input.detail ?? "") : []
           );
         } else if (sourceCheck === "open")
           // The book's "open the pages" check: a link this call did not open (and no input held) is removed, never marked.

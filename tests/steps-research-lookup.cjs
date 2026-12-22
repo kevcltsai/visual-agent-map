@@ -142,10 +142,21 @@ test('淺研究: only the citation goes from a sentence, every other character s
     [`- ${L} 建議每週 3 次。`, '- Site 建議每週 3 次。'],
     [`- Nine weeks (reported, ${L}). Rest a day. ${L} Then run.`, '- Nine weeks (reported). Rest a day. Then run.'],
     ['- 數字 1,000（同上一週，約 3%）與 `[x](https://code.example)`。', '- 數字 1,000（同上一週，約 3%）與 `[x](https://code.example)`。'],
+    [`1. ${L}`, '1. Site'],
+    [`1. ${L} is a tool.`, '1. Site is a tool.'],
+    [`- 第一句。${L} 是筆記工具。`, '- 第一句。Site 是筆記工具。'],
+    [`- 九週。${L}，[B](<${SEARCHED}>) 則稱十週。`, '- 九週。B 則稱十週。'],
+    [`- Approved by Dr. ${L}.`, '- Approved by Dr. Site.'],
+    [`- 推薦三個工具（${L}、[B](<${SEARCHED}>)）。`, '- 推薦三個工具（Site、B）。'],
+    [`- 九週（${L}）。（週六營業時間同上）運費（國內 60 元，海外 300 元見上文）與 \`a（同上）\`、[[筆記（同上）]]。`, '- 九週。（週六營業時間同上）運費（國內 60 元，海外 300 元見上文）與 `a（同上）`、[[筆記（同上）]]。'],
+    [`- 九週[來源](${SEARCHED})、[來源](${SEARCHED})。`, '- 九週。'],
+    [`- Click [here](${SEARCHED}) to download.`, '- Click here to download.'],
+    [`- 九週。來源：${L}；十週。`, '- 九週。十週。'],
+    [`- 見 ${SEARCHED} 的說明。`, `- 見 ${new URL(SEARCHED).host} 的說明。`],
     [`![圖](https://img.example/a.png)\n圖片來源：${L}`, `![圖](https://img.example/a.png)\n圖片來源：${L}`]
   ];
   for (const [before, after] of cases) {
-    const { result } = await writing(looked, `### Core conclusions\n\nStart.\n${before}\n\n### Update log\n\n- First.`, { researchDepth: 'fast' });
+    const { result } = await writing(looked, `### Core conclusions\n\nStart (${L}).\n${before}\n\n### Update log\n\n- First.`, { researchDepth: 'fast' });
     const body = result.detail.split('### Core conclusions\n\nStart.\n')[1].split('### ')[0].trim();
     assert.equal(body, after ?? '', before);
   }
@@ -154,10 +165,36 @@ test('淺研究: only the citation goes from a sentence, every other character s
 test('淺研究: a sources section that lists the same pages or points back to the text is replaced by the one list', async () => {
   const looked = await lookUp([claudeSearch([SEARCHED])], reply({ facts: [fact({ url: SEARCHED, title: 'Lead page', opened: false })] }), { researchDepth: 'fast', searchOnly: true });
   for (const line of [`- [Site](${SEARCHED})`, '- NHS、WHO（連結見上文）。', '見上文各條連結。']) {
-    const { result } = await writing(looked, `### Core conclusions\n\n5.\n\n### Sources\n\n${line}\n\n### Update log\n\n- First.`, { researchDepth: 'fast' });
+    const { result } = await writing(looked, `### Core conclusions\n\n5 ([NHS](${SEARCHED})).\n\n### Sources\n\n${line}\n\n### Update log\n\n- First.`, { researchDepth: 'fast' });
     assert.match(result.detail, /### Sources\n\n#### Pages the search found\n/, line);
     assert.equal(result.detail.split(SEARCHED).length, 2);
   }
+  const { result } = await writing(looked, `### Core conclusions\n\n5.\n\n### Sources\n\n- 見上列各連結，皆為部落格，非官方。\n- 書：《某書》（連結見上文）\n- 我的觀察，與上述各連結不同 ([Site](${SEARCHED}))\n`, { researchDepth: 'fast' });
+  assert.match(result.detail, /- 皆為部落格，非官方。\n- 書：《某書》\n- 我的觀察，與上述各連結不同\n/);
+});
+
+test('淺研究 again: the pages of the earlier list never get lost or listed twice, whatever the writer did with the list', async () => {
+  const looked = await lookUp([claudeSearch([SEARCHED])], reply({ facts: [fact({ url: SEARCHED, title: 'Lead page', opened: false })] }), { researchDepth: 'fast', searchOnly: true });
+  const old = (await writing(looked, 'Text.\n', { researchDepth: 'fast' })).result.detail;
+  const more = { ...looked, searchedPages: [{ url: OPENED, title: 'New' }] };
+  for (const again of ['Text.\n', old.replace('#### Pages', '### Pages'), old.replace('#### Pages the search found', '**Pages the search found**'), old.replace('- [Lead', '1. [Lead'), `Text ([x](${SEARCHED})).\n`]) {
+    const { result } = await writing(more, again, { researchDepth: 'fast', detail: old });
+    assert.equal(result.detail.split('Pages the search found').length, 2, result.detail);
+    assert.equal(result.detail.split('did not open these pages').length, 2, result.detail);
+    assert.equal(result.detail.split(SEARCHED).length, 2, result.detail);
+    assert.ok(result.detail.includes(`- [New](<${OPENED}>)`));
+  }
+  // "top": the reply is only the new part and the note keeps its list, so only a page the note lacks is written.
+  const same = await writing({ ...looked, searchedPages: [{ url: SEARCHED, title: 'Another title' }] }, 'New part.\n', { researchDepth: 'fast', detail: old, updateMode: 'top' });
+  assert.ok(!same.result.detail.includes(SEARCHED), same.result.detail);
+});
+
+test('淺研究: a long line of links does not stall', async () => {
+  const looked = await lookUp([claudeSearch([SEARCHED])], reply({ facts: [fact({ url: SEARCHED, opened: false })] }), { researchDepth: 'fast', searchOnly: true });
+  const many = `[S](${SEARCHED}) `.repeat(300);
+  // Exponential matching here would never end; there is no time limit to assert.
+  const { result } = await writing(looked, `### Core conclusions\n\n${many}x\n\n### Sources\n\n- ${many}x\n- ${many.replace(/ /g, '、')}非官方\n（${' '.repeat(4000)}${many}`, { researchDepth: 'fast' });
+  assert.equal(result.detail.split(SEARCHED).length, 2);
 });
 
 test('a full research takes the 淺研究 line and heading away and keeps the links', async () => {

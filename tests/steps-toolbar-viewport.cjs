@@ -1240,7 +1240,7 @@ test('a folded card keeps its Expand button clear of its own tool row, and press
   const button = { on: {}, classes: [], attrs: {}, addClass(...names) { this.classes.push(...names); }, setAttr(name, value) { this.attrs[name] = value; }, addEventListener(name, run) { this.on[name] = run; } };
   let opened = 0, kept = 0;
   const order = [];
-  view.uiParts.foldButton({ createEl: () => button, closest: selector => (selector === '.vam-node' ? { focus: () => order.push('focus') } : null) }, 4, () => { opened++; order.push('open'); });
+  view.uiParts.foldButton({ createEl: () => button, closest: selector => (selector === '.vam-node' ? { isConnected: true, focus: () => order.push('focus') } : null) }, 4, () => { opened++; order.push('open'); });
   button.on.mousedown({ preventDefault: () => kept++ });
   button.on.click({ stopPropagation() {} });
   assert.deepEqual([opened, kept, button.attrs['aria-expanded']], [1, 1, 'false']);

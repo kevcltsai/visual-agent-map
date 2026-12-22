@@ -112,7 +112,14 @@ export class UiParts {
   foldButton(header: HTMLElement, count: number, action: () => void): HTMLButtonElement {
     const button = this.button(header, t("ui.expand_0", count), () => {
       // Once let go the card does take the focus, so the arrow keys go on from it.
-      header.closest?.<HTMLElement>(".vam-node")?.focus({ preventScroll: true });
+      const card = header.closest?.<HTMLElement>(".vam-node");
+      const stage = card?.parentElement;
+      card?.focus({ preventScroll: true });
+      // Leaving another card's text field draws the cards again on the spot: the focus goes to the new one.
+      if (card && !card.isConnected)
+        stage
+          ?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(card.dataset.nodeId ?? "")}"]`)
+          ?.focus({ preventScroll: true });
       action();
     });
     button.addClass("vam-collapse-button", "is-collapsed");

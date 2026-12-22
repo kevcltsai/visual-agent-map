@@ -310,7 +310,7 @@ export function bookBarState(
     globalDone: data.globalPlanned === true,
     ai,
     ...(mode === "done" && !again && mustItems.length
-      ? { mustItems: mustItems.map(item => mustItemView(item, data, titleOf)) }
+      ? { mustItems: mustItems.map(item => mustItemView(item, titleOf)) }
       : {}),
     model: bookProgressOf(data, progress, stageOf, issueOf, resolved),
     ...(placed && structure

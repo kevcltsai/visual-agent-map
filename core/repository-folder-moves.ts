@@ -11,7 +11,8 @@ import {
   type OrganizeMove,
   type OrganizePlan,
   type TopicMapWrite,
-  type TopicRenameOptions
+  type TopicRenameOptions,
+  type WorkspaceMovePorts
 } from "./repository-workspace-move";
 
 /** Files an OS leaves in a folder; they do not make it non-empty. */
@@ -103,6 +104,13 @@ export class FolderMoves {
     const problem = this.mapFolderProblem(host, key, next);
     if (problem) throw new Error(message(host, problem));
     const old = host.app.vault.getAbstractFileByPath(current);
+    const taken = this.foldedClash(host, next);
+    if (taken && taken === old && old instanceof TFolder && parentPath(next) === parentPath(current)) {
+      const renamed = await this.renameContainer(host, old, next, onProgress);
+      host.settings[key] = next;
+      return renamed;
+    }
+    if (taken) throw new Error(translate(host.settings.language, "error.map_folder_case_clash_0", taken.name));
     let mapping = new Map<string, string>();
     if (old instanceof TFolder) {
       const moves: OrganizeMove[] = [];
@@ -138,6 +146,62 @@ export class FolderMoves {
     }
     host.settings[key] = next;
     return mapping;
+  }
+
+  /**
+   * The folder or file on the way to `path` whose name differs from it only by letter case, or null. A file system that
+   * ignores case (macOS, Windows) has one entry for both names, so `path` cannot be created beside it.
+   */
+  private foldedClash(host: FolderMoveHost, path: string): TAbstractFile | null {
+    let current = "";
+    for (const part of path.split("/")) {
+      current = current ? `${current}/${part}` : part;
+      if (!host.app.vault.getAbstractFileByPath(current)) return host.foldedSibling(current, "");
+    }
+    return null;
+  }
+
+  /**
+   * Gives a map folder the same name in another letter case. The new name cannot stand beside the old one, so the folder
+   * itself is renamed, with everything in it, instead of its topics being moved over one by one. The paths in notes and
+   * maps follow, and any failure restores them and the old name, through the shared move engine.
+   */
+  private async renameContainer(
+    host: FolderMoveHost,
+    folder: TFolder,
+    next: string,
+    onProgress?: MoveProgress
+  ): Promise<Map<string, string>> {
+    const current = folder.path;
+    const moved = (path: string): string => `${next}${path.slice(current.length)}`;
+    const maps = (await host.mapFiles()).map(file => file.path).filter(path => path.startsWith(`${current}/`));
+    if (!maps.length) {
+      await host.relocate(folder, next);
+      return new Map();
+    }
+    // An unreadable map could not follow: refused before anything moves.
+    for (const path of maps) {
+      try {
+        await host.readMap(path);
+      } catch {
+        throw new Error(message(host, "error.map_folder_unreadable"));
+      }
+    }
+    const move: OrganizeMove = {
+      mapPath: maps[0],
+      title: next.split("/").at(-1) ?? next,
+      kind: "mind",
+      fromRoot: current,
+      toRoot: next
+    };
+    await this.runMoves(host, [move], onProgress, {
+      renameTopic: async path => {
+        await host.relocate(folder, next);
+        return moved(path);
+      },
+      undoTopicRename: () => host.relocate(folder, current)
+    });
+    return new Map(maps.map(path => [path, moved(path)]));
   }
 
   /** The legacy folders that are cleaned up once empty: the old Topics folder and the old Inbox folder. */
@@ -248,26 +312,38 @@ export class FolderMoves {
   ): Promise<Map<string, string>> {
     this.pendingContainers = alsoManaged;
     try {
-      return await moveTopicsWithRollback(
-        {
-          app: host.app,
-          isDisposed: () => host.isDisposed(),
-          message: key => message(host, key),
-          folder: path => host.folder(path),
-          renameTopic: (path, title, target, options) => this.renameTopic(host, path, title, target, options),
-          rebuildDerivedData: scope => host.rebuildDerivedData(scope),
-          undoTopicRename: (path, root, write) => this.undoTopicRename(host, path, root, write),
-          markedFiles: key => host.markedFiles(key),
-          rebaseNoteLists: (file, rebase, recordPrior) => host.rebaseNoteLists(file, rebase, recordPrior),
-          readableMaps: () => host.readableMaps(),
-          rebaseMapPaths: (file, rebase, recordPrior) => host.rebaseMapPaths(file, rebase, recordPrior)
-        },
-        moves,
-        onProgress
-      );
+      return await this.runMoves(host, moves, onProgress, {
+        renameTopic: (path, title, target, options) => this.renameTopic(host, path, title, target, options),
+        undoTopicRename: (path, root, write) => this.undoTopicRename(host, path, root, write)
+      });
     } finally {
       this.pendingContainers = [];
     }
+  }
+
+  /** Runs `moves` through the move engine; `steps` says how one folder moves and how that is undone. */
+  private runMoves(
+    host: FolderMoveHost,
+    moves: OrganizeMove[],
+    onProgress: MoveProgress | undefined,
+    steps: Pick<WorkspaceMovePorts, "renameTopic" | "undoTopicRename">
+  ): Promise<Map<string, string>> {
+    return moveTopicsWithRollback(
+      {
+        app: host.app,
+        isDisposed: () => host.isDisposed(),
+        message: key => message(host, key),
+        folder: path => host.folder(path),
+        rebuildDerivedData: scope => host.rebuildDerivedData(scope),
+        markedFiles: key => host.markedFiles(key),
+        rebaseNoteLists: (file, rebase, recordPrior) => host.rebaseNoteLists(file, rebase, recordPrior),
+        readableMaps: () => host.readableMaps(),
+        rebaseMapPaths: (file, rebase, recordPrior) => host.rebaseMapPaths(file, rebase, recordPrior),
+        ...steps
+      },
+      moves,
+      onProgress
+    );
   }
 
   async renameTopic(

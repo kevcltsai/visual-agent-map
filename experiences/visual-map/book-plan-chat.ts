@@ -11,6 +11,7 @@ import {
   type BookSettings
 } from "../../core/book-pipeline/model";
 import { atPlanReview, samePlanReview } from "../../core/book-pipeline/machine";
+import { bookRootOf } from "../../core/book-tree";
 import { bookStructure, type BookStructure, type CardKind } from "../../core/book-pipeline/structure";
 import {
   cardPlanPlaceOf,
@@ -87,10 +88,8 @@ export function replanRun(map: MapDocument | null): BookPipelineData | undefined
 }
 const structureOfMap = (map: MapDocument, order: readonly string[], rootId: string): BookStructure =>
   bookStructure(order, id => map.nodes.find(node => node.id === id)?.parentId, rootId);
-const rootOf = (map: MapDocument): string | undefined => {
-  const roots = map.nodes.filter(node => !node.parentId);
-  return roots.length === 1 ? roots[0].id : undefined;
-};
+/** The book's own root, also when a research tree sits beside the book tree. */
+const rootOf = (map: MapDocument): string | undefined => bookRootOf(map.nodes)?.id;
 
 /**
  * The `bookPlan` a chat turn is sent while the plan waits for the author; undefined when it does not (the chat then runs as always).

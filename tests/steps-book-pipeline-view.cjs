@@ -2864,6 +2864,9 @@ test('completion status: the baseline book (3 cards not passed) reads "not finis
   assert.equal(state.ai.open, 3);
   assert.equal(state.mustItems.length, 3);
   assert.equal(state.mustItems.map(i => i.chapter).join(','), 'Tx,Ty,Tz');
+  // The bar speaks the interface language, whatever language the book is written in.
+  const said = ui.bookBarState({ ...three, language: 'en' }, doneProg({ counts: { pending: 0, planned: 0, written: 0, checked: 0, 'needs-review': 3 } }), stage, undefined, undefined, id => 'T' + id, () => 'write failed: hand_edited').mustItems.map(i => i.text);
+  assert.ok(said.length === 3 && said.every(text => /手改/.test(text)), said.join('|'));
   assert.equal(ui.bookSayText(state.model).main, '還沒完成：3 項需要你看。');
 });
 

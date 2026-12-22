@@ -1245,6 +1245,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "error.map_folder_exists": "資料夾名稱未變更：新資料夾內已有同名項目。",
   "error.map_folder_unreadable": "資料夾名稱未變更：資料夾內有無法讀取的心智圖，會被留在原處。請先修復或移走。",
   "error.map_folder_rename_failed": "資料夾名稱未變更：無法重新命名該資料夾。",
+  "error.map_folder_case_clash_0": "資料夾名稱未變更：已經有「{0}」，只差大小寫。請換一個名稱，或照原樣輸入「{0}」。",
   "error.move_links_note_changed_0": "{0} 內的連結無法更新，因為該筆記已被修改。",
   "error.move_undo_failed_0": "搬移失敗（{0}）；還原搬移也失敗（{1}）。",
   "error.move_not_applied": "資料夾搬移沒有實際生效，操作已停止並還原。",

@@ -117,6 +117,8 @@ export interface TaskContext {
      * (it has no page text): the program adds them to `AiResult.sourceQuotes`, where the proofread checks them against the page.
      */
     quotes?: readonly { url: string; quote: string }[];
+    /** Set by a search-only look-up (淺研究), which opens no page: the pages its facts named. The program lists them at the end of the note. */
+    searchedPages?: readonly { url: string; title: string }[];
   };
   /**
    * A planned card only: the lines of the user's original requirements that hold a link this card's ask copied (other links removed).

@@ -79,18 +79,49 @@ test('3: an address a search only returned is a lead without a link, not an open
   assert.ok(result.detail.includes(MARKER), 'a lead cited with a link is marked unverified');
 });
 
-test('a 淺研究 look-up searches once and opens no page; its note keeps the search links, unmarked', async () => {
-  const looked = await lookUp([claudeSearch([SEARCHED])], reply({ facts: [fact({ url: SEARCHED, opened: false }), fact({ fact: 'Invented', url: CLAIMED })] }), { researchDepth: 'fast', searchOnly: true });
+test('a 淺研究 look-up searches once and opens no page; its note has no link beside a sentence, the pages stand at the end', async () => {
+  const looked = await lookUp([claudeSearch([SEARCHED])], reply({ facts: [fact({ url: SEARCHED, title: 'Lead page', opened: false }), fact({ fact: 'Tax', url: SEARCHED, title: 'Lead page' }), fact({ fact: 'Invented', url: CLAIMED })] }), { researchDepth: 'fast', searchOnly: true });
   const { controls, prompt } = looked.calls[0];
   assert.equal(controls.webSearchOnly, true);
   assert.equal(controls.webFetch, false);
   assert.match(prompt, /do not open pages/);
   assert.match(looked.text, /reported[\s\S]*Rent[\s\S]*/);
-  assert.ok(looked.text.includes(`(<${SEARCHED}>)`), 'the link the search returned');
-  assert.ok(!looked.text.includes(CLAIMED), 'an address only the model wrote is not passed on');
-  const { result } = await writing(looked, `Reportedly 5 ([lead](${SEARCHED})). Also [made up](${CLAIMED}).`, { researchDepth: 'fast' });
-  assert.ok(!result.detail.includes(`(${SEARCHED})${MARKER}`) && !result.detail.includes(`(${SEARCHED}) ${MARKER}`), result.detail);
-  assert.ok(result.detail.includes(MARKER), 'a link no event shows is still marked');
+  assert.ok(!/https?:|Lead page/.test(looked.text), 'the writer sees neither the address nor the site');
+  assert.equal(JSON.stringify(looked.searchedPages), JSON.stringify([{ url: SEARCHED, title: 'Lead page' }]), 'each page once, none the search did not return');
+  const detail = `### Core conclusions\n\nReportedly 5 ([lead](${SEARCHED})). Also [made up](${CLAIMED}).\n\n### Sources\n\nNo new information in this task.\n\n### Update log\n\n- First.`;
+  const { result, calls } = await writing(looked, detail, { researchDepth: 'fast' });
+  assert.ok(!/Every fact you use carries its source link/.test(calls[0].prompt) && /no link or footnote beside them/.test(calls[0].prompt));
+  const [body, sources] = result.detail.split('### Sources');
+  assert.ok(!/https?:/.test(body), body);
+  assert.ok(!result.detail.includes(CLAIMED));
+  assert.ok(sources.includes(`- [Lead page](<${SEARCHED}>)`) && !sources.includes('No new information'), sources);
+  assert.ok(/did not open these pages[\s\S]*Full research[\s\S]*### Update log/.test(sources), 'one line says what they are, above the log');
+});
+
+test('a 淺研究 rewrite keeps the links the note, the task or the user already had, and lists a page once', async () => {
+  const looked = await lookUp([claudeSearch([SEARCHED])], reply({ facts: [fact({ url: SEARCHED, title: 'Lead page', opened: false })] }), { researchDepth: 'fast', searchOnly: true });
+  const old = 'https://old.example/a', given = 'https://given.example/b';
+  const first = await writing(looked, 'Text.\n', { researchDepth: 'fast' });
+  assert.match(first.result.detail, /### Sources\n\n#### Pages the search found/, 'a note without a sources section gets one');
+  const { result } = await writing(looked, `Old [a](${old}), given [b](${given}).\n\n${first.result.detail}`, { researchDepth: 'fast', detail: `Old [a](${old}).\n\n${first.result.detail}`, task: `Read ${given}` });
+  assert.ok(result.detail.includes(`[a](${old})`) && result.detail.includes(`[b](${given})`));
+  assert.equal(result.detail.split(SEARCHED).length, 2, result.detail);
+  const more = { ...looked, searchedPages: [{ url: OPENED, title: '' }] };
+  const again = await writing(more, first.result.detail, { researchDepth: 'fast', detail: first.result.detail });
+  assert.equal(again.result.detail.split('#### Pages the search found').length, 2, 'a later run adds to the same block');
+  assert.ok(again.result.detail.includes(`- [data.example](<${OPENED}>)`));
+  assert.ok(again.result.detail.includes(`- [Lead page](<${SEARCHED}>)`));
+  const cited = await writing(more, `Now 5 [x](${SEARCHED}).\n\n${first.result.detail}`, { researchDepth: 'fast', detail: first.result.detail });
+  assert.ok(cited.result.detail.startsWith('Now 5 x.'), 'an earlier list is no source for a sentence');
+});
+
+test('a full research takes the 淺研究 line and heading away and keeps the links', async () => {
+  const quick = await lookUp([claudeSearch([SEARCHED])], reply({ facts: [fact({ url: SEARCHED, title: 'Lead page', opened: false })] }), { researchDepth: 'fast', searchOnly: true });
+  const old = (await writing(quick, 'Text.\n', { researchDepth: 'fast' })).result.detail;
+  const full = await lookUp([claudeOpen(OPENED)]);
+  const { result } = await writing(full, `Rent [r](${OPENED}).\n\n${old}`, { detail: old });
+  assert.ok(!/Pages the search found|did not open these pages/.test(result.detail), result.detail);
+  assert.ok(result.detail.includes(`- [Lead page](<${SEARCHED}>)`) && result.detail.includes(`[r](${OPENED})`));
 });
 
 test('4: a video that was opened is kept, one that was not is removed, and a raw-file request still fetches the file', async () => {

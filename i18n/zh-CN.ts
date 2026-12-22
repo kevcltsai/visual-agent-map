@@ -3901,10 +3901,10 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.trust_level_3_short": "网页已打开核对",
   "ui.trust_level_2_text": "做过快速研究：AI 上网搜过，但只看了搜索结果的摘要，没有打开网页。",
   "ui.trust_level_2_short": "只看搜索摘要",
-  "ui.trust_level_1_text":
-    "没有上网核对过（AI 知识或自己写的）。不一定是错的，只是还没查证。研究过的卡片，你改了内容就回到 1：卡片上的字已经不是当时核对的那一段。",
+  "ui.trust_level_1_text": "没有上网核对过（AI 知识或自己写的）。不一定错，只是还没核对。",
   "ui.trust_level_1_short": "没有上网核对过",
   "ui.trust_raise": "想提高：快速研究 → 2，完整研究 → 3。完整研究后如果还有数字没对上，就停在 2。",
+  "ui.trust_raise_edit": "研究过的卡片，你改了内容就回到 1，因为卡片上的字已经不是当时核对的那一段。",
   "ui.trust_note": "卡片颜色是你自己分类用的，和可信度无关。",
   "ui.trust_info_button": "可信度：1、2、3 是什么意思",
   "ui.trust_hover_0_1": "可信度 {0}：{1}"

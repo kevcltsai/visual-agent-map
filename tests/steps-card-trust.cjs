@@ -100,3 +100,20 @@ test('all matched: a finished proofread, every page read and held, nothing left 
   assert.equal(allMatched(outcome({ claimsChecked: 0 })), false, 'no tagged claim was held against a page');
   assert.equal(allMatched(outcome({ claimsChecked: undefined })), false, 'the claim check did not run');
 });
+
+test('legend and number style: level 1 line stands alone, one word for checking, the digit is readable and the same on every level', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const root = path.join(__dirname, '..');
+  const zh = fs.readFileSync(path.join(root, 'i18n/zh-TW.ts'), 'utf8');
+  const legend = zh.split('\n').filter((l, i, a) => /ui\.trust_/.test(l) || /ui\.trust_level_1_text/.test(a[i - 1] || ''));
+  const text = legend.join('\n');
+  assert.ok(!text.includes('查證'), 'the legend says 核對, never 查證');
+  assert.ok(text.includes('不一定錯，只是還沒核對。"'), 'level 1 ends at 還沒核對');
+  assert.ok(!/ui\.trust_level_1_text":\s*"[^"]*改了內容/.test(zh), 'the edit rule is its own line, not part of level 1');
+  assert.ok(/ui\.trust_raise_edit": "研究過的卡片，你改了內容就回到 1/.test(zh));
+  const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
+  const rule = css.split('\n').find((l) => l.startsWith('.vam-node > .vam-trust {'));
+  assert.ok(/font-size: 12px/.test(rule) && /font-weight: 500/.test(rule) && /color: var\(--text-muted\)/.test(rule));
+  assert.ok(!/opacity|background|border/.test(rule), 'no fade, fill or frame on the digit');
+});

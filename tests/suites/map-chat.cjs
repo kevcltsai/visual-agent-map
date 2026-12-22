@@ -4379,6 +4379,31 @@ integrationTest('growing map: the listed first level stands there before any car
   await until(() => h.view.map.nodes.length === 2 && !h.view.mapChatConversation.applying); assert.equal(g.cards().length, 0);
 });
 
+integrationTest('growing map: leaving the map drops the cards of the turn; they are neither drawn nor kept on the next map', async () => {
+  const g = await growingMap(); const { h } = g;
+  g.show(FIRST_CARDS, null); assert.equal(g.cards().length, 4);
+  h.view.chatControl.abortMapChat(); assert.equal(h.view.mapChatConversation.growing, null); assert.equal(g.cards().length, 0);
+  g.show(FIRST_CARDS, null); assert.equal(h.view.mapChatConversation.growing, null, 'late text of the turn given up draws nothing');
+  g.gate.resolve({ reply: '', actions: [], rejected: [] }); await g.sent; h.view.mapChatConversation.stopMapChat(); await tick(); assert.equal(h.view.map.nodes.length, 0);
+});
+
+integrationTest('growing map: Stop keeps nothing while the cards are for another new map, and keeps only the cards when more was asked', async () => {
+  for (const [extra, kept] of [[{ kind: 'create_map', title: 'Other' }, 0], [{ kind: 'auto_layout' }, 4]]) {
+    const g = await growingMap(); const { h } = g;
+    g.show(FIRST_CARDS, null, [extra]); h.view.mapChatConversation.stopMapChat();
+    await until(() => !h.view.mapChatConversation.applying); await tick();
+    assert.equal(h.view.map.nodes.length, kept, extra.kind);
+  }
+});
+
+integrationTest('growing map: a message sent while the stopped cards are being saved goes out when they are', async () => {
+  const g = await growingMap(); const { h } = g; let asked = 0;
+  g.show(FIRST_CARDS, null); h.view.mapChatConversation.stopMapChat(); assert.equal(h.view.mapChatConversation.applying, true);
+  h.control.reply = async () => { asked++; return { reply: 'Yes.', actions: [], rejected: [] }; };
+  h.type('And tea?'); await h.view.chatControl.sendMapChat(); assert.equal(asked, 0);
+  await until(() => asked === 1); await until(() => !h.view.chat.isBusy); assert.equal(h.view.map.nodes.length, 4); assert.match(visibleText(h.view.chat.el), /And tea\?/);
+});
+
 integrationTest('growing map: Stop before a card is finished, or with text of other maps in the request and a rename, keeps nothing', async () => {
   const early = await growingMap(); early.show([], { parentId: '', title: 'Cof' }); early.h.view.mapChatConversation.stopMapChat(); await tick();
   assert.equal(early.h.view.map.nodes.length, 0); assert.equal(early.cards().length, 0);

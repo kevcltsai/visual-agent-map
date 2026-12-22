@@ -135,6 +135,11 @@ test('growing cards: the titles listed before the cards come one by one, whole, 
   assert.deepEqual(plain(new GrowingCardReader().read(REPLY).titles), []);
 });
 
+test('growing cards: cards for another new map are not shown on this one', () => {
+  const seen = plain(new GrowingCardReader().read(REPLY.replace('"actions":[', '"actions":[{"kind":"create_map","title":"T"},')));
+  assert.deepEqual([seen.cards, seen.titles, seen.writing, seen.actions[0].kind], [[], [], null, 'create_map']);
+});
+
 test('growing cards: a reply that starts over forgets the cards of the first one', () => {
   const reader = new GrowingCardReader();
   assert.equal(reader.read(REPLY).cards.length, 2);

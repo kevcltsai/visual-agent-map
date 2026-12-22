@@ -272,11 +272,17 @@ export class MapChatConversation {
     cards: GrowingCards;
     request: MapChatRequest;
     anchor: { path: string; id: string | undefined };
+    /** The whole reply is being written to the map: a Stop now keeps what that write has made. */
+    applying?: boolean;
   } | null = null;
   /** Told each time {@link growing} changes; the empty canvas draws it. */
   onGrowing: (() => void) | null = null;
   get growing(): GrowingCards | null {
     return this.grown?.cards ?? null;
+  }
+  /** The turn is given up without a Stop (another map, a closed view): its cards are neither drawn nor kept. */
+  dropGrown(): void {
+    this.setGrown(null);
   }
   private setGrown(grown: MapChatConversation["grown"]): void {
     if (!grown && !this.grown) return;
@@ -1152,6 +1158,7 @@ export class MapChatConversation {
             }
             // A pure answer has nothing to apply: the reader is not told "applying" for it.
             if (result.actions.length) chat.setStage("applying");
+            if (this.grown) this.grown.applying = true;
             const work = newChatWork();
             run.work = work;
             const lines = await this.ports.applyActions(
@@ -1331,13 +1338,18 @@ export class MapChatConversation {
    */
   private keepable(run: ChatChainRun | null): MapChatResult | null {
     const grown = this.grown;
-    if (!grown?.cards.cards.length || !run || this.ports.map()?.nodes.length) return null;
-    const { cards, request } = grown;
+    const map = this.ports.map();
+    if (!grown?.cards.cards.length || grown.applying || !run || !map || map.nodes.length) return null;
+    const { cards, request, anchor } = grown;
+    if (this.ports.path() !== anchor.path || map.id !== anchor.id) return null;
     try {
       const reply = JSON.stringify({ reply: "-", actions: cards.actions, remaining: "", changeRequested: true });
       const result = mapChatStep.parse(reply, request);
       const options = { ...this.ports.planOptions(run, request), changeRequested: true };
-      return addedCards(result) && !planFor(result.actions, request.context, options) ? result : null;
+      // Judged with everything the AI had finished; only what makes the map is then kept.
+      if (planFor(result.actions, request.context, options)) return null;
+      result.actions = result.actions.filter(action => action.kind === "add_child" || action.kind === "rename_map");
+      return addedCards(result) ? result : null;
     } catch {
       return null;
     }
@@ -1346,9 +1358,9 @@ export class MapChatConversation {
   private async keepGrown(kept: MapChatResult): Promise<void> {
     const { request, anchor } = this.grown!;
     const token = ++this.planToken;
+    const alive = (): boolean => token === this.planToken && !this.ports.closed();
     this.applying = true;
     try {
-      const alive = (): boolean => token === this.planToken && !this.ports.closed();
       await this.ports.applyActions(kept, request.context, alive, anchor, {
         context: request.context,
         work: newChatWork(),
@@ -1360,6 +1372,8 @@ export class MapChatConversation {
     } finally {
       this.applying = false;
       this.setGrown(null);
+      // What the user sent while the cards were being saved.
+      this.flushSteers(alive());
     }
   }
 }

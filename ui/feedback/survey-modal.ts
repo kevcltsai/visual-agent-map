@@ -9,6 +9,7 @@ import {
   surveyLength,
   surveyOptions,
   surveyQuestions,
+  toggled,
   withAnswer,
   type SurveyAnswer,
   type SurveyAnswers,
@@ -164,7 +165,7 @@ export class FeedbackSurveyModal extends FeedbackWindow {
     };
     const press = (code: string): void => {
       const { picked, text } = now();
-      const next = !many ? [code] : picked.includes(code) ? picked.filter(other => other !== code) : [...picked, code];
+      const next = many ? toggled(picked, code) : [code];
       this.answers = withAnswer(this.answers, id, { picked: next, text });
       const stay = !!many || !!text?.trim() || invitesWords(id, code);
       paint();

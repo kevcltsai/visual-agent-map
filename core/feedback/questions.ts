@@ -162,7 +162,8 @@ export const SURVEY_QUESTIONS: readonly SurveyQuestion[] = [
     options: [
       ["order", "ui.feedback_fix_order"],
       ["wrong", "ui.feedback_fix_wrong"],
-      ["depth", "ui.feedback_fix_depth"],
+      ["shallow", "ui.feedback_fix_shallow"],
+      ["deep", "ui.feedback_fix_deep"],
       ["voice", "ui.feedback_fix_voice"],
       ["picture", "ui.feedback_fix_picture"],
       ["none", "ui.feedback_fix_none"]
@@ -309,6 +310,14 @@ export function surveyLength(answers: SurveyAnswers): number {
 /** A page that names a problem waits after the press, so the user can add a word about it. */
 export const invitesWords = (id: SurveyQuestionId, code: string): boolean =>
   id === "change" ? code === "yes" : ["hard", "obey", "trouble"].includes(id) && code !== "none";
+
+/** Pressing a choice where several can stay on; "nothing" never stands beside another choice. */
+export const toggled = (picked: readonly string[], code: string): string[] =>
+  picked.includes(code)
+    ? picked.filter(other => other !== code)
+    : code === "none"
+      ? [code]
+      : [...picked.filter(other => other !== "none"), code];
 
 /** `answers` with this page's answer; nothing pressed and nothing typed = not answered. Answers it makes pointless are dropped. */
 export function withAnswer(answers: SurveyAnswers, id: SurveyQuestionId, answer: SurveyAnswer): SurveyAnswers {

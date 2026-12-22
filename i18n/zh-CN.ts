@@ -3973,7 +3973,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.feedback_q_obey": "AI 怎么没照你的意思？",
   "ui.feedback_q_out": "拿去用时，是哪里不顺？",
   "ui.feedback_q_wish": "有没有其他想让我们知道的事？",
-  "ui.feedback_q_map": "那张思维导图，看到哪里了？",
+  "ui.feedback_q_map": "那张思维导图，你做到哪一步了？",
   "ui.feedback_q_next": "接下来看哪张卡片，你怎么决定？",
   "ui.feedback_q_fix": "那本书，你想改哪里？",
   "ui.feedback_q_why": "你没有选“做一本图文书”，是因为？",
@@ -4095,7 +4095,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.feedback_map_own": "整理成自己的样子",
   "ui.feedback_fix_order": "章节的安排",
   "ui.feedback_fix_wrong": "内容有错",
-  "ui.feedback_fix_depth": "太浅或太深",
+  "ui.feedback_fix_shallow": "太浅",
+  "ui.feedback_fix_deep": "太深",
   "ui.feedback_fix_voice": "读起来像 AI 写的",
   "ui.feedback_fix_picture": "图片",
   "ui.feedback_fix_none": "没有想改的"

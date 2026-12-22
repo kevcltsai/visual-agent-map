@@ -3975,7 +3975,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.feedback_q_obey": "AI 怎麼沒照你的意思？",
   "ui.feedback_q_out": "拿去用時，是哪裡不順？",
   "ui.feedback_q_wish": "有沒有其他想讓我們知道的事？",
-  "ui.feedback_q_map": "那張心智圖，看到哪裡了？",
+  "ui.feedback_q_map": "那張心智圖，你做到哪一步了？",
   "ui.feedback_q_next": "接下來看哪張卡片，你怎麼決定？",
   "ui.feedback_q_fix": "那本書，你想改哪裡？",
   "ui.feedback_q_why": "你沒有選「做一本圖文書」，是因為？",
@@ -4097,7 +4097,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.feedback_map_own": "整理成自己的樣子",
   "ui.feedback_fix_order": "章節的安排",
   "ui.feedback_fix_wrong": "內容有錯",
-  "ui.feedback_fix_depth": "太淺或太深",
+  "ui.feedback_fix_shallow": "太淺",
+  "ui.feedback_fix_deep": "太深",
   "ui.feedback_fix_voice": "讀起來像 AI 寫的",
   "ui.feedback_fix_picture": "圖片",
   "ui.feedback_fix_none": "沒有想改的"

@@ -4272,7 +4272,7 @@ export const en = {
   "ui.feedback_q_obey": "How did AI miss what you meant?",
   "ui.feedback_q_out": "What was wrong when you used it elsewhere?",
   "ui.feedback_q_wish": "Is there anything else you'd like us to know?",
-  "ui.feedback_q_map": "How far did you get with that mind map?",
+  "ui.feedback_q_map": "How far did you take that mind map?",
   "ui.feedback_q_next": "How did you decide which card to read next?",
   "ui.feedback_q_fix": "What would you change in that book?",
   "ui.feedback_survey_tag": "[VAM survey]",
@@ -4395,7 +4395,8 @@ export const en = {
   "ui.feedback_map_own": "I sorted it my own way",
   "ui.feedback_fix_order": "The order of the chapters",
   "ui.feedback_fix_wrong": "Something is wrong in it",
-  "ui.feedback_fix_depth": "Too shallow or too deep",
+  "ui.feedback_fix_shallow": "Too shallow",
+  "ui.feedback_fix_deep": "Too deep",
   "ui.feedback_fix_voice": "It reads like AI wrote it",
   "ui.feedback_fix_picture": "The pictures",
   "ui.feedback_fix_none": "Nothing"

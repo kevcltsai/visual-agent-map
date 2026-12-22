@@ -236,7 +236,7 @@ test('an invitation that cannot be remembered is not shown', async () => {
 
 const SECRET = 'My-secret-plan';
 /** Someone who used everything, made a book last and found its content the hardest part: the longest way. */
-const PRESSES = [['use', 'map', 'research', 'chat', 'image', 'book', 'share'], ['last', 'book'], ['want', 'learn'], ['end', 'got'], ['book', 'part'], ['fix', 'depth', 'voice'], ['hard', 'deep'], ['deep', 'long', 'miss'], ['change', 'no']];
+const PRESSES = [['use', 'map', 'research', 'chat', 'image', 'book', 'share'], ['last', 'book'], ['want', 'learn'], ['end', 'got'], ['book', 'part'], ['fix', 'shallow', 'voice'], ['hard', 'deep'], ['deep', 'long', 'miss'], ['change', 'no']];
 test('the whole survey in each language: the mail holds the answers and the own words, and no map name', async () => {
   for (const language of LANGUAGES) {
     const h = harness({ language, maps: [map(SECRET, 1), map(`${SECRET}-2`, 9), map(`${SECRET}-3`, 30)] });
@@ -339,6 +339,13 @@ test('nobody is asked about what they did not do, and a changed answer takes its
     setUiLanguage(language);
     for (const { text, options, hint } of SURVEY_QUESTIONS) for (const key of [text, ...(hint ? [hint] : []), ...(options ?? []).map(option => option[1])]) assert.notEqual(t(key), key);
   }
+});
+
+test('"nothing" never stands beside another choice', () => {
+  const { toggled } = bundle;
+  assert.deepEqual([...toggled(['shallow', 'voice'], 'none')], ['none']);
+  assert.deepEqual([...toggled(['none'], 'shallow')], ['shallow']);
+  assert.deepEqual([...toggled(['shallow', 'voice'], 'shallow')], ['voice']);
 });
 
 test('the report: one field and Send; the ZIP goes along, and a failure that was on screen is put into the record', async () => {

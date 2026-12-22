@@ -129,13 +129,15 @@ export class ChatBatchView {
       text: t(answer.again ? "ui.map_chat_open_again_title" : "ui.trust_gap_sentences")
     });
     const list = box.createEl("ul");
-    for (const sentence of open.slice(0, CHAT_OPEN_LIMIT))
-      list.createEl("li", { text: sentence, attr: { dir: "auto" } });
-    if (open.length > CHAT_OPEN_LIMIT)
-      box.createDiv({
-        cls: "vam-map-chat-answer-note",
-        text: t("ui.map_chat_open_more_0", open.length - CHAT_OPEN_LIMIT)
-      });
+    const add = (to: HTMLElement, sentences: readonly string[]): void => {
+      for (const sentence of sentences) to.createEl("li", { text: sentence, attr: { dir: "auto" } });
+    };
+    add(list, open.slice(0, CHAT_OPEN_LIMIT));
+    if (open.length > CHAT_OPEN_LIMIT) {
+      const more = box.createEl("details");
+      more.createEl("summary", { text: t("ui.map_chat_open_more_0", open.length - CHAT_OPEN_LIMIT) });
+      add(more.createEl("ul"), open.slice(CHAT_OPEN_LIMIT));
+    }
     if (answer.looking) {
       box.createDiv({ cls: "vam-map-chat-answer-note", text: t("ui.map_chat_open_looking") });
       return;

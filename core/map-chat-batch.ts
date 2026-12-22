@@ -120,21 +120,28 @@ export function answeringCards(ids: readonly string[], parentOf: (id: string) =>
 /**
  * The sentences without a source that the finding rests on: they share a number with it, or one holds the other. The others stay in
  * the reason window of the card; the chat only asks about what it just told. A sentence of the finding itself whose numbers all
- * stand elsewhere in the note (`detail`, without its log) is backed there, so the finding is not called a guess for it.
+ * stand elsewhere in the note (`detail`, without its log) is backed there, so the finding is not called a guess for it; nor is it
+ * for a number that another listed sentence (`left` included: those named for another reason) already names.
  */
-export function openInFinding(finding: string, open: readonly string[], detail: string): string[] {
+export function openInFinding(
+  finding: string,
+  open: readonly string[],
+  detail: string,
+  left: readonly string[] = []
+): string[] {
   const flat = (text: string): string => text.normalize("NFKC").replace(/\s+/g, "");
   const whole = flat(finding);
   const told = new Set(numberTokens(finding).map(normalNumber));
   const backed = new Set(
     numberTokens(open.reduce((text, sentence) => text.replaceAll(sentence, " "), detail)).map(normalNumber)
   );
+  const ofFinding = (sentence: string): boolean => whole.includes(flat(sentence)) || flat(sentence).includes(whole);
+  for (const sentence of [...open, ...left])
+    if (!ofFinding(sentence)) for (const number of numberTokens(sentence)) backed.add(normalNumber(number));
   return open.filter(sentence => {
-    const part = flat(sentence);
-    if (!part) return false;
+    if (!flat(sentence)) return false;
     const numbers = numberTokens(sentence).map(normalNumber);
-    if (whole.includes(part) || part.includes(whole))
-      return !numbers.length || numbers.some(number => !backed.has(number));
+    if (ofFinding(sentence)) return !numbers.length || numbers.some(number => !backed.has(number));
     return numbers.some(number => told.has(number));
   });
 }

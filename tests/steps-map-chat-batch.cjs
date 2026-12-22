@@ -525,6 +525,9 @@ test('answer: the finding itself is not called a guess when the note gives its n
   assert.deepEqual(await told('### Costs\nThe city lists 700 for a taxi [src](https://a.test).'), []);
   assert.deepEqual(await told('### Costs\nAbout 700 by taxi.'), open, 'only the doubted sentence says it');
   assert.deepEqual(await told('### Costs\nNothing.\n\n### Update log\n- It was 700.'), open, 'the log is no source');
+  // One doubted number does not make the whole answer a guess when a sentence of its own already names it.
+  open.splice(0, 9, 'A taxi costs 1.5.', '1.2 by bus (1.5 by taxi).');
+  assert.deepEqual(await told('A bus is 1.2 [src](https://a.test). A taxi costs 1.5.', open[1]), [open[0]]);
 });
 test('answer: a number whose sentence was taken out of the note, but that the finding still gives, is named', async () => {
   const { message, start } = await answered({ notes: { n1: { summary: '1.2 by bus, 1.5 by taxi.', detail: '### Costs\nA bus is 1.2.' } } });
@@ -563,7 +566,9 @@ test('answer: the panel shows one finding as plain text, names the cards when th
   const long = makePanel();
   long.panel.refreshBatch(long.panel.attachBatch({ ...batchOf(1, 1), answers: [finding(1, { open: ['S1.', 'S2.', 'S3.', 'S4.', 'S5.'] })] }));
   const listed = dom.texts(answersBox(long.panel)).join('|');
-  assert.ok(listed.includes('S3.') && !listed.includes('S4.') && listed.includes(t('ui.map_chat_open_more_0', 2)));
+  assert.ok(listed.includes(t('ui.map_chat_open_more_0', 2)));
+  const folded = dom.find(long.panel.logEl, el => el.tag === 'details' && dom.texts(el).join('|').includes('S4.'));
+  assert.ok(folded && !dom.texts(folded).join('|').includes('S3.'), 'the rest opens in place');
   // While the sentences are looked up again there is nothing to press.
   const looking = makePanel();
   looking.panel.refreshBatch(looking.panel.attachBatch({ ...batchOf(1, 1), answers: [finding(1, { open: ['No source here.'], looking: true })] }));

@@ -380,12 +380,11 @@ export class ChatResearchRun {
       const proof = proofs.get(id);
       const detail = withoutLogSections(note.detail ?? "");
       const before = looked?.open ?? [];
-      const unsourced = [
-        ...new Set([
-          ...openInFinding(text, proof?.open ?? [], detail),
-          ...leftInFinding(text, [...(proof?.gone ?? []), ...before], detail)
-        ])
-      ].slice(0, CHAT_OPEN_KEPT);
+      const left = leftInFinding(text, [...(proof?.gone ?? []), ...before], detail);
+      const unsourced = [...new Set([...openInFinding(text, proof?.open ?? [], detail, left), ...left])].slice(
+        0,
+        CHAT_OPEN_KEPT
+      );
       // Full research looks once more at another source by itself: what is open after that is not offered to be looked up again.
       const again = this.lookedUpAgain.has(id) || proof?.lookedTwice === true;
       tell({

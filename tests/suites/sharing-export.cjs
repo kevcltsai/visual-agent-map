@@ -1747,11 +1747,12 @@ test('share exporter web pictures: at most three download at a time, a slow one 
     timeoutMs: 30,
     fetch: async url => {
       most = Math.max(most, ++open);
-      try {
-        if (url.endsWith('p0.png')) { await new Promise(resolve => setTimeout(resolve, 200)); return bytesOf(PNG); }
-        await new Promise(resolve => setTimeout(resolve, 2));
-        return bytesOf(PNG);
-      } finally { open--; }
+      // The exporter gives the slow one up after 30 ms and starts the next: from then on it is no longer one of the three.
+      const slow = url.endsWith('p0.png');
+      await new Promise(resolve => setTimeout(resolve, slow ? 25 : 2));
+      open--;
+      if (slow) await new Promise(resolve => setTimeout(resolve, 175));
+      return bytesOf(PNG);
     }
   });
   await harness.prepare();

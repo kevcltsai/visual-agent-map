@@ -47,7 +47,7 @@ VAM 把一個問題攤成一張地圖，列出你需要了解的卡片，讓你�
 ## 開始使用
 
 1. 到 **Obsidian 桌面版 → 設定 → 第三方外掛 → 瀏覽** 搜尋 **Visual Agent Map**，安裝並啟用。需要桌面版 Obsidian **1.13.7+**。
-2. 使用 AI 功能前，安裝並登入 [Codex CLI](https://developers.openai.com/codex/cli/) 或 [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview)，再到 VAM 設定檢查 CLI。
+2. 使用 AI 功能前，安裝並登入 [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) 或 [Claude Code](https://code.claude.com/docs/en/setup)，再到 VAM 設定檢查 CLI。
 
 介面提供英文、繁體中文與簡體中文；AI 回答會跟著你書寫的語言。詳細設定、問題排除與已知限制，請見 [INSTALL.md](INSTALL.md)。
 

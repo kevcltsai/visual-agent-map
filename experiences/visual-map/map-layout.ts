@@ -3,6 +3,7 @@ import {
   isAnnotatedImage,
   type AnnotatedImageItem,
   type SummaryItem,
+  type CanvasItem,
   type TextItem
 } from "./canvas-items";
 import { MapCanvas } from "./map-canvas";
@@ -34,6 +35,7 @@ import { placeNewMember, ringMembers, type Rect as RingRect } from "./image-ring
 import { imageRootBar, imageRootIndex } from "./image-root";
 import { branchDirectionResolver } from "./tree-edge-rules";
 import { ringTreeIds } from "../../map-layout-text";
+import { carryFoldedBranches } from "./folded-branch";
 import { TEXT_AUTO_WIDTH_MAX } from "./canvas-items";
 import { TEXT_WIDTH_MIN } from "./canvas-items";
 import { type PushHints } from "../../map-layout";
@@ -330,15 +332,27 @@ export class MapLayout {
   pushFrom(map: MapDocument, moving: ReadonlySet<string>, room = 0): void {
     const items = map.canvasItems ?? [];
     const hints = pushHintsFor(map, this.mapCanvas.cardEls, this.mapCanvas.summaryEls);
-    map.nodes = pushAffected(map.nodes, moving, {
-      fixed: new Set([...(hints.fixed ?? []), ...ringTreeIds(map.nodes, items)]),
+    const fixed = ringTreeIds(map.nodes, items);
+    const { nodes } = pushAffected(map.nodes, moving, {
+      fixed: new Set([...(hints.fixed ?? []), ...fixed]),
       boxOf: hints.boxOf,
       heightOf: this.cardHeightOf,
       decorations: hints.decorations ?? [],
       layout: { direction: layoutOf(map).direction, gap: resolveLayout(layoutOf(map)).gap },
       settleMoving: true,
       room
-    }).nodes;
+    });
+    this.take(map, { nodes, items }, fixed);
+  }
+  /** Takes the cards and items a layout or a push gave; the hidden branch of a folded card that moved goes with it. */
+  private take(
+    map: MapDocument,
+    out: { nodes: MapNode[]; items: CanvasItem[] },
+    fixed: ReadonlySet<string> = ringTreeIds(map.nodes, map.canvasItems ?? [])
+  ): void {
+    const placed = carryFoldedBranches(map.nodes, out.nodes, out.items, fixed) ?? out;
+    map.nodes = placed.nodes;
+    if (map.canvasItems) map.canvasItems = placed.items;
   }
   /** True when new, unfolded or grown cards are placed locally (right, left, balanced, down, up); radial, timeline and fishbone maps lay the whole map out (decision #18). */
   placesLocally(map: MapDocument): boolean {
@@ -356,8 +370,7 @@ export class MapLayout {
       layoutOf(map),
       { ...options, treeAreas: this.zonesAllowed(), widthOf: this.textWidthOf }
     );
-    map.nodes = out.nodes;
-    if (map.canvasItems) map.canvasItems = out.items;
+    this.take(map, out);
   }
   /** Arranges the new cards under `parentId`; text nodes under them come along, the rest stay put as obstacles. `sizes` gives the text sizes the layout is to assume. */
   arrangeBranch(
@@ -384,8 +397,7 @@ export class MapLayout {
       sizes.widthOf,
       pushHintsFor(map, this.mapCanvas.cardEls, this.mapCanvas.summaryEls)
     );
-    map.nodes = out.nodes;
-    if (map.canvasItems) map.canvasItems = out.items;
+    this.take(map, out);
     const after = from && selectedId ? map.nodes.find(node => node.id === selectedId) : undefined;
     // Only for added cards: a moved, sorted or re-parented card (already drawn) is no reason to pan.
     const addedOnly = [...newIds].every(

@@ -51,6 +51,11 @@
 .vam-new-map-icon svg { width: 14px; height: 14px; }
 .vam-research-progress { display: inline-flex; align-items: center; gap: 8px; color: var(--text-muted); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .vam-research-progress-track { width: 88px; height: 4px; overflow: hidden; border-radius: 2px; background: var(--background-modifier-border); }
+/* In the map header it asks for little and grows into the room there is (like the title): the bar gives way first, then the words shorten, so the buttons never wrap to a second row. */
+.vam-view .vam-toolbar > .vam-research-progress { flex: 100 1 180px; min-width: 0; max-width: fit-content; }
+.vam-view .vam-toolbar .vam-research-progress > * { flex: 0 0 auto; }
+.vam-view .vam-toolbar .vam-research-progress > .vam-research-progress-track { flex: 0 1000 88px; min-width: 0; }
+.vam-view .vam-toolbar .vam-research-progress > .vam-research-progress-open { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .vam-research-progress-fill { height: 100%; border-radius: inherit; background: var(--interactive-accent); }
 .vam-toolbar-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 2px; max-width: 100%; margin-left: auto; }
 .vam-toolbar-actions .vam-share-button { margin-left: 4px; white-space: nowrap; }
@@ -2196,7 +2201,8 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-open-question-line { margin: 6px 0 0; display: flex; align-items: baseline; gap: 2px; font-size: var(--font-ui-smaller); line-height: 1.45; color: color-mix(in srgb, var(--color-orange) 75%, var(--text-normal)); }
 .vam-open-question-text { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .vam-open-question-more { flex: none; white-space: nowrap; }
-.vam-research-progress-open { color: color-mix(in srgb, var(--color-orange) 75%, var(--text-muted)); }
+.vam-toolbar button.vam-research-progress-open { height: auto; padding: 2px 4px; border: 0; background: transparent; box-shadow: none; font-size: inherit; color: color-mix(in srgb, var(--color-orange) 75%, var(--text-muted)); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.vam-toolbar button.vam-research-progress-open:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
 .vam-card-book-issue { margin: 6px 0 0; font-size: var(--font-ui-smaller); line-height: 1.45; color: color-mix(in srgb, var(--color-orange) 75%, var(--text-normal)); overflow-wrap: anywhere; }
 .vam-book-bar button.vam-book-link { padding: 0 var(--vam-space-1, 4px); border: 0; background: transparent; box-shadow: none; color: var(--text-accent); text-decoration: underline; cursor: pointer; }
 .vam-book-bar button.vam-book-link:hover { color: var(--text-accent-hover); }
@@ -2238,6 +2244,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-book-unfinished { margin-top: var(--vam-space-2, 8px); display: flex; flex-direction: column; gap: var(--vam-space-1, 4px); }
 .vam-book-unfinished-item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vam-space-2, 8px); font-size: var(--font-ui-small); }
 .vam-book-unfinished-text { color: var(--vam-muted, var(--text-muted)); }
+.vam-book-left-hint { margin-top: var(--vam-space-1, 4px); color: var(--vam-muted, var(--text-muted)); font-size: var(--font-ui-smaller); }
 .vam-book-abandon-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .vam-node-header > .vam-node-rerun { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .vam-node-header > .vam-node-rerun .svg-icon { width: 12px; height: 12px; }

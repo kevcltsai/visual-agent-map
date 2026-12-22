@@ -11,7 +11,8 @@ export interface FeedbackDelivery {
  * The author's own receiving address (tools/feedback-receiver); it holds no key, as the plugin is public. Empty: there is
  * nowhere to send to yet, so VAM shows no feedback entry and invites nobody.
  */
-export const FEEDBACK_ENDPOINT = "";
+export const FEEDBACK_ENDPOINT =
+  "https://script.google.com/macros/s/AKfycbyjxQUiqTlY8tFjZ3WIHdH94_sV-it2PPgD-eeFUuog1X9IHTjaExBG8WiDw2z4T2Y-/exec";
 /** The receiver refuses more. A report is some 10 to 100 KB. */
 export const MAX_ATTACHMENT_BYTES = 2_000_000;
 

@@ -1,4 +1,3 @@
-// One bundle for the line, its host port and the tips on screen they share, as in the plugin.
-export * from "../../../core/beginner-guide";
-export * from "../../../experiences/visual-map/example-entry-port";
-export { renderExampleEntryLine, renderSavedQuestionLine } from "../../../experiences/visual-map/map-chat-example-entry";
+// One bundle for the opening screen's host port and the line it draws, as in the plugin.
+export * from "../../../experiences/visual-map/opening-screen-port";
+export * from "../../../experiences/visual-map/map-chat-opening-tip";

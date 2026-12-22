@@ -16,7 +16,6 @@ import { type PlainView } from "./plain-view";
 import { type MapNode } from "../../map-model";
 import { type Note } from "../../repository";
 import { t } from "../../i18n";
-import { paintFirstCardRing } from "./first-card-ring";
 import { hypothesisTagText, renderHypothesisTag } from "./hypothesis-label";
 import { TOPIC_KIND_SHAPES } from "./topic-kind-shape";
 
@@ -82,7 +81,6 @@ export class CardBody {
     kind: ReturnType<CardTaskContext["topicKindOf"]>,
     analysisRole: unknown
   ): void {
-    if (this.host.session().ringedCardId === node.id) paintFirstCardRing(card);
     // A hypothesis: quiet "Hypothesis · strength" tag; every non-ordinary type sets `data-topic-kind` and is named in the card's accessible name.
     if (kind !== "topic") {
       card.dataset.topicKind = kind;

@@ -744,6 +744,7 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private onMapWindowFocus(): void {
+    this.chat?.openingTip.windowFocused();
     if (!this.mapCanvas.focusRestorePending) return;
     this.mapCanvas.focusRestorePending = false;
     // A text editor reopened while the window was inactive never had focus: the field, not the block around it, gets it back.
@@ -4153,7 +4154,6 @@ export class VisualAgentMapView extends ItemView {
       ...openingScreenHost(this.plugin, () => this.chat, this.mapFiles),
       startBook: prefill => void this.startBookPipelineFromUi(prefill ? { prefill } : {}),
       hasChapters: () => !!this.map?.nodes.some(node => node.parentId),
-      bookAiBlocked: () => this.plugin.bookAiBlocked(),
       sendUpgrade: text => {
         const chat = this.chat;
         if (!chat || chat.isBusy || this.mapChatConversation.applying || this.closed) return;

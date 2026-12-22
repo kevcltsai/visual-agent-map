@@ -64,9 +64,9 @@ import { ChatTaskDetail } from "./chat-task-detail";
 import { ChatChips } from "./chat-chips";
 import { ChatTaskLine } from "./chat-task-line";
 import { ModelMenu } from "./model-menu";
-import { renderExampleTiles } from "./map-chat-example-entry";
+import { renderExampleTiles } from "./map-chat-example-tiles";
 import { OpeningTip } from "./map-chat-opening-tip";
-export { openingScreenHost } from "./example-entry-port";
+export { openingScreenHost } from "./opening-screen-port";
 export * from "./map-chat-types";
 
 /** The lines that are results of actions (what the next round of a continuation is told), without the explanation notes. */
@@ -393,7 +393,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       send: () => this.host.send(),
       canStartBook: () => !!this.host.startBook,
       hasChapters: () => this.host.hasChapters?.(),
-      aiBlocked: text => (this.host.bookAiBlocked?.() ?? false) && this.openingTip.blocked(text),
+      aiBlocked: text => !!this.host.bookAiBlocked?.() && this.openingTip.blocked(text),
       bookReady: () => this.host.bookReady?.()
     }));
   }
@@ -416,7 +416,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.bookFlow.offerBook(message);
   }
   private noteSent(text: string): void {
-    this.host.exampleEntry?.seen();
     this.bookFlow.noteSent(text);
   }
   /** The answer to the question before the outline (kept while the conversation lasts). */
@@ -2303,9 +2302,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   /** Puts the model list back in step with what the view remembers. */
   private refreshControls(): void {
     if (!this.built) return;
-    // The model decides whether a chosen picture can go along; an AI tool found meanwhile changes a kept question's line.
+    // The model decides whether a chosen picture can go along; an AI tool found meanwhile takes the example line away.
     this.renderChips();
-    this.openingTip.aiChanged();
+    this.openingTip.render();
   }
 
   /** The switch follows the host's value (a repainted panel keeps the view's state); also the flow block, which only shows while it is on. */

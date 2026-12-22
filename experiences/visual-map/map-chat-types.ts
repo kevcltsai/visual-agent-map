@@ -534,20 +534,19 @@ export interface MapChatHost {
   /** The opening screen's secondary button: a new empty map through the name box, no AI. Absent: no button. */
   createEmptyMap?(): void;
   /**
-   * Beginner tips, step 1b: the one line between the opening screen's message field and its tiles; it opens a finished example (view
-   * only, no AI, nothing written). `visible` says whether it shows now (opening screen, a language that has an example, tips on, not
-   * seen yet); `open` opens the example and keeps the line; `dismiss` closes the line for good; `seen` does the same for the first
-   * message sent. Absent: no line.
+   * The one line between the opening screen's message field and its tiles; it opens a finished example (view only, no AI, nothing
+   * written). `visible` says whether it shows now (see showExampleEntry), from what is known already; `open` keeps the line;
+   * `dismiss` closes it for good; `lookAgain` looks for the AI tools again. Absent: no line.
    */
-  exampleEntry?: { visible(): boolean; open(): void; dismiss(): void; seen(): void };
+  exampleEntry?: { visible(): boolean; open(): void; dismiss(): void; lookAgain(): void };
   /**
-   * Beginner tips, step 2: the opening screen's question held back because no AI tool was found. `text` is the kept question ("" for
-   * none), `aiFound` whether a tool is there now, `hold` keeps a question, `drop` forgets it, `wentOut` says a message was sent.
+   * The opening screen's question held back because no AI tool was found. `text` is the kept question ("" for none), `hold` keeps
+   * one, `drop` forgets it.
    */
-  savedQuestion?: { text(): string; aiFound(): boolean; hold(text: string): void; drop(): void; wentOut(): void };
+  savedQuestion?: { text(): string; hold(text: string): void; drop(): void };
   /** The book start card (the toolbar's "Picture book"), opened from the button under a reply that built a book outline. */
   startBook?(prefill?: { reader?: string; minutes: number }): void;
-  /** True when no AI tool is usable: the setup card has opened and the book question must wait. Absent: never blocked. */
+  /** True when no AI tool is usable: the setup card has opened, a notice says the message was not sent, and the book question must wait. Absent: never blocked. */
   bookAiBlocked?(): boolean;
   /** The map already has chapter cards (a card with a parent): a book request then goes to the start card, with no question. Absent: no question. */
   hasChapters?(): boolean;

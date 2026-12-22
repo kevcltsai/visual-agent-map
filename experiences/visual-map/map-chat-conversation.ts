@@ -85,7 +85,7 @@ export type ChatTurnPanel = ChatPlanPanel &
     | "markStopped"
     | "focusInput"
   > &
-  // The question before a book outline and the opening screen's tip: a panel without them (a test double) never asks or keeps.
+  // The question before a book outline and the opening screen's kept question: a panel without them (a test double) never asks or keeps.
   Partial<Pick<MapChatPanel, "askBookFirst" | "focusBookAsk" | "openingTip">>;
 /** One anchor a pending plan would place (drawn as a dashed dot). */
 export interface ChatPreviewAnchor {

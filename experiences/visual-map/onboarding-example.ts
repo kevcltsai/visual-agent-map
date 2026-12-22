@@ -1,6 +1,7 @@
 // The finished example the opening screen offers (no Obsidian import: tests and, later, onboarding/coverage.json can read it).
 // TEST DATA: hand-made from the owner's coffee-sourness topic as a minimal stand-in, not a recording of a real AI run. It is
-// shown as "test example" on screen. The real example (a recorded run) replaces `cards` and `turns`; the shape stays.
+// shown as "test example" on screen. The real example (a recorded run) replaces the JSON; the shape stays.
+// Test data cannot ship: scripts/check-artifacts.mjs refuses a release build that holds an example with `testData` true.
 import coffeeSourness from "./onboarding-example.zh-TW.json";
 /** One card of the example tree: `note` is the text shown when the card is opened. */
 export interface ExampleCard {
@@ -10,21 +11,16 @@ export interface ExampleCard {
   summary: string;
   note: string;
 }
-/** One round of the example conversation: what the user said and what the AI answered (display text only). */
-export interface ExampleTurn {
-  user: string;
-  assistant: string;
-}
 export interface OnboardingExample {
   id: string;
   /** Interface language the example is written in; no other language shows the entry line. */
   language: "zh-TW";
-  /** True while the content is hand-made test data and not a recorded run. */
+  /** True while the content is hand-made test data and not a recorded run: labelled on screen, refused in a release build. */
   testData: boolean;
-  /** The first sentence of the example, as the user would type it; `slot` is the part to replace with their own topic. */
+  /** The sentence that makes the example, as the user would type it; `slot` is the part to replace with their own topic. */
   firstSentence: string;
   slot: string;
-  turns: ExampleTurn[];
+  /** The map that this one sentence makes, nothing added by a later message. */
   cards: ExampleCard[];
 }
 
@@ -33,8 +29,4 @@ export const ONBOARDING_EXAMPLES: readonly OnboardingExample[] = [coffeeSourness
 /** The example for an interface language, or undefined: the opening screen then shows no entry line. */
 export function exampleForLanguage(language: string): OnboardingExample | undefined {
   return ONBOARDING_EXAMPLES.find(example => example.language === language);
-}
-/** Cards under `parentId` (null = the roots), in the order written. */
-export function exampleChildren(example: OnboardingExample, parentId: string | null): ExampleCard[] {
-  return example.cards.filter(card => card.parentId === parentId);
 }

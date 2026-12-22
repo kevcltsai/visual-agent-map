@@ -22,8 +22,6 @@ export class MapSession {
   history = new History<Action>();
   /** An edit staged in memory (a long chat reply), written to Map.md as one transaction when it ends; null when none. */
   staging: StagedEdit | null = null;
-  /** The card the first-card tip rings (first-card-ring.ts), re-drawn with every repaint of the card; null when none. */
-  ringedCardId: string | null = null;
   private readonly writeGuards = new Set<(path: string) => void>();
   /**
    * Adds a check that every note or Map.md write of this map runs first (noteChange and each map transaction step); it throws

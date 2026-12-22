@@ -111,7 +111,7 @@ export interface Settings {
   researchSwitchesDropped?: true;
   workspaceInitialized: boolean;
   canvasHintSeen: boolean;
-  /** Beginner tips: the switch, which one-time tips were shown or closed, a question kept until an AI is connected. */
+  /** The opening screen: the example line was closed; a question kept until an AI is connected. */
   beginnerGuide: BeginnerGuideState;
   /** Fingerprint of the recovery files the startup notice already reported; absent when none were left. */
   reportedRecoveryFiles?: string;

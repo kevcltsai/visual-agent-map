@@ -40,6 +40,8 @@ for (const [label, contents] of [["AGPL", agpl], ["Apache", apache]]) {
   const bannerText = contents.trimEnd().split(/\r?\n/).map(line => line ? `// ${label}: ${line}` : "//").join("\n");
   if (!productionBundle.includes(bannerText)) throw new Error(`main.js is missing the complete ${label} license text.`);
 }
+// A hand-made example (onboarding-example.*.json) may be tried in a candidate build; a release needs a recorded one.
+if (isReleaseBuild() && /["']?\btestData\b["']?:\s*(?:true|!0)/.test(productionBundle)) throw new Error("A release cannot ship test data: replace the hand-made opening-screen example (onboarding-example.*.json) with a recorded one.");
 if (!productionBundle.includes("// Copyright © 2026 Kevin Tsai")) throw new Error("main.js is missing the copyright notice.");
 const expectedChannelMarker = isReleaseBuild() ? `Visual Agent Map release ${manifest.version}` : `UNRELEASED CANDIDATE ${manifest.version}`;
 if (!productionBundle.includes(`${expectedChannelMarker} — AGPL-3.0-only. Corresponding Source: https://github.com/kevcltsai/visual-agent-map/releases/download/${manifest.version}/visual-agent-map-${manifest.version}-source.tar.gz`)) {

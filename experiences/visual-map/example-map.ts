@@ -35,6 +35,8 @@ export class ExampleMap {
   private readonly stage: HTMLElement;
   private readonly edges: SVGElement;
   private readonly noteEl: HTMLElement;
+  /** The row under the map: the note, the key that shows the whole map, and what the window adds. */
+  readonly bar: HTMLElement;
   private readonly cards = new Map<string, HTMLElement>();
   private readonly places = new Map<string, { x: number; y: number; w: number; h: number }>();
   private readonly pointers = new Map<number, { x: number; y: number }>();
@@ -58,16 +60,18 @@ export class ExampleMap {
     this.edges.setAttribute("aria-hidden", "true");
     this.stage.appendChild(this.edges);
     for (const card of example.cards) this.cards.set(card.id, this.drawCard(card));
-    const bar = root.createDiv({ cls: "vam-example-bar" });
-    this.noteEl = bar.createDiv({
+    this.bar = root.createDiv({ cls: "vam-example-bar" });
+    this.noteEl = this.bar.createDiv({
       cls: "vam-example-card-note",
       text: t("ui.guide_example_map_hint"),
       attr: { role: "status" }
     });
-    const tools = bar.createDiv({ cls: "vam-example-tools" });
-    this.tool(tools, "zoom-out", t("ui.zoom_out"), () => this.zoom(1 / ZOOM_STEP));
-    this.tool(tools, "zoom-in", t("ui.zoom_in"), () => this.zoom(ZOOM_STEP));
-    this.tool(tools, "maximize", t("ui.guide_example_fit"), () => this.fit(), true);
+    const whole = this.bar.createEl("button", {
+      cls: "vam-example-fit",
+      attr: { type: "button", "aria-label": t("ui.guide_example_fit") }
+    });
+    setIcon(whole, "maximize");
+    whole.addEventListener("click", () => this.fit());
     this.listen(root);
     this.fit();
     if (typeof ResizeObserver === "undefined") return;
@@ -104,15 +108,6 @@ export class ExampleMap {
     this.noteEl.empty();
     this.noteEl.createDiv({ cls: "vam-example-note-title", text: card.title });
     this.noteEl.createDiv({ text: card.note });
-  }
-  private tool(parent: HTMLElement, icon: string, label: string, run: () => void, named = false): void {
-    const button = parent.createEl("button", {
-      cls: "vam-example-tool",
-      attr: { type: "button", "aria-label": label }
-    });
-    setIcon(button.createSpan({ attr: { "aria-hidden": "true" } }), icon);
-    if (named) button.createSpan({ text: label });
-    button.addEventListener("click", run);
   }
 
   private size(): Size {

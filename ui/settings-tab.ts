@@ -24,7 +24,6 @@ import { parseBlockRef } from "../core/blocks/block-files";
 import { NoteStyleManageModal, recipeIssueText, styleKindName } from "./modals/note-style-manage-modal";
 import { plainTemplatesGroup } from "./plain-templates-setting";
 import { researchGroup } from "./research-setting";
-import { closeTipsOnScreen, normalizeBeginnerGuide, switchTips } from "../core/beginner-guide";
 
 /**
  * A sub-page's opening sentence as a grey description-only row. Obsidian puts the definition `name` into the row
@@ -998,22 +997,6 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
                     });
                   });
                 });
-            }
-          },
-          {
-            name: t("ui.guide_setting_name"),
-            render: setting => {
-              setting
-                .setName(t("ui.guide_setting_name"))
-                .setDesc(t("ui.guide_setting_desc"))
-                .addToggle(toggle =>
-                  toggle.setValue(!normalizeBeginnerGuide(this.plugin.settings.beginnerGuide).off).onChange(value => {
-                    const guide = normalizeBeginnerGuide(this.plugin.settings.beginnerGuide);
-                    this.plugin.settings.beginnerGuide = switchTips(guide, value);
-                    if (!value) closeTipsOnScreen();
-                    void this.plugin.saveSettings();
-                  })
-                );
             }
           }
         ]

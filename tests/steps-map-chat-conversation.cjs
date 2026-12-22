@@ -1264,7 +1264,7 @@ test('turn: no AI tool found: the setup card has opened, nothing is built or sen
   assert.equal(all(r, 'notice').length, 1);
 });
 
-test('turn: the opening screen\'s tip hears of a blocked message after the panel is back, and of a message only when it goes out', async () => {
+test('turn: the opening screen hears of a blocked message after the panel is back, and of a message only when it goes out', async () => {
   const told = r => { r.panel.openingTip = { blocked: text => { r.log.push(['tipBlocked', text]); return true; }, wentOut: () => r.log.push(['tipWentOut']) }; return r; };
   const blocked = told(turnRig({ aiBlocked: true })); await start(blocked);
   assert.deepEqual(first(blocked, 'tipBlocked'), ['tipBlocked', 'hello']); assert.equal(all(blocked, 'tipWentOut').length, 0);

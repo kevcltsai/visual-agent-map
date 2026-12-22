@@ -1,4 +1,4 @@
-import { renderExampleEntryLine, renderSavedQuestionLine } from "./map-chat-example-entry";
+import { t } from "../../i18n";
 import type { MapChatHost } from "./map-chat-types";
 
 export interface OpeningTipPanel {
@@ -8,11 +8,13 @@ export interface OpeningTipPanel {
 }
 
 /**
- * The one line under the opening screen's message field. A question kept for later (step 2) comes before the example entry (step 1b),
- * and both use the same element, so there is never a second line. Nothing here sends: the question only goes back into an empty field.
+ * What the opening screen does for someone who has no AI yet: the one line under the message field that opens the finished example,
+ * and the question held back by a send, which goes back into an empty field. Nothing here sends.
  */
 export class OpeningTip {
   private lineEl: HTMLElement | null = null;
+  /** The text the line shows now; "" = hidden. */
+  private shown = "";
   constructor(
     private readonly panel: OpeningTipPanel,
     private readonly host: Pick<MapChatHost, "exampleEntry" | "savedQuestion">,
@@ -21,17 +23,33 @@ export class OpeningTip {
 
   build(parent: HTMLElement): void {
     this.lineEl = parent.createDiv({ cls: "vam-map-chat-example-entry" });
+    this.lineEl.hidden = true;
     this.render();
   }
+  /** Rebuilt only when it shows, hides or changes language, so a redraw keeps the keyboard focus on it. */
   render(): void {
-    if (!this.lineEl) return;
-    const { savedQuestion, exampleEntry } = this.panel.isHero ? this.host : {};
-    if (savedQuestion?.text()) renderSavedQuestionLine(this.lineEl, savedQuestion);
-    else renderExampleEntryLine(this.lineEl, exampleEntry);
+    const entry = this.host.exampleEntry;
+    const text = this.panel.isHero && entry?.visible() ? t("ui.guide_example_entry") : "";
+    if (!this.lineEl || !entry || text === this.shown) return;
+    this.shown = text;
+    this.lineEl.empty();
+    this.lineEl.hidden = !text;
+    if (!text) return;
+    const link = this.lineEl.createEl("button", { cls: "vam-map-chat-example-link", text, attr: { type: "button" } });
+    link.addEventListener("click", () => entry.open());
+    const close = this.lineEl.createEl("button", {
+      cls: "vam-map-chat-example-dismiss",
+      text: "✕",
+      attr: { type: "button", "aria-label": t("ui.guide_example_dismiss") }
+    });
+    close.addEventListener("click", () => {
+      entry.dismiss();
+      this.render();
+    });
   }
-  /** The AI tools or the model changed: only a kept question's line says something about them (the example's link keeps its focus). */
-  aiChanged(): void {
-    if (this.panel.isHero && this.host.savedQuestion?.text()) this.render();
+  /** The user is back in this window, maybe from installing an AI tool: looked for once, and only while the line says there is none. */
+  windowFocused(): void {
+    if (this.shown) this.host.exampleEntry?.lookAgain();
   }
   /** The opening screen is put on the page: a kept question goes into the field when it is empty, never over typed words. */
   fill(): void {
@@ -49,14 +67,11 @@ export class OpeningTip {
    * Always true: the message is blocked either way.
    */
   blocked(text: string): true {
-    if (this.panel.isHero) {
-      this.host.savedQuestion?.hold(text);
-      this.render();
-    }
+    if (this.panel.isHero) this.host.savedQuestion?.hold(text);
     return true;
   }
   /** A message of the user's really went out to the AI. */
   wentOut(): void {
-    this.host.savedQuestion?.wentOut();
+    this.host.savedQuestion?.drop();
   }
 }

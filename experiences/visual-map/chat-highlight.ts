@@ -6,7 +6,6 @@ import type { MapSession } from "./session/map-session";
 import type { ChatTurnState } from "./chat-turn-state";
 import type { RunAvailability } from "./run-availability";
 import type { MapChatChainRunner } from "./map-chat-chain-run";
-import { FirstCardGuide } from "./first-card-guide";
 import type { TopicSelection, SelectionChange } from "./topic-selection";
 
 /** How long the "added N cards" corner hint stays after a reply's batch. */
@@ -36,13 +35,6 @@ export class ChatHighlight {
   /** True only while a chat reply selects its new branch root: the tool row must not pan the canvas then. */
   keepCanvasOnSelect = false;
 
-  /** The one-time tip after the first map was made (beginner tips, step 1a). */
-  readonly firstCard = new FirstCardGuide({
-    plugin: () => this.plugin,
-    session: () => this.host.session(),
-    selecting: () => this.selection.state.multiSelectMode,
-    canvasControlsEl: () => this.host.canvasControlsEl()
-  });
   constructor(private readonly host: ChatHighlightHost) {}
   private get plugin(): VisualAgentMapPlugin {
     return this.host.plugin();
@@ -87,7 +79,6 @@ export class ChatHighlight {
     if (this.highlightFadeTimer !== null) window.clearTimeout(this.highlightFadeTimer);
     this.highlightFadeTimer = null;
     this.chatTurn.aiTargets = null;
-    this.firstCard.clear();
     this.hideChatAddedHint();
   }
   /** Shows "Added N cards · Locate ›" in the canvas corner for a while; the view itself does not move. */
@@ -112,7 +103,6 @@ export class ChatHighlight {
   renderChatAddedHint(): void {
     const controls = this.host.canvasControlsEl();
     if (!controls) return;
-    this.firstCard.draw();
     controls.querySelector(".vam-chat-added-hint")?.remove();
     const hint = this.chatAddedHint;
     if (!hint || this.map?.id !== hint.mapId) return;
@@ -171,7 +161,6 @@ export class ChatHighlight {
       } finally {
         this.keepCanvasOnSelect = false;
       }
-      this.firstCard.arm(run.created, branchRoot.id);
     }
   }
 }

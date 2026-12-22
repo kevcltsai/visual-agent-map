@@ -1115,7 +1115,7 @@ test('summaries of an unknown writer: backed up, replaced, and the end of every 
     assert.equal(summaryOwner(await h.note(h.kids[0])), 'unknown');
     await run(h);
     await ended(h);
-    assert.match(notices.at(-1), /Summaries whose writer is not known: 1\./, String(run));
+    assert.match(notices.at(-1), / 1 summary\(ies\) updated without knowing whether you or AI wrote them\. The old notes are in/, String(run));
     assert.ok([...h.contents].some(([file, text]) => /Backup/i.test(file) && text.includes('Imported long ago.')), String(run));
     assert.notEqual((await h.note(h.kids[0])).summary, 'Imported long ago.');
   }

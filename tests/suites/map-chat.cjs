@@ -8857,7 +8857,7 @@ test('P4 end: the tail of what was left and the reasons is cut to one clean sent
   const f = panelFixture(); f.panel.setOpen(true); f.panel.begin('go'); f.panel.finish('Started.', []);
   f.panel.endChain('research_failed', '', ['a: 1', 'b: 2', 'c: 3', 'd: 4']); eq(noteOf(f), ['The research did not work, so the subcards were not filled in. Reason: a: 1; b: 2; c: 3. To go on, say “continue”.']);
   const g = panelFixture(); g.panel.setOpen(true); g.panel.begin('go'); g.panel.finish('Started.', []); g.panel.endChain('no_progress', `${'long '.repeat(80)}...`);
-  assert.ok(noteOf(g)[0].length < 280); assert.doesNotMatch(noteOf(g)[0], /\.\.\./); assert.doesNotMatch(noteOf(g)[0], /\.\.$/);
+  const next = ' Say what you want in other words to go on.'; assert.ok(noteOf(g)[0].endsWith(next), 'how to go on follows the clipped tail'); assert.ok(noteOf(g)[0].length - next.length < 280); assert.doesNotMatch(noteOf(g)[0], /\.\.\./); assert.doesNotMatch(noteOf(g)[0], /\.\.$/);
 });
 
 integrationTest('P4 view: the full flow is on screen - the wait row, Stop, the separator of round 2, the basis of its cards and the closing sentence; a single round says nothing extra', async () => {

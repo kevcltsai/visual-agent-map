@@ -4326,12 +4326,13 @@ export const en = {
   "ui.trust_title": "Trust",
   "ui.trust_low": "Low",
   "ui.trust_low_text":
-    'Not checked on the web: the AI\'s own knowledge, or text you wrote or changed. Also cards that were looked up with no source found (tagged "No source found"). Not necessarily wrong; check before you rely on it.',
+    'Not looked up on the web yet: what the AI already knew, or text you wrote or changed. Also a card that was compared but has 3 or more sentences that did not match, or none of whose pages could be read (marked "No source found"). Not necessarily wrong; check before you use it.',
   "ui.trust_mid": "Medium",
   "ui.trust_mid_text":
-    "The AI looked on the web, but not everything was compared with the pages. A quick research only reads search results, so its links may not be where a sentence comes from; after a full research, some sentences are not yet confirmed to say the same as the page.",
+    "Compared with the web pages, but 1 or 2 sentences did not match. Quick research is here too: it only reads search results and compares nothing, so its links may not be where a sentence comes from.",
   "ui.trust_high": "High",
-  "ui.trust_high_text": "The AI opened the web pages and checked item by item; every number has a source.",
+  "ui.trust_high_text":
+    "Every fact was found on the page it cites. That means each has a source, not that it must be right.",
   "ui.trust_raise_title": "Want it higher?",
   "ui.trust_raise":
     'Pick cards for a full research. AI sometimes writes things a page does not say, so VAM then goes back to the pages and compares; when everything matches, the card becomes High. A quick research has no such step, so it stops at Medium. "Proofread all" mainly looks for cards that contradict each other, so it does not raise trust.',

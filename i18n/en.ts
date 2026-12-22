@@ -1323,6 +1323,8 @@ export const en = {
   "error.map_folder_unreadable":
     "Folder name not changed: a map in the folder cannot be read, so it would be left behind. Fix or move it first.",
   "error.map_folder_rename_failed": "Folder name not changed: the folder could not be renamed.",
+  "error.map_folder_case_clash_0":
+    'Folder name not changed: "{0}" is already there, and only its capital and small letters differ. Enter a different name, or "{0}" exactly as written.',
   "error.move_links_note_changed_0": "Links in {0} could not be updated because the note changed.",
   "error.move_undo_failed_0": "Move failed ({0}); undoing it also failed ({1}).",
   "error.move_not_applied": "A folder move did not take effect on disk, so the operation was stopped and restored.",

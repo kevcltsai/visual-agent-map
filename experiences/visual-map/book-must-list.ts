@@ -20,7 +20,7 @@ export interface BookMustItem {
   problem: string;
   nodeId?: string;
 }
-/** One must-fix problem as the bar lists it: the chapter, what is wrong in plain words (the book's language), and the chapter to open. */
+/** One must-fix problem as the bar lists it: the chapter, what is wrong in plain words (the interface language, like the rest of the bar), and the chapter to open. */
 export interface BookMustView {
   nodeId?: string;
   chapter: string;
@@ -33,14 +33,9 @@ export interface BookAiNumbers {
   advisory: number;
   fixed: number;
 }
-export function mustItemView(
-  item: BookMustItem,
-  data: BookPipelineData,
-  titleOf?: (nodeId: string) => string | undefined
-): BookMustView {
-  const language = data.language ?? getUiLanguage();
+export function mustItemView(item: BookMustItem, titleOf?: (nodeId: string) => string | undefined): BookMustView {
   const chapter = (item.nodeId && titleOf?.(item.nodeId)) || "";
-  const sentence = reasonText(item, language);
+  const sentence = reasonText(item, getUiLanguage());
   return {
     ...(item.nodeId ? { nodeId: item.nodeId } : {}),
     chapter,

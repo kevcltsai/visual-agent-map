@@ -1244,6 +1244,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "error.map_folder_exists": "文件夹名称未变更：新文件夹内已有同名项目。",
   "error.map_folder_unreadable": "文件夹名称未变更：文件夹内有无法读取的心智图，会被留在原处。请先修复或移走。",
   "error.map_folder_rename_failed": "文件夹名称未变更：无法重命名该文件夹。",
+  "error.map_folder_case_clash_0": "文件夹名称未更改：已经有“{0}”，只差大小写。请换一个名称，或照原样输入“{0}”。",
   "error.move_links_note_changed_0": "{0} 内的链接无法更新，因为该笔记已被修改。",
   "error.move_undo_failed_0": "移动失败（{0}）；还原移动也失败（{1}）。",
   "error.move_not_applied": "文件夹移动没有实际生效，操作已停止并还原。",

@@ -186,7 +186,7 @@ export interface IntegrateChildrenStart extends WritebackHooks {
   around?: (ask: () => Promise<AiResult>, signal: AbortSignal) => Promise<AiResult>;
   /** True only when the whole of the parent's Working Findings was in the prompt. */
   findingsSent: () => boolean;
-  /** Whether everything the text is made from was looked up on the web (可信度: see `integrationLookedUp`). Absent: not known, so no. */
+  /** Whether everything the text is made from was looked up on the web (可信度: see `basisLookedUp`). Absent: not known, so no. */
   basisLookedUp?: () => boolean;
   accepted?: () => void;
   drafted: IntegrateWrite;
@@ -1107,6 +1107,9 @@ export class TopicRuns {
       researchOverview: context.researchDepth === "fast",
       // A Standard research that retrieved from the web records when (only that key; the URLs are not stored).
       ...(result.retrievals ? { researchRetrievedAt: new Date().toISOString() } : {}),
+      // Nothing was found on the web: an older time stamp, or an address the AI wrote, says nothing about this text. (A fix inside the
+      // picture-book's run keeps a text that was looked up before.)
+      webBasis: result.retrievals === 0 && !options.pipeline ? "none" : null,
       ...(mode === "top" ? { detailFormatIssues: [] } : formatIssuesPatch(result.formatIssues, language)),
       // A title-check run replaces the old suggestion, or removes it when this run has none; the title is the one just read
       // (the write is guarded, so a title edited meanwhile means nothing is written at all).

@@ -568,23 +568,22 @@ integrationTest('integration with no note style set is a whole rewrite: the old 
   assert.match(context.subtreeOutline, /Unresearched topics: 1 of 2\. Grand topic\./);
 });
 // 可信度: an integration looks nothing up, so it never shows a level its cards do not have (a new card is in web mode from the start).
-integrationTest('an integration records whether its cards were looked up: 低 from cards never researched, 中 from researched ones; undo and the next research end the record', async () => {
+integrationTest('an integration records whether its cards were looked up: 低 from cards never researched, 中 from researched ones; undo takes the record back', async () => {
   const { trustLevel } = load('core/card-trust.ts', { obsidian });
   const f = await subtreeFixture();
   const read = () => f.repo.readNote(f.parent.path), raw = () => f.app.vault.read(f.app.vault.getAbstractFileByPath(f.parent.path));
   const integrate = () => f.view.topicIntegration.integrateChildren(f.parent, { ...f.options(), subtreeIntegration: true }, 'Integrate', undefined, m => assert.fail(m));
   await f.repo.updateNote(f.parent.path, { researchMode: 'research', aiDetail: 'rewrite', summary: 'AI conclusion', detail: 'AI knowledge' });
   await integrate();
-  assert.match(await raw(), /integrated-from: unchecked/);
+  assert.match(await raw(), /web-basis: none/);
   assert.equal(trustLevel(await read()), 1);
   await f.view.history.undo().undo();
-  assert.doesNotMatch(await raw(), /integrated-from/);
+  assert.doesNotMatch(await raw(), /web-basis/);
+  await f.repo.updateNote(f.parent.path, { aiDetail: 'rewrite', detail: '' });
   await f.repo.updateNote(f.child.path, { researchMode: 'research', researchRetrievedAt: '2026-12-22T10:00:00.000Z', aiDetail: 'result', summary: 'Looked up summary', detail: 'Looked up finding.' });
   await integrate();
-  assert.match(await raw(), /integrated-from: checked/);
+  assert.match(await raw(), /web-basis: cards/);
   assert.equal(trustLevel(await read()), 2);
-  await f.repo.updateNote(f.parent.path, { researchOverview: false, summary: 'Researched', detail: 'Researched.', aiDetail: 'result', status: 'completed' });
-  assert.doesNotMatch(await raw(), /integrated-from/, "a research's write");
 });
 integrationTest('an explicit note style that merges keeps the merge update (and the old Detail) in the integration', async () => {
   const f = await subtreeFixture('builtin:general');

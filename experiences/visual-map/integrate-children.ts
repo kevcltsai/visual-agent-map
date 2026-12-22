@@ -250,7 +250,7 @@ export class IntegrateChildren {
             status: "completed",
             // An integrated card is the card's real text, no longer a quick overview.
             researchOverview: false,
-            integratedFrom: options.basisLookedUp?.() ? "checked" : "unchecked",
+            webBasis: options.basisLookedUp?.() ? "cards" : "none",
             ...formatIssuesPatch(issues, language)
           };
           const writeOptions = {

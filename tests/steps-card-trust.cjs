@@ -5,7 +5,7 @@ const { load, obsidian } = require('./support.cjs');
 const dom = require('./support-dom.cjs');
 const btns = root => dom.findAll(root, el => el.tag === 'button');
 
-const { trustLevel, allMatched, editedSinceAi, integrationLookedUp } = load('core/card-trust.ts', { obsidian });
+const { trustLevel, allMatched, editedSinceAi, basisLookedUp, webBasisOf } = load('core/card-trust.ts', { obsidian });
 const { patchChecked, readChecked, shownChecked, CHECKED_KEY } = load('core/research-checked.ts', { obsidian });
 const { detailAiHash, summaryTextHash } = load('core/detail-ai-hash.ts', { obsidian });
 const { unsourcedHash } = load('core/research-unsourced.ts', { obsidian });
@@ -43,24 +43,26 @@ test('a finished card in web mode that never used the web is 1; an older researc
   assert.equal(trustLevel({ ...never, detail, detailAiHash: detailAiHash(detail) }), 2);
 });
 
-test('an integration is as good as the weakest card it was made from, never 3, whatever an earlier research left on the card', () => {
-  assert.equal(trustLevel(checked(researched({ integratedFrom: 'checked' }))), 2);
-  assert.equal(trustLevel(checked(researched({ integratedFrom: 'unchecked' }))), 1);
-  const own = { ...prose, detail: '', status: 'idea', researchMode: 'research' };
+test('a text with no look-up of its own is as good as the weakest card it was made from, whatever mode the card is in and whatever an older research left', () => {
+  for (const researchMode of ['research', 'local']) {
+    assert.equal(trustLevel(researched({ researchMode, webBasis: 'cards' })), 2, researchMode);
+    assert.equal(trustLevel(researched({ researchMode, webBasis: 'none' })), 1, researchMode);
+  }
+  const link = '內文 https://example.com/rent';
+  assert.equal(trustLevel(researched({ webBasis: 'none', detail: link, detailAiHash: detailAiHash(link) })), 1, 'an address the AI wrote is no look-up');
+  assert.equal(trustLevel(checked(researched({ webBasis: 'none' }))), 3, 'the proofread opened the pages of exactly this text');
+  assert.equal(trustLevel({ ...researched({ webBasis: 'cards' }), detail: '改過' }), 1);
+
   const idea = { ...prose, status: 'idea', researchMode: 'research' };
   const empty = { ...idea, summary: '', detail: '' };
-  const from = extra => integrationLookedUp({ own, fresh: true, cards: [researched()], below: 0, lookup: false, ...extra });
-  assert.equal(from(), true);
-  assert.equal(from({ cards: [researched(), empty] }), true, 'a card with nothing to give does not count');
-  assert.equal(from({ cards: [researched(), idea] }), false);
-  assert.equal(from({ cards: [empty] }), false);
-  assert.equal(from({ cards: [], below: 2, lookup: true }), true, 'written from the look-ups of the cards below');
-  assert.equal(from({ cards: [researched()], below: 2 }), false);
-  const old = researched({ researchRetrievedAt: undefined });
-  assert.equal(from({ own: old }), true, "a fresh write drops the AI's own old text");
-  assert.equal(from({ own: old, fresh: false }), false, 'a merge keeps it');
-  assert.equal(from({ own: { ...old, detail: '我自己寫的' } }), false, "the user's words may stay in a fresh write");
-  assert.equal(from({ own: researched(), fresh: false }), true);
+  assert.equal(webBasisOf([researched(), empty]), 'cards', 'a card with nothing to give does not count');
+  assert.equal(webBasisOf([researched(), idea]), 'none');
+  assert.equal(webBasisOf([empty]), 'none');
+  assert.equal(basisLookedUp({ own: { ...idea, detail: '' }, cards: [researched()] }), true);
+  assert.equal(basisLookedUp({ own: researched({ researchRetrievedAt: undefined }), cards: [researched()] }), false, 'its own old text is sent to the AI too');
+  assert.equal(basisLookedUp({ cards: [], staged: { lookedUp: true } }), true, 'written from the look-ups of the cards below');
+  assert.equal(basisLookedUp({ cards: [researched()], staged: { lookedUp: false } }), false);
+  assert.equal(basisLookedUp({ cards: [idea], staged: { lookedUp: true } }), false);
 });
 
 test('a quick research is 2; a full research with no record of its proofread (an old card) is 2', () => {

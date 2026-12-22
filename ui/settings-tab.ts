@@ -819,6 +819,62 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
         )
       ]
     };
+    const qualityMorePage: SettingDefinitionPage = {
+      type: "page",
+      name: t("ui.settings_quality_more_name"),
+      desc: t("ui.settings_quality_more_desc"),
+      items: [
+        {
+          name: t("ui.settings_ai_task_timeout_name"),
+          render: setting => {
+            setting
+              .setName(t("ui.settings_ai_task_timeout_name"))
+              .setDesc(t("ui.settings_ai_task_timeout_desc"))
+              .addDropdown(dropdown => {
+                for (const minutes of AI_TASK_TIMEOUT_CHOICES)
+                  dropdown.addOption(String(minutes), t("ui.settings_ai_task_timeout_minutes_0", minutes));
+                dropdown.setValue(String(this.plugin.settings.aiTaskTimeoutMinutes)).onChange(async value => {
+                  this.plugin.settings.aiTaskTimeoutMinutes = Number(value);
+                  await reportSettingsSave(this.plugin, this.plugin.saveSettings());
+                });
+              });
+            costNote(setting, t("ui.settings_ai_task_timeout_cost"));
+          }
+        },
+        {
+          name: t("ui.settings_auto_short_research_name"),
+          render: setting => {
+            setting
+              .setName(t("ui.settings_auto_short_research_name"))
+              .setDesc(t("ui.settings_auto_short_research_desc"))
+              .addToggle(toggle =>
+                toggle.setValue(this.plugin.settings.autoShortResearch).onChange(async value => {
+                  this.plugin.settings.autoShortResearch = value;
+                  await reportSettingsSave(this.plugin, this.plugin.saveSettings());
+                })
+              );
+            costNote(setting, t("ui.settings_auto_short_research_cost"));
+          }
+        },
+        {
+          name: t("ui.settings_max_auto_calls_name"),
+          render: setting => {
+            setting
+              .setName(t("ui.settings_max_auto_calls_name"))
+              .setDesc(t("ui.settings_max_auto_calls_desc"))
+              .addDropdown(dropdown => {
+                for (const calls of MAX_AUTO_CALLS_CHOICES)
+                  dropdown.addOption(String(calls), t("ui.settings_max_auto_calls_0", calls));
+                dropdown.setValue(String(this.plugin.settings.maxAutoCalls)).onChange(async value => {
+                  this.plugin.settings.maxAutoCalls = Number(value);
+                  await reportSettingsSave(this.plugin, this.plugin.saveSettings());
+                });
+              });
+            costNote(setting, t("ui.settings_max_auto_calls_cost"));
+          }
+        }
+      ]
+    };
     const noteStylePage: SettingDefinitionPage = {
       type: "page",
       name: t("ui.note_style"),
@@ -977,77 +1033,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
         type: "group",
         heading: t("ui.settings_group_quality"),
         items: [
-          {
-            name: t("ui.settings_quality_note"),
-            render: (setting: Setting) =>
-              setting
-                .setName(t("ui.settings_quality_note"))
-                .addButton(button =>
-                  button.setButtonText(t("ui.settings_quality_all_on")).onClick(() => void this.setQualityPreset(true))
-                )
-                .addButton(button =>
-                  button
-                    .setButtonText(t("ui.settings_quality_all_off"))
-                    .onClick(() => void this.setQualityPreset(false))
-                )
-          },
-          {
-            name: t("ui.model_menu_title"),
-            render: setting => void setting.setName(t("ui.model_menu_title")).setDesc(t("ui.settings_model_in_chat"))
-          },
-          {
-            name: t("ui.settings_ai_task_timeout_name"),
-            render: setting => {
-              setting
-                .setName(t("ui.settings_ai_task_timeout_name"))
-                .setDesc(t("ui.settings_ai_task_timeout_desc"))
-                .addDropdown(dropdown => {
-                  for (const minutes of AI_TASK_TIMEOUT_CHOICES)
-                    dropdown.addOption(String(minutes), t("ui.settings_ai_task_timeout_minutes_0", minutes));
-                  dropdown.setValue(String(this.plugin.settings.aiTaskTimeoutMinutes)).onChange(async value => {
-                    this.plugin.settings.aiTaskTimeoutMinutes = Number(value);
-                    await reportSettingsSave(this.plugin, this.plugin.saveSettings());
-                  });
-                });
-              costNote(setting, t("ui.settings_ai_task_timeout_cost"));
-            }
-          },
-          {
-            name: t("ui.settings_auto_short_research_name"),
-            render: setting => {
-              setting
-                .setName(t("ui.settings_auto_short_research_name"))
-                .setDesc(t("ui.settings_auto_short_research_desc"))
-                .addToggle(toggle =>
-                  toggle.setValue(this.plugin.settings.autoShortResearch).onChange(async value => {
-                    this.plugin.settings.autoShortResearch = value;
-                    await reportSettingsSave(this.plugin, this.plugin.saveSettings());
-                  })
-                );
-              costNote(setting, t("ui.settings_auto_short_research_cost"));
-            }
-          },
-          {
-            name: t("ui.settings_max_auto_calls_name"),
-            render: setting => {
-              setting
-                .setName(t("ui.settings_max_auto_calls_name"))
-                .setDesc(t("ui.settings_max_auto_calls_desc"))
-                .addDropdown(dropdown => {
-                  for (const calls of MAX_AUTO_CALLS_CHOICES)
-                    dropdown.addOption(String(calls), t("ui.settings_max_auto_calls_0", calls));
-                  dropdown.setValue(String(this.plugin.settings.maxAutoCalls)).onChange(async value => {
-                    this.plugin.settings.maxAutoCalls = Number(value);
-                    await reportSettingsSave(this.plugin, this.plugin.saveSettings());
-                  });
-                });
-              costNote(setting, t("ui.settings_max_auto_calls_cost"));
-            }
-          },
-          {
-            name: t("ui.settings_quality_note_style_note"),
-            render: (setting: Setting) => setting.setName(t("ui.settings_quality_note_style_note"))
-          },
+          qualityMorePage,
           {
             name: t("ui.settings_group_book"),
             render: (setting: Setting) =>
@@ -1224,12 +1210,6 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
     );
     for (const provider of ["codex", "claude"] as const)
       if (this.plugin.modelDiscoveryState(provider).status === "idle") void this.plugin.refreshModelDiscovery(provider);
-  }
-  /** "All on" / "All off" of the quality, time and usage group: short research of new subtopics; model and reasoning level, time limit, call limit and the research switches on the map stay. */
-  async setQualityPreset(on: boolean): Promise<void> {
-    this.plugin.settings.autoShortResearch = on;
-    await reportSettingsSave(this.plugin, this.plugin.saveSettings());
-    this.updateKeepingFocus();
   }
   async setControlValue(key: string, value: unknown): Promise<void> {
     if (key === "language") {

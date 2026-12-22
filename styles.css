@@ -2112,7 +2112,9 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-book-legend { display: flex; flex-wrap: wrap; gap: var(--vam-space-1, 4px) var(--vam-space-3, 12px); font-size: var(--font-ui-smaller); color: var(--vam-muted, var(--text-muted)); }
 .vam-book-legend-item::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; }
 .vam-book-now { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--vam-space-1, 4px) var(--vam-space-3, 12px); font-size: var(--font-ui-small); min-width: 0; overflow-wrap: anywhere; }
-.vam-book-start-estimate { margin-block: var(--vam-space-2, 8px) 10px; color: var(--vam-muted, var(--text-muted)); }
+.vam-book-start-actions { flex-wrap: wrap; }
+.vam-book-start-actions > p { flex: 1 0 100%; }
+.vam-book-start-estimate { margin: 0; color: var(--vam-muted, var(--text-muted)); }
 .vam-book-start-settings textarea:focus-visible { outline: 2px solid var(--vam-accent, var(--interactive-accent)); outline-offset: 2px; }
 .vam-book-start-model-choice { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px var(--vam-space-3, 12px); margin-bottom: 10px; }
 .vam-book-start-settings label { display: block; margin-top: var(--vam-space-2, 8px); font-size: var(--font-ui-small); color: var(--vam-muted, var(--text-muted)); }
@@ -2623,3 +2625,6 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
   gap: 12px;
   margin-bottom: 12px;
 }
+
+.vam-book-start-more { margin: 8px 0 10px; }
+.vam-book-start-more-summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }

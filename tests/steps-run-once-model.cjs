@@ -227,19 +227,6 @@ test('find images setting: aiModeOptions (topic chat, subtopic follow-up) gives 
   assert.equal(aiModeOptions(false).visualMode, 'off');
   assert.equal(aiModeOptions().visualMode, 'on', 'the setting defaults to on');
 });
-test('quality group: All on / All off set short research; the research switches (on the map), model, level, time limit, call limit and the book models stay', async () => {
-  const { VisualAgentMapSettingTab } = load('main.ts', { obsidian });
-  const kept = { cliModel: 'claude:sonnet', cliReasoning: 'medium', aiTaskTimeoutMinutes: 45, maxAutoCalls: 600, bookPlanModel: 'claude:p', bookWriteModel: 'claude:w', bookImageModel: 'claude:i', bookProofModel: 'claude:r', webResearch: true, mapChatFindImages: true, findVideos: false, addDiagramsAfterResearch: true };
-  const plugin = { settings: { ...DEFAULT_SETTINGS, ...kept }, saveSettings: async () => {}, rereadAllViews() {} };
-  const tab = { plugin, updateKeepingFocus() {} };
-  await VisualAgentMapSettingTab.prototype.setQualityPreset.call(tab, false);
-  assert.equal(plugin.settings.autoShortResearch, false);
-  for (const key of Object.keys(kept)) assert.equal(plugin.settings[key], kept[key], `${key} unchanged by All off`);
-  await VisualAgentMapSettingTab.prototype.setQualityPreset.call(tab, true);
-  assert.equal(plugin.settings.autoShortResearch, true);
-  for (const key of Object.keys(kept)) assert.equal(plugin.settings[key], kept[key], `${key} unchanged by All on`);
-});
-
 // map-chat-hard-rules 03: the model of a batch is taken once when it starts; a switch while it runs changes the next batch only.
 test('a batch keeps the model it started with when the current model changes while it runs, for an old manual card too', async () => {
   const used = [];

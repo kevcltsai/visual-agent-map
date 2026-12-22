@@ -745,9 +745,6 @@ export class BookStartModal extends Modal {
     }
     contentEl.createEl("p", { cls: "vam-modal-intro", text: t("ui.book_start_intro") });
     this.renderLanguage(contentEl);
-    this.estimateEl = contentEl.createEl("p", { cls: "vam-book-start-estimate" });
-    this.estimateEl.setAttr("role", "status");
-    this.limitWarn = contentEl.createEl("p", { cls: "vam-book-start-limit-over is-empty" });
     const choice = contentEl.createDiv({ cls: "vam-book-start-model-choice" });
     renderBookModelChoice(choice, {
       ...this.input.modelChoice,
@@ -756,8 +753,13 @@ export class BookStartModal extends Modal {
       onChange: () => this.refreshEstimate()
     });
     this.sourceCheck = this.input.sourceCheck === "open" ? "open" : "summary";
-    this.renderSourceCheck(contentEl);
-    this.renderTokenLimit(contentEl);
+    // The source check and the call limit have ready defaults: they fold into "More settings", open only when the owner already changed one.
+    // The whole-book settings below stay open (owner 2026-12-09).
+    const more = contentEl.createEl("details", { cls: "vam-book-start-more" });
+    more.open = this.sourceCheck === "open" || this.input.tokenLimit !== undefined;
+    more.createEl("summary", { cls: "vam-book-start-more-summary", text: t("ui.book_start_more") });
+    this.renderSourceCheck(more);
+    this.renderTokenLimit(more);
     const settings = contentEl.createDiv({ cls: "vam-book-start-settings" });
     settings.setAttr("role", "group");
     settings.setAttr("aria-label", t("ui.book_start_settings"));
@@ -778,8 +780,13 @@ export class BookStartModal extends Modal {
       field => (field === "reader" ? readerBox : settings)
     );
     this.fields.areas.get("length")?.addEventListener("input", () => this.refreshReading());
-    this.refreshEstimate();
+    // Time and tokens sit in the fixed action bar, beside Start: they are on screen before the first scroll.
     const actions = modalActions(this);
+    actions.addClass("vam-book-start-actions");
+    this.estimateEl = actions.createEl("p", { cls: "vam-book-start-estimate" });
+    this.estimateEl.setAttr("role", "status");
+    this.limitWarn = actions.createEl("p", { cls: "vam-book-start-limit-over is-empty" });
+    this.refreshEstimate();
     const cancel = actions.createEl("button", { text: t("ui.cancel") });
     cancel.addEventListener("click", () => this.close());
     const start = actions.createEl("button", { cls: "mod-cta vam-book-start-go", text: t("ui.book_start_go") });

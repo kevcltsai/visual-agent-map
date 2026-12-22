@@ -45,7 +45,10 @@ test('start nl: no "say it in a sentence or two" box and no fold: the intro, the
   assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'textarea').length, 6);
   assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'select').length, 4);
   assert.equal(dom.focusedNow().text, '取消', 'the keyboard still starts on Cancel');
-  assert.equal(dom.find(modal.modalEl, i => i.tag === 'details'), undefined);
+  const more = dom.find(modal.modalEl, i => i.tag === 'details');
+  assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'details').length, 1, 'only the source check and call limit fold ("More settings"); the six settings stay open');
+  assert.ok(more && !more.open);
+  assert.ok(dom.texts(modal.modalEl).includes('更多設定（已預先選好，不用動也能開始）'));
   assert.ok(dom.texts(modal.modalEl).includes('AI 會企劃、寫作、找圖、校對每一章；企劃好後停下來讓你看方向。'));
   for (const el of dom.findAll(modal.modalEl, i => i.tag === 'textarea' || i.tag === 'select')) assert.ok(shown(el));
   modal.close();
@@ -107,6 +110,7 @@ test('start nl: the source check radio group sits after the models (summary by d
   const group = dom.find(modal.modalEl, i => i.attrs.role === 'radiogroup' && i.attrs['aria-labelledby'] === 'vam-book-source-check-label');
   assert.ok(group, 'a radiogroup');
   assert.equal(group.attrs['aria-labelledby'], 'vam-book-source-check-label');
+  dom.find(modal.modalEl, i => i.tag === 'details').open = true;
   assert.ok(shown(group));
   const order = dom.findAll(modal.modalEl, () => true);
   assert.ok(order.indexOf(dom.find(modal.modalEl, i => i.tag === 'select')) < order.indexOf(group) && order.indexOf(group) < order.indexOf(field(modal, '學習目標')), 'after the models, before the other settings (the reader sits on top)');
@@ -137,6 +141,7 @@ test('start nl: the token limit field, empty with the automatic limit as its pla
   const modal = card();
   const box = limitBox(modal);
   assert.ok(box); assert.equal(box.value, ''); assert.equal(box.attrs.placeholder, '1,000', 'the automatic limit in 萬'); assert.equal(box.attrs.step, '100');
+  dom.find(modal.modalEl, i => i.tag === 'details').open = true;
   assert.ok(shown(box));
   assert.match(estimateText(modal), /約 195 萬 token（估計值，不是上限）$/, 'automatic: the expected run (28 of the 68 bound calls, 27,800 tokens each, one hour for 3 cards), not the 10M floor');
   assert.ok(!/次/.test(estimateText(modal)), 'no call count');
@@ -179,13 +184,14 @@ const fitText = modal => byCls(modal, 'vam-book-start-fit')[0].text;
 const pick = (modal, at) => { const r = reading(modal); r.forEach((x, i) => { x.checked = i === at; }); r[at].fire('change'); };
 const startWith = (modal) => startBtn(modal).click();
 
-test('length first: the reader and the reading time sit above the intro and the estimate; 1 hour is preselected; four labelled radios in one group', () => {
+test('length first: the reader and the reading time sit above the intro; the estimate is in the action bar beside Start; 1 hour is preselected; four labelled radios in one group', () => {
   const modal = card({ cards: 24 });
   const order = dom.findAll(modal.modalEl, () => true);
   const at = pred => order.findIndex(pred);
   const iReader = at(i => i.tag === 'textarea' && i.attrs['aria-label'] === '讀者'), iGroup = at(i => i.attrs.role === 'radiogroup' && i.attrs['aria-labelledby'] === 'vam-book-reading-label');
   const iIntro = at(i => i.cls.includes('vam-modal-intro')), iEst = at(i => i.cls.includes('vam-book-start-estimate'));
   assert.ok(iReader >= 0 && iReader < iGroup && iGroup < iIntro && iIntro < iEst, [iReader, iGroup, iIntro, iEst].join(','));
+  assert.ok(dom.find(modal.modalEl, i => i.cls.includes('vam-next-actions')).children.some(c => c.cls.includes('vam-book-start-estimate')), 'time and tokens stay on screen beside Start, whatever the scroll');
   assert.deepEqual(reading(modal).map(r => r.attrs.value), ['30', '60', '180', 'custom']);
   assert.equal(readingNow(modal), 1, '1 hour by default');
   assert.deepEqual(byCls(modal, 'vam-book-start-reading-option').map(l => l.children.at(-1).text), ['30 分鐘', '1 小時', '3 小時', '自訂'], 'each radio sits inside its own label');

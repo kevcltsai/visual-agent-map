@@ -2799,10 +2799,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_group_general": "一般",
   "ui.settings_group_ai": "AI",
   "ui.settings_group_quality": "品質、時間與用量",
-  "ui.settings_quality_all_on": "全部開",
-  "ui.settings_quality_all_off": "全部關",
-  "ui.settings_quality_note":
-    "「全部開／全部關」會切換匯入大綱後的快速研究；時間上限和呼叫次數上限照你的選擇，不受影響。上網研究、找圖、找影片、圖表在心智圖上「全部研究」旁的箭頭切換。",
   "ui.settings_ai_task_timeout_cost": "調高讓長任務做完，但等得更久",
   "ui.settings_find_videos_name": "研究時找影片",
   "ui.settings_auto_short_research_name": "匯入大綱後自動做快速研究",
@@ -2814,8 +2810,8 @@ export const zhTW: Record<TranslationKey, string> = {
     "心智圖對話自動執行到大約這個次數就會停下來問你。次數是估算值，實際可能多幾次。圖文書至少可用這麼多次（大型圖文書會依估算給更多）。",
   "ui.settings_max_auto_calls_cost": "上限越高越能一次做完，用量也可能越多",
   "ui.settings_max_auto_calls_0": "{0} 次",
-  "ui.settings_quality_note_style_note":
-    "筆記風格（段落結構、口吻、更新方式）也會影響長度與品質，在『筆記風格』頁設定。",
+  "ui.settings_quality_more_name": "時間與用量細節",
+  "ui.settings_quality_more_desc": "AI 單次等候時間、自動快速研究、自動 AI 次數上限。預設值已經可以直接用。",
   "ui.settings_group_notes": "筆記",
   "ui.settings_group_map": "心智圖",
   "ui.settings_group_advanced": "進階",
@@ -2960,7 +2956,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_group_plain_templates": "語氣範本",
   "ui.settings_group_research": "研究",
   "ui.settings_language_desc": "只影響 VAM，不改 Obsidian 的語言。",
-  "ui.settings_model_in_chat": "在對話框調整。所有心智圖、對話和筆記共用。",
   "ui.settings_ai_task_timeout_name": "AI 任務時間上限",
   "ui.settings_ai_task_timeout_desc":
     "寫作一段時間；校對和修正合起來另有同樣長的時間。研究與對話任務執行超過這個時間會被中斷，未完成的結果不會套用。有些步驟有自己固定的上限，不受這裡影響：圖表、圖片檢查、卡片排序、圖文書的校對與找圖、圖片翻譯（6 分鐘）。心智圖對話自動作業整串最多等 30 分鐘。長任務可調高。",
@@ -3336,6 +3331,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_start_tip_images": "替每章想找圖關鍵字，並判斷找到的圖合不合用。工作簡單，用快又省的模型就夠。",
   "ui.book_start_tip_proof": "檢查每章的事實、來源和前後一致。用和寫作不同的模型，比較抓得到錯。",
   "ui.book_start_proof_same_as_author": "最好和作者不同",
+  "ui.book_start_more": "更多設定（已預先選好，不用動也能開始）",
   "ui.book_phase_plan_review": "全書企劃好了，看方向對不對",
   "ui.book_struct_label": "總編輯的結構調整",
   "ui.book_struct_head_0": "{0} 處結構調整 ·",

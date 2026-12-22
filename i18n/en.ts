@@ -2973,10 +2973,6 @@ export const en = {
   "ui.settings_group_general": "General",
   "ui.settings_group_ai": "AI",
   "ui.settings_group_quality": "Quality, time and usage",
-  "ui.settings_quality_all_on": "All on",
-  "ui.settings_quality_all_off": "All off",
-  "ui.settings_quality_note":
-    '"All on / All off" switches the quick research after an outline import. The time limit and the call limit stay as you chose. Web research, images, videos and charts are switched on the map, with the arrow beside "Research all".',
   "ui.settings_ai_task_timeout_cost": "Higher lets long tasks finish but you wait longer",
   "ui.settings_find_videos_name": "Find videos while researching",
   "ui.settings_auto_short_research_name": "Quick research after an outline import",
@@ -2989,8 +2985,9 @@ export const en = {
     "Map chat automatic runs stop at about this many AI calls and ask you. The count is an estimate, so a run can use a few more. A picture book gets at least this many (large books are given more, based on their estimate).",
   "ui.settings_max_auto_calls_cost": "A higher limit finishes more in one go and can use more",
   "ui.settings_max_auto_calls_0": "{0} calls",
-  "ui.settings_quality_note_style_note":
-    "Note style (paragraph structure, tone, update method) also affects length and quality. Set it on the Note style page.",
+  "ui.settings_quality_more_name": "Time and usage details",
+  "ui.settings_quality_more_desc":
+    "How long one AI task may run, automatic quick research and the cap on automatic AI calls. The ready-made values already work.",
   "ui.settings_group_notes": "Notes",
   "ui.settings_group_map": "Map",
   "ui.settings_group_advanced": "Advanced",
@@ -3142,7 +3139,6 @@ export const en = {
   "ui.settings_group_plain_templates": "Tone templates",
   "ui.settings_group_research": "Research",
   "ui.settings_language_desc": "Only changes VAM, not Obsidian's language.",
-  "ui.settings_model_in_chat": "Set them in the chat box. Every mind map, chat and note uses them.",
   "ui.settings_ai_task_timeout_name": "AI task time limit",
   "ui.settings_ai_task_timeout_desc":
     "Writing gets this long; the proofread and fix together get the same amount again. A research or chat task running longer than this is interrupted and its incomplete result is not applied. Some steps keep their own limit, whatever you set here: diagrams, picture checks, card ranking, a picture book's proofreading and picture search, and image translation (6 minutes). An automatic map chat run waits at most 30 minutes in total. Raise it for long tasks.",
@@ -3569,6 +3565,7 @@ export const en = {
   "ui.book_start_tip_proof":
     "Checks each chapter's facts, sources and consistency. A model different from the author's catches more mistakes.",
   "ui.book_start_proof_same_as_author": "Best a different model from the author",
+  "ui.book_start_more": "More settings (ready-made choices are already set)",
   "ui.book_phase_plan_review": "Whole-book plan ready, check the direction",
   "ui.book_struct_label": "Editor's structure changes",
   "ui.book_struct_head_0": "{0} structure changes ·",

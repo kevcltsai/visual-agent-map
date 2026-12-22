@@ -663,7 +663,7 @@ const shown = el => { for (let n = el; n; n = n.parent) if (n.hidden || (n.tag =
 const modelSelects = modal => dom.findAll(modal.modalEl, i => i.tag === 'select' && i.cls.includes('vam-book-start-model'));
 const field = (modal, label) => dom.findAll(modal.modalEl, i => i.tag === 'textarea').find(f => f.attrs['aria-label'] === label);
 
-test('start card: opens with the estimate (every step counted, about minutes), the six settings open (no <details>), the four model dropdowns always shown below the estimate (no summary, no change link); nothing starts yet', async () => {
+test('start card: opens with the estimate (every step counted, about minutes), the whole-book settings open, the four model dropdowns always shown (no summary, no change link); nothing starts yet', async () => {
   const h = await harness({ book: false });
   const modal = await openCard(h);
   assert.ok(modal.isOpen);
@@ -672,7 +672,7 @@ test('start card: opens with the estimate (every step counted, about minutes), t
   assert.ok(all.includes('3 張卡 · 約 12 分鐘 · 約 195 萬 token（估計值，不是上限）'), all.join('|'));
   assert.ok(all.includes('AI 會企劃、寫作、找圖、校對每一章；企劃好後停下來讓你看方向。'), 'one intro sentence holds the old promise lines');
   assert.ok(!all.some(x => /只會停一次|重跑那一章|前言 \+/.test(x)), 'no promise lines, no breakdown (the call-limit hint now says the book stops and asks when the limit is used up)');
-  assert.equal(dom.find(modal.modalEl, i => i.tag === 'details'), undefined, 'no collapsed block: the settings are always open');
+  assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'details').length, 1, 'one fold for the source check and call limit; the settings are always open');
   const areas = dom.findAll(modal.modalEl, i => i.tag === 'textarea');
   assert.equal(areas.length, 6);
   for (const area of areas) assert.ok(shown(area), 'each field is on screen');
@@ -684,12 +684,12 @@ test('start card: opens with the estimate (every step counted, about minutes), t
   assert.equal(dom.find(modal.modalEl, i => i.cls.includes('vam-book-start-models-change')), undefined, 'no change link');
   assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'select' && !i.cls.includes('vam-book-start-model')).map(i => i.attrs.id), ['vam-book-start-language'], 'the other list is the book language');
   assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'button').map(b => b.text), ['取消', '開始']);
-  // DOM order: intro, estimate, models, settings.
+  // DOM order: intro, models, settings, then the estimate in the action bar.
   const order = dom.findAll(modal.modalEl, () => true);
   const at = pred => order.findIndex(pred);
   const iIntro = at(i => i.cls.includes('vam-modal-intro')), iEst = at(i => i.cls.includes('vam-book-start-estimate'));
   const iModels = at(i => i.cls.includes('vam-book-start-model-choice')), iSettings = at(i => i.cls.includes('vam-book-start-settings'));
-  assert.ok(iIntro >= 0 && iIntro < iEst && iEst < iModels && iModels < iSettings, [iIntro, iEst, iModels, iSettings].join(','));
+  assert.ok(iIntro >= 0 && iIntro < iModels && iModels < iSettings && iSettings < iEst, [iIntro, iModels, iSettings, iEst].join(','));
   void s;
   assert.equal(dom.focusedNow().text, '取消', 'the keyboard starts on Cancel, so a stray Enter never starts the run');
   cardButton(modal, '取消').click();

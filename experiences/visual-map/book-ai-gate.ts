@@ -11,7 +11,7 @@ const TOOLS: readonly AiProviderId[] = ["codex", "claude"];
 const diagnosticOf = (plugin: VisualAgentMapPlugin, tool: AiProviderId): { executable: string; installed: boolean } =>
   tool === "codex" ? plugin.codexDiagnostic() : plugin.claudeDiagnostic();
 const currentTool = (plugin: VisualAgentMapPlugin): AiProviderId =>
-  plugin.currentModelChoice().model.startsWith("claude") ? "claude" : "codex";
+  plugin.aiRuntime.runtimeFor(plugin.currentModelChoice().model).capabilities.id;
 const nothingInstalled = (): Exclude<AiSetupLook, { state: "ready" }> => ({
   state: "missing",
   options: TOOLS.map(provider => ({ provider, command: AI_INSTALL_COMMAND[provider] }))
@@ -82,7 +82,7 @@ export async function recheckAiTools(plugin: VisualAgentMapPlugin): Promise<AiSe
   const { look, useClaude } = await lookForAiTool(plugin);
   if (look.state !== "ready") return look;
   // An app server that started before the sign-in still thinks nobody is signed in. Never while something runs: a reset stops it.
-  if (!plugin.activeTasks.size) plugin.aiRuntime.reset();
+  if (plugin.aiCalls.idle) plugin.aiRuntime.reset();
   await Promise.all([plugin.refreshModelDiscovery("codex"), plugin.refreshModelDiscovery("claude")]);
   if (useClaude) await useClaudeSonnet(plugin);
   // "Found", not "connected": a tool too old to tell whether it is signed in is let through too.
@@ -98,7 +98,7 @@ export async function recheckAiTools(plugin: VisualAgentMapPlugin): Promise<AiSe
 export async function aiSignedOut(plugin: VisualAgentMapPlugin, model: string): Promise<boolean> {
   // Asked only on the first use of a tool: once its usage notice is accepted a send waits for nothing more.
   if (!plugin.usageNoticePending(model)) return false;
-  const provider: AiProviderId = model.startsWith("claude") ? "claude" : "codex";
+  const provider = plugin.aiRuntime.runtimeFor(model).capabilities.id;
   const { executable, installed } = diagnosticOf(plugin, provider);
   if (!installed || (await plugin.aiRuntime.signIn(provider, executable)) !== "out") return false;
   const look = await recheckAiTools(plugin);

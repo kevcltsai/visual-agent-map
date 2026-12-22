@@ -38,12 +38,12 @@ function rig({ codex = null, claude = null, settings = {}, pending = true } = {}
   notices.length = 0; cards.length = 0; copied.length = 0;
   const now = { codex, claude }, seen = { resets: 0, refreshed: [], asked: [], settingsOpened: 0 };
   const plugin = {
-    app: {}, settings: { cliModel: 'gpt-5.6-luna', ...settings }, currentModelListeners: new Set(), activeTasks: new Map(),
+    app: {}, settings: { cliModel: 'gpt-5.6-luna', ...settings }, currentModelListeners: new Set(), aiCalls: { idle: true },
     codexDiagnostic: () => ({ executable: CODEX, installed: now.codex !== null }),
     claudeDiagnostic: () => ({ executable: CLAUDE, installed: now.claude !== null }),
     usageNoticePending: () => pending,
     currentModelChoice: () => ({ model: plugin.settings.cliModel }),
-    aiRuntime: { signIn: async provider => { seen.asked.push(provider); return now[provider]; }, reset: () => { seen.resets++; } },
+    aiRuntime: { runtimeFor: model => ({ capabilities: { id: model.startsWith('claude:') ? 'claude' : 'codex' } }), signIn: async provider => { seen.asked.push(provider); return now[provider]; }, reset: () => { seen.resets++; } },
     refreshModelDiscovery: async provider => { seen.refreshed.push(provider); },
     openSettingsTab: () => { seen.settingsOpened++; },
     saveSettings: async () => {}, rereadAllViews() {}
@@ -149,7 +149,7 @@ test('one tool signed out, the other usable: no model chosen takes the usable on
 
 test('a found tool never stops running work: the runtimes are only reset when nothing runs', async () => {
   const r = rig({ codex: 'in' });
-  r.plugin.activeTasks.set('research', {});
+  r.plugin.aiCalls.idle = false;
   assert.equal((await Gate.recheckAiTools(r.plugin)).state, 'ready');
   assert.equal(r.seen.resets, 0);
 });

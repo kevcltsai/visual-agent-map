@@ -125,6 +125,10 @@ export class AiCalls {
     this.activeTasks = options.activeTasks ?? new Map<string, AbortController>();
   }
 
+  /** True when no AI work of the plugin is running. */
+  get idle(): boolean {
+    return this.activeTasks.size === 0;
+  }
   /** Aborts every running call, including keys other code registered. Entries stay until their owner removes them. */
   stopAll(): void {
     for (const controller of this.activeTasks.values()) controller.abort();

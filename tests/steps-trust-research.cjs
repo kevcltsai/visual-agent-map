@@ -222,26 +222,43 @@ test('the reason window names the sentences to look at; a long list is counted, 
     btns(notices.at(-1).messageEl)[0].click();
     return text(h.opened.at(-1).contentEl);
   };
-  assert.match(await said(['Practise 90 minutes a day.']), /No source found yet for: Practise 90 minutes a day\. Next:/);
+  assert.match(await said(['Practise 90 minutes a day.']), /goes back to the page and compares\. A Has a source, but not yet confirmed to say the same Practise 90 minutes a day\. Not necessarily wrong.*Next:/);
   const many = await said(['s1', 's2', 's3', 's4', 's5', 's6', 's7']);
-  assert.match(many, /s5 and 2 more s6 s7 Next:/, 'the rest is folded, not left out');
+  assert.match(many, /s5 and 2 more s6 s7 Not necessarily wrong.*Next:/, 'the rest is folded, not left out');
   assert.match(await said(), /Some numbers or statements were not found/);
 });
 
 test('the next step is said once: above the button when every card has the same, else under the cards it is for', () => {
   const said = left => { const modal = new M.TrustShortfallModal({}, left, () => {}, () => {}); modal.open(); return text(modal.contentEl); };
-  const card = (id, gap, sentences) => ({ id, title: id, level: 2, path: `${id}.md`, gap, ...(sentences ? { sentences } : {}) });
-  const same = said([card('A', 'numbers', ['s1']), card('B', 'pages', ['s2'])]);
+  const card = (id, gap, ...groups) => ({ id, title: id, level: 2, path: `${id}.md`, gap, ...(groups.length ? { sentences: groups.map(group => ({ said: `${id}-${group}`, group })) } : {}) });
+  const same = said([card('A', 'numbers', 'no_source'), card('B', 'pages', 'no_source')]);
   assert.equal(same.split('Next:').length - 1, 1);
-  assert.match(same, /s2 Next: if you will use these/);
-  const mixed = said([card('A', 'numbers', ['s1']), card('C', 'offline'), card('B', 'numbers', ['s2'])]);
-  assert.match(mixed, /A .*s1 B .*s2 Next: if you will use these.* C .*Next: /, 'cards with the same next step stand together');
-  assert.equal(mixed.split('Next:').length - 1, 2);
+  assert.match(same, /B-no_source Next: if you will use these/);
+  const mixed = said([card('A', 'numbers', 'no_source', 'unconfirmed'), card('C', 'offline'), card('B', 'numbers', 'unconfirmed', 'found_after_all')]);
+  assert.match(mixed, /^AI sometimes.* Has a source.* A A-unconfirmed B B-unconfirmed Not necessarily.* Says nothing was found.* B B-found_after_all Next: .* No source given A A-no_source Next: .* C .*Next: /, 'the kinds in order, each with its cards; then the cards with another reason');
+  assert.equal(mixed.split('Next:').length - 1, 4);
+  assert.equal(mixed.split('goes back to the page').length - 1, 1, 'why it is compared is said once');
+  assert.doesNotMatch(said([card('C', 'offline')]), /goes back to the page/, 'only with sentences to compare');
+});
+
+test('a sentence with a page has the way to it, with the words its series leads in with; a run again is not the first choice when comparing is', () => {
+  const open = (...sentences) => {
+    const modal = new M.TrustShortfallModal({}, [{ id: 'a', title: 'A', level: 2, path: 'a.md', gap: 'numbers', sentences }], () => {}, () => {});
+    modal.open();
+    return modal;
+  };
+  const one = open({ said: 'Japan 7,550', text: '2025/26 (1,000 bags): Japan 7,550', group: 'unconfirmed', url: 'https://usda.gov/coffee', read: true }, { said: 's2', group: 'unconfirmed' }, { said: 's3', group: 'unconfirmed', url: 'javascript:alert(1)' });
+  const links = dom.findAll(one.contentEl, el => el.tag === 'a');
+  assert.deepEqual(links.map(link => link.attrs.href), ['https://usda.gov/coffee'], 'no page, or no web address: no link');
+  assert.match(text(one.contentEl), /2025\/26 \(1,000 bags\): Japan 7,550 Source/);
+  assert.equal(dom.findAll(one.contentEl, el => el.tag === 'strong').length, 1, 'one card: its name once');
+  assert.equal(btns(one.modalEl).at(-1).hasClass('mod-cta'), false);
+  assert.equal(btns(open({ said: 's', group: 'no_source' }).modalEl).at(-1).hasClass('mod-cta'), true);
 });
 
 test('a click on a sentence closes the window and opens the note at it', () => {
   const shown = [];
-  const left = [{ id: 'a', title: 'A', level: 2, path: 'a.md', gap: 'numbers', sentences: ['s1', 's2'] }];
+  const left = [{ id: 'a', title: 'A', level: 2, path: 'a.md', gap: 'numbers', sentences: [{ said: 's1', group: 'unconfirmed' }, { said: 's2', text: 'In 2025: s2', group: 'unconfirmed' }] }];
   const modal = new M.TrustShortfallModal({}, left, () => {}, (card, sentence) => shown.push([card.path, sentence]));
   modal.open();
   btns(modal.contentEl)[1].click();

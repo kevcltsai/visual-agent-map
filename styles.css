@@ -2717,6 +2717,10 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-trust-left-row { display: flex; flex-direction: column; gap: 3px; padding: 10px 0; line-height: 1.5; }
 .vam-trust-left-name { display: flex; align-items: center; gap: 8px; }
 .vam-trust-left-next { margin: 4px 0 10px; color: var(--text-muted); }
+.vam-trust-left-why { margin: 0 0 10px; }
+.vam-trust-left-kind { margin: 10px 0 0; font-size: var(--font-ui-medium); font-weight: var(--font-semibold); }
+.vam-trust-left-kind + .vam-trust-left-row { padding-top: 4px; }
+.vam-trust-left-source { margin-inline-start: 10px; white-space: nowrap; }
 .vam-trust-left-which { margin: 0; padding-inline-start: 1.2em; overflow-wrap: anywhere; }
 .vam-trust-left-which button { height: auto; padding: 0; border: 0; background: none; box-shadow: none; color: inherit; font: inherit; line-height: inherit; text-align: start; white-space: normal; text-decoration: underline; cursor: pointer; }
 .vam-trust-left-which button:hover { color: var(--text-accent); }

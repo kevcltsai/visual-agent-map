@@ -27,13 +27,13 @@ export function modelSettingsBackup(saved: unknown): ModelSettingsBackup | undef
 }
 
 /** A model and level of the old settings; an empty model was "fast (automatic)", an empty level "automatic". */
-export interface OldModelPair {
+interface OldModelPair {
   model: string;
   reasoning: ReasoningLevel | "";
 }
-/** What the one-time notice says: the old pairs when the choice really changes for some work, and whether own web or picture models were dropped. */
+/** What the one-time notice says: whether the choice really changes for some work, and whether own web or picture models were dropped. */
 export interface ModelMigrationNotice {
-  before?: { chat: OldModelPair; content: OldModelPair };
+  changed: boolean;
   mediaReset: boolean;
 }
 
@@ -59,5 +59,5 @@ export function modelMigrationNotice(saved: unknown): ModelMigrationNotice | nul
   const same = chatModel === content.model && chat.reasoning === now && content.reasoning === now;
   const mediaReset = !!text(old.researchModel) || !!text(old.imageSearchModel);
   if (same && !mediaReset) return null;
-  return { ...(same ? {} : { before: { chat, content } }), mediaReset };
+  return { changed: !same, mediaReset };
 }

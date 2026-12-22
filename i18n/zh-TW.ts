@@ -2535,6 +2535,9 @@ export const zhTW: Record<TranslationKey, string> = {
   "error.plain_card_context": "這張卡的 AI 步驟沒有完成",
   "error.plain_chat_context": "AI 對話沒有完成",
   "error.plain_outline_context": "大綱草稿沒有完成",
+  "error.notice_failed": "這個動作沒有完成，請再試一次。",
+  "error.notice_failed_reason_0": "這個動作沒有完成：{0}。",
+  "error.notice_next": "請再試一次。",
   "ui.technical_details": "技術細節",
   "ui.copy_technical_details": "複製技術細節",
   // Share viewer (shipped inside the exported HTML file)

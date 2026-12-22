@@ -1,3 +1,4 @@
+import { errorNotice } from "../../visual-map/note-style-picker";
 import { ChangeSet, Text as DocText } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import {
@@ -778,7 +779,7 @@ export class MarkdownAnnotations extends Component {
       if (pictures.length && !run.controller.signal.aborted)
         await this.runPictures(path, pictures, run.controller.signal);
     } catch (error) {
-      if (!run.controller.signal.aborted) new Notice(error instanceof Error ? error.message : String(error));
+      if (!run.controller.signal.aborted) errorNotice(error);
     } finally {
       if (this.runs.get(path) === run) this.runs.delete(path);
       this.syncHeaders();

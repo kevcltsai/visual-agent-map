@@ -2552,6 +2552,9 @@ export const zhCN: Record<TranslationKey, string> = {
   "note.numbers_removed_0_1": "删掉 {0} 个找不到来源的数字：{1}",
   "note.sentences_removed_0_1": "删掉 {0} 句找不到来源的说法：{1}",
   "note.list_separator": "、",
+  "note.searched_pages": "搜索到的网页",
+  "note.searched_pages_explained":
+    "快速研究只搜索，没有打开这些网页，所以分不出哪句话出自哪一页。要逐项核对，请做“完整研究”。",
   "error.outline_generate_empty_topic": "请先输入研究主题，再生成大纲。",
   "error.outline_generate_over_budget": "主题与预设太长，无法送出；请缩短。",
   "error.outline_generate_note_too_long": "这张卡的笔记太长，无法展开",

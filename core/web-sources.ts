@@ -59,7 +59,7 @@ export function webUrlsIn(text: string): string[] {
  * Each URL of `text` outside code, images, tags and reference definitions, with whether `markers` already follow it and the
  * offset in `text` where that marker would start.
  */
-function eachUrl(
+export function eachUrl(
   text: string,
   markers: readonly string[],
   visit: (url: string, marked: boolean, match: string, tail: string, at: number) => string
@@ -115,7 +115,7 @@ export function markedUrlsIn(text: string, markers: readonly string[]): string[]
 }
 
 /** The keys of `url`: its own and, when it holds a character a URL run stops at (`'`, nested parentheses), the run's. */
-function keysOf(url: string): string[] {
+export function urlKeysOf(url: string): string[] {
   return [webUrlKey(url), webUrlKey(webUrlsIn(url)[0] ?? url)];
 }
 
@@ -136,7 +136,7 @@ export function markUnverifiedUrls(
   const seen = new Set([...known, ...verified].map(webUrlKey));
   const stale: number[] = [];
   eachUrl(detail, markers, (url, marked, match, tail, at) => {
-    if (marked && keysOf(url).some(key => good.has(key))) stale.push(at);
+    if (marked && urlKeysOf(url).some(key => good.has(key))) stale.push(at);
     return match + tail;
   });
   let text = detail;
@@ -146,7 +146,7 @@ export function markUnverifiedUrls(
     if (found) text = text.slice(0, at) + text.slice(at + space.length + found.length);
   }
   return eachUrl(text, markers, (url, marked, match, tail) =>
-    marked || keysOf(url).some(key => seen.has(key)) ? match + tail : `${match} ${marker}${tail}`
+    marked || urlKeysOf(url).some(key => seen.has(key)) ? match + tail : `${match} ${marker}${tail}`
   );
 }
 
@@ -170,7 +170,8 @@ export function dropUnverifiedUrls(
   const keep = new Set([...known, ...verified].map(webUrlKey));
   const stale: number[] = [];
   eachUrl(detail, markers, (url, marked, match, tail, at) => {
-    if (marked && (!keysOf(url).some(key => keep.has(key)) || keysOf(url).some(key => good.has(key)))) stale.push(at);
+    if (marked && (!urlKeysOf(url).some(key => keep.has(key)) || urlKeysOf(url).some(key => good.has(key))))
+      stale.push(at);
     return match + tail;
   });
   let text = detail;
@@ -180,7 +181,7 @@ export function dropUnverifiedUrls(
     if (found) text = text.slice(0, at) + text.slice(at + space.length + found.length);
   }
   const wrapped = eachUrl(text, markers, (url, _marked, match, tail) => {
-    if (keysOf(url).some(key => keep.has(key))) return match + tail;
+    if (urlKeysOf(url).some(key => keep.has(key))) return match + tail;
     let kept = "";
     if (match.startsWith("[")) kept = /^\[((?:[^[\]\n]|\[[^[\]\n]*\])*)\]\(/.exec(match)?.[1] ?? "";
     else if (/^<a[\s>]/i.test(match)) kept = match.replace(/^<a\b[^>]*>/i, "").replace(/<\/a\s*>$/i, "");

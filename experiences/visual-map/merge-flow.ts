@@ -760,8 +760,7 @@ export class MergeFlow {
       firstKind = firstNote?.topicKind,
       firstHypothesis = firstNote?.topicKind === "hypothesis" ? firstNote : undefined;
     const mergeTemplate = content ? (await this.host.style.load(language)).template : undefined;
-    // A merge by hand joins the Details only: a card with none is not in the result.
-    const webBasis = webBasisOf(content ? sourceNotes : sourceNotes.filter(note => note.detail.trim()));
+    const webBasis = webBasisOf(sourceNotes);
     // One write with the finished content (F06-z): a crash can never leave an empty shell for startup adoption to list.
     return await repo.createNote(
       sanitizeGeneratedTitle(title),

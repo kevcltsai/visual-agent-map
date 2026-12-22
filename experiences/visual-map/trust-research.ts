@@ -20,6 +20,7 @@ import type { RunAvailability } from "./run-availability";
 import type { MapSession } from "./session/map-session";
 import type { TopicSelection } from "./topic-selection";
 import type { UiParts } from "./ui-parts";
+import { backgroundResultNotice } from "../../ui/background-run";
 
 /**
  * Tokens one card's 完整研究 takes, input (cached input included) and output: a range that holds every live run measured so far
@@ -460,14 +461,15 @@ export class TrustResearch {
     LEFT.set(this.plugin, kept.set(path, left));
     if (!left.length) {
       const all = high ? t(lead ? "ui.trust_run_all_0" : "ui.trust_done_all_0", high) : "";
-      if (lead || all) new Notice([lead, all].filter(Boolean).join(" "));
+      if (lead || all) backgroundResultNotice([lead, all].filter(Boolean).join(" "));
       return;
     }
     const { map, path: open } = this.host.session();
     const mapName = (open === path && map?.title) || path.split("/").pop()!.replace(/\.md$/, "");
     // It stays until the user closes it: tokens were spent and the colour alone does not say why it did not change.
-    const notice = new Notice(
+    const notice = backgroundResultNotice(
       [lead, t(lead ? "ui.trust_run_0_1" : "ui.trust_done_0_1", high, left.length)].filter(Boolean).join(" "),
+      undefined,
       0
     );
     const button = (notice as { messageEl?: HTMLElement }).messageEl?.createEl("button", {

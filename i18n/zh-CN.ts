@@ -2080,7 +2080,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.stop_expand": "停止展开",
   "ui.research_stopped_existing_content_was_preserved": "研究已停止，原有内容保留。",
   "ui.research_stopped_saved_0": "已完成的 {0} 张已保留。",
-  "ui.research_stopped_untouched_0": "还没写到的 {0} 张没有写入，内容和原来一样。",
+  "ui.research_stopped_untouched_0": "还没写到的 {0} 张，内容和原来一样。",
   "ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved":
     "AI 结果没有保存：AI 作业期间这张卡被修改过，保存会盖掉修改。心智图没有被改动。可以重新执行；会再用 1 次 AI。",
   "ui.select_the_parent_topic_before_its_child": "请先勾选子卡片的上层卡片。",

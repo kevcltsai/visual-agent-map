@@ -39,6 +39,7 @@ import { batchPlanModes, planBatchTrees, plannedCards, type ResearchPlanSession 
 import { pickableTrees } from "./tree-picker";
 import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
 import type VisualAgentMapPlugin from "../../main";
+import { backgroundResultNotice } from "../../ui/background-run";
 
 /** What 全部研究 needs from the map view. */
 export interface ResearchAllControlHost {
@@ -256,11 +257,13 @@ export class ResearchAllControl {
       // What this run will do, said as it starts: the research switches are gone from the menu, so the notice names them.
       // A switch the user had changed is gone: said once, with the first full research after the update.
       const dropped = this.plugin.settings.researchSwitchesDropped === true;
-      new Notice(
+      // Off the header: it points at the Stop button there.
+      backgroundResultNotice(
         [
           t(settled.switches.web ? "ui.research_all_full_starting" : "ui.research_all_full_starting_offline"),
           ...(dropped ? [t("ui.research_switches_dropped")] : [])
         ].join(" "),
+        undefined,
         dropped ? 15000 : undefined
       );
       if (dropped) {
@@ -583,7 +586,7 @@ export class ResearchAllControl {
     if (!wanted.size) {
       // Every card is researched, or there is no tree: said at once, with what to choose to do them again where that is offered.
       const offered = !!treeCards.length && this.zonesAllowed();
-      new Notice(
+      backgroundResultNotice(
         treeCards.length
           ? [
               t("ui.research_all_nothing_left_0", treeCards.length),
@@ -591,6 +594,7 @@ export class ResearchAllControl {
               ...(offered ? [t("ui.research_all_redo_0", t("ui.research_all_again"))] : [])
             ].join(" ")
           : t("ui.research_all_no_tree"),
+        undefined,
         12000
       );
       nothingLeft = offered;

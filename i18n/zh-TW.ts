@@ -2082,7 +2082,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.stop_expand": "停止展開",
   "ui.research_stopped_existing_content_was_preserved": "研究已停止，原有內容保留。",
   "ui.research_stopped_saved_0": "已完成的 {0} 張已保留。",
-  "ui.research_stopped_untouched_0": "還沒寫到的 {0} 張沒有寫入，內容和原來一樣。",
+  "ui.research_stopped_untouched_0": "還沒寫到的 {0} 張，內容和原來一樣。",
   "ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved":
     "AI 結果沒有儲存：AI 作業期間這張卡被修改過，存檔會蓋掉修改。心智圖沒有被改動。可以重新執行；會再用 1 次 AI。",
   "ui.select_the_parent_topic_before_its_child": "請先勾選子卡片的上層卡片。",

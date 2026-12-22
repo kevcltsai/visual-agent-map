@@ -33,6 +33,7 @@ import {
 import { currentAlignment, hashOf } from "./tree-changes";
 import { ProofKeptMarks } from "./proof-kept-marks";
 import type VisualAgentMapPlugin from "../../main";
+import { backgroundResultNotice } from "../../ui/background-run";
 
 /** What 全部校對 needs from the map view. */
 export interface TreeProofControlHost {
@@ -625,8 +626,9 @@ export class TreeProofControl {
     this.render();
     const groups = cards.filter(card => scope.has(card.id) && card.basisIds.length).length;
     // A run takes minutes and leaves no other sign, so its end waits for the user, like that of 全部研究; whoever pressed Stop is there.
-    new Notice(
+    backgroundResultNotice(
       treeProofEndNotice(result, groups, id => this.session.notes.get(id)?.title ?? id),
+      undefined,
       result.stopped ? 12000 : 0
     );
   }

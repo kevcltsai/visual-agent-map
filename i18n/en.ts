@@ -2216,7 +2216,7 @@ export const en = {
   "ui.stop_expand": "Stop expanding",
   "ui.research_stopped_existing_content_was_preserved": "Research stopped. Existing content was preserved.",
   "ui.research_stopped_saved_0": "Saved: {0} finished.",
-  "ui.research_stopped_untouched_0": "Not reached: {0}; nothing was written to them and their content is unchanged.",
+  "ui.research_stopped_untouched_0": "Not reached: {0}; their content is unchanged.",
   "ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved":
     "The AI result was not saved: this card was edited while AI was working, and saving would overwrite that edit. Your map was not changed. Run it again; it uses 1 more AI call.",
   "ui.select_the_parent_topic_before_its_child": "Select the parent card before its child.",

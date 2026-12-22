@@ -3343,8 +3343,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_start_language_hint":
     "整本書（正文、序章、摘要、圖說）都用這個語言寫。預設依這張心智圖與標題判斷，要換別的語言可以在這裡改。",
   "ui.book_start_more": "更多設定（已預先選好，不用動也能開始）",
-  "ui.book_start_models_where": "四個步驟用的模型在設定頁調整。",
-  "ui.book_start_models_open": "打開設定頁",
+  "ui.book_start_models": "每個步驟用的模型",
+  "ui.book_start_models_same": "校對和寫作用不同的模型，比較抓得到錯。",
   "ui.book_start_value_language_0": "書的語言：{0}",
   "ui.book_start_value_reading_0": "想讀：{0}",
   "ui.book_phase_plan_review": "全書企劃好了，看方向對不對",
@@ -3501,6 +3501,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_step_plan": "企劃",
   "ui.book_step_write": "寫作",
   "ui.book_step_proof": "校對",
+  "ui.book_step_images": "找圖",
   "ui.book_reason_missing": "找不到卡片或最上層卡片",
   "ui.book_reason_card_removed": "卡片已從心智圖移除",
   "ui.book_reason_backup_failed": "備份失敗，為保護原文未改寫",

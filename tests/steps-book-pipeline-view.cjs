@@ -681,8 +681,8 @@ test('start card: opens with the estimate (every step counted, about minutes), t
   const areas = dom.findAll(modal.modalEl, i => i.tag === 'textarea');
   assert.equal(areas.length, 6);
   for (const area of areas) assert.ok(shown(area), 'each field is on screen');
-  assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'select').map(i => i.attrs.id), ['vam-book-start-language'], 'the only list is the book language');
-  assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'button').map(b => b.text), ['打開設定頁', '書的語言：繁體中文', '想讀：1 小時', '取消', '開始']);
+  assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'select').map(i => i.attrs.id), ['vam-book-start-language', 'vam-book-start-model-plan', 'vam-book-start-model-write', 'vam-book-start-model-images', 'vam-book-start-model-proof'], 'the book language and the model of each step');
+  assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'button').map(b => b.text), ['書的語言：繁體中文', '想讀：1 小時', '取消', '開始']);
   // DOM order: kind, intro, "More settings", then the estimate in the action bar.
   const order = dom.findAll(modal.modalEl, () => true);
   const at = cls => order.findIndex(i => i.cls.split(' ').includes(cls));
@@ -709,6 +709,19 @@ test('start card: the book language shows the content language by default (not t
   cardButton(second, '開始').click();
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.deepEqual(again.languages, ['en']);
+});
+
+test('start card: a model picked under "More settings" is saved when Start is pressed, before the run; Cancel saves nothing', async () => {
+  const pick = modal => { const list = dom.findAll(modal.modalEl, i => i.tag === 'select' && i.attrs.id === 'vam-book-start-model-write')[0]; list.value = 'claude:haiku'; list.change(); };
+  const h = await harness({ book: false });
+  const modal = await openCard(h);
+  pick(modal); cardButton(modal, '取消').click();
+  assert.equal(h.ctl.saves.length, 0);
+  const second = await openCard(h);
+  pick(second); cardButton(second, '開始').click();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(h.ctl.saves.length, 1); assert.equal(h.ctl.saves[0].bookWriteModel, 'claude:haiku');
+  assert.equal(h.entries.length, 1, 'and the run starts');
 });
 
 test('start card: the first screen makes no AI call; the suggestions are asked for once, when "More settings" is opened', async () => {

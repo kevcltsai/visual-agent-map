@@ -1,6 +1,7 @@
 import { App, Modal } from "obsidian";
 import { OUTPUT_LANGUAGE_CHOICES, SUPPORTED_LANGUAGES, t, type ContentLanguage, type TranslationKey } from "../../i18n";
 import { modalActions } from "../../ui/modals/action-bar";
+import { syncModelSelect } from "../../core/model-discovery";
 import {
   BOOK_SETTING_FIELDS,
   MAX_AI_FIX_ROUNDS,
@@ -54,7 +55,7 @@ import { TOKENS_PER_WAN, bookTokensNumber } from "./book-tokens-text";
  * The card shown when "Picture book" is pressed: the kind of book, what will happen, and about how long and how many tokens beside
  * Start. Everything else has a ready value and folds into "More settings" (owner 2026-12-22): reader, reading time, language, the other
  * whole-book settings (a grey italic suggestion shows in an empty field as a hint only: a field left empty stays empty and the global plan
- * decides it), source check and token limit. The four models are set on the settings page only.
+ * decides it), source check, token limit and the model of each step (the settings page holds the same four).
  */
 
 /** How long the start card waits for its grey suggestions before it stays blank. */
@@ -388,10 +389,10 @@ export interface BookStartInput {
   trialCards: number;
   /** The preface + chapters + sections (`bookStructure()`); no longer shown: the cost line names the card count only. */
   structure?: { chapters: number; sections: number };
-  /** The model ids the four steps use (from the settings page): the estimate counts with them. */
+  /** The model ids the four steps use (from the settings page): the estimate counts with them. The card changes its own copy only. */
   models: BookStartModels;
-  /** Opens the settings page, where the four models are set. */
-  openSettings?: () => void;
+  /** The same list and labels as the AI model dropdown. */
+  modelChoice: { options: () => string[]; label: (model: string) => string };
   /** Called once, when "More settings" is first open: the grey suggestions are asked for only then. */
   onMoreOpen?: () => void;
   /** The root topic's current whole-book settings, shown in the fields. */
@@ -425,11 +426,21 @@ export interface BookStartInput {
     /** The kind chosen in the card; the caller saves it on the root (illustrated removes the key) before the run starts. */
     kind: BookKind,
     /** The language shown in the card when Start was pressed (absent when the card was given none). */
-    language?: ContentLanguage
+    language: ContentLanguage | undefined,
+    /** The models shown in the card when Start was pressed; the caller saves the changed ones before the run starts. */
+    models: BookStartModels
   ) => void;
   /** Called when the card closes for any reason: a suggestion still being made is dropped. */
   onClose?: () => void;
 }
+
+/** The four steps in the order they run. */
+const MODEL_STEPS: readonly { step: keyof BookStartModels; label: TranslationKey }[] = [
+  { step: "plan", label: "ui.book_step_plan" },
+  { step: "write", label: "ui.book_step_write" },
+  { step: "images", label: "ui.book_step_images" },
+  { step: "proof", label: "ui.book_step_proof" }
+];
 
 const FIELD_LABEL: Record<BookSettingField, TranslationKey> = {
   reader: "ui.book_setting_reader",
@@ -623,6 +634,8 @@ export class BookStartModal extends Modal {
   private reading: ReadingChoice | null = null;
   /** The language the card holds now (the book is written in it). */
   private language: ContentLanguage | undefined;
+  /** The card's own copy of the models: Cancel leaves the settings as they were. */
+  private readonly models: BookStartModels;
   private fitEl: HTMLElement | null = null;
   private smallerEl: HTMLElement | null = null;
   constructor(
@@ -630,6 +643,7 @@ export class BookStartModal extends Modal {
     private input: BookStartInput
   ) {
     super(app);
+    this.models = { ...input.models };
   }
   /** True from open to close (the screen opens one card at a time). Not named isOpen: Obsidian's Modal writes that property itself. */
   get isShown(): boolean {
@@ -724,12 +738,7 @@ export class BookStartModal extends Modal {
     this.fields.areas.get("length")?.addEventListener("input", () => this.refreshReading());
     this.renderSourceCheck(more);
     this.renderTokenLimit(more);
-    const models = more.createEl("p", { cls: "vam-book-start-models-where" });
-    models.createSpan({ text: t("ui.book_start_models_where") });
-    if (this.input.openSettings) {
-      const open = models.createEl("button", { text: t("ui.book_start_models_open"), attr: { type: "button" } });
-      open.addEventListener("click", () => this.input.openSettings?.());
-    }
+    this.renderModels(more);
     // Time and tokens sit in the fixed action bar, beside Start: they are on screen before the first scroll.
     const actions = modalActions(this);
     actions.addClass("vam-book-start-actions");
@@ -872,6 +881,34 @@ export class BookStartModal extends Modal {
       });
     }
   }
+  /** The model each step uses now, changed on the spot: leaving for the settings page would lose what is typed here. */
+  private renderModels(parent: HTMLElement): void {
+    const group = parent.createDiv({
+      cls: "vam-book-start-models",
+      attr: { role: "group", "aria-labelledby": "vam-book-start-models-label" }
+    });
+    group.createEl("strong", { text: t("ui.book_start_models"), attr: { id: "vam-book-start-models-label" } });
+    const { options, label } = this.input.modelChoice;
+    let same: HTMLElement | null = null;
+    const refreshSame = (): void =>
+      same?.setText(this.models.proof === this.models.write ? t("ui.book_start_models_same") : "");
+    for (const { step, label: name } of MODEL_STEPS) {
+      const id = `vam-book-start-model-${step}`;
+      group.createEl("label", { text: t(name), attr: { for: id } });
+      const select = group.createEl("select", { cls: "dropdown", attr: { id } });
+      select.add(new Option(this.models[step], this.models[step]));
+      select.value = this.models[step];
+      syncModelSelect(select, options(), label, t("ui.current_model_is_unavailable"));
+      select.addEventListener("change", () => {
+        if (!select.value) return;
+        this.models[step] = select.value;
+        refreshSame();
+        this.refreshEstimate();
+      });
+    }
+    same = group.createEl("small", { cls: "vam-book-start-models-same", attr: { role: "status" } });
+    refreshSame();
+  }
   private renderTokenLimit(parent: HTMLElement): void {
     const group = parent.createDiv({ cls: "vam-book-start-call-limit" });
     group.createEl("strong", { text: t("ui.book_token_limit") });
@@ -914,7 +951,7 @@ export class BookStartModal extends Modal {
     const estimate = bookStartEstimate(
       this.input.cards,
       this.input.trialCards,
-      this.input.models,
+      this.models,
       this.currentTokenLimit(),
       length,
       this.kind
@@ -940,7 +977,8 @@ export class BookStartModal extends Modal {
     for (const [field, area] of this.fields?.areas ?? []) typed[field] = area.value;
     // An empty field stays empty: the global plan decides it (the grey suggestion was only a hint).
     const patch = bookSettingsPatch(this.input.settings, typed);
+    const limit = this.currentTokenLimit();
     this.close();
-    this.input.onStart(patch, this.sourceCheck, this.currentTokenLimit(), this.minutes, this.kind, this.language);
+    this.input.onStart(patch, this.sourceCheck, limit, this.minutes, this.kind, this.language, this.models);
   }
 }

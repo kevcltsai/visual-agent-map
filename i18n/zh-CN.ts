@@ -3342,8 +3342,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_start_language_hint":
     "整本书（正文、序章、摘要、图说）都用这个语言写。默认依这张思维导图与标题判断，要换别的语言可以在这里改。",
   "ui.book_start_more": "更多设置（已预先选好，不用动也能开始）",
-  "ui.book_start_models_where": "四个步骤用的模型在设置页调整。",
-  "ui.book_start_models_open": "打开设置页",
+  "ui.book_start_models": "每个步骤用的模型",
+  "ui.book_start_models_same": "校对和写作用不同的模型，更容易发现错误。",
   "ui.book_start_value_language_0": "书的语言：{0}",
   "ui.book_start_value_reading_0": "想读：{0}",
   "ui.book_phase_plan_review": "全书企划好了，看方向对不对",
@@ -3500,6 +3500,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_step_plan": "企划",
   "ui.book_step_write": "写作",
   "ui.book_step_proof": "校对",
+  "ui.book_step_images": "找图",
   "ui.book_reason_missing": "找不到卡片或最上层卡片",
   "ui.book_reason_card_removed": "卡片已从地图移除",
   "ui.book_reason_backup_failed": "备份失败，为保护原文未改写",

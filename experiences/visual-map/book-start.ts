@@ -23,6 +23,7 @@ import {
   BOOK_SUGGEST_TIMEOUT_MS,
   BookSettingsViewModal,
   BookStartModal,
+  type BookStartModels,
   deletedChapterTitles
 } from "./book-pipeline-start-modal";
 import { TaskOptions } from "./modals";
@@ -232,7 +233,10 @@ export class BookStart {
         images: this.plugin.settings.bookImageModel,
         proof: this.plugin.settings.bookProofModel
       },
-      openSettings: () => this.plugin.openSettingsTab(),
+      modelChoice: {
+        options: () => this.plugin.availableModels(),
+        label: model => this.plugin.modelLabel(model)
+      },
       onMoreOpen: () => beginSuggesting(),
       settings: rootNote?.bookSettings ?? {},
       sourceCheck: rootNote?.bookSourceCheck ?? "summary",
@@ -251,7 +255,7 @@ export class BookStart {
         window.clearTimeout(suggestTimer);
         suggesting.abort();
       },
-      onStart: (patch, sourceCheck, tokenLimit, minutes, kind, chosen) => {
+      onStart: (patch, sourceCheck, tokenLimit, minutes, kind, chosen, models) => {
         void this.bookBar.bookEntry(async () => {
           // A chat chain holding the map refuses before anything is written.
           if (this.bookPipelineBlocked()) throw new BookPipelineRunError("blocked");
@@ -262,6 +266,8 @@ export class BookStart {
             target = this.map ? bookRootOf(this.map.nodes) : undefined;
             if (!target) return;
           }
+          // The models picked in the card are saved only now (a Cancel leaves the settings as they were); the run reads them from there.
+          await this.saveBookModels(models);
           // Only the fields the owner changed are written, and only to the root topic; an empty field is left for the global plan.
           if (target && Object.keys(patch).length) await this.plugin.repo.writeBookSettings(target.path, patch);
           // The source check is stored on the root only when it changed (summary removes the key).
@@ -321,6 +327,18 @@ export class BookStart {
     this.host.openMapModal(modal);
     // No call is made (every field filled, or no root): the "thinking up suggestions" line must not stay.
     if (!suggestCall) modal.setSuggestions(null);
+  }
+  private async saveBookModels(models: BookStartModels): Promise<void> {
+    const settings = this.plugin.settings;
+    const picked = {
+      bookPlanModel: models.plan,
+      bookWriteModel: models.write,
+      bookImageModel: models.images,
+      bookProofModel: models.proof
+    };
+    if ((Object.keys(picked) as (keyof typeof picked)[]).every(key => settings[key] === picked[key])) return;
+    Object.assign(settings, picked);
+    await this.plugin.saveSettings();
   }
   /**
    * The old whole-map start rewrote the research cards (plan callout, properties, positions, then their text). A map with exactly one

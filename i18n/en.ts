@@ -3587,8 +3587,8 @@ export const en = {
   "ui.book_start_language_hint":
     "The whole book is written in this language: chapters, preface, summaries and captions. Pre-filled from your mind map and its titles; change it if you want another.",
   "ui.book_start_more": "More settings (ready-made choices are already set)",
-  "ui.book_start_models_where": "The models of the four steps are set on the settings page.",
-  "ui.book_start_models_open": "Open settings",
+  "ui.book_start_models": "Model for each step",
+  "ui.book_start_models_same": "Proofreading finds more mistakes with a different model from writing.",
   "ui.book_start_value_language_0": "Language: {0}",
   "ui.book_start_value_reading_0": "Reading time: {0}",
   "ui.book_phase_plan_review": "Whole-book plan ready, check the direction",
@@ -3750,6 +3750,7 @@ export const en = {
   "ui.book_step_plan": "Planning",
   "ui.book_step_write": "Writing",
   "ui.book_step_proof": "Proofreading",
+  "ui.book_step_images": "Pictures",
   "ui.book_reason_missing": "the card or top-level card was not found",
   "ui.book_reason_card_removed": "the card was removed from the map",
   "ui.book_reason_backup_failed": "the backup failed, so the original was not rewritten",

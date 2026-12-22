@@ -1,0 +1,111 @@
+{
+  "name": "book start: the model of each step shows under More settings and changes on the spot (needs scripts/book-fixture.mjs; no AI run)",
+  "allowErrors": true,
+  "steps": [
+    {
+      "wait": true
+    },
+    {
+      "trust": true
+    },
+    {
+      "window": "wide"
+    },
+    {
+      "theme": "light"
+    },
+    {
+      "eval": "app.plugins.plugins['visual-agent-map'].changeLanguage('zh-TW')"
+    },
+    {
+      "eval": "app.plugins.plugins['visual-agent-map'].openMapInNewTab('Agent Workspace/Topics/Book Fixture/Map.md').then(view=>!!view)"
+    },
+    {
+      "waitFor": ".vam-book-button"
+    },
+    {
+      "sleep": 1000
+    },
+    {
+      "click": ".vam-book-button"
+    },
+    {
+      "waitFor": ".vam-book-start-go"
+    },
+    {
+      "click": ".vam-book-start-more-summary"
+    },
+    {
+      "waitFor": ".vam-book-start-suggesting",
+      "gone": true,
+      "timeoutMs": 30000
+    },
+    {
+      "eval": "(()=>{const f=document.querySelector('#vam-book-start-reader');f.value='第一次學睡眠的人';f.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.vam-book-start-models').scrollIntoView({block:'center'});return true})()"
+    },
+    {
+      "sleep": 400
+    },
+    {
+      "screenshot": "models"
+    },
+    {
+      "assert": "the four lists show the models in the settings",
+      "eval": "(()=>{const s=app.plugins.plugins['visual-agent-map'].settings;return document.querySelector('#vam-book-start-model-plan').value===s.bookPlanModel&&document.querySelector('#vam-book-start-model-write').value===s.bookWriteModel&&document.querySelector('#vam-book-start-model-images').value===s.bookImageModel&&document.querySelector('#vam-book-start-model-proof').value===s.bookProofModel})()"
+    },
+    {
+      "eval": "(()=>{const w=document.querySelector('#vam-book-start-model-write'),p=document.querySelector('#vam-book-start-model-proof'),o=[...w.options].find(x=>!x.disabled&&x.value!==w.value);window.__saved=app.plugins.plugins['visual-agent-map'].settings.bookWriteModel;for(const l of [w,p]){l.value=o.value;l.dispatchEvent(new Event('change',{bubbles:true}))}return o.value})()"
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "assert": "the same model for writing and proofreading gets its line",
+      "selector": ".vam-book-start-models-same",
+      "visible": true
+    },
+    {
+      "assert": "what was typed is still there",
+      "eval": "document.querySelector('#vam-book-start-reader').value",
+      "equals": "第一次學睡眠的人"
+    },
+    {
+      "screenshot": "models-changed"
+    },
+    {
+      "window": "narrow"
+    },
+    {
+      "sleep": 600
+    },
+    {
+      "eval": "document.querySelector('.vam-book-start-models').scrollIntoView({block:'center'})"
+    },
+    {
+      "sleep": 300
+    },
+    {
+      "screenshot": "models-narrow"
+    },
+    {
+      "assert": "narrow: the lists stay inside the window",
+      "eval": "[...document.querySelectorAll('.vam-book-start-models select')].every(e=>e.getBoundingClientRect().right<=document.querySelector('.modal-content').getBoundingClientRect().right)"
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "waitFor": ".vam-book-start-go",
+      "gone": true
+    },
+    {
+      "assert": "closing without Start saves no model",
+      "eval": "app.plugins.plugins['visual-agent-map'].settings.bookWriteModel===window.__saved"
+    },
+    {
+      "assert": "no book run was started",
+      "selector": ".vam-book-bar",
+      "visible": false
+    }
+  ]
+}

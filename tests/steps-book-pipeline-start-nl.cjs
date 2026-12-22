@@ -29,6 +29,7 @@ const card = ({ settings = {}, sourceCheck, tokenLimit, onStart = () => {}, card
   const modal = new bundle.BookStartModal({}, {
     cards, trialCards: 2,
     models: { plan: 'a', write: 'b', images: 'c', proof: 'd' },
+    modelChoice: { options: () => ['a', 'b', 'c', 'd', 'e-opus'], label: x => `M-${x}` },
     settings,
     ...(sourceCheck ? { sourceCheck } : {}),
     ...(tokenLimit !== undefined ? { tokenLimit } : {}),
@@ -40,9 +41,9 @@ const card = ({ settings = {}, sourceCheck, tokenLimit, onStart = () => {}, card
   return modal;
 };
 
-test('start nl (owner 2026-12-22): the first screen asks for the kind of book only; reader, time, language and the whole-book settings fold into "More settings"; the four models are on the settings page only', () => {
-  let opened = 0, settings = 0;
-  const modal = card({ folded: true, extra: { onMoreOpen: () => opened++, openSettings: () => settings++ } });
+test('start nl (owner 2026-12-22): the first screen asks for the kind of book only; reader, time, language and the whole-book settings fold into "More settings"; the four models too', () => {
+  let opened = 0;
+  const modal = card({ folded: true, extra: { onMoreOpen: () => opened++ } });
   assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'details').length, 1);
   assert.equal(!!moreOf(modal).open, false);
   assert.ok(dom.texts(modal.modalEl).includes('更多設定（已預先選好，不用動也能開始）'));
@@ -50,15 +51,13 @@ test('start nl (owner 2026-12-22): the first screen asks for the kind of book on
   assert.ok(byCls(modal, 'vam-book-kind').every(shown), 'the kind is on screen');
   assert.ok(shown(byCls(modal, 'vam-book-start-estimate')[0]), 'time and tokens too');
   const folded = dom.findAll(modal.modalEl, i => i.tag === 'textarea' || i.tag === 'select');
-  assert.equal(folded.length, 6, 'the six fields; no model list');
+  assert.equal(folded.length, 10, 'the six fields and the four models');
   for (const el of folded) assert.ok(!shown(el));
   assert.equal(opened, 0, 'the grey suggestions cost a call: not before the fields are on screen');
   assert.equal(dom.focusedNow().text, '取消', 'the keyboard still starts on Cancel');
   openMore(modal); openMore(modal);
   assert.equal(opened, 1);
   for (const el of folded) assert.ok(shown(el));
-  dom.findAll(modal.modalEl, i => i.tag === 'button').find(b => b.text === '打開設定頁').click();
-  assert.equal(settings, 1);
   modal.close();
 });
 
@@ -68,7 +67,7 @@ test('start nl: the language and the reading time, fixed once the book starts, s
   const values = () => byCls(modal, 'vam-book-start-value');
   assert.deepEqual(values().map(b => b.text), ['書的語言：繁體中文', '想讀：1 小時']);
   assert.ok(values().every(shown), 'on the first screen');
-  const select = dom.find(modal.modalEl, i => i.tag === 'select');
+  const select = dom.find(modal.modalEl, i => i.tag === 'select' && i.attrs.id === 'vam-book-start-language');
   values()[0].click();
   assert.equal(moreOf(modal).open, true);
   assert.equal(dom.focusedNow(), select);
@@ -83,6 +82,24 @@ test('start nl: the language and the reading time, fixed once the book starts, s
   assert.equal(values()[1].text, '想讀：30 分鐘');
   startBtn(modal).click();
   assert.deepEqual(got, [[30, 'en']]);
+});
+
+test('start nl: "More settings" shows the model each step uses; a change on the spot keeps what is typed, moves the estimate and reaches Start only', () => {
+  const got = [], models = { plan: 'a', write: 'b', images: 'c', proof: 'd' };
+  const modal = card({ extra: { models }, onStart: (...args) => got.push([args[0].tone, args[6]]) });
+  const list = step => dom.find(modal.modalEl, i => i.tag === 'select' && i.attrs.id === `vam-book-start-model-${step}`);
+  assert.deepEqual(['plan', 'write', 'images', 'proof'].map(step => list(step).value), ['a', 'b', 'c', 'd']);
+  for (const text of ['企劃', '寫作', '找圖', '校對']) assert.ok(dom.texts(byCls(modal, 'vam-book-start-models')[0]).includes(text), text);
+  type(modal, '語氣', '手打語氣');
+  const before = estimateText(modal), same = byCls(modal, 'vam-book-start-models-same')[0];
+  assert.equal(same.text, '');
+  for (const step of ['write', 'proof']) { list(step).value = 'e-opus'; list(step).fire('change'); }
+  assert.notEqual(estimateText(modal), before, 'a slower model takes longer');
+  assert.equal(same.text, '校對和寫作用不同的模型，比較抓得到錯。');
+  assert.equal(field(modal, '語氣').value, '手打語氣');
+  assert.equal(models.write, 'b', 'the caller\'s models are not touched: Cancel changes nothing');
+  startBtn(modal).click();
+  assert.deepEqual(JSON.parse(JSON.stringify(got)), [['手打語氣', { plan: 'a', write: 'e-opus', images: 'c', proof: 'e-opus' }]]);
 });
 
 test('start nl: "More settings" opens by itself when the book already holds a value of the owner\'s, so nothing is applied unseen', () => {

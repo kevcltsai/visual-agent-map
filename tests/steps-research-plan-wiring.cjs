@@ -1053,11 +1053,11 @@ test('H2 edge: a fence with a "## " line and the same paragraph twice stay whole
   }
 });
 
-for (const style of ['builtin:general', 'builtin:ai-suggested']) {
-  test(`H2 style ${style}: a handwritten note keeps its text whole and its own sections get nothing inserted; the findings go on top`, async () => {
+for (const style of ['builtin:general', undefined]) {
+  test(`H2 style ${style ?? 'the default (AI suggested)'}: a handwritten note keeps its text whole and its own sections get nothing inserted; the findings go on top`, async () => {
     const old = '### Mine\n\nMy own paragraph.\n\n### Notes\n\nMore of mine.';
     const h = await keepHarness({ detail: old });
-    h.host.settings.noteStyleByKind = { topic: style };
+    if (style) h.host.settings.noteStyleByKind = { topic: style };
     h.reply = 'AI one';
     await h.run();
     const detail = await rootDetail(h);

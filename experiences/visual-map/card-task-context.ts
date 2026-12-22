@@ -1,3 +1,4 @@
+import { handwritingRequest } from "../../ai/note-style-handwriting";
 import { isPureAiDetail } from "../../core/detail-ai-hash";
 import {
   cardOutputLanguage,
@@ -251,17 +252,22 @@ export class CardTaskContext {
     forceTemplate?: string,
     handwritten?: boolean
   ): RunStyle {
-    return this.noteStyles.runStyle({
-      ...(handwritten ? { handwritten } : {}),
-      choice: { style: chosenStyle },
-      // A book chapter is always written on the book-chapter template (the card's own style and template are not used or changed).
-      topic: forceTemplate
-        ? { template: forceTemplate, tone: note.toneId }
-        : { style: note.noteStyle, template: note.detailTemplateId, tone: note.toneId },
-      kind: note.topicKind ?? "topic",
-      outputLanguage,
-      detail: note.detail
-    });
+    return this.noteStyles.runStyle(
+      handwritingRequest(
+        this.plugin.settings,
+        {
+          choice: { style: chosenStyle },
+          // A book chapter is always written on the book-chapter template (the card's own style and template are not used or changed).
+          topic: forceTemplate
+            ? { template: forceTemplate, tone: note.toneId }
+            : { style: note.noteStyle, template: note.detailTemplateId, tone: note.toneId },
+          kind: note.topicKind ?? "topic",
+          outputLanguage,
+          detail: note.detail
+        },
+        handwritten
+      )
+    );
   }
   async topicReferenceGroup(
     sources: Pick<MapNode, "path">[],

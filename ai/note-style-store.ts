@@ -116,11 +116,6 @@ export interface RunStyleRequest {
   topic?: StyleLevel;
   /** The kind of the note ("topic" for a note with no type). */
   kind: StyleKind;
-  /**
-   * The run goes into a note that is not pure AI text and new findings only go in on top (update mode "top"): the AI-suggested
-   * style then stands aside for the standard sections, so the findings are never inserted into the writer's own sections.
-   */
-  handwritten?: boolean;
   /** The language the note is written in (the interface language is read from the settings). */
   outputLanguage: ContentLanguage;
   /**
@@ -539,8 +534,6 @@ export class NoteStyleStore {
         tryRef(typeof own === "string" ? own : undefined) ??
         this.recipeFromRef(KIND_DEFAULT_RECIPE[kind], kind, language)!;
     }
-    if (chosen.aiDecidesSections && request.handwritten)
-      chosen = this.recipeFromRef("builtin:general", kind, language) ?? chosen;
     const style = this.assemble(chosen, source, missing, language);
     return chosen.aiDecidesSections ? this.withAiSections(style, request.detail, language, request.rewrite) : style;
   }

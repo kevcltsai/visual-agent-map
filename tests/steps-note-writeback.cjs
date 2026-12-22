@@ -528,7 +528,7 @@ function topHypothesisStyles(host) {
     folderExists: folder => Object.keys(files).some(file => file.startsWith(`${folder}/`)),
     createFolder: async () => {}, create: async () => {}, trash: async () => {}
   };
-  Object.assign(host.settings, { noteStylesFolder: 'WS/S', noteStyleByKind: { hypothesis: 'file:TopHyp' } });
+  Object.assign(host.settings, { noteStylesFolder: 'WS/S', noteStyleByKind: { topic: 'builtin:general', hypothesis: 'file:TopHyp' } });
   host.noteStyles = new (loadSource('export { NoteStyleStore } from "./ai/note-style-store";').NoteStyleStore)({ settings: () => host.settings, port, save: async () => {} });
 }
 async function wiring({ kind = 'hypothesis', detail = OLD, reply, language = 'zh-TW', ai = false } = {}) {
@@ -555,6 +555,7 @@ async function wiring({ kind = 'hypothesis', detail = OLD, reply, language = 'zh
   });
   repo.settings = host.settings;
   if (kind === 'hypothesis') topHypothesisStyles(host);
+  else host.settings.noteStyleByKind = { topic: 'builtin:general' };
   const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class {} } });
   const view = new VisualAgentMapView({ app }, S.attachTopicRuns(host));
   Object.assign(view, { path: MAP_PATH, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} }); view.historyTravel.updateHistoryButtons = () => {};

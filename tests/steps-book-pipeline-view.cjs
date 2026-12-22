@@ -2918,6 +2918,13 @@ test('the proofread cell says the whole-book check is left, never a full count, 
     assert.ok(!full.test(bar.stages), bar.stages);
   }
   assert.match(at('writing', slot()).stages, full);
+  // Stopped before the whole-book check: every card is done, the book is not.
+  const stopped = bookData({ phase: 'writing', status: 'stopped', aiProof: cards });
+  const said = texts(ui.renderBookBar(dom.element('div'), ui.bookBarState(stopped, undefined, () => 'checked'), calls().actions)).join('|');
+  assert.ok(said.includes('還有整本校對') && !said.includes(`完成 ${n}/${n}`), said);
+  // The chief editor reads every plan once the cards are planned: the same rule.
+  const plan = current => texts(ui.renderBookBar(dom.element('div'), ui.bookBarState(bookData({ phase: 'planning', globalPlanned: true }), doneProg({ phase: 'planning', active: true, current }), () => 'planned'), calls().actions)).join('|');
+  for (const current of [[], [{ nodeId: '#plan-edit', step: 'plan', startedAt: 1 }]]) assert.match(plan(current), /企劃\|還有總編輯通讀/);
   assert.equal(ui.bookProgressAnswerText(at('gate2', slot()).state.model).split('\n')[0], '還沒完成，書正在更新。');
 });
 
@@ -2932,12 +2939,16 @@ test('the line under the left-over list names what settles each kind that is the
   };
   const chapter = { b: slot({ open: [item('1')] }) }, fixable = slot({ open: [item('1')] });
   assert.match(hint(againData(chapter)).text, /再修一輪.*重寫這一篇/);
-  assert.equal(hint(againData({}, fixable)).text, '整本書的問題按「再修一輪」。', 'a rewrite settles no whole-book problem');
-  assert.match(hint(againData(chapter, fixable)).text, /重寫這一篇.*整本書的問題按「再修一輪」/);
+  assert.equal(hint(againData({}, fixable)).text, '整本書的問題先按「再修一輪」；改過或重寫過任何一章後，AI 就修不了，會留著。', 'a rewrite settles no whole-book problem');
+  assert.match(hint(againData(chapter, fixable)).text, /重寫這一篇.*整本書的問題先按「再修一輪」/);
   const stuck = hint(againData({}, slot({ open: [item('1', 'unfixable')] })));
   assert.match(stuck.text, /^AI 改不了/);
   assert.equal(stuck.state.fixAgain, undefined);
   assert.match(hint(againData({}, slot({ incomplete: true }))).text, /^整本校對沒跑完.*會留著/);
+  // A round that takes no chapter is not offered for the chapter's problem; a locked one is unlocked first.
+  for (const mine of [slot({ open: [item('1', 'unfixable')] }), slot({ incomplete: true })])
+    assert.match(hint(againData({ b: mine }, fixable)).text, /^看過不會減少：在那一章的卡片選「重寫這一篇」。整本書/);
+  assert.match(hint(againData({}, slot({ locked: ['b'], incomplete: true, open: [item('1', 'ai_locked')] }))).text, /^鎖定的章節先解鎖/);
   const busy = hint(againData(chapter, fixable), { active: true, current: [{ nodeId: 'a', step: 'proof', startedAt: 1 }] });
   assert.equal(busy.text, '');
   assert.equal(busy.state.fixAgain, undefined);

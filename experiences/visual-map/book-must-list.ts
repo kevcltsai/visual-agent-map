@@ -132,18 +132,23 @@ export function renderMustList(
 }
 
 /**
- * What makes the must-fix items go away, only for the kinds that are there: a chapter's problem goes with a fix round or a rewrite of
- * that chapter, a whole-book finding only with a fix round, and two kinds nothing in the interface settles today (said, not promised).
+ * What makes the must-fix items go away, one line for each kind that is there: a chapter's problem goes with a fix round (only when the
+ * round takes a chapter) or a rewrite of that chapter; a whole-book finding only with a fix round, and only before any chapter's text
+ * changes; a locked chapter's once it is unlocked. Two kinds nothing in the interface settles today: that is said, not promised.
  */
-export function leftHint(items: readonly BookMustItem[], fixAgain?: Pick<FixAgainPlan, "book">): string[] {
-  const wholeBook = items.filter(item => !item.nodeId && item.reason !== "proof_incomplete");
-  const stuck = wholeBook.filter(item => !fixAgain?.book || AI_AGAIN_EXCLUDED.includes(item.reason));
-  const keys: TranslationKey[] = [];
-  if (items.some(item => item.nodeId)) keys.push(fixAgain ? "ui.book_left_hint" : "ui.book_left_hint_rewrite");
-  if (stuck.length < wholeBook.length) keys.push("ui.book_left_hint_book");
-  if (stuck.length) keys.push("ui.book_left_hint_stuck");
-  if (items.some(item => !item.nodeId && item.reason === "proof_incomplete")) keys.push("ui.book_left_hint_incomplete");
-  return keys.map(key => t(key));
+export function leftHint(
+  items: readonly BookMustItem[],
+  fixAgain?: Pick<FixAgainPlan, "book" | "chapters" | "retry">
+): string[] {
+  const settles = (item: BookMustItem): TranslationKey => {
+    if (item.reason === "ai_locked") return "ui.book_left_hint_locked";
+    if (item.nodeId) return fixAgain?.chapters || fixAgain?.retry ? "ui.book_left_hint" : "ui.book_left_hint_rewrite";
+    if (item.reason === "proof_incomplete") return "ui.book_left_hint_incomplete";
+    return fixAgain?.book && !AI_AGAIN_EXCLUDED.includes(item.reason)
+      ? "ui.book_left_hint_book"
+      : "ui.book_left_hint_stuck";
+  };
+  return [...new Set(items.map(settles))].map(key => t(key));
 }
 
 /** The progress model of a book that is at work again after it was done: never "finished", nor "press fix again", while it runs. */

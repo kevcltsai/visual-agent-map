@@ -6767,7 +6767,7 @@ test('AI lock, whole book: unlocked, "fix again" whose re-check keeps failing gi
   assert.equal(fixAgainPlan(state, 0).book, false, 'a failed proofread is not offered one more round');
   const page = pageFiles(holder.v).at(-1)[1];
   assert.doesNotMatch(page, /SecretTitleA：AI 校對沒有跑完/, `the unlocked chapter is not named as the reason: ${page}`);
-  assert.match(page, /^- AI 校對沒有跑完，這章沒有完整查過$/m, 'the book as a whole is named as not fully checked');
+  assert.match(page, /^- AI 校對沒有跑完，內容沒有完整查過$/m, 'the book as a whole is named as not fully checked');
 });
 test('AI lock, whole book: the check\'s chapter numbers map back past a chapter locked before it: chapter 2 of the call is the book\'s chapter 3', async () => {
   const holder = {};

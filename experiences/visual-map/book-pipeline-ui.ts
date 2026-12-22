@@ -25,7 +25,7 @@ import {
   type LightState
 } from "../../core/book-pipeline/progress";
 import { workLineOf } from "./book-work-line";
-import { bookEtaText, bookFootText, CELL_KEY, cellText, renderTrack } from "./book-foot";
+import { bookEtaText, bookFootText, CELL_KEY, cellText, renderTrack, stoppedText } from "./book-foot";
 import { bookProgressAnswerText, bookSayText } from "./book-say";
 import {
   aiNumbers,
@@ -698,7 +698,7 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
       cls: "vam-book-bar-counts",
       text: state.failure
         ? t("ui.book_failed_at_0_1", t(PHASE_KEY[state.phase]), bookFailureText(state.failure))
-        : t(state.structure ? "ui.book_stopped_done_cards_0_1" : "ui.book_stopped_done_0_1", settledCount(state), total)
+        : stoppedText(state.model, settledCount(state), total, !!state.structure)
     });
   const buttons = top.createDiv("vam-book-bar-actions");
   if (state.mode === "changed" && state.mapChange) {

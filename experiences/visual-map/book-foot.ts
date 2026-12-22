@@ -48,9 +48,15 @@ export const CELL_KEY: Record<StageCell["key"], TranslationKey> = {
 export function cellText(cell: StageCell): string {
   if (cell.state === "skip") return t("ui.book_cell_skip");
   if (!cell.total || cell.state === "off" || cell.state === "wait") return "";
-  if (cell.bookLeft) return t("ui.book_cell_book_left");
+  if (cell.bookLeft) return t(cell.key === "plan" ? "ui.book_cell_chief_left" : "ui.book_cell_book_left");
   if (cell.state === "warn") return t("ui.book_cell_warn_0_1_2", cell.done, cell.total, cell.warn);
   if (cell.running) return t("ui.book_cell_running_0_1_2", cell.running, cell.done, cell.total);
   if (cell.key === "plan" && cell.state === "on") return "";
   return t("ui.book_cell_done_0_1", cell.done, cell.total);
+}
+/** How far a stopped run got: its finished cards, or, once every card is finished, the whole-book check that is left (never a full count). */
+export function stoppedText(model: BookProgressModel, settled: number, total: number, cards: boolean): string {
+  if (settled === total && model.stages.some(cell => cell.key === "proof" && cell.bookLeft))
+    return t("ui.book_cell_book_left");
+  return t(cards ? "ui.book_stopped_done_cards_0_1" : "ui.book_stopped_done_0_1", settled, total);
 }

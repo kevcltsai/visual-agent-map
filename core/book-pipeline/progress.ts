@@ -39,7 +39,7 @@ export interface StageCell {
   /** Cards needing a person's look in this stage (orange lights). */
   warn: number;
   total: number;
-  /** The proofread cell only: every card is proofread, the whole-book proofread is still to come or in work (a full count would read as finished). */
+  /** Every card is through this stage, its whole-book job (plan: the chief editor's read, proof: the whole-book proofread) is still to come or in work: a full count would read as finished. */
   bookLeft?: true;
 }
 /** What the explanation line says now; the surface puts it in words. */
@@ -194,6 +194,7 @@ export function bookProgress(input: BookProgressInput): BookProgressModel {
         : planList.warn
           ? "warn"
           : "off";
+  if (phase === "planning" && !inTrial && total && planList.done === total && !jobs.chief.lit) planList.bookLeft = true;
   const trialCards = cards.filter(card => trial.includes(card.nodeId));
   const trialCell = cell("trial", "off", trialCards, "proof");
   trialCell.running = trialCards.filter(

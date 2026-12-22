@@ -169,7 +169,7 @@ export class BookChapterRewrite {
     if (run && run.path === path)
       return {
         pagesRun: {
-          text: t("ui.book_pages_progress", run.index, run.total),
+          text: t("ui.book_pages_progress", run.index - 1, run.total),
           stop: () => void this.host.entry(() => this.host.plugin.stopBookPipeline(path, { saved: true }))
         }
       };

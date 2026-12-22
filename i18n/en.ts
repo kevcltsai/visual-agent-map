@@ -1754,7 +1754,7 @@ export const en = {
   "ui.book_open_ai_fix_source_name": "The fix wrote a source's name into the text, so it was not applied",
   "ui.book_open_ai_ai_locked": "This chapter is locked, so the AI did not check it again or change it",
   "ui.book_open_ai_proof_locked_skipped": "Skipped (locked); the AI proofread did not check this chapter",
-  "ui.book_open_ai_proof_incomplete": "The AI proofread did not finish, so this chapter was not fully checked",
+  "ui.book_open_ai_proof_incomplete": "The AI proofread did not finish, so the text was not fully checked",
   "ui.book_open_ai_other": "The AI could not settle this",
   "ui.book_open_ch_too_short": "The chapter is below the length of an earlier setting (a hint; nothing to fix)",
   "ui.book_open_ch_too_long": "The chapter is above the maximum (a hint)",
@@ -3771,13 +3771,15 @@ export const en = {
   "ui.book_place_section": "Section",
   "ui.book_left_out": "Not in this book",
   "ui.book_left_hint":
-    "Looking does not settle them: press “Fix another round”, or choose “Rewrite this part” on the chapter's card.",
+    "Looking does not settle them: press “Fix another round” for what the AI can fix, or choose “Rewrite this part” on the chapter's card.",
   "ui.book_left_hint_rewrite": "Looking does not settle them: choose “Rewrite this part” on the chapter's card.",
-  "ui.book_left_hint_book": "For whole-book problems, press “Fix another round”.",
+  "ui.book_left_hint_book":
+    "For whole-book problems, press “Fix another round” first; once any chapter has been edited or rewritten the AI can no longer fix them and they stay listed.",
   "ui.book_left_hint_stuck":
     "Whole-book problems the AI cannot fix are yours to edit; they stay listed here afterwards.",
   "ui.book_left_hint_incomplete":
     "The whole-book check did not finish and cannot be run on its own yet; it stays listed and does not affect reading or sharing.",
+  "ui.book_left_hint_locked": "Unlock the locked chapters first, then press “Fix another round”.",
   "ui.book_merged_into_0": 'Merged into "{0}"',
   "ui.book_progress_line_plan_cards_0_1": "Planning card {0}/{1}",
   "ui.book_progress_line_write_cards_0_1": "Writing card {0}/{1}",
@@ -3991,7 +3993,7 @@ export const en = {
   "ui.book_pages_none":
     'You edited every chapter page, so none can be rewritten. To rewrite one, use "Rewrite this part" on that chapter.',
   "ui.book_pages_none_ok": "Got it",
-  "ui.book_pages_progress": "Rewriting chapter pages {0} / {1}",
+  "ui.book_pages_progress": "Rewriting chapter pages: {0} of {1} done",
   "ui.book_pages_done": "Chapter pages rewritten: {0}",
   "ui.book_pages_done_skip": "; skipped the ones you edited: {0}",
   "ui.book_pages_stopped": "Stopped: chapter pages rewritten: {0}; the rest stay as they were",
@@ -4034,6 +4036,7 @@ export const en = {
   "ui.book_cell_running_0_1_2": "{0} in progress · {1}/{2}",
   "ui.book_cell_warn_0_1_2": "{0}/{1} · {2} need your look",
   "ui.book_cell_book_left": "whole-book check left",
+  "ui.book_cell_chief_left": "chief editor's read left",
   "ui.book_say_global": "① Plan: writing the whole-book plan.",
   "ui.book_say_global_sub": "Nothing for you to do. Then every card gets its own plan.",
   "ui.book_say_plan_0_1_2": "① Plan: each card is planned on its own, {0} in progress, {1} / {2} done.",

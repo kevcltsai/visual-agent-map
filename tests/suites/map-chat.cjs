@@ -751,10 +751,10 @@ async function harness({ aim = false, document = false, empty = false, realRende
     // Test double of the research plan service: every batch card gets its own plain card and no shared figure.
     researchPlan: { plan: async request => ({ assumptions: [], figures: [], common: '', cards: request.nodes.filter(node => node.role !== 'outside').map(node => ({ id: node.id, question: node.title, points: [], needs: [], ask: '' })) }) },
     // Like the real service: the raw output goes to `onRaw` right before the reply is used, and never after a stop (unless a test asks for it).
-    mapChat: { chat: async (request, signal, onReply, onProgress, onSteer, onRaw) => { control.calls.push('chat'); control.requests.push(request); if (control.invalidRaw !== undefined) { // Like the real runner: it hands the output to onRaw, then its parse throws before the service returns.
+    mapChat: { chat: async (request, signal, onReply, onProgress, onSteer, onRaw, onCards) => { control.calls.push('chat'); control.requests.push(request); if (control.invalidRaw !== undefined) { // Like the real runner: it hands the output to onRaw, then its parse throws before the service returns.
         if (!signal.aborted) onRaw?.(control.invalidRaw); throw Object.assign(new Error('Map chat reply is not valid'), { name: 'MapChatError', code: 'invalid' }); }
       // A reply here is one the user asked for (decision 2026-11-28-vam-v3-3#33) unless it carries its own changeRequested (false, or undefined = missing).
-      const result = await control.reply(request, signal, onReply, onProgress, onSteer); if (!signal.aborted || control.rawAlways) onRaw?.(control.raw ?? JSON.stringify(result)); return { changeRequested: true, ...result }; } },
+      const result = await control.reply(request, signal, onReply, onProgress, onSteer, onCards); if (!signal.aborted || control.rawAlways) onRaw?.(control.raw ?? JSON.stringify(result)); return { changeRequested: true, ...result }; } },
     manifest: { version: '9.9.9' },
     // The switch reaches the writers a view registered (main.ts keeps the set; this stand-in keeps a list).
     registerMapChatRecordWriter: writer => { control.writers.push(writer); plugin.mapChatRecordWriters.add(writer); writer.setEnabled(settings.mapChatRecords); return () => { control.writers.splice(control.writers.indexOf(writer), 1); plugin.mapChatRecordWriters.delete(writer); }; },
@@ -4290,6 +4290,57 @@ integrationTest('first build: 30 cards on an empty map are made without a plan, 
   assert.equal(notes().filter(path => !path.includes('/Unassigned/')).length, 0, 'no note is left among the topics'); assert.equal(notes().length, 30, 'undo never deletes: the notes wait in Unassigned'); assert.equal((h.view.map.topicRelations ?? []).length, 0); assert.equal(h.view.map.title, title);
   await h.view.historyTravel.travel(true);
   assert.equal(h.view.map.nodes.length, 30); assert.equal(notes().filter(path => !path.includes('/Unassigned/')).length, 30);
+});
+
+const grow = (cards, writing, extra = []) => {
+  const actions = [...extra, ...cards.map(([ref, title, parentId = '']) => ({ kind: 'add_child', parentId, title, summary: '', ref }))];
+  return { cards: cards.map(([ref, title, parentId = '']) => ({ ref, title, parentId, summary: '' })), writing, actions };
+};
+const FIRST_CARDS = [['r', 'Coffee'], ['a', 'Beans', 'new:r'], ['b', 'Water', 'new:r'], ['a1', 'Roast', 'new:a']];
+/** An empty map with a viewport the growing cards are drawn on, and a turn whose reply waits for `gate`. */
+async function growingMap() {
+  const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint();
+  const viewport = element('div'); Object.assign(viewport, { closest: () => null, clientWidth: 1200, clientHeight: 800, getBoundingClientRect: () => ({ top: 0, left: 0, right: 1200, bottom: 800 }) });
+  const box = viewport.createDiv('vam-empty'); box.parentElement = viewport; h.view.emptyMap.emptyMapEl = box; h.view.emptyMap.fillEmptyMap(box);
+  const gate = deferred(); const turn = { show: null };
+  h.control.reply = async (_request, _signal, _onReply, _onProgress, _onSteer, onCards) => { turn.show = onCards; return gate.promise; };
+  h.type('Why is coffee sour?'); const sent = h.view.chatControl.sendMapChat(); await requestOut(h.view.chat);
+  const cards = () => findAll(viewport, i => hasClass(i, 'vam-growing-card'));
+  return { h, gate, sent, viewport, box, cards, show: (...args) => turn.show(grow(...args)), status: () => visibleText(findAll(viewport, i => hasClass(i, 'vam-growing-status'))[0]) };
+}
+
+integrationTest('growing map: finished cards stand on the empty canvas while the AI writes, only the unfinished one turns, and nothing is on the map yet', async () => {
+  const g = await growingMap();
+  assert.equal(g.cards().length, 0); assert.equal(findAll(g.box, i => hasClass(i, 'vam-chat-skeleton-card')).length, 3, 'before the first card the outlines stay');
+  g.show([], { parentId: '', title: 'Cof' }); assert.equal(g.cards().length, 1); assert.ok(hasClass(g.box, 'is-growing'));
+  g.show(FIRST_CARDS, { parentId: 'new:a', title: 'Grin' });
+  assert.deepEqual(g.cards().map(card => hasClass(card, 'is-writing')), [false, false, false, false, true]);
+  assert.equal(findAll(g.viewport, i => hasClass(i, 'vam-growing-spinner')).length, 1);
+  assert.equal(g.status(), '4 cards so far. Writing: Beans');
+  assert.equal(g.h.view.map.nodes.length, 0); assert.equal((await g.h.saved()).length, 0, 'drawn only');
+  const first = g.cards()[0]; g.show(FIRST_CARDS, null); assert.equal(g.cards()[0], first, 'a card that is done is not made again');
+  g.show([], null); assert.equal(g.cards().length, 0, 'the reply started over'); assert.ok(!hasClass(g.box, 'is-growing'));
+  g.show(FIRST_CARDS, null); g.gate.resolve({ reply: 'Nothing after all.', actions: [], rejected: [] }); await g.sent;
+  assert.equal(g.cards().length, 0); assert.match(visibleText(g.box), /no cards/);
+});
+
+integrationTest('growing map: Stop keeps the finished cards, says the map is not complete, and one undo takes them all back', async () => {
+  const g = await growingMap(); const { h } = g; const steps = h.view.history.past.length;
+  g.show(FIRST_CARDS, { parentId: 'new:b', title: 'Har' }, [{ kind: 'rename_map', title: 'Sour coffee' }]);
+  h.view.mapChatConversation.stopMapChat();
+  await until(() => h.view.map.nodes.length === 4 && !h.view.mapChatConversation.applying);
+  assert.match(visibleText(h.view.chat.el), /Stopped\. The 4 finished cards stay on the map; it is not complete\./);
+  assert.equal(g.cards().length, 0); assert.equal((await h.saved()).length, 4); assert.equal(h.view.history.past.length, steps + 1);
+  g.gate.resolve({ reply: 'late', actions: [addRoot('z', 'Late')], rejected: [] }); await g.sent; assert.equal(h.view.map.nodes.length, 4, 'the late reply adds nothing');
+  await h.view.historyTravel.travel(false); assert.equal(h.view.map.nodes.length, 0);
+});
+
+integrationTest('growing map: Stop before a card is finished, or with text of other maps in the request and a rename, keeps nothing', async () => {
+  const early = await growingMap(); early.show([], { parentId: '', title: 'Cof' }); early.h.view.mapChatConversation.stopMapChat(); await tick();
+  assert.equal(early.h.view.map.nodes.length, 0); assert.equal(early.cards().length, 0);
+  const risky = await growingMap(); risky.h.control.requests[0].context.mapSourcesSent = true;
+  risky.show(FIRST_CARDS, null, [{ kind: 'rename_map', title: 'X' }]); risky.h.view.mapChatConversation.stopMapChat(); await tick();
+  assert.equal(risky.h.view.map.nodes.length, 0); assert.equal(risky.cards().length, 0);
 });
 
 integrationTest('first build with cards found in other maps: only added cards go on at once; anything their text could have asked for (a rename) waits, and so does the next message', async () => {

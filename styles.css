@@ -1011,6 +1011,22 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-empty.is-building, .vam-empty.is-waiting { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 /* A pending plan's dashed cards already show where the map will be: the line saying so would sit on top of them (B7). */
 .vam-stage.has-plan-ghosts ~ .vam-empty.is-waiting { display: none; }
+/* The first map while the AI writes it (growing-map.ts). Finished cards stand still; only the card being written turns. */
+.vam-empty.is-growing { display: none; }
+.vam-growing { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.vam-growing-stage { position: absolute; left: 0; top: 0; width: 1px; height: 1px; transform-origin: 0 0; transition: transform 320ms ease-out; }
+.vam-growing-edges { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; }
+.vam-growing-edges path { fill: none; stroke: color-mix(in srgb, var(--interactive-accent) 35%, var(--text-muted)); stroke-width: 1.5px; }
+.vam-growing-edges path.is-writing { stroke: var(--interactive-accent); stroke-dasharray: 5 5; }
+.vam-growing-card { position: absolute; box-sizing: border-box; min-height: 80px; padding: var(--vam-card-padding); border: 1px solid color-mix(in srgb, var(--text-muted) 45%, var(--background-modifier-border-hover)); border-radius: var(--vam-radius-card); background: var(--vam-surface); box-shadow: var(--shadow-s); }
+.vam-growing-card.is-writing { border: 1.5px dashed var(--interactive-accent); box-shadow: none; }
+.vam-growing-title { margin: var(--vam-space-2) 0 var(--vam-space-1); color: var(--vam-text); font-size: var(--vam-card-title-size); font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
+.vam-growing-card.is-writing .vam-growing-title { padding-right: 28px; color: var(--text-muted); }
+.vam-growing-summary { margin-top: 6px; color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1.5; overflow-wrap: anywhere; }
+.vam-growing-spinner { position: absolute; top: 14px; right: 14px; box-sizing: border-box; width: 18px; height: 18px; border: 2.5px solid color-mix(in srgb, var(--interactive-accent) 25%, transparent); border-top-color: var(--interactive-accent); border-radius: 50%; animation: vam-growing-turn 900ms linear infinite; }
+.vam-growing-status { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 6px 14px; overflow: hidden; border: 1px solid var(--background-modifier-border); border-radius: 999px; background: var(--background-primary); color: var(--text-normal); font-size: var(--font-ui-small); text-overflow: ellipsis; white-space: nowrap; }
+@keyframes vam-growing-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .vam-growing-stage { transition: none; } .vam-growing-spinner { animation: none; border-color: var(--interactive-accent); } }
 .vam-chat-skeleton { display: flex; gap: 12px; }
 .vam-chat-skeleton-card { width: 120px; height: 56px; border: 1px dashed var(--background-modifier-border); border-radius: var(--radius-m); }
 /* The user's turn is a right-aligned bubble; the AI's turn is plain text. Their names stay for screen readers only. */

@@ -3266,6 +3266,9 @@ export const en = {
     "State how confident the conclusion is, and which assumptions would change it if they turned out wrong.",
   "ui.map_chat_rollup_no_sources_0":
     "The map’s data sources could not be read, so the answer was written without them: {0}",
+  "ui.map_growing_0_1": "{0} cards so far. Writing: {1}",
+  "ui.map_growing_0": "{0} cards so far. Still writing…",
+  "ui.map_growing_stopped_0": "Stopped. The {0} finished cards stay on the map; it is not complete.",
   "ui.settings_preview_size_desc": "Size of the preview card when you hover a card.",
   "ui.settings_map_folder_desc_0": "Inside {0}/. Renaming moves existing files too.",
   "ui.settings_advanced_name": "Advanced and troubleshooting",

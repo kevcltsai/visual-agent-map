@@ -13,9 +13,12 @@ export interface GrowingCards {
   cards: readonly GrowingCard[];
   /** The card being written now, once its parent is known; the title may be cut. Null between two cards. */
   writing: { parentId: string; title: string } | null;
+  /** The finished actions that make a map (new cards, the map's name) as the AI wrote them; they still have to be checked. */
+  actions: readonly unknown[];
 }
 
 const ADD_CHILD = "add_child";
+const MAKES_MAP: readonly unknown[] = [ADD_CHILD, "rename_map"];
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
 /** Follows the `actions` of a chat reply while it is written, and gives the new cards in the order the AI writes them. */
@@ -32,6 +35,7 @@ export class GrowingCardReader {
     });
     const { kind, parentId, title } = partialStringFields(open, ["kind", "parentId", "title"] as const);
     const known = kind?.complete && kind.value === ADD_CHILD && parentId?.complete;
-    return { cards, writing: known ? { parentId: text(parentId.value), title: text(title?.value) } : null };
+    const actions = items.filter(item => MAKES_MAP.includes((item as { kind?: unknown } | null)?.kind));
+    return { cards, actions, writing: known ? { parentId: text(parentId.value), title: text(title?.value) } : null };
   }
 }

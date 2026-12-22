@@ -27,7 +27,8 @@ import {
 } from "../../core/map-chat-plan";
 import type { RecordTurnStatus } from "../../core/map-chat-records";
 import type { MapChatRequest, MapChatResult, MapChatService } from "../../core/map-chat-service";
-import type { MapChatAction } from "../../core/steps/map-chat/step";
+import { mapChatStep, type MapChatAction } from "../../core/steps/map-chat/step";
+import type { GrowingCards } from "../../core/growing-cards";
 import type { ModelChoice } from "../../ai/model-resolution";
 import { t } from "../../i18n";
 import type { MapDocument } from "../../map-model";
@@ -265,6 +266,23 @@ export class MapChatConversation {
     steers: TopicChatSteers;
     rows: Map<TopicSteerEntry, MapChatSteer>;
   } | null = null;
+
+  /** The cards of the running turn as far as the AI has written them, and what keeping them after a Stop needs. */
+  private grown: {
+    cards: GrowingCards;
+    request: MapChatRequest;
+    anchor: { path: string; id: string | undefined };
+  } | null = null;
+  /** Told each time {@link growing} changes; the empty canvas draws it. */
+  onGrowing: (() => void) | null = null;
+  get growing(): GrowingCards | null {
+    return this.grown?.cards ?? null;
+  }
+  private setGrown(grown: MapChatConversation["grown"]): void {
+    if (!grown && !this.grown) return;
+    this.grown = grown;
+    this.onGrowing?.();
+  }
 
   constructor(private readonly ports: MapChatConversationPorts) {}
 
@@ -943,7 +961,10 @@ export class MapChatConversation {
                     ? raw => {
                         if (live()) record.raw = raw;
                       }
-                    : undefined
+                    : undefined,
+                  cards => {
+                    if (live()) this.setGrown({ cards, request, anchor });
+                  }
                 );
               },
               onSlow: (_attempt, resend) => {
@@ -957,6 +978,7 @@ export class MapChatConversation {
               },
               onResend: () => {
                 record?.event("resend");
+                this.setGrown(null);
                 // Follow-ups typed before the new attempt hands out its handler wait for it; they are not for the old one.
                 steerState.steers.drop();
                 chat.restartWaiting();
@@ -1177,7 +1199,10 @@ export class MapChatConversation {
             }
             return;
           } finally {
-            if (this.controller === turnController) this.releaseChatTask();
+            if (this.controller === turnController) {
+              this.releaseChatTask();
+              this.setGrown(null);
+            }
           }
         },
         // The usage notice opens: the bubble and an empty canvas say the send waits for the user, not that a map is being built.
@@ -1289,15 +1314,58 @@ export class MapChatConversation {
     if (run && this.ports.chain().chainShows(run)) this.ports.chain().stopChainWork(run);
     this.releaseChatTask();
     controller.abort();
+    const kept = this.keepable(run);
     // Before the panel marks the answer stopped: the record keeps the text that had streamed in.
     this.ports.endRecord("stopped");
-    this.ports.panel()?.markStopped();
+    this.ports.panel()?.markStopped(kept ? t("ui.map_growing_stopped_0", addedCards(kept)) : undefined);
+    if (kept) void this.keepGrown(kept);
+    else this.setGrown(null);
     this.ports.chain().interruptChain(run, "stopped");
     // Follow-ups that did not go in are not sent after a stop: they are in the field again.
     if (this.steer) this.returnSteers(this.steer);
     this.ports.panel()?.focusInput();
   }
+  /**
+   * What Stop may keep of a first map that was growing: the finished cards, checked like a reply. Nothing when a whole reply of them
+   * would have waited for the user's yes. The field that says a change was asked for comes after the cards: the user saw them grow.
+   */
+  private keepable(run: ChatChainRun | null): MapChatResult | null {
+    const grown = this.grown;
+    if (!grown?.cards.cards.length || !run || this.ports.map()?.nodes.length) return null;
+    const { cards, request } = grown;
+    try {
+      const reply = JSON.stringify({ reply: "-", actions: cards.actions, remaining: "", changeRequested: true });
+      const result = mapChatStep.parse(reply, request);
+      const options = { ...this.ports.planOptions(run, request), changeRequested: true };
+      return addedCards(result) && !planFor(result.actions, request.context, options) ? result : null;
+    } catch {
+      return null;
+    }
+  }
+  /** Makes the finished cards real, as one undo step. The unfinished card is dropped. */
+  private async keepGrown(kept: MapChatResult): Promise<void> {
+    const { request, anchor } = this.grown!;
+    const token = ++this.planToken;
+    this.applying = true;
+    try {
+      const alive = (): boolean => token === this.planToken && !this.ports.closed();
+      await this.ports.applyActions(kept, request.context, alive, anchor, {
+        context: request.context,
+        work: newChatWork(),
+        continuation: false,
+        chain: null
+      });
+    } catch (error) {
+      this.ports.notice(errorMessage(error));
+    } finally {
+      this.applying = false;
+      this.setGrown(null);
+    }
+  }
 }
+
+const addedCards = (result: MapChatResult): number =>
+  result.actions.filter(action => action.kind === "add_child").length;
 
 /**
  * The cards a plan names: every id its actions carry, also inside a book plan's structure items and plan

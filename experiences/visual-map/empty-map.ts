@@ -4,6 +4,9 @@ import { type MapChatConversation } from "./map-chat-conversation";
 import { type CardMenu } from "./card-menu";
 import { type MapDocument } from "../../map-model";
 import { t } from "../../i18n";
+import { layoutOf } from "../../map-layout";
+import { GrowingMap } from "./growing-map";
+import { bottomInsetFromRects, insetFromRects, leftInsetFromRects } from "./viewport-inset";
 import type VisualAgentMapPlugin from "../../main";
 
 export interface EmptyMapHost {
@@ -36,6 +39,28 @@ export class EmptyMap {
   private get cardMenu(): CardMenu {
     return this.host.cardMenu();
   }
+  /** The first map while the AI writes it, over the empty canvas. */
+  private readonly growing = new GrowingMap({
+    layout: () => layoutOf(this.map),
+    insets: viewport => {
+      const canvas = viewport.getBoundingClientRect();
+      const rectOf = (selector: string): DOMRect | undefined =>
+        viewport.closest(".vam-view")?.querySelector(selector)?.getBoundingClientRect();
+      return {
+        top: insetFromRects(canvas.top, rectOf(".vam-map-tools")),
+        right: 0,
+        bottom: bottomInsetFromRects(canvas.bottom, rectOf(".vam-zoom-controls")),
+        left: leftInsetFromRects(canvas.left, rectOf(".vam-map-chat.is-overlay"))
+      };
+    }
+  });
+  /** Draws the cards written so far; the hint steps aside once there is one. */
+  private paintGrowing(box: HTMLElement, building: boolean): void {
+    const cards = building ? this.mapChatConversation.growing : null;
+    const viewport = box.parentElement;
+    if (!cards || !viewport) this.growing.clear();
+    box.toggleClass("is-growing", !!cards && !!viewport && this.growing.show(viewport, cards));
+  }
   /** The hint on an empty canvas, which follows the chat while it builds a map. */
   emptyMapEl: HTMLElement | null = null;
   /** What the empty canvas says: the usual hint, or (while the chat builds the map, or waits for a plan) what is happening. */
@@ -59,6 +84,12 @@ export class EmptyMap {
     box.toggleClass("is-building", state === "building");
     box.toggleClass("is-waiting", state === "plan" || state === "consent");
     box.toggleClass("is-add-first", state === "idle");
+    this.mapChatConversation.onGrowing = () => {
+      const current = this.emptyMapEl;
+      if (current && !this.closed && this.map && !this.map.nodes.length)
+        this.paintGrowing(current, this.emptyCanvasState() === "building");
+    };
+    this.paintGrowing(box, state === "building");
     if (state === "building") {
       // Three faint card outlines, no motion: the map is on its way.
       box.createSpan({ text: t("ui.map_chat_canvas_building") });

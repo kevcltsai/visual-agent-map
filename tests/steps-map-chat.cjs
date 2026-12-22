@@ -393,6 +393,23 @@ test('partialReply never throws and only ever returns a prefix as the buffer gro
   }
   assert.equal(last, 'Line one\nSay "hi" \u4e2d\u6587 \ud83d\ude00 end');
 });
+test('service hands over the new cards while they are written, from Claude\'s JSON and from Codex\'s text alike', async () => {
+  const json = JSON.stringify({ reply: '好', changeRequested: true, actions: [
+    { kind: 'add_child', parentId: '', ref: 'n1', title: '咖啡', summary: '' },
+    { kind: 'add_child', parentId: 'new:n1', ref: 'n2', title: '粗細', summary: '' }
+  ] });
+  const follow = async feed => {
+    const seen = [];
+    const service = new MapChatService(async (_request, _signal, _prepared, onJson, hooks) => { feed(onJson, hooks); return reply(); });
+    await service.chat(request(), new AbortController().signal, undefined, undefined, undefined, undefined, growing => seen.push([growing.cards.length, growing.writing && growing.writing.parentId]));
+    return JSON.stringify(seen.filter((entry, at) => !at || String(entry) !== String(seen[at - 1])));
+  };
+  const cuts = Array.from({ length: json.length + 1 }, (_, at) => json.slice(0, at));
+  const steps = JSON.stringify([[0, ''], [1, null], [1, 'new:n1'], [2, null]]);
+  assert.equal(await follow(onJson => cuts.forEach(cut => onJson(cut))), steps);
+  assert.equal(await follow((_onJson, hooks) => cuts.forEach(cut => hooks.onText('Here it is:\n' + cut))), steps);
+});
+
 test('service streams reply growth through onStructuredJson, resets on a new call, and returns the parsed result', async () => {
   const seen = [];
   const raw = JSON.stringify({ reply: 'Hello world', actions: [item('rename_topic', { nodeId: 'a', title: 'T' }), item('rename_topic', { nodeId: 'zz', title: 'T' })] });

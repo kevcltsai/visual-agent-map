@@ -20,7 +20,7 @@ function save(mail) {
   const { attachments = [], ...text } = mail;
   writeFileSync(join(place, "mail.json"), JSON.stringify(text, null, 2));
   for (const { name, bytes } of attachments) writeFileSync(join(place, name), Buffer.from(bytes));
-  console.log(`${text.subject} -> ${place}`);
+  process.stdout.write(`${text.subject} -> ${place}\n`);
 }
 
 const context = createContext({
@@ -51,4 +51,4 @@ createServer((request, response) => {
     replies.set(id, context.doPost({ postData: { contents: Buffer.concat(parts).toString("utf8") } }).text);
     response.writeHead(302, { location: `/echo?id=${id}` }).end();
   });
-}).listen(Number(port), "127.0.0.1", () => console.log(`http://127.0.0.1:${port}/exec`));
+}).listen(Number(port), "127.0.0.1", () => process.stdout.write(`http://127.0.0.1:${port}/exec\n`));

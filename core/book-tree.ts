@@ -97,6 +97,16 @@ export function bookScopeNodes<T extends Pick<MapNode, "id" | "parentId" | "tree
   return nodes.filter(node => !research.has(node.id));
 }
 
+/**
+ * The root of the book as the book sees the map (see `bookScopeNodes`): the marked book tree's root when the map holds other trees
+ * beside it, else the map's first root. Never "the first root of the whole map" while a research tree sits beside the book.
+ */
+export function bookScopeRoot<T extends Pick<MapNode, "id" | "parentId" | "treeKind">>(
+  nodes: readonly T[]
+): T | undefined {
+  return bookScopeNodes(nodes).find(node => !node.parentId);
+}
+
 /** `map` seen as the book sees it (see `bookScopeNodes`); the same object when nothing is left out. */
 export function bookScopedMap<M extends { nodes: readonly Pick<MapNode, "id" | "parentId" | "treeKind">[] }>(
   map: M

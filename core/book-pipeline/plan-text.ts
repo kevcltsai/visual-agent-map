@@ -738,8 +738,15 @@ export function parseBookPlanSourceRows(
 ): { card: string; notes: { path: string; title: string }[]; rest: string }[] {
   const rows: { card: string; notes: { path: string; title: string }[]; rest: string }[] = [];
   for (const line of lines) {
-    const m = /^[-*]\s+(.+?)[:：]\s*(.*)$/.exec(line.trim());
-    if (!m) continue;
+    // The row's colon is the last one before the first link (a chapter title may hold a colon of its own: "Sleep Book：書：[[…]]"); a
+    // row with no link ends at its last colon.
+    const body = /^[-*]\s+(.+)$/.exec(line.trim())?.[1];
+    if (!body) continue;
+    const firstLink = body.indexOf("[[");
+    const head = firstLink >= 0 ? body.slice(0, firstLink) : body;
+    const cut = Math.max(head.lastIndexOf("："), head.lastIndexOf(":"));
+    if (cut < 1) continue;
+    const m = [body, body.slice(0, cut), body.slice(cut + 1).trim()];
     const notes: { path: string; title: string }[] = [];
     const rest = m[2]
       .replace(/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g, (_all, path: string, title?: string) => {

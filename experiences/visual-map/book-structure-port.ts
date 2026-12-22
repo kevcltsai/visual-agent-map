@@ -1,5 +1,6 @@
 // The book run's structure edit as one map transaction: new cards are created, removed and merged cards are parked in the map's Archive
 // (never deleted), cards are renamed, and the callback rewrites Map.md (nodes, order). A failure leaves the notes and the map as they were.
+import { bookScopeRoot } from "../../core/book-tree";
 import type { MapDocument } from "../../map-model";
 import type { Repository } from "../../repository";
 import { begin, isTransactionError, type TransactionDeps } from "./map-transaction";
@@ -37,7 +38,7 @@ export function createBookStructurePort(
     try {
       const map = await repo.readMap(mapPath);
       mapId = map.id;
-      const root = map.nodes.find(node => !node.parentId);
+      const root = bookScopeRoot(map.nodes);
       if (!root) return { ok: false, code: "no_root" };
       for (const item of work.create) {
         const node = await repo.createNote(item.title, repo.settings.cliModel, map, mapPath, "inherited", {

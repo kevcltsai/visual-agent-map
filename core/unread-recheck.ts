@@ -701,7 +701,13 @@ export function silentFacts(
     said.includes(tag) && (!every || tag.length >= said.length * 0.7);
   // A heading, a title or a lead-in repeats what the note says; one with a figure no sentence or table of the note has says it itself.
   let told: ReadonlySet<string> | undefined;
-  const places = lines.map(line => DECIMAL.exec(line.replace(/^\s*#{1,6}/, ""))?.[1]).filter(Boolean);
+  const placeOf = (text: string): [string, number] | undefined => {
+    const found = DECIMAL.exec(text);
+    return found ? [found[1], Number(found[2])] : undefined;
+  };
+  const places = every
+    ? lines.flatMap(line => (/^\s*#{1,6}\s/.test(line) ? [placeOf(line.replace(/^\s*#{1,6}/, ""))] : []))
+    : [];
   const alone = (text: string, at: number): boolean => {
     told ??= new Set(
       lines.flatMap((line, at) =>
@@ -710,7 +716,9 @@ export function silentFacts(
           : figuresIn(line.replace(/^[\s>]*\d+[.)]\s/, ""))
       )
     );
-    const said = places.length > 1 ? text.replace(DECIMAL, "") : text;
+    const place = placeOf(text);
+    const placed = places.some(other => place && other?.[0] === place[0] && Math.abs(other[1] - place[1]) === 1);
+    const said = placed ? text.replace(DECIMAL, "") : text;
     const bare = said.replace(NUMBERING, "");
     if (onlyCounts(bare)) return false;
     const count = figuresIn(POINTS.exec(bare)?.[0].replace(/^top\s*/i, "") ?? "");
@@ -786,10 +794,9 @@ export function silentFacts(
 
 /** The number a heading has as its place ("一、", "3.", "(2)", "步驟 3", "第二章", "案例 1："), which says nothing. "40 countries" has none. */
 const NUMBERING =
-  /^\s*(?:[（(][\d一二三四五六七八九十]+[)）]\s*|[\d一二三四五六七八九十]+(?:[)）、．:：]\s*|\.\s+)|(?:步驟|步骤|step)\s*[\d一二三四五六七八九十]+(?=\s|[:：.、-]|$)|(?:階段|阶段|方法|案例|情境|選項|选项|方案|表|圖|图|phase|part|case|option|table|figure)\s*[\d一二三四五六七八九十]+(?=\s*(?:[:：.、-]|$))|第\s*[\d一二三四五六七八九十]+\s*(?:章|節|节|步|部分)(?=\s|[:：、]|$)|第\s*[\d一二三四五六七八九十]+\s*(?:階段|阶段|週|周|天)(?=\s*(?:[:：、]|$)))/i;
-/** "1.1 租金": a place only where the note numbers another heading so; "4.5 億元虧損" is an amount. */
-const DECIMAL =
-  /^\s*(\d{1,2}(?:\.\d{1,2})+)\s+(?![%％萬万億亿兆千百十元倍]|(?:thousand|million|billion|trillion|percent)\b)/i;
+  /^\s*(?:[（(][\d一二三四五六七八九十]{1,2}[)）]\s*|[\d一二三四五六七八九十]{1,2}(?:[)）、．:：]\s*|\.\s+)|(?:步驟|步骤|step)\s*[\d一二三四五六七八九十]+(?=\s|[:：.、-]|$)|(?:階段|阶段|方法|案例|情境|選項|选项|方案|表|圖|图|phase|part|case|option|table|figure)\s*[\d一二三四五六七八九十]+(?=\s*(?:[:：.、-]|$))|第\s*[\d一二三四五六七八九十]+\s*(?:章|節|节|步|部分)(?=\s|[:：、]|$)|第\s*[\d一二三四五六七八九十]+\s*(?:階段|阶段|週|周|天)(?=\s*(?:[:：、]|$)))/i;
+/** "1.1 租金": a place only where the note has the number before or after it too; "4.5 億元虧損" is an amount. */
+const DECIMAL = /^\s*(\d{1,2}(?:\.\d{1,2})*)\.(\d{1,2})\s+/;
 /** A heading that only counts what follows, whole ("三大重點", "Top 10", "Three main reasons"), or a year ("2024 年"). */
 const POINTS =
   /([\d二兩两三四五六七八九十]+)\s*(?:大|個|个|種|种|項|项|條|条|點|点)?\s*(?:關鍵|关键|主要|常見|常见|重要)?(?:重點|重点|步驟|步骤|原因|理由|方法|階段|阶段|原則|原则|技巧|建議|建议|面向|方面|類型|类型|風險|风险|特色|優點|优点|缺點|缺点|結論|结论)|\btop\s*(\d+)|\b(two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:(?:main|key|common|simple|basic|important)\s+)?(?:steps?|ways?|reasons?|tips?|parts?|types?|stages?|factors?|points?|things?|rules?|questions?)\b/i;
@@ -824,10 +831,15 @@ function countsAfter(lines: readonly string[], at: number): Set<number> {
   if (heads.size) counts.add(heads.get(Math.min(...heads.keys()))!);
   return counts;
 }
-/** The figures of a text, as strings to compare. */
+/** Amounts in words: 上千家, 半數, a dozen. */
+const VAGUE =
+  /[上數数幾几近][十百千萬万億亿]+|[十百千萬万億亿]{2,}|半[數数]|過半|过半|一半|[倍翻]|\b(?:dozens?|hundreds?|thousands?|millions?|billions?|half|doubl\w+|tripl\w+|twice)\b/gi;
+/** Every figure of a text, as strings to compare; more than the claims know, for a number with no unit they know still says something. */
 const figuresIn = (text: string): string[] => [
   ...smallFigures(text),
-  ...sourceNumbers(text).map(number => number.amount)
+  ...sourceNumbers(text).map(number => number.amount),
+  ...[...text.normalize("NFKC").matchAll(/\d+(?:[.,]\d+)*/g)].map(match => match[0].replace(/,/g, "")),
+  ...[...text.matchAll(VAGUE)].map(match => match[0].toLowerCase())
 ];
 
 /** The lines of a chart with a figure the note states nowhere else: a chart draws what the note says, so what it alone says has no source. */

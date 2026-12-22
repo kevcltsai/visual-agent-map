@@ -55,6 +55,11 @@ function plain(text: string): string {
       /千分之\s*([一二兩两三四五六七八九十]|\d+(?:\.\d+)?)/g,
       (_all, n: string) => ` {${/\d/.test(n) ? n : han(n)}/1000} `
     )
+    // 兩成 is 20%, 兩成五 is 25%.
+    .replace(
+      /([一二兩两三四五六七八九]|(?<![\d.])[1-9])\s*成(五)?(?![長长為为本立功分員员果就熟交份績绩])/g,
+      (_all, n: string, five?: string) => ` ${/\d/.test(n) ? n : han(n)}${five ? 5 : 0}% `
+    )
     // 3/4 of something; 3/4/2019 and 2026/27 are dates.
     .replace(/(?<![\d/.])([1-9])\s*\/\s*([2-9]|10)(?![\d/])/g, (all, a: string, b: string) =>
       Number(a) < Number(b) ? ` {${a}/${b}} ` : all
@@ -66,7 +71,7 @@ function plain(text: string): string {
         String((TENS.indexOf(tens.toLowerCase()) + 2) * 10 + (one ? WORDS.indexOf(one.toLowerCase()) + 1 : 0))
     )
     .replace(
-      /(?:增加|增長|增长|上漲|上涨|成長|成长|漲|涨)了?\s*一倍|翻(?:了|一)?\s*倍|\b(?:doubl(?:ed?|ing)|twice|twofold)\b/gi,
+      /(?:增加|增長|增长|上漲|上涨|成長|成长|漲|涨)了?\s*一倍|翻(?:了一|了|一)?\s*倍|\b(?:doubl(?:ed?|ing)|twice|twofold)\b/gi,
       "漲 2倍 "
     )
     .replace(/\b(?:tripl(?:ed?|ing)|threefold)\b/gi, " 3倍 ")

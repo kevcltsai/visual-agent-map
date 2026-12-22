@@ -214,8 +214,9 @@ test('ordinary headings, a figure the note states and an assumption are not aske
   const { statedFacts } = load('core/unread-recheck.ts');
   const listed = text => [...statedFacts(text).map(fact => fact.text)];
   for (const name of ['三大重點', '2024 年', '第二章 選豆', '3. 租金', 'Top 10', '案例 1：小店', 'Three main reasons']) assert.deepEqual(listed(`### ${name}`), [], name);
-  for (const said of ['百分之五的咖啡來自秘魯', '全球 3/4 咖啡來自秘魯', 'Half of coffee is from Peru', 'Peru has three farms', '40 countries grow coffee', '500 家店去年倒閉', '25 million bags exported by Peru', '4.5 億元虧損', '2024 年秘魯停止出口', '第3天秘魯出口停止', 'Peru banned 40 types of coffee', 'Peru lost 300 points', 'Peru is a top 3 producer', 'Phase 3 trial failed']) assert.deepEqual(listed(`### ${said}`), [said]);
+  for (const said of ['百分之五的咖啡來自秘魯', '全球 3/4 咖啡來自秘魯', 'Half of coffee is from Peru', 'Peru has three farms', '40 countries grow coffee', '500 家店去年倒閉', '25 million bags exported by Peru', '4.5 億元虧損', '2024 年秘魯停止出口', '第3天秘魯出口停止', 'Peru banned 40 types of coffee', 'Peru lost 300 points', 'Peru is a top 3 producer', 'Phase 3 trial failed', '秘魯產量翻了一倍', '2019：秘魯停止出口', '2024: Peru stopped exporting', '2019、秘魯停止出口', '秘魯有 40 種咖啡', '關閉 120 個工廠', '上千家店倒閉', 'A dozen farms closed', '半數農民離開', '秘魯增加兩成']) assert.deepEqual(listed(`### ${said}`), [said]);
   assert.deepEqual(listed('### 1.1 租金\n\n### 1.2 人事\n\n### 開店的 2 個步驟\n\n- 甲\n- 乙\n'), []);
+  assert.deepEqual(listed('### 4.5 公噸損失\n\n### 3.2 公噸進口\n'), ['4.5 公噸損失', '3.2 公噸進口']);
   assert.deepEqual(listed('### 開店的 5 個步驟\n\n- 甲\n- 乙\n'), ['開店的 5 個步驟']);
   assert.deepEqual(listed('### Peru has three farms\n\n1. a\n2. b\n3. c\n'), ['Peru has three farms']);
   assert.deepEqual(listed('There are three farms (inference).\n\n市場大約翻倍（推論）。'), ['There are three farms (inference).', '市場大約翻倍（推論）。']);

@@ -1744,7 +1744,7 @@ test('T9 G: rerunning a hand-edited chapter asks first (nothing runs); confirmin
   assert.deepEqual(r.calls, [], 'nothing runs before the answer');
   const ask = r.asked();
   assert.ok(ask);
-  assert.ok(texts(ask).includes('重跑會蓋掉你的修改（改前先備份），仍要重跑嗎？'));
+  assert.ok(texts(ask).includes('重跑會蓋掉你的修改和備註。舊的內容會先備份到「筆記風格」資料夾的「備份 > 筆記」裡，想找回就從那裡複製回來。仍要重跑嗎？'));
   const fp = await r.fpNow();
   r.click(r.drawBar(), '仍要'); await dom.tick(); await dom.tick();
   assert.equal(r.calls.length, 1);

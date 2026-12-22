@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- The picture book's start screen shows the book's language and reading time beside Start; click either one to change it. Neither can change after the book starts. The card for connecting an AI tool says again that maps work without AI, and the chat's ＋ menu says again that the AI reads the whole map's titles and summaries each time.
 - Fixed: the Expand button on a folded card always answers a click. The card's tool row could come up over it while the mouse button was down, and the click was lost.
 - Fixed: after folding a map from the Layout menu, opening a branch again shows its cards beside it. They used to appear far away, often off screen, because the layout moved the folded card and left its hidden cards behind. When the opened cards would still be cut off by the edge, the canvas now moves just enough to show them, at the same zoom.
 - Connecting an AI tool: VAM looks for Codex and Claude Code by itself, now also the ones that come with the ChatGPT and Claude desktop apps and more ways of installing on Windows. Only when it finds neither does a card open, with one sentence and a button to each maker's official installation page. A tool that is installed but not signed in gets a button to its official sign-in page, before the first message goes out instead of an error afterwards. When you come back to Obsidian, VAM looks again by itself; what you typed stays. The usage notice is less than half as long.

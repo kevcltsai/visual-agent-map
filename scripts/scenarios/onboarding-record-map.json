@@ -1,0 +1,69 @@
+{
+ "name": "beginner example, step 1: the first sentence builds one map (rehearse with the stand-in first; steps in scripts/onboarding-recording.mjs)",
+ "stepTimeoutMs": 120000,
+ "steps": [
+  {
+   "wait": true
+  },
+  {
+   "trust": true
+  },
+  {
+   "window": "wide"
+  },
+  {
+   "theme": "light"
+  },
+  {
+   "eval": "(async()=>{const maps=()=>app.vault.getFiles().filter(f=>f.name==='Map.md');for(const f of maps())await app.vault.delete(f.parent,true);return maps().length})()"
+  },
+  {
+   "eval": "(async()=>{const p=app.plugins.plugins['visual-agent-map'];await p.changeLanguage('zh-TW');Object.assign(p.settings,{cliModel:'claude:sonnet',cliReasoning:'low',claudeUsageNoticeSeen:true,webResearch:true,aiTaskTimeoutMinutes:10});await p.saveSettings();return p.settings.cliModel})()"
+  },
+  {
+   "eval": "(async()=>{const p=app.plugins.plugins['visual-agent-map'];let path;await p.mutate(async()=>{path=await p.repo.createMap('新的心智圖')});const view=await p.openMapInNewTab(path);if(!document.querySelector('textarea.vam-map-chat-input'))view.toggleMapChat();return path})()"
+  },
+  {
+   "waitFor": "textarea.vam-map-chat-input"
+  },
+  {
+   "waitUntil": "document.querySelectorAll('.vam-node').length===0&&app.vault.getFiles().filter(f=>f.name==='Map.md').length===1&&app.plugins.plugins['visual-agent-map'].settings.cliModel==='claude:sonnet'"
+  },
+  {
+   "assert": "an empty map with the chat, and no other map the AI could read",
+   "eval": "document.querySelectorAll('.vam-node').length===0&&app.vault.getFiles().filter(f=>f.name==='Map.md').length===1"
+  },
+  {
+   "eval": "(()=>{const i=document.querySelector('textarea.vam-map-chat-input');i.focus();i.value='我想搞懂為什麼切洋蔥會流眼淚，怎麼切才不會，幫我把這個題目拆成一棵知識樹';i.dispatchEvent(new Event('input',{bubbles:true}));return i.value})()"
+  },
+  {
+   "click": ".vam-map-chat-send"
+  },
+  {
+   "waitUntil": "document.querySelectorAll('.vam-node').length>0&&!document.querySelector('.vam-map-chat.is-busy')&&!document.querySelector('.vam-map-chat.is-chain-waiting')",
+   "timeoutMs": 900000
+  },
+  {
+   "sleep": 5000
+  },
+  {
+   "assert": "the chat is done",
+   "eval": "!document.querySelector('.vam-map-chat.is-busy')&&!document.querySelector('.vam-map-chat.is-chain-waiting')"
+  },
+  {
+   "assert": "nothing waits for Apply",
+   "eval": "!document.querySelector('.vam-map-chat-plan-apply')"
+  },
+  {
+   "assert": "one main card",
+   "eval": "(async()=>{const p=app.plugins.plugins['visual-agent-map'];const map=await p.repo.readMap(p.views()[0].mapPath);return map.nodes.filter(n=>n.parentId===null).length})()",
+   "equals": 1
+  },
+  {
+   "eval": "[...document.querySelectorAll('.vam-node .vam-card-title')].map(e=>e.textContent)"
+  },
+  {
+   "screenshotFull": "1-map"
+  }
+ ]
+}

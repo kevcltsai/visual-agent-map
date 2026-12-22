@@ -56,3 +56,15 @@ test('only the run\'s own text is looked at when `only` is given: the user\'s se
   assert.match(out.text, /我自己記的月租 12,345 元。/);
   assert.doesNotMatch(out.text, /9\.7%/);
 });
+
+const { markUnreadSources } = load('core/number-coverage.ts');
+
+test('a sentence that cites an unread page gets the mark once; read pages, tables, headings and the user\'s text stay', () => {
+  const lines = ['空置率達 9.7%[^2]。月租 3,200 元[^1]。', '| 區 | 租金 |', '## 標題[^2]', '我自己寫的一句[^2]。'];
+  const first = markUnreadSources(note(lines), pageOf, 'zh-TW', { only: lines[0] });
+  assert.equal(first.marked, 1);
+  assert.match(first.text, /空置率達 9\.7%\[\^2\]。（這個來源沒讀到）月租 3,200 元\[\^1\]。/);
+  assert.match(first.text, /我自己寫的一句\[\^2\]。\n/);
+  assert.equal(markUnreadSources(first.text, pageOf, 'zh-TW', { only: lines[0] }).marked, 0);
+  assert.equal(markUnreadSources(note(['月租 3,200 元[^1]。']), pageOf, 'zh-TW').marked, 0);
+});

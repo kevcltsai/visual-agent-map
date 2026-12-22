@@ -2492,6 +2492,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "note.research_plan_needs": "先看這些卡",
   "note.research_plan_line": "{0}：{1}",
   "note.research_plan_line_assumed": "{0}：{1}（{2}）",
+  "note.sentence_source_unread": "（這個來源沒讀到）",
   "error.outline_generate_empty_topic": "請先輸入研究主題，再生成大綱。",
   "error.outline_generate_over_budget": "主題與預設太長，無法送出；請縮短。",
   "error.outline_generate_note_too_long": "這張卡的筆記太長，無法展開",

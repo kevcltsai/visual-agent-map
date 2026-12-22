@@ -2911,13 +2911,6 @@ export class VisualAgentMapView extends ItemView {
     this.bookBar.renderBookPipelineBar(toolbar);
     // Focus mode hides the header; a running book's bar (with its Stop) is the one thing it keeps.
     toolbar.toggleClass("is-focus-empty", this.branchFocusView.focusMode && !toolbar.querySelector(".vam-book-bar"));
-    // The one line an old AIM map shows: AIM was removed, the map is an ordinary map now (no button, nothing to resume).
-    if (this.map?.aim)
-      this.contentEl.createDiv({
-        cls: "vam-aim-attribution",
-        text: t("ui.aim_removed_notice"),
-        attr: { role: "note" }
-      });
     if (!this.map && (this.history.canUndo || this.history.canRedo)) {
       const undo = this.uiParts.button(
         toolbar,

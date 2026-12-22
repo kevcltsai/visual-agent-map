@@ -392,8 +392,6 @@ export const en = {
   "ui.synthesis_standard_first_hint": "If the cards lack material, research them first.",
   "research.knowledge_gap_marker": "Model knowledge is insufficient",
   "ui.outline_ai_not_started": "Outline generation did not start.",
-  "ui.aim_removed_notice":
-    "This map was built with AIM. This feature has been removed; the map can still be used as an ordinary map.",
   "ui.aim_stage_with_elapsed_0_1": "{0} · {1}",
   "ui.ai_task_exceeded_0_minutes":
     "The AI task exceeded {0} minutes and was interrupted. Incomplete results are not applied.",
@@ -2088,10 +2086,6 @@ export const en = {
   "ui.model_menu_shared":
     "Shared by every mind map, chat and note. Web and picture searches choose their model automatically.",
   "ui.model_menu_running_0": "This message still uses {0}. A new choice starts with the next one.",
-  "ui.model_moved_0": "The AI model and reasoning level are now set only in the chat box, for all work: {0}.",
-  "ui.model_moved_before_0_1": "Before: chat {0}; writing {1}. The old values are backed up.",
-  "ui.model_moved_media": "Web and picture searches now choose their model automatically.",
-  "ui.model_moved_fast": "Fast (automatic)",
   "ui.no_recognizable_existing_vam_workspace_was_found": "No recognizable existing VAM Workspace was found.",
   "ui.choosing_a_workspace_only_reconnects_the_setting_it_does_not":
     "Choosing a Workspace only reconnects the setting; it does not move or rewrite content.",

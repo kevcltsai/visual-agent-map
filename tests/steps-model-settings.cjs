@@ -17,23 +17,21 @@ test('separate settings become the content pair; the old values are backed up an
   const { language: _language, ...old } = owner;
   assert.deepEqual(plain(now.modelSettingsBackup), old);
   for (const key of OLD) assert.ok(!(key in now), `${key} is gone`);
-  assert.deepEqual(plain(migration.modelMigrationNotice(owner)), { before: { chat: { model: 'claude:opus', reasoning: 'low' }, content: { model: 'claude:opus', reasoning: 'medium' } }, mediaReset: false });
 });
 
-test('the move runs once: saved data loads the same again, tells nothing, and a later change never touches the backup', () => {
+test('the move runs once: saved data loads the same again, and a later change never touches the backup', () => {
   const first = save(settingsFromSaved(owner));
-  assert.equal(migration.hasSplitModelSettings(first), false); assert.equal(migration.modelMigrationNotice(first), null);
+  assert.equal(migration.hasSplitModelSettings(first), false);
   assert.deepEqual(save(settingsFromSaved(first)), first);
   const changed = save(settingsFromSaved({ ...first, cliModel: 'gpt-5.5', cliReasoning: 'high' }));
   assert.equal(changed.cliModel, 'gpt-5.5'); assert.equal(changed.cliReasoning, 'high');
   assert.deepEqual(changed.modelSettingsBackup, first.modelSettingsBackup);
 });
 
-test('old keys that come back from an older version on another device do not overwrite the backup or the choice, and say nothing again', () => {
+test('old keys that come back from an older version on another device do not overwrite the backup or the choice', () => {
   const synced = { ...save(settingsFromSaved(owner)), cliModel: 'claude:sonnet', treeModel: 'claude:haiku', treeReasoning: 'high' };
   const now = settingsFromSaved(synced);
   assert.equal(now.cliModel, 'claude:sonnet'); assert.equal(now.modelSettingsBackup.treeModel, 'claude:opus');
-  assert.equal(migration.modelMigrationNotice(synced), null);
 });
 
 test('every old combination of models and levels lands on the content model, and on its level (automatic becomes low)', () => {
@@ -45,35 +43,30 @@ test('every old combination of models and levels lands on the content model, and
           const now = settingsFromSaved(old);
           assert.deepEqual([now.cliModel, now.cliReasoning], [cliModel, cliReasoning === 'auto' ? 'low' : cliReasoning], JSON.stringify(old));
           assert.deepEqual(plain(now.modelSettingsBackup), old);
-          const told = migration.modelMigrationNotice(old);
-          const same = treeModel === cliModel && treeReasoning === cliReasoning && cliReasoning !== 'auto';
-          assert.equal(!told.before, same, `old values are told only when some work changes: ${JSON.stringify(old)}`);
         }
 });
 
-test('missing and broken old values fall back without an error; own web and picture models are told as dropped', () => {
+test('missing and broken old values fall back without an error', () => {
   const broken = settingsFromSaved({ cliModel: 7, cliReasoning: null, treeModel: {}, treeReasoning: 3, researchModel: ['x'] });
   assert.equal(typeof broken.cliReasoning, 'string'); assert.deepEqual(plain(broken.modelSettingsBackup), {});
-  assert.equal(migration.modelMigrationNotice({ ...owner, imageSearchModel: 'claude:haiku' }).mediaReset, true);
-  assert.equal(migration.modelMigrationNotice({ cliModel: 'claude:opus', cliReasoning: 'auto' }).before.chat.reasoning, '', 'data from before the tree setting');
 });
 
 test('a new install and data without the old settings migrate nothing', () => {
   for (const saved of [null, undefined, {}, { cliModel: 'claude:opus', cliReasoning: 'high' }]) {
-    assert.equal(migration.hasSplitModelSettings(saved), false); assert.equal(migration.modelMigrationNotice(saved), null);
+    assert.equal(migration.hasSplitModelSettings(saved), false);
     assert.ok(!settingsFromSaved(saved).modelSettingsBackup);
   }
   assert.deepEqual([DEFAULT_SETTINGS.cliModel, DEFAULT_SETTINGS.cliReasoning], ['gpt-5.6-luna', 'low']);
 });
 
-test('the notice stays until it is clicked away and names the new pair, the old ones and the dropped search models', () => {
-  const shown = [];
-  const { tellModelMigration } = load('experiences/visual-map/model-choices.ts', { obsidian: { ...obsidian, Notice: class { constructor(text, ms) { shown.push([text, ms]); } } } });
-  const plugin = { modelDiscovery: { state: () => ({ models: [] }) }, settings: settingsFromSaved({ ...owner, treeModel: '', treeReasoning: 'auto', researchModel: 'claude:haiku' }) };
-  tellModelMigration(plugin, null); assert.equal(shown.length, 0);
-  tellModelMigration(plugin, migration.modelMigrationNotice({ ...owner, treeModel: '', treeReasoning: 'auto', researchModel: 'claude:haiku' }));
-  assert.equal(shown.length, 1); assert.equal(shown[0][1], 0);
-  assert.match(shown[0][0], /Claude · Opus, Medium.*chat Fast \(automatic\), Auto.*writing Claude · Opus, Medium.*Web and picture/s);
+test('the upgrade says nothing (nobody can act on it), but still saves the new form and keeps the backup on this device', async () => {
+  const shown = [], stored = {};
+  const { finishModelMigration } = load('experiences/visual-map/model-choices.ts', { obsidian: { ...obsidian, Notice: class { constructor(text) { shown.push(text); } } } });
+  let saves = 0;
+  const plugin = { app: { saveLocalStorage: (key, value) => { stored[key] = value; } }, settings: settingsFromSaved(owner), saveSettings: async () => { saves++; } };
+  await finishModelMigration(plugin, owner, false);
+  assert.equal(saves, 1); assert.deepEqual(shown, []);
+  assert.equal(stored['vam-model-settings-backup'].treeReasoning, 'low');
 });
 
 test('an upgrade notice is taken off the header buttons to the bottom right; a second one joins it', () => {
@@ -220,16 +213,14 @@ test('books: the four book models saved only in the backup come back as the sett
   for (const [key, value] of Object.entries(OLD_BOOKS)) assert.equal(now[key], value, `${key} comes back from the backup`);
   assert.equal(now.cliModel, 'gpt-6-sol', 'the shared model is untouched');
   assert.deepEqual(now.modelSettingsBackup, { ...old, ...OLD_BOOKS }, 'the backup is kept');
-  assert.equal(migration.modelMigrationNotice(shared), null, 'nothing is said');
   assert.equal(settingsFromSaved({ ...shared, bookWriteModel: 'claude:opus' }).bookWriteModel, 'claude:opus', 'a value saved since wins over the backup');
   const fresh = settingsFromSaved({ cliModel: 'gpt-6-sol' });
   assert.deepEqual([fresh.bookPlanModel, fresh.bookWriteModel, fresh.bookImageModel, fresh.bookProofModel], ['claude:sonnet', 'claude:opus', 'claude:haiku', 'claude:sonnet'], 'the defaults of before');
 });
 
-test('books: the book models are settings, not old ones: saving and loading again keeps them, migrates nothing and tells nothing', () => {
+test('books: the book models are settings, not old ones: saving and loading again keeps them, migrates nothing', () => {
   const saved = save({ ...settingsFromSaved({ cliModel: 'claude:opus', cliReasoning: 'low' }), ...OLD_BOOKS });
   assert.equal(migration.hasSplitModelSettings(saved), false);
-  assert.equal(migration.modelMigrationNotice(saved), null);
   assert.deepEqual(save(settingsFromSaved(saved)), saved);
 });
 

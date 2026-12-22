@@ -82,7 +82,8 @@ const NAMED_GAP =
 const gapClauses = (sentence: string): string[] => clausesOf(sentence.replaceAll("、", ""));
 export const namesGap = (sentence: string): boolean => gapClauses(sentence).some(clause => NAMED_GAP.test(clause));
 /** "沒有查到日本消費量已跌破 5,000 千袋的資料" says something about Japan while it says that nothing was found. */
-const ASSERTS = /已|超過|超过|超越|跌破|成為|成为|原因|導致|导致|\b(?:because|became|overtook|exceed\w*|fell|rose)\b/i;
+const ASSERTS =
+  /已|超過|超过|超越|跌破|成為|成为|停止|破產|破产|倒閉|倒闭|原因|導致|导致|\b(?:because|became|overtook|exceed\w*|fell|rose)\b/i;
 /** Every clause of it names such a gap: nothing else is said beside it or inside it. */
 export const onlyNamesGap = (sentence: string): boolean =>
   gapClauses(sentence).length > 0 &&

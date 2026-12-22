@@ -22,8 +22,9 @@ export interface OpenSentence {
 }
 
 const TABLE = /^\s*(?:>\s*)*\|/;
-/** "資料來源：…", "*Source: …*", or a line that starts with its link. */
-const SOURCE_LINE = /^[\s>*_(（-]*(?:(?:資料|资料|數據|数据|圖表|图表)?(?:來源|来源|出處|出处)|sources?\b|同上|\[)/i;
+/** "資料來源：…", "*Source: …*", "註：數字引自 …", or a line of links only. */
+const SOURCE_LINE =
+  /^[\s>*_(（-]*(?:(?:註|注|note)\s*[：:]\s*)?(?:(?:資料|资料|數據|数据|數字|数字|圖表|图表)?(?:來源|来源|出處|出处|引自|取自)|sources?\b|(?:figures |data )?from\b|同上|(?:\[[^\]\n]*\](?:\([^)\n]*\))?[\s、,，;；。.*_)）]*)+$)/i;
 const ABOVE = /同上|\bibid\b|\bsame source\b|\bas above\b/i;
 
 /** The link of the last table line's source line: the first text under the table, when it says that it is one. */
@@ -69,7 +70,7 @@ function placeOf(
   // Its own link, or the next one of its series, which is cited at its end; what follows a full stop is another sentence's.
   let after: string | undefined;
   for (let next = first; next < pieces.length && !after; next++) {
-    const ended = next > first && /[。.!！?？]\s*$/.test(pieces[next - 1]);
+    const ended = next > first && /[。.!！?？]\s*$/.test(pieces[next - 1]) && !/\b[A-Z]\.\s*$/.test(pieces[next - 1]);
     if (ended && /[\p{L}\d]/u.test(pieces[next].replace(CITE, ""))) break;
     after = cites(pieces[next])[0];
   }

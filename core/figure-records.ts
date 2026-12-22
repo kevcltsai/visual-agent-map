@@ -5,9 +5,7 @@
  * stand in the same passage, or for a table in its row, column or title, or in the page's headline; one that stands elsewhere is left out, so a
  * sentence that names the year is then not confirmed.
  */
-import { sourceNumbers } from "./number-coverage";
-import { holds, pageAmountsOf } from "./source-number-check";
-import { carriesFigures, CITE, monthsNamed, QUOTE_MAX } from "./sentence-proof";
+import { monthsNamed, QUOTE_MAX } from "./sentence-proof";
 
 export interface FigureRecord {
   url: string;
@@ -29,7 +27,7 @@ export interface FigureRecord {
 export const FIGURE_RECORDS_MAX = 60;
 
 /** Letters and digits as they are read: one kind of quote mark and dash, no spaces, no bold marks. */
-const flat = (text: string): string =>
+export const flat = (text: string): string =>
   text
     .normalize("NFKC")
     .toLowerCase()
@@ -40,14 +38,16 @@ const flat = (text: string): string =>
 /** A title or a head as a name: a colon at its end is none of it. */
 const name = (text: string): string => flat(text).replace(/:$/, "");
 const numeric = (text: string): boolean => /^[-+−]?[$€£¥]?\d[\d.,]*[%％]?$/.test(flat(text));
-const PERIOD = /(?<![\d.,])(?:19|20)\d\d(?:\s*[/–~-]\s*(?:(?:19|20)\d\d|\d\d)(?![\d/-]))?(?![\d.,]*\d)/g;
-/** The years and seasons a text names, each once: 2025, 2025/26 (also written 2025-2026), 2019-2025. */
+const PERIOD =
+  /(?<![\d.,])(?:19|20)\d\d(?:\s*[/–~-]\s*(?:(?:19|20)\d\d|\d\d)(?![\d/-])|\s*年?\s*(?:至|到|to|and)\s*(?:19|20)\d\d(?!\d))?(?![\d.,]*\d)/gi;
+/** The years and seasons a text names, each once: 2025, 2025/26 (also written 2025-2026), 2019-2025 (also "2019 to 2025", 2019至2025年). */
 export const periodsIn = (text: string): string[] => [
   ...new Set(
     [...text.normalize("NFKC").matchAll(PERIOD)].map(([period]) => {
-      const [from, to] = period.replace(/\s/g, "").split(/[/–~-]/);
+      const worded = /年|至|到|to|and/i.test(period);
+      const [from, to] = period.replace(/[\s年]/g, "").split(/[/–~-]|至|到|to|and/i);
       if (!to) return from;
-      if (Number(to.slice(-2)) === (Number(from) + 1) % 100) return `${from}/${to.slice(-2)}`;
+      if (!worded && Number(to.slice(-2)) === (Number(from) + 1) % 100) return `${from}/${to.slice(-2)}`;
       return to.length === 4 ? `${from}-${to}` : from;
     })
   )
@@ -120,16 +120,25 @@ export interface FigureProof {
   periods: string[];
   /** The scale its table gives it; the cell alone ("7,550") is another amount. */
   scale?: string;
+  /** Of a table: the head of its column, and the heads of the others. */
+  column?: string;
+  others?: string[];
   /** The passage, when it is one (a table cell has none to show). */
   words?: string;
 }
+
+/** A column of changes: "Change (%)", 上月比, 年增率. */
+export const CHANGE = /chang|growth|yoy|y\/y|增減|增减|成長率|增长率|[年月季]增|[年月季期]比|漲跌|涨跌/i;
 
 /** The cell of a table that the page's text has one cell a line: under `record.table`, in the row `record.subject`, below `record.column`. */
 function tableProof(page: Page, record: FigureRecord): FigureProof | undefined {
   const { lines, flats } = page;
   const wanted = name(record.table);
+  let seen = 0;
   for (let title = 0; title < lines.length; title++) {
     if (!flats[title].startsWith(wanted.slice(0, 8)) || name(lines[title]) !== wanted) continue;
+    // A page that repeats a line without end has no table there.
+    if (++seen > 50) break;
     let first = title + 1;
     while (first < lines.length && first < title + 40 && (!numeric(lines[first]) || isPeriodHead(lines[first])))
       first++;
@@ -170,8 +179,9 @@ function tableProof(page: Page, record: FigureRecord): FigureProof | undefined {
         (!summed && !monthsNamed(`${record.table} ${head}`).length && monthsNamed(record.pageTitle).length > 0)
           ? []
           : [headlineYear(page, record, title) ?? ""].filter(Boolean));
-      const scale = recordScale([called, ...notes, head].join(" "));
-      const cell = /%|percent/i.test(head) && !/%$/.test(own[column]) ? `${own[column]}%` : own[column];
+      const share = /%|percent/i.test(head);
+      const scale = share ? undefined : recordScale([called, ...notes, head].join(" "));
+      const cell = share && !/%$/.test(own[column]) ? `${own[column]}%` : own[column];
       const months = summed ? [] : monthsNamed(record.table).map(month => `${month}月`);
       const headText = summed ? head.normalize("NFKC").replace(/\d+\s*月?\s*[~–-]\s*\d+\s*月/g, "") : head;
       return {
@@ -181,11 +191,15 @@ function tableProof(page: Page, record: FigureRecord): FigureProof | undefined {
           ...months,
           ...notes,
           headText,
-          `${lines[row]}: ${scale ? `${cell} ${scale}` : cell}`
+          `${lines[row]}: ${scale ? `${cell} ${scale}` : cell}`,
+          // Which way a cell of changes went stands in its sign only.
+          ...(CHANGE.test(head) ? [/^[-−]/.test(cell) ? "decrease" : "increase"] : [])
         ].join("; "),
         value: cell,
         subject: record.subject,
         periods,
+        column: head,
+        others: values.filter((_head, at) => at !== column),
         ...(scale ? { scale } : {})
       };
     }
@@ -210,6 +224,18 @@ function passageProof(page: Page, record: FigureRecord): FigureProof | undefined
     return low;
   };
   const number = Math.max(0, wanted.lastIndexOf(flat(record.value)));
+  // Another amount of the same kind between the two: the number may be its neighbour's.
+  const from = wanted.lastIndexOf(flat(record.subject), number);
+  const kind = (rest: string): string =>
+    /^(?:million|billion|thousand|[%％]|[萬万億亿千]?[^\d\s]?)/.exec(rest)?.[0] ?? "";
+  if (from >= 0) {
+    const between = wanted.slice(from + flat(record.subject).length, number);
+    const end = number + flat(record.value).length;
+    // The unit may stand after the passage.
+    const own = kind(wanted.slice(end)) || kind(page.whole.slice(Math.max(0, page.whole.indexOf(wanted)) + end));
+    for (const other of between.matchAll(/(?<![\d.,])\d[\d,]*(?:\.\d+)?/g))
+      if (own && kind(between.slice(other.index + other[0].length)) === own) return undefined;
+  }
   for (let at = page.whole.indexOf(wanted); at >= 0; at = page.whole.indexOf(wanted, at + 1))
     // A number that is a line by itself is a table's cell: its unit stands in the table, which this record leaves out.
     if (lineAt(at + wanted.length - 1) - lineAt(at) < 4 && !numeric(page.lines[lineAt(at + number)]))
@@ -223,134 +249,9 @@ export function figureProof(page: Page, record: FigureRecord): FigureProof | und
   return record.table.trim() ? tableProof(page, record) : passageProof(page, record);
 }
 
-/** A name for a sum, which a note says in other words. */
-const TOTAL = /^(?:總|总|合計|合计|全部|整體|整体)/;
-/**
- * Whether a sentence names what a record belongs to, where the two can be compared: a Chinese sentence and a Chinese name, by the start of
- * the name or a Latin name in it. A name in another language is left to the proofread.
- */
-function namesSubject(sentence: string, subject: string): boolean {
-  const [said, wanted] = [flat(sentence), subject.normalize("NFKC")];
-  const runs = wanted.match(/\p{Script=Han}{2,}/gu);
-  if (!runs || !/\p{Script=Han}{2}/u.test(said) || TOTAL.test(wanted)) return true;
-  return [...runs.map(run => run.slice(0, 2)), ...(wanted.match(/[a-z]{2,}/gi) ?? [])].some(part =>
-    said.includes(flat(part))
-  );
-}
-
-/** How heavy one piece is ("60kg bags"): no unit of the count, unless the sentence says the same. */
-const SIZE = /(\d+)\s*-?\s*(?:kg|kilograms?|公斤|千克)(?=\s*(?:bags?|sacks?|[袋包])|\s*\/\s*[袋包]|$)[a-z]*/gi;
-const digits = (text: string): Set<string> => new Set(text.normalize("NFKC").match(/\d+/g) ?? []);
-
 /** The words a line starts with before a colon ("2025/26 USDA 預測（千袋）："): they speak for all of it. */
 export const LEAD = /^\s*(?:>\s*)*(?:[-*+]\s+|\d+[.)]\s+)?([^：:。！？!?|]{2,60}[：:])(?!\/\/)/;
 export const leadOf = (line: string): string => LEAD.exec(line)?.[1] ?? "";
-
-/** `text` with the number `value` taken out wherever it stands by itself. */
-const without = (text: string, value: string): string =>
-  text.normalize("NFKC").replace(
-    new RegExp(
-      `(?<![\\d.,])${value
-        .normalize("NFKC")
-        .trim()
-        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\d]|[.,]\\d)`,
-      "g"
-    ),
-    " "
-  );
-
-/** Whether `sentence` has the number of a record: the ones of a page to compare it with. */
-export function says(sentence: string, record: FigureProof): boolean {
-  const at = record.words?.indexOf(record.value) ?? -1;
-  const amounts = pageAmountsOf(
-    at >= 0
-      ? record.words!.slice(at, at + record.value.length + 24)
-      : `${record.value} ${record.scale ?? ""}; ${record.value}`
-  );
-  return sourceNumbers(sentence).some(number => holds(amounts, number));
-}
-
-/** Where a sentence stands: what gives its numbers a unit or year from outside. */
-export interface Around {
-  /** The header of its table. */
-  header?: string;
-  /** The words its line starts with. */
-  lead?: string;
-}
-
-/** Whether the years and months of a sentence are the ones, and the only ones, of what backs it. */
-function sameTime(
-  sentence: string,
-  held: readonly { periods: readonly string[]; months: readonly number[] }[],
-  header = ""
-): boolean {
-  const text = sentence.replace(CITE, " ");
-  const own = periodsIn(`${header}\n${text}`);
-  const periods = new Set(held.flatMap(proof => proof.periods));
-  if (own.length && (own.length > 1 || periods.size !== 1 || !periods.has(own[0]))) return false;
-  const months = new Set(monthsNamed(text));
-  const heldMonths = new Set(held.flatMap(proof => proof.months));
-  // December's number is not the year's.
-  return months.size ? heldMonths.size <= months.size : !own.length || !heldMonths.size;
-}
-
-/**
- * Whether page sentences and records together back every figure of `sentence`. A year or month it names must be the only one they have:
- * with two of them the program cannot see which number is whose, so the sentence stays open, unless each of its clauses has its own year
- * and one proof that has all of that clause. Each record must be needed for a number of the sentence.
- */
-export function backs(
-  sentence: string,
-  quotes: readonly string[],
-  records: readonly FigureProof[] = [],
-  around: Around = {}
-): boolean {
-  const said = digits(sentence);
-  const scaleAround = recordScale(`${around.lead ?? ""} ${around.header ?? ""}`);
-  const texts = records.map(record => {
-    const text = record.text.replace(SIZE, (all, size: string) => (said.has(size) ? all : " "));
-    // A bare number under a lead-in or header in thousands is the cell of a table in thousands.
-    return record.scale && record.scale === scaleAround ? `${text}; ${record.value}` : text;
-  });
-  const all = [...quotes, ...texts];
-  if (!carriesFigures(sentence, all, around.header)) return false;
-  if (
-    !records.every(
-      record =>
-        namesSubject(sentence, record.subject) &&
-        !carriesFigures(
-          sentence,
-          all.map(text => without(text, record.value)),
-          around.header
-        )
-    )
-  )
-    return false;
-  const held = all.map((text, at) => ({
-    text,
-    periods: records[at - quotes.length]?.periods ?? periodsIn(text),
-    months: monthsNamed(text)
-  }));
-  // A record without a year says nothing about the year of its number.
-  const undated =
-    records.some(record => !record.periods.length) &&
-    periodsIn(`${around.header ?? ""}\n${sentence.replace(CITE, " ")}`).length > 0;
-  if (undated) return false;
-  if (sameTime(sentence, held, around.header)) return true;
-  const clauses = sentence
-    .replace(CITE, " ")
-    .split(/[，；;]|,(?!\d)/)
-    .filter(clause => /\d/.test(clause));
-  return (
-    !sentence.trimStart().startsWith("|") &&
-    clauses.length > 1 &&
-    clauses.every(
-      clause =>
-        periodsIn(clause).length === 1 &&
-        held.some(proof => carriesFigures(clause, [proof.text]) && sameTime(clause, [proof]))
-    )
-  );
-}
 
 const words = (term: string): string[] =>
   term

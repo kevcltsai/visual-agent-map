@@ -31,8 +31,8 @@ import type { ProofSource } from "./sources";
 import type { UsageSources } from "../../ai-usage-store";
 import { statedFacts } from "../../unread-recheck";
 import { QUOTE_MAX, tellsSomething } from "../../sentence-proof";
+import { backs as figuresBack } from "../../figure-backing";
 import {
-  backs as figuresBack,
   FIGURE_RECORDS_MAX,
   figureProof,
   gapPassage,

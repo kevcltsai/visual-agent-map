@@ -117,6 +117,48 @@ test('year, month and subject are the number\'s own: none is borrowed from anoth
   assert.equal(right('2031 年白茶累計賣出 28,176 輛。', cell('綠葉', '1~12月累計銷量 (輛)', '28,176')), 0);
 });
 
+const RAIL = ['Northern rail in 2031', 'Oslo handled 31.2 million trips in 2031.', 'Bergen handled 9.7 million trips in 2031.', 'Trips rose from 410 million in 2030 to 455 million in 2031.', 'Tickets brought in 5.7 billion euros in 2031.', 'Staff numbered 23,400 in March 2031.', 'Staff numbered 24,100 in June 2031.', '東港站每月租金 1,522 元，高於西港站的 1,427 元。', '2031年茶葉出口量為6,420公噸。', '2031年茶葉進口量為31,500公噸。', '2031年總產量為13,800公噸。', '2031年產量為8,950公噸，減少4.6%。', 'A year on, use was 700 tonnes of 60 kg bags.',
+  'Stations 2031', 'Rank', 'Station', 'Trips', 'Change (%)', '1', 'Oslo S', '31,200', '4.2', '2', 'Bergen', '9,700', '-1.8',
+  '2031年茶行', '排名', '品牌', '銷售量 (包)', '市佔率(%)', '上月比(%)', '1', '綠葉', '2,697', '54.63', '128.86'].join('\n');
+test('each number keeps its own subject, column, month and direction; what the page does not say of it is not backed', () => {
+  const { backs } = load('core/figure-backing.ts');
+  const page = pageOfText(RAIL);
+  const text = (subject, value, words) => record({ pageTitle: 'Northern rail in 2031', subject, value, words });
+  const cell = (table, subject, column, value) => record({ pageTitle: 'Northern rail in 2031', table, subject, column, value });
+  const ok = (sentence, ...given) => {
+    const proofs = given.map(item => (typeof item === 'string' ? undefined : figureProof(page, item)));
+    given.forEach((item, at) => assert.ok(proofs[at] || typeof item === 'string', JSON.stringify(item)));
+    return backs(sentence, given.filter(item => typeof item === 'string'), proofs.filter(Boolean));
+  };
+  const [oslo, bergen] = [text('Oslo', '31.2', RAIL.split('\n')[1].slice(0, -1)), text('Bergen', '9.7', RAIL.split('\n')[2].slice(0, -1))];
+  const [trips, moved] = [cell('Stations 2031', 'Bergen', 'Trips', '9,700'), cell('Stations 2031', 'Oslo S', 'Change (%)', '4.2')];
+  const [march, june] = [text('Staff', '23,400', 'Staff numbered 23,400 in March 2031'), text('Staff', '24,100', 'Staff numbered 24,100 in June 2031')];
+  const [out, into] = [text('茶葉出口量', '6,420', '2031年茶葉出口量為6,420公噸'), text('茶葉進口量', '31,500', '2031年茶葉進口量為31,500公噸')];
+  const leaf = (column, value) => cell('2031年茶行', '綠葉', column, value);
+  const both = RAIL.split('\n')[3];
+  const euros = text('Tickets', '5.7', 'Tickets brought in 5.7 billion euros in 2031');
+  for (const [sentence, ...given] of [
+    ['Oslo handled 31.2 million trips in 2031.', oslo], ['Oslo had 31.2 million trips and Bergen 9.7 million in 2031.', oslo, bergen],
+    ['2031 年茶葉出口 6,420 公噸、進口 31,500 公噸。', out, into], ['2031 年 3 月員工 23,400 人，6 月員工 24,100 人。', march, june],
+    ['2030 年有 4.1 億人次，2031 年有 4.55 億人次。', both], ['Oslo S 站 2031 年人次成長 4.2%。', moved], ['2031 年綠葉市占率 54.63%。', leaf('市佔率(%)', '54.63')],
+    ['2031 年票務收入 57 億歐元。', euros], ['2031 年 Bergen 站 9,700 人次。', trips]
+  ])
+    assert.ok(ok(sentence, ...given), sentence);
+  for (const [sentence, ...given] of [
+    ['Bergen handled 31.2 million trips in 2031.', oslo], ['Oslo had 9.7 million trips and Bergen 31.2 million in 2031.', oslo, bergen],
+    ['2031 年茶葉出口 31,500 公噸、進口 6,420 公噸。', out, into], ['2031 年咖啡出口量 6,420 公噸。', out], ['2031 年南山縣產量是 13,800 公噸。', text('總產量', '13,800', '2031年總產量為13,800公噸')],
+    ['2031 年 3 月員工 24,100 人，6 月員工 23,400 人。', march, june], ['員工人數從 24,100 人減到 23,400 人。', march, june],
+    ['2030 年有 4.55 億人次，2031 年有 4.1 億人次。', both], ['2031 年有 4.1 億人次。', both], ['Oslo S 站 2031 年人次減少 4.2%。', moved],
+    ['2031 年綠葉市占率 128.86%。', leaf('上月比(%)', '128.86')], ['2031 年綠葉銷量比上月成長 54.63%。', leaf('市佔率(%)', '54.63')], ['2031 年綠葉累計賣出 2,697 包。', leaf('銷售量 (包)', '2,697')],
+    ['2031 年票務收入 57 億元。', euros], ['2031 年票務收入 57 億克朗。', euros], ['2031 年 Bergen 站每天 9,700 人次。', trips], ['2031 年 Bergen 站 9,700 人次，創新高。', trips], ['因為停駛，2031 年 Bergen 站只有 9,700 人次。', trips],
+    ['今年 Bergen 站 9,700 人次。', trips]
+  ])
+    assert.ok(!ok(sentence, ...given), sentence);
+  // The passage runs past a neighbour's number of the same kind.
+  assert.equal(figureProof(page, text('東港站', '1,427', '東港站每月租金 1,522 元，高於西港站的 1,427')), undefined);
+  assert.equal(figureProof(page, text('Bergen', '9,700', 'Bergen 9,700')), undefined);
+});
+
 test('a page nobody could read may have what was not found, and a claim inside a gap is none', () => {
   const open = (note, more) => {
     const parts = ['', note];
@@ -157,6 +199,15 @@ test('the second look takes a table number too, when the page it opened has it w
   const settled = value => settleUnread([claim], [claim], { facts: [{ url: URL_A, fact: text, value: '4,120', quote: '', records: [record({ table: DRINK, column: 'Use', subject: 'Peru', value, when: '2031/2032' })] }], notFound: [] }, () => PAGE).confirmed.length;
   assert.equal(settled('4,120'), 1);
   assert.equal(settled('3,100'), 0);
+  // A copied sentence is held to its year too.
+  const quoted = (said, quote) => {
+    const one = { ...claim, text: said };
+    return settleUnread([one], [one], { facts: [{ url: URL_A, fact: said, value: '', quote, records: [] }], notFound: [] }, () => PAGE).confirmed.length;
+  };
+  const line = PAGE.split('\n')[4];
+  assert.equal(quoted('2031 年蒙巴薩賣出 40,200 噸。', line), 0);
+  assert.equal(quoted('2031/32 年度全球茶產量是 640 萬噸。', PAGE.split('\n')[2]), 1);
+  assert.equal(quoted('2030/31 年度全球茶產量是 640 萬噸。', PAGE.split('\n')[2]), 0);
 });
 
 test('what a page tool and a page parser do to words: quotes, bold marks, a colon, a sentence broken over lines', () => {

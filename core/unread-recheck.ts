@@ -26,7 +26,8 @@ import {
   sourceNumbers
 } from "./number-coverage";
 import { ESTIMATED, pageHolds, pageSentence, siteOf } from "./source-quotes";
-import { backs, figureProof, leadOf, pageOfText, says } from "./figure-records";
+import { backs, says } from "./figure-backing";
+import { figureProof, leadOf, pageOfText } from "./figure-records";
 import { CITE, carriesFigures, smallFigures } from "./sentence-proof";
 import { inferred, namesGap, sentenceKind } from "./own-view";
 import type { RecheckFound } from "./steps/research-lookup/step";
@@ -287,7 +288,7 @@ export function settleUnread(
             return used.length > 0 && backs(claim.text, [], used, { lead: leadOf(claim.text) });
           })
         : undefined;
-      if (hit && carriesFigures(claim.text, [hit.quote])) out.confirmed.push({ claim, url: hit.url });
+      if (hit && backs(claim.text, [hit.quote])) out.confirmed.push({ claim, url: hit.url });
       else if (noted) out.confirmed.push({ claim, url: noted.url });
       else if (hit) {
         out.unsure.push(claim);

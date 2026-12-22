@@ -11,7 +11,8 @@ import { sourceNumbers } from "./number-coverage";
 export const CITE = /\[\^[^\]\n]+\]|\[[^\]\n]*\]\([^)\n]*\)|<a\b[^>\n]*>|https?:\/\/[^\s<>)\]"']+/g;
 const NUMBER = String.raw`(?<![\d.,])\d{1,3}(?:,\d{3})+(?:\.\d+)?|(?<![\d.,])\d+(?:\.\d+)?`;
 const PERCENT = new RegExp(
-  String.raw`(${NUMBER})(?:\s*(?:%|percent|per cent)?\s*(?:[-–—~～至到]|to|and)\s*(${NUMBER}))?\s*(?:%|percent\b|per cent\b|pct\b)`,
+  // "in 2030 to 91.3%": the year is no share.
+  String.raw`(?!(?:19|20)\d\d\s*(?:to|and|[至到])\s*\d)(${NUMBER})(?:\s*(?:%|percent|per cent)?\s*(?:[-–—~～至到]|to|and)\s*(${NUMBER}))?\s*(?:%|percent\b|per cent\b|pct\b)`,
   "gi"
 );
 /** A whole number that no unit, percent sign or decimals follow. */
@@ -43,7 +44,7 @@ const han = (char: string): number => (/[兩两]/.test(char) ? 2 : HAN.indexOf(c
 const PART_NAMES: Record<string, number> = { third: 3, quarter: 4, fifth: 5, sixth: 6, eighth: 8, tenth: 10 };
 
 /** The text with one way of writing each figure: 1/3, 2倍, 第2, 50%. */
-function plain(text: string): string {
+export function plain(text: string): string {
   // A full-width comma ends a clause; as a plain one it would belong to the number after it ("2024 年，10.49%").
   let out = text.replace(CITE, " ").replace(/，/g, "， ").normalize("NFKC").replace(/[−﹣]/g, "-");
   for (const [pattern, kind] of PARTS)
@@ -152,6 +153,12 @@ const UNITS: RegExp[] = [
   /盧比|卢比|₹|\bINR\b|\brupees?\b/i,
   /泰銖|泰铢|฿|\bTHB\b|\bbaht\b/i,
   /瑞士法郎|\bCHF\b|\bfrancs?\b/i,
+  /克朗|\bkron[aeo]r?\b|\b(?:SEK|NOK|DKK)\b/i,
+  /盧布|卢布|\bRUB\b|\brou?bles?\b/i,
+  /新加坡元|新幣|新币|S\$|\bSGD\b/i,
+  /公畝|公亩/,
+  /公擔|公担|\bquintals?\b/i,
+  /台斤|臺斤/,
   /公尺|[\d萬万億亿千百]\s*米|\bmet(?:re|er)s?\b|\d\s*m\b|\(m\)/i,
   /公分|厘米|\bcentimet(?:re|er)s?\b|\bcm\b/i,
   /毫米|公釐|\bmillimet(?:re|er)s?\b|\bmm\b/i,
@@ -183,6 +190,11 @@ const UNITS: RegExp[] = [
   /\d\s*(?:分鐘|分钟)|\d[\s-]*min(?:ute)?s?\b/i,
   /(?<!\d)(?<!(?:19|20)\d\d\s?[/–-]\s?)\d{1,3}\s*年(?!代)|(?<!\d)\d{1,3}[\s-]*years?\b/i
 ];
+/** 元 with no country, and what is not such 元: a page in dollars or euros says another amount. */
+const PLAIN_YUAN = /(?<=[\d萬万億亿千百]\s*)元(?!人民|美)/;
+const FOREIGN = UNITS.filter(unit =>
+  ["USD", "€", "JPY", "£", "₩", "₹", "THB", "CHF", "RUB", "SGD", "NOK"].some(sign => unit.test(sign))
+);
 /** Two words that can't both be meant: the sentence says one, the copied text only the other. */
 const OPPOSITES: [RegExp, RegExp][] = [
   [
@@ -268,6 +280,12 @@ function carries(sentence: string, held: Figures, unitsIn = sentence): boolean {
   if (all.some(number => held.below.has(number) && !signed.includes(number)) && !down.test(text)) return false;
   const units = plain(unitsIn);
   if (UNITS.some(unit => unit.test(units) && !unit.test(held.text))) return false;
+  if (
+    PLAIN_YUAN.test(units) &&
+    !/元|幣|币|NT\$|TWD|CNY|RMB|yuan/i.test(held.text) &&
+    FOREIGN.some(unit => unit.test(held.text))
+  )
+    return false;
   if (!sameSide(text, held.text)) return false;
   return (
     plains.every(number => {

@@ -51,6 +51,7 @@ import { bookPlanDiff, bookStructureCard, bookThreadDiff } from "./book-plan-dif
 import { planGhostRelations, planGhostSpecs, type PlanGhostRelation, type PlanGhostSpec } from "./chat-plan-preview";
 import type { TransactionEntry } from "./map-transaction";
 import type { MapChatTurnRecord, TurnEndFields } from "./map-chat-turn-record";
+import type { ChatPreviewAnchor, ChatPreviewMove } from "./map-chat-types";
 import { TopicChatSteers, type TopicSteerEntry } from "./topic-chat-steer";
 
 /** The part of the chat window the plan flow uses. */
@@ -93,22 +94,6 @@ export type ChatTurnPanel = ChatPlanPanel &
   > &
   // The question before a book outline and the opening screen's kept question: a panel without them (a test double) never asks or keeps.
   Partial<Pick<MapChatPanel, "askBookFirst" | "focusBookAsk" | "openingTip">>;
-/** One anchor a pending plan would place (drawn as a dashed dot). */
-export interface ChatPreviewAnchor {
-  imageId: string;
-  x: number;
-  y: number;
-  note: string;
-}
-/** One anchor a pending plan would move: the dashed dot is drawn at `x`, `y`, a light link to where the anchor is now. */
-export interface ChatPreviewMove {
-  imageId: string;
-  anchorId: string;
-  x: number;
-  y: number;
-  /** The picture file the position was meant for; a picture replaced by another file is no longer drawn on. */
-  imageRef?: string;
-}
 /** What applying a plan is given beyond the reply: the context the basis is judged by and where the started work is collected. */
 export interface ChatPlanApplyOptions {
   context: Pick<MapChatContext, "basis" | "parents">;

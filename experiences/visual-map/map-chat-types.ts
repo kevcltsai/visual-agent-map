@@ -709,3 +709,20 @@ export function droppedLinkTarget(text: string): string | null {
 
 /** Result lines that are notes: shown, but not counted as results. */
 export const chatNoteTexts = (): string[] => [t("ui.map_chat_not_undoable"), t("ui.map_chat_auto_layout_added")];
+
+/** One anchor a pending plan would place (drawn as a dashed dot). */
+export interface ChatPreviewAnchor {
+  imageId: string;
+  x: number;
+  y: number;
+  note: string;
+}
+/** One anchor a pending plan would move: the dashed dot is drawn at `x`, `y`, a light link to where the anchor is now. */
+export interface ChatPreviewMove {
+  imageId: string;
+  anchorId: string;
+  x: number;
+  y: number;
+  /** The picture file the position was meant for; a picture replaced by another file is no longer drawn on. */
+  imageRef?: string;
+}

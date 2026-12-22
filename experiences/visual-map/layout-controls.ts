@@ -354,7 +354,8 @@ export class LayoutControls {
       await this.mapWrite.mapChange(map => {
         clearGoal(map.nodes, map.goal);
         delete map.goal;
-        this.mapLayout.arrangeAll(map);
+        // Only folds change; a tree shown on a tab keeps its own, so the stored map is laid out as the original.
+        this.host.plain().asOriginal(() => this.mapLayout.arrangeAll(map));
       });
     });
   }

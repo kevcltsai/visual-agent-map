@@ -2532,6 +2532,9 @@ export const zhCN: Record<TranslationKey, string> = {
   "error.plain_card_context": "这张卡的 AI 步骤没有完成",
   "error.plain_chat_context": "AI 对话没有完成",
   "error.plain_outline_context": "大纲草稿没有完成",
+  "error.notice_failed": "这个动作没有完成。",
+  "error.notice_failed_reason_0": "这个动作没有完成：{0}。",
+  "error.notice_next": "可以再试一次；细节在调试日志（命令面板：“诊断：打开调试日志”）。",
   "ui.technical_details": "技术细节",
   "ui.copy_technical_details": "复制技术细节",
   // Share viewer (shipped inside the exported HTML file)

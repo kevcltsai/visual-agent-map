@@ -1,3 +1,4 @@
+import { errorNotice } from "./note-style-picker";
 import { BookStructurePanel } from "./book-structure-panel";
 import { isOpenIssuesNote, openIssuesFileName } from "../../core/book-pipeline/open-issues";
 import { bookReadingOrder } from "./presentation-order";
@@ -356,7 +357,7 @@ export class BookBar {
     try {
       await this.app.workspace.getLeaf("tab").openFile(file);
     } catch (error) {
-      new Notice(error instanceof Error ? error.message : String(error));
+      errorNotice(error);
     }
   }
   /** "Read this book": opens the root note (the preface) in a tab. */
@@ -370,7 +371,7 @@ export class BookBar {
     try {
       await this.app.workspace.getLeaf("tab").openFile(file);
     } catch (error) {
-      new Notice(error instanceof Error ? error.message : String(error));
+      errorNotice(error);
     }
   }
   /** The plan review's folded list: for each chapter, the research cards its plan was made from (read from the root's saved plan). */
@@ -414,7 +415,7 @@ export class BookBar {
         try {
           await this.app.workspace.getLeaf("tab").openFile(file);
         } catch (error) {
-          new Notice(error instanceof Error ? error.message : String(error));
+          errorNotice(error);
         }
         return;
       }
@@ -431,7 +432,7 @@ export class BookBar {
     try {
       await this.app.workspace.getLeaf("tab").openFile(file);
     } catch (error) {
-      new Notice(error instanceof Error ? error.message : String(error));
+      errorNotice(error);
     }
   }
   /** After a replan or rerun: this card's note is read again so the panel shows the new plan without waiting for the repaint. */

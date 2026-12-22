@@ -19,10 +19,15 @@ function isTechnicalErrorText(raw: string): boolean {
 }
 
 /**
- * The message a person reads when an AI step failed: what did not finish, that nothing was changed, and what to
- * do next (with its cost). The raw text is not in it; callers keep that for the log and "Technical details".
+ * The message a person reads when an AI step failed: what did not finish, that nothing was changed (only when that is
+ * known, see `options.unchanged`), and what to do next (with its cost). The raw text is not in it; callers keep that for the log and "Technical details".
  */
-export function plainFailure(context: string, error: unknown, locale?: ContentLanguage): string {
+export function plainFailure(
+  context: string,
+  error: unknown,
+  locale?: ContentLanguage,
+  options: { unchanged?: boolean } = {}
+): string {
   const say = (key: Parameters<typeof t>[0], ...values: unknown[]): string =>
     locale ? translate(locale, key, ...values) : t(key, ...values);
   const raw = rawErrorText(error);
@@ -61,7 +66,10 @@ export function plainFailure(context: string, error: unknown, locale?: ContentLa
         : kind === "quota"
           ? say("error.plain_next_quota")
           : say("error.plain_next_retry");
-  return `${first} ${say("error.plain_map_unchanged")} ${next}`;
+  // "Not changed" is said only when it was checked: the failure codes above are raised before anything is written, or the caller
+  // states its step writes nothing. Otherwise the text does not claim it.
+  const confirmedUnchanged = options.unchanged === true || tooLarge || ambiguous || stale;
+  return confirmedUnchanged ? `${first} ${say("error.plain_map_unchanged")} ${next}` : `${first} ${next}`;
 }
 
 /** The card's own wording for a stored failure: plain main text plus the raw text when it is technical. */
@@ -72,4 +80,36 @@ export function cardFailure(raw: string, locale?: ContentLanguage): { text: stri
     locale
   );
   return { text, technical: isTechnicalErrorText(raw) || classifyProviderError(raw) || NETWORK.test(raw) ? raw : null };
+}
+
+/**
+ * The words for a Notice that reports a failed action which is not an AI step (open the map, save, copy…): one plain reason
+ * when the raw text is a short sentence or a known kind, otherwise only that it did not finish, then what to do. The raw
+ * text is never shown; callers log it.
+ */
+export function plainNotice(error: unknown, locale?: ContentLanguage): string {
+  const say = (key: Parameters<typeof t>[0], ...values: unknown[]): string =>
+    locale ? translate(locale, key, ...values) : t(key, ...values);
+  const raw = rawErrorText(error);
+  const kind = classifyProviderError(raw);
+  const reason =
+    kind === "quota"
+      ? say("error.plain_reason_quota")
+      : kind === "auth"
+        ? say("error.plain_reason_auth")
+        : kind === "model-unavailable"
+          ? say("error.plain_reason_model")
+          : NETWORK.test(raw)
+            ? say("error.plain_reason_network")
+            : !isTechnicalErrorText(raw)
+              ? raw.replace(/[.。]+$/, "")
+              : "";
+  const first = reason ? say("error.notice_failed_reason_0", reason) : say("error.notice_failed");
+  const next =
+    kind === "auth"
+      ? say("error.plain_next_signin")
+      : kind === "quota"
+        ? say("error.plain_next_quota")
+        : say("error.notice_next");
+  return `${first} ${next}`;
 }

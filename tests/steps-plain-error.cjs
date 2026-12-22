@@ -2,7 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./support-replay.cjs');
-const { plainFailure, cardFailure } = load('ai/plain-error.ts');
+const { plainFailure, cardFailure, plainNotice } = load('ai/plain-error.ts');
 const { translate } = load('i18n.ts');
 
 const RAW = '{"type":"error","error":{"type":"invalid_request_error","message":"Invalid schema for response_format \'codex_output_schema\'"},"status":400}';
@@ -25,12 +25,15 @@ test('a card failure keeps the raw text only as technical details', () => {
   assert.match(short.text, /Codex is not signed in/);
 });
 
-test('the message says what failed, that the map is untouched, and what retry costs', () => {
+test('the message says what failed and what retry costs; "not changed" only when it was confirmed', () => {
   const text = plainFailure('AI task failed', new Error(RAW), 'en');
   assert.match(text, /AI task failed/);
-  assert.match(text, /map was not changed/i);
+  assert.doesNotMatch(text, /not changed/i, 'unknown failure: no promise that nothing was written');
   assert.match(text, /1 more AI call/);
-  assert.equal(text.split(/(?<=\.)\s/).length, 3);
+  assert.equal(text.split(/(?<=\.)\s/).length, 2);
+  const confirmed = plainFailure('AI task failed', new Error(RAW), 'en', { unchanged: true });
+  assert.match(confirmed, /map was not changed/i);
+  assert.equal(confirmed.split(/(?<=\.)\s/).length, 3);
 });
 
 test('a usage limit is named as the cause', () => {
@@ -113,4 +116,17 @@ test('the failure-code strings exist in all three languages', () => {
     assert.notEqual(english, key);
     for (const locale of ['zh-TW', 'zh-CN']) assert.notEqual(translate(locale, key), english, `${key} ${locale}`);
   }
+});
+
+test('a failed-action notice hides raw errors, keeps a product sentence, and always says what to do next', () => {
+  for (const locale of LOCALES) {
+    const raw = plainNotice(new Error(RAW), locale);
+    assert.doesNotMatch(raw, /[{}]|"type"|invalid_request|schema|400/i, raw);
+    assert.match(raw, locale === 'en' ? /debug log/ : /偵錯日誌|调试日志/, raw);
+    assert.doesNotMatch(raw, /1 more AI call|再用 1 次 AI/, 'a non-AI action does not promise an AI call');
+  }
+  assert.match(plainNotice(new Error('This map uses the old structure.'), 'en'), /did not finish: This map uses the old structure\./);
+  assert.match(plainNotice(new Error('Codex is not signed in'), 'en'), /not signed in|sign/i);
+  assert.match(plainNotice(new Error('ETIMEDOUT'), 'en'), /timed out|connection/i);
+  assert.match(plainNotice('living-node-busy-or-stale', 'zh-TW'), /^這個動作沒有完成。 /);
 });

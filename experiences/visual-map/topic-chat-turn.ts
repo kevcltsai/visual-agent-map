@@ -7,9 +7,11 @@ import { researchMediaLine, type TopicChatWork, type SubtreeChainOutcome } from 
 import { ChatExpander } from "./chat-expand";
 import { expandFailureLine } from "./map-chat";
 import { requestedLevels } from "../../core/expand-levels";
-import { researchWebText, tallyResearch, type ResearchWebTally } from "./chat-research-run";
+import { addTally, researchWebText, tallyResearch, type ResearchWebTally } from "./chat-research-run";
 import type { TopicChatRequest } from "./topic-chat-request";
 import type { MapWrite } from "./map-write";
+import type { NoteWriteRecord } from "./note-write-record";
+import type { ResearchAllControl } from "./research-all-control";
 import type { RunAvailability } from "./run-availability";
 import type { CardRuns } from "./card-runs";
 import type VisualAgentMapPlugin from "../../main";
@@ -17,7 +19,7 @@ import { t, type ContentLanguage } from "../../i18n";
 import type { MapSession } from "./session/map-session";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { type Note } from "../../repository";
-import { subtreeStats, unresearchedList, type IntegrationDepth } from "./subtree-plan";
+import { subtreeStats, type IntegrationDepth } from "./subtree-plan";
 import { type TopicChatKind, type TopicChatTurn } from "./topic-chat";
 import { TopicChatSteers } from "./topic-chat-steer";
 import type { TopicChatRun, TopicChatEntry } from "./topic-chat-run";
@@ -45,6 +47,8 @@ export interface TopicChatTurnHost {
     observer?: SynthesisObserver & { onWritten?: () => void }
   ): Promise<void>;
   mapWrite(): MapWrite;
+  noteRecord(): Pick<NoteWriteRecord, "asOneStep">;
+  researchAll(): Pick<ResearchAllControl, "runBriefs">;
 }
 
 /** One running research or synthesis request: what its steps share. */
@@ -216,6 +220,10 @@ export class TopicChatTurns {
         else this.settleTopicChat(entry, t("ui.topic_chat_failed_0", outcome.reason), live, false, "failed");
         return;
       }
+      if (kind === "research" && entry.briefResearch) {
+        await this.runBrief(entry, node, text, controller, steers, live);
+        return;
+      }
       began = true;
       hooks.begin(controller);
       const job: TopicChatJob = {
@@ -247,6 +255,37 @@ export class TopicChatTurns {
         !stopped,
         stopped ? "stopped" : "failed"
       );
+    }
+  }
+  /** 快速研究 of the card with the sent words, through the batch the right-click's 快速研究 uses (it marks the card as running itself). */
+  private async runBrief(
+    entry: TopicChatEntry,
+    node: MapNode,
+    text: string,
+    controller: AbortController,
+    steers: TopicChatSteers,
+    live: () => boolean
+  ): Promise<void> {
+    // A batch takes no additions while it runs: they wait and go back into the field.
+    steers.live(false);
+    const web: ResearchWebTally = { searches: 0 };
+    const key = `brief:${this.host.session().path}:${node.id}`;
+    const stop = (): void => this.plugin.expansionCoordinator.stop(key);
+    controller.signal.addEventListener("abort", stop, { once: true });
+    const outcome = await this.host
+      .researchAll()
+      .runBriefs([node.id], tally => addTally(web, tally), controller.signal, key, text);
+    controller.signal.removeEventListener("abort", stop);
+    if (outcome.kind === "settled" && outcome.succeeded) {
+      if (live()) await this.mapWrite.hydrate();
+      const line = [t("ui.topic_chat_research_done"), researchWebText(web)].filter(Boolean).join(" ");
+      this.settleTopicChat(entry, line, live, true, "done");
+    } else if (controller.signal.aborted || (outcome.kind === "settled" && outcome.stopped && !outcome.failed))
+      this.settleTopicChat(entry, t("ui.topic_chat_stopped"), live, false, "stopped");
+    else {
+      const reason = outcome.kind === "settled" ? outcome.topics.find(topic => topic.error)?.error : undefined;
+      const why = reason ?? t("ui.shallow_research_did_not_start");
+      this.settleTopicChat(entry, t("ui.topic_chat_failed_0", why), live, true, "failed");
     }
   }
   private async runResearch(job: TopicChatJob): Promise<void> {
@@ -288,7 +327,24 @@ export class TopicChatTurns {
     else if (failure) this.settleTopicChat(entry, t("ui.topic_chat_failed_0", failure), live, true, "failed");
     else this.settleTopicChat(entry, t("ui.topic_chat_result_unknown"), live, true, "failed");
   }
+  /** All that an integration writes, subcards researched or integrated on the way included, goes back with one Undo. */
   private async runSynthesis(job: TopicChatJob): Promise<void> {
+    const nodes = this.map?.nodes ?? [];
+    const branch = [job.node];
+    for (let at = 0; at < branch.length; at++) branch.push(...nodes.filter(item => item.parentId === branch[at].id));
+    await this.host.noteRecord().asOneStep(
+      branch,
+      job.live,
+      titles => {
+        const own = titles.get(job.node.path);
+        return titles.size === 1 && own
+          ? t("ui.synthesis_written_0", own)
+          : t("ui.synthesis_written_many_0", titles.size);
+      },
+      () => this.synthesize(job)
+    );
+  }
+  private async synthesize(job: TopicChatJob): Promise<void> {
     const { entry, node, text, controller, steers, userTurn, depth, language, live, endHooks } = job;
     // Every step of this request runs on the model and level it started with.
     const choice = entry.runModel ?? this.runAvailability.runChoice();
@@ -329,7 +385,8 @@ export class TopicChatTurns {
         return;
       }
     }
-    const toResearch = (chain ? [] : (this.map?.nodes ?? [])).filter(item => {
+    // "Integrate what is there" over one level researches nothing first.
+    const toResearch = (chain || depth === "bottom-up" ? [] : (this.map?.nodes ?? [])).filter(item => {
       if (item.parentId !== node.id) return false;
       const status = this.notes.get(item.id)?.status;
       return (status === "idea" || status === "error") && !this.cardRuns.holds(item, "chat");
@@ -358,7 +415,7 @@ export class TopicChatTurns {
           referenceGroups: await this.cardContext.readMapSourceGroups(controller.signal)
         }),
         // Only a chosen depth over a deeper subtree (the chain) sends the outline; a plain integration keeps its old form.
-        ...(depth !== undefined ? { subtreeIntegration: true } : {}),
+        ...(chain ? { subtreeIntegration: true } : {}),
         runOnce: choice,
         signal: controller.signal,
         onProgress: () => {},
@@ -440,15 +497,14 @@ export class TopicChatTurns {
       failure: string | undefined;
     }
   ): void {
-    const { entry, node, controller, live } = job;
+    const { entry, controller, live } = job;
     const { chain, researchedFirst, children, web, written, failure } = result;
     const webText = researchWebText(web);
     if (written && chain) {
-      const finished = unresearchedList(this.cardContext.subtreePlanNodes(), node.id);
       this.settleTopicChat(
         entry,
         [
-          t("ui.topic_chat_subtree_done_0_1_2", chain.read, finished.total, chain.rewritten + 1),
+          t("ui.topic_chat_subtree_done_0_1", chain.read, chain.rewritten + 1),
           chain.unfinished.length
             ? t("ui.topic_chat_subtree_unfinished_0", chain.unfinished.join(t("ui.list_separator")))
             : "",

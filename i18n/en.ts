@@ -349,7 +349,6 @@ export const en = {
   "ui.multi_research_all_skipped": "All selected cards are already running AI.",
   "ui.multi_research_already_running": "A multi-card research is already running on this map.",
   "ui.multi_research_not_started": "The research did not start because the map could not be saved.",
-  "ui.multi_research_finished": "Research finished: {0} of {1} succeeded, {2} failed, {3} skipped.",
   "ui.multi_research_finished_all_0": "Research finished, updated cards: {0}.",
   "ui.multi_research_searches_0": "Web searches made: {0}.",
   "ui.multi_research_searches_0_pages_1": "Web searches made: {0}; pages opened: {1}.",
@@ -360,7 +359,6 @@ export const en = {
   "ui.research_media_line_0_1_2_3": "Find images: {0} ({1}) · Find videos: {2} ({3})",
   "ui.research_media_web_off": "Web research is off: no images or videos were looked for.",
   "ui.research_media_light": "Find images and videos: off · A quick research looks for neither",
-  "ui.multi_research_stopped": "Research stopped: {0} of {1} succeeded, {2} failed, {3} skipped.",
   "ui.outline_import_partial": "Created {0} of {1} cards: {2}",
   "ui.outline_ai_generate": "Generate an outline with AI",
   "ui.outline_ai_topic": "Research topic",
@@ -578,6 +576,9 @@ export const en = {
   "ui.codex_app_server_returned_an_error": "Codex App Server returned an error",
   "ui.codex_turn_0": "Codex turn {0}",
   "ui.failed": "failed",
+  "ui.failed_next_rest_0": "Run “{0}” again to do only what is left.",
+  "ui.failed_next_select": "To try again, select these cards and research them.",
+  "ui.failed_next_select_one": "To try again, select this card and research it.",
   "ui.codex_status_interrupted": "interrupted",
   "ui.codex_app_server_0_did_not_respond_within_1_seconds": "Codex App Server {0} did not respond within {1} seconds",
   "ui.codex_app_server_has_not_started": "Codex App Server has not started",
@@ -708,10 +709,12 @@ export const en = {
   "ui.relation_kind_blocked_cycle_0": "Unavailable because they would form a cycle: {0}",
   "ui.relation_delete": "Delete relation",
   "ui.relation_gone": "This relation no longer exists.",
-  "ui.merge_dropped_cycles_0": "Removed {0} derives-from or prerequisite link(s) that would form a cycle",
+  "ui.merge_dropped_cycles_0":
+    "Removed {0} derives-from or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.",
   "ui.merge_dropped_same_pair_0":
-    "Removed {0} duplicate relation(s) (only one relation is kept for each pair of cards)",
-  "ui.cross_cut_dropped_image_relations_0": "Removed {0} image relation(s) with the cut cards.",
+    "Removed {0} extra relation(s): two cards keep only one relation between them. To get them back, undo the whole change.",
+  "ui.cross_cut_dropped_image_relations_0":
+    "Removed {0} relation(s) between the cut cards and pictures on the old map; they cannot move along. To get them back, undo the whole paste.",
   "ui.relation_label_full_0_1_2": "{0}: {1} → {2}",
   "ui.relation_label_full_related_0_1_2": "{0}: {1} — {2}",
   "ui.collapse_levels": "Collapse or expand the whole map",
@@ -793,6 +796,9 @@ export const en = {
   "ui.undo_all": "Undo all",
   "ui.redo": "Redo",
   "ui.undo_0": "Undo: {0}",
+  "ui.undo_not_newest":
+    "Something changed after this. Use the undo arrow at the top: it goes back from the newest change.",
+  "ui.undo_already_gone": "This change is no longer in the undo list: it was undone already, or the list was cleared.",
   "ui.redo_0": "Redo: {0}",
   "ui.organize": "Organize notes and folders",
   "ui.zoom_out": "Zoom out",
@@ -1071,8 +1077,10 @@ export const en = {
   "ui.merge_draft_gone": "This draft is no longer kept. Merge the cards again.",
   "log.merge_check_warning": "AI merge check: source content not preserved",
   "ui.synthesis_written_0": "Synthesis written to “{0}”. You can undo.",
+  "ui.synthesis_written_many_0": "Notes rewritten: {0}. One Undo takes them all back.",
   "ui.synthesis_new_topic_0": "Created synthesis card “{0}”. You can undo.",
-  "ui.merge_draft_stale": "A source card changed or left the map, so nothing was merged",
+  "ui.merge_draft_stale":
+    "A source card changed or left the map, so nothing was merged. To merge, select the cards again.",
   "log.merge_failed": "AI merge failed",
   "ui.merge_saved_refresh_failed": "Merged, but the view failed to refresh. Reopen the map.",
   "error.merge_rollback_failed": "Merge failed and could not be fully undone. Check the Unassigned folder.",
@@ -1171,6 +1179,8 @@ export const en = {
   "ui.card_tool_note_label": "Note: open in the right sidebar (Cmd/Ctrl-click: new tab)",
   "ui.card_tool_more": "More card actions",
   "ui.card_tool_add_other": "Add another type",
+  "ui.card_tool_ai": "AI",
+  "ui.card_tool_ai_label": "What AI can do with this card",
   "ui.card_settings_menu": "Card settings…",
   "ui.card_menu_add_child": "Add subcard",
   "ui.card_menu_collapse": "Collapse subcards",
@@ -1235,6 +1245,42 @@ export const en = {
   "ui.card_open_question_0": "To check: {0}",
   "ui.card_open_question_hint": "Open the card to read the note, or tell the chat to research this card.",
   "ui.card_ask_ai": "Ask AI about the selected card",
+  "ui.card_ai_expand_note": "Split it into subcards",
+  "ui.card_ai_research_note": "Look things up and write them into this card's note",
+  "ui.card_ai_synthesize_note": "Turn the subcards' findings into a conclusion, written into this card's note",
+  "ui.card_ai_merge": "Merge",
+  "ui.card_ai_merge_note_0": "Hold {0}, click another card under the same parent, then press Merge",
+  "ui.card_ai_no_children": "No subcards yet: use Expand above first",
+  "ui.card_task_title_0_1": "{0} “{1}”",
+  "ui.card_task_cancel": "Cancel and chat normally",
+  "ui.card_task_sent_0_1_2": "{0} “{1}”: {2}",
+  "ui.card_task_gone": "This card is no longer on the map.",
+  "ui.card_task_depth": "Research depth",
+  "ui.card_task_scope": "Changes only this card and those below it",
+  "ui.card_task_full_both": "also looks for pictures and videos",
+  "ui.card_task_full_images": "also looks for pictures",
+  "ui.card_task_full_videos": "also looks for videos",
+  "ui.card_task_nothing_changed": "Nothing was changed.",
+  "ui.card_task_partly_changed": "Some notes were already written before it ended.",
+  "ui.card_task_again": "Try again",
+  "ui.card_history_open": "Earlier chats with this card",
+  "ui.card_history_title_0": "Earlier chats with “{0}”",
+  "ui.card_depth_message_0_1_2":
+    "Below this card: {0} levels, {1} cards, {2} of them researched. How deep should it go? Rewritten notes can be undone. (AI calls are the most each can make, not counting retries.)",
+  "ui.card_depth_message_one_0_1":
+    "{1} of the {0} subcards are not researched yet. Research them first? Rewritten notes can be undone. (AI calls are the most each can make, not counting retries.)",
+  "ui.card_depth_quick_0_1_2":
+    "First settles the {0} cards on the first level, then this one · rewrites up to {1} notes · at most {2} AI calls",
+  "ui.card_depth_quick_research_0_1_2_3":
+    "First settles the {0} cards on the first level ({1} researched first), then this one · rewrites up to {2} notes · at most {3} AI calls",
+  "ui.card_depth_bottom_up_0_1":
+    "Uses what is there, level by level, no research · rewrites up to {0} notes · at most {1} AI calls",
+  "ui.card_depth_research_first_0_1_2":
+    "Researches the {0} cards at the bottom, then level by level · rewrites up to {1} notes · at most {2} AI calls",
+  "ui.card_depth_as_is": "Integrate what is there",
+  "ui.card_depth_one_as_is_0": "Uses what is there, no research · rewrites this card's note · at most {0} AI calls",
+  "ui.card_depth_one_research_0_1_2":
+    "Researches {0} subcards, then writes this card · rewrites up to {1} notes · at most {2} AI calls",
   "ui.topic_chat_sources_note": "Sources: this card's note",
   "ui.topic_chat_sources_note_map_one": "Sources: this card's note + 1 data source",
   "ui.topic_chat_sources_note_map_0": "Sources: this card's note + {0} data sources",
@@ -1345,7 +1391,6 @@ export const en = {
     "Subcard filename sync failed (the folder cannot be written). Other mind maps still open; it will be tried again at the next start.",
   "ui.synced_0_topic_filenames": "Synced {0} card filenames.",
   "ui.topic_note_display_repaired": "Card note display repaired.",
-  "ui.map_saved_but_reference_update_failed_0": "Map saved, but reference update failed: {0}",
   "ui.0_1_notes": "{0} ({1} notes)",
   "ui.agent_workspace_is_missing": "Agent Workspace is missing",
   "ui.the_base_folders_can_be_safely_recreated_existing_notes_will":
@@ -1367,6 +1412,9 @@ export const en = {
   "ui.multi_research_start_0": "Start research ({0})",
   "ui.multi_research_failed_0":
     "Research did not work out, cards: {0}. Press “Retry failed cards” at the top of the map.",
+  "ui.multi_research_stopped_0": "Research stopped. Updated cards: {0}.",
+  "ui.multi_research_stopped_none": "Research stopped.",
+  "ui.multi_research_left_0": "Cards not done: {0}; their content has not changed.",
   "ui.prompt_run_not_written": "This card did not write a result.",
   "ui.prompt_run_sources_group": "Prompt data sources",
   "ui.moved_under_0": "Moved under “{0}”.",
@@ -1581,6 +1629,7 @@ export const en = {
   "ui.map_chat_reply_basis_note_one": "Read 1 note",
   "ui.map_chat_reply_basis_research": "Read research sources",
   "ui.map_chat_reply_basis_inference": "Inference",
+  "ui.map_chat_reply_undone": "Undone",
   "ui.map_chat_role_ai": "AI",
   "ui.map_chat_drop_hint": "Drop to add as a reference",
   "ui.map_chat_rejected_0": "{0} suggested changes were invalid and were ignored.",
@@ -2126,8 +2175,10 @@ export const en = {
   "ui.shallow_research_did_not_start": "Quick research did not start.",
   "ui.shallow_research_progress": "Quick research",
   "ui.shallow_research_stopped": "stopped",
-  "ui.shallow_research_failed_0_1_2": "Quick research finished with failures: {0} cards, {1} done, {2} failed.",
   "ui.shallow_research_top_left_0": 'Only the subcards were researched; "{0}" was not part of it.',
+  "ui.shallow_research_done_0": "Quick research updated cards: {0}.",
+  "ui.shallow_research_retry_0":
+    "To try them again, select “{0}” and press “Retry failed cards” in the toolbar next to it.",
   "ui.research_task": "Research task",
   "ui.codex_cli_path": "Codex CLI path",
   "ui.vam_uses_this_executable_to_start_codex_app_server": "VAM uses this executable to start codex app-server.",
@@ -3321,6 +3372,8 @@ export const en = {
   "ui.map_growing_unfinished_0": "The branch “{0}” may not be complete.",
   "ui.map_growing_add_0": "To get the rest, type what is missing, for example: add the branch “{0}”.",
   "ui.map_growing_undone_0_1": "{0} The {1} finished cards were on the map; an undo took them away.",
+  "ui.map_saved_but_reference_update_failed_0":
+    "The map is saved, but the links kept in its card notes were not updated. To update them, run “Maintenance: Refresh VAM data” from Obsidian's command palette. Cause: {0}",
   "ui.settings_preview_size_desc": "Size of the preview card when you hover a card.",
   "ui.settings_map_folder_desc_0": "Inside {0}/. Renaming moves existing files too.",
   "ui.settings_advanced_name": "Advanced and troubleshooting",
@@ -3369,7 +3422,7 @@ export const en = {
   "ui.topic_chat_synthesize": "Synthesize",
   "ui.topic_chat_you_0": "You · {0}",
   "ui.topic_chat_suggest_research":
-    "Research this card in depth: add viewpoints, counterexamples and recent data it does not cover yet.",
+    "Research this card: add the viewpoints, counterexamples and recent facts it does not cover yet.",
   "ui.topic_chat_suggest_expand":
     "Break this card into subcards to explore further; each subcard should be researchable on its own.",
   "ui.topic_chat_suggest_synthesize":
@@ -3435,8 +3488,7 @@ export const en = {
   "ui.topic_chat_choice_cancel": "Cancel",
   "ui.topic_chat_choice_cancelled": "Cancelled. Nothing was run.",
   "ui.topic_chat_progress_0_1": "Step {0} of {1}…",
-  "ui.topic_chat_subtree_done_0_1_2":
-    "Read {0} cards below ({1} not researched) and rewrote {2} notes, this one included.",
+  "ui.topic_chat_subtree_done_0_1": "Read the {0} cards below and rewrote {1} notes (this one included).",
   "ui.topic_chat_subtree_stopped_0_1": "Stopped. Finished {0} of {1}.",
   "ui.topic_chat_subtree_unfinished_0": "Not finished: {0}.",
   "ui.topic_chat_failed_subtree": "No subcard could be integrated.",
@@ -4151,10 +4203,6 @@ export const en = {
   "ui.research_level_kept_0": "Your own summaries kept: {0}.",
   "ui.research_outline_tag_writing": "Summarizing",
   "ui.research_outline_tag_queued": "Queued",
-  "ui.research_outline_finished_0_1_2_3_4_5":
-    "{0} finished, {1} cards: {2} updated, {3} of your own kept, {4} skipped, {5} failed.",
-  "ui.research_outline_stopped_0_1_2_3_4_5":
-    "{0} stopped, {1} cards: {2} updated, {3} of your own kept, {4} skipped, {5} failed.",
   "ui.research_outline_progress_0_1": "Detailed summaries {0}/{1}",
   "ui.research_outline_looking_0_1": "Looking up sources, detailed summaries {0}/{1}",
   "ui.research_outline_all_0": "Detailed summaries: rewriting all {0} cards.",
@@ -4163,8 +4211,6 @@ export const en = {
   "ui.research_outline_rest_0": "Detailed summaries: writing only the {0} cards not written last time.",
   "ui.research_outline_missing_0_1":
     "Detailed summary: writing only the {0} cards without one; the {1} that have one stay as they are.",
-  "ui.research_run_finished_0_1_2_3_4": "{0} finished, {1} cards: {2} updated, {3} skipped, {4} failed.",
-  "ui.research_run_stopped_0_1_2_3_4": "{0} stopped, {1} cards: {2} updated, {3} skipped, {4} failed.",
   "ui.research_skipped_why_0": "Skipped: {0}.",
   "ui.research_skip_researched_0": "already researched {0}",
   "ui.research_skip_final_0": "final question {0}",
@@ -4271,6 +4317,7 @@ export const en = {
   "ui.plain_templates_delete": "Delete",
   "ui.plain_templates_edit_list": "Edit templates",
   "ui.plain_templates_done": "Done",
+  "ui.plain_next_rest": "To do the rest, press ⋯ beside the tabs and choose “Rewrite this tab”.",
   "ui.unsourced_tag": "No source found",
   "ui.unsourced_no_sources": "none of the cited sources could be opened",
   "ui.removal_undo_after_change":
@@ -4335,7 +4382,13 @@ export const en = {
   "ui.trust_done_why": "Why, and what next",
   "ui.trust_run_all_0": "Trust: all {0} cards reached High.",
   "ui.trust_run_0_1": "Trust: {0} reached High, {1} did not.",
-  "ui.trust_on_map_0_1": "{0}: {1}"
+  "ui.trust_on_map_0_1": "{0}: {1}",
+  "ui.run_finished_0_1_2": "{0} finished, {1} cards: {2}.",
+  "ui.run_stopped_0_1_2": "{0} stopped, {1} cards: {2}.",
+  "ui.run_count_updated_0": "{0} updated",
+  "ui.run_count_kept_0": "{0} of your own kept",
+  "ui.run_count_skipped_0": "{0} skipped",
+  "ui.run_count_failed_0": "{0} failed"
 } as const;
 
 export type TranslationKey = keyof typeof en;

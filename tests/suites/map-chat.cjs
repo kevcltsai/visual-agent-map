@@ -4119,11 +4119,11 @@ integrationTest('B1 ui: stopping a turn and applying a plan each say one thing; 
 
 // ---- what must not change --------------------------------------------------------------------------------------------
 
-test('B1 ui: single sources stay single: one typingInField (5 mentions: the definition and its 4 callers; the AIM progress caller left with AIM), the same 7 renderChatMarkdown mentions in code (the topic chat window is a second user of the one renderer: import and call), one definition each of the focus capture and the detach', () => {
+test('B1 ui: single sources stay single: one typingInField (5 mentions: the definition and its 4 callers; the AIM progress caller left with AIM), the same 9 renderChatMarkdown mentions in code (the topic chat window and the earlier chat of a card are further users of the one renderer: import and call each), one definition each of the focus capture and the detach', () => {
   const files = repoFiles(root, { skipDirectories: ['node_modules', 'tests', 'samples', 'scripts'] }).filter(file => file.endsWith('.ts'));
   const sources = files.map(file => fs.readFileSync(path.join(root, file), 'utf8'));
   const total = pattern => sources.reduce((sum, text) => sum + (text.match(new RegExp(pattern, 'g')) ?? []).length, 0);
-  assert.equal(total('typingInField'), 5, 'typingInField'); assert.equal(total('active\\?\\.matches\\("input, textarea, select"\\)'), 1, 'the typing check is written once'); assert.equal(total('renderChatMarkdown'), 7, 'renderChatMarkdown');
+  assert.equal(total('typingInField'), 5, 'typingInField'); assert.equal(total('active\\?\\.matches\\("input, textarea, select"\\)'), 1, 'the typing check is written once'); assert.equal(total('renderChatMarkdown'), 9, 'renderChatMarkdown');
   assert.equal(total('captureFocus\\(\\): \\(\\) => void \\{'), 1, 'one capture'); assert.equal(total('detachMapChat\\(\\): \\(\\) => void \\{'), 1, 'one detach');
 });
 
@@ -9964,7 +9964,7 @@ test('chat layout: Undo this reply sits beside the summary (same text, same cond
   undo()[0].click(); await tick(); await tick(); assert.deepEqual(f.state.undone, [f.token]); assert.equal(undo()[0].disabled, true);
   f.panel.begin('plain'); f.panel.finish('answer', [{ status: 'done', text: 'Done: q' }]); assert.equal(undo().length, 1, 'a reply without an undo step still has no button');
   f.panel.begin('failonly'); f.panel.finish('answer', [{ status: 'failed', text: 'Failed: q (x)' }]); f.panel.markTurn({ replyUndo: { token: f.token } });
-  assert.equal(undo().length, 2, 'a reply with only a failure still offers Undo'); assert.equal(undo()[1].text, 'Undo this reply');
+  assert.equal(undo().length, 2, 'a reply with only a failure still has the row'); assert.deepEqual(undo().map(i => i.text), ['Undone', 'Undone'], 'the step was undone above: both rows say so');
 });
 
 test('chat layout: the notes that were read are not listed, but a note the AI could not read is', () => {

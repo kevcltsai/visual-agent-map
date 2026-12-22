@@ -67,20 +67,26 @@ export class ChatReplyBasis {
   buildReplyUndo(parent: HTMLElement, token: object): void {
     const button = parent.createEl("button", {
       cls: "vam-map-chat-undo-reply",
-      text: t("ui.map_chat_undo_reply"),
       attr: { type: "button" }
     });
-    button.disabled = this.host.replyUndoState(token) === "undone";
+    this.showUndoState(button, token);
     button.addEventListener("click", () => {
       if (button.disabled) return;
       void this.host.undoReply(token)?.then(() => this.host.refreshReplyUndo());
     });
   }
 
+  /** An undone reply says so where its button was: its text still tells what it had written. */
+  private showUndoState(button: HTMLButtonElement, token: object): void {
+    const undone = this.host.replyUndoState(token) === "undone";
+    button.disabled = undone;
+    button.setText(t(undone ? "ui.map_chat_reply_undone" : "ui.map_chat_undo_reply"));
+  }
+
   /** The undo step of a reply moved: its button follows. */
   refreshUndoButton(row: HTMLElement | undefined, token: object): void {
     const button = row?.querySelector<HTMLButtonElement>(".vam-map-chat-undo-reply");
-    if (button) button.disabled = this.host.replyUndoState(token) === "undone";
+    if (button) this.showUndoState(button, token);
   }
 
   /**

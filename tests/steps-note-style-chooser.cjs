@@ -47,10 +47,10 @@ test('picker: the one in force is first and marked; Follow the card type (X) is 
   const { modal, writes } = await open(w, { note: {}, kind: 'topic' });
   assert.equal(modal.titleEl.text, 'Note style of this card');
   const first = radios(modal)[0];
-  assert.match(nameOf(first), /^Follow the card type \(General research\) · Current setting$/);
+  assert.match(nameOf(first), /^Follow the card type \(AI suggested\) · Current setting$/);
   assert.deepEqual(checked(modal), [first], 'only the one in force is checked');
   assert.ok(hasClass(first, 'is-current'));
-  assert.deepEqual(names(shownRadios(modal)).map(n => n.replace(/ · Current setting$/, '')), ['Follow the card type (General research)', 'General research', 'Atomic note', 'Hypothesis test'], 'four rows on show');
+  assert.deepEqual(names(shownRadios(modal)).map(n => n.replace(/ · Current setting$/, '')), ['Follow the card type (AI suggested)', 'General research', 'Atomic note', 'Hypothesis test'], 'four rows on show');
   const all = names(radios(modal));
   assert.ok(!all.some(label => /AIM/i.test(label)));
   assert.ok(all.includes('Textbook'));
@@ -185,7 +185,7 @@ test('P4 picker: AI suggested is listed (with its tags) for a general topic only
 test('picker without a style store (a plugin test double) still lists the built-ins and opens', async () => {
   const w = { plugin: { settings: { language: 'en', detailTemplates: [], promptPresets: [] } } };
   const { modal } = await open(w, { note: {}, kind: 'topic' });
-  assert.match(nameOf(radios(modal)[0]), /^Follow the card type \(General research\)/);
+  assert.match(nameOf(radios(modal)[0]), /^Follow the card type \(AI suggested\)/);
   assert.ok(radios(modal).length >= 8, 'a plugin test double without a store still lists the built-ins');
 });
 

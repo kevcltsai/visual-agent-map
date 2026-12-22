@@ -1046,6 +1046,8 @@ test('H2 edge: a fence with a "## " line and the same paragraph twice stay whole
   const fence = '```md\n## inside the fence\n\n## also inside\n```';
   const old = `### Mine\n\n${fence}\n\nTwice, plain.\n\nTwice, plain.`;
   const h = await keepHarness({ detail: old });
+  // This is about the fixed general research style (new findings on top, the old note whole); the AI template places them inside the note's own first section.
+  h.host.settings.noteStyleByKind = { topic: 'builtin:general' };
   for (const text of ['AI one', 'AI two']) {
     h.reply = text;
     await h.run();

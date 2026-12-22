@@ -14,8 +14,7 @@ import type { ModelDiscovery, ModelDiscoveryState } from "../../core/model-disco
 import {
   hasSplitModelSettings,
   modelMigrationNotice,
-  type ModelMigrationNotice,
-  type OldModelPair
+  type ModelMigrationNotice
 } from "../../core/model-settings-migration";
 
 /** What the model choices read and tell on the plugin. */
@@ -159,17 +158,15 @@ export function mediaModelFor(task: "research" | "image", used: { model: string;
 export function briefWriter<T extends { model: string; chosen?: boolean }>(used: T, context: Partial<TaskContext>): T {
   return isLightResearch(context) ? { ...used, model: mediaModelFor("research", used) } : used;
 }
-/** Says once, until it is clicked away, that the separate model settings became one choice in the chat box. */
+/** Says once, until it is clicked away, that some work runs on another model or level since the separate settings became one, and where to change it. */
 export function tellModelMigration(plugin: ModelChoicePlugin, told: ModelMigrationNotice | null): void {
   if (!told) return;
-  const pair = ({ model, reasoning }: OldModelPair): string =>
-    `${model ? modelLabel(model) : t("ui.model_moved_fast")}${t("ui.model_menu_comma")}${t(reasoning ? `ui.${reasoning}` : "ui.auto")}`;
-  const { before } = told;
   const { model, reasoning } = currentModelChoice(plugin);
   upgradeNotice(
     [
-      t("ui.model_moved_0", pair({ model, reasoning })),
-      before ? t("ui.model_moved_before_0_1", pair(before.chat), pair(before.content)) : "",
+      told.changed
+        ? t("ui.model_moved_0", `${modelLabel(model)}${t("ui.model_menu_comma")}${t(`ui.${reasoning}`)}`)
+        : "",
       told.mediaReset ? t("ui.model_moved_media") : ""
     ]
       .filter(Boolean)

@@ -50,6 +50,8 @@ export interface Settled {
   confirmed: { claim: Statement; url: string; fact?: string }[];
   missing: Statement[];
   unsure: Statement[];
+  /** Of the unsure: a page sentence was found for it that lacks one of its figures. It stays in the summary too, named open. */
+  partly?: Statement[];
 }
 
 type PageOf = (url: string) => string | undefined;
@@ -266,17 +268,18 @@ export function settleUnread(
     const numbers = sourceNumbers(claim.text);
     const every = (amounts: ReadonlySet<string>): boolean => numbers.every(number => holds(amounts, number));
     if (claim.sentence) {
-      const same = facts.filter(item => squeeze(item.fact) === squeeze(claim.text));
+      const same = facts
+        .filter(item => squeeze(item.fact) === squeeze(claim.text))
+        // The page sentence that has all its figures first.
+        .sort((a, b) => Number(carriesFigures(claim.text, [b.quote])) - Number(carriesFigures(claim.text, [a.quote])));
       const hit = same.find(
-        item =>
-          item.page &&
-          pageSentence(item.page, item.quote) &&
-          every(item.amounts) &&
-          every(pages.get(item.url)!) &&
-          carriesFigures(claim.text, [item.quote])
+        item => item.page && pageSentence(item.page, item.quote) && every(item.amounts) && every(pages.get(item.url)!)
       );
-      if (hit) out.confirmed.push({ claim, url: hit.url });
-      else if (same.length || !named(claim, numbers) || close(numbers) || sentenceKind(claim.text) !== "fact")
+      if (hit && carriesFigures(claim.text, [hit.quote])) out.confirmed.push({ claim, url: hit.url });
+      else if (hit) {
+        out.unsure.push(claim);
+        (out.partly ??= []).push(claim);
+      } else if (same.length || !named(claim, numbers) || close(numbers) || sentenceKind(claim.text) !== "fact")
         out.unsure.push(claim);
       else out.missing.push(claim);
       continue;
@@ -557,8 +560,9 @@ export function logRemoved(text: string, gone: readonly Statement[], language: C
  * stands); when less than half would be left, it stays whole and those sentences say that their source was not read.
  */
 export function settleSummary(text: string, settled: Settled, language: ContentLanguage): string {
-  const open = [...settled.missing, ...settled.unsure];
-  const kept = settled.confirmed.map(item => item.claim);
+  const partly = settled.partly ?? [];
+  const open = [...settled.missing, ...settled.unsure.filter(claim => !partly.includes(claim))];
+  const kept = [...settled.confirmed.map(item => item.claim), ...partly];
   if (!open.length) return text;
   if (!wouldEmpty(text, open, kept)) return cutStatements(text, open, kept);
   return markNumbers(text, open, language);
@@ -838,7 +842,7 @@ const VAGUE =
 const figuresIn = (text: string): string[] => {
   // The 2024 of a link or the 3 of [^3] is no figure of the note.
   const said = text
-    .replace(/<a\b[^>]*>[^<]*<\/a>|<[a-z/][^>\n]*>|!?\[\[[^\]\n]*\]\]|%%[^%\n]*%%|\s\^[\w-]+\s*$/gi, " ")
+    .replace(/<!--.*?-->|<a\b[^>]*>[^<]*<\/a>|<[a-z/][^>\n]*>|!?\[\[[^\]\n]*\]\]|%%[^%\n]*%%|\s\^[\w-]+\s*$/gi, " ")
     .replace(CITE, " ")
     .normalize("NFKC");
   return [

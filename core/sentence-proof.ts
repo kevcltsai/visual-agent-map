@@ -129,7 +129,7 @@ const monthsIn = (text: string): number[] => [
 ];
 /** "the largest", but not "the second-largest" (第2大). */
 const LARGEST =
-  /(?<!第\s*\d+\s*[- ]?)(?:最大|最多|最高|居首|\b(?:largest|biggest|top|leading|maximum|max|highest|most)\b)/i;
+  /(?<!第\s*\d+\s*[- ]?)(?:最大|最多|最高|居首|首位|之冠|\b(?:largest|biggest|top|leading|maximum|max|highest|most)\b)/i;
 const parts = (text: string): number[] =>
   [...text.matchAll(/\{([\d.]+)\/(\d+)\}/g)].map(match => (Number(match[1]) / Number(match[2])) * 100);
 

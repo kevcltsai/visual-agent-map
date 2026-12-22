@@ -237,3 +237,11 @@ test('a sentence a read page speaks for is kept, and keeping it is no reason to 
   assert.equal(out.removed, 0);
   assert.deepEqual(out.open.sort(), said.slice(0, 3).sort());
 });
+
+test('a page sentence that lacks one figure: the sentence stays in the summary too, named open', () => {
+  const said = '2025 年巴西出口 45 萬噸咖啡豆。';
+  const quote = '巴西全年共出口 45 萬噸咖啡豆到世界各地。';
+  const out = pass({ summary: `${said}開店前先看地點與人事。`, detail: `${LONG}${said}\n`, pages, doubted: [said], found: { facts: [{ fact: said, value: '', url: NEW, quote }], notFound: [] }, more: { [NEW]: quote } });
+  assert.ok(out.summary.includes(said), JSON.stringify(out.settled));
+  assert.ok(out.open.includes(said));
+});

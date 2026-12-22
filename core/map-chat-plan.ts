@@ -153,12 +153,14 @@ export const isChainSafe = (action: MapChatAction): boolean =>
       ? false
       : CHAIN_SAFE.has(action.kind);
 
-/** Actions that write nothing (selection, focus, the kind question, reading a file): a reply the user did not ask to change the map may still do them at once. Collapse, expand and layout write Map.md, so they are writes. */
+/** Actions that write nothing (selection, focus, the kind question, reading a file): a reply the user did not ask to change the map may still do them at once. Collapse, expand and layout write Map.md, so they are writes. The goal writes Map.md too, but saying a goal is the request itself: it only changes how the map is shown and one Undo takes it back, so it never asks to be confirmed. */
 const READ_ONLY_KINDS: ReadonlySet<MapChatAction["kind"]> = new Set<MapChatAction["kind"]>([
   "select_topics",
   "focus_topic",
   "ask_topic_kind",
-  "read_md_file"
+  "read_md_file",
+  "set_goal",
+  "clear_goal"
 ]);
 
 /** The cards a reply that read web research text may rewrite or research without a plan (decision #14). */

@@ -2171,7 +2171,7 @@ test('not_requested: changeRequested false turns any write into a plan; read-onl
     { kind: 'edit_md_file', path: 'Maps/Steak/a.md', find: 'x', replace: 'y' },
     { kind: 'collapse_topic', nodeId: 'a' }, { kind: 'expand_topic', nodeId: 'a' }, { kind: 'auto_layout' }
   ];
-  const reads = [{ kind: 'select_topics', nodeIds: ['a'], all: false }, { kind: 'focus_topic', nodeId: 'a' }, { kind: 'ask_topic_kind', nodeIds: ['a'], topicKind: 'concept' }, { kind: 'read_md_file', path: 'Maps/Steak/a.md' }];
+  const reads = [{ kind: 'select_topics', nodeIds: ['a'], all: false }, { kind: 'focus_topic', nodeId: 'a' }, { kind: 'ask_topic_kind', nodeIds: ['a'], topicKind: 'concept' }, { kind: 'read_md_file', path: 'Maps/Steak/a.md' }, { kind: 'set_goal', goal: 'g', nodeIds: ['a'] }, { kind: 'clear_goal' }];
   for (const action of writes) {
     for (const extra of [{}, { autoApply: true, mapFolder: 'Maps/Steak' }]) {
       const result = planFor([action], ctx, { changeRequested: false, ...extra });

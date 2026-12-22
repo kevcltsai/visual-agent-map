@@ -164,6 +164,9 @@ export interface MapLayoutHost {
   textAnchoredX(id: string, from: number, to: number): number;
 }
 
+/** The row a folded card gets for its "Expand N" button when it has no header row yet (24px button). */
+const FOLD_ROW_HEIGHT = 24;
+
 /** Where the cards go: their measured sizes, arranging the map or a branch, the rings around pictures, and pushing what is covered. */
 export class MapLayout {
   constructor(private readonly host: MapLayoutHost) {}
@@ -191,6 +194,7 @@ export class MapLayout {
     this.imageRootBox(id, this.map, roots)?.h ||
     // A card being folded or unfolded is laid out at the height it last had in its new state (a folded card shows a badge).
     (this.heightPin?.id === id ? this.heightPin.height : undefined) ||
+    this.foldPins?.get(id) ||
     // A tab being laid out: its cards are as tall as they are drawn, at any zoom.
     this.viewHeights?.get(id) ||
     this.layoutCardHeightOf(id) ||
@@ -347,17 +351,42 @@ export class MapLayout {
   }
   /** Arranges the whole map; text nodes under shown topics go with it. Without text nodes it is `arrangeMap`. */
   arrangeAll(map: MapDocument, options: { reset?: boolean } = {}): void {
-    // Pictures with a ring of topics keep their cards out of the arrangement and solve the ring after it.
-    const out = arrangeMapWithRings(
-      map.nodes,
-      map.canvasItems ?? [],
-      supersededAimNodeIds(map),
-      this.cardHeightOf,
-      layoutOf(map),
-      { ...options, treeAreas: this.zonesAllowed(), widthOf: this.textWidthOf }
-    );
-    map.nodes = out.nodes;
-    if (map.canvasItems) map.canvasItems = out.items;
+    this.foldPins = this.heightsAfterFold(map);
+    try {
+      // Pictures with a ring of topics keep their cards out of the arrangement and solve the ring after it.
+      const out = arrangeMapWithRings(
+        map.nodes,
+        map.canvasItems ?? [],
+        supersededAimNodeIds(map),
+        this.cardHeightOf,
+        layoutOf(map),
+        { ...options, treeAreas: this.zonesAllowed(), widthOf: this.textWidthOf }
+      );
+      map.nodes = out.nodes;
+      if (map.canvasItems) map.canvasItems = out.items;
+    } finally {
+      this.foldPins = null;
+    }
+  }
+  /**
+   * Heights of the cards the change under way folds or unfolds: the drawn card is still in its old state, and a folded card
+   * is taller by its "Expand N" row. The height it last had in the new state, else the drawn one plus that row.
+   */
+  private heightsAfterFold(map: MapDocument): Map<string, number> | null {
+    if (!this.map || map === this.map || this.viewHeights || this.heightsSeenMap !== map.id) return null;
+    const shown = new Map(this.map.nodes.map(node => [node.id, !!node.collapsed]));
+    const pins = new Map<string, number>();
+    for (const node of map.nodes) {
+      const folded = !!node.collapsed;
+      if (!shown.has(node.id) || shown.get(node.id) === folded) continue;
+      const known = this.heightsKnown.get(this.foldKey(node.id, folded));
+      const drawn = this.layoutCardHeightOf(node.id);
+      const header = this.mapCanvas.cardEls.get(node.id)?.querySelector?.(".vam-node-header");
+      const row = folded && !node.height && !header?.childElementCount ? FOLD_ROW_HEIGHT : 0;
+      const height = known ?? (drawn ? drawn + row : undefined);
+      if (height) pins.set(node.id, height);
+    }
+    return pins.size ? pins : null;
   }
   /** Arranges the new cards under `parentId`; text nodes under them come along, the rest stay put as obstacles. `sizes` gives the text sizes the layout is to assume. */
   arrangeBranch(
@@ -622,6 +651,8 @@ export class MapLayout {
   viewHeights: ReadonlyMap<string, number> | null = null;
   /** See cardHeightOf: the toggled card's height while a fold or unfold lays the map out. */
   heightPin: { id: string; height: number } | null = null;
+  /** See heightsAfterFold: set only while arrangeAll runs. */
+  private foldPins: ReadonlyMap<string, number> | null = null;
   /** A card's remembered height depends on whether it is folded (`id|1`) or not (`id|0`). */
   foldKey(id: string, collapsed = !!this.map?.nodes.find(node => node.id === id)?.collapsed): string {
     return `${id}|${collapsed ? 1 : 0}`;

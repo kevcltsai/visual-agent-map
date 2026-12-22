@@ -3043,6 +3043,29 @@ integrationTest('goal: set_goal folds the other first-layer branch and saves the
   saved = await h.saved();
   assert.equal(saved.some(n => n.collapsed), false, 'nothing stays folded'); assert.equal(h.view.map.goal, undefined);
 });
+integrationTest('goal: said without an order (changeRequested false), it applies at once with no plan to confirm, and Undo takes it back', async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open();
+  h.control.reply = async () => ({ reply: 'I marked Mind.', actions: [{ kind: 'set_goal', goal: 'sleep better', nodeIds: [h.ids.b] }], rejected: [], remaining: '', changeRequested: false });
+  h.type('I mostly want to sleep better'); await h.view.chatControl.sendMapChat();
+  assert.equal(planCard(h).length, 0, 'no plan card'); assert.ok(!chat.pendingPlan());
+  assert.equal(h.view.map.goal.focus, h.ids.b); assert.equal((await h.saved()).find(n => n.id === h.ids.a).collapsed, true);
+  // The map on screen and the one on disk are the same text, so nothing reads as an outside change and Undo stays.
+  const disk = await h.repo.readMap(h.view.path);
+  assert.equal(JSON.stringify(disk.goal), JSON.stringify(h.view.map.goal));
+  assert.equal(await h.view.mapWrite.resolveMapConflict(), false);
+  await h.view.historyTravel.travel(false);
+  assert.equal(h.view.map.goal, undefined, 'one undo step'); assert.equal((await h.saved()).some(n => n.collapsed), false);
+});
+integrationTest('goal: a branch folded by the change is laid out with room for its "Expand N" row, or at the height it last had folded', async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate(); h.open();
+  const layout = h.view.mapLayout; layout.heightsSeenMap = h.view.map.id; layout.layoutCardHeightOf = () => 100; layout.heightsKnown = new Map();
+  const copy = JSON.parse(JSON.stringify(h.view.map)); const target = copy.nodes.find(n => n.id === h.ids.a); target.collapsed = true;
+  assert.deepEqual(JSON.parse(JSON.stringify([...layout.heightsAfterFold(copy)])), [[h.ids.a, 124]]);
+  layout.heightsKnown.set(`${h.ids.a}|1`, 131);
+  assert.deepEqual(JSON.parse(JSON.stringify([...layout.heightsAfterFold(copy)])), [[h.ids.a, 131]]);
+  target.collapsed = false; assert.equal(layout.heightsAfterFold(copy), null, 'nothing folded: nothing pinned');
+  target.collapsed = true; layout.arrangeAll(copy); assert.equal(layout.cardHeightOf(h.ids.a), 100, 'the pin ends with the layout');
+});
 // A9：P1.4 局部推開取代整圖重排（決策 A9-UI）。舊：第六行是自動整圖排版；新：卡片局部放置，沒有整圖排版行。
 integrationTest('B1 core: a root card plus three levels, tied together with new:<ref>, are built on an empty map with the same parent/child shape as the reply', async () => {
   const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); assert.equal(h.view.map.nodes.length, 0);

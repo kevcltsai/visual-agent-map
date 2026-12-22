@@ -47,7 +47,10 @@ function placesOf(value: unknown): MapGoal["places"] {
   return rows.length ? Object.fromEntries(rows) : undefined;
 }
 
-/** Reads a goal as saved; anything unreadable is dropped (no goal). */
+/**
+ * Reads a goal as saved; anything unreadable is dropped (no goal). Every goal to save also goes through here: its fields
+ * must be written in the order they are read back, else Map.md looks changed by someone else and Undo is dropped.
+ */
 export function sanitizeGoal(raw: unknown): MapGoal | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const item = raw as Record<string, unknown>;
@@ -149,7 +152,7 @@ export function applyGoal(
   }
   if (folded.length) clean.folded = folded;
   if (touched.length) clean.touched = touched;
-  return clean;
+  return sanitizeGoal(clean);
 }
 
 /**
@@ -172,5 +175,5 @@ export function noteUserToggle(goal: MapGoal | undefined, ...toggled: string[]):
   const folded = (goal.folded ?? []).filter(item => !toggled.includes(item));
   if (folded.length) next.folded = folded;
   else delete next.folded;
-  return next;
+  return sanitizeGoal(next);
 }

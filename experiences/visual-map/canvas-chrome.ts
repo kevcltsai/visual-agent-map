@@ -75,11 +75,13 @@ export class CanvasChrome {
   placeMapTools(): void {
     const tools = this.contentEl?.querySelector<HTMLElement>(".vam-map-tools");
     this.watchToolPlacement();
-    if (tools) {
-      // The canvas starts after the narrow edge the laid-over window leaves in place.
-      const left = this.chat?.isOverlay ? this.chat.overlayWidth - CHAT_RAIL_WIDTH + CHAT_TOOLS_GAP : 0;
-      tools.style.left = left > 0 ? `${left}px` : "";
-    }
+    // The canvas starts after the narrow edge the laid-over window leaves in place.
+    const left = this.chat?.isOverlay ? this.chat.overlayWidth - CHAT_RAIL_WIDTH + CHAT_TOOLS_GAP : 0;
+    if (tools) tools.style.left = left > 0 ? `${left}px` : "";
+    // The goal bar keeps clear of the window the same way (see goal-bar.ts); it is drawn later, so the canvas carries the value.
+    const canvas = this.mapCanvas.viewportEl?.parentElement;
+    if (left > 0) canvas?.style?.setProperty?.("--vam-goal-left", `${left}px`);
+    else canvas?.style?.removeProperty?.("--vam-goal-left");
     // Last: the sources panel hangs from the header, whether or not the canvas has its tool group.
     this.layoutTopStack();
   }

@@ -2703,8 +2703,9 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-book-plan-source-link { margin-right: 2px; }
 
 /* Goal bar: top-left of the canvas, only while the map has a goal. One small line; the explanation and the next step are behind its ⓘ. */
-.vam-map-goal { position: absolute; left: 12px; top: 12px; display: inline-flex; align-items: center; gap: 2px; max-width: min(360px, 40%); padding: 2px 4px 2px 10px; border: 1px solid var(--vam-goal-line); border-radius: var(--radius-m); background: var(--background-primary); font-size: var(--font-ui-small); pointer-events: auto; }
-.vam-map-goal.is-below-tools { top: 62px; }
+.vam-map-goal { position: absolute; top: 12px; display: inline-flex; align-items: center; gap: 2px; max-width: min(360px, 40%); padding: 2px 4px 2px 10px; border: 1px solid var(--vam-goal-line); border-radius: var(--radius-m); background: var(--background-primary); font-size: var(--font-ui-small); pointer-events: auto; }
+.vam-map-goal { left: var(--vam-goal-left, 12px); }
+.vam-map-goal.is-beside-tools { left: calc(var(--vam-goal-left, 12px) + 52px); }
 .vam-map-goal-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-normal); }
 .vam-map-goal-button { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--text-muted); }
 .vam-map-goal-button:hover { color: var(--text-normal); background: var(--background-modifier-hover); }

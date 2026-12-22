@@ -106,3 +106,14 @@ test('goal: clearing puts every card back where it stood before the first goal; 
   grown.push({ id: 'new', parentId: 'a', collapsed: false, x: 1, y: 1 });
   assert.equal(clearGoal(grown, second), false, 'the caller lays the map out');
 });
+test('goal: every goal to save reads back byte for byte, so Undo is not dropped as an outside change', () => {
+  const { applyGoal, noteUserToggle } = goalLib();
+  const list = nodes().map((n, i) => ({ ...n, path: `${n.id}.md`, x: i * 10, y: i * 7, title: n.id }));
+  const same = goal => {
+    const source = map(list); source.goal = goal;
+    assert.equal(JSON.stringify(core.parseMap(core.serializeMap(source)).goal), JSON.stringify(goal));
+  };
+  let goal = applyGoal(list, undefined, { text: 'x', focus: 'a', second: 'b' }); same(goal);
+  goal = noteUserToggle(goal, 'b'); same(goal);
+  goal = applyGoal(list, goal, { text: 'y', focus: 'c' }); same(goal);
+});

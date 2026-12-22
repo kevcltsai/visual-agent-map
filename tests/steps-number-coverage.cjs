@@ -75,3 +75,34 @@ test('a picture or an address with a query is no sentence of the note: its digit
   assert.equal(out.removed, 0);
   assert.equal(out.text, note(lines));
 });
+
+// The cases below are lines of the notes of the second live check (vam-ai-team assets/leon/2026-12-22-number-coverage-live2).
+test('the update log the program writes and the open questions state no figure: neither is counted; the next section is', () => {
+  const lines = [
+    '### 待確認問題', '- 第二個獨立來源（goodinfo）無法開啟（403），未能交叉驗證。',
+    '### 更新紀錄', '2026-12-22　已重新寫入，舊版備份在 備份/筆記/爵士鼓 2026-12-22 210449.md',
+    '### 其他', '空置率達 9.7%[^1]。'
+  ];
+  assert.equal(dropUncovered(note(lines), [], pageOf).dropped.join('|'), '空置率達 9.7%[^1]。');
+});
+
+test('an <a href="…"> link to a page the program read gets no mark; to an unread page it does', () => {
+  const read = `月租 3,200 元（<a href="${A}">來源</a>）。`;
+  const unread = `月租 3,300 元（<a href="${U}">來源</a>）。`;
+  assert.equal(markUnreadSources(note([read]), pageOf, 'zh-TW').marked, 0);
+  assert.equal(markUnreadSources(note([unread]), pageOf, 'zh-TW').marked, 1);
+});
+
+test('an address with a query is one address: a read page gets no mark, and the note keeps every character', () => {
+  const Q = 'https://q.example.tw/p?id=2330&y=2026';
+  const lines = [`月租 3,200 元（[來源](${Q})）。下一句 [^1]。`, `![圖](<${U}>)`];
+  const out = markUnreadSources(note(lines), url => (url === Q ? '3,200' : pageOf(url)), 'zh-TW');
+  assert.equal(out.marked, 0);
+  assert.equal(out.text, note(lines));
+});
+
+test('a page linked inline (no footnote, no tag) holds an untagged number', () => {
+  const B = 'https://b.example.tw/x';
+  const line = `空置率 9.7%（[來源](${B})）。`;
+  assert.equal(dropUncovered(line, [], url => (url === B ? '空置率 9.7%' : undefined)).removed, 0);
+});

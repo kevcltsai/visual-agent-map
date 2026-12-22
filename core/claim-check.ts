@@ -88,9 +88,14 @@ export function checkClaims(
     verified.includes(value) ||
     claims.some(claim => {
       const found = claim.basis === "source" ? page(claim.url) : undefined;
-      // 80 for a page's 80萬 (the writer drops a unit the sentence shares).
+      // 80 for a page's 80萬, 26.95 for its 26.95 million (the writer drops a unit the sentence shares).
       return (
-        !!found && [...found.amounts].some(amount => [1, 1e3, 1e4, 1e8].some(scale => Number(amount) === value * scale))
+        !!found &&
+        [...found.amounts].some(amount =>
+          [1, 1e3, 1e4, 1e6, 1e8, 1e9].some(
+            scale => Math.abs(Number(amount) - value * scale) <= Math.abs(value * scale) * 1e-9
+          )
+        )
       );
     });
   for (const verdict of verdicts) {

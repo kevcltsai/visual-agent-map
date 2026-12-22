@@ -2860,7 +2860,7 @@ export const en = {
   "share.size_large_0": "This file is larger than {0}. Turning off Include images makes it much smaller.",
   "share.email_hint": "Some email services block HTML attachments. If yours does, send the file another way.",
   "share.images_failed_0":
-    "{0} images could not be read and are marked in the text instead. Check that they open, then reopen this window.",
+    "{0} images could not be read, so the shared file goes without them. Check that they are still there and open, then reopen this window.",
   "share.image_check_title_0": "{0} pictures have an unknown or restricted licence. Please check before you share.",
   "share.image_chip_unknown": "Unknown licence",
   "share.image_chip_nc": "No commercial use",

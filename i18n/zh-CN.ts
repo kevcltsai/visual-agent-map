@@ -2692,7 +2692,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "share.size_warn_0": "这个文件超过 {0}，部分邮箱与聊天软件可能不接受。",
   "share.size_large_0": "这个文件超过 {0}。关闭“包含图片”可以大幅缩小。",
   "share.email_hint": "部分邮箱会拦截 HTML 附件；若被拦截，请改用其他方式发送文件。",
-  "share.images_failed_0": "有 {0} 张图片读不到，改用文字标示。请确认图片打得开，再重新打开这个窗口。",
+  "share.images_failed_0": "有 {0} 张图片读不到，分享出去会缺图。请确认图片还在、打得开，再重新打开这个窗口。",
   "share.image_check_title_0": "有 {0} 张图的授权不明或有限制，分享出去前请确认。",
   "share.image_chip_unknown": "授权不明",
   "share.image_chip_nc": "不可商用",

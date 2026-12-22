@@ -60,22 +60,33 @@ export class HeaderLayout {
     const width = this.host.contentEl()?.getBoundingClientRect?.().width ?? 0;
     if (width > 0) this.host.contentEl().toggleClass("is-header-narrow", width < HEADER_NARROW_WIDTH);
   }
+  /** What a header that is not narrow yet, but short of room, folded away (`vam-header-fold`, see styles.css); undefined when all of it shows. */
+  foldedHeaderItems(header: HTMLElement): MapActionItem[] | undefined {
+    const fold = header.querySelector<HTMLElement>(".vam-header-fold");
+    if (!fold || fold.offsetParent !== null) return undefined;
+    return [this.searchItem(), this.redoItem()];
+  }
+  private searchItem(): MapActionItem {
+    return {
+      title: t("ui.command_map_search"),
+      icon: "search",
+      action: () => this.host.mapFind().openMapSearch()
+    };
+  }
+  private redoItem(): MapActionItem {
+    return {
+      title: t("ui.redo"),
+      icon: "redo-2",
+      disabled: !this.host.session().history.canRedo,
+      action: () => this.host.mapQueue().enqueue(() => this.host.travel(true))
+    };
+  }
   /** What a narrow header hid, in header order, for the top of ⋯. Entries act as their buttons do. */
   narrowHeaderItems(header: HTMLElement, event: MouseEvent): MapActionItem[] {
     const items: MapActionItem[] = [];
     const sources = header.querySelector<HTMLButtonElement>(".vam-sources-button");
     if (sources) items.push({ title: t("ui.map_sources_button"), icon: "files", action: () => sources.click() });
-    items.push({
-      title: t("ui.command_map_search"),
-      icon: "search",
-      action: () => this.host.mapFind().openMapSearch()
-    });
-    items.push({
-      title: t("ui.redo"),
-      icon: "redo-2",
-      disabled: !this.host.session().history.canRedo,
-      action: () => this.host.mapQueue().enqueue(() => this.host.travel(true))
-    });
+    items.push(this.searchItem(), this.redoItem());
     items.push({
       title: t("ui.book_button"),
       icon: "book-open",

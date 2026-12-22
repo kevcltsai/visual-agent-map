@@ -178,7 +178,7 @@ const UNITS: RegExp[] = [
   /\d\s*天|\d[\s-]*days?\b/i,
   /\d\s*(?:小時|小时|個鐘頭)|\d[\s-]*hours?\b/i,
   /\d\s*(?:分鐘|分钟)|\d[\s-]*min(?:ute)?s?\b/i,
-  /(?<!\d)(?<!(?:19|20)\d\d\s?[/–-]\s?)\d{1,3}\s*年(?!代)|(?<!\d)\d{1,3}[\s-]*years?\b/i
+  /(?<![\d/–-])\d{1,3}\s*年(?!代)|(?<!\d)\d{1,3}[\s-]*years?\b/i
 ];
 /** Two words that can't both be meant: the sentence says one, the copied text only the other. */
 const OPPOSITES: [RegExp, RegExp][] = [

@@ -31,7 +31,7 @@ import type { ProofSource } from "./sources";
 import type { UsageSources } from "../../ai-usage-store";
 import { statedFacts } from "../../unread-recheck";
 import { carriesFigures, QUOTE_MAX, tellsSomething } from "../../sentence-proof";
-import { isRow, pageAround, withoutAround } from "../../page-context";
+import { isRow, pageAround } from "../../page-context";
 import factsEn from "./facts.en.md";
 import factsZh from "./facts.zh.md";
 import fixEn from "./fix.en.md";
@@ -399,15 +399,11 @@ export function reviewNoteProof(
     )
       return false;
     const copied = answer.proofs.map(proof => proof.quote);
-    // The year or the unit may stand before the sentence, or in the title of the table: the program looks there itself. All quotes must
-    // stand under the same one.
-    const arounds = answer.proofs.map((proof, at) => pageAround(pages[at]!.text, proof.quote));
-    const around = arounds.every(item => item.year === arounds[0].year) ? arounds[0] : {};
-    const rest = withoutAround(fact.raw, around, `${fact.header ?? ""}${fact.line}`);
-    if (rest === undefined) return false;
+    // The year or the unit may stand before the sentence, or in the title of the table: the program looks there itself.
+    const around = (): string[] => answer.proofs.flatMap((proof, at) => pageAround(pages[at]!.text, proof.quote));
     if (
       !carriesFigures(fact.raw, copied, fact.header) &&
-      !carriesFigures(rest, copied, fact.header && withoutAround(fact.header, around, `${fact.header}${fact.line}`))
+      !carriesFigures(fact.raw, [...copied, ...around()], fact.header)
     )
       return false;
     if (answer.proofs.length === 1 && pages[0]!.url)

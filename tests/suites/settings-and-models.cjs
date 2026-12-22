@@ -247,14 +247,14 @@ test('Note style page: a "Card types" group of six rows in kind order (no AIM ro
 });
 
 test('Note style entry: shows the general topic row style by name, falls back to the ref, warns when a saved style is gone', () => {
-  const ok = pageNamed(groupedTab().tab, 'Note style');
+  const ok = pageNamed(groupedTab({ settings: { noteStyleByKind: { topic: 'builtin:general' } } }).tab, 'Note style');
   assert.equal(valueOf(ok), 'General research');
   assert.equal(statusOf(ok), null);
   const chosen = pageNamed(groupedTab({ settings: { noteStyleByKind: { topic: 'file:mine' } } }).tab, 'Note style');
   assert.equal(valueOf(chosen), 'Mine');
   const unnamed = pageNamed(groupedTab({ recipes: [] }).tab, 'Note style');
   assert.doesNotThrow(() => valueOf(unnamed));
-  assert.equal(valueOf(unnamed), 'builtin:general', 'no name found: the ref is shown');
+  assert.equal(valueOf(unnamed), 'builtin:ai-suggested', 'no name found: the ref is shown');
   const gone = pageNamed(groupedTab({ settings: { noteStyleByKind: { action: 'file:deleted' } } }).tab, 'Note style');
   assert.equal(statusOf(gone), 'warning', 'any row whose saved style is gone');
   assert.doesNotThrow(() => valueOf(gone));

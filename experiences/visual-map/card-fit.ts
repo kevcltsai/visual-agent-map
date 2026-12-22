@@ -254,6 +254,10 @@ export class CardFit {
     const grew = first
       ? this.grewUnseen(this.map.id, now)
       : cardsChangedHeight(selecting !== this.seenSelecting ? new Map() : previous, now);
+    // Selection mode draws every card taller. A card that is back after a fold (Undo, unfold) has not grown: it stays where it stood.
+    if (selecting && !first)
+      for (const id of [...grew])
+        if (!previous.has(id) && this.mapLayout.heightsKnown.has(this.mapLayout.foldKey(id))) grew.delete(id);
     this.seenSelecting = selecting;
     this.mapLayout.heightsSeenMap = this.map.id;
     this.mapLayout.heightsSeen = now;

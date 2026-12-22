@@ -440,6 +440,19 @@ test('selection mode, where every card is a row taller, moves nothing; a card th
   view.selection.toggleMultiSelect(); row = 0; view.render(); await h.still();
   assert.deepEqual(h.ys(), there);
 });
+test('selection mode: cards that come back after a fold (Undo) are a row taller, not grown, and stay where they stood', async () => {
+  const h = await grownHarness('standard', ROWS);
+  const { view } = h, plain = view.mapLayout.cardHeightOf;
+  let row = 0, hidden = new Set();
+  view.mapLayout.cardHeightOf = id => plain(id) + row;
+  view.render = () => { view.mapCanvas.cardEls = new Map(view.map.nodes.filter(n => !hidden.has(n.id)).map(n => [n.id, { isConnected: false, get offsetHeight() { return plain(n.id) + row; } }])); view.cardFit.settleCardHeights(); };
+  view.render(); await h.still();
+  const start = h.ys();
+  view.selection.toggleMultiSelect(); row = 60; view.render(); await h.still();
+  hidden = new Set([h.id('a'), h.id('b')]); view.render(); await h.still();
+  hidden = new Set(); view.render(); await h.still();
+  assert.deepEqual(h.ys(), start);
+});
 test('the end of a brief research batch lays its cards out in the usual space, also the ones it moved while they ran; one over a card the user moved is not', async () => {
   for (const dragged of [false, true]) {
     const h = await grownHarness('standard', ROWS);

@@ -54,7 +54,6 @@ export interface ResearchAllControlHost {
   researchAllRuns(): ResearchAllRuns;
   proofRuns(): ResearchAllRuns;
   render(): void;
-  updateHistoryButtons(): void;
   closed(): boolean;
 }
 
@@ -135,7 +134,6 @@ export class ResearchAllControl {
         mark,
         t(again ? "ui.research_all_again" : onlyNew ? "ui.research_all_notes" : "ui.research_all")
       );
-      this.host.updateHistoryButtons();
       this.researchAllRuns.end(key, controller);
       if (!this.closed) this.render();
     }

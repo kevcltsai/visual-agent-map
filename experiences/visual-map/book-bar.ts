@@ -202,7 +202,7 @@ export class BookBar {
     // A card left open while the book stopped being fixable (or a round started) does not come back by itself later.
     if (this.bookFixAgainAsking === path && !state.fixAgain) this.bookFixAgainAsking = null;
     const rerunAsk = this.chapterRewrite.rerunAskFor(path);
-    renderBookBar(toolbar, state, {
+    const bar = renderBookBar(toolbar, state, {
       stop: () => void this.bookEntry(() => this.plugin.stopBookPipeline(path, { saved: true })),
       showSettings: () => void this.host.showBookSettings(),
       resume: () => this.resumeBook(path),
@@ -253,7 +253,6 @@ export class BookBar {
         void this.host.openShare(true);
       },
       openChapter: nodeId => void this.openBookChapter(nodeId),
-      planSources: body => void this.fillPlanSources(body),
       openIssues: () => void this.openBookOpenIssues(),
       undoStructure: ids => void this.bookStructurePanel.undoBookStructure(path, ids),
       ...(state.length ? { length: this.bookStructurePanel.bookLengthControl() } : {}),
@@ -267,6 +266,12 @@ export class BookBar {
       ...(rerunAsk ? { rerunAsk } : {}),
       ...this.chapterRewrite.pagesBar(path)
     });
+    // The plan review also shows which research cards each chapter was planned from (folded; read from the plan in the root note).
+    if (state.mode === "gate1" && state.planReview) {
+      const sources = bar.createEl("details", { cls: "vam-book-plan-sources" });
+      sources.createEl("summary", { text: t("ui.book_plan_sources_title") });
+      void this.fillPlanSources(sources.createDiv("vam-book-plan-sources-body"));
+    }
   }
   /** What the bar and the card reruns remember in memory (the repaint rebuilds the DOM). */
   /** Where the keyboard goes after the next paint of the bar (the repaint rebuilds the buttons). */

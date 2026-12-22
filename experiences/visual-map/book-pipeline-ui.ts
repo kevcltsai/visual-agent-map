@@ -624,8 +624,6 @@ export interface BookBarActions {
   saveHtml?: () => void;
   /** A finished book: "see what is still open" (opens the closing page). */
   openIssues?: () => void;
-  /** The plan review: fills the folded "research behind each chapter" list (read from the plan in the root note, asynchronously). */
-  planSources?: (body: HTMLElement) => void;
   /** A not-finished book's list: "open this chapter" (a chapter card by id). */
   openChapter?: (nodeId: string) => void;
   /** A finished book with fixable AI proofread problems: "fix again" and its in-bar confirmation card; a bar drawn without it shows no such button. */
@@ -854,11 +852,6 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
   if (state.mode === "done" && state.mustItems?.length) renderMustList(bar, state.mustItems, actions.openChapter);
   if (state.mode === "gate1" && state.planReview)
     bar.createDiv("vam-book-plan-hint").createEl("b", { text: t("ui.book_bar_plan_hint") });
-  if (state.mode === "gate1" && state.planReview && actions.planSources) {
-    const sources = bar.createEl("details", { cls: "vam-book-plan-sources" });
-    sources.createEl("summary", { text: t("ui.book_plan_sources_title") });
-    actions.planSources(sources.createDiv("vam-book-plan-sources-body"));
-  }
   if (state.mode === "gate1" && state.planReview && state.length) renderLengthBlock(bar, state.length, actions);
   if (state.mode === "gate1" && state.planReview && state.structureEdit)
     renderStructureEdit(bar, state.structureEdit, actions);

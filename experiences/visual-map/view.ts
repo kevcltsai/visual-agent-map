@@ -3736,7 +3736,6 @@ export class VisualAgentMapView extends ItemView {
       researchAllRuns: () => this.researchAllRuns,
       proofRuns: () => this.treeProof.proofRuns,
       render: () => this.render(),
-      updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
       closed: () => this.closed
     }));
   }

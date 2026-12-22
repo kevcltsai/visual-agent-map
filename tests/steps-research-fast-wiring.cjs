@@ -810,12 +810,14 @@ test('R2 M7: undo of an integration brings back the card\'s old aligned-to with 
   const newText = await root();
   assert.ok(!newText.includes('old text'), 'the root was integrated');
   const hydrate = async () => { for (const node of h.view.map.nodes) h.view.notes.set(node.id, await h.repo.readNote(node.path, h.view.map)); };
-  // Undo the steps of the run newest first until the root's text is the old one.
+  // Undo the run (one step; an older build left one step per card) until the root's text is the old one.
   let guard = 0;
   while ((await root()) === newText && guard++ < 10) await h.view.history.undo().undo();
   await hydrate();
   assert.equal(await aligned(), before, 'the old aligned-to came back with the old text');
-  assert.ok(h.view.edgeLayer.shownChanges().affected.has(h.root.id) || h.view.edgeLayer.shownChanges().changed.has(h.root.id), 'the card that is behind shows a mark again');
+  // The whole run is one undo step now: the cards below the root went back with it, so nothing is left behind and no mark shows.
+  for (const kid of h.kids) assert.match((await h.repo.readNote(kid.path, h.view.map)).detail, /^old text/, 'the cards below went back in the same step');
+  assert.equal(h.view.edgeLayer.shownChanges().affected.has(h.root.id), false, 'nothing is behind after the whole run was undone');
   await h.view.history.redo().redo(); await hydrate();
   assert.equal(await aligned(), afterRun, 'redo puts the new aligned-to back');
 });

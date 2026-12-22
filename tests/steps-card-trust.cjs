@@ -113,6 +113,12 @@ test('legend and number style: level 1 line stands alone, one word for checking,
   assert.ok(!/ui\.trust_level_1_text":\s*"[^"]*改了內容/.test(zh), 'the edit rule is its own line, not part of level 1');
   assert.ok(/ui\.trust_raise_edit": "研究過的卡片，你改了內容就回到 1/.test(zh));
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
+  for (const key of ['trust_level_3_text', 'trust_raise', 'trust_raise_edit']) {
+    const line = zh.split('\n').find((l) => l.includes(`ui.${key}"`));
+    assert.ok(line.length - line.indexOf(': "') - 5 <= 42, `${key} stays short enough to fit one or two full lines in the legend`);
+  }
+  assert.ok(/\.modal\.vam-trust-modal \{ width: 640px/.test(css), 'the legend window is wider than the default');
+  assert.ok(/\.vam-trust-info dd, \.vam-trust-info p \{ text-wrap: pretty/.test(css));
   const rule = css.split('\n').find((l) => l.startsWith('.vam-node > .vam-trust {'));
   assert.ok(/font-size: 12px/.test(rule) && /font-weight: 500/.test(rule) && /color: var\(--text-muted\)/.test(rule));
   assert.ok(!/opacity|background|border/.test(rule), 'no fade, fill or frame on the digit');

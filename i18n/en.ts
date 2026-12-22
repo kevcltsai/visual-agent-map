@@ -4181,7 +4181,7 @@ export const en = {
   "ui.ask_here_draft": "📍Here: ",
   "ui.trust_title": "Trust level (3 is highest)",
   "ui.trust_level_3_text":
-    "Full research: the AI opened the pages and checked them. Every number has a source; what was calculated or assumed is stated.",
+    "Full research: the AI opened the pages and checked them. Numbers have sources; calculated or assumed ones are stated.",
   "ui.trust_level_3_short": "pages opened and checked",
   "ui.trust_level_2_text":
     "Quick research: the AI searched the web but only read the search summaries, without opening the pages.",
@@ -4190,9 +4190,9 @@ export const en = {
     "Not checked on the web (the AI's own knowledge, or written by you). Not necessarily wrong, just not checked.",
   "ui.trust_level_1_short": "not checked on the web",
   "ui.trust_raise":
-    "To raise it: Quick research → 2, Full research → 3. If a full research still has numbers it could not match, the card stays at 2.",
+    "To raise it: Quick research → 2, Full research → 3. If some numbers still don't match, it stays at 2.",
   "ui.trust_raise_edit":
-    "If you change the words of a researched card, it goes back to 1: the words on the card are no longer the ones that were checked.",
+    "If you edit a researched card, it goes back to 1: its words are no longer the ones that were checked.",
   "ui.trust_note": "The card colour is yours for sorting; it has nothing to do with the trust level.",
   "ui.trust_info_button": "Trust level: what 1, 2 and 3 mean",
   "ui.trust_hover_0_1": "Trust level {0}: {1}"

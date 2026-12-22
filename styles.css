@@ -2587,6 +2587,8 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-trust-levels { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; margin: 0 0 12px; }
 .vam-trust-levels dt { font-weight: 650; font-variant-numeric: tabular-nums; color: var(--text-muted); }
 .vam-trust-levels dd { margin: 0; }
+.modal.vam-trust-modal { width: 640px; max-width: 92vw; }
+.vam-trust-info dd, .vam-trust-info p { text-wrap: pretty; }
 .vam-trust-info .vam-trust-note { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 /* 語氣範本: the tab dialog's chips wrap; the editable list (dialog and settings) opens a row in place. */
 .vam-plain-templates-row .setting-item-control { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

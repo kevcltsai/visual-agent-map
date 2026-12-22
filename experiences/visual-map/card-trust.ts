@@ -38,6 +38,7 @@ export class TrustInfoModal extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     this.titleEl.setText(t("ui.trust_title"));
+    this.modalEl.addClass("vam-trust-modal");
     contentEl.addClass("vam-trust-info");
     const list = contentEl.createEl("dl", { cls: "vam-trust-levels" });
     for (const level of [3, 2, 1] as const) {

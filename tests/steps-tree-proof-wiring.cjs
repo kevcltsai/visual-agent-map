@@ -336,6 +336,14 @@ test('B4: families left out are counted with their reason; a run where every fam
   const [said, ...more] = noticesFrom(from);
   assert.match(said, /^Proofread all is done\. Cards changed: [1-9]\d*\. Undo brings the old text back\.$/);
   assert.deepEqual(more, []);
+  // A card it could not change is told, never "nothing needed changing".
+  const locked = await tree();
+  for (const node of locked.all) await locked.repo.writeAiLocked(node.path, true);
+  await sync(locked);
+  locked.reply = fixes(locked);
+  const at = notices.length;
+  await finish(locked);
+  assert.match(noticesFrom(at)[0], /^Proofread all is done\. Not fully fixed: [1-9]\d* \(.+\)\. Check these cards, or proofread again\.$/);
 });
 
 test('a card queued for research counts as busy', async () => {

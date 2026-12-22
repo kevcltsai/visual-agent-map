@@ -138,13 +138,28 @@ export function treeProofSkippedNotice(result: TreeProofResult, groups: number):
   return reasons.length >= groups ? t("ui.tree_proof_none_done_0", said) : t("ui.tree_proof_skipped_0", said);
 }
 
-/** The one notice of a 全部校對 that ran to its end: done, what it left out, and how many cards it changed. Null for a stopped run. */
-export function treeProofEndNotice(result: TreeProofResult, groups: number): string | null {
+/** How many cards a notice names; the rest are in the count only. */
+const NAMED_CARDS = 3;
+/**
+ * The one notice of a 全部校對 that ran to its end: done, what it left out, how many cards it changed, and the cards where it found
+ * something it could not change (locked, not written, …). Only a run with none of these had nothing to change. Null for a stopped run.
+ */
+export function treeProofEndNotice(
+  result: TreeProofResult,
+  groups: number,
+  titleOf: (id: string) => string
+): string | null {
   if (result.stopped) return null;
   const skipped = treeProofSkippedNotice(result, groups);
-  const cards = new Set(result.changed.map(item => item.card)).size;
-  if (!cards) return skipped ?? t("ui.tree_proof_done_same");
-  return [skipped ?? t("ui.tree_proof_done"), t("ui.tree_proof_changed_0", cards)].join(" ");
+  const changed = new Set(result.changed.map(item => item.card)).size;
+  const left = [...new Set([...result.notChanged.map(item => item.card), ...result.outdated])];
+  if (!changed && !left.length) return skipped ?? t("ui.tree_proof_done_same");
+  const names = left.slice(0, NAMED_CARDS).map(titleOf).join(t("ui.list_separator"));
+  return [
+    skipped ?? t("ui.tree_proof_done"),
+    ...(changed ? [t("ui.tree_proof_changed_0", changed)] : []),
+    ...(left.length ? [t("ui.tree_proof_left_0_1", left.length, left.length > NAMED_CARDS ? `${names}…` : names)] : [])
+  ].join(" ");
 }
 
 /** 全部校對 on this map: its menu label, the run over the picked trees, its stop and what it leaves on the cards. */
@@ -606,7 +621,7 @@ export class TreeProofControl {
     this.progress.cancel();
     this.render();
     const groups = cards.filter(card => scope.has(card.id) && card.basisIds.length).length;
-    const ended = treeProofEndNotice(result, groups);
+    const ended = treeProofEndNotice(result, groups, id => this.session.notes.get(id)?.title ?? id);
     if (ended) new Notice(ended, 12000);
   }
 }

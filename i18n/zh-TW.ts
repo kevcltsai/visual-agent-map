@@ -3833,6 +3833,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.tree_proof_done": "全部校對做完了。",
   "ui.tree_proof_done_same": "全部校對做完了，沒有要改的地方。",
   "ui.tree_proof_changed_0": "改了 {0} 張卡片，不要的話可以按復原。",
+  "ui.tree_proof_left_0_1": "有 {0} 張沒有完全改好（{1}），請打開看一下，或再校對一次。",
   "ui.tree_grip_label": "拖曳以上下搬移整棵樹",
   "ui.research_all_again": "全部重新研究",
   "ui.research_all_again_pick_title": "全部重新研究：選哪棵樹",

@@ -59,7 +59,7 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
 const { execFileSync } = require('node:child_process');
 const notices = [];
 const opened = [];
-const Modal = class extends dom.makeModal() { open() { opened.push(this); super.open(); } };
+const Modal = class extends dom.makeModal({ focusFirst: true }) { open() { opened.push(this); super.open(); } };
 const Notice = dom.makeNotice(notices);
 const root = path.resolve(__dirname, '..');
 const bundle = (() => {
@@ -163,6 +163,13 @@ test('no invitation while AI runs, also when it starts while the maps are read; 
   assert.equal(opened.length, 1);
   await h.control.mapOpened();
   assert.equal(opened.length, 1, 'once per session');
+});
+
+test('Enter on the opening page begins the survey: it never declines by accident', async () => {
+  const h = harness();
+  await h.control.mapOpened();
+  assert.equal(dom.focusedNow(), buttonOf(top(), 'ui.feedback_hello_start'));
+  assert.equal(h.state.closed, undefined);
 });
 
 test('"No thanks" ends it for good: later sessions do not even read the maps', async () => {

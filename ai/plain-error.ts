@@ -5,6 +5,8 @@ import { classifyProviderError } from "./provider-error";
 const TECHNICAL = /[{}[\]]|schema|json|required|properties|invalid_request|\$\.|\bat \S+:\d+|\b[45]\d\d\b|<\/?\w+>/i;
 /** An internal failure code, bare or with a detail ("living-range-too-large: Intro, Methods"): kebab-case, never a sentence. */
 const CODE_LIKE = /^([a-z0-9]+(?:-[a-z0-9]+)+)(?::|$)/;
+/** The system refused to write a file: "EACCES: permission denied, open '…'". */
+const NOT_WRITABLE = /\b(?:EACCES|EPERM|EROFS): /;
 const NETWORK = /timed? ?out|timeout|etimedout|econn|enotfound|network|socket|fetch failed|offline|aborted by/i;
 
 /** Sentences one after another: a space between Latin sentences, none after a Chinese full stop. */
@@ -20,7 +22,7 @@ export function rawErrorText(error: unknown): string {
 
 /** True when the raw text must stay out of the main message (it goes under "Technical details"). */
 function isTechnicalErrorText(raw: string): boolean {
-  return !raw || raw.length > 400 || TECHNICAL.test(raw) || CODE_LIKE.test(raw);
+  return !raw || raw.length > 400 || TECHNICAL.test(raw) || CODE_LIKE.test(raw) || NOT_WRITABLE.test(raw);
 }
 
 /**
@@ -44,33 +46,38 @@ export function plainFailure(
   const tooLarge = /too-large$/.test(code);
   const ambiguous = code === "living-section-ambiguous";
   const stale = /^living-node-busy/.test(code);
-  const reason = tooLarge
-    ? say("error.plain_reason_too_large")
-    : ambiguous
-      ? say("error.plain_reason_section_ambiguous")
-      : stale
-        ? say("error.plain_reason_busy")
-        : kind === "quota"
-          ? say("error.plain_reason_quota")
-          : kind === "auth"
-            ? say("error.plain_reason_auth")
-            : kind === "model-unavailable"
-              ? say("error.plain_reason_model")
-              : NETWORK.test(raw)
-                ? say("error.plain_reason_network")
-                : !isTechnicalErrorText(raw)
-                  ? raw.replace(/[.。]+$/, "")
-                  : "";
+  const locked = NOT_WRITABLE.test(raw);
+  const reason = locked
+    ? say("error.plain_reason_locked")
+    : tooLarge
+      ? say("error.plain_reason_too_large")
+      : ambiguous
+        ? say("error.plain_reason_section_ambiguous")
+        : stale
+          ? say("error.plain_reason_busy")
+          : kind === "quota"
+            ? say("error.plain_reason_quota")
+            : kind === "auth"
+              ? say("error.plain_reason_auth")
+              : kind === "model-unavailable"
+                ? say("error.plain_reason_model")
+                : NETWORK.test(raw)
+                  ? say("error.plain_reason_network")
+                  : !isTechnicalErrorText(raw)
+                    ? raw.replace(/[.。]+$/, "")
+                    : "";
   const first = reason ? say("error.plain_failed_reason_0_1", context, reason) : say("error.plain_failed_0", context);
-  const next = tooLarge
-    ? say("error.plain_next_shrink")
-    : ambiguous
-      ? say("error.plain_next_section")
-      : kind === "auth"
-        ? say("error.plain_next_signin")
-        : kind === "quota"
-          ? say("error.plain_next_quota")
-          : say("error.plain_next_retry");
+  const next = locked
+    ? say("error.plain_next_unlock")
+    : tooLarge
+      ? say("error.plain_next_shrink")
+      : ambiguous
+        ? say("error.plain_next_section")
+        : kind === "auth"
+          ? say("error.plain_next_signin")
+          : kind === "quota"
+            ? say("error.plain_next_quota")
+            : say("error.plain_next_retry");
   // "Not changed" is said only when it was checked: the failure codes above are raised before anything is written, or the caller
   // states its step writes nothing. Otherwise the text does not claim it.
   const confirmedUnchanged = options.unchanged === true || tooLarge || ambiguous || stale;

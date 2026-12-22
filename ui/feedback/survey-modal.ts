@@ -78,9 +78,9 @@ export class FeedbackSurveyModal extends FeedbackWindow {
     this.body.createEl("p", { text: t("ui.feedback_hello_who"), cls: "vam-feedback-plea" });
     this.body.createEl("p", { text: t("ui.feedback_hello_ask"), cls: "vam-feedback-plea" });
     this.body.createEl("p", { text: t("ui.feedback_hello_note_0", MOST_QUESTIONS), cls: "vam-feedback-note" });
-    this.quiet(t("ui.feedback_decline"), () => this.decline());
-    this.space();
+    // First in the page, though shown last: Obsidian puts the focus on the first button, and Enter there must not decline for good.
     this.button(this.foot, t("ui.feedback_hello_start"), () => this.show(0), "mod-cta").focus();
+    this.quiet(t("ui.feedback_decline"), () => this.decline()).addClass("is-first");
   }
   private askWhatToSend(index: number): void {
     this.index = undefined;
@@ -186,7 +186,7 @@ export class FeedbackSurveyModal extends FeedbackWindow {
     const hint = t(question.hint ?? "ui.feedback_hint_words");
     const field = this.body.createEl("textarea", {
       cls: "vam-feedback-words",
-      attr: { rows: "1", maxlength: String(TEXT_LIMIT), "aria-label": hint, placeholder: hint }
+      attr: { rows: "1", maxlength: String(TEXT_LIMIT), "aria-labelledby": TITLE_ID, placeholder: hint }
     });
     field.value = value;
     field.addEventListener("input", () => typed(field.value));

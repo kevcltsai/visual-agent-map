@@ -135,3 +135,14 @@ test('a failed-action notice hides raw errors, keeps a product sentence, and alw
   assert.match(plainNotice(new Error('ETIMEDOUT'), 'en'), /timed out|connection/i);
   assert.match(plainNotice('living-node-busy-or-stale', 'zh-TW'), /^這個動作沒有完成，請再試一次。$/);
 });
+
+test('a note that cannot be written: says so and what to do, and keeps the path out of the main text', () => {
+  const raw = "EACCES: permission denied, open '/Users/kim/Vault/Agent Workspace/Notes/weather.md'";
+  for (const [locale, reason, next] of [['en', /read-only/, /Turn off read-only/], ['zh-TW', /可能是唯讀/, /取消這個檔案的唯讀/], ['zh-CN', /可能是只读/, /取消这个文件的只读/]]) {
+    const { text, technical } = cardFailure(raw, locale);
+    assert.match(text, reason);
+    assert.match(text, next);
+    assert.doesNotMatch(text, /EACCES|kim|weather/);
+    assert.equal(technical, raw);
+  }
+});

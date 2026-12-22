@@ -23,6 +23,15 @@ function isTechnicalErrorText(raw: string): boolean {
   return !raw || raw.length > 400 || TECHNICAL.test(raw) || CODE_LIKE.test(raw);
 }
 
+/** Why the AI service did not answer, as a short phrase; empty when the cause is not the service or the connection. */
+export function providerReason(raw: string): string {
+  const kind = classifyProviderError(raw);
+  if (kind === "quota") return t("error.plain_reason_quota");
+  if (kind === "auth") return t("error.plain_reason_auth");
+  if (kind === "model-unavailable") return t("error.plain_reason_model");
+  return NETWORK.test(raw) ? t("error.plain_reason_network") : "";
+}
+
 /**
  * The message a person reads when an AI step failed: what did not finish, that nothing was changed (only when that is
  * known, see `options.unchanged`), and what to do next (with its cost). The raw text is not in it; callers keep that for the log and "Technical details".

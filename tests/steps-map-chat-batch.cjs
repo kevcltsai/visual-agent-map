@@ -597,7 +597,7 @@ test('answer: another answer that nobody checked says what changed and can be lo
 test('answer: a quick research says its sources were not checked, and one press checks them with a full research', async () => {
   const notes = { n1: { summary: 'About 700 by taxi.', detail: 'A taxi costs 700.' } };
   const { instance, message, start, starts } = await answered({ notes });
-  message.batch.request.researchDepth = 'fast';
+  message.batch.request = { ...message.batch.request, researchDepth: 'fast' };
   await settle(start, [done(1)]);
   assert.equal(message.batch.answers[0].unproved, 'quick');
   const shown = makePanel();
@@ -670,6 +670,41 @@ test('answer: a card researched again outside the chat is told under the old ans
   message.batch.running = true;
   notes.n1.summary = 'Something else.';
   assert.equal('now' in (await elsewhere([done(1)])), false, "the chat's own run tells its own");
+});
+test('answer: two answers about one card: the look-up again tells its own result under its own answer', async () => {
+  const notes = { n1: { summary: 'About 700 by taxi.', detail: 'A taxi costs 700.' } };
+  const { instance, chat, message, start, starts } = await answered({ notes });
+  await settle(start, [done(1)]);
+  const older = message;
+  const newer = { batch: { ...batchOf(1, 0), request: { ...message.batch.request, researchDepth: 'fast', model: 'worn-out', batchModel: 'worn-out' } } };
+  await instance.chatResearch.rerunChatBatch(newer);
+  await settle(starts[1], [done(1)]);
+  assert.equal(newer.batch.answers[0].unproved, 'quick');
+  chat.transcript = () => [{ ...older }, { ...newer }];
+  await instance.chatResearch.lookUpAgain(newer, 'n1');
+  assert.equal(starts[2].request.model, undefined);
+  assert.notEqual(starts[2].request.batchModel, 'worn-out', 'the model chosen now, not the one that failed');
+  const topics = [done(1, { proof: { ...PROOF, unverified: 0, skipped: { phase: 'proof', reason: 'timeout' } } })];
+  // As the batch does: the earlier answers first, then the outcome.
+  instance.chatResearch.cardsResearched(topics, false, false);
+  await settle(starts[2], topics);
+  assert.deepEqual(plain(newer.batch.answers[0]), { id: 'n1', title: 'Topic 1', text: 'About 700 by taxi.', outcome: { kind: 'unchecked' }, unproved: 'quick' });
+  await instance.chatResearch.lookUpAgain(newer, 'n1');
+  await settle(starts[3], [done(1, { status: 'failed', error: 'You have hit your usage limit' })]);
+  assert.equal(newer.batch.answers[0].outcome.reason, t('error.plain_reason_quota'));
+});
+test('answer: a later research that checked nothing leaves the warning, keeps the open sentences, and takes no other answer away', async () => {
+  const notes = { n1: { summary: 'About 700 by taxi.', detail: 'A taxi costs 700.' }, n2: {} };
+  const { instance, chat, message, start } = await answered({ notes, size: 2 });
+  message.batch.request = { ...message.batch.request, researchDepth: 'normal' };
+  await settle(start, [done(1, { proof: { ...PROOF, open: ['A taxi costs 700.'] } }), done(2, { proof: { ...PROOF, skipped: { phase: 'proof', reason: 'timeout' } } })]);
+  assert.equal(message.batch.answers[1].unproved, 'unchecked', 'a first research whose check did not happen says so too');
+  chat.transcript = () => [{ ...message }];
+  instance.map.nodes = instance.map.nodes.filter(node => node.id !== 'n2');
+  instance.chatResearch.cardsResearched([done(1, { proof: { ...PROOF, skipped: { phase: 'proof', reason: 'timeout' } } })], false, false);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual(plain(message.batch.answers[0].open), ['A taxi costs 700.']);
+  assert.equal(message.batch.answers.length, 2);
 });
 test('answer: the folded record tells the look-up again after the first run, as its own', async () => {
   const { instance, message, start, starts } = await answered({ notes: { n1: { summary: 'About 700 by taxi.' } } });

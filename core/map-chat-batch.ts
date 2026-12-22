@@ -43,8 +43,8 @@ export interface ChatBatchAnswer {
   open?: string[];
   /** They were looked up again and still have no source: said once more, without a button that would lead nowhere. */
   again?: true;
-  /** Nobody checked the sources of this answer: a quick research never does, and with web research off nothing was looked up. */
-  unproved?: "quick" | "offline";
+  /** Nobody checked the sources of this answer: a quick research never does, with web research off nothing was looked up, or the check did not happen. */
+  unproved?: "quick" | "offline" | "unchecked";
   /** The card was researched again somewhere else and now says this; `open` and `unproved` are then about these words. */
   now?: string;
   /** They are being looked up again now (in memory only: a reload brings the choice back). */
@@ -53,7 +53,8 @@ export interface ChatBatchAnswer {
   outcome?: ChatLookOutcome;
 }
 export type ChatLookOutcome =
-  | { kind: "failed" }
+  /** `reason`: why the AI service did not answer, when that is the cause. */
+  | { kind: "failed"; reason?: string }
   /** The card was written again, but its sources were not checked: what was open is still open. */
   | { kind: "unchecked"; was?: string; now?: string }
   | { kind: "same" }

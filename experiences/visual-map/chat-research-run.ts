@@ -29,6 +29,7 @@ import {
   type ChatBatchRequest,
   type ChatLookOutcome
 } from "../../core/map-chat-batch";
+import { providerReason } from "../../ai/plain-error";
 import { researchImageLine, researchProofLine } from "./research-proof-lines";
 import type { ResearchImageOutcome } from "../../core/steps/research-image/outcome";
 import { openSentences, type ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
@@ -192,9 +193,9 @@ export class ChatResearchRun {
       }
   }
   /**
-   * Any research of this map ended. An answer the chat gave earlier about one of its cards is no longer the latest: it says what the
-   * card says now, and its open sentences, warning and buttons are those of the new research. Called before the outcome is told, so
-   * the chat's own run is still running (or has no answers yet) and tells its own.
+   * A research batch of this map ended (every way to research a card but its own chat). An answer the map chat gave earlier about one
+   * of its cards is no longer the latest: the later result is told with it, and its open sentences, warning and buttons are those of
+   * the new research. Called before the outcome is told, so the chat's own run is still running (or has no answers yet): it tells its own.
    */
   cardsResearched(topics: readonly ChatWorkTopic[], quick: boolean, offline: boolean): void {
     void this.renewAnswers(topics, quick, offline).catch((error: unknown) =>
@@ -204,15 +205,18 @@ export class ChatResearchRun {
   private async renewAnswers(topics: readonly ChatWorkTopic[], quick: boolean, offline: boolean): Promise<void> {
     const chat = this.host.chat();
     const conversation = this.chatTurn.chatConversation;
-    for (const message of chat?.transcript() ?? []) {
-      const batch = message.batch;
+    // Picked before anything is awaited: the chat's own run stops being "running" right after this call.
+    const older = (chat?.transcript() ?? []).flatMap(message => {
+      const { batch } = message;
       const again = topics.filter(
         topic => topic.status === "succeeded" && batch?.answers?.some(answer => answer.id === topic.id)
       );
-      if (!batch || batch.running || !again.length) continue;
+      return batch && !batch.running && again.length ? [{ message, batch, again }] : [];
+    });
+    for (const { message, batch, again } of older) {
       const old = new Map(batch.answers!.map(answer => [answer.id, answer.text]));
-      await this.tellAnswers(batch, again, { offline, quick }, answer => {
-        if (conversation !== this.chatTurn.chatConversation) return;
+      await this.tellAnswers(batch, again, { offline, quick, renew: true }, answer => {
+        if (conversation !== this.chatTurn.chatConversation || batch.running) return;
         const text = old.get(answer.id) ?? answer.text;
         this.keepAnswer(batch, { ...answer, text, ...(text === answer.text ? {} : { now: answer.text }) });
       });
@@ -247,10 +251,14 @@ export class ChatResearchRun {
     answer.looking = true;
     delete answer.outcome;
     // Only what was asked is looked up: a first request to rewrite the whole note must not replace what the user wrote since.
-    const { rewrite: _rewrite, ...request } = batch.request;
+    const { rewrite: _rewrite, model: _model, ...request } = batch.request;
+    // The model chosen now: the first one may be what failed (its usage limit), and the user has changed it since.
+    const { model: batchModel, reasoning: batchReasoning } = this.runAvailability.chatChoice();
     try {
       await this.runAgain(chat, message, batch, [{ id, title: answer.title }], {
         ...request,
+        batchModel,
+        batchReasoning,
         // Checking sources is what a full research does, also after a quick one.
         researchDepth: this.runAvailability.modeOptions().researchDepth,
         // What was asked first still stands, so the new finding answers it too.
@@ -262,11 +270,17 @@ export class ChatResearchRun {
       if (answer.looking && !batch.running) this.stopLooking(message, batch);
     }
   }
-  private stopLooking(message: MapChatMessage, batch: ChatBatch, kind: "failed" | "unchecked" = "failed"): void {
+  private stopLooking(
+    message: MapChatMessage,
+    batch: ChatBatch,
+    kind: "failed" | "unchecked" = "failed",
+    error = ""
+  ): void {
+    const reason = kind === "failed" ? providerReason(error) : "";
     for (const answer of batch.answers ?? [])
       if (answer.looking) {
         delete answer.looking;
-        answer.outcome = { kind };
+        answer.outcome = reason ? { kind: "failed", reason } : { kind };
       }
     this.host.chat()?.refreshBatch(message);
   }
@@ -349,7 +363,7 @@ export class ChatResearchRun {
         text?: string;
         open?: string[];
         again?: true;
-        unproved?: "quick" | "offline";
+        unproved?: ChatBatchAnswer["unproved"];
         now?: string;
       } = {}
     ): void => {
@@ -399,7 +413,8 @@ export class ChatResearchRun {
           )
             .then(told => {
               if (told) show();
-              if (message && batch.answers?.some(answer => answer.looking)) this.stopLooking(message, batch);
+              if (message && batch.answers?.some(answer => answer.looking))
+                this.stopLooking(message, batch, "failed", result.topics.find(topic => topic.error)?.error);
             })
             .catch((error: unknown) => {
               this.plugin.logs.appendLog("warn", `Map chat answer: ${errorMessage(error)}`);
@@ -425,7 +440,8 @@ export class ChatResearchRun {
   private async tellAnswers(
     batch: ChatBatch,
     topics: readonly ChatWorkTopic[],
-    { offline, quick }: { offline: boolean; quick: boolean },
+    /** `renew`: the cards were researched again outside this batch's own run; its answers about them are told anew. */
+    { offline, quick, renew }: { offline: boolean; quick: boolean; renew?: true },
     tell: (answer: ChatBatchAnswer) => void
   ): Promise<boolean> {
     const map = this.map;
@@ -440,24 +456,28 @@ export class ChatResearchRun {
         id => cards.get(id)?.parentId
       )
     );
-    batch.answers = batch.answers?.filter(answer => speaking.has(answer.id));
+    if (!renew) batch.answers = batch.answers?.filter(answer => speaking.has(answer.id));
     const ran = new Set(topics.filter(topic => topic.status === "succeeded").map(topic => topic.id));
     let told = false;
     for (const { id, title } of written) {
-      if (!speaking.has(id) || !ran.has(id)) continue;
+      const earlier = batch.answers?.find(answer => answer.id === id);
+      if (!(renew ? earlier : speaking.has(id)) || !ran.has(id)) continue;
       const note = await this.plugin.repo.readNote(cards.get(id)!.path, map);
       // A summary the user wrote stays on the card; what the research found is then in the preview.
       const summary = summaryOwner(note) === "user" ? note.preview : note.summary;
       if (!summary?.trim() || isPlaceholder(summary)) continue;
       const text = clip(summary.trim(), CHAT_ANSWER_CHARS);
-      const looked = batch.answers?.find(answer => answer.id === id && answer.looking);
+      const looked = earlier?.looking ? earlier : undefined;
+      // What an answer already said about its sources stands until a proofread says otherwise.
+      const prior = renew ? earlier : looked;
       // The words the user pressed the button under.
       const said = looked?.now ?? looked?.text ?? text;
       const proof = proofs.get(id);
       const detail = withoutLogSections(note.detail ?? "");
-      const before = looked?.open ?? [];
+      const before = prior?.open ?? [];
       // Not proofread, or no source could be read: the new text proves nothing about the sentences that were open.
-      const unchecked = !!looked && (!proof || !!proof.skipped || proof.noSources);
+      const unproofed = !proof || !!proof.skipped || proof.noSources;
+      const unchecked = !!prior && unproofed;
       const standing = unchecked
         ? before.filter(
             sentence => openSentences([sentence], `${text}\n${detail}`).length || stillSaid([sentence], detail)
@@ -470,12 +490,14 @@ export class ChatResearchRun {
       // Another answer nobody checked: none of the old sentences may be left, yet the user still has something to decide.
       const unsourced = unchecked && !found.length && looked && said !== text ? [text] : found;
       // Full research looks once more at another source by itself: what is open after that is not offered to be looked up again.
-      const again = !unchecked && (!!looked || proof?.lookedTwice === true);
-      const outcome: ChatLookOutcome | undefined = unchecked
-        ? { ...lookOutcome(said, text), kind: "unchecked" }
-        : looked && !unsourced.length
-          ? lookOutcome(said, text, before.length ? stillSaid(before, detail) : !!looked.unproved)
-          : undefined;
+      const again = unchecked ? renew && prior?.again : !!looked || proof?.lookedTwice === true;
+      const outcome: ChatLookOutcome | undefined = !looked
+        ? undefined
+        : unchecked
+          ? { ...lookOutcome(said, text), kind: "unchecked" }
+          : !unsourced.length
+            ? lookOutcome(said, text, before.length ? stillSaid(before, detail) : !!looked.unproved)
+            : undefined;
       // A check that came to nothing leaves the answer as unchecked as it was.
       const unproved = offline
         ? "offline"
@@ -485,7 +507,11 @@ export class ChatResearchRun {
             : undefined
           : quick
             ? "quick"
-            : undefined;
+            : proof && unproofed
+              ? "unchecked"
+              : unchecked
+                ? prior.unproved
+                : undefined;
       tell({
         id,
         title: note.title || title,

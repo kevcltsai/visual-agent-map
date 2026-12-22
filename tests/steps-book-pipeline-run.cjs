@@ -11,7 +11,7 @@ const { BudgetExhaustedError } = S.load('core/admission.ts');
 const { readBookPipeline, closingPageSkipped } = S.load('core/book-pipeline/model.ts');
 const { setCoverRecord } = S.load('core/book-pipeline/cover-block.ts');
 const { OPEN_ISSUES_MARKER } = S.load('core/book-pipeline/open-issues.ts');
-const { cardRevision, fixAgainPlan, addTokensToPass, wrapUpCalls } = S.load('core/book-pipeline/machine.ts');
+const { cardRevision, addTokensToPass, wrapUpCalls } = S.load('core/book-pipeline/machine.ts');
 const { bookEstimatedCalls } = S.load('core/book-pipeline/estimate.ts');
 const review = S.load('experiences/visual-map/book-pipeline-review.ts');
 /** The sentences the review box of chapter `i` lists after the run (gate 2's own rules): the box must say what really happened. */
@@ -5971,8 +5971,6 @@ test('fix again: chapters that failed their check (no AI proofread problem at al
   assert.equal(stageOf(r.raw(1)), 'needs-review'); assert.equal(stageOf(r.raw(2)), 'needs-review'); assert.equal(stageOf(r.raw(0)), 'checked');
   const open = Object.values((await r.state()).aiProof ?? {}).reduce((sum, slot) => sum + (slot.open?.length ?? 0), 0);
   assert.equal(open, 0, 'no AI proofread problem is open');
-  const plan = fixAgainPlan(await r.state(), 2, 2);
-  assert.deepEqual([plan.items, plan.retry, plan.calls], [0, 2, 20]);
   // The owner's plan (applied through the chief editor) is in the card's Prompt: "fix again" keeps it and only writes and checks again.
   await r.repo.updateNoteRawGuarded(r.nodes[1].path, c => c.replace(/(本章會講|This chapter covers)[:：][^\n]*/, m => `${m} OWNER-PLAN`), {});
   const promptBefore = (await r.note(1)).prompt;
@@ -6018,15 +6016,24 @@ test('fix again steps: a planned chapter is only written and checked again; a fa
   assert.deepEqual([...fixAgainSteps(card('隨手寫的提示', 'proof unmet: P1'))], ['plan', 'write', 'proof']);
 });
 
-test('P1 fix again: the only fixable chapter was changed by the reader (key differs): refused "nothing" with no call, no write, no limit change, the saved state untouched (R1 finding 3)', async () => {
-  const { r, st } = await againRig();
+test('leftovers: the reader changed the only chapter with a problem: it is checked again as it is, never written; solved, it leaves the list', async () => {
+  const { r, v, st } = await againRig();
   await r.repo.updateNoteRawGuarded(r.nodes[1].path, c => c.replace(/Corrected\d+/, m => `${m} by the reader`), {});
-  const rawBefore = r.raw(1); const calls = finishedCalls(r); const saved = JSON.stringify(await r.state()); st.again = true;
-  await assert.rejects(r.runs.fixAgain(r.mapPath), err => err instanceof BookPipelineRunError && err.code === 'nothing');
-  await settleRuns(r);
-  assert.equal(r.raw(1), rawBefore, 'nothing written');
-  assert.deepEqual(finishedCalls(r), calls, 'no call at all');
-  assert.equal(JSON.stringify(await r.state()), saved, 'no budget raise, no slot change');
+  const rawBefore = r.raw(1); const calls = finishedCalls(r); st.again = true; st.mode = 'found';
+  await r.runs.fixAgain(r.mapPath); await settleRuns(r);
+  let now = finishedCalls(r); let slot = (await r.state()).aiProof[idA(r)];
+  assert.equal(r.raw(1), rawBefore, 'the reader\'s text is byte for byte as it was');
+  assert.deepEqual([now.proofA - calls.proofA, now.all - calls.all], [1, 1], 'one check, no fix call');
+  assert.deepEqual(plain(slot.open.map(i => i.reason).sort()), ['hand_edited', 'unfixable']);
+  same(await invariantsOf(r, v, { refusedQuotes: slot.open.map(i => i.quote) }), [], 'still there');
+  await assert.rejects(r.runs.fixAgain(r.mapPath), err => err.code === 'nothing', 'the same text again would read the same: refused, no call');
+  assert.equal(finishedCalls(r).all, now.all);
+  await r.repo.updateNoteRawGuarded(r.nodes[1].path, c => c.replace(/by the reader/, 'by the reader, right this time'), {});
+  st.mode = 'solve'; calls.all = now.all;
+  await r.runs.fixAgain(r.mapPath); await settleRuns(r);
+  slot = (await r.state()).aiProof[idA(r)];
+  assert.deepEqual([slot.open.length, slot.done, finishedCalls(r).all - calls.all], [0, true, 1]);
+  same(await invariantsOf(r, v), [], 'after');
 });
 
 /** A finished book where chapter A has a fixable problem the check keeps finding, and the whole-book check keeps finding one in chapter A (its fix writes there during the writing). */
@@ -6064,15 +6071,114 @@ test('R1 fix again: the book slot and a chapter are both fixed in one round: eac
   assert.deepEqual([again.fix - now.fix, again.proofA - now.proofA, again.book - now.book], [2, 1, 1], 'a second press runs both again: neither slot looks hand-edited');
 });
 
-test('R1 fix again: the reader edited the only chapter that could run and the book slot too: nothing runs, the limit is not raised', async () => {
-  const { r } = await bothRig();
-  const s0 = await r.state(); const used = s0.budget.used; await setLimit(r, used);
+test('leftovers: the reader edited the chapter the whole book also has a problem in: the chapter and the book are read again, the reader\'s text is not written and no fix is asked for', async () => {
+  const { r, v } = await bothRig();
   await r.repo.updateNoteRawGuarded(r.nodes[1].path, c => c.replace(/(Chapter|Book)Corrected\d+/, m => `${m} by the reader`), {});
-  const calls = finishedCalls(r); const rawBefore = r.raw(1);
-  // the book slot's key no longer matches either (a chapter changed by the reader): nothing at all runs for it
+  const calls = finishedCalls(r); const files = r.nodes.map((_, i) => r.raw(i));
+  await r.runs.fixAgain(r.mapPath); await settleRuns(r);
+  const now = finishedCalls(r);
+  assert.deepEqual([now.fix - calls.fix, now.proofA - calls.proofA, now.book - calls.book], [0, 1, 1]);
+  assert.equal(r.raw(1), files[1]); assert.equal(r.raw(0), files[0]); assert.equal(r.raw(2), files[2]);
+  const s = await r.state();
+  assert.deepEqual([s.aiProof[idA(r)].open[0].reason, s.bookProof.open[0].reason], ['hand_edited', 'hand_edited']);
+  same(await invariantsOf(r, v, { refusedQuotes: [...s.aiProof[idA(r)].open, ...s.bookProof.open].map(i => i.quote) }), []);
+});
+
+/** A finished book with nothing left; `st` steers the whole-book check from then on. */
+const cleanBook = async (over = {}) => {
+  const v = pageVault(); const st = { fail: false, found: false };
+  const r = await aiRig({
+    aiProof: async request => ({ checks: [okCheck(request)], prior: [], dropped: {} }),
+    aiBookProof: async request => {
+      if (st.hold) { st.hold.reached(); await st.hold.promise; }
+      if (st.fail) throw new Error('book check down');
+      return { checks: st.found ? [bookProblem(request, 3, 2)] : [], prior: [], dropped: {} };
+    },
+    aiFix: async request => { st.found = false; return request.targets.map(t => ({ id: t.id, chapter: t.chapter, quote: request.chapters.find(c => c.number === t.chapter).text, replacement: 'Agreed value' })); },
+    ...over
+  }, { ports: { writeOpenIssues: v.port } });
+  return { r, v, st };
+};
+const lastPage = v => pageFiles(v).at(-1)[1];
+
+test('leftovers: the whole-book proofread that never finished is run on its own; what it finds is fixed; no chapter is proofread or written again', async () => {
+  const { r, v, st } = await cleanBook();
+  st.fail = true; await finishAi(r);
+  assert.equal((await r.state()).bookProof.incomplete, true);
+  assert.match(lastPage(v), /^- AI 校對沒有跑完，內容沒有完整查過$/m);
+  // it fails again: the item is still there, once
+  await r.runs.fixAgain(r.mapPath); await settleRuns(r);
+  let slot = (await r.state()).bookProof;
+  assert.deepEqual([slot.incomplete, slot.done, slot.again, slot.before], [true, true, undefined, undefined]);
+  st.fail = false; st.found = true;
+  const calls = finishedCalls(r); const files = r.nodes.map((_, i) => r.raw(i));
+  await r.runs.fixAgain(r.mapPath); await settleRuns(r);
+  const now = finishedCalls(r); slot = (await r.state()).bookProof;
+  assert.deepEqual([now.book - calls.book, now.fix - calls.fix, now.all - calls.all], [2, 1, 3], 'a check, a fix, a check; no chapter proofread');
+  assert.deepEqual([slot.incomplete, slot.open.length, slot.fixed], [undefined, 0, 1]);
+  assert.deepEqual([r.raw(0) === files[0], r.raw(1) === files[1], r.raw(2) === files[2]], [true, true, false], 'only the chapter it fixed');
+  same(await invariantsOf(r, v), []);
+  assert.doesNotMatch(lastPage(v), /沒有跑完/);
   await assert.rejects(r.runs.fixAgain(r.mapPath), err => err.code === 'nothing');
-  assert.deepEqual(finishedCalls(r), calls); assert.equal(r.raw(1), rawBefore);
-  assert.equal((await r.state()).budget.limit, used, 'no budget raise when nothing will run');
+});
+
+test('issue 730: a chapter of a finished book written again by the AI: the book is not read again by itself, but listed as still to do; the round reads it and clears it; a hand edit lists nothing', async () => {
+  const { r, v, st } = await cleanBook({ author: async input => { await input.admission.reserve(); const note = await r.repo.readNote(input.path); await r.repo.updateNoteGuarded(input.path, { detail: `${bodyOf(note.title)} v${++st.n}` }, { authorize: input.authorize, finalize: input.finalize }); return { outcome: 'written' }; } });
+  st.n = 0; await finishAi(r);
+  await r.repo.updateNoteRawGuarded(r.nodes[2].path, c => c.replace(/ v\d+/, m => `${m} typo`), {});
+  assert.equal((await r.state()).bookProof.stale, undefined);
+  const calls = finishedCalls(r);
+  await rerun(r, 1);
+  let slot = (await r.state()).bookProof;
+  assert.deepEqual([slot.stale, finishedCalls(r).book - calls.book], [true, 0], 'listed, and no call nobody asked for');
+  assert.match(lastPage(v), /^- 重寫後還沒重查整本$/m);
+  // skipped: off the list to fix, still on the page
+  await r.runs.skipBookItem(r.mapPath, { kind: 'check' }, true);
+  assert.doesNotMatch(lastPage(v).split('分享前')[0], /重寫後還沒重查整本/);
+  assert.match(lastPage(v), /重寫後還沒重查整本/);
+  await r.runs.skipBookItem(r.mapPath, { kind: 'check' }, false);
+  await r.runs.fixAgain(r.mapPath); await settleRuns(r);
+  slot = (await r.state()).bookProof;
+  assert.deepEqual([slot.stale, slot.done, finishedCalls(r).book - calls.book], [undefined, true, 1]);
+  assert.doesNotMatch(lastPage(v), /重寫後/);
+});
+
+for (const how of ['stop', 'reader']) test(`leftovers: the whole-book check is cut short (${how}): everything listed before it is listed after it, and a new round can run`, async () => {
+  const { r, v, st } = await cleanBook();
+  st.fail = true; await finishAi(r); st.fail = false;
+  const before = JSON.stringify((await r.state()).bookProof);
+  const gate = defer(); let reached; const at = new Promise(resolve => { reached = resolve; });
+  st.hold = { reached, promise: gate.promise }; st.found = true;
+  const running = r.runs.fixAgain(r.mapPath); await at;
+  if (how === 'stop') { const stopped = r.runs.stop(r.mapPath); gate.resolve(); await stopped; }
+  else { await r.repo.updateNoteRawGuarded(r.nodes[2].path, c => c.replace(/(detail:start -->\s*)/, '$1Mine. '), {}); gate.resolve(); }
+  await running.catch(() => undefined); await settleRuns(r); st.hold = undefined;
+  const slot = (await r.state()).bookProof;
+  assert.deepEqual([slot.done, slot.incomplete, slot.again, slot.before], [true, true, undefined, undefined], before);
+  assert.match(lastPage(v), /沒有跑完/);
+  await r.runs.fixAgain(r.mapPath); await settleRuns(r);
+  assert.equal((await r.state()).bookProof.incomplete, undefined);
+});
+
+test('leftovers: a chapter that failed because the text is the reader\'s is only checked: it passes, nothing is written, the item is gone', async () => {
+  const { r } = await cleanBook(); await finishAi(r);
+  await r.repo.updateNoteRawGuarded(r.nodes[1].path, c => c.replace(/(detail:start -->\s*)/, '$1Mine. '), {});
+  await r.repo.writePipelineFields(r.nodes[1].path, { pipelineStage: 'needs-review', pipelineIssue: 'write failed: hand_edited' });
+  const text = (await r.note(1)).detail.match(/Mine\. [^\n]*/)[0]; const wrote = r.stat.author.length;
+  await r.runs.fixAgain(r.mapPath); await settleRuns(r);
+  assert.equal(stageOf(r.raw(1)), 'checked');
+  assert.ok(r.raw(1).includes(text)); assert.equal(r.stat.author.length, wrote);
+});
+
+test('skip (runner): one press, no AI call; a thing that is not there is refused', async () => {
+  const { r, v } = await againRig();
+  const open = (await r.state()).aiProof[idA(r)].open; const calls = finishedCalls(r).all;
+  for (const { id, quote } of open) await r.runs.skipBookItem(r.mapPath, { kind: 'open', nodeId: idA(r), id, quote }, true);
+  assert.equal(finishedCalls(r).all, calls);
+  assert.ok((await r.state()).aiProof[idA(r)].open.every(item => item.skipped));
+  assert.doesNotMatch(lastPage(v), /需要修/);
+  await assert.rejects(r.runs.skipBookItem(r.mapPath, { kind: 'open', nodeId: idA(r), id: 'zz', quote: 'zz' }, true), err => err.code === 'nothing');
+  await assert.rejects(r.runs.fixAgain(r.mapPath), err => err.code === 'nothing');
 });
 
 test('R1 fix again: the reader edits the chapter in the middle of the round (after the fix, before the re-check): the round is closed with the problems it had, no extra call, no new slot, counts do not drop', async () => {
@@ -6754,7 +6860,7 @@ test('AI lock, whole book: once the chapter is unlocked, "fix again" sends its k
   assert.ok(!slot.incomplete && !slot.locked, 'complete again');
   assert.ok(!slot.open.some(item => item.reason === 'ai_locked'));
 });
-test('AI lock, whole book: unlocked, "fix again" whose re-check keeps failing gives up the whole book: the old locked list is gone, no more "fix again", the page says the book is not finished', async () => {
+test('AI lock, whole book: unlocked, "fix again" whose re-check keeps failing gives up the whole book: the old locked list is gone, the page says the book is not finished', async () => {
   const { r, holder } = await lockedFindingRig();
   await r.repo.writeAiLocked(r.nodes[1].path, false);
   holder.fail = true;
@@ -6764,7 +6870,6 @@ test('AI lock, whole book: unlocked, "fix again" whose re-check keeps failing gi
   assert.equal(slot.done, true);
   assert.equal(slot.incomplete, true, 'the failed re-check leaves the book incomplete');
   assert.equal(slot.locked, undefined, `no stale locked chapters: ${JSON.stringify(slot.locked)}`);
-  assert.equal(fixAgainPlan(state, 0).book, false, 'a failed proofread is not offered one more round');
   const page = pageFiles(holder.v).at(-1)[1];
   assert.doesNotMatch(page, /SecretTitleA：AI 校對沒有跑完/, `the unlocked chapter is not named as the reason: ${page}`);
   assert.match(page, /^- AI 校對沒有跑完，內容沒有完整查過$/m, 'the book as a whole is named as not fully checked');

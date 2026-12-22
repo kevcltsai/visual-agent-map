@@ -56,6 +56,8 @@ export type SayCode =
   | "done_review"
   /** The run is over but a must-fix problem is still open: never "finished" (the bar sets it from its must-fix count). */
   | "unfinished"
+  /** The run is over and the reader skipped a proofread that did not finish: written, but not "finished". */
+  | "unchecked"
   /** A finished book that is at work again: a round of "fix again" (`round`), or anything else (a chapter written again, its proofread). */
   | "fixing"
   | "updating"

@@ -243,6 +243,12 @@
    "eval": "(async()=>{const p=app.plugins.plugins['visual-agent-map'];await p.changeLanguage('zh-TW');p.settings.cliModel='claude:sonnet';p.settings.claudeUsageNoticeSeen=true;await p.saveSettings();return p.settings.language})()"
   },
   {
+   "eval": "(async()=>{const p=app.plugins.plugins['visual-agent-map'];let path;await p.mutate(async()=>{path=await p.repo.createMap('未命名心智圖')});const view=await p.openMapInNewTab(path);if(!document.querySelector('textarea.vam-map-chat-input'))view.toggleMapChat();return path})()"
+  },
+  {
+   "waitFor": "textarea.vam-map-chat-input"
+  },
+  {
    "assert": "an empty map with the chat is open",
    "eval": "!!document.querySelector('textarea.vam-map-chat-input')&&document.querySelectorAll('.vam-node').length===0"
   },
@@ -274,7 +280,7 @@
    "screenshot": "2-map-built"
   },
   {
-   "eval": "app.workspace.getLeavesOfType('visual-agent-map-view').map(l=>l.view).find(v=>v.historyTravel)?.historyTravel.travel(false)"
+   "click": "[data-history=undo]"
   },
   {
    "waitUntil": "document.querySelectorAll('.vam-node').length===0"

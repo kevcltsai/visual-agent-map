@@ -481,10 +481,11 @@ export function planFor(
     chatReadSources?: boolean;
     /**
      * The request was built on an empty map, with no earlier turn, as the first round and with nothing attached or included: only
-     * then may a model-written brief (a final question) apply without a plan, and only then do more than
-     * `MAP_CHAT_PLAN_ACTION_LIMIT` actions that just add cards. Missing means a plan.
+     * then may a model-written brief (a final question) apply without a plan. Missing means a plan.
      */
     briefMayApply?: boolean;
+    /** The first message on an empty map, with nothing attached: more than `MAP_CHAT_PLAN_ACTION_LIMIT` actions that just add need no plan. */
+    firstBuild?: boolean;
     /** How many existing cards the roll-up after this reply would integrate again without the chain having made them: any means a plan. */
     rollupRewrites?: number;
     /** "Apply this whole conversation automatically": skips the size and other-actions rules for the allow-listed actions; deleting, maps and files outside `mapFolder` still get a plan. */
@@ -529,8 +530,8 @@ export function planFor(
   // find_images never needs a plan (owner: pictures are put in without asking), so it does not count toward the action limit or the other-actions rules.
   // read_md_file writes nothing and is never shown (decision 2026-11-15-map-chat-file-bugs#2): it does not count either.
   const planned = actions.filter(action => !isFindImages(action) && action.kind !== "read_md_file");
-  // The first message on an empty map (`briefMayApply`) has nothing there to damage: its cards are made at once.
-  const firstBuild = options.briefMayApply === true && !notRequested && planned.every(isFirstBuildSafe);
+  // The first message on an empty map (`firstBuild`) has nothing there to damage: its cards are made at once.
+  const firstBuild = options.firstBuild === true && !notRequested && planned.every(isFirstBuildSafe);
   if (planned.length > MAP_CHAT_PLAN_ACTION_LIMIT && !imageAddsOnly && !autoOnlySafe && !auto && !firstBuild)
     reasons.push("many_actions");
   const research = researchTargetsOf(actions, context.selectedCount);

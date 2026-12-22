@@ -153,14 +153,15 @@ test('plan: a read_md_file is not counted toward the action limit (it is never s
   assert.equal(plan([...limit, { kind: 'read_md_file', path: 'x/A.md' }]), null);
   assert.deepEqual(reasons([...limit, add(99)]), ['many_actions']);
 });
-test('first build: on an empty map (briefMayApply) more than 15 actions that only add need no plan; every other case still asks', () => {
+test('first build: on an empty map more than 15 actions that only add need no plan; every other case still asks', () => {
   const many = Array.from({ length: 30 }, (_, i) => add(i));
-  const first = { briefMayApply: true, changeRequested: true };
+  const first = { firstBuild: true, changeRequested: true };
   assert.equal(plan(many, undefined, first), null);
   assert.equal(plan([{ kind: 'rename_map', title: 'T' }, ...many], { round: 1, researchSoFar: 0 }, first), null, 'naming the new map too');
   assert.deepEqual(reasons(many, undefined, { changeRequested: true }), ['many_actions'], 'a map with cards');
-  assert.ok(reasons(many, undefined, { briefMayApply: true, changeRequested: false }).includes('not_requested'), 'a question never writes');
+  assert.ok(reasons(many, undefined, { firstBuild: true, changeRequested: false }).includes('not_requested'), 'a question never writes');
   assert.deepEqual(reasons([...many, run('research_standard', { nodeIds: ['c1'] })], undefined, first), ['many_actions'], 'research beside it still asks');
+  assert.ok(reasons([...many, { ...add(99), question: 'q' }], undefined, first).length > 0, 'a brief without briefMayApply still asks');
   assert.deepEqual(reasons([...many, { kind: 'create_map', title: 'M' }], undefined, first), ['many_actions', 'new_map']);
   for (const action of [{ kind: 'delete_topic', nodeId: 'a', branch: true }, { kind: 'edit_md_file', path: 'x.md' }])
     assert.ok(reasons([...many, action], undefined, first).includes('many_actions'), action.kind);

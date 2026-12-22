@@ -69,6 +69,14 @@ export class AiSetupModal extends Modal {
       this.looking = false;
     }
   }
+  private async copy(text: string): Promise<boolean> {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  }
   private render(): void {
     const missing = this.shown.state === "missing";
     this.contentEl.empty();
@@ -86,12 +94,12 @@ export class AiSetupModal extends Modal {
           // Shown once copied, so the user sees what they are about to paste; when copying fails it can be selected here.
           row.descEl.empty();
           row.descEl.createEl("code", { text: command, cls: "vam-setup-command" });
-          void Promise.resolve(
-            navigator.clipboard?.writeText(command) ?? Promise.reject(new Error("no clipboard"))
-          ).then(
-            () => button.setButtonText(t("ui.ai_setup_copied")),
-            () => button.setButtonText(label)
-          );
+          void this.copy(command).then(copied => {
+            // Braces matter: Obsidian's button has a `then` of its own, so a promise given the button never settles and freezes the app.
+            const text = copied ? t("ui.ai_setup_copied") : label;
+            button.setButtonText(text);
+            button.buttonEl.setAttr("aria-label", `${name} ${text}`);
+          });
         });
         button.buttonEl.setAttr("aria-label", `${name} ${label}`);
       });

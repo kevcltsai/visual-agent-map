@@ -571,11 +571,13 @@ export class ChatRequest {
       !imageDataUrl &&
       researchNotes.length === 0 &&
       !mapSources &&
-      otherMapCards.length === 0 &&
       !bookPlan &&
       visibleKnowledgeRefs(map).length === 0
-    )
-      this.chatTurn.chatBriefMayApply.add(context);
+    ) {
+      // Cards VAM found in other maps may have been read here: the new cards only add, but a brief may come from that text and asks.
+      this.chatTurn.chatFirstBuild.add(context);
+      if (otherMapCards.length === 0) this.chatTurn.chatBriefMayApply.add(context);
+    }
     // The user's own typed message may become the brief of a final-question card the reply creates without one: a first round on a map
     // with no final question (not AIM, not a book), with nothing read from research, files, images or the continuation.
     if (

@@ -8,6 +8,7 @@ const { element, findAll, makeNotice } = require('./support-dom.cjs');
 const plain = value => JSON.parse(JSON.stringify(value));
 const wait = () => new Promise(resolve => setTimeout(resolve, 0));
 const notices = [], cards = [], copied = [];
+let thenCalls = 0;
 class Modal {
   constructor(app) {
     this.app = app; this.titleEl = element('div'); this.contentEl = element('div'); this.focus = new Set();
@@ -23,7 +24,9 @@ class Setting {
   setName(text) { this.nameEl.setText(text); return this; }
   addButton(build) {
     const buttonEl = this.el.createEl('button');
-    const button = { buttonEl, setButtonText: text => { buttonEl.setText(text); return button; }, setCta: () => button, onClick: fn => { buttonEl.addEventListener('click', fn); return button; } };
+    const button = { buttonEl, setButtonText: text => { buttonEl.setText(text); return button; }, setCta: () => button,
+      // Obsidian's own component has a `then`: a promise that is given the button calls it.
+      then: fn => { thenCalls++; if (thenCalls < 5) fn(button); return button; }, onClick: fn => { buttonEl.addEventListener('click', fn); return button; } };
     build(button); return this;
   }
 }
@@ -86,6 +89,7 @@ test('nothing installed: both tools with a copy button; the command shows once c
   assert.deepEqual(copied, [SignIn.AI_INSTALL_COMMAND.codex]);
   assert.match(textOf(card.contentEl), /curl -fsSL https:\/\/chatgpt\.com/);
   assert.equal(buttons(card)[0].text, t('ui.ai_setup_copied'));
+  assert.equal(thenCalls, 0, 'the button is never handed to a promise (in Obsidian that freezes the app)');
 });
 
 test('coming back: still nothing keeps the card and the shown command and says so; a signed-in tool closes it with one notice and sends nothing', async () => {

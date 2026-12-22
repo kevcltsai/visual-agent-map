@@ -2071,12 +2071,8 @@ export const en = {
   "ui.model_menu_shared":
     "Shared by every mind map, chat and note. Web and picture searches choose their model automatically.",
   "ui.model_menu_running_0": "This message still uses {0}. A new choice starts with the next one.",
-  "ui.model_moved_0":
-    "After the update, some work runs on another AI model or reasoning level: chat, trees and writing now all use {0}. To change it, click the model name in the chat box.",
-  "ui.model_moved_before_0_1": "Before: chat {0}; writing {1}.",
-  "ui.model_moved_media":
-    "Web and picture searches now choose their model automatically instead of the one you had set.",
-  "ui.model_moved_fast": "Fast (automatic)",
+  "ui.model_moved_0": "All work now uses {0}. To change it, click the model name in the chat box.",
+  "ui.model_moved_media": "Web and picture searches now choose their model automatically.",
   "ui.no_recognizable_existing_vam_workspace_was_found": "No recognizable existing VAM Workspace was found.",
   "ui.choosing_a_workspace_only_reconnects_the_setting_it_does_not":
     "Choosing a Workspace only reconnects the setting; it does not move or rewrite content.",

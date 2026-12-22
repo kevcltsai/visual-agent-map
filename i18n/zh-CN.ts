@@ -1951,11 +1951,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.model_menu_level_fixed": "这个模型不能调整等级。",
   "ui.model_menu_shared": "所有思维导图、对话和笔记共用。联网和找图会自动选模型。",
   "ui.model_menu_running_0": "这一则仍用 {0}。新的选择从下一则开始。",
-  "ui.model_moved_0":
-    "升级后，有些工作换了 AI 模型或推理等级：对话、画树和写内容现在都用 {0}。想换，请按对话框里的模型名称。",
-  "ui.model_moved_before_0_1": "原本：对话 {0}；写内容 {1}。",
-  "ui.model_moved_media": "联网和找图现在会自动选模型，不再用你原本指定的。",
-  "ui.model_moved_fast": "快速（自动）",
+  "ui.model_moved_0": "现在都用 {0}。想换，按对话框里的模型名称。",
+  "ui.model_moved_media": "联网和找图改为自动选模型。",
   "ui.no_recognizable_existing_vam_workspace_was_found": "找不到可辨识的既有 VAM 工作区。",
   "ui.choosing_a_workspace_only_reconnects_the_setting_it_does_not": "选择后只会重新链接设置，不会移动或改写内容。",
   "ui.reconnected_workspace_0": "已重新链接工作区：{0}",

@@ -32,8 +32,19 @@ export interface ChatPlanCardHost {
 export class ChatPlanCard {
   constructor(private readonly host: ChatPlanCardHost) {}
 
+  /** What goes under the words of a failed turn: its technical details and "Report this problem". */
+  buildFailure(row: HTMLElement, message: MapChatMessage, reportProblem?: (message: MapChatMessage) => void): void {
+    if (message.technical) this.buildTechnical(row, message.technical);
+    if (!reportProblem) return;
+    const report = row.createDiv({ cls: "vam-map-chat-actions is-report" }).createEl("button", {
+      cls: "vam-map-chat-report",
+      text: t("ui.feedback_report_this"),
+      attr: { type: "button" }
+    });
+    report.addEventListener("click", () => reportProblem(message));
+  }
   /** The raw error of a failed turn: folded away, selectable and copyable. */
-  buildTechnical(row: HTMLElement, raw: string): void {
+  private buildTechnical(row: HTMLElement, raw: string): void {
     const more = row.createEl("details", { cls: "vam-map-chat-error-details" });
     more.createEl("summary", { text: t("ui.technical_details") });
     more.createEl("pre", { text: raw });

@@ -1020,7 +1020,6 @@ export class Repository {
     const oldSummary = typeof fm.summary === "string" ? fm.summary : "";
     for (const key of ["summary", "status"] as const) if (patch[key] !== undefined) fm[key] = patch[key];
     if (patch.researchMode !== undefined) fm["research-mode"] = patch.researchMode;
-    if (patch.researchRetrievedAt !== undefined) fm["research-retrieved-at"] = patch.researchRetrievedAt;
     if (patch.visualMode !== undefined) fm["visual-mode"] = patch.visualMode;
     if (patch.detailTemplateId !== undefined)
       patch.detailTemplateId ? (fm["detail-template"] = patch.detailTemplateId) : delete fm["detail-template"];

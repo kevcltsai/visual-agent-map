@@ -6,7 +6,7 @@ import { noteLanguageOf, outputStructure, t, type ContentLanguage } from "../../
 import { Notice, TFile } from "obsidian";
 import { noteUndoStep, type ExactBytes } from "./note-undo";
 import { type MapDocument } from "../../map-model";
-import { History, type CardUndoItem } from "../../map-history";
+import { History, joinCardUndo, type CardUndoItem } from "../../map-history";
 import { type Note, type Repository } from "../../repository";
 import { canonicalDetail } from "../../ai/result-utils";
 import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
@@ -95,16 +95,23 @@ export class NoteWriteRecord {
       }
     };
   }
-  /** A done Notice with Undo while the write is still the newest history step (the merge pattern). */
+  /**
+   * A done Notice with Undo while the write is still the newest history step (the merge pattern). A press that comes too late
+   * says so: the button never does nothing without a word.
+   */
   undoNotice(message: string, previous: Action | undefined): void {
     const entry = this.history.undoEntry;
+    // Collected for a step of its run (see collectWrites): the run tells it, with one Undo for all of it.
+    if (entry === previous && this.collecting.length) return;
     if (entry && entry !== previous)
       backgroundResultNotice(
         message,
         {
           label: t("ui.undo"),
           open: () => {
-            if (this.history.undoEntry === entry && !this.closed) this.host.enqueue(() => this.host.travel(false));
+            if (this.closed) return;
+            if (this.history.undoEntry === entry) this.host.enqueue(() => this.host.travel(false));
+            else new Notice(t(this.history.holds(entry) ? "ui.undo_not_newest" : "ui.undo_already_gone"));
           }
         },
         MERGE_DONE_NOTICE_MS
@@ -215,21 +222,53 @@ export class NoteWriteRecord {
       }
     };
     const run = this.collecting.find(item => item.paths.has(path));
-    if (run)
+    if (run) {
+      run.notes.set(path, after.title || path);
       run.items.push({ name: after.title || path, undo: scope => step.undo(scope), redo: scope => step.redo(scope) });
-    else this.history.push(step);
+    } else this.history.push(step);
     this.host.updateHistoryButtons();
   }
   /** The runs whose note writes become one undo step at their end instead of a step each (see {@link collectWrites}). */
-  private collecting: Array<{ paths: ReadonlySet<string>; items: CardUndoItem[] }> = [];
+  private collecting: Array<{ paths: ReadonlySet<string>; items: CardUndoItem[]; notes: Map<string, string> }> = [];
   /**
-   * Until `end()`, the writes of these notes are not undo steps of their own: they are collected in `items`, oldest first, for
+   * Until `end()`, the writes of these notes are not undo steps of their own: they are collected in `items`, oldest first (`notes`: their titles by path), for
    * the run to push as one step. A write after `end()` is a step of its own again.
    */
-  collectWrites(paths: Iterable<string>): { items: CardUndoItem[]; end: () => void } {
-    const run = { paths: new Set(paths), items: [] as CardUndoItem[] };
+  collectWrites(paths: Iterable<string>): { items: CardUndoItem[]; notes: Map<string, string>; end: () => void } {
+    const run = { paths: new Set(paths), items: [] as CardUndoItem[], notes: new Map<string, string>() };
     this.collecting.push(run);
-    return { items: run.items, end: () => void (this.collecting = this.collecting.filter(item => item !== run)) };
+    return {
+      items: run.items,
+      notes: run.notes,
+      end: () => void (this.collecting = this.collecting.filter(item => item !== run))
+    };
+  }
+  /**
+   * Runs `work` (an integration) and makes all it writes to `nodes` one undo step with one notice, also when it stopped or failed
+   * half-way: what was written until then goes back at once. `live`: the map it began on is still open.
+   */
+  async asOneStep(
+    nodes: ReadonlyArray<{ id: string; path: string }>,
+    live: () => boolean,
+    told: (titles: ReadonlyMap<string, string>) => string,
+    work: () => Promise<void>
+  ): Promise<void> {
+    const { history } = this;
+    const writes = this.collectWrites(nodes.map(node => node.path));
+    try {
+      await work();
+    } finally {
+      writes.end();
+      if (writes.items.length && live()) {
+        const previous = history.undoEntry;
+        history.pushSolo(
+          joinCardUndo(writes.items, t("ui.synthesize_subtopics")),
+          nodes.map(node => node.id)
+        );
+        this.host.updateHistoryButtons();
+        this.undoNotice(told(writes.notes), previous);
+      }
+    }
   }
   /** The vault the notes are in. */
   vault(): Vault {

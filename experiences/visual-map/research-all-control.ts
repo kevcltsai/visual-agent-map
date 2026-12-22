@@ -217,6 +217,8 @@ export class ResearchAllControl {
         done,
         failed,
         failedTitles: [...failedTitles.values()].filter(Boolean),
+        // Only 完整研究 leaves the researched cards alone; the others would do them all again.
+        ...(onlyNew && !again ? { again: t("ui.failed_next_rest_0", t("ui.research_all_notes")) } : {}),
         reasons: [...leftAlone].filter(([id]) => !writtenIds.has(id)).map(([, reason]) => reason)
       });
     // One usage notice per model for the leaves; with no leaf to research, the parents' model asks once.
@@ -579,13 +581,15 @@ export class ResearchAllControl {
     ids: readonly string[],
     onWeb: (web: ResearchWebTally) => void,
     signal: AbortSignal,
-    key = this.runAvailability.researchAllKnowledgeKey()
+    key = this.runAvailability.researchAllKnowledgeKey(),
+    /** The user's own words for the research, sent with every card. */
+    requirements = ""
   ): Promise<ChatResearchOutcome> {
     const { webResearch, mapChatFindImages } = this.plugin.settings;
     return new Promise(resolve => {
       void this.multiResearch.startMultiResearch(
         {
-          requirements: "",
+          requirements,
           settled: briefOptions(aiModeOptions(mapChatFindImages, false, "fast", webResearch !== false, true)),
           // A card that holds the user's own text keeps it.
           rewrite: false

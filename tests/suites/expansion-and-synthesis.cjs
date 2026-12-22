@@ -535,7 +535,7 @@ async function backgroundSynthesisFixture(askModel) {
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.cardContext.ancestorContext = async () => '';
   const options = () => ({ researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] });
   const draftResult = { summary: 'Draft summary', detail: 'Draft detail', visualReferences: [], suggestions: [] };
-  return { repo, parent, plugin, view, contexts, options, draftResult };
+  return { app, repo, parent, plugin, view, contexts, options, draftResult };
 }
 // Integrating the whole subtree (P1): the update mode default and the outline the root's prompt carries.
 async function subtreeFixture(parentStyle, ask) {
@@ -566,6 +566,24 @@ integrationTest('integration with no note style set is a whole rewrite: the old 
   assert.equal(context.updateMode, 'fresh');
   assert.match(context.subtreeOutline, /- Child\n {2}- Grand topic — Grand summary \[unresearched\]/);
   assert.match(context.subtreeOutline, /Unresearched topics: 1 of 2\. Grand topic\./);
+});
+// 可信度: an integration looks nothing up, so it never shows a level its cards do not have (a new card is in web mode from the start).
+integrationTest('an integration records whether its cards were looked up: 低 from cards never researched, 中 from researched ones; undo takes the record back', async () => {
+  const { trustLevel } = load('core/card-trust.ts', { obsidian });
+  const f = await subtreeFixture();
+  const read = () => f.repo.readNote(f.parent.path), raw = () => f.app.vault.read(f.app.vault.getAbstractFileByPath(f.parent.path));
+  const integrate = () => f.view.topicIntegration.integrateChildren(f.parent, { ...f.options(), subtreeIntegration: true }, 'Integrate', undefined, m => assert.fail(m));
+  await f.repo.updateNote(f.parent.path, { researchMode: 'research', aiDetail: 'rewrite', summary: 'AI conclusion', detail: 'AI knowledge' });
+  await integrate();
+  assert.match(await raw(), /web-basis: none/);
+  assert.equal(trustLevel(await read()), 1);
+  await f.view.history.undo().undo();
+  assert.doesNotMatch(await raw(), /web-basis/);
+  await f.repo.updateNote(f.parent.path, { aiDetail: 'rewrite', detail: '' });
+  await f.repo.updateNote(f.child.path, { researchMode: 'research', researchRetrievedAt: '2026-12-22T10:00:00.000Z', aiDetail: 'result', summary: 'Looked up summary', detail: 'Looked up finding.' });
+  await integrate();
+  assert.match(await raw(), /web-basis: cards/);
+  assert.equal(trustLevel(await read()), 2);
 });
 integrationTest('an explicit note style that merges keeps the merge update (and the old Detail) in the integration', async () => {
   const f = await subtreeFixture('builtin:general');
@@ -1217,7 +1235,19 @@ integrationTest('multi research: stop before any topic is accepted gives exactly
   await h.view.multiResearch.startMultiResearch(h.request);
   await until(() => h.plugin.expansionBatches.get(h.key).status !== 'running');
   assert.equal(h.notices.length, 1, h.notices.join('|'));
-  assert.equal(h.notices[0], 'Research stopped: 0 of 1 succeeded, 0 failed, 0 skipped.');
+  assert.equal(h.notices[0], 'Research stopped. Cards not done: 1; their content has not changed.');
+});
+integrationTest('multi research: stopped after one card was written and one failed, the notice tells all three and the retry', async () => {
+  const h = await multiResearchHarness(['A', 'B', 'C']);
+  h.view.selection.replaceMulti(h.nodes.map(n => n.id));
+  await h.view.multiResearch.startMultiResearch(h.request);
+  await until(() => h.runs.length === 3);
+  h.finish.get('A')(); h.finish.get('B')('broken');
+  const state = () => h.plugin.expansionBatches.get(h.key);
+  await until(() => state().succeeded === 1 && state().failures.length === 1);
+  h.view.multiResearch.stopMultiResearch();
+  await until(() => state().status !== 'running');
+  assert.match(h.notices.at(-1), /^Research stopped\. Updated cards: 1\. Cards not done: 1; their content has not changed\. .*Retry failed cards/, h.notices.at(-1));
 });
 integrationTest('multi research: a topic that became busy before dispatch is skipped, not failed', async () => {
   const h = await multiResearchHarness([...'ABCDEFGHIJKLM']);
@@ -1230,7 +1260,7 @@ integrationTest('multi research: a topic that became busy before dispatch is ski
   assert.equal(h.runs.length, 12);
   const state = h.plugin.expansionBatches.get(h.key);
   assert.equal(state.failures.length, 0);
-  assert.equal(h.notices.at(-1), 'Research finished: 12 of 13 succeeded, 0 failed, 1 skipped.');
+  assert.equal(h.notices.at(-1), 'Research finished, updated cards: 12. Skipped 1 cards that are already running AI.');
 });
 integrationTest('multi research summary counts only successful topics as succeeded', async () => {
   const h = await multiResearchHarness(['A', 'B']);
@@ -1396,14 +1426,18 @@ integrationTest('a research after an import that failed for a card ends in a Not
   const h = await templateHarness({ language: 'en', reply: context => { if (context.title === 'Two') throw new Error('broken reply'); return { summary: 'S', detail: 'D', visualReferences: [], suggestions: [] }; } });
   h.plugin.confirmAiUsage = async (_model, run) => { await run(); return true; };
   const nodes = [{ title: 'Root', level: 1, parent: null, line: 1 }, { title: 'One', level: 2, parent: 0, line: 2 }, { title: 'Two', level: 2, parent: 0, line: 3 }];
-  const ended = () => h.notices.filter(text => /^Quick research finished with failures/.test(text));
+  const ended = () => h.notices.filter(text => /^Quick research updated cards/.test(text));
   await h.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true, placement: { kind: 'tree' } });
   await until(() => h.contexts.length === 2 && ended().length);
-  assert.deepEqual(plain(ended()), ['Quick research finished with failures: 2 cards, 1 done, 1 failed. Failed: Two. Only the subcards were researched; "Root" was not part of it.']);
+  assert.deepEqual(plain(ended()), ['Quick research updated cards: 1. Failed: Two. Only the subcards were researched; "Root" was not part of it. To try them again, select “Root” and press “Retry failed cards” in the toolbar next to it.']);
   h.notices.length = 0; h.contexts.length = 0;
   await h.view.outlineImport.importOutline({ nodes: nodes.slice(0, 2), source: null, shallowResearch: true, placement: { kind: 'tree' } });
   await until(() => h.contexts.length === 1 && !h.plugin.running.size);
   assert.deepEqual(plain(ended()), [], 'nothing failed: no such Notice');
+  h.notices.length = 0; h.contexts.length = 0;
+  await h.view.outlineImport.importOutline({ nodes: [{ title: 'Two', level: 1, parent: null, line: 1 }], source: null, shallowResearch: true, placement: { kind: 'tree' } });
+  await until(() => h.notices.some(text => /^Failed: Two/.test(text)));
+  assert.ok(h.notices.includes('Failed: Two. To try again, select this card and research it.'), 'a card alone has no retry button of its batch');
 });
 integrationTest('FB1 F2: an unreadable block with the output language different from the interface language falls back to the built-in template in the output language, and keeps file and line', async () => {
   const h = await templateHarness({ language: 'zh-TW', settings: badBlockSettings, reply: () => ({ summary: 'English summary', detail: '### Core conclusions\n\nC', visualReferences: [], suggestions: [] }) });

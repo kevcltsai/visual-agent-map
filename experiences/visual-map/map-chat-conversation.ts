@@ -1135,10 +1135,9 @@ export class MapChatConversation {
             };
             const judge = (some: readonly MapChatAction[]) => planFor(some, request.context, planOptions);
             // Only the name keeps a new map waiting: its cards are made at once, and the name alone is offered (see nameApart).
-            const words = { message: fullMessage, transcript: () => chat.transcript() };
-            const apart = result.suggestions?.length
-              ? null
-              : nameApart(result.actions, words, this.ports.map(), planOptions, judge);
+            const words = { message: autoOrigin ? "" : fullMessage, transcript: () => chat.transcript() };
+            const split = !result.suggestions?.length;
+            const apart = split ? nameApart(result.actions, words, this.ports.map(), planOptions, judge) : null;
             if (apart) result.actions = apart.actions;
             const plan =
               (result.actions.length && !apart ? judge(result.actions) : null) ??
@@ -1383,7 +1382,8 @@ export class MapChatConversation {
       // Judged with all the AI had finished (not the research of a new tree, which never starts by itself); only what makes the map is kept.
       const { actions } = holdNewTreeResearch(result.actions, run.builtTree, run.createdIds);
       const judge = (some: readonly MapChatAction[]): MapChatPlan | null => planFor(some, request.context, options);
-      const words = { message: request.message, transcript: () => this.ports.panel()?.transcript() ?? [] };
+      const message = run.state.round > 1 ? "" : request.message;
+      const words = { message, transcript: () => this.ports.panel()?.transcript() ?? [] };
       const apart = nameApart(actions, words, map, options, judge);
       if (!apart && judge(actions)) return null;
       result.actions = (apart?.actions ?? result.actions).filter(

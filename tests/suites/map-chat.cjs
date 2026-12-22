@@ -4571,6 +4571,23 @@ integrationTest('auto-apply on an empty map after an earlier question: the cards
   const risky = await build([...all, { kind: 'create_md_file', path: 'X.md', content: 'x' }]); assert.equal(risky.view.map.nodes.length, 0); assert.match(risky.view.chat.pendingPlan().reasons.join(), /changes files outside the map folder/);
 });
 
+test('a new map held back only by its name: which reasons are taken apart, and which of the user\'s words name it', () => {
+  const { nameApart } = load('core/map-chat-own-name.ts'); const { planFor } = load('core/map-chat-plan.ts');
+  const actions = [{ kind: 'rename_map', title: 'AI name' }, { kind: 'add_child', parentId: '', title: 'Tea', summary: '', ref: 'r' }]; const context = { parents: {}, selectedCount: 0 };
+  const apart = (message, { map = { title: 'Untitled mind map', nodes: [] }, given = actions, before = [{ role: 'user', text: 'Why is coffee sour?' }, { role: 'assistant', text: 'Acid.' }], ...options } = {}) => {
+    const all = { autoApply: true, changeRequested: true, ...options }; return nameApart(given, { message, transcript: () => before }, map, all, some => planFor(some, context, all)); };
+  const typed = (message, options) => apart(message, options)?.actions[0].title;
+  for (const [message, name] of [['好，幫我做一張茶葉的心智圖', '幫我做一張茶葉的心智圖'], ['OK, make a map of tea instead', 'make a map of tea instead'], ['對 AI 的看法', '對 AI 的看法'], ['要怎麼泡茶', '要怎麼泡茶'], ['可以幫我規劃旅行嗎？', '可以幫我規劃旅行嗎'], ['Please map tea', 'Please map tea']]) {
+    assert.equal(typed(message), name); assert.equal(typed(message, { autoApply: false, firstBuild: true, chatReadSources: true, before: [] }), name, 'a first message too');
+  }
+  for (const yes of ['好', '要', '行', '好喔！', '對啊', '就這樣做', '好，就這樣', '開始吧', 'go ahead', 'Do it', 'please do it', 'Yes, please', 'OK, do it.']) assert.equal(typed(yes), 'Why is coffee sour', yes);
+  assert.equal(JSON.stringify(apart('好', { before: [] })), JSON.stringify({ actions: [actions[1]], suggested: 'AI name' }), 'nothing to name it by: only the offer');
+  assert.equal(typed('', { chain: { round: 2, researchSoFar: 0 }, before: [{ role: 'user', text: 'Map tea' }, { role: 'user', text: 'Round 2', auto: true }] }), 'Map tea', 'an automatic round'); assert.equal(typed('Map tea', { chatStartedResearch: true }), 'Map tea');
+  const held = { ...actions[1], kind: 'delete_topic', nodeId: 'x', branch: false };
+  for (const options of [{ autoApply: false, chatReadSources: true }, { changeRequested: false }, { map: { title: 'Untitled mind map', nodes: [{}] } }, { map: { title: 'Untitled mind map', nodes: [], canvasItems: [{}] } }, { given: [...actions, held] }, { given: [actions[0], { ...actions[1], question: 'A brief' }] }, { callsSoFar: 9999, given: [...actions, { kind: 'run_map_action', action: 'expand', nodeIds: ['new:r'], title: '', direction: '', mode: '', images: false }] }]) assert.equal(apart('Map tea', options), null, JSON.stringify(options));
+  assert.equal(planFor(actions, context, { imageMode: 'direct', imageAttached: true, changeRequested: true }).nameHeld, 'image_other_actions'); assert.equal(planFor([...actions, held], context, { autoApply: true, changeRequested: true }).nameHeld, undefined);
+});
+
 test('typed map name: the first sentence of the message, cut at a pause when long', () => {
   const { typedMapName } = load('core/map-chat-own-name.ts');
   assert.equal(typedMapName('  \n為什麼切洋蔥會流眼淚？怎麼切才不會'), '為什麼切洋蔥會流眼淚'); assert.equal(typedMapName('Use v1.5 of it. Now'), 'Use v1.5 of it');

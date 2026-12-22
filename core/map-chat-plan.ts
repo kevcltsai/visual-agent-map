@@ -469,6 +469,7 @@ const NAME_HELD: ReadonlySet<MapChatPlanReason> = new Set<MapChatPlanReason>([
   "auto_round_other_actions",
   "research_text_other_actions",
   "source_text_other_actions",
+  "image_other_actions",
   "auto_apply_confirm"
 ]);
 

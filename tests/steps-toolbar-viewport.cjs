@@ -1254,7 +1254,7 @@ test('Show all reads each card height from the drawn card, with no search of the
 });
 
 test('opening a branch pans just enough to show its cards, at the same zoom, and never pushes the opened card out', () => {
-  const { panToShow } = support.load('experiences/visual-map/viewport-inset.ts');
+  const { panToShow } = support.load('experiences/visual-map/viewport-pan.ts');
   const size = { width: 1056, height: 774 }, inset = { top: 0, right: 40, bottom: 80, left: 0 };
   const box = (x, y) => ({ x, y, w: 280, h: 80 });
   const view = { x: 0, y: 0, zoom: 1 };

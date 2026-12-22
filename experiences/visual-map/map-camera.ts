@@ -1,3 +1,4 @@
+import { panToShow } from "./viewport-pan";
 import { type MapSession } from "./session/map-session";
 import { type KeyboardNav } from "./keyboard-nav";
 import { type CanvasHold } from "./canvas-hold";
@@ -25,7 +26,6 @@ import {
   clearToolbar,
   rectsIntersect,
   focusViewport,
-  panToShow,
   fitViewport,
   anyBoxOffscreen
 } from "./viewport-inset";

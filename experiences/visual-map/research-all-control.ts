@@ -8,6 +8,7 @@ import { MapWrite } from "./map-write";
 import { PlanBlocks } from "./plan-blocks";
 import { addTally, researchWebText, type ResearchWebTally } from "./chat-research-run";
 import { runReport, stoppedAlone, type SkipReason } from "./research-report";
+import { noWebSource } from "../../core/card-trust";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import { RunAvailability } from "./run-availability";
 import { TopicIntegration } from "./topic-integration";
@@ -107,6 +108,24 @@ export class ResearchAllControl {
   private render(): void {
     this.host.render();
   }
+  /** The run of 全部研究 in work: the cards it takes on, and those it wrote. */
+  private inWork: { path: string; wanted: ReadonlySet<string>; written: ReadonlySet<string> } | null = null;
+  /**
+   * How far 全部研究 (or 快速研究 of the whole map) of the open map is, for the header; null when none runs. `done` counts only the
+   * cards this run wrote: never a card written before it, and never one that failed or was left alone.
+   */
+  progress(): { done: number; total: number } | null {
+    if (!this.researchAllRuns.isRunning(this.runAvailability.researchAllKey())) return null;
+    // A batch tells its cards one by one while it runs, and all of them to `written` when it ends.
+    const batches = this.runAvailability
+      .researchAllBatchKeys()
+      .flatMap(key => this.plugin.expansionBatches?.get(key) ?? [])
+      .filter(batch => batch.status === "running");
+    const succeeded = batches.reduce((sum, batch) => sum + batch.succeeded, 0);
+    const run = this.inWork?.path === this.session.path ? this.inWork : null;
+    const total = run ? run.wanted.size : batches.reduce((sum, batch) => sum + batch.total, 0);
+    return total ? { done: Math.min(total, (run?.written.size ?? 0) + succeeded), total } : null;
+  }
   /**
    * 全部研究 (map level): unresearched leaves of every tree through multi-research, then each parent bottom-up, each root last.
    * `again` (全部重新研究): every card of the trees, researched or not, each note rewritten whole.
@@ -136,6 +155,7 @@ export class ResearchAllControl {
         mark,
         t(again ? "ui.research_all_again" : onlyNew ? "ui.research_all_notes" : "ui.research_all")
       );
+      this.inWork = null;
       this.researchAllRuns.end(key, controller);
       if (!this.closed) this.render();
     }
@@ -190,7 +210,15 @@ export class ResearchAllControl {
     // Why a card was left alone, as far as it is known.
     const leftAlone = new Map<string, SkipReason>();
     for (const id of treeCards)
-      if (!wanted.has(id)) leftAlone.set(id, this.cardContext.isFinalQuestionId(id) ? "final" : "researched");
+      if (!wanted.has(id))
+        leftAlone.set(
+          id,
+          this.cardContext.isFinalQuestionId(id)
+            ? "final"
+            : noWebSource(this.session.notes.get(id))
+              ? "filled"
+              : "researched"
+        );
     // The cards this run wrote on the cards below them; they are marked when it ends.
     const writtenIds = new Set<string>();
     // By title at the time: the card may be deleted before the run ends.
@@ -198,6 +226,7 @@ export class ResearchAllControl {
     const noteFailedIds = (ids: readonly string[]): void => {
       for (const id of ids) failedTitles.set(id, this.cardContext.describeForReview(id)?.title ?? "");
     };
+    this.inWork = { path: mapPath, wanted, written: writtenIds };
     // How each card this run wrote or tried came out, for the 可信度 it reached. A card the user stopped is in the report already.
     const cameOut = new Map<string, ChatWorkTopic>();
     const pathsNow = new Map((this.session.map?.nodes ?? []).map(node => [node.id, node.path]));
@@ -558,6 +587,7 @@ export class ResearchAllControl {
         treeCards.length
           ? [
               t("ui.research_all_nothing_left_0", treeCards.length),
+              ...([...leftAlone.values()].includes("filled") ? [t("ui.research_filled_next")] : []),
               ...(offered ? [t("ui.research_all_redo_0", t("ui.research_all_again"))] : [])
             ].join(" ")
           : t("ui.research_all_no_tree")

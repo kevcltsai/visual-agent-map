@@ -923,6 +923,15 @@ integrationTest('aborting before dispatch acceptance leaves a cancelled synthesi
   assert.equal(f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.get(f.parent.path).state, 'cancelled'); assert.equal(f.plugin.activeTasks.size, 0); assert.equal(f.plugin.running.size, 0); assert.equal(failures.length, 1);
   assert.equal((await f.repo.readNote(f.parent.path)).status, 'completed');
 });
+integrationTest('a stopped integration that a chat asked for leaves no mark on the card: the chat tells it and offers it again', async () => {
+  const f = await backgroundSynthesisFixture((_call, signal) => new Promise((_resolve, reject) => { signal.addEventListener('abort', () => { const error = new Error('cancelled'); error.name = 'AbortError'; reject(error); }, { once: true }); }));
+  const controller = new AbortController(); const failures = [];
+  const started = f.view.synthesisDialog.startSynthesis(f.parent, { ...f.options(), signal: controller.signal }, '', (message, stopped) => failures.push(stopped), () => {}, { isOpen: () => false, chatTells: true });
+  await until(() => f.contexts.length === 1);
+  controller.abort(); await started;
+  assert.equal(f.view.plugin.topicRuns.synthesis.syntheses(f.view).topics.get(f.parent.path), undefined);
+  assert.deepEqual(failures, [true]); assert.equal(f.plugin.activeTasks.size, 0);
+});
 
 integrationTest('a provider failure before acceptance keeps a failed synthesis with its message on the node', async () => {
   const f = await backgroundSynthesisFixture(async () => { throw new Error('Codex is not signed in'); });
@@ -1130,7 +1139,7 @@ integrationTest('a failing topic is recorded and does not stop the others', asyn
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
   const state = h.plugin.expansionBatches.get(h.key);
   assert.equal(state.completed, 3); assert.equal(state.failures.length, 1); assert.match(state.failures[0], /model exploded/);
-  assert.ok(h.notices.some(text => text.startsWith('Research finished, updated cards: 2. Research did not work out, cards: 1.')), h.notices.join('|'));
+  assert.ok(h.notices.some(text => text.startsWith('Research finished, updated cards: 2. Failed: B.')), h.notices.join('|'));
 });
 integrationTest('multi research needs at least one topic', async () => {
   const h = await multiResearchHarness(['A']);
@@ -1247,7 +1256,7 @@ integrationTest('multi research: stopped after one card was written and one fail
   await until(() => state().succeeded === 1 && state().failures.length === 1);
   h.view.multiResearch.stopMultiResearch();
   await until(() => state().status !== 'running');
-  assert.match(h.notices.at(-1), /^Research stopped\. Updated cards: 1\. Cards not done: 1; their content has not changed\. .*Retry failed cards/, h.notices.at(-1));
+  assert.match(h.notices.at(-1), /^Research stopped\. Updated cards: 1\. Cards not done: 1; their content has not changed\. Failed: B\. To try again, press “Retry failed cards”/, h.notices.at(-1));
 });
 integrationTest('multi research: a topic that became busy before dispatch is skipped, not failed', async () => {
   const h = await multiResearchHarness([...'ABCDEFGHIJKLM']);
@@ -1269,7 +1278,7 @@ integrationTest('multi research summary counts only successful topics as succeed
   await until(() => h.runs.length === 2);
   h.finish.get('A')('boom'); h.finish.get('B')();
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
-  assert.equal(h.notices.at(-1), 'Research finished, updated cards: 1. Research did not work out, cards: 1. Press “Retry failed cards” at the top of the map.');
+  assert.equal(h.notices.at(-1), 'Research finished, updated cards: 1. Failed: A. To try again, press “Retry failed cards” at the top of the map.');
 });
 integrationTest('multi research: a look-up again the chat asked for fails: the notice points back to the chat, and the map keeps no second retry button', async () => {
   const h = await multiResearchHarness(['A']);
@@ -2825,7 +2834,7 @@ test('live sources on the card: searches then pages, three lines at most, gone o
   store.stage('a.md', 'x', 'reading', 2);
   for (const url of ['https://www.a.org/1', 'https://b.org/2', 'https://c.org/3']) store.source('a.md', 'x', { kind: 'page', url });
   list = el('ul'); view.hoverPreview.fillCardSources(list, store.get('a.md'));
-  assert.deepEqual(lines(list), [['vam-card-sources-count', 'Searched 1 · read 3 sites'], ['vam-card-source is-page', 'b.org'], ['vam-card-source is-page is-current', 'c.org']]);
+  assert.deepEqual(lines(list), [['vam-card-source is-page', 'b.org'], ['vam-card-source is-page is-current', 'c.org']]);
   assert.equal(view.researchPaint.cardShowsSources(store.get('a.md'), { title: 'T', summary: 'A stored summary' }), false, 'a stored summary stays');
   store.stage('a.md', 'x', 'writing', 3);
   assert.equal(view.researchPaint.cardShowsSources(store.get('a.md'), idea), true, 'still listed until the preview arrives');

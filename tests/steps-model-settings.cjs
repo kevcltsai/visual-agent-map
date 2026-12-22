@@ -81,14 +81,20 @@ test('the notice stays until it is clicked away, names the model used now and wh
   assert.match(shown[0][0], /^Web and picture searches/, 'only what changed is told');
 });
 
-test('an upgrade notice is taken off the header buttons to the bottom right; a second one joins it', () => {
-  const { upgradeNotice } = load('ui/background-run.ts', { obsidian: { ...obsidian, Notice: class { constructor() { this.containerEl = { ownerDocument: { body } }; made.push(this.containerEl); } } } });
-  const made = [], places = [];
-  const body = { querySelector: selector => places.find(place => selector === `.${place.cls}`) ?? null, createDiv: cls => { const place = { cls, held: [], appendChild(el) { this.held.push(el); } }; places.push(place); return place; } };
-  upgradeNotice('one'); upgradeNotice('two');
-  assert.equal(places.length, 1); assert.deepEqual(places[0].held, made);
-  const rule = require('node:fs').readFileSync(require('node:path').join(__dirname, '../styles.css'), 'utf8').match(/\.vam-upgrade-notices \{([^}]*)\}/)[1];
-  assert.match(rule, /position: fixed; right: 12px; bottom: 96px;/); assert.doesNotMatch(rule, /top:/);
+test('a notice that stays starts the whole column under the map header, and gives the place back when the last one is gone', () => {
+  let header = { height: 48, top: 78, bottom: 126.3, right: 1440 }; let left; const vars = {}, classes = new Set(); let held = [];
+  const ownerDocument = { querySelectorAll: () => [{ getBoundingClientRect: () => ({ height: 0 }) }, { getBoundingClientRect: () => header }] };
+  const column = { getBoundingClientRect: () => ({ top: 22, bottom: 89, left: 1144 }), style: { setProperty: (name, value) => { vars[name] = value; } }, addClass: cls => classes.add(cls), removeClass: cls => classes.delete(cls), hasClass: cls => classes.has(cls), querySelector: () => held[0] ?? null };
+  const Notice = class { constructor() { this.containerEl = { parentElement: column, ownerDocument, addClass: () => held.push(this) }; } };
+  class MutationObserver { constructor(run) { left = run; } observe() {} disconnect() {} }
+  const { upgradeNotice, backgroundResultNotice } = require('./support-replay.cjs').load('ui/background-run.ts', { obsidian: { ...obsidian, Notice } }, { MutationObserver });
+  upgradeNotice('one'); backgroundResultNotice('done', undefined, 15000);
+  assert.ok(classes.has('vam-notices-under-header')); assert.equal(vars['--vam-notice-top'], '127px');
+  held.pop(); left(); assert.equal(classes.size, 1, 'one is still there');
+  held.pop(); left(); assert.equal(classes.size, 0);
+  header = { height: 48, top: 500, bottom: 548, right: 1440 }; upgradeNotice('map in the lower pane'); assert.equal(classes.size, 0, 'nothing covered, nothing moved');
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../styles.css'), 'utf8');
+  assert.match(css, /\.notice-container\.vam-notices-under-header \{ top: var\(--vam-notice-top\); \}/);
 });
 test('the cost of a setting is set apart from its description', () => {
   const { costNote } = load('ui/settings-tab.ts', { obsidian });

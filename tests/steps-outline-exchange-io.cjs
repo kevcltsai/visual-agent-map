@@ -57,7 +57,7 @@ test('an import that throws is reported and returns false', async () => {
   notices.length = 0;
   const failing = { importOutline: async () => { throw new Error('map folder exists'); } };
   assert.equal(await io.importExchangeFile(failing, file('p.opml', opml('<outline text="R"/>'))), false);
-  assert.match(notices[0], /map folder exists/);
+  assert.equal(notices[0], 'This action did not finish. Please try again.', 'plain words, not the raw text');
 });
 
 const MAP_PATH = 'Agent Workspace/Topics/map-x/Map.md';
@@ -103,7 +103,7 @@ test('export reports other write failures instead of retrying, and shows the pat
   assert.match(notices[0], /Exported to Agent Workspace\/Topics\/map-x\/Plan A B\.opml/);
   const broken = { ...app.vault, getAbstractFileByPath: () => null, adapter: { exists: async () => false }, create: async () => { throw new Error('disk full'); } };
   assert.equal(await io.exportMapWithNotice(broken, request), null);
-  assert.match(notices[1], /Export failed: disk full/);
+  assert.equal(notices[1], 'The file was not exported. Check that the vault can be written to and the disk has free space, then try again.');
 });
 
 test('file stem: reserved characters go, empty becomes "map", length is capped', () => {

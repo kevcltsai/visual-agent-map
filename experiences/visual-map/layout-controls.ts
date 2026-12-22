@@ -352,10 +352,10 @@ export class LayoutControls {
     this.mapQueue.enqueue(async () => {
       if (!this.map?.goal) return;
       await this.mapWrite.mapChange(map => {
-        clearGoal(map.nodes, map.goal);
+        const placed = clearGoal(map.nodes, map.goal);
         delete map.goal;
         // Only folds change; a tree shown on a tab keeps its own, so the stored map is laid out as the original.
-        this.host.plain().asOriginal(() => this.mapLayout.arrangeAll(map));
+        if (!placed) this.host.plain().asOriginal(() => this.mapLayout.arrangeAll(map));
       });
     });
   }

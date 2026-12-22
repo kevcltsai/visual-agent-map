@@ -91,3 +91,18 @@ test('goal: saved with the map, read back, and dropped when unreadable', () => {
   delete source.goal;
   assert.equal('goal' in core.parseMap(core.serializeMap(source)), false);
 });
+test('goal: clearing puts every card back where it stood before the first goal; not when a card was added meanwhile', () => {
+  const { applyGoal, clearGoal } = goalLib();
+  const placed = () => nodes().map((n, i) => ({ ...n, x: i * 10, y: i * 7 }));
+  const move = list => list.forEach(n => { n.x += 100; n.y -= 50; });
+  const at = list => list.map(n => [n.id, n.x, n.y]);
+  const list = placed();
+  let goal = applyGoal(list, undefined, { text: 'x', focus: 'a' }); move(list);
+  goal = applyGoal(list, goal, { text: 'y', focus: 'c' }); move(list);
+  assert.equal(clearGoal(list, goal), true);
+  assert.deepEqual(P(at(list)), at(placed()));
+  const grown = placed();
+  const second = applyGoal(grown, undefined, { text: 'x', focus: 'a' }); move(grown);
+  grown.push({ id: 'new', parentId: 'a', collapsed: false, x: 1, y: 1 });
+  assert.equal(clearGoal(grown, second), false, 'the caller lays the map out');
+});

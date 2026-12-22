@@ -17,6 +17,8 @@ export interface MapGoal {
   folded?: string[];
   /** Cards the reader folded or unfolded by hand while a goal was set. */
   touched?: string[];
+  /** Where every card stood ([x, y]) before the first goal closed the gaps; clearing the goal puts the cards back there. */
+  places?: Record<string, [number, number]>;
 }
 
 export type GoalLine = "primary" | "secondary";
@@ -24,6 +26,8 @@ interface GoalNode {
   id: string;
   parentId: string | null;
   collapsed?: boolean;
+  x?: number;
+  y?: number;
 }
 
 const MAX_GOAL_TEXT = 200;
@@ -32,6 +36,15 @@ function ids(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const list = [...new Set(value.filter((id): id is string => typeof id === "string" && id !== ""))];
   return list.length ? list : undefined;
+}
+
+function placesOf(value: unknown): MapGoal["places"] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const rows = Object.entries(value).filter(
+    (row): row is [string, [number, number]] =>
+      Array.isArray(row[1]) && row[1].length === 2 && row[1].every(at => Number.isFinite(at))
+  );
+  return rows.length ? Object.fromEntries(rows) : undefined;
 }
 
 /** Reads a goal as saved; anything unreadable is dropped (no goal). */
@@ -46,6 +59,8 @@ export function sanitizeGoal(raw: unknown): MapGoal | undefined {
   if (folded) goal.folded = folded;
   const touched = ids(item.touched);
   if (touched) goal.touched = touched;
+  const places = placesOf(item.places);
+  if (places) goal.places = places;
   return goal;
 }
 
@@ -117,6 +132,10 @@ export function applyGoal(
   const live = new Set(firstLayerBranches(nodes));
   if (!live.has(clean.focus)) return undefined;
   if (clean.second && !live.has(clean.second)) delete clean.second;
+  const places =
+    previous?.places ??
+    placesOf(Object.fromEntries(nodes.map(node => [node.id, [Math.round(node.x ?? NaN), Math.round(node.y ?? NaN)]])));
+  if (places) clean.places = places;
   unfoldGivenBack(nodes, previous);
   const touched = (previous?.touched ?? []).filter(id => nodes.some(node => node.id === id));
   const touchedSet = new Set(touched);
@@ -133,9 +152,17 @@ export function applyGoal(
   return clean;
 }
 
-/** Clears the goal and gives back the cards it folded (except the ones the reader toggled). Mutates `nodes`. */
-export function clearGoal(nodes: GoalNode[], goal: MapGoal | undefined): void {
+/**
+ * Clears the goal: gives back the cards it folded (except the ones the reader toggled) and puts the cards back where they
+ * stood before it. False when a card was added or removed meanwhile, or no places are known: the caller lays the map out.
+ * Mutates `nodes`.
+ */
+export function clearGoal(nodes: GoalNode[], goal: MapGoal | undefined): boolean {
   unfoldGivenBack(nodes, goal);
+  const places = goal?.places;
+  if (!places || Object.keys(places).length !== nodes.length || !nodes.every(node => places[node.id])) return false;
+  for (const node of nodes) [node.x, node.y] = places[node.id];
+  return true;
 }
 
 /** Records that the reader folded or unfolded these cards by hand, so the goal never overrides it. Returns the goal to save. */

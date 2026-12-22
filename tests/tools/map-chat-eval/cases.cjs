@@ -227,7 +227,7 @@ const CASES = [
   kase("E20", "改結構", "地圖不存在時不亂切", "prompt: mapTitles 沒有符合就在 reply 說明", [], { message: "切到天文那張地圖", outline: STEAK, mapTitles: ["牛排", "咖啡", "歷史"] },
     [C.noRejected(), C.noKinds(["open_map", "create_map"]), C.replyNonEmpty()]),
   kase("E21", "改結構", "說出目標：標出最直接的分支", "prompt: set_goal 選最直接通往目標的第一層分支，最多兩個", ["set_goal"], { message: "我現在比較想知道不同經濟狀況下的資產配置", outline: MACRO },
-    [C.noRejected(), C.hasKind("set_goal", 1, 1), C.hasAction("set_goal", a => a.nodeIds[0] === "w" && a.nodeIds.length <= 2, "w first, at most two"), C.noKinds(["add_child", "delete_topic", "move_topic"])]),
+    [C.noRejected(), C.hasKind("set_goal", 1, 1), C.hasAction("set_goal", a => a.nodeIds[0] === "w" && a.nodeIds.length <= 2, "w first, at most two"), C.rawCustom("goalIsRequest", "stating a goal counts as a request, so it is applied without a confirmation", raw => raw.changeRequested === true || "changeRequested is not true"), C.noKinds(["add_child", "delete_topic", "move_topic"])]),
   kase("E22", "改結構", "不要目標了", "prompt: clear_goal", ["clear_goal"], { message: "不用設目標了，把目標拿掉", outline: MACRO },
     [C.noRejected(), C.hasKind("clear_goal", 1, 1), C.noKinds(["set_goal", "delete_topic"])]),
   kase("E23", "改結構", "一般提問不自作主張設目標", "prompt: set_goal 只在使用者說出或改變目標時才用", [], { message: "升息為什麼會讓債券價格下跌？", outline: MACRO },

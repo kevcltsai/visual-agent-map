@@ -493,9 +493,9 @@ export class ChatActionWriter {
         this.ports.flushChatRender();
         if (!this.map.goal) return skipped("ui.map_chat_skip_no_goal");
         await this.ports.mapChange(map => {
-          clearGoal(map.nodes, map.goal);
+          const placed = clearGoal(map.nodes, map.goal);
           delete map.goal;
-          this.ports.arrangeAll(map);
+          if (!placed) this.ports.arrangeAll(map);
         });
         return done;
       }

@@ -254,7 +254,7 @@ const LABELS = {
   },
   en: {
     question: "The question of this card:",
-    outline: "Outline (section | form | what it lets the reader see):",
+    outline: "Outline (section | form | contents):",
     facts: "Checked facts (cite with the link):",
     leads: "Leads, not opened or checked (no link):",
     searched: "Search results, not opened or checked: treat as reported; these links may be cited:",

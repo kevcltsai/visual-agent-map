@@ -136,7 +136,6 @@ export class ChatBatchView {
     box.createDiv({
       text: t(answer.unproved === "quick" ? "ui.map_chat_unproved_quick" : "ui.map_chat_unproved_offline")
     });
-    if (answer.unproved !== "quick") return;
     if (answer.looking) {
       box.createDiv({ cls: "vam-map-chat-answer-note", text: t("ui.map_chat_open_looking") });
       return;

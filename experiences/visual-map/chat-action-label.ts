@@ -148,7 +148,7 @@ export function chatActionLabel(
     case "run_map_action":
       switch (action.action) {
         case "research_standard":
-          return t("ui.map_chat_do_research") + chatModelSuffix(map);
+          return t(action.quick ? "ui.map_chat_do_quick_research" : "ui.map_chat_do_research") + chatModelSuffix(map);
         case "expand":
           return t("ui.map_chat_do_expand_0", targets(action.nodeIds).length) + chatModelSuffix(map);
         case "synthesize":

@@ -167,10 +167,15 @@ export class ChatResearchRun {
   }
   /** "Skip" on the sentences without a source under a finding: they leave the chat for good. */
   skipOpen(message: MapChatMessage, id: string): void {
+    this.dropOpen(message, id);
+  }
+  /** `gone`: the card was deleted, so its sources cannot be checked any more either. */
+  private dropOpen(message: MapChatMessage, id: string, gone = false): void {
     const batch = message.batch;
     const answer = batch?.answers?.find(item => item.id === id);
-    if (!batch || !answer?.open?.length || answer.looking) return;
-    const { open: _open, again: _again, outcome: _outcome, ...rest } = answer;
+    if (!batch || !answer || !(answer.open?.length || (gone && answer.unproved)) || answer.looking) return;
+    const { open: _open, again: _again, outcome: _outcome, unproved, ...kept } = answer;
+    const rest = { ...kept, ...(unproved && !gone ? { unproved } : {}) };
     setChatBatchAnswer(batch, rest);
     const writer = this.chatLog.session?.writer;
     if (writer && this.plugin.settings.mapChatRecords === true && batch.turn > 0)
@@ -191,9 +196,14 @@ export class ChatResearchRun {
     const chat = this.host.chat();
     const answer = batch?.answers?.find(item => item.id === id);
     const node = this.map?.nodes.find(item => item.id === id);
-    if (!batch || !chat || !answer || !(answer.open?.length || answer.unproved === "quick") || batch.running) return;
+    if (!batch || !chat || !answer || !(answer.open?.length || answer.unproved) || batch.running) return;
     if (this.researchRunning()) return;
-    if (!node) return this.skipOpen(message, id);
+    if (!node) return this.dropOpen(message, id, true);
+    // Without the web it would only be answered again from memory, over what a search may have found.
+    if (this.plugin.settings.webResearch === false) {
+      new Notice(t("ui.research_needs_web"));
+      return;
+    }
     const open = answer.open ?? [];
     const ask = open.length
       ? t("ui.map_chat_open_message_0_1", answer.title, open.map(sentence => `- ${sentence}`).join("\n"))
@@ -321,6 +331,8 @@ export class ChatResearchRun {
     };
     if (current()) record("research_batch", { topics: listed, request: { ...batch.request } });
     let finished = false;
+    // As the run starts: switching it while the cards are researched does not change what was looked up.
+    const offline = this.plugin.settings.webResearch === false;
     return {
       onTopic: topic => {
         if (!current()) return;
@@ -338,7 +350,7 @@ export class ChatResearchRun {
           for (const topic of result.topics) markChatBatchTopic(batch, topic.id, topic.status);
           batch.ended = true;
           record("research_batch_end");
-          void this.tellAnswers(batch, result.topics, answer => {
+          void this.tellAnswers(batch, result.topics, offline, answer => {
             if (!current()) return;
             setChatBatchAnswer(batch, answer);
             record("research_batch_answer", answerRecord(answer));
@@ -371,13 +383,13 @@ export class ChatResearchRun {
   private async tellAnswers(
     batch: ChatBatch,
     topics: readonly ChatWorkTopic[],
+    offline: boolean,
     tell: (answer: ChatBatchAnswer) => void
   ): Promise<boolean> {
     const map = this.map;
     if (!map) return false;
     const cards = new Map(map.nodes.map(node => [node.id, node]));
     const proofs = new Map(topics.map(topic => [topic.id, topic.proof]));
-    const offline = this.plugin.settings.webResearch === false;
     // In batch order: a rerun of the cards left over keeps its place among those done before.
     const written = batch.topics.filter(topic => batch.succeeded.includes(topic.id) && cards.has(topic.id));
     const speaking = new Set(
@@ -420,17 +432,23 @@ export class ChatResearchRun {
         : looked && !unsourced.length
           ? lookOutcome(looked.text, text, before.length ? stillSaid(before, detail) : !!looked.unproved)
           : undefined;
+      // A check that came to nothing leaves the answer as unchecked as it was.
+      const unproved = offline
+        ? "offline"
+        : looked
+          ? unchecked && !unsourced.length
+            ? looked.unproved
+            : undefined
+          : batch.request.researchDepth === "fast"
+            ? "quick"
+            : undefined;
       tell({
         id,
         title: note.title || title,
         text,
         ...(unsourced.length ? { open: unsourced, ...(again ? { again: true as const } : {}) } : {}),
         ...(outcome ? { outcome } : {}),
-        ...(offline
-          ? { unproved: "offline" as const }
-          : batch.request.researchDepth === "fast" && (!looked || (unchecked && !unsourced.length))
-            ? { unproved: "quick" as const }
-            : {})
+        ...(unproved ? { unproved } : {})
       });
       told = true;
     }

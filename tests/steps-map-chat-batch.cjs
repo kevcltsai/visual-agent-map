@@ -441,6 +441,7 @@ async function answered(options = {}) {
       return { title: `Topic ${id.slice(1)}`, summary: `Finding of ${id}.`, preview: '', status: 'completed', detail: '', ...notes[id] };
     }
   };
+  if (options.web === false) instance.plugin.settings.webResearch = false;
   const message = { batch: batchOf(options.size ?? 1, 0) };
   await instance.chatResearch.rerunChatBatch(message);
   return { ...built, message, start: starts[0] };
@@ -616,14 +617,24 @@ test('answer: a quick research says its sources were not checked, and one press 
   assert.deepEqual(plain(message.batch.answers[0]), { id: 'n1', title: 'Topic 1', text: 'About 700 by taxi.', outcome: { kind: 'backed' } });
 });
 test('answer: with web research off the chat says nothing was looked up, and where to turn it on', async () => {
-  const { instance, message, start } = await answered();
-  instance.plugin.settings.webResearch = false;
+  const { instance, message, start, starts } = await answered({ web: false });
+  // Turned on while the cards were researched: nothing was looked up all the same.
+  instance.plugin.settings.webResearch = true;
   await settle(start, [done(1)]);
+  instance.plugin.settings.webResearch = false;
   assert.equal(message.batch.answers[0].unproved, 'offline');
   const shown = makePanel();
   shown.panel.refreshBatch(shown.panel.attachBatch({ ...batchOf(1, 1), answers: message.batch.answers }));
   const text = dom.texts(shown.panel.logEl).join('|');
-  assert.ok(text.includes(t('ui.map_chat_unproved_offline')) && !text.includes(t('ui.map_chat_unproved_check')), text);
+  assert.ok(text.includes(t('ui.map_chat_unproved_offline')) && text.includes(t('ui.map_chat_unproved_check')), text);
+  // Still off: a check would only answer from memory again.
+  instance.chat.refreshBatch = () => {};
+  await instance.chatResearch.lookUpAgain(message, 'n1');
+  assert.deepEqual([starts.length, message.batch.answers[0].unproved, message.batch.answers[0].looking], [1, 'offline', undefined]);
+  // The card is gone: nothing is left to check, and the button goes away.
+  instance.map.nodes = instance.map.nodes.filter(node => node.id !== 'n1');
+  await instance.chatResearch.lookUpAgain(message, 'n1');
+  assert.equal('unproved' in message.batch.answers[0], false);
 });
 test('answer: the folded record tells the look-up again after the first run, as its own', async () => {
   const { instance, message, start, starts } = await answered({ notes: { n1: { summary: 'About 700 by taxi.' } } });

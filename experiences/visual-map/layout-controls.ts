@@ -17,6 +17,7 @@ import { layoutOf, type LayoutKind, type LayoutSpacing, cardsOverlapAny } from "
 import { actionNotice } from "./note-style-picker";
 import { clearGoal, firstLayerBranches, noteUserToggle } from "../../core/map-goal";
 import { mountTrustLegend } from "./card-trust";
+import { renderGoalBar } from "./goal-bar";
 import type VisualAgentMapPlugin from "../../main";
 
 const BRANCH_DIRECTIONS: BranchDirection[] = ["right", "left", "down", "up"];
@@ -186,6 +187,8 @@ export class LayoutControls {
       this.openLayoutMenu(event);
     });
     if (this.map?.nodes.length && zoom.parentElement) mountTrustLegend(zoom.parentElement, openTrust);
+    if (this.map && zoom.parentElement)
+      renderGoalBar(zoom.parentElement, this.plugin.app, this.map, () => this.clearGoalNow());
   }
   /** The zoom cluster's Layout menu: collapse or expand levels, then re-arrange the whole map. */
   private openLayoutMenu(event?: MouseEvent): void {

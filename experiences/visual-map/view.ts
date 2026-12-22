@@ -1,4 +1,3 @@
-import { renderGoalBar } from "./goal-bar";
 import { MapQueue } from "./map-queue";
 import { TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
@@ -3043,7 +3042,6 @@ export class VisualAgentMapView extends ItemView {
     canvas.insertBefore(overlay, this.mapCanvas.viewportEl);
     if (tools.childElementCount) overlay.appendChild(tools);
     else tools.remove();
-    renderGoalBar(overlay, this.app, this.map, () => this.layoutControls.clearGoalNow());
     this.mountMapChat(workspace, overlay);
     const bookBarHasFocus = this.bookBar.applyBookBarFocus();
     // The gesture hint goes away once the user has panned or zoomed; select mode keeps its gesture hint inside the selection bar, never over the canvas.

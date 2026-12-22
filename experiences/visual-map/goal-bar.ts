@@ -39,6 +39,8 @@ export function renderGoalBar(overlay: HTMLElement, app: App, map: MapDocument, 
   if (!goal) return;
   const marked = !!liveGoalBranches(map.nodes, goal).focus;
   const bar = overlay.createDiv({ cls: "vam-map-goal" });
+  // The selection toolbar owns the corner while it is open; the bar sits under it.
+  if (overlay.parentElement?.querySelector(".vam-map-tools")) bar.addClass("is-below-tools");
   bar.createSpan({ cls: "vam-map-goal-text", text: goal.text, attr: { title: goal.text } });
   const info = bar.createEl("button", { cls: "vam-map-goal-button", attr: { "aria-label": t("ui.goal_info_title") } });
   setIcon(info, "info");

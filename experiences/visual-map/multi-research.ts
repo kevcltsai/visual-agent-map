@@ -49,6 +49,8 @@ export interface MultiResearchHost {
   researchRun(): ResearchRun;
   treeAlignment(): TreeAlignment;
   noteRecord(): NoteWriteRecord;
+  /** Research ended: the chat's earlier answers about these cards follow. */
+  cardsResearched(topics: readonly ChatWorkTopic[], quick: boolean, offline: boolean): void;
   render(): void;
   closed(): boolean;
 }
@@ -151,10 +153,14 @@ export class MultiResearch {
     }
   ): Promise<void> {
     let told = false;
+    // As the batch starts: switching web research while it runs does not change what was looked up.
+    const offline = this.plugin.settings.webResearch === false;
+    const quick = (request.settled?.researchDepth ?? request.researchDepth) === "fast";
     const tell = (outcome: ChatResearchOutcome): void => {
       if (told) return;
       told = true;
       try {
+        if (outcome.kind === "settled") this.host.cardsResearched(outcome.topics, quick, offline);
         onOutcome?.(outcome);
       } catch (error) {
         errorNotice(error);

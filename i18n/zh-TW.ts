@@ -3088,6 +3088,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_name_offer_take": "改用這個圖名",
   "ui.map_chat_answer_found": "答案",
   "ui.map_chat_answer_more_0": "另外 {0} 張的答案在卡片上。",
+  "ui.map_chat_answer_now_0": "這張卡片後來又研究過，現在是：{0}",
   "ui.map_chat_look_failed": "剛才沒查成，答案沒有變。",
   "ui.map_chat_look_failed_notice": "剛才沒查成，答案沒有變。要重試，按 AI 對話裡答案下面的按鈕。",
   "ui.map_chat_look_same": "再查過了，答案不變。",

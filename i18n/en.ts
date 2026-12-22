@@ -3299,6 +3299,7 @@ export const en = {
   "ui.map_chat_name_offer_take": "Use this name",
   "ui.map_chat_answer_found": "Answer",
   "ui.map_chat_answer_more_0": "{0} more findings are on their cards.",
+  "ui.map_chat_answer_now_0": "This card was researched again. It now says: {0}",
   "ui.map_chat_look_failed": "That look-up did not work out. The answer has not changed.",
   "ui.map_chat_look_failed_notice":
     "That look-up did not work out. The answer has not changed. To retry, press the button under the answer in the AI chat.",

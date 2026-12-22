@@ -59,6 +59,7 @@ export class ChatBatchView {
       t("ui.map_chat_look_unchecked"),
       t("ui.map_chat_open_more_0", 0),
       t("ui.map_chat_unproved_quick"),
+      t("ui.map_chat_answer_now_0", ""),
       t("ui.map_chat_unproved_offline"),
       t("ui.map_chat_unproved_check"),
       t("ui.map_chat_open_again_title"),
@@ -120,6 +121,8 @@ export class ChatBatchView {
       const line = box.createDiv("vam-map-chat-answer");
       if (answers.length > 1) line.createEl("strong", { text: answer.title });
       line.createDiv({ cls: "vam-map-chat-answer-text", text: answer.text });
+      if (answer.now)
+        line.createDiv({ cls: "vam-map-chat-answer-text", text: t("ui.map_chat_answer_now_0", answer.now) });
       if (answer.open?.length) this.buildOpen(line, message, answer, answer.open);
       else if (answer.unproved) this.buildUnproved(line, message, answer);
       else if (answer.outcome) line.createDiv({ cls: "vam-map-chat-answer-note", text: lookedWords(answer.outcome) });

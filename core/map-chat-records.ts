@@ -158,6 +158,7 @@ export interface RecordEventLine extends RecordLineBase {
   open?: string[];
   again?: true;
   unproved?: "quick" | "offline";
+  now?: string;
   /** `editor_opening`: which plan the opening belongs to and the words shown. */
   key?: string;
   text?: string;
@@ -598,7 +599,8 @@ export function restoreConversation(id: string, lines: RecordLine[]): RestoredCo
             ...topic,
             text: line.text.slice(0, CHAT_ANSWER_CHARS),
             ...restoredOpen(line.open, line.again),
-            ...(line.unproved === "quick" || line.unproved === "offline" ? { unproved: line.unproved } : {})
+            ...(line.unproved === "quick" || line.unproved === "offline" ? { unproved: line.unproved } : {}),
+            ...(typeof line.now === "string" && line.now.trim() ? { now: line.now.slice(0, CHAT_ANSWER_CHARS) } : {})
           });
       } else if (line.kind === "research_batch_end") {
         if (line.status === "not_started") batches.delete(line.turn);

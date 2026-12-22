@@ -45,6 +45,8 @@ export interface ChatBatchAnswer {
   again?: true;
   /** Nobody checked the sources of this answer: a quick research never does, and with web research off nothing was looked up. */
   unproved?: "quick" | "offline";
+  /** The card was researched again somewhere else and now says this; `open` and `unproved` are then about these words. */
+  now?: string;
   /** They are being looked up again now (in memory only: a reload brings the choice back). */
   looking?: true;
   /** What the last look-up again came to (in memory only). Never "found": the sentence may have been taken out instead. */

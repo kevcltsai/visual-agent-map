@@ -12,7 +12,7 @@ import {
   chatNoteTexts
 } from "./map-chat-types";
 import { ChatTaskDetail } from "./chat-task-detail";
-import { allUndone, standingAnswers } from "./chat-undone";
+import { allUndone } from "./chat-undone";
 
 import type { ChatPlanCard } from "./chat-plan-card";
 import type { ChatReplyBasis } from "./chat-reply-basis";
@@ -65,7 +65,7 @@ export class ChatTaskLine {
       splitChatLines(lines, chatNoteTexts()).results.filter(line => !this.host.needsLook(line));
     const folded = foldedOf(linesOf(task.assistants));
     // The record behind the line keeps everything that was done; the line itself counts only what is not undone.
-    const standing = standingAnswers(task.assistants);
+    const standing = task.assistants.filter(answer => !answer.written?.gone);
     const shown = linesOf(standing);
     const applied = task.assistants.flatMap(answer =>
       answer.plan && answer.plan.state === "applied" && !answer.plan.stale ? [answer.plan] : []

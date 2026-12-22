@@ -48,7 +48,7 @@ import {
   chatNoteTexts
 } from "./map-chat-types";
 import { ChatReplyBasis } from "./chat-reply-basis";
-import { allUndone, followUndo, offersName, writtenBy } from "./chat-undone";
+import { allUndone, followUndos, markWritten, offersName, type ReplyWrites } from "./chat-undone";
 import { ChatImages, NextStep } from "./chat-images";
 import { ChatPlanCard } from "./chat-plan-card";
 import { ChatImpact } from "./chat-impact";
@@ -1267,7 +1267,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.paintScope.cancel("stream");
   }
   /** The turn ended with an answer and the outcome of each action. */
-  finish(reply: string, lines: MapChatLine[], step?: object): MapChatLine[] {
+  finish(reply: string, lines: MapChatLine[], from: ReplyWrites = {}): MapChatLine[] {
     const last = this.messages.at(-1);
     // Expansions that failed while the reply was still being applied are settled into its lines here, so the finish does not
     // paint them back as started. The merged lines are returned for the record.
@@ -1277,7 +1277,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       last.lateFailures = undefined;
       last.text = reply;
       last.lines = shown;
-      last.written = writtenBy(shown, step);
+      markWritten(last, shown, from, () => this.renderLog());
       last.streaming = false;
       // Only a reply that wrote something can have built the outline; one waiting on its plan card is offered when the plan is applied.
       // A chained turn may build more in its next rounds: the offer is decided when the chain ends.
@@ -1363,7 +1363,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     plan: MapChatPlanCard,
     state: "applied" | "cancelled",
     lines?: MapChatLine[],
-    step?: object
+    from: ReplyWrites = {}
   ): MapChatLine[] | undefined {
     const message = this.messages.find(item => item.plan === plan);
     if (!message) return lines;
@@ -1378,7 +1378,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       message.lateFailures = undefined;
     } else message.lateFailures = undefined;
     if (lines) lines = message.lines = onceImageLines(lines);
-    if (lines) message.written = writtenBy(lines, step);
+    if (lines) markWritten(message, lines, from, () => this.renderLog());
     if (state === "applied" && lines?.some(line => line.status === "done")) {
       this.offerBook(message);
       this.offerUpgrades(message);
@@ -2293,8 +2293,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
 
   /** The undo step of a reply moved (undone, redone, buried): its button follows, and what it says of cards it kept. */
   refreshReplyUndo(): void {
-    const moved = this.messages.filter(message => followUndo(message, step => this.host.replyUndoState?.(step)));
-    if (moved.length) this.renderLog();
+    const stateOf = (step: object) => this.host.replyUndoState?.(step);
+    if (followUndos(this.messages, stateOf, message => this.taskOf(message).assistants)) this.renderLog();
     for (const message of this.built ? this.messages : [])
       if (message.replyUndo) this.replyParts.refreshUndoButton(this.rows.get(message)?.row, message.replyUndo.token);
   }

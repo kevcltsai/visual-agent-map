@@ -4548,8 +4548,36 @@ integrationTest('undo: with two rounds of one task, the line counts what still s
   at.set(second, 'other'); at.set(first, 'undone'); chat.refreshReplyUndo(); assert.equal(book(), 0); assert.match(line(), /Undone/); assert.doesNotMatch(line(), /\d/);
   assert.doesNotMatch(visibleText(chat.logEl), /rounds/); at.set(first, 'top'); chat.refreshReplyUndo(); assert.match(line(), /Done.*2/); at.set(first, 'other'); at.set(second, 'top'); chat.refreshReplyUndo(); assert.match(line(), /Done.*4/);
   // A last round that only started an expansion has no step of its own: it goes with the round before it. A finished research does not make it "Done" again.
-  const last = chat.messages.at(-1); delete last.written; last.stopped = true; last.batch = { topics: [{ id: 'a', title: 'A' }], succeeded: ['a'], failed: [], ended: true }; chat.renderLog(); assert.doesNotMatch(line(), /Undone/);
+  const last = chat.messages.at(-1); last.written = {}; last.stopped = true; last.batch = { topics: [{ id: 'a', title: 'A' }], succeeded: ['a'], failed: [], ended: true }; chat.renderLog(); assert.doesNotMatch(line(), /Undone/);
   at.set(first, 'undone'); chat.refreshReplyUndo(); assert.match(line(), /Undone/); assert.doesNotMatch(line(), /\d/); assert.equal(findAll(chat.logEl, i => hasClass(i, 'is-undone')).length, 1);
+  at.set(first, 'top'); chat.refreshReplyUndo(); assert.doesNotMatch(line(), /Undone/, 'redo brings both back');
+  // A round made after the undo (the task was resumed) is on the map.
+  at.set(first, 'undone'); chat.refreshReplyUndo(); chat.messages.push({ role: 'user', text: 'go on', lines: [], auto: true }, { role: 'assistant', text: 'Three', lines: [{ status: 'done', text: 'Expanding A' }], written: {} }); chat.renderLog(); chat.refreshReplyUndo();
+  assert.match(visibleText(findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-toggle')).at(-1)), /Done.*1/);
+});
+
+integrationTest('undo: work the reply started that comes out only after the undo is on the map, so the reply is not Undone; work that failed or came before changes nothing', async () => {
+  const cases = [['expand', { status: 'succeeded', titles: ['X'] }, true], ['expand', { status: 'failed', reason: 'no' }, false], ['expand', { status: 'succeeded', titles: [], layerComplete: true }, false], ['research', { kind: 'settled', succeeded: 1, failed: 0, stopped: 0, topics: [] }, true], ['research', { kind: 'not_started' }, false]];
+  for (const early of [false, true]) for (const [kind, out, stands] of cases) {
+    const h = await harness({}); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; const step = {}; let at = 'top'; chat.host.replyUndoState = () => at; const gate = deferred();
+    chat.messages.push({ role: 'user', text: 'Q', lines: [] }, { role: 'assistant', text: '', lines: [], streaming: true });
+    chat.finish('Here.', [{ status: 'done', text: 'Added A' }], { step, work: { expand: [], research: [], [kind]: [kind === 'expand' ? { done: gate.promise } : gate.promise] } });
+    const line = () => visibleText(findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-toggle')).at(-1)); const label = `${kind} ${JSON.stringify(out)} ${early}`;
+    if (early) { gate.resolve(out); await tick(); }
+    at = 'undone'; chat.refreshReplyUndo(); assert.match(line(), /Undone/, label);
+    if (!early) { gate.resolve(out); await tick(); } assert.equal(/Undone/.test(line()), early || !stands, label);
+  }
+});
+
+integrationTest('undo: a restored conversation reads the order of events: a round that was there goes with the undone one, a later round or a later finding stands', async () => {
+  const { restoreConversation } = load('core/map-chat-records.ts'); const lines = [{ status: 'done', text: 'x' }];
+  const turn = (n, auto) => [{ v: 1, type: 'turn_start', turn: n, at: 'a', message: 'm', ...(auto ? { auto: true, round: n } : {}) }, { v: 1, type: 'turn_end', turn: n, at: 'a', status: 'done', raw: null, reply: 'r', modelLabel: '', lines }];
+  const event = (n, kind, rest = {}) => ({ v: 1, type: 'event', at: 'a', turn: n, kind, ...rest }); const undone = (...all) => JSON.stringify(restoreConversation('x', all.flat()).turns.map(item => item.undone));
+  assert.equal(undone(turn(1), turn(2, true), event(1, 'undo')), '[true,true]'); assert.equal(undone(turn(1), turn(2, true), event(1, 'undo'), event(1, 'redo')), '[false,false]');
+  assert.equal(undone(turn(1), event(1, 'undo'), turn(2, true)), '[true,false]'); assert.equal(undone(turn(1), turn(2), event(1, 'undo')), '[true,false]', 'the next question is another task');
+  assert.equal(undone(turn(1), turn(2, true), event(2, 'undo'), event(1, 'undo'), event(1, 'redo')), '[false,true]');
+  const batch = [event(1, 'research_batch', { topics: [{ id: 'a', title: 'A' }], request: {} })]; const found = event(1, 'research_batch_topic', { id: 'a', status: 'succeeded' });
+  assert.equal(undone(turn(1), batch, found, event(1, 'undo')), '[true]'); assert.equal(undone(turn(1), batch, event(1, 'undo'), found), '[false]');
 });
 
 integrationTest('growing map: kept cards that were undone tell to sign in first only until the question goes out again', async () => {

@@ -62,6 +62,29 @@ test('start nl (owner 2026-12-22): the first screen asks for the kind of book on
   modal.close();
 });
 
+test('start nl: the language and the reading time, fixed once the book starts, show beside Start; a press opens the field, and a change shows at once', () => {
+  const got = [];
+  const modal = card({ folded: true, extra: { language: 'zh-TW' }, onStart: (p, s, l, minutes, kind, language) => got.push([minutes, language]) });
+  const values = () => byCls(modal, 'vam-book-start-value');
+  assert.deepEqual(values().map(b => b.text), ['書的語言：繁體中文', '想讀：1 小時']);
+  assert.ok(values().every(shown), 'on the first screen');
+  const select = dom.find(modal.modalEl, i => i.tag === 'select');
+  values()[0].click();
+  assert.equal(moreOf(modal).open, true);
+  assert.equal(dom.focusedNow(), select);
+  select.value = 'en'; select.fire('change');
+  assert.equal(values()[0].text, '書的語言：English');
+  moreOf(modal).open = false;
+  values()[1].click();
+  assert.equal(moreOf(modal).open, true);
+  assert.equal(dom.focusedNow(), reading(modal).find(r => r.checked));
+  const half = reading(modal).find(r => r.attrs.value === '30');
+  half.checked = true; half.fire('change');
+  assert.equal(values()[1].text, '想讀：30 分鐘');
+  startBtn(modal).click();
+  assert.deepEqual(got, [[30, 'en']]);
+});
+
 test('start nl: "More settings" opens by itself when the book already holds a value of the owner\'s, so nothing is applied unseen', () => {
   for (const [name, input] of [['a setting', { settings: { tone: '輕鬆' } }], ['open sources', { sourceCheck: 'open' }], ['a token limit', { tokenLimit: 80_000_000 }], ['another reading time', { extra: { readingMinutes: 180 } }]]) {
     const modal = card({ ...input, folded: true });
@@ -99,7 +122,8 @@ test('start nl: reader and time answered in the map chat show as one summary lin
   const got = [];
   const asked = card({ folded: true, extra: { prefill: { reader: '進階的AI使用者', minutes: 15 } }, onStart: (p, s, l, minutes) => got.push([p.reader, minutes]) });
   const line = byCls(asked, 'vam-book-start-asked')[0];
-  assert.equal(byCls(asked, 'vam-book-start-asked-text')[0].text, '給：進階的AI使用者・15 分鐘');
+  assert.equal(byCls(asked, 'vam-book-start-asked-text')[0].text, '給：進階的AI使用者');
+  assert.deepEqual(byCls(asked, 'vam-book-start-value').map(b => b.text), ['想讀：15 分鐘'], 'the answered time shows beside Start, once');
   assert.ok(!shown(field(asked, '讀者')), 'the reader field is not asked again');
   assert.ok(!shown(reading(asked)[0]), 'nor the reading time');
   const change = dom.findAll(line, i => i.tag === 'button')[0];
@@ -109,15 +133,19 @@ test('start nl: reader and time answered in the map chat show as one summary lin
   assert.ok(shown(field(asked, '讀者')) && shown(reading(asked)[0]));
   assert.equal(field(asked, '讀者').value, '進階的AI使用者');
   startWith(asked);
+  const byValue = card({ folded: true, extra: { prefill: { reader: '進階的AI使用者', minutes: 15 } } });
+  byCls(byValue, 'vam-book-start-value')[0].click();
+  assert.equal(byCls(byValue, 'vam-book-start-asked').length, 0, 'the reader field is open now: one reader on screen, not two');
+  byValue.close();
   const blank = card({ extra: { prefill: { minutes: 30 } } });
-  assert.equal(byCls(blank, 'vam-book-start-asked-text')[0].text, '給：由總編輯決定・30 分鐘');
+  assert.equal(byCls(blank, 'vam-book-start-asked-text')[0].text, '給：由總編輯決定');
   blank.close();
   const toolbar = card();
   assert.equal(byCls(toolbar, 'vam-book-start-asked').length, 0);
   assert.ok(shown(field(toolbar, '讀者')) && shown(reading(toolbar)[0]));
   toolbar.close();
   assert.deepEqual(got, [['進階的AI使用者', 15]]);
-  for (const lang of ['en', 'zh-CN']) { bundle.setUiLanguage(lang); for (const key of ['ui.book_start_asked_0_1', 'ui.book_start_asked_reader_blank', 'ui.book_start_asked_change']) assert.ok(bundle.t(key) && bundle.t(key) !== key, `${lang} ${key}`); }
+  for (const lang of ['en', 'zh-CN']) { bundle.setUiLanguage(lang); for (const key of ['ui.book_start_asked_0', 'ui.book_start_asked_reader_blank', 'ui.book_start_asked_change']) assert.ok(bundle.t(key) && bundle.t(key) !== key, `${lang} ${key}`); }
   bundle.setUiLanguage('zh-TW');
 });
 test('start nl: the source check radio group sits after the whole-book settings (summary by default, hints, keyboard-reachable radios); a hand pick and Start hand it to onStart', () => {

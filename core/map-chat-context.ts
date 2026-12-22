@@ -446,6 +446,8 @@ export interface MapChatContext {
   };
   /** Parent links of the outline, for the parser's cycle check. */
   parents: Record<string, string | null>;
+  /** True when the map in the conversation has no card yet: the prompt then asks for the first level's titles first. Not serialized. */
+  emptyMap?: true;
   /** True when `finalQuestions` was sent: the prompt then holds the rule for an existing final question. Not serialized. */
   hasFinalQuestion?: true;
   /** The relations sent (none on an AIM map), for the parser's checks of a relation the reply adds or removes. */
@@ -1149,6 +1151,7 @@ function buildOnce(input: MapChatContextInput, shrink: Shrink): MapChatContext {
           }
         }
       : {}),
+    ...(!input.noEditableMap && !input.outline.length ? { emptyMap: true as const } : {}),
     ...(finalQuestions.length ? { hasFinalQuestion: true as const } : {}),
     ...(research.sent.length || research.deferred.length
       ? { research: { sent: research.sent.map(note => note.id), deferred: research.deferred } }

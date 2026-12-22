@@ -123,7 +123,7 @@ test('nothing installed: one sentence and two buttons to the official pages, no 
   assert.equal(cards.length, 1);
   const card = cards[0];
   assert.equal(card.titleEl.text, t('ui.ai_setup_title'));
-  assert.equal(textOf(card.contentEl), [t('ui.ai_setup_intro'), t('ui.ai_setup_install_codex'), t('ui.ai_setup_install_claude')].join('\n'));
+  assert.equal(textOf(card.contentEl), [t('ui.ai_setup_intro'), t('ui.ai_setup_install_codex'), t('ui.ai_setup_install_claude'), t('ui.ai_setup_optional')].join('\n'));
   for (const button of buttons(card)) button.click();
   assert.deepEqual(opened, ['https://learn.chatgpt.com/docs/codex/cli', 'https://code.claude.com/docs/en/setup']);
   assert.equal(card.open_, true, 'it waits for the user to come back');

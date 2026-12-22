@@ -812,6 +812,7 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-map-chat-plus-menu.is-below, .vam-map-chat-settings-menu.is-below, .vam-model-menu.is-below { top: calc(100% + 4px); bottom: auto; }
 .vam-map-chat-plus-menu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--background-modifier-border); }
 .vam-map-chat-plus-label { padding: 4px 8px 2px; color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.vam-map-chat-plus-label.vam-map-chat-plus-fact { color: var(--text-muted); }
 .vam-map-chat-composer button.vam-map-chat-plus-item { display: flex; flex-direction: column; align-items: flex-start; gap: 0; width: 100%; height: auto; padding: 4px 8px; border: 0; border-radius: var(--radius-s); background: transparent; box-shadow: none; color: var(--text-normal); text-align: start; white-space: normal; cursor: pointer; }
 .vam-map-chat-composer button.vam-map-chat-plus-item:hover:not(.is-disabled), .vam-map-chat-composer button.vam-map-chat-plus-item:focus-visible { background: var(--background-modifier-hover); }
 .vam-map-chat-composer button.vam-map-chat-plus-item.is-disabled { color: var(--text-muted); cursor: default; }
@@ -1011,6 +1012,31 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-empty.is-building, .vam-empty.is-waiting { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 /* A pending plan's dashed cards already show where the map will be: the line saying so would sit on top of them (B7). */
 .vam-stage.has-plan-ghosts ~ .vam-empty.is-waiting { display: none; }
+/* The first map while the AI writes it (growing-map.ts). Finished cards stand still; only the card being written turns. */
+.vam-empty.is-growing { display: none; }
+.vam-growing { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.vam-growing-stage { position: absolute; left: 0; top: 0; width: 1px; height: 1px; transform-origin: 0 0; transition: transform 320ms ease-out; }
+.vam-growing-edges { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; }
+.vam-growing-edges path { fill: none; stroke: color-mix(in srgb, var(--interactive-accent) 35%, var(--text-muted)); stroke-width: 1.5px; }
+.vam-growing-edges path.is-writing { stroke: var(--interactive-accent); stroke-dasharray: 5 5; }
+.vam-growing-lines { animation: vam-growing-lines 420ms ease-in; }
+.vam-growing-card { position: absolute; z-index: 1; transition: left 320ms ease-out, top 320ms ease-out; box-sizing: border-box; min-height: 80px; padding: var(--vam-card-padding); border: 1px solid color-mix(in srgb, var(--text-muted) 45%, var(--background-modifier-border-hover)); border-radius: var(--vam-radius-card); background: var(--vam-surface); box-shadow: var(--shadow-s); }
+.vam-growing-card.is-writing { border: 1.5px dashed var(--interactive-accent); box-shadow: none; }
+.vam-growing-card.is-waiting { border-color: var(--background-modifier-border); box-shadow: none; }
+.vam-growing-card.is-waiting .vam-growing-title { color: var(--text-muted); font-weight: 500; }
+.vam-growing-title { margin: var(--vam-space-2) 0 var(--vam-space-1); color: var(--vam-text); font-size: var(--vam-card-title-size); font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
+.vam-growing-card.is-writing .vam-growing-title { padding-right: 28px; color: var(--text-muted); }
+.vam-growing-summary { margin-top: 6px; color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1.5; overflow-wrap: anywhere; }
+.vam-growing-under { position: absolute; top: calc(100% + 4px); right: 0; padding: 1px 10px; border: 1px solid var(--background-modifier-border-hover); border-radius: 999px; background: var(--background-primary); color: var(--text-muted); font-size: var(--font-ui-small); white-space: nowrap; }
+.vam-growing-spinner.is-off { display: none; }
+.vam-growing-card > .vam-growing-spinner { position: absolute; top: 14px; right: 14px; }
+.vam-growing-line, .vam-growing-status { display: flex; align-items: center; gap: 8px; }
+.vam-growing-spinner { flex: 0 0 auto; box-sizing: border-box; width: 18px; height: 18px; border: 2.5px solid color-mix(in srgb, var(--interactive-accent) 25%, transparent); border-top-color: var(--interactive-accent); border-radius: 50%; animation: vam-growing-turn 900ms linear infinite; }
+.vam-growing-status { position: absolute; bottom: 20px; width: fit-content; max-width: calc(100% - 24px); margin: 0 auto; box-sizing: border-box; padding: 6px 14px; border: 1px solid var(--background-modifier-border); border-radius: 999px; background: var(--background-primary); color: var(--text-normal); font-size: var(--font-ui-small); }
+.vam-growing-status > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes vam-growing-lines { 0%, 70% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes vam-growing-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .vam-growing-stage, .vam-growing-card { transition: none; } .vam-growing-lines { animation: none; } .vam-growing-spinner { animation: none; border-color: var(--interactive-accent); } }
 .vam-chat-skeleton { display: flex; gap: 12px; }
 .vam-chat-skeleton-card { width: 120px; height: 56px; border: 1px dashed var(--background-modifier-border); border-radius: var(--radius-m); }
 /* The user's turn is a right-aligned bubble; the AI's turn is plain text. Their names stay for screen readers only. */
@@ -2162,6 +2188,9 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-book-now { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--vam-space-1, 4px) var(--vam-space-3, 12px); font-size: var(--font-ui-small); min-width: 0; overflow-wrap: anywhere; }
 .vam-book-start-actions { flex-wrap: wrap; }
 .vam-book-start-actions > p { flex: 1 0 100%; }
+.vam-book-start-values { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 4px 12px; }
+.vam-book-start-values button.vam-book-start-value { height: auto; min-height: 24px; padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--text-normal); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.vam-book-start-values button.vam-book-start-value:hover { color: var(--text-accent); }
 .vam-book-start-estimate { margin: 0; color: var(--vam-muted, var(--text-muted)); }
 .vam-book-start-settings textarea:focus-visible { outline: 2px solid var(--vam-accent, var(--interactive-accent)); outline-offset: 2px; }
 .vam-book-start-settings label { display: block; margin-top: var(--vam-space-2, 8px); font-size: var(--font-ui-small); color: var(--vam-muted, var(--text-muted)); }
@@ -2677,15 +2706,18 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-trust-pick { max-height: 40vh; overflow-y: auto; margin-bottom: 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); }
 .vam-trust-pick-row { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 12px; cursor: pointer; }
 .vam-trust-pick-row:hover { background: var(--background-modifier-hover); }
-.vam-trust-pick-row + .vam-trust-pick-row, .vam-trust-left-row + .vam-trust-left-row { border-top: 1px solid var(--background-modifier-border); }
+.vam-trust-pick-row + .vam-trust-pick-row, .vam-trust-left-row + .vam-trust-left-row, .vam-trust-left-group + .vam-trust-left-group { border-top: 1px solid var(--background-modifier-border); }
 .vam-trust-pick-row input { flex: none; margin: 0; }
 .vam-trust-pick-title { flex: 1 1 auto; min-width: 0; }
 .vam-trust-pick-own { flex: none; color: var(--text-muted); font-size: var(--font-ui-smaller); }
-.vam-trust-left { max-height: 50vh; overflow-y: auto; }
+.vam-trust-left { max-height: 60vh; overflow-y: auto; }
 .vam-trust-left-row { display: flex; flex-direction: column; gap: 3px; padding: 10px 0; line-height: 1.5; }
 .vam-trust-left-name { display: flex; align-items: center; gap: 8px; }
-.vam-trust-left-next { color: var(--text-muted); }
+.vam-trust-left-next { margin: 4px 0 10px; color: var(--text-muted); }
 .vam-trust-left-which { margin: 0; padding-inline-start: 1.2em; overflow-wrap: anywhere; }
+.vam-trust-left-which button { height: auto; padding: 0; border: 0; background: none; box-shadow: none; color: inherit; font: inherit; line-height: inherit; text-align: start; white-space: normal; text-decoration: underline; cursor: pointer; }
+.vam-trust-left-which button:hover { color: var(--text-accent); }
+.vam-trust-left-more > summary { width: fit-content; color: var(--text-muted); cursor: pointer; }
 /* 語氣範本: the tab dialog's chips wrap; the editable list (dialog and settings) opens a row in place. */
 .vam-plain-templates-row .setting-item-control { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .vam-plain-templates-row .vam-field-link { color: var(--text-accent); font-size: var(--font-ui-small); cursor: pointer; }

@@ -41,16 +41,6 @@ export const BOOK_FINISH_CALLS = 1 + MAX_AUTO_FIXES + (1 + 2 * MAX_AI_FIX_ROUNDS
 export const BOOK_NEW_CHAPTER_CALLS = 1 + MAX_AUTO_FIXES + 2 + 3 + 1 + BOOK_FINISH_CALLS;
 /** The calls one chapter that failed its check takes to be done again at most: one plan, each write with its check, then {@link BOOK_FINISH_CALLS}' AI proofread. (Pictures are not counted.) */
 export const BOOK_RETRY_CHAPTER_CALLS = 1 + 2 * (1 + MAX_AUTO_FIXES) + (1 + 2 * MAX_AI_FIX_ROUNDS);
-/** What one more round on a finished book would do (see `fixAgainPlan`). */
-export interface FixAgainPlan {
-  chapters: number;
-  items: number;
-  calls: number;
-  stubborn: number;
-  statusItems: number;
-  retry: number;
-  book: boolean;
-}
 export const STEPS = ["plan", "write", "proof"] as const;
 export type PipelineStep = (typeof STEPS)[number];
 
@@ -363,6 +353,10 @@ export interface BookPipelineData {
   models?: BookRunModels;
   /** The language the book is written in, taken at start and kept, also by the reruns of a finished book. Absent = an older run (the interface language). */
   language?: ContentLanguage;
+  /** The chapter statuses the reader decided to leave (card id -> the issue as it was): another issue on the chapter is a new one. */
+  skippedStatus?: Record<string, string>;
+  /** Failed chapters a "fix again" round is doing again: what they said before it, given back when the round is cut short. */
+  redoing?: Record<string, { issue: string; proof?: AiProofState; held?: true }>;
   /** Raised by every owner stop; a step result carries the one it started under (absent = 0). */
   stopEpoch?: number;
   /** The last gate presses and what became of them, newest last (`<time> <action> <outcome> [wait=<ms>]`; codes and times only, never owner text). Written beside the state, kept by every state write. Absent = none. */
@@ -392,6 +386,8 @@ export interface AiProofOpen {
   quote: string;
   problem: string;
   reason: string;
+  /** The reader decided to leave it: not counted as left, listed with the notices worth a look before sharing. */
+  skipped?: true;
 }
 /** One AI proofread (a chapter's or the book's): which step is next, the calls used for it, and what it found. */
 export interface AiProofState {
@@ -425,6 +421,12 @@ export interface AiProofState {
    * `incomplete` (never shown as all solved) yet may still take one more round ("fix again") once a chapter is unlocked.
    */
   locked?: string[];
+  /** The whole book only: the AI wrote a chapter again after the book was done, so this proofread read an older text. */
+  stale?: true;
+  /** The reader decided to leave the proofread unfinished (`incomplete` or `stale`); the book then never reads as finished. */
+  skipped?: true;
+  /** One more whole check is in progress (`reopenAiCheck`): what the slot said before it, given back when the round is cut short. */
+  before?: Pick<AiProofState, "key" | "open" | "incomplete" | "stale" | "skipped" | "locked">;
 }
 
 /**
@@ -499,6 +501,7 @@ function consistencyShape(value: unknown): boolean {
   );
 }
 
+const asObject = (value: unknown): Record<string, unknown> => (isObject(value) ? value : {});
 function aiProofShape(value: unknown): boolean {
   if (!isObject(value) || !isText(value.key) || !isCount(value.attempts) || !isCount(value.round)) return false;
   if (value.round > MAX_AI_FIX_ROUNDS || (value.step !== "proof" && value.step !== "fix")) return false;
@@ -506,6 +509,11 @@ function aiProofShape(value: unknown): boolean {
   if (value.incomplete !== undefined && typeof value.incomplete !== "boolean") return false;
   if (value.again !== undefined && value.again !== true) return false;
   if (value.locked !== undefined && !isTextList(value.locked)) return false;
+  if (
+    value.before !== undefined &&
+    !aiProofShape({ attempts: 0, round: 0, step: "proof", checked: 0, fixed: 0, ...asObject(value.before) })
+  )
+    return false;
   if (!isCount(value.checked) || !isCount(value.fixed)) return false;
   const items = (list: unknown, extra: readonly string[]): boolean =>
     Array.isArray(list) &&
@@ -704,6 +712,19 @@ function problem(raw: unknown): string | undefined {
     return "aiProof";
   if (raw.bookProof !== undefined && !aiProofShape(raw.bookProof)) return "bookProof";
   if (
+    raw.skippedStatus !== undefined &&
+    (!isObject(raw.skippedStatus) || !Object.values(raw.skippedStatus).every(isText))
+  )
+    return "skippedStatus";
+  if (
+    raw.redoing !== undefined &&
+    (!isObject(raw.redoing) ||
+      !Object.values(raw.redoing).every(
+        entry => isObject(entry) && isText(entry.issue) && (entry.proof === undefined || aiProofShape(entry.proof))
+      ))
+  )
+    return "redoing";
+  if (
     raw.readThrough !== undefined &&
     (!isObject(raw.readThrough) ||
       typeof raw.readThrough.done !== "boolean" ||
@@ -847,13 +868,6 @@ export function bookTreeIds(
 export function effectiveOrder(data: Pick<BookPipelineData, "order" | "removed">): string[] {
   const gone = data.removed;
   return gone?.length ? data.order.filter(id => !gone.includes(id)) : data.order;
-}
-/**
- * Whether the whole-book proofread counts as one unfinished item. Chapters it left out as locked are named one by one instead (each
- * "skipped (locked)", not open), so with any of them the unfinished flag adds no item. The bar's count and the closing page both use it.
- */
-export function bookProofUnfinished(proof: Pick<AiProofState, "incomplete" | "locked">): boolean {
-  return !!proof.incomplete && !proof.locked?.length;
 }
 /**
  * ai-flows AI lock: whether the book has no closing page (and the bar no button to it). The runner decides it from the page's own items

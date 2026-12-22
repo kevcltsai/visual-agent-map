@@ -428,6 +428,9 @@ export class ResearchFlow {
               webEvents: lookups.flatMap(item => item.lookup.webEvents),
               ...(lookups.some(item => item.lookup.quotes?.length)
                 ? { quotes: lookups.flatMap(item => item.lookup.quotes ?? []) }
+                : {}),
+              ...(lookups.some(item => item.lookup.searchedPages)
+                ? { searchedPages: lookups.flatMap(item => item.lookup.searchedPages ?? []) }
                 : {})
             }
           }

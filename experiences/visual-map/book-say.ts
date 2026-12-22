@@ -38,6 +38,8 @@ export function bookSayText(model: BookProgressModel): { main: string; sub: stri
       };
     case "unfinished":
       return { main: t("ui.book_say_unfinished_0", model.say.open ?? 0), sub: t("ui.book_say_unfinished_sub") };
+    case "unchecked":
+      return { main: t("ui.book_say_unchecked"), sub: t("ui.book_say_unchecked_sub") };
     case "fixing":
       return {
         main: t(
@@ -57,6 +59,6 @@ export function bookSayText(model: BookProgressModel): { main: string; sub: stri
 /** The chat's answer to "how far is the book": the explanation line and, until the run ends, the percentage, read from the same model as the bar. */
 export function bookProgressAnswerText(model: BookProgressModel): string {
   const words = bookSayText(model);
-  const ended = ["done", "done_review", "unfinished", "fixing", "updating"].includes(model.say.code);
+  const ended = ["done", "done_review", "unfinished", "unchecked", "fixing", "updating"].includes(model.say.code);
   return [words.main, words.sub, ...(ended ? [] : [bookFootText(model)])].join("\n");
 }

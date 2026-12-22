@@ -876,7 +876,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.anchor_place_cancelled": "已取消放錨點",
   "ui.anchor_no_note_notice":
     "這張圖還沒有說明。研究和展開不看圖，只讀說明和錨點說明：點圖片上方那一列，寫一句這是什麼圖。",
-  "ui.anchor_limit": "這張圖的錨點已達上限（{0} 個）。",
+  "ui.anchor_limit": "這張圖的錨點已達上限（{0} 個）。請先刪掉不用的錨點。",
   "ui.canvas_boundaries_group": "外框",
   "ui.canvas_boundary_label": "外框：{0}",
   "ui.canvas_boundary_default": "外框",
@@ -1085,7 +1085,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.usage_out_0": "輸出 {0}",
   "ui.usage_estimated_0": "約 {0}",
   "ui.usage_empty": "這張心智圖還沒有 AI 請求紀錄。",
-  "ui.usage_unreadable": "無法讀取用量資料，所以不顯示數字。外掛資料夾裡的 ai-usage.json 已原樣保留。",
+  "ui.usage_unreadable": "現在讀不到用量，重新啟動 Obsidian 再看看。資料沒有被刪。",
   "ui.usage_footer_scope": "只計算 VAM 發出的 AI 請求。",
   "ui.usage_footer_estimates": "標「約」的是估算值或不完整小計；未回報的 token 未計入。",
   "ui.the_map_or_parent_topic_changed_while_ai_was_running_no_subt":
@@ -2014,8 +2014,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.codex_cli_was_not_found_follow_the_installation_guide_to_ins":
     "未找到 Codex CLI。請依安裝說明完成安裝與 ChatGPT 登入；VAM 不會自動安裝系統套件。",
   "ui.codex_cli_was_not_found_0_set_the_codex_cli_path_in_vam_sett":
-    "未找到 Codex CLI：{0}。請在 VAM Settings 設定「Codex CLI 路徑」。",
-  "ui.codex_app_server_is_ready_0": "Codex App Server 已就緒：{0}",
+    "找不到 Codex。請到「設定 → Visual Agent Map → AI 連線」指定安裝位置。",
+  "ui.codex_app_server_is_ready_0": "已找到 Codex。",
   "ui.codex_app_server_check_failed_0": "Codex App Server 檢查失敗：{0}",
   "ui.ai_not_ready_model_0_1": "{1} 目前無法使用 {0}。請換一個模型，或檢查連線。",
   "ui.ai_not_ready_error_0_1": "{0} 還沒準備好（{1}）。可能沒有執行或尚未登入。",
@@ -2025,7 +2025,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.ai_setup_already_installed_hint": "已經裝好卻找不到？到「設定 → Visual Agent Map → AI 連線」指定安裝位置。",
   "ui.ai_found_claude_code_send_to_start": "找到 Claude Code 了。按送出就會開始。",
   "ui.ai_found_codex_send_to_start": "找到 Codex 了。按送出就會開始。",
-  "ui.current_model_is_unavailable": "目前模型已不可用",
+  "ui.current_model_is_unavailable": "已不能用，請換一個",
   "ui.auto": "自動",
   "ui.stop_research": "停止研究",
   "ui.stop_expand": "停止展開",
@@ -2668,7 +2668,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "share.size_warn_0": "這個檔案超過 {0}，部分信箱與聊天軟體可能不接受。",
   "share.size_large_0": "這個檔案超過 {0}。關閉「包含圖片」可以大幅縮小。",
   "share.email_hint": "部分信箱會擋 HTML 附件；若被擋，請改用其他方式傳送檔案。",
-  "share.images_failed_0": "有 {0} 張圖片無法讀取，改以文字標示。",
+  "share.images_failed_0": "有 {0} 張圖片讀不到，改用文字標示。請確認圖片打得開，再重新開啟這個視窗。",
   "share.image_check_title_0": "有 {0} 張圖的授權不明或有限制，分享出去前請確認。",
   "share.image_chip_unknown": "授權不明",
   "share.image_chip_nc": "不可商用",
@@ -2677,7 +2677,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "share.image_check_drop_0": "從分享檔拿掉這 {0} 張圖（你的筆記不會變）",
   "share.mermaid_blocked_warning_0":
     "有 {0} 張圖表因為這個 vault 尚未允許 Mermaid，只以原始碼呈現。請開啟含圖表的筆記並按「Allow」，再重新開啟這個視窗。",
-  "share.mermaid_undrawn_warning_0": "有 {0} 張圖表未能在時限內畫完，只以原始碼呈現。",
+  "share.mermaid_undrawn_warning_0": "有 {0} 張圖表沒畫完，先放原始碼。重新開啟這個視窗會再畫一次。",
   "share.mermaid_blocked_note": "［圖表未繪製：製作此檔時尚未允許 Mermaid，改顯示原始碼。］",
   "share.mermaid_undrawn_note": "［圖表未能畫完，改顯示原始碼。］",
   "share.math_source_note": "［公式無法轉成數學記號，改顯示原始碼。］",
@@ -2757,7 +2757,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "share.tree_kind_unknown_0":
     "看不出「{0}」是哪一種書（插圖書、圖解書或圖集），所以先不分享。請先完成這本書的設定，或改選別棵樹。",
   "share.tree_untitled": "未命名",
-  "share.book_kind_unreadable": "讀不到這本書的種類，檔案暫以圖文書製作。",
+  "share.book_kind_unreadable": "讀不到這本書的種類，先當成圖文書。請到書本設定確認。",
   // Clipboard: copy and paste of branches inside one map
   "ui.clipboard_copy_failed": "無法把選取的內容複製成分支。",
   "ui.clipboard_paste_readonly": "這張圖在這裡是唯讀的，沒有貼上任何內容。",
@@ -3090,7 +3090,7 @@ export const zhTW: Record<TranslationKey, string> = {
     "逐章查事實、數字、前後一致和引用，查到就直接修。最好和作者用不同的模型；作者用 Sonnet 時建議 Opus。",
   "ui.settings_book_proof_cost": "每章再讀一遍，用量大",
   "ui.settings_book_note": "變更下一次流水線才生效，進行中的不受影響。",
-  "ui.settings_save_failed": "這項設定沒有存成功。現在可以用，但 Obsidian 重新啟動後會變回原本的值。",
+  "ui.settings_save_failed": "這項設定沒有存成功，Obsidian 重開後會變回原本的值。請再改一次。",
   "ui.settings_research_web_desc": "關掉後只用卡片內容和 AI 已知的知識，不上網查，也不找圖片和影片。",
   "ui.settings_summary_max_name": "詳細摘要字數上限",
   "ui.settings_summary_max_desc_0_1": "輸入 {0} 到 {1} 的整數。下一次詳細摘要開始使用，已寫好的不會重寫。",

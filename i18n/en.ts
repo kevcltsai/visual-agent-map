@@ -940,7 +940,8 @@ export const en = {
   "ui.anchor_place_cancelled": "Placing cancelled",
   "ui.anchor_no_note_notice":
     "This image has no note yet. Research and expansion don't look at images, only at its note and the anchor notes: click the line above the image to write what it is.",
-  "ui.anchor_limit": "This image already has the most anchors it can hold ({0}).",
+  "ui.anchor_limit":
+    "This image already has the most anchors it can hold ({0}). Delete an anchor you no longer need first.",
   "ui.canvas_boundaries_group": "Frames",
   "ui.canvas_boundary_label": "Frame: {0}",
   "ui.canvas_boundary_default": "Frame",
@@ -1157,8 +1158,7 @@ export const en = {
   "ui.usage_out_0": "Out {0}",
   "ui.usage_estimated_0": "~{0}",
   "ui.usage_empty": "No AI requests recorded for this mind map yet.",
-  "ui.usage_unreadable":
-    "Usage data could not be read, so no numbers are shown. The file ai-usage.json in the plugin folder was kept as it is.",
+  "ui.usage_unreadable": "Usage can't be read right now; restart Obsidian and look again. Your data was not deleted.",
   "ui.usage_footer_scope": "Counts only AI requests sent by VAM.",
   "ui.usage_footer_estimates":
     "Values marked ~ are estimates or incomplete subtotals; missing token counts are not included.",
@@ -2135,8 +2135,8 @@ export const en = {
   "ui.codex_cli_was_not_found_follow_the_installation_guide_to_ins":
     "Codex CLI was not found. Follow the installation guide to install it and sign in with ChatGPT; VAM never installs system packages automatically.",
   "ui.codex_cli_was_not_found_0_set_the_codex_cli_path_in_vam_sett":
-    "Codex CLI was not found: {0}. Set the Codex CLI path in VAM Settings.",
-  "ui.codex_app_server_is_ready_0": "Codex App Server is ready: {0}",
+    "Codex was not found. Go to Settings → Visual Agent Map → AI connection and set where it is installed.",
+  "ui.codex_app_server_is_ready_0": "Codex found.",
   "ui.codex_app_server_check_failed_0": "Codex App Server check failed: {0}",
   "ui.ai_not_ready_model_0_1": "{0} is not available in {1} right now. Pick another model, or check the connection.",
   "ui.ai_not_ready_error_0_1": "{0} is not ready ({1}). It may not be running or signed in.",
@@ -2147,7 +2147,7 @@ export const en = {
     "Already installed but not found? Set where it is installed in Settings → Visual Agent Map → AI connection.",
   "ui.ai_found_claude_code_send_to_start": "Found Claude Code. Press send to start.",
   "ui.ai_found_codex_send_to_start": "Found Codex. Press send to start.",
-  "ui.current_model_is_unavailable": "Current model is unavailable",
+  "ui.current_model_is_unavailable": "Can't be used now, pick another",
   "ui.auto": "Auto",
   "ui.stop_research": "Stop research",
   "ui.stop_expand": "Stop expanding",
@@ -2831,7 +2831,8 @@ export const en = {
   "share.size_warn_0": "This file is larger than {0}. Some email services and chat apps may refuse it.",
   "share.size_large_0": "This file is larger than {0}. Turning off Include images makes it much smaller.",
   "share.email_hint": "Some email services block HTML attachments. If yours does, send the file another way.",
-  "share.images_failed_0": "{0} images could not be read and are marked in the text instead.",
+  "share.images_failed_0":
+    "{0} images could not be read and are marked in the text instead. Check that they open, then reopen this window.",
   "share.image_check_title_0": "{0} pictures have an unknown or restricted licence. Please check before you share.",
   "share.image_chip_unknown": "Unknown licence",
   "share.image_chip_nc": "No commercial use",
@@ -2840,7 +2841,8 @@ export const en = {
   "share.image_check_drop_0": "Leave these {0} pictures out of the file (your notes do not change)",
   "share.mermaid_blocked_warning_0":
     "{0} diagrams are shown as source text because Mermaid is not allowed in this vault. Open a note with a diagram, press Allow, then open this dialog again.",
-  "share.mermaid_undrawn_warning_0": "{0} diagrams did not finish drawing in time and are shown as source text.",
+  "share.mermaid_undrawn_warning_0":
+    "{0} diagrams were not finished and are shown as source code. Reopen this window to draw them again.",
   "share.mermaid_blocked_note":
     "[Diagram not drawn: Mermaid was not allowed when this file was made. Source shown instead.]",
   "share.mermaid_undrawn_note": "[Diagram did not finish drawing. Source shown instead.]",
@@ -2926,7 +2928,8 @@ export const en = {
   "share.tree_kind_unknown_0":
     "Cannot tell which kind of book “{0}” is (illustrated book, figures book or atlas), so nothing was shared. Finish this book's setup first, or pick another tree.",
   "share.tree_untitled": "Untitled",
-  "share.book_kind_unreadable": "This book's kind could not be read, so the file is made as an illustrated book.",
+  "share.book_kind_unreadable":
+    "This book's type could not be read, so the file is made as a picture book. Check it in the book settings.",
   // Clipboard: copy and paste of branches inside one map
   "ui.clipboard_copy_failed": "Could not copy the selection as a branch.",
   "ui.clipboard_paste_readonly": "This map is read-only here, so nothing was pasted.",
@@ -3290,7 +3293,7 @@ export const en = {
   "ui.settings_book_proof_cost": "Reads every chapter again, so it uses a lot",
   "ui.settings_book_note": "Changes apply from the next pipeline run; a run in progress is not affected.",
   "ui.settings_save_failed":
-    "This setting could not be saved. It works for now, but goes back to the old value when Obsidian restarts.",
+    "This setting was not saved and goes back to its old value when Obsidian restarts. Please change it again.",
   "ui.settings_research_web_desc":
     "Off: research uses only the card's content and what the AI already knows; nothing is looked up on the web, and no images or videos are found.",
   "ui.settings_summary_max_name": "Detailed summary limit (characters)",

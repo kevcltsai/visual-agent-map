@@ -9,8 +9,9 @@ keeps no copy.
 Signed in to Google as the VAM mailbox:
 
 1. Open <https://script.google.com>, choose New project, replace everything in the editor with `Code.gs`, and save.
-2. Deploy > New deployment > type **Web app**. Execute as: **Me**. Who has access: **Anyone**. Deploy, and allow the access Google asks for.
-3. Copy the web app address (it ends in `/exec`) into `FEEDBACK_ENDPOINT` in `core/feedback/delivery.ts`.
+2. Choose `testMail` in the toolbar and press Run. Tick **every** permission Google asks for. Go on once the mailbox has the test mail.
+3. Deploy > New deployment > type **Web app**. Execute as: **Me**. Who has access: **Anyone**. Deploy, and allow the access Google asks for.
+4. Copy the web app address (it ends in `/exec`) into `FEEDBACK_ENDPOINT` in `core/feedback/delivery.ts`.
 
 While `FEEDBACK_ENDPOINT` is empty, VAM shows no feedback entry and never invites to the survey.
 
@@ -31,6 +32,11 @@ To stop at once: choose `stopIssues` in the editor and press Run; `startIssues` 
 ## Change it
 
 To change the script later: Deploy > Manage deployments > edit > New version. The address stays the same.
+
+## When VAM says it was not sent
+
+VAM's log (`log.txt` in a report) names the reason: `failed: permission` means a permission was not ticked (run `testMail` again),
+`failed: quota` or `full` that no more mail goes out today.
 
 ## Limits
 

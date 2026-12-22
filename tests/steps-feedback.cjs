@@ -90,7 +90,10 @@ function receiver() {
       if (g.github === 201) g.issues.push(plain({ url, key: options.headers.Authorization, ...JSON.parse(options.payload) }));
       return { getResponseCode: () => g.github, getContentText: () => JSON.stringify({ html_url: `https://github.test/issues/${g.issues.length}` }) };
     } },
-    MailApp: { sendEmail: mail => { if (g.down) throw new Error('mail down'); g.mails.push(plain(mail)); } }
+    MailApp: {
+      getRemainingDailyQuota: () => { if (g.denied) throw new Error('You do not have permission to call MailApp.getRemainingDailyQuota'); return 100; },
+      sendEmail: mail => { if (g.down) throw new Error('mail down'); g.mails.push(plain(mail)); }
+    }
   });
   vm.runInContext(fs.readFileSync(path.join(root, 'tools/feedback-receiver/Code.gs'), 'utf8'), context);
   g.context = context;
@@ -419,6 +422,16 @@ test('only the receiver\'s own "ok" counts as sent: an error page or a refusal k
   }
 });
 
+test('the receiver without the permission to send: it says so, and opens no issue for a report nobody gets', () => {
+  const g = receiver();
+  g.props.set('GITHUB_KEY', 'key');
+  g.denied = true;
+  const answer = g.post(JSON.stringify({ format: 1, id: '00000000-0000-4000-8000-000000000001', kind: 'report', subject: 's v0.40.0', body: 'x', replyTo: '', issue: { text: 'x', error: '' } }));
+  assert.deepEqual(answer, { ok: false, problem: 'failed: permission' });
+  assert.equal(g.issues.length, 0);
+  assert.equal(g.mails.length, 0);
+});
+
 test('a receiver that answers but does not take it: nobody is told to check the connection, and the log says why', async () => {
   const h = harness();
   h.receiver.down = true;
@@ -454,7 +467,7 @@ test('the receiver: refuses what VAM does not send, writes only to its own mailb
   assert.equal(send({ to: 'victim@example.org', replyTo: 'a@b.co\nBcc: victim@example.org', subject: 'Buy now' }).ok, true);
   assert.deepEqual([g.mails[0].to, g.mails[0].subject, g.mails[0].replyTo], ['mailbox@example.com', '[VAM 回報]', undefined]);
   g.down = true;
-  assert.equal(send({ id: id(2) }).ok, false);
+  assert.deepEqual(send({ id: id(2) }), { ok: false, problem: 'failed: Error' });
   g.down = false;
   assert.equal(send({ id: id(2) }).ok, true, 'a mail that failed is not remembered as sent');
   for (let n = 3; n <= 80; n++) assert.equal(send({ id: id(n) }).ok, true);

@@ -33,7 +33,7 @@ const context = createContext({
   PropertiesService: {
     getScriptProperties: () => ({ getProperty: key => properties.get(key) ?? null, setProperty: (key, value) => properties.set(key, value) })
   },
-  MailApp: { sendEmail: save }
+  MailApp: { getRemainingDailyQuota: () => 100, sendEmail: save }
 });
 runInContext(readFileSync(new URL("Code.gs", import.meta.url), "utf8"), context);
 

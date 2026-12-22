@@ -19,8 +19,19 @@ function doPost(event) {
     return answer(receive(event && event.postData ? event.postData.contents : ""));
   } catch (error) {
     console.error(String(error));
-    return answer("failed");
+    return answer("failed: " + kindOf(error));
   }
+}
+/** Only the kind: the address is public, and Google's own words can name the account. */
+function kindOf(error) {
+  const text = String(error);
+  if (/permission|authoriz|權限|授權/i.test(text)) return "permission";
+  if (/too many times|limit|quota|配額|次數/i.test(text)) return "quota";
+  return (error && error.name) || "other";
+}
+/** Run this once in the editor before deploying: Google asks for every permission, and a mail shows that sending works. */
+function testMail() {
+  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), "VAM 測試信", "寄信正常");
 }
 /** Opening the address in a browser shows that it works. */
 function doGet() {
@@ -74,6 +85,8 @@ function sendOnce(id, mail, issue, version) {
     const saved = JSON.parse(store.getProperty("sent") || "{}");
     const count = saved.day === today ? saved.count : 0;
     if (count >= MAX_PER_DAY) return "full";
+    // Throws when sending is not allowed, so that no issue is opened for a report that then cannot be mailed.
+    if (MailApp.getRemainingDailyQuota() < 1) return "full";
     if (issue) mail.body += "\n\n" + issueNote(id, issue, version, store, today);
     MailApp.sendEmail(mail);
     cache.put(id, "1", 21600);

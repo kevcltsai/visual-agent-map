@@ -48,7 +48,7 @@ import {
   chatNoteTexts
 } from "./map-chat-types";
 import { ChatReplyBasis } from "./chat-reply-basis";
-import { allUndone, followUndo, offersName } from "./chat-undone";
+import { allUndone, followUndo, offersName, writtenBy } from "./chat-undone";
 import { ChatImages, NextStep } from "./chat-images";
 import { ChatPlanCard } from "./chat-plan-card";
 import { ChatImpact } from "./chat-impact";
@@ -1277,7 +1277,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       last.lateFailures = undefined;
       last.text = reply;
       last.lines = shown;
-      if (step) last.written = { step };
+      last.written = writtenBy(shown, step);
       last.streaming = false;
       // Only a reply that wrote something can have built the outline; one waiting on its plan card is offered when the plan is applied.
       // A chained turn may build more in its next rounds: the offer is decided when the chain ends.
@@ -1378,7 +1378,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       message.lateFailures = undefined;
     } else message.lateFailures = undefined;
     if (lines) lines = message.lines = onceImageLines(lines);
-    if (step) message.written = { step };
+    if (lines) message.written = writtenBy(lines, step);
     if (state === "applied" && lines?.some(line => line.status === "done")) {
       this.offerBook(message);
       this.offerUpgrades(message);

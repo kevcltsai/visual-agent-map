@@ -18,6 +18,10 @@ export function followUndo(message: MapChatMessage, stateOf: StateOf): boolean {
   return followMark(message.nameOffer, stateOf) || written || kept;
 }
 
+/** The mark of what these lines tell; none when nothing was done (the step is then not theirs). */
+export const writtenBy = (lines: MapChatLine[], step: object | undefined): UndoMark | undefined =>
+  step && lines.some(line => line.status === "done") ? { step } : undefined;
+
 /** Everything these answers of one task did is undone: nothing that came of it is on the map, so nothing may build on it. */
 export const allUndone = (answers: MapChatMessage[]): boolean =>
   answers.some(answer => answer.written?.gone) &&
@@ -31,6 +35,6 @@ export const offersName = (message: MapChatMessage): boolean => {
 
 /** The offer after its button was pressed: kept with its undo step when the name was written, over when it was not. */
 export function takenOffer(offer: NameOffer, lines: MapChatLine[], step: object | undefined): NameOffer | undefined {
-  if (!step || !lines.some(line => line.status === "done")) return undefined;
-  return Object.assign(offer, { step, gone: false });
+  const mark = writtenBy(lines, step);
+  return mark && Object.assign(offer, { gone: false }, mark);
 }

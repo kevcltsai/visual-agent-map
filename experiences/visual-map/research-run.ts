@@ -371,11 +371,12 @@ export class ResearchRun {
           if (state.status === "completed" && state.failures.length && anyAccepted)
             new Notice(
               [
-                t("ui.shallow_research_failed_0_1_2", state.total, state.succeeded, state.failures.length),
+                state.succeeded ? t("ui.shallow_research_done_0", state.succeeded) : "",
                 failedCards(
                   state.failedPaths.map(path => titles.get(path) ?? path),
                   state.failures.length
                 ),
+                t("ui.shallow_research_retry_0", top),
                 self ? "" : t("ui.shallow_research_top_left_0", top)
               ]
                 .filter(Boolean)

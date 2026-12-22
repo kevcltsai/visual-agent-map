@@ -594,8 +594,8 @@ test('A3 cross-map cut: the source image loses the relations of the cut topics, 
   const after = JSON.parse(JSON.stringify((await h.repo.readMap(MAP_A)).canvasItems));
   assert.deepEqual(after[0].relations, [{ kind: 'related', from: 'p2', to: h.ids.top }]);
   assert.deepEqual(after[0].anchors, before[0].anchors, 'anchors stay');
-  assert.ok(h.notices.includes('Removed 2 image relation(s) with the cut cards.'), JSON.stringify(h.notices));
-  assert.equal(h.notices.filter(text => /image relation/.test(text)).length, 1, 'one Notice');
+  assert.ok(h.notices.includes('Removed 2 relation(s) between the cut cards and pictures on the old map; they cannot move along. To get them back, undo the paste.'), JSON.stringify(h.notices));
+  assert.equal(h.notices.filter(text => /pictures on the old map/.test(text)).length, 1, 'one Notice');
   assert.equal((await h.repo.readMap(MAP_B)).canvasItems, undefined, 'the target map gets no anchor relation');
   await h.viewB.historyTravel.travel(false); await h.idle();
   assert.deepEqual(JSON.parse(JSON.stringify((await h.repo.readMap(MAP_A)).canvasItems)), before, 'undo restores the image and its relations');

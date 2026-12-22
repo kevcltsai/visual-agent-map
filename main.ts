@@ -2346,9 +2346,8 @@ export default class VisualAgentMapPlugin extends Plugin {
       await repo.rebuildDerivedData(Array.isArray(scope) ? { roots: [], paths: scope } : scope);
     } catch (error) {
       console.error("Visual Agent Map reference rebuild", error);
-      new Notice(
-        t("ui.map_saved_but_reference_update_failed_0", error instanceof Error ? error.message : String(error))
-      );
+      this.logs.appendLog("warn", `Reference rebuild: ${error instanceof Error ? error.message : String(error)}`);
+      new Notice(t("ui.map_saved_but_reference_update_failed"));
     }
   }
   private scheduleExternalReconciliation(deletedPath: string): void {

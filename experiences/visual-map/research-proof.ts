@@ -333,6 +333,7 @@ export class ResearchProof {
       if (proof) {
         outcome.unreadable = proof.unreadable;
         outcome.unverified = proof.unverified;
+        if (proof.unverified) console.debug("VAM proofread unverified", { quotes: proof.unverifiedQuotes });
         outcome.unchanged = proof.problems;
       } else {
         outcome.unreadable = sources.length + citations.unplaced;

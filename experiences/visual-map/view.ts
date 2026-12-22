@@ -1383,8 +1383,7 @@ export class VisualAgentMapView extends ItemView {
       travel: toRedo => this.historyTravel.travel(toRedo),
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
       flushChatRender: () => this.flushChatRender(),
-      focusNode: (node, persist, measured) => this.mapCamera.focusNode(node, persist, measured),
-      fit: () => this.mapCamera.fit(),
+      camera: () => this.mapCamera,
       plain: () => this.treeProof.plain
     }));
   }

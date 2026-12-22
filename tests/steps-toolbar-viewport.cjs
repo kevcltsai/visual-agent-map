@@ -1269,3 +1269,19 @@ test('Show all reads each card height from the drawn card, with no search of the
   const vp = view.map.viewport;
   assert.ok((300 + 900) * vp.zoom + vp.y <= 600 + 1e-6, 'the drawn height is what is framed');
 });
+
+test('opening a branch pans just enough to show its cards, at the same zoom, and never pushes the opened card out', () => {
+  const { panToShow } = support.load('experiences/visual-map/viewport-pan.ts');
+  const size = { width: 1056, height: 774 }, inset = { top: 0, right: 40, bottom: 80, left: 0 };
+  const box = (x, y) => ({ x, y, w: 280, h: 80 });
+  const view = { x: 0, y: 0, zoom: 1 };
+  const kept = box(540, 240);
+  const pan = (boxes, keep = kept) => { const v = panToShow(view, boxes, keep, size, inset); return [v.x, v.y, v.zoom]; };
+  assert.deepEqual(pan([box(700, 100), box(700, 400)]), [0, 0, 1], 'all shown: nothing moves');
+  assert.deepEqual(pan([box(900, 100), box(900, 400)]), [-180, 0, 1], 'cut off on the right: only that much, only sideways');
+  assert.deepEqual(pan([box(700, -100), box(700, 200)]), [0, 116, 1], 'above the canvas');
+  const [, y] = pan([box(700, 100), box(700, 2000)]);
+  assert.equal(y, 16 - 240, 'more cards than fit: as far as the opened card allows');
+  const [, up] = pan([box(700, -2000), box(700, 100)]);
+  assert.equal(up, 774 - 80 - 16 - 320, 'and the same the other way');
+});

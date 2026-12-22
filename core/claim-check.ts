@@ -135,9 +135,12 @@ export function checkClaims(
 
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** A pattern for the claim's text as written, spaces aside. */
-function locate(text: string): RegExp {
-  return new RegExp([...text.normalize("NFKC").replace(/\s+/g, "")].map(escape).join("\\s*"));
+/** A pattern for the claim's text as written, spaces aside; a number at its end is a whole one ("8%" is not in "18%", "5.0" not in "5.05"). */
+export function locateClaim(text: string): RegExp {
+  const plainText = text.normalize("NFKC").replace(/\s+/g, "");
+  const from = /^\d/.test(plainText) ? "(?<![\\d.,])" : "";
+  const to = /\d$/.test(plainText) ? "(?!\\d|[.,]\\d)" : "";
+  return new RegExp(`${from}${[...plainText].map(escape).join("\\s*")}${to}`);
 }
 
 /**
@@ -148,7 +151,7 @@ function locate(text: string): RegExp {
 export const removable = (verdict: ClaimVerdict): boolean => !verdict.ok && verdict.why !== "unread";
 
 /** A line whose emphasis, code or link marks are still paired after a cut (a cut that leaves "**" alone is not made). */
-const balanced = (line: string): boolean =>
+export const balanced = (line: string): boolean =>
   (line.match(/\*\*/g)?.length ?? 0) % 2 === 0 &&
   (line.replace(/\*\*/g, "").match(/\*/g)?.length ?? 0) % 2 === 0 &&
   (line.match(/`/g)?.length ?? 0) % 2 === 0 &&
@@ -168,7 +171,7 @@ export function removeClaims(text: string, failed: readonly WriterClaim[]): { te
     }
     let current = line;
     for (const claim of failed) {
-      const pattern = locate(claim.text);
+      const pattern = locateClaim(claim.text);
       const normalized = current.normalize("NFKC");
       if (!pattern.test(normalized)) continue;
       if (/^[\s>]*\|/.test(current)) {

@@ -2539,8 +2539,8 @@ test('T5 pages end: only written pages count as rewritten; a page that kept its 
   const { pagesEnded } = load('experiences/visual-map/book-chapter-rewrite.ts', { obsidian: require('./support.cjs').obsidian });
   const old = "This can't be undone. The old pages are in Backups, in the note style folder.";
   assert.equal(pagesEnded(2, false, '', ''), `Chapter pages rewritten: 2. ${old}`);
-  assert.equal(pagesEnded(0, false, 'chapter 1', ''), 'Not rewritten, text unchanged: chapter 1. To try again, choose "Rewrite this part" on that card.');
-  assert.match(pagesEnded(1, false, 'chapter 2', ''), /rewritten: 1\. This can't be undone.*Not rewritten, text unchanged: chapter 2\./);
+  assert.equal(pagesEnded(0, false, 'chapter 1', ''), 'Not rewritten, page text unchanged: chapter 1. To try again, choose "Rewrite this part" on that card.');
+  assert.match(pagesEnded(1, false, 'chapter 2', ''), /rewritten: 1\. This can't be undone.*Not rewritten, page text unchanged: chapter 2\./);
   assert.doesNotMatch(pagesEnded(0, true, '', ''), /undone/);
   assert.equal(pagesEnded(0, null, 'Chapter 1', ''), '');
 });

@@ -4029,7 +4029,7 @@ export const en = {
   "ui.book_pages_sep": ", ",
   "ui.book_pages_label": "chapter {0}",
   "ui.book_pages_old": "This can't be undone. The old pages are in Backups, in the note style folder.",
-  "ui.book_pages_failed_0_1": 'Not rewritten, text unchanged: {0}. To try again, choose "{1}" on that card.',
+  "ui.book_pages_failed_0_1": 'Not rewritten, page text unchanged: {0}. To try again, choose "{1}" on that card.',
   "ui.book_rerun_tag": "Working",
   "ui.book_panel_lead_sep": ", ",
   "ui.book_panel_reason_unchecked_0": "{0} items could not be checked against a source.",

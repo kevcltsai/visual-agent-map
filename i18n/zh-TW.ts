@@ -1174,6 +1174,12 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.card_task_depth": "研究深度",
   "ui.card_history_open": "看這張卡片以前的對話",
   "ui.card_history_title_0": "「{0}」以前的對話",
+  "ui.card_depth_message_0_1_2":
+    "底下有 {0} 層、{1} 張卡片，其中 {2} 張研究過。要整合到多深？（AI 次數是上限，失敗重送另計）",
+  "ui.card_depth_quick_0_1": "只收第一層的 {0} 張 · 最多 {1} 次 AI",
+  "ui.card_depth_quick_research_0_1_2": "只收第一層的 {0} 張，其中 {1} 張先補研究 · 最多 {2} 次 AI",
+  "ui.card_depth_bottom_up_0": "用現有內容從最底層逐層收上來，不補研究 · 最多 {0} 次 AI",
+  "ui.card_depth_research_first_0_1": "先研究最底層的 {0} 張，再逐層收上來 · 最多 {1} 次 AI",
   "ui.topic_chat_sources_note": "來源：本卡筆記",
   "ui.topic_chat_sources_note_map_one": "來源：本卡筆記＋1 份資料來源",
   "ui.topic_chat_sources_note_map_0": "來源：本卡筆記＋{0} 份資料來源",

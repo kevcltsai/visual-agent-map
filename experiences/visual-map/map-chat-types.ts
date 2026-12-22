@@ -264,7 +264,8 @@ export const PLAN_DIFF_SHORT = 120;
 /** Maps (or anything else) the user has to pick from; picking runs `pick` once. */
 export interface MapChatChoices {
   prompt: string;
-  options: { label: string; pick(): void }[];
+  /** `note`: a second, quieter line that says what the option does. */
+  options: { label: string; note?: string; pick(): void }[];
   picked: boolean;
   /** Restored from a saved conversation: the options show as no longer valid and do nothing. */
   stale?: boolean;

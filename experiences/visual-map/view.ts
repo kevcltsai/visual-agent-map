@@ -2809,12 +2809,7 @@ export class VisualAgentMapView extends ItemView {
     this.treeProof.plain.settle();
     // The outline lists the notes' titles and summaries: it waits for the final paint rather than show a half-read map.
     if (!this.noteLoading.noteLoad) this.plugin.syncOutline(this.map, this.notes, this);
-    if (this.hoverPreview.hoverTimer !== null) {
-      window.clearTimeout(this.hoverPreview.hoverTimer);
-      this.hoverPreview.hoverTimer = null;
-    }
-    this.hoverPreview.hoverCard?.remove();
-    this.hoverPreview.hoverCard = null;
+    this.hoverPreview.close();
     const title = this.getDisplayText();
     if (title !== this.headerTitle) {
       this.headerTitle = title;
@@ -3804,7 +3799,8 @@ export class VisualAgentMapView extends ItemView {
       chat: () => this.chat,
       chatChainRunner: () => this.chatChainRunner,
       mapChatConversation: () => this.mapChatConversation,
-      uiParts: () => this.uiParts
+      uiParts: () => this.uiParts,
+      hoverPreview: () => this.hoverPreview
     }));
   }
   /** What the topic chat run needs of this view; every port reads the view when called (tests patch it). */

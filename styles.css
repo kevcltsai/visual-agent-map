@@ -982,7 +982,8 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-map-chat-diff-more[open] > .vam-map-chat-diff-card { margin-top: 8px; }
 .vam-map-chat-choices { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .vam-map-chat-choices-prompt { font-weight: var(--font-semibold); font-size: var(--font-ui-small); }
-.vam-map-chat-choice { height: auto; padding: 4px 8px; justify-content: flex-start; text-align: start; white-space: normal; }
+.vam-map-chat-choice { height: auto; padding: 4px 8px; flex-wrap: wrap; justify-content: flex-start; text-align: start; white-space: normal; }
+.vam-map-chat-choice .vam-map-chat-choice-note { flex: 1 0 100%; min-width: 0; color: var(--text-muted); font-size: var(--font-ui-smaller); line-height: var(--line-height-tight); }
 .vam-map-chat-images { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; padding: 6px 8px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); font-size: var(--font-ui-small); }
 .vam-map-chat-images-status { color: var(--text-normal); font-weight: var(--font-semibold); overflow-wrap: anywhere; }
 .vam-map-chat-images-progress { color: var(--text-muted); font-size: var(--font-ui-smaller); }

@@ -2709,7 +2709,8 @@ integrationTest('card AI menu: integrating more than one level asks how deep fir
   assert.equal(h.chat.isBusy, false);
   let options = h.choices();
   assert.equal(options.length, 4, 'three depths and Cancel');
-  for (const option of options.slice(0, 3)) assert.match(option.text, /\d/, `the number of calls is said: ${option.text}`);
+  for (const option of options.slice(0, 3)) assert.match(option.children[0].text, /at most \d+ AI calls/, 'the most AI calls is said');
+  assert.match(h.last().text, /How deep/);
   options[3].click(); await tick();
   assert.equal(requests.length, 0); assert.equal(h.control.usageAsks, 0); assert.deepEqual(runs, []);
   assert.deepEqual(changedPaths(before, await snapshot(h)), []);

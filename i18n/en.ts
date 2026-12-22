@@ -1249,6 +1249,14 @@ export const en = {
   "ui.card_task_depth": "Research depth",
   "ui.card_history_open": "Earlier chats with this card",
   "ui.card_history_title_0": "Earlier chats with “{0}”",
+  "ui.card_depth_message_0_1_2":
+    "Below this card: {0} levels, {1} cards, {2} of them researched. How deep should it go? (AI calls are the most each can make, not counting retries.)",
+  "ui.card_depth_quick_0_1": "Read the {0} cards on the first level · at most {1} AI calls",
+  "ui.card_depth_quick_research_0_1_2":
+    "Read the {0} cards on the first level, researching the {1} not yet researched · at most {2} AI calls",
+  "ui.card_depth_bottom_up_0": "Level by level from the bottom, with what is there, no research · at most {0} AI calls",
+  "ui.card_depth_research_first_0_1":
+    "Research the {0} cards at the bottom first, then level by level · at most {1} AI calls",
   "ui.topic_chat_sources_note": "Sources: this card's note",
   "ui.topic_chat_sources_note_map_one": "Sources: this card's note + 1 data source",
   "ui.topic_chat_sources_note_map_0": "Sources: this card's note + {0} data sources",

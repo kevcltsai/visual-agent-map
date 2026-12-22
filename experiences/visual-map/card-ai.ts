@@ -12,6 +12,7 @@ import type { TopicChatButtonKind } from "./topic-chat";
 import type { TopicChatEntry } from "./topic-chat-run";
 import type { TopicSteerEntry } from "./topic-chat-steer";
 import type { TopicChatWindowHost } from "./topic-chat-window";
+import type { HoverCard } from "./hover-card";
 import type { UiParts } from "./ui-parts";
 
 /** What the card's AI menu and its work need beyond the topic chat's own host. */
@@ -20,6 +21,7 @@ export interface CardAiHost extends TopicChatWindowHost {
   chatChainRunner(): MapChatChainRunner;
   mapChatConversation(): MapChatConversation;
   uiParts(): UiParts;
+  hoverPreview(): Pick<HoverCard, "close">;
 }
 
 /** Starts one card's work (TopicChatWindows.submitTopicChatNow): true when it started. */
@@ -96,6 +98,8 @@ export class CardAi {
   }
 
   openMenu(node: MapNode, opener?: HTMLElement): void {
+    // The preview beside the card would stand behind the menu.
+    this.host.hoverPreview().close();
     const parts = this.host.uiParts();
     const menu: Menu = parts.newMenu(node.id);
     parts.drawInDom(menu);
@@ -124,9 +128,6 @@ export class CardAi {
       nodeId: node.id,
       ...(kind === "research" ? { quick: !full, quickBlock: full ? t("ui.card_action_off_deeper") : null } : {})
     });
-    // An AI tool that is missing or signed out says so now, not only after Send.
-    const plugin = this.host.plugin();
-    void plugin.aiReadyForModel(plugin.currentModelChoice().model);
   }
 
   // ---- the chat window's Send, Enter and Stop ---------------------------------------------------------------------
@@ -217,25 +218,28 @@ export class CardAi {
     const children = nodes.filter(item => item.parentId === node.id).length;
     const calls = (depth: IntegrationDepth): number => integrationCalls(stats, depth, basis);
     const texts: Record<IntegrationDepth, [string, string]> = {
-      quick: [t("ui.topic_chat_choice_quick"), t("ui.topic_chat_choice_quick_hint_0_1", children, calls("quick"))],
-      "bottom-up": [
-        t("ui.topic_chat_choice_bottom_up"),
-        t("ui.topic_chat_choice_bottom_up_hint_0", calls("bottom-up"))
+      quick: [
+        t("ui.topic_chat_choice_quick"), // Its cards that were never researched are researched too: that is why it can cost more calls than the next one.
+        stats.directUnresearchedLeaves
+          ? t("ui.card_depth_quick_research_0_1_2", children, stats.directUnresearchedLeaves, calls("quick"))
+          : t("ui.card_depth_quick_0_1", children, calls("quick"))
       ],
+      "bottom-up": [t("ui.topic_chat_choice_bottom_up"), t("ui.card_depth_bottom_up_0", calls("bottom-up"))],
       "research-first": [
         t("ui.topic_chat_choice_research_first"),
-        t("ui.topic_chat_choice_research_first_hint_0_1", stats.unresearchedLeaves, calls("research-first"))
+        t("ui.card_depth_research_first_0_1", stats.unresearchedLeaves, calls("research-first"))
       ]
     };
     this.takeOver();
     chat.begin(this.spoken(node, "synthesize", text), undefined, false, "preparing");
-    chat.finish(t("ui.topic_chat_choice_message_0_1_2", stats.levels, stats.topics, stats.researched), []);
+    chat.finish(t("ui.card_depth_message_0_1_2", stats.levels, stats.topics, stats.researched), []);
     chat.showChoices({
       prompt: "",
       picked: false,
       options: [
         ...INTEGRATION_DEPTHS.map(depth => ({
-          label: `${texts[depth][0]}\n${texts[depth][1]}`,
+          label: texts[depth][0],
+          note: texts[depth][1],
           pick: () => {
             const now = this.nodeOf(node.id);
             if (!now) new Notice(t("ui.card_task_gone"));

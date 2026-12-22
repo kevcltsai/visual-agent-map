@@ -228,7 +228,7 @@ test('P5 cut: pasting into its own branch or a descendant is refused and the map
     await tick(); await tick();
     assert.equal(JSON.stringify(h.map().nodes), before, `${target}: map unchanged`);
     assert.equal(h.history(), 0, `${target}: no history`);
-    assert.equal(h.notices.at(-1), 'A branch cannot be pasted into itself or its own subcards, so nothing was moved. Choose a card outside this branch.');
+    assert.equal(h.notices.at(-1), 'A branch cannot be pasted under itself, so nothing was moved. Select another card.');
     // A refused paste is a failed cut check: the dashed mark goes with the refusal, no Esc needed (UI audit bugfix-2).
     assert.deepEqual(marked(h), [], `${target}: the cut mark is cleared by the refusal`);
   }
@@ -244,7 +244,7 @@ test('P5 cut: a read-only map (topic selection mode) cannot be cut', async () =>
     const event = cutOf(h, ['leaf']);
     assert.equal(event.defaultPrevented, false, name);
     assert.equal(event.clipboardData.store.size, 0, `${name}: nothing written`);
-    assert.equal(h.notices.at(-1), 'This map is read-only now, so nothing was cut. End the presentation or wait until the cards have loaded, then cut again.', name);
+    assert.equal(h.notices.at(-1), 'This map is read-only right now, so nothing was cut. Try again after the presentation, or when the cards have loaded.', name);
     assert.equal(sessionOf(h).get(), null, `${name}: no cut recorded`);
   }
 });

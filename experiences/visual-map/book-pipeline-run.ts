@@ -15,7 +15,8 @@ import {
   chapterSources,
   checkState,
   fixTargetsOf,
-  priorOf
+  priorOf,
+  stillOf
 } from "../../core/book-pipeline/ai-proof";
 import {
   applyAiEdits,
@@ -83,7 +84,7 @@ import {
   type PipelineAction,
   type StepToken
 } from "../../core/book-pipeline/machine";
-import { closeAiRound, type BookItemRef } from "../../core/book-pipeline/ai-round";
+import { closeAiRound, skippedPrior, type BookItemRef } from "../../core/book-pipeline/ai-round";
 import { clearDraft } from "../../core/book-pipeline/draft";
 import { draftResume } from "./book-draft-resume";
 import { atlasOrderAgain, carriedDetail } from "./book-authored-tidy";
@@ -2130,7 +2131,7 @@ export class BookPipelineRuns {
     const run = { signal, admission: drive.admission };
     try {
       if (step === "proof") {
-        const prior = priorOf(same?.pending ?? []);
+        const prior = [...priorOf(same?.pending ?? []), ...skippedPrior(same)];
         const review = await untilAborted(
           signal,
           this.ports.aiProof(
@@ -2156,7 +2157,7 @@ export class BookPipelineRuns {
             reason: check.why ?? "unfixable"
           }));
         const done = await drive.store.commit(state =>
-          applyAiProof(state, token, { checked: review.checks.length, pending, open })
+          applyAiProof(state, token, { checked: review.checks.length, pending, open, still: stillOf(review) })
         );
         if (!done?.accepted) {
           await drive.store.commit(state => applyAiStopped(state, token, false));

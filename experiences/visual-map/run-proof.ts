@@ -9,6 +9,7 @@ import {
   checkState,
   fixTargetsOf,
   priorOf,
+  stillOf,
   type AiProofReview
 } from "../../core/book-pipeline/ai-proof";
 import {
@@ -46,7 +47,7 @@ import {
   BOOK_PROOF_BUSY,
   endInflight
 } from "../../core/book-pipeline/machine";
-import { checkUnfinished, closeAiRound, statusSkipped } from "../../core/book-pipeline/ai-round";
+import { checkUnfinished, closeAiRound, skippedPrior, statusSkipped } from "../../core/book-pipeline/ai-round";
 import { effectiveOrder, type AiProofState } from "../../core/book-pipeline/model";
 import { chapterBody, detailBlockOf, replaceDetailBlock } from "../../core/book-pipeline/note-sections";
 import { parseCardScope } from "../../core/book-pipeline/plan-text";
@@ -254,7 +255,8 @@ export class RunProof {
     const run = { signal, admission: drive.admission };
     try {
       if (step === "proof") {
-        const prior = priorOf((same?.pending ?? []).filter(target => !isLocked(target.chapter)));
+        const known = [...priorOf(same?.pending ?? []), ...skippedPrior(same)];
+        const prior = known.filter(target => !isLocked(target.chapter));
         const carried = kept();
         const reviewed = await untilAborted(
           signal,
@@ -299,6 +301,7 @@ export class RunProof {
             checked: review.checks.length,
             pending,
             open,
+            still: stillOf(review),
             ...(lockedIds.length ? { locked: lockedIds } : {})
           })
         );

@@ -57,9 +57,11 @@ export async function markStaleAfterRerun(host: FixRoundHost, drive: Drive): Pro
  * way says again what it said before the round, so nothing leaves the list without having been looked at.
  */
 export async function settleRedo(host: Pick<FixRoundHost, "giveBack">, drive: Drive): Promise<void> {
-  for (const [id, { issue }] of Object.entries(drive.store.state.redoing ?? {})) {
+  for (const [id, { issue, held }] of Object.entries(drive.store.state.redoing ?? {})) {
     const stage = drive.stages.get(id);
-    const ended = (stage === "checked" || stage === "needs-review") && !!drive.store.state.aiProof?.[id]?.done;
+    const slot = drive.store.state.aiProof?.[id];
+    // A chapter that was only checked still has the text its old problems are about: a check that did not finish replaces none of them.
+    const ended = (stage === "checked" || stage === "needs-review") && !!slot?.done && !(held && slot.incomplete);
     if (!ended && drive.cards.has(id)) await host.giveBack(drive, id, issue);
     await drive.store.commit(state => ({ state: endRedo(state, id, !ended), accepted: true }));
   }
@@ -166,7 +168,10 @@ export async function startFixRound(host: FixRoundHost, drive: Drive, data: Book
       await redoFailedChapters(redone, drive, () => host.now(), live, {
         run: async id => {
           const issue = cards.get(id)?.issue ?? "";
-          await drive.store.commit(state => ({ state: beginRedo(state, id, issue), accepted: true }));
+          await drive.store.commit(state => ({
+            state: beginRedo(state, id, issue, plan.recheck.includes(id)),
+            accepted: true
+          }));
           await host.redo(drive, id, plan.recheck.includes(id));
         },
         proof: id => host.proofAfterRedo(drive, id),

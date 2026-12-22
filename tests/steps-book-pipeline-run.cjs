@@ -6218,6 +6218,20 @@ for (const how of ['stop', 'unload']) test(`leftovers: a failed chapter is being
   runs.dispose();
 });
 
+test('leftovers: a chapter that may only be checked, stopped during its proofread: its status and every problem it had are still there', async () => {
+  const { r, st } = await againRig();
+  await r.repo.updateNoteRawGuarded(r.nodes[1].path, c => c.replace(/(detail:start -->\s*)/, '$1Mine. '), {});
+  await r.repo.writePipelineFields(r.nodes[1].path, { pipelineStage: 'needs-review', pipelineIssue: 'write failed: hand_edited' });
+  const before = plain((await r.state()).aiProof[idA(r)].open); assert.equal(before.length, 2);
+  const gate = defer(); let reached; const at = new Promise(done => { reached = done; });
+  st.hold = { reached, promise: gate.promise }; st.again = true; st.mode = 'hold-proof';
+  const running = r.runs.fixAgain(r.mapPath).catch(() => undefined); await at;
+  const stopped = r.runs.stop(r.mapPath); gate.resolve(); await stopped; await running; await settleRuns(r);
+  assert.equal((await r.note(1)).pipelineIssue, 'write failed: hand_edited'); assert.equal(stageOf(r.raw(1)), 'needs-review');
+  assert.deepEqual(plain((await r.state()).aiProof[idA(r)].open), before);
+  assert.equal((await r.state()).redoing, undefined);
+});
+
 test('leftovers: a failed chapter that holds the reader\'s notes is not written again; the calls it takes are counted with its sentence fixes', async () => {
   const { r } = await cleanBook(); await finishAi(r);
   await r.repo.writePipelineFields(r.nodes[1].path, { pipelineStage: 'needs-review', pipelineIssue: 'proof unmet: C1' });

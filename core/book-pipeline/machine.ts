@@ -31,17 +31,7 @@ import {
   type PipelineStep
 } from "./model";
 import { aiProofKey } from "./ai-proof";
-import {
-  AI_AGAIN_EXCLUDED,
-  aiSlot,
-  closeAiRound,
-  sameProblem,
-  sameSpot,
-  setAiSlot,
-  skippedAgain,
-  squash,
-  withSkips
-} from "./ai-round";
+import { AI_AGAIN_EXCLUDED, aiSlot, closeAiRound, sameSpot, setAiSlot, skippedAgain, squash } from "./ai-round";
 import { isStoredBookKind, type BookKind } from "./book-kind";
 
 export type PipelineStepKind = "global" | PipelineStep;
@@ -545,6 +535,8 @@ export function applyAiProof(
     open: readonly AiProofOpen[];
     /** The whole book: the chapters (card ids) this check left out because they were AI-locked; any makes the proofread `incomplete`. */
     locked?: readonly string[];
+    /** The earlier problems the check said are still there (their ids, the skipped ones as {@link skippedPrior} names them). */
+    still?: readonly string[];
   }
 ): Committed {
   const found = token.step === "proof" ? aiCurrent(data, token) : undefined;
@@ -552,14 +544,15 @@ export function applyAiProof(
   const next = clone(data);
   const slot: AiProofState = { ...found, checked: Math.max(found.checked, result.checked), attempts: 0 };
   delete slot.pending;
-  // A problem the reader skipped is left as it is: it is not sent to the fix, only listed (skipped) again.
-  const pending = result.pending.filter(item => !skippedAgain(item, found.before));
-  const open = [
-    ...result.open,
-    ...result.pending.flatMap(item => {
-      const skip = skippedAgain(item, found.before);
-      return skip ? [{ ...skip, id: item.id }] : [];
-    })
+  // A problem the reader skipped stays skipped, and nothing on that sentence goes to the fix by itself: a new problem there is listed.
+  const { hits, touches } = skippedAgain([...result.pending, ...result.open], found, result.still ?? []);
+  const pending = result.pending.filter(item => !touches(item));
+  const open: AiProofOpen[] = [
+    ...result.open.filter(item => !hits.has(item)),
+    ...result.pending
+      .filter(item => touches(item) && !hits.has(item))
+      .map(({ suggestion: _suggestion, ...item }) => ({ ...item, reason: "not_fixed" })),
+    ...(found.before ? [...hits].map(([item, skip]) => ({ ...skip, id: item.id })) : [])
   ];
   if (pending.length && slot.round < MAX_AI_FIX_ROUNDS) {
     slot.step = "fix";
@@ -596,14 +589,13 @@ export function applyAiProof(
       return written ? "still_present" : "not_fixed_in_time";
     });
     if (found.before) {
-      slot.open = withSkips(fresh, found.before);
+      slot.open = fresh;
       delete slot.again;
       delete slot.before;
     } else if (found.again) {
       // One more round over a finished proofread: the problems no edit can fix were never sent, so they stay (in front); the new check's duplicates of them are dropped.
       const kept = found.open.filter(item => item.skipped || AI_AGAIN_EXCLUDED.includes(item.reason));
-      const seen = (item: AiProofOpen): boolean =>
-        kept.some(old => (old.skipped ? sameProblem(old, item) : sameSpot(old, item)));
+      const seen = (item: AiProofOpen): boolean => kept.some(old => !old.skipped && sameSpot(old, item));
       slot.open = [...kept, ...fresh.filter(item => !seen(item))];
       delete slot.again;
     } else slot.open = fresh;
@@ -664,10 +656,7 @@ export function applyAiFix(
   // Nothing was written, so a re-check would read the same text again: the proofread ends here and the problems stay open.
   if (result.applied === 0) {
     slot.done = true;
-    slot.open = withSkips(
-      withOpen(found.open, found.pending ?? [], id => slot.refused?.[id] ?? "not_fixed"),
-      found.before
-    );
+    slot.open = withOpen(found.open, found.pending ?? [], id => slot.refused?.[id] ?? "not_fixed");
     delete slot.pending;
     delete slot.again;
     delete slot.before;
@@ -725,11 +714,7 @@ export function applyAiFailure(data: BookPipelineData, token: AiToken): Committe
       slot.open = slot.open.map(item =>
         tried.some(target => sameSpot(target, item)) ? { ...item, reason: "fix_failed" } : item
       );
-    } else
-      slot.open = withSkips(
-        withOpen(slot.open, slot.pending ?? [], () => "fix_failed"),
-        slot.before
-      );
+    } else slot.open = withOpen(slot.open, slot.pending ?? [], () => "fix_failed");
     delete slot.pending;
     delete slot.again;
     delete slot.before;

@@ -2,6 +2,7 @@
  * One more round over a finished AI proofread (a chapter's or the whole book's): opening it, closing it when it was cut short, and the
  * reader's "skip" of what is left. Pure, like the machine it serves (`machine.ts` runs the steps of the round).
  */
+import type { AiPriorIssue } from "./ai-proof";
 import { MAX_AI_FIX_ROUNDS, effectiveOrder, type AiProofOpen, type AiProofState, type BookPipelineData } from "./model";
 
 /** A reducer's answer: the new state, and whether anything was accepted (the same shape as the machine's). */
@@ -21,9 +22,6 @@ type Spot = { quote: string; chapter?: number };
 /** The same passage of the same chapter: ids are renumbered by every check, so problems are matched by this. */
 export const sameSpot = (a: Spot, b: Spot): boolean =>
   squash(a.quote) === squash(b.quote) && (a.chapter ?? 1) === (b.chapter ?? 1);
-/** The same problem, as a skip holds: the same passage and the same words about it. Another finding on that sentence is a new one, never hidden by the skip. */
-export const sameProblem = (a: Spot & { problem: string }, b: Spot & { problem: string }): boolean =>
-  sameSpot(a, b) && squash(a.problem) === squash(b.problem);
 /** The open problems no edit can fix: one more fix round never sends them (the AI judged so, the sources decide, or the text is the reader's). */
 export const AI_AGAIN_EXCLUDED: readonly string[] = [
   "unfixable",
@@ -113,16 +111,46 @@ export function reopenAiCheck(data: BookPipelineData, nodeId: string | undefined
 }
 /** What the slot says to the reader now: a whole check in progress still shows what was known before it. */
 export const shownProof = (slot: AiProofState): AiProofState => (slot.before ? { ...slot, ...slot.before } : slot);
-/** A finished whole check: the problems it found, a skipped one still skipped when the same problem is found again. */
-export const withSkips = (open: readonly AiProofOpen[], before: AiProofState["before"]): AiProofOpen[] =>
-  open.map(item =>
-    before?.open.some(old => old.skipped && sameProblem(old, item)) ? { ...item, skipped: true as const } : item
-  );
-/** What a whole check found that the reader skipped before: it is left as it is, so it never goes to the fix. */
-export const skippedAgain = (
-  item: Spot & { problem: string },
-  before: AiProofState["before"]
-): AiProofOpen | undefined => before?.open.find(old => old.skipped && sameProblem(old, item));
+/** The id a skipped problem is told to the next check under: apart from the ids of the problems still open. */
+const skipId = (id: string): string => `S-${id}`;
+const skipsOf = (slot: Pick<AiProofState, "open" | "before">): AiProofOpen[] =>
+  (slot.before ?? slot).open.filter(item => item.skipped);
+/** What the reader skipped, for the check that follows: it says of each whether the text still has it (its own words for a problem change every time). */
+export const skippedPrior = (slot: AiProofState | undefined): AiPriorIssue[] =>
+  (slot ? skipsOf(slot) : []).map(item => ({
+    id: skipId(item.id),
+    ...(item.chapter ? { chapter: item.chapter } : {}),
+    quote: item.quote,
+    problem: item.problem
+  }));
+/** How much two sentences share, by their letter pairs (0..1). */
+function alike(a: string, b: string): number {
+  const pairs = (text: string): Set<string> => new Set([...squash(text)].map((c, at, all) => c + (all[at + 1] ?? "")));
+  const [x, y] = [pairs(a), pairs(b)];
+  return (2 * [...x].filter(pair => y.has(pair)).length) / Math.max(1, x.size + y.size);
+}
+/**
+ * Which findings are problems the reader skipped: on the same sentence, and either in the same words or the one closest to it when the
+ * check said (`still`) that the skipped problem is still there. Any other finding on that sentence is a new one: listed, never hidden.
+ */
+export function skippedAgain<T extends Spot & { problem: string }>(
+  found: readonly T[],
+  slot: AiProofState,
+  still: readonly string[]
+): { hits: Map<T, AiProofOpen>; touches: (item: T) => boolean } {
+  const skips = skipsOf(slot);
+  const hits = new Map<T, AiProofOpen>();
+  for (const skip of skips) {
+    const near = found.filter(item => !hits.has(item) && sameSpot(item, skip));
+    const same = near.find(item => squash(item.problem) === squash(skip.problem));
+    const best = still.includes(skipId(skip.id))
+      ? [...near].sort((a, b) => alike(b.problem, skip.problem) - alike(a.problem, skip.problem))[0]
+      : undefined;
+    const hit = same ?? best;
+    if (hit) hits.set(hit, skip);
+  }
+  return { hits, touches: item => skips.some(skip => sameSpot(item, skip)) };
+}
 /** A round of {@link reopenAiRound} that did not finish (stopped, out of budget, closed with the map): the slot is closed again with the problems it had before. */
 export function closeAiRound(data: BookPipelineData, nodeId?: string): BookPipelineData {
   const found = aiSlot(data, nodeId);
@@ -199,20 +227,23 @@ export function setSkipped(data: BookPipelineData, ref: BookItemRef, on: boolean
   next.revision++;
   return { state: next, accepted: true };
 }
-/** A failed chapter is done again: what it says now is kept until {@link endRedo}, so a round cut short never loses it. */
-export function beginRedo(data: BookPipelineData, nodeId: string, issue: string): BookPipelineData {
+/** A failed chapter is done again (`held`: only checked): what it says now is kept until {@link endRedo}, so a round cut short never loses it. */
+export function beginRedo(data: BookPipelineData, nodeId: string, issue: string, held: boolean): BookPipelineData {
   const next = clone(data);
   const proof = next.aiProof?.[nodeId];
-  next.redoing = { ...(next.redoing ?? {}), [nodeId]: { issue, ...(proof ? { proof } : {}) } };
+  next.redoing = {
+    ...(next.redoing ?? {}),
+    [nodeId]: { issue, ...(proof ? { proof } : {}), ...(held ? { held } : {}) }
+  };
   next.revision++;
   return next;
 }
-/** The chapter was done again, or (`undo`) was not: its proofread as it was comes back unless a new one is there. */
+/** The chapter was done again, or (`undo`) was not: its proofread as it was comes back. */
 export function endRedo(data: BookPipelineData, nodeId: string, undo: boolean): BookPipelineData {
   if (!data.redoing?.[nodeId]) return data;
   const next = clone(data);
   const proof = next.redoing?.[nodeId].proof;
-  if (undo && proof && !next.aiProof?.[nodeId]?.done) setAiSlot(next, nodeId, proof);
+  if (undo && proof) setAiSlot(next, nodeId, proof);
   delete next.redoing?.[nodeId];
   if (!Object.keys(next.redoing ?? {}).length) delete next.redoing;
   next.revision++;

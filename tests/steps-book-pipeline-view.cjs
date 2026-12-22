@@ -669,7 +669,7 @@ test('start card: opens with the estimate (every step counted, about minutes), t
   assert.ok(modal.isOpen);
   assert.equal(h.entries.length, 0, 'nothing starts before the owner presses Start');
   const all = texts(modal.modalEl);
-  assert.ok(all.includes('3 張卡 · 約 12 分鐘 · 約 US$4.7 · 約 195 萬 token（估計值，不是上限）'), all.join('|'));
+  assert.ok(all.includes('3 張卡 · 約 12 分鐘 · 約 195 萬 token（估計值，不是上限）'), all.join('|'));
   assert.ok(all.includes('AI 會企劃、寫作、找圖、校對每一章；企劃好後停下來讓你看方向。'), 'one intro sentence holds the old promise lines');
   assert.ok(!all.some(x => /只會停一次|重跑那一章|前言 \+/.test(x)), 'no promise lines, no breakdown (the call-limit hint now says the book stops and asks when the limit is used up)');
   assert.equal(dom.find(modal.modalEl, i => i.tag === 'details'), undefined, 'no collapsed block: the settings are always open');
@@ -920,9 +920,9 @@ test('start card: the estimate counts every step of a chapter (plan, write and i
   near(start.bookStartEstimate(10, 4, owner).seconds, 0.5 * (20 + 20 + 2 * perCard + bookProof));
   near(start.bookStartEstimate(17, 8, owner).seconds, 0.5 * (20 + 20 + 3 * perCard + bookProof));
   lang('zh-TW');
-  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), '15 張卡 · 約 7 分鐘 · 約 US$8.4 · 約 348 萬 token（估計值，不是上限）');
+  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), '15 張卡 · 約 7 分鐘 · 約 348 萬 token（估計值，不是上限）');
   lang('en');
-  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), "15 cards · about 7 minutes · about US$8.4 · about 3.5M tokens (an estimate, not a limit)");
+  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), "15 cards · about 7 minutes · about 3.5M tokens (an estimate, not a limit)");
   lang('zh-TW');
 });
 
@@ -2076,15 +2076,15 @@ test('P4 gate words: the plan review counts, buttons and progress use the new st
 test('P4 words in en and zh-CN; the start dialog line is the card count, time and calls only (no preface/chapter/section breakdown, 2026-11-23); card menu line', () => {
   const est = () => bundle.bookStartEstimateText(bundle.bookStartEstimate(10, 4));
   lang('zh-TW');
-  assert.match(est(), /^10 張卡 · 約 \d+ 分鐘 · 約 US\$5\.7 · 約 234 萬 token（估計值，不是上限）$/);
+  assert.match(est(), /^10 張卡 · 約 \d+ 分鐘 · 約 234 萬 token（估計值，不是上限）$/);
   lang('en');
-  assert.match(est(), /^10 cards · about \d+ minutes · about US\$5\.7 · about 2\.3M tokens \(an estimate, not a limit\)$/);
+  assert.match(est(), /^10 cards · about \d+ minutes · about 2\.3M tokens \(an estimate, not a limit\)$/);
   lang('zh-CN');
-  assert.match(est(), /^10 张卡 · 约 \d+ 分钟 · 约 US\$5\.7 · 约 234 万 token（估算值，不是上限）$/);
+  assert.match(est(), /^10 张卡 · 约 \d+ 分钟 · 约 234 万 token（估算值，不是上限）$/);
   // T6: a small book shows its own estimate (retries included), never the 10 million automatic floor; an owner's limit is not the estimate (its own field shows it).
   lang('zh-TW');
   assert.doesNotMatch(bundle.bookStartEstimateText(bundle.bookStartEstimate(2, 2)), /1,000 萬/);
-  assert.match(bundle.bookStartEstimateText(bundle.bookStartEstimate(2, 2)), /約 US\$1\.3 · 約 53 萬 token（估計值，不是上限）$/);
+  assert.match(bundle.bookStartEstimateText(bundle.bookStartEstimate(2, 2)), /約 53 萬 token（估計值，不是上限）$/);
   assert.match(bundle.bookStartEstimateText(bundle.bookStartEstimate(2, 2, undefined, 5_000_000)), /約 53 萬 token（估計值，不是上限）$/);
   assert.equal(bundle.bookStartEstimate(2, 2).limit, 10_000_000, 'the floor stays as the internal limit');
   lang('en');
@@ -2877,24 +2877,21 @@ test('completion status: the baseline book (3 cards not passed) reads "not finis
 });
 
 test('estimate accuracy: the coffee benchmark book (30 min, illustrated, 14 cards, all Sonnet) is estimated within 30% of what it used; the reading time recalculates it', () => {
-  // Measured run: 116 calls, 3,059,232 input + 169,387 output tokens, about US$7.81.
-  const actual = { calls: 116, input: 3_059_232, output: 169_387, usd: 7.81 };
+  // Measured run: 116 calls, 3,059,232 input + 169,387 output tokens.
+  const actual = { calls: 116, input: 3_059_232, output: 169_387 };
   const sonnet = { plan: 'claude:sonnet', write: 'claude:sonnet', images: 'claude:sonnet', proof: 'claude:sonnet' };
   const at = (minutes, cards = 14, models = sonnet) => bundleStart.bookStartEstimate(cards, 3, models, undefined, { minutes, unit: '字' }, 'illustrated');
   const base = at(30);
   const within = (estimate, real) => assert.ok(estimate / real >= 0.7 && estimate / real <= 1.3, `${estimate} vs ${real}: ratio ${(estimate / real).toFixed(2)}`);
   within(base.tokens, actual.input + actual.output);
   within(base.tokens, actual.input);
-  within(base.usd, actual.usd);
   // The old estimate (upper bound x 35,000, about 3.5 times what was used) is no longer the shown number.
   assert.ok(base.tokens < base.calls * 35_000 / 2, 'the shown tokens are the expected run, not the bound');
   // A longer reading time makes every card longer: the estimate changes and stays in line with the cards (calls do not change).
   const hour = at(60);
-  assert.ok(hour.usd > base.usd && hour.tokens > base.tokens && hour.seconds > base.seconds, 'one hour costs more than half an hour');
+  assert.ok(hour.tokens > base.tokens && hour.seconds > base.seconds, 'one hour costs more than half an hour');
   assert.equal(hour.calls, base.calls, 'every card stays: the reading time does not change the card count');
-  assert.ok(hour.usd < base.usd * 2, 'half of a call is not the chapter text: twice the time is less than twice the cost');
-  assert.equal(at(30, 14, undefined).usd, base.usd, 'no models: all Sonnet');
-  assert.ok(at(30, 14, { ...sonnet, write: 'claude:opus' }).usd > base.usd, 'a dearer model costs more');
+  assert.ok(hour.tokens < base.tokens * 2, 'half of a call is not the chapter text: twice the time is less than twice the tokens');
   // The bound stays the token limit: the 10 million floor is not the estimate.
   assert.equal(base.limit, Math.max(10_000_000, base.calls * 35_000));
 });

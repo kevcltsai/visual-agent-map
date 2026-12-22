@@ -3327,7 +3327,7 @@ export const zhTW: Record<TranslationKey, string> = {
     "已變回一般心智圖。拿掉了進度列、全書企劃和校對提示框；章節正文沒有再改動，筆記裡其他圖文書留下的區塊還在。",
   "ui.book_add_budget_0": "加額度繼續（約 {0} 萬 token）",
   "ui.book_budget_title_0_1": "額度快用完：寫好的 {0} 章已收尾，還差 {1} 章",
-  "ui.book_start_estimate_0_1_2_3": "{0} 張卡 · 約 {1} · 約 US${2} · 約 {3} 萬 token（估計值，不是上限）",
+  "ui.book_start_estimate_0_1_2": "{0} 張卡 · 約 {1} · 約 {2} 萬 token（估計值，不是上限）",
   "ui.book_start_language": "書的語言",
   "ui.book_start_language_hint":
     "整本書（正文、序章、摘要、圖說）都用這個語言寫。預設依這張心智圖與標題判斷，要換別的語言可以在這裡改。",

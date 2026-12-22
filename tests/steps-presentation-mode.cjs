@@ -361,7 +361,7 @@ test('42: the new CSS stays out of the share viewer (every rule starts with .vam
   assert.ok(block.length > 20, 'the block exists');
   const rules = block.split('\n').filter(l => l.trim() && !l.startsWith('/*'));
   assert.ok(rules.length >= 4);
-  for (const rule of rules) assert.ok(rule.startsWith('.vam-view '), rule);
+  for (const rule of rules) assert.match(rule, /^\.vam-view(?:\[data-presenting\])? /, rule);
   assert.match(block, /\[data-presenting\] \.vam-node \{[^}]*opacity: 0\.35/);
   assert.match(block, /\.vam-node\.is-presenting \{[^}]*opacity: 1/);
 });

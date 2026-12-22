@@ -2532,7 +2532,8 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-book-kind-pic .is-join { left: 24px; top: 10px; width: 12px; height: 2px; background: var(--text-normal); }
 .vam-book-kind-preview { margin-top: 8px; }
 .vam-book-kind-preview-label { display: block; color: var(--text-muted); margin-bottom: 4px; }
-.vam-book-kind-frame { display: block; width: 100%; height: auto; border: 1px solid var(--background-modifier-border); border-radius: 6px; }
+.vam-book-kind-crop { overflow: hidden; border: 1px solid var(--background-modifier-border); border-radius: 6px; }
+.vam-book-kind-frame { display: block; width: 100%; height: auto; }
 .vam-book-kind-pic .is-l1 { top: 7px; }
 .vam-book-kind-pic .is-l2 { top: 14px; }
 .vam-book-kind-pic .is-l3 { top: 21px; width: 22px; }
@@ -2630,5 +2631,5 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-book-start-more { margin: 8px 0 10px; }
 .vam-book-start-models-where { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; color: var(--vam-muted, var(--text-muted)); font-size: var(--font-ui-small); }
 /* The sample page is a glance, not a page to read here: cropped, so the kinds, the promise and "More settings" share the first screen. */
-.vam-book-start-top .vam-book-kind-frame { max-height: 190px; object-fit: cover; object-position: top; }
+.vam-book-start-top .vam-book-kind-crop { max-height: 190px; }
 .vam-book-start-more-summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }

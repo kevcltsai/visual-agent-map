@@ -104,7 +104,7 @@ const KIND_DRAWING: Record<BookKind, readonly string[]> = {
 function renderKindPreview(parent: HTMLElement, kind: BookKind): void {
   parent.empty();
   parent.createEl("small", { text: t("ui.book_kind_preview_label"), cls: "vam-book-kind-preview-label" });
-  parent.createEl("img", {
+  parent.createDiv({ cls: "vam-book-kind-crop" }).createEl("img", {
     cls: "vam-book-kind-frame",
     attr: { src: KIND_PREVIEW_IMAGES[kind], alt: t("ui.book_kind_preview_label") }
   });

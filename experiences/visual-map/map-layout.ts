@@ -369,20 +369,25 @@ export class MapLayout {
     }
   }
   /**
-   * Heights of the cards the change under way folds or unfolds: the drawn card is still in its old state, and a folded card
-   * is taller by its "Expand N" row. The height it last had in the new state, else the drawn one plus that row.
+   * Heights the layout must not read off the screen: the cards the change under way folds or unfolds (the drawn card is still
+   * in its old state), and, zoomed out, any card folded there (its seen height is from before the fold). A folded card is
+   * taller by its "Expand N" row: the height it last had in its new state, else the one seen plus that row.
    */
   private heightsAfterFold(map: MapDocument): Map<string, number> | null {
     if (!this.map || map === this.map || this.viewHeights || this.heightsSeenMap !== map.id) return null;
     const shown = new Map(this.map.nodes.map(node => [node.id, !!node.collapsed]));
+    const tier = this.inZoomTier();
     const pins = new Map<string, number>();
     for (const node of map.nodes) {
       const folded = !!node.collapsed;
-      if (!shown.has(node.id) || shown.get(node.id) === folded) continue;
+      if (!shown.has(node.id)) continue;
+      if (shown.get(node.id) === folded && !(tier && folded && this.heightsSeen.has(node.id))) continue;
       const known = this.heightsKnown.get(this.foldKey(node.id, folded));
       const drawn = this.layoutCardHeightOf(node.id);
       const header = this.mapCanvas.cardEls.get(node.id)?.querySelector?.(".vam-node-header");
-      const row = folded && !node.height && !header?.childElementCount ? FOLD_ROW_HEIGHT : 0;
+      // The row is there already when the header shows anything besides the fold button.
+      const hasRow = !!header?.querySelector(":scope > :not(.vam-collapse-button)");
+      const row = folded && !node.height && !hasRow ? FOLD_ROW_HEIGHT : 0;
       const height = known ?? (drawn ? drawn + row : undefined);
       if (height) pins.set(node.id, height);
     }

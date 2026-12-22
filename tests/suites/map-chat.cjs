@@ -3064,6 +3064,12 @@ integrationTest('goal: a branch folded by the change is laid out with room for i
   layout.heightsKnown.set(`${h.ids.a}|1`, 131);
   assert.deepEqual(JSON.parse(JSON.stringify([...layout.heightsAfterFold(copy)])), [[h.ids.a, 131]]);
   target.collapsed = false; assert.equal(layout.heightsAfterFold(copy), null, 'nothing folded: nothing pinned');
+  // Zoomed out, a card that was folded there keeps the height seen before the fold: it gets the row on every later layout too.
+  layout.heightsKnown = new Map(); layout.inZoomTier = () => true; layout.heightsSeen = new Map([[h.ids.a, 100]]);
+  const shown = h.view.map.nodes.find(n => n.id === h.ids.a); shown.collapsed = true; target.collapsed = true;
+  assert.deepEqual(JSON.parse(JSON.stringify([...layout.heightsAfterFold(copy)])), [[h.ids.a, 124]]);
+  layout.inZoomTier = () => false; assert.equal(layout.heightsAfterFold(copy), null, 'at normal zoom the drawn card is measured');
+  shown.collapsed = false;
   target.collapsed = true; layout.arrangeAll(copy); assert.equal(layout.cardHeightOf(h.ids.a), 100, 'the pin ends with the layout');
 });
 // A9：P1.4 局部推開取代整圖重排（決策 A9-UI）。舊：第六行是自動整圖排版；新：卡片局部放置，沒有整圖排版行。

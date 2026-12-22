@@ -3971,7 +3971,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.trust_low_text":
     "還沒上網核對：AI 已有的知識，或你寫的、改過的。也包括查過但找不到來源的卡（標著「查不到來源」）。不一定錯，要用之前先確認。",
   "ui.trust_mid": "中",
-  "ui.trust_mid_text": "AI 上網找過，但還沒逐項對完：只看了搜尋結果，或有些數字對不上來源。",
+  "ui.trust_mid_text":
+    "AI 上網找過。快速研究沒打開網頁，連結裡不一定找得到卡片上的說法；完整研究則是沒能確認每項都對得上來源。",
   "ui.trust_high": "高",
   "ui.trust_high_text": "AI 打開網頁逐項核對過，數字都有出處。",
   "ui.trust_raise_title": "想提高可信度？",

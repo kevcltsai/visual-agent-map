@@ -3970,7 +3970,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.trust_low_text":
     "还没上网核对：AI 已有的知识，或你写的、改过的。也包括查过但找不到来源的卡（标着“查不到来源”）。不一定错，要用之前先确认。",
   "ui.trust_mid": "中",
-  "ui.trust_mid_text": "AI 上网找过，但还没逐项对完：只看了搜索结果，或有些数字对不上来源。",
+  "ui.trust_mid_text":
+    "AI 上网找过。快速研究没打开网页，链接里不一定找得到卡片上的说法；完整研究则是没能确认每项都对得上来源。",
   "ui.trust_high": "高",
   "ui.trust_high_text": "AI 打开网页逐项核对过，数字都有出处。",
   "ui.trust_raise_title": "想提高可信度？",

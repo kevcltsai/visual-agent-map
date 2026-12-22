@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- The explanation of trust level "Medium" says plainly that a quick research does not open the pages it links to, so a link may not contain what the card says. The level itself means the same as before.
 - The picture book's start screen shows the model of each step again, under "More settings", and you change it there; the ⓘ beside each step says what it does and how strong a model it needs, and what you typed stays. The change is saved when you press Start, as the new setting. When writing and proofreading use the same model, a line says that a different one finds more mistakes.
 - Fixed: in the picture book's start screen, a purple line no longer lies on the heading of the whole-book settings while the AI prepares its suggestions. The same line is gone from a reference card on the map while its card is being read.
 - The first map grows while the AI writes it. The titles of the whole first level come first, faint until their cards are written; then each card appears on the empty canvas as soon as it is written, the one being written turns, and a line says how many there are and which branch is next. When the map gets too big to read, a finished branch closes and says how many cards it holds, so the finished map opens on its first level; a map that fits stays open. Stop now keeps the cards that are finished; one undo takes them all back.

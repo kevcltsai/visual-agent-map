@@ -4275,7 +4275,7 @@ export const en = {
     'Not checked on the web: the AI\'s own knowledge, or text you wrote or changed. Also cards that were looked up with no source found (tagged "No source found"). Not necessarily wrong; check before you rely on it.',
   "ui.trust_mid": "Medium",
   "ui.trust_mid_text":
-    "The AI looked on the web but not everything is matched: it only read search results, or some numbers did not match a source.",
+    "The AI looked on the web. A quick research does not open the pages, so a link may not contain what the card says; a full research could not confirm that every item matches a source.",
   "ui.trust_high": "High",
   "ui.trust_high_text": "The AI opened the web pages and checked item by item; every number has a source.",
   "ui.trust_raise_title": "Want it higher?",

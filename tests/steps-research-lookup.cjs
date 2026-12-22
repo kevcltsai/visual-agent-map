@@ -115,6 +115,17 @@ test('a 淺研究 rewrite keeps the links the note, the task or the user already
   assert.ok(cited.result.detail.startsWith('Now 5 x.'), 'an earlier list is no source for a sentence');
 });
 
+test('a 淺研究 sources section with words but no source holds only the page list; a line the note had stays', async () => {
+  const looked = await lookUp([claudeSearch([SEARCHED])], reply({ facts: [fact({ url: SEARCHED, title: 'Lead page', opened: false })] }), { researchDepth: 'fast', searchOnly: true });
+  const detail = line => `### Core conclusions\n\nReportedly 5.\n\n### Sources\n\n${line}\n\n### Update log\n\n- First.`;
+  const own = 'Ask Lee about the rent.';
+  const plain = (await writing(looked, detail('The program lists the pages found.'), { researchDepth: 'fast' })).result.detail;
+  assert.ok(!plain.includes('The program lists') && plain.includes(SEARCHED), plain);
+  assert.ok((await writing(looked, detail(own), { researchDepth: 'fast', detail: detail(own) })).result.detail.includes(own));
+  assert.ok((await writing(looked, detail('- [[My note]]'), { researchDepth: 'fast' })).result.detail.includes('[[My note]]'));
+  assert.ok((await writing(looked, detail('- A book title'), { researchDepth: 'fast' })).result.detail.includes('A book title'));
+});
+
 test('a full research takes the 淺研究 line and heading away and keeps the links', async () => {
   const quick = await lookUp([claudeSearch([SEARCHED])], reply({ facts: [fact({ url: SEARCHED, title: 'Lead page', opened: false })] }), { researchDepth: 'fast', searchOnly: true });
   const old = (await writing(quick, 'Text.\n', { researchDepth: 'fast' })).result.detail;

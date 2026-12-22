@@ -20,6 +20,8 @@ const headingOf = (line: string, level: 3 | 4): string | undefined => {
 
 const HEADINGS = new Set(LOCALES.map(locale => lower(translateNote(locale, "note.searched_pages"))));
 const EXPLAINED = new Set(LOCALES.map(locale => lower(translateNote(locale, "note.searched_pages_explained"))));
+/** A line that may name a source: a list item, an address, a vault link or embed, a [S1] marker or a footnote. */
+const SOURCE = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]|https?:\/\/|\[\[|\]\(|\[S\d+|\[\^/i;
 /** A list line that holds one link and nothing else. */
 const PAGE_LINE = /^[ \t]*[-*+][ \t]+\[(.*)\]\(<?(https?:\/\/[^\s>]+?)>?\)[ \t]*$/;
 
@@ -55,13 +57,14 @@ export function takeSearchedPages(detail: string, keepLinks = false): { detail: 
  * used to put beside a sentence led to a page without that statement). The pages are listed here, by the program, in their own block
  * at the end of the sources section, with one line saying what they are. `detail` holds no such block any more
  * ({@link takeSearchedPages}); a page the note links elsewhere is not listed. A note without a sources section gets one, before its
- * update log.
+ * update log. `previous` is the earlier Detail.
  */
 export function listSearchedPages(
   detail: string,
   pages: readonly SearchedPage[],
   language: ContentLanguage,
-  template: DetailTemplate
+  template: DetailTemplate,
+  previous = ""
 ): string {
   const have = new Set(webUrlsIn(detail).map(webUrlKey));
   const items: string[] = [];
@@ -86,12 +89,14 @@ export function listSearchedPages(
   ];
   const sources = find(sourcesHeadingKeys(template));
   if (sources >= 0) {
-    // "Nothing new in this section" above a list of pages would contradict it.
-    const nothing = new Set(LOCALES.map(locale => lower(translateNote(locale, "note.no_new_information"))));
+    // Without a source of its own the section only says again that nothing was opened (or that the program lists the pages): the
+    // block says it. A line the earlier note had is not the model's and stays.
     let end = lines.findIndex((line, index) => index > sources && !code[index] && /^###[ \t]/.test(line));
     if (end < 0) end = lines.length;
-    const body = lines.slice(sources + 1, end).filter(line => line.trim());
-    if (body.every(line => nothing.has(lower(line))))
+    const earlier = new Set(previous.split("\n").map(line => line.trim()));
+    const nothing = new Set(LOCALES.map(locale => lower(translateNote(locale, "note.no_new_information"))));
+    const body = lines.slice(sources + 1, end).filter(line => line.trim() && !nothing.has(lower(line)));
+    if (!body.some(line => SOURCE.test(line) || earlier.has(line.trim())))
       return [...lines.slice(0, sources + 1), "", ...block, "", ...lines.slice(end)].join("\n");
     return insertAfterBlock(lines, code, sources, block, /^###[ \t]/, true);
   }

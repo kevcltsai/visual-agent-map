@@ -837,7 +837,8 @@ export class AiTaskService {
             ),
             [...reply.pages.filter(page => listed.has(webUrlKey(page.url))), ...searchedPages],
             outputLanguage,
-            result.decidedTemplate ?? input.detailTemplate ?? standardTemplate(noteLanguageOf(outputLanguage))
+            result.decidedTemplate ?? input.detailTemplate ?? standardTemplate(noteLanguageOf(outputLanguage)),
+            old.detail
           );
         } else if (sourceCheck === "open")
           // The book's "open the pages" check: a link this call did not open (and no input held) is removed, never marked.

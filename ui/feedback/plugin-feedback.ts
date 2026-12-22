@@ -34,8 +34,6 @@ const systemName = (): string =>
 
 /** Settings that change how VAM works, by name: only switches, numbers and choices, never a folder, a path or a template. */
 const SETTINGS = [
-  "cliModel",
-  "cliReasoning",
   "aiTaskTimeoutMinutes",
   "maxAutoCalls",
   "autoShortResearch",
@@ -59,7 +57,7 @@ const SETTINGS = [
 
 function environment(plugin: VisualAgentMapPlugin): string {
   const { settings } = plugin;
-  const { model } = plugin.currentModelChoice();
+  const choice = plugin.currentModelChoice();
   return JSON.stringify(
     {
       vam: plugin.manifest.version,
@@ -67,7 +65,7 @@ function environment(plugin: VisualAgentMapPlugin): string {
       system: systemName(),
       language: settings.language,
       aiTools: { codex: plugin.codexDiagnostic().installed, claude: plugin.claudeDiagnostic().installed },
-      usedTool: plugin.aiRuntime.runtimeFor(model).capabilities.id,
+      chosen: { tool: plugin.aiRuntime.runtimeFor(choice.model).capabilities.id, ...choice },
       ownToolPath: {
         codex: settings.codexPath !== DEFAULT_SETTINGS.codexPath,
         claude: settings.claudePath !== DEFAULT_SETTINGS.claudePath

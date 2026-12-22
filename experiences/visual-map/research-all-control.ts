@@ -8,6 +8,7 @@ import { MapWrite } from "./map-write";
 import { PlanBlocks } from "./plan-blocks";
 import { addTally, researchWebText, type ResearchWebTally } from "./chat-research-run";
 import { runReport, stoppedAlone, type SkipReason } from "./research-report";
+import { noWebSource } from "../../core/card-trust";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import { RunAvailability } from "./run-availability";
 import { TopicIntegration } from "./topic-integration";
@@ -209,7 +210,15 @@ export class ResearchAllControl {
     // Why a card was left alone, as far as it is known.
     const leftAlone = new Map<string, SkipReason>();
     for (const id of treeCards)
-      if (!wanted.has(id)) leftAlone.set(id, this.cardContext.isFinalQuestionId(id) ? "final" : "researched");
+      if (!wanted.has(id))
+        leftAlone.set(
+          id,
+          this.cardContext.isFinalQuestionId(id)
+            ? "final"
+            : noWebSource(this.session.notes.get(id))
+              ? "filled"
+              : "researched"
+        );
     // The cards this run wrote on the cards below them; they are marked when it ends.
     const writtenIds = new Set<string>();
     // By title at the time: the card may be deleted before the run ends.
@@ -578,6 +587,7 @@ export class ResearchAllControl {
         treeCards.length
           ? [
               t("ui.research_all_nothing_left_0", treeCards.length),
+              ...([...leftAlone.values()].includes("filled") ? [t("ui.research_filled_next")] : []),
               ...(offered ? [t("ui.research_all_redo_0", t("ui.research_all_again"))] : [])
             ].join(" ")
           : t("ui.research_all_no_tree")

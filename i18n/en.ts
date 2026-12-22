@@ -254,7 +254,8 @@ export const en = {
   "ui.exchange_export_opml": "Export as OPML",
   "ui.exchange_export_freemind": "Export as FreeMind (.mm)",
   "ui.exchange_exported": "Exported to {0}",
-  "ui.exchange_export_failed": "Export failed: {0}",
+  "ui.exchange_export_failed":
+    "The file was not exported. Check that the vault can be written to and the disk has free space, then try again.",
   "ui.ai_status_preparing": "Preparing",
   "ui.ai_status_sent": "Sent",
   "ui.ai_status_received": "Received",
@@ -505,7 +506,7 @@ export const en = {
   "ui.map_sources_already_added_0": '"{0}" is already added',
   "ui.map_sources_added_one_0": 'Added "{0}"',
   "ui.map_sources_added_many_0": "Added {0} items",
-  "ui.map_sources_save_failed_0": "Could not save the data sources: {0}",
+  "ui.map_sources_save_failed": "The data sources were not saved. Please try again.",
   "ui.map_sources_kind_file": "Markdown",
   "ui.map_sources_kind_folder": "Folder",
   "ui.map_sources_drop_main": "Drag files, folders or mind maps from the left to here",
@@ -3231,8 +3232,8 @@ export const en = {
   "ui.reading_size_xlarge": "Extra large",
   "ui.settings_ai_connection_name": "AI connection",
   "ui.settings_ai_connection_desc": "Where Codex and Claude Code are installed, and their status.",
-  "ui.settings_connected_count_0": "{0} connected",
-  "ui.settings_not_connected": "Not connected",
+  "ui.settings_connected_count_0": "{0} installed",
+  "ui.settings_not_connected": "Not installed",
   "ui.settings_ai_connection_intro": "Install either one to use AI.",
   "ui.settings_status": "Status",
   "ui.settings_cli_found_0": "Found: {0}",
@@ -3537,8 +3538,6 @@ export const en = {
     "All {1} cards stay in the book; each is kept shorter. Even at their shortest they need more than {0} characters, so the book will take about {2} minutes to read.",
   "ui.book_start_fit_words_0_1_2":
     "All {1} cards stay in the book; each is kept shorter. Even at their shortest they need more than {0} words, so the book will take about {2} minutes to read.",
-  "ui.book_start_fit_all_chars_0_1": "The book has at most about {0} characters. All {1} cards fit.",
-  "ui.book_start_fit_all_words_0_1": "The book has at most about {0} words. All {1} cards fit.",
   "ui.book_kind_label": "Which kind of book?",
   "ui.book_kind_illustrated": "Illustrated book",
   "ui.book_kind_illustrated_desc": "Text explains, pictures help.",
@@ -3548,10 +3547,6 @@ export const en = {
   "ui.book_kind_atlas_desc": "One picture opens one idea, and leaves you with a question.",
   "ui.book_kind_preview_label": "Sample page (not your content)",
   "ui.book_kind_unreadable": "Unreadable (shown as illustrated book)",
-  "ui.book_start_fit_all_looking_chars_0_1":
-    "The book has at most about {0} characters of text; the rest of the time is for looking. All {1} cards fit.",
-  "ui.book_start_fit_all_looking_words_0_1":
-    "The book has at most about {0} words of text; the rest of the time is for looking. All {1} cards fit.",
   "ui.book_start_fit_looking_chars_0_1_2":
     "All {1} cards stay in the book; each is kept shorter. Even at their shortest they need more than {0} characters of text, so the book will take about {2} minutes to read.",
   "ui.book_start_fit_looking_words_0_1_2":
@@ -4185,7 +4180,7 @@ export const en = {
   "ui.research_all_preview_pick_title": "Quick research: which trees",
   "ui.research_all_notes": "Full research",
   "ui.research_all_notes_pick_title": "Full research: which trees",
-  "ui.research_all_nothing_left_0": "All {0} cards are researched already, so there is nothing new to do.",
+  "ui.research_all_nothing_left_0": "All {0} cards already have content; there is no new card to do.",
   "ui.research_all_redo_0": "To do all of them again, choose “{0}”.",
   "ui.research_all_redo_summary_0": "To write only the summaries again, choose “{0}”.",
   "ui.research_all_no_tree": "No tree to research: a tree is a card with subcards below it.",
@@ -4226,6 +4221,7 @@ export const en = {
   "ui.research_skip_same_0": "already up to date {0}",
   "ui.research_skip_edited_0": "kept as you edited it {0}",
   "ui.research_skip_lacking_0": "{0} need research first",
+  "ui.research_skip_filled_0": "have content but no web source {0}",
   "ui.research_failed_cards_0": "Failed: {0}.",
   "ui.research_failed_cards_0_1": "Failed: {0} and others, {1} cards in all.",
   "ui.research_cards_stopped_0": "You stopped {0}; its content is as it was.",
@@ -4249,6 +4245,7 @@ export const en = {
   "ui.research_cross_left":
     "The cards may still disagree with each other. Open the arrow beside “Research all” and choose “Proofread all”.",
   "ui.research_left_open_0_1": "{0}: {1} open",
+  "ui.research_filled_next": "To look them up on the web, pick cards from the ⓘ at the bottom left.",
   "ui.plan_then_search": "Plan, then look up",
   "ui.sentence_end": ".",
   "ui.other_language_0_1":

@@ -802,7 +802,7 @@ export class BookStartModal extends Modal {
   private unit(): ReadingUnit {
     return this.language ? unitForLanguage(this.language) : (this.input.unit ?? "字");
   }
-  /** The reading time: the shared choice (30 min, 1 hour, 3 hours, custom), then what it holds of the map and the "smaller wins" line. */
+  /** The reading time: the shared choice (30 min, 1 hour, 3 hours, custom), then a line when the map does not fit in it, and the "smaller wins" line. */
   private renderReading(parent: HTMLElement): void {
     const choice = renderReadingChoice(parent, this.minutes, minutes => {
       this.minutes = minutes;
@@ -827,19 +827,10 @@ export class BookStartModal extends Modal {
     const words = unit === "words";
     // Illustrated: the whole ceiling is text. Another kind: only its share is text, the rest of the time is for looking.
     const looking = this.kind !== "illustrated";
+    // Said only when the time does not hold every card: a book that fits leaves nothing to change.
     this.fitEl?.setText(
       longer === undefined
-        ? t(
-            looking
-              ? words
-                ? "ui.book_start_fit_all_looking_words_0_1"
-                : "ui.book_start_fit_all_looking_chars_0_1"
-              : words
-                ? "ui.book_start_fit_all_words_0_1"
-                : "ui.book_start_fit_all_chars_0_1",
-            number,
-            this.input.cards
-          )
+        ? ""
         : t(
             looking
               ? words
@@ -853,6 +844,7 @@ export class BookStartModal extends Modal {
             longer
           )
     );
+    this.fitEl?.toggleClass("is-empty", longer === undefined);
     // Only a length the owner typed is a ceiling: a grey suggestion is a hint, not a setting.
     const ceiling = lengthRange(this.fields?.areas.get("length")?.value.trim() || "");
     this.smallerEl?.setText(ceiling ? t("ui.book_start_length_smaller") : "");

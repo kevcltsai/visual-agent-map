@@ -1344,8 +1344,9 @@ test('ebook golden: the mind-map share of the fixture is byte-identical to the o
     // Re-taken when a zoomed-out map began to show only a plus beside a card (viewer style) and the shared fit learned to keep a covered strip free, which the viewer does not use (viewer script); the rest is the same.
     // Re-taken when the shared fit learned a smallest zoom, which the viewer does not use (only the viewer script differs, by that parameter).
     // Re-taken when a card that is not researched lost its dashed frame (viewer style); the zoom percentage's own rule moved into viewer.css, same look.
-    assert.equal(hashOf([]), '737ce729576d639230c7e9c7598d79582aaac51cb935da325f1c9a73e7ccff23');
-    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '51a6658b2ce26e196982d35e973fa6491d21283e1da93c89527cf129ba7ec2ed');
+    // Re-taken when the map's usage button lost its number (its rule sits in the stylesheet the viewer style is cut from; the viewer has no such button).
+    assert.equal(hashOf([]), '48d85735b64696e19dc0518dc8d5b1372cf54f67779282c94aaba430d479c4c6');
+    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '4e26f0213a873e1bd99a0936a6a024cd503378658b808ccd359f9ab664d3c238');
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

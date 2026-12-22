@@ -4350,7 +4350,7 @@ integrationTest('C5: the map commands apply only to an active map view (topic on
   const calls = [];
   view.mapQueue.enqueue = work => work();
   view.topicCreate.addNode = parent => { calls.push(['add', parent?.id ?? null]); };
-  view.askAiAboutSelectedCard = () => calls.push(['ai', view.selection.state.selected]);
+  view.chat = { toggleFromCommand: () => calls.push(['ai', view.selection.state.selected]) }; view.plugin.aiReadyForModel = async () => true; view.plugin.currentModelChoice = () => ({ model: 'm' });
   view.cardTextEdit.startCardTitleEdit = node => calls.push(['rename', node.id, view.notes.get(node.id).title]);
   view.openDetails = node => calls.push(['details', node.id]);
   view.layoutControls.toggleCollapsed = node => calls.push(['collapse', node.id]);
@@ -4384,7 +4384,7 @@ integrationTest('C5: the map commands write nothing while the notes load or the 
   const calls = [];
   view.mapQueue.enqueue = work => work();
   view.topicCreate.addNode = parent => { calls.push(['add', parent?.id ?? null]); };
-  view.askAiAboutSelectedCard = () => calls.push(['ai', view.selection.state.selected]);
+  view.chat = { toggleFromCommand: () => calls.push(['ai', view.selection.state.selected]) }; view.plugin.aiReadyForModel = async () => true; view.plugin.currentModelChoice = () => ({ model: 'm' });
   view.cardTextEdit.startCardTitleEdit = node => calls.push(['rename', node.id]);
   view.layoutControls.toggleCollapsed = node => calls.push(['collapse', node.id]);
   view.openDetails = node => calls.push(['details', node.id]);

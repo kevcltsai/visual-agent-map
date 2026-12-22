@@ -177,6 +177,7 @@ import { errorNotice, stylePickerFor, type StylePicker } from "./note-style-pick
 import { targetIs } from "../../ui/preview-utils";
 import { hypothesisTagText } from "./hypothesis-label";
 import { MapChatPanel, type MapChatHost } from "./map-chat";
+import { askAiAboutSelectedCard } from "./chat-ask-card";
 import { ChatImageFinder } from "./chat-image-finder";
 import { planChainOf } from "../../core/map-chat-chain";
 import { contentHash } from "../../core/map-chat-context";
@@ -2624,7 +2625,7 @@ export class VisualAgentMapView extends ItemView {
           this.topicCreate.addNode(this.map?.nodes.find(item => item.id === card.parentId) ?? null)
         ),
       ...this.treeProof.levels.cardActions,
-      research: () => this.askAiAboutSelectedCard(),
+      research: () => askAiAboutSelectedCard(this.chat, this.plugin),
       openStyle: (card, opener) => this.cardStyle.openStyleFor(card, opener),
       rename: card => this.cardTextEdit.startCardTitleEdit(card, { select: true }),
       openNote: (card, newTab) => (newTab ? this.cardMenu.openNoteInTab(card) : this.openDetails(card)),
@@ -4143,16 +4144,9 @@ export class VisualAgentMapView extends ItemView {
     this.canvasChrome.syncStatusBarClearance();
     this.topicChatRequest.topicChatOpen?.win.reposition();
   }
-  /** The command "ask AI about the selected card": the chat window opens with the keyboard in its message field (the card is already its reference chip); a blocked provider says why. */
-  askAiAboutSelectedCard(): void {
-    if (this.closed) return;
-    this.chat?.openForInput();
-    void this.plugin.aiReadyForModel(this.plugin.currentModelChoice().model);
-  }
   /** The command that opens or closes the chat window and leaves the keyboard in its message field. */
   toggleMapChat(): void {
-    if (!this.chat) return;
-    this.chat.toggleFromCommand();
+    this.chat?.toggleFromCommand();
   }
   private chatHost(): MapChatHost {
     return {

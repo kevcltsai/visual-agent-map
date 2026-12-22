@@ -802,25 +802,14 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.host.layoutChanged(this.shown);
     if ((focus || hadFocus) && this.built) this.toggleEl.focus();
   }
-  /** The command that opens or closes the window: it ends with the keyboard in the message field when it opens. */
-  toggleFromCommand(): void {
-    if (this.hero) {
-      this.focusInput();
-      return;
-    }
+  /** The command that opens or closes the window (keepOpen: it never closes it): it ends with the keyboard in the message field when it opens. */
+  toggleFromCommand(keepOpen = false): void {
+    if (this.hero) return this.focusInput();
     if (!this.shown) this.setOpen(true, true);
     else if (this.built && this.host.activeElement() !== this.inputEl) this.inputEl.focus();
+    else if (keepOpen) return;
     else if (this.narrow) this.collapseOverlay(true);
     else this.setOpen(false, true);
-  }
-  /** The command "ask AI about the selected card": opens the window if it is closed or folded and puts the keyboard in the message field; it never closes it. */
-  openForInput(): void {
-    if (this.hero) {
-      this.focusInput();
-      return;
-    }
-    if (!this.shown) this.setOpen(true, true);
-    else this.focusInput();
   }
   private hasFocus(): boolean {
     const active = this.host.activeElement();

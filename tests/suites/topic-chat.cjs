@@ -630,7 +630,7 @@ integrationTest('topic chat counterexample 7: no card menu entry opens the topic
   const m = menuOf(h); h.view.cardMenu.addCardMenuActions(m.menu, h.node('a'));
   assert.ok(!m.items.some(i => i.title === 'AI explore' || i.title === t('ui.card_ask_ai')), 'the right-click menu has no way into AI: the chat window is the one');
   let asked = 0;
-  h.view.chat = { openForInput() { asked += 1; } };
+  h.view.chat = { toggleFromCommand(keepOpen) { asked += keepOpen ? 1 : 0; } };
   h.view.selection.setSelected(h.ids.b);
   assert.equal(h.view.mapCommand('ai-explore', false), true);
   assert.equal(asked, 1, 'the command opens the chat window and puts the keyboard in its field');
@@ -656,7 +656,7 @@ integrationTest('topic chat entries: the card toolbar and the right-click menu h
   assert.match(research, /surfaces: \["command"\]/, 'only the palette command is left');
   assert.match(research, /run: \(ctx, options\) => ctx\.host\.research\(/);
   assert.match(list, /card: \["style", "open-note"\]/, 'the card toolbar lists no AI action');
-  assert.match(source, /research: \(\) => this\.askAiAboutSelectedCard\(\)/);
+  assert.match(source, /research: \(\) => askAiAboutSelectedCard\(this\.chat, this\.plugin\)/);
   assert.doesNotMatch(source, /openTopicChatWithReadiness/, 'nothing opens the topic window from a card entry');
 });
 

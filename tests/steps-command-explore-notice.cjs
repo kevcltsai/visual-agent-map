@@ -43,7 +43,7 @@ async function run({ pinned, ready }) {
   view.notes = new Map(doc.nodes.map(item => [item.id, { title: item.id, summary: '', status: 'completed' }]));
   view.mapQueue.enqueue = work => work();
   // The chat window itself is not under test: the command only asks it to open.
-  view.chat = { openForInput() {} };
+  view.chat = { toggleFromCommand() {} };
   view.selection.setSelected('a');
   setActive(view);
   const command = commands.find(item => item.id === 'map-ai-explore-selected');

@@ -103,9 +103,11 @@ const isIn = (sentence: string, claim: WriterClaim): boolean => {
   return wanted.length > 0 && squeeze(sentence).includes(wanted);
 };
 /** "以上數字來自…", "數據出處同上表": a sentence that only points at a source states nothing. */
+const POINTS_AT =
+  /^(?:以上|上述|上表|本表|表中|這些|这些|數字|数字|數據|数据|資料|资料|均|皆|都|的)*(?:來自|来自|出處|出处|來源|来源|sources?[:：])/i;
 const pointsOnly = (sentence: string): boolean => {
   const rest = squeeze(sentence);
-  return rest.length < 8 || (rest.length < 24 && /來自|来自|出處|出处|來源|来源|source|同上/i.test(rest));
+  return rest.length < 2 || (rest.length < 24 && POINTS_AT.test(rest));
 };
 
 /**
@@ -500,7 +502,7 @@ export function noteSettled(text: string, settled: Settled, language: ContentLan
   return out.join("\n");
 }
 
-const joiner = (language: ContentLanguage): string => (language === "en" ? ", " : "、");
+const joiner = (language: ContentLanguage): string => translateNote(language, "note.list_separator");
 
 /** A sentence in quotation marks for the log: no links, no footnotes, no emphasis, no full stop. */
 const plainSentence = (text: string): string =>
@@ -572,7 +574,8 @@ export function markNumbers(text: string, claims: readonly Statement[], language
           .map(sentence =>
             !whole.some(claim => isIn(sentence, claim)) && (own(sentence) || !states(sentence, numbers, false))
               ? sentence
-              : `${sentence.trimEnd()}${mark}${/\s$/.test(sentence) ? " " : ""}`
+              : // Inside a line the mark stands before the semicolon, or it would read as the next clause's.
+                sentence.replace(/([；;]?)(\s*)$/, (_all, stop: string, space: string) => mark + stop + (space && " "))
           )
           .join("")
       );
@@ -625,19 +628,26 @@ function openAfter(settled: Settled, texts: readonly string[], pageOf: PageOf): 
   return [...new Set(out.map(text => asRead(text.replace(TRAILING_CITATION, ""))).filter(Boolean))];
 }
 
-/** "十九世紀" is a time, no figure a page was held against. */
-const CENTURY = /[\d一二三四五六七八九十]+\s*(?:世[紀纪]|(?:st|nd|rd|th)[ -]century)/gi;
 /**
- * Facts nobody looked at: a sentence with no source on its line, no number, no label that it is the writer's own view, and none of the
- * sentences the proofread confirmed (it reports the most important ones, not all). They are named open and never taken out: nothing was
- * found wrong with them. The summary is left out: it repeats the note and names no source.
+ * Facts nobody looked at: a sentence with no source on its line, no label that it is the writer's own view, and none of the sentences
+ * the proofread confirmed (it reports the most important ones, not all). A number the pages hold does not vouch for the words around it
+ * ("4,500 元，排名第三"), nor does a limit for the fact beside it ("打不開，但它是官方網站"). They are named open and never taken out: nothing was
+ * found wrong with them.
  */
-export function silentFacts(detail: string, confirmed: readonly string[]): string[] {
+export function silentFacts(
+  detail: string,
+  confirmed: readonly string[],
+  verdicts: readonly ClaimVerdict[] = []
+): string[] {
   const lines = detail.split("\n");
   const code = fencedLines([...lines]);
   const quiet = quietLines(lines, code);
   const byLabel = footnoteUrls(lines);
   const known = confirmed.map(squeeze).filter(Boolean);
+  const worked = verdicts
+    .filter(item => item.ok && item.claim.basis === "estimate")
+    .map(item => squeeze(item.claim.text))
+    .filter(Boolean);
   const nothing = new Set([...nothingNewSentences()].map(squeeze));
   const out: string[] = [];
   lines.forEach((line, at) => {
@@ -646,9 +656,12 @@ export function silentFacts(detail: string, confirmed: readonly string[]): strin
     if (/^\[!\w+\]/.test(text.trim()) || text.includes("%%vam-")) return;
     for (const sentence of sentencesOf(text)) {
       const said = squeeze(sentence);
-      if (/[:：]\s*$/.test(sentence) || pointsOnly(sentence) || nothing.has(said)) continue;
-      if (sourceNumbers(sentence.replace(CENTURY, "")).length) continue;
-      if (sentenceKind(sentence, text) !== "fact") continue;
+      // "開店前要準備：" leads in a list; a longer lead-in, or one with clauses, can hide a fact.
+      if (/[:：]\s*$/.test(sentence) && said.length <= 14 && !/[，,；;]/.test(sentence)) continue;
+      if (pointsOnly(sentence) || nothing.has(said)) continue;
+      // Worked out by the writer from numbers the pages hold.
+      if (worked.some(item => said.includes(item))) continue;
+      if (sentenceKind(sentence, text) === "own") continue;
       if (!known.some(item => item.includes(said) || (said.includes(item) && item.length >= said.length * 0.7)))
         out.push(asRead(sentence));
     }
@@ -734,8 +747,15 @@ export function settleNote(input: {
   const cut = cutStatements(input.detail, settled.missing, held);
   const pointed = pointToConfirmed(cut, settled);
   const summary = settleSummary(input.summary, settled, language);
+  // The mark is the program's own text, no sentence of the note.
+  const read = [summary, pointed].map(text =>
+    text.split(translateNote(language, "note.sentence_source_unread")).join("")
+  );
   const open = [
-    ...new Set([...openAfter(settled, [summary, pointed], pageOf), ...silentFacts(pointed, input.checked ?? [])])
+    ...new Set([
+      ...openAfter(settled, read, pageOf),
+      ...read.flatMap(text => silentFacts(text, input.checked ?? [], input.verdicts))
+    ])
   ];
   // What a cut could not take (it would have broken the line) still stands: it is not logged as gone.
   const gone = settled.missing.filter(

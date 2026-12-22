@@ -1816,10 +1816,10 @@ export default class VisualAgentMapPlugin extends Plugin {
     );
     openInWindowOf(modal, anchor);
   }
-  codexDiagnostic(): { executable: string; installed: boolean } {
+  codexDiagnostic(): ReturnType<AiRuntimeService["diagnostic"]> {
     return this.aiRuntime.diagnostic(this.settings.codexPath);
   }
-  claudeDiagnostic(): { executable: string; installed: boolean } {
+  claudeDiagnostic(): ReturnType<AiRuntimeService["diagnostic"]> {
     return this.aiRuntime.diagnostic(this.settings.claudePath);
   }
   modelDiscoveryState(provider: "codex" | "claude"): ModelDiscoveryState {

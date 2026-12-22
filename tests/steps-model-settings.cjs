@@ -195,7 +195,7 @@ test('menu: while a message runs on another pair it says so; with the same pair,
 
 test('menu: a model that is not offered any more stays listed and says so; a model with one level cannot change it; unsupported levels are left out', () => {
   const gone = menuFixture({ models: ['gpt-5.5'] }); gone.button.click();
-  assert.equal(gone.rows('model').length, 2); assert.match(gone.said(), /unavailable/i);
+  assert.equal(gone.rows('model').length, 2); assert.match(gone.said(), /Can't be used now, pick another/);
   const one = menuFixture({ levels: () => ['medium'] }); one.button.click();
   assert.equal(one.rows('level').length, 0); assert.match(one.said(), /cannot be changed/); assert.equal(one.button.children[2].text, '');
   const two = menuFixture({ levels: () => ['low', 'medium'] }); two.button.click();

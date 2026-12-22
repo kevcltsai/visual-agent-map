@@ -896,15 +896,16 @@ test('start card (2026-11-23 mockup 11): while the suggestions load a spinner sh
   const answer = pending(); h.ctl.impl = () => answer.promise;
   const modal = await openCard(h);
   const settings = dom.find(modal.modalEl, i => i.cls.includes('vam-book-start-settings'));
-  assert.ok(settings.hasClass('is-loading'));
+  assert.ok(settings.hasClass('is-suggesting'));
+  assert.ok(!settings.hasClass('is-loading'), "Obsidian styles that class itself: a purple line lay on the heading");
   assert.ok(dom.find(modal.modalEl, i => i.cls.includes('vam-book-start-spinner')));
   answer.resolve(SUGGEST); await dom.tick(); await dom.tick(); await dom.tick();
-  assert.ok(!settings.hasClass('is-loading'), 'the shimmer stops when the suggestions arrive');
+  assert.ok(!settings.hasClass('is-suggesting'), 'the shimmer stops when the suggestions arrive');
   assert.equal(dom.find(modal.modalEl, i => i.cls.includes('vam-book-start-spinner')), undefined);
   assert.equal(field(modal, '讀者').attrs.placeholder, SUGGEST.reader);
   // Motion is CSS, with Obsidian variables, and stops for reduced motion.
   assert.match(css, /\.vam-book-start-spinner \{[^}]*border-top-color: var\(--vam-accent, var\(--interactive-accent\)\)[^}]*animation: vam-book-start-spin/);
-  assert.match(css, /\.is-loading \.vam-book-start-field:placeholder-shown \+ \.vam-book-start-shimmer \{[^}]*animation: vam-book-start-shimmer/);
+  assert.match(css, /\.is-suggesting \.vam-book-start-field:placeholder-shown \+ \.vam-book-start-shimmer \{[^}]*animation: vam-book-start-shimmer/);
   const wraps = dom.findAll(modal.modalEl, i => i.cls.includes('vam-book-start-field-wrap'));
   assert.ok(wraps.length > 0, 'the fields have wrappers');
   for (const wrap of wraps) assert.deepEqual(wrap.children.map(c => c.tag + '.' + c.classes[0]), ['textarea.vam-book-start-field', 'span.vam-book-start-shimmer'], 'the shimmer directly follows its field (the CSS uses `field:placeholder-shown + shimmer`)');

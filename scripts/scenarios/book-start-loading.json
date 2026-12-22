@@ -1,0 +1,65 @@
+{
+  "name": "book start: no line lies on the whole-book settings heading while suggestions load (needs scripts/book-fixture.mjs; no AI run)",
+  "allowErrors": true,
+  "steps": [
+    {
+      "wait": true
+    },
+    {
+      "trust": true
+    },
+    {
+      "window": "wide"
+    },
+    {
+      "theme": "light"
+    },
+    {
+      "eval": "app.plugins.plugins['visual-agent-map'].changeLanguage('zh-TW')"
+    },
+    {
+      "eval": "app.plugins.plugins['visual-agent-map'].openMapInNewTab('Agent Workspace/Topics/Book Fixture/Map.md').then(view=>!!view)"
+    },
+    {
+      "waitFor": ".vam-book-button"
+    },
+    {
+      "sleep": 1000
+    },
+    {
+      "click": ".vam-book-button"
+    },
+    {
+      "waitFor": ".vam-book-start-go"
+    },
+    {
+      "eval": "document.querySelector('.vam-book-start-more').open=true"
+    },
+    {
+      "waitFor": ".vam-book-start-suggesting",
+      "timeoutMs": 5000
+    },
+    {
+      "eval": "document.querySelector('.vam-book-start-language').scrollIntoView({block:'center'})"
+    },
+    {
+      "screenshot": "suggesting"
+    },
+    {
+      "assert": "the suggestions still load in the picture",
+      "selector": ".vam-book-start-suggesting",
+      "visible": true
+    },
+    {
+      "assert": "nothing is drawn before or after the settings block",
+      "eval": "['::before','::after'].every(x=>getComputedStyle(document.querySelector('.vam-book-start-settings'),x).content==='none')"
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "waitFor": ".vam-book-start-go",
+      "gone": true
+    }
+  ]
+}

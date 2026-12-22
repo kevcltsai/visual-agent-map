@@ -638,7 +638,7 @@ export class BookStartModal extends Modal {
   /** The suggestion arrived (or did not): the empty fields show it as a grey hint only; a card already started or closed ignores it. */
   setSuggestions(suggestions: BookSettings | null): void {
     if (!this.opened || this.started) return;
-    this.settingsEl?.removeClass("is-loading");
+    this.settingsEl?.removeClass("is-suggesting");
     this.suggestingEl?.remove();
     this.suggestingEl = null;
     if (!suggestions) return;
@@ -705,12 +705,13 @@ export class BookStartModal extends Modal {
     settings.setAttr("role", "group");
     settings.setAttr("aria-label", t("ui.book_start_settings"));
     settings.createEl("strong", { text: t("ui.book_start_settings") });
-    // While the suggestions are being made: a spinner beside the line and a shimmer in each empty field (CSS, .is-loading).
+    // While the suggestions are being made: a spinner beside the line and a shimmer in each empty field (CSS, .is-suggesting).
+    // Not named is-loading: Obsidian's own style for that class draws a progress line over the heading.
     this.suggestingEl = settings.createEl("p", { cls: "vam-book-start-suggesting" });
     this.suggestingEl.createSpan({ cls: "vam-book-start-spinner", attr: { "aria-hidden": "true" } });
     this.suggestingEl.createSpan({ text: t("ui.book_start_suggesting") });
     this.suggestingEl.setAttr("role", "status");
-    settings.addClass("is-loading");
+    settings.addClass("is-suggesting");
     this.settingsEl = settings;
     const prefillReader = prefill?.reader?.trim();
     this.fields = renderBookSettingsFields(

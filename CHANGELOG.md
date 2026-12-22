@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Fixed: in the picture book's start screen, a purple line no longer lies on the heading of the whole-book settings while the AI prepares its suggestions.
 - The picture book's start screen shows the book's language and reading time beside Start; click either one to change it. Neither can change after the book starts. The card for connecting an AI tool says again that maps work without AI, and the chat's ＋ menu says again that the AI reads the whole map's titles and summaries each time.
 - Fixed: the Expand button on a folded card always answers a click. The card's tool row could come up over it while the mouse button was down, and the click was lost.
 - Fixed: after folding a map from the Layout menu, opening a branch again shows its cards beside it. They used to appear far away, often off screen, because the layout moved the folded card and left its hidden cards behind. When the opened cards would still be cut off by the edge, the canvas now moves just enough to show them, at the same zoom.

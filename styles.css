@@ -2131,11 +2131,11 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-book-start-spinner { width: 12px; height: 12px; flex: none; border-radius: 50%; border: 2px solid var(--vam-border, var(--background-modifier-border)); border-top-color: var(--vam-accent, var(--interactive-accent)); animation: vam-book-start-spin 0.9s linear infinite; }
 .vam-book-start-field-wrap { position: relative; }
 .vam-book-start-shimmer { display: none; }
-.vam-book-start-settings.is-loading .vam-book-start-field:placeholder-shown::placeholder { color: transparent; }
-.vam-book-start-settings.is-loading .vam-book-start-field:placeholder-shown + .vam-book-start-shimmer { display: block; position: absolute; left: 10px; top: 50%; width: 55%; height: 10px; margin-top: -5px; border-radius: 4px; pointer-events: none; background: linear-gradient(90deg, var(--vam-border, var(--background-modifier-border)) 0%, var(--interactive-normal) 50%, var(--vam-border, var(--background-modifier-border)) 100%); background-size: 200% 100%; animation: vam-book-start-shimmer 1.4s ease-in-out infinite; }
+.vam-book-start-settings.is-suggesting .vam-book-start-field:placeholder-shown::placeholder { color: transparent; }
+.vam-book-start-settings.is-suggesting .vam-book-start-field:placeholder-shown + .vam-book-start-shimmer { display: block; position: absolute; left: 10px; top: 50%; width: 55%; height: 10px; margin-top: -5px; border-radius: 4px; pointer-events: none; background: linear-gradient(90deg, var(--vam-border, var(--background-modifier-border)) 0%, var(--interactive-normal) 50%, var(--vam-border, var(--background-modifier-border)) 100%); background-size: 200% 100%; animation: vam-book-start-shimmer 1.4s ease-in-out infinite; }
 @keyframes vam-book-start-spin { to { transform: rotate(360deg); } }
 @keyframes vam-book-start-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-@media (prefers-reduced-motion: reduce) { .vam-book-start-spinner, .vam-book-start-settings.is-loading .vam-book-start-shimmer { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .vam-book-start-spinner, .vam-book-start-settings.is-suggesting .vam-book-start-shimmer { animation: none; } }
 .vam-book-start-hint { margin: 2px 0 0; font-size: var(--font-ui-small); color: var(--text-warning, var(--vam-muted, var(--text-muted))); white-space: pre-line; }
 .vam-book-start-hint.is-empty { display: none; }
 .vam-book-start-language { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }

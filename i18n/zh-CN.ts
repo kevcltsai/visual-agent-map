@@ -333,6 +333,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.multi_research_already_running": "这张图已有多卡片研究在运行。",
   "ui.multi_research_not_started": "地图保存失败，这批研究没有开始。",
   "ui.multi_research_finished": "研究完成：成功 {0}／{1}，{2} 个失败，{3} 个跳过。",
+  "ui.multi_research_finished_all_0": "研究完成，更新了 {0} 张卡片。",
   "ui.multi_research_searches_0": "已联网搜索 {0} 次。",
   "ui.multi_research_searches_0_pages_1": "已联网搜索 {0} 次、打开 {1} 个网页。",
   "ui.research_media_on": "开",

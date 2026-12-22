@@ -651,13 +651,18 @@ export class MultiResearch {
                 if (!batchKey)
                   new Notice(
                     [
-                      t(
-                        state.status === "stopped" ? "ui.multi_research_stopped" : "ui.multi_research_finished",
-                        state.succeeded,
-                        state.total,
-                        state.failures.length,
-                        skipped
-                      ),
+                      state.status !== "stopped" &&
+                      state.succeeded === state.total &&
+                      !state.failures.length &&
+                      !skipped
+                        ? t("ui.multi_research_finished_all_0", state.succeeded)
+                        : t(
+                            state.status === "stopped" ? "ui.multi_research_stopped" : "ui.multi_research_finished",
+                            state.succeeded,
+                            state.total,
+                            state.failures.length,
+                            skipped
+                          ),
                       state.stoppedPaths.length ? t("ui.research_cards_stopped_0", state.stoppedPaths.length) : "",
                       researchWebText(web),
                       ...(summaryOnly ? [t("ui.research_plan_summary_only_0", summaryOnly)] : [])

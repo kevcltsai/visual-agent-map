@@ -359,6 +359,7 @@ export const en = {
   "ui.multi_research_already_running": "A multi-card research is already running on this map.",
   "ui.multi_research_not_started": "The research did not start because the map could not be saved.",
   "ui.multi_research_finished": "Research finished: {0} of {1} succeeded, {2} failed, {3} skipped.",
+  "ui.multi_research_finished_all_0": "Research finished, updated cards: {0}.",
   "ui.multi_research_searches_0": "Web searches made: {0}.",
   "ui.multi_research_searches_0_pages_1": "Web searches made: {0}; pages opened: {1}.",
   "ui.research_media_on": "on",

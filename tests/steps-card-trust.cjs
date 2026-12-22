@@ -1,0 +1,91 @@
+// 可信度 1/2/3 of a card (core/card-trust.ts, core/research-checked.ts): the level is the program's, from the stored records.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { load, obsidian } = require('./support.cjs');
+
+const { trustLevel, allMatched, editedSinceAi } = load('core/card-trust.ts', { obsidian });
+const { patchChecked, readChecked, shownChecked, CHECKED_KEY } = load('core/research-checked.ts', { obsidian });
+const { detailAiHash, summaryTextHash } = load('core/detail-ai-hash.ts', { obsidian });
+const { unsourcedHash } = load('core/research-unsourced.ts', { obsidian });
+
+const prose = { title: '租金', summary: '台北市區店面租金每坪 3,000 元。', detail: '## 租金\n台北市區店面租金每坪 3,000 元[^1]。' };
+const researched = (extra = {}) => ({
+  ...prose,
+  status: 'completed',
+  researchMode: 'research',
+  detailAiHash: detailAiHash(prose.detail),
+  summaryTextHash: summaryTextHash(prose.summary),
+  ...extra
+});
+const checked = note => {
+  const fm = {};
+  patchChecked(fm, { researchChecked: true }, () => note);
+  return { ...note, ...readChecked(fm) };
+};
+const outcome = extra => ({ fixed: 0, unverified: 0, unreadable: 0, unchanged: 0, noSources: false, uncovered: 0, ...extra });
+
+test('a map built by the AI, or researched without the web, is 1', () => {
+  assert.equal(trustLevel({ ...prose, status: 'idea', researchMode: 'local', summaryTextHash: summaryTextHash(prose.summary) }), 1);
+  assert.equal(trustLevel(researched({ researchMode: 'local' })), 1, 'web off: the AI wrote it from its own knowledge');
+  assert.equal(trustLevel(researched({ status: 'idea' })), 1);
+  assert.equal(trustLevel(researched({ researchOutline: true })), 1, 'a deep-summary sentence is not a research');
+});
+
+test('a quick research is 2; a full research with no record of its proofread (an old card) is 2', () => {
+  assert.equal(trustLevel(researched({ researchOverview: true })), 2);
+  assert.equal(trustLevel(researched()), 2);
+});
+
+test('3 needs the proofread record for exactly this text; the record never lifts a quick research', () => {
+  assert.equal(trustLevel(checked(researched())), 3);
+  assert.equal(trustLevel(checked(researched({ researchOverview: true }))), 2);
+});
+
+test('a full research that still has unmatched claims stays 2 even beside a record', () => {
+  const marked = { ...checked(researched()), researchUnsourced: [{ count: 3, hash: unsourcedHash(prose) }] };
+  assert.equal(trustLevel(marked), 2);
+});
+
+test('text the user changed after the research goes back to 1, and an undo that brings the text back brings the level back', () => {
+  const done = checked(researched());
+  const editedDetail = { ...done, detail: done.detail.replace('3,000', '3,500') };
+  assert.equal(editedSinceAi(editedDetail), true);
+  assert.equal(trustLevel(editedDetail), 1);
+  assert.equal(trustLevel({ ...done, summary: '我自己寫的摘要' }), 1);
+  assert.equal(trustLevel({ ...researched({ researchOverview: true }), detail: 'my own text' }), 1);
+  assert.equal(trustLevel({ ...editedDetail, detail: done.detail }), 3);
+});
+
+test('a card the user wrote and never researched shows no number (switch: SHOW_TRUST_ON_USER_CARDS)', () => {
+  assert.equal(trustLevel({ title: '我的想法', summary: '我自己打的', detail: '', status: 'idea', researchMode: 'local', summaryNeverWritten: true }), undefined);
+  assert.equal(trustLevel(undefined), undefined);
+});
+
+test('pictures, charts and sources added after the proofread do not lower a 3', () => {
+  const done = checked(researched());
+  const more = `${done.detail}\n\n![圖](more.jpg)\n\n\`\`\`mermaid\npie\n\`\`\``;
+  assert.equal(shownChecked({ ...done, detail: more }), true);
+});
+
+test('the record keeps the newest few texts and null removes them', () => {
+  const fm = {};
+  for (let n = 0; n < 8; n++) patchChecked(fm, { researchChecked: true }, () => ({ summary: `s${n}`, detail: 'd' }));
+  assert.equal(fm[CHECKED_KEY].length, 5);
+  patchChecked(fm, {}, () => prose);
+  assert.equal(fm[CHECKED_KEY].length, 5, 'a patch that says nothing leaves the record');
+  patchChecked(fm, { researchChecked: null }, () => prose);
+  assert.equal(fm[CHECKED_KEY], undefined);
+  assert.equal(JSON.stringify(readChecked({ [CHECKED_KEY]: ['nope', 7] })), '{}');
+});
+
+test('all matched: a finished proofread, every page read and held, nothing left unfixed, and the number check counted none unheld', () => {
+  assert.equal(allMatched(outcome({})), true);
+  assert.equal(allMatched(outcome({ fixed: 2 })), true, 'a fixed sentence now matches');
+  assert.equal(allMatched(outcome({ unverified: 1 })), false);
+  assert.equal(allMatched(outcome({ unreadable: 1 })), false);
+  assert.equal(allMatched(outcome({ unchanged: 1 })), false);
+  assert.equal(allMatched(outcome({ noSources: true })), false);
+  assert.equal(allMatched(outcome({ skipped: { phase: 'fix', reason: 'refused' } })), false);
+  assert.equal(allMatched(outcome({ uncovered: 2 })), false, 'numbers nothing holds (PR 681)');
+  assert.equal(allMatched(outcome({ uncovered: undefined })), false, 'no number check ran: untagged numbers are unknown');
+});

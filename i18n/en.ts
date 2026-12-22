@@ -4178,7 +4178,21 @@ export const en = {
     "The map changed after this removal, so it can't be undone from here. Press Cmd/Ctrl+Z to step back.",
   "ui.ask_here": "Ask about this spot",
   "ui.ask_here_note": "📍Here",
-  "ui.ask_here_draft": "📍Here: "
+  "ui.ask_here_draft": "📍Here: ",
+  "ui.trust_title": "Trust level (3 is highest)",
+  "ui.trust_level_3_text":
+    "Full research: the pages were opened and read, and every number in the text matches a source.",
+  "ui.trust_level_3_short": "pages opened and checked",
+  "ui.trust_level_2_text":
+    "Quick research: searched the web but only read the search summaries, without opening the pages. A full research that still has numbers it could not match also stays at 2.",
+  "ui.trust_level_2_short": "search summaries only",
+  "ui.trust_level_1_text":
+    "The AI's own knowledge, not checked on the web yet. Not necessarily wrong, just not checked. A card whose text you changed goes back to 1.",
+  "ui.trust_level_1_short": "the AI's own knowledge",
+  "ui.trust_raise": "To raise it: Quick research → 2, Full research → 3.",
+  "ui.trust_note": "The card colour is yours for sorting; it has nothing to do with the trust level.",
+  "ui.trust_info_button": "Trust level: what 1, 2 and 3 mean",
+  "ui.trust_hover_0_1": "Trust level {0}: {1}"
 } as const;
 
 export type TranslationKey = keyof typeof en;

@@ -15,6 +15,7 @@ import { Notice, type Menu } from "obsidian";
 import { t } from "../../i18n";
 import { layoutOf, type LayoutKind, type LayoutSpacing, cardsOverlapAny } from "../../map-layout";
 import { actionNotice } from "./note-style-picker";
+import { mountTrustInfo } from "./card-trust";
 import type VisualAgentMapPlugin from "../../main";
 
 const BRANCH_DIRECTIONS: BranchDirection[] = ["right", "left", "down", "up"];
@@ -180,6 +181,8 @@ export class LayoutControls {
       event.stopPropagation();
       this.openLayoutMenu(event);
     });
+    // The trust-level legend (ⓘ) closes the cluster.
+    mountTrustInfo(zoom, this.plugin.app);
   }
   /** The zoom cluster's Layout menu: collapse or expand levels, then re-arrange the whole map. */
   private openLayoutMenu(event?: MouseEvent): void {

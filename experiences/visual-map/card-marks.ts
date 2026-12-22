@@ -13,6 +13,7 @@ import { type MapSession } from "./session/map-session";
 import { PROOF_TAGS, type ManualReason, type TreeProofControl } from "./tree-proof-control";
 import { type ChangeWhy } from "./tree-changes";
 import { shownUnsourced } from "../../core/research-unsourced";
+import { paintCardTrust } from "./card-trust";
 /** Why a card the proofread keeps as it is is marked "needs you" (or "locked" for an AI-locked note). */
 const MANUAL_WHY = {
   locked: "ui.tree_change_manual_why_locked",
@@ -146,6 +147,8 @@ export class CardMarks {
    * Later tags (校對中, 已校對, 答案已改變, 可能過時) are added to `tags` here.
    */
   paintTreeTag(card: HTMLElement, id: string): void {
+    // 可信度: the pale digit in the card's corner; drawn here because every card paint, first or in place, comes through this call.
+    paintCardTrust(card, this.notes.get(id));
     card.querySelector(":scope > .vam-change-tag")?.remove();
     card.querySelector(":scope > .vam-change-why")?.remove();
     const previous = card.dataset.treeChangeText ?? "";

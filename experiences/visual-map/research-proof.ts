@@ -42,6 +42,7 @@ import { sourceQuotesWanted } from "../../core/steps/task/prompt-policy";
 import { webUrlKey } from "../../core/web-sources";
 import { stopWindow, proofReason, type GuardedNoteStore, type ResearchGuard } from "./research-guard";
 import { unsourcedCount } from "../../core/research-unsourced";
+import { allMatched } from "../../core/card-trust";
 
 /** The time kept back for the write when the wait for the extra pages is cut short. */
 const QUOTE_WRITE_MARGIN_MS = 15_000;
@@ -229,16 +230,18 @@ export class ResearchProof {
   async proofread(input: Parameters<ResearchProof["check"]>[0]): Promise<ResearchProofOutcome> {
     let latest = input.saved;
     const outcome = await this.check({ ...input, written: after => input.written((latest = after)) });
-    // 查不到來源: the card says so while its text is what the proofread judged. A clean result writes nothing: an older mark is about
+    // 查不到來源: the card says so while its text is what the proofread judged. A clean result writes no such mark: an older mark is about
     // older text, and an undo of this research brings that text, and so its mark, back.
     const count = unsourcedCount(outcome);
-    if (count === undefined || input.controller.signal.aborted) return outcome;
+    // 可信度 3: only a full web research whose proofread found every number matched (core/card-trust.ts); the record is the saved prose's hash.
+    const matched = count === undefined && sourceQuotesWanted(input.context) && allMatched(outcome);
+    if ((count === undefined && !matched) || input.controller.signal.aborted) return outcome;
     const marked = await this.host
       .guard()
       .write(
         input.path,
         latest,
-        { researchUnsourced: { count } },
+        count === undefined ? { researchChecked: true } : { researchUnsourced: { count } },
         { template: input.template, options: input.options },
         input.controller.signal,
         () => "failed",

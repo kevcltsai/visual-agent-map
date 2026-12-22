@@ -182,8 +182,10 @@ export class TopicChatWork {
             once,
             choice
           );
-          if (done.result) outcome.done++;
-          else if (!controller.signal.aborted) unfinished(step.kind, target, done.failure ?? "no result");
+          if (done.result) {
+            outcome.done++;
+            outcome.rewritten++;
+          } else if (!controller.signal.aborted) unfinished(step.kind, target, done.failure ?? "no result");
           tallyResearch(outcome.web, done.result);
         } else {
           let written = false;

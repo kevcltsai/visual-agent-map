@@ -2213,8 +2213,9 @@ integrationTest('topic chat quick: the direct subtopic with subtopics integrates
 
 integrationTest('topic chat quick: a childless unresearched direct subtopic is researched as before, then the integrations', async () => {
   const h = await harness(); await deepen(h); const { steps, research } = stubChain(h);
-  await startDeep(h, 'quick');
+  const text = await startDeep(h, 'quick');
   assert.deepEqual(research.map(r => r.key), ['b']); assert.deepEqual(steps.map(s => s.key), ['a', 'root']);
+  assert.equal(text, t('ui.topic_chat_subtree_done_0_1', 4, 3), 'the researched note counts as rewritten, as in the notice');
 });
 
 integrationTest('topic chat bottom-up: deepest parent first, the root last, no research; the sentence counts what was read, not researched and rewritten', async () => {

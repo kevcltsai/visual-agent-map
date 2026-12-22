@@ -96,14 +96,15 @@ test('reader source: builds from data only (no repository, session, AI, vault wr
   for (const file of ['experiences/visual-map/example-reader.ts', 'experiences/visual-map/onboarding-example.ts', 'core/beginner-guide.ts']) {
     const source = read(file);
     const imports = [...source.matchAll(/from\s+"([^"]+)"/g)].map(m => m[1]);
-    for (const spec of imports) assert.ok(['obsidian', '../../i18n', './onboarding-example'].includes(spec), `${file} imports ${spec}`);
+    for (const spec of imports) assert.ok(['obsidian', '../../i18n', './onboarding-example', './onboarding-example.zh-TW.json'].includes(spec), `${file} imports ${spec}`);
     assert.doesNotMatch(source.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''), /\.(create|modify|process|write|append|trash|delete)\(|send\(|prompt|callAi/i, file);
   }
 });
 
-test('view wiring: the example line is a host port, it saves only the seen flag, and "do this with my topic" only fills the field', () => {
-  const view = read('experiences/visual-map/view.ts'); const at = view.indexOf('private exampleEntryPort()'); assert.ok(at > 0);
-  const port = view.slice(at, view.indexOf('private chatHost()', at));
-  assert.match(port, /fillDraft\(shown\.firstSentence, shown\.slot\)/); assert.doesNotMatch(port, /send|Conversation|repo\b|vault/);
+test('host wiring: the example line comes from one host port that saves only the seen flag, and "do this with my topic" only fills the field', () => {
+  const port = read('experiences/visual-map/example-entry-port.ts');
+  assert.match(port, /fillDraft\(shown\.firstSentence, shown\.slot\)/);
+  assert.doesNotMatch(port.replace(/\/\*[\s\S]*?\*\//g, ''), /send|Conversation|\.repo\b|vault/i);
+  assert.match(read('experiences/visual-map/view.ts'), /\.\.\.openingScreenHost\(this\.plugin, \(\) => this\.chat, this\.mapFiles\)/);
   assert.match(read('experiences/visual-map/map-chat.ts'), /fillDraft\(text: string, slot: string, book = false\): void/);
 });

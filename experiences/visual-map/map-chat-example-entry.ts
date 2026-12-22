@@ -1,0 +1,66 @@
+import { t, type TranslationKey } from "../../i18n";
+import { drawMapChatExampleThumb } from "./map-chat-example-thumbs";
+import type { MapChatHost } from "./map-chat-types";
+
+/** One tile of the opening screen: a small picture of its result, a label, and the sentence a click puts in the field. */
+export interface ExampleTile {
+  book: boolean;
+  thumb: Parameters<typeof drawMapChatExampleThumb>[1];
+  label: TranslationKey;
+  prompt: TranslationKey;
+  slot: TranslationKey;
+}
+/** The opening screen's tiles: each fills the field with a sentence and selects its one blank (`fill`), so typing replaces it. */
+export function renderExampleTiles(
+  parent: HTMLElement,
+  tiles: readonly ExampleTile[],
+  fill: (text: string, slot: string, book: boolean) => void
+): void {
+  parent.empty();
+  for (const example of tiles) {
+    const button = parent.createEl("button", {
+      cls: "vam-map-chat-example",
+      attr: { type: "button", title: t(example.prompt) }
+    });
+    // The picture shows the result the sentence builds; the label sits under it and the sentence it fills is the tooltip.
+    const picture = button.createSpan({ cls: "vam-map-chat-example-thumb", attr: { "aria-hidden": "true" } });
+    drawMapChatExampleThumb(picture, example.thumb);
+    const caption = button.createSpan({ cls: "vam-map-chat-example-caption" });
+    caption.createSpan({ cls: "vam-map-chat-example-name", text: t(example.label) });
+    // A click only fills the field; sending is the owner's own Enter or send key.
+    button.addEventListener("click", () => fill(t(example.prompt), t(example.slot), example.book));
+  }
+}
+/**
+ * The one beginner tip under the tiles: a text link that opens the finished example and a key that closes just this line.
+ * Nothing in it runs an AI or sends. `entry` is absent (or not visible) when there is nothing to show; `refresh` redraws after a click.
+ */
+export function renderExampleEntryLine(
+  parent: HTMLElement,
+  entry: MapChatHost["exampleEntry"] | undefined,
+  refresh: () => void
+): void {
+  parent.empty();
+  const show = !!entry && entry.visible();
+  parent.hidden = !show;
+  parent.toggleClass("is-hidden", !show);
+  if (!entry || !show) return;
+  const link = parent.createEl("button", {
+    cls: "vam-map-chat-example-link",
+    text: t("ui.guide_example_entry"),
+    attr: { type: "button" }
+  });
+  link.addEventListener("click", () => {
+    entry.open();
+    refresh();
+  });
+  const close = parent.createEl("button", {
+    cls: "vam-map-chat-example-dismiss",
+    text: "✕",
+    attr: { type: "button", "aria-label": t("ui.guide_dismiss") }
+  });
+  close.addEventListener("click", () => {
+    entry.dismiss();
+    refresh();
+  });
+}

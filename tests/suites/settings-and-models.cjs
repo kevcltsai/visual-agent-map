@@ -176,7 +176,8 @@ test('settings page: eight top-level groups in order, twenty rows (the Research 
   const defs = tab.getSettingDefinitions();
   assert.ok(defs.every(d => d.type === 'group'), 'the top level holds only groups');
   assert.deepEqual(plain(defs.map(d => d.heading)), ['General', 'AI', 'Quality, time and usage', 'Notes', 'Map', 'Research', 'Tone templates', 'Advanced']);
-  assert.equal(defs.reduce((n, d) => n + d.items.length, 0), 19);
+  assert.equal(defs.reduce((n, d) => n + d.items.length, 0), 20, 'one more row than before: the Beginner tips switch');
+  assert.ok(flattenDefinitions(defs).some(r => r.name === 'Beginner tips'), 'the Beginner tips switch is in General');
   assert.equal(flattenDefinitions(defs).some(r => r.name === 'Research depth'), false, 'the research depth row is gone');
   assert.deepEqual(plain(pagesOf(defs).map(p => p.name)), ['AI connection', 'Time and usage details', 'Note style', 'Advanced and troubleshooting']);
   const note = pageNamed(tab, 'Note style');

@@ -1,4 +1,5 @@
 import { joinLooseRoots } from "./single-root";
+import { MAP_CHAT_ACTION_KINDS, type MapChatActionKind } from "./action-kinds";
 import { escapeRegExp } from "../../escape-regexp";
 import { localDate } from "../../map-chat-transcript";
 import { normalizeProgress, type MapChatProgress } from "../../map-chat-progress";
@@ -47,42 +48,7 @@ import finalQuestionNewEn from "./final-question-new.en.md";
 import finalQuestionNewZh from "./final-question-new.zh.md";
 import finalQuestionZh from "./final-question.zh.md";
 
-export const MAP_CHAT_ACTION_KINDS = [
-  "add_child",
-  "rename_topic",
-  "update_summary",
-  "edit_topic_note",
-  "move_topic",
-  "delete_topic",
-  "edit_md_file",
-  "create_md_file",
-  "select_topics",
-  "run_map_action",
-  "create_map",
-  "open_map",
-  "collapse_topic",
-  "expand_topic",
-  "auto_layout",
-  "focus_topic",
-  "set_topic_kind",
-  "ask_topic_kind",
-  "add_relation",
-  "remove_relation",
-  "set_appearance",
-  "rename_map",
-  "reorder_topics",
-  "add_anchor",
-  "link_anchor",
-  "read_md_file",
-  "edit_book_plan",
-  "edit_book_thread",
-  "place_image",
-  "move_anchor",
-  "set_image_note",
-  "set_goal",
-  "clear_goal"
-] as const;
-export type MapChatActionKind = (typeof MAP_CHAT_ACTION_KINDS)[number];
+export { MAP_CHAT_ACTION_KINDS, type MapChatActionKind };
 /** The kinds that change a book plan's structure or text: grouped into `edit_book_structure` (the first four) or dropped while the plan is being re-planned. */
 const BOOK_PLAN_STRUCTURE_KINDS: ReadonlySet<string> = new Set([
   "add_child",

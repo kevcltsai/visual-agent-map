@@ -1,8 +1,12 @@
 import { type App, Modal } from "obsidian";
 import { t } from "../../i18n";
+import { cardToolbars } from "./card-toolbar";
 import { modalActions } from "../../ui/modals/action-bar";
 
-/** The question of a card for its user, with what to do about it; the two buttons show (by the stylesheet) only while the card is selected. */
+/**
+ * The question of a card for its user. What to do about it comes first in the card's tool row, which shows with the selection and finds a
+ * place that covers no other card; zoomed out, where the card's own line is hidden, the row carries the question too (stylesheet).
+ */
 export function paintCardQuestion(
   card: HTMLElement,
   question: string,
@@ -13,11 +17,18 @@ export function paintCardQuestion(
     attr: { title: `${question}\n\n${t("ui.card_open_question_hint")}` }
   });
   line.createSpan({ cls: "vam-open-question-text", text: t("ui.card_open_question_0", question) });
-  if (!actions) return;
-  const row = card.createDiv("vam-open-question-actions");
-  row.createSpan({ cls: "vam-open-question-said", text: question });
+  const tools = cardToolbars.get(card);
+  const first = tools?.children[0];
+  if (!actions || !tools || !first) return;
+  tools.insertBefore(tools.createSpan({ cls: "vam-open-question-said", text: question }), first);
   const button = (text: string, run: () => void): void => {
-    row.createEl("button", { text, attr: { type: "button" } }).addEventListener("click", event => {
+    const el = tools.createEl("button", {
+      cls: "vam-card-tool vam-card-tool-question",
+      text,
+      attr: { type: "button" }
+    });
+    tools.insertBefore(el, first);
+    el.addEventListener("click", event => {
       event.stopPropagation();
       run();
     });

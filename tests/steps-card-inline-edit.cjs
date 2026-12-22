@@ -21,6 +21,7 @@ const make = (tag, init = {}) => ({ tag, children: [], dataset: {}, style: {}, a
   toggleClass(name, on) { if (on) this.classes.add(name); else this.classes.delete(name); }, addEventListener(name, handler) { this.handlers.set(name, handler); }, removeEventListener() {},
   setPointerCapture() {}, focus() { this.focused++; make.last = this; make.onFocus?.(this); },
   select() { this.selectionStart = 0; this.selectionEnd = String(this.value ?? '').length; }, setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; }, remove() { this.removed = true; }, getBoundingClientRect() { return { left: 0, right: 10, top: 0, bottom: 10 }; },
+  insertBefore(node, ref) { if (node.parent) node.parent.children = node.parent.children.filter(c => c !== node); node.parent = this; this.children.splice(this.children.indexOf(ref), 0, node); return node; },
   querySelector(selector) { if (!['.vam-card-title', '.vam-card-summary.is-inline-editable', '.vam-card-summary-add'].includes(selector)) return null; const wanted = selector.split('.').filter(Boolean); return findAll(this, i => i !== this && wanted.every(c => i.classes.has(c)))[0] ?? null; }, querySelectorAll() { return []; }, replaceWith() {}, after(el) { (this.afterEls ??= []).push(el); }, prepend(el) { this.children.unshift(el); }, appendChild(el) { this.children.push(el); } });
 const findAll = (root, predicate) => [...(predicate(root) ? [root] : []), ...root.children.flatMap(c => findAll(c, predicate))];
 
@@ -873,7 +874,7 @@ test('a card\'s question is answered or skipped on the card, on every card that 
   for (const key of ['leaf', 'kid']) await h.repo.updateNote(at(key), { detail: DETAIL, status: 'completed', aiDetail: 'rewrite' });
   await h.view.mapWrite.hydrate(); h.build();
   const before = await noteOf(h, 'leaf');
-  const buttons = key => findAll(h.card(key), i => i.parent?.classes.has('vam-open-question-actions') && !i.classes.has('vam-open-question-said'));
+  const buttons = key => findAll(h.card(key), i => i.classes.has('vam-card-tool-question'));
   assert.deepEqual(buttons('leaf').map(b => b.text), ['回答', '略過']);
   const press = async button => { button.handlers.get('click')({ stopPropagation() {} }); await until(() => h.notices.length); await tick(); };
   const steps = h.view.history.past.length; h.notices.length = 0;

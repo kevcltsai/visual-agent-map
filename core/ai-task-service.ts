@@ -820,7 +820,7 @@ export class AiTaskService {
         const before = webUrlsIn(result.detail).length;
         const searchedPages = withLookup ? context.lookup?.searchedPages : undefined;
         if (searchedPages) {
-          // 快速研究: which page holds which sentence is unknown, so a link the model still put beside one goes; the pages are listed at the end.
+          // A search-only look-up: which page holds which sentence is unknown, so a link the model still put beside one goes; the pages are listed at the end.
           // The earlier list vouches for no sentence either: it is taken out of both texts and written again with the new pages.
           const old = takeSearchedPages(input.detail ?? "");
           const vouched = new Set(

@@ -81,9 +81,11 @@ export function failedCards(titles: readonly string[], failed = titles.length): 
  * did not come to are as they were.
  */
 export function stoppedWhy(done: number, reasons: readonly SkipReason[], skipped: number): string {
-  const left = Math.max(0, skipped - reasons.filter(reason => reason !== "left").length);
+  // The ones it did not come to have their own sentence below, so the reasons leave them out.
+  const known = reasons.filter(reason => reason !== "left").slice(0, skipped);
+  const left = skipped - known.length;
   return [
-    left < skipped ? skippedWhy(reasons, skipped) : "",
+    skippedWhy(known, known.length),
     done ? t("ui.research_stopped_saved_0", done) : "",
     left ? t("ui.research_stopped_untouched_0", left) : ""
   ]

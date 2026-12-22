@@ -145,16 +145,23 @@ const NAMED_CARDS = 3;
  * could not change (locked, not written, …). Only a run with none of these had nothing to change. A stopped run says what it had changed.
  */
 export function treeProofEndNotice(result: TreeProofResult, groups: number, titleOf: (id: string) => string): string {
-  const changed = new Set(result.changed.map(item => item.card)).size;
-  if (result.stopped) return changed ? t("ui.tree_proof_stopped_0", changed) : t("ui.tree_proof_stopped_same");
+  const named = (ids: readonly string[]): string => {
+    const names = ids.slice(0, NAMED_CARDS).map(titleOf).join(t("ui.list_separator"));
+    return ids.length > NAMED_CARDS ? `${names}…` : names;
+  };
+  // Named: no card keeps a mark of the proofread, so this is where the user learns which ones to read again.
+  const changed = [...new Set(result.changed.map(item => item.card))];
+  if (result.stopped)
+    return changed.length
+      ? t("ui.tree_proof_stopped_0_1", changed.length, named(changed))
+      : t("ui.tree_proof_stopped_same");
   const skipped = treeProofSkippedNotice(result, groups);
   const left = [...new Set([...result.notChanged.map(item => item.card), ...result.outdated])];
-  if (!changed && !left.length) return skipped ?? t("ui.tree_proof_done_same");
-  const names = left.slice(0, NAMED_CARDS).map(titleOf).join(t("ui.list_separator"));
+  if (!changed.length && !left.length) return skipped ?? t("ui.tree_proof_done_same");
   return [
     skipped ?? t("ui.tree_proof_done"),
-    ...(changed ? [t("ui.tree_proof_changed_0", changed)] : []),
-    ...(left.length ? [t("ui.tree_proof_left_0_1", left.length, left.length > NAMED_CARDS ? `${names}…` : names)] : [])
+    ...(changed.length ? [t("ui.tree_proof_changed_0_1", changed.length, named(changed))] : []),
+    ...(left.length ? [t("ui.tree_proof_left_0_1", left.length, named(left))] : [])
   ].join(" ");
 }
 
@@ -617,9 +624,10 @@ export class TreeProofControl {
     this.progress.cancel();
     this.render();
     const groups = cards.filter(card => scope.has(card.id) && card.basisIds.length).length;
+    // A run takes minutes and leaves no other sign, so its end waits for the user, like that of 全部研究; whoever pressed Stop is there.
     new Notice(
       treeProofEndNotice(result, groups, id => this.session.notes.get(id)?.title ?? id),
-      12000
+      result.stopped ? 12000 : 0
     );
   }
 }

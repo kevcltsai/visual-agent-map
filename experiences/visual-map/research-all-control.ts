@@ -590,7 +590,8 @@ export class ResearchAllControl {
               ...([...leftAlone.values()].includes("filled") ? [t("ui.research_filled_next")] : []),
               ...(offered ? [t("ui.research_all_redo_0", t("ui.research_all_again"))] : [])
             ].join(" ")
-          : t("ui.research_all_no_tree")
+          : t("ui.research_all_no_tree"),
+        12000
       );
       nothingLeft = offered;
     } else if (plan.leafIds.length && !split.knowledgeIds.length) await run();

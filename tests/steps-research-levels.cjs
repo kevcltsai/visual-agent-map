@@ -1276,6 +1276,7 @@ test('the message of a stopped run says what is saved and what was not written',
   const say = input => runReport({ name: 'Run', total: 5, done: 2, failed: 0, reasons: [], stopped: true, ...input });
   assert.equal(say({}), 'Run stopped, 5 cards: 2 updated, 3 skipped. Saved: 2 finished. Not reached: 3; nothing was written to them and their content is unchanged.');
   assert.match(say({ reasons: ['locked'] }), /AI[ -]locked 1.*Not reached: 2;/i, 'a card left for another reason keeps that reason');
+  assert.doesNotMatch(say({ reasons: ['locked', 'left', 'left'] }), /left 2|reached 2/i, 'the ones not reached are counted once');
   assert.doesNotMatch(say({ done: 0 }), /Saved:/);
   assert.doesNotMatch(say({ stopped: false }), /Saved:|Not reached: /);
   assert.equal(say({ kept: 1 }), 'Run stopped, 5 cards: 2 updated, 1 of your own kept, 2 skipped. Saved: 3 finished. Not reached: 2; nothing was written to them and their content is unchanged.', 'the kept ones are counted in the same sentence, as 詳細摘要 does');

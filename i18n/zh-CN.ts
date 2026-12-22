@@ -1090,7 +1090,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.usage_estimated_0": "约 {0}",
   "ui.usage_empty": "这张心智图还没有 AI 请求记录。",
   "ui.usage_unreadable":
-    "现在读不到用量数据，所以先不显示数字。你的数据没有被删，关掉面板再打开一次试试；还是不行就打开调试日志看原因。",
+    "现在读不到用量数据，所以先不显示数字。原本的数据文件还在。请重新启动 Obsidian 再看一次；还是不行，原因在调试日志（命令面板：“诊断：打开调试日志”）。",
   "ui.usage_footer_scope": "只计算 VAM 发出的 AI 请求。",
   "ui.usage_footer_estimates": "标“约”的是估算值或不完整小计；未报告的 token 未计入。",
   "ui.the_map_or_parent_topic_changed_while_ai_was_running_no_subt":
@@ -2682,7 +2682,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "share.size_warn_0": "这个文件超过 {0}，部分邮箱与聊天软件可能不接受。",
   "share.size_large_0": "这个文件超过 {0}。关闭“包含图片”可以大幅缩小。",
   "share.email_hint": "部分邮箱会拦截 HTML 附件；若被拦截，请改用其他方式发送文件。",
-  "share.images_failed_0": "有 {0} 张图片无法读取，改以文字标示。想放进去，请确认图片文件还在，再重新打开这个窗口。",
+  "share.images_failed_0": "有 {0} 张图片无法读取，改以文字标示。想放进去，请确认图片打得开，再重新打开这个窗口。",
   "share.image_check_title_0": "有 {0} 张图的授权不明或有限制，分享出去前请确认。",
   "share.image_chip_unknown": "授权不明",
   "share.image_chip_nc": "不可商用",

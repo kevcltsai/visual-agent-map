@@ -38,8 +38,9 @@ function parseLines(path) {
 
 const time = value => { const ms = typeof value === "string" ? Date.parse(value) : NaN; return Number.isFinite(ms) ? ms : null; };
 
+// `exchangesOptional`: no ai-exchanges.json means no call was logged (the log is off by default), instead of an unknown state.
 // Returns the reasons the records of a test session show unfinished work; an empty list means it may be reloaded.
-export function recordBusyReasons(vault, { now = Date.now() } = {}) {
+export function recordBusyReasons(vault, { now = Date.now(), exchangesOptional = false } = {}) {
   const reasons = [];
   const running = now - OWNER_RUNNING_WINDOW_MS;
   let directories;
@@ -77,6 +78,7 @@ export function recordBusyReasons(vault, { now = Date.now() } = {}) {
     }
   }
   const exchanges = join(vault, harnessConfigDir, "plugins/visual-agent-map/ai-exchanges.json");
+  if (exchangesOptional && !existsSync(exchanges)) return reasons;
   try {
     const list = JSON.parse(readFileSync(exchanges, "utf8"));
     if (!Array.isArray(list)) throw new Error("not a list");

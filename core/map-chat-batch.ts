@@ -43,6 +43,8 @@ export interface ChatBatchAnswer {
   open?: string[];
   /** They were looked up again and still have no source: said once more, without a button that would lead nowhere. */
   again?: true;
+  /** They are being looked up again now (in memory only: a reload brings the choice back). */
+  looking?: true;
 }
 /** More sentences than this are only counted. */
 export const CHAT_OPEN_LIMIT = 3;

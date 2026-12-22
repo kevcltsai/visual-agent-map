@@ -1902,6 +1902,7 @@ export const en = {
   "ui.map_chat_open_skip": "Skip",
   "ui.map_chat_open_message_0_1":
     "Look up these sentences of “{0}” online again. Correct what the sources say differently, and take out what has no source:\n{1}",
+  "ui.map_chat_open_looking": "Looking these up again…",
   "ui.map_chat_live_done_0": "AI replied: {0}",
   "ui.map_chat_live_failed_0": "AI chat failed: {0}",
   "ui.map_chat_live_results_0": "Results: {0}",

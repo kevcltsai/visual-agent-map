@@ -7,7 +7,7 @@ import { isPlaceholder, type Note } from "../../repository";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import { clip } from "../../core/clip";
 import { errorNotice } from "./note-style-picker";
-import { MapChatPanel, type MapChatLine, type MapChatMessage } from "./map-chat";
+import { MapChatPanel, type MapChatLine, type MapChatHost, type MapChatMessage } from "./map-chat";
 import { type MapChatAction } from "../../core/steps/map-chat/step";
 import { type ChatResearchOutcome, type ChatRoundWork, type ChatWorkTopic } from "./map-chat-chain-run";
 import {
@@ -138,15 +138,20 @@ export class ChatResearchRun {
   constructor(private readonly host: ChatResearchHost) {}
   /** Cards whose open sentences the user sent to be looked up again: what is still open after that has no source to be found. */
   private readonly lookedUpAgain = new Set<string>();
-  /**
-   * The user has dealt with the sentences without a source under a finding: they leave the chat for good. `again`: they are to be
-   * looked up once more, and the message that asks for it is returned.
-   */
-  settleOpen(message: MapChatMessage, id: string, again: boolean): string | null {
+  /** What the buttons under a research in the chat do. */
+  batchActions(): Required<Pick<MapChatHost, "rerunBatch" | "skipOpen" | "lookUpAgain">> {
+    return {
+      rerunBatch: message => void this.rerunChatBatch(message).catch(error => errorNotice(error)),
+      skipOpen: (message, id) => this.skipOpen(message, id),
+      lookUpAgain: (message, id) => void this.lookUpAgain(message, id).catch(error => errorNotice(error))
+    };
+  }
+  /** "Skip" on the sentences without a source under a finding: they leave the chat for good. */
+  skipOpen(message: MapChatMessage, id: string): void {
     const batch = message.batch;
     const answer = batch?.answers?.find(item => item.id === id);
-    if (!batch || !answer?.open?.length) return null;
-    const { open, again: _twice, ...rest } = answer;
+    if (!batch || !answer?.open?.length || answer.looking) return;
+    const { open: _open, again: _again, ...rest } = answer;
     setChatBatchAnswer(batch, rest);
     const writer = this.chatLog.session?.writer;
     if (writer && this.plugin.settings.mapChatRecords === true && batch.turn > 0)
@@ -156,9 +161,50 @@ export class ChatResearchRun {
         this.plugin.logs.appendLog("error", `Map chat record: ${errorMessage(error)}`);
       }
     this.host.chat()?.refreshBatch(message);
-    if (!again) return null;
+  }
+  /**
+   * "Look it up again": the user's own press researches that card once more, at once. It never goes through the chat's AI, whose
+   * proposals wait for a confirmation once web text was read. The sentences stay until a new finding takes their place, so a run
+   * that fails, is stopped or never starts leaves the choice as it was.
+   */
+  async lookUpAgain(message: MapChatMessage, id: string): Promise<void> {
+    const batch = message.batch;
+    const chat = this.host.chat();
+    const answer = batch?.answers?.find(item => item.id === id);
+    const node = this.map?.nodes.find(item => item.id === id);
+    if (!batch || !chat || !answer?.open?.length || batch.running) return;
+    if (this.researchRunning()) return;
+    if (!node) return this.skipOpen(message, id);
+    const ask = t(
+      "ui.map_chat_open_message_0_1",
+      answer.title,
+      answer.open.map(sentence => `- ${sentence}`).join("\n")
+    );
+    answer.looking = true;
     this.lookedUpAgain.add(id);
-    return t("ui.map_chat_open_message_0_1", answer.title, open.map(sentence => `- ${sentence}`).join("\n"));
+    try {
+      await this.runAgain(chat, message, batch, [{ id, title: answer.title }], {
+        ...batch.request,
+        // What was asked first still stands, so the new finding answers it too.
+        requirements: [batch.request.requirements, ask].filter(Boolean).join("\n\n")
+      });
+    } finally {
+      // Never started (the usage notice was declined): no outcome came.
+      if (answer.looking && !batch.running) this.stopLooking(message, batch);
+    }
+  }
+  private stopLooking(message: MapChatMessage, batch: ChatBatch): void {
+    for (const answer of batch.answers ?? [])
+      if (answer.looking) {
+        delete answer.looking;
+        this.lookedUpAgain.delete(answer.id);
+      }
+    this.host.chat()?.refreshBatch(message);
+  }
+  private researchRunning(): boolean {
+    if (!this.plugin.expansionCoordinator.isRunning(this.runAvailability.multiResearchKey())) return false;
+    new Notice(t("ui.multi_research_already_running"));
+    return true;
   }
   private get plugin(): VisualAgentMapPlugin {
     return this.host.plugin();
@@ -275,11 +321,13 @@ export class ChatResearchRun {
           })
             .then(told => {
               if (told) show();
+              if (message && batch.answers?.some(answer => answer.looking)) this.stopLooking(message, batch);
             })
             .catch((error: unknown) => this.plugin.logs.appendLog("warn", `Map chat answer: ${errorMessage(error)}`));
         } else if (rerun) {
           batch.ended = true;
           record("research_batch_end");
+          if (message) this.stopLooking(message, batch);
         } else {
           // Nothing started: no batch to tell about, and a restore drops it too.
           if (message) delete message.batch;
@@ -345,11 +393,7 @@ export class ChatResearchRun {
     const batch = message.batch;
     const chat = this.host.chat();
     if (!batch || !chat || !this.map || batch.running) return;
-    const key = this.runAvailability.multiResearchKey();
-    if (this.plugin.expansionCoordinator.isRunning(key)) {
-      new Notice(t("ui.multi_research_already_running"));
-      return;
-    }
+    if (this.researchRunning()) return;
     const summary = summarizeChatBatch(batch, batch.restored === true);
     if (!summary) return;
     const total = batch.topics.length;
@@ -361,6 +405,20 @@ export class ChatResearchRun {
       chat.refreshBatch(message);
       return;
     }
+    await this.runAgain(chat, message, batch, pending, {
+      ...batch.request,
+      // The cards left over do what the whole batch did, also when only one is left.
+      ...(total >= 2 ? { rewrite: true } : {})
+    });
+  }
+  /** Researches some cards of a batch the chat already told about, with `request`. */
+  private async runAgain(
+    chat: MapChatPanel,
+    message: MapChatMessage,
+    batch: NonNullable<MapChatMessage["batch"]>,
+    pending: ChatBatch["topics"],
+    request: ChatBatchRequest
+  ): Promise<void> {
     const conversation = this.chatTurn.chatConversation;
     const sourceGroups = await this.cardContext.readMapSourceGroups(new AbortController().signal);
     if (conversation !== this.chatTurn.chatConversation || batch.running) return;
@@ -373,10 +431,8 @@ export class ChatResearchRun {
     try {
       await this.host.startMultiResearch(
         {
-          ...batch.request,
-          imagesRequired: batch.request.imageSearch,
-          // The cards left over do what the whole batch did, also when only one is left.
-          ...(total >= 2 ? { rewrite: true } : {}),
+          ...request,
+          imagesRequired: request.imageSearch,
           ...(sourceGroups.length ? { referenceGroups: sourceGroups } : {})
         },
         undefined,

@@ -454,18 +454,28 @@ test('answer: the sentences without a source stand under their finding; the user
   await settle(start, [done(1, { proof: clean }), done(2, { proof: { ...clean, unverified: 1, open: ['A taxi costs 700.', 'Prices of the two shops cannot be compared.'] } })]);
   assert.deepEqual(plain(message.batch.answers).map(answer => answer.open), [undefined, ['A taxi costs 700.']]);
   instance.chat.refreshBatch = () => {};
-  assert.equal(instance.chatResearch.settleOpen(message, 'n1', true), null, 'nothing open there');
-  const ask = instance.chatResearch.settleOpen(message, 'n2', true);
-  assert.ok(ask.includes('Topic 2') && ask.includes('A taxi costs 700.'));
-  assert.equal(message.batch.answers[1].open, undefined, 'the hint is gone');
-  assert.equal(instance.chatResearch.settleOpen(message, 'n2', true), null, 'a second press does nothing');
-  // The second look-up still finds no source: it says so and does not send the user round again.
-  const second = { batch: { ...batchOf(1, 0), topics: [{ id: 'n2', title: 'Topic 2' }] } };
-  await instance.chatResearch.rerunChatBatch(second);
-  await settle(starts[1], [done(2, { proof: { ...clean, unverified: 1, open: ['A taxi costs 700.'] } })]);
-  assert.equal(second.batch.answers[0].again, true);
-  assert.equal(instance.chatResearch.settleOpen(second, 'n2', false), null, 'skip sends nothing');
-  assert.equal(second.batch.answers[0].open, undefined);
+  // Pressing it starts the research of that card at once: no message to the chat's AI, so nothing to confirm.
+  await instance.chatResearch.lookUpAgain(message, 'n1');
+  assert.equal(starts.length, 1, 'nothing open there');
+  await instance.chatResearch.lookUpAgain(message, 'n2');
+  assert.equal(starts.length, 2);
+  for (const part of ['Topic 2', 'A taxi costs 700.']) assert.ok(starts[1].request.requirements.includes(part), part);
+  assert.equal(message.batch.answers[1].looking, true);
+  await instance.chatResearch.lookUpAgain(message, 'n2');
+  assert.equal(starts.length, 2, 'a second press does nothing');
+  // A run that fails gives the choice back.
+  await settle(starts[1], [{ ...done(2), status: 'failed' }]);
+  assert.deepEqual(plain(message.batch.answers[1].open), ['A taxi costs 700.']);
+  assert.equal('looking' in message.batch.answers[1], false);
+  assert.ok(message.batch.succeeded.includes('n2'), 'the first finding still stands');
+  // The next look-up still finds no source: it says so and does not send the user round again.
+  await instance.chatResearch.lookUpAgain(message, 'n2');
+  await settle(starts[2], [done(2, { proof: { ...clean, unverified: 1, open: ['A taxi costs 700.'] } })]);
+  assert.equal(message.batch.answers[1].again, true);
+  assert.equal('looking' in message.batch.answers[1], false);
+  instance.chatResearch.skipOpen(message, 'n2');
+  assert.equal(message.batch.answers[1].open, undefined);
+  assert.equal(starts.length, 3, 'skip starts nothing');
 });
 test('answer: nothing is told in another conversation', async () => {
   const { instance, message, start } = await answered();
@@ -486,6 +496,12 @@ test('answer: the panel shows one finding as plain text, names the cards when th
   const text = dom.texts(answersBox(many.panel)).join('|');
   for (const part of ['Topic 1', 'Topic 3', 'No source here.', t('ui.map_chat_open_again'), t('ui.map_chat_open_skip'), t('ui.map_chat_answer_more_0', 2)]) assert.ok(text.includes(part), part);
   assert.ok(!text.includes('Topic 4'));
+  // While the sentences are looked up again there is nothing to press.
+  const looking = makePanel();
+  looking.panel.refreshBatch(looking.panel.attachBatch({ ...batchOf(1, 1), answers: [finding(1, { open: ['No source here.'], looking: true })] }));
+  const now = dom.texts(answersBox(looking.panel)).join('|');
+  assert.ok(now.includes(t('ui.map_chat_open_looking')));
+  for (const gone of ['ui.map_chat_open_again', 'ui.map_chat_open_skip']) assert.ok(!now.includes(t(gone)), gone);
 });
 test('answer: a reopened conversation still has the finding; a broken line is ignored', () => {
   const batch = restore([

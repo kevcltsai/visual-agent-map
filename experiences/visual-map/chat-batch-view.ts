@@ -9,7 +9,7 @@ import type { MapChatHost, MapChatMessage } from "./map-chat-types";
 
 /** What the parts of a research batch need from the chat panel. */
 interface ChatBatchPanel {
-  host(): Pick<MapChatHost, "rerunBatch" | "settleOpen" | "sendUpgrade">;
+  host(): Pick<MapChatHost, "rerunBatch" | "skipOpen" | "lookUpAgain">;
   working(): boolean;
   makeInert(control: HTMLButtonElement): void;
   handOffFocus(start: () => void): void;
@@ -40,6 +40,7 @@ export class ChatBatchView {
       t("ui.trust_gap_sentences"),
       t("ui.map_chat_open_again_title"),
       t("ui.map_chat_open_again"),
+      t("ui.map_chat_open_looking"),
       t("ui.map_chat_open_skip")
     ].join("\u0001");
   }
@@ -82,7 +83,10 @@ export class ChatBatchView {
     if (!this.panel.host().rerunBatch) this.panel.makeInert(run);
     else run.addEventListener("click", () => this.panel.host().rerunBatch?.(message));
   }
-  /** What the research found out, straight under the reply. Text of the notes, never markup. */
+  /**
+   * What the research found out, straight under the reply. Text of the notes, never markup. The panel then leaves out the basis of the
+   * reply itself ("inference"): under the finding it would read as the basis of the finding.
+   */
   buildAnswers(row: HTMLElement, message: MapChatMessage): void {
     const answers = message.batch?.answers;
     if (!answers?.length) return;
@@ -107,23 +111,20 @@ export class ChatBatchView {
     box.createDiv({ text: t(answer.again ? "ui.map_chat_open_again_title" : "ui.trust_gap_sentences") });
     const list = box.createEl("ul");
     for (const sentence of open) list.createEl("li", { text: sentence, attr: { dir: "auto" } });
+    if (answer.looking) {
+      box.createDiv({ cls: "vam-map-chat-answer-note", text: t("ui.map_chat_open_looking") });
+      return;
+    }
     const actions = box.createDiv("vam-map-chat-open-actions");
     if (!answer.again)
-      this.button(actions, t("ui.map_chat_open_again"), this.panel.working(), () => {
-        // Asked in the chat like any other request, so the user sees what is sent and the new finding stands under it.
-        const ask = this.panel.host().settleOpen?.(message, answer.id, true);
-        if (ask) this.panel.host().sendUpgrade?.(ask);
-      });
-    this.button(
-      actions,
-      t("ui.map_chat_open_skip"),
-      false,
-      () => void this.panel.host().settleOpen?.(message, answer.id, false)
-    );
+      this.button(actions, t("ui.map_chat_open_again"), this.panel.working(), () =>
+        this.panel.host().lookUpAgain?.(message, answer.id)
+      );
+    this.button(actions, t("ui.map_chat_open_skip"), false, () => this.panel.host().skipOpen?.(message, answer.id));
   }
   private button(actions: HTMLElement, text: string, busy: boolean, press: () => void): void {
     const el = actions.createEl("button", { text, attr: { type: "button" } });
-    if (!this.panel.host().settleOpen) return this.panel.makeInert(el);
+    if (!this.panel.host().skipOpen) return this.panel.makeInert(el);
     el.disabled = busy;
     el.addEventListener("click", () => {
       if (!busy || !this.panel.working()) this.panel.handOffFocus(press);

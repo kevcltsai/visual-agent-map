@@ -325,8 +325,11 @@ for (const dir of ['right', 'down', 'balanced']) test(`folding to the first leve
   await h.choose('Expand to level 1'); await h.settled();
   const shown = () => new Set(Array.from(support.core.visibleNodes(h.view.map.nodes), node => node.id));
   assert.equal(shown().size, 6);
+  const shownBeside = [];
+  h.view.mapCamera.showBeside = id => shownBeside.push(id);
   for (const name of ['perf-b2', 'perf-b0', 'perf-b4']) {
     h.view.layoutControls.toggleCollapsed(h.named(name)); await h.settled(); await h.settled();
+    assert.equal(shownBeside.at(-1), h.named(name).id, 'the camera is asked to show the opened cards');
     const branch = h.named(name);
     const kids = h.view.map.nodes.filter(node => node.parentId === branch.id);
     assert.ok(kids.length >= 6);

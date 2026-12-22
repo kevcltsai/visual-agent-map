@@ -25,6 +25,7 @@ import {
   clearToolbar,
   rectsIntersect,
   focusViewport,
+  panToShow,
   fitViewport,
   anyBoxOffscreen
 } from "./viewport-inset";
@@ -498,6 +499,26 @@ export class MapCamera {
     } finally {
       this.fitOnly = undefined;
     }
+  }
+  /** Pans just enough to show the cards a card the user opened reveals beside it; the zoom stays and nothing moves when they show. */
+  showBeside(id: string): void {
+    const map = this.map;
+    if (!map || !this.mapCanvas.viewportEl || this.holdCamera(() => this.showBeside(id))) return;
+    const boxOf = (node: MapNode) => ({
+      x: node.x,
+      y: node.y,
+      w: this.mapLayout.cardWidthOf(node.id) ?? node.width ?? CARD_WIDTH,
+      h: this.mapLayout.cardHeightOf(node.id) ?? 180
+    });
+    const card = map.nodes.find(node => node.id === id);
+    const beside = map.nodes.filter(node => node.parentId === id);
+    if (!card || !beside.length) return;
+    const size = { width: this.mapCanvas.viewportEl.clientWidth, height: this.mapCanvas.viewportEl.clientHeight };
+    const next = panToShow(map.viewport, beside.map(boxOf), boxOf(card), size, this.canvasInsets());
+    if (next.x === map.viewport.x && next.y === map.viewport.y) return;
+    map.viewport = next;
+    this.transform();
+    this.saveViewport();
   }
   /** Centres an outline reveal's card again on the visible area, while the reveal's window lasts. */
   recentreReveal(): void {

@@ -963,6 +963,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.topic_card_label_0_1": "{0}，{1}",
   "ui.researching_0": "研究中 {0}",
   "ui.research_progress_0_of_1": "已研究 {0} / {1}",
+  "ui.research_progress_open_0": "其中 {0} 個待確認問題",
+  "ui.research_progress_open_hint": "只算已研究卡片的筆記裡寫出的待確認問題；沒寫不代表已經確定。",
   "ui.preview_card_size": "懸停預覽大小",
   "ui.preview_card_size_desc": "在心智圖上把滑鼠移到卡片時，筆記預覽卡的縮放比例。",
   "ui.drag_empty_space_to_pan_scroll_to_zoom_click_a_node_to_open":
@@ -1144,6 +1146,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.card_action_off_no_lockable": "選取的卡都不能鎖定",
   "ui.card_action_off_deeper": "這張卡已有完整研究",
   "ui.card_action_off_plain_tab": "分頁只能看和改文字；研究和改樹請到「原版」",
+  "ui.card_action_off_folder_copy": "只能檢視：這是複製資料夾得到的複本，要編輯請用標題選單的「複製」",
   "ui.selection_locked_one_0":
     "△ 其中 1 張已鎖定或正在合併（{0}），這一組不能改顏色、尺寸、位置或合併。把它移出選取，或先解除鎖定。",
   "ui.selection_locked_0_1":
@@ -1173,6 +1176,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.card_settings_cover": "封面圖片",
   "ui.card_settings_locked": "已鎖定，AI 不會改",
   "ui.card_settings_unlock": "解鎖",
+  "ui.card_open_question_0": "待確認：{0}",
+  "ui.card_open_question_hint": "點開卡片讀筆記，或在聊天請 AI 研究這張卡。",
   "ui.topic_chat_sources_note": "來源：本卡筆記",
   "ui.topic_chat_sources_note_map_one": "來源：本卡筆記＋1 份資料來源",
   "ui.topic_chat_sources_note_map_0": "來源：本卡筆記＋{0} 份資料來源",
@@ -1270,6 +1275,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.aim_maps_folder": "AIM 資料夾",
   "ui.map_folder_name_desc":
     "新的項目會建立在 {0} 內的這個資料夾。修改名稱會一併重新命名既有資料夾，裡面的項目會跟著移動。執行時設定視窗會關閉，Obsidian 可能會逐份詢問連結處理方式。",
+  "ui.map_folder_copy_read_only":
+    "這張心智圖是在 Obsidian 外複製資料夾得到的複本，只能檢視。要複製心智圖，請用標題選單的「複製」。",
   "ui.synced_0_subtopic_filenames_with_their_names": "已將 {0} 份子卡片檔名同步為卡片名稱。",
   "ui.subtopic_filename_sync_failed_will_retry":
     "子卡片檔名同步失敗（資料夾無法寫入）。其他心智圖仍可開啟，下次啟動會再試一次。",
@@ -3315,7 +3322,7 @@ export const zhTW: Record<TranslationKey, string> = {
     "已變回一般心智圖。拿掉了進度列、全書企劃和校對提示框；章節正文沒有再改動，筆記裡其他圖文書留下的區塊還在。",
   "ui.book_add_budget_0": "加額度繼續（約 {0} 萬 token）",
   "ui.book_budget_title_0_1": "額度快用完：寫好的 {0} 章已收尾，還差 {1} 章",
-  "ui.book_start_estimate_0_1_2_3": "{0} 張卡 · 約 {1} · 約 US${2} · 約 {3} 萬 token（估計值，不是上限）",
+  "ui.book_start_estimate_0_1_2": "{0} 張卡 · 約 {1} · 約 {2} 萬 token（估計值，不是上限）",
   "ui.book_start_language": "書的語言",
   "ui.book_start_language_hint":
     "整本書（正文、序章、摘要、圖說）都用這個語言寫。預設依這張心智圖與標題判斷，要換別的語言可以在這裡改。",

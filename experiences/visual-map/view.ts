@@ -1882,9 +1882,9 @@ export class VisualAgentMapView extends ItemView {
       this.mapSourcesControl.mapSourcesOpen = false;
     }
     let map = await this.plugin.repo.readMap(path);
+    const locked = await this.noteLoading.refreshCopyLock(path, isCurrent);
     if (!isCurrent()) return;
-    // Another map, or the first one this window shows: the cards are drawn before the notes are read (a slow disk or a busy
-    // machine can take a second per note). Opening the map already on screen keeps its cards until the read ends, as before.
+    // Another map, or the first one this window shows: its cards are drawn before the notes are read (a slow disk is slow per note).
     const progressive = map.nodes.length > 0 && (this.path !== path || this.paintCount === 0);
     if (this.path !== path) this.plugin.closeStaleDetails();
     if (this.path !== path) this.mapQueue.dropMapBackground();
@@ -1944,11 +1944,11 @@ export class VisualAgentMapView extends ItemView {
           : undefined
       );
       if (!isCurrent()) return;
-      await this.recoverInterruptedNotes(isCurrent);
+      if (!locked) await this.recoverInterruptedNotes(isCurrent);
       if (!isCurrent()) return;
       this.noteLoading.endNoteLoad(load);
       this.render();
-      void this.chapterReview.reconcile(path, isCurrent);
+      if (!locked) void this.chapterReview.reconcile(path, isCurrent);
       this.app.workspace.requestSaveLayout();
     } catch (error) {
       // A read that fails half way must not leave the map looking half read.
@@ -2665,7 +2665,7 @@ export class VisualAgentMapView extends ItemView {
       ids,
       nodes: this.map?.nodes ?? [],
       presentation: !!this.presentationSession.presentation,
-      ...this.treeProof.actionState(node, ids, this.noteLoading.notesLoading()),
+      ...this.treeProof.actionState(node, ids, this.noteLoading.copyLocked ? "copy" : this.noteLoading.notesLoading()),
       multiSelect: this.selection.state.multiSelectMode,
       bookLock: this.runAvailability.bookLock(ids),
       hasViewport: !!this.mapCanvas.viewportEl,
@@ -4042,9 +4042,7 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   /** The toolbar button and the command: start a picture-book run on this map. */
-  startBookPipelineFromUi(
-    options: { restart?: boolean; prefill?: { reader?: string; minutes: number } } = {}
-  ): Promise<void> {
+  startBookPipelineFromUi(options: Parameters<BookStart["startBookPipelineFromUi"]>[0] = {}): Promise<void> {
     return this.bookStart.startBookPipelineFromUi(options);
   }
   bookPipelineBlocked(): boolean {
@@ -5073,6 +5071,7 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       render: () => this.render(),
       notesLoading: () => this.noteLoading.notesLoading(),
+      makeBookTreeFrom: id => this.analysisTree.makeBookFrom(id),
       openMapModal: modal => this.uiParts.openMapModal(modal)
     }));
   }

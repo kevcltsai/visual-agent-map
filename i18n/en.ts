@@ -1030,6 +1030,9 @@ export const en = {
   "ui.topic_card_label_0_1": "{0}, {1}",
   "ui.researching_0": "Researching {0}",
   "ui.research_progress_0_of_1": "Researched {0} / {1}",
+  "ui.research_progress_open_0": "{0} open questions in them",
+  "ui.research_progress_open_hint":
+    "Counts only the questions the researched cards' notes already list. A card with none listed is not necessarily settled.",
   "ui.preview_card_size": "Hover preview size",
   "ui.preview_card_size_desc": "Scale of the note preview shown when you hover a card on the map.",
   "ui.drag_empty_space_to_pan_scroll_to_zoom_click_a_node_to_open":
@@ -1221,6 +1224,8 @@ export const en = {
   "ui.card_action_off_deeper": "This card already has full research",
   "ui.card_action_off_plain_tab":
     "A tab is for reading and editing its text: research and change the tree on “Original”",
+  "ui.card_action_off_folder_copy":
+    "View only: this map is a copy of a folder. Use Duplicate in the title menu to make your own",
   "ui.selection_locked_one_0":
     "△ 1 of them is locked or being merged ({0}), so this group cannot change color, size, position or merge. Take it out of the selection, or unlock it first.",
   "ui.selection_locked_0_1":
@@ -1250,6 +1255,8 @@ export const en = {
   "ui.card_settings_cover": "Cover picture",
   "ui.card_settings_locked": "Locked, AI won't change it",
   "ui.card_settings_unlock": "Unlock",
+  "ui.card_open_question_0": "To check: {0}",
+  "ui.card_open_question_hint": "Open the card to read the note, or tell the chat to research this card.",
   "ui.topic_chat_sources_note": "Sources: this card's note",
   "ui.topic_chat_sources_note_map_one": "Sources: this card's note + 1 data source",
   "ui.topic_chat_sources_note_map_0": "Sources: this card's note + {0} data sources",
@@ -1349,6 +1356,8 @@ export const en = {
   "ui.aim_maps_folder": "AIM folder",
   "ui.map_folder_name_desc":
     "Folder name inside {0} where new maps are created. Changing it renames the existing folder, so its maps move with it. Settings closes while it runs, and Obsidian may ask about links for each map.",
+  "ui.map_folder_copy_read_only":
+    "This map is a copy of a folder made outside Obsidian, so it is view only. To copy a map, use Duplicate in the title menu.",
   "ui.synced_0_subtopic_filenames_with_their_names": "Synced {0} subcard filenames with their names.",
   "ui.subtopic_filename_sync_failed_will_retry":
     "Subcard filename sync failed (the folder cannot be written). Other mind maps still open; it will be tried again at the next start.",
@@ -3543,8 +3552,7 @@ export const en = {
     "This is a normal mind map again. The progress bar, the book plan and the proofreading boxes were removed; the chapter text was not changed again, and other picture-book sections in the notes are still there.",
   "ui.book_add_budget_0": "Add budget and continue (about {0}M tokens)",
   "ui.book_budget_title_0_1": "Budget almost used up: {0} chapters wrapped up, {1} to go",
-  "ui.book_start_estimate_0_1_2_3":
-    "{0} cards · about {1} · about US${2} · about {3}M tokens (an estimate, not a limit)",
+  "ui.book_start_estimate_0_1_2": "{0} cards · about {1} · about {2}M tokens (an estimate, not a limit)",
   "ui.book_start_language": "Book language",
   "ui.book_start_language_hint":
     "The whole book is written in this language: chapters, preface, summaries and captions. Pre-filled from your mind map and its titles; change it if you want another.",

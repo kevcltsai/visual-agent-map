@@ -8,7 +8,12 @@ import {
   type PipelineStep
 } from "../../core/book-pipeline/model";
 import { replaceBookPlanSection } from "../../core/book-pipeline/note-sections";
-import { composeBookPlan, parseBookPlanBody, parseBookPlanDecisions } from "../../core/book-pipeline/plan-text";
+import {
+  composeBookPlan,
+  parseBookPlanBody,
+  parseBookPlanDecisions,
+  parseBookPlanSourceLines
+} from "../../core/book-pipeline/plan-text";
 import { bookAutoTokenLimit, bookCallCap } from "../../core/book-pipeline/estimate";
 import { BookPipelineRunError } from "./book-pipeline-run-error";
 import { bookReadingOrder } from "./presentation-order";
@@ -27,7 +32,7 @@ import {
 import { arrangeMap, layoutOf } from "../../map-layout";
 import type { StructureWork } from "./book-structure-port";
 import { type CardInfo, type Drive, type GuardOptions } from "./book-run-types";
-import { placeLeftOut } from "./run-place";
+import { placeLeftOut, researchBesideBook, withResearchBack } from "./run-place";
 import { StructureWrite } from "./structure-write";
 import type { BookPipelinePorts } from "./book-pipeline-run";
 
@@ -223,13 +228,15 @@ export class StructureUndo {
           ...(state.removed ?? []),
           ...Object.keys(state.leftOut ?? {})
         ]);
-        const rest = map.nodes.filter(node => !survivors.has(node.id) && !droppedSet.has(node.id));
+        const beside = researchBesideBook(map);
+        const rest = map.nodes.filter(
+          node => !survivors.has(node.id) && !droppedSet.has(node.id) && !beside.ids.has(node.id)
+        );
         if (rest.some(node => !known.has(node.id))) throw new Error("map changed");
-        const all = placeLeftOut(
-          placed,
-          rest,
-          bookReadingOrder(map),
-          new Map(map.nodes.map(node => [node.id, node.parentId]))
+        const all = withResearchBack(
+          placeLeftOut(placed, rest, bookReadingOrder(map), new Map(map.nodes.map(node => [node.id, node.parentId]))),
+          beside.research,
+          map
         );
         if (all.length !== map.nodes.length - dropped.length + restored.filter(id => !leftBack.has(id)).length)
           throw new Error("map changed");
@@ -406,7 +413,12 @@ export class StructureUndo {
             }
       if (!changed) return;
       const section = composeBookPlan(
-        { thread: book.thread, decisions: parseBookPlanDecisions(card.raw), materials },
+        {
+          thread: book.thread,
+          decisions: parseBookPlanDecisions(card.raw),
+          materials,
+          sourceLines: parseBookPlanSourceLines(card.raw)
+        },
         drive.config.language
       ).replace(/^## .*\n\n?/, "");
       await this.host.updateNoteRawGuarded(root.path, content => replaceBookPlanSection(content, section), {

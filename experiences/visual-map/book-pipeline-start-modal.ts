@@ -35,8 +35,6 @@ import {
   bookEstimatedCalls,
   bookEstimatedTokens,
   bookExpectedTokens,
-  bookExpectedUsd,
-  bookModelPrice,
   bookLengthFactor,
   bookOptionalShare,
   bookWholeCalls
@@ -278,8 +276,6 @@ export interface BookStartEstimate {
   calls: number;
   /** What the run is expected to use, input + output ({@link bookExpectedTokens}, calibrated on a measured book): the secondary number the card shows. The upper bound `calls` x 35,000 is {@link bookEstimatedTokens}; it is not shown. */
   tokens: number;
-  /** What the run is expected to cost in US dollars ({@link bookExpectedUsd}), at the chosen models' prices: the main number the card shows. */
-  usd: number;
   /** The run's one token limit: the owner's number, else {@link bookAutoTokenLimit} (the estimate, retries included). */
   limit: number;
   /** True when the limit is the owner's number and is below `tokens` (the run may stop early). */
@@ -317,14 +313,6 @@ export function bookStartEstimate(
       (step === "write" ? lengthFactor : 1)
     );
   };
-  // The models' price against all-Sonnet (the measured book): the mean over the four steps (an assumption: no per-step split measured).
-  const price = models
-    ? (bookModelPrice(models.plan) +
-        bookModelPrice(models.write) +
-        bookModelPrice(models.images) +
-        bookModelPrice(models.proof)) /
-      4
-    : 1;
   // The EXPECTED time, on the same measured share as the cost (not the upper bound, which stays the token limit and the call cap).
   // A card's critical path: its plan, the author's write with the picture search started beside it, the author's check and the AI
   // check; then the optional calls (the redo, the AI fix rounds, the picture looks, the kind's extra calls) at the share a run makes.
@@ -351,19 +339,17 @@ export function bookStartEstimate(
     // The whole-book plan and proofread, and every chapter's calls: an upper bound.
     calls: bookEstimatedCalls(n, kind),
     tokens: bookExpectedTokens(n, kind, _length?.minutes),
-    usd: bookExpectedUsd(n, kind, _length?.minutes, price),
     limit: tokenLimit ?? bookAutoTokenLimit(n, kind),
     mayExceed: tokenLimit !== undefined && tokenLimit < bookEstimatedTokens(n, kind),
     ownerLimit: tokenLimit !== undefined,
     seconds: modelled * BOOK_TIME_CALIBRATION
   };
 }
-/** The one cost line: cards, about how long, about what it costs (the main numbers) and the tokens (secondary); it is an estimate, not a limit. */
+/** The one cost line: cards, about how long, and the tokens (never a money amount: VAM runs on the owner's own subscription); it is an estimate, not a limit. */
 export function bookStartEstimateText(estimate: BookStartEstimate): string {
   const minutes = Math.round(estimate.seconds / 60);
   const time = minutes < 1 ? t("ui.book_start_under_minute") : t("ui.book_start_minutes_0", minutes);
-  const usd = estimate.usd < 0.1 ? "<0.1" : estimate.usd.toFixed(1);
-  return t("ui.book_start_estimate_0_1_2_3", estimate.cards, time, usd, bookTokensNumber(estimate.tokens));
+  return t("ui.book_start_estimate_0_1_2", estimate.cards, time, bookTokensNumber(estimate.tokens));
 }
 
 /**

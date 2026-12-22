@@ -1643,14 +1643,32 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-topic-modal .vam-relation-reason { margin: 0; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-topic-modal .vam-relation-remaining { align-self: flex-end; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-topic-modal .vam-relation-footer { margin-top: 20px; }
-.vam-map-chat .vam-map-chat-hero-actions { display: flex; flex-wrap: wrap; justify-content: center; align-self: center; gap: 8px; margin-top: 8px; }
+.vam-map-chat .vam-map-chat-hero-actions { container-type: inline-size; display: flex; flex-wrap: wrap; justify-content: center; align-self: stretch; gap: 8px; margin-top: 8px; }
 .vam-map-chat .vam-map-chat-hero-actions[hidden] { display: none; }
 .vam-map-chat button.vam-map-chat-empty-map[hidden] { display: none; }
-.vam-map-chat .vam-map-chat-examples { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: 100%; }
-.vam-map-chat button.vam-map-chat-example { display: inline-flex; align-items: center; gap: 4px; height: auto; padding: 3px 10px; border: 1px solid var(--background-modifier-border); border-radius: 14px; background: transparent; box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-small); cursor: pointer; }
+.vam-map-chat .vam-map-chat-examples { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
+.vam-map-chat button.vam-map-chat-example { display: flex; flex-direction: column; align-items: stretch; gap: 6px; height: auto; padding: 6px; border: 1px solid var(--background-modifier-border); border-radius: 8px; background: transparent; box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-small); text-align: left; white-space: normal; cursor: pointer; }
 .vam-map-chat button.vam-map-chat-example:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
-.vam-map-chat button.vam-map-chat-example.is-new { border-color: var(--interactive-accent); color: var(--text-accent); }
-.vam-map-chat .vam-map-chat-example-new { padding: 0 4px; border-radius: 6px; background: var(--interactive-accent); color: var(--text-on-accent); font-size: var(--font-ui-smaller); }
+.vam-map-chat .vam-map-chat-example-thumb { display: block; border-radius: 5px; background: var(--background-secondary); line-height: 0; }
+.vam-map-chat .vam-map-chat-example-thumb svg { width: 100%; height: auto; }
+.vam-map-chat .vam-map-chat-example-caption { display: flex; flex-direction: column; gap: 2px; }
+.vam-map-chat .vam-map-chat-example-name { color: var(--text-normal); font-weight: 600; }
+/* A narrow pane: one short row per example (small picture beside its label), so the opening card never grows taller than its slot. */
+@container (max-width: 330px) {
+  .vam-map-chat .vam-map-chat-examples { grid-template-columns: 1fr; gap: 6px; }
+  .vam-map-chat button.vam-map-chat-example { flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; padding: 4px; }
+  .vam-map-chat .vam-map-chat-example-thumb { flex: 0 0 64px; width: 64px; }
+}
+.vam-map-chat .vam-thumb-card { fill: var(--background-primary); stroke: var(--background-modifier-border-hover); stroke-width: 1.2; }
+.vam-map-chat .vam-thumb-card.is-atom { fill: var(--background-secondary); stroke: var(--interactive-accent); stroke-width: 1.4; }
+.vam-map-chat .vam-thumb-card.is-top { fill: var(--interactive-accent); fill-opacity: 0.18; stroke: var(--interactive-accent); stroke-width: 1.8; }
+.vam-map-chat .vam-thumb-card.is-leaf { fill: var(--background-secondary); }
+.vam-map-chat .vam-thumb-text { stroke: var(--text-faint); stroke-width: 1.6; stroke-linecap: round; }
+.vam-map-chat .vam-thumb-link, .vam-map-chat .vam-thumb-fold { fill: none; stroke: var(--text-faint); stroke-width: 1.2; }
+.vam-map-chat .vam-thumb-arrow { fill: var(--interactive-accent); stroke: none; }
+.vam-map-chat .vam-thumb-photo { fill: var(--background-secondary); }
+.vam-map-chat .vam-thumb-photo-ink { fill: var(--text-faint); }
+.vam-map-chat .vam-thumb-anchor { fill: var(--interactive-accent); stroke: var(--background-primary); stroke-width: 1; }
 .vam-map-chat button.vam-map-chat-book-offer { align-self: flex-start; margin-top: 6px; }
 /* The question before a book outline: reader, reading time, one button. The reading choice wraps, so a narrow window keeps every option. */
 .vam-map-chat .vam-map-chat-book-ask { display: grid; gap: var(--size-4-2); min-width: 0; margin-top: var(--size-4-2); padding: var(--size-4-2) var(--size-4-3); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); }
@@ -2137,6 +2155,8 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-view .vam-node.vam-book-working { box-shadow: 0 0 0 3px var(--background-primary), 0 0 0 6px var(--interactive-accent); }
 .vam-view .vam-node.vam-book-out { opacity: 0.55; border-style: dashed; }
 .vam-book-summary-prefix { color: var(--text-faint); margin-right: 2px; }
+.vam-open-question-line { margin: 6px 0 0; font-size: var(--font-ui-smaller); line-height: 1.45; color: color-mix(in srgb, var(--color-orange) 75%, var(--text-normal)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vam-research-progress-open { color: color-mix(in srgb, var(--color-orange) 75%, var(--text-muted)); }
 .vam-card-book-issue { margin: 6px 0 0; font-size: var(--font-ui-smaller); line-height: 1.45; color: color-mix(in srgb, var(--color-orange) 75%, var(--text-normal)); overflow-wrap: anywhere; }
 .vam-book-bar button.vam-book-link { padding: 0 var(--vam-space-1, 4px); border: 0; background: transparent; box-shadow: none; color: var(--text-accent); text-decoration: underline; cursor: pointer; }
 .vam-book-bar button.vam-book-link:hover { color: var(--text-accent-hover); }

@@ -3,7 +3,7 @@
 ## Commands
 - `npm run test:affected`: runs the unit and integration tests a change can reach. A near-full selection (common for shared code) is refused locally; then the branch CI is the test run.
 - `VAM_AFFECTED_TESTS=<test file> npm run test:unit` (or `test:integration`): run one test file.
-- `npm run lint`, `npm run format:check`, `npm run check:i18n`: static checks.
+- `npm run lint`, `npm run format:check`, `npm run check:i18n`: static checks. `lint` includes the usage budget (`scripts/check-prompt-budget.mjs`): it fails when a prompt gets clearly longer or a flow makes more AI calls. If the growth is intended, run `node scripts/check-prompt-budget.mjs --update`, commit `scripts/prompt-budget.json` and say in the PR why usage grows.
 - `npm run build`: regenerates the bundles and type-checks.
 - Whole test layers are refused locally on purpose (`npm test`, `npm run test:unit` or `test:integration` without a file, `npm run verify`, `npm run verify:fast`): CI runs the full suite on every pushed branch, so push and read CI instead.
 - `git push` of a branch first runs `npm run test:push` (the fast tests and the ones that kept failing in CI; a few minutes on a busy machine): push in the background or with a 10-minute timeout.
@@ -15,3 +15,6 @@
 - The `.md` files under `core/steps/` and `ai/prompt-presets/` are prompts the product sends at runtime, not documentation.
 - The affected-test selector fails closed: unknown, tooling or fixture changes select the full suite. Do not weaken it to save time.
 - `test-deps.json` is local and gitignored; the test runner fetches it.
+
+## Product rules
+- Never show a money amount (US$, USD, 美元, 美金) for AI usage, in the interface, the README or release notes. VAM runs on the owner's own subscription, not a paid API, so a price is wrong and worries users. Show tokens and time only. `tests/steps-i18n-fixed-text.cjs` fails when interface text carries one.

@@ -5,7 +5,7 @@
   },
   "retired": ["AIM", "Coffee Tables", "Coffee Table", "咖啡桌"],
   "byHand": [
-    { "where": "Obsidian community directory listing", "url": "https://community.obsidian.md/plugins/visual-agent-map", "uses": "manifest description" },
+    { "where": "Obsidian community directory listing", "url": "https://community.obsidian.md/plugins/visual-agent-map", "uses": "manifest description and a snapshot of the README. After a release, open the page and check that every README image and the video load, and keep a screenshot as proof (the snapshot was still the old README 20 hours after a README fix on 2026-12-22)" },
     { "where": "Obsidian forum introduction post", "url": "https://forum.obsidian.md/t/visual-agent-map-turn-a-big-question-into-a-visual-research-map-with-ai-kept-as-markdown/119702", "uses": "tagline, the three ways to start, current license" }
   ]
 }

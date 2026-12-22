@@ -13,7 +13,12 @@ export function rebaseMapNotePaths(map: MapDocument, rebase: (path: string) => s
     if (next !== path) changed = true;
     return next;
   };
-  for (const node of map.nodes) node.path = move(node.path);
+  // A card's note stays a .md file: a map with any other node path cannot be read at all. A note renamed to another extension is left
+  // where the map has it (its card shows "note missing", and renaming it back finds it again by its node id).
+  for (const node of map.nodes) {
+    const next = rebase(node.path);
+    if (next.endsWith(".md")) node.path = move(node.path);
+  }
   for (const item of map.canvasItems ?? [])
     if ((item.kind === "image" || item.kind === "annotated-image") && "path" in item && typeof item.path === "string")
       item.path = move(item.path);

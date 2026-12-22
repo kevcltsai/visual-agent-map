@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Fixed: a picture book's start card no longer shows an expected cost in US dollars. VAM runs on your own subscription, so no money is spent directly; the card shows the cards, the time and the tokens only.
+- Fixed: the view-only notice for a Finder-copied map no longer flashes over another map when the window opens a default map first; it shows only if that copy is still the map on screen after a moment.
+- Picture book plan: before planning the chapters, the AI now reads the title and summary of the research cards each chapter was built from (never their text), and the plan's "章節根據" list shows, per chapter, which research cards it read as links you can click to open them. A chapter with more than 20 research cards says how many were not read. Research cards are only read, never changed.
+- Fixed: starting a picture book from the toolbar on a map with one root topic and no book tree no longer writes into your research cards (the plan paragraph, properties, positions, and later their text). The book now grows first as its own tree beside the research, linked back to it, and the book is written there. A map that already has a book (started or finished) goes on as before.
+- A map folder copied in Finder (same map, cards still pointing at the original folder) now opens view only, with a notice in the top right that points to Duplicate in the title menu, so editing the copy can no longer change the original's notes. A folder you only moved or renamed is not taken for a copy. A greyed card or image menu on such a copy says it is view only and points to Duplicate, instead of "notes loading".
+- Fixed: a plain research (without "plan first, then search") on a card whose Detail has text you wrote no longer merges into it. Your text stays exactly as it is and the new findings are added around it: above it when it has no headings, under your own headings when it has them, as a planned research already did. Undo and redo of that research now put the whole note file back byte for byte (your own spacing and the properties too), as long as nothing else changed the file since; a research again later adds one more dated block rather than replacing the earlier one.
+- Fixed five ways a note or a map could be left in a bad state. Adding, merging or renaming a chapter now works when a research tree sits beside the book tree (it used to fail every time, and the research cards are left exactly as they were). A card is no longer moved onto a sync-conflict copy ("name 2", "name (1)", "conflict") of its missing note. Renaming a card's note to a non-.md extension no longer makes the whole map impossible to open. Cancelling a new card (Esc or a blank name) keeps its note when something was written into it meanwhile, instead of trashing it. Copying a map now copies its pictures too, and a copy that fails leaves nothing behind.
+- A map folder copied in Finder (same map, cards still pointing at the original folder) now opens view only, with a notice in the top right that points to Duplicate in the title menu, so editing the copy can no longer change the original's notes. A folder you only moved or renamed is not taken for a copy.
 - Fixed: undoing or redoing a title or summary you edited on a card no longer writes over words you typed in the note afterwards. The step is refused with a notice and the note stays as you left it.
 - Fixed: an AI answer that happened to contain one of VAM's hidden section markers could make the same write remove a section of your own next to the Detail. The markers are now cut out of the text before it is saved.
 - Fixed: changing the Mind Maps or AIM folder in the settings no longer moves the old folder to the trash when it still holds hidden files.
@@ -35,7 +43,7 @@ A tree can show the same ideas in another voice, as tabs beside it: "Original" a
 
 - The model and reasoning level are set in one place, the button in the chat box, and all AI work uses it. Picture books keep their own four models.
 - Web look-up and picture search pick a fast model themselves; with web research off, nothing goes online.
-- A picture book's start card shows the expected cost in US dollars and time, marked as an estimate, and first checks that Codex or Claude Code is set up.
+- A picture book's start card shows the expected time and tokens, marked as an estimate, and first checks that Codex or Claude Code is set up.
 
 ### Cards are easier to read
 

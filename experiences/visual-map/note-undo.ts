@@ -55,6 +55,30 @@ const differs = (a: unknown, b: unknown): boolean => JSON.stringify(a) !== JSON.
 export const sameForUndo = (a: Note, b: Note): boolean =>
   TRACKED.every(field => !differs(valueOf(a, field), valueOf(b, field)));
 
+/** The note file before and after a write, as bytes (they may still be being read). */
+export type ExactBytes = { bytes: Promise<{ before: string; after: string } | undefined> };
+
+// The time stamp changes with every write, so it does not tell whether the user changed the file.
+const withoutStamp = (text: string): string => text.replace(/^updated: .*\n/m, "");
+
+/**
+ * Puts the other side of the write back byte for byte (the user's own spacing, properties and all), only when the file now is
+ * the side being undone. A file the user or a later step changed is left to the field restore, which refuses on the text.
+ */
+async function restoreBytes(
+  repo: Repository,
+  path: string,
+  exact: ExactBytes | undefined,
+  undoing: boolean
+): Promise<boolean> {
+  const bytes = await exact?.bytes;
+  if (!bytes || !repo.readNoteSnapshot || !repo.updateNoteRawGuarded) return false;
+  const { content } = await repo.readNoteSnapshot(path);
+  const [from, to] = undoing ? [bytes.after, bytes.before] : [bytes.before, bytes.after];
+  if (withoutStamp(content) !== withoutStamp(from)) return false;
+  return (await repo.updateNoteRawGuarded(path, () => to, { expectedContent: content })) === "written";
+}
+
 /**
  * The undo and redo of one note write, not pushed: a run may collect them into one step. Each direction refuses, and writes
  * nothing, when the card's text or a field it would put back has changed since.
@@ -63,6 +87,8 @@ export const sameForUndo = (a: Note, b: Note): boolean =>
  * the card last saw goes back and forth with the text instead.
  */
 export function noteUndoStep(input: {
+  /** The whole note file before and after the write: when the file still is the one side, undo or redo puts the other back byte for byte. */
+  exact?: ExactBytes;
   repo: Repository;
   path: string;
   before: Note;
@@ -70,7 +96,7 @@ export function noteUndoStep(input: {
   label: string;
   followsAligned?: boolean;
 }): Action & { label: string } {
-  const { path, before, after, label, followsAligned } = input;
+  const { path, before, after, label, followsAligned, exact } = input;
   const changed = new Set(TRACKED.filter(field => differs(valueOf(before, field), valueOf(after, field))));
   for (const [field, others] of TOGETHER) if (changed.has(field)) for (const other of others) changed.add(other);
   if (followsAligned) changed.delete("alignedTo");
@@ -84,6 +110,7 @@ export function noteUndoStep(input: {
     const repo = scope ?? input.repo;
     const latest = await repo.readNote(path);
     if (guarded.some(field => differs(valueOf(latest, field), valueOf(from, field)))) throw refused();
+    if (await restoreBytes(repo, path, exact, from === after)) return;
     // `aligned-to` goes back through the same key-only write that made it (a card that had none loses the key: an empty list), so the bytes are the ones it had.
     const { alignedTo, ...rest } = valuesOf(to, fields) as NotePatch;
     // A write in another output language relabels the headings (see `structure`): they go back with the text.

@@ -430,6 +430,20 @@ test('21: Esc in the name field of a new topic takes the add back: no card, no M
   assert.equal(h.view.canvasHold.keepCanvasOnFieldRestore, true, 'the repaint does not pan');
 });
 
+test('21b: Esc on a new topic whose note was written to meanwhile keeps that note (parked in Unassigned), never trashes it', async () => {
+  const h = await harness(); realAdd(h);
+  await h.view.topicCreate.addNode(h.map().nodes.find(n => n.id === h.ids.leaf));
+  const fresh = freshCard(h);
+  await h.repo.updateNote(fresh.path, { detail: 'Text the owner wrote into the new note.' });
+  const trashed = [], trashFile = h.app.fileManager.trashFile;
+  h.app.fileManager.trashFile = async file => { trashed.push(file.path); await trashFile(file); h.contents.delete(file.path); };
+  press(nameField(h, fresh.id), 'Escape');
+  await until(() => h.map().nodes.length === 4); await tick(); await tick();
+  assert.equal(h.map().nodes.some(n => n.id === fresh.id), false, 'the card is gone');
+  assert.deepEqual(trashed, [], 'the written note is not trashed');
+  assert.ok(unassignedHas(h, 'Text the owner wrote into the new note.'), 'its text is still in Unassigned');
+});
+
 // V3.3 B29: the name field only appears after the note and Map.md are written, so keys typed right after the pick
 // ("+ Add the first topic" → Topic) used to be lost and the card kept "New card". They are held and handed to the field.
 const earlyWindow = h => {

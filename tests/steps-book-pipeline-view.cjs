@@ -350,7 +350,7 @@ test('card labels: dot-and-word state beside a role tag; the writing state shows
 });
 
 // ---- the view: a real renderNode on a fake vault, with and without bookPipeline ----
-async function harness({ book, stages = {}, issue, phase, keys = ['root', 'a', 'b'] }) {
+async function harness({ book, stages = {}, issue, phase, keys = ['root', 'a', 'b'], realTree = false }) {
   const { repo, app } = support.fixture('zh-TW', { linkIndex: true });
   const settings = { ...support.DEFAULT_SETTINGS, language: 'zh-TW', cliModel: 'gpt-6-luna' };
   repo.settings = settings;
@@ -389,6 +389,8 @@ async function harness({ book, stages = {}, issue, phase, keys = ['root', 'a', '
   support.attachTopicRuns(plugin);
   const view = new VisualAgentMapView({ app }, plugin);
   view.path = MAP; view.map = await repo.readMap(MAP); view.mapCanvas.stageEl = dom.element('div'); view.contentEl = dom.element('div');
+  // Most tests here start the card on a map the start does not turn into a book tree first; the `realTree` cases do.
+  if (!realTree) view.bookStart.bookTreePreview = () => null;
   view.mapCamera.focusNode = () => {}; view.openDetails = () => {}; view.cardMarks.labelCard = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
@@ -396,7 +398,7 @@ async function harness({ book, stages = {}, issue, phase, keys = ['root', 'a', '
   view.render = () => { view.rendered = (view.rendered ?? 0) + 1; };
   view.selection.moveTabStop(view.keyboardNav.defaultTabStop(view.map.nodes));
   const paint = () => { view.mapCanvas.stageEl = dom.element('div'); view.mapCanvas.cardEls.clear(); for (const n of view.map.nodes) view.renderNode(n); return view.mapCanvas.stageEl; };
-  return { view, ids, paint, entries, languages, notices, plugin, ctl };
+  return { view, ids, paint, entries, languages, notices, plugin, ctl, repo, app };
 }
 /** The toolbar entry opens the start card; pressing its Start button runs the entry. */
 async function startFromCard(h) {
@@ -667,7 +669,7 @@ test('start card: opens with the estimate (every step counted, about minutes), t
   assert.ok(modal.isOpen);
   assert.equal(h.entries.length, 0, 'nothing starts before the owner presses Start');
   const all = texts(modal.modalEl);
-  assert.ok(all.includes('3 張卡 · 約 12 分鐘 · 約 US$4.7 · 約 195 萬 token（估計值，不是上限）'), all.join('|'));
+  assert.ok(all.includes('3 張卡 · 約 12 分鐘 · 約 195 萬 token（估計值，不是上限）'), all.join('|'));
   assert.ok(all.includes('AI 會企劃、寫作、找圖、校對每一章；企劃好後停下來讓你看方向。'), 'one intro sentence holds the old promise lines');
   assert.ok(!all.some(x => /只會停一次|重跑那一章|前言 \+/.test(x)), 'no promise lines, no breakdown (the call-limit hint now says the book stops and asks when the limit is used up)');
   assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'details').length, 1, 'one fold for the source check and call limit; the settings are always open');
@@ -918,9 +920,9 @@ test('start card: the estimate counts every step of a chapter (plan, write and i
   near(start.bookStartEstimate(10, 4, owner).seconds, 0.5 * (20 + 20 + 2 * perCard + bookProof));
   near(start.bookStartEstimate(17, 8, owner).seconds, 0.5 * (20 + 20 + 3 * perCard + bookProof));
   lang('zh-TW');
-  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), '15 張卡 · 約 7 分鐘 · 約 US$8.4 · 約 348 萬 token（估計值，不是上限）');
+  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), '15 張卡 · 約 7 分鐘 · 約 348 萬 token（估計值，不是上限）');
   lang('en');
-  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), "15 cards · about 7 minutes · about US$8.4 · about 3.5M tokens (an estimate, not a limit)");
+  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), "15 cards · about 7 minutes · about 3.5M tokens (an estimate, not a limit)");
   lang('zh-TW');
 });
 
@@ -2074,15 +2076,15 @@ test('P4 gate words: the plan review counts, buttons and progress use the new st
 test('P4 words in en and zh-CN; the start dialog line is the card count, time and calls only (no preface/chapter/section breakdown, 2026-11-23); card menu line', () => {
   const est = () => bundle.bookStartEstimateText(bundle.bookStartEstimate(10, 4));
   lang('zh-TW');
-  assert.match(est(), /^10 張卡 · 約 \d+ 分鐘 · 約 US\$5\.7 · 約 234 萬 token（估計值，不是上限）$/);
+  assert.match(est(), /^10 張卡 · 約 \d+ 分鐘 · 約 234 萬 token（估計值，不是上限）$/);
   lang('en');
-  assert.match(est(), /^10 cards · about \d+ minutes · about US\$5\.7 · about 2\.3M tokens \(an estimate, not a limit\)$/);
+  assert.match(est(), /^10 cards · about \d+ minutes · about 2\.3M tokens \(an estimate, not a limit\)$/);
   lang('zh-CN');
-  assert.match(est(), /^10 张卡 · 约 \d+ 分钟 · 约 US\$5\.7 · 约 234 万 token（估算值，不是上限）$/);
+  assert.match(est(), /^10 张卡 · 约 \d+ 分钟 · 约 234 万 token（估算值，不是上限）$/);
   // T6: a small book shows its own estimate (retries included), never the 10 million automatic floor; an owner's limit is not the estimate (its own field shows it).
   lang('zh-TW');
   assert.doesNotMatch(bundle.bookStartEstimateText(bundle.bookStartEstimate(2, 2)), /1,000 萬/);
-  assert.match(bundle.bookStartEstimateText(bundle.bookStartEstimate(2, 2)), /約 US\$1\.3 · 約 53 萬 token（估計值，不是上限）$/);
+  assert.match(bundle.bookStartEstimateText(bundle.bookStartEstimate(2, 2)), /約 53 萬 token（估計值，不是上限）$/);
   assert.match(bundle.bookStartEstimateText(bundle.bookStartEstimate(2, 2, undefined, 5_000_000)), /約 53 萬 token（估計值，不是上限）$/);
   assert.equal(bundle.bookStartEstimate(2, 2).limit, 10_000_000, 'the floor stays as the internal limit');
   lang('en');
@@ -2875,24 +2877,21 @@ test('completion status: the baseline book (3 cards not passed) reads "not finis
 });
 
 test('estimate accuracy: the coffee benchmark book (30 min, illustrated, 14 cards, all Sonnet) is estimated within 30% of what it used; the reading time recalculates it', () => {
-  // Measured run: 116 calls, 3,059,232 input + 169,387 output tokens, about US$7.81.
-  const actual = { calls: 116, input: 3_059_232, output: 169_387, usd: 7.81 };
+  // Measured run: 116 calls, 3,059,232 input + 169,387 output tokens.
+  const actual = { calls: 116, input: 3_059_232, output: 169_387 };
   const sonnet = { plan: 'claude:sonnet', write: 'claude:sonnet', images: 'claude:sonnet', proof: 'claude:sonnet' };
   const at = (minutes, cards = 14, models = sonnet) => bundleStart.bookStartEstimate(cards, 3, models, undefined, { minutes, unit: '字' }, 'illustrated');
   const base = at(30);
   const within = (estimate, real) => assert.ok(estimate / real >= 0.7 && estimate / real <= 1.3, `${estimate} vs ${real}: ratio ${(estimate / real).toFixed(2)}`);
   within(base.tokens, actual.input + actual.output);
   within(base.tokens, actual.input);
-  within(base.usd, actual.usd);
   // The old estimate (upper bound x 35,000, about 3.5 times what was used) is no longer the shown number.
   assert.ok(base.tokens < base.calls * 35_000 / 2, 'the shown tokens are the expected run, not the bound');
   // A longer reading time makes every card longer: the estimate changes and stays in line with the cards (calls do not change).
   const hour = at(60);
-  assert.ok(hour.usd > base.usd && hour.tokens > base.tokens && hour.seconds > base.seconds, 'one hour costs more than half an hour');
+  assert.ok(hour.tokens > base.tokens && hour.seconds > base.seconds, 'one hour costs more than half an hour');
   assert.equal(hour.calls, base.calls, 'every card stays: the reading time does not change the card count');
-  assert.ok(hour.usd < base.usd * 2, 'half of a call is not the chapter text: twice the time is less than twice the cost');
-  assert.equal(at(30, 14, undefined).usd, base.usd, 'no models: all Sonnet');
-  assert.ok(at(30, 14, { ...sonnet, write: 'claude:opus' }).usd > base.usd, 'a dearer model costs more');
+  assert.ok(hour.tokens < base.tokens * 2, 'half of a call is not the chapter text: twice the time is less than twice the tokens');
   // The bound stays the token limit: the 10 million floor is not the estimate.
   assert.equal(base.limit, Math.max(10_000_000, base.calls * 35_000));
 });
@@ -2964,4 +2963,97 @@ test('fix again (failed chapters): 3 chapters failed their check and the AI proo
   assert.equal(hints.fixAgain, undefined);
   for (const language of ['en', 'zh-CN']) { lang(language); const l = classOf(draw1(true).bar, 'vam-book-fix-again-card'); assert.ok(!/ui\.book/.test(texts(l).join('|')), language); }
   lang('zh-TW');
+});
+
+test('start without a book tree: opening and cancelling the card writes nothing; Start makes the book tree first and the research cards are not written', async () => {
+  const h = await harness({ book: false, realTree: true });
+  const snap = async () => Promise.all([h.ids.root, h.ids.a, h.ids.b].map(async id => JSON.stringify(await h.plugin.repo.readNote(h.view.map.nodes.find(n => n.id === id).path))));
+  const before = await snap();
+  const mapBefore = JSON.stringify(h.view.map.nodes);
+  await h.view.startBookPipelineFromUi();
+  const modal = h.view.bookStart.bookStartModal;
+  assert.ok(modal?.isOpen, 'the start card opens');
+  assert.equal(JSON.stringify(h.view.map.nodes), mapBefore, 'no book tree on the map while the card is open');
+  dom.findAll(modal.modalEl, i => i.tag === 'button').find(b => b.text === '取消').click();
+  await dom.tick();
+  assert.equal(JSON.stringify(h.view.map.nodes), mapBefore, 'Cancel leaves the map as it was');
+  await h.view.startBookPipelineFromUi();
+  const card = h.view.bookStart.bookStartModal;
+  dom.findAll(card.modalEl, i => i.tag === 'button').find(b => b.text === '開始').click();
+  await dom.tick(); await dom.tick();
+  const roots = h.view.map.nodes.filter(n => !n.parentId);
+  assert.equal(roots.length, 2, 'the book is a second tree beside the research');
+  const book = roots.find(n => n.treeKind === 'book');
+  assert.ok(book, 'the new root is marked as a book tree');
+  assert.equal(h.view.map.nodes.filter(n => n.parentId === book.id).length, 2, 'one chapter for each branch of the research');
+  assert.equal(h.entries.filter(e => e[0] === 'start').length, 1, 'the run starts once');
+  assert.deepEqual(await snap(), before, 'research notes unchanged');
+  assert.equal(JSON.stringify(h.view.map.nodes.filter(n => !(n.id === book.id || n.parentId === book.id))), mapBefore, 'research cards stay where they were');
+});
+
+test('start with a book run already on the map (an older book) makes no book tree and goes on as before', async () => {
+  const h = await harness({ book: false, realTree: true });
+  h.view.map.bookPipeline = bookData({ phase: 'done', order: [h.ids.root, h.ids.a, h.ids.b] });
+  await h.view.startBookPipelineFromUi();
+  assert.equal(h.view.map.nodes.filter(n => !n.parentId).length, 1, 'no second tree');
+  assert.ok(h.view.bookStart.bookStartModal?.isOpen);
+});
+
+// The whole path from the header entry: Start, then the real runner writes a chapter. Fake AI: a plan, an author and a proofreader that
+// answer by step type. Every research note (one made by VAM, one written by hand) must come out of the run exactly as it went in.
+test('header start to a written chapter: research notes (VAM-made and hand-made) keep their text, properties and card positions', async () => {
+  const { BookPipelineRuns } = support.load('experiences/visual-map/book-pipeline-run.ts');
+  const { bookScopeNodes } = support.load('core/book-tree.ts');
+  const h = await harness({ book: false, realTree: true, keys: ['root', 'a', 'b', 'c'] });
+  const { repo, app } = h;
+  const research = h.view.map.nodes.map(n => ({ id: n.id, path: n.path }));
+  // Card c is hand-made: plain frontmatter and text, none of the scaffolding VAM writes.
+  const handPath = h.view.map.nodes.find(n => n.id === h.ids.c).path;
+  await app.vault.adapter.write(handPath, `---\nnode-id: ${h.ids.c}\n---\n# c\nhand written text\n`);
+  await h.view.mapWrite.hydrate();
+  // The only change allowed is the "derived by" back-link VAM itself keeps in a note's link list when a book card points at it (the same one the book-tree command makes).
+  const withoutBackLinks = text => text.split('\n').filter(line => !/^\s*-\s*推導出：\[\[/.test(line)).join('\n');
+  const read = async () => Object.fromEntries(await Promise.all(research.map(async n => [n.id, withoutBackLinks(await app.vault.adapter.read(n.path))])));
+  const place = () => JSON.stringify(research.map(n => { const m = h.view.map.nodes.find(x => x.id === n.id); return [m.id, m.parentId, m.x, m.y, m.collapsed]; }));
+  const before = await read();
+  const placed = place();
+  let queue = Promise.resolve();
+  let n = 0;
+  const bookIds = async () => bookScopeNodes((await repo.readMap(MAP)).nodes).map(x => x.id);
+  const ports = {
+    mutate: work => { const next = queue.then(work); queue = next.catch(() => undefined); return next; },
+    readMap: path => repo.readMap(path),
+    updateMap: (path, change) => repo.updateMap(path, d => { change(d); }),
+    readCard: async path => { const note = await repo.readNote(path); return { path, title: note.title, summary: note.summary, prompt: note.prompt, detail: note.detail, raw: await app.vault.adapter.read(path), settings: note.bookSettings ?? {}, fields: { ...(note.pipelineStage ? { pipelineStage: note.pipelineStage } : {}), ...(note.bookRole ? { bookRole: note.bookRole } : {}) } }; },
+    writePipelineFields: (path, patch) => repo.writePipelineFields(path, patch),
+    updateNoteGuarded: (path, patch, options) => repo.updateNoteGuarded(path, patch, options),
+    updateNoteRawGuarded: (path, transform, options) => repo.updateNoteRawGuarded(path, transform, options),
+    runPlan: async (step, request, run) => {
+      await run.admission.reserve();
+      if (step.id === 'book-pipeline.global-plan') { const order = await bookIds(); return { thread: 'one thread', cards: order.map((id, i) => ({ id, role: i ? 'body' : 'intro' })), materials: [{ name: 'm', use: 'u' }], decisions: { reader: 'kids' } }; }
+      return { covers: 'covers', entry: 'entry', handoff: 'handoff', previous: 'p', next: 'n', checklist: [{ id: 'C1', type: 'structure', text: 'has a beginning' }] };
+    },
+    runProofread: async (request, run) => { await run.admission.reserve(); return { items: request.checklist.map(c => ({ id: c.id, type: c.type, status: 'met', note: 'fine', sources: [] })), aggregate: 'checked' }; },
+    author: async input => { await input.admission.reserve(); const out = await repo.updateNoteGuarded(input.path, { detail: `written chapter ${++n}` }, { authorize: input.authorize, finalize: input.finalize }); return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' }; },
+    probeImage: async () => ({ ok: true }),
+    backupNote: async path => ({ ok: true, path: `${path}.bak` }),
+    blocked: () => false,
+    config: () => ({ planModel: 'm1', authorModel: 'm2', imageModel: 'm4', proofModel: 'm3', reasoning: 'low', language: 'zh-TW' }),
+    now: () => '2026-11-17T00:00:00.000Z',
+    newId: () => `run-${++n}`,
+    log: () => {}
+  };
+  const runs = new BookPipelineRuns(ports);
+  // The header's Start hands the run to the runner (here the real one over the same repository).
+  h.plugin.startBookPipeline = async (path, options) => { await runs.start(path, options); };
+  await h.view.startBookPipelineFromUi();
+  dom.findAll(h.view.bookStart.bookStartModal.modalEl, i => i.tag === 'button').find(b => b.text === '開始').click();
+  for (let i = 0; i < 60; i++) await dom.tick();
+  await runs.confirmGate1(MAP);
+  while (runs.isRunning(MAP)) await new Promise(resolve => setImmediate(resolve));
+  const written = [];
+  for (const id of await bookIds()) { const m = h.view.map.nodes.find(x => x.id === id) ?? (await repo.readMap(MAP)).nodes.find(x => x.id === id); if (m && /written chapter/.test(await app.vault.adapter.read(m.path))) written.push(id); }
+  assert.ok(written.length >= 1, 'at least one chapter was written (on the book tree)');
+  assert.deepEqual(await read(), before, 'every research note is byte-for-byte what it was');
+  assert.equal(place(), placed, 'research cards keep their positions');
 });

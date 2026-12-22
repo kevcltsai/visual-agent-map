@@ -269,12 +269,12 @@ test('top, partly matching: the matching section gets a dated insert and the sec
   assert.ok(result.detail.includes(`### ${names.questions}\n\n#### ${TODAY}\n\n新問題 Q\n\n舊問題`));
 });
 
-test('top, the old note has no heading at all: the new sections and the log section are appended at the end', () => {
+test('top, the old note has no heading at all: the new sections go above it and the log section is appended at the end', () => {
   const old = '只有一段文字，沒有任何標題。\n\n[^1]: 註腳';
   const result = compose({ oldDetail: old, aiDetail: section(names.core, '新結論') });
   assert.equal(result.ok, true);
   assert.equal(cutInserts(result), old);
-  assert.ok(result.detail.startsWith(`${old}\n\n### ${names.core}\n\n#### ${TODAY}\n\n新結論\n\n### ${names.log}\n\n${TODAY}　本次摘要 S`));
+  assert.ok(result.detail.startsWith(`### ${names.core}\n\n#### ${TODAY}\n\n新結論\n\n${old}\n\n### ${names.log}\n\n${TODAY}　本次摘要 S`));
   const empty = compose({ oldDetail: '', aiDetail: section(names.core, '新結論') });
   assert.equal(empty.ok, true);
   assert.ok(empty.detail.startsWith(`### ${names.core}`));
@@ -531,7 +531,7 @@ function topHypothesisStyles(host) {
   Object.assign(host.settings, { noteStylesFolder: 'WS/S', noteStyleByKind: { hypothesis: 'file:TopHyp' } });
   host.noteStyles = new (loadSource('export { NoteStyleStore } from "./ai/note-style-store";').NoteStyleStore)({ settings: () => host.settings, port, save: async () => {} });
 }
-async function wiring({ kind = 'hypothesis', detail = OLD, reply, language = 'zh-TW' } = {}) {
+async function wiring({ kind = 'hypothesis', detail = OLD, reply, language = 'zh-TW', ai = false } = {}) {
   const { repo, app, contents, files } = S.fixture(language);
   const mapDoc = { id: 'map-a', title: 'map-a', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
@@ -539,7 +539,7 @@ async function wiring({ kind = 'hypothesis', detail = OLD, reply, language = 'zh
   const node = await repo.createNote('主題', 'model-a', mapDoc, MAP_PATH, 'workspace', { topicKind: kind });
   mapDoc.nodes.push(node);
   await repo.saveMap(MAP_PATH, mapDoc);
-  await repo.updateNote(node.path, { detail, summary: '舊摘要', status: 'completed' });
+  await repo.updateNote(node.path, { detail, summary: '舊摘要', status: 'completed', ...(ai ? { aiDetail: 'result' } : {}) });
   const calls = { asks: [], jobs: [], exchanges: [], failed: [], composed: 0 };
   const host = S.withExpansionCoordinator({
     repo, settings: { ...S.DEFAULT_SETTINGS, language, cliModel: 'gpt-6-luna', cliReasoning: 'low', aiExchangeLoggingEnabled: true },
@@ -616,7 +616,7 @@ test('top: undo covers the write-back: onWritten gets the old Detail as before a
 });
 
 test('merge through the real run: undo restores the old Detail and the log gains exactly one line when the AI wrote none (counterexamples 9, 11)', async () => {
-  const w = await wiring({ kind: 'topic', reply: () => reply(OLD.replace('舊結論', '新結論')) });
+  const w = await wiring({ kind: 'topic', ai: true, reply: () => reply(OLD.replace('舊結論', '新結論')) });
   await w.run();
   const saved = await w.saved();
   assert.equal(w.calls.asks[0].updateMode, 'merge');
@@ -738,7 +738,7 @@ test('top chart guard: a diagram step that changes one old character is dropped,
 });
 
 test('merge keeps the old chart path: the diagrammed Detail is still normalized as a whole', async () => {
-  const w = await wiring({ kind: 'topic', reply: () => reply(OLD.replace('舊結論', '新結論')) });
+  const w = await wiring({ kind: 'topic', ai: true, reply: () => reply(OLD.replace('舊結論', '新結論')) });
   await w.run();
   const [job] = w.calls.jobs;
   const written = await w.saved();

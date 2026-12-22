@@ -27,6 +27,26 @@
       "sleep": 1000
     },
     {
+      "providerScript": {
+        "claude": [
+          {
+            "match": ".*",
+            "repeat": true,
+            "text": "{}",
+            "holdMs": 6000
+          }
+        ],
+        "codex": [
+          {
+            "match": ".*",
+            "repeat": true,
+            "text": "{}",
+            "holdMs": 6000
+          }
+        ]
+      }
+    },
+    {
       "click": ".vam-book-button"
     },
     {
@@ -60,6 +80,9 @@
     {
       "waitFor": ".vam-book-start-go",
       "gone": true
+    },
+    {
+      "providerScript": null
     }
   ]
 }

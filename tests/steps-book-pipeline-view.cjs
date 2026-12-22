@@ -724,6 +724,11 @@ test('start card: a model picked under "More settings" is saved when Start is pr
   assert.equal(h.entries.length, 1, 'and the run starts');
 });
 
+test('no element of ours is named is-loading: Obsidian draws its own progress line on that class', () => {
+  const files = ['experiences', 'ui', 'core'].flatMap(dir => fs.readdirSync(path.join(root, dir), { recursive: true }).filter(f => String(f).endsWith('.ts')).map(f => path.join(dir, String(f))));
+  for (const file of ['styles.css', ...files]) assert.doesNotMatch(fs.readFileSync(path.join(root, file), 'utf8'), /["'`.]is-loading\b/, file);
+});
+
 test('start card: the first screen makes no AI call; the suggestions are asked for once, when "More settings" is opened', async () => {
   const h = await harness({ book: false });
   h.ctl.impl = async () => SUGGEST;

@@ -2415,7 +2415,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-view .vam-knowledge-ref-source { color: var(--text-muted); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; }
 .vam-view .vam-knowledge-ref-source:empty { display: none; }
 .vam-view .vam-knowledge-ref-title { font-weight: var(--font-semibold); overflow-wrap: anywhere; }
-.vam-view .vam-knowledge-ref.is-loading { opacity: 0.7; cursor: progress; }
+.vam-view .vam-knowledge-ref.is-reading { opacity: 0.7; cursor: progress; }
 .vam-view .vam-knowledge-ref.is-unavailable { cursor: default; border-color: var(--text-error); }
 .vam-view .vam-knowledge-ref.is-unavailable .vam-knowledge-ref-title { color: var(--text-error); font-weight: normal; }
 .vam-view .vam-knowledge-ref-remove { margin-top: 4px; font-size: var(--font-ui-smaller); }

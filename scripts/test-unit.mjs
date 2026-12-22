@@ -52,8 +52,10 @@ export const runnable = list => list.map(part => (part.args[0] === "--test" ? { 
 async function main() {
   const { enterHeavy, refuseLocalFullRun } = await import("./heavy-lock.mjs");
   refuseLocalFullRun("npm run test:unit", { selected: !!process.env.VAM_AFFECTED_TESTS });
+  const { guardRun } = await import("./test-guard.mjs");
+  guardRun({ limitMs: 0 });
   await enterHeavy("npm run test:unit");
-  (await import("./test-guard.mjs")).guardRun();
+  guardRun();
   (await import("./build-bundle.mjs")).buildBundle();
   // Imported here so that importing this file (the wiring check does) does not load the runner.
   const { runParts, shardParts, parseShard } = await import("./test-integration.mjs");

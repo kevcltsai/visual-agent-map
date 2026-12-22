@@ -5,7 +5,7 @@
 // This watchdog shell checks both every second: once this process is gone it ends the Chrome group and removes its profile; once Chrome is gone it just exits.
 // Either way it removes the `temp` folder of chromeEnv, if there is one.
 const reapIfOrphaned = (child, profile, temp = '') => {
-  const script = 'while kill -0 "$1" 2>/dev/null && kill -0 "$2" 2>/dev/null; do sleep 1; done; kill -0 "$1" 2>/dev/null || { kill -9 -"$2" 2>/dev/null; kill -9 "$2" 2>/dev/null; rm -rf "$3"; }; [ -z "$4" ] || rm -rf "$4"';
+  const script = 'trap "" TERM INT HUP; while kill -0 "$1" 2>/dev/null && kill -0 "$2" 2>/dev/null; do sleep 1; done; kill -0 "$1" 2>/dev/null || { kill -9 -"$2" 2>/dev/null; kill -9 "$2" 2>/dev/null; rm -rf "$3"; }; [ -z "$4" ] || rm -rf "$4" || { sleep 2; rm -rf "$4"; }';
   require('node:child_process').spawn('/bin/sh', ['-c', script, 'vam-chrome-reaper', String(process.pid), String(child.pid), profile, temp], { stdio: 'ignore', detached: true }).unref();
 };
 // Chrome keeps temporary files outside its profile and, ended with SIGKILL, leaves them behind (2026-12-22: 15,383 files, 3 GB, on the owner's Mac).

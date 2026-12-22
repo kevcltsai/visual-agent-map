@@ -9,6 +9,7 @@ import { canonicalVault, sourceFingerprint } from "./test-harness.mjs";
 import { enterHeavy } from "./heavy-lock.mjs";
 import { guardRun } from "./test-guard.mjs";
 
+guardRun({ limitMs: 0 });
 await enterHeavy("npm run test:runtime");
 guardRun();
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -58,6 +58,7 @@ test("a real node --test that spins after its test file was cut off is stopped b
   writeFileSync(join(dir, "entry.mjs"), `import { spawnSync } from "node:child_process"; import { guardRun } from ${JSON.stringify(new URL("../scripts/test-guard.mjs", import.meta.url).href)}; guardRun({ limitMs: 3000, pollMs: 200 }); process.stdout.write("up"); spawnSync(process.execPath, ["--test", ${JSON.stringify(join(dir, "cut.cjs"))}]);`);
   const env = { ...process.env };
   for (const name of ["CI", "VAM_TEST_GUARD", "NODE_TEST_CONTEXT"]) delete env[name];
+  env.VAM_HEAVY_LOCK_DIR = dir; // where the note goes
   const entry = spawn(process.execPath, [join(dir, "entry.mjs")], { env, stdio: ["ignore", "pipe", "ignore"], detached: true });
   const closed = new Promise(done => entry.once("exit", done));
   await new Promise(done => entry.stdout.once("data", done));
@@ -66,6 +67,19 @@ test("a real node --test that spins after its test file was cut off is stopped b
   assert.ok(alive(entry.pid) && inner, "still running long after its test file ended");
   await closed;
   assert.ok(await gone(inner));
+  assert.match(readFileSync(join(dir, "test-guard.log"), "utf8"), /SIGTERM \d+ \(limit\)/);
+});
+
+test("one odd look, or ps failing for a moment, stops nothing", async () => {
+  const odd = step => (step === 3 ? [shell, child] : step === 5 ? [{ ...shell, ppid: 1 }, run, child] : base);
+  assert.equal((await machine(odd)).reason, "limit");
+  let failures = 0;
+  assert.equal((await machine(step => { if (step === 4 && failures++ < 3) throw new Error("EAGAIN"); return base; })).reason, "limit");
+});
+
+test("without a limit only the starter counts", async () => {
+  const { reason, step } = await machine(step => (step < 50 ? base : [{ ...run, ppid: 1 }, child]), { limitMs: 0 });
+  assert.deepEqual([reason, step >= 50], ["starter gone", true]);
 });
 
 test("CI and a nested entry start no watcher", () => {

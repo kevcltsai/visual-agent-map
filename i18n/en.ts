@@ -4257,7 +4257,7 @@ export const en = {
   "ui.feedback_report_example":
     "What happened, or what would you like? For example: I pressed Research and it kept spinning",
   "ui.feedback_report_note":
-    "Public on GitHub: your words, the VAM version and the kind of error. Only for us: the error log and settings; no notes or passwords.",
+    "Public on GitHub: your words, the VAM version and the kind of error. Only for us: your email, the error log and settings. No notes or passwords.",
   "ui.feedback_decline": "No thanks",
   "ui.feedback_back": "Back",
   "ui.feedback_q_trouble": "What was it?",

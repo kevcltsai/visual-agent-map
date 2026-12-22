@@ -87,6 +87,18 @@ test('C7 raw evidence: only what the pipeline wrote on a chapter (a written/chec
   assert.equal(b.bodyStateRaw(rawNote('', '')), 'empty', 'an empty card is rewritable');
   assert.equal(b.bodyStateRaw(rawNote('book-role: "body"\n', '\n\n')), 'empty');
 });
+// Owner decision 2026-12-22 (data-safety Q2 = A): a chapter that is only planned (the plan's Prompt box is the one callout in it) and holds
+// text the reader typed is the reader's: skipped when the book writes. The 2026-11-20 older-build rule stays (written/checked stage, or any
+// work/proof callout, still reads "clean").
+test('planned chapter with a typed draft is held (unknown); plan box alone is no evidence that the pipeline wrote the text', () => {
+  const plan = '> [!vam-book]- 提示\n> 接入點：從一個場景開始\n\n';
+  assert.equal(b.bodyStateRaw(rawNote('pipeline-stage: planned\n', `${plan}我先寫的開頭兩段草稿。`)), 'unknown', 'planned + plan box + draft');
+  assert.equal(b.bodyStateRaw(rawNote('', `${plan}我先寫的開頭兩段草稿。`)), 'unknown', 'no stage + plan box + draft');
+  assert.equal(b.bodyStateRaw(rawNote('pipeline-stage: planned\n', plan)), 'empty', 'plan box only: nothing to lose');
+  assert.equal(b.mayRewriteRaw(rawNote('pipeline-stage: planned\n', `${plan}草稿。`)), false);
+  assert.equal(b.bodyStateRaw(rawNote('pipeline-stage: written\n', `${plan}${BODY}`)), 'clean', 'older build, written: still rewritable (2026-11-20)');
+  assert.equal(b.bodyStateRaw(rawNote('', `${plan}${BODY}\n\n> [!vam-book]- 研究備註\n> 2026-11-01 寫入`)), 'clean', 'a work callout is the evidence');
+});
 // ---- whose chapter text this is (章節文字歸屬): the named rules every caller asks, one row per kind of text ----
 test('text ownership table: may the program rewrite it, is the Summary the reader\'s, did a keep lapse (same answers as the inline rules they replaced)', () => {
   const stamped = b.stampDetail(BODY);

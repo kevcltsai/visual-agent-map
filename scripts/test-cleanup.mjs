@@ -14,12 +14,11 @@
 // screenshots). Evidence is removed after a week, except that of a run that could call a real AI model: that cannot be made again for free.
 import { randomBytes } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, rmdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir, setPriority, tmpdir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { instancePattern } from "./keep-background.mjs";
-import { ancestorsOf, descendantsOf } from "./heavy-lock.mjs";
+import { ancestorsOf, descendantsOf, ownerAlive, startTimeOf } from "./heavy-lock.mjs";
 import { recordBusyReasons } from "./owner-idle.mjs";
 
 const HOUR = 60 * 60 * 1000;
@@ -77,13 +76,17 @@ export const system = {
   ownerObsidianConfig: () => join(homedir(), "Library/Application Support/obsidian/obsidian.json"),
 };
 
-const mainInstances = (vault, procs) => procs.filter(p => p.command.includes(instancePattern(join(vault, ".vam-app"))));
+// Judged by the executable, the first word of the command: a script or an agent whose arguments merely quote these paths is not the app.
+const testApp = /^\/[^ ]*\/vam-test-obsidian\/Obsidian-[^/ ]+-hidden\.app\/Contents\//;
+const mainInstances = (vault, procs) => procs.filter(p => testApp.test(p.command) && new RegExp(`^[^ ]*/Contents/MacOS/Obsidian --user-data-dir=${literal(join(vault, ".vam-app"))}(?: |$)`).test(p.command));
 const isWatcher = (vault, p) => p.command.includes("keep-background.mjs") && p.command.includes(join(vault, ".vam-app"));
+
+const literal = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // Processes that name the folder in their command line (or the session by name), apart from this one, the shells that started it and `ignore`.
 function mentions(path, procs, { session = null, ignore = [] } = {}) {
   const skip = new Set([process.pid, ...ancestorsOf(process.pid, procs), ...ignore]);
-  const spellings = [path, path.replace(/^\/private(?=\/tmp\/)/, "")].map(text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const spellings = [path, path.replace(/^\/private(?=\/tmp\/)/, "")].map(literal);
   if (session) spellings.push(`--session=${session}`);
   const pattern = new RegExp(`(?:${spellings.join("|")})(?![A-Za-z0-9-])`);
   return procs.filter(p => !skip.has(p.pid) && pattern.test(p.command));
@@ -97,7 +100,7 @@ function assertUnused(path, { session, sys }) {
 }
 
 // Walks a folder without following links. Newest change of any file or folder; a nested repository or another disk mounted inside is a reason to stay.
-function survey(folder, { skip = [], allowGit = false } = {}) {
+function survey(folder, { skip = [] } = {}) {
   const device = lstatSync(folder).dev;
   const seen = { newest: 0, files: 0, bytes: 0 };
   const visit = path => {
@@ -108,7 +111,7 @@ function survey(folder, { skip = [], allowGit = false } = {}) {
     for (const name of readdirSync(path)) {
       const child = join(path, name);
       if (skip.includes(child)) continue;
-      if (name === ".git" && !allowGit) keep("裡面有程式碼庫，可能有還沒上傳的內容");
+      if (name === ".git") keep("裡面有程式碼庫，可能有還沒上傳的內容");
       visit(child);
     }
   };
@@ -133,6 +136,23 @@ function assertStamp(stamp, path, info) {
 }
 
 // ---------- session vaults ----------
+/** Takes <vault>.lock and returns its release. A lock whose process is gone is taken over; one that does not say whose it is, never. */
+export function lockVault(vault) {
+  const lock = `${vault}.lock`, owner = join(lock, "owner.json");
+  const read = file => { try { return json(file); } catch { return null; } };
+  const take = () => { mkdirSync(lock); writeFileSync(owner, JSON.stringify({ pid: process.pid, procStart: startTimeOf(process.pid) })); };
+  try { take(); } catch (error) {
+    const held = error.code === "EEXIST" ? read(owner) : null;
+    if (!Number.isInteger(held?.pid) || ownerAlive(held)) throw error;
+    const stale = `${lock}.${randomBytes(4).toString("hex")}.lock`;
+    renameSync(lock, stale);
+    // Another run may have taken it over in between: then it is theirs, and goes back.
+    if (JSON.stringify(read(join(stale, "owner.json"))) !== JSON.stringify(held)) { renameSync(stale, lock); throw error; }
+    rmSync(stale, { recursive: true });
+    take();
+  }
+  return () => rmSync(lock, { recursive: true });
+}
 function vaultRecord(vault) {
   const path = join(vault, VAULT_MARKER);
   if (!isRealFile(path)) return null;
@@ -199,12 +219,17 @@ function worthKeeping(vault) {
 }
 function saveEvidence(vault, { name, record, evidence, sys }) {
   mkdirSync(evidence, { recursive: true, mode: 0o700 });
+  let runs = [];
+  try { runs = scenarioRuns(vault); } catch { /* the unreadable file itself is copied below */ }
+  const logDirs = [...new Set(runs.map(run => run.logDir).filter(path => typeof path === "string"))];
   const id = `${name}-${new Date(sys.now()).toISOString().replace(/[:.]/g, "-")}-${randomBytes(3).toString("hex")}`;
   const partial = join(evidence, `.partial-${id}`), target = join(evidence, id);
   mkdirSync(partial);
+  // Written first, for the folder's final path: a copy that is cut off can then be told apart and cleaned up.
+  writeJson(join(partial, EVIDENCE_MARKER), { kind: "vam-test-evidence", savedAt: sys.now(), outcome: vaultOutcome(vault), live: record.cleanup.live !== false, missingLogs: logDirs.filter(path => !existsSync(path)), cleanup: { ...stampFor(partial), path: join(realpathSync(evidence), id) } });
   try {
     // Links are copied as links: what they point to is not the vault's and is neither copied nor touched.
-    cpSync(vault, join(partial, "vault"), { recursive: true, verbatimSymlinks: true, preserveTimestamps: true, mode: constants.COPYFILE_FICLONE, filter: worthKeeping(vault) });
+    cpSync(vault, join(partial, "vault"), { recursive: true, verbatimSymlinks: true, preserveTimestamps: true, filter: worthKeeping(vault) });
     const wanted = worthKeeping(vault), missing = [];
     const compare = path => {
       if (!wanted(path)) return;
@@ -215,9 +240,7 @@ function saveEvidence(vault, { name, record, evidence, sys }) {
     compare(vault);
     if (missing.length) keep(`截圖和紀錄沒有完整搬出來：${missing[0]}`);
     // Scenario logs and screenshots are written outside the vault, in a folder the temp cleaner may empty.
-    let runs = [];
-    try { runs = scenarioRuns(vault); } catch { /* the unreadable file itself was copied above */ }
-    for (const [index, folder] of [...new Set(runs.map(run => run.logDir).filter(path => typeof path === "string"))].entries()) {
+    for (const [index, folder] of logDirs.entries()) {
       if (!existsSync(folder)) continue;
       const files = readdirSync(folder).filter(file => /^scenario\.log$|\.(?:png|jpe?g)$/i.test(file) && isRealFile(join(folder, file)));
       if (!files.length) continue;
@@ -226,7 +249,6 @@ function saveEvidence(vault, { name, record, evidence, sys }) {
       for (const file of files) copyFileSync(join(folder, file), join(copy, file));
     }
     renameSync(partial, target);
-    writeJson(join(target, EVIDENCE_MARKER), { kind: "vam-test-evidence", savedAt: sys.now(), outcome: vaultOutcome(vault), live: record.cleanup.live !== false, cleanup: stampFor(target) });
     return target;
   } catch (error) { rmSync(partial, { recursive: true, force: true }); throw error; }
 }
@@ -238,16 +260,18 @@ function saveEvidence(vault, { name, record, evidence, sys }) {
 export function removeVault(vault, { finished = false, dryRun = false, prefix = vaultPrefix, ownerVault, evidence = evidenceRoot(), sys = system }) {
   return attempt(() => {
     const { name, record } = assertRemovableVault(vault, { prefix, ownerVault, sys });
-    const { newest } = survey(vault);
-    if (!finished && !record.cleanup.removing) assertOld(newest, sys);
+    // Obsidian's helpers outlive its main process for a moment after --stop.
+    const app = join(vault, ".vam-app");
+    if (finished) for (let wait = 0; wait < 30 && sys.processes().some(p => testApp.test(p.command) && p.command.includes(app)); wait++) sys.pause(500);
+    if (!finished) assertOld(survey(vault).newest, sys);
+    const { newest } = survey(vault, { skip: [app] }); // the app profile is not saved, so a late write there loses nothing
     assertUnused(vault, { session: name, sys });
     if (dryRun) return {};
-    const saved = record.cleanup.removing ? record.cleanup.removing : saveEvidence(vault, { name, record, evidence, sys });
+    const saved = saveEvidence(vault, { name, record, evidence, sys });
     // Copying takes a while: whatever started or changed meanwhile keeps the vault.
     assertUnused(vault, { session: name, sys });
-    if (survey(vault).newest !== newest) keep("搬出紀錄時內容又有異動");
-    // From here an interrupted removal is finished by the next sweep. The marker goes last, so the rest never loses its proof of origin.
-    writeJson(join(vault, VAULT_MARKER), { ...record, cleanup: { ...record.cleanup, removing: saved } });
+    if (survey(vault, { skip: [app] }).newest !== newest) keep("搬出紀錄時內容又有異動");
+    // The marker goes last: what an interrupted removal leaves behind still has its proof of origin, and is saved and removed like any other vault.
     for (const entry of readdirSync(vault)) if (entry !== VAULT_MARKER) rmSync(join(vault, entry), { recursive: true, force: true });
     unlinkSync(join(vault, VAULT_MARKER));
     rmdirSync(vault);
@@ -262,19 +286,19 @@ export function closeForgotten(vault, { dryRun = false, prefix = vaultPrefix, ow
     const app = join(vault, ".vam-app");
     if (existsSync(join(app, "allow-focus"))) keep("測試視窗被設成顯示，可能有人在看");
     assertOld(survey(vault, { skip: [app] }).newest, sys);
-    const busy = recordBusyReasons(vault, { now: sys.now() });
+    const busy = recordBusyReasons(vault, { now: sys.now(), exchangesOptional: true });
     if (busy.length) keep(`可能還有工作：${busy[0]}`);
     const procs = sys.processes();
     const mains = mainInstances(vault, procs).map(p => p.pid);
-    const tree = new Set([...mains, ...mains.flatMap(pid => descendantsOf(pid, procs))]);
-    const helper = procs.find(p => tree.has(p.pid) && !p.command.includes("Obsidian"));
+    const tree = new Set([...mains, ...mains.flatMap(pid => descendantsOf(pid, procs)), ...procs.filter(p => testApp.test(p.command) && p.command.includes(app)).map(p => p.pid)]);
+    const helper = procs.find(p => tree.has(p.pid) && !testApp.test(p.command));
     if (helper) keep(`測試用 Obsidian 還在執行其他程式（程序 ${helper.pid}）`);
     const other = mentions(vault, procs, { session: name, ignore: [...tree] }).find(p => !isWatcher(vault, p));
     if (other) keep(`使用中：程序 ${other.pid} 還指向它`);
     const open = sys.openFiles().find(file => file.pid !== process.pid && !tree.has(file.pid) && inside(file.path, vault));
     if (open) keep(`使用中：程序 ${open.pid} 開著裡面的檔案或以它為工作目錄`);
     if (dryRun) return {};
-    sys.terminate(mains);
+    sys.terminate(mainInstances(vault, sys.processes()).map(p => p.pid).filter(pid => mains.includes(pid))); // listed again: the checks took a while
     for (let wait = 0; wait < 40 && mainInstances(vault, sys.processes()).length; wait++) sys.pause(250);
     if (mainInstances(vault, sys.processes()).length) keep("測試用 Obsidian 沒有關掉");
     return {};
@@ -355,6 +379,9 @@ export function removeCopy(copy, { finished = false, dryRun = false, prefix = co
       if (ignored.length) keep(`有不在版本紀錄裡的檔案：${ignored[0]}`);
       const unpushed = git(copy, "rev-list", "--count", "HEAD", "--not", "--remotes");
       if (unpushed !== "0") keep(`有 ${unpushed} 筆還沒上傳的提交`);
+      // Commits made here and then left behind (a copy starts on no branch) are only reachable through this copy's own history of HEAD.
+      const visited = [...new Set(lines(git(copy, "log", "-g", "--format=%H", "HEAD")))];
+      if (visited.length && git(copy, "rev-list", "--count", ...visited, "--not", "--remotes", "--branches") !== "0") keep("有做過但沒有上傳、也不在任何分支上的提交");
       return linked;
     };
     inspect();
@@ -382,13 +409,24 @@ function removeEvidence(folder, { dryRun, sys }) {
   });
 }
 
+// A copy that was cut off. Its vault still exists: nothing is removed before the copy is complete.
+function removePartial(folder, { dryRun, sys }) {
+  return attempt(() => {
+    const info = lstatSync(folder), marker = join(folder, EVIDENCE_MARKER);
+    if (!info.isDirectory() || !isRealFile(marker) || json(marker).cleanup?.ino !== info.ino) keep("不是這個工具存的紀錄");
+    assertOld(info.ctimeMs, sys);
+    if (!dryRun) rmSync(folder, { recursive: true, force: true });
+    return {};
+  });
+}
+
 // ---------- sweep ----------
 const listed = prefix => { const folder = dirname(prefix), start = basename(prefix); return readdirSync(folder).filter(name => name.startsWith(start) && !name.endsWith(".lock")).sort().map(name => join(folder, name)); };
 function withLock(vault, dryRun, work) {
-  const lock = `${vault}.lock`;
-  if (dryRun) return present(lock) ? { removed: false, reason: "另一個測試操作正在用它" } : work();
-  try { mkdirSync(lock); } catch (error) { return { removed: false, reason: error.code === "EEXIST" ? "另一個測試操作正在用它" : `不能鎖定（${error.message}）` }; }
-  try { return work(); } finally { rmdirSync(lock); }
+  if (dryRun) return present(`${vault}.lock`) ? { removed: false, reason: "另一個測試操作正在用它" } : work();
+  let release;
+  try { release = lockVault(vault); } catch (error) { return { removed: false, reason: error.code === "EEXIST" ? "另一個測試操作正在用它" : `不能鎖定（${error.message}）` }; }
+  try { return work(); } finally { release(); }
 }
 /** One pass over everything this tool made. Vaults without a stamp are only counted. */
 export function sweep({ dryRun = false, vaults = vaultPrefix, copies = copyPrefix, ownerVault, evidence = evidenceRoot(), sys = system }) {
@@ -403,6 +441,7 @@ export function sweep({ dryRun = false, vaults = vaultPrefix, copies = copyPrefi
     if (running && outcome.removed) result.closed.push(vault); else note(vault, outcome);
   }
   for (const copy of listed(copies)) note(copy, removeCopy(copy, { dryRun, prefix: copies, sys }));
+  if (existsSync(evidence)) for (const name of readdirSync(evidence).filter(entry => entry.startsWith(".partial-"))) note(join(evidence, name), removePartial(join(evidence, name), { dryRun, sys }));
   if (existsSync(evidence)) for (const name of readdirSync(evidence).filter(entry => NAME.test(entry.split("-20")[0]) && entry.includes("-20"))) note(join(evidence, name), removeEvidence(join(evidence, name), { dryRun, sys }));
   return result;
 }

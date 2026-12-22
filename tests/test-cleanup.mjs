@@ -4,11 +4,11 @@ import { cpSync, existsSync, lstatSync, lutimesSync, mkdirSync, mkdtempSync, rea
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { instancePattern } from "../scripts/keep-background.mjs";
 import { finishSession, main } from "../scripts/test-harness.mjs";
-import { KEEP_MS, cloneModules, closeForgotten, makeCopy, markVaultLive, recordScenario, removeCopy, removeVault, report, stampVault, sweep, sweepInBackground, system, touchVault, vaultOutcome } from "../scripts/test-cleanup.mjs";
+import { KEEP_MS, cloneModules, closeForgotten, lockVault, makeCopy, markVaultLive, recordScenario, removeCopy, removeVault, report, stampVault, sweep, sweepInBackground, system, touchVault, vaultOutcome } from "../scripts/test-cleanup.mjs";
 
 const DAY = KEEP_MS;
+const APP = "/Users/x/Library/Caches/vam-test-obsidian/Obsidian-1.0-hidden.app/Contents";
 const MARKER = ".vam-test-environment.json";
 // Sets every file, folder and link (not what it points to) back, as if nothing happened for that long.
 function age(path, days = 2) {
@@ -38,7 +38,7 @@ function vault(b, name = "a", { stamp = true, old = true, live = false } = {}) {
   writeFileSync(join(path, ".vam-app/obsidian-1.0.0.asar"), "big");
   writeFileSync(join(path, ".vam-app/electron.log"), "log");
   writeFileSync(join(path, ".obsidian/plugins/visual-agent-map/main.js"), "code");
-  writeFileSync(join(path, ".obsidian/plugins/visual-agent-map/ai-exchanges.json"), "[]");
+  writeFileSync(join(path, ".obsidian/plugins/visual-agent-map/data.json"), "{}");
   writeFileSync(join(path, "Agent Workspace/Topics/Map.md"), "map");
   writeFileSync(join(path, MARKER), JSON.stringify({ kind: "vam-disposable-test-vault", owner: "/x" }));
   if (stamp) stampVault(path, { prefix: b.prefix, live });
@@ -62,7 +62,7 @@ test("an old stamped vault goes; its notes, records and logs are saved first, th
   const [folder] = saved(b);
   assert.equal(result.evidence, folder);
   assert.equal(readFileSync(join(folder, "vault/Agent Workspace/Topics/Map.md"), "utf8"), "map");
-  for (const kept of [".vam-app/electron.log", ".obsidian/plugins/visual-agent-map/ai-exchanges.json", MARKER]) assert.ok(existsSync(join(folder, "vault", kept)), kept);
+  for (const kept of [".vam-app/electron.log", ".obsidian/plugins/visual-agent-map/data.json", MARKER]) assert.ok(existsSync(join(folder, "vault", kept)), kept);
   for (const gone of [".vam-app/obsidian-1.0.0.asar", ".vam-app/Cache", ".obsidian/plugins/visual-agent-map/main.js"]) assert.equal(existsSync(join(folder, "vault", gone)), false, gone);
 });
 
@@ -118,6 +118,16 @@ test("the owner's vault and any vault registered in the owner's Obsidian stay, a
   stays(b, path, /判斷不出來/);
 });
 
+test("--stop waits for the app's last helpers to leave", t => {
+  const b = box(t), path = vault(b, "a", { old: false });
+  b.state.procs = [{ pid: 900002, ppid: 1, command: `${APP}/Frameworks/Obsidian Helper.app/Contents/MacOS/Obsidian Helper --user-data-dir=${path}/.vam-app` }];
+  let waits = 0;
+  stays(b, path, /使用中/, { finished: true });
+  const result = remove(b, path, { finished: true, sys: { ...b.sys, pause() { if (++waits === 3) b.state.procs = []; } } });
+  assert.equal(result.removed, true, result.reason);
+  assert.equal(waits, 3);
+});
+
 test("a pipe, which has no content to keep, does not hold a vault back", t => {
   const b = box(t), path = vault(b);
   execFileSync("mkfifo", [join(path, "pipe")]);
@@ -167,15 +177,37 @@ test("nothing is deleted when saving fails, or when something changes while savi
   assert.equal(readdirSync(b.evidence).some(name => name.startsWith(".partial-")), false);
 });
 
-test("a removal cut off half-way is finished later without saving a second time", t => {
+test("a removal cut off half-way keeps its proof of origin; what is there later is saved again before it goes", t => {
   const b = box(t), path = vault(b);
-  const record = JSON.parse(readFileSync(join(path, MARKER), "utf8"));
-  rmSync(join(path, "Agent Workspace"), { recursive: true });
-  writeFileSync(join(path, MARKER), JSON.stringify({ ...record, cleanup: { ...record.cleanup, removing: "/saved/earlier" } }));
-  const result = remove(b, path); // changed a moment ago, but its removal had already been decided
-  assert.equal(result.evidence, "/saved/earlier");
-  assert.equal(existsSync(path), false);
-  assert.equal(existsSync(b.evidence), false);
+  rmSync(join(path, ".vam-app"), { recursive: true });
+  writeFileSync(join(path, "new.md"), "written after the interruption");
+  assert.match(remove(b, path).reason, /還有異動/);
+  const result = remove(b, path, { finished: true });
+  assert.equal(result.removed, true, result.reason);
+  assert.equal(readFileSync(join(result.evidence, "vault/new.md"), "utf8"), "written after the interruption");
+});
+
+test("a copy of the evidence that was cut off is cleaned up after a day, a folder that only looks like one is not", t => {
+  const b = box(t), path = vault(b);
+  const kept = remove(b, path).evidence, partial = join(b.evidence, ".partial-x");
+  renameSync(kept, partial);
+  mkdirSync(join(b.evidence, ".partial-mine"));
+  const at = days => sweep({ vaults: b.prefix, copies: b.copies, ownerVault: b.ownerVault, evidence: b.evidence, sys: { ...b.sys, now: () => Date.now() + days * DAY } }).removed;
+  assert.deepEqual(at(0), []);
+  assert.deepEqual(at(2), [partial]);
+  assert.ok(existsSync(join(b.evidence, ".partial-mine")));
+});
+
+test("a lock left by a killed run is taken over; a live one, and one that does not say whose it is, are not", t => {
+  const b = box(t), path = vault(b), lock = `${path}.lock`;
+  const release = lockVault(path);
+  assert.throws(() => lockVault(path), /EEXIST/);
+  release();
+  mkdirSync(lock);
+  assert.throws(() => lockVault(path), /EEXIST/);
+  writeFileSync(join(lock, "owner.json"), JSON.stringify({ pid: 2 ** 22 + 1, procStart: "x" }));
+  lockVault(path)();
+  assert.deepEqual(readdirSync(join(b.dir, "tmp")), ["vam-e2e-a"]);
 });
 
 test("the outcome of a session: only when the last run of every scenario passed; a killed or unreadable run is not a pass", t => {
@@ -220,14 +252,23 @@ test("--stop removes the session's vault, passed or failed, with its screenshots
 
 test("a test Obsidian unused for a day is closed and its vault kept; one in use, busy or being watched is not", t => {
   const b = box(t), path = vault(b), app = join(path, ".vam-app");
-  const instance = [{ pid: 900001, ppid: 1, command: `/x/Obsidian.app/Contents/${instancePattern(app)} --enable-logging` }, { pid: 900002, ppid: 900001, command: `/x/Obsidian Helper --user-data-dir=${app}` }, { pid: 900003, ppid: 1, command: `node keep-background.mjs ${app} x` }];
+  const instance = [{ pid: 900001, ppid: 1, command: `${APP}/MacOS/Obsidian --user-data-dir=${app} --enable-logging` }, { pid: 900002, ppid: 900001, command: `${APP}/Frameworks/Obsidian Helper.app/Contents/MacOS/Obsidian Helper --type=gpu --user-data-dir=${app}` }, { pid: 900007, ppid: 1, command: `${APP}/Frameworks/Electron Framework.framework/Helpers/chrome_crashpad_handler --database=${app}/Crashpad` }, { pid: 900003, ppid: 1, command: `node keep-background.mjs ${app} x` }];
   const close = () => { b.state.killed = []; return closeForgotten(path, { prefix: b.prefix, ownerVault: b.ownerVault, sys: b.sys }); };
   const refused = reason => { const result = close(); assert.equal(result.removed, false); assert.match(result.reason, reason); assert.deepEqual(b.state.killed, []); };
   b.state.procs = [...instance, { pid: 900004, ppid: 900001, command: "claude -p" }];
   refused(/其他程式/);
   b.state.procs = [...instance, { pid: 900005, ppid: 1, command: `node watch.mjs --vault=${path}` }];
   refused(/使用中/);
+  // Something that only quotes the app's command line is a user of the vault, never the app itself.
+  b.state.procs = [...instance, { pid: 900008, ppid: 1, command: `node agent.mjs ${instance[0].command}` }];
+  refused(/使用中/);
+  const exchanges = join(path, ".obsidian/plugins/visual-agent-map/ai-exchanges.json");
   b.state.procs = [...instance];
+  writeFileSync(exchanges, "{");
+  age(path);
+  refused(/可能還有工作/);
+  rmSync(exchanges);
+  age(path);
   b.state.open = [{ pid: 900006, path }];
   refused(/使用中/);
   b.state.open = [{ pid: 900001, path: join(app, "Cache/x") }];
@@ -279,6 +320,10 @@ test("a finished code copy goes; uncommitted, hidden, ignored, unpushed or half-
   refused(copy, /1 筆還沒上傳/);
   gitIn(copy, "push", "-q", "origin", "HEAD:refs/heads/two");
   gitIn(copy, "fetch", "-q", "origin");
+  gitIn(copy, "commit", "-q", "--allow-empty", "-m", "left behind");
+  gitIn(copy, "checkout", "-q", "origin/main");
+  refused(copy, /不在任何分支上/);
+  gitIn(copy, "branch", "rescued", "HEAD@{1}");
   const gitDir = gitIn(copy, "rev-parse", "--absolute-git-dir");
   writeFileSync(join(gitDir, "MERGE_HEAD"), "x");
   refused(copy, /做到一半/);

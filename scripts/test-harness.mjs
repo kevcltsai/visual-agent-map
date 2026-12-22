@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { createHash } from "node:crypto";
-import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,14 +8,14 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { focusAction, frontApp, instancePattern } from "./keep-background.mjs";
 import { enterHeavy, keepProfile, refuseLocalFullRun } from "./heavy-lock.mjs";
 export { focusAction };
-import { createTestVault, ensureSourceSelectionFixture } from "./create-onboarding-test-vault.mjs";
+import { copyShared, createTestVault, ensureSourceSelectionFixture } from "./create-onboarding-test-vault.mjs";
 import { applyProviderGuard, parseLive } from "./provider-guard.mjs";
 import { assertOwnerIdle, ownerRunningWork, recordBusyReasons, runningWorkExpression, waitOwnerIdle, WAIT_IDLE_TIMEOUT_MS } from "./owner-idle.mjs";
 import { queueOwnerInstall, queuedInstallBlocked } from "./owner-install-queue.mjs";
 import { connectCdp } from "./obsidian-cdp.mjs";
 import { sourceFingerprint } from "./candidate-id.mjs";
 import { recordDevEvent, timedSync, timedAsync } from "./dev-metrics.mjs";
-import { markVaultLive, removeVault, stampVault, sweepInBackground, vaultOutcome } from "./test-cleanup.mjs";
+import { lockVault, markVaultLive, removeVault, stampVault, sweepInBackground, vaultOutcome } from "./test-cleanup.mjs";
 export { sourceFingerprint };
 
 export const root = fileURLToPath(new URL("..", import.meta.url));
@@ -170,7 +170,7 @@ export function updateCurrentTestVault({ vault = canonicalVault, artifact = root
   }
   const staging = mkdtempSync(join(plugin, ".vam-update-")), replaced = [];
   try {
-    for (const name of assets) copyFileSync(join(artifact, name), join(staging, name), constants.COPYFILE_FICLONE);
+    for (const name of assets) copyShared(join(artifact, name), join(staging, name));
     const newHashes = hashes(staging);
     if (JSON.stringify(newHashes) !== JSON.stringify(hashes(artifact))) throw new Error("Staged plugin artifacts failed hash verification.");
     for (const name of assets) if (existsSync(join(plugin, name))) copyFileSync(join(plugin, name), join(staging, `${name}.previous`));
@@ -198,7 +198,7 @@ export function prepareObsidianProfile(vault, runtime, { cli = true } = {}) {
   writeFileSync(join(directory, "obsidian.json"), JSON.stringify({ vaults: { [id]: { path: resolve(vault), ts: 0, open: true } }, updateDisabled: true, cli }, null, 2));
   if (runtime) {
     const destination = join(directory, `obsidian-${runtime.version}.asar`);
-    copyFileSync(runtime.path, destination, constants.COPYFILE_FICLONE); // on APFS every test profile shares the archive's disk space, yet has its own file
+    copyShared(runtime.path, destination);
     if (hash(readFileSync(destination)) !== runtime.hash) throw new Error("Obsidian runtime changed during preparation.");
   }
   return directory;
@@ -252,7 +252,7 @@ export function ensureSessionProfile(vault, runtime, { running = false } = {}) {
   const staging = mkdtempSync(join(profile, ".vam-runtime-"));
   try {
     const file = join(staging, name);
-    copyFileSync(runtime.path, file, constants.COPYFILE_FICLONE);
+    copyShared(runtime.path, file);
     if (hash(readFileSync(file)) !== runtime.hash) throw new Error("Obsidian runtime changed during preparation.");
     renameSync(file, current);
     return profile;
@@ -420,9 +420,7 @@ export function assertSessionOwner(vault) {
   return record;
 }
 export function withSessionLock(vault, work) {
-  const lock = vault + ".lock";
-  mkdirSync(lock); // interrupted operation: inspect stale lock instead of racing another writer
-  const release = () => rmSync(lock, { recursive: true });
+  const release = lockVault(vault); // refuses while another run holds it
   let result;
   try { result = work(); } catch (error) { release(); throw error; }
   if (result && typeof result.then === "function") return result.finally(release);

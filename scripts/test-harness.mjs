@@ -10,7 +10,7 @@ import { enterHeavy, keepProfile, refuseLocalFullRun } from "./heavy-lock.mjs";
 export { focusAction };
 import { copyShared, createTestVault, ensureSourceSelectionFixture } from "./create-onboarding-test-vault.mjs";
 import { applyProviderGuard, parseLive } from "./provider-guard.mjs";
-import { assertOwnerIdle, ownerRunningWork, recordBusyReasons, runningWorkExpression, waitOwnerIdle, WAIT_IDLE_TIMEOUT_MS } from "./owner-idle.mjs";
+import { assertOwnerIdle, ownerHoldsExpression, ownerReasons, ownerRunningWork, recordBusyReasons, runningWorkExpression, waitOwnerIdle, WAIT_IDLE_TIMEOUT_MS } from "./owner-idle.mjs";
 import { queueOwnerInstall, queuedInstallBlocked } from "./owner-install-queue.mjs";
 import { connectCdp } from "./obsidian-cdp.mjs";
 import { sourceFingerprint } from "./candidate-id.mjs";
@@ -297,12 +297,21 @@ export const runObsidianCli = args => spawnSync(obsidianCliPath, args, { encodin
 // The CDP probe of owner-idle.mjs cannot see this instance (it has no DevTools port), so its busy list is read through the CLI too.
 // A CLI that cannot reach the owner's Obsidian (no connection, vault not found, not a list) is not "busy": waiting would never help, so it
 // fails at once. The new files are already installed; the old plugin keeps running until Obsidian is restarted.
-export function ownerBusyViaCli(vault, runCli = runObsidianCli) {
-  const result = runCli([`vault=${basename(vault)}`, "eval", `code=${runningWorkExpression}`]);
+export function ownerBusyViaCli(vault, runCli = runObsidianCli, expression = ownerHoldsExpression) {
+  const result = runCli([`vault=${basename(vault)}`, "eval", `code=${expression}`]);
   let busy;
   try { busy = JSON.parse(/\[[^\]]*\]/.exec(result.stdout)?.[0]); } catch { /* reported below */ }
   if (result.error || result.status !== 0 || !Array.isArray(busy)) throw notReloaded(`cannot connect to the owner's Obsidian through the CLI: ${(result.error?.message || result.stderr || result.stdout || "no answer").trim().split("\n")[0]}; a test Obsidian may be holding the CLI connection`);
-  return busy.length ? [`Obsidian 正在執行 AI 工作或寫入（${busy.join("、")}）`] : [];
+  return ownerReasons(busy);
+}
+/**
+ * Why an install must wait, asked before anything is built or replaced: in the instance on the vault's own profile and in the owner's
+ * Obsidian. A CLI that cannot answer is no reason here; the reload at the end reports it.
+ */
+export function ownerHolds(vault, { running = ownerRunningWork, isOpen = vaultOpenInObsidian, viaCli = ownerBusyViaCli } = {}) {
+  const reasons = running(vault);
+  if (!isOpen(vault)) return reasons;
+  try { return [...reasons, ...viaCli(vault)]; } catch { return reasons; }
 }
 export function reloadOwnerObsidian(vault, { isOpen = vaultOpenInObsidian, cliExists = () => existsSync(obsidianCliPath), runCli = runObsidianCli, waitIdle = () => {} } = {}) {
   if (!isOpen(vault)) return { open: false };
@@ -771,16 +780,16 @@ export function main(args = process.argv.slice(2)) {
   if (update) {
     assertContainsOriginMain();
     // Checked before the build so a busy owner is not kept waiting, and again right before the files are replaced.
-    if (queue && ownerRunningWork(canonicalVault).length) {
+    if (queue && ownerHolds(canonicalVault).length) {
       // The owner is busy: the same install waits for idle in a detached process, and this run ends at once.
       const result = queueOwnerInstall({ root });
       recordDevEvent("owner-install-queued", 0, "ok", { commit: result.commit });
-      process.stdout.write(`${JSON.stringify(result, null, 2)}\nAI work is running in the owner's Obsidian: the install is queued and lands when it is idle (log above).\n`);
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\nThe owner's Obsidian is in use, runs AI work or holds a plan that waits for the owner: the install is queued and lands when that is over (log above).\n`);
       return;
     }
     if (ownerIdleConfirmed) process.stdout.write("--owner-idle-confirmed: skipping the owner-idle check (only after the owner said 「可以裝」).\n");
-    else if (waitIdle) waitOwnerIdle(canonicalVault, { sleep: ms => spawnSync("sleep", [String(ms / 1000)]), timeoutMs: Number(process.env.VAM_WAIT_IDLE_TIMEOUT_MS) || WAIT_IDLE_TIMEOUT_MS });
-    else assertOwnerIdle(canonicalVault);
+    else if (waitIdle) waitOwnerIdle(canonicalVault, { probe: ownerHolds, sleep: ms => spawnSync("sleep", [String(ms / 1000)]), timeoutMs: queued ? WAIT_IDLE_TIMEOUT_MS : Number(process.env.VAM_WAIT_IDLE_TIMEOUT_MS) || WAIT_IDLE_TIMEOUT_MS }); // the queue waited before the lock: here only the short wait
+    else assertOwnerIdle(canonicalVault, { probe: ownerHolds });
     if (queued) {
       // A queued install may have waited for hours: it goes ahead only for its own commit, from a clean worktree, while still the newest.
       const [token, commit] = queued;
@@ -807,7 +816,11 @@ export function main(args = process.argv.slice(2)) {
     process.stdout.write(`${JSON.stringify({ vault: canonicalVault, version: record.version, hashes: record.hashes, updatedInPlace: true, appProfile }, null, 2)}\n`);
     if (!instanceRunning(appProfile)) {
       if (spawnSync("pgrep", ["-f", "--", `^${obsidianApp}/Contents/MacOS/Obsidian`]).status !== 0) return launchObsidian(appProfile);
-      const outcome = reloadOwnerObsidian(canonicalVault, { waitIdle: () => waitOwnerIdle(canonicalVault, { probe: ownerBusyViaCli, sleep: ms => spawnSync("sleep", [String(ms / 1000)]), timeoutMs: Number(process.env.VAM_WAIT_IDLE_TIMEOUT_MS) || WAIT_IDLE_TIMEOUT_MS }) });
+      const outcome = reloadOwnerObsidian(canonicalVault, {
+        // The owner's own 「可以裝」 covers a waiting plan and an open window, never running work. This wait holds the machine-wide lock, so it is
+        // the short one also for a queued install.
+        waitIdle: () => waitOwnerIdle(canonicalVault, { probe: vault => ownerBusyViaCli(vault, runObsidianCli, ownerIdleConfirmed ? runningWorkExpression : ownerHoldsExpression), sleep: ms => spawnSync("sleep", [String(ms / 1000)]) })
+      });
       process.stdout.write(!outcome.open ? "The owner's vault is not open in Obsidian; the new files load when it is opened.\n" : outcome.enabled === false ? "The plugin is switched off in the running Obsidian; left off (the new files load when it is switched on).\n" : "Reloaded the plugin in the running Obsidian.\n");
       return;
     }
@@ -878,17 +891,19 @@ export function whichInstalled(vault = canonicalVault, checkout = root) {
 // and updateCurrentTestVault checks again before replacing files. If the owner became busy
 // in the queue, refuse instead of waiting while holding the lock.
 export async function runHarnessCli(argv, {
-  wait = () => waitOwnerIdle(canonicalVault, { sleep: ms => spawnSync("sleep", [String(ms / 1000)]) }),
+  wait = () => waitOwnerIdle(canonicalVault, { probe: ownerHolds, sleep: ms => spawnSync("sleep", [String(ms / 1000)]), timeoutMs: Number(process.env.VAM_WAIT_IDLE_TIMEOUT_MS) || WAIT_IDLE_TIMEOUT_MS }),
   enter = enterHeavy,
   execute = main,
   refuse = refuseLocalFullRun
 } = {}) {
   if (!argv.length) refuse("npm test"); // plain `npm test` is the whole suite
-  const waitOutsideLock = argv.length === 2 && argv.includes("--update-current") && argv.includes("--wait-idle");
+  const queued = argv.some(arg => arg.startsWith("--queued="));
+  const waitOutsideLock = argv.length === (queued ? 3 : 2) && argv.includes("--update-current") && argv.includes("--wait-idle");
   if (waitOutsideLock) timedSync("owner-idle-wait", wait);
   // --help and read-only/session paths must not wait for the heavy lock.
   if (!isHelp(argv) && !argv.includes("--smoke") && !argv.includes("--which-installed") && !argv.some(arg => arg.startsWith("--session="))) await enter(`npm test ${argv.join(" ")}`.trim(), { blocking: true });
-  await execute(waitOutsideLock ? argv.filter(arg => arg !== "--wait-idle") : argv);
+  // A queued install keeps the option, which marks it as one; its second wait is normally over at once.
+  await execute(waitOutsideLock && !queued ? argv.filter(arg => arg !== "--wait-idle") : argv);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

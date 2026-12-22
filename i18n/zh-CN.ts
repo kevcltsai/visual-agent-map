@@ -4228,5 +4228,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.run_count_updated_0": "更新 {0}",
   "ui.run_count_kept_0": "保留手写 {0}",
   "ui.run_count_skipped_0": "略过 {0}",
-  "ui.run_count_failed_0": "失败 {0}"
+  "ui.run_count_failed_0": "失败 {0}",
+  "ui.merged_cards_relinked_0": "已修好之前合并时接错笔记的卡片：{0}。合并前的卡片在“未归类笔记”。"
 };

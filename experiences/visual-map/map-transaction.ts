@@ -45,6 +45,7 @@ export interface TransactionDeps {
     | "topicRoot"
     | "withNoteWriteGuard"
     | "acceptsNoteHistory"
+    | "ownMoves"
   >;
   /**
    * `scope` is the repository the step writes through (a scoped view inside a transaction); omit it for the plain one.
@@ -523,6 +524,12 @@ export function begin(deps: TransactionDeps): Transaction {
     if (written(current) !== written(expected)) throw tagged(new Error(t("error.map_transaction_stale")), "stale");
   };
 
+  /** Last, once nothing of the step can fail any more: the rename events of its moves are not to be applied to its maps again. */
+  const report = (journal: Journal): void => {
+    const moves = journal.files.map(step => [step.from, step.to] as const);
+    if (moves.length) for (const item of journal.maps) repo.ownMoves?.inMap(item.restore, item.after, moves);
+  };
+
   /** Writes `files` then `maps`; on failure reverts everything written and throws (AggregateError when reverting also failed). */
   async function run(
     files: FileStep[],
@@ -567,6 +574,7 @@ export function begin(deps: TransactionDeps): Transaction {
         await derive(rebuild, refresh, s, journal);
         const snapshots = await journal.notes.snapshots();
         for (const item of journal.maps) await deps.onApplied(item.mapPath, clone(item.after));
+        report(journal);
         return snapshots;
       } catch (error) {
         return revert(journal, rebuild, error, refresh, s);
@@ -1082,6 +1090,7 @@ export function begin(deps: TransactionDeps): Transaction {
           return revert(journal, rebuildRequested && rebuildNeeded, error, refresh, s).finally(() => release(owner));
         }
         release(owner);
+        report(journal);
         return entryFor(ops, records, rebuildNeeded, options.label, noteRecords, placed);
       });
     }

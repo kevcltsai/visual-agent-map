@@ -4548,7 +4548,9 @@ export const en = {
   "ui.run_count_updated_0": "{0} updated",
   "ui.run_count_kept_0": "{0} of your own kept",
   "ui.run_count_skipped_0": "{0} skipped",
-  "ui.run_count_failed_0": "{0} failed"
+  "ui.run_count_failed_0": "{0} failed",
+  "ui.merged_cards_relinked_0":
+    "Fixed cards that an earlier merge had linked to the wrong note: {0}. The cards they were merged from are in “Unassigned notes”."
 } as const;
 
 export type TranslationKey = keyof typeof en;

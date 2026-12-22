@@ -8,7 +8,14 @@ import { type BookStructurePanel } from "./book-structure-panel";
 import { type DeletedMap } from "./session/map-file";
 import { type MapDocument } from "../../map-model";
 import { type TFile } from "obsidian";
-import { type RenamePair, cardRebase } from "../../core/rename-batch";
+import {
+  type NoteHolders,
+  type QueuedMove,
+  type RenamePair,
+  cardRebase,
+  lastPlaced,
+  placedKey
+} from "../../core/rename-batch";
 import { rebaseMapNotePaths } from "../../repository";
 import type VisualAgentMapPlugin from "../../main";
 
@@ -170,9 +177,20 @@ export class MapSync {
    * VAM, which clears the undo steps as each outside rename did before (they may name a path or a source list that
    * moved); VAM's own renames keep them. The map's own path already followed when the event arrived.
    */
-  renamed(pairs: readonly RenamePair[], outside: boolean, holders: ReadonlyMap<string, string> = new Map()): void {
+  renamed(
+    pairs: readonly RenamePair[],
+    outside: boolean,
+    holders: NoteHolders = new Map(),
+    placed: ReadonlySet<string> = new Set(),
+    /** The events of `pairs`, with the cards VAM's own steps placed. */
+    queue: readonly QueuedMove[] = []
+  ): void {
     if (!this.map) return;
-    const rebase = cardRebase(pairs, holders);
+    const mapId = this.map.id,
+      follow = cardRebase(pairs, holders, (path, nodeId) => lastPlaced(queue, placedKey(mapId, nodeId, path)));
+    // A card that is already where Map.md has it is not moved again.
+    const rebase = (path: string, nodeId?: string): string =>
+      nodeId && placed.has(placedKey(mapId, nodeId, path)) ? path : follow(path, nodeId);
     const changed = rebaseMapNotePaths(this.map, rebase);
     // A reply's staged cards live on this.map; the map they started from follows the same moves, or a card another tab
     // parked in Unassigned/ meanwhile looks changed by the reply when the batch is written.

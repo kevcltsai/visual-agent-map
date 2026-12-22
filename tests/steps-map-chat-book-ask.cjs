@@ -376,3 +376,41 @@ test('05: both entries run the same check, and the Claude switch is not a choice
   assert.match(modal, /CODEX_INSTALL_URL/);
   assert.match(modal, /CLAUDE_INSTALL_URL/);
 });
+
+test('06: the chat send runs the same AI check, the setup card is general and stays open when nothing is found', async () => {
+  assert.match(read('experiences/visual-map/view.ts'), /aiBlocked: \(\) => this\.plugin\.bookAiBlocked\(\)/);
+  assert.equal(t('ui.book_ai_setup_title'), 'Connect an AI tool');
+  assert.doesNotMatch(t('ui.book_ai_setup_intro'), /book/i);
+  const modal = read('ui/settings-tab.ts').match(/class BookAiSetupModal[\s\S]*?\n}\n/)[0];
+  assert.match(modal, /this\.recheck\(\)\.then\(found => \{\s*if \(found\) this\.close\(\);\s*else new Notice/);
+  assert.doesNotMatch(modal, /this\.close\(\);\s*this\.recheck/);
+});
+
+test('07: check again: nothing found keeps the card open; only Claude Code found and no model chosen switches to Sonnet; a chosen model is kept', async () => {
+  const { recheckAiTools } = load('experiences/visual-map/book-ai-gate.ts', { obsidian: { ...S.obsidian, Modal: class {}, Notice: class {} } });
+  const rig = ({ codex, claude, settings }) => {
+    const refreshed = [], saved = [];
+    const plugin = {
+      settings: { cliModel: 'gpt-5.6-luna', ...settings }, currentModelListeners: new Set(),
+      codexDiagnostic: () => ({ executable: 'codex', installed: codex }), claudeDiagnostic: () => ({ executable: 'claude', installed: claude }),
+      refreshModelDiscovery: async provider => { refreshed.push(provider); },
+      saveSettings: async () => { saved.push(plugin.settings.cliModel); }, rereadAllViews() {}
+    };
+    return { plugin, refreshed, saved };
+  };
+  let r = rig({ codex: false, claude: false });
+  assert.equal(await recheckAiTools(r.plugin), false);
+  assert.deepEqual(r.refreshed.sort(), ['claude', 'codex']);
+  assert.deepEqual(r.saved, []);
+  r = rig({ codex: false, claude: true });
+  assert.equal(await recheckAiTools(r.plugin), true);
+  assert.equal(r.plugin.settings.cliModel, 'claude:sonnet');
+  assert.notEqual(r.plugin.settings.cliModelChosen, true, 'the switch is not a choice');
+  r = rig({ codex: false, claude: true, settings: { cliModel: 'claude:opus', cliModelChosen: true } });
+  assert.equal(await recheckAiTools(r.plugin), true);
+  assert.equal(r.plugin.settings.cliModel, 'claude:opus', 'the owner\'s own choice is never overwritten');
+  assert.deepEqual(r.saved, []);
+  r = rig({ codex: true, claude: false });
+  assert.equal(await recheckAiTools(r.plugin), true);
+  assert.equal(r.plugin.settings.cliModel, 'gpt-5.6-luna');
+});

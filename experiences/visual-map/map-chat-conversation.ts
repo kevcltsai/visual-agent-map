@@ -169,6 +169,11 @@ export interface MapChatConversationPorts {
   ): Promise<MapChatLine[]>;
   /** The model (and reasoning) of this turn's AI calls, resolved once: building the request and sending it use this one. */
   modelChoice(): ModelChoice;
+  /**
+   * The check before a turn asks the AI anything: true when no AI tool is installed (the setup card with both options has opened;
+   * the typed text stays in the box). Only Claude Code installed and no model chosen by the owner: the shared model becomes Claude Sonnet first.
+   */
+  aiBlocked?(): boolean;
   /** True while running AI with this model would first ask for its usage notice. */
   usageNoticePending(model: string): boolean;
   buildRequest(
@@ -812,6 +817,10 @@ export class MapChatConversation {
     const notSent = (): string => t(again ? "ui.map_chat_not_sent_kept" : "ui.map_chat_not_sent_draft");
     // Building the request can call the AI (source condensing, past-card ranking): it starts only once this model's usage notice is
     // accepted. A notice already accepted opens nothing here, and the question below then asks nothing.
+    if (this.ports.aiBlocked?.()) {
+      abandon(notSent(), "not_ready");
+      return;
+    }
     const choice = (run.choice ??= this.ports.modelChoice());
     if (this.ports.usageNoticePending(choice.model)) {
       let ready = false;

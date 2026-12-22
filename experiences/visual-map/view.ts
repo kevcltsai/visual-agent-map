@@ -4314,6 +4314,7 @@ export class VisualAgentMapView extends ItemView {
       selectionIds: () => this.chatControl.chatSelectionIds(),
       imageId: () => this.chatPicture.chatImageId,
       modelChoice: () => this.plugin.currentModelChoice(),
+      aiBlocked: () => this.plugin.bookAiBlocked(),
       usageNoticePending: model => this.plugin.usageNoticePending?.(model) ?? false,
       buildRequest: async (message, origin, signal, choice) => ({
         ...(await this.chatRequest.buildChatRequest(message, this.chat!, origin, signal, choice)),

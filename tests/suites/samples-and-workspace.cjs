@@ -83,7 +83,7 @@ test('missing Codex opens an in-product setup guide with official installation a
   assert.match(settingsSource, /class CodexSetupModal/);
   assert.match(settingsSource, /https:\/\/developers\.openai\.com\/codex\/cli\//);
   assert.match(settingsSource, /ui\.codex_setup_for_ai_only/);
-  assert.match(settingsSource, /ui\.no_api_key_is_required_the_standalone_codex_cli_does_not_req/);
+  assert.doesNotMatch(settingsSource, /Node\.js|ui\.no_api_key_is_required/);
   assert.match(settingsSource, /ui\.run_codex_in_terminal_and_sign_in_with_your_chatgpt_account/);
   const guides = fs.readFileSync(path.join(root, 'experiences/visual-map/ai-setup-guides.ts'), 'utf8');
   assert.match(source, /openCodexSetupGuide\(this\)/);

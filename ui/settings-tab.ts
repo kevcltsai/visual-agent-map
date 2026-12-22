@@ -3,7 +3,7 @@ import { SUPPORTED_LANGUAGES, t, type TranslationKey } from "../i18n";
 import { modelDiscoverySummary, syncModelSelect } from "../core/model-discovery";
 import { AI_TASK_TIMEOUT_CHOICES, MAX_AUTO_CALLS_CHOICES } from "../core/repository-settings";
 import { clampPreviewScale } from "./preview-utils";
-import { App, Modal, normalizePath, PluginSettingTab, Setting } from "obsidian";
+import { App, Modal, normalizePath, Notice, PluginSettingTab, Setting } from "obsidian";
 import type { SettingDefinition, SettingDefinitionGroup, SettingDefinitionItem, SettingDefinitionPage } from "obsidian";
 import type { DropdownComponent } from "obsidian";
 import type { RecipeListItem } from "../ai/note-style-store";
@@ -511,10 +511,6 @@ export class CodexSetupModal extends Modal {
     });
     steps.createEl("li", { text: t("ui.run_codex_in_terminal_and_sign_in_with_your_chatgpt_account") });
     steps.createEl("li", { text: t("ui.return_to_vam_and_select_i_ve_finished_check_again") });
-    this.contentEl.createEl("p", {
-      text: t("ui.no_api_key_is_required_the_standalone_codex_cli_does_not_req"),
-      cls: "vam-setup-note"
-    });
     this.contentEl.createEl("p", { text: t("ui.path_currently_checked_0", this.executable), cls: "vam-setup-path" });
     new Setting(this.contentEl)
       .addButton(button => button.setButtonText(t("ui.do_this_later")).onClick(() => this.close()))
@@ -607,7 +603,8 @@ export class BookAiSetupModal extends Modal {
   constructor(
     app: App,
     private paths: { codex: string; claude: string },
-    private recheck: () => void
+    /** Looks for the tools again; true when one was found (the card closes), false keeps the card and its steps open. */
+    private recheck: () => Promise<boolean>
   ) {
     super(app);
   }
@@ -655,8 +652,10 @@ export class BookAiSetupModal extends Modal {
           .setButtonText(t("ui.i_ve_finished_check_again"))
           .setCta()
           .onClick(() => {
-            this.close();
-            this.recheck();
+            void this.recheck().then(found => {
+              if (found) this.close();
+              else new Notice(t("ui.ai_setup_still_not_found"));
+            });
           })
       );
   }

@@ -411,8 +411,6 @@ export const en = {
   "ui.run_codex_in_terminal_and_sign_in_with_your_chatgpt_account":
     "Run codex in Terminal and sign in with your ChatGPT account.",
   "ui.return_to_vam_and_select_i_ve_finished_check_again": "Return to VAM and select “I've finished — check again.”",
-  "ui.no_api_key_is_required_the_standalone_codex_cli_does_not_req":
-    "No API key is required. The standalone Codex CLI does not require npm; Node.js and npm are only needed to build VAM from source.",
   "ui.path_currently_checked_0": "Path currently checked: {0}",
   "ui.do_this_later": "Do this later",
   "ui.i_ve_finished_check_again": "I've finished — check again",
@@ -2144,6 +2142,7 @@ export const en = {
   "ui.ai_not_ready_error_0_1": "{0} is not ready ({1}). It may not be running or signed in.",
   "ui.ai_not_ready_unknown_0": "{0} is not ready. It may not be signed in, or it did not list its models.",
   "ui.ai_not_ready_where": "Settings → Visual Agent Map → AI connection shows its status.",
+  "ui.ai_setup_still_not_found": "Still not found. Finish the steps in the window, then check again.",
   "ui.current_model_is_unavailable": "Current model is unavailable",
   "ui.auto": "Auto",
   "ui.stop_research": "Stop research",
@@ -3799,9 +3798,9 @@ export const en = {
   "ui.book_ai_reason_not_fixed": "the AI did not fix this one",
   "ui.book_ai_reason_not_fixed_in_time": "found in the last check, no round left to fix it",
   "ui.book_ai_reason_other": "the AI could not handle it",
-  "ui.book_ai_setup_title": "Connect an AI tool to make a book",
+  "ui.book_ai_setup_title": "Connect an AI tool",
   "ui.book_ai_setup_intro":
-    "A picture book is written by an AI tool on your computer. Connect either one below; you do not need both. Nothing you typed is lost.",
+    "VAM's AI work is done by an AI tool on your computer. Connect either one below; you do not need both. Nothing you typed is lost.",
   "ui.book_ai_setup_codex": "Option 1: Codex (sign in with a ChatGPT account)",
   "ui.book_ai_setup_claude": "Option 2: Claude Code (sign in with a Claude account)",
   "ui.book_note_review_handled_0": "Handled (you chose “{0}”)",

@@ -4,7 +4,7 @@ import type VisualAgentMapPlugin from "../../main";
 import { BookAiSetupModal } from "../../ui/settings-tab";
 
 /**
- * The check every book entry makes before it asks anything. Neither tool found: the setup card with both options opens and
+ * The check every book entry makes before it asks anything. Used by the book entries and the chat send. Neither tool found: the setup card with both options opens and
  * true comes back (the caller stops, keeping what the user typed). Only Claude Code found and no model chosen by the owner:
  * the shared model becomes Claude Sonnet.
  */
@@ -18,13 +18,26 @@ export function bookAiBlocked(plugin: VisualAgentMapPlugin): boolean {
     new BookAiSetupModal(
       plugin.app,
       { codex: plugin.codexDiagnostic().executable, claude: plugin.claudeDiagnostic().executable },
-      () => {
-        void plugin.refreshModelDiscovery("codex");
-        void plugin.refreshModelDiscovery("claude");
-      }
+      () => recheckAiTools(plugin)
     ).open();
     return true;
   }
   if (check === "use-claude") void useClaudeSonnet(plugin);
   return false;
+}
+
+/**
+ * The setup card's "check again": looks for both tools. True when one is found (the card closes; only Claude Code and no model
+ * chosen makes Claude Sonnet the shared model); false keeps the card open with its steps. Nothing is sent after a found tool.
+ */
+export async function recheckAiTools(plugin: VisualAgentMapPlugin): Promise<boolean> {
+  await Promise.all([plugin.refreshModelDiscovery("codex"), plugin.refreshModelDiscovery("claude")]);
+  const check = checkBookAi({
+    codexInstalled: plugin.codexDiagnostic().installed,
+    claudeInstalled: plugin.claudeDiagnostic().installed,
+    modelChosen: modelChosenExplicitly(plugin.settings)
+  });
+  if (check === "none") return false;
+  if (check === "use-claude") await useClaudeSonnet(plugin);
+  return true;
 }

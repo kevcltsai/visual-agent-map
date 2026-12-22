@@ -380,8 +380,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.run_codex_in_terminal_and_sign_in_with_your_chatgpt_account":
     "在 Terminal 运行 codex，并用你的 ChatGPT 账号登录。",
   "ui.return_to_vam_and_select_i_ve_finished_check_again": "回到 VAM，选择“我已完成，重新检查”。",
-  "ui.no_api_key_is_required_the_standalone_codex_cli_does_not_req":
-    "不需要 API key。独立版 Codex CLI 不需要 npm；只有从源代码建置 VAM 才需要 Node.js 与 npm。",
   "ui.path_currently_checked_0": "当前检查的路径：{0}",
   "ui.do_this_later": "稍后处理",
   "ui.i_ve_finished_check_again": "我已完成，重新检查",
@@ -2020,6 +2018,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.ai_not_ready_error_0_1": "{0} 还没准备好（{1}）。可能没有运行或尚未登录。",
   "ui.ai_not_ready_unknown_0": "{0} 还没准备好。可能尚未登录，或没有报告可用的模型。",
   "ui.ai_not_ready_where": "可在“设置 → Visual Agent Map → AI 连接”查看状态。",
+  "ui.ai_setup_still_not_found": "还是找不到。请照窗口里的步骤完成后，再按一次检查。",
   "ui.current_model_is_unavailable": "当前模型已不可用",
   "ui.auto": "自动",
   "ui.stop_research": "停止研究",
@@ -3552,9 +3551,9 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_ai_reason_not_fixed": "AI 没有修到这处",
   "ui.book_ai_reason_not_fixed_in_time": "还没来得及修，最后一轮才查到",
   "ui.book_ai_reason_other": "AI 没办法处理",
-  "ui.book_ai_setup_title": "连接 AI 工具后才能做书",
+  "ui.book_ai_setup_title": "连接 AI 工具",
   "ui.book_ai_setup_intro":
-    "图文书由你电脑上的 AI 工具撰写。下面任选一个连接即可，不需要两个都装。你填的内容都会保留。",
+    "VAM 的 AI 功能由你电脑上的 AI 工具来做。下面接上任一个就好，不需要两个都装。你打的字不会不见。",
   "ui.book_ai_setup_codex": "选项 1：Codex（用 ChatGPT 账号登录）",
   "ui.book_ai_setup_claude": "选项 2：Claude Code（用 Claude 账号登录）",
   "ui.book_note_review_handled_0": "已处理（你选了“{0}”）",

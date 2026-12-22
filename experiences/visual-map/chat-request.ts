@@ -552,14 +552,21 @@ export class ChatRequest {
       bookPlan
     } = facts;
     // A brief applies without a plan only on an empty map (no cards, text boxes or canvas items), with no earlier entry (failed ones too), as the first round, with nothing attached or included.
+    // The cards of a first map also when every earlier try failed: a failed answer and its question are never sent to the AI (see
+    // MapChatPanel.turns), so the conversation it reads is empty. What was read then (`chatReadsSources`) still counts for the plan rule.
+    const onlyFailed = (): boolean =>
+      chat
+        .transcript()
+        .slice(0, chat.earlierEntries())
+        .every(entry => entry.role === "user" || (entry.error && !entry.stale));
     if (
       outline.length === 0 &&
-      chat.earlierEntries() === 0 &&
+      onlyFailed() &&
       this.chatUserTexts().length === 0 &&
       (map.canvasItems ?? []).length === 0 &&
       !origin.chain &&
       !continuation &&
-      !this.chatTurn.chatReadsSources &&
+      (!this.chatTurn.chatReadsSources || chat.earlierEntries() > 0) &&
       !this.chatTurn.chatStartedResearch &&
       selectedIds.length === 0 &&
       attached.length === 0 &&
@@ -576,7 +583,7 @@ export class ChatRequest {
     ) {
       // Cards VAM found in other maps may have been read here: the new cards only add, but a brief may come from that text and asks.
       this.chatTurn.chatFirstBuild.add(context);
-      if (otherMapCards.length === 0) this.chatTurn.chatBriefMayApply.add(context);
+      if (chat.earlierEntries() === 0 && otherMapCards.length === 0) this.chatTurn.chatBriefMayApply.add(context);
     }
     // The user's own typed message may become the brief of a final-question card the reply creates without one: a first round on a map
     // with no final question (not AIM, not a book), with nothing read from research, files, images or the continuation.

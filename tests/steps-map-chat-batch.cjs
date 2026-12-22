@@ -252,8 +252,8 @@ async function rig(options = {}) {
     readMapSourceGroups: async () => [],
     render() {}
   });
-  instance.multiResearch.startMultiResearch = async (request, _retry, web, outcome, _signal, onTopic) => {
-    starts.push({ web, request: plain(request), selected: [...instance.selection.state.multiSelected], onTopic, outcome });
+  instance.multiResearch.startMultiResearch = async (request, _retry, web, outcome, _signal, onTopic, _ids, _key, planned) => {
+    starts.push({ plan: plain(planned ?? {}), web, request: plain(request), selected: [...instance.selection.state.multiSelected], onTopic, outcome });
   };
   Object.assign(instance.chatTurn, { chatConversation: 1, chatResearched: new Map(), chatTurnReferences: [] });
   globalThis.__notices = notices;
@@ -387,6 +387,29 @@ test('chat research: images the user asked for start the batch with imagesRequir
   await other.run();
   assert.equal(other.starts[0].request.imagesRequired, false);
 });
+test('chat research: the quick research the user named runs as it does from the card menu, in a rerun too; a full one is as before', async () => {
+  const quick = await chatRig();
+  quick.instance.cardContext.subtreePlanNodes = () => [{ id: 'n1' }];
+  quick.instance.plugin.repo = { readNote: async () => ({ title: 'T', summary: 'S.', status: 'completed', detail: '' }) };
+  assert.equal((await quick.instance.chatActions.runChatSelection({ kind: 'run_map_action', action: 'research_standard', nodeIds: ['n1', 'n2'], direction: 'costs', quick: true })).status, 'done');
+  const check = ({ request, plan }) => {
+    assert.equal(request.settled.researchDepth, 'fast');
+    assert.equal(request.settled.switches.briefCharts, true);
+    assert.equal(request.rewrite, false, 'the user\'s own text stays');
+    assert.equal(request.requirements, 'costs');
+    assert.deepEqual(plan.outline, [{ id: 'n1' }], 'no research plan is made');
+  };
+  check(quick.starts[0]);
+  const { batch } = quick.chat.messages[0];
+  assert.equal('settled' in batch.request, false, 'the record keeps the level only');
+  quick.starts[0].outcome({ kind: 'settled', succeeded: 1, failed: 1, stopped: 0, topics: [done(1), { ...done(2), status: 'failed' }] });
+  await quick.instance.chatResearch.rerunChatBatch({ batch });
+  check(quick.starts[1]);
+  const full = await chatRig();
+  await full.run();
+  assert.equal('settled' in full.starts[0].request, false);
+  assert.equal('outline' in full.starts[0].plan, false);
+});
 test('chat research: a rerun keeps the batch model, its level and the required images even after the menu changed', async () => {
   const { instance, starts } = await rig();
   instance.plugin.settings.cliModel = 'claude:sonnet';
@@ -418,6 +441,7 @@ async function answered(options = {}) {
       return { title: `Topic ${id.slice(1)}`, summary: `Finding of ${id}.`, preview: '', status: 'completed', detail: '', ...notes[id] };
     }
   };
+  if (options.web === false) instance.plugin.settings.webResearch = false;
   const message = { batch: batchOf(options.size ?? 1, 0) };
   await instance.chatResearch.rerunChatBatch(message);
   return { ...built, message, start: starts[0] };
@@ -570,6 +594,53 @@ test('answer: another answer that nobody checked says what changed and can be lo
   shown.panel.refreshBatch(shown.panel.attachBatch({ ...batchOf(1, 1), answers: message.batch.answers }));
   assert.ok(dom.texts(shown.panel.logEl).join('|').includes(t('ui.map_chat_look_unchecked_0_1', '1.5 萬', '1.6 萬')));
 });
+test('answer: a quick research says its sources were not checked, and one press checks them with a full research', async () => {
+  const notes = { n1: { summary: 'About 700 by taxi.', detail: 'A taxi costs 700.' } };
+  const { instance, message, start, starts } = await answered({ notes });
+  message.batch.request.researchDepth = 'fast';
+  await settle(start, [done(1)]);
+  assert.equal(message.batch.answers[0].unproved, 'quick');
+  const shown = makePanel();
+  shown.panel.refreshBatch(shown.panel.attachBatch({ ...batchOf(1, 1), answers: message.batch.answers }));
+  const text = dom.texts(shown.panel.logEl).join('|');
+  assert.ok(text.includes(t('ui.map_chat_unproved_quick')) && text.includes(t('ui.map_chat_unproved_check')), text);
+  instance.chat.refreshBatch = () => {};
+  instance.runAvailability.modeOptions = () => ({ researchMode: 'research', researchDepth: 'normal' });
+  await instance.chatResearch.lookUpAgain(message, 'n1');
+  assert.equal(starts[1].request.researchDepth, 'normal');
+  assert.equal('settled' in starts[1].request, false, 'a full research');
+  // The proofread did not run: the answer is as unchecked as before.
+  await settle(starts[1], [done(1, { proof: { ...PROOF, skipped: { phase: 'proof', reason: 'timeout' } } })]);
+  assert.deepEqual([message.batch.answers[0].unproved, message.batch.answers[0].outcome.kind], ['quick', 'unchecked']);
+  const again = makePanel();
+  again.panel.refreshBatch(again.panel.attachBatch({ ...batchOf(1, 1), answers: message.batch.answers }));
+  const said = dom.texts(again.panel.logEl).join('|');
+  assert.ok(said.includes(t('ui.map_chat_look_unchecked')) && said.includes(t('ui.map_chat_unproved_check')), said);
+  assert.equal(said.includes(t('ui.map_chat_unproved_quick')), false, 'said once');
+  await instance.chatResearch.lookUpAgain(message, 'n1');
+  await settle(starts[2], [done(1, { proof: { ...PROOF, unverified: 0 } })]);
+  assert.deepEqual(plain(message.batch.answers[0]), { id: 'n1', title: 'Topic 1', text: 'About 700 by taxi.', outcome: { kind: 'backed' } });
+});
+test('answer: with web research off the chat says nothing was looked up, and where to turn it on', async () => {
+  const { instance, message, start, starts } = await answered({ web: false });
+  // Turned on while the cards were researched: nothing was looked up all the same.
+  instance.plugin.settings.webResearch = true;
+  await settle(start, [done(1)]);
+  instance.plugin.settings.webResearch = false;
+  assert.equal(message.batch.answers[0].unproved, 'offline');
+  const shown = makePanel();
+  shown.panel.refreshBatch(shown.panel.attachBatch({ ...batchOf(1, 1), answers: message.batch.answers }));
+  const text = dom.texts(shown.panel.logEl).join('|');
+  assert.ok(text.includes(t('ui.map_chat_unproved_offline')) && text.includes(t('ui.map_chat_unproved_check')), text);
+  // Still off: a check would only answer from memory again.
+  instance.chat.refreshBatch = () => {};
+  await instance.chatResearch.lookUpAgain(message, 'n1');
+  assert.deepEqual([starts.length, message.batch.answers[0].unproved, message.batch.answers[0].looking], [1, 'offline', undefined]);
+  // The card is gone: nothing is left to check, and the button goes away.
+  instance.map.nodes = instance.map.nodes.filter(node => node.id !== 'n1');
+  await instance.chatResearch.lookUpAgain(message, 'n1');
+  assert.equal('unproved' in message.batch.answers[0], false);
+});
 test('answer: the folded record tells the look-up again after the first run, as its own', async () => {
   const { instance, message, start, starts } = await answered({ notes: { n1: { summary: 'About 700 by taxi.' } } });
   message.lines = [{ status: 'done', text: 'Searched the web 1 time.' }];
@@ -639,7 +710,7 @@ test('answer: a reopened conversation still has the finding; a broken line is ig
     ev(1, 'research_batch', { topics: ids(2), request: REQUEST }),
     ev(1, 'research_batch_topic', { id: 'n1', status: 'succeeded' }),
     ev(1, 'research_batch_end'),
-    ev(1, 'research_batch_answer', { id: 'n1', text: 'x'.repeat(5000), open: ['a', 3, ' ', 'b'] }),
+    ev(1, 'research_batch_answer', { id: 'n1', text: 'x'.repeat(5000), open: ['a', 3, ' ', 'b'], unproved: 'quick' }),
     ev(1, 'research_batch_answer', { id: 'nope', text: 'y' }),
     ev(1, 'research_batch_answer', { id: 'n2', text: 7 })
   ]).turns[0].batch;
@@ -647,4 +718,5 @@ test('answer: a reopened conversation still has the finding; a broken line is ig
   assert.equal(batch.answers[0].title, 'Topic 1');
   assert.equal(batch.answers[0].text.length, batchCore.CHAT_ANSWER_CHARS);
   assert.deepEqual(plain(batch.answers[0].open), ['a', 'b']);
+  assert.equal(batch.answers[0].unproved, 'quick');
 });

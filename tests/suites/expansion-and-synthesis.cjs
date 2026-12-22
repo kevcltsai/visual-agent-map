@@ -1250,7 +1250,7 @@ integrationTest('multi research: a look-up again the chat asked for fails: the n
   h.finish.get('A')('boom');
   await until(() => told.length === 1);
   assert.equal(told[0].failed, 1);
-  assert.match(h.notices.at(-1), /The answer has not changed\. .*“Look it up again”/);
+  assert.match(h.notices.at(-1), /The answer has not changed\. .*button under the answer/);
   assert.equal(h.plugin.expansionBatches.has(h.key), false);
 });
 integrationTest('multi research summary of a run that went well is one short sentence: no zeros, no settings', async () => {

@@ -8,6 +8,8 @@ import { isPlaceholder, type Note } from "../../repository";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import { clip } from "../../core/clip";
 import { errorNotice } from "./note-style-picker";
+import { aiModeOptions, briefOptions } from "./ai-mode";
+import type { PlanNode } from "./subtree-plan";
 import { MapChatPanel, type MapChatLine, type MapChatHost, type MapChatMessage } from "./map-chat";
 import { type MapChatAction } from "../../core/steps/map-chat/step";
 import { type ChatResearchOutcome, type ChatRoundWork, type ChatWorkTopic } from "./map-chat-chain-run";
@@ -116,12 +118,14 @@ const answerRecord = ({
   id,
   text,
   open,
-  again
-}: ChatBatchAnswer): Pick<ChatBatchAnswer, "id" | "text" | "open" | "again"> => ({
+  again,
+  unproved
+}: ChatBatchAnswer): Pick<ChatBatchAnswer, "id" | "text" | "open" | "again" | "unproved"> => ({
   id,
   text,
   ...(open ? { open } : {}),
-  ...(again ? { again } : {})
+  ...(again ? { again } : {}),
+  ...(unproved ? { unproved } : {})
 });
 
 /** What the chat's research batches need from the map view. */
@@ -163,10 +167,15 @@ export class ChatResearchRun {
   }
   /** "Skip" on the sentences without a source under a finding: they leave the chat for good. */
   skipOpen(message: MapChatMessage, id: string): void {
+    this.dropOpen(message, id);
+  }
+  /** `gone`: the card was deleted, so its sources cannot be checked any more either. */
+  private dropOpen(message: MapChatMessage, id: string, gone = false): void {
     const batch = message.batch;
     const answer = batch?.answers?.find(item => item.id === id);
-    if (!batch || !answer?.open?.length || answer.looking) return;
-    const { open: _open, again: _again, outcome: _outcome, ...rest } = answer;
+    if (!batch || !answer || !(answer.open?.length || (gone && answer.unproved)) || answer.looking) return;
+    const { open: _open, again: _again, outcome: _outcome, unproved, ...kept } = answer;
+    const rest = { ...kept, ...(unproved && !gone ? { unproved } : {}) };
     setChatBatchAnswer(batch, rest);
     const writer = this.chatLog.session?.writer;
     if (writer && this.plugin.settings.mapChatRecords === true && batch.turn > 0)
@@ -187,14 +196,21 @@ export class ChatResearchRun {
     const chat = this.host.chat();
     const answer = batch?.answers?.find(item => item.id === id);
     const node = this.map?.nodes.find(item => item.id === id);
-    if (!batch || !chat || !answer?.open?.length || batch.running) return;
+    if (!batch || !chat || !answer || !(answer.open?.length || answer.unproved) || batch.running) return;
     if (this.researchRunning()) return;
-    if (!node) return this.skipOpen(message, id);
-    const ask = t(
-      "ui.map_chat_open_message_0_1",
-      answer.title,
-      answer.open.map(sentence => `- ${sentence}`).join("\n")
-    );
+    if (!node) {
+      new Notice(t("ui.map_chat_unproved_gone_0", answer.title));
+      return this.dropOpen(message, id, true);
+    }
+    // Without the web it would only be answered again from memory, over what a search may have found.
+    if (this.plugin.settings.webResearch === false) {
+      new Notice(t("ui.research_needs_web"));
+      return;
+    }
+    const open = answer.open ?? [];
+    const ask = open.length
+      ? t("ui.map_chat_open_message_0_1", answer.title, open.map(sentence => `- ${sentence}`).join("\n"))
+      : "";
     answer.looking = true;
     delete answer.outcome;
     // Only what was asked is looked up: a first request to rewrite the whole note must not replace what the user wrote since.
@@ -202,9 +218,11 @@ export class ChatResearchRun {
     try {
       await this.runAgain(chat, message, batch, [{ id, title: answer.title }], {
         ...request,
+        // Checking sources is what a full research does, also after a quick one.
+        researchDepth: this.runAvailability.modeOptions().researchDepth,
         // What was asked first still stands, so the new finding answers it too.
         requirements: [request.requirements, ask].filter(Boolean).join("\n\n"),
-        superseded: answer.open
+        superseded: open
       });
     } finally {
       // Never started (the usage notice was declined): no outcome came.
@@ -298,6 +316,7 @@ export class ChatResearchRun {
         text?: string;
         open?: string[];
         again?: true;
+        unproved?: "quick" | "offline";
       } = {}
     ): void => {
       const live = this.chatLog.session?.writer ?? null;
@@ -315,6 +334,8 @@ export class ChatResearchRun {
     };
     if (current()) record("research_batch", { topics: listed, request: { ...batch.request } });
     let finished = false;
+    // As the run starts: switching it while the cards are researched does not change what was looked up.
+    const offline = this.plugin.settings.webResearch === false;
     return {
       onTopic: topic => {
         if (!current()) return;
@@ -332,7 +353,7 @@ export class ChatResearchRun {
           for (const topic of result.topics) markChatBatchTopic(batch, topic.id, topic.status);
           batch.ended = true;
           record("research_batch_end");
-          void this.tellAnswers(batch, result.topics, answer => {
+          void this.tellAnswers(batch, result.topics, offline, answer => {
             if (!current()) return;
             setChatBatchAnswer(batch, answer);
             record("research_batch_answer", answerRecord(answer));
@@ -365,6 +386,7 @@ export class ChatResearchRun {
   private async tellAnswers(
     batch: ChatBatch,
     topics: readonly ChatWorkTopic[],
+    offline: boolean,
     tell: (answer: ChatBatchAnswer) => void
   ): Promise<boolean> {
     const map = this.map;
@@ -411,14 +433,25 @@ export class ChatResearchRun {
       const outcome: ChatLookOutcome | undefined = unchecked
         ? { ...lookOutcome(looked?.text ?? text, text), kind: "unchecked" }
         : looked && !unsourced.length
-          ? lookOutcome(looked.text, text, stillSaid(before, detail))
+          ? lookOutcome(looked.text, text, before.length ? stillSaid(before, detail) : !!looked.unproved)
           : undefined;
+      // A check that came to nothing leaves the answer as unchecked as it was.
+      const unproved = offline
+        ? "offline"
+        : looked
+          ? unchecked && !unsourced.length
+            ? looked.unproved
+            : undefined
+          : batch.request.researchDepth === "fast"
+            ? "quick"
+            : undefined;
       tell({
         id,
         title: note.title || title,
         text,
         ...(unsourced.length ? { open: unsourced, ...(again ? { again: true as const } : {}) } : {}),
-        ...(outcome ? { outcome } : {})
+        ...(outcome ? { outcome } : {}),
+        ...(unproved ? { unproved } : {})
       });
       told = true;
     }
@@ -450,8 +483,22 @@ export class ChatResearchRun {
     await this.runAgain(chat, message, batch, pending, {
       ...batch.request,
       // The cards left over do what the whole batch did, also when only one is left.
-      ...(total >= 2 ? { rewrite: true } : {})
+      ...(total >= 2 && batch.request.researchDepth !== "fast" ? { rewrite: true } : {})
     });
+  }
+  /** The options of 快速研究, the same as when it is started on a card; nothing for a full research. */
+  private quickOptions(request: ChatBatchRequest): Pick<ResearchRequestWithReferences, "settled" | "rewrite"> {
+    if (request.researchDepth !== "fast") return {};
+    const { webResearch, mapChatFindImages } = this.plugin.settings;
+    return {
+      settled: briefOptions(aiModeOptions(mapChatFindImages, false, "fast", webResearch !== false, true)),
+      // A card that holds the user's own text keeps it, unless they asked for a rewrite.
+      rewrite: request.rewrite === true
+    };
+  }
+  /** 快速研究 makes no research plan: each card gets its place in the tree instead, as on the card menu. */
+  private quickPlan(request: ChatBatchRequest): { outline?: PlanNode[] } {
+    return request.researchDepth === "fast" ? { outline: this.cardContext.subtreePlanNodes() } : {};
   }
   /** Researches some cards of a batch the chat already told about, with `request`. */
   private async runAgain(
@@ -474,6 +521,7 @@ export class ChatResearchRun {
       await this.host.startMultiResearch(
         {
           ...request,
+          ...this.quickOptions(request),
           imagesRequired: request.imageSearch,
           ...(sourceGroups.length ? { referenceGroups: sourceGroups } : {})
         },
@@ -496,7 +544,7 @@ export class ChatResearchRun {
         watch.onTopic,
         undefined,
         undefined,
-        { userWords: this.chatUserWords() }
+        { userWords: this.chatUserWords(), ...this.quickPlan(request) }
       );
     } catch (error) {
       errorNotice(error);
@@ -552,6 +600,7 @@ export class ChatResearchRun {
     const { model: batchModel, reasoning: batchReasoning } = this.runAvailability.chatChoice();
     const request: ChatBatchRequest = {
       ...chatResearchRequest(action, () => this.runAvailability.modeOptions()),
+      ...(action.quick ? { researchDepth: "fast" as const } : {}),
       ...(retryModel ? { model: retryModel } : {}),
       batchModel,
       batchReasoning
@@ -590,6 +639,7 @@ export class ChatResearchRun {
         this.host.startMultiResearch(
           {
             ...request,
+            ...this.quickOptions(request),
             // The chat sets imageSearch only when the user asked for images: they are required.
             imagesRequired: request.imageSearch,
             ...(referenceGroups.length ? { referenceGroups } : {})
@@ -613,7 +663,10 @@ export class ChatResearchRun {
             : undefined,
           undefined,
           undefined,
-          { userWords: [...(continuation ? [] : [message]), ...this.chatUserWords()].filter(Boolean) }
+          {
+            userWords: [...(continuation ? [] : [message]), ...this.chatUserWords()].filter(Boolean),
+            ...this.quickPlan(request)
+          }
         )
       ).catch(error => {
         errorNotice(error);

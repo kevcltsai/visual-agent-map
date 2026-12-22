@@ -119,8 +119,14 @@ export class MapChatService {
     const grow = (json: string): void => {
       if (!onCards) return;
       const growing = reader.read(json);
-      const now = JSON.stringify([growing.cards.length, growing.cards.at(-1), growing.writing, growing.ended]);
-      if (now === grown || (!grown && !growing.cards.length && !growing.writing)) return;
+      const now = JSON.stringify([
+        growing.titles,
+        growing.cards.length,
+        growing.cards.at(-1),
+        growing.writing,
+        growing.ended
+      ]);
+      if (now === grown || (!grown && !growing.titles.length && !growing.cards.length && !growing.writing)) return;
       grown = now;
       onCards(growing);
     };

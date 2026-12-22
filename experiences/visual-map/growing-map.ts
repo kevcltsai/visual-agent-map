@@ -4,6 +4,7 @@ import { CARD_WIDTH } from "../../map-graph";
 import type { LayoutKind, MapLayout } from "../../map-layout";
 import {
   foldedGrowth,
+  foldedLayout,
   growthBranch,
   growthCards,
   growthLayout,
@@ -27,6 +28,8 @@ interface Drawing {
   /** Turns while no card does and the reply is not over. */
   ending: HTMLElement;
   cards: Map<string, HTMLElement>;
+  /** Where the middle of each card stood when the lines were last drawn. */
+  middles: Map<string, { x: number; y: number }>;
   /** The first-level card whose branch is being written, or was last. */
   branch: GrowthCard | null;
   /** The map grew too big to read whole: a branch closes when the next one starts. */
@@ -57,7 +60,7 @@ export class GrowingMap {
     if (!now.folding) now.folding = this.draw(now, all, new Map()) < READABLE_ZOOM;
     if (now.folding) {
       const { cards, under } = foldedGrowth(all, growing.ended ? null : (now.branch?.id ?? null));
-      this.draw(now, cards, under);
+      this.draw(now, cards, under, !growing.ended);
     }
     this.paintStatus(now, all, growing.ended);
     return true;
@@ -81,21 +84,25 @@ export class GrowingMap {
       statusText: status.createSpan("vam-growing-status-text"),
       ending: status.createSpan("vam-growing-spinner"),
       cards: new Map(),
+      middles: new Map(),
       branch: null,
       folding: false
     };
   }
-  /** Draws these cards and frames them; returns the zoom that shows them all. */
-  private draw(now: Drawing, cards: readonly GrowthCard[], under: ReadonlyMap<string, number>): number {
+  /** Draws these cards and frames them; returns the zoom that shows them all. `more`: another branch will open beside the first level. */
+  private draw(now: Drawing, cards: readonly GrowthCard[], under: ReadonlyMap<string, number>, more = false): number {
     this.paintCards(now, cards, under);
     const layout = this.host.layout();
-    const place = growthLayout(cards, layout, id => now.cards.get(id)?.offsetHeight || undefined, now.branch?.id);
+    const arrange = now.folding ? foldedLayout : growthLayout;
+    const place = arrange(cards, layout, id => now.cards.get(id)?.offsetHeight || undefined, now.branch?.id ?? null);
     let moved = false;
     for (const [id, box] of place) {
       const { style } = now.cards.get(id)!;
       const [left, top] = [`${box.x}px`, `${box.y}px`];
+      const [middle, before] = [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }, now.middles.get(id)];
       // A new card is just there; one that has to make room glides (styles.css), and the lines come back when it has.
-      if (id !== cards.at(-1)?.id && style.top && (style.left !== left || style.top !== top)) moved = true;
+      if (before && Math.hypot(middle.x - before.x, middle.y - before.y) > 1) moved = true;
+      now.middles.set(id, middle);
       Object.assign(style, { left, top });
     }
     if (moved) {
@@ -103,7 +110,15 @@ export class GrowingMap {
       now.lines = now.stage.createDiv("vam-growing-lines");
     }
     this.paintEdges(now.lines, cards, place, layout.direction);
-    return this.fit(now, [...place.values()]);
+    const boxes = [...place.values()];
+    // The column a branch opens in stays in the frame between two branches, so the map does not slide to and fro.
+    const [root, first] = [
+      place.get(cards[0].id),
+      place.get(cards.find(card => card.parentId === cards[0].id)?.id ?? "")
+    ];
+    if (more && root && first && (layout.direction === "right" || layout.direction === "left"))
+      boxes.push({ ...first, x: 2 * first.x - root.x });
+    return this.fit(now, boxes);
   }
   private paintCards(now: Drawing, cards: readonly GrowthCard[], under: ReadonlyMap<string, number>): void {
     const shown = new Set(cards.map(card => card.id));
@@ -111,6 +126,7 @@ export class GrowingMap {
       if (!shown.has(id)) {
         el.remove();
         now.cards.delete(id);
+        now.middles.delete(id);
       }
     for (const card of cards) {
       let el = now.cards.get(card.id);
@@ -120,10 +136,11 @@ export class GrowingMap {
         now.cards.set(card.id, el);
       }
       const below = under.get(card.id);
-      const text = JSON.stringify([card.title, card.summary, card.writing, below]);
+      const text = JSON.stringify([card.title, card.summary, card.writing, card.waiting, below]);
       if (el.dataset.text === text) continue;
       el.dataset.text = text;
       el.toggleClass("is-writing", card.writing);
+      el.toggleClass("is-waiting", card.waiting);
       el.empty();
       el.createDiv({ cls: "vam-growing-title", text: card.title });
       if (card.summary) el.createDiv({ cls: "vam-growing-summary", text: card.summary });
@@ -171,14 +188,17 @@ export class GrowingMap {
     return view.zoom;
   }
   private paintStatus(now: Drawing, cards: readonly GrowthCard[], ended: boolean): void {
-    const done = cards.filter(card => !card.writing).length;
+    const done = cards.filter(card => !card.writing && !card.waiting).length;
     const text = ended
       ? t("ui.map_growing_done_0", done)
       : now.branch
         ? t("ui.map_growing_0_1", done, now.branch.title)
-        : t("ui.map_growing_first");
+        : t(cards.some(card => card.waiting) ? "ui.map_growing_listed" : "ui.map_growing_first");
     if (now.statusText.textContent !== text) now.statusText.setText(text);
-    now.ending.toggleClass("is-off", !ended);
+    now.ending.toggleClass(
+      "is-off",
+      cards.some(card => card.writing)
+    );
   }
 }
 

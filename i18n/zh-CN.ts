@@ -3064,6 +3064,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_growing_done_0": "{0} 张都写好了，正在收尾…",
   "ui.map_growing_first": "正在写中心主题…",
   "ui.map_growing_under_0": "底下 {0} 张",
+  "ui.map_growing_listed": "正在列出第一层…",
   "ui.settings_preview_size_desc": "鼠标移到卡片时，预览卡的大小。",
   "ui.settings_map_folder_desc_0": "在 {0}/ 下面。改名会连同既有文件一起搬。",
   "ui.settings_advanced_name": "高级与疑难排解",

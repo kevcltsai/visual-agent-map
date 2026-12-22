@@ -4294,7 +4294,7 @@ integrationTest('first build: 30 cards on an empty map are made without a plan, 
 
 const grow = (cards, writing, extra = []) => {
   const actions = [...extra, ...cards.map(([ref, title, parentId = '']) => ({ kind: 'add_child', parentId, title, summary: '', ref }))];
-  return { cards: cards.map(([ref, title, parentId = '']) => ({ ref, title, parentId, summary: '' })), writing, actions, ended: false };
+  return { cards: cards.map(([ref, title, parentId = '']) => ({ ref, title, parentId, summary: '' })), writing, actions, ended: false, titles: [] };
 };
 const FIRST_CARDS = [['r', 'Coffee'], ['a', 'Beans', 'new:r'], ['b', 'Water', 'new:r'], ['a1', 'Roast', 'new:a']];
 /** An empty map with a viewport the growing cards are drawn on, and a turn whose reply waits for `gate`. */
@@ -4306,7 +4306,7 @@ async function growingMap() {
   h.control.reply = async (_request, _signal, _onReply, _onProgress, _onSteer, onCards) => { turn.show = onCards; return gate.promise; };
   h.type('Why is coffee sour?'); const sent = h.view.chatControl.sendMapChat(); await requestOut(h.view.chat);
   const cards = () => findAll(viewport, i => hasClass(i, 'vam-growing-card'));
-  return { h, gate, sent, viewport, box, cards, show: (...args) => turn.show(grow(...args)), end: cards => turn.show({ ...grow(cards, null), ended: true }), status: () => visibleText(findAll(viewport, i => hasClass(i, 'vam-growing-status'))[0]) };
+  return { h, gate, sent, viewport, box, cards, show: (...args) => turn.show(grow(...args)), showAll: growing => turn.show(growing), end: cards => turn.show({ ...grow(cards, null), ended: true }), status: () => visibleText(findAll(viewport, i => hasClass(i, 'vam-growing-status'))[0]) };
 }
 
 integrationTest('growing map: finished cards stand on the empty canvas while the AI writes, only the unfinished one turns, and nothing is on the map yet', async () => {
@@ -4343,6 +4343,9 @@ integrationTest('growing map: a map too big to read whole keeps only the branch 
   g.show([['r', 'Coffee'], ...branches], null);
   g.show([['r', 'Coffee'], ...branches], { parentId: 'new:d', title: 'Leaf d3' });
   assert.deepEqual(titles(), ['Coffee', 'Branch a', 'Branch b', 'Branch c', 'Branch d', 'Leaf d1', 'Leaf d2', 'Leaf d3']); assert.deepEqual(under(), ['2 cards below', '2 cards below', '2 cards below']);
+  const frame = () => findAll(g.viewport, i => hasClass(i, 'vam-growing-stage'))[0].style.transform;
+  const listed = (cards, writing) => { g.showAll({ ...grow([['r', 'Coffee'], ...cards], writing), titles: ['Coffee', ...['a', 'b', 'c', 'd', 'e'].map(b => `Branch ${b}`)] }); return frame(); };
+  const open = listed(branches, { parentId: 'new:d', title: 'Leaf d3' }); assert.equal(listed(branches, { parentId: 'new:r', title: 'Branch e' }), open, 'the map stands still while the next branch starts');
   g.end([['r', 'Coffee'], ...branches]);
   assert.deepEqual(titles(), ['Coffee', 'Branch a', 'Branch b', 'Branch c', 'Branch d']); assert.equal(under().length, 4); assert.match(g.status(), /^13 cards written\. Finishing/);
   g.gate.resolve({ reply: '', actions: [], rejected: [] }); await g.sent;
@@ -4362,6 +4365,18 @@ integrationTest('first build: a map too big to read whole closes every first-lev
   const big = await build(0.4); assert.deepEqual(closed(big), ['Branch a', 'Branch b'], 'a branch with nothing below stays as it is'); assert.equal((await big.saved()).filter(node => node.collapsed).length, 2);
   await big.view.historyTravel.travel(false); assert.equal(big.view.map.nodes.length, 0);
   assert.deepEqual(closed(await build(0.7)), []); assert.deepEqual(closed(await build(0.4, {})), []);
+});
+
+integrationTest('growing map: the listed first level stands there before any card is written, each title becomes its card, and Stop keeps no title that is only listed', async () => {
+  const g = await growingMap(); const { h } = g; const titles = ['Coffee', 'Beans', 'Water'];
+  const shown = () => g.cards().map(card => [visibleText(findAll(card, i => hasClass(i, 'vam-growing-title'))[0]), hasClass(card, 'is-waiting')]);
+  const show = (cards, writing) => g.showAll({ ...grow(cards, writing), titles });
+  show([], null); assert.deepEqual(shown(), [['Coffee', true], ['Beans', true], ['Water', true]]); assert.equal(g.status(), 'Listing the first level…');
+  const water = g.cards()[2];
+  show(FIRST_CARDS.slice(0, 2), { parentId: 'new:a', title: 'Roa' });
+  assert.deepEqual(shown(), [['Coffee', false], ['Beans', false], ['Water', true], ['Roa', false]]); assert.equal(g.cards()[2], water); assert.equal(g.status(), '2 cards so far. Writing the branch “Beans”');
+  h.view.mapChatConversation.stopMapChat();
+  await until(() => h.view.map.nodes.length === 2 && !h.view.mapChatConversation.applying); assert.equal(g.cards().length, 0);
 });
 
 integrationTest('growing map: Stop before a card is finished, or with text of other maps in the request and a rename, keeps nothing', async () => {
@@ -7765,7 +7780,7 @@ integrationTest('map chat records: A4 records failed, stopped, resent turns and 
   assert.equal(ends[1].error.text.length > 0, true); assert.match(ends[1].error.technical, /model exploded/);
   assert.equal(ends[0].raw, JSON.stringify({ reply: 'Renamed.', actions: [{ kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }], rejected: [] }));
   assert.equal(ends[4].reply, 'second try'); assert.equal(ends[4].raw, JSON.stringify({ reply: 'second try', actions: [], rejected: [] }));
-  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 51 }); assert.equal(start.request.model, 'claude:sonnet');
+  const start = lines.find(l => l.type === 'turn_start'); eq(start.request.step, { id: 'map-chat', version: 52 }); assert.equal(start.request.model, 'claude:sonnet');
   assert.equal(JSON.stringify(lines).includes('Sleep needs'), false, 'no note text outside the context');
   assert.equal(lines.every(l => l.v === 1), true);
   assert.equal(allRecordFiles(h).every(p => p.startsWith(`${ROOT_A}/Chats/records/`)), true, 'only under the map\'s Chats/records');

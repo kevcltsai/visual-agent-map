@@ -3271,6 +3271,7 @@ export const en = {
   "ui.map_growing_done_0": "{0} cards written. Finishing…",
   "ui.map_growing_first": "Writing the central card…",
   "ui.map_growing_under_0": "{0} cards below",
+  "ui.map_growing_listed": "Listing the first level…",
   "ui.settings_preview_size_desc": "Size of the preview card when you hover a card.",
   "ui.settings_map_folder_desc_0": "Inside {0}/. Renaming moves existing files too.",
   "ui.settings_advanced_name": "Advanced and troubleshooting",

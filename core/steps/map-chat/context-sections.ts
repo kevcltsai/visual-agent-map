@@ -10,6 +10,8 @@ import noSelectedImageEn from "./no-selected-image.en.md";
 import noSelectedImageZh from "./no-selected-image.zh.md";
 import bookPlanEn from "./book-plan.en.md";
 import bookPlanZh from "./book-plan.zh.md";
+import firstLevelEn from "./first-level.en.md";
+import firstLevelZh from "./first-level.zh.md";
 import anchorActionsEn from "./anchor-actions.en.md";
 import anchorActionsZh from "./anchor-actions.zh.md";
 import aimRuleEn from "./aim-rule.en.md";
@@ -35,8 +37,13 @@ function bookLengthRule(length: MapChatBookLength | undefined, zh: boolean): str
 export function contextSections(
   context: MapChatContext,
   zh: boolean
-): Record<"bookOutlineRule" | "selectedImageRule" | "bookPlanRule" | "anchorActions" | "aimRule", string> {
+): Record<
+  "bookOutlineRule" | "selectedImageRule" | "bookPlanRule" | "anchorActions" | "aimRule" | "firstLevelRule",
+  string
+> {
   return {
+    // Only a map that is still empty is drawn while it is written (growing-map.ts), so only then are the titles listed first.
+    firstLevelRule: context.emptyMap ? (zh ? firstLevelZh : firstLevelEn).trim() : "",
     // The anchor actions only work on the selected annotated image; the rest of the turns never need them.
     anchorActions: context.selectedImage ? `\n${(zh ? anchorActionsZh : anchorActionsEn).trim()}` : "",
     // An AIM map has no appearance, types or relations; every other map never reads the sentences.

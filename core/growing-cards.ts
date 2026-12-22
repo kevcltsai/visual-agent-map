@@ -10,6 +10,8 @@ export interface GrowingCard {
   summary: string;
 }
 export interface GrowingCards {
+  /** The titles the AI listed before it wrote any card: the first card, then its first level. Shown only; no card is made from them. */
+  titles: readonly string[];
   cards: readonly GrowingCard[];
   /** The card being written now, once its parent is known; the title may be cut. Null between two cards. */
   writing: { parentId: string; title: string } | null;
@@ -25,6 +27,7 @@ const text = (value: unknown): string => (typeof value === "string" ? value.trim
 
 /** Follows the `actions` of a chat reply while it is written, and gives the new cards in the order the AI writes them. */
 export class GrowingCardReader {
+  private readonly titles = new PartialItems("firstLevel");
   private readonly actions = new PartialItems("actions");
 
   read(json: string): GrowingCards {
@@ -39,6 +42,7 @@ export class GrowingCardReader {
     const known = kind?.complete && kind.value === ADD_CHILD && parentId?.complete;
     const actions = items.filter(item => MAKES_MAP.includes((item as { kind?: unknown } | null)?.kind));
     return {
+      titles: this.titles.read(json).items.map(text).filter(Boolean),
       cards,
       actions,
       ended,

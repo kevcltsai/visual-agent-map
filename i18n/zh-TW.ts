@@ -3064,6 +3064,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_growing_done_0": "{0} 張都寫好了，正在收尾…",
   "ui.map_growing_first": "正在寫中心主題…",
   "ui.map_growing_under_0": "底下 {0} 張",
+  "ui.map_growing_listed": "正在列出第一層…",
   "ui.settings_preview_size_desc": "滑鼠移到卡片時，預覽卡的大小。",
   "ui.settings_map_folder_desc_0": "在 {0}/ 底下。改名會連同既有檔案一起搬。",
   "ui.settings_advanced_name": "進階與疑難排解",

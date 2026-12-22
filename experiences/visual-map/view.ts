@@ -4335,7 +4335,7 @@ export class VisualAgentMapView extends ItemView {
         callsSoFar: run.state.calls,
         chatStartedResearch: this.chatTurn.chatStartedResearch,
         chatReadSources: this.chatTurn.chatReadsSources || request.context.mapSourcesSent === true,
-        briefMayApply: this.chatTurn.chatBriefMayApply.has(request.context),
+        ...this.chatTurn.firstTurn(request.context),
         trusted: {
           createdIds: run.createdIds,
           researchedIds: new Set(

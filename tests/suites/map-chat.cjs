@@ -3722,14 +3722,15 @@ const exampleLine = h => findAll(h.rootEl, i => hasClass(i, 'vam-map-chat-exampl
 // The real check (main.ts) with a window that is only counted; a test takes the cards opened during it.
 let setupCards = [], gatePlugin = null;
 const gateNotices = [];
-const realGate = () => (gatePlugin ??= load('main.ts', { obsidian: { ...obsidian, MarkdownView: class MarkdownView {}, Notice: class { constructor(text) { gateNotices.push(text); } }, Modal: class { open() { setupCards.push(this); } close() { this.onClose?.(); } } } }).default);
+const realGate = () => (gatePlugin ??= load('main.ts', { obsidian: { ...obsidian, MarkdownView: class MarkdownView {}, Notice: class { constructor(text) { gateNotices.push(text); } }, Modal: class { constructor() { this.contentEl = { empty() {} }; } open() { setupCards.push(this); } close() { this.onClose?.(); } } } }).default);
 async function openingView({ saved, installed = false, language = 'en', empty = true, agreed = false } = {}) {
   const h = await harness({ empty }); h.installed = installed; const { plugin } = h;
   const { settingsFromSaved } = load('settings-from-saved.ts', { obsidian });
   Object.assign(plugin.settings, { beginnerGuide: settingsFromSaved({ beginnerGuide: saved }).beginnerGuide, language, claudeUsageNoticeSeen: agreed });
   // Like the real discovery: a look is remembered and told to the listeners; asking for the state looks for nothing.
   const states = { codex: 'idle', claude: 'idle' }; h.looks = 0;
-  Object.assign(plugin, { app: h.app, codexDiagnostic: () => ({ executable: 'codex', installed: h.installed }), claudeDiagnostic: () => ({ executable: 'claude', installed: false }), bookAiBlocked: closed => realGate().prototype.bookAiBlocked.call(plugin, closed),
+  h.signIn = 'in';
+  Object.assign(plugin, { app: h.app, aiCalls: { idle: true }, aiRuntime: { runtimeFor: () => ({ capabilities: { id: 'codex' } }), signIn: async () => h.signIn, reset() {} }, codexDiagnostic: () => ({ executable: 'codex', installed: h.installed }), claudeDiagnostic: () => ({ executable: 'claude', installed: false }), bookAiBlocked: closed => realGate().prototype.bookAiBlocked.call(plugin, closed),
     modelDiscoveryState: provider => ({ provider, status: states[provider], models: [], reasoningEfforts: {} }),
     refreshModelDiscovery: async provider => { h.looks++; states[provider] = provider === 'codex' && h.installed ? 'ready' : 'missing'; for (const told of [...h.control.listeners]) told(); return plugin.modelDiscoveryState(provider); } }); setupCards = []; h.cards = setupCards;
   await h.view.mapWrite.hydrate(); h.repaint(); h.chat = h.view.chat;
@@ -3742,10 +3743,9 @@ async function openingView({ saved, installed = false, language = 'en', empty = 
   h.aiWork = () => h.control.calls.length + h.control.requests.length + h.control.usageAsks;
   return h;
 }
-const NOT_SENT = 'Not sent. Your message is back in the box.';
-integrationTest('held question: a send with no AI keeps it and says so, it comes back after a restart, and only the user\'s own press sends it', async () => {
+integrationTest('held question: a send with no AI keeps it, it comes back after a restart, and only the user\'s own press sends it', async () => {
   const h = await openingView(); h.enter('  why is coffee sour  '); await h.press();
-  assert.equal(h.cards.length, 1, 'the setup card opened'); assert.equal(h.chat.isHero, true); assert.equal(h.chat.draft.trim(), 'why is coffee sour'); assert.deepEqual([...h.notices], [NOT_SENT], 'the user is told once where the words are');
+  assert.equal(h.cards.length, 1, 'the setup card opened'); assert.equal(h.chat.isHero, true); assert.equal(h.chat.draft.trim(), 'why is coffee sour'); assert.deepEqual([...h.notices], [], 'the card says it; no notice on top');
   assert.equal(h.guide().pendingQuestion, 'why is coffee sour'); assert.equal(h.aiWork(), 0); assert.ok(h.control.saves >= 1, 'saved to disk');
   // Obsidian closed and opened again, still no AI; then once more with a tool there.
   const still = await openingView({ saved: h.onDisk() }); assert.equal(still.chat.draft, 'why is coffee sour'); still.repaint(); still.repaint(); assert.equal(still.aiWork(), 0);
@@ -3756,12 +3756,12 @@ integrationTest('held question: a send with no AI keeps it and says so, it comes
   const later = await openingView({ saved: back.onDisk() }); assert.equal(later.chat.draft, '');
 });
 integrationTest('held question: "check again" finds a tool: the words stay, nothing is sent', async () => {
-  const h = await openingView(); h.enter('q'); await h.press(); const card = h.cards[0]; assert.equal(await card.recheck(), false);
-  h.installed = true; assert.equal(await card.recheck(), true); await new Promise(resolve => setTimeout(resolve, 30)); assert.equal(h.chat.draft, 'q'); assert.equal(h.aiWork(), 0);
+  const h = await openingView(); h.enter('q'); await h.press(); const look = () => h.cards[0].host.look(); assert.equal((await look()).state, 'missing');
+  h.installed = true; assert.equal((await look()).state, 'ready'); await new Promise(resolve => setTimeout(resolve, 30)); assert.equal(h.chat.draft, 'q'); assert.equal(h.aiWork(), 0);
 });
-integrationTest('held question: a picture book held back by the same check is kept and says so too', async () => {
+integrationTest('held question: a picture book held back by the same check is kept too', async () => {
   const h = await openingView(); h.enter('Make a picture book about sleep'); await h.press();
-  assert.equal(h.cards.length, 1); assert.equal(h.guide().pendingQuestion, 'Make a picture book about sleep'); assert.equal(h.chat.draft, 'Make a picture book about sleep'); assert.deepEqual([...h.notices], [NOT_SENT]); assert.equal(h.aiWork(), 0);
+  assert.equal(h.cards.length, 1); assert.equal(h.guide().pendingQuestion, 'Make a picture book about sleep'); assert.equal(h.chat.draft, 'Make a picture book about sleep'); assert.deepEqual([...h.notices], []); assert.equal(h.aiWork(), 0);
 });
 integrationTest('held question: typed words are never written over; an emptied field forgets it', async () => {
   const saved = { pendingQuestion: 'old question' };
@@ -3781,6 +3781,12 @@ integrationTest('held question: a question changed after it was held back is the
   const ime = await held(); ime.chat.inputEl.fire('compositionstart'); ime.enter(''); ime.enter('手沖'); ime.chat.inputEl.fire('compositionend'); await ime.quit(); await comesBack(ime, '手沖');
   const sent = await held(); sent.installed = true; sent.enter('question B'); await sent.press(); assert.equal(sent.control.requests[0].message, 'question B'); sent.clock.advance(5000); assert.equal(await sent.quit(), 0); await comesBack(sent, '');
   for (const h of [waited, quit, closed, tile, emptied]) assert.equal(h.aiWork(), 0);
+});
+integrationTest('held question: a tool that is installed but not signed in holds the question back too, and closing its card puts the cursor back', async () => {
+  const h = await openingView({ installed: true }); h.signIn = 'out';
+  h.plugin.usageNoticePending = () => true; h.plugin.confirmAiUsage = (...args) => realGate().prototype.confirmAiUsage.apply(h.plugin, args);
+  h.enter('why is coffee sour'); await h.press(); assert.equal(h.cards.length, 1); assert.equal(h.disk.pendingQuestion, 'why is coffee sour'); assert.equal(h.chat.draft.trim(), 'why is coffee sour'); assert.deepEqual([...h.notices], []);
+  h.page.doc.activeElement = null; h.cards[0].close(); await new Promise(resolve => setTimeout(resolve, 20)); assert.equal(h.page.doc.activeElement, h.chat.inputEl); assert.equal(h.aiWork(), 0);
 });
 integrationTest('held question: a draft that was never held back is not written, and neither is one about a map', async () => {
   const h = await openingView(); h.enter('only a draft'); h.clock.advance(5000); assert.equal(await h.quit(), 0); await h.view.onClose(); assert.equal(h.disk.pendingQuestion, ''); assert.equal(h.control.saves ?? 0, 0);
@@ -4379,7 +4385,7 @@ integrationTest('B1 fix 12: a blank map outside the managed folders, from the op
 integrationTest('B1 fix 15: the empty canvas follows the chat: building while it works, a line while a plan waits, the usual hint again when it ends or is cancelled', async () => {
   const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; const box = element('div'); h.view.emptyMap.emptyMapEl = box; h.view.emptyMap.fillEmptyMap(box);
   const shown = () => visibleText(box); assert.match(shown(), /no cards/); assert.deepEqual(findAll(box, i => i.tag === 'button').map(b => b.text), ['+ Add first card'], 'the idle empty canvas has "Add first topic"');
-  const gate = deferred(); h.control.reply = async () => { await gate.promise; return { reply: 'plan', actions: planActions(h, 16).map(a => ({ ...a, parentId: '' })), rejected: [] }; };
+  const gate = deferred(); h.control.reply = async () => { await gate.promise; return { reply: 'plan', actions: [...planActions(h, 16).map(a => ({ ...a, parentId: '' })), { kind: 'create_map', title: 'Another map' }], rejected: [] }; };
   h.type('Coffee'); const sent = h.view.chatControl.sendMapChat(); await requestOut(chat);
   assert.match(shown(), /Building the map…/); assert.equal(findAll(box, i => hasClass(i, 'vam-chat-skeleton-card')).length, 3); assert.equal(findAll(box, i => i.tag === 'button').length, 0, 'no manual-create button meanwhile');
   assert.equal(findAll(box, i => hasClass(i, 'vam-chat-skeleton'))[0].attrs['aria-hidden'], 'true');
@@ -4387,6 +4393,37 @@ integrationTest('B1 fix 15: the empty canvas follows the chat: building while it
   planButton(h, 'cancel').click(); await tick(); assert.match(shown(), /no cards/, 'cancelled: the usual hint is back');
   h.control.reply = async () => ({ reply: 'just text', actions: [], rejected: [] }); h.type('hello'); await h.view.chatControl.sendMapChat(); assert.match(shown(), /no cards/, 'a reply that builds nothing leaves the usual hint');
   h.control.reply = async () => { throw new Error('boom'); }; h.type('again'); await h.view.chatControl.sendMapChat(); assert.match(shown(), /no cards/, 'failed: the usual hint');
+});
+
+integrationTest('first build: 30 cards on an empty map are made without a plan, and one undo empties the map again (the notes are parked, as for any reply); redo brings them again', async () => {
+  const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat;
+  const title = h.view.map.title; const notes = () => [...h.contents.keys()].filter(path => /\.md$/.test(path) && /(Coffee|Branch|Leaf)/.test(path) && !/trash/i.test(path)); assert.equal(notes().length, 0); const stepsBefore = h.view.history.past.length;
+  const actions = [{ kind: 'rename_map', title: 'Sour coffee' }, addRoot('r', 'Coffee'), ...Array.from({ length: 5 }, (_, i) => addRoot(`b${i}`, `Branch ${i}`, 'new:r')),
+    ...Array.from({ length: 24 }, (_, i) => addRoot(`l${i}`, `Leaf ${i}`, `new:b${i % 5}`)), { kind: 'add_relation', fromId: 'new:l0', toId: 'new:l1', relationKind: 'supports' }];
+  h.control.reply = async () => ({ reply: 'Here is the map.', actions, rejected: [], changeRequested: true });
+  h.type('Why is pour-over coffee sour? Make a knowledge tree'); await h.view.chatControl.sendMapChat();
+  await until(() => !chat.isBusy && h.view.map.nodes.length === 30);
+  assert.equal(planCard(h).length, 0, 'no plan to apply'); assert.equal(chat.pendingPlan(), null);
+  assert.equal(notes().filter(path => !path.includes('/Unassigned/')).length, 30); assert.equal((await h.saved()).length, 30);
+  assert.equal(h.view.history.past.length, stepsBefore + 1, 'one undo step for the whole reply');
+  await h.view.historyTravel.travel(false);
+  assert.equal(h.view.map.nodes.length, 0); assert.equal((await h.saved()).length, 0, 'the saved map is empty again');
+  assert.equal(notes().filter(path => !path.includes('/Unassigned/')).length, 0, 'no note is left among the topics'); assert.equal(notes().length, 30, 'undo never deletes: the notes wait in Unassigned'); assert.equal((h.view.map.topicRelations ?? []).length, 0); assert.equal(h.view.map.title, title);
+  await h.view.historyTravel.travel(true);
+  assert.equal(h.view.map.nodes.length, 30); assert.equal(notes().filter(path => !path.includes('/Unassigned/')).length, 30);
+});
+
+integrationTest('first build with cards found in other maps: only added cards go on at once; anything their text could have asked for (a rename) waits, and so does the next message', async () => {
+  const build = async extra => {
+    const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint();
+    h.view.chatRequest.takeOtherMapCards = async () => [{ mapTitle: 'Tea', title: 'Bitter', notePath: 'Tea/Bitter.md', detail: 'Tannins.' }];
+    h.control.reply = async () => ({ reply: 'Here is the map.', actions: [...extra, addRoot('r', 'Coffee'), ...Array.from({ length: 29 }, (_, i) => addRoot(`l${i}`, `Leaf ${i}`, 'new:r'))], rejected: [], changeRequested: true });
+    h.type('Why is coffee sour?'); await h.view.chatControl.sendMapChat(); return h;
+  };
+  const h = await build([]); await until(() => !h.view.chat.isBusy && h.view.map.nodes.length === 30);
+  assert.equal(h.control.requests[0].context.mapSourcesSent, true); assert.equal(h.view.chat.pendingPlan(), null); assert.equal(h.view.chatTurn.chatReadsSources, true, 'later messages stay behind the rule');
+  const renamed = await build([{ kind: 'rename_map', title: 'Sour coffee' }]);
+  assert.ok(renamed.view.chat.pendingPlan()); assert.equal(renamed.view.map.nodes.length, 0);
 });
 
 test('UX B1: the "consent" stage names no model, offers no Stop, and the model\'s seconds start when the user agrees', () => {

@@ -146,7 +146,7 @@ import {
   recheckClaude,
   recheckCodex
 } from "./experiences/visual-map/ai-setup-guides";
-import { bookAiBlocked } from "./experiences/visual-map/book-ai-gate";
+import { aiSignedOut, bookAiBlocked } from "./experiences/visual-map/book-ai-gate";
 import { type MapDocument } from "./map-model";
 import { rebaseMaps } from "./experiences/visual-map/rebase-maps";
 import { watchLinkIndex } from "./core/link-index";
@@ -2316,9 +2316,9 @@ export default class VisualAgentMapPlugin extends Plugin {
   async confirmAiUsage(
     model: string,
     run: () => Promise<void>,
-    hooks?: { noticeOpening?: () => void }
+    hooks?: { noticeOpening?: () => void; explained?: () => void; cardClosed?: () => void }
   ): Promise<boolean> {
-    if (!(await this.aiReadyForModel(model))) return false;
+    if ((await aiSignedOut(this, model, hooks)) || !(await this.aiReadyForModel(model))) return false;
     if (this.usageNoticePending(model)) {
       const provider = this.runtimeIdFor(model);
       hooks?.noticeOpening?.();

@@ -1,4 +1,4 @@
-import { Notice, type EventRef } from "obsidian";
+import type { EventRef } from "obsidian";
 import {
   dropQuestion,
   holdQuestion,
@@ -6,7 +6,6 @@ import {
   showExampleEntry,
   type BeginnerGuideState
 } from "../../core/beginner-guide";
-import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
 import { ExampleReaderModal } from "./example-reader";
 import type { MapChatHost } from "./map-chat-types";
@@ -93,11 +92,6 @@ export function openingScreenHost(
       settle,
       drop: () => update(dropQuestion)
     },
-    // The setup card alone does not say that the typed words are still there. (An ordinary message has this notice already.)
-    bookAiBlocked: () => {
-      const blocked = plugin.bookAiBlocked(() => chat()?.focusInput());
-      if (blocked) new Notice(t("ui.map_chat_not_sent_draft"));
-      return blocked;
-    }
+    bookAiBlocked: () => plugin.bookAiBlocked(() => chat()?.focusInput())
   };
 }

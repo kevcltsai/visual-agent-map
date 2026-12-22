@@ -1,0 +1,299 @@
+{
+ "name": "first map: 30 cards on an empty map appear without Apply; one undo empties it",
+ "stepTimeoutMs": 120000,
+ "steps": [
+  {
+   "wait": true
+  },
+  {
+   "trust": true
+  },
+  {
+   "window": "wide"
+  },
+  {
+   "theme": "light"
+  },
+  {
+   "providerScript": {
+    "claude": [
+     {
+      "structured": {
+       "reply": "我把「手沖咖啡為什麼會酸」拆成六個方向：產地與品種、烘焙深淺、萃取不足、沖煮變因、酸的種類、怎麼調整。這些是憑知識寫的，最沒把握的是「水質硬度」。建議先做「補上例子與常見誤解」。",
+       "actions": [
+        {
+         "kind": "add_child",
+         "parentId": "",
+         "ref": "r",
+         "title": "手沖咖啡為什麼會酸",
+         "summary": "酸來自豆子本身，也來自沒萃取完全，兩種要分開看。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:r",
+         "ref": "b0",
+         "title": "產地與品種",
+         "summary": "產地與品種怎樣影響一杯咖啡的酸味。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:r",
+         "ref": "b1",
+         "title": "烘焙深淺",
+         "summary": "烘焙深淺怎樣影響一杯咖啡的酸味。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:r",
+         "ref": "b2",
+         "title": "萃取不足",
+         "summary": "萃取不足怎樣影響一杯咖啡的酸味。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:r",
+         "ref": "b3",
+         "title": "沖煮變因",
+         "summary": "沖煮變因怎樣影響一杯咖啡的酸味。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:r",
+         "ref": "b4",
+         "title": "酸的種類",
+         "summary": "酸的種類怎樣影響一杯咖啡的酸味。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:r",
+         "ref": "b5",
+         "title": "怎麼調整",
+         "summary": "怎麼調整怎樣影響一杯咖啡的酸味。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:b0",
+         "ref": "l0",
+         "title": "海拔與日夜溫差",
+         "summary": "說明「海拔與日夜溫差」和酸味的關係。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:b0",
+         "ref": "l1",
+         "title": "水洗與日曬",
+         "summary": "說明「水洗與日曬」和酸味的關係。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:b0",
+         "ref": "l2",
+         "title": "阿拉比卡的酸",
+         "summary": "說明「阿拉比卡的酸」和酸味的關係。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:b0",
+         "ref": "l3",
+         "title": "新鮮度",
+         "summary": "說明「新鮮度」和酸味的關係。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:b1",
+         "ref": "l4",
+         "title": "淺烘保留果酸",
+         "summary": "說明「淺烘保留果酸」和酸味的關係。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:b1",
+         "ref": "l5",
+         "title": "深烘轉為苦味",
+         "summary": "說明「深烘轉為苦味」和酸味的關係。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:b1",
+         "ref": "l6",
+         "title": "一爆與二爆",
+         "summary": "說明「一爆與二爆」和酸味的關係。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:b1",
+         "ref": "l7",
+         "title": "養豆幾天",
+         "summary": "說明「養豆幾天」和酸味的關係。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:b2",
+         "ref": "l8",
+         "title": "先溶出的是酸",
+         "summary": "說明「先溶出的是酸」和酸味的關係。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:b2",
+         "ref": "l9",
+         "title": "磨太粗",
+         "summary": "說明「磨太粗」和酸味的關係。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:b2",
+         "ref": "l10",
+         "title": "水溫太低",
+         "summary": "說明「水溫太低」和酸味的關係。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:b2",
+         "ref": "l11",
+         "title": "時間太短",
+         "summary": "說明「時間太短」和酸味的關係。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:b3",
+         "ref": "l12",
+         "title": "粉水比",
+         "summary": "說明「粉水比」和酸味的關係。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:b3",
+         "ref": "l13",
+         "title": "水質硬度",
+         "summary": "說明「水質硬度」和酸味的關係。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:b3",
+         "ref": "l14",
+         "title": "注水手法",
+         "summary": "說明「注水手法」和酸味的關係。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:b4",
+         "ref": "l15",
+         "title": "檸檬酸與蘋果酸",
+         "summary": "說明「檸檬酸與蘋果酸」和酸味的關係。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:b4",
+         "ref": "l16",
+         "title": "醋酸的刺激感",
+         "summary": "說明「醋酸的刺激感」和酸味的關係。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:b4",
+         "ref": "l17",
+         "title": "酸與甜的平衡",
+         "summary": "說明「酸與甜的平衡」和酸味的關係。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:b4",
+         "ref": "l18",
+         "title": "冷掉變更酸",
+         "summary": "說明「冷掉變更酸」和酸味的關係。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:b5",
+         "ref": "l19",
+         "title": "先磨細一格",
+         "summary": "說明「先磨細一格」和酸味的關係。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:b5",
+         "ref": "l20",
+         "title": "再提高水溫",
+         "summary": "說明「再提高水溫」和酸味的關係。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:b5",
+         "ref": "l21",
+         "title": "拉長時間",
+         "summary": "說明「拉長時間」和酸味的關係。"
+        },
+        {
+         "kind": "add_child",
+         "parentId": "new:b5",
+         "ref": "l22",
+         "title": "一次只改一項",
+         "summary": "說明「一次只改一項」和酸味的關係。"
+        }
+       ],
+       "remaining": "",
+       "changeRequested": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "eval": "(async()=>{const p=app.plugins.plugins['visual-agent-map'];await p.changeLanguage('zh-TW');p.settings.cliModel='claude:sonnet';p.settings.claudeUsageNoticeSeen=true;await p.saveSettings();return p.settings.language})()"
+  },
+  {
+   "eval": "(async()=>{const p=app.plugins.plugins['visual-agent-map'];let path;await p.mutate(async()=>{path=await p.repo.createMap('未命名心智圖')});const view=await p.openMapInNewTab(path);if(!document.querySelector('textarea.vam-map-chat-input'))view.toggleMapChat();return path})()"
+  },
+  {
+   "waitFor": "textarea.vam-map-chat-input"
+  },
+  {
+   "assert": "an empty map with the chat is open",
+   "eval": "!!document.querySelector('textarea.vam-map-chat-input')&&document.querySelectorAll('.vam-node').length===0"
+  },
+  {
+   "screenshot": "1-empty-map"
+  },
+  {
+   "eval": "(()=>{const i=document.querySelector('textarea.vam-map-chat-input');i.focus();i.value='我想搞懂手沖咖啡為什麼會酸，幫我把這個題目拆成一棵知識樹';i.dispatchEvent(new Event('input',{bubbles:true}));return i.value.length})()"
+  },
+  {
+   "click": ".vam-map-chat-send"
+  },
+  {
+   "waitUntil": "document.querySelectorAll('.vam-node').length===30",
+   "timeoutMs": 60000
+  },
+  {
+   "sleep": 2500
+  },
+  {
+   "assert": "no plan waits for Apply",
+   "eval": "!document.querySelector('.vam-map-chat-plan-apply')"
+  },
+  {
+   "assert": "the top card is selected",
+   "eval": "!!document.querySelector('.vam-node.is-selected')&&document.querySelector('.vam-node.is-selected').textContent.includes('手沖咖啡為什麼會酸')"
+  },
+  {
+   "screenshot": "2-map-built"
+  },
+  {
+   "click": "[data-history=undo]"
+  },
+  {
+   "waitUntil": "document.querySelectorAll('.vam-node').length===0"
+  },
+  {
+   "sleep": 800
+  },
+  {
+   "assert": "one undo empties the map",
+   "eval": "document.querySelectorAll('.vam-node').length===0"
+  },
+  {
+   "screenshot": "3-after-one-undo"
+  }
+ ]
+}

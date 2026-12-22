@@ -557,7 +557,7 @@ export interface MapChatHost {
   };
   /** The book start card (the toolbar's "Picture book"), opened from the button under a reply that built a book outline. */
   startBook?(prefill?: { reader?: string; minutes: number }): void;
-  /** True when no AI tool is usable: the setup card has opened, a notice says the message was not sent, and the book question must wait. Closing the card puts the cursor back in the message field. Absent: never blocked. */
+  /** True when no AI tool is usable: the setup card has opened and the book question must wait. Closing the card puts the cursor back in the message field. Absent: never blocked. */
   bookAiBlocked?(): boolean;
   /** The map already has chapter cards (a card with a parent): a book request then goes to the start card, with no question. Absent: no question. */
   hasChapters?(): boolean;

@@ -46,11 +46,21 @@ test('the notice names the language and the topics; a second topic joins the ope
   const made = [];
   const body = { querySelector: () => null, createDiv: () => ({ appendChild() {} }) };
   class Notice { constructor(text, ms) { this.text = text; this.ms = ms; this.containerEl = { isConnected: true, ownerDocument: { body } }; made.push(this); } setMessage(text) { this.text = text; } }
-  const { otherLanguageNotice } = S.load('ui/other-language-notice.ts', { obsidian: { ...obsidian, Notice } });
+  const { otherLanguageNotice, setUiLanguage } = require('./support-replay.cjs').loadSource(`export { otherLanguageNotice } from './ui/other-language-notice'; export { setUiLanguage } from './i18n';`, { obsidian: { ...obsidian, Notice } });
   otherLanguageNotice('Basil', 'ja'); otherLanguageNotice('Rosemary', 'ja');
   assert.equal(made.length, 1); assert.equal(made[0].ms, 0, 'it stays until it is clicked away');
-  assert.match(made[0].text, /did not write “Basil”, “Rosemary” in 日本語\./);
+  assert.match(made[0].text, /did not write “Basil”, “Rosemary” in Japanese\./);
   made[0].containerEl.isConnected = false;
   otherLanguageNotice('Mint', 'ja');
-  assert.equal(made.length, 2); assert.match(made[1].text, /write “Mint” in 日本語\./);
+  assert.equal(made.length, 2); assert.match(made[1].text, /write “Mint” in Japanese\./);
+  try {
+    for (const [ui, id, words] of [['zh-TW', 'en', 'AI 沒有用英文寫「Basil」'], ['zh-CN', 'en', 'AI 没有用英语写'], ['zh-TW', 'zh-CN', 'AI 沒有用簡體中文寫'], ['en', 'zh-TW', 'in Traditional Chinese.']]) {
+      setUiLanguage(ui);
+      for (const old of made) old.containerEl.isConnected = false;
+      otherLanguageNotice('Basil', id);
+      assert.ok(made.at(-1).text.includes(words), `${ui} ${id}: ${made.at(-1).text}`);
+    }
+  } finally {
+    setUiLanguage('en');
+  }
 });

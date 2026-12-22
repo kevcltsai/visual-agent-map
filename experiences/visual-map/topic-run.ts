@@ -100,6 +100,8 @@ export function stopLabelKey(
 
 /** What a research run needs from the entry that starts it (the view); every function is optional where a run can go on without it. */
 export interface ResearchStart extends WritebackHooks {
+  /** Sentences of the old note the user had looked up again: a rewrite that drops them does not put them back. */
+  superseded?: readonly string[];
   /** The caller's identity: the view that started the run keeps its undo, every other view clears its history. */
   origin?: unknown;
   map?: MapDocument;
@@ -1062,7 +1064,7 @@ export class TopicRuns {
           latest.detail.trim()
         ) {
           const kept = keepDroppedContent({
-            oldDetail: latest.detail,
+            oldDetail: (options.superseded ?? []).reduce((text, gone) => text.replaceAll(gone, ""), latest.detail),
             newDetail: composed,
             summary: result.summary,
             references: visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language)),

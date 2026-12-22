@@ -461,6 +461,8 @@ test('answer: the sentences without a source stand under their finding; the user
   assert.equal(starts.length, 2);
   for (const part of ['Topic 2', 'A taxi costs 700.']) assert.ok(starts[1].request.requirements.includes(part), part);
   assert.equal(message.batch.answers[1].looking, true);
+  assert.deepEqual(plain(starts[1].request.superseded), ['A taxi costs 700.'], 'a rewrite may drop just these sentences');
+  assert.equal('superseded' in message.batch.request, false, 'only for this one run');
   await instance.chatResearch.lookUpAgain(message, 'n2');
   assert.equal(starts.length, 2, 'a second press does nothing');
   // A run that fails gives the choice back.
@@ -468,6 +470,7 @@ test('answer: the sentences without a source stand under their finding; the user
   assert.deepEqual(plain(message.batch.answers[1].open), ['A taxi costs 700.']);
   assert.equal('looking' in message.batch.answers[1], false);
   assert.ok(message.batch.succeeded.includes('n2'), 'the first finding still stands');
+  assert.deepEqual(plain(message.batch.answers[1].outcome), { kind: 'failed' }, 'and the chat says so');
   // The next look-up still finds no source: it says so and does not send the user round again.
   await instance.chatResearch.lookUpAgain(message, 'n2');
   await settle(starts[2], [done(2, { proof: { ...clean, unverified: 1, open: ['A taxi costs 700.'] } })]);
@@ -476,6 +479,23 @@ test('answer: the sentences without a source stand under their finding; the user
   instance.chatResearch.skipOpen(message, 'n2');
   assert.equal(message.batch.answers[1].open, undefined);
   assert.equal(starts.length, 3, 'skip starts nothing');
+});
+test('answer: a look-up again that leaves nothing open says in one line what came of it', async () => {
+  const { lookOutcome } = batchCore;
+  assert.deepEqual(plain(lookOutcome('1.2 (taxi 1.5)', '1.2 (taxi 1.6)')), { kind: 'changed', was: '1.5', now: '1.6' });
+  assert.deepEqual(plain(lookOutcome('From 3 to 5', 'From 4 to 6')), { kind: 'changed' });
+  assert.deepEqual(plain(lookOutcome('Same 1. ', 'Same 1.')), { kind: 'same' });
+  const notes = { n1: { summary: 'About 1.5 by taxi.' } };
+  const { instance, message, start, starts } = await answered({ notes });
+  await settle(start, [done(1, { proof: { fixed: 0, unverified: 1, unreadable: 0, unchanged: 0, noSources: false, open: ['A taxi costs 1.5.'] } })]);
+  instance.chat.refreshBatch = () => {};
+  await instance.chatResearch.lookUpAgain(message, 'n1');
+  notes.n1.summary = 'About 1.6 by taxi.';
+  await settle(starts[1], [done(1)]);
+  assert.deepEqual(plain(message.batch.answers), [{ id: 'n1', title: 'Topic 1', text: 'About 1.6 by taxi.', outcome: { kind: 'changed', was: '1.5', now: '1.6' } }]);
+  const shown = makePanel();
+  shown.panel.refreshBatch(shown.panel.attachBatch({ ...batchOf(1, 1), answers: message.batch.answers }));
+  assert.ok(dom.texts(shown.panel.logEl).join('|').includes(t('ui.map_chat_look_changed_0_1', '1.5', '1.6')));
 });
 test('answer: nothing is told in another conversation', async () => {
   const { instance, message, start } = await answered();

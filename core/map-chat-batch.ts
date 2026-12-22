@@ -45,6 +45,22 @@ export interface ChatBatchAnswer {
   again?: true;
   /** They are being looked up again now (in memory only: a reload brings the choice back). */
   looking?: true;
+  /** What the last look-up again came to (in memory only). Never "found": the sentence may have been taken out instead. */
+  outcome?: ChatLookOutcome;
+}
+export type ChatLookOutcome =
+  | { kind: "failed" }
+  | { kind: "same" }
+  /** `was` and `now`: the one number that changed, when it is exactly one. */
+  | { kind: "changed"; was?: string; now?: string };
+
+/** How a finding changed after it was looked up again. */
+export function lookOutcome(before: string, after: string): ChatLookOutcome {
+  if (before.trim() === after.trim()) return { kind: "same" };
+  const [old, fresh] = [new Set(numberTokens(before)), new Set(numberTokens(after))];
+  const gone = [...old].filter(number => !fresh.has(number));
+  const come = [...fresh].filter(number => !old.has(number));
+  return gone.length === 1 && come.length === 1 ? { kind: "changed", was: gone[0], now: come[0] } : { kind: "changed" };
 }
 /** More sentences than this are only counted. */
 export const CHAT_OPEN_LIMIT = 3;

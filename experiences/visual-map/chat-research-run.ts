@@ -12,6 +12,7 @@ import { type MapChatAction } from "../../core/steps/map-chat/step";
 import { type ChatResearchOutcome, type ChatRoundWork, type ChatWorkTopic } from "./map-chat-chain-run";
 import {
   answeringCards,
+  lookOutcome,
   CHAT_ANSWER_CHARS,
   markChatBatchTopic,
   openInFinding,
@@ -151,7 +152,7 @@ export class ChatResearchRun {
     const batch = message.batch;
     const answer = batch?.answers?.find(item => item.id === id);
     if (!batch || !answer?.open?.length || answer.looking) return;
-    const { open: _open, again: _again, ...rest } = answer;
+    const { open: _open, again: _again, outcome: _outcome, ...rest } = answer;
     setChatBatchAnswer(batch, rest);
     const writer = this.chatLog.session?.writer;
     if (writer && this.plugin.settings.mapChatRecords === true && batch.turn > 0)
@@ -181,12 +182,14 @@ export class ChatResearchRun {
       answer.open.map(sentence => `- ${sentence}`).join("\n")
     );
     answer.looking = true;
+    delete answer.outcome;
     this.lookedUpAgain.add(id);
     try {
       await this.runAgain(chat, message, batch, [{ id, title: answer.title }], {
         ...batch.request,
         // What was asked first still stands, so the new finding answers it too.
-        requirements: [batch.request.requirements, ask].filter(Boolean).join("\n\n")
+        requirements: [batch.request.requirements, ask].filter(Boolean).join("\n\n"),
+        superseded: answer.open
       });
     } finally {
       // Never started (the usage notice was declined): no outcome came.
@@ -197,6 +200,7 @@ export class ChatResearchRun {
     for (const answer of batch.answers ?? [])
       if (answer.looking) {
         delete answer.looking;
+        answer.outcome = { kind: "failed" };
         this.lookedUpAgain.delete(answer.id);
       }
     this.host.chat()?.refreshBatch(message);
@@ -369,13 +373,16 @@ export class ChatResearchRun {
       if (!found?.trim() || isPlaceholder(found)) continue;
       const text = clip(found.trim(), CHAT_ANSWER_CHARS);
       const unsourced = openInFinding(text, open.get(id) ?? []);
+      const looked = batch.answers?.find(answer => answer.id === id && answer.looking);
       tell({
         id,
         title: note.title || title,
         text,
         ...(unsourced.length
           ? { open: unsourced, ...(this.lookedUpAgain.has(id) ? { again: true as const } : {}) }
-          : {})
+          : looked
+            ? { outcome: lookOutcome(looked.text, text) }
+            : {})
       });
       this.lookedUpAgain.delete(id);
       told = true;
@@ -417,7 +424,7 @@ export class ChatResearchRun {
     message: MapChatMessage,
     batch: NonNullable<MapChatMessage["batch"]>,
     pending: ChatBatch["topics"],
-    request: ChatBatchRequest
+    request: ChatBatchRequest & Pick<ResearchRequestWithReferences, "superseded">
   ): Promise<void> {
     const conversation = this.chatTurn.chatConversation;
     const sourceGroups = await this.cardContext.readMapSourceGroups(new AbortController().signal);

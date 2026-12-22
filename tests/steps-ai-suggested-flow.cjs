@@ -658,6 +658,22 @@ test('rewrite counterexample: the same batch research without rewrite still merg
   assert.ok(note.detail.includes('> The plane is 60 degrees.'), note.detail);
   assert.equal(h.backups.length, 0);
 });
+test('looked up again: a sentence the user had looked up again may go, without a notice; every other dropped line is still put back', async () => {
+  const h = await harness(); h.backups = [];
+  await h.run({ detail: FIRST });
+  const others = FIRST.replace('The plane is 60 degrees.', 'The plane is about 59 degrees.');
+  h.notices.length = 0;
+  await researchOnce(h, { detail: others }, { superseded: ['The plane is 60 degrees.'] });
+  const note = await h.read();
+  assert.ok(note.detail.includes('59 degrees'), note.detail);
+  assert.equal(note.detail.includes('60 degrees'), false, note.detail);
+  assert.equal(h.notices.some(message => message.startsWith('The rewrite dropped')), false);
+  // The same rewrite, with another sentence looked up again: this one is put back.
+  const k = await harness(); k.backups = [];
+  await k.run({ detail: FIRST });
+  await researchOnce(k, { detail: others }, { superseded: ['Another sentence.'] });
+  assert.ok((await k.read()).detail.includes('> The plane is 60 degrees.'));
+});
 
 // map-chat-hard-rules 02: a whole rewrite the user asked for ("fresh") is not held to the note's old sections.
 test('flow: a rewrite of a note with sections lets the AI decide them again; the next ordinary run follows the note again', async () => {

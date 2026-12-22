@@ -255,6 +255,7 @@ export class MultiResearch {
         const shared = {
           referenceGroups: sources.groups,
           requirements: request.requirements,
+          ...(request.superseded ? { superseded: request.superseded } : {}),
           ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
           ...(rewrite ? { rewrite: true } : {})
         };

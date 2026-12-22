@@ -3,6 +3,7 @@ import {
   CHAT_ANSWER_LIMIT,
   summarizeChatBatch,
   type ChatBatchAnswer,
+  type ChatLookOutcome,
   type ChatBatchSummary
 } from "../../core/map-chat-batch";
 import type { MapChatHost, MapChatMessage } from "./map-chat-types";
@@ -14,6 +15,15 @@ interface ChatBatchPanel {
   makeInert(control: HTMLButtonElement): void;
   handOffFocus(start: () => void): void;
 }
+
+/** Every press of "Look it up again" is answered in one line, also when nothing is left open. */
+const lookedWords = (outcome: ChatLookOutcome): string => {
+  if (outcome.kind === "failed") return t("ui.map_chat_look_failed");
+  if (outcome.kind === "same") return t("ui.map_chat_look_same");
+  return outcome.was && outcome.now
+    ? t("ui.map_chat_look_changed_0_1", outcome.was, outcome.now)
+    : t("ui.map_chat_look_changed");
+};
 
 /** Under the reply that started a research: what it found out, and the cards it did not get to. */
 export class ChatBatchView {
@@ -38,6 +48,9 @@ export class ChatBatchView {
       t("ui.map_chat_answer_found"),
       t("ui.map_chat_answer_more_0", 0),
       t("ui.trust_gap_sentences"),
+      t("ui.map_chat_open_one"),
+      t("ui.map_chat_look_failed"),
+      t("ui.map_chat_look_same"),
       t("ui.map_chat_open_again_title"),
       t("ui.map_chat_open_again"),
       t("ui.map_chat_open_looking"),
@@ -98,6 +111,7 @@ export class ChatBatchView {
       if (answers.length > 1) line.createEl("strong", { text: answer.title });
       line.createDiv({ cls: "vam-map-chat-answer-text", text: answer.text });
       if (answer.open?.length) this.buildOpen(line, message, answer, answer.open);
+      else if (answer.outcome) line.createDiv({ cls: "vam-map-chat-answer-note", text: lookedWords(answer.outcome) });
     }
     if (answers.length > shown.length)
       box.createDiv({
@@ -108,7 +122,16 @@ export class ChatBatchView {
   /** The sentences of a finding no source holds: which ones, and the two things the user can do; either makes them go away. */
   private buildOpen(line: HTMLElement, message: MapChatMessage, answer: ChatBatchAnswer, open: string[]): void {
     const box = line.createDiv("vam-map-chat-open");
-    box.createDiv({ text: t(answer.again ? "ui.map_chat_open_again_title" : "ui.trust_gap_sentences") });
+    if (answer.outcome?.kind === "failed") box.createDiv({ text: t("ui.map_chat_look_failed") });
+    box.createDiv({
+      text: t(
+        answer.again
+          ? "ui.map_chat_open_again_title"
+          : open.length === 1
+            ? "ui.map_chat_open_one"
+            : "ui.trust_gap_sentences"
+      )
+    });
     const list = box.createEl("ul");
     for (const sentence of open) list.createEl("li", { text: sentence, attr: { dir: "auto" } });
     if (answer.looking) {

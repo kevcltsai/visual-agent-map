@@ -1089,8 +1089,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.usage_out_0": "輸出 {0}",
   "ui.usage_estimated_0": "約 {0}",
   "ui.usage_empty": "這張心智圖還沒有 AI 請求紀錄。",
-  "ui.usage_unreadable":
-    "現在讀不到用量資料，所以先不顯示數字。原本的資料檔還在。請重新啟動 Obsidian 再看一次；還是不行，原因在偵錯日誌（命令面板：「診斷：開啟偵錯日誌」）。",
+  "ui.usage_unreadable": "現在讀不到用量，重新啟動 Obsidian 再看看。資料沒有被刪。",
   "ui.usage_footer_scope": "只計算 VAM 發出的 AI 請求。",
   "ui.usage_footer_estimates": "標「約」的是估算值或不完整小計；未回報的 token 未計入。",
   "ui.the_map_or_parent_topic_changed_while_ai_was_running_no_subt":
@@ -2682,7 +2681,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "share.size_warn_0": "這個檔案超過 {0}，部分信箱與聊天軟體可能不接受。",
   "share.size_large_0": "這個檔案超過 {0}。關閉「包含圖片」可以大幅縮小。",
   "share.email_hint": "部分信箱會擋 HTML 附件；若被擋，請改用其他方式傳送檔案。",
-  "share.images_failed_0": "有 {0} 張圖片無法讀取，改以文字標示。想放進去，請確認圖片打得開，再重新開啟這個視窗。",
+  "share.images_failed_0": "有 {0} 張圖片讀不到，改用文字標示。請確認圖片打得開，再重新開啟這個視窗。",
   "share.image_check_title_0": "有 {0} 張圖的授權不明或有限制，分享出去前請確認。",
   "share.image_chip_unknown": "授權不明",
   "share.image_chip_nc": "不可商用",
@@ -2691,8 +2690,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "share.image_check_drop_0": "從分享檔拿掉這 {0} 張圖（你的筆記不會變）",
   "share.mermaid_blocked_warning_0":
     "有 {0} 張圖表因為這個 vault 尚未允許 Mermaid，只以原始碼呈現。請開啟含圖表的筆記並按「Allow」，再重新開啟這個視窗。",
-  "share.mermaid_undrawn_warning_0":
-    "有 {0} 張圖表未能在時限內畫完，只以原始碼呈現。想重畫，請關掉這個視窗再重新開啟。",
+  "share.mermaid_undrawn_warning_0": "有 {0} 張圖表沒畫完，先放原始碼。重新開啟這個視窗會再畫一次。",
   "share.mermaid_blocked_note": "［圖表未繪製：製作此檔時尚未允許 Mermaid，改顯示原始碼。］",
   "share.mermaid_undrawn_note": "［圖表未能畫完，改顯示原始碼。］",
   "share.math_source_note": "［公式無法轉成數學記號，改顯示原始碼。］",
@@ -2772,7 +2770,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "share.tree_kind_unknown_0":
     "看不出「{0}」是哪一種書（插圖書、圖解書或圖集），所以先不分享。請先完成這本書的設定，或改選別棵樹。",
   "share.tree_untitled": "未命名",
-  "share.book_kind_unreadable": "讀不到這本書的種類，檔案暫以圖文書製作。請先到書本設定確認種類。",
+  "share.book_kind_unreadable": "讀不到這本書的種類，先當成圖文書。請到書本設定確認。",
   // Clipboard: copy and paste of branches inside one map
   "ui.clipboard_copy_failed": "無法把選取的內容複製成分支。請重新選取卡片，再複製一次。",
   "ui.clipboard_paste_readonly": "這張圖現在是唯讀的，沒有貼上任何內容。請結束簡報，或等卡片讀取完再貼一次。",
@@ -3106,8 +3104,7 @@ export const zhTW: Record<TranslationKey, string> = {
     "逐章查事實、數字、前後一致和引用，查到就直接修。最好和作者用不同的模型；作者用 Sonnet 時建議 Opus。",
   "ui.settings_book_proof_cost": "每章再讀一遍，用量大",
   "ui.settings_book_note": "變更下一次流水線才生效，進行中的不受影響。",
-  "ui.settings_save_failed":
-    "這項設定沒有存成功。現在可以用，但 Obsidian 重新啟動後會變回原本的值。請確認外掛資料夾可以寫入，再改一次；仍失敗請開啟偵錯日誌。",
+  "ui.settings_save_failed": "這項設定沒有存成功，Obsidian 重開後會變回原本的值。請再改一次。",
   "ui.settings_research_web_desc": "關掉後只用卡片內容和 AI 已知的知識，不上網查，也不找圖片和影片。",
   "ui.settings_summary_max_name": "詳細摘要字數上限",
   "ui.settings_summary_max_desc_0_1": "輸入 {0} 到 {1} 的整數。下一次詳細摘要開始使用，已寫好的不會重寫。",

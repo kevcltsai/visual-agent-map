@@ -1161,8 +1161,7 @@ export const en = {
   "ui.usage_out_0": "Out {0}",
   "ui.usage_estimated_0": "~{0}",
   "ui.usage_empty": "No AI requests recorded for this mind map yet.",
-  "ui.usage_unreadable":
-    "Usage data can't be read right now, so no numbers are shown. The data file is still there. Restart Obsidian and look again; if it still fails, the reason is in the debug log (command palette: “Diagnostics: Open debug log”).",
+  "ui.usage_unreadable": "Usage can't be read right now; restart Obsidian and look again. Your data was not deleted.",
   "ui.usage_footer_scope": "Counts only AI requests sent by VAM.",
   "ui.usage_footer_estimates":
     "Values marked ~ are estimates or incomplete subtotals; missing token counts are not included.",
@@ -2850,7 +2849,7 @@ export const en = {
   "share.size_large_0": "This file is larger than {0}. Turning off Include images makes it much smaller.",
   "share.email_hint": "Some email services block HTML attachments. If yours does, send the file another way.",
   "share.images_failed_0":
-    "{0} images could not be read and are marked in the text instead. To include them, check that each image opens, then reopen this window.",
+    "{0} images could not be read and are marked in the text instead. Check that they open, then reopen this window.",
   "share.image_check_title_0": "{0} pictures have an unknown or restricted licence. Please check before you share.",
   "share.image_chip_unknown": "Unknown licence",
   "share.image_chip_nc": "No commercial use",
@@ -2860,7 +2859,7 @@ export const en = {
   "share.mermaid_blocked_warning_0":
     "{0} diagrams are shown as source text because Mermaid is not allowed in this vault. Open a note with a diagram, press Allow, then open this dialog again.",
   "share.mermaid_undrawn_warning_0":
-    "{0} diagrams did not finish drawing in time and are shown as source text. Close this window and reopen it to try drawing them again.",
+    "{0} diagrams were not finished and are shown as source code. Reopen this window to draw them again.",
   "share.mermaid_blocked_note":
     "[Diagram not drawn: Mermaid was not allowed when this file was made. Source shown instead.]",
   "share.mermaid_undrawn_note": "[Diagram did not finish drawing. Source shown instead.]",
@@ -2947,7 +2946,7 @@ export const en = {
     "Cannot tell which kind of book “{0}” is (illustrated book, figures book or atlas), so nothing was shared. Finish this book's setup first, or pick another tree.",
   "share.tree_untitled": "Untitled",
   "share.book_kind_unreadable":
-    "This book's kind could not be read, so the file is made as an illustrated book. Check the kind in the book settings first.",
+    "This book's type could not be read, so the file is made as a picture book. Check it in the book settings.",
   // Clipboard: copy and paste of branches inside one map
   "ui.clipboard_copy_failed": "Could not copy the selection as a branch. Select the cards again, then copy.",
   "ui.clipboard_paste_readonly":
@@ -3319,7 +3318,7 @@ export const en = {
   "ui.settings_book_proof_cost": "Reads every chapter again, so it uses a lot",
   "ui.settings_book_note": "Changes apply from the next pipeline run; a run in progress is not affected.",
   "ui.settings_save_failed":
-    "This setting could not be saved. It works for now, but goes back to the old value when Obsidian restarts. Check that the plugin folder can be written to and change it again; if it still fails, open the debug log.",
+    "This setting was not saved and goes back to its old value when Obsidian restarts. Please change it again.",
   "ui.settings_research_web_desc":
     "Off: research uses only the card's content and what the AI already knows; nothing is looked up on the web, and no images or videos are found.",
   "ui.settings_summary_max_name": "Detailed summary limit (characters)",

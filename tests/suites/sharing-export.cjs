@@ -474,7 +474,7 @@ test('share dialog: image and diagram problems are reported, and a failed build 
   await tick(); await tick();
   assert.match(h.text(), /2 images could not be read/);
   assert.match(h.text(), /1 diagrams are shown as source text because Mermaid is not allowed/);
-  assert.match(h.text(), /3 diagrams did not finish drawing in time/);
+  assert.match(h.text(), /3 diagrams were not finished/);
 
   const broken = fakeExporter();
   broken.assemble = () => { throw new Error('/Users/someone/private/path'); };

@@ -1059,12 +1059,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.settings = settingsFromSaved(saved, obsidianAppLanguage());
     setMapChatAutoMaxCalls(this.settings.maxAutoCalls);
     setUiLanguage(this.settings.language);
-    setErrorNoticeLog(error =>
-      this.logs.appendLog(
-        "error",
-        `${t("error.notice_failed")}${error instanceof Error ? error.message : String(error)}`
-      )
-    );
+    setErrorNoticeLog(error => void this.recordFailure(t("error.notice_failed"), error));
     await finishModelMigration(this, saved, hasLegacyChatModel(saved));
     this.applyReadingScale();
     registerInternalMarkerPresentation(this);

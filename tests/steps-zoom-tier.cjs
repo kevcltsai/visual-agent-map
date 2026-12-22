@@ -55,7 +55,7 @@ function makeView(zoom = 1) {
   const calls = { render: 0, arrange: 0, edges: 0, mutate: 0 };
   view.edgeLayer.drawEdges = () => { calls.edges++; };
   Object.assign(view, { settleLater: new Set(), map: { nodes: [{ id: 'a', path: 'a.md', parentId: null, x: 0, y: 0 }], viewport: { x: 40, y: 40, zoom } }, selection: { state: { selected: null } }, plugin: { mutate: async () => { calls.mutate++; } }, render() { calls.render++; }, paint() { calls.render++; }, topicChatRequestState: { topicChatOpen: null } });
-  Object.assign(view.mapCamera, { zoomLabel: { setText(text) { this.text = text; }, setAttr(k, v) { this[k] = v; } }, saveViewport() {} });
+  Object.assign(view.mapCamera, { saveViewport() {} });
   Object.assign(view.mapCanvas ??= {}, { viewportEl: {
       clientWidth: 1000, clientHeight: 600,
       toggleClass(name, on) { toggles.push([name, on]); on ? classes.add(name) : classes.delete(name); }
@@ -90,18 +90,6 @@ test('the view toggles the tier classes only when the tier changes, and never re
   assert.equal(view.mapCanvas.zoomTier, 'normal');
   assert.deepEqual(applied(), { overview: false, detail: false });
   assert.deepEqual([calls.render, calls.arrange, calls.mutate], [0, 0, 0], 'no repaint, no arrange, no write');
-});
-
-test('the zoom label names the tier next to the percentage (nothing extra at normal)', () => {
-  const { view } = makeView(1);
-  view.mapCamera.transform();
-  assert.equal(view.mapCamera.zoomLabel.text, '100%');
-  view.map.viewport.zoom = 0.5; view.mapCamera.transform();
-  assert.match(view.mapCamera.zoomLabel.text, /^50% \S+/);
-  view.map.viewport.zoom = 1.5; view.mapCamera.transform();
-  assert.match(view.mapCamera.zoomLabel.text, /^150% \S+/);
-  view.map.viewport.zoom = 1; view.mapCamera.transform();
-  assert.equal(view.mapCamera.zoomLabel.text, '100%');
 });
 
 test('the wheel keeps the point under the cursor fixed across both tier changes', () => {

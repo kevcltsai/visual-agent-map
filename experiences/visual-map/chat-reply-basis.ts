@@ -32,12 +32,10 @@ export class ChatReplyBasis {
   }
 
   /**
-   * What the results were built from, gathered under them (so a folded list still shows it) and then the research notes the round
-   * left unread. Plain text only (titles are untrusted); "read", never "checked". The program decides it, not the model.
+   * What the AI did not read, under the results: the cards built from titles only, then the research notes the round left unread.
+   * The notes it did read are not listed. Plain text only (titles are untrusted). The program decides it, not the model.
    */
   buildBasis(row: HTMLElement, message: MapChatMessage): void {
-    // The basis is in the record of the task; a note the AI could not read is an exception and always shows here:
-    // the unread research notes, and a card built from its title only.
     const all = summarizeBasis(message.lines.flatMap(line => (line.basis ? [line.basis] : [])));
     const entries = all.filter(entry => entry.kind === "outline_only");
     const unread = message.unread ?? [];
@@ -53,35 +51,16 @@ export class ChatReplyBasis {
         )
       });
   }
-  buildBasisEntry(line: HTMLElement, entry: BasisSummaryEntry): void {
-    const quoted = (titles: string[]): string =>
-      titles.map(title => t("ui.map_chat_basis_quote_0", title)).join(t("ui.map_chat_basis_title_separator"));
-    if (entry.kind === "outline_only") {
-      // Said in words and in bold, never by colour: no note of this one was read.
-      if (entry.type === "cards") {
-        line.createEl("strong", { text: t("ui.map_chat_basis_title_only_0", entry.count) });
-        line.createSpan({ text: t("ui.map_chat_basis_title_only_hint") });
-      } else {
-        line.createEl("strong", { text: t("ui.map_chat_basis_title_only") });
-        if (entry.existingChildren > 0)
-          line.createSpan({ text: t("ui.map_chat_basis_children_0", entry.existingChildren) });
-      }
+  private buildBasisEntry(line: HTMLElement, entry: BasisSummaryEntry): void {
+    // Said in words and in bold, never by colour: no note of this one was read.
+    if (entry.type === "cards") {
+      line.createEl("strong", { text: t("ui.map_chat_basis_title_only_0", entry.count) });
+      line.createSpan({ text: t("ui.map_chat_basis_title_only_hint") });
       return;
     }
-    if (entry.type === "cards")
-      line.setText(
-        t(
-          entry.kind === "research" ? "ui.map_chat_basis_research_0_1" : "ui.map_chat_basis_note_0_1",
-          quoted(entry.titles),
-          entry.count
-        )
-      );
-    else
-      line.setText(
-        entry.existingChildren > 0
-          ? t("ui.map_chat_basis_expand_0_1", quoted(entry.titles), entry.existingChildren)
-          : t("ui.map_chat_basis_expand_0", quoted(entry.titles))
-      );
+    line.createEl("strong", { text: t("ui.map_chat_basis_title_only") });
+    if (entry.existingChildren > 0)
+      line.createSpan({ text: t("ui.map_chat_basis_children_0", entry.existingChildren) });
   }
 
   /** "Undo this reply" under an "apply directly" reply. Nothing of it is saved with the conversation. */

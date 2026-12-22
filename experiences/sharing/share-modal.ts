@@ -764,16 +764,12 @@ export class ShareModal extends Modal {
     this.detailsEl.empty();
     this.warningsEl.empty();
     this.renderPublish();
-    const topics = this.options.source.map.nodes.length;
     if (this.busy) {
       this.detailsEl.createDiv({ text: this.progressText, cls: "vam-share-progress" });
     } else if (this.failed) {
       this.detailsEl.createDiv({ text: t("share.build_failed"), cls: "vam-share-error" });
     } else if (result) {
       const { counts } = result;
-      this.detailsEl.createDiv({
-        text: t("share.preview_counts_0_1_2", counts.topics, counts.notesWithContent, counts.images)
-      });
       if (counts.webImages)
         this.detailsEl.createDiv({
           text:
@@ -781,10 +777,6 @@ export class ShareModal extends Modal {
               ? t("share.preview_web_images_one")
               : t("share.preview_web_images_0", counts.webImages)
         });
-      if (result.html)
-        this.detailsEl.createDiv({ text: t("share.preview_size_0", formatBytes(result.bytes)), cls: "vam-share-size" });
-    } else {
-      this.detailsEl.createDiv({ text: t("share.preview_topics_0", topics) });
     }
     if (!this.busy && result) this.renderWarnings(result);
     if (!this.busy) this.restoreDropFocus = false;

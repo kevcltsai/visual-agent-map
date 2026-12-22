@@ -6,7 +6,7 @@ import { rebaseLegacyAimNotePaths } from "./legacy-aim-paths";
  * files. A picture stores its vault path, so a map or folder rename that skipped it left the picture blank. Returns
  * whether anything changed.
  */
-export function rebaseMapNotePaths(map: MapDocument, rebase: (path: string) => string): boolean {
+export function rebaseMapNotePaths(map: MapDocument, rebase: (path: string, nodeId?: string) => string): boolean {
   let changed = false;
   const move = (path: string): string => {
     const next = rebase(path);
@@ -16,8 +16,10 @@ export function rebaseMapNotePaths(map: MapDocument, rebase: (path: string) => s
   // A card's note stays a .md file: a map with any other node path cannot be read at all. A note renamed to another extension is left
   // where the map has it (its card shows "note missing", and renaming it back finds it again by its node id).
   for (const node of map.nodes) {
-    const next = rebase(node.path);
-    if (next.endsWith(".md")) node.path = move(node.path);
+    const next = rebase(node.path, node.id);
+    if (!next.endsWith(".md") || next === node.path) continue;
+    node.path = next;
+    changed = true;
   }
   for (const item of map.canvasItems ?? [])
     if ((item.kind === "image" || item.kind === "annotated-image") && "path" in item && typeof item.path === "string")

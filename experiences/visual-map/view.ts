@@ -1465,6 +1465,7 @@ export class VisualAgentMapView extends ItemView {
       edgeLayer: () => this.edgeLayer,
       canvasHold: () => this.canvasHold,
       cardCoverLayer: () => this.cardCoverLayer,
+      researchAllProgress: () => this.researchAll.progress(),
       owner: () => this
     }));
   }
@@ -3051,17 +3052,6 @@ export class VisualAgentMapView extends ItemView {
       this.canvasChrome.markCanvasHintSeen();
       this.mapCamera.zoomBy(1 / 1.2, this.mapCamera.selectionAnchor() ?? undefined);
     });
-    const zoomReset = zoom.createEl("button", {
-      text: `${Math.round(this.map.viewport.zoom * 100)}%`,
-      cls: "vam-zoom",
-      attr: { "aria-label": t("ui.zoom_level_0_reset", `${Math.round(this.map.viewport.zoom * 100)}%`) }
-    });
-    zoomReset.addEventListener("click", event => {
-      event.stopPropagation();
-      this.canvasChrome.markCanvasHintSeen();
-      if (this.map) this.mapCamera.resetZoom();
-    });
-    this.mapCamera.zoomLabel = zoomReset;
     this.uiParts.iconButton(zoom, "plus", t("ui.zoom_in"), () => {
       this.canvasChrome.markCanvasHintSeen();
       this.mapCamera.zoomBy(1.2, this.mapCamera.selectionAnchor() ?? undefined);

@@ -120,6 +120,8 @@ export interface TaskContext {
     quotes?: readonly { url: string; quote: string }[];
     /** Where the look-up says each number stands on its page; they go the same way as `quotes` (`AiResult.figureRecords`). */
     records?: readonly FigureRecord[];
+    /** Set by a search-only look-up (淺研究), which opens no page: the pages its facts named. The program lists them at the end of the note. */
+    searchedPages?: readonly { url: string; title: string }[];
   };
   /**
    * A planned card only: the lines of the user's original requirements that hold a link this card's ask copied (other links removed).

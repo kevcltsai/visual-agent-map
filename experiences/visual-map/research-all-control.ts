@@ -39,6 +39,7 @@ import { batchPlanModes, planBatchTrees, plannedCards, type ResearchPlanSession 
 import { pickableTrees } from "./tree-picker";
 import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
 import type VisualAgentMapPlugin from "../../main";
+import { backgroundResultNotice } from "../../ui/background-run";
 
 /** What 全部研究 needs from the map view. */
 export interface ResearchAllControlHost {
@@ -256,11 +257,13 @@ export class ResearchAllControl {
       // What this run will do, said as it starts: the research switches are gone from the menu, so the notice names them.
       // A switch the user had changed is gone: said once, with the first full research after the update.
       const dropped = this.plugin.settings.researchSwitchesDropped === true;
-      new Notice(
+      // Off the header: it points at the Stop button there.
+      backgroundResultNotice(
         [
           t(settled.switches.web ? "ui.research_all_full_starting" : "ui.research_all_full_starting_offline"),
           ...(dropped ? [t("ui.research_switches_dropped")] : [])
         ].join(" "),
+        undefined,
         dropped ? 15000 : undefined
       );
       if (dropped) {
@@ -278,7 +281,7 @@ export class ResearchAllControl {
       } catch {
         // A stop (or a read failure) while the sources are read: no sources; the chain halts on the signal below.
       }
-      if (controller.signal.aborted) return void new Notice(report(0, 0, true));
+      if (controller.signal.aborted) return void backgroundResultNotice(report(0, 0, true));
       const settledIds = (outcome: ChatResearchOutcome): string[] =>
         outcome.kind === "settled"
           ? (outcome.topics ?? []).filter(topic => topic.status === "succeeded").map(topic => topic.id)
@@ -583,6 +586,7 @@ export class ResearchAllControl {
     if (!wanted.size) {
       // Every card is researched, or there is no tree: said at once, with what to choose to do them again where that is offered.
       const offered = !!treeCards.length && this.zonesAllowed();
+      // At the top: the menu with 全部重新研究 opens below the header and would cover it there.
       new Notice(
         treeCards.length
           ? [
@@ -590,7 +594,8 @@ export class ResearchAllControl {
               ...([...leftAlone.values()].includes("filled") ? [t("ui.research_filled_next")] : []),
               ...(offered ? [t("ui.research_all_redo_0", t("ui.research_all_again"))] : [])
             ].join(" ")
-          : t("ui.research_all_no_tree")
+          : t("ui.research_all_no_tree"),
+        12000
       );
       nothingLeft = offered;
     } else if (plan.leafIds.length && !split.knowledgeIds.length) await run();

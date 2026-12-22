@@ -2,6 +2,7 @@ import { Notice, type Menu } from "obsidian";
 import { t } from "../../i18n";
 import type { MapNode } from "../../map-model";
 import { shortcutLabel } from "../../ui/modals/keyboard-shortcuts-modal";
+import { researchDepthHints } from "./ai-mode";
 import { CARD_ACTION_REASONS } from "./card-actions";
 import type { MapChatChainRunner } from "./map-chat-chain-run";
 import type { MapChatConversation } from "./map-chat-conversation";
@@ -131,20 +132,14 @@ export class CardAi {
       kind,
       nodeId: node.id,
       ...(kind === "research"
-        ? { quick: !full, quickBlock: full ? t("ui.card_action_off_deeper") : null, fullNote: this.fullMedia() }
+        ? {
+            quick: !full,
+            quickBlock: full ? t("ui.card_action_off_deeper") : null,
+            hints: researchDepthHints(this.host.plugin().settings.webResearch !== false)
+          }
         : {})
     });
   }
-  /** What a full research looks for that a quick one never does; null when the settings leave neither on. */
-  private fullMedia(): string | null {
-    const { switches, visualMode, videoMode } = this.host.runAvailability().modeOptions();
-    if (switches.web === false) return null;
-    const [images, videos] = [visualMode === "on", videoMode === "on"];
-    if (images && videos) return t("ui.card_task_full_both");
-    if (images) return t("ui.card_task_full_images");
-    return videos ? t("ui.card_task_full_videos") : null;
-  }
-
   // ---- the chat window's Send, Enter and Stop ---------------------------------------------------------------------
 
   /** The turn that runs in the chat window is a card's work. */

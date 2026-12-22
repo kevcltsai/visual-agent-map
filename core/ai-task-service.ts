@@ -20,7 +20,7 @@ import {
 import { isLightResearch, normalizeReasoningLevel } from "../ai/task-policy";
 import { canonicalDetail, normalizeOutputScriptHeadings } from "../ai/result-utils";
 import { normalizeDetailHeadings, normalizeMathDelimiters } from "../ai/markdown-blocks";
-import { checkCounts, countIssueText } from "../ai/detail-templates";
+import { checkCounts, countIssueText, standardTemplate } from "../ai/detail-templates";
 import { decidedTemplateFromDetail, demoteUnknownHeadings } from "../ai/detail-sections";
 import type { AiResult, ReasoningLevel, TaskContext } from "../ai/types";
 import { isSearchNotPerformed } from "../ai/search-not-performed";
@@ -55,6 +55,7 @@ import { referenceTask } from "./steps/reference/step";
 import {
   lookupQuotes,
   lookupRecords,
+  lookupPages,
   lookupText,
   recheckFound,
   researchLookupStep,
@@ -63,6 +64,8 @@ import {
   type ResearchLookupRequest
 } from "./steps/research-lookup/step";
 import { taskResponseShape } from "./steps/task/schemas";
+import { detachLinks } from "./detach-links";
+import { listSearchedPages, takeSearchedPages } from "./steps/task/searched-pages";
 import {
   fetchableSearches,
   openedUrlsFromEvents,
@@ -150,6 +153,8 @@ export interface ResearchLookup {
   quotes?: { url: string; quote: string }[];
   /** Where the look-up says each number stands (candidates; see `lookupRecords`). */
   records?: FigureRecord[];
+  /** A search-only look-up: the pages its facts named, listed by the program at the end of the note. */
+  searchedPages?: { url: string; title: string }[];
   /** A second look only (`recheck`): the facts of opened pages, and what it could not check. */
   recheck?: RecheckFound;
 }
@@ -329,6 +334,7 @@ export class AiTaskService {
       webEvents: [...events],
       ...(quotes.length ? { quotes } : {}),
       ...(records.length ? { records } : {}),
+      ...(request.searchOnly ? { searchedPages: lookupPages(reply, events) } : {}),
       ...(recheck ? { recheck } : {})
     };
   }
@@ -817,8 +823,39 @@ export class AiTaskService {
         if (withLookup && context.lookup?.records?.length) result.figureRecords = [...context.lookup.records];
         if (withLookup && context.lookup?.quotes?.length)
           result.sourceQuotes = [...(result.sourceQuotes ?? []), ...context.lookup.quotes].slice(0, 120);
+        // A full research opened pages: the line that says none was, and to run one, goes; the links stay.
+        if (provesWeb && !isLightResearch(context)) result.detail = takeSearchedPages(result.detail, true).detail;
         const before = webUrlsIn(result.detail).length;
-        if (sourceCheck === "open")
+        const searchedPages = withLookup ? context.lookup?.searchedPages : undefined;
+        if (searchedPages) {
+          // A search-only look-up: which page holds which sentence is unknown. The writer cites as in every other run, then the program
+          // moves its links from the sentences to one list at the end. The earlier list vouches for no sentence either: it is taken
+          // out of both texts and written again with the new pages.
+          const old = takeSearchedPages(input.detail ?? "");
+          const vouched = new Set(
+            webUrlsIn([old.detail, input.sourceContext].filter(Boolean).join("\n")).map(webUrlKey)
+          );
+          const kept = new Set([...known.map(webUrlKey).filter(key => vouched.has(key)), ...givenUrls.map(webUrlKey)]);
+          const template =
+            result.decidedTemplate ?? input.detailTemplate ?? standardTemplate(noteLanguageOf(outputLanguage));
+          const top = input.updateMode === "top";
+          const found = new Set(searchedAll.map(webUrlKey));
+          const reply = takeSearchedPages(result.detail);
+          const body = detachLinks(
+            reply.detail,
+            keys => keys.some(key => kept.has(key)),
+            markers,
+            template,
+            old.detail
+          );
+          result.detail = listSearchedPages(
+            body.text,
+            [...(top ? [] : old.pages), ...searchedPages, ...body.links.filter(link => found.has(webUrlKey(link.url)))],
+            outputLanguage,
+            template,
+            top ? webUrlsIn(input.detail ?? "") : []
+          );
+        } else if (sourceCheck === "open")
           // The book's "open the pages" check: a link this call did not open (and no input held) is removed, never marked.
           result.detail = dropUnverifiedUrls(result.detail, known, markers, [...openedUrls, ...givenUrls]);
         else

@@ -431,12 +431,19 @@ export class ResearchFlow {
                 : {}),
               ...(lookups.some(item => item.lookup.records?.length)
                 ? { records: lookups.flatMap(item => item.lookup.records ?? []) }
+                : {}),
+              ...(lookups.some(item => item.lookup.searchedPages)
+                ? { searchedPages: lookups.flatMap(item => item.lookup.searchedPages ?? []) }
                 : {})
             }
           }
         : {}),
       below,
-      lookedUp: beneath.length > 0 && beneath.every(item => item.lookup.text && item.lookup.webEvents.length > 0),
+      lookedUp:
+        beneath.length > 0 &&
+        beneath.every(
+          item => item.lookup.text && item.lookup.webEvents.some(event => event.method === "item/completed")
+        ),
       around: async (ask, askSignal) => {
         try {
           const draft = await ask();

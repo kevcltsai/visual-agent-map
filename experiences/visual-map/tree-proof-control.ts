@@ -33,6 +33,7 @@ import {
 import { currentAlignment, hashOf } from "./tree-changes";
 import { ProofKeptMarks } from "./proof-kept-marks";
 import type VisualAgentMapPlugin from "../../main";
+import { backgroundResultNotice } from "../../ui/background-run";
 
 /** What 全部校對 needs from the map view. */
 export interface TreeProofControlHost {
@@ -141,24 +142,27 @@ export function treeProofSkippedNotice(result: TreeProofResult, groups: number):
 /** How many cards a notice names; the rest are in the count only. */
 const NAMED_CARDS = 3;
 /**
- * The one notice of a 全部校對 that ran to its end: done, what it left out, how many cards it changed, and the cards where it found
- * something it could not change (locked, not written, …). Only a run with none of these had nothing to change. Null for a stopped run.
+ * The one notice at the end of a 全部校對: done, what it left out, how many cards it changed, and the cards where it found something it
+ * could not change (locked, not written, …). Only a run with none of these had nothing to change. A stopped run says what it had changed.
  */
-export function treeProofEndNotice(
-  result: TreeProofResult,
-  groups: number,
-  titleOf: (id: string) => string
-): string | null {
-  if (result.stopped) return null;
+export function treeProofEndNotice(result: TreeProofResult, groups: number, titleOf: (id: string) => string): string {
+  const named = (ids: readonly string[]): string => {
+    const names = ids.slice(0, NAMED_CARDS).map(titleOf).join(t("ui.list_separator"));
+    return ids.length > NAMED_CARDS ? `${names}…` : names;
+  };
+  // Named: no card keeps a mark of the proofread, so this is where the user learns which ones to read again.
+  const changed = [...new Set(result.changed.map(item => item.card))];
+  if (result.stopped)
+    return changed.length
+      ? t("ui.tree_proof_stopped_0_1", changed.length, named(changed))
+      : t("ui.tree_proof_stopped_same");
   const skipped = treeProofSkippedNotice(result, groups);
-  const changed = new Set(result.changed.map(item => item.card)).size;
   const left = [...new Set([...result.notChanged.map(item => item.card), ...result.outdated])];
-  if (!changed && !left.length) return skipped ?? t("ui.tree_proof_done_same");
-  const names = left.slice(0, NAMED_CARDS).map(titleOf).join(t("ui.list_separator"));
+  if (!changed.length && !left.length) return skipped ?? t("ui.tree_proof_done_same");
   return [
     skipped ?? t("ui.tree_proof_done"),
-    ...(changed ? [t("ui.tree_proof_changed_0", changed)] : []),
-    ...(left.length ? [t("ui.tree_proof_left_0_1", left.length, left.length > NAMED_CARDS ? `${names}…` : names)] : [])
+    ...(changed.length ? [t("ui.tree_proof_changed_0_1", changed.length, named(changed))] : []),
+    ...(left.length ? [t("ui.tree_proof_left_0_1", left.length, named(left))] : [])
   ].join(" ");
 }
 
@@ -621,7 +625,11 @@ export class TreeProofControl {
     this.progress.cancel();
     this.render();
     const groups = cards.filter(card => scope.has(card.id) && card.basisIds.length).length;
-    const ended = treeProofEndNotice(result, groups, id => this.session.notes.get(id)?.title ?? id);
-    if (ended) new Notice(ended, 12000);
+    // A run takes minutes and leaves no other sign, so its end waits for the user, like that of 全部研究; whoever pressed Stop is there.
+    backgroundResultNotice(
+      treeProofEndNotice(result, groups, id => this.session.notes.get(id)?.title ?? id),
+      undefined,
+      result.stopped ? 12000 : 0
+    );
   }
 }

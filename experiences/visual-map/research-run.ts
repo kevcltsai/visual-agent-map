@@ -28,6 +28,7 @@ import { MapWrite } from "./map-write";
 import { RunAvailability } from "./run-availability";
 import { MapLayout } from "./map-layout";
 import type VisualAgentMapPlugin from "../../main";
+import { backgroundResultNotice } from "../../ui/background-run";
 
 /** What running a research needs from the map view. */
 export interface ResearchRunHost {
@@ -544,7 +545,8 @@ export class ResearchRun {
       runOnce,
       done,
       failed,
-      notify: message => new Notice(message),
+      // Off the header: the button that stops the run is there.
+      notify: message => void backgroundResultNotice(message),
       accepted,
       resolveStyle: language => this.cardContext.detailTemplateFor(node, undefined, undefined, language),
       ancestors: language =>

@@ -6,6 +6,7 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
+import { touchVault } from "./test-cleanup.mjs";
 
 export const devToolsPortFile = vault => join(resolve(vault), ".vam-app", "DevToolsActivePort");
 
@@ -186,6 +187,7 @@ export async function connectCdp(vault) {
   });
   // Enabling Runtime replays the exceptions and console messages buffered since the page started.
   await send("Runtime.enable");
+  touchVault(resolve(vault));
   // Best effort: a window that refuses it keeps working, only without background frames.
   if (rendersInBackground(vault)) await send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {});
   return {

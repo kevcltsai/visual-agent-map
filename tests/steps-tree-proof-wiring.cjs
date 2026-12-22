@@ -334,7 +334,7 @@ test('B4: families left out are counted with their reason; a run where every fam
   const from = notices.length;
   await finish(changed);
   const [said, ...more] = noticesFrom(from);
-  assert.match(said, /^Proofread all is done\. Cards changed: [1-9]\d*\. Undo brings the old text back\.$/);
+  assert.match(said, /^Proofread all is done\. Cards changed: [1-9]\d* \(.+\)\.$/);
   assert.deepEqual(more, []);
   // A card it could not change is told, never "nothing needed changing".
   const locked = await tree();
@@ -344,6 +344,17 @@ test('B4: families left out are counted with their reason; a run where every fam
   const at = notices.length;
   await finish(locked);
   assert.match(noticesFrom(at)[0], /^Proofread all is done\. Not fully fixed: [1-9]\d* \(.+\)\. Check these cards, or proofread again\.$/);
+});
+
+test('the end message names the changed cards and offers Undo; a stopped run says what it changed too', () => {
+  const { load, obsidian } = require('./support.cjs');
+  const { treeProofEndNotice } = load('experiences/visual-map/tree-proof-control.ts', { obsidian });
+  const run = over => ({ changed: [], notChanged: [], outdated: [], notProofread: [], answerChanged: [], families: 2, stopped: false, ...over });
+  const card = id => ({ card: id, edits: [] });
+  const say = over => treeProofEndNotice(run(over), 2, id => id.toUpperCase());
+  assert.equal(say({ changed: ['a', 'b', 'a', 'c', 'd'].map(card) }), 'Proofread all is done. Cards changed: 4 (A, B, C…).');
+  assert.equal(say({ stopped: true, changed: [card('a')] }), 'Proofread all stopped. Cards changed: 1 (A).');
+  assert.equal(say({ stopped: true }), 'Proofread all stopped. No card was changed.');
 });
 
 test('a card queued for research counts as busy', async () => {

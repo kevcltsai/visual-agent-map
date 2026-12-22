@@ -59,7 +59,7 @@ export class TreeProofMenu {
       );
       menu.addItem(item =>
         item
-          .setTitle(this.host.treeProof().treeProofLabel())
+          .setTitle(withHint(this.host.treeProof().treeProofLabel(), t("ui.tree_proof_hint")))
           .setIcon("check-check")
           .onClick(() => this.host.researchBar().pressResearchAll(anchor, true))
       );

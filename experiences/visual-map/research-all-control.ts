@@ -7,7 +7,7 @@ import { TreeAlignment } from "./tree-alignment";
 import { MapWrite } from "./map-write";
 import { PlanBlocks } from "./plan-blocks";
 import { addTally, researchWebText, type ResearchWebTally } from "./chat-research-run";
-import { runReport, stoppedAlone, type SkipReason } from "./research-report";
+import { cardsWithText, oldTextNote, runReport, stoppedAlone, type SkipReason } from "./research-report";
 import { noWebSource } from "../../core/card-trust";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import { RunAvailability } from "./run-availability";
@@ -221,6 +221,7 @@ export class ResearchAllControl {
         );
     // The cards this run wrote on the cards below them; they are marked when it ends.
     const writtenIds = new Set<string>();
+    const hadText = cardsWithText(this.session.notes, wanted);
     // By title at the time: the card may be deleted before the run ends.
     const failedTitles = new Map<string, string>();
     const noteFailedIds = (ids: readonly string[]): void => {
@@ -564,6 +565,7 @@ export class ResearchAllControl {
             pathsNow,
             [
               report(result.done, result.failed, result.stopped),
+              oldTextNote([...writtenIds].filter(id => hadText.has(id)).length, true),
               researchWebText(web),
               ...(summaryOnly ? [t("ui.research_plan_summary_only_0", summaryOnly)] : [])
             ]

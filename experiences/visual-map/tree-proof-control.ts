@@ -141,24 +141,23 @@ export function treeProofSkippedNotice(result: TreeProofResult, groups: number):
 /** How many cards a notice names; the rest are in the count only. */
 const NAMED_CARDS = 3;
 /**
- * The one notice of a 全部校對 that ran to its end: done, what it left out, how many cards it changed, and the cards where it found
- * something it could not change (locked, not written, …). Only a run with none of these had nothing to change. Null for a stopped run.
+ * The one notice at the end of a 全部校對: done or stopped, what it left out, which cards it changed, and the cards where it found
+ * something it could not change (locked, not written, …). Only a finished run with none of these had nothing to change.
  */
-export function treeProofEndNotice(
-  result: TreeProofResult,
-  groups: number,
-  titleOf: (id: string) => string
-): string | null {
-  if (result.stopped) return null;
+export function treeProofEndNotice(result: TreeProofResult, groups: number, titleOf: (id: string) => string): string {
+  const named = (ids: readonly string[]): string =>
+    ids.slice(0, NAMED_CARDS).map(titleOf).join(t("ui.list_separator")) + (ids.length > NAMED_CARDS ? "…" : "");
+  const cards = [...new Set(result.changed.map(item => item.card))];
+  const changed = cards.length ? [t("ui.tree_proof_changed_0_1", cards.length, named(cards))] : [];
+  if (result.stopped)
+    return [t("ui.tree_proof_stopped"), ...(changed.length ? changed : [t("ui.tree_proof_kept")])].join(" ");
   const skipped = treeProofSkippedNotice(result, groups);
-  const changed = new Set(result.changed.map(item => item.card)).size;
   const left = [...new Set([...result.notChanged.map(item => item.card), ...result.outdated])];
-  if (!changed && !left.length) return skipped ?? t("ui.tree_proof_done_same");
-  const names = left.slice(0, NAMED_CARDS).map(titleOf).join(t("ui.list_separator"));
+  if (!changed.length && !left.length) return skipped ?? t("ui.tree_proof_done_same");
   return [
     skipped ?? t("ui.tree_proof_done"),
-    ...(changed ? [t("ui.tree_proof_changed_0", changed)] : []),
-    ...(left.length ? [t("ui.tree_proof_left_0_1", left.length, left.length > NAMED_CARDS ? `${names}…` : names)] : [])
+    ...changed,
+    ...(left.length ? [t("ui.tree_proof_left_0_1", left.length, named(left))] : [])
   ].join(" ");
 }
 
@@ -607,10 +606,14 @@ export class TreeProofControl {
         return { name: titleOf(id), undo: step.undo, redo: step.redo };
       });
     const step = items.length ? joinCardUndo(items, t("ui.tree_proof_all")) : null;
+    const previous = this.session.history.undoEntry;
     if (step) {
       this.session.history.pushSolo(step);
       this.updateHistoryButtons();
     }
+    // At once, while the run's step is the newest: its Undo button takes back what the run changed in the user's notes.
+    const groups = cards.filter(card => scope.has(card.id) && card.basisIds.length).length;
+    this.noteRecord.undoNotice(treeProofEndNotice(result, groups, titleOf), previous);
     for (const [id, tag] of state.tags) if (tag === "checking") state.tags.delete(id);
     const checked = [...state.tags].filter(([, tag]) => tag === "checked").map(([id]) => id);
     this.keptMarks.save(map, checked, { answer: result.answerChanged, outdated: result.outdated });
@@ -620,8 +623,5 @@ export class TreeProofControl {
     if (!live()) return;
     this.progress.cancel();
     this.render();
-    const groups = cards.filter(card => scope.has(card.id) && card.basisIds.length).length;
-    const ended = treeProofEndNotice(result, groups, id => this.session.notes.get(id)?.title ?? id);
-    if (ended) new Notice(ended, 12000);
   }
 }

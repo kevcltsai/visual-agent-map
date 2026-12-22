@@ -6,6 +6,7 @@ import { getUiLanguage, OUTPUT_LANGUAGE_CHOICES, SUPPORTED_LANGUAGES, t, type Co
 import { prepareStep, type PreparedStep } from "../../core/step-runner";
 import { imageTranslateStep } from "./steps/image-translate/step";
 import { targetIs } from "../../ui/preview-utils";
+import { backgroundResultNotice } from "../../ui/background-run";
 
 export interface ImageTranslateOptions {
   model: () => string;
@@ -47,7 +48,15 @@ function occurrences(source: string, text: string): number[] {
   return found;
 }
 
-type Placement = "replace" | "new";
+/** "back": the original picture again, only where the translated one still stands. */
+type Placement = "replace" | "new" | "back";
+const REPLACED_NOTICE_MS = 15000;
+
+/** The file or address an image embed shows: `![[a.png|300]]` and `![alt](a.png)`. */
+export function embeddedFile(embed: string): string {
+  const wiki = /^!\[\[([^\]|#]+)/.exec(embed)?.[1];
+  return (wiki ?? /\]\(<?([^>)]+?)>?(?:\s+"[^"]*")?\)$/.exec(embed)?.[1] ?? embed).trim();
+}
 
 /** Interface languages first, then the output-only languages (the menu puts those in their own group). */
 export function imageLanguageChoices(): {
@@ -318,7 +327,19 @@ export class ImageTranslateAction extends Component {
       const link = this.app.fileManager.generateMarkdownLink(saved, target.path);
       const embed = link.startsWith("!") ? link : `!${link}`;
       const outcome = await this.write(target, note, embed, placement);
-      new Notice(t(outcome, saved.path));
+      if (outcome === "ui.image_translate_replaced" && target.token) {
+        const original = target.token.text;
+        const back: ImageTarget = { ...target, token: { text: embed, occurrence: 0, count: 1 } };
+        // The picture's file stays in the vault: named here, and one press puts it back into the note.
+        backgroundResultNotice(
+          t(outcome, embeddedFile(original)),
+          {
+            label: t("ui.undo"),
+            open: () => void this.write(back, note, original, "back").catch(error => errorNotice(error))
+          },
+          REPLACED_NOTICE_MS
+        );
+      } else new Notice(t(outcome, saved.path));
       saved = null;
     } catch (error) {
       if (!controller.signal.aborted) errorNotice(error);
@@ -366,7 +387,8 @@ export class ImageTranslateAction extends Component {
             : -1;
       const token = target.token?.text ?? "";
       const unique = at >= 0;
-      if (unique && placement === "replace") {
+      if (!unique && placement === "back") throw new Error(t("ui.image_translate_back_failed"));
+      if (unique && placement !== "new") {
         outcome = "ui.image_translate_replaced";
         return `${text.slice(0, at)}${embed}${text.slice(at + token.length)}`;
       }

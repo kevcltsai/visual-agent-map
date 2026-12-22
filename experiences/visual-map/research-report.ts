@@ -91,6 +91,17 @@ export function stoppedWhy(done: number, reasons: readonly SkipReason[], skipped
     .join(" ");
 }
 
+/** The cards that hold a text now: what a research of them replaces is the user's to take back. */
+export function cardsWithText(notes: ReadonlyMap<string, { detail?: string }>, ids: Iterable<string>): Set<string> {
+  return new Set([...ids].filter(id => notes.get(id)?.detail?.trim()));
+}
+
+/** That the text a research replaced can come back; "" when it only filled empty cards. `each`: every card is an undo step of its own. */
+export function oldTextNote(replaced: number, each: boolean): string {
+  if (!replaced) return "";
+  return t(each && replaced > 1 ? "ui.old_text_undo_each" : "ui.old_text_undo");
+}
+
 /** What to do about failed cards: `again`, the sentence of a run that does only what is left on another press; or research them alone. */
 export function failedNext(failed: number, again?: string): string {
   if (!failed) return "";

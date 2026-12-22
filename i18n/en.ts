@@ -422,12 +422,14 @@ export const en = {
     "Image translation needs a Codex model. The current model is a Claude one, so choose a Codex model first.",
   "ui.image_translate_running":
     "Codex is drawing the translated image (about a minute). You can keep working; it is written to the note when ready.",
-  "ui.image_translate_replaced": "Replaced the image with its translated version ({0}).",
+  "ui.image_translate_replaced": "Now showing the translated image. The original is at {0}",
   "ui.image_translate_added": "Added the translated image below the original ({0}).",
   "ui.image_translate_appended":
     "Could not find the original image in the note, so the translated image was added at the end ({0}).",
   "ui.image_translate_unused_file_0":
     "The translated image could not be added to the note, and its file could not be removed. Delete it if you do not need it: {0}",
+  "ui.image_translate_back_failed":
+    "The note has changed, so the original image was not put back. You can put it in yourself.",
   "ui.context_ai_image_generation_codex":
     "Translating an image needs a Codex model; Claude cannot draw images. Choose a Codex model in the chat box.",
   "ui.context_ai_image_not_generated": "Codex did not return an image. Try again.",
@@ -4041,6 +4043,7 @@ export const en = {
   "ui.book_pages_stopped": "Stopped: chapter pages rewritten: {0}; the rest stay as they were",
   "ui.book_pages_sep": ", ",
   "ui.book_pages_label": "chapter {0}",
+  "ui.book_pages_old": "This can't be undone. The old pages are in Backups, in the note style folder.",
   "ui.book_rerun_tag": "Working",
   "ui.book_panel_lead_sep": ", ",
   "ui.book_panel_reason_unchecked_0": "{0} items could not be checked against a source.",
@@ -4170,8 +4173,11 @@ export const en = {
     'Next: the card is locked. Edit it yourself, or click "Locked" to unlock it and proofread again',
   "ui.tree_proof_done": "Proofread all is done.",
   "ui.tree_proof_done_same": "Proofread all is done. Nothing needed changing.",
-  "ui.tree_proof_changed_0": "Cards changed: {0}. Undo brings the old text back.",
   "ui.tree_proof_left_0_1": "Not fully fixed: {0} ({1}). Check these cards, or proofread again.",
+  "ui.tree_proof_changed_0_1": "Cards changed: {0} ({1}).",
+  "ui.tree_proof_stopped": "Proofread all stopped.",
+  "ui.tree_proof_kept": "No card was changed.",
+  "ui.tree_proof_hint": "Edits your notes",
   "ui.tree_grip_label": "Drag to move this whole tree up or down",
   "ui.research_all_again": "Re-research all",
   "ui.research_all_again_pick_title": "Re-research all: which trees",
@@ -4541,7 +4547,9 @@ export const en = {
   "ui.run_count_updated_0": "{0} updated",
   "ui.run_count_kept_0": "{0} of your own kept",
   "ui.run_count_skipped_0": "{0} skipped",
-  "ui.run_count_failed_0": "{0} failed"
+  "ui.run_count_failed_0": "{0} failed",
+  "ui.old_text_undo": "Undo brings the old text back.",
+  "ui.old_text_undo_each": "Undo brings the old text back, one card at a time."
 } as const;
 
 export type TranslationKey = keyof typeof en;

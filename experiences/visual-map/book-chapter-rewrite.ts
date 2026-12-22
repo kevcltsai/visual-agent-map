@@ -226,8 +226,12 @@ export class BookChapterRewrite {
           if (!this.host.closed()) this.host.render();
         });
         const skipText = skipped.length ? t("ui.book_pages_done_skip", this.pagesLabels(skipped)) : "";
+        // This write is no undo step: the old pages are only in the backup folder.
+        const old = result.done ? ` ${t("ui.book_pages_old")}` : "";
         new Notice(
-          result.stopped ? t("ui.book_pages_stopped", result.done) : t("ui.book_pages_done", result.done) + skipText
+          (result.stopped ? t("ui.book_pages_stopped", result.done) : t("ui.book_pages_done", result.done) + skipText) +
+            old,
+          old ? 12000 : undefined
         );
       } finally {
         this.pagesRun = null;

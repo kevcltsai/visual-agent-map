@@ -34,7 +34,7 @@
    "eval": "document.querySelectorAll('.vam-node').length===0&&app.vault.getFiles().filter(f=>f.name==='Map.md').length===1"
   },
   {
-   "eval": "(()=>{const i=document.querySelector('textarea.vam-map-chat-input');i.focus();i.value='我想搞懂為什麼切洋蔥會流眼淚，怎麼切才不會，幫我把這個題目拆成一棵知識樹';i.dispatchEvent(new Event('input',{bubbles:true}));return i.value})()"
+   "eval": "(()=>{const i=document.querySelector('textarea.vam-map-chat-input');i.focus();i.value='我想搞懂為什麼切洋蔥會流眼淚，怎麼切才不會，幫我拆成一棵知識樹，10 張卡以內';i.dispatchEvent(new Event('input',{bubbles:true}));return i.value})()"
   },
   {
    "click": ".vam-map-chat-send"

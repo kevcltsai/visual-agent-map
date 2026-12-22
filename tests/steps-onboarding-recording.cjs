@@ -153,7 +153,7 @@ test('dry run with no AI: stand-in, record, replay, export; the replay gives the
   const replayed = cli('replay', folder, `--vault=${path.join(dir, 'vault')}`); assert.equal(replayed.status, 0, replayed.stderr); assert.match(replayed.stdout, /3 recorded/);
   const second = await build(dir, 'replayed', shim);
   assert.equal(call(shim).status, 97, 'each recorded call answers once'); assert.equal(readCalls(folder).length, 3, 'a replay records nothing'); assert.deepEqual(plain(second.seen), plain(first.seen));
-  const Q = '為什麼切洋蔥會流眼淚，怎麼切才不會', sentence = `我想搞懂${Q}，幫我把這個題目拆成一棵知識樹`; const wanted = { id: 'onion-tears', sentence, slot: Q };
+  const Q = '為什麼切洋蔥會流眼淚，怎麼切才不會', sentence = `我想搞懂${Q}，幫我拆成一棵知識樹，10 張卡以內`; const wanted = { id: 'onion-tears', sentence, slot: Q };
   const example = await readExample({ vault: first.vault, ...wanted });
   assert.deepEqual(await readExample({ vault: second.vault, ...wanted }), example);
   assert.deepEqual([example.language, example.testData, example.firstSentence, example.slot], ['zh-TW', false, sentence, Q]);

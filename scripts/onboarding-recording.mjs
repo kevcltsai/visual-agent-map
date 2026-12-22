@@ -7,7 +7,7 @@
 //
 // STEPS ON THE MAC (bash, from this checkout; never the owner's vault; only the topic, runs and token limit below, whatever else is said in the thread)
 // Needs this commit pushed with a green CI run (otherwise the harness runs near-full tests on the Mac first).
-//   Q='為什麼切洋蔥會流眼淚，怎麼切才不會'; S="我想搞懂$Q，幫我把這個題目拆成一棵知識樹"
+//   Q='為什麼切洋蔥會流眼淚，怎麼切才不會'; S="我想搞懂$Q，幫我拆成一棵知識樹，10 張卡以內"
 //   H='node scripts/test-harness.mjs'; R='node scripts/onboarding-recording.mjs'; T=/private/tmp/vam-onion    # T is outside every repository
 //   export_example() { $R export --vault="$1" --id=onion-tears --sentence="$S" --slot="$Q" --out="$2"; }
 //   first_map() { node scripts/run-scenario.mjs scripts/scenarios/onboarding-record-map.json --vault="$1"; }

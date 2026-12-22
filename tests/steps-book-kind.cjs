@@ -74,7 +74,7 @@ test('estimate: no kind or illustrated = today\'s numbers; atlas adds 3 calls a 
     assert.equal(est.bookEstimatedCalls(n, 'atlas'), Math.ceil(est.bookBaseCalls(n, 'atlas') * 1.2));
   }
   assert.equal(est.bookCallCap(10, 300, 'atlas'), Math.max(300, Math.ceil(1.5 * est.bookEstimatedCalls(10, 'atlas'))));
-  assert.equal(est.bookEstimatedTokens(20, 'atlas'), est.bookEstimatedCalls(20, 'atlas') * 35_000);
+  assert.equal(est.bookEstimatedTokens(20, 'atlas'), est.bookEstimatedCalls(20, 'atlas') * 65_000);
 });
 
 test('atlas reader: in a translation the Sources heading, a credit line and a question without a question mark are found by their place in the original', () => {

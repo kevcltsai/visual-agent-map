@@ -2010,8 +2010,9 @@ test('S4: card helpers show the stage text, tick the seconds as text only and th
   assert.equal(view.researchStageClock.researchStageText({ stage: 'searching' }), 'Searching');
   assert.deepEqual(['waiting', 'reading', 'writing', 'charts'].map(stage => view.researchStageClock.researchStageText({ stage })), ['Waiting for the model', 'Reading sources', 'Writing', 'Adding diagrams']);
   const steps = { list: ['lookup', 'write', 'proof', 'image'] };
-  assert.equal(view.researchStageClock.researchStepText({ stage: 'writing', steps }), 'Step 2 of 4');
-  assert.equal(view.researchStageClock.withStep({ stage: 'writing', steps }, 'Writing'), 'Step 2 of 4, Writing', 'the card name and the announcement say the step');
+  assert.equal(view.researchStageClock.researchStepText({ stage: 'writing', steps }), '1 of 4 done');
+  assert.equal(view.researchStageClock.withStep({ stage: 'writing', steps }, 'Writing'), '1 of 4 done, Writing', 'the card name and the announcement say the step');
+  assert.equal(view.researchStageClock.researchStepText({ stage: 'image', steps }), '3 of 4 done', 'the last step still runs: not 4 of 4');
   assert.equal(view.researchStageClock.researchStepText({ stage: 'charts', steps }), '', 'diagrams are not counted');
   assert.equal(view.researchStageClock.researchStepText({ stage: 'writing' }), '', 'a run without a plan shows no count');
   const el = { isConnected: true, text: '', setText(value) { this.text = value; } };

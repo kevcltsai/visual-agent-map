@@ -201,8 +201,7 @@ export type MapChatAction =
       quick?: true; // research_standard: the user named the quick research; set by the program (core/quick-research.ts), never by the model
     }
   /**
-   * Looks for one picture on the web and puts it on the canvas as an annotated image (not into a card: that is `find_images`).
-   * `direction` is the search words. At most one per reply; the view does the search and the placement.
+   * Looks for one picture on the web and puts it on the canvas as an annotated image (not into a card: that is `find_images`). `direction` is the search words. At most one per reply; the view does the search and the placement.
    */
   | { kind: "place_image"; direction: string }
   /** Always the first action: a new map, opened for the rest of the reply. */

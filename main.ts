@@ -2112,8 +2112,8 @@ export default class VisualAgentMapPlugin extends Plugin {
   /**
    * Renames a style or part file from the manage window and follows it (settings-redesign decision 1): `noteStyleByKind`,
    * the topics' `note-style`, and for a part the style files that name it, the `legacy` table and the global voice or
-   * format. A refused name changes nothing. A topic or style file that cannot be written does not stop the others; one
-   * Notice says what was updated and one lists what was not. There is no undo: renaming back follows the same way.
+   * format. A refused name changes nothing. A topic or style file that cannot be written does not stop the others; a
+   * Notice lists those. There is no undo: renaming back follows the same way.
    */
   async renameNoteStyle(
     category: StyleCategory,
@@ -2130,7 +2130,6 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
     if (result.unchanged) return result;
     const failed = [...(result.settingsFailed ? [t("ui.manage_rename_settings")] : []), ...result.failed];
-    new Notice(t("ui.manage_rename_done_0_1_2", name, result.topics, result.styles));
     if (failed.length) new Notice(t("ui.manage_rename_failed_0", failed.join(t("ui.list_separator"))));
     return { ok: true, ref: result.ref, topics: result.topics, styles: result.styles, failed };
   }

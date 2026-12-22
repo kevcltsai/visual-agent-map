@@ -177,14 +177,6 @@ export class MapCamera {
     // Small enough that a name would only crowd the lines: the stylesheet hides every relation label on this attribute.
     if (zoom < RELATION_LABEL_MIN_ZOOM) this.mapCanvas.stageEl.setAttribute("data-relation-labels", "hidden");
     else this.mapCanvas.stageEl.removeAttribute("data-relation-labels");
-    const tierWord =
-      this.mapCanvas.zoomTier === "overview"
-        ? ` ${t("ui.zoom_tier_overview")}`
-        : this.mapCanvas.zoomTier === "detail"
-          ? ` ${t("ui.zoom_tier_detail")}`
-          : "";
-    this.zoomLabel?.setText(`${Math.round(zoom * 100)}%${tierWord}`);
-    this.zoomLabel?.setAttr("aria-label", t("ui.zoom_level_0_reset", `${Math.round(zoom * 100)}%${tierWord}`));
   }
   saveViewport(): void {
     // The user moved the view while the notes were read: the final render must not clear the toolbar and shift it again.
@@ -260,7 +252,7 @@ export class MapCamera {
       this.map.outputLanguage = stampedOutput;
   }
   viewportTimer: number | null = null;
-  /** The percentage button: back to 100% around the selected card, which is brought into view if it ended up hidden. */
+  /** The "Zoom to 100%" command: back to 100% around the selected card, which is brought into view if it ended up hidden. */
   resetZoom(): void {
     if (!this.map) return;
     this.zoomBy(1 / this.map.viewport.zoom, this.selectionAnchor() ?? undefined);
@@ -584,7 +576,6 @@ export class MapCamera {
     if (x < view.left || x > view.right || y < view.top || y > view.bottom) return null;
     return { x: x - view.left, y: y - view.top };
   }
-  zoomLabel: HTMLElement | null = null;
   /** While set, `fit` frames only these cards (a reply's ring), not the whole map. */
   private fitOnly: ReadonlySet<string> | undefined;
   private fitFloor: number | undefined;

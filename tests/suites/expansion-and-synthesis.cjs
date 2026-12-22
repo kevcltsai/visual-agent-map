@@ -2825,7 +2825,7 @@ test('live sources on the card: searches then pages, three lines at most, gone o
   store.stage('a.md', 'x', 'reading', 2);
   for (const url of ['https://www.a.org/1', 'https://b.org/2', 'https://c.org/3']) store.source('a.md', 'x', { kind: 'page', url });
   list = el('ul'); view.hoverPreview.fillCardSources(list, store.get('a.md'));
-  assert.deepEqual(lines(list), [['vam-card-sources-count', 'Searched 1 · read 3 sites'], ['vam-card-source is-page', 'b.org'], ['vam-card-source is-page is-current', 'c.org']]);
+  assert.deepEqual(lines(list), [['vam-card-source is-page', 'b.org'], ['vam-card-source is-page is-current', 'c.org']]);
   assert.equal(view.researchPaint.cardShowsSources(store.get('a.md'), { title: 'T', summary: 'A stored summary' }), false, 'a stored summary stays');
   store.stage('a.md', 'x', 'writing', 3);
   assert.equal(view.researchPaint.cardShowsSources(store.get('a.md'), idea), true, 'still listed until the preview arrives');

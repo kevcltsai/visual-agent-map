@@ -119,7 +119,7 @@ test('all matched: a finished proofread, every page read and held, nothing left 
   assert.equal(allMatched(outcome({ claimsChecked: undefined })), false, 'the claim check did not run');
 });
 
-test('legend and number style: level 1 line stands alone, one word for checking, the digit is readable and the same on every level', () => {
+test('legend: level 1 line stands alone, one word for checking; nothing is drawn on the card', () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const root = path.join(__dirname, '..');
@@ -137,7 +137,8 @@ test('legend and number style: level 1 line stands alone, one word for checking,
   }
   assert.ok(/\.modal\.vam-trust-modal \{ width: 640px/.test(css), 'the legend window is wider than the default');
   assert.ok(/\.vam-trust-info dd, \.vam-trust-info p \{ text-wrap: pretty/.test(css));
-  const rule = css.split('\n').find((l) => l.startsWith('.vam-node > .vam-trust {'));
-  assert.ok(/font-size: 12px/.test(rule) && /font-weight: 500/.test(rule) && /color: var\(--text-muted\)/.test(rule));
-  assert.ok(!/opacity|background|border/.test(rule), 'no fade, fill or frame on the digit');
+  const face = fs.readFileSync(path.join(root, 'experiences/visual-map/card-trust.ts'), 'utf8');
+  const paint = face.slice(face.indexOf('export function paintCardTrust'), face.indexOf('export class TrustInfoModal'));
+  assert.ok(/data-trust/.test(paint) && !/create(Span|Div|El)|setText|textContent/.test(paint), 'a card is for reading: the level adds nothing to its face');
+  assert.ok(!/\.vam-node > \.vam-trust/.test(css), 'no digit on the card');
 });

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Fixed: a picture book's start card no longer shows an expected cost in US dollars. VAM runs on your own subscription, so no money is spent directly; the card shows the cards, the time and the tokens only.
 - Fixed: the view-only notice for a Finder-copied map no longer flashes over another map when the window opens a default map first; it shows only if that copy is still the map on screen after a moment.
 - Picture book plan: before planning the chapters, the AI now reads the title and summary of the research cards each chapter was built from (never their text), and the plan's "章節根據" list shows, per chapter, which research cards it read as links you can click to open them. A chapter with more than 20 research cards says how many were not read. Research cards are only read, never changed.
 - Fixed: starting a picture book from the toolbar on a map with one root topic and no book tree no longer writes into your research cards (the plan paragraph, properties, positions, and later their text). The book now grows first as its own tree beside the research, linked back to it, and the book is written there. A map that already has a book (started or finished) goes on as before.
@@ -42,7 +43,7 @@ A tree can show the same ideas in another voice, as tabs beside it: "Original" a
 
 - The model and reasoning level are set in one place, the button in the chat box, and all AI work uses it. Picture books keep their own four models.
 - Web look-up and picture search pick a fast model themselves; with web research off, nothing goes online.
-- A picture book's start card shows the expected cost in US dollars and time, marked as an estimate, and first checks that Codex or Claude Code is set up.
+- A picture book's start card shows the expected time and tokens, marked as an estimate, and first checks that Codex or Claude Code is set up.
 
 ### Cards are easier to read
 

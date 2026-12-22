@@ -138,7 +138,7 @@ test('start nl: the token limit field, empty with the automatic limit as its pla
   const box = limitBox(modal);
   assert.ok(box); assert.equal(box.value, ''); assert.equal(box.attrs.placeholder, '1,000', 'the automatic limit in 萬'); assert.equal(box.attrs.step, '100');
   assert.ok(shown(box));
-  assert.match(estimateText(modal), /約 US\$4\.7 · 約 195 萬 token（估計值，不是上限）$/, 'automatic: the expected run (28 of the 68 bound calls, 27,800 tokens each, one hour for 3 cards), not the 10M floor');
+  assert.match(estimateText(modal), /約 195 萬 token（估計值，不是上限）$/, 'automatic: the expected run (28 of the 68 bound calls, 27,800 tokens each, one hour for 3 cards), not the 10M floor');
   assert.ok(!/次/.test(estimateText(modal)), 'no call count');
   assert.equal(warnText(modal), '');
   assert.ok(dom.texts(modal.modalEl).includes('萬 token'));
@@ -247,15 +247,15 @@ test('length first: the card count stays whatever the time; cost, making time an
   const small = estimateText(modal);
   assert.match(small, /^24 張卡 · 約 \d+ 分鐘/, 'every card, no "about"');
   assert.match(small, /萬 token（估計值，不是上限）$/, small);
-  const parts = text => { const m = /^24 張卡 · 約 (\d+) 分鐘 · 約 US\$([\d.]+) · 約 ([\d,]+) 萬 token/.exec(text); assert.ok(m, text); return { minutes: Number(m[1]), usd: Number(m[2]), tokens: Number(m[3].replace(/,/g, '')) }; };
+  const parts = text => { const m = /^24 張卡 · 約 (\d+) 分鐘 · 約 ([\d,]+) 萬 token/.exec(text); assert.ok(m, text); return { minutes: Number(m[1]), tokens: Number(m[2].replace(/,/g, '')) }; };
   const at = box => limitBox(box).attrs.placeholder;
   const placeholder30 = at(modal);
   pick(modal, 2);
   const long = estimateText(modal);
   assert.match(long, /^24 張卡 · /, 'the cards do not change');
   const a = parts(small), b = parts(long);
-  assert.ok(b.usd > a.usd && b.tokens > a.tokens && b.minutes > a.minutes, `3 hours costs more than 30 minutes: ${small} -> ${long}`);
-  assert.ok(b.usd / a.usd <= 4.01, 'the length factor is capped at 4x');
+  assert.ok(b.tokens > a.tokens && b.minutes > a.minutes, `3 hours costs more than 30 minutes: ${small} -> ${long}`);
+  assert.ok(b.tokens / a.tokens <= 4.01, 'the length factor is capped at 4x');
   assert.equal(at(modal), placeholder30, 'the automatic limit is the upper bound: it counts every card, whatever the time');
   modal.close();
 });

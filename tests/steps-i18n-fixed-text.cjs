@@ -96,3 +96,15 @@ test('image-translate menu lists the output-only languages in their own group an
   assert.equal(imageFileBase(''), 'image');
   assert.equal(imageFileBase('A cat: tea!'), 'A-cat-tea');
 });
+
+test('no interface text shows a money amount for AI usage: VAM runs on the owner\'s own subscription, so only tokens and time are shown', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  // A currency marker or word next to a number would read as a bill (owner rule 2026-12-22). Tokens, minutes and cards are fine.
+  const money = /US\$|\bUSD\b|美金|美元/;
+  for (const lang of ['en', 'zh-TW', 'zh-CN']) {
+    const lines = fs.readFileSync(path.join(__dirname, '..', 'i18n', `${lang}.ts`), 'utf8').split('\n');
+    const hits = lines.map((line, i) => [i + 1, line]).filter(([, line]) => money.test(line));
+    assert.deepEqual(hits.map(([n, l]) => `${lang}.ts:${n} ${l.trim().slice(0, 80)}`), [], `${lang}: money amount in interface text`);
+  }
+});

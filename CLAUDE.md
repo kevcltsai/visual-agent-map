@@ -15,3 +15,6 @@
 - The `.md` files under `core/steps/` and `ai/prompt-presets/` are prompts the product sends at runtime, not documentation.
 - The affected-test selector fails closed: unknown, tooling or fixture changes select the full suite. Do not weaken it to save time.
 - `test-deps.json` is local and gitignored; the test runner fetches it.
+
+## Product rules
+- Never show a money amount (US$, USD, 美元, 美金) for AI usage, in the interface, the README or release notes. VAM runs on the owner's own subscription, not a paid API, so a price is wrong and worries users. Show tokens and time only. `tests/steps-i18n-fixed-text.cjs` fails when interface text carries one.

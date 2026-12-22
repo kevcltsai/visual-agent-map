@@ -99,8 +99,8 @@ export function bookAutoTokenLimit(cards: number, kind?: BookKind): number {
 /*
  * What the start card shows is the EXPECTED run, not the upper bound above (the bound stays the token limit and the call cap).
  * Calibrated on the coffee benchmark book (30 minutes, illustrated, 5 chapters, 14 cards, all Sonnet), measured 2026-12-18:
- * 116 calls, 3,059,232 input + 169,387 output tokens, about US$7.81. The bound for 14 cards is 285 calls, so a run really
- * makes about 41% of it; a call really costs about 27.8k tokens (not 35k) and about US$0.067.
+ * 116 calls, 3,059,232 input + 169,387 output tokens. The bound for 14 cards is 285 calls, so a run really
+ * makes about 41% of it; a call really costs about 27.8k tokens (not 35k).
  */
 /** The benchmark book's measured run (see above). */
 export const BOOK_BENCHMARK = {
@@ -108,15 +108,12 @@ export const BOOK_BENCHMARK = {
   minutes: 30,
   calls: 116,
   inputTokens: 3_059_232,
-  outputTokens: 169_387,
-  usd: 7.81
+  outputTokens: 169_387
 } as const;
 /** The share of the upper-bound calls a run really makes: 116 measured / 285 bound (14 cards). */
 export const BOOK_EXPECTED_CALL_SHARE = 0.41;
 /** Tokens (input + output) of one call, measured: 3,228,619 / 116. */
 export const BOOK_EXPECTED_TOKENS_PER_CALL = 27_800;
-/** US dollars of one all-Sonnet call, measured: 7.81 / 116 (prompt caching included). */
-export const BOOK_EXPECTED_USD_PER_CALL = 0.0673;
 /**
  * Measured runs with their time, the calibration points of the start card's time (Sophia's trials, 2026-12-20, version 0.38.0,
  * reading time 30 minutes). `shownMinutes` is what the old worst-case time showed; `seconds` is from Start to the first finish:
@@ -166,11 +163,6 @@ export function bookOptionalShare(kind?: BookKind): number {
   const expected = bound * BOOK_RETRY_ALLOWANCE * BOOK_EXPECTED_CALL_SHARE;
   return Math.min(1, Math.max(0, (expected - BOOK_REQUIRED_CALLS_PER_CARD) / (bound - BOOK_REQUIRED_CALLS_PER_CARD)));
 }
-/** Price relative to Sonnet by model family (an assumption from public list prices, not measured). */
-export function bookModelPrice(model: string): number {
-  const id = model.toLowerCase();
-  return id.includes("haiku") ? 0.33 : id.includes("opus") ? 1.67 : 1;
-}
 /**
  * How a reading time changes a call: half of a call's tokens are the chapter text, so they follow the words per card
  * (minutes / cards against the benchmark's 30 / 14); the other half (plan, settings, instructions) does not (an assumption:
@@ -192,10 +184,6 @@ export function bookExpectedCalls(cards: number, kind?: BookKind): number {
 /** The expected tokens of a run (input + output), following the reading time. */
 export function bookExpectedTokens(cards: number, kind?: BookKind, minutes?: number): number {
   return Math.round(bookExpectedCalls(cards, kind) * BOOK_EXPECTED_TOKENS_PER_CALL * bookLengthFactor(cards, minutes));
-}
-/** The expected cost in US dollars; `price` is the models' price relative to Sonnet (1 = all Sonnet). */
-export function bookExpectedUsd(cards: number, kind?: BookKind, minutes?: number, price = 1): number {
-  return bookExpectedCalls(cards, kind) * BOOK_EXPECTED_USD_PER_CALL * bookLengthFactor(cards, minutes) * price;
 }
 
 /** The call cap of a run, internal only (the owner never sees or sets it): {@link BOOK_CALL_CAP_FACTOR} times the estimate, at least `minimum` (the "most AI calls in one automatic run" setting; {@link DEFAULT_BUDGET_LIMIT} without it). */

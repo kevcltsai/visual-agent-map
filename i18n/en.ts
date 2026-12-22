@@ -3556,8 +3556,7 @@ export const en = {
     "This is a normal mind map again. The progress bar, the book plan and the proofreading boxes were removed; the chapter text was not changed again, and other picture-book sections in the notes are still there.",
   "ui.book_add_budget_0": "Add budget and continue (about {0}M tokens)",
   "ui.book_budget_title_0_1": "Budget almost used up: {0} chapters wrapped up, {1} to go",
-  "ui.book_start_estimate_0_1_2_3":
-    "{0} cards · about {1} · about US${2} · about {3}M tokens (an estimate, not a limit)",
+  "ui.book_start_estimate_0_1_2": "{0} cards · about {1} · about {2}M tokens (an estimate, not a limit)",
   "ui.book_start_language": "Book language",
   "ui.book_start_language_hint":
     "The whole book is written in this language: chapters, preface, summaries and captions. Pre-filled from your mind map and its titles; change it if you want another.",

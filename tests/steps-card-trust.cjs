@@ -10,6 +10,8 @@ const { patchChecked, readChecked, shownChecked, CHECKED_KEY } = load('core/rese
 const { detailAiHash, summaryTextHash } = load('core/detail-ai-hash.ts', { obsidian });
 const { unsourcedHash } = load('core/research-unsourced.ts', { obsidian });
 
+const { patchWebBasis, readWebBasis } = load('core/web-basis.ts', { obsidian });
+
 const prose = { title: '租金', summary: '台北市區店面租金每坪 3,000 元。', detail: '## 租金\n台北市區店面租金每坪 3,000 元[^1]。' };
 const researched = (extra = {}) => ({
   ...prose,
@@ -43,26 +45,57 @@ test('a finished card in web mode that never used the web is 1; an older researc
   assert.equal(trustLevel({ ...never, detail, detailAiHash: detailAiHash(detail) }), 2);
 });
 
-test('a text with no look-up of its own is as good as the weakest card it was made from, whatever mode the card is in and whatever an older research left', () => {
-  for (const researchMode of ['research', 'local']) {
-    assert.equal(trustLevel(researched({ researchMode, webBasis: 'cards' })), 2, researchMode);
-    assert.equal(trustLevel(researched({ researchMode, webBasis: 'none' })), 1, researchMode);
-  }
-  const link = '內文 https://example.com/rent';
-  assert.equal(trustLevel(researched({ webBasis: 'none', detail: link, detailAiHash: detailAiHash(link) })), 1, 'an address the AI wrote is no look-up');
-  assert.equal(trustLevel(checked(researched({ webBasis: 'none' }))), 3, 'the proofread opened the pages of exactly this text');
-  assert.equal(trustLevel({ ...researched({ webBasis: 'cards' }), detail: '改過' }), 1);
+const based = (kind, extra = {}) => {
+  const note = researched(extra), fm = {};
+  patchWebBasis(fm, { webBasis: kind }, () => note, () => note);
+  return { ...note, ...readWebBasis(fm) };
+};
 
+test('a text with no look-up of its own is as good as the weakest card it was made from, whatever mode the card is in and whatever an older research left', () => {
+  for (const researchMode of ['research', 'local'])
+    for (const [kind, level] of [['cards', 2], ['mixed', 1], ['memory', 1]])
+      assert.equal(trustLevel(based(kind, { researchMode })), level, `${kind} ${researchMode}`);
+  const link = '內文 https://example.com/rent';
+  assert.equal(trustLevel(based('memory', { detail: link })), 1, 'an address the AI wrote is no look-up');
+  assert.equal(trustLevel(checked(based('memory'))), 3, 'the proofread opened the pages of exactly this text');
+  assert.equal(trustLevel({ ...based('cards'), detail: '改過' }), 1);
+  assert.equal(trustLevel(based('cards', { detailAiHash: undefined })), 2, 'a merge keeps no AI hash');
+  assert.equal(trustLevel({ ...based('cards', { detailAiHash: undefined }), detail: '改過' }), 1, 'an edit is still seen');
+  assert.equal(trustLevel(based('cards', { detailAiHash: detailAiHash('older text') })), 2, 'the hash of the text before a merge');
+});
+
+test('what a text is made from is judged by the texts, not by how the last run ended', () => {
   const idea = { ...prose, status: 'idea', researchMode: 'research' };
   const empty = { ...idea, summary: '', detail: '' };
   assert.equal(webBasisOf([researched(), empty]), 'cards', 'a card with nothing to give does not count');
-  assert.equal(webBasisOf([researched(), idea]), 'none');
-  assert.equal(webBasisOf([empty]), 'none');
-  assert.equal(basisLookedUp({ own: { ...idea, detail: '' }, cards: [researched()] }), true);
-  assert.equal(basisLookedUp({ own: researched({ researchRetrievedAt: undefined }), cards: [researched()] }), false, 'its own old text is sent to the AI too');
-  assert.equal(basisLookedUp({ cards: [], staged: { lookedUp: true } }), true, 'written from the look-ups of the cards below');
-  assert.equal(basisLookedUp({ cards: [researched()], staged: { lookedUp: false } }), false);
-  assert.equal(basisLookedUp({ cards: [idea], staged: { lookedUp: true } }), false);
+  assert.equal(webBasisOf([researched(), idea]), 'mixed');
+  assert.equal(webBasisOf([empty]), 'mixed');
+  assert.equal(webBasisOf([researched({ status: 'error' })]), 'cards', 'the text of the research before the failed one');
+  assert.equal(webBasisOf([{ ...idea, status: 'error' }]), 'mixed');
+  const old = researched({ researchRetrievedAt: undefined });
+  const from = extra => basisLookedUp({ cards: [researched()], fresh: true, ...extra });
+  assert.equal(from({ own: { ...idea, detail: '' } }), true);
+  assert.equal(from({ own: old }), false, 'its own old text is sent to the AI too');
+  assert.equal(from({ own: researched({ status: 'error' }) }), true, 'the retry of a failed integration');
+  assert.equal(from({ own: based('mixed') }), true, 'integrated before its cards were researched, now written anew');
+  assert.equal(from({ own: based('mixed'), fresh: false }), false, 'a merge keeps the old text');
+  assert.equal(from({ own: based('memory') }), false);
+  assert.equal(from({ own: { ...based('mixed'), detail: '我改過' } }), false);
+  assert.equal(from({ cards: [], staged: { lookedUp: true } }), true, 'written from the look-ups of the cards below');
+  assert.equal(from({ staged: { lookedUp: false } }), false);
+  assert.equal(from({ cards: [idea], staged: { lookedUp: true } }), false);
+});
+
+test('a program step (a chart, a proofread fix) carries the record to the new text, but not over an edit; an undo puts the stored one back', () => {
+  const note = based('cards'), next = { ...note, detail: `${note.detail} 補一句。` };
+  const step = before => { const fm = { 'web-basis': note.webBasis }; patchWebBasis(fm, { aiDetail: 'follow-up' }, () => before, () => next); return trustLevel({ ...next, ...readWebBasis(fm) }); };
+  assert.equal(step(note), 2 );
+  assert.equal(step({ ...note, detail: '改過' }), 1);
+  const fm = {};
+  patchWebBasis(fm, { webBasis: note.webBasis }, () => next, () => next);
+  assert.equal(fm['web-basis'], note.webBasis);
+  patchWebBasis(fm, { webBasis: null }, () => next, () => next);
+  assert.deepEqual(fm, {});
 });
 
 test('a quick research is 2; a full research with no record of its proofread (an old card) is 2', () => {

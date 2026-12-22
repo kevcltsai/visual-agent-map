@@ -1,9 +1,10 @@
-import { matchesAiHash, summaryOwner } from "./detail-ai-hash";
+import { isPureAiDetail, matchesAiHash, summaryOwner } from "./detail-ai-hash";
 import { childContribution } from "./integration-content";
 import { shownChecked } from "./research-checked";
 import { shownUnsourced } from "./research-unsourced";
 import type { ResearchProofOutcome } from "./steps/research-proof/outcome";
 import type { Note } from "./repository-note-types";
+import { webBasisNow } from "./web-basis";
 
 /**
  * 可信度 of a card (3 highest), worked out by the program from what the stored records say, never rated by the AI:
@@ -56,33 +57,46 @@ const lookedUp = (note: TrustNote): boolean => !!note.researchRetrievedAt || /ht
 export function trustLevel(note: TrustNote | undefined): TrustLevel | undefined {
   if (!note) return undefined;
   if (note.status !== "completed" || note.researchOutline) return 1; // also a card the user wrote: no web check was ever done
-  if (editedSinceAi(note)) return 1;
+  const basis = webBasisNow(note);
+  if (basis === undefined ? editedSinceAi(note) : basis === "edited") return 1;
   if (shownUnsourced(note) !== undefined) return 1; // a mark that still shows: claims on the card with no source behind them
   const researched = note.researchMode === "research";
   if (researched && !note.researchOverview && shownChecked(note)) return 3;
-  if (note.webBasis) return note.webBasis === "cards" ? 2 : 1;
+  if (basis) return basis === "cards" ? 2 : 1;
   return researched && lookedUp(note) ? 2 : 1;
 }
+
+/** Whether the text of a card is backed by the web, also when its latest run failed or is still on: the text is the one from before. */
+const textLookedUp = (card: Note): boolean =>
+  (trustLevel(card.status === "error" || card.status === "running" ? { ...card, status: "completed" } : card) ?? 1) >=
+  2;
 
 /**
  * The `web-basis` of a text put together from cards: "cards" only when every one of them was looked up (one with nothing to give does
  * not count). The card's own old text is one of them whenever the AI or the merge is given it.
  */
-export function webBasisOf(cards: readonly Note[]): "cards" | "none" {
+export function webBasisOf(cards: readonly Note[]): "cards" | "mixed" {
   const given = cards.filter(card => childContribution(card, true) !== "none");
-  return given.length > 0 && given.every(card => (trustLevel(card) ?? 1) >= 2) ? "cards" : "none";
+  return given.length > 0 && given.every(textLookedUp) ? "cards" : "mixed";
 }
 
-/** Whether everything an integration is written from was looked up on the web. */
+/** Whether everything an integration is written from was looked up on the web. The user's own source files do not count against it, as in a research. */
 export function basisLookedUp(input: {
   /** The card as it was, when its old text is sent. */
   own?: Note;
+  /**
+   * The whole text is written anew. An earlier integration that nobody edited then does not count: the AI is told to keep of it only
+   * what the cards still support. Else a card integrated before its cards were researched could never rise again.
+   */
+  fresh?: boolean;
   cards: readonly Note[];
   /** Set when it is also written from the look-ups of cards still being written: whether each of those searched the web. */
   staged?: { lookedUp: boolean };
 }): boolean {
   if (input.staged && !input.staged.lookedUp) return false;
-  const cards = [...(input.own?.detail.trim() ? [input.own] : []), ...input.cards];
+  const { own } = input;
+  const counts = own?.detail.trim() && !(input.fresh && webBasisNow(own) === "mixed" && isPureAiDetail(own));
+  const cards = [...(own && counts ? [own] : []), ...input.cards];
   const none = cards.every(card => childContribution(card, true) === "none");
   return none ? !!input.staged : webBasisOf(cards) === "cards";
 }

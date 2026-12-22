@@ -575,14 +575,14 @@ integrationTest('an integration records whether its cards were looked up: 低 fr
   const integrate = () => f.view.topicIntegration.integrateChildren(f.parent, { ...f.options(), subtreeIntegration: true }, 'Integrate', undefined, m => assert.fail(m));
   await f.repo.updateNote(f.parent.path, { researchMode: 'research', aiDetail: 'rewrite', summary: 'AI conclusion', detail: 'AI knowledge' });
   await integrate();
-  assert.match(await raw(), /web-basis: none/);
+  assert.match(await raw(), /web-basis: mixed v1:/);
   assert.equal(trustLevel(await read()), 1);
   await f.view.history.undo().undo();
   assert.doesNotMatch(await raw(), /web-basis/);
   await f.repo.updateNote(f.parent.path, { aiDetail: 'rewrite', detail: '' });
   await f.repo.updateNote(f.child.path, { researchMode: 'research', researchRetrievedAt: '2026-12-22T10:00:00.000Z', aiDetail: 'result', summary: 'Looked up summary', detail: 'Looked up finding.' });
   await integrate();
-  assert.match(await raw(), /web-basis: cards/);
+  assert.match(await raw(), /web-basis: cards v1:/);
   assert.equal(trustLevel(await read()), 2);
 });
 integrationTest('an explicit note style that merges keeps the merge update (and the old Detail) in the integration', async () => {
@@ -2878,6 +2878,20 @@ integrationTest('multi-select synthesis with a preview: the draft request asks f
   assert.equal((await h.repo.readMap(h.mapPath)).nodes.length, count, 'redo brings it back');
   const redone = await h.repo.readNote(made.path);
   assert.equal(redone.preview, SYN_PREVIEW); assert.equal(redone.previewAutoHash, written.previewAutoHash);
+});
+integrationTest('selected cards integrated into a new card: 中 only when every one was looked up on the web, 低 once the user edits it', async () => {
+  const { trustLevel } = load('core/card-trust.ts', { obsidian });
+  for (const [all, level] of [[true, 2], [false, 1]]) {
+    const h = await templateHarness({ language: 'en', reply: () => ({ summary: 'Synth', detail: '### Core conclusions\n\nTwo', visualReferences: [], suggestions: [] }) });
+    const other = await h.repo.createNote('Other', 'model-a', h.doc, h.mapPath, 'workspace'); h.doc.nodes.push(other); await h.repo.saveMap(h.mapPath, h.doc);
+    for (const card of [h.topic, other])
+      await h.repo.updateNote(card.path, { status: 'completed', researchMode: 'research', aiDetail: 'rewrite', summary: `About ${card.id}`, detail: `Found ${card.id}`, ...(all || card === other ? { researchRetrievedAt: '2026-12-22T10:00:00.000Z' } : {}) });
+    await createIntegratedNode(h.view, 'Combined', [h.topic, other], 'Compare');
+    const made = h.view.map.nodes.find(node => ![h.topic.id, other.id].includes(node.id));
+    const note = await h.repo.readNote(made.path);
+    assert.equal(trustLevel(note), level, `every card looked up: ${all}`);
+    assert.equal(trustLevel({ ...note, detail: `${note.detail}\n\nMy own words.` }), 1);
+  }
 });
 // On a map with a final question an integration must see which cards were never researched, in the tree root's own sources too.
 const sourcesText = context => context.referenceGroups.flatMap(group => group.documents.map(doc => doc.content)).join('\n');

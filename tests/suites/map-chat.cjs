@@ -3021,6 +3021,26 @@ const addRoot = (ref, title, parentId = '') => ({ kind: 'add_child', parentId, t
 const children = (h, id) => h.view.map.nodes.filter(n => n.parentId === id);
 const titleOf = async (h, node) => (await h.repo.readNote(node.path)).title;
 
+integrationTest('goal: set_goal folds the other first-layer branch and saves the goal; changing it and clear_goal give the fold back; a deeper card is refused; the reply is one undo step', async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate(); h.open();
+  h.view.history.push({ undo: async () => {}, redo: async () => {}, label: 'earlier' });
+  const lines = await apply(h, [{ kind: 'set_goal', goal: 'sleep better', nodeIds: [h.ids.b] }]);
+  eq(lines.map(l => l.status), ['done'], JSON.stringify(lines)); assert.match(lines[0].text, /Set the goal: sleep better/);
+  let saved = await h.saved();
+  assert.equal(saved.find(n => n.id === h.ids.a).collapsed, true, 'the other branch is folded');
+  assert.equal(saved.find(n => n.id === h.ids.b).collapsed, false);
+  assert.equal(h.view.map.goal.focus, h.ids.b); assert.deepEqual(JSON.parse(JSON.stringify(h.view.map.goal.folded)), [h.ids.a]);
+  assert.equal(h.view.history.undoEntry.label, 'AI chat reply');
+  const deeper = await apply(h, [{ kind: 'set_goal', goal: 'x', nodeIds: [h.ids.c] }]);
+  eq(deeper.map(l => l.status), ['skipped']); assert.equal(h.view.map.goal.focus, h.ids.b, 'the goal stays');
+  await apply(h, [{ kind: 'set_goal', goal: 'REM', nodeIds: [h.ids.a] }]);
+  saved = await h.saved();
+  assert.equal(saved.some(n => n.collapsed), false, 'Body is given back; Mind has no subcards to fold');
+  const cleared = await apply(h, [{ kind: 'clear_goal' }, { kind: 'clear_goal' }]);
+  eq(cleared.map(l => l.status), ['done', 'skipped']);
+  saved = await h.saved();
+  assert.equal(saved.some(n => n.collapsed), false, 'nothing stays folded'); assert.equal(h.view.map.goal, undefined);
+});
 // A9：P1.4 局部推開取代整圖重排（決策 A9-UI）。舊：第六行是自動整圖排版；新：卡片局部放置，沒有整圖排版行。
 integrationTest('B1 core: a root card plus three levels, tied together with new:<ref>, are built on an empty map with the same parent/child shape as the reply', async () => {
   const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); assert.equal(h.view.map.nodes.length, 0);

@@ -1551,6 +1551,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_do_set_kind_0_1": "把“{0}”的卡片类型改为{1}",
   "ui.map_chat_do_set_kind_many_0_1": "把 {0} 张卡片的类型改为{1}",
   "ui.map_chat_do_set_image_note_0": "写下图片说明：“{0}”",
+  "ui.map_chat_do_set_goal_0": "设定目标：{0}",
   "ui.map_chat_do_add_relation_0_1_2": "把“{0}”连到“{1}”（{2}）",
   "ui.map_chat_do_remove_relation_0_1": "删除“{0}”与“{1}”之间的关系",
   "ui.map_chat_do_appearance_0": "设置“{0}”的外观",
@@ -1716,6 +1717,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_locate": "定位 ›",
   "ui.map_chat_skip_parent_missing": "上层卡片没有建立",
   "ui.map_chat_skip_no_children": "这张卡片没有子卡片",
+  "ui.map_chat_skip_no_goal": "这张图没有目标",
   "ui.map_chat_skip_research_running": "这张地图已有研究正在进行",
   "ui.map_chat_skip_researched_in_chain": "这次已研究过",
   "ui.map_chat_skip_book_outline": "做图文书时先只排大纲，资料等写书时再查",
@@ -1870,6 +1872,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_live_plan_0": "有一份计划等你确认：{0}",
   "ui.map_chat_do_find_images_0": "开始为“{0}”找图",
   "ui.map_chat_do_place_image_0": "开始找一张图放到画布：{0}",
+  "ui.map_chat_do_clear_goal": "清除目标",
   "ui.map_chat_images_canvas_done": "找到 1 张图，已放到画布",
   "ui.map_chat_line_canvas_image_done": "已把网络图片放到画布",
   "ui.map_chat_line_canvas_image_missed": "没找到可放到画布的图片",
@@ -1883,6 +1886,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_image_alt": "图片",
   "ui.map_chat_skip_images_dup": "这则回复已经为这张卡片找过图",
   "ui.map_chat_skip_plain_tab": "请先到“原版”",
+  "ui.map_chat_skip_goal_branch": "目标要指向这张图第一层的分支",
   "ui.map_chat_images_queued": "等待找图",
   "ui.map_chat_images_progress_0_1": "已完成 {0}／{1}",
   "ui.map_chat_images_summary_0_1": "已放入 {0} 张卡片，{1} 个没找到",
@@ -3900,5 +3904,12 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.removal_undo_after_change": "这次移除之后图又改过，无法从这里复原。可按 Cmd／Ctrl+Z 一步步退回。",
   "ui.ask_here": "问这一块",
   "ui.ask_here_note": "📍这里",
-  "ui.ask_here_draft": "📍这里："
+  "ui.ask_here_draft": "📍这里：",
+  "ui.goal_info_title": "关于目标",
+  "ui.goal_info_what":
+    "离目标最近的分支，连线是粗橙线；其他第一层分支已折叠，内容都还在。点击分支上的“展开”就能打开，目标不会再把它折叠。",
+  "ui.goal_info_next":
+    "要换目标，在 AI 对话里说你现在想从这张图得到什么。要拿掉，点击“清除目标”，折叠的分支会恢复；两者都能撤销。",
+  "ui.goal_info_gone": "原本标出的分支已经不在第一层，所以现在没有标示。在 AI 对话里再说一次你的目标，就会重新标出。",
+  "ui.goal_clear": "清除目标"
 };

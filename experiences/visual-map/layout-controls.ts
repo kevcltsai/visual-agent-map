@@ -15,6 +15,7 @@ import { Notice, type Menu } from "obsidian";
 import { t } from "../../i18n";
 import { layoutOf, type LayoutKind, type LayoutSpacing, cardsOverlapAny } from "../../map-layout";
 import { actionNotice } from "./note-style-picker";
+import { clearGoal, firstLayerBranches, noteUserToggle } from "../../core/map-goal";
 import type VisualAgentMapPlugin from "../../main";
 
 const BRANCH_DIRECTIONS: BranchDirection[] = ["right", "left", "down", "up"];
@@ -270,6 +271,8 @@ export class LayoutControls {
       if (plain.applyLevel(clone(this.map.nodes), shownLevels)) {
         await this.mapWrite.mapChange(map => {
           plain.applyLevel(map.nodes, shownLevels);
+          // The reader set every fold by hand, so the goal gives none of them back and folds none of them again.
+          if (map.goal) map.goal = noteUserToggle(map.goal, ...firstLayerBranches(map.nodes));
           plain.asOriginal(() => this.mapLayout.arrangeAll(map));
         });
         if (this.history.undoEntry) this.history.undoEntry.label = t("ui.collapse_levels");
@@ -298,6 +301,8 @@ export class LayoutControls {
               : undefined;
           this.mapLayout.heightPin = pinned ? { id: n.id, height: pinned } : null;
           n.collapsed = !n.collapsed;
+          // A fold the reader makes by hand is theirs: a goal never overrides it.
+          if (map.goal) map.goal = noteUserToggle(map.goal, n.id);
           // Folding moves nothing; unfolding keeps the revealed cards where they were stored and pushes only what they cover.
           if (tidy || !this.mapLayout.placesLocally(map)) this.mapLayout.arrangeAll(map);
           else if (!n.collapsed) {
@@ -332,6 +337,17 @@ export class LayoutControls {
       }
       const placed = this.map?.nodes.find(item => item.id === node.id);
       if (placed) this.focusNode(placed, true, true);
+    });
+  }
+  /** The goal bar's clear button: removes the goal and gives back the branches it folded; one undo step. */
+  clearGoalNow(): void {
+    this.mapQueue.enqueue(async () => {
+      if (!this.map?.goal) return;
+      await this.mapWrite.mapChange(map => {
+        clearGoal(map.nodes, map.goal);
+        delete map.goal;
+        this.mapLayout.arrangeAll(map);
+      });
     });
   }
   /** The directions this branch may take of its own: those the parse keeps (never the one opposite its parent's). */

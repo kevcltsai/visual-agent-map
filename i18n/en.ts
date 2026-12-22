@@ -1647,6 +1647,7 @@ export const en = {
   "ui.map_chat_do_set_kind_0_1": "Set the type of “{0}” to {1}",
   "ui.map_chat_do_set_kind_many_0_1": "Set the type of {0} cards to {1}",
   "ui.map_chat_do_set_image_note_0": "Write the picture's note: “{0}”",
+  "ui.map_chat_do_set_goal_0": "Set the goal: {0}",
   "ui.map_chat_do_add_relation_0_1_2": "Link “{0}” to “{1}” ({2})",
   "ui.map_chat_do_remove_relation_0_1": "Remove the relation between “{0}” and “{1}”",
   "ui.map_chat_do_appearance_0": "Set the appearance of “{0}”",
@@ -1825,6 +1826,7 @@ export const en = {
   "ui.map_chat_locate": "Locate ›",
   "ui.map_chat_skip_parent_missing": "the parent card was not created",
   "ui.map_chat_skip_no_children": "the card has no subcards",
+  "ui.map_chat_skip_no_goal": "the map has no goal",
   "ui.map_chat_skip_research_running": "research is already running on this map",
   "ui.map_chat_skip_researched_in_chain": "already researched in this chain",
   "ui.map_chat_skip_book_outline":
@@ -1987,6 +1989,7 @@ export const en = {
   "ui.map_chat_live_plan_0": "A plan is waiting for you: {0}",
   "ui.map_chat_do_find_images_0": "Start looking for pictures for “{0}”",
   "ui.map_chat_do_place_image_0": "Start looking for a picture to put on the canvas: {0}",
+  "ui.map_chat_do_clear_goal": "Clear the goal",
   "ui.map_chat_images_canvas_done": "Found 1 picture and put it on the canvas",
   "ui.map_chat_line_canvas_image_done": "Put a web picture on the canvas",
   "ui.map_chat_line_canvas_image_missed": "No picture was found to put on the canvas",
@@ -2000,6 +2003,7 @@ export const en = {
   "ui.map_chat_image_alt": "Picture",
   "ui.map_chat_skip_images_dup": "this card was already searched in this reply",
   "ui.map_chat_skip_plain_tab": "this tree shows a tab: go to “Original” first",
+  "ui.map_chat_skip_goal_branch": "the goal needs first-layer branches of this map",
   "ui.map_chat_images_queued": "Waiting to search",
   "ui.map_chat_images_progress_0_1": "{0} of {1} done",
   "ui.map_chat_images_summary_0_1": "Put pictures into {0} card(s), {1} not found",
@@ -4183,7 +4187,15 @@ export const en = {
     "The map changed after this removal, so it can't be undone from here. Press Cmd/Ctrl+Z to step back.",
   "ui.ask_here": "Ask about this spot",
   "ui.ask_here_note": "📍Here",
-  "ui.ask_here_draft": "📍Here: "
+  "ui.ask_here_draft": "📍Here: ",
+  "ui.goal_info_title": "About the goal",
+  "ui.goal_info_what":
+    "The branches nearest the goal have thick orange lines. The other first-layer branches are folded, with nothing deleted; press a branch's Expand button to open it, and the goal will not fold it again.",
+  "ui.goal_info_next":
+    "To change the goal, tell the AI chat what you want from this map now. To remove it, press Clear the goal: the folded branches open again. Undo works for both.",
+  "ui.goal_info_gone":
+    "The branch marked for this goal is no longer on the first layer, so no line is marked now. Tell the AI chat your goal again to mark one.",
+  "ui.goal_clear": "Clear the goal"
 } as const;
 
 export type TranslationKey = keyof typeof en;

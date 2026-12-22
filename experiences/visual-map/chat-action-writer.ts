@@ -57,6 +57,7 @@ import { aiLockBlock, type AiLockOp, type AiLockReason } from "../../core/ai-loc
 import { MAP_CHAT_ANCHOR_PREFIX, MAP_CHAT_NEW_PREFIX, type MapChatAction } from "../../core/steps/map-chat/step";
 import type VisualAgentMapPlugin from "../../main";
 import { notePictures } from "./research-write";
+import { applyGoal, clearGoal, firstLayerBranches, noteUserToggle } from "../../core/map-goal";
 
 /** What one chat action came to: written, skipped with a reason (shown in the chat), or failed. */
 export type ChatOutcome =
@@ -452,6 +453,39 @@ export class ChatActionWriter {
         await this.ports.mapChange(map => {
           const target = map.nodes.find(item => item.id === node.id);
           if (target) target.collapsed = collapsed;
+          // Asked for by the reader, so it is their own fold: the goal does not override it later.
+          if (target && map.goal) map.goal = noteUserToggle(map.goal, target.id) ?? map.goal;
+          this.ports.arrangeAll(map);
+        });
+        return done;
+      }
+      case "set_goal": {
+        this.ports.flushChatRender();
+        const ids = action.nodeIds.map(id => real(id));
+        if (ids.some(id => id === null)) return skipped("ui.map_chat_skip_parent_missing");
+        // Only first-layer branches can be near: anything else is left out, never guessed.
+        const live = new Set(firstLayerBranches(this.map.nodes));
+        if (!ids.every(id => id !== null && live.has(id))) return skipped("ui.map_chat_skip_goal_branch");
+        let applied = false;
+        await this.ports.mapChange(map => {
+          const goal = applyGoal(map.nodes, map.goal, {
+            text: action.goal,
+            focus: ids[0] as string,
+            second: ids[1] ?? undefined
+          });
+          if (!goal) return;
+          map.goal = goal;
+          applied = true;
+          this.ports.arrangeAll(map);
+        });
+        return applied ? done : skipped("ui.map_chat_skip_goal_branch");
+      }
+      case "clear_goal": {
+        this.ports.flushChatRender();
+        if (!this.map.goal) return skipped("ui.map_chat_skip_no_goal");
+        await this.ports.mapChange(map => {
+          clearGoal(map.nodes, map.goal);
+          delete map.goal;
           this.ports.arrangeAll(map);
         });
         return done;
@@ -1155,6 +1189,10 @@ export class ChatActionWriter {
       case "collapse_topic":
       case "expand_topic":
         return check("write", [real(action.nodeId)]);
+      // The goal only changes how the map is shown, like focus: no card note is written.
+      case "set_goal":
+      case "clear_goal":
+        return null;
       case "move_topic":
         return check("move", [action.nodeId], real(action.newParentId));
       case "reorder_topics":

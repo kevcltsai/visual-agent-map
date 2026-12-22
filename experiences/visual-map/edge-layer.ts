@@ -28,6 +28,7 @@ import {
 import { analysisRoles, childIndex, parentIdsForNode, type MapNode } from "../../map-model";
 import { layoutOf, type LayoutKind } from "../../map-layout";
 import { t } from "../../i18n";
+import { goalLines } from "../../core/map-goal";
 import type { ChangeWhy } from "./tree-changes";
 
 type CardBox = RelationBox;
@@ -284,6 +285,8 @@ export class EdgeLayer {
     );
     const mapDirection = layoutOf(this.map).direction;
     const allNodes = this.map.nodes;
+    // With a goal, the lines into the nearest branches are drawn thick; without one nothing here changes.
+    const goalOf = goalLines(allNodes, this.map.goal);
     const hotNow = this.shownChanges();
     const edgeDepth = treeDepthResolver(allNodes);
     const directionOf = branchDirectionResolver(
@@ -372,6 +375,7 @@ export class EdgeLayer {
         if (!node.aimKind && this.cardMarks.styleOf(node.id).includes("line-thick"))
           path.setAttribute("data-line-thick", "");
         if (parentId !== node.parentId) path.addClass("vam-edge-convergence");
+        else if (goalOf.size) path.setAttribute("data-goal-line", goalOf.get(node.id) ?? "other");
         // A mind map's own parent line is drawn lighter than the semantic lines (decision 35); AIM and the share viewer keep the accent line.
         if (!this.map.aim && parentId === node.parentId) path.setAttribute("data-parent-line", "");
         // An analysis tree's evidence points up at what it supports: a purple line with an arrow at the parent's end.

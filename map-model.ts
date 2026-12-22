@@ -12,6 +12,7 @@ import {
 import { cleanBranchLayouts } from "./layouts/compose";
 import { readKnowledgeRefs } from "./experiences/visual-map/knowledge-refs";
 import { isLayoutKind, isStoredLayoutSpacing, type MapLayout } from "./map-layout";
+import { sanitizeGoal, type MapGoal } from "./core/map-goal";
 import { isContentLanguage, t, translate, type ContentLanguage, type NoteLanguage } from "./i18n";
 import {
   analysisRoles,
@@ -61,6 +62,8 @@ export interface MapDocument {
   detailTemplateId?: string;
   /** Default tone preset id for the map; absent = academic. */
   toneId?: string;
+  /** What the reader wants from this map and the branches nearest to it (core/map-goal.ts). Absent = no goal, nothing is marked or folded. */
+  goal?: MapGoal;
   /** Semantic links between topics (evidence for a hypothesis, prerequisite knowledge). Absent when there are none. */
   topicRelations?: TopicRelation[];
   /** Free images and boundary frames drawn on the canvas. Absent when there are none. */
@@ -591,6 +594,11 @@ export function parseMap(content: string, log?: RelationLogger): MapDocument {
     throw new Error(t("ui.invalid_mind_map_format"));
   if (map.detailTemplateId !== undefined && typeof map.detailTemplateId !== "string") delete map.detailTemplateId;
   if (map.toneId !== undefined && typeof map.toneId !== "string") delete map.toneId;
+  if (map.goal !== undefined) {
+    const goal = sanitizeGoal(map.goal);
+    if (goal) map.goal = goal;
+    else delete map.goal;
+  }
   if (map.outputLanguage !== undefined && !isContentLanguage(map.outputLanguage)) delete map.outputLanguage;
   if (map.aiMode !== undefined && !isMapAiMode(map.aiMode)) delete map.aiMode;
   if (

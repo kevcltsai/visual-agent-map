@@ -101,6 +101,10 @@ export function chatActionLabel(
       return t("ui.map_chat_do_collapse_0", title(action.nodeId));
     case "expand_topic":
       return t("ui.map_chat_do_expand_topic_0", title(action.nodeId));
+    case "set_goal":
+      return t("ui.map_chat_do_set_goal_0", action.goal);
+    case "clear_goal":
+      return t("ui.map_chat_do_clear_goal");
     case "auto_layout":
       return t("ui.map_chat_do_auto_layout");
     case "focus_topic":

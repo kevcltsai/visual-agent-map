@@ -30,6 +30,7 @@ const suites = [
   'reframing.cjs',
   'legacy-aim-map.cjs',
   'workspace-folders.cjs',
+  'map-goal.cjs',
   'upgrade-0.18.cjs',
   'partial-structured.cjs',
   'research-progress.cjs',

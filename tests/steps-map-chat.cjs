@@ -144,7 +144,7 @@ const MAP_CHAT_REQUIRED = ['kind', 'imagesOff'];
 test('schema lists exactly the kinds and run actions, and only kind and imagesOff are required of an action', () => {
   const properties = MAP_CHAT_SCHEMA.properties.actions.items.properties;
   assert.deepEqual(plain(properties.kind.enum), plain(MAP_CHAT_ACTION_KINDS));
-  assert.equal(MAP_CHAT_ACTION_KINDS.length, 31);
+  assert.equal(MAP_CHAT_ACTION_KINDS.length, 33);
   assert.deepEqual(plain(properties.action.enum), [...plain(MAP_RUN_ACTIONS), '']);
   assert.deepEqual(plain(MAP_CHAT_SCHEMA.properties.actions.items.required), MAP_CHAT_REQUIRED);
   // Codex strict output: every object in the schema Codex gets, top level included, lists all its properties as required (a missing one is a 400).
@@ -709,7 +709,7 @@ test('B1 limit: the 100th action is kept and the 101st is dropped as too_many', 
   assert.equal(hundred.actions.length, 100); assert.deepEqual(hundred.rejected, []);
   const more = parse(reply(...rows(101)));
   assert.equal(more.actions.length, 100); assert.deepEqual(more.rejected, [{ index: 100, code: 'too_many' }]);
-  assert.deepEqual(plain(MAP_CHAT_ACTION_KINDS.slice(-15, -8)), ['set_topic_kind', 'ask_topic_kind', 'add_relation', 'remove_relation', 'set_appearance', 'rename_map', 'reorder_topics']);
+  assert.deepEqual(plain(MAP_CHAT_ACTION_KINDS.slice(-17, -10)), ['set_topic_kind', 'ask_topic_kind', 'add_relation', 'remove_relation', 'set_appearance', 'rename_map', 'reorder_topics']);
 });
 test('B1 compat: a step version 2 reply (no ref key anywhere) still parses', () => {
   const old = key => ({ kind: key, nodeId: '', parentId: '', newParentId: '', title: '', summary: '', detail: '', path: '', find: '', replace: '', content: '', nodeIds: [], all: false, branch: false, action: '', goal: '', direction: '' });
@@ -792,7 +792,7 @@ test('B1 view operations: collapse_topic, expand_topic and focus_topic need a ca
 test('B1 schema: ref is a string property and the kinds list ends with the view operations, then the topic type actions (chat 03), then the relation actions (chat 06), then the appearance action (chat 08), then reorder_topics (persona 23)', () => {
   const properties = MAP_CHAT_SCHEMA.properties.actions.items.properties;
   assert.deepEqual(plain(properties.ref), { type: 'string' });
-  assert.deepEqual(plain(properties.kind.enum).slice(10), ['create_map', 'open_map', 'collapse_topic', 'expand_topic', 'auto_layout', 'focus_topic', 'set_topic_kind', 'ask_topic_kind', 'add_relation', 'remove_relation', 'set_appearance', 'rename_map', 'reorder_topics', 'add_anchor', 'link_anchor', 'read_md_file', 'edit_book_plan', 'edit_book_thread', 'place_image', 'move_anchor', 'set_image_note']);
+  assert.deepEqual(plain(properties.kind.enum).slice(10), ['create_map', 'open_map', 'collapse_topic', 'expand_topic', 'auto_layout', 'focus_topic', 'set_topic_kind', 'ask_topic_kind', 'add_relation', 'remove_relation', 'set_appearance', 'rename_map', 'reorder_topics', 'add_anchor', 'link_anchor', 'read_md_file', 'edit_book_plan', 'edit_book_thread', 'place_image', 'move_anchor', 'set_image_note', 'set_goal', 'clear_goal']);
 });
 test('B1 context: map titles (cleaned, at most 200) and the noEditableMap flag reach the model; the selection size is kept', () => {
   const titles = Array.from({ length: 260 }, (_, i) => `Map ${i}`);
@@ -2621,4 +2621,13 @@ test('a new map keeps two independent roots, and a map without create_map is nev
   assert.deepEqual(two.actions.filter(action => action.kind === 'add_child').map(action => action.parentId), ['', '']);
   const open = parse(reply(...['A', 'B', 'C', 'D'].map(title => item('add_child', { title }))));
   assert.ok(open.actions.every(action => action.parentId === ''));
+});
+
+test('B1 goal: set_goal needs a description and one or two existing cards; clear_goal needs nothing', () => {
+  const ok = parse(reply(item('set_goal', { description: 'asset allocation by economy', nodeIds: ['a', 'b'] }), item('clear_goal')));
+  assert.deepEqual(plain(ok.actions), [{ kind: 'set_goal', goal: 'asset allocation by economy', nodeIds: ['a', 'b'] }, { kind: 'clear_goal' }]);
+  assert.deepEqual(plain(parse(reply(item('set_goal', { nodeIds: ['a'] }))).rejected), [{ index: 0, code: 'missing_field' }]);
+  assert.deepEqual(plain(parse(reply(item('set_goal', { description: 'x', nodeIds: [] }))).rejected), [{ index: 0, code: 'missing_field' }]);
+  assert.deepEqual(plain(parse(reply(item('set_goal', { description: 'x', nodeIds: ['a', 'b', 'c'] }))).rejected), [{ index: 0, code: 'unknown_node' }]);
+  assert.deepEqual(plain(parse(reply(item('set_goal', { description: 'x', nodeIds: ['nope'] }))).rejected), [{ index: 0, code: 'unknown_node' }]);
 });

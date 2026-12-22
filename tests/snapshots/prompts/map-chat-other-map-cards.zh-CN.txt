@@ -18,6 +18,7 @@
 - rename_map：title（為你正在對話的這張地圖取的短名字，用使用者提問的語言）。只能放在第一個動作，且只在 context 的 "mapNeedsName" 為 true（這張地圖還沒有名字）時使用：依使用者的第一個需求取名，再照常用 add_child 建樹。"mapNeedsName" 不存在時不要送出。
 - open_map：title（要切換過去的地圖名稱，逐字複製自 "mapTitles"）。只能放在最後一個動作，用於使用者要求前往或打開另一張地圖。"mapTitles" 裡沒有符合的就在 "reply" 說明，不要加這個動作。
 - collapse_topic / expand_topic：nodeId（既有卡片 id 或 "new:<ref>"）。收合或展開該卡片的分支（只改畫面）。使用者說把分支「展開」「打開」「顯示出來」時用 expand_topic；只有要產生新的子卡片時，才用 run_map_action 的 expand。
+- set_goal：description（使用者想從這張圖得到什麼，用他自己的話，20 字內）、nodeIds（一或兩個既有的第一層分支 id：最靠近目標的分支放前面，最多再加一個次要的）。只在使用者說出或改變他想從圖得到什麼時才用。選「最直接通往目標」的分支，不是只是提到目標字眼的分支；最多兩個。只改畫面（近的分支連線變粗、其他第一層分支收合，不刪任何內容）。回覆裡用一句話說你選了哪些分支、為什麼。clear_goal（無欄位）：使用者不要目標了。
 - auto_layout：重新排列整張地圖的卡片，不需其他欄位。新增五張以上卡片後會自動排版，不必另外加。
 - focus_topic：nodeId（既有卡片 id 或 "new:<ref>"）。把畫面移到該卡片。
 - set_topic_kind：nodeIds（一張或多張卡片）、topicKind（topic、atomic、hypothesis、evidence、conclusion、action 之一）、leaning（只用於 hypothesis：supported、undecided 或 refuted；留空表示保留原本的傾向）、strength（只用於 hypothesis：none、weak、medium 或 strong；留空表示保留原本的強度）。變成假設的卡片預設為 undecided（未定）、強度 none（無）。supported 或 refuted 至少要 weak 強度。只改卡片類型：標題、筆記、上層與關係都不動。只要設定假設的傾向或強度時，送 topicKind "hypothesis" 並填入。

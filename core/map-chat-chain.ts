@@ -67,6 +67,8 @@ const NOT_A_WRITE: ReadonlySet<MapChatAction["kind"]> = new Set<MapChatAction["k
   "select_topics",
   "collapse_topic",
   "expand_topic",
+  "set_goal",
+  "clear_goal",
   "auto_layout",
   "ask_topic_kind",
   "run_map_action",

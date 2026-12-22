@@ -117,7 +117,9 @@ const IMAGE_SAFE_KINDS: ReadonlySet<MapChatAction["kind"]> = new Set<MapChatActi
   "focus_topic",
   "auto_layout",
   "collapse_topic",
-  "expand_topic"
+  "expand_topic",
+  "set_goal",
+  "clear_goal"
 ]);
 
 /**
@@ -136,6 +138,8 @@ export const CHAIN_SAFE: ReadonlySet<MapChatAction["kind"]> = new Set<MapChatAct
   "read_md_file",
   "collapse_topic",
   "expand_topic",
+  "set_goal",
+  "clear_goal",
   "auto_layout"
 ]);
 const CHAIN_SAFE_RUN: ReadonlySet<string> = new Set(["research_standard", "expand"]);
@@ -435,6 +439,8 @@ const AUTO_ALLOWED_KINDS: ReadonlySet<MapChatAction["kind"]> = new Set<MapChatAc
   "focus_topic",
   "collapse_topic",
   "expand_topic",
+  "set_goal",
+  "clear_goal",
   "auto_layout",
   "ask_topic_kind"
 ]);

@@ -78,7 +78,9 @@ export const MAP_CHAT_ACTION_KINDS = [
   "edit_book_thread",
   "place_image",
   "move_anchor",
-  "set_image_note"
+  "set_image_note",
+  "set_goal",
+  "clear_goal"
 ] as const;
 export type MapChatActionKind = (typeof MAP_CHAT_ACTION_KINDS)[number];
 /** The kinds that change a book plan's structure or text: grouped into `edit_book_structure` (the first four) or dropped while the plan is being re-planned. */
@@ -214,6 +216,14 @@ export type MapChatAction =
   | { kind: "rename_map"; title: string }
   | { kind: "collapse_topic"; nodeId: string }
   | { kind: "expand_topic"; nodeId: string }
+  /**
+   * Sets or changes the map's goal: `goal` is what the reader wants from the map, `nodeIds` the nearest first-layer branch
+   * and, optionally, one second-nearest. The other first-layer branches are folded (display only, content kept) and the
+   * lines into the near branches are drawn thick. Changing the goal is the same action again.
+   */
+  | { kind: "set_goal"; goal: string; nodeIds: string[] }
+  /** Removes the goal; what the goal folded is given back. */
+  | { kind: "clear_goal" }
   | { kind: "auto_layout" }
   | { kind: "focus_topic"; nodeId: string }
   /**
@@ -1028,6 +1038,18 @@ export function parseMapChat(
           actions.push({ kind: "open_map", title: text("title") });
           break;
         }
+        case "set_goal": {
+          const goal = text("description");
+          const nodeIds = list("nodeIds");
+          if (!nodeIds.length) throw new Dropped("missing_field");
+          if (nodeIds.length > 2 || nodeIds.some(id => id.startsWith(MAP_CHAT_NEW_PREFIX)))
+            throw new Dropped("bad_value");
+          actions.push({ kind: "set_goal", goal, nodeIds });
+          break;
+        }
+        case "clear_goal":
+          actions.push({ kind: "clear_goal" });
+          break;
         case "collapse_topic":
           actions.push({ kind: "collapse_topic", nodeId: node("nodeId", true) });
           break;

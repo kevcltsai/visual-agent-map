@@ -117,6 +117,21 @@ export function citedBy(sentence: string, byLabel: ReadonlyMap<string, string[]>
   return [...urls, ...webUrlsIn(sentence)];
 }
 
+/** The percents of a page; every number of a page whose tables name the unit in a header ("殖利率(%)"). */
+function percentsOf(page: string): Set<string> {
+  const text = page.normalize("NFKC");
+  if (/\(\s*%\s*\)|[|\t]\s*%\s*[|\t]/.test(text)) return pageAmountsOf(page);
+  const written = [...text.matchAll(/\d[\d,]*(?:\.\d+)?(?=\s*(?:%|percent\b|per cent\b|個?百分點|个?百分点|pp\b))/gi)];
+  const range = [...text.matchAll(/\d+(?:\.\d+)?(?=\s*(?:-|–|—|~|至|到|to)\s*\d+(?:\.\d+)?\s*%)/g)];
+  const tenths = text.match(/[一二三四五六七八九兩两\d.]+\s*成[一二三四五六七八九半]?/g) ?? [];
+  return pageAmountsOf(
+    [...written, ...range]
+      .map(item => item[0])
+      .concat(tenths)
+      .join(" ; ")
+  );
+}
+
 /** The numbers of a sentence that a source could hold (see the head of this file). */
 export function sourceNumbers(sentence: string): Written[] {
   let text = sentence.replace(CITE, " ").normalize("NFKC");
@@ -155,6 +170,7 @@ export function dropUncovered(
   // Every address the note cites with a page: a number that none of them holds is the one nothing supports.
   const allUrls = [...new Set([...webUrlsIn(text), ...claims.map(claim => claim.url).filter(Boolean)])];
   const read = allUrls.map(amountsOf).filter((item): item is Set<string> => !!item);
+  const shares = allUrls.map(url => percentsOf(pageOf(url) ?? "")).filter(item => item.size > 0);
   const tagged = claims.flatMap(claim =>
     amountsWithStep(withoutWhen(spelled(`${claim.text} ${claim.from.join(" ")}`)))
   );
@@ -165,15 +181,20 @@ export function dropUncovered(
     if (ASSUMED.test(sentence) || ESTIMATED.test(sentence) || DERIVED.test(sentence)) return true;
     const numbers = sourceNumbers(sentence);
     if (!numbers.length) return true;
+    const plainText = sentence.normalize("NFKC").replace(/(?<=\d),(?=\d{3})/g, "");
     const urls = citedBy(sentence, byLabel);
     // A page this sentence cites that was not read may hold the number: the sentence is left as it is.
     if (urls.some(url => !amountsOf(url))) return true;
-    const pool = [...numbers, ...tagged].map(item => Number(item.amount));
+    // Only the sentence's own numbers: among all numbers of a note some pair gives almost any percent.
+    const pool = numbers.map(item => Number(item.amount));
+    // A sentence that names no page is held against every page of the note, and a bare 35 stands on nearly all of them: its 35% must
+    // be a percent there.
+    const share = (amount: string): boolean => !urls.length && new RegExp(`(?<![\\d.])${amount}\\s*%`).test(plainText);
     return numbers.every(
       number =>
         // 249.3 in a table whose header says 十億美元 is the tag's 249.3十億.
         tagged.some(item => scaled(item.amount, number.amount)) ||
-        read.some(
+        (share(number.amount) ? shares : read).some(
           amounts => holds(amounts, number) || (cell && [...amounts].some(amount => scaled(amount, number.amount)))
         ) ||
         workedOut(

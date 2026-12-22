@@ -121,3 +121,12 @@ test('an amount in yen is no date: 230日圓 needs a page like any other amount;
   assert.equal(dropUncovered(note(['單程票價 230 日元[^1]。']), [], pageOf).removed, 1);
   assert.equal(dropUncovered(note(['6 月 30日起開放[^1]。']), [], pageOf).removed, 0);
 });
+
+test('a percent is not held by chance: not by a bare number of some page, not by a quotient of two far tags; the page\'s own percent holds it', () => {
+  const claims = [src('1,870 元', A), src('5,000 元', A)];
+  const of = (text, held) => dropUncovered(`${text}\n\n參考[^1]。\n\n[^1]: a ${A}`, claims, () => held).removed;
+  assert.equal(of('業者估每年成長 37%。', '本店有 37 個座位，1,870 元與 5,000 元。'), 1);
+  assert.equal(of('業者估每年成長 37.4%。', '售價 1,870 元與 5,000 元。'), 1);
+  for (const held of ['每年成長 37%。', '每年成長 37 percent.', '成長 30–37%。', '| 成長率(%) |\n| 37 |']) assert.equal(of('業者估每年成長 37%。', held), 0, held);
+  assert.equal(of('1,870 元是 5,000 元的 37.4%。', '售價 1,870 元與 5,000 元。'), 0, 'worked out from the numbers of its own sentence');
+});

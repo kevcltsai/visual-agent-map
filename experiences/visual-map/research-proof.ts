@@ -1,7 +1,11 @@
 import { summaryLeftByProof } from "../../core/detail-ai-hash";
 import type { AiCalls } from "../../core/ai-calls";
 import type { FetchPage } from "../../core/argument-map/source-proof";
-import type { ProofSkipReason, ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
+import {
+  openSentences,
+  type ProofSkipReason,
+  type ResearchProofOutcome
+} from "../../core/steps/research-proof/outcome";
 import { noteCitations } from "../../core/steps/research-proof/citations";
 import {
   applyCrossIssue,
@@ -42,6 +46,8 @@ import { allowedUrl } from "../../core/argument-map/source-proof";
 import { sourceQuotesWanted } from "../../core/steps/task/prompt-policy";
 import { webUrlKey } from "../../core/web-sources";
 import { stopWindow, proofReason, type GuardedNoteStore, type ResearchGuard } from "./research-guard";
+import { recheckNote } from "./research-recheck";
+import type { StagePorts } from "./topic-run-ports";
 import { unsourcedCount } from "../../core/research-unsourced";
 import { allMatched } from "../../core/card-trust";
 
@@ -68,6 +74,8 @@ export interface ProofOptions {
 export interface ResearchProofHost {
   /** Read on every use; absent: no proofread (a host without it runs exactly the writing call). */
   proof(): ProofPorts | undefined;
+  /** Its look-up is the one more look at what no page backs; absent or undefined (web research off): there is none. */
+  stages?(): StagePorts | undefined;
   repository(): GuardedNoteStore | undefined;
   progress(): ProofProgress | undefined;
   isBusy(path: string): boolean;
@@ -271,6 +279,10 @@ export class ResearchProof {
   }): Promise<ResearchProofOutcome> {
     const { path, saved, result, context, options, controller, ports, record } = input;
     const outcome: ResearchProofOutcome = { fixed: 0, unverified: 0, unreadable: 0, unchanged: 0, noSources: false };
+    const doubted: string[] = [];
+    // What the second look left open, as the note says it (a table row is no sentence that could be looked for again).
+    let stillOpen: string[] = [];
+    let noteNow = `${input.saved.summary}\n${input.saved.detail}`;
     const limit = ports.timeoutMs();
     const deadline = Date.now() + limit;
     const own = stopWindow(controller, limit);
@@ -335,6 +347,7 @@ export class ResearchProof {
         outcome.unverified = proof.unverified;
         if (proof.unverified) console.debug("VAM proofread unverified", { quotes: proof.unverifiedQuotes });
         outcome.unchanged = proof.problems;
+        doubted.push(...proof.unverifiedQuotes, ...proof.problemQuotes);
       } else {
         outcome.unreadable = sources.length + citations.unplaced;
         outcome.noSources = true;
@@ -377,6 +390,8 @@ export class ResearchProof {
         ? missingSourceQuotes(sources, fresh, pageInput.allowed, pageOf, result.sourceQuotes ?? [])
         : new Map<string, QuoteMissing>();
       // The quotes go with the fix in one write; without a fix they are a write of their own (one undo step either way).
+      let previewOut = result.preview;
+      let marked = false;
       let detail = applied?.detail ?? saved.detail;
       // Full research: every tagged statement is held against the page the program fetched; one the page does not hold is looked at
       // once more on a fresh fetch, and one that still does not match is taken out of the note (summary and detail).
@@ -423,6 +438,7 @@ export class ResearchProof {
           claimsRemoved += bare.removed;
         }
         outcome.uncovered = bare.removed;
+        doubted.push(...bare.dropped);
         // For the live checks: what was counted and the writer's tags, so a check needs no offline rerun.
         if (bare.removed)
           console.debug("VAM number coverage", {
@@ -431,9 +447,40 @@ export class ResearchProof {
           });
         outcome.claimsRemoved = claimsRemoved;
         outcome.claimsChecked = verdicts.length;
+        // What no page backs is looked at once more, at another source, and then has its page, is gone, or is counted open. Not in a
+        // note the run only added to: its old text must come back as it was.
+        if (!record && !controller.signal.aborted) {
+          own.disarm();
+          const again = await recheckNote({
+            summary: summaryOut,
+            detail,
+            ...(result.preview === undefined ? {} : { preview: result.preview }),
+            verdicts: verdicts.filter(item => item.ok || item.why === "unread"),
+            checked: proof?.rightQuotes ?? [],
+            doubted: [...(proof?.unverifiedQuotes ?? []), ...bare.dropped],
+            pageOf: claimPage,
+            read: url => readPage(url, pageInput),
+            stages: this.host.stages?.(),
+            title: context.title,
+            ...request,
+            timeoutMs: limit,
+            signal: own.signal
+          });
+          detail = again.detail;
+          summaryOut = again.summary;
+          previewOut = again.preview;
+          marked = true;
+          for (const [url, quotes] of chooseWriterQuotes(again.quotes, again.pageOf)) fresh.set(url, quotes);
+          outcome.settled = true;
+          outcome.claimsRemoved += again.removed;
+          stillOpen = again.open;
+          outcome.unverified = openSentences(proof?.unverifiedQuotes ?? [], stillOpen.join("\n")).length;
+          outcome.uncovered = dropUncovered(detail, claims, again.pageOf).removed;
+          doubted.splice(0, doubted.length, ...(proof?.problemQuotes ?? []));
+        }
       }
       // A sentence that cites a page the program could not read says so, so the reader sees what stands on a source nobody read.
-      if (everyPage && CLAIM_CHECK_ENABLED && !summaryLeftByProof(saved)) {
+      if (!marked && everyPage && CLAIM_CHECK_ENABLED && !summaryLeftByProof(saved)) {
         const marks = markUnreadSources(detail, pageOf, input.language, record ? { only: detailText } : {});
         if (marks.marked && (!record || chartPreserves(record, marks.text))) detail = marks.text;
       }
@@ -444,7 +491,8 @@ export class ResearchProof {
           : setSourceQuotes(detail, fresh, input.language, missing);
       if (quoted !== detail && (!record || chartPreserves(record, quoted))) detail = quoted;
       const summaryCut = summaryOut !== (applied?.summary ?? saved.summary);
-      if (!applied && !summaryCut && detail === saved.detail) return outcome;
+      const previewCut = previewOut !== result.preview;
+      if (!applied && !summaryCut && !previewCut && detail === saved.detail) return outcome;
       // A run that held private documents: a fix may not bring back a picture or tag the writing guard wrote as text (removing the
       // backslash of `\![x](url)`). The saved note is `old` and nothing is newly given, so what was live there stays.
       const guard = (text: string, old: string): string =>
@@ -462,13 +510,15 @@ export class ResearchProof {
               ...(result.preview &&
               summaryOut === saved.summary &&
               edits.every(edit => proof?.wording.includes(edit.id))
-                ? { autoPreview: neutralizeText(result.preview) }
+                ? { autoPreview: neutralizeText(previewOut ?? result.preview) }
                 : {})
             }
           : // Only the quotes (and a statement taken out of the summary): its preview stays as it is.
             {
               detail: neutralizeText(guard(detail, saved.detail)),
-              ...(summaryCut ? { summary: neutralizeText(guard(summaryOut, saved.summary)) } : {})
+              ...(summaryCut || previewCut ? { summary: neutralizeText(guard(summaryOut, saved.summary)) } : {}),
+              // The longer preview loses the same statements; one that was not looked at stays as it is.
+              ...(previewOut !== undefined && previewCut ? { autoPreview: neutralizeText(previewOut) } : {})
             },
         input,
         own.signal,
@@ -476,11 +526,12 @@ export class ResearchProof {
         options.onProofWritten
       );
       if (typeof wrote === "string") {
-        // A quote that could not be written is no skipped proofread: the note simply has none.
-        if (applied) outcome.skipped = { phase, reason: wrote };
+        // A quote that could not be written is no skipped proofread: the note simply has none. A statement that was to go still stands.
+        if (applied || outcome.claimsRemoved) outcome.skipped = { phase, reason: wrote };
         return outcome;
       }
       input.written(wrote);
+      noteNow = `${wrote.summary}\n${wrote.detail}`;
       // Research editor: a figure whose number the fix took out of the note is not handed to the cards that wait for it.
       if (result.figures) {
         const before = noteNumbers(`${saved.summary}\n${saved.detail}`);
@@ -498,6 +549,8 @@ export class ResearchProof {
       outcome.skipped = { phase, reason: why(error) };
       return outcome;
     } finally {
+      const open = [...new Set([...stillOpen, ...openSentences(doubted, noteNow)])];
+      if (open.length) outcome.open = open;
       own.end();
     }
   }

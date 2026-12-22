@@ -1,4 +1,5 @@
 import type { WebSearchEvent } from "../ai/types";
+import type { FigureRecord } from "./figure-records";
 import { isOverloaded } from "./overload-retry";
 import { planPrerequisites, type SettledReport } from "./research-plan";
 import type { SettledFigure } from "./steps/research-figures/step";
@@ -10,6 +11,7 @@ export interface LookupResult {
   text: string;
   webEvents: readonly WebSearchEvent[];
   quotes?: readonly { url: string; quote: string }[];
+  records?: readonly FigureRecord[];
   recheck?: RecheckFound;
 }
 

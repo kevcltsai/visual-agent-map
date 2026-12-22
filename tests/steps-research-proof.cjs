@@ -445,7 +445,8 @@ const PAGE_A = 'The tower was built in 1530 by the guild. It has 12 floors.';
 const PAGE_B = 'The mill stands on two arches. Entry costs 185 crowns.';
 const answeredParts = ['The tower dates from 1530.', `The tower was built in 1530. [a](${A})\n\nEntry costs 185 crowns. [b](${B})\n\n| part | floors |\n|---|---|\n| tower | 12 |\n\n（推論）It may close soon.`];
 const answeredSources = [{ id: 'S1', url: A, status: 'read', text: PAGE_A, page: PAGE_A }, { id: 'S2', url: B, status: 'read', text: PAGE_B, page: PAGE_B }];
-const answer = (id, proofs, verdict = 'ok') => ({ id, verdict, proofs: proofs.map(([source, quote]) => ({ source, quote })) });
+// Search words of no page here, so a gap is left to the other rules.
+const answer = (id, proofs, verdict = 'ok', terms = ['zinc price', 'zinc exports']) => ({ id, verdict, proofs: proofs.map(([source, quote]) => ({ source, quote })), terms });
 const answered = answers => step.reviewNoteProof({ checks: [], prior: [], answers }, answeredParts, answeredSources, cite(answeredParts), step.noteFacts(answeredParts));
 
 test('the program lists every sentence and table row that states something, without the header, the links and the labelled view', () => {
@@ -492,7 +493,7 @@ test('the prompt asks sentence by sentence only when the program lists sentences
   assert.ok(prompt.includes('"id":"F4"') && prompt.includes('one that is not there counts as no answer') && !prompt.includes('"line"'));
   assert.ok(!step.noteProofStep.render(request).includes('"F1"'));
   assert.equal(step.noteFactsProofStep.parse('{"checks":[],"prior":[]}').answers, undefined);
-  assert.deepEqual(plain(step.noteFactsProofStep.parse('{"checks":[],"prior":[],"facts":[{"id":"F1","verdict":"ok","proofs":[{"source":"S1","quote":"q"},{"source":2}]},null,{"id":"F1","verdict":"problem"}]}').answers), [{ id: 'F1', verdict: 'ok', proofs: [{ source: 'S1', quote: 'q' }] }]);
+  assert.deepEqual(plain(step.noteFactsProofStep.parse('{"checks":[],"prior":[],"facts":[{"id":"F1","verdict":"ok","proofs":[{"source":"S1","quote":"q"},{"source":2}]},null,{"id":"F1","verdict":"problem"}]}').answers), [{ id: 'F1', verdict: 'ok', proofs: [{ source: 'S1', quote: 'q' }], terms: [] }]);
 });
 
 test('a sentence that only says what was not found needs the proofread and the program to agree; a long page sentence is a proof too', () => {

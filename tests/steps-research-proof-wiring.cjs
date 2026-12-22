@@ -864,7 +864,7 @@ test('a second look that fails, hangs past its time or has nothing to say takes 
   const cases = [
     { second: () => { throw new Error('no'); } },
     { second: () => ({ text: '', webEvents: [] }) },
-    { second: () => ({ text: '', webEvents: [], recheck: { facts: [], notFound: [] } }) },
+    { second: () => ({ text: '', webEvents: [], recheck: { facts: [], notFound: [] } }), answered: true },
     { second: (_request, signal) => forever(signal), limit: 1500 }
   ];
   for (const one of cases) {
@@ -873,6 +873,7 @@ test('a second look that fails, hangs past its time or has nothing to say takes 
     assert.ok(note.detail.includes('185 crowns'), note.detail);
     assert.deepEqual(JSON.parse(JSON.stringify(h.proof.open)), [TICKET]);
     assert.equal(h.proof.skipped, undefined);
+    assert.equal(h.proof.lookedTwice, one.answered, 'only a look-up that answered counts as a second look');
     assert.equal(trustOf(note), 2);
   }
 });
@@ -887,6 +888,8 @@ test('a planted false fact the proofread cannot confirm is asked about too, and 
   const gone = await lookedAgain({ tail: `\n\n${lie}`, unverified: [lie], second: () => ({ text: '', webEvents: [], recheck: { facts: [{ url: ELSEWHERE, fact: TICKET, value: '185 crowns', quote: 'a ticket costs 185 crowns at the gate' }], notFound: [lie] } }) });
   const note = await gone.note();
   assert.ok(!note.detail.split('### ')[0].includes('yearly fee'), note.detail);
+  assert.deepEqual(JSON.parse(JSON.stringify(gone.proof.gone)), [lie], 'what was taken out is named to the chat');
+  assert.equal(gone.proof.lookedTwice, true);
   assert.equal(trustOf(note), 3);
 });
 
@@ -906,6 +909,7 @@ test('a number that stands only in a table keeps the card at 2 as well, and its 
 test('a note whose every statement has its page is not looked at again', async () => {
   const h = await fullResearch({ detail: `${SENTENCE} [a](${READ})\n\n${OTHER}`, page: 'The tower was built in 1530 by the guild.', claims: [held] });
   assert.equal(h.log.done[0].proof.settled, true);
+  assert.equal(h.log.done[0].proof.lookedTwice, undefined, 'no second look was made');
   assert.equal(trustOf(await h.note()), 3);
 });
 

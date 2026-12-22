@@ -2,6 +2,7 @@ import { summaryLeftByProof } from "../../core/detail-ai-hash";
 import type { AiCalls } from "../../core/ai-calls";
 import type { FetchPage } from "../../core/argument-map/source-proof";
 import {
+  asRead,
   openSentences,
   type ProofSkipReason,
   type ResearchProofOutcome
@@ -21,7 +22,8 @@ import {
   proofBody,
   runNoteFix,
   runNoteProof,
-  noteFacts
+  noteFacts,
+  proofRecords
 } from "../../core/steps/research-proof/step";
 import { type ContentLanguage } from "../../i18n";
 import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
@@ -284,6 +286,7 @@ export class ResearchProof {
     const doubted: string[] = [];
     // What the second look left open, as the note says it (a table row is no sentence that could be looked for again).
     let stillOpen: string[] = [];
+    const gone: string[] = [];
     let noteNow = `${input.saved.summary}\n${input.saved.detail}`;
     const limit = ports.timeoutMs();
     const deadline = Date.now() + limit;
@@ -345,7 +348,15 @@ export class ResearchProof {
         ? await watch(
             runNoteProof(
               aiCalls,
-              { ...request, parts, sources, citations, ...(everyPage && !record ? { facts: noteFacts(parts) } : {}) },
+              {
+                ...request,
+                parts,
+                sources,
+                citations,
+                ...(everyPage && !record
+                  ? { facts: noteFacts(parts), records: proofRecords(result.figureRecords ?? [], sources) }
+                  : {})
+              },
               run()
             )
           )
@@ -433,6 +444,7 @@ export class ResearchProof {
         }
         const failed = verdicts.filter(removable).map(item => item.claim);
         const inDetail = removeClaims(detail, failed);
+        gone.push(...failed.map(claim => claim.text));
         const inSummary = removeClaims(summaryOut, failed);
         claimsRemoved = Math.max(inDetail.removed, inSummary.removed);
         if (inDetail.removed) detail = inDetail.text;
@@ -490,6 +502,8 @@ export class ResearchProof {
           marked = true;
           for (const [url, quotes] of chooseWriterQuotes(again.quotes, again.pageOf)) fresh.set(url, quotes);
           outcome.settled = true;
+          if (again.looked) outcome.lookedTwice = true;
+          gone.push(...again.gone);
           outcome.claimsRemoved += again.removed;
           stillOpen = again.open;
           outcome.unverified = openSentences(proof?.unverifiedQuotes ?? [], stillOpen.join("\n")).length;
@@ -569,6 +583,7 @@ export class ResearchProof {
     } finally {
       const open = [...new Set([...stillOpen, ...openSentences(doubted, noteNow)])];
       if (open.length) outcome.open = open;
+      if (gone.length) outcome.gone = [...new Set(gone.map(asRead))];
       own.end();
     }
   }

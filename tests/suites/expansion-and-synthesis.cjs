@@ -1112,7 +1112,7 @@ integrationTest('a failing topic is recorded and does not stop the others', asyn
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
   const state = h.plugin.expansionBatches.get(h.key);
   assert.equal(state.completed, 3); assert.equal(state.failures.length, 1); assert.match(state.failures[0], /model exploded/);
-  assert.ok(h.notices.some(m => /1 failed/.test(m)), h.notices.join('|'));
+  assert.ok(h.notices.some(text => text.startsWith('Research finished, updated cards: 2. Research did not work out, cards: 1.')), h.notices.join('|'));
 });
 integrationTest('multi research needs at least one topic', async () => {
   const h = await multiResearchHarness(['A']);
@@ -1217,7 +1217,7 @@ integrationTest('multi research: stop before any topic is accepted gives exactly
   await h.view.multiResearch.startMultiResearch(h.request);
   await until(() => h.plugin.expansionBatches.get(h.key).status !== 'running');
   assert.equal(h.notices.length, 1, h.notices.join('|'));
-  assert.equal(h.notices[0], 'Research stopped: 0 of 1 succeeded, 0 failed, 0 skipped. Find images: on (research switches) · Find videos: on (research switches).');
+  assert.equal(h.notices[0], 'Research stopped: 0 of 1 succeeded, 0 failed, 0 skipped.');
 });
 integrationTest('multi research: a topic that became busy before dispatch is skipped, not failed', async () => {
   const h = await multiResearchHarness([...'ABCDEFGHIJKLM']);
@@ -1230,7 +1230,7 @@ integrationTest('multi research: a topic that became busy before dispatch is ski
   assert.equal(h.runs.length, 12);
   const state = h.plugin.expansionBatches.get(h.key);
   assert.equal(state.failures.length, 0);
-  assert.equal(h.notices.at(-1), 'Research finished: 12 of 13 succeeded, 0 failed, 1 skipped. Find images: on (research switches) · Find videos: on (research switches).');
+  assert.equal(h.notices.at(-1), 'Research finished: 12 of 13 succeeded, 0 failed, 1 skipped.');
 });
 integrationTest('multi research summary counts only successful topics as succeeded', async () => {
   const h = await multiResearchHarness(['A', 'B']);
@@ -1239,16 +1239,28 @@ integrationTest('multi research summary counts only successful topics as succeed
   await until(() => h.runs.length === 2);
   h.finish.get('A')('boom'); h.finish.get('B')();
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
-  assert.equal(h.notices.at(-1), 'Research finished: 1 of 2 succeeded, 1 failed, 0 skipped. Find images: on (research switches) · Find videos: on (research switches).');
+  assert.equal(h.notices.at(-1), 'Research finished, updated cards: 1. Research did not work out, cards: 1. Press “Retry failed cards” at the top of the map.');
 });
-integrationTest('multi research summary says whether images and videos were looked for and why: settings, or the chat words for this run', async () => {
+integrationTest('multi research: a look-up again the chat asked for fails: the notice points back to the chat, and the map keeps no second retry button', async () => {
+  const h = await multiResearchHarness(['A']);
+  h.view.selection.replaceMulti(h.nodes.map(n => n.id));
+  const told = [];
+  await h.view.multiResearch.startMultiResearch({ ...h.request, superseded: ['Old.'] }, undefined, undefined, result => told.push(result));
+  await until(() => h.runs.length === 1);
+  h.finish.get('A')('boom');
+  await until(() => told.length === 1);
+  assert.equal(told[0].failed, 1);
+  assert.match(h.notices.at(-1), /The answer has not changed\. .*button under the answer/);
+  assert.equal(h.plugin.expansionBatches.has(h.key), false);
+});
+integrationTest('multi research summary of a run that went well is one short sentence: no zeros, no settings', async () => {
   const h = await multiResearchHarness(['A']);
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
   await h.view.multiResearch.startMultiResearch({ ...h.request, researchDepth: 'normal', imagesOff: true, videosRequired: true });
   await until(() => h.runs.length === 1);
   h.finish.get('A')();
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
-  assert.equal(h.notices.at(-1), 'Research finished: 1 of 1 succeeded, 0 failed, 0 skipped. Find images: off (this chat request) · Find videos: on (this chat request).');
+  assert.equal(h.notices.at(-1), 'Research finished, updated cards: 1.');
 });
 const templateSection = (id, name, extra = {}) => ({ id, name, description: '', role: 'none', aliases: [], ...extra });
 const testTemplate = (id, names) => ({ id, name: `Template ${id}`, sections: names.map((name, index) => templateSection(`${id}-${index}`, name)) });

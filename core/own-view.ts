@@ -76,6 +76,11 @@ export function saysOnlyGap(sentence: string): boolean {
   return clauses.some(gap) && clauses.every(clause => gap(clause) || ASKS.test(clause)) && !/\d/.test(figures);
 }
 
+/** "沒有查到 2025 年店租的資料": what the research did not find, named, so a page can show that it is there after all. */
+const NAMED_GAP =
+  /(?:沒有?|没有?|未能?|尚未)(?:查到|找到|取得)(?!(?:已|可)?(?:核對|核对)?的?(?:資料|资料|數字|数字|數據|数据)$)[^，,；;]{2,}(?:資料|资料|數字|数字|數據|数据)$|\bno (?:\w+ ){0,2}(?:data|figures?|numbers?|information) (?:on|for|about) .{3,} (?:was|were|could be) found$/i;
+export const namesGap = (sentence: string): boolean => clausesOf(sentence).some(clause => NAMED_GAP.test(clause));
+
 /** What kind of sentence `quote` is, read where it stands in `text` (a quote may leave out the label around it). */
 export function sentenceKind(quote: string, text = ""): SentenceKind {
   const wanted = quote.trim();

@@ -75,7 +75,7 @@ import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
 import { formatIssuesPatch, summaryForPrompt } from "./note-write-helpers";
 import { isBudgetExhausted } from "../../core/admission";
 import { plannedUpdateMode, SUMMARY_MANUAL, summaryOwner } from "../../core/detail-ai-hash";
-import { keepDroppedContent } from "../../core/steps/task/merge-check";
+import { keepDroppedContent, withoutSentences } from "../../core/steps/task/merge-check";
 import { isLookupOverBudget } from "../../ai/context-builder";
 import { lookThenWrite, lookupRequest } from "./card-lookup";
 import type { RunStyle } from "../../ai/note-style-store";
@@ -100,6 +100,7 @@ export function stopLabelKey(
 
 /** What a research run needs from the entry that starts it (the view); every function is optional where a run can go on without it. */
 export interface ResearchStart extends WritebackHooks {
+  superseded?: TaskOptions["superseded"];
   /** The caller's identity: the view that started the run keeps its undo, every other view clears its history. */
   origin?: unknown;
   map?: MapDocument;
@@ -1063,7 +1064,7 @@ export class TopicRuns {
           latest.detail.trim()
         ) {
           const kept = keepDroppedContent({
-            oldDetail: latest.detail,
+            oldDetail: withoutSentences(latest.detail, options.superseded ?? []),
             newDetail: composed,
             summary: result.summary,
             references: visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language)),
@@ -1333,7 +1334,7 @@ export class TopicRuns {
         t("log.topic_write_failed_0", error instanceof Error ? error.message : String(error))
       );
     await this.settleRunning(repo, path, {
-      status: options.pipeline?.keepStatusOnFailure ? note.status : "error",
+      status: options.pipeline?.keepStatusOnFailure || options.superseded ? note.status : "error",
       lastError: failureReason(error)
     });
     fail(this.ports.recordFailure(t("log.ai_task_failed"), error));

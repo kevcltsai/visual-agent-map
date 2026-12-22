@@ -26,8 +26,9 @@ import {
   sourceNumbers
 } from "./number-coverage";
 import { ESTIMATED, pageHolds, pageSentence, siteOf } from "./source-quotes";
+import { recordText } from "./figure-records";
 import { CITE, carriesFigures, smallFigures } from "./sentence-proof";
-import { inferred, sentenceKind } from "./own-view";
+import { inferred, namesGap, sentenceKind } from "./own-view";
 import type { RecheckFound } from "./steps/research-lookup/step";
 import { holds, pageAmountsOf, type Written } from "./source-number-check";
 import { DEFINITION } from "./steps/research-proof/citations";
@@ -275,7 +276,15 @@ export function settleUnread(
       const hit = same.find(
         item => item.page && pageSentence(item.page, item.quote) && every(item.amounts) && every(pages.get(item.url)!)
       );
+      // A number in a table has no sentence: its record, right on the page, is the proof.
+      const noted = numbers.length
+        ? same.find(item => {
+            const texts = (item.records ?? []).flatMap(record => (item.page && recordText(item.page, record)) || []);
+            return texts.length && carriesFigures(claim.text, texts);
+          })
+        : undefined;
       if (hit && carriesFigures(claim.text, [hit.quote])) out.confirmed.push({ claim, url: hit.url });
+      else if (noted) out.confirmed.push({ claim, url: noted.url });
       else if (hit) {
         out.unsure.push(claim);
         (out.partly ??= []).push(claim);
@@ -777,10 +786,10 @@ export function silentFacts(
       // Worked out by the writer from numbers the pages hold.
       if (worked.some(item => covers(said, item))) continue;
       // Asked one by one, a label in front covers its own sentence, not the next.
-      // An inference with a figure is asked about too: a label is no source. A number written as an assumption is one.
+      // "Not found" that names what is asked about too: a page may have it. An inference with a figure as well: a label is no source. A number written as an assumption is one.
       if (
         sentenceKind(sentence, every ? sentence : body) === "own" &&
-        !(every && inferred(sentence) && figuresIn(sentence).length)
+        !(every && ((inferred(sentence) && figuresIn(sentence).length) || namesGap(sentence)))
       )
         continue;
       const text = asRead(sentence.replace(TRAILING_CITATION, ""));
@@ -918,6 +927,8 @@ export interface NoteSettled {
   open: string[];
   /** Statements taken out. */
   removed: number;
+  /** The statements taken out, as they were written. */
+  gone: string[];
 }
 
 /**
@@ -1026,6 +1037,7 @@ export function settleNote(input: {
     detail: logRemoved(noted, gone, language, input.date),
     ...(input.preview === undefined ? {} : { preview: settleSummary(input.preview, settled, language) }),
     open,
-    removed: gone.length
+    removed: gone.length,
+    gone: gone.map(claim => claim.text)
   };
 }

@@ -426,6 +426,24 @@ export interface MapChatMessage {
   bookAsk?: BookAsk;
   /** On an assistant message: the reply's upgrade offers, waiting until something it wrote is on the map (in memory only). */
   upgrades?: MapChatUpgrade[];
+  /** On an assistant message: the name the AI would give the map, waiting for the user's press (in memory only). */
+  nameOffer?: { title: string; take(): void };
+  /** On an assistant message: it ended early and its finished cards went on the map; while they are there, sending the question again would make them twice. */
+  kept?: KeptCards;
+  /** On a failed assistant message: what it says once its question went out again (in memory only). */
+  record?: string;
+}
+
+/** The cards an answer that ended early left on the map (in memory only): `said` stands while they are there, `undone` after an undo. */
+export interface KeptCards {
+  said: string;
+  undone: string;
+  /** `undone` once the question went out again: without what to do before a new try. */
+  record?: string;
+  /** Their undo step, once they are written. */
+  step?: object;
+  /** That step is undone now. */
+  gone?: boolean;
 }
 
 /** One task: the question the user sent and the rounds that continued it, with their answers. Only the last answer shows the task's line. */
@@ -577,6 +595,9 @@ export interface MapChatHost {
   retry?(origin: MapChatOrigin): void;
   /** "Run the ones not done again" on a research batch the chat started that stopped (the message carries the batch). */
   rerunBatch?(message: MapChatMessage): void;
+  /** "Skip" and "Look it up again" on the sentences without a source under a finding. */
+  skipOpen?(message: MapChatMessage, id: string): void;
+  lookUpAgain?(message: MapChatMessage, id: string): void;
   /** The button under a reply of an interrupted chain: send the round the record says is next. */
   resumeChain?(message: MapChatMessage): void;
   /** The conversation's state changed (a turn started or ended, a plan appeared or was settled); the canvas may say so. */

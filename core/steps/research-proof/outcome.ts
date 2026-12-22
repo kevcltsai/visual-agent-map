@@ -25,6 +25,10 @@ export interface ResearchProofOutcome {
   open?: string[];
   /** Full research: what no page backed was looked at once more, so `open` alone says what is left; `unreadable` no longer does. */
   settled?: boolean;
+  /** The second look was made and answered (`settled` is also set when it failed). */
+  lookedTwice?: boolean;
+  /** Statements taken out of the note because no page holds them. The summary may still say them. Kept in memory only. */
+  gone?: string[];
   /** No cited source was read completely: only contradictions and fluency could be checked. */
   noSources: boolean;
   /** Set when something did not happen: "proof" = never proofread; "fix" = problems were found but nothing was written. */
@@ -39,7 +43,7 @@ export const asRead = (text: string): string =>
     .replace(/<[^>\n]+>|\*\*|__|`/g, "")
     .replace(/\s+/g, " ")
     .trim();
-const squeezed = (text: string): string => asRead(text).normalize("NFKC").replace(/\s+/g, "");
+export const squeezed = (text: string): string => asRead(text).normalize("NFKC").replace(/\s+/g, "");
 
 /** The doubted sentences that still stand in `note`, each once and as read; one inside another is left to the longer one. */
 export function openSentences(doubted: readonly string[], note: string): string[] {

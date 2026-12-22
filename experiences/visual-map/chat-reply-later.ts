@@ -275,7 +275,14 @@ export class ChatReplyLater {
     const counted = result.rejected.filter(r => !(r.code in bookWhy)).length;
     if (counted) all.push({ status: "skipped", text: t("ui.map_chat_rejected_0", counted) });
     // Undo takes the reply's writes back; the AI work it started records its own steps, so only then is anything said.
-    if (later.some(index => result.actions[index].kind === "run_map_action" && lines[index]?.status === "done"))
+    // A reply that only started AI work has no write to take back.
+    const wrote = lines.some(
+      (line, index) => line?.status === "done" && result.actions[index]?.kind !== "run_map_action"
+    );
+    if (
+      wrote &&
+      later.some(index => result.actions[index].kind === "run_map_action" && lines[index]?.status === "done")
+    )
       all.push({ status: "done", text: t("ui.map_chat_not_undoable") });
     return all;
   }

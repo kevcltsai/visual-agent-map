@@ -19,7 +19,7 @@ import { SOURCE_LINE, stripImageLines } from "../../book-pipeline/image-slots";
 import { safeHref } from "../../book-pipeline/proof";
 import { singleLine } from "../../book-pipeline/text";
 import { withoutFullText } from "../../full-text";
-import { saysOnlyGap, sentenceKind } from "../../own-view";
+import { namesGap, saysOnlyGap, sentenceKind } from "../../own-view";
 import { pageHolds, withoutSourceQuotes, type QuoteCandidate } from "../../source-quotes";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
 import { AI_BOOK_PROOF_SCHEMA, parseAiProof } from "../book-pipeline/ai-proof";
@@ -31,6 +31,7 @@ import type { ProofSource } from "./sources";
 import type { UsageSources } from "../../ai-usage-store";
 import { statedFacts } from "../../unread-recheck";
 import { carriesFigures, QUOTE_MAX, tellsSomething } from "../../sentence-proof";
+import { gapPassage, recordScale, recordText, takesUnit, type FigureRecord } from "../../figure-records";
 import factsEn from "./facts.en.md";
 import factsZh from "./facts.zh.md";
 import fixEn from "./fix.en.md";
@@ -107,6 +108,40 @@ export interface NoteProofRequest extends BookStepBase {
   citations: NoteCitations;
   /** Full web research: the sentences that each need an answer. */
   facts?: readonly NoteFact[];
+  /** Where numbers stand on the pages, as the look-up wrote them down and the program found them there (`proofRecords`). */
+  records?: readonly ProofRecord[];
+}
+
+/** One number of a source, with the page's own words that say what it is: a proof the program has already compared with the page. */
+export interface ProofRecord {
+  id: string;
+  /** The id of its source. */
+  source: string;
+  text: string;
+  /** The page sentence, when it is one (a table cell has none to show). */
+  words?: string;
+  /** A table cell whose unit stands elsewhere in the table ("1,000s of bags"): the number as the cell has it. */
+  bare?: string;
+}
+
+/** The records whose number, subject and place are right on a page that was read whole; the others are dropped. */
+export function proofRecords(records: readonly FigureRecord[], sources: readonly ProofSource[]): ProofRecord[] {
+  const out: ProofRecord[] = [];
+  for (const record of records) {
+    const source = sources.find(
+      item => item.url && item.status === "read" && webUrlKey(item.url) === webUrlKey(record.url)
+    );
+    const text = source && recordText(source.text, record);
+    if (!text || out.some(item => item.source === source.id && item.text === text)) continue;
+    out.push({
+      id: `R${out.length + 1}`,
+      source: source.id,
+      text,
+      ...(record.table.trim() ? {} : { words: record.words.trim() }),
+      ...(record.table.trim() && recordScale(text) ? { bare: record.value.trim() } : {})
+    });
+  }
+  return out;
 }
 
 /** One sentence or table row of the note the proofread must answer for. */
@@ -170,9 +205,10 @@ export const NOTE_PROOF_FACTS_SCHEMA = {
               properties: { source: { type: "string" }, quote: { type: "string" } },
               required: ["source", "quote"]
             }
-          }
+          },
+          terms: { type: "array", items: { type: "string" } }
         },
-        required: ["id", "verdict", "proofs"]
+        required: ["id", "verdict", "proofs", "terms"]
       }
     }
   },
@@ -184,6 +220,8 @@ export interface FactAnswer {
   id: string;
   verdict: string;
   proofs: { source: string; quote: string }[];
+  /** For a gap: the words, in the pages' language, that a passage with the answer would have. */
+  terms: string[];
 }
 
 /** The `facts` of a reply; anything that is not an answer is left out, and what is left out has no answer. */
@@ -193,7 +231,7 @@ function answersOf(raw: string): FactAnswer[] | undefined {
   const out = new Map<string, FactAnswer>();
   for (const entry of facts) {
     if (!entry || typeof entry !== "object") continue;
-    const { id, verdict, proofs } = entry as Record<string, unknown>;
+    const { id, verdict, proofs, terms } = entry as Record<string, unknown>;
     if (typeof id !== "string" || typeof verdict !== "string" || out.has(id.trim())) continue;
     out.set(id.trim(), {
       id: id.trim(),
@@ -201,7 +239,8 @@ function answersOf(raw: string): FactAnswer[] | undefined {
       proofs: (Array.isArray(proofs) ? proofs : []).slice(0, 4).flatMap(item => {
         const { source, quote } = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
         return typeof source === "string" && typeof quote === "string" ? [{ source: source.trim(), quote }] : [];
-      })
+      }),
+      terms: (Array.isArray(terms) ? terms : []).filter((term): term is string => typeof term === "string").slice(0, 8)
     });
   }
   return [...out.values()];
@@ -260,10 +299,11 @@ export const noteProofStep: StepDefinition<NoteProofRequest, RawNoteProof> = {
 export const noteFactsProofStep: StepDefinition<NoteProofRequest, RawNoteProof> = {
   ...noteProofStep,
   id: "research-proof.proof-facts",
-  version: 1,
+  version: 2,
   render: request =>
     `${noteProofStep.render(request)}\n\n${renderTemplate(zh(request.language) ? factsZh : factsEn, {
-      facts: JSON.stringify((request.facts ?? []).map(({ id, chapter, text }) => ({ id, chapter, text })))
+      facts: JSON.stringify((request.facts ?? []).map(({ id, chapter, text }) => ({ id, chapter, text }))),
+      records: JSON.stringify((request.records ?? []).map(({ id, source, text }) => ({ id, source, text })))
     })}`,
   schema: NOTE_PROOF_FACTS_SCHEMA,
   policy: (prompt, request) => {
@@ -321,7 +361,8 @@ export function reviewNoteProof(
   parts: Parts,
   sources: readonly ProofSource[],
   citations: NoteCitations,
-  listed: readonly NoteFact[] = []
+  listed: readonly NoteFact[] = [],
+  records: readonly ProofRecord[] = []
 ): NoteProof {
   const review = reviewAiProof(raw, {
     body: [...parts],
@@ -380,26 +421,42 @@ export function reviewNoteProof(
     const answer = answers.get(fact.id);
     const itself = citations.in(fact.raw);
     const cites = (cited: Cited): boolean => cited.unresolved || cited.urls.length + cited.docs.length > 0;
-    if (answer?.verdict === "gap") return !cites(itself) && saysOnlyGap(fact.text);
+    if (answer?.verdict === "gap") {
+      if (cites(itself) || !(saysOnlyGap(fact.text) || (namesGap(fact.text) && sentenceKind(fact.text) === "own")))
+        return false;
+      // "Not found" is looked for by the program too: a page that has the words may well have the answer.
+      const passage = gapPassage(
+        sources.filter(source => source.status === "read").map(source => source.text),
+        answer.terms
+      );
+      if (passage) console.debug("VAM gap doubted", { sentence: fact.text, terms: answer.terms, passage });
+      return !passage;
+    }
     if (answer?.verdict !== "ok" || !answer.proofs.length) return false;
     const cited = cites(itself) ? itself : citations.of(fact.chapter, fact.line);
     if (cited.unresolved) return false;
     const own = sourcesOf(cited, sources);
-    const pages = answer.proofs.map(proof => {
-      const page = named(proof.source);
+    const noted = answer.proofs.map(proof => records.find(record => record.id === proof.source));
+    const pages = answer.proofs.map((proof, at) => {
+      const page = named(noted[at]?.source ?? proof.source);
       if (page?.status !== "read" || (own.length && !own.includes(page))) return undefined;
+      if (noted[at]) return page;
       return proof.quote.length <= QUOTE_MAX && pageHolds(page.text, proof.quote) ? page : undefined;
     });
-    if (pages.some(page => !page) || !answer.proofs.some(proof => tellsSomething(proof.quote))) return false;
-    const copied = answer.proofs.map(proof => proof.quote);
+    if (pages.some(page => !page) || !answer.proofs.some((proof, at) => noted[at] || tellsSomething(proof.quote)))
+      return false;
+    // "4,120 bags" under a title that counts in thousands is another amount; a bare 4,120 leaves the unit to its lead-in.
+    if (noted.some(record => record?.bare && takesUnit(fact.raw, record.bare))) return false;
+    const copied = answer.proofs.map((proof, at) => noted[at]?.text ?? proof.quote);
     if (!carriesFigures(fact.raw, copied, fact.header)) return false;
-    if (answer.proofs.length === 1 && pages[0]!.url)
+    const shown = noted[0] ? noted[0].words : answer.proofs[0].quote;
+    if (answer.proofs.length === 1 && pages[0]!.url && shown)
       quotes.push({
         chapter: fact.chapter,
         claim: fact.text,
         url: pages[0]!.url,
         page: pages[0]!.text,
-        copied: answer.proofs[0].quote
+        copied: shown
       });
     return true;
   });
@@ -467,7 +524,15 @@ export async function runNoteProof(aiCalls: AiCalls, request: NoteProofRequest, 
       task: { ...(run.timeoutMs ? { timeoutMs: run.timeoutMs } : {}) },
       sources: proofSourceSizes(request.sources)
     }),
-    raw => reviewNoteProof(prepared.parse(raw), request.parts, request.sources, request.citations, request.facts)
+    raw =>
+      reviewNoteProof(
+        prepared.parse(raw),
+        request.parts,
+        request.sources,
+        request.citations,
+        request.facts,
+        request.records
+      )
   );
 }
 

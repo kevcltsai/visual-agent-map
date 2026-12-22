@@ -1218,15 +1218,16 @@ test('the light and the deep research name the card that failed', async () => {
   }
 });
 
-test('the light report does not name the image or video settings, and every part of the message ends as a sentence', async () => {
+test('a research report tells no process: no media settings, searches, proofread or picture search, only what the user may act on', async () => {
   const h = await tree();
   await h.view.treeProof.levels.start('preview');
   await settled();
-  assert.ok(notices.at(-1).includes('A quick research looks for neither.'), notices.at(-1));
+  assert.ok(!/looks for neither/.test(notices.at(-1)), notices.at(-1));
   assert.ok(!/Find videos/.test(notices.at(-1)), notices.at(-1));
   const { researchWebText } = load('experiences/visual-map/chat-research-run.ts', { obsidian });
-  assert.equal(researchWebText({ searches: 3, opened: 4, image: [{ added: true }, { added: true }], unsure: 1 }),
-    'Web searches made: 3; pages opened: 4. Picture search: 2 cards got a picture. ' + researchWebText({ searches: 0, unsure: 1 }));
+  const proof = [{ fixed: 0, unverified: 0, unreadable: 0, unchanged: 0, noSources: false, skipped: { phase: 'fix', reason: 'refused' } }];
+  assert.equal(researchWebText({ searches: 3, opened: 4, proof, image: [{ added: true }, { added: true }] }), '');
+  assert.match(researchWebText({ searches: 0, unsure: 1 }), /[.。]$/);
 });
 
 test('one topic researched alone (an outline of one title) runs, is counted as its own batch, and can run again', async () => {

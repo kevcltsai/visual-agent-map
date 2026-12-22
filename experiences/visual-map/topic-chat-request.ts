@@ -271,6 +271,7 @@ export class TopicChatRequest {
       history,
       ...(mapSources ? { mapSources } : {})
     });
+    if (settings.webResearch === false) context.webOff = true;
     // Sent once, untrusted for every later turn of this topic's conversation.
     if (context.mapSourcesSent) {
       entry.readsSources = true;

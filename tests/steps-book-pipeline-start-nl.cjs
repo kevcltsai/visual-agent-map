@@ -29,6 +29,7 @@ const card = ({ settings = {}, sourceCheck, tokenLimit, onStart = () => {}, card
   const modal = new bundle.BookStartModal({}, {
     cards, trialCards: 2,
     models: { plan: 'a', write: 'b', images: 'c', proof: 'd' },
+    modelChoice: { options: () => ['a', 'b', 'c', 'd', 'e-opus'], label: x => `M-${x}` },
     settings,
     ...(sourceCheck ? { sourceCheck } : {}),
     ...(tokenLimit !== undefined ? { tokenLimit } : {}),
@@ -40,9 +41,9 @@ const card = ({ settings = {}, sourceCheck, tokenLimit, onStart = () => {}, card
   return modal;
 };
 
-test('start nl (owner 2026-12-22): the first screen asks for the kind of book only; reader, time, language and the whole-book settings fold into "More settings"; the four models are on the settings page only', () => {
-  let opened = 0, settings = 0;
-  const modal = card({ folded: true, extra: { onMoreOpen: () => opened++, openSettings: () => settings++ } });
+test('start nl (owner 2026-12-22): the first screen asks for the kind of book only; reader, time, language and the whole-book settings fold into "More settings"; the four models too', () => {
+  let opened = 0;
+  const modal = card({ folded: true, extra: { onMoreOpen: () => opened++ } });
   assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'details').length, 1);
   assert.equal(!!moreOf(modal).open, false);
   assert.ok(dom.texts(modal.modalEl).includes('更多設定（已預先選好，不用動也能開始）'));
@@ -50,15 +51,13 @@ test('start nl (owner 2026-12-22): the first screen asks for the kind of book on
   assert.ok(byCls(modal, 'vam-book-kind').every(shown), 'the kind is on screen');
   assert.ok(shown(byCls(modal, 'vam-book-start-estimate')[0]), 'time and tokens too');
   const folded = dom.findAll(modal.modalEl, i => i.tag === 'textarea' || i.tag === 'select');
-  assert.equal(folded.length, 6, 'the six fields; no model list');
+  assert.equal(folded.length, 10, 'the six fields and the four models');
   for (const el of folded) assert.ok(!shown(el));
   assert.equal(opened, 0, 'the grey suggestions cost a call: not before the fields are on screen');
   assert.equal(dom.focusedNow().text, '取消', 'the keyboard still starts on Cancel');
   openMore(modal); openMore(modal);
   assert.equal(opened, 1);
   for (const el of folded) assert.ok(shown(el));
-  dom.findAll(modal.modalEl, i => i.tag === 'button').find(b => b.text === '打開設定頁').click();
-  assert.equal(settings, 1);
   modal.close();
 });
 
@@ -68,7 +67,7 @@ test('start nl: the language and the reading time, fixed once the book starts, s
   const values = () => byCls(modal, 'vam-book-start-value');
   assert.deepEqual(values().map(b => b.text), ['書的語言：繁體中文', '想讀：1 小時']);
   assert.ok(values().every(shown), 'on the first screen');
-  const select = dom.find(modal.modalEl, i => i.tag === 'select');
+  const select = dom.find(modal.modalEl, i => i.tag === 'select' && i.attrs.id === 'vam-book-start-language');
   values()[0].click();
   assert.equal(moreOf(modal).open, true);
   assert.equal(dom.focusedNow(), select);
@@ -83,6 +82,34 @@ test('start nl: the language and the reading time, fixed once the book starts, s
   assert.equal(values()[1].text, '想讀：30 分鐘');
   startBtn(modal).click();
   assert.deepEqual(got, [[30, 'en']]);
+});
+
+test('start nl: "More settings" shows the model each step uses; a change on the spot keeps what is typed, moves the estimate and reaches Start only', () => {
+  const got = [], models = { plan: 'a', write: 'b', images: 'c', proof: 'd' };
+  const modal = card({ extra: { models }, onStart: (...args) => got.push([args[0].tone, args[6]]) });
+  const list = step => dom.find(modal.modalEl, i => i.tag === 'select' && i.attrs.id === `vam-book-start-model-${step}`);
+  assert.deepEqual(['plan', 'write', 'images', 'proof'].map(step => list(step).value), ['a', 'b', 'c', 'd']);
+  for (const text of ['企劃', '寫作', '找圖', '校對']) assert.ok(dom.texts(byCls(modal, 'vam-book-start-models')[0]).includes(text), text);
+  const tips = byCls(modal, 'vam-book-start-info');
+  assert.deepEqual(tips.map(i => i.attrs['aria-label']), ['決定全書結構和每章講什麼，建議用最強的模型。', '寫每一章的正文，建議用強的模型。', '替每章找圖、挑圖，用快又省的模型就夠。', '檢查事實、來源和前後一致，用和寫作不同的模型比較抓得到錯。'], 'each step says what it does and how strong a model it needs');
+  assert.ok(tips.every(i => i.attrs.tabindex === '0'), 'and the keyboard reaches it');
+  const removed = [];
+  tips[0].ownerDocument = { querySelectorAll: selector => [{ remove: () => removed.push(selector) }] };
+  tips[0].fire('blur');
+  assert.deepEqual(removed, ['.vam-book-start-tip'], 'the tip goes when the keyboard moves on, so it never covers the next lists');
+  type(modal, '語氣', '手打語氣');
+  const before = estimateText(modal), same = byCls(modal, 'vam-book-start-models-same')[0];
+  assert.equal(same.text, '');
+  const scrolls = [];
+  same.scrollIntoView = options => scrolls.push(options.block);
+  for (const step of ['write', 'proof']) { list(step).value = 'e-opus'; list(step).fire('change'); }
+  assert.notEqual(estimateText(modal), before, 'a slower model takes longer');
+  assert.equal(same.text, '校對和寫作用了同一個模型，換一個比較抓得到錯。');
+  assert.deepEqual(scrolls, ['nearest'], 'the line is brought into sight when it appears, not before');
+  assert.equal(field(modal, '語氣').value, '手打語氣');
+  assert.equal(models.write, 'b', 'the caller\'s models are not touched: Cancel changes nothing');
+  startBtn(modal).click();
+  assert.deepEqual(JSON.parse(JSON.stringify(got)), [['手打語氣', { plan: 'a', write: 'e-opus', images: 'c', proof: 'e-opus' }]]);
 });
 
 test('start nl: "More settings" opens by itself when the book already holds a value of the owner\'s, so nothing is applied unseen', () => {
@@ -183,14 +210,14 @@ const startBtn = modal => dom.findAll(modal.modalEl, i => i.tag === 'button').fi
 test('start nl: the token limit field, empty with the automatic limit as its placeholder; the cost line shows tokens and limit in 10-thousands, no call count; no warning while empty', () => {
   const modal = card();
   const box = limitBox(modal);
-  assert.ok(box); assert.equal(box.value, ''); assert.equal(box.attrs.placeholder, '1,000', 'the automatic limit in 萬'); assert.equal(box.attrs.step, '100');
+  assert.ok(box); assert.equal(box.value, ''); assert.equal(box.attrs.placeholder, '2,000', 'the automatic limit in 萬'); assert.equal(box.attrs.step, '100');
   dom.find(modal.modalEl, i => i.tag === 'details').open = true;
   assert.ok(shown(box));
-  assert.match(estimateText(modal), /約 195 萬 token（估計值，不是上限）$/, 'automatic: the expected run (28 of the 68 bound calls, 27,800 tokens each, one hour for 3 cards), not the 10M floor');
+  assert.match(estimateText(modal), /約 358 萬 token（估計值，不是上限）$/, 'automatic: the expected run (28 of the 68 bound calls, 51,100 tokens each, one hour for 3 cards), not the 20M floor');
   assert.ok(!/次/.test(estimateText(modal)), 'no call count');
   assert.equal(warnText(modal), '');
   assert.ok(dom.texts(modal.modalEl).includes('萬 token'));
-  assert.ok(dom.texts(modal.modalEl).includes('空白＝跟著預估（預估已含重試，至少 1,000 萬）。填數字就用你的（100–50,000 萬）；用完會先停下來問你。'));
+  assert.ok(dom.texts(modal.modalEl).includes('空白＝跟著預估（預估已含重試，至少 2,000 萬）。填數字就用你的（100–50,000 萬）；用完會先停下來問你。'));
   modal.close();
 });
 
@@ -202,8 +229,8 @@ test('start nl: typing a limit updates the cost line at once; the warning shows 
   const line = estimateText(modal);
   set('500'); assert.equal(estimateText(modal), line, 'the estimate does not follow the typed limit'); assert.equal(warnText(modal), '');
   set('200'); assert.equal(warnText(modal), '可能超過上限：到時會先停下來，你可以再加。');
-  set('237'); assert.equal(warnText(modal), '可能超過上限：到時會先停下來，你可以再加。', '2,370,000 is below the estimate 2,380,000 (68 calls with retries)');
-  set('238'); assert.equal(warnText(modal), '', '2,380,000 is not below the estimate: no warning');
+  set('441'); assert.equal(warnText(modal), '可能超過上限：到時會先停下來，你可以再加。', '4,410,000 is below the estimate 4,420,000 (68 calls with retries)');
+  set('442'); assert.equal(warnText(modal), '', '4,420,000 is not below the estimate: no warning');
   set('5'); assert.equal(warnText(modal), '可能超過上限：到時會先停下來，你可以再加。');
   set('99999999'); assert.equal(estimateText(modal), line);
   set('abc'); assert.equal(estimateText(modal), line, 'not a number reads as automatic');
@@ -425,7 +452,7 @@ test('book kinds: the cost line and the automatic limit use the chosen kind (mor
   const modal = card({ cards: 10 });
   const tokensOf = text => Number(/約 ([\d,.]+) 萬 token/.exec(text)[1].replace(/,/g, ''));
   const planned = 10;
-  // The card shows the expected tokens (the bound's calls x 0.41 x 27,800), at the card's reading time (one hour, 10 cards).
+  // The card shows the expected tokens (the bound's calls x 0.41 x 51,100), at the card's reading time (one hour, 10 cards).
   const shownTokens = kind => tokensOf(`約 ${bundle.bookTokensNumber(bundle.bookStartEstimate(planned, 2, undefined, undefined, { minutes: 60, unit: '字' }, kind).tokens)} 萬 token`);
   const plain = estimateText(modal), plainLimit = limitBox(modal).attrs.placeholder;
   assert.equal(tokensOf(plain), shownTokens(undefined));

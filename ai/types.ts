@@ -1,3 +1,4 @@
+import type { FigureRecord } from "../core/figure-records";
 import type { PictureSlot } from "../core/picture-slots";
 import type { CountIssue, DetailTemplate } from "./detail-templates";
 import type { ContentLanguage } from "../i18n";
@@ -117,6 +118,8 @@ export interface TaskContext {
      * (it has no page text): the program adds them to `AiResult.sourceQuotes`, where the proofread checks them against the page.
      */
     quotes?: readonly { url: string; quote: string }[];
+    /** Where the look-up says each number stands on its page; they go the same way as `quotes` (`AiResult.figureRecords`). */
+    records?: readonly FigureRecord[];
   };
   /**
    * A planned card only: the lines of the user's original requirements that hold a link this card's ask copied (other links removed).
@@ -244,6 +247,8 @@ export interface AiResult {
    * clipped). Never shown as written: the proofread keeps only a sentence it finds word for word in the page it fetched itself.
    */
   sourceQuotes?: { url: string; quote: string }[];
+  /** Full web research: where the look-up says each number stands on its page; the proofread uses one only when the page it fetched has it so. */
+  figureRecords?: FigureRecord[];
   /** Full web research: the statements of the note the writer tagged with their page or inputs; the proofread checks each against the page it fetched. */
   claims?: { text: string; url: string; basis: "source" | "estimate"; from: string[] }[];
   /** Reader-facing task results: the web addresses this run opened, got from its search or was given (the proofread fetches only cited ones among them). */

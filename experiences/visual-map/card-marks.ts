@@ -157,7 +157,7 @@ export class CardMarks {
       named = stripped === named ? named.replace(previous, "") : stripped;
     }
     card.querySelector(":scope > .vam-proof-tag")?.remove();
-    const proofMark = this.treeProof.proof?.path === this.path ? this.treeProof.proof.tags.get(id) : undefined;
+    const proofMark = this.treeProof.tagOf(id);
     if (proofMark)
       card.createSpan({
         cls: `vam-proof-tag is-${proofMark}`,

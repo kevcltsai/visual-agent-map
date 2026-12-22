@@ -2587,7 +2587,7 @@ export class VisualAgentMapView extends ItemView {
   /** Shows the card in the right pane: the user's request, or (`follow`) a selection the pane follows when it is shown. */
   private openDetails(node: MapNode, intent: "user" | "follow" = "user"): void {
     void this.plugin
-      .openDetails(this.plugin.repo.file(node.path), intent, this.treeProof.plain.tabOf(node.id)?.id)
+      .openDetails(this.plugin.repo.file(node.path), intent, this.treeProof.openedCard(node.id))
       .catch(error => new Notice(error instanceof Error ? error.message : String(error)));
   }
   /**

@@ -1,3 +1,4 @@
+import { logErrorNotice } from "../../ui/error-notice-log";
 import { Notice, setIcon, type App } from "obsidian";
 import { t } from "../../i18n";
 import type { Repository } from "../../repository";
@@ -330,7 +331,8 @@ export class MapSourcesControl {
         }
       } catch (error) {
         if (!currentSession()) return false;
-        new Notice(t("ui.map_sources_save_failed_0", error instanceof Error ? error.message : String(error)));
+        logErrorNotice(error);
+        new Notice(t("ui.map_sources_save_failed"));
         return false;
       }
       if (!currentSession()) return false;

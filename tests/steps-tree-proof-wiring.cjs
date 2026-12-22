@@ -359,7 +359,7 @@ test('全部研究 on trees that are all researched says that nothing was left a
   const start = notices.length;
   assert.equal(await h.view.researchAll.startResearchAll(), true);
   assert.equal(noticesFrom(start).length, 1);
-  assert.match(noticesFrom(start)[0], /7 cards are researched already.*Re-research all/);
+  assert.match(noticesFrom(start)[0], /7 cards already have content.*Re-research all/);
 });
 
 test('writeAligned skipped for a locked head: the family is not reported as a failure, the lock stays', async () => {

@@ -2014,7 +2014,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.codex_cli_was_not_found_follow_the_installation_guide_to_ins":
     "未找到 Codex CLI。请依安装说明完成安装与 ChatGPT 登录；VAM 不会自动安装系统套件。",
   "ui.codex_cli_was_not_found_0_set_the_codex_cli_path_in_vam_sett":
-    "找不到 Codex。请到“设置 → Visual Agent Map → AI 连线”指定安装位置。",
+    "找不到 Codex。请到“设置 → Visual Agent Map → AI 连接”指定安装位置。",
   "ui.codex_app_server_is_ready_0": "已找到 Codex。",
   "ui.codex_app_server_check_failed_0": "Codex App Server 检查失败：{0}",
   "ui.ai_not_ready_model_0_1": "{1} 目前无法使用 {0}。请换一个模型，或检查连接。",

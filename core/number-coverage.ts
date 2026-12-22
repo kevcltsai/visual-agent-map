@@ -117,10 +117,9 @@ export function citedBy(sentence: string, byLabel: ReadonlyMap<string, string[]>
   return [...urls, ...webUrlsIn(sentence)];
 }
 
-/** The percents of a page; every number of a page whose tables name the unit in a header ("殖利率(%)"). */
+/** The percents a text writes. */
 function percentsOf(page: string): Set<string> {
   const text = page.normalize("NFKC");
-  if (/\(\s*%\s*\)|[|\t]\s*%\s*[|\t]/.test(text)) return pageAmountsOf(page);
   const written = [...text.matchAll(/\d[\d,]*(?:\.\d+)?(?=\s*(?:%|percent\b|per cent\b|個?百分點|个?百分点|pp\b))/gi)];
   const range = [...text.matchAll(/\d+(?:\.\d+)?(?=\s*(?:-|–|—|~|至|到|to)\s*\d+(?:\.\d+)?\s*%)/g)];
   const tenths = text.match(/[一二三四五六七八九兩两\d.]+\s*成[一二三四五六七八九半]?/g) ?? [];
@@ -131,6 +130,81 @@ function percentsOf(page: string): Set<string> {
       .join(" ; ")
   );
 }
+
+/** Words that say nothing of what a number is about. */
+const EMPTY_WORDS =
+  /大約|大约|約為|约为|大概|左右|以上|以下|超過|超过|達到|达到|其中|目前|每年|每月|平均|成長|成长|增加|減少|减少|預估|预估|估計|估计|統計|统计|數值|数值|數字|数字|資料|资料|比例|百分|分之|顯示|显示|根據|根据|因此|所以|而且|以及|只有|可以|需要|the|and|for|are|was|were|with|from|that|this|than|about|per|percent|average|year|month|total|more|less|over/gi;
+
+/** What a text is about: pairs of neighbouring Han characters, and Latin words of three letters or more. */
+function subjectsOf(text: string): Set<string> {
+  const plain = text.normalize("NFKC").replace(CITE, " ").replace(/佔/g, "占").replace(/臺/g, "台").toLocaleLowerCase();
+  const out = new Set<string>();
+  for (const [word] of plain.matchAll(/[a-z][a-z'-]{2,}/g)) if (word.replace(EMPTY_WORDS, "")) out.add(word);
+  for (const [run] of plain.replace(EMPTY_WORDS, " ").matchAll(/\p{Script=Han}{2,}/gu))
+    for (let at = 0; at + 2 <= run.length; at += 1) out.add(run.slice(at, at + 2));
+  return out;
+}
+
+interface Passage {
+  amounts: Set<string>;
+  /** Of them the percents; all of them on a page whose tables name the unit in a header ("殖利率(%)"). */
+  percents: Set<string>;
+  subjects: Set<string>;
+  /** Of them those that are not the topic of the whole page. */
+  telling: Set<string>;
+}
+
+const CELL_MAX = 40;
+/** What more than this share of a page's passages say is the topic of the page. */
+const COMMON = 0.4;
+const RUN_TOP = 8;
+const ROW_BEFORE = 10;
+/**
+ * A page as passages: its sentences, and each short line of a table that came out one cell a line, with what names it: the cells before
+ * it (its row), the top of the run (the column names) and the line above the run.
+ */
+function passagesOf(page: string): Passage[] {
+  const lines = page
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean);
+  const unitInHeader = /\(\s*%\s*\)|[|\t]\s*%\s*[|\t]/.test(page.normalize("NFKC"));
+  const out: Passage[] = [];
+  let top = 0;
+  lines.forEach((line, at) => {
+    const cell = line.length < CELL_MAX;
+    if (!cell) top = at + 1;
+    for (const part of cell ? [line] : linkSafeSentences(line)) {
+      const amounts = pageAmountsOf(part);
+      if (!amounts.size) continue;
+      const names = cell
+        ? [...lines.slice(Math.max(top - 1, 0), top + RUN_TOP), ...lines.slice(Math.max(at - ROW_BEFORE, top), at)]
+        : [];
+      const subjects = subjectsOf([part, ...names].join("\n"));
+      out.push({
+        amounts,
+        percents: unitInHeader ? amounts : percentsOf(part),
+        subjects,
+        telling: subjects
+      });
+    }
+  });
+  // What many passages say (the topic of the page) tells no number from another.
+  if (out.length >= 8) {
+    const count = new Map<string, number>();
+    for (const { subjects } of out) for (const item of subjects) count.set(item, (count.get(item) ?? 0) + 1);
+    for (const passage of out)
+      passage.telling = new Set([...passage.subjects].filter(item => count.get(item)! <= out.length * COMMON));
+  }
+  return out;
+}
+
+/** Whether a passage speaks of the same thing: two shared pairs of characters, or one shared word. */
+const sameSubject = (subjects: ReadonlySet<string>, about: ReadonlySet<string>): boolean => {
+  let shared = 0;
+  for (const item of about) if (subjects.has(item)) shared += /[a-z]/.test(item) ? 2 : 1;
+  return shared >= 2;
+};
 
 /** The numbers of a sentence that a source could hold (see the head of this file). */
 export function sourceNumbers(sentence: string): Written[] {
@@ -169,14 +243,18 @@ export function dropUncovered(
   };
   // Every address the note cites with a page: a number that none of them holds is the one nothing supports.
   const allUrls = [...new Set([...webUrlsIn(text), ...claims.map(claim => claim.url).filter(Boolean)])];
-  const read = allUrls.map(amountsOf).filter((item): item is Set<string> => !!item);
-  const shares = allUrls.map(url => percentsOf(pageOf(url) ?? "")).filter(item => item.size > 0);
+  const passages = new Map<string, Passage[]>();
+  const passagesAt = (url: string): Passage[] => {
+    const key = webUrlKey(url);
+    if (!passages.has(key)) passages.set(key, passagesOf(pageOf(url) ?? ""));
+    return passages.get(key)!;
+  };
   const tagged = claims.flatMap(claim =>
     amountsWithStep(withoutWhen(spelled(`${claim.text} ${claim.from.join(" ")}`)))
   );
   const onlyText = options.only?.normalize("NFKC").replace(CITE, "").replace(/\s+/g, "");
   const dropped: string[] = [];
-  const isCovered = (sentence: string, cell = false): boolean => {
+  const isCovered = (sentence: string, cell = false, beside = ""): boolean => {
     if (onlyText && !onlyText.includes(sentence.normalize("NFKC").replace(/\s+/g, "").replace(CITE, ""))) return true;
     if (ASSUMED.test(sentence) || ESTIMATED.test(sentence) || DERIVED.test(sentence)) return true;
     const numbers = sourceNumbers(sentence);
@@ -187,16 +265,30 @@ export function dropUncovered(
     if (urls.some(url => !amountsOf(url))) return true;
     // Only the sentence's own numbers: among all numbers of a note some pair gives almost any percent.
     const pool = numbers.map(item => Number(item.amount));
-    // A sentence that names no page is held against every page of the note, and a bare 35 stands on nearly all of them: its 35% must
-    // be a percent there.
-    const share = (amount: string): boolean => !urls.length && new RegExp(`(?<![\\d.])${amount}\\s*%`).test(plainText);
+    // The same number on some page proves nothing (a bare 35 stands on nearly every one): a sentence or line there must have it and
+    // speak of the same thing, and have a percent as a percent. A page in another script cannot be compared by words: there the
+    // number alone counts, and only for a sentence that cites that page.
+    const about = subjectsOf(`${sentence} ${beside}`);
+    const han = [...about].some(item => !/[a-z]/.test(item));
+    const heldBy = (url: string, number: Written): boolean => {
+      const percent = new RegExp(`(?<![\\d.])${number.amount}\\s*%`).test(plainText);
+      // One or two digits stand somewhere on nearly every page: more than the topic must agree.
+      const common = /^\d{1,2}$/.test(number.amount);
+      const foreign = han !== /\p{Script=Han}{2}/u.test(pageOf(url) ?? "");
+      return passagesAt(url).some(passage => {
+        const amounts = percent ? passage.percents : passage.amounts;
+        return (
+          (holds(amounts, number) || (cell && [...amounts].some(amount => scaled(amount, number.amount)))) &&
+          (sameSubject(common ? passage.telling : passage.subjects, about) ||
+            (foreign && urls.some(cited => webUrlKey(cited) === webUrlKey(url))))
+        );
+      });
+    };
     return numbers.every(
       number =>
         // 249.3 in a table whose header says 十億美元 is the tag's 249.3十億.
         tagged.some(item => scaled(item.amount, number.amount)) ||
-        (share(number.amount) ? shares : read).some(
-          amounts => holds(amounts, number) || (cell && [...amounts].some(amount => scaled(amount, number.amount)))
-        ) ||
+        allUrls.some(url => heldBy(url, number)) ||
         workedOut(
           number.amount,
           pool.filter(value => value !== Number(number.amount))
@@ -204,7 +296,9 @@ export function dropUncovered(
     );
   };
   const out: string[] = [];
+  let header = "";
   lines.forEach((line, at) => {
+    if (/^[\s>]*\|?[\s:|-]*-[\s:|-]*$/.test(lines[at + 1] ?? "")) header = line;
     if (code[at] || unstated[at] || DEFINITION.test(line) || /^\s*#{1,6}\s/.test(line) || MEDIA_LINE.test(line)) {
       out.push(line);
       return;
@@ -213,7 +307,7 @@ export function dropUncovered(
       // A table row: a cell whose number nothing holds becomes "—", the row stays.
       const cells = line.split(/(?<!\\)\|/);
       const next = cells.map(cell => {
-        if (!cell.trim() || /^[\s:-]+$/.test(cell) || isCovered(cell, true)) return cell;
+        if (!cell.trim() || /^[\s:-]+$/.test(cell) || isCovered(cell, true, `${header} ${line}`)) return cell;
         dropped.push(cell.trim());
         return " — ";
       });
@@ -223,7 +317,7 @@ export function dropUncovered(
     const prefix = line.match(/^[\s>]*(?:[-*+]\s+|\d+[.)]\s+)?/)?.[0] ?? "";
     const sentences = linkSafeSentences(line.slice(prefix.length));
     const kept = sentences.filter(sentence => {
-      if (isCovered(sentence)) return true;
+      if (isCovered(sentence, false, line)) return true;
       dropped.push(sentence.trim());
       return false;
     });

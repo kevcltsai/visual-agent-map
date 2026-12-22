@@ -2529,6 +2529,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "note.number_rechecked_0_1": "{0} 已在 {1} 核对到。",
   "note.numbers_removed_0_1": "删掉 {0} 个找不到来源的数字：{1}",
   "note.sentences_removed_0_1": "删掉 {0} 句找不到来源的说法：{1}",
+  "note.list_separator": "、",
   "error.outline_generate_empty_topic": "请先输入研究主题，再生成大纲。",
   "error.outline_generate_over_budget": "主题与预设太长，无法送出；请缩短。",
   "error.outline_generate_note_too_long": "这张卡的笔记太长，无法展开",

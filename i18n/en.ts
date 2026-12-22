@@ -2693,6 +2693,7 @@ export const en = {
   "note.number_rechecked_0_1": "{0} checked on {1}.",
   "note.numbers_removed_0_1": "Removed {0} number(s) with no source found: {1}",
   "note.sentences_removed_0_1": "Removed {0} statement(s) no source was found for: {1}",
+  "note.list_separator": ", ",
   "error.outline_generate_empty_topic": "Enter a research topic before generating an outline.",
   "error.outline_generate_over_budget": "The topic and preset are too long to send; shorten them.",
   "error.outline_generate_note_too_long": "This card's note is too long to expand.",

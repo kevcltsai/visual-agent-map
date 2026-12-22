@@ -2529,6 +2529,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "note.number_rechecked_0_1": "{0} 已在 {1} 核對到。",
   "note.numbers_removed_0_1": "刪掉 {0} 個找不到來源的數字：{1}",
   "note.sentences_removed_0_1": "刪掉 {0} 句找不到來源的說法：{1}",
+  "note.list_separator": "、",
   "error.outline_generate_empty_topic": "請先輸入研究主題，再生成大綱。",
   "error.outline_generate_over_budget": "主題與預設太長，無法送出；請縮短。",
   "error.outline_generate_note_too_long": "這張卡的筆記太長，無法展開",

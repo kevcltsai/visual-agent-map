@@ -11,7 +11,7 @@ import {
   unreadStatements,
   type NoteSettled
 } from "../../core/unread-recheck";
-import { webUrlKey } from "../../core/web-sources";
+import { webUrlKey, webUrlsIn } from "../../core/web-sources";
 import type { ContentLanguage } from "../../i18n";
 import type { ReasoningLevel } from "../../ai/types";
 import { mediaModelFor } from "./model-choices";
@@ -93,7 +93,11 @@ export async function recheckNote(input: Recheck): Promise<Rechecked> {
     }
   }
   const pageOf = (url: string): string | undefined => input.pageOf(url) ?? more.get(webUrlKey(url));
-  const settled = settleUnread(statements, asked, found, pageOf);
+  // A number the note's own pages have, though perhaps of something else, is too close to be called missing.
+  const ownPages = [...new Set([...webUrlsIn(detail), ...input.verdicts.map(item => item.claim.url).filter(Boolean)])]
+    .map(url => input.pageOf(url))
+    .filter((text): text is string => !!text);
+  const settled = settleUnread(statements, asked, found, pageOf, ownPages);
   const result = settleNote({
     summary: input.summary,
     detail,

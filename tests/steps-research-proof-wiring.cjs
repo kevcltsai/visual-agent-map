@@ -755,7 +755,7 @@ test('local research: no writer sentences are asked for and no cited page gets a
 const trustOf = S.load('core/card-trust.ts', { obsidian }).trustLevel;
 /** A full web research whose page says `page`; the writer's reply is `detail` with `claims` (askModel adds `claims`). */
 async function fullResearch({ detail, page, claims, right = [OTHER] }) {
-  const h = await harness({ read: true, detail, script: { proof: () => proofReply(...right.map(rightCheck)) } });
+  const h = await harness({ read: true, detail, script: { proof: () => proofReply(SUMMARY_RIGHT, ...right.map(rightCheck)) } });
   h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: page });
   const ask = h.host.askModel;
   h.host.askModel = async (...args) => ({ ...(await ask(...args)), claims });
@@ -764,6 +764,7 @@ async function fullResearch({ detail, page, claims, right = [OTHER] }) {
 }
 /** What the proofread says of a sentence it found right. */
 const rightCheck = (quote, i) => check({ id: `R${i + 1}`, quote, verdict: 'ok', problem: '', fixable: false, suggestion: '' });
+const SUMMARY_RIGHT = check({ id: 'S1', chapter: 1, quote: 'AI summary', verdict: 'ok', problem: '', fixable: false, suggestion: '' });
 const held = { text: SENTENCE, url: READ, basis: 'source', from: [] };
 
 test('a full research whose tagged claims the page holds and with no number left unheld is trust 3', async () => {
@@ -801,7 +802,7 @@ const SHUT = 'https://shut.example.org/a';
 async function lookedAgain({ second, limit, unverified = [], tail = '', tags = [], web }) {
   const detail = `${SENTENCE} [a](${READ})\n\nThe old mill by the river stands on two stone arches. [a](${READ})\n\nA ticket costs 185 crowns. [b](${SHUT})${tail}`;
   const asked = [];
-  const h = await harness({ read: true, detail, ...(limit ? { timeoutMs: limit } : {}), script: { proof: () => proofReply(...unverified.map((quote, i) => check({ id: `C${i + 1}`, quote, verdict: 'unverifiable', problem: '', fixable: false, suggestion: '', sources: [] }))) } });
+  const h = await harness({ read: true, detail, ...(limit ? { timeoutMs: limit } : {}), script: { proof: () => proofReply(SUMMARY_RIGHT, ...unverified.map((quote, i) => check({ id: `C${i + 1}`, quote, verdict: 'unverifiable', problem: '', fixable: false, suggestion: '', sources: [] }))) } });
   if (web === false) h.host.settings.webResearch = false;
   h.host.proofPorts.pageFetch = () => async request => request.url.startsWith(SHUT) ? ({ status: 403, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'no' }) : ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: request.url.startsWith(ELSEWHERE) ? 'Visitors pay: a ticket costs 185 crowns at the gate.' : 'The tower was built in 1530 by the guild. The old mill by the river stands on two stone arches.' });
   const ask = h.host.askModel;

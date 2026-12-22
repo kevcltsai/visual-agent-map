@@ -7,7 +7,7 @@ const { dropUncovered } = load('core/number-coverage.ts');
 
 const A = 'https://a.example.tw/ev';
 const U = 'https://u.example.tw/unread';
-const PAGES = { [A]: 'Gogoro 上半年掛牌 28,176 輛，全市場共 708,406 輛。月租每坪 3,200 元。' };
+const PAGES = { [A]: 'Gogoro 上半年掛牌 28,176 輛，全市場共 708,406 輛。信義租金每坪 3,200 元。' };
 const pageOf = url => PAGES[url];
 const src = (text, url) => ({ text, url, basis: 'source', from: [] });
 const note = lines => [...lines, '', `[^1]: a ${A}`, `[^2]: u ${U}`].join('\n');
@@ -127,6 +127,21 @@ test('a percent is not held by chance: not by a bare number of some page, not by
   const of = (text, held) => dropUncovered(`${text}\n\n參考[^1]。\n\n[^1]: a ${A}`, claims, () => held).removed;
   assert.equal(of('業者估每年成長 37%。', '本店有 37 個座位，1,870 元與 5,000 元。'), 1);
   assert.equal(of('業者估每年成長 37.4%。', '售價 1,870 元與 5,000 元。'), 1);
-  for (const held of ['每年成長 37%。', '每年成長 37 percent.', '成長 30–37%。', '| 成長率(%) |\n| 37 |']) assert.equal(of('業者估每年成長 37%。', held), 0, held);
+  for (const held of ['網路商店營收每年成長 37%。', '網路商店營收預計成長 30–37%。', '網路商店營收成長率(%)\n37']) assert.equal(of('網路商店營收成長 37%。', held), 0, held);
   assert.equal(of('1,870 元是 5,000 元的 37.4%。', '售價 1,870 元與 5,000 元。'), 0, 'worked out from the numbers of its own sentence');
+});
+
+test('a number counts for what it is said of: the same figure of something else on the page does not hold it, in a sentence, a table cell or a page table read out one cell a line', () => {
+  const page = '信義商圈店面租金\n行政區\n每坪租金（元）\n空置率(%)\n大安區\n3,200\n9.7\n中山區\n2,850\n8.1\n\n' + '這一段是很長的說明文字，講的是整份報告的調查方法、抽樣方式與限制，沒有任何一個數字。';
+  const of = text => dropUncovered(`${text}\n\n參考[^1]。\n\n[^1]: a ${A}`, [], () => page).removed;
+  assert.equal(of('大安區每坪租金 3,200 元。'), 0);
+  assert.equal(of('咖啡豆進口關稅為 3,200 元。'), 1);
+  assert.equal(of('| 行政區 | 每坪租金（元） |\n|---|---|\n| 大安區 | 3,200 |'), 0);
+  assert.equal(of('| 品牌 | 會員人數 |\n|---|---|\n| 路易莎 | 3,200 |'), 1);
+});
+
+test('a page in another language cannot be compared by words: the number holds only for a sentence that cites that page', () => {
+  const of = text => dropUncovered(`${text}\n\n[^1]: a ${A}`, [], () => 'The market was worth 148,700 units last season.').removed;
+  assert.equal(of('市場規模為 148,700 單位[^1]。'), 0);
+  assert.equal(of('市場規模為 148,700 單位。\n\n參考[^1]。'), 1);
 });

@@ -2840,3 +2840,18 @@ integrationTest('a done notice\'s Undo takes the newest step back; a press that 
   history.undo(); history.undo(); older.click();
   assert.deepEqual(travelled, [false]); assert.equal(told.at(-1), t('ui.undo_already_gone'));
 });
+
+integrationTest('card AI menu: an integration that stops half-way still leaves one Undo that brings back the cards it had rewritten', async () => {
+  const h = await cardAiHarness(); await researched(h); const requests = providerSpy(h);
+  const work = h.view.topicChatWork; const chain = work.runSubtreeChain.bind(work);
+  work.runSubtreeChain = async (...args) => ({ ...(await chain(...args)), halt: 'stopped' });
+  const text = shot => [...shot].filter(([file]) => file === h.node('a').path).map(([, body]) => body.replace(/^updated:.*\n/m, ''));
+  const before = await snapshot(h);
+  h.pick('root', 'synthesize'); h.send(); h.choices()[1].click(); await waitFor(() => requests.length > 0); await h.settled();
+  const after = await snapshot(h);
+  assert.notDeepEqual(text(after), text(before), 'the card in between was rewritten before the stop');
+  assert.equal(after.get(h.node('root').path), before.get(h.node('root').path), 'the picked card was not reached');
+  await h.plugin.mutate(() => h.view.historyTravel.travel(false));
+  assert.deepEqual(text(await snapshot(h)), text(before));
+  assert.equal(h.view.history.canUndo, false);
+});

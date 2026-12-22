@@ -797,7 +797,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
           name: t("ui.settings_models_found"),
           render: setting => this.renderModelDiscovery(setting)
         },
-        ...(this.plugin.feedback.available
+        ...(this.plugin.feedback?.available
           ? [
               this.actionRow(
                 t("ui.feedback_connect_stuck"),

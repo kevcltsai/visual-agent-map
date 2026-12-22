@@ -263,6 +263,8 @@ export interface Drive {
   pageOnly?: true;
   /** In memory only: the "fix again" round in progress (slots finished / slots to work on). */
   again?: { done: number; total: number };
+  /** Nothing is worked on (the reader only skips one thing): the bar does not say the book is at work. */
+  quiet?: boolean;
   /** The plan a card's plan step wrote in this drive. */
   plans: Map<string, CardPlanResult>;
   /** Chapters this drive's plan step left alone (hand-edited, unknown or kept): their previous/next lines are refreshed by the program. */

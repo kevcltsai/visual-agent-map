@@ -2269,6 +2269,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-book-unfinished { margin-top: var(--vam-space-2, 8px); display: flex; flex-direction: column; gap: var(--vam-space-1, 4px); }
 .vam-book-unfinished-item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vam-space-2, 8px); font-size: var(--font-ui-small); }
 .vam-book-unfinished-text { color: var(--vam-muted, var(--text-muted)); }
+.vam-book-unfinished-item.is-skipped > .vam-book-unfinished-chapter, .vam-book-unfinished-skipped { color: var(--vam-muted, var(--text-muted)); font-weight: normal; }
 .vam-book-left-hint { margin-top: var(--vam-space-1, 4px); color: var(--vam-muted, var(--text-muted)); font-size: var(--font-ui-smaller); }
 .vam-book-abandon-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .vam-node-header > .vam-node-rerun { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }

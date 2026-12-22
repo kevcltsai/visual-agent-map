@@ -17,6 +17,8 @@ import {
 import { renderBookV2Bar } from "./book-v2";
 import { bookBarState, renderBookBar, runBookEntry } from "./book-pipeline-ui";
 import type { BookMustView } from "./book-must-list";
+import { roundCardOfNote } from "./book-round-cards";
+import type { BookItemRef } from "../../core/book-pipeline/ai-round";
 import { BookChapterReview } from "./book-chapter-review";
 import { BookChapterRewrite } from "./book-chapter-rewrite";
 import { ChatRecords } from "./chat-records";
@@ -191,7 +193,11 @@ export class BookBar {
       id => this.session.notes.get(id)?.title,
       id => this.session.notes.get(id)?.pipelineIssue,
       id => this.chapterReview.isResolved(id),
-      length
+      length,
+      id => {
+        const note = this.session.notes.get(id);
+        return note && roundCardOfNote(note, readPipelineStage(note.pipelineStage));
+      }
     );
     this.chatLog.syncChiefEditor();
     // The map-changed choice takes the keyboard once when it appears (the same way the inline asks do).
@@ -202,6 +208,8 @@ export class BookBar {
     }
     // A card left open while the book stopped being fixable (or a round started) does not come back by itself later.
     if (this.bookFixAgainAsking === path && !state.fixAgain) this.bookFixAgainAsking = null;
+    const left = state.mustItems?.filter(item => !item.skipped);
+    if (this.bookSkipped && this.bookSkipped.path !== path) this.bookSkipped = null;
     const rerunAsk = this.chapterRewrite.rerunAskFor(path);
     const bar = renderBookBar(toolbar, state, {
       stop: () => void this.bookEntry(() => this.plugin.stopBookPipeline(path, { saved: true })),
@@ -232,6 +240,7 @@ export class BookBar {
           // A second press on the same card (before the repaint takes it away) starts nothing.
           if (this.bookFixAgainAsking !== path) return;
           this.bookFixAgainAsking = null;
+          this.bookSkipped = null;
           void this.bookEntry(() => this.plugin.fixBookAgain(path));
           if (!this.closed) this.render();
         }
@@ -246,15 +255,19 @@ export class BookBar {
       },
       openRoot: () => void this.openBookRoot(),
       share: () => {
-        this.warnUnfinishedBeforeShare(path, state.mustItems);
+        this.warnUnfinishedBeforeShare(path, left);
         void this.host.openShare(false);
       },
       saveHtml: () => {
-        this.warnUnfinishedBeforeShare(path, state.mustItems);
+        this.warnUnfinishedBeforeShare(path, left);
         void this.host.openShare(true);
       },
       openChapter: nodeId => void this.openBookChapter(nodeId),
       openIssues: () => void this.openBookOpenIssues(),
+      skipItem: {
+        set: (ref, on) => void this.skipBookItem(path, ref, on),
+        recent: ref => !!this.bookSkipped?.items.has(JSON.stringify(ref))
+      },
       undoStructure: ids => void this.bookStructurePanel.undoBookStructure(path, ids),
       ...(state.length ? { length: this.bookStructurePanel.bookLengthControl() } : {}),
       ...(state.structureEdit
@@ -338,6 +351,16 @@ export class BookBar {
     if (asking) this.bookAbandonAsking = null;
     this.bookBarFocus = asking ? "again-cancel" : "again-opener";
     if (!this.closed) this.render();
+  }
+  /** The things skipped since this map was opened or the last round began: their rows stay, with the way back. */
+  private bookSkipped: { path: string; items: Set<string> } | null = null;
+  private async skipBookItem(path: string, ref: BookItemRef, on: boolean): Promise<void> {
+    await this.bookEntry(() => this.plugin.bookPipelineRuns.skipBookItem(path, ref, on));
+    if (this.closed || this.session.path !== path) return;
+    const items = this.bookSkipped?.path === path ? this.bookSkipped.items : new Set<string>();
+    if (on) items.add(JSON.stringify(ref));
+    this.bookSkipped = { path, items };
+    await this.rereadBookRun();
   }
   /** Sharing a book that still has must-fix problems: one reminder per book and session, listing them; sharing is never blocked. */
   private bookShareWarned = new Set<string>();

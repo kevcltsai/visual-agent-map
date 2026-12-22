@@ -94,24 +94,23 @@ const FILE_LINE_LIMIT = 1500;
 const OVERSIZED = new Map([
   ['experiences/visual-map/view.ts', 5423],
   // ---
-  ['experiences/visual-map/book-pipeline-run.ts', 3206],
+  ['experiences/visual-map/book-pipeline-run.ts', 3085],
   // ---
   ['experiences/visual-map/map-chat.ts', 2669],
   // ---
-  ['main.ts', 2621],
+  ['main.ts', 2616],
   // ---
-  ['repository.ts', 2838],
+  ['repository.ts', 2835],
   // ---
   // ---
   ['experiences/sharing/viewer/main.ts', 2490],
   // ---
   ['ai/note-style-store.ts', 1880],
   // ---
-  ['experiences/visual-map/book-pipeline-ui.ts', 1570],
+  ['experiences/visual-map/book-pipeline-ui.ts', 1541],
   // ---
   ['core/book-pipeline/note-sections.ts', 1530],
   // ---
-  ['core/book-pipeline/machine.ts', 1511],
   // ---
   ['experiences/sharing/ebook/main.ts', 1505]
 ]);

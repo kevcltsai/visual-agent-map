@@ -147,9 +147,10 @@ import {
 } from "./experiences/visual-map/ai-setup-guides";
 import { aiSignedOut, bookAiBlocked } from "./experiences/visual-map/book-ai-gate";
 import { type MapDocument } from "./map-model";
-import { type NoteHolders, rebaseMaps, refilledHolders } from "./experiences/visual-map/rebase-maps";
+import { type MapMoves, ownMoves, rebaseMaps, refilledHolders } from "./experiences/visual-map/rebase-maps";
 import { watchLinkIndex } from "./core/link-index";
-import { touchedPaths, type RenamePair } from "./core/rename-batch";
+import { relinkAtStartup } from "./experiences/visual-map/merged-card-relink";
+import { lastPlaced, outsideRenames, placedKey, touchedPaths, type QueuedMove } from "./core/rename-batch";
 import {
   DEFAULT_SETTINGS,
   isManagedMapPath,
@@ -247,8 +248,7 @@ function noteStylePorts(plugin: VisualAgentMapPlugin): NoteStylePorts {
 }
 
 /** A rename event waiting in a batch: the move, the file, and whether it came while VAM was not writing. */
-interface PendingRename {
-  pair: RenamePair;
+interface PendingRename extends QueuedMove {
   file: TFile;
   external: boolean;
 }
@@ -1205,6 +1205,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     // inside `ready`. A failure is logged by mutate, not fatal; views open meanwhile re-read the map through mutate.
     const adopt = (): Promise<void> =>
       this.mutate(async () => {
+        await relinkAtStartup(this.repo, line => this.logs.appendLog("warn", line), this);
         const adopted = await this.repo.adoptOrphanNodeNotes({
           skipped: path => this.logs.appendLog("warn", t("log.orphan_note_skipped_duplicate_id_0", path)),
           failed: (mapPath, error) =>
@@ -1526,6 +1527,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         }
       })
     );
+    this.repo.ownMoves = ownMoves(() => this.pendingRenames ?? []);
     // Renames are queued even while VAM is writing (handling is idempotent), so a user rename during a write is not lost.
     // A folder rename reports every file inside it: the first event queues a batch at once (where a single handler was
     // queued before), and every event that arrives before that batch starts joins it (perf ticket 10).
@@ -1565,28 +1567,21 @@ export default class VisualAgentMapPlugin extends Plugin {
     const pairs = renames.map(rename => rename.pair);
     const holders = await refilledHolders(this.repo, pairs);
     let failed = false;
+    let placed: ReadonlySet<string> | undefined;
     try {
       // An unwritable note must not keep the maps from following the other moves: the first error is thrown at the end.
       let sourceError: Error | undefined;
       try {
-        await this.repo.replaceSourcePaths(pairs);
+        await this.repo.replaceSourcePaths(pairs, index => !!renames[index].inLists);
       } catch (replaceError) {
         sourceError = replaceError instanceof Error ? replaceError : new Error(String(replaceError));
       }
-      const { changed, error, nodePaths, scope } = await this.rebaseMaps(pairs, holders);
+      const { changed, error, nodePaths, scope, ...rest } = await this.rebaseMaps(pairs, holders, (mapId, path, id) =>
+        lastPlaced(renames, placedKey(mapId, id, path))
+      );
+      placed = rest.placed;
       // A map node whose title was its old file name follows the new one (a custom title, a folder move and other notes are left alone).
-      // Only the owner's own renames (not VAM's collision numbering) are followed, and a batch is first collapsed to origin -> final
-      // so a chain (A -> B -> C) or a swap through a temporary name reads each file against the name it started with.
-      const origins = new Map<string, string>();
-      for (const {
-        pair: [from, to],
-        external
-      } of renames) {
-        const origin = origins.get(from) ?? from;
-        origins.delete(from);
-        if (external) origins.set(to, origin);
-      }
-      for (const [to, from] of origins)
+      for (const [to, from] of outsideRenames(renames))
         await this.repo
           .followRenamedTitle(from, to, nodePaths, reason =>
             this.logs.appendLog("info", `title_follow_refused reason=${reason}`)
@@ -1619,13 +1614,13 @@ export default class VisualAgentMapPlugin extends Plugin {
       const outside = renames.some(rename => rename.external);
       const seq = ++this.syncSeq;
       for (const view of this.views()) {
-        view.mapSync.renamed(pairs, outside, holders);
+        view.mapSync.renamed(pairs, outside, holders, placed, renames);
         for (const path of touchedPaths(pairs)) view.mapDiskSync.unsynced.add(path, seq);
       }
     }
   }
-  private rebaseMaps(pairs: readonly RenamePair[], holders?: NoteHolders): ReturnType<typeof rebaseMaps> {
-    return rebaseMaps(this.repo, pairs, holders);
+  private rebaseMaps(...moves: MapMoves): ReturnType<typeof rebaseMaps> {
+    return rebaseMaps(this.repo, ...moves);
   }
   private readonly unreadableReported = new Map<string, number>();
   /** One Notice and log line per scan; the same map and error is not repeated within a few seconds (one rename = two scans). */

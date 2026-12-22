@@ -146,7 +146,7 @@ export interface TopicRunPorts {
   /** One line for the activity log (ids and counts only). */
   log?(line: string): void;
   /** The note style of a topic when the caller gave none (the entry that has the map and notices passes its own). */
-  runStyle(input: { note: Note; outputLanguage: ContentLanguage; rewrite?: boolean }): RunStyle;
+  runStyle(input: { note: Note; outputLanguage: ContentLanguage; rewrite?: boolean; handwritten?: boolean }): RunStyle;
   /** The model and reasoning a run-once choice resolves to. */
   resolveModel(runOnce: RunOnceModel): ModelChoice;
   /** Every open view except `origin` forgets its undo history (the note was changed by an AI run). */

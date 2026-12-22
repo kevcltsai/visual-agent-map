@@ -74,7 +74,7 @@ import { neutralizeText } from "../../core/book-pipeline/note-sections";
 import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
 import { formatIssuesPatch, summaryForPrompt } from "./note-write-helpers";
 import { isBudgetExhausted } from "../../core/admission";
-import { plannedUpdateMode, SUMMARY_MANUAL, summaryOwner } from "../../core/detail-ai-hash";
+import { isPureAiDetail, plannedUpdateMode, SUMMARY_MANUAL, summaryOwner } from "../../core/detail-ai-hash";
 import { keepDroppedContent } from "../../core/steps/task/merge-check";
 import { isLookupOverBudget } from "../../ai/context-builder";
 import { lookThenWrite, lookupRequest } from "./card-lookup";
@@ -705,11 +705,21 @@ export class TopicRuns {
     // here: resolve again from the Detail this run sends. A whole rewrite ("fresh" is set only by it) is not held to the
     // note's sections: the AI decides them again.
     const rewrite = overrides.updateMode === "fresh";
+    // A note that is not pure AI text only gets the new findings on top (plannedUpdateMode): "AI suggested" then stands aside
+    // for the standard sections, so nothing is inserted into the writer's own sections.
+    const handwritten = !options.pipeline && !rewrite && !isPureAiDetail(note);
     if (
       runStyle.aiSections &&
-      (runStyle.aiSections.forDetail !== note.detail || (rewrite && runStyle.aiSections.mode !== "decide"))
+      (runStyle.aiSections.forDetail !== note.detail ||
+        (rewrite && runStyle.aiSections.mode !== "decide") ||
+        handwritten)
     )
-      runStyle = this.ports.runStyle({ note, outputLanguage, ...(rewrite ? { rewrite } : {}) });
+      runStyle = this.ports.runStyle({
+        note,
+        outputLanguage,
+        ...(rewrite ? { rewrite } : {}),
+        ...(handwritten ? { handwritten } : {})
+      });
     const detailTemplate = runStyle.template;
     const anchorText = options.anchorContext?.(outputLanguage) || undefined;
     const mapTree = options.pipeline ? null : options.mapTree?.(instructionLanguageOf(outputLanguage));

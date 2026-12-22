@@ -1046,14 +1046,26 @@ test('H2 edge: a fence with a "## " line and the same paragraph twice stay whole
   const fence = '```md\n## inside the fence\n\n## also inside\n```';
   const old = `### Mine\n\n${fence}\n\nTwice, plain.\n\nTwice, plain.`;
   const h = await keepHarness({ detail: old });
-  // This is about the fixed general research style (new findings on top, the old note whole); the AI template places them inside the note's own first section.
-  h.host.settings.noteStyleByKind = { topic: 'builtin:general' };
   for (const text of ['AI one', 'AI two']) {
     h.reply = text;
     await h.run();
     assert.equal(countOf(await rootDetail(h), old), 1, text);
   }
 });
+
+for (const style of ['builtin:general', 'builtin:ai-suggested']) {
+  test(`H2 style ${style}: a handwritten note keeps its text whole and its own sections get nothing inserted; the findings go on top`, async () => {
+    const old = '### Mine\n\nMy own paragraph.\n\n### Notes\n\nMore of mine.';
+    const h = await keepHarness({ detail: old });
+    h.host.settings.noteStyleByKind = { topic: style };
+    h.reply = 'AI one';
+    await h.run();
+    const detail = await rootDetail(h);
+    assert.equal(countOf(detail, old), 1, detail);
+    assert.ok(detail.includes('AI one'), detail);
+    assert.ok(detail.indexOf('AI one') < detail.indexOf('### Mine'), 'the findings sit above the writer\'s sections');
+  });
+}
 
 // D14 b: a planned run carries the old sources as links only, never the old sentence with its old figures.
 const OLD_WITH_FIGURES = 'Old sentence: revenue was 42M last year [Report A](https://old.example/a)[^1].\n\n[^1]: Annual report, revenue 42M, https://old.example/report';

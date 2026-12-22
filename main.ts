@@ -326,8 +326,9 @@ export default class VisualAgentMapPlugin extends Plugin {
     settings: () => this.settings,
     exchanges: () => this.exchanges,
     recordFailure: (context, error) => this.recordFailure(context, error),
-    runStyle: ({ note, outputLanguage, rewrite }) =>
+    runStyle: ({ note, outputLanguage, rewrite, handwritten }) =>
       this.noteStyles.runStyle({
+        ...(handwritten ? { handwritten } : {}),
         topic: { style: note.noteStyle, template: note.detailTemplateId, tone: note.toneId },
         kind: note.topicKind ?? "topic",
         outputLanguage,

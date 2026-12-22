@@ -219,3 +219,14 @@ test('the writing call after a look-up carries the look-up\'s sentences in its r
   const plain = await writing({ text: looked.text, webEvents: looked.webEvents }, detail);
   assert.equal(plain.result.sourceQuotes, undefined);
 });
+
+test('a second look: its own pace, also in deep; only facts of pages it opened count, and one that opened no page brings nothing', async () => {
+  const facts = [fact({ fact: 'Rent is 1,200.', quote: QUOTE }), fact({ fact: 'Claim', url: CLAIMED, opened: true, quote: 'A sentence from a page nobody opened.' })];
+  const looked = await lookUp([claudeOpen(OPENED)], reply({ facts, notFound: ['Fees are 30.'] }), { recheck: true, researchDepth: 'deep' });
+  assert.deepEqual(JSON.parse(JSON.stringify(looked.recheck)).facts.map(item => [item.url, item.fact, item.quote]), [[OPENED, 'Rent is 1,200.', QUOTE]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(looked.recheck.notFound)), ['Fees are 30.']);
+  assert.match(looked.calls[0].prompt, /four pages at most in all/);
+  assert.match(looked.calls[0].prompt, /word for word into notFound/);
+  assert.equal((await lookUp([claudeSearch([OPENED])], reply({ facts }), { recheck: true })).recheck, undefined);
+  assert.equal((await lookUp([claudeOpen(OPENED)], reply({ facts }))).recheck, undefined, 'an ordinary look-up says nothing of it');
+});

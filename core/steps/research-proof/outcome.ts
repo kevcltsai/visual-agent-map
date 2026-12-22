@@ -23,6 +23,8 @@ export interface ResearchProofOutcome {
    * which ones to look at. Kept in memory only.
    */
   open?: string[];
+  /** Full research: what no page backed was looked at once more, so `open` alone says what is left; `unreadable` no longer does. */
+  settled?: boolean;
   /** No cited source was read completely: only contradictions and fluency could be checked. */
   noSources: boolean;
   /** Set when something did not happen: "proof" = never proofread; "fix" = problems were found but nothing was written. */
@@ -30,7 +32,7 @@ export interface ResearchProofOutcome {
 }
 
 /** A sentence of a note as the reader sees it: link words without the address, no footnote marks, no emphasis marks. */
-const asRead = (text: string): string =>
+export const asRead = (text: string): string =>
   text
     .replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, "$1")
     .replace(/\[\^[^\]\n]+\]/g, "")

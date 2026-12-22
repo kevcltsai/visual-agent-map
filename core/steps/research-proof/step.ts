@@ -184,6 +184,8 @@ export interface NoteProof {
   unverified: number;
   /** The sentences behind `unverified`, as quoted: for the console, so a card kept below 高 can be explained. */
   unverifiedQuotes: string[];
+  /** The sentences the proofread found right, as quoted. */
+  rightQuotes: string[];
   /** The sentences behind `problems`, as quoted. */
   problemQuotes: string[];
   /** Sources not read completely (unreadable: not fetched, not allowed, failed, over the limit, not text or no content; cut: too long to send), and the ones with no address or document. */
@@ -267,6 +269,9 @@ export function reviewNoteProof(
     wording: kept.filter(item => item.check.kind === "fluency").map(item => item.check.id),
     problems: problems.length,
     problemQuotes: problems.map(check => check.quote),
+    rightQuotes: raw.checks
+      .filter(check => check.verdict === "ok" && check.kind !== "fluency")
+      .map(check => check.quote),
     unverified: unverified.length,
     unverifiedQuotes: unverified.map(check => check.quote),
     unreadable: sources.filter(source => source.status !== "read").length + citations.unplaced,

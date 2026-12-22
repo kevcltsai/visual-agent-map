@@ -67,7 +67,9 @@ export function trustGap(topic: Pick<ChatWorkTopic, "status" | "proof">, web = t
   const { proof } = topic;
   if (!proof) return "below"; // put together from the cards below it, never looked up itself
   if (proof.skipped) return "check";
-  if (proof.noSources || proof.unreadable > 0) return "pages";
+  // Looked at again at another source: what is left are sentences, whichever page did not open.
+  if (proof.settled && proof.open?.length) return "numbers";
+  if (proof.noSources || (!proof.settled && proof.unreadable > 0)) return "pages";
   if (gapNumbers(proof) > 0) return "numbers";
   return (proof.claimsChecked ?? 0) > 0 ? "changed" : "nothing";
 }

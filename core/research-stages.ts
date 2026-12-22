@@ -2,6 +2,7 @@ import type { WebSearchEvent } from "../ai/types";
 import { isOverloaded } from "./overload-retry";
 import { planPrerequisites, type SettledReport } from "./research-plan";
 import type { SettledFigure } from "./steps/research-figures/step";
+import type { RecheckFound } from "./steps/research-lookup/step";
 import type { ResearchPlan } from "./steps/research-plan/step";
 
 /** What one card's look-up found; the same shape as `TaskContext.lookup`. */
@@ -9,6 +10,7 @@ export interface LookupResult {
   text: string;
   webEvents: readonly WebSearchEvent[];
   quotes?: readonly { url: string; quote: string }[];
+  recheck?: RecheckFound;
 }
 
 export interface ResearchStagesInput {

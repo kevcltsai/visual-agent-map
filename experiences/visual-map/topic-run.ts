@@ -100,8 +100,7 @@ export function stopLabelKey(
 
 /** What a research run needs from the entry that starts it (the view); every function is optional where a run can go on without it. */
 export interface ResearchStart extends WritebackHooks {
-  /** Sentences of the old note the user had looked up again: a rewrite that drops them does not put them back. */
-  superseded?: readonly string[];
+  superseded?: TaskOptions["superseded"];
   /** The caller's identity: the view that started the run keeps its undo, every other view clears its history. */
   origin?: unknown;
   map?: MapDocument;
@@ -400,6 +399,7 @@ export class TopicRuns {
   /** The proofread of researched notes and of a tree. */
   readonly proof = new ResearchProof({
     proof: () => this.ports.proof?.(),
+    stages: () => (this.ports.settings().webResearch === false ? undefined : this.stagePorts()),
     repository: () => this.ports.repository(),
     progress: () => this.ports.progress(),
     isBusy: path => this.isBusy(path),

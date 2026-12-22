@@ -506,6 +506,12 @@ test('answer: a look-up again that leaves nothing open says in one line what cam
   shown.panel.refreshBatch(shown.panel.attachBatch({ ...batchOf(1, 1), answers: message.batch.answers }));
   assert.ok(dom.texts(shown.panel.logEl).join('|').includes(t('ui.map_chat_look_changed_0_1', '1.5', '1.6')));
 });
+test('answer: a full research that already looked twice does not offer to look up again', async () => {
+  const { message, start } = await answered({ notes: { n1: { summary: 'About 700 by taxi.' } } });
+  await settle(start, [done(1, { proof: { fixed: 0, unverified: 1, unreadable: 1, unchanged: 0, noSources: false, settled: true, open: ['A taxi costs 700.'] } })]);
+  assert.deepEqual(plain(message.batch.answers[0].open), ['A taxi costs 700.']);
+  assert.equal(message.batch.answers[0].again, true);
+});
 test('answer: nothing is told in another conversation', async () => {
   const { instance, message, start } = await answered();
   instance.plugin.repo.readNote = async () => { instance.chatTurn.chatConversation = 2; return { title: 'T', summary: 'Late.', status: 'completed' }; };

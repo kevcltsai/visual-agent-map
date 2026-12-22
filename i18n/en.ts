@@ -2445,6 +2445,8 @@ export const en = {
     'Search the web before you answer, even if you think you already know the answer; use what you find and cite it. Do not finish with a note such as "no external search was done": either search, or say plainly that the web could not be reached.',
   "research.light":
     'Light research: look things up at most once, answer the core question first, then give the key evidence and gaps briefly. Facts found online whose page was not opened are written as reported (say "reportedly"). The detail is at most 350 words in total, however many sections it has, with no charts, diagrams or Mermaid; do not conduct a full investigation.',
+  "research.recheck_statements": "Statements to check:",
+  "research.recheck_avoid": "Pages that do not open:",
   "ui.essential_context_exceeds_budget":
     "The root and path of this card are too long for one request. Narrow the scope (shorter titles or a shallower card); nothing was cut and nothing was sent.",
   "ui.source_context_exceeds_budget":
@@ -2592,6 +2594,7 @@ export const en = {
   "ui.research_stage_writing": "Writing",
   "ui.progress_stage_with_model_0_1": "{0} ({1})",
   "ui.research_stage_charts": "Adding diagrams",
+  "ui.research_stage_recheck": "Checking another source… the note is written, you can read it now",
   "ui.research_slow_waiting": "Responding slowly, still waiting",
   "ui.research_announcement_0_1": "{0}: {1}",
   "ui.research_resend": "Resend",
@@ -2666,6 +2669,15 @@ export const en = {
   "note.research_plan_line": "{0}: {1}",
   "note.research_plan_line_assumed": "{0}: {1} ({2})",
   "note.sentence_source_unread": "(this source could not be read)",
+  "note.unread_numbers_0_1": "Source could not be read: {0}. Open {1} and check before you use them.",
+  "note.unread_table_0":
+    "The source of this table's numbers could not be read. Open {0} and check before you use them.",
+  "note.unread_chart_0":
+    "The source of this chart's numbers could not be read. Open {0} and check before you use them.",
+  "note.number_rechecked_0_1": "{0} checked on {1}.",
+  "note.numbers_removed_0_1": "Removed {0} number(s) with no source found: {1}",
+  "note.sentences_removed_0_1": "Removed {0} statement(s) no source was found for: {1}",
+  "note.list_separator": ", ",
   "error.outline_generate_empty_topic": "Enter a research topic before generating an outline.",
   "error.outline_generate_over_budget": "The topic and preset are too long to send; shorten them.",
   "error.outline_generate_note_too_long": "This card's note is too long to expand.",

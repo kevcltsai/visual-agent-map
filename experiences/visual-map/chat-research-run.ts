@@ -356,6 +356,8 @@ export class ChatResearchRun {
     if (!map) return false;
     const cards = new Map(map.nodes.map(node => [node.id, node]));
     const open = new Map(topics.map(topic => [topic.id, topic.proof?.open ?? []]));
+    // Full research looks once more at another source by itself: what is open after that is not offered to be looked up again.
+    const twice = new Set(topics.filter(topic => topic.proof?.settled).map(topic => topic.id));
     // In batch order: a rerun of the cards left over keeps its place among those done before.
     const written = batch.topics.filter(topic => batch.succeeded.includes(topic.id) && cards.has(topic.id));
     const speaking = new Set(
@@ -384,7 +386,7 @@ export class ChatResearchRun {
         title: note.title || title,
         text,
         ...(unsourced.length
-          ? { open: unsourced, ...(this.lookedUpAgain.has(id) ? { again: true as const } : {}) }
+          ? { open: unsourced, ...(this.lookedUpAgain.has(id) || twice.has(id) ? { again: true as const } : {}) }
           : looked
             ? { outcome: lookOutcome(looked.text, text) }
             : {})

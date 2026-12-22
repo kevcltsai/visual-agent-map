@@ -353,8 +353,6 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-viewport.is-multi-selected:not(.is-selecting) .vam-node.is-selected:not(:focus-within) > .vam-node-tools { opacity: 0; visibility: hidden; transform: translateY(4px); }
 .vam-node-tools button { font-size: var(--font-ui-smaller); height: 26px; padding: var(--vam-space-1) var(--vam-space-2); }
 .vam-node-tools > .vam-collapse-button { order: -1; }
-.vam-node-tools > .vam-ai-explore { background: color-mix(in srgb, var(--interactive-accent) 80%, black); color: var(--text-on-accent); font-weight: 600; }
-.vam-node-tools > .vam-ai-explore:hover { background: color-mix(in srgb, var(--interactive-accent-hover, var(--interactive-accent)) 80%, black); }
 .vam-node-tools > .vam-card-tool-more { min-width: 26px; padding-left: var(--vam-space-2); padding-right: var(--vam-space-2); }
 /* V3.3 B08: a running AI card's first tool is "Stop", in the error colour. */
 .vam-node-tools > .vam-card-tool-stop { color: var(--vam-error); font-weight: 600; }

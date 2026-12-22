@@ -115,7 +115,6 @@ test('book lock: while the book writes, a card has no AI explore and no edge +; 
   for (const phase of ['planning', 'writing', 'gate2']) {
     atPhase(h, phase);
     const stage = h.paint();
-    assert.equal(byCls(stage, 'vam-ai-explore').length, 0, `${phase}: no Research`);
     // B08: the toolbar has no Add; the edge + goes with the structure lock. B19b-x: Style is not structure, it stays.
     assert.equal(byCls(stage, 'vam-card-edge-add').length, 0, `${phase}: no edge +`);
     assert.equal(byCls(stage, 'vam-card-tool-style').length, 3, `${phase}: Style stays on every card`);
@@ -123,7 +122,7 @@ test('book lock: while the book writes, a card has no AI explore and no edge +; 
     assert.equal(byCls(stage, 'vam-card-tool-more').length, 3, `${phase}: More stays on every card`);
     const rows = menuRows(h, 'root');
     const items = menuOf(h, 'root');
-    for (const gone of [tr('ui.ai_explore'), tr('ui.card_menu_add_child'), tr('ui.card_menu_add_sibling'), tr('ui.card_settings_menu'), tr('ui.select_subtopics')]) {
+    for (const gone of [tr('ui.card_menu_add_child'), tr('ui.card_menu_add_sibling'), tr('ui.card_settings_menu'), tr('ui.select_subtopics')]) {
       assert.ok(!items.includes(gone), `${phase}: ${gone} cannot be used`);
       const row = rows.find(i => i.title === gone);
       assert.ok(row?.disabled, `${phase}: ${gone} is greyed`);
@@ -142,17 +141,14 @@ test('book lock: the saved phase counts when the runner knows nothing (after a r
   h.view.map.bookPipeline.status = 'stopped';
   atPhase(h, undefined);
   let stage = h.paint();
-  assert.equal(byCls(stage, 'vam-ai-explore').length, 0, 'stopped but not abandoned: still locked');
   assert.equal(byCls(stage, 'vam-card-edge-add').length, 0, 'stopped: no edge +');
   assert.equal(byCls(stage, 'vam-card-tool-style').length, 3, 'stopped: Style stays (B19b-x)');
   atPhase(h, 'gate1');
   stage = h.paint();
-  assert.equal(byCls(stage, 'vam-ai-explore').length, 0, 'gate 1: no AI');
   assert.equal(byCls(stage, 'vam-card-edge-add').length, 3, 'gate 1: the edge + stays (the review detects hand edits)');
   assert.equal(byCls(stage, 'vam-card-tool-style').length, 3, 'gate 1: Style stays');
   assert.ok(menuOf(h, 'a').includes(tr('ui.card_settings_menu')), 'gate 1: card settings stay');
   assert.ok(menuOf(h, 'a').includes(tr('ui.card_menu_add_child')));
-  assert.ok(!menuOf(h, 'a').includes(tr('ui.ai_explore')));
 });
 
 test('book lock: only the book tree is locked; a research tree (another root) on the same map keeps its AI and structure tools', async () => {
@@ -174,13 +170,10 @@ test('book lock: done, and a map without a book, give every tool back', async ()
   const h = await harness({ book: true, stages: { a: 'checked' } });
   atPhase(h, 'done');
   let stage = h.paint();
-  assert.equal(byCls(stage, 'vam-ai-explore').length, 3);
   assert.equal(byCls(stage, 'vam-card-edge-add').length, 3);
   assert.equal(byCls(stage, 'vam-card-tool-style').length, 3);
-  assert.ok(menuOf(h, 'a').includes(tr('ui.ai_explore')));
   const plain = await harness({ book: false });
   stage = plain.paint();
-  assert.equal(byCls(stage, 'vam-ai-explore').length, 3);
   assert.equal(byCls(stage, 'vam-card-edge-add').length, 3);
   assert.equal(byCls(stage, 'vam-card-tool-style').length, 3);
 });

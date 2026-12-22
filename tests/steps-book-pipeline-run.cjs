@@ -8899,3 +8899,37 @@ test('anchors: [[text]](https://…) becomes [text](https://…), text escaped; 
   for (const same of ['見 [[Note]] 與 [[Note|別名]]', '[[Note]](http://e.com/a)', '[[Note]](javascript:alert(1))', '[[Note]](other.md)', '[[x]](https://e.com/a b)'])
     assert.equal(convertSourceAnchors(same), same, same);
 });
+
+// Owner rule 2026-12-22 (the reader's own words never vanish): a chapter that holds the reader's notes (==text==%%備註#n：…%%) is not
+// rewritten by a whole-book redo; it is held like a hand-edited chapter, the note stays.
+test('reader notes: a whole-book redo skips a chapter that holds a reader note (needs-review, note kept, no author call for it)', async () => {
+  const r = await rig();
+  await finish(r);
+  const { wrapNote } = S.load('core/book-pipeline/book-notes.ts');
+  await r.repo.updateNoteRawGuarded(r.nodes[1].path, c => c.replace(bodyOf(TITLES[1]), wrapNote(bodyOf(TITLES[1]), 1, 'keep this note')), {});
+  const authors = r.stat.author.length;
+  await redo(r, [1, 2]);
+  assert.equal(r.stat.author.length, authors + 1, 'only the chapter without a note was written again');
+  assert.equal(r.stat.author.at(-1), r.nodes[2].id);
+  assert.ok((await r.note(1)).detail.includes('%%備註#1：keep this note%%'), 'the reader\'s note is still there');
+  assert.equal(stageOf(r.raw(1)), 'needs-review');
+});
+
+// Owner rule 2026-12-22 (the reader's own words never vanish): an earlier page of ours is copied to the backup folder before it is
+// rewritten with new text; without the copy the page stays as it is.
+test('open issues page: an earlier page with different text is backed up before it is rewritten; a failed backup leaves the page; the same text needs no copy', async () => {
+  const files = new Map([['b/仍有問題.md', '<!-- vam-book-open-issues:v1 -->\n舊的，加上我自己寫的一行']]);
+  const copies = [];
+  let backupOk = true;
+  const vault = { read: async path => files.get(path), create: async (path, text) => { files.set(path, text); }, modify: async (path, text) => { files.set(path, text); }, backup: async (path, text) => { if (backupOk) copies.push([path, text]); return backupOk; } };
+  const page = '<!-- vam-book-open-issues:v1 -->\n新的';
+  backupOk = false;
+  assert.equal((await writeOpenIssuesFile(vault, 'b', 'zh-TW', page)).ok, false);
+  assert.match(files.get('b/仍有問題.md'), /我自己寫的一行/);
+  backupOk = true;
+  assert.equal((await writeOpenIssuesFile(vault, 'b', 'zh-TW', page)).ok, true);
+  assert.equal(files.get('b/仍有問題.md'), page);
+  assert.match(copies[0][1], /我自己寫的一行/);
+  await writeOpenIssuesFile(vault, 'b', 'zh-TW', page);
+  assert.equal(copies.length, 1, 'the same text is no change: no second copy');
+});

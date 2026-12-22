@@ -740,7 +740,6 @@ export const en = {
   "ui.collapse_all": "Collapse all",
   "ui.expand_all": "Expand all",
   "ui.expand_to_level_0": "Expand to level {0}",
-  "ui.ai_explore": "AI explore",
   "ui.identify_shared_conclusions_key_differences_tradeoffs_and_ne":
     "Identify shared conclusions, key differences, tradeoffs and next steps.",
   "ui.use_file_contents": "Use file contents",
@@ -1256,6 +1255,7 @@ export const en = {
   "ui.card_settings_unlock": "Unlock",
   "ui.card_open_question_0": "To check: {0}",
   "ui.card_open_question_hint": "Open the card to read the note, or tell the chat to research this card.",
+  "ui.card_ask_ai": "Ask AI about the selected card",
   "ui.topic_chat_sources_note": "Sources: this card's note",
   "ui.topic_chat_sources_note_map_one": "Sources: this card's note + 1 data source",
   "ui.topic_chat_sources_note_map_0": "Sources: this card's note + {0} data sources",

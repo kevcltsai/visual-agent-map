@@ -381,9 +381,9 @@ test('bug bash #05: during a presentation the card toolbar (AI explore, Style, M
   const before = bytes();
   h.view.selection.setSelected(h.ids.root);
   h.view.presentationSession.startPresentation();
-  // B08: AI explore, Style, Note, More (no Add: the edge + and Cmd-Enter add a subtopic).
-  const tools = [byClass('root', 'vam-ai-explore'), byClass('root', 'vam-card-tool-style'), byClass('root', 'vam-card-tool-more')];
-  assert.ok(tools.every(Boolean), 'AI explore, Style and More exist on the card as their own buttons');
+  // B08: Style, Note, More (no Add: the edge + and Cmd-Enter add a subtopic).
+  const tools = [byClass('root', 'vam-card-tool-style'), byClass('root', 'vam-card-tool-more')];
+  assert.ok(tools.every(Boolean), 'Style and More exist on the card as their own buttons');
   assert.ok(byClass('root', 'vam-detail-button'), 'and Note');
   const countBefore = h.view.map.nodes.length;
   // Each does nothing while presenting (Note only reads, so it is not part of this list).

@@ -699,10 +699,10 @@ const menuTitles = (h, fill) => {
   const menu = () => { const list = []; const m = { list, addItem(cb) { const e = entry(); cb(e.chain); list.push(e.it); return m; }, addSeparator() { list.push({ title: '—' }); return m; }, showAtPosition() {}, showAtMouseEvent() {} }; return m; };
   const root = menu(); fill(root); items.push(...root.list); return items;
 };
-test('a selected card shows labelled buttons: AI explore, Style, Note, More (B08: no Add, no Add summary); Add subcard from ⋯ adds a child at once and Cmd/Ctrl-click on Note opens a new tab', async () => {
+test('a selected card shows labelled buttons: Style, Note, More (B08: no Add, no Add summary); Add subcard from ⋯ adds a child at once and Cmd/Ctrl-click on Note opens a new tab', async () => {
   const h = await harness();
   const tools = findAll(h.card('leaf'), i => i.tag === 'button' && i.classes.has('vam-card-tool'));
-  assert.deepEqual(tools.map(i => i.text), ['AI explore', 'Style', 'Note', '⋯']);
+  assert.deepEqual(tools.map(i => i.text), ['Style', 'Note', '⋯']);
   assert.ok(!tools.some(i => i.classes.has('vam-add-child-tool') || i.classes.has('vam-card-tool-add-summary')), 'B08: Add and Add summary left the toolbar');
   assert.ok(tools.every(i => (i.text && i.text !== '⋯') || i.attrs['aria-label']), 'every button has a name');
   assert.equal(findAll(h.card('leaf'), i => i.classes.has('vam-add-child') || i.classes.has('vam-node-tool')).length, 0, 'no hover icons and no + circle');
@@ -718,7 +718,7 @@ test('a selected card shows labelled buttons: AI explore, Style, Note, More (B08
   assert.equal(findAll(h.card('leaf'), i => i.classes.has('vam-card-tool')).length, 0, 'no card toolbar in selection mode');
 });
 // The card menu rows the two tests below are about, in their order ('—' is a separator); a row added later is not their subject.
-const MENU_ROWS = ['AI explore', 'Style…', 'Open note', 'Card settings…', 'Focus on this branch', 'Add summary', 'Select subcards', 'Add summary bracket', 'Note style…', 'Add subcard', 'Add sibling card', 'Add another type', 'Copy as reference', 'Impact analysis', 'Collapse subcards', 'Picture book', 'Remove from map', '—'];
+const MENU_ROWS = ['Style…', 'Open note', 'Card settings…', 'Focus on this branch', 'Add summary', 'Select subcards', 'Add summary bracket', 'Note style…', 'Add subcard', 'Add sibling card', 'Add another type', 'Copy as reference', 'Impact analysis', 'Collapse subcards', 'Picture book', 'Remove from map', '—'];
 const knownRows = titles => titles.filter(title => MENU_ROWS.includes(title));
 test('More lists card settings, the summary bracket, note style and the other topic types; Select subcards only for a card with open subtopics', async () => {
   const h = await harness();
@@ -740,8 +740,8 @@ test('right-click on one card: the toolbar actions, then the ⋯ list in its ord
     h.view.onCanvasContextMenu({ target: { closest: sel => (sel === '.vam-node' ? card : null) }, preventDefault() {}, clientX: 5, clientY: 5 });
   }).map(i => i.title);
   const leaf = contextMenu('leaf');
-  // B07: the toolbar's actions (B08: AI explore, Style…, Open note), a separator, then the ⋯ list as it is (Copy as reference: F01).
-  assert.deepEqual(knownRows(leaf), ['AI explore', 'Style…', 'Open note', '—', 'Card settings…', 'Add summary', 'Add summary bracket', 'Note style…', '—', 'Add subcard', 'Add sibling card', 'Add another type', 'Copy as reference', 'Impact analysis', '—', 'Remove from map']);
+  // B07: the toolbar's actions (B08: Style…, Open note), a separator, then the ⋯ list as it is (Copy as reference: F01).
+  assert.deepEqual(knownRows(leaf), ['Style…', 'Open note', '—', 'Card settings…', 'Add summary', 'Add summary bracket', 'Note style…', '—', 'Add subcard', 'Add sibling card', 'Add another type', 'Copy as reference', 'Impact analysis', '—', 'Remove from map']);
   for (const gone of ['Research this card', 'This card', 'Select subcards', 'Picture book', 'Collapse subcards']) assert.ok(!leaf.includes(gone), `${gone} is not in a leaf card's menu`);
   assert.ok(contextMenu('branch').includes('Collapse subcards'), 'a card with subtopics offers Collapse');
   node('branch').collapsed = true;

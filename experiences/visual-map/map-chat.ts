@@ -412,6 +412,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.bookFlow.offerBook(message);
   }
   private noteSent(text: string): void {
+    this.host.exampleEntry?.seen();
     this.bookFlow.noteSent(text);
   }
   /** The answer to the question before the outline (kept while the conversation lasts). */
@@ -695,8 +696,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
    */
   mount(parent: HTMLElement, mode: "side" | "hero" = "side"): void {
     this.paintScope.activate();
-    // The opening screen gives way to the side window once a first message was sent: the example line has done its part.
-    if (this.hero && mode === "side" && this.messages.length) this.host.exampleEntry?.seen();
     this.hero = mode === "hero";
     if (!this.built) this.build(parent);
     else if (mode === "hero") this.place(parent, null);
@@ -1859,13 +1858,13 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     // Opening screen only: a secondary way in that needs no model. Tab order: the chips, the message field, the controls.
     this.heroActionsEl = this.bodyEl.createDiv({ cls: "vam-map-chat-hero-actions" });
     this.heroActionsEl.hidden = true;
+    this.exampleEntryEl = this.heroActionsEl.createDiv({ cls: "vam-map-chat-example-entry" });
+    this.renderExampleEntry();
     this.examplesEl = this.heroActionsEl.createDiv({
       cls: "vam-map-chat-examples",
       attr: { role: "group", "aria-label": t("ui.map_chat_examples_label") }
     });
     this.renderExamples();
-    this.exampleEntryEl = this.heroActionsEl.createDiv({ cls: "vam-map-chat-example-entry" });
-    this.renderExampleEntry();
     this.emptyMapEl = this.heroActionsEl.createEl("button", {
       cls: "vam-map-chat-empty-map",
       text: t("ui.create_an_empty_mind_map"),
@@ -2119,9 +2118,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     else this.inputEl.setSelectionRange(at, at + slot.length);
   }
   private renderExampleEntry(): void {
-    renderExampleEntryLine(this.exampleEntryEl, this.hero ? this.host.exampleEntry : undefined, () =>
-      this.renderExampleEntry()
-    );
+    renderExampleEntryLine(this.exampleEntryEl, this.hero ? this.host.exampleEntry : undefined);
   }
   /** The finished reply offers ways to upgrade the tree it built; they show once something it wrote is on the map (a plan: once applied). */
   attachUpgrades(upgrades: MapChatUpgrade[], heldResearch = false): void {

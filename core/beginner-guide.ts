@@ -18,7 +18,7 @@ export function normalizeBeginnerGuide(saved: unknown): BeginnerGuideState {
     pendingQuestion: typeof raw.pendingQuestion === "string" ? raw.pendingQuestion.slice(0, PENDING_QUESTION_MAX) : ""
   };
 }
-/** The one line under the opening screen's tiles: only on the opening screen, in a language that has an example, never after it was seen or closed. */
+/** The one line over the opening screen's tiles: only on the opening screen, in a language that has an example, never after it was closed or a first message was sent. */
 export function showExampleEntry(state: BeginnerGuideState, input: { hero: boolean; hasExample: boolean }): boolean {
   return input.hero && input.hasExample && !state.off && !state.seen.example;
 }

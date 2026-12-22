@@ -1,3 +1,4 @@
+import { tipsOnScreen } from "../../core/beginner-guide";
 import { t, type TranslationKey } from "../../i18n";
 import { drawMapChatExampleThumb } from "./map-chat-example-thumbs";
 import type { MapChatHost } from "./map-chat-types";
@@ -31,29 +32,35 @@ export function renderExampleTiles(
     button.addEventListener("click", () => fill(t(example.prompt), t(example.slot), example.book));
   }
 }
-/**
- * The one beginner tip under the tiles: a text link that opens the finished example and a key that closes just this line.
- * Nothing in it runs an AI or sends. `entry` is absent (or not visible) when there is nothing to show; `refresh` redraws after a click.
- */
-export function renderExampleEntryLine(
-  parent: HTMLElement,
-  entry: MapChatHost["exampleEntry"] | undefined,
-  refresh: () => void
-): void {
+/** What takes a drawn line away, by the element it is drawn in: one entry per panel in `tipsOnScreen`, replaced at every redraw. */
+const lineClosers = new WeakMap<HTMLElement, () => void>();
+function clearLine(parent: HTMLElement): void {
+  const closer = lineClosers.get(parent);
+  if (closer) tipsOnScreen.delete(closer);
+  lineClosers.delete(parent);
   parent.empty();
-  const show = !!entry && entry.visible();
-  parent.hidden = !show;
-  parent.toggleClass("is-hidden", !show);
-  if (!entry || !show) return;
+  parent.hidden = true;
+  parent.addClass("is-hidden");
+}
+/**
+ * The one beginner tip between the message field and the tiles: a text link that opens the finished example and a key that closes
+ * just this line. Nothing in it runs an AI or sends. Opening the example keeps the line; the close key and the first message sent
+ * (`entry.seen`) take it away, in every pane that shows it. `entry` is absent (or not visible) when there is nothing to show.
+ */
+export function renderExampleEntryLine(parent: HTMLElement, entry: MapChatHost["exampleEntry"] | undefined): void {
+  clearLine(parent);
+  if (!entry?.visible()) return;
+  parent.hidden = false;
+  parent.removeClass("is-hidden");
+  const closer = (): void => clearLine(parent);
+  lineClosers.set(parent, closer);
+  tipsOnScreen.add(closer);
   const link = parent.createEl("button", {
     cls: "vam-map-chat-example-link",
     text: t("ui.guide_example_entry"),
     attr: { type: "button" }
   });
-  link.addEventListener("click", () => {
-    entry.open();
-    refresh();
-  });
+  link.addEventListener("click", () => entry.open());
   const close = parent.createEl("button", {
     cls: "vam-map-chat-example-dismiss",
     text: "✕",
@@ -61,6 +68,6 @@ export function renderExampleEntryLine(
   });
   close.addEventListener("click", () => {
     entry.dismiss();
-    refresh();
+    clearLine(parent);
   });
 }

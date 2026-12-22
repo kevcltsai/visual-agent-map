@@ -982,24 +982,6 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
         heading: t("ui.settings_group_general"),
         items: [
           {
-            name: t("ui.guide_setting_name"),
-            render: setting => {
-              setting
-                .setName(t("ui.guide_setting_name"))
-                .setDesc(t("ui.guide_setting_desc"))
-                .addToggle(toggle =>
-                  toggle.setValue(!normalizeBeginnerGuide(this.plugin.settings.beginnerGuide).off).onChange(value => {
-                    this.plugin.settings.beginnerGuide = {
-                      ...normalizeBeginnerGuide(this.plugin.settings.beginnerGuide),
-                      off: !value
-                    };
-                    if (!value) closeTipsOnScreen();
-                    void this.plugin.saveSettings();
-                  })
-                );
-            }
-          },
-          {
             name: t("ui.interface_language"),
             render: setting => {
               setting
@@ -1016,6 +998,24 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
                     });
                   });
                 });
+            }
+          },
+          {
+            name: t("ui.guide_setting_name"),
+            render: setting => {
+              setting
+                .setName(t("ui.guide_setting_name"))
+                .setDesc(t("ui.guide_setting_desc"))
+                .addToggle(toggle =>
+                  toggle.setValue(!normalizeBeginnerGuide(this.plugin.settings.beginnerGuide).off).onChange(value => {
+                    this.plugin.settings.beginnerGuide = {
+                      ...normalizeBeginnerGuide(this.plugin.settings.beginnerGuide),
+                      off: !value
+                    };
+                    if (!value) closeTipsOnScreen();
+                    void this.plugin.saveSettings();
+                  })
+                );
             }
           }
         ]

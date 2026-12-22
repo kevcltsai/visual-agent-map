@@ -1,14 +1,16 @@
 import { App, Modal } from "obsidian";
 import { t } from "../../i18n";
-import { exampleChildren, type ExampleCard, type OnboardingExample } from "./onboarding-example";
+import { ExampleMap } from "./example-map";
+import { exampleChildren, type OnboardingExample } from "./onboarding-example";
 
 /**
- * Reads a finished example, view only. It draws from the example's own data and holds no map session, repository or AI port, so
+ * Reads a finished example, view only: the conversation on the left, the map it made on the right. It draws from the example's own data and holds no map session, repository or AI port, so
  * opening it creates no file in the vault, makes no AI call, and nothing in it can be changed; closing it leaves the opening
  * screen as it was. "Do this with my topic" only hands the sentence back (`useMine`): filling the field is the caller's job and
  * nothing is sent.
  */
 export class ExampleReaderModal extends Modal {
+  private map: ExampleMap | null = null;
   constructor(
     app: App,
     private readonly example: OnboardingExample,
@@ -25,8 +27,8 @@ export class ExampleReaderModal extends Modal {
     if (this.example.testData)
       contentEl.createDiv({ cls: "vam-example-badge", text: t("ui.guide_example_test_badge") });
     const body = contentEl.createDiv({ cls: "vam-example-body" });
-    this.drawChat(body.createDiv({ cls: "vam-example-chat", attr: { role: "log" } }));
-    this.drawTree(body.createDiv({ cls: "vam-example-tree" }));
+    this.drawChat(body.createDiv({ cls: "vam-example-chat", attr: { role: "log", tabindex: "0" } }));
+    this.map = new ExampleMap(body.createDiv({ cls: "vam-example-map" }), this.example);
     const foot = contentEl.createDiv({ cls: "vam-example-foot" });
     foot.createSpan({ cls: "vam-example-note", text: t("ui.guide_example_note") });
     const use = foot.createEl("button", {
@@ -46,6 +48,8 @@ export class ExampleReaderModal extends Modal {
     leave.addEventListener("click", () => this.close());
   }
   onClose(): void {
+    this.map?.dispose();
+    this.map = null;
     this.contentEl.empty();
   }
   private drawChat(parent: HTMLElement): void {
@@ -56,23 +60,6 @@ export class ExampleReaderModal extends Modal {
       const ai = parent.createDiv({ cls: "vam-example-turn is-ai" });
       ai.createDiv({ cls: "vam-example-who", text: t("ui.guide_example_ai") });
       ai.createDiv({ text: turn.assistant });
-    }
-  }
-  private drawTree(parent: HTMLElement): void {
-    for (const card of exampleChildren(this.example, null)) this.drawCard(parent, card);
-  }
-  /** A card is a closed disclosure: its title and summary show, its note opens on a click. Children sit inside it. */
-  private drawCard(parent: HTMLElement, card: ExampleCard): void {
-    const box = parent.createEl("details", { cls: "vam-example-card" });
-    box.open = card.parentId === null;
-    const head = box.createEl("summary");
-    head.createSpan({ cls: "vam-example-card-title", text: card.title });
-    head.createSpan({ cls: "vam-example-card-summary", text: card.summary });
-    box.createDiv({ cls: "vam-example-card-note", text: card.note });
-    const children = exampleChildren(this.example, card.id);
-    if (children.length) {
-      const list = box.createDiv({ cls: "vam-example-children" });
-      for (const child of children) this.drawCard(list, child);
     }
   }
 }

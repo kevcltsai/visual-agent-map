@@ -3092,6 +3092,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_look_changed_0_1": "再查過了：{0}改成 {1}。",
   "ui.map_chat_look_backed": "再查過了，這次有來源，答案不變。",
   "ui.map_chat_look_unchecked": "再查過了，但這次沒能核對來源。",
+  "ui.map_chat_look_unchecked_0_1": "再查過了：{0}改成 {1}，但這次沒能核對來源。",
   "ui.map_growing_0_1": "已長出 {0} 張，正在寫「{1}」這一支",
   "ui.map_growing_stopped_0": "已停止。寫好的 {0} 張留在圖上，這張圖還不完整。",
   "ui.map_growing_done_0": "{0} 張都寫好了，正在收尾…",

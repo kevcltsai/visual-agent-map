@@ -556,6 +556,20 @@ test('answer: a look-up again whose sources were not checked keeps the sentences
     assert.deepEqual([answer.open, answer.again, answer.outcome, answer.looking], [open, undefined, { kind: 'unchecked' }, undefined]);
   }
 });
+test('answer: another answer that nobody checked says what changed and can be looked up again', async () => {
+  const notes = { n1: { summary: '計程車每月約 1.5 萬。', detail: '計程車每月約 1.5 萬。' } };
+  const { instance, message, start, starts } = await answered({ notes });
+  await settle(start, [done(1, { proof: { ...PROOF, open: ['計程車每月約 1.5 萬。'] } })]);
+  instance.chat.refreshBatch = () => {};
+  await instance.chatResearch.lookUpAgain(message, 'n1');
+  notes.n1 = { summary: '計程車每月約 1.6 萬。', detail: '計程車每月約 1.6 萬。' };
+  await settle(starts[1], [done(1, { proof: { ...PROOF, skipped: { phase: 'proof', reason: 'timeout' } } })]);
+  const [answer] = plain(message.batch.answers);
+  assert.deepEqual([answer.open, answer.again, answer.outcome], [['計程車每月約 1.6 萬。'], undefined, { kind: 'unchecked', was: '1.5 萬', now: '1.6 萬' }]);
+  const shown = makePanel();
+  shown.panel.refreshBatch(shown.panel.attachBatch({ ...batchOf(1, 1), answers: message.batch.answers }));
+  assert.ok(dom.texts(shown.panel.logEl).join('|').includes(t('ui.map_chat_look_unchecked_0_1', '1.5 萬', '1.6 萬')));
+});
 test('answer: the folded record tells the look-up again after the first run, as its own', async () => {
   const { instance, message, start, starts } = await answered({ notes: { n1: { summary: 'About 700 by taxi.' } } });
   message.lines = [{ status: 'done', text: 'Searched the web 1 time.' }];

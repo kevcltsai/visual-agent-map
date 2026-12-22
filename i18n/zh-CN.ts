@@ -3092,6 +3092,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_look_changed_0_1": "再查过了：{0}改成 {1}。",
   "ui.map_chat_look_backed": "再查过了，这次有来源，答案不变。",
   "ui.map_chat_look_unchecked": "再查过了，但这次没能核对来源。",
+  "ui.map_chat_look_unchecked_0_1": "再查过了：{0}改成 {1}，但这次没能核对来源。",
   "ui.map_growing_0_1": "已长出 {0} 张，正在写“{1}”这一支",
   "ui.map_growing_stopped_0": "已停止。写好的 {0} 张留在图上，这张图还不完整。",
   "ui.map_growing_done_0": "{0} 张都写好了，正在收尾…",

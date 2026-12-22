@@ -51,7 +51,7 @@ export interface ChatBatchAnswer {
 export type ChatLookOutcome =
   | { kind: "failed" }
   /** The card was written again, but its sources were not checked: what was open is still open. */
-  | { kind: "unchecked" }
+  | { kind: "unchecked"; was?: string; now?: string }
   | { kind: "same" }
   /** The same answer, and its sentences now have a source. */
   | { kind: "backed" }

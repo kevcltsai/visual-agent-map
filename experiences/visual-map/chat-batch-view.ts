@@ -20,7 +20,10 @@ interface ChatBatchPanel {
 /** Every press of "Look it up again" is answered in one line, also when nothing is left open. */
 const lookedWords = (outcome: ChatLookOutcome): string => {
   if (outcome.kind === "failed") return t("ui.map_chat_look_failed");
-  if (outcome.kind === "unchecked") return t("ui.map_chat_look_unchecked");
+  if (outcome.kind === "unchecked")
+    return outcome.was && outcome.now
+      ? t("ui.map_chat_look_unchecked_0_1", outcome.was, outcome.now)
+      : t("ui.map_chat_look_unchecked");
   if (outcome.kind === "backed") return t("ui.map_chat_look_backed");
   if (outcome.kind === "same") return t("ui.map_chat_look_same");
   return outcome.was && outcome.now

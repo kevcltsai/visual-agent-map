@@ -401,13 +401,15 @@ export class ChatResearchRun {
           )
         : [];
       const left = leftInFinding(text, [...(proof?.gone ?? []), ...before], detail);
-      const unsourced = [
+      const found = [
         ...new Set([...openInFinding(text, proof?.open ?? [], detail, [...standing, ...left]), ...standing, ...left])
       ].slice(0, CHAT_OPEN_KEPT);
+      // Another answer nobody checked: none of the old sentences may be left, yet the user still has something to decide.
+      const unsourced = unchecked && !found.length && looked && looked.text !== text ? [text] : found;
       // Full research looks once more at another source by itself: what is open after that is not offered to be looked up again.
       const again = !unchecked && (!!looked || proof?.lookedTwice === true);
       const outcome: ChatLookOutcome | undefined = unchecked
-        ? { kind: "unchecked" }
+        ? { ...lookOutcome(looked?.text ?? text, text), kind: "unchecked" }
         : looked && !unsourced.length
           ? lookOutcome(looked.text, text, stillSaid(before, detail))
           : undefined;

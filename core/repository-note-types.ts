@@ -64,12 +64,11 @@ export interface Note extends PipelineFields {
    */
   researchChecked?: string[];
   /**
-   * Frontmatter `web-basis`: how the text stands to the web when no look-up of its own is behind it. "cards": it was put together
-   * (integrated or merged) from cards that had all been looked up; "none": from at least one that had not, or by a research that found
-   * nothing on the web. A research that used the web removes the key. Absent = such a research, or a text from before the key existed.
-   * In a patch, `null` removes it. Never shared, exported or sent to an AI.
+   * Frontmatter `web-basis` (see core/web-basis.ts): what a text with no web look-up of its own was made from, with the hash of its
+   * text. A research that used the web removes it. In a patch: a kind (stamped by the repository), a whole stored value, or `null`
+   * to remove it. Never shared, exported or sent to an AI.
    */
-  webBasis?: "cards" | "none" | null;
+  webBasis?: string | null;
   /** The settings' content model (with `reasoning`), never a value stored in the note. */
   model: string;
   reasoning?: ReasoningLevel;

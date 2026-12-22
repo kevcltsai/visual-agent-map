@@ -1190,7 +1190,7 @@ integrationTest('header ⋯ menu: View, AI and upkeep groups (no layout, no sele
   assert.deepEqual(menus.at(-1).items.map(item => item.title).slice(0, 4), ['Card outline', 'Focus mode', 'Build issue tree', 'Organize notes and folders'], 'no presentation when it cannot start');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   const zoomBlock = source.slice(source.indexOf('const zoom = controls.createDiv("vam-zoom-controls")'), source.indexOf('this.mapCanvas.stageEl = this.mapCanvas.viewportEl.createDiv("vam-stage")'));
-  const zoomAt = ['"minus"', '"plus"', '"maximize"', 'renderSelectToggle(zoom)', 'layoutControls.renderLayoutButton(zoom)'].map(needle => zoomBlock.indexOf(needle));
+  const zoomAt = ['"minus"', '"plus"', '"maximize"', 'renderSelectToggle(zoom)', 'layoutControls.renderLayoutButton(zoom,'].map(needle => zoomBlock.indexOf(needle));
   assert.ok(zoomAt.every(at => at >= 0), 'every floating control is in the zoom block');
   assert.ok(zoomAt.every((at, i) => !i || zoomAt[i - 1] < at), 'the floating controls hold zoom buttons, then the select toggle, then the layout button');
   assert.doesNotMatch(zoomBlock, /presentation/, 'presentation stays in the header menu');

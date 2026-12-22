@@ -252,6 +252,11 @@ export function mayRewriteRaw(raw: string, allow: RewriteAllowance = {}): boolea
   return !!allow.permit && allow.permit === integrityFpRaw(raw);
 }
 
+/** The chapter's Detail carries the reader's own notes (`==text==%%備註#n：…%%`): a rewrite would drop them, so the reader is asked first. */
+export function holdsReaderNotesRaw(raw: string): boolean {
+  return findNotes(detailBlockOf(raw) ?? "").length > 0;
+}
+
 /**
  * Whether the card's Summary is the reader's own, so a plan change keeps it: the reader kept a text that is not the program's untouched
  * one, or the card has text from before the book (unknown, and the pipeline never wrote it).

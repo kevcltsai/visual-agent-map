@@ -1773,6 +1773,14 @@ test('T9 G: a kept program text ("accept as it is") reruns at once; a kept text 
   assert.ok(s.asked(), 'edited after the keep: asked');
   assert.deepEqual(s.calls, []);
 });
+test('T9 G: a chapter holding the reader\'s own notes asks before the card\'s rerun drops them; with "yes" it runs, without it nothing is rewritten', async () => {
+  lang('zh-TW');
+  const r = await askRig({ edited: false });
+  await r.type(stampDetail('第一段，==某句話==%%備註#1：留著%%。\n\n第二段。'));
+  r.view.chapterRewrite.rerun(r.node); await dom.tick(); await dom.tick();
+  assert.ok(r.asked(), 'the reader\'s note is an edit: asked');
+  assert.deepEqual(r.calls, [], 'nothing runs before the answer');
+});
 test('T9 G: cancel drops the question and runs nothing', async () => {
   lang('zh-TW');
   const r = await askRig();

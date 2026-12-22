@@ -1,5 +1,10 @@
 import { Menu, Notice, TFile, type App } from "obsidian";
-import { integrityFp, integrityFpRaw, mayRewriteRaw } from "../../core/book-pipeline/body-integrity";
+import {
+  holdsReaderNotesRaw,
+  integrityFp,
+  integrityFpRaw,
+  mayRewriteRaw
+} from "../../core/book-pipeline/body-integrity";
 import { effectiveOrder, readBookPipeline, type BookRole } from "../../core/book-pipeline/model";
 import type { BookStructure } from "../../core/book-pipeline/structure";
 import { t } from "../../i18n";
@@ -289,7 +294,8 @@ export class BookChapterRewrite {
       const raw = file instanceof TFile ? await this.host.app.vault.read(file).catch(() => null) : null;
       if (raw !== null) {
         // A kept text the program wrote itself ("accept as it is") holds no edits: the rerun is the reader's ask, no question.
-        if (!mayRewriteRaw(raw, { rerun: true })) {
+        // The reader's own notes (==text==%%備註#n：…%%) are edits: the rewrite would drop them, so it asks (owner rule: keep what the reader wrote).
+        if (!mayRewriteRaw(raw, { rerun: true }) || holdsReaderNotesRaw(raw)) {
           this.rerunAsk = { path, nodeId: node.id, fp: integrityFpRaw(raw) };
           this.host.focusBar("rerun-go");
           return;

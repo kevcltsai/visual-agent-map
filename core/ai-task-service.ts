@@ -57,9 +57,7 @@ import {
   lookupRecords,
   lookupPages,
   lookupText,
-  recheckFound,
   researchLookupStep,
-  type RecheckFound,
   type LookupReply,
   type ResearchLookupRequest
 } from "./steps/research-lookup/step";
@@ -97,7 +95,7 @@ import { chartStep, ChartRejected } from "./steps/chart/step";
 import { applyCharts, existingDiagrams, type ChartCode } from "./steps/chart/insert";
 import { localDate } from "./map-chat-transcript";
 import { readerFacingDetail, wantsNotePreview } from "./steps/task/render";
-import { attachSourceQuotes, splitSourceQuotes } from "./source-quotes";
+import { attachSourceQuotes, splitSourceQuotes, withoutFragments } from "./source-quotes";
 import { chartsWanted, selectionFromContext } from "./steps/task/assemble";
 import { renderTaskSteer } from "./steps/task-steer/steer";
 
@@ -155,8 +153,6 @@ export interface ResearchLookup {
   records?: FigureRecord[];
   /** A search-only look-up: the pages its facts named, listed by the program at the end of the note. */
   searchedPages?: { url: string; title: string }[];
-  /** A second look only (`recheck`): the facts of opened pages, and what it could not check. */
-  recheck?: RecheckFound;
 }
 
 export interface AiTaskServiceOptions {
@@ -328,14 +324,12 @@ export class AiTaskService {
     const reply = JSON.parse(raw) as LookupReply;
     const quotes = lookupQuotes(reply, events);
     const records = lookupRecords(reply, events);
-    const recheck = request.recheck ? recheckFound(reply, events) : undefined;
     return {
       text: lookupText(reply, events, request.contentLanguage ?? request.language, false, request.searchOnly),
       webEvents: [...events],
       ...(quotes.length ? { quotes } : {}),
       ...(records.length ? { records } : {}),
-      ...(request.searchOnly ? { searchedPages: lookupPages(reply, events) } : {}),
-      ...(recheck ? { recheck } : {})
+      ...(request.searchOnly ? { searchedPages: lookupPages(reply, events) } : {})
     };
   }
 
@@ -404,7 +398,9 @@ export class AiTaskService {
     const priorQuotes = ownsFullText
       ? splitSourceQuotes(context.detail ?? "")
       : { text: context.detail, quotes: new Map<string, string[]>() };
-    if (priorQuotes.quotes.size) context = { ...context, detail: priorQuotes.text };
+    // The way to the passage behind a source link goes too: the address alone says which page it is.
+    const priorDetail = ownsFullText ? withoutFragments(priorQuotes.text ?? "") : (context.detail ?? "");
+    if (priorDetail !== (context.detail ?? "")) context = { ...context, detail: priorDetail };
     let accepted = onRequestAccepted;
     let sourcesWhole = false;
     const referenceGroups = context.referenceGroups ?? [];

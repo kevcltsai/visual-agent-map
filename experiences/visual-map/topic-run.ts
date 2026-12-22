@@ -386,7 +386,6 @@ export class TopicRuns {
   /** The proofread of researched notes and of a tree. */
   readonly proof = new ResearchProof({
     proof: () => this.ports.proof?.(),
-    stages: () => (this.ports.settings().webResearch === false ? undefined : this.stagePorts()),
     repository: () => this.ports.repository(),
     progress: () => this.ports.progress(),
     isBusy: path => this.isBusy(path),

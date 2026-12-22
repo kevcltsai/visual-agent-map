@@ -1,5 +1,3 @@
-import type { OpenSentence } from "../../open-sources";
-
 /** What the proofread of one researched card came to; the completion lines are made from this (the consumers own the sentences). */
 
 /** Why the proofread or the fix did not take effect. The note stays as the research wrote it. */
@@ -20,17 +18,15 @@ export interface ResearchProofOutcome {
   claimsRemoved?: number;
   /** Full research: sentences with a number that no tag, no page read and no sum of the sentence holds (counted; cut only when COVERAGE_REMOVES is on). */
   uncovered?: number;
+  /** Full research: how many sentences with a source were compared with their page; `unverified` then counts those not confirmed. */
+  compared?: number;
+  /** Full research: sentences the page holds, whose year it does not give. They are among `open`, never counted as without a source. */
+  undated?: number;
   /**
    * The sentences behind `unverified`, `unchanged` and `uncovered` that are still in the note, as plain text, so the user is told
    * which ones to look at. Kept in memory only.
    */
   open?: string[];
-  /** `open`, one by one, with the source its place in the note links to and whether that page was read (core/open-sources.ts). Kept in memory only. */
-  openFrom?: OpenSentence[];
-  /** Full research: what no page backed was looked at once more, so `open` alone says what is left; `unreadable` no longer does. */
-  settled?: boolean;
-  /** The second look was made and answered (`settled` is also set when it failed). */
-  lookedTwice?: boolean;
   /** Statements taken out of the note because no page holds them. The summary may still say them. Kept in memory only. */
   gone?: string[];
   /** No cited source was read completely: only contradictions and fluency could be checked. */

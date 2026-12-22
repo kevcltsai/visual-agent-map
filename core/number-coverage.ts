@@ -119,7 +119,7 @@ export function citedBy(sentence: string, byLabel: ReadonlyMap<string, string[]>
 }
 
 /** The percents a text writes. */
-function percentsOf(page: string): Set<string> {
+export function percentsOf(page: string): Set<string> {
   const text = page.normalize("NFKC");
   const written = [...text.matchAll(/\d[\d,]*(?:\.\d+)?(?=\s*(?:%|percent\b|per cent\b|個?百分點|个?百分点|pp\b))/gi)];
   const range = [...text.matchAll(/\d+(?:\.\d+)?(?=\s*(?:-|–|—|~|至|到|to)\s*\d+(?:\.\d+)?\s*%)/g)];
@@ -207,14 +207,16 @@ const sameSubject = (subjects: ReadonlySet<string>, about: ReadonlySet<string>):
   return shared >= 2;
 };
 
-/** The numbers of a sentence that a source could hold (see the head of this file). */
-export function sourceNumbers(sentence: string): Written[] {
+/** The numbers of a sentence that a source could hold (see the head of this file). `small`: 1 to 10 too. */
+export function sourceNumbers(sentence: string, small = false): Written[] {
   let text = sentence.replace(CITE, " ").normalize("NFKC");
   // "頁面 403 無法開啟": the code of a page that did not open is no figure of the note.
   if (LOOKED_FOR.test(text)) text = text.replace(ERROR_CODE, " ");
   for (const pattern of STRUCTURE) text = text.replace(pattern, " ");
   return amountsWithStep(withoutWhen(spelled(text))).filter(
-    item => !(Number.isInteger(Number(item.amount)) && Number(item.amount) <= BARE_SMALL) && Number(item.amount) > 0
+    item =>
+      (small || !(Number.isInteger(Number(item.amount)) && Number(item.amount) <= BARE_SMALL)) &&
+      Number(item.amount) > 0
   );
 }
 
@@ -351,16 +353,23 @@ export function markUnreadSources(
   const onlyText = options.only?.normalize("NFKC").replace(CITE, "").replace(/\s+/g, "");
   let marked = 0;
   const out = lines.map((line, at) => {
-    if (
-      code[at] ||
-      DEFINITION.test(line) ||
-      /^\s*#{1,6}\s/.test(line) ||
-      /^[\s>]*\|/.test(line) ||
-      MEDIA_LINE.test(line)
-    )
-      return line;
+    if (code[at] || DEFINITION.test(line) || /^\s*#{1,6}\s/.test(line) || MEDIA_LINE.test(line)) return line;
     // A mark written before is taken off and put back, so a second pass changes nothing.
     const bare = line.split(mark).join("");
+    if (/^[\s>]*\|/.test(line)) {
+      if (onlyText && !onlyText.includes(bare.normalize("NFKC").replace(/\s+/g, "").replace(CITE, ""))) return line;
+      // In a table the cell that names the source says it.
+      const row = bare
+        .split(/(?<!\\)\|/)
+        .map(cell =>
+          citedBy(cell, byLabel).some(url => !pageOf(url))
+            ? `${cell.trimEnd()}${mark}${/\s$/.test(cell) ? " " : ""}`
+            : cell
+        )
+        .join("|");
+      if (row !== line && row !== bare) marked += 1;
+      return row;
+    }
     const prefix = bare.match(/^[\s>]*(?:[-*+]\s+|\d+[.)]\s+)?/)?.[0] ?? "";
     let added = 0;
     const next = linkSafeSentences(bare.slice(prefix.length)).map(sentence => {

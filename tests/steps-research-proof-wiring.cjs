@@ -11,14 +11,14 @@ const READ = 'https://e.org/a';
 const check = (over = {}) => ({ id: 'C1', kind: 'fact', chapter: 2, quote: SENTENCE, verdict: 'problem', problem: 'wrong year', fixable: true, why: '', suggestion: 'use 1503', sources: [READ], ...over });
 const proofReply = (...checks) => ({ checks, prior: [] });
 const fixReply = (replacement = 'The tower was built in 1503 by the guild.', over = {}) => ({ edits: [{ id: 'C1', chapter: 2, quote: SENTENCE, replacement, ...over }] });
-/** The answers of a proofread double that reads: ok with the page sentence when a source says the sentence word for word, else unverifiable. */
-function answersFor({ facts = [], sources }, checks) {
-  return facts.map(({ id, text }) => {
+/** The answers of a proofread double that reads: same with the page sentence when a source says the sentence word for word, else absent. */
+function answersFor({ cited = [], sources }, checks) {
+  return cited.map(({ id, text }) => {
     const page = sources.find(source => source.text.includes(text));
     const doubted = checks.some(item => item.quote.includes(text) && item.verdict !== 'ok');
     // The whole line of the page, as a proofread copies a sentence, not the piece that matches.
     const quote = page?.text.split('\n').find(line => line.includes(text));
-    return page && !doubted ? { id, verdict: 'ok', proofs: [{ source: page.id, quote }] } : { id, verdict: 'unverifiable', proofs: [] };
+    return page && !doubted ? { id, verdict: 'same', proofs: [{ source: page.id, quote }], year: '' } : { id, verdict: 'absent', proofs: [], year: '' };
   });
 }
 const research = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] };
@@ -838,101 +838,35 @@ test('a worked-out number the body lost is gone from the summary, the preview an
   assert.equal(trustOf(await whole.note()), 2);
 });
 
-// ---- One more look at another source for what no page backs ------------------------------------------------------------------
-const ELSEWHERE = 'https://other.example.org/tower';
-const SHUT = 'https://shut.example.org/a';
-/** A full research of a note whose second sentence stands on a page that does not open; `second` is what the second look brings. */
-async function lookedAgain({ second, limit, unverified = [], tail = '', tags = [], web }) {
-  const detail = `${SENTENCE} [a](${READ})\n\nThe old mill by the river stands on two stone arches. [a](${READ})\n\nA ticket costs 185 crowns. [b](${SHUT})${tail}`;
-  const asked = [], shown = [];
-  const h = await harness({ read: true, detail, ...(limit ? { timeoutMs: limit } : {}), script: { proof: () => proofReply(SUMMARY_RIGHT, ...unverified.map((quote, i) => check({ id: `C${i + 1}`, quote, verdict: 'unverifiable', problem: '', fixable: false, suggestion: '', sources: [] }))) } });
-  if (web === false) h.host.settings.webResearch = false;
-  h.host.proofPorts.pageFetch = () => async request => request.url.startsWith(SHUT) ? ({ status: 403, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'no' }) : ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: request.url.startsWith(ELSEWHERE) ? 'Visitors pay: a ticket costs 185 crowns at the gate.' : 'The tower was built in 1530 by the guild. The old mill by the river stands on two stone arches. AI summary.' });
-  const store = h.host.researchProgress = new (S.load('experiences/visual-map/research-progress.ts').ResearchProgressStore)();
+// ---- Sentences with a source are compared with the page ------------------------------------------------------------------------
+test('one proofread call compares the sentences; the source beside a compared one opens the page at its passage, the other keeps its link and holds the card at 2', async () => {
+  const other = 'The guild sold 40 lamps.';
+  const h = await fullResearch({ detail: `${SENTENCE} [a](${READ})\n\n${other} [a](${READ})`, page: 'The tower was built in 1530 by the guild. The guild sold 30 lamps.', claims: [held], right: [] });
+  assert.equal(h.log.order.filter(kind => kind === 'proof').length, 1);
+  const { proof } = h.log.done[0];
+  assert.deepEqual([proof.compared, proof.unverified, [...proof.open]], [2, 1, [other]]);
+  const note = await h.note();
+  assert.ok(note.detail.includes(`${SENTENCE} [a](${READ}#:~:text=`), note.detail);
+  assert.ok(note.detail.includes(`${other} [a](${READ})`), note.detail);
+  assert.equal(note.researchUnsourced, undefined, 'it has a source: never called without one');
+  assert.equal(trustOf(note), 2);
+});
+
+test('a sentence whose page did not open says so and is not asked about; nobody looks for another source', async () => {
+  const shut = 'https://shut.example.org/a';
+  const h = await harness({ read: true, detail: `${SENTENCE} [a](${READ})\n\nA ticket costs 185 crowns. [b](${shut})` });
+  h.host.proofPorts.pageFetch = () => async request => ({ status: request.url.startsWith(shut) ? 403 : 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'The tower was built in 1530 by the guild.' });
   const ask = h.host.askModel;
-  h.host.askModel = async (...args) => ({ ...(await ask(...args)), sourceUrls: [READ, SHUT], claims: [held, { text: '185 crowns', url: SHUT, basis: 'source', from: [] }, ...tags] });
-  h.host.stagePorts = { settle: async () => [], lookUp: async (request, model, reasoning, signal) => {
-    if (!request.recheck) return { text: '- found', webEvents: [] };
-    asked.push(request);
-    shown.push(store.get(h.node.path)?.stage);
-    return second(request, signal);
-  } };
+  h.host.askModel = async (...args) => ({ ...(await ask(...args)), sourceUrls: [READ, shut], claims: [held, { text: '185 crowns', url: shut, basis: 'source', from: [] }] });
+  let looks = 0;
+  h.host.stagePorts = { settle: async () => [], lookUp: async () => { looks++; return { text: '- found', webEvents: [] }; } };
   await h.run({ request: { researchMode: 'research', researchDepth: 'normal' } });
-  return { ...h, asked, shown, stillShown: store.get(h.node.path), proof: h.log.done[0].proof };
-}
-const TICKET = 'A ticket costs 185 crowns.';
-
-test('a number whose page did not open is looked up once at another source; the page the program reads there backs it: trust 3', async () => {
-  const h = await lookedAgain({ second: () => ({ text: '', webEvents: [], recheck: { facts: [{ url: ELSEWHERE, fact: TICKET, value: '185 crowns', quote: 'a ticket costs 185 crowns at the gate' }], notFound: [] } }) });
-  assert.equal(h.asked.length, 1);
-  // The longest wait of the card says what it waits for, and only while it does.
-  assert.deepEqual([h.shown, h.stillShown], [['recheck'], undefined]);
-  assert.ok(h.asked[0].scope.includes('185') && h.asked[0].scope.includes(SHUT), h.asked[0].scope);
+  assert.equal(looks, 1);
+  const { proof } = h.log.done[0];
+  assert.deepEqual([proof.compared, proof.unreadable], [1, 1]);
   const note = await h.note();
-  assert.ok(note.detail.includes(`A ticket costs 185 crowns. [other.example.org](<${ELSEWHERE}>)`), note.detail);
-  assert.ok(!note.detail.includes('(source not read)') && !h.proof.open, JSON.stringify(h.proof));
-  assert.equal(trustOf(note), 3);
-});
-
-test('not found anywhere: the number goes, the update log says so, and what is left is trust 3', async () => {
-  const h = await lookedAgain({ second: () => ({ text: '', webEvents: [], recheck: { facts: [], notFound: [TICKET] } }) });
-  const note = await h.note();
-  assert.ok(!note.detail.split('### ')[0].includes('185') && note.detail.includes('Removed 1'), note.detail);
-  assert.equal(h.proof.claimsRemoved, 1);
-  assert.equal(trustOf(note), 3);
-});
-
-test('a second look that fails, hangs past its time or has nothing to say takes nothing out: the sentence is named open and trust stays 2', async () => {
-  const cases = [
-    { second: () => { throw new Error('no'); } },
-    { second: () => ({ text: '', webEvents: [] }) },
-    { second: () => ({ text: '', webEvents: [], recheck: { facts: [], notFound: [] } }), answered: true },
-    { second: (_request, signal) => forever(signal), limit: 1500 }
-  ];
-  for (const one of cases) {
-    const h = await lookedAgain(one);
-    const note = await h.note();
-    assert.ok(note.detail.includes('185 crowns'), note.detail);
-    assert.deepEqual(JSON.parse(JSON.stringify(h.proof.open)), [TICKET]);
-    assert.equal(h.proof.skipped, undefined);
-    assert.equal(h.proof.lookedTwice, one.answered, 'only a look-up that answered counts as a second look');
-    assert.equal(trustOf(note), 2);
-  }
-});
-
-test('a planted false fact the proofread cannot confirm is asked about too, and never reaches trust 3 while it stands', async () => {
-  const lie = 'Every tower in the land must pay a yearly fee to the guild.';
-  const kept = await lookedAgain({ tail: `\n\n${lie}`, unverified: [lie], second: () => ({ text: '', webEvents: [], recheck: { facts: [{ url: ELSEWHERE, fact: TICKET, value: '185 crowns', quote: 'a ticket costs 185 crowns at the gate' }, { url: ELSEWHERE, fact: lie, value: 'yearly fee', quote: 'Every tower in the land must pay a yearly fee' }], notFound: [] } }) });
-  assert.ok(kept.asked[0].scope.includes(lie));
-  assert.deepEqual(JSON.parse(JSON.stringify(kept.proof.open)), [lie]);
-  assert.equal(kept.proof.unverified, 1);
-  assert.equal(trustOf(await kept.note()), 2);
-  const gone = await lookedAgain({ tail: `\n\n${lie}`, unverified: [lie], second: () => ({ text: '', webEvents: [], recheck: { facts: [{ url: ELSEWHERE, fact: TICKET, value: '185 crowns', quote: 'a ticket costs 185 crowns at the gate' }], notFound: [lie] } }) });
-  const note = await gone.note();
-  assert.ok(!note.detail.split('### ')[0].includes('yearly fee'), note.detail);
-  assert.deepEqual(JSON.parse(JSON.stringify(gone.proof.gone)), [lie], 'what was taken out is named to the chat');
-  assert.equal(gone.proof.lookedTwice, true);
-  assert.equal(trustOf(note), 3);
-});
-
-test('a fact with no source that the proofread passes over keeps the card at 2 and is named', async () => {
-  const h = await fullResearch({ detail: `${SENTENCE} [a](${READ})\n\n${OTHER}`, page: 'The tower was built in 1530 by the guild.', claims: [held], right: [] });
-  assert.deepEqual(JSON.parse(JSON.stringify(h.log.done[0].proof.open)), [OTHER]);
-  assert.equal(trustOf(await h.note()), 2);
-});
-
-test('a number that stands only in a table keeps the card at 2 as well, and its row is what is named open', async () => {
-  const row = '| year | price |\n|---|---|\n| first | 342 crowns |';
-  const h = await lookedAgain({ tail: `\n\n${row}`, tags: [{ text: '342 crowns', url: SHUT, basis: 'source', from: [] }], second: () => ({ text: '', webEvents: [], recheck: { facts: [{ url: ELSEWHERE, fact: TICKET, value: '185 crowns', quote: 'a ticket costs 185 crowns at the gate' }], notFound: [] } }) });
-  assert.deepEqual(JSON.parse(JSON.stringify(h.proof.open)), ['first 342 crowns']);
-  assert.equal(trustOf(await h.note()), 2);
-});
-
-test('a note whose every statement has its page is not looked at again', async () => {
-  const h = await fullResearch({ detail: `${SENTENCE} [a](${READ})\n\n${OTHER}`, page: 'The tower was built in 1530 by the guild.', claims: [held] });
-  assert.equal(h.log.done[0].proof.settled, true);
-  assert.equal(h.log.done[0].proof.lookedTwice, undefined, 'no second look was made');
-  assert.equal(trustOf(await h.note()), 3);
+  assert.ok(note.detail.includes(`A ticket costs 185 crowns. [b](${shut})(this source could not be read)`), note.detail);
+  assert.equal(trustOf(note), 2);
 });
 
 test('a quick research never writes the record', async () => {

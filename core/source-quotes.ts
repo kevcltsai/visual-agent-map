@@ -28,8 +28,8 @@ import type { ProofSource } from "./steps/research-proof/sources";
 
 /** At most this many quotes under one source, in the order of the note. */
 export const SOURCE_QUOTE_MAX = 3;
-/** Under one source an update keeps the lines of earlier runs next to the new ones, up to this many in all. */
-export const SOURCE_QUOTE_KEEP = 6;
+/** Under one source an update keeps the lines of earlier runs next to the new ones, and shows every passage a sentence was compared with, up to this many in all. */
+export const SOURCE_QUOTE_KEEP = 12;
 /** A quote shorter than this (spaces aside) says too little to be a sentence of the page. */
 export const SOURCE_QUOTE_MIN = 8;
 /** The longest sentence shown whole; a longer one is shown as the part the proofreader copied. */
@@ -107,12 +107,6 @@ export function pageSentence(page: string, quote: string): string | undefined {
   return shown;
 }
 
-/** Whether `page` holds `quote` word for word inside one paragraph: a proof, however long it is (`pageSentence` picks one short enough to show). */
-export function pageHolds(page: string, quote: string): boolean {
-  const wanted = comparable(quote).text;
-  return wanted.length >= SOURCE_QUOTE_MIN && page.split(/\r?\n/).some(line => comparable(line).text.includes(wanted));
-}
-
 /** A text fragment term: percent-encoded, with the fragment syntax (`-`, `,`, `&`) and Markdown's parentheses encoded too. */
 const term = (text: string): string =>
   encodeURIComponent(text).replace(/[-!'()*~]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
@@ -141,6 +135,11 @@ function startAndEnd(sentence: string): [string, string] {
  * own fragment is dropped; its parentheses are encoded so the Markdown link holds.
  */
 export function textFragmentUrl(url: string, sentence: string): string {
+  return passageUrl(url, [[sentence]]);
+}
+
+/** The same for several places of the page, each marked: a passage, or a start and an end (the name of a table's row and its number). */
+export function passageUrl(url: string, places: readonly (readonly [string, string?])[]): string {
   let base: string;
   try {
     const parsed = new URL(url);
@@ -150,10 +149,18 @@ export function textFragmentUrl(url: string, sentence: string): string {
     base = url.split("#")[0];
   }
   base = base.replace(/\(/g, "%28").replace(/\)/g, "%29").replace(/ /g, "%20");
-  const text = sentence.trim();
-  const fragment = [...text].length <= FRAGMENT_WHOLE_MAX ? term(text) : startAndEnd(text).map(term).join(",");
-  return `${base}#:~:text=${fragment}`;
+  const fragments = places.map(([from, to]) => {
+    // A passage over several lines of the page (a table row) is its first and last line.
+    const lines = from.trim().split(/\s*\n\s*/);
+    if (to || lines.length > 1)
+      return [lines[0], to ?? lines[lines.length - 1]].map(text => term(text.trim())).join(",");
+    return [...lines[0]].length <= FRAGMENT_WHOLE_MAX ? term(lines[0]) : startAndEnd(lines[0]).map(term).join(",");
+  });
+  return `${base}#:~:${[...new Set(fragments)].map(fragment => `text=${fragment}`).join("&")}`;
 }
+
+/** `text` without the text fragments {@link passageUrl} wrote: a model that reads the note again needs the address only. */
+export const withoutFragments = (text: string): string => text.replace(/#:~:text=[^)\s>]*/g, "");
 
 const markOf = (key: string, line: string): string => hashText(`${key}\n${line.trim()}`).slice(0, 8);
 
@@ -166,6 +173,39 @@ export function siteOf(url: string): string {
   }
 }
 
+/** A passage of a page: what a reader is shown (a table's title, column, row and number, or a sentence), and where a browser finds it. */
+export interface PagePassage {
+  shown: string;
+  find: readonly [string, string?];
+}
+
+/** The page's words as one safe line, cut when long. */
+function shownLine(words: string): string {
+  const line = words
+    .replace(/%%|\$\$|[[\]`<>|\\]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return [...line].length > SOURCE_QUOTE_SENTENCE_MAX
+    ? `${[...line].slice(0, SOURCE_QUOTE_SENTENCE_MAX).join("")}…`
+    : line;
+}
+
+/** The passages the sentences of a note were compared with, by address, each once: every one is shown, so a reader can open each. */
+export function shownPassages(
+  backed: readonly { url?: string; shown: readonly string[]; find: readonly PagePassage["find"][] }[]
+): Map<string, PagePassage[]> {
+  const out = new Map<string, PagePassage[]>();
+  for (const { url, shown, find } of backed) {
+    if (!url) continue;
+    const list = out.get(url) ?? [];
+    shown.map(shownLine).forEach((words, at) => {
+      if (words && !list.some(item => item.shown === words)) list.push({ shown: words, find: find[at] });
+    });
+    out.set(url, list);
+  }
+  return out;
+}
+
 /**
  * The note line of a quote under the source with address `url`: the label, the sentence and, for the first, the link that opens the
  * page there. `site`: the source lists more than one page, so the line names the site it is from.
@@ -173,13 +213,17 @@ export function siteOf(url: string): string {
 export function sourceQuoteLine(
   language: ContentLanguage,
   url: string,
-  sentence: string,
+  passage: string | PagePassage,
   first: boolean,
   site = false
 ): string {
-  const open = first
-    ? ` [${translateNote(language, "note.source_quote_open")}](${textFragmentUrl(url, sentence)})`
-    : "";
+  const { shown: sentence, find } =
+    typeof passage === "string" ? { shown: passage, find: [passage] as const } : passage;
+  // Each compared passage has its own way to the page; of the other sentences only the first does.
+  const open =
+    first || typeof passage !== "string"
+      ? ` [${translateNote(language, "note.source_quote_open")}](${passageUrl(url, [find])})`
+      : "";
   // A dollar sign is shown as itself, never as the start of inline math.
   const shown = sentence.replace(/\$/g, "\\$");
   const label = site
@@ -412,7 +456,7 @@ export function attachSourceQuotes(
  */
 export function setSourceQuotes(
   text: string,
-  fresh: ReadonlyMap<string, readonly string[]>,
+  fresh: ReadonlyMap<string, readonly (string | PagePassage)[]>,
   language: ContentLanguage,
   missing: ReadonlyMap<string, QuoteMissing> = new Map()
 ): string {
@@ -426,7 +470,8 @@ export function setSourceQuotes(
   for (const [url, sentences] of fresh) {
     const key = webUrlKey(url);
     const lines = sentences
-      .slice(0, SOURCE_QUOTE_MAX)
+      .filter((sentence, at) => typeof sentence !== "string" || at < SOURCE_QUOTE_MAX)
+      .slice(0, SOURCE_QUOTE_KEEP)
       .map((sentence, at) => sourceQuoteLine(language, url, sentence, at === 0, shared.has(key)));
     if (!lines.length) continue;
     // A sentence of an earlier run that this run did not find again still stands under the source: the note's text it was found
@@ -434,7 +479,7 @@ export function setSourceQuotes(
     const old = holdsSentence(earlier.get(key) ?? [])
       ? (earlier.get(key) ?? []).filter(line => {
           const shown = (sentence: string): string => sentence.replace(/\$/g, "\\$");
-          return !sentences.some(sentence => line.includes(`${shown(sentence)}`));
+          return !sentences.some(item => line.includes(shown(typeof item === "string" ? item : item.shown)));
         })
       : [];
     next.set(key, [...lines, ...old].slice(0, SOURCE_QUOTE_KEEP));
@@ -551,12 +596,12 @@ export function chooseWriterQuotes(
   return out;
 }
 
-/** The quotes of `first`, then those of `second` for the same address (each sentence once, at most {@link SOURCE_QUOTE_MAX}). */
+/** The quotes of `first`, then those of `second` for the same address while it has fewer than {@link SOURCE_QUOTE_MAX}, each sentence once. */
 export function mergeSourceQuotes(
-  first: ReadonlyMap<string, readonly string[]>,
+  first: ReadonlyMap<string, readonly (string | PagePassage)[]>,
   second: ReadonlyMap<string, readonly string[]>
-): Map<string, string[]> {
-  const out = new Map<string, string[]>();
+): Map<string, (string | PagePassage)[]> {
+  const out = new Map<string, (string | PagePassage)[]>();
   const byKey = new Map<string, string>();
   for (const map of [first, second])
     for (const [url, sentences] of map) {
@@ -565,7 +610,11 @@ export function mergeSourceQuotes(
       byKey.set(key, at);
       const list = out.get(at) ?? [];
       for (const sentence of sentences)
-        if (list.length < SOURCE_QUOTE_MAX && !list.includes(sentence)) list.push(sentence);
+        if (
+          (map === first || list.length < SOURCE_QUOTE_MAX) &&
+          !list.some(item => (typeof item === "string" ? item : item.shown) === sentence)
+        )
+          list.push(sentence);
       out.set(at, list);
     }
   return out;
@@ -579,7 +628,7 @@ export function mergeSourceQuotes(
  */
 export function missingSourceQuotes(
   sources: readonly ProofSource[],
-  fresh: ReadonlyMap<string, readonly string[]>,
+  fresh: ReadonlyMap<string, readonly unknown[]>,
   allowed: readonly string[],
   pageOf: (url: string) => string | undefined,
   offered: readonly { url: string }[] = []

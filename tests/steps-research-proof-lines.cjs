@@ -174,7 +174,7 @@ test('multi-select and 全部研究 research: what the proofread came to is tall
   let web;
   await h.view.multiResearch.startMultiResearch({ requirements: '', ...h.request, imageSearch: false }, undefined, settled => { web = settled; }, undefined, undefined, undefined, [h.node.id]);
   await until(() => web);
-  assert.deepEqual(JSON.parse(JSON.stringify(web.proof)), [{ fixed: 1, unverified: 0, unreadable: 0, unchanged: 0, noSources: false }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(web.proof)), [{ fixed: 1, unverified: 0, unreadable: 0, unchanged: 0, noSources: false, compared: 1 }]);
   const notice = h.log.notices.join('\n');
   assert.doesNotMatch(notice, /Proofread/);
 });

@@ -21,9 +21,7 @@ import {
   noteSourceText,
   proofBody,
   runNoteFix,
-  runNoteProof,
-  noteFacts,
-  proofRecords
+  runNoteProof
 } from "../../core/steps/research-proof/step";
 import { type ContentLanguage } from "../../i18n";
 import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
@@ -40,6 +38,7 @@ import {
   mergeSourceQuotes,
   missingSourceQuotes,
   setSourceQuotes,
+  shownPassages,
   type QuoteMissing
 } from "../../core/source-quotes";
 import { markNumberGaps, NUMBER_CHECK_ENABLED } from "../../core/source-number-check";
@@ -49,9 +48,7 @@ import { allowedUrl } from "../../core/argument-map/source-proof";
 import { sourceQuotesWanted } from "../../core/steps/task/prompt-policy";
 import { webUrlKey } from "../../core/web-sources";
 import { stopWindow, proofReason, type GuardedNoteStore, type ResearchGuard } from "./research-guard";
-import { recheckNote } from "./research-recheck";
-import type { StagePorts } from "./topic-run-ports";
-import { openSources } from "../../core/open-sources";
+import { backedBy, CITED_MAX, citedSentences, copiedPassages, linkPassages, namedAs } from "../../core/source-check";
 import { unsourcedCount } from "../../core/research-unsourced";
 import { allMatched } from "../../core/card-trust";
 
@@ -78,8 +75,6 @@ export interface ProofOptions {
 export interface ResearchProofHost {
   /** Read on every use; absent: no proofread (a host without it runs exactly the writing call). */
   proof(): ProofPorts | undefined;
-  /** Its look-up is the one more look at what no page backs; absent or undefined (web research off): there is none. */
-  stages?(): StagePorts | undefined;
   repository(): GuardedNoteStore | undefined;
   progress(): ProofProgress | undefined;
   isBusy(path: string): boolean;
@@ -91,7 +86,6 @@ export interface ResearchProofHost {
 export interface ProofProgress {
   begin(path: string, attemptId: string, now: number, model?: string): void;
   stage(path: string, attemptId: string, stage: "proof", now: number): void;
-  secondLook?(path: string, now: number): void;
   end(path: string, attemptId?: string): void;
 }
 
@@ -285,11 +279,8 @@ export class ResearchProof {
     const { path, saved, result, context, options, controller, ports, record } = input;
     const outcome: ResearchProofOutcome = { fixed: 0, unverified: 0, unreadable: 0, unchanged: 0, noSources: false };
     const doubted: string[] = [];
-    // What the second look left open, as the note says it (a table row is no sentence that could be looked for again).
-    let stillOpen: string[] = [];
     const gone: string[] = [];
-    let noteEnd: { summary: string; detail: string } = input.saved;
-    let readPageOf: (url: string) => string | undefined = () => undefined;
+    let noteNow = `${input.saved.summary}\n${input.saved.detail}`;
     const limit = ports.timeoutMs();
     const deadline = Date.now() + limit;
     const own = stopWindow(controller, limit);
@@ -345,6 +336,10 @@ export class ResearchProof {
       const everyPage = sourceQuotesWanted(context);
       const pages = new Map<string, string>();
       const morePages = everyPage ? fetchQuotePages(sources, pageInput, pages) : Promise.resolve(pages);
+      // A full research: what the note says with a source is compared with the passage copied from it (core/source-check.ts).
+      const workedOut = (result.claims ?? []).flatMap(claim => (claim.basis === "estimate" ? [claim.text] : []));
+      const cited = everyPage && !record ? citedSentences(parts, citations, sources, workedOut) : [];
+      const passages = copiedPassages(result.figureRecords ?? [], result.sourceQuotes ?? [], sources);
       // Nothing cited was read: a proofreader could only smooth the wording, so no call is made (the sentences are still checked).
       const proof = sources.some(source => source.status === "read")
         ? await watch(
@@ -355,9 +350,7 @@ export class ResearchProof {
                 parts,
                 sources,
                 citations,
-                ...(everyPage && !record
-                  ? { facts: noteFacts(parts), records: proofRecords(result.figureRecords ?? [], sources) }
-                  : {})
+                ...(everyPage && !record ? { cited: cited.slice(0, CITED_MAX), passages } : {})
               },
               run()
             )
@@ -366,6 +359,7 @@ export class ResearchProof {
       if (proof) {
         outcome.unreadable = proof.unreadable;
         outcome.unverified = proof.unverified;
+        if (proof.compared) outcome.compared = cited.length;
         if (proof.unverified) console.debug("VAM proofread unverified", { quotes: proof.unverifiedQuotes });
         outcome.unchanged = proof.problems;
         doubted.push(...proof.unverifiedQuotes, ...proof.problemQuotes);
@@ -380,7 +374,6 @@ export class ResearchProof {
         const source = sources.find(item => item.url && webUrlKey(item.url) === key);
         return source?.page !== undefined ? source.page : pages.get(key);
       };
-      readPageOf = pageOf;
       let applied: ReturnType<typeof applyNoteProof> | undefined;
       let edits: Awaited<ReturnType<typeof runNoteFix>> = [];
       if (proof?.targets.length) {
@@ -404,8 +397,19 @@ export class ResearchProof {
           window.setTimeout(resolve, Math.max(deadline - Date.now() - QUOTE_WRITE_MARGIN_MS, 0))
         )
       ]);
+      // A sentence the fix put right is compared again, by the program, with what the proofreader copied for it.
+      const backed = [...(proof?.compared?.backed ?? [])];
+      for (const { sentence, answer } of proof?.compared?.open ?? []) {
+        const raw = edits.reduce((text, edit) => text.replace(edit.quote, () => edit.replacement), sentence.raw);
+        if (!answer || raw === sentence.raw || !applied?.detail.includes(raw)) continue;
+        const text = edits.reduce((said, edit) => said.replace(edit.quote, () => edit.replacement), sentence.text);
+        const right = backedBy({ ...sentence, raw, text }, { ...answer, verdict: "same" }, passages, sources);
+        if (right) backed.push(right);
+        else doubted.push(namedAs(raw));
+      }
+      doubted.push(...cited.slice(CITED_MAX).map(sentence => namedAs(sentence.raw)));
       const fresh = mergeSourceQuotes(
-        proof ? chooseSourceQuotes(proof.quotes, parts) : new Map(),
+        proof?.compared ? shownPassages(backed) : proof ? chooseSourceQuotes(proof.quotes, parts) : new Map(),
         chooseWriterQuotes(result.sourceQuotes ?? [], pageOf)
       );
       const missing = everyPage
@@ -413,7 +417,6 @@ export class ResearchProof {
         : new Map<string, QuoteMissing>();
       // The quotes go with the fix in one write; without a fix they are a write of their own (one undo step either way).
       let previewOut = result.preview;
-      let marked = false;
       let detail = applied?.detail ?? saved.detail;
       // Full research: every tagged statement is held against the page the program fetched; one the page does not hold is looked at
       // once more on a fresh fetch, and one that still does not match is taken out of the note (summary and detail).
@@ -465,8 +468,11 @@ export class ResearchProof {
           detail = bare.text;
           claimsRemoved += bare.removed;
         }
-        outcome.uncovered = bare.removed + stillStated;
-        doubted.push(...bare.dropped);
+        // A sentence just compared with its page has its answer there.
+        const compared = new Set((proof?.compared ? cited : []).map(sentence => sentence.raw));
+        const loose = bare.dropped.filter(sentence => ![...compared].some(raw => raw.includes(sentence.trim())));
+        outcome.uncovered = loose.length + stillStated;
+        doubted.push(...loose);
         // For the live checks: what was counted and the writer's tags, so a check needs no offline rerun.
         if (bare.removed)
           console.debug("VAM number coverage", {
@@ -475,53 +481,9 @@ export class ResearchProof {
           });
         outcome.claimsRemoved = claimsRemoved;
         outcome.claimsChecked = verdicts.length;
-        // What no page backs is looked at once more, at another source, and then has its page, is gone, or is counted open. Not in a
-        // note the run only added to: its old text must come back as it was.
-        if (!record && !controller.signal.aborted) {
-          own.disarm();
-          const again = await recheckNote({
-            summary: summaryOut,
-            detail,
-            ...(previewOut === undefined ? {} : { preview: previewOut }),
-            verdicts: verdicts.filter(item => item.ok || item.why === "unread"),
-            // A sentence the fix put right on the word of a source it read has its answer too, except where every sentence needs a page
-            // sentence of its own: nobody compared the new wording with a page, so it is named open.
-            checked: [
-              ...(proof?.rightQuotes ?? []),
-              ...(applied && !proof?.answered
-                ? edits.filter(edit => proof?.targets.some(item => item.id === edit.id))
-                : []
-              ).map(edit => edit.replacement)
-            ],
-            answered: proof?.answered ?? false,
-            doubted: [...(proof?.unverifiedQuotes ?? []), ...bare.dropped],
-            pageOf: claimPage,
-            read: url => readPage(url, pageInput),
-            stages: this.host.stages?.(),
-            looking: () => this.host.progress()?.secondLook?.(path, Date.now()),
-            title: context.title,
-            ...request,
-            timeoutMs: limit,
-            signal: own.signal
-          });
-          readPageOf = again.pageOf;
-          detail = again.detail;
-          summaryOut = again.summary;
-          previewOut = again.preview;
-          marked = true;
-          for (const [url, quotes] of chooseWriterQuotes(again.quotes, again.pageOf)) fresh.set(url, quotes);
-          outcome.settled = true;
-          if (again.looked) outcome.lookedTwice = true;
-          gone.push(...again.gone);
-          outcome.claimsRemoved += again.removed;
-          stillOpen = again.open;
-          outcome.unverified = openSentences(proof?.unverifiedQuotes ?? [], stillOpen.join("\n")).length;
-          outcome.uncovered = dropUncovered(detail, claims, again.pageOf).removed + stillStated;
-          doubted.splice(0, doubted.length, ...(proof?.problemQuotes ?? []));
-        }
       }
       // A sentence that cites a page the program could not read says so, so the reader sees what stands on a source nobody read.
-      if (!marked && everyPage && CLAIM_CHECK_ENABLED && !summaryLeftByProof(saved)) {
+      if (everyPage && CLAIM_CHECK_ENABLED && !summaryLeftByProof(saved)) {
         const marks = markUnreadSources(detail, pageOf, input.language, record ? { only: detailText } : {});
         if (marks.marked && (!record || chartPreserves(record, marks.text))) detail = marks.text;
       }
@@ -531,6 +493,11 @@ export class ResearchProof {
           ? markNumberGaps(setSourceQuotes(detail, fresh, input.language, missing), input.language, pageOf)
           : setSourceQuotes(detail, fresh, input.language, missing);
       if (quoted !== detail && (!record || chartPreserves(record, quoted))) detail = quoted;
+      // The source beside a sentence opens the page at the passage; a year from elsewhere on the page, or from nowhere, is said.
+      detail = linkPassages(detail, backed, input.language);
+      const undated = backed.filter(item => item.undated).map(item => namedAs(item.sentence.raw));
+      if (undated.length) outcome.undated = undated.length;
+      doubted.push(...undated);
       const summaryCut = summaryOut !== (applied?.summary ?? saved.summary);
       const previewCut = previewOut !== result.preview;
       if (!applied && !summaryCut && !previewCut && detail === saved.detail) return outcome;
@@ -572,7 +539,7 @@ export class ResearchProof {
         return outcome;
       }
       input.written(wrote);
-      noteEnd = wrote;
+      noteNow = `${wrote.summary}\n${wrote.detail}`;
       // Research editor: a figure whose number the fix took out of the note is not handed to the cards that wait for it.
       if (result.figures) {
         const before = noteNumbers(`${saved.summary}\n${saved.detail}`);
@@ -590,11 +557,8 @@ export class ResearchProof {
       outcome.skipped = { phase, reason: why(error) };
       return outcome;
     } finally {
-      const open = [...new Set([...stillOpen, ...openSentences(doubted, `${noteEnd.summary}\n${noteEnd.detail}`)])];
-      if (open.length) {
-        outcome.open = open;
-        outcome.openFrom = openSources(open, noteEnd, readPageOf);
-      }
+      const open = openSentences(doubted, noteNow);
+      if (open.length) outcome.open = open;
       if (gone.length) outcome.gone = [...new Set(gone.map(asRead))];
       own.end();
     }

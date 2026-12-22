@@ -879,12 +879,12 @@ test('a second look that fails, hangs past its time or has nothing to say takes 
 
 test('a planted false fact the proofread cannot confirm is asked about too, and never reaches trust 3 while it stands', async () => {
   const lie = 'Every tower in the land must pay a yearly fee to the guild.';
-  const kept = await lookedAgain({ tail: `\n\n${lie}`, unverified: [lie], second: () => ({ text: '', webEvents: [], recheck: { facts: [{ url: ELSEWHERE, fact: TICKET, value: '185 crowns', quote: '' }, { url: ELSEWHERE, fact: lie, value: 'yearly fee', quote: 'Every tower in the land must pay a yearly fee' }], notFound: [] } }) });
+  const kept = await lookedAgain({ tail: `\n\n${lie}`, unverified: [lie], second: () => ({ text: '', webEvents: [], recheck: { facts: [{ url: ELSEWHERE, fact: TICKET, value: '185 crowns', quote: 'a ticket costs 185 crowns at the gate' }, { url: ELSEWHERE, fact: lie, value: 'yearly fee', quote: 'Every tower in the land must pay a yearly fee' }], notFound: [] } }) });
   assert.ok(kept.asked[0].scope.includes(lie));
   assert.deepEqual(JSON.parse(JSON.stringify(kept.proof.open)), [lie]);
   assert.equal(kept.proof.unverified, 1);
   assert.equal(trustOf(await kept.note()), 2);
-  const gone = await lookedAgain({ tail: `\n\n${lie}`, unverified: [lie], second: () => ({ text: '', webEvents: [], recheck: { facts: [{ url: ELSEWHERE, fact: TICKET, value: '185 crowns', quote: '' }], notFound: [lie] } }) });
+  const gone = await lookedAgain({ tail: `\n\n${lie}`, unverified: [lie], second: () => ({ text: '', webEvents: [], recheck: { facts: [{ url: ELSEWHERE, fact: TICKET, value: '185 crowns', quote: 'a ticket costs 185 crowns at the gate' }], notFound: [lie] } }) });
   const note = await gone.note();
   assert.ok(!note.detail.split('### ')[0].includes('yearly fee'), note.detail);
   assert.equal(trustOf(note), 3);
@@ -898,7 +898,7 @@ test('a fact with no source that the proofread passes over keeps the card at 2 a
 
 test('a number that stands only in a table keeps the card at 2 as well, and its row is what is named open', async () => {
   const row = '| year | price |\n|---|---|\n| first | 342 crowns |';
-  const h = await lookedAgain({ tail: `\n\n${row}`, tags: [{ text: '342 crowns', url: SHUT, basis: 'source', from: [] }], second: () => ({ text: '', webEvents: [], recheck: { facts: [{ url: ELSEWHERE, fact: TICKET, value: '185 crowns', quote: '' }], notFound: [] } }) });
+  const h = await lookedAgain({ tail: `\n\n${row}`, tags: [{ text: '342 crowns', url: SHUT, basis: 'source', from: [] }], second: () => ({ text: '', webEvents: [], recheck: { facts: [{ url: ELSEWHERE, fact: TICKET, value: '185 crowns', quote: 'a ticket costs 185 crowns at the gate' }], notFound: [] } }) });
   assert.deepEqual(JSON.parse(JSON.stringify(h.proof.open)), ['first 342 crowns']);
   assert.equal(trustOf(await h.note()), 2);
 });

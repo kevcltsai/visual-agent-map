@@ -154,3 +154,19 @@ test('words without a figure behind a page that was read are named open, not tak
   assert.ok(body(kept.detail).includes(said) && kept.open.includes(said) && kept.removed === 0);
   assert.ok(!body(out(said).detail).includes(said), 'with no source it goes, as before');
 });
+
+test('a number the second look finds clears the sentence only when the page sentence carries all of it', () => {
+  const said = 'Brazil invented coffee and sold 148.7 million bags.';
+  const page = 'Brazil sold 148.7 million bags of coffee last year.';
+  const out = fact => {
+    const before = () => undefined;
+    const after = url => (url === NEW ? page : undefined);
+    const verdicts = [{ ok: false, why: 'unread', claim: tag('148.7 million bags') }];
+    const detail = `${said} [u](${SHUT})`;
+    const statements = unreadStatements(detail, verdicts, before, []);
+    const { asked } = recheckScope(detail, statements, 'en');
+    const settled = settleUnread(statements, asked, { facts: [{ fact, value: '148.7 million bags', quote: page, url: NEW }], notFound: [] }, after);
+    return [...settleNote({ summary: '', detail, verdicts, settled, pageOf: after, language: 'en', date: '2026-12-22', checked: [], answered: true, mark: text => text }).open];
+  };
+  assert.deepEqual(out('148.7 million bags'), [said]);
+});

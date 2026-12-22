@@ -54,9 +54,12 @@ const clausesOf = (sentence: string): string[] =>
 
 /** What the research did not get about a subject it names; the clause must end with it, so "the ministry could not confirm the vaccine is safe" is none. */
 const GAP =
-  /(?:尚|仍|都|均|也)*(?:未|沒有?|没有?|無法|无法)(?:查到|讀到|读到|查得)$|沒有(?:任何)?(?:已核對|可核對|已查證|查到)的?(?:數字|資料|數據)$|没有(?:任何)?(?:已核对|可核对|已查证|查到)的?(?:数字|资料|数据)$|^(?:現有|现有)(?:已核對|已核对)?(?:資料|资料)(?:不足|(?:無法|无法)(?:判斷|判断|確認|确认))$|^no (?:[\w-]+ ){0,8}(?:was|were|could be) found$/i;
+  /(?:尚|仍|都|均|也)*(?:未|沒有?|没有?|無法|无法)(?:查到|讀到|读到|查得)$|沒有(?:任何)?(?:已核對|可核對|已查證|查到)的?(?:數字|資料|數據)$|没有(?:任何)?(?:已核对|可核对|已查证|查到)的?(?:数字|资料|数据)$|^(?:現有|现有)(?:已核對|已核对)?(?:資料|资料)(?:不足|(?:無法|无法)(?:判斷|判断|確認|确认))$|^no (?:[\w-]+ ){0,3}(?:figures?|data|numbers?|sources?|statistics|information)\b(?: [\w-]+){0,8} (?:was|were|could be) found$/i;
 /** A clause that only asks: it states nothing. */
-const ASKS = /^(?:至於|至于)?(?:哪|是否|為什麼|为什么|which\b|whether\b)/i;
+const ASKS = /^(?:至於|至于)?(?:哪|是否|which\b|whether\b)/i;
+/** What a source would have given; "搜救隊未查到" and "No side effects were found" are findings of someone else. */
+const DATA =
+  /資料|资料|數據|数据|數字|数字|來源|来源|統計|统计|[量額额率數数價价值]|人口|規模|规模|比例|排名|\b(?:figures?|data|numbers?|sources?|statistics|information)\b/i;
 /** A word that joins a fact to the gap inside one clause, or someone else who did the looking. */
 const JOINS =
   /[是為为且而但因所以]|已經|已经|警方|政府|法院|官方|專家|专家|學者|学者|研究者|科學家|科学家|\b(?:police|court|experts?|scientists?|researchers|government)\b/i;
@@ -69,7 +72,7 @@ export function saysOnlyGap(sentence: string): boolean {
   // "歐盟、巴西…" lists names; it does not start another clause.
   const clauses = clausesOf(sentence.replaceAll("、", ""));
   const figures = clauses.join(" ").replace(/(?:19|20)\d\d(?:\s*[/／–-]\s*\d{2,4})?/g, "");
-  const gap = (clause: string): boolean => GAP.test(clause) && !JOINS.test(clause);
+  const gap = (clause: string): boolean => GAP.test(clause) && DATA.test(clause) && !JOINS.test(clause);
   return clauses.some(gap) && clauses.every(clause => gap(clause) || ASKS.test(clause)) && !/\d/.test(figures);
 }
 

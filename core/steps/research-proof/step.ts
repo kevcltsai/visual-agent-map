@@ -30,7 +30,7 @@ import { DEFINITION, sourcesOf, type Cited, type NoteCitations } from "./citatio
 import type { ProofSource } from "./sources";
 import type { UsageSources } from "../../ai-usage-store";
 import { statedFacts } from "../../unread-recheck";
-import { carriesFigures, tellsSomething } from "../../sentence-proof";
+import { carriesFigures, QUOTE_MAX, tellsSomething } from "../../sentence-proof";
 import factsEn from "./facts.en.md";
 import factsZh from "./facts.zh.md";
 import fixEn from "./fix.en.md";
@@ -123,12 +123,11 @@ export interface NoteFact {
 }
 
 /** What a full web research asks the proofread about, sentence by sentence: the program lists them, so none can be passed over in silence. */
-export function noteFacts(parts: Parts): NoteFact[] {
-  return parts
+export const noteFacts = (parts: Parts): NoteFact[] => everyFact(parts).slice(0, NOTE_PROOF_MAX_ANSWERS);
+const everyFact = (parts: Parts): NoteFact[] =>
+  parts
     .flatMap((text, at) => statedFacts(text).map(fact => ({ chapter: at + 1, ...fact })))
-    .slice(0, NOTE_PROOF_MAX_ANSWERS)
     .map((fact, at) => ({ id: `F${at + 1}`, ...fact }));
-}
 
 const checkItem = AI_BOOK_PROOF_SCHEMA.properties.checks.items;
 export const NOTE_PROOF_SCHEMA = {
@@ -389,9 +388,9 @@ export function reviewNoteProof(
     const pages = answer.proofs.map(proof => {
       const page = named(proof.source);
       if (page?.status !== "read" || (own.length && !own.includes(page))) return undefined;
-      return tellsSomething(proof.quote) && pageHolds(page.text, proof.quote) ? page : undefined;
+      return proof.quote.length <= QUOTE_MAX && pageHolds(page.text, proof.quote) ? page : undefined;
     });
-    if (pages.some(page => !page)) return false;
+    if (pages.some(page => !page) || !answer.proofs.some(proof => tellsSomething(proof.quote))) return false;
     const copied = answer.proofs.map(proof => proof.quote);
     if (!carriesFigures(fact.raw, copied, fact.header)) return false;
     if (answer.proofs.length === 1 && pages[0]!.url)
@@ -404,6 +403,15 @@ export function reviewNoteProof(
       });
     return true;
   });
+  // A sentence that stands twice (another source, another table) is right only when it is right in every place.
+  const settled = new Set(proven.map(fact => fact.id));
+  const elsewhere = new Set(
+    listed.length
+      ? everyFact(parts)
+          .filter(fact => !settled.has(fact.id))
+          .map(fact => fact.text)
+      : []
+  );
   // Said to be nowhere in the sources: worth another look, as an unverifiable check is.
   const nowhere = listed
     .filter(fact => answers.get(fact.id)?.verdict === "unverifiable")
@@ -415,7 +423,7 @@ export function reviewNoteProof(
     problems: problems.length,
     problemQuotes: problems.map(check => check.quote),
     rightQuotes: listed.length
-      ? proven.map(fact => fact.text)
+      ? proven.map(fact => fact.text).filter(text => !elsewhere.has(text))
       : raw.checks.filter(check => check.verdict === "ok" && check.kind !== "fluency").map(check => check.quote),
     answered: listed.length > 0,
     unverified: unverified.length + nowhere.length,

@@ -557,3 +557,35 @@ test('a fact is no gap, whatever the proofread says', () => {
     assert.equal(saysOnlyGap(text), false, text);
   for (const text of ['ICO各年消費量未查到。', '2024/25與2025/26全球消費量沒有已核對數字。', 'No figure for the EU was found.']) assert.equal(saysOnlyGap(text), true, text);
 });
+
+test('ranks, multiples, parts, signs, currencies, units and directions are compared too', () => {
+  const says = (note, quote) => {
+    const parts = ['', note];
+    const sources = [{ id: 'S1', url: A, status: 'read', text: quote, page: quote }];
+    const facts = step.noteFacts(parts);
+    return step.reviewNoteProof({ checks: [], prior: [], answers: facts.map(({ id }) => answer(id, [['S1', quote]])) }, parts, sources, cite(parts), facts).rightQuotes.length === facts.length;
+  };
+  for (const [note, quote] of [
+    ['巴西排名第二。', '巴西的咖啡產量在2025年排名第一。'], ['兩家公司退出市場。', '三家公司因為成本上升而退出市場。'], ['三分之二的人每天喝咖啡。', '三分之一的人每天喝咖啡，其餘偶爾喝。'],
+    ['咖啡銷往45個國家。', '該國的咖啡目前銷往32個國家和地區。'], ['利率上調了50個基點。', '央行宣布將利率上調了25個基點。'], ['氣溫為-5度。', '當地冬季平均氣溫為5度，濕度偏高。'],
+    ['市場規模為1487億歐元。', '2026年市場規模為1487億美元。'], ['越南出口下降12%。', '越南出口在該季度增長12%，優於預期。'], ['Revenue doubled in 2025.', 'Revenue tripled in 2025, the company reported.'],
+    ['The firm ranks second in Europe.', 'The firm ranks third in Europe by revenue.'], ['The loan runs for 18 months.', 'The loan runs for 18 years at a fixed rate.'], ['Less than 40% of farms are organic.', 'More than 40% of farms are organic, a survey found.'],
+    ['| 國家 | 年增率（%） |\n|---|---|\n| 越南 | -6.5 |', '越南 2025 年的產量年增率為 6.5%。'], ['| Firm | Revenue (EUR million) |\n|---|---|\n| Alfa | 250 |', 'Alfa reported revenue of USD 250 million for the year.']
+  ])
+    assert.equal(says(note, quote), false, note);
+  for (const [note, quote] of [
+    ['價格上漲了一倍。', 'The price of coffee doubled within a single year.'], ['三分之一的人每天喝咖啡。', 'One third of respondents drink coffee every day.'], ['該公司在20個國家營運。', 'The company operates in twenty countries worldwide.'],
+    ['The building dates from the 19th century.', 'The building dates from the nineteenth century.'], ['Sales reached $3.5bn in 2024.', 'Sales reached 3.5 billion dollars in 2024.'], ['The temperature fell to -5 °C.', 'The temperature fell to −5 °C during the night.'],
+    ['人均消費量約為17杯。', '中國人均消費量為16.7杯，低於日本。'], ['| 排名 | 國家 |\n|---|---|\n| 1 | 巴西 |', 'Brazil is the largest coffee producer in the world.']
+  ])
+    assert.equal(says(note, quote), true, note);
+});
+
+test('the same words under another header or source are asked again, and are right only when every copy is', () => {
+  const page = 'Brazil held a share of 45% of the world trade.';
+  const parts = ['', '| Land | Share (%) |\n|---|---|\n| Brazil | 45 |\n\n| Land | USD billion |\n|---|---|\n| Brazil | 45 |'];
+  const sources = [{ id: 'S1', url: A, status: 'read', text: page, page }];
+  const facts = step.noteFacts(parts);
+  assert.equal(facts.length, 2);
+  assert.deepEqual(plain(step.reviewNoteProof({ checks: [], prior: [], answers: facts.map(({ id }) => answer(id, [['S1', page]])) }, parts, sources, cite(parts), facts).rightQuotes), []);
+});

@@ -25,7 +25,8 @@ import {
   scaled,
   sourceNumbers
 } from "./number-coverage";
-import { ESTIMATED, pageSentence, siteOf } from "./source-quotes";
+import { ESTIMATED, pageHolds, pageSentence, siteOf } from "./source-quotes";
+import { carriesFigures } from "./sentence-proof";
 import { sentenceKind } from "./own-view";
 import type { RecheckFound } from "./steps/research-lookup/step";
 import { holds, pageAmountsOf, type Written } from "./source-number-check";
@@ -45,7 +46,8 @@ export interface Statement extends WriterClaim {
 }
 
 export interface Settled {
-  confirmed: { claim: Statement; url: string }[];
+  /** `fact`: the whole sentence the look-up put to that page, when the page sentence it copied carries all its figures. */
+  confirmed: { claim: Statement; url: string; fact?: string }[];
   missing: Statement[];
   unsure: Statement[];
 }
@@ -266,7 +268,12 @@ export function settleUnread(
     if (claim.sentence) {
       const same = facts.filter(item => squeeze(item.fact) === squeeze(claim.text));
       const hit = same.find(
-        item => item.page && pageSentence(item.page, item.quote) && every(item.amounts) && every(pages.get(item.url)!)
+        item =>
+          item.page &&
+          pageSentence(item.page, item.quote) &&
+          every(item.amounts) &&
+          every(pages.get(item.url)!) &&
+          carriesFigures(claim.text, [item.quote])
       );
       if (hit) out.confirmed.push({ claim, url: hit.url });
       else if (same.length || !named(claim, numbers) || close(numbers) || sentenceKind(claim.text) !== "fact")
@@ -280,8 +287,10 @@ export function settleUnread(
       const page = pages.get(item.url);
       return telling && page && every(item.amounts) && every(page);
     });
-    if (hit) out.confirmed.push({ claim, url: hit.url });
-    else if (!named(claim, numbers) || close(numbers)) out.unsure.push(claim);
+    if (hit) {
+      const whole = pageHolds(hit.page!, hit.quote) && carriesFigures(hit.fact, [hit.quote]);
+      out.confirmed.push({ claim, url: hit.url, ...(whole ? { fact: hit.fact } : {}) });
+    } else if (!named(claim, numbers) || close(numbers)) out.unsure.push(claim);
     else out.missing.push(claim);
   }
   return out;
@@ -651,7 +660,8 @@ export interface StatedFact {
 /** The sentences and table rows of a note text that state something, each once: what the proofread is asked to answer for, one by one. */
 export function statedFacts(text: string): StatedFact[] {
   const out = new Map<string, StatedFact>();
-  silentFacts(text, [], [], true, fact => out.has(fact.text) || out.set(fact.text, fact));
+  // The same words under another header, line or source are another statement.
+  silentFacts(text, [], [], true, fact => out.set([fact.raw, fact.header, fact.line].join("\n"), fact));
   return [...out.values()];
 }
 
@@ -679,6 +689,9 @@ export function silentFacts(
     .filter(item => item.ok && item.claim.basis === "estimate")
     .map(item => squeeze(item.claim.text))
     .filter(Boolean);
+  // Asked sentence by sentence, a tag vouches for its own words only, not for a sentence it is a small part of.
+  const covers = (said: string, tag: string): boolean =>
+    said.includes(tag) && (!every || tag.length >= said.length * 0.7);
   const nothing = new Set([...nothingNewSentences()].map(squeeze));
   const out: string[] = [];
   const add = (fact: StatedFact): void => {
@@ -694,7 +707,7 @@ export function silentFacts(
       // A row is one statement; the header (the row above the rule) and the rule are none.
       if (!every || RULE.test(line) || RULE.test(lines[at + 1] ?? "")) return;
       const row = rowText(line);
-      if (row && !known.includes(squeeze(row)) && !worked.some(item => squeeze(row).includes(item)))
+      if (row && !known.includes(squeeze(row)) && !worked.some(item => covers(squeeze(row), item)))
         add({ text: row, line, raw: line, ...(header ? { header } : {}) });
       return;
     }
@@ -707,7 +720,7 @@ export function silentFacts(
       if (/[:：]\s*$/.test(sentence) && said.length <= 14 && !/[，,；;]/.test(sentence)) continue;
       if (pointsOnly(sentence) || nothing.has(said)) continue;
       // Worked out by the writer from numbers the pages hold.
-      if (worked.some(item => said.includes(item))) continue;
+      if (worked.some(item => covers(said, item))) continue;
       if (sentenceKind(sentence, body) === "own") continue;
       const text = asRead(sentence.replace(TRAILING_CITATION, ""));
       // With an answer for every sentence, only its own counts: "X causes Y" is not confirmed by "nothing shows that X causes Y".
@@ -737,11 +750,15 @@ function heldNumbers(text: string, claims: readonly ClaimVerdict[], pageOf: Page
   return out;
 }
 
-/** The sentences of the note that hold a statement the second look confirmed. */
+/** The sentences of the note the second look confirmed whole: a number of a sentence found somewhere says nothing about its other words. */
 function foundSentences(text: string, settled: Settled): string[] {
   return statedFacts(text)
     .map(fact => fact.text)
-    .filter(sentence => settled.confirmed.some(item => isIn(sentence, item.claim)));
+    .filter(sentence =>
+      settled.confirmed.some(
+        item => squeeze(item.claim.sentence ? item.claim.text : (item.fact ?? "")) === squeeze(sentence)
+      )
+    );
 }
 
 export interface NoteSettled {
@@ -793,10 +810,12 @@ export function settleNote(input: {
     const wanted = squeeze(claim.text);
     return sentences.some(sentence => sentence.includes(wanted) && wanted.length < sentence.length * 0.7);
   };
-  // Words without a figure behind a page that was read: only the proofread called them unsupported, so they are named, not taken out.
+  // Only the proofread called these unsupported, and there is something to say for them: the page they cite was read, a page that was
+  // read says the very words, or the writer worked them out. They are named open, not taken out.
   const byLabel = footnoteUrls(input.detail.split("\n"));
   const readPage = (claim: Statement): boolean =>
-    !sourceNumbers(claim.text).length &&
+    webUrlsIn(input.detail).some(url => pageHolds(pageOf(url) ?? "", claim.text)) ||
+    input.verdicts.some(item => item.ok && item.claim.basis === "estimate" && isIn(claim.text, item.claim)) ||
     input.detail
       .split("\n")
       .flatMap(line => sentencesOf(line.replace(PREFIX, "")))

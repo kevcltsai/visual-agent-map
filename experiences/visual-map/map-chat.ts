@@ -18,6 +18,7 @@ import { autoRoundLabel, MapChatRunSettings } from "./map-chat-run-settings";
 import type { ImpactResult } from "../../core/map-impact";
 import { type MapChatComparison } from "../../core/map-chat-comparison";
 import type { MapChatUpgrade } from "../../core/steps/map-chat/step";
+import { drawNameOffer } from "./chat-name-offer";
 import { type BookAnswer } from "./map-chat-book-ask";
 import {
   chainReplyText,
@@ -2061,6 +2062,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.offerUpgrades(last, heldResearch);
     this.renderLog();
   }
+  setNameOffer(message: MapChatMessage, offer?: MapChatMessage["nameOffer"]): void {
+    message.nameOffer = offer;
+    this.renderLog();
+  }
   /** Turns the waiting upgrade offers of `message` into buttons; a click sends that offer's message. Nothing runs before the click. */
   private offerUpgrades(message: MapChatMessage, heldResearch = false): void {
     const upgrades = message.upgrades;
@@ -2399,6 +2404,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       message.comparisonSave
         ? `cmpsave:${message.comparisonSave.state}:${message.comparisonSave.reason ?? ""}:${this.planCard.comparisonBlock(message) ?? ""}:${t("ui.map_chat_comparison_save")}:${t("ui.map_chat_comparison_saved")}:${t("ui.map_chat_comparison_saving")}`
         : "",
+      message.nameOffer ? `name:${message.nameOffer.title}:${this.working}` : "",
       message.bookOffer ? `book:${t("ui.map_chat_book_offer")}` : "",
       message.bookAsk && this.bookAskTurn?.assistant === message ? `ask:${message.bookAsk.minutes}` : "",
       this.chainWaitingState && this.messages.at(-1) === message
@@ -2568,6 +2574,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (message.plan && !applied) this.planCard.buildPlan(row, message.plan, message);
     if (message.choices) this.imageParts.buildChoices(row, message.choices);
     this.taskDetail.buildOutcome(row, message);
+    drawNameOffer(row, message, this.working);
     this.replyParts.buildBasis(row, message);
     if (message.images?.length) this.imageParts.buildImages(row, message.images);
     if (message.comparison) this.planCard.buildComparison(row, message.comparison, message);
@@ -2598,14 +2605,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     }
     if (undoable && message.replyUndo && actions) this.replyParts.buildReplyUndo(actions, message.replyUndo.token);
     this.bookFlow.drawAsk(row, message);
-    if (message.bookOffer) {
-      const book = row.createEl("button", {
-        cls: "mod-cta vam-map-chat-book-offer",
-        text: t("ui.map_chat_book_offer"),
-        attr: { type: "button" }
-      });
-      book.addEventListener("click", () => this.host.startBook?.(this.bookFlow.startPrefill()));
-    }
+    this.bookFlow.drawOffer(row, message, () => this.host.startBook?.(this.bookFlow.startPrefill()));
     // What the AI actually did comes straight after what it said; the buttons that act on the answer come last.
     let more: HTMLButtonElement | null = null;
     if (retryable && asked?.origin && actions) {

@@ -179,6 +179,7 @@ export class ChatTaskDetail {
       message.role === "assistant" &&
       (!!message.error || retryableCheck(message)) &&
       !message.streaming &&
+      !message.kept &&
       !!asked?.origin &&
       this.host.hasRetry()
     );

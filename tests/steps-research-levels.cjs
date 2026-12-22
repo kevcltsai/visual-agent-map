@@ -1053,7 +1053,7 @@ test('the light level with nothing left says why and what to choose', async () =
   await h.sync();
   await h.view.treeProof.levels.start('preview');
   assert.equal(h.asks.length, 0);
-  assert.match(notices.at(-1), /^All 3 cards are researched already.*“Detailed summary”.*“Re-research all”/);
+  assert.match(notices.at(-1), /^All 3 cards already have content.*“Detailed summary”.*“Re-research all”/);
 });
 
 test('the deep research counts every card of the tree; a second one says why nothing starts', async () => {
@@ -1063,14 +1063,14 @@ test('the deep research counts every card of the tree; a second one says why not
   await h.sync();
   await RA(h);
   await ended(h);
-  assert.ok(notices.at(-1).startsWith('Full research finished, 5 cards: 3 updated, 2 skipped. Skipped: already researched 1, AI locked 1.'), notices.at(-1));
+  assert.ok(notices.at(-1).startsWith('Full research finished, 5 cards: 3 updated, 2 skipped. Skipped: have content but no web source 1, AI locked 1. To look them up on the web, pick cards from the ⓘ at the bottom left.'), notices.at(-1));
   await h.repo.writeAiLocked(h.kids[1].path, false);
   await make(h, h.kids[1]);
   await h.sync();
   const asked = h.asks.length;
   assert.equal(await RA(h), true);
   assert.equal(h.asks.length, asked);
-  assert.match(notices.at(-1), /^All 5 cards are researched already.*“Re-research all”/);
+  assert.match(notices.at(-1), /^All 5 cards already have content.*pick cards from the ⓘ.*“Re-research all”/);
 });
 
 test('a question tree that is all researched says so too, before anything is asked', async () => {
@@ -1079,7 +1079,7 @@ test('a question tree that is all researched says so too, before anything is ask
   await h.sync();
   assert.equal(await RA(h), true);
   assert.equal(h.asks.length, 0);
-  assert.match(notices.at(-1), /^All 3 cards are researched already/);
+  assert.match(notices.at(-1), /^All 3 cards already have content/);
 });
 
 test('a map without a tree says that there is no tree', async () => {
@@ -1290,6 +1290,8 @@ test('every run over whole trees ends with one form of message: 更新、（保�
   const say = input => runReport({ name: 'Run', stopped: false, total: 3, done: 3, failed: 0, reasons: [], ...input });
   assert.equal(say({}), 'Run finished, 3 cards: 3 updated.', 'no row of zeros');
   assert.equal(say({ done: 0, failed: 3, failedTitles: ['A', 'B', 'C'] }), 'Run finished, 3 cards: 3 failed. Failed: A, B, C. To try again, select these cards and research them.');
+  assert.equal(say({ done: 1, reasons: ['researched', 'filled'] }), 'Run finished, 3 cards: 1 updated, 2 skipped. Skipped: already researched 1, have content but no web source 1. To look them up on the web, pick cards from the ⓘ at the bottom left.', 'a card no web page stands behind is not called researched');
+  assert.doesNotMatch(say({ done: 2, reasons: ['researched'] }), /ⓘ/);
   assert.match(say({ done: 2, failed: 1, failedTitles: ['A'], again: 'Run “X” again to do only what is left.' }), /Failed: A\. Run “X” again to do only what is left\./);
   assert.equal(say({ total: 0, done: 0 }), 'Run finished, 0 cards: 0 updated.');
   assert.equal(runReport({ name: 'Quick research', stopped: false, total: 4, done: 1, kept: 2, failed: 0, reasons: ['locked'] }), 'Quick research finished, 4 cards: 1 updated, 2 of your own kept, 1 skipped. Skipped: AI locked 1.');

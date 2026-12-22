@@ -1,3 +1,4 @@
+import { plainNotice } from "../../ai/plain-error";
 import type { TopicRunHandle, TopicRunKind, TopicRunPorts } from "./topic-run-ports";
 import { TopicSyntheses, type SelectionSynthesisTask } from "./topic-synthesis";
 import { aiWriteGate } from "../../core/ai-write-gate";
@@ -187,17 +188,13 @@ export class SelectionSynthesis {
       }
       if (task) {
         task.state = aborted ? "cancelled" : "failed";
-        task.progress = aborted
-          ? t("ui.research_stopped_existing_content_was_preserved")
-          : error instanceof Error
-            ? error.message
-            : String(error);
+        task.progress = aborted ? t("ui.research_stopped_existing_content_was_preserved") : plainNotice(error);
         input.changed();
       }
       if (errorSink && !aborted) {
         // The thin entry rethrows the original error to its caller instead of logging a user message.
         errorSink(error);
-        failed(error instanceof Error ? error.message : String(error));
+        failed(plainNotice(error));
         return;
       }
       failed(
@@ -304,9 +301,7 @@ export class SelectionSynthesis {
         draftTask.state = controller.signal.aborted ? "cancelled" : "failed";
         draftTask.progress = controller.signal.aborted
           ? t("ui.research_stopped_existing_content_was_preserved")
-          : error instanceof Error
-            ? error.message
-            : String(error);
+          : plainNotice(error);
         input.changed();
         if (!controller.signal.aborted) throw error;
       },

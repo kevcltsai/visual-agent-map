@@ -136,6 +136,25 @@ test('a failed-action notice hides raw errors, keeps a product sentence, and alw
   assert.match(plainNotice('living-node-busy-or-stale', 'zh-TW'), /^這個動作沒有完成，請再試一次。$/);
 });
 
+test('a failure shown inside a window: plain words on screen, the raw text in the log', () => {
+  const { plainErrorText, setErrorNoticeLog } = load('ui/error-notice-log.ts');
+  const logged = [];
+  setErrorNoticeLog(error => logged.push(error.message));
+  const text = plainErrorText(new Error("EACCES: permission denied, open '/x/Map.md'"));
+  setErrorNoticeLog(null);
+  assert.doesNotMatch(text, /EACCES|Map\.md/);
+  assert.match(text, /try again/i);
+  assert.deepEqual(logged, ["EACCES: permission denied, open '/x/Map.md'"]);
+});
+
+test('no window or notice shows the raw text of an error', () => {
+  const files = ['outline-exchange-io', 'map-sources-control', 'selection-synthesis-run', 'summaries', 'modals', 'merge-topics', 'analysis-draft-review'];
+  for (const file of files) {
+    const source = require('node:fs').readFileSync(require('node:path').join(__dirname, `../experiences/visual-map/${file}.ts`), 'utf8');
+    assert.doesNotMatch(source, /error instanceof Error \? error\.message : String\(error\)/, file);
+  }
+});
+
 test('a note that cannot be written: says so and what to do, and keeps the path out of the main text', () => {
   const raw = "EACCES: permission denied, open '/Users/kim/Vault/Agent Workspace/Notes/weather.md'";
   for (const [locale, reason, next] of [['en', /read-only/, /Turn off read-only/], ['zh-TW', /可能是唯讀/, /取消唯讀後再試一次/], ['zh-CN', /可能是只读/, /取消只读后再试一次/]]) {

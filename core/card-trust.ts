@@ -65,6 +65,16 @@ export function trustLevel(note: TrustNote | undefined): TrustLevel | undefined 
 }
 
 /**
+ * Whether no web page stands behind the text as far as the records say. Not the same as level 1: a card that was looked up and then
+ * edited, or whose sources did not hold, is a 1 too.
+ */
+export function noWebSource(note: TrustNote | undefined): boolean {
+  if (!note) return false;
+  if (note.webBasis) return note.webBasis === "none";
+  return note.researchMode !== "research" || !lookedUp(note);
+}
+
+/**
  * The `web-basis` of a text put together from cards: "cards" only when every one of them was looked up (one with nothing to give does
  * not count). The card's own old text is one of them whenever the AI or the merge is given it.
  */

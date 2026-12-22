@@ -52,12 +52,11 @@ interface PanelParts {
 /**
  * The token-usage button at the left end of the zoom controls and the popover it opens. The view creates one when it
  * opens (`start`) and drops it when it closes (`stop`); `mount` is called after every full render because the zoom
- * controls are rebuilt then. A store change only rewrites the text of the elements that are already there.
+ * controls are rebuilt then. The bar shows the icon alone; today's number is in its label and in the panel. A store change only rewrites the text of the elements that are already there.
  */
 export class UsageControl {
   private unsubscribe: (() => void) | null = null;
   private button: HTMLButtonElement | null = null;
-  private numberEl: HTMLElement | null = null;
   private overlay: HTMLElement | null = null;
   private bar: HTMLElement | null = null;
   private parts: MountedPanel | null = null;
@@ -81,7 +80,7 @@ export class UsageControl {
     this.unsubscribe = null;
     this.detachPanel();
     this.isOpen = false;
-    this.button = this.numberEl = this.overlay = this.bar = null;
+    this.button = this.overlay = this.bar = null;
   }
 
   get open(): boolean {
@@ -98,7 +97,6 @@ export class UsageControl {
     button.setAttr("aria-expanded", String(this.isOpen));
     const icon = button.createSpan({ cls: "vam-usage-icon" });
     setIcon(icon, "gauge");
-    this.numberEl = button.createSpan({ cls: "vam-usage-number" });
     zoomBar.createSpan({ cls: "vam-usage-sep" }).setAttr("aria-hidden", "true");
     button.addEventListener("click", event => {
       if (this.button !== button) return;
@@ -134,15 +132,13 @@ export class UsageControl {
   /** Rewrites the numbers in place (store change, new mount). Nothing is rebuilt. */
   refresh(): void {
     const button = this.button;
-    if (!button || !this.numberEl) return;
+    if (!button) return;
     const today = this.store.totals({ since: localDayStart() });
     if (today.status === "unreadable") {
-      this.numberEl.setText("–");
       button.setAttr("aria-label", t("ui.usage_button_unavailable"));
       button.setAttr("title", t("ui.usage_button_unavailable"));
     } else {
       const label = mark(sum(today.value), today.value.incomplete);
-      this.numberEl.setText(label);
       button.setAttr("aria-label", t("ui.usage_button_today_0", label));
       button.setAttr("title", `${t("ui.usage_button_today_0", label)}\n${t("ui.usage_button_hint")}`);
     }

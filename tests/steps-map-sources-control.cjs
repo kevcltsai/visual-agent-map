@@ -153,7 +153,7 @@ test('8 changeMapSources late work: path or closed before the queue runs; closed
   assert.equal(r.control.mapSourcesButtonEl.children.some(c => c.text === '1'), false);
   r.state.closed = false; r.state.onWrite = null; r.state.writeFails = true; notices.length = 0;
   r.control.changeMapSources('Cur/Map.md', 'add', [FILE('b')]); await r.drain();
-  assert.equal(notices.length, 1); assert.match(notices[0], /disk full/); assert.equal(r.panel(), panel);
+  assert.equal(notices.length, 1); assert.match(notices[0], /not saved\. Please try again/); assert.equal(r.panel(), panel);
 }));
 
 test('9 removing a source that is not stored writes nothing and takes the read list', withRig(async r => {

@@ -177,6 +177,7 @@ export class ChatControl {
     const controller = this.mapChatConversation.controller;
     this.mapChatConversation.releaseChatTask();
     controller?.abort();
+    this.mapChatConversation.dropGrown();
     this.abortChatImageSearches();
   }
   /** Every picture search the chat started stops; a result that still arrives is neither shown nor written. */

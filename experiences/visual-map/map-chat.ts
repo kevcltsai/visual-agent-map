@@ -1293,12 +1293,12 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.markUnread();
   }
   /** The user stopped the turn: whatever text arrived stays, marked as stopped. */
-  markStopped(): void {
+  markStopped(said = t("ui.map_chat_stopped")): void {
     const last = this.messages.at(-1);
     if (last?.streaming) {
-      if (last.text.trim()) last.lines.push({ status: "skipped", text: t("ui.map_chat_stopped") });
+      if (last.text.trim()) last.lines.push({ status: "skipped", text: said });
       else {
-        last.text = t("ui.map_chat_stopped");
+        last.text = said;
         last.error = true;
       }
       last.streaming = false;
@@ -1308,7 +1308,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.clearStage();
     this.renderLog();
     this.renderBusy();
-    this.announce(t("ui.map_chat_stopped"));
+    this.announce(said);
   }
   /** The reply just finished needs the user's yes: shows the plan card on its message. */
   showPlan(plan: MapChatPlanCard): void {

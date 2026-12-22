@@ -223,7 +223,6 @@ import { TopicLinks } from "./topic-links";
 import { AiLockControl } from "./ai-lock-control";
 export const VIEW_TYPE = "visual-agent-map-view";
 
-/** A copy of `node` without any AIM field: what an old AIM map shares. */
 // Pointer events on the document that end a card drag whose card did not get them.
 const DOC_DRAG_ENDS = ["pointerup", "pointercancel", "lostpointercapture"] as const;
 let mapSourcesPanelSeq = 0;
@@ -5261,7 +5260,7 @@ export class VisualAgentMapView extends ItemView {
       tidyAfterResize: (...args) => this.mapLayout.tidyAfterResize(...args),
       placeRingMember: (...args) => this.mapLayout.placeRingMember(...args),
       solveRingsIn: (...args) => this.mapLayout.solveRingsIn(...args),
-      fitCards: (...args) => this.mapCamera.fitCards(...args),
+      camera: () => this.mapCamera,
       arrangeBranchNodes: (...args) => this.mapLayout.arrangeBranchNodes(...args)
     }));
   }

@@ -3897,14 +3897,14 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.ask_here_note": "📍这里",
   "ui.ask_here_draft": "📍这里：",
   "ui.trust_title": "可信度（3 最高）",
-  "ui.trust_level_3_text": "完整研究：网页都打开读过，文中每个数字都对得上来源。",
+  "ui.trust_level_3_text": "做过完整研究：AI 打开网页核对过，数字都有出处，算出来的和假设的会写明。",
   "ui.trust_level_3_short": "网页已打开核对",
-  "ui.trust_level_2_text":
-    "快速研究：上网搜索过，只看了搜索结果的摘要，没有打开网页。完整研究后如果还有数字对不上，也停在 2。",
+  "ui.trust_level_2_text": "做过快速研究：AI 上网搜过，但只看了搜索结果的摘要，没有打开网页。",
   "ui.trust_level_2_short": "只看搜索摘要",
-  "ui.trust_level_1_text": "AI 凭自己的知识写的，还没上网查。不一定是错的，只是还没查证。你改过内容的卡片，也回到 1。",
-  "ui.trust_level_1_short": "AI 自己的知识",
-  "ui.trust_raise": "要提高：快速研究 → 2，完整研究 → 3。",
+  "ui.trust_level_1_text":
+    "没有上网核对过（AI 知识或自己写的）。不一定是错的，只是还没查证。研究过的卡片，你改了内容就回到 1：卡片上的字已经不是当时核对的那一段。",
+  "ui.trust_level_1_short": "没有上网核对过",
+  "ui.trust_raise": "想提高：快速研究 → 2，完整研究 → 3。完整研究后如果还有数字没对上，就停在 2。",
   "ui.trust_note": "卡片颜色是你自己分类用的，和可信度无关。",
   "ui.trust_info_button": "可信度：1、2、3 是什么意思",
   "ui.trust_hover_0_1": "可信度 {0}：{1}"

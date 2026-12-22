@@ -22,7 +22,7 @@ const checked = note => {
   patchChecked(fm, { researchChecked: true }, () => note);
   return { ...note, ...readChecked(fm) };
 };
-const outcome = extra => ({ fixed: 0, unverified: 0, unreadable: 0, unchanged: 0, noSources: false, uncovered: 0, ...extra });
+const outcome = extra => ({ fixed: 0, unverified: 0, unreadable: 0, unchanged: 0, noSources: false, claimsChecked: 4, uncovered: 0, ...extra });
 
 test('a map built by the AI, or researched without the web, is 1', () => {
   assert.equal(trustLevel({ ...prose, status: 'idea', researchMode: 'local', summaryTextHash: summaryTextHash(prose.summary) }), 1);
@@ -56,9 +56,18 @@ test('text the user changed after the research goes back to 1, and an undo that 
   assert.equal(trustLevel({ ...editedDetail, detail: done.detail }), 3);
 });
 
-test('a card the user wrote and never researched shows no number (switch: SHOW_TRUST_ON_USER_CARDS)', () => {
-  assert.equal(trustLevel({ title: '我的想法', summary: '我自己打的', detail: '', status: 'idea', researchMode: 'local', summaryNeverWritten: true }), undefined);
-  assert.equal(trustLevel(undefined), undefined);
+test('a card the user wrote and never researched is 1: no web check was ever done', () => {
+  assert.equal(trustLevel({ title: '我的想法', summary: '我自己打的', detail: '', status: 'idea', researchMode: 'local', summaryNeverWritten: true }), 1);
+  assert.equal(trustLevel({ title: '我的想法', summary: '我自己打的', detail: '我寫的內文', status: 'idea', researchMode: 'local' }), 1);
+  assert.equal(trustLevel(undefined), undefined, 'no note, no number');
+});
+
+test('one changed word of a researched card, 2 or 3, drops to 1 (the level is about the words now on the card); the undo brings it back', () => {
+  const quick = researched({ researchOverview: true });
+  assert.equal(trustLevel(quick), 2);
+  assert.equal(trustLevel({ ...quick, detail: quick.detail.replace('3,000', '3,001') }), 1);
+  const done = checked(researched());
+  assert.equal(trustLevel({ ...done, summary: done.summary.replace('台北', '新北') }), 1);
 });
 
 test('pictures, charts and sources added after the proofread do not lower a 3', () => {
@@ -88,4 +97,6 @@ test('all matched: a finished proofread, every page read and held, nothing left 
   assert.equal(allMatched(outcome({ skipped: { phase: 'fix', reason: 'refused' } })), false);
   assert.equal(allMatched(outcome({ uncovered: 2 })), false, 'numbers nothing holds (PR 681)');
   assert.equal(allMatched(outcome({ uncovered: undefined })), false, 'no number check ran: untagged numbers are unknown');
+  assert.equal(allMatched(outcome({ claimsChecked: 0 })), false, 'no tagged claim was held against a page');
+  assert.equal(allMatched(outcome({ claimsChecked: undefined })), false, 'the claim check did not run');
 });

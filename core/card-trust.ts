@@ -6,18 +6,13 @@ import type { Note } from "./repository-note-types";
 
 /**
  * 可信度 of a card (3 highest), worked out by the program from what the stored records say, never rated by the AI:
- *  1  the AI's own knowledge: the map was built, or the card was researched without the web, or its text was changed since.
+ *  1  not checked on the web: the AI's own knowledge, a card the user wrote, a research without the web, or text changed since a
+ *     research (the level is about the words on the card, so an edit of one word drops a 2 or 3 to 1; an undo brings it back).
  *  2  a quick research (search summaries only), or a full research that still has numbers nothing holds. A card researched before
  *     this level existed has no record of its proofread and reads as 2.
  *  3  a full research whose proofread found every number held by a page it read (`research-checked`), text unchanged since.
  */
 export type TrustLevel = 1 | 2 | 3;
-
-/**
- * Whether a card the user wrote themselves (never researched) carries a number. Off until the design says otherwise: the number is
- * about what the AI did, and a card of the user's own has none. Flip it here and nowhere else.
- */
-export const SHOW_TRUST_ON_USER_CARDS = false;
 
 type TrustNote = Pick<
   Note,
@@ -42,27 +37,27 @@ export function editedSinceAi(note: TrustNote): boolean {
   return summaryOwner(note) === "user";
 }
 
-/** The level to show, or undefined when the card shows none (a card the user wrote, still unresearched). */
+/** The level to show: every card has one; undefined only when there is no note. */
 export function trustLevel(note: TrustNote | undefined): TrustLevel | undefined {
   if (!note) return undefined;
   const researched = note.status === "completed" && note.researchMode === "research" && !note.researchOutline;
-  if (!researched)
-    return !SHOW_TRUST_ON_USER_CARDS && note.status === "idea" && summaryOwner(note) === "user" ? undefined : 1;
+  if (!researched) return 1; // includes a card the user wrote and never researched: no web check was ever done
   if (editedSinceAi(note)) return 1;
   if (note.researchOverview) return 2;
   return shownChecked(note) && shownUnsourced(note) === undefined ? 3 : 2;
 }
 
-/** What a proofread's outcome adds for `allMatched`: the number-coverage count of a full research (PR 681's `uncovered`). */
+/** What a proofread's outcome adds for `allMatched`: the number-coverage count of a full research (PR 681's `uncovered`, with `claimsChecked`). */
 export type ProofResult = Pick<
   ResearchProofOutcome,
-  "unverified" | "unreadable" | "unchanged" | "noSources" | "skipped"
-> & { uncovered?: number };
+  "unverified" | "unreadable" | "unchanged" | "noSources" | "skipped" | "claimsChecked" | "uncovered"
+>;
 
 /**
  * Whether a full research's proofread found everything matched: it ran and was not skipped, every cited page was read and held what
  * was claimed, nothing was left unfixed, and the number check counted none left unheld. A result with no number check
- * (`uncovered` unset) proves nothing about untagged numbers, so it is not 3.
+ * (`uncovered` unset) proves nothing about untagged numbers, and one that checked no tagged claim (`claimsChecked` 0 or unset)
+ * has nothing a page was held against, so neither is 3.
  */
 export function allMatched(outcome: ProofResult): boolean {
   return (
@@ -71,6 +66,7 @@ export function allMatched(outcome: ProofResult): boolean {
     outcome.unverified === 0 &&
     outcome.unreadable === 0 &&
     outcome.unchanged === 0 &&
+    (outcome.claimsChecked ?? 0) > 0 &&
     outcome.uncovered === 0
   );
 }

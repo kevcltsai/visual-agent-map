@@ -3877,7 +3877,8 @@ export const en = {
   "ui.book_review_hand_queued": "⏳ Queued; it will be rewritten after the whole book finishes",
   "ui.book_review_hand_failed_0": "⚠ Not rewritten: {0}",
   "ui.book_review_hand_changed": "⚠ The chapter text changed again; the queued rewrite was cancelled",
-  "ui.book_rerun_overwrite_ask": "Rerunning will overwrite your edits (backed up first). Rerun anyway?",
+  "ui.book_rerun_overwrite_ask":
+    "Rerunning will overwrite your edits and notes. The old text is backed up first, in the note style folder under Backups > Notes: copy it back from there to get it again. Rerun anyway?",
   "ui.book_rerun_overwrite_go": "Rerun anyway",
   "ui.book_stale_proof": "Edited, not re-checked",
   "ui.book_panel_reason_unmet_plain": "Some items did not pass proofreading",

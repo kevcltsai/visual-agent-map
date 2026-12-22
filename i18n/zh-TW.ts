@@ -3626,7 +3626,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_review_hand_queued": "⏳ 已排入，全書跑完後重寫",
   "ui.book_review_hand_failed_0": "⚠ 沒有重寫：{0}",
   "ui.book_review_hand_changed": "⚠ 這章的文字又變了，已取消排隊的重寫",
-  "ui.book_rerun_overwrite_ask": "重跑會蓋掉你的修改（改前先備份），仍要重跑嗎？",
+  "ui.book_rerun_overwrite_ask":
+    "重跑會蓋掉你的修改和備註。舊的內容會先備份到「筆記風格」資料夾的「備份 > 筆記」裡，想找回就從那裡複製回來。仍要重跑嗎？",
   "ui.book_rerun_overwrite_go": "仍要",
   "ui.book_stale_proof": "已修改，未重新校對",
   "ui.book_panel_reason_unmet_plain": "有幾項內容沒通過校對",

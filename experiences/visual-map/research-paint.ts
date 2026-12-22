@@ -273,7 +273,12 @@ export class ResearchPaint {
     ).length;
   }
   private isResearching(node: MapNode): boolean {
-    return this.plugin.topicRuns.isBusy(node.path) || !!this.plugin.quickExpandPending?.has(node.path);
+    return (
+      this.plugin.topicRuns.isBusy(node.path) ||
+      !!this.plugin.quickExpandPending?.has(node.path) ||
+      // The note is written, its diagrams are still being added.
+      !!this.plugin.topicRuns.charts?.chartJobs.has(node.path)
+    );
   }
   /** The questions a researched card's note already lists as still to check (read only). */
   private openQuestionCount(node: MapNode): number {
@@ -289,8 +294,13 @@ export class ResearchPaint {
     const old = root.querySelector<HTMLElement>(".vam-research-progress");
     const toolbar = old?.parentElement;
     if (!old || !toolbar) return;
+    // A button in the meter keeps the keyboard when the meter is drawn again.
+    const buttons = Array.from(old.querySelectorAll<HTMLElement>(".vam-research-progress-open"));
+    const held = buttons.indexOf(old.ownerDocument?.activeElement as HTMLElement);
     this.renderResearchProgress(toolbar, plain);
-    old.replaceWith(toolbar.lastElementChild!);
+    const fresh = toolbar.lastElementChild!;
+    old.replaceWith(fresh);
+    if (held >= 0) fresh.querySelectorAll<HTMLElement>(".vam-research-progress-open")[held]?.focus();
   }
   /** `plain`: how far 全部改寫 is, shown where research shows how many it runs; so is 深摘要. The view leaves the meter out while a picture book shows its own bar. */
   renderResearchProgress(parent: HTMLElement, plain: { done: number; total: number } | null): void {
@@ -298,7 +308,9 @@ export class ResearchPaint {
     // Book cards are not researched: the progress counts the research tree only.
     const nodes = withoutBookTrees(allNodes);
     const done = this.researchedCount(nodes);
-    const failed = nodes.filter(node => this.notes.get(node.id)?.status === "error" && !this.isResearching(node));
+    const failed = nodes.filter(
+      node => this.notes.get(node.id)?.status === "error" && !this.isResearching(node) && !this.isResearchQueued(node)
+    );
     const asking = nodes.map(node => ({ node, count: this.openQuestionCount(node) })).filter(({ count }) => count > 0);
     const progress = parent.createDiv("vam-research-progress");
     // Full means finished (owner 2026-12-22): with questions still to check, a full count gives way to what is left.

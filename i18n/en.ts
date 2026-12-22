@@ -3712,6 +3712,8 @@ export const en = {
   "ui.book_bar_places_0": "{0} places",
   "ui.book_bar_done_0_1_2": "{0} · AI fixed {1} · {2} still open",
   "ui.book_phase_fix_again": "AI fixing",
+  "ui.book_phase_updating": "updating",
+  "ui.book_phase_updating_0": "updating “{0}”",
   "ui.book_bar_fix_again_0_1_2": "AI fixing {0} / {1} · still open {2}",
   "ui.book_bar_read": "Read this book",
   "ui.book_bar_share": "Share",
@@ -3760,6 +3762,9 @@ export const en = {
   "ui.book_place_chapter_0": "Chapter {0}",
   "ui.book_place_section": "Section",
   "ui.book_left_out": "Not in this book",
+  "ui.book_left_hint":
+    "Looking does not settle them: press “Fix another round”, or choose “Rewrite this part” on the chapter's card.",
+  "ui.book_left_hint_rewrite": "Looking does not settle them: choose “Rewrite this part” on the chapter's card.",
   "ui.book_merged_into_0": 'Merged into "{0}"',
   "ui.book_progress_line_plan_cards_0_1": "Planning card {0}/{1}",
   "ui.book_progress_line_write_cards_0_1": "Writing card {0}/{1}",
@@ -4047,6 +4052,8 @@ export const en = {
   "ui.book_say_unfinished_0": "{0} left for you to look at.",
   "ui.book_say_unfinished_sub":
     "Open the chapters listed in the book bar, or press “Fix another round”. Notices to look at before sharing do not count here.",
+  "ui.book_say_updating": "Not finished: the book is being updated.",
+  "ui.book_say_updating_sub": "This updates by itself when it is done. Nothing for you to do.",
   "ui.book_foot_0": "{0}% of the steps done",
   "ui.book_work_write_chapter_0_1_2": "Writing chapter {0} of {1}: “{2}”",
   "ui.book_work_write_section_0_1_2": "Writing chapter {0} of {1}, section “{2}”",

@@ -99,7 +99,8 @@ export function renderMustList(
   bar: HTMLElement,
   items: readonly BookMustView[],
   openChapter?: (nodeId: string) => void,
-  openIssues?: () => void
+  openIssues?: () => void,
+  fixAgain = false
 ): void {
   const list = bar.createDiv("vam-book-unfinished");
   list.setAttr("role", "list");
@@ -123,6 +124,17 @@ export function renderMustList(
       });
     }
   }
+  // Opening a chapter settles nothing, so the list says what does.
+  bar.createDiv({ cls: "vam-book-left-hint", text: t(fixAgain ? "ui.book_left_hint" : "ui.book_left_hint_rewrite") });
+}
+
+/** The progress model of a book that is at work again after it was done: never "finished", nor "press fix again", while it runs. */
+export function withWork(model: BookProgressModel, again?: { done: number; total: number }): BookProgressModel {
+  const { open } = model.say;
+  const say: BookProgressModel["say"] = again
+    ? { code: "fixing", act: false, open: open ?? 0, round: again }
+    : { code: "updating", act: false };
+  return { ...model, say };
 }
 
 /** The progress model of a finished run, "unfinished" while a must-fix problem is left. */

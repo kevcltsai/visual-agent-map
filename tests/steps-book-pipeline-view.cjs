@@ -2881,6 +2881,29 @@ test('completion status: 0 must-fix = finished; 1 or more = "not finished: N nee
   assert.equal(status.state.mustItems.length, status.state.ai.open);
 });
 
+// Owner 2026-12-22: "done" must mean nothing is left, so a finished book at work again never says it.
+test('a finished book at work again: a chapter written again (and its proofread) or a fix round never reads finished, on the bar or in the chat', () => {
+  lang('zh-TW');
+  const open = againData({ b: slot({ open: [item('1')] }) });
+  for (const [data, prog] of [
+    [againData({}), doneProg({ active: true, rerun: { nodeId: 'a', startedAt: 1 }, current: [{ nodeId: 'a', step: 'write', startedAt: 1 }] })],
+    [againData({}), doneProg({ active: true, current: [{ nodeId: 'a', step: 'proof', startedAt: 1 }] })],
+    [open, doneProg({ active: true, current: [{ nodeId: 'a', step: 'proof', startedAt: 1 }] })]
+  ]) {
+    const state = ui.bookBarState(data, prog, () => 'checked', undefined, undefined, id => 'T' + id);
+    const c = calls(); c.actions.openIssues = () => {};
+    const bar = ui.renderBookBar(dom.element('div'), state, c.actions), all = texts(bar).join('|');
+    assert.equal(ui.bookTitleText(state), '圖文書：正在更新〈Ta〉');
+    assert.ok(!/已完成|完成：|%/.test(all), all);
+    assert.match(all, /1 張進行中/, 'what runs is still shown');
+    assert.ok(buttonsOf(bar).some(b => b.text === '停止'));
+    assert.equal(classOf(bar, 'vam-book-unfinished') !== undefined, data === open, 'an open problem elsewhere stays listed');
+    assert.equal(ui.bookProgressAnswerText(state.model).split('\n')[0], '還沒完成，書正在更新。');
+  }
+  const round = ui.bookBarState(open, doneProg({ active: true, again: { done: 1, total: 2 } }), () => 'checked');
+  assert.equal(ui.bookProgressAnswerText(round.model), 'AI 修正中 1 / 2・仍有問題 1\n做完會自動更新這裡，你不用做事。', 'never "press fix again" during the round');
+});
+
 test('completion status: the baseline book (3 cards not passed) reads "not finished: 3 need your look"', () => {
   lang('zh-TW');
   const data = againData({});

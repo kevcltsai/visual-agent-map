@@ -565,6 +565,10 @@ test('the header count is full only when nothing is left: open questions replace
   h.view.plugin.topicRuns.isBusy = path => path === pathOf(leaf);
   assert.deepEqual(header()[0], ['Researched 1 / 2'], 'a card that runs again is not done yet');
   h.view.plugin.topicRuns.isBusy = busy;
+  const jobs = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(h.view.plugin.topicRuns.charts), 'chartJobs');
+  Object.defineProperty(h.view.plugin.topicRuns.charts, 'chartJobs', { configurable: true, get: () => new Map([[pathOf(leaf), {}]]) });
+  assert.deepEqual(header()[0], ['Researched 1 / 2'], 'nor is one whose diagrams are still being added');
+  Object.defineProperty(h.view.plugin.topicRuns.charts, 'chartJobs', { ...jobs, configurable: true });
 
   set(leaf, { status: 'error', detail: '' }); entries.length = 0;
   assert.deepEqual(header(), [['Researched 1 / 2'], ['1 failed', '2 open questions']], 'a failure does not hide the questions');

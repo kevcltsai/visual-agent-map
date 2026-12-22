@@ -17,16 +17,18 @@ export function bookFootText(model: BookProgressModel): string {
 export function renderTrack(bar: HTMLElement, model: BookProgressModel): void {
   const track = bar.createDiv("vam-book-track");
   const foot = bookFootText(model);
+  // Every light lit while the run still ends: not a full bar either.
+  const total = Math.max(model.denominator, model.lit + 1);
   track.setAttr("role", "progressbar");
   track.setAttr("aria-label", t("ui.book_bar_label"));
   track.setAttr("aria-valuemin", "0");
-  track.setAttr("aria-valuemax", String(model.denominator));
+  track.setAttr("aria-valuemax", String(total));
   track.setAttr("aria-valuenow", String(model.lit));
   track.setAttr("aria-valuetext", foot);
   for (const key of ["plan", "write", "proof"] as const) {
     const count = model.segments[key];
-    if (!count || !model.denominator) continue;
-    track.createSpan({ cls: `vam-book-seg is-${key}` }).style.width = `${(count / model.denominator) * 100}%`;
+    if (!count) continue;
+    track.createSpan({ cls: `vam-book-seg is-${key}` }).style.width = `${(count / total) * 100}%`;
   }
   const row = bar.createDiv("vam-book-foot");
   row.createSpan({ cls: "vam-book-foot-pct", text: foot });

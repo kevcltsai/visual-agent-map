@@ -363,6 +363,8 @@ test('an error in the record: VAM\'s own wording and code positions, never a not
     const text = bundle.diagnosticText(raws.map(raw => ({ at: '2026-12-22T02:00:00.000Z', kind: 'log', text: raw, stack })));
     for (const secret of [SECRET, 'kim', 'Vault', 'Fed rate', '這張', 'SECRETPLAN']) assert.ok(!text.includes(secret), `${language}: ${secret}`);
     for (const kept of ['ENOENT', 'is not valid JSON', 'provider: quota', 'exit code 1', 'Cannot read properties of undefined', 'at MapRepository.save (VAM:12:34)', 'at … (other:1:2)', 'at async run (Obsidian:5:6)']) assert.ok(text.includes(kept), `${language}: ${kept} in ${text}`);
+assert.match(bundle.describeError(t('ui.codex_app_server_exit_code_0', 1)), /^ui\.codex_app_server_exit_code_0: .*1$/);
+    assert.ok(!bundle.describeError(t('ui.codex_app_server_exit_code_0', SECRET)).includes(SECRET));
     assert.ok(bundle.describeError(`log：${t('log.exchange_log_save_failed_0', SECRET)}`).startsWith('log.exchange_log_save_failed_0: '));
   }
 });

@@ -4266,7 +4266,6 @@ export const en = {
   "ui.feedback_send": "Send",
   "ui.feedback_send_again": "Try again",
   "ui.feedback_send_so_far": "Send so far",
-  "ui.feedback_attached_label": "Attached",
   "ui.feedback_email": "Your email",
   "ui.feedback_email_open": "Want a reply? Leave your email",
   "ui.feedback_email_wrong": "This email address does not look complete.",

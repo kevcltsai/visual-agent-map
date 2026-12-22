@@ -4,7 +4,8 @@ import { classifyProviderError } from "../../ai/provider-error";
 import { READER_LANGUAGE } from "./message";
 
 /** Keys whose texts are failures VAM words itself. */
-const FAILURE_KEY = /^(?:error|log)\.|^ui\..*(?:fail|error|cannot|could_not|not_found|unavailable|missing)/;
+const FAILURE_KEY =
+  /^(?:error|log)\.|^ui\..*(?:fail|error|cannot|could_not|not_found|unavailable|missing|exit_code|timed_out|timeout|not_ready)/;
 /** Shorter fixed text ("Codex", a colon) says nothing about which message it was. */
 const MIN_FIXED = 6;
 const CODES = /\b(?:E[A-Z]{4,14}|HTTP [45]\d\d|(?:exit code|status) \d{1,3})\b/g;
@@ -70,6 +71,20 @@ function messageKey(raw: string): TranslationKey | null {
   return best;
 }
 
+/** The reader's wording of `key`. An inserted value is shown only where it is a short number (an exit code, a count). */
+function worded(raw: string, key: TranslationKey): string {
+  const escaped = t(key)
+    .split(/\{\d+\}/)
+    .map(piece => piece.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const slots = [...t(key).matchAll(/\{(\d+)\}/g)].map(match => match[1]);
+  const values = new RegExp(escaped.join("(.*?)") + "$", "s").exec(raw)?.slice(1) ?? [];
+  const shown = new Map(slots.map((slot, index) => [slot, values[index] ?? ""]));
+  return translate(READER_LANGUAGE, key).replace(/\{(\d+)\}/g, (_, slot: string) => {
+    const value = shown.get(slot) ?? "";
+    return /^-?\d{1,4}$/.test(value) ? value : "…";
+  });
+}
+
 /**
  * An error message in a form that is safe to send. Errors can quote a note, a file path or an AI reply, so nothing is copied
  * out of `raw`: the result is VAM's own wording of the message it recognizes with its key, every inserted value shown as
@@ -81,7 +96,7 @@ export function describeError(raw: string): string {
   const kind = classifyProviderError(raw);
   const codes = [...new Set(raw.match(CODES) ?? [])].filter(code => /\d/.test(code) || SYSTEM_CODES.has(code));
   const known = [
-    ...(key ? [`${key}: ${translate(READER_LANGUAGE, key).replace(/\{\d+\}/g, "…")}`] : []),
+    ...(key ? [`${key}: ${worded(raw, key)}`] : []),
     ...engine,
     ...(kind ? [`provider: ${kind}`] : []),
     ...codes

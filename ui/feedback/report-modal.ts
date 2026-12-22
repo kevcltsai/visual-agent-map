@@ -32,7 +32,7 @@ export class ReportModal extends FeedbackWindow {
     const { draft } = this.options;
     const title = t("ui.feedback_menu");
     this.page(title);
-    const field = this.textField(title, t("ui.feedback_report_example"), draft.text, text => {
+    const field = this.textField(t("ui.feedback_report_example"), draft.text, text => {
       draft.text = text;
       send.disabled = !text.trim();
     });

@@ -1,7 +1,24 @@
+import { cardFailure } from "../../ai/plain-error";
 import { t } from "../../i18n";
+import type { Note } from "../../repository";
 
 interface ErrorButtons {
   button(parent: HTMLElement, text: string, press: () => void): HTMLElement;
+}
+
+/** Adds why the last run on a card failed: from its note, or from the run itself where the note could not be written. */
+export function collectFailure(
+  runs: { failures?: { of(path: string): string | undefined } },
+  path: string,
+  note: Pick<Note, "status" | "lastError"> | undefined,
+  reasons: string[],
+  technical: string[]
+): void {
+  const raw = runs.failures?.of(path) ?? (note?.status === "error" ? note.lastError : "");
+  if (!raw) return;
+  const failure = cardFailure(raw);
+  reasons.push(failure.text);
+  if (failure.technical) technical.push(failure.technical);
 }
 
 /** What a card with a failure says: the plain reason, the raw text folded away, and the way to report it. */

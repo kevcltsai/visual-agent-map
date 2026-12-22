@@ -900,6 +900,8 @@ button.vam-card-error-report:hover { background: transparent; color: var(--text-
 .vam-map-chat-plan-buttons button.vam-map-chat-lines-toggle { margin-inline-start: auto; }
 .vam-map-chat button.vam-map-chat-lines-toggle { align-self: flex-start; height: auto; padding: 0 6px; border: 0; background: transparent; box-shadow: none; color: color-mix(in srgb, var(--text-accent) 70%, var(--text-normal)); font-size: var(--font-ui-smaller); }
 .vam-map-chat button.vam-map-chat-retry { align-self: flex-start; height: auto; margin-top: 6px; padding: 3px 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); background: var(--background-primary); box-shadow: none; color: var(--text-normal); font-size: var(--font-ui-small); }
+.vam-map-chat button.vam-map-chat-report { height: auto; padding: 3px 0; box-shadow: none; background: none; color: var(--text-muted); font-size: var(--font-ui-small); text-decoration: underline; }
+.vam-map-chat button.vam-map-chat-report:hover { color: var(--text-normal); }
 .vam-map-chat button.vam-map-chat-retry:hover { background: var(--background-modifier-hover); }
 .vam-map-chat button.vam-map-chat-retry:disabled { color: var(--text-faint); cursor: default; }
 .vam-view .vam-map-chat-image-mode { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
@@ -1061,6 +1063,8 @@ button.vam-card-error-report:hover { background: transparent; color: var(--text-
 .vam-map-chat-msg.is-error .vam-map-chat-text { color: color-mix(in srgb, var(--color-red) 75%, var(--text-normal)); }
 /* A failed turn is one box with a red accent on its left; its actions (retry, undo) sit inside it. */
 .vam-map-chat-msg.is-error { padding: 4px 0 4px 10px; border-left: 2px solid var(--color-red); border-radius: 0; }
+/* "Report this problem" comes after the button that tries again. */
+.vam-map-chat-actions.is-report { order: 1; }
 .vam-map-chat-role { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-map-chat-text { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .vam-map-chat-progress { color: var(--text-muted); font-size: var(--font-ui-small); }
@@ -2720,5 +2724,6 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-feedback-space { flex: 1; }
 .vam-feedback-modal button.vam-feedback-quiet { margin-inline: -10px; padding: 8px 10px; box-shadow: none; background: transparent; color: var(--text-muted); }
 .vam-feedback-modal button.vam-feedback-quiet:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.vam-feedback-modal button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: -2px; }
 .vam-feedback-done { padding: 24px 0 12px; text-align: center; font-size: 20px; font-weight: 600; }
 .vam-feedback-tick { width: 56px; margin: 0 auto 16px; border-radius: 50%; background: var(--background-modifier-hover); color: var(--interactive-accent); font-size: 26px; line-height: 56px; }

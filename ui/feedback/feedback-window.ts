@@ -4,6 +4,9 @@ import type { FeedbackDelivery } from "../../core/feedback/delivery";
 import { isAddress, type FeedbackMessage } from "../../core/feedback/message";
 import { TEXT_LIMIT } from "../../core/feedback/questions";
 
+/** Named by the title, not by an `aria-label`: Obsidian shows that one as a tooltip over the answers. */
+export const TITLE_ID = "vam-feedback-title";
+
 /** The survey and the problem report: the same quiet window, and one press of Send that finishes. */
 export abstract class FeedbackWindow extends Modal {
   private shown = false;
@@ -26,6 +29,7 @@ export abstract class FeedbackWindow extends Modal {
     this.shown = true;
     this.modalEl.addClass("vam-feedback-modal");
     this.titleEl.setText(title);
+    this.titleEl.id = TITLE_ID;
     this.contentEl.empty();
     this.body = this.contentEl.createDiv();
     this.problem = this.contentEl.createEl("p", { cls: "vam-feedback-problem", attr: { role: "alert" } });
@@ -42,10 +46,10 @@ export abstract class FeedbackWindow extends Modal {
   protected quiet(text: string, press: () => void): HTMLButtonElement {
     return this.button(this.foot, text, press, "vam-feedback-quiet");
   }
-  protected textField(label: string, example: string, value: string, typed: (text: string) => void): HTMLElement {
+  protected textField(example: string, value: string, typed: (text: string) => void): HTMLElement {
     const field = this.body.createEl("textarea", {
       cls: "vam-feedback-field",
-      attr: { rows: "4", maxlength: String(TEXT_LIMIT), "aria-label": label, placeholder: example }
+      attr: { rows: "4", maxlength: String(TEXT_LIMIT), "aria-labelledby": TITLE_ID, placeholder: example }
     });
     field.value = value;
     field.addEventListener("input", () => typed(field.value));
@@ -56,11 +60,10 @@ export abstract class FeedbackWindow extends Modal {
     const place = this.body.createDiv({ cls: "vam-feedback-email" });
     const open = (): HTMLElement => {
       place.empty();
-      const label = t("ui.feedback_email");
       const field = place.createEl("input", {
         type: "email",
         cls: "vam-feedback-field",
-        attr: { "aria-label": label, placeholder: label }
+        attr: { placeholder: t("ui.feedback_email") }
       });
       field.value = value;
       field.addEventListener("input", () => typed(field.value));

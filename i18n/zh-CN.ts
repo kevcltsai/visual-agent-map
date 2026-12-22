@@ -3979,7 +3979,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.feedback_send": "发送",
   "ui.feedback_send_again": "再试一次",
   "ui.feedback_send_so_far": "先发送到这里",
-  "ui.feedback_attached_label": "附件",
   "ui.feedback_email": "你的邮箱",
   "ui.feedback_email_open": "想收到回复？留下邮箱",
   "ui.feedback_email_wrong": "这个邮箱看起来不完整，请再看一下。",

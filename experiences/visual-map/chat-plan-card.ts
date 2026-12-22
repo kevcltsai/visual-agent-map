@@ -36,7 +36,7 @@ export class ChatPlanCard {
   buildFailure(row: HTMLElement, message: MapChatMessage, reportProblem?: (message: MapChatMessage) => void): void {
     if (message.technical) this.buildTechnical(row, message.technical);
     if (!reportProblem) return;
-    const report = row.createDiv({ cls: "vam-map-chat-actions" }).createEl("button", {
+    const report = row.createDiv({ cls: "vam-map-chat-actions is-report" }).createEl("button", {
       cls: "vam-map-chat-report",
       text: t("ui.feedback_report_this"),
       attr: { type: "button" }

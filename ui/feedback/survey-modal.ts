@@ -9,7 +9,7 @@ import {
   type SurveyAnswers,
   type SurveyQuestion
 } from "../../core/feedback/questions";
-import { FeedbackWindow } from "./feedback-window";
+import { FeedbackWindow, TITLE_ID } from "./feedback-window";
 
 /** The chosen answer stays visible for a moment before the next question comes. */
 const NEXT_DELAY_MS = 180;
@@ -79,12 +79,12 @@ export class FeedbackSurveyModal extends FeedbackWindow {
     if (index && !last) {
       const stop = this.quiet(t("ui.feedback_send_so_far"), () => void this.send(stop, this.email));
     }
-    if (question.options) this.choices(question, title, index);
-    else this.words(question, title, index, last);
+    if (question.options) this.choices(question, index);
+    else this.words(question, index, last);
   }
-  private choices(question: SurveyQuestion, title: string, index: number): void {
+  private choices(question: SurveyQuestion, index: number): void {
     const page = this.body;
-    const list = page.createDiv({ cls: "vam-feedback-choices", attr: { role: "group", "aria-label": title } });
+    const list = page.createDiv({ cls: "vam-feedback-choices", attr: { role: "group", "aria-labelledby": TITLE_ID } });
     const buttons: HTMLElement[] = [];
     for (const [code, text] of question.options?.(this.answers) ?? []) {
       const button = this.button(
@@ -107,10 +107,10 @@ export class FeedbackSurveyModal extends FeedbackWindow {
     // The pressed button is gone: the keyboard goes on at the first answer.
     if (index) buttons[0]?.focus();
   }
-  private words(question: SurveyQuestion, title: string, index: number, last: boolean): void {
+  private words(question: SurveyQuestion, index: number, last: boolean): void {
     const example = t(last ? "ui.feedback_example_send" : "ui.feedback_example_skip");
     const label = (): string => t(this.answers[question.id]?.trim() ? "ui.feedback_next" : "ui.feedback_skip");
-    const field = this.textField(title, example, this.answers[question.id] ?? "", text => {
+    const field = this.textField(example, this.answers[question.id] ?? "", text => {
       this.answers = { ...this.answers, [question.id]: text };
       if (!last) go.setText(label());
     });

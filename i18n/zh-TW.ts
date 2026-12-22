@@ -3981,7 +3981,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.feedback_send": "送出",
   "ui.feedback_send_again": "再試一次",
   "ui.feedback_send_so_far": "先送出到這裡",
-  "ui.feedback_attached_label": "附件",
   "ui.feedback_email": "你的信箱",
   "ui.feedback_email_open": "想收到回覆？留下信箱",
   "ui.feedback_email_wrong": "這個信箱看起來不完整，請再看一下。",

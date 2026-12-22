@@ -4,7 +4,6 @@ import { SURVEY_VERSION, featureText, surveyQuestions, type SurveyAnswers } from
 /** The mails are read by VAM's author: fixed words are in this language, whatever the user's interface speaks. */
 export const READER_LANGUAGE: UiLanguage = "zh-TW";
 const say = (key: TranslationKey, ...values: unknown[]): string => translate(READER_LANGUAGE, key, ...values);
-const line = (label: TranslationKey, value: string): string => `${say(label)}：${value}`;
 
 /** One reply on its way to the VAM mailbox. */
 export interface FeedbackMessage {
@@ -47,7 +46,7 @@ export function reportMessage(
   return {
     kind: "report",
     subject: `${say("ui.feedback_report_tag")} v${version}`,
-    body: `${what.trim()}\n\nVAM ${version} · ${getUiLanguage()}\n${line("ui.feedback_attached_label", attachment.name)}`,
+    body: `${what.trim()}\n\nVAM ${version} · ${getUiLanguage()}`,
     replyTo: email.trim(),
     attachment
   };

@@ -137,8 +137,7 @@ import {
 import { ResearchAllRuns } from "./research-all";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
 import { type ExternalScope } from "./external-sources";
-import { cardFailure } from "../../ai/plain-error";
-import { paintCardError } from "./card-error";
+import { collectFailure, paintCardError } from "./card-error";
 import { UsageControl } from "./usage-panel";
 import { titleProblemText } from "../../ui/modals/title-check";
 import { sanitizeGeneratedTitle } from "../../core/title-safety";
@@ -3306,11 +3305,7 @@ export class VisualAgentMapView extends ItemView {
       errorDetails.push(...note.detailFormatIssues);
     }
     const technicalDetails: string[] = [];
-    if (note?.status === "error" && note.lastError) {
-      const failure = cardFailure(note.lastError);
-      errorDetails.push(failure.text);
-      if (failure.technical) technicalDetails.push(failure.technical);
-    }
+    collectFailure(this.plugin.topicRuns, node.path, note, errorDetails, technicalDetails);
     this.cardRunFace.paintRuns(node, note, {
       header,
       tools,

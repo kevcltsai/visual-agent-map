@@ -99,6 +99,18 @@ test('planned chapter with a typed draft is held (unknown); plan box alone is no
   assert.equal(b.bodyStateRaw(rawNote('pipeline-stage: written\n', `${plan}${BODY}`)), 'clean', 'older build, written: still rewritable (2026-11-20)');
   assert.equal(b.bodyStateRaw(rawNote('', `${plan}${BODY}\n\n> [!vam-book]- 研究備註\n> 2026-11-01 寫入`)), 'clean', 'a work callout is the evidence');
 });
+// Live check 2026-12-22 (PR 676 failed on the real flow): every planned card already carries the program's hidden 預覽 callout up in the
+// summary part, so "a hidden callout anywhere" read the typed draft as an older build's text. Only a callout from the Detail on counts.
+test('planned chapter as the real flow leaves it: the 預覽 callout above the Detail is no evidence; the draft is held (unknown), the empty card is not', () => {
+  const real = (detail) => `---\ntitle: x\nbook-role: "body"\npipeline-role: "body"\npipeline-stage: "planned"\n---\n# x\n\n## 目前摘要\n\n這一章說明睡眠。\n\n> [!vam-book]- 預覽\n> 這一章說明睡眠。\n\n## 詳細內容\n\n<!-- visual-agent-map:detail:start -->\n${detail}\n<!-- visual-agent-map:detail:end -->\n`;
+  const plan = '> [!vam-book]- 提示\n> 接入點：從一個場景開始';
+  assert.equal(b.bodyStateRaw(real(`我先寫的草稿。\n\n${plan}`)), 'unknown', 'draft, then the plan box');
+  assert.equal(b.bodyStateRaw(real(`${plan}\n\n我先寫的草稿。`)), 'unknown', 'the plan box, then the draft');
+  assert.equal(b.bodyStateRaw(real(plan)), 'empty', 'nothing typed: written normally');
+  assert.equal(b.bodyStateRaw(real('')), 'empty');
+  assert.equal(b.mayRewriteRaw(real(`我先寫的草稿。\n\n${plan}`)), false);
+  assert.equal(b.bodyStateRaw(real(`${BODY}\n\n> [!vam-book]- 研究備註\n> 2026-11-01 寫入`)), 'clean', 'older build: a work callout in the Detail is still the evidence (2026-11-20)');
+});
 // ---- whose chapter text this is (章節文字歸屬): the named rules every caller asks, one row per kind of text ----
 test('text ownership table: may the program rewrite it, is the Summary the reader\'s, did a keep lapse (same answers as the inline rules they replaced)', () => {
   const stamped = b.stampDetail(BODY);

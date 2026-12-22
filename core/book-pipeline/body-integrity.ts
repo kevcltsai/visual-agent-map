@@ -211,9 +211,12 @@ function hiddenCalloutTitles(text: string): string[] {
  * and the owner's role choice (`book-role-by`) are no such evidence: they are there before a single word was written.
  */
 export function pipelineWroteRaw(raw: string): boolean {
-  // The plan's own boxes (the book plan, a card's Prompt) are written before a word of the chapter is: a reader's draft typed beside
-  // them is the reader's (owner decision 2026-12-22), so only the work records, proof results and the like count.
-  if (hasHiddenCallout(raw) && hiddenCalloutTitles(raw).some(title => !planCalloutKind(title))) return true;
+  // Not told apart from the reader's own text (owner rule 2026-12-22): the boxes the plan and the card preview put in every planned card
+  // (the 預覽 callout in the summary part, the plan's Prompt box) are written before a word of the chapter is, so only a callout from the
+  // Detail on that is no plan box (work records, proof results) counts.
+  const start = raw.indexOf(DETAIL_START);
+  const fromDetail = start >= 0 ? raw.slice(start) : raw;
+  if (hiddenCalloutTitles(fromDetail).some(title => !planCalloutKind(title))) return true;
   const fm = FRONTMATTER.exec(raw)?.[1];
   return !!fm && WRITTEN_STAGE.test(fm);
 }

@@ -3942,7 +3942,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.trust_raise_button": "挑卡片做完整研究",
   "ui.trust_left_button_0": "上次有 {0} 张没到“高”",
   "ui.trust_left_title_0": "{0} 张没有升到“高”",
-  "ui.trust_left_more_0": "另外还有 {0} 句",
+  "ui.trust_left_more_0": "看另外 {0} 句",
   "ui.trust_note": "研究过的卡片，你改了内容就回到“低”，因为改过的字还没核对。卡片底色是你自己分类用的，和可信度无关。",
   "ui.trust_info_button": "可信度是什么、怎么提高",
   "ui.trust_pick_none": "没有可以再提高的卡片。",

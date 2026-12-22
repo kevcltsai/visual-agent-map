@@ -94,9 +94,6 @@ const GAP_NEXT = {
   changed: "ui.trust_next_again"
 } as const;
 
-/** More than this in one card is a wall of text: the rest is counted. */
-const SENTENCES_SHOWN = 5;
-
 /** A card that did not reach 高, and why. */
 export interface TrustShortfall {
   id: string;
@@ -239,14 +236,7 @@ export class TrustShortfallModal extends Modal {
       row.createDiv({
         text: t(card.gap === "numbers" && card.sentences?.length ? "ui.trust_gap_sentences" : GAP_WHY[card.gap])
       });
-      const sentences = card.sentences ?? [];
-      if (sentences.length) {
-        const which = row.createEl("ul", { cls: "vam-trust-left-which" });
-        for (const sentence of sentences.slice(0, SENTENCES_SHOWN))
-          which.createEl("li", { text: sentence, attr: { dir: "auto" } });
-        if (sentences.length > SENTENCES_SHOWN)
-          which.createEl("li", { text: t("ui.trust_left_more_0", sentences.length - SENTENCES_SHOWN) });
-      }
+      this.sentences(row, card.sentences ?? []);
       row.createDiv({ cls: "vam-trust-left-next", text: t(GAP_NEXT[card.gap]) });
     }
     // Nothing to gain from another run on a card with nothing to check; one put together from the cards below it has to run alone.
@@ -262,6 +252,19 @@ export class TrustShortfallModal extends Modal {
       this.close();
       start(ids);
     });
+  }
+  /** The first few in sight, the rest one click away, so the next step of every card stays near the top. */
+  private sentences(row: HTMLElement, all: readonly string[]): void {
+    const list = (parent: HTMLElement, some: readonly string[]): void => {
+      const which = parent.createEl("ul", { cls: "vam-trust-left-which" });
+      for (const sentence of some) which.createEl("li", { text: sentence, attr: { dir: "auto" } });
+    };
+    const shown = this.cards.length > 1 ? 3 : 5;
+    if (all.length) list(row, all.slice(0, shown));
+    if (all.length <= shown) return;
+    const more = row.createEl("details", { cls: "vam-trust-left-more" });
+    more.createEl("summary", { text: t("ui.trust_left_more_0", all.length - shown) });
+    list(more, all.slice(shown));
   }
   onClose(): void {
     this.contentEl.empty();

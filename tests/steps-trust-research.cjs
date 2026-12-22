@@ -223,8 +223,7 @@ test('the reason window names the sentences to look at; a long list is counted, 
   };
   assert.match(await said(['Practise 90 minutes a day.']), /No source found for these yet: Practise 90 minutes a day\. Next:/);
   const many = await said(['s1', 's2', 's3', 's4', 's5', 's6', 's7']);
-  assert.match(many, /s5 and 2 more/);
-  assert.doesNotMatch(many, /s6/);
+  assert.match(many, /s5 and 2 more s6 s7 Next:/, 'the rest is folded, not left out');
   assert.match(await said(), /Some numbers or statements were not found/);
 });
 

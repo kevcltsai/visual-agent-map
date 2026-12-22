@@ -3943,7 +3943,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.trust_raise_button": "挑卡片做完整研究",
   "ui.trust_left_button_0": "上次有 {0} 張沒到「高」",
   "ui.trust_left_title_0": "{0} 張沒有升到「高」",
-  "ui.trust_left_more_0": "另外還有 {0} 句",
+  "ui.trust_left_more_0": "看另外 {0} 句",
   "ui.trust_note":
     "研究過的卡片，你改了內容就回到「低」，因為改過的字還沒核對。卡片底色是你自己分類用的，和可信度無關。",
   "ui.trust_info_button": "可信度是什麼、怎麼提高",

@@ -13,6 +13,7 @@ Four small scenarios, one per first-screen tile; a feature change then touches o
 - Every sentence is something that person would naturally say next. Delete a sentence that exists only to show a feature.
 - Topics: everyday, stable facts, no health or money advice, no real people or brands.
 - Pictures: self-made or public domain, no text inside, attached by the script. The AI never searches the web for them.
+- Researched cards never depend on fixed note sections: the first research writes 4 to 8 sections chosen by the AI template and always ends with sources and the update log. The example ships its own AI-template note, and the open-questions section appears only when something is undecided; the example text says "shown only if there is something open". (From visual-agent-map PR 683, default template becomes the AI template; check against the merged code before recording.)
 - A new ability replaces one sentence, or is marked `no-room` in `coverage.json`.
 
 ## `understand-topic` (tile: atomic, "break down to atomic concepts")

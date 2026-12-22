@@ -38,9 +38,13 @@ export interface ChatBatchAnswer {
   id: string;
   title: string;
   text: string;
-  /** The proofread left something it could not confirm. */
-  doubtful?: true;
+  /** The sentences of its note no source was found to hold, until the user has them looked up again or lets them be. */
+  open?: string[];
+  /** They were looked up again and still have no source: said once more, without a button that would lead nowhere. */
+  again?: true;
 }
+/** More sentences than this are only counted. */
+export const CHAT_OPEN_LIMIT = 5;
 /** How many findings the chat shows; the other cards are only counted. */
 export const CHAT_ANSWER_LIMIT = 3;
 export const CHAT_ANSWER_CHARS = 600;

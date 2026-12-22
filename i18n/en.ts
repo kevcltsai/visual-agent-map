@@ -367,7 +367,6 @@ export const en = {
   "ui.research_media_chat": "this chat request",
   "ui.research_media_line_0_1_2_3": "Find images: {0} ({1}) · Find videos: {2} ({3})",
   "ui.research_media_web_off": "Web research is off: no images or videos were looked for.",
-  "ui.research_media_light": "Find images and videos: off · A quick research looks for neither",
   "ui.multi_research_stopped": "Research stopped: {0} of {1} succeeded, {2} failed, {3} skipped.",
   "ui.outline_import_partial": "Created {0} of {1} cards: {2}",
   "ui.outline_ai_generate": "Generate an outline with AI",
@@ -1897,6 +1896,11 @@ export const en = {
   "ui.map_chat_hero_title": "What do you want to research or organize?",
   "ui.map_chat_width_label": "AI chat width (arrow keys change it)",
   "ui.map_chat_open_unread": "Open AI chat (new reply)",
+  "ui.map_chat_open_again_title": "Looked up again, still no source. Treat this as an estimate:",
+  "ui.map_chat_open_again": "Look it up again",
+  "ui.map_chat_open_skip": "Skip",
+  "ui.map_chat_open_message_0_1":
+    "Look up these sentences of “{0}” online again. Correct what the sources say differently, and take out what has no source:\n{1}",
   "ui.map_chat_live_done_0": "AI replied: {0}",
   "ui.map_chat_live_failed_0": "AI chat failed: {0}",
   "ui.map_chat_live_results_0": "Results: {0}",
@@ -3294,8 +3298,6 @@ export const en = {
   "ui.map_chat_rollup_no_sources_0":
     "The map’s data sources could not be read, so the answer was written without them: {0}",
   "ui.map_chat_answer_found": "What the research found",
-  "ui.map_chat_answer_doubtful":
-    "The proofread could not confirm everything. Check the sources in the card's note before you rely on this.",
   "ui.map_chat_answer_more_0": "{0} more findings are on their cards.",
   "ui.settings_preview_size_desc": "Size of the preview card when you hover a card.",
   "ui.settings_map_folder_desc_0": "Inside {0}/. Renaming moves existing files too.",

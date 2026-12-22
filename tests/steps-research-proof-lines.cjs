@@ -168,7 +168,7 @@ test('the card and progress views name the stage 校對中 (all three languages)
 });
 
 // ---- the consumers --------------------------------------------------------------------------------------------------------
-test('multi-select and 全部研究 research: the notice carries the proof line, as counts', async () => {
+test('multi-select and 全部研究 research: what the proofread came to is tallied, and the notice does not tell it (no next step in it)', async () => {
   const h = await harness({ read: true, script: { proof: () => ({ checks: [{ ...check(), kind: 'fluency' }], prior: [] }), fix: () => ({ edits: [{ id: 'C1', chapter: 2, quote: SENTENCE, replacement: 'The guild built the tower in 1530.' }] }) } });
   h.view.selection = h.view.selection ?? { state: { multiSelected: new Set(), multiSelectMode: false }, exitMultiSelect() {} };
   let web;
@@ -176,16 +176,16 @@ test('multi-select and 全部研究 research: the notice carries the proof line,
   await until(() => web);
   assert.deepEqual(JSON.parse(JSON.stringify(web.proof)), [{ fixed: 1, unverified: 0, unreadable: 0, unchanged: 0, noSources: false }]);
   const notice = h.log.notices.join('\n');
-  assert.match(notice, /Proofread: 1 fixed/);
+  assert.doesNotMatch(notice, /Proofread/);
 });
 
-test('the consumers print the line: tally, map chat, notices and topic chat', () => {
+test('the consumers: tally, map chat, notices and topic chat', () => {
   const view = `${read('experiences/visual-map/view.ts')}\n${read('experiences/visual-map/chat-research-run.ts')}\n${read('experiences/visual-map/topic-chat-request.ts')}\n${read('experiences/visual-map/topic-chat-work.ts')}\n${read('experiences/visual-map/topic-chat-turn.ts')}\n${read('experiences/visual-map/multi-research.ts')}\n${read('experiences/visual-map/research-all-control.ts')}`;
   assert.match(view, /proof\?: ResearchProofOutcome\[\]/);
   assert.match(view, /if \(result\.proof\) \(web\.proof \?\?= \[\]\)\.push\(result\.proof\)/);
-  const lines = view.slice(view.indexOf('function researchWebLines'), view.indexOf('function researchWebLines') + 700);
-  assert.match(lines, /researchProofLine\(web\.proof \?\? \[\]\)/);
-  assert.equal((view.match(/researchWeb(?:Lines|Text)\(web\)/g) ?? []).length, 6, 'one inside researchWebText, and selection notice, research-all notice, the map chat line, and topic chat\'s research_standard and synthesis all go through researchWebLines');
+  const lines = view.slice(view.indexOf('function researchWebLines'), view.indexOf('const answerRecord'));
+  assert.doesNotMatch(lines, /researchProofLine|researchImageLine/, 'a batch does not tell its proofread or picture search');
+  assert.equal((view.match(/researchWeb(?:Lines|Text)\(web\)/g) ?? []).length, 5, 'the definition of researchWebText is not a call; selection notice, research-all notice, the map chat line and the topic chat go through them');
   assert.equal((view.match(/tallyResearch\(/g) ?? []).length, 4, 'topic chat research_standard, research-first children and chain steps fill the tally (plus its definition)');
   assert.match(view, /researchProofLine\(result\.proof \? \[result\.proof\] : \[\]\)/);
 });

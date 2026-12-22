@@ -448,11 +448,24 @@ test('answer: the user\'s own summary is never told as the finding; the preview 
   await settle(start, [done(1)]);
   assert.equal(message.batch.answers[0].text, 'What was found.');
 });
-test('answer: a proofread that could not confirm everything marks the finding; a clean one does not', async () => {
+test('answer: the sentences without a source stand under their finding; the user has them looked up again or skips them, once', async () => {
   const clean = { fixed: 1, unverified: 0, unreadable: 0, unchanged: 0, noSources: false };
-  const { message, start } = await answered({ size: 2 });
-  await settle(start, [done(1, { proof: clean }), done(2, { proof: { ...clean, unverified: 1 } })]);
-  assert.deepEqual(plain(message.batch.answers).map(answer => !!answer.doubtful), [false, true]);
+  const { instance, message, start, starts } = await answered({ size: 2 });
+  await settle(start, [done(1, { proof: clean }), done(2, { proof: { ...clean, unverified: 1, open: ['A taxi costs 700.'] } })]);
+  assert.deepEqual(plain(message.batch.answers).map(answer => answer.open), [undefined, ['A taxi costs 700.']]);
+  instance.chat.refreshBatch = () => {};
+  assert.equal(instance.chatResearch.settleOpen(message, 'n1', true), null, 'nothing open there');
+  const ask = instance.chatResearch.settleOpen(message, 'n2', true);
+  assert.ok(ask.includes('Topic 2') && ask.includes('A taxi costs 700.'));
+  assert.equal(message.batch.answers[1].open, undefined, 'the hint is gone');
+  assert.equal(instance.chatResearch.settleOpen(message, 'n2', true), null, 'a second press does nothing');
+  // The second look-up still finds no source: it says so and does not send the user round again.
+  const second = { batch: { ...batchOf(1, 0), topics: [{ id: 'n2', title: 'Topic 2' }] } };
+  await instance.chatResearch.rerunChatBatch(second);
+  await settle(starts[1], [done(2, { proof: { ...clean, unverified: 1, open: ['A taxi costs 700.'] } })]);
+  assert.equal(second.batch.answers[0].again, true);
+  assert.equal(instance.chatResearch.settleOpen(second, 'n2', false), null, 'skip sends nothing');
+  assert.equal(second.batch.answers[0].open, undefined);
 });
 test('answer: nothing is told in another conversation', async () => {
   const { instance, message, start } = await answered();
@@ -465,13 +478,13 @@ test('answer: the panel shows one finding as plain text, names the cards when th
   const finding = (n, extra = {}) => ({ id: `n${n}`, title: `Topic ${n}`, text: `**Finding** ${n}`, ...extra });
   const one = makePanel();
   one.panel.refreshBatch(one.panel.attachBatch({ ...batchOf(1, 1), answers: [finding(1)] }));
-  const single = dom.allText(answersBox(one.panel));
+  const single = dom.texts(answersBox(one.panel)).join('|');
   assert.ok(single.includes('**Finding** 1'), 'text of a note, never markup');
   assert.ok(!single.includes('Topic 1'));
   const many = makePanel();
-  many.panel.refreshBatch(many.panel.attachBatch({ ...batchOf(5, 5), answers: [finding(1, { doubtful: true }), finding(2), finding(3), finding(4), finding(5)] }));
-  const text = dom.allText(answersBox(many.panel));
-  for (const part of ['Topic 1', 'Topic 3', t('ui.map_chat_answer_doubtful'), t('ui.map_chat_answer_more_0', 2)]) assert.ok(text.includes(part), part);
+  many.panel.refreshBatch(many.panel.attachBatch({ ...batchOf(5, 5), answers: [finding(1, { open: ['No source here.'] }), finding(2), finding(3), finding(4), finding(5)] }));
+  const text = dom.texts(answersBox(many.panel)).join('|');
+  for (const part of ['Topic 1', 'Topic 3', 'No source here.', t('ui.map_chat_open_again'), t('ui.map_chat_open_skip'), t('ui.map_chat_answer_more_0', 2)]) assert.ok(text.includes(part), part);
   assert.ok(!text.includes('Topic 4'));
 });
 test('answer: a reopened conversation still has the finding; a broken line is ignored', () => {
@@ -480,12 +493,12 @@ test('answer: a reopened conversation still has the finding; a broken line is ig
     ev(1, 'research_batch', { topics: ids(2), request: REQUEST }),
     ev(1, 'research_batch_topic', { id: 'n1', status: 'succeeded' }),
     ev(1, 'research_batch_end'),
-    ev(1, 'research_batch_answer', { id: 'n1', text: 'x'.repeat(5000), doubtful: true }),
+    ev(1, 'research_batch_answer', { id: 'n1', text: 'x'.repeat(5000), open: ['a', 3, ' ', 'b'] }),
     ev(1, 'research_batch_answer', { id: 'nope', text: 'y' }),
     ev(1, 'research_batch_answer', { id: 'n2', text: 7 })
   ]).turns[0].batch;
   assert.equal(batch.answers.length, 1);
   assert.equal(batch.answers[0].title, 'Topic 1');
   assert.equal(batch.answers[0].text.length, batchCore.CHAT_ANSWER_CHARS);
-  assert.equal(batch.answers[0].doubtful, true);
+  assert.deepEqual(plain(batch.answers[0].open), ['a', 'b']);
 });

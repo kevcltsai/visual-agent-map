@@ -13,6 +13,7 @@ import { type ChatResearchOutcome, type ChatRoundWork, type ChatWorkTopic } from
 import {
   answeringCards,
   CHAT_ANSWER_CHARS,
+  CHAT_OPEN_LIMIT,
   markChatBatchTopic,
   setChatBatchAnswer,
   summarizeChatBatch,
@@ -20,7 +21,6 @@ import {
   type ChatBatchAnswer,
   type ChatBatchRequest
 } from "../../core/map-chat-batch";
-import { researchImageLine, researchProofLine } from "./research-proof-lines";
 import type { ResearchImageOutcome } from "../../core/steps/research-image/outcome";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import { chatResearchRequest } from "../../core/map-chat-plan";
@@ -42,8 +42,6 @@ export interface ResearchWebTally {
   searches: number;
   /** The pages opened, told beside the searches. */
   opened?: number;
-  /** The one line that says whether the run looked for images and videos, and why (settings or this chat request). */
-  media?: string;
   /** What the proofread of each Standard or In-depth card came to; nothing for a card that was never proofread. */
   proof?: ResearchProofOutcome[];
   /** What the picture search of each researched card without a picture came to; nothing for a card that was not searched or allowed a search. */
@@ -62,38 +60,46 @@ export function tallyResearch(web: ResearchWebTally, result: Pick<AiResult, "pro
 export function addTally(run: ResearchWebTally, batch: ResearchWebTally): void {
   run.searches += batch.searches;
   if (batch.opened) run.opened = (run.opened ?? 0) + batch.opened;
-  if (batch.media) run.media = batch.media;
   if (batch.proof) (run.proof ??= []).push(...batch.proof);
   if (batch.image) (run.image ??= []).push(...batch.image);
   if (batch.unsure) run.unsure = (run.unsure ?? 0) + batch.unsure;
 }
 
-/** The line that says how many web searches a research batch made (none when the AI made no search). */
+const unsureLine = (web: ResearchWebTally): MapChatLine[] =>
+  web.unsure ? [{ status: "done" as const, text: t("ui.summary_unsure_backed_up_0", web.unsure) }] : [];
+
+/**
+ * What the record of a finished research batch keeps: the searches it made. Its proofread and picture search are not told (owner
+ * 2026-12-22: a message without a next step is no message); what is left for the user stands under the finding, see `settleOpen`.
+ */
 export function researchWebLines(web: ResearchWebTally): MapChatLine[] {
-  const proof = researchProofLine(web.proof ?? []);
-  const image = researchImageLine(web.image ?? []);
   return [
     ...(web.opened
       ? [{ status: "done" as const, text: t("ui.multi_research_searches_0_pages_1", web.searches, web.opened) }]
       : web.searches
         ? [{ status: "done" as const, text: t("ui.multi_research_searches_0", web.searches) }]
         : []),
-    ...(web.media ? [{ status: "done" as const, text: web.media }] : []),
-    ...(proof ? [{ status: "done" as const, text: proof }] : []),
-    ...(image ? [{ status: "done" as const, text: image }] : []),
-    ...(web.unsure ? [{ status: "done" as const, text: t("ui.summary_unsure_backed_up_0", web.unsure) }] : [])
+    ...unsureLine(web)
   ];
 }
 
-/** The proofread did not happen, or left something in the note it could not confirm. */
-const doubtful = (proof: ResearchProofOutcome): boolean =>
-  !!proof.skipped || proof.unverified > 0 || proof.unchanged > 0 || proof.noSources;
-
-/** {@link researchWebLines} as the running text of one message: each line ends as a sentence. */
+/** What a notice at the end of a research says beside its counts: only what the user may have to act on. */
 export const researchWebText = (web: ResearchWebTally): string =>
-  researchWebLines(web)
+  unsureLine(web)
     .map(({ text }) => (/[.。]$/.test(text) ? text : `${text}${t("ui.sentence_end")}`))
     .join(" ");
+
+const answerRecord = ({
+  id,
+  text,
+  open,
+  again
+}: ChatBatchAnswer): Pick<ChatBatchAnswer, "id" | "text" | "open" | "again"> => ({
+  id,
+  text,
+  ...(open ? { open } : {}),
+  ...(again ? { again } : {})
+});
 
 /** What the chat's research batches need from the map view. */
 export interface ChatResearchHost {
@@ -124,6 +130,30 @@ export interface ChatResearchHost {
 /** Starts and reruns the research batches the map chat asks for, and keeps their task line in the chat up to date. */
 export class ChatResearchRun {
   constructor(private readonly host: ChatResearchHost) {}
+  /** Cards whose open sentences the user sent to be looked up again: what is still open after that has no source to be found. */
+  private readonly lookedUpAgain = new Set<string>();
+  /**
+   * The user has dealt with the sentences without a source under a finding: they leave the chat for good. `again`: they are to be
+   * looked up once more, and the message that asks for it is returned.
+   */
+  settleOpen(message: MapChatMessage, id: string, again: boolean): string | null {
+    const batch = message.batch;
+    const answer = batch?.answers?.find(item => item.id === id);
+    if (!batch || !answer?.open?.length) return null;
+    const { open, again: _twice, ...rest } = answer;
+    setChatBatchAnswer(batch, rest);
+    const writer = this.chatLog.session?.writer;
+    if (writer && this.plugin.settings.mapChatRecords === true && batch.turn > 0)
+      try {
+        writer.write({ type: "event", turn: batch.turn, kind: "research_batch_answer", ...answerRecord(rest) });
+      } catch (error) {
+        this.plugin.logs.appendLog("error", `Map chat record: ${errorMessage(error)}`);
+      }
+    this.host.chat()?.refreshBatch(message);
+    if (!again) return null;
+    this.lookedUpAgain.add(id);
+    return t("ui.map_chat_open_message_0_1", answer.title, open.map(sentence => `- ${sentence}`).join("\n"));
+  }
   private get plugin(): VisualAgentMapPlugin {
     return this.host.plugin();
   }
@@ -196,7 +226,8 @@ export class ChatResearchRun {
         id?: string;
         status?: string;
         text?: string;
-        doubtful?: true;
+        open?: string[];
+        again?: true;
       } = {}
     ): void => {
       const live = this.chatLog.session?.writer ?? null;
@@ -234,8 +265,7 @@ export class ChatResearchRun {
           void this.tellAnswers(batch, result.topics, answer => {
             if (!current()) return;
             setChatBatchAnswer(batch, answer);
-            const { id, text, doubtful } = answer;
-            record("research_batch_answer", { id, text, ...(doubtful ? { doubtful } : {}) });
+            record("research_batch_answer", answerRecord(answer));
           })
             .then(told => {
               if (told) show();
@@ -265,7 +295,7 @@ export class ChatResearchRun {
     const map = this.map;
     if (!map) return false;
     const cards = new Map(map.nodes.map(node => [node.id, node]));
-    const doubted = new Set(topics.filter(topic => topic.proof && doubtful(topic.proof)).map(topic => topic.id));
+    const open = new Map(topics.map(topic => [topic.id, topic.proof?.open?.slice(0, CHAT_OPEN_LIMIT) ?? []]));
     // In batch order: a rerun of the cards left over keeps its place among those done before.
     const written = batch.topics.filter(topic => batch.succeeded.includes(topic.id) && cards.has(topic.id));
     const speaking = new Set(
@@ -287,8 +317,11 @@ export class ChatResearchRun {
         id,
         title: note.title || title,
         text: clip(found.trim(), CHAT_ANSWER_CHARS),
-        ...(doubted.has(id) ? { doubtful: true as const } : {})
+        ...(open.get(id)?.length
+          ? { open: open.get(id), ...(this.lookedUpAgain.has(id) ? { again: true as const } : {}) }
+          : {})
       });
+      this.lookedUpAgain.delete(id);
       told = true;
     }
     return told;

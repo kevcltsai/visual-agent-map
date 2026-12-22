@@ -1037,6 +1037,9 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-map-chat-chain-note { color: var(--text-normal); }
 /* A research batch the chat started that stopped, failed in part or was cut by a reload: what is left, and the button that runs it. */
 .vam-map-chat-answers { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; color: var(--text-normal); overflow-wrap: anywhere; }
+.vam-map-chat-open { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--background-modifier-border); font-size: var(--font-ui-small); }
+.vam-map-chat-open ul { margin: 4px 0; padding-inline-start: 1.2em; }
+.vam-map-chat-open-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .vam-map-chat-answers-title, .vam-map-chat-answer-note { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-map-chat-answer-text { white-space: pre-line; }
 .vam-map-chat-batch { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 6px; padding: 6px 8px; border: 1px solid var(--color-orange); border-radius: var(--radius-s); background: var(--background-modifier-hover); color: var(--text-normal); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; }

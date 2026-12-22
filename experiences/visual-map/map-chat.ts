@@ -2415,7 +2415,11 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         : "",
       JSON.stringify(message.batch?.answers ?? null),
       t("ui.map_chat_answer_found"),
-      t("ui.map_chat_answer_doubtful"),
+      t("ui.trust_gap_sentences"),
+      t("ui.map_chat_open_again_title"),
+      t("ui.map_chat_open_again"),
+      t("ui.map_chat_open_skip"),
+      message.batch?.answers?.some(answer => answer.open) && this.working ? "w" : "",
       t("ui.map_chat_answer_more_0", 0),
       this.resumeBlock.resumeShown(message)
         ? `resume:${message.resume!.round}:${message.resume!.maxRounds}:${message.resume!.reason ?? ""}:${message.resume!.remaining}:${this.working ? 1 : 0}:${this.host.resumeChain ? 1 : 0}`
@@ -2510,7 +2514,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     else run.addEventListener("click", () => this.host.rerunBatch?.(message));
   }
   /** What the research this reply started found out, straight under the reply. Text of the notes, never markup. */
-  private buildAnswers(row: HTMLElement, answers: readonly ChatBatchAnswer[]): void {
+  private buildAnswers(row: HTMLElement, message: MapChatMessage, answers: readonly ChatBatchAnswer[]): void {
     const box = row.createDiv("vam-map-chat-answers");
     box.createDiv({ cls: "vam-map-chat-answers-title", text: t("ui.map_chat_answer_found") });
     const shown = answers.slice(0, CHAT_ANSWER_LIMIT);
@@ -2518,13 +2522,29 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       const line = box.createDiv("vam-map-chat-answer");
       if (answers.length > 1) line.createEl("strong", { text: answer.title });
       line.createDiv({ cls: "vam-map-chat-answer-text", text: answer.text });
-      if (answer.doubtful) line.createDiv({ cls: "vam-map-chat-answer-note", text: t("ui.map_chat_answer_doubtful") });
+      if (answer.open?.length) this.buildOpen(line, message, answer, answer.open);
     }
     if (answers.length > shown.length)
       box.createDiv({
         cls: "vam-map-chat-answer-note",
         text: t("ui.map_chat_answer_more_0", answers.length - shown.length)
       });
+  }
+  /** The sentences of a finding no source holds: which ones, and the two things the user can do; either makes them go away. */
+  private buildOpen(line: HTMLElement, message: MapChatMessage, answer: ChatBatchAnswer, open: string[]): void {
+    const box = line.createDiv("vam-map-chat-open");
+    box.createDiv({ text: t(answer.again ? "ui.map_chat_open_again_title" : "ui.trust_gap_sentences") });
+    const list = box.createEl("ul");
+    for (const sentence of open) list.createEl("li", { text: sentence, attr: { dir: "auto" } });
+    const actions = box.createDiv("vam-map-chat-open-actions");
+    const button = (label: string, again: boolean): void => {
+      const el = actions.createEl("button", { text: label, attr: { type: "button" } });
+      if (!this.host.settleOpen) return this.replyParts.makeInert(el);
+      el.disabled = again && this.working;
+      el.addEventListener("click", () => this.handOffFocus(() => this.host.settleOpen?.(message, answer.id, again)));
+    };
+    if (!answer.again) button(t("ui.map_chat_open_again"), true);
+    button(t("ui.map_chat_open_skip"), false);
   }
   private renderLog(forceEnd = false): void {
     if (!this.built) return;
@@ -2575,7 +2595,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const body = row.createDiv({ cls: `vam-map-chat-text${markdown ? " is-markdown" : ""}` });
     if (markdown) renderChatMarkdown(body, message.text, t("ui.map_chat_overflow_note"));
     else body.setText(message.text);
-    if (message.batch?.answers?.length) this.buildAnswers(row, message.batch.answers);
+    if (message.batch?.answers?.length) this.buildAnswers(row, message, message.batch.answers);
     if (message.replyBasis) this.replyParts.buildReplyBasis(row, message.replyBasis);
     for (const steer of message.steers ?? []) this.replyParts.buildSteer(row, steer);
     if (message.error && message.technical) this.planCard.buildTechnical(row, message.technical);

@@ -577,6 +577,8 @@ export interface MapChatHost {
   retry?(origin: MapChatOrigin): void;
   /** "Run the ones not done again" on a research batch the chat started that stopped (the message carries the batch). */
   rerunBatch?(message: MapChatMessage): void;
+  /** The sentences without a source under a finding: look them up once more (`again`), or let them be. */
+  settleOpen?(message: MapChatMessage, id: string, again: boolean): void;
   /** The button under a reply of an interrupted chain: send the round the record says is next. */
   resumeChain?(message: MapChatMessage): void;
   /** The conversation's state changed (a turn started or ended, a plan appeared or was settled); the canvas may say so. */

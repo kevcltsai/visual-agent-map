@@ -4,7 +4,6 @@ import { ResearchRun } from "./research-run";
 import { StructureReviewControl } from "./structure-review-control";
 import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
-import { researchMediaLine } from "./topic-chat-work";
 import { PlanBlocks } from "./plan-blocks";
 import { researchWebText, type ResearchWebTally } from "./chat-research-run";
 import { NoteWriteRecord } from "./note-write-record";
@@ -307,14 +306,6 @@ export class MultiResearch {
         };
         // Web searches of the topics that finished, counted for the summary line (the AI decides whether to search, so zero is normal).
         const web: ResearchWebTally = { searches: 0 };
-        {
-          const choices = choicesFor();
-          web.media = researchMediaLine(choices, {
-            images: !!(request.imagesRequired || request.imagesOff),
-            videos: !!(request.videosRequired || request.videosOff),
-            light
-          });
-        }
         // The research plan of this batch (research editor): made once before any card starts, one per tree of two or more cards,
         // held by this run only and dropped when the run ends however it ends. A plan handed in (research all) is not ours to end.
         let session: ResearchPlanSession | undefined = plan?.session;

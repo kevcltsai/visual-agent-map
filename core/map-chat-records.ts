@@ -13,9 +13,11 @@ import { mergeProgress, normalizeProgress, type MapChatProgress } from "./map-ch
 import { normalizeRemaining } from "./steps/map-chat/step";
 import {
   CHAT_ANSWER_CHARS,
+  CHAT_OPEN_LIMIT,
   markChatBatchTopic,
   setChatBatchAnswer,
   type ChatBatch,
+  type ChatBatchAnswer,
   type ChatBatchRequest,
   type ChatBatchTopic
 } from "./map-chat-batch";
@@ -152,8 +154,9 @@ export interface RecordEventLine extends RecordLineBase {
   /** `file_written` / `file_attached`: the file and the content hash of what was written / attached. */
   path?: string;
   hash?: string;
-  /** `research_batch_answer`: the proofread left something it could not confirm in the finding (`id`, `text`). */
-  doubtful?: true;
+  /** `research_batch_answer`: one card's finding (`id`, `text`), the sentences without a source, and whether they were looked up twice. */
+  open?: string[];
+  again?: true;
   /** `editor_opening`: which plan the opening belongs to and the words shown. */
   key?: string;
   text?: string;
@@ -470,6 +473,15 @@ function restoredBatchTopics(raw: unknown): ChatBatchTopic[] {
   return topics;
 }
 
+function restoredOpen(raw: unknown, again: unknown): Pick<ChatBatchAnswer, "open" | "again"> {
+  if (!Array.isArray(raw)) return {};
+  const open = (raw as unknown[])
+    .filter((item): item is string => typeof item === "string" && !!item.trim())
+    .slice(0, CHAT_OPEN_LIMIT)
+    .map(item => item.slice(0, CHAT_ANSWER_CHARS));
+  return open.length ? { open, ...(again === true ? { again: true as const } : {}) } : {};
+}
+
 /** Result lines read back from a file: the basis keeps its known shape only (a hand-edited file cannot put anything else on screen). */
 function restoredItems(items: unknown): RecordLineItem[] {
   if (!Array.isArray(items)) return [];
@@ -584,7 +596,7 @@ export function restoreConversation(id: string, lines: RecordLine[]): RestoredCo
           setChatBatchAnswer(batch, {
             ...topic,
             text: line.text.slice(0, CHAT_ANSWER_CHARS),
-            ...(line.doubtful === true ? { doubtful: true as const } : {})
+            ...restoredOpen(line.open, line.again)
           });
       } else if (line.kind === "research_batch_end") {
         if (line.status === "not_started") batches.delete(line.turn);

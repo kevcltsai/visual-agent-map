@@ -7,7 +7,8 @@
 import { holds, pageAmountsOf, spelled, type Written } from "./source-number-check";
 import { sourceNumbers } from "./number-coverage";
 
-const CITE = /\[\^[^\]\n]+\]|\[[^\]\n]*\]\([^)\n]*\)|<a\b[^>\n]*>|https?:\/\/[^\s<>)\]"']+/g;
+/** Links, footnote marks and addresses: a digit in one is no figure of the text. */
+export const CITE = /\[\^[^\]\n]+\]|\[[^\]\n]*\]\([^)\n]*\)|<a\b[^>\n]*>|https?:\/\/[^\s<>)\]"']+/g;
 const NUMBER = String.raw`(?<![\d.,])\d{1,3}(?:,\d{3})+(?:\.\d+)?|(?<![\d.,])\d+(?:\.\d+)?`;
 const PERCENT = new RegExp(
   String.raw`(${NUMBER})(?:\s*(?:%|percent|per cent)?\s*(?:[-–—~～至到]|to|and)\s*(${NUMBER}))?\s*(?:%|percent\b|per cent\b|pct\b)`,

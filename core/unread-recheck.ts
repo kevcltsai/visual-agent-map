@@ -26,7 +26,7 @@ import {
   sourceNumbers
 } from "./number-coverage";
 import { ESTIMATED, pageHolds, pageSentence, siteOf } from "./source-quotes";
-import { carriesFigures, smallFigures } from "./sentence-proof";
+import { CITE, carriesFigures, smallFigures } from "./sentence-proof";
 import { inferred, sentenceKind } from "./own-view";
 import type { RecheckFound } from "./steps/research-lookup/step";
 import { holds, pageAmountsOf, type Written } from "./source-number-check";
@@ -833,14 +833,18 @@ function countsAfter(lines: readonly string[], at: number): Set<number> {
 }
 /** Amounts in words: 上千家, 半數, a dozen. */
 const VAGUE =
-  /[上數数幾几近][十百千萬万億亿]+|[十百千萬万億亿]{2,}|半[數数]|過半|过半|一半|[倍翻]|\b(?:dozens?|hundreds?|thousands?|millions?|billions?|half|doubl\w+|tripl\w+|twice)\b/gi;
+  /[上數数幾几近][十百千萬万億亿]+|[十百千萬万億亿]{2,}|半[數数]|[近約约][半百千萬万]|(?<!\p{Script=Han})[百千萬万](?=[人家戶户店])|腰斬|腰斩|過半|过半|一半|[倍翻]|\b(?:dozens?|hundreds?|thousands?|millions?|billions?|half|halv\w+|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|doubl\w+|tripl\w+|twice)\b/giu;
 /** Every figure of a text, as strings to compare; more than the claims know, for a number with no unit they know still says something. */
-const figuresIn = (text: string): string[] => [
-  ...smallFigures(text),
-  ...sourceNumbers(text).map(number => number.amount),
-  ...[...text.normalize("NFKC").matchAll(/\d+(?:[.,]\d+)*/g)].map(match => match[0].replace(/,/g, "")),
-  ...[...text.matchAll(VAGUE)].map(match => match[0].toLowerCase())
-];
+const figuresIn = (text: string): string[] => {
+  // The 2024 of a link or the 3 of [^3] is no figure of the note.
+  const said = text.replace(CITE, " ").normalize("NFKC");
+  return [
+    ...smallFigures(said),
+    ...sourceNumbers(said).map(number => number.amount),
+    ...[...said.matchAll(/\d+(?:[.,]\d+)*/g)].map(match => match[0].replace(/,/g, "")),
+    ...[...said.matchAll(VAGUE)].map(match => match[0].toLowerCase())
+  ];
+};
 
 /** The lines of a chart with a figure the note states nowhere else: a chart draws what the note says, so what it alone says has no source. */
 function chartOnly(lines: readonly string[]): string[] {

@@ -23,7 +23,13 @@ import { type ResearchRequestWithReferences } from "./chat-research-sources";
 import { batchPlanModes, groupByRoot, planBatchTrees, type ResearchPlanSession } from "../../core/research-plan";
 import { KnowledgeChecks, ResearchFlow, citedWaits, type CrossPorts, type StagedParent } from "./research-flow";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
-import { CardStopped, isCardStopped, MAX_BATCH_CONCURRENCY, type CardRun } from "./expansion-batch";
+import {
+  CardStopped,
+  isCardStopped,
+  MAX_BATCH_CONCURRENCY,
+  type CardRun,
+  type ExpansionBatchState
+} from "./expansion-batch";
 import { TaskOptions } from "./modals";
 import type VisualAgentMapPlugin from "../../main";
 
@@ -44,6 +50,19 @@ export interface MultiResearchHost {
   noteRecord(): NoteWriteRecord;
   render(): void;
   closed(): boolean;
+}
+
+/** How a batch the user started ended: what was written, and for cards that failed the button that runs them again. */
+function endedWords(state: ExpansionBatchState, skipped: number): string {
+  const { status, succeeded, total, failures } = state;
+  if (status === "stopped") return t("ui.multi_research_stopped", succeeded, total, failures.length, skipped);
+  if (skipped) return t("ui.multi_research_finished", succeeded, total, failures.length, skipped);
+  return [
+    succeeded ? t("ui.multi_research_finished_all_0", succeeded) : "",
+    failures.length ? t("ui.multi_research_failed_0", failures.length) : ""
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /** Research on several topics at once: the batch's order and planning, its stop, the shared sources and the proofread between cards. */
@@ -655,25 +674,7 @@ export class MultiResearch {
                 if (!batchKey)
                   new Notice(
                     [
-                      state.status !== "stopped" &&
-                      state.succeeded === state.total &&
-                      !state.failures.length &&
-                      !skipped
-                        ? t("ui.multi_research_finished_all_0", state.succeeded)
-                        : state.status !== "stopped" && state.failures.length && !skipped
-                          ? [
-                              state.succeeded ? t("ui.multi_research_finished_all_0", state.succeeded) : "",
-                              t("ui.multi_research_failed_0", state.failures.length)
-                            ]
-                              .filter(Boolean)
-                              .join(" ")
-                          : t(
-                              state.status === "stopped" ? "ui.multi_research_stopped" : "ui.multi_research_finished",
-                              state.succeeded,
-                              state.total,
-                              state.failures.length,
-                              skipped
-                            ),
+                      endedWords(state, skipped),
                       state.stoppedPaths.length ? t("ui.research_cards_stopped_0", state.stoppedPaths.length) : "",
                       researchWebText(web),
                       ...(summaryOnly ? [t("ui.research_plan_summary_only_0", summaryOnly)] : [])

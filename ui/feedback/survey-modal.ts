@@ -27,8 +27,8 @@ export interface SurveyOptions {
   answers: SurveyAnswers;
   /** "No thanks", or the answers were taken over: never asked again. */
   finish(): void;
-  /** Closed half-way: the answers are kept for the next invitation. */
-  keep(answers: SurveyAnswers): void;
+  /** Closed half-way: the answers are kept for the next invitation. `unsent`: they were on their way to us, but sending failed. */
+  keep(answers: SurveyAnswers, unsent: boolean): void;
 }
 
 /** The survey: it asks a favour first, then one question per page. Every page can be skipped or answered in own words. */
@@ -67,7 +67,7 @@ export class FeedbackSurveyModal extends FeedbackWindow {
   }
   onClose(): void {
     super.onClose();
-    if (!this.finished && this.count()) this.options.keep(this.answers);
+    if (!this.finished && this.count()) this.options.keep(this.answers, this.unsent);
   }
   private count(): number {
     return Object.keys(this.answers).length;

@@ -608,7 +608,7 @@ test('research all: a parent whose lower cards all failed is skipped, not failed
     const h = await fast({ make: raHarness, children, ask: entry => { if (entry.title.startsWith('Kid')) throw new Error('kid broke'); return answer(entry); } });
     await reread(h); notices.length = 0;
     await h.view.researchAll.startResearchAll(); await settled();
-    assert.ok(notices.some(text => new RegExp(`0 updated, 1 skipped, ${children} failed`).test(text)), notices.join('|'));
+    assert.ok(notices.some(text => new RegExp(`: 1 skipped, ${children} failed`).test(text)), notices.join('|'));
   }
 });
 
@@ -720,7 +720,7 @@ test('P3-8: a knowledge batch that never started says why: locked cards are skip
   all.view.runAvailability.aiLockReason = () => 'locked';
   await all.view.researchAll.startResearchAll(); await settled();
   assert.equal(all.asks.length, 0);
-  assert.ok(notices.some(text => /0.*3.*0/.test(String(text))), `three skipped: ${notices.join(' | ')}`);
+  assert.ok(notices.some(text => /3 cards: 3 skipped\./.test(String(text))), `three skipped: ${notices.join(' | ')}`);
 });
 
 test('P3-9: a map with no tree areas (picture book, argument map) keeps the chain it had', async () => {

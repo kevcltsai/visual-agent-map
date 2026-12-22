@@ -165,8 +165,11 @@ function withoutPrivate(text) {
     .replace(/[^\s@<>()，。、：；]+@[^\s@<>()，。、：；]+\.[a-z]{2,}/gi, "[email]")
     .replace(/\b[a-z][a-z\d+.-]*:\/\/\S+/gi, "[link]")
     .replace(/\bwww\.\S+/gi, "[link]")
+    .replace(/\[\[[^\]\n]+\]\]/g, "[note]")
     .replace(/(?:\b[a-z]:\\|\\\\|~\/|\/(?:Users|home|Volumes|mnt|var|tmp|private)\/)[^\n"'`<>|，。；]*/gi, "[path]")
-    .replace(/[^\s"'`<>|，。；：、\/\\]+\.(?:md|markdown|canvas|pdf|docx?|xlsx?|pptx?|png|jpe?g|html?|zip)\b/gi, "[file]")
+    .replace(/(^|[\s(（「：:])\/[^\s/，。；」）)]+(?:\/[^\s/，。；」）)]+)+/g, "$1[path]")
+    .replace(/[^\s"'`<>|，。；：、（「/\\]+(?:[/\\][^\n"'`<>|，。；：/\\]+)*[/\\][^\n"'`<>|，。；：/\\]+\.(?:md|markdown|canvas|txt|csv|json|pdf|docx?|xlsx?|pptx?|rtf|epub|png|jpe?g|gif|svg|webp|heic|html?|zip)\b/gi, "[path]")
+    .replace(/[^\s"'`<>|，。；：、\/\\]+\.(?:md|markdown|canvas|txt|csv|json|pdf|docx?|xlsx?|pptx?|rtf|epub|png|jpe?g|gif|svg|webp|heic|html?|zip)\b/gi, "[file]")
     .replace(/\b(?:sk|ghp|gho|github_pat|xox[a-z]|AIza)[\w-]{12,}/g, "[key]")
     .replace(/\+?\d(?:[ -]?\d){7,}/g, "[number]");
 }

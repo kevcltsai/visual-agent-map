@@ -25,7 +25,7 @@ Off until a key is stored. Survey answers are never public.
 3. Choose `testGitHub` in the toolbar, press Run and allow what Google asks. The log must say 「GitHub 正常」. It opens no issue.
 
 The issue holds what the user wrote, the VAM version and the kind of error. Email addresses, links, file names and paths,
-keys and long numbers in the text are replaced first. The user's address and the ZIP are only in the mail, which also
+keys and long numbers it recognizes are replaced first; a note name typed as plain words is not. The user's address and the ZIP are only in the mail, which also
 links the issue. The issues appear under the name of whoever made the key.
 
 To stop at once: choose `stopIssues` in the editor and press Run; `startIssues` turns it on again. Mails keep arriving.

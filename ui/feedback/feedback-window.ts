@@ -10,6 +10,8 @@ export const TITLE_ID = "vam-feedback-title";
 /** The survey and the problem report: the same quiet window, and one press of Send that finishes. */
 export abstract class FeedbackWindow extends Modal {
   private shown = false;
+  /** The last press of Send did not get through. */
+  protected unsent = false;
   protected body!: HTMLElement;
   /** The row at the bottom of the page: quiet actions on the left, the one that goes on at the right. */
   protected foot!: HTMLElement;
@@ -84,6 +86,7 @@ export abstract class FeedbackWindow extends Modal {
     try {
       await this.delivery.send(this.message());
     } catch (error) {
+      this.unsent = true;
       const failed = t(error instanceof NotTakenError ? "ui.feedback_send_not_taken" : "ui.feedback_send_failed");
       if (this.shown) this.problem.setText(failed);
       else new Notice(failed);
@@ -91,6 +94,7 @@ export abstract class FeedbackWindow extends Modal {
       button.setText(button.hasClass("mod-cta") ? t("ui.feedback_send_again") : before);
       return;
     }
+    this.unsent = false;
     this.sent();
     if (!this.shown) return void new Notice(t("ui.feedback_sent"));
     this.page("");

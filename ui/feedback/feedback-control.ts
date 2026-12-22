@@ -90,7 +90,9 @@ export class FeedbackControl {
       version: ports.version(),
       answers,
       finish: () => this.save({ closed: true, answers: undefined }),
-      keep: kept => this.save({ answers: kept })
+      // Not sent although the user pressed Send: this invitation does not count, so the next session offers it again.
+      keep: (kept, unsent) =>
+        this.save({ answers: kept, ...(unsent ? { asked: before.asked, lastAsked: before.lastAsked } : {}) })
     }).open();
   }
   private save(change: Partial<FeedbackState>): void {

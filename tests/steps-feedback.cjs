@@ -404,6 +404,38 @@ test('no connection: the words stay, also after closing the window, and trying a
   assert.ok(allText(top()).includes(t('ui.feedback_sent')));
 });
 
+test('words added while a report is on its way stay for the next one', async () => {
+  const h = harness();
+  h.control.report();
+  type(top(), 'textarea', '研究卡住');
+  buttonOf(top(), 'ui.feedback_send').click();
+  type(top(), 'textarea', '研究卡住，重開就好');
+  await settle();
+  assert.equal(h.receiver.mails.length, 1);
+  h.control.report();
+  assert.equal(dom.find(top().contentEl, el => el.tag === 'textarea').value, '研究卡住，重開就好');
+});
+
+test('a survey that could not be sent and was closed: the next session offers it again with its answers', async () => {
+  const h = harness();
+  await h.control.mapOpened();
+  await press(top(), 'ui.feedback_hello_start');
+  choose(top(), 'use', 'map');
+  h.offline = true;
+  top().close();
+  dom.findAll(top().contentEl, el => el.tag === 'button').find(el => el.text === t('ui.feedback_leave_send_0', 1)).click();
+  await settle();
+  assert.ok(allText(top()).includes(t('ui.feedback_send_failed')));
+  top().close();
+  await settle();
+  assert.equal(h.state.asked, undefined);
+  assert.deepEqual(plain(h.state.answers), { use: { picked: ['map'] } });
+  h.offline = false;
+  h.session();
+  await h.control.mapOpened();
+  assert.equal(opened.length, 2);
+});
+
 test('an address with a mistake is pointed out and nothing is sent', async () => {
   const h = harness();
   h.control.report();
@@ -488,6 +520,8 @@ test('a report becomes a public issue: the words, the version and the kind of er
   assert.equal(issue.url, 'https://api.github.com/repos/kevcltsai/visual-agent-map/issues');
   assert.equal(issue.title, '一直轉圈，我是 [email] 電話 [number]');
   for (const secret of ['kim', '0912', 'Fed rate', '預算表', 'example.com', 'abcdefghijkl', '@someone', '#12', '![', '<img', 'KEY']) assert.ok(!(issue.title + issue.body).includes(secret), `${secret} in ${issue.body}`);
+  const masked = plain(['[[離婚計畫]] 當掉', 'budget.csv, photo.webp', 'Projects/Client A/Offer letter.md 打不開', '在 /opt/data/kev/x 裡', '/Users/test/secret.md', '研究 and/or 展開 1/2'].map(g.context.withoutPrivate));
+  assert.deepEqual(masked, ['[note] 當掉', '[file], [file]', '[path] 打不開', '在 [path] 裡', '[path]', '研究 and/or 展開 1/2']);
   for (const kept of ['一直轉圈', 'Error: EACCES', 'VAM 0.40.0']) assert.ok(issue.body.includes(kept), kept);
   assert.ok(g.mails.at(-1).body.includes('https://github.test/issues/1'), 'the mail links the issue');
   assert.equal(send(3, { kind: 'survey', subject: '[VAM 問卷] v0.40.0' }).ok, true);

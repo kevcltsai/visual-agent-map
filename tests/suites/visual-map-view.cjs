@@ -3448,15 +3448,15 @@ integrationTest('hypothesis-evidence: a merge that drops same-pair relations sho
   const same = heMergeNotices([{ kind: 'supports', from: 'f1', to: 'x' }, { kind: 'related', from: 'f2', to: 'x' }, { kind: 'contradicts', from: 'x', to: 'hyp' }], ['f1', 'f2'], 'f1');
   assert.deepEqual(plain(same.result), { droppedCycles: 0, droppedSamePair: 1 });
   assert.equal(same.view.mergeFlow.droppedSamePairOfLastMerge(), 1);
-  assert.deepEqual(same.notices, ['Removed 1 duplicate relation(s) (only one relation is kept for each pair of cards)'], 'the same-pair sentence alone');
+  assert.deepEqual(same.notices, ['Removed 1 extra relation(s): two cards keep only one relation between them. To get them back, undo the whole change.'], 'the same-pair sentence alone');
   const two = heMergeNotices([{ kind: 'supports', from: 'f1', to: 'x' }, { kind: 'supports', from: 'f2', to: 'x' }, { kind: 'related', from: 'x', to: 'f1' }, { kind: 'verifies', from: 'f2', to: 'hyp' }], ['f1', 'f2'], 'f1');
   assert.equal(two.view.mergeFlow.droppedSamePairOfLastMerge(), 2);
-  assert.deepEqual(two.notices, ['Removed 2 duplicate relation(s) (only one relation is kept for each pair of cards)']);
+  assert.deepEqual(two.notices, ['Removed 2 extra relation(s): two cards keep only one relation between them. To get them back, undo the whole change.']);
   const both = heMergeNotices([{ kind: 'prerequisite', from: 'f1', to: 'x' }, { kind: 'prerequisite', from: 'x', to: 'hyp' }, { kind: 'prerequisite', from: 'hyp', to: 'f2' }, { kind: 'supports', from: 'f1', to: 'hyp' }], ['f1', 'f2'], 'f1');
   assert.deepEqual(plain(both.result), { droppedCycles: 1, droppedSamePair: 1 });
-  assert.deepEqual(both.notices, ['Removed 1 duplicate relation(s) (only one relation is kept for each pair of cards)', 'Removed 1 derives-from or prerequisite link(s) that would form a cycle'], 'both sentences show when both happened');
+  assert.deepEqual(both.notices, ['Removed 1 extra relation(s): two cards keep only one relation between them. To get them back, undo the whole change.', 'Removed 1 derives-from or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.'], 'both sentences show when both happened');
   const cycleOnly = heMergeNotices([{ kind: 'prerequisite', from: 'f1', to: 'x' }, { kind: 'prerequisite', from: 'x', to: 'hyp' }, { kind: 'prerequisite', from: 'hyp', to: 'f2' }], ['f1', 'f2'], 'f1');
-  assert.deepEqual(cycleOnly.notices, ['Removed 1 derives-from or prerequisite link(s) that would form a cycle'], 'the cycle notice alone is unchanged');
+  assert.deepEqual(cycleOnly.notices, ['Removed 1 derives-from or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.'], 'the cycle notice alone is unchanged');
   const none = heMergeNotices([{ kind: 'supports', from: 'f1', to: 'x' }], ['f1', 'f2'], 'f1');
   assert.deepEqual(none.notices, [], 'nothing dropped: no Notice');
 });
@@ -3464,7 +3464,7 @@ integrationTest('hypothesis-evidence: every merge path hands the retarget result
   const view = ['view', 'merge-flow', 'topic-removal'].map(name => fs.readFileSync(path.join(root, `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
   assert.equal((view.match(/this\.takeRetargetDrops\(retargetRelationsToTopic\(/g) ?? []).length, 3, 'merge, merge into a target and remove-with-adopter all record both counts');
   assert.doesNotMatch(view, /lastDroppedCycles = retargetTopicRelations/);
-  const texts = { en: 'Removed {0} duplicate relation(s) (only one relation is kept for each pair of cards)', 'zh-TW': '已移除 {0} 條重複的關係（同一對卡片只保留一條）', 'zh-CN': '已移除 {0} 条重复的关系（同一对卡片只保留一条）' };
+  const texts = { en: 'Removed {0} extra relation(s): two cards keep only one relation between them. To get them back, undo the whole change.', 'zh-TW': '同一對卡片只留一條關係，拿掉了多的 {0} 條。要拿回來，只能復原這整個動作。', 'zh-CN': '同一对卡片只留一条关系，去掉了多的 {0} 条。要拿回来，只能复原这整个操作。' };
   for (const [lang, text] of Object.entries(texts)) assert.equal(load('i18n.ts').translate(lang, 'ui.merge_dropped_same_pair_0', '3'), text.replace('{0}', '3'), lang);
 });
 // ---- topic markers (ticket 33, P2b) ----

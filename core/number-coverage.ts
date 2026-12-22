@@ -39,6 +39,12 @@ const STRUCTURE = [
 const CITE = /\[\^[^\]\n]+\]|\[[^\]\n]*\]\([^)\n]*\)|https?:\/\/[^\s<>)\]]+/g;
 const BARE_SMALL = 10;
 
+/**
+ * Whether the pipeline cuts what this pass finds. Off until it has run on real full-research notes with the pages they cited and
+ * wrongly cut sentences are near 0; until then the pass only counts (`uncovered` of the proof outcome).
+ */
+export const COVERAGE_REMOVES = false;
+
 export interface CoverageResult {
   text: string;
   /** How many sentences (or table cells) were taken out. */

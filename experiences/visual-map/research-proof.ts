@@ -36,7 +36,7 @@ import {
   type QuoteMissing
 } from "../../core/source-quotes";
 import { markNumberGaps, NUMBER_CHECK_ENABLED } from "../../core/source-number-check";
-import { dropUncovered } from "../../core/number-coverage";
+import { COVERAGE_REMOVES, dropUncovered } from "../../core/number-coverage";
 import { CLAIM_CHECK_ENABLED, checkClaims, removable, removeClaims } from "../../core/claim-check";
 import { allowedUrl } from "../../core/argument-map/source-proof";
 import { sourceQuotesWanted } from "../../core/steps/task/prompt-policy";
@@ -411,13 +411,14 @@ export class ResearchProof {
         if (inDetail.removed) detail = inDetail.text;
         // A summary cut to less than half is left as written (a summary box with a few words left reads worse than a number to check).
         if (inSummary.removed && inSummary.text.length * 2 >= summaryOut.length) summaryOut = inSummary.text;
-        // The numbers the writer did not tag: one that no tag, no page the program read and no sum of its own sentence holds goes too
-        // (the user's text stays: for top only the run's new text is looked at).
+        // The numbers the writer did not tag: counted, not cut. The check has not been run on real notes with their pages yet, so a
+        // wrong cut is not risked; the count tells the card its numbers are not all held (see COVERAGE_REMOVES).
         const bare = dropUncovered(detail, claims, claimPage, record ? { only: detailText } : {});
-        const bareSummary = dropUncovered(summaryOut, claims, claimPage);
-        if (bare.removed) detail = bare.text;
-        if (bareSummary.removed && bareSummary.text.length * 2 >= summaryOut.length) summaryOut = bareSummary.text;
-        claimsRemoved += bare.removed;
+        if (COVERAGE_REMOVES && bare.removed) {
+          detail = bare.text;
+          claimsRemoved += bare.removed;
+        }
+        outcome.uncovered = bare.removed;
         outcome.claimsRemoved = claimsRemoved;
         outcome.claimsChecked = verdicts.length;
       }

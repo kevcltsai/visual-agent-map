@@ -4442,6 +4442,23 @@ integrationTest('growing map: a failure midway keeps the finished cards, says wh
   await h.view.historyTravel.travel(false); assert.equal(h.view.map.nodes.length, 0);
 });
 
+integrationTest('growing map: a first try that made nothing does not end the first build: the retry keeps its cards when it fails midway, and needs no plan when it works', async () => {
+  const many = [['r', 'Coffee'], ...Array.from({ length: 20 }, (_, i) => [`c${i}`, `Part ${i}`, 'new:r'])]; const name = [{ kind: 'rename_map', title: 'Sour coffee' }];
+  const second = async (otherMaps, reply) => {
+    const g = await growingMap(); const { h } = g; h.view.map.title = 'Untitled mind map';
+    if (otherMaps) { h.view.chatRequest.takeOtherMapCards = async () => [{ mapTitle: 'Tea', title: 'Bitter', notePath: 'Tea/Bitter.md', detail: 'Tannins.' }]; h.view.chatTurn.chatReadsSources = true; }
+    g.gate.resolve(Promise.reject(new Error('socket hang up'))); await g.sent; assert.equal(h.view.map.nodes.length, 0);
+    h.control.reply = async (_request, _signal, _onReply, _onProgress, _onSteer, onCards) => { onCards(grow(many, null, name)); return reply(); };
+    findAll(h.view.chat.el, i => hasClass(i, 'vam-map-chat-retry'))[0].click(); await until(() => h.control.requests.length === 2 && !h.view.chat.isBusy && !h.view.mapChatConversation.applying); return h;
+  };
+  const fails = async () => { throw new Error('socket hang up'); }; const works = async () => ({ reply: 'Here is the map.', actions: grow(many, null, name).actions, rejected: [], changeRequested: true });
+  for (const otherMaps of [false, true]) for (const reply of [fails, works]) {
+    const h = await second(otherMaps, reply); const label = `${otherMaps ? 'with' : 'without'} other maps, ${reply === fails ? 'fails' : 'works'}`;
+    assert.equal(h.view.chat.pendingPlan(), null, label); assert.equal(h.view.map.nodes.length, 21, label); assert.equal(h.view.map.title, otherMaps ? 'Why is coffee sour' : 'Sour coffee', label);
+    assert.equal(findAll(h.view.chat.el, i => hasClass(i, 'vam-map-chat-retry')).length, 0, `${label}: no try can be sent once more on top of these cards`);
+  }
+});
+
 integrationTest('growing map: kept cards never come with an invitation to send it all again (Stop, an unreadable reply, a quota, auto-apply)', async () => {
   const retry = h => findAll(h.view.chat.el, i => hasClass(i, 'vam-map-chat-retry')).length; const kept = h => until(() => h.view.map.nodes.length === 4 && !h.view.mapChatConversation.applying);
   const stopped = await growingMap(); stopped.show(FIRST_CARDS, null); stopped.h.view.mapChatConversation.stopMapChat(); await kept(stopped.h); assert.equal(retry(stopped.h), 0, 'Stop');

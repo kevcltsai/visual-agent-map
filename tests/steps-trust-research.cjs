@@ -213,6 +213,26 @@ test('run again leaves out a card with nothing to check, and one put together fr
   assert.equal(open([card('b', 'nothing')]).length, 0);
 });
 
+test('the reason window names the sentences to look at; a long list is counted, and a card with none keeps the plain line', async () => {
+  const proof = open => ({ fixed: 0, unverified: 1, unreadable: 0, unchanged: 0, noSources: false, claimsChecked: 4, uncovered: 0, ...settled, ...(open ? { open } : {}) });
+  const settled = {};
+  const said = async open => {
+    const h = harness({ topics: [], saved: { 'a.md': researched('A') } });
+    await h.trust.reportRun('Map.md', [{ id: 'a', title: 'A', status: 'succeeded', proof: proof(open) }], new Map([['a', 'a.md']]));
+    btns(notices.at(-1).messageEl)[0].click();
+    return text(h.opened.at(-1).contentEl);
+  };
+  assert.match(await said(['Practise 90 minutes a day.']), /No source found for these yet: Practise 90 minutes a day\. Next:/);
+  const many = await said(['s1', 's2', 's3', 's4', 's5', 's6', 's7']);
+  assert.match(many, /s5 and 2 more/);
+  assert.doesNotMatch(many, /s6/);
+  // After the second look the sentences are the reason, not the page that did not open.
+  Object.assign(settled, { settled: true, unverified: 0, unreadable: 1 });
+  assert.match(await said(['Practise 90 minutes a day.']), /No source found for these yet: Practise 90 minutes a day\./);
+  for (const key of Object.keys(settled)) delete settled[key];
+  assert.match(await said(), /Some numbers or statements were not found/);
+});
+
 test('another map is open when the notice is pressed: no button that does nothing, but where to go', () => {
   const modal = new M.TrustShortfallModal({}, [{ id: 'a', title: 'A', level: 2, gap: 'pages' }], undefined);
   modal.open();

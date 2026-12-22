@@ -54,7 +54,9 @@ import { referenceTask } from "./steps/reference/step";
 import {
   lookupQuotes,
   lookupText,
+  recheckFound,
   researchLookupStep,
+  type RecheckFound,
   type LookupReply,
   type ResearchLookupRequest
 } from "./steps/research-lookup/step";
@@ -144,6 +146,8 @@ export interface ResearchLookup {
   webEvents: CodexWebSearchEvent[];
   /** The page sentences the look-up handed in (candidates; see `lookupQuotes`). Absent when it gave none. */
   quotes?: { url: string; quote: string }[];
+  /** A second look only (`recheck`): the facts of opened pages, and what it could not check. */
+  recheck?: RecheckFound;
 }
 
 export interface AiTaskServiceOptions {
@@ -314,10 +318,12 @@ export class AiTaskService {
     if (signal?.aborted) throw cancelled();
     const reply = JSON.parse(raw) as LookupReply;
     const quotes = lookupQuotes(reply, events);
+    const recheck = request.recheck ? recheckFound(reply, events) : undefined;
     return {
       text: lookupText(reply, events, request.contentLanguage ?? request.language, false, request.searchOnly),
       webEvents: [...events],
-      ...(quotes.length ? { quotes } : {})
+      ...(quotes.length ? { quotes } : {}),
+      ...(recheck ? { recheck } : {})
     };
   }
 

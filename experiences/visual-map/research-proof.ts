@@ -4,6 +4,8 @@ import type { FetchPage } from "../../core/argument-map/source-proof";
 import {
   asRead,
   openSentences,
+  squeezed,
+  type OpenReason,
   type ProofSkipReason,
   type ResearchProofOutcome
 } from "../../core/steps/research-proof/outcome";
@@ -48,7 +50,7 @@ import { allowedUrl } from "../../core/argument-map/source-proof";
 import { sourceQuotesWanted } from "../../core/steps/task/prompt-policy";
 import { webUrlKey } from "../../core/web-sources";
 import { stopWindow, proofReason, type GuardedNoteStore, type ResearchGuard } from "./research-guard";
-import { CITED_MAX, citedSentences, linkPassages, namedAs } from "../../core/source-check";
+import { CITED_MAX, noteSentences, linkPassages, namedAs, openReasons } from "../../core/source-check";
 import { unsourcedCount } from "../../core/research-unsourced";
 import { allMatched } from "../../core/card-trust";
 
@@ -280,6 +282,7 @@ export class ResearchProof {
     const outcome: ResearchProofOutcome = { fixed: 0, unverified: 0, unreadable: 0, unchanged: 0, noSources: false };
     const doubted: string[] = [];
     const gone: string[] = [];
+    let reasonsOf: ((open: string[]) => OpenReason[]) | undefined;
     let noteNow = `${input.saved.summary}\n${input.saved.detail}`;
     const limit = ports.timeoutMs();
     const deadline = Date.now() + limit;
@@ -336,9 +339,9 @@ export class ResearchProof {
       const everyPage = sourceQuotesWanted(context);
       const pages = new Map<string, string>();
       const morePages = everyPage ? fetchQuotePages(sources, pageInput, pages) : Promise.resolve(pages);
-      // A full research: what the note says with a source is compared with it (core/source-check.ts).
-      const workedOut = (result.claims ?? []).flatMap(claim => (claim.basis === "estimate" ? [claim.text] : []));
-      const cited = everyPage && !record ? citedSentences(parts, citations, sources, workedOut) : [];
+      // A full research: every sentence and table row of the note is compared with its sources (core/source-check.ts).
+      const { ask: cited, unread } =
+        everyPage && !record ? noteSentences(parts, citations, sources) : { ask: [], unread: [] };
       // Nothing cited was read: a proofreader could only smooth the wording, so no call is made (the sentences are still checked).
       const proof = sources.some(source => source.status === "read")
         ? await watch(
@@ -355,13 +358,23 @@ export class ResearchProof {
             )
           )
         : undefined;
+      if (proof?.compared) {
+        const { backed: held, open: unheld } = proof.compared;
+        // One whose pages were not read is named too: nobody could compare it.
+        doubted.push(...unread.map(sentence => namedAs(sentence.raw)));
+        reasonsOf = open => openReasons(open, sources, [...cited, ...unread], unheld);
+        outcome.compared = held.length + unheld.length;
+        // A fact with no source beside it that no page read holds.
+        outcome.uncovered = unheld.filter(
+          item => !item.sentence.sources.length && item.answer?.verdict !== "found"
+        ).length;
+      }
       if (proof) {
         outcome.unreadable = proof.unreadable;
         outcome.unverified = proof.unverified;
-        if (proof.compared) outcome.compared = cited.length;
         if (proof.unverified) console.debug("VAM proofread unverified", { quotes: proof.unverifiedQuotes });
         outcome.unchanged = proof.problems;
-        doubted.push(...proof.unverifiedQuotes, ...proof.problemQuotes);
+        doubted.push(...proof.unverifiedQuotes, ...(proof.compared ? proof.factQuotes : proof.problemQuotes));
       } else {
         outcome.unreadable = sources.length + citations.unplaced;
         outcome.noSources = true;
@@ -400,7 +413,7 @@ export class ResearchProof {
       // Nobody compared the words of a fixed sentence with the page: it is named.
       for (const { sentence } of proof?.compared?.open ?? []) {
         const raw = edits.reduce((text, edit) => text.replace(edit.quote, () => edit.replacement), sentence.raw);
-        if (raw !== sentence.raw && applied?.detail.includes(raw)) doubted.push(namedAs(raw));
+        if (raw !== sentence.raw && `${applied?.summary}\n${applied?.detail}`.includes(raw)) doubted.push(namedAs(raw));
       }
       doubted.push(...cited.slice(CITED_MAX).map(sentence => namedAs(sentence.raw)));
       const fresh = mergeSourceQuotes(
@@ -443,7 +456,12 @@ export class ResearchProof {
           );
           verdicts = checkClaims(claims, claimPage);
         }
-        const failed = verdicts.filter(removable).map(item => item.claim);
+        // A statement whose sentence was just found on its page stays: the numbers may stand there in another unit or form.
+        const heldNow = backed.map(item => squeezed(item.sentence.raw));
+        const failed = verdicts
+          .filter(removable)
+          .map(item => item.claim)
+          .filter(claim => !heldNow.some(raw => raw.includes(squeezed(claim.text))));
         const inDetail = removeClaims(detail, failed);
         gone.push(...failed.map(claim => claim.text));
         // The summary and the preview do not go on stating what the body lost.
@@ -457,24 +475,17 @@ export class ResearchProof {
         if (result.preview !== undefined) previewOut = inPreview.text;
         // One the summary still states (marked there) is a number nothing holds: the card is not fully matched.
         const stillStated = new Set([...inSummary.left, ...inPreview.left]).size;
-        // The numbers the writer did not tag: counted, not cut. The check has not been run on real notes with their pages yet, so a
-        // wrong cut is not risked; the count tells the card its numbers are not all held (see COVERAGE_REMOVES).
-        const bare = dropUncovered(detail, claims, claimPage, record ? { only: detailText } : {});
-        if (COVERAGE_REMOVES && bare.removed) {
-          detail = bare.text;
-          claimsRemoved += bare.removed;
+        // A full comparison had every sentence; else the numbers the writer did not tag are counted, not cut (see COVERAGE_REMOVES).
+        if (!proof?.compared) {
+          const loose = dropUncovered(detail, claims, claimPage, record ? { only: detailText } : {});
+          if (COVERAGE_REMOVES && loose.removed) {
+            detail = loose.text;
+            claimsRemoved += loose.removed;
+          }
+          outcome.uncovered = loose.dropped.length + stillStated;
+          doubted.push(...loose.dropped);
+          if (loose.removed) console.debug("VAM number coverage", { uncovered: loose.dropped });
         }
-        // A sentence just compared with its page has its answer there.
-        const compared = new Set((proof?.compared ? cited : []).map(sentence => sentence.raw));
-        const loose = bare.dropped.filter(sentence => ![...compared].some(raw => raw.includes(sentence.trim())));
-        outcome.uncovered = loose.length + stillStated;
-        doubted.push(...loose);
-        // For the live checks: what was counted and the writer's tags, so a check needs no offline rerun.
-        if (bare.removed)
-          console.debug("VAM number coverage", {
-            uncovered: bare.dropped,
-            claims: claims.map(claim => ({ ...claim }))
-          });
         outcome.claimsRemoved = claimsRemoved;
         outcome.claimsChecked = verdicts.length;
       }
@@ -558,8 +569,12 @@ export class ResearchProof {
       outcome.skipped = { phase, reason: why(error) };
       return outcome;
     } finally {
-      const open = openSentences(doubted, noteNow);
+      // The words the program put into the note stand between its own.
+      const marks = ["note.sentence_source_unread", "note.year_not_given"] as const;
+      const asWritten = marks.reduce((text, key) => text.split(translateNote(input.language, key)).join(""), noteNow);
+      const open = openSentences(doubted, asWritten);
       if (open.length) outcome.open = open;
+      if (open.length && reasonsOf) outcome.openFrom = reasonsOf(open);
       if (gone.length) outcome.gone = [...new Set(gone.map(asRead))];
       own.end();
     }

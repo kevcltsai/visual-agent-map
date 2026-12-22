@@ -2436,6 +2436,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.proof_reason_locked": "筆記在校對期間被鎖定",
   "ui.proof_reason_gone": "卡片已不存在",
   "ui.proof_reason_refused": "修正沒有通過檢查",
+  "ui.proof_removed_0": "拿掉 {0} 處找不到來源的內容",
   "ui.research_stage_image": "可以先看，找圖中",
   "ui.research_image_undo": "研究找圖",
   "ui.image_prefix_0": "找圖：{0}",
@@ -2549,7 +2550,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "note.searched_pages": "搜尋到的網頁",
   "note.searched_pages_explained":
     "快速研究只搜尋，沒有打開這些網頁，所以分不出哪句話出自哪一頁。要逐項核對，請做「完整研究」。",
-  "note.year_elsewhere_0": "（年份寫在同一頁：「{0}」）",
   "note.year_not_given": "（來源沒寫年份）",
   "error.outline_generate_empty_topic": "請先輸入研究主題，再生成大綱。",
   "error.outline_generate_over_budget": "主題與預設太長，無法送出；請縮短。",

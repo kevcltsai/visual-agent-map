@@ -119,7 +119,15 @@ export function basisLookedUp(input: {
 /** What a proofread's outcome adds for `allMatched`: the number-coverage count of a full research (PR 681's `uncovered`, with `claimsChecked`). */
 export type ProofResult = Pick<
   ResearchProofOutcome,
-  "unverified" | "unreadable" | "unchanged" | "noSources" | "skipped" | "claimsChecked" | "uncovered" | "open"
+  | "unverified"
+  | "unreadable"
+  | "unchanged"
+  | "noSources"
+  | "skipped"
+  | "claimsChecked"
+  | "uncovered"
+  | "open"
+  | "compared"
 >;
 
 /**
@@ -127,8 +135,11 @@ export type ProofResult = Pick<
  * was claimed, nothing was left unfixed, and the number check counted none left unheld. A result with no number check
  * (`uncovered` unset) proves nothing about untagged numbers, and one that checked no tagged claim (`claimsChecked` 0 or unset)
  * has nothing a page was held against, so neither is 3.
+ * When every sentence was compared with the pages (`compared`), that alone decides: a fact was found and none is open. A page that did
+ * not open, such as a picture's, counts only when a sentence rests on it: that sentence is open.
  */
 export function allMatched(outcome: ProofResult): boolean {
+  if (outcome.compared !== undefined) return !outcome.skipped && outcome.compared > 0 && !outcome.open?.length;
   return (
     !outcome.skipped &&
     !outcome.noSources &&

@@ -28,34 +28,53 @@ const sources = [
   { id: 'S2', url: URL_B, status: 'read', text: RAIL, page: RAIL },
   { id: 'S3', url: 'https://dead.example/', status: 'unreadable', text: '', page: '' }
 ];
-const listed = (detail, workedOut) => {
-  const parts = ['摘要 4,120。', detail];
-  return check.citedSentences(parts, noteCitations({ parts, notes: parts, lookup: parts, documents: [] }), sources, workedOut);
-};
+const citationsOf = parts => noteCitations({ parts, notes: parts, lookup: parts, documents: [] });
+const sentences = (parts, from = sources) => check.noteSentences(parts, citationsOf(parts), from);
+const listed = detail => sentences(['', detail]).ask;
 const A = `[a](${URL_A})`;
 const B = `[b](${URL_B})`;
 
-test('only what cites a page the program has is asked: no inference, worked-out number, advice, heading or unread source', () => {
-  const list = listed([
-    '# 茶 2031', `秘魯用掉 4,120 千袋。${A}`, '每人約兩袋（推論）。', `平均是 12 袋（推算）。${A}`, '先看運費再決定。', `[c](https://dead.example/) 說有 9 站。`,
-    `平均每站 3 百萬人次。${B}`, `2031/32 預測（千袋）：歐盟 52,410；秘魯 4,120 ${A}。`, '', '| 國家 | 消費量（千袋） |', '|---|---|', '| 秘魯 | 4,120 |', `資料來源：${A}`, '', '| 站 | 人次 |', '|---|---|', `| 奧斯陸 | 3,120 萬 ${B} |`, '| 卑爾根 | 970 萬 |'
-  ].join('\n'), ['平均每站 3 百萬人次']);
-  assert.deepEqual(plain(list.map(item => [item.text, item.sources.join()])), [
-    ['秘魯用掉 4,120 千袋。', 'S1'],
-    ['2031/32 預測（千袋）：歐盟 52,410；', 'S1'],
-    ['2031/32 預測（千袋）：秘魯 4,120。', 'S1'],
-    ['國家: 秘魯; 消費量（千袋）: 4,120', 'S1'],
-    ['站: 奧斯陸; 人次: 3,120 萬', 'S2']
+test('every sentence and table row is asked, with the sources it cites or none; headings and lines that only name a source are not', () => {
+  const { ask, unread } = sentences(['茶的用量在 2031 年創新高。', [
+    '# 茶 2031', `秘魯用掉 4,120 千袋。${A}`, '每人約兩袋（推論）。', `[c](https://dead.example/) 說有 9 站。`,
+    `2031/32 預測（千袋）：歐盟 52,410；秘魯 4,120 ${A}。`, '', '| 國家 | 消費量（千袋） |', '|---|---|', '| 秘魯 | 4,120 |', '', `以上數字來自 ${A}。`, '', '| 站 | 人次 |', '|---|---|', `| 奧斯陸 | 3,120 萬 ${B} |`, '| 卑爾根 | 970 萬 |',
+    '', `來源指出 2031 年用量創新高。${A}`, '', '沒有查到挪威的用量。', '', `[^1]: ${A}`
+  ].join('\n')]);
+  assert.deepEqual(plain(ask.map(item => [item.chapter, item.text, item.sources.join()])), [
+    [1, '茶的用量在 2031 年創新高。', ''],
+    [2, '秘魯用掉 4,120 千袋。', 'S1'],
+    [2, '每人約兩袋（推論）。', ''],
+    [2, '2031/32 預測（千袋）：歐盟 52,410；', 'S1'],
+    [2, '2031/32 預測（千袋）：秘魯 4,120。', 'S1'],
+    [2, '國家: 秘魯; 消費量（千袋）: 4,120', 'S1'],
+    [2, '站: 奧斯陸; 人次: 3,120 萬', 'S2'],
+    [2, '站: 卑爾根; 人次: 970 萬', ''],
+    [2, '來源指出 2031 年用量創新高。', 'S1'],
+    [2, '沒有查到挪威的用量。', '']
   ]);
+  assert.deepEqual(plain(ask.map(item => item.id)).slice(0, 2), ['F1', 'F2']);
+  assert.deepEqual(plain(unread.map(item => [item.text, item.sources.join()])), [['c 說有 9 站。'.replace('c ', ''), 'S3']]);
 });
 
-test('a sentence that says something was not found is asked against every page read, with a source or without; a labelled view is not', () => {
-  const list = listed(`沒有查到挪威的用量。\n\n影響用量的原因，現有資料並未說明。${A}\n\nNo data on Norway was found.\n\n資料沒有說明原因，可能是運費（推論）。`);
-  assert.deepEqual(plain(list.map(item => [item.text, item.sources.join(), item.missing])), [['沒有查到挪威的用量。', 'S1,S2', true], ['影響用量的原因，現有資料並未說明。', 'S1,S2', true], ['No data on Norway was found.', 'S1,S2', true]]);
-  assert.deepEqual(plain(check.backedBy(list[0], { id: 'F1', verdict: 'same', proofs: [], year: '' }, sources).shown), []);
-  const mixed = listed(`秘魯用掉 4,120 千袋，挪威的用量沒有查到。${A}`)[0];
-  assert.equal(check.backedBy(mixed, { id: 'F1', verdict: 'same', proofs: [], year: '' }, sources), undefined, 'its number has to be shown');
-  assert.equal(check.backedBy(list[0], { id: 'F1', verdict: 'different', proofs: [{ source: 'S1', quote: 'x' }], year: '' }, sources), undefined);
+test('a sentence that says something was not found needs no passage when no page has it', () => {
+  const [lost] = listed('沒有查到挪威的用量。');
+  const answer = verdict => ({ id: 'F1', verdict, proofs: [], year: '' });
+  assert.deepEqual(plain(check.backedBy(lost, answer('nothing'), sources).shown), []);
+  for (const verdict of ['found', 'same', 'own', 'absent']) assert.equal(check.backedBy(lost, answer(verdict), sources), undefined, verdict);
+});
+
+test('a sentence with no source beside it may stand on any page read, and gets the way to it', () => {
+  const detail = `奧斯陸有 3,120 萬人次。\n\n| 國家 | 用量 |\n|---|---|\n| 秘魯 | 4,120 |\n| 歐盟 | 52,410 |\n\n資料來源：${A}\n\n三站關閉。海邊的站。${B}`;
+  const list = listed(detail);
+  const found = [
+    check.backedBy(list[0], same([OSLO]), sources),
+    check.backedBy(list[1], same([PERU]), sources),
+    check.backedBy(list.find(item => item.text === '三站關閉。'), same([['S2', 'Three stations closed.']]), sources)
+  ];
+  const out = check.linkPassages(detail, found, 'zh-TW').split('\n');
+  assert.equal(out[0], '奧斯陸有 3,120 萬人次。[rail.example](https://rail.example/yearly_%282031%29#:~:text=Oslo%20handled%2031.2%20million%20trips.)');
+  assert.equal(out[4], '| 秘魯 | 4,120 |', 'the source line of its table has the page');
+  assert.equal(out.at(-1), `三站關閉。海邊的站。${B}`, 'its line has the page');
 });
 
 const same = (proofs, year = '') => ({ id: 'F1', verdict: 'same', proofs: proofs.map(([source, quote]) => ({ source, quote })), year });
@@ -74,17 +93,20 @@ test('an answer counts only when it says the same, and every passage it copied s
   ])
     assert.equal(backed(note, answer), undefined, why);
   const cut = [{ ...sources[0], status: 'cut', text: '' }, ...sources.slice(1)];
-  assert.equal(check.citedSentences(['', note], noteCitations({ parts: ['', note], notes: ['', note], lookup: ['', note], documents: [] }), cut).length, 0, 'a page too long to send was not read');
+  assert.equal(sentences(['', note], cut).ask.length, 0, 'a page too long to send was not read');
 });
 
-test('the source beside a sentence opens the page at the passage; where the year comes from, or that there is none, is said after it', () => {
+test('the source beside a sentence opens the page at the passage; a year the page does not give is said after it', () => {
   const detail = `2031 年奧斯陸有 3,120 萬人次。${B}\n\n| 國家 | 消費量（千袋） |\n|---|---|\n| 秘魯 | 4,120 ${A} |`;
   const list = listed(detail);
   const found = [check.backedBy(list[0], same([OSLO], 'All figures are for 2031.'), sources), check.backedBy(list[1], same([PERU]), sources)];
   const out = check.linkPassages(detail, found, 'zh-TW').split('\n');
-  assert.equal(out[0], '2031 年奧斯陸有 3,120 萬人次。[b](https://rail.example/yearly_%282031%29#:~:text=Oslo%20handled%2031.2%20million%20trips.&text=All%20figures%20are%20for%202031.)（年份寫在同一頁：「All figures are for 2031.」）');
+  assert.equal(out[0], '2031 年奧斯陸有 3,120 萬人次。[b](https://rail.example/yearly_%282031%29#:~:text=Oslo%20handled%2031.2%20million%20trips.&text=All%20figures%20are%20for%202031.)');
   assert.equal(out[4], `| 秘魯 | 4,120 [a](${URL_A}#:~:text=Peru,4%2C120) |`);
   assert.equal(quotes.withoutFragments(out[4]), detail.split('\n')[4]);
+  const html = `秘魯用掉 4,120 千袋（<a href="${URL_A}">茶</a>）。`;
+  assert.equal(check.linkPassages(html, [check.backedBy(listed(html)[0], same([PERU]), sources)], 'zh-TW'), `秘魯用掉 4,120 千袋（<a href="${URL_A}#:~:text=Peru,4%2C120">茶</a>）。`);
+  assert.equal(quotes.withoutFragments(check.linkPassages(html, [check.backedBy(listed(html)[0], same([PERU]), sources)], 'zh-TW')), html);
   const undated = check.linkPassages(detail, [check.backedBy(list[0], same([OSLO], 'none'), sources)], 'zh-TW');
   assert.ok(undated.split('\n')[0].endsWith('（來源沒寫年份）'));
   // Words for the year that are not on the page are not shown.
@@ -119,9 +141,34 @@ test('of a compared note only the sentences not confirmed count; they are never 
   const base = step.reviewNoteProof(raw, parts, sources, noteCitations({ parts, notes: parts, lookup: parts, documents: [] }));
   const proof = step.compareCited(base, cited, [same([PERU])], sources);
   assert.deepEqual([proof.compared.backed.length, proof.unverified], [1, 1]);
-  const outcome = { fixed: 0, unverified: 4, unreadable: 0, unchanged: 0, noSources: false, compared: 9, uncovered: 0, claimsChecked: 3 };
+  const outcome = { fixed: 0, unverified: 4, unreadable: 0, unchanged: 0, noSources: false, compared: 9, uncovered: 0, claimsChecked: 0 };
   assert.equal(unsourcedCount(outcome), undefined);
   assert.equal(unsourcedCount({ ...outcome, uncovered: 3 }), 3);
   assert.equal(allMatched({ ...outcome, open: ['x'] }), false);
-  assert.equal(allMatched({ ...outcome, unverified: 0 }), true);
+  // A picture's address that did not open rests under no sentence.
+  assert.equal(allMatched({ ...outcome, unverified: 0, unreadable: 2 }), true);
+  assert.equal(allMatched({ ...outcome, compared: 0 }), false);
+  const views = step.compareCited(base, cited, [same([PERU]), { id: 'F2', verdict: 'own', proofs: [], year: '' }], sources);
+  assert.deepEqual([views.compared.own, views.unverified], [1, 0]);
+});
+
+test('an open sentence says why it is open and which page to look at', () => {
+  const detail = `2031 年用量：秘魯 4,120 千袋；奧斯陸 9 千袋。${A}\n\n沒有查到奧斯陸的運量。\n\n海邊有三座塔。\n\n鐵塔高 80 公尺。[c](https://closed.example/x)`;
+  const closed = [...sources, { id: 'S9', url: 'https://closed.example/x', status: 'unreadable', text: '' }];
+  const { ask, unread } = sentences(['', detail], closed);
+  assert.deepEqual(plain(unread.map(item => item.raw)), ['鐵塔高 80 公尺。[c](https://closed.example/x)']);
+  const lost = ask.find(item => item.text.includes('沒有查到'));
+  const wrong = ask.find(item => item.text.includes('奧斯陸 9'));
+  const compared = [
+    { sentence: lost, answer: { id: lost.id, verdict: 'found', proofs: [{ source: 'S2', quote: OSLO[1] }], year: '' } },
+    { sentence: wrong, answer: { id: wrong.id, verdict: 'absent', proofs: [], year: '' } }
+  ];
+  const open = ['沒有查到奧斯陸的運量。', '奧斯陸 9 千袋。', '海邊有三座塔。', '鐵塔高 80 公尺。'];
+  const out = check.openReasons(open, closed, [...ask, ...unread], compared);
+  assert.deepEqual(plain(out.map(item => item.group)), ['found_after_all', 'unconfirmed', 'no_source', 'unconfirmed']);
+  assert.match(out[0].url, /^https:\/\/rail\.example.*#:~:text=/);
+  assert.equal(out[1].url, URL_A);
+  assert.match(out[1].text, /^2031 年用量：/);
+  assert.equal(out[2].url, undefined);
+  assert.deepEqual([out[1].read, out[3].read], [true, false]);
 });

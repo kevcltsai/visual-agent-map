@@ -159,7 +159,7 @@ export function passageUrl(url: string, passages: readonly string[]): string {
 }
 
 /** `text` without the text fragments {@link passageUrl} wrote: a model that reads the note again needs the address only. */
-export const withoutFragments = (text: string): string => text.replace(/#:~:text=[^)\s>]*/g, "");
+export const withoutFragments = (text: string): string => text.replace(/#:~:text=[^)\s>"]*/g, "");
 
 const markOf = (key: string, line: string): string => hashText(`${key}\n${line.trim()}`).slice(0, 8);
 

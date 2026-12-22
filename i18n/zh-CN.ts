@@ -2435,6 +2435,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.proof_reason_locked": "笔记在校对期间被锁定",
   "ui.proof_reason_gone": "卡片已不存在",
   "ui.proof_reason_refused": "修正没有通过检查",
+  "ui.proof_removed_0": "删掉 {0} 处找不到来源的内容",
   "ui.research_stage_image": "可以先看，找图中",
   "ui.research_image_undo": "研究找图",
   "ui.image_prefix_0": "找图：{0}",
@@ -2548,7 +2549,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "note.searched_pages": "搜索到的网页",
   "note.searched_pages_explained":
     "快速研究只搜索，没有打开这些网页，所以分不出哪句话出自哪一页。要逐项核对，请做“完整研究”。",
-  "note.year_elsewhere_0": "（年份写在同一页：“{0}”）",
   "note.year_not_given": "（来源没写年份）",
   "error.outline_generate_empty_topic": "请先输入研究主题，再生成大纲。",
   "error.outline_generate_over_budget": "主题与预设太长，无法送出；请缩短。",

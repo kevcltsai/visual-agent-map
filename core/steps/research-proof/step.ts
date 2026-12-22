@@ -109,7 +109,7 @@ export interface NoteProofRequest extends BookStepBase {
   sources: readonly ProofSource[];
   /** What the sentences cite, from the whole note (the proofreader's reply only names what it relied on). */
   citations: NoteCitations;
-  /** Full web research: the sentences that cite a source, to be compared with it (core/source-check.ts). */
+  /** Full web research: the sentences and table rows of the note, to be compared with its sources (core/source-check.ts). */
   cited?: readonly CitedSentence[];
 }
 
@@ -145,7 +145,7 @@ export const NOTE_PROOF_FACTS_SCHEMA = {
         additionalProperties: false,
         properties: {
           id: { type: "string" },
-          verdict: { type: "string", enum: ["same", "different", "absent"] },
+          verdict: { type: "string", enum: ["same", "different", "absent", "nothing", "found", "own"] },
           proofs: {
             type: "array",
             items: {
@@ -242,12 +242,12 @@ export const noteProofStep: StepDefinition<NoteProofRequest, RawNoteProof> = {
 };
 
 /**
- * The proofread of a full web research: each sentence that cites a source is compared with it, and the note is read for sentences that
+ * The proofread of a full web research: each sentence is compared with the sources, and the note is read for sentences that
  * contradict each other or cannot be understood.
  */
 export const noteFactsProofStep: StepDefinition<NoteProofRequest, RawNoteProof> = {
   id: "research-proof.proof-facts",
-  version: 5,
+  version: 6,
   render: request => {
     const { cited = [], language } = request;
     return renderTemplate(zh(language) ? factsZh : factsEn, {
@@ -259,12 +259,7 @@ export const noteFactsProofStep: StepDefinition<NoteProofRequest, RawNoteProof> 
           : JSON_EN,
       maxFluency: String(NOTE_PROOF_MAX_FLUENCY),
       facts: JSON.stringify(
-        cited.map(({ id, text, sources: from, missing }) => ({
-          id,
-          text,
-          sources: from,
-          ...(missing ? { missing } : {})
-        }))
+        cited.map(({ id, text, sources: from }) => ({ id, text, ...(from.length ? { sources: from } : {}) }))
       ),
       sources: sourcesJson(request.sources),
       parts: partsJson(request.parts)
@@ -294,10 +289,12 @@ export interface NoteProof {
   unverified: number;
   /** The sentences behind `unverified`, as quoted: for the console, so a card kept below 高 can be explained. */
   unverifiedQuotes: string[];
-  /** Asked of a full web research: the cited sentences whose page holds them, and the ones it was not confirmed for with what was answered. */
-  compared?: { backed: Backed[]; open: { sentence: CitedSentence; answer?: SourceAnswer }[] };
+  /** Asked of a full web research: the sentences a page holds, the ones it was not confirmed for with what was answered, and how many state no fact. */
+  compared?: { backed: Backed[]; open: { sentence: CitedSentence; answer?: SourceAnswer }[]; own: number };
   /** The sentences behind `problems`, as quoted. */
   problemQuotes: string[];
+  /** The ones among them that are about a fact, not about wording. */
+  factQuotes: string[];
   /** Sources not read completely (unreadable: not fetched, not allowed, failed, over the limit, not text or no content; cut: too long to send), and the ones with no address or document. */
   unreadable: number;
   /** Facts found right in exactly one web page that was read and that their sentence cites, with what the proofreader copied from it. Not yet checked against the page. */
@@ -379,6 +376,7 @@ export function reviewNoteProof(
     wording: kept.filter(item => item.check.kind === "fluency").map(item => item.check.id),
     problems: problems.length,
     problemQuotes: problems.map(check => check.quote),
+    factQuotes: problems.filter(check => check.kind !== "fluency").map(check => check.quote),
     unverified: unverified.length,
     unverifiedQuotes: unverified.map(check => check.quote),
     unreadable: sources.filter(source => source.status !== "read").length + citations.unplaced,
@@ -393,11 +391,12 @@ export function compareCited(
   answers: readonly SourceAnswer[],
   sources: readonly ProofSource[]
 ): NoteProof {
-  const compared: NonNullable<NoteProof["compared"]> = { backed: [], open: [] };
+  const compared: NonNullable<NoteProof["compared"]> = { backed: [], open: [], own: 0 };
   for (const sentence of cited) {
     const answer = answers.find(item => item.id === sentence.id);
     const backed = backedBy(sentence, answer, sources);
     if (backed) compared.backed.push(backed);
+    else if (answer?.verdict === "own") compared.own++;
     else compared.open.push({ sentence, ...(answer ? { answer } : {}) });
   }
   // One reported as a problem too is counted there.

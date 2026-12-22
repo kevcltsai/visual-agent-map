@@ -2603,6 +2603,7 @@ export const en = {
   "ui.proof_reason_locked": "the note was locked during the proofread",
   "ui.proof_reason_gone": "the card no longer exists",
   "ui.proof_reason_refused": "the fix did not pass the checks",
+  "ui.proof_removed_0": "{0} statements with no source found were removed",
   "ui.research_stage_image": "Ready to read, finding a picture",
   "ui.research_image_undo": "Research picture",
   "ui.image_prefix_0": "Picture search: {0}",
@@ -2720,7 +2721,6 @@ export const en = {
   "note.searched_pages": "Pages the search found",
   "note.searched_pages_explained":
     "Quick research only searches and did not open these pages, so it cannot tell which sentence comes from which page. To check them one by one, run Full research.",
-  "note.year_elsewhere_0": ' (year given elsewhere on the page: "{0}")',
   "note.year_not_given": " (the source gives no year)",
   "error.outline_generate_empty_topic": "Enter a research topic before generating an outline.",
   "error.outline_generate_over_budget": "The topic and preset are too long to send; shorten them.",

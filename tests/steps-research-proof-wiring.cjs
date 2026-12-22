@@ -11,14 +11,14 @@ const READ = 'https://e.org/a';
 const check = (over = {}) => ({ id: 'C1', kind: 'fact', chapter: 2, quote: SENTENCE, verdict: 'problem', problem: 'wrong year', fixable: true, why: '', suggestion: 'use 1503', sources: [READ], ...over });
 const proofReply = (...checks) => ({ checks, prior: [] });
 const fixReply = (replacement = 'The tower was built in 1503 by the guild.', over = {}) => ({ edits: [{ id: 'C1', chapter: 2, quote: SENTENCE, replacement, ...over }] });
-/** The answers of a proofread double that reads: same with the page sentence when a source says the sentence word for word, else absent. */
+/** The answers of a proofread double that reads: same with the page sentence when a source says the sentence word for word; else a sentence with a number is absent, and one without states no fact. */
 function answersFor({ cited = [], sources }, checks) {
   return cited.map(({ id, text }) => {
     const page = sources.find(source => source.text.includes(text));
     const doubted = checks.some(item => item.quote.includes(text) && item.verdict !== 'ok');
     // The whole line of the page, as a proofread copies a sentence, not the piece that matches.
     const quote = page?.text.split('\n').find(line => line.includes(text));
-    return page && !doubted ? { id, verdict: 'same', proofs: [{ source: page.id, quote }], year: '' } : { id, verdict: 'absent', proofs: [], year: '' };
+    return page && !doubted ? { id, verdict: 'same', proofs: [{ source: page.id, quote }], year: '' } : { id, verdict: /\d/.test(text) || doubted ? 'absent' : 'own', proofs: [], year: '' };
   });
 }
 const research = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] };
@@ -808,12 +808,12 @@ test('a full research with a sentence number no tag and no page holds stays 2 (t
   assert.equal(trustOf(note), 2);
 });
 
-test('a full research whose writer tagged no claim stays 2: nothing was held against a page', async () => {
+test('a full research whose writer tagged no claim is trust 3 too when every fact was found on a page: the comparison decides', async () => {
   const h = await fullResearch({ detail: `${SENTENCE} [a](${READ})\n\n${OTHER}`, page: 'The tower was built in 1530 by the guild.', claims: [] });
   assert.ok(!(h.log.done[0].proof.claimsChecked > 0));
   const note = await h.note();
-  assert.equal(note.researchChecked, undefined);
-  assert.equal(trustOf(note), 2);
+  assert.equal(note.researchChecked?.length, 1);
+  assert.equal(trustOf(note), 3);
 });
 
 test('a worked-out number the body lost is gone from the summary, the preview and its cell label too; one the summary still states keeps the card at 2', async () => {
@@ -846,7 +846,7 @@ test('one proofread call compares the sentences; the source beside a compared on
   const h = await fullResearch({ detail: `${SENTENCE} [a](${READ})\n\n${other} [a](${READ})`, page: 'The tower was built in 1530 by the guild. The guild sold 30 lamps.', claims: [held], right: [] });
   assert.equal(h.log.order.filter(kind => kind === 'proof').length, 1);
   const { proof } = h.log.done[0];
-  assert.deepEqual([proof.compared, proof.unverified, [...proof.open]], [2, 1, [other]]);
+  assert.deepEqual([proof.compared, proof.unverified, [...proof.open]], [3, 1, [other]]);
   const note = await h.note();
   assert.ok(note.detail.includes(`${SENTENCE} [a](${READ}#:~:text=`), note.detail);
   assert.ok(note.detail.includes(`${other} [a](${READ})`), note.detail);

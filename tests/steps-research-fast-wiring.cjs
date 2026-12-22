@@ -312,8 +312,8 @@ for (const linked of [false, true])
     else { assert.equal(steps(h).at(-1), 'ask:Root'); assert.equal(entry('Root').lookup, undefined); }
   });
 
-test('the parent written with its cards records whether each of their look-ups used the web', async () => {
-  for (const [lookUp, basis] of [[undefined, 'cards'], [({ title }) => ({ ...found(title), ...(title === 'Kid1' ? { webEvents: [] } : {}) }), 'none']]) {
+test('the parent written with its cards records whether each of their look-ups used the web; a search that only started did not', async () => {
+  for (const [lookUp, basis] of [[undefined, 'cards'], [({ title }) => ({ ...found(title), ...(title === 'Kid1' ? { webEvents: [{ method: 'item/started', params: { item: { id: title } } }] } : {}) }), 'mixed']]) {
     const h = await fast({ lookUp });
     await h.start(); await h.finished();
     assert.match(h.contents.get(h.root.path), new RegExp(`web-basis: ${basis}`));

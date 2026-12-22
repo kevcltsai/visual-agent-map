@@ -1,5 +1,6 @@
 import type { MapAiMode, ResearchDepth, ResearchMode, ResearchSwitches, VideoMode, VisualMode } from "../../ai/types";
 import type { Settings } from "../../core/repository-settings";
+import { t } from "../../i18n";
 import type { TaskOptions } from "./modals";
 
 export type { MapAiMode };
@@ -94,3 +95,9 @@ export function researchContext(
     addCharts: charts && (run.researchDepth !== "fast" || run.switches?.briefCharts === true)
   };
 }
+
+/** What each depth of a research gives, as every place that offers both says it; `web`: the 上網研究 setting. */
+export const researchDepthHints = (web: boolean): { quick: string; full: string } => ({
+  quick: t(web ? "ui.research_hint_quick" : "ui.research_hint_quick_offline"),
+  full: t(web ? "ui.research_hint_full" : "ui.research_hint_full_offline")
+});

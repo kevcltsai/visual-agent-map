@@ -10,8 +10,8 @@ export interface ChatCardTaskDraft {
   quick?: boolean;
   /** Research only: why 快速研究 cannot run on this card (it has a full research already), or null. */
   quickBlock?: string | null;
-  /** Research only: what 完整研究 looks for beyond text, as the settings are now, or null when that is nothing. */
-  fullNote?: string | null;
+  /** Research only: what each depth gives, in the words of the 全部研究 menu. */
+  hints?: { quick: string; full: string };
 }
 
 /** What the strip needs of the chat window it stands in. */
@@ -148,9 +148,24 @@ export class ChatCardTask {
     if (task.kind === "research") {
       const depth = this.row(el, t("ui.card_task_depth"));
       const block = task.quickBlock ?? null;
-      this.key(depth, t("ui.card_menu_brief_research"), !!task.quick, block, block !== null, () => this.setQuick(true));
-      this.key(depth, t("ui.research_all_notes"), !task.quick, null, false, () => this.setQuick(false));
-      if (task.fullNote) depth.createSpan({ cls: "vam-map-chat-task-scope", text: task.fullNote });
+      this.key(
+        depth,
+        t("ui.card_menu_brief_research"),
+        !!task.quick,
+        block,
+        block !== null,
+        () => this.setQuick(true),
+        task.hints?.quick
+      );
+      this.key(
+        depth,
+        t("ui.research_all_notes"),
+        !task.quick,
+        null,
+        false,
+        () => this.setQuick(false),
+        task.hints?.full
+      );
     }
     const ways = this.row(el, t(`ui.topic_chat_methods_${task.kind}`));
     const chosen = this.wayOf(task.kind);
@@ -179,13 +194,15 @@ export class ChatCardTask {
     pressed: boolean,
     title: string | null,
     disabled: boolean,
-    run: () => void
+    run: () => void,
+    hint?: string
   ): void {
     const key = row.createEl("button", {
       cls: "vam-map-chat-task-key",
       text,
       attr: { type: "button", "aria-pressed": String(pressed), ...(title ? { title } : {}) }
     });
+    if (hint) key.createSpan({ cls: "vam-map-chat-task-hint", text: hint });
     key.disabled = disabled;
     key.addEventListener("click", run);
   }

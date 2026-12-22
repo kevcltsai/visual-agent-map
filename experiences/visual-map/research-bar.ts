@@ -1,4 +1,5 @@
 import { t } from "../../i18n";
+import { researchDepthHints } from "./ai-mode";
 import type VisualAgentMapPlugin from "../../main";
 import { researchSwitchItems, type ResearchSwitchItem } from "./web-switch";
 import { Notice, setIcon } from "obsidian";
@@ -211,14 +212,14 @@ export class ResearchBar {
   ): Array<{ title: string; hint?: string; icon: string; run: () => void }> {
     const press = (onlyNew: boolean, level?: ResearchLevel) => (): void =>
       this.pressResearchAll(anchor, false, false, roots, onlyNew, level);
-    const web = this.host.plugin().settings.webResearch !== false;
+    const hints = researchDepthHints(this.host.plugin().settings.webResearch !== false);
     return [
       ...(this.proofOffered()
         ? [
             { title: t("ui.research_all_outline"), icon: "list-tree", run: press(false, "outline") },
             {
               title: t("ui.research_all_preview"),
-              hint: t(web ? "ui.research_hint_quick" : "ui.research_hint_quick_offline"),
+              hint: hints.quick,
               icon: "scan-text",
               run: press(false, "preview")
             }
@@ -226,7 +227,7 @@ export class ResearchBar {
         : []),
       {
         title: t("ui.research_all_notes"),
-        hint: t(web ? "ui.research_hint_full" : "ui.research_hint_full_offline"),
+        hint: hints.full,
         icon: "flask-conical",
         run: press(true)
       }

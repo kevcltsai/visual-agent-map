@@ -78,6 +78,7 @@ import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
 import { formatIssuesPatch, summaryForPrompt } from "./note-write-helpers";
 import { isBudgetExhausted } from "../../core/admission";
 import { plannedUpdateMode, SUMMARY_MANUAL, summaryOwner } from "../../core/detail-ai-hash";
+import { keptWebBasis } from "../../core/web-basis";
 import { keepDroppedContent, withoutSentences } from "../../core/steps/task/merge-check";
 import { isLookupOverBudget } from "../../ai/context-builder";
 import { lookThenWrite, lookupRequest } from "./card-lookup";
@@ -1107,7 +1108,11 @@ export class TopicRuns {
       ...(result.retrievals ? { researchRetrievedAt: new Date().toISOString() } : {}),
       // Nothing was found on the web: an older time stamp, or an address the AI wrote, says nothing about this text. (A fix inside the
       // picture-book's run keeps a text that was looked up before.)
-      webBasis: result.retrievals === 0 && !options.pipeline ? "none" : null,
+      ...(result.retrievals === 0
+        ? options.pipeline
+          ? keptWebBasis(latest)
+          : { webBasis: "memory" }
+        : { webBasis: null }),
       ...(mode === "top" ? { detailFormatIssues: [] } : formatIssuesPatch(result.formatIssues, language)),
       // A title-check run replaces the old suggestion, or removes it when this run has none; the title is the one just read
       // (the write is guarded, so a title edited meanwhile means nothing is written at all).

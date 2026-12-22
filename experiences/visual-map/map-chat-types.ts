@@ -428,8 +428,22 @@ export interface MapChatMessage {
   upgrades?: MapChatUpgrade[];
   /** On an assistant message: the name the AI would give the map, waiting for the user's press (in memory only). */
   nameOffer?: { title: string; take(): void };
-  /** On an assistant message: it ended early and its finished cards are on the map, so sending the question again would make them twice. */
-  kept?: boolean;
+  /** On an assistant message: it ended early and its finished cards went on the map; while they are there, sending the question again would make them twice. */
+  kept?: KeptCards;
+  /** On a failed assistant message: what it says once its question went out again (in memory only). */
+  record?: string;
+}
+
+/** The cards an answer that ended early left on the map (in memory only): `said` stands while they are there, `undone` after an undo. */
+export interface KeptCards {
+  said: string;
+  undone: string;
+  /** `undone` once the question went out again: without what to do before a new try. */
+  record?: string;
+  /** Their undo step, once they are written. */
+  step?: object;
+  /** That step is undone now. */
+  gone?: boolean;
 }
 
 /** One task: the question the user sent and the rounds that continued it, with their answers. Only the last answer shows the task's line. */

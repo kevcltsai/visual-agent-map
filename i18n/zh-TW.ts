@@ -2763,7 +2763,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "share.book_kind_unreadable": "讀不到這本書的種類，檔案暫以圖文書製作。",
   // Clipboard: copy and paste of branches inside one map
   "ui.clipboard_copy_failed": "沒有複製成功。請重新選取卡片再試一次。",
-  "ui.clipboard_paste_readonly": "這張圖現在是唯讀的，沒有貼上。等簡報結束或卡片讀取完再試。",
+  "ui.clipboard_paste_readonly": "沒有貼上。先結束簡報，或從「選取」換回「拖曳」，再貼上一次。",
   "ui.knowledge_ref_group": "來自其他圖的引用卡",
   "ui.knowledge_ref_from_0": "↗ 引用自〈{0}〉· 唯讀",
   "ui.knowledge_ref_loading": "正在讀取原卡…",
@@ -2788,7 +2788,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.knowledge_ref_export_notice": "引用只匯出標題。",
   "ui.clipboard_paste_invalid": "剪貼簿裡不是有效的分支，沒有貼上。請回到原本的圖重新複製。",
   "ui.clipboard_cut_mark": "已剪下",
-  "ui.clipboard_cut_readonly": "這張圖現在是唯讀的，沒有剪下。等簡報結束或卡片讀取完再試。",
+  "ui.clipboard_cut_readonly": "沒有剪下。先結束簡報，或從「選取」換回「拖曳」，再剪下一次。",
   "ui.clipboard_cut_into_own": "不能把分支貼到它自己底下，沒有移動。請改選其他卡片。",
   "ui.clipboard_cut_missing": "剪下的分支或目標卡片已經不在，沒有移動。請重新剪下再貼上。",
   "ui.clipboard_cut_cross_changed": "剪下分支的那張圖在剪下之後已經變動，沒有移動任何內容。請重新剪下。",

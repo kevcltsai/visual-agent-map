@@ -2938,7 +2938,7 @@ export const en = {
   // Clipboard: copy and paste of branches inside one map
   "ui.clipboard_copy_failed": "The branch was not copied. Select the cards and try again.",
   "ui.clipboard_paste_readonly":
-    "This map is read-only right now, so nothing was pasted. Try again after the presentation, or when the cards have loaded.",
+    'Nothing was pasted. End the presentation or switch from "Select" to "Drag", then paste again.',
   "ui.knowledge_ref_group": "Referenced cards from other maps",
   "ui.knowledge_ref_from_0": "↗ Reference from “{0}” · read-only",
   "ui.knowledge_ref_loading": "Reading the original card…",
@@ -2966,7 +2966,7 @@ export const en = {
     "The clipboard does not hold a valid branch, so nothing was pasted. Copy it again from its map.",
   "ui.clipboard_cut_mark": "Cut",
   "ui.clipboard_cut_readonly":
-    "This map is read-only right now, so nothing was cut. Try again after the presentation, or when the cards have loaded.",
+    'Nothing was cut. End the presentation or switch from "Select" to "Drag", then cut again.',
   "ui.clipboard_cut_into_own": "A branch cannot be pasted under itself, so nothing was moved. Select another card.",
   "ui.clipboard_cut_missing": "The cut branch or the target card is gone, so nothing was moved. Cut and paste again.",
   "ui.clipboard_cut_cross_changed":

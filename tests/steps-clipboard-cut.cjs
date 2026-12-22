@@ -234,8 +234,9 @@ test('P5 cut: pasting into its own branch or a descendant is refused and the map
   }
 });
 
-test('P5 cut: a read-only map (topic selection mode) cannot be cut', async () => {
+test('P5 cut: a read-only map (presenting, topic selection mode) cannot be cut', async () => {
   const cases = {
+    presenting: h => { h.view.presentationSession.presentation = { index: 0 }; },
     integration: h => { h.view.selection.toggleMultiSelect(); }
   };
   for (const [name, arrange] of Object.entries(cases)) {
@@ -244,7 +245,7 @@ test('P5 cut: a read-only map (topic selection mode) cannot be cut', async () =>
     const event = cutOf(h, ['leaf']);
     assert.equal(event.defaultPrevented, false, name);
     assert.equal(event.clipboardData.store.size, 0, `${name}: nothing written`);
-    assert.equal(h.notices.at(-1), 'This map is read-only right now, so nothing was cut. Try again after the presentation, or when the cards have loaded.', name);
+    assert.equal(h.notices.at(-1), 'Nothing was cut. End the presentation or switch from "Select" to "Drag", then cut again.', name);
     assert.equal(sessionOf(h).get(), null, `${name}: no cut recorded`);
   }
 });

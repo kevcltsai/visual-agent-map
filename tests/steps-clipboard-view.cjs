@@ -261,6 +261,7 @@ test('P4 paste: read-only situations (topic selection mode) write nothing and sa
     text: { 'text/plain': 'Alpha\n\tBeta' }
   };
   const cases = {
+    presenting: h => { h.view.presentationSession.presentation = { index: 0 }; },
     integration: h => { h.view.selection.toggleMultiSelect(); }
   };
   for (const [kind, data] of Object.entries(payloads)) for (const [name, arrange] of Object.entries(cases)) {
@@ -275,7 +276,7 @@ test('P4 paste: read-only situations (topic selection mode) write nothing and sa
     assert.equal(h.map().nodes.length, nodes, `${label}: no node`);
     assert.deepEqual(files(h), filesBefore, `${label}: no file`);
     assert.equal(h.history(), 0, `${label}: history unchanged`);
-    assert.equal(h.notices.at(-1), 'This map is read-only right now, so nothing was pasted. Try again after the presentation, or when the cards have loaded.', label);
+    assert.equal(h.notices.at(-1), 'Nothing was pasted. End the presentation or switch from "Select" to "Drag", then paste again.', label);
   }
 });
 

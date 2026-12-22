@@ -359,6 +359,7 @@ export const en = {
   "ui.research_media_chat": "this chat request",
   "ui.research_media_line_0_1_2_3": "Find images: {0} ({1}) · Find videos: {2} ({3})",
   "ui.research_media_web_off": "Web research is off: no images or videos were looked for.",
+  "ui.research_media_light": "Find images and videos: off · A quick research looks for neither",
   "ui.multi_research_stopped": "Research stopped: {0} of {1} succeeded, {2} failed, {3} skipped.",
   "ui.outline_import_partial": "Created {0} of {1} cards: {2}",
   "ui.outline_ai_generate": "Generate an outline with AI",
@@ -1570,6 +1571,8 @@ export const en = {
   "ui.map_chat_research_ask_message_0": "Research these cards: {0}",
   "ui.map_chat_research_ask_selected": "Research the selected cards.",
   "ui.map_chat_research_ask_then_0": "After the research: {0}",
+  "ui.map_chat_research_undo":
+    "To take back what this research wrote, press Cmd/Ctrl+Z on the map (later changes are undone first).",
   "ui.map_chat_basis_quote_0": "“{0}”",
   "ui.map_chat_basis_title_separator": ", ",
   "ui.map_chat_basis_research_0_1": "Based on research note {0} (cards: {1})",

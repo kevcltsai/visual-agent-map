@@ -26,6 +26,7 @@ import {
   type ChatBatchAnswer,
   type ChatBatchRequest
 } from "../../core/map-chat-batch";
+import { researchImageLine, researchProofLine } from "./research-proof-lines";
 import type { ResearchImageOutcome } from "../../core/steps/research-image/outcome";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import { chatResearchRequest } from "../../core/map-chat-plan";
@@ -47,6 +48,8 @@ export interface ResearchWebTally {
   searches: number;
   /** The pages opened, told beside the searches. */
   opened?: number;
+  /** The one line that says whether the run looked for images and videos, and why (settings or this chat request). */
+  media?: string;
   /** What the proofread of each Standard or In-depth card came to; nothing for a card that was never proofread. */
   proof?: ResearchProofOutcome[];
   /** What the picture search of each researched card without a picture came to; nothing for a card that was not searched or allowed a search. */
@@ -55,6 +58,8 @@ export interface ResearchWebTally {
   unsure?: number;
   /** The proofread between the cards did not happen, or left something they disagree on. */
   crossLeft?: boolean;
+  /** A card was written: the chat's record says how to take it back. */
+  written?: boolean;
 }
 
 /** Adds what the proofread and the picture search of one researched card came to (nothing for a card that was not written). */
@@ -67,6 +72,7 @@ export function tallyResearch(web: ResearchWebTally, result: Pick<AiResult, "pro
 export function addTally(run: ResearchWebTally, batch: ResearchWebTally): void {
   run.searches += batch.searches;
   if (batch.opened) run.opened = (run.opened ?? 0) + batch.opened;
+  if (batch.media) run.media = batch.media;
   if (batch.proof) (run.proof ??= []).push(...batch.proof);
   if (batch.image) (run.image ??= []).push(...batch.image);
   if (batch.crossLeft) run.crossLeft = true;
@@ -80,16 +86,21 @@ const leftLines = (web: ResearchWebTally): MapChatLine[] => [
 ];
 
 /**
- * What the record of a finished research batch keeps: the searches it made. Its proofread and picture search are not told (owner
- * 2026-12-22: a message without a next step is no message); what is left for the user stands under the finding, see `settleOpen`.
+ * What the folded record of a finished research batch keeps: its searches, proofread and picture search. The notice does not tell
+ * them (owner 2026-12-22: a message without a next step is no message); what is left for the user stands under the finding.
  */
 export function researchWebLines(web: ResearchWebTally): MapChatLine[] {
+  const proof = researchProofLine(web.proof ?? []);
+  const image = researchImageLine(web.image ?? []);
   return [
     ...(web.opened
       ? [{ status: "done" as const, text: t("ui.multi_research_searches_0_pages_1", web.searches, web.opened) }]
       : web.searches
         ? [{ status: "done" as const, text: t("ui.multi_research_searches_0", web.searches) }]
         : []),
+    ...(web.media ? [{ status: "done" as const, text: web.media }] : []),
+    ...(proof ? [{ status: "done" as const, text: proof }] : []),
+    ...(image ? [{ status: "done" as const, text: image }] : []),
     ...leftLines(web)
   ];
 }
@@ -566,7 +577,10 @@ export class ChatResearchRun {
           },
           undefined,
           web => {
-            const lines = researchWebLines(web);
+            const lines: MapChatLine[] = [
+              ...researchWebLines(web),
+              ...(web.written ? [{ status: "done" as const, text: t("ui.map_chat_research_undo") }] : [])
+            ];
             if (lines.length && chat && this.host.chat() === chat && !this.closed && chat.transcript().length === turns)
               chat.appendLines(lines);
           },

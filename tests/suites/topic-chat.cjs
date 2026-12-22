@@ -2248,7 +2248,7 @@ integrationTest('topic chat research-first: the unresearched leaves are research
 
 const PROOF = { fixed: 0, marked: 0, unreadable: 0, noSources: false };
 
-integrationTest('topic chat batch research does not report its proofread or picture search: research-first children, plan steps and research_standard', async () => {
+integrationTest('topic chat batch research does not report its proofread or picture search for research-first children and plan steps; research_standard does', async () => {
   // Research-first children of a synthesis.
   const h = await harness(); h.flatten(); const calls = stubResearch(h);
   h.view.synthesisDialog.startSynthesis = async (node, options, direction, failed, accepted, observer) => { accepted(); observer.onWritten(); };
@@ -2265,13 +2265,13 @@ integrationTest('topic chat batch research does not report its proofread or pict
   c.view.researchRun.runAgent = (node, run) => agent(node, { ...run, done: result => run.done({ ...result, proof: PROOF, image: { added: true } }) });
   const text = await startDeep(c, 'research-first');
   assert.ok(!text.includes(t('ui.proof_prefix_0', '')) && !text.includes(t('ui.image_prefix_0', '')), text);
-  // A research_standard action: the answer stands alone.
+  // A research_standard action: the lines come with the answer.
   const a = await harness(); const acalls = stubResearch(a);
   mockChat(a, answer([ACT.runMap('research_standard', [a.ids.a])], 'Researching.'));
   await a.host('a').submit('ask', 'research it'); await waitFor(() => acalls.length === 1);
   acalls[0].done({ summary: 'S', detail: 'D', proof: PROOF, image: { added: true } }); acalls[0].gate.resolve(); await finished(a);
   const answerText = a.entry('a').session.turns.at(-1).text;
-  assert.equal(answerText, 'Researching.');
+  assert.ok(answerText.startsWith('Researching.') && answerText.includes(t('ui.proof_prefix_0', t('ui.proof_clean'))) && answerText.includes(t('ui.image_prefix_0', t('ui.image_added'))), answerText);
 });
 
 integrationTest('topic chat chain: a stop in the middle writes nothing for the steps not run and says how far it got', async () => {

@@ -8,6 +8,7 @@ import type { MapChatConversation } from "./map-chat-conversation";
 import type { MapChatPanel, MapChatSteer, MapChatTurnHandle } from "./map-chat";
 import { INTEGRATION_DEPTHS, integrationCalls, subtreeStats, type IntegrationDepth } from "./subtree-plan";
 import { oneTimeMediaFrom } from "../../core/one-time-media";
+import { isCardTaskSentence } from "./chat-card-task";
 import type { TopicChatButtonKind } from "./topic-chat";
 import type { TopicChatEntry } from "./topic-chat-run";
 import type { TopicSteerEntry } from "./topic-chat-steer";
@@ -90,7 +91,7 @@ export class CardAi {
         title: t("ui.topic_chat_synthesize"),
         note: t("ui.card_ai_synthesize_note"),
         icon: "combine",
-        off: context.basisNodes(node.id).length ? busy : t("ui.topic_chat_no_children")
+        off: context.basisNodes(node.id).length ? busy : t("ui.card_ai_no_children")
       },
       // Merging needs two cards: the row says how to pick them, and the selection bar has the button.
       { title: t("ui.card_ai_merge"), note: "", icon: "merge", off: t("ui.card_ai_merge_note_0", shortcutLabel("Mod")) }
@@ -209,35 +210,59 @@ export class CardAi {
     this.host.mapChatConversation().supersedeChatPlan();
   }
 
-  /** More than one level below the card: asks how deep first, each choice with the most AI calls it can make. No AI, no write. */
+  /**
+   * Asks before an integration that costs or rewrites more than this card: how deep over more than one level, and whether to
+   * research first when subcards were never researched. Each choice says what it rewrites and the most AI calls it can make.
+   * No AI, no write. False: nothing to ask.
+   */
   private askDepth(chat: MapChatPanel, node: MapNode, text: string): boolean {
     const nodes = this.host.cardContext().subtreePlanNodes();
     const stats = subtreeStats(nodes, node.id);
-    if (stats.levels <= 1) return false;
+    const deep = stats.levels > 1;
+    if (!deep && !stats.directUnresearchedLeaves) return false;
     const basis = this.host.runAvailability().researchCallBasis(oneTimeMediaFrom(text));
     const children = nodes.filter(item => item.parentId === node.id).length;
+    const leaves = stats.directUnresearchedLeaves;
     const calls = (depth: IntegrationDepth): number => integrationCalls(stats, depth, basis);
+    // Every card with subcards on the way is rewritten, and so is every card that is researched.
+    const quickNotes = stats.directParents + leaves + 1;
     const texts: Record<IntegrationDepth, [string, string]> = {
       quick: [
-        t("ui.topic_chat_choice_quick"), // Its cards that were never researched are researched too: that is why it can cost more calls than the next one.
-        stats.directUnresearchedLeaves
-          ? t("ui.card_depth_quick_research_0_1_2", children, stats.directUnresearchedLeaves, calls("quick"))
-          : t("ui.card_depth_quick_0_1", children, calls("quick"))
+        t("ui.topic_chat_choice_quick"),
+        // The research of its cards is why it can cost more calls than the next choice.
+        leaves
+          ? t("ui.card_depth_quick_research_0_1_2_3", children, leaves, quickNotes, calls("quick"))
+          : t("ui.card_depth_quick_0_1_2", children, quickNotes, calls("quick"))
       ],
-      "bottom-up": [t("ui.topic_chat_choice_bottom_up"), t("ui.card_depth_bottom_up_0", calls("bottom-up"))],
+      "bottom-up": [
+        deep ? t("ui.topic_chat_choice_bottom_up") : t("ui.card_depth_as_is"),
+        t("ui.card_depth_bottom_up_0_1", stats.parents, calls("bottom-up"))
+      ],
       "research-first": [
         t("ui.topic_chat_choice_research_first"),
-        t("ui.card_depth_research_first_0_1", stats.unresearchedLeaves, calls("research-first"))
+        t(
+          "ui.card_depth_research_first_0_1_2",
+          stats.unresearchedLeaves,
+          stats.unresearchedLeaves + stats.parents,
+          calls("research-first")
+        )
       ]
     };
+    const offered: readonly IntegrationDepth[] = deep ? INTEGRATION_DEPTHS : ["research-first", "bottom-up"];
+    const edited = !isCardTaskSentence("synthesize", text);
     this.takeOver();
     chat.begin(this.spoken(node, "synthesize", text), undefined, false, "preparing");
-    chat.finish(t("ui.card_depth_message_0_1_2", stats.levels, stats.topics, stats.researched), []);
+    chat.finish(
+      deep
+        ? t("ui.card_depth_message_0_1_2", stats.levels, stats.topics, stats.researched)
+        : t("ui.card_depth_message_one_0_1", children, leaves),
+      []
+    );
     chat.showChoices({
       prompt: "",
       picked: false,
       options: [
-        ...INTEGRATION_DEPTHS.map(depth => ({
+        ...offered.map(depth => ({
           label: texts[depth][0],
           note: texts[depth][1],
           pick: () => {
@@ -248,7 +273,12 @@ export class CardAi {
         })),
         {
           label: t("ui.topic_chat_choice_cancel"),
-          pick: () => chat.appendLines([{ status: "skipped", text: t("ui.topic_chat_choice_cancelled") }])
+          pick: () => {
+            chat.appendLines([{ status: "skipped", text: t("ui.topic_chat_choice_cancelled") }]);
+            // Words the user wrote are not lost with the question.
+            if (edited && !chat.draft.trim() && this.nodeOf(node.id))
+              chat.cardBar.task.start({ kind: "synthesize", nodeId: node.id }, text);
+          }
         }
       ]
     });

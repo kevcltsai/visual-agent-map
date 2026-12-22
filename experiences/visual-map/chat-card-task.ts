@@ -20,6 +20,15 @@ export interface ChatCardTaskPanel {
   draftChanged(): void;
 }
 
+/** The sentences the strip itself writes for one kind of work: the first one, then its ways. */
+const sentencesOf = (kind: TopicChatButtonKind): string[] => [
+  topicChatSuggestion(kind),
+  ...TOPIC_CHAT_METHODS[kind].map(method => t(method.text))
+];
+/** True when `text` is a sentence of the strip that the user did not edit. */
+export const isCardTaskSentence = (kind: TopicChatButtonKind, text: string): boolean =>
+  sentencesOf(kind).includes(text.trim());
+
 /**
  * The work picked in a card's AI menu, waiting in the message field: a strip above the field names the work and its card and
  * lists the ways of doing it. Nothing runs until the message is sent; × makes the field an ordinary message again.
@@ -27,6 +36,8 @@ export interface ChatCardTaskPanel {
 export class ChatCardTask {
   private task: ChatCardTaskDraft | null = null;
   private el: HTMLElement | null = null;
+  /** The message box the strip is in. */
+  private box: HTMLElement | null = null;
 
   private inputEl!: () => HTMLTextAreaElement;
 
@@ -42,6 +53,7 @@ export class ChatCardTask {
 
   build(box: HTMLElement, inputEl: () => HTMLTextAreaElement): void {
     this.inputEl = inputEl;
+    this.box = box;
     this.el = box.createDiv({ cls: "vam-map-chat-task" });
     this.render();
   }
@@ -89,8 +101,7 @@ export class ChatCardTask {
   /** The sentence of this strip the field holds, or null when it holds the user's own words. */
   private wayOf(kind: TopicChatButtonKind): string | null {
     const now = this.inputEl().value.trim();
-    const own = [topicChatSuggestion(kind), ...TOPIC_CHAT_METHODS[kind].map(method => t(method.text))];
-    return own.find(text => text === now) ?? null;
+    return sentencesOf(kind).find(text => text === now) ?? null;
   }
 
   private write(text: string, before = ""): void {
@@ -110,6 +121,8 @@ export class ChatCardTask {
     el.empty();
     const task = this.task;
     el.hidden = !task;
+    // The references of the field are not sent with a card's work: they step aside until the field is an ordinary message again.
+    this.box?.toggleClass("has-card-task", !!task);
     if (!task) return;
     const head = el.createDiv("vam-map-chat-task-head");
     head.createSpan({
@@ -120,6 +133,7 @@ export class ChatCardTask {
         this.host().topicTitle(task.nodeId) ?? t("ui.card_task_gone")
       )
     });
+    head.createSpan({ cls: "vam-map-chat-task-scope", text: t("ui.card_task_scope") });
     const cancel = head.createEl("button", {
       cls: "vam-map-chat-task-cancel clickable-icon",
       text: "×",

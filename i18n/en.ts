@@ -1239,24 +1239,31 @@ export const en = {
   "ui.card_ask_ai": "Ask AI about the selected card",
   "ui.card_ai_expand_note": "Split it into subcards",
   "ui.card_ai_research_note": "Look things up and write them into this card's note",
-  "ui.card_ai_synthesize_note": "Turn the subcards below into a conclusion",
+  "ui.card_ai_synthesize_note": "Turn the subcards' findings into a conclusion, written into this card's note",
   "ui.card_ai_merge": "Merge",
-  "ui.card_ai_merge_note_0": "Two cards into one: hold {0} and click a card on the same level",
+  "ui.card_ai_merge_note_0": "Hold {0}, click another card under the same parent, then press Merge",
+  "ui.card_ai_no_children": "No subcards yet: use Expand above first",
   "ui.card_task_title_0_1": "{0} “{1}”",
   "ui.card_task_cancel": "Cancel and chat normally",
   "ui.card_task_sent_0_1_2": "{0} “{1}”: {2}",
   "ui.card_task_gone": "This card is no longer on the map.",
   "ui.card_task_depth": "Research depth",
+  "ui.card_task_scope": "Changes only this card and those below it",
   "ui.card_history_open": "Earlier chats with this card",
   "ui.card_history_title_0": "Earlier chats with “{0}”",
   "ui.card_depth_message_0_1_2":
-    "Below this card: {0} levels, {1} cards, {2} of them researched. How deep should it go? (AI calls are the most each can make, not counting retries.)",
-  "ui.card_depth_quick_0_1": "Read the {0} cards on the first level · at most {1} AI calls",
-  "ui.card_depth_quick_research_0_1_2":
-    "Read the {0} cards on the first level, researching the {1} not yet researched · at most {2} AI calls",
-  "ui.card_depth_bottom_up_0": "Level by level from the bottom, with what is there, no research · at most {0} AI calls",
-  "ui.card_depth_research_first_0_1":
-    "Research the {0} cards at the bottom first, then level by level · at most {1} AI calls",
+    "Below this card: {0} levels, {1} cards, {2} of them researched. How deep should it go? Rewritten notes can be undone. (AI calls are the most each can make, not counting retries.)",
+  "ui.card_depth_message_one_0_1":
+    "{1} of the {0} subcards are not researched yet. Research them first? Rewritten notes can be undone. (AI calls are the most each can make, not counting retries.)",
+  "ui.card_depth_quick_0_1_2":
+    "First settles the {0} cards on the first level, then this one · rewrites up to {1} notes · at most {2} AI calls",
+  "ui.card_depth_quick_research_0_1_2_3":
+    "First settles the {0} cards on the first level ({1} researched first), then this one · rewrites up to {2} notes · at most {3} AI calls",
+  "ui.card_depth_bottom_up_0_1":
+    "Uses what is there, level by level, no research · rewrites up to {0} notes · at most {1} AI calls",
+  "ui.card_depth_research_first_0_1_2":
+    "Researches the {0} cards at the bottom, then level by level · rewrites up to {1} notes · at most {2} AI calls",
+  "ui.card_depth_as_is": "Integrate what is there",
   "ui.topic_chat_sources_note": "Sources: this card's note",
   "ui.topic_chat_sources_note_map_one": "Sources: this card's note + 1 data source",
   "ui.topic_chat_sources_note_map_0": "Sources: this card's note + {0} data sources",
@@ -3422,8 +3429,7 @@ export const en = {
   "ui.topic_chat_choice_cancel": "Cancel",
   "ui.topic_chat_choice_cancelled": "Cancelled. Nothing was run.",
   "ui.topic_chat_progress_0_1": "Step {0} of {1}…",
-  "ui.topic_chat_subtree_done_0_1_2":
-    "Read {0} cards below ({1} not researched) and rewrote {2} notes, this one included.",
+  "ui.topic_chat_subtree_done_0_1": "Read the {0} cards below and rewrote {1} notes (this one included).",
   "ui.topic_chat_subtree_stopped_0_1": "Stopped. Finished {0} of {1}.",
   "ui.topic_chat_subtree_unfinished_0": "Not finished: {0}.",
   "ui.topic_chat_failed_subtree": "No subcard could be integrated.",

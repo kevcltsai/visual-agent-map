@@ -2415,6 +2415,8 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-map-chat-task { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px 0; font-size: var(--font-ui-smaller); }
 .vam-map-chat-task-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .vam-map-chat-task-title { min-width: 0; overflow: hidden; color: var(--text-accent); font-weight: var(--font-semibold); text-overflow: ellipsis; white-space: nowrap; }
+.vam-map-chat-task-scope { flex: 1 1 auto; color: var(--text-muted); }
+.vam-map-chat-composer.has-card-task > .vam-map-chat-chips { display: none; }
 .vam-map-chat-task-row { display: flex; flex-wrap: wrap; gap: 4px; }
 .vam-map-chat-composer .vam-map-chat-task button { height: auto; min-height: 24px; border: 0; background: transparent; box-shadow: none; font-size: var(--font-ui-smaller); cursor: pointer; }
 .vam-map-chat-composer .vam-map-chat-task button.vam-map-chat-task-cancel { flex: 0 0 auto; min-width: 24px; padding: 0; color: var(--text-muted); }

@@ -18,7 +18,7 @@ import { t, type ContentLanguage } from "../../i18n";
 import type { MapSession } from "./session/map-session";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { type Note } from "../../repository";
-import { subtreeStats, unresearchedList, type IntegrationDepth } from "./subtree-plan";
+import { subtreeStats, type IntegrationDepth } from "./subtree-plan";
 import { type TopicChatKind, type TopicChatTurn } from "./topic-chat";
 import { TopicChatSteers } from "./topic-chat-steer";
 import type { TopicChatRun, TopicChatEntry } from "./topic-chat-run";
@@ -366,7 +366,8 @@ export class TopicChatTurns {
         return;
       }
     }
-    const toResearch = (chain ? [] : (this.map?.nodes ?? [])).filter(item => {
+    // "Integrate what is there" over one level researches nothing first.
+    const toResearch = (chain || depth === "bottom-up" ? [] : (this.map?.nodes ?? [])).filter(item => {
       if (item.parentId !== node.id) return false;
       const status = this.notes.get(item.id)?.status;
       return (status === "idea" || status === "error") && !this.cardRuns.holds(item, "chat");
@@ -395,7 +396,7 @@ export class TopicChatTurns {
           referenceGroups: await this.cardContext.readMapSourceGroups(controller.signal)
         }),
         // Only a chosen depth over a deeper subtree (the chain) sends the outline; a plain integration keeps its old form.
-        ...(depth !== undefined ? { subtreeIntegration: true } : {}),
+        ...(chain ? { subtreeIntegration: true } : {}),
         runOnce: choice,
         signal: controller.signal,
         onProgress: () => {},
@@ -477,15 +478,14 @@ export class TopicChatTurns {
       failure: string | undefined;
     }
   ): void {
-    const { entry, node, controller, live } = job;
+    const { entry, controller, live } = job;
     const { chain, researchedFirst, children, web, written, failure } = result;
     const webText = researchWebText(web);
     if (written && chain) {
-      const finished = unresearchedList(this.cardContext.subtreePlanNodes(), node.id);
       this.settleTopicChat(
         entry,
         [
-          t("ui.topic_chat_subtree_done_0_1_2", chain.read, finished.total, chain.rewritten + 1),
+          t("ui.topic_chat_subtree_done_0_1", chain.read, chain.rewritten + 1),
           chain.unfinished.length
             ? t("ui.topic_chat_subtree_unfinished_0", chain.unfinished.join(t("ui.list_separator")))
             : "",

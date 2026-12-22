@@ -53,7 +53,7 @@ test('the button is the first control of the zoom bar with a label, haspopup dia
   assert.equal(button.attrs['aria-haspopup'], 'dialog');
   assert.equal(button.attrs['aria-expanded'], 'false');
   assert.equal(find(button, i => i.cls === 'vam-usage-icon').iconName, 'gauge');
-  assert.equal(find(button, i => i.cls === 'vam-usage-number').text, '1.4k');
+  assert.equal(button.children.length, 1, 'the bar shows the icon alone (owner 2026-12-23); the number is in the label and the panel');
 });
 
 test('click opens the panel; Esc, an outside press and a second click close it and the focus returns to the button', async () => {
@@ -97,12 +97,12 @@ test('a store change rewrites the numbers in the same elements: nothing is rebui
   const { store } = await newStore([{ inputTokens: 100, outputTokens: 0 }]);
   const h = rig(store);
   h.button().click();
-  const panel = h.panel(); const strong = find(panel, i => i.tag === 'strong'); const number = find(h.button(), i => i.cls === 'vam-usage-number');
-  assert.equal(number.text, '100');
+  const panel = h.panel(); const strong = find(panel, i => i.tag === 'strong'); const label = () => h.button().attrs['aria-label'];
+  assert.equal(label(), 'Token usage: today 100');
   store.record(row({ inputTokens: 900, outputTokens: 100 }));
   assert.equal(h.panel(), panel); assert.equal(find(h.panel(), i => i.tag === 'strong'), strong);
-  assert.equal(number.text, '1.1k'); assert.equal(strong.text, '1.1k');
-  assert.equal(h.button().attrs['aria-label'], 'Token usage: today 1.1k');
+  assert.equal(strong.text, '1.1k');
+  assert.equal(label(), 'Token usage: today 1.1k');
 });
 
 test('a render rebuilds the zoom bar: mount puts the button back and keeps an open panel open', async () => {
@@ -133,7 +133,6 @@ test('an unreadable store shows the error sentence and a dash, never zero', asyn
   await broken.load();
   const h = rig(broken);
   assert.equal(h.button().attrs['aria-label'], 'Token usage: unavailable');
-  assert.equal(find(h.button(), i => i.cls === 'vam-usage-number').text, '–');
   h.button().click();
   assert.equal(find(h.panel(), i => i.cls === 'vam-usage-error').hidden, false);
   assert.ok(findAll(h.panel(), i => i.cls === 'vam-usage-section').every(s => s.hidden));
@@ -145,9 +144,9 @@ test('stop unsubscribes from the store and closes the panel', async () => {
   h.button().click();
   h.control.stop();
   assert.equal(h.panel(), undefined);
-  const number = find(h.button(), i => i.cls === 'vam-usage-number'); const before = number.text;
+  const label = () => h.button().attrs['aria-label']; const before = label();
   store.record(row({ inputTokens: 5000 }));
-  assert.equal(number.text, before, 'no update after stop');
+  assert.equal(label(), before, 'no update after stop');
   assert.equal(h.doc.listeners.keydown.length, 0);
 });
 
@@ -198,12 +197,11 @@ test('arrow keys move the choice (wrapping) and the focus; other keys do nothing
   assert.equal(press('a'), false); assert.deepEqual(checked(h), ['Codex']);
 });
 
-test('the filter narrows the totals; the zoom-bar number stays Total', async () => {
+test('the filter narrows the totals; the label of the button stays Total', async () => {
   const h = rig((await newStore(mixed)).store);
   h.button().click();
   pick(h, 'Claude');
   assert.equal(strongs(h)[0], '1.2k');
-  assert.equal(find(h.button(), i => i.cls === 'vam-usage-number').text, '1.7k');
   assert.equal(h.button().attrs['aria-label'], 'Token usage: today 1.7k');
   pick(h, 'Codex');
   assert.equal(strongs(h)[0], '~500');
@@ -319,7 +317,7 @@ test('mount moves document listeners to the new overlay and close releases its a
 test('incomplete subtotals are non-exact and the footer explains missing reports', async () => {
   const { store } = await newStore([{ inputTokens: 120, outputTokens: 0, incomplete: true }]);
   const h = rig(store);
-  assert.equal(find(h.button(), i => i.cls === 'vam-usage-number').text, '~120');
+  assert.equal(h.button().attrs['aria-label'], 'Token usage: today ~120');
   h.button().click();
   assert.ok(strongs(h).includes('~120'));
   assert.equal(foot(h)[1].hidden, false);

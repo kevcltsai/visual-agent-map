@@ -13,7 +13,7 @@ export function bookFootText(model: BookProgressModel): string {
   const pct = model.denominator ? Math.min(99, Math.round((model.lit / model.denominator) * 100)) : 0;
   return t("ui.book_foot_0", pct);
 }
-/** The track in three colours (plan, writing, proofread lit lights) and its foot: percentage, and the time left once known. */
+/** The track in three colours (plan, writing, proofread lit lights) and, once known, the time left under it. The percentage is for screen readers only (owner 2026-12-23: the stage row says how far it is). */
 export function renderTrack(bar: HTMLElement, model: BookProgressModel): void {
   const track = bar.createDiv("vam-book-track");
   const foot = bookFootText(model);
@@ -30,10 +30,9 @@ export function renderTrack(bar: HTMLElement, model: BookProgressModel): void {
     if (!count) continue;
     track.createSpan({ cls: `vam-book-seg is-${key}` }).style.width = `${(count / total) * 100}%`;
   }
-  const row = bar.createDiv("vam-book-foot");
-  row.createSpan({ cls: "vam-book-foot-pct", text: foot });
   // "About N minutes left" only when the runner has a real speed (ETA_MIN_CARDS finished cards); no number is made up.
-  if (model.etaSeconds !== undefined) row.createSpan({ cls: "vam-book-bar-eta", text: bookEtaText(model.etaSeconds) });
+  if (model.etaSeconds !== undefined)
+    bar.createDiv("vam-book-foot").createSpan({ cls: "vam-book-bar-eta", text: bookEtaText(model.etaSeconds) });
 }
 
 export const CELL_KEY: Record<StageCell["key"], TranslationKey> = {

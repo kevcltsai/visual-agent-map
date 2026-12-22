@@ -535,7 +535,7 @@ async function backgroundSynthesisFixture(askModel) {
   const view = new VisualAgentMapView({ app }, attachTopicRuns(plugin)); view.path = mapPath; view.map = mapDoc; view.render = () => {}; view.mapWrite.hydrate = async () => {}; view.cardContext.ancestorContext = async () => '';
   const options = () => ({ researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] });
   const draftResult = { summary: 'Draft summary', detail: 'Draft detail', visualReferences: [], suggestions: [] };
-  return { repo, parent, plugin, view, contexts, options, draftResult };
+  return { app, repo, parent, plugin, view, contexts, options, draftResult };
 }
 // Integrating the whole subtree (P1): the update mode default and the outline the root's prompt carries.
 async function subtreeFixture(parentStyle, ask) {
@@ -566,6 +566,24 @@ integrationTest('integration with no note style set is a whole rewrite: the old 
   assert.equal(context.updateMode, 'fresh');
   assert.match(context.subtreeOutline, /- Child\n {2}- Grand topic — Grand summary \[unresearched\]/);
   assert.match(context.subtreeOutline, /Unresearched topics: 1 of 2\. Grand topic\./);
+});
+// 可信度: an integration looks nothing up, so it never shows a level its cards do not have (a new card is in web mode from the start).
+integrationTest('an integration records whether its cards were looked up: 低 from cards never researched, 中 from researched ones; undo takes the record back', async () => {
+  const { trustLevel } = load('core/card-trust.ts', { obsidian });
+  const f = await subtreeFixture();
+  const read = () => f.repo.readNote(f.parent.path), raw = () => f.app.vault.read(f.app.vault.getAbstractFileByPath(f.parent.path));
+  const integrate = () => f.view.topicIntegration.integrateChildren(f.parent, { ...f.options(), subtreeIntegration: true }, 'Integrate', undefined, m => assert.fail(m));
+  await f.repo.updateNote(f.parent.path, { researchMode: 'research', aiDetail: 'rewrite', summary: 'AI conclusion', detail: 'AI knowledge' });
+  await integrate();
+  assert.match(await raw(), /web-basis: none/);
+  assert.equal(trustLevel(await read()), 1);
+  await f.view.history.undo().undo();
+  assert.doesNotMatch(await raw(), /web-basis/);
+  await f.repo.updateNote(f.parent.path, { aiDetail: 'rewrite', detail: '' });
+  await f.repo.updateNote(f.child.path, { researchMode: 'research', researchRetrievedAt: '2026-12-22T10:00:00.000Z', aiDetail: 'result', summary: 'Looked up summary', detail: 'Looked up finding.' });
+  await integrate();
+  assert.match(await raw(), /web-basis: cards/);
+  assert.equal(trustLevel(await read()), 2);
 });
 integrationTest('an explicit note style that merges keeps the merge update (and the old Detail) in the integration', async () => {
   const f = await subtreeFixture('builtin:general');
@@ -1112,7 +1130,7 @@ integrationTest('a failing topic is recorded and does not stop the others', asyn
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
   const state = h.plugin.expansionBatches.get(h.key);
   assert.equal(state.completed, 3); assert.equal(state.failures.length, 1); assert.match(state.failures[0], /model exploded/);
-  assert.ok(h.notices.some(text => text.startsWith('Research finished, updated cards: 2. Research did not work out, cards: 1.')), h.notices.join('|'));
+  assert.ok(h.notices.some(text => text.startsWith('Research finished, updated cards: 2. Failed: B.')), h.notices.join('|'));
 });
 integrationTest('multi research needs at least one topic', async () => {
   const h = await multiResearchHarness(['A']);
@@ -1229,7 +1247,7 @@ integrationTest('multi research: stopped after one card was written and one fail
   await until(() => state().succeeded === 1 && state().failures.length === 1);
   h.view.multiResearch.stopMultiResearch();
   await until(() => state().status !== 'running');
-  assert.match(h.notices.at(-1), /^Research stopped\. Updated cards: 1\. Cards not done: 1; their content has not changed\. .*Retry failed cards/, h.notices.at(-1));
+  assert.match(h.notices.at(-1), /^Research stopped\. Updated cards: 1\. Cards not done: 1; their content has not changed\. Failed: B\. To try again, press “Retry failed cards”/, h.notices.at(-1));
 });
 integrationTest('multi research: a topic that became busy before dispatch is skipped, not failed', async () => {
   const h = await multiResearchHarness([...'ABCDEFGHIJKLM']);
@@ -1251,7 +1269,7 @@ integrationTest('multi research summary counts only successful topics as succeed
   await until(() => h.runs.length === 2);
   h.finish.get('A')('boom'); h.finish.get('B')();
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
-  assert.equal(h.notices.at(-1), 'Research finished, updated cards: 1. Research did not work out, cards: 1. Press “Retry failed cards” at the top of the map.');
+  assert.equal(h.notices.at(-1), 'Research finished, updated cards: 1. Failed: A. To try again, press “Retry failed cards” at the top of the map.');
 });
 integrationTest('multi research: a look-up again the chat asked for fails: the notice points back to the chat, and the map keeps no second retry button', async () => {
   const h = await multiResearchHarness(['A']);
@@ -2807,7 +2825,7 @@ test('live sources on the card: searches then pages, three lines at most, gone o
   store.stage('a.md', 'x', 'reading', 2);
   for (const url of ['https://www.a.org/1', 'https://b.org/2', 'https://c.org/3']) store.source('a.md', 'x', { kind: 'page', url });
   list = el('ul'); view.hoverPreview.fillCardSources(list, store.get('a.md'));
-  assert.deepEqual(lines(list), [['vam-card-sources-count', 'Searched 1 · read 3 sites'], ['vam-card-source is-page', 'b.org'], ['vam-card-source is-page is-current', 'c.org']]);
+  assert.deepEqual(lines(list), [['vam-card-source is-page', 'b.org'], ['vam-card-source is-page is-current', 'c.org']]);
   assert.equal(view.researchPaint.cardShowsSources(store.get('a.md'), { title: 'T', summary: 'A stored summary' }), false, 'a stored summary stays');
   store.stage('a.md', 'x', 'writing', 3);
   assert.equal(view.researchPaint.cardShowsSources(store.get('a.md'), idea), true, 'still listed until the preview arrives');

@@ -653,6 +653,16 @@ test('research: a double click is registered before the note is read, so only th
   assert.equal(h.runs.isRunning('A.md'), false); assert.equal(h.running.has('A.md'), false); assert.equal(h.activeTasks.has('A.md'), false);
 });
 
+test('a research that found nothing on the web says so in the same write; one that used the web takes that back', async () => {
+  for (const [retrievals, basis] of [[0, 'none'], [2, null]]) {
+    const h = researchRuns({ reply: { retrievals } });
+    await (await h.runs.start('A.md', 'research', h.options({}))).finished;
+    const patch = h.log.writes.map(([, item]) => item).find(item => item.status === 'completed');
+    assert.equal(patch.webBasis, basis);
+    assert.equal('researchRetrievedAt' in patch, retrievals > 0);
+  }
+});
+
 test('research on a note that cannot be written: the raw failure is logged and kept for the card until the next run', async () => {
   const h = researchRuns({});
   const write = h.runs.ports.repository().updateNote; const refuse = async () => { throw new Error("EACCES: permission denied, open 'A.md'"); };

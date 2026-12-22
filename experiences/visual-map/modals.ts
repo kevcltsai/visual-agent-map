@@ -1,4 +1,5 @@
 // Modals and task helpers used by the Visual Map view; moved from view.ts unchanged.
+import { plainErrorText } from "../../ui/error-notice-log";
 import type VisualAgentMapPlugin from "../../main";
 import { defaultOutputLanguage } from "../../core/content-language";
 import {
@@ -373,11 +374,7 @@ export class NextStepModal extends Modal {
       } catch (error) {
         // A task already handed to the background can still fail after the dialog closed; say so.
         if (this.closed && !controller.signal.aborted) errorNotice(error);
-        this.failed(
-          panel,
-          button,
-          controller.signal.aborted ? t("ui.ai_task_cancelled") : error instanceof Error ? error.message : String(error)
-        );
+        this.failed(panel, button, controller.signal.aborted ? t("ui.ai_task_cancelled") : plainErrorText(error));
       } finally {
         this.endBackground();
         const backgroundTaskRunning = [...(this.plugin.activeTasks?.keys?.() ?? [])].some(
@@ -405,7 +402,7 @@ export class NextStepModal extends Modal {
         : (await this.plugin.aiReadyForModel(model)) && (await start(), true);
       if (!started) button.disabled = false;
     } catch (error) {
-      this.failed(panel, button, error instanceof Error ? error.message : String(error));
+      this.failed(panel, button, plainErrorText(error));
     } finally {
       this.runPending = false;
     }

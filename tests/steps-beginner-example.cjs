@@ -41,7 +41,14 @@ test('example data: zh-TW only, marked as test data, one root, every parent exis
   const cards = data.exampleForLanguage('zh-TW').cards; assert.ok(cards.length >= 8 && cards.length <= 10, `${cards.length} cards`);
   const under = cards.find(card => card.title.startsWith('萃取不足')); assert.deepEqual(plain(cards.filter(card => card.parentId === under.id).map(card => card.title)), ['研磨太粗', '水溫太低'], 'why it is sour');
   const fix = cards.find(card => card.title === '怎麼調整'); assert.ok(cards.some(card => card.parentId === fix.id), 'what to change');
-  assert.doesNotMatch(JSON.stringify(cards), /[0-9０-９]/, 'no figure without a source');
+  assert.doesNotMatch(JSON.stringify(cards.map(card => [card.title, card.summary, card.note])), /[0-9０-９]/, 'no figure without a source');
+});
+
+test('example data: one card carries a finished note with headings, numbered steps, a table and a link that cannot pass for a source', () => {
+  const full = data.exampleForLanguage('zh-TW').cards.filter(card => card.fullNote); assert.equal(full.length, 1); assert.notEqual(full[0].parentId, null); assert.equal(full[0].trust, 2, 'framed as a quick research is on the real map');
+  const text = full[0].fullNote; assert.match(text, /^### /m); assert.match(text, /^1\. .+\n2\. /m); assert.match(text, /^\|[- |]+\|$/m);
+  const urls = [...text.matchAll(/https?:\/\/[^)\s]+/g)].map(match => match[0]); assert.deepEqual(urls, ['https://example.com/'], 'a reserved address, called a sample'); assert.match(text, /測試筆記/);
+  assert.doesNotMatch(text.replace(/https?:\/\/[^)\s]+|^\d+\. |\[\^\d+\]/gm, ''), /[0-9０-９]/, 'no figure without a source');
 });
 
 test('the example shows tokens and time at most, never a money amount', () => {
@@ -50,10 +57,13 @@ test('the example shows tokens and time at most, never a money amount', () => {
   assert.doesNotMatch(text, /US\$|USD|美元|美金|\$\s?\d/);
 });
 
-const openReader = (callbacks = {}) => {
+// Stands in for Obsidian's renderer: records what it was given and whose life it is tied to, and draws the text as one paragraph.
+const renderer = () => { const calls = []; const lives = []; class Component { constructor() { this.on = false; lives.push(this); } load() { this.on = true; } unload() { this.on = false; } }
+  return { calls, lives, Component, MarkdownRenderer: { render: async (app, markdown, el, path, owner) => { calls.push({ markdown, path, owner }); await dom.tick(); el.createEl('p', { text: markdown }); } } }; };
+const openReader = (render = renderer()) => {
   const Modal = dom.makeModal();
-  const obsidian = { ...S.obsidian, Modal };
-  const mod = S.load('experiences/visual-map/example-reader.ts', { obsidian: { ...obsidian, setIcon() {} } }, { createSvg: dom.createSvg });
+  const obsidian = { ...S.obsidian, Modal, Component: render.Component, MarkdownRenderer: render.MarkdownRenderer }; const createDiv = options => dom.element('div', options);
+  const mod = S.load('experiences/visual-map/example-reader.ts', { obsidian: { ...obsidian, setIcon() {} } }, { createSvg: dom.createSvg, createDiv });
   // An app that fails on any use: the reader must not touch the vault, workspace or anything else.
   const app = new Proxy({}, { get(_, key) { throw new Error(`the reader used app.${String(key)}`); } });
   const log = []; const example = data.exampleForLanguage('zh-TW');
@@ -78,6 +88,7 @@ test('reader: besides the cards one icon key and one button, "use my topic", whi
 
 test('reader styles: the map asks for the height its tree needs and is the only part that gives way, so the button is in view with no scrolling', () => {
   const css = read('styles.css'); assert.match(css, /\.modal\.vam-example-reader \{[^}]*height: auto; max-height: /);
+  assert.match(css, /\.vam-example-reader\.is-reading :is\([^)]*\.vam-example-said, \.vam-example-viewport\)[^{]*\{ display: none; \}/, 'one thing at a time'); assert.match(css, /\.vam-example-full-body \{[^}]*min-height: 0;[^}]*overflow: auto;/);
   for (const part of ['badge', 'said', 'bar']) assert.match(css, new RegExp(`\\.vam-example-reader \\.vam-example-${part} \\{ flex: none;`)); assert.match(css, /\.vam-example-viewport \{ flex: 0 1 var\(--vam-example-height, 480px\); min-height: 0;/);
 });
 
@@ -129,6 +140,45 @@ test('reader map: a press on a card shows its note and marks it; a drag that sta
   for (const [i, key] of [[2, 'Enter'], [3, ' ']]) { cards[i].fire('keydown', { key }); assert.ok(dom.texts(note).includes(r.example.cards[i].note), `key ${key}`); }
 });
 
+// The finished note of a card, in the place of the map.
+const fullCard = r => r.example.cards.findIndex(card => card.fullNote); const more = r => r.button('Read the full note'); const area = r => dom.find(r.modal.contentEl, i => i.hasClass?.('vam-example-full'));
+const openNote = async (r = openReader()) => { parts(r).cards[fullCard(r)].click(); more(r).click(); await dom.tick(); await dom.tick(); return r; };
+
+test('full note: only the card that has one offers it, and only that card is framed as researched', () => {
+  const r = openReader(); const { cards } = parts(r);
+  r.example.cards.forEach((card, i) => { cards[i].click(); assert.equal(!!more(r), !!card.fullNote, card.id); assert.equal(cards[i].dataset.trust, card.trust ? String(card.trust) : undefined, card.id); });
+  assert.equal(area(r), undefined); assert.equal(dom.findAll(parts(r).note, i => i.tag === 'button').length, 0, 'the button is not read out with the note');
+});
+
+test('full note: takes the place of the map with a named region that holds the keyboard, and going back leaves the map and the focus as they were', async () => {
+  const render = renderer(); const r = openReader(render); const { stage, viewport, cards } = parts(r); viewport.getBoundingClientRect = () => ({ left: 0, top: 0 });
+  cards[fullCard(r)].click(); viewport.fire('wheel', { deltaY: -200, deltaMode: 0, clientX: 5, clientY: 5 }); const at = stage.style.transform;
+  for (const leave of [() => { const back = dom.find(area(r), i => i.hasClass?.('vam-example-back')); assert.ok(dom.texts(back).includes('Back to the map')); back.click(); }, () => r.modal.scope.press('Escape')]) {
+    more(r).click(); await dom.tick(); await dom.tick(); const card = r.example.cards[fullCard(r)];
+    assert.ok(r.modal.modalEl.hasClass('is-reading')); const body = dom.find(area(r), i => i.attrs.role === 'region'); assert.equal(body.attrs['aria-label'], card.title); assert.equal(body.attrs.tabindex, '0'); assert.equal(dom.focusedNow(), body);
+    assert.ok(dom.texts(body).join().includes('### ')); assert.equal(render.calls.at(-1).path, ''); assert.equal(render.lives.at(-1).on, true); assert.equal(render.calls.at(-1).owner, render.lives.at(-1));
+    r.modal.contentEl.fire('keydown', { key: 'ArrowDown' }); r.modal.contentEl.fire('keydown', { key: '0' }); assert.equal(stage.style.transform, at, 'the keys belong to the note');
+    leave(); assert.equal(r.modal.closeCount, 0, 'the window stays'); assert.equal(area(r), undefined); assert.equal(r.modal.modalEl.hasClass('is-reading'), false); assert.equal(render.lives.at(-1).on, false, 'released');
+    assert.equal(stage.style.transform, at); assert.equal(cards[fullCard(r)].attrs['aria-pressed'], 'true'); assert.equal(dom.focusedNow(), more(r));
+  }
+  r.modal.scope.press('Escape'); assert.equal(r.modal.closeCount, 1, 'on the map Escape closes the window');
+});
+
+test('full note: closing the window releases it, also while it is still being drawn; "use my topic" is still there', async () => {
+  const render = renderer(); const r = await openNote(openReader(render)); r.button('Use my topic').click(); assert.deepEqual(r.log, ['useMine']); assert.equal(render.lives.at(-1).on, false);
+  const slow = openReader(render); parts(slow).cards[fullCard(slow)].click(); more(slow).click(); const body = dom.find(area(slow), i => i.attrs.role === 'region'); slow.modal.close(); await dom.tick(); await dom.tick(); assert.equal(body.children.length, 0, 'nothing is drawn into a closed window');
+  const broken = renderer(); broken.MarkdownRenderer.render = async () => { throw new Error('x'); }; const b = await openNote(openReader(broken)); assert.ok(dom.texts(area(b)).includes(b.example.cards[fullCard(b)].note), 'the short note stands in');
+});
+
+test('full note text: no frontmatter or repeated title; note links become words, pictures and embedded notes go, code stays', () => {
+  const { exampleNoteText } = S.load('experiences/visual-map/example-note.ts', { obsidian: S.obsidian });
+  assert.equal(exampleNoteText('---\nstatus: completed\n---\n# T\n\nA [[Folder/Note#Part|words]], [[Folder/Note]] and [[B#C]].', 'T'), 'A words, Note and B.');
+  assert.equal(exampleNoteText('# Other\n\nx', 'T'), '# Other\n\nx');
+  assert.equal(exampleNoteText('a ![[pic.png]]b ![alt](x.png)c ![](https://example.com/a_(1).png)d ![alt][ref]e', 'T'), 'a b c d e');
+  assert.equal(exampleNoteText('| [[A\\|a]] | `[[x]]` |\n```\n![[y]]\n```', 'T'), '| a | `[[x]]` |\n```\n![[y]]\n```');
+  assert.equal(exampleNoteText('[site](https://example.com/) [^1]\n\n[^1]: [s](https://example.com/)', 'T'), '[site](https://example.com/) [^1]\n\n[^1]: [s](https://example.com/)');
+});
+
 test('reader map: keys and the wheel move and zoom it, one press shows the whole map again', () => {
   const r = openReader(); const { stage, viewport, whole } = parts(r); const map = viewport.parent; const home = stage.style.transform; const at = () => stage.style.transform;
   for (const key of ['+', '-', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) { map.fire('keydown', { key }); assert.notEqual(at(), home, key); map.fire('keydown', { key: '0' }); assert.equal(at(), home, `0 after ${key}`); }
@@ -137,10 +187,10 @@ test('reader map: keys and the wheel move and zoom it, one press shows the whole
 });
 
 test('reader source: builds from data only (no repository, session, AI, vault write or send call)', () => {
-  for (const file of ['experiences/visual-map/example-reader.ts', 'experiences/visual-map/example-map.ts', 'experiences/visual-map/onboarding-example.ts', 'core/beginner-guide.ts']) {
+  for (const file of ['experiences/visual-map/example-reader.ts', 'experiences/visual-map/example-map.ts', 'experiences/visual-map/example-note.ts', 'experiences/visual-map/onboarding-example.ts', 'core/beginner-guide.ts']) {
     const source = read(file);
     const imports = [...source.matchAll(/from\s+"([^"]+)"/g)].map(m => m[1]);
-    for (const spec of imports) assert.ok(['obsidian', '../../i18n', './onboarding-example', './onboarding-example.zh-TW.json', './example-map', ...PURE].includes(spec), `${file} imports ${spec}`);
+    for (const spec of imports) assert.ok(['obsidian', '../../i18n', './onboarding-example', './onboarding-example.zh-TW.json', './example-map', './example-note', '../../core/link-rewrite', ...PURE].includes(spec), `${file} imports ${spec}`);
     assert.doesNotMatch(source.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\bpointers\.delete\(/g, ''), /\.(create|modify|process|write|append|trash|delete)\(|send\(|prompt|callAi/i, file);
   }
 });

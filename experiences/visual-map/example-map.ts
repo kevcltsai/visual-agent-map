@@ -27,7 +27,8 @@ const LAYOUT = { direction: "right", spacing: "compact" } as const;
 /**
  * The example's cards as a picture of a map: laid out and joined by the same pure functions as a real map (`arrangeMap`,
  * `edgePathData`, `zoneRects`) and drawn with the real map's classes, but with no map file, session, repository or AI port. It can
- * be moved, zoomed and fitted; one card is always selected and its note stands under the map. Nothing can be edited.
+ * be moved, zoomed and fitted; one card is always selected and its short note stands under the map, with a button for the finished
+ * note when the card has one. Nothing can be edited.
  */
 export class ExampleMap {
   private view: View = { scale: 1, x: 0, y: 0 };
@@ -37,6 +38,10 @@ export class ExampleMap {
   private readonly zone: SVGElement;
   private readonly edges: SVGElement;
   private readonly noteEl: HTMLElement;
+  private readonly whole: HTMLElement;
+  private more: HTMLElement | null = null;
+  /** The finished note stands in the place of the map: the map keeps its view and leaves the keys alone. */
+  covered = false;
   /** The row under the map: the note, the key that shows the whole map, and what the window adds. */
   readonly bar: HTMLElement;
   private readonly cards = new Map<string, HTMLElement>();
@@ -50,7 +55,8 @@ export class ExampleMap {
 
   constructor(
     root: HTMLElement,
-    private readonly example: OnboardingExample
+    private readonly example: OnboardingExample,
+    private readonly read: (card: ExampleCard) => void
   ) {
     this.viewport = root.createDiv({
       cls: "vam-viewport vam-example-viewport",
@@ -68,22 +74,27 @@ export class ExampleMap {
     for (const card of example.cards) this.cards.set(card.id, this.drawCard(card));
     this.bar = root.createDiv({ cls: "vam-example-bar" });
     this.noteEl = this.bar.createDiv({ cls: "vam-example-card-note", attr: { role: "status" } });
-    // Opens as a freshly built map does: the main card selected, its note in view.
-    this.open(example.cards[0]);
-    const whole = this.bar.createEl("button", {
+    this.whole = this.bar.createEl("button", {
       cls: "vam-example-fit",
       attr: { type: "button", "aria-label": t("ui.guide_example_fit") }
     });
-    setIcon(whole, "maximize");
-    whole.addEventListener("click", () => this.fit());
+    setIcon(this.whole, "maximize");
+    this.whole.addEventListener("click", () => this.fit());
+    // Opens as a freshly built map does: the main card selected, its note in view.
+    this.open(example.cards[0]);
     this.listen(root);
     this.fit();
     if (typeof ResizeObserver === "undefined") return;
     // The first layout may report no size yet, and the window can be resized: keep the whole map in view until the user moves it.
     this.resizeObserver = new ResizeObserver(() => {
-      if (!this.moved) this.fit();
+      if (!this.moved && !this.covered) this.fit();
     });
     this.resizeObserver.observe(this.viewport);
+  }
+  /** Back from a finished note: the focus returns to the button that opened it. */
+  uncover(): void {
+    this.covered = false;
+    this.more?.focus();
   }
   dispose(): void {
     this.resizeObserver?.disconnect();
@@ -97,6 +108,8 @@ export class ExampleMap {
       cls: "vam-node vam-example-card",
       attr: { role: "button", tabindex: "0", "aria-pressed": "false", "data-node-id": card.id }
     });
+    // Only the frame, as on the real map (card-trust.ts).
+    if (card.trust) el.dataset.trust = String(card.trust);
     el.createDiv({ cls: "vam-card-title", text: card.title });
     el.createEl("p", { cls: "vam-card-summary", text: card.summary });
     el.addEventListener("click", () => {
@@ -118,6 +131,17 @@ export class ExampleMap {
     this.noteEl.empty();
     this.noteEl.createDiv({ cls: "vam-example-note-title", text: card.title });
     this.noteEl.createDiv({ text: card.note });
+    this.more?.remove();
+    this.more = null;
+    this.noteEl.toggleClass("has-more", !!card.fullNote);
+    if (!card.fullNote) return;
+    this.more = this.bar.createEl("button", {
+      cls: "vam-example-more",
+      text: t("ui.guide_example_full_note"),
+      attr: { type: "button" }
+    });
+    this.bar.insertBefore(this.more, this.whole);
+    this.more.addEventListener("click", () => this.read(card));
   }
 
   private size(): Size {
@@ -299,7 +323,7 @@ export class ExampleMap {
       this.move(zoomAt(this.view, after / before, (next.x + other.x) / 2, (next.y + other.y) / 2));
   }
   private key(event: KeyboardEvent): void {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (this.covered || event.ctrlKey || event.metaKey || event.altKey) return;
     // A click made by Enter or Space must open the card even after a drag.
     this.dragged = false;
     const step = event.shiftKey ? PAN_STEP * 3 : PAN_STEP;

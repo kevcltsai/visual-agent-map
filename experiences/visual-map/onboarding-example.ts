@@ -10,6 +10,10 @@ export interface ExampleCard {
   title: string;
   summary: string;
   note: string;
+  /** Markdown of the finished note (the Detail part) of a researched card; without it the card shows `note` only. */
+  fullNote?: string;
+  /** The card's trust level (core/card-trust.ts) when the example was recorded, for the frame the real map gives it. */
+  trust?: 1 | 2 | 3;
 }
 export interface OnboardingExample {
   id: string;

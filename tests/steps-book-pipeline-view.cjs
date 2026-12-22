@@ -682,7 +682,7 @@ test('start card: opens with the estimate (every step counted, about minutes), t
   assert.equal(areas.length, 6);
   for (const area of areas) assert.ok(shown(area), 'each field is on screen');
   assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'select').map(i => i.attrs.id), ['vam-book-start-language'], 'the only list is the book language');
-  assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'button').map(b => b.text), ['打開設定頁', '取消', '開始']);
+  assert.deepEqual(dom.findAll(modal.modalEl, i => i.tag === 'button').map(b => b.text), ['打開設定頁', '書的語言：繁體中文', '想讀：1 小時', '取消', '開始']);
   // DOM order: kind, intro, "More settings", then the estimate in the action bar.
   const order = dom.findAll(modal.modalEl, () => true);
   const at = cls => order.findIndex(i => i.cls.split(' ').includes(cls));
@@ -2735,7 +2735,7 @@ test('book kinds: every entry that opens the card (toolbar, command, the map cha
   assert.equal(checkedKind(modal), 1, 'the chat entry with a prefill keeps the saved kind');
   assert.equal(dom.focusedNow().text, '取消');
   assert.equal(dom.findAll(modal.modalEl, i => i.attrs.id === 'vam-book-chat-input').length, 0, 'no "say it in a sentence" box');
-  assert.equal(dom.find(modal.modalEl, i => (i.cls ?? '').includes('vam-book-start-asked-text')).text, '給：大學生・30 分鐘');
+  assert.equal(dom.find(modal.modalEl, i => (i.cls ?? '').includes('vam-book-start-asked-text')).text, '給：大學生');
 });
 
 /** The view's own BookStart over a plain fake view (the fake is its own session). */

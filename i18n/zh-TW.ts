@@ -656,8 +656,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.relation_delete": "刪除關係",
   "ui.relation_gone": "這個關係已不存在。",
   "ui.merge_dropped_cycles_0":
-    "合併後，有 {0} 條「推導」或「前置知識」關係會繞成一圈，所以拿掉了。要拿回來，只能復原整次合併。",
-  "ui.merge_dropped_same_pair_0": "同一對卡片只留一條關係，合併時拿掉了多的 {0} 條。要拿回來，只能復原整次合併。",
+    "有 {0} 條「推導」或「前置知識」關係會繞成一圈，所以拿掉了。要拿回來，只能復原這整個動作。",
+  "ui.merge_dropped_same_pair_0": "同一對卡片只留一條關係，拿掉了多的 {0} 條。要拿回來，只能復原這整個動作。",
   "ui.cross_cut_dropped_image_relations_0":
     "剪走的卡片和原本心智圖上圖片之間的 {0} 條關係沒辦法跟過去，已拿掉。要拿回來，只能復原整次貼上。",
   "ui.relation_label_full_0_1_2": "{0}：{1} → {2}",

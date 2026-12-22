@@ -709,9 +709,9 @@ export const en = {
   "ui.relation_delete": "Delete relation",
   "ui.relation_gone": "This relation no longer exists.",
   "ui.merge_dropped_cycles_0":
-    "Removed {0} derives-from or prerequisite relation(s) that would run in a circle after the merge. To get them back, undo the whole merge.",
+    "Removed {0} derives-from or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.",
   "ui.merge_dropped_same_pair_0":
-    "Removed {0} extra relation(s): two cards keep only one relation between them. To get them back, undo the whole merge.",
+    "Removed {0} extra relation(s): two cards keep only one relation between them. To get them back, undo the whole change.",
   "ui.cross_cut_dropped_image_relations_0":
     "Removed {0} relation(s) between the cut cards and pictures on the old map; they cannot move along. To get them back, undo the whole paste.",
   "ui.relation_label_full_0_1_2": "{0}: {1} → {2}",

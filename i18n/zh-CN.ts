@@ -656,9 +656,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.relation_kind_blocked_cycle_0": "无法选用，会形成环：{0}",
   "ui.relation_delete": "删除关系",
   "ui.relation_gone": "这个关系已不存在。",
-  "ui.merge_dropped_cycles_0":
-    "合并后，有 {0} 条“推导”或“前置知识”关系会绕成一圈，所以去掉了。要拿回来，只能撤销整次合并。",
-  "ui.merge_dropped_same_pair_0": "同一对卡片只留一条关系，合并时去掉了多的 {0} 条。要拿回来，只能撤销整次合并。",
+  "ui.merge_dropped_cycles_0": "有 {0} 条“推导”或“前置知识”关系会绕成一圈，所以去掉了。要拿回来，只能撤销这整个操作。",
+  "ui.merge_dropped_same_pair_0": "同一对卡片只留一条关系，去掉了多的 {0} 条。要拿回来，只能撤销这整个操作。",
   "ui.cross_cut_dropped_image_relations_0":
     "剪走的卡片和原来心智图上图片之间的 {0} 条关系没办法跟过去，已去掉。要拿回来，只能撤销整次粘贴。",
   "ui.relation_label_full_0_1_2": "{0}：{1} → {2}",

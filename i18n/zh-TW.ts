@@ -3313,7 +3313,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_token_limit": "token 上限",
   "ui.book_token_limit_unit": "萬 token",
   "ui.book_token_limit_hint":
-    "空白＝跟著預估（預估已含重試，至少 1,000 萬）。填數字就用你的（100–50,000 萬）；用完會先停下來問你。",
+    "空白＝跟著預估（預估已含重試，至少 2,000 萬）。填數字就用你的（100–50,000 萬）；用完會先停下來問你。",
   "ui.book_token_limit_auto": "跟著預估",
   "ui.book_tokens_scale": "10000",
   "ui.book_tokens_decimals": "0",

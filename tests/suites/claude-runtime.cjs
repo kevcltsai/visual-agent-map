@@ -1007,6 +1007,13 @@ test('Claude stream-json: a call stopped before its result record still reports 
   for (const line of lines.slice(0, 3)) facts.read(JSON.parse(line));
   facts.read({ type: 'result', usage: { input_tokens: 10, output_tokens: 5 } });
   assert.deepEqual(JSON.parse(JSON.stringify(facts.milestones().usage)), { inputTokens: 10, outputTokens: 5 }, 'the result record wins');
+  facts.read({ type: 'result', usage: { input_tokens: 10, output_tokens: 5 }, modelUsage: { sonnet: { inputTokens: 10, outputTokens: 5 }, haiku: { inputTokens: 900, outputTokens: 20 } } });
+  assert.deepEqual(JSON.parse(JSON.stringify(facts.milestones().usage)).inputTokens, 910, 'the search model is counted');
+  const cut = new ClaudeTranscriptFacts(true);
+  for (const line of lines.slice(0, 3)) cut.read(JSON.parse(line));
+  assert.equal(cut.milestones().usage.incomplete, undefined);
+  cut.read(JSON.parse(ev({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'w', name: 'WebSearch' } })));
+  assert.equal(cut.milestones().usage.incomplete, true, 'stopped after a search: the search model is not in the count');
   const none = new ClaudeTranscriptFacts(true);
   none.read(JSON.parse(ev({ type: 'message_start' })));
   assert.equal('usage' in none.milestones(), false, 'a stream without counts claims nothing');

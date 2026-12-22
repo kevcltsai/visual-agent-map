@@ -2,13 +2,14 @@ import { t } from "../../i18n";
 import { type ChatResearchOutcome } from "./map-chat-chain-run";
 
 /**
- * Why a card of the trees a run was for was not written. "final": a final question is worked out from the others. "vague": its
+ * Why a card of the trees a run was for was not written. "filled": it has content no web page stands behind. "final": a final question is worked out from the others. "vague": its
  * title names no subject, so the AI had nothing to say about it. "changed": its note changed while it was being written. "nothing": no researched card below it
  * to write it from. "stopped": the user stopped this card while the run went on. "left": the run ended before it came to it.
  * Of 全部改寫: "empty": its original has no text; "same": its text is up to date; "edited": its text is the user's; "lacking": it cannot be told without facts that need research.
  */
 export type SkipReason =
   | "researched"
+  | "filled"
   | "final"
   | "locked"
   | "busy"
@@ -23,6 +24,7 @@ export type SkipReason =
   | "lacking";
 const REASONS: readonly SkipReason[] = [
   "researched",
+  "filled",
   "final",
   "locked",
   "busy",
@@ -141,6 +143,7 @@ export function runReport(input: {
   reasons: Iterable<SkipReason>;
 }): string {
   const kept = input.kept ?? 0;
+  const reasons = [...input.reasons];
   const skipped = Math.max(0, input.total - input.done - kept - input.failed);
   const all = input.done + kept + skipped + input.failed;
   return [
@@ -154,7 +157,8 @@ export function runReport(input: {
       failed: input.failed
     }),
     failedCards(input.failedTitles ?? [], input.failed),
-    input.stopped ? stoppedWhy(input.done + kept, [...input.reasons], skipped) : skippedWhy(input.reasons, skipped),
+    input.stopped ? stoppedWhy(input.done + kept, reasons, skipped) : skippedWhy(reasons, skipped),
+    reasons.includes("filled") ? t("ui.research_filled_next") : "",
     failedNext(input.failed, input.again)
   ]
     .filter(Boolean)

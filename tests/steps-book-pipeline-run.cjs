@@ -6986,7 +6986,7 @@ test('AI lock, whole book: "fix again" whose problems are all in a locked chapte
 });
 
 // ai-flows §AI 鎖定 ("AI 不會修改"): after the whole-book proofread the callouts writer (BookCallouts, as main.ts wires it over the note
-// writer) leaves a locked chapter's bytes alone: no "AI 校對：查了 0 項" box is put in, an old box is neither rewritten nor taken off. Only
+// writer) leaves a locked chapter's bytes alone: no AI box is put in, an old box is neither rewritten nor taken off. Only
 // the pipeline's own frontmatter keys may change on a locked chapter; the run writes none of them after the lock here, so the list is
 // what the program could write (writePipelineFields / writePipelineRole), not what it did.
 const { BookCallouts } = S.load('experiences/visual-map/book-pipeline-callouts.ts');
@@ -7000,6 +7000,10 @@ const calloutsOf = r => new BookCallouts({
   log: () => {}
 });
 const AI_BOX = /AI 校對|vam-review/;
+/** Every proofread chapter had one place fixed: a chapter with nothing to tell gets no box. */
+const withFix = r => r.repo.updateMap(r.mapPath, d => {
+  for (const slot of Object.values(d.bookPipeline.aiProof)) Object.assign(slot, { fixed: 1, fixes: [{ id: 'x', quote: 'q', problem: 'p', suggestion: 's', replacement: 'r' }] });
+});
 test('AI lock, whole book: the callouts writer leaves a chapter locked during the run as locked: no AI box, every byte but the pipeline keys kept; the open chapter gets its box', async () => {
   const holder = {};
   const r = await aiRig({
@@ -7011,6 +7015,7 @@ test('AI lock, whole book: the callouts writer leaves a chapter locked during th
   holder.r = r;
   await finishAi(r);
   assert.equal((await r.state()).phase, 'done');
+  await withFix(r);
   const callouts = calloutsOf(r);
   await callouts.reconcile(r.mapPath); await callouts.idle();
   assert.ok(AI_BOX.test(r.raw(2)), 'the open chapter has its AI box (the writer ran)');
@@ -7020,6 +7025,7 @@ test('AI lock, whole book: the callouts writer leaves a chapter locked during th
 test('AI lock, whole book: a box written before the lock stays as it was through the next align, a clear and an align with no run', async () => {
   const r = await aiRig({});
   await finishAi(r);
+  await withFix(r);
   const callouts = calloutsOf(r);
   await callouts.reconcile(r.mapPath); await callouts.idle();
   assert.ok(AI_BOX.test(r.raw(1)), 'chapter A got its box while open');

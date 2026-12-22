@@ -2213,8 +2213,9 @@ integrationTest('topic chat quick: the direct subtopic with subtopics integrates
 
 integrationTest('topic chat quick: a childless unresearched direct subtopic is researched as before, then the integrations', async () => {
   const h = await harness(); await deepen(h); const { steps, research } = stubChain(h);
-  await startDeep(h, 'quick');
+  const text = await startDeep(h, 'quick');
   assert.deepEqual(research.map(r => r.key), ['b']); assert.deepEqual(steps.map(s => s.key), ['a', 'root']);
+  assert.equal(text, t('ui.topic_chat_subtree_done_0_1', 4, 3), 'the researched note counts as rewritten, as in the notice');
 });
 
 integrationTest('topic chat bottom-up: deepest parent first, the root last, no research; the sentence counts what was read, not researched and rewritten', async () => {
@@ -2849,6 +2850,16 @@ integrationTest('a done notice\'s Undo takes the newest step back; a press that 
   assert.deepEqual(travelled, [false]); assert.equal(told.at(-1), t('ui.undo_already_gone'));
 });
 
+integrationTest('a merge notice\'s Undo that comes too late says why nothing went back', () => {
+  const told = []; const { MergeFlow } = load('experiences/visual-map/merge-flow.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice(told) } });
+  const { History } = load('map-history.ts'); const history = new History(); const travelled = [];
+  const flow = { closed: false, host: { history: () => history, queue: { enqueue: work => void work(), travel: async redo => void travelled.push(redo) } } };
+  const step = label => { const made = { label, undo: async () => {}, redo: async () => {} }; history.push(made); return made; };
+  const merge = step('merge'); step('later'); const press = () => MergeFlow.prototype.undoMerge.call(flow, merge);
+  press(); assert.deepEqual(travelled, []); assert.equal(told.at(-1), t('ui.undo_not_newest'));
+  history.undo(); press(); assert.deepEqual(travelled, [false]); assert.equal(told.length, 1);
+});
+
 integrationTest('card AI menu: an integration that stops half-way still leaves one Undo that brings back the cards it had rewritten', async () => {
   const h = await cardAiHarness(); await researched(h); const requests = providerSpy(h);
   const work = h.view.topicChatWork; const chain = work.runSubtreeChain.bind(work);
@@ -2872,11 +2883,9 @@ integrationTest('card AI menu: an integration that stops half-way still leaves o
   assert.equal(undo().text, t('ui.map_chat_reply_undone'), 'the reply says its work was taken back'); assert.equal(undo().disabled, true);
 });
 
-integrationTest('the header counts a card that expands or integrates as AI at work, not as research', async () => {
+integrationTest('the header does not count the cards at work: each card says so itself', async () => {
   const h = await harness(); const head = () => { const box = h.page.root.createDiv('head'); h.view.researchPaint.renderResearchProgress(box, null); return findAll(box, i => hasClass(i, 'vam-status-running')).map(i => i.text); };
-  const run = kind => h.plugin.topicRuns.begin(h.node('a').path, kind);
-  for (const [kind, words] of [['research', 'ui.researching_0'], ['expand', 'ui.ai_working_0'], ['integrateChildren', 'ui.ai_working_0']]) {
-    const handle = run(kind); assert.deepEqual(plain(head()), [t(words, 1)], kind); handle.release();
+  for (const kind of ['research', 'expand', 'integrateChildren']) {
+    const handle = h.plugin.topicRuns.begin(h.node('a').path, kind); assert.deepEqual(plain(head()), [], kind); handle.release();
   }
-  assert.deepEqual(plain(head()), []);
 });

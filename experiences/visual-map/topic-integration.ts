@@ -24,6 +24,7 @@ import {
   type ResearchPlanSession,
   type CardOutcome
 } from "../../core/research-plan";
+import { basisLookedUp } from "../../core/card-trust";
 import { childContribution } from "../../core/integration-content";
 import { TaskOptions, type RunOnceModel, type SynthesisObserver } from "./modals";
 import type VisualAgentMapPlugin from "../../main";
@@ -464,6 +465,7 @@ export class TopicIntegration {
       });
     const selectedSources = options?.referenceGroups ?? [];
     let findingsSent = false;
+    let lookedUp = false;
     let synthesisRun: Awaited<ReturnType<CardTaskContext["detailTemplateFor"]>> | undefined;
     let updateMode: UpdateMode | undefined;
     let task = "";
@@ -534,6 +536,13 @@ export class TopicIntegration {
       buildContext: async note => {
         const language = this.plugin.settings.language;
         const run = synthesisRun!;
+        // A planned parent that is written anew is made from its subtopics: its own old text would bring the old figures back.
+        const ownDetail = updateMode === "fresh" && this.planBriefs.has(node.path) ? "" : note.detail;
+        lookedUp = basisLookedUp({
+          own: { ...note, detail: ownDetail },
+          cards: await Promise.all(read.map(card => this.plugin.repo.readNote(card.path, this.map ?? undefined))),
+          ...(staged && read.length < children.length ? { staged } : {})
+        });
         const above = this.host.cards().ancestorNotes(node);
         const synthesisStyle = {
           tone: run.toneText ? { toneText: run.toneText } : {},
@@ -552,8 +561,7 @@ export class TopicIntegration {
             title: note.title,
             summary: summaryForPrompt(note.summary, options?.outputLanguage ?? language),
             rules: "",
-            // A planned parent that is written anew is made from its subtopics: its own old text would bring the old figures back.
-            detail: updateMode === "fresh" && this.planBriefs.has(node.path) ? "" : note.detail,
+            detail: ownDetail,
             task: [task, options?.requirements].filter(Boolean).join("\n\n"),
             ancestors: await this.host.cards().ancestorContext(node, options?.outputLanguage ?? language, above),
             ancestorPath: await this.host.cards().ancestorPathContext(node, above),
@@ -588,6 +596,7 @@ export class TopicIntegration {
         );
       },
       findingsSent: () => findingsSent,
+      basisLookedUp: () => lookedUp,
       accepted,
       ...(staged ? { around: staged.around } : {}),
       drafted:

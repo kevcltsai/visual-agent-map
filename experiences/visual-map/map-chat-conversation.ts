@@ -45,6 +45,7 @@ import type {
   MapChatTurnHandle
 } from "./map-chat";
 import { newChatWork, type ChatChainRun, type ChatRoundWork, type MapChatChainRunner } from "./map-chat-chain-run";
+import { takenOffer } from "./chat-undone";
 import { failureRecord, keptAfterFailure, keptAfterStop } from "./growing-kept";
 import { bookPlanDiff, bookStructureCard, bookThreadDiff } from "./book-plan-diff";
 import { planGhostRelations, planGhostSpecs, type PlanGhostRelation, type PlanGhostSpec } from "./chat-plan-preview";
@@ -114,6 +115,8 @@ export interface ChatPlanApplyOptions {
   work: ChatRoundWork;
   continuation: boolean;
   chain: ChatChainRun | null;
+  /** Taken from a finished reply (its name, one relation): undoing it is not undoing that reply, so its record is left alone. */
+  aside?: true;
 }
 /** What the map chat needs of the view; every port is read at call time. */
 export interface MapChatConversationPorts {
@@ -599,7 +602,7 @@ export class MapChatConversation {
         baseline,
         () => token === this.planToken,
         { path: anchor.path, id: anchor.id },
-        { context: baseline, work: newChatWork(), continuation: false, chain: null }
+        { context: baseline, work: newChatWork(), continuation: false, chain: null, aside: true }
       );
     } catch (error) {
       lines = [{ status: "failed", text: errorMessage(error) }];
@@ -695,7 +698,7 @@ export class MapChatConversation {
     }
     if (!this.ports.closed()) {
       // The lines as shown (failures that came in meanwhile merged): the screen, the record and the chain's next round agree.
-      lines = chat.settlePlan(card, "applied", lines) ?? lines;
+      lines = chat.settlePlan(card, "applied", lines, { step: this.ports.replyEntry(), work }) ?? lines;
       this.ports
         .plans()
         .get(card)
@@ -1193,7 +1196,7 @@ export class MapChatConversation {
             if (alive() && chat.isBusy) {
               // Read at once: the next reply's step replaces `chatReplyEntry`.
               const entry = this.ports.replyEntry();
-              const shown = chat.finish(result.reply, lines);
+              const shown = chat.finish(result.reply, lines, { step: entry, work });
               if (result.comparison) chat.attachComparison(result.comparison, anchor);
               if (result.upgrades) chat.attachUpgrades(result.upgrades, asked.held !== null);
               chat.setReplyBasis(turn, replyBasisOf(request.context.basis));
@@ -1404,8 +1407,7 @@ export class MapChatConversation {
     const replaces = this.ports.map()?.title;
     const take = async (): Promise<void> => {
       const chat = this.ports.panel();
-      const map = this.ports.map();
-      if (!chat || !map || message.nameOffer !== offer || chat.isBusy || this.applying) return;
+      if (!chat || !this.ports.map() || message.nameOffer !== offer || chat.isBusy || this.applying) return;
       const anchor = { path: this.ports.path(), id: mapId };
       const blocked = this.ports.applyBlock(anchor);
       if (blocked !== null) {
@@ -1421,7 +1423,7 @@ export class MapChatConversation {
           baseline,
           () => !this.ports.closed(),
           anchor,
-          { context: baseline, work: newChatWork(), continuation: false, chain: null }
+          { context: baseline, work: newChatWork(), continuation: false, chain: null, aside: true }
         );
       } catch (error) {
         lines = [{ status: "failed", text: errorMessage(error) }];
@@ -1429,7 +1431,7 @@ export class MapChatConversation {
         this.applying = false;
       }
       for (const line of lines) if (line.status !== "done") this.ports.notice(line.text);
-      if (!this.ports.closed()) chat.setNameOffer(message);
+      if (!this.ports.closed()) chat.setNameOffer(message, takenOffer(offer, lines, this.ports.replyEntry()));
       this.flushSteers(true);
     };
     const offer = { title, take: (): void => void take() };
@@ -1442,12 +1444,8 @@ export class MapChatConversation {
     const alive = (): boolean => token === this.planToken && !this.ports.closed();
     this.applying = true;
     try {
-      await this.ports.applyActions(kept, request.context, alive, anchor, {
-        context: request.context,
-        work: newChatWork(),
-        continuation: false,
-        chain: null
-      });
+      const options = { context: request.context, work: newChatWork(), continuation: false, chain: null };
+      await this.ports.applyActions(kept, request.context, alive, anchor, options);
       if (answer?.kept) answer.kept.step = this.ports.replyEntry();
     } catch (error) {
       this.ports.notice(errorMessage(error));

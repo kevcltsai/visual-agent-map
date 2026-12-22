@@ -291,7 +291,7 @@ test('length first: a custom time outside 10-600 is held to the range visibly (t
   const type1 = text => { box.value = text; box.fire('input'); box.fire('change'); };
   assert.equal(byCls(modal, 'vam-book-start-reading-hint')[0].text, '自訂可填 10 到 600 分鐘；超出會改成最接近的數。');
   type1('5'); assert.equal(box.value, '10');
-  type1('9999'); assert.equal(box.value, '600'); assert.match(fitText(modal), /^全書最多約 150,000 字/);
+  type1('9999'); assert.equal(box.value, '600'); assert.equal(fitText(modal), '', 'it fits: nothing to say');
   type1('120.6'); assert.equal(box.value, '121');
   type1(''); assert.equal(box.value, '121', 'empty goes back to the last good time');
   type1('abc'); assert.equal(box.value, '121');
@@ -299,13 +299,13 @@ test('length first: a custom time outside 10-600 is held to the range visibly (t
   assert.deepEqual(got, [121]);
 });
 
-test('length first (owner 2026-12-09): every card stays; when the floor per card is more than the time holds, the line says how long the book will take; all fit = the short line', () => {
+test('length first (owner 2026-12-09): every card stays; when the floor per card is more than the time holds, the line says how long the book will take; all fit = no line (owner 2026-12-23)', () => {
   const modal = card({ cards: 24 });
   pick(modal, 0);
   // 24 cards x 700 字 = 16,800 字 > 7,500: 30 x 16,800 / 7,500 = 67.2 -> 68 minutes.
   assert.equal(fitText(modal), '24 張卡全部放進書裡，每張寫短一點。但每張至少要有基本篇幅，全書會超過 7,500 字，大約要讀 68 分鐘。');
   assert.doesNotMatch(fitText(modal), /放得下 \d+ 張|不放進/);
-  pick(modal, 2); assert.equal(fitText(modal), '全書最多約 45,000 字。24 張卡都放得下。');
+  pick(modal, 2); assert.equal(fitText(modal), '');
   assert.equal(bundle.bookStartLonger(30, 24, '字', 7500), 68);
   assert.equal(bundle.bookStartLonger(180, 24, '字', 45000), undefined, 'the time holds every card');
   assert.equal(bundle.bookStartLonger(15, 34, '字', 3750), Math.ceil(15 * 34 * 700 / 3750), '34 cards at 15 minutes');
@@ -382,7 +382,7 @@ test('book kinds: a radio group "想做哪一種書？" sits above the reader an
   assert.equal(kindNow(modal), 0, '插圖書 by default');
   assert.ok(shown(kinds(modal)[0]));
   assert.deepEqual(byCls(modal, 'vam-book-kind-option').map(l => l.cls.includes('is-on')), [true, false, false]);
-  assert.equal(fitText(modal), '全書最多約 15,000 字。10 張卡都放得下。', 'the old line, as in the mockup');
+  assert.equal(fitText(modal), '', 'every card fits: no line');
   modal.close();
 });
 
@@ -418,19 +418,12 @@ test('book kinds: a saved kind is selected when the card opens; an unknown value
   assert.deepEqual(got, ['atlas', 'illustrated', 'figures', 'illustrated']);
 });
 
-test('book kinds: the line under the reading time follows the kind: text share from the profile, "all fit" and "some fit", characters and words', () => {
-  const share = kind => bundle.bookKindProfile(kind).textShare;
-  const total = 15000;
-  const num = kind => Math.floor(total * share(kind)).toLocaleString('en-US');
+test('book kinds: the line under the reading time follows the kind: text share from the profile, characters and words; no line when every card fits', () => {
   const all = card({ cards: 10 });
-  assert.equal(fitText(all), '全書最多約 15,000 字。10 張卡都放得下。');
-  pickKind(all, 1);
-  assert.equal(fitText(all), `全書文字最多約 ${num('figures')} 字，其餘時間看圖。10 張卡都放得下。`);
-  assert.equal(fitText(all), '全書文字最多約 7,500 字，其餘時間看圖。10 張卡都放得下。', 'as in the mockup');
-  pickKind(all, 2);
-  assert.equal(fitText(all), '全書文字最多約 4,500 字，其餘時間看圖。10 張卡都放得下。', 'as in the mockup');
-  pickKind(all, 0);
-  assert.equal(fitText(all), '全書最多約 15,000 字。10 張卡都放得下。', 'back to the old line');
+  for (const kind of [0, 1, 2]) {
+    pickKind(all, kind);
+    assert.equal(fitText(all), '', 'every card fits: no line, whatever the kind');
+  }
   all.close();
   const some = card({ cards: 24, extra: { kind: 'atlas', readingMinutes: 30 } });
   // 24 x 700 字 = 16,800 > 7,500 (the floor holds each card's whole share, text and pictures): 30 x 16,800 / 7,500 = 68 minutes.
@@ -440,7 +433,7 @@ test('book kinds: the line under the reading time follows the kind: text share f
   assert.match(fitText(words), /^24 張卡全部放進書裡，每張寫短一點。但每張至少要有基本篇幅，文字會超過 [\d,]+ 個英文字，全書大約要讀 \d+ 分鐘。$/);
   words.close();
   const wordsAll = card({ cards: 2, extra: { kind: 'atlas', unit: 'words' } });
-  assert.match(fitText(wordsAll), /^全書文字最多約 [\d,]+ 個英文字，其餘時間看圖。2 張卡都放得下。$/);
+  assert.equal(fitText(wordsAll), '');
   wordsAll.close();
   const mixed = card({ cards: 12 });
   pickKind(mixed, 1); pick(mixed, 0);
@@ -486,7 +479,7 @@ test('book kinds: the settings view shows the run\'s kind (a run without one rea
 });
 
 test('book kinds: three languages carry the new lines; the choice has a focus ring, an on state and a narrow-window rule in VAM-scoped CSS made of plugin variables', () => {
-  const keys = ['ui.book_kind_label', 'ui.book_kind_illustrated', 'ui.book_kind_illustrated_desc', 'ui.book_kind_figures', 'ui.book_kind_figures_desc', 'ui.book_kind_atlas', 'ui.book_kind_atlas_desc', 'ui.book_start_fit_all_looking_chars_0_1', 'ui.book_start_fit_all_looking_words_0_1', 'ui.book_start_fit_looking_chars_0_1_2', 'ui.book_start_fit_looking_words_0_1_2', 'ui.book_settings_view_kind'];
+  const keys = ['ui.book_kind_label', 'ui.book_kind_illustrated', 'ui.book_kind_illustrated_desc', 'ui.book_kind_figures', 'ui.book_kind_figures_desc', 'ui.book_kind_atlas', 'ui.book_kind_atlas_desc', 'ui.book_start_fit_looking_chars_0_1_2', 'ui.book_start_fit_looking_words_0_1_2', 'ui.book_settings_view_kind'];
   for (const lang of ['en', 'zh-CN', 'zh-TW']) { bundle.setUiLanguage(lang); for (const key of keys) assert.ok(bundle.t(key) && bundle.t(key) !== key, `${lang} ${key}`); }
   bundle.setUiLanguage('en');
   assert.equal(bundle.t('ui.book_kind_label'), 'Which kind of book?');

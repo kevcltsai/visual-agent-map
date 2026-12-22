@@ -4,6 +4,8 @@ export interface LogEntry {
   timestamp: string;
   level: LogLevel;
   message: string;
+  /** Where in the code it happened, when the failure was at hand. */
+  stack?: string;
 }
 
 /**
@@ -13,12 +15,17 @@ export interface LogEntry {
 export class LogManager {
   private entries: LogEntry[] = [];
   private listeners = new Set<() => void>();
+  /** Hears every new entry (the record a problem report is made from). */
+  onEntry: ((entry: LogEntry) => void) | null = null;
   constructor(private readonly limit = 500) {}
 
-  appendLog(level: LogLevel, message: string): void {
+  appendLog(level: LogLevel, message: string, cause?: unknown): void {
     const normalized = message.trim();
     if (!normalized) return;
-    this.entries.push({ timestamp: new Date().toISOString(), level, message: normalized });
+    const stack = cause instanceof Error ? cause.stack : undefined;
+    const entry = { timestamp: new Date().toISOString(), level, message: normalized, ...(stack ? { stack } : {}) };
+    this.entries.push(entry);
+    this.onEntry?.(entry);
     if (this.entries.length > this.limit) this.entries.splice(0, this.entries.length - this.limit);
     for (const listener of this.listeners) listener();
   }

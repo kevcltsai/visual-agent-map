@@ -14,6 +14,8 @@ export interface MapActionsMenu {
   organize: () => void;
   repair: () => void;
   shortcuts: () => void;
+  /** Absent: there is nowhere to send feedback to. */
+  feedback?: () => void;
 }
 
 /** The header's "More mind map actions": an Obsidian menu under the button, each entry a verb. */
@@ -43,4 +45,7 @@ export function fillMapActions(menu: Menu, extra: readonly MapActionItem[] | und
   }
   add(t("ui.repair_missing_mind_map"), "wrench", run.repair);
   add(t("ui.keyboard_shortcuts"), "keyboard", run.shortcuts);
+  if (!run.feedback) return;
+  menu.addSeparator();
+  add(t("ui.feedback_menu"), "message-square", run.feedback);
 }

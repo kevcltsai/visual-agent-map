@@ -127,7 +127,7 @@ export interface BookBarState {
   model: BookProgressModel;
   /**
    * While a card of a book with a structure is written or proofread: the bar's main line in plain words, "writing chapter 3 (of 12):
-   * <title>", and "2 chapters written · 2 proofread" (owner 2026-12-09: the stage row alone could not be read).
+   * <title>", and how many chapters wait for the user (owner 2026-12-09: the stage row alone could not be read).
    */
   workLine?: { at: string; done: string };
 }
@@ -963,7 +963,7 @@ function renderSay(bar: HTMLElement, state: BookBarState, actions: BookBarAction
   }
   if (state.mode === "writing")
     say.createSpan({ cls: "vam-book-ai-counts", text: t("ui.book_bar_ai_0_1", state.ai.fixing, state.ai.open) });
-  say.createDiv({ cls: "vam-book-say-sub", text: words.sub });
+  if (words.sub) say.createDiv({ cls: "vam-book-say-sub", text: words.sub });
 }
 
 const STRUCTURE_KIND_KEY: Record<BookStructureItem["kind"], TranslationKey> = {

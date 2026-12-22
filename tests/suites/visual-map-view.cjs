@@ -871,7 +871,6 @@ integrationTest('canvas hint: selecting a card (click or arrow-key focus) and us
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   for (const label of ['zoom_out', 'zoom_in', 'show_all'])
     assert.match(source, new RegExp(`t\\("ui\\.${label}"\\), \\(\\) => \\{\\s*this\\.canvasChrome\\.markCanvasHintSeen\\(\\);`), `${label} button marks the hint seen`);
-  assert.match(source, /event\.stopPropagation\(\);\s*this\.canvasChrome\.markCanvasHintSeen\(\);\s*if \(this\.map\) this\.mapCamera\.resetZoom\(\);/, 'the percentage button counts');
   assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '../../experiences/visual-map/selection-state.ts'), 'utf8'), /\n  selectMapNode\(node: MapNode\): void \{\s*\/\/[^\n]*\n\s*if \(this\.canvasChrome\.hintEl\) this\.canvasChrome\.markCanvasHintSeen\(\);/);
 });
 integrationTest('canvas hint: a solid chip that goes away after the first zoom or pan and remembers it in settings; select mode keeps its hint inside the selection bar', () => {
@@ -1165,7 +1164,7 @@ integrationTest('A4 two states: an unselected card keeps links and the secondary
 });
 integrationTest('header ⋯ menu: View, AI and upkeep groups (no layout, no select several), then the maintenance entries; map management is not here', () => {
   const menus = [];
-  const { view } = selectionView(load, { activateOutline: async () => ran.push('outline') }, { ...obsidian, Menu: class Menu { constructor() { this.items = []; this.separators = []; menus.push(this); } addItem(cb) { const item = { setTitle(v) { this.title = v; return this; }, setIcon() { return this; }, setWarning(v) { this.warning = v; return this; }, setChecked(v) { this.checked = v; return this; }, onClick(fn) { this.click = fn; return this; } }; cb(item); this.items.push(item); return this; } addSeparator() { this.separators.push(this.items.length); return this; } showAtPosition(at) { this.at = at; return this; } showAtMouseEvent() { this.mouse = true; return this; } } });
+  const { view } = selectionView(load, { activateOutline: async () => ran.push('outline'), feedback: { available: true, report: () => ran.push('feedback') } }, { ...obsidian, Menu: class Menu { constructor() { this.items = []; this.separators = []; menus.push(this); } addItem(cb) { const item = { setTitle(v) { this.title = v; return this; }, setIcon() { return this; }, setWarning(v) { this.warning = v; return this; }, setChecked(v) { this.checked = v; return this; }, onClick(fn) { this.click = fn; return this; } }; cb(item); this.items.push(item); return this; } addSeparator() { this.separators.push(this.items.length); return this; } showAtPosition(at) { this.at = at; return this; } showAtMouseEvent() { this.mouse = true; return this; } } });
   const ran = [];
   view.presentationSession.canPresent = () => true;
   view.presentationSession.startPresentation = () => ran.push('present');
@@ -1180,10 +1179,10 @@ integrationTest('header ⋯ menu: View, AI and upkeep groups (no layout, no sele
   const menu = menus.at(-1);
   assert.deepEqual(plain(menu.at), { x: 40, y: 30 }, 'the menu sits under the button, also for a keyboard click');
   // P2: no Layout and no Select several (they live at the bottom right); view | AI | upkeep, a separator between the groups (no group labels: a label is bigger than the items and takes keyboard focus). Research all moved to the toolbar (owner 2026-12-03).
-  assert.deepEqual(menu.items.map(item => item.title), ['Start presentation', 'Card outline', 'Focus mode', 'Build issue tree', 'Organize notes and folders', 'Repair missing mind map', 'Keyboard shortcuts']);
-  assert.deepEqual(menu.separators, [3, 4]);
+  assert.deepEqual(menu.items.map(item => item.title), ['Start presentation', 'Card outline', 'Focus mode', 'Build issue tree', 'Organize notes and folders', 'Repair missing mind map', 'Keyboard shortcuts', 'Report a problem or an idea']);
+  assert.deepEqual(menu.separators, [3, 4, 7]);
   for (const item of menu.items) item.click?.();
-  assert.deepEqual(ran, ['present', 'outline', 'focus true', 'build', 'queued', 'queued', 'keys']);
+  assert.deepEqual(ran, ['present', 'outline', 'focus true', 'build', 'queued', 'queued', 'keys', 'feedback']);
   view.presentationSession.canPresent = () => false;
   view.selection.state.multiSelectMode = true;
   view.openMapActions();

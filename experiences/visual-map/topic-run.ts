@@ -25,6 +25,8 @@ import type {
   TopicRunPorts,
   RunExchanges,
   StagedResearch,
+  IntegratePrepared,
+  IntegrateWrite,
   OutlineWrite
 } from "./topic-run-ports";
 export type {
@@ -56,15 +58,16 @@ import {
   type UiLanguage
 } from "../../i18n";
 import type { AiResult, ReasoningLevel, Suggestion, TaskContext, TreeProposalDraft } from "../../ai/types";
-import { type DetailTemplate, standardTemplate } from "../../ai/detail-templates";
+import { standardTemplate } from "../../ai/detail-templates";
 import { type ReferenceGroup } from "../../ai/reference-materials";
 import { steerObserver, type ResearchObserver, type ResearchSteer } from "../../ai/research-observer";
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
 import { intakeAiMarkdown } from "../../ai/markdown-intake";
 import { imageKeysIn } from "../../core/image-keys";
 import { retryForOthers, retryOverloaded } from "../../core/overload-retry";
+import { RunFailures } from "./run-failures";
 import { failureReason, type Note, type NotePatch } from "../../repository";
-import { KIND_DEFAULT_RECIPE, type UpdateMode } from "../../ai/note-style-recipe";
+import { KIND_DEFAULT_RECIPE } from "../../ai/note-style-recipe";
 import type { WritebackMode, WritebackRecord } from "../../ai/note-writeback";
 import type { MapDocument, MapNode } from "../../map-model";
 import type { ModelChoice } from "../../ai/model-resolution";
@@ -167,26 +170,6 @@ export interface ResearchStart extends WritebackHooks {
   };
 }
 
-/** The view-side checks an integrate-children run makes again before it writes. */
-export interface IntegratePrepared {
-  detailTemplate: DetailTemplate;
-  /** How the result is written back; absent means merge. */
-  updateMode?: UpdateMode;
-  /** True when the map, its open view or the topic's children are no longer what the run started with. */
-  viewChanged: () => boolean;
-  /** True when the child sources read now differ from the ones the run started with. */
-  sourcesChanged: () => Promise<boolean>;
-}
-
-/** Writes the result (or lets a review step hold it): `save` re-checks everything and throws without writing when the topic changed. */
-export type IntegrateWrite = (
-  result: AiResult,
-  save: (summary: string, detail: string) => Promise<void>,
-  summary: string,
-  detail: string,
-  note: Note
-) => void | Promise<void>;
-
 /** What an integrate-children run needs from the entry that starts it (the view). */
 export interface IntegrateChildrenStart extends WritebackHooks {
   map: () => MapDocument | undefined;
@@ -204,6 +187,8 @@ export interface IntegrateChildrenStart extends WritebackHooks {
   around?: (ask: () => Promise<AiResult>, signal: AbortSignal) => Promise<AiResult>;
   /** True only when the whole of the parent's Working Findings was in the prompt. */
   findingsSent: () => boolean;
+  /** Whether everything the text is made from was looked up on the web (可信度: see `basisLookedUp`). Absent: not known, so no. */
+  basisLookedUp?: () => boolean;
   accepted?: () => void;
   drafted: IntegrateWrite;
   /** The note before and after the write: the view records undo, reloads and redraws. */
@@ -389,6 +374,7 @@ export class TopicRuns {
   }
   private readonly controllers = new Map<string, AbortController>();
   private readonly kinds = new Map<string, TopicRunKind>();
+  readonly failures = new RunFailures();
   private disposed = false;
   /** The guarded writes of the proofread and the picture search, and their progress ids. */
   private readonly guard = new ResearchGuard({
@@ -443,7 +429,7 @@ export class TopicRuns {
     settings: () => this.ports.settings(),
     modelOf: (note, runOnce) => this.modelOf(note, runOnce),
     abortCharts: path => this.charts.abortCharts(path),
-    settleRunning: (repo, path, patch) => this.settleRunning(repo, path, patch),
+    settleRunning: (repo, path, patch) => this.failures.settle(repo, path, patch),
     startProgress: (path, model) => this.startProgress(path, model),
     askModel: (...args) => this.ports.askModel(...args),
     mutate: () => this.ports.mutate(),
@@ -463,6 +449,7 @@ export class TopicRuns {
     const controller = new AbortController();
     this.controllers.set(path, controller);
     this.kinds.set(path, kind);
+    this.failures.clear(path);
     this.running.add(path);
     return {
       path,
@@ -592,15 +579,6 @@ export class TopicRuns {
 
   private async markRunning(repo: RunRepository, path: string): Promise<void> {
     await repo.updateNote(path, { status: "running" }, { keepUpdated: true });
-  }
-
-  private async settleRunning(
-    repo: RunRepository,
-    path: string,
-    patch: Pick<NotePatch, "status" | "lastError">
-  ): Promise<void> {
-    if (repo.settleRunningNote) await repo.settleRunningNote(path, patch);
-    else await repo.updateNote(path, patch);
   }
 
   /** What the deep summary of one tree looks up first; see {@link lookUpResearchOutline}. */
@@ -877,7 +855,7 @@ export class TopicRuns {
       raw = await snapshotRaw(original, path, options);
       if (controller.signal.aborted) {
         try {
-          await this.settleRunning(repo, path, { status: note.status });
+          await this.failures.settle(repo, path, { status: note.status });
         } finally {
           releaseStartup();
         }
@@ -885,11 +863,15 @@ export class TopicRuns {
       }
     } catch (error) {
       try {
-        if (startupStatusAttempted) await this.settleRunning(repo, path, { status: note.status });
+        if (startupStatusAttempted) await this.failures.settle(repo, path, { status: note.status });
       } catch {
         /* Keep the startup error; the registered task still must be released. */
       } finally {
         releaseStartup();
+      }
+      if (!controller.signal.aborted) {
+        this.failures.keep(path, error);
+        this.ports.recordFailure(t("log.ai_task_failed"), error);
       }
       throw error;
     }
@@ -1025,7 +1007,7 @@ export class TopicRuns {
     const locked = blocked.includes("ai_locked");
     const stale = blocked.includes("stale") || blocked.includes("identity_changed");
     if (blocked.length) {
-      await this.settleRunning(repo, path, { status: note.status });
+      await this.failures.settle(repo, path, { status: note.status });
       if (job.exchangeId)
         this.exchanges()?.failed(
           job.exchangeId,
@@ -1093,7 +1075,7 @@ export class TopicRuns {
       raw
     });
     if (!composed.ok || !(await backupUnsure(job.unsure, path, options))) {
-      await this.settleRunning(repo, path, { status: note.status });
+      await this.failures.settle(repo, path, { status: note.status });
       if (composed.ok) {
         fail(t("ui.writeback_backup_failed"));
         return;
@@ -1123,6 +1105,9 @@ export class TopicRuns {
       researchOverview: context.researchDepth === "fast",
       // A Standard research that retrieved from the web records when (only that key; the URLs are not stored).
       ...(result.retrievals ? { researchRetrievedAt: new Date().toISOString() } : {}),
+      // Nothing was found on the web: an older time stamp, or an address the AI wrote, says nothing about this text. (A fix inside the
+      // picture-book's run keeps a text that was looked up before.)
+      webBasis: result.retrievals === 0 && !options.pipeline ? "none" : null,
       ...(mode === "top" ? { detailFormatIssues: [] } : formatIssuesPatch(result.formatIssues, language)),
       // A title-check run replaces the old suggestion, or removes it when this run has none; the title is the one just read
       // (the write is guarded, so a title edited meanwhile means nothing is written at all).
@@ -1155,7 +1140,7 @@ export class TopicRuns {
           })
         : "discarded";
       if (outcome === "discarded") {
-        await this.settleRunning(repo, path, { status: note.status });
+        await this.failures.settle(repo, path, { status: note.status });
         const rule = refused ? guard.refusal?.() : "";
         markDiscarded(
           t(refused ? "log.result_refused_not_written" : "log.stale_result_not_written") + (rule ? ` (${rule})` : "")
@@ -1174,7 +1159,7 @@ export class TopicRuns {
           authorize: () => !controller.signal.aborted
         });
         if (outcome === "discarded") {
-          await this.settleRunning(repo, path, { status: note.status });
+          await this.failures.settle(repo, path, { status: note.status });
           const stopped = controller.signal.aborted;
           markDiscarded(t(stopped ? "log.stopped_result_not_written" : "log.stale_result_not_written"));
           fail(
@@ -1313,12 +1298,12 @@ export class TopicRuns {
     progress.end();
     if (options.pipeline && isBudgetExhausted(error)) {
       // Not a failure of the note: it keeps its old status and gets no error text.
-      await this.settleRunning(repo, path, { status: note.status });
+      await this.failures.settle(repo, path, { status: note.status });
       options.pipeline.onBudgetExhausted();
       return;
     }
     if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
-      await this.settleRunning(repo, path, { status: note.status });
+      await this.failures.settle(repo, path, { status: note.status });
       fail(t("ui.research_stopped_existing_content_was_preserved"));
       return;
     }
@@ -1333,7 +1318,7 @@ export class TopicRuns {
         job.exchangeId,
         t("log.topic_write_failed_0", error instanceof Error ? error.message : String(error))
       );
-    await this.settleRunning(repo, path, {
+    await this.failures.settle(repo, path, {
       status: options.pipeline?.keepStatusOnFailure || options.superseded ? note.status : "error",
       lastError: failureReason(error)
     });
@@ -1441,8 +1426,8 @@ export class TopicRuns {
       if (outcome) return;
       outcome = "failed";
       if (topics.get(path) === task) {
-        // Stopped from the open dialog: nothing was produced, so leave no badge behind.
-        if (controller.signal.aborted && observer?.isOpen()) topics.delete(path);
+        // Stopped from the open dialog or a chat, which say so themselves: leave no badge behind.
+        if (controller.signal.aborted && (observer?.isOpen() || observer?.chatTells)) topics.delete(path);
         else {
           task.state = controller.signal.aborted ? "cancelled" : "failed";
           task.progress = message;

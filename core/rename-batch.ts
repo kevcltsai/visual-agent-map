@@ -28,6 +28,18 @@ export function chainRebase(pairs: readonly RenamePair[]): (path: string) => str
 }
 
 /**
+ * {@link chainRebase} for cards: a card whose own note is the one now at the path (`holders`: path to node id) stays there. A merge
+ * that keeps a source's name parks `Budget.md` and gives the merged note that name, and the map already names the merged note.
+ */
+export function cardRebase(
+  pairs: readonly RenamePair[],
+  holders: ReadonlyMap<string, string>
+): (path: string, nodeId?: string) => string {
+  const rebase = chainRebase(pairs);
+  return (path, nodeId) => (nodeId && holders.get(path) === nodeId ? path : rebase(path));
+}
+
+/**
  * A path list (a note's `source-notes` or `reference-materials`) after the moves, or null when none of them names a
  * path in it. A list that names none of the old paths cannot change, so this also decides which notes are read.
  */

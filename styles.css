@@ -51,11 +51,11 @@
 .vam-new-map-icon svg { width: 14px; height: 14px; }
 .vam-research-progress { display: inline-flex; align-items: center; gap: 8px; color: var(--text-muted); font-size: var(--font-ui-smaller); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .vam-research-progress-track { width: 88px; height: 4px; overflow: hidden; border-radius: 2px; background: var(--background-modifier-border); }
-/* In the map header it asks for little and grows into the room there is (like the title): the bar gives way first, then the words shorten, so the buttons never wrap to a second row. */
+/* In the map header it asks for little and grows into the room there is (like the title): the bar gives way first (its huge factor keeps even a hundredth of a pixel off the words, which would already cut them), then the words shorten, so the buttons never wrap to a second row. A hint is cut at its end: the number it starts with stays. */
 .vam-view .vam-toolbar > .vam-research-progress { flex: 100 1 180px; min-width: 0; max-width: fit-content; }
 .vam-view .vam-toolbar .vam-research-progress > * { flex: 0 0 auto; }
-.vam-view .vam-toolbar .vam-research-progress > .vam-research-progress-track { flex: 0 1000 88px; min-width: 0; }
-.vam-view .vam-toolbar .vam-research-progress > .vam-research-progress-open { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.vam-view .vam-toolbar .vam-research-progress > .vam-research-progress-track { flex: 0 1000000 88px; min-width: 0; }
+.vam-view .vam-toolbar .vam-research-progress > .vam-research-progress-open { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; text-align: start; text-overflow: ellipsis; }
 .vam-research-progress-fill { height: 100%; border-radius: inherit; background: var(--interactive-accent); }
 .vam-toolbar-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 2px; max-width: 100%; margin-left: auto; }
 .vam-toolbar-actions .vam-share-button { margin-left: 4px; white-space: nowrap; }
@@ -91,7 +91,6 @@
 .vam-chat-added-hint { position: absolute; right: 12px; bottom: calc(56px + var(--vam-status-clearance, 0px)); display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); font-size: var(--font-ui-small); color: var(--text-muted); }
 .vam-chat-added-hint .vam-chat-added-locate { height: auto; padding: 2px 6px; background: transparent; box-shadow: none; color: var(--text-accent); }
 .vam-canvas.has-selection-bar .vam-chat-added-hint { margin-bottom: 44px; }
-.vam-zoom { min-width: 52px; padding: 0 6px; text-align: center; font-variant-numeric: tabular-nums; color: var(--text-muted); }
 /* Drag | Select switch and the Layout button, after the zoom buttons. */
 .vam-zoom-controls .vam-controls-sep { width: 1px; align-self: stretch; margin: 2px 3px; background: var(--background-modifier-border); }
 .vam-select-toggle { display: inline-flex; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); overflow: hidden; }
@@ -100,9 +99,9 @@
 .vam-select-toggle-key { color: var(--text-faint); font-size: var(--font-ui-smaller); }
 .vam-zoom-controls .vam-layout-button { padding: 0 10px; color: var(--text-muted); }
 /* After the rules above, which it tightens on a narrow canvas so the controls stay on one row. */
-@container vam-canvas (max-width: 460px) { .vam-zoom-controls .vam-select-toggle-key { display: none; } .vam-zoom-controls .vam-select-toggle-segment { padding: 0 5px; } .vam-zoom-controls .vam-layout-button { padding: 0 5px; } .vam-zoom-controls .vam-zoom { min-width: 40px; padding: 0 2px; } }
+@container vam-canvas (max-width: 460px) { .vam-zoom-controls .vam-select-toggle-key { display: none; } .vam-zoom-controls .vam-select-toggle-segment { padding: 0 5px; } .vam-zoom-controls .vam-layout-button { padding: 0 5px; } }
 /* Token usage: the button at the left end of the zoom controls and the popover above them. */
-.vam-zoom-controls > .vam-usage-button { width: auto; gap: 4px; padding: 0 6px; font-size: var(--font-ui-small); font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.vam-zoom-controls > .vam-usage-button { color: var(--text-muted); }
 .vam-usage-button[aria-expanded="true"] { background: var(--background-modifier-hover); color: var(--text-normal); box-shadow: inset 0 0 0 1px var(--interactive-accent); }
 .vam-usage-icon { display: inline-flex; }
 .vam-usage-sep { width: 1px; height: 18px; margin: 0 3px; background: var(--background-modifier-border); }
@@ -472,11 +471,13 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-card-summary.vam-book-points { display: block; -webkit-line-clamp: unset; padding-left: 1.3em; list-style: disc; }
 .vam-card-error-details { margin: 4px 0 0; font-size: var(--font-ui-smaller); }
 .vam-card-error-details pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 8em; overflow: auto; user-select: text; }
+button.vam-card-error-report { align-self: flex-start; margin: 4px 0 0; padding: 0; height: auto; border: 0; box-shadow: none; background: transparent; color: var(--text-muted); font-size: var(--font-ui-smaller); text-decoration: underline; cursor: pointer; }
+button.vam-card-error-report:hover { background: transparent; color: var(--text-normal); }
 .vam-map-chat-error-details { margin: 6px 0 0; font-size: var(--font-ui-smaller); }
 .vam-map-chat-error-details pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 8em; overflow: auto; user-select: text; }
 .vam-card-error { margin: 6px 0 0; color: color-mix(in srgb, var(--color-red) 80%, var(--text-normal)); font-size: var(--font-ui-smaller); line-height: 1.45; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 /* Research frame: open questions read as an unfinished frontier, concluded topics as settled ground. */
-.vam-node:not([data-aim-kind])[data-status="idea"] { border-style: dashed; border-color: var(--background-modifier-border-hover); box-shadow: none; }
+.vam-node:not([data-aim-kind])[data-status="idea"] { border-color: var(--background-modifier-border-hover); box-shadow: none; }
 /* The ordinary card's visible hover (V3.3 P1.2). 0,3,0 like the idea frame just above, so placed after it wins; the typed-card frames below are 0,3,0 too and come later, so they keep theirs. Selected and queued/running/error cards keep their own frames. */
 .vam-node:not([data-aim-kind], .is-selected, [data-status="queued"], [data-status="running"], [data-status="error"]):hover { border-color: color-mix(in srgb, var(--vam-muted) 75%, var(--background-modifier-border-hover)); }
 .vam-card-summary.is-preview { font-style: italic; color: var(--text-muted); }
@@ -901,6 +902,8 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-map-chat-plan-buttons button.vam-map-chat-lines-toggle { margin-inline-start: auto; }
 .vam-map-chat button.vam-map-chat-lines-toggle { align-self: flex-start; height: auto; padding: 0 6px; border: 0; background: transparent; box-shadow: none; color: color-mix(in srgb, var(--text-accent) 70%, var(--text-normal)); font-size: var(--font-ui-smaller); }
 .vam-map-chat button.vam-map-chat-retry { align-self: flex-start; height: auto; margin-top: 6px; padding: 3px 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-s); background: var(--background-primary); box-shadow: none; color: var(--text-normal); font-size: var(--font-ui-small); }
+.vam-map-chat button.vam-map-chat-report { height: auto; padding: 3px 0; box-shadow: none; background: none; color: var(--text-muted); font-size: var(--font-ui-small); text-decoration: underline; }
+.vam-map-chat button.vam-map-chat-report:hover { color: var(--text-normal); }
 .vam-map-chat button.vam-map-chat-retry:hover { background: var(--background-modifier-hover); }
 .vam-map-chat button.vam-map-chat-retry:disabled { color: var(--text-faint); cursor: default; }
 .vam-view .vam-map-chat-image-mode { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
@@ -961,7 +964,7 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-map-chat-plan-buttons { flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .vam-map-chat-plan-summary { font-size: var(--font-ui-small); overflow-wrap: anywhere; }
 .vam-map-chat-plan-summary-part.is-danger { color: color-mix(in srgb, var(--color-red) 75%, var(--text-normal)); }
-.vam-map-chat-plan-not-requested { font-size: var(--font-ui-smaller); color: var(--text-muted); overflow-wrap: anywhere; }
+.vam-map-chat-plan-why { font-size: var(--font-ui-smaller); color: var(--text-muted); overflow-wrap: anywhere; }
 .vam-map-chat-plan-detail { display: flex; flex-direction: column; gap: 6px; }
 .vam-map-chat-plan-warning { color: color-mix(in srgb, var(--color-red) 75%, var(--text-normal)); font-size: var(--font-ui-smaller); }
 .vam-map-chat-plan-group.is-danger .vam-map-chat-plan-group-title { color: color-mix(in srgb, var(--color-red) 75%, var(--text-normal)); }
@@ -1098,6 +1101,8 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-map-chat-msg.is-error .vam-map-chat-text { color: color-mix(in srgb, var(--color-red) 75%, var(--text-normal)); }
 /* A failed turn is one box with a red accent on its left; its actions (retry, undo) sit inside it. */
 .vam-map-chat-msg.is-error { padding: 4px 0 4px 10px; border-left: 2px solid var(--color-red); border-radius: 0; }
+/* "Report this problem" comes after the button that tries again. */
+.vam-map-chat-actions.is-report { order: 1; }
 .vam-map-chat-role { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-map-chat-text { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .vam-map-chat-progress { color: var(--text-muted); font-size: var(--font-ui-small); }
@@ -1110,7 +1115,8 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-progress-disclosure-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 .vam-progress-disclosure.is-partial .vam-progress-disclosure-mark { color: var(--text-warning); }
 .vam-progress-disclosure.is-failed .vam-progress-disclosure-mark { color: var(--text-error); }
-.vam-progress-disclosure.is-stopped .vam-progress-disclosure-mark { color: var(--text-muted); }
+.vam-progress-disclosure.is-stopped .vam-progress-disclosure-mark,
+.vam-progress-disclosure.is-undone .vam-progress-disclosure-mark { color: var(--text-muted); }
 .vam-progress-disclosure-chevron { margin-inline-start: 4px; color: var(--text-faint); }
 .vam-progress-disclosure-detail { display: flex; flex-direction: column; gap: 6px; padding-inline-start: 8px; border-inline-start: 2px solid var(--background-modifier-border); color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-map-chat button.vam-progress-disclosure-button.vam-map-chat-lines-toggle { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: normal; text-align: start; cursor: pointer; }
@@ -1662,7 +1668,6 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .modal .setting-item[hidden] { display: none; }
 .vam-share-render-host { position: fixed; left: -10000px; top: 0; width: 800px; visibility: hidden; pointer-events: none; }
 .vam-share-preview { margin: 12px 0 4px; font-variant-numeric: tabular-nums; }
-.vam-share-size { font-weight: var(--font-semibold); }
 .vam-share-progress { color: var(--text-muted); }
 .vam-share-error { color: color-mix(in srgb, var(--color-red) 75%, var(--text-normal)); }
 .vam-share-note { margin-top: 6px; color: var(--text-muted); font-size: var(--font-ui-smaller); line-height: 1.5; }
@@ -1900,7 +1905,6 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-view .vam-card-source-icon { display: inline-flex; flex: none; }
 .vam-view .vam-card-source-icon svg { width: 13px; height: 13px; }
 .vam-view .vam-card-source-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.vam-view .vam-card-sources-count { color: var(--text-faint); }
 .vam-view .vam-loading-bar { display: block; height: 8px; border-radius: 4px; background: var(--background-modifier-border); animation: vam-loading-pulse 1.4s ease-in-out infinite; }
 .vam-view .vam-loading-bar:last-child { width: 62%; }
 @keyframes vam-loading-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
@@ -2489,7 +2493,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 
 .vam-merge-draft-text { width: 100%; font-family: var(--font-monospace); font-size: var(--font-ui-small); }
 /* A Notice with actions: the message on its own block, the buttons on the next line (a Notice sits outside .vam-view, so the token carries its fallback). */
-.vam-upgrade-notices { position: fixed; right: 12px; bottom: 96px; z-index: var(--layer-notice); display: flex; flex-direction: column; align-items: flex-end; pointer-events: none; }
+.notice-container.vam-notices-under-header { top: var(--vam-notice-top); }
 .vam-background-notice-text { display: block; }
 .vam-background-notice-action { margin-top: var(--vam-space-2, 8px); margin-right: var(--vam-space-2, 8px); }
 
@@ -2625,6 +2629,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-book-start-reading-custom input { width: 6em; }
 .vam-book-start-reading-hint { flex-basis: 100%; color: var(--vam-muted, var(--text-muted)); font-size: var(--font-ui-smaller); }
 .vam-book-start-fit { margin: 0; font-size: var(--font-ui-small); }
+.vam-book-start-fit.is-empty { display: none; }
 .vam-tree-zone.is-picked rect { stroke: var(--interactive-accent); stroke-width: 3; }
 .vam-tree-picker { position: absolute; z-index: 20; display: flex; flex-direction: column; gap: 8px; min-width: 270px; padding: 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); color: var(--text-normal); }
 .vam-tree-picker-title { font-size: var(--font-ui-medium); }
@@ -2779,3 +2784,36 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-book-plan-sources > summary { cursor: pointer; color: var(--text-muted); }
 .vam-book-plan-sources ul { margin: 4px 0 0; padding-left: 18px; max-height: 40vh; overflow-y: auto; }
 .vam-book-plan-source-link { margin-right: 2px; }
+
+/* Feedback: the survey and the problem report. */
+.modal.vam-feedback-modal { width: min(560px, calc(100vw - 24px)); padding: 40px; }
+.vam-feedback-modal .modal-title { margin: 0 0 20px; padding-inline-end: 16px; font-size: 24px; font-weight: 600; line-height: 1.4; }
+.vam-feedback-modal .modal-content { display: flow-root; font-size: 16px; }
+.vam-feedback-progress { position: absolute; inset: 0 0 auto; height: 4px; background: var(--background-modifier-border); }
+.vam-feedback-progress > div { height: 100%; background: var(--interactive-accent); }
+.vam-feedback-step { position: absolute; inset: 20px auto auto 40px; margin: 0; color: var(--text-muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.vam-feedback-plea { margin: 0 0 10px; font-size: 17px; line-height: 1.65; }
+.vam-feedback-note { margin: 0 0 14px; color: var(--text-muted); font-size: 14px; }
+.vam-feedback-choices { border-top: 1px solid var(--background-modifier-border); }
+.vam-feedback-modal button.vam-feedback-choice { display: flex; justify-content: flex-start; gap: 14px; width: 100%; height: auto; min-height: 52px; padding: 10px 12px; border-bottom: 1px solid var(--background-modifier-border); border-radius: 0; box-shadow: none; background: transparent; font-size: 16px; white-space: normal; text-align: start; }
+.vam-feedback-choice::before { content: ""; flex: none; box-sizing: border-box; width: 20px; height: 20px; border: 2px solid var(--text-muted); border-radius: 50%; }
+.vam-feedback-modal button.vam-feedback-choice:hover { background: var(--background-modifier-hover); }
+.vam-feedback-modal button.vam-feedback-choice[aria-pressed="true"] { background: var(--background-modifier-active-hover); }
+.vam-feedback-choice[aria-pressed="true"]::before { border: 6px solid var(--interactive-accent); }
+.vam-feedback-modal .vam-feedback-field { display: block; width: 100%; height: auto; margin: 0 0 12px; padding: 12px 14px; font-size: 16px; resize: none; }
+.vam-feedback-choice.is-many::before { border-radius: 5px; }
+.vam-feedback-choice.is-many[aria-pressed="true"]::before { content: "✓"; border: 0; background: var(--interactive-accent); color: var(--text-on-accent); font-size: 14px; line-height: 20px; text-align: center; }
+.vam-feedback-modal .vam-feedback-words { display: block; field-sizing: content; width: 100%; height: auto; min-height: 52px; max-height: 120px; margin: 0; padding: 14px 12px 12px 46px; border: 0; border-bottom: 1px solid var(--background-modifier-border); border-radius: 0; background: transparent; box-shadow: none; font-size: 16px; line-height: 1.5; resize: none; }
+.vam-feedback-modal .vam-feedback-words:focus { background: var(--background-modifier-hover); box-shadow: inset 0 0 0 2px var(--interactive-accent); }
+.vam-feedback-problem { margin: 8px 0 0; color: var(--text-error); }
+.vam-feedback-problem:empty { display: none; }
+.vam-feedback-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.vam-feedback-foot button.mod-cta { height: auto; padding: 9px 22px; font-size: 16px; }
+.vam-feedback-foot:empty { display: none; }
+.vam-feedback-space { flex: 1; }
+.vam-feedback-modal button.vam-feedback-quiet.is-first { order: -1; margin-inline-end: auto; }
+.vam-feedback-modal button.vam-feedback-quiet { height: auto; white-space: normal; text-align: start; margin-inline: -10px; padding: 8px 10px; box-shadow: none; background: transparent; color: var(--text-muted); }
+.vam-feedback-modal button.vam-feedback-quiet:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.vam-feedback-modal button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: -2px; }
+.vam-feedback-done { padding: 24px 0 12px; text-align: center; font-size: 20px; font-weight: 600; }
+.vam-feedback-tick { width: 56px; margin: 0 auto 16px; border-radius: 50%; background: var(--background-modifier-hover); color: var(--interactive-accent); font-size: 26px; line-height: 56px; }

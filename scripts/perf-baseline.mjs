@@ -125,7 +125,7 @@ async function reveal(cdp, id) {
 const r=n.getBoundingClientRect();return {ok:r.left>=vr.left+10&&r.right<=vr.right-10&&r.top>=vr.top+10&&r.bottom<=vr.bottom-10,tiny:r.width<60}})()`;
   const state = await cdp.evaluate(probeExpr);
   if (state.ok && !state.tiny) return;
-  if (state.tiny) { await cdp.evaluate(`(()=>{${view}.containerEl.querySelector(".vam-zoom-controls .vam-zoom")?.click()})()`); await delay(400); }
+  if (state.tiny) { await cdp.evaluate(`(()=>{${view}.mapCamera.resetZoom()})()`); await delay(400); }
   await cdp.evaluate(`(()=>{const v=${view};const n=v.map.nodes.find(x=>x.id==="${id}");if(n)v.mapCamera.focusNode(n,false)})()`);
   await delay(600);
   if (!(await cdp.evaluate(probeExpr)).ok) throw new Error(`Card ${id} could not be brought on screen.`);

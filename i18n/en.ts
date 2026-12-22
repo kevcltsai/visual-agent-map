@@ -2684,7 +2684,6 @@ export const en = {
   "error.plain_reason_section_ambiguous": "a chosen section matches more than one place in its note",
   "error.plain_reason_busy": "the card or one of its sources changed or was busy while it started",
   "error.plain_reason_too_large": "the sources are too large to send",
-  "error.plain_reason_locked": "The note's file can't be written; it may be read-only",
   "error.plain_map_unchanged": "Your map was not changed.",
   "error.plain_next_retry": "Try again to run it once more; this uses 1 more AI call.",
   "error.plain_next_shrink": "Remove or shorten some sources, then run it again; nothing was sent to the AI.",
@@ -2692,11 +2691,11 @@ export const en = {
     "Choose a more specific section in the sources, then run it again; nothing was sent to the AI.",
   "error.plain_next_signin": "Sign in again in Settings, then try again; a try uses 1 AI call.",
   "error.plain_next_quota": "Wait for the limit to reset or switch provider; a new try uses 1 AI call.",
-  "error.plain_next_unlock":
-    "Turn off read-only for the file on your computer, then try again; this uses 1 more AI call.",
   "error.plain_card_context": "This card's AI step did not finish",
   "error.plain_chat_context": "The AI chat did not finish",
   "error.plain_outline_context": "The outline draft did not finish",
+  "error.plain_not_writable":
+    "The note's file can't be written; it may be read-only. Turn off read-only, then try again.",
   "error.notice_failed": "This action did not finish. Please try again.",
   "error.notice_failed_reason_0": "That did not finish: {0}.",
   "error.notice_next": "Please try again.",
@@ -4258,7 +4257,7 @@ export const en = {
   "ui.feedback_report_example":
     "What happened, or what would you like? For example: I pressed Research and it kept spinning",
   "ui.feedback_report_note":
-    "Your words will be public on GitHub. Only we get the error log, settings and versions; no notes or passwords.",
+    "Public on GitHub: your words, the VAM version and the kind of error. Only for us: the error log and settings; no notes or passwords.",
   "ui.feedback_decline": "No thanks",
   "ui.feedback_back": "Back",
   "ui.feedback_q_trouble": "What was it?",

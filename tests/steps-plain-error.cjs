@@ -138,7 +138,7 @@ test('a failed-action notice hides raw errors, keeps a product sentence, and alw
 
 test('a note that cannot be written: says so and what to do, and keeps the path out of the main text', () => {
   const raw = "EACCES: permission denied, open '/Users/kim/Vault/Agent Workspace/Notes/weather.md'";
-  for (const [locale, reason, next] of [['en', /read-only/, /Turn off read-only/], ['zh-TW', /可能是唯讀/, /取消這個檔案的唯讀/], ['zh-CN', /可能是只读/, /取消这个文件的只读/]]) {
+  for (const [locale, reason, next] of [['en', /read-only/, /Turn off read-only/], ['zh-TW', /可能是唯讀/, /取消唯讀後再試一次/], ['zh-CN', /可能是只读/, /取消只读后再试一次/]]) {
     const { text, technical } = cardFailure(raw, locale);
     assert.match(text, reason);
     assert.match(text, next);

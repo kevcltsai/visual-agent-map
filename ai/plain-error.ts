@@ -38,6 +38,8 @@ export function plainFailure(
   const say = (key: Parameters<typeof t>[0], ...values: unknown[]): string =>
     locale ? translate(locale, key, ...values) : t(key, ...values);
   const raw = rawErrorText(error);
+  // A card shows two lines: only the cause and what to do.
+  if (NOT_WRITABLE.test(raw)) return say("error.plain_not_writable");
   const kind = classifyProviderError(raw);
   // A sentence the product wrote itself (already says what happened and what to do) passes through unchanged.
   if (!kind && !NETWORK.test(raw) && !isTechnicalErrorText(raw) && raw.length > 60) return raw;
@@ -46,38 +48,33 @@ export function plainFailure(
   const tooLarge = /too-large$/.test(code);
   const ambiguous = code === "living-section-ambiguous";
   const stale = /^living-node-busy/.test(code);
-  const locked = NOT_WRITABLE.test(raw);
-  const reason = locked
-    ? say("error.plain_reason_locked")
-    : tooLarge
-      ? say("error.plain_reason_too_large")
-      : ambiguous
-        ? say("error.plain_reason_section_ambiguous")
-        : stale
-          ? say("error.plain_reason_busy")
-          : kind === "quota"
-            ? say("error.plain_reason_quota")
-            : kind === "auth"
-              ? say("error.plain_reason_auth")
-              : kind === "model-unavailable"
-                ? say("error.plain_reason_model")
-                : NETWORK.test(raw)
-                  ? say("error.plain_reason_network")
-                  : !isTechnicalErrorText(raw)
-                    ? raw.replace(/[.。]+$/, "")
-                    : "";
+  const reason = tooLarge
+    ? say("error.plain_reason_too_large")
+    : ambiguous
+      ? say("error.plain_reason_section_ambiguous")
+      : stale
+        ? say("error.plain_reason_busy")
+        : kind === "quota"
+          ? say("error.plain_reason_quota")
+          : kind === "auth"
+            ? say("error.plain_reason_auth")
+            : kind === "model-unavailable"
+              ? say("error.plain_reason_model")
+              : NETWORK.test(raw)
+                ? say("error.plain_reason_network")
+                : !isTechnicalErrorText(raw)
+                  ? raw.replace(/[.。]+$/, "")
+                  : "";
   const first = reason ? say("error.plain_failed_reason_0_1", context, reason) : say("error.plain_failed_0", context);
-  const next = locked
-    ? say("error.plain_next_unlock")
-    : tooLarge
-      ? say("error.plain_next_shrink")
-      : ambiguous
-        ? say("error.plain_next_section")
-        : kind === "auth"
-          ? say("error.plain_next_signin")
-          : kind === "quota"
-            ? say("error.plain_next_quota")
-            : say("error.plain_next_retry");
+  const next = tooLarge
+    ? say("error.plain_next_shrink")
+    : ambiguous
+      ? say("error.plain_next_section")
+      : kind === "auth"
+        ? say("error.plain_next_signin")
+        : kind === "quota"
+          ? say("error.plain_next_quota")
+          : say("error.plain_next_retry");
   // "Not changed" is said only when it was checked: the failure codes above are raised before anything is written, or the caller
   // states its step writes nothing. Otherwise the text does not claim it.
   const confirmedUnchanged = options.unchanged === true || tooLarge || ambiguous || stale;

@@ -1418,6 +1418,7 @@ export const en = {
   "ui.multi_research_stopped_0": "Research stopped. Updated cards: {0}.",
   "ui.multi_research_stopped_none": "Research stopped.",
   "ui.multi_research_left_0": "Cards not done: {0}; their content has not changed.",
+  "ui.multi_research_retry": "To try again, press “Retry failed cards” at the top of the map.",
   "ui.prompt_run_not_written": "This card did not write a result.",
   "ui.prompt_run_sources_group": "Prompt data sources",
   "ui.moved_under_0": "Moved under “{0}”.",

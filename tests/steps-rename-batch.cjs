@@ -375,3 +375,26 @@ test('P31: renaming an unrelated picture keeps the undo steps; a picture the map
   assert.equal(view.history.canUndo, false, 'a picture on this map moved outside VAM clears the steps, as a note does');
   assert.equal(view.map.canvasItems[0].path, `${folder}/placed2.png`);
 });
+
+test('a merge that keeps a source card\'s name: the merged card stays on its own note, and undo and redo work', async () => {
+  const h = harness();
+  const mapPath = await h.map('Alpha', 2);
+  const view = await h.open(mapPath);
+  Object.assign(view, { ancestorContext: async () => '', focusNode() {} }); view.noteRecord.queueCharts = () => {};
+  const sources = view.map.nodes.map(node => ({ id: node.id, path: node.path }));
+  const idle = () => h.plugin.mutate(async () => {}, { synchronize: false }).then(() => new Promise(resolve => setTimeout(resolve, 5))).then(() => h.plugin.mutate(async () => {}, { synchronize: false }));
+  await h.plugin.mutate(() => view.mergeFlow.mergeSelected('Card 1', { path: mapPath, mapId: view.map.id, parentId: null, targetId: null, sources }));
+  await idle();
+  const name = sources[0].path;
+  const only = async () => Array.from((await h.repo.readMap(mapPath)).nodes, node => node.path);
+  assert.deepEqual(await only(), [name], 'the map names the merged note');
+  assert.equal(view.map.nodes[0].path, name, 'and so does the open map');
+  const step = view.history.undoEntry;
+  await h.plugin.mutate(() => step.undo()); await idle();
+  assert.deepEqual((await only()).sort(), Array.from(sources, source => source.path).sort(), 'undo brings both cards back on their own notes');
+  assert.deepEqual(Array.from(view.map.nodes, node => node.path).sort(), Array.from(sources, source => source.path).sort());
+  for (const node of (await h.repo.readMap(mapPath)).nodes) assert.match(h.contents.get(node.path), new RegExp(`node-id: "?${node.id}`));
+  await h.plugin.mutate(() => step.redo()); await idle();
+  assert.deepEqual(await only(), [name], 'redo puts the merged card back on the merged note');
+  assert.match(h.contents.get(name), new RegExp(`node-id: "?${view.map.nodes[0].id}`));
+});

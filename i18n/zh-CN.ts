@@ -1330,6 +1330,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.multi_research_stopped_0": "研究已停止，更新了 {0} 张卡片。",
   "ui.multi_research_stopped_none": "研究已停止。",
   "ui.multi_research_left_0": "还有 {0} 张没做，内容没有变。",
+  "ui.multi_research_retry": "要再试一次，按心智图上方的“重试失败的卡片”。",
   "ui.prompt_run_not_written": "这张卡片没有写入结果。",
   "ui.prompt_run_sources_group": "Prompt 资料来源",
   "ui.moved_under_0": "已移到“{0}”底下。",

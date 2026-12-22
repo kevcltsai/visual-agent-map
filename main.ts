@@ -148,7 +148,7 @@ import {
 } from "./experiences/visual-map/ai-setup-guides";
 import { aiSignedOut, bookAiBlocked } from "./experiences/visual-map/book-ai-gate";
 import { type MapDocument } from "./map-model";
-import { rebaseMaps } from "./experiences/visual-map/rebase-maps";
+import { type NoteHolders, rebaseMaps, refilledHolders } from "./experiences/visual-map/rebase-maps";
 import { watchLinkIndex } from "./core/link-index";
 import { touchedPaths, type RenamePair } from "./core/rename-batch";
 import {
@@ -1575,17 +1575,17 @@ export default class VisualAgentMapPlugin extends Plugin {
    */
   private async applyRenames(renames: readonly PendingRename[]): Promise<void> {
     const pairs = renames.map(rename => rename.pair);
+    const holders = await refilledHolders(this.repo, pairs);
     let failed = false;
     try {
-      // A note whose frontmatter cannot be written must not keep the maps from following the other moves: the rebase
-      // and the rebuild still run, and the first error is thrown at the end.
+      // An unwritable note must not keep the maps from following the other moves: the first error is thrown at the end.
       let sourceError: Error | undefined;
       try {
         await this.repo.replaceSourcePaths(pairs);
       } catch (replaceError) {
         sourceError = replaceError instanceof Error ? replaceError : new Error(String(replaceError));
       }
-      const { changed, error, nodePaths, scope } = await this.rebaseMaps(pairs);
+      const { changed, error, nodePaths, scope } = await this.rebaseMaps(pairs, holders);
       // A map node whose title was its old file name follows the new one (a custom title, a folder move and other notes are left alone).
       // Only the owner's own renames (not VAM's collision numbering) are followed, and a batch is first collapsed to origin -> final
       // so a chain (A -> B -> C) or a swap through a temporary name reads each file against the name it started with.
@@ -1631,13 +1631,13 @@ export default class VisualAgentMapPlugin extends Plugin {
       const outside = renames.some(rename => rename.external);
       const seq = ++this.syncSeq;
       for (const view of this.views()) {
-        view.mapSync.renamed(pairs, outside);
+        view.mapSync.renamed(pairs, outside, holders);
         for (const path of touchedPaths(pairs)) view.mapDiskSync.unsynced.add(path, seq);
       }
     }
   }
-  private rebaseMaps(pairs: readonly RenamePair[]): ReturnType<typeof rebaseMaps> {
-    return rebaseMaps(this.repo, pairs);
+  private rebaseMaps(pairs: readonly RenamePair[], holders?: NoteHolders): ReturnType<typeof rebaseMaps> {
+    return rebaseMaps(this.repo, pairs, holders);
   }
   private readonly unreadableReported = new Map<string, number>();
   /** One Notice and log line per scan; the same map and error is not repeated within a few seconds (one rename = two scans). */

@@ -1,7 +1,23 @@
 import type { MapDocument } from "../../map-model";
+import { TFile } from "obsidian";
 import { rebaseMapNotePaths, type Repository } from "../../repository";
+import { frontmatter } from "../../core/repository-frontmatter";
 import type { RebuildScope } from "../../core/rebuild-scope";
-import { chainRebase, touchedPaths, type RenamePair } from "../../core/rename-batch";
+import { cardRebase, refilledPaths, touchedPaths, type RenamePair } from "../../core/rename-batch";
+
+/** Which note is at a path: path to node id. */
+export type NoteHolders = ReadonlyMap<string, string>;
+
+/** The node id of the note now at each path the moves left and refilled; a file that is gone or no card's note is left out. */
+export async function refilledHolders(repo: Repository, pairs: readonly RenamePair[]): Promise<NoteHolders> {
+  const holders = new Map<string, string>();
+  for (const path of refilledPaths(pairs)) {
+    const file = repo.app.vault.getAbstractFileByPath(path);
+    const id = file instanceof TFile ? frontmatter(await repo.app.vault.read(file).catch(() => ""))["node-id"] : "";
+    if (typeof id === "string" && id) holders.set(path, id);
+  }
+  return holders;
+}
 
 /**
  * Rebases every readable map through the moves. A map whose save failed is read and rebased once more after the others
@@ -9,12 +25,13 @@ import { chainRebase, touchedPaths, type RenamePair } from "../../core/rename-ba
  */
 export async function rebaseMaps(
   repo: Repository,
-  pairs: readonly RenamePair[]
+  pairs: readonly RenamePair[],
+  holders: NoteHolders = new Map()
 ): Promise<{ changed: boolean; error?: Error; nodePaths: Set<string>; scope: RebuildScope }> {
   let changed = false;
   const failed: string[] = [];
   const nodePaths = new Set<string>();
-  const rebase = chainRebase(pairs);
+  const rebase = cardRebase(pairs, holders);
   // The maps a move touches: rebased, holding a moved note, or with a moved path in their folder; and the moved notes.
   const moved = touchedPaths(pairs);
   const scope = { roots: new Set<string>(), paths: new Set(pairs.map(([, to]) => to)), mapIds: new Set<string>() };

@@ -1331,6 +1331,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.multi_research_stopped_0": "研究已停止，更新了 {0} 張卡片。",
   "ui.multi_research_stopped_none": "研究已停止。",
   "ui.multi_research_left_0": "還有 {0} 張沒做，內容沒有變。",
+  "ui.multi_research_retry": "要再試一次，按心智圖上方的「重試失敗的卡片」。",
   "ui.prompt_run_not_written": "這張卡片沒有寫入結果。",
   "ui.prompt_run_sources_group": "Prompt 資料來源",
   "ui.moved_under_0": "已移到「{0}」底下。",

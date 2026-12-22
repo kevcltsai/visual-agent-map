@@ -70,11 +70,33 @@ test('sign-in answers: only a plain "not signed in" is out; an old tool, a time-
 });
 
 test('commands: the official installers, then the sign-in by full path; a path with spaces or quotes is quoted', () => {
-  const { AI_INSTALL_COMMAND, signInCommand } = SignIn;
-  assert.equal(AI_INSTALL_COMMAND.codex, 'curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh && ~/.local/bin/codex login');
-  assert.equal(AI_INSTALL_COMMAND.claude, 'curl -fsSL https://claude.ai/install.sh | bash && ~/.local/bin/claude auth login');
-  assert.equal(signInCommand('codex', '/opt/homebrew/bin/codex'), '/opt/homebrew/bin/codex login');
-  assert.equal(signInCommand('claude', "/Users/a b/it's/claude"), "'/Users/a b/it'\\''s/claude' auth login");
+  const { installCommand, signInCommand } = SignIn;
+  assert.equal(installCommand('codex', false), 'curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh && ~/.local/bin/codex login');
+  assert.equal(installCommand('claude', false), 'curl -fsSL https://claude.ai/install.sh | bash && ~/.local/bin/claude auth login');
+  assert.equal(signInCommand('codex', '/opt/homebrew/bin/codex', false), '/opt/homebrew/bin/codex login');
+  assert.equal(signInCommand('claude', "/Users/a b/it's/claude", false), "'/Users/a b/it'\\''s/claude' auth login");
+});
+
+test('Windows: the official PowerShell installers, then the sign-in where they put the tool; never a Mac command', () => {
+  const { installCommand, signInCommand } = SignIn;
+  assert.equal(installCommand('codex', true), `$env:CODEX_NON_INTERACTIVE='1'; powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"; & "$env:LOCALAPPDATA\\Programs\\OpenAI\\Codex\\bin\\codex.exe" login`);
+  assert.equal(installCommand('claude', true), `powershell -ExecutionPolicy ByPass -c "irm https://claude.ai/install.ps1 | iex"; & "$env:USERPROFILE\\.local\\bin\\claude.exe" auth login`);
+  assert.equal(signInCommand('codex', "C:\\Users\\O'Neil B\\codex.exe", true), "& 'C:\\Users\\O''Neil B\\codex.exe' login");
+});
+
+test('Windows: a missing tool is seen as missing, and one installed while Obsidian is open is found where the installer puts it', () => {
+  const { AiRuntimeService, windowsExecutableCandidates } = S.load('core/ai-runtime-service.ts');
+  const env = { LOCALAPPDATA: 'C:\\Users\\a\\AppData\\Local', USERPROFILE: 'C:\\Users\\a', PATH: 'C:\\Windows;D:\\tools' };
+  const codex = 'C:\\Users\\a\\AppData\\Local\\Programs\\OpenAI\\Codex\\bin\\codex.exe', claude = 'C:\\Users\\a\\.local\\bin\\claude.exe';
+  assert.ok(windowsExecutableCandidates('codex', env).includes(codex)); assert.ok(windowsExecutableCandidates('claude', env).includes(claude));
+  assert.ok(windowsExecutableCandidates('codex', env).includes('D:\\tools\\codex.exe'));
+  assert.deepEqual(plain(windowsExecutableCandidates('D:\\x\\codex.cmd', env)), ['D:\\x\\codex.cmd']);
+  const files = new Set();
+  const service = new AiRuntimeService({ codexPath: () => 'codex', claudePath: () => 'claude', clientVersion: () => '1', onLog() {}, windows: true,
+    probe: { listDirectory: () => [], firstExisting: list => list.find(path => files.has(path)) ?? null } });
+  assert.equal(service.diagnostic('codex').installed, false);
+  files.add('D:\\x\\codex.exe');
+  assert.deepEqual(plain(service.diagnostic('D:\\x\\codex.exe')), { executable: 'D:\\x\\codex.exe', installed: true });
 });
 
 test('nothing installed: both tools with a copy button; the command shows once copied; a second send opens no second card', async () => {
@@ -86,7 +108,7 @@ test('nothing installed: both tools with a copy button; the command shows once c
   assert.equal(card.titleEl.text, t('ui.ai_setup_title'));
   assert.doesNotMatch(textOf(card.contentEl), /curl/, 'no command before it is asked for');
   buttons(card)[0].click(); await wait();
-  assert.deepEqual(copied, [SignIn.AI_INSTALL_COMMAND.codex]);
+  assert.deepEqual(copied, [SignIn.installCommand('codex', false)]);
   assert.match(textOf(card.contentEl), /curl -fsSL https:\/\/chatgpt\.com/);
   assert.equal(buttons(card)[0].text, t('ui.ai_setup_copied'));
   assert.equal(thenCalls, 0, 'the button is never handed to a promise (in Obsidian that freezes the app)');
@@ -161,13 +183,15 @@ test('a found tool never stops running work: the runtimes are only reset when no
 });
 
 test('the terminal is explained step by step; the links for when it fails are folded', () => {
-  for (const [mac, key] of [[true, 'ui.ai_setup_open_terminal_mac'], [false, 'ui.ai_setup_open_terminal']]) {
-    mocks.obsidian.Platform.isMacOS = mac;
+  for (const [system, key] of [['mac', 'ui.ai_setup_open_terminal_mac'], ['win', 'ui.ai_setup_open_terminal_windows'], ['linux', 'ui.ai_setup_open_terminal']]) {
+    Object.assign(mocks.obsidian.Platform, { isMacOS: system === 'mac', isWin: system === 'win' });
     cards.length = 0;
     const r = rig();
     Gate.bookAiBlocked(r.plugin);
     const card = cards[0];
     assert.deepEqual(plain(findAll(card.contentEl, el => el.tag === 'li').map(el => el.text)), [t(key), t('ui.ai_setup_paste_install')]);
+    buttons(card)[0].click();
+    assert.equal(/curl/.test(textOf(card.contentEl)), system !== 'win'); assert.equal(/powershell/.test(textOf(card.contentEl)), system === 'win');
     const folded = findAll(card.contentEl, el => el.tag === 'details')[0];
     assert.equal(findAll(folded, el => el.tag === 'a').length, 3);
     assert.equal(findAll(card.contentEl, el => el.tag === 'a').length, 3, 'no link outside the fold');

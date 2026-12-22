@@ -1,8 +1,8 @@
-import { Notice } from "obsidian";
+import { Notice, Platform } from "obsidian";
 import { t } from "../../i18n";
 import { modelChosenExplicitly, useClaudeSonnet } from "./model-choices";
 import { checkBookAi } from "../../core/book-ai-tools";
-import { AI_INSTALL_COMMAND, signInCommand, type AiSetupLook, type AiSignIn } from "../../core/ai-sign-in";
+import { installCommand, signInCommand, type AiSetupLook, type AiSignIn } from "../../core/ai-sign-in";
 import type { AiProviderId } from "../../ai/providers/provider";
 import type VisualAgentMapPlugin from "../../main";
 import { AiSetupModal } from "../../ui/ai-setup-modal";
@@ -14,7 +14,7 @@ const currentTool = (plugin: VisualAgentMapPlugin): AiProviderId =>
   plugin.aiRuntime.runtimeFor(plugin.currentModelChoice().model).capabilities.id;
 const nothingInstalled = (): Exclude<AiSetupLook, { state: "ready" }> => ({
   state: "missing",
-  options: TOOLS.map(provider => ({ provider, command: AI_INSTALL_COMMAND[provider] }))
+  options: TOOLS.map(provider => ({ provider, command: installCommand(provider, Platform.isWin) }))
 });
 
 /** The setup card that is open: a second send does not put another one on top. */
@@ -65,7 +65,10 @@ async function lookForAiTool(plugin: VisualAgentMapPlugin): Promise<{ look: AiSe
   const check = checkBookAi({ codexInstalled: usable("codex"), claudeInstalled: usable("claude"), modelChosen });
   const signIn = (list: typeof tools): AiSetupLook => ({
     state: "signed-out",
-    options: list.map(tool => ({ provider: tool.provider, command: signInCommand(tool.provider, tool.executable) }))
+    options: list.map(tool => ({
+      provider: tool.provider,
+      command: signInCommand(tool.provider, tool.executable, Platform.isWin)
+    }))
   });
   // A model the owner chose stays: its own tool is the one to sign in to, even when the other one could be used.
   const own = modelChosen ? signedOut.filter(tool => tool.provider === currentTool(plugin)) : [];

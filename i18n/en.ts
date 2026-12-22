@@ -2159,6 +2159,7 @@ export const en = {
   "ui.ai_setup_set_location": "Installed but not found? Set its location",
   "ui.ai_setup_open_terminal_mac": "Press ⌘ Space, type “terminal”, press Enter.",
   "ui.ai_setup_open_terminal": "Open your computer's terminal.",
+  "ui.ai_setup_open_terminal_windows": "Press Win + X, pick Terminal or Windows PowerShell.",
   "ui.ai_setup_trouble": "Can't install it?",
   "ui.ai_found_claude_code_send_to_start": "Found Claude Code. Press send to start.",
   "ui.ai_found_codex_send_to_start": "Found Codex. Press send to start.",

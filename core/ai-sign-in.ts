@@ -24,15 +24,34 @@ export function readSignIn(provider: AiProviderId, code: number | null, output: 
  * The official install command (macOS and Linux) followed by the tool's sign-in, as one line. The tool is called by its full path:
  * the terminal that ran the installer does not have it on its PATH yet. CODEX_NON_INTERACTIVE skips the installer's own questions.
  */
-export const AI_INSTALL_COMMAND: Record<AiProviderId, string> = {
+const UNIX_INSTALL_COMMAND: Record<AiProviderId, string> = {
   codex:
     "curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh && ~/.local/bin/codex " +
     SIGN_IN_ARGS.codex,
   claude: "curl -fsSL https://claude.ai/install.sh | bash && ~/.local/bin/claude " + SIGN_IN_ARGS.claude
 };
 
+/**
+ * The same for Windows, to paste in PowerShell. The official installer runs in a PowerShell of its own, so an `exit` in it does not
+ * close the user's window before the sign-in; the paths are where the installers put the tools.
+ */
+const WINDOWS_INSTALL_COMMAND: Record<AiProviderId, string> = {
+  codex:
+    "$env:CODEX_NON_INTERACTIVE='1'; " +
+    'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"; ' +
+    `& "$env:LOCALAPPDATA\\Programs\\OpenAI\\Codex\\bin\\codex.exe" ${SIGN_IN_ARGS.codex}`,
+  claude:
+    'powershell -ExecutionPolicy ByPass -c "irm https://claude.ai/install.ps1 | iex"; ' +
+    `& "$env:USERPROFILE\\.local\\bin\\claude.exe" ${SIGN_IN_ARGS.claude}`
+};
+
+export const installCommand = (provider: AiProviderId, windows: boolean): string =>
+  (windows ? WINDOWS_INSTALL_COMMAND : UNIX_INSTALL_COMMAND)[provider];
+
 /** The command that signs in to a tool that is installed at `executable`. */
-export function signInCommand(provider: AiProviderId, executable: string): string {
+export function signInCommand(provider: AiProviderId, executable: string, windows: boolean): string {
+  // PowerShell runs a quoted path only after `&`, and a quote inside single quotes is written twice.
+  if (windows) return `& '${executable.replace(/'/g, "''")}' ${SIGN_IN_ARGS[provider]}`;
   const quoted = /^[\w@%+=:,./-]+$/.test(executable) ? executable : `'${executable.replace(/'/g, `'\\''`)}'`;
   return `${quoted} ${SIGN_IN_ARGS[provider]}`;
 }

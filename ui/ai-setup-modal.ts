@@ -1,5 +1,5 @@
 import { Modal, Platform, Setting, type App } from "obsidian";
-import { t } from "../i18n";
+import { t, type TranslationKey } from "../i18n";
 import type { AiSetupLook } from "../core/ai-sign-in";
 import { CLAUDE_INSTALL_URL, CODEX_INSTALL_URL } from "./settings-tab";
 
@@ -8,6 +8,13 @@ export interface AiSetupHost {
   look(): Promise<AiSetupLook>;
   openSettings(): void;
 }
+
+const openTerminalKey = (): TranslationKey =>
+  Platform.isMacOS
+    ? "ui.ai_setup_open_terminal_mac"
+    : Platform.isWin
+      ? "ui.ai_setup_open_terminal_windows"
+      : "ui.ai_setup_open_terminal";
 
 /**
  * Connects an AI tool: one command to copy per tool, pasted in the terminal. The card looks again by itself each time the user
@@ -105,7 +112,7 @@ export class AiSetupModal extends Modal {
       });
     }
     const steps = this.contentEl.createEl("ol", { cls: "vam-setup-steps" });
-    steps.createEl("li", { text: t(Platform.isMacOS ? "ui.ai_setup_open_terminal_mac" : "ui.ai_setup_open_terminal") });
+    steps.createEl("li", { text: t(openTerminalKey()) });
     steps.createEl("li", { text: t(missing ? "ui.ai_setup_paste_install" : "ui.ai_setup_paste_sign_in") });
     this.statusEl = this.contentEl.createEl("p", { text: t("ui.ai_setup_looks_again"), attr: { role: "status" } });
     if (missing) {

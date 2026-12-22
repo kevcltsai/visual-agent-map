@@ -1,5 +1,7 @@
 import { execFile, spawnSync } from "node:child_process";
-import { delimiter, dirname, isAbsolute, join } from "node:path";
+import { existsSync } from "node:fs";
+import { platform } from "node:os";
+import { delimiter, dirname, isAbsolute, join, win32 } from "node:path";
 import { CodexAppServerRuntime, type ReadLocalFile } from "../ai/runtime/codex-app-server";
 import { ClaudeCodeCliRuntime, type ClaudeProcess, type ClaudeSpawn } from "../ai/runtime/claude-code-cli";
 import { ClaudeWarmPool, type WarmClock } from "../ai/runtime/claude-warm-pool";
@@ -39,6 +41,21 @@ export function executableCandidates(
     ...pathValue.split(delimiter)
   ].filter(Boolean);
   return [...new Set(dirs)].map(directory => join(directory, configured));
+}
+
+/**
+ * Where a tool may be on Windows: the folders the official installers use (Obsidian's own PATH is from before an install that
+ * happened while it was open), then the PATH. Only the .exe is started without a shell, so a bare name looks for that.
+ */
+export function windowsExecutableCandidates(configured: string, environment: ProcessEnvironment): string[] {
+  if (/[/\\]/.test(configured)) return [configured];
+  const file = win32.extname(configured) ? configured : `${configured}.exe`;
+  const dirs = [
+    environment.LOCALAPPDATA ? win32.join(environment.LOCALAPPDATA, "Programs\\OpenAI\\Codex\\bin") : "",
+    environment.USERPROFILE ? win32.join(environment.USERPROFILE, ".local\\bin") : "",
+    ...(environment.PATH || "").split(win32.delimiter)
+  ].filter(Boolean);
+  return [...new Set(dirs)].map(directory => win32.join(directory, file));
 }
 
 /**
@@ -87,6 +104,12 @@ export const shellExecutableProbe: ExecutableProbe = {
   listDirectory(directory) {
     return (runShell(LIST_DIRECTORY_SCRIPT, [directory]) ?? "").split("\n").filter(Boolean);
   }
+};
+
+/** Windows has no /bin/sh to ask; nvm folders are not looked at there. */
+const windowsExecutableProbe: ExecutableProbe = {
+  firstExisting: candidates => candidates.find(path => existsSync(path)) ?? null,
+  listDirectory: () => []
 };
 
 /** Runs a short local command and gives its exit code (null: it did not run or took too long) with what it printed. */
@@ -207,6 +230,8 @@ export interface AiRuntimeServiceOptions {
   claudeSpawn?: ClaudeSpawn;
   /** Tests replace the shell probe that finds the CLI executables. */
   probe?: ExecutableProbe;
+  /** Tests say which system it is. */
+  windows?: boolean;
   /** Tests replace the run of a tool's sign-in status command. */
   runStatus?: RunStatusCommand;
   /** Obsidian's FileSystemAdapter.readLocalFile, for Codex images saved to disk. */
@@ -240,7 +265,11 @@ export class AiRuntimeService {
   private readonly ownedProcesses = new Set<OwnedProviderProcess>();
 
   private get probe(): ExecutableProbe {
-    return this.options.probe ?? shellExecutableProbe;
+    return this.options.probe ?? (this.windows ? windowsExecutableProbe : shellExecutableProbe);
+  }
+
+  private get windows(): boolean {
+    return this.options.windows ?? platform() === "win32";
   }
 
   constructor(private readonly options: AiRuntimeServiceOptions) {
@@ -373,6 +402,7 @@ export class AiRuntimeService {
 
   private findExecutable(configured: string): string | null {
     const environment = currentProcessEnvironment();
+    if (this.windows) return this.probe.firstExisting(windowsExecutableCandidates(configured, environment));
     const home = environment.HOME || "";
     // nvm is optional: a missing directory lists as nothing.
     const nvmVersions =

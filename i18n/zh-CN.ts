@@ -2037,6 +2037,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.ai_setup_set_location": "装好却找不到？指定位置",
   "ui.ai_setup_open_terminal_mac": "按 ⌘＋空格键，输入 terminal，按 Enter。",
   "ui.ai_setup_open_terminal": "打开电脑的“终端”。",
+  "ui.ai_setup_open_terminal_windows": "按 Win＋X，选“终端”或“Windows PowerShell”。",
   "ui.ai_setup_trouble": "装不上？",
   "ui.ai_found_claude_code_send_to_start": "找到 Claude Code 了。按发送就会开始。",
   "ui.ai_found_codex_send_to_start": "找到 Codex 了。按发送就会开始。",

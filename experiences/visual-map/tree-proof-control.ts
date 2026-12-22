@@ -31,6 +31,7 @@ import {
   type TreeProofResult
 } from "./tree-proof-run";
 import { currentAlignment, hashOf } from "./tree-changes";
+import { ProofKeptMarks } from "./proof-kept-marks";
 import type VisualAgentMapPlugin from "../../main";
 
 /** What 全部校對 needs from the map view. */
@@ -70,7 +71,7 @@ export const PROOF_TAGS = {
   outdated: "ui.tree_proof_tag_outdated"
 } as const;
 
-/** 全部校對 on this map, in memory only: the progress, and the tags on the cards. */
+/** 全部校對 on this map, in memory: the progress, and the tags on the cards (proof-kept-marks.ts keeps those the user must look at). */
 export interface ProofState {
   path: string;
   done: number;
@@ -148,6 +149,10 @@ export class TreeProofControl {
   private manualCache: { mapId: string; records: Map<string, ManualRecord> } | null = null;
   /** The keys of the cards, made from the change list they were read with (the same object while nothing changed). */
   private keysCache: { of: unknown; keys: Map<string, string> } | null = null;
+  private readonly keptMarks = new ProofKeptMarks(
+    () => this.treeAlignment,
+    () => this.cardKeys()
+  );
   /** The tab each knowledge tree shows: the tree itself or a tab (plain-view.ts), and the bar that switches them. */
   readonly plain: PlainView;
   readonly plainBar: PlainTabBar;
@@ -361,6 +366,23 @@ export class TreeProofControl {
       if (live() || (!ran && !this.closed && this.session.path === path)) this.render();
     }
   }
+  /** The proofread's tag on a card: that of the run on screen, else the one kept since the map was last open. */
+  tagOf(id: string): keyof typeof PROOF_TAGS | undefined {
+    const { map, path } = this.session;
+    const live = this.proof?.path === path ? this.proof.tags.get(id) : undefined;
+    if (live === "checking" || live === "checked" || !map) return live;
+    const kept = this.keptMarks.of(map, id);
+    return kept === "stale" ? undefined : (live ?? kept);
+  }
+  /** The card is opened in the right pane: 答案已改變 has been looked at and goes. Returns the tab the card shows (see PlainView). */
+  openedCard(id: string): string | undefined {
+    const map = this.session.map;
+    if (map && this.keptMarks.seen(map, id)) {
+      if (this.proof?.tags.get(id) === "answer") this.proof.tags.delete(id);
+      this.progress.soon();
+    }
+    return this.plain.tabOf(id)?.id;
+  }
   /** Why a proofread left this card as it is, while the card still reads as it did then; null otherwise (a changed text counts again). */
   manualReasonOf(id: string): ManualReason | null {
     const map = this.session.map;
@@ -565,6 +587,8 @@ export class TreeProofControl {
       this.updateHistoryButtons();
     }
     for (const [id, tag] of state.tags) if (tag === "checking") state.tags.delete(id);
+    const checked = [...state.tags].filter(([, tag]) => tag === "checked").map(([id]) => id);
+    this.keptMarks.save(map, checked, { answer: result.answerChanged, outdated: result.outdated });
     for (const id of result.answerChanged) state.tags.set(id, "answer");
     for (const id of result.outdated) state.tags.set(id, "outdated");
     await this.mapWrite.hydrate();

@@ -1,3 +1,4 @@
+import { plainErrorText } from "../../ui/error-notice-log";
 import { App, Modal } from "obsidian";
 import { t } from "../../i18n";
 import { descendants, type MapNode } from "../../map-model";
@@ -250,7 +251,7 @@ export class MergeTopicsModal extends Modal {
             },
             this.controller.signal
           )
-          .catch((error: unknown) => status.setText(error instanceof Error ? error.message : String(error)))
+          .catch((error: unknown) => status.setText(plainErrorText(error)))
           .finally(() => {
             pending = false;
             if (!this.detached) check();

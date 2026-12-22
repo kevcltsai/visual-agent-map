@@ -1,3 +1,4 @@
+import { logErrorNotice, plainErrorText } from "../../ui/error-notice-log";
 import { Notice, type Vault } from "obsidian";
 import type { ReferenceOutline } from "./knowledge-refs";
 import { t } from "../../i18n";
@@ -67,7 +68,7 @@ export async function importExchangeFile(
   try {
     await host.importOutline({ nodes: parsed.nodes, source: { file: file.name }, shallowResearch: false });
   } catch (error) {
-    new Notice(errorMessage(error));
+    new Notice(plainErrorText(error));
     return false;
   }
   new Notice(t("ui.exchange_import_safety"));
@@ -80,7 +81,7 @@ export function chooseAndImportExchange(host: ExchangeImportHost): void {
   const input = createEl("input", { type: "file", attr: { accept: ".opml,.mm,.xml" } });
   input.addEventListener("change", () => {
     const file = input.files?.[0];
-    if (file) void importExchangeFile(host, file).catch(error => new Notice(errorMessage(error)));
+    if (file) void importExchangeFile(host, file).catch(error => new Notice(plainErrorText(error)));
   });
   input.click();
 }
@@ -156,7 +157,8 @@ export async function exportMapWithNotice(
     new Notice(t("ui.exchange_exported", path));
     return path;
   } catch (error) {
-    new Notice(t("ui.exchange_export_failed", errorMessage(error)));
+    logErrorNotice(error);
+    new Notice(t("ui.exchange_export_failed"));
     return null;
   }
 }

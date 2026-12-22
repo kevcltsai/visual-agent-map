@@ -5,7 +5,7 @@ const { load, obsidian } = require('./support.cjs');
 const dom = require('./support-dom.cjs');
 const btns = root => dom.findAll(root, el => el.tag === 'button');
 
-const { trustLevel, allMatched, editedSinceAi, basisLookedUp, webBasisOf } = load('core/card-trust.ts', { obsidian });
+const { trustLevel, allMatched, editedSinceAi, basisLookedUp, webBasisOf, noWebSource } = load('core/card-trust.ts', { obsidian });
 const { patchChecked, readChecked, shownChecked, CHECKED_KEY } = load('core/research-checked.ts', { obsidian });
 const { detailAiHash, summaryTextHash } = load('core/detail-ai-hash.ts', { obsidian });
 const { unsourcedHash } = load('core/research-unsourced.ts', { obsidian });
@@ -26,6 +26,14 @@ const checked = note => {
   return { ...note, ...readChecked(fm) };
 };
 const outcome = extra => ({ fixed: 0, unverified: 0, unreadable: 0, unchanged: 0, noSources: false, claimsChecked: 4, uncovered: 0, ...extra });
+
+test('no web source is not the same as 1: a card that was looked up and then edited, or whose sources did not hold, had one', () => {
+  const edited = researched({ detail: `${prose.detail} 我加的字。` });
+  const marked = researched({ researchUnsourced: { count: 1, hash: unsourcedHash(researched()) } });
+  assert.equal(trustLevel(edited), 1);
+  for (const note of [edited, marked, researched(), researched({ webBasis: 'cards' })]) assert.equal(noWebSource(note), false);
+  for (const note of [researched({ webBasis: 'none' }), researched({ researchRetrievedAt: undefined }), researched({ researchMode: undefined })]) assert.equal(noWebSource(note), true);
+});
 
 test('a map built by the AI, or researched without the web, is 1', () => {
   assert.equal(trustLevel({ ...prose, status: 'idea', researchMode: 'local', summaryTextHash: summaryTextHash(prose.summary) }), 1);

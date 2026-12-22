@@ -1968,12 +1968,12 @@ test('A2a root fold (finding a): a folded root carries has-fold (a class, not :h
   assert.ok(css.includes('.is-image-root.has-fold > .vam-card-title'), 'the overview rule reads the class');
 });
 
-test('A2a root bar (finding 8, 10): the bar has the frame of any not-yet-researched card (dashed idea frame is the common look) and builds its toolbar once, like an ordinary card', async () => {
+test('A2a root bar (finding 8, 10): the bar has the frame of any not-yet-researched card (a solid frame, like every card) and builds its toolbar once, like an ordinary card', async () => {
   const h = await rootHarness();
   const { ir, pa } = h.ids;
   assert.equal(h.card(ir).dataset.status, h.card(pa).dataset.status, 'same status as an ordinary new card');
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8');
-  assert.ok(/^\.vam-node:not\(\[data-aim-kind\]\)\[data-status="idea"\] \{ border-style: dashed;/m.test(css), 'the idea frame is dashed for every card');
+  assert.ok(!/data-status="idea"\][^{]*\{[^}]*dashed/.test(css), 'the idea frame is not dashed (owner 2026-12-23)');
   assert.ok(!/is-image-root[^{]*\{[^}]*border-style/.test(css), 'and no root rule changes it');
   const labels = id => findAll(h.card(id), i => i.tag === 'button').filter(b => { let up = b; while (up) { if (up.hasClass?.('vam-node-tools')) return true; up = up.parent; } return false; });
   const rootTools = findAll(h.card(ir), i => i.hasClass('vam-node-tools')), partTools = findAll(h.card(pa), i => i.hasClass('vam-node-tools'));

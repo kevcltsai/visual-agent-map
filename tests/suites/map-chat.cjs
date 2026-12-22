@@ -4505,6 +4505,96 @@ integrationTest('growing map: after an undo the answer no longer says that its c
   }
 });
 
+integrationTest('undo: the reply that built the map says Undone instead of its count and offers nothing for the cards that are gone; redo turns it back', async () => {
+  const said = h => visibleText(h.view.chat.logEl); const button = (h, text) => findAll(h.view.chat.logEl, i => i.tag === 'button' && visibleText(i) === text);
+  for (const auto of [true, false]) {
+    const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.view.map.title = 'Untitled mind map'; h.view.chatTurn.chatAutoApply = auto; h.repaint();
+    const many = [['r', 'Coffee'], ...Array.from({ length: 20 }, (_, i) => [`c${i}`, `Part ${i}`, 'new:r'])];
+    h.control.reply = async () => ({ reply: 'Yes.', actions: [], rejected: [] }); h.type('Why is coffee sour?'); await h.view.chatControl.sendMapChat();
+    h.control.reply = async () => ({ reply: 'Here is the map.', actions: grow(many, null, auto ? [{ kind: 'rename_map', title: 'Sour coffee' }] : []).actions, rejected: [], changeRequested: true, upgrades: [{ label: 'Research it', message: 'research' }] });
+    h.type('Make a map of coffee'); await h.view.chatControl.sendMapChat();
+    if (!auto) { assert.ok(h.view.chat.pendingPlan()); h.view.chat.pendingPlan().apply(); }
+    await until(() => h.view.map.nodes.length === 21 && !h.view.mapChatConversation.applying && !h.view.chat.isBusy); await tick();
+    const travel = async redo => { await h.view.historyTravel.travel(redo); h.view.historyTravel.updateHistoryButtons(); };
+    const done = said(h); assert.match(done, /Done/, `${auto}`); assert.match(done, /2[12]/); assert.equal(button(h, 'Research it').length, 1); if (auto) assert.equal(nameOffer(h).length, 1);
+    await travel(false); assert.equal(h.view.map.nodes.length, 0);
+    assert.match(said(h), /Undone/); assert.doesNotMatch(said(h), /Done|2[12]/, 'neither done nor a count'); assert.equal(button(h, 'Research it').length, 0); assert.equal(nameOffer(h).length, 0);
+    await travel(true); assert.equal(said(h), done);
+  }
+});
+
+integrationTest('undo: a restored conversation still says that a reply was undone', async () => {
+  const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const turn = { message: 'Q', reply: 'Here.', lines: [{ status: 'done', text: 'Added A' }], modelLabel: 'M', stalePlan: false };
+  for (const undone of [true, false]) {
+    h.view.chat.restore({ id: 'c', restoredAt: null, turns: [{ ...turn, undone }] });
+    assert.equal(/Undone/.test(visibleText(h.view.chat.logEl)), undone); assert.equal(/Done/.test(visibleText(h.view.chat.logEl)), !undone);
+  }
+});
+
+integrationTest('undo: taking back only the map name is not written down as undoing the reply; undoing the reply is', async () => {
+  const h = await harness({ empty: true, records: true }); await h.view.mapWrite.hydrate(); h.view.map.title = 'Untitled mind map'; h.view.chatTurn.chatAutoApply = true; h.open(); h.repaint();
+  await sendOne(h, 'Why is coffee sour?', 'Acid.'); h.control.reply = async () => ({ reply: 'Here is the map.', actions: grow(FIRST_CARDS, null, [{ kind: 'rename_map', title: 'Sour coffee' }]).actions, rejected: [], changeRequested: true });
+  h.type('Make a map of coffee'); await h.view.chatControl.sendMapChat(); await until(() => h.view.map.nodes.length === 4 && !h.view.chat.isBusy);
+  const { restoreConversation } = load('core/map-chat-records.ts'); const undone = async () => { await recordIdle(h); return restoreConversation('x', recordLines(h, allRecordFiles(h).at(-1))).turns.at(-1).undone; };
+  const travel = async redo => { await h.view.historyTravel.travel(redo); h.view.historyTravel.updateHistoryButtons(); };
+  findAll(nameOffer(h)[0], i => i.tag === 'button')[0].click(); await until(() => nameOffer(h).length === 0 && !h.view.mapChatConversation.applying);
+  await travel(false); assert.equal(h.view.map.nodes.length, 4); assert.equal(await undone(), false); await travel(false); assert.equal(h.view.map.nodes.length, 0); assert.equal(await undone(), true); await travel(true); assert.equal(await undone(), false);
+});
+
+integrationTest('undo: with two rounds of one task, the line counts what still stands, and says Undone when nothing does', async () => {
+  const h = await harness({}); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; const [first, second] = [{}, {}]; const at = new Map([[first, 'top'], [second, 'top']]); chat.host.replyUndoState = step => at.get(step);
+  const answer = (step, text) => ({ role: 'assistant', text, lines: [{ status: 'done', text: `${text} 1` }, { status: 'done', text: `${text} 2` }], written: { step } });
+  chat.messages.push({ role: 'user', text: 'Q', lines: [] }, answer(first, 'One'), { role: 'user', text: 'go on', lines: [], auto: true }, { ...answer(second, 'Two'), bookOffer: true, chainNote: { reason: 'done', text: 'Done after 2 rounds.' } }); chat.renderLog(); const book = () => findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-book-offer')).length;
+  const line = () => visibleText(findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-toggle'))[0]);
+  assert.match(line(), /Done.*4/); at.set(second, 'undone'); chat.refreshReplyUndo(); assert.match(line(), /Done.*2/); assert.equal(book(), 1, 'the outline of round one stands'); assert.match(visibleText(chat.logEl), /2 rounds/);
+  at.set(second, 'other'); at.set(first, 'undone'); chat.refreshReplyUndo(); assert.equal(book(), 0); assert.match(line(), /Undone/); assert.doesNotMatch(line(), /\d/);
+  assert.doesNotMatch(visibleText(chat.logEl), /rounds/); at.set(first, 'top'); chat.refreshReplyUndo(); assert.match(line(), /Done.*2/); at.set(first, 'other'); at.set(second, 'top'); chat.refreshReplyUndo(); assert.match(line(), /Done.*4/);
+  // A last round that only started an expansion has no step of its own: it goes with the round before it. A finished research does not make it "Done" again.
+  const last = chat.messages.at(-1); last.written = {}; last.stopped = true; last.batch = { topics: [{ id: 'a', title: 'A' }], succeeded: ['a'], failed: [], ended: true }; chat.renderLog(); assert.doesNotMatch(line(), /Undone/);
+  at.set(first, 'undone'); chat.refreshReplyUndo(); assert.match(line(), /Undone/); assert.doesNotMatch(line(), /\d/); assert.equal(findAll(chat.logEl, i => hasClass(i, 'is-undone')).length, 1);
+  at.set(first, 'top'); chat.refreshReplyUndo(); assert.doesNotMatch(line(), /Undone/, 'redo brings both back');
+  // A round made after the undo (the task was resumed) is on the map.
+  at.set(first, 'undone'); chat.refreshReplyUndo(); chat.messages.push({ role: 'user', text: 'go on', lines: [], auto: true }, { role: 'assistant', text: 'Three', lines: [{ status: 'done', text: 'Expanding A' }], written: {} }); chat.renderLog(); chat.refreshReplyUndo();
+  assert.match(visibleText(findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-toggle')).at(-1)), /Done/);
+});
+
+integrationTest('undo: an expansion the reply started that comes out only after the undo is on the map, so the reply is not Undone; one that failed or came before changes nothing', async () => {
+  const cases = [['expand', { status: 'succeeded', titles: ['X'] }, true], ['expand', { status: 'failed', reason: 'no' }, false], ['expand', { status: 'succeeded', titles: [], layerComplete: true }, false]];
+  for (const early of [false, true]) for (const [kind, out, stands] of cases) {
+    const h = await harness({}); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; const step = {}; let at = 'top'; chat.host.replyUndoState = () => at; const gate = deferred();
+    chat.messages.push({ role: 'user', text: 'Q', lines: [] }, { role: 'assistant', text: '', lines: [], streaming: true });
+    chat.finish('Here.', [{ status: 'done', text: 'Added A' }], { step, work: { [kind]: [{ done: gate.promise }] } });
+    const line = () => visibleText(findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-toggle')).at(-1)); const label = `${kind} ${JSON.stringify(out)} ${early}`;
+    if (early) { gate.resolve(out); await tick(); }
+    at = 'undone'; chat.refreshReplyUndo(); assert.match(line(), /Undone/, label);
+    if (!early) { gate.resolve(out); await tick(); } assert.equal(/Undone/.test(line()), early || !stands, label);
+  }
+});
+
+integrationTest('undo: a research counts card by card: a finding from before the undo went with it, one that lands after it (also when the rest is run again) is on the map', async () => {
+  const run = async (events) => {
+    const h = await harness({}); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; let at = 'top'; chat.host.replyUndoState = () => at;
+    chat.messages.push({ role: 'user', text: 'Q', lines: [] }, { role: 'assistant', text: '', lines: [], streaming: true }); chat.finish('Here.', [{ status: 'done', text: 'Added A' }], { step: {} });
+    const topics = ['a', 'b'].map(id => ({ id, title: id })); const batch = { turn: 1, topics, succeeded: [], failed: [], ended: false, request: {} }; const message = chat.attachBatch(batch);
+    let watch = h.view.chatResearch.watchChatBatch(chat, message, batch, h.view.chatTurn.chatConversation, false); const result = status => ({ kind: 'settled', succeeded: 1, failed: 0, stopped: 1, topics: [{ id: 'a', title: 'a', status: 'succeeded' }, { id: 'b', title: 'b', status }] });
+    const act = { a: () => watch.onTopic({ id: 'a', title: 'a', status: 'succeeded' }), b: () => watch.onTopic({ id: 'b', title: 'b', status: 'succeeded' }), fail: () => { watch.onTopic({ id: 'b', title: 'b', status: 'failed' }); watch.settled(result('failed')); }, stop: () => watch.settled(result('stopped')), undo: () => { at = 'undone'; chat.refreshReplyUndo(); },
+      again: () => { Object.assign(batch, { running: true, ended: false }); watch = h.view.chatResearch.watchChatBatch(chat, message, batch, h.view.chatTurn.chatConversation, true, [topics[1]]); chat.refreshBatch(message); }, end: () => watch.settled(result('succeeded')) };
+    for (const event of events) act[event](); await tick(); return /Undone/.test(visibleText(findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-toggle')).at(-1)));
+  };
+  for (const [events, undone] of [[['a', 'undo', 'stop'], true], [['a', 'undo', 'fail'], true], [['a', 'b', 'end', 'undo'], true], [['a', 'undo', 'b', 'end'], false], [['a', 'stop', 'undo'], true], [['a', 'stop', 'undo', 'again', 'b', 'end'], false]]) assert.equal(await run(events), undone, events.join());
+});
+
+integrationTest('undo: a restored conversation reads the order of events: a round that was there goes with the undone one, a later round or a later finding stands', async () => {
+  const { restoreConversation } = load('core/map-chat-records.ts'); const lines = [{ status: 'done', text: 'x' }];
+  const turn = (n, auto) => [{ v: 1, type: 'turn_start', turn: n, at: 'a', message: 'm', ...(auto ? { auto: true, round: n } : {}) }, { v: 1, type: 'turn_end', turn: n, at: 'a', status: 'done', raw: null, reply: 'r', modelLabel: '', lines }];
+  const event = (n, kind, rest = {}) => ({ v: 1, type: 'event', at: 'a', turn: n, kind, ...rest }); const undone = (...all) => JSON.stringify(restoreConversation('x', all.flat()).turns.map(item => item.undone));
+  assert.equal(undone(turn(1), turn(2, true), event(1, 'undo')), '[true,true]'); assert.equal(undone(turn(1), turn(2, true), event(1, 'undo'), event(1, 'redo')), '[false,false]');
+  assert.equal(undone(turn(1), event(1, 'undo'), turn(2, true)), '[true,false]'); assert.equal(undone(turn(1), turn(2), event(1, 'undo')), '[true,false]', 'the next question is another task');
+  assert.equal(undone(turn(1), turn(2, true), event(2, 'undo'), event(1, 'undo'), event(1, 'redo')), '[false,true]');
+  const batch = [event(1, 'research_batch', { topics: [{ id: 'a', title: 'A' }], request: {} })]; const found = event(1, 'research_batch_topic', { id: 'a', status: 'succeeded' });
+  assert.equal(undone(turn(1), batch, found, event(1, 'undo')), '[true]'); assert.equal(undone(turn(1), batch, event(1, 'undo'), found), '[false]');
+});
+
 integrationTest('growing map: kept cards that were undone tell to sign in first only until the question goes out again', async () => {
   const g = await growingMap(); const { h } = g; g.show(FIRST_CARDS, null); g.gate.resolve(Promise.reject(new Error('Not logged in'))); await g.sent; await until(() => h.view.map.nodes.length === 4 && !h.view.mapChatConversation.applying);
   await h.view.historyTravel.travel(false); h.view.historyTravel.updateHistoryButtons(); assert.match(visibleText(h.view.chat.logEl), /Sign in again in Settings first\.[^]*took them away/);
@@ -4566,6 +4656,11 @@ integrationTest('auto-apply on an empty map after an earlier question: the cards
   const all = [name, addRoot('r', 'Coffee'), ...cards]; const h = await build(all);
   assert.equal(h.view.chat.pendingPlan(), null); assert.equal(h.view.map.nodes.length, 21); assert.equal(h.view.map.title, 'Make a map of coffee'); assert.match(visibleText(nameOffer(h)[0]), /“Sour coffee”/);
   findAll(nameOffer(h)[0], i => i.tag === 'button')[0].click(); await until(() => nameOffer(h).length === 0); assert.equal(h.view.map.title, 'Sour coffee');
+  const travel = async redo => { await h.view.historyTravel.travel(redo); h.view.historyTravel.updateHistoryButtons(); };
+  await travel(false); assert.equal(h.view.map.title, 'Make a map of coffee'); assert.equal(h.view.map.nodes.length, 21); assert.equal(nameOffer(h).length, 1, 'the name can be taken again');
+  await travel(true); assert.equal(h.view.map.title, 'Sour coffee'); assert.equal(nameOffer(h).length, 0, 'redo took it');
+  await travel(false); findAll(nameOffer(h)[0], i => i.tag === 'button')[0].click(); await until(() => nameOffer(h).length === 0 && !h.view.mapChatConversation.applying); assert.equal(h.view.map.title, 'Sour coffee');
+  await travel(false); await travel(false); assert.equal(h.view.map.nodes.length, 0); assert.equal(nameOffer(h).length, 0, 'no name for cards that are gone');
   assert.equal((await build(all, { typed: 'OK, do it' })).view.map.title, 'Why is coffee sour', 'a yes names nothing: the question before it does');
   const own = await build(all, { title: 'Sleep map' }); assert.equal(own.view.map.nodes.length, 21); assert.equal(own.view.map.title, 'Sleep map'); assert.equal(nameOffer(own).length, 0);
   const off = await build(all, { auto: false }); assert.deepEqual([...off.view.chat.pendingPlan().reasons], ['22 actions']); assert.equal(off.view.map.nodes.length, 0);
@@ -8916,7 +9011,7 @@ test('P4 basis: cards of the same kind and sources are one counted entry; every 
   eq(summarizeBasis([]), []);
 });
 
-test('P4 basis: the summary stands under the results, also when the list is short, when it is folded and when it is open; the titles are plain text and a title-only line is bold words', () => {
+test('P4 basis: only titles-only cards are named under the results, folded or open, in bold words; the notes that were read are never listed', () => {
   const f = panelFixture(); f.panel.setOpen(true); f.panel.begin('q');
   const done = text => ({ status: 'done', text });
   const lines = [...Array(26)].map((_, i) => ({ ...done(`Added ${i}`), basis: researchBasis('pstack <b>skills</b>') })).concat([1, 2, 3].map(i => ({ ...done(`Tool ${i}`), basis: { kind: 'note', sources: [{ id: 't', title: 'Browser tools' }] } })),
@@ -8926,32 +9021,32 @@ test('P4 basis: the summary stands under the results, also when the list is shor
   eq(basis(), ['Titles only (cards: 2) (no note was read for these)'], 'folded (31 results): the basis is behind View details, but titles only is an exception (no note was read) and stays');
   eq(classTexts(f.parts.log(), 'vam-map-chat-line'), [], 'the long list is folded');
   findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-lines-toggle'))[0].click();
-  eq(basis(), ['Based on research note “pstack <b>skills</b>” (cards: 26)', 'Based on note “Browser tools” (cards: 3)', 'Titles only (cards: 2) (no note was read for these)'], 'open: the summary');
+  eq(basis(), ['Titles only (cards: 2) (no note was read for these)'], 'open: the notes that were read are not listed');
   const bold = findAll(f.parts.log(), i => i.tag === 'strong'); eq(bold.map(visibleText), ['Titles only (cards: 2)'], 'titles only is bold, not a colour');
   assert.doesNotMatch(visibleText(f.parts.log()), /Hidden title/); assert.equal(findAll(f.parts.log(), i => i.tag === 'b').length, 0, 'a title is text, never markup');
-  assert.equal(classTexts(f.parts.log(), 'vam-map-chat-line').length, 31, 'open: every result'); eq(basis().length, 3, 'open: the same three lines');
+  assert.equal(classTexts(f.parts.log(), 'vam-map-chat-line').length, 31, 'open: every result'); eq(basis().length, 1, 'open: the same line');
   const g = panelFixture(); g.panel.setOpen(true); g.panel.begin('q'); g.panel.finish('Two cards.', [{ ...done('Added A'), basis: researchBasis('Notes') }, { ...done('Added B'), basis: researchBasis('Notes') }]);
   eq(classTexts(g.parts.log(), 'vam-map-chat-line'), [], 'two done lines fold too'); eq(classTexts(g.parts.log(), 'vam-map-chat-basis-line'), []); openDetails(g.parts.log());
-  eq(classTexts(g.parts.log(), 'vam-map-chat-line'), ['Added A', 'Added B']); eq(classTexts(g.parts.log(), 'vam-map-chat-basis-line'), ['Based on research note “Notes” (cards: 2)'], 'open: the summary is there too');
+  eq(classTexts(g.parts.log(), 'vam-map-chat-line'), ['Added A', 'Added B']); eq(classTexts(g.parts.log(), 'vam-map-chat-basis-line'), [], 'open: still no list of what was read');
   const none = panelFixture(); none.panel.setOpen(true); none.panel.begin('q'); none.panel.finish('Nothing built.', [done('Selected A')]);
   eq(classTexts(none.parts.log(), 'vam-map-chat-basis'), [], 'no basis, no block');
 });
 
-test('P4 basis: an expanded card says its note and its existing subcards, or only the title; Traditional Chinese reads as the mockup', () => {
+test('P4 basis: an expanded card says when only its title was read, and nothing when its note was; also in Traditional Chinese', () => {
   const f = panelFixture(); f.panel.setOpen(true); f.panel.begin('q');
   f.panel.finish('Expanded.', [{ status: 'done', text: 'Expand A', basis: { kind: 'note', sources: [{ id: 'c', title: 'Course design' }], existingChildren: 2 } }, { status: 'done', text: 'Expand B', basis: { kind: 'outline_only', alsoRead: [], existingChildren: 3 } }, { status: 'done', text: 'Expand C', basis: { kind: 'outline_only', alsoRead: [], existingChildren: 0 } }]);
-  eq(basisOf(f.parts.log()), ['Based on note “Course design” and 2 existing subcards', 'Titles only and 3 existing subcards', 'Titles only']);
+  eq(basisOf(f.parts.log()), ['Titles only and 3 existing subcards', 'Titles only']);
   const z = panelFixture(); z.setLanguage('zh-TW'); z.panel.setOpen(true); z.panel.begin('q');
   z.panel.finish('好了', [...Array(26)].map(() => ({ status: 'done', text: 'x', basis: researchBasis('pstack 技能解析') })).concat([...Array(3)].map(() => ({ status: 'done', text: 'x', basis: { kind: 'note', sources: [{ id: 't', title: '瀏覽器工具' }] } })), [{ status: 'done', text: 'x', basis: { kind: 'note', sources: [{ id: 'c', title: '課程設計' }], existingChildren: 2 } }, ...[1, 2, 3, 4, 5].map(() => ({ status: 'done', text: 'x', basis: { kind: 'outline_only', alsoRead: [] } }))]));
-  eq(basisOf(z.parts.log()), ['依據：研究筆記「pstack 技能解析」26 張', '依據：筆記「瀏覽器工具」3 張', '依據：筆記「課程設計」、2 個現有子卡片', '只有標題：5 張（沒有讀到這支的筆記）']);
+  eq(basisOf(z.parts.log()), ['只有標題：5 張（沒有讀到這支的筆記）']);
   z.setLanguage('en');
 });
 
 test('P4 unread research: a note that did not fit is told as read next round, one too long as not read; they stay under the results and are plain text', () => {
   const f = panelFixture(); f.panel.setOpen(true); const turn = f.panel.begin('q'); f.panel.finish('Built.', [{ status: 'done', text: 'Added A', basis: researchBasis('Notes') }]);
   f.panel.setUnreadNotes(turn, [{ title: 'Browser tools', oversize: false }, { title: 'Full manual <i>x</i>', oversize: true }]);
-  eq(basisOf(f.parts.log()), ['Based on research note “Notes” (cards: 1)', '“Browser tools” did not fit this round and is read in the next one.', '“Full manual <i>x</i>” is too long, so it was not read.']);
-  f.panel.setUnreadNotes(turn, []); eq(basisOf(f.parts.log()), ['Based on research note “Notes” (cards: 1)']);
+  eq(basisOf(f.parts.log()), ['“Browser tools” did not fit this round and is read in the next one.', '“Full manual <i>x</i>” is too long, so it was not read.']);
+  f.panel.setUnreadNotes(turn, []); eq(basisOf(f.parts.log()), []);
   const z = panelFixture(); z.setLanguage('zh-TW'); z.panel.setOpen(true); const zt = z.panel.begin('q'); z.panel.finish('好', []); z.panel.setUnreadNotes(zt, [{ title: '瀏覽器工具', oversize: false }, { title: '完整手冊', oversize: true }]);
   eq(basisOf(z.parts.log()), ['「瀏覽器工具」這輪放不下，下一輪讀。', '「完整手冊」太長，沒有讀。']); z.setLanguage('en');
 });
@@ -9109,15 +9204,15 @@ test('P4 round: an automatic round shows a separator with the round and what is 
   const z = panelFixture(); z.setLanguage('zh-TW'); z.panel.setOpen(true); z.panel.begin('go'); z.panel.finish('好', []); z.panel.beginAutoRound(2, 8, '依研究結果補齊子議題', autoOrigin(), { failed: 2, succeeded: 3 }); openDetails(z.parts.log());
   eq(classTexts(z.parts.log(), 'vam-map-chat-auto-title'), ['自動接續・第 2／8 輪']); eq(classTexts(z.parts.log(), 'vam-map-chat-auto-left'), ['剩下：依研究結果補齊子議題']); eq(classTexts(z.parts.log(), 'vam-map-chat-auto-note'), ['有 2 張卡研究失敗，只依成功的 3 篇接著做。']); z.setLanguage('en');
   const r = panelFixture(); r.panel.setOpen(true);
-  r.panel.restore({ id: 'x', restoredAt: null, turns: [{ message: 'go', reply: 'One', lines: [], modelLabel: '', stalePlan: false }, { message: 'go', reply: 'Two', lines: [{ status: 'done', text: 'Added', basis: researchBasis('Notes') }], modelLabel: '', stalePlan: false, auto: true, round: 3 }, { message: 'go', reply: 'Three', lines: [], modelLabel: '', stalePlan: false, auto: true }] });
+  r.panel.restore({ id: 'x', restoredAt: null, turns: [{ message: 'go', reply: 'One', lines: [], modelLabel: '', stalePlan: false }, { message: 'go', reply: 'Two', lines: [{ status: 'done', text: 'Added', basis: { kind: 'outline_only', alsoRead: [] } }], modelLabel: '', stalePlan: false, auto: true, round: 3 }, { message: 'go', reply: 'Three', lines: [], modelLabel: '', stalePlan: false, auto: true }] });
   openDetails(r.parts.log()); eq(classTexts(r.parts.log(), 'vam-map-chat-auto-title'), ['Automatic continuation · round 3 of 8', 'Automatic continuation'], 'a record with no round names no round'); assert.equal(findAll(r.parts.log(), i => hasClass(i, 'is-auto')).length, 0, 'the rounds of a restored task are one line, not rows');
-  eq(basisOf(r.parts.log()), ['Based on research note “Notes” (cards: 1)'], 'the basis comes back with the lines');
+  eq(basisOf(r.parts.log()), ['Titles only (cards: 1) (no note was read for these)'], 'the basis comes back with the lines');
 });
 
 test('R7 F5: a plan card applied before the record closed keeps the basis of its result lines on restore', () => {
   const r = panelFixture(); r.panel.setOpen(true);
-  r.panel.restore({ id: 'x', restoredAt: null, turns: [{ message: 'go', reply: 'One', lines: [], modelLabel: '', stalePlan: true, planState: 'applied', planLines: [{ status: 'done', text: 'Added', basis: researchBasis('Notes') }] }] });
-  eq(basisOf(r.parts.log()), ['Based on research note “Notes” (cards: 1)'], 'the basis of a plan result line comes back');
+  r.panel.restore({ id: 'x', restoredAt: null, turns: [{ message: 'go', reply: 'One', lines: [], modelLabel: '', stalePlan: true, planState: 'applied', planLines: [{ status: 'done', text: 'Added', basis: { kind: 'outline_only', alsoRead: [] } }] }] });
+  eq(basisOf(r.parts.log()), ['Titles only (cards: 1) (no note was read for these)'], 'the basis of a plan result line comes back');
 });
 
 test('P4 wait: the row says how far, what is left and the seconds (hidden from readers); Send stays, Stop appears, Enter takes over; the reader hears the wait once and the seconds never', async () => {
@@ -9202,7 +9297,7 @@ integrationTest('P4 view: the full flow is on screen - the wait row, Stop, the s
   settleRun(runs[0]); await until(() => h.view.chatChainRunner.current === null && h.control.requests.length === 2);
   assert.equal(waitRow(), undefined, 'the wait row is gone'); assert.equal(chat.stopEl.hidden, true);
   openDetails(log()); eq(classTexts(log(), 'vam-map-chat-auto-title'), ['Automatic continuation · round 2 of 8']); eq(classTexts(log(), 'vam-map-chat-auto-left'), ['Left to do: Add the subtopics from the research']);
-  eq(basisOf(log()), ['Titles only (cards: 1) (no note was read for these)', 'Based on research note “Pstack” (cards: 2)']); eq(noteOf({ parts: { log } }), ['Done after 2 rounds.']);
+  eq(basisOf(log()), ['Titles only (cards: 1) (no note was read for these)']); eq(noteOf({ parts: { log } }), ['Done after 2 rounds.']);
   const one = await harness(); await one.view.mapWrite.hydrate(); const ochat = one.open(); chainReplies(one, say('Built it.', [addRoot('q', 'Quick')], '')); one.type('go'); await one.view.chatControl.sendMapChat();
   eq(noteOf({ parts: { log: () => ochat.logEl } }), [], 'one round that finished adds no closing line'); eq(classTexts(ochat.logEl, 'vam-map-chat-auto-title'), []);
 });
@@ -9255,7 +9350,7 @@ test('P6 F1/F2: a failed expansion is not a basis and replaces its start line; a
   const f = panelFixture(); f.panel.setOpen(true); f.panel.begin('expand');
   const start = expandBasisOf(cards.slice(0, 1));
   f.panel.finish('Started.', [{ status: 'done', text: 'Done: expand subtopics for 1 topic', basis: start }]);
-  eq(basisOf(f.parts.log()), ['Based on note “Biology” and 9 existing subcards']);
+  eq(f.panel.transcript().at(-1).lines[0].basis, start);
   const mod = loadPanelModule(); const { expandFailureLine, setUiLanguage } = mod;
   const left = f.panel.settleExpandFailure(start, null, expandFailureLine('Biology', 'simulated'));
   assert.equal(left, null); eq(basisOf(f.parts.log()), [], 'no basis for work that built nothing');
@@ -9263,7 +9358,7 @@ test('P6 F1/F2: a failed expansion is not a basis and replaces its start line; a
   const g = panelFixture(); g.panel.setOpen(true); g.panel.begin('expand'); const both = expandBasisOf(cards);
   g.panel.finish('Started.', [{ status: 'done', text: 'Done: expand subtopics for 2 topics', basis: both }]);
   const rest = g.panel.settleExpandFailure(both, expandBasisOf(cards.slice(1)), expandFailureLine('Biology', 'simulated'));
-  eq(rest, expandBasisOf(cards.slice(1))); eq(basisOf(g.parts.log()), ['Based on note “Chem” and 2 existing subcards']);
+  eq(rest, expandBasisOf(cards.slice(1))); eq(g.panel.transcript().at(-1).lines[0].basis, rest);
   eq(g.panel.transcript().at(-1).lines.map(l => l.status), ['done', 'failed']);
   setUiLanguage('zh-TW'); const failure = expandFailureLine('高中生物必修課', '模擬失敗'); setUiLanguage('en');
   assert.equal(failure.text, '失敗：展開「高中生物必修課」（模擬失敗）'); assert.equal(failure.status, 'failed');
@@ -9969,7 +10064,7 @@ test('chat layout: Undo this reply sits beside the summary (same text, same cond
   assert.equal(undo().length, 2, 'a reply with only a failure still has the row'); assert.deepEqual(undo().map(i => i.text), ['Undone', 'Undone'], 'the step was undone above: both rows say so');
 });
 
-test('chat layout: the basis moves behind View details, but a note the AI could not read stays shown', () => {
+test('chat layout: the notes that were read are not listed, but a note the AI could not read is', () => {
   const f = panelFixture(); f.panel.setOpen(true); const turn = f.panel.begin('q');
   f.panel.finish('r', [{ status: 'done', text: 'Added A', basis: researchBasis('Notes') }, { status: 'done', text: 'Added B', basis: researchBasis('Notes') }]);
   eq(classTexts(f.panel.logEl, 'vam-map-chat-basis-line'), [], 'folded: no basis line');
@@ -9977,16 +10072,16 @@ test('chat layout: the basis moves behind View details, but a note the AI could 
   eq(classTexts(f.panel.logEl, 'vam-map-chat-basis-line'), ['“Big” is too long, so it was not read.'], 'the unread line is an exception: it stays');
   assert.ok(find(f.panel.logEl, i => hasClass(i, 'is-unread')));
   toggleOf(f.panel.logEl).click();
-  eq(classTexts(f.panel.logEl, 'vam-map-chat-basis-line'), ['Based on research note “Notes” (cards: 2)', '“Big” is too long, so it was not read.'], 'open: the basis joins');
+  eq(classTexts(f.panel.logEl, 'vam-map-chat-basis-line'), ['“Big” is too long, so it was not read.'], 'open: the notes that were read are not listed');
 });
 
-test('chat layout: a title-only basis (no note was read) stays shown while folded, an ordinary basis does not; open shows both', () => {
+test('chat layout: a title-only basis (no note was read) stays shown while folded, an ordinary basis is never shown', () => {
   const f = panelFixture(); f.panel.setOpen(true); f.panel.begin('q');
   f.panel.finish('r', [{ status: 'done', text: 'Added A', basis: researchBasis('Notes') }, { status: 'done', text: 'Added B', basis: { kind: 'outline_only', alsoRead: [] } }, { status: 'done', text: 'Expand C', basis: { kind: 'outline_only', alsoRead: [], existingChildren: 3 } }]);
   const basis = () => classTexts(f.panel.logEl, 'vam-map-chat-basis-line');
-  eq(basis().length, 2, 'folded: only the two title-only lines'); assert.ok(basis().every(t => /^Titles only/.test(t)), `folded: ${basis()}`); assert.ok(!basis().some(t => /research note/.test(t)), 'the ordinary basis is folded');
+  eq(basis().length, 2, 'folded: only the two title-only lines'); assert.ok(basis().every(t => /^Titles only/.test(t)), `folded: ${basis()}`); assert.ok(!basis().some(t => /research note/.test(t)), 'the ordinary basis is not shown');
   assert.ok(findAll(f.panel.logEl, i => i.tag === 'strong').length >= 1, 'in bold words, not colour');
-  toggleOf(f.panel.logEl).click(); assert.ok(basis().some(t => /research note “Notes”/.test(t)), 'open: the ordinary basis joins'); assert.equal(basis().filter(t => /^Titles only/.test(t)).length, 2);
+  toggleOf(f.panel.logEl).click(); assert.equal(basis().length, 2, 'open: the same two lines');
 });
 
 test('chat layout: an applied plan card has no card of its own; its content is behind the same View details as the results, with the counts as the summary', () => {
@@ -12040,19 +12135,19 @@ test('AI-04 flow and rounds: the AI\'s own steps are labelled as its plan, a tas
   f.panel.finish('Done.', []); toggleOf(f.parts.log()); assert.match(visibleText(toggleOf(f.parts.log())), /Done/);
   eq(findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-lines-toggle')).length, 1);
 });
-test('A09 batch: the task line follows the research batch (running n/m, then done/partial/failed with counts) and lists its items once opened', () => {
+test('A09 batch: the task line follows the research batch (running, then done/partial/failed; no count but the failures) and lists its items once opened', () => {
   const batchOf = (succeeded, failed, ended) => ({ turn: 1, topics: [{ id: 'a', title: 'Topic A' }, { id: 'b', title: 'Topic B' }, { id: 'c', title: 'Topic C' }], succeeded, failed, ended, request: {} });
   const f = panelFixture(); f.panel.setOpen(true); f.panel.begin('research these'); f.panel.finish('Started 3.', [{ status: 'done', text: 'Started research' }]);
   const batch = batchOf(['a'], [], false); const message = f.panel.attachBatch(batch); f.panel.refreshBatch(message);
   const text = () => visibleText(toggleOf(f.parts.log()));
-  assert.ok(/Research running/.test(text()), text()); assert.ok(/1 of 3 done/.test(text()), text()); assert.ok(!/Done/.test(text()), 'not "Done" while it runs');
-  batch.failed.push('b'); f.panel.refreshBatch(message); assert.ok(/1 of 3 done/.test(text()) && /1 failed/.test(text()), text());
+  assert.ok(/Research running/.test(text()), text()); assert.ok(!/of 3/.test(text()), 'the research bar has the count'); assert.ok(!/Done/.test(text()), 'not "Done" while it runs');
+  batch.failed.push('b'); f.panel.refreshBatch(message); assert.ok(/1 failed/.test(text()), text());
   toggleOf(f.parts.log()).click(); const items = findAll(f.parts.log(), i => hasClass(i, 'vam-map-chat-task-step')).map(visibleText);
   assert.equal(items.length, 3); assert.ok(/Topic A.*done/.test(items[0]) && /Topic B.*failed/.test(items[1]) && /Topic C.*running/.test(items[2]), items.join('|'));
-  batch.succeeded.push('c'); batch.ended = true; f.panel.refreshBatch(message); assert.ok(/Partly done/.test(text()) && /2 of 3 done/.test(text()) && /1 failed/.test(text()), text());
+  batch.succeeded.push('c'); batch.ended = true; f.panel.refreshBatch(message); assert.ok(/Partly done/.test(text()) && /1 failed/.test(text()), text());
   batch.succeeded.push('b'); batch.failed = []; f.panel.refreshBatch(message); assert.ok(/Done/.test(visibleText(toggleOf(f.parts.log()))), 'all succeeded: done');
   const g = panelFixture(); g.panel.setOpen(true); g.panel.begin('q'); g.panel.finish('r', []); const m2 = g.panel.attachBatch(batchOf([], ['a', 'b', 'c'], true)); g.panel.refreshBatch(m2);
-  assert.ok(/Failed/.test(visibleText(toggleOf(g.parts.log()))) && /0 of 3 done/.test(visibleText(toggleOf(g.parts.log()))));
+  assert.ok(/Failed/.test(visibleText(toggleOf(g.parts.log()))));
 });
 test('A09 auto retry: the retried round of one send stays in one task, one failure box, one retry button; the round is in the record', () => {
   const origin = { text: 'rewrite', chips: [], selectedIds: [] };

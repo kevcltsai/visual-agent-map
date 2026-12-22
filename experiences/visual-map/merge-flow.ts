@@ -3,7 +3,7 @@ import type { DetailTemplate } from "../../ai/detail-templates";
 import { type MergeDraftPorts, MergeDrafts, type ChatReplyStep, type MergeTask } from "./merge-drafts";
 import { MergeDraftModal } from "./merge-draft-modal";
 import { isTransactionError, type TransactionEntry } from "./map-transaction";
-import { backgroundResultNotice } from "../../ui/background-run";
+import { backgroundResultNotice, lateUndoNotice } from "../../ui/background-run";
 import { noteLanguageOf, outputStructure, t } from "../../i18n";
 import { Notice } from "obsidian";
 import { documentsSnapshot, type ReferenceGroup } from "../../ai/reference-materials";
@@ -368,13 +368,12 @@ export class MergeFlow {
         {
           label: t("ui.undo"),
           open: () => {
-            if (this.host.history().undoEntry === entry && !this.closed)
-              this.host.queue.enqueue(() => this.host.queue.travel(false));
+            this.undoMerge(entry);
           }
         },
         MERGE_DONE_NOTICE_MS
       );
-    else new Notice(done, MERGE_DONE_NOTICE_MS);
+    else backgroundResultNotice(done, undefined, MERGE_DONE_NOTICE_MS);
   }
   /** What the content check found, as lists (the same lists the repair request gets). */
   private mergeFindings(check: MergeCheckResult, limit?: number): string {
@@ -958,6 +957,13 @@ export class MergeFlow {
     );
     return dedupeImageEmbeds(canonicalDetail(detail, noteLanguageOf(language), template));
   }
+  /** The Undo of a merge's done notice; a press that comes too late says why. */
+  private undoMerge(step: TransactionEntry): void {
+    if (this.closed) return;
+    const history = this.host.history();
+    if (history.undoEntry === step) this.host.queue.enqueue(() => this.host.queue.travel(false));
+    else lateUndoNotice(history.holds(step));
+  }
   /** A merge by hand says it is done and offers the undo while it is still the newest step. */
   private mergeDoneNotice(title: string, mergeStep: TransactionEntry): void {
     backgroundResultNotice(
@@ -965,8 +971,7 @@ export class MergeFlow {
       {
         label: t("ui.undo"),
         open: () => {
-          if (this.host.history().undoEntry === mergeStep && !this.closed)
-            this.host.queue.enqueue(() => this.host.queue.travel(false));
+          this.undoMerge(mergeStep);
         }
       },
       MERGE_DONE_NOTICE_MS

@@ -520,7 +520,7 @@ test('A3: "also use it for the other 5 types" makes the chosen voice the global 
   await settle();
   assert.deepEqual(plain(setup.settings.noteStyleDefaults), { voice: 'builtin:plain' });
   assert.equal(M.parseRecipeFile(setup.v.files[`${RECIPE_DIR}/Mine.md`]).voiceSet, false);
-  assert.ok(notices.includes(M.translate('en', 'ui.editor_apply_notice_0', VOICE_NAME.plain)), notices.join('|'));
+  assert.equal(notices.length, 1, 'only what was not changed is told: ' + notices.join('|'));
   const kept = notices.find(text => text.startsWith('These types keep'));
   assert.ok(kept && kept.includes('Hypothesis') && !kept.includes('Atomic') && !kept.includes('AIM'), kept);
   assert.deepEqual(plain(setup.settings.noteStyleByKind), { hypothesis: 'file:Voiced' });

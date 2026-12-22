@@ -236,13 +236,22 @@ test('a number is backed only when the words beside it say the same thing: part 
     ['2031 年肯亞茶葉出口量年增 8.4%。', '2031 年肯亞茶葉出口量年增 8.4%。', ['2031 年肯亞茶葉出口量季增 8.4%。', '2031 年肯亞茶葉出口量年減 8.4%。']],
     ['Kenya tea exports fell by 12% in 2031.', 'Kenya tea exports dropped by 12% in 2031.', ['Kenya tea exports fell to 12% in 2031.', 'Kenya tea exports rose by 12% in 2031.', 'Kenya tea imports fell by 12% in 2031.']],
     ['Leafy reported revenue of $41 million in 2031.', 'Leafy reported revenue of $41 million in 2031.', ['Leafy reported profit of $41 million in 2031.']],
-    ['The Olkaria plant has a capacity of 830 megawatts.', 'The Olkaria plant has a capacity of 830 megawatts.', ['The Olkaria plant has a capacity of 830 gigawatts.', 'The Olkaria plant has a capacity of 830 kilowatts.']],
+    ['The Olkaria plant has a capacity of 830 megawatts.', 'The Olkaria plant has a capacity of 830 megawatts.', ['The Olkaria plant has a capacity of 830 gigawatts.', 'The Olkaria plant has a capacity of 830 kilowatts.', 'The Olkaria plant has a capacity of 830 megawatt-hours.']],
+    ['湖口電池可以存 220 兆瓦時。', '湖口電池可以存 220 兆瓦時。', ['湖口電池可以存 220 兆瓦。']],
     ['Leafy sold 52,000 boxes in Japan in 2031.', 'Leafy sold 52,000 boxes in Japan in 2031.', ['Leafy sold 52,000 boxes in France in 2031.', 'Leafy sold 52,000 boxes worldwide in 2031.']]
   ];
   for (const [page, right, wrong] of cases) {
     assert.equal(backs(right, [page]), true, right);
     for (const sentence of wrong) assert.equal(backs(sentence, [page]), false, sentence);
   }
+});
+
+test('a unit written beside the name of the row is the number\'s', () => {
+  const page = pageOfText(['2031 年綠葉茶業季報', '2031年各季營運概況', '項目', '第一季', '第二季', '毛利（億元）', '56.7', '59.5', '毛利率（%）', '31.2', '32.8'].join('\n'));
+  const row = given => figureProof(page, record({ pageTitle: '2031 年綠葉茶業季報', table: '2031年各季營運概況', column: '第二季', when: '2031年', ...given }));
+  const gross = row({ subject: '毛利（億元）', value: '59.5' });
+  assert.equal(backs('2031 年第二季毛利為 59.5 億元。', [], [gross]), true);
+  for (const wrong of ['2031 年第二季毛利為 59.5 元。', '2031 年第二季毛利為 59.5 萬元。', '2031 年第一季毛利為 59.5 億元。']) assert.equal(backs(wrong, [], [gross]), false, wrong);
 });
 
 test('numbers told in one breath keep their own subjects, and a table row its own columns', () => {

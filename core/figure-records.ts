@@ -190,7 +190,9 @@ function tableProof(page: Page, record: FigureRecord): FigureProof | undefined {
           ? []
           : [headlineYear(page, record, title) ?? ""].filter(Boolean));
       const share = /%|percent/i.test(head);
-      const scale = share ? undefined : recordScale([called, ...notes, head].join(" "));
+      // "毛利（億元）": a report by quarter has the unit beside the name of the row.
+      const named = /[(（]([^()（）]*)[)）]/.exec(lines[row])?.[1] ?? "";
+      const scale = share ? undefined : recordScale([called, ...notes, head, named].join(" "));
       const cell = share && !/%$/.test(own[column]) ? `${own[column]}%` : own[column];
       // "(days)", "(l)": the unit of a column that no cell repeats.
       const unit =

@@ -101,13 +101,21 @@ const PLACES: Kind = [
     ([city]) => [city, new RegExp(city, "g")] as const
   )
 ];
-/** Watts and watt-hours: how much one of them is. */
-const WATTS: Kind = [
-  ["9", /吉瓦|十億瓦|\bgigawatts?|(?<![A-Za-z])GW/g],
-  ["6", /兆瓦|百萬瓦|\bmegawatts?|(?<![A-Za-z])MW/g],
-  ["3", /千瓦|瓩|\bkilowatts?|(?<![A-Za-z])[kK]W/g],
-  ["12", /太瓦|\bterawatts?|(?<![A-Za-z])TW/g]
+const PREFIXES: [string, string, string][] = [
+  ["9", "吉瓦|十億瓦|\\b[Gg]igawatt", "GW"],
+  ["6", "兆瓦|百萬瓦|\\b[Mm]egawatt", "MW"],
+  ["3", "千瓦|瓩|\\b[Kk]ilowatt", "[kK]W"],
+  ["12", "太瓦|\\b[Tt]erawatt", "TW"]
 ];
+/** Watts, and watt-hours apart from them: how much one of them is. */
+const WATTS: Kind = PREFIXES.flatMap(([id, words, short]) => {
+  const unit = `(?:${words}|(?<![A-Za-z])${short})`;
+  const hours = String.raw`s?(?:\s*[-·]?\s*(?:[Hh]ours?|hrs?\b|h\b|小?時))`;
+  return [
+    [`${id}h`, new RegExp(unit + hours, "g")],
+    [id, new RegExp(`${unit}(?!${hours})`, "g")]
+  ] as const;
+});
 
 const STOP = /[，；;。、|\n]|,(?!\d)|\b(?:and|while|whereas|but)\b/gi;
 const found = (text: string, kind: Kind): { id: string; at: number }[] =>

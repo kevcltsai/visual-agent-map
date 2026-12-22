@@ -21,7 +21,16 @@ import { namesNoSubject, withoutCardStatus } from "../../core/steps/research-out
 import { proofBody } from "../../core/steps/research-proof/step";
 import { coverFolderName } from "../../core/book-pipeline/cover";
 import { addTally, researchWebText, type ResearchWebTally } from "./chat-research-run";
-import { failedCards, runReport, skippedWhy, stoppedAlone, stoppedWhy, type SkipReason } from "./research-report";
+import {
+  failedCards,
+  failedNext,
+  runCounts,
+  runReport,
+  skippedWhy,
+  stoppedAlone,
+  stoppedWhy,
+  type SkipReason
+} from "./research-report";
 import type { ChatResearchOutcome } from "./map-chat-chain-run";
 import { errorNotice } from "./note-style-picker";
 import { noteUndoStep } from "./note-undo";
@@ -527,6 +536,7 @@ export class ResearchLevels {
           kept,
           failed,
           failedTitles,
+          again: t("ui.failed_next_rest_0", t("ui.research_all_preview")),
           reasons
         }),
         web
@@ -688,13 +698,19 @@ export class ResearchLevels {
       // A stop leaves cards without a reason of their own: they are the ones not written yet.
       const skipped = total - done - kept - failed;
       const reasons = results.flatMap((item, at) => [...trees[at].leave, ...item.skipped]);
-      const counts = [t("ui.research_all_outline"), total, done, kept, skipped, failed] as const;
       new Notice(
         [
-          run.signal.aborted
-            ? t("ui.research_outline_stopped_0_1_2_3_4_5", ...counts)
-            : t("ui.research_outline_finished_0_1_2_3_4_5", ...counts),
+          runCounts({
+            name: t("ui.research_all_outline"),
+            stopped: run.signal.aborted,
+            total,
+            done,
+            kept,
+            skipped,
+            failed
+          }),
           failedCards(results.flatMap(item => item.failedTitles)),
+          failedNext(failed, t("ui.failed_next_rest_0", t("ui.research_all_outline"))),
           run.signal.aborted ? stoppedWhy(done, reasons, skipped) : skippedWhy(reasons, skipped),
           unsure ? t("ui.summary_unsure_backed_up_0", unsure) : ""
         ]

@@ -12,6 +12,8 @@ export interface OpenIssuesVault {
   read(path: string): Promise<string | undefined>;
   create(path: string, content: string): Promise<void>;
   modify(path: string, content: string): Promise<void>;
+  /** Copies a page's text into the vault's backup folder before it is rewritten; false: nothing was saved and the page is left as it is. */
+  backup?(path: string, content: string): Promise<boolean>;
 }
 
 const join = (folder: string, name: string): string => (folder ? `${folder.replace(/\/+$/, "")}/${name}` : name);
@@ -38,7 +40,13 @@ export async function writeOpenIssuesFile(
     if (seen.get(name) === undefined) {
       if (existingOnly) return { ok: true, path: "" };
       await vault.create(path, content);
-    } else await vault.modify(path, content);
+    } else {
+      // An earlier page of ours is rewritten, but whatever the reader typed on it is theirs: the old text is copied to the backup folder
+      // first (only when it changes), and without that copy the page is left as it is.
+      const old = seen.get(name) as string;
+      if (old !== content && vault.backup && !(await vault.backup(path, old))) return { ok: false };
+      await vault.modify(path, content);
+    }
     return { ok: true, path };
   } catch {
     return { ok: false };

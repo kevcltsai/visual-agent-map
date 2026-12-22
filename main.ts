@@ -54,6 +54,7 @@ import type { StructureNode, StructureOp } from "./core/book-pipeline/structure-
 import { lockedSkippedNotice } from "./experiences/visual-map/book-pipeline-ui";
 import { backupNoteFile } from "./experiences/visual-map/note-backup";
 import { writeOpenIssuesFile } from "./experiences/visual-map/book-open-issues-file";
+import { openIssuesVault } from "./experiences/visual-map/open-issues-vault";
 import {
   BookCallouts,
   createNoteWriter,
@@ -675,20 +676,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     backupNote: (path, raw) => this.backupBookNote(path, raw),
     writeOpenIssues: (folder, language, content, existingOnly) =>
       writeOpenIssuesFile(
-        {
-          read: async path => {
-            const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
-            return file instanceof TFile ? this.app.vault.read(file) : undefined;
-          },
-          create: async (path, text) => {
-            await this.app.vault.create(normalizePath(path), text);
-          },
-          modify: async (path, text) => {
-            const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
-            if (!(file instanceof TFile)) throw new Error(path);
-            await this.app.vault.modify(file, text);
-          }
-        },
+        openIssuesVault(this.app.vault, async (path, text) => (await this.backupBookNote(path, text)).ok),
         folder,
         language,
         content,

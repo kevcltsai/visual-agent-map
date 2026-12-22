@@ -9,7 +9,7 @@
  * Every program write that changes the text stores the new fingerprint in the same write ({@link stampDetail}); a later program
  * transform ({@link programStamp}) refreshes it only when the text it starts from still carries its own fingerprint.
  */
-import { projectProofBody } from "./book-notes";
+import { findNotes, projectProofBody } from "./book-notes";
 import { latestSlotsRecord, shortHash, stripImageLines } from "./image-slots";
 import {
   chapterBody,
@@ -234,6 +234,8 @@ export interface RewriteAllowance {
   rerun?: boolean;
   /** The fingerprint a one-time permit was given for (only for the current run); it holds while the text still has it. */
   permit?: string;
+  /** Hold a text that carries the reader's notes (`==text==%%備註#n：…%%`): the program's rewrite would drop the reader's own words. */
+  holdNotes?: boolean;
 }
 
 /**
@@ -242,7 +244,8 @@ export interface RewriteAllowance {
  */
 export function mayRewriteRaw(raw: string, allow: RewriteAllowance = {}): boolean {
   const state = bodyStateRaw(raw);
-  if ((state === "clean" || state === "empty") && (!isKeptRaw(raw) || allow.rerun)) return true;
+  const held = !allow.rerun && !!allow.holdNotes && findNotes(detailBlockOf(raw) ?? "").length > 0;
+  if ((state === "clean" || state === "empty") && !held && (!isKeptRaw(raw) || allow.rerun)) return true;
   return !!allow.permit && allow.permit === integrityFpRaw(raw);
 }
 

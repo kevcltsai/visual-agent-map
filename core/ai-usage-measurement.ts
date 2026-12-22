@@ -10,7 +10,7 @@ export interface ReportedAiUsage {
 
 /**
  * All tokens over the main model's alone, for a run that searches the web with Claude: 98,312 / 53,507 on the one run recorded with
- * both counts (vam-ai-team reports/onboarding-guidance-688-v5/results.md, 2026-12-22, a quick research). Every measurement before
+ * both counts (vam-ai-team reports/onboarding-guidance-688-v5/results.md, 2026-12-22, a small map and one quick research). Every measurement before
  * that date counted the main model only, so the estimates built on them are multiplied by this. Drop it for a figure measured with
  * {@link claudeResultUsage} as soon as there is one.
  */

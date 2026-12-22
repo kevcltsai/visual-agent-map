@@ -115,7 +115,7 @@ export const BOOK_BENCHMARK = {
 export const BOOK_EXPECTED_CALL_SHARE = 0.41;
 /**
  * Tokens (input + output) of one call, every model counted: the measured 27,800 (3,228,619 / 116, the main model only) x
- * {@link ALL_MODELS_FACTOR}. The factor comes from a quick research, not from a book: an estimate until a book is measured again.
+ * {@link ALL_MODELS_FACTOR}. The factor comes from a small map with one quick research, not from a book: an estimate until a book is measured again.
  */
 export const BOOK_EXPECTED_TOKENS_PER_CALL = Math.round((27_800 * ALL_MODELS_FACTOR) / 100) * 100;
 /**

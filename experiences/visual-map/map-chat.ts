@@ -2536,19 +2536,19 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (message.error && message.technical) this.planCard.buildTechnical(row, message.technical);
     // One line per task: the running stage, then what the task came to. It sits on the last answer of the task.
     const task = this.taskOf(message);
+    const undone = allUndone(task.assistants);
     const undoPlaced = task.assistants.at(-1) === message ? this.taskLine.buildTaskLine(row, message, task) : false;
     // Research that failed in part is a warning, not a record: it stays in the conversation, per round, under the line.
-    if (task.assistants.at(-1) === message)
-      for (const user of task.users)
-        if (user.auto && user.autoInfo?.partial)
-          row.createDiv({
-            cls: "vam-map-chat-auto-note",
-            text: t("ui.map_chat_chain_partial_0_1", user.autoInfo.partial.failed, user.autoInfo.partial.succeeded)
-          });
+    for (const user of task.assistants.at(-1) === message ? task.users : [])
+      if (user.auto && user.autoInfo?.partial)
+        row.createDiv({
+          cls: "vam-map-chat-auto-note",
+          text: t("ui.map_chat_chain_partial_0_1", user.autoInfo.partial.failed, user.autoInfo.partial.succeeded)
+        });
     // An applied plan has no card of its own: its content is in the record of the task.
-    const applied = message.plan && message.plan.state === "applied" && !message.plan.stale ? message.plan : null;
-    if (message.plan && !applied) this.planCard.buildPlan(row, message.plan, message);
-    if (message.choices) this.imageParts.buildChoices(row, message.choices, allUndone(task.assistants));
+    if (message.plan && (message.plan.state !== "applied" || message.plan.stale))
+      this.planCard.buildPlan(row, message.plan, message);
+    if (message.choices) this.imageParts.buildChoices(row, message.choices, undone);
     this.taskDetail.buildOutcome(row, message);
     drawNameOffer(row, message, this.working);
     this.replyParts.buildBasis(row, message);
@@ -2556,7 +2556,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (message.comparison) this.planCard.buildComparison(row, message.comparison, message);
     if (this.chainWaitingState && this.messages.at(-1) === message) this.chainWait.buildChainWait(row);
     if (message.seenImage) this.replyParts.buildSeen(row, message.seenImage.note);
-    this.taskDetail.buildChainNote(row, message, this.messages);
+    this.taskDetail.buildChainNote(row, message, this.messages, undone);
     this.batchView.buildBatch(row, message);
     // One flat action row (resume, retry, undo) lives in the message's own box; no box inside a box.
     const asked = this.messages[this.messages.indexOf(message) - 1];
@@ -2570,7 +2570,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     }
     if (undoable && message.replyUndo && actions) this.replyParts.buildReplyUndo(actions, message.replyUndo.token);
     this.bookFlow.drawAsk(row, message);
-    this.bookFlow.drawOffer(row, message, () => this.host.startBook?.(this.bookFlow.startPrefill()));
+    this.bookFlow.drawOffer(row, message, undone, () => this.host.startBook?.(this.bookFlow.startPrefill()));
     // What the AI actually did comes straight after what it said; the buttons that act on the answer come last.
     let more: HTMLButtonElement | null = null;
     if (retryable && asked?.origin && actions) {

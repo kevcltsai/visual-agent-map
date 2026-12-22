@@ -115,6 +115,8 @@ export interface ChatPlanApplyOptions {
   work: ChatRoundWork;
   continuation: boolean;
   chain: ChatChainRun | null;
+  /** Taken from a finished reply (its name, one relation): undoing it is not undoing that reply, so its record is left alone. */
+  aside?: true;
 }
 /** What the map chat needs of the view; every port is read at call time. */
 export interface MapChatConversationPorts {
@@ -600,7 +602,7 @@ export class MapChatConversation {
         baseline,
         () => token === this.planToken,
         { path: anchor.path, id: anchor.id },
-        { context: baseline, work: newChatWork(), continuation: false, chain: null }
+        { context: baseline, work: newChatWork(), continuation: false, chain: null, aside: true }
       );
     } catch (error) {
       lines = [{ status: "failed", text: errorMessage(error) }];
@@ -1421,7 +1423,7 @@ export class MapChatConversation {
           baseline,
           () => !this.ports.closed(),
           anchor,
-          { context: baseline, work: newChatWork(), continuation: false, chain: null }
+          { context: baseline, work: newChatWork(), continuation: false, chain: null, aside: true }
         );
       } catch (error) {
         lines = [{ status: "failed", text: errorMessage(error) }];
@@ -1442,12 +1444,8 @@ export class MapChatConversation {
     const alive = (): boolean => token === this.planToken && !this.ports.closed();
     this.applying = true;
     try {
-      await this.ports.applyActions(kept, request.context, alive, anchor, {
-        context: request.context,
-        work: newChatWork(),
-        continuation: false,
-        chain: null
-      });
+      const options = { context: request.context, work: newChatWork(), continuation: false, chain: null };
+      await this.ports.applyActions(kept, request.context, alive, anchor, options);
       if (answer?.kept) answer.kept.step = this.ports.replyEntry();
     } catch (error) {
       this.ports.notice(errorMessage(error));

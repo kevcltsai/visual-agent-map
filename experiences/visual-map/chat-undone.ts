@@ -22,10 +22,19 @@ export function followUndo(message: MapChatMessage, stateOf: StateOf): boolean {
 export const writtenBy = (lines: MapChatLine[], step: object | undefined): UndoMark | undefined =>
   step && lines.some(line => line.status === "done") ? { step } : undefined;
 
+/**
+ * The answers of one task that still stand. One that wrote nothing itself (it started an expansion or a research, a step of its own)
+ * goes with the answers before it: steps are undone newest first, so what came after an undone one is undone too.
+ */
+export const standingAnswers = (answers: MapChatMessage[]): MapChatMessage[] =>
+  answers.filter((answer, at) =>
+    answer.written ? !answer.written.gone : !answers.slice(0, at).some(earlier => earlier.written?.gone)
+  );
+
 /** Everything these answers of one task did is undone: nothing that came of it is on the map, so nothing may build on it. */
 export const allUndone = (answers: MapChatMessage[]): boolean =>
   answers.some(answer => answer.written?.gone) &&
-  !answers.some(answer => !answer.written?.gone && answer.lines.some(line => line.status === "done"));
+  !standingAnswers(answers).some(answer => answer.lines.some(line => line.status === "done"));
 
 /** The offer of a map name stands until it is taken, and again once that step is undone; not while the reply itself is undone. */
 export const offersName = (message: MapChatMessage): boolean => {

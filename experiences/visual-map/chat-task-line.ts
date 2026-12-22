@@ -12,7 +12,7 @@ import {
   chatNoteTexts
 } from "./map-chat-types";
 import { ChatTaskDetail } from "./chat-task-detail";
-import { allUndone } from "./chat-undone";
+import { allUndone, standingAnswers } from "./chat-undone";
 
 import type { ChatPlanCard } from "./chat-plan-card";
 import type { ChatReplyBasis } from "./chat-reply-basis";
@@ -65,8 +65,7 @@ export class ChatTaskLine {
       splitChatLines(lines, chatNoteTexts()).results.filter(line => !this.host.needsLook(line));
     const folded = foldedOf(linesOf(task.assistants));
     // The record behind the line keeps everything that was done; the line itself counts only what is not undone.
-    const undone = allUndone(task.assistants);
-    const standing = task.assistants.filter(answer => !answer.written?.gone);
+    const standing = standingAnswers(task.assistants);
     const shown = linesOf(standing);
     const applied = task.assistants.flatMap(answer =>
       answer.plan && answer.plan.state === "applied" && !answer.plan.stale ? [answer.plan] : []
@@ -77,6 +76,7 @@ export class ChatTaskLine {
     const rounds = task.users.filter(user => user.auto);
     const retries = task.users.filter(user => user.autoRetry);
     const batch = this.host.taskBatch(task);
+    const undone = allUndone(task.assistants) && batch?.phase !== "running";
     const flow = this.host.shownFlow(task);
     const hasRecords =
       folded.length > 0 ||
@@ -95,12 +95,12 @@ export class ChatTaskLine {
     const counts = countChatLines(shown, chatNoteTexts());
     const state: ProgressDisclosureState = running
       ? "running"
-      : message.stopped
-        ? "stopped"
-        : batch
-          ? batch.phase
-          : undone
-            ? "undone"
+      : undone
+        ? "undone"
+        : message.stopped
+          ? "stopped"
+          : batch
+            ? batch.phase
             : retries.length && message.error
               ? "failed"
               : counts.failed
@@ -129,6 +129,8 @@ export class ChatTaskLine {
       line.meta.setAttr("aria-hidden", "true");
       this.host.setStageEls({ box: line.box, label: line.label, elapsed: line.meta, slow: null });
       this.host.paintStage();
+    } else if (undone) {
+      line.label.createSpan({ text: t("ui.map_chat_task_undone") });
     } else if (batch && message.batch?.answers?.some(answer => answer.looking)) {
       // The card was counted before: "1 / 1" while it is looked up again would claim it is done.
       line.label.createSpan({ text: t("ui.map_chat_task_batch_running") });
@@ -167,13 +169,11 @@ export class ChatTaskLine {
         text: t(
           state === "done"
             ? "ui.map_chat_task_done"
-            : undone
-              ? "ui.map_chat_task_undone"
-              : state === "stopped"
-                ? "ui.map_chat_task_stopped"
-                : state === "partial"
-                  ? "ui.map_chat_task_partial"
-                  : "ui.map_chat_task_failed"
+            : state === "stopped"
+              ? "ui.map_chat_task_stopped"
+              : state === "partial"
+                ? "ui.map_chat_task_partial"
+                : "ui.map_chat_task_failed"
         )
       });
       const settled = foldedOf(shown).length;
@@ -183,7 +183,7 @@ export class ChatTaskLine {
         : counts.done || counts.skipped || counts.failed
           ? counts
           : null;
-      if (!undone && (detail || plan)) {
+      if (detail || plan) {
         line.label.createSpan({ text: t("ui.map_chat_count_separator") });
         if (detail) this.buildCounts(line.label.createSpan("vam-map-chat-lines-counts"), detail);
         else if (plan) this.host.buildPlanSummary(line.label.createSpan("vam-map-chat-lines-counts"), plan);

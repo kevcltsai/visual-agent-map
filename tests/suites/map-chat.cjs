@@ -4529,14 +4529,27 @@ integrationTest('undo: a restored conversation still says that a reply was undon
   }
 });
 
+integrationTest('undo: taking back only the map name is not written down as undoing the reply; undoing the reply is', async () => {
+  const h = await harness({ empty: true, records: true }); await h.view.mapWrite.hydrate(); h.view.map.title = 'Untitled mind map'; h.view.chatTurn.chatAutoApply = true; h.open(); h.repaint();
+  await sendOne(h, 'Why is coffee sour?', 'Acid.'); h.control.reply = async () => ({ reply: 'Here is the map.', actions: grow(FIRST_CARDS, null, [{ kind: 'rename_map', title: 'Sour coffee' }]).actions, rejected: [], changeRequested: true });
+  h.type('Make a map of coffee'); await h.view.chatControl.sendMapChat(); await until(() => h.view.map.nodes.length === 4 && !h.view.chat.isBusy);
+  const { restoreConversation } = load('core/map-chat-records.ts'); const undone = async () => { await recordIdle(h); return restoreConversation('x', recordLines(h, allRecordFiles(h).at(-1))).turns.at(-1).undone; };
+  const travel = async redo => { await h.view.historyTravel.travel(redo); h.view.historyTravel.updateHistoryButtons(); };
+  findAll(nameOffer(h)[0], i => i.tag === 'button')[0].click(); await until(() => nameOffer(h).length === 0 && !h.view.mapChatConversation.applying);
+  await travel(false); assert.equal(h.view.map.nodes.length, 4); assert.equal(await undone(), false); await travel(false); assert.equal(h.view.map.nodes.length, 0); assert.equal(await undone(), true); await travel(true); assert.equal(await undone(), false);
+});
+
 integrationTest('undo: with two rounds of one task, the line counts what still stands, and says Undone when nothing does', async () => {
   const h = await harness({}); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; const [first, second] = [{}, {}]; const at = new Map([[first, 'top'], [second, 'top']]); chat.host.replyUndoState = step => at.get(step);
   const answer = (step, text) => ({ role: 'assistant', text, lines: [{ status: 'done', text: `${text} 1` }, { status: 'done', text: `${text} 2` }], written: { step } });
-  chat.messages.push({ role: 'user', text: 'Q', lines: [] }, answer(first, 'One'), { role: 'user', text: 'go on', lines: [], auto: true }, answer(second, 'Two')); chat.renderLog();
+  chat.messages.push({ role: 'user', text: 'Q', lines: [] }, answer(first, 'One'), { role: 'user', text: 'go on', lines: [], auto: true }, { ...answer(second, 'Two'), bookOffer: true, chainNote: { reason: 'done', text: 'Done after 2 rounds.' } }); chat.renderLog(); const book = () => findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-book-offer')).length;
   const line = () => visibleText(findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-toggle'))[0]);
-  assert.match(line(), /Done.*4/); at.set(second, 'undone'); chat.refreshReplyUndo(); assert.match(line(), /Done.*2/);
-  at.set(second, 'other'); at.set(first, 'undone'); chat.refreshReplyUndo(); assert.match(line(), /Undone/); assert.doesNotMatch(line(), /\d/);
-  at.set(first, 'top'); chat.refreshReplyUndo(); assert.match(line(), /Done.*2/); at.set(first, 'other'); at.set(second, 'top'); chat.refreshReplyUndo(); assert.match(line(), /Done.*4/);
+  assert.match(line(), /Done.*4/); at.set(second, 'undone'); chat.refreshReplyUndo(); assert.match(line(), /Done.*2/); assert.equal(book(), 1, 'the outline of round one stands'); assert.match(visibleText(chat.logEl), /2 rounds/);
+  at.set(second, 'other'); at.set(first, 'undone'); chat.refreshReplyUndo(); assert.equal(book(), 0); assert.match(line(), /Undone/); assert.doesNotMatch(line(), /\d/);
+  assert.doesNotMatch(visibleText(chat.logEl), /rounds/); at.set(first, 'top'); chat.refreshReplyUndo(); assert.match(line(), /Done.*2/); at.set(first, 'other'); at.set(second, 'top'); chat.refreshReplyUndo(); assert.match(line(), /Done.*4/);
+  // A last round that only started an expansion has no step of its own: it goes with the round before it. A finished research does not make it "Done" again.
+  const last = chat.messages.at(-1); delete last.written; last.stopped = true; last.batch = { topics: [{ id: 'a', title: 'A' }], succeeded: ['a'], failed: [], ended: true }; chat.renderLog(); assert.doesNotMatch(line(), /Undone/);
+  at.set(first, 'undone'); chat.refreshReplyUndo(); assert.match(line(), /Undone/); assert.doesNotMatch(line(), /\d/); assert.equal(findAll(chat.logEl, i => hasClass(i, 'is-undone')).length, 1);
 });
 
 integrationTest('growing map: kept cards that were undone tell to sign in first only until the question goes out again', async () => {

@@ -96,15 +96,28 @@ export function anyBoxOffscreen(
   });
 }
 
+/** Screen pixels between the floating chat window and a map that does not fit beside it. */
+const COVERED_GAP = 12;
+
 /**
  * Where a fitted map starts on one axis (screen pixels from the canvas edge). Centred in the free area, as long as that
  * keeps the near end on the canvas. When the zoom floor holds and centring would push the near end off the canvas, the
  * frame starts at the near end instead (just inside the inset, or as far in as keeps the far end on the canvas), so the
  * cut falls on the far end only.
  */
-function fitStart(length: number, canvas: number, insets: [number, number], margin: number, fromEnd: boolean): number {
+function fitStart(
+  length: number,
+  canvas: number,
+  insets: [number, number],
+  margin: number,
+  fromEnd: boolean,
+  covered = false
+): number {
   const [insetStart, insetEnd] = insets;
-  const centred = insetStart + (canvas - insetStart - insetEnd - length) / 2;
+  const free = canvas - insetStart - insetEnd;
+  const centred = insetStart + (free - length) / 2;
+  // Something opaque covers the start (the floating chat window) and the map does not fit beside it: the central card's end stays in sight.
+  if (covered && length > free) return fromEnd ? canvas - insetEnd - COVERED_GAP - length : insetStart + COVERED_GAP;
   if (centred >= 0 && centred + length <= canvas) return centred;
   const inset = fromEnd ? insetEnd : insetStart;
   const near = length <= canvas ? Math.min(inset + margin, canvas - length) : inset + margin;
@@ -136,7 +149,7 @@ export function fitViewport(
   const fromRight = !!anchor && anchor.x - bounds.minX > bounds.maxX - anchor.x;
   return {
     zoom,
-    x: fitStart(w * zoom, size.width, [box.left, box.right], margin, fromRight) - bounds.minX * zoom,
+    x: fitStart(w * zoom, size.width, [box.left, box.right], margin, fromRight, box.left > 0) - bounds.minX * zoom,
     y: fitStart(h * zoom, size.height, [box.top, box.bottom], margin, false) - bounds.minY * zoom
   };
 }

@@ -205,7 +205,7 @@ test('all cards High: one short notice and nothing left to explain', async () =>
 
 test('run again leaves out a card with nothing to check, and one put together from the cards below unless it is the only one', () => {
   const again = [];
-  const open = left => { const modal = new M.TrustShortfallModal({}, left, ids => again.push(ids.join())); modal.open(); return btns(modal.modalEl); };
+  const open = left => { const modal = new M.TrustShortfallModal({}, left, ids => again.push(ids.join()), () => {}); modal.open(); return btns(modal.modalEl); };
   const card = (id, gap) => ({ id, title: id, level: 2, gap });
   open([card('a', 'pages'), card('b', 'nothing'), card('c', 'below')]).at(-1).click();
   open([card('c', 'below')]).at(-1).click();
@@ -227,8 +227,37 @@ test('the reason window names the sentences to look at; a long list is counted, 
   assert.match(await said(), /Some numbers or statements were not found/);
 });
 
+test('the next step is said once: above the button when every card has the same, else under the cards it is for', () => {
+  const said = left => { const modal = new M.TrustShortfallModal({}, left, () => {}, () => {}); modal.open(); return text(modal.contentEl); };
+  const card = (id, gap, sentences) => ({ id, title: id, level: 2, path: `${id}.md`, gap, ...(sentences ? { sentences } : {}) });
+  const same = said([card('A', 'numbers', ['s1']), card('B', 'pages', ['s2'])]);
+  assert.equal(same.split('Next:').length - 1, 1);
+  assert.match(same, /s2 Next: if you will use these/);
+  const mixed = said([card('A', 'numbers', ['s1']), card('C', 'offline'), card('B', 'numbers', ['s2'])]);
+  assert.match(mixed, /A .*s1 B .*s2 Next: if you will use these.* C .*Next: /, 'cards with the same next step stand together');
+  assert.equal(mixed.split('Next:').length - 1, 2);
+});
+
+test('a click on a sentence closes the window and opens the note at it', () => {
+  const shown = [];
+  const left = [{ id: 'a', title: 'A', level: 2, path: 'a.md', gap: 'numbers', sentences: ['s1', 's2'] }];
+  const modal = new M.TrustShortfallModal({}, left, () => {}, (card, sentence) => shown.push([card.path, sentence]));
+  modal.open();
+  btns(modal.contentEl)[1].click();
+  assert.deepEqual(shown, [['a.md', 's2']]);
+});
+
+test('the line of a sentence: the detail before the summary, as the reader sees it, and none when it is gone', () => {
+  const { sentenceLine } = load('core/steps/research-proof/outcome.ts', { obsidian });
+  const note = 'summary: It takes 90 days.\n<!-- visual-agent-map:detail:start -->\nFirst.\n- It takes **90 days** ([a](https://a.org)). Then more.\n| 10.5 | x |';
+  assert.equal(sentenceLine(note, 'It takes 90 days (a).'), 3);
+  assert.equal(sentenceLine(note, '10.5'), 4);
+  assert.equal(sentenceLine(note, 'summary: It'), 0);
+  assert.equal(sentenceLine(note, 'Not there.'), undefined);
+});
+
 test('another map is open when the notice is pressed: no button that does nothing, but where to go', () => {
-  const modal = new M.TrustShortfallModal({}, [{ id: 'a', title: 'A', level: 2, gap: 'pages' }], undefined);
+  const modal = new M.TrustShortfallModal({}, [{ id: 'a', title: 'A', level: 2, gap: 'pages' }], undefined, () => {});
   modal.open();
   assert.equal(btns(modal.modalEl).length, 0);
   assert.match(text(modal.contentEl), /go back to the map/);

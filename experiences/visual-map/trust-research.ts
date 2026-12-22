@@ -9,6 +9,7 @@ import type VisualAgentMapPlugin from "../../main";
 import type { MapDocument, MapNode } from "../../map-model";
 import type { Note } from "../../repository";
 import { actionStatus, modalActions } from "../../ui/modals/action-bar";
+import { errorNotice } from "./note-style-picker";
 import { bookTokensNumber } from "./book-tokens-text";
 import { TrustInfoModal, trustSample } from "./card-trust";
 import type { CardTaskContext } from "./card-task-context";
@@ -67,7 +68,9 @@ export function trustGap(topic: Pick<ChatWorkTopic, "status" | "proof">, web = t
   const { proof } = topic;
   if (!proof) return "below"; // put together from the cards below it, never looked up itself
   if (proof.skipped) return "check";
-  if (proof.noSources || proof.unreadable > 0) return "pages";
+  // Looked at again at another source: what is left are sentences, whichever page did not open.
+  if (proof.settled && proof.open?.length) return "numbers";
+  if (proof.noSources || (!proof.settled && proof.unreadable > 0)) return "pages";
   if (gapNumbers(proof) > 0) return "numbers";
   return (proof.claimsChecked ?? 0) > 0 ? "changed" : "nothing";
 }
@@ -100,6 +103,8 @@ export interface TrustShortfall {
   title: string;
   level: TrustLevel;
   gap: TrustGap;
+  /** The card's note file. */
+  path: string;
   /** The sentences no source was found to hold, so the user knows which ones to look at. */
   sentences?: string[];
 }
@@ -218,6 +223,8 @@ export class TrustShortfallModal extends Modal {
     private readonly cards: readonly TrustShortfall[],
     /** Undefined: another map is open now, so the window says where to go instead of offering a run it cannot start. */
     private readonly again: ((ids: string[]) => void) | undefined,
+    /** Opens the card's note at the sentence. */
+    private readonly show: (card: TrustShortfall, sentence: string) => void,
     /** The map the cards are on, named when it is not the one on the screen. */
     private readonly mapName = ""
   ) {
@@ -227,17 +234,26 @@ export class TrustShortfallModal extends Modal {
     const { contentEl } = this;
     this.titleEl.setText(onMap(this.mapName, t("ui.trust_left_title_0", this.cards.length)));
     this.modalEl.addClass("vam-trust-modal");
-    const list = contentEl.createDiv("vam-trust-left");
+    // Said once for all the cards it is the next step of: above the button when it is the same for every card.
+    const byNext = new Map<string, TrustShortfall[]>();
     for (const card of this.cards) {
-      const row = list.createDiv("vam-trust-left-row");
-      const name = row.createDiv("vam-trust-left-name");
-      trustSample(name, card.level);
-      name.createEl("strong", { text: card.title, attr: { dir: "auto" } });
-      row.createDiv({
-        text: t(card.gap === "numbers" && card.sentences?.length ? "ui.trust_gap_sentences" : GAP_WHY[card.gap])
-      });
-      this.sentences(row, card.sentences ?? []);
-      row.createDiv({ cls: "vam-trust-left-next", text: t(GAP_NEXT[card.gap]) });
+      const next = t(card.sentences?.length ? "ui.trust_next_sentences" : GAP_NEXT[card.gap]);
+      byNext.set(next, [...(byNext.get(next) ?? []), card]);
+    }
+    const list = contentEl.createDiv("vam-trust-left");
+    for (const [next, cards] of byNext) {
+      const group = list.createDiv("vam-trust-left-group");
+      for (const card of cards) {
+        const row = group.createDiv("vam-trust-left-row");
+        const name = row.createDiv("vam-trust-left-name");
+        trustSample(name, card.level);
+        name.createEl("strong", { text: card.title, attr: { dir: "auto" } });
+        row.createDiv({
+          text: t(card.gap === "numbers" && card.sentences?.length ? "ui.trust_gap_sentences" : GAP_WHY[card.gap])
+        });
+        this.sentences(row, card);
+      }
+      (byNext.size > 1 ? group : contentEl).createDiv({ cls: "vam-trust-left-next", text: next });
     }
     // Nothing to gain from another run on a card with nothing to check; one put together from the cards below it has to run alone.
     const alone = this.cards.length === 1;
@@ -253,11 +269,21 @@ export class TrustShortfallModal extends Modal {
       start(ids);
     });
   }
-  /** The first few in sight, the rest one click away, so the next step of every card stays near the top. */
-  private sentences(row: HTMLElement, all: readonly string[]): void {
+  /** The first few in sight, the rest one click away, so the next step stays near the top. A click goes to the sentence in the note. */
+  private sentences(row: HTMLElement, card: TrustShortfall): void {
+    const all = card.sentences ?? [];
     const list = (parent: HTMLElement, some: readonly string[]): void => {
       const which = parent.createEl("ul", { cls: "vam-trust-left-which" });
-      for (const sentence of some) which.createEl("li", { text: sentence, attr: { dir: "auto" } });
+      for (const sentence of some) {
+        const go = which.createEl("li").createEl("button", {
+          text: sentence,
+          attr: { type: "button", dir: "auto", title: t("ui.trust_left_show") }
+        });
+        go.addEventListener("click", () => {
+          this.close();
+          this.show(card, sentence);
+        });
+      }
     };
     const shown = this.cards.length > 1 ? 3 : 5;
     if (all.length) list(row, all.slice(0, shown));
@@ -316,12 +342,29 @@ export class TrustResearch {
     const shown = this.plugin.views().filter(view => view.containerEl.isShown());
     return shown.length > 0 && shown.every(view => view.mapPath === this.host.session().path);
   }
+  private readonly showSentence = (card: TrustShortfall, sentence: string): void => {
+    try {
+      void this.plugin
+        .openDetails(this.plugin.repo.file(card.path), "user", undefined, sentence)
+        .catch(error => errorNotice(error));
+    } catch (error) {
+      errorNotice(error); // the note was moved or deleted since the run
+    }
+  };
   private openShortfall(mapName = ""): void {
     const left = this.leftNow();
     if (left.length)
       this.host
         .uiParts()
-        .openMapModal(new TrustShortfallModal(this.plugin.app, left, ids => this.openPicker(ids, mapName), mapName));
+        .openMapModal(
+          new TrustShortfallModal(
+            this.plugin.app,
+            left,
+            ids => this.openPicker(ids, mapName),
+            this.showSentence,
+            mapName
+          )
+        );
   }
   /** `picked`: the cards ticked at first; else the ones selected on the map. None selected: none ticked, so no run is large by accident. */
   openPicker(picked?: readonly string[], mapName = ""): void {
@@ -402,7 +445,14 @@ export class TrustResearch {
       else {
         const gap = trustGap(topic, web);
         const sentences = gap === "numbers" || gap === "pages" ? topic.proof?.open : undefined;
-        left.push({ id: topic.id, title: topic.title, level, gap, ...(sentences?.length ? { sentences } : {}) });
+        left.push({
+          id: topic.id,
+          title: topic.title,
+          level,
+          path: file!,
+          gap,
+          ...(sentences?.length ? { sentences } : {})
+        });
       }
     }
     const kept = LEFT.get(this.plugin) ?? new Map<string, TrustShortfall[]>();
@@ -428,7 +478,7 @@ export class TrustResearch {
       notice.hide?.();
       // The notice outlives the tab: a closed one, or one that shows another map now, cannot start a run on these cards.
       if (!this.host.closed() && this.host.session().path === path) this.openShortfall(this.alone() ? "" : mapName);
-      else new TrustShortfallModal(this.plugin.app, left, undefined, mapName).open();
+      else new TrustShortfallModal(this.plugin.app, left, undefined, this.showSentence, mapName).open();
     });
   }
 }

@@ -2408,8 +2408,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
     if (failed) new Notice(failed);
   }
-  openDetails(file: TFile, intent?: PaneIntent, plainTab?: string): Promise<void> {
-    return this.nodeDetailsSidebar.openDetails(file, intent, plainTab);
+  openDetails(file: TFile, intent?: PaneIntent, plainTab?: string, sentence?: string): Promise<void> {
+    return this.nodeDetailsSidebar.openDetails(file, intent, plainTab, sentence);
   } /** Whether this plugin instance is running, queued or batching an AI task for the note. A `running` note that is not busy was left by a reload. */
   isNoteTaskBusy(path: string): boolean {
     if (this.running.has(path) || this.activeTasks.has(path) || this.quickExpandPending.has(path)) return true;

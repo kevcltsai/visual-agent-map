@@ -23,6 +23,8 @@ export interface ResearchProofOutcome {
    * which ones to look at. Kept in memory only.
    */
   open?: string[];
+  /** Full research: what no page backed was looked at once more, so `open` alone says what is left; `unreadable` no longer does. */
+  settled?: boolean;
   /** No cited source was read completely: only contradictions and fluency could be checked. */
   noSources: boolean;
   /** Set when something did not happen: "proof" = never proofread; "fix" = problems were found but nothing was written. */
@@ -30,7 +32,7 @@ export interface ResearchProofOutcome {
 }
 
 /** A sentence of a note as the reader sees it: link words without the address, no footnote marks, no emphasis marks. */
-const asRead = (text: string): string =>
+export const asRead = (text: string): string =>
   text
     .replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, "$1")
     .replace(/\[\^[^\]\n]+\]/g, "")
@@ -51,4 +53,14 @@ export function openSentences(doubted: readonly string[], note: string): string[
   return keys
     .filter(key => !keys.some(other => other !== key && other.includes(key)))
     .map(key => found.get(key) as string);
+}
+
+/** The line of the note file that holds `sentence` (as `asRead` gives it), the detail first, then the summary; undefined when it is gone. */
+export function sentenceLine(content: string, sentence: string): number | undefined {
+  const wanted = squeezed(sentence);
+  if (!wanted) return undefined;
+  const lines = content.split("\n");
+  const at = lines.flatMap((line, index) => (squeezed(line).includes(wanted) ? [index] : []));
+  const detail = lines.findIndex(line => line.includes("visual-agent-map:detail:start"));
+  return at.find(index => index > detail) ?? at.at(-1);
 }

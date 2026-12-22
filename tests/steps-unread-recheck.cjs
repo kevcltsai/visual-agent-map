@@ -1,0 +1,135 @@
+// What no page backs in a full research: asked about once more, then confirmed, taken out, or kept and named open (core/unread-recheck.ts).
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { load } = require('./support.cjs');
+const { unreadStatements, recheckScope, settleUnread, settleNote } = load('core/unread-recheck.ts');
+const { checkClaims } = load('core/claim-check.ts');
+const { markUnreadSources } = load('core/number-coverage.ts');
+
+const SHUT = 'https://shut.example.com/a';
+const OPEN = 'https://open.example.com/b';
+const NEW = 'https://new.example.org/c';
+const tag = (text, url = SHUT) => ({ text, url, basis: 'source', from: [] });
+
+/** One full pass: `pages` the program read, `found` what the look-up brought (undefined: it failed). */
+function pass({ summary = '摘要。', preview, detail, claims = [], pages = {}, doubted = [], checked = [], found, more = {} }) {
+  const before = url => pages[url];
+  const after = url => pages[url] ?? more[url];
+  const verdicts = checkClaims(claims, before);
+  const statements = unreadStatements(detail, verdicts, before, doubted);
+  const { scope, asked } = recheckScope(detail, statements, 'zh-TW');
+  const settled = settleUnread(statements, asked, found, after);
+  const out = settleNote({ summary, detail, preview, verdicts, checked, settled, pageOf: after, language: 'zh-TW', date: '2026-12-22', mark: text => markUnreadSources(text, after, 'zh-TW', {}).text });
+  return JSON.parse(JSON.stringify({ ...out, scope, settled, statements }));
+}
+const body = text => text.split('### ')[0];
+// Two sourced sentences around the one a test is about.
+const LONG = `咖啡店要先選地點。[乙](${OPEN})\n\n租金以外還有人事與原料。[乙](${OPEN})\n\n`;
+const pages = { [OPEN]: '咖啡店要先選地點。租金以外還有人事與原料。' };
+
+test('nothing unbacked: nothing is asked, the note stays byte for byte', () => {
+  const out = pass({ detail: LONG, pages });
+  assert.deepEqual(out.statements, []);
+  assert.equal(out.detail, LONG);
+  assert.deepEqual(out.open, []);
+});
+
+test('another page holds the number: the citation points there, nothing is open', () => {
+  const out = pass({
+    detail: `${LONG}平均客單價為 185 元。[甲](${SHUT})`, claims: [tag('185 元')], pages,
+    found: { facts: [{ url: NEW, fact: '平均客單價為 185 元。', value: '185 元', quote: '客單價平均 185 元' }], notFound: [] },
+    more: { [NEW]: '調查顯示客單價平均 185 元，較去年高。' }
+  });
+  assert.ok(out.detail.includes(`(<${NEW}>)`) && !out.detail.includes(SHUT), out.detail);
+  assert.deepEqual(out.open, []);
+  assert.equal(out.removed, 0);
+});
+
+test('looked for and not found: the number leaves note, summary and preview, and the log names it', () => {
+  const out = pass({
+    summary: '開店先選地點，也要算好人事與原料。平均客單價為 185 元。', preview: '開店先選地點，也要算好人事與原料。\n\n平均客單價為 185 元。',
+    detail: `${LONG}平均客單價為 185 元。[甲](${SHUT})`, claims: [tag('185 元')], pages, found: { facts: [], notFound: ['平均客單價為 185 元'] }
+  });
+  assert.ok(!body(out.detail).includes('185') && !out.summary.includes('185') && !out.preview.includes('185'), out.detail);
+  assert.ok(out.detail.includes('刪掉 1 個找不到來源的數字：185'), out.detail);
+  assert.deepEqual(out.open, []);
+});
+
+test('a planted false fact with no number is taken out when no page is found, and is open when the look-up says nothing or fails', () => {
+  const lie = '台灣所有咖啡店都必須加入公會才能營業。';
+  const gone = pass({ detail: `${LONG}${lie}`, pages, doubted: [lie], found: { facts: [], notFound: [lie] } });
+  assert.ok(!body(gone.detail).includes('公會') && gone.detail.includes('刪掉 1 句找不到來源的說法：「台灣所有咖啡店都必須加入公會才能營業」'), gone.detail);
+  assert.deepEqual(gone.open, []);
+  for (const found of [undefined, { facts: [], notFound: [] }]) {
+    const kept = pass({ detail: `${LONG}${lie}`, pages, doubted: [lie], found });
+    assert.ok(kept.detail.includes(lie));
+    assert.deepEqual(kept.open, [lie]);
+  }
+});
+
+test('a look-up that claims to have found a planted fact is not believed: its passage must stand on the page the program read', () => {
+  const lie = '台灣所有咖啡店都必須加入公會才能營業。';
+  const facts = [{ url: NEW, fact: lie, value: '必須加入公會', quote: '所有咖啡店都必須加入公會才能營業' }];
+  for (const more of [{}, { [NEW]: '咖啡店可以自由選擇是否加入公會。' }]) {
+    const out = pass({ detail: `${LONG}${lie}`, pages, doubted: [lie], found: { facts, notFound: [] }, more });
+    assert.deepEqual(out.open, [lie]);
+  }
+  const number = pass({ detail: `${LONG}平均客單價為 185 元。[甲](${SHUT})`, claims: [tag('185 元')], pages, found: { facts: [{ url: NEW, fact: '平均客單價為 185 元。', value: '185 元', quote: '客單價 185 元' }], notFound: [] }, more: { [NEW]: '客單價平均 210 元。' } });
+  assert.equal(number.open.length, 1);
+});
+
+test('the same page again, a lone small number and a figure in another unit prove nothing: kept and open', () => {
+  const again = pass({ detail: `${LONG}平均客單價為 185 元。[甲](${SHUT})`, claims: [tag('185 元')], pages, found: { facts: [{ url: SHUT, fact: '', value: '185 元', quote: '185 元' }], notFound: [] } });
+  assert.equal(again.open.length, 1);
+  const unit = pass({ detail: `${LONG}市場規模為 148.7 十億美元。[甲](${SHUT})`, claims: [tag('148.7')], pages, found: { facts: [{ url: NEW, fact: '', value: '1,487 億美元', quote: '' }], notFound: ['市場規模為 148.7 十億美元'] }, more: { [NEW]: '規模達 1,487 億美元。' } });
+  assert.equal(unit.removed, 0);
+  assert.ok(unit.detail.includes('148.7'));
+});
+
+test('a table with a number nobody read says which, a wholly unread one says so, and either keeps the card open', () => {
+  const table = `| 年度 | 甲店 | 乙店 |\n|---|---|---|\n| 去年 | 185 元 | 342 元 |`;
+  const part = pass({ detail: `${LONG}${table}`, claims: [tag('185 元'), tag('342 元', OPEN)], pages: { [OPEN]: `${pages[OPEN]} 乙店 342 元。` } });
+  assert.ok(part.detail.includes(`來源沒讀到：185。用之前先打開 [shut.example.com](<${SHUT}>) 核對。`), part.detail);
+  assert.deepEqual(part.open, ['去年 185 元 342 元']);
+  const whole = pass({ detail: `${LONG}${table}`, claims: [tag('185 元'), tag('342 元')], pages });
+  assert.ok(whole.detail.includes('這張表的數字，來源沒讀到。'), whole.detail);
+  assert.ok(whole.open.length > 0);
+});
+
+test('taking everything out would empty the note: it is kept, marked and open; so is a number an estimate is worked out from', () => {
+  const short = pass({ detail: `平均客單價為 185 元。[甲](${SHUT})`, claims: [tag('185 元')], found: { facts: [], notFound: ['平均客單價為 185 元'] } });
+  assert.ok(short.detail.includes('185') && short.detail.includes('（這個來源沒讀到）'), short.detail);
+  assert.equal(short.open.length, 1);
+  const claims = [tag('185 元'), { text: '每月 5,550 元', url: '', basis: 'estimate', from: ['185 元', '30'] }];
+  const lean = pass({ detail: `${LONG}平均客單價為 185 元。[甲](${SHUT})\n\n估算每月 5,550 元（由 185 元乘 30 算出）。`, claims, pages, found: { facts: [], notFound: ['平均客單價為 185 元'] } });
+  assert.ok(lean.detail.includes('平均客單價為 185 元'));
+  assert.ok(lean.open.length > 0);
+});
+
+test('a number another read page holds is not taken out with the unread one', () => {
+  const out = pass({ detail: `${LONG}北區客單價 185 元。[甲](${SHUT})\n\n南區客單價 185 元。[乙](${OPEN})`, claims: [tag('185 元')], pages: { [OPEN]: `${pages[OPEN]}南區客單價 185 元。` }, found: { facts: [], notFound: ['北區客單價 185 元'] } });
+  assert.ok(out.detail.includes('南區客單價 185 元'), out.detail);
+});
+
+test('inferences and research limits are neither asked about nor open; a doubted part of a longer sentence is kept', () => {
+  const own = '（推論）小店較適合巷弄。';
+  const none = pass({ detail: `${LONG}${own}`, pages, doubted: [own], found: { facts: [], notFound: [own] } });
+  assert.deepEqual([none.statements.length, none.open.length], [0, 0]);
+  const line = '開店要準備資金、人力與設備，而且所有店都必須加入公會。';
+  const out = pass({ detail: `${LONG}${line}`, pages, doubted: ['所有店都必須加入公會'], found: { facts: [], notFound: ['所有店都必須加入公會'] } });
+  assert.ok(out.detail.includes(line));
+  assert.deepEqual(out.open, [line]);
+});
+
+test('a fact nobody looked at (no source, no number, the proofread silent) is named open and stays; one the proofread found right, a view and the program\'s own lines are not', () => {
+  for (const lie of ['發明人是一位十九世紀的義大利修士。', '專家一致認為這是唯一正確的做法。', 'The inventor was a 19th century monk from Italy.']) {
+    const out = pass({ detail: `${LONG}${lie}`, pages });
+    assert.deepEqual(out.open, [lie]);
+    assert.ok(out.detail.includes(lie));
+    assert.deepEqual(pass({ detail: `${LONG}${lie}`, pages, checked: [lie] }).open, []);
+  }
+  for (const fine of ['（推論）小店較適合巷弄。', 'No new information in this task.', '開店前要準備的有：', '> [!summary] 摘要', '也沒有查到繁體中文來源。'])
+    assert.deepEqual(pass({ detail: `${LONG}${fine}`, pages }).open, [], fine);
+  const log = pass({ detail: `${LONG}### 更新紀錄\n\n- 2026-12-01 改寫了開店流程的說明。`, pages });
+  assert.deepEqual(log.open, []);
+});

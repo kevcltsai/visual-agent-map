@@ -18,8 +18,49 @@ export interface ResearchProofOutcome {
   claimsRemoved?: number;
   /** Full research: sentences with a number that no tag, no page read and no sum of the sentence holds (counted; cut only when COVERAGE_REMOVES is on). */
   uncovered?: number;
+  /**
+   * The sentences behind `unverified`, `unchanged` and `uncovered` that are still in the note, as plain text, so the user is told
+   * which ones to look at. Kept in memory only.
+   */
+  open?: string[];
+  /** Full research: what no page backed was looked at once more, so `open` alone says what is left; `unreadable` no longer does. */
+  settled?: boolean;
   /** No cited source was read completely: only contradictions and fluency could be checked. */
   noSources: boolean;
   /** Set when something did not happen: "proof" = never proofread; "fix" = problems were found but nothing was written. */
   skipped?: { phase: "proof" | "fix"; reason: ProofSkipReason };
+}
+
+/** A sentence of a note as the reader sees it: link words without the address, no footnote marks, no emphasis marks. */
+export const asRead = (text: string): string =>
+  text
+    .replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, "$1")
+    .replace(/\[\^[^\]\n]+\]/g, "")
+    .replace(/<[^>\n]+>|\*\*|__|`/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+const squeezed = (text: string): string => asRead(text).normalize("NFKC").replace(/\s+/g, "");
+
+/** The doubted sentences that still stand in `note`, each once and as read; one inside another is left to the longer one. */
+export function openSentences(doubted: readonly string[], note: string): string[] {
+  const inNote = squeezed(note);
+  const found = new Map<string, string>();
+  for (const sentence of doubted) {
+    const key = squeezed(sentence);
+    if (key && inNote.includes(key)) found.set(key, asRead(sentence));
+  }
+  const keys = [...found.keys()];
+  return keys
+    .filter(key => !keys.some(other => other !== key && other.includes(key)))
+    .map(key => found.get(key) as string);
+}
+
+/** The line of the note file that holds `sentence` (as `asRead` gives it), the detail first, then the summary; undefined when it is gone. */
+export function sentenceLine(content: string, sentence: string): number | undefined {
+  const wanted = squeezed(sentence);
+  if (!wanted) return undefined;
+  const lines = content.split("\n");
+  const at = lines.flatMap((line, index) => (squeezed(line).includes(wanted) ? [index] : []));
+  const detail = lines.findIndex(line => line.includes("visual-agent-map:detail:start"));
+  return at.find(index => index > detail) ?? at.at(-1);
 }

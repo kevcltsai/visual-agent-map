@@ -186,9 +186,7 @@ export class CardToolbar {
     // The edge entries (V3.3 A6/B28) sit outside the card on the side children grow toward; the row keeps off them.
     const edge = card.querySelector<HTMLElement>(":scope > .vam-card-edge")?.getBoundingClientRect();
     // So does a folded card's Expand button, in the corner where the row would otherwise lie.
-    const fold = card
-      .querySelector<HTMLElement>(":scope > .vam-node-header > .vam-collapse-button")
-      ?.getBoundingClientRect();
+    const fold = card.querySelector<HTMLElement>(".vam-node-header > .vam-collapse-button")?.getBoundingClientRect();
     const titleBox = card.querySelector<HTMLElement>(":scope > .vam-card-title")?.getBoundingClientRect();
     const spot = chooseCardToolsSpot({
       card: cardRect,

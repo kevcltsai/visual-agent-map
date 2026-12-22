@@ -1228,7 +1228,7 @@ test('a folded card keeps its Expand button clear of its own tool row, and press
   const place = foldShown => {
     const classes = new Set(), style = {};
     const tools = { style: { removeProperty: name => { delete style[name]; }, setProperty: (name, value) => { style[name] = value; } }, toggleClass: (name, on) => (on ? classes.add(name) : classes.delete(name)), getBoundingClientRect: () => ({ width: 120, height: 32 }) };
-    for (const node of nodes) view.mapCanvas.cardEls.set(node.id, { isConnected: true, getBoundingClientRect: () => rectOf(node), querySelector: selector => (selector === ':scope > .vam-node-tools' ? tools : foldShown && selector === ':scope > .vam-node-header > .vam-collapse-button' ? { getBoundingClientRect: () => foldOf(node) } : null) });
+    for (const node of nodes) view.mapCanvas.cardEls.set(node.id, { isConnected: true, getBoundingClientRect: () => rectOf(node), querySelector: selector => (selector === ':scope > .vam-node-tools' ? tools : foldShown && selector === '.vam-node-header > .vam-collapse-button' ? { getBoundingClientRect: () => foldOf(node) } : null) });
     view.cardToolbar.alignCardTools(view.mapCanvas.cardEls.get('c1'));
     const card = rectOf(nodes[1]), zoom = view.map.viewport.zoom;
     if (classes.has('is-side-left') || classes.has('is-side-right') || classes.has('is-below')) return false;

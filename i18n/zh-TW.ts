@@ -1182,7 +1182,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.card_task_full_images": "會另外找圖片",
   "ui.card_task_full_videos": "會另外找影片",
   "ui.card_task_nothing_changed": "卡片和筆記都沒有改動。",
-  "ui.card_task_partly_changed": "在這之前寫好的筆記留著，可以復原。",
+  "ui.card_task_partly_changed": "結束前已寫好一部分筆記。",
   "ui.card_task_again": "再試一次",
   "ui.card_history_open": "看這張卡片以前的對話",
   "ui.card_history_title_0": "「{0}」以前的對話",

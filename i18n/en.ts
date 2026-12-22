@@ -1258,7 +1258,7 @@ export const en = {
   "ui.card_task_full_images": "also looks for pictures",
   "ui.card_task_full_videos": "also looks for videos",
   "ui.card_task_nothing_changed": "Nothing was changed.",
-  "ui.card_task_partly_changed": "What was written before that stays; you can undo it.",
+  "ui.card_task_partly_changed": "Some notes were already written before it ended.",
   "ui.card_task_again": "Try again",
   "ui.card_history_open": "Earlier chats with this card",
   "ui.card_history_title_0": "Earlier chats with “{0}”",

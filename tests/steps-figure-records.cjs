@@ -107,3 +107,21 @@ test('the second look takes a table number too, when the page it opened has it w
   assert.equal(settled('4,120'), 1);
   assert.equal(settled('3,100'), 0);
 });
+
+test('what a page tool and a page parser do to words: quotes, bold marks, a colon, a sentence broken over lines', () => {
+  assert.ok(row({ table: `**${DRINK}:**`, column: 'Use:' }));
+  const broken = ['Prices rose.', 'Trade reached a record of', '173.9 million bags', 'in 2031, the board’s report says.', 'Else.'].join('\n');
+  const passage = given => recordText(broken, record({ subject: 'Trade', value: '173.9', ...given }));
+  assert.ok(passage({ words: "Trade reached a record of 173.9 million bags in 2031, the board's report" }).includes('2031'));
+  assert.equal(passage({ words: 'Trade reached a record of 173.9 million bags in 2032' }), undefined);
+});
+
+test('a gap is looked for in table rows too, with the title above them; a longer named gap is still only a gap', () => {
+  assert.ok(gapPassage([PAGE], ['Peru drinkers', 'Peruvian demand']).includes('4,120'));
+  assert.equal(gapPassage([PAGE], ['Chile drinkers', 'Chilean demand']), undefined);
+  const gap = (note, terms = ['Chile use', 'Chilean demand']) => review(note, [], id => answer(id, [], 'gap', terms)).rightQuotes.length;
+  assert.equal(gap('沒有查到台北市中山區與大安區 2025 年一樓店面租金的資料。'), 1);
+  assert.equal(gap('No data on the Chilean use of tea was found.'), 1);
+  assert.equal(gap('沒有查到智利在 2031 年的消費量居冠的資料。'), 0);
+  assert.equal(gap('秘魯居冠，沒有查到智利消費量的資料。'), 0);
+});

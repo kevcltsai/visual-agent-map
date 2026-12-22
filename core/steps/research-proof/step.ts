@@ -19,7 +19,7 @@ import { SOURCE_LINE, stripImageLines } from "../../book-pipeline/image-slots";
 import { safeHref } from "../../book-pipeline/proof";
 import { singleLine } from "../../book-pipeline/text";
 import { withoutFullText } from "../../full-text";
-import { namesGap, saysOnlyGap, sentenceKind } from "../../own-view";
+import { onlyNamesGap, saysOnlyGap, sentenceKind } from "../../own-view";
 import { pageHolds, withoutSourceQuotes, type QuoteCandidate } from "../../source-quotes";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
 import { AI_BOOK_PROOF_SCHEMA, parseAiProof } from "../book-pipeline/ai-proof";
@@ -422,8 +422,7 @@ export function reviewNoteProof(
     const itself = citations.in(fact.raw);
     const cites = (cited: Cited): boolean => cited.unresolved || cited.urls.length + cited.docs.length > 0;
     if (answer?.verdict === "gap") {
-      if (cites(itself) || !(saysOnlyGap(fact.text) || (namesGap(fact.text) && sentenceKind(fact.text) === "own")))
-        return false;
+      if (cites(itself) || !(saysOnlyGap(fact.text) || onlyNamesGap(fact.text))) return false;
       // "Not found" is looked for by the program too: a page that has the words may well have the answer.
       const passage = gapPassage(
         sources.filter(source => source.status === "read").map(source => source.text),

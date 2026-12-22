@@ -26,7 +26,17 @@ export interface FigureRecord {
 /** At most this many records of one look-up are kept. */
 export const FIGURE_RECORDS_MAX = 60;
 
-const flat = (text: string): string => text.normalize("NFKC").toLowerCase().replace(/\s/g, "");
+/** Letters and digits as they are read: one kind of quote mark and dash, no spaces, no bold marks. */
+const flat = (text: string): string =>
+  text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[‘’‛′]/g, "'")
+    .replace(/[“”″]/g, '"')
+    .replace(/[‐-―−]/g, "-")
+    .replace(/\s|\*\*/g, "");
+/** A title or a head as a name: a colon at its end is none of it. */
+const name = (text: string): string => flat(text).replace(/:$/, "");
 const numeric = (text: string): boolean => /^[-+−]?[$€£¥]?\d[\d.,]*[%％]?$/.test(flat(text));
 const PERIOD = /(?<![\d.,])(?:19|20)\d\d(?:\s*[/–-]\s*(?:20)?\d\d(?![\d/-]))?(?![\d.,]*\d)/g;
 const periodsIn = (text: string): string[] =>
@@ -77,7 +87,7 @@ export function takesUnit(sentence: string, value: string): boolean {
 /** The cell of a table that the page's text has one cell a line: under `record.table`, in the row `record.subject`, below `record.column`. */
 function tableText(lines: readonly string[], record: FigureRecord): string | undefined {
   for (let title = 0; title < lines.length; title++) {
-    if (flat(lines[title]) !== flat(record.table)) continue;
+    if (name(lines[title]) !== name(record.table)) continue;
     let first = title + 1;
     while (first < lines.length && (!numeric(lines[first]) || isPeriodHead(lines[first]))) first++;
     const above = lines.slice(title + 1, first);
@@ -89,7 +99,7 @@ function tableText(lines: readonly string[], record: FigureRecord): string | und
     const cells = heads.length - (ranked ? 2 : 1);
     if (cells < 1 || cells > 12) continue;
     const values = heads.slice(-cells);
-    const named = values.filter(head => flat(head) === flat(record.column));
+    const named = values.filter(head => name(head) === name(record.column));
     // One column needs no name; a name that stands twice says nothing.
     if (record.column ? named.length !== 1 : cells > 1) continue;
     const column = record.column ? values.indexOf(named[0]) : 0;
@@ -104,10 +114,10 @@ function tableText(lines: readonly string[], record: FigureRecord): string | und
       const head = values[column];
       const years = periodsIn(head).length ? "" : periodsIn(record.table).join(" ");
       const when = record.when && !years && headline(lines, record, title) ? record.when : "";
-      const name = record.table.normalize("NFKC").replace(/\d[\d/.,–-]*/g, " ");
-      const scale = recordScale([name, ...notes, head].join(" "));
+      const called = record.table.normalize("NFKC").replace(/\d[\d/.,–-]*/g, " ");
+      const scale = recordScale([called, ...notes, head].join(" "));
       const cell = /%|percent/i.test(head) && !/%$/.test(own[column]) ? `${own[column]}%` : own[column];
-      return [name, years, ...notes, head, `${lines[row]} ${cell}`, scale ? `${cell} ${scale}` : "", when]
+      return [called, years, ...notes, head, `${lines[row]} ${cell}`, scale ? `${cell} ${scale}` : "", when]
         .map(part => part.trim())
         .filter(Boolean)
         .join("; ");
@@ -121,10 +131,17 @@ function passageText(lines: readonly string[], record: FigureRecord): string | u
   const words = record.words.trim();
   if (!words || words.length > QUOTE_MAX || !flat(words).includes(flat(record.subject))) return undefined;
   if (!hasValue(words, record.value)) return undefined;
-  const at = lines.findIndex(line => flat(line).includes(flat(words)));
+  // A link or a bold word breaks a sentence over a few lines of the page's text.
+  let paragraph = "";
+  let at = -1;
+  for (let count = 1; count <= 4 && at < 0; count++)
+    at = lines.findIndex((_line, from) => {
+      paragraph = lines.slice(from, from + count).join(" ");
+      return flat(paragraph).includes(flat(words));
+    });
   if (at < 0) return undefined;
   if (!record.when || periodsIn(words).length || !periodsIn(record.when).length) return words;
-  const near = flat(lines[at]).includes(flat(record.when)) && new Set(periodsIn(lines[at])).size === 1;
+  const near = flat(paragraph).includes(flat(record.when)) && new Set(periodsIn(paragraph)).size === 1;
   return near || headline(lines, record, at) ? `${words}; ${record.when}` : words;
 }
 
@@ -146,6 +163,26 @@ const words = (term: string): string[] =>
     .filter(word => word.length > 1);
 const isHan = (text: string): boolean => /\p{Script=Han}/u.test(text);
 
+/** What of a page can answer something: its longer lines, and each table row with the lines above its table. A menu entry answers nothing. */
+function passagesOf(page: string): string[] {
+  const lines = page
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean);
+  const out: string[] = [];
+  let head: string | undefined;
+  lines.forEach((line, at) => {
+    if (line.length >= 20) out.push(line);
+    if (numeric(line)) head ??= lines.slice(Math.max(0, at - 6), at).join(" ");
+    // Three texts in a row: past the table.
+    else if (!numeric(lines[at + 1] ?? "") && !numeric(lines[at + 2] ?? "")) head = undefined;
+    // The last head stands before the first rank.
+    else if (numeric(lines[at + 1] ?? "") && !(lines[at + 1] === "1" && !numeric(lines[at + 2] ?? "1")))
+      out.push(`${head ?? lines.slice(Math.max(0, at - 6), at).join(" ")} | ${line} ${lines[at + 1]}`);
+  });
+  return out;
+}
+
 /** What {@link gapPassage} gives when nothing could have been found: no passage of a page, so the sentence stays open the same way. */
 export const UNSEARCHED = "unsearched";
 
@@ -161,10 +198,9 @@ export function gapPassage(pages: readonly string[], terms: readonly string[]): 
     if (!asked.some(term => isHan(term.join("")) === han)) return UNSEARCHED;
   }
   for (const page of pages)
-    for (const line of page.split(/\r?\n/)) {
-      const text = line.normalize("NFKC").toLowerCase();
-      // A menu entry or a heading answers nothing.
-      if (text.trim().length >= 20 && asked.some(term => term.every(word => text.includes(word)))) return line.trim();
+    for (const passage of passagesOf(page)) {
+      const text = passage.normalize("NFKC").toLowerCase();
+      if (asked.some(term => term.every(word => text.includes(word)))) return passage;
     }
   return undefined;
 }

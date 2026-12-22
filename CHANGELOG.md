@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- The card no longer has two ways into AI: the "AI explore" button is gone from the card toolbar and the right-click menu, so AI starts in the one chat window (Ask AI), which already takes the selected card as its reference. The right-click menu keeps Quick research and Rewrite summary with AI. The palette command is now "Ask AI about the selected card": it opens the chat window with the keyboard in its message field, and a hotkey you bound to it keeps working.
 - Fixed: the view-only notice for a Finder-copied map no longer flashes over another map when the window opens a default map first; it shows only if that copy is still the map on screen after a moment.
 - Picture book plan: before planning the chapters, the AI now reads the title and summary of the research cards each chapter was built from (never their text), and the plan's "章節根據" list shows, per chapter, which research cards it read as links you can click to open them. A chapter with more than 20 research cards says how many were not read. Research cards are only read, never changed.
 - Fixed: starting a picture book from the toolbar on a map with one root topic and no book tree no longer writes into your research cards (the plan paragraph, properties, positions, and later their text). The book now grows first as its own tree beside the research, linked back to it, and the book is written there. A map that already has a book (started or finished) goes on as before.

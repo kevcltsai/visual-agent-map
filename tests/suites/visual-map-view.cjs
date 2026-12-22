@@ -34,12 +34,12 @@ integrationTest('node plus adds a child without opening a duplicate right-click 
   plus.click({ stopPropagation() {} });
   assert.equal(added, 1, 'the edge + adds a child right away');
   assert.equal(buttons.some(button => /expansion suggestions/.test(button.text ?? '')), false, 'no expansion-suggestions badge');
-  buttons.find(button => button.text === 'AI explore').click({ stopPropagation() {} });
+  assert.equal(buttons.some(button => button.text === 'AI explore'), false, 'the card toolbar has no AI explore: the chat window is the one way into AI');
   view.uiParts.newMenu = () => { throw new Error('the Note button opens no menu'); };
   buttons.find(button => button.text === 'Note').click({ stopPropagation() {}, metaKey: false, ctrlKey: false });
   assert.deepEqual(details, [topic.id], 'the Note button opens the details');
   details.length = 0;
-  assert.deepEqual(next, [topic.id]);
+  assert.deepEqual(next, [], 'no card button opens the topic window');
   assert.equal(view.selection.state.selected, null);
   events.get('div:click')({ target: { closest: () => null }, metaKey: false, ctrlKey: false });
   assert.equal(view.selection.state.selected, topic.id); assert.equal(renders, 0, 'a click repaints the card in place instead of rendering'); assert.deepEqual(details, [], 'a click selects without opening the sidebar note');
@@ -91,7 +91,7 @@ integrationTest('map cards keep the generic map actions; no card exposes an AIM 
   const ordinaryButtons = render(map([topic]));
   assert.ok(ordinaryButtons.some(button => button.text === '⋯' && button['aria-label'] === 'More card actions' && button['aria-haspopup'] === 'menu'), 'the toolbar has one labelled More button that opens a menu');
   assert.equal(ordinaryButtons.some(button => button.text === 'Structure' || button.text === 'Rename' || button.text === '+' || button['aria-label'] === 'This card'), false, 'Structure is in the More list, there is no Rename and no + circle');
-  assert.ok(ordinaryButtons.some(button => button.text === 'AI explore'), 'every card shows a labelled AI explore action');
+  assert.equal(ordinaryButtons.some(button => button.text === 'AI explore'), false, 'no card shows an AI explore button: the chat window is the one way into AI');
   assert.ok(ordinaryButtons.some(button => button.text === 'Note' && /^Note: open in the right sidebar/.test(button['aria-label'])), 'Note names its action');
   assert.ok(ordinaryButtons.some(button => button.text === 'Style'), 'and Style (B08)');
   assert.equal(ordinaryButtons.some(button => button.text === 'Add'), false, 'no toolbar Add (B08: the edge + and Cmd-Enter add)');
@@ -1076,7 +1076,7 @@ integrationTest('card toolbar: a selected card shows labelled AI explore, Style,
   assert.match(css, /^\.vam-node:focus-within > \.vam-node-tools, \.vam-viewport:not\(\.is-selecting\) \.vam-node\.is-selected > \.vam-node-tools \{ opacity: 1; visibility: visible;/m);
   assert.equal(/\.vam-node:hover > \.vam-node-tools/.test(css), false, 'hovering a card no longer shows its tools');
   assert.equal(/vam-ai-slot|vam-ai-tool|vam-add-child(?!-tool)|vam-node-tool\b/.test(css), false, 'no icon-only tool, selected-only swap or + circle style remains');
-  assert.match(css, /\.vam-node-tools > \.vam-ai-explore \{[^}]*color: var\(--text-on-accent\)/, 'Research is the accent button');
+  assert.equal(/vam-ai-explore/.test(css), false, 'no AI explore button style remains');
   assert.match(css, /\.vam-node-tools > \.vam-card-tool-more \{ min-width: 26px;/);
   const toolsOf = (setup = () => {}, id = 'a') => {
     const fixture = selectionView(load);
@@ -1086,14 +1086,14 @@ integrationTest('card toolbar: a selected card shows labelled AI explore, Style,
     return tools.children.filter(child => child.tag === 'button');
   };
   const names = buttons => buttons.map(button => button.text);
-  const expected = ['AI explore', 'Style', 'Note', '⋯'];
-  // Unfolded card with a subtopic, a leaf and a folded card all show the same four buttons; Collapse, This card and Select subcards are not tools any more.
+  const expected = ['Style', 'Note', '⋯'];
+  // Unfolded card with a subtopic, a leaf and a folded card all show the same three buttons; Collapse, This card and Select subcards are not tools any more.
   const buttons = toolsOf();
-  assert.deepEqual(names(buttons), expected, 'four labelled buttons in order');
+  assert.deepEqual(names(buttons), expected, 'three labelled buttons in order');
   assert.ok(buttons.every(button => button.classes.has('vam-card-tool') && !button.iconName), 'text buttons, no icon-only tool');
-  assert.deepEqual(buttons.map(button => [...button.classes].find(name => name !== 'vam-card-tool')), ['vam-ai-explore', 'vam-card-tool-style', 'vam-detail-button', 'vam-card-tool-more']);
-  assert.equal(buttons.filter(button => button.classes.has('vam-ai-explore')).length, 1, 'one AI button');
-  const [, , note, more] = buttons;
+  assert.deepEqual(buttons.map(button => [...button.classes].find(name => name !== 'vam-card-tool')), ['vam-card-tool-style', 'vam-detail-button', 'vam-card-tool-more']);
+  assert.equal(buttons.filter(button => button.classes.has('vam-ai-explore')).length, 0, 'no AI button: the chat window is the one way into AI');
+  const [, note, more] = buttons;
   assert.match(note.attrs['aria-label'], /^Note: open in the right sidebar/); assert.equal(more.attrs['aria-label'], 'More card actions'); assert.equal(more.attrs['aria-haspopup'], 'menu');
   assert.equal(buttons.some(button => button.classes.has('vam-collapse-button')), false, 'the fold control is not a tool');
   assert.deepEqual(names(toolsOf(({ view }) => { view.map.nodes = view.map.nodes.filter(item => item.id !== 'c'); })), expected, 'leaf');
@@ -1106,7 +1106,7 @@ integrationTest('card toolbar: a selected card shows labelled AI explore, Style,
   assert.deepEqual(names(toolsOf(({ view }) => { Object.assign(view.notes.get('a'), { aiLocked: true }); })), expected, 'locked card');
   assert.deepEqual(names(toolsOf(({ view }) => { view.noteLoading.noteLoad = { pending: true }; })), ['Note', '⋯'], 'read-only: Note and ⋯ (its rows greyed, decision #35)');
   const { translate } = load('i18n.ts');
-  assert.deepEqual(['ui.ai_explore', 'ui.topic_style', 'ui.card_tool_note', 'ui.card_tool_more'].map(key => translate('zh-TW', key)), ['AI 探索', '樣式', '筆記', '更多卡片動作']);
+  assert.deepEqual(['ui.card_ask_ai', 'ui.topic_style', 'ui.card_tool_note', 'ui.card_tool_more'].map(key => translate('zh-TW', key)), ['問 AI 選取的卡', '樣式', '筆記', '更多卡片動作']);
 });
 integrationTest('status pill: researched and unresearched topics show none (no success label on the card face, DELIVERY_V3_3 7 P1.2), other states keep theirs and screen readers still hear the status ones show none, other states keep theirs and screen readers still hear the status', () => {
   const pills = (status, setup) => {
@@ -4331,7 +4331,7 @@ integrationTest('C5: the map commands apply only to an active map view (topic on
     ['map-add-topic', 'ui.command_map_add_topic'],
     ['map-add-subtopic', 'ui.card_menu_add_child'],
     ['map-add-sibling', 'ui.card_menu_add_sibling'],
-    ['map-ai-explore-selected', 'ui.ai_explore'],
+    ['map-ai-explore-selected', 'ui.card_ask_ai'],
     ['map-rename-selected', 'ui.shortcut_rename'],
     ['map-open-selected-details', 'ui.card_menu_open_note'],
     ['map-toggle-collapse-selected', 'ui.card_menu_collapse'],
@@ -4350,7 +4350,7 @@ integrationTest('C5: the map commands apply only to an active map view (topic on
   const calls = [];
   view.mapQueue.enqueue = work => work();
   view.topicCreate.addNode = parent => { calls.push(['add', parent?.id ?? null]); };
-  view.topicChatWindows.openTopicChat = node => calls.push(['ai', node.id]);
+  view.askAiAboutSelectedCard = () => calls.push(['ai', view.selection.state.selected]);
   view.cardTextEdit.startCardTitleEdit = node => calls.push(['rename', node.id, view.notes.get(node.id).title]);
   view.openDetails = node => calls.push(['details', node.id]);
   view.layoutControls.toggleCollapsed = node => calls.push(['collapse', node.id]);
@@ -4384,7 +4384,7 @@ integrationTest('C5: the map commands write nothing while the notes load or the 
   const calls = [];
   view.mapQueue.enqueue = work => work();
   view.topicCreate.addNode = parent => { calls.push(['add', parent?.id ?? null]); };
-  view.topicChatWindows.openTopicChat = node => calls.push(['ai', node.id]);
+  view.askAiAboutSelectedCard = () => calls.push(['ai', view.selection.state.selected]);
   view.cardTextEdit.startCardTitleEdit = node => calls.push(['rename', node.id]);
   view.layoutControls.toggleCollapsed = node => calls.push(['collapse', node.id]);
   view.openDetails = node => calls.push(['details', node.id]);

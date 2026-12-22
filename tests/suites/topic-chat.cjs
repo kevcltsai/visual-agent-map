@@ -623,29 +623,18 @@ const stubResearch = h => {
   return calls;
 };
 
-integrationTest('topic chat counterexample 7: openTopicChat does not open while notes load, in presentation or on a locked topic', async () => {
-  const h = await harness();
-  h.view.noteLoading.noteLoad = {}; h.view.topicChatWindows.openTopicChat(h.node('a')); assert.equal(h.win(), undefined, 'notes loading');
-  h.view.noteLoading.noteLoad = null; h.view.presentationSession.presentation = {}; h.view.topicChatWindows.openTopicChat(h.node('a')); assert.equal(h.win(), undefined, 'presentation');
-  h.view.presentationSession.presentation = null;
-  h.view.notes.get(h.ids.a).aiLocked = true; h.view.topicChatWindows.openTopicChat(h.node('a'));
-  assert.equal(h.win(), undefined, 'AI lock'); assert.equal(h.notices.at(-1), t('ui.ai_locked_notice'));
-  h.view.notes.get(h.ids.a).aiLocked = false; h.view.topicChatWindows.openTopicChat(h.node('a'));
-  assert.ok(h.win(), 'a plain topic opens'); assert.ok(find(h.overlay(), i => hasClass(i, 'vam-topic-chat')), 'in the canvas overlay');
-});
-
-integrationTest('topic chat counterexample 7: the card menu (AI explore) and the command offer AI explore and open the topic chat', async () => {
+integrationTest('topic chat counterexample 7: no card menu entry opens the topic window any more; the command asks the chat window about the selected card', async () => {
   const item = () => { const it = { setTitle(title) { it.title = title; return it; }, setIcon() { return it; }, setSection() { return it; }, setDisabled() { return it; }, onClick(fn) { it.fn = fn; return it; } }; return it; };
   const menuOf = (h) => { const items = []; return { items, menu: { addItem(cb) { const it = item(); cb(it); items.push(it); return this; }, addSeparator() { return this; } } }; };
   const h = await harness();
   const m = menuOf(h); h.view.cardMenu.addCardMenuActions(m.menu, h.node('a'));
-  const entry = m.items.find(i => i.title === t('ui.ai_explore'));
-  assert.ok(entry, 'the plain map has the menu entry'); entry.fn();
-  assert.equal(h.view.topicChatRequest.topicChatOpen?.entry.nodeId, h.ids.a, 'the right-click entry opens the topic chat');
-  h.view.topicChatWindows.closeTopicChatWindow();
+  assert.ok(!m.items.some(i => i.title === 'AI explore' || i.title === t('ui.card_ask_ai')), 'the right-click menu has no way into AI: the chat window is the one');
+  let asked = 0;
+  h.view.chat = { openForInput() { asked += 1; } };
   h.view.selection.setSelected(h.ids.b);
   assert.equal(h.view.mapCommand('ai-explore', false), true);
-  assert.equal(h.view.topicChatRequest.topicChatOpen?.entry.nodeId, h.ids.b, 'the command opens the topic chat');
+  assert.equal(asked, 1, 'the command opens the chat window and puts the keyboard in its field');
+  assert.equal(h.view.topicChatRequest.topicChatOpen, null, 'the topic window stays closed');
 });
 
 integrationTest('E1a topic chat meta line counts the map sources (saved and outside the vault) the data sources button counts', async () => {
@@ -659,22 +648,16 @@ integrationTest('E1a topic chat meta line counts the map sources (saved and outs
   assert.equal(sources(), t('ui.topic_chat_sources_note_map_0', 3));
 });
 
-integrationTest('topic chat entries: the card toolbar Research and the right-click entry open the topic chat; no entry opens the old dialog', async () => {
-  const h = await harness();
-  // The card toolbar is built by renderNode, which needs the full page; its source is checked instead (the tester sees the real button).
+integrationTest('topic chat entries: the card toolbar and the right-click menu have no AI entry; the command runs the chat window', async () => {
   const source = ['view', 'card-toolbar'].map(name => fs.readFileSync(path.join(root, `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
-  const sites = [...source.matchAll(/t\("ui\.(?:ai_explore|card_tool_research)"\)/g)].map(m => source.slice(m.index, m.index + 200));
-  // The right-click entry is drawn from the card action list (B07): its research action, named AI explore, runs host.research.
   const list = fs.readFileSync(path.join(root, 'experiences/visual-map/card-actions.ts'), 'utf8');
-  const research = list.slice(list.indexOf('id: "research"'), list.indexOf('id: "open-note"'));
-  assert.match(research, /titleKey: "ui\.ai_explore"/);
+  const research = list.slice(list.indexOf('id: "research"'), list.indexOf('id: "style"'));
+  assert.match(research, /titleKey: "ui\.card_ask_ai"/);
+  assert.match(research, /surfaces: \["command"\]/, 'only the palette command is left');
   assert.match(research, /run: \(ctx, options\) => ctx\.host\.research\(/);
-  const host = source.match(/research: \(card, opener\) => [^\n]*/)?.[0] ?? '';
-  sites.push(host);
-  // B08: the toolbar's AI explore is the same research action (CARD_TOOLBAR, drawn by paintCardToolbar through actionsFor).
-  assert.match(list, /card: \["research",/, 'the card toolbar lists the research action');
-  assert.match(source, /paintCardToolbar\([^)]*\): void \{[\s\S]*?actionsFor\("toolbar", ctx\)/);
-  assert.ok(sites.length >= 1); assert.ok(sites.every(site => site.includes('openTopicChat') && !/NextStep|Modal/.test(site)), sites.join('\n'));
+  assert.match(list, /card: \["style", "open-note"\]/, 'the card toolbar lists no AI action');
+  assert.match(source, /research: \(\) => this\.askAiAboutSelectedCard\(\)/);
+  assert.doesNotMatch(source, /openTopicChatWithReadiness/, 'nothing opens the topic window from a card entry');
 });
 
 integrationTest('topic chat closes when a tab of the tree shows (no research there); its draft is there when it is opened again', async () => {
@@ -1381,13 +1364,11 @@ integrationTest('topic chat Escape gives the focus back: to the topic card, neve
   h.view.mapCanvas.cardEls = new Map([[h.ids.a, card('a')], [h.ids.b, card('b')], [h.ids.c, card('c')]]);
   const escape = () => h.win().el.fire('keydown', { key: 'Escape' });
   // No-button entries (right-click menu, command): the card of the topic.
-  h.view.selection.setSelected(h.ids.b);
-  assert.equal(h.view.mapCommand('ai-explore', false), true); escape();
-  assert.deepEqual(plain(focused), ['card:b'], 'the command entry returns to the card');
+  h.view.topicChatWindows.openTopicChat(h.node('b')); escape();
+  assert.deepEqual(plain(focused), ['card:b'], 'a window opened without a button returns to the card');
   focused.length = 0; h.view.topicChatWindows.closeTopicChatWindow();
-  const items = []; const menu = { addItem(cb) { const it = { setTitle(x) { it.title = x; return it; }, setIcon() { return it; }, setSection() { return it; }, setDisabled() { return it; }, onClick(fn) { it.fn = fn; return it; } }; cb(it); items.push(it); return this; }, addSeparator() { return this; } };
-  h.view.cardMenu.addCardMenuActions(menu, h.node('a')); items.find(i => i.title === t('ui.ai_explore')).fn(); escape();
-  assert.deepEqual(plain(focused), ['card:a'], 'the right-click entry returns to the card');
+  h.view.topicChatWindows.openTopicChat(h.node('a')); escape();
+  assert.deepEqual(plain(focused), ['card:a'], 'a window opened without a button returns to the card');
 });
 
 // ---- Review round 1 ---------------------------------------------------------------------------------------------------

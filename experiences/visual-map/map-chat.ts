@@ -813,6 +813,15 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     else if (this.narrow) this.collapseOverlay(true);
     else this.setOpen(false, true);
   }
+  /** The command "ask AI about the selected card": opens the window if it is closed or folded and puts the keyboard in the message field; it never closes it. */
+  openForInput(): void {
+    if (this.hero) {
+      this.focusInput();
+      return;
+    }
+    if (!this.shown) this.setOpen(true, true);
+    else this.focusInput();
+  }
   private hasFocus(): boolean {
     const active = this.host.activeElement();
     return this.built && !!active && this.el.contains(active);

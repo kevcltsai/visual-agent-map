@@ -21,7 +21,6 @@ import { type UiParts } from "./ui-parts";
 export const cardToolbars = new WeakMap<HTMLElement, HTMLElement>();
 /** The class of each card toolbar button (paintCardTool): the styles and the tests find a button by it. */
 const CARD_TOOL_CLASSES: Partial<Record<CardActionId, string>> = {
-  research: "vam-ai-explore",
   style: "vam-card-tool-style",
   "open-note": "vam-detail-button"
 };

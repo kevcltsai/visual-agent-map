@@ -97,7 +97,6 @@ const TABLE = [
   ['shortcuts', 'command', null, 'ok ok ok ok ok ok ok ok'], // run(true)
   // Card toolbar (paintCardToolbar, from CARD_TOOLBAR since B08): drawn only outside topic selection; a button refused for
   // loading or a picture-book lock is not drawn; every other button runs through whenEditing (presentation, notesLoading).
-  ['research', 'toolbar', 'a', 'ok ro ok al pr ms bk ok'], // if (!bookLock.ai); openTopicChat refuses an AI-locked card
   // B08: Style (each popover choice also goes through mergeUnlocked). B19b-x (decision #62): the structure lock covers parent
   // and order only, so Style stays under both picture-book locks.
   ['style', 'toolbar', 'a', 'ok ro ok ok pr ms ok ok'],
@@ -120,7 +119,6 @@ const TABLE = [
   // Right-click (onCanvasContextMenu → addCardMenuActions): canEditSummary on a card; the single-card list only outside selection mode.
   ['add-child', 'context', 'a', 'ok ro ok ok pr ms ok bk'],
   ['add-sibling', 'context', 'a', 'ok ro ok ok pr ms ok bk'],
-  ['research', 'context', 'a', 'ok ro ok al pr ms bk ok'],
   ['brief-research', 'context', 'a', 'ok ro ok al pr ms bk ok'],
   // Offered only for a summary that is not known to be the AI's.
   ['rewrite-summary', 'context', 'b', 'ok ro ok ok pr ms bk ok', { note: () => ({ prompt: '', summary: 'Mine', summaryTextHash: 'manual' }) }],
@@ -283,7 +281,7 @@ test('card actions: order, groups and the toolbar sets reproduce the entries of 
   assert.equal(new Set(orders).size, orders.length);
   assert.equal(new Set(CARD_ACTIONS.map(item => item.id)).size, CARD_ACTIONS.length);
   // paintCardToolbar (B08, mockup §4): AI explore, Style, Note (then ⋯).
-  eq(ids('toolbar', ctxFor('a', 'normal')), ['research', 'style', 'open-note']);
+  eq(ids('toolbar', ctxFor('a', 'normal')), ['style', 'open-note']);
   // openCardMoreMenu (B06, ticket 06 and mockup §4): settings, focus this branch (B13), add summary (B08), select subtopics, summary bracket, tidy this branch (A10), note style, book |
   // add subtopic (B08: off the toolbar), add sibling, add another type | fold, remove.
   const grouped = (surface, ctx) => actionsFor(surface, ctx).map(entry => `${entry.action.group}:${entry.action.id}`);
@@ -309,7 +307,7 @@ test('card actions: the eleven palette commands keep their ids, B13 adds Focus o
     ['map-add-topic', 'ui.command_map_add_topic', 'add-topic'],
     ['map-add-subtopic', 'ui.card_menu_add_child', 'add-subtopic'],
     ['map-add-sibling', 'ui.card_menu_add_sibling', 'add-sibling'],
-    ['map-ai-explore-selected', 'ui.ai_explore', 'ai-explore'],
+    ['map-ai-explore-selected', 'ui.card_ask_ai', 'ai-explore'],
     ['map-rename-selected', 'ui.shortcut_rename', 'rename'],
     ['map-open-selected-details', 'ui.card_menu_open_note', 'open-details'],
     ['map-toggle-collapse-selected', 'ui.card_menu_collapse', 'toggle-collapse'],
@@ -361,7 +359,7 @@ test('card actions: run hands each action to the view method its entry calls now
   eq(run('add-topic', null, 'command'), [['addTopic']]);
   eq(run('add-child', 'a', 'context'), [['addChild', 'a']]);
   eq(run('add-sibling', 'b', 'context'), [['addSibling', 'b']]);
-  eq(run('research', 'a', 'toolbar', { opener: 'button' }), [['research', 'a', 'button']]);
+  eq(run('research', 'a', 'command'), [['research', 'a', undefined]]);
   eq(run('rename', 'a', 'command'), [['rename', 'a']]);
   eq(run('open-note', 'a', 'context', { newTab: true }), [['openNote', 'a', true]]);
   eq(run('open-note', 'a', 'command'), [['openNote', 'a', false]]);
@@ -554,7 +552,7 @@ test('analysis tree menus: M4 a Top-down card (null or no role) keeps every entr
   assert.ok(before.context.b.includes('add-sibling') && before.context.a.includes('add-sibling'));
   // Snapshot of the lists before analysis trees existed, plus 淺研究.
   eq(before.more.a, ['brief-research', 'card-settings', 'focus-branch', 'add-summary-field', 'select-subtopics', 'summary-add', 'tidy-branch', 'note-style', 'book', 'add-child', 'add-sibling', 'add-other', 'impact', 'toggle-collapse', 'remove']);
-  eq(before.context.b, ['research', 'style', 'open-note', 'brief-research', 'card-settings', 'add-summary-field', 'summary-add', 'note-style', 'book', 'add-child', 'add-sibling', 'add-other', 'impact', 'remove']);
+  eq(before.context.b, ['style', 'open-note', 'brief-research', 'card-settings', 'add-summary-field', 'summary-add', 'note-style', 'book', 'add-child', 'add-sibling', 'add-other', 'impact', 'remove']);
 });
 
 test('map chat is not offered AI card actions and drops them from a reply', () => {

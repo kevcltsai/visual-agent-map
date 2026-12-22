@@ -452,7 +452,6 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the �
   const card = h.view.mapCanvas.cardEls.get(h.ids.b);
   const event = () => ({ clientX: 1, clientY: 1, preventDefault() {}, target: { closest: selector => (selector === '.vam-node' ? card : null) } });
   const calls = [];
-  h.view.topicChatWindows.openTopicChat = node => calls.push(['ai', node.id]);
   h.view.topicCreate.addNode = async parent => { calls.push(['add', parent?.id ?? null]); };
   h.view.cardTextEdit.startCardTitleEdit = node => calls.push(['rename', node.id]);
   h.view.openNodePanel = node => calls.push(['panel', node.id]);
@@ -471,10 +470,10 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the �
   h.view.onCanvasContextMenu(event());
   const menu = h.menus.at(-1);
   const titles = menu.items.map(i => i.title);
-  // B08 (mockup stage-b §4): the toolbar part is AI explore, Style, Open note; Add subcard and Add summary left the toolbar,
+  // B08 (mockup stage-b §4): the toolbar part is Style, Open note (AI explore left it: the chat window is the one way into AI); Add subcard and Add summary left the toolbar,
   // so they sit at their ⋯ place.
   // Rows and separators in order; a row added later is not this test's subject.
-  const rows = ['AI explore', 'Style…', 'Open note', '—', 'Card settings…', 'Focus on this branch', 'Add summary', 'Select subcards', 'Add summary bracket', 'Tidy this branch', 'Note style…', '—', 'Add subcard', 'Add sibling card', 'Add another type', 'Copy as reference', 'Impact analysis', '—', 'Collapse subcards', 'Remove from map'];
+  const rows = ['Style…', 'Open note', '—', 'Card settings…', 'Focus on this branch', 'Add summary', 'Select subcards', 'Add summary bracket', 'Tidy this branch', 'Note style…', '—', 'Add subcard', 'Add sibling card', 'Add another type', 'Copy as reference', 'Impact analysis', '—', 'Collapse subcards', 'Remove from map'];
   const grouped = titles.flatMap((title, index) => (menu.separators.includes(index) ? ['—', title] : [title]));
   assert.deepEqual(grouped.filter(title => rows.includes(title)), rows, 'a separator after the toolbar part and between the ⋯ groups');
   assert.ok(!titles.includes('Add text'), 'Add text lives only in the Add-another-type list');
@@ -488,7 +487,7 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the �
   const b = h.view.map.nodes.find(n => n.id === h.ids.b);
   // The two add entries go through the map's work queue, so they land after the direct ones; the order is not the point.
   const sorted = list => plain(list).map(item => JSON.stringify(item)).sort();
-  assert.deepEqual(sorted(calls), sorted([['ai', h.ids.b], ['add', h.ids.b], ['details', h.ids.b], ['summary', h.ids.b], ['panel', h.ids.b], ['focus', h.ids.b], ['select', h.ids.b], ['bracket', h.ids.b], ['tidy', h.ids.b], ['style', h.ids.b], ['add', b.parentId], ['copy-ref', h.ids.b], ['fold', h.ids.b], ['tab', h.ids.b], ['remove', h.ids.b]]));
+  assert.deepEqual(sorted(calls), sorted([['add', h.ids.b], ['details', h.ids.b], ['summary', h.ids.b], ['panel', h.ids.b], ['focus', h.ids.b], ['select', h.ids.b], ['bracket', h.ids.b], ['tidy', h.ids.b], ['style', h.ids.b], ['add', b.parentId], ['copy-ref', h.ids.b], ['fold', h.ids.b], ['tab', h.ids.b], ['remove', h.ids.b]]));
   h.view.selection.replaceMulti([h.ids.b, h.ids.c]);
   h.view.onCanvasContextMenu(event());
   assert.deepEqual(h.menus.at(-1).items.map(i => i.title), ['Add summary bracket'], 'several topics: only the bracket');

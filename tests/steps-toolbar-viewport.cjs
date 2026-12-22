@@ -973,13 +973,14 @@ test('a repaint gives the new stage its viewport before any card is drawn or foc
   assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/map-camera.ts'), 'utf8'), /\n  applyStageTransform\(\): void \{[\s\S]*?style\.transform = `translate\(\$\{x\}px, \$\{y\}px\) scale\(\$\{zoom\}\)`/);
   assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/map-camera.ts'), 'utf8'), /\n  applyStageTransform\(\): void \{[\s\S]*?--vam-zoom/, 'the tool row counter-scale is measured right too');
 });
-test('card tools: labelled buttons from the card action list (AI explore, Style, Note, More) in the selected card toolbar; no Add, no icon-only hover tools, no + circle', () => {
+test('card tools: labelled buttons from the card action list (Style, Note, More) in the selected card toolbar; no Add, no icon-only hover tools, no + circle', () => {
   const view = ['view.ts', 'card-toolbar.ts'].map(name => read(`experiences/visual-map/${name}`)).join('\n');
   // B08: the toolbar is drawn from the action list (CARD_TOOLBAR), each button's class from CARD_TOOL_CLASSES.
   assert.match(view, /paintCardToolbar\(tools: HTMLElement, node: MapNode\): void \{[\s\S]*?actionsFor\("toolbar", ctx\)/);
   assert.match(read('experiences/visual-map/card-menu.ts'), /openCardMoreMenu\(button: HTMLElement, node: MapNode\)/, 'the toolbar More menu');
   const classes = view.slice(view.indexOf('const CARD_TOOL_CLASSES'), view.indexOf('};', view.indexOf('const CARD_TOOL_CLASSES')));
-  for (const cls of ['vam-ai-explore', 'vam-card-tool-style', 'vam-detail-button']) assert.match(classes, new RegExp(`"${cls}"`), `${cls} button`);
+  assert.doesNotMatch(classes, /vam-ai-explore/, 'no AI explore button: the chat window is the one way into AI');
+  for (const cls of ['vam-card-tool-style', 'vam-detail-button']) assert.match(classes, new RegExp(`"${cls}"`), `${cls} button`);
   assert.match(view, /"vam-card-tool-more"/, 'the More button');
   assert.doesNotMatch(view, /vam-add-child-tool/, 'the toolbar has no Add (the edge + and Cmd-Enter add a subtopic)');
   assert.doesNotMatch(view, /"vam-node-tool"|"vam-fold-tool"|"vam-structure-tool"|"vam-select-subtopics-tool"|"vam-add-child"/, 'no icon-only hover tools, no + circle');

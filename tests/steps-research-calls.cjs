@@ -107,9 +107,9 @@ test('parity: no consumer keeps a number of its own; each reads the shared funct
 
 test('confirmation texts say the most calls: Brief and Standard, pictures on and off (zh-TW, en)', () => {
   const cases = [['fast', true, 2], ['fast', false, 2], ['normal', true, 6], ['normal', false, 5], ['fast', true, 1, false], ['normal', true, 4, false]];
-  for (const [lang, plural, intro] of [
-    ['zh-TW', n => `最多 ${n} 次 AI 呼叫（失敗後自動重送、整理很長的參考文件另計）`, n => `最多 ${n} 次 AI 呼叫（失敗後自動重送、整理很長的參考文件另計）。`],
-    ['en', n => `At most ${n} AI calls (automatic resends after a failure and condensing very long reference documents are extra)`, n => `at most ${n} AI calls (automatic resends after a failure and condensing very long reference documents are extra).`]
+  for (const [lang, plural] of [
+    ['zh-TW', n => `最多 ${n} 次 AI 呼叫（失敗後自動重送、整理很長的參考文件另計）`],
+    ['en', n => `At most ${n} AI calls (automatic resends after a failure and condensing very long reference documents are extra)`]
   ]) {
     M.setUiLanguage(lang);
     for (const [depth, images, perCard, web = true] of cases) {
@@ -117,11 +117,11 @@ test('confirmation texts say the most calls: Brief and Standard, pictures on and
       assert.equal(M.researchCardCalls(basis), perCard);
       const plan = M.planFor([research(ten)], tree(ten), basis);
       assert.equal(M.t('ui.map_chat_plan_calls_0', plan.estimatedCalls), plural(10 * perCard + extra(10, web)), `${lang} ${depth} images ${images}`);
-      assert.ok(M.t('ui.multi_research_intro', 4, 12, 4 * M.researchCardCalls(basis)).endsWith(intro(4 * perCard)), `${lang} intro ${depth} images ${images}`);
+      assert.ok(M.t('ui.multi_research_intro', 4, 4 * M.researchCardCalls(basis)).includes(` ${4 * perCard} `), `${lang} intro ${depth} images ${images}`);
     }
   }
   M.setUiLanguage('zh-TW');
-  assert.equal(M.t('ui.multi_research_intro', 4, 12, 20), '在背景研究已選的 4 張卡片，最多同時 12 個。會使用 AI 額度，最多 20 次 AI 呼叫（失敗後自動重送、整理很長的參考文件另計）。');
+  assert.equal(M.t('ui.multi_research_intro', 4, 20), '在背景研究 4 張卡片，通常不超過 20 次 AI 呼叫。');
   assert.equal(M.t('ui.topic_chat_choice_quick_hint_0_1', 2, 7), '2 個子卡片完整內容＋其餘卡片的標題與摘要，最多 7 次 AI（失敗後自動重送、很長的參考文件另計）');
   M.setUiLanguage('zh-CN');
   assert.equal(M.t('ui.map_chat_plan_calls_0', 7), '最多 7 次 AI 调用（失败后自动重发、整理很长的参考文档另计）');

@@ -97,8 +97,7 @@ export class ChatPlusMenu {
         this.host.refreshNote();
         this.closePlus(true);
       });
-    // The whole map goes with every message already (its outline is part of the context), so there is nothing to add.
-    item(t("ui.map_chat_plus_map"), t("ui.map_chat_plus_map_read"), false, () => {});
+    // No row for the whole map: it goes with every message already (its outline is part of the context).
     menu.createEl("hr", { attr: { role: "separator" } });
     label(t("ui.map_chat_plus_explore"));
     const kinds = [

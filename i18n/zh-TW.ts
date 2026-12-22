@@ -273,8 +273,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.outline_import_selected_missing": "選取的卡片已不在心智圖上。",
   "ui.multi_research": "研究",
   "ui.multi_research_title": "研究已選卡片",
-  "ui.multi_research_intro":
-    "在背景研究已選的 {0} 張卡片，最多同時 {1} 個。會使用 AI 額度，最多 {2} 次 AI 呼叫（失敗後自動重送、整理很長的參考文件另計）。",
+  "ui.multi_research_intro": "在背景研究 {0} 張卡片，通常不超過 {1} 次 AI 呼叫。",
   "ui.multi_research_replaces": "卡片裡已有的內容會整篇換掉，舊版會先自動備份。",
   "ui.multi_research_topics": "要研究的卡片",
   "ui.multi_research_progress": "進行中：完成 {0}／{1}",
@@ -1374,8 +1373,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_plus_note": "加入目前筆記",
   "ui.map_chat_plus_note_none": "目前沒有可見的筆記",
   "ui.map_chat_plus_note_added_0": "已加入：{0}",
-  "ui.map_chat_plus_map": "加入整張圖",
-  "ui.map_chat_plus_map_read": "每則訊息都已讀取整張圖，不會重複加入",
   "ui.map_chat_plus_explore": "探索方式 · 填入可編輯指令",
   "ui.map_chat_plus_this_map": "這張心智圖",
   "ui.map_chat_settings_label": "執行設定",

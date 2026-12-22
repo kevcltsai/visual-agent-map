@@ -293,8 +293,7 @@ export const en = {
   "ui.outline_import_selected_missing": "The selected card is no longer on the map.",
   "ui.multi_research": "Research",
   "ui.multi_research_title": "Research selected cards",
-  "ui.multi_research_intro":
-    "Research {0} selected cards in the background, up to {1} at a time. This uses AI quota: at most {2} AI calls (automatic resends after a failure and condensing very long reference documents are extra).",
+  "ui.multi_research_intro": "Researches the {0} selected cards in the background, normally within {1} AI calls.",
   "ui.multi_research_replaces": "Text already in a card is replaced as a whole; the old version is backed up first.",
   "ui.multi_research_topics": "Cards to research",
   "ui.multi_research_progress": "In progress: {0} of {1} done",
@@ -1459,8 +1458,6 @@ export const en = {
   "ui.map_chat_plus_note": "Add current note",
   "ui.map_chat_plus_note_none": "No note is visible right now",
   "ui.map_chat_plus_note_added_0": "Already added: {0}",
-  "ui.map_chat_plus_map": "Add the whole map",
-  "ui.map_chat_plus_map_read": "Already read with every message; nothing is added twice",
   "ui.map_chat_plus_explore": "Ways to explore · fills an editable instruction",
   "ui.map_chat_plus_this_map": "this map",
   "ui.map_chat_settings_label": "Execution settings",

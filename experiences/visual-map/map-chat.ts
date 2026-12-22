@@ -802,14 +802,12 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.host.layoutChanged(this.shown);
     if ((focus || hadFocus) && this.built) this.toggleEl.focus();
   }
-  /** The command that opens or closes the window: it ends with the keyboard in the message field when it opens. */
-  toggleFromCommand(): void {
-    if (this.hero) {
-      this.focusInput();
-      return;
-    }
+  /** The command that opens or closes the window (keepOpen: it never closes it): it ends with the keyboard in the message field when it opens. */
+  toggleFromCommand(keepOpen = false): void {
+    if (this.hero) return this.focusInput();
     if (!this.shown) this.setOpen(true, true);
     else if (this.built && this.host.activeElement() !== this.inputEl) this.inputEl.focus();
+    else if (keepOpen) return;
     else if (this.narrow) this.collapseOverlay(true);
     else this.setOpen(false, true);
   }

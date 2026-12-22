@@ -309,13 +309,16 @@ const ACTIONS: readonly CardAction[] = [
   },
   {
     id: "research",
-    titleKey: "ui.ai_explore",
+    titleKey: "ui.card_ask_ai",
     icon: "sparkles",
     scope: ["card"],
-    surfaces: ["toolbar", "context", "command"],
+    // Only the palette command (and the hotkey bound to it) is left: the card toolbar and the right-click menu no longer
+    // carry a second way into AI, the chat window (問 AI) has the selected card as its reference. The command id stays so
+    // a bound hotkey keeps working.
+    surfaces: ["command"],
     order: 30,
     group: 2,
-    // openTopicChat refuses an AI-locked card with a notice; the menus say so up front.
+    // Asking about an AI-locked card is refused with a notice; the palette says so up front.
     available: ctx =>
       then(gate(ctx, [...CARD, "bookAi"]), () =>
         ctx.note(card(ctx).id)?.aiLocked ? off(CARD_ACTION_REASONS.aiLock) : OK
@@ -878,9 +881,9 @@ export const CARD_ACTIONS: readonly CardAction[] = ACTIONS.map(action => ({
         : off(CARD_ACTION_REASONS.plainTab)
 }));
 
-/** The toolbar sets, in their order (B08, mockup §4): the card toolbar "AI explore | Style | Note" and the selection bar. ⋯ follows on a card. */
+/** The toolbar sets, in their order (B08, mockup §4): the card toolbar "Style | Note" and the selection bar. ⋯ follows on a card. */
 export const CARD_TOOLBAR: Readonly<Record<"card" | "multi", readonly CardActionId[]>> = {
-  card: ["research", "style", "open-note"],
+  card: ["style", "open-note"],
   multi: ["merge", "multi-research", "batch-color", "batch-size", "move-to", "finish-selection"]
 };
 

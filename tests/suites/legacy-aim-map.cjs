@@ -351,9 +351,10 @@ test('legacy-aim-map: E1 the card of an AIM node has the generic tools and none 
   view.mapCanvas.stageEl = element('stage', buttons);
   view.notes = new Map(doc.nodes.map(item => [item.id, { title: item.id, summary: '', status: 'completed', detail: '' }]));
   view.renderNode(conclusion);
-  // The selected card's toolbar (B08): AI explore | Style | Note | More, all labelled (the More button is named by aria-label).
+  // The selected card's toolbar (B08): Style | Note | More, all labelled (the More button is named by aria-label).
   const labels = buttons.flatMap(button => [button['aria-label'], button.text]);
-  for (const label of ['AI explore', 'Style', 'Note', 'More card actions']) assert.ok(labels.includes(label), `${label}: ${labels.join(' | ')}`);
+  assert.equal(labels.includes('AI explore'), false, 'the AI explore button is gone');
+  for (const label of ['Style', 'Note', 'More card actions']) assert.ok(labels.includes(label), `${label}: ${labels.join(' | ')}`);
   assert.equal(labels.includes('Continue exploring'), false);
   assert.equal(labels.some(label => /Steer|Correct|new question|Answer|Retry|Start|Continue|Resume|direction/i.test(label ?? '')), false, 'no AIM action');
 });

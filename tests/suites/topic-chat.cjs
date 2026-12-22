@@ -2867,6 +2867,8 @@ integrationTest('card AI menu: an integration that stops half-way still leaves o
   await h.plugin.mutate(() => h.view.historyTravel.travel(false));
   assert.deepEqual(text(await snapshot(h)), text(before));
   assert.equal(h.view.history.canUndo, false);
+  // What the view's repaint after an undo does.
+  h.view.historyTravel.updateHistoryButtons();
   assert.equal(undo().text, t('ui.map_chat_reply_undone'), 'the reply says its work was taken back'); assert.equal(undo().disabled, true);
 });
 

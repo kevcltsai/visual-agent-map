@@ -105,3 +105,9 @@ test('148.7十億 is a page\'s 148.7 billion, and an estimate may name 26.95 for
   );
   assert.deepEqual(v.map(x => x.ok), [true, true, true, true, false, false]);
 });
+
+test('removeClaims: a failed number is a whole number: "8%" does not take out "18%", nor "15.0" "115.0" or "15.05"', () => {
+  const line = '空置率 18%，月租 115.0 元，管理費 15.05 元。';
+  assert.equal(removeClaims(line, [src('8%', A), src('15.0', A)]).text, line);
+  assert.equal(removeClaims('空置率 18%。月租漲 8%。', [src('8%', A)]).text, '空置率 18%。');
+});

@@ -100,6 +100,8 @@ export interface ShareSource {
     string,
     { frame?: { x: number; y: number; w: number; h: number } | null; size?: number; position?: string }
   >;
+  /** topic id -> how many cover or preview pictures its note names that are gone from the vault: the dialog counts them as unreadable. */
+  lostPictures?: ReadonlyMap<string, number>;
   /** ring member topic id -> its rendered card height in the map; the viewer solves the ring with it. Absent for maps without rings. */
   ringHeights?: ReadonlyMap<string, number>;
   /** reference id -> the original's title read when the share dialog opened, null when it could not be used. Titles only. */
@@ -539,6 +541,8 @@ export class ShareExporter {
   /** topic id -> asset name of its cover picture; annotated image id -> asset name of its picture (set by ensureImages). */
   private readonly coverNames = new Map<string, string>();
   private readonly imageNames = new Map<string, string>();
+  /** topic id -> how many pictures its embedded notes name that the vault does not have (they become plain text). */
+  private readonly lostEmbedded = new Map<string, number>();
   private readonly component = new Component();
   private container: HTMLElement | null = null;
   private disposed = false;
@@ -698,6 +702,7 @@ export class ShareExporter {
     const drop = this.dropped.get(topicId) ?? new Set<number>();
     const book = isIllustratedBook(this.source);
     const problems: EmbeddedFigure[] = [];
+    let lost = 0;
     let next = firstIndex;
     const plain = normalizeNewlines(detail);
     const hidden = markdownProtectedRanges(plain);
@@ -754,12 +759,14 @@ export class ShareExporter {
       if (book) content = cleanBookForReader(content);
       content = anchorEmbeddedFiles(content, ref => {
         const found = this.locateFile(ref, file.path);
+        if (!found && classifyShareTarget(ref) === "image") lost++;
         return found && !isInternal(found.path) ? found.path : null;
       });
       next += figures.length;
       found.set(target, content);
     }
     this.embeddedFigures.set(topicId, problems);
+    this.lostEmbedded.set(topicId, lost);
     return found;
   }
 
@@ -1287,6 +1294,13 @@ export class ShareExporter {
     return illustratedBookTitle(this.source);
   }
 
+  /** The pictures the cards name that the vault no longer has and that never got an asset name; `left` holds the cards the file leaves out. */
+  private lostPictures(left?: { has(id: string): boolean }): number {
+    return this.source.map.nodes
+      .filter(node => !left?.has(node.id))
+      .reduce((sum, { id }) => sum + (this.source.lostPictures?.get(id) ?? 0) + (this.lostEmbedded.get(id) ?? 0), 0);
+  }
+
   private buildPayload(options: ShareOptionsInput): {
     payload: SharePayload;
     failed: Set<string>;
@@ -1455,9 +1469,9 @@ export class ShareExporter {
             const cover = this.coverNames.get(node.id);
             if (cover) names.add(cover);
           }
-          return [...failed].filter(name => names.has(name)).length;
+          return [...failed].filter(name => names.has(name)).length + this.lostPictures(left);
         })()
-      : failed.size;
+      : failed.size + this.lostPictures();
     const scoped = scopeCountsToMode(options, {
       notesWithContent: notesWithContent - droppedNotes,
       failedImages: bookFailed

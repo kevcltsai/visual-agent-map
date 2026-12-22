@@ -109,7 +109,7 @@ export class HeaderBar {
     this.headerLayout.renderHeaderSources(headerActions);
     this.uiParts
       .iconButton(headerActions, "search", t("ui.command_map_search"), () => this.mapFind.openMapSearch())
-      .addClass("vam-header-wide");
+      .addClass("vam-header-wide", "vam-header-fold");
     const undo = this.uiParts.iconButton(headerActions, "undo-2", t("ui.undo"), () =>
       this.mapQueue.enqueue(() => this.historyTravel.travel(false))
     );
@@ -120,7 +120,7 @@ export class HeaderBar {
     );
     redo.disabled = !this.history.canRedo;
     redo.dataset.history = "redo";
-    redo.addClass("vam-header-wide");
+    redo.addClass("vam-header-wide", "vam-header-fold");
     this.historyTravel.updateHistoryButtons();
     const bookButton = headerActions.createEl("button", { cls: "mod-cta vam-book-button", text: t("ui.book_button") });
     bookButton.addClass("vam-header-wide");
@@ -132,7 +132,9 @@ export class HeaderBar {
       .iconButton(headerActions, "more-vertical", t("ui.more_mind_map_actions"), event =>
         this.openMapActions(
           event,
-          this.headerLayout.headerNarrow() ? this.headerLayout.narrowHeaderItems(headerActions, event) : undefined
+          this.headerLayout.headerNarrow()
+            ? this.headerLayout.narrowHeaderItems(headerActions, event)
+            : this.headerLayout.foldedHeaderItems(headerActions)
         )
       )
       .addClass("vam-map-actions-button");

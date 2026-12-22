@@ -54,7 +54,7 @@ export class ResearchBar {
         : t("ui.tree_proof_running")
       : this.runLabel(running);
     setIcon(button.createSpan("vam-run-all-icon"), running ? "square" : "flask-conical");
-    // The word hides in a pane under 900px (only the icon stays, the toolbar keeps one row); the name stays for the tooltip.
+    // The word always stays: in a narrow pane the header drops secondary things instead (styles.css, the container rules).
     button.createSpan({ cls: "vam-research-all-label", text: label });
     button.setAttr("aria-label", label);
     button.setAttr("title", label);

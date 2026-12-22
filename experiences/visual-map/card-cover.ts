@@ -84,6 +84,13 @@ export function declaredCoverMissing(cache: CoverCache | null | undefined, resol
   return file && typeof file.path === "string" ? null : linkpath;
 }
 
+/** The local pictures the note embeds that do not resolve to a file. */
+export function missingImageEmbeds(cache: CoverCache | null | undefined, resolve: CoverResolve): string[] {
+  return (cache?.embeds ?? [])
+    .map(embed => linkpathOf(embed?.link))
+    .filter((link): link is string => !!link && IMAGE_EXTENSION.test(link) && !resolve(link));
+}
+
 const FRAME_NUMBER = /^(?:\d+(?:\.\d*)?|\.\d+)$/;
 const FRAME_EPSILON = 1e-9;
 

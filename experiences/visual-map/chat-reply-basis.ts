@@ -1,3 +1,4 @@
+import { setIcon } from "obsidian";
 import { t } from "../../i18n";
 import { summarizeBasis, type BasisSummaryEntry, type ReplyBasis } from "../../core/map-chat-basis";
 import { type MapChatSteer, type MapChatMessage, type MapChatReplyUndoState, clip } from "./map-chat-types";
@@ -36,7 +37,8 @@ export class ChatReplyBasis {
    * The notes it did read are not listed. Plain text only (titles are untrusted). The program decides it, not the model.
    */
   buildBasis(row: HTMLElement, message: MapChatMessage): void {
-    const all = summarizeBasis(message.lines.flatMap(line => (line.basis ? [line.basis] : [])));
+    const lines = message.written?.gone ? [] : message.lines;
+    const all = summarizeBasis(lines.flatMap(line => (line.basis ? [line.basis] : [])));
     const entries = all.filter(entry => entry.kind === "outline_only");
     const unread = message.unread ?? [];
     if (!entries.length && !unread.length) return;
@@ -101,6 +103,15 @@ export class ChatReplyBasis {
     control.addEventListener("keydown", event => {
       if (event.key === "Enter" || event.key === " ") event.preventDefault();
     });
+  }
+
+  /** The picture this turn sent to the AI. The words stay one plain-text element; the eye sits beside it. */
+  buildSeen(row: HTMLElement, note: string): void {
+    const line = row.createDiv("vam-map-chat-seen-row");
+    const eye = line.createSpan("vam-map-chat-seen-icon");
+    eye.setAttr("aria-hidden", "true");
+    setIcon(eye, "eye");
+    line.createDiv({ cls: "vam-map-chat-seen", text: t("ui.map_chat_seen_image_0", clip(note, 80)) });
   }
 
   /** A follow-up under the question: its own small bubble, tagged in words (the tag is text, never colour alone). */

@@ -142,6 +142,37 @@ test('a full seven card question tree: the faked reply is applied by the real ru
   assert.equal(history(h)[0].label, 'Proofread all');
 });
 
+test('答案已改變 and 可能過時 are still there after the map is closed and opened again; opening the card or a changed text takes them away', async () => {
+  const h = await tree();
+  const device = new Map();
+  h.view.treeAlignment.loadDeviceValue = slot => JSON.parse(device.get(slot) ?? 'null');
+  h.view.treeAlignment.saveDeviceValue = (slot, value) => { value === null ? device.delete(slot) : device.set(slot, JSON.stringify(value)); };
+  h.reply = fixes(h);
+  await h.repo.writeAiLocked(h.visits.path, true);
+  await sync(h);
+  await finish(h);
+  const proof = h.view.treeProof;
+  // The faked run marks the root; the locked card's mark is added the way a run adds it.
+  proof.keptMarks.save(h.view.map, [], { answer: [], outdated: [h.visits.id] });
+  const reopen = async () => { proof.leaveTreeProof(); proof.keptMarks.cache = null; proof.keysCache = null; await sync(h); };
+  await reopen();
+  assert.equal(proof.proof, null);
+  assert.equal(proof.tagOf(h.root.id), 'answer'); assert.equal(proof.tagOf(h.visits.id), 'outdated');
+  assert.equal(proof.tagOf(h.cost.id), undefined, '已校對 asks nothing of the user: not kept');
+  const card = dom.element('div');
+  h.view.cardMarks.paintTreeTag(card, h.root.id);
+  assert.equal(dom.find(card, item => item.cls?.includes('vam-proof-tag')).text, 'The answer changed');
+
+  proof.openedCard(h.root.id); proof.openedCard(h.visits.id);
+  assert.equal(proof.tagOf(h.root.id), undefined, 'looked at');
+  assert.equal(proof.tagOf(h.visits.id), 'outdated', 'looking at an outdated card does not make it right');
+  await reopen();
+  assert.equal(proof.tagOf(h.root.id), undefined, 'and it stays away');
+  await h.repo.updateNote(h.visits.path, { detail: 'Corrected by hand.' });
+  await sync(h);
+  assert.equal(proof.tagOf(h.visits.id), undefined, 'the text is not the one that was judged');
+});
+
 test('0 changes: no undo step is made', async () => {
   const h = await tree();
   const before = new Map(h.all.map(node => [node.id, raw(h, node)]));
@@ -397,7 +428,7 @@ test('a card written by two families and one that had an aligned-to before: the 
   assert.match(raw(h, h.root), /:00000000000000/);
 });
 
-test('tags: 答案已改變 on the root and 已校對 on the others after the run, and they stay after the run (a new run or leaving the map clears them)', async () => {
+test('tags: 答案已改變 on the root and 已校對 on the others after the run, and they stay after the run (leaving the map clears all but 答案已改變)', async () => {
   const h = await tree();
   h.reply = fixes(h);
   await h.repo.writeAiLocked(h.wages.path, true);
@@ -411,7 +442,8 @@ test('tags: 答案已改變 on the root and 已校對 on the others after the ru
   assert.equal(tagOf(h.root.id), 'The answer changed');
   assert.equal(tagOf(h.staff.id), 'Proofread');
   h.view.treeProof.leaveTreeProof();
-  for (const node of h.all) assert.equal(tagOf(node.id), undefined, `${node.path} has no tag after leaving`);
+  assert.equal(tagOf(h.root.id), 'The answer changed', 'the user has not looked at it yet');
+  for (const node of h.all) if (node !== h.root) assert.equal(tagOf(node.id), undefined, `${node.path} has no tag after leaving`);
 });
 
 test('a card that holds only a deep summary (research-outline) shows no tag', async () => {

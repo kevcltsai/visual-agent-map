@@ -1,3 +1,4 @@
+import { errorNotice } from "./note-style-picker";
 import { isEditableTarget } from "./editable-target";
 import {
   addSummary,
@@ -555,7 +556,7 @@ export class Summaries {
           this.summaryEditDraft = { id, value };
         }
         this.render();
-        new Notice(error instanceof Error ? error.message : String(error));
+        errorNotice(error);
       }
       return;
     }

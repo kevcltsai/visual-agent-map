@@ -1,7 +1,9 @@
+import { errorNotice } from "./note-style-picker";
 import { BookStructurePanel } from "./book-structure-panel";
 import { isOpenIssuesNote, openIssuesFileName } from "../../core/book-pipeline/open-issues";
 import { bookReadingOrder } from "./presentation-order";
 import { t } from "../../i18n";
+import { bookScopeRoot } from "../../core/book-tree";
 import { MapSession } from "./session/map-session";
 import { refusedWithoutWeb } from "./web-switch";
 import {
@@ -356,12 +358,12 @@ export class BookBar {
     try {
       await this.app.workspace.getLeaf("tab").openFile(file);
     } catch (error) {
-      new Notice(error instanceof Error ? error.message : String(error));
+      errorNotice(error);
     }
   }
   /** "Read this book": opens the root note (the preface) in a tab. */
   private async openBookRoot(): Promise<void> {
-    const root = this.session.map?.nodes.find(node => !node.parentId);
+    const root = this.session.map ? bookScopeRoot(this.session.map.nodes) : undefined;
     const file = root ? this.app.vault.getAbstractFileByPath(root.path) : null;
     if (!(file instanceof TFile)) {
       new Notice(t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from"));
@@ -370,12 +372,12 @@ export class BookBar {
     try {
       await this.app.workspace.getLeaf("tab").openFile(file);
     } catch (error) {
-      new Notice(error instanceof Error ? error.message : String(error));
+      errorNotice(error);
     }
   }
   /** The plan review's folded list: for each chapter, the research cards its plan was made from (read from the root's saved plan). */
   private async fillPlanSources(body: HTMLElement): Promise<void> {
-    const root = this.session.map?.nodes.find(node => !node.parentId);
+    const root = this.session.map ? bookScopeRoot(this.session.map.nodes) : undefined;
     const file = root ? this.app.vault.getAbstractFileByPath(root.path) : null;
     const text = file instanceof TFile ? await this.app.vault.cachedRead(file).catch(() => "") : "";
     const rows = parseBookPlanSourceRows(parseBookPlanSourceLines(text));
@@ -402,7 +404,7 @@ export class BookBar {
   }
   /** "See what is still open": opens the book's closing page (the marked file named "Still open" in the book's folder). */
   private async openBookOpenIssues(): Promise<void> {
-    const root = this.session.map?.nodes.find(node => !node.parentId);
+    const root = this.session.map ? bookScopeRoot(this.session.map.nodes) : undefined;
     const folder = root?.path.includes("/") ? root.path.slice(0, root.path.lastIndexOf("/")) : "";
     for (let copy = 1; copy <= 20; copy++) {
       for (const language of ["zh-TW", "en"] as const) {
@@ -414,7 +416,7 @@ export class BookBar {
         try {
           await this.app.workspace.getLeaf("tab").openFile(file);
         } catch (error) {
-          new Notice(error instanceof Error ? error.message : String(error));
+          errorNotice(error);
         }
         return;
       }
@@ -431,7 +433,7 @@ export class BookBar {
     try {
       await this.app.workspace.getLeaf("tab").openFile(file);
     } catch (error) {
-      new Notice(error instanceof Error ? error.message : String(error));
+      errorNotice(error);
     }
   }
   /** After a replan or rerun: this card's note is read again so the panel shows the new plan without waiting for the repaint. */

@@ -109,7 +109,11 @@ export function settledLine(line: MapChatLine): MapChatLine {
   const labels = [...new Set(blocks.flatMap(block => (block.modelLabel ? [block.modelLabel] : [])))];
   const model = labels.length ? t("ui.map_chat_model_suffix_0", labels.join(t("ui.map_chat_model_separator"))) : "";
   if (pending) {
-    return { ...line, status: "done", text: t("ui.map_chat_line_images_progress_0_1", total - pending, total) + model };
+    const notFound = blocks.filter(block => block.state !== "searching" && !placedImage(block)).length;
+    const text = notFound
+      ? t("ui.map_chat_line_images_progress_missed_0_1_2", total - pending, total, notFound)
+      : t("ui.map_chat_line_images_progress_0_1", total - pending, total);
+    return { ...line, status: "done", text: text + model };
   }
   const placed = blocks.filter(block => placedImage(block)).length;
   const missed = total - placed;

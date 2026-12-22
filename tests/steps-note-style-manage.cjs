@@ -1413,7 +1413,7 @@ test('P5a Delete and Restore the default: when the settings cannot be saved a No
   setup.plugin.recordFailure = () => '';
   notices.length = 0;
   await pickMenu(rowFor(root, 'Other'), 'Restore the built-in default');
-  assert.equal(notices.length, 1); assert.match(notices[0], /could not be saved/);
+  assert.equal(notices.length, 1); assert.match(notices[0], /was not saved/);
   assert.match(rowTexts(rowFor(root, 'Other'))[0], /No card type uses it now/);
   await pickMenu(rowFor(root, 'Weekly'), 'Delete (move to trash)');
   dom.button(windows.at(-1).modalEl, 'Move to trash').click();

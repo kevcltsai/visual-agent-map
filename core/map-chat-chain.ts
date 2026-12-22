@@ -53,7 +53,10 @@ export const chainEndNeedsNotice = (reason: MapChatChainEndReason): boolean => r
 export interface MapChatChainWaiting {
   kinds: ("research" | "expand" | "image" | "integrate")[];
   total: number;
+  /** Only the ones that really finished; a failed, stopped or skipped-for-lack-of-approval one is in `failed`, never here. */
   settled: number;
+  /** Did not finish (failed, stopped, not started). Absent counts as 0. */
+  failed?: number;
 }
 export interface MapChatChainPanel<Origin = unknown, Turn = unknown> {
   beginAutoRound(round: number, maxRounds: number, remaining: string, origin: Origin): Turn;

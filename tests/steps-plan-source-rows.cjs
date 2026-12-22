@@ -30,3 +30,11 @@ test('a plan without a sources part, or a line that is no row, gives no rows', (
   same(parseBookPlanSourceRows(parseBookPlanSourceLines('## 全書企劃\n\n### 全書主線\nT\n')), []);
   same(parseBookPlanSourceRows(['just text', '']), []);
 });
+
+test('a chapter title with a colon of its own is not cut at that colon (both colon widths, with and without links)', () => {
+  same(parseBookPlanSourceRows(['- Sleep Book：書：[[Maps/A/Notes/甲|甲]]', '- Sleep Book: Part 2: [[Maps/A/Notes/乙|乙]] （另有 1 張沒讀到）']), [
+    { card: 'Sleep Book：書', notes: [{ path: 'Maps/A/Notes/甲', title: '甲' }], rest: '' },
+    { card: 'Sleep Book: Part 2', notes: [{ path: 'Maps/A/Notes/乙', title: '乙' }], rest: '（另有 1 張沒讀到）' }
+  ]);
+  same(parseBookPlanSourceRows(['- 書：卷一：（另有 3 張沒讀到）']), [{ card: '書：卷一', notes: [], rest: '（另有 3 張沒讀到）' }]);
+});

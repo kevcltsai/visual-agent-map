@@ -3,9 +3,7 @@ import { t } from "../../i18n";
 import { type MapChatBasis, type ReplyBasis } from "../../core/map-chat-basis";
 import { type MapChatTurn } from "../../core/map-chat-context";
 import {
-  mapChatAutoMaxCalls,
   MAP_CHAT_CHAIN_MAX_ROUNDS,
-  MAP_CHAT_CHAIN_WAIT_MS,
   type MapChatChainEndReason,
   type MapChatChainPanel,
   type MapChatChainWaiting
@@ -56,6 +54,7 @@ import { ChatSettingsMenu } from "./chat-settings-menu";
 import { ChatHeadMenu } from "./chat-head-menu";
 import { ChatPlusMenu } from "./chat-plus-menu";
 import { ChatChainWait } from "./chat-waiting";
+import { chainEndSentence } from "./chat-chain-end";
 import { ChatResume } from "./chat-resume";
 import { ChatImprove } from "./chat-improve";
 import { ChatResizer } from "./chat-resizer";
@@ -944,16 +943,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.announce(text);
     if (reason !== "stopped" && reason !== "user_took_over" && reason !== "plan_cancelled") this.markUnread();
   }
-  /** Sentences joined: a space between Latin sentences, none after a Chinese full stop. */
-  private joinSentences(...parts: string[]): string {
-    return parts
-      .filter(Boolean)
-      .reduce(
-        (out, part) =>
-          !out ? part : /[\u3000-\u303f\uff00-\uffef\u4e00-\u9fff]$/.test(out) ? out + part : `${out} ${part}`,
-        ""
-      );
-  }
   private chainEndText(
     reason: MapChatChainEndReason,
     remaining: string,
@@ -963,68 +952,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     restored = false,
     calls?: number
   ): string {
-    // One sentence's tail is cut so a model's "..." or full stop does not double the one the template ends with.
-    const bare = (value: string): string => clip(value, 200).replace(/[\s.。!！?？…]+$/u, "");
-    const left = remaining.trim() ? t("ui.map_chat_chain_left_end_0", bare(remaining)) : "";
-    const why = (details ?? []).length
-      ? t(
-          "ui.map_chat_chain_reason_0",
-          bare(
-            (details ?? [])
-              .slice(0, 3)
-              .map(item => clip(item, 120))
-              .join(t("ui.map_chat_chain_detail_separator"))
-          )
-        )
-      : "";
-    const say = (key: Parameters<typeof t>[0], ...values: unknown[]): string => t(key, ...values);
-    switch (reason) {
-      case "done":
-        return say("ui.map_chat_chain_end_done_0", round);
-      case "no_progress":
-        return this.joinSentences(say("ui.map_chat_chain_end_no_progress"), left);
-      case "max_rounds":
-        return this.joinSentences(
-          say("ui.map_chat_chain_end_max_rounds_0", this.chainMax),
-          left,
-          say("ui.map_chat_chain_end_max_rounds_more")
-        );
-      case "call_limit":
-        return this.joinSentences(
-          say("ui.map_chat_chain_end_call_limit_0", calls ?? mapChatAutoMaxCalls()),
-          remaining.trim() ? say("ui.map_chat_chain_left_call_limit_0", bare(remaining)) : "",
-          say("ui.map_chat_chain_end_max_rounds_more")
-        );
-      case "research_failed":
-        return this.joinSentences(say("ui.map_chat_chain_end_research_failed"), why);
-      case "stopped":
-        return say("ui.map_chat_chain_end_stopped");
-      case "user_took_over":
-        return say("ui.map_chat_chain_end_user_took_over");
-      case "research_stopped":
-        return this.joinSentences(say("ui.map_chat_chain_end_research_stopped"), left);
-      case "research_not_started":
-        return this.joinSentences(say("ui.map_chat_chain_end_research_not_started"), why);
-      case "wait_timeout":
-        return say("ui.map_chat_chain_end_wait_timeout_0", Math.round(MAP_CHAT_CHAIN_WAIT_MS / 60000));
-      case "other_background_work":
-        return this.joinSentences(say("ui.map_chat_chain_end_other_background"), left);
-      case "not_ready":
-        return this.joinSentences(say("ui.map_chat_chain_end_not_ready"), left);
-      case "plan_cancelled":
-        return this.joinSentences(say("ui.map_chat_chain_end_plan_cancelled"), left);
-      case "failed":
-        // The retry sentence only where the failed round is still there with its button (a round that never went out is taken back).
-        return this.joinSentences(
-          say("ui.map_chat_chain_end_failed_0", round),
-          calls === undefined ? "" : say("ui.map_chat_chain_end_failed_calls_0", calls),
-          !restored && this.canRetry(last, this.messages[this.messages.indexOf(last) - 1])
-            ? say("ui.map_chat_chain_end_failed_retry")
-            : ""
-        );
-      case "map_changed":
-        return "";
-    }
+    const canRetry = !restored && this.canRetry(last, this.messages[this.messages.indexOf(last) - 1]);
+    return chainEndSentence({ reason, remaining, details, round, max: this.chainMax, canRetry, calls });
   }
   /**
    * Research notes of this conversation the round did not read (they did not fit, or are too long to ever be read): one line each

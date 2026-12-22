@@ -2203,7 +2203,7 @@ export { BookPipelineRunError } from "./experiences/visual-map/book-pipeline-run
   assert.equal(r.calls.length, 1);
   assert.equal((await r.state()).budget.used, used + 1, 'the call was spent (it was made)');
   assert.ok(!(await r.note(0)).pipelineSeam && !(await r.note(2)).pipelineSeam, 'no seam is marked');
-  assert.match(ui.bookRefusalText(new ui.BookPipelineRunError(caught.code)), /^(?:Card is locked; AI will not change it|卡片已鎖定，AI 不會修改)$/, 'the reader gets the locked notice');
+  assert.match(ui.bookRefusalText(new ui.BookPipelineRunError(caught.code)), /^(?:Card is locked; AI will not change it|卡片已鎖定，AI 不會修改)/, 'the reader gets the locked notice');
   assert.equal(r.runs.isApplyingNotes(r.mapPath), false, 'the slot is released (can be tried again)');
 });
 test('apply notes (B33-y, control): with no lock the same answer is applied', async () => {
@@ -6451,7 +6451,7 @@ test('figure slots: stop during the call, or a card edited before the write, wri
 
 // ai-flows §AI 鎖定: a chapter with `ai-locked: true` is skipped before any call (no plan, write or proof for it), its text stays, and its
 // reason is the locked one (not "dropped"); the other chapters run. Program bookkeeping (stage, issue, role keys) is not an AI write.
-const LOCKED = /^(?:Card is locked; AI will not change it|卡片已鎖定，AI 不會修改)$/;
+const LOCKED = /^(?:Card is locked; AI will not change it|卡片已鎖定，AI 不會修改)/;
 const withoutProgramKeys = raw => raw.replace(/^(?:book-role|book-role-by|pipeline-[a-z]+):.*\n/gm, '');
 test('AI lock: a locked chapter costs no AI call, keeps its text and shows the locked reason; the other chapters still run', async () => {
   const r = await rig();
@@ -8932,4 +8932,26 @@ test('open issues page: an earlier page with different text is backed up before 
   assert.match(copies[0][1], /我自己寫的一行/);
   await writeOpenIssuesFile(vault, 'b', 'zh-TW', page);
   assert.equal(copies.length, 1, 'the same text is no change: no second copy');
+});
+
+// The one gate every whole-chapter write goes through (execWrite): a rerun is no permission to drop the reader's notes; only the "yes" to the question is.
+test('reader notes: the card\'s own rerun and "rewrite chapter pages" leave a chapter that holds a note as it is; only a permit for that text rewrites it', async () => {
+  const { wrapNote } = S.load('core/book-pipeline/book-notes.ts');
+  const { integrityFpRaw } = S.load('core/book-pipeline/body-integrity.ts');
+  const noted = async () => {
+    const r = await rig();
+    await finish(r);
+    await r.repo.updateNoteRawGuarded(r.nodes[1].path, c => c.replace(bodyOf(TITLES[1]), wrapNote(bodyOf(TITLES[1]), 1, 'keep this note')), {});
+    return { r, authors: r.stat.author.length };
+  };
+  const settled = async r => { while (r.runs.isRunning(r.mapPath)) await tick(); await settle(); };
+  for (const [name, options] of [['rerun', {}], ['chapter page', { pageOnly: true }]]) {
+    const { r, authors } = await noted();
+    await r.runs.rerunCard(r.mapPath, r.nodes[1].id, options); await settled(r);
+    assert.equal(r.stat.author.length, authors, `${name}: the author is not called`);
+    assert.ok((await r.note(1)).detail.includes('%%備註#1：keep this note%%'), `${name}: the note is still there`);
+  }
+  const { r, authors } = await noted();
+  await r.runs.rerunCard(r.mapPath, r.nodes[1].id, { overwrite: { operation: 'op', fingerprint: integrityFpRaw(r.raw(1)) } }); await settled(r);
+  assert.equal(r.stat.author.length, authors + 1, 'the reader said yes to this text: rewritten');
 });

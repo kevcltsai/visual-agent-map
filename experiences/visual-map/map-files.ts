@@ -89,6 +89,15 @@ export class MapFiles {
       .then(() => (created ? this.plugin.openMapInNewTab(created) : undefined))
       .catch(error => errorNotice(error));
   }
+  /** The map a view without one opens: the first that is not an old AIM map, else the first. Null when `stale` says so meanwhile. */
+  async defaultMap(files: readonly TFile[], stale: () => boolean): Promise<string | null> {
+    for (const file of files) {
+      const map = await this.plugin.repo.readMap(file.path).catch(() => null);
+      if (stale()) return null;
+      if (map && !map.aim) return file.path;
+    }
+    return files[0]?.path ?? null;
+  }
   /** "Switch mind map": a searchable list (type to filter) whose rows say how the maps differ. */
   openMapSwitcher(): void {
     this.mapQueue.enqueue(async () => {

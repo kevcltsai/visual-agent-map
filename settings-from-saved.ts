@@ -16,6 +16,7 @@ import {
   resolveMapFolders,
   type Settings
 } from "./core/repository-settings";
+import { normalizeFeedbackState } from "./core/feedback/invitation";
 import { modelSettingsBackup } from "./core/model-settings-migration";
 import { initialUiLanguage } from "./i18n";
 import { clampPreviewScale, legacyPreviewScale } from "./ui/preview-utils";
@@ -101,6 +102,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     savedModel(saved?.[key], savedModel(backup?.[key], fallback));
   const bookWriteModel = bookModel("bookWriteModel", DEFAULT_SETTINGS.bookWriteModel);
   const language = initialUiLanguage(saved?.language, appLocale);
+  const feedback = normalizeFeedbackState(saved?.feedback);
   return {
     ...DEFAULT_SETTINGS,
     detailTemplates: normalizeTemplates(saved?.detailTemplates),
@@ -194,7 +196,8 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     canvasHintSeen: saved?.canvasHintSeen === true,
     ...(typeof saved?.reportedRecoveryFiles === "string" && saved.reportedRecoveryFiles
       ? { reportedRecoveryFiles: saved.reportedRecoveryFiles }
-      : {})
+      : {}),
+    ...(feedback ? { feedback } : {})
   };
 }
 

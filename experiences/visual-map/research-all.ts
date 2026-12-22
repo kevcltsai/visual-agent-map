@@ -100,6 +100,9 @@ export function researchAllMenu(running: boolean): ResearchAllMenuEntry[] {
 /** One run per key (research-all:<map path>), each with its own AbortController. */
 export class ResearchAllRuns {
   private readonly runs = new Map<string, AbortController>();
+  get anyRunning(): boolean {
+    return this.runs.size > 0;
+  }
   isRunning(key: string): boolean {
     return this.runs.has(key);
   }

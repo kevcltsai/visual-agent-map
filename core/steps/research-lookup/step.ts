@@ -13,6 +13,8 @@ import paceDeepEn from "./pace-deep.en.md";
 import paceDeepZh from "./pace-deep.zh.md";
 import briefEn from "./prompt-brief.en.md";
 import briefZh from "./prompt-brief.zh.md";
+import outlineEn from "./prompt-outline.en.md";
+import outlineZh from "./prompt-outline.zh.md";
 import paceEn from "./pace.en.md";
 import paceZh from "./pace.zh.md";
 import templateEn from "./prompt.en.md";
@@ -32,6 +34,8 @@ export interface ResearchLookupRequest {
   researchDepth?: TaskContext["researchDepth"];
   /** 淺研究: one round of searches, no page opened. */
   searchOnly?: boolean;
+  /** The card's sections are the AI's to decide: this look-up first drafts them from the card's question, then searches for each. 淺研究 only. */
+  outline?: boolean;
   /** Ask for pictures only when picture finding is on, for videos only when the video mode is "on". */
   pictures?: boolean;
   videos?: boolean;
@@ -57,11 +61,21 @@ export interface LookupMedia {
   url: string;
   sourceUrl: string;
 }
+export type OutlineForm = "text" | "steps" | "table" | "figure";
+/** One section the card needs for its question to be answered. */
+export interface OutlineSection {
+  section: string;
+  shows: string;
+  form: OutlineForm;
+}
 /** The model's reply as sent: nothing in it is trusted yet (see {@link lookupText}). */
 export interface LookupReply {
   facts: LookupFact[];
   media: LookupMedia[];
   notFound: string[];
+  /** Only when the request asked for an outline. */
+  question?: string;
+  outline?: OutlineSection[];
 }
 
 const text = (extra: Record<string, unknown> = {}) => ({ type: "string", ...extra });
@@ -121,6 +135,27 @@ export const RESEARCH_LOOKUP_QUOTE_SCHEMA = {
   }
 };
 
+const OUTLINE_FORMS: readonly OutlineForm[] = ["text", "steps", "table", "figure"];
+
+/** The reply format of a look-up that drafts the sections; `question` and `outline` come first, so they are settled before the facts. */
+export const RESEARCH_LOOKUP_OUTLINE_SCHEMA = {
+  ...RESEARCH_LOOKUP_QUOTE_SCHEMA,
+  properties: {
+    question: text(),
+    outline: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: { section: text(), shows: text(), form: text({ enum: [...OUTLINE_FORMS] }) },
+        required: ["section", "shows", "form"]
+      }
+    },
+    ...RESEARCH_LOOKUP_QUOTE_SCHEMA.properties
+  },
+  required: ["question", "outline", ...RESEARCH_LOOKUP_QUOTE_SCHEMA.required]
+};
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -150,7 +185,17 @@ export function parseLookupReply(raw: string): LookupReply {
       url: str(item, "url"),
       sourceUrl: str(item, "sourceUrl")
     })),
-    notFound: value.notFound.filter((item): item is string => typeof item === "string")
+    notFound: value.notFound.filter((item): item is string => typeof item === "string"),
+    ...(Array.isArray(value.outline)
+      ? {
+          question: str(value, "question"),
+          outline: value.outline.filter(isRecord).map(item => ({
+            section: str(item, "section"),
+            shows: str(item, "shows"),
+            form: OUTLINE_FORMS.find(form => form === item.form) ?? "text"
+          }))
+        }
+      : {})
   };
 }
 
@@ -174,6 +219,7 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
       scope: JSON.stringify(request.scope),
       known: JSON.stringify(request.known?.trim() || "")
     };
+    if (request.searchOnly && request.outline) return renderTemplate(zh ? outlineZh : outlineEn, about);
     if (request.searchOnly) return renderTemplate(zh ? briefZh : briefEn, about);
     return renderTemplate(zh ? templateZh : templateEn, {
       pace: deep
@@ -187,8 +233,16 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
   parse: raw => parseLookupReply(raw)
 };
 
+/** The same look-up, drafting the card's sections first. */
+export const researchLookupOutlineStep: StepDefinition<ResearchLookupRequest, LookupReply> = {
+  ...researchLookupStep,
+  schema: RESEARCH_LOOKUP_OUTLINE_SCHEMA
+};
+
 const LABELS = {
   zh: {
+    question: "這張卡片的問題：",
+    outline: "大綱（段名｜形式｜要讓讀者看到什麼）：",
     facts: "已打開來源核對的事實（可附連結）：",
     leads: "線索（沒打開、未核對，不附連結）：",
     searched: "搜尋結果（沒打開核對，當作據報；可附這裡的連結）：",
@@ -199,6 +253,8 @@ const LABELS = {
     sourcePage: "來源頁"
   },
   en: {
+    question: "The question of this card:",
+    outline: "Outline (section | form | what it lets the reader see):",
     facts: "Checked facts (cite with the link):",
     leads: "Leads, not opened or checked (no link):",
     searched: "Search results, not opened or checked: treat as reported; these links may be cited:",
@@ -234,6 +290,18 @@ export function lookupQuotes(reply: LookupReply, events: readonly unknown[]): { 
     return url ? [{ url, quote: item.quote ?? "" }] : [];
   });
   return parseSourceQuotes(items);
+}
+
+/** The card's question and sections as the writing call reads them, cleaned as plain text; empty when the reply named no section. */
+export function outlineText(reply: LookupReply, language: ContentLanguage): string {
+  const labels = LABELS[instructionLanguageOf(language)];
+  const lines = (reply.outline ?? [])
+    .map(item => ({ ...item, section: plain(item.section, 80).replace(/[#|]/g, "").trim() }))
+    .filter(item => item.section)
+    .slice(0, 6)
+    .map(item => `- ${item.section} | ${item.form} | ${plain(item.shows)}`);
+  if (!lines.length) return "";
+  return `${labels.question} ${plain(reply.question ?? "")}\n${labels.outline}\n${lines.join("\n")}`;
 }
 
 /**

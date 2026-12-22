@@ -219,3 +219,34 @@ test('the writing call after a look-up carries the look-up\'s sentences in its r
   const plain = await writing({ text: looked.text, webEvents: looked.webEvents }, detail);
   assert.equal(plain.result.sourceQuotes, undefined);
 });
+
+const outlined = extra => reply({
+  question: 'How do I set the rent?',
+  outline: [{ section: 'Steps | #1', shows: 'What to do first', form: 'steps' }, { section: 'Price table', shows: 'Rents side by side', form: 'odd' }],
+  ...extra
+});
+
+test('outline: a quick look-up asked for one drafts the sections first, and its text opens with them', async () => {
+  const looked = await lookUp([claudeSearch([OPENED])], outlined(), { searchOnly: true, outline: true });
+  assert.ok(looked.calls[0].schema.required.includes('outline'));
+  assert.match(looked.calls[0].prompt, /Think before you search/);
+  assert.equal(looked.outlined, true);
+  assert.match(looked.text, /^The question of this card: How do I set the rent\?\nOutline[^\n]*\n- Steps {1,2}1 \| steps \| What to do first\n- Price table \| text \| Rents side by side\n\n/);
+});
+
+test('outline: a look-up not asked for one keeps its prompt and reply format', async () => {
+  const looked = await lookUp([claudeSearch([OPENED])], reply(), { searchOnly: true });
+  assert.ok(!looked.calls[0].schema.required.includes('outline'));
+  assert.doesNotMatch(looked.calls[0].prompt, /Think before you search/);
+  assert.equal(looked.outlined, undefined);
+});
+
+test('outline: the writer follows the drafted sections; without an outline it keeps the ready-made structures', async () => {
+  const extra = { aiSections: 'decide', researchDepth: 'fast' };
+  const lookup = { text: 'Outline', webEvents: [] };
+  const followed = await writing({ ...lookup, outlined: true }, 'Text', extra);
+  assert.match(followed.calls[0].prompt, /follow the outline at the top/);
+  assert.doesNotMatch(followed.calls[0].prompt, /Existing structures:/);
+  const own = await writing(lookup, 'Text', extra);
+  assert.match(own.calls[0].prompt, /Existing structures:/);
+});

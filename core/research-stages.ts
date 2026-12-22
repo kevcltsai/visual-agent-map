@@ -9,6 +9,7 @@ export interface LookupResult {
   text: string;
   webEvents: readonly WebSearchEvent[];
   quotes?: readonly { url: string; quote: string }[];
+  outlined?: true;
 }
 
 export interface ResearchStagesInput {

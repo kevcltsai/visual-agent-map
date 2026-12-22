@@ -14,6 +14,8 @@ import KnowledgeBriefZH from "./knowledge-brief.zh.md";
 import KnowledgeBriefEN from "./knowledge-brief.en.md";
 import AdaptiveDetailStructureZH from "./adaptive-detail-structure.zh.md";
 import AdaptiveDetailStructureEN from "./adaptive-detail-structure.en.md";
+import AiDecidedOutlineZH from "./ai-decided-outline.zh.md";
+import AiDecidedOutlineEN from "./ai-decided-outline.en.md";
 import AiDecidedSectionsZH from "./ai-decided-sections.zh.md";
 import AiDecidedSectionsEN from "./ai-decided-sections.en.md";
 import AiDecidedNamesZH from "./ai-decided-names.zh.md";
@@ -163,6 +165,8 @@ const pair = (zh: string, en: string): FragmentPair => ({ zh: text(zh), en: text
 
 export const ADAPTIVE_DETAIL_STRUCTURE: FragmentPair = pair(AdaptiveDetailStructureZH, AdaptiveDetailStructureEN);
 /** "AI suggested" style: the AI decides the sections (first research), or keeps the note's own (later research). */
+/** The look-up already drafted the sections from the card's question: the writer follows that outline. */
+export const AI_DECIDED_OUTLINE: FragmentPair = pair(AiDecidedOutlineZH, AiDecidedOutlineEN);
 export const AI_DECIDED_SECTIONS: FragmentPair = pair(AiDecidedSectionsZH, AiDecidedSectionsEN);
 const AI_DECIDED_NAMES: FragmentPair = { zh: AiDecidedNamesZH, en: AiDecidedNamesEN };
 /** The list above is English; in a language without its own list the AI's own section names follow the text. */

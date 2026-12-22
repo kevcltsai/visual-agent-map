@@ -51,6 +51,7 @@ import {
 import {
   PICTURE_SLOTS,
   ADAPTIVE_DETAIL_STRUCTURE,
+  AI_DECIDED_OUTLINE,
   AI_DECIDED_SECTIONS,
   aiDecidedNames,
   AI_FOLLOWED_SECTIONS,
@@ -564,7 +565,10 @@ export function assembleTaskPrompt(
   else if (aiDecides)
     pieces.push([
       fixed(
-        [inLanguage(AI_DECIDED_SECTIONS, language), aiDecidedNames(language, { kind: "topic", text: context.title })]
+        [
+          inLanguage(context.lookup?.outlined ? AI_DECIDED_OUTLINE : AI_DECIDED_SECTIONS, language),
+          aiDecidedNames(language, { kind: "topic", text: context.title })
+        ]
           .filter(Boolean)
           .join("\n"),
         "ai-decided-sections"

@@ -416,13 +416,15 @@ test('the end of a run keeps the name field being typed in, shows the cards and 
   const cards = []; h.view.refreshCard = node => cards.push(node.id);
   const before = h.view.paintCount;
   const meter = () => h.contentEl.querySelectorAll('.vam-research-progress-label').map(el => el.textContent);
-  assert.deepEqual(meter(), ['Researched 0 / 2']);
-  await writeLeaf(h);
+  let done = 0; h.view.researchAll.progress = () => ({ done, total: 2 }); // 全部研究 is on
+  h.view.researchPaint.follow(false, h.contentEl, null);
+  assert.deepEqual(meter(), ['0 / 2 cards done']);
+  await writeLeaf(h); done = 1;
   const { path } = h.view.map.nodes.find(node => node.id === h.ids.leaf);
   await h.repo.updateNote(path, { status: 'completed' });
   await runEnd(h);
   assert.equal(h.view.paintCount, before, 'not redrawn under the field');
-  assert.deepEqual(meter(), ['Researched 1 / 2'], 'the header counts the result at once, in one meter');
+  assert.deepEqual(meter(), ['1 / 2 cards done'], 'the header counts the result at once, in one meter');
   assert.ok(h.active() === field && field.isConnected);
   assert.deepEqual(cards, [h.ids.leaf], 'the card with the result shows it at once, no other card is touched');
   h.view.cardTextEdit.inlineName = null; leafCard(h).focus();
@@ -535,4 +537,54 @@ test('a repaint that could not wait ends the hold: later redraws are not blocked
   const before = h.view.paintCount;
   h.view.render();
   assert.equal(h.view.paintCount, before + 1);
+});
+
+// Owner 2026-12-23: "已研究 n/n" and "研究中 n" are gone; what is left (owner 2026-12-22) stays.
+test('the header shows no count of researched cards, only what is left: failed cards and open questions', async () => {
+  const h = await harness();
+  const { root, leaf } = h.ids;
+  const set = (id, fields) => h.view.notes.set(id, { ...h.view.notes.get(id), ...fields });
+  const revealed = [], entries = [];
+  h.view.revealPath = async path => { revealed.push(path); return true; };
+  h.view.uiParts.newMenu = () => { const menu = { addItem(build) { const it = {}; const chain = { setTitle(text) { it.text = text; return chain; }, onClick(fn) { it.click = fn; return chain; } }; build(chain); entries.push(it); return menu; }, showAtPosition() {} }; return menu; };
+  const text = cls => h.contentEl.querySelectorAll(cls).map(el => el.textContent);
+  const header = () => { h.view.render(); return [text('.vam-research-progress-label'), text('.vam-research-progress-open')]; };
+  const press = () => h.contentEl.querySelectorAll('.vam-research-progress-open')[0].fire('click');
+  const pathOf = id => h.view.map.nodes.find(node => node.id === id).path;
+  const asks = n => '### Open questions\n\n' + Array.from({ length: n }, (_, i) => `- Question ${i}?\n`).join('');
+
+  set(root, { status: 'completed', detail: asks(2) });
+  assert.deepEqual(header(), [[], ['2 open questions']]);
+  press(); assert.deepEqual(revealed.splice(0), [pathOf(root)], 'one card: straight to it');
+
+  set(leaf, { status: 'completed', detail: asks(1) });
+  assert.deepEqual(header(), [[], ['3 open questions']]);
+  assert.equal(h.contentEl.querySelectorAll('.vam-research-progress-track').length, 0, 'and no full bar');
+  press(); assert.deepEqual(entries.map(it => it.text), ['Root: 2 open', 'Leaf: 1 open'], 'several cards: every one can be reached');
+  entries[1].click(); assert.deepEqual(revealed.splice(0), [pathOf(leaf)]);
+
+
+  set(leaf, { status: 'error', detail: '' }); entries.length = 0;
+  assert.deepEqual(header(), [[], ['1 failed', '2 open questions']], 'a failure does not hide the questions');
+  press(); assert.deepEqual(revealed.splice(0), [pathOf(leaf)]); assert.equal(entries.length, 0);
+
+  set(root, { detail: '### Open questions\n\n- [x] Settled\n' }); set(leaf, { status: 'completed' });
+  assert.deepEqual(header(), [[], []], 'nothing left: nothing said');
+
+  const track = () => h.contentEl.querySelectorAll('.vam-research-progress-track').length;
+  const { runAvailability, researchAllRuns } = h.view;
+  const { expansionBatches } = h.view.plugin;
+  const key = runAvailability.researchAllKey(), [, , knowledge] = runAvailability.researchAllBatchKeys();
+  const controller = researchAllRuns.begin(key);
+  expansionBatches.set(knowledge, { status: 'running', total: 5, completed: 3, succeeded: 2 });
+  assert.deepEqual(header()[0], ['2 / 5 cards done'], 'while 全部研究 runs: the cards it wrote; not the one that failed');
+  assert.equal(track(), 1);
+  const cards = { path: h.view.session.path, wanted: new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g']), written: new Set(['a']) };
+  h.view.researchAll.inWork = cards;
+  assert.deepEqual(header()[0], ['3 / 7 cards done'], 'the batch and the cards written before it; a card already completed (an earlier 整合) is not in it');
+  h.view.researchAll.inWork = null;
+  expansionBatches.set(knowledge, { status: 'running', total: 5, completed: 5, succeeded: 5 });
+  assert.deepEqual([header()[0], track()], [[], 0], 'never a full count while it still runs');
+  expansionBatches.delete(knowledge); researchAllRuns.end(key, controller);
+  assert.deepEqual(header()[0], [], 'gone with the run');
 });

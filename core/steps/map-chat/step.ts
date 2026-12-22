@@ -196,13 +196,11 @@ export type MapChatAction =
       videosOff?: true;
       /** research_standard: true = retry the targets on the other provider (this run only); the view honours it only for targets that offer `retryWith`. Present only when true. */
       otherProvider?: true;
-      /** research_standard: true = the user explicitly asked for the whole note to be rewritten; the write-back replaces it ("fresh", with a backup) for this run only. Present only when true. */
-      rewrite?: true;
+      rewrite?: true; // research_standard: true = the user explicitly asked for the whole note to be rewritten; the write-back replaces it ("fresh", with a backup) for this run only. Present only when true.
       quick?: true; // research_standard: the user named the quick research; set by the program (core/quick-research.ts), never by the model
     }
   /**
-   * Looks for one picture on the web and puts it on the canvas as an annotated image (not into a card: that is `find_images`).
-   * `direction` is the search words. At most one per reply; the view does the search and the placement.
+   * Looks for one picture on the web and puts it on the canvas as an annotated image (not into a card: that is `find_images`). `direction` is the search words. At most one per reply; the view does the search and the placement.
    */
   | { kind: "place_image"; direction: string }
   /** Always the first action: a new map, opened for the rest of the reply. */

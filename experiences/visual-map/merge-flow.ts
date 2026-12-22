@@ -1,8 +1,9 @@
+import { webBasisOf } from "../../core/card-trust";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import { type MergeDraftPorts, MergeDrafts, type ChatReplyStep, type MergeTask } from "./merge-drafts";
 import { MergeDraftModal } from "./merge-draft-modal";
 import { isTransactionError, type TransactionEntry } from "./map-transaction";
-import { backgroundResultNotice } from "../../ui/background-run";
+import { backgroundResultNotice, lateUndoNotice } from "../../ui/background-run";
 import { noteLanguageOf, outputStructure, t } from "../../i18n";
 import { Notice } from "obsidian";
 import { documentsSnapshot, type ReferenceGroup } from "../../ai/reference-materials";
@@ -366,13 +367,12 @@ export class MergeFlow {
         {
           label: t("ui.undo"),
           open: () => {
-            if (this.host.history().undoEntry === entry && !this.closed)
-              this.host.queue.enqueue(() => this.host.queue.travel(false));
+            this.undoMerge(entry);
           }
         },
         MERGE_DONE_NOTICE_MS
       );
-    else new Notice(done, MERGE_DONE_NOTICE_MS);
+    else backgroundResultNotice(done, undefined, MERGE_DONE_NOTICE_MS);
   }
   /** What the content check found, as lists (the same lists the repair request gets). */
   private mergeFindings(check: MergeCheckResult, limit?: number): string {
@@ -756,6 +756,7 @@ export class MergeFlow {
       firstKind = firstNote?.topicKind,
       firstHypothesis = firstNote?.topicKind === "hypothesis" ? firstNote : undefined;
     const mergeTemplate = content ? (await this.host.style.load(language)).template : undefined;
+    const webBasis = webBasisOf(await Promise.all(sources.map(source => repo.readNote(source.path, before))));
     // One write with the finished content (F06-z): a crash can never leave an empty shell for startup adoption to list.
     return await repo.createNote(
       sanitizeGeneratedTitle(title),
@@ -781,6 +782,7 @@ export class MergeFlow {
                   prompt: mergeGoalTask(language),
                   sourcePaths: sources.map(source => source.path),
                   status: "completed",
+                  webBasis,
                   ...formatIssuesPatch(content.formatIssues, language)
                 },
                 options: {
@@ -790,7 +792,7 @@ export class MergeFlow {
                 }
               }
             : {
-                patch: { sourcePaths: sources.map(source => source.path), status: mergedStatus(detail) }
+                patch: { sourcePaths: sources.map(source => source.path), status: mergedStatus(detail), webBasis }
               }
       }
     );
@@ -870,6 +872,7 @@ export class MergeFlow {
       const detail = mergedDetail(sourceNotes.map(note => ({ title: note.title, detail: note.detail })));
       patch = { detail, status: mergedStatus(detail), sourcePaths };
     }
+    patch.webBasis = webBasisOf(sourceNotes);
     if (name && name !== sourceNotes[0].title) patch.title = name;
     const book = this.host.write.hasBookPipeline();
     const parkFolder = repo.topicFolder(mapPath, "Unassigned"),
@@ -945,6 +948,13 @@ export class MergeFlow {
     );
     return dedupeImageEmbeds(canonicalDetail(detail, noteLanguageOf(language), template));
   }
+  /** The Undo of a merge's done notice; a press that comes too late says why. */
+  private undoMerge(step: TransactionEntry): void {
+    if (this.closed) return;
+    const history = this.host.history();
+    if (history.undoEntry === step) this.host.queue.enqueue(() => this.host.queue.travel(false));
+    else lateUndoNotice(history.holds(step));
+  }
   /** A merge by hand says it is done and offers the undo while it is still the newest step. */
   private mergeDoneNotice(title: string, mergeStep: TransactionEntry): void {
     backgroundResultNotice(
@@ -952,8 +962,7 @@ export class MergeFlow {
       {
         label: t("ui.undo"),
         open: () => {
-          if (this.host.history().undoEntry === mergeStep && !this.closed)
-            this.host.queue.enqueue(() => this.host.queue.travel(false));
+          this.undoMerge(mergeStep);
         }
       },
       MERGE_DONE_NOTICE_MS

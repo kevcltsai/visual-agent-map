@@ -292,16 +292,6 @@ export class OutlineImportRun {
     if (state.rejection) throw state.rejection;
     const outcome = state.result;
     if (!outcome) return;
-    // The result notice says where the topics went and how many there are.
-    if (!state.saveFailed && written && outcome.created.length) {
-      const where =
-        placement.kind === "tree"
-          ? t("ui.outline_import_placement_tree")
-          : this.notes.get(placement.parentId)?.title
-            ? t("ui.outline_import_placement_under_named", this.notes.get(placement.parentId)?.title ?? "")
-            : t("ui.outline_import_placement_under");
-      new Notice(t("ui.outline_import_done_0_1", outcome.created.length, where));
-    }
     if (state.saveFailed || !written || !request.shallowResearch || !outcome.created.length) return;
     // An outline with several top headings is researched under the parent.
     const owner = placement.kind === "under" ? placement.parentId : null;

@@ -187,14 +187,15 @@ test('P3 manual merge into a parent: the same done notice with the undo, as the 
   assert.ok(notices.some(text => text.includes('Merged into “Budget”') && text.includes('undo')), `notices: ${JSON.stringify(notices)}`);
 });
 
-test('P3 outline import: adding under a topic says how many topics were added and under which one', async () => {
+test('P3 outline import: the new cards are on screen and selected: no notice', async () => {
   takeNotices();
   const h = await manualMergeHarness(['Budget']);
   const [parent] = h.nodes;
   const outline = [{ index: 0, title: 'One', level: 1, parent: null, line: 1 }, { index: 1, title: 'Two', level: 1, parent: null, line: 2 }];
   await h.view.outlineImport.importOutline({ nodes: outline, source: null, shallowResearch: false, placement: { kind: 'under', parentId: parent.id } });
   const notices = takeNotices();
-  assert.ok(notices.includes('Added 2 cards to Under the selected card (Budget).'), `notices: ${JSON.stringify(notices)}`);
+  assert.deepEqual(notices, []);
+  assert.equal(h.view.map.nodes.filter(node => node.parentId === parent.id).length, 2);
 });
 
 // The plain merge harness of tests/steps-merge-filename.cjs, reduced to what the done notice needs.
@@ -236,8 +237,4 @@ test('P3 share: the leak and save-failed texts name the next step (zh-TW, en, zh
   }
   assert.match(tables['zh-TW']['share.save_failed'], /換一個位置/);
   assert.match(tables['zh-TW']['share.leak_blocked_0'], /移除這些內容/);
-});
-
-test('P3 outline import: the done notice says where the topics went and how many', () => {
-  for (const [name, table] of Object.entries(TABLES)) assert.ok(table['ui.outline_import_done_0_1'].includes('{0}') && table['ui.outline_import_done_0_1'].includes('{1}'), name);
 });

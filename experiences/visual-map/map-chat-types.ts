@@ -1,3 +1,4 @@
+import type { RestoredTopicTurn } from "../../core/topic-chat-records";
 import type { ChatBuiltTree } from "../../core/map-chat-plan";
 import { t, type TranslationKey } from "../../i18n";
 import type { ResearchSwitchItem } from "./web-switch";
@@ -263,8 +264,11 @@ export const PLAN_DIFF_SHORT = 120;
 /** Maps (or anything else) the user has to pick from; picking runs `pick` once. */
 export interface MapChatChoices {
   prompt: string;
-  options: { label: string; pick(): void }[];
+  /** `note`: a second, quieter line that says what the option does. */
+  options: { label: string; note?: string; pick(): void }[];
   picked: boolean;
+  /** Ways to upgrade the tree the reply built: they do not show while that tree is undone. */
+  upgrade?: true;
   /** Restored from a saved conversation: the options show as no longer valid and do nothing. */
   stale?: boolean;
 }
@@ -427,11 +431,24 @@ export interface MapChatMessage {
   /** On an assistant message: the reply's upgrade offers, waiting until something it wrote is on the map (in memory only). */
   upgrades?: MapChatUpgrade[];
   /** On an assistant message: the name the AI would give the map, waiting for the user's press (in memory only). */
-  nameOffer?: { title: string; take(): void };
+  nameOffer?: NameOffer;
+  /** On an assistant message: the undo step of what it wrote, applied at once or from its plan (in memory only). */
+  written?: UndoMark;
   /** On an assistant message: it ended early and its finished cards went on the map; while they are there, sending the question again would make them twice. */
   kept?: KeptCards;
   /** On a failed assistant message: what it says once its question went out again (in memory only). */
   record?: string;
+}
+
+/** An undo step the conversation speaks of, and whether it is undone now. */
+export interface UndoMark {
+  step?: object;
+  gone?: boolean;
+}
+/** The name the AI would give the map; `step` is there once the user took it. */
+export interface NameOffer extends UndoMark {
+  title: string;
+  take(): void;
 }
 
 /** The cards an answer that ended early left on the map (in memory only): `said` stands while they are there, `undone` after an undo. */
@@ -502,6 +519,8 @@ export interface MapChatRestoredConversation {
     lines: { status: string; text: string; basis?: MapChatBasis }[];
     modelLabel: string;
     stalePlan: boolean;
+    /** The reply was undone and not redone: it no longer says that it is done. */
+    undone?: boolean;
     /** The follow-ups that went into the turn (shown as live ones, so the next request carries them too). */
     steers?: string[];
     /** An automatic round of a continuation, and its round number when the record has it. */
@@ -545,6 +564,8 @@ export interface MapChatHost {
   selectedIds(): string[];
   /** The × of a selected-topic chip: takes this one card out of the canvas selection (the card itself is untouched). Absent: the chip has no ×. */
   deselectTopic?(id: string): void;
+  /** The saved chat of one card (from its own chat window), oldest first; empty when it has none. Reads only. */
+  cardHistory?(id: string): Promise<readonly RestoredTopicTurn[]>;
   /** The user is typing a message to send: the AI process may start waiting for it. Makes no AI call. */
   prewarm?(): void;
   /** The panel asks to send the current draft. */
@@ -593,6 +614,8 @@ export interface MapChatHost {
   setWidth?(width: number, commit: boolean): void;
   /** "Retry" on a failed turn: send the same question again. */
   retry?(origin: MapChatOrigin): void;
+  /** "Report this problem" on a failed turn. */
+  reportProblem?: (message: MapChatMessage) => void;
   /** "Run the ones not done again" on a research batch the chat started that stopped (the message carries the batch). */
   rerunBatch?(message: MapChatMessage): void;
   /** "Skip" and "Look it up again" on the sentences without a source under a finding. */

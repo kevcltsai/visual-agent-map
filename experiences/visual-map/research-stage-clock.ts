@@ -78,10 +78,13 @@ export class ResearchStageClock {
           (researchStepOf(progress) ? `|${this.researchStepText(progress)}` : "")
       : "";
   }
-  /** "Step 2 of 4" for a research that counts its steps; "" otherwise (one step, charts, synthesis, merge). */
+  /**
+   * "1 of 4 steps done" for a research that counts its steps; "" otherwise (one step, charts, synthesis, merge). The step in work is
+   * not counted, so a running card never reads 4 of 4.
+   */
   researchStepText(progress: ResearchProgress): string {
     const at = researchStepOf(progress);
-    return at ? t("ui.research_step_0_1", at.index, at.total) : "";
+    return at ? t("ui.research_step_0_1", at.index - 1, at.total) : "";
   }
   /** A status text with the step in front, for the card's name and the spoken announcement. */
   withStep(progress: ResearchProgress, text: string): string {

@@ -25,6 +25,8 @@ import type {
   TopicRunPorts,
   RunExchanges,
   StagedResearch,
+  IntegratePrepared,
+  IntegrateWrite,
   OutlineWrite
 } from "./topic-run-ports";
 export type {
@@ -166,26 +168,6 @@ export interface ResearchStart extends WritebackHooks {
     keepStatusOnFailure?: boolean;
   };
 }
-
-/** The view-side checks an integrate-children run makes again before it writes. */
-export interface IntegratePrepared {
-  detailTemplate: DetailTemplate;
-  /** How the result is written back; absent means merge. */
-  updateMode?: UpdateMode;
-  /** True when the map, its open view or the topic's children are no longer what the run started with. */
-  viewChanged: () => boolean;
-  /** True when the child sources read now differ from the ones the run started with. */
-  sourcesChanged: () => Promise<boolean>;
-}
-
-/** Writes the result (or lets a review step hold it): `save` re-checks everything and throws without writing when the topic changed. */
-export type IntegrateWrite = (
-  result: AiResult,
-  save: (summary: string, detail: string) => Promise<void>,
-  summary: string,
-  detail: string,
-  note: Note
-) => void | Promise<void>;
 
 /** What an integrate-children run needs from the entry that starts it (the view). */
 export interface IntegrateChildrenStart extends WritebackHooks {

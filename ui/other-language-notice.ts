@@ -8,9 +8,10 @@ const open = new Map<ContentLanguage, { notice: Notice; titles: Set<string> }>()
 /** A language's name in the interface language ("英文" for English in a Chinese interface), or its own name when there is none. */
 function languageName(id: ContentLanguage): string {
   const own = [...LANGUAGES, ...OUTPUT_LANGUAGES].find(row => row.id === id)?.label ?? id;
-  // Chinese is named by its script: by region, English would read "Chinese (Taiwan)".
-  const tag = id === "zh-TW" ? "zh-Hant" : id === "zh-CN" ? "zh-Hans" : id;
   try {
+    // A regional id is named by its script: "Traditional Chinese", not "Chinese (Taiwan)".
+    const locale = new Intl.Locale(id);
+    const tag = locale.region ? `${locale.language}-${locale.maximize().script}` : id;
     return new Intl.DisplayNames([getUiLanguage()], { type: "language", fallback: "none" }).of(tag) ?? own;
   } catch {
     return own;

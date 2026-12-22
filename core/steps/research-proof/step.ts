@@ -19,7 +19,7 @@ import { SOURCE_LINE, stripImageLines } from "../../book-pipeline/image-slots";
 import { safeHref } from "../../book-pipeline/proof";
 import { singleLine } from "../../book-pipeline/text";
 import { withoutFullText } from "../../full-text";
-import { saysNotFound } from "../../number-coverage";
+import { sentenceKind } from "../../own-view";
 import { withoutSourceQuotes, type QuoteCandidate } from "../../source-quotes";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
 import { AI_BOOK_PROOF_SCHEMA, parseAiProof } from "../book-pipeline/ai-proof";
@@ -178,8 +178,8 @@ export interface NoteProof {
   /** Every problem of the reply, also the ones the program ignores (a quote that is not in the note, a repeated id); what is not fixed is left unchanged. */
   problems: number;
   /**
-   * Every check of the reply that is unverifiable, fluency aside and without the sentences that only say the research found nothing
-   * ("沒有查到中文來源"): no source could hold those. Nothing is written to the note for them.
+   * Every check of the reply that is unverifiable, fluency aside and without the writer's own view (a labelled inference, what the
+   * research did not find; see core/own-view.ts): no source could hold those. Nothing is written to the note for them.
    */
   unverified: number;
   /** The sentences behind `unverified`, as quoted: for the console, so a card kept below 高 can be explained. */
@@ -256,7 +256,10 @@ export function reviewNoteProof(
     if (evidence) kept.push({ check, verdict: "problem" });
   }
   const unverified = raw.checks.filter(
-    check => check.verdict === "unverifiable" && check.kind !== "fluency" && !saysNotFound(check.quote)
+    check =>
+      check.verdict === "unverifiable" &&
+      check.kind !== "fluency" &&
+      sentenceKind(check.quote, parts.join("\n")) !== "own"
   );
   const problems = raw.checks.filter(check => check.verdict === "problem");
   return {

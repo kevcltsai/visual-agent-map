@@ -170,3 +170,25 @@ test('a number the second look finds clears the sentence only when the page sent
   };
   assert.deepEqual(out('148.7 million bags'), [said]);
 });
+
+test('asked sentence by sentence, a heading, a callout title and a chart are asked about when they state a figure or a sentence of their own', () => {
+  const { statedFacts } = load('core/unread-recheck.ts');
+  const chart = value => `\`\`\`mermaid\npie\n  "Brazil" : ${value}\n\`\`\``;
+  const listed = text => [...statedFacts(text).map(fact => fact.text)];
+  assert.deepEqual(listed('### Brazil has 99 million towers'), ['Brazil has 99 million towers']);
+  assert.deepEqual(listed('### 市場規模\n\n> [!note] 重點'), []);
+  assert.deepEqual(listed('> [!note] Brazil invented coffee and all towers'), ['Brazil invented coffee and all towers']);
+  assert.deepEqual(listed(`Brazil sold 45 tons.\n\n${chart(45)}`), ['Brazil sold 45 tons.']);
+  assert.deepEqual(listed(`Brazil sold 45 tons.\n\n${chart(99)}`), ['Brazil sold 45 tons.', '"Brazil" : 99']);
+  assert.deepEqual(listed('（推論）巴西可能會贏。秘魯發明了咖啡這種飲料。'), ['秘魯發明了咖啡這種飲料。']);
+  // What stands under the sources or the update log is not the note's.
+  assert.deepEqual(listed('### 來源\n\n#### 2024 年 45 篇\n\n[^1]: a'), []);
+});
+
+test('a doubted sentence is kept when the source of its line was read, and a table row that still stands is not logged as removed', () => {
+  const said = '店面最好靠近車站。';
+  const kept = pass({ detail: `${LONG}${said}人流會影響生意。[乙](${OPEN})\n`, pages, doubted: [said], found: { facts: [], notFound: [said] } });
+  assert.ok(body(kept.detail).includes(said) && kept.removed === 0);
+  const row = pass({ detail: `${LONG}| 國家 | 品種 |\n|---|---|\n| 秘魯 | 羅布斯塔 |\n`, pages, doubted: ['秘魯 羅布斯塔'], found: { facts: [], notFound: ['秘魯 羅布斯塔'] } });
+  assert.ok(row.detail.includes('| 秘魯 | 羅布斯塔 |') && row.removed === 0, JSON.stringify(row));
+});

@@ -613,7 +613,12 @@ function openAfter(settled: Settled, texts: readonly string[], pageOf: PageOf): 
         out.push(...drawn.map(claim => claim.text).filter(shown => !out.some(said => said.includes(shown))));
       } else if (kind === "table") {
         for (const row of block.slice(1))
-          if (!RULE.test(row) && (states(row, numbers, true) || whole.some(claim => isIn(row, claim)) || unread(row)))
+          if (
+            !RULE.test(row) &&
+            (states(row, numbers, true) ||
+              whole.some(claim => isIn(rowText(row), claim) || isIn(row, claim)) ||
+              unread(row))
+          )
             out.push(
               row
                 .split(BAR)
@@ -700,6 +705,14 @@ export function silentFacts(
   };
   let header: string | undefined;
   lines.forEach((line, at) => {
+    // A heading with a figure states it, unless the figure only numbers the heading.
+    const heading = every && !code[at] ? /^\s*#{1,6}\s+(.*?)\s*#*\s*$/.exec(line)?.[1] : undefined;
+    if (heading && sourceNumbers(heading).length && !known.includes(squeeze(asRead(heading)))) {
+      // Not one of the update log, the sources or the open questions: a line put under it would be read.
+      const under = [...lines.slice(0, at + 1), "x"];
+      if (!quietLines(under, [...code.slice(0, at + 1), false])[at + 1])
+        add({ text: asRead(heading), line, raw: heading });
+    }
     if (code[at] || quiet[at]) return;
     if (!TABLE.test(line)) header = undefined;
     else if (RULE.test(lines[at + 1] ?? "")) header = line;
@@ -712,8 +725,10 @@ export function silentFacts(
       return;
     }
     if (!every && citedBy(line, byLabel).length) return;
-    const body = line.replace(PREFIX, "");
-    if (/^\[!\w+\]/.test(body.trim()) || body.includes("%%vam-")) return;
+    const callout = /^\s*\[!\w+\][+-]?\s*/.exec(line.replace(PREFIX, ""))?.[0];
+    const body = line.replace(PREFIX, "").slice(callout?.length ?? 0);
+    // A callout's own title is a word or two ("重點"); a longer one says something.
+    if ((callout !== undefined && !(every && squeeze(body).length > 10)) || body.includes("%%vam-")) return;
     for (const sentence of sentencesOf(body)) {
       const said = squeeze(sentence);
       // "開店前要準備：" leads in a list; a longer lead-in, or one with clauses, can hide a fact.
@@ -721,7 +736,8 @@ export function silentFacts(
       if (pointsOnly(sentence) || nothing.has(said)) continue;
       // Worked out by the writer from numbers the pages hold.
       if (worked.some(item => covers(said, item))) continue;
-      if (sentenceKind(sentence, body) === "own") continue;
+      // Asked one by one, a label in front covers its own sentence, not the next.
+      if (sentenceKind(sentence, every ? sentence : body) === "own") continue;
       const text = asRead(sentence.replace(TRAILING_CITATION, ""));
       // With an answer for every sentence, only its own counts: "X causes Y" is not confirmed by "nothing shows that X causes Y".
       const answered = every
@@ -730,7 +746,33 @@ export function silentFacts(
       if (!answered) add({ text, line, raw: sentence });
     }
   });
+  if (every)
+    for (const text of chartOnly(lines)) if (!known.includes(squeeze(text))) add({ text, line: text, raw: text });
   return out;
+}
+
+/** The lines of a chart with a figure the note states nowhere else: a chart draws what the note says, so what it alone says has no source. */
+function chartOnly(lines: readonly string[]): string[] {
+  const blocks = blocksOf(lines);
+  const text = blocks
+    .filter(({ kind }) => kind === "line" || kind === "table")
+    .flatMap(({ from, to }) => lines.slice(from, to + 1))
+    .join("\n");
+  const said = sourceNumbers(text);
+  return blocks
+    .filter(({ kind }) => kind === "chart")
+    .flatMap(({ from, to }) => lines.slice(from + 1, to))
+    .filter(line => !/^[\s>]*(?:y-axis\b|style\b|classDef\b|class\b|linkStyle\b|%%)/.test(line))
+    .filter(line =>
+      sourceNumbers(line).some(
+        number =>
+          !said.some(
+            mine =>
+              mine.amount === number.amount || scaled(mine.amount, number.amount) || scaled(number.amount, mine.amount)
+          )
+      )
+    )
+    .map(line => line.trim());
 }
 
 /** The numbers of the note that a page the program read holds: a cut never takes them. */
@@ -816,10 +858,13 @@ export function settleNote(input: {
   const readPage = (claim: Statement): boolean =>
     webUrlsIn(input.detail).some(url => pageHolds(pageOf(url) ?? "", claim.text)) ||
     input.verdicts.some(item => item.ok && item.claim.basis === "estimate" && isIn(claim.text, item.claim)) ||
-    input.detail
-      .split("\n")
-      .flatMap(line => sentencesOf(line.replace(PREFIX, "")))
-      .some(sentence => isIn(sentence, claim) && citedBy(sentence, byLabel).some(url => !!pageOf(url)));
+    input.detail.split("\n").some(line =>
+      sentencesOf(line.replace(PREFIX, "")).some(sentence => {
+        const own = citedBy(sentence, byLabel);
+        // A sentence with no source of its own rests on its line's, as in the proofread.
+        return isIn(sentence, claim) && (own.length ? own : citedBy(line, byLabel)).some(url => !!pageOf(url));
+      })
+    );
   const keep = (claim: Statement): boolean =>
     claim.sentence
       ? part(claim) || readPage(claim)

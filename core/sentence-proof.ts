@@ -30,7 +30,7 @@ const RANKS =
 const HAN = "一二三四五六七八九十";
 /** 三層, 兩家: a small count in Chinese; 一 is left out, being mostly grammar (一個). */
 const COUNT =
-  /([二兩两三四五六七八九十])(?=\s*(?:個|个|家|座|層|层|大|種|种|項|项|次|天|週|周|年|月|位|人|間|间|款|條|条|名|所|處|处|台|張|张|本|件|杯|袋|隻|只|國|国|成))/g;
+  /([二兩两三四五六七八九十])(?=\s*(?:個|个|家|座|層|层|大|種|种|項|项|次|天|週|周|年|月|位|人|間|间|款|條|条|名|所|處|处|台|張|张|本|件|杯|袋|隻|只|國|国|成|劑|剂|艘|輛|辆|部|棟|栋|頭|头|匹|株|棵|顆|颗|盒|瓶|篇|首|場|场|屆|届|代|度|期|隊|队|架|枚|份|支|組|组|戶|户|對|对|歲|岁|季|章|步))/g;
 const isYear = (value: number): boolean => value >= 1000 && value < 2100;
 
 const PARTS: [RegExp, string][] = [
@@ -50,7 +50,11 @@ function plain(text: string): string {
         : ` {${a.toLowerCase() === "a" ? 1 : WORDS.indexOf(a.toLowerCase()) + 1}/${PART_NAMES[b.toLowerCase().replace(/s$/, "")]}} `
     );
   out = out
-    .replace(/\b(?:half)\b/gi, " 50% ")
+    .replace(
+      /千分之\s*([一二兩两三四五六七八九十]|\d+(?:\.\d+)?)/g,
+      (_all, n: string) => ` {${/\d/.test(n) ? n : han(n)}/1000} `
+    )
+    .replace(/\bhalf\b/gi, " 50% ")
     .replace(
       /(?:增加|增長|增长|上漲|上涨|成長|成长|漲|涨)了?\s*一倍|翻了?\s*(?:一\s*)?倍|\b(?:doubl(?:ed?|ing)|twice|twofold)\b/gi,
       "漲 2倍 "
@@ -84,7 +88,7 @@ const written = (text: string, scale = 1): Written => {
 const percentsIn = (text: string): string[] =>
   [...text.matchAll(PERCENT)].flatMap(match => [match[1], match[2]].filter(Boolean));
 /** Figures that are compared as they are written: 1/3 and 2倍, and the ranks. */
-const MARKED = /\{\d+\/\d+\}|\d+(?:\.\d+)?倍|第\s*\d+/g;
+const MARKED = /\{[\d.]+\/\d+\}|\d+(?:\.\d+)?倍|第\s*\d+/g;
 const markedIn = (text: string): string[] => [...text.matchAll(MARKED)].map(match => match[0].replace(/\s/g, ""));
 /** Numbers below zero: a minus with no digit or letter before it (20-30 and 2026-27 are none), or 負. */
 const below = (text: string): string[] =>
@@ -93,6 +97,20 @@ const below = (text: string): string[] =>
       /(?<![\d%\p{L})]\s?)-\s*[$€£¥]?\s*(\d[\d,]*(?:\.\d+)?)|(?<=[\p{Script=Han}])-(\d[\d,]*(?:\.\d+)?)|[負负]\s*(\d[\d,]*(?:\.\d+)?)|\b(?:minus|negative)\s+(\d[\d,]*(?:\.\d+)?)/giu
     )
   ].map(match => String(Number((match[1] ?? match[2] ?? match[3] ?? match[4]).replace(/,/g, ""))));
+
+/** The months a text names: "May", 5月, 2026-05. A lone "may" or "mar" is a word. */
+const monthsIn = (text: string): number[] => [
+  ...[...text.matchAll(MONTH)]
+    .filter(match => /^[A-Z]/.test(match[0]))
+    .map(match => MONTHS.indexOf(match[1].toLowerCase()) + 1),
+  ...[...text.matchAll(/(?<!\d)(\d{1,2})\s*月/g)].map(match => Number(match[1])),
+  ...[...text.matchAll(/(?:19|20)\d\d\s*[-/]\s*(\d{1,2})\s*[-/]\s*\d{1,2}/g)].map(match => Number(match[1]))
+];
+/** "the largest", but not "the second-largest" (第2大). */
+const LARGEST =
+  /(?<!第\s*\d+\s*[- ]?)(?:最大|最多|最高|居首|\b(?:largest|biggest|top|leading|maximum|max|highest|most)\b)/i;
+const parts = (text: string): number[] =>
+  [...text.matchAll(/\{([\d.]+)\/(\d+)\}/g)].map(match => (Number(match[1]) / Number(match[2])) * 100);
 
 /** Currencies and units: a kind the sentence names must be named in what was copied. */
 const UNITS: RegExp[] = [
@@ -103,6 +121,24 @@ const UNITS: RegExp[] = [
   /台幣|臺幣|新臺幣|台币|NT\$|\bTWD\b/i,
   /人民幣|人民币|\bCNY\b|\bRMB\b|\byuan\b/i,
   /韓元|韩元|₩|\bKRW\b/i,
+  /港元|港幣|港币|HK\$|\bHKD\b/i,
+  /澳門元|澳门元|葡幣|\bMOP\b/i,
+  /澳元|澳幣|澳币|A\$|\bAUD\b/i,
+  /加元|加幣|加币|C\$|\bCAD\b/i,
+  /盧比|卢比|₹|\bINR\b|\brupees?\b/i,
+  /泰銖|泰铢|฿|\bTHB\b|\bbaht\b/i,
+  /瑞士法郎|\bCHF\b|\bfrancs?\b/i,
+  /公尺|[\d萬万億亿千百]\s*米|\bmet(?:re|er)s?\b|\d\s*m\b|\(m\)/i,
+  /公分|厘米|\bcentimet(?:re|er)s?\b|\bcm\b/i,
+  /毫米|公釐|\bmillimet(?:re|er)s?\b|\bmm\b/i,
+  /毫克|\bmilligrams?\b|mg\b/i,
+  /公克|\d\s*克|(?<!kilo|milli)\bgrams?\b|\d\s*g\b/i,
+  /毫升|\bmillilit(?:re|er)s?\b|ml\b/i,
+  /公升|\d\s*升|\blit(?:re|er)s?\b/i,
+  /千瓦[時时]|\bkWh\b/i,
+  /兆瓦[時时]|\bMWh\b/i,
+  /攝氏|摄氏|°\s*C\b|celsius/i,
+  /公元前|西元前|\bBCE?\b/,
   /平方公里|km²|\bkm2\b|square kilomet/i,
   /公頃|公顷|\bhectares?\b|\d\s*ha\b/i,
   /英畝|英亩|\bacres?\b/i,
@@ -126,13 +162,15 @@ const UNITS: RegExp[] = [
 /** Two words that can't both be meant: the sentence says one, the copied text only the other. */
 const OPPOSITES: [RegExp, RegExp][] = [
   [
-    /增加|增長|增长|成長|成长|上升|上漲|上涨|提高|攀升|調升|调升|漲|涨|\b(?:rise[sn]?|rose|rising|gr[eo]w[sn]?|growth|growing|increas\w+|climb\w*|gain\w*|jump\w*|higher)\b/i,
-    /減少|减少|下降|下滑|下跌|降低|衰退|萎縮|萎缩|調降|调降|跌|\b(?:fall(?:s|en|ing)?|fell|declin\w+|decreas\w+|drop\w*|shr[aiu]nk\w*|los[et]\w*|lower)\b/i
+    /增加|增至|升至|升到|調高|调高|增長|增长|成長|成长|上升|上漲|上涨|提高|攀升|調升|调升|漲|涨|\b(?:rise[sn]?|rose|rising|gr[eo]w[sn]?|growth|growing|increas\w+|climb\w*|gain\w*|jump\w*|higher|up)\b/i,
+    /減少|减少|減至|减至|降至|降到|下降|下滑|下跌|降低|衰退|萎縮|萎缩|調降|调降|跌|\b(?:fall(?:s|en|ing)?|fell|declin\w+|decreas\w+|drop\w*|shr[aiu]nk\w*|los[et]\w*|lower|down)\b/i
   ],
   [
     /超過|超过|高於|高于|多於|多于|至少|以上|\b(?:more than|over|above|at least|exceed\w*)\b/i,
     /不到|低於|低于|少於|少于|不足|至多|以下|\b(?:less than|under|below|at most|fewer than)\b/i
-  ]
+  ],
+  [/獲利|获利|盈利|淨利|净利|\bprofits?\b|\bearn\w*/i, /虧損|亏损|淨損|净亏|\bloss(?:es)?\b/i],
+  [/上午|早上|\ba\.?m\b/i, /下午|晚上|\bp\.?m\b/i]
 ];
 
 interface Figures {
@@ -142,6 +180,7 @@ interface Figures {
   plain: ReadonlySet<number>;
   marked: ReadonlySet<string>;
   below: ReadonlySet<string>;
+  months: ReadonlySet<number>;
 }
 
 function figuresOf(quotes: readonly string[]): Figures {
@@ -152,21 +191,23 @@ function figuresOf(quotes: readonly string[]): Figures {
     numbers.add(Number(match[1])).add(Number(match[1]) % 100);
     if (match[2]) numbers.add(Number(match[2])).add(Number(match[1].slice(0, 2) + match[2]));
   }
-  for (const match of text.matchAll(MONTH)) numbers.add(MONTHS.indexOf(match[1].toLowerCase()) + 1);
+  const months = new Set(monthsIn(text));
+  for (const month of months) numbers.add(month);
   for (const match of text.toLowerCase().matchAll(/[a-z]+/g))
     if (WORDS.includes(match[0])) numbers.add(WORDS.indexOf(match[0]) + 1);
   for (const match of text.matchAll(COUNT)) numbers.add(han(match[1]));
   // A page that calls it the largest ranks it first.
   const marked = new Set(markedIn(text));
-  if (/最大|最多|最高|居首|\b(?:largest|biggest|top|leading)\b/i.test(text)) marked.add("第1");
+  if (LARGEST.test(text)) marked.add("第1");
   for (const rank of marked) if (rank.startsWith("第")) numbers.add(Number(rank.slice(1)));
   return {
     text,
     amounts: pageAmountsOf(text.replace(PERCENT, " ").replace(MARKED, " ")),
-    percents: new Set(percentsIn(text).map(number => written(number).amount)),
+    percents: new Set([...percentsIn(text).map(number => written(number).amount), ...parts(text).map(String)]),
     plain: numbers,
     marked,
-    below: new Set(below(text))
+    below: new Set(below(text)),
+    months
   };
 }
 
@@ -180,15 +221,23 @@ function carries(sentence: string, held: Figures, unitsIn = sentence): boolean {
   const text = plain(sentence);
   const percents = percentsIn(text);
   if (!percents.every(number => holds(held.percents, written(number)))) return false;
-  if (!markedIn(text).every(item => held.marked.has(item))) return false;
+  // A third is 33% too.
+  const part = (item: string): boolean =>
+    item.startsWith("{") &&
+    parts(item).every(value => [...held.percents].some(other => Math.abs(Number(other) - value) < 0.5));
+  if (!markedIn(text).every(item => held.marked.has(item) || part(item))) return false;
+  if (/最大|\b(?:largest|biggest)\b/i.test(text) && LARGEST.test(text) && !held.marked.has("第1")) return false;
+  if (!monthsIn(text).every(month => held.months.has(month) || (held.plain.has(month) && !held.months.size)))
+    return false;
   const signed = below(text);
-  if (!signed.every(number => held.below.has(number))) return false;
+  const [up, down] = OPPOSITES[0];
+  // "-6%" is "fell by 6%".
+  if (!signed.every(number => held.below.has(number) || (down.test(held.text) && !up.test(held.text)))) return false;
   const rest = text.replace(PERCENT, " ").replace(MARKED, " ");
   const plains = [...rest.matchAll(PLAIN)].map(match => match[0]);
   // A page's -4.5% is not the note's 4.5%, unless the note says it went down.
   const all = [...percents, ...plains].map(number => String(Number(number.replace(/,/g, ""))));
-  if (all.some(number => held.below.has(number) && !signed.includes(number)) && !OPPOSITES[0][1].test(text))
-    return false;
+  if (all.some(number => held.below.has(number) && !signed.includes(number)) && !down.test(text)) return false;
   const units = plain(unitsIn);
   if (UNITS.some(unit => unit.test(units) && !unit.test(held.text))) return false;
   if (!sameSide(text, held.text)) return false;

@@ -13,8 +13,6 @@ import paceDeepEn from "./pace-deep.en.md";
 import paceDeepZh from "./pace-deep.zh.md";
 import briefEn from "./prompt-brief.en.md";
 import briefZh from "./prompt-brief.zh.md";
-import againEn from "./again.en.md";
-import againZh from "./again.zh.md";
 import paceRecheckEn from "./pace-recheck.en.md";
 import paceRecheckZh from "./pace-recheck.zh.md";
 import paceEn from "./pace.en.md";
@@ -41,10 +39,6 @@ export interface ResearchLookupRequest {
   /** Ask for pictures only when picture finding is on, for videos only when the video mode is "on". */
   pictures?: boolean;
   videos?: boolean;
-  /** Look once more, in one further call, for what the first round did not find; counted by `researchCardCalls`. */
-  lookAgain?: boolean;
-  /** Set for that second round only: the points still missing. */
-  missing?: readonly string[];
   today?: string;
   timeoutMs?: number;
   admission?: TaskContext["admission"];
@@ -178,25 +172,20 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
     ]
       .filter(Boolean)
       .join("\n");
-    const missing = request.missing?.length ? JSON.stringify(request.missing) : "";
-    const again = missing ? `${renderTemplate(zh ? againZh : againEn, { missing }).trimEnd()}\n\n` : "";
     const about = {
       today: request.today ?? new Date().toISOString().slice(0, 10),
       title: JSON.stringify(request.title),
       scope: JSON.stringify(request.scope),
       known: JSON.stringify(request.known?.trim() || "")
     };
-    if (request.searchOnly) return again + renderTemplate(zh ? briefZh : briefEn, about);
-    return (
-      again +
-      renderTemplate(zh ? templateZh : templateEn, {
-        pace: deep
-          ? `${translate(language, "research.deep")} ${translate(language, "research.web")} ${(zh ? paceDeepZh : paceDeepEn).trimEnd()}`
-          : (request.recheck ? (zh ? paceRecheckZh : paceRecheckEn) : zh ? paceZh : paceEn).trimEnd(),
-        media: media ? `${media}\n` : "",
-        ...about
-      })
-    );
+    if (request.searchOnly) return renderTemplate(zh ? briefZh : briefEn, about);
+    return renderTemplate(zh ? templateZh : templateEn, {
+      pace: deep
+        ? `${translate(language, "research.deep")} ${translate(language, "research.web")} ${(zh ? paceDeepZh : paceDeepEn).trimEnd()}`
+        : (request.recheck ? (zh ? paceRecheckZh : paceRecheckEn) : zh ? paceZh : paceEn).trimEnd(),
+      media: media ? `${media}\n` : "",
+      ...about
+    });
   },
   schema: RESEARCH_LOOKUP_QUOTE_SCHEMA,
   parse: raw => parseLookupReply(raw)
@@ -249,39 +238,6 @@ export function lookupQuotes(reply: LookupReply, events: readonly unknown[]): { 
     return url ? [{ url, quote: item.quote ?? "" }] : [];
   });
   return parseSourceQuotes(items);
-}
-
-/** The most missing points a second round is asked for. */
-export const LOOK_AGAIN_MAX = 8;
-
-/** The facts whose address a web event of the call shows (opened, or returned by a search). */
-const backedFacts = (reply: LookupReply, events: readonly unknown[]): LookupFact[] => {
-  const seen = new Set([...openedUrlsFromEvents(events), ...searchedUrlsFromEvents(events)].map(webUrlKey));
-  return reply.facts.filter(item => seen.has(webUrlKey(item.url)));
-};
-
-/** What a round did not find: the points it says so of, and the facts whose address no web event of the call shows. */
-export function lookupMissing(reply: LookupReply, events: readonly unknown[]): string[] {
-  const backed = new Set(backedFacts(reply, events));
-  const lost = reply.facts.filter(item => !backed.has(item)).map(item => item.fact);
-  return [...new Set([...reply.notFound, ...lost].map(item => plain(item)).filter(Boolean))];
-}
-
-/**
- * The first round with what the second one added. When no event backs a fact of the second, everything the first round missed stays
- * listed as not found, so nothing disappears without a word.
- */
-export function mergeLookups(
-  first: { reply: LookupReply; events: readonly unknown[] },
-  second: { reply: LookupReply; events: readonly unknown[] }
-): LookupReply {
-  const added = backedFacts(second.reply, second.events);
-  const missing = lookupMissing(first.reply, first.events);
-  return {
-    facts: [...backedFacts(first.reply, first.events), ...added],
-    media: first.reply.media,
-    notFound: added.length ? [...lookupMissing(second.reply, second.events), ...missing.slice(LOOK_AGAIN_MAX)] : missing
-  };
 }
 
 /** One fact of a page the look-up opened (its own web events show it), with the sentence it copied from there. */

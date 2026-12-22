@@ -475,8 +475,8 @@ test('advanceChain: a researched card counts its worst case from the settings (w
     r.runner.advanceChain(run, roundOf(newWork({}), { result: { reply: '', actions: [research], remaining: 'more', progress: null }, lines: [{ status: 'done', text: 'Research 2' }] }));
     return run.state.calls;
   };
-  assert.equal(callsOf({ depth: 'normal', diagrams: true, images: true }), 17 + 5, '1 + 2 cards x (look-up twice, write, proofread, second look, fix, charts, pictures = 8), and the batch: 5');
-  assert.equal(callsOf({ depth: 'normal', diagrams: false, images: false }), 13 + 5, '1 + 2 x (look-up twice, write, proofread, second look, fix = 6), and the batch');
+  assert.equal(callsOf({ depth: 'normal', diagrams: true, images: true }), 15 + 5, '1 + 2 cards x (look-up, write, proofread, second look, fix, charts, pictures = 7), and the batch: 5');
+  assert.equal(callsOf({ depth: 'normal', diagrams: false, images: false }), 11 + 5, '1 + 2 x (look-up, write, proofread, second look, fix = 5), and the batch');
   assert.equal(callsOf({ depth: 'fast', diagrams: true, images: true }), 5 + 5, '1 + 2 x (look-up, write = 2), and the batch: brief makes no chart call or picture search');
 });
 
@@ -490,10 +490,10 @@ test('an auto chain whose round passes the call limit ends as call_limit after t
     r.runner.advanceChain(run, roundOf(work, { result: { reply: '', actions: [research], remaining: 'more', progress: null }, lines: [{ status: 'done', text: 'Research 3' }] }));
     return { r, run };
   };
-  // Worst case 285 + 1 + 3 x 8 + the batch's 6 = 316 passes 300: the chain ends, nothing started is stopped, the user can go on from a fresh segment.
+  // Worst case 285 + 1 + 3 x 7 + the batch's 6 = 313 passes 300: the chain ends, nothing started is stopped, the user can go on from a fresh segment.
   const full = attempt({ depth: 'normal', diagrams: true, images: true });
   assert.equal(full.run.state.phase, 'ended');
-  assert.deepEqual(ends(full.r.log).map(e => [e[1], e[4]]), [['call_limit', 316]]);
+  assert.deepEqual(ends(full.r.log).map(e => [e[1], e[4]]), [['call_limit', 313]]);
   assert.deepEqual(full.r.state.stops, [], 'no research is stopped by the limit');
   assert.equal(full.r.log.filter(e => e[0] === 'offerResume').length, 1, 'the user can continue');
   assert.equal(full.r.log.filter(e => e[0] === 'setChainWaiting' && e[1]).length, 0, 'it does not wait on the work it left running');

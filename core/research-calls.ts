@@ -33,7 +33,7 @@ export function styleMayRepairCounts(style: {
  * The most AI calls one researched card makes, and the one place that says so (estimates, call caps and confirmation texts all
  * read it). Brief (`fast`): the writing call; no proofread, fix or charts. Standard and In-depth: writing, proofread and fix,
  * plus one chart call when diagrams are on, plus one picture search when `images` is on and the web is. Either depth: with web
- * research on, plus the look-up, and unless brief one further round for what it did not find and one second look at another source for what no page backs; plus one count repair when `countRepair` is on.
+ * research on, plus the look-up, and unless brief one second look at another source for what no page backs; plus one count repair when `countRepair` is on.
  * Book, integration, argument evidence and living cards are not researched cards and do not use it.
  */
 export function researchCardCalls(basis: ResearchCallBasis = {}): number {
@@ -41,7 +41,7 @@ export function researchCardCalls(basis: ResearchCallBasis = {}): number {
   const web = basis.web !== false;
   return (
     1 +
-    (web ? (brief ? 1 : 2) : 0) +
+    (web ? 1 : 0) +
     (brief ? 0 : 2 + (basis.diagrams === false ? 0 : 1)) +
     (web && !brief ? 1 + (basis.images !== false ? 1 : 0) : 0) +
     (basis.countRepair ? 1 : 0)

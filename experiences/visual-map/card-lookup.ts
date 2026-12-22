@@ -59,8 +59,6 @@ export function lookupRequest(
     ...(context.outputLanguage ? { contentLanguage: context.outputLanguage } : {}),
     ...(context.usageMapPath ? { usageMapPath: context.usageMapPath } : {}),
     researchDepth: context.researchDepth,
-    // Quick research stays quick: what its one round does not find is written as not found.
-    lookAgain: context.researchDepth !== "fast",
     ...(context.researchDepth === "fast" ? { searchOnly: true } : {}),
     pictures: context.visualMode === "on",
     videos: context.videoMode === "on"

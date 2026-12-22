@@ -55,9 +55,6 @@ import { referenceTask } from "./steps/reference/step";
 import {
   lookupQuotes,
   lookupText,
-  LOOK_AGAIN_MAX,
-  lookupMissing,
-  mergeLookups,
   recheckFound,
   researchLookupStep,
   type RecheckFound,
@@ -218,8 +215,7 @@ export class AiTaskService {
    * pages, whose reply is never trusted as written. The returned `text` keeps an address only where a web event this call
    * received shows it (opened: with its link; only searched: a lead without one; neither: listed as not found), and `webEvents`
    * are those events, for `TaskContext.lookup`. A call in which the model made no web retrieval at all is accepted:
-   * nothing in it counts as opened. With `lookAgain`, points it did not find get one further
-   * round of their own; when that round fails, the first one stands. The overload retry belongs to the caller, once around each single call; this method does not
+   * nothing in it counts as opened. The overload retry belongs to the caller, once around each single call; this method does not
    * repeat a call (the observer's slow-notice re-send of `sendObserved` is the only repeat).
    */
   async lookUp(
@@ -240,17 +236,17 @@ export class AiTaskService {
     if (this.runtimeIdFor(model) === "claude" && !claudeModelChoice(model))
       throw new Error(t("ui.claude_model_is_not_supported_0", model));
     if (signal?.aborted) throw cancelled();
-    const today = request.today ?? this.options.today?.() ?? localDate(new Date());
+    const step = prepareStep(researchLookupStep, {
+      ...request,
+      today: request.today ?? this.options.today?.() ?? localDate(new Date())
+    });
     const effort = normalizeReasoningLevel(reasoning ?? this.options.defaultReasoning());
+    const events: CodexWebSearchEvent[] = [];
     const exchanges = this.options.exchangeLoggingEnabled() ? this.options.exchanges() : null;
     const calls = this.callsIn(this.options.pluginDirectory(), exchanges);
     const timeoutMs =
       request.timeoutMs === undefined ? undefined : Math.min(600_000, Math.max(180_000, request.timeoutMs));
-    const sendLookup = async (
-      step: ReturnType<typeof prepareStep<ResearchLookupRequest, LookupReply>>,
-      events: CodexWebSearchEvent[],
-      setup?: AttemptSetup
-    ): Promise<{ raw: string }> => {
+    const sendLookup = async (setup?: AttemptSetup): Promise<{ raw: string }> => {
       events.length = 0;
       let pending = true;
       const live = (): boolean => pending && !setup?.signal.aborted && !signal?.aborted;
@@ -317,29 +313,11 @@ export class AiTaskService {
         pending = false;
       }
     };
-    const round = async (
-      asked: ResearchLookupRequest
-    ): Promise<{ reply: LookupReply; events: CodexWebSearchEvent[] }> => {
-      const step = prepareStep(researchLookupStep, { ...asked, today });
-      const events: CodexWebSearchEvent[] = [];
-      const { raw } = observer
-        ? await this.sendObserved(observer, signal, onRequestAccepted, setup => sendLookup(step, events, setup))
-        : await sendLookup(step, events);
-      if (signal?.aborted) throw cancelled();
-      return { reply: JSON.parse(raw) as LookupReply, events };
-    };
-    const first = await round(request);
-    let { reply, events } = first;
-    const missing = request.lookAgain ? lookupMissing(reply, events).slice(0, LOOK_AGAIN_MAX) : [];
-    if (missing.length)
-      try {
-        const second = await round({ ...request, missing, pictures: false, videos: false });
-        reply = mergeLookups(first, second);
-        events = [...first.events, ...second.events];
-      } catch (error) {
-        // What the first round found still stands; its missing points stay listed as not found.
-        if (signal?.aborted) throw error;
-      }
+    const { raw } = observer
+      ? await this.sendObserved(observer, signal, onRequestAccepted, sendLookup)
+      : await sendLookup();
+    if (signal?.aborted) throw cancelled();
+    const reply = JSON.parse(raw) as LookupReply;
     const quotes = lookupQuotes(reply, events);
     const recheck = request.recheck ? recheckFound(reply, events) : undefined;
     return {

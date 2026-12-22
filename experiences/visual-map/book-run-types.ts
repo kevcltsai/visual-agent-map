@@ -53,7 +53,7 @@ export interface PipelineCard {
   settings: BookSettings;
   /** The root's source-check mode (absent in older fakes = summary). */
   sourceCheck?: BookSourceCheck;
-  /** The root's own `book-token-limit`, in tokens (absent = automatic: the estimate with a fifth to spare, at least 10 million). */
+  /** The root's own `book-token-limit`, in tokens (absent = automatic: the estimate with a fifth to spare, at least 20 million). */
   tokenLimit?: number;
   /** The root's own `book-reading-minutes` (absent = a book with the per-chapter length range). */
   readingMinutes?: number;

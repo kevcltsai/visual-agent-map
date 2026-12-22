@@ -5,7 +5,7 @@ This guide takes you from installation to your first editable VAM map. VAM requi
 ## What you need
 
 - Obsidian Desktop 1.13.7 or later.
-- For AI tasks only: install either the [Codex CLI](https://developers.openai.com/codex/cli/) or [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview), then sign in with its corresponding account. You may install both and choose a model per topic.
+- For AI tasks only: install either the [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) or [Claude Code](https://code.claude.com/docs/en/setup), then sign in with its corresponding account. You may install both and choose a model per topic.
 
 VAM does not require its own API key. Standalone CLI installations do not require npm; Node.js and npm are only needed when building VAM from source.
 
@@ -33,7 +33,7 @@ Do not install files from the repository's `main` branch into a production vault
 
 ## 3. Prepare an AI service
 
-1. Install either the [Codex CLI](https://developers.openai.com/codex/cli/) or [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview).
+1. Install either the [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) or [Claude Code](https://code.claude.com/docs/en/setup).
 2. Open the CLI in Terminal and complete sign-in with the corresponding account.
 3. Return to VAM and open **Settings → Visual Agent Map**. Check or set the installed CLI path and use **Check again**.
 4. In VAM settings, choose a **Model** from the available provider models (Claude models include Haiku); research, integration, proofreading and topic chat use it (this model writes content). **Drawing the tree and the map chat** have their own model and reasoning level in the same settings; they are automatic by default, which means the fast model of the same provider. Some task windows, such as researching several topics or the AI outline import, let you pick another model for that run. A task keeps its provider for the full run; it will not switch providers automatically. A topic given its own model in an earlier version now follows these settings too.
@@ -48,7 +48,7 @@ CLI detection alone does not verify authentication, organization access or struc
 
 ## Talk to your map
 
-A map has an AI chat window on its left side (open or close it from the map view, or run **Toggle the map AI chat**; assign a shortcut in Obsidian's hotkey settings if you want one). Use it to ask about the map or to change it in plain language: build a map from one sentence, edit and move topics, run research, expand, integrate, find pictures for a topic, or edit notes you point it to. Some replies appear as a plan that does nothing until you choose **Apply**: for example changes you did not ask for, more than 15 actions, research on 10 or more topics, a new map, a change to a book plan under review, or some changes after the chat has read web research or data sources. **Undo this reply** takes back a reply's changes, but not the AI work it started (such as research, expand, integrate, merge or picture search); that work records its own undo step. If other changes came after the reply, undo them in order with Cmd/Ctrl+Z. **Save the chat as a note** writes the conversation to `Chats/` in the map's folder.
+A map has an AI chat window on its left side (open or close it from the map view, or run **Toggle the map AI chat**; assign a shortcut in Obsidian's hotkey settings if you want one). Use it to ask about the map or to change it in plain language: build a map from one sentence, edit and move topics, run research, expand, integrate, find pictures for a topic, or edit notes you point it to. You can also select a card, press **AI** on its toolbar and pick Expand, Research or Integrate: the sentence waits in the message field until you send it. Some replies appear as a plan that does nothing until you choose **Apply**: for example changes you did not ask for, more than 15 actions, research on 10 or more topics, a new map, a change to a book plan under review, or some changes after the chat has read web research or data sources. **Undo this reply** takes back a reply's changes, but not the AI work it started (such as research, expand, integrate, merge or picture search); that work records its own undo step. If other changes came after the reply, undo them in order with Cmd/Ctrl+Z. **Save the chat as a note** writes the conversation to `Chats/` in the map's folder.
 
 To start from a goal, run **Build issue tree**. The AI proposes a tree from this map's topics or from a topic you give; nothing is written until you review and create it. **Research all** then works through it using existing data only, or searching the web to fill gaps.
 
@@ -114,7 +114,7 @@ Share files: web images are not embedded: they keep their original address and a
 ## 需要準備
 
 - Obsidian Desktop 1.13.7 或更新版本。
-- 僅執行 AI 任務時需要安裝 [Codex CLI](https://developers.openai.com/codex/cli/) 或 [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview)，並使用對應帳號登入。兩者都安裝時，可在每個議題選擇模型。
+- 僅執行 AI 任務時需要安裝 [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) 或 [Claude Code](https://code.claude.com/docs/en/setup)，並使用對應帳號登入。兩者都安裝時，可在每個議題選擇模型。
 
 VAM 不需要專屬 API key。獨立 CLI 不需要 npm；只有從原始碼建置 VAM 才需要 Node.js 與 npm。
 
@@ -142,7 +142,7 @@ VAM 不需要專屬 API key。獨立 CLI 不需要 npm；只有從原始碼建�
 
 ## 3. 為 AI 任務準備服務
 
-1. 安裝 [Codex CLI](https://developers.openai.com/codex/cli/) 或 [Claude Code](https://docs.anthropic.com/en/docs/claude-code/overview)。
+1. 安裝 [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) 或 [Claude Code](https://code.claude.com/docs/en/setup)。
 2. 在 Terminal 開啟安裝的 CLI，並依照流程使用對應帳號登入。
 3. 回到 VAM，開啟 **Settings → Visual Agent Map**，確認該服務的 CLI 路徑並選擇 **重新檢查**。
 4. 在 VAM 設定的「模型」從可用模型中選擇（Claude 模型包含 Haiku）；研究、整合、校對與卡片對話都用它（這個模型負責寫內容）。同一個設定頁另有「畫樹與地圖對話」的模型與推理等級，預設自動，也就是同一個服務的快速模型。部分任務視窗（例如一次研究多個議題、AI 大綱匯入）可以為該次執行另選模型。任務執行期間固定使用同一個服務，不會自動切換。舊版為議題指定的模型不再使用，一律照這裡的設定。
@@ -157,7 +157,7 @@ VAM 不會自行安裝或更新任一 CLI；至少需要一個服務，另一個
 
 ## 對地圖說話
 
-地圖左側有 AI 對話視窗（可在地圖視圖開關，或執行「開關心智圖 AI 對話」指令；想用快捷鍵請到 Obsidian 的快捷鍵設定自行指定）。可以用一般的話提問或修改地圖：一句話建出整張地圖、編輯與移動議題、執行研究、展開、整合、為議題找圖，或修改你指定的筆記。有些回覆會先列成計畫，按「套用」前不會有任何改變：例如你沒有要求的修改、超過 15 個動作、對 10 個以上議題研究、新建地圖、修改審閱中的圖文書企劃，或對話讀過網路研究或資料來源後的部分修改。「復原這則回覆」會收回該回覆的變更，但不包括它啟動的 AI 工作（例如研究、展開、整合、合併、找圖）；那些工作各自記錄自己的復原步驟。若之後還有其他變更，請用 Cmd/Ctrl+Z 依序復原。「把對話存成筆記」會把對話寫到地圖資料夾下的 `Chats/`。
+地圖左側有 AI 對話視窗（可在地圖視圖開關，或執行「開關心智圖 AI 對話」指令；想用快捷鍵請到 Obsidian 的快捷鍵設定自行指定）。可以用一般的話提問或修改地圖：一句話建出整張地圖、編輯與移動議題、執行研究、展開、整合、為議題找圖，或修改你指定的筆記。也可以選一張卡片，按工具列的「AI」，挑展開、研究或整合：句子會先放進輸入框，看過再送出。有些回覆會先列成計畫，按「套用」前不會有任何改變：例如你沒有要求的修改、超過 15 個動作、對 10 個以上議題研究、新建地圖、修改審閱中的圖文書企劃，或對話讀過網路研究或資料來源後的部分修改。「復原這則回覆」會收回該回覆的變更，但不包括它啟動的 AI 工作（例如研究、展開、整合、合併、找圖）；那些工作各自記錄自己的復原步驟。若之後還有其他變更，請用 Cmd/Ctrl+Z 依序復原。「把對話存成筆記」會把對話寫到地圖資料夾下的 `Chats/`。
 
 想從一個目標出發，可執行「建立問題樹」。AI 會用這張圖的卡片或你給的題目提出問題樹；在你審核並建立之前不會寫入任何東西。接著「全部研究」會逐步處理整棵樹，可只用已有資料，或上網補足。
 

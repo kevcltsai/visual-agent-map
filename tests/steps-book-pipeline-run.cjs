@@ -399,12 +399,12 @@ test('T6 wrap-up: near the token limit the chapters already running finish, no n
   const r = await rig({ titles });
   // Every call spends one call's tokens (35,000), as the real ports report them.
   const { author, runProofread, runPlan } = r.ports;
-  r.ports.author = input => { input.admission.spend(35_000); return author(input); };
-  r.ports.runProofread = (request, run) => { run.admission.spend(35_000); return runProofread(request, run); };
-  r.ports.runPlan = (step, request, run) => { run.admission.spend(35_000); return runPlan(step, request, run); };
+  r.ports.author = input => { input.admission.spend(65_000); return author(input); };
+  r.ports.runProofread = (request, run) => { run.admission.spend(65_000); return runProofread(request, run); };
+  r.ports.runPlan = (step, request, run) => { run.admission.spend(65_000); return runPlan(step, request, run); };
   await r.runs.start(r.mapPath);
   // Room for only a few chapters: 7 calls is more than one chapter's write + proof and less than all twelve.
-  await r.repo.updateMap(r.mapPath, d => { d.bookPipeline.budget.tokenLimit = (d.bookPipeline.budget.tokensUsed ?? 0) + 24 * 35_000; });
+  await r.repo.updateMap(r.mapPath, d => { d.bookPipeline.budget.tokenLimit = (d.bookPipeline.budget.tokensUsed ?? 0) + 24 * 65_000; });
   await confirmDone(r.runs, r.mapPath);
   let s = await r.state();
   assert.equal(s.status, 'stopped'); assert.equal(s.pauseReason, 'budget'); assert.equal(s.phase, 'writing');
@@ -2203,7 +2203,7 @@ export { BookPipelineRunError } from "./experiences/visual-map/book-pipeline-run
   assert.equal(r.calls.length, 1);
   assert.equal((await r.state()).budget.used, used + 1, 'the call was spent (it was made)');
   assert.ok(!(await r.note(0)).pipelineSeam && !(await r.note(2)).pipelineSeam, 'no seam is marked');
-  assert.match(ui.bookRefusalText(new ui.BookPipelineRunError(caught.code)), /^(?:Card is locked; AI will not change it|卡片已鎖定，AI 不會修改)$/, 'the reader gets the locked notice');
+  assert.match(ui.bookRefusalText(new ui.BookPipelineRunError(caught.code)), /^(?:Card is locked; AI will not change it|卡片已鎖定，AI 不會修改)/, 'the reader gets the locked notice');
   assert.equal(r.runs.isApplyingNotes(r.mapPath), false, 'the slot is released (can be tried again)');
 });
 test('apply notes (B33-y, control): with no lock the same answer is applied', async () => {
@@ -6451,7 +6451,7 @@ test('figure slots: stop during the call, or a card edited before the write, wri
 
 // ai-flows §AI 鎖定: a chapter with `ai-locked: true` is skipped before any call (no plan, write or proof for it), its text stays, and its
 // reason is the locked one (not "dropped"); the other chapters run. Program bookkeeping (stage, issue, role keys) is not an AI write.
-const LOCKED = /^(?:Card is locked; AI will not change it|卡片已鎖定，AI 不會修改)$/;
+const LOCKED = /^(?:Card is locked; AI will not change it|卡片已鎖定，AI 不會修改)/;
 const withoutProgramKeys = raw => raw.replace(/^(?:book-role|book-role-by|pipeline-[a-z]+):.*\n/gm, '');
 test('AI lock: a locked chapter costs no AI call, keeps its text and shows the locked reason; the other chapters still run', async () => {
   const r = await rig();
@@ -6767,7 +6767,7 @@ test('AI lock, whole book: unlocked, "fix again" whose re-check keeps failing gi
   assert.equal(fixAgainPlan(state, 0).book, false, 'a failed proofread is not offered one more round');
   const page = pageFiles(holder.v).at(-1)[1];
   assert.doesNotMatch(page, /SecretTitleA：AI 校對沒有跑完/, `the unlocked chapter is not named as the reason: ${page}`);
-  assert.match(page, /^- AI 校對沒有跑完，這章沒有完整查過$/m, 'the book as a whole is named as not fully checked');
+  assert.match(page, /^- AI 校對沒有跑完，內容沒有完整查過$/m, 'the book as a whole is named as not fully checked');
 });
 test('AI lock, whole book: the check\'s chapter numbers map back past a chapter locked before it: chapter 2 of the call is the book\'s chapter 3', async () => {
   const holder = {};
@@ -6933,7 +6933,7 @@ test('token limit: a new run takes the root card\'s tokenLimit, else the automat
   };
   const small = await startWith({}, undefined);
   assert.equal(small.state.budget.limit, 300, 'small book: the call cap is still 300');
-  assert.equal(small.state.budget.tokenLimit, 10_000_000, 'small book, no setting: the 10 million floor');
+  assert.equal(small.state.budget.tokenLimit, 20_000_000, 'small book, no setting: the 20 million floor');
   assert.equal(small.state.budget.tokensUsed, 0);
   const typed = await startWith({}, 50_000_000);
   assert.equal(typed.state.budget.tokenLimit, 50_000_000, 'the owner\'s number');
@@ -6941,7 +6941,7 @@ test('token limit: a new run takes the root card\'s tokenLimit, else the automat
   const titles = Array.from({ length: 20 }, (_, i) => `T${i}`);
   const big = (await startWith({ titles }, undefined)).state.budget;
   assert.equal(big.limit, Math.ceil(1.5 * 404), '20 cards: the call cap is 1.5 times the estimate (336 calls with the read-throughs plus a fifth for retries = 404)');
-  assert.equal(big.tokenLimit, 404 * 35_000, '20 cards: the automatic token limit is the estimate itself (retries are already in it)');
+  assert.equal(big.tokenLimit, 404 * 65_000, '20 cards: the automatic token limit is the estimate itself (retries are already in it)');
   assert.equal((await startWith({ titles }, 100_000_000)).state.budget.tokenLimit, 100_000_000);
   // The limit is stored in the run: changing the setting later is not re-read.
   typed.r.ports.readCard = async path => ({ ...(await typed.base(path)), tokenLimit: 999_000_000 });
@@ -8425,7 +8425,7 @@ const typedLimitRun = async typed => {
 };
 test('ZZ11b M7 the owner\'s own token limit is never raised, also when it equals an automatic value: cards put back', async () => {
   // 10 million is the automatic limit of every small book and a number an owner types.
-  assert.equal(bookAutoTokenLimit(5), 10_000_000);
+  assert.equal(bookAutoTokenLimit(5), 20_000_000);
   for (const typed of [10_000_000, 12_345_678]) {
     const r = await typedLimitRun(typed);
     const s0 = await r.state();

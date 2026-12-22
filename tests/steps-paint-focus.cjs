@@ -408,9 +408,6 @@ test('a composition whose field lost focus holds no redraw back', async () => {
   assert.equal(h.view.paintCount, before + 1);
 });
 
-/** The header's research text, one entry a meter (the shared El keeps each element's own text only). */
-const headerSays = h => h.contentEl.querySelectorAll('.vam-research-progress').map(el => el.children.map(child => child.textContent).filter(Boolean).join(' '));
-
 test('the end of a run keeps the name field being typed in, shows the cards and redraws after the typing', async () => {
   const h = await harness();
   h.view.render();
@@ -418,38 +415,19 @@ test('the end of a run keeps the name field being typed in, shows the cards and 
   const field = h.view.cardTextEdit.inlineNameInput; field.focus();
   const cards = []; h.view.refreshCard = node => cards.push(node.id);
   const before = h.view.paintCount;
-  const meter = () => headerSays(h);
-  assert.deepEqual(meter(), [''], 'a map nobody researched yet is behind on nothing');
+  const meter = () => h.contentEl.querySelectorAll('.vam-research-progress-label').map(el => el.textContent);
+  assert.deepEqual(meter(), ['Researched 0 / 2']);
   await writeLeaf(h);
   const { path } = h.view.map.nodes.find(node => node.id === h.ids.leaf);
   await h.repo.updateNote(path, { status: 'completed' });
   await runEnd(h);
   assert.equal(h.view.paintCount, before, 'not redrawn under the field');
-  assert.deepEqual(meter(), ['1 card(s) not researched yet'], 'the header follows the result at once, in one meter');
+  assert.deepEqual(meter(), ['Researched 1 / 2'], 'the header counts the result at once, in one meter');
   assert.ok(h.active() === field && field.isConnected);
   assert.deepEqual(cards, [h.ids.leaf], 'the card with the result shows it at once, no other card is touched');
   h.view.cardTextEdit.inlineName = null; leafCard(h).focus();
   await new Promise(resolve => setTimeout(resolve, 400));
   assert.equal(h.view.paintCount, before + 1, 'the full redraw follows');
-});
-
-test('after research the header drops the count and says one next step: failed, then a question, then a card left, then nothing', async () => {
-  const h = await harness();
-  const set = (key, status, detail = '') => h.view.notes.set(h.ids[key], { ...h.view.notes.get(h.ids[key]), status, detail });
-  const said = () => { h.view.render(); return headerSays(h); };
-  const ask = '### Open questions\n- Could research next: More?\n- [ ] Your answer needed: Which budget?\n';
-  set('root', 'completed', ask); set('leaf', 'error');
-  assert.deepEqual(said(), ['1 card(s) not done']);
-  set('leaf', 'completed', ask);
-  assert.deepEqual(said(), ['1 question(s) need your answer'], 'the same question on two cards counts once');
-  set('root', 'completed', ask.replace('[ ]', '[x]')); set('leaf', 'idea');
-  assert.deepEqual(said(), ['1 card(s) not researched yet']);
-  set('leaf', 'completed', '### Open questions\n- An older question?\n');
-  assert.deepEqual(said(), [''], 'nothing left, nothing said; a follow-up is not the user\'s job');
-  const busy = h.view.plugin.topicRuns.isBusy;
-  h.view.plugin.topicRuns.isBusy = path => path === h.view.map.nodes.find(node => node.id === h.ids.leaf).path;
-  assert.match(said()[0], /^Researched 1 \/ 2/, 'a card that runs again is not done yet');
-  h.view.plugin.topicRuns.isBusy = busy;
 });
 
 test('the end of a run leaves a hidden map whose notes did not change until it is shown', async () => {
@@ -557,4 +535,45 @@ test('a repaint that could not wait ends the hold: later redraws are not blocked
   const before = h.view.paintCount;
   h.view.render();
   assert.equal(h.view.paintCount, before + 1);
+});
+
+// Owner 2026-12-22: 3/3 or 100% must mean it is really finished.
+test('the header count is full only when nothing is left: open questions replace it, a failed card is named, a rerun is not done', async () => {
+  const h = await harness();
+  const { root, leaf } = h.ids;
+  const set = (id, fields) => h.view.notes.set(id, { ...h.view.notes.get(id), ...fields });
+  const revealed = [], entries = [];
+  h.view.revealPath = async path => { revealed.push(path); return true; };
+  h.view.uiParts.newMenu = () => { const menu = { addItem(build) { const it = {}; const chain = { setTitle(text) { it.text = text; return chain; }, onClick(fn) { it.click = fn; return chain; } }; build(chain); entries.push(it); return menu; }, showAtPosition() {} }; return menu; };
+  const text = cls => h.contentEl.querySelectorAll(cls).map(el => el.textContent);
+  const header = () => { h.view.render(); return [text('.vam-research-progress-label'), text('.vam-research-progress-open')]; };
+  const press = () => h.contentEl.querySelectorAll('.vam-research-progress-open')[0].fire('click');
+  const pathOf = id => h.view.map.nodes.find(node => node.id === id).path;
+  const asks = n => '### Open questions\n\n' + Array.from({ length: n }, (_, i) => `- Question ${i}?\n`).join('');
+
+  set(root, { status: 'completed', detail: asks(2) });
+  assert.deepEqual(header(), [['Researched 1 / 2'], ['2 open questions']], 'a part-researched map keeps its count');
+  press(); assert.deepEqual(revealed.splice(0), [pathOf(root)], 'one card: straight to it');
+
+  set(leaf, { status: 'completed', detail: asks(1) });
+  assert.deepEqual(header(), [[], ['3 open questions']], 'all researched with questions left: no full count');
+  assert.equal(h.contentEl.querySelectorAll('.vam-research-progress-track').length, 0, 'and no full bar');
+  press(); assert.deepEqual(entries.map(it => it.text), ['Root: 2 open', 'Leaf: 1 open'], 'several cards: every one can be reached');
+  entries[1].click(); assert.deepEqual(revealed.splice(0), [pathOf(leaf)]);
+
+  const busy = h.view.plugin.topicRuns.isBusy;
+  h.view.plugin.topicRuns.isBusy = path => path === pathOf(leaf);
+  assert.deepEqual(header()[0], ['Researched 1 / 2'], 'a card that runs again is not done yet');
+  h.view.plugin.topicRuns.isBusy = busy;
+  const jobs = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(h.view.plugin.topicRuns.charts), 'chartJobs');
+  Object.defineProperty(h.view.plugin.topicRuns.charts, 'chartJobs', { configurable: true, get: () => new Map([[pathOf(leaf), {}]]) });
+  assert.deepEqual(header()[0], ['Researched 1 / 2'], 'nor is one whose diagrams are still being added');
+  Object.defineProperty(h.view.plugin.topicRuns.charts, 'chartJobs', { ...jobs, configurable: true });
+
+  set(leaf, { status: 'error', detail: '' }); entries.length = 0;
+  assert.deepEqual(header(), [['Researched 1 / 2'], ['1 failed', '2 open questions']], 'a failure does not hide the questions');
+  press(); assert.deepEqual(revealed.splice(0), [pathOf(leaf)]); assert.equal(entries.length, 0);
+
+  set(root, { detail: '### Open questions\n\n- [x] Settled\n' }); set(leaf, { status: 'completed' });
+  assert.deepEqual(header(), [['Researched 2 / 2'], []], 'nothing left: full');
 });

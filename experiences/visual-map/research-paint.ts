@@ -1,3 +1,4 @@
+import { type Menu } from "obsidian";
 import { withoutBookTrees } from "../../core/book-tree";
 import { cardSummary } from "../../core/deep-summary";
 import { type MapSession } from "./session/map-session";
@@ -10,11 +11,11 @@ import { type EdgeLayer } from "./edge-layer";
 import { type CanvasHold } from "./canvas-hold";
 import { type CardCoverLayer } from "./card-cover-layer";
 import { type MapDocument, type MapNode } from "../../map-model";
-import { questionForUser } from "../../core/open-questions";
+import { openQuestionsFor } from "../../core/open-questions";
 import { type Note, isPlaceholder } from "../../repository";
 import { type NoteWriteRecord, TASK_PROGRESS_PREFIX } from "./note-write-record";
 import { type HoverCard } from "./hover-card";
-import { t, type TranslationKey } from "../../i18n";
+import { t } from "../../i18n";
 import { type ResearchProgress } from "./research-progress";
 import type VisualAgentMapPlugin from "../../main";
 
@@ -32,8 +33,8 @@ export interface ResearchPaintHost {
   edgeLayer(): EdgeLayer;
   canvasHold(): CanvasHold;
   cardCoverLayer(): CardCoverLayer;
-  /** Opens folded branches, selects the card and centres it. */
-  reveal(path: string): void;
+  /** The view: `revealPath` opens folded branches, selects the card and centres it. */
+  owner(): { revealPath(path: string): Promise<boolean>; readonly uiParts: { newMenu(): Menu } };
 }
 
 /** A saved summary on a card: the first sentence of a 深摘要, with the whole text as its tooltip. */
@@ -264,26 +265,30 @@ export class ResearchPaint {
     if (check) check.after(label);
     else header.prepend(label);
   }
-  /** What the header says of the research tree: what failed, whom a card asks, what is left (a book card has none of it). */
-  private researchState(): { nodes: MapNode[]; done: number; failed: MapNode[]; asking: MapNode[]; left: MapNode[] } {
-    const nodes = withoutBookTrees(this.map?.nodes ?? []);
-    const status = (node: MapNode): string | undefined => this.notes.get(node.id)?.status;
-    const asked = new Set<string>();
-    return {
-      nodes,
-      // A researched card that runs again is not done yet, so the count is full only when nothing is left to do.
-      done: nodes.filter(node => status(node) === "completed" && !this.isWorking(node)).length,
-      failed: nodes.filter(node => status(node) === "error"),
-      // Cards that ask the same thing count once.
-      asking: nodes.filter(node => {
-        const question = status(node) === "completed" && questionForUser(node.id, this.notes.get(node.id)?.detail);
-        return question && !asked.has(question) && asked.add(question);
-      }),
-      left: nodes.filter(node => status(node) !== "completed" && status(node) !== "error")
-    };
+  /** Researched topics. One that runs again or waits for its turn is not done, so the count is never full while work is left. */
+  private researchedCount(nodes: readonly MapNode[]): number {
+    return nodes.filter(
+      node =>
+        this.notes.get(node.id)?.status === "completed" && !this.isResearching(node) && !this.isResearchQueued(node)
+    ).length;
   }
-  private isWorking(node: MapNode): boolean {
-    return this.plugin.topicRuns.isBusy(node.path) || !!this.plugin.quickExpandPending?.has(node.path);
+  private isResearching(node: MapNode): boolean {
+    return (
+      this.plugin.topicRuns.isBusy(node.path) ||
+      !!this.plugin.quickExpandPending?.has(node.path) ||
+      // The note is written, its diagrams are still being added.
+      !!this.plugin.topicRuns.charts?.chartJobs.has(node.path)
+    );
+  }
+  /** Of the cards at work: those that expand or integrate. */
+  private isOtherWork(node: MapNode): boolean {
+    const kind = this.plugin.topicRuns.runKind?.(node.path) ?? "research";
+    return !!this.plugin.quickExpandPending?.has(node.path) || kind !== "research";
+  }
+  /** The questions a researched card's note already lists as still to check (read only). */
+  private openQuestionCount(node: MapNode): number {
+    const note = this.notes.get(node.id);
+    return note?.status === "completed" ? openQuestionsFor(node.id, note.detail).length : 0;
   }
   /**
    * After cards were refreshed in place: the edges, and the header's meter redrawn alone (no map redraw, so a field being
@@ -294,37 +299,54 @@ export class ResearchPaint {
     const old = root.querySelector<HTMLElement>(".vam-research-progress");
     const toolbar = old?.parentElement;
     if (!old || !toolbar) return;
+    // A button in the meter keeps the keyboard when the meter is drawn again.
+    const buttons = Array.from(old.querySelectorAll<HTMLElement>(".vam-research-progress-open"));
+    const held = buttons.indexOf(old.ownerDocument?.activeElement as HTMLElement);
     this.renderResearchProgress(toolbar, plain);
-    old.replaceWith(toolbar.lastElementChild!);
+    const fresh = toolbar.lastElementChild!;
+    old.replaceWith(fresh);
+    if (held >= 0) fresh.querySelectorAll<HTMLElement>(".vam-research-progress-open")[held]?.focus();
   }
-  /**
-   * `plain`: how far 全部改寫 is, shown where research shows how many it runs; so is 深摘要. The count and its bar are there only while
-   * research runs. After it, one thing at a time, and only what the user can act on: a failed card, a question, a card left; else nothing.
-   * The view leaves it out while a picture book shows its own bar (running, stopped or done).
-   */
+  /** `plain`: how far 全部改寫 is, shown where research shows how many it runs; so is 深摘要. The view leaves the meter out while a picture book shows its own bar. */
   renderResearchProgress(parent: HTMLElement, plain: { done: number; total: number } | null): void {
-    const { nodes, done, failed, asking, left } = this.researchState();
+    const allNodes = this.map?.nodes ?? [];
+    // Book cards are not researched: the progress counts the research tree only.
+    const nodes = withoutBookTrees(allNodes);
+    const done = this.researchedCount(nodes);
+    const failed = nodes.filter(
+      node => this.notes.get(node.id)?.status === "error" && !this.isResearching(node) && !this.isResearchQueued(node)
+    );
+    const asking = nodes.map(node => ({ node, count: this.openQuestionCount(node) })).filter(({ count }) => count > 0);
     const progress = parent.createDiv("vam-research-progress");
-    const running = (this.map?.nodes ?? []).filter(node => this.isWorking(node) || this.isResearchQueued(node)).length;
-    if (running) {
-      const label = t("ui.research_progress_0_of_1", done, nodes.length);
-      progress.createSpan({ cls: "vam-research-progress-label", text: label });
-      const track = progress.createDiv("vam-research-progress-track");
-      track.setAttr("role", "progressbar");
-      track.setAttr("aria-valuemin", "0");
-      track.setAttr("aria-valuemax", String(nodes.length));
-      track.setAttr("aria-valuenow", String(done));
-      track.setAttr("aria-label", label);
-      const fill = track.createDiv("vam-research-progress-fill");
-      fill.style.width = `${nodes.length ? (done / nodes.length) * 100 : 0}%`;
-      progress.createSpan({ cls: "vam-status vam-status-running", text: t("ui.researching_0", running) });
-    } else if (failed.length)
-      this.renderNextStep(progress, failed, "ui.research_progress_failed_0", "ui.research_progress_failed_hint");
-    else if (asking.length)
-      this.renderNextStep(progress, asking, "ui.research_progress_open_0", "ui.research_progress_open_hint");
-    // A map nobody researched yet is not behind on anything.
-    else if (done && left.length)
-      this.renderNextStep(progress, left, "ui.research_progress_left_0", "ui.research_progress_left_hint");
+    // Full means finished (owner 2026-12-22): with questions still to check, a full count gives way to what is left.
+    if (nodes.length && (done < nodes.length || !asking.length)) this.renderCount(progress, done, nodes.length);
+    const titleOf = (node: MapNode): string => this.notes.get(node.id)?.title ?? node.path;
+    if (failed.length)
+      this.renderLeft(
+        progress,
+        t("ui.research_progress_failed_0", failed.length),
+        t("ui.research_progress_failed_hint"),
+        failed.map(node => ({ node, text: titleOf(node) }))
+      );
+    if (asking.length)
+      this.renderLeft(
+        progress,
+        t(
+          "ui.research_progress_open_0",
+          asking.reduce((sum, { count }) => sum + count, 0)
+        ),
+        t("ui.research_progress_open_hint"),
+        asking.map(({ node, count }) => ({ node, text: t("ui.research_left_open_0_1", titleOf(node), count) }))
+      );
+    // Expanding and integrating are not research: they are counted under their own word.
+    const busy = allNodes.filter(node => this.isResearching(node));
+    const running = busy.filter(node => !this.isOtherWork(node)).length;
+    if (running) progress.createSpan({ cls: "vam-status vam-status-running", text: t("ui.researching_0", running) });
+    if (busy.length > running)
+      progress.createSpan({
+        cls: "vam-status vam-status-running",
+        text: t("ui.ai_working_0", busy.length - running)
+      });
     if (plain)
       progress.createSpan({
         cls: "vam-status vam-status-running",
@@ -341,14 +363,33 @@ export class ResearchPaint {
         )
       });
   }
-  /** One line that says what is left; a click goes to the first card it is about. */
-  private renderNextStep(parent: HTMLElement, cards: MapNode[], text: TranslationKey, hint: TranslationKey): void {
+  private renderCount(parent: HTMLElement, done: number, total: number): void {
+    const label = t("ui.research_progress_0_of_1", done, total);
+    parent.createSpan({ cls: "vam-research-progress-label", text: label });
+    const track = parent.createDiv("vam-research-progress-track");
+    track.setAttr("role", "progressbar");
+    track.setAttr("aria-valuemin", "0");
+    track.setAttr("aria-valuemax", String(total));
+    track.setAttr("aria-valuenow", String(done));
+    track.setAttr("aria-label", label);
+    track.createDiv("vam-research-progress-fill").style.width = `${(done / total) * 100}%`;
+  }
+  /** What is left of one kind, as a button: it goes to the card, or lists the cards when there are several. */
+  private renderLeft(parent: HTMLElement, text: string, hint: string, rows: { node: MapNode; text: string }[]): void {
     const button = parent.createEl("button", {
       cls: "vam-research-progress-open",
-      text: t(text, cards.length),
-      attr: { type: "button", title: t(hint) }
+      text,
+      attr: { type: "button", title: hint }
     });
-    button.addEventListener("click", () => this.host.reveal(cards[0].path));
+    if (rows.length > 1) button.setAttr("aria-haspopup", "menu");
+    button.addEventListener("click", () => {
+      if (rows.length === 1) return void this.host.owner().revealPath(rows[0].node.path);
+      const menu = this.host.owner().uiParts.newMenu();
+      for (const { node, text } of rows)
+        menu.addItem(item => item.setTitle(text).onClick(() => void this.host.owner().revealPath(node.path)));
+      const box = button.getBoundingClientRect();
+      menu.showAtPosition({ x: box.left, y: box.bottom });
+    });
   }
   /** A topic waiting in a batch (multi-topic or shallow research) for a free slot; it is not running yet. */
   isResearchQueued(node: MapNode): boolean {

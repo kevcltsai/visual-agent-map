@@ -14,9 +14,9 @@ export function paintCardQuestion(
 ): void {
   const line = card.createEl("p", {
     cls: "vam-open-question-line",
-    attr: { title: `${question}\n\n${t("ui.card_open_question_hint")}` }
+    attr: { title: `${question}\n\n${t("ui.card_question_hint")}` }
   });
-  line.createSpan({ cls: "vam-open-question-text", text: t("ui.card_open_question_0", question) });
+  line.createSpan({ cls: "vam-open-question-text", text: t("ui.card_question_0", question) });
   const tools = cardToolbars.get(card);
   const first = tools?.children[0];
   if (!actions || !tools || !first) return;

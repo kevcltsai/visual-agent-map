@@ -19,6 +19,7 @@ import { SOURCE_LINE, stripImageLines } from "../../book-pipeline/image-slots";
 import { safeHref } from "../../book-pipeline/proof";
 import { singleLine } from "../../book-pipeline/text";
 import { withoutFullText } from "../../full-text";
+import { sentenceKind } from "../../own-view";
 import { withoutSourceQuotes, type QuoteCandidate } from "../../source-quotes";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
 import { AI_BOOK_PROOF_SCHEMA, parseAiProof } from "../book-pipeline/ai-proof";
@@ -176,8 +177,17 @@ export interface NoteProof {
   wording: string[];
   /** Every problem of the reply, also the ones the program ignores (a quote that is not in the note, a repeated id); what is not fixed is left unchanged. */
   problems: number;
-  /** Every check of the reply that is unverifiable, fluency aside. Nothing is written to the note for them. */
+  /**
+   * Every check of the reply that is unverifiable, fluency aside and without the writer's own view (a labelled inference, what the
+   * research did not find; see core/own-view.ts): no source could hold those. Nothing is written to the note for them.
+   */
   unverified: number;
+  /** The sentences behind `unverified`, as quoted: for the console, so a card kept below 高 can be explained. */
+  unverifiedQuotes: string[];
+  /** The sentences the proofread found right, as quoted. */
+  rightQuotes: string[];
+  /** The sentences behind `problems`, as quoted. */
+  problemQuotes: string[];
   /** Sources not read completely (unreadable: not fetched, not allowed, failed, over the limit, not text or no content; cut: too long to send), and the ones with no address or document. */
   unreadable: number;
   /** Facts found right in exactly one web page that was read and that their sentence cites, with what the proofreader copied from it. Not yet checked against the page. */
@@ -247,11 +257,23 @@ export function reviewNoteProof(
       (check.kind === "consistency" || (names.length > 0 && names.every(backs)));
     if (evidence) kept.push({ check, verdict: "problem" });
   }
+  const unverified = raw.checks.filter(
+    check =>
+      check.verdict === "unverifiable" &&
+      check.kind !== "fluency" &&
+      sentenceKind(check.quote, parts.join("\n")) !== "own"
+  );
+  const problems = raw.checks.filter(check => check.verdict === "problem");
   return {
     targets: fixTargetsOf(kept.map(item => item.check)).filter(target => !LINK_IN_QUOTE.test(target.quote)),
     wording: kept.filter(item => item.check.kind === "fluency").map(item => item.check.id),
-    problems: raw.checks.filter(check => check.verdict === "problem").length,
-    unverified: raw.checks.filter(check => check.verdict === "unverifiable" && check.kind !== "fluency").length,
+    problems: problems.length,
+    problemQuotes: problems.map(check => check.quote),
+    rightQuotes: raw.checks
+      .filter(check => check.verdict === "ok" && check.kind !== "fluency")
+      .map(check => check.quote),
+    unverified: unverified.length,
+    unverifiedQuotes: unverified.map(check => check.quote),
     unreadable: sources.filter(source => source.status !== "read").length + citations.unplaced,
     quotes
   };

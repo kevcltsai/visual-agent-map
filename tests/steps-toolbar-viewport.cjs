@@ -320,6 +320,22 @@ test('show all at the zoom floor starts at the top of a too-tall map instead of 
 });
 
 
+test('show all beside the floating chat window: a map wider than the free part starts right of the window, never under it', () => {
+  const inset = load('experiences/visual-map/viewport-inset.ts');
+  // A 640px window: the canvas is 568 wide, the chat covers 311 of it, the tabs on the right take 40.
+  const size = { width: 568, height: 600 };
+  const box = { top: 0, right: 40, bottom: 68, left: 311 };
+  const map = { minX: 0, minY: 0, maxX: 1000, maxY: 300 };
+  const left = inset.fitViewport(map, size, box, undefined, { x: 140, y: 150 });
+  assert.equal(left.zoom, 0.25);
+  assert.equal(left.x, 311 + 12, 'the central card is clear of the chat window');
+  const right = inset.fitViewport(map, size, box, undefined, { x: 900, y: 150 });
+  assert.equal(right.x + 1000 * right.zoom, 568 - 40 - 12, 'a map growing left keeps its central card on the right');
+  const small = { ...map, maxX: 400 };
+  const fit = inset.fitViewport(small, size, box);
+  assert.ok(fit.x >= 311 && fit.x + 400 * fit.zoom <= 528, 'a map that fits is centred in the free part');
+});
+
 // Show all frames annotated images too, anchors or not: right-clicking the picture is the only way to place the first anchor.
 const annotatedImage = (id, x, y, w = 320, h = 237) => ({ kind: 'annotated-image', id, path: 'p.png', x, y, w, h, anchors: [], relations: [] });
 const inCanvas = (box, vp, size = { width: 1000, height: 600 }) =>
@@ -1131,7 +1147,8 @@ test('card tool rows: stay clickable below 60% zoom, and with several cards sele
   view.mapCamera.applyStageTransform();
   view.map.viewport.zoom = 0.6;
   view.mapCamera.applyStageTransform();
-  assert.deepEqual(toggles, [['is-zoomed-out', true], ['is-zoomed-out', false]]);
+  assert.deepEqual(toggles.filter(([name]) => name === 'is-zoomed-out'), [['is-zoomed-out', true], ['is-zoomed-out', false]]);
+  assert.deepEqual(toggles.filter(([name]) => name === 'is-edge-tight').map(([, on]) => on), [true, true], 'the edge button keeps only its plus while its words do not fit the column gap');
   toggles.length = 0;
   view.selection.setSelected('a');
   view.selection.replaceMulti([]);
@@ -1198,6 +1215,46 @@ test('B28 fix: the view hands the selected card\'s own edge entries to the tool-
   assert.equal(classes.has('is-side-right'), false, 'the row is not put beside the card over the "+ card" entries');
 });
 
+test('a folded card keeps its Expand button clear of its own tool row, and pressing the button does not focus the card', () => {
+  const { view } = makeView();
+  const canvas = { left: 0, top: 0, right: 1400, bottom: 900 };
+  const nodes = [0, 1, 2].map(i => ({ id: `c${i}`, x: 0, y: i * 126, path: `c${i}.md`, parentId: null }));
+  view.map = { nodes, viewport: { x: 500, y: 300, zoom: 0.82 } };
+  view.mapCanvas.viewportEl = { toggleClass() {}, clientWidth: 1400, clientHeight: 900, getBoundingClientRect: () => canvas };
+  view.contentEl = { querySelector: () => null };
+  view.mapCamera.canvasInsets = () => ({ top: 0, right: 0, bottom: 0, left: 0 });
+  const rectOf = node => { const v = view.map.viewport, left = node.x * v.zoom + v.x, top = node.y * v.zoom + v.y; return { left, top, right: left + 280 * v.zoom, bottom: top + 102 * v.zoom, width: 280 * v.zoom, height: 102 * v.zoom }; };
+  const foldOf = node => { const card = rectOf(node); return { left: card.right - 52, right: card.right - 12, top: card.top + 11, bottom: card.top + 30 }; };
+  const place = foldShown => {
+    const classes = new Set(), style = {};
+    const tools = { style: { removeProperty: name => { delete style[name]; }, setProperty: (name, value) => { style[name] = value; } }, toggleClass: (name, on) => (on ? classes.add(name) : classes.delete(name)), getBoundingClientRect: () => ({ width: 120, height: 32 }) };
+    for (const node of nodes) view.mapCanvas.cardEls.set(node.id, { isConnected: true, getBoundingClientRect: () => rectOf(node), querySelector: selector => (selector === ':scope > .vam-node-tools' ? tools : foldShown && selector === '.vam-node-header > .vam-collapse-button' ? { getBoundingClientRect: () => foldOf(node) } : null) });
+    view.cardToolbar.alignCardTools(view.mapCanvas.cardEls.get('c1'));
+    const card = rectOf(nodes[1]), zoom = view.map.viewport.zoom;
+    if (classes.has('is-side-left') || classes.has('is-side-right') || classes.has('is-below')) return false;
+    const bottom = card.top + 6 + parseFloat(style['--vam-tools-inset'] || '0') * zoom;
+    const right = card.right - 10 * zoom + parseFloat(style.translate || '0') * zoom;
+    return inset.rectsIntersect({ left: right - 120, right, top: bottom - 32, bottom }, foldOf(nodes[1]));
+  };
+  assert.equal(place(true), false, 'the row is not over the Expand button');
+  const button = { on: {}, classes: [], attrs: {}, addClass(...names) { this.classes.push(...names); }, setAttr(name, value) { this.attrs[name] = value; }, addEventListener(name, run) { this.on[name] = run; } };
+  let opened = 0, kept = 0;
+  const order = [];
+  view.uiParts.foldButton({ createEl: () => button, closest: selector => (selector === '.vam-node' ? { isConnected: true, focus: () => order.push('focus') } : null) }, 4, () => { opened++; order.push('open'); });
+  button.on.mousedown({ preventDefault: () => kept++ });
+  button.on.click({ stopPropagation() {} });
+  assert.deepEqual([opened, kept, button.attrs['aria-expanded']], [1, 1, 'false']);
+  assert.deepEqual(order, ['focus', 'open'], 'the click gives the card the focus, so the arrow keys go on from it');
+  // Leaving another card's text field redraws the canvas while the focus moves: the old card is gone, the new one takes it.
+  const redrawn = { focus: () => order.push('new card') };
+  const old = { isConnected: true, dataset: { nodeId: 'c1' }, focus() { this.isConnected = false; } };
+  view.contentEl = { querySelector: selector => (selector === '[data-node-id="c1"]' ? redrawn : null) };
+  view.uiParts.foldButton({ createEl: () => button, closest: () => old }, 4, () => order.push('open'));
+  order.length = 0;
+  button.on.click({ stopPropagation() {} });
+  assert.deepEqual(order, ['new card', 'open']);
+});
+
 test('chooseCardToolsSpot: at 25% a selected 70x25 card keeps its centre free of the tool row, so the second click of a double-click hits the card', () => {
   const card = { left: 400, right: 470, top: 300, bottom: 325 };
   const size = { width: 173, height: 32 };
@@ -1251,4 +1308,20 @@ test('Show all reads each card height from the drawn card, with no search of the
   assert.equal(searches, 0);
   const vp = view.map.viewport;
   assert.ok((300 + 900) * vp.zoom + vp.y <= 600 + 1e-6, 'the drawn height is what is framed');
+});
+
+test('opening a branch pans just enough to show its cards, at the same zoom, and never pushes the opened card out', () => {
+  const { panToShow } = support.load('experiences/visual-map/viewport-pan.ts');
+  const size = { width: 1056, height: 774 }, inset = { top: 0, right: 40, bottom: 80, left: 0 };
+  const box = (x, y) => ({ x, y, w: 280, h: 80 });
+  const view = { x: 0, y: 0, zoom: 1 };
+  const kept = box(540, 240);
+  const pan = (boxes, keep = kept) => { const v = panToShow(view, boxes, keep, size, inset); return [v.x, v.y, v.zoom]; };
+  assert.deepEqual(pan([box(700, 100), box(700, 400)]), [0, 0, 1], 'all shown: nothing moves');
+  assert.deepEqual(pan([box(900, 100), box(900, 400)]), [-180, 0, 1], 'cut off on the right: only that much, only sideways');
+  assert.deepEqual(pan([box(700, -100), box(700, 200)]), [0, 116, 1], 'above the canvas');
+  const [, y] = pan([box(700, 100), box(700, 2000)]);
+  assert.equal(y, 16 - 240, 'more cards than fit: as far as the opened card allows');
+  const [, up] = pan([box(700, -2000), box(700, 100)]);
+  assert.equal(up, 774 - 80 - 16 - 320, 'and the same the other way');
 });

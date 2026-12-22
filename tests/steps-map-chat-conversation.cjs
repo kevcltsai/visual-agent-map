@@ -464,6 +464,7 @@ function turnRig(options = {}) {
     buildRequest: (message, origin, signal, choice) => { log.push(['build', message]); (state.builtWith ??= []).push(choice.model); state.buildSignal = signal; return state.build(message, origin, signal); },
     confirmAiUsage: async (model, run, hooks) => {
       log.push(['confirm']); (state.confirmedFor ??= []).push(model);
+      if (state.confirmAs === 'explained') { hooks.explained(); return false; }
       if (state.pending && !state.confirmAs.startsWith('hold')) { if (state.confirmAs === 'declined') { hooks.noticeOpening?.(); return false; } state.pending = false; }
       if (state.confirmAs === 'throw') throw new Error('confirm boom');
       if (state.confirmAs === 'declined') { hooks.noticeOpening?.(); return false; }
@@ -709,6 +710,14 @@ for (const [name, confirmAs, again, text] of [
     assert.equal(r.state.requests.length, 0);
   });
 }
+
+test('turn: a card already said why nothing was sent: the text goes back without a second Notice', async () => {
+  const r = turnRig({ pending: true, confirmAs: 'explained' });
+  await start(r);
+  assert.equal(all(r, 'notice').length, 0);
+  assert.deepEqual(first(r, 'retract'), ['retract', 'hello']);
+  assert.equal(all(r, 'interrupt').at(-1)[1], 'not_ready');
+});
 
 test('turn: the two not-sent Notices differ (draft vs kept)', async () => {
   const a = turnRig({ confirmAs: 'declined' });
@@ -1261,7 +1270,7 @@ test('turn: no AI tool found: the setup card has opened, nothing is built or sen
   assert.equal(r.state.requests.length, 0);
   assert.deepEqual(all(r, 'retract')[0], ['retract', 'hello']);
   assert.equal(all(r, 'interrupt').at(-1)[1], 'not_ready');
-  assert.equal(all(r, 'notice').length, 1);
+  assert.equal(all(r, 'notice').length, 0, 'the card says it; no second notice');
 });
 
 test('turn: a tool is found (not blocked): the turn goes on as before', async () => {
@@ -1370,7 +1379,7 @@ test('pictures off: the plan gate estimate does not count a picture search (the 
   await free.user(REPLY([research({ images: true })], { changeRequested: false }), '研究咖啡機');
   assert.equal(free.plans.length, 1);
   assert.equal(free.plans[0].estimatedCalls, off + 1, 'without the words the picture search is one more call');
-  assert.equal(off, 7, 'one research card: the plan, the look-up and its second round, the research, two passes and the diagram, no picture search');
+  assert.equal(off, 8, 'one research card: the plan, the look-up and its second round, the research, two passes, the second look and the diagram, no picture search');
 });
 
 test('pictures off: a later automatic round of the same request is off too, whatever its reply says', async () => {
@@ -1417,7 +1426,7 @@ test('pictures off: a follow-up typed during the run that says it counts, for th
   const gate = picturesRig();
   gate.panel.takeSteerTexts = () => ['這次不要找圖'];
   await gate.user(REPLY([research({ images: true })], { changeRequested: false }), '研究咖啡機');
-  assert.equal(gate.plans[0].estimatedCalls, 7);
+  assert.equal(gate.plans[0].estimatedCalls, 8);
 });
 
 // Building a tree does not start its research (owner 2026-12-16): it is held, and the last reply offers it as a button.
@@ -1466,6 +1475,21 @@ test('turn: a new tree with research applies the tree only, says so, and offers 
   assert.deepEqual(r.applied, ['add_child', 'add_child']);
   assert.match(first(r, 'finish')[1], /Research has not started/);
   assert.deepEqual(offers.map(o => o.label), ['Research this tree', 'a', 'b']);
+});
+
+test('turn: the button of a held research keeps the quick research the user named', async () => {
+  const { asksQuickResearch } = load('core/quick-research.ts');
+  for (const [words, quick] of [['build a tree and quick research it', true], ['build a tree and research it', false]]) {
+    const r = turnRig();
+    const offers = [];
+    r.panel.attachUpgrades = list => offers.push(...list);
+    r.ports.applyActions = () => Promise.resolve([{ status: 'done', text: 'ok' }]);
+    r.panel.takeSteerTexts = () => [words];
+    await start(r);
+    r.state.requests[0].resolve(REPLY([add('r', ''), add('c', 'new:r'), study('new:c')], { remaining: '' }));
+    await r.sending;
+    assert.equal(asksQuickResearch(offers[0].message), quick, offers[0].message);
+  }
 });
 
 // Research the user did not ask for waits for a button (owner 2026-12-16: map chat is for fast analysis).

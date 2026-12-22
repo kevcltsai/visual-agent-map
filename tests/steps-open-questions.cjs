@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { load } = require('./support.cjs');
-const { openQuestionsOf, questionForUser, withAnswerBoxes, settleQuestion, keepSettledQuestions } = load('core/open-questions.ts');
+const { openQuestionsOf, openQuestionsFor, questionForUser, withAnswerBoxes, settleQuestion, keepSettledQuestions } = load('core/open-questions.ts');
 
 const same = (a, b) => assert.equal(JSON.stringify(a), JSON.stringify(b));
 const fixture = name => fs.readFileSync(path.join(__dirname, 'fixtures', name), 'utf8');
@@ -53,6 +53,14 @@ test('only a marked question asks the user, at most one a card; follow-ups and o
   same(questionForUser('c3', '### Open questions to check\n- Could research next: Taxes?\n- [ ] **Your answer needed:** Which budget?\n'), 'Which budget?');
   same(questionForUser('c4', fixture('p27c-old-format-note.md')), null);
   same(questionForUser('c5', '### 核心結論\n- 要你回答：不在這一段\n'), null);
+});
+
+test('a card counts its marked question alone; the unmarked ones of an older note keep their place, follow-ups are never counted', () => {
+  same(openQuestionsFor('o1', '### 待確認問題\n- 甲？\n- 可以接著研究：南部？\n- [ ] 要你回答：乙？\n'), ['乙？']);
+  same(openQuestionsFor('o2', '### 待確認問題\n- 甲？\n- [x] 丙？\n- 乙？\n'), ['甲？', '乙？']);
+  same(openQuestionsFor('o3', '### 待确认问题\n- 可以接着研究：南部？\n'), []);
+  same(openQuestionsFor('o4', '### Open questions to check\n- **Could research next:** Taxes?\n'), []);
+  same(openQuestionsFor('o2', '### 待確認問題\n- 丁？\n'), ['丁？']);
 });
 
 test('a ticked question is gone, and the cached read follows the text', () => {

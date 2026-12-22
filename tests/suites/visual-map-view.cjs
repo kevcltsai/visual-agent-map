@@ -1069,7 +1069,7 @@ integrationTest('topic outline: switching to another map tab re-syncs the outlin
   state.views = []; plugin.releaseOutline(a);
   assert.equal(outlined.map, null, 'no map left: the outline empties');
 });
-integrationTest('card toolbar: a selected card shows labelled AI explore, Style, Note and ⋯ buttons (a locked card too; read-only only Note and ⋯); no Add, no hover icon row, no + circle, no select-mode tools (the title is edited in place, so no Rename)', () => {
+integrationTest('card toolbar: a selected card shows labelled AI, Style, Note and ⋯ buttons (a locked card too; read-only only Note and ⋯); no Add, no hover icon row, no + circle, no select-mode tools (the title is edited in place, so no Rename)', () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   // The tools float over the card's top edge, hidden until focus or selection (no longer hover), and take no space.
   assert.match(css, /^\.vam-node > \.vam-node-tools \{ position: absolute;[^}]*bottom: calc\(100% - 6px\);[^}]*opacity: 0; visibility: hidden;[^}]*width: max-content;/m);
@@ -1086,14 +1086,14 @@ integrationTest('card toolbar: a selected card shows labelled AI explore, Style,
     return tools.children.filter(child => child.tag === 'button');
   };
   const names = buttons => buttons.map(button => button.text);
-  const expected = ['Style', 'Note', '⋯'];
-  // Unfolded card with a subtopic, a leaf and a folded card all show the same three buttons; Collapse, This card and Select subcards are not tools any more.
+  const expected = ['AI', 'Style', 'Note', '⋯'];
+  // Unfolded card with a subtopic, a leaf and a folded card all show the same four buttons; Collapse, This card and Select subcards are not tools any more.
   const buttons = toolsOf();
-  assert.deepEqual(names(buttons), expected, 'three labelled buttons in order');
+  assert.deepEqual(names(buttons), expected, 'four labelled buttons in order');
   assert.ok(buttons.every(button => button.classes.has('vam-card-tool') && !button.iconName), 'text buttons, no icon-only tool');
-  assert.deepEqual(buttons.map(button => [...button.classes].find(name => name !== 'vam-card-tool')), ['vam-card-tool-style', 'vam-detail-button', 'vam-card-tool-more']);
-  assert.equal(buttons.filter(button => button.classes.has('vam-ai-explore')).length, 0, 'no AI button: the chat window is the one way into AI');
-  const [, note, more] = buttons;
+  assert.deepEqual(buttons.map(button => [...button.classes].find(name => name !== 'vam-card-tool')), ['vam-card-tool-ai', 'vam-card-tool-style', 'vam-detail-button', 'vam-card-tool-more']);
+  assert.equal(buttons[0].attrs['aria-haspopup'], 'menu', 'AI opens a menu; it starts nothing itself');
+  const [, , note, more] = buttons;
   assert.match(note.attrs['aria-label'], /^Note: open in the right sidebar/); assert.equal(more.attrs['aria-label'], 'More card actions'); assert.equal(more.attrs['aria-haspopup'], 'menu');
   assert.equal(buttons.some(button => button.classes.has('vam-collapse-button')), false, 'the fold control is not a tool');
   assert.deepEqual(names(toolsOf(({ view }) => { view.map.nodes = view.map.nodes.filter(item => item.id !== 'c'); })), expected, 'leaf');
@@ -1253,7 +1253,7 @@ integrationTest('UI wording: short research (subtopic research), not shallow res
   const source = require('../support.cjs').i18nSource();
   const values = [...source.matchAll(/^  "((?:ui|notice|modal|settings)\.[^"]+)": "((?:[^"\\]|\\.)*)"/gm)];
   // 淺研究 names the third research level only (D-2026-12-16b), never the short research of new subtopics.
-  const level = /^ui\.(card_menu_brief_research|research_all_preview(_pick_title)?|research_media_light)$/;
+  const level = /^ui\.(card_menu_brief_research|research_all_preview(_pick_title)?)$/;
   assert.deepEqual(values.filter(([, key, text]) => /shallow research|檢查整合草稿/i.test(text) || (/淺研究/.test(text) && !level.test(key))).map(([, key]) => key), []);
   assert.equal(translate('zh-TW', 'ui.review_the_synthesis_draft'), '請檢閱整合草稿。');
   assert.equal(translate('zh-TW', 'ui.shallow_research_counts', 1, 3), '子卡片快速研究：完成 1／3'); assert.equal(translate('en', 'ui.shallow_research_counts', 1, 3), 'Quick research of the subcards: 1 of 3 done');
@@ -3448,15 +3448,15 @@ integrationTest('hypothesis-evidence: a merge that drops same-pair relations sho
   const same = heMergeNotices([{ kind: 'supports', from: 'f1', to: 'x' }, { kind: 'related', from: 'f2', to: 'x' }, { kind: 'contradicts', from: 'x', to: 'hyp' }], ['f1', 'f2'], 'f1');
   assert.deepEqual(plain(same.result), { droppedCycles: 0, droppedSamePair: 1 });
   assert.equal(same.view.mergeFlow.droppedSamePairOfLastMerge(), 1);
-  assert.deepEqual(same.notices, ['Removed 1 duplicate relation(s) (only one relation is kept for each pair of cards)'], 'the same-pair sentence alone');
+  assert.deepEqual(same.notices, ['Removed 1 extra relation(s): two cards keep only one relation between them. To get them back, undo the whole change.'], 'the same-pair sentence alone');
   const two = heMergeNotices([{ kind: 'supports', from: 'f1', to: 'x' }, { kind: 'supports', from: 'f2', to: 'x' }, { kind: 'related', from: 'x', to: 'f1' }, { kind: 'verifies', from: 'f2', to: 'hyp' }], ['f1', 'f2'], 'f1');
   assert.equal(two.view.mergeFlow.droppedSamePairOfLastMerge(), 2);
-  assert.deepEqual(two.notices, ['Removed 2 duplicate relation(s) (only one relation is kept for each pair of cards)']);
+  assert.deepEqual(two.notices, ['Removed 2 extra relation(s): two cards keep only one relation between them. To get them back, undo the whole change.']);
   const both = heMergeNotices([{ kind: 'prerequisite', from: 'f1', to: 'x' }, { kind: 'prerequisite', from: 'x', to: 'hyp' }, { kind: 'prerequisite', from: 'hyp', to: 'f2' }, { kind: 'supports', from: 'f1', to: 'hyp' }], ['f1', 'f2'], 'f1');
   assert.deepEqual(plain(both.result), { droppedCycles: 1, droppedSamePair: 1 });
-  assert.deepEqual(both.notices, ['Removed 1 duplicate relation(s) (only one relation is kept for each pair of cards)', 'Removed 1 derives-from or prerequisite link(s) that would form a cycle'], 'both sentences show when both happened');
+  assert.deepEqual(both.notices, ['Removed 1 extra relation(s): two cards keep only one relation between them. To get them back, undo the whole change.', 'Removed 1 derives-from or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.'], 'both sentences show when both happened');
   const cycleOnly = heMergeNotices([{ kind: 'prerequisite', from: 'f1', to: 'x' }, { kind: 'prerequisite', from: 'x', to: 'hyp' }, { kind: 'prerequisite', from: 'hyp', to: 'f2' }], ['f1', 'f2'], 'f1');
-  assert.deepEqual(cycleOnly.notices, ['Removed 1 derives-from or prerequisite link(s) that would form a cycle'], 'the cycle notice alone is unchanged');
+  assert.deepEqual(cycleOnly.notices, ['Removed 1 derives-from or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.'], 'the cycle notice alone is unchanged');
   const none = heMergeNotices([{ kind: 'supports', from: 'f1', to: 'x' }], ['f1', 'f2'], 'f1');
   assert.deepEqual(none.notices, [], 'nothing dropped: no Notice');
 });
@@ -3464,7 +3464,7 @@ integrationTest('hypothesis-evidence: every merge path hands the retarget result
   const view = ['view', 'merge-flow', 'topic-removal'].map(name => fs.readFileSync(path.join(root, `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
   assert.equal((view.match(/this\.takeRetargetDrops\(retargetRelationsToTopic\(/g) ?? []).length, 3, 'merge, merge into a target and remove-with-adopter all record both counts');
   assert.doesNotMatch(view, /lastDroppedCycles = retargetTopicRelations/);
-  const texts = { en: 'Removed {0} duplicate relation(s) (only one relation is kept for each pair of cards)', 'zh-TW': '已移除 {0} 條重複的關係（同一對卡片只保留一條）', 'zh-CN': '已移除 {0} 条重复的关系（同一对卡片只保留一条）' };
+  const texts = { en: 'Removed {0} extra relation(s): two cards keep only one relation between them. To get them back, undo the whole change.', 'zh-TW': '同一對卡片只留一條關係，拿掉了多的 {0} 條。要拿回來，只能復原這整個動作。', 'zh-CN': '同一对卡片只留一条关系，去掉了多的 {0} 条。要拿回来，只能复原这整个操作。' };
   for (const [lang, text] of Object.entries(texts)) assert.equal(load('i18n.ts').translate(lang, 'ui.merge_dropped_same_pair_0', '3'), text.replace('{0}', '3'), lang);
 });
 // ---- topic markers (ticket 33, P2b) ----
@@ -4946,6 +4946,9 @@ integrationTest('B17 narrow header: under 560px the pane gets is-header-narrow a
   const more = dom.find(fx.header, c => c.tag === 'button' && c.dataset.icon === 'more-vertical');
   more.click(); const wide = menus.at(-1).items.map(i => i.title);
   assert.equal(wide.includes('Search this map') || wide.includes('Reader'), false, 'wide: none of the header tools is repeated in ⋯');
+  // Short of room but not narrow: the stylesheet folds search and redo away, and ⋯ lists just those two.
+  const fold = dom.find(fx.header, c => dom.hasCls(c, 'vam-header-fold')); fold.offsetParent = null;
+  more.click(); assert.deepEqual(menus.at(-1).items.slice(0, 2).map(i => i.title), ['Search this map', 'Redo']); delete fold.offsetParent;
   width = 380; fx.view.onResize();
   assert.equal(fx.header.hasClass('is-header-narrow'), true, '380px is narrow');
   more.click(); const narrow = menus.at(-1);

@@ -21,6 +21,7 @@ import { type UiParts } from "./ui-parts";
 export const cardToolbars = new WeakMap<HTMLElement, HTMLElement>();
 /** The class of each card toolbar button (paintCardTool): the styles and the tests find a button by it. */
 const CARD_TOOL_CLASSES: Partial<Record<CardActionId, string>> = {
+  ai: "vam-card-tool-ai",
   style: "vam-card-tool-style",
   "open-note": "vam-detail-button"
 };
@@ -56,7 +57,7 @@ export class CardToolbar {
     return this.host.mapCanvas();
   }
   /**
-   * The selected card's toolbar, from the card action list (card-actions.ts CARD_TOOLBAR, B08): an ordinary card "AI explore |
+   * The selected card's toolbar, from the card action list (card-actions.ts CARD_TOOLBAR, B08): an ordinary card "AI |
    * Style | Note | ⋯". A button the moment refuses for
    * loading or a picture-book lock is not drawn (read-only leaves Note alone); another refusal says why on click. Every
    * button has a text label.
@@ -101,6 +102,10 @@ export class CardToolbar {
     button.addEventListener("click", event => (plain ? run(event) : this.host.whenEditing(() => run(event), [])));
     if (action.id === "open-note") button.setAttr("aria-label", t("ui.card_tool_note_label"));
     if (action.id === "style") button.setAttr("aria-haspopup", "dialog");
+    if (action.id === "ai") {
+      button.setAttr("aria-haspopup", "menu");
+      button.setAttr("aria-label", t("ui.card_tool_ai_label"));
+    }
   }
   /** Fits the row for a pointer entering the card without moving the canvas: hovering is not navigating. */
   alignCardToolsOnHover(card: HTMLElement): void {
@@ -185,6 +190,8 @@ export class CardToolbar {
     }
     // The edge entries (V3.3 A6/B28) sit outside the card on the side children grow toward; the row keeps off them.
     const edge = card.querySelector<HTMLElement>(":scope > .vam-card-edge")?.getBoundingClientRect();
+    // So does a folded card's Expand button, in the corner where the row would otherwise lie.
+    const fold = card.querySelector<HTMLElement>(".vam-node-header > .vam-collapse-button")?.getBoundingClientRect();
     const titleBox = card.querySelector<HTMLElement>(":scope > .vam-card-title")?.getBoundingClientRect();
     const spot = chooseCardToolsSpot({
       card: cardRect,
@@ -194,7 +201,7 @@ export class CardToolbar {
       controls: this.host.floatingControlRects(),
       visible,
       rightGap: cardToolsSideGap("right", zoom) * zoom,
-      avoid: edge && edge.right > edge.left && edge.bottom > edge.top ? [edge] : [],
+      avoid: [edge, fold].filter(rect => !!rect && rect.right > rect.left && rect.bottom > rect.top) as DOMRect[],
       title: titleBox && titleBox.right > titleBox.left && titleBox.bottom > titleBox.top ? titleBox : undefined
     });
     // Panning moves every card alike, so the side and inset chosen here stay right. In memory only, like keyboard navigation.

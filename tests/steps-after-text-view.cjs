@@ -950,7 +950,9 @@ for (const D of DIRS) {
     await done(h);
     assert.equal(h.view.mapCanvas.textEls.has('t1'), false, 'the block is not drawn while folded');
     const folded = snap(h);
-    for (const k of ['t1', 'C1', 'Child']) assert.deepEqual(folded[k], before[k], `${k} (hidden) keeps its place`);
+    if (!WHOLE.includes(D)) assert.deepEqual(folded.Root, before.Root, 'folding moves nothing');
+    // A layout that takes the whole map again may move the folded topic: its hidden branch goes with it.
+    for (const k of ['t1', 'C1', 'Child']) assert.deepEqual(rel(folded, k, 'Root'), rel(before, k, 'Root'), `${k} (hidden) keeps its place beside its topic`);
     h.view.layoutControls.toggleCollapsed(h.view.map.nodes[0]);
     await done(h);
     const after = snap(h);

@@ -533,6 +533,62 @@ integrationTest('a folder-setting change moves every mind map with notes and cro
   await assertResolves(vault);
 });
 
+/** Like the disk of a Mac or Windows PC: two names that differ only by letter case are one entry. */
+const ignoresCase = vault => {
+  const { app, files } = vault;
+  const create = app.vault.createFolder;
+  app.vault.createFolder = async path => { if ([...files.keys()].some(key => key.toLowerCase() === path.toLowerCase())) throw new Error('Folder already exists.'); return create(path); };
+};
+const organizedVault = async () => {
+  const vault = await legacyVault();
+  const { repo, app } = vault;
+  app.vault.modify = async (file, content) => app.vault.process(file, () => content);
+  await repo.organizeWorkspaceFolders(await repo.planOrganizeWorkspaceFolders());
+  await app.vault.create('Agent Workspace/Mind Maps/stray.md', 'keep');
+  ignoresCase(vault);
+  return vault;
+};
+
+integrationTest('changing only the letter case of the Mind Maps folder renames it with everything in it, and every path follows', async () => {
+  const vault = await organizedVault();
+  const { repo, app } = vault;
+  const before = [...vault.files.keys()].map(path => path.replace('Agent Workspace/Mind Maps', 'Agent Workspace/mind maps')).sort();
+  const mapping = await repo.changeMapFolder('mindMapsFolder', 'Agent Workspace/mind maps');
+  assert.equal(repo.settings.mindMapsFolder, 'Agent Workspace/mind maps');
+  assert.deepEqual([...vault.files.keys()].sort(), before, 'the same files, none lost and none added');
+  assert.equal(mapping.get('Agent Workspace/Mind Maps/Alpha/Map.md'), 'Agent Workspace/mind maps/Alpha/Map.md');
+  assert.ok(mapping.size > 1, 'every map is reported to the open views');
+  assert.equal(vault.contents.get('Agent Workspace/mind maps/stray.md'), 'keep');
+  for (const [path, text] of vault.contents) assert.ok(!String(text).includes('Agent Workspace/Mind Maps/'), `${path} still names the old folder`);
+  await assertResolves(vault);
+  assert.equal(await repo.createMap('Next'), 'Agent Workspace/mind maps/Next/Map.md');
+  assert.deepEqual(vault.trashed.filter(path => /mind maps/i.test(path)), []);
+  assert.ok(app.vault.getAbstractFileByPath('Agent Workspace/mind maps'));
+});
+
+integrationTest('a letter-case change of the map folder that fails puts the old name and every byte back', async () => {
+  const vault = await organizedVault();
+  const { repo, app } = vault;
+  const before = snapshot(vault);
+  const process = app.vault.process;
+  let writes = 0;
+  app.vault.process = async (file, change) => { if (++writes === 3) throw new Error('injected write failure'); return process(file, change); };
+  await assert.rejects(repo.changeMapFolder('mindMapsFolder', 'Agent Workspace/mind maps'), /injected write failure/);
+  assert.ok(writes >= 3, 'the failure came after the folder had its new name');
+  assert.equal(repo.settings.mindMapsFolder, 'Agent Workspace/Mind Maps');
+  assertUnchanged(vault, before, 'after the rollback');
+});
+
+integrationTest('a map folder name that differs only by letter case from another folder is refused with what to do next', async () => {
+  const vault = await organizedVault();
+  const { repo, app } = vault;
+  await app.vault.createFolder('Agent Workspace/Ideas');
+  const before = snapshot(vault);
+  await assert.rejects(repo.changeMapFolder('mindMapsFolder', 'Agent Workspace/ideas'), /"Ideas" is already there.*Enter a different name, or "Ideas" exactly as written\./);
+  assert.equal(repo.settings.mindMapsFolder, 'Agent Workspace/Mind Maps');
+  assertUnchanged(vault, before, 'after the refusal');
+});
+
 integrationTest('a folder-setting change never deletes a non-empty old folder', async () => {
   const { repo, app } = fixture('en');
   await repo.createMap('A'); await app.vault.create('Agent Workspace/Mind Maps/stray.md', 'keep');

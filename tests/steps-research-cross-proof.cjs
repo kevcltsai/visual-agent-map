@@ -136,7 +136,8 @@ async function batch({ hold = [], reply = bothFixed, own = () => undefined, time
   const saved = async () => { for (const text of await files()) if (!/More on/.test(text)) return false; return true; };
   return { ...h, start: go, own: single, cross, sent, charts, live, files, saved, done: async () => { await h.finished(); await settled(); } };
 }
-const line = () => notices.find(item => /Proofread|not proofread/i.test(item)) ?? '';
+const LEFT = /cards may still disagree/;
+const line = () => notices.find(item => LEFT.test(item)) ?? '';
 const allSaved = async h => { for (let i = 0; i < 400 && !(await h.saved()); i++) await new Promise(resolve => setTimeout(resolve, 5)); assert.ok(await h.saved(), 'every note is saved'); };
 
 test('1: asked right after the last save while the cards\' own proofreads still run; applied after their fixes and the picture search', async () => {
@@ -161,7 +162,7 @@ test('1: asked right after the last save while the cards\' own proofreads still 
   for (const node of [h.root, h.kids[1]]) assert.match(await h.raw(node), /takes 77/);
   assert.match(await h.raw(h.kids[1]), /Yet more on Kid2/, 'the card\'s own fix is kept');
   assert.equal(h.sent.length, 1);
-  assert.match(line(), /3 fixed/);
+  assert.equal(line(), '', 'all fixed: nothing is left to say');
 });
 
 for (const [name, change] of [
@@ -180,7 +181,7 @@ for (const [name, change] of [
     h.cross.open(); await run; await h.done();
     assert.equal(await h.raw(h.kids[1]), before);
     assert.match(await h.raw(h.root), /takes 77/);
-    assert.match(line(), /1 fixed, 1 possible problems left unchanged/);
+    assert.match(line(), LEFT, 'one was not written: it says what to do');
   });
 
 test('3: the parent is fixed too; one fix of several is undone and redone alone', async () => {
@@ -264,8 +265,7 @@ test('5: a failure, a time limit, a reply of no use or too much text: the notes 
     h.cross.open(); await run; await h.done();
     assert.deepEqual(unmarked(await h.files()), unmarked(before), name);
     assert.equal(h.sent.length, calls, name);
-    assert.match(line(), /cards were not proofread/, name);
-    assert.doesNotMatch(line(), /no problems found/, name);
+    assert.match(line(), LEFT, name);
     assert.equal(h.state().succeeded, 3, name);
     assert.equal(h.charts.length, 3, name);
   }
@@ -311,7 +311,6 @@ for (const when of ['while the cards still run', 'after the runs'])
     assert.deepEqual(unmarked(await h.files()), unmarked(before));
     assert.equal(h.charts.length, 0);
     assert.equal(h.live.size, 0);
-    assert.doesNotMatch(line(), /no problems found/);
     // Another research of one card afterwards is an ordinary one: its charts start at once.
     h.select([h.kids[1].id]); await startRaw(h); await h.done();
     assert.equal(h.sent.length, 1);
@@ -359,7 +358,7 @@ test('research all says what came of the proofread between the cards of a knowle
   const h = await batch({ make: raHarness, knowledge: true, children: 3, reply: () => { throw Object.assign(new Error('x'), { code: 'timeout' }); } });
   await h.view.researchAll.startResearchAll(); await settled();
   assert.equal(h.sent.length, 1);
-  assert.match(line(), /not proofread/i);
+  assert.match(line(), LEFT);
 });
 
 test('the last card saved without its own settled figure: the cross proofread it starts is not given that figure', async () => {

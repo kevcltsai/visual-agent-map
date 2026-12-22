@@ -393,6 +393,23 @@ test('partialReply never throws and only ever returns a prefix as the buffer gro
   }
   assert.equal(last, 'Line one\nSay "hi" \u4e2d\u6587 \ud83d\ude00 end');
 });
+test('service hands over the new cards while they are written, from Claude\'s JSON and from Codex\'s text alike', async () => {
+  const json = JSON.stringify({ reply: '好', changeRequested: true, actions: [
+    { kind: 'add_child', parentId: '', ref: 'n1', title: '咖啡', summary: '' },
+    { kind: 'add_child', parentId: 'new:n1', ref: 'n2', title: '粗細', summary: '' }
+  ] });
+  const follow = async feed => {
+    const seen = [];
+    const service = new MapChatService(async (_request, _signal, _prepared, onJson, hooks) => { feed(onJson, hooks); return reply(); });
+    await service.chat(request(), new AbortController().signal, undefined, undefined, undefined, undefined, growing => seen.push([growing.cards.length, growing.writing && growing.writing.parentId]));
+    return JSON.stringify(seen.filter((entry, at) => !at || String(entry) !== String(seen[at - 1])));
+  };
+  const cuts = Array.from({ length: json.length + 1 }, (_, at) => json.slice(0, at));
+  const steps = JSON.stringify([[0, ''], [1, null], [1, 'new:n1'], [2, null]]);
+  assert.equal(await follow(onJson => cuts.forEach(cut => onJson(cut))), steps);
+  assert.equal(await follow((_onJson, hooks) => cuts.forEach(cut => hooks.onText('Here it is:\n' + cut))), steps);
+});
+
 test('service streams reply growth through onStructuredJson, resets on a new call, and returns the parsed result', async () => {
   const seen = [];
   const raw = JSON.stringify({ reply: 'Hello world', actions: [item('rename_topic', { nodeId: 'a', title: 'T' }), item('rename_topic', { nodeId: 'zz', title: 'T' })] });
@@ -625,7 +642,7 @@ test('C1: the prompt forbids counts in "reply" and keeps the one-sentence rule w
   assert.match(mapChatStep.render(request({ language: 'zh-TW' })), /只用一句話說明將要做什麼/);
 });
 test('C1: the style is not part of the action schema, and the step version is 22 (version 22: auditing the whole map researches its main cards, not only the root, and no requested item is announced as skipped; version 21: a batch whose notes are not in the context selects the cards instead of asking the user to, and a title plus a list is one root card with the items as children; version 20: find_images takes several targets and the picture is put in automatically; version 16 added the image anchor actions; the prompt lost the detailed and redo texts, gained the no-count rule, the topic-type and relation text and the change-kind text and the reply-undo text, and the add and remove relation text (chat 06) and the sibling order text (chat 07) and the appearance text (chat 08) and the reorder_topics text (persona 23), and the hypothesis leaning text (leaning, strength none); D-2026-10-231: mode replaces depth)', () => {
-  assert.equal(mapChatStep.version, 51);
+  assert.equal(mapChatStep.version, 53);
   assert.equal(JSON.stringify(MAP_CHAT_SCHEMA).includes('style'), false);
 });
 
@@ -862,9 +879,9 @@ test('chat 04: deleting a branch no longer needs a plan (the reply is one undo s
 test('B1 plan: 10 research targets need a plan, 9 do not; no targets means the selection at that point', () => {
   assert.equal(MAP_CHAT_PLAN_RESEARCH_LIMIT, 10);
   assert.equal(plan([researchOn(ids(9))]), null);
-  assert.deepEqual(plain(plan([researchOn(ids(10))], {}, { mapAiMode: 'standard' })), { reasons: ['many_research'], estimatedCalls: 70 + 25 }, 'Standard: each research is at most 7 calls (look-up twice, write, proofread, fix, charts, picture search), cards in trees it does not know count as pairs: 5 a pair');
-  assert.deepEqual(plain(plan([researchOn(ids(10))])), { reasons: ['many_research'], estimatedCalls: 70 + 25 }, 'no map mode = Standard (web default): at most 7 calls each');
-  assert.deepEqual(plain(plan([researchOn(ids(10))], {}, { mapAiMode: 'quick' })), { reasons: ['many_research'], estimatedCalls: 70 + 25 }, 'a remembered Quick map no longer changes the count (D-2026-12-02): at most 7 calls each');
+  assert.deepEqual(plain(plan([researchOn(ids(10))], {}, { mapAiMode: 'standard' })), { reasons: ['many_research'], estimatedCalls: 80 + 25 }, 'Standard: each research is at most 8 calls (look-up twice, write, proofread, second look, fix, charts, picture search), cards in trees it does not know count as pairs: 5 a pair');
+  assert.deepEqual(plain(plan([researchOn(ids(10))])), { reasons: ['many_research'], estimatedCalls: 80 + 25 }, 'no map mode = Standard (web default): at most 8 calls each');
+  assert.deepEqual(plain(plan([researchOn(ids(10))], {}, { mapAiMode: 'quick' })), { reasons: ['many_research'], estimatedCalls: 80 + 25 }, 'a remembered Quick map no longer changes the count (D-2026-12-02): at most 8 calls each');
   assert.deepEqual(plain(plan([researchOn([])], { selectedCount: 10 }).reasons), ['many_research']);
   assert.equal(plan([researchOn([])], { selectedCount: 9 }), null);
   assert.deepEqual(plain(plan([{ kind: 'select_topics', nodeIds: ids(12), all: false }, researchOn([])]).reasons), ['many_research'], 'a select_topics before it sets the selection');
@@ -880,21 +897,21 @@ test('B1/B2 plan: the estimate counts research (the worst case of a researched c
   const estimate = (actions, selectedCount = 0, options) => planFor([{ kind: 'create_map', title: 'Q' }, ...actions], { parents: {}, selectedCount }, options).estimatedCalls;
   assert.equal(estimate([]), 0);
   const standard = { mapAiMode: 'standard' };
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, standard), 21 + 6, 'Standard, three topics: 3 x 7 (look-up twice, write, proofread, fix, charts, picture search)');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { ...standard, diagrams: false }), 18 + 6, 'with "Add diagrams after research" off there is no chart call: 3 x 6');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { depth: 'normal', images: false }), 18 + 6, 'pictures off: 3 x 6');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { depth: 'deep', diagrams: false, images: false }), 15 + 6, 'deep, no charts, no pictures: 3 x 5');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, standard), 24 + 6, 'Standard, three topics: 3 x 8 (look-up twice, write, proofread, second look, fix, charts, picture search)');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { ...standard, diagrams: false }), 21 + 6, 'with "Add diagrams after research" off there is no chart call: 3 x 7');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { depth: 'normal', images: false }), 21 + 6, 'pictures off: 3 x 7');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { depth: 'deep', diagrams: false, images: false }), 18 + 6, 'deep, no charts, no pictures: 3 x 6');
   assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { depth: 'fast' }), 6 + 6, 'brief makes no chart call, proofread, fix or picture search: 3 x (look-up + write)');
   assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { depth: 'fast', images: false }), 6 + 6, 'brief without pictures: 3 x 2');
   assert.equal(estimate([run('research_standard', { nodeIds: ['x'], images: true })], 0, { depth: 'fast', images: false }), 3, 'brief searches no picture, whatever this request asks');
   assert.equal(estimate([run('research_standard', { nodeIds: ['x'], imagesOff: true })], 0, { depth: 'fast', images: true }), 3, 'this request says no pictures: it wins over the setting');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })]), 21 + 6, 'no map mode = Standard (web default): 7 each');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { mapAiMode: 'quick' }), 21 + 6, 'a remembered Quick map no longer changes the count: 7 each');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], mode: 'quick' })], 0, standard), 8, 'a named Quick is ignored (D-2026-12-02): one card, its plan and 7');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], mode: 'standard' })], 0, { mapAiMode: 'quick' }), 8, 'a remembered Quick map is ignored');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], needsWeb: true })]), 8, 'one card, its plan and 7');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], needsWeb: true, mode: 'quick' })], 0, standard), 8, 'a named Quick is ignored');
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], needsWeb: true })], 0, { mapAiMode: 'quick', diagrams: false }), 7, 'diagrams off: no chart call, the other 7 stay');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })]), 24 + 6, 'no map mode = Standard (web default): 8 each');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y', 'z'] })], 0, { mapAiMode: 'quick' }), 24 + 6, 'a remembered Quick map no longer changes the count: 8 each');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], mode: 'quick' })], 0, standard), 9, 'a named Quick is ignored (D-2026-12-02): one card, its plan and 8');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], mode: 'standard' })], 0, { mapAiMode: 'quick' }), 9, 'a remembered Quick map is ignored');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], needsWeb: true })]), 9, 'one card, its plan and 8');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], needsWeb: true, mode: 'quick' })], 0, standard), 9, 'a named Quick is ignored');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x'], needsWeb: true })], 0, { mapAiMode: 'quick', diagrams: false }), 8, 'diagrams off: no chart call, the other 8 stay');
   assert.equal(estimate([run('expand', { nodeIds: ['x', 'y'] })]), 4, 'expand: two outline calls per card (the ask-again when a summary is missing is counted, R1 L3)');
   assert.equal(estimate([run('expand')], 4), 8, 'no targets = the selection');
   assert.equal(estimate([run('merge')]), 1);
@@ -902,7 +919,7 @@ test('B1/B2 plan: the estimate counts research (the worst case of a researched c
   assert.equal(estimate([run('synthesize', { nodeIds: ['x', 'y'] })]), 2, 'several cards are still one integration');
   assert.equal(estimate([run('synthesize')], 0, { diagrams: false }), 1);
   assert.equal(estimate([{ kind: 'collapse_topic', nodeId: 'x' }, { kind: 'auto_layout' }, { kind: 'focus_topic', nodeId: 'x' }, { kind: 'rename_topic', nodeId: 'x', title: 'T' }]), 0);
-  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y'] }), run('expand', { nodeIds: ['x'] }), run('merge')], 0, standard), 17 + 5, '2 x 7 and the batch + 2 outline calls + 1 merge');
+  assert.equal(estimate([run('research_standard', { nodeIds: ['x', 'y'] }), run('expand', { nodeIds: ['x'] }), run('merge')], 0, standard), 19 + 5, '2 x 8 and the batch + 2 outline calls + 1 merge');
 });
 test('B1 open_map matching: exact first, then contains; case, spacing and Traditional/Simplified are ignored; none, one and many are told apart', () => {
   const maps = [{ title: 'Coffee industry' }, { title: '咖啡產業' }, { title: 'Coffee' }, { title: 'Tea' }];
@@ -1523,10 +1540,12 @@ test('final question path: the view computes briefMayApply once from the request
   const fs = require('node:fs'), path = require('node:path');
   const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
   const view = `${read('experiences/visual-map/view.ts')}\n${read('experiences/visual-map/chat-request.ts')}`;
-  assert.match(view, /briefMayApply: this\.chatTurn\.chatBriefMayApply\.has\(request\.context\)/);
+  assert.match(view, /\.\.\.this\.chatTurn\.firstTurn\(request\.context\)/);
+  assert.match(read('experiences/visual-map/chat-turn-state.ts'), /briefMayApply: this\.chatBriefMayApply\.has\(context\)/);
   const at = view.indexOf('this.chatTurn.chatBriefMayApply.add(context)');
   assert.ok(at > 0);
-  const guard = view.slice(view.lastIndexOf('if (', at - 1) - 0, at);
+  // The brief's own condition sits inside the first-message condition.
+  const guard = view.slice(view.lastIndexOf('if (', view.lastIndexOf('if (', at - 1) - 1), at);
   for (const part of ['outline.length === 0', 'chat.earlierEntries() === 0', 'this.chatUserTexts().length === 0', '(map.canvasItems ?? []).length === 0', '!origin.chain', '!continuation', '!this.chatTurn.chatReadsSources', '!this.chatTurn.chatStartedResearch', 'selectedIds.length === 0', 'attached.length === 0', 'snippets.length === 0', 'files.length === 0', 'ownFiles.length === 0', '!activeSource', '!picture', '!imageDataUrl', 'researchNotes.length === 0', '!mapSources', 'otherMapCards.length === 0', '!bookPlan', 'visibleKnowledgeRefs(map).length === 0'])
     assert.ok(guard.includes(part), part);
   assert.doesNotMatch(read('experiences/visual-map/topic-chat-run.ts'), /briefMayApply|untrustedSent|untrustedTextSent/);
@@ -1962,7 +1981,7 @@ test('hypothesis-leaning: S21 both prompts explain leaning (three values) and st
   assert.match(zh, /只走一層/); assert.match(zh, /絕不用標題表達卡片類型/);
 });
 test('hypothesis-leaning: S21 the step version is 22 (it was 15 before the image anchors), and a step-13 or step-14 reply without a leaning key still parses', () => {
-  assert.equal(mapChatStep.version, 51);
+  assert.equal(mapChatStep.version, 53);
   const old = item('set_topic_kind', { nodeIds: ['a'], topicKind: 'hypothesis', strength: 'weak' }); delete old.leaning;
   const oldAdd = item('add_child', { parentId: 'a', title: 'Old', topicKind: 'hypothesis' }); delete oldAdd.leaning;
   assert.deepEqual(parse(reply(old, oldAdd)).actions, [
@@ -2247,10 +2266,10 @@ test('estimateChatCalls: a place_image is four calls: the search and up to three
 });
 test('auto-apply plan (d): estimateChatCalls is what planFor counts; call_budget when callsSoFar + estimate passes 300', () => {
   const acts = [autoRun('research_standard', ['a', 'b'], { mode: 'standard' }), autoRun('expand', ['a']), autoRun('merge', ['a', 'b']), autoRun('synthesize'), autoRun('find_images', ['a', 'b', 'a1'])];
-  assert.equal(estimateChatCalls(acts, autoCtx, {}), 14 + 5 + 2 + 1 + 2 + 3, 'two researched cards are 7 each, and 5 for their trees as one batch');
-  assert.equal(estimateChatCalls(acts, autoCtx, { diagrams: false }), 12 + 5 + 2 + 1 + 1 + 3, 'no charts: 6 each; a synthesis loses its diagram call');
+  assert.equal(estimateChatCalls(acts, autoCtx, {}), 16 + 5 + 2 + 1 + 2 + 3, 'two researched cards are 8 each, and 5 for their trees as one batch');
+  assert.equal(estimateChatCalls(acts, autoCtx, { diagrams: false }), 14 + 5 + 2 + 1 + 1 + 3, 'no charts: 7 each; a synthesis loses its diagram call');
   assert.equal(estimateChatCalls([{ kind: 'select_topics', nodeIds: ['a', 'b'], all: false }, autoRun('expand', [])], autoCtx), 4, 'selection');
-  assert.equal(estimateChatCalls([autoRun('research_standard', [])], { selectedCount: 3 }, { mapAiMode: 'quick' }), 21 + 6, 'the remembered mode no longer changes the count');
+  assert.equal(estimateChatCalls([autoRun('research_standard', [])], { selectedCount: 3 }, { mapAiMode: 'quick' }), 24 + 6, 'the remembered mode no longer changes the count');
   assert.equal(estimateChatCalls([], autoCtx), 0);
   const exp = n => [autoRun('expand', Array.from({ length: n }, (_, i) => 'n' + i))];
   assert.equal(autoPlan(exp(150)), null, '300 exactly is allowed');
@@ -2521,11 +2540,11 @@ test("map chat prompt states today's date in both languages (an explicit date wi
 test('M6 plan: the estimate counts the cards the roll-up integrates again, and they make a plan on their own', () => {
   const run = { kind: 'run_map_action', action: 'research_standard', nodeIds: ['x', 'y'], title: '', goal: '', direction: '', mode: '', images: false };
   const estimate = (actions, options) => planFor([{ kind: 'create_map', title: 'Q' }, ...actions], { parents: {}, selectedCount: 0 }, options).estimatedCalls;
-  // A researched card is counted by researchCardCalls (card-writing: write, proofread, pictures, diagrams, the look-up and its second round: 7 by default), so two cards are 14; the batch adds 5.
-  assert.equal(estimate([run]), 14 + 5);
-  assert.equal(estimate([run], { rollupRewrites: 3 }), 14 + 5 + 6, 'three rewrites add a writing and a diagram call each');
-  assert.equal(estimate([run], { rollupRewrites: 3, diagrams: false }), 12 + 5 + 3, 'no diagram calls with the switch off');
-  assert.equal(estimate([run], { rollupRewrites: 0 }), 14 + 5);
+  // A researched card is counted by researchCardCalls (card-writing: write, proofread, pictures, diagrams, the look-up and its second round, the second look: 8 by default), so two cards are 16; the batch adds 5.
+  assert.equal(estimate([run]), 16 + 5);
+  assert.equal(estimate([run], { rollupRewrites: 3 }), 16 + 5 + 6, 'three rewrites add a writing and a diagram call each');
+  assert.equal(estimate([run], { rollupRewrites: 3, diagrams: false }), 14 + 5 + 3, 'no diagram calls with the switch off');
+  assert.equal(estimate([run], { rollupRewrites: 0 }), 16 + 5);
   const only = plan([{ kind: 'rename_topic', nodeId: 'a', title: 'T' }], {}, { rollupRewrites: 2 });
   assert.deepEqual(plain(only), { reasons: ['rollup_rewrite'], estimatedCalls: 4 });
   assert.equal(plan([{ kind: 'rename_topic', nodeId: 'a', title: 'T' }], {}, { rollupRewrites: 0 }), null);

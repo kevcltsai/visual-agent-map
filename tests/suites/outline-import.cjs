@@ -1009,11 +1009,11 @@ integrationTest('importOutline: a shallow-research start failure only shows a No
   const h = await placementHarness();
   h.view.researchRun.startShallowResearch = async () => { throw new Error('no cli'); };
   await h.view.outlineImport.importOutline({ nodes: api.parseOutline('# R\n## A').nodes, source: null, shallowResearch: true, placement: { kind: 'tree' } });
-  await until(() => h.notices.includes('no cli'));
+  await until(() => h.notices.some(text => String(text).includes('did not finish: no cli.')));
   const g = await placementHarness();
   g.plugin.confirmAiUsage = async () => { throw new Error('confirm broke'); };
   await g.view.outlineImport.importOutline({ nodes: api.parseOutline('# R\n## A').nodes, source: null, shallowResearch: true, placement: { kind: 'tree' } });
-  await until(() => g.notices.includes('confirm broke'));
+  await until(() => g.notices.some(text => String(text).includes('did not finish: confirm broke.')));
   // A research batch that runs for a long time does not hold the import (and so its window) open.
   let finishResearch; const slow = await placementHarness();
   slow.view.researchRun.startShallowResearch = () => new Promise(resolve => { finishResearch = resolve; });

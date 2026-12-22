@@ -35,6 +35,8 @@ import { titleProblemText } from "../../ui/modals/title-check";
 
 export type SynthesisContent = "full" | "summary";
 export interface TaskOptions {
+  /** Sentences of the old note a rewrite may drop: the user had them looked up again. */
+  superseded?: readonly string[];
   synthesisContent?: SynthesisContent;
   referenceGroups?: ReferenceGroup[];
   /** A batch's sources condensed once (set by the view while a batch runs): the request uses them instead of condensing `referenceGroups` itself. */

@@ -223,7 +223,6 @@ import { TopicLinks } from "./topic-links";
 import { AiLockControl } from "./ai-lock-control";
 export const VIEW_TYPE = "visual-agent-map-view";
 
-/** A copy of `node` without any AIM field: what an old AIM map shares. */
 // Pointer events on the document that end a card drag whose card did not get them.
 const DOC_DRAG_ENDS = ["pointerup", "pointercancel", "lostpointercapture"] as const;
 let mapSourcesPanelSeq = 0;
@@ -1382,8 +1381,7 @@ export class VisualAgentMapView extends ItemView {
       travel: toRedo => this.historyTravel.travel(toRedo),
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
       flushChatRender: () => this.flushChatRender(),
-      focusNode: (node, persist, measured) => this.mapCamera.focusNode(node, persist, measured),
-      fit: () => this.mapCamera.fit(),
+      camera: () => this.mapCamera,
       plain: () => this.treeProof.plain
     }));
   }
@@ -1466,7 +1464,7 @@ export class VisualAgentMapView extends ItemView {
       edgeLayer: () => this.edgeLayer,
       canvasHold: () => this.canvasHold,
       cardCoverLayer: () => this.cardCoverLayer,
-      reveal: path => void this.revealPath(path)
+      owner: () => this
     }));
   }
   private synthesisDialogState?: SynthesisDialog;
@@ -2577,19 +2575,16 @@ export class VisualAgentMapView extends ItemView {
       }
     }));
   }
-  /** True when branches cannot be changed here: integration mode, AIM, or no saved map. */
+  /** True when branches cannot be changed here: presenting, loading, integration mode, AIM, or no saved map. */
   private clipboardReadOnly(): boolean {
-    return (
-      this.noteLoading.notesLoading() ||
-      this.selection.state.multiSelectMode ||
-      this.outlineImportRun.outlineImportTarget().map !== "editable"
-    );
+    if (this.presentationSession.presentation || this.noteLoading.notesLoading()) return true;
+    return this.selection.state.multiSelectMode || this.outlineImportRun.outlineImportTarget().map !== "editable";
   }
   /** Shows the card in the right pane: the user's request, or (`follow`) a selection the pane follows when it is shown. */
   private openDetails(node: MapNode, intent: "user" | "follow" = "user"): void {
     void this.plugin
-      .openDetails(this.plugin.repo.file(node.path), intent, this.treeProof.plain.tabOf(node.id)?.id)
-      .catch(error => new Notice(error instanceof Error ? error.message : String(error)));
+      .openDetails(this.plugin.repo.file(node.path), intent, this.treeProof.openedCard(node.id))
+      .catch(error => errorNotice(error));
   }
   /**
    * The map commands of the command palette (they can take a hotkey; main.ts registers CARD_COMMANDS): `checking` answers
@@ -2627,6 +2622,7 @@ export class VisualAgentMapView extends ItemView {
         ),
       ...this.treeProof.levels.cardActions,
       research: () => askAiAboutSelectedCard(this.chat, this.plugin),
+      openAiMenu: (card, opener) => this.topicChatWindows.cardAi.openMenu(card, opener),
       openStyle: (card, opener) => this.cardStyle.openStyleFor(card, opener),
       rename: card => this.cardTextEdit.startCardTitleEdit(card, { select: true }),
       openNote: (card, newTab) => (newTab ? this.cardMenu.openNoteInTab(card) : this.openDetails(card)),
@@ -2719,7 +2715,7 @@ export class VisualAgentMapView extends ItemView {
     fillMapActions(menu, extra, {
       map: !!this.map,
       present: this.presentationSession.canPresent() ? () => this.presentationSession.startPresentation() : null,
-      outline: () => void this.plugin.activateOutline(this).catch(error => new Notice(String(error))),
+      outline: () => void this.plugin.activateOutline(this).catch(error => errorNotice(error)),
       focus: () => this.branchFocusView.setFocusMode(true),
       analysis: () => this.openAnalysisBuild(),
       organize: () => this.mapQueue.enqueue(() => this.looseNotes.openOrganizer()),
@@ -2813,12 +2809,7 @@ export class VisualAgentMapView extends ItemView {
     this.treeProof.plain.settle();
     // The outline lists the notes' titles and summaries: it waits for the final paint rather than show a half-read map.
     if (!this.noteLoading.noteLoad) this.plugin.syncOutline(this.map, this.notes, this);
-    if (this.hoverPreview.hoverTimer !== null) {
-      window.clearTimeout(this.hoverPreview.hoverTimer);
-      this.hoverPreview.hoverTimer = null;
-    }
-    this.hoverPreview.hoverCard?.remove();
-    this.hoverPreview.hoverCard = null;
+    this.hoverPreview.close();
     const title = this.getDisplayText();
     if (title !== this.headerTitle) {
       this.headerTitle = title;
@@ -2911,13 +2902,6 @@ export class VisualAgentMapView extends ItemView {
     this.bookBar.renderBookPipelineBar(toolbar);
     // Focus mode hides the header; a running book's bar (with its Stop) is the one thing it keeps.
     toolbar.toggleClass("is-focus-empty", this.branchFocusView.focusMode && !toolbar.querySelector(".vam-book-bar"));
-    // The one line an old AIM map shows: AIM was removed, the map is an ordinary map now (no button, nothing to resume).
-    if (this.map?.aim)
-      this.contentEl.createDiv({
-        cls: "vam-aim-attribution",
-        text: t("ui.aim_removed_notice"),
-        attr: { role: "note" }
-      });
     if (!this.map && (this.history.canUndo || this.history.canRedo)) {
       const undo = this.uiParts.button(
         toolbar,
@@ -3326,11 +3310,8 @@ export class VisualAgentMapView extends ItemView {
     if (count) {
       if (shownNode.collapsed) {
         // A folded branch keeps its count on the card; expanding is a header button.
-        const collapse = this.uiParts.button(header, t("ui.expand_0", count), () =>
-          this.whenEditing(() => this.layoutControls.toggleCollapsed(node), [])
-        );
-        collapse.addClass("vam-collapse-button", "is-collapsed");
-        collapse.setAttr("aria-expanded", "false");
+        const unfold = () => this.whenEditing(() => this.layoutControls.toggleCollapsed(node), []);
+        this.uiParts.foldButton(header, count, unfold);
         // The card says so itself: an image root's overview title leaves room for this button (a class, not :has, which the store scan flags).
         if (rootBox) card.addClass("has-fold");
       }
@@ -3755,6 +3736,7 @@ export class VisualAgentMapView extends ItemView {
       researchRun: () => this.researchRun,
       treeAlignment: () => this.treeAlignment,
       noteRecord: () => this.noteRecord,
+      cardsResearched: (...args) => this.chatResearch.cardsResearched(...args),
       render: () => this.render(),
       closed: () => this.closed
     }));
@@ -3793,7 +3775,9 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       backgroundHooks: (key, node) => this.backgroundHooks(key, node),
       startSynthesis: (...args) => this.synthesisDialog.startSynthesis(...args),
-      mapWrite: () => this.mapWrite
+      mapWrite: () => this.mapWrite,
+      noteRecord: () => this.noteRecord,
+      researchAll: () => this.researchAll
     }));
   }
   private topicChatWindowsState?: TopicChatWindows;
@@ -3812,7 +3796,12 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       notesLoading: () => this.noteLoading.notesLoading(),
       presentation: () => !!this.presentationSession.presentation,
-      contentEl: () => this.contentEl
+      contentEl: () => this.contentEl,
+      chat: () => this.chat,
+      chatChainRunner: () => this.chatChainRunner,
+      mapChatConversation: () => this.mapChatConversation,
+      uiParts: () => this.uiParts,
+      hoverPreview: () => this.hoverPreview
     }));
   }
   /** What the topic chat run needs of this view; every port reads the view when called (tests patch it). */
@@ -3829,11 +3818,9 @@ export class VisualAgentMapView extends ItemView {
       applyActions: (...a) => this.chatReplyLoop.applyMapChatActions(...a),
       runAction: (...a) => this.topicChatRequest.runTopicChatAction(...a),
       errorText: e => this.chatControl.chatErrorText(e),
-      notice: t => {
-        new Notice(t);
-      },
+      notice: t => void new Notice(t),
       researchBasis: () => this.runAvailability.researchCallBasis(),
-      window: e => (this.topicChatRequest.topicChatOpen?.entry === e ? this.topicChatRequest.topicChatOpen.win : null),
+      window: e => this.topicChatRequest.windowFor(e),
       notify: e => this.topicChatRequest.notifyTopicChat(e),
       writeLine: (e, l) => this.topicChatRequest.writeTopicChatLine(e, l),
       followUp: (e, n, s) => this.topicChatWindows.submitTopicChatNow(e, n, "ask", "", s)
@@ -4168,18 +4155,15 @@ export class VisualAgentMapView extends ItemView {
       deselectTopic: id =>
         this.selectionState.applySelectionChange(this.selection.deselect(id), { keepChatImage: true }),
       prewarm: () => this.chatControl.prewarmMapChat(),
-      send: () => this.chatControl.sendNewMapChat(),
-      stop: () => this.mapChatConversation.stopMapChat(),
-      steer: () => this.mapChatConversation.steerMapChat(),
+      send: () => this.topicChatWindows.cardAi.send() || this.chatControl.sendNewMapChat(),
+      stop: () => this.topicChatWindows.cardAi.stop() || this.mapChatConversation.stopMapChat(),
+      steer: () => this.topicChatWindows.cardAi.steer() || this.mapChatConversation.steerMapChat(),
+      cardHistory: id => this.topicChatRequest.pastTurns(id),
       models: modelMenuSource(this.plugin),
       runningModel: () => this.chatChainRunner.current?.choice ?? null,
-      retry: origin => {
-        void this.chatControl.sendMapChat(origin);
-      },
+      retry: origin => void this.chatControl.sendMapChat(origin),
       resumeChain: message => this.chatChainRunner.resumeChatChain(message),
-      rerunBatch: message => {
-        void this.chatResearch.rerunChatBatch(message).catch(error => errorNotice(error));
-      },
+      ...this.chatResearch.batchActions(),
       planReview: () => reviewRun(this.map) !== undefined || replanRun(this.map) !== undefined,
       resolveLink: link => {
         const file = this.app.metadataCache.getFirstLinkpathDest(
@@ -4190,9 +4174,7 @@ export class VisualAgentMapView extends ItemView {
       },
       activeNotePath: () => this.chatSources.sourceMarkdownFile()?.path ?? null,
       visibleNotePath: () => this.chatSources.visibleMarkdownFile()?.path ?? null,
-      openLink: (href, newLeaf) => {
-        void this.app.workspace.openLinkText(href, this.path, newLeaf);
-      },
+      openLink: (href, newLeaf) => void this.app.workspace.openLinkText(href, this.path, newLeaf),
       activeElement: () => this.contentEl.ownerDocument?.activeElement ?? null,
       layoutChanged: () => this.chatWindow.layoutChanged(),
       width: () => this.chatWindow.chatWidth(),
@@ -4345,7 +4327,7 @@ export class VisualAgentMapView extends ItemView {
         callsSoFar: run.state.calls,
         chatStartedResearch: this.chatTurn.chatStartedResearch,
         chatReadSources: this.chatTurn.chatReadsSources || request.context.mapSourcesSent === true,
-        briefMayApply: this.chatTurn.chatBriefMayApply.has(request.context),
+        ...this.chatTurn.firstTurn(request.context),
         trusted: {
           createdIds: run.createdIds,
           researchedIds: new Set(
@@ -5146,7 +5128,6 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private chatResearchState?: ChatResearchRun;
-  /** The research batches the map chat starts and reruns, and what the chat is told as they run (chat-research-run.ts). */
   private get chatResearch(): ChatResearchRun {
     return (this.chatResearchState ??= new ChatResearchRun({
       plugin: () => this.plugin,
@@ -5280,7 +5261,7 @@ export class VisualAgentMapView extends ItemView {
       tidyAfterResize: (...args) => this.mapLayout.tidyAfterResize(...args),
       placeRingMember: (...args) => this.mapLayout.placeRingMember(...args),
       solveRingsIn: (...args) => this.mapLayout.solveRingsIn(...args),
-      fitCards: (...args) => this.mapCamera.fitCards(...args),
+      camera: () => this.mapCamera,
       arrangeBranchNodes: (...args) => this.mapLayout.arrangeBranchNodes(...args)
     }));
   }

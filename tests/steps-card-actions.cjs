@@ -86,6 +86,7 @@ const TABLE = [
   ['add-child', 'command', 'a', 'ok ro ok ok pr ms ok bk'],
   ['add-sibling', 'command', 'a', 'ok ro ok ok pr ms ok bk'],
   ['research', 'command', 'a', 'ok ro ok al pr ms bk ok'],
+  ['ai', 'toolbar', 'a', 'ok ro ok al pr ms bk ok'],
   ['rename', 'command', 'a', 'ok ro ok ok pr ms ok ok'],
   ['open-note', 'command', 'a', 'ok ok ok ok ok ok ok ok'], // open-details: run(!!selected)
   ['toggle-collapse', 'command', 'a', 'ok ro ok ok pr ms ok ok'],
@@ -197,7 +198,7 @@ test('card actions: the table covers every action, and every unavailable answer 
   for (const key of [...reasons, ...Object.values(R)])
     for (const [name, dictionary] of [['en', en], ['zh-TW', zhTW], ['zh-CN', zhCN]]) assert.ok(dictionary[key]?.trim(), `${key} in ${name}`);
   assert.equal(Object.keys(R).length, 9);
-  assert.equal(zhTW[R.aiLock], '這張卡已鎖定，不讓 AI 修改；先在工具列解除鎖定');
+  assert.equal(zhTW[R.aiLock], '這張卡已鎖定，不讓 AI 修改；按卡片上的「已鎖定」解除');
 });
 
 // B19c: every greyed-out reason the registry gives, filled with its own reasonArgs, reads in all three languages with no raw {n}
@@ -280,15 +281,15 @@ test('card actions: order, groups and the toolbar sets reproduce the entries of 
   eq(orders, [...orders].sort((x, y) => x - y), 'CARD_ACTIONS is in order');
   assert.equal(new Set(orders).size, orders.length);
   assert.equal(new Set(CARD_ACTIONS.map(item => item.id)).size, CARD_ACTIONS.length);
-  // paintCardToolbar (B08, mockup §4): AI explore, Style, Note (then ⋯).
-  eq(ids('toolbar', ctxFor('a', 'normal')), ['style', 'open-note']);
+  // paintCardToolbar (B08, mockup §4): AI, Style, Note (then ⋯). AI is on the toolbar only.
+  eq(ids('toolbar', ctxFor('a', 'normal')), ['ai', 'style', 'open-note']);
   // openCardMoreMenu (B06, ticket 06 and mockup §4): settings, focus this branch (B13), add summary (B08), select subtopics, summary bracket, tidy this branch (A10), note style, book |
   // add subtopic (B08: off the toolbar), add sibling, add another type | fold, remove.
   const grouped = (surface, ctx) => actionsFor(surface, ctx).map(entry => `${entry.action.group}:${entry.action.id}`);
   eq(grouped('more', ctxFor('a', 'normal')), ['3:brief-research', '3:card-settings', '3:focus-branch', '3:add-summary-field', '3:select-subtopics', '3:summary-add', '3:tidy-branch', '3:note-style', '3:book', '4:add-child', '4:add-sibling', '4:add-other', '4:impact', '5:toggle-collapse', '5:remove']);
-  // addCardMenuActions (B07): the toolbar's actions in its order, then the ⋯ list in its order (the view puts a separator between them).
-  eq(ids('context', ctxFor('a', 'normal')), [...CARD_TOOLBAR.card, ...ids('more', ctxFor('a', 'normal'))]);
-  eq(ids('context', ctxFor('ai', 'normal')), [...CARD_TOOLBAR.card, ...ids('more', ctxFor('ai', 'normal'))]);
+  // addCardMenuActions (B07): the toolbar's actions in its order (without AI, which only the toolbar has), then the ⋯ list in its order (the view puts a separator between them).
+  eq(ids('context', ctxFor('a', 'normal')), ['style', 'open-note', ...ids('more', ctxFor('a', 'normal'))]);
+  eq(ids('context', ctxFor('ai', 'normal')), ['style', 'open-note', ...ids('more', ctxFor('ai', 'normal'))]);
   assert.equal(action('add-other').group, 4, 'the ⋯ list puts a separator before Add another type');
   // renderSelectionBar (canvas controls cleanup P3): Merge, Research | Color, Size, Move to | (⋯) Done; openSelectionMoreMenu: Synthesize … AI lock | Remove (warning, last).
   eq(ids('toolbar', ctxFor(['a', 'd'], 'normal')), ['merge', 'multi-research', 'batch-color', 'batch-size', 'move-to', 'finish-selection']);
@@ -297,7 +298,7 @@ test('card actions: order, groups and the toolbar sets reproduce the entries of 
   // The rules B06/B07 move to: ⋯ = the card's menu actions minus the toolbar set; right-click = toolbar, separator, ⋯.
   const more = ruleMoreSet();
   assert.ok(more.every(id => !CARD_TOOLBAR.card.includes(id)));
-  eq(ruleContextSet(), [...CARD_TOOLBAR.card, 'separator', ...more]);
+  eq(ruleContextSet(), ['style', 'open-note', 'separator', ...more]);
 });
 
 test('card actions: the eleven palette commands keep their ids, B13 adds Focus on this branch, and all take the card action list names', () => {
@@ -360,6 +361,7 @@ test('card actions: run hands each action to the view method its entry calls now
   eq(run('add-child', 'a', 'context'), [['addChild', 'a']]);
   eq(run('add-sibling', 'b', 'context'), [['addSibling', 'b']]);
   eq(run('research', 'a', 'command'), [['research', 'a', undefined]]);
+  eq(run('ai', 'a', 'toolbar'), [['openAiMenu', 'a', undefined]]);
   eq(run('rename', 'a', 'command'), [['rename', 'a']]);
   eq(run('open-note', 'a', 'context', { newTab: true }), [['openNote', 'a', true]]);
   eq(run('open-note', 'a', 'command'), [['openNote', 'a', false]]);

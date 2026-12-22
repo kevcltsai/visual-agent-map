@@ -1109,6 +1109,10 @@ test('research pipeline: keepStatusOnFailure (the book\'s in-place fix, live v6 
   const plain = guardedRuns({ ask: boom });
   await (await plain.runs.start('A.md', 'research', plain.options({ pipeline: hooks().pipeline }))).finished;
   assert.equal(plain.store.get('A.md').status, 'error');
+  // The chat's look-up again: the answer it asked about still stands, and the chat tells that the look-up failed.
+  const again = guardedRuns({ ask: boom });
+  await (await again.runs.start('A.md', 'research', again.options({ superseded: [] }))).finished;
+  assert.equal(again.store.get('A.md').status, 'idea'); assert.equal(again.log.failed.length, 1);
 });
 
 test('research pipeline: without the pipeline option a budget error is an ordinary failure, exactly as before', async () => {
@@ -1357,7 +1361,7 @@ test('research: a summary typed into a note that no summary was ever written to 
   await (await h.runs.start('A.md', 'research', h.options({ runOnce: { model: 'm1' }, ...f.hooks }))).finished;
   assert.equal(h.store.get('A.md').summary, '我家的迷迭香去年悶死過一盆…先記著。');
   assert.equal(h.store.get('A.md').summaryTextHash, 'manual');
-  assert.equal(h.log.notices.filter(text => text.includes('not known')).length, 0);
+  assert.equal(h.log.notices.filter(text => text.includes('of unknown origin were')).length, 0);
 });
 
 test('research and integration: a summary of an unknown writer is replaced only after a backup, and the user is told', async () => {
@@ -1371,7 +1375,7 @@ test('research and integration: a summary of an unknown writer is replaced only 
     await run?.finished;
     assert.deepEqual(f.log, [['A.md', 'RAW A.md']], kind);
     assert.notEqual(h.store.get('A.md').summary, 'Words of unknown origin.', kind);
-    assert.equal(said.filter(text => /writer is not known: 1\./.test(text)).length, 1, kind);
+    assert.equal(said.filter(text => /^1 summary\(ies\) of unknown origin were updated\. The old text is in/.test(text)).length, 1, kind);
   }
 });
 

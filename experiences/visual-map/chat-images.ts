@@ -40,9 +40,13 @@ export class ChatImages {
           ? t("ui.map_chat_images_looking")
           : t("ui.map_chat_images_searching_0", clip(current.nodeTitle || current.query, 80))
       );
+      // "Handled" includes the ones with no picture found; those are named apart so the count is not read as pictures placed.
+      const notFound = blocks.filter(block => block.state !== "searching" && !placedImage(block)).length;
       box.createDiv({
         cls: "vam-map-chat-images-progress",
-        text: t("ui.map_chat_images_progress_0_1", blocks.length - pending.length, blocks.length)
+        text: notFound
+          ? t("ui.map_chat_images_progress_missed_0_1_2", blocks.length - pending.length, blocks.length, notFound)
+          : t("ui.map_chat_images_progress_0_1", blocks.length - pending.length, blocks.length)
       });
       const stop = box.createEl("button", {
         cls: "vam-map-chat-images-stop",
@@ -158,6 +162,7 @@ export class ChatImages {
         text: option.label,
         attr: { type: "button" }
       });
+      if (option.note) button.createSpan({ cls: "vam-map-chat-choice-note", text: option.note });
       button.disabled = choices.picked;
       buttons.push(button);
       button.addEventListener("click", () => {

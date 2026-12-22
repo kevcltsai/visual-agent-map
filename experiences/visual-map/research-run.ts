@@ -15,7 +15,7 @@ import { type RunStyle } from "../../ai/note-style-store";
 import { researchTopicTask } from "./steps/fragments";
 import { researchContext } from "./ai-mode";
 import { CardStopped } from "./expansion-batch";
-import { failedCards } from "./research-report";
+import { failedCards, failedNext } from "./research-report";
 import { type AgentTaskHandle, type RunOnceModel, type TaskOptions } from "./modals";
 import { type ResearchStart } from "./topic-run";
 import { type CardWatch } from "./research-flow";
@@ -113,7 +113,7 @@ export interface CardResearch {
 /** One start on the run module with a request that is already built (see {@link ResearchRun.runAgent}). */
 export interface AgentRun extends Pick<
   ResearchStart,
-  "done" | "failed" | "runOnce" | "steer" | "pipeline" | "staged" | "sendAgain"
+  "done" | "failed" | "runOnce" | "steer" | "pipeline" | "staged" | "sendAgain" | "superseded"
 > {
   request?: Partial<TaskContext> & { runStyle?: RunStyle };
   accepted?: () => void;
@@ -371,12 +371,14 @@ export class ResearchRun {
           if (state.status === "completed" && state.failures.length && anyAccepted)
             new Notice(
               [
-                t("ui.shallow_research_failed_0_1_2", state.total, state.succeeded, state.failures.length),
+                state.succeeded ? t("ui.shallow_research_done_0", state.succeeded) : "",
                 failedCards(
                   state.failedPaths.map(path => titles.get(path) ?? path),
                   state.failures.length
                 ),
-                self ? "" : t("ui.shallow_research_top_left_0", top)
+                state.stoppedPaths.length ? t("ui.research_cards_stopped_0", state.stoppedPaths.length) : "",
+                self ? "" : t("ui.shallow_research_top_left_0", top),
+                self ? failedNext(state.failures.length) : t("ui.shallow_research_retry_0", top)
               ]
                 .filter(Boolean)
                 .join(" ")
@@ -475,6 +477,7 @@ export class ResearchRun {
         accepted?.();
       },
       runOnce: choices.runOnce,
+      superseded: choices.superseded,
       pipeline: book?.pipeline,
       staged: research.staged,
       watch: research.watch,
@@ -532,6 +535,7 @@ export class ResearchRun {
       ...(pipeline ? { pipeline } : {}),
       ...(staged ? { staged } : {}),
       ...(sendAgain ? { sendAgain } : {}),
+      ...(run.superseded ? { superseded: run.superseded } : {}),
       ...(onTextFinal ? { textFinal: onTextFinal } : {}),
       origin: this.host.owner(),
       map: this.session.map ?? undefined,

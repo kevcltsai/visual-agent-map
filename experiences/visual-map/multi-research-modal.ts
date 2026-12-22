@@ -25,6 +25,8 @@ export interface MultiResearchRequest {
   videosRequired?: boolean;
   /** Map chat only: the user said "not this time" for videos: this batch adds none whatever the setting says (never saved). */
   videosOff?: boolean;
+  /** Map chat only: sentences of the notes the user had looked up again; a rewrite that drops them does not put them back. */
+  superseded?: readonly string[];
   requirements: string;
   /** Model for every started topic, for this batch only (never saved on a topic); undefined keeps each topic's model. */
   model?: string;

@@ -129,17 +129,35 @@ export function keepSettledQuestions(detail: string, earlier: string | undefined
   return next.join("\n");
 }
 
-const memo = new Map<string, { detail: string; question: string | null }>();
-/**
- * The question a card asks its user, without its mark: the first marked item that is not ticked, never more than one a card. The other
- * items of the section (follow-ups worth researching later, and everything notes listed before the mark existed) ask nothing of the user.
- * Kept until the Detail changes (the header recounts on every refresh while research streams).
- */
-export function questionForUser(id: string, detail: string | undefined): string | null {
+/** How a note marks a follow-up worth researching later: it is an offer, not something left unsettled. */
+const FOLLOW_UP = /^(?:可以接著研究|可以接着研究|Could research next)[ \t]*[：:]/i;
+
+/** What a card's note leaves open: the one question for its user, or else the unmarked questions of a note written before the mark existed. */
+interface OpenState {
+  forUser: string | null;
+  questions: string[];
+}
+const memo = new Map<string, { detail: string; state: OpenState }>();
+/** Kept until the Detail changes (the header recounts on every refresh while research streams). */
+function openState(id: string, detail: string | undefined): OpenState {
   const hit = memo.get(id);
-  if (hit && hit.detail === (detail ?? "")) return hit.question;
-  const marked = openQuestionsOf(detail).find(item => FOR_USER.test(item));
-  const question = marked?.replace(FOR_USER, "") || null;
-  memo.set(id, { detail: detail ?? "", question });
-  return question;
+  if (hit && hit.detail === (detail ?? "")) return hit.state;
+  const items = openQuestionsOf(detail);
+  const forUser = items.find(item => FOR_USER.test(item))?.replace(FOR_USER, "") || null;
+  const state = { forUser, questions: forUser ? [forUser] : items.filter(item => !FOLLOW_UP.test(item)) };
+  memo.set(id, { detail: detail ?? "", state });
+  return state;
+}
+
+/** The question a card asks its user, without its mark: the first marked item that is not ticked, never more than one a card. */
+export function questionForUser(id: string, detail: string | undefined): string | null {
+  return openState(id, detail).forUser;
+}
+
+/**
+ * The questions a card counts and shows: only the one for its user when the note marks one; else every unmarked question, so the ones older
+ * notes list keep their place. Follow-ups are never counted.
+ */
+export function openQuestionsFor(id: string, detail: string | undefined): string[] {
+  return openState(id, detail).questions;
 }

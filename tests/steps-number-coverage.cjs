@@ -7,7 +7,7 @@ const { dropUncovered } = load('core/number-coverage.ts');
 
 const A = 'https://a.example.tw/ev';
 const U = 'https://u.example.tw/unread';
-const PAGES = { [A]: 'Gogoro 上半年掛牌 28,176 輛，全市場共 708,406 輛。月租每坪 3,200 元。' };
+const PAGES = { [A]: 'Gogoro 上半年掛牌 28,176 輛，全市場共 708,406 輛。信義租金每坪 3,200 元。' };
 const pageOf = url => PAGES[url];
 const src = (text, url) => ({ text, url, basis: 'source', from: [] });
 const note = lines => [...lines, '', `[^1]: a ${A}`, `[^2]: u ${U}`].join('\n');
@@ -74,4 +74,74 @@ test('a picture or an address with a query is no sentence of the note: its digit
   const out = dropUncovered(note(lines), [], pageOf);
   assert.equal(out.removed, 0);
   assert.equal(out.text, note(lines));
+});
+
+// The cases below are lines of the notes of the second live check (vam-ai-team assets/leon/2026-12-22-number-coverage-live2).
+test('the update log the program writes and the open questions state no figure: neither is counted; the next section is', () => {
+  const lines = [
+    '### 待確認問題', '- 第二個獨立來源（goodinfo）無法開啟（403），未能交叉驗證。',
+    '### 更新紀錄', '2026-12-22　已重新寫入，舊版備份在 備份/筆記/爵士鼓 2026-12-22 210449.md',
+    '### 其他', '空置率達 9.7%[^1]。'
+  ];
+  assert.equal(dropUncovered(note(lines), [], pageOf).dropped.join('|'), '空置率達 9.7%[^1]。');
+});
+
+test('an <a href="…"> link to a page the program read gets no mark; to an unread page it does', () => {
+  const read = `月租 3,200 元（<a href="${A}">來源</a>）。`;
+  const unread = `月租 3,300 元（<a href="${U}">來源</a>）。`;
+  assert.equal(markUnreadSources(note([read]), pageOf, 'zh-TW').marked, 0);
+  assert.equal(markUnreadSources(note([unread]), pageOf, 'zh-TW').marked, 1);
+});
+
+test('an address with a query is one address: a read page gets no mark, and the note keeps every character', () => {
+  const Q = 'https://q.example.tw/p?id=2330&y=2026';
+  const lines = [`月租 3,200 元（[來源](${Q})）。下一句 [^1]。`, `![圖](<${U}>)`];
+  const out = markUnreadSources(note(lines), url => (url === Q ? '3,200' : pageOf(url)), 'zh-TW');
+  assert.equal(out.marked, 0);
+  assert.equal(out.text, note(lines));
+});
+
+test('a page linked inline (no footnote, no tag) holds an untagged number', () => {
+  const B = 'https://b.example.tw/x';
+  const line = `空置率 9.7%（[來源](${B})）。`;
+  assert.equal(dropUncovered(line, [], url => (url === B ? '空置率 9.7%' : undefined)).removed, 0);
+});
+
+// The third live check (assets/leon/2026-12-22-number-coverage-live3): the one counted sentence was a page that did not open.
+test('the error code of a page that did not open is no figure, in any section; a real figure beside it still counts', () => {
+  const line = '> 以上只來自兩個教學網站，不是權威標準；也沒有查到繁體中文來源（uptogo 頁面 403 無法開啟），且沒有核對過圖片或影片。';
+  assert.equal(dropUncovered(note(['### 限制與缺口', line]), [], pageOf).removed, 0);
+  assert.equal(dropUncovered(note(['頁面 403 無法開啟，空置率達 9.7%[^1]。']), [], pageOf).removed, 1);
+  assert.equal(dropUncovered(note(['會員有 403 人[^1]。']), [], pageOf).removed, 1, 'without a word of a failed page it is a number');
+  assert.equal(dropUncovered(note(['沒有查到分區資料，全市約 500 萬輛[^1]。']), [], pageOf).removed, 1, 'a number with a unit is no code');
+});
+
+test('an amount in yen is no date: 230日圓 needs a page like any other amount; 30日 is still a day', () => {
+  assert.equal(dropUncovered(note(['成人單程票價為 230日圓[^1]。']), [], pageOf).removed, 1);
+  assert.equal(dropUncovered(note(['單程票價 230 日元[^1]。']), [], pageOf).removed, 1);
+  assert.equal(dropUncovered(note(['6 月 30日起開放[^1]。']), [], pageOf).removed, 0);
+});
+
+test('a percent is not held by chance: not by a bare number of some page, not by a quotient of two far tags; the page\'s own percent holds it', () => {
+  const claims = [src('1,870 元', A), src('5,000 元', A)];
+  const of = (text, held) => dropUncovered(`${text}\n\n參考[^1]。\n\n[^1]: a ${A}`, claims, () => held).removed;
+  assert.equal(of('業者估每年成長 37%。', '本店有 37 個座位，1,870 元與 5,000 元。'), 1);
+  assert.equal(of('業者估每年成長 37.4%。', '售價 1,870 元與 5,000 元。'), 1);
+  for (const held of ['網路商店營收每年成長 37%。', '網路商店營收預計成長 30–37%。', '網路商店營收成長率(%)\n37']) assert.equal(of('網路商店營收成長 37%。', held), 0, held);
+  assert.equal(of('1,870 元是 5,000 元的 37.4%。', '售價 1,870 元與 5,000 元。'), 0, 'worked out from the numbers of its own sentence');
+});
+
+test('a number counts for what it is said of: the same figure of something else on the page does not hold it, in a sentence, a table cell or a page table read out one cell a line', () => {
+  const page = '信義商圈店面租金\n行政區\n每坪租金（元）\n空置率(%)\n大安區\n3,200\n9.7\n中山區\n2,850\n8.1\n\n' + '這一段是很長的說明文字，講的是整份報告的調查方法、抽樣方式與限制，沒有任何一個數字。';
+  const of = text => dropUncovered(`${text}\n\n參考[^1]。\n\n[^1]: a ${A}`, [], () => page).removed;
+  assert.equal(of('大安區每坪租金 3,200 元。'), 0);
+  assert.equal(of('咖啡豆進口關稅為 3,200 元。'), 1);
+  assert.equal(of('| 行政區 | 每坪租金（元） |\n|---|---|\n| 大安區 | 3,200 |'), 0);
+  assert.equal(of('| 品牌 | 會員人數 |\n|---|---|\n| 路易莎 | 3,200 |'), 1);
+});
+
+test('a page in another language cannot be compared by words: the number holds only for a sentence that cites that page', () => {
+  const of = text => dropUncovered(`${text}\n\n[^1]: a ${A}`, [], () => 'The market was worth 148,700 units last season.').removed;
+  assert.equal(of('市場規模為 148,700 單位[^1]。'), 0);
+  assert.equal(of('市場規模為 148,700 單位。\n\n參考[^1]。'), 1);
 });

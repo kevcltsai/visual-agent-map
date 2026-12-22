@@ -143,6 +143,62 @@ export function partialStringFields<K extends string>(
   return out;
 }
 
+/**
+ * Reads the objects of one top-level array while the JSON around them is still being written. Feed it the whole text so far: it goes
+ * on from the last finished object, and starts over when the text is another one (a new attempt). Never throws.
+ */
+export class PartialItems {
+  private seen = "";
+  private at = -1;
+  private items: unknown[] = [];
+  constructor(private readonly key: string) {}
+
+  /** The finished objects or strings in writing order, the text of the one being written ("" between two), and whether the array is closed. */
+  read(buffer: string): { items: readonly unknown[]; open: string; ended: boolean } {
+    if (!buffer.startsWith(this.seen)) {
+      this.at = -1;
+      this.items = [];
+    }
+    this.seen = buffer;
+    if (this.at < 0) this.at = this.arrayStart(buffer);
+    if (this.at < 0) return { items: this.items, open: "", ended: false };
+    for (;;) {
+      let i = skipSpace(buffer, this.at);
+      if (buffer[i] === ",") i = skipSpace(buffer, i + 1);
+      if (buffer[i] !== "{" && buffer[i] !== '"') return { items: this.items, open: "", ended: buffer[i] === "]" };
+      const end = skipValue(buffer, i);
+      if (end < 0) return { items: this.items, open: buffer.slice(i), ended: false };
+      try {
+        this.items = [...this.items, JSON.parse(buffer.slice(i, end))];
+      } catch {
+        /* a broken object is left out; the final parse judges the whole reply */
+      }
+      this.at = end;
+    }
+  }
+
+  /** The index after the `[` of the wanted array, or -1 while it has not been written. */
+  private arrayStart(buffer: string): number {
+    let i = skipSpace(buffer, 0);
+    if (buffer[i] !== "{") return -1;
+    i++;
+    while (i < buffer.length) {
+      i = skipSpace(buffer, i);
+      if (buffer[i] === ",") i = skipSpace(buffer, i + 1);
+      if (buffer[i] !== '"') return -1;
+      const key = decodeString(buffer, i + 1);
+      if (!key.complete) return -1;
+      i = skipSpace(buffer, key.end);
+      if (buffer[i] !== ":") return -1;
+      i = skipSpace(buffer, i + 1);
+      if (key.value === this.key) return buffer[i] === "[" ? i + 1 : -1;
+      i = skipValue(buffer, i);
+      if (i < 0) return -1;
+    }
+    return -1;
+  }
+}
+
 export function partialFields(buffer: string): PartialFields {
   const { summary, detail } = partialStringFields(buffer, ["summary", "detail"] as const);
   const out: PartialFields = { summaryComplete: summary?.complete ?? false, detailComplete: detail?.complete ?? false };

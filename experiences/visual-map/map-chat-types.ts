@@ -1,3 +1,4 @@
+import type { RestoredTopicTurn } from "../../core/topic-chat-records";
 import type { ChatBuiltTree } from "../../core/map-chat-plan";
 import { t, type TranslationKey } from "../../i18n";
 import type { ResearchSwitchItem } from "./web-switch";
@@ -109,7 +110,11 @@ export function settledLine(line: MapChatLine): MapChatLine {
   const labels = [...new Set(blocks.flatMap(block => (block.modelLabel ? [block.modelLabel] : [])))];
   const model = labels.length ? t("ui.map_chat_model_suffix_0", labels.join(t("ui.map_chat_model_separator"))) : "";
   if (pending) {
-    return { ...line, status: "done", text: t("ui.map_chat_line_images_progress_0_1", total - pending, total) + model };
+    const notFound = blocks.filter(block => block.state !== "searching" && !placedImage(block)).length;
+    const text = notFound
+      ? t("ui.map_chat_line_images_progress_missed_0_1_2", total - pending, total, notFound)
+      : t("ui.map_chat_line_images_progress_0_1", total - pending, total);
+    return { ...line, status: "done", text: text + model };
   }
   const placed = blocks.filter(block => placedImage(block)).length;
   const missed = total - placed;
@@ -259,7 +264,8 @@ export const PLAN_DIFF_SHORT = 120;
 /** Maps (or anything else) the user has to pick from; picking runs `pick` once. */
 export interface MapChatChoices {
   prompt: string;
-  options: { label: string; pick(): void }[];
+  /** `note`: a second, quieter line that says what the option does. */
+  options: { label: string; note?: string; pick(): void }[];
   picked: boolean;
   /** Restored from a saved conversation: the options show as no longer valid and do nothing. */
   stale?: boolean;
@@ -422,6 +428,24 @@ export interface MapChatMessage {
   bookAsk?: BookAsk;
   /** On an assistant message: the reply's upgrade offers, waiting until something it wrote is on the map (in memory only). */
   upgrades?: MapChatUpgrade[];
+  /** On an assistant message: the name the AI would give the map, waiting for the user's press (in memory only). */
+  nameOffer?: { title: string; take(): void };
+  /** On an assistant message: it ended early and its finished cards went on the map; while they are there, sending the question again would make them twice. */
+  kept?: KeptCards;
+  /** On a failed assistant message: what it says once its question went out again (in memory only). */
+  record?: string;
+}
+
+/** The cards an answer that ended early left on the map (in memory only): `said` stands while they are there, `undone` after an undo. */
+export interface KeptCards {
+  said: string;
+  undone: string;
+  /** `undone` once the question went out again: without what to do before a new try. */
+  record?: string;
+  /** Their undo step, once they are written. */
+  step?: object;
+  /** That step is undone now. */
+  gone?: boolean;
 }
 
 /** One task: the question the user sent and the rounds that continued it, with their answers. Only the last answer shows the task's line. */
@@ -523,6 +547,8 @@ export interface MapChatHost {
   selectedIds(): string[];
   /** The × of a selected-topic chip: takes this one card out of the canvas selection (the card itself is untouched). Absent: the chip has no ×. */
   deselectTopic?(id: string): void;
+  /** The saved chat of one card (from its own chat window), oldest first; empty when it has none. Reads only. */
+  cardHistory?(id: string): Promise<readonly RestoredTopicTurn[]>;
   /** The user is typing a message to send: the AI process may start waiting for it. Makes no AI call. */
   prewarm?(): void;
   /** The panel asks to send the current draft. */
@@ -573,6 +599,9 @@ export interface MapChatHost {
   retry?(origin: MapChatOrigin): void;
   /** "Run the ones not done again" on a research batch the chat started that stopped (the message carries the batch). */
   rerunBatch?(message: MapChatMessage): void;
+  /** "Skip" and "Look it up again" on the sentences without a source under a finding. */
+  skipOpen?(message: MapChatMessage, id: string): void;
+  lookUpAgain?(message: MapChatMessage, id: string): void;
   /** The button under a reply of an interrupted chain: send the round the record says is next. */
   resumeChain?(message: MapChatMessage): void;
   /** The conversation's state changed (a turn started or ended, a plan appeared or was settled); the canvas may say so. */

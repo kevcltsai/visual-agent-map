@@ -1,5 +1,5 @@
 import { cardSummary } from "../../core/deep-summary";
-import { questionForUser } from "../../core/open-questions";
+import { openQuestionsFor, questionForUser } from "../../core/open-questions";
 import { type MapSession } from "./session/map-session";
 import { type CardTaskContext } from "./card-task-context";
 import { type ResearchAllControl } from "./research-all-control";
@@ -162,20 +162,29 @@ export class CardBody {
           summaryText.firstChild
         );
     }
-    // The one question of a researched card that only the user can answer (read only, as the note wrote it).
-    const open =
-      note?.status === "completed" && node.treeKind !== "book" ? questionForUser(node.id, note.detail) : null;
-    if (open)
+    // What a researched card leaves open: the one question only the user can answer, or the questions an older note lists (read only, as the note wrote them).
+    const open = note?.status === "completed" && node.treeKind !== "book" ? openQuestionsFor(node.id, note.detail) : [];
+    const asked = open.length ? questionForUser(node.id, note?.detail) : null;
+    if (asked)
       paintCardQuestion(
         card,
-        open,
+        asked,
         textEditable
           ? {
-              answer: () => this.cardTextEdit.askQuestion(node, open),
-              skip: () => this.cardTextEdit.settleQuestion(node, open, null)
+              answer: () => this.cardTextEdit.askQuestion(node, asked),
+              skip: () => this.cardTextEdit.settleQuestion(node, asked, null)
             }
           : null
       );
+    else if (open.length) {
+      // The "+N" count sits in its own span so a long first question is cut short, never the count.
+      const line = card.createEl("p", {
+        cls: "vam-open-question-line",
+        attr: { title: `${open.join("\n")}\n\n${t("ui.card_open_question_hint")}` }
+      });
+      line.createSpan({ cls: "vam-open-question-text", text: t("ui.card_open_question_0", open[0]) });
+      if (open.length > 1) line.createSpan({ cls: "vam-open-question-more", text: ` +${open.length - 1}` });
+    }
     if (held) card.addClass("vam-plain-held");
     if (note && bookCard.issueText && this.runAvailability.hasBookPipelineFor(node.id))
       card.createEl("p", { cls: "vam-card-book-issue", text: bookCard.issueText });

@@ -1,4 +1,4 @@
-import { translate, t, type ContentLanguage } from "../i18n";
+import { getUiLanguage, instructionLanguageOf, translate, t, type ContentLanguage } from "../i18n";
 import { classifyProviderError } from "./provider-error";
 
 /** Raw provider output: JSON, schema text, status codes, stack frames. Never shown in a main message. */
@@ -6,6 +6,11 @@ const TECHNICAL = /[{}[\]]|schema|json|required|properties|invalid_request|\$\.|
 /** An internal failure code, bare or with a detail ("living-range-too-large: Intro, Methods"): kebab-case, never a sentence. */
 const CODE_LIKE = /^([a-z0-9]+(?:-[a-z0-9]+)+)(?::|$)/;
 const NETWORK = /timed? ?out|timeout|etimedout|econn|enotfound|network|socket|fetch failed|offline|aborted by/i;
+
+/** Sentences one after another: a space between Latin sentences, none after a Chinese full stop. */
+function joinSentences(...parts: string[]): string {
+  return parts.reduce((out, part) => (/[\u3000-\u303f\uff00-\uffef]$/.test(out) ? out + part : `${out} ${part}`));
+}
 
 export function rawErrorText(error: unknown): string {
   const message = (error as { message?: unknown } | null)?.message;
@@ -19,10 +24,34 @@ function isTechnicalErrorText(raw: string): boolean {
 }
 
 /**
- * The message a person reads when an AI step failed: what did not finish, that nothing was changed, and what to
- * do next (with its cost). The raw text is not in it; callers keep that for the log and "Technical details".
+ * Why the AI service did not answer, as a short phrase; empty when the cause is not the service or the connection. Takes the raw
+ * text or a sentence {@link plainFailure} already made of it, which is what a finished batch hands on.
  */
-export function plainFailure(context: string, error: unknown, locale?: ContentLanguage): string {
+export function providerReason(raw: string): string {
+  const told = [
+    t("error.plain_reason_quota"),
+    t("error.plain_reason_auth"),
+    t("error.plain_reason_model"),
+    t("error.plain_reason_network")
+  ].find(reason => raw.includes(reason));
+  if (told) return told;
+  const kind = classifyProviderError(raw);
+  if (kind === "quota") return t("error.plain_reason_quota");
+  if (kind === "auth") return t("error.plain_reason_auth");
+  if (kind === "model-unavailable") return t("error.plain_reason_model");
+  return NETWORK.test(raw) ? t("error.plain_reason_network") : "";
+}
+
+/**
+ * The message a person reads when an AI step failed: what did not finish, that nothing was changed (only when that is
+ * known, see `options.unchanged`), and what to do next (with its cost). The raw text is not in it; callers keep that for the log and "Technical details".
+ */
+export function plainFailure(
+  context: string,
+  error: unknown,
+  locale?: ContentLanguage,
+  options: { unchanged?: boolean } = {}
+): string {
   const say = (key: Parameters<typeof t>[0], ...values: unknown[]): string =>
     locale ? translate(locale, key, ...values) : t(key, ...values);
   const raw = rawErrorText(error);
@@ -61,7 +90,10 @@ export function plainFailure(context: string, error: unknown, locale?: ContentLa
         : kind === "quota"
           ? say("error.plain_next_quota")
           : say("error.plain_next_retry");
-  return `${first} ${say("error.plain_map_unchanged")} ${next}`;
+  // "Not changed" is said only when it was checked: the failure codes above are raised before anything is written, or the caller
+  // states its step writes nothing. Otherwise the text does not claim it.
+  const confirmedUnchanged = options.unchanged === true || tooLarge || ambiguous || stale;
+  return confirmedUnchanged ? joinSentences(first, say("error.plain_map_unchanged"), next) : joinSentences(first, next);
 }
 
 /** The card's own wording for a stored failure: plain main text plus the raw text when it is technical. */
@@ -72,4 +104,45 @@ export function cardFailure(raw: string, locale?: ContentLanguage): { text: stri
     locale
   );
   return { text, technical: isTechnicalErrorText(raw) || classifyProviderError(raw) || NETWORK.test(raw) ? raw : null };
+}
+
+/** Text the runtime or the system wrote ("TypeError: …", "EACCES: permission denied, open …"), not the product. */
+const SYSTEM_TEXT =
+  /\bE[A-Z]{3,}\b|\b(?:Type|Range|Reference|Syntax)Error\b|cannot read propert|is not (?:a function|defined)/i;
+const HAN = /[\u3400-\u9fff]/;
+
+/** False for text that is technical, from the system, or (in a Chinese interface) not Chinese: a person should not read it. */
+function isProductText(raw: string, locale: ContentLanguage): boolean {
+  return (
+    !isTechnicalErrorText(raw) && !SYSTEM_TEXT.test(raw) && (instructionLanguageOf(locale) !== "zh" || HAN.test(raw))
+  );
+}
+
+/**
+ * The words for a Notice about a failed action that may not be an AI step (open the map, save, copy…). A full sentence the
+ * product wrote passes through; a known cause or a short product phrase becomes the reason; anything else only says that
+ * it did not finish and to try again. The raw text of the last kind is never shown; callers log it.
+ */
+export function plainNotice(error: unknown, locale: ContentLanguage = getUiLanguage()): string {
+  const raw = rawErrorText(error);
+  const kind = classifyProviderError(raw);
+  const network = NETWORK.test(raw);
+  const product = !kind && !network && isProductText(raw, locale);
+  if (product && /[.。!！?？]$/.test(raw)) return raw;
+  const reasonKey =
+    kind === "quota"
+      ? "error.plain_reason_quota"
+      : kind === "auth"
+        ? "error.plain_reason_auth"
+        : kind === "model-unavailable"
+          ? "error.plain_reason_model"
+          : network
+            ? "error.plain_reason_network"
+            : null;
+  const reason = reasonKey ? translate(locale, reasonKey) : product ? raw : "";
+  if (!reason) return translate(locale, "error.notice_failed");
+  const first = translate(locale, "error.notice_failed_reason_0", reason);
+  const next =
+    kind === "auth" ? "error.plain_next_signin" : kind === "quota" ? "error.plain_next_quota" : "error.notice_next";
+  return joinSentences(first, translate(locale, next));
 }

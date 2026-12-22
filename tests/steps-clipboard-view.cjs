@@ -261,6 +261,7 @@ test('P4 paste: read-only situations (topic selection mode) write nothing and sa
     text: { 'text/plain': 'Alpha\n\tBeta' }
   };
   const cases = {
+    presenting: h => { h.view.presentationSession.presentation = { index: 0 }; },
     integration: h => { h.view.selection.toggleMultiSelect(); }
   };
   for (const [kind, data] of Object.entries(payloads)) for (const [name, arrange] of Object.entries(cases)) {
@@ -275,7 +276,7 @@ test('P4 paste: read-only situations (topic selection mode) write nothing and sa
     assert.equal(h.map().nodes.length, nodes, `${label}: no node`);
     assert.deepEqual(files(h), filesBefore, `${label}: no file`);
     assert.equal(h.history(), 0, `${label}: history unchanged`);
-    assert.equal(h.notices.at(-1), 'This map is read-only here, so nothing was pasted.', label);
+    assert.equal(h.notices.at(-1), 'Nothing was pasted. End the presentation or switch from "Select" to "Drag", then paste again.', label);
   }
 });
 
@@ -308,7 +309,7 @@ test('P4 paste: hostile payloads write no file and add no node', async () => {
   assert.deepEqual(files(h), filesBefore, 'no new file');
   assert.equal(h.history(), 0);
   assert.equal(h.notices.length, bad.length);
-  assert.ok(h.notices.every(m => m === 'The clipboard does not hold a valid branch, so nothing was pasted.'));
+  assert.ok(h.notices.every(m => m === 'The clipboard does not hold a valid branch, so nothing was pasted. Copy it again from its map.'));
   assert.equal(h.view.mapCanvas.cardEls.size, nodes, 'no new card on screen');
 });
 

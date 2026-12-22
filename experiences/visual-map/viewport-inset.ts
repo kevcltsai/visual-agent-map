@@ -73,6 +73,11 @@ export function focusViewport(
 
 /** The smallest zoom Show all will use; below it the text can no longer be read. */
 export const FIT_MIN_ZOOM = 0.25;
+/**
+ * A first map is never shown smaller than this: below it the cards show their titles only (zoom-tier.ts). A map that would need less
+ * keeps to its first level, and when that is still too much the rest is off the canvas.
+ */
+export const READABLE_ZOOM = 0.6;
 
 /**
  * True when some box would be (even partly) outside the real canvas after the viewport is applied. Judged against the
@@ -96,15 +101,28 @@ export function anyBoxOffscreen(
   });
 }
 
+/** Screen pixels between the floating chat window and a map that does not fit beside it. */
+const COVERED_GAP = 12;
+
 /**
  * Where a fitted map starts on one axis (screen pixels from the canvas edge). Centred in the free area, as long as that
  * keeps the near end on the canvas. When the zoom floor holds and centring would push the near end off the canvas, the
  * frame starts at the near end instead (just inside the inset, or as far in as keeps the far end on the canvas), so the
  * cut falls on the far end only.
  */
-function fitStart(length: number, canvas: number, insets: [number, number], margin: number, fromEnd: boolean): number {
+function fitStart(
+  length: number,
+  canvas: number,
+  insets: [number, number],
+  margin: number,
+  fromEnd: boolean,
+  covered = false
+): number {
   const [insetStart, insetEnd] = insets;
-  const centred = insetStart + (canvas - insetStart - insetEnd - length) / 2;
+  const free = canvas - insetStart - insetEnd;
+  const centred = insetStart + (free - length) / 2;
+  // Something opaque covers the start (the floating chat window) and the map does not fit beside it: the central card's end stays in sight.
+  if (covered && length > free) return fromEnd ? canvas - insetEnd - COVERED_GAP - length : insetStart + COVERED_GAP;
   if (centred >= 0 && centred + length <= canvas) return centred;
   const inset = fromEnd ? insetEnd : insetStart;
   const near = length <= canvas ? Math.min(inset + margin, canvas - length) : inset + margin;
@@ -121,7 +139,8 @@ export function fitViewport(
   size: { width: number; height: number },
   inset: CanvasInset,
   maxZoom = 1.2,
-  anchor?: { x: number; y: number }
+  anchor?: { x: number; y: number },
+  minZoom = FIT_MIN_ZOOM
 ): MapViewport {
   const box = normalizeInset(inset);
   const availableWidth = Math.max(1, size.width - box.left - box.right);
@@ -130,13 +149,13 @@ export function fitViewport(
   const w = bounds.maxX - bounds.minX,
     h = bounds.maxY - bounds.minY;
   const zoom = Math.max(
-    FIT_MIN_ZOOM,
+    minZoom,
     Math.min(maxZoom, (availableWidth - 2 * margin) / w, (availableHeight - 2 * margin) / h)
   );
   const fromRight = !!anchor && anchor.x - bounds.minX > bounds.maxX - anchor.x;
   return {
     zoom,
-    x: fitStart(w * zoom, size.width, [box.left, box.right], margin, fromRight) - bounds.minX * zoom,
+    x: fitStart(w * zoom, size.width, [box.left, box.right], margin, fromRight, box.left > 0) - bounds.minX * zoom,
     y: fitStart(h * zoom, size.height, [box.top, box.bottom], margin, false) - bounds.minY * zoom
   };
 }

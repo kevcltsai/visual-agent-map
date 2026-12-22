@@ -110,7 +110,7 @@ export class ChatControl {
     if (code === "over_budget") return { text: t("ui.map_chat_error_over_budget"), wrapped: false };
     if (code === "invalid") return { text: t("ui.map_chat_error_invalid"), wrapped: false };
     if (code === "stopped") return { text: t("ui.map_chat_stopped"), wrapped: false };
-    // Three plain sentences (what did not finish, the map is unchanged, what next); the raw text only under "Technical details".
+    // Plain sentences (what did not finish, what next; "not changed" only when confirmed); the raw text only under "Technical details".
     return {
       text: plainFailure(t("error.plain_chat_context"), error),
       wrapped: true,
@@ -177,6 +177,7 @@ export class ChatControl {
     const controller = this.mapChatConversation.controller;
     this.mapChatConversation.releaseChatTask();
     controller?.abort();
+    this.mapChatConversation.dropGrown();
     this.abortChatImageSearches();
   }
   /** Every picture search the chat started stops; a result that still arrives is neither shown nor written. */

@@ -174,12 +174,36 @@ export class ChatTaskDetail {
     });
     locate.addEventListener("click", () => this.host.locateTopic(id));
   }
-  canRetry(message: MapChatMessage, asked: MapChatMessage | undefined): boolean {
+  /** A failed question that went out again belongs to its newest try: one more send from the old one could make that try's cards twice. */
+  private sentAgain(message: MapChatMessage, messages: readonly MapChatMessage[]): boolean {
+    // `text` too: a follow-up that went into the newer try changes its `origin.text`, never what was sent first.
+    const at = messages.indexOf(message);
+    const question = messages[at - 1]?.origin?.text;
+    if (question === undefined) return false;
+    return messages
+      .slice(at + 1)
+      .some(later => later.role === "user" && (later.text === question || later.origin?.text === question));
+  }
+  /** The words of a message now: a failed try that was sent again only says what happened. */
+  textNow(message: MapChatMessage, messages: readonly MapChatMessage[]): string {
+    return message.error && message.record && this.sentAgain(message, messages) ? message.record : message.text;
+  }
+  /** The note at the end of a chain; its sentence about Retry goes when the button does. */
+  buildChainNote(row: HTMLElement, message: MapChatMessage, messages: readonly MapChatMessage[]): void {
+    const note = message.chainNote;
+    if (!note) return;
+    const past = message.error && this.sentAgain(message, messages);
+    const text = past ? note.text.replace(t("ui.map_chat_chain_end_failed_retry"), "").trim() : note.text;
+    row.createDiv({ cls: `vam-map-chat-chain-note is-${note.reason}`, text });
+  }
+  canRetry(message: MapChatMessage, asked: MapChatMessage | undefined, messages: readonly MapChatMessage[]): boolean {
     return (
       message.role === "assistant" &&
       (!!message.error || retryableCheck(message)) &&
       !message.streaming &&
+      (!message.kept || !!message.kept.gone) &&
       !!asked?.origin &&
+      !(message.error && this.sentAgain(message, messages)) &&
       this.host.hasRetry()
     );
   }

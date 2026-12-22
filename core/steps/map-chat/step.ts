@@ -34,6 +34,7 @@ import {
   type HypothesisStrength,
   type TopicKind
 } from "../../../note-values";
+import { withDefaultUpgrades } from "./default-upgrades";
 import languageEn from "./language.en.md";
 import languageZh from "./language.zh.md";
 import steerTemplate from "./steer.en.md";
@@ -146,10 +147,7 @@ export type MapChatAction =
   | { kind: "rename_topic"; nodeId: string; title: string }
   | { kind: "update_summary"; nodeId: string; summary: string }
   | { kind: "edit_topic_note"; nodeId: string; detail: string }
-  /**
-   * `beforeId` (absent = none) puts the card in front of that child of `newParentId`, which also reorders cards that keep their
-   * parent; without it the card goes under `newParentId` as before.
-   */
+  /** `beforeId` (absent = none) puts the card in front of that child of `newParentId`, which also reorders cards that keep their parent; without it the card goes under `newParentId` as before. */
   | { kind: "move_topic"; nodeId: string; newParentId: string; beforeId?: string }
   /** Puts the listed children of `parentId` in this order (first to last) among their siblings; the cards stay under `parentId`. */
   | { kind: "reorder_topics"; parentId: string; nodeIds: string[] }
@@ -198,12 +196,11 @@ export type MapChatAction =
       videosOff?: true;
       /** research_standard: true = retry the targets on the other provider (this run only); the view honours it only for targets that offer `retryWith`. Present only when true. */
       otherProvider?: true;
-      /** research_standard: true = the user explicitly asked for the whole note to be rewritten; the write-back replaces it ("fresh", with a backup) for this run only. Present only when true. */
-      rewrite?: true;
+      rewrite?: true; // research_standard: true = the user explicitly asked for the whole note to be rewritten; the write-back replaces it ("fresh", with a backup) for this run only. Present only when true.
+      quick?: true; // research_standard: the user named the quick research; set by the program (core/quick-research.ts), never by the model
     }
   /**
-   * Looks for one picture on the web and puts it on the canvas as an annotated image (not into a card: that is `find_images`).
-   * `direction` is the search words. At most one per reply; the view does the search and the placement.
+   * Looks for one picture on the web and puts it on the canvas as an annotated image (not into a card: that is `find_images`). `direction` is the search words. At most one per reply; the view does the search and the placement.
    */
   | { kind: "place_image"; direction: string }
   /** Always the first action: a new map, opened for the rest of the reply. */
@@ -211,7 +208,8 @@ export type MapChatAction =
   /** Always the last action: switch to the map the title names (matched by the view, not the model). */
   | { kind: "open_map"; title: string }
   /** Always the first action: names the map the user is talking in (an empty map still waiting for its name); no other map is made. */
-  | { kind: "rename_map"; title: string }
+  // Set by VAM, never by the model. typed: the user's own words (numbered when taken); replaces: the one name an accepted suggestion may replace.
+  | { kind: "rename_map"; title: string; typed?: true; replaces?: string }
   | { kind: "collapse_topic"; nodeId: string }
   | { kind: "expand_topic"; nodeId: string }
   | { kind: "auto_layout" }
@@ -418,6 +416,8 @@ export const MAP_CHAT_SCHEMA = {
   additionalProperties: false,
   properties: {
     reply: STRING,
+    // Before `actions` on purpose: written first, it shows the first level of a new map while its cards are still being written.
+    firstLevel: { type: "array", items: STRING },
     actions: {
       type: "array",
       items: {
@@ -1389,7 +1389,7 @@ export function renderMapChatSteer(text: string): string {
 /** One conversation turn: the user's message plus the context the panel gathered. The reply is JSON; actions are applied by the view. */
 export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
   id: "map-chat",
-  version: 51,
+  version: 53,
   render: request => {
     const language = request.contentLanguage ?? request.language;
     const zh = instructionLanguageOf(language) === "zh";
@@ -1426,47 +1426,11 @@ export const mapChatStep: StepDefinition<MapChatRequest, MapChatResult> = {
   parse: (raw, request) => {
     const language = request.contentLanguage ?? request.language;
     return withUpgradeRecommendation(
-      withDefaultUpgrades(parseMapChat(raw, request.context), request.message, language),
+      withDefaultUpgrades(parseMapChat(raw, request.context), request.message, language, request.context.webOff),
       language
     );
   }
 };
-
-/** A new tree needs at least this many add_child (a new root among them) before a reply without offers gets the default ones. */
-const DEFAULT_UPGRADE_MIN_CARDS = 5;
-/** The kind of tree a request builds, from the user's words: the same four kinds as prompt rule 8. */
-export const BOOK_REQUEST = /圖文書|图文书|繪本|绘本|圖解書|图解书|插圖書|插图书|picture book|illustrated book/i;
-const ATOMIC_REQUEST = /原子(?:概念|化|想法|筆記|笔记)|atomic (?:idea|note|concept)/i;
-const DECISION_REQUEST =
-  /要不要|該不該|该不该|分析樹|分析树|決策(?!力)|决策(?!力)|取捨|取舍|抉擇|抉择|來判斷|来判断|幫我判斷|帮我判断|\bshould (?:i|we)\b|\bwhether\b|\bdecision\b|\bdecide\b|\bpros and cons\b/i;
-/**
- * The program's own offers for a tree that was just built, when the model sent none (the product's default model leaves `upgrades` out about
- * one reply in three): two fixed offers of the tree's kind in the reply's language. Only for a finished new tree: nothing left in
- * `remaining`, changes requested (otherwise the actions are only suggestions), a new root and at least {@link DEFAULT_UPGRADE_MIN_CARDS}
- * cards. A language without a dictionary gets none. An offer the model sent is never replaced, and a reply that fails any condition is unchanged.
- */
-export function withDefaultUpgrades(result: MapChatResult, message: string, language: ContentLanguage): MapChatResult {
-  if (result.upgrades?.length || result.remaining || !result.changeRequested || !isUiLanguage(language)) return result;
-  const cards = result.actions.filter(action => action.kind === "add_child");
-  if (
-    cards.length < DEFAULT_UPGRADE_MIN_CARDS ||
-    !cards.some(action => action.kind === "add_child" && !action.parentId)
-  )
-    return result;
-  const decided = cards.some(action => action.kind === "add_child" && action.topicKind === "conclusion");
-  const kind = BOOK_REQUEST.test(message)
-    ? "book"
-    : ATOMIC_REQUEST.test(message)
-      ? "atomic"
-      : decided || DECISION_REQUEST.test(message)
-        ? "decision"
-        : "knowledge";
-  const upgrades = ([1, 2] as const).map(number => ({
-    label: translate(language, `ui.map_chat_default_upgrade_${kind}_${number}_label` as const),
-    message: translate(language, `ui.map_chat_default_upgrade_${kind}_${number}_message` as const)
-  }));
-  return { ...result, upgrades };
-}
 
 /** Wording that recommends one offer (not any mention of "suggest" or "recommendation" in the topic): the reply already has its recommendation. */
 const RECOMMENDS =

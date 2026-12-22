@@ -700,10 +700,10 @@ const menuTitles = (h, fill) => {
   const menu = () => { const list = []; const m = { list, addItem(cb) { const e = entry(); cb(e.chain); list.push(e.it); return m; }, addSeparator() { list.push({ title: '—' }); return m; }, showAtPosition() {}, showAtMouseEvent() {} }; return m; };
   const root = menu(); fill(root); items.push(...root.list); return items;
 };
-test('a selected card shows labelled buttons: Style, Note, More (B08: no Add, no Add summary); Add subcard from ⋯ adds a child at once and Cmd/Ctrl-click on Note opens a new tab', async () => {
+test('a selected card shows labelled buttons: AI, Style, Note, More (B08: no Add, no Add summary); Add subcard from ⋯ adds a child at once and Cmd/Ctrl-click on Note opens a new tab', async () => {
   const h = await harness();
   const tools = findAll(h.card('leaf'), i => i.tag === 'button' && i.classes.has('vam-card-tool'));
-  assert.deepEqual(tools.map(i => i.text), ['Style', 'Note', '⋯']);
+  assert.deepEqual(tools.map(i => i.text), ['AI', 'Style', 'Note', '⋯']);
   assert.ok(!tools.some(i => i.classes.has('vam-add-child-tool') || i.classes.has('vam-card-tool-add-summary')), 'B08: Add and Add summary left the toolbar');
   assert.ok(tools.every(i => (i.text && i.text !== '⋯') || i.attrs['aria-label']), 'every button has a name');
   assert.equal(findAll(h.card('leaf'), i => i.classes.has('vam-add-child') || i.classes.has('vam-node-tool')).length, 0, 'no hover icons and no + circle');

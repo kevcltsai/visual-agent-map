@@ -106,9 +106,9 @@ test('an AI summary, and a picture-book fix with no look-up, keep a record that 
   assert.equal(write({ summary: next.summary, aiDetail: 'result' }, note, next), 2);
   assert.equal(write({ summary: next.summary, aiDetail: 'result' }, { ...note, detail: '改過' }, { ...next, detail: '改過' }), 1);
   assert.equal(write({ summary: next.summary }, note, next), 1, 'the user typed it');
-  assert.deepEqual(keptWebBasis(note), { webBasis: 'cards' });
-  assert.deepEqual(keptWebBasis({ ...note, detail: '改過' }), {});
-  assert.deepEqual(keptWebBasis(researched()), {});
+  assert.deepEqual({ ...keptWebBasis(note) }, { webBasis: 'cards' });
+  assert.deepEqual({ ...keptWebBasis({ ...note, detail: '改過' }) }, {});
+  assert.deepEqual({ ...keptWebBasis(researched()) }, {});
 });
 
 test('a program step (a chart, a proofread fix) carries the record to the new text, but not over an edit; an undo puts the stored one back', () => {

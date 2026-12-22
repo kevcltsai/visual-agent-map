@@ -616,7 +616,7 @@ test('rename-batch: a step marks each card it placed on its own last move at tha
   const nodes = (...paths) => ({ id: 'map', nodes: paths.map(([id, path]) => ({ id, path })) });
   batch.cardsPlaced(queue, nodes(['m', 'P']), nodes(['one', 'P'], ['two', 'C2'], ['new', 'Elsewhere']), [['U2', 'C2'], ['P', 'M'], ['U', 'P']]);
   const at = (id, path) => batch.lastPlaced(queue, batch.placedKey('map', id, path));
-  assert.deepEqual([at('two', 'C2'), at('one', 'P'), at('new', 'Elsewhere')], [0, 3, -1]);
+  assert.deepEqual([at('two', 'C2'), at('one', 'P'), at('new', 'Elsewhere')], [0, 3, 0], 'a path no move touches: the note was there before the step moved any');
 });
 
 test('merging two pairs of cards with the same titles on two maps repairs each card with its own merged note only', async () => {
@@ -626,4 +626,18 @@ test('merging two pairs of cards with the same titles on two maps repairs each c
   assert.equal((await cards())[card.id], sources[0].path);
   assert.equal(h.contents.get(other), healthy, 'a healthy map is not written');
   assert.ok((await h.repo.readMap(mapPath)).nodes.every(node => h.contents.has(node.path)));
+});
+
+test('a merged card that takes the name of a card removed in the same busy moment follows its own rename, not the removal', async () => {
+  const { h, view, mapPath, sources, idle, cards } = await mergedPair();
+  const third = view.map.nodes[2], renamed = third.path.replace('Card 3', 'Budget');
+  await h.plugin.mutate(async () => {
+    await h.app.fileManager.renameFile(h.files.get(third.path), third.path.replace('/Notes/', '/Unassigned/'));
+    await h.repo.updateMap(mapPath, map => { map.nodes = map.nodes.filter(node => node.id !== third.id); });
+    view.map = await h.repo.readMap(mapPath);
+    await view.mergeFlow.mergeSelected('Card 3', { path: mapPath, mapId: view.map.id, parentId: null, targetId: null, sources });
+    await h.app.fileManager.renameFile(h.files.get(third.path), renamed);
+  });
+  await idle();
+  assert.deepEqual(Object.values(await cards()), [renamed]);
 });

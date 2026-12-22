@@ -111,11 +111,17 @@ export function cardsPlaced(
   moves: readonly RenamePair[]
 ): void {
   const was = new Map(before.nodes.map(node => [node.id, node.path]));
-  const own = queue.filter(({ pair }) => moves.some(([from, to]) => from === pair[0] && to === pair[1]));
+  // An earlier step of the batch may have made the same move (undo, then redo): the latest one is this step's.
+  const latest = new Map(queue.map((item, index) => [item.pair.join("\n"), index]));
+  const own = queue.filter(({ pair }, index) => {
+    const key = pair.join("\n");
+    return latest.get(key) === index && moves.some(move => move.join("\n") === key);
+  });
   // The step's last move at a path, to it or from it: what happened to the note there after that is still to be followed.
+  // A path none of them touches holds a note that was there, or was made, before the step began to move: its first move.
   const last = new Map(own.flatMap(item => item.pair.map(path => [path, item] as const)));
   for (const { id, path } of after.nodes) {
-    const item = was.get(id) === path ? undefined : last.get(path);
+    const item = was.get(id) === path ? undefined : (last.get(path) ?? own[0]);
     if (item) (item.placed ??= new Set()).add(placedKey(after.id, id, path));
   }
 }

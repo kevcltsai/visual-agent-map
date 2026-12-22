@@ -101,8 +101,15 @@ export class FeedbackControl {
     // Saved first: if this fails, nothing opens, so an invitation that cannot be remembered is never shown again and again.
     const shown = invitationShown(this.state(), ports.now());
     // Before the wait for the file: another vault that opens at the same moment must see it.
+    const earlier = this.shared();
     this.share(shown);
-    await ports.saveState(shown);
+    try {
+      await ports.saveState(shown);
+    } catch (error) {
+      // Nobody saw it, so it does not count for the other vaults either.
+      ports.shared.write(earlier);
+      throw error;
+    }
     if (ports.busy()) return;
     const { answers = {} } = ports.state();
     new FeedbackSurveyModal(ports.app, {

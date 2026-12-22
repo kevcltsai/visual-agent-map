@@ -27,7 +27,7 @@ export interface FeedbackState {
   closed?: true;
   /** Answers of a survey that was closed half-way; the next invitation goes on from them. */
   answers?: SurveyAnswers;
-  /** Send was pressed for these answers but failed: this vault offers them again, whatever the other vaults asked. */
+  /** Send was pressed for these answers but failed: this vault offers them again, however often the others asked, unless one of them ended it. */
   unsent?: true;
 }
 
@@ -78,7 +78,7 @@ export function withShared(state: FeedbackState, shared: FeedbackState): Feedbac
   const lastAsked = [state.lastAsked ?? "", shared.lastAsked ?? ""].sort()[1];
   return { ...state, asked: Math.max(state.asked ?? 0, shared.asked), ...(lastAsked ? { lastAsked } : {}) };
 }
-/** What the vaults share after `state`; it only ever grows. Null: nothing new. */
+/** What the vaults share after `state`; an invitation is never taken back. Null: nothing new. */
 export function newShared(state: FeedbackState, shared: FeedbackState): FeedbackState | null {
   const { asked, lastAsked, closed } = withShared(
     { asked: state.asked, lastAsked: state.lastAsked, closed: state.closed },

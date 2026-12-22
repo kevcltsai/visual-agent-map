@@ -244,11 +244,13 @@ test('leaving: with nothing answered it just closes; otherwise the given answers
 });
 
 test('an invitation that cannot be remembered is not shown', async () => {
-  const h = harness();
+  // This day is already counted, so the first thing to save is the invitation.
+  const h = harness({ state: { firstSeen: '2026-12-22', lastSeen: '2026-12-22', days: 1 } });
   h.failSave = true;
   await h.control.mapOpened();
   assert.equal(opened.length, 0);
   assert.match(h.logs.join(), /disk full/);
+  assert.equal(h.computer.value.asked, undefined, 'nor does it count for the other vaults');
 });
 
 const SECRET = 'My-secret-plan';
@@ -435,6 +437,24 @@ test('a survey that could not be sent and was closed: the next session offers it
   h.session();
   await h.control.mapOpened();
   assert.equal(opened.length, 2);
+});
+
+test('a survey closed while it is being sent, which then fails: it still comes back with its answers', async () => {
+  const h = harness();
+  await h.control.mapOpened();
+  await begin(top());
+  choose(top(), 'use', 'map');
+  h.offline = true;
+  top().close();
+  dom.button(top().contentEl, t('ui.feedback_leave_send_0', 1)).click();
+  top().close();
+  await settle();
+  assert.equal(top().isOpen, false);
+  h.offline = false;
+  h.session();
+  await h.control.mapOpened();
+  assert.equal(opened.length, 2);
+  assert.equal(top().titleEl.text, t('ui.feedback_q_want'));
 });
 
 test('several vaults on one computer: one that was asked, declined or answered speaks for the others', async () => {

@@ -73,6 +73,8 @@ export function focusViewport(
 
 /** The smallest zoom Show all will use; below it the text can no longer be read. */
 export const FIT_MIN_ZOOM = 0.25;
+/** Below this a card's text is too small to read (its 13 px summary shows as 9 px): a first map then keeps to its first level. */
+export const READABLE_ZOOM = 0.7;
 
 /**
  * True when some box would be (even partly) outside the real canvas after the viewport is applied. Judged against the

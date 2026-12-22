@@ -91,8 +91,10 @@ export class EmptyMap {
     };
     this.paintGrowing(box, state === "building");
     if (state === "building") {
-      // Three faint card outlines, no motion: the map is on its way.
-      box.createSpan({ text: t("ui.map_chat_canvas_building") });
+      // Three faint card outlines, and one sign that turns: the map is on its way.
+      const line = box.createDiv("vam-growing-line");
+      line.createSpan("vam-growing-spinner");
+      line.createSpan({ text: t("ui.map_chat_canvas_building") });
       const skeleton = box.createDiv({ cls: "vam-chat-skeleton", attr: { "aria-hidden": "true" } });
       for (let card = 0; card < 3; card++) skeleton.createDiv("vam-chat-skeleton-card");
       return;

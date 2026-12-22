@@ -10,8 +10,10 @@ import { type MapChatAction } from "../../core/steps/map-chat/step";
 import { MAP_CHAT_AUTO_LAYOUT_MIN_NEW } from "../../core/map-chat-plan";
 import type { ChatReplyBatch } from "./chat-reply-batch";
 import type { ChatHighlight } from "./chat-highlight";
+import type { MapCamera } from "./map-camera";
 import type { MapSession } from "./session/map-session";
 import type { ChatReply } from "./chat-reply-batch";
+import { READABLE_ZOOM } from "./viewport-inset";
 
 /** What laying out a reply's cards needs from the map view. */
 export interface ChatReplyLayoutHost {
@@ -28,8 +30,17 @@ export interface ChatReplyLayoutHost {
   tidyAfterResize(map: MapDocument, resized: ReadonlySet<string>): void;
   placeRingMember(map: MapDocument, imageId: string, topicId: string, pending: ReadonlySet<string>): void;
   solveRingsIn(map: MapDocument, options: { imageIds: ReadonlySet<string>; enlarge: boolean }): void;
-  fitCards(ids: ReadonlySet<string>): void;
+  camera(): Pick<MapCamera, "fitCards" | "wholeZoom">;
   arrangeBranchNodes(parentId: string, nodes: MapNode[], newIds: Set<string>): MapNode[];
+}
+
+/** Closes every first-level card that has cards below it; false when there is none. */
+function closeBranches(nodes: MapNode[]): boolean {
+  const roots = new Set(nodes.filter(node => !node.parentId).map(node => node.id));
+  const parents = new Set(nodes.map(node => node.parentId));
+  const branches = nodes.filter(node => node.parentId && roots.has(node.parentId) && parents.has(node.id));
+  for (const node of branches) node.collapsed = true;
+  return branches.length > 0;
 }
 
 /** Lays out the cards a chat reply made or grew. */
@@ -80,6 +91,7 @@ export class ChatReplyLayout {
         this.host.flushChatRender();
         await this.host.mapChange(map => {
           this.host.arrangeAll(map);
+          this.foldFirstMap(map, run.created);
         }, false);
         // The view keeps its frame (P2.4): a corner hint says how many cards came and goes to them on request. A map that was
         // empty has no frame to keep: the view shows the whole map that was just made.
@@ -145,10 +157,11 @@ export class ChatReplyLayout {
             if (fresh.size) this.host.solveRingsIn(map, { imageIds: fresh, enlarge: true });
           }
           if (rough.length) map.nodes = this.placeChatCards(map.nodes, new Set(rough), map.canvasItems ?? []);
+          if (!ringed) this.foldFirstMap(map, run.created);
         }, false);
         if (ringed && !reply.stopped && this.map && !focuses) {
           // The whole ring: its cards and what grew from them.
-          this.host.fitCards(
+          this.host.camera().fitCards(
             subtreeIds(
               this.map.nodes,
               ringMembers(this.map.canvasItems ?? [], this.map.nodes)
@@ -167,10 +180,19 @@ export class ChatReplyLayout {
    * map, since the frame it had shows nothing; on a map that had cards it keeps its frame and the corner hint names the batch.
    */
   private showAdded(created: readonly string[]): void {
-    const nodes = this.map?.nodes ?? [];
-    const made = new Set(created);
-    if (nodes.length && nodes.every(node => made.has(node.id))) this.host.fitCards(new Set(nodes.map(node => node.id)));
+    const map = this.map;
+    if (map && this.madeWhole(map, created)) this.host.camera().fitCards(new Set(map.nodes.map(node => node.id)));
     else this.chatHighlight.showChatAddedHint(created);
+  }
+  /** A first map too big to read whole shows its first level only, as it already did while it grew (growing-map.ts). */
+  private foldFirstMap(map: MapDocument, created: readonly string[]): void {
+    if (!this.madeWhole(map, created) || this.host.camera().wholeZoom(map) >= READABLE_ZOOM) return;
+    if (closeBranches(map.nodes)) this.host.arrangeAll(map);
+  }
+  /** The reply made every card of this map: it was empty before. */
+  private madeWhole(map: MapDocument, created: readonly string[]): boolean {
+    const made = new Set(created);
+    return map.nodes.length > 0 && map.nodes.every(node => made.has(node.id));
   }
   /** Places the cards a reply made (and only those): each new branch beside its parent, a new tree below the others. */
   private placeChatCards(

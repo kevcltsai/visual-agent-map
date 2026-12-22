@@ -29,7 +29,7 @@ import {
   fitViewport,
   anyBoxOffscreen
 } from "./viewport-inset";
-import { CARD_WIDTH } from "../../map-graph";
+import { CARD_HEIGHT_MIN, CARD_WIDTH } from "../../map-graph";
 import { Notice } from "obsidian";
 import { type ImageItem, type AnnotatedImageItem, isAnnotatedImage, type TextItem } from "./canvas-items";
 import { ringMembers } from "./image-ring";
@@ -494,6 +494,20 @@ export class MapCamera {
       this.fitNotice?.hide();
       this.fitNotice = new Notice(hint);
     }
+  }
+  /** The zoom that would show every card of `map` in the free part of the canvas; 1 when there is no canvas (nothing to judge by). */
+  wholeZoom(map: MapDocument): number {
+    const viewport = this.mapCanvas.viewportEl;
+    if (!viewport?.clientWidth || !viewport.clientHeight || !map.nodes.length) return 1;
+    const heightOf = this.mapLayout.cardHeightOf;
+    const bounds = {
+      minX: Math.min(...map.nodes.map(node => node.x)),
+      minY: Math.min(...map.nodes.map(node => node.y)),
+      maxX: Math.max(...map.nodes.map(node => node.x + (node.width ?? CARD_WIDTH))),
+      maxY: Math.max(...map.nodes.map(node => node.y + (heightOf(node.id) ?? CARD_HEIGHT_MIN)))
+    };
+    return fitViewport(bounds, { width: viewport.clientWidth, height: viewport.clientHeight }, this.canvasInsets())
+      .zoom;
   }
   /** Frames only `ids` (a reply's ring and what grew from it). */
   fitCards(ids: ReadonlySet<string>): void {

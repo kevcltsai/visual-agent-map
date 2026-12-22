@@ -93,7 +93,7 @@ export class ChatUndo {
   /** Where the undo step of a written reply is now (see the chat's "Undo this reply" button). */
   chatReplyUndoState(entry: TransactionEntry): "top" | "undone" | "other" {
     if (this.isNewestUndoStep(entry)) return "top";
-    return (this.history.redoEntry as unknown) === entry ? "undone" : "other";
+    return this.history.undone(entry as never) ? "undone" : "other";
   }
   /** Undoes exactly the reply when it is the newest undo step; otherwise nothing changes and the Notice says how to undo in order. */
   async undoChatReply(entry: TransactionEntry): Promise<"undone" | "later"> {

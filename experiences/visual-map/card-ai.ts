@@ -51,6 +51,9 @@ interface CardAiRow {
 export class CardAi {
   /** The card work the chat window shows: its state, the turn it is drawn in and its follow-ups' rows. */
   private work: {
+    kind: TopicChatButtonKind;
+    /** Started by a button under a reply, not from the field: what is in the field meanwhile is something else and stays. */
+    keepsField: boolean;
     entry: TopicChatEntry;
     chat: MapChatPanel;
     turn: MapChatTurnHandle | null;
@@ -303,7 +306,7 @@ export class CardAi {
     node: MapNode,
     kind: TopicChatButtonKind,
     text: string,
-    how: { quick?: boolean; depth?: IntegrationDepth; label?: string }
+    how: { quick?: boolean; depth?: IntegrationDepth; label?: string; again?: true }
   ): Promise<void> {
     if (this.starting || chat !== this.host.chat() || chat.isBusy) return;
     this.starting = true;
@@ -314,9 +317,19 @@ export class CardAi {
       setInputText: draft => {
         chat.takeQueued();
         chat.restoreDraft([draft]);
-      }
+      },
+      ended: () => this.ended(work, before, () => void this.start(chat, node, kind, text, { ...how, again: true }))
     };
-    const work = { entry, chat, turn: null, told: 0, rows: new Map<TopicSteerEntry, MapChatSteer>() };
+    const before = this.host.session().history.undoEntry;
+    const work = {
+      kind,
+      keepsField: !!(how.depth || how.again),
+      entry,
+      chat,
+      turn: null,
+      told: 0,
+      rows: new Map<TopicSteerEntry, MapChatSteer>()
+    };
     this.work = work;
     entry.watchers.add(() => this.show(work, this.spoken(node, kind, how.label ?? text)));
     try {
@@ -330,6 +343,33 @@ export class CardAi {
     }
   }
 
+  /**
+   * The work is over: a reply that wrote something carries its Undo (and says so once it is undone). One that stopped or failed
+   * says what is left of it and offers the same work again.
+   */
+  private ended(work: NonNullable<CardAi["work"]>, before: object | undefined, again: () => void): void {
+    const { entry, chat, turn } = work;
+    if (this.work !== work || chat !== this.host.chat() || !turn || !chat.hasTurn(turn)) return;
+    const step = this.host.session().history.undoEntry;
+    const status = entry.steerEnd?.status;
+    const unfinished = status === "stopped" || status === "failed";
+    const wrote = step !== undefined && step !== before;
+    // An integration keeps what it had written when it ends early; an expansion writes all its cards or none. A research is more
+    // than one step (its pictures and diagrams have their own), so its reply carries no Undo.
+    const own =
+      wrote &&
+      (work.kind === "synthesize"
+        ? step.label === t("ui.synthesize_subtopics")
+        : work.kind === "expand" && !unfinished);
+    if (own) chat.markTurn({ replyUndo: { token: step } });
+    if (!unfinished) return;
+    if (own || work.kind !== "research" || !wrote)
+      chat.appendLines([
+        { status: "skipped", text: t(own ? "ui.card_task_partly_changed" : "ui.card_task_nothing_changed") }
+      ]);
+    chat.showChoices({ prompt: "", picked: false, options: [{ label: t("ui.card_task_again"), pick: again }] });
+  }
+
   /** The work's state changed: draws it as the newest turn of the chat window. A window that moved on (another map) is left alone. */
   private show(work: NonNullable<CardAi["work"]>, asked: string): void {
     const { entry, chat } = work;
@@ -340,7 +380,10 @@ export class CardAi {
       if (chat.isBusy || !(session.running || session.turns.length)) return;
       this.takeOver();
       // Clears the field and the strip above it: the work has started.
+      const kept = work.keepsField ? { text: chat.draft, task: chat.cardBar.task.current } : null;
       work.turn = chat.begin(asked, undefined, false, "preparing");
+      if (kept?.task) chat.cardBar.task.start(kept.task, kept.text);
+      else if (kept?.text.trim()) chat.restoreDraft([kept.text]);
       chat.setStage("waiting");
     }
     if (!chat.hasTurn(work.turn)) return;

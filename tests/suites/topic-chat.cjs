@@ -2752,6 +2752,14 @@ integrationTest('card AI menu: Stop ends the work, an addition waits and comes b
   assert.equal(h.chat.draft, 'also noise', 'back in the field'); assert.equal(h.free, 0);
   assert.equal((await h.saved()).filter(n => n.parentId === h.ids.a).length, 1, 'nothing added');
   assert.equal(h.ai.stop(), false, 'an idle chat stops as it always did');
+  // What is left of it, and the same work again without losing what waits in the field.
+  await waitFor(() => h.choices().length === 1);
+  assert.deepEqual(plain(h.last().lines.map(line => line.text)), [t('ui.card_task_nothing_changed')]);
+  assert.equal(h.last().replyUndo, undefined, 'nothing to undo');
+  gate.resolve(); assert.equal(h.choices()[0].children[0]?.text ?? h.choices()[0].text, t('ui.card_task_again'));
+  h.choices()[0].click(); await waitFor(() => h.last().text !== t('ui.topic_chat_stopped') && !h.chat.isBusy); await h.settled();
+  assert.equal((await h.saved()).filter(n => n.parentId === h.ids.a).length, 2, 'the second try added its card');
+  assert.equal(h.chat.draft, 'also noise');
   h.chat.clearDraft(); h.pick('b', 'expand');
   h.view.map.nodes = h.view.map.nodes.filter(n => n.id !== h.ids.b);
   h.send(); await tick();
@@ -2851,7 +2859,22 @@ integrationTest('card AI menu: an integration that stops half-way still leaves o
   const after = await snapshot(h);
   assert.notDeepEqual(text(after), text(before), 'the card in between was rewritten before the stop');
   assert.equal(after.get(h.node('root').path), before.get(h.node('root').path), 'the picked card was not reached');
+  await waitFor(() => h.last().replyUndo);
+  assert.deepEqual(plain(h.last().lines.map(line => line.text)), [t('ui.card_task_partly_changed')]);
+  const again = h.choices().at(-1); assert.equal(again.children[0]?.text ?? again.text, t('ui.card_task_again')); assert.notEqual(again.disabled, true);
+  const undo = () => find(h.chat.el, i => hasClass(i, 'vam-map-chat-undo-reply'));
+  assert.equal(undo().text, t('ui.map_chat_undo_reply')); assert.equal(undo().disabled, false);
   await h.plugin.mutate(() => h.view.historyTravel.travel(false));
   assert.deepEqual(text(await snapshot(h)), text(before));
   assert.equal(h.view.history.canUndo, false);
+  assert.equal(undo().text, t('ui.map_chat_reply_undone'), 'the reply says its work was taken back'); assert.equal(undo().disabled, true);
+});
+
+integrationTest('the header counts a card that expands or integrates as AI at work, not as research', async () => {
+  const h = await harness(); const head = () => { const box = h.page.root.createDiv('head'); h.view.researchPaint.renderResearchProgress(box, null); return findAll(box, i => hasClass(i, 'vam-status-running')).map(i => i.text); };
+  const run = kind => h.plugin.topicRuns.begin(h.node('a').path, kind);
+  for (const [kind, words] of [['research', 'ui.researching_0'], ['expand', 'ui.ai_working_0'], ['integrateChildren', 'ui.ai_working_0']]) {
+    const handle = run(kind); assert.deepEqual(plain(head()), [t(words, 1)], kind); handle.release();
+  }
+  assert.deepEqual(plain(head()), []);
 });

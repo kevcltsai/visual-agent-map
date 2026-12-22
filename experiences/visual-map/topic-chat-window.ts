@@ -410,7 +410,9 @@ export class TopicChatWindows {
         message: text
       });
       this.topicChatRequest.notifyTopicChat(entry);
-      void this.topicChatTurns.runTopicChatTask(entry, node, note, kind, text, controller, steers, userTurn, depth);
+      void this.topicChatTurns
+        .runTopicChatTask(entry, node, note, kind, text, controller, steers, userTurn, depth)
+        .then(() => entry.chat?.ended());
     });
     return went !== false && started;
   }

@@ -313,10 +313,18 @@ export class ResearchPaint {
       });
     const fill = progress.createDiv("vam-research-progress-track").createDiv("vam-research-progress-fill");
     fill.style.width = `${nodes.length ? (done / nodes.length) * 100 : 0}%`;
-    const running = allNodes.filter(
-      node => this.plugin.topicRuns.isBusy(node.path) || this.plugin.quickExpandPending?.has(node.path)
+    // Expanding and integrating are not research: they are counted under their own word.
+    const { topicRuns, quickExpandPending } = this.plugin;
+    const busy = allNodes.filter(node => topicRuns.isBusy(node.path) || quickExpandPending?.has(node.path));
+    const running = busy.filter(
+      node => !quickExpandPending?.has(node.path) && (topicRuns.runKind?.(node.path) ?? "research") === "research"
     ).length;
     if (running) progress.createSpan({ cls: "vam-status vam-status-running", text: t("ui.researching_0", running) });
+    if (busy.length > running)
+      progress.createSpan({
+        cls: "vam-status vam-status-running",
+        text: t("ui.ai_working_0", busy.length - running)
+      });
     if (plain)
       progress.createSpan({
         cls: "vam-status vam-status-running",

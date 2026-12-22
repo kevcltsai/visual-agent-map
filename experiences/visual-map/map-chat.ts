@@ -2288,8 +2288,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       const button = message.replyUndo
         ? this.rows.get(message)?.row.querySelector<HTMLButtonElement>(".vam-map-chat-undo-reply")
         : null;
-      if (button && message.replyUndo)
-        button.disabled = this.host.replyUndoState?.(message.replyUndo.token) === "undone";
+      if (button && message.replyUndo) this.replyParts.showUndoState(button, message.replyUndo.token);
     }
   }
 

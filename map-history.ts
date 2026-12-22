@@ -256,6 +256,10 @@ export class History<
   holds(entry: T): boolean {
     return this.past.includes(entry);
   }
+  /** Whether `entry` was undone and redo can still bring it back. */
+  undone(entry: T): boolean {
+    return this.future.includes(entry);
+  }
   /** Removes `entry` when it is the newest undo step (nothing else changes); false when it is not. */
   dropTop(entry: T): boolean {
     if (this.past[this.past.length - 1] !== entry) return false;

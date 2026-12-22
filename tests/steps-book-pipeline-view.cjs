@@ -2926,8 +2926,9 @@ test('the line under the left-over list names what settles each kind that is the
   const hint = (data, prog = {}) => {
     const state = ui.bookBarState(data, doneProg(prog), () => 'checked');
     const c = calls(); c.actions.openIssues = () => {};
-    const shown = classOf(ui.renderBookBar(dom.element('div'), state, c.actions), 'vam-book-left-hint');
-    return { state, text: shown ? texts(shown).join('') : '' };
+    const all = texts(ui.renderBookBar(dom.element('div'), state, c.actions));
+    assert.ok((state.mustHint ?? []).every(line => all.includes(line)), 'every line is drawn');
+    return { state, text: (state.mustHint ?? []).join('') };
   };
   const chapter = { b: slot({ open: [item('1')] }) }, fixable = slot({ open: [item('1')] });
   assert.match(hint(againData(chapter)).text, /再修一輪.*重寫這一篇/);

@@ -103,7 +103,7 @@ export interface BookBarState {
   /** A finished run with must-fix problems left (as many as `ai.open`, the closing page's "to fix"): the bar is not "finished" and lists them. */
   mustItems?: BookMustView[];
   /** With them, while nothing is in work: what makes each kind go away (see `leftHint`). */
-  mustHint?: string;
+  mustHint?: string[];
   /** A "fix again" round is running (memory only): slots finished and slots to work on; the bar shows them with a stop button. */
   again?: { done: number; total: number };
   /** A finished book at work again outside a "fix again" round: the title of the chapter in work ("" when there is none to name). */

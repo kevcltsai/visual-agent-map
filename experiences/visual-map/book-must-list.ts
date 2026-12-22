@@ -103,7 +103,7 @@ export function renderMustList(
   openChapter?: (nodeId: string) => void,
   openIssues?: () => void,
   /** What settles them ({@link leftHint}); none while the book is at work. */
-  hint?: string
+  hint: readonly string[] = []
 ): void {
   const list = bar.createDiv("vam-book-unfinished");
   // No aria-label: Obsidian shows it as a tooltip over the rows, and the title right above says the same.
@@ -128,14 +128,14 @@ export function renderMustList(
     }
   }
   // Opening a chapter settles nothing, so the list says what does.
-  if (hint) bar.createDiv({ cls: "vam-book-left-hint", text: hint });
+  for (const text of hint) bar.createDiv({ cls: "vam-book-left-hint", text });
 }
 
 /**
  * What makes the must-fix items go away, only for the kinds that are there: a chapter's problem goes with a fix round or a rewrite of
  * that chapter, a whole-book finding only with a fix round, and two kinds nothing in the interface settles today (said, not promised).
  */
-export function leftHint(items: readonly BookMustItem[], fixAgain?: Pick<FixAgainPlan, "book">): string {
+export function leftHint(items: readonly BookMustItem[], fixAgain?: Pick<FixAgainPlan, "book">): string[] {
   const wholeBook = items.filter(item => !item.nodeId && item.reason !== "proof_incomplete");
   const stuck = wholeBook.filter(item => !fixAgain?.book || AI_AGAIN_EXCLUDED.includes(item.reason));
   const keys: TranslationKey[] = [];
@@ -143,7 +143,7 @@ export function leftHint(items: readonly BookMustItem[], fixAgain?: Pick<FixAgai
   if (stuck.length < wholeBook.length) keys.push("ui.book_left_hint_book");
   if (stuck.length) keys.push("ui.book_left_hint_stuck");
   if (items.some(item => !item.nodeId && item.reason === "proof_incomplete")) keys.push("ui.book_left_hint_incomplete");
-  return keys.map(key => t(key)).join(getUiLanguage() === "en" ? " " : "");
+  return keys.map(key => t(key));
 }
 
 /** The progress model of a book that is at work again after it was done: never "finished", nor "press fix again", while it runs. */

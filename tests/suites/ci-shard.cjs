@@ -179,18 +179,40 @@ test('ci.yml: the repeat report runs only when the gate has failed, after every 
   assert.match(JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts['verify:push'], /npm run test:push/);
 });
 
-test('merge-pr: merges only an open PR into main that holds the latest main and has a green full run of its head', async () => {
+test('merge-pr: merges only an open PR into main with a green full run of its head', async () => {
   const { refusal } = await mod('merge-pr.mjs');
   const pr = { state: 'open', draft: false, base: { ref: 'main' }, head: { sha: 'a1' } };
   const green = { head_sha: 'a1', conclusion: 'success', display_title: 'CI full: x' };
-  assert.equal(refusal(pr, 0, [green]), '');
-  assert.match(refusal(pr, 1, [green]), /main has 1 commit/);
+  assert.equal(refusal(pr, [green]), '');
   for (const run of [{ ...green, conclusion: 'failure' }, { ...green, conclusion: 'cancelled' }, { ...green, conclusion: null }, { ...green, head_sha: 'b2' }, { ...green, display_title: 'CI affected: x' }]) {
-    assert.match(refusal(pr, 0, [run]), /no green full CI run/);
+    assert.match(refusal(pr, [run]), /no green full CI run/);
   }
-  assert.match(refusal({ ...pr, state: 'closed' }, 0, [green]), /not open/);
-  assert.match(refusal({ ...pr, draft: true }, 0, [green]), /draft/);
-  assert.match(refusal({ ...pr, base: { ref: 'other' } }, 0, [green]), /into main/);
+  assert.match(refusal({ ...pr, state: 'closed' }, [green]), /not open/);
+  assert.match(refusal({ ...pr, draft: true }, [green]), /draft/);
+  assert.match(refusal({ ...pr, base: { ref: 'other' } }, [green]), /into main/);
+});
+
+// The case of #721 and #722: each branch adds a line and stays within the limit, the two together do not.
+test('merge-pr: two branches that each pass but break the check together are not merged', async () => {
+  const { checkMerged } = await mod('merge-pr.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-merged-'));
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))), GIT_CONFIG_GLOBAL: os.devNull };
+  const git = (...args) => { const run = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: dir, env, encoding: 'utf8' }); assert.equal(run.status, 0, run.stderr); return run.stdout.trim(); };
+  const commit = (branch, from, file, text) => { git('checkout', '-q', '-B', branch, ...(from ? [from] : [])); fs.writeFileSync(path.join(dir, file), text); git('add', '-A'); git('commit', '-qm', branch); return git('rev-parse', 'HEAD'); };
+  const limit = ['node', '-e', "process.exit(require('fs').readFileSync('f.txt', 'utf8').split('\\n').length > 12 ? 1 : 0)"];
+  const lines = Array.from({ length: 10 }, (_, i) => String(i));
+  try {
+    git('init', '-q');
+    const start = commit('start', '', 'f.txt', lines.join('\n') + '\n');
+    const head = commit('one', start, 'f.txt', ['top', ...lines].join('\n') + '\n');
+    const base = commit('two', start, 'f.txt', [...lines, 'end'].join('\n') + '\n');
+    const apart = commit('apart', start, 'g.txt', 'x\n');
+    const clash = commit('clash', start, 'f.txt', ['other', ...lines].join('\n') + '\n');
+    assert.match(checkMerged(dir, head, base, limit), /fails the push check/);
+    assert.equal(checkMerged(dir, head, apart, limit), '');
+    assert.match(checkMerged(dir, head, clash, limit), /conflicts with main/);
+    assert.equal(git('worktree', 'list').split('\n').length, 1);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('a repeated failure: its file is read from the log, an unchecked push is named, and merge-pr wants the file in the push check', async () => {

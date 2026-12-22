@@ -4556,17 +4556,30 @@ integrationTest('undo: with two rounds of one task, the line counts what still s
   assert.match(visibleText(findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-toggle')).at(-1)), /Done.*1/);
 });
 
-integrationTest('undo: work the reply started that comes out only after the undo is on the map, so the reply is not Undone; work that failed or came before changes nothing', async () => {
-  const cases = [['expand', { status: 'succeeded', titles: ['X'] }, true], ['expand', { status: 'failed', reason: 'no' }, false], ['expand', { status: 'succeeded', titles: [], layerComplete: true }, false], ['research', { kind: 'settled', succeeded: 1, failed: 0, stopped: 0, topics: [] }, true], ['research', { kind: 'not_started' }, false]];
+integrationTest('undo: an expansion the reply started that comes out only after the undo is on the map, so the reply is not Undone; one that failed or came before changes nothing', async () => {
+  const cases = [['expand', { status: 'succeeded', titles: ['X'] }, true], ['expand', { status: 'failed', reason: 'no' }, false], ['expand', { status: 'succeeded', titles: [], layerComplete: true }, false]];
   for (const early of [false, true]) for (const [kind, out, stands] of cases) {
     const h = await harness({}); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; const step = {}; let at = 'top'; chat.host.replyUndoState = () => at; const gate = deferred();
     chat.messages.push({ role: 'user', text: 'Q', lines: [] }, { role: 'assistant', text: '', lines: [], streaming: true });
-    chat.finish('Here.', [{ status: 'done', text: 'Added A' }], { step, work: { expand: [], research: [], [kind]: [kind === 'expand' ? { done: gate.promise } : gate.promise] } });
+    chat.finish('Here.', [{ status: 'done', text: 'Added A' }], { step, work: { [kind]: [{ done: gate.promise }] } });
     const line = () => visibleText(findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-toggle')).at(-1)); const label = `${kind} ${JSON.stringify(out)} ${early}`;
     if (early) { gate.resolve(out); await tick(); }
     at = 'undone'; chat.refreshReplyUndo(); assert.match(line(), /Undone/, label);
     if (!early) { gate.resolve(out); await tick(); } assert.equal(/Undone/.test(line()), early || !stands, label);
   }
+});
+
+integrationTest('undo: a research counts card by card: a finding from before the undo went with it, one that lands after it (also when the rest is run again) is on the map', async () => {
+  const run = async (events) => {
+    const h = await harness({}); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; let at = 'top'; chat.host.replyUndoState = () => at;
+    chat.messages.push({ role: 'user', text: 'Q', lines: [] }, { role: 'assistant', text: '', lines: [], streaming: true }); chat.finish('Here.', [{ status: 'done', text: 'Added A' }], { step: {} });
+    const topics = ['a', 'b'].map(id => ({ id, title: id })); const batch = { turn: 1, topics, succeeded: [], failed: [], ended: false, request: {} }; const message = chat.attachBatch(batch);
+    let watch = h.view.chatResearch.watchChatBatch(chat, message, batch, h.view.chatTurn.chatConversation, false); const result = status => ({ kind: 'settled', succeeded: 1, failed: 0, stopped: 1, topics: [{ id: 'a', title: 'a', status: 'succeeded' }, { id: 'b', title: 'b', status }] });
+    const act = { a: () => watch.onTopic({ id: 'a', title: 'a', status: 'succeeded' }), b: () => watch.onTopic({ id: 'b', title: 'b', status: 'succeeded' }), fail: () => { watch.onTopic({ id: 'b', title: 'b', status: 'failed' }); watch.settled(result('failed')); }, stop: () => watch.settled(result('stopped')), undo: () => { at = 'undone'; chat.refreshReplyUndo(); },
+      again: () => { Object.assign(batch, { running: true, ended: false }); watch = h.view.chatResearch.watchChatBatch(chat, message, batch, h.view.chatTurn.chatConversation, true, [topics[1]]); chat.refreshBatch(message); }, end: () => watch.settled(result('succeeded')) };
+    for (const event of events) act[event](); await tick(); return /Undone/.test(visibleText(findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-toggle')).at(-1)));
+  };
+  for (const [events, undone] of [[['a', 'undo', 'stop'], true], [['a', 'undo', 'fail'], true], [['a', 'b', 'end', 'undo'], true], [['a', 'undo', 'b', 'end'], false], [['a', 'stop', 'undo'], true], [['a', 'stop', 'undo', 'again', 'b', 'end'], false]]) assert.equal(await run(events), undone, events.join());
 });
 
 integrationTest('undo: a restored conversation reads the order of events: a round that was there goes with the undone one, a later round or a later finding stands', async () => {

@@ -6,7 +6,7 @@ type StateOf = (step: object) => MapChatReplyUndoState | undefined;
 /** What an applied reply left behind: its undo step, when it wrote something itself, and the work it started. */
 export interface ReplyWrites {
   step?: object;
-  work?: Pick<ChatRoundWork, "expand" | "research">;
+  work?: Pick<ChatRoundWork, "expand">;
 }
 
 /** The mark follows its step; true when it changed. "other" tells nothing new, as in {@link followKept}. */
@@ -42,10 +42,14 @@ export function followUndos(
   return moved;
 }
 
-/**
- * Marks what a finished reply wrote. Work it started may still be running when the reply is undone; when that work then comes out, it
- * is on the map, so the reply is no longer undone (`changed` draws it again).
- */
+/** Work of an undone reply came out only now, or was run again: it is on the map, so the reply is not undone any more. True when it was. */
+export function landedAfterUndo(message: MapChatMessage): boolean {
+  if (!message.written?.gone) return false;
+  message.written = undefined;
+  return true;
+}
+
+/** Marks what a finished reply wrote, and waits for the expansions it started (`changed` draws it again). A research tells card by card. */
 export function markWritten(
   message: MapChatMessage,
   lines: MapChatLine[],
@@ -53,15 +57,12 @@ export function markWritten(
   changed: () => void
 ): void {
   message.written = lines.some(line => line.status === "done") ? { step: from.step } : undefined;
-  const landed = (came: boolean): void => {
-    if (!came || !message.written?.gone) return;
-    message.written = undefined;
-    changed();
-  };
   for (const { done } of from.work?.expand ?? [])
-    void done.then(out => landed(out.status === "succeeded" && !out.layerComplete)).catch(() => undefined);
-  for (const done of from.work?.research ?? [])
-    void done.then(out => landed(out.kind === "settled" && out.succeeded > 0)).catch(() => undefined);
+    void done
+      .then(out => {
+        if (out.status === "succeeded" && !out.layerComplete && landedAfterUndo(message)) changed();
+      })
+      .catch(() => undefined);
 }
 
 /** Everything these answers of one task did is undone: nothing that came of it is on the map, so nothing may build on it. */

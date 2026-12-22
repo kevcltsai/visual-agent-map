@@ -1,5 +1,5 @@
-import { t } from "../../i18n";
-import type { BookProgressModel } from "../../core/book-pipeline/progress";
+import { t, type TranslationKey } from "../../i18n";
+import type { BookProgressModel, StageCell } from "../../core/book-pipeline/progress";
 
 /** "About N minutes left" from seconds, rounded to the minute; under half a minute it says "under 1 minute". */
 export function bookEtaText(seconds: number): string {
@@ -34,4 +34,23 @@ export function renderTrack(bar: HTMLElement, model: BookProgressModel): void {
   row.createSpan({ cls: "vam-book-foot-pct", text: foot });
   // "About N minutes left" only when the runner has a real speed (ETA_MIN_CARDS finished cards); no number is made up.
   if (model.etaSeconds !== undefined) row.createSpan({ cls: "vam-book-bar-eta", text: bookEtaText(model.etaSeconds) });
+}
+
+export const CELL_KEY: Record<StageCell["key"], TranslationKey> = {
+  plan: "ui.book_cell_plan",
+  confirm: "ui.book_cell_confirm",
+  trial: "ui.book_cell_trial",
+  review: "ui.book_cell_review",
+  write: "ui.book_cell_write",
+  proof: "ui.book_cell_proof"
+};
+/** A stage cell's numbers in words ("6 in progress · 12/32", "30/32 · 2 need your look"); the plan cell says nothing once done. */
+export function cellText(cell: StageCell): string {
+  if (cell.state === "skip") return t("ui.book_cell_skip");
+  if (!cell.total || cell.state === "off" || cell.state === "wait") return "";
+  if (cell.bookLeft) return t("ui.book_cell_book_left");
+  if (cell.state === "warn") return t("ui.book_cell_warn_0_1_2", cell.done, cell.total, cell.warn);
+  if (cell.running) return t("ui.book_cell_running_0_1_2", cell.running, cell.done, cell.total);
+  if (cell.key === "plan" && cell.state === "on") return "";
+  return t("ui.book_cell_done_0_1", cell.done, cell.total);
 }

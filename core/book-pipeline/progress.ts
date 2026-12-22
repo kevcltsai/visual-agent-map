@@ -39,6 +39,8 @@ export interface StageCell {
   /** Cards needing a person's look in this stage (orange lights). */
   warn: number;
   total: number;
+  /** The proofread cell only: every card is proofread, the whole-book proofread is still to come or in work (a full count would read as finished). */
+  bookLeft?: true;
 }
 /** What the explanation line says now; the surface puts it in words. */
 export type SayCode =
@@ -228,6 +230,8 @@ export function bookProgress(input: BookProgressInput): BookProgressModel {
             : phase === "writing" && input.active
               ? "run"
               : "off";
+    const bookDue = phase !== "gate2" && phase !== "done" && !jobs.bookProof.lit;
+    if (key === "proof" && c.total && c.done === c.total && (jobRun || bookDue)) c.bookLeft = true;
     return c;
   };
   const stages: StageCell[] = [

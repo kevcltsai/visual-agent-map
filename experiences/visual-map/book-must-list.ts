@@ -1,15 +1,17 @@
-import { getUiLanguage, t } from "../../i18n";
+import { getUiLanguage, t, type TranslationKey } from "../../i18n";
 import {
   advisoryReasonsOf,
   needsReviewMustReasonOf,
   reasonText,
   severityOf
 } from "../../core/book-pipeline/open-issues";
+import { AI_AGAIN_EXCLUDED } from "../../core/book-pipeline/machine";
 import type { BookProgressModel } from "../../core/book-pipeline/progress";
 import {
   bookProofUnfinished,
   effectiveOrder,
   type BookPipelineData,
+  type FixAgainPlan,
   type PipelineStage
 } from "../../core/book-pipeline/model";
 
@@ -100,11 +102,12 @@ export function renderMustList(
   items: readonly BookMustView[],
   openChapter?: (nodeId: string) => void,
   openIssues?: () => void,
-  fixAgain = false
+  /** What settles them ({@link leftHint}); none while the book is at work. */
+  hint?: string
 ): void {
   const list = bar.createDiv("vam-book-unfinished");
+  // No aria-label: Obsidian shows it as a tooltip over the rows, and the title right above says the same.
   list.setAttr("role", "list");
-  list.setAttr("aria-label", t("ui.book_bar_unfinished_0", items.length));
   for (const item of items) {
     const row = list.createDiv("vam-book-unfinished-item");
     row.setAttr("role", "listitem");
@@ -125,7 +128,22 @@ export function renderMustList(
     }
   }
   // Opening a chapter settles nothing, so the list says what does.
-  bar.createDiv({ cls: "vam-book-left-hint", text: t(fixAgain ? "ui.book_left_hint" : "ui.book_left_hint_rewrite") });
+  if (hint) bar.createDiv({ cls: "vam-book-left-hint", text: hint });
+}
+
+/**
+ * What makes the must-fix items go away, only for the kinds that are there: a chapter's problem goes with a fix round or a rewrite of
+ * that chapter, a whole-book finding only with a fix round, and two kinds nothing in the interface settles today (said, not promised).
+ */
+export function leftHint(items: readonly BookMustItem[], fixAgain?: Pick<FixAgainPlan, "book">): string {
+  const wholeBook = items.filter(item => !item.nodeId && item.reason !== "proof_incomplete");
+  const stuck = wholeBook.filter(item => !fixAgain?.book || AI_AGAIN_EXCLUDED.includes(item.reason));
+  const keys: TranslationKey[] = [];
+  if (items.some(item => item.nodeId)) keys.push(fixAgain ? "ui.book_left_hint" : "ui.book_left_hint_rewrite");
+  if (stuck.length < wholeBook.length) keys.push("ui.book_left_hint_book");
+  if (stuck.length) keys.push("ui.book_left_hint_stuck");
+  if (items.some(item => !item.nodeId && item.reason === "proof_incomplete")) keys.push("ui.book_left_hint_incomplete");
+  return keys.map(key => t(key)).join(getUiLanguage() === "en" ? " " : "");
 }
 
 /** The progress model of a book that is at work again after it was done: never "finished", nor "press fix again", while it runs. */

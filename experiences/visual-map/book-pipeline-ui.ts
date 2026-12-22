@@ -22,13 +22,20 @@ import {
   bookProgress,
   type BookProgressModel,
   type CardLights,
-  type LightState,
-  type StageCell
+  type LightState
 } from "../../core/book-pipeline/progress";
 import { workLineOf } from "./book-work-line";
-import { bookEtaText, bookFootText, renderTrack } from "./book-foot";
+import { bookEtaText, bookFootText, CELL_KEY, cellText, renderTrack } from "./book-foot";
 import { bookProgressAnswerText, bookSayText } from "./book-say";
-import { aiNumbers, mustItemView, renderMustList, withUnfinished, withWork, type BookMustView } from "./book-must-list";
+import {
+  aiNumbers,
+  leftHint,
+  mustItemView,
+  renderMustList,
+  withUnfinished,
+  withWork,
+  type BookMustView
+} from "./book-must-list";
 import { fixAgainReplans } from "./book-fix-again-retry";
 import { joinReasons, plainIssueText, splitCarriedIssue } from "./book-pipeline-reasons";
 import {
@@ -95,6 +102,8 @@ export interface BookBarState {
   ai: { fixing: number; open: number; advisory: number; fixed: number };
   /** A finished run with must-fix problems left (as many as `ai.open`, the closing page's "to fix"): the bar is not "finished" and lists them. */
   mustItems?: BookMustView[];
+  /** With them, while nothing is in work: what makes each kind go away (see `leftHint`). */
+  mustHint?: string;
   /** A "fix again" round is running (memory only): slots finished and slots to work on; the bar shows them with a stop button. */
   again?: { done: number; total: number };
   /** A finished book at work again outside a "fix again" round: the title of the chapter in work ("" when there is none to name). */
@@ -303,7 +312,7 @@ export function bookBarState(
     item => item.source === "chapter" && !!item.nodeId && fixAgainReplans(issueOf?.(item.nodeId) ?? "")
   ).length;
   const fixAgain =
-    mode === "done" && !again && !rerunning
+    mode === "done" && !progress?.active
       ? { ...fixAgainPlan(data, counts["needs-review"], failedChapters), ...(replan ? { replan } : {}) }
       : undefined;
   return {
@@ -316,7 +325,12 @@ export function bookBarState(
     globalDone: data.globalPlanned === true,
     ai,
     ...(mode === "done" && !again && mustItems.length
-      ? { mustItems: mustItems.map(item => mustItemView(item, titleOf)) }
+      ? {
+          mustItems: mustItems.map(item => mustItemView(item, titleOf)),
+          ...(progress?.active
+            ? {}
+            : { mustHint: leftHint(mustItems, fixAgain?.items || fixAgain?.retry ? fixAgain : undefined) })
+        }
       : {}),
     model: bookProgressOf(data, progress, stageOf, issueOf, resolved),
     ...(placed && structure
@@ -390,7 +404,9 @@ export function bookProgressOf(
     stageOf,
     issueOf
   );
-  return phase === "done" && progress?.active ? withWork(settled, progress.again) : settled;
+  // The last gate wraps the book up (nobody is asked there): at work, it is not finished yet either.
+  const wrapping = phase === "gate2" && ["done", "done_review", "unfinished"].includes(settled.say.code);
+  return progress?.active && (phase === "done" || wrapping) ? withWork(settled, progress.again) : settled;
 }
 
 /** The gate's structure list: one item per applied change (reading the saved ops and the tree before), or nothing when the editor changed and refused nothing. */
@@ -840,7 +856,7 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
       state.mustItems,
       actions.openChapter,
       state.noClosingPage ? undefined : actions.openIssues,
-      !!state.fixAgain
+      state.mustHint
     );
   if (state.mode === "gate1" && state.planReview)
     bar.createDiv("vam-book-plan-hint").createEl("b", { text: t("ui.book_bar_plan_hint") });
@@ -888,7 +904,8 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
   // A finished run with something left (or in a fix round) shows no stage row: "4/4" would read as nothing left.
   const settled = state.mode !== "done" || state.model.say.code === "done" || state.model.say.code === "updating";
   if (settled) {
-    renderStages(bar, state);
+    // Nothing in work on any card (the closing moments of an update): full cells would read as finished.
+    if (state.updating === undefined || state.model.stages.some(cell => cell.state === "run")) renderStages(bar, state);
     renderSay(bar, state, actions);
   }
   if (state.gateWaiting)
@@ -900,23 +917,6 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
   return bar;
 }
 
-const CELL_KEY: Record<StageCell["key"], TranslationKey> = {
-  plan: "ui.book_cell_plan",
-  confirm: "ui.book_cell_confirm",
-  trial: "ui.book_cell_trial",
-  review: "ui.book_cell_review",
-  write: "ui.book_cell_write",
-  proof: "ui.book_cell_proof"
-};
-/** A stage cell's numbers in words ("6 in progress · 12/32", "30/32 · 2 need your look"); the plan cell says nothing once done. */
-function cellText(cell: StageCell): string {
-  if (cell.state === "skip") return t("ui.book_cell_skip");
-  if (!cell.total || cell.state === "off" || cell.state === "wait") return "";
-  if (cell.state === "warn") return t("ui.book_cell_warn_0_1_2", cell.done, cell.total, cell.warn);
-  if (cell.running) return t("ui.book_cell_running_0_1_2", cell.running, cell.done, cell.total);
-  if (cell.key === "plan" && cell.state === "on") return "";
-  return t("ui.book_cell_done_0_1", cell.done, cell.total);
-}
 /** The stage row: ① plan → confirm direction → trial → review trial → ② writing → ③ proofread, each with its state and numbers. */
 function renderStages(bar: HTMLElement, state: BookBarState): void {
   const row = bar.createDiv("vam-book-stages");

@@ -2904,6 +2904,47 @@ test('a finished book at work again: a chapter written again (and its proofread)
   assert.equal(ui.bookProgressAnswerText(round.model), 'AI 修正中 1 / 2・仍有問題 1\n做完會自動更新這裡，你不用做事。', 'never "press fix again" during the round');
 });
 
+test('the proofread cell says the whole-book check is left, never a full count, until that check is done; the last gate at work is not finished', () => {
+  lang('zh-TW');
+  const cards = Object.fromEntries(bookData({}).order.map(id => [id, slot()]));
+  const at = (phase, bookProof, current = []) => {
+    const data = bookData({ phase, aiProof: cards, ...(bookProof ? { bookProof } : {}) });
+    const state = ui.bookBarState(data, doneProg({ phase, active: true, current }), () => 'checked');
+    return { state, stages: texts(ui.renderBookBar(dom.element('div'), state, calls().actions)).join('|') };
+  };
+  const n = bookData({}).order.length, full = new RegExp(`校對\\|${n}/${n}`);
+  for (const bar of [at('writing'), at('writing', undefined, [{ nodeId: '#book-proof', step: 'proof', startedAt: 1 }])]) {
+    assert.match(bar.stages, /校對\|還有整本校對/);
+    assert.ok(!full.test(bar.stages), bar.stages);
+  }
+  assert.match(at('writing', slot()).stages, full);
+  assert.equal(ui.bookProgressAnswerText(at('gate2', slot()).state.model).split('\n')[0], '還沒完成，書正在更新。');
+});
+
+test('the line under the left-over list names what settles each kind that is there; none, and no fix button, while the book is at work', () => {
+  lang('zh-TW');
+  const hint = (data, prog = {}) => {
+    const state = ui.bookBarState(data, doneProg(prog), () => 'checked');
+    const c = calls(); c.actions.openIssues = () => {};
+    const shown = classOf(ui.renderBookBar(dom.element('div'), state, c.actions), 'vam-book-left-hint');
+    return { state, text: shown ? texts(shown).join('') : '' };
+  };
+  const chapter = { b: slot({ open: [item('1')] }) }, fixable = slot({ open: [item('1')] });
+  assert.match(hint(againData(chapter)).text, /再修一輪.*重寫這一篇/);
+  assert.equal(hint(againData({}, fixable)).text, '整本書的問題按「再修一輪」。', 'a rewrite settles no whole-book problem');
+  assert.match(hint(againData(chapter, fixable)).text, /重寫這一篇.*整本書的問題按「再修一輪」/);
+  const stuck = hint(againData({}, slot({ open: [item('1', 'unfixable')] })));
+  assert.match(stuck.text, /^AI 改不了/);
+  assert.equal(stuck.state.fixAgain, undefined);
+  assert.match(hint(againData({}, slot({ incomplete: true }))).text, /^整本校對沒跑完.*會留著/);
+  const busy = hint(againData(chapter, fixable), { active: true, current: [{ nodeId: 'a', step: 'proof', startedAt: 1 }] });
+  assert.equal(busy.text, '');
+  assert.equal(busy.state.fixAgain, undefined);
+  // The closing moments of an update: no card is in work, so no row of full cells.
+  const closing = ui.bookBarState(againData({}), doneProg({ active: true }), () => 'checked');
+  assert.equal(classOf(ui.renderBookBar(dom.element('div'), closing, calls().actions), 'vam-book-stages'), undefined);
+});
+
 test('completion status: the baseline book (3 cards not passed) reads "not finished: 3 need your look"', () => {
   lang('zh-TW');
   const data = againData({});

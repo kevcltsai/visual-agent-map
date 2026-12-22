@@ -86,11 +86,11 @@ test('a 淺研究 look-up searches once and opens no page; its note has no link 
   assert.equal(controls.webFetch, false);
   assert.match(prompt, /do not open pages/);
   assert.match(looked.text, /reported[\s\S]*Rent[\s\S]*/);
-  assert.ok(!/https?:|Lead page/.test(looked.text), 'the writer sees neither the address nor the site');
+  assert.ok(looked.text.includes(`(<${SEARCHED}>)`), 'the writer cites as in every other run');
+  assert.ok(!looked.text.includes(CLAIMED), 'an address only the model wrote is not passed on');
   assert.equal(JSON.stringify(looked.searchedPages), JSON.stringify([{ url: SEARCHED, title: 'Lead page' }]), 'each page once, none the search did not return');
   const detail = `### Core conclusions\n\nReportedly 5 ([lead](${SEARCHED})). Also [made up](${CLAIMED}).\n\n### Sources\n\nNo new information in this task.\n\n### Update log\n\n- First.`;
-  const { result, calls } = await writing(looked, detail, { researchDepth: 'fast' });
-  assert.ok(!/Every fact you use carries its source link/.test(calls[0].prompt) && /no link or footnote beside them/.test(calls[0].prompt));
+  const { result } = await writing(looked, detail, { researchDepth: 'fast' });
   const [body, sources] = result.detail.split('### Sources');
   assert.ok(!/https?:/.test(body), body);
   assert.ok(!result.detail.includes(CLAIMED));
@@ -124,6 +124,40 @@ test('a 淺研究 sources section with words but no source holds only the page l
   assert.ok((await writing(looked, detail(own), { researchDepth: 'fast', detail: detail(own) })).result.detail.includes(own));
   assert.ok((await writing(looked, detail('- [[My note]]'), { researchDepth: 'fast' })).result.detail.includes('[[My note]]'));
   assert.ok((await writing(looked, detail('- A book title'), { researchDepth: 'fast' })).result.detail.includes('A book title'));
+});
+
+test('淺研究: only the citation goes from a sentence, every other character stays', async () => {
+  const looked = await lookUp([claudeSearch([SEARCHED])], reply({ facts: [fact({ url: SEARCHED, title: 'Lead page', opened: false })] }), { researchDepth: 'fast', searchOnly: true });
+  const L = `[Site](${SEARCHED})`, H = `<a href="${SEARCHED}">Site</a>`;
+  const cases = [
+    [`- 約 9 週（據報，${L}）。`, '- 約 9 週（據報）。'],
+    [`- 約 9 週（${L}）。`, '- 約 9 週。'],
+    [`- 約 9 週（2026-06，${L}、[B](<${SEARCHED}>)）。下一句。`, '- 約 9 週（2026-06）。下一句。'],
+    [`- 約 9 週（據報，見 ${H}）。`, '- 約 9 週（據報）。'],
+    [`- 約 9 週（據報，同上）。`, '- 約 9 週（據報）。'],
+    [`- 約 9 週（據報）${L}。自測 3 次。${L}`, '- 約 9 週（據報）。自測 3 次。'],
+    [`- 約 9 週。來源：${H}、${L}。`, '- 約 9 週。'],
+    [`- 出處：${L}`, undefined],
+    [`| NHS | 9 週 [來源](${SEARCHED}) | ${L} |`, '| NHS | 9 週 | Site |'],
+    [`- ${L} 建議每週 3 次。`, '- Site 建議每週 3 次。'],
+    [`- Nine weeks (reported, ${L}). Rest a day. ${L} Then run.`, '- Nine weeks (reported). Rest a day. Then run.'],
+    ['- 數字 1,000（同上一週，約 3%）與 `[x](https://code.example)`。', '- 數字 1,000（同上一週，約 3%）與 `[x](https://code.example)`。'],
+    [`![圖](https://img.example/a.png)\n圖片來源：${L}`, `![圖](https://img.example/a.png)\n圖片來源：${L}`]
+  ];
+  for (const [before, after] of cases) {
+    const { result } = await writing(looked, `### Core conclusions\n\nStart.\n${before}\n\n### Update log\n\n- First.`, { researchDepth: 'fast' });
+    const body = result.detail.split('### Core conclusions\n\nStart.\n')[1].split('### ')[0].trim();
+    assert.equal(body, after ?? '', before);
+  }
+});
+
+test('淺研究: a sources section that lists the same pages or points back to the text is replaced by the one list', async () => {
+  const looked = await lookUp([claudeSearch([SEARCHED])], reply({ facts: [fact({ url: SEARCHED, title: 'Lead page', opened: false })] }), { researchDepth: 'fast', searchOnly: true });
+  for (const line of [`- [Site](${SEARCHED})`, '- NHS、WHO（連結見上文）。', '見上文各條連結。']) {
+    const { result } = await writing(looked, `### Core conclusions\n\n5.\n\n### Sources\n\n${line}\n\n### Update log\n\n- First.`, { researchDepth: 'fast' });
+    assert.match(result.detail, /### Sources\n\n#### Pages the search found\n/, line);
+    assert.equal(result.detail.split(SEARCHED).length, 2);
+  }
 });
 
 test('a full research takes the 淺研究 line and heading away and keeps the links', async () => {

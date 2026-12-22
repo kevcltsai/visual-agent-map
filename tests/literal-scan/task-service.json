@@ -7,7 +7,12 @@
   "allow": [
     {
       "file": "core/steps/research-lookup/step.ts",
-      "text": "Search results, not opened or checked: treat as reported, no link:",
+      "text": "搜尋結果（沒打開核對，當作據報；可附這裡的連結）：",
+      "reason": "fixed section heading the program puts above searched-only facts of a brief research look-up, beside the other look-up headings; no owner or model text becomes part of it"
+    },
+    {
+      "file": "core/steps/research-lookup/step.ts",
+      "text": "Search results, not opened or checked: treat as reported; these links may be cited:",
       "reason": "fixed section heading the program puts above searched-only facts of a brief research look-up, beside the other look-up headings; no owner or model text becomes part of it"
     },
     {

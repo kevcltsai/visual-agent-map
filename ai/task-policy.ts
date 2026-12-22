@@ -3,7 +3,7 @@ import type { TaskContext } from "./types";
 import { translate, type ContentLanguage } from "../i18n";
 import { wantsFullText } from "../core/full-text";
 import { inLanguage } from "../core/steps/_shared/fragments";
-import { LOOKUP_RULES, LOOKUP_RULES_SEARCHED } from "../core/steps/task/fragments";
+import { LOOKUP_RULES } from "../core/steps/task/fragments";
 
 export function normalizeReasoningLevel(value: unknown): ReasoningLevel {
   return value === "medium" || value === "high" ? value : "low";
@@ -29,8 +29,7 @@ export function researchGuidance(context: TaskContext, language: ContentLanguage
   const depth = researchDepthText(context, language);
   if (context.researchMode === "local") return `${depth} ${translate(language, "research.local")}`;
   // A writing call after a look-up has no web tool: it works from the supplied material and says what was not found.
-  if (context.lookup)
-    return `${depth} ${inLanguage(context.lookup.searchedPages ? LOOKUP_RULES_SEARCHED : LOOKUP_RULES, language)}`;
+  if (context.lookup) return `${depth} ${inLanguage(LOOKUP_RULES, language)}`;
   const web = `${depth} ${translate(language, "research.web")}`;
   // A standard research or expansion decides by itself whether to search (the judgement rule). A run that must search (picture-book author) keeps the required text; helper requests keep the text above.
   const standard = (context.mode ?? "task") === "task";

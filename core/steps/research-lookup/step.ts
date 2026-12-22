@@ -195,7 +195,7 @@ const LABELS = {
   zh: {
     facts: "已打開來源核對的事實（可附連結）：",
     leads: "線索（沒打開、未核對，不附連結）：",
-    searched: "搜尋結果（沒打開核對，當作據報；不附連結）：",
+    searched: "搜尋結果（沒打開核對，當作據報；可附這裡的連結）：",
     pictures: "可用的圖片（來源頁已打開）：",
     videos: "可用的影片（影片頁已打開）：",
     notFound: "沒查到：",
@@ -205,7 +205,7 @@ const LABELS = {
   en: {
     facts: "Checked facts (cite with the link):",
     leads: "Leads, not opened or checked (no link):",
-    searched: "Search results, not opened or checked: treat as reported, no link:",
+    searched: "Search results, not opened or checked: treat as reported; these links may be cited:",
     pictures: "Usable pictures (source page opened):",
     videos: "Usable videos (video page opened):",
     notFound: "Not found:",
@@ -286,21 +286,20 @@ export function lookupPages(reply: LookupReply, events: readonly unknown[]): { u
  * model's `opened` claim or its own text: a fact whose page was opened carries the opened address, one that only a search
  * returned is a lead without a link, and any other is listed as not found with no address. A video must have been opened and
  * a picture's source page must have been opened. Every text field is cleaned as plain text. `onlyFound` leaves out what was not
- * found: a summary would otherwise write about the look-up instead of its subject. `searchOnly` (淺研究, which opens no
- * page): the searched facts stand under their own heading, still without a link, because the search gives one summary of many pages
- * and which page holds which fact is the model's guess ({@link lookupPages} hands the pages to the program instead).
+ * found: a summary would otherwise write about the look-up instead of its subject. `searchLinks` (淺研究, which opens no
+ * page): a searched fact carries the address its search returned, under its own heading; the note marks it unverified.
  */
 export function lookupText(
   reply: LookupReply,
   events: readonly unknown[],
   language: ContentLanguage,
   onlyFound = false,
-  searchOnly = false
+  searchLinks = false
 ): string {
   const labels = LABELS[instructionLanguageOf(language)];
   const opened = new Map<string, string>();
   for (const url of openedUrlsFromEvents(events)) if (!opened.has(webUrlKey(url))) opened.set(webUrlKey(url), url);
-  const searched = new Set(searchedUrlsFromEvents(events).map(webUrlKey));
+  const searched = new Map(searchedUrlsFromEvents(events).map(url => [webUrlKey(url), url]));
   const confirmed: string[] = [];
   const leads: string[] = [];
   const missing = reply.notFound.map(item => plain(item)).filter(Boolean);
@@ -309,7 +308,8 @@ export function lookupText(
     const body = `${plain(item.fact)}: ${plain(item.value)}${item.date ? ` (${plain(item.date, 80)})` : ""}`;
     const address = opened.get(key);
     if (address) confirmed.push(`- ${body} [${linkText(item.title)}](<${address}>)`);
-    else if (searched.has(key)) leads.push(`- ${body}`);
+    else if (searched.has(key))
+      leads.push(searchLinks ? `- ${body} [${linkText(item.title)}](<${searched.get(key)}>)` : `- ${body}`);
     else if (item.fact.trim()) missing.push(plain(item.fact));
   }
   const pictures: string[] = [];
@@ -327,7 +327,7 @@ export function lookupText(
   }
   const sections: Array<[string, string[]]> = [
     [labels.facts, confirmed],
-    [searchOnly ? labels.searched : labels.leads, leads],
+    [searchLinks ? labels.searched : labels.leads, leads],
     [labels.pictures, pictures],
     [labels.videos, videos],
     [labels.notFound, onlyFound ? [] : missing.map(item => `- ${item}`)]

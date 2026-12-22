@@ -62,6 +62,7 @@ import {
   type ResearchLookupRequest
 } from "./steps/research-lookup/step";
 import { taskResponseShape } from "./steps/task/schemas";
+import { detachLinks } from "./steps/task/detach-links";
 import { listSearchedPages, takeSearchedPages } from "./steps/task/searched-pages";
 import {
   fetchableSearches,
@@ -820,24 +821,35 @@ export class AiTaskService {
         const before = webUrlsIn(result.detail).length;
         const searchedPages = withLookup ? context.lookup?.searchedPages : undefined;
         if (searchedPages) {
-          // A search-only look-up: which page holds which sentence is unknown, so a link the model still put beside one goes; the pages are listed at the end.
-          // The earlier list vouches for no sentence either: it is taken out of both texts and written again with the new pages.
+          // A search-only look-up: which page holds which sentence is unknown. The writer cites as in every other run, then the program
+          // moves its links from the sentences to one list at the end. The earlier list vouches for no sentence either: it is taken
+          // out of both texts and written again with the new pages.
           const old = takeSearchedPages(input.detail ?? "");
           const vouched = new Set(
             webUrlsIn([old.detail, input.sourceContext].filter(Boolean).join("\n")).map(webUrlKey)
           );
+          const kept = new Set([...known.map(webUrlKey).filter(key => vouched.has(key)), ...givenUrls.map(webUrlKey)]);
+          const template =
+            result.decidedTemplate ?? input.detailTemplate ?? standardTemplate(noteLanguageOf(outputLanguage));
           const listed = new Set(old.pages.map(page => webUrlKey(page.url)));
+          const found = new Set(searchedAll.map(webUrlKey));
           const reply = takeSearchedPages(result.detail);
+          const body = detachLinks(
+            reply.detail,
+            keys => keys.some(key => kept.has(key)),
+            markers,
+            template,
+            old.detail
+          );
           result.detail = listSearchedPages(
-            dropUnverifiedUrls(
-              reply.detail,
-              known.filter(url => vouched.has(webUrlKey(url))),
-              markers,
-              givenUrls
-            ),
-            [...reply.pages.filter(page => listed.has(webUrlKey(page.url))), ...searchedPages],
+            body.text,
+            [
+              ...reply.pages.filter(page => listed.has(webUrlKey(page.url))),
+              ...searchedPages,
+              ...body.links.filter(link => found.has(webUrlKey(link.url)))
+            ],
             outputLanguage,
-            result.decidedTemplate ?? input.detailTemplate ?? standardTemplate(noteLanguageOf(outputLanguage)),
+            template,
             old.detail
           );
         } else if (sourceCheck === "open")

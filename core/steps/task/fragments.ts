@@ -74,8 +74,6 @@ import SynthesizePlanFreshZH from "./synthesize-plan-fresh.zh.md";
 import SynthesizePlanFreshEN from "./synthesize-plan-fresh.en.md";
 import LookupRulesZH from "./lookup-rules.zh.md";
 import LookupRulesEN from "./lookup-rules.en.md";
-import LookupRulesSearchedZH from "./lookup-rules-searched.zh.md";
-import LookupRulesSearchedEN from "./lookup-rules-searched.en.md";
 import LabelLookupZH from "./label-lookup.zh.md";
 import LabelLookupEN from "./label-lookup.en.md";
 import VisualLookupZH from "./visual-lookup.zh.md";
@@ -215,8 +213,6 @@ export const SYNTHESIZE_PLAN_TOP: FragmentPair = pair(SynthesizePlanTopZH, Synth
 export const SYNTHESIZE_PLAN_FRESH: FragmentPair = pair(SynthesizePlanFreshZH, SynthesizePlanFreshEN);
 /** Research editor: the label and the fixed rules around a card's brief. */
 export const LOOKUP_RULES: FragmentPair = pair(LookupRulesZH, LookupRulesEN);
-/** The same for 快速研究, whose look-up opened no page: no source beside a sentence, the program lists the pages. */
-export const LOOKUP_RULES_SEARCHED: FragmentPair = pair(LookupRulesSearchedZH, LookupRulesSearchedEN);
 export const LABEL_LOOKUP: FragmentPair = pair(LabelLookupZH, LabelLookupEN);
 export const VISUAL_LOOKUP: FragmentPair = pair(VisualLookupZH, VisualLookupEN);
 export const VIDEO_LOOKUP: FragmentPair = pair(VideoLookupZH, VideoLookupEN);

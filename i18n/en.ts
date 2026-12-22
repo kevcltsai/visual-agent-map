@@ -2651,6 +2651,7 @@ export const en = {
   "note.research_plan_needs": "Read these cards first",
   "note.research_plan_line": "{0}: {1}",
   "note.research_plan_line_assumed": "{0}: {1} ({2})",
+  "note.sentence_source_unread": "(this source could not be read)",
   "error.outline_generate_empty_topic": "Enter a research topic before generating an outline.",
   "error.outline_generate_over_budget": "The topic and preset are too long to send; shorten them.",
   "error.outline_generate_note_too_long": "This card's note is too long to expand.",

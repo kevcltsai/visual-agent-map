@@ -1,6 +1,8 @@
 import { Modal, Notice, normalizePath, TFile, type App } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
 import { errorMessage } from "../../core/error-message";
+import { plainNotice } from "../../ai/plain-error";
+import { logErrorNotice } from "../../ui/error-notice-log";
 import { emptyNoteStyleStore, type NoteStyleStore } from "../../ai/note-style-store";
 import type { TopicKind } from "../../note-values";
 import { builtinRef } from "../../core/blocks/block-files";
@@ -101,7 +103,8 @@ export function actionNotice(message: string, label: string, run: () => void, ti
 export function errorNotice(error: unknown): Notice {
   const text = errorMessage(error);
   if (error instanceof NoteStyleFileError) return actionNotice(text, t("ui.note_style_open_file"), error.open);
-  return new Notice(text);
+  logErrorNotice(error);
+  return new Notice(plainNotice(error));
 }
 
 export function stylePickerFor(app: App, plugin: VisualAgentMapPlugin): StylePicker | undefined {

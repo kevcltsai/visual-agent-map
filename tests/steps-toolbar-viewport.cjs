@@ -1245,6 +1245,14 @@ test('a folded card keeps its Expand button clear of its own tool row, and press
   button.on.click({ stopPropagation() {} });
   assert.deepEqual([opened, kept, button.attrs['aria-expanded']], [1, 1, 'false']);
   assert.deepEqual(order, ['focus', 'open'], 'the click gives the card the focus, so the arrow keys go on from it');
+  // Leaving another card's text field redraws the canvas while the focus moves: the old card is gone, the new one takes it.
+  const redrawn = { focus: () => order.push('new card') };
+  const old = { isConnected: true, dataset: { nodeId: 'c1' }, focus() { this.isConnected = false; } };
+  view.contentEl = { querySelector: selector => (selector === '[data-node-id="c1"]' ? redrawn : null) };
+  view.uiParts.foldButton({ createEl: () => button, closest: () => old }, 4, () => order.push('open'));
+  order.length = 0;
+  button.on.click({ stopPropagation() {} });
+  assert.deepEqual(order, ['new card', 'open']);
 });
 
 test('chooseCardToolsSpot: at 25% a selected 70x25 card keeps its centre free of the tool row, so the second click of a double-click hits the card', () => {

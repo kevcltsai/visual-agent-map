@@ -113,11 +113,10 @@ export class UiParts {
     const button = this.button(header, t("ui.expand_0", count), () => {
       // Once let go the card does take the focus, so the arrow keys go on from it.
       const card = header.closest?.<HTMLElement>(".vam-node");
-      const stage = card?.parentElement;
       card?.focus({ preventScroll: true });
-      // Leaving another card's text field draws the cards again on the spot: the focus goes to the new one.
+      // Leaving another card's text field draws the whole canvas again on the spot: the focus goes to the new card.
       if (card && !card.isConnected)
-        stage
+        this.contentEl
           ?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(card.dataset.nodeId ?? "")}"]`)
           ?.focus({ preventScroll: true });
       action();

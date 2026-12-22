@@ -36,7 +36,7 @@ import {
   type QuoteMissing
 } from "../../core/source-quotes";
 import { markNumberGaps, NUMBER_CHECK_ENABLED } from "../../core/source-number-check";
-import { COVERAGE_REMOVES, dropUncovered } from "../../core/number-coverage";
+import { COVERAGE_REMOVES, dropUncovered, markUnreadSources } from "../../core/number-coverage";
 import { CLAIM_CHECK_ENABLED, checkClaims, removable, removeClaims } from "../../core/claim-check";
 import { allowedUrl } from "../../core/argument-map/source-proof";
 import { sourceQuotesWanted } from "../../core/steps/task/prompt-policy";
@@ -422,8 +422,19 @@ export class ResearchProof {
           claimsRemoved += bare.removed;
         }
         outcome.uncovered = bare.removed;
+        // For the live checks: what was counted and the writer's tags, so a check needs no offline rerun.
+        if (bare.removed)
+          console.debug("VAM number coverage", {
+            uncovered: bare.dropped,
+            claims: claims.map(claim => ({ ...claim }))
+          });
         outcome.claimsRemoved = claimsRemoved;
         outcome.claimsChecked = verdicts.length;
+      }
+      // A sentence that cites a page the program could not read says so, so the reader sees what stands on a source nobody read.
+      if (everyPage && CLAIM_CHECK_ENABLED && !summaryLeftByProof(saved)) {
+        const marks = markUnreadSources(detail, pageOf, input.language, record ? { only: detailText } : {});
+        if (marks.marked && (!record || chartPreserves(record, marks.text))) detail = marks.text;
       }
       // (Switched off, see NUMBER_CHECK_ENABLED.) The numbers of the note's sentences that stand in none of the page sentences of the sources they cite are named under those sources.
       const quoted =

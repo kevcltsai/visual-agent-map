@@ -11,6 +11,7 @@ Existing structures:
 Rules for your own sections:
 - 4-8 sections in total; each name within 40 characters, no #, no repeats, describing the content directly, and still usable when the same topic is updated next time.
 - The second-to-last section is always named "Sources" and the last one always "Update log".
+- When the research leaves things still unsettled, list them as a bulleted list under a section named "Open questions to check" (placed before "Sources"); when nothing is unsettled, leave that section out.
 Content rules:
 - Do not add inferences the sources do not support; do not write use cases, reasons or causes the sources do not state. Leave out a section that has no material; do not pad it.
 - Put each piece of content in one section only; do not repeat the same numbers or conclusion in two sections.

@@ -29,7 +29,7 @@ const withFormat = (language, format, template) => ({ ...M.selectionFromContext(
 
 // ---- the model's constants ----
 test('recipe: the kind defaults and the nine built-in recipes follow design 3.2', () => {
-  assert.deepEqual(plain(M.KIND_DEFAULT_RECIPE), { topic: 'builtin:general', atomic: 'builtin:atomic', hypothesis: 'builtin:hypothesis', evidence: 'builtin:evidence', conclusion: 'builtin:conclusion', action: 'builtin:action', aim: 'builtin:aim' });
+  assert.deepEqual(plain(M.KIND_DEFAULT_RECIPE), { topic: 'builtin:ai-suggested', atomic: 'builtin:atomic', hypothesis: 'builtin:hypothesis', evidence: 'builtin:evidence', conclusion: 'builtin:conclusion', action: 'builtin:action', aim: 'builtin:aim' });
   assert.equal(M.BUILTIN_RECIPES.map(recipe => recipe.id).join(), 'general,atomic,hypothesis,evidence,conclusion,action,aim,textbook,ai-suggested');
   for (const [kind, ref] of Object.entries(M.KIND_DEFAULT_RECIPE)) assert.ok(M.BUILTIN_RECIPES.some(recipe => `builtin:${recipe.id}` === ref), kind);
   const row = id => plain(M.BUILTIN_RECIPES.find(recipe => recipe.id === id));
@@ -400,7 +400,7 @@ test('P2a kinds: the six topic kinds and AIM each resolve to their built-in styl
     assert.equal(got.recipe.aimDelivery, kind === 'aim' ? true : undefined, label);
     assert.deepEqual(plain(got.issues), { missing: [], blockIssues: [], notices: [] }, label);
   }
-  assert.equal(store.runStyle({ outputLanguage: 'en' }).recipe.ref, 'builtin:general', 'no kind counts as the general topic kind');
+  assert.equal(store.runStyle({ outputLanguage: 'en' }).recipe.ref, M.KIND_DEFAULT_RECIPE.topic, 'no kind counts as the topic kind (default style)');
 });
 
 test('P2a kinds: general research and Textbook give prompts byte-equal to a run with no style fields, in all three languages (the kind=topic default path)', async () => {
@@ -445,7 +445,7 @@ test('counter 3 (store part): a kind setting that is a bad ref is skipped and re
   for (const ref of ['file:a/b', 'file:a\\b', 'file:..', 'file:../x', 'file: x', 'file:', 'file:標準六段', 'file:General research', 'x']) {
     const { store } = await world({ noteStyleByKind: { topic: ref } }, { [`${DIR.recipe}/x.md`]: '', [`${DIR.recipe}/a.md`]: '' });
     const got = store.runStyle({ kind: 'topic', outputLanguage: 'en' });
-    assert.equal(got.recipe.ref, 'builtin:general', ref);
+    assert.equal(got.recipe.ref, M.KIND_DEFAULT_RECIPE.topic, ref);
     assert.deepEqual(plain(got.issues.missing), [ref], ref);
   }
 });
@@ -456,13 +456,13 @@ test('counter 4: a file named like a built-in part is never the built-in; file:<
     const { store } = await world({ language }, files);
     const general = store.runStyle({ kind: 'topic', outputLanguage: language });
     assert.equal(promptOf(general, language), baseText(language), language);
-    assert.equal(general.recipe.ref, 'builtin:general');
+    assert.equal(general.recipe.ref, 'builtin:ai-suggested');
     // a run that names the file as a structure, a voice, or a style cannot read it
     for (const [request, ref] of [[{ choice: { style: 'file:標準六段' } }, 'file:標準六段'], [{ choice: { style: 'file:Standard six' } }, 'file:Standard six'], [{ choice: { style: 'file:General research' } }, 'file:General research']]) {
       const got = store.runStyle({ kind: 'topic', outputLanguage: language, ...request });
       assert.deepEqual(plain(got.issues.missing), [ref], ref);
       assert.equal(got.template.id, 'standard');
-      assert.equal(got.recipe.ref, 'builtin:general');
+      assert.equal(got.recipe.ref, M.KIND_DEFAULT_RECIPE.topic);
     }
     // #18: a run tone is ignored (replacement: steps-run-style.cjs slice 12)
     assert.equal(store.runStyle({ kind: 'topic', outputLanguage: language, choice: { tone: 'file:Plain explanation' } }).toneText, undefined);
@@ -498,12 +498,12 @@ test('counter 5: every unreadable level falls back and nothing throws: a missing
 test('counter 6: AIM is isolated: builtin:aim is unreadable outside kind aim, kind aim with no setting is the AIM report, a setting for aim picks another style', async () => {
   for (const patch of [{ noteStyleByKind: { topic: 'builtin:aim' } }]) {
     const got = (await world(patch)).store.runStyle({ kind: 'topic', outputLanguage: 'en' });
-    assert.equal(got.recipe.ref, 'builtin:general');
+    assert.equal(got.recipe.ref, M.KIND_DEFAULT_RECIPE.topic);
     assert.deepEqual(plain(got.issues.missing), ['builtin:aim']);
   }
   const { store } = await world({ noteStyleByKind: { aim: 'builtin:general' } });
   const viaTopic = store.runStyle({ kind: 'topic', topic: { style: 'builtin:aim' }, outputLanguage: 'en' });
-  assert.equal(viaTopic.recipe.ref, 'builtin:general');
+  assert.equal(viaTopic.recipe.ref, M.KIND_DEFAULT_RECIPE.topic);
   assert.deepEqual(plain(viaTopic.issues.missing), ['builtin:aim']);
   const viaRun = store.runStyle({ kind: 'hypothesis', choice: { style: 'builtin:aim' }, outputLanguage: 'en' });
   assert.equal(viaRun.recipe.ref, 'builtin:hypothesis');
@@ -520,8 +520,8 @@ test('counter 7: a kind that is not one of the seven reads as the general topic 
   assert.equal(M.readTopicKind({ 'topic-kind': '亂寫' }), 'topic');
   const { store } = await world();
   const got = store.runStyle({ kind: M.readTopicKind({ 'topic-kind': '亂寫' }), outputLanguage: 'en' });
-  assert.equal(got.recipe.ref, 'builtin:general');
-  assert.equal(store.runStyle({ kind: '亂寫', outputLanguage: 'en' }).recipe.ref, 'builtin:general', 'the store itself does not throw on an unknown kind');
+  assert.equal(got.recipe.ref, M.KIND_DEFAULT_RECIPE.topic);
+  assert.equal(store.runStyle({ kind: '亂寫', outputLanguage: 'en' }).recipe.ref, M.KIND_DEFAULT_RECIPE.topic, 'the store itself does not throw on an unknown kind');
 });
 
 test('counter 8: priority: the topic\'s note-style beats its old keys; the run\'s style beats the topic; a run tone is ignored (#18)', async () => {

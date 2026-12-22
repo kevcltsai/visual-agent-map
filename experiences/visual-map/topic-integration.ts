@@ -499,7 +499,14 @@ export class TopicIntegration {
         if (this.host.cards().isImageRootId(node.id) && note.prompt.trim()) task = `${note.prompt.trim()}\n\n${task}`;
         const run = await this.host
           .cards()
-          .detailTemplateFor(node, options?.noteStyle, undefined, options?.outputLanguage ?? language);
+          .detailTemplateFor(
+            node,
+            options?.noteStyle,
+            undefined,
+            options?.outputLanguage ?? language,
+            undefined,
+            this.planBriefs.has(node.path) && (options?.updateMode ?? "merge") === "merge"
+          );
         const detailTemplate = run.template;
         synthesisRun = run;
         updateMode = plannedUpdateMode(

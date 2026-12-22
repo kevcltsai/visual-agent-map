@@ -1,3 +1,5 @@
+import { handwritingRequest } from "../../ai/note-style-handwriting";
+import { isPureAiDetail } from "../../core/detail-ai-hash";
 import {
   cardOutputLanguage,
   existingNoteLanguage,
@@ -183,11 +185,19 @@ export class CardTaskContext {
     chosenStyle?: string,
     gate?: { shown: boolean },
     outputLanguage: ContentLanguage = this.plugin.settings.language,
-    forceTemplate?: string
+    forceTemplate?: string,
+    /** The run only adds its findings on top of a note that is not pure AI text: "AI suggested" stands aside for the standard sections. */
+    onTopOfHandwriting?: boolean
   ): Promise<RunStyle> {
     const note = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
     await this.noteStyles.refresh();
-    const resolved = this.topicStyle(note, chosenStyle, outputLanguage, forceTemplate);
+    const resolved = this.topicStyle(
+      note,
+      chosenStyle,
+      outputLanguage,
+      forceTemplate,
+      onTopOfHandwriting === true && !isPureAiDetail(note)
+    );
     const { missing } = resolved.issues;
     this.noticeBlockIssues(resolved.issues, gate);
     this.noticeKindMissing(resolved.issues, note.topicKind ?? "topic", note.detailTemplateId, gate);
@@ -239,18 +249,25 @@ export class CardTaskContext {
     note: Note,
     chosenStyle?: string,
     outputLanguage: ContentLanguage = this.plugin.settings.language,
-    forceTemplate?: string
+    forceTemplate?: string,
+    handwritten?: boolean
   ): RunStyle {
-    return this.noteStyles.runStyle({
-      choice: { style: chosenStyle },
-      // A book chapter is always written on the book-chapter template (the card's own style and template are not used or changed).
-      topic: forceTemplate
-        ? { template: forceTemplate, tone: note.toneId }
-        : { style: note.noteStyle, template: note.detailTemplateId, tone: note.toneId },
-      kind: note.topicKind ?? "topic",
-      outputLanguage,
-      detail: note.detail
-    });
+    return this.noteStyles.runStyle(
+      handwritingRequest(
+        this.plugin.settings,
+        {
+          choice: { style: chosenStyle },
+          // A book chapter is always written on the book-chapter template (the card's own style and template are not used or changed).
+          topic: forceTemplate
+            ? { template: forceTemplate, tone: note.toneId }
+            : { style: note.noteStyle, template: note.detailTemplateId, tone: note.toneId },
+          kind: note.topicKind ?? "topic",
+          outputLanguage,
+          detail: note.detail
+        },
+        handwritten
+      )
+    );
   }
   async topicReferenceGroup(
     sources: Pick<MapNode, "path">[],

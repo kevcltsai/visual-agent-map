@@ -47,10 +47,11 @@ const headingOf = template => template.sections[0].name;
 
 /** A style file "Mix" (the style of general research) that names a structure and a voice by name. */
 const mix = (structure, voice) => ({ [`${RECIPES}/Mix.md`]: `---\n${structure ? `structure: ${structure}\n` : ''}${voice ? `voice: ${voice}\n` : ''}---\n` });
+const GENERAL = { noteStyleByKind: { topic: 'builtin:general' } };
 const MIX_KIND = { noteStyleByKind: { topic: 'file:Mix' } };
 
-test('slice 1 (tracer): an empty store with no levels gives general research: Standard, no tone, no fields, no issues, and the built-in names', async () => {
-  const { store } = await world();
+test('slice 1 (tracer): a store that chose general research and has no other levels gives Standard, no tone, no fields, no issues, and the built-in names', async () => {
+  const { store } = await world(GENERAL);
   const got = store.runStyle({ outputLanguage: 'en' });
   assert.equal(got.template.id, 'standard');
   assert.equal(headingOf(got.template), 'Core conclusions');
@@ -179,25 +180,25 @@ test('slice 8 (was: ids that are gone, most specific first; grilling Q10/Q15): r
   assert.equal(some.template.id, 'A');
   const kind = store.runStyle({ outputLanguage: 'en' });
   assert.deepEqual(plain(kind.issues.missing), ['file:Nope']);
-  assert.equal(kind.recipe.ref, 'builtin:general');
+  assert.equal(kind.recipe.ref, 'builtin:ai-suggested', 'the default style answers when the kind ref is gone');
   assert.deepEqual(v.writes, []);
   assert.equal(counter.saves, 0);
 });
 
 test('slice 9: the template follows the output language and the names follow the interface language', async () => {
   for (const [ui, expected, style] of [['zh-TW', '標準六段', '一般研究'], ['zh-CN', '标准六段', '一般研究']]) {
-    const { store } = await world({ language: ui });
+    const { store } = await world({ language: ui, ...GENERAL });
     const got = store.runStyle({ outputLanguage: 'en' });
     assert.equal(headingOf(got.template), 'Core conclusions', ui);
     assert.equal(got.label.templateName, expected, ui);
     assert.equal(got.label.styleName, style, ui);
   }
-  const { store } = await world({ language: 'en' });
+  const { store } = await world({ language: 'en', ...GENERAL });
   assert.equal(headingOf(store.runStyle({ outputLanguage: 'zh-TW' }).template), '核心結論');
   // a Simplified Chinese output keeps the Traditional headings (the note language), while the template name is shown in the interface language
   assert.equal(headingOf(store.runStyle({ outputLanguage: 'zh-CN' }).template), '核心結論');
   assert.equal(store.runStyle({ outputLanguage: 'zh-TW' }).label.templateName, 'Standard six');
-  const zh = await world({ language: 'zh-TW' });
+  const zh = await world({ language: 'zh-TW', ...GENERAL });
   assert.equal(zh.store.runStyle({ outputLanguage: 'en' }).label.toneName, '專業');
 });
 
@@ -214,7 +215,7 @@ const textOfName = name => { const text = TEXT_OF_NAME[name]; return typeof text
 
 test('slice 10: in every case the tone name shown is the tone whose text is sent; the style names match the known literals', async () => {
   const rows = [
-    { name: 'empty', request: {}, style: 'General research', tone: 'Professional' },
+    { name: 'empty', settings: GENERAL, request: {}, style: 'General research', tone: 'Professional' },
     { name: 'tone on the topic', request: { topic: { tone: 'custom-tone-1' }, map: { tone: 'file:Clerk' } }, files: TONE_FILES, tone: 'Pirate' },
     { name: 'unknown topic tone', request: { topic: { tone: 'gone' } }, files: TONE_FILES, tone: 'Professional' },
     { name: 'style voice', settings: MIX_KIND, request: {}, files: { ...TONE_FILES, ...mix('Standard six', 'Pirate') }, tone: 'Pirate', style: 'Mix' },
@@ -280,7 +281,7 @@ test('toneOnly and map (was: a proposal run takes no tone from the workspace def
 });
 
 test('P3 (was: the style name of a template and tone pair is the preset name or "Custom: template · tone"; grilling Q10): the style name is the style\'s own name, or "Old setting (structure · voice)" for an old topic', async () => {
-  const { store } = await world({ detailTemplates: CUSTOM() });
+  const { store } = await world({ detailTemplates: CUSTOM(), ...GENERAL });
   const name = (template, tone) => store.runStyle({ outputLanguage: 'en', topic: { template, tone } }).label.styleName;
   assert.equal(name('standard', 'academic'), 'Old setting (Standard six · Professional)');
   assert.equal(name('textbook', 'academic'), 'Old setting (Intro + six · Professional)');

@@ -214,7 +214,7 @@ export const en = {
   "ui.claude_code_is_only_needed_for_ai_tasks":
     "Claude Code is only needed for AI tasks. You can create and edit mind maps without it.",
   "ui.install_claude_code_and_sign_in_with_your_claude_account":
-    "Install Claude Code and sign in with your Claude account: ",
+    "Install Claude Code by following the official guide: ",
   "ui.official_claude_code_installation_guide": "Official Claude Code installation guide",
   "ui.return_to_vam_and_check_the_cli_path_again": "Return to VAM and check the CLI path again.",
   "ui.claude_model_is_not_supported_0": "This Claude model is not supported by VAM: {0}",
@@ -405,14 +405,13 @@ export const en = {
     "To answer, VAM sends your message and what the task needs from the current map (and any notes and pictures you include) to Codex, through your signed-in Codex account. It uses that account's Codex allowance; how much you can use depends on your ChatGPT plan.",
   "ui.understand_and_run": "Agree and send",
   "ui.install_and_connect_codex": "Install and connect Codex",
-  "ui.open_the_official_codex_cli_installation_guide_and_complete":
-    "Open the official Codex CLI installation guide and complete installation: ",
+  "ui.open_the_official_codex_cli_installation_guide_and_complete": "Install Codex by following the official guide: ",
   "ui.official_codex_cli_installation_guide": "Official Codex CLI installation guide",
   "ui.run_codex_in_terminal_and_sign_in_with_your_chatgpt_account":
-    "Run codex in Terminal and sign in with your ChatGPT account.",
+    "Open the built-in Terminal app, type codex and press Enter, then sign in with your ChatGPT account as shown on screen.",
+  "ui.run_claude_in_terminal_and_sign_in_with_your_claude_account":
+    "Open the built-in Terminal app, type claude and press Enter, then sign in with your Claude account as shown on screen.",
   "ui.return_to_vam_and_select_i_ve_finished_check_again": "Return to VAM and select “I've finished — check again.”",
-  "ui.no_api_key_is_required_the_standalone_codex_cli_does_not_req":
-    "No API key is required. The standalone Codex CLI does not require npm; Node.js and npm are only needed to build VAM from source.",
   "ui.path_currently_checked_0": "Path currently checked: {0}",
   "ui.do_this_later": "Do this later",
   "ui.i_ve_finished_check_again": "I've finished — check again",
@@ -2144,6 +2143,11 @@ export const en = {
   "ui.ai_not_ready_error_0_1": "{0} is not ready ({1}). It may not be running or signed in.",
   "ui.ai_not_ready_unknown_0": "{0} is not ready. It may not be signed in, or it did not list its models.",
   "ui.ai_not_ready_where": "Settings → Visual Agent Map → AI connection shows its status.",
+  "ui.ai_setup_still_not_found": "Still not found. Finish the steps in the window, then check again.",
+  "ui.ai_setup_already_installed_hint":
+    "Already installed but not found? Set where it is installed in Settings → Visual Agent Map → AI connection.",
+  "ui.ai_found_claude_code_send_to_start": "Found Claude Code. Press send to start.",
+  "ui.ai_found_codex_send_to_start": "Found Codex. Press send to start.",
   "ui.current_model_is_unavailable": "Current model is unavailable",
   "ui.auto": "Auto",
   "ui.stop_research": "Stop research",
@@ -2651,6 +2655,7 @@ export const en = {
   "note.research_plan_needs": "Read these cards first",
   "note.research_plan_line": "{0}: {1}",
   "note.research_plan_line_assumed": "{0}: {1} ({2})",
+  "note.sentence_source_unread": "(this source could not be read)",
   "error.outline_generate_empty_topic": "Enter a research topic before generating an outline.",
   "error.outline_generate_over_budget": "The topic and preset are too long to send; shorten them.",
   "error.outline_generate_note_too_long": "This card's note is too long to expand.",
@@ -3798,9 +3803,9 @@ export const en = {
   "ui.book_ai_reason_not_fixed": "the AI did not fix this one",
   "ui.book_ai_reason_not_fixed_in_time": "found in the last check, no round left to fix it",
   "ui.book_ai_reason_other": "the AI could not handle it",
-  "ui.book_ai_setup_title": "Connect an AI tool to make a book",
+  "ui.book_ai_setup_title": "Connect an AI tool",
   "ui.book_ai_setup_intro":
-    "A picture book is written by an AI tool on your computer. Connect either one below; you do not need both. Nothing you typed is lost.",
+    "VAM's AI work is done by an AI tool on your computer. Connect either one below; you do not need both. Nothing you typed is lost.",
   "ui.book_ai_setup_codex": "Option 1: Codex (sign in with a ChatGPT account)",
   "ui.book_ai_setup_claude": "Option 2: Claude Code (sign in with a Claude account)",
   "ui.book_note_review_handled_0": "Handled (you chose “{0}”)",

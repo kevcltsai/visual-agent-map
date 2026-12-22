@@ -3,7 +3,6 @@ import type VisualAgentMapPlugin from "../../main";
 import { t, type TranslationKey } from "../../i18n";
 import type { RecipeListItem } from "../../ai/note-style-store";
 import {
-  KIND_DEFAULT_RECIPE,
   STYLE_KINDS,
   UPDATE_MODES,
   UPDATE_MODE_KEYS,
@@ -167,7 +166,7 @@ export class NoteStyleEditorModal extends Modal {
     const byRef = (ref: string | null | undefined): RecipeListItem | undefined =>
       recipes.find(item => item.ref === ref);
     const base: RecipeListItem | undefined =
-      byRef(source ?? options.from ?? undefined) ?? byRef(KIND_DEFAULT_RECIPE.topic) ?? recipes[0];
+      byRef(source ?? options.from ?? undefined) ?? byRef("builtin:general") ?? recipes[0];
     const sourceItem = byRef(source);
     const isFile = sourceItem?.kind === "file";
     this.existing = isFile ? { ref: sourceItem.ref, text: store.recipeText(sourceItem.ref) ?? "" } : undefined;

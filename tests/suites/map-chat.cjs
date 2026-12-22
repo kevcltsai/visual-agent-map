@@ -951,7 +951,7 @@ integrationTest('map chat: F1 (reviewer probe) / chat 04 - a card moved by the u
   assert.ok(!redone.some(n => n.id === h.ids.a)); assert.equal(redone.find(n => n.id === h.ids.c).parentId, h.ids.b); assert.equal(redone.length, 4);
 });
 
-const CANON_REPLACED = ['### Core conclusions\n\nReplaced by the AI', ...['Background and mechanism', 'Disagreements and limits', 'Open questions to check', 'Sources', 'Update log'].map(h => `### ${h}\n\nNo new information in this task.`)].join('\n\n');
+const CANON_REPLACED = 'Replaced by the AI'; // the default style is AI suggested: the chat's rewrite adds no empty template sections
 integrationTest('map chat: F2 - edit_topic_note needs the card\'s Detail baseline: a card seen only in the outline is never overwritten', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
   await h.repo.updateNote(h.node('a').path, { detail: 'Original body' }); await h.view.mapWrite.hydrate();
@@ -10052,7 +10052,7 @@ integrationTest('ticket 03: edit_topic_note detail rewrites an angle-bracket lin
   const lines = await apply(h, [{ kind: 'edit_topic_note', nodeId: h.ids.a, detail }]);
   eq(lines.map(l => l.status), ['done'], JSON.stringify(lines));
   const written = (await h.note('a')).detail;
-  assert.ok(written.startsWith(`### Core conclusions\n\n${FIXED(1, 'Cited first.')}\n<details>\n`), written); // the chat write-back runs the canonical Detail step like research
+  assert.ok(written.startsWith(`${FIXED(1, 'Cited first.')}\n<details>\n`), written); // the chat write-back runs the canonical Detail step like research; the AI-suggested default adds no section around it
   assert.ok(written.includes('```text\n<u>u</u> fenced\n```')); parses(written, 'edit_topic_note');
   const again = await apply(h, [{ kind: 'edit_topic_note', nodeId: h.ids.a, detail: written }], {}, undefined, topicBaseline(h));
   eq(again.map(l => l.status), ['done'], JSON.stringify(again));

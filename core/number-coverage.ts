@@ -24,6 +24,7 @@ import {
   workedOut,
   type Written
 } from "./source-number-check";
+import { translateNote, type ContentLanguage } from "../i18n";
 import { webUrlKey } from "./web-sources";
 import type { WriterClaim } from "./claim-check";
 
@@ -38,6 +39,8 @@ const STRUCTURE = [
 ];
 const CITE = /\[\^[^\]\n]+\]|\[[^\]\n]*\]\([^)\n]*\)|https?:\/\/[^\s<>)\]]+/g;
 const BARE_SMALL = 10;
+/** A line with a picture or an address that carries a query (…?w=600&…): its digits are no figure of the note, and a ? or ! in it would cut it into pieces. */
+const MEDIA_LINE = /!\[[^\]\n]*\]\(|<img\b|https?:\/\/[^\s<>)\]]*[?&=]/i;
 
 /**
  * Whether the pipeline cuts what this pass finds. Off until it has run on real full-research notes with the pages they cited and
@@ -137,7 +140,7 @@ export function dropUncovered(
   };
   const out: string[] = [];
   lines.forEach((line, at) => {
-    if (code[at] || DEFINITION.test(line) || /^\s*#{1,6}\s/.test(line)) {
+    if (code[at] || DEFINITION.test(line) || /^\s*#{1,6}\s/.test(line) || MEDIA_LINE.test(line)) {
       out.push(line);
       return;
     }
@@ -168,4 +171,43 @@ export function dropUncovered(
     if (next !== "") out.push(next);
   });
   return { text: out.join("\n"), removed: dropped.length, dropped };
+}
+
+/**
+ * `text` with a plain mark after each sentence that cites a page the program could not read ("（這個來源沒讀到）"), so a reader sees which
+ * sentence stands on a source nobody read. Program only (no model call). A sentence already marked, a table row, a heading, code and a
+ * footnote definition are left alone; with `only`, just the sentences found in that text.
+ */
+export function markUnreadSources(
+  text: string,
+  pageOf: (url: string) => string | undefined,
+  language: ContentLanguage,
+  options: { only?: string } = {}
+): { text: string; marked: number } {
+  const lines = text.split("\n");
+  const code = fencedLines([...lines]);
+  const byLabel = footnoteUrls(lines);
+  const mark = translateNote(language, "note.sentence_source_unread");
+  const onlyText = options.only?.normalize("NFKC").replace(CITE, "").replace(/\s+/g, "");
+  let marked = 0;
+  const out = lines.map((line, at) => {
+    if (code[at] || DEFINITION.test(line) || /^\s*#{1,6}\s/.test(line) || /^[\s>]*\|/.test(line)) return line;
+    // A mark written before is taken off and put back, so a second pass changes nothing.
+    const bare = line.split(mark).join("");
+    const prefix = bare.match(/^[\s>]*(?:[-*+]\s+|\d+[.)]\s+)?/)?.[0] ?? "";
+    let added = 0;
+    const next = sentencesOf(bare.slice(prefix.length)).map(sentence => {
+      const urls = citedBy(sentence, byLabel);
+      if (!urls.length || !urls.some(url => !pageOf(url))) return sentence;
+      if (onlyText && !onlyText.includes(sentence.normalize("NFKC").replace(/\s+/g, "").replace(CITE, "")))
+        return sentence;
+      added += 1;
+      return `${sentence.replace(/\s+$/, "")}${mark}${/\s$/.test(sentence) ? " " : ""}`;
+    });
+    if (!added) return line;
+    const result = prefix + next.join("");
+    if (result !== line) marked += added;
+    return result;
+  });
+  return { text: out.join("\n"), marked };
 }

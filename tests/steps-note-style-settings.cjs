@@ -217,7 +217,7 @@ test('P3 card: the format line explains the chosen format; a format that is a fi
 
 test('P3 card: choosing a chip draws the topic-type rows of the page again, so their lines show the new voice', async () => {
   const recipes = RECIPES();
-  const settings = { language: 'en' };
+  const settings = { language: 'en', noteStyleByKind: { topic: 'builtin:general' } };
   const plugin = { app: {}, settings, saveSettings: async () => {}, noteStyles: { refresh: async () => {}, listRecipes: () => recipes, listParts: () => [] } };
   plugin.setGlobalPart = (...args) => Plugin.prototype.setGlobalPart.apply(plugin, args);
   const kind = fakeSetting();
@@ -318,7 +318,7 @@ const rec = (ref, name, extra = {}) => ({
 });
 const RECIPES = () => [
   rec('builtin:general', 'General research'), rec('builtin:atomic', 'Atomic note'), rec('builtin:hypothesis', 'Hypothesis test'), rec('builtin:evidence', 'Evidence'),
-  rec('builtin:conclusion', 'Conclusion'), rec('builtin:action', 'Action'),
+  rec('builtin:conclusion', 'Conclusion'), rec('builtin:action', 'Action'), rec('builtin:ai-suggested', 'AI suggested', { topicOnly: true, noCopy: true }),
   rec('builtin:aim', 'AIM report', { aimOnly: true, structure: { ref: 'aim-delivery', name: 'AIM report' } })
 ];
 const KIND_ORDER = ['topic', 'atomic', 'hypothesis', 'evidence', 'conclusion', 'action', 'aim'];
@@ -341,7 +341,7 @@ test('seven rows: each is named after its type (the AIM row last), shows the typ
     const state = kindRow(kind);
     await flush();
     assert.equal(state.view.name, kindName(kind));
-    assert.equal(state.view.dropdown.selectEl.value, { topic: 'builtin:general', aim: 'builtin:aim' }[kind] ?? `builtin:${kind}`, kind);
+    assert.equal(state.view.dropdown.selectEl.value, { topic: 'builtin:ai-suggested', aim: 'builtin:aim' }[kind] ?? `builtin:${kind}`, kind);
     assert.ok(optionsOf(state.view).length > 0 && optionsOf(state.view).every(option => option[0] !== ''), `${kind}: no empty value`);
     assert.equal(state.view.buttons.length + state.view.extras.length, 0, 'only a picker');
     assert.equal(state.saves.length, 0, 'opening the page saves nothing');
@@ -358,7 +358,7 @@ test('seven rows: only the AIM row offers the AIM report, and it comes first; th
     const state = kindRow(kind);
     await flush();
     assert.equal(optionsOf(state.view).some(option => option[0] === 'builtin:aim'), false, kind);
-    assert.deepEqual(optionsOf(state.view).map(option => option[1]), ['General research', 'Atomic note', 'Hypothesis test', 'Evidence', 'Conclusion', 'Action'], kind);
+    assert.deepEqual(optionsOf(state.view).map(option => option[1]), ['General research', 'Atomic note', 'Hypothesis test', 'Evidence', 'Conclusion', 'Action', ...(kind === 'topic' ? ['AI suggested'] : [])], kind);
   }
 });
 
@@ -372,7 +372,7 @@ test('seven rows: a Built-in group, and a Mine group only when own style files e
 });
 
 test('seven rows: the description lists the four parts "structure · voice · format · update mode"; the AIM report has no update mode', async () => {
-  const general = kindRow('topic');
+  const general = kindRow('topic', { settings: { noteStyleByKind: { topic: 'builtin:general' } } });
   assert.deepEqual(lines(general.view), [`Standard six · Academic · Standard format · ${t('ui.update_mode_merge')}`]);
   const top = kindRow('topic', { settings: { noteStyleByKind: { topic: 'file:Weekly' } }, recipes: [...RECIPES(), rec('file:Weekly', 'Weekly', { update: 'top', voice: { ref: 'file:Calm', name: 'Calm' } })] });
   await flush();
@@ -426,7 +426,7 @@ test('seven rows: a saved style that is gone shows "Not found: X" selected with 
   assert.equal(missingStyleRef(gone.plugin, 'action'), 'file:已刪');
   assert.equal(missingStyleRef(gone.plugin, 'topic'), undefined);
   assert.equal(shownStyleRef(gone.plugin, 'action'), 'file:已刪');
-  assert.equal(shownStyleRef(gone.plugin, 'topic'), 'builtin:general');
+  assert.equal(shownStyleRef(gone.plugin, 'topic'), 'builtin:ai-suggested');
   // the AIM report is not a style a topic type can use: saved there it is "not found" too; on the AIM row it is fine
   const wrong = kindRow('topic', { settings: { noteStyleByKind: { topic: 'builtin:aim' } } });
   await flush();
@@ -455,7 +455,7 @@ test('seven rows: a style file with a problem shows its first problem, translate
 });
 
 test('seven rows: the description is written only when its text changes (live region), and the row carries the wrapping class', async () => {
-  const state = kindRow('topic');
+  const state = kindRow('topic', { settings: { noteStyleByKind: { topic: 'builtin:general' } } });
   await flush();
   assert.deepEqual(state.setting.settingEl.classes, ['vam-block-row']);
   const writes = state.view.descWrites;
@@ -704,14 +704,14 @@ test('P4 settings: AI suggested is the last built-in of the general topic row on
   }
 });
 
-test('P4 settings: the AI suggested line reads "AI decides sections · Professional · Standard format · Merge rewrite" in every language, and choosing it saves the ref', async () => {
+test('P4 settings: the AI suggested line reads "AI decides sections · Professional · Standard format · Merge rewrite" in every language, and choosing it (the default) removes the stored choice', async () => {
   for (const [language, expected] of [['zh-TW', 'AI 決定段落 · 專業 · 標準格式 · 整合改寫'], ['en', null], ['zh-CN', null]]) {
     const recipes = realBuiltins(language);
-    const state = kindRow('topic', { settings: { language }, recipes });
+    const state = kindRow('topic', { settings: { language, noteStyleByKind: { topic: 'builtin:general' } }, recipes });
     await flush();
     state.view.dropdown.selectEl.value = 'builtin:ai-suggested';
     await state.view.dropdown.change('builtin:ai-suggested');
-    assert.deepEqual({ ...state.settings.noteStyleByKind }, { topic: 'builtin:ai-suggested' }, language);
+    assert.equal('noteStyleByKind' in state.settings, false, `${language}: it is the default, so choosing it removes the entry`);
     const item = recipes.find(entry => entry.ref === 'builtin:ai-suggested');
     assert.equal(kindStyleLine(item).split(' · ')[0], i18n.translate(language, 'ui.note_style_ai_sections_decide'));
     // The settings page bundle has its own interface language (English here); the first three parts come from the store in the settings language.

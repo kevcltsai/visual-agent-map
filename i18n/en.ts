@@ -4151,6 +4151,7 @@ export const en = {
     "Research done. It did not look at the picture: it used only the picture's note and the anchor notes.",
   "ui.research_step_0_1": "Step {0} of {1}",
   "ui.research_step_with_stage_0_1": "{0}, {1}",
+  "ui.research_cross_left": "The cards may still disagree with each other. Press “Proofread all” to check them again.",
   "ui.plan_then_search": "Plan, then look up",
   "ui.sentence_end": ".",
   "ui.other_language_0_1":

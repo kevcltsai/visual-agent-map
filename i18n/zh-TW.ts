@@ -3866,6 +3866,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_no_image_done": "研究完成。這次研究沒看圖，只用了圖片說明和錨點說明。",
   "ui.research_step_0_1": "第 {0}／{1} 步",
   "ui.research_step_with_stage_0_1": "{0}，{1}",
+  "ui.research_cross_left": "卡片之間的說法還沒核對完。按「全部校對」再核對一次。",
   "ui.plan_then_search": "先做企劃再查",
   "ui.sentence_end": "。",
   "ui.other_language_0_1": "AI 沒有用{0}寫{1}。內容已保留；想要{0}的內容，請再執行一次，或改用別的模型。",

@@ -351,7 +351,10 @@ export class MultiResearch {
         let checks: KnowledgeChecks | undefined;
         const crossOf = (model: string): CrossPorts | undefined =>
           this.plugin.topicRuns.proof.proofreads(choicesFor().researchDepth)
-            ? this.crossPorts(model, batchPaths, outcome => (web.proof ??= []).push(outcome))
+            ? this.crossPorts(model, batchPaths, outcome => {
+                (web.proof ??= []).push(outcome);
+                if (outcome.skipped || outcome.unchanged) web.crossLeft = true;
+              })
             : undefined;
         // A parent also starts after the cards of the batch it cites, whatever the order is.
         let cited: ReadonlyMap<string, readonly string[]> = new Map();

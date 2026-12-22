@@ -3865,6 +3865,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_no_image_done": "研究完成。这次研究没看图，只用了图片说明和锚点说明。",
   "ui.research_step_0_1": "第 {0}／{1} 步",
   "ui.research_step_with_stage_0_1": "{0}，{1}",
+  "ui.research_cross_left": "卡片之间的说法还没核对完。按“全部校对”再核对一次。",
   "ui.plan_then_search": "先做企划再查",
   "ui.sentence_end": "。",
   "ui.other_language_0_1": "AI 没有用{0}写{1}。内容已保留；想要{0}的内容，请再执行一次，或改用别的模型。",

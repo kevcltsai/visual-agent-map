@@ -48,6 +48,8 @@ export interface ResearchWebTally {
   image?: ResearchImageOutcome[];
   /** Cards whose summary was replaced although nobody knows who wrote it: the note as it was is in the backups. */
   unsure?: number;
+  /** The proofread between the cards did not happen, or left something they disagree on. */
+  crossLeft?: boolean;
 }
 
 /** Adds what the proofread and the picture search of one researched card came to (nothing for a card that was not written). */
@@ -62,11 +64,15 @@ export function addTally(run: ResearchWebTally, batch: ResearchWebTally): void {
   if (batch.opened) run.opened = (run.opened ?? 0) + batch.opened;
   if (batch.proof) (run.proof ??= []).push(...batch.proof);
   if (batch.image) (run.image ??= []).push(...batch.image);
+  if (batch.crossLeft) run.crossLeft = true;
   if (batch.unsure) run.unsure = (run.unsure ?? 0) + batch.unsure;
 }
 
-const unsureLine = (web: ResearchWebTally): MapChatLine[] =>
-  web.unsure ? [{ status: "done" as const, text: t("ui.summary_unsure_backed_up_0", web.unsure) }] : [];
+/** What is left for the user after a research; each line says what to do. */
+const leftLines = (web: ResearchWebTally): MapChatLine[] => [
+  ...(web.crossLeft ? [{ status: "done" as const, text: t("ui.research_cross_left") }] : []),
+  ...(web.unsure ? [{ status: "done" as const, text: t("ui.summary_unsure_backed_up_0", web.unsure) }] : [])
+];
 
 /**
  * What the record of a finished research batch keeps: the searches it made. Its proofread and picture search are not told (owner
@@ -79,13 +85,13 @@ export function researchWebLines(web: ResearchWebTally): MapChatLine[] {
       : web.searches
         ? [{ status: "done" as const, text: t("ui.multi_research_searches_0", web.searches) }]
         : []),
-    ...unsureLine(web)
+    ...leftLines(web)
   ];
 }
 
 /** What a notice at the end of a research says beside its counts: only what the user may have to act on. */
 export const researchWebText = (web: ResearchWebTally): string =>
-  unsureLine(web)
+  leftLines(web)
     .map(({ text }) => (/[.。]$/.test(text) ? text : `${text}${t("ui.sentence_end")}`))
     .join(" ");
 

@@ -4,7 +4,7 @@
 /* The header keeps one row; the title takes the room that is left (see .vam-map-switcher). 全部研究 always keeps its word: the secondary things go first (the new-map label, the count, the sidebar key Obsidian has itself, then search and redo, which move into ⋯: HeaderLayout.foldedHeaderItems). */
 @container (max-width: 900px) { .vam-new-map-label, .vam-toolbar .vam-research-progress { display: none; } }
 @container (max-width: 720px) { .vam-toolbar .vam-reader-toggle { display: none; } }
-@container (max-width: 660px) { .vam-toolbar { column-gap: 6px; } .vam-toolbar .vam-header-fold { display: none; } }
+@container (max-width: 660px) { .vam-toolbar { gap: 6px; } .vam-toolbar .vam-header-fold { display: none; } }
 /* The canvas, not the pane, has the room the hint and the zoom controls share: the chat window takes its part of the pane. */
 .vam-canvas { container: vam-canvas / inline-size; }
 @container vam-canvas (max-width: 820px) { .vam-canvas-overlay > .vam-canvas-hint { display: none; } }

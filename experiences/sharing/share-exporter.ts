@@ -1296,9 +1296,8 @@ export class ShareExporter {
 
   /** The pictures the cards name that the vault no longer has and that never got an asset name; `left` holds the cards the file leaves out. */
   private lostPictures(left?: { has(id: string): boolean }): number {
-    return this.source.map.nodes
-      .filter(node => !left?.has(node.id))
-      .reduce((sum, { id }) => sum + (this.source.lostPictures?.get(id) ?? 0) + (this.lostEmbedded.get(id) ?? 0), 0);
+    const lostOf = (id: string): number => (this.source.lostPictures?.get(id) ?? 0) + (this.lostEmbedded.get(id) ?? 0);
+    return this.source.map.nodes.reduce((sum, { id }) => (left?.has(id) ? sum : sum + lostOf(id)), 0);
   }
 
   private buildPayload(options: ShareOptionsInput): {

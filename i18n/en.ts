@@ -4193,7 +4193,8 @@ export const en = {
   "ui.guide_example_ai": "AI",
   "ui.guide_dismiss": "Dismiss this tip",
   "ui.guide_setting_name": "Beginner tips",
-  "ui.guide_setting_desc": "Short one-time tips for first-time use. Turn off to hide all of them."
+  "ui.guide_setting_desc": "Short one-time tips for first-time use. Turn off to hide all of them.",
+  "ui.guide_first_card": "Start with the highlighted card. To go further, type in the chat box on the left."
 } as const;
 
 export type TranslationKey = keyof typeof en;

@@ -3911,5 +3911,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.guide_example_ai": "AI",
   "ui.guide_dismiss": "關閉這則提示",
   "ui.guide_setting_name": "新手提示",
-  "ui.guide_setting_desc": "第一次使用時出現的一次性短提示。關掉就全部不出現。"
+  "ui.guide_setting_desc": "第一次使用時出現的一次性短提示。關掉就全部不出現。",
+  "ui.guide_first_card": "先讀亮框這張；想往下問，在左邊的對話框打字。"
 };

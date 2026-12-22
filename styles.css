@@ -1663,6 +1663,15 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-map-chat button.vam-map-chat-example-link { height: auto; padding: 2px 4px; border: none; background: transparent; box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-small); text-decoration: underline; cursor: pointer; }
 .vam-map-chat button.vam-map-chat-example-link:hover { color: var(--text-normal); }
 .vam-map-chat button.vam-map-chat-example-dismiss { height: auto; padding: 2px 6px; border: none; background: transparent; box-shadow: none; color: var(--text-faint); font-size: var(--font-ui-small); cursor: pointer; }
+/* Beginner tips, step 1a. The ring (first-card-ring.ts) is its own element: the card's border, outline, box-shadow and both pseudo-elements carry other signals.
+   It is drawn with an outline, which adds nothing to the card's scrollHeight (a fixed-height card is measured by it). Width and gap keep their screen size when zoomed out. */
+.vam-view .vam-first-card-ring { position: absolute; inset: 0; border-radius: inherit; outline: calc(2px / max(var(--vam-zoom, 1), 0.35)) solid #7c5ce6; outline-offset: calc(8px / max(var(--vam-zoom, 1), 0.35)); pointer-events: none; }
+.theme-dark .vam-view .vam-first-card-ring { outline-color: #a58df5; }
+.vam-view .vam-first-card-tip { position: absolute; left: 12px; bottom: calc(12px + var(--vam-status-clearance, 0px)); display: flex; align-items: center; gap: 4px; max-width: 50%; padding: 4px 4px 4px 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); color: var(--text-normal); font-size: var(--font-ui-small); }
+.vam-view .vam-first-card-tip button.vam-first-card-close { flex: none; height: auto; padding: 2px 6px; background: transparent; box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-small); }
+.vam-view .vam-canvas.has-first-card-tip .vam-canvas-hint, .vam-view[data-presenting] .vam-first-card-tip { display: none; }
+/* A narrow canvas: above the zoom bar, which reaches the left corner there. */
+@container vam-canvas (max-width: 820px) { .vam-view .vam-first-card-tip { bottom: calc(56px + var(--vam-status-clearance, 0px)); max-width: calc(100% - 24px); } }
 .vam-map-chat button.vam-map-chat-example-dismiss:hover { color: var(--text-normal); }
 .vam-example-reader { width: min(920px, 92vw); }
 .vam-example-reader .vam-example-badge { margin-bottom: 8px; padding: 4px 8px; border-radius: 6px; background: var(--background-secondary); color: var(--text-muted); font-size: var(--font-ui-small); }

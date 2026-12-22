@@ -24,7 +24,7 @@ import { parseBlockRef } from "../core/blocks/block-files";
 import { NoteStyleManageModal, recipeIssueText, styleKindName } from "./modals/note-style-manage-modal";
 import { plainTemplatesGroup } from "./plain-templates-setting";
 import { researchGroup } from "./research-setting";
-import { normalizeBeginnerGuide } from "../core/beginner-guide";
+import { closeTipsOnScreen, normalizeBeginnerGuide } from "../core/beginner-guide";
 
 /**
  * A sub-page's opening sentence as a grey description-only row. Obsidian puts the definition `name` into the row
@@ -993,6 +993,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
                       ...normalizeBeginnerGuide(this.plugin.settings.beginnerGuide),
                       off: !value
                     };
+                    if (!value) closeTipsOnScreen();
                     void this.plugin.saveSettings();
                   })
                 );

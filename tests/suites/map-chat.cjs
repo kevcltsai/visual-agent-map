@@ -3359,6 +3359,18 @@ integrationTest('P2.4: after a reply adds five cards the corner says so (role=st
   const blank = await withCorner({ empty: true }); await apply(blank, tree(5)); assert.equal(hint(blank).length, 0, 'an empty map: no hint'); eq(blank.fits.length, 1, 'an empty map: the view shows the whole new map'); eq(blank.focused, []);
   const blankFour = await withCorner({ empty: true }); await apply(blankFour, tree(4)); eq(blankFour.fits, [], 'four cards on an empty map: nothing moves, as before');
 });
+// Beginner tips 1a: the real reply loop decides when the first-card tip starts; the selection it has always made is unchanged.
+integrationTest('beginner tip 1a: the reply that fills an empty map starts the tip on its selected root; a map with cards, a second reply and the switch off do not', async () => {
+  const tree = [addRoot('r', 'Root'), addRoot('k', 'Kid', 'new:r')];
+  const ready = async (options, off = false) => { const h = await harness(options); h.plugin.settings.beginnerGuide = { off, seen: { example: false, ring: false, ready: false }, pendingQuestion: '' }; await h.view.mapWrite.hydrate();
+    h.corner = h.view.contentEl.createDiv('vam-canvas').createDiv('vam-canvas-overlay vam-canvas-controls'); h.corner.closest = () => h.view.contentEl; h.view.canvasChrome.canvasControlsEl = h.corner; return h; };
+  const tips = h => findAll(h.corner, i => hasClass(i, 'vam-first-card-tip')).length;
+  const first = await ready({ empty: true }); await apply(first, tree); const made = first.view.map.nodes.find(n => !n.parentId);
+  assert.equal(tips(first), 1); assert.equal(first.view.session.ringedCardId, made.id); assert.equal(first.view.selection.state.selected, made.id, 'the same card the reply selects'); assert.equal(first.plugin.settings.beginnerGuide.seen.ring, true); assert.equal(first.control.calls.length, 0, 'no AI call');
+  first.view.chatHighlight.clearChatHighlight(); assert.equal(tips(first), 0, 'leaving the map ends it'); await apply(first, tree); assert.equal(tips(first), 0, 'once');
+  const had = await ready({}); await apply(had, tree); assert.equal(tips(had), 0, 'the map had cards'); assert.equal(had.plugin.settings.beginnerGuide.seen.ring, false);
+  const off = await ready({ empty: true }, true); await apply(off, tree); assert.equal(tips(off), 0, 'switch off'); assert.equal(off.view.selection.state.selected, off.view.map.nodes.find(n => !n.parentId).id, 'the selection is as before');
+});
 integrationTest('P2.4a: each result line names the one card it is about (the card an add_child made, a new: ref, a single nodeIds), none for many cards', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
   const lines = await apply(h, [addRoot('r', 'Root'), { kind: 'rename_topic', nodeId: 'new:r', title: 'Root 2' }, { kind: 'rename_topic', nodeId: h.ids.a, title: 'Body clock' }, { kind: 'select_topics', nodeIds: [h.ids.b], all: false }, { kind: 'select_topics', nodeIds: [h.ids.b, h.ids.c], all: false }]);

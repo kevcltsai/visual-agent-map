@@ -716,8 +716,6 @@ export class ChatRequest {
       ...(bookPlan ? { bookPlan } : {}),
       ...(continuation ? { continuation } : {})
     });
-    // From this turn on the conversation holds source text (and what the model made of it): its writes need the user's yes.
-    if (context.mapSourcesSent) this.chatTurn.chatReadsSources = true;
     this.chatTurn.chatChipPaths.set(context, chipPaths);
     this.markBrief(context, {
       message,
@@ -739,6 +737,9 @@ export class ChatRequest {
       otherMapCards,
       bookPlan
     });
+    // From this turn on the conversation holds source text (and what the model made of it): its writes need the user's yes.
+    // After markBrief, which asks whether an earlier turn already did.
+    if (context.mapSourcesSent) this.chatTurn.chatReadsSources = true;
     if (foundNow.cards.length) this.chatTurn.chatFound.set(context, foundNow);
     return {
       message,

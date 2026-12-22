@@ -4292,6 +4292,19 @@ integrationTest('first build: 30 cards on an empty map are made without a plan, 
   assert.equal(h.view.map.nodes.length, 30); assert.equal(notes().filter(path => !path.includes('/Unassigned/')).length, 30);
 });
 
+integrationTest('first build with cards found in other maps: only added cards go on at once; anything their text could have asked for (a rename) waits, and so does the next message', async () => {
+  const build = async extra => {
+    const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint();
+    h.view.chatRequest.takeOtherMapCards = async () => [{ mapTitle: 'Tea', title: 'Bitter', notePath: 'Tea/Bitter.md', detail: 'Tannins.' }];
+    h.control.reply = async () => ({ reply: 'Here is the map.', actions: [...extra, addRoot('r', 'Coffee'), ...Array.from({ length: 29 }, (_, i) => addRoot(`l${i}`, `Leaf ${i}`, 'new:r'))], rejected: [], changeRequested: true });
+    h.type('Why is coffee sour?'); await h.view.chatControl.sendMapChat(); return h;
+  };
+  const h = await build([]); await until(() => !h.view.chat.isBusy && h.view.map.nodes.length === 30);
+  assert.equal(h.control.requests[0].context.mapSourcesSent, true); assert.equal(h.view.chat.pendingPlan(), null); assert.equal(h.view.chatTurn.chatReadsSources, true, 'later messages stay behind the rule');
+  const renamed = await build([{ kind: 'rename_map', title: 'Sour coffee' }]);
+  assert.ok(renamed.view.chat.pendingPlan()); assert.equal(renamed.view.map.nodes.length, 0);
+});
+
 test('UX B1: the "consent" stage names no model, offers no Stop, and the model\'s seconds start when the user agrees', () => {
   const s = stageFixture(); const { f } = s;
   f.panel.begin('ask', undefined, false, 'preparing'); assert.equal(f.panel.awaitingConsent, false); assert.equal(f.parts.stop().hidden, false, 'preparing: Stop is offered');

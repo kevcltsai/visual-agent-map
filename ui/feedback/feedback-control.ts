@@ -10,6 +10,7 @@ import {
 import type { FeedbackDelivery } from "../../core/feedback/delivery";
 import type { FeedbackMessage } from "../../core/feedback/message";
 import { ReportModal } from "./report-modal";
+import { recognizedError } from "../../core/feedback/error-text";
 import { FeedbackSurveyModal } from "./survey-modal";
 
 /** A moment for the map to appear first. */
@@ -106,6 +107,7 @@ export class FeedbackControl {
     new ReportModal(app, {
       delivery,
       version: this.ports.version(),
+      error: failure ? recognizedError(failure) : "",
       draft: this.draft,
       attachment: () => this.ports.attachment()
     }).open();

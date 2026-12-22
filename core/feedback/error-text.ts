@@ -90,7 +90,11 @@ function worded(raw: string, key: TranslationKey): string {
  * out of `raw`: the result is VAM's own wording of the message it recognizes with its key, every inserted value shown as
  * "…", plus engine messages, provider reasons and system error codes from fixed lists. The rest is described, not quoted.
  */
-export function describeError(raw: string): string {
+export const describeError = (raw: string): string =>
+  recognizedError(raw) || `(unrecognized message, ${raw.length} characters, not included)`;
+
+/** The same, but empty when nothing in `raw` is recognized. */
+export function recognizedError(raw: string): string {
   const key = messageKey(raw);
   const engine = ENGINE.flatMap(pattern => pattern.exec(raw)?.slice(0, 1) ?? []).map(quotesNothing);
   const kind = classifyProviderError(raw);
@@ -101,7 +105,7 @@ export function describeError(raw: string): string {
     ...(kind ? [`provider: ${kind}`] : []),
     ...codes
   ];
-  return known.join(" | ") || `(unrecognized message, ${raw.length} characters, not included)`;
+  return known.join(" | ");
 }
 
 const FRAME = /^\s*at (?:(.*?) \()?(.*?):(\d+):(\d+)\)?$/;

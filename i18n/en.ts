@@ -4254,7 +4254,8 @@ export const en = {
   "ui.feedback_report_tag": "[VAM report]",
   "ui.feedback_report_example":
     "What happened, or what would you like? For example: I pressed Research and it kept spinning",
-  "ui.feedback_report_note": "Attached: error log, recent actions, settings and versions. No notes or passwords.",
+  "ui.feedback_report_note":
+    "Your words will be public on GitHub. Only we get the error log, settings and versions; no notes or passwords.",
   "ui.feedback_decline": "No thanks",
   "ui.feedback_back": "Back",
   "ui.feedback_q_trouble": "What was it?",

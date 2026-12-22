@@ -76,7 +76,7 @@ const ZIP = { name: 'vam-report.zip', bytes: bundle.zipFiles([{ name: 'log.txt',
 
 /** The receiver as it is deployed (tools/feedback-receiver/Code.gs), on stand-ins for Google's services. */
 function receiver() {
-  const g = { mails: [], cache: new Map(), props: new Map(), down: false };
+  const g = { mails: [], cache: new Map(), props: new Map(), down: false, issues: [], github: 201 };
   const context = vm.createContext({
     console: { error() {} },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: text => ({ text, setMimeType() { return this; } }) },
@@ -85,9 +85,15 @@ function receiver() {
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     CacheService: { getScriptCache: () => ({ get: key => g.cache.get(key) ?? null, put: (key, value) => g.cache.set(key, value) }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: key => g.props.get(key) ?? null, setProperty: (key, value) => g.props.set(key, value) }) },
+    UrlFetchApp: { fetch: (url, options) => {
+      if (g.github === 0) throw new Error('unreachable');
+      if (g.github === 201) g.issues.push(plain({ url, key: options.headers.Authorization, ...JSON.parse(options.payload) }));
+      return { getResponseCode: () => g.github, getContentText: () => JSON.stringify({ html_url: `https://github.test/issues/${g.issues.length}` }) };
+    } },
     MailApp: { sendEmail: mail => { if (g.down) throw new Error('mail down'); g.mails.push(plain(mail)); } }
   });
   vm.runInContext(fs.readFileSync(path.join(root, 'tools/feedback-receiver/Code.gs'), 'utf8'), context);
+  g.context = context;
   g.post = contents => JSON.parse(context.doPost({ postData: { contents } }).text);
   return g;
 }
@@ -358,6 +364,7 @@ test('the report: one field and Send; the ZIP goes along, and a failure that was
   type(modal, 'textarea', '一直轉圈');
   await press(modal, 'ui.feedback_send');
   const [mail] = h.receiver.mails;
+  assert.deepEqual(JSON.parse(h.posted[0]).issue, { text: '一直轉圈', error: 'EACCES' });
   assert.equal(mail.subject, '[VAM 回報] v0.40.0');
   assert.match(mail.body, /^一直轉圈\n/);
   assert.equal(mail.replyTo, undefined);
@@ -425,6 +432,40 @@ test('the receiver: refuses what VAM does not send, writes only to its own mailb
   for (let n = 3; n <= 80; n++) assert.equal(send({ id: id(n) }).ok, true);
   assert.equal(send({ id: id(81) }).problem, 'full');
   assert.equal(g.mails.length, 80);
+});
+
+test('a report becomes a public issue: the words, the version and the kind of error, and nothing private', () => {
+  const g = receiver();
+  const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const send = (n, change = {}) => g.post(JSON.stringify({ format: 1, id: id(n), kind: 'report', subject: '[VAM 回報] v0.40.0', body: 'x', replyTo: 'kim@example.com', issue: { text: '一直轉圈', error: 'EACCES' }, ...change }));
+  assert.equal(send(1).ok, true);
+  assert.equal(g.issues.length, 0, 'no key stored: mail only');
+  g.props.set('GITHUB_KEY', 'KEY');
+  const text = '一直轉圈，我是 kim@example.com 電話 0912-345-678\n開 /Users/kim/Vault/Fed rate.md 或 C:\\kim\\a b.md，預算表.xlsx 見 https://example.com/x?k=1\n# @someone 看 #12 ![x](y) <img src=z> sk-abcdefghijklmnop';
+  assert.equal(send(2, { issue: { text, error: 'EACCES' } }).ok, true);
+  const [issue] = g.issues;
+  assert.equal(issue.url, 'https://api.github.com/repos/kevcltsai/visual-agent-map/issues');
+  assert.equal(issue.title, '一直轉圈，我是 [email] 電話 [number]');
+  for (const secret of ['kim', '0912', 'Fed rate', '預算表', 'example.com', 'abcdefghijkl', '@someone', '#12', '![', '<img', 'KEY']) assert.ok(!(issue.title + issue.body).includes(secret), `${secret} in ${issue.body}`);
+  for (const kept of ['一直轉圈', 'Error: EACCES', 'VAM 0.40.0']) assert.ok(issue.body.includes(kept), kept);
+  assert.ok(g.mails.at(-1).body.includes('https://github.test/issues/1'), 'the mail links the issue');
+  assert.equal(send(3, { kind: 'survey', subject: '[VAM 問卷] v0.40.0' }).ok, true);
+  assert.equal(g.issues.length, 1, 'survey answers are never public');
+  g.down = true;
+  assert.equal(send(4).ok, false);
+  g.down = false;
+  assert.equal(send(4).ok, true);
+  assert.equal(g.issues.length, 2, 'the second try of a mail that failed opens no second issue');
+  for (const answer of [0, 403]) { g.github = answer; assert.equal(send(5 + answer).ok, true, 'GitHub fails: the report still arrives'); }
+  assert.match(g.mails.at(-1).body, /沒有開成 GitHub issue：403/);
+  g.github = 201;
+  g.context.stopIssues();
+  assert.equal(send(6).ok, true);
+  assert.equal(g.issues.length, 2, 'stopped');
+  g.context.startIssues();
+  for (let n = 10; n < 25; n++) assert.equal(send(n).ok, true);
+  assert.equal(g.issues.length + 2, 10, 'ten a day, the two failed tries included');
+  assert.equal(g.mails.length, 22, 'every report arrived as mail');
 });
 
 test('the ZIP opens with the usual tools and holds every file as written', () => {

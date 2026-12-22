@@ -13,6 +13,8 @@ export interface FeedbackMessage {
   /** Empty: the user left no address. */
   replyTo: string;
   attachment?: { name: string; bytes: Uint8Array };
+  /** What the receiver may show in a public GitHub issue. Only a report has it: survey answers are never public. */
+  issue?: { text: string; error: string };
 }
 
 /** The survey as a mail. It takes no map, so a map's name, cards or path cannot get into it. */
@@ -41,9 +43,11 @@ export function surveyMessage(answers: SurveyAnswers, email: string, version: st
 export interface ReportText {
   what: string;
   email: string;
+  /** The failure on screen in a form that is safe to publish (describeError); empty: none, or not recognized. */
+  error: string;
 }
 export function reportMessage(
-  { what, email }: ReportText,
+  { what, email, error }: ReportText,
   version: string,
   attachment: NonNullable<FeedbackMessage["attachment"]>
 ): FeedbackMessage {
@@ -52,7 +56,8 @@ export function reportMessage(
     subject: `${say("ui.feedback_report_tag")} v${version}`,
     body: `${what.trim()}\n\nVAM ${version} · ${getUiLanguage()}`,
     replyTo: email.trim(),
-    attachment
+    attachment,
+    issue: { text: what.trim(), error }
   };
 }
 

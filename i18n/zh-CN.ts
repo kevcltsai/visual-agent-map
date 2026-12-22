@@ -3956,7 +3956,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.feedback_report_this": "反馈这个问题",
   "ui.feedback_report_tag": "[VAM 反馈]",
   "ui.feedback_report_example": "发生了什么，或你希望怎么改？例如：按了研究，一直转圈",
-  "ui.feedback_report_note": "会附上错误记录、操作记录、设置和版本，不含笔记和密码。",
+  "ui.feedback_report_note": "这段话会公开在 GitHub。附上的错误记录、设置和版本只有我们看得到，不含笔记和密码。",
   "ui.feedback_decline": "不用了",
   "ui.feedback_back": "上一题",
   "ui.feedback_q_trouble": "是哪一种情况？",

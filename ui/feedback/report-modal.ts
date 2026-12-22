@@ -7,6 +7,8 @@ import { FeedbackWindow } from "./feedback-window";
 export interface ReportOptions {
   delivery: FeedbackDelivery;
   version: string;
+  /** See ReportText. */
+  error: string;
   /** Kept by the caller, so a closed window or a failed attempt loses nothing. */
   draft: { text: string; email: string };
   /** The record of what happened lately, packed when the user presses Send. */
@@ -22,8 +24,8 @@ export class ReportModal extends FeedbackWindow {
     super(app, options.delivery);
   }
   protected message(): FeedbackMessage {
-    const { draft, version } = this.options;
-    return reportMessage({ what: draft.text, email: draft.email }, version, this.options.attachment());
+    const { draft, version, error } = this.options;
+    return reportMessage({ what: draft.text, email: draft.email, error }, version, this.options.attachment());
   }
   protected sent(): void {
     this.options.draft.text = "";

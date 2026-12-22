@@ -23,7 +23,7 @@ function base64(bytes: Uint8Array): string {
   return btoa(text);
 }
 
-/** Sends to the receiving address, which mails it to the VAM mailbox. */
+/** Sends to the receiving address, which mails it to the VAM mailbox and opens the GitHub issue of a report. */
 export class ServiceDelivery implements FeedbackDelivery {
   /** The same words sent again keep their id, so a reply whose answer got lost does not arrive twice. */
   private last: { words: string; id: string } | null = null;
@@ -35,7 +35,7 @@ export class ServiceDelivery implements FeedbackDelivery {
   ) {}
 
   async send(message: FeedbackMessage): Promise<void> {
-    const { kind, subject, body, replyTo, attachment } = message;
+    const { kind, subject, body, replyTo, attachment, issue } = message;
     if (attachment && attachment.bytes.length > MAX_ATTACHMENT_BYTES) throw new Error("feedback: attachment too large");
     const words = JSON.stringify([kind, body, replyTo]);
     if (this.last?.words !== words) this.last = { words, id: this.newId() };
@@ -48,6 +48,7 @@ export class ServiceDelivery implements FeedbackDelivery {
         subject,
         body,
         replyTo,
+        ...(issue ? { issue } : {}),
         ...(attachment ? { attachment: { name: attachment.name, base64: base64(attachment.bytes) } } : {})
       })
     );

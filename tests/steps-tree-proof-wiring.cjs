@@ -230,7 +230,7 @@ test('stop after the first family: it stays, nothing more is written, its step a
   assert.doesNotMatch(raw(h, h.root), /The answer is no/);
   assert.equal(history(h).length, 1, 'what was written has its step');
   assert.equal(h.view.treeProof.proofRuns.isRunning(h.view.researchAll.treeProofKey()), false);
-  assert.equal(notices.at(-1), 'Proofread all stopped. Cards changed before that: 1 (Kid1). Undo brings the old text back.');
+  assert.equal(notices.at(-1), 'Proofread all stopped. Cards changed before that: 1 (Kid1).');
   assert.equal(typeof release, 'function');
   assert.ok(![...h.view.treeProof.proof.tags.values()].includes('checking'), 'no card is shown as being proofread any more');
 });
@@ -335,7 +335,7 @@ test('B4: families left out are counted with their reason; a run where every fam
   const from = notices.length;
   await finish(changed);
   const [said, ...more] = noticesFrom(from);
-  assert.match(said, /^Proofread all is done\. Cards changed: 2 \(Kid1, Root\)\. Undo brings the old text back\.$/);
+  assert.match(said, /^Proofread all is done\. Cards changed: 2 \(Kid1, Root\)\.$/);
   assert.deepEqual(more, []);
   // A card it could not change is told, never "nothing needed changing".
   const locked = await tree();

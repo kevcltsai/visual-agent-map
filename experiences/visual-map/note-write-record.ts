@@ -99,7 +99,7 @@ export class NoteWriteRecord {
    * A done Notice with Undo while the write is still the newest history step (the merge pattern). A press that comes too late
    * says so: the button never does nothing without a word.
    */
-  undoNotice(message: string, previous: Action | undefined): void {
+  undoNotice(message: string, previous: Action | undefined, timeout = MERGE_DONE_NOTICE_MS): void {
     const entry = this.history.undoEntry;
     // Collected for a step of its run (see collectWrites): the run tells it, with one Undo for all of it.
     if (entry === previous && this.collecting.length) return;
@@ -114,9 +114,9 @@ export class NoteWriteRecord {
             else lateUndoNotice(this.history.holds(entry));
           }
         },
-        MERGE_DONE_NOTICE_MS
+        timeout
       );
-    else backgroundResultNotice(message, undefined, MERGE_DONE_NOTICE_MS);
+    else backgroundResultNotice(message, undefined, timeout);
   }
   /** What "the note is still as written" means for the background diagram step: every field a user or run can change. */
   private chartSnapshot(note: Note): string {

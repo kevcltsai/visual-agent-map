@@ -38,6 +38,7 @@ import {
   mergedDetail,
   bookMergeStampRaw,
   mergedStatus,
+  mergedSummary,
   mergeEligibility,
   MergeTopicsModal,
   type MergeEligibility
@@ -668,6 +669,7 @@ export class MergeFlow {
       sources,
       content,
       detail,
+      sourceNotes,
       before,
       mapPath,
       repo,
@@ -744,21 +746,21 @@ export class MergeFlow {
     content: Parameters<MergeFlow["mergeSelected"]>[2];
     /** The joined Detail of a merge by hand ("" for an AI merge). */
     detail: string;
+    sourceNotes: readonly Note[];
     before: MapDocument;
     mapPath: string;
     repo: Repository;
     language: ContentLanguage;
   }): Promise<MapNode> {
-    const { title, parentId, sources, content, detail, before, mapPath, repo, language } = job;
+    const { title, parentId, sources, content, detail, sourceNotes, before, mapPath, repo, language } = job;
+    const summary = mergedSummary(sourceNotes, isPlaceholder);
     const model = content?.task.model ?? this.plugin.currentModelChoice().model;
     // The new topic keeps the type (and a hypothesis its strength) of the first source in reading order.
     const firstNote = this.host.notes().get(sources[0].id),
       firstKind = firstNote?.topicKind,
       firstHypothesis = firstNote?.topicKind === "hypothesis" ? firstNote : undefined;
     const mergeTemplate = content ? (await this.host.style.load(language)).template : undefined;
-    const sourceNotes = await Promise.all(sources.map(source => repo.readNote(source.path, before)));
-    // A merge by hand joins the Details only: a card with none is not in the result.
-    const webBasis = webBasisOf(content ? sourceNotes : sourceNotes.filter(note => note.detail.trim()));
+    const webBasis = webBasisOf(sourceNotes);
     // One write with the finished content (F06-z): a crash can never leave an empty shell for startup adoption to list.
     return await repo.createNote(
       sanitizeGeneratedTitle(title),
@@ -794,7 +796,12 @@ export class MergeFlow {
                 }
               }
             : {
-                patch: { sourcePaths: sources.map(source => source.path), status: mergedStatus(detail), webBasis }
+                patch: {
+                  ...(summary ? { summary } : {}),
+                  sourcePaths: sources.map(source => source.path),
+                  status: mergedStatus(detail),
+                  webBasis
+                }
               }
       }
     );

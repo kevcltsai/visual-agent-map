@@ -17,6 +17,7 @@ export const nodeTestFiles = [
   "tests/public-copy.mjs",
   "tests/run-scenario.mjs",
   "tests/provider-replay.mjs",
+  "tests/onboarding-coverage.cjs",
   "tests/book-harness.mjs",
   "tests/perf-baseline.mjs",
   "tests/chat-timeline.mjs",

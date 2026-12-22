@@ -8,6 +8,7 @@
 - Whole test layers are refused locally on purpose (`npm test`, `npm run test:unit` or `test:integration` without a file, `npm run verify`, `npm run verify:fast`): CI runs the full suite on every pushed branch, so push and read CI instead.
 - `git push` of a branch first runs `npm run test:push` (the fast tests and the ones that kept failing in CI; a few minutes on a busy machine): push in the background or with a 10-minute timeout.
 - Before calling a change done (live Obsidian check, CI, installing into the owner's vault): use the `vam-verify` skill.
+- A change that adds, removes or renames something the user can do through AI chat: use the `vam-onboarding` skill.
 
 ## Gotchas
 - `experiences/visual-map/view.ts` (about 6k lines), `book-pipeline-run.ts` and `map-chat.ts` are too large to read whole: search for the symbol and read the surrounding range.

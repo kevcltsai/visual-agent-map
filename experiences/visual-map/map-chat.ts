@@ -65,6 +65,7 @@ import { ChatChips } from "./chat-chips";
 import { ChatTaskLine } from "./chat-task-line";
 import { ModelMenu } from "./model-menu";
 import { drawMapChatExampleThumb } from "./map-chat-example-thumbs";
+import { MAP_CHAT_EXAMPLES } from "./map-chat-examples";
 export * from "./map-chat-types";
 
 /** The lines that are results of actions (what the next round of a continuation is told), without the explanation notes. */
@@ -84,40 +85,6 @@ export function expandFailureLine(title: string, reason: string): MapChatLine {
 
 let panelSequence = 0;
 
-/**
- * The opening screen's examples (owner 2026-11-23: two; 2026-12-02: a third, break a topic down to atomic concepts; 2026-12-03:
- * a fourth, build up from the bottom): picture, book, atomic, bottom-up, each shown as a small picture of its result; `slot` is the blank the field selects.
- */
-const MAP_CHAT_EXAMPLES = [
-  {
-    book: false,
-    thumb: "image",
-    label: "ui.map_chat_example_image",
-    prompt: "ui.map_chat_example_image_prompt",
-    slot: "ui.map_chat_example_image_slot"
-  },
-  {
-    book: true,
-    thumb: "book",
-    label: "ui.map_chat_example_book",
-    prompt: "ui.map_chat_example_book_prompt",
-    slot: "ui.map_chat_example_book_slot"
-  },
-  {
-    book: false,
-    thumb: "atomic",
-    label: "ui.map_chat_example_atomic",
-    prompt: "ui.map_chat_example_atomic_prompt",
-    slot: "ui.map_chat_example_atomic_slot"
-  },
-  {
-    book: false,
-    thumb: "bottomup",
-    label: "ui.map_chat_example_bottomup",
-    prompt: "ui.map_chat_example_bottomup_prompt",
-    slot: "ui.map_chat_example_bottomup_slot"
-  }
-] as const;
 /**
  * The map's AI chat window: messages, draft, reference chips and the open or collapsed state. It lives on the view, builds
  * its elements once, and is put back into each repaint of the map (see {@link mount}); nothing here talks to the AI.

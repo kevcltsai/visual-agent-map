@@ -124,6 +124,22 @@ test('reader map: a map that opened with titles only shows the summaries once it
   whole.click(); assert.ok(stage.hasClass('is-compact'));
 });
 
+test('reader map: when the summaries appear under the wheel, the card under the pointer stays under it, also the first and the last', () => {
+  for (const pick of [4, 8]) {
+    const r = openReader(); const { stage, viewport, cards, whole } = parts(r); Object.assign(viewport, { clientWidth: 1048, clientHeight: 300 }); viewport.getBoundingClientRect = () => ({ left: 0, top: 0 });
+    for (const card of cards) Object.defineProperty(card, 'offsetHeight', { get: () => (stage.hasClass('is-compact') ? 80 : 180) });
+    whole.click(); const box = () => { const [, x, y, k] = /translate\((.+)px, (.+)px\) scale\((.+)\)/.exec(stage.style.transform).map(Number); const c = cards[pick]; return { top: parseFloat(c.style.top) * k + y, left: parseFloat(c.style.left) * k + x, h: c.offsetHeight * k, w: 280 * k }; };
+    const start = box(); const clientX = start.left + start.w / 2; const clientY = start.top + start.h / 2;
+    for (let i = 0; i < 8; i += 1) viewport.fire('wheel', { clientX, clientY, deltaY: -100, deltaMode: 0, preventDefault() {} });
+    assert.equal(stage.hasClass('is-compact'), false); const end = box(); assert.ok(clientY > end.top && clientY < end.top + end.h && clientX > end.left && clientX < end.left + end.w, r.example.cards[pick].title);
+  }
+});
+
+test('reader map: its name for screen readers is not an aria-label, which Obsidian would show as a tooltip over the map', () => {
+  const r = openReader(); const { viewport } = parts(r); assert.equal(viewport.attrs['aria-label'], undefined);
+  assert.match(dom.find(r.modal.contentEl, i => i.attrs?.id === viewport.attrs['aria-labelledby']).text, /arrow/i);
+});
+
 test('reader map: a drag moves the map, also when it starts on a card, and ends when the pointer is released', () => {
   const r = openReader(); const { stage, viewport } = parts(r); const before = stage.style.transform;
   viewport.getBoundingClientRect = () => ({ left: 0, top: 0 }); const captured = []; viewport.setPointerCapture = id => captured.push(id);

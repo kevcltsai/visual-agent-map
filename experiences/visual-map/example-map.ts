@@ -16,8 +16,12 @@ import type { ExampleCard, OnboardingExample } from "./onboarding-example";
 import { edgePathData } from "./relation-geometry";
 import { TREE_KIND_KEY, ZONE_PAD, zoneRects } from "./tree-zones";
 
+type Point = { x: number; y: number };
+type Place = Point & { w: number; h: number };
+
 const PAN_STEP = 80;
 const FIT_EDGE = 12;
+const LABEL_ID = "vam-example-map-label";
 /** Below this fitted scale (a narrow window) a card shows its title only. */
 const SUMMARY_SCALE = 0.5;
 const LAYOUT = { direction: "right", spacing: "compact" } as const;
@@ -38,7 +42,7 @@ export class ExampleMap {
   /** The row under the map: the key that shows the whole map, and what the window adds. */
   readonly bar: HTMLElement;
   private readonly cards = new Map<string, HTMLElement>();
-  private readonly places = new Map<string, { x: number; y: number; w: number; h: number }>();
+  private readonly places = new Map<string, Place>();
   private readonly pointers = new Map<number, { x: number; y: number }>();
   /** The user has moved or zoomed the map: a resized window no longer fits it again. */
   private moved = false;
@@ -48,9 +52,11 @@ export class ExampleMap {
     root: HTMLElement,
     private readonly example: OnboardingExample
   ) {
+    // Named by an element and not by `aria-label`: Obsidian shows that one as a tooltip, over the map as soon as it opens.
+    root.createDiv({ cls: "vam-sr-only", text: t("ui.guide_example_map_label"), attr: { id: LABEL_ID } });
     this.viewport = root.createDiv({
       cls: "vam-viewport vam-example-viewport",
-      attr: { role: "group", tabindex: "0", "aria-label": t("ui.guide_example_map_label") }
+      attr: { role: "group", tabindex: "0", "aria-labelledby": LABEL_ID }
     });
     this.stage = this.viewport.createDiv({ cls: "vam-stage vam-example-stage" });
     this.zone = createSvg("svg");
@@ -192,24 +198,31 @@ export class ExampleMap {
     const { width, height } = this.size();
     this.move(zoomAt(this.view, factor, width / 2, height / 2));
   }
-  private move(view: View): void {
+  /** `at`: the point of the window that a zoom keeps in place; the middle unless the pointer gives it. */
+  private move(view: View, at?: Point): void {
     this.moved = true;
-    this.show(this.withSummaries(view));
-  }
-  /** A map that opened with titles only shows the summaries once it is zoomed in far enough to read them; the middle stays put. */
-  private withSummaries(view: View): View {
-    if (view.scale < SUMMARY_SCALE || !this.stage.hasClass("is-compact")) return view;
     const { width, height } = this.size();
-    const before = this.natural;
-    const part = {
-      x: (width / 2 - view.x) / (before.width * view.scale),
-      y: (height / 2 - view.y) / (before.height * view.scale)
-    };
+    this.show(this.withSummaries(view, at ?? { x: width / 2, y: height / 2 }));
+  }
+  /**
+   * A map that opened with titles only shows the summaries once it is zoomed in far enough to read them. The cards are laid out again
+   * for that, so the card at (or nearest to) the point is held there.
+   */
+  private withSummaries(view: View, at: Point): View {
+    if (view.scale < SUMMARY_SCALE || !this.stage.hasClass("is-compact")) return view;
+    const on = { x: (at.x - view.x) / view.scale, y: (at.y - view.y) / view.scale };
+    const away = (place: Place): number =>
+      Math.hypot(
+        Math.max(place.x - on.x, 0, on.x - place.x - place.w),
+        Math.max(place.y - on.y, 0, on.y - place.y - place.h)
+      );
+    const [id, before] = [...this.places].reduce((near, next) => (away(next[1]) < away(near[1]) ? next : near));
     this.place(view.scale);
+    const after = this.places.get(id) ?? before;
     return {
       scale: view.scale,
-      x: width / 2 - part.x * this.natural.width * view.scale,
-      y: height / 2 - part.y * this.natural.height * view.scale
+      x: at.x - (after.x + on.x - before.x) * view.scale,
+      y: at.y - (after.y + ((on.y - before.y) / before.h) * after.h) * view.scale
     };
   }
   private show(view: View): void {
@@ -226,7 +239,10 @@ export class ExampleMap {
       event => {
         event.preventDefault();
         const point = at(event);
-        this.move(zoomAt(this.view, wheelFactor(event.deltaY, event.ctrlKey, event.deltaMode), point.x, point.y));
+        this.move(
+          zoomAt(this.view, wheelFactor(event.deltaY, event.ctrlKey, event.deltaMode), point.x, point.y),
+          point
+        );
       },
       { passive: false }
     );
@@ -253,8 +269,10 @@ export class ExampleMap {
     if (!other) return this.move(panBy(this.view, next.x - last.x, next.y - last.y));
     const before = Math.hypot(last.x - other.x, last.y - other.y);
     const after = Math.hypot(next.x - other.x, next.y - other.y);
-    if (before > 0 && after > 0)
-      this.move(zoomAt(this.view, after / before, (next.x + other.x) / 2, (next.y + other.y) / 2));
+    if (before > 0 && after > 0) {
+      const middle = { x: (next.x + other.x) / 2, y: (next.y + other.y) / 2 };
+      this.move(zoomAt(this.view, after / before, middle.x, middle.y), middle);
+    }
   }
   private key(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey) return;

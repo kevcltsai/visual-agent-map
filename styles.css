@@ -469,8 +469,8 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-card-summary.vam-book-points { display: block; -webkit-line-clamp: unset; padding-left: 1.3em; list-style: disc; }
 .vam-card-error-details { margin: 4px 0 0; font-size: var(--font-ui-smaller); }
 .vam-card-error-details pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 8em; overflow: auto; user-select: text; }
-.vam-node button.vam-card-error-report { align-self: flex-start; margin: 4px 0 0; padding: 0; height: auto; border: 0; box-shadow: none; background: transparent; color: var(--text-muted); font-size: var(--font-ui-smaller); text-decoration: underline; cursor: pointer; }
-.vam-node button.vam-card-error-report:hover { background: transparent; color: var(--text-normal); }
+button.vam-card-error-report { align-self: flex-start; margin: 4px 0 0; padding: 0; height: auto; border: 0; box-shadow: none; background: transparent; color: var(--text-muted); font-size: var(--font-ui-smaller); text-decoration: underline; cursor: pointer; }
+button.vam-card-error-report:hover { background: transparent; color: var(--text-normal); }
 .vam-map-chat-error-details { margin: 6px 0 0; font-size: var(--font-ui-smaller); }
 .vam-map-chat-error-details pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 8em; overflow: auto; user-select: text; }
 .vam-card-error { margin: 6px 0 0; color: color-mix(in srgb, var(--color-red) 80%, var(--text-normal)); font-size: var(--font-ui-smaller); line-height: 1.45; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }

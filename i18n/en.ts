@@ -2213,7 +2213,7 @@ export const en = {
   "ui.stop_expand": "Stop expanding",
   "ui.research_stopped_existing_content_was_preserved": "Research stopped. Existing content was preserved.",
   "ui.research_stopped_saved_0": "Saved: {0} finished.",
-  "ui.research_stopped_untouched_0": "Not reached: {0}; nothing was written to them and their content is unchanged.",
+  "ui.research_stopped_untouched_0": "Not reached: {0}; their content is unchanged.",
   "ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved":
     "The AI result was not saved: this card was edited while AI was working, and saving would overwrite that edit. Your map was not changed. Run it again; it uses 1 more AI call.",
   "ui.select_the_parent_topic_before_its_child": "Select the parent card before its child.",
@@ -4167,8 +4167,11 @@ export const en = {
     'Next: the card is locked. Edit it yourself, or click "Locked" to unlock it and proofread again',
   "ui.tree_proof_done": "Proofread all is done.",
   "ui.tree_proof_done_same": "Proofread all is done. Nothing needed changing.",
-  "ui.tree_proof_changed_0": "Cards changed: {0}. Undo brings the old text back.",
   "ui.tree_proof_left_0_1": "Not fully fixed: {0} ({1}). Check these cards, or proofread again.",
+  "ui.tree_proof_stopped_same": "Proofread all stopped. No card was changed.",
+  "ui.tree_proof_stopped_0_1":
+    "Proofread all stopped. Cards changed before that: {0} ({1}). Undo brings the old text back.",
+  "ui.tree_proof_changed_0_1": "Cards changed: {0} ({1}). Undo brings the old text back.",
   "ui.tree_grip_label": "Drag to move this whole tree up or down",
   "ui.research_all_again": "Re-research all",
   "ui.research_all_again_pick_title": "Re-research all: which trees",

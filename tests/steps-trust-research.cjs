@@ -279,6 +279,7 @@ test('the toolbar\'s full research says it in its own notice: the report, then w
   await high.trust.reportRun('Map.md', topics.slice(0, 1), paths, 'REPORT.');
   assert.match(notices[0].message, /^REPORT\. Trust: all 1 cards reached High\./);
   assert.equal(btns(notices[0].messageEl).length, 0);
+  assert.equal(notices[0].ms, 0, 'the best end waits for the user too');
 
   const none = harness({ topics, saved: {} });
   await none.trust.reportRun('Map.md', [], paths, 'REPORT.');

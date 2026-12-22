@@ -1069,7 +1069,7 @@ export class MapChatConversation {
               if (!tree.actions.length) result.remaining = "";
             }
             if (run.heldResearch && !result.remaining) {
-              const label = t("ui.map_chat_research_tree_label");
+              const label = asQuick(t("ui.map_chat_research_tree_label"));
               result.reply = `${result.reply.trimEnd()}\n\n${t("ui.map_chat_research_tree_held_0", label)}`;
               result.upgrades = [
                 { label, message: asQuick(t("ui.map_chat_research_tree_message")) },
@@ -1088,7 +1088,7 @@ export class MapChatConversation {
               )
             );
             if (asked.held) {
-              const label = t("ui.map_chat_research_ask_label");
+              const label = asQuick(t("ui.map_chat_research_ask_label"));
               const titles = asked.held.map(id => {
                 const made = result.actions.find(a => a.kind === "add_child" && a.ref && id === `new:${a.ref}`);
                 return made?.kind === "add_child" ? made.title : this.ports.chain().titleOf(id);

@@ -3097,6 +3097,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_unproved_quick": "快速研究沒有核對來源。要核對，會把這張卡片再做一次完整研究，比較久。",
   "ui.map_chat_unproved_check": "核對來源",
   "ui.map_chat_unproved_offline": "「上網研究」當時關著，這個答案沒有上網查過。到研究設定打開後，再按「核對來源」。",
+  "ui.map_chat_unproved_gone_0": "「{0}」這張卡片已經不在心智圖上，沒辦法再核對來源。",
   "ui.map_chat_quick_request_0": "快速研究：{0}",
   "ui.map_growing_0_1": "已長出 {0} 張，正在寫「{1}」這一支",
   "ui.map_growing_stopped_0": "已停止。寫好的 {0} 張留在圖上，這張圖還不完整。",

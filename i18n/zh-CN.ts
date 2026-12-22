@@ -3097,6 +3097,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_unproved_quick": "快速研究没有核对来源。要核对，会把这张卡片再做一次完整研究，比较久。",
   "ui.map_chat_unproved_check": "核对来源",
   "ui.map_chat_unproved_offline": "“联网研究”当时关着，这个答案没有联网查过。到研究设置打开后，再按“核对来源”。",
+  "ui.map_chat_unproved_gone_0": "“{0}”这张卡片已经不在心智图上，没办法再核对来源。",
   "ui.map_chat_quick_request_0": "快速研究：{0}",
   "ui.map_growing_0_1": "已长出 {0} 张，正在写“{1}”这一支",
   "ui.map_growing_stopped_0": "已停止。写好的 {0} 张留在图上，这张图还不完整。",

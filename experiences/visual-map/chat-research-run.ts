@@ -198,7 +198,10 @@ export class ChatResearchRun {
     const node = this.map?.nodes.find(item => item.id === id);
     if (!batch || !chat || !answer || !(answer.open?.length || answer.unproved) || batch.running) return;
     if (this.researchRunning()) return;
-    if (!node) return this.dropOpen(message, id, true);
+    if (!node) {
+      new Notice(t("ui.map_chat_unproved_gone_0", answer.title));
+      return this.dropOpen(message, id, true);
+    }
     // Without the web it would only be answered again from memory, over what a search may have found.
     if (this.plugin.settings.webResearch === false) {
       new Notice(t("ui.research_needs_web"));

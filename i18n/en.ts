@@ -3311,6 +3311,7 @@ export const en = {
   "ui.map_chat_unproved_check": "Check the sources",
   "ui.map_chat_unproved_offline":
     "“Web research” was off, so nothing was looked up online. Turn it on in the research settings, then press “Check the sources”.",
+  "ui.map_chat_unproved_gone_0": "The card “{0}” is no longer on the map, so its sources cannot be checked.",
   "ui.map_chat_quick_request_0": "Quick research: {0}",
   "ui.map_growing_0_1": "{0} cards so far. Writing the branch “{1}”",
   "ui.map_growing_stopped_0": "Stopped. The {0} finished cards stay on the map; it is not complete.",

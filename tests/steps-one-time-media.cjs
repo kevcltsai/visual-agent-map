@@ -37,10 +37,18 @@ test('map chat: a request that names the quick research gets the quick one; aski
   const research = { kind: 'run_map_action', action: 'research_standard', nodeIds: ['a'], title: '', direction: 'costs', mode: '' };
   const depth = words => (applyUserQuickResearch([research], words)[0].quick === true ? 'fast' : 'normal');
   for (const words of ['快速研究：上網查清楚一週進台北一次要花多少錢', '幫我快速研究這張卡', '快速研究这三张', 'Quick research: what does it cost?', 'quickly research these',
-    '分別快速研究這三張卡', '個別快速研究', '不用太細 快速研究就好', '不想花太久快速研究一下', '不用完整研究，快速研究就好', '快速研究就好，不用太仔細', '快速研究太平洋島國', "don't go deep, just quick research", '快速研究：請研究剛才建立的心智樹裡每一張還沒研究的卡片。'])
+    '分別快速研究這三張卡', '個別快速研究', '不用太細 快速研究就好', '不想花太久快速研究一下', '不用完整研究，快速研究就好', '快速研究就好，不用太仔細', '快速研究太平洋島國', "don't go deep, just quick research", '能不能快速研究這張', '改用快速研究', '各別做快速研究', '快速研究，不要找圖', '快速研究不同品牌的咖啡機', '不要太久，快速研究就好', 'quick research, no pictures',
+    'not too deep, a quick research of these', '快速研究：請研究這些卡片：「完整研究法」「沒有來源」', 'please do a quick research on battery prices', '快速研究：請研究剛才建立的心智樹裡每一張還沒研究的卡片。'])
     assert.equal(depth(words), 'fast', words);
   for (const words of ['研究這張卡', '不要快速研究，查仔細一點', '這次不用快速研究', '不要用快速研究', '別只做快速研究，做完整研究', '快速研究和完整研究都做', 'no quick research', "don't do a quick research", 'research it quickly but well',
-    '不需要快速研究，做仔細一點', '快速研究就不用了，查仔細一點', '快速研究不要，做詳細的', '快速研究太淺了，重新仔細研究一次', '快速研究太淺了，再查一次', '剛才的快速研究沒有核對來源，請幫我核對來源', '快速研究沒有核對來源，幫我核對', '快速研究 A，深入研究 B', 'quick research was too shallow, research it properly', 'Do not run the usual quick research', '這次不要再用快速研究'])
+    '不需要快速研究，做仔細一點', '快速研究就不用了，查仔細一點', '快速研究不要，做詳細的', '快速研究太淺了，重新仔細研究一次', '快速研究太淺了，再查一次', '剛才的快速研究沒有核對來源，請幫我核對來源', '快速研究沒有核對來源，幫我核對', '快速研究 A，深入研究 B', 'quick research was too shallow, research it properly', 'Do not run the usual quick research', '這次不要再用快速研究',
+    '快速研究這三張\n\n算了，不要快速研究了，查仔細一點', '快速研究這張\n\n改成仔細查，不要快速研究', 'quick research these\n\nactually no quick research, check it properly',
+    '請不要對這張卡快速研究', '不要對這三張做快速研究', '不要把這張快速研究', '不能快速研究', '不希望快速研究', '我沒叫你快速研究', '取消快速研究',
+    '快速研究先不要', '快速研究，不用', '快速研究？不要', 'quick research, no thanks', '已經快速研究過了，請上網查更仔細', '我做過快速研究了，現在要詳細一點',
+    'you already did a quick research, now go deeper', '剛剛那個快速研究重做，要仔細一點', '剛才做的快速研究沒來源', '之前是快速研究，這次要仔細',
+    '快速研究還不夠', '快速研究有錯', '快速研究漏了很多', '快速研究的結果有錯，重新研究', '對快速研究不滿意', "quick research can't be trusted",
+    '比快速研究更仔細', '快速研究改成完整', 'more thorough than quick research', "I don't want you to do a quick research", 'rather than quick research, dig in',
+    'skip the quick research', '請研究這些卡片：「快速研究法」', '研究「快速研究」是什麼意思'])
     assert.equal(depth(words), 'normal', words);
   const other = { kind: 'run_map_action', action: 'expand', nodeIds: ['a'], title: '', direction: '' };
   assert.equal('quick' in applyUserQuickResearch([other], '快速研究')[0], false);

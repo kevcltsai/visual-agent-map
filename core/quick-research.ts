@@ -1,35 +1,47 @@
 import type { MapChatAction } from "./steps/map-chat/step";
 
-const QUICK = /快速研究|\bquick(?:ly)? research\b/gi;
-const FULL =
-  /(?:完整|深入|詳細|详细|仔細|仔细|徹底|彻底)地?研究|\b(?:full|deep|in-depth|thorough|detailed)(?:ly)? research\b/gi;
-/** What turns the name after it down: only small words stand between, so 「不用太細 快速研究就好」 is still a request. */
-const TURNED_DOWN =
-  /(?:不要|不用|不需要|不必|不想|不是|無須|无须|(?<![分個个特類类區区])[別别])(?:再|只|用|做|跑|要|是|給我|给我|幫我|帮我|進行|进行|使用|選|选)*\s*$|\b(?:not|no|never|don['’]?t|without|instead of)(?: [a-z]+){0,4} ?$/i;
-/** An earlier run is talked about: 「剛才的快速研究沒有核對來源」. */
-const EARLIER = /(?:剛才|刚才|剛剛|刚刚|上次|上一次|之前|先前|前面)(?:那次)?的?\s*$|\b(?:last|previous|earlier) $/i;
-/** The words after the name turn it down or say what was wrong with it. */
-const FAULTED =
-  /^\s*(?:的(?:結果|结果|答案|內容|内容))?(?:就|都|也|還是|还是|真的|根本|實在|实在)*(?:(?:不要|不用|不必|不需要)(?:了|吧|啦|$|[\s，,。.;；！!])|不夠|不够|不足|不行|不好|不準|不准|不對|不对|太(?:淺|浅|快|粗|簡單|简单|簡略|简略|短|少|籠統|笼统|草率|隨便|随便)|(?:沒有|没有|沒|没)(?:核對|核对|查|找|寫|写|回答|說|说|列|附|用))|^ (?:was|were|is|isn['’]t|wasn['’]t|did|didn['’]t|does|doesn['’]t|had|has|missed|failed)\b/i;
+const QUICK = /快速研究|\bquick(?:ly)? research\b/i;
+/** Titles and quoted words name a subject, not a wish: 「請研究「快速研究法」」. */
+const QUOTED = /「[^」]*」|『[^』]*』|“[^”]*”|"[^"\n]*"/g;
+/** Everyday words with a "no" in them that turn nothing down, and a "no" to something else: to depth, pictures or videos. */
+const HARMLESS = new RegExp(
+  [
+    "[分個个特類类區区各][別别]|能不能|可不可以|要不要|好不好|是不是|不好意思",
+    "改(?:成|用|做|為|为)?(?=快速研究)",
+    "(?:不要|不用|不需要|不必|不想|無須|无须|[別别])(?:花|查|做)?(?:得|到)?(?:太|那麼|那么|這麼|这么)(?:完整|深入|詳細|详细|仔細|仔细|細|细|久|長|长|多|深)",
+    "(?:不要|不用|不需要|不必|不想|不是|無須|无须|[別别])(?:做|跑|用)?(?:完整|深入|詳細|详细|仔細|仔细|徹底|彻底)地?研究",
+    "(?:不要|不用|不需要|不必|[別别])(?:再)?(?:找|放|加|附|配)?(?:圖|图|影片|视频|照片)",
+    "\\b(?:don['’]?t|do not|no need to) (?:go|dig|be|do) (?:too |so |that )?(?:deep|deeper|thorough|detailed)\\b(?! research)",
+    "\\b(?:not|nothing) too (?:deep|thorough|detailed|long)\\b",
+    "\\b(?:no|without|not a|(?:don['’]?t|do not) (?:need|want|do) a|no need for a) (?:full|deep|thorough|detailed|in-depth) research\\b",
+    "\\b(?:no|without) (?:any )?(?:pictures?|images?|photos?|videos?)\\b"
+  ].join("|"),
+  "gi"
+);
+/** Beside the name: turned down, already done, found wanting, or compared with something better. */
+const DOUBT =
+  /不(?!同)|沒|没|[別别]|無須|无须|過了|过了|[做查研究跑]過|[做查研究跑]过|已|剛|刚|上次|上一次|之前|先前|前面|比(?!較|较|例|賽|赛)|更(?!新)|錯|错|漏|改|取消|跳過|跳过|停|差|太(?!平|陽|阳|空|極|极)|失敗|失败|而非|重做|昨天|除了|以外|拒絕|拒绝|誰叫|谁叫|為什麼只|为什么只|有問題|有问题|有[點点][淺浅少粗]|來源|来源|檢查|检查|研究的|研究結果|研究结果|\b(?:not|no|never|\w+n['’]t|dont|cannot|without|instead|rather|than|skip|cancel|stop|already|previous|earlier|last (?:time|one|quick)|too (?:shallow|short|thin|brief)|was|were|did|missed|failed|wrong|redo|avoid|beyond|gave|seems?|left|needs?|results?|sources?)\b/i;
+/** Elsewhere in the message: the user wants more than a quick look. */
+const MORE =
+  /完整|深入|詳細|详细|仔細|仔细|徹底|彻底|認真|认真|細一點|细一点|重做|補來源|补来源|核對|核对|查證|查证|\b(?:full|deep|deeper|thorough|thoroughly|properly|careful|carefully|detailed|in[- ]depth|more detail|check (?:the |its )?sources)\b/i;
+/** A sentence part that only turns down what came before it: 「快速研究，不用」. */
+const REFUSED =
+  /^\s*(?:先|還是|还是|就)?(?:不要|不用|不必|不需要|算了|取消)(?:了|吧|啦)?\s*$|^\s*(?:no|nope|no thanks|never mind)\s*$/i;
 
-function named(words: string, name: RegExp): boolean {
-  return [...words.matchAll(name)].some(match => {
-    // Only the sentence part the name stands in: a comma ends what a "not" governs.
-    const before =
-      words
-        .slice(0, match.index)
-        .split(/[，,。.;；：:！!？?\n]/)
-        .at(-1) ?? "";
-    const after = words.slice(match.index + match[0].length);
-    return !TURNED_DOWN.test(before) && !EARLIER.test(before) && !FAULTED.test(after);
-  });
-}
 /**
- * The user asks for 快速研究 by name (the card menu's own name). Naming a fuller research as well ("快速研究 A，深入研究 B") is not
- * taken as one: the reply cannot say which card gets which, and the fuller one loses nothing they asked for.
+ * The user asks for 快速研究 by name (the card menu's own name), and nothing they wrote speaks against it. People turn it down in
+ * too many ways to list, so any sign of that is enough: a full research nobody needed takes longer, while a quick one instead of the
+ * thorough one they asked for gives them an answer nobody checked.
  */
 export function asksQuickResearch(userWords: string): boolean {
-  return named(userWords, QUICK) && !named(userWords, FULL);
+  const parts = userWords
+    .replace(QUOTED, " ")
+    .replace(HARMLESS, " ")
+    .split(/[，,。.;；：:！!？?\n]/);
+  if (!parts.some(part => QUICK.test(part))) return false;
+  return parts.every(part =>
+    QUICK.test(part) ? !DOUBT.test(part) && !MORE.test(part) : !MORE.test(part) && !REFUSED.test(part)
+  );
 }
 /**
  * The research they get is then the quick one, not the full one, which takes longer and uses more. The program decides it from

@@ -1130,7 +1130,7 @@ integrationTest('a failing topic is recorded and does not stop the others', asyn
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
   const state = h.plugin.expansionBatches.get(h.key);
   assert.equal(state.completed, 3); assert.equal(state.failures.length, 1); assert.match(state.failures[0], /model exploded/);
-  assert.ok(h.notices.some(text => text.startsWith('Research finished, updated cards: 2. Research did not work out, cards: 1.')), h.notices.join('|'));
+  assert.ok(h.notices.some(text => text.startsWith('Research finished, updated cards: 2. Failed: B.')), h.notices.join('|'));
 });
 integrationTest('multi research needs at least one topic', async () => {
   const h = await multiResearchHarness(['A']);
@@ -1247,7 +1247,7 @@ integrationTest('multi research: stopped after one card was written and one fail
   await until(() => state().succeeded === 1 && state().failures.length === 1);
   h.view.multiResearch.stopMultiResearch();
   await until(() => state().status !== 'running');
-  assert.match(h.notices.at(-1), /^Research stopped\. Updated cards: 1\. Cards not done: 1; their content has not changed\. .*Retry failed cards/, h.notices.at(-1));
+  assert.match(h.notices.at(-1), /^Research stopped\. Updated cards: 1\. Cards not done: 1; their content has not changed\. Failed: B\. To try again, press “Retry failed cards”/, h.notices.at(-1));
 });
 integrationTest('multi research: a topic that became busy before dispatch is skipped, not failed', async () => {
   const h = await multiResearchHarness([...'ABCDEFGHIJKLM']);
@@ -1269,7 +1269,7 @@ integrationTest('multi research summary counts only successful topics as succeed
   await until(() => h.runs.length === 2);
   h.finish.get('A')('boom'); h.finish.get('B')();
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
-  assert.equal(h.notices.at(-1), 'Research finished, updated cards: 1. Research did not work out, cards: 1. Press “Retry failed cards” at the top of the map.');
+  assert.equal(h.notices.at(-1), 'Research finished, updated cards: 1. Failed: A. To try again, press “Retry failed cards” at the top of the map.');
 });
 integrationTest('multi research: a look-up again the chat asked for fails: the notice points back to the chat, and the map keeps no second retry button', async () => {
   const h = await multiResearchHarness(['A']);

@@ -1,3 +1,4 @@
+import { failedCards } from "./research-report";
 import { providerReason } from "../../ai/plain-error";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import { errorMessage } from "../../core/error-message";
@@ -57,7 +58,12 @@ export interface MultiResearchHost {
 }
 
 /** How a batch the user started ended: what was written, and for cards that failed the button that runs them again. */
-function endedWords(state: ExpansionBatchState, skipped: number, lookedUpAgain: boolean): string {
+function endedWords(
+  state: ExpansionBatchState,
+  skipped: number,
+  lookedUpAgain: boolean,
+  failedTitles: readonly string[]
+): string {
   const { status, succeeded, total, failures } = state;
   if (lookedUpAgain && failures.length && status !== "stopped") {
     const reason = providerReason(failures[0]);
@@ -70,8 +76,10 @@ function endedWords(state: ExpansionBatchState, skipped: number, lookedUpAgain: 
     stopped ? (succeeded ? t("ui.multi_research_stopped_0", succeeded) : t("ui.multi_research_stopped_none")) : "",
     !stopped && succeeded ? t("ui.multi_research_finished_all_0", succeeded) : "",
     stopped && left ? t("ui.multi_research_left_0", left) : "",
-    failures.length && !lookedUpAgain ? t("ui.multi_research_failed_0", failures.length) : "",
-    skipped ? t("ui.multi_research_skipped", skipped) : ""
+    failures.length && !lookedUpAgain && !failedTitles.length ? t("ui.multi_research_failed_0", failures.length) : "",
+    failedCards(failedTitles, lookedUpAgain ? 0 : failures.length),
+    skipped ? t("ui.multi_research_skipped", skipped) : "",
+    failedTitles.length && !lookedUpAgain ? t("ui.multi_research_retry") : ""
   ]
     .filter(Boolean)
     .join(" ");
@@ -698,7 +706,15 @@ export class MultiResearch {
                 if (!batchKey)
                   new Notice(
                     [
-                      endedWords(state, skipped, !!request.superseded),
+                      endedWords(
+                        state,
+                        skipped,
+                        !!request.superseded,
+                        nodes
+                          .filter(node => state.failedPaths.includes(node.path))
+                          .map(node => topics.get(node.id)?.title ?? this.session.notes.get(node.id)?.title ?? "")
+                          .filter(Boolean)
+                      ),
                       state.stoppedPaths.length ? t("ui.research_cards_stopped_0", state.stoppedPaths.length) : "",
                       researchWebText(web),
                       ...(summaryOnly ? [t("ui.research_plan_summary_only_0", summaryOnly)] : [])

@@ -31,7 +31,7 @@ test('canvas pointer intent: the middle button always pans and other buttons do 
 });
 
 // Merge cards, Phase 2 (structure merge): eligibility, Detail concatenation, reading order.
-const { mergeEligibility, mergedDetail, bookMergeStampRaw, mergedStatus, readingOrder } = load('experiences/visual-map/merge-topics.ts', { obsidian: require('../support.cjs').obsidian });
+const { mergeEligibility, mergedDetail, bookMergeStampRaw, mergedStatus, mergedSummary, readingOrder } = load('experiences/visual-map/merge-topics.ts', { obsidian: require('../support.cjs').obsidian });
 const { node: mnode, plain } = require('../support.cjs');
 const family = () => {
   const root = mnode('root'), a = mnode('a', 'root'), b = mnode('b', 'root'), c = mnode('c', 'root'), a1 = mnode('a1', 'a'), r2 = mnode('r2');
@@ -144,10 +144,14 @@ test('book map merge (re-verify item 5): a merge of record-less cards is stamped
   assert.equal(bookMergeStampRaw(empty), empty);
 });
 
-test('merged status: completed when any content, idea when empty', () => {
-  assert.equal(mergedStatus('### A\n\nx'), 'completed');
-  assert.equal(mergedStatus(''), 'idea');
-  assert.equal(mergedStatus('  \n'), 'idea');
+test('merged status: completed only when every text was researched; merged summary: every source's own one', () => {
+  const card = (detail, status) => ({ detail, status });
+  assert.equal(mergedStatus([card('x', 'completed'), card('', 'idea')]), 'completed', 'every text was researched');
+  assert.equal(mergedStatus([card('x', 'completed'), card('y', 'idea')]), 'idea', 'a text nobody researched is not counted as researched');
+  assert.equal(mergedStatus([card('', 'completed'), card('  \n', 'idea')]), 'idea');
+  const none = text => text === 'NONE';
+  assert.equal(mergedSummary([{ summary: 'A sum.' }, { summary: 'NONE' }, { summary: ' B sum. ' }, { summary: 'A sum.' }], none), 'A sum.\nB sum.');
+  assert.equal(mergedSummary([{ summary: '' }, { summary: 'NONE' }], none), '');
 });
 
 // Merge cards, Phase 2 (AI merge): the content test, model resolution, the task text and the dialog's AI option.

@@ -45,6 +45,7 @@ test('same-level merge: the merged note is named after its title, not "Budget 2.
   const merged = h.view.map.nodes.find(n => !h.nodes.some(s => s.id === n.id));
   assert.equal(merged.path, `${NOTES}/Budget.md`, 'file name equals the title');
   assert.equal((await h.repo.readNote(merged.path)).title, 'Budget');
+  assert.equal((await h.repo.readNote(merged.path)).summary, 'Budget summary\nPricing summary', 'both summaries come along');
   assert.deepEqual(names(h), ['Notes/Budget.md', 'Unassigned/Budget.md', 'Unassigned/Pricing.md']);
 });
 

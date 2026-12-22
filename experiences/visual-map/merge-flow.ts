@@ -38,6 +38,7 @@ import {
   mergedDetail,
   bookMergeStampRaw,
   mergedStatus,
+  mergedSummary,
   mergeEligibility,
   MergeTopicsModal,
   type MergeEligibility
@@ -669,6 +670,7 @@ export class MergeFlow {
       sources,
       content,
       detail,
+      sourceNotes,
       before,
       mapPath,
       repo,
@@ -745,12 +747,14 @@ export class MergeFlow {
     content: Parameters<MergeFlow["mergeSelected"]>[2];
     /** The joined Detail of a merge by hand ("" for an AI merge). */
     detail: string;
+    sourceNotes: readonly Note[];
     before: MapDocument;
     mapPath: string;
     repo: Repository;
     language: ContentLanguage;
   }): Promise<MapNode> {
-    const { title, parentId, sources, content, detail, before, mapPath, repo, language } = job;
+    const { title, parentId, sources, content, detail, sourceNotes, before, mapPath, repo, language } = job;
+    const summary = mergedSummary(sourceNotes, isPlaceholder);
     const model = content?.task.model ?? this.plugin.currentModelChoice().model;
     // The new topic keeps the type (and a hypothesis its strength) of the first source in reading order.
     const firstNote = this.host.notes().get(sources[0].id),
@@ -793,7 +797,12 @@ export class MergeFlow {
                 }
               }
             : {
-                patch: { sourcePaths: sources.map(source => source.path), status: mergedStatus(detail), webBasis }
+                patch: {
+                  ...(summary ? { summary } : {}),
+                  sourcePaths: sources.map(source => source.path),
+                  status: mergedStatus(sourceNotes),
+                  webBasis
+                }
               }
       }
     );
@@ -871,7 +880,7 @@ export class MergeFlow {
       };
     } else {
       const detail = mergedDetail(sourceNotes.map(note => ({ title: note.title, detail: note.detail })));
-      patch = { detail, status: mergedStatus(detail), sourcePaths };
+      patch = { detail, status: mergedStatus(sourceNotes), sourcePaths };
     }
     patch.webBasis = webBasisOf(sourceNotes);
     if (name && name !== sourceNotes[0].title) patch.title = name;

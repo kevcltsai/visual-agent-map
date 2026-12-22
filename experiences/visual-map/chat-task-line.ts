@@ -120,6 +120,12 @@ export class ChatTaskLine {
       line.meta.setAttr("aria-hidden", "true");
       this.host.setStageEls({ box: line.box, label: line.label, elapsed: line.meta, slow: null });
       this.host.paintStage();
+    } else if (batch && message.batch?.answers?.some(answer => answer.looking)) {
+      // The card was counted before: "1 / 1" while it is looked up again would claim it is done.
+      line.label.createSpan({ text: t("ui.map_chat_task_batch_running") });
+    } else if (batch?.phase === "done" && message.batch?.answers?.length) {
+      // The finding above says it is done; this line only opens the record.
+      line.label.createSpan({ text: t("ui.map_chat_task_record") });
     } else if (batch) {
       // A research batch of the task: its own record says how far it is, not the AI's result lines.
       line.label.createSpan({

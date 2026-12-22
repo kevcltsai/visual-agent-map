@@ -694,6 +694,8 @@ export interface NoteSettled {
   open: string[];
   /** Statements taken out. */
   removed: number;
+  /** The statements taken out, as they were written. */
+  gone: string[];
 }
 
 /**
@@ -768,6 +770,7 @@ export function settleNote(input: {
     detail: logRemoved(noted, gone, language, input.date),
     ...(input.preview === undefined ? {} : { preview: settleSummary(input.preview, settled, language) }),
     open,
-    removed: gone.length
+    removed: gone.length,
+    gone: gone.map(claim => claim.text)
   };
 }

@@ -4161,7 +4161,7 @@ export class VisualAgentMapView extends ItemView {
       runningModel: () => this.chatChainRunner.current?.choice ?? null,
       retry: origin => void this.chatControl.sendMapChat(origin),
       resumeChain: message => this.chatChainRunner.resumeChatChain(message),
-      rerunBatch: message => void this.chatResearch.rerunChatBatch(message).catch(error => errorNotice(error)),
+      ...this.chatResearch.batchActions(),
       planReview: () => reviewRun(this.map) !== undefined || replanRun(this.map) !== undefined,
       resolveLink: link => {
         const file = this.app.metadataCache.getFirstLinkpathDest(

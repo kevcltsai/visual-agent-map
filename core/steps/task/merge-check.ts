@@ -1,3 +1,4 @@
+import { squeezed } from "../research-proof/outcome";
 import { sectionLookup, type DetailTemplate } from "../../../ai/detail-templates";
 import { fencedLines } from "../../../ai/markdown-blocks";
 import { isResearchNotesHeading } from "../../../ai/section-aliases";
@@ -472,4 +473,23 @@ function insertIntoSection(
     ...(end < lines.length && lines[end].trim() ? [""] : []),
     ...lines.slice(end)
   ].join("\n");
+}
+
+/**
+ * `text` without these sentences, whatever links or emphasis they carry in it. Only a whole sentence goes: a piece of one (a table
+ * cell, a number) would leave a broken line behind.
+ */
+export function withoutSentences(text: string, sentences: readonly string[]): string {
+  const bare = (part: string): string => squeezed(part).replace(/[。．.！!？?]+$/, "");
+  const gone = new Set(sentences.map(bare).filter(Boolean));
+  if (!gone.size) return text;
+  return text
+    .split(/(?<=[。！？])|(?<=[.!?])(?=\s)|(?=\n)/)
+    .map(part => {
+      const plain = part.replace(/^\s*(?:[-*+]|\d+\.)\s+/, "");
+      const out = gone.has(bare(plain)) || gone.has(bare(plain.replace(/!?\[[^\]\n]*\]\([^)\n]*\)/g, "")));
+      // The line break before it stays: the lines around it are not run together.
+      return out ? (part.startsWith("\n") ? "\n" : "") : part;
+    })
+    .join("");
 }

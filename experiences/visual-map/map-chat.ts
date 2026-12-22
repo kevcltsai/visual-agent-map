@@ -8,7 +8,7 @@ import {
   type MapChatChainPanel,
   type MapChatChainWaiting
 } from "../../core/map-chat-chain";
-import { summarizeChatBatch, type ChatBatchSummary } from "../../core/map-chat-batch";
+import { ChatBatchView } from "./chat-batch-view";
 import { renderChatMarkdown } from "../../core/map-chat-render";
 import { hasUnsavedChat } from "../../core/map-chat-transcript";
 import { groupTasks } from "../../core/map-chat-task";
@@ -511,6 +511,14 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       replyUndoState: token => this.host.replyUndoState?.(token),
       undoReply: token => this.host.undoReply?.(token),
       refreshReplyUndo: () => this.refreshReplyUndo()
+    });
+  }
+  private get batchView(): ChatBatchView {
+    return new ChatBatchView({
+      host: () => this.host,
+      working: () => this.working,
+      makeInert: control => this.replyParts.makeInert(control),
+      handOffFocus: start => this.handOffFocus(start)
     });
   }
   private get imageParts(): ChatImages {
@@ -1440,9 +1448,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const held = !!active && !!box()?.contains(active);
     this.renderLog();
     if (held) box()?.focus();
-    const batch = message.batch;
-    const summary = batch ? summarizeChatBatch(batch, batch.restored === true) : null;
-    if (batch && summary && batch.ended && !batch.running) this.announce(this.batchTitle(summary));
+    const words = this.batchView.endWords(message);
+    if (words) this.announce(words);
   }
   /** A picture search starts under the last answer. The block is shown at once and changes with {@link settleImages}. */
   addImages(block: MapChatImages): void {
@@ -2405,19 +2412,12 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         ? `wait:${this.chainWaitingState.kinds.join(",")}:${this.chainWaitingLeft}:${this.chainWait.waitWord(this.chainWaitingState)}`
         : "",
       message.chainNote ? `chain:${message.chainNote.reason}:${message.chainNote.text}` : "",
-      message.batch
-        ? `batch:${message.batch.topics.length}:${message.batch.succeeded.length}:${message.batch.failed.length}:${message.batch.ended ? 1 : 0}:${message.batch.running ? 1 : 0}:${message.batch.restored ? 1 : 0}:${message.batch.topics.map(topic => topic.id).join(",")}:${this.host.rerunBatch ? 1 : 0}`
-        : "",
+      this.batchView.key(message),
       this.resumeBlock.resumeShown(message)
         ? `resume:${message.resume!.round}:${message.resume!.maxRounds}:${message.resume!.reason ?? ""}:${message.resume!.remaining}:${this.working ? 1 : 0}:${this.host.resumeChain ? 1 : 0}`
         : "",
       t("ui.map_chat_chain_interrupted_0_1", "", ""),
       t("ui.map_chat_chain_resume_0", ""),
-      t("ui.map_chat_batch_left_0", ""),
-      t("ui.map_chat_batch_more_0", 0),
-      t("ui.map_chat_batch_rerun_0", 0),
-      t("ui.map_chat_batch_running_0", 0),
-      t("ui.map_chat_batch_stopped_0_1_2", 0, 0, 0),
       (message.unread ?? []).map(item => `${item.oversize ? "o" : "d"}:${item.title}`).join("\n"),
       JSON.stringify(message.lines.map(line => line.basis ?? null)),
       message.replyBasis ? `rb:${message.replyBasis.notes}:${message.replyBasis.research ? 1 : 0}` : "",
@@ -2466,39 +2466,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         .join(";"),
       message.text
     ].join("\u0001");
-  }
-  private batchTitle(summary: ChatBatchSummary): string {
-    const left = summary.pending.length;
-    if (summary.interrupted) return t("ui.map_chat_batch_interrupted_0_1_2", summary.done, summary.total, left);
-    if (!summary.failed) return t("ui.map_chat_batch_stopped_0_1_2", summary.done, summary.total, left);
-    return summary.notRun
-      ? t("ui.map_chat_batch_stopped_failed_0_1_2_3", summary.done, summary.total, summary.failed, summary.notRun)
-      : t("ui.map_chat_batch_finished_failed_0_1_2", summary.done, summary.total, summary.failed);
-  }
-  /** What a batch that stopped, failed in part or was cut by a reload says, and the one button that runs the rest again. Titles are untrusted text. */
-  private buildBatch(row: HTMLElement, message: MapChatMessage, batch: NonNullable<MapChatMessage["batch"]>): void {
-    const summary = summarizeChatBatch(batch, batch.restored === true);
-    if (!summary || !(batch.ended || summary.interrupted || batch.running)) return;
-    const box = row.createDiv({ cls: "vam-map-chat-batch", attr: { role: "status", tabindex: "-1" } });
-    box.createDiv({ cls: "vam-map-chat-batch-title", text: this.batchTitle(summary) });
-    const shown = summary.pending.slice(0, 5);
-    const left = box.createDiv("vam-map-chat-batch-left");
-    left.createSpan({ text: t("ui.map_chat_batch_left_0", shown.map(topic => `「${topic.title}」`).join("")) });
-    if (summary.pending.length > shown.length)
-      left.createSpan({
-        cls: "vam-map-chat-batch-more",
-        text: t("ui.map_chat_batch_more_0", summary.pending.length - shown.length)
-      });
-    const run = box.createEl("button", {
-      cls: "vam-map-chat-batch-rerun",
-      text: batch.running
-        ? t("ui.map_chat_batch_running_0", summary.pending.length)
-        : t("ui.map_chat_batch_rerun_0", summary.pending.length),
-      attr: { type: "button" }
-    });
-    run.disabled = batch.running === true;
-    if (!this.host.rerunBatch) this.replyParts.makeInert(run);
-    else run.addEventListener("click", () => this.host.rerunBatch?.(message));
   }
   private renderLog(forceEnd = false): void {
     if (!this.built) return;
@@ -2549,7 +2516,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const body = row.createDiv({ cls: `vam-map-chat-text${markdown ? " is-markdown" : ""}` });
     if (markdown) renderChatMarkdown(body, message.text, t("ui.map_chat_overflow_note"));
     else body.setText(message.text);
-    if (message.replyBasis) this.replyParts.buildReplyBasis(row, message.replyBasis);
+    this.batchView.buildAnswers(row, message);
+    if (message.replyBasis && !message.batch) this.replyParts.buildReplyBasis(row, message.replyBasis);
     for (const steer of message.steers ?? []) this.replyParts.buildSteer(row, steer);
     if (message.error && message.technical) this.planCard.buildTechnical(row, message.technical);
     // One line per task: the running stage, then what the task came to. It sits on the last answer of the task.
@@ -2585,7 +2553,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     }
     if (message.chainNote)
       row.createDiv({ cls: `vam-map-chat-chain-note is-${message.chainNote.reason}`, text: message.chainNote.text });
-    if (message.batch) this.buildBatch(row, message, message.batch);
+    this.batchView.buildBatch(row, message);
     // One flat action row (resume, retry, undo) lives in the message's own box; no box inside a box.
     const asked = this.messages[this.messages.indexOf(message) - 1];
     const retryable = this.canRetry(message, asked);

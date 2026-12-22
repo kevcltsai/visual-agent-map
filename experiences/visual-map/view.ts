@@ -2587,8 +2587,13 @@ export class VisualAgentMapView extends ItemView {
   /** Shows the card in the right pane: the user's request, or (`follow`) a selection the pane follows when it is shown. */
   private openDetails(node: MapNode, intent: "user" | "follow" = "user"): void {
     void this.plugin
+<<<<<<< HEAD
       .openDetails(this.plugin.repo.file(node.path), intent, this.treeProof.plain.tabOf(node.id)?.id)
       .catch(error => errorNotice(error));
+=======
+      .openDetails(this.plugin.repo.file(node.path), intent, this.treeProof.openedCard(node.id))
+      .catch(error => new Notice(error instanceof Error ? error.message : String(error)));
+>>>>>>> claude/project-thread-bdy5qw-keep-marks
   }
   /**
    * The map commands of the command palette (they can take a hotkey; main.ts registers CARD_COMMANDS): `checking` answers

@@ -10,6 +10,7 @@ import { requestedLevels } from "../../core/expand-levels";
 import { addTally, researchWebText, tallyResearch, type ResearchWebTally } from "./chat-research-run";
 import type { TopicChatRequest } from "./topic-chat-request";
 import type { MapWrite } from "./map-write";
+import type { NoteWriteRecord } from "./note-write-record";
 import type { ResearchAllControl } from "./research-all-control";
 import type { RunAvailability } from "./run-availability";
 import type { CardRuns } from "./card-runs";
@@ -46,6 +47,7 @@ export interface TopicChatTurnHost {
     observer?: SynthesisObserver & { onWritten?: () => void }
   ): Promise<void>;
   mapWrite(): MapWrite;
+  noteRecord(): Pick<NoteWriteRecord, "asOneStep">;
   researchAll(): Pick<ResearchAllControl, "runBriefs">;
 }
 
@@ -325,7 +327,24 @@ export class TopicChatTurns {
     else if (failure) this.settleTopicChat(entry, t("ui.topic_chat_failed_0", failure), live, true, "failed");
     else this.settleTopicChat(entry, t("ui.topic_chat_result_unknown"), live, true, "failed");
   }
+  /** All that an integration writes, subcards researched or integrated on the way included, goes back with one Undo. */
   private async runSynthesis(job: TopicChatJob): Promise<void> {
+    const nodes = this.map?.nodes ?? [];
+    const branch = [job.node];
+    for (let at = 0; at < branch.length; at++) branch.push(...nodes.filter(item => item.parentId === branch[at].id));
+    await this.host.noteRecord().asOneStep(
+      branch,
+      job.live,
+      titles => {
+        const own = titles.get(job.node.path);
+        return titles.size === 1 && own
+          ? t("ui.synthesis_written_0", own)
+          : t("ui.synthesis_written_many_0", titles.size);
+      },
+      () => this.synthesize(job)
+    );
+  }
+  private async synthesize(job: TopicChatJob): Promise<void> {
     const { entry, node, text, controller, steers, userTurn, depth, language, live, endHooks } = job;
     // Every step of this request runs on the model and level it started with.
     const choice = entry.runModel ?? this.runAvailability.runChoice();

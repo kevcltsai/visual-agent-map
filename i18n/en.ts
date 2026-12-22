@@ -793,6 +793,9 @@ export const en = {
   "ui.undo_all": "Undo all",
   "ui.redo": "Redo",
   "ui.undo_0": "Undo: {0}",
+  "ui.undo_not_newest":
+    "Something changed after this. Use the undo arrow at the top: it goes back from the newest change.",
+  "ui.undo_already_gone": "This change is no longer in the undo list: it was undone already, or the list was cleared.",
   "ui.redo_0": "Redo: {0}",
   "ui.organize": "Organize notes and folders",
   "ui.zoom_out": "Zoom out",
@@ -1072,6 +1075,7 @@ export const en = {
   "ui.merge_draft_gone": "This draft is no longer kept. Merge the cards again.",
   "log.merge_check_warning": "AI merge check: source content not preserved",
   "ui.synthesis_written_0": "Synthesis written to “{0}”. You can undo.",
+  "ui.synthesis_written_many_0": "Notes rewritten: {0}. One Undo takes them all back.",
   "ui.synthesis_new_topic_0": "Created synthesis card “{0}”. You can undo.",
   "ui.merge_draft_stale": "A source card changed or left the map, so nothing was merged",
   "log.merge_failed": "AI merge failed",

@@ -2807,5 +2807,27 @@ integrationTest('card AI menu: integrating a deeper branch rewrites the cards th
   assert.equal(h.last().failed, undefined, h.last().text);
   const changed = changedPaths(before, await snapshot(h)).filter(p => h.view.map.nodes.some(n => n.path === p));
   assert.deepEqual(changed.sort(), [h.node('root').path, h.node('a').path].sort());
+  // One Undo for the whole integration, as the question promised: both notes read as before, and nothing is left to undo.
+  const text = files => files.map(([file, body]) => [file, String(body).replace(/^updated:.*\n/m, '')]);
+  const written = [h.node('root').path, h.node('a').path]; const cards = shot => text([...shot].filter(([file]) => written.includes(file)));
+  await h.plugin.mutate(() => h.view.historyTravel.travel(false));
+  assert.deepEqual(cards(await snapshot(h)), cards(before));
+  assert.equal(h.view.history.canUndo, false, 'no second step for the card in between');
   for (const p of [top.path, beside.path]) assert.ok(!changed.includes(p));
+});
+
+integrationTest('a done notice\'s Undo takes the newest step back; a press that comes too late says why nothing went back', () => {
+  const told = []; const Notice = dom.makeNotice(told);
+  const { NoteWriteRecord } = load('experiences/visual-map/note-write-record.ts', { obsidian: { ...obsidian, Notice } }, { createFragment: dom.createFragment, window: { createFragment: dom.createFragment } });
+  const { History } = load('map-history.ts');
+  const history = new History(); const travelled = [];
+  const record = new NoteWriteRecord({ session: () => ({ history }), closed: () => false, enqueue: work => void work(), travel: async redo => void travelled.push(redo) });
+  const write = label => { const previous = history.undoEntry; history.push({ label, undo: async () => {}, redo: async () => {} }); record.undoNotice(label, previous); return Notice.all.at(-1).actions[0]; };
+  const [older, newer] = [write('older'), write('newer')];
+  older.click();
+  assert.deepEqual(travelled, []); assert.equal(told.at(-1), t('ui.undo_not_newest'));
+  newer.click();
+  assert.deepEqual(travelled, [false]); assert.equal(told.length, 3, 'nothing to explain');
+  history.undo(); history.undo(); older.click();
+  assert.deepEqual(travelled, [false]); assert.equal(told.at(-1), t('ui.undo_already_gone'));
 });

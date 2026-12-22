@@ -3775,6 +3775,7 @@ export class VisualAgentMapView extends ItemView {
       backgroundHooks: (key, node) => this.backgroundHooks(key, node),
       startSynthesis: (...args) => this.synthesisDialog.startSynthesis(...args),
       mapWrite: () => this.mapWrite,
+      noteRecord: () => this.noteRecord,
       researchAll: () => this.researchAll
     }));
   }

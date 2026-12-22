@@ -1,5 +1,6 @@
 import { MarkdownView, View, type App, type TFile, type WorkspaceLeaf } from "obsidian";
 import { plainLine } from "../../core/plain-language/note-store";
+import { sentenceLine } from "../../core/steps/research-proof/outcome";
 import { t } from "../../i18n";
 
 /**
@@ -77,13 +78,13 @@ export class NodeDetailsSidebar {
     await this.app().workspace.revealLeaf(leaf);
   }
 
-  /** Shows the card in the pane; for a card of a tab, at the text of that tab. */
-  openDetails(file: TFile, intent: PaneIntent = "user", plainTab?: string): Promise<void> {
+  /** Shows the card in the pane; for a card of a tab, at the text of that tab; with `sentence`, at the line that holds it. */
+  openDetails(file: TFile, intent: PaneIntent = "user", plainTab?: string, sentence?: string): Promise<void> {
     if (intent === "follow" && !this.detailsShown()) return Promise.resolve();
     const revision = ++this.revision;
     return this.enqueue(async () => {
       if (revision !== this.revision) return;
-      await this.openOfficial(file, revision, intent, plainTab);
+      await this.openOfficial(file, revision, intent, plainTab, sentence);
     });
   }
 
@@ -127,7 +128,13 @@ export class NodeDetailsSidebar {
     return this.detailsLeaf;
   }
 
-  private async openOfficial(file: TFile, revision: number, intent: PaneIntent, plainTab?: string): Promise<void> {
+  private async openOfficial(
+    file: TFile,
+    revision: number,
+    intent: PaneIntent,
+    plainTab?: string,
+    sentence?: string
+  ): Promise<void> {
     // Only an explicit request opens a closed pane; a selection leaves it closed.
     const leaf = this.paneLeaf(intent === "user");
     if (!leaf) {
@@ -135,8 +142,13 @@ export class NodeDetailsSidebar {
       return;
     }
     // "": the tree went back to its original, whose text starts at the top.
-    const line =
-      plainTab === "" ? 0 : plainTab ? plainLine(await this.app().vault.cachedRead(file), plainTab) : undefined;
+    const line = sentence
+      ? sentenceLine(await this.app().vault.cachedRead(file), sentence)
+      : plainTab === ""
+        ? 0
+        : plainTab
+          ? plainLine(await this.app().vault.cachedRead(file), plainTab)
+          : undefined;
     await leaf.openFile(file, line === undefined ? undefined : { eState: { line } });
     if (revision !== this.revision || this.detailsLeaf !== leaf) return;
     this.detailsPath = file.path;

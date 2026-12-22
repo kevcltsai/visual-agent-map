@@ -54,3 +54,13 @@ export function openSentences(doubted: readonly string[], note: string): string[
     .filter(key => !keys.some(other => other !== key && other.includes(key)))
     .map(key => found.get(key) as string);
 }
+
+/** The line of the note file that holds `sentence` (as `asRead` gives it), the detail first, then the summary; undefined when it is gone. */
+export function sentenceLine(content: string, sentence: string): number | undefined {
+  const wanted = squeezed(sentence);
+  if (!wanted) return undefined;
+  const lines = content.split("\n");
+  const at = lines.flatMap((line, index) => (squeezed(line).includes(wanted) ? [index] : []));
+  const detail = lines.findIndex(line => line.includes("visual-agent-map:detail:start"));
+  return at.find(index => index > detail) ?? at.at(-1);
+}

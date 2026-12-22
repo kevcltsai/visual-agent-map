@@ -486,7 +486,7 @@ test('T14 menu: handing the card to AI writes book-role-by ai and pipeline-role 
 });
 
 // P8c: the AI proofread numbers on the bar, the plan review and the finished state.
-const aiData = over => ({ v: 1, runId: 'r', phase: 'writing', status: 'running', order: ['a', 'b', 'c', 'd'], accepted: ['a', 'b', 'c', 'd'], budget: { used: 1, limit: 300 }, revision: 1, startedAt: 'x', phaseStartedAt: 'x', ...over });
+const aiData = over => ({ v: 1, runId: 'r', revisions: {}, phase: 'writing', status: 'running', order: ['a', 'b', 'c', 'd'], accepted: ['a', 'b', 'c', 'd'], budget: { used: 1, limit: 300 }, revision: 1, startedAt: 'x', phaseStartedAt: 'x', ...over });
 const slot = over => ({ key: 'k', attempts: 0, round: 0, step: 'proof', checked: 0, fixed: 0, open: [], ...over });
 const writingProgress = { runId: 'r', phase: 'writing', status: 'running', active: true, total: 4, counts: { pending: 0, planned: 0, written: 1, checked: 2, 'needs-review': 1 }, budget: { used: 1, limit: 300 }, startedAt: 'x', phaseStartedAt: 'x', busyCards: [], current: [{ nodeId: 'c', step: 'proof', startedAt: 1 }] };
 
@@ -584,7 +584,7 @@ test('P8c bar: a finished book shows the chapters, what the AI fixed and the ope
 test('severity: the done line counts only must-fix items; advisory-only reads "N 章完成・分享前可看 M 項提示", links to 看提示 and offers no 再修一輪', () => {
   setUiLanguage('zh-TW');
   const draw = (data, issueOf = () => undefined) => {
-    const state = bundle.bookBarState(data, undefined, () => 'checked', undefined, undefined, undefined, issueOf);
+    const state = bundle.bookBarState(data, undefined, () => 'checked', undefined, undefined, undefined, issueOf, undefined, undefined, () => ({ body: 'now', locked: false, own: false, held: false }));
     const bar = dom.element('div');
     bundle.renderBookBar(bar, state, { stop() {}, resume() {}, addBudget() {}, confirmGate1() {}, openIssues() {}, fixAgain: { asking: false, ask() {}, cancel() {}, confirm() {} } });
     return { state, bar };

@@ -18,7 +18,6 @@ import {
   MAX_AI_FIX_ROUNDS,
   MAX_AUTO_FIXES,
   MAX_STEP_ATTEMPTS,
-  BOOK_RETRY_CHAPTER_CALLS,
   attemptsOf,
   effectiveOrder,
   emptyAttempts,
@@ -28,11 +27,11 @@ import {
   type AiProofState,
   type BookLengthPlan,
   type BookPipelineData,
-  type FixAgainPlan,
   type PipelineStage,
   type PipelineStep
 } from "./model";
 import { aiProofKey } from "./ai-proof";
+import { AI_AGAIN_EXCLUDED, aiSlot, closeAiRound, sameSpot, setAiSlot, skippedAgain, squash } from "./ai-round";
 import { isStoredBookKind, type BookKind } from "./book-kind";
 
 export type PipelineStepKind = "global" | PipelineStep;
@@ -388,12 +387,6 @@ export interface AiToken {
 }
 /** The shortest replacement that counts as "still there" when a later check quotes a longer stretch that contains it. */
 export const STILL_PRESENT_MIN_CHARS = 8;
-const aiSlot = (data: BookPipelineData, nodeId?: string): AiProofState | undefined =>
-  nodeId === undefined ? data.bookProof : data.aiProof?.[nodeId];
-function setAiSlot(next: BookPipelineData, nodeId: string | undefined, state: AiProofState): void {
-  if (nodeId === undefined) next.bookProof = state;
-  else next.aiProof = { ...(next.aiProof ?? {}), [nodeId]: state };
-}
 const aiCurrent = (data: BookPipelineData, token: AiToken): AiProofState | undefined => {
   if (data.runId !== token.runId || data.status !== "running" || (data.stopEpoch ?? 0) !== token.stopEpoch)
     return undefined;
@@ -420,12 +413,15 @@ export function abandonAi(
   nodeId?: string,
   locked?: { ids: readonly string[]; open: readonly AiProofOpen[] }
 ): BookPipelineData {
+  // One more whole check that cannot go on: what was known before it stays.
+  if (!locked && aiSlot(data, nodeId)?.before) return closeAiRound(data, nodeId);
   const next = clone(data);
   const slot = aiSlot(next, nodeId);
   const base: AiProofState = slot ?? { key: "", attempts: 0, round: 0, step: "proof", checked: 0, fixed: 0, open: [] };
   const done: AiProofState = { ...base, done: true, incomplete: true };
   delete done.pending;
   delete done.again;
+  delete done.before;
   if (locked) {
     done.open = locked.open.map(item => ({ ...item }));
     done.locked = [...locked.ids];
@@ -482,11 +478,16 @@ export function beginAiStep(
     }
   };
 }
-const squash = (text: string): string => text.replace(/\s+/g, "");
-type Spot = { quote: string; chapter?: number };
-/** The same passage of the same chapter: ids are renumbered by every check, so problems are matched by this. */
-const sameSpot = (a: Spot, b: Spot): boolean =>
-  squash(a.quote) === squash(b.quote) && (a.chapter ?? 1) === (b.chapter ?? 1);
+/** Every item under an id of its own (a kept one and one of the new check may both be "P1"): a skip names its item by it. */
+const withOwnIds = (open: readonly AiProofOpen[]): AiProofOpen[] => {
+  const used = new Set<string>();
+  return open.map(item => {
+    let id = item.id;
+    for (let n = 2; used.has(id); n++) id = `${item.id}-${n}`;
+    used.add(id);
+    return id === item.id ? item : { ...item, id };
+  });
+};
 const withOpen = (
   open: readonly AiProofOpen[],
   pending: readonly AiProofPending[],
@@ -512,10 +513,17 @@ export function keptForLocked(
   keep: (item: { chapter?: number; quote: string }) => boolean
 ): AiProofOpen[] {
   const kept: AiProofOpen[] = [];
-  const items = [...(slot?.open ?? []), ...(slot?.pending ?? []).map(item => ({ ...item, reason: "ai_locked" }))];
+  const items: AiProofOpen[] = [
+    ...(slot?.before?.open ?? []),
+    ...(slot?.open ?? []),
+    ...(slot?.pending ?? []).map(item => ({ ...item, reason: "ai_locked" }))
+  ];
+  const skipped = items.filter(item => item.skipped);
   for (const item of items) {
     if (!keep(item)) continue;
-    if (kept.some(old => sameSpot(old, item))) continue;
+    // Beside a skipped problem another one on the same sentence is its own item.
+    const own = skipped.some(skip => sameSpot(skip, item));
+    if (kept.some(old => sameSpot(old, item) && (!own || squash(old.problem) === squash(item.problem)))) continue;
     kept.push({
       id: item.id.startsWith("locked-") ? item.id : `locked-${item.id}`,
       ...(item.chapter ? { chapter: item.chapter } : {}),
@@ -540,6 +548,8 @@ export function applyAiProof(
     open: readonly AiProofOpen[];
     /** The whole book: the chapters (card ids) this check left out because they were AI-locked; any makes the proofread `incomplete`. */
     locked?: readonly string[];
+    /** The earlier problems the check said are still there (their ids, the skipped ones as {@link skippedPrior} names them). */
+    still?: readonly string[];
   }
 ): Committed {
   const found = token.step === "proof" ? aiCurrent(data, token) : undefined;
@@ -547,26 +557,36 @@ export function applyAiProof(
   const next = clone(data);
   const slot: AiProofState = { ...found, checked: Math.max(found.checked, result.checked), attempts: 0 };
   delete slot.pending;
-  if (result.pending.length && slot.round < MAX_AI_FIX_ROUNDS) {
+  // A problem the reader skipped stays skipped, and nothing on that sentence goes to the fix by itself: a new problem there is listed.
+  const { hits, touches } = skippedAgain([...result.pending, ...result.open], found, result.still ?? []);
+  const pending = result.pending.filter(item => !touches(item));
+  const open: AiProofOpen[] = [
+    ...result.open.filter(item => !hits.has(item)),
+    ...result.pending
+      .filter(item => touches(item) && !hits.has(item))
+      .map(({ suggestion: _suggestion, ...item }) => ({ ...item, reason: "not_fixed" })),
+    ...(found.before ? [...hits].map(([item, skip]) => ({ ...skip, id: item.id })) : [])
+  ];
+  if (pending.length && slot.round < MAX_AI_FIX_ROUNDS) {
     slot.step = "fix";
     // Ids are renumbered by every check: an earlier refusal follows its quote to the new id, and is dropped when no new problem has it.
     const carried: Record<string, string> = {};
     for (const [oldId, reason] of Object.entries(found.refused ?? {})) {
       const old = (found.pending ?? []).find(target => target.id === oldId);
-      const now = old ? result.pending.find(item => sameSpot(item, old)) : undefined;
+      const now = old ? pending.find(item => sameSpot(item, old)) : undefined;
       if (now) carried[now.id] = reason;
     }
     if (Object.keys(carried).length) slot.refused = carried;
     else delete slot.refused;
-    slot.pending = result.pending.map(item => ({ ...item }));
-    slot.open = result.open.map(item => ({ ...item }));
+    slot.pending = pending.map(item => ({ ...item }));
+    slot.open = open.map(item => ({ ...item }));
   } else {
     slot.done = true;
     // Ids are renumbered by every check, so an item is matched to the last fix round's targets by its quote: a match keeps that
     // target's blocked reason (or is still present); one the earlier rounds never saw (first found in this last check) was not fixed in time.
     const prior = found.pending ?? [];
-    const fresh = withOpen(result.open, result.pending, id => {
-      const item = result.pending.find(entry => entry.id === id);
+    const fresh = withOpen(open, pending, id => {
+      const item = pending.find(entry => entry.id === id);
       const before = item ? prior.find(target => sameSpot(target, item)) : undefined;
       // A quote that is (part of) text a fix round wrote: the fix was applied and the problem is still there.
       const quote = item ? squash(item.quote) : "";
@@ -581,13 +601,18 @@ export function applyAiProof(
       if (before) return slot.refused?.[before.id] ?? (written ? "still_present" : "not_fixed");
       return written ? "still_present" : "not_fixed_in_time";
     });
-    if (found.again) {
+    if (found.before) {
+      slot.open = fresh;
+      delete slot.again;
+      delete slot.before;
+    } else if (found.again) {
       // One more round over a finished proofread: the problems no edit can fix were never sent, so they stay (in front); the new check's duplicates of them are dropped.
-      const kept = found.open.filter(item => AI_AGAIN_EXCLUDED.includes(item.reason));
-      const seen = (item: AiProofOpen): boolean => kept.some(old => sameSpot(old, item));
+      const kept = found.open.filter(item => item.skipped || AI_AGAIN_EXCLUDED.includes(item.reason));
+      const seen = (item: AiProofOpen): boolean => kept.some(old => !old.skipped && sameSpot(old, item));
       slot.open = [...kept, ...fresh.filter(item => !seen(item))];
       delete slot.again;
     } else slot.open = fresh;
+    slot.open = withOwnIds(slot.open);
   }
   // A chapter the check did not see was not proofread: never shown as all solved. A check that saw every chapter again lifts it.
   if (result.locked?.length) {
@@ -648,6 +673,7 @@ export function applyAiFix(
     slot.open = withOpen(found.open, found.pending ?? [], id => slot.refused?.[id] ?? "not_fixed");
     delete slot.pending;
     delete slot.again;
+    delete slot.before;
   }
   // What this call changed, as described: every target of the call that was not blocked (each is applied or refused).
   const blocked = result.refused ?? {};
@@ -685,6 +711,9 @@ export function applyAiFix(
 export function applyAiFailure(data: BookPipelineData, token: AiToken): Committed & { finished?: boolean } {
   const found = aiCurrent(data, token);
   if (!found) return { state: data, accepted: false };
+  // One more whole check that failed read nothing: what was known before it stays, as many things left as there were.
+  if (found.before && found.step === "proof" && found.attempts >= MAX_STEP_ATTEMPTS)
+    return { state: closeAiRound(data, token.nodeId), accepted: true, finished: true };
   const next = clone(data);
   const slot: AiProofState = { ...found };
   if (slot.attempts >= MAX_STEP_ATTEMPTS) {
@@ -693,7 +722,7 @@ export function applyAiFailure(data: BookPipelineData, token: AiToken): Committe
       // A failed check read nothing: an earlier check's locked chapters (kept by "fix again") are not why it is incomplete.
       slot.incomplete = true;
       delete slot.locked;
-    } else if (slot.again) {
+    } else if (slot.again && !slot.before) {
       // The problems are already listed (one more round over a finished proofread): the ones this round tried are marked, not listed twice.
       const tried = slot.pending ?? [];
       slot.open = slot.open.map(item =>
@@ -702,6 +731,7 @@ export function applyAiFailure(data: BookPipelineData, token: AiToken): Committe
     } else slot.open = withOpen(slot.open, slot.pending ?? [], () => "fix_failed");
     delete slot.pending;
     delete slot.again;
+    delete slot.before;
   }
   setAiSlot(next, token.nodeId, slot);
   next.revision++;
@@ -767,101 +797,6 @@ export function applyAiStopped(data: BookPipelineData, token: AiToken, budget: b
   }
   next.revision++;
   return { state: next, accepted: true };
-}
-
-/** The open problems no edit can fix: one more fix round never sends them (the AI judged so, the sources decide, or the text is the reader's). */
-export const AI_AGAIN_EXCLUDED: readonly string[] = [
-  "unfixable",
-  "sources_conflict",
-  "source_unreachable",
-  "hand_edited"
-];
-/** A finished proofread one more round may take: complete, or incomplete only because the book left AI-locked chapters out. */
-const settled = (slot: AiProofState | undefined): slot is AiProofState =>
-  !!slot?.done && (!slot.incomplete || !!slot.locked?.length);
-const againTargets = (slot: AiProofState | undefined, key: string): AiProofOpen[] =>
-  settled(slot) && slot.key === key ? slot.open.filter(item => !AI_AGAIN_EXCLUDED.includes(item.reason)) : [];
-/**
- * One more fix-and-check round over a finished AI proofread (the book's `nodeId` is undefined): the slot goes back to the last round's
- * fix with the fixable open problems as its targets (no suggestion: the fix reads the problem and the quote). `open` stays as it is, so
- * the counts do not move while it works; the next `applyAiFix` and `applyAiProof` finish it. Not accepted (nothing changes) when the slot is
- * not finished, was `incomplete`, was made for another text (`key`: a hand edit), or has no fixable problem.
- */
-export function reopenAiRound(data: BookPipelineData, nodeId: string | undefined, key: string): Committed {
-  if (nodeId !== undefined && !effectiveOrder(data).includes(nodeId)) return { state: data, accepted: false };
-  const found = aiSlot(data, nodeId);
-  const targets = againTargets(found, key);
-  if (!found || !targets.length) return { state: data, accepted: false };
-  const next = clone(data);
-  const slot: AiProofState = {
-    ...found,
-    step: "fix",
-    round: MAX_AI_FIX_ROUNDS - 1,
-    attempts: 0,
-    again: true,
-    pending: targets.map(item => ({
-      id: item.id,
-      ...(item.chapter ? { chapter: item.chapter } : {}),
-      quote: item.quote,
-      problem: item.problem,
-      suggestion: ""
-    }))
-  };
-  delete slot.done;
-  delete slot.refused;
-  setAiSlot(next, nodeId, slot);
-  next.revision++;
-  return { state: next, accepted: true };
-}
-/** A round of {@link reopenAiRound} that did not finish (stopped, out of budget, closed with the map): the slot is closed again with the problems it had before. */
-export function closeAiRound(data: BookPipelineData, nodeId?: string): BookPipelineData {
-  const found = aiSlot(data, nodeId);
-  if (!found?.again || found.done) return data;
-  const next = clone(data);
-  const slot: AiProofState = { ...found, done: true, attempts: 0 };
-  delete slot.pending;
-  delete slot.again;
-  delete slot.refused;
-  setAiSlot(next, nodeId, slot);
-  next.revision++;
-  return next;
-}
-/** The finished whole-book proofread follows the text the program's own chapter fixes left (a round of "fix again" wrote chapters): a hand edit is never told apart here, so the caller passes the key it knew was current before. */
-export function rekeyBookProof(data: BookPipelineData, from: string, to: string): Committed {
-  if (!data.bookProof?.done || data.bookProof.key !== from || from === to) return { state: data, accepted: false };
-  const next = clone(data);
-  next.bookProof = { ...data.bookProof, key: to };
-  next.revision++;
-  return { state: next, accepted: true };
-}
-/** What one more round would do to a finished book (pure; the button and its confirm card read it). `needsReview` chapters have that status; `retry` of them failed their check and are written again ({@link BOOK_RETRY_CHAPTER_CALLS} calls at most each), the rest (`statusItems`) are not touched. `calls`: a fix and a check per chapter (and the book), plus the retries. */
-export function fixAgainPlan(data: BookPipelineData, needsReview: number, retry = 0): FixAgainPlan {
-  const retried = Math.max(0, Math.min(Math.trunc(retry) || 0, Math.trunc(needsReview) || 0));
-  let chapters = 0;
-  let items = 0;
-  let stubborn = 0;
-  const count = (slot: AiProofState | undefined): number => {
-    const fixable = settled(slot) ? slot.open.filter(item => !AI_AGAIN_EXCLUDED.includes(item.reason)) : [];
-    stubborn += fixable.filter(item => item.reason === "still_present").length;
-    return fixable.length;
-  };
-  for (const id of effectiveOrder(data)) {
-    const found = count(data.aiProof?.[id]);
-    if (!found) continue;
-    chapters++;
-    items += found;
-  }
-  const inBook = count(data.bookProof);
-  items += inBook;
-  return {
-    chapters,
-    items,
-    calls: 2 * chapters + (inBook ? 2 : 0) + retried * BOOK_RETRY_CHAPTER_CALLS,
-    stubborn,
-    statusItems: Math.max(0, Math.trunc(needsReview) || 0) - retried,
-    retry: retried,
-    book: inBook > 0
-  };
 }
 
 /* ---- The chief editor's pass over every card's plan (one call per book, never blocks the run) ---- */
@@ -1443,6 +1378,8 @@ export function resetCard(data: BookPipelineData, nodeId: string): BookPipelineD
   clearPlanEdit(next);
   if (next.expandPasses) delete next.expandPasses[nodeId];
   if (next.aiProof) delete next.aiProof[nodeId];
+  // A skip was for the result this chapter had: the new one is shown whatever it is.
+  if (next.skippedStatus) delete next.skippedStatus[nodeId];
   // The whole-book fixes that rewrote this chapter's old text no longer describe it: its box must not list them.
   // The bar's fixed count drops with them, so the boxes still add up to the bar.
   if (next.bookProof?.fixes) {

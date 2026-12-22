@@ -10,6 +10,7 @@ export interface LookupResult {
   text: string;
   webEvents: readonly WebSearchEvent[];
   quotes?: readonly { url: string; quote: string }[];
+  searchedPages?: readonly { url: string; title: string }[];
   recheck?: RecheckFound;
 }
 

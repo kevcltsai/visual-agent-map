@@ -9,6 +9,7 @@ import {
   checkState,
   fixTargetsOf,
   priorOf,
+  stillOf,
   type AiProofReview
 } from "../../core/book-pipeline/ai-proof";
 import {
@@ -46,7 +47,8 @@ import {
   BOOK_PROOF_BUSY,
   endInflight
 } from "../../core/book-pipeline/machine";
-import { bookProofUnfinished, effectiveOrder } from "../../core/book-pipeline/model";
+import { checkUnfinished, closeAiRound, skippedPrior, statusSkipped } from "../../core/book-pipeline/ai-round";
+import { effectiveOrder, type AiProofState } from "../../core/book-pipeline/model";
 import { chapterBody, detailBlockOf, replaceDetailBlock } from "../../core/book-pipeline/note-sections";
 import { parseCardScope } from "../../core/book-pipeline/plan-text";
 import { coverIsOff } from "../../core/book-pipeline/cover-block";
@@ -218,6 +220,11 @@ export class RunProof {
     const joined = (texts: readonly string[]): string => texts.join("\n\u0000\n");
     const key = aiProofKey(0, joined(chapters.map(chapter => chapter.text)));
     const stored = drive.store.state.bookProof;
+    if (again && stored?.again && stored.key !== key) {
+      // The reader edited a chapter in the middle of the round: it is closed with what was known before, nothing is called or written.
+      await drive.store.commit(state => ({ state: closeAiRound(state), accepted: true }));
+      return;
+    }
     const same = stored?.key === key ? stored : undefined;
     const step = same ? want : "proof";
     const begun = await drive.store.commit(state => {
@@ -248,7 +255,8 @@ export class RunProof {
     const run = { signal, admission: drive.admission };
     try {
       if (step === "proof") {
-        const prior = priorOf((same?.pending ?? []).filter(target => !isLocked(target.chapter)));
+        const known = [...priorOf(same?.pending ?? []), ...skippedPrior(same)];
+        const prior = known.filter(target => !isLocked(target.chapter));
         const carried = kept();
         const reviewed = await untilAborted(
           signal,
@@ -293,6 +301,7 @@ export class RunProof {
             checked: review.checks.length,
             pending,
             open,
+            still: stillOf(review),
             ...(lockedIds.length ? { locked: lockedIds } : {})
           })
         );
@@ -304,14 +313,16 @@ export class RunProof {
       }
       // A target in a chapter locked after the check is not asked for (it stays unfixed; the next check leaves that chapter out).
       const targets = (same?.pending ?? []).filter(target => !isLocked(target.chapter));
-      const edits = targets.length
+      // Nor is one in a chapter whose text is the reader's: it is refused below without a call.
+      const asked = targets.filter(target => mayRewriteRaw(chapters[(target.chapter ?? 1) - 1]?.raw ?? ""));
+      const edits = asked.length
         ? await untilAborted(
             signal,
             this.host.aiFix(
               {
                 ...bookStepBase(drive, drive.config.authorModel),
                 chapters: shown.map(at => ({ number: at + 1, title: chapters[at].title, text: chapters[at].text })),
-                targets
+                targets: asked
               },
               run
             )
@@ -560,8 +571,12 @@ export class RunProof {
     const title = (id: string): string => drive.cards.get(id)?.title ?? "";
     const issues: BookOpenIssue[] = [];
     let checked = 0;
-    const incomplete = (chapterTitle: string): void => {
-      issues.push({ source: "ai-proof", chapterTitle, problem: "", reason: "proof_incomplete" });
+    // What the reader skipped stays on the page, among the notices.
+    const skip = (skipped: boolean | undefined): Pick<BookOpenIssue, "severity"> =>
+      skipped ? { severity: "advisory" } : {};
+    const unfinished = (chapterTitle: string, slot: AiProofState): void => {
+      const reason = slot.stale ? "proof_stale" : "proof_incomplete";
+      issues.push({ source: "ai-proof", chapterTitle, problem: "", reason, ...skip(slot.skipped) });
     };
     for (const id of effectiveOrder(state)) {
       const proof = state.aiProof?.[id];
@@ -573,9 +588,10 @@ export class RunProof {
           chapterId: id,
           chapterTitle: title(id),
           problem: open.problem,
-          reason: open.reason
+          reason: open.reason,
+          ...skip(open.skipped)
         });
-      if (proof.incomplete) incomplete(title(id));
+      if (checkUnfinished(proof)) unfinished(title(id), proof);
     }
     if (state.bookProof) {
       checked += state.bookProof.checked;
@@ -589,7 +605,8 @@ export class RunProof {
           ...(chapter ? { chapterId: chapter.id } : {}),
           chapterTitle: chapter?.title ?? "",
           problem: open.problem,
-          reason: open.reason
+          reason: open.reason,
+          ...skip(open.skipped)
         });
       }
       // Left out because AI-locked: each such chapter is named as skipped (locked), not as unfinished; `locked` is the only reason then.
@@ -602,7 +619,7 @@ export class RunProof {
           problem: "",
           reason: "proof_locked_skipped"
         });
-      if (bookProofUnfinished(state.bookProof)) incomplete("");
+      if (checkUnfinished(state.bookProof)) unfinished("", state.bookProof);
     }
     for (const id of effectiveOrder(state)) {
       const info = drive.cards.get(id);
@@ -646,7 +663,7 @@ export class RunProof {
         problem: "",
         reason: found,
         // A chapter stored as needs-review (an older run) stays a must-fix item, as the bar counts it.
-        severity: "must"
+        severity: statusSkipped(state, id, notice) ? "advisory" : "must"
       });
       pushAdvisory();
     }

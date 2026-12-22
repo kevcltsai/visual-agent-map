@@ -72,7 +72,7 @@ export class RunProgress {
         ? { mapChange: { added: state.changed.added.length, missing: state.changed.missing.length } }
         : {}),
       ...(state.failureCode ? { failureCode: state.failureCode } : {}),
-      active,
+      active: active && !drive.quiet,
       total: order.length,
       counts,
       budget: { ...state.budget },

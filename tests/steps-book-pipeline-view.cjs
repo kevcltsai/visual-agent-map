@@ -1075,16 +1075,16 @@ test('bar: the sentence names the chapter being written out of the total (never 
   lang('zh-TW');
 });
 
-test('bar: the remaining time sits beside the percentage under the track and only when the runner gave one (it gives none below five finished cards)', () => {
+test('bar: no percentage in words; the remaining time sits under the track and only when the runner gave one (it gives none below five finished cards)', () => {
   lang('zh-TW');
   const cur = [{ nodeId: 'a', step: 'write', startedAt: 1 }];
   const draw2 = over => { const parent = dom.element('div'); ui.renderBookBar(parent, ui.bookBarState(bookData(), progress({ current: cur, ...over }), noStage), calls().actions); return parent; };
   assert.equal(dom.find(draw2({}), i => i.cls.includes('vam-book-bar-eta')), undefined);
   assert.equal(dom.find(draw2({ etaSeconds: 130 }), i => i.cls.includes('vam-book-bar-eta')).text, '約剩 2 分鐘');
-  const foot = bar => dom.find(bar, i => i.cls === 'vam-book-foot').children.map(c => c.cls);
-  assert.deepEqual(foot(draw2({})), ['vam-book-foot-pct'], 'the percentage only; no time');
-  assert.deepEqual(foot(draw2({ etaSeconds: 130 })), ['vam-book-foot-pct', 'vam-book-bar-eta']);
-  assert.deepEqual(foot(draw2({ etaSeconds: 130, active: false })), ['vam-book-foot-pct'], 'nothing drives the run: no time left');
+  const foot = bar => dom.find(bar, i => i.cls === 'vam-book-foot')?.children.map(c => c.cls);
+  assert.deepEqual(foot(draw2({})), undefined, 'no time yet: nothing under the track');
+  assert.deepEqual(foot(draw2({ etaSeconds: 130 })), ['vam-book-bar-eta']);
+  assert.deepEqual(foot(draw2({ etaSeconds: 130, active: false })), undefined, 'nothing drives the run: no time left');
 });
 
 test('bar: a saved v1 map is only read: the data is not changed, and after a reload the progress comes from the cards\' stages', () => {
@@ -2775,14 +2775,14 @@ test('book kinds: the book settings view shows the run\'s own kind (an older run
 });
 
 // ---- owner 2026-12-09: the bar names the chapter in work; the map marks the card in work and the cards out of the book ----
-test('work line: while writing, the bar says which chapter of how many is in work (section and preface too) and how many chapters are written and proofread; no light count', () => {
+test('work line: while writing, the bar says which chapter of how many is in work (section and preface too) and how many chapters wait for the user; no other count', () => {
   lang('zh-TW');
   const st = structOf();
   const titles = { r: '前言卡', a: '第一章卡', a1: '小節一', a2: '小節二', b: '第二章卡' };
   const stages = { r: 'checked', a: 'checked', a1: 'checked', a2: 'written', b: 'planned' };
   const data = bookData({ phase: 'writing', order: ['r', 'a', 'a1', 'a2', 'b'], trial: ['a', 'a1', 'a2'] });
   const at = (nodeId, step) => ui.bookBarState(data, progress({ phase: 'writing', total: 5, current: [{ nodeId, step, startedAt: 1 }] }), id => stages[id], undefined, st, id => titles[id]);
-  assert.deepEqual(JSON.parse(JSON.stringify(at('b', 'write').workLine)), { at: '正在寫第 2 章（共 2 章）：〈第二章卡〉', done: '寫完 1 章・校對完 0 章' });
+  assert.deepEqual(JSON.parse(JSON.stringify(at('b', 'write').workLine)), { at: '正在寫第 2 章（共 2 章）：〈第二章卡〉', done: '' });
   assert.equal(at('a2', 'proof').workLine.at, '正在校對第 1 章（共 2 章）的小節〈小節二〉');
   stages.r = 'written';
   assert.equal(at('r', 'proof').workLine.at, '正在校對前言（全書共 2 章）');
@@ -2793,14 +2793,15 @@ test('work line: while writing, the bar says which chapter of how many is in wor
   assert.equal(ui.bookBarState(data, progress({ phase: 'writing', total: 5, current: [{ nodeId: 'b', step: 'write', startedAt: 1 }] }), id => stages[id]).workLine, undefined, 'no structure: the old line');
   // A chapter with a section that still needs the owner is written, but not "proofread": it is named apart, never counted as passed.
   stages.a2 = 'needs-review';
-  assert.equal(at('b', 'write').workLine.done, '寫完 1 章・校對完 0 章・1 章要你看');
+  assert.equal(at('b', 'write').workLine.done, '1 章要你看');
   stages.a2 = 'checked';
-  assert.equal(at('b', 'write').workLine.done, '寫完 1 章・校對完 1 章');
+  assert.equal(at('b', 'write').workLine.done, '');
   stages.a2 = 'written';
   const parent = dom.element('div');
   const bar = ui.renderBookBar(parent, at('b', 'write'), { stop() {} });
   const all = texts(bar);
-  assert.ok(all.includes('正在寫第 2 章（共 2 章）：〈第二章卡〉') && all.includes('寫完 1 章・校對完 0 章'), all.join('|'));
+  assert.ok(all.includes('正在寫第 2 章（共 2 章）：〈第二章卡〉') && !all.some(x => x.includes('寫完 1 章')), all.join('|'));
+  assert.equal(dom.find(bar, i => i.cls.includes('vam-book-say-sub')), undefined, 'no empty line under it');
   assert.ok(!all.some(x => x.includes('盞燈')), 'the light count is gone');
 });
 

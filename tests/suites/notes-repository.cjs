@@ -1828,6 +1828,19 @@ integrationTest('parent merge (structure): the parent keeps its card, id, path, 
   assert.equal(h.view.history.undoEntry.label, 'Merge cards'); assert.equal(h.view.selection.state.selected, h.parent.id);
   assert.notDeepEqual((await h.shape()).nodes, original.nodes);
 });
+integrationTest('a merge shows the level of its weakest card: 中 only when every merged card was looked up on the web, into the parent and into a new card', async () => {
+  const { trustLevel } = load('core/card-trust.ts', { obsidian });
+  for (const [all, level] of [[true, 2], [false, 1]]) {
+    const h = await mergeHarness();
+    const kids = [h.sources[0], h.sources[2]];
+    for (const [index, card] of kids.entries())
+      await h.repo.updateNote(card.path, { status: 'completed', researchMode: 'research', aiDetail: 'rewrite', summary: `Found ${index}`, detail: `Found ${index}, https://example.com/${index}`, ...(all || !index ? { researchRetrievedAt: '2026-12-22T10:00:00.000Z' } : { webBasis: 'none' }) });
+    await h.repo.updateNote(h.parent.path, { researchMode: 'research' });
+    await h.view.mapWrite.hydrate();
+    await parentMerge(h, 'Parent', kids);
+    assert.equal(trustLevel(await h.repo.readNote(h.parent.path)), level, `every card looked up: ${all}`);
+  }
+});
 integrationTest('parent merge (structure): a new name changes only the title, never the path or id', async () => {
   const h = await mergeHarness(); await parentOf(h); const path = h.parent.path;
   await parentMerge(h, '  Renamed parent ');

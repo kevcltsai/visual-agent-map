@@ -25,6 +25,8 @@ import type {
   TopicRunPorts,
   RunExchanges,
   StagedResearch,
+  IntegratePrepared,
+  IntegrateWrite,
   OutlineWrite
 } from "./topic-run-ports";
 export type {
@@ -56,7 +58,7 @@ import {
   type UiLanguage
 } from "../../i18n";
 import type { AiResult, ReasoningLevel, Suggestion, TaskContext, TreeProposalDraft } from "../../ai/types";
-import { type DetailTemplate, standardTemplate } from "../../ai/detail-templates";
+import { standardTemplate } from "../../ai/detail-templates";
 import { type ReferenceGroup } from "../../ai/reference-materials";
 import { steerObserver, type ResearchObserver, type ResearchSteer } from "../../ai/research-observer";
 import { canonicalDetail, visualReferencesMarkdown } from "../../ai/result-utils";
@@ -65,7 +67,7 @@ import { imageKeysIn } from "../../core/image-keys";
 import { retryForOthers, retryOverloaded } from "../../core/overload-retry";
 import { RunFailures } from "./run-failures";
 import { failureReason, type Note, type NotePatch } from "../../repository";
-import { KIND_DEFAULT_RECIPE, type UpdateMode } from "../../ai/note-style-recipe";
+import { KIND_DEFAULT_RECIPE } from "../../ai/note-style-recipe";
 import type { WritebackMode, WritebackRecord } from "../../ai/note-writeback";
 import type { MapDocument, MapNode } from "../../map-model";
 import type { ModelChoice } from "../../ai/model-resolution";
@@ -168,26 +170,6 @@ export interface ResearchStart extends WritebackHooks {
   };
 }
 
-/** The view-side checks an integrate-children run makes again before it writes. */
-export interface IntegratePrepared {
-  detailTemplate: DetailTemplate;
-  /** How the result is written back; absent means merge. */
-  updateMode?: UpdateMode;
-  /** True when the map, its open view or the topic's children are no longer what the run started with. */
-  viewChanged: () => boolean;
-  /** True when the child sources read now differ from the ones the run started with. */
-  sourcesChanged: () => Promise<boolean>;
-}
-
-/** Writes the result (or lets a review step hold it): `save` re-checks everything and throws without writing when the topic changed. */
-export type IntegrateWrite = (
-  result: AiResult,
-  save: (summary: string, detail: string) => Promise<void>,
-  summary: string,
-  detail: string,
-  note: Note
-) => void | Promise<void>;
-
 /** What an integrate-children run needs from the entry that starts it (the view). */
 export interface IntegrateChildrenStart extends WritebackHooks {
   map: () => MapDocument | undefined;
@@ -205,6 +187,8 @@ export interface IntegrateChildrenStart extends WritebackHooks {
   around?: (ask: () => Promise<AiResult>, signal: AbortSignal) => Promise<AiResult>;
   /** True only when the whole of the parent's Working Findings was in the prompt. */
   findingsSent: () => boolean;
+  /** Whether everything the text is made from was looked up on the web (可信度: see `basisLookedUp`). Absent: not known, so no. */
+  basisLookedUp?: () => boolean;
   accepted?: () => void;
   drafted: IntegrateWrite;
   /** The note before and after the write: the view records undo, reloads and redraws. */
@@ -1121,6 +1105,9 @@ export class TopicRuns {
       researchOverview: context.researchDepth === "fast",
       // A Standard research that retrieved from the web records when (only that key; the URLs are not stored).
       ...(result.retrievals ? { researchRetrievedAt: new Date().toISOString() } : {}),
+      // Nothing was found on the web: an older time stamp, or an address the AI wrote, says nothing about this text. (A fix inside the
+      // picture-book's run keeps a text that was looked up before.)
+      webBasis: result.retrievals === 0 && !options.pipeline ? "none" : null,
       ...(mode === "top" ? { detailFormatIssues: [] } : formatIssuesPatch(result.formatIssues, language)),
       // A title-check run replaces the old suggestion, or removes it when this run has none; the title is the one just read
       // (the write is guarded, so a title edited meanwhile means nothing is written at all).

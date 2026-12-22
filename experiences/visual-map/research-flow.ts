@@ -238,6 +238,8 @@ export interface StagedParent {
   lookup?: TaskContext["lookup"];
   /** The batch cards below it: their notes are being written now, so they are neither read nor compared. */
   below: ReadonlySet<string>;
+  /** Every look-up below it searched the web and brought something. */
+  lookedUp: boolean;
   around: (ask: () => Promise<AiResult>, signal: AbortSignal) => Promise<AiResult>;
   saved: () => void;
   /** Set when the draft was dropped and the cards below have ended: the parent is integrated again in the present way. */
@@ -415,7 +417,8 @@ export class ResearchFlow {
     // What it needs from elsewhere comes with the settled figures: only the cards below it are its material.
     const below = new Set(this.input.batchIds.filter(isBelow));
     // A look-up that brought nothing (web switched off) is no material.
-    const lookups = ready.lookups.filter(item => below.has(item.id) && item.lookup.text);
+    const beneath = ready.lookups.filter(item => below.has(item.id));
+    const lookups = beneath.filter(item => item.lookup.text);
     const staged: StagedParent = {
       planBrief: session.brief(id, titleOf, language, ready.figures),
       ...(lookups.length
@@ -430,6 +433,7 @@ export class ResearchFlow {
           }
         : {}),
       below,
+      lookedUp: beneath.length > 0 && beneath.every(item => item.lookup.text && item.lookup.webEvents.length > 0),
       around: async (ask, askSignal) => {
         try {
           const draft = await ask();

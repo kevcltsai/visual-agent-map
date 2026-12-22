@@ -2872,11 +2872,9 @@ integrationTest('card AI menu: an integration that stops half-way still leaves o
   assert.equal(undo().text, t('ui.map_chat_reply_undone'), 'the reply says its work was taken back'); assert.equal(undo().disabled, true);
 });
 
-integrationTest('the header counts a card that expands or integrates as AI at work, not as research', async () => {
+integrationTest('the header does not count the cards at work: each card says so itself', async () => {
   const h = await harness(); const head = () => { const box = h.page.root.createDiv('head'); h.view.researchPaint.renderResearchProgress(box, null); return findAll(box, i => hasClass(i, 'vam-status-running')).map(i => i.text); };
-  const run = kind => h.plugin.topicRuns.begin(h.node('a').path, kind);
-  for (const [kind, words] of [['research', 'ui.researching_0'], ['expand', 'ui.ai_working_0'], ['integrateChildren', 'ui.ai_working_0']]) {
-    const handle = run(kind); assert.deepEqual(plain(head()), [t(words, 1)], kind); handle.release();
+  for (const kind of ['research', 'expand', 'integrateChildren']) {
+    const handle = h.plugin.topicRuns.begin(h.node('a').path, kind); assert.deepEqual(plain(head()), [], kind); handle.release();
   }
-  assert.deepEqual(plain(head()), []);
 });

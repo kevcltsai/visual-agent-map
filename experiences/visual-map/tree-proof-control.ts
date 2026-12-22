@@ -66,7 +66,6 @@ export interface TreeProofControlHost {
 /** The words of the tags 全部校對 puts on the cards . */
 export const PROOF_TAGS = {
   checking: "ui.tree_proof_tag_checking",
-  checked: "ui.tree_proof_tag_checked",
   answer: "ui.tree_proof_answer_changed",
   outdated: "ui.tree_proof_tag_outdated"
 } as const;
@@ -76,7 +75,8 @@ export interface ProofState {
   path: string;
   done: number;
   total: number;
-  tags: Map<string, keyof typeof PROOF_TAGS>;
+  /** "checked" is the run's own record: a card shows nothing for it (owner 2026-12-23), the end notice says the run is done. */
+  tags: Map<string, keyof typeof PROOF_TAGS | "checked">;
 }
 
 /** The reasons a proofread leaves a card as it is every time: the card is marked "needs you", not "changed". */
@@ -120,7 +120,7 @@ const SKIP_REASONS: ReadonlyArray<[NotProofreadReason, TranslationKey]> = [
 /**
  * What a finished 全部校對 tells the user when it left cards out: that there was nothing to proofread (no card with cards below it, or
  * none of them researched), or how many groups it skipped and why. `groups` counts the cards in scope with cards below them: each heads
- * a group once it and one below it are researched. Null when every group ran (the tags say the rest) or the run was stopped.
+ * a group once it and one below it are researched. Null when every group ran (see {@link treeProofEndNotice}) or the run was stopped.
  */
 export function treeProofSkippedNotice(result: TreeProofResult, groups: number): string | null {
   if (result.stopped) return null;
@@ -136,6 +136,30 @@ export function treeProofSkippedNotice(result: TreeProofResult, groups: number):
     .map(([count, key]) => t(key, count))
     .join(t("ui.list_separator"));
   return reasons.length >= groups ? t("ui.tree_proof_none_done_0", said) : t("ui.tree_proof_skipped_0", said);
+}
+
+/** How many cards a notice names; the rest are in the count only. */
+const NAMED_CARDS = 3;
+/**
+ * The one notice of a 全部校對 that ran to its end: done, what it left out, how many cards it changed, and the cards where it found
+ * something it could not change (locked, not written, …). Only a run with none of these had nothing to change. Null for a stopped run.
+ */
+export function treeProofEndNotice(
+  result: TreeProofResult,
+  groups: number,
+  titleOf: (id: string) => string
+): string | null {
+  if (result.stopped) return null;
+  const skipped = treeProofSkippedNotice(result, groups);
+  const changed = new Set(result.changed.map(item => item.card)).size;
+  const left = [...new Set([...result.notChanged.map(item => item.card), ...result.outdated])];
+  if (!changed && !left.length) return skipped ?? t("ui.tree_proof_done_same");
+  const names = left.slice(0, NAMED_CARDS).map(titleOf).join(t("ui.list_separator"));
+  return [
+    skipped ?? t("ui.tree_proof_done"),
+    ...(changed ? [t("ui.tree_proof_changed_0", changed)] : []),
+    ...(left.length ? [t("ui.tree_proof_left_0_1", left.length, left.length > NAMED_CARDS ? `${names}…` : names)] : [])
+  ].join(" ");
 }
 
 /** 全部校對 on this map: its menu label, the run over the picked trees, its stop and what it leaves on the cards. */
@@ -370,7 +394,8 @@ export class TreeProofControl {
   tagOf(id: string): keyof typeof PROOF_TAGS | undefined {
     const { map, path } = this.session;
     const live = this.proof?.path === path ? this.proof.tags.get(id) : undefined;
-    if (live === "checking" || live === "checked" || !map) return live;
+    if (live === "checked") return undefined;
+    if (live === "checking" || !map) return live;
     const kept = this.keptMarks.of(map, id);
     return kept === "stale" ? undefined : (live ?? kept);
   }
@@ -596,7 +621,7 @@ export class TreeProofControl {
     this.progress.cancel();
     this.render();
     const groups = cards.filter(card => scope.has(card.id) && card.basisIds.length).length;
-    const skipped = treeProofSkippedNotice(result, groups);
-    if (skipped) new Notice(skipped, 12000);
+    const ended = treeProofEndNotice(result, groups, id => this.session.notes.get(id)?.title ?? id);
+    if (ended) new Notice(ended, 12000);
   }
 }

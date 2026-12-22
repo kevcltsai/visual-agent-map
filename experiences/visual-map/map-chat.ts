@@ -2517,7 +2517,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (markdown) renderChatMarkdown(body, message.text, t("ui.map_chat_overflow_note"));
     else body.setText(message.text);
     this.batchView.buildAnswers(row, message);
-    if (message.replyBasis && !message.batch?.answers?.length) this.replyParts.buildReplyBasis(row, message.replyBasis);
+    if (message.replyBasis && !message.batch) this.replyParts.buildReplyBasis(row, message.replyBasis);
     for (const steer of message.steers ?? []) this.replyParts.buildSteer(row, steer);
     if (message.error && message.technical) this.planCard.buildTechnical(row, message.technical);
     // One line per task: the running stage, then what the task came to. It sits on the last answer of the task.

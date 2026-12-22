@@ -1,6 +1,7 @@
 import { t } from "../../i18n";
 import {
   CHAT_ANSWER_LIMIT,
+  CHAT_OPEN_LIMIT,
   summarizeChatBatch,
   type ChatBatchAnswer,
   type ChatLookOutcome,
@@ -19,6 +20,7 @@ interface ChatBatchPanel {
 /** Every press of "Look it up again" is answered in one line, also when nothing is left open. */
 const lookedWords = (outcome: ChatLookOutcome): string => {
   if (outcome.kind === "failed") return t("ui.map_chat_look_failed");
+  if (outcome.kind === "backed") return t("ui.map_chat_look_backed");
   if (outcome.kind === "same") return t("ui.map_chat_look_same");
   return outcome.was && outcome.now
     ? t("ui.map_chat_look_changed_0_1", outcome.was, outcome.now)
@@ -50,6 +52,7 @@ export class ChatBatchView {
       t("ui.trust_gap_sentences"),
       t("ui.map_chat_look_failed"),
       t("ui.map_chat_look_same"),
+      t("ui.map_chat_open_more_0", 0),
       t("ui.map_chat_open_again_title"),
       t("ui.map_chat_open_again"),
       t("ui.map_chat_open_looking"),
@@ -126,7 +129,13 @@ export class ChatBatchView {
       text: t(answer.again ? "ui.map_chat_open_again_title" : "ui.trust_gap_sentences")
     });
     const list = box.createEl("ul");
-    for (const sentence of open) list.createEl("li", { text: sentence, attr: { dir: "auto" } });
+    for (const sentence of open.slice(0, CHAT_OPEN_LIMIT))
+      list.createEl("li", { text: sentence, attr: { dir: "auto" } });
+    if (open.length > CHAT_OPEN_LIMIT)
+      box.createDiv({
+        cls: "vam-map-chat-answer-note",
+        text: t("ui.map_chat_open_more_0", open.length - CHAT_OPEN_LIMIT)
+      });
     if (answer.looking) {
       box.createDiv({ cls: "vam-map-chat-answer-note", text: t("ui.map_chat_open_looking") });
       return;

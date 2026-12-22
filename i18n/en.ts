@@ -1885,6 +1885,7 @@ export const en = {
   "ui.map_chat_open_message_0_1":
     "Look up these sentences of “{0}” online again. Correct what the sources say differently, and take out what has no source:\n{1}",
   "ui.map_chat_open_looking": "Looking this up again…",
+  "ui.map_chat_open_more_0": "And {0} more.",
   "ui.map_chat_live_done_0": "AI replied: {0}",
   "ui.map_chat_live_failed_0": "AI chat failed: {0}",
   "ui.map_chat_live_results_0": "Results: {0}",
@@ -3295,6 +3296,7 @@ export const en = {
   "ui.map_chat_look_same": "Looked up again: the answer stays the same.",
   "ui.map_chat_look_changed": "Looked up again: the answer is updated.",
   "ui.map_chat_look_changed_0_1": "Looked up again: {0} is now {1}.",
+  "ui.map_chat_look_backed": "Looked up again: there is a source now, the answer stays the same.",
   "ui.settings_preview_size_desc": "Size of the preview card when you hover a card.",
   "ui.settings_map_folder_desc_0": "Inside {0}/. Renaming moves existing files too.",
   "ui.settings_advanced_name": "Advanced and troubleshooting",

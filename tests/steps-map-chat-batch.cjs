@@ -506,11 +506,40 @@ test('answer: a look-up again that leaves nothing open says in one line what cam
   shown.panel.refreshBatch(shown.panel.attachBatch({ ...batchOf(1, 1), answers: message.batch.answers }));
   assert.ok(dom.texts(shown.panel.logEl).join('|').includes(t('ui.map_chat_look_changed_0_1', '1.5', '1.6')));
 });
-test('answer: a full research that already looked twice does not offer to look up again', async () => {
-  const { message, start } = await answered({ notes: { n1: { summary: 'About 700 by taxi.' } } });
-  await settle(start, [done(1, { proof: { fixed: 0, unverified: 1, unreadable: 1, unchanged: 0, noSources: false, settled: true, open: ['A taxi costs 700.'] } })]);
-  assert.deepEqual(plain(message.batch.answers[0].open), ['A taxi costs 700.']);
+const PROOF = { fixed: 0, unverified: 1, unreadable: 1, unchanged: 0, noSources: false, settled: true };
+test('answer: a full research that already looked twice does not offer to look up again; one whose second look failed does', async () => {
+  for (const [extra, again] of [[{ lookedTwice: true }, true], [{}, undefined]]) {
+    const { message, start } = await answered({ notes: { n1: { summary: 'About 700 by taxi.' } } });
+    await settle(start, [done(1, { proof: { ...PROOF, ...extra, open: ['A taxi costs 700.'] } })]);
+    assert.deepEqual(plain(message.batch.answers[0].open), ['A taxi costs 700.']);
+    assert.equal(message.batch.answers[0].again, again);
+  }
+});
+test('answer: the finding itself is not called a guess when the note gives its numbers in sentences that have a source', async () => {
+  const open = ['About 700 by taxi.'];
+  const told = async (detail, summary = open[0]) => {
+    const { message, start } = await answered({ notes: { n1: { summary, detail } } });
+    await settle(start, [done(1, { proof: { ...PROOF, open } })]);
+    return plain(message.batch.answers[0].open ?? []);
+  };
+  assert.deepEqual(await told('### Costs\nThe city lists 700 for a taxi [src](https://a.test).'), []);
+  assert.deepEqual(await told('### Costs\nAbout 700 by taxi.'), open, 'only the doubted sentence says it');
+  assert.deepEqual(await told('### Costs\nNothing.\n\n### Update log\n- It was 700.'), open, 'the log is no source');
+});
+test('answer: a number whose sentence was taken out of the note, but that the finding still gives, is named', async () => {
+  const { message, start } = await answered({ notes: { n1: { summary: '1.2 by bus, 1.5 by taxi.', detail: '### Costs\nA bus is 1.2.' } } });
+  await settle(start, [done(1, { proof: { ...PROOF, lookedTwice: true, gone: ['A taxi costs 1.5.', 'A bike costs 9.'] } })]);
+  assert.deepEqual(plain(message.batch.answers[0].open), ['A taxi costs 1.5.']);
   assert.equal(message.batch.answers[0].again, true);
+});
+test('answer: a look-up again that found a source says so, the answer unchanged', async () => {
+  const notes = { n1: { summary: 'About 700 by taxi.', detail: 'A taxi costs 700.' } };
+  const { instance, message, start, starts } = await answered({ notes });
+  await settle(start, [done(1, { proof: { ...PROOF, open: ['A taxi costs 700.'] } })]);
+  instance.chat.refreshBatch = () => {};
+  await instance.chatResearch.lookUpAgain(message, 'n1');
+  await settle(starts[1], [done(1, { proof: { ...PROOF, unverified: 0 } })]);
+  assert.deepEqual(plain(message.batch.answers[0].outcome), { kind: 'backed' });
 });
 test('answer: nothing is told in another conversation', async () => {
   const { instance, message, start } = await answered();
@@ -531,6 +560,10 @@ test('answer: the panel shows one finding as plain text, names the cards when th
   const text = dom.texts(answersBox(many.panel)).join('|');
   for (const part of ['Topic 1', 'Topic 3', 'No source here.', t('ui.map_chat_open_again'), t('ui.map_chat_open_skip'), t('ui.map_chat_answer_more_0', 2)]) assert.ok(text.includes(part), part);
   assert.ok(!text.includes('Topic 4'));
+  const long = makePanel();
+  long.panel.refreshBatch(long.panel.attachBatch({ ...batchOf(1, 1), answers: [finding(1, { open: ['S1.', 'S2.', 'S3.', 'S4.', 'S5.'] })] }));
+  const listed = dom.texts(answersBox(long.panel)).join('|');
+  assert.ok(listed.includes('S3.') && !listed.includes('S4.') && listed.includes(t('ui.map_chat_open_more_0', 2)));
   // While the sentences are looked up again there is nothing to press.
   const looking = makePanel();
   looking.panel.refreshBatch(looking.panel.attachBatch({ ...batchOf(1, 1), answers: [finding(1, { open: ['No source here.'], looking: true })] }));

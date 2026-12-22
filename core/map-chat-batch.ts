@@ -51,6 +51,8 @@ export interface ChatBatchAnswer {
 export type ChatLookOutcome =
   | { kind: "failed" }
   | { kind: "same" }
+  /** The same answer, and its sentences now have a source. */
+  | { kind: "backed" }
   /** `was` and `now`: the one number that changed, when it is exactly one. */
   | { kind: "changed"; was?: string; now?: string };
 
@@ -63,14 +65,20 @@ function amounts(text: string): Map<string, string> {
   return shown;
 }
 /** How a finding changed after it was looked up again. */
-export function lookOutcome(before: string, after: string): ChatLookOutcome {
-  if (before.trim() === after.trim()) return { kind: "same" };
+export function lookOutcome(before: string, after: string, backed = false): ChatLookOutcome {
+  if (before.trim() === after.trim()) return { kind: backed ? "backed" : "same" };
   const [old, fresh] = [amounts(before), amounts(after)];
   const gone = [...new Set(numberTokens(before))].filter(number => !fresh.has(number));
   const come = [...new Set(numberTokens(after))].filter(number => !old.has(number));
   return gone.length === 1 && come.length === 1
     ? { kind: "changed", was: old.get(gone[0]) ?? gone[0], now: fresh.get(come[0]) ?? come[0] }
     : { kind: "changed" };
+}
+/** Whether the note (`detail`, without its log) still gives every number of these sentences. */
+export function stillSaid(sentences: readonly string[], detail: string): boolean {
+  const inNote = new Set(numberTokens(detail).map(normalNumber));
+  const numbers = sentences.flatMap(numberTokens).map(normalNumber);
+  return numbers.length > 0 && numbers.every(number => inNote.has(number));
 }
 /**
  * The sentences without a source whose number the finding still gives although the note (`detail`, without its log) has lost it:
@@ -87,6 +95,8 @@ export function leftInFinding(finding: string, open: readonly string[], detail: 
 }
 /** More sentences than this are only counted. */
 export const CHAT_OPEN_LIMIT = 3;
+/** The most that are kept for one finding. */
+export const CHAT_OPEN_KEPT = 20;
 /** How many findings the chat shows; the other cards are only counted. */
 export const CHAT_ANSWER_LIMIT = 3;
 export const CHAT_ANSWER_CHARS = 600;
@@ -109,23 +119,24 @@ export function answeringCards(ids: readonly string[], parentOf: (id: string) =>
 
 /**
  * The sentences without a source that the finding rests on: they share a number with it, or one holds the other. The others stay in
- * the reason window of the card; the chat only asks about what it just told.
+ * the reason window of the card; the chat only asks about what it just told. A sentence of the finding itself whose numbers all
+ * stand elsewhere in the note (`detail`, without its log) is backed there, so the finding is not called a guess for it.
  */
-export function openInFinding(finding: string, open: readonly string[]): string[] {
+export function openInFinding(finding: string, open: readonly string[], detail: string): string[] {
   const flat = (text: string): string => text.normalize("NFKC").replace(/\s+/g, "");
   const whole = flat(finding);
   const told = new Set(numberTokens(finding).map(normalNumber));
-  return open
-    .filter(sentence => {
-      const part = flat(sentence);
-      return (
-        !!part &&
-        (whole.includes(part) ||
-          part.includes(whole) ||
-          numberTokens(sentence).some(number => told.has(normalNumber(number))))
-      );
-    })
-    .slice(0, CHAT_OPEN_LIMIT);
+  const backed = new Set(
+    numberTokens(open.reduce((text, sentence) => text.replaceAll(sentence, " "), detail)).map(normalNumber)
+  );
+  return open.filter(sentence => {
+    const part = flat(sentence);
+    if (!part) return false;
+    const numbers = numberTokens(sentence).map(normalNumber);
+    if (whole.includes(part) || part.includes(whole))
+      return !numbers.length || numbers.some(number => !backed.has(number));
+    return numbers.some(number => told.has(number));
+  });
 }
 
 /** Adds a card's finding, in place of the one an earlier run of the card gave. */

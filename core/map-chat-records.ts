@@ -13,7 +13,7 @@ import { mergeProgress, normalizeProgress, type MapChatProgress } from "./map-ch
 import { normalizeRemaining } from "./steps/map-chat/step";
 import {
   CHAT_ANSWER_CHARS,
-  CHAT_OPEN_LIMIT,
+  CHAT_OPEN_KEPT,
   markChatBatchTopic,
   setChatBatchAnswer,
   type ChatBatch,
@@ -477,7 +477,7 @@ function restoredOpen(raw: unknown, again: unknown): Pick<ChatBatchAnswer, "open
   if (!Array.isArray(raw)) return {};
   const open = (raw as unknown[])
     .filter((item): item is string => typeof item === "string" && !!item.trim())
-    .slice(0, CHAT_OPEN_LIMIT)
+    .slice(0, CHAT_OPEN_KEPT)
     .map(item => item.slice(0, CHAT_ANSWER_CHARS));
   return open.length ? { open, ...(again === true ? { again: true as const } : {}) } : {};
 }

@@ -13,6 +13,8 @@ import { type MapChatAction } from "../../core/steps/map-chat/step";
 import { type ChatResearchOutcome, type ChatRoundWork, type ChatWorkTopic } from "./map-chat-chain-run";
 import {
   answeringCards,
+  CHAT_OPEN_KEPT,
+  stillSaid,
   leftInFinding,
   lookOutcome,
   CHAT_ANSWER_CHARS,
@@ -355,9 +357,7 @@ export class ChatResearchRun {
     const map = this.map;
     if (!map) return false;
     const cards = new Map(map.nodes.map(node => [node.id, node]));
-    const open = new Map(topics.map(topic => [topic.id, topic.proof?.open ?? []]));
-    // Full research looks once more at another source by itself: what is open after that is not offered to be looked up again.
-    const twice = new Set(topics.filter(topic => topic.proof?.settled).map(topic => topic.id));
+    const proofs = new Map(topics.map(topic => [topic.id, topic.proof]));
     // In batch order: a rerun of the cards left over keeps its place among those done before.
     const written = batch.topics.filter(topic => batch.succeeded.includes(topic.id) && cards.has(topic.id));
     const speaking = new Set(
@@ -377,18 +377,25 @@ export class ChatResearchRun {
       if (!summary?.trim() || isPlaceholder(summary)) continue;
       const text = clip(summary.trim(), CHAT_ANSWER_CHARS);
       const looked = batch.answers?.find(answer => answer.id === id && answer.looking);
-      const found = openInFinding(text, open.get(id) ?? []);
-      const unsourced = found.length
-        ? found
-        : leftInFinding(text, looked?.open ?? [], withoutLogSections(note.detail ?? ""));
+      const proof = proofs.get(id);
+      const detail = withoutLogSections(note.detail ?? "");
+      const before = looked?.open ?? [];
+      const unsourced = [
+        ...new Set([
+          ...openInFinding(text, proof?.open ?? [], detail),
+          ...leftInFinding(text, [...(proof?.gone ?? []), ...before], detail)
+        ])
+      ].slice(0, CHAT_OPEN_KEPT);
+      // Full research looks once more at another source by itself: what is open after that is not offered to be looked up again.
+      const again = this.lookedUpAgain.has(id) || proof?.lookedTwice === true;
       tell({
         id,
         title: note.title || title,
         text,
         ...(unsourced.length
-          ? { open: unsourced, ...(this.lookedUpAgain.has(id) || twice.has(id) ? { again: true as const } : {}) }
+          ? { open: unsourced, ...(again ? { again: true as const } : {}) }
           : looked
-            ? { outcome: lookOutcome(looked.text, text) }
+            ? { outcome: lookOutcome(looked.text, text, !!proof && !proof.skipped && stillSaid(before, detail)) }
             : {})
       });
       this.lookedUpAgain.delete(id);

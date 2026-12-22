@@ -30,9 +30,9 @@ import { webUrlKey, webUrlsIn } from "./web-sources";
 import type { WriterClaim } from "./claim-check";
 
 /** A sentence that says its number is an assumption (the writer owns it; no page is expected to hold it). */
-const ASSUMED = /假設|假设|假定|假如|假想|設想|设想|情境|情景|\bassum(?:e|es|ed|ing|ption)\b|\bhypothetical\b/i;
+export const ASSUMED = /假設|假设|假定|假如|假想|設想|设想|情境|情景|\bassum(?:e|es|ed|ing|ption)\b|\bhypothetical\b/i;
 /** A sentence's own word that a number in it is worked out. */
-const DERIVED = /反推|推論|推论|推斷|推断|相減|相减|相加|加總|加总|折合|合計|合计|總計|总计/;
+export const DERIVED = /反推|推論|推论|推斷|推断|相減|相减|相加|加總|加总|折合|合計|合计|總計|总计/;
 /** A count of the things a sentence lists, a step or an ordinal: no quantity of a source. */
 const STRUCTURE = [
   /(?:第|步驟|步骤|Step|step|STEP|方法|方案|階段|阶段|Phase|phase)\s*[0-9一二兩两三四五六七八九十]+/g,
@@ -40,18 +40,27 @@ const STRUCTURE = [
 ];
 const CITE = /\[\^[^\]\n]+\]|\[[^\]\n]*\]\([^)\n]*\)|<a\b[^>\n]*>|https?:\/\/[^\s<>)\]"']+/g;
 const BARE_SMALL = 10;
+/** Words of a sentence about the look-up itself: what was not found, or a page that did not open. */
+const LOOKED_FOR =
+  /(?:沒有?|没有?|未能?|無法|无法)(?:查到|找到|查證|查证|核對|核对|開啟|开启|打開|打开|取得|讀取|读取|判斷|判断|確認|确认)|查無|查无|(?:資料|资料)不足|打不開|打不开|[讀读]不到|[沒没][讀读]到|\b(?:not found|no (?:source|data)|could ?n[o']t (?:be )?(?:open|find|read|verif|load)\w*|blocked|unavailable|insufficient data)\b/i;
+/** A web server's error code. */
+const ERROR_CODE =
+  /(?<![\d.,])(?:HTTP\s*)?(?:40[0-9]|410|429|451|50[0-4]|52[0-6])(?![\d%％]|[.,]\d|\s*[萬万億亿千百元美人家件個个])/gi;
+
+/** Whether a sentence only says that the research found nothing: it states no number and nothing a source could hold. */
+export const saysNotFound = (sentence: string): boolean => LOOKED_FOR.test(sentence) && !sourceNumbers(sentence).length;
 /** Whether `full` is `bare` with a unit the note names elsewhere (a table's header). */
-const scaled = (full: string, bare: string): boolean =>
+export const scaled = (full: string, bare: string): boolean =>
   [1, 1e3, 1e4, 1e6, 1e8, 1e9].some(
     scale => Math.abs(Number(full) - Number(bare) * scale) <= Math.abs(Number(full)) * 1e-9
   );
 /** A line with a picture: its digits are no figure of the note, and it stands on no sentence. */
 const MEDIA_LINE = /!\[[^\]\n]*\]\(|<img\b/i;
 /** A link or an address, whole. */
-const LINK = /\[[^\]\n]*\]\([^)\n]*\)|<a\b[^>\n]*>|https?:\/\/[^\s<>)\]"']+/g;
+export const LINK = /\[[^\]\n]*\]\([^)\n]*\)|<a\b[^>\n]*>|https?:\/\/[^\s<>)\]"']+/g;
 
 /** The sentences of a line; a ? or a full stop inside a link or an address (…/p?id=9) ends none. */
-function linkSafeSentences(line: string): string[] {
+export function linkSafeSentences(line: string): string[] {
   const links: string[] = [];
   const held = line.replace(LINK, link => `\uE000${links.push(link) - 1}\uE001`);
   return sentencesOf(held).map(sentence =>
@@ -92,7 +101,7 @@ export interface CoverageResult {
 }
 
 /** The page address behind each footnote label of the note. */
-function footnoteUrls(lines: readonly string[]): Map<string, string[]> {
+export function footnoteUrls(lines: readonly string[]): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const line of lines) {
     const match = DEFINITION.exec(line);
@@ -103,7 +112,7 @@ function footnoteUrls(lines: readonly string[]): Map<string, string[]> {
 }
 
 /** The addresses a sentence cites: its footnote marks' pages and its own links. */
-function citedBy(sentence: string, byLabel: ReadonlyMap<string, string[]>): string[] {
+export function citedBy(sentence: string, byLabel: ReadonlyMap<string, string[]>): string[] {
   const urls: string[] = [];
   for (const mark of sentence.matchAll(/\[\^([^\]\n]+)\]/g))
     urls.push(...(byLabel.get(mark[1].trim().toLocaleLowerCase()) ?? []));
@@ -111,8 +120,10 @@ function citedBy(sentence: string, byLabel: ReadonlyMap<string, string[]>): stri
 }
 
 /** The numbers of a sentence that a source could hold (see the head of this file). */
-function sourceNumbers(sentence: string): Written[] {
+export function sourceNumbers(sentence: string): Written[] {
   let text = sentence.replace(CITE, " ").normalize("NFKC");
+  // "頁面 403 無法開啟": the code of a page that did not open is no figure of the note.
+  if (LOOKED_FOR.test(text)) text = text.replace(ERROR_CODE, " ");
   for (const pattern of STRUCTURE) text = text.replace(pattern, " ");
   return amountsWithStep(withoutWhen(spelled(text))).filter(
     item => !(Number.isInteger(Number(item.amount)) && Number(item.amount) <= BARE_SMALL) && Number(item.amount) > 0

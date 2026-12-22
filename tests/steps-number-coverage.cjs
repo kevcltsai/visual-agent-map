@@ -106,3 +106,19 @@ test('a page linked inline (no footnote, no tag) holds an untagged number', () =
   const line = `空置率 9.7%（[來源](${B})）。`;
   assert.equal(dropUncovered(line, [], url => (url === B ? '空置率 9.7%' : undefined)).removed, 0);
 });
+
+// The third live check (assets/leon/2026-12-22-number-coverage-live3): the one counted sentence was a page that did not open.
+test('the error code of a page that did not open is no figure, in any section; a real figure beside it still counts', () => {
+  const line = '> 以上只來自兩個教學網站，不是權威標準；也沒有查到繁體中文來源（uptogo 頁面 403 無法開啟），且沒有核對過圖片或影片。';
+  assert.equal(dropUncovered(note(['### 限制與缺口', line]), [], pageOf).removed, 0);
+  assert.equal(dropUncovered(note(['頁面 403 無法開啟，空置率達 9.7%[^1]。']), [], pageOf).removed, 1);
+  assert.equal(dropUncovered(note(['會員有 403 人[^1]。']), [], pageOf).removed, 1, 'without a word of a failed page it is a number');
+  assert.equal(dropUncovered(note(['沒有查到分區資料，全市約 500 萬輛[^1]。']), [], pageOf).removed, 1, 'a number with a unit is no code');
+});
+
+const { saysNotFound } = load('core/number-coverage.ts');
+test('saysNotFound: a sentence that only says nothing was found, never one that states a figure', () => {
+  for (const text of ['也沒有查到繁體中文來源（uptogo 頁面 403 無法開啟）', '完整階段標準資料不足', 'No source was found for the later stages.'])
+    assert.equal(saysNotFound(text), true, text);
+  for (const text of ['資料不足，但空置率約 9.7%', '以約 60 BPM 起步', '兩家口徑不同']) assert.equal(saysNotFound(text), false, text);
+});

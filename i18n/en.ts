@@ -1265,6 +1265,9 @@ export const en = {
   "ui.card_depth_research_first_0_1_2":
     "Researches the {0} cards at the bottom, then level by level · rewrites up to {1} notes · at most {2} AI calls",
   "ui.card_depth_as_is": "Integrate what is there",
+  "ui.card_depth_one_as_is_0": "Uses what is there, no research · rewrites this card's note · at most {0} AI calls",
+  "ui.card_depth_one_research_0_1_2":
+    "Researches {0} subcards, then writes this card · rewrites up to {1} notes · at most {2} AI calls",
   "ui.topic_chat_sources_note": "Sources: this card's note",
   "ui.topic_chat_sources_note_map_one": "Sources: this card's note + 1 data source",
   "ui.topic_chat_sources_note_map_0": "Sources: this card's note + {0} data sources",

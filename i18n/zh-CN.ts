@@ -1187,6 +1187,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.card_depth_bottom_up_0_1": "用现有内容逐层收上来，不补研究 · 改写 {0} 篇笔记 · 最多 {1} 次 AI",
   "ui.card_depth_research_first_0_1_2": "先研究最底层的 {0} 张，再逐层收上来 · 改写 {1} 篇笔记 · 最多 {2} 次 AI",
   "ui.card_depth_as_is": "只用现有内容整合",
+  "ui.card_depth_one_as_is_0": "用现有内容写这张，不补研究 · 改写 1 篇笔记 · 最多 {0} 次 AI",
+  "ui.card_depth_one_research_0_1_2": "先研究底下的 {0} 张，再写这张 · 改写 {1} 篇笔记 · 最多 {2} 次 AI",
   "ui.topic_chat_sources_note": "来源：本卡笔记",
   "ui.topic_chat_sources_note_map_one": "来源：本卡笔记＋1 份数据源",
   "ui.topic_chat_sources_note_map_0": "来源：本卡笔记＋{0} 份数据源",

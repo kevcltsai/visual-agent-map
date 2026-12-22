@@ -236,12 +236,14 @@ export class CardAi {
       ],
       "bottom-up": [
         deep ? t("ui.topic_chat_choice_bottom_up") : t("ui.card_depth_as_is"),
-        t("ui.card_depth_bottom_up_0_1", stats.parents, calls("bottom-up"))
+        deep
+          ? t("ui.card_depth_bottom_up_0_1", stats.parents, calls("bottom-up"))
+          : t("ui.card_depth_one_as_is_0", calls("bottom-up"))
       ],
       "research-first": [
         t("ui.topic_chat_choice_research_first"),
         t(
-          "ui.card_depth_research_first_0_1_2",
+          deep ? "ui.card_depth_research_first_0_1_2" : "ui.card_depth_one_research_0_1_2",
           stats.unresearchedLeaves,
           stats.unresearchedLeaves + stats.parents,
           calls("research-first")

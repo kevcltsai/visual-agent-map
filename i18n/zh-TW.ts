@@ -1187,6 +1187,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.card_depth_bottom_up_0_1": "用現有內容逐層收上來，不補研究 · 改寫 {0} 篇筆記 · 最多 {1} 次 AI",
   "ui.card_depth_research_first_0_1_2": "先研究最底層的 {0} 張，再逐層收上來 · 改寫 {1} 篇筆記 · 最多 {2} 次 AI",
   "ui.card_depth_as_is": "只用現有內容整合",
+  "ui.card_depth_one_as_is_0": "用現有內容寫這張，不補研究 · 改寫 1 篇筆記 · 最多 {0} 次 AI",
+  "ui.card_depth_one_research_0_1_2": "先研究底下的 {0} 張，再寫這張 · 改寫 {1} 篇筆記 · 最多 {2} 次 AI",
   "ui.topic_chat_sources_note": "來源：本卡筆記",
   "ui.topic_chat_sources_note_map_one": "來源：本卡筆記＋1 份資料來源",
   "ui.topic_chat_sources_note_map_0": "來源：本卡筆記＋{0} 份資料來源",

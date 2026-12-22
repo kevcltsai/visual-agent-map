@@ -2782,6 +2782,7 @@ integrationTest('card AI menu: integrating fresh subcards (one level, never rese
     assert.equal(h.last().text, t('ui.card_depth_message_one_0_1', 1, 1));
     const options = h.choices();
     assert.equal(options.length, 3, 'research first, what is there, Cancel');
+    assert.ok(!options.some(option => /level by level|at the bottom/.test(option.children.map(child => child.text).join(' '))), 'one level is not told as several');
     assert.deepEqual(changedPaths(before, await snapshot(h)), []);
     options[at].click(); await waitFor(() => requests.length > 0); await h.settled();
     assert.equal(h.last().failed, undefined, h.last().text);

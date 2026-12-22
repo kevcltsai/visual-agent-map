@@ -1204,12 +1204,10 @@ export class MapChatConversation {
             if (alive()) {
               const failure = this.ports.errorText(error);
               const timedOut = isTimeoutError(error);
-              // A round that is sent again at once (below) writes its cards anew.
-              const again = !timedOut && this.ports.autoApply() && run.retriedRound !== run.state.round;
-              const kept = again ? null : this.keepable(run);
+              const kept = this.keepable(run);
               if (kept) {
                 failure.text =
-                  t("ui.map_growing_failed_0_1", failureReason(failure.text), addedCards(kept)) +
+                  t("ui.map_growing_failed_0_1", failureReason(error, failure.text), addedCards(kept)) +
                   keptNextStep(this.grown!.cards);
                 failure.wrapped = true;
                 turn.assistant.kept = true;
@@ -1227,8 +1225,8 @@ export class MapChatConversation {
                 this.releaseChatTask();
                 void this.keepGrown(kept);
               }
-              // A round that already waited out the provider's timeout is not sent again on its own: that would double the wait.
-              if (timedOut || !this.ports.chain().retryAutoRound(run, origin))
+              // Kept cards are not written a second time by a resend. A round that already waited out the provider's timeout is not sent again on its own: that would double the wait.
+              if (kept || timedOut || !this.ports.chain().retryAutoRound(run, origin))
                 this.ports.chain().interruptChain(run, "failed");
             }
             return;
@@ -1352,8 +1350,7 @@ export class MapChatConversation {
     // Before the panel marks the answer stopped: the record keeps the text that had streamed in.
     this.ports.endRecord("stopped");
     const said = kept ? t("ui.map_growing_stopped_0", addedCards(kept)) + keptNextStep(this.grown!.cards) : undefined;
-    const stoppedAnswer = this.ports.panel()?.transcript().at(-1);
-    if (kept && stoppedAnswer) stoppedAnswer.kept = true;
+    if (kept && this.steer) this.steer.turn.assistant.kept = true;
     this.ports.panel()?.markStopped(said);
     if (kept) void this.keepGrown(kept);
     else this.setGrown(null);

@@ -4442,6 +4442,19 @@ integrationTest('growing map: a failure midway keeps the finished cards, says wh
   await h.view.historyTravel.travel(false); assert.equal(h.view.map.nodes.length, 0);
 });
 
+integrationTest('growing map: kept cards never come with an invitation to send it all again (Stop, an unreadable reply, a quota, auto-apply)', async () => {
+  const retry = h => findAll(h.view.chat.el, i => hasClass(i, 'vam-map-chat-retry')).length; const kept = h => until(() => h.view.map.nodes.length === 4 && !h.view.mapChatConversation.applying);
+  const stopped = await growingMap(); stopped.show(FIRST_CARDS, null); stopped.h.view.mapChatConversation.stopMapChat(); await kept(stopped.h); assert.equal(retry(stopped.h), 0, 'Stop');
+  const fail = async (error, auto = false) => {
+    const g = await growingMap(); g.h.view.map.title = 'Untitled mind map'; g.h.view.chatTurn.chatAutoApply = auto; g.show(FIRST_CARDS, null, [{ kind: 'rename_map', title: 'Sour coffee' }]);
+    g.gate.resolve(Promise.reject(error)); await g.sent; await kept(g.h); assert.equal(retry(g.h), 0); assert.equal(g.h.control.requests.length, 1, 'not sent again'); return visibleText(g.h.view.chat.el);
+  };
+  const unread = await fail(Object.assign(new Error('bad'), { name: 'MapChatError', code: 'invalid' })); assert.match(unread, /rest of the AI's reply could not be read/); assert.doesNotMatch(unread, /try again/i);
+  for (const file of ['zh-TW', 'zh-CN']) assert.doesNotMatch(/"ui\.map_growing_failed_invalid":\s*"([^"]+)"/.exec(fs.readFileSync(path.join(root, `i18n/${file}.ts`), 'utf8'))[1], /再/);
+  assert.match(await fail(new Error("You've hit your usage limit")), /quota resets|reset/i);
+  await fail(new Error('socket hang up'), true);
+});
+
 integrationTest('growing map: a failure before a card is finished keeps nothing and offers Retry as before', async () => {
   const g = await growingMap(); g.show([], { parentId: '', title: 'Cof' }); g.gate.resolve(Promise.reject(new Error('socket hang up'))); await g.sent;
   assert.equal(g.h.view.map.nodes.length, 0); assert.equal(g.cards().length, 0); assert.equal(findAll(g.h.view.chat.el, i => hasClass(i, 'vam-map-chat-retry')).length, 1);
@@ -4476,7 +4489,7 @@ integrationTest('first build with cards found in other maps: the cards are made 
 test('typed map name: the first sentence of the message, cut at a pause when long', () => {
   const { typedMapName } = load('core/map-chat-own-name.ts');
   assert.equal(typedMapName('  \n為什麼切洋蔥會流眼淚？怎麼切才不會'), '為什麼切洋蔥會流眼淚'); assert.equal(typedMapName('Use v1.5 of it. Now'), 'Use v1.5 of it');
-  assert.equal(typedMapName('我 35 歲，想從會計轉行做資料分析師，可是又擔心薪水變少、家裡開銷變大，幫我建一張心智圖想清楚'), '我 35 歲，想從會計轉行做資料分析師，可是又擔心薪水變少、家裡開銷變大'); assert.equal(typedMapName(' '), ''); assert.equal([...typedMapName('字'.repeat(90))].length, 40);
+  assert.equal(typedMapName('我 35 歲，想從會計轉行做資料分析師，可是又擔心薪水變少、家裡開銷變大，幫我建一張心智圖想清楚'), '我 35 歲，想從會計轉行做資料分析師，可是又擔心薪水變少、家裡開銷變大'); assert.equal(typedMapName(' '), ''); assert.equal(typedMapName('1. Compare A and B'), 'Compare A and B'); assert.equal(typedMapName('https://www.youtube.com/watch?v=x'), ''); assert.equal([...typedMapName('字'.repeat(90))].length, 40);
 });
 
 test('UX B1: the "consent" stage names no model, offers no Stop, and the model\'s seconds start when the user agrees', () => {

@@ -1,3 +1,5 @@
+import { rawErrorText } from "../../ai/plain-error";
+import { classifyProviderError } from "../../ai/provider-error";
 import type { GrowingCards } from "../../core/growing-cards";
 import { t } from "../../i18n";
 
@@ -29,5 +31,14 @@ export function keptNextStep(cards: GrowingCards): string {
     .join("");
 }
 
-/** The first sentence of a failure: what happened. The rest speaks of a map that was not changed and of sending it all again. */
-export const failureReason = (text: string): string => (/^.+?(?:。|\.(?=\s|$))/u.exec(text)?.[0] ?? text).trim();
+/**
+ * Why the AI stopped early, for a message that keeps the cards: the usual text also says that the map was not changed and to send it
+ * all again, which would make the cards twice. Only what must be done first (sign in, wait for the quota) stays.
+ */
+export function failureReason(error: unknown, text: string): string {
+  if ((error as { code?: unknown } | null)?.code === "invalid") return t("ui.map_growing_failed_invalid");
+  const reason = (/^.+?(?:。|\.(?=\s|$))/u.exec(text)?.[0] ?? text).trim();
+  const kind = classifyProviderError(rawErrorText(error));
+  const first = kind === "quota" ? t("error.plain_next_quota") : kind === "auth" ? t("error.plain_next_signin") : "";
+  return first ? `${reason}\n${first}\n` : reason;
+}

@@ -3080,6 +3080,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_growing_under_0": "底下 {0} 张",
   "ui.map_growing_listed": "正在列出第一层…",
   "ui.map_growing_failed_0_1": "{0}写好的 {1} 张留在图上，复原一次就能全部拿掉。",
+  "ui.map_growing_failed_invalid": "AI 后面写的内容读不出来。",
   "ui.map_growing_missing_0": "还没写的第一层：{0}。",
   "ui.map_growing_unfinished_0": "“{0}”这一支可能还没写完。",
   "ui.map_growing_add_0": "想补上，就打字告诉 AI，例如：补上“{0}”这一支。",

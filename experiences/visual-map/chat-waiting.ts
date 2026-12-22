@@ -63,7 +63,9 @@ export class ChatChainWait {
     const state = this.chainWaitingState;
     if (!els || !state) return;
     // The label sits in a live region: rewriting the same text every second can be read out again, so only a change is written.
-    const label = t("ui.map_chat_chain_wait_label_0_1_2", this.waitWord(state), state.settled, state.total);
+    const label = state.failed
+      ? t("ui.map_chat_chain_wait_label_failed_0_1_2_3", this.waitWord(state), state.settled, state.total, state.failed)
+      : t("ui.map_chat_chain_wait_label_0_1_2", this.waitWord(state), state.settled, state.total);
     if (els.label.textContent !== label) els.label.setText(label);
     const seconds = Math.max(0, Math.round((this.host.clockNow() - this.chainWaitingSince) / 1000));
     els.elapsed.setText(

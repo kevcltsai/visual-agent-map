@@ -2745,6 +2745,12 @@ test('work line: while writing, the bar says which chapter of how many is in wor
   const fixing = ui.bookBarState({ ...data, autoFixes: { b: 1 } }, progress({ phase: 'writing', total: 5, current: [{ nodeId: 'b', step: 'write', startedAt: 1 }] }), id => stages[id], undefined, st, id => titles[id]);
   assert.equal(fixing.workLine.at, '正在修改第 2 章（共 2 章）：〈第二章卡〉');
   assert.equal(ui.bookBarState(data, progress({ phase: 'writing', total: 5, current: [{ nodeId: 'b', step: 'write', startedAt: 1 }] }), id => stages[id]).workLine, undefined, 'no structure: the old line');
+  // A chapter with a section that still needs the owner is written, but not "proofread": it is named apart, never counted as passed.
+  stages.a2 = 'needs-review';
+  assert.equal(at('b', 'write').workLine.done, '寫完 1 章・校對完 0 章・1 章要你看');
+  stages.a2 = 'checked';
+  assert.equal(at('b', 'write').workLine.done, '寫完 1 章・校對完 1 章');
+  stages.a2 = 'written';
   const parent = dom.element('div');
   const bar = ui.renderBookBar(parent, at('b', 'write'), { stop() {} });
   const all = texts(bar);

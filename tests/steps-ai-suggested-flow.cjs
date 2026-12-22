@@ -674,6 +674,15 @@ test('looked up again: a sentence the user had looked up again may go, without a
   await researchOnce(k, { detail: others }, { superseded: ['Another sentence.'] });
   assert.ok((await k.read()).detail.includes('> The plane is 60 degrees.'));
 });
+test('looked up again: a whole sentence is taken out whatever its links or emphasis; a piece of one leaves the sentence whole', () => {
+  const { withoutSentences } = load('core/steps/task/merge-check.ts');
+  const text = '- A taxi costs **1.5** [src](https://a.test). The bus is 1.2.\n每月約 1.5 萬元，比搭車多 35%。每週 3 小時。';
+  assert.equal(withoutSentences(text, ['A taxi costs 1.5 src.']).includes('taxi'), false);
+  assert.equal(withoutSentences(text, ['A taxi costs 1.5.']).includes('taxi'), false);
+  assert.equal(withoutSentences(text, ['1.5 萬元']), text);
+  assert.equal(withoutSentences(text, ['每月約 1.5 萬元，比搭車多 35%。']).endsWith('每週 3 小時。'), true);
+  assert.equal(withoutSentences(text, []), text);
+});
 
 // map-chat-hard-rules 02: a whole rewrite the user asked for ("fresh") is not held to the note's old sections.
 test('flow: a rewrite of a note with sections lets the AI decide them again; the next ordinary run follows the note again', async () => {

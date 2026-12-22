@@ -20,6 +20,7 @@ interface ChatBatchPanel {
 /** Every press of "Look it up again" is answered in one line, also when nothing is left open. */
 const lookedWords = (outcome: ChatLookOutcome): string => {
   if (outcome.kind === "failed") return t("ui.map_chat_look_failed");
+  if (outcome.kind === "unchecked") return t("ui.map_chat_look_unchecked");
   if (outcome.kind === "backed") return t("ui.map_chat_look_backed");
   if (outcome.kind === "same") return t("ui.map_chat_look_same");
   return outcome.was && outcome.now
@@ -52,6 +53,7 @@ export class ChatBatchView {
       t("ui.trust_gap_sentences"),
       t("ui.map_chat_look_failed"),
       t("ui.map_chat_look_same"),
+      t("ui.map_chat_look_unchecked"),
       t("ui.map_chat_open_more_0", 0),
       t("ui.map_chat_open_again_title"),
       t("ui.map_chat_open_again"),
@@ -124,7 +126,7 @@ export class ChatBatchView {
   /** The sentences of a finding no source holds: which ones, and the two things the user can do; either makes them go away. */
   private buildOpen(line: HTMLElement, message: MapChatMessage, answer: ChatBatchAnswer, open: string[]): void {
     const box = line.createDiv("vam-map-chat-open");
-    if (answer.outcome?.kind === "failed") box.createDiv({ text: t("ui.map_chat_look_failed") });
+    if (answer.outcome) box.createDiv({ text: lookedWords(answer.outcome) });
     box.createDiv({
       text: t(answer.again ? "ui.map_chat_open_again_title" : "ui.trust_gap_sentences")
     });

@@ -43,7 +43,7 @@ export const asRead = (text: string): string =>
     .replace(/<[^>\n]+>|\*\*|__|`/g, "")
     .replace(/\s+/g, " ")
     .trim();
-const squeezed = (text: string): string => asRead(text).normalize("NFKC").replace(/\s+/g, "");
+export const squeezed = (text: string): string => asRead(text).normalize("NFKC").replace(/\s+/g, "");
 
 /** The doubted sentences that still stand in `note`, each once and as read; one inside another is left to the longer one. */
 export function openSentences(doubted: readonly string[], note: string): string[] {

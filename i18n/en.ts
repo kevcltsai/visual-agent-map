@@ -3302,6 +3302,7 @@ export const en = {
   "ui.map_chat_look_changed": "Looked up again: the answer is updated.",
   "ui.map_chat_look_changed_0_1": "Looked up again: {0} is now {1}.",
   "ui.map_chat_look_backed": "Looked up again: there is a source now, the answer stays the same.",
+  "ui.map_chat_look_unchecked": "Looked up again, but the sources could not be checked.",
   "ui.settings_preview_size_desc": "Size of the preview card when you hover a card.",
   "ui.settings_map_folder_desc_0": "Inside {0}/. Renaming moves existing files too.",
   "ui.settings_advanced_name": "Advanced and troubleshooting",

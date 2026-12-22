@@ -486,19 +486,23 @@ test('answer: a look-up again that leaves nothing open says in one line what cam
   assert.deepEqual(plain(lookOutcome('單人約 1.2 萬元（計程車約 1.5 萬）', '單人約 1.2 萬元（計程車約 1.6 萬）')), { kind: 'changed', was: '1.5 萬', now: '1.6 萬' });
   assert.deepEqual(plain(lookOutcome('From 3 to 5', 'From 4 to 6')), { kind: 'changed' });
   assert.deepEqual(plain(lookOutcome('Same 1. ', 'Same 1.')), { kind: 'same' });
+  // Another thing, or the same amount written another way, did not "become" the other.
+  assert.deepEqual(plain(lookOutcome('每趟約 3.4 小時', '每月約 1.2 萬元')), { kind: 'changed' });
+  assert.deepEqual(plain(lookOutcome('每月約 1.2 萬元', '每個月約 12,000 元')), { kind: 'changed' });
+  assert.deepEqual(plain(lookOutcome('每月約 1.2 萬元', '每月約 13,000 元')), { kind: 'changed', was: '1.2 萬元', now: '13,000 元' });
   const notes = { n1: { summary: 'About 1.5 by taxi.' } };
   const { instance, message, start, starts } = await answered({ notes });
   await settle(start, [done(1, { proof: { fixed: 0, unverified: 1, unreadable: 0, unchanged: 0, noSources: false, open: ['A taxi costs 1.5.'] } })]);
   instance.chat.refreshBatch = () => {};
   await instance.chatResearch.lookUpAgain(message, 'n1');
   notes.n1.summary = 'About 1.6 by taxi.';
-  await settle(starts[1], [done(1)]);
+  await settle(starts[1], [done(1, { proof: PROOF })]);
   assert.deepEqual(plain(message.batch.answers), [{ id: 'n1', title: 'Topic 1', text: 'About 1.6 by taxi.', outcome: { kind: 'changed', was: '1.5', now: '1.6' } }]);
   // The sentence left the note, yet the summary still gives its number (the log of the note does not count): it is still without a source.
   notes.n1 = { summary: 'About 1.6 by taxi.', detail: '### Costs\nNothing on taxis.\n\n### Update log\n- It was 1.6 by taxi.' };
   message.batch.answers[0].open = ['A taxi costs 1.6.'];
   await instance.chatResearch.lookUpAgain(message, 'n1');
-  await settle(starts[2], [done(1)]);
+  await settle(starts[2], [done(1, { proof: PROOF })]);
   assert.deepEqual(plain(message.batch.answers[0].open), ['A taxi costs 1.6.']);
   assert.equal(message.batch.answers[0].again, true);
   message.batch.answers = [{ id: 'n1', title: 'Topic 1', text: 'About 1.6 by taxi.', outcome: { kind: 'changed', was: '1.5', now: '1.6' } }];
@@ -534,6 +538,32 @@ test('answer: a number whose sentence was taken out of the note, but that the fi
   await settle(start, [done(1, { proof: { ...PROOF, lookedTwice: true, gone: ['A taxi costs 1.5.', 'A bike costs 9.'] } })]);
   assert.deepEqual(plain(message.batch.answers[0].open), ['A taxi costs 1.5.']);
   assert.equal(message.batch.answers[0].again, true);
+});
+test('answer: a look-up again whose sources were not checked keeps the sentences and says so; it never rewrites the whole note', async () => {
+  const open = ['A taxi costs 700.'];
+  for (const proof of [undefined, { ...PROOF, skipped: { phase: 'proof', reason: 'timeout' } }, { ...PROOF, noSources: true }]) {
+    const notes = { n1: { summary: 'About 700 by taxi.', detail: 'A taxi costs 700.' } };
+    const { instance, message, start, starts } = await answered({ notes });
+    await settle(start, [done(1, { proof: { ...PROOF, open } })]);
+    instance.chat.refreshBatch = () => {};
+    message.batch.request.rewrite = true;
+    await instance.chatResearch.lookUpAgain(message, 'n1');
+    assert.equal(starts[1].request.rewrite, undefined, 'what the user wrote since stays');
+    await settle(starts[1], [done(1, { proof })]);
+    const [answer] = plain(message.batch.answers);
+    assert.deepEqual([answer.open, answer.again, answer.outcome, answer.looking], [open, undefined, { kind: 'unchecked' }, undefined]);
+  }
+});
+test('answer: a note that cannot be read after a look-up again gives the choice back', async () => {
+  const { instance, message, start, starts } = await answered({ notes: { n1: { summary: 'About 700 by taxi.' } } });
+  await settle(start, [done(1, { proof: { ...PROOF, open: ['A taxi costs 700.'] } })]);
+  instance.chat.refreshBatch = () => {};
+  await instance.chatResearch.lookUpAgain(message, 'n1');
+  instance.plugin.repo.readNote = async () => { throw new Error('gone'); };
+  instance.plugin.logs = { appendLog() {} };
+  await settle(starts[1], [done(1)]);
+  assert.equal('looking' in message.batch.answers[0], false);
+  assert.deepEqual(plain(message.batch.answers[0].open), ['A taxi costs 700.']);
 });
 test('answer: a look-up again that found a source says so, the answer unchanged', async () => {
   const notes = { n1: { summary: 'About 700 by taxi.', detail: 'A taxi costs 700.' } };

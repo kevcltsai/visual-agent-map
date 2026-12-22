@@ -3089,6 +3089,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_look_changed": "再查過了，答案已更新。",
   "ui.map_chat_look_changed_0_1": "再查過了：{0}改成 {1}。",
   "ui.map_chat_look_backed": "再查過了，這次有來源，答案不變。",
+  "ui.map_chat_look_unchecked": "再查過了，但這次沒能核對來源。",
   "ui.settings_preview_size_desc": "滑鼠移到卡片時，預覽卡的大小。",
   "ui.settings_map_folder_desc_0": "在 {0}/ 底下。改名會連同既有檔案一起搬。",
   "ui.settings_advanced_name": "進階與疑難排解",

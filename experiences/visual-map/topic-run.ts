@@ -75,7 +75,7 @@ import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
 import { formatIssuesPatch, summaryForPrompt } from "./note-write-helpers";
 import { isBudgetExhausted } from "../../core/admission";
 import { plannedUpdateMode, SUMMARY_MANUAL, summaryOwner } from "../../core/detail-ai-hash";
-import { keepDroppedContent } from "../../core/steps/task/merge-check";
+import { keepDroppedContent, withoutSentences } from "../../core/steps/task/merge-check";
 import { isLookupOverBudget } from "../../ai/context-builder";
 import { lookThenWrite, lookupRequest } from "./card-lookup";
 import type { RunStyle } from "../../ai/note-style-store";
@@ -1064,7 +1064,7 @@ export class TopicRuns {
           latest.detail.trim()
         ) {
           const kept = keepDroppedContent({
-            oldDetail: (options.superseded ?? []).reduce((text, gone) => text.replaceAll(gone, ""), latest.detail),
+            oldDetail: withoutSentences(latest.detail, options.superseded ?? []),
             newDetail: composed,
             summary: result.summary,
             references: visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language)),

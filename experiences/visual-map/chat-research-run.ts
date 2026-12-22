@@ -24,11 +24,12 @@ import {
   summarizeChatBatch,
   type ChatBatch,
   type ChatBatchAnswer,
-  type ChatBatchRequest
+  type ChatBatchRequest,
+  type ChatLookOutcome
 } from "../../core/map-chat-batch";
 import { researchImageLine, researchProofLine } from "./research-proof-lines";
 import type { ResearchImageOutcome } from "../../core/steps/research-image/outcome";
-import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
+import { openSentences, type ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import { chatResearchRequest } from "../../core/map-chat-plan";
 import type { RecordEventKind } from "../../core/map-chat-records";
 import type VisualAgentMapPlugin from "../../main";
@@ -152,8 +153,6 @@ export interface ChatResearchHost {
 /** Starts and reruns the research batches the map chat asks for, and keeps their task line in the chat up to date. */
 export class ChatResearchRun {
   constructor(private readonly host: ChatResearchHost) {}
-  /** Cards whose open sentences the user sent to be looked up again: what is still open after that has no source to be found. */
-  private readonly lookedUpAgain = new Set<string>();
   /** What the buttons under a research in the chat do. */
   batchActions(): Required<Pick<MapChatHost, "rerunBatch" | "skipOpen" | "lookUpAgain">> {
     return {
@@ -198,12 +197,13 @@ export class ChatResearchRun {
     );
     answer.looking = true;
     delete answer.outcome;
-    this.lookedUpAgain.add(id);
+    // Only what was asked is looked up: a first request to rewrite the whole note must not replace what the user wrote since.
+    const { rewrite: _rewrite, ...request } = batch.request;
     try {
       await this.runAgain(chat, message, batch, [{ id, title: answer.title }], {
-        ...batch.request,
+        ...request,
         // What was asked first still stands, so the new finding answers it too.
-        requirements: [batch.request.requirements, ask].filter(Boolean).join("\n\n"),
+        requirements: [request.requirements, ask].filter(Boolean).join("\n\n"),
         superseded: answer.open
       });
     } finally {
@@ -211,12 +211,11 @@ export class ChatResearchRun {
       if (answer.looking && !batch.running) this.stopLooking(message, batch);
     }
   }
-  private stopLooking(message: MapChatMessage, batch: ChatBatch): void {
+  private stopLooking(message: MapChatMessage, batch: ChatBatch, kind: "failed" | "unchecked" = "failed"): void {
     for (const answer of batch.answers ?? [])
       if (answer.looking) {
         delete answer.looking;
-        answer.outcome = { kind: "failed" };
-        this.lookedUpAgain.delete(answer.id);
+        answer.outcome = { kind };
       }
     this.host.chat()?.refreshBatch(message);
   }
@@ -342,7 +341,10 @@ export class ChatResearchRun {
               if (told) show();
               if (message && batch.answers?.some(answer => answer.looking)) this.stopLooking(message, batch);
             })
-            .catch((error: unknown) => this.plugin.logs.appendLog("warn", `Map chat answer: ${errorMessage(error)}`));
+            .catch((error: unknown) => {
+              this.plugin.logs.appendLog("warn", `Map chat answer: ${errorMessage(error)}`);
+              if (message) this.stopLooking(message, batch, "unchecked");
+            });
         } else if (rerun) {
           batch.ended = true;
           record("research_batch_end");
@@ -391,24 +393,31 @@ export class ChatResearchRun {
       const proof = proofs.get(id);
       const detail = withoutLogSections(note.detail ?? "");
       const before = looked?.open ?? [];
+      // Not proofread, or no source could be read: the new text proves nothing about the sentences that were open.
+      const unchecked = !!looked && (!proof || !!proof.skipped || proof.noSources);
+      const standing = unchecked
+        ? before.filter(
+            sentence => openSentences([sentence], `${text}\n${detail}`).length || stillSaid([sentence], detail)
+          )
+        : [];
       const left = leftInFinding(text, [...(proof?.gone ?? []), ...before], detail);
-      const unsourced = [...new Set([...openInFinding(text, proof?.open ?? [], detail, left), ...left])].slice(
-        0,
-        CHAT_OPEN_KEPT
-      );
+      const unsourced = [
+        ...new Set([...openInFinding(text, proof?.open ?? [], detail, [...standing, ...left]), ...standing, ...left])
+      ].slice(0, CHAT_OPEN_KEPT);
       // Full research looks once more at another source by itself: what is open after that is not offered to be looked up again.
-      const again = this.lookedUpAgain.has(id) || proof?.lookedTwice === true;
+      const again = !unchecked && (!!looked || proof?.lookedTwice === true);
+      const outcome: ChatLookOutcome | undefined = unchecked
+        ? { kind: "unchecked" }
+        : looked && !unsourced.length
+          ? lookOutcome(looked.text, text, stillSaid(before, detail))
+          : undefined;
       tell({
         id,
         title: note.title || title,
         text,
-        ...(unsourced.length
-          ? { open: unsourced, ...(again ? { again: true as const } : {}) }
-          : looked
-            ? { outcome: lookOutcome(looked.text, text, !!proof && !proof.skipped && stillSaid(before, detail)) }
-            : {})
+        ...(unsourced.length ? { open: unsourced, ...(again ? { again: true as const } : {}) } : {}),
+        ...(outcome ? { outcome } : {})
       });
-      this.lookedUpAgain.delete(id);
       told = true;
     }
     return told;

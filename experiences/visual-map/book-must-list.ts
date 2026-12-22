@@ -141,7 +141,8 @@ export function leftHint(
   fixAgain?: Pick<FixAgainPlan, "book" | "chapters" | "retry">
 ): string[] {
   const settles = (item: BookMustItem): TranslationKey => {
-    if (item.reason === "ai_locked") return "ui.book_left_hint_locked";
+    if (item.reason === "ai_locked" && (item.nodeId ? fixAgain?.chapters : fixAgain?.book))
+      return "ui.book_left_hint_locked";
     if (item.nodeId) return fixAgain?.chapters || fixAgain?.retry ? "ui.book_left_hint" : "ui.book_left_hint_rewrite";
     if (item.reason === "proof_incomplete") return "ui.book_left_hint_incomplete";
     return fixAgain?.book && !AI_AGAIN_EXCLUDED.includes(item.reason)

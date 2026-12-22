@@ -3684,6 +3684,7 @@ export const en = {
   "ui.book_progress_at_card_0": "Now writing card {0}",
   "ui.book_stopped_done_0_1": "Stopped · {0}/{1} chapters done",
   "ui.book_stopped_done_cards_0_1": "Stopped · {0}/{1} cards done",
+  "ui.book_stopped_proof_left": "proofreading left",
   "ui.book_struct_show": "Show ▸",
   "ui.book_struct_hide": "Hide ▾",
   "ui.book_struct_refused_missing": "The archived note was not found, so nothing was undone.",

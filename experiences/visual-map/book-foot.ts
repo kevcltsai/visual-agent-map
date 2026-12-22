@@ -54,9 +54,13 @@ export function cellText(cell: StageCell): string {
   if (cell.key === "plan" && cell.state === "on") return "";
   return t("ui.book_cell_done_0_1", cell.done, cell.total);
 }
-/** How far a stopped run got: its finished cards, or, once every card is finished, the whole-book check that is left (never a full count). */
+/** How far a stopped run got: its finished cards, or, once every card is finished, the proofreading that is left (never a full count: a card counts as finished before its AI proofread). */
 export function stoppedText(model: BookProgressModel, settled: number, total: number, cards: boolean): string {
-  if (settled === total && model.stages.some(cell => cell.key === "proof" && cell.bookLeft))
-    return t("ui.book_cell_book_left");
+  if (total && settled === total && !model.jobs.bookProof.lit)
+    return t(
+      model.stages.some(cell => cell.key === "proof" && cell.bookLeft)
+        ? "ui.book_cell_book_left"
+        : "ui.book_stopped_proof_left"
+    );
   return t(cards ? "ui.book_stopped_done_cards_0_1" : "ui.book_stopped_done_0_1", settled, total);
 }

@@ -2922,6 +2922,16 @@ test('the proofread cell says the whole-book check is left, never a full count, 
   const stopped = bookData({ phase: 'writing', status: 'stopped', aiProof: cards });
   const said = texts(ui.renderBookBar(dom.element('div'), ui.bookBarState(stopped, undefined, () => 'checked'), calls().actions)).join('|');
   assert.ok(said.includes('還有整本校對') && !said.includes(`完成 ${n}/${n}`), said);
+  // The same with chapters still to be proofread by the AI, or one that needs a look.
+  const [first, ...rest] = bookData({}).order;
+  for (const [aiProof, stage] of [
+    [Object.fromEntries(rest.map(id => [id, slot()])), () => 'checked'],
+    [{}, () => 'checked'],
+    [cards, id => (id === first ? 'needs-review' : 'checked')]
+  ]) {
+    const bar = texts(ui.renderBookBar(dom.element('div'), ui.bookBarState({ ...stopped, aiProof }, undefined, stage), calls().actions)).join('|');
+    assert.ok(bar.includes('已停止|還有校對沒做完') && !bar.includes(`完成 ${n}/${n}`), bar);
+  }
   // The chief editor reads every plan once the cards are planned: the same rule.
   const plan = current => texts(ui.renderBookBar(dom.element('div'), ui.bookBarState(bookData({ phase: 'planning', globalPlanned: true }), doneProg({ phase: 'planning', active: true, current }), () => 'planned'), calls().actions)).join('|');
   for (const current of [[], [{ nodeId: '#plan-edit', step: 'plan', startedAt: 1 }]]) assert.match(plan(current), /企劃\|還有總編輯通讀/);
@@ -2949,6 +2959,8 @@ test('the line under the left-over list names what settles each kind that is the
   for (const mine of [slot({ open: [item('1', 'unfixable')] }), slot({ incomplete: true })])
     assert.match(hint(againData({ b: mine }, fixable)).text, /^看過不會減少：在那一章的卡片選「重寫這一篇」。整本書/);
   assert.match(hint(againData({}, slot({ locked: ['b'], incomplete: true, open: [item('1', 'ai_locked')] }))).text, /^鎖定的章節先解鎖/);
+  // Unlocked, but the re-check failed: there is no fix button, so it is not named.
+  assert.doesNotMatch(hint(againData({}, slot({ incomplete: true, open: [item('1', 'ai_locked')] }))).text, /再修一輪/);
   const busy = hint(againData(chapter, fixable), { active: true, current: [{ nodeId: 'a', step: 'proof', startedAt: 1 }] });
   assert.equal(busy.text, '');
   assert.equal(busy.state.fixAgain, undefined);

@@ -3433,6 +3433,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_progress_at_card_0": "正在写第 {0} 张卡",
   "ui.book_stopped_done_0_1": "已停止 · 完成 {0}/{1} 章",
   "ui.book_stopped_done_cards_0_1": "已停止 · 完成 {0}/{1} 张卡",
+  "ui.book_stopped_proof_left": "还有校对没做完",
   "ui.book_struct_show": "查看 ▸",
   "ui.book_struct_hide": "收起 ▾",
   "ui.book_struct_refused_missing": "找不到封存的笔记，没有还原任何东西。",

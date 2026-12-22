@@ -3434,6 +3434,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_progress_at_card_0": "正在寫第 {0} 張卡",
   "ui.book_stopped_done_0_1": "已停止 · 完成 {0}/{1} 章",
   "ui.book_stopped_done_cards_0_1": "已停止 · 完成 {0}/{1} 張卡",
+  "ui.book_stopped_proof_left": "還有校對沒做完",
   "ui.book_struct_show": "檢視 ▸",
   "ui.book_struct_hide": "收起 ▾",
   "ui.book_struct_refused_missing": "找不到封存的筆記，沒有還原任何東西。",

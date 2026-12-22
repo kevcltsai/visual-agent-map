@@ -1,3 +1,5 @@
+import type { OpenSentence } from "../../open-sources";
+
 /** What the proofread of one researched card came to; the completion lines are made from this (the consumers own the sentences). */
 
 /** Why the proofread or the fix did not take effect. The note stays as the research wrote it. */
@@ -23,6 +25,8 @@ export interface ResearchProofOutcome {
    * which ones to look at. Kept in memory only.
    */
   open?: string[];
+  /** `open`, one by one, with the source its place in the note links to and whether that page was read (core/open-sources.ts). Kept in memory only. */
+  openFrom?: OpenSentence[];
   /** Full research: what no page backed was looked at once more, so `open` alone says what is left; `unreadable` no longer does. */
   settled?: boolean;
   /** The second look was made and answered (`settled` is also set when it failed). */

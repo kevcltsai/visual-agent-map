@@ -51,6 +51,7 @@ import { webUrlKey } from "../../core/web-sources";
 import { stopWindow, proofReason, type GuardedNoteStore, type ResearchGuard } from "./research-guard";
 import { recheckNote } from "./research-recheck";
 import type { StagePorts } from "./topic-run-ports";
+import { openSources } from "../../core/open-sources";
 import { unsourcedCount } from "../../core/research-unsourced";
 import { allMatched } from "../../core/card-trust";
 
@@ -287,7 +288,8 @@ export class ResearchProof {
     // What the second look left open, as the note says it (a table row is no sentence that could be looked for again).
     let stillOpen: string[] = [];
     const gone: string[] = [];
-    let noteNow = `${input.saved.summary}\n${input.saved.detail}`;
+    let noteEnd: { summary: string; detail: string } = input.saved;
+    let readPageOf: (url: string) => string | undefined = () => undefined;
     const limit = ports.timeoutMs();
     const deadline = Date.now() + limit;
     const own = stopWindow(controller, limit);
@@ -378,6 +380,7 @@ export class ResearchProof {
         const source = sources.find(item => item.url && webUrlKey(item.url) === key);
         return source?.page !== undefined ? source.page : pages.get(key);
       };
+      readPageOf = pageOf;
       let applied: ReturnType<typeof applyNoteProof> | undefined;
       let edits: Awaited<ReturnType<typeof runNoteFix>> = [];
       if (proof?.targets.length) {
@@ -496,6 +499,7 @@ export class ResearchProof {
             timeoutMs: limit,
             signal: own.signal
           });
+          readPageOf = again.pageOf;
           detail = again.detail;
           summaryOut = again.summary;
           previewOut = again.preview;
@@ -563,7 +567,7 @@ export class ResearchProof {
         return outcome;
       }
       input.written(wrote);
-      noteNow = `${wrote.summary}\n${wrote.detail}`;
+      noteEnd = wrote;
       // Research editor: a figure whose number the fix took out of the note is not handed to the cards that wait for it.
       if (result.figures) {
         const before = noteNumbers(`${saved.summary}\n${saved.detail}`);
@@ -581,8 +585,11 @@ export class ResearchProof {
       outcome.skipped = { phase, reason: why(error) };
       return outcome;
     } finally {
-      const open = [...new Set([...stillOpen, ...openSentences(doubted, noteNow)])];
-      if (open.length) outcome.open = open;
+      const open = [...new Set([...stillOpen, ...openSentences(doubted, `${noteEnd.summary}\n${noteEnd.detail}`)])];
+      if (open.length) {
+        outcome.open = open;
+        outcome.openFrom = openSources(open, noteEnd, readPageOf);
+      }
       if (gone.length) outcome.gone = [...new Set(gone.map(asRead))];
       own.end();
     }

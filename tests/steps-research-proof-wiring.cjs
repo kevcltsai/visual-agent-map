@@ -445,7 +445,7 @@ async function sourced({ detail, summary = 'AI summary', allowed = [SA, SB], dow
 }
 /** The counts; which sentences they are (`open`) has its own checks. */
 const proofOf = h => {
-  const { open: _open, ...counts } = JSON.parse(JSON.stringify(h.log.done[0].proof));
+  const { open: _open, openFrom: _from, ...counts } = JSON.parse(JSON.stringify(h.log.done[0].proof));
   return counts;
 };
 const openOf = h => [...(h.log.done[0].proof.open ?? [])];

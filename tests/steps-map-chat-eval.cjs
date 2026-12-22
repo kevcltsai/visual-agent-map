@@ -829,3 +829,15 @@ test('replyRecommends: the product post-processing and the eval check share one 
   assert.equal(p.step.replyRecommends('做好了。建議選「補上反方」，因為證據少。', '補上反方（推薦）'), true);
   assert.equal(p.step.replyRecommends('將建立分析樹。', '補上反方'), false);
 });
+
+test('goal cases: the right branch passes; the wrong branch, a third branch, extra changes and an unasked goal fail', () => {
+  const goal = (...nodeIds) => item('set_goal', { description: '不同經濟狀況下的資產配置', nodeIds });
+  const add = item('add_child', { parentId: 'cycle', title: '資產配置' });
+  const good = { E21: [goal('w', 'c')], E22: [item('clear_goal')], E23: [], E24: [goal('asset', 'cycle')], E25: [goal('cycle')] };
+  for (const [id, actions] of Object.entries(good)) assert.deepEqual(failed(run(id, raw('我標出最接近的分支。', actions))), [], id);
+  const bad = {
+    E21: [[goal('c', 'w')], [goal('w', 'c', 'i')], [], [goal('w1')]], E22: [[], [goal('w')]], E23: [[goal('i')]],
+    E24: [[goal('cycle', 'asset')], [goal('asset'), item('delete_topic', { nodeId: 'job' })]], E25: [[goal('growth')], [goal('cycle'), add]]
+  };
+  for (const [id, replies] of Object.entries(bad)) for (const actions of replies) assert.ok(failed(run(id, raw('我標出最接近的分支。', actions))).length, `${id} ${JSON.stringify(actions.map(a => [a.kind, a.nodeIds]))}`);
+});

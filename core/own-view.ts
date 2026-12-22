@@ -81,9 +81,13 @@ const NAMED_GAP =
   /^(?:也|且|並|并|但|仍|尚|還|还|而|目前|本次|這次|这次|此次|本文)*(?:沒有?|没有?|未能?|尚未)(?:查到|找到|取得)(?!(?:已|可)?(?:核對|核对)?的?(?:資料|资料|數字|数字|數據|数据)$)[^的]{2,60}的?(?:資料|资料|數字|数字|數據|数据)$|^(?:also |but |and )?no (?:\w+ ){0,2}(?:data|figures?|numbers?|information) (?:on|for|about) .{3,} (?:was|were|could be) found$/i;
 const gapClauses = (sentence: string): string[] => clausesOf(sentence.replaceAll("、", ""));
 export const namesGap = (sentence: string): boolean => gapClauses(sentence).some(clause => NAMED_GAP.test(clause));
-/** Every clause of it names such a gap: nothing else is said beside it. */
+/** "沒有查到日本消費量已跌破 5,000 千袋的資料" says something about Japan while it says that nothing was found. */
+const ASSERTS = /已|超過|超过|超越|跌破|成為|成为|原因|導致|导致|\b(?:because|became|overtook|exceed\w*|fell|rose)\b/i;
+/** Every clause of it names such a gap: nothing else is said beside it or inside it. */
 export const onlyNamesGap = (sentence: string): boolean =>
-  gapClauses(sentence).length > 0 && gapClauses(sentence).every(clause => NAMED_GAP.test(clause));
+  gapClauses(sentence).length > 0 &&
+  gapClauses(sentence).every(clause => NAMED_GAP.test(clause) && !ASSERTS.test(clause)) &&
+  !/\d/.test(sentence.replace(/(?:19|20)\d\d(?:\s*[/／–-]\s*\d{2,4})?|\d{1,2}\s*月/g, ""));
 
 /** What kind of sentence `quote` is, read where it stands in `text` (a quote may leave out the label around it). */
 export function sentenceKind(quote: string, text = ""): SentenceKind {

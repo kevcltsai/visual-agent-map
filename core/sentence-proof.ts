@@ -128,6 +128,8 @@ const monthsIn = (text: string): number[] => [
   ...[...text.matchAll(/(?<!\d)(\d{1,2})\s*月/g)].map(match => Number(match[1])),
   ...[...text.matchAll(/(?:19|20)\d\d\s*[-/]\s*(\d{1,2})\s*[-/]\s*\d{1,2}/g)].map(match => Number(match[1]))
 ];
+/** The months a sentence or page sentence names. */
+export const monthsNamed = (text: string): number[] => [...new Set(monthsIn(plain(text)))];
 /** "the largest", but not "the second-largest" (第2大). */
 const LARGEST =
   /(?<!第\s*\d+\s*[- ]?)(?:最大|最多|最高|居首|首位|之冠|\b(?:largest|biggest|top|leading|maximum|max|highest|most)\b)/i;

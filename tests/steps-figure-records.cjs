@@ -2,7 +2,8 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { load } = require('./support.cjs');
-const { recordText, gapPassage } = load('core/figure-records.ts');
+const { figureProof, pageOfText, gapPassage } = load('core/figure-records.ts');
+const recordText = (page, given) => figureProof(pageOfText(page), given)?.text;
 const step = load('core/steps/research-proof/step.ts');
 const lookup = load('core/steps/research-lookup/step.ts');
 const { noteCitations } = load('core/steps/research-proof/citations.ts');
@@ -24,7 +25,7 @@ const row = given => recordText(PAGE, record({ table: DRINK, column: 'Use', subj
 
 test('a table number counts with the title, column and row it was written down with, and not with another', () => {
   const text = row({});
-  assert.ok(text.includes('2031/32') && text.includes('60kg') && text.includes('Peru 4,120'), text);
+  assert.ok(text.includes('2031/32') && text.includes('60kg') && text.includes('Peru: 4,120'), text);
   for (const wrong of [
     { value: '4,210' }, { subject: 'European Union' }, { subject: 'Kenya' }, { table: 'Top 10 Tea Growers (2030/2031 Forecast)', column: 'Output' },
     { table: 'Top 10 Tea Drinkers (2030/2031 Forecast)' }, { column: 'Output' }, { value: '3,100' }, { subject: '' }
@@ -36,7 +37,9 @@ test('a table number counts with the title, column and row it was written down w
 
 test('a table with several columns takes the named one; a column of a year takes that year, not the title\'s', () => {
   const brand = given => recordText(PAGE, record({ table: 'Monthly brands', subject: 'Leafy', column: 'Sold Jan-Mar', value: '28,176', when: 'March 2031', ...given }));
-  assert.ok(brand({}).includes('March 2031'));
+  // The headline's year is lent to the table, never its month; a month's headline says nothing of a column that names no months.
+  assert.ok(brand({}).includes('2031') && !brand({}).includes('3月'));
+  assert.ok(!brand({ column: 'Sold', value: '2,697' }).includes('2031'));
   assert.ok(recordText(PAGE, record({ table: 'Monthly brands', subject: 'Total', column: 'Sold Jan-Mar', value: '49,128' })));
   for (const wrong of [{ column: 'Sold' }, { column: '' }, { value: '13,195' }, { column: 'Share (%)' }]) assert.equal(brand(wrong), undefined, JSON.stringify(wrong));
   const year = given => recordText(PAGE, record({ table: 'Exports, 2031/32 Outlook', subject: 'Kenya', column: '2029/30', value: '610', ...given }));
@@ -44,14 +47,13 @@ test('a table with several columns takes the named one; a column of a year takes
   assert.equal(year({ column: '2031/32' }), undefined);
 });
 
-test('a passage must run from its subject to the number; year words count beside it or in the headline, not elsewhere on the page', () => {
+test('a passage must run from its subject to the number; its year counts only when it stands in it', () => {
   const said = given => recordText(PAGE, record({ subject: 'World tea use', value: '6.1', words: 'World tea use is forecast to rise by 3.7% to a record 6.1 million tonnes', ...given }));
   assert.ok(said({}) && !said({ when: 'in market year 2031/32' }).includes('2031'));
-  assert.ok(said({ when: 'March 2031' }).includes('March 2031'));
+  assert.ok(!said({ when: 'March 2031' }).includes('2031'));
   assert.equal(said({ subject: 'World tea output' }), undefined);
   assert.equal(said({ value: '6.4' }), undefined);
   assert.equal(said({ words: 'World tea use rose to 6.1 million tonnes' }), undefined);
-  // Two years in the paragraph: which one is meant must stand in the passage.
   const sold = recordText(PAGE, record({ subject: 'Colombo', value: '38,500', words: 'the Colombo auction 38,500 tonnes', when: 'in 2030' }));
   assert.equal(sold, 'the Colombo auction 38,500 tonnes');
   assert.equal(recordText(PAGE, record({ subject: 'Mombasa', value: '1,000', words: 'the Mombasa auction sold 41,000 tonnes' })), undefined);
@@ -73,12 +75,61 @@ test('the proofread backs a sentence with a record; its year, unit and number ar
   assert.equal(right('秘魯的消費量是 4,120 千袋（每袋 60 公斤）。'), 1);
   assert.equal(right('2030/31 年度秘魯的消費量是 4,120 千袋。'), 0);
   assert.equal(right('秘魯的消費量是 412 萬袋。'), 1);
-  assert.equal(right('秘魯 4,120。'), 1);
+  // The unit is left out: thousands or single bags?
+  assert.equal(right('秘魯 4,120。'), 0);
+  assert.equal(right('每年消費量（千袋）：秘魯 4,120。'), 1);
+  assert.equal(right('秘魯每人每年喝掉 60 公斤。'), 0);
+  assert.equal(right('秘魯的消費量年年增加。'), 0);
   assert.equal(right('2031/32 年度，4,120 千袋是秘魯的消費量。'), 1);
   assert.equal(right('秘魯的消費量是 4,120 袋。'), 0);
   assert.equal(right('秘魯的消費量是 4,120 萬袋。'), 0);
   assert.equal(right('秘魯的消費量是 4,210 千袋。'), 0);
   assert.deepEqual(review(`秘魯的消費量是 4,120 千袋。 [a](${URL_A})`, records, id => answer(id, ['R2'])).rightQuotes, []);
+});
+
+const AUCTION = 'Mombasa sold 41,000 tonnes in 2031';
+const YEARS = ['Leaf report, December 2031', 'In December 2031 the port shipped 5,300 tonnes.', AUCTION + '.', 'Mombasa sold 40,200 tonnes in 2030.', 'Trade was 6 million tonnes in 2031, an estimated 7 million in 2032.', '2031年總部賣出 880 噸，北部賣出 310 噸。', 'Colombo sold 38,500 tonnes.',
+  '2031年12月銷售排行', 'Rank', '品牌', '銷售量 (輛)', '1~12月累計銷量 (輛)', '1', '綠葉', '2,697', '28,176', '2', '白茶', '1,087', '13,195'].join('\n');
+test('year, month and subject are the number\'s own: none is borrowed from another record, the headline or a passage with two years', () => {
+  const at = [{ id: 'S1', url: URL_A, status: 'read', text: YEARS, page: YEARS }];
+  const text = (subject, value, words) => record({ pageTitle: 'Leaf report, December 2031', subject, value, words, when: '2031' });
+  const cell = (subject, column, value) => record({ subject, column, value, table: '2031年12月銷售排行', when: '2031年12月' });
+  const right = (note, ...given) => {
+    const parts = ['', `${note} [a](${URL_A})`];
+    const facts = step.noteFacts(parts);
+    const records = step.proofRecords(given, at);
+    assert.equal(records.length, given.length);
+    return step.reviewNoteProof({ checks: [], prior: [], answers: facts.map(({ id }) => answer(id, records.map(item => item.id))) }, parts, at, noteCitations({ parts, notes: parts, lookup: parts, documents: [] }), facts, records).rightQuotes.length;
+  };
+  const [m31, m30] = [text('Mombasa', '41,000', AUCTION), text('Mombasa', '40,200', 'Mombasa sold 40,200 tonnes in 2030')];
+  assert.equal(right('Mombasa sold 41,000 tonnes in 2031.', m31), 1);
+  assert.equal(right('蒙巴薩 2031 年賣出 41,000 噸，2030 年賣出 40,200 噸。', m31, m30), 1);
+  assert.equal(right('蒙巴薩 2030 年賣出 41,000 噸，2031 年賣出 40,200 噸。', m31, m30), 0);
+  assert.equal(right('可倫坡 2031 年賣出 38,500 噸。', text('Colombo', '38,500', 'Colombo sold 38,500 tonnes')), 0);
+  assert.equal(right('可倫坡 2031 年賣出 38,500 噸。', text('Colombo', '38,500', 'Colombo sold 38,500 tonnes'), m31), 0);
+  assert.equal(right('貿易量在 2032 年是 600 萬噸。', text('Trade', '6', 'Trade was 6 million tonnes in 2031, an estimated 7 million in 2032')), 0);
+  // December's number is not the year's; what the column adds up is.
+  assert.equal(right('2031 年綠葉賣出 2,697 輛。', cell('綠葉', '銷售量 (輛)', '2,697')), 0);
+  assert.equal(right('2031 年 12 月綠葉賣出 2,697 輛。', cell('綠葉', '銷售量 (輛)', '2,697')), 1);
+  assert.equal(right('2031 年綠葉累計賣出 28,176 輛。', cell('綠葉', '1~12月累計銷量 (輛)', '28,176')), 1);
+  assert.equal(right('2031 年 12 月綠葉賣出 28,176 輛。', cell('綠葉', '1~12月累計銷量 (輛)', '28,176')), 0);
+  // Another subject in the same language.
+  assert.equal(right('2031 年白茶累計賣出 28,176 輛。', cell('綠葉', '1~12月累計銷量 (輛)', '28,176')), 0);
+});
+
+test('a page nobody could read may have what was not found, and a claim inside a gap is none', () => {
+  const open = (note, more) => {
+    const parts = ['', note];
+    const at = [...sources, ...more];
+    const facts = step.noteFacts(parts);
+    return step.reviewNoteProof({ checks: [], prior: [], answers: facts.map(({ id }) => answer(id, [], 'gap', ['Chile use', 'Chilean demand'])) }, parts, at, noteCitations({ parts, notes: parts, lookup: parts, documents: [] }), facts, []).rightQuotes.length;
+  };
+  const other = given => [{ id: 'S2', url: 'https://other.example/x', text: '', ...given }];
+  assert.equal(open('沒有查到智利消費量的資料。', []), 1);
+  assert.equal(open('沒有查到智利消費量的資料。', other({ status: 'unreadable' })), 0);
+  assert.equal(open('沒有查到智利消費量的資料。', other({ status: 'cut', page: 'Chile use is 900 tonnes.' })), 0);
+  assert.equal(open('沒有查到智利消費量已跌破 5,000 噸的資料。', []), 0);
+  assert.equal(open('沒有查到智利超越秘魯的資料。', []), 0);
 });
 
 test('what was not found is looked for on every page read; a page that has the words keeps the sentence open', () => {

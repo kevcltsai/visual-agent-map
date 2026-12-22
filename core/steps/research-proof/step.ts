@@ -30,8 +30,18 @@ import { DEFINITION, sourcesOf, type Cited, type NoteCitations } from "./citatio
 import type { ProofSource } from "./sources";
 import type { UsageSources } from "../../ai-usage-store";
 import { statedFacts } from "../../unread-recheck";
-import { carriesFigures, QUOTE_MAX, tellsSomething } from "../../sentence-proof";
-import { gapPassage, recordScale, recordText, takesUnit, type FigureRecord } from "../../figure-records";
+import { QUOTE_MAX, tellsSomething } from "../../sentence-proof";
+import {
+  backs as figuresBack,
+  FIGURE_RECORDS_MAX,
+  figureProof,
+  gapPassage,
+  leadOf,
+  pageOfText,
+  UNSEARCHED,
+  type FigureProof,
+  type FigureRecord
+} from "../../figure-records";
 import factsEn from "./facts.en.md";
 import factsZh from "./facts.zh.md";
 import fixEn from "./fix.en.md";
@@ -113,33 +123,31 @@ export interface NoteProofRequest extends BookStepBase {
 }
 
 /** One number of a source, with the page's own words that say what it is: a proof the program has already compared with the page. */
-export interface ProofRecord {
+export interface ProofRecord extends FigureProof {
   id: string;
   /** The id of its source. */
   source: string;
-  text: string;
-  /** The page sentence, when it is one (a table cell has none to show). */
-  words?: string;
-  /** A table cell whose unit stands elsewhere in the table ("1,000s of bags"): the number as the cell has it. */
-  bare?: string;
 }
+
+/** What the records may add to the prompt, in characters. */
+const RECORDS_MAX_CHARS = 12_000;
 
 /** The records whose number, subject and place are right on a page that was read whole; the others are dropped. */
 export function proofRecords(records: readonly FigureRecord[], sources: readonly ProofSource[]): ProofRecord[] {
   const out: ProofRecord[] = [];
+  const pages = new Map<ProofSource, ReturnType<typeof pageOfText>>();
+  let room = RECORDS_MAX_CHARS;
   for (const record of records) {
     const source = sources.find(
       item => item.url && item.status === "read" && webUrlKey(item.url) === webUrlKey(record.url)
     );
-    const text = source && recordText(source.text, record);
-    if (!text || out.some(item => item.source === source.id && item.text === text)) continue;
-    out.push({
-      id: `R${out.length + 1}`,
-      source: source.id,
-      text,
-      ...(record.table.trim() ? {} : { words: record.words.trim() }),
-      ...(record.table.trim() && recordScale(text) ? { bare: record.value.trim() } : {})
-    });
+    if (!source) continue;
+    if (!pages.has(source)) pages.set(source, pageOfText(source.text));
+    const proof = figureProof(pages.get(source)!, record);
+    if (!proof || out.some(item => item.source === source.id && item.text === proof.text)) continue;
+    room -= proof.text.length;
+    if (room < 0 || out.length >= FIGURE_RECORDS_MAX) break;
+    out.push({ id: `R${out.length + 1}`, source: source.id, ...proof });
   }
   return out;
 }
@@ -423,12 +431,11 @@ export function reviewNoteProof(
     const cites = (cited: Cited): boolean => cited.unresolved || cited.urls.length + cited.docs.length > 0;
     if (answer?.verdict === "gap") {
       if (cites(itself) || !(saysOnlyGap(fact.text) || onlyNamesGap(fact.text))) return false;
-      // "Not found" is looked for by the program too: a page that has the words may well have the answer.
-      const passage = gapPassage(
-        sources.filter(source => source.status === "read").map(source => source.text),
-        answer.terms
-      );
-      if (passage) console.debug("VAM gap doubted", { sentence: fact.text, terms: answer.terms, passage });
+      // "Not found" is looked for by the program too: a page that has the words may well have the answer, and so may one nobody could read.
+      const pages = sources.map(source => (source.status === "read" ? source.text : (source.page ?? "")));
+      const passage = pages.every(Boolean) ? gapPassage(pages, answer.terms) : UNSEARCHED;
+      // Only which sentence: a passage may come from the user's own document.
+      if (passage) console.debug("VAM gap doubted", { id: fact.id, unsearched: passage === UNSEARCHED });
       return !passage;
     }
     if (answer?.verdict !== "ok" || !answer.proofs.length) return false;
@@ -444,10 +451,9 @@ export function reviewNoteProof(
     });
     if (pages.some(page => !page) || !answer.proofs.some((proof, at) => noted[at] || tellsSomething(proof.quote)))
       return false;
-    // "4,120 bags" under a title that counts in thousands is another amount; a bare 4,120 leaves the unit to its lead-in.
-    if (noted.some(record => record?.bare && takesUnit(fact.raw, record.bare))) return false;
-    const copied = answer.proofs.map((proof, at) => noted[at]?.text ?? proof.quote);
-    if (!carriesFigures(fact.raw, copied, fact.header)) return false;
+    const quoted = answer.proofs.filter((_proof, at) => !noted[at]).map(proof => proof.quote);
+    const recorded = [...new Set(noted.flatMap(record => record ?? []))];
+    if (!figuresBack(fact.raw, quoted, recorded, { header: fact.header, lead: leadOf(fact.line) })) return false;
     const shown = noted[0] ? noted[0].words : answer.proofs[0].quote;
     if (answer.proofs.length === 1 && pages[0]!.url && shown)
       quotes.push({

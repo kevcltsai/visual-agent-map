@@ -26,7 +26,7 @@ import {
   sourceNumbers
 } from "./number-coverage";
 import { ESTIMATED, pageHolds, pageSentence, siteOf } from "./source-quotes";
-import { recordText } from "./figure-records";
+import { backs, figureProof, leadOf, pageOfText, says } from "./figure-records";
 import { CITE, carriesFigures, smallFigures } from "./sentence-proof";
 import { inferred, namesGap, sentenceKind } from "./own-view";
 import type { RecheckFound } from "./steps/research-lookup/step";
@@ -279,8 +279,12 @@ export function settleUnread(
       // A number in a table has no sentence: its record, right on the page, is the proof.
       const noted = numbers.length
         ? same.find(item => {
-            const texts = (item.records ?? []).flatMap(record => (item.page && recordText(item.page, record)) || []);
-            return texts.length && carriesFigures(claim.text, texts);
+            if (!item.page || !item.records?.length) return false;
+            const page = pageOfText(item.page);
+            const proofs = item.records.flatMap(record => figureProof(page, record) ?? []);
+            // Only the records it needs: the others of the page say other things.
+            const used = proofs.filter(proof => says(claim.text, proof));
+            return used.length > 0 && backs(claim.text, [], used, { lead: leadOf(claim.text) });
           })
         : undefined;
       if (hit && carriesFigures(claim.text, [hit.quote])) out.confirmed.push({ claim, url: hit.url });

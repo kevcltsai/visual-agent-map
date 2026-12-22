@@ -5,6 +5,8 @@
  */
 import { citedBy, footnoteUrls, linkSafeSentences, sourceNumbers } from "./number-coverage";
 import { asRead, squeezed } from "./steps/research-proof/outcome";
+import { LEAD } from "./figure-records";
+import { CITE } from "./sentence-proof";
 import { pageAmountsOf, holds } from "./source-number-check";
 
 export interface OpenSentence {
@@ -20,23 +22,24 @@ export interface OpenSentence {
 }
 
 const TABLE = /^\s*(?:>\s*)*\|/;
+/** "資料來源：…", "*Source: …*", or a line that starts with its link. */
+const SOURCE_LINE = /^[\s>*_(（-]*(?:(?:資料|资料|數據|数据|圖表|图表)?(?:來源|来源|出處|出处)|sources?\b|同上|\[)/i;
 const ABOVE = /同上|\bibid\b|\bsame source\b|\bas above\b/i;
-const LEAD = /^\s*(?:>\s*)*(?:[-*+]\s+|\d+[.)]\s+)?([^：:。！？!?|]{2,60}[：:])(?!\/\/)/;
 
-/** The link of the last table line's source line: the first text under the table, when it cites a page. */
+/** The link of the last table line's source line: the first text under the table, when it says that it is one. */
 function under(lines: readonly string[], at: number, cites: (text: string) => string[]): string | undefined {
   let next = at;
   while (next < lines.length && TABLE.test(lines[next])) next++;
   while (next < lines.length && !lines[next].trim()) next++;
   const line = lines[next] ?? "";
-  return /^\s*#/.test(line) || TABLE.test(line) ? undefined : cites(line)[0];
+  return SOURCE_LINE.test(line) ? cites(line)[0] : undefined;
 }
 
 function placeOf(
   text: string,
   lines: readonly string[],
   cites: (text: string) => string[]
-): { url?: string; lead?: string } | undefined {
+): { at: number; url?: string; lead?: string } | undefined {
   const wanted = squeezed(text);
   const at = lines.findIndex(line =>
     TABLE.test(line)
@@ -51,24 +54,30 @@ function placeOf(
     });
     if (row < 0) return undefined;
     const url = cites(lines[row])[0] ?? under(lines, row, cites);
-    return url ? { url } : {};
+    return { at: row, ...(url ? { url } : {}) };
   }
   const line = lines[at];
   if (TABLE.test(line)) {
     const url = cites(line)[0] ?? under(lines, at, cites);
-    return url ? { url } : {};
+    return { at, ...(url ? { url } : {}) };
   }
   const pieces = linkSafeSentences(line);
   let first = pieces.findIndex(
     piece => squeezed(piece).includes(wanted) || (squeezed(piece) && wanted.startsWith(squeezed(piece)))
   );
   if (first < 0) first = 0;
-  // Its own link, or the next one of its line: a series is cited at its end.
-  const after = pieces.slice(first).flatMap(cites)[0];
+  // Its own link, or the next one of its series, which is cited at its end; what follows a full stop is another sentence's.
+  let after: string | undefined;
+  for (let next = first; next < pieces.length && !after; next++) {
+    const ended = next > first && /[。.!！?？]\s*$/.test(pieces[next - 1]);
+    if (ended && /[\p{L}\d]/u.test(pieces[next].replace(CITE, ""))) break;
+    after = cites(pieces[next])[0];
+  }
   const above = ABOVE.test(line) ? lines.slice(0, at).reverse().flatMap(cites)[0] : undefined;
   const url = after ?? above;
   const lead = LEAD.exec(line)?.[1];
   return {
+    at,
     ...(url ? { url } : {}),
     ...(lead && !squeezed(text).startsWith(squeezed(lead)) ? { lead: asRead(lead) } : {})
   };
@@ -85,11 +94,15 @@ export function openSources(
   // The definitions and the source list are no place a sentence stands in.
   const cites = (text: string): string[] => citedBy(text, byLabel);
   const body = lines.map(line => (/^\s*\[\^[^\]]+\]:/.test(line) ? "" : line));
-  const amounts = pageAmountsOf(body.filter(line => cites(line).length || TABLE.test(line)).join("\n"));
+  // Where else its numbers may stand: the lines with a link, and the tables.
+  const cited = body.map(line => (cites(line).length || TABLE.test(line) ? line : ""));
+  const every = pageAmountsOf(cited.join("\n"));
   return open.map(text => {
-    const place = placeOf(text, body, cites);
-    if (place?.url) return { text, ...place, read: !!pageOf(place.url) };
+    const { at, ...place } = placeOf(text, body, cites) ?? { at: -1, url: undefined };
+    if (place.url) return { text, ...place, read: !!pageOf(place.url) };
     const numbers = sourceNumbers(text);
+    const amounts =
+      at >= 0 && cited[at] ? pageAmountsOf(cited.filter((_line, other) => other !== at).join("\n")) : every;
     const said = numbers.length > 0 && numbers.every(number => holds(amounts, number));
     return { text, ...place, ...(said ? { repeats: true as const } : {}) };
   });

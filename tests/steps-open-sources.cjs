@@ -31,3 +31,12 @@ test('footnotes, "same source" and the line under a table are sources; a sentenc
 test('a summary sentence whose numbers a cited line of the detail has is told apart from one with new numbers', () => {
   assert.deepEqual(from(['全球一年喝掉 610 萬噸茶。', '全球一年喝掉 700 萬噸茶。']), [{ text: '全球一年喝掉 610 萬噸茶。', repeats: true }, { text: '全球一年喝掉 700 萬噸茶。' }]);
 });
+
+test('the link of the next sentence, or of a text that only follows a table, is no source of this one; its own line does not repeat it', () => {
+  const at = (text, detail) => JSON.parse(JSON.stringify(openSources([text], { summary: '', detail }, () => 'page')))[0];
+  assert.deepEqual(at('肯亞賣出 755 萬袋。', `肯亞賣出 755 萬袋。秘魯賣出 28,176 袋 [乙](${B})。`), { text: '肯亞賣出 755 萬袋。' });
+  assert.equal(at('肯亞賣出 755 萬袋。', `肯亞賣出 755 萬袋。[乙](${B})`).url, B);
+  const table = '| 國家 | 產量 |\n| --- | --- |\n| 印度 | 1,350 |\n\n';
+  assert.deepEqual(at('印度：1,350', `${table}秘魯在 2031 年賣出 28,176 袋 [乙](${B})。`), { text: '印度：1,350' });
+  assert.equal(at('印度：1,350', `${table}*Source: [B](${B})*`).url, B);
+});

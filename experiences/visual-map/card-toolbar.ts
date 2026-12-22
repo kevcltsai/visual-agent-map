@@ -185,6 +185,10 @@ export class CardToolbar {
     }
     // The edge entries (V3.3 A6/B28) sit outside the card on the side children grow toward; the row keeps off them.
     const edge = card.querySelector<HTMLElement>(":scope > .vam-card-edge")?.getBoundingClientRect();
+    // So does a folded card's Expand button, in the corner where the row would otherwise lie.
+    const fold = card
+      .querySelector<HTMLElement>(":scope > .vam-node-header > .vam-collapse-button")
+      ?.getBoundingClientRect();
     const titleBox = card.querySelector<HTMLElement>(":scope > .vam-card-title")?.getBoundingClientRect();
     const spot = chooseCardToolsSpot({
       card: cardRect,
@@ -194,7 +198,7 @@ export class CardToolbar {
       controls: this.host.floatingControlRects(),
       visible,
       rightGap: cardToolsSideGap("right", zoom) * zoom,
-      avoid: edge && edge.right > edge.left && edge.bottom > edge.top ? [edge] : [],
+      avoid: [edge, fold].filter(rect => !!rect && rect.right > rect.left && rect.bottom > rect.top) as DOMRect[],
       title: titleBox && titleBox.right > titleBox.left && titleBox.bottom > titleBox.top ? titleBox : undefined
     });
     // Panning moves every card alike, so the side and inset chosen here stay right. In memory only, like keyboard navigation.

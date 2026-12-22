@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import { Menu, type MenuItem, type Modal, setIcon } from "obsidian";
 import { type MapCanvas } from "./map-canvas";
 import { type StylePicker } from "./note-style-picker";
@@ -102,6 +103,17 @@ export class UiParts {
       event.stopPropagation();
       action();
     });
+    return button;
+  }
+  /**
+   * "Expand N" on a folded card. A press keeps the focus where it is: focusing the card would bring its tool row up under the
+   * pointer before the button is let go, and the click would be lost.
+   */
+  foldButton(header: HTMLElement, count: number, action: () => void): HTMLButtonElement {
+    const button = this.button(header, t("ui.expand_0", count), action);
+    button.addClass("vam-collapse-button", "is-collapsed");
+    button.setAttr("aria-expanded", "false");
+    button.addEventListener("mousedown", event => event.preventDefault());
     return button;
   }
   /** A menu row's key or click hint, drawn after its title (an Obsidian-drawn menu only); a reason goes on its own line. */

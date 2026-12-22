@@ -35,6 +35,12 @@ export class ChatTurnState {
   chatChipPaths = new WeakMap<object, Set<string>>();
   /** The contexts built for a request that may apply a model-written brief without a plan (see `planFor`'s `briefMayApply`). */
   chatBriefMayApply = new WeakSet<object>();
+  /** The contexts of a first message on an empty map: its reply may add any number of cards without a plan (see `planFor`'s `firstBuild`). */
+  chatFirstBuild = new WeakSet<object>();
+  /** What `planFor` is told about the request this context was built for. */
+  firstTurn(context: object): { briefMayApply: boolean; firstBuild: boolean } {
+    return { briefMayApply: this.chatBriefMayApply.has(context), firstBuild: this.chatFirstBuild.has(context) };
+  }
   /** The typed message a final-question card made without a brief takes as its brief (set only for a round that answers the user's own words). */
   chatBriefFallback = new WeakMap<object, string>();
   /** Research notes an earlier round already sent whole (they go last when the budget is short). */

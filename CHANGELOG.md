@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Connecting an AI tool takes fewer steps. The setup card gives one command per tool to copy: it installs the tool and goes straight on to its sign-in. When you come back to Obsidian, VAM looks for the tool by itself. A tool that is installed but not signed in now gets its sign-in command before the first message goes out, instead of an error afterwards. The usage notice is less than half as long.
+- The first message on an empty map builds its cards at once, however many there are, instead of waiting for Apply. One undo empties the map again; the notes wait in the Unassigned folder, as with any AI reply. Research, new maps and changes to a map that already has cards still ask as before.
 - A picture book now starts from one short screen: pick the kind of book, see the time and tokens beside Start, and go. Reader, reading time, language and the other whole-book settings are under "More settings" with ready values. The four models are set on the settings page only, and the AI suggestions for those fields are asked for only when you open them.
 - The settings page is shorter: the time and usage limits have their own page, and rows with nothing to set are gone.
 - A presentation shows only the map. The header keeps one row in a narrower window, and the canvas buttons and hint no longer overlap.

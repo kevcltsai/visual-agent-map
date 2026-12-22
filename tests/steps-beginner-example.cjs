@@ -115,6 +115,15 @@ test('reader map: a window so low that the summaries would be too small to read 
   assert.ok(stage.hasClass('is-compact') || scale >= 0.5, `summaries shown at ${scale}`);
 });
 
+test('reader map: a map that opened with titles only shows the summaries once it is zoomed in, and the whole-map key goes back', () => {
+  const r = openReader(); const { stage, viewport, cards, whole } = parts(r); Object.assign(viewport, { clientWidth: 1048, clientHeight: 300 });
+  for (const card of cards) Object.defineProperty(card, 'offsetHeight', { get: () => (stage.hasClass('is-compact') ? 80 : 180) });
+  whole.click(); assert.ok(stage.hasClass('is-compact'), 'titles only as it opens');
+  for (let i = 0; i < 6; i += 1) r.modal.contentEl.fire('keydown', { key: '+', preventDefault() {} });
+  assert.equal(stage.hasClass('is-compact'), false); assert.doesNotMatch(stage.style.transform, /NaN/);
+  whole.click(); assert.ok(stage.hasClass('is-compact'));
+});
+
 test('reader map: a drag moves the map, also when it starts on a card, and ends when the pointer is released', () => {
   const r = openReader(); const { stage, viewport } = parts(r); const before = stage.style.transform;
   viewport.getBoundingClientRect = () => ({ left: 0, top: 0 }); const captured = []; viewport.setPointerCapture = id => captured.push(id);

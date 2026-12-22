@@ -194,7 +194,23 @@ export class ExampleMap {
   }
   private move(view: View): void {
     this.moved = true;
-    this.show(view);
+    this.show(this.withSummaries(view));
+  }
+  /** A map that opened with titles only shows the summaries once it is zoomed in far enough to read them; the middle stays put. */
+  private withSummaries(view: View): View {
+    if (view.scale < SUMMARY_SCALE || !this.stage.hasClass("is-compact")) return view;
+    const { width, height } = this.size();
+    const before = this.natural;
+    const part = {
+      x: (width / 2 - view.x) / (before.width * view.scale),
+      y: (height / 2 - view.y) / (before.height * view.scale)
+    };
+    this.place(view.scale);
+    return {
+      scale: view.scale,
+      x: width / 2 - part.x * this.natural.width * view.scale,
+      y: height / 2 - part.y * this.natural.height * view.scale
+    };
   }
   private show(view: View): void {
     this.view = view;

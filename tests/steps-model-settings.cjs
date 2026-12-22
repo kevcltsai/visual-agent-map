@@ -17,7 +17,7 @@ test('separate settings become the content pair; the old values are backed up an
   const { language: _language, ...old } = owner;
   assert.deepEqual(plain(now.modelSettingsBackup), old);
   for (const key of OLD) assert.ok(!(key in now), `${key} is gone`);
-  assert.deepEqual(plain(migration.modelMigrationNotice(owner)), { before: { chat: { model: 'claude:opus', reasoning: 'low' }, content: { model: 'claude:opus', reasoning: 'medium' } }, mediaReset: false });
+  assert.deepEqual(plain(migration.modelMigrationNotice(owner)), { changed: true, mediaReset: false });
 });
 
 test('the move runs once: saved data loads the same again, tells nothing, and a later change never touches the backup', () => {
@@ -47,7 +47,7 @@ test('every old combination of models and levels lands on the content model, and
           assert.deepEqual(plain(now.modelSettingsBackup), old);
           const told = migration.modelMigrationNotice(old);
           const same = treeModel === cliModel && treeReasoning === cliReasoning && cliReasoning !== 'auto';
-          assert.equal(!told.before, same, `old values are told only when some work changes: ${JSON.stringify(old)}`);
+          assert.equal(told === null, same, `old values are told only when some work changes: ${JSON.stringify(old)}`);
         }
 });
 
@@ -55,7 +55,7 @@ test('missing and broken old values fall back without an error; own web and pict
   const broken = settingsFromSaved({ cliModel: 7, cliReasoning: null, treeModel: {}, treeReasoning: 3, researchModel: ['x'] });
   assert.equal(typeof broken.cliReasoning, 'string'); assert.deepEqual(plain(broken.modelSettingsBackup), {});
   assert.equal(migration.modelMigrationNotice({ ...owner, imageSearchModel: 'claude:haiku' }).mediaReset, true);
-  assert.equal(migration.modelMigrationNotice({ cliModel: 'claude:opus', cliReasoning: 'auto' }).before.chat.reasoning, '', 'data from before the tree setting');
+  assert.equal(migration.modelMigrationNotice({ cliModel: 'claude:opus', cliReasoning: 'auto' }).changed, true, 'the automatic level is now a fixed one');
 });
 
 test('a new install and data without the old settings migrate nothing', () => {
@@ -66,14 +66,19 @@ test('a new install and data without the old settings migrate nothing', () => {
   assert.deepEqual([DEFAULT_SETTINGS.cliModel, DEFAULT_SETTINGS.cliReasoning], ['gpt-5.6-luna', 'low']);
 });
 
-test('the notice stays until it is clicked away and names the new pair, the old ones and the dropped search models', () => {
+test('the notice stays until it is clicked away, names the model used now and where to change it, and says that search models are automatic', () => {
   const shown = [];
   const { tellModelMigration } = load('experiences/visual-map/model-choices.ts', { obsidian: { ...obsidian, Notice: class { constructor(text, ms) { shown.push([text, ms]); } } } });
   const plugin = { modelDiscovery: { state: () => ({ models: [] }) }, settings: settingsFromSaved({ ...owner, treeModel: '', treeReasoning: 'auto', researchModel: 'claude:haiku' }) };
   tellModelMigration(plugin, null); assert.equal(shown.length, 0);
   tellModelMigration(plugin, migration.modelMigrationNotice({ ...owner, treeModel: '', treeReasoning: 'auto', researchModel: 'claude:haiku' }));
   assert.equal(shown.length, 1); assert.equal(shown[0][1], 0);
-  assert.match(shown[0][0], /Claude · Opus, Medium.*chat Fast \(automatic\), Auto.*writing Claude · Opus, Medium.*Web and picture/s);
+  assert.match(shown[0][0], /^All work now uses Claude · Opus, Medium\. To change it, click the model name in the chat box\. Web and picture/);
+  shown.length = 0;
+  const sameModel = { cliModel: 'claude:opus', cliReasoning: 'medium', treeModel: 'claude:opus', treeReasoning: 'medium' };
+  assert.equal(migration.modelMigrationNotice(sameModel), null, 'nothing runs on another model: nothing is said');
+  tellModelMigration(plugin, migration.modelMigrationNotice({ ...sameModel, imageSearchModel: 'claude:haiku' }));
+  assert.match(shown[0][0], /^Web and picture searches/, 'only what changed is told');
 });
 
 test('an upgrade notice is taken off the header buttons to the bottom right; a second one joins it', () => {
@@ -190,7 +195,7 @@ test('menu: while a message runs on another pair it says so; with the same pair,
 
 test('menu: a model that is not offered any more stays listed and says so; a model with one level cannot change it; unsupported levels are left out', () => {
   const gone = menuFixture({ models: ['gpt-5.5'] }); gone.button.click();
-  assert.equal(gone.rows('model').length, 2); assert.match(gone.said(), /unavailable/i);
+  assert.equal(gone.rows('model').length, 2); assert.match(gone.said(), /Can't be used now, pick another/);
   const one = menuFixture({ levels: () => ['medium'] }); one.button.click();
   assert.equal(one.rows('level').length, 0); assert.match(one.said(), /cannot be changed/); assert.equal(one.button.children[2].text, '');
   const two = menuFixture({ levels: () => ['low', 'medium'] }); two.button.click();

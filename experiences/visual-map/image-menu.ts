@@ -1,3 +1,4 @@
+import { errorNotice } from "./note-style-picker";
 import { Notice, TFile, type App, type MenuItem } from "obsidian";
 import { t } from "../../i18n";
 import { CARD_ACTION_REASONS } from "./card-actions";
@@ -146,6 +147,6 @@ export class ImageMenu {
       .app()
       .workspace.getLeaf("tab")
       .openFile(file)
-      .catch(error => new Notice(error instanceof Error ? error.message : String(error)));
+      .catch(error => errorNotice(error));
   }
 }

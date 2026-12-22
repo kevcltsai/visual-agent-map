@@ -22,6 +22,8 @@ const MANUAL_WHY = {
   refused: "ui.tree_change_manual_why_refused",
   own: "ui.tree_change_manual_why_own"
 } as const;
+/** What to do about a tag 全部校對 leaves on a card. */
+const PROOF_NEXT = { answer: "ui.tree_proof_next_answer", outdated: "ui.tree_proof_next_outdated" } as const;
 /** Unique ids for the hidden card labels; any view may render a card. */
 let cardLabelSequence = 0;
 const cardLabels = new WeakMap<HTMLElement, HTMLElement>();
@@ -158,7 +160,7 @@ export class CardMarks {
       named = stripped === named ? named.replace(previous, "") : stripped;
     }
     card.querySelector(":scope > .vam-proof-tag")?.remove();
-    const proofMark = this.treeProof.proof?.path === this.path ? this.treeProof.proof.tags.get(id) : undefined;
+    const proofMark = this.treeProof.tagOf(id);
     if (proofMark)
       card.createSpan({
         cls: `vam-proof-tag is-${proofMark}`,
@@ -186,6 +188,8 @@ export class CardMarks {
       tag.setAttr("aria-hidden", "true");
       tag.setAttr("aria-label", unsourcedWhy);
     }
+    // 答案已改變 / 可能過時: the hover says what to do about it, as 有變動 does.
+    const proofNext = proofMark === "answer" || proofMark === "outdated" ? t(PROOF_NEXT[proofMark]) : "";
     const { changed, affected, why } = this.paintMarks ?? this.host.shownChanges();
     const kind = changed.has(id) ? "changed" : affected.has(id) ? "affected" : null;
     if (kind) {
@@ -201,7 +205,13 @@ export class CardMarks {
               ? "ui.tree_change_changed"
               : "ui.tree_change_affected"
       );
-      const lines = manual ? [t(MANUAL_WHY[manual])] : reason ? [reason.why, reason.next] : [];
+      const lines = manual
+        ? [t(MANUAL_WHY[manual]), t(manual === "locked" ? "ui.tree_change_next_unlock" : "ui.tree_change_next_edit")]
+        : reason
+          ? [reason.why, reason.next]
+          : proofNext
+            ? [proofNext]
+            : [];
       const text = [lines.length ? `${label}：${lines.join("。")}` : label, unsourcedText]
         .filter(Boolean)
         .join(t("ui.list_separator"));
@@ -213,9 +223,14 @@ export class CardMarks {
       if (named) this.labelCard(card, t("ui.topic_card_label_0_1", named, text));
     } else {
       delete card.dataset.treeChange;
-      if (unsourcedText) card.dataset.treeChangeText = unsourcedText;
+      const text = proofMark && proofNext ? `${t(PROOF_TAGS[proofMark])}：${proofNext}` : unsourcedText;
+      if (proofNext)
+        card
+          .createSpan({ cls: `vam-change-why${proofMark === "outdated" ? " is-affected" : ""}`, text: proofNext })
+          .setAttr("aria-hidden", "true");
+      if (text) card.dataset.treeChangeText = text;
       else delete card.dataset.treeChangeText;
-      if (named) this.labelCard(card, unsourcedText ? t("ui.topic_card_label_0_1", named, unsourcedText) : named);
+      if (named) this.labelCard(card, text ? t("ui.topic_card_label_0_1", named, text) : named);
     }
   }
   /** The 深摘要 run: the research paint reads how far it is. */

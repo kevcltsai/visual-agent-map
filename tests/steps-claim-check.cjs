@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./support.cjs');
-const { checkClaims, removeClaims, parseClaims } = load('core/claim-check.ts');
+const { checkClaims, cutFromSummary, removeClaims, parseClaims } = load('core/claim-check.ts');
 
 const A = 'https://a.example.tw/ev';
 const B = 'https://b.example.tw/ev';
@@ -110,4 +110,48 @@ test('removeClaims: a failed number is a whole number: "8%" does not take out "1
   const line = '空置率 18%，月租 115.0 元，管理費 15.05 元。';
   assert.equal(removeClaims(line, [src('8%', A), src('15.0', A)]).text, line);
   assert.equal(removeClaims('空置率 18%。月租漲 8%。', [src('8%', A)]).text, '空置率 18%。');
+});
+
+test('a page that writes 7 萬 8,930 with spaces holds 78,930, and a right sentence stays', () => {
+  const { pageAmountsOf } = load('core/source-number-check.ts');
+  const page = '去年台灣電動機車銷售 4 萬 9,228 輛，相較 2024 年銷售 7 萬 8,930 輛，下滑 37.64%。資本額 1 億 2,000 萬元。';
+  const claims = [src('49,228 輛', A), src('78,930 輛', A), src('1.2 億元', A), src('7 萬 8,930 輛', A)];
+  assert.deepEqual(checkClaims(claims, () => page).map(item => item.ok), [true, true, true, true]);
+  assert.equal(checkClaims([src('7 萬 8,930 輛', A)], () => '共 78,930 輛')[0].ok, true);
+  assert.equal(checkClaims([src('78,390 輛', A)], () => page)[0].ok, false);
+  // Two numbers that only stand side by side stay two.
+  assert.ok(pageAmountsOf('約 3 萬 5 人一組').has('30000') && !pageAmountsOf('約 3 萬 5 人一組').has('30005'));
+  assert.ok(!pageAmountsOf('售出 2 萬 2025 年').has('22025'));
+  assert.ok(pageAmountsOf('花 5 萬 300 人參加').has('50000'));
+});
+
+test('a worked-out number taken out of a cell takes its label with it', () => {
+  const row = '| 2024 | 78,757 輛 | 約 10.46%（推算） | 17,763 輛（約 22.6%，推算） |';
+  const cells = text => text.split('|').slice(1, -1).map(cell => cell.trim());
+  assert.deepEqual(cells(removeClaims(row, [est('約 10.46%', [])]).text).slice(0, 3), ['2024', '78,757 輛', '—']);
+  assert.deepEqual(cells(removeClaims(row, [est('22.6%', [])]).text)[3], '17,763 輛');
+  assert.match(removeClaims(row, [est('約 10.46%', [])]).text, /22\.6%/);
+  // A bracket that says something with a number of its own stays.
+  assert.match(removeClaims('| a | 5%（推算，2024 年） |', [est('5%', [])]).text, /推算,2024 年/);
+});
+
+test('the summary and preview do not go on stating what the body lost', () => {
+  const lost = [est('約 6.9%', ['49,128', '708,406'])];
+  const summary = '電動機車掛牌數由2022年87,447輛降至2025年49,128輛，占機車市場約12%降至約6.9%；Gogoro份額下滑，光陽電動上升。';
+  assert.deepEqual(JSON.parse(JSON.stringify(cutFromSummary(summary, lost))), {
+    text: '電動機車掛牌數由2022年87,447輛降至2025年49,128輛；Gogoro份額下滑，光陽電動上升。',
+    removed: 1,
+    left: []
+  });
+  const preview = '掛牌數降到 49,128 輛，占比降到 6.9%（推算）。Gogoro 第一。\n\n| 年度 | 占比 |\n|---|---|\n| 2025 | 6.9%（推算） |\n| 2022 | 12% |';
+  const cut = cutFromSummary(preview, lost);
+  assert.doesNotMatch(cut.text, /6\.9|推算/);
+  assert.match(cut.text, /49,128 輛。Gogoro 第一。/);
+  // Another page holds that very number: only the wording that failed goes.
+  assert.match(cutFromSummary('占比 6.9%。另一市場 100 輛。', lost, [src('6.9%', A)]).text, /6\.9%/);
+  // A clause that needs its other half goes whole, and a text that would lose more than half stays and is reported.
+  assert.equal(cutFromSummary('雖然銷量增加，但占比只有 6.9%。Gogoro 仍是第一，光陽第二，兩家都在縮小。', lost).text, 'Gogoro 仍是第一，光陽第二，兩家都在縮小。');
+  const whole = cutFromSummary('占比 6.9%。', lost);
+  assert.equal(whole.text, '占比 6.9%。');
+  assert.equal(whole.left.length, 1);
 });

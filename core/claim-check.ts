@@ -11,6 +11,7 @@
  */
 import { fencedLines } from "../ai/markdown-blocks";
 import { amountsWithStep } from "./evidence-tokens";
+import { ESTIMATED } from "./source-quotes";
 import { DEFINITION } from "./steps/research-proof/citations";
 import { holds, pageAmountsOf, sentencesOf, spelled, withoutWhen, type Written } from "./source-number-check";
 
@@ -143,6 +144,19 @@ export function locateClaim(text: string): RegExp {
   return new RegExp(`${from}${[...plainText].map(escape).join("\\s*")}${to}`);
 }
 
+const APPROX = "(?:大約|大约|約|约|近|about|around|~|≈)";
+/** What stands beside a cell's number that was taken out and says nothing without it: 約 before it, （推算） after it. */
+const NO_NUMBER = new RegExp(`\\s*\\(([^()|]*)\\)`, "g");
+function tidyCell(cell: string): string {
+  const bare = cell
+    .replace(new RegExp(`${APPROX}\\s*—`, "gi"), "—")
+    .replace(NO_NUMBER, (all, inner: string) =>
+      !/\d/.test(inner) && (inner.includes("—") || ESTIMATED.test(inner)) ? "" : all
+    )
+    .trim();
+  return ` ${bare || "—"} `;
+}
+
 /**
  * `text` without the statements named: the sentence that holds one is taken out (with the footnote marks that follow it), a table
  * cell's statement becomes "—", a line left with nothing goes. Headings, code and footnote definitions are never touched. Returns how
@@ -175,7 +189,11 @@ export function removeClaims(text: string, failed: readonly WriterClaim[]): { te
       const normalized = current.normalize("NFKC");
       if (!pattern.test(normalized)) continue;
       if (/^[\s>]*\|/.test(current)) {
-        current = normalized.replace(pattern, "—");
+        const all = new RegExp(pattern.source, "g");
+        current = normalized
+          .split(/(?<!\\)\|/)
+          .map(cell => (pattern.test(cell) ? tidyCell(cell.replace(all, "—")) : cell))
+          .join("|");
         gone.add(claim);
         continue;
       }
@@ -192,4 +210,49 @@ export function removeClaims(text: string, failed: readonly WriterClaim[]): { te
     if (current !== "" || line === "") out.push(current);
   });
   return { text: out.join("\n"), removed: gone.size };
+}
+
+const TURNS =
+  /雖然|虽然|儘管|尽管|即使|如果|因為|因为|由於|由于|不但|不僅|不仅|although|though|while|because|since|\bif\b/i;
+
+/**
+ * The card's summary and preview without the statements the body lost, so that they do not go on stating them. A sentence keeps the
+ * clauses before the one that states it, where these stand on their own; a text that would lose more than half stays whole.
+ * `left`: the statements it still makes.
+ */
+export function cutFromSummary(
+  text: string,
+  failed: readonly WriterClaim[],
+  held: readonly WriterClaim[] = []
+): { text: string; removed: number; left: WriterClaim[] } {
+  const number = (claim: WriterClaim): string =>
+    claim.text.normalize("NFKC").replace(new RegExp(`^\\s*${APPROX}\\s*`, "i"), "");
+  // "約 6.9%" is also a summary's "6.9%", unless another page holds that very number.
+  const kept = new Set(held.map(claim => plain(number(claim))));
+  const gone = failed.map(claim => (kept.has(plain(number(claim))) ? claim : { ...claim, text: number(claim) }));
+  const patterns = gone.map(claim => locateClaim(claim.text));
+  const states = (part: string): boolean => patterns.some(pattern => pattern.test(part.normalize("NFKC")));
+  const shorter = text
+    .split("\n")
+    .map(line => {
+      if (/^[\s>]*\|/.test(line) || !states(line)) return line;
+      return sentencesOf(line)
+        .map(sentence => {
+          if (!states(sentence)) return sentence;
+          const clauses = sentence.split(/(?<=[，、]|,(?!\d))/);
+          const before = clauses
+            .slice(0, clauses.findIndex(states))
+            .join("")
+            .replace(/[，、,]\s*$/, "");
+          const end = sentence.match(/[。！？!?；.]\s*$/)?.[0] ?? "";
+          return before.trim() && !TURNS.test(before) && !states(before) && balanced(before) ? before + end : sentence;
+        })
+        .join("");
+    })
+    .join("\n");
+  const cut = removeClaims(shorter, gone);
+  const next = cut.text.length * 2 >= text.length ? cut.text : text;
+  const left = failed.filter((_claim, at) => patterns[at].test(next.normalize("NFKC")));
+  const before = failed.filter((_claim, at) => patterns[at].test(text.normalize("NFKC")));
+  return { text: next, removed: before.length - left.length, left };
 }

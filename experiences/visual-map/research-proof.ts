@@ -44,7 +44,7 @@ import {
 } from "../../core/source-quotes";
 import { markNumberGaps, NUMBER_CHECK_ENABLED } from "../../core/source-number-check";
 import { COVERAGE_REMOVES, dropUncovered, markUnreadSources } from "../../core/number-coverage";
-import { CLAIM_CHECK_ENABLED, checkClaims, removable, removeClaims } from "../../core/claim-check";
+import { CLAIM_CHECK_ENABLED, checkClaims, cutFromSummary, removable, removeClaims } from "../../core/claim-check";
 import { allowedUrl } from "../../core/argument-map/source-proof";
 import { sourceQuotesWanted } from "../../core/steps/task/prompt-policy";
 import { webUrlKey } from "../../core/web-sources";
@@ -448,11 +448,16 @@ export class ResearchProof {
         const failed = verdicts.filter(removable).map(item => item.claim);
         const inDetail = removeClaims(detail, failed);
         gone.push(...failed.map(claim => claim.text));
-        const inSummary = removeClaims(summaryOut, failed);
-        claimsRemoved = Math.max(inDetail.removed, inSummary.removed);
+        // The summary and the preview do not go on stating what the body lost.
+        const held = verdicts.filter(item => item.ok).map(item => item.claim);
+        const inSummary = cutFromSummary(summaryOut, failed, held);
+        const inPreview = cutFromSummary(result.preview ?? "", failed, held);
+        claimsRemoved = Math.max(inDetail.removed, inSummary.removed, inPreview.removed);
         if (inDetail.removed) detail = inDetail.text;
-        // A summary cut to less than half is left as written (a summary box with a few words left reads worse than a number to check).
-        if (inSummary.removed && inSummary.text.length * 2 >= summaryOut.length) summaryOut = inSummary.text;
+        summaryOut = inSummary.text;
+        if (result.preview !== undefined && inPreview.removed) previewOut = inPreview.text;
+        // One the summary still states (it would have lost more than half) is a number nothing holds: the card is not fully matched.
+        const stillStated = new Set([...inSummary.left, ...inPreview.left]).size;
         // The numbers the writer did not tag: counted, not cut. The check has not been run on real notes with their pages yet, so a
         // wrong cut is not risked; the count tells the card its numbers are not all held (see COVERAGE_REMOVES).
         const bare = dropUncovered(detail, claims, claimPage, record ? { only: detailText } : {});
@@ -460,7 +465,7 @@ export class ResearchProof {
           detail = bare.text;
           claimsRemoved += bare.removed;
         }
-        outcome.uncovered = bare.removed;
+        outcome.uncovered = bare.removed + stillStated;
         doubted.push(...bare.dropped);
         // For the live checks: what was counted and the writer's tags, so a check needs no offline rerun.
         if (bare.removed)
@@ -477,7 +482,7 @@ export class ResearchProof {
           const again = await recheckNote({
             summary: summaryOut,
             detail,
-            ...(result.preview === undefined ? {} : { preview: result.preview }),
+            ...(previewOut === undefined ? {} : { preview: previewOut }),
             verdicts: verdicts.filter(item => item.ok || item.why === "unread"),
             // A sentence the fix put right on the word of a source it read has its answer too, except where every sentence needs a page
             // sentence of its own: nobody compared the new wording with a page, so it is named open.
@@ -511,7 +516,7 @@ export class ResearchProof {
           outcome.claimsRemoved += again.removed;
           stillOpen = again.open;
           outcome.unverified = openSentences(proof?.unverifiedQuotes ?? [], stillOpen.join("\n")).length;
-          outcome.uncovered = dropUncovered(detail, claims, again.pageOf).removed;
+          outcome.uncovered = dropUncovered(detail, claims, again.pageOf).removed + stillStated;
           doubted.splice(0, doubted.length, ...(proof?.problemQuotes ?? []));
         }
       }

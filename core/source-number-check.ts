@@ -79,6 +79,10 @@ function plainRun(run: string, next: string | undefined): string {
   return Number.isFinite(sum) ? `${lead} ${Number(sum.toPrecision(12))} ${tail}` : run;
 }
 
+/** 7 萬 before 8,930, 1 億 before 2,000 萬, 3 萬 before 5 千: a number written on after its big unit, with spaces. */
+const SPACED_UNIT =
+  /(?<![\d.,])(\d[\d,]*\s*[萬万億亿])[ \t]+(?=(?:\d,\d{3}|\d{3,4}|\d{1,4}(?=\s*[千百萬万]))(?![\d.,]*\d|\s*[年%])|\d,\d{3}\s*[萬万])/g;
+
 /**
  * Text with its other ways of writing a number made plain, so that the note's and a page's are one: 三成 and 30% (三成五 is 35%),
  * 百分之五點四二 and 5.42%, 一半 and 50%, 6千5百 and 三萬五千 as 6500 and 35000, 十二 as 12.
@@ -87,6 +91,8 @@ export function spelled(text: string): string {
   return (
     text
       .normalize("NFKC")
+      // 7 萬 8,930 (a page's spaces around the unit) is 7萬8,930; "3 萬 5 人" and "2 萬 2025 年" stay two numbers.
+      .replace(SPACED_UNIT, "$1")
       // 148.7十億 (how a writer puts a page's 148.7 billion) is 1487億.
       .replace(
         /(?<![\d.,])(\d[\d,]*(?:\.\d+)?)\s*十\s*([億亿萬万])/g,
@@ -135,7 +141,9 @@ function chineseAmounts(text: string): string[] {
 /** The amounts a page holds, however it writes them. */
 export const pageAmountsOf = (page: string): Set<string> => {
   const plain = spelled(page);
-  return new Set([...amountsIn(plain), ...chineseAmounts(plain)]);
+  // "5 萬 300 人" may be two numbers: the page's 5萬 is kept beside 50,300.
+  const units = [...page.normalize("NFKC").matchAll(SPACED_UNIT)].flatMap(match => [...amountsIn(match[1])]);
+  return new Set([...amountsIn(plain), ...chineseAmounts(plain), ...units]);
 };
 
 const decimals = (amount: string): number => amount.split(".")[1]?.length ?? 0;

@@ -3092,7 +3092,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_answer_was_0": "原本的答案：{0}",
   "ui.map_chat_look_failed": "刚才没查成，答案没有变。",
   "ui.map_chat_look_failed_notice": "刚才没查成，答案没有变。要重试，按 AI 对话里答案下面的按钮。",
-  "ui.map_chat_look_failed_0": "刚才没查成：{0}。答案没有变。解决后再按一次，或先换一个模型。",
+  "ui.map_chat_look_failed_0": "刚才没查成：{0}。答案没有变。解决后再按一次，或先换成另一个 AI 服务。",
   "ui.map_chat_look_same": "再查过了，答案不变。",
   "ui.map_chat_look_changed": "再查过了，答案已更新。",
   "ui.map_chat_look_changed_0_1": "再查过了：{0}改成 {1}。",

@@ -3305,7 +3305,7 @@ export const en = {
   "ui.map_chat_look_failed_notice":
     "That look-up did not work out. The answer has not changed. To retry, press the button under the answer in the AI chat.",
   "ui.map_chat_look_failed_0":
-    "That look-up did not work out: {0}. The answer has not changed. Press again once that is solved, or choose another model first.",
+    "That look-up did not work out: {0}. The answer has not changed. Press again once that is solved, or switch to the other AI service first.",
   "ui.map_chat_look_same": "Looked up again: the answer stays the same.",
   "ui.map_chat_look_changed": "Looked up again: the answer is updated.",
   "ui.map_chat_look_changed_0_1": "Looked up again: {0} is now {1}.",

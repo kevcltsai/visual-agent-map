@@ -1,3 +1,4 @@
+import { providerReason } from "../../ai/plain-error";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import { errorMessage } from "../../core/error-message";
 import { ResearchRun } from "./research-run";
@@ -59,7 +60,10 @@ export interface MultiResearchHost {
 function endedWords(state: ExpansionBatchState, skipped: number, lookedUpAgain: boolean): string {
   const { status, succeeded, total, failures } = state;
   if (status === "stopped") return t("ui.multi_research_stopped", succeeded, total, failures.length, skipped);
-  if (lookedUpAgain && failures.length) return t("ui.map_chat_look_failed_notice");
+  if (lookedUpAgain && failures.length) {
+    const reason = providerReason(failures[0]);
+    return reason ? t("ui.map_chat_look_failed_0", reason) : t("ui.map_chat_look_failed_notice");
+  }
   if (skipped) return t("ui.multi_research_finished", succeeded, total, failures.length, skipped);
   return [
     succeeded ? t("ui.multi_research_finished_all_0", succeeded) : "",

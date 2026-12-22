@@ -692,7 +692,7 @@ test('answer: two answers about one card: the look-up again tells its own result
   // The error arrives as the sentence the run already made of it.
   const { plainFailure } = load('ai/plain-error.ts');
   let run = 3;
-  for (const [raw, reason] of [['You have hit your usage limit', 'quota'], ['Not logged in. Please run /login', 'auth'], ['fetch failed', 'network']]) {
+  for (const [raw, reason] of [['You have hit your usage limit', 'quota'], ["You've hit your limit · resets 3pm", 'quota'], ["You've hit your session limit", 'quota'], ['Not logged in. Please run /login', 'auth'], ['fetch failed', 'network']]) {
     await instance.chatResearch.lookUpAgain(newer, 'n1');
     await settle(starts[run++], [done(1, { status: 'failed', error: plainFailure('這張卡的 AI 步驟沒有完成', raw) })]);
     assert.equal(newer.batch.answers[0].outcome.reason, t(`error.plain_reason_${reason}`), raw);

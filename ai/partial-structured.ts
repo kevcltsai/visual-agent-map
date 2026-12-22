@@ -153,21 +153,21 @@ export class PartialItems {
   private items: unknown[] = [];
   constructor(private readonly key: string) {}
 
-  /** The finished objects in writing order, and the text of the one being written ("" between two objects). */
-  read(buffer: string): { items: readonly unknown[]; open: string } {
+  /** The finished objects in writing order, the text of the one being written ("" between two objects), and whether the array is closed. */
+  read(buffer: string): { items: readonly unknown[]; open: string; ended: boolean } {
     if (!buffer.startsWith(this.seen)) {
       this.at = -1;
       this.items = [];
     }
     this.seen = buffer;
     if (this.at < 0) this.at = this.arrayStart(buffer);
-    if (this.at < 0) return { items: this.items, open: "" };
+    if (this.at < 0) return { items: this.items, open: "", ended: false };
     for (;;) {
       let i = skipSpace(buffer, this.at);
       if (buffer[i] === ",") i = skipSpace(buffer, i + 1);
-      if (buffer[i] !== "{") return { items: this.items, open: "" };
+      if (buffer[i] !== "{") return { items: this.items, open: "", ended: buffer[i] === "]" };
       const end = skipValue(buffer, i);
-      if (end < 0) return { items: this.items, open: buffer.slice(i) };
+      if (end < 0) return { items: this.items, open: buffer.slice(i), ended: false };
       try {
         this.items = [...this.items, JSON.parse(buffer.slice(i, end))];
       } catch {

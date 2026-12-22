@@ -4294,7 +4294,7 @@ integrationTest('first build: 30 cards on an empty map are made without a plan, 
 
 const grow = (cards, writing, extra = []) => {
   const actions = [...extra, ...cards.map(([ref, title, parentId = '']) => ({ kind: 'add_child', parentId, title, summary: '', ref }))];
-  return { cards: cards.map(([ref, title, parentId = '']) => ({ ref, title, parentId, summary: '' })), writing, actions };
+  return { cards: cards.map(([ref, title, parentId = '']) => ({ ref, title, parentId, summary: '' })), writing, actions, ended: false };
 };
 const FIRST_CARDS = [['r', 'Coffee'], ['a', 'Beans', 'new:r'], ['b', 'Water', 'new:r'], ['a1', 'Roast', 'new:a']];
 /** An empty map with a viewport the growing cards are drawn on, and a turn whose reply waits for `gate`. */

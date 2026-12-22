@@ -123,6 +123,8 @@ test('growing cards: cut at every character, cards only ever get added, whole, a
   }
   assert.deepEqual(last.map(c => [c.ref, c.parentId, c.title]), [['n1', '', '手沖 "酸" }]'], ['n2', 'new:n1', '粗細 \\']]);
   assert.deepEqual([...writing], ['', 'new:n1']);
+  assert.equal(reader.read(REPLY).ended, true);
+  assert.equal(new GrowingCardReader().read(REPLY.slice(0, REPLY.indexOf(']') - 1)).ended, false);
 });
 
 test('growing cards: a reply that starts over forgets the cards of the first one', () => {

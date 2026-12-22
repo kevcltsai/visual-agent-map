@@ -22,6 +22,7 @@ export class GrowingMap {
   private stage: HTMLElement | null = null;
   private status: HTMLElement | null = null;
   private edges: HTMLElement | null = null;
+  private branch = "";
   private readonly cards = new Map<string, HTMLElement>();
 
   constructor(private readonly host: GrowingMapHost) {}
@@ -43,7 +44,7 @@ export class GrowingMap {
     }
     this.paintEdges(cards, place);
     this.fit(viewport, [...place.values()]);
-    this.paintStatus(cards);
+    this.paintStatus(cards, growing.ended);
     return true;
   }
   clear(): void {
@@ -51,6 +52,7 @@ export class GrowingMap {
     this.layer.remove();
     this.viewport = this.layer = this.stage = this.status = this.edges = null;
     this.cards.clear();
+    this.branch = "";
   }
 
   private mount(viewport: HTMLElement): void {
@@ -120,10 +122,16 @@ export class GrowingMap {
     });
     this.stage!.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
   }
-  private paintStatus(cards: readonly GrowthCard[]): void {
+  private paintStatus(cards: readonly GrowthCard[], ended: boolean): void {
     const done = cards.filter(card => !card.writing).length;
-    const branch = growthBranch(cards);
-    const text = branch ? t("ui.map_growing_0_1", done, branch) : t("ui.map_growing_0", done);
+    // Between two cards the last branch stays, so the line does not flicker.
+    this.branch = growthBranch(cards) || this.branch;
+    const text = ended
+      ? t("ui.map_growing_done_0", done)
+      : this.branch
+        ? t("ui.map_growing_0_1", done, this.branch)
+        : "";
+    this.status!.toggleClass("is-empty", !text);
     if (this.status!.textContent !== text) this.status!.setText(text);
   }
 }

@@ -15,6 +15,8 @@ export interface GrowingCards {
   writing: { parentId: string; title: string } | null;
   /** The finished actions that make a map (new cards, the map's name) as the AI wrote them; they still have to be checked. */
   actions: readonly unknown[];
+  /** Every action is written; the reply itself is not over yet. */
+  ended: boolean;
 }
 
 const ADD_CHILD = "add_child";
@@ -26,7 +28,7 @@ export class GrowingCardReader {
   private readonly actions = new PartialItems("actions");
 
   read(json: string): GrowingCards {
-    const { items, open } = this.actions.read(json);
+    const { items, open, ended } = this.actions.read(json);
     const cards = items.flatMap((item): GrowingCard[] => {
       const action = item && typeof item === "object" ? (item as Record<string, unknown>) : {};
       const title = text(action.title);
@@ -36,6 +38,11 @@ export class GrowingCardReader {
     const { kind, parentId, title } = partialStringFields(open, ["kind", "parentId", "title"] as const);
     const known = kind?.complete && kind.value === ADD_CHILD && parentId?.complete;
     const actions = items.filter(item => MAKES_MAP.includes((item as { kind?: unknown } | null)?.kind));
-    return { cards, actions, writing: known ? { parentId: text(parentId.value), title: text(title?.value) } : null };
+    return {
+      cards,
+      actions,
+      ended,
+      writing: known ? { parentId: text(parentId.value), title: text(title?.value) } : null
+    };
   }
 }

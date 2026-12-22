@@ -2719,6 +2719,7 @@ export const en = {
   "note.research_plan_line": "{0}: {1}",
   "note.research_plan_line_assumed": "{0}: {1} ({2})",
   "note.sentence_source_unread": "(this source could not be read)",
+  "note.sentence_unsourced": "(no source found)",
   "note.unread_numbers_0_1": "Source could not be read: {0}. Open {1} and check before you use them.",
   "note.unread_table_0":
     "The source of this table's numbers could not be read. Open {0} and check before you use them.",

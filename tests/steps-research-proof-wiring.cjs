@@ -49,7 +49,7 @@ async function harness({ read = false, detail = read ? `${SENTENCE} [a](${READ})
     },
     ...plugin
   });
-  if (!noPort) host.proofPorts = { aiCalls: () => aiCalls, pageFetch: () => read ? async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'page text' }) : async () => { throw new Error('no network'); }, parseHtml: x => x, timeoutMs: () => timeoutMs };
+  if (!noPort) host.proofPorts = { aiCalls: () => aiCalls, pageFetch: () => read ? async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'page text' }) : async () => { throw new Error('no network'); }, parseHtml: x => x, timeoutMs: () => timeoutMs, secondLook: true };
   repo.settings = host.settings;
   const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { log.notices.push(message); } } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
@@ -795,6 +795,30 @@ test('a full research whose writer tagged no claim stays 2: nothing was held aga
   assert.equal(trustOf(note), 2);
 });
 
+test('a worked-out number the body lost is gone from the summary, the preview and its cell label too; one the summary still states keeps the card at 2', async () => {
+  const lost = { text: 'about 6.9%', url: '', basis: 'estimate', from: ['1530', '708,406'] };
+  const said = { summary: 'The tower was built in 1530 by the guild. It is about 6.9% of the town. The guild met there every spring.', preview: 'The tower dates from 1530, the guild says. It is 6.9% of the town.\n\nThe guild met there every spring.' };
+  const run = async words => {
+    const h = await harness({ read: true, detail: `${SENTENCE} [a](${READ})\n\n${OTHER}\n\n| Part | Share |\n|---|---|\n| Tower | about 6.9% (estimated) |\n| Guild | all |`, script: { proof: () => proofReply(rightCheck(OTHER, 0)) } });
+    h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'The tower was built in 1530 by the guild. The guild met every spring.' });
+    const ask = h.host.askModel;
+    h.host.askModel = async (...args) => ({ ...(await ask(...args)), ...words, claims: [held, lost] });
+    await h.run({ request: { researchMode: 'research', researchDepth: 'normal' } });
+    return h;
+  };
+  const h = await run(said);
+  assert.doesNotMatch(h.raw(), /6\.9|estimated/);
+  assert.match(h.raw(), /The tower dates from 1530/, 'the rest of the preview stays');
+  const note = await h.note();
+  assert.equal(note.summary, 'The tower was built in 1530 by the guild. The guild met there every spring.');
+  const apart = await run({ ...said, preview: 'The tower dates from 1530, the guild says.\n\nThe guild met there every spring.' });
+  assert.match(apart.raw(), /The tower dates from 1530, the guild says\.\n>\n> The guild met there every spring\./, 'a longer preview that never stated it is not replaced by the cut summary');
+  const whole = await run({ summary: 'It is 6.9% of the town.', preview: undefined });
+  assert.equal((await whole.note()).summary, 'It is 6.9% of the town.(no source found)', 'it says so where it stands');
+  assert.ok(whole.log.done[0].proof.uncovered > 0);
+  assert.equal(trustOf(await whole.note()), 2);
+});
+
 // ---- One more look at another source for what no page backs ------------------------------------------------------------------
 const ELSEWHERE = 'https://other.example.org/tower';
 const SHUT = 'https://shut.example.org/a';
@@ -896,4 +920,19 @@ test('a quick research never writes the record', async () => {
   const h = await harness({ read: true });
   await h.run({ request: { researchMode: 'research', researchDepth: 'fast' } });
   assert.equal((await h.note()).researchChecked, undefined);
+});
+
+test('as released, there is no second look: a number on a page that did not open stays, says so and keeps the card at 2', async () => {
+  const h = await harness({ read: true, detail: `${SENTENCE} [a](${READ})\n\nA ticket costs 185 crowns. [b](https://shut.example.org/a)`, script: { proof: () => proofReply() } });
+  delete h.host.proofPorts.secondLook;
+  h.host.proofPorts.pageFetch = () => async request => request.url.startsWith('https://shut') ? ({ status: 403, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'no' }) : ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: SENTENCE });
+  const ask = h.host.askModel;
+  h.host.askModel = async (...args) => ({ ...(await ask(...args)), claims: [held, { text: '185 crowns', url: 'https://shut.example.org/a', basis: 'source', from: [] }] });
+  let looked = 0;
+  h.host.stagePorts = { settle: async () => [], lookUp: async request => { if (request.recheck) looked++; return { text: '- found', webEvents: [] }; } };
+  await h.run({ request: { researchMode: 'research', researchDepth: 'normal' } });
+  const note = await h.note();
+  assert.equal(looked, 0);
+  assert.match(note.detail, /A ticket costs 185 crowns\..*could not be read/);
+  assert.equal(trustOf(note), 2);
 });

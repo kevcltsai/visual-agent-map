@@ -2547,6 +2547,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "note.research_plan_line": "{0}：{1}",
   "note.research_plan_line_assumed": "{0}：{1}（{2}）",
   "note.sentence_source_unread": "（这个来源没读到）",
+  "note.sentence_unsourced": "（查不到来源）",
   "note.unread_numbers_0_1": "来源没读到：{0}。用之前先打开 {1} 核对。",
   "note.unread_table_0": "这张表的数字，来源没读到。用之前先打开 {0} 核对。",
   "note.unread_chart_0": "这张图的数字，来源没读到。用之前先打开 {0} 核对。",

@@ -2548,6 +2548,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "note.research_plan_line": "{0}：{1}",
   "note.research_plan_line_assumed": "{0}：{1}（{2}）",
   "note.sentence_source_unread": "（這個來源沒讀到）",
+  "note.sentence_unsourced": "（查不到來源）",
   "note.unread_numbers_0_1": "來源沒讀到：{0}。用之前先打開 {1} 核對。",
   "note.unread_table_0": "這張表的數字，來源沒讀到。用之前先打開 {0} 核對。",
   "note.unread_chart_0": "這張圖的數字，來源沒讀到。用之前先打開 {0} 核對。",

@@ -435,8 +435,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       locateTopic: id => this.host.locateTopic?.(id),
       hasRetry: () => !!this.host.retry,
       needsLook: line => this.imageParts.needsLook(line),
-      buildPlan: (list, plan, message) => this.planCard.buildPlan(list, plan, message),
-      buildBasisEntry: (box, entry) => this.replyParts.buildBasisEntry(box, entry)
+      buildPlan: (list, plan, message) => this.planCard.buildPlan(list, plan, message)
     }));
   }
   private canRetry(message: MapChatMessage, asked: MapChatMessage | undefined): boolean {
@@ -2337,7 +2336,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       t("ui.map_chat_chain_left_0", ""),
       t("ui.map_chat_chain_partial_0_1", "", ""),
       t("ui.map_chat_task_batch_running"),
-      t("ui.map_chat_task_batch_progress_0_1", "", ""),
       t("ui.map_chat_task_batch_items"),
       t("ui.map_chat_task_batch_item_done"),
       t("ui.map_chat_task_batch_item_failed"),

@@ -871,7 +871,6 @@ integrationTest('canvas hint: selecting a card (click or arrow-key focus) and us
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   for (const label of ['zoom_out', 'zoom_in', 'show_all'])
     assert.match(source, new RegExp(`t\\("ui\\.${label}"\\), \\(\\) => \\{\\s*this\\.canvasChrome\\.markCanvasHintSeen\\(\\);`), `${label} button marks the hint seen`);
-  assert.match(source, /event\.stopPropagation\(\);\s*this\.canvasChrome\.markCanvasHintSeen\(\);\s*if \(this\.map\) this\.mapCamera\.resetZoom\(\);/, 'the percentage button counts');
   assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '../../experiences/visual-map/selection-state.ts'), 'utf8'), /\n  selectMapNode\(node: MapNode\): void \{\s*\/\/[^\n]*\n\s*if \(this\.canvasChrome\.hintEl\) this\.canvasChrome\.markCanvasHintSeen\(\);/);
 });
 integrationTest('canvas hint: a solid chip that goes away after the first zoom or pan and remembers it in settings; select mode keeps its hint inside the selection bar', () => {

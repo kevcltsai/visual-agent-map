@@ -492,7 +492,7 @@ const fixLine = (fix: AiBoxFix): string => {
 };
 
 /**
- * The box at the top of a chapter the AI proofread: one title with the counts, one plain sentence per fix, one per problem it could not
+ * The box at the top of a chapter the AI proofread: one title (how many problems are left, if any), one plain sentence per fix, one per problem it could not
  * fix (why, and that the book's last page lists it). Nothing in it asks the reader to do anything: no tick box, no button. Every word a
  * model wrote goes through {@link plainText}. It is a `vam-review` callout (the program's own kind), so it is found, replaced and
  * taken off by the same code as before; its marker carries a fingerprint of its text, so an unchanged box is not written again.
@@ -500,7 +500,9 @@ const fixLine = (fix: AiBoxFix): string => {
 export function aiProofCallout(input: AiBoxInput, runId: string, nodeId: string): string {
   const title = input.incomplete
     ? t("ui.book_ai_box_title_incomplete")
-    : t("ui.book_ai_box_title_0_1_2", input.checked, input.fixed ?? input.fixes.length, input.open.length);
+    : input.open.length
+      ? t("ui.book_ai_box_title_open_0", input.open.length)
+      : t("ui.book_ai_box_title_fixed");
   const lines = [
     ...input.fixes.map(fixLine),
     ...(input.bookFixes?.length

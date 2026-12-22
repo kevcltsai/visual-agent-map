@@ -541,12 +541,19 @@ export interface MapChatHost {
   exampleEntry?: { visible(): boolean; open(): void; dismiss(): void; lookAgain(): void };
   /**
    * The opening screen's question held back because no AI tool was found. `text` is the kept question ("" for none), `hold` keeps
-   * one, `drop` forgets it.
+   * one, `follow` takes over a change of it (written to disk a moment later, at the latest by `settle` or when Obsidian quits),
+   * `drop` forgets it.
    */
-  savedQuestion?: { text(): string; hold(text: string): void; drop(): void };
+  savedQuestion?: {
+    text(): string;
+    hold(text: string): void;
+    follow(text: string): void;
+    settle(): void;
+    drop(): void;
+  };
   /** The book start card (the toolbar's "Picture book"), opened from the button under a reply that built a book outline. */
   startBook?(prefill?: { reader?: string; minutes: number }): void;
-  /** True when no AI tool is usable: the setup card has opened, a notice says the message was not sent, and the book question must wait. Absent: never blocked. */
+  /** True when no AI tool is usable: the setup card has opened, a notice says the message was not sent, and the book question must wait. Closing the card puts the cursor back in the message field. Absent: never blocked. */
   bookAiBlocked?(): boolean;
   /** The map already has chapter cards (a card with a parent): a book request then goes to the start card, with no question. Absent: no question. */
   hasChapters?(): boolean;

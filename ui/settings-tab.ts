@@ -604,9 +604,14 @@ export class BookAiSetupModal extends Modal {
   constructor(
     app: App,
     /** Looks for the tools again; true when one was found (the card closes), false keeps the card and its steps open. */
-    private recheck: () => Promise<boolean>
+    private recheck: () => Promise<boolean>,
+    private closed?: () => void
   ) {
     super(app);
+  }
+  /** After the window has put the focus back itself, so `closed` has the last word on where it goes. */
+  onClose(): void {
+    if (this.closed) window.setTimeout(this.closed, 0);
   }
   onOpen(): void {
     this.titleEl.setText(t("ui.book_ai_setup_title"));

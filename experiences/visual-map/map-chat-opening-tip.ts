@@ -15,6 +15,10 @@ export class OpeningTip {
   private lineEl: HTMLElement | null = null;
   /** The text the line shows now; "" = hidden. */
   private shown = "";
+  /** The kept question as this pane last had it ("" = given up or too long to keep); null = this field never held a kept question. */
+  private mine: string | null = null;
+  /** The user emptied the field: nothing is put into it again. */
+  private emptied = false;
   constructor(
     private readonly panel: OpeningTipPanel,
     private readonly host: Pick<MapChatHost, "exampleEntry" | "savedQuestion">,
@@ -53,13 +57,43 @@ export class OpeningTip {
   }
   /** The opening screen is put on the page: a kept question goes into the field when it is empty, never over typed words. */
   fill(): void {
-    if (!this.panel.isHero || this.panel.isComposing || this.panel.draft.trim()) return;
+    if (!this.panel.isHero || this.panel.isComposing || this.emptied || this.panel.draft.trim()) return;
     const text = this.host.savedQuestion?.text();
-    if (text) this.inputEl().value = text;
+    if (!text) return;
+    this.inputEl().value = text;
+    this.mine = text;
   }
-  /** The user changed the field: emptying it gives the kept question up. */
+  /**
+   * The field changed. Once a question was held back here (or came back here), what is kept is what the field says: a new question
+   * replaces the old one, an emptied field gives it up. A draft that was never held back is not kept. With two panes open the last
+   * change is the kept one, and emptying a pane that shows an older question leaves the newer one alone.
+   */
   typed(): void {
-    if (this.panel.isHero && !this.panel.isComposing && !this.panel.draft.trim()) this.host.savedQuestion?.drop();
+    // Words typed beside a map are about that map: this field no longer holds the kept question.
+    if (!this.panel.isHero) return void (this.mine = null);
+    const kept = this.host.savedQuestion;
+    const text = this.panel.draft.trim();
+    if (text) {
+      this.emptied = false;
+      if (!kept || this.mine === null) return;
+      kept.follow(text);
+      this.mine = kept.text();
+    } else if (!this.panel.isComposing) {
+      // While an input method composes, the field can be empty for a moment (the whole text is being replaced).
+      this.emptied = true;
+      this.forget();
+    }
+  }
+  private forget(): void {
+    const kept = this.host.savedQuestion;
+    if (!kept || this.mine === null || this.mine !== kept.text()) return;
+    kept.drop();
+    this.mine = "";
+  }
+  /** The view closes: a change not written yet is written now. */
+  dispose(): void {
+    if (this.panel.isHero && this.panel.draft.trim()) this.typed();
+    this.host.savedQuestion?.settle();
   }
   /**
    * A message was held back because no AI tool was found (its words are in the field again). Only the opening screen keeps it: in the
@@ -67,11 +101,17 @@ export class OpeningTip {
    * Always true: the message is blocked either way.
    */
   blocked(text: string): true {
-    if (this.panel.isHero) this.host.savedQuestion?.hold(text);
+    const kept = this.host.savedQuestion;
+    if (this.panel.isHero && kept) {
+      kept.hold(text);
+      this.mine = kept.text();
+    }
     return true;
   }
-  /** A message of the user's really went out to the AI. */
+  /** A message of the user's really went out to the AI. A newer question another pane kept meanwhile stays. */
   wentOut(): void {
-    this.host.savedQuestion?.drop();
+    if (this.mine === null) this.host.savedQuestion?.drop();
+    else this.forget();
+    this.mine = null;
   }
 }

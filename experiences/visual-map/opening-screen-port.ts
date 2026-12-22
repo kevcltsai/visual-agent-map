@@ -1,4 +1,4 @@
-import { Notice } from "obsidian";
+import { Notice, type EventRef } from "obsidian";
 import {
   dropQuestion,
   holdQuestion,
@@ -14,6 +14,8 @@ import type { MapChatPanel } from "./map-chat";
 import { exampleForLanguage } from "./onboarding-example";
 
 const PROVIDERS = ["codex", "claude"] as const;
+/** How long typing must rest before a changed kept question is written to disk. */
+const FOLLOW_SAVE_MS = 800;
 
 /**
  * What the opening screen asks of the view: the empty-map button, the example line and the question held back while no AI tool is
@@ -33,7 +35,32 @@ export function openingScreenHost(
     const next = rule(before);
     if (next === before) return;
     plugin.settings.beginnerGuide = next;
-    void plugin.saveSettings();
+    void save();
+  };
+  // A changed kept question is in the settings at once and on disk after a pause. Quitting Obsidian closes no view, so while a write
+  // waits, the quit event asks for it too.
+  let waiting: { timer: number; quit: EventRef } | null = null;
+  const save = (): Promise<void> => {
+    if (waiting) {
+      window.clearTimeout(waiting.timer);
+      plugin.app.workspace.offref(waiting.quit);
+      waiting = null;
+    }
+    return plugin.saveSettings();
+  };
+  const settle = (): void => {
+    if (waiting) void save();
+  };
+  const follow = (text: string): void => {
+    const before = now();
+    const next = holdQuestion(before, text);
+    if (next === before) return;
+    plugin.settings.beginnerGuide = next;
+    if (waiting) window.clearTimeout(waiting.timer);
+    waiting = {
+      timer: window.setTimeout(settle, FOLLOW_SAVE_MS),
+      quit: waiting?.quit ?? plugin.app.workspace.on("quit", tasks => tasks.add(save))
+    };
   };
   return {
     createEmptyMap: () => blank.startBlankMap(),
@@ -62,11 +89,13 @@ export function openingScreenHost(
     savedQuestion: {
       text: () => now().pendingQuestion.trim(),
       hold: text => update(state => holdQuestion(state, text)),
+      follow,
+      settle,
       drop: () => update(dropQuestion)
     },
     // The setup card alone does not say that the typed words are still there. (An ordinary message has this notice already.)
     bookAiBlocked: () => {
-      const blocked = plugin.bookAiBlocked();
+      const blocked = plugin.bookAiBlocked(() => chat()?.focusInput());
       if (blocked) new Notice(t("ui.map_chat_not_sent_draft"));
       return blocked;
     }

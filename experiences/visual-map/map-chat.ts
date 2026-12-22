@@ -730,6 +730,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   /** The view is closing: release subscriptions, resize listeners and all scheduled paints. */
   dispose(): void {
     this.improveKey.dispose();
+    this.openingTip.dispose();
     this.plusMenu.dispose();
     this.settingsPopover.dispose();
     this.headMenu.dispose();
@@ -1936,12 +1937,11 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.stopEl.addEventListener("click", () => this.host.stop());
   }
   private buildInputEvents(): void {
-    this.inputEl.addEventListener("compositionstart", () => {
-      this.composing = true;
-    });
-    this.inputEl.addEventListener("compositionend", () => {
-      this.composing = false;
-    });
+    for (const name of ["compositionstart", "compositionend"] as const)
+      this.inputEl.addEventListener(name, () => {
+        this.composing = name === "compositionstart";
+        this.openingTip.typed();
+      });
     this.inputEl.addEventListener("keydown", event => this.onKey(event));
     this.inputEl.addEventListener("input", () => {
       this.improveKey.draftChanged();
@@ -2112,11 +2112,11 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   fillDraft(text: string, slot: string, book = false): void {
     this.inputEl.value = text;
     this.bookFlow.setIntent(book);
+    this.openingTip.typed();
     this.renderSteerHint();
     this.inputEl.focus();
     const at = text.indexOf(slot);
-    if (at < 0) this.inputEl.setSelectionRange(text.length, text.length);
-    else this.inputEl.setSelectionRange(at, at + slot.length);
+    this.inputEl.setSelectionRange(at < 0 ? text.length : at, at < 0 ? text.length : at + slot.length);
   }
   /** The finished reply offers ways to upgrade the tree it built; they show once something it wrote is on the map (a plan: once applied). */
   attachUpgrades(upgrades: MapChatUpgrade[], heldResearch = false): void {

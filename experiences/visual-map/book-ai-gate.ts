@@ -8,16 +8,16 @@ import { BookAiSetupModal } from "../../ui/settings-tab";
 /**
  * The check every book entry makes before it asks anything. Used by the book entries and the chat send. Neither tool found: the setup card with both options opens and
  * true comes back (the caller stops, keeping what the user typed). Only Claude Code found and no model chosen by the owner:
- * the shared model becomes Claude Sonnet.
+ * the shared model becomes Claude Sonnet. `closed` runs when the setup card is gone (the chat puts the cursor back in its field).
  */
-export function bookAiBlocked(plugin: VisualAgentMapPlugin): boolean {
+export function bookAiBlocked(plugin: VisualAgentMapPlugin, closed?: () => void): boolean {
   const check = checkBookAi({
     codexInstalled: plugin.codexDiagnostic().installed,
     claudeInstalled: plugin.claudeDiagnostic().installed,
     modelChosen: modelChosenExplicitly(plugin.settings)
   });
   if (check === "none") {
-    new BookAiSetupModal(plugin.app, () => recheckAiTools(plugin)).open();
+    new BookAiSetupModal(plugin.app, () => recheckAiTools(plugin), closed).open();
     return true;
   }
   if (check === "use-claude") void useClaudeSonnet(plugin);

@@ -1882,8 +1882,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.aiRuntime.reset();
   }
   /** See {@link bookAiBlocked}: true when no AI tool is usable and the setup card has opened. */
-  bookAiBlocked(): boolean {
-    return bookAiBlocked(this);
+  bookAiBlocked(closed?: () => void): boolean {
+    return bookAiBlocked(this, closed);
   }
   openCodexSetupGuide(): void {
     openCodexSetupGuide(this);

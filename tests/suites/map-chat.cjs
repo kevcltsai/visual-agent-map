@@ -763,7 +763,7 @@ async function harness({ aim = false, document = false, empty = false, realRende
   });
   const leaves = []; let activeMarkdown = null;
   const handlers = []; const linkOpens = [];
-  app.workspace = { getLeavesOfType: type => type === 'markdown' ? leaves : [], getActiveViewOfType: () => activeMarkdown, requestSaveLayout() {}, on(name, fn) { const ref = { name, fn }; handlers.push(ref); return ref; }, openLinkText(link, source, newLeaf) { linkOpens.push([link, source, newLeaf]); } };
+  app.workspace = { getLeavesOfType: type => type === 'markdown' ? leaves : [], getActiveViewOfType: () => activeMarkdown, requestSaveLayout() {}, on(name, fn) { const ref = { name, fn }; handlers.push(ref); return ref; }, offref(ref) { const at = handlers.indexOf(ref); if (at >= 0) handlers.splice(at, 1); }, openLinkText(link, source, newLeaf) { linkOpens.push([link, source, newLeaf]); } };
   class Notice { constructor(message) { notices.push(message); } hide() {} }
   const { VisualAgentMapView, default: LanguagePlugin } = load('main.ts', { obsidian: { ...obsidian, MarkdownView, Notice, Modal: class { constructor(app) { this.app = app; } open() { (control.modals ??= []).push(this); if (typeof this.resolve === 'function' && this.local) this.resolve(this.local); } close() {} }, Component: class { load() {} unload() {} }, MarkdownRenderer: { render: async (_app, text, el, sourcePath, owner) => { control.markdown.push({ text, el, sourcePath, owner }); el.setText(text); } } } }, { ...(document ? { document: { documentElement: { style: {} }, get activeElement() { return ctx.page?.doc.activeElement ?? null; } } } : {}), CSS: { escape: value => String(value) }, createSvg: tag => ({ tag, attrs: {}, classes: [], children: [], setAttribute(name, value) { this.attrs[name] = value; }, addClass(name) { this.classes.push(name); }, appendChild(child) { this.children.push(child); return child; } }), requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {}, setTimeout: (fn, delay) => { ctx.timers.push(fn); const id = ctx.timers.length; ctx.clock.pending.push({ id, fn, at: ctx.clock.now + (delay ?? 0) }); return id; }, clearTimeout: id => { ctx.clock.pending = ctx.clock.pending.filter(entry => entry.id !== id); }, setInterval: fn => { ctx.intervals.set(++ctx.intervalSeq, fn); return ctx.intervalSeq; }, clearInterval: id => { ctx.intervals.delete(id); } });
   // A real language switch of this bundle (like languageView below), so the view's fixed words follow `language`.
@@ -3722,18 +3722,21 @@ const exampleLine = h => findAll(h.rootEl, i => hasClass(i, 'vam-map-chat-exampl
 // The real check (main.ts) with a window that is only counted; a test takes the cards opened during it.
 let setupCards = [], gatePlugin = null;
 const gateNotices = [];
-const realGate = () => (gatePlugin ??= load('main.ts', { obsidian: { ...obsidian, MarkdownView: class MarkdownView {}, Notice: class { constructor(text) { gateNotices.push(text); } }, Modal: class { open() { setupCards.push(this); } close() {} } } }).default);
+const realGate = () => (gatePlugin ??= load('main.ts', { obsidian: { ...obsidian, MarkdownView: class MarkdownView {}, Notice: class { constructor(text) { gateNotices.push(text); } }, Modal: class { open() { setupCards.push(this); } close() { this.onClose?.(); } } } }).default);
 async function openingView({ saved, installed = false, language = 'en', empty = true, agreed = false } = {}) {
   const h = await harness({ empty }); h.installed = installed; const { plugin } = h;
   const { settingsFromSaved } = load('settings-from-saved.ts', { obsidian });
   Object.assign(plugin.settings, { beginnerGuide: settingsFromSaved({ beginnerGuide: saved }).beginnerGuide, language, claudeUsageNoticeSeen: agreed });
   // Like the real discovery: a look is remembered and told to the listeners; asking for the state looks for nothing.
   const states = { codex: 'idle', claude: 'idle' }; h.looks = 0;
-  Object.assign(plugin, { codexDiagnostic: () => ({ executable: 'codex', installed: h.installed }), claudeDiagnostic: () => ({ executable: 'claude', installed: false }), bookAiBlocked: () => realGate().prototype.bookAiBlocked.call(plugin),
+  Object.assign(plugin, { app: h.app, codexDiagnostic: () => ({ executable: 'codex', installed: h.installed }), claudeDiagnostic: () => ({ executable: 'claude', installed: false }), bookAiBlocked: closed => realGate().prototype.bookAiBlocked.call(plugin, closed),
     modelDiscoveryState: provider => ({ provider, status: states[provider], models: [], reasoningEfforts: {} }),
     refreshModelDiscovery: async provider => { h.looks++; states[provider] = provider === 'codex' && h.installed ? 'ready' : 'missing'; for (const told of [...h.control.listeners]) told(); return plugin.modelDiscoveryState(provider); } }); setupCards = []; h.cards = setupCards;
   await h.view.mapWrite.hydrate(); h.repaint(); h.chat = h.view.chat;
   h.guide = () => plugin.settings.beginnerGuide; h.onDisk = () => JSON.parse(JSON.stringify(h.guide()));
+  // What data.json holds: only a save changes it. `quit` is Obsidian's own event; it waits for the tasks it is given.
+  h.disk = h.onDisk(); const save = plugin.saveSettings; plugin.saveSettings = async () => { h.disk = h.onDisk(); await save(); };
+  h.quit = async () => { const tasks = []; for (const { name, fn } of [...h.handlers]) if (name === 'quit') fn({ add: work => tasks.push(work) }); await Promise.all(tasks.map(work => work())); return tasks.length; };
   h.enter = text => { h.chat.inputEl.value = text; h.chat.inputEl.fire('input'); };
   h.press = async () => { h.chat.sendEl.click(); await new Promise(resolve => setTimeout(resolve, 20)); };
   h.aiWork = () => h.control.calls.length + h.control.requests.length + h.control.usageAsks;
@@ -3762,9 +3765,33 @@ integrationTest('held question: a picture book held back by the same check is ke
 });
 integrationTest('held question: typed words are never written over; an emptied field forgets it', async () => {
   const saved = { pendingQuestion: 'old question' };
-  const typed = await openingView({ saved }); typed.enter('something else'); typed.repaint(); typed.repaint(); assert.equal(typed.chat.draft, 'something else'); assert.equal(typed.guide().pendingQuestion, 'old question');
+  const typed = await openingView({ saved }); typed.enter('something else'); typed.repaint(); typed.repaint(); assert.equal(typed.chat.draft, 'something else'); assert.equal(typed.guide().pendingQuestion, 'something else', 'the kept question follows the field');
   const emptied = await openingView({ saved }); emptied.enter(''); assert.equal(emptied.guide().pendingQuestion, ''); emptied.repaint(); assert.equal(emptied.chat.draft, '', 'not filled again');
   for (const h of [typed, emptied]) assert.equal(h.aiWork(), 0);
+});
+integrationTest('held question: a question changed after it was held back is the one that comes back, however Obsidian is left', async () => {
+  const held = async () => { const h = await openingView(); h.enter('question A'); await h.press(); assert.equal(h.disk.pendingQuestion, 'question A'); return h; };
+  const comesBack = async (h, text) => assert.equal((await openingView({ saved: h.disk })).chat.draft, text);
+  const waited = await held(); const saves = waited.control.saves; for (const text of ['q', 'qu', 'question B']) waited.enter(text);
+  assert.equal(waited.control.saves, saves, 'no write on a key'); waited.clock.advance(5000); assert.equal(waited.control.saves, saves + 1, 'one write for the three'); await comesBack(waited, 'question B'); assert.equal(await waited.quit(), 0, 'nothing left to write');
+  const quit = await held(); quit.enter('question B'); assert.equal(await quit.quit(), 1); await comesBack(quit, 'question B');
+  const closed = await held(); closed.enter('question B'); await closed.view.onClose(); await comesBack(closed, 'question B'); const after = closed.control.saves; closed.clock.advance(5000); assert.equal(closed.control.saves, after, 'no late write'); assert.equal(await closed.quit(), 0);
+  const tile = await held(); exampleButtons(tile.chat)[0].click(); const filled = tile.chat.draft; assert.notEqual(filled, 'question A'); await tile.quit(); await comesBack(tile, filled);
+  const emptied = await held(); emptied.enter(''); await comesBack(emptied, ''); emptied.enter('question C'); await emptied.quit(); await comesBack(emptied, 'question C');
+  const ime = await held(); ime.chat.inputEl.fire('compositionstart'); ime.enter(''); ime.enter('手沖'); ime.chat.inputEl.fire('compositionend'); await ime.quit(); await comesBack(ime, '手沖');
+  const sent = await held(); sent.installed = true; sent.enter('question B'); await sent.press(); assert.equal(sent.control.requests[0].message, 'question B'); sent.clock.advance(5000); assert.equal(await sent.quit(), 0); await comesBack(sent, '');
+  for (const h of [waited, quit, closed, tile, emptied]) assert.equal(h.aiWork(), 0);
+});
+integrationTest('held question: a draft that was never held back is not written, and neither is one about a map', async () => {
+  const h = await openingView(); h.enter('only a draft'); h.clock.advance(5000); assert.equal(await h.quit(), 0); await h.view.onClose(); assert.equal(h.disk.pendingQuestion, ''); assert.equal(h.control.saves ?? 0, 0);
+});
+integrationTest('setup card: closing it puts the cursor back in the message field, for a question, a picture book and the side window; a card opened elsewhere leaves the focus alone', async () => {
+  const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+  for (const [text, options] of [['q', {}], ['Make a picture book about sleep', {}], ['about this map', { empty: false }]]) {
+    const h = await openingView(options); h.chat.setOpen(true); h.enter(text); await h.press(); assert.equal(h.cards.length, 1); h.page.doc.activeElement = null;
+    h.cards[0].close(); await settle(); assert.equal(h.page.doc.activeElement, h.chat.inputEl, text); assert.equal(h.chat.draft.trim(), text); assert.equal(h.aiWork(), 0);
+  }
+  const other = await openingView(); other.plugin.bookAiBlocked(); other.page.doc.activeElement = null; other.cards[0].close(); await settle(); assert.equal(other.page.doc.activeElement, null);
 });
 integrationTest('held question: only the opening screen keeps and fills; a map with cards does neither, and leaving the opening screen carries nothing along', async () => {
   const side = await openingView({ empty: false, saved: { pendingQuestion: 'old question' } }); side.chat.setOpen(true); assert.equal(side.chat.isHero, false); assert.equal(side.chat.draft, '');

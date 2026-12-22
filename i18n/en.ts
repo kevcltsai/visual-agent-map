@@ -4168,7 +4168,6 @@ export const en = {
   "ui.research_step_with_stage_0_1": "{0}, {1}",
   "ui.research_cross_left":
     "The cards may still disagree with each other. Open the arrow beside “Research all” and choose “Proofread all”.",
-  "ui.research_left_failed_0": "Failed: {0}",
   "ui.research_left_open_0_1": "{0}: {1} open",
   "ui.plan_then_search": "Plan, then look up",
   "ui.sentence_end": ".",

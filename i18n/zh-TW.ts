@@ -3879,7 +3879,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_step_0_1": "做完 {0}／{1} 步",
   "ui.research_step_with_stage_0_1": "{0}，{1}",
   "ui.research_cross_left": "卡片之間的說法還沒核對完。按「全部研究」旁的箭頭，選「全部校對」。",
-  "ui.research_left_failed_0": "沒做成：{0}",
   "ui.research_left_open_0_1": "{0}：{1} 個問題待確認",
   "ui.plan_then_search": "先做企劃再查",
   "ui.sentence_end": "。",

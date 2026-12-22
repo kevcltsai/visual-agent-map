@@ -3878,7 +3878,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_step_0_1": "做完 {0}／{1} 步",
   "ui.research_step_with_stage_0_1": "{0}，{1}",
   "ui.research_cross_left": "卡片之间的说法还没核对完。按“全部研究”旁的箭头，选“全部校对”。",
-  "ui.research_left_failed_0": "没做成：{0}",
   "ui.research_left_open_0_1": "{0}：{1} 个问题待确认",
   "ui.plan_then_search": "先做企划再查",
   "ui.sentence_end": "。",

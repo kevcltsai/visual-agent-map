@@ -303,7 +303,24 @@ export class ResearchPaint {
     const progress = parent.createDiv("vam-research-progress");
     // Full means finished (owner 2026-12-22): with questions still to check, a full count gives way to what is left.
     if (nodes.length && (done < nodes.length || !asking.length)) this.renderCount(progress, done, nodes.length);
-    if (failed.length || asking.length) this.renderLeft(progress, failed, asking);
+    const titleOf = (node: MapNode): string => this.notes.get(node.id)?.title ?? node.path;
+    if (failed.length)
+      this.renderLeft(
+        progress,
+        t("ui.research_progress_failed_0", failed.length),
+        t("ui.research_progress_failed_hint"),
+        failed.map(node => ({ node, text: titleOf(node) }))
+      );
+    if (asking.length)
+      this.renderLeft(
+        progress,
+        t(
+          "ui.research_progress_open_0",
+          asking.reduce((sum, { count }) => sum + count, 0)
+        ),
+        t("ui.research_progress_open_hint"),
+        asking.map(({ node, count }) => ({ node, text: t("ui.research_left_open_0_1", titleOf(node), count) }))
+      );
     const running = allNodes.filter(node => this.isResearching(node)).length;
     if (running) progress.createSpan({ cls: "vam-status vam-status-running", text: t("ui.researching_0", running) });
     if (plain)
@@ -333,24 +350,13 @@ export class ResearchPaint {
     track.setAttr("aria-label", label);
     track.createDiv("vam-research-progress-fill").style.width = `${(done / total) * 100}%`;
   }
-  /** What is left, one line: failed cards first, else the open questions. A click goes to the card, or lists the cards when there are several. */
-  private renderLeft(parent: HTMLElement, failed: MapNode[], asking: { node: MapNode; count: number }[]): void {
-    const questions = asking.reduce((sum, { count }) => sum + count, 0);
+  /** What is left of one kind, as a button: it goes to the card, or lists the cards when there are several. */
+  private renderLeft(parent: HTMLElement, text: string, hint: string, rows: { node: MapNode; text: string }[]): void {
     const button = parent.createEl("button", {
       cls: "vam-research-progress-open",
-      text: failed.length
-        ? t("ui.research_progress_failed_0", failed.length)
-        : t("ui.research_progress_open_0", questions),
-      attr: {
-        type: "button",
-        title: t(failed.length ? "ui.research_progress_failed_hint" : "ui.research_progress_open_hint")
-      }
+      text,
+      attr: { type: "button", title: hint }
     });
-    const titleOf = (node: MapNode): string => this.notes.get(node.id)?.title ?? node.path;
-    const rows = [
-      ...failed.map(node => ({ node, text: t("ui.research_left_failed_0", titleOf(node)) })),
-      ...asking.map(({ node, count }) => ({ node, text: t("ui.research_left_open_0_1", titleOf(node), count) }))
-    ];
     if (rows.length > 1) button.setAttr("aria-haspopup", "menu");
     button.addEventListener("click", () => {
       if (rows.length === 1) return void this.host.owner().revealPath(rows[0].node.path);

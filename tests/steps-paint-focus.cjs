@@ -567,8 +567,8 @@ test('the header count is full only when nothing is left: open questions replace
   h.view.plugin.topicRuns.isBusy = busy;
 
   set(leaf, { status: 'error', detail: '' }); entries.length = 0;
-  assert.deepEqual(header(), [['Researched 1 / 2'], ['1 failed']]);
-  press(); assert.deepEqual(entries.map(it => it.text), ['Failed: Leaf', 'Root: 2 open'], 'the questions stay reachable behind the failure');
+  assert.deepEqual(header(), [['Researched 1 / 2'], ['1 failed', '2 open questions']], 'a failure does not hide the questions');
+  press(); assert.deepEqual(revealed.splice(0), [pathOf(leaf)]); assert.equal(entries.length, 0);
 
   set(root, { detail: '### Open questions\n\n- [x] Settled\n' }); set(leaf, { status: 'completed' });
   assert.deepEqual(header(), [['Researched 2 / 2'], []], 'nothing left: full');

@@ -15,7 +15,7 @@ import { type RunStyle } from "../../ai/note-style-store";
 import { researchTopicTask } from "./steps/fragments";
 import { researchContext } from "./ai-mode";
 import { CardStopped } from "./expansion-batch";
-import { failedCards } from "./research-report";
+import { failedCards, failedNext } from "./research-report";
 import { type AgentTaskHandle, type RunOnceModel, type TaskOptions } from "./modals";
 import { type ResearchStart } from "./topic-run";
 import { type CardWatch } from "./research-flow";
@@ -376,9 +376,9 @@ export class ResearchRun {
                   state.failedPaths.map(path => titles.get(path) ?? path),
                   state.failures.length
                 ),
-                self ? t("ui.failed_next_select") : t("ui.shallow_research_retry_0", top),
                 state.stoppedPaths.length ? t("ui.research_cards_stopped_0", state.stoppedPaths.length) : "",
-                self ? "" : t("ui.shallow_research_top_left_0", top)
+                self ? "" : t("ui.shallow_research_top_left_0", top),
+                self ? failedNext(state.failures.length) : t("ui.shallow_research_retry_0", top)
               ]
                 .filter(Boolean)
                 .join(" ")

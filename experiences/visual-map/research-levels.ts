@@ -536,6 +536,7 @@ export class ResearchLevels {
           kept,
           failed,
           failedTitles,
+          again: t("ui.failed_next_rest_0", t("ui.research_all_preview")),
           reasons
         }),
         web
@@ -709,7 +710,7 @@ export class ResearchLevels {
             failed
           }),
           failedCards(results.flatMap(item => item.failedTitles)),
-          failedNext(failed, t("ui.research_all_outline")),
+          failedNext(failed, t("ui.failed_next_rest_0", t("ui.research_all_outline"))),
           run.signal.aborted ? stoppedWhy(done, reasons, skipped) : skippedWhy(reasons, skipped),
           unsure ? t("ui.summary_unsure_backed_up_0", unsure) : ""
         ]

@@ -578,6 +578,7 @@ export const en = {
   "ui.failed": "failed",
   "ui.failed_next_rest_0": "Run “{0}” again to do only what is left.",
   "ui.failed_next_select": "To try again, select these cards and research them.",
+  "ui.failed_next_select_one": "To try again, select this card and research it.",
   "ui.codex_status_interrupted": "interrupted",
   "ui.codex_app_server_0_did_not_respond_within_1_seconds": "Codex App Server {0} did not respond within {1} seconds",
   "ui.codex_app_server_has_not_started": "Codex App Server has not started",
@@ -4291,6 +4292,7 @@ export const en = {
   "ui.plain_templates_delete": "Delete",
   "ui.plain_templates_edit_list": "Edit templates",
   "ui.plain_templates_done": "Done",
+  "ui.plain_next_rest": "To do the rest, press ⋯ beside the tabs and choose “Rewrite this tab”.",
   "ui.unsourced_tag": "No source found",
   "ui.unsourced_no_sources": "none of the cited sources could be opened",
   "ui.removal_undo_after_change":

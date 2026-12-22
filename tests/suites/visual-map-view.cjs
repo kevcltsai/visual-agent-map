@@ -3464,7 +3464,7 @@ integrationTest('hypothesis-evidence: every merge path hands the retarget result
   const view = ['view', 'merge-flow', 'topic-removal'].map(name => fs.readFileSync(path.join(root, `experiences/visual-map/${name}.ts`), 'utf8')).join('\n');
   assert.equal((view.match(/this\.takeRetargetDrops\(retargetRelationsToTopic\(/g) ?? []).length, 3, 'merge, merge into a target and remove-with-adopter all record both counts');
   assert.doesNotMatch(view, /lastDroppedCycles = retargetTopicRelations/);
-  const texts = { en: 'Removed {0} extra relation(s): two cards keep only one relation between them. To get them back, undo the whole change.', 'zh-TW': '同一對卡片只留一條關係，拿掉了多的 {0} 條。要拿回來，只能復原這整個動作。', 'zh-CN': '同一对卡片只留一条关系，去掉了多的 {0} 条。要拿回来，只能撤销这整个操作。' };
+  const texts = { en: 'Removed {0} extra relation(s): two cards keep only one relation between them. To get them back, undo the whole change.', 'zh-TW': '同一對卡片只留一條關係，拿掉了多的 {0} 條。要拿回來，只能復原這整個動作。', 'zh-CN': '同一对卡片只留一条关系，去掉了多的 {0} 条。要拿回来，只能复原这整个操作。' };
   for (const [lang, text] of Object.entries(texts)) assert.equal(load('i18n.ts').translate(lang, 'ui.merge_dropped_same_pair_0', '3'), text.replace('{0}', '3'), lang);
 });
 // ---- topic markers (ticket 33, P2b) ----

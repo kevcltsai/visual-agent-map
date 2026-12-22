@@ -1290,7 +1290,7 @@ test('every run over whole trees ends with one form of message: 更新、（保�
   const say = input => runReport({ name: 'Run', stopped: false, total: 3, done: 3, failed: 0, reasons: [], ...input });
   assert.equal(say({}), 'Run finished, 3 cards: 3 updated.', 'no row of zeros');
   assert.equal(say({ done: 0, failed: 3, failedTitles: ['A', 'B', 'C'] }), 'Run finished, 3 cards: 3 failed. Failed: A, B, C. To try again, select these cards and research them.');
-  assert.match(say({ done: 2, failed: 1, failedTitles: ['A'], resumes: true }), /Failed: A\. Run “Run” again to do only what is left\./);
+  assert.match(say({ done: 2, failed: 1, failedTitles: ['A'], again: 'Run “X” again to do only what is left.' }), /Failed: A\. Run “X” again to do only what is left\./);
   assert.equal(say({ total: 0, done: 0 }), 'Run finished, 0 cards: 0 updated.');
   assert.equal(runReport({ name: 'Quick research', stopped: false, total: 4, done: 1, kept: 2, failed: 0, reasons: ['locked'] }), 'Quick research finished, 4 cards: 1 updated, 2 of your own kept, 1 skipped. Skipped: AI locked 1.');
 });

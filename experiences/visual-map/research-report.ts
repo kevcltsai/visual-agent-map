@@ -89,10 +89,10 @@ export function stoppedWhy(done: number, reasons: readonly SkipReason[], skipped
     .join(" ");
 }
 
-/** What to do about failed cards: press the run again when it only does what is left (`resumes`: its name), or research them alone. */
-export function failedNext(failed: number, resumes?: string): string {
+/** What to do about failed cards: `again`, the sentence of a run that does only what is left on another press; or research them alone. */
+export function failedNext(failed: number, again?: string): string {
   if (!failed) return "";
-  return resumes ? t("ui.failed_next_rest_0", resumes) : t("ui.failed_next_select");
+  return again ?? t(failed === 1 ? "ui.failed_next_select_one" : "ui.failed_next_select");
 }
 
 /** The counts of a run in one sentence, only those that are not zero (a row of zeros hides the one that matters). */
@@ -135,8 +135,8 @@ export function runReport(input: {
   failed: number;
   /** The titles of the failed cards, as far as they are known. */
   failedTitles?: readonly string[];
-  /** The run that, pressed again, only does what is left; without it the failed cards are selected and researched again. */
-  resumes?: boolean;
+  /** What to press, for a run that does only what is left on another press; without it the failed cards are selected and researched again. */
+  again?: string;
   /** One for each skipped card whose reason is known. */
   reasons: Iterable<SkipReason>;
 }): string {
@@ -154,9 +154,8 @@ export function runReport(input: {
       failed: input.failed
     }),
     failedCards(input.failedTitles ?? [], input.failed),
-    // Cards a check refused are not named here: another press would end the same.
-    failedNext(input.failedTitles?.length ?? 0, input.resumes ? input.name : undefined),
-    input.stopped ? stoppedWhy(input.done + kept, [...input.reasons], skipped) : skippedWhy(input.reasons, skipped)
+    input.stopped ? stoppedWhy(input.done + kept, [...input.reasons], skipped) : skippedWhy(input.reasons, skipped),
+    failedNext(input.failed, input.again)
   ]
     .filter(Boolean)
     .join(" ");

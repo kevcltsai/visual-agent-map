@@ -4198,6 +4198,8 @@ export const en = {
   "ui.guide_setting_name": "Beginner tips",
   "ui.guide_setting_desc": "Short one-time tips for first-time use. Turn off to hide all of them.",
   "ui.guide_first_card": "Start with the highlighted card. To go further, type in the chat box on the left.",
+  "ui.guide_saved_question": "Your question is saved. Connect an AI, come back here, and press send to start.",
+  "ui.guide_ready_to_send": "Your question is still here and AI is connected. Press send to start, or edit it first.",
   "ui.trust_title": "Trust",
   "ui.trust_low": "Low",
   "ui.trust_low_text":

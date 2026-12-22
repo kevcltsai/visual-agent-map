@@ -3915,6 +3915,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.guide_setting_name": "新手提示",
   "ui.guide_setting_desc": "第一次使用时出现的一次性短提示。关掉就全部不出现。",
   "ui.guide_first_card": "先读亮框这张；想往下问，在左边的对话框打字。",
+  "ui.guide_saved_question": "题目先帮你存好了。接上 AI 后回到这里，按发送就开始。",
+  "ui.guide_ready_to_send": "题目还在，AI 也接上了。按发送就开始；要改先改。",
   "ui.trust_title": "可信度",
   "ui.trust_low": "低",
   "ui.trust_low_text":

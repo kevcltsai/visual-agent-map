@@ -29,8 +29,8 @@ export interface ChatBookAskHost {
   send(): void;
   canStartBook(): boolean;
   hasChapters(): boolean | undefined;
-  /** No AI tool usable: the setup card has opened (see MapChatHost.bookAiBlocked). */
-  aiBlocked(): boolean;
+  /** No AI tool usable: the setup card has opened (see MapChatHost.bookAiBlocked); `text` is the message held back. */
+  aiBlocked(text: string): boolean;
   bookReady(): ReturnType<NonNullable<MapChatHost["bookReady"]>> | undefined;
 }
 
@@ -68,7 +68,7 @@ export class ChatBookAsk {
     )
       return false;
     // The tools come first: with none connected the setup card opens, nothing is asked, and the typed message stays in the field.
-    if (this.host.aiBlocked()) return true;
+    if (this.host.aiBlocked(text)) return true;
     const turn = this.host.beginPreparing(text);
     turn.assistant.bookAsk = { minutes: askMinutes(text) };
     this.bookAskTurn = turn;

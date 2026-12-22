@@ -50,24 +50,46 @@ function clearLine(parent: HTMLElement): void {
 export function renderExampleEntryLine(parent: HTMLElement, entry: MapChatHost["exampleEntry"] | undefined): void {
   clearLine(parent);
   if (!entry?.visible()) return;
-  parent.hidden = false;
-  parent.removeClass("is-hidden");
-  const closer = (): void => clearLine(parent);
-  lineClosers.set(parent, closer);
-  tipsOnScreen.add(closer);
+  openLine(parent);
   const link = parent.createEl("button", {
     cls: "vam-map-chat-example-link",
     text: t("ui.guide_example_entry"),
     attr: { type: "button" }
   });
   link.addEventListener("click", () => entry.open());
+  closeKey(parent, () => entry.dismiss());
+}
+/**
+ * The same line while a question is kept: what happened to it and the next step, connecting an AI or pressing send. The close key
+ * forgets the kept question; the words in the message field stay, they are the user's.
+ */
+export function renderSavedQuestionLine(
+  parent: HTMLElement,
+  saved: Pick<NonNullable<MapChatHost["savedQuestion"]>, "aiFound" | "drop">
+): void {
+  clearLine(parent);
+  openLine(parent);
+  parent.createSpan({
+    cls: "vam-map-chat-saved-question",
+    text: t(saved.aiFound() ? "ui.guide_ready_to_send" : "ui.guide_saved_question")
+  });
+  closeKey(parent, () => saved.drop());
+}
+function openLine(parent: HTMLElement): void {
+  parent.hidden = false;
+  parent.removeClass("is-hidden");
+  const closer = (): void => clearLine(parent);
+  lineClosers.set(parent, closer);
+  tipsOnScreen.add(closer);
+}
+function closeKey(parent: HTMLElement, dismiss: () => void): void {
   const close = parent.createEl("button", {
     cls: "vam-map-chat-example-dismiss",
     text: "✕",
     attr: { type: "button", "aria-label": t("ui.guide_dismiss") }
   });
   close.addEventListener("click", () => {
-    entry.dismiss();
+    dismiss();
     clearLine(parent);
   });
 }

@@ -1666,6 +1666,8 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-map-chat button.vam-map-chat-example-link:hover { color: var(--text-normal); }
 .vam-map-chat button.vam-map-chat-example-dismiss { height: auto; padding: 2px 6px; border: none; background: transparent; box-shadow: none; color: var(--text-faint); font-size: var(--font-ui-small); cursor: pointer; }
 .vam-map-chat button.vam-map-chat-example-dismiss:hover { color: var(--text-normal); }
+/* Beginner tips, step 2: the kept question's sentence in the same line. */
+.vam-map-chat .vam-map-chat-saved-question { color: var(--text-muted); font-size: var(--font-ui-small); text-align: center; }
 /* Beginner tips, step 1a. The ring (first-card-ring.ts) is its own element: the card's border, outline, box-shadow and both pseudo-elements carry other signals.
    It is drawn with an outline, which adds nothing to the card's scrollHeight (a fixed-height card is measured by it). Width and gap keep their screen size when zoomed out. */
 .vam-view .vam-first-card-ring { position: absolute; inset: 0; border-radius: inherit; outline: calc(2px / max(var(--vam-zoom, 1), 0.35)) solid #7c5ce6; outline-offset: calc(8px / max(var(--vam-zoom, 1), 0.35)); pointer-events: none; }

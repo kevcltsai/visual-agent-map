@@ -64,7 +64,8 @@ import { ChatTaskDetail } from "./chat-task-detail";
 import { ChatChips } from "./chat-chips";
 import { ChatTaskLine } from "./chat-task-line";
 import { ModelMenu } from "./model-menu";
-import { renderExampleEntryLine, renderExampleTiles } from "./map-chat-example-entry";
+import { renderExampleTiles } from "./map-chat-example-entry";
+import { OpeningTip } from "./map-chat-opening-tip";
 export { openingScreenHost } from "./example-entry-port";
 export * from "./map-chat-types";
 
@@ -160,7 +161,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private hintEl!: HTMLElement;
   private logEl!: HTMLElement;
   private heroActionsEl!: HTMLDivElement;
-  private exampleEntryEl!: HTMLDivElement;
   private emptyMapEl!: HTMLButtonElement;
   private examplesEl!: HTMLDivElement;
   private liveEl!: HTMLElement;
@@ -376,6 +376,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private get resizerEl(): HTMLElement {
     return this.resizer.resizerEl;
   }
+  private openingTipPart?: OpeningTip;
+  get openingTip(): OpeningTip {
+    return (this.openingTipPart ??= new OpeningTip(this, this.host, () => this.inputEl));
+  }
   private bookFlowPart?: ChatBookAsk;
   private get bookFlow(): ChatBookAsk {
     return (this.bookFlowPart ??= new ChatBookAsk({
@@ -389,7 +393,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       send: () => this.host.send(),
       canStartBook: () => !!this.host.startBook,
       hasChapters: () => this.host.hasChapters?.(),
-      aiBlocked: () => this.host.bookAiBlocked?.() ?? false,
+      aiBlocked: text => (this.host.bookAiBlocked?.() ?? false) && this.openingTip.blocked(text),
       bookReady: () => this.host.bookReady?.()
     }));
   }
@@ -701,6 +705,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     else if (mode === "hero") this.place(parent, null);
     if (mode === "side") this.place(parent, parent.firstChild);
     this.resizer.loadWidth(this.host.width?.());
+    this.openingTip.fill();
     this.applyOpen();
     this.refreshNote();
     this.refreshControls();
@@ -1858,8 +1863,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     // Opening screen only: a secondary way in that needs no model. Tab order: the chips, the message field, the controls.
     this.heroActionsEl = this.bodyEl.createDiv({ cls: "vam-map-chat-hero-actions" });
     this.heroActionsEl.hidden = true;
-    this.exampleEntryEl = this.heroActionsEl.createDiv({ cls: "vam-map-chat-example-entry" });
-    this.renderExampleEntry();
+    this.openingTip.build(this.heroActionsEl);
     this.examplesEl = this.heroActionsEl.createDiv({
       cls: "vam-map-chat-examples",
       attr: { role: "group", "aria-label": t("ui.map_chat_examples_label") }
@@ -1942,6 +1946,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.inputEl.addEventListener("keydown", event => this.onKey(event));
     this.inputEl.addEventListener("input", () => {
       this.improveKey.draftChanged();
+      this.openingTip.typed();
       this.renderSteerHint();
       if (!this.working && this.draft.trim()) this.host.prewarm?.();
     });
@@ -1973,10 +1978,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.el.addEventListener("drop", event => this.contextChips.onDrop(event));
   }
 
-  /**
-   * The save button: hidden on the opening screen, and "disabled" (still reachable by keyboard, so its title can be read) while
-   * there is no finished turn or the map has no folder to save into.
-   */
   /** "New conversation" exists only while records are on; it waits (aria-disabled) while a turn runs. */
   refreshNewButton(): void {
     if (!this.built) return;
@@ -2009,6 +2010,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     );
     this.headMenu.refreshHeadMenuVisible();
   }
+  /** The save button: hidden on the opening screen, "disabled" (still reachable by keyboard) with no finished turn or no folder. */
   private refreshSave(): void {
     if (!this.built || !this.saveEl) return;
     this.saveEl.hidden = this.hero;
@@ -2050,7 +2052,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.emptyMapEl.setText(t("ui.create_an_empty_mind_map"));
     this.examplesEl.setAttr("aria-label", t("ui.map_chat_examples_label"));
     this.renderExamples();
-    this.renderExampleEntry();
+    this.openingTip.render();
     this.chipsEl.setAttr("aria-label", t("ui.map_chat_references"));
     this.inputEl.setAttr("aria-label", t("ui.map_chat_input_label"));
     this.resumeBlock.renderResumeButton();
@@ -2116,9 +2118,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const at = text.indexOf(slot);
     if (at < 0) this.inputEl.setSelectionRange(text.length, text.length);
     else this.inputEl.setSelectionRange(at, at + slot.length);
-  }
-  private renderExampleEntry(): void {
-    renderExampleEntryLine(this.exampleEntryEl, this.hero ? this.host.exampleEntry : undefined);
   }
   /** The finished reply offers ways to upgrade the tree it built; they show once something it wrote is on the map (a plan: once applied). */
   attachUpgrades(upgrades: MapChatUpgrade[], heldResearch = false): void {
@@ -2265,7 +2264,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.emptyMapEl.toggleClass("is-hidden", !showEmptyMap);
     this.heroActionsEl.hidden = !hero;
     this.heroActionsEl.toggleClass("is-hidden", !hero);
-    this.renderExampleEntry();
+    this.openingTip.render();
     this.placeHeadAndEmptyMap(hero, hero ? this.heroActionsEl : null);
     this.heroTitleEl.hidden = !hero;
     this.heroTitleEl.toggleClass("is-hidden", !hero);
@@ -2304,8 +2303,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   /** Puts the model list back in step with what the view remembers. */
   private refreshControls(): void {
     if (!this.built) return;
-    // The model decides whether a chosen picture can go along.
+    // The model decides whether a chosen picture can go along; an AI tool found meanwhile changes a kept question's line.
     this.renderChips();
+    this.openingTip.aiChanged();
   }
 
   /** The switch follows the host's value (a repainted panel keeps the view's state); also the flow block, which only shows while it is on. */

@@ -85,8 +85,8 @@ export type ChatTurnPanel = ChatPlanPanel &
     | "markStopped"
     | "focusInput"
   > &
-  // The question before a book outline: a panel without it (a test double) never asks.
-  Partial<Pick<MapChatPanel, "askBookFirst" | "focusBookAsk">>;
+  // The question before a book outline and the opening screen's tip: a panel without them (a test double) never asks or keeps.
+  Partial<Pick<MapChatPanel, "askBookFirst" | "focusBookAsk" | "openingTip">>;
 /** One anchor a pending plan would place (drawn as a dashed dot). */
 export interface ChatPreviewAnchor {
   imageId: string;
@@ -819,6 +819,8 @@ export class MapChatConversation {
     // accepted. A notice already accepted opens nothing here, and the question below then asks nothing.
     if (this.ports.aiBlocked?.()) {
       abandon(notSent(), "not_ready");
+      // After the panel is back on the opening screen. A retry or an automatic round has no typed question to keep.
+      if (!again) chat.openingTip?.blocked(message);
       return;
     }
     const choice = (run.choice ??= this.ports.modelChoice());
@@ -867,6 +869,7 @@ export class MapChatConversation {
             return;
           }
           sent = true;
+          if (!autoOrigin) chat.openingTip?.wentOut();
           if (this.prepAbandon === stopPreparing) this.prepAbandon = null;
           // Conversation record (switch on): the turn is written from here, not before (a send taken back leaves no trace).
           const record = this.ports.beginRecord(turn, request, origin);

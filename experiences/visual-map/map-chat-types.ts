@@ -533,6 +533,13 @@ export interface MapChatHost {
   steer?(): void;
   /** The opening screen's secondary button: a new empty map through the name box, no AI. Absent: no button. */
   createEmptyMap?(): void;
+  /**
+   * Beginner tips, step 1b: the one line under the opening screen's tiles that opens a finished example (view only, no AI, nothing
+   * written). `visible` says whether it shows now (opening screen, a language that has an example, tips on, not seen or closed yet);
+   * `open` opens the example and counts the line as seen; `dismiss` closes this one line for good; `seen` counts it as seen without
+   * opening (the first map was built). Absent: no line.
+   */
+  exampleEntry?: { visible(): boolean; open(): void; dismiss(): void; seen(): void };
   /** The book start card (the toolbar's "Picture book"), opened from the button under a reply that built a book outline. */
   startBook?(prefill?: { reader?: string; minutes: number }): void;
   /** True when no AI tool is usable: the setup card has opened and the book question must wait. Absent: never blocked. */

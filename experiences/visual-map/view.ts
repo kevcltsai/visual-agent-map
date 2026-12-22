@@ -177,6 +177,9 @@ import { errorNotice, stylePickerFor, type StylePicker } from "./note-style-pick
 import { targetIs } from "../../ui/preview-utils";
 import { hypothesisTagText } from "./hypothesis-label";
 import { MapChatPanel, type MapChatHost } from "./map-chat";
+import { exampleForLanguage } from "./onboarding-example";
+import { ExampleReaderModal } from "./example-reader";
+import { normalizeBeginnerGuide, showExampleEntry } from "../../core/beginner-guide";
 import { askAiAboutSelectedCard } from "./chat-ask-card";
 import { ChatImageFinder } from "./chat-image-finder";
 import { planChainOf } from "../../core/map-chat-chain";
@@ -4148,9 +4151,35 @@ export class VisualAgentMapView extends ItemView {
   toggleMapChat(): void {
     this.chat?.toggleFromCommand();
   }
+  /** The opening screen's example line (beginner tips, step 1b): what it remembers lives in `settings.beginnerGuide`. */
+  private exampleEntryPort(): NonNullable<MapChatHost["exampleEntry"]> {
+    const example = () => exampleForLanguage(this.plugin.settings.language);
+    const markSeen = (): void => {
+      const guide = normalizeBeginnerGuide(this.plugin.settings.beginnerGuide);
+      if (guide.seen.example) return;
+      this.plugin.settings.beginnerGuide = { ...guide, seen: { ...guide.seen, example: true } };
+      void this.plugin.saveSettings();
+    };
+    return {
+      visible: () =>
+        showExampleEntry(normalizeBeginnerGuide(this.plugin.settings.beginnerGuide), {
+          hero: !!this.chat?.isHero,
+          hasExample: !!example()
+        }),
+      open: () => {
+        const shown = example();
+        if (!shown) return;
+        markSeen();
+        new ExampleReaderModal(this.app, shown, () => this.chat?.fillDraft(shown.firstSentence, shown.slot)).open();
+      },
+      dismiss: markSeen,
+      seen: markSeen
+    };
+  }
   private chatHost(): MapChatHost {
     return {
       createEmptyMap: () => this.mapFiles.startBlankMap(),
+      exampleEntry: this.exampleEntryPort(),
       startBook: prefill => void this.startBookPipelineFromUi(prefill ? { prefill } : {}),
       hasChapters: () => !!this.map?.nodes.some(node => node.parentId),
       bookAiBlocked: () => this.plugin.bookAiBlocked(),

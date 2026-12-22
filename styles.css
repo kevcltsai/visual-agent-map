@@ -1658,6 +1658,28 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-map-chat .vam-map-chat-example-thumb svg { width: 100%; height: auto; }
 .vam-map-chat .vam-map-chat-example-caption { display: flex; flex-direction: column; gap: 2px; }
 .vam-map-chat .vam-map-chat-example-name { color: var(--text-normal); font-weight: 600; }
+.vam-map-chat .vam-map-chat-example-entry { flex: 1 1 100%; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.vam-map-chat .vam-map-chat-example-entry[hidden] { display: none; }
+.vam-map-chat button.vam-map-chat-example-link { height: auto; padding: 2px 4px; border: none; background: transparent; box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-small); text-decoration: underline; cursor: pointer; }
+.vam-map-chat button.vam-map-chat-example-link:hover { color: var(--text-normal); }
+.vam-map-chat button.vam-map-chat-example-dismiss { height: auto; padding: 2px 6px; border: none; background: transparent; box-shadow: none; color: var(--text-faint); font-size: var(--font-ui-small); cursor: pointer; }
+.vam-map-chat button.vam-map-chat-example-dismiss:hover { color: var(--text-normal); }
+.vam-example-reader { width: min(920px, 92vw); }
+.vam-example-reader .vam-example-badge { margin-bottom: 8px; padding: 4px 8px; border-radius: 6px; background: var(--background-secondary); color: var(--text-muted); font-size: var(--font-ui-small); }
+.vam-example-reader .vam-example-body { display: flex; gap: 16px; align-items: flex-start; max-height: 60vh; }
+.vam-example-reader .vam-example-chat { flex: 0 0 34%; max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.vam-example-reader .vam-example-tree { flex: 1 1 auto; max-height: 60vh; overflow-y: auto; }
+.vam-example-reader .vam-example-turn { padding: 8px; border-radius: 8px; background: var(--background-secondary); font-size: var(--font-ui-small); }
+.vam-example-reader .vam-example-turn.is-user { background: var(--background-modifier-hover); }
+.vam-example-reader .vam-example-who { color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.vam-example-reader .vam-example-card { margin: 4px 0; padding: 4px 8px; border: 1px solid var(--background-modifier-border); border-radius: 8px; }
+.vam-example-reader .vam-example-card-title { font-weight: 600; margin-right: 8px; }
+.vam-example-reader .vam-example-card-summary { color: var(--text-muted); font-size: var(--font-ui-small); }
+.vam-example-reader .vam-example-card-note { margin: 6px 0; color: var(--text-normal); font-size: var(--font-ui-small); }
+.vam-example-reader .vam-example-children { margin-left: 14px; }
+.vam-example-reader .vam-example-foot { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+.vam-example-reader .vam-example-note { flex: 1 1 auto; color: var(--text-muted); font-size: var(--font-ui-small); }
+@media (max-width: 700px) { .vam-example-reader .vam-example-body { flex-direction: column; } .vam-example-reader .vam-example-chat { flex: none; width: 100%; max-height: 24vh; } }
 /* A narrow pane: one short row per example (small picture beside its label), so the opening card never grows taller than its slot. */
 @container (max-width: 330px) {
   .vam-map-chat .vam-map-chat-examples { grid-template-columns: 1fr; gap: 6px; }

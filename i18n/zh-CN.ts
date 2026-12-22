@@ -3900,5 +3900,15 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.removal_undo_after_change": "这次移除之后图又改过，无法从这里复原。可按 Cmd／Ctrl+Z 一步步退回。",
   "ui.ask_here": "问这一块",
   "ui.ask_here_note": "📍这里",
-  "ui.ask_here_draft": "📍这里："
+  "ui.ask_here_draft": "📍这里：",
+  "ui.guide_example_entry": "先看一张做好的范例：不用接 AI，也不花额度",
+  "ui.guide_example_note": "这是范例，看它不会用到你的额度。",
+  "ui.guide_example_use_mine": "用我的主题照做",
+  "ui.guide_example_leave": "离开范例",
+  "ui.guide_example_test_badge": "测试用范例：手工做的样本，不是真的跑出来的",
+  "ui.guide_example_you": "你",
+  "ui.guide_example_ai": "AI",
+  "ui.guide_dismiss": "关闭这则提示",
+  "ui.guide_setting_name": "新手提示",
+  "ui.guide_setting_desc": "第一次使用时出现的一次性短提示。关掉就全部不出现。"
 };

@@ -159,6 +159,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private hintEl!: HTMLElement;
   private logEl!: HTMLElement;
   private heroActionsEl!: HTMLDivElement;
+  /** The beginner tip under the tiles: a text link to the finished example and a key that closes just this line. */
+  private exampleEntryEl!: HTMLDivElement;
   private emptyMapEl!: HTMLButtonElement;
   private examplesEl!: HTMLDivElement;
   private liveEl!: HTMLElement;
@@ -693,6 +695,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
    */
   mount(parent: HTMLElement, mode: "side" | "hero" = "side"): void {
     this.paintScope.activate();
+    // The opening screen gives way to the side window once a first message was sent: the example line has done its part.
+    if (this.hero && mode === "side" && this.messages.length) this.host.exampleEntry?.seen();
     this.hero = mode === "hero";
     if (!this.built) this.build(parent);
     else if (mode === "hero") this.place(parent, null);
@@ -1860,6 +1864,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       attr: { role: "group", "aria-label": t("ui.map_chat_examples_label") }
     });
     this.renderExamples();
+    this.exampleEntryEl = this.heroActionsEl.createDiv({ cls: "vam-map-chat-example-entry" });
+    this.renderExampleEntry();
     this.emptyMapEl = this.heroActionsEl.createEl("button", {
       cls: "vam-map-chat-empty-map",
       text: t("ui.create_an_empty_mind_map"),
@@ -2045,6 +2051,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.emptyMapEl.setText(t("ui.create_an_empty_mind_map"));
     this.examplesEl.setAttr("aria-label", t("ui.map_chat_examples_label"));
     this.renderExamples();
+    this.renderExampleEntry();
     this.chipsEl.setAttr("aria-label", t("ui.map_chat_references"));
     this.inputEl.setAttr("aria-label", t("ui.map_chat_input_label"));
     this.resumeBlock.renderResumeButton();
@@ -2111,18 +2118,45 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       const caption = button.createSpan({ cls: "vam-map-chat-example-caption" });
       caption.createSpan({ cls: "vam-map-chat-example-name", text: t(example.label) });
       // A click only fills the field; sending is the owner's own Enter or send key.
-      button.addEventListener("click", () => {
-        const text = t(example.prompt);
-        const slot = t(example.slot);
-        this.inputEl.value = text;
-        this.bookFlow.setIntent(example.book);
-        this.renderSteerHint();
-        this.inputEl.focus();
-        const at = text.indexOf(slot);
-        if (at < 0) this.inputEl.setSelectionRange(text.length, text.length);
-        else this.inputEl.setSelectionRange(at, at + slot.length);
-      });
+      button.addEventListener("click", () => this.fillDraft(t(example.prompt), t(example.slot), example.book));
     }
+  }
+  /** Puts `text` in the message field and selects `slot` in it, so typing replaces it. Never sends: sending is the owner's own key. */
+  fillDraft(text: string, slot: string, book = false): void {
+    this.inputEl.value = text;
+    this.bookFlow.setIntent(book);
+    this.renderSteerHint();
+    this.inputEl.focus();
+    const at = text.indexOf(slot);
+    if (at < 0) this.inputEl.setSelectionRange(text.length, text.length);
+    else this.inputEl.setSelectionRange(at, at + slot.length);
+  }
+  /** The one tip line under the tiles: a link, not a button of the grid. Nothing in it runs an AI; a click only opens the example reader. */
+  private renderExampleEntry(): void {
+    const entry = this.host.exampleEntry;
+    this.exampleEntryEl.empty();
+    const show = !!entry && this.hero && entry.visible();
+    this.exampleEntryEl.hidden = !show;
+    this.exampleEntryEl.toggleClass("is-hidden", !show);
+    if (!entry || !show) return;
+    const link = this.exampleEntryEl.createEl("button", {
+      cls: "vam-map-chat-example-link",
+      text: t("ui.guide_example_entry"),
+      attr: { type: "button" }
+    });
+    link.addEventListener("click", () => {
+      entry.open();
+      this.renderExampleEntry();
+    });
+    const close = this.exampleEntryEl.createEl("button", {
+      cls: "vam-map-chat-example-dismiss",
+      text: "✕",
+      attr: { type: "button", "aria-label": t("ui.guide_dismiss") }
+    });
+    close.addEventListener("click", () => {
+      entry.dismiss();
+      this.renderExampleEntry();
+    });
   }
   /** The finished reply offers ways to upgrade the tree it built; they show once something it wrote is on the map (a plan: once applied). */
   attachUpgrades(upgrades: MapChatUpgrade[], heldResearch = false): void {
@@ -2269,6 +2303,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.emptyMapEl.toggleClass("is-hidden", !showEmptyMap);
     this.heroActionsEl.hidden = !hero;
     this.heroActionsEl.toggleClass("is-hidden", !hero);
+    this.renderExampleEntry();
     this.placeHeadAndEmptyMap(hero, hero ? this.heroActionsEl : null);
     this.heroTitleEl.hidden = !hero;
     this.heroTitleEl.toggleClass("is-hidden", !hero);

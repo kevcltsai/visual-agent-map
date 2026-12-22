@@ -4183,7 +4183,17 @@ export const en = {
     "The map changed after this removal, so it can't be undone from here. Press Cmd/Ctrl+Z to step back.",
   "ui.ask_here": "Ask about this spot",
   "ui.ask_here_note": "📍Here",
-  "ui.ask_here_draft": "📍Here: "
+  "ui.ask_here_draft": "📍Here: ",
+  "ui.guide_example_entry": "See a finished example first: no AI needed, no usage spent",
+  "ui.guide_example_note": "This is an example. Viewing it does not use your usage.",
+  "ui.guide_example_use_mine": "Do this with my topic",
+  "ui.guide_example_leave": "Leave the example",
+  "ui.guide_example_test_badge": "Test example: hand-made sample, not a real run",
+  "ui.guide_example_you": "You",
+  "ui.guide_example_ai": "AI",
+  "ui.guide_dismiss": "Dismiss this tip",
+  "ui.guide_setting_name": "Beginner tips",
+  "ui.guide_setting_desc": "Short one-time tips for first-time use. Turn off to hide all of them."
 } as const;
 
 export type TranslationKey = keyof typeof en;

@@ -3636,7 +3636,7 @@ integrationTest('opening screen: removing the only item does not take the keyboa
 integrationTest('UX B6: on the opening screen the model menu is in the composer after the message field (never in the head row); the head row is hidden there and shows again in the window', async () => {
   const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; assert.equal(chat.isHero, true);
   const body = () => chat.bodyEl.children;
-  if (chat.emptyMapEl.hidden === false) { assert.equal(body().at(-1), chat.heroActionsEl, 'the button row is last in the body (the head row now stays on top, AI-06)'); assert.equal(body()[0], chat.headEl, 'the head row is first'); assert.equal(chat.heroActionsEl.children[0], chat.examplesEl, 'the examples lead the row'); assert.equal(chat.heroActionsEl.children[1], chat.emptyMapEl, 'the empty-map button follows them'); }
+  if (chat.emptyMapEl.hidden === false) { assert.equal(body().at(-1), chat.heroActionsEl, 'the button row is last in the body (the head row now stays on top, AI-06)'); assert.equal(body()[0], chat.headEl, 'the head row is first'); assert.equal(chat.heroActionsEl.children[0], chat.examplesEl, 'the examples lead the row'); assert.equal(chat.heroActionsEl.children[1], chat.exampleEntryEl, 'the example line (beginner tips, step 1b) sits right under them'); assert.equal(chat.heroActionsEl.children[2], chat.emptyMapEl, 'the empty-map button follows it'); }
   assert.ok(chat.headEl.hasClass('is-hero'), 'the head row is hidden on the opening screen'); assert.equal(find(chat.headEl, i => i === modelBtn(chat)), undefined, 'the model menu is not in the head row');
   const order = findAll(chat.bodyEl, i => i === chat.heroTitleEl || i === chat.inputEl || i === modelBtn(chat)).map(i => i === chat.heroTitleEl ? 'title' : i === chat.inputEl ? 'input' : 'model');
   eq(order, ['title', 'input', 'model'], 'reading and Tab order: the question, the field, then the model');
@@ -3702,6 +3702,35 @@ const exampleButtons = chat => {
   const input = chat.inputEl; input.setSelectionRange = (a, b) => { input.selectionStart = a; input.selectionEnd = b; };
   return findAll(chat.examplesEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-example'));
 };
+// ---- beginner tips, step 1b: the example line under the tiles -------------------------------------------------------------
+const entryLink = chat => find(chat.exampleEntryEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-example-link'));
+const entryClose = chat => find(chat.exampleEntryEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-example-dismiss'));
+const entryPort = (state = {}) => { const log = []; let visible = state.visible ?? true; return { log, port: { visible: () => visible, open: () => { log.push('open'); visible = false; }, dismiss: () => { log.push('dismiss'); visible = false; }, seen: () => log.push('seen') } }; };
+test('beginner tips 1b: no example port, no line; with one, a text link and a close key sit under the tiles, and the tiles still only fill the field', () => {
+  const none = heroFixture(); assert.equal(none.panel.exampleEntryEl.hidden, true, 'no host port: nothing shows'); assert.equal(entryLink(none.panel), undefined);
+  const e = entryPort(); const f = heroFixture({ exampleEntry: e.port }); const c = f.panel;
+  assert.equal(c.exampleEntryEl.hidden, false); assert.equal(c.exampleEntryEl.parent, c.heroActionsEl); assert.ok(c.examplesEl.parent === c.heroActionsEl && c.heroActionsEl.children.indexOf(c.exampleEntryEl) === c.heroActionsEl.children.indexOf(c.examplesEl) + 1, 'directly after the tiles');
+  const link = entryLink(c); assert.ok(link, 'the link'); assert.equal(link.tag, 'button'); assert.match(link.text, /finished example|做好的範例/);
+  assert.equal(findAll(c.exampleEntryEl, i => i.tag === 'button').length, 2, 'the link and one close key, nothing else');
+  assert.equal(exampleButtons(c).length, 4, 'the four tiles are unchanged'); assert.equal(f.calls.send, 0);
+});
+test('beginner tips 1b: the link opens the example (no send), the close key closes only this line, and either removes the line', () => {
+  const e = entryPort(); const f = heroFixture({ exampleEntry: e.port }); const c = f.panel;
+  entryLink(c).click(); assert.deepEqual(e.log, ['open']); assert.equal(c.exampleEntryEl.hidden, true, 'gone once opened'); assert.equal(f.calls.send, 0, 'opening an example never sends');
+  const e2 = entryPort(); const g = heroFixture({ exampleEntry: e2.port });
+  entryClose(g.panel).click(); assert.deepEqual(e2.log, ['dismiss']); assert.equal(g.panel.exampleEntryEl.hidden, true); assert.equal(g.calls.send, 0);
+});
+test('beginner tips 1b: the line is not drawn in the side window, and the first message sent counts it as seen', () => {
+  const e = entryPort(); const f = heroFixture({ exampleEntry: e.port }); const c = f.panel;
+  c.mount(f.overlay, 'side'); assert.equal(c.exampleEntryEl.hidden, true, 'not in the side window'); assert.deepEqual(e.log, [], 'no message yet: not counted');
+  const e2 = entryPort(); const g = heroFixture({ exampleEntry: e2.port });
+  g.panel.messages.push({ role: 'user', text: 'hi', lines: [] }); g.panel.mount(g.overlay, 'side');
+  assert.deepEqual(e2.log, ['seen'], 'a message was sent on the opening screen');
+});
+test('fillDraft fills the field and selects the blank; it never sends', () => {
+  const f = heroFixture(); const c = f.panel; const input = c.inputEl; input.setSelectionRange = (a, b) => { input.selectionStart = a; input.selectionEnd = b; };
+  c.fillDraft('我想搞懂手沖咖啡為什麼會酸', '手沖咖啡為什麼會酸'); assert.equal(input.value, '我想搞懂手沖咖啡為什麼會酸'); assert.deepEqual([input.selectionStart, input.selectionEnd], [4, 13]); assert.equal(f.calls.send, 0);
+});
 test('Book entry 12: the opening screen shows two examples under the field (owner 2026-11-23), the picture one first, then the book one, each drawn as a picture of its result; a click fills the field and selects the blank', () => {
   const f = heroFixture(); const c = f.panel; const buttons = exampleButtons(c);
   assert.equal(buttons.length, 4, 'four examples (owner 2026-12-02 added the atomic one, 2026-12-03 the bottom-up one)');

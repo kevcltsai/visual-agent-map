@@ -7,6 +7,7 @@ import type { StyleKind } from "../ai/note-style-recipe";
 import type { DetailTemplate } from "../ai/detail-templates";
 import { clampMapChatWidth, MAP_CHAT_WIDTH_DEFAULT } from "./map-chat-layout";
 import { builtinPlainTemplates, type PlainTemplate } from "./plain-language/templates";
+import { normalizeBeginnerGuide, type BeginnerGuideState } from "./beginner-guide";
 
 /** Minutes offered for the AI task time limit; 3 is the default. */
 export const AI_TASK_TIMEOUT_CHOICES = [3, 5, 10, 20, 30] as const;
@@ -110,6 +111,8 @@ export interface Settings {
   researchSwitchesDropped?: true;
   workspaceInitialized: boolean;
   canvasHintSeen: boolean;
+  /** Beginner tips: the switch, which one-time tips were shown or closed, a question kept until an AI is connected. */
+  beginnerGuide: BeginnerGuideState;
   /** Fingerprint of the recovery files the startup notice already reported; absent when none were left. */
   reportedRecoveryFiles?: string;
 }
@@ -168,7 +171,8 @@ export const DEFAULT_SETTINGS: Settings = {
   markdownSelectionAiAutoOpen: true,
   addDiagramsAfterResearch: true,
   workspaceInitialized: false,
-  canvasHintSeen: false
+  canvasHintSeen: false,
+  beginnerGuide: normalizeBeginnerGuide(undefined)
 };
 
 /** Saved width of the map chat's side window: a whole number from 280 to 560; anything else is the default. */

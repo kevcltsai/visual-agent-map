@@ -307,13 +307,13 @@ export class OutlineImportRun {
     const owner = placement.kind === "under" ? placement.parentId : null;
     const several = owner !== null && request.nodes.filter(node => node.parent === null).length > 1;
     const top = this.map?.nodes.find(node => node.id === (several ? owner : outcome.created[0].id));
-    if (!top) return void new Notice(t("ui.shallow_research_did_not_start"));
+    if (!top) return void new Notice(t("ui.outline_import_research_gone"));
     // Every other created topic descends from the outline's top topic; the top topic and an "under" parent are not researched.
     // An outline of one topic has nothing below it: that topic is the one to research.
     const alone = outcome.created.length === 1;
     const ids = new Set((several || alone ? outcome.created : outcome.created.slice(1)).map(node => node.id));
     const children = (this.map?.nodes ?? []).filter(node => ids.has(node.id));
-    if (!children.length) return void new Notice(t("ui.shallow_research_did_not_start"));
+    if (!children.length) return void new Notice(t("ui.outline_import_research_gone"));
     // The import window closes once the topics exist; the research runs in the background (Stop is on the batch badge).
     void this.plugin
       .confirmAiUsage(this.plugin.currentModelChoice().model, () =>

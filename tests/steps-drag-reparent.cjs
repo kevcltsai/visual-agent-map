@@ -50,7 +50,7 @@ function harness({ notes = [] } = {}) {
   const lit = () => Object.keys(cards).filter(id => cards[id].classes.has('is-reparent-target'));
   return { view, doc, cards, references, changes, errors, notes, drag, drop, fire, saved, lit, nodes };
 }
-const CIRCULAR = 'Circular links are not allowed.';
+const CIRCULAR = 'A card cannot go under its own branch. Select another card.';
 
 test('dropping a card on another card makes it a child, expands the target, and is one change', async () => {
   const h = harness();

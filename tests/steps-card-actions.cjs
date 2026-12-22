@@ -197,7 +197,7 @@ test('card actions: the table covers every action, and every unavailable answer 
   for (const key of [...reasons, ...Object.values(R)])
     for (const [name, dictionary] of [['en', en], ['zh-TW', zhTW], ['zh-CN', zhCN]]) assert.ok(dictionary[key]?.trim(), `${key} in ${name}`);
   assert.equal(Object.keys(R).length, 9);
-  assert.equal(zhTW[R.aiLock], '這張卡已鎖定，不讓 AI 修改；先在工具列解除鎖定');
+  assert.equal(zhTW[R.aiLock], '這張卡已鎖定，不讓 AI 修改；按卡片上的「已鎖定」解除');
 });
 
 // B19c: every greyed-out reason the registry gives, filled with its own reasonArgs, reads in all three languages with no raw {n}

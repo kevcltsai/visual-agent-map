@@ -1026,7 +1026,7 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-growing-title { margin: var(--vam-space-2) 0 var(--vam-space-1); color: var(--vam-text); font-size: var(--vam-card-title-size); font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
 .vam-growing-card.is-writing .vam-growing-title { padding-right: 28px; color: var(--text-muted); }
 .vam-growing-summary { margin-top: 6px; color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1.5; overflow-wrap: anywhere; }
-.vam-growing-under { position: absolute; top: 100%; right: 10px; transform: translateY(-50%); padding: 1px 10px; border: 1px solid var(--background-modifier-border-hover); border-radius: 999px; background: var(--background-primary); color: var(--text-muted); font-size: var(--font-ui-small); white-space: nowrap; }
+.vam-growing-under { position: absolute; top: calc(100% + 4px); right: 0; padding: 1px 10px; border: 1px solid var(--background-modifier-border-hover); border-radius: 999px; background: var(--background-primary); color: var(--text-muted); font-size: var(--font-ui-small); white-space: nowrap; }
 .vam-growing-spinner.is-off { display: none; }
 .vam-growing-card > .vam-growing-spinner { position: absolute; top: 14px; right: 14px; }
 .vam-growing-line, .vam-growing-status { display: flex; align-items: center; gap: 8px; }

@@ -60,7 +60,7 @@ export class GrowingMap {
     if (!now.folding) now.folding = this.draw(now, all, new Map()) < READABLE_ZOOM;
     if (now.folding) {
       const { cards, under } = foldedGrowth(all, growing.ended ? null : (now.branch?.id ?? null));
-      this.draw(now, cards, under, !growing.ended);
+      this.draw(now, cards, under);
     }
     this.paintStatus(now, all, growing.ended);
     return true;
@@ -89,8 +89,8 @@ export class GrowingMap {
       folding: false
     };
   }
-  /** Draws these cards and frames them; returns the zoom that shows them all. `more`: another branch will open beside the first level. */
-  private draw(now: Drawing, cards: readonly GrowthCard[], under: ReadonlyMap<string, number>, more = false): number {
+  /** Draws these cards and frames them; returns the zoom that shows them all. */
+  private draw(now: Drawing, cards: readonly GrowthCard[], under: ReadonlyMap<string, number>): number {
     this.paintCards(now, cards, under);
     const layout = this.host.layout();
     const arrange = now.folding ? foldedLayout : growthLayout;
@@ -111,12 +111,12 @@ export class GrowingMap {
     }
     this.paintEdges(now.lines, cards, place, layout.direction);
     const boxes = [...place.values()];
-    // The column a branch opens in stays in the frame between two branches, so the map does not slide to and fro.
+    // The column a branch opens in is in the frame from the first title to the last card, so the map does not slide to and fro.
     const [root, first] = [
       place.get(cards[0].id),
       place.get(cards.find(card => card.parentId === cards[0].id)?.id ?? "")
     ];
-    if (more && root && first && (layout.direction === "right" || layout.direction === "left"))
+    if (root && first && (layout.direction === "right" || layout.direction === "left"))
       boxes.push({ ...first, x: 2 * first.x - root.x });
     return this.fit(now, boxes);
   }

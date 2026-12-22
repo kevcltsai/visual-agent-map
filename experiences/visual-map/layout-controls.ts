@@ -308,9 +308,9 @@ export class LayoutControls {
               ? this.mapLayout.heightsKnown.get(this.mapLayout.foldKey(n.id, !n.collapsed))
               : undefined;
           this.mapLayout.heightPin = pinned ? { id: n.id, height: pinned } : null;
-          n.collapsed = !n.collapsed;
           // A fold the reader makes by hand is theirs: a goal never overrides it.
           if (map.goal) map.goal = noteUserToggle(map.goal, n.id);
+          n.collapsed = !n.collapsed;
           // Folding moves nothing; unfolding keeps the revealed cards where they were stored and pushes only what they cover.
           if (tidy || !this.mapLayout.placesLocally(map)) this.mapLayout.arrangeAll(map);
           else if (!n.collapsed) {

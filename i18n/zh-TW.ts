@@ -3977,7 +3977,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.trust_gap_nothing": "沒有需要拿來源逐項對的說法。",
   "ui.trust_gap_changed": "核對之後，內容又被調整過。",
   "ui.trust_gap_offline": "這次「上網研究」關著，所以沒有核對。",
-  "ui.trust_gap_sentences": "這幾句還沒有來源可以對：",
+  "ui.trust_gap_sentences": "還沒有來源可以對：",
   "ui.trust_next_again": "下一步：再做一次。",
   "ui.trust_next_below": "下一步：從 ⓘ 進去，只挑這一張再做一次。",
   "ui.trust_next_pages": "下一步：再做一次，可能會找到打得開的來源；也可以自己點開卡片裡的來源看。",

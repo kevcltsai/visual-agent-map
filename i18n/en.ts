@@ -4274,7 +4274,7 @@ export const en = {
   "ui.trust_gap_nothing": "It has no statement that needs comparing with a source.",
   "ui.trust_gap_changed": "The text was adjusted after the check.",
   "ui.trust_gap_offline": "This run had web research off, so nothing was checked.",
-  "ui.trust_gap_sentences": "No source found for these yet:",
+  "ui.trust_gap_sentences": "No source found yet for:",
   "ui.trust_next_again": "Next: run it again.",
   "ui.trust_next_below": "Next: from the ⓘ, pick only this card and run it.",
   "ui.trust_next_pages": "Next: run it again, it may find pages that open; or open the sources in the card yourself.",

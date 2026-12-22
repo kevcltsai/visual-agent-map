@@ -3975,7 +3975,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.trust_gap_nothing": "没有需要拿来源逐项对的说法。",
   "ui.trust_gap_changed": "核对之后，内容又被调整过。",
   "ui.trust_gap_offline": "这次“联网研究”关着，所以没有核对。",
-  "ui.trust_gap_sentences": "这几句还没有来源可以对：",
+  "ui.trust_gap_sentences": "还没有来源可以对：",
   "ui.trust_next_again": "下一步：再做一次。",
   "ui.trust_next_below": "下一步：从 ⓘ 进去，只挑这一张再做一次。",
   "ui.trust_next_pages": "下一步：再做一次，可能会找到打得开的来源；也可以自己点开卡片里的来源看。",

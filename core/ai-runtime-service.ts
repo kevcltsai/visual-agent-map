@@ -1,5 +1,5 @@
 import { execFile, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { platform } from "node:os";
 import { delimiter, dirname, isAbsolute, join, win32 } from "node:path";
 import { CodexAppServerRuntime, type ReadLocalFile } from "../ai/runtime/codex-app-server";
@@ -15,6 +15,7 @@ import {
   type AiRuntimeReadinessResult
 } from "./ai-runtime";
 import type { ModelDiscoveryState } from "./model-discovery";
+import { desktopAppCandidates } from "./desktop-app-tools";
 import { readSignIn, SIGN_IN_STATUS_ARGS, type AiSignIn } from "./ai-sign-in";
 
 export type ProcessEnvironment = Record<string, string | undefined>;
@@ -50,9 +51,18 @@ export function executableCandidates(
 export function windowsExecutableCandidates(configured: string, environment: ProcessEnvironment): string[] {
   if (/[/\\]/.test(configured)) return [configured];
   const file = win32.extname(configured) ? configured : `${configured}.exe`;
+  const { LOCALAPPDATA: local, APPDATA: roaming, USERPROFILE: profile } = environment;
+  // npm only puts a .cmd on the PATH; the program itself is inside its package.
+  const npm = roaming ? win32.join(roaming, "npm\\node_modules") : "";
+  const codexNpm = (cpu: string, triple: string): string =>
+    win32.join(npm, "@openai\\codex\\node_modules\\@openai", `codex-win32-${cpu}`, "vendor", triple, "bin");
   const dirs = [
-    environment.LOCALAPPDATA ? win32.join(environment.LOCALAPPDATA, "Programs\\OpenAI\\Codex\\bin") : "",
-    environment.USERPROFILE ? win32.join(environment.USERPROFILE, ".local\\bin") : "",
+    local ? win32.join(local, "Programs\\OpenAI\\Codex\\bin") : "",
+    profile ? win32.join(profile, ".local\\bin") : "",
+    local ? win32.join(local, "Microsoft\\WinGet\\Links") : "",
+    npm ? win32.join(npm, "@anthropic-ai\\claude-code\\bin") : "",
+    npm ? codexNpm("x64", "x86_64-pc-windows-msvc") : "",
+    npm ? codexNpm("arm64", "aarch64-pc-windows-msvc") : "",
     ...(environment.PATH || "").split(win32.delimiter)
   ].filter(Boolean);
   return [...new Set(dirs)].map(directory => win32.join(directory, file));
@@ -106,10 +116,16 @@ export const shellExecutableProbe: ExecutableProbe = {
   }
 };
 
-/** Windows has no /bin/sh to ask; nvm folders are not looked at there. */
+/** Windows has no /bin/sh to ask. */
 const windowsExecutableProbe: ExecutableProbe = {
   firstExisting: candidates => candidates.find(path => existsSync(path)) ?? null,
-  listDirectory: () => []
+  listDirectory: directory => {
+    try {
+      return readdirSync(directory);
+    } catch {
+      return [];
+    }
+  }
 };
 
 /** Runs a short local command and gives its exit code (null: it did not run or took too long) with what it printed. */
@@ -321,14 +337,16 @@ export class AiRuntimeService {
     this.foundExecutables.clear();
   }
 
-  diagnostic(configured: string): { executable: string; installed: boolean } {
+  /** `inApp`: only the copy inside a desktop app was found. */
+  diagnostic(configured: string): { executable: string; installed: boolean; inApp?: true } {
     const found = this.findExecutable(configured);
     const executable = found || configured;
     // Without a working probe nothing can be judged missing: report installed and let the spawn report its own error.
     if (this.probe.available && !this.probe.available()) return { executable, installed: true };
     // A successful search already proved existence. Only a bare-name fallback was not probed by that search.
     const installed = Boolean(found) || (!/[/\\]/.test(configured) && this.probe.firstExisting([configured]) !== null);
-    return { executable, installed };
+    const inApp = installed ? null : this.findInDesktopApp(configured);
+    return inApp ? { executable: inApp, installed: true, inApp: true } : { executable, installed };
   }
 
   /** Asks an installed tool whether it is signed in: a local command of the tool, no AI call. */
@@ -397,7 +415,14 @@ export class AiRuntimeService {
     if (known) return known;
     const found = this.findExecutable(configured);
     if (found) this.foundExecutables.set(key, found);
-    return found || configured;
+    // Not remembered: an app update moves it to another folder.
+    return found || this.findInDesktopApp(configured) || configured;
+  }
+
+  private findInDesktopApp(configured: string): string | null {
+    if (!/^(codex|claude)$/.test(configured)) return null;
+    const list = (directory: string): string[] => this.probe.listDirectory(directory);
+    return this.probe.firstExisting(desktopAppCandidates(configured, currentProcessEnvironment(), this.windows, list));
   }
 
   private findExecutable(configured: string): string | null {

@@ -426,9 +426,6 @@ export function renderMyStylesSetting(setting: Setting, plugin: VisualAgentMapPl
   void readStyles(plugin).then(describe, () => undefined);
 }
 
-export const CODEX_INSTALL_URL = "https://developers.openai.com/codex/cli/";
-export const CLAUDE_INSTALL_URL = "https://code.claude.com/docs/en/setup";
-
 /** The parts of an Obsidian text field the folder binding uses (also what tests fake). */
 export interface MapFolderInput {
   inputEl: HTMLInputElement;
@@ -490,41 +487,6 @@ export function bindMapFolderInput(
 const offersEveryLanguage = (values: readonly string[]): boolean =>
   SUPPORTED_LANGUAGES.every(item => values.includes(item.id));
 
-export class CodexSetupModal extends Modal {
-  constructor(
-    app: App,
-    private executable: string,
-    private recheck: () => void
-  ) {
-    super(app);
-  }
-  onOpen(): void {
-    this.titleEl.setText(t("ui.install_and_connect_codex"));
-    this.contentEl.createEl("p", { text: t("ui.codex_setup_for_ai_only"), cls: "vam-modal-intro" });
-    const steps = this.contentEl.createEl("ol", { cls: "vam-setup-steps" });
-    const install = steps.createEl("li");
-    install.appendText(t("ui.open_the_official_codex_cli_installation_guide_and_complete"));
-    install.createEl("a", {
-      text: t("ui.official_codex_cli_installation_guide"),
-      href: CODEX_INSTALL_URL,
-      attr: { target: "_blank", rel: "noopener noreferrer" }
-    });
-    steps.createEl("li", { text: t("ui.run_codex_in_terminal_and_sign_in_with_your_chatgpt_account") });
-    steps.createEl("li", { text: t("ui.return_to_vam_and_select_i_ve_finished_check_again") });
-    this.contentEl.createEl("p", { text: t("ui.path_currently_checked_0", this.executable), cls: "vam-setup-path" });
-    new Setting(this.contentEl)
-      .addButton(button => button.setButtonText(t("ui.do_this_later")).onClick(() => this.close()))
-      .addButton(button =>
-        button
-          .setButtonText(t("ui.i_ve_finished_check_again"))
-          .setCta()
-          .onClick(() => {
-            this.close();
-            this.recheck();
-          })
-      );
-  }
-}
 export class AiUsageModal extends Modal {
   private settled = false;
   constructor(
@@ -561,42 +523,6 @@ export class AiUsageModal extends Modal {
   }
   onClose(): void {
     if (!this.settled) this.resolve(false);
-  }
-}
-export class ClaudeSetupModal extends Modal {
-  constructor(
-    app: App,
-    private executable: string,
-    private url: string,
-    private recheck: () => void
-  ) {
-    super(app);
-  }
-  onOpen(): void {
-    this.titleEl.setText(t("ui.install_and_connect_claude_code"));
-    this.contentEl.createEl("p", { text: t("ui.claude_code_is_only_needed_for_ai_tasks"), cls: "vam-modal-intro" });
-    const steps = this.contentEl.createEl("ol", { cls: "vam-setup-steps" });
-    const install = steps.createEl("li");
-    install.appendText(t("ui.install_claude_code_and_sign_in_with_your_claude_account"));
-    install.createEl("a", {
-      text: t("ui.official_claude_code_installation_guide"),
-      href: this.url,
-      attr: { target: "_blank", rel: "noopener noreferrer" }
-    });
-    steps.createEl("li", { text: t("ui.run_claude_in_terminal_and_sign_in_with_your_claude_account") });
-    steps.createEl("li", { text: t("ui.return_to_vam_and_check_the_cli_path_again") });
-    this.contentEl.createEl("p", { text: t("ui.path_currently_checked_0", this.executable), cls: "vam-setup-path" });
-    new Setting(this.contentEl)
-      .addButton(button => button.setButtonText(t("ui.do_this_later")).onClick(() => this.close()))
-      .addButton(button =>
-        button
-          .setButtonText(t("ui.check_again"))
-          .setCta()
-          .onClick(() => {
-            this.close();
-            this.recheck();
-          })
-      );
   }
 }
 type BookModelKey = "bookPlanModel" | "bookWriteModel" | "bookImageModel" | "bookProofModel";

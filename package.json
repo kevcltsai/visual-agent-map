@@ -4,6 +4,7 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks || exit 0",
     "dev": "node esbuild.config.mjs",
     "build": "node scripts/build-product.mjs",
     "dev:evidence": "node scripts/dev-metrics.mjs --evidence",

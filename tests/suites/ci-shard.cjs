@@ -1,7 +1,9 @@
 // CI sharding (scripts/test-integration.mjs shardParts, scripts/ci-shard-gate.mjs, .github/workflows/ci.yml): the shards partition the parts, the gate rejects an incomplete or red run.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const YAML = require('yaml');
 const { test, root } = require('../support.cjs');
@@ -175,6 +177,20 @@ test('ci.yml: the repeat report runs only when the gate has failed, after every 
   assert.match(report.run, /ci-repeat-failures\.mjs/);
   assert.equal(report.if, 'failure()');
   assert.match(JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts['verify:push'], /npm run test:push/);
+});
+
+test('npm ci switches on the git hooks, so a clone without them cannot push unchecked', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-prepare-'));
+  try {
+    const { prepare } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts;
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+    const run = (command, args, options) => spawnSync(command, args, { cwd: dir, env, encoding: 'utf8', ...options });
+    assert.equal(run(prepare, [], { shell: true }).status, 0, 'outside a git checkout it does nothing and does not fail the install');
+    assert.equal(run('git', ['init', '-q']).status, 0);
+    assert.equal(run(prepare, [], { shell: true }).status, 0);
+    assert.equal(run('git', ['config', '--local', 'core.hooksPath']).stdout.trim(), '.githooks');
+    assert.ok(fs.existsSync(path.join(root, '.githooks', 'pre-push')));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('test:push lists only files that exist (node --test skips a missing one without failing) and adds map-chat for a chat change', async () => {

@@ -1,31 +1,27 @@
-import { Notice, Platform } from "obsidian";
+import { Notice } from "obsidian";
 import { t } from "../../i18n";
 import { modelChosenExplicitly, useClaudeSonnet } from "./model-choices";
 import { checkBookAi } from "../../core/book-ai-tools";
-import { installCommand, signInCommand, type AiSetupLook, type AiSignIn } from "../../core/ai-sign-in";
+import type { AiSetupLook, AiSignIn } from "../../core/ai-sign-in";
 import type { AiProviderId } from "../../ai/providers/provider";
 import type VisualAgentMapPlugin from "../../main";
 import { AiSetupModal } from "../../ui/ai-setup-modal";
 
 const TOOLS: readonly AiProviderId[] = ["codex", "claude"];
-const diagnosticOf = (plugin: VisualAgentMapPlugin, tool: AiProviderId): { executable: string; installed: boolean } =>
+const diagnosticOf = (
+  plugin: VisualAgentMapPlugin,
+  tool: AiProviderId
+): ReturnType<VisualAgentMapPlugin["codexDiagnostic"]> =>
   tool === "codex" ? plugin.codexDiagnostic() : plugin.claudeDiagnostic();
 const currentTool = (plugin: VisualAgentMapPlugin): AiProviderId =>
   plugin.aiRuntime.runtimeFor(plugin.currentModelChoice().model).capabilities.id;
-const nothingInstalled = (): Exclude<AiSetupLook, { state: "ready" }> => ({
-  state: "missing",
-  options: TOOLS.map(provider => ({ provider, command: installCommand(provider, Platform.isWin) }))
-});
+const NOTHING_INSTALLED = { state: "missing", tools: TOOLS } as const;
 
 /** The setup card that is open: a second send does not put another one on top. */
 const openCards = new WeakMap<VisualAgentMapPlugin, AiSetupModal>();
 function openSetupCard(plugin: VisualAgentMapPlugin, shown: Exclude<AiSetupLook, { state: "ready" }>): void {
   if (openCards.get(plugin)?.contentEl?.isConnected) return;
-  const card = new AiSetupModal(
-    plugin.app,
-    { look: () => recheckAiTools(plugin), openSettings: () => plugin.openSettingsTab() },
-    shown
-  );
+  const card = new AiSetupModal(plugin.app, () => recheckAiTools(plugin), shown);
   openCards.set(plugin, card);
   card.open();
 }
@@ -42,7 +38,7 @@ export function bookAiBlocked(plugin: VisualAgentMapPlugin): boolean {
     modelChosen: modelChosenExplicitly(plugin.settings)
   });
   if (check === "none") {
-    openSetupCard(plugin, nothingInstalled());
+    openSetupCard(plugin, NOTHING_INSTALLED);
     return true;
   }
   if (check === "use-claude") void useClaudeSonnet(plugin);
@@ -53,9 +49,12 @@ export function bookAiBlocked(plugin: VisualAgentMapPlugin): boolean {
 async function lookForAiTool(plugin: VisualAgentMapPlugin): Promise<{ look: AiSetupLook; useClaude: boolean }> {
   const tools = await Promise.all(
     TOOLS.map(async provider => {
-      const { executable, installed } = diagnosticOf(plugin, provider);
+      const { executable, installed, inApp } = diagnosticOf(plugin, provider);
       const signIn: AiSignIn = installed ? await plugin.aiRuntime.signIn(provider, executable) : "unknown";
-      return { provider, executable, installed, signedOut: signIn === "out" };
+      const signedOut = signIn === "out";
+      // The official sign-in page speaks of the `claude` command, which the Claude app alone does not give: install comes first then.
+      if (signedOut && inApp && provider === "claude") return { provider, installed: false, signedOut: false };
+      return { provider, installed, signedOut };
     })
   );
   const signedOut = tools.filter(tool => tool.signedOut);
@@ -65,16 +64,13 @@ async function lookForAiTool(plugin: VisualAgentMapPlugin): Promise<{ look: AiSe
   const check = checkBookAi({ codexInstalled: usable("codex"), claudeInstalled: usable("claude"), modelChosen });
   const signIn = (list: typeof tools): AiSetupLook => ({
     state: "signed-out",
-    options: list.map(tool => ({
-      provider: tool.provider,
-      command: signInCommand(tool.provider, tool.executable, Platform.isWin)
-    }))
+    tools: list.map(tool => tool.provider)
   });
   // A model the owner chose stays: its own tool is the one to sign in to, even when the other one could be used.
   const own = modelChosen ? signedOut.filter(tool => tool.provider === currentTool(plugin)) : [];
   if (own.length) return { look: signIn(own), useClaude: false };
   if (check !== "none") return { look: { state: "ready" }, useClaude: check === "use-claude" };
-  return { look: signedOut.length ? signIn(signedOut) : nothingInstalled(), useClaude: false };
+  return { look: signedOut.length ? signIn(signedOut) : NOTHING_INSTALLED, useClaude: false };
 }
 
 /**
@@ -95,8 +91,8 @@ export async function recheckAiTools(plugin: VisualAgentMapPlugin): Promise<AiSe
 }
 
 /**
- * Before the first usage notice of a tool: true when that tool says nobody is signed in. The setup card then opens with the sign-in
- * command (or, when the other tool can be used and no model was chosen, that one is taken and the user is told to send again).
+ * Before the first usage notice of a tool: true when that tool says nobody is signed in. The setup card then opens with the official
+ * sign-in page (or, when the other tool can be used and no model was chosen, that one is taken and the user is told to send again).
  * `explained` is called then: the user already sees why nothing was sent and what to do.
  */
 export async function aiSignedOut(

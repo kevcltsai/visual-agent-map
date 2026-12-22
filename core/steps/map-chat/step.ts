@@ -146,10 +146,7 @@ export type MapChatAction =
   | { kind: "rename_topic"; nodeId: string; title: string }
   | { kind: "update_summary"; nodeId: string; summary: string }
   | { kind: "edit_topic_note"; nodeId: string; detail: string }
-  /**
-   * `beforeId` (absent = none) puts the card in front of that child of `newParentId`, which also reorders cards that keep their
-   * parent; without it the card goes under `newParentId` as before.
-   */
+  /** `beforeId` (absent = none) puts the card in front of that child of `newParentId`, which also reorders cards that keep their parent; without it the card goes under `newParentId` as before. */
   | { kind: "move_topic"; nodeId: string; newParentId: string; beforeId?: string }
   /** Puts the listed children of `parentId` in this order (first to last) among their siblings; the cards stay under `parentId`. */
   | { kind: "reorder_topics"; parentId: string; nodeIds: string[] }

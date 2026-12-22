@@ -10,6 +10,8 @@ export interface ChatCardTaskDraft {
   quick?: boolean;
   /** Research only: why 快速研究 cannot run on this card (it has a full research already), or null. */
   quickBlock?: string | null;
+  /** Research only: what 完整研究 looks for beyond text, as the settings are now, or null when that is nothing. */
+  fullNote?: string | null;
 }
 
 /** What the strip needs of the chat window it stands in. */
@@ -148,6 +150,7 @@ export class ChatCardTask {
       const block = task.quickBlock ?? null;
       this.key(depth, t("ui.card_menu_brief_research"), !!task.quick, block, block !== null, () => this.setQuick(true));
       this.key(depth, t("ui.research_all_notes"), !task.quick, null, false, () => this.setQuick(false));
+      if (task.fullNote) depth.createSpan({ cls: "vam-map-chat-task-scope", text: task.fullNote });
     }
     const ways = this.row(el, t(`ui.topic_chat_methods_${task.kind}`));
     const chosen = this.wayOf(task.kind);

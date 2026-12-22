@@ -1178,6 +1178,9 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.card_task_gone": "這張卡片已經不在心智圖上。",
   "ui.card_task_depth": "研究深度",
   "ui.card_task_scope": "只動這張和底下的卡",
+  "ui.card_task_full_both": "會另外找圖片和影片",
+  "ui.card_task_full_images": "會另外找圖片",
+  "ui.card_task_full_videos": "會另外找影片",
   "ui.card_history_open": "看這張卡片以前的對話",
   "ui.card_history_title_0": "「{0}」以前的對話",
   "ui.card_depth_message_0_1_2":

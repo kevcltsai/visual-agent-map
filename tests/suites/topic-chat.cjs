@@ -2668,6 +2668,15 @@ integrationTest('card AI menu: the rows say what AI can do and why one is off; a
   h.pick('a', 'research');
   assert.equal(h.key(t('ui.card_menu_brief_research')).attrs['aria-pressed'], 'true', 'quick research is preselected');
   byLabel(h.strip(), t('ui.card_task_cancel')).click();
+  // What only a full research looks for, by the settings: nothing is promised that they turned off.
+  const settings = h.plugin.settings; const kept = [settings.mapChatFindImages, settings.findVideos, settings.webResearch];
+  for (const [images, videos, web, words] of [[true, true, true, 'ui.card_task_full_both'], [true, false, true, 'ui.card_task_full_images'], [false, true, true, 'ui.card_task_full_videos'], [false, false, true, null], [true, true, false, null]]) {
+    Object.assign(settings, { mapChatFindImages: images, findVideos: videos, webResearch: web });
+    h.pick('a', 'research');
+    assert.deepEqual(plain(findAll(h.strip(), i => i.tag === 'span' && /^also looks/.test(i.text ?? '')).map(i => i.text)), words ? [t(words)] : []);
+    byLabel(h.strip(), t('ui.card_task_cancel')).click();
+  }
+  [settings.mapChatFindImages, settings.findVideos, settings.webResearch] = kept;
   assert.equal(h.chat.draft, '');
   await tick();
   assert.equal(requests.length, 0, 'no AI call'); assert.equal(h.control.usageAsks, 0);

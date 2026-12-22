@@ -1254,6 +1254,9 @@ export const en = {
   "ui.card_task_gone": "This card is no longer on the map.",
   "ui.card_task_depth": "Research depth",
   "ui.card_task_scope": "Changes only this card and those below it",
+  "ui.card_task_full_both": "also looks for pictures and videos",
+  "ui.card_task_full_images": "also looks for pictures",
+  "ui.card_task_full_videos": "also looks for videos",
   "ui.card_history_open": "Earlier chats with this card",
   "ui.card_history_title_0": "Earlier chats with “{0}”",
   "ui.card_depth_message_0_1_2":

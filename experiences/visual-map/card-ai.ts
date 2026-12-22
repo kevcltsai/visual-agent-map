@@ -127,8 +127,19 @@ export class CardAi {
     chat.cardBar.task.start({
       kind,
       nodeId: node.id,
-      ...(kind === "research" ? { quick: !full, quickBlock: full ? t("ui.card_action_off_deeper") : null } : {})
+      ...(kind === "research"
+        ? { quick: !full, quickBlock: full ? t("ui.card_action_off_deeper") : null, fullNote: this.fullMedia() }
+        : {})
     });
+  }
+  /** What a full research looks for that a quick one never does; null when the settings leave neither on. */
+  private fullMedia(): string | null {
+    const { switches, visualMode, videoMode } = this.host.runAvailability().modeOptions();
+    if (switches.web === false) return null;
+    const [images, videos] = [visualMode === "on", videoMode === "on"];
+    if (images && videos) return t("ui.card_task_full_both");
+    if (images) return t("ui.card_task_full_images");
+    return videos ? t("ui.card_task_full_videos") : null;
   }
 
   // ---- the chat window's Send, Enter and Stop ---------------------------------------------------------------------

@@ -1144,6 +1144,7 @@ export class BookPipelineRuns {
   /** "Skip" on one thing left on a finished book, or "undo" of it. No AI call. */
   async skipBookItem(mapPath: string, ref: BookItemRef, on: boolean): Promise<void> {
     return this.enter(mapPath, async drive => {
+      drive.quiet = true;
       await this.openSaved(drive, mapPath, { allowDone: true });
       await skipItem(this.fixRound, drive, ref, on);
     });

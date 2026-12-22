@@ -2948,7 +2948,7 @@ test('the line under the left-over list: only what no button settles, one line a
   const chapter = { b: slot({ open: [item('1')] }) }, fixable = slot({ open: [item('1')] });
   assert.equal(hint(againData(chapter, fixable)).text, '', 'the button and the skip say it all');
   assert.equal(hint(againData(chapter, fixable)).skips, 2);
-  const self = '自己改完，再按「再修一輪」讓 AI 重查。', locked = '鎖定的章節先解鎖，再按「再修一輪」。';
+  const self = '自己改完後，「再修一輪」會讓 AI 重查。', locked = '鎖定的章節解鎖後，「再修一輪」才會處理。';
   const stuck = hint(againData({}, slot({ open: [item('1', 'unfixable')] })));
   assert.equal(stuck.text, self);
   assert.equal(stuck.state.fixAgain, undefined, 'the same text would read the same');

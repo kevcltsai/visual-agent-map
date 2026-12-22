@@ -6133,7 +6133,11 @@ test('issue 730: a chapter of a finished book written again by the AI: the book 
   assert.deepEqual([slot.stale, finishedCalls(r).book - calls.book], [true, 0], 'listed, and no call nobody asked for');
   assert.match(lastPage(v), /^- 重寫後還沒重查整本$/m);
   // skipped: off the list to fix, still on the page
+  const seen = []; let skipping = true;
+  const watch = (async () => { while (skipping) { const now = r.runs.getProgress(r.mapPath); if (now) seen.push(now.active); await new Promise(done => setImmediate(done)); } })();
   await r.runs.skipBookItem(r.mapPath, { kind: 'check' }, true);
+  skipping = false; await watch;
+  assert.deepEqual([...new Set(seen)], [false], 'a skip is no work: the bar never says the book is being updated');
   assert.doesNotMatch(lastPage(v).split('分享前')[0], /重寫後還沒重查整本/);
   assert.match(lastPage(v), /重寫後還沒重查整本/);
   await r.runs.skipBookItem(r.mapPath, { kind: 'check' }, false);

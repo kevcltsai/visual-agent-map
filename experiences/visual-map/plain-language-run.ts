@@ -226,20 +226,16 @@ export class PlainLanguageRun {
       const before = new Map(keys.flatMap(key => (memory.has(key) ? [[key, memory.get(key)!] as const] : [])));
       const reasons: SkipReason[] = trees.flatMap(tree => tree.leave);
       const groups: Array<{ tree: PlainTree; tab: PlainTab; cards: PlainCard[] }> = [];
-      let owing = false;
       for (const { tree, tab } of chosen) {
         const cards: PlainCard[] = [];
         const ids = topFirst(tree.cards).order.filter(id => tree.write.includes(id));
         const found = await mapPool(ids, NOTE_READS, async id => {
           const owed = !redo && this.owed(id, map, tab);
-          return { owed, card: await this.readCard(id, map, tab, redo || owed) };
+          return this.readCard(id, map, tab, redo || owed);
         });
-        for (const { owed, card } of found) {
+        for (const card of found) {
           if (typeof card === "string") reasons.push(card);
-          else {
-            cards.push(card);
-            owing ||= owed;
-          }
+          else cards.push(card);
         }
         groups.push({ tree, tab, cards });
       }
@@ -337,8 +333,6 @@ export class PlainLanguageRun {
       // Stable: within that, each tree keeps its branch after branch order.
       queue.sort((a, b) => Number(b.top) - Number(a.top));
       show();
-      if (total && !signal.aborted)
-        new Notice(t(owing ? "ui.plain_start_rest_0" : redo ? "ui.plain_start_all_0" : "ui.plain_start_0", total));
       const worker = async (): Promise<void> => {
         for (let next = queue.shift(); next && !signal.aborted; next = queue.shift()) await next.run();
       };
@@ -354,6 +348,7 @@ export class PlainLanguageRun {
         done,
         failed: failedTitles.length + refused.length,
         failedTitles,
+        again: t("ui.plain_next_rest"),
         reasons
       });
       // Cards stopped by the check or short of facts are named, and the message stays long enough to be read.

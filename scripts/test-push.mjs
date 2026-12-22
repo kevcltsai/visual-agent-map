@@ -5,6 +5,7 @@
 // 2026-12-22: 15 more files that failed in CI on 3 or more commits in the 7 days before and take at most about 9 s alone.
 // Too slow to list: tests/suites/topic-chat.cjs, steps-book-pipeline-view.cjs, steps-research-proof-wiring.cjs, sharing-viewer*.cjs and the other heavy ones; CI covers them.
 import { spawnSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { changedFiles } from "./test-affected.mjs";
 
@@ -102,6 +103,7 @@ export const files = [
   "tests/steps-card-editor.cjs",
   "tests/steps-card-height.cjs",
   "tests/steps-card-image-drop.cjs",
+  "tests/steps-card-inline-edit.cjs",
   "tests/steps-card-resize.cjs",
   "tests/steps-card-runs.cjs",
   "tests/steps-card-toolbar.cjs",
@@ -221,6 +223,7 @@ export const files = [
   "tests/steps-rendering-architecture.cjs",
   "tests/steps-research-all.cjs",
   "tests/steps-research-calls.cjs",
+  "tests/steps-research-card-stop.cjs",
   "tests/steps-research-covers.cjs",
   "tests/steps-research-levels.cjs",
   "tests/steps-research-plan-wiring.cjs",
@@ -289,11 +292,40 @@ export const files = [
   "tests/suites/workspace-folders.cjs",
 ];
 
+// Files that failed in CI more than once but take too long for every push: seconds alone, as `--add` measured them. CI covers them.
+export const ciOnly = {
+  "tests/steps-book-pipeline-view.cjs": 23,
+  "tests/suites/topic-chat.cjs": 99,
+};
+
 // map-chat.cjs failed most often but takes about a minute alone: it runs when the branch changes a chat file or the suite itself.
 export const chatSuite = "tests/suites/map-chat.cjs";
 export const filesFor = changed => (changed.some(file => file === chatSuite || (file.includes("chat") && !file.startsWith("tests/"))) ? [chatSuite, ...files] : files);
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// `--add <test file>`: times the file and records it in this script, in `files` when it takes at most MAX_SECONDS alone, else in `ciOnly`.
+export const MAX_SECONDS = 10;
+export function withFile(source, file, seconds) {
+  if (source.includes(`"${file}"`)) return source;
+  const [start, line] = seconds <= MAX_SECONDS ? ["export const files = [\n", `  "${file}",`] : ["export const ciOnly = {\n", `  "${file}": ${Math.round(seconds)},`];
+  const from = source.indexOf(start) + start.length;
+  const to = source.indexOf(seconds <= MAX_SECONDS ? "];" : "};", from);
+  const lines = [...source.slice(from, to).split("\n").filter(Boolean), line].sort();
+  return `${source.slice(0, from)}${lines.join("\n")}\n${source.slice(to)}`;
+}
+
+function add(file) {
+  if (!/^tests\/[\w./-]+\.[cm]js$/.test(file ?? "")) throw new Error("usage: node scripts/test-push.mjs --add tests/<file>");
+  const startedAt = Date.now();
+  const run = spawnSync(process.execPath, ["--test", "--test-reporter=dot", file], { cwd: root, stdio: "inherit" });
+  if (run.status) throw new Error(`${file} fails here: fix it first (a fresh checkout needs npm run build)`);
+  const seconds = (Date.now() - startedAt) / 1000;
+  const self = fileURLToPath(import.meta.url);
+  writeFileSync(self, withFile(readFileSync(self, "utf8"), file, seconds));
+  process.stdout.write(`\ntest-push: ${file} takes ${seconds.toFixed(1)} s: ${seconds <= MAX_SECONDS ? "now part of the push check" : "too slow, noted as CI only"}. Commit scripts/test-push.mjs.\n`);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === "--add") add(process.argv[3]);
+else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // The dot reporter prints one character per test and the details of the failures only.
   const run = spawnSync(process.execPath, ["--test", "--test-concurrency=4", "--test-reporter=dot", ...filesFor(changedFiles(root, "origin/main"))], { cwd: root, stdio: "inherit" });
   process.exit(run.status ?? 1);

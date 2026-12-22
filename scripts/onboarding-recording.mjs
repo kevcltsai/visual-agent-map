@@ -3,7 +3,7 @@
 //   node scripts/onboarding-recording.mjs status <recording>                    calls and tokens so far
 //   node scripts/onboarding-recording.mjs replay <recording> --vault=<vault>    the test vault answers from the recording from now on (0 tokens)
 //   node scripts/onboarding-recording.mjs export --vault=<vault> --id=<id> --sentence=<first sentence> --slot=<part to replace> --out=<file.json>
-//        writes the map as experiences/visual-map/onboarding-example.zh-TW.json has it, texts as they are, only without the dated update log; lists problems first and then writes nothing
+//        writes the map and its notes, texts as they are (the shipped example takes id, parentId, title and summary of each card), only without the dated update log; lists problems first and then writes nothing
 //
 // STEPS ON THE MAC (bash, from this checkout; never the owner's vault; only the topic, runs and token limit below, whatever else is said in the thread)
 // Needs this commit pushed with a green CI run (otherwise the harness runs near-full tests on the Mac first).

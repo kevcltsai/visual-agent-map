@@ -829,11 +829,12 @@ test('the percentage reset keeps the selected card and brings it into view when 
   assert.ok(Math.abs(c0.x - c1.x) < 1e-6 && Math.abs(c0.y - c1.y) < 1e-6);
 });
 
-test('the zoom buttons anchor on the selection and the reset is wired to resetZoom', () => {
+test('the zoom buttons anchor on the selection; the way back to 100% is the command, with no button for it', () => {
   const render = read('experiences/visual-map/view.ts');
   assert.match(render, /this\.mapCamera\.zoomBy\(1 \/ 1\.2, this\.mapCamera\.selectionAnchor\(\) \?\? undefined\)/);
   assert.match(render, /this\.mapCamera\.zoomBy\(1\.2, this\.mapCamera\.selectionAnchor\(\) \?\? undefined\)/);
-  assert.match(render, /if \(this\.map\) this\.mapCamera\.resetZoom\(\);/);
+  assert.doesNotMatch(render, /cls: "vam-zoom"/);
+  assert.match(read('main.ts') + read('experiences/visual-map/card-actions.ts') + render, /map-zoom-reset/);
 });
 
 // ---- UX review A theme 4: status bar clearance ----

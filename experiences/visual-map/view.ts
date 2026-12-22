@@ -137,7 +137,7 @@ import {
 import { ResearchAllRuns } from "./research-all";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
 import { type ExternalScope } from "./external-sources";
-import { cardFailure } from "../../ai/plain-error";
+import { collectFailure, paintCardError } from "./card-error";
 import { UsageControl } from "./usage-panel";
 import { titleProblemText } from "../../ui/modals/title-check";
 import { sanitizeGeneratedTitle } from "../../core/title-safety";
@@ -956,26 +956,27 @@ export class VisualAgentMapView extends ItemView {
         const files = await this.plugin.repo.mapFiles();
         if (this.closed || this.mapQueue.viewEpoch !== epoch) return;
         if (files.length) {
-          let defaultPath = files[0].path;
-          for (const file of files) {
-            let candidate: MapDocument;
-            try {
-              candidate = await this.plugin.repo.readMap(file.path);
-            } catch {
-              continue;
-            }
-            if (this.closed || this.mapQueue.viewEpoch !== epoch) return;
-            if (this.mapOpenPending()) return;
-            if (!candidate.aim) {
-              defaultPath = file.path;
-              break;
-            }
-          }
-          if (this.mapOpenPending() || this.path) return;
-          await this.openMap(defaultPath);
+          const stale = (): boolean =>
+            this.closed || this.mapQueue.viewEpoch !== epoch || this.mapOpenPending() || !!this.path;
+          const defaultPath = await this.mapFiles.defaultMap(files, stale);
+          if (defaultPath) await this.openMap(defaultPath);
         } else this.render();
       }
     }
+    void this.plugin.feedback?.mapOpened();
+  }
+  /** True while this view has AI work going, also between two calls of it. */
+  aiWorking(): boolean {
+    const phase = this.chatChainRunner.current?.state.phase;
+    const runs = [this.researchAllRuns, this.treeProof.proofRuns];
+    return phase === "round" || phase === "waiting" || this.hasRunningWork() || runs.some(run => run.anyRunning);
+  }
+  cardCount(): number {
+    return this.map?.nodes.length ?? 0;
+  }
+  /** This view is shown with its cards read and nothing laid over it, so an invitation would not cover work. */
+  readyForInvitation(): boolean {
+    return !this.mapCanvas.hiddenTab() && !this.noteLoading.notesLoading() && !this.presentationSession.presentation;
   }
   private onMapKeydown(event: KeyboardEvent): void {
     // Escape inside the chat window folds the window (the panel handles it); it never clears the map's selection.
@@ -1464,7 +1465,9 @@ export class VisualAgentMapView extends ItemView {
       cardContext: () => this.cardContext,
       edgeLayer: () => this.edgeLayer,
       canvasHold: () => this.canvasHold,
-      cardCoverLayer: () => this.cardCoverLayer
+      cardCoverLayer: () => this.cardCoverLayer,
+      researchAllProgress: () => this.researchAll.progress(),
+      owner: () => this
     }));
   }
   private synthesisDialogState?: SynthesisDialog;
@@ -2622,6 +2625,7 @@ export class VisualAgentMapView extends ItemView {
         ),
       ...this.treeProof.levels.cardActions,
       research: () => askAiAboutSelectedCard(this.chat, this.plugin),
+      openAiMenu: (card, opener) => this.topicChatWindows.cardAi.openMenu(card, opener),
       openStyle: (card, opener) => this.cardStyle.openStyleFor(card, opener),
       rename: card => this.cardTextEdit.startCardTitleEdit(card, { select: true }),
       openNote: (card, newTab) => (newTab ? this.cardMenu.openNoteInTab(card) : this.openDetails(card)),
@@ -2719,7 +2723,8 @@ export class VisualAgentMapView extends ItemView {
       analysis: () => this.openAnalysisBuild(),
       organize: () => this.mapQueue.enqueue(() => this.looseNotes.openOrganizer()),
       repair: () => this.mapQueue.enqueue(() => this.mapFiles.repairMissingTopic()),
-      shortcuts: () => this.openKeyboardShortcuts()
+      shortcuts: () => this.openKeyboardShortcuts(),
+      ...(this.plugin.feedback?.available ? { feedback: () => this.plugin.feedback.report() } : {})
     });
     this.uiParts.showMenuUnder(menu, event);
   }
@@ -2808,12 +2813,7 @@ export class VisualAgentMapView extends ItemView {
     this.treeProof.plain.settle();
     // The outline lists the notes' titles and summaries: it waits for the final paint rather than show a half-read map.
     if (!this.noteLoading.noteLoad) this.plugin.syncOutline(this.map, this.notes, this);
-    if (this.hoverPreview.hoverTimer !== null) {
-      window.clearTimeout(this.hoverPreview.hoverTimer);
-      this.hoverPreview.hoverTimer = null;
-    }
-    this.hoverPreview.hoverCard?.remove();
-    this.hoverPreview.hoverCard = null;
+    this.hoverPreview.close();
     const title = this.getDisplayText();
     if (title !== this.headerTitle) {
       this.headerTitle = title;
@@ -2899,7 +2899,6 @@ export class VisualAgentMapView extends ItemView {
       });
     }
     this.headerBar.renderNewMapButton(toolbar);
-    // A picture book shows its own progress bar (running, stopped or done): the "researched x / y" meter is hidden while it is there.
     if (this.map && this.map.nodes.length && !this.noteLoading.notesLoading() && !this.bookBar.showsBookBar())
       this.researchPaint.renderResearchProgress(toolbar, this.treeProof.levels.plainProgress());
     const headerActions = toolbar.createDiv("vam-toolbar-actions");
@@ -3054,17 +3053,6 @@ export class VisualAgentMapView extends ItemView {
       this.canvasChrome.markCanvasHintSeen();
       this.mapCamera.zoomBy(1 / 1.2, this.mapCamera.selectionAnchor() ?? undefined);
     });
-    const zoomReset = zoom.createEl("button", {
-      text: `${Math.round(this.map.viewport.zoom * 100)}%`,
-      cls: "vam-zoom",
-      attr: { "aria-label": t("ui.zoom_level_0_reset", `${Math.round(this.map.viewport.zoom * 100)}%`) }
-    });
-    zoomReset.addEventListener("click", event => {
-      event.stopPropagation();
-      this.canvasChrome.markCanvasHintSeen();
-      if (this.map) this.mapCamera.resetZoom();
-    });
-    this.mapCamera.zoomLabel = zoomReset;
     this.uiParts.iconButton(zoom, "plus", t("ui.zoom_in"), () => {
       this.canvasChrome.markCanvasHintSeen();
       this.mapCamera.zoomBy(1.2, this.mapCamera.selectionAnchor() ?? undefined);
@@ -3292,11 +3280,7 @@ export class VisualAgentMapView extends ItemView {
       errorDetails.push(...note.detailFormatIssues);
     }
     const technicalDetails: string[] = [];
-    if (note?.status === "error" && note.lastError) {
-      const failure = cardFailure(note.lastError);
-      errorDetails.push(failure.text);
-      if (failure.technical) technicalDetails.push(failure.technical);
-    }
+    collectFailure(this.plugin.topicRuns, node.path, note, errorDetails, technicalDetails);
     this.cardRunFace.paintRuns(node, note, {
       header,
       tools,
@@ -3360,18 +3344,7 @@ export class VisualAgentMapView extends ItemView {
     if (note && !this.selection.state.multiSelectMode)
       card.addEventListener("dblclick", event => this.cardKeys.onCardDoubleClick(event, card, title, node));
     this.cardBody.paintBody(card, node, note, { research, loading, bookCard });
-    if (errorDetails.length) {
-      const error = card.createEl("p", { cls: "vam-card-error", text: errorDetails[0] });
-      error.setAttr("title", errorDetails.join("\n"));
-      if (technicalDetails.length) {
-        const more = card.createEl("details", { cls: "vam-card-error-details" });
-        more.createEl("summary", { text: t("ui.technical_details") });
-        more.createEl("pre", { text: technicalDetails.join("\n\n") });
-        this.uiParts.button(more, t("ui.copy_technical_details"), () => {
-          void navigator.clipboard?.writeText(technicalDetails.join("\n\n"));
-        });
-      }
-    }
+    paintCardError(card, errorDetails, technicalDetails, this.uiParts, this.plugin.feedback);
     // A real press is handled by enableDrag's pointerup (which then holds back the click that follows), so the switch lives here too.
     this.enableDrag(
       card,
@@ -3741,6 +3714,7 @@ export class VisualAgentMapView extends ItemView {
       researchRun: () => this.researchRun,
       treeAlignment: () => this.treeAlignment,
       noteRecord: () => this.noteRecord,
+      cardsResearched: (...args) => this.chatResearch.cardsResearched(...args),
       render: () => this.render(),
       closed: () => this.closed
     }));
@@ -3779,7 +3753,9 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       backgroundHooks: (key, node) => this.backgroundHooks(key, node),
       startSynthesis: (...args) => this.synthesisDialog.startSynthesis(...args),
-      mapWrite: () => this.mapWrite
+      mapWrite: () => this.mapWrite,
+      noteRecord: () => this.noteRecord,
+      researchAll: () => this.researchAll
     }));
   }
   private topicChatWindowsState?: TopicChatWindows;
@@ -3798,7 +3774,12 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       notesLoading: () => this.noteLoading.notesLoading(),
       presentation: () => !!this.presentationSession.presentation,
-      contentEl: () => this.contentEl
+      contentEl: () => this.contentEl,
+      chat: () => this.chat,
+      chatChainRunner: () => this.chatChainRunner,
+      mapChatConversation: () => this.mapChatConversation,
+      uiParts: () => this.uiParts,
+      hoverPreview: () => this.hoverPreview
     }));
   }
   /** What the topic chat run needs of this view; every port reads the view when called (tests patch it). */
@@ -3815,11 +3796,9 @@ export class VisualAgentMapView extends ItemView {
       applyActions: (...a) => this.chatReplyLoop.applyMapChatActions(...a),
       runAction: (...a) => this.topicChatRequest.runTopicChatAction(...a),
       errorText: e => this.chatControl.chatErrorText(e),
-      notice: t => {
-        new Notice(t);
-      },
+      notice: t => void new Notice(t),
       researchBasis: () => this.runAvailability.researchCallBasis(),
-      window: e => (this.topicChatRequest.topicChatOpen?.entry === e ? this.topicChatRequest.topicChatOpen.win : null),
+      window: e => this.topicChatRequest.windowFor(e),
       notify: e => this.topicChatRequest.notifyTopicChat(e),
       writeLine: (e, l) => this.topicChatRequest.writeTopicChatLine(e, l),
       followUp: (e, n, s) => this.topicChatWindows.submitTopicChatNow(e, n, "ask", "", s)
@@ -4153,14 +4132,16 @@ export class VisualAgentMapView extends ItemView {
       deselectTopic: id =>
         this.selectionState.applySelectionChange(this.selection.deselect(id), { keepChatImage: true }),
       prewarm: () => this.chatControl.prewarmMapChat(),
-      send: () => this.chatControl.sendNewMapChat(),
-      stop: () => this.mapChatConversation.stopMapChat(),
-      steer: () => this.mapChatConversation.steerMapChat(),
+      send: () => this.topicChatWindows.cardAi.send() || this.chatControl.sendNewMapChat(),
+      stop: () => this.topicChatWindows.cardAi.stop() || this.mapChatConversation.stopMapChat(),
+      steer: () => this.topicChatWindows.cardAi.steer() || this.mapChatConversation.steerMapChat(),
+      cardHistory: id => this.topicChatRequest.pastTurns(id),
       models: modelMenuSource(this.plugin),
       runningModel: () => this.chatChainRunner.current?.choice ?? null,
-      retry: origin => {
-        void this.chatControl.sendMapChat(origin);
-      },
+      retry: origin => void this.chatControl.sendMapChat(origin),
+      ...(this.plugin.feedback?.available
+        ? { reportProblem: message => this.plugin.feedback.report(message.technical ?? message.text) }
+        : {}),
       resumeChain: message => this.chatChainRunner.resumeChatChain(message),
       ...this.chatResearch.batchActions(),
       planReview: () => reviewRun(this.map) !== undefined || replanRun(this.map) !== undefined,
@@ -4173,9 +4154,7 @@ export class VisualAgentMapView extends ItemView {
       },
       activeNotePath: () => this.chatSources.sourceMarkdownFile()?.path ?? null,
       visibleNotePath: () => this.chatSources.visibleMarkdownFile()?.path ?? null,
-      openLink: (href, newLeaf) => {
-        void this.app.workspace.openLinkText(href, this.path, newLeaf);
-      },
+      openLink: (href, newLeaf) => void this.app.workspace.openLinkText(href, this.path, newLeaf),
       activeElement: () => this.contentEl.ownerDocument?.activeElement ?? null,
       layoutChanged: () => this.chatWindow.layoutChanged(),
       width: () => this.chatWindow.chatWidth(),
@@ -5129,7 +5108,6 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private chatResearchState?: ChatResearchRun;
-  /** The research batches the map chat starts and reruns, and what the chat is told as they run (chat-research-run.ts). */
   private get chatResearch(): ChatResearchRun {
     return (this.chatResearchState ??= new ChatResearchRun({
       plugin: () => this.plugin,

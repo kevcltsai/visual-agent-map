@@ -20,14 +20,16 @@ import type { RunAvailability } from "./run-availability";
 import type { MapSession } from "./session/map-session";
 import type { TopicSelection } from "./topic-selection";
 import type { UiParts } from "./ui-parts";
+import { backgroundResultNotice } from "../../ui/background-run";
 
 /**
  * Tokens one card's 完整研究 takes, input (cached input included) and output: a range that holds every live run measured so far
  * (vam-ai-team): 78k to 141k a card (assets/leon/2026-12-22-number-coverage-live), 100k to 158k (assets/felix/
  * 2026-12-21-token-usage-ranking.md) and 775k for three cards, 258k each (assets/leon/2026-12-20-mindmap-trial-report; the record
- * has no breakdown by call, so why it took more is not known). An estimate, and called one on the screen.
+ * has no breakdown by call, so why it took more is not known). Those runs counted the main model only, so the range is theirs
+ * (75k to 260k) x `ALL_MODELS_FACTOR`, rounded. An estimate, and called one on the screen.
  */
-export const FULL_RESEARCH_TOKENS = { low: 75_000, high: 260_000 } as const;
+export const FULL_RESEARCH_TOKENS = { low: 140_000, high: 480_000 } as const;
 
 /** One card the user can pick for 完整研究. `own`: its text is or may be the user's, which the research would replace, so 全選 leaves it. */
 export interface TrustCandidate {
@@ -459,14 +461,16 @@ export class TrustResearch {
     LEFT.set(this.plugin, kept.set(path, left));
     if (!left.length) {
       const all = high ? t(lead ? "ui.trust_run_all_0" : "ui.trust_done_all_0", high) : "";
-      if (lead || all) new Notice([lead, all].filter(Boolean).join(" "));
+      // The end of a 全部研究 waits for the user, however well it went.
+      if (lead || all) backgroundResultNotice([lead, all].filter(Boolean).join(" "), undefined, lead ? 0 : undefined);
       return;
     }
     const { map, path: open } = this.host.session();
     const mapName = (open === path && map?.title) || path.split("/").pop()!.replace(/\.md$/, "");
     // It stays until the user closes it: tokens were spent and the colour alone does not say why it did not change.
-    const notice = new Notice(
+    const notice = backgroundResultNotice(
       [lead, t(lead ? "ui.trust_run_0_1" : "ui.trust_done_0_1", high, left.length)].filter(Boolean).join(" "),
+      undefined,
       0
     );
     const button = (notice as { messageEl?: HTMLElement }).messageEl?.createEl("button", {

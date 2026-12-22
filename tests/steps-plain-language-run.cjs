@@ -220,6 +220,10 @@ test('a failed card is named in the end message and not tried again by itself; t
   await h.rewrite();
   assert.equal(h.calls.length, 1, 'no retry of its own');
   assert.match(notices.at(-1), /失敗 1|1 failed/);
+  // The next step names the menu item as the menu spells it.
+  const { translate } = load('i18n.ts');
+  for (const lang of ['en', 'zh-TW', 'zh-CN']) assert.ok(translate(lang, 'ui.plain_next_rest').includes(translate(lang, 'ui.plain_menu_rewrite_0', '1').split(/[ （(]*[（(]/)[0]), lang);
+  assert.ok(['en', 'zh-TW'].some(lang => notices.at(-1).endsWith(translate(lang, 'ui.plain_next_rest')) || notices.at(-1).includes(translate(lang, 'ui.plain_next_rest'))), notices.at(-1));
   assert.equal((await h.raws()).filter(raw => store.readPlain(raw, 'kid')).length, 2);
   h.calls.length = 0;
   h.reply = request => all(request);
@@ -251,7 +255,7 @@ test('a stop keeps every call that came back; a call stopped on the way is not a
   await h.rewrite();
   assert.equal(h.written(), 5, 'the five cards of the first call stay');
   assert.match(notices.at(-1), /停止|stopped/);
-  assert.match(notices.at(-1), /失敗 0|0 failed/);
+  assert.doesNotMatch(notices.at(-1), /失敗|failed/i);
 });
 
 test('after a stop no further call is sent; what was written stays and the rest keeps no text', async () => {
@@ -575,7 +579,7 @@ test('a card the AI would not retell is not written and the end message names it
   const left = h.calls[0].cards[1];
   assert.equal(store.readPlain(await h.raw(h.nodes.find(node => node.id === left.id)), 'kid'), undefined);
   assert.equal((await h.raws()).filter(raw => store.readPlain(raw, 'kid')).length, 2);
-  assert.match(notices.at(-1), /失敗 0|0 failed/);
+  assert.doesNotMatch(notices.at(-1), /失敗|failed/i);
   assert.match(notices.at(-1), /資料不足 1|1 need research/);
   assert.ok(notices.at(-1).includes(left.title) && /原版|Original/.test(notices.at(-1)), notices.at(-1));
 });
@@ -717,7 +721,7 @@ test('the rewrite writes the top cards first: the rest wait and each written car
   assert.equal(h.gates[0].ids[0], h.root.id);
   assert.equal(all_.filter(id => h.levels.isQueued(id)).length, 10);
   assert.deepEqual(plain(h.levels.plainProgress()), { done: 0, total: 70 });
-  assert.ok(notices.some(line => /改寫 70 張|rewriting 70 cards/.test(line)));
+  assert.ok(!notices.some(line => /70/.test(line)), 'the header counts; no notice says it again');
   seen.length = 0;
   h.gates[0].resolve();
   await until(() => h.gates.length === 13, 'the next group starts');
@@ -740,7 +744,6 @@ test('after a stopped redo 改寫這頁 counts and writes only the cards left; a
   assert.equal(await pending(), 65, 'what the menu counts');
   const second = await h.finish(false);
   assert.deepEqual([...second].sort(), ids.filter(id => !first.includes(id)).sort(), 'and what a press writes');
-  assert.ok(notices.some(line => /只補上次沒寫到的 65 張|only the 65 cards/.test(line)));
   assert.equal(await pending(), 0);
   await h.steps.at(-1).undo();
   assert.equal(await pending(), 65, 'the fill undone: they are owed again');

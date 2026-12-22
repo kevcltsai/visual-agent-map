@@ -47,7 +47,7 @@ function rig(options = {}) {
     plans: () => plans,
     showPreview: (token, anchors) => log.push(['showPreview', token, anchors]),
     clearPreview: () => log.push(['clearPreview']),
-    applyBlock: () => state.block ?? null, mergeBlock: ids => (ids.some(id => state.merging?.includes(id)) ? 'merging' : null), targetStamps: async ids => { (state.asked ??= []).push([...ids]); return Object.fromEntries(ids.map(id => [id, state.stamp ?? 'v1'])); },
+    replyEntry: () => state.entry, applyBlock: () => state.block ?? null, mergeBlock: ids => (ids.some(id => state.merging?.includes(id)) ? 'merging' : null), targetStamps: async ids => { (state.asked ??= []).push([...ids]); return Object.fromEntries(ids.map(id => [id, state.stamp ?? 'v1'])); },
     refTitles: actions => new Map(),
     actionLabel: action => `L:${action.kind}`,
     applyActions: (...args) => { applyCalls.push(args); return state.apply ? state.apply(...args) : Promise.resolve([{ status: 'done', text: 'ok' }]); }
@@ -1485,6 +1485,21 @@ test('turn: a new tree with research applies the tree only, says so, and offers 
   assert.deepEqual(r.applied, ['add_child', 'add_child']);
   assert.match(first(r, 'finish')[1], /Research has not started/);
   assert.deepEqual(offers.map(o => o.label), ['Research this tree', 'a', 'b']);
+});
+
+test('turn: the button of a held research keeps the quick research the user named', async () => {
+  const { asksQuickResearch } = load('core/quick-research.ts');
+  for (const [words, quick] of [['build a tree and quick research it', true], ['build a tree and research it', false]]) {
+    const r = turnRig();
+    const offers = [];
+    r.panel.attachUpgrades = list => offers.push(...list);
+    r.ports.applyActions = () => Promise.resolve([{ status: 'done', text: 'ok' }]);
+    r.panel.takeSteerTexts = () => [words];
+    await start(r);
+    r.state.requests[0].resolve(REPLY([add('r', ''), add('c', 'new:r'), study('new:c')], { remaining: '' }));
+    await r.sending;
+    assert.equal(asksQuickResearch(offers[0].message), quick, offers[0].message);
+  }
 });
 
 // Research the user did not ask for waits for a button (owner 2026-12-16: map chat is for fast analysis).

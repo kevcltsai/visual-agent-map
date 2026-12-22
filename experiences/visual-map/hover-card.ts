@@ -70,6 +70,12 @@ export class HoverCard {
     if (this.hoverTimer !== null) window.clearTimeout(this.hoverTimer);
     this.hoverTimer = null;
   }
+  /** Takes the preview away at once, also one about to show. */
+  close(): void {
+    this.clearHoverTimer();
+    this.hoverCard?.remove();
+    this.hoverCard = null;
+  }
   hideHoverCardSoon(): void {
     this.clearHoverTimer();
     this.hoverTimer = window.setTimeout(() => {
@@ -84,6 +90,8 @@ export class HoverCard {
     if (this.inlineName || this.inlineSummary) return;
     // Nor while the style panel is open: the preview would cover its choices.
     if (this.styleOpen) return;
+    // Nor behind an open menu.
+    if (this.contentEl.ownerDocument?.querySelector?.("body > .menu")) return;
     // The card is placed against the canvas, not the whole row: the chat window beside it is not part of the map.
     const workspace = this.contentEl.querySelector<HTMLElement>(".vam-canvas");
     if (!workspace) return;
@@ -197,7 +205,7 @@ export class HoverCard {
     summary.createSpan({ cls: "vam-card-preview-text", text });
     summary.title = text;
   }
-  /** The searches (the one running last) and pages of a research: up to three lines, else a count and the latest two. */
+  /** The searches (the one running last) and pages of a research: up to three lines, else the latest two. */
   fillCardSources(list: HTMLElement, progress: ResearchProgress): void {
     list.empty();
     const items = [...(progress.sources ?? [])];
@@ -205,13 +213,6 @@ export class HoverCard {
     if (running && !items.some(item => item.kind === "search" && item.text === progress.query))
       items.push({ kind: "search", text: progress.query! });
     const shown = items.length > 3 ? items.slice(-2) : items;
-    if (items.length > 3) {
-      const searches = items.filter(item => item.kind === "search").length;
-      list.createEl("li", {
-        cls: "vam-card-sources-count",
-        text: t("ui.research_sources_count_0_1", searches, items.length - searches)
-      });
-    }
     shown.forEach((item, index) => {
       const line = list.createEl("li", { cls: `vam-card-source is-${item.kind}` });
       if (index === shown.length - 1 && progress.stage !== "writing") line.addClass("is-current");

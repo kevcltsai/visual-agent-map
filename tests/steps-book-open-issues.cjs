@@ -25,7 +25,7 @@ test('an open item makes the page list chapter, problem and why it is not solved
 
 test('an unfinished AI proofread is an open item, so the page cannot read as solved', () => {
   const text = note([{ source: 'ai-proof', chapterTitle: '蒙娜麗莎', problem: '', reason: 'proof_incomplete' }], { checked: 0 });
-  assert.doesNotMatch(text, /全部解決/); assert.match(text, /這章沒有完整查過/);
+  assert.doesNotMatch(text, /全部解決/); assert.match(text, /內容沒有完整查過/);
 });
 
 test('the registry is generic: a chapter-status source and an unknown source or reason both print a sentence', () => {

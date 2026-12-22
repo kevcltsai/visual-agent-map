@@ -75,11 +75,12 @@ const openStyle = (h, key) => {
 };
 const settle = async () => { for (let i = 0; i < 6; i++) await dom.tick(); };
 
-test('B08 toolbar: an ordinary card shows Style | Note | More, with no Add and no Add summary', async () => {
+test('B08 toolbar: an ordinary card shows AI | Style | Note | More, with no Add and no Add summary', async () => {
   const h = await harness([['a', null, { noAi: true }]]);
   const tools = paint(h, 'a');
-  assert.deepEqual(kinds(tools), ['vam-card-tool-style', 'vam-detail-button', 'vam-card-tool-more']);
-  const style = buttons(tools)[0];
+  assert.deepEqual(kinds(tools), ['vam-card-tool-ai', 'vam-card-tool-style', 'vam-detail-button', 'vam-card-tool-more']);
+  const [ai, style] = buttons(tools);
+  assert.equal(ai.attrs['aria-haspopup'], 'menu');
   assert.equal(style.attrs['aria-haspopup'], 'dialog');
   assert.ok(!buttons(tools).some(b => has(b, 'vam-add-child-tool') || has(b, 'vam-card-tool-add-summary')));
 });
@@ -87,7 +88,7 @@ test('B08 toolbar: an ordinary card shows Style | Note | More, with no Add and n
 test('B08 toolbar: a legacy AI card (locked, ordinary) shows the ordinary toolbar', async () => {
   const h = await harness([['idle', null], ['locked', null, { locked: true }]]);
   for (const key of ['idle', 'locked'])
-    assert.deepEqual(kinds(paint(h, key)), ['vam-card-tool-style', 'vam-detail-button', 'vam-card-tool-more'], key);
+    assert.deepEqual(kinds(paint(h, key)), ['vam-card-tool-ai', 'vam-card-tool-style', 'vam-detail-button', 'vam-card-tool-more'], key);
 });
 
 test('B08 toolbar: read-only (notes still loading) leaves only Note and ⋯ (its rows greyed, decision #35) on an ordinary and an AI card', async () => {
@@ -209,7 +210,7 @@ test('B08 style popover: "apply to the whole branch" styles the card and its sub
 test('B08 toolbar (B19b-x, decision #62: the structure lock covers parent and order only): Style stays under the picture-book structure lock and under the AI lock', async () => {
   const h = await harness([['a', null, { noAi: true }]]);
   h.view.runAvailability.bookLock = () => ({ ai: false, structure: true });
-  assert.deepEqual(kinds(paint(h, 'a')), ['vam-card-tool-style', 'vam-detail-button', 'vam-card-tool-more']);
+  assert.deepEqual(kinds(paint(h, 'a')), ['vam-card-tool-ai', 'vam-card-tool-style', 'vam-detail-button', 'vam-card-tool-more']);
   h.view.runAvailability.bookLock = () => ({ ai: true, structure: false });
   assert.deepEqual(kinds(paint(h, 'a')), ['vam-card-tool-style', 'vam-detail-button', 'vam-card-tool-more']);
 });

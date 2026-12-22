@@ -230,6 +230,7 @@ test('stop after the first family: it stays, nothing more is written, its step a
   assert.doesNotMatch(raw(h, h.root), /The answer is no/);
   assert.equal(history(h).length, 1, 'what was written has its step');
   assert.equal(h.view.treeProof.proofRuns.isRunning(h.view.researchAll.treeProofKey()), false);
+  assert.equal(notices.at(-1), 'Proofread all stopped. Cards changed before that: 1 (Kid1). Undo brings the old text back.');
   assert.equal(typeof release, 'function');
   assert.ok(![...h.view.treeProof.proof.tags.values()].includes('checking'), 'no card is shown as being proofread any more');
 });
@@ -273,7 +274,7 @@ test('exclusion: 全部研究 running refuses 全部校對, 全部校對 running
   await run;
 });
 
-test('progress: the cards read show 校對中, the button counts, and the tags are Proofread after', async () => {
+test('progress: the cards read show 校對中, the button counts, and a proofread card has no tag', async () => {
   const h = await tree();
   let release;
   h.reply = request => (titles(request).includes('Rent') ? { edits: [], missing: [], lookup: [] } : new Promise(resolve => { release = () => resolve({ edits: [], missing: [], lookup: [] }); }));
@@ -286,7 +287,7 @@ test('progress: the cards read show 校對中, the button counts, and the tags a
   assert.match(label.text, /^Proofreading \d+\/\d+ {2}Stop$/);
   const card = dom.element('div');
   h.view.cardMarks.paintTreeTag(card, h.cost.id);
-  assert.equal(dom.find(card, item => item.cls?.includes('vam-proof-tag')).text, 'Proofread');
+  assert.equal(dom.find(card, item => item.cls?.includes('vam-proof-tag')), undefined, 'nothing to do about it: no tag');
   dom.find(bar, item => item.cls?.includes('vam-research-all')).click();
   release();
   await run;
@@ -316,7 +317,7 @@ test('B4: on trees with nothing researched the run asks nothing and says, in pla
   assert.deepEqual(noticesFrom(start), ['There is no researched content to proofread yet. Proofreading compares a card with the cards right below it, and both need to be researched. Research a few cards first, then try again.']);
 });
 
-test('B4: families left out are counted with their reason; a run where every family ran says nothing more', async () => {
+test('B4: families left out are counted with their reason; a run where every family ran says it is done and what it changed', async () => {
   const h = await tree();
   await h.repo.updateNote(h.visits.path, { status: 'idea' });
   h.view.cardRuns.startingTasks.set(h.rent.path, new AbortController());
@@ -328,7 +329,22 @@ test('B4: families left out are counted with their reason; a run where every fam
   const all = await tree();
   const mark = notices.length;
   await finish(all);
-  assert.deepEqual(noticesFrom(mark), []);
+  assert.deepEqual(noticesFrom(mark), ['Proofread all is done. Nothing needed changing.']);
+  const changed = await tree();
+  changed.reply = fixes(changed);
+  const from = notices.length;
+  await finish(changed);
+  const [said, ...more] = noticesFrom(from);
+  assert.match(said, /^Proofread all is done\. Cards changed: 2 \(Kid1, Root\)\. Undo brings the old text back\.$/);
+  assert.deepEqual(more, []);
+  // A card it could not change is told, never "nothing needed changing".
+  const locked = await tree();
+  for (const node of locked.all) await locked.repo.writeAiLocked(node.path, true);
+  await sync(locked);
+  locked.reply = fixes(locked);
+  const at = notices.length;
+  await finish(locked);
+  assert.match(noticesFrom(at)[0], /^Proofread all is done\. Not fully fixed: [1-9]\d* \(.+\)\. Check these cards, or proofread again\.$/);
 });
 
 test('a card queued for research counts as busy', async () => {
@@ -344,7 +360,7 @@ test('全部研究 on trees that are all researched says that nothing was left a
   const start = notices.length;
   assert.equal(await h.view.researchAll.startResearchAll(), true);
   assert.equal(noticesFrom(start).length, 1);
-  assert.match(noticesFrom(start)[0], /7 cards are researched already.*Re-research all/);
+  assert.match(noticesFrom(start)[0], /7 cards already have content.*Re-research all/);
 });
 
 test('writeAligned skipped for a locked head: the family is not reported as a failure, the lock stays', async () => {
@@ -428,7 +444,7 @@ test('a card written by two families and one that had an aligned-to before: the 
   assert.match(raw(h, h.root), /:00000000000000/);
 });
 
-test('tags: 答案已改變 on the root and 已校對 on the others after the run, and they stay after the run (leaving the map clears all but 答案已改變)', async () => {
+test('tags: 答案已改變 on the root and nothing on the proofread cards after the run; it stays after leaving the map', async () => {
   const h = await tree();
   h.reply = fixes(h);
   await h.repo.writeAiLocked(h.wages.path, true);
@@ -440,7 +456,7 @@ test('tags: 答案已改變 on the root and 已校對 on the others after the ru
     return dom.find(card, item => item.cls?.includes('vam-proof-tag'))?.text;
   };
   assert.equal(tagOf(h.root.id), 'The answer changed');
-  assert.equal(tagOf(h.staff.id), 'Proofread');
+  assert.equal(tagOf(h.staff.id), undefined);
   h.view.treeProof.leaveTreeProof();
   assert.equal(tagOf(h.root.id), 'The answer changed', 'the user has not looked at it yet');
   for (const node of h.all) if (node !== h.root) assert.equal(tagOf(node.id), undefined, `${node.path} has no tag after leaving`);

@@ -443,6 +443,8 @@ export class BookCallouts {
           open: slot.open,
           ...(slot.incomplete ? { incomplete: true } : {})
         };
+        // Nothing fixed and nothing open: a box would have nothing to tell (owner 2026-12-23), so an old one is taken off.
+        if (!slot.incomplete && !input.fixes.length && !input.bookFixes?.length && !input.open.length) continue;
         wanted.set(id, {
           runId: data.runId,
           nodeId: id,

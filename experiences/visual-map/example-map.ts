@@ -18,8 +18,6 @@ import { TREE_KIND_KEY, ZONE_PAD, zoneRects } from "./tree-zones";
 
 const PAN_STEP = 80;
 const FIT_EDGE = 12;
-/** Px the pointer may move in a press that still counts as a click on a card. */
-const CLICK_SLOP = 4;
 /** Below this fitted scale (a narrow window) a card shows its title only. */
 const SUMMARY_SCALE = 0.5;
 const LAYOUT = { direction: "right", spacing: "compact" } as const;
@@ -27,8 +25,7 @@ const LAYOUT = { direction: "right", spacing: "compact" } as const;
 /**
  * The example's cards as a picture of a map: laid out and joined by the same pure functions as a real map (`arrangeMap`,
  * `edgePathData`, `zoneRects`) and drawn with the real map's classes, but with no map file, session, repository or AI port. It can
- * be moved, zoomed and fitted; one card is always selected and its short note stands under the map, with a button for the finished
- * note when the card has one. Nothing can be edited.
+ * be moved, zoomed and fitted. A card shows all it has, so there is nothing to open or edit.
  */
 export class ExampleMap {
   private view: View = { scale: 1, x: 0, y: 0 };
@@ -37,26 +34,19 @@ export class ExampleMap {
   private readonly stage: HTMLElement;
   private readonly zone: SVGElement;
   private readonly edges: SVGElement;
-  private readonly noteEl: HTMLElement;
   private readonly whole: HTMLElement;
-  private more: HTMLElement | null = null;
-  /** The finished note stands in the place of the map: the map keeps its view and leaves the keys alone. */
-  covered = false;
-  /** The row under the map: the note, the key that shows the whole map, and what the window adds. */
+  /** The row under the map: the key that shows the whole map, and what the window adds. */
   readonly bar: HTMLElement;
   private readonly cards = new Map<string, HTMLElement>();
   private readonly places = new Map<string, { x: number; y: number; w: number; h: number }>();
   private readonly pointers = new Map<number, { x: number; y: number }>();
-  private pressed: { x: number; y: number } | null = null;
-  private dragged = false;
   /** The user has moved or zoomed the map: a resized window no longer fits it again. */
   private moved = false;
   private resizeObserver: ResizeObserver | null = null;
 
   constructor(
     root: HTMLElement,
-    private readonly example: OnboardingExample,
-    private readonly read: (card: ExampleCard) => void
+    private readonly example: OnboardingExample
   ) {
     this.viewport = root.createDiv({
       cls: "vam-viewport vam-example-viewport",
@@ -73,28 +63,20 @@ export class ExampleMap {
     }
     for (const card of example.cards) this.cards.set(card.id, this.drawCard(card));
     this.bar = root.createDiv({ cls: "vam-example-bar" });
-    this.noteEl = this.bar.createDiv({ cls: "vam-example-card-note", attr: { role: "status" } });
     this.whole = this.bar.createEl("button", {
       cls: "vam-example-fit",
       attr: { type: "button", "aria-label": t("ui.guide_example_fit") }
     });
     setIcon(this.whole, "maximize");
     this.whole.addEventListener("click", () => this.fit());
-    // Opens as a freshly built map does: the main card selected, its note in view.
-    this.open(example.cards[0]);
     this.listen(root);
     this.fit();
     if (typeof ResizeObserver === "undefined") return;
     // The first layout may report no size yet, and the window can be resized: keep the whole map in view until the user moves it.
     this.resizeObserver = new ResizeObserver(() => {
-      if (!this.moved && !this.covered) this.fit();
+      if (!this.moved) this.fit();
     });
     this.resizeObserver.observe(this.viewport);
-  }
-  /** Back from a finished note: the focus returns to the button that opened it. */
-  uncover(): void {
-    this.covered = false;
-    this.more?.focus();
   }
   dispose(): void {
     this.resizeObserver?.disconnect();
@@ -103,45 +85,10 @@ export class ExampleMap {
   }
 
   private drawCard(card: ExampleCard): HTMLElement {
-    // A div, as on the real map: Obsidian's own button look would win over the card's.
-    const el = this.stage.createDiv({
-      cls: "vam-node vam-example-card",
-      attr: { role: "button", tabindex: "0", "aria-pressed": "false", "data-node-id": card.id }
-    });
-    // Only the frame, as on the real map (card-trust.ts).
-    if (card.trust) el.dataset.trust = String(card.trust);
+    const el = this.stage.createDiv({ cls: "vam-node vam-example-card", attr: { "data-node-id": card.id } });
     el.createDiv({ cls: "vam-card-title", text: card.title });
     el.createEl("p", { cls: "vam-card-summary", text: card.summary });
-    el.addEventListener("click", () => {
-      if (!this.dragged) this.open(card);
-    });
-    el.addEventListener("keydown", event => {
-      if (event.key !== "Enter" && event.key !== " ") return;
-      event.preventDefault();
-      this.open(card);
-    });
-    el.addEventListener("focus", () => this.reveal(card.id));
     return el;
-  }
-  private open(card: ExampleCard): void {
-    for (const [id, el] of this.cards) {
-      el.toggleClass("is-selected", id === card.id);
-      el.setAttr("aria-pressed", String(id === card.id));
-    }
-    this.noteEl.empty();
-    this.noteEl.createDiv({ cls: "vam-example-note-title", text: card.title });
-    this.noteEl.createDiv({ text: card.note });
-    this.more?.remove();
-    this.more = null;
-    this.noteEl.toggleClass("has-more", !!card.fullNote);
-    if (!card.fullNote) return;
-    this.more = this.bar.createEl("button", {
-      cls: "vam-example-more",
-      text: t("ui.guide_example_full_note"),
-      attr: { type: "button" }
-    });
-    this.bar.insertBefore(this.more, this.whole);
-    this.more.addEventListener("click", () => this.read(card));
   }
 
   private size(): Size {
@@ -253,23 +200,6 @@ export class ExampleMap {
     this.view = view;
     this.stage.setCssProps({ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` });
   }
-  /** A card the keyboard reached outside the visible part: the map moves just enough to show it. */
-  private reveal(id: string): void {
-    const place = this.places.get(id);
-    if (!place || this.pressed) return;
-    const { width, height } = this.size();
-    const shift = (start: number, length: number, room: number): number =>
-      start < FIT_EDGE || length > room
-        ? FIT_EDGE - start
-        : start + length > room - FIT_EDGE
-          ? room - FIT_EDGE - start - length
-          : 0;
-    const { scale, x, y } = this.view;
-    const dx = shift(place.x * scale + x, place.w * scale, width);
-    const dy = shift(place.y * scale + y, place.h * scale, height);
-    if (Math.abs(dx) > 1 || Math.abs(dy) > 1) this.move(panBy(this.view, dx, dy));
-  }
-
   private listen(root: HTMLElement): void {
     const at = (event: MouseEvent): { x: number; y: number } => {
       const box = this.viewport.getBoundingClientRect();
@@ -286,34 +216,22 @@ export class ExampleMap {
     );
     this.viewport.addEventListener("pointerdown", event => {
       if (event.button > 0) return;
-      if (!this.pointers.size) {
-        this.pressed = at(event);
-        this.dragged = false;
-      }
       this.pointers.set(event.pointerId, at(event));
+      this.viewport.setPointerCapture(event.pointerId);
+      this.viewport.addClass("is-panning");
     });
     this.viewport.addEventListener("pointermove", event => this.drag(event, at(event)));
     const up = (event: PointerEvent): void => {
       this.pointers.delete(event.pointerId);
       if (this.pointers.size) return;
-      this.pressed = null;
       this.viewport.removeClass("is-panning");
     };
-    // Released outside before the drag captured the pointer: `pointerleave` ends the press.
-    for (const type of ["pointerup", "pointercancel", "pointerleave"] as const)
-      this.viewport.addEventListener(type, up);
+    for (const type of ["pointerup", "pointercancel"] as const) this.viewport.addEventListener(type, up);
     root.addEventListener("keydown", event => this.key(event));
   }
   private drag(event: PointerEvent, next: { x: number; y: number }): void {
     const last = this.pointers.get(event.pointerId);
-    if (!last || !this.pressed) return;
-    if (!this.dragged) {
-      if (this.pointers.size < 2 && Math.hypot(next.x - this.pressed.x, next.y - this.pressed.y) <= CLICK_SLOP) return;
-      this.dragged = true;
-      this.viewport.addClass("is-panning");
-    }
-    // Captured only once it is a drag: a captured press would send its click to the viewport and not to the card.
-    this.viewport.setPointerCapture(event.pointerId);
+    if (!last) return;
     const other = [...this.pointers].find(([id]) => id !== event.pointerId)?.[1];
     this.pointers.set(event.pointerId, next);
     if (!other) return this.move(panBy(this.view, next.x - last.x, next.y - last.y));
@@ -323,9 +241,7 @@ export class ExampleMap {
       this.move(zoomAt(this.view, after / before, (next.x + other.x) / 2, (next.y + other.y) / 2));
   }
   private key(event: KeyboardEvent): void {
-    if (this.covered || event.ctrlKey || event.metaKey || event.altKey) return;
-    // A click made by Enter or Space must open the card even after a drag.
-    this.dragged = false;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
     const step = event.shiftKey ? PAN_STEP * 3 : PAN_STEP;
     const actions: Record<string, () => void> = {
       "+": () => this.zoom(ZOOM_STEP),

@@ -1,0 +1,400 @@
+import { Notice, type Menu } from "obsidian";
+import { t } from "../../i18n";
+import type { MapNode } from "../../map-model";
+import { shortcutLabel } from "../../ui/modals/keyboard-shortcuts-modal";
+import { researchDepthHints } from "./ai-mode";
+import { CARD_ACTION_REASONS } from "./card-actions";
+import type { MapChatChainRunner } from "./map-chat-chain-run";
+import type { MapChatConversation } from "./map-chat-conversation";
+import type { MapChatPanel, MapChatSteer, MapChatTurnHandle } from "./map-chat";
+import { INTEGRATION_DEPTHS, integrationCalls, subtreeStats, type IntegrationDepth } from "./subtree-plan";
+import { oneTimeMediaFrom } from "../../core/one-time-media";
+import { isCardTaskSentence } from "./chat-card-task";
+import type { TopicChatButtonKind } from "./topic-chat";
+import type { TopicChatEntry } from "./topic-chat-run";
+import type { TopicSteerEntry } from "./topic-chat-steer";
+import type { TopicChatWindowHost } from "./topic-chat-window";
+import type { HoverCard } from "./hover-card";
+import type { UiParts } from "./ui-parts";
+
+/** What the card's AI menu and its work need beyond the topic chat's own host. */
+export interface CardAiHost extends TopicChatWindowHost {
+  chat(): MapChatPanel | null;
+  chatChainRunner(): MapChatChainRunner;
+  mapChatConversation(): MapChatConversation;
+  uiParts(): UiParts;
+  hoverPreview(): Pick<HoverCard, "close">;
+}
+
+/** Starts one card's work (TopicChatWindows.submitTopicChatNow): true when it started. */
+type SubmitCardWork = (
+  entry: TopicChatEntry,
+  node: MapNode,
+  kind: TopicChatButtonKind,
+  text: string,
+  depth?: IntegrationDepth
+) => Promise<boolean>;
+
+interface CardAiRow {
+  title: string;
+  note: string;
+  icon: string;
+  /** Why it cannot be picked now (shown in place of the note), or null. */
+  off: string | null;
+  kind?: TopicChatButtonKind;
+}
+
+/**
+ * The AI button of a selected card: its menu says what AI can do with the card, a pick puts the sentence in the chat window, and
+ * sending it runs that one piece of work on this card and the cards below it. The program picks what runs, never the model's
+ * reply, so nothing outside the branch can be changed. The conversation and its result are shown in the chat window.
+ */
+export class CardAi {
+  /** The card work the chat window shows: its state, the turn it is drawn in and its follow-ups' rows. */
+  private work: {
+    kind: TopicChatButtonKind;
+    /** Started by a button under a reply, not from the field: what is in the field meanwhile is something else and stays. */
+    keepsField: boolean;
+    entry: TopicChatEntry;
+    chat: MapChatPanel;
+    turn: MapChatTurnHandle | null;
+    told: number;
+    rows: Map<TopicSteerEntry, MapChatSteer>;
+  } | null = null;
+  /** A send is between its checks and its start. */
+  private starting = false;
+
+  constructor(
+    private readonly host: CardAiHost,
+    private readonly submit: SubmitCardWork
+  ) {}
+
+  // ---- the menu on the card -------------------------------------------------------------------------------------
+
+  /** What AI can do with one card, in the menu's order. */
+  rows(node: MapNode): CardAiRow[] {
+    const context = this.host.cardContext();
+    const busy = this.host.chat()?.isBusy ? t("ui.ai_running_ai") : null;
+    return [
+      {
+        kind: "expand",
+        title: t("ui.topic_chat_expand"),
+        note: t("ui.card_ai_expand_note"),
+        icon: "git-branch-plus",
+        off: busy
+      },
+      {
+        kind: "research",
+        title: t("ui.topic_chat_research"),
+        note: t("ui.card_ai_research_note"),
+        icon: "search",
+        off: context.isFinalQuestionId(node.id) ? t("ui.topic_chat_final_question_no_research") : busy
+      },
+      {
+        kind: "synthesize",
+        title: t("ui.topic_chat_synthesize"),
+        note: t("ui.card_ai_synthesize_note"),
+        icon: "combine",
+        off: context.basisNodes(node.id).length ? busy : t("ui.card_ai_no_children")
+      },
+      // Merging needs two cards: the row says how to pick them, and the selection bar has the button.
+      { title: t("ui.card_ai_merge"), note: "", icon: "merge", off: t("ui.card_ai_merge_note_0", shortcutLabel("Mod")) }
+    ];
+  }
+
+  openMenu(node: MapNode, opener?: HTMLElement): void {
+    // The preview beside the card would stand behind the menu.
+    this.host.hoverPreview().close();
+    const parts = this.host.uiParts();
+    const menu: Menu = parts.newMenu(node.id);
+    parts.drawInDom(menu);
+    for (const row of this.rows(node))
+      menu.addItem(item => {
+        item.setTitle(row.title).setIcon(row.icon);
+        (item as unknown as { dom?: HTMLElement }).dom?.addClass("vam-menu-has-reason");
+        parts.menuHint(item, row.off ?? row.note, "vam-menu-reason");
+        const { kind } = row;
+        if (row.off !== null || !kind) item.setDisabled(true);
+        else item.onClick(() => this.pick(node, kind));
+      });
+    const box = opener?.getBoundingClientRect();
+    menu.showAtPosition({ x: box?.left ?? 0, y: box?.bottom ?? 0 });
+  }
+
+  /** One row was picked: the sentence waits in the chat window's field. Nothing is sent. */
+  private pick(node: MapNode, kind: TopicChatButtonKind): void {
+    const chat = this.host.chat();
+    if (!chat) return;
+    const note = this.host.session().notes.get(node.id);
+    // The rule of the right-click's 快速研究: a short note never replaces a full research.
+    const full = note?.status === "completed" && !note.researchOverview;
+    chat.cardBar.task.start({
+      kind,
+      nodeId: node.id,
+      ...(kind === "research"
+        ? {
+            quick: !full,
+            quickBlock: full ? t("ui.card_action_off_deeper") : null,
+            hints: researchDepthHints(this.host.plugin().settings.webResearch !== false)
+          }
+        : {})
+    });
+  }
+  // ---- the chat window's Send, Enter and Stop ---------------------------------------------------------------------
+
+  /** The turn that runs in the chat window is a card's work. */
+  private get running(): boolean {
+    const { work } = this;
+    const chat = this.host.chat();
+    return !!work?.turn && work.chat === chat && work.entry.session.running && chat.isBusy && chat.hasTurn(work.turn);
+  }
+
+  /** Send was pressed: true when the field held a card's work (which is then started or refused here), false for an ordinary message. */
+  send(): boolean {
+    const chat = this.host.chat();
+    const task = chat?.cardBar.task.current;
+    if (!chat || (!task && !this.starting)) return false;
+    if (!task) return true;
+    const text = chat.draft.trim();
+    if (!text || this.starting || chat.isBusy || this.host.mapChatConversation().applying) return true;
+    const node = this.nodeOf(task.nodeId);
+    if (!node) {
+      chat.cardBar.task.clear();
+      new Notice(t("ui.card_task_gone"));
+      return true;
+    }
+    // The setup card has opened; the sentence stays in the field.
+    if (this.host.plugin().bookAiBlocked()) return true;
+    if (this.host.runAvailability().bookLock([node.id]).ai) {
+      new Notice(t(CARD_ACTION_REASONS.bookLock));
+      return true;
+    }
+    if (task.kind === "synthesize" && this.askDepth(chat, node, text)) return true;
+    void this.start(chat, node, task.kind, text, { quick: task.quick === true });
+    return true;
+  }
+
+  /** An addition typed while a card's work runs: true when it was taken here. */
+  steer(): boolean {
+    const chat = this.host.chat();
+    if (!chat) return false;
+    const { work } = this;
+    if (!work || !this.running) {
+      // A sentence for a card is not an addition to another run: it stays in the field.
+      if (!chat.cardBar.task.current || !chat.isBusy) return false;
+      new Notice(t("ui.ai_running_ai"));
+      return true;
+    }
+    const text = chat.draft.trim();
+    const { steers } = work.entry;
+    if (!text || !steers) return true;
+    const row = chat.addSteer(text, steers.waits ? "queued" : "live");
+    if (row) work.rows.set(steers.add(text), row);
+    return true;
+  }
+
+  /** Stop was pressed: true when a card's work runs (what was written stays). */
+  stop(): boolean {
+    if (!this.work || !this.running) return false;
+    const { entry } = this.work;
+    if (!entry.steerEnd) entry.controller?.abort();
+    return true;
+  }
+
+  // ---- running it ---------------------------------------------------------------------------------------------------
+
+  private nodeOf(id: string): MapNode | undefined {
+    return this.host.session().map?.nodes.find(item => item.id === id);
+  }
+
+  private spoken(node: MapNode, kind: TopicChatButtonKind, text: string): string {
+    const title = this.host.session().notes.get(node.id)?.title ?? node.path;
+    return t("ui.card_task_sent_0_1_2", t(`ui.topic_chat_${kind}`), title, text);
+  }
+
+  /** The user speaks: a waiting plan and a continuation of the conversation end, as with any new message. */
+  private takeOver(): void {
+    const chain = this.host.chatChainRunner();
+    chain.interruptChain(chain.current, "user_took_over");
+    this.host.mapChatConversation().supersedeChatPlan();
+  }
+
+  /**
+   * Asks before an integration that costs or rewrites more than this card: how deep over more than one level, and whether to
+   * research first when subcards were never researched. Each choice says what it rewrites and the most AI calls it can make.
+   * No AI, no write. False: nothing to ask.
+   */
+  private askDepth(chat: MapChatPanel, node: MapNode, text: string): boolean {
+    const nodes = this.host.cardContext().subtreePlanNodes();
+    const stats = subtreeStats(nodes, node.id);
+    const deep = stats.levels > 1;
+    if (!deep && !stats.directUnresearchedLeaves) return false;
+    const basis = this.host.runAvailability().researchCallBasis(oneTimeMediaFrom(text));
+    const children = nodes.filter(item => item.parentId === node.id).length;
+    const leaves = stats.directUnresearchedLeaves;
+    const calls = (depth: IntegrationDepth): number => integrationCalls(stats, depth, basis);
+    // Every card with subcards on the way is rewritten, and so is every card that is researched.
+    const quickNotes = stats.directParents + leaves + 1;
+    const texts: Record<IntegrationDepth, [string, string]> = {
+      quick: [
+        t("ui.topic_chat_choice_quick"),
+        // The research of its cards is why it can cost more calls than the next choice.
+        leaves
+          ? t("ui.card_depth_quick_research_0_1_2_3", children, leaves, quickNotes, calls("quick"))
+          : t("ui.card_depth_quick_0_1_2", children, quickNotes, calls("quick"))
+      ],
+      "bottom-up": [
+        deep ? t("ui.topic_chat_choice_bottom_up") : t("ui.card_depth_as_is"),
+        deep
+          ? t("ui.card_depth_bottom_up_0_1", stats.parents, calls("bottom-up"))
+          : t("ui.card_depth_one_as_is_0", calls("bottom-up"))
+      ],
+      "research-first": [
+        t("ui.topic_chat_choice_research_first"),
+        t(
+          deep ? "ui.card_depth_research_first_0_1_2" : "ui.card_depth_one_research_0_1_2",
+          stats.unresearchedLeaves,
+          stats.unresearchedLeaves + stats.parents,
+          calls("research-first")
+        )
+      ]
+    };
+    const offered: readonly IntegrationDepth[] = deep ? INTEGRATION_DEPTHS : ["research-first", "bottom-up"];
+    const edited = !isCardTaskSentence("synthesize", text);
+    this.takeOver();
+    chat.begin(this.spoken(node, "synthesize", text), undefined, false, "preparing");
+    chat.finish(
+      deep
+        ? t("ui.card_depth_message_0_1_2", stats.levels, stats.topics, stats.researched)
+        : t("ui.card_depth_message_one_0_1", children, leaves),
+      []
+    );
+    chat.showChoices({
+      prompt: "",
+      picked: false,
+      options: [
+        ...offered.map(depth => ({
+          label: texts[depth][0],
+          note: texts[depth][1],
+          pick: () => {
+            const now = this.nodeOf(node.id);
+            if (!now) new Notice(t("ui.card_task_gone"));
+            else void this.start(chat, now, "synthesize", text, { depth, label: texts[depth][0] });
+          }
+        })),
+        {
+          label: t("ui.topic_chat_choice_cancel"),
+          pick: () => {
+            chat.appendLines([{ status: "skipped", text: t("ui.topic_chat_choice_cancelled") }]);
+            // Words the user wrote are not lost with the question.
+            if (edited && !chat.draft.trim() && this.nodeOf(node.id))
+              chat.cardBar.task.start({ kind: "synthesize", nodeId: node.id }, text);
+          }
+        }
+      ]
+    });
+    return true;
+  }
+
+  private async start(
+    chat: MapChatPanel,
+    node: MapNode,
+    kind: TopicChatButtonKind,
+    text: string,
+    how: { quick?: boolean; depth?: IntegrationDepth; label?: string; again?: true }
+  ): Promise<void> {
+    if (this.starting || chat !== this.host.chat() || chat.isBusy) return;
+    this.starting = true;
+    const entry = this.host.topicChatRequest().newEntry(node);
+    entry.briefResearch = kind === "research" && how.quick === true;
+    entry.chat = {
+      shown: () => chat === this.host.chat() && chat.isOpen,
+      setInputText: draft => {
+        chat.takeQueued();
+        chat.restoreDraft([draft]);
+      },
+      ended: () => this.ended(work, before, () => void this.start(chat, node, kind, text, { ...how, again: true }))
+    };
+    const before = this.host.session().history.undoEntry;
+    const work = {
+      kind,
+      keepsField: !!(how.depth || how.again),
+      entry,
+      chat,
+      turn: null,
+      told: 0,
+      rows: new Map<TopicSteerEntry, MapChatSteer>()
+    };
+    this.work = work;
+    entry.watchers.add(() => this.show(work, this.spoken(node, kind, how.label ?? text)));
+    try {
+      const went = await this.submit(entry, node, kind, text, how.depth);
+      // The field was emptied when the depth was asked: a refused start gives the sentence back, still held to its card.
+      if (!went && how.depth && chat === this.host.chat()) chat.cardBar.task.start({ kind, nodeId: node.id }, text);
+    } catch (error) {
+      new Notice(this.host.plugin().recordFailure(t(`ui.topic_chat_${kind}`), error));
+    } finally {
+      this.starting = false;
+    }
+  }
+
+  /**
+   * The work is over: a reply that wrote something carries its Undo (and says so once it is undone). One that stopped or failed
+   * says what is left of it and offers the same work again.
+   */
+  private ended(work: NonNullable<CardAi["work"]>, before: object | undefined, again: () => void): void {
+    const { entry, chat, turn } = work;
+    if (this.work !== work || chat !== this.host.chat() || !turn || !chat.hasTurn(turn)) return;
+    const step = this.host.session().history.undoEntry;
+    const status = entry.steerEnd?.status;
+    const unfinished = status === "stopped" || status === "failed";
+    const wrote = step !== undefined && step !== before;
+    // An integration keeps what it had written when it ends early; an expansion writes all its cards or none. A research is more
+    // than one step (its pictures and diagrams have their own), so its reply carries no Undo.
+    const own =
+      wrote &&
+      (work.kind === "synthesize"
+        ? step.label === t("ui.synthesize_subtopics")
+        : work.kind === "expand" && !unfinished);
+    if (own) chat.markTurn({ replyUndo: { token: step } });
+    if (!unfinished) return;
+    if (own || work.kind !== "research" || !wrote)
+      chat.appendLines([
+        { status: "skipped", text: t(own ? "ui.card_task_partly_changed" : "ui.card_task_nothing_changed") }
+      ]);
+    chat.showChoices({ prompt: "", picked: false, options: [{ label: t("ui.card_task_again"), pick: again }] });
+  }
+
+  /** The work's state changed: draws it as the newest turn of the chat window. A window that moved on (another map) is left alone. */
+  private show(work: NonNullable<CardAi["work"]>, asked: string): void {
+    const { entry, chat } = work;
+    const { session } = entry;
+    if (this.work !== work || chat !== this.host.chat()) return;
+    if (!work.turn) {
+      // Not started yet, or another turn got in first: that one is drawn to its end before this one is.
+      if (chat.isBusy || !(session.running || session.turns.length)) return;
+      this.takeOver();
+      // Clears the field and the strip above it: the work has started.
+      const kept = work.keepsField ? { text: chat.draft, task: chat.cardBar.task.current } : null;
+      work.turn = chat.begin(asked, undefined, false, "preparing");
+      if (kept?.task) chat.cardBar.task.start(kept.task, kept.text);
+      else if (kept?.text.trim()) chat.restoreDraft([kept.text]);
+      chat.setStage("waiting");
+    }
+    if (!chat.hasTurn(work.turn)) return;
+    for (const [steer, row] of work.rows) if (steer.state === "queued") chat.setSteerState(row, "queued");
+    const replies = session.turns.filter(turn => turn.role === "ai");
+    if (replies.length > work.told) {
+      work.told = replies.length;
+      const reply = replies[replies.length - 1];
+      if (reply.failed) chat.fail(reply.text);
+      else chat.finish(reply.text, []);
+      chat.cardBar.history.refresh();
+    } else if (session.running && session.progress && chat.isBusy) chat.streamReply(session.progress);
+    if (session.nextStep) {
+      const { label, parentId } = session.nextStep;
+      session.nextStep = null;
+      chat.nextStep.offer(label, parentId);
+    }
+  }
+}

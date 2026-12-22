@@ -21,6 +21,7 @@ import { type UiParts } from "./ui-parts";
 export const cardToolbars = new WeakMap<HTMLElement, HTMLElement>();
 /** The class of each card toolbar button (paintCardTool): the styles and the tests find a button by it. */
 const CARD_TOOL_CLASSES: Partial<Record<CardActionId, string>> = {
+  ai: "vam-card-tool-ai",
   style: "vam-card-tool-style",
   "open-note": "vam-detail-button"
 };
@@ -56,7 +57,7 @@ export class CardToolbar {
     return this.host.mapCanvas();
   }
   /**
-   * The selected card's toolbar, from the card action list (card-actions.ts CARD_TOOLBAR, B08): an ordinary card "AI explore |
+   * The selected card's toolbar, from the card action list (card-actions.ts CARD_TOOLBAR, B08): an ordinary card "AI |
    * Style | Note | ⋯". A button the moment refuses for
    * loading or a picture-book lock is not drawn (read-only leaves Note alone); another refusal says why on click. Every
    * button has a text label.
@@ -101,6 +102,10 @@ export class CardToolbar {
     button.addEventListener("click", event => (plain ? run(event) : this.host.whenEditing(() => run(event), [])));
     if (action.id === "open-note") button.setAttr("aria-label", t("ui.card_tool_note_label"));
     if (action.id === "style") button.setAttr("aria-haspopup", "dialog");
+    if (action.id === "ai") {
+      button.setAttr("aria-haspopup", "menu");
+      button.setAttr("aria-label", t("ui.card_tool_ai_label"));
+    }
   }
   /** Fits the row for a pointer entering the card without moving the canvas: hovering is not navigating. */
   alignCardToolsOnHover(card: HTMLElement): void {

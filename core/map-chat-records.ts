@@ -157,6 +157,8 @@ export interface RecordEventLine extends RecordLineBase {
   /** `research_batch_answer`: one card's finding (`id`, `text`), the sentences without a source, and whether they were looked up twice. */
   open?: string[];
   again?: true;
+  unproved?: "quick" | "offline" | "unchecked";
+  now?: string;
   /** `editor_opening`: which plan the opening belongs to and the words shown. */
   key?: string;
   text?: string;
@@ -504,6 +506,8 @@ export function restoreConversation(id: string, lines: RecordLine[]): RestoredCo
   const images = new Map<number, RestoredImages>();
   const current = new Map<number, RecordLineItem[]>();
   const undone = new Map<number, boolean>();
+  /** An automatic round that wrote no undo step of its own and was there when an earlier round of its task was undone: it goes with that one. */
+  const follows = new Map<number, number>();
   const chainEnds = new Map<number, { reason: MapChatChainEndReason; round: number; remaining: string }>();
   const batches = new Map<number, ChatBatch>();
   let startedResearch = false;
@@ -535,8 +539,13 @@ export function restoreConversation(id: string, lines: RecordLine[]): RestoredCo
     } else if (line.type === "images") {
       images.set(line.turn, { state: line.state, items: line.items ?? [], inserted: line.inserted ?? [] });
     } else if (line.type === "event") {
-      if (line.kind === "undo") undone.set(line.turn, true);
-      else if (line.kind === "redo") undone.set(line.turn, false);
+      if (line.kind === "undo") {
+        undone.set(line.turn, true);
+        for (const later of order.slice(order.indexOf(line.turn) + 1)) {
+          if (starts.get(later)?.auto !== true) break;
+          if (!undone.has(later)) follows.set(later, line.turn);
+        }
+      } else if (line.kind === "redo") undone.set(line.turn, false);
       else if (line.kind === "research_started") startedResearch = true;
       else if (line.kind === "sources_read") readsSources = true;
       else if (line.kind === "editor_opening") {
@@ -583,6 +592,11 @@ export function restoreConversation(id: string, lines: RecordLine[]): RestoredCo
         }
       } else if (line.kind === "research_batch_topic") {
         const batch = batches.get(line.turn);
+        // Findings that came after the undo are on the map: the turn is not undone any more.
+        if (line.status === "succeeded" && (undone.get(line.turn) || follows.has(line.turn))) {
+          undone.delete(line.turn);
+          follows.delete(line.turn);
+        }
         if (batch && typeof line.id === "string" && batch.topics.some(topic => topic.id === line.id))
           markChatBatchTopic(
             batch,
@@ -596,7 +610,11 @@ export function restoreConversation(id: string, lines: RecordLine[]): RestoredCo
           setChatBatchAnswer(batch, {
             ...topic,
             text: line.text.slice(0, CHAT_ANSWER_CHARS),
-            ...restoredOpen(line.open, line.again)
+            ...restoredOpen(line.open, line.again),
+            ...(line.unproved === "quick" || line.unproved === "offline" || line.unproved === "unchecked"
+              ? { unproved: line.unproved }
+              : {}),
+            ...(typeof line.now === "string" && line.now.trim() ? { now: line.now.slice(0, CHAT_ANSWER_CHARS) } : {})
           });
       } else if (line.kind === "research_batch_end") {
         if (line.status === "not_started") batches.delete(line.turn);
@@ -652,7 +670,7 @@ export function restoreConversation(id: string, lines: RecordLine[]): RestoredCo
       rejected: end.rejected,
       steers: Array.isArray(end.steers) ? end.steers.filter((item): item is string => typeof item === "string") : [],
       images: images.get(number),
-      undone: undone.get(number) === true,
+      undone: undone.get(undone.has(number) ? number : (follows.get(number) ?? number)) === true,
       backfilled: start.backfilled === true,
       auto: start.auto === true,
       ...(start.auto === true && typeof start.round === "number" && Number.isInteger(start.round) && start.round >= 2

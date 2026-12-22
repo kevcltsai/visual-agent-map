@@ -161,7 +161,7 @@ test('dry run with no AI: stand-in, record, replay, export; the replay gives the
   assert.deepEqual(await readExample({ vault: second.vault, ...wanted }), example);
   assert.deepEqual([example.language, example.testData, example.firstSentence, example.slot], ['zh-TW', false, sentence, Q]);
   assert.deepEqual(example.cards.map(card => [card.id, card.parentId, card.title, card.trust]), [['c1', null, '替身：切洋蔥', undefined], ['c2', 'c1', '替身：為什麼', undefined], ['c3', 'c1', '替身：怎麼切', 2], ['c4', 'c3', '替身：刀', undefined]]);
-  const full = example.cards[2].fullNote; assert.match(full, /^### 核心結論/); assert.match(full, /\[\^1\]: .*https:\/\/example\.com\/onion/); assert.doesNotMatch(full, /^---|<!--|agent-map|更新紀錄|2026-12-22/m);
+  const full = example.cards[2].fullNote; assert.match(full, /^### 核心結論/); assert.match(full, /#### 搜尋到的網頁[\s\S]*https:\/\/example\.com\/onion/); assert.doesNotMatch(full, /^---|<!--|agent-map|更新紀錄|2026-12-22/m);
   const out = path.join(dir, 'out.json'); const refused = cli('export', `--vault=${first.vault}`, '--id=onion-tears', `--sentence=${sentence}`, `--slot=${Q}`, `--out=${out}`);
   assert.equal(refused.status, 1, refused.stderr); assert.match(refused.stdout, /PROBLEM c1「替身：切洋蔥」: title holds stand-in text/); assert.match(refused.stdout, /OPEN AND CHECK https:\/\/example\.com\/onion/); assert.equal(fs.existsSync(out), false);
   // With real-looking texts the same vault exports, word for word.

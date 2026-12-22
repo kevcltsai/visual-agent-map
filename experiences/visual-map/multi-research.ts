@@ -1,3 +1,5 @@
+import { failedCards } from "./research-report";
+import { providerReason } from "../../ai/plain-error";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import { errorMessage } from "../../core/error-message";
 import { ResearchRun } from "./research-run";
@@ -49,19 +51,35 @@ export interface MultiResearchHost {
   researchRun(): ResearchRun;
   treeAlignment(): TreeAlignment;
   noteRecord(): NoteWriteRecord;
+  /** Research ended: the chat's earlier answers about these cards follow. */
+  cardsResearched(topics: readonly ChatWorkTopic[], quick: boolean, offline: boolean): void;
   render(): void;
   closed(): boolean;
 }
 
 /** How a batch the user started ended: what was written, and for cards that failed the button that runs them again. */
-function endedWords(state: ExpansionBatchState, skipped: number, lookedUpAgain: boolean): string {
+function endedWords(
+  state: ExpansionBatchState,
+  skipped: number,
+  lookedUpAgain: boolean,
+  failedTitles: readonly string[]
+): string {
   const { status, succeeded, total, failures } = state;
-  if (status === "stopped") return t("ui.multi_research_stopped", succeeded, total, failures.length, skipped);
-  if (lookedUpAgain && failures.length) return t("ui.map_chat_look_failed_notice");
-  if (skipped) return t("ui.multi_research_finished", succeeded, total, failures.length, skipped);
+  if (lookedUpAgain && failures.length && status !== "stopped") {
+    const reason = providerReason(failures[0]);
+    return reason ? t("ui.map_chat_look_failed_0", reason) : t("ui.map_chat_look_failed_notice");
+  }
+  // The cards the user stopped one by one are told in a sentence of their own.
+  const left = Math.max(0, total - succeeded - failures.length - skipped - state.stoppedPaths.length);
+  const stopped = status === "stopped";
   return [
-    succeeded ? t("ui.multi_research_finished_all_0", succeeded) : "",
-    failures.length ? t("ui.multi_research_failed_0", failures.length) : ""
+    stopped ? (succeeded ? t("ui.multi_research_stopped_0", succeeded) : t("ui.multi_research_stopped_none")) : "",
+    !stopped && succeeded ? t("ui.multi_research_finished_all_0", succeeded) : "",
+    stopped && left ? t("ui.multi_research_left_0", left) : "",
+    failures.length && !lookedUpAgain && !failedTitles.length ? t("ui.multi_research_failed_0", failures.length) : "",
+    failedCards(failedTitles, lookedUpAgain ? 0 : failures.length),
+    skipped ? t("ui.multi_research_skipped", skipped) : "",
+    failedTitles.length && !lookedUpAgain ? t("ui.multi_research_retry") : ""
   ]
     .filter(Boolean)
     .join(" ");
@@ -151,10 +169,14 @@ export class MultiResearch {
     }
   ): Promise<void> {
     let told = false;
+    // As the batch starts: switching web research while it runs does not change what was looked up.
+    const offline = this.plugin.settings.webResearch === false;
+    const quick = (request.settled?.researchDepth ?? request.researchDepth) === "fast";
     const tell = (outcome: ChatResearchOutcome): void => {
       if (told) return;
       told = true;
       try {
+        if (outcome.kind === "settled") this.host.cardsResearched(outcome.topics, quick, offline);
         onOutcome?.(outcome);
       } catch (error) {
         errorNotice(error);
@@ -684,7 +706,15 @@ export class MultiResearch {
                 if (!batchKey)
                   new Notice(
                     [
-                      endedWords(state, skipped, !!request.superseded),
+                      endedWords(
+                        state,
+                        skipped,
+                        !!request.superseded,
+                        nodes
+                          .filter(node => state.failedPaths.includes(node.path))
+                          .map(node => topics.get(node.id)?.title ?? this.session.notes.get(node.id)?.title ?? "")
+                          .filter(Boolean)
+                      ),
                       state.stoppedPaths.length ? t("ui.research_cards_stopped_0", state.stoppedPaths.length) : "",
                       researchWebText(web),
                       ...(summaryOnly ? [t("ui.research_plan_summary_only_0", summaryOnly)] : [])

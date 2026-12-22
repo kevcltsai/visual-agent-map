@@ -1,4 +1,4 @@
-import { getUiLanguage, translate, t, type ContentLanguage } from "../i18n";
+import { getUiLanguage, instructionLanguageOf, translate, t, type ContentLanguage } from "../i18n";
 import { classifyProviderError } from "./provider-error";
 
 /** Raw provider output: JSON, schema text, status codes, stack frames. Never shown in a main message. */
@@ -89,7 +89,9 @@ const HAN = /[\u3400-\u9fff]/;
 
 /** False for text that is technical, from the system, or (in a Chinese interface) not Chinese: a person should not read it. */
 function isProductText(raw: string, locale: ContentLanguage): boolean {
-  return !isTechnicalErrorText(raw) && !SYSTEM_TEXT.test(raw) && (!locale.startsWith("zh") || HAN.test(raw));
+  return (
+    !isTechnicalErrorText(raw) && !SYSTEM_TEXT.test(raw) && (instructionLanguageOf(locale) !== "zh" || HAN.test(raw))
+  );
 }
 
 /**

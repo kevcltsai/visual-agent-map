@@ -459,6 +459,7 @@ function turnRig(options = {}) {
     showPreview: () => {}, clearPreview: () => log.push(['clearPreview']), applyBlock: () => null, mergeBlock: () => null, targetStamps: async () => ({}), refTitles: () => new Map(), actionLabel: a => a.kind,
     applyActions: (...args) => { log.push(['apply']); return Promise.resolve(state.applyLines); },
     modelChoice: () => { state.resolved = (state.resolved ?? 0) + 1; return state.choices ? state.choices.shift() : { model: 'm1', reasoning: 'low' }; },
+    aiBlocked: () => { (state.gateCalls ??= []).push(state.resolved ?? 0); return state.aiBlocked === true; },
     usageNoticePending: () => state.pending === true,
     buildRequest: (message, origin, signal, choice) => { log.push(['build', message]); (state.builtWith ??= []).push(choice.model); state.buildSignal = signal; return state.build(message, origin, signal); },
     confirmAiUsage: async (model, run, hooks) => {
@@ -1250,6 +1251,25 @@ test('chain end note of a failed auto round tells the AI calls used; a non-auto 
     });
   }
 }
+
+test('turn: no AI tool found: the setup card has opened, nothing is built or sent, the draft goes back, and the check came before the model was resolved', async () => {
+  const r = turnRig({ aiBlocked: true });
+  await start(r);
+  assert.deepEqual(r.state.gateCalls, [0], 'the check ran once, before the model choice was resolved');
+  assert.equal(all(r, 'build').length, 0);
+  assert.equal(all(r, 'confirm').length, 0);
+  assert.equal(r.state.requests.length, 0);
+  assert.deepEqual(all(r, 'retract')[0], ['retract', 'hello']);
+  assert.equal(all(r, 'interrupt').at(-1)[1], 'not_ready');
+  assert.equal(all(r, 'notice').length, 1);
+});
+
+test('turn: a tool is found (not blocked): the turn goes on as before', async () => {
+  const r = turnRig({ aiBlocked: false });
+  await start(r);
+  assert.deepEqual(r.state.gateCalls, [0]);
+  assert.equal(all(r, 'build').length, 1);
+});
 
 test('turn: a notice still pending for the model is asked before anything is built; declined builds nothing and keeps the draft', async () => {
   const r = turnRig({ pending: true, confirmAs: 'declined' });

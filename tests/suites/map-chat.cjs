@@ -4018,8 +4018,10 @@ integrationTest('B1 ui: a saved closed state starts the window closed', async ()
 integrationTest('B1 ui: the plan card has a one-sentence description, actions grouped by kind and folded, the call estimate, and Apply / Cancel as real buttons', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open();
   h.control.reply = async () => ({ reply: 'plan', actions: [...Array.from({ length: 14 }, (_, i) => ({ kind: 'add_child', parentId: h.ids.root, title: `Card ${i}`, summary: '' })), { kind: 'rename_topic', nodeId: h.ids.a, title: 'Body!' }, { kind: 'delete_topic', nodeId: h.ids.b, branch: false }, { kind: 'collapse_topic', nodeId: h.ids.root }], rejected: [] });
-  h.type('many'); await h.view.chatControl.sendMapChat(); openDetails(h.view.chat.logEl); const card = planCard(h)[0];
-  assert.match(visibleText(find(card, i => hasClass(i, 'vam-map-chat-plan-sentence'))), /^This plan needs your confirmation: 17 actions\.$/);
+  h.type('many'); await h.view.chatControl.sendMapChat(); 
+  assert.match(visibleText(find(planCard(h)[0], i => hasClass(i, 'vam-map-chat-plan-why'))), /^This plan needs your confirmation: 17 actions\.$/, 'said on the folded card');
+  openDetails(h.view.chat.logEl); const card = planCard(h)[0];
+  assert.equal(visibleText(card).match(/needs your confirmation/g).length, 1, 'and not again in the detail');
   const groups = findAll(card, i => i.tag === 'details'); eq(groups.map(g => find(g, i => i.tag === 'summary').text), ['Add or create (14)', 'Edit or move (1)', 'Delete (1)', 'Map and view (1)']);
   assert.ok(groups.every(g => g.open === false && g.attrs.open === undefined), 'every group starts folded'); assert.equal(findAll(card, i => i.tag === 'li').length, 17);
   assert.match(visibleText(find(card, i => hasClass(i, 'vam-map-chat-plan-estimate'))), /No extra AI calls/);
@@ -4567,7 +4569,7 @@ integrationTest('auto-apply on an empty map after an earlier question: the cards
   assert.equal((await build(all, { typed: 'OK, do it' })).view.map.title, 'Why is coffee sour', 'a yes names nothing: the question before it does');
   const own = await build(all, { title: 'Sleep map' }); assert.equal(own.view.map.nodes.length, 21); assert.equal(own.view.map.title, 'Sleep map'); assert.equal(nameOffer(own).length, 0);
   const off = await build(all, { auto: false }); assert.deepEqual([...off.view.chat.pendingPlan().reasons], ['22 actions']); assert.equal(off.view.map.nodes.length, 0);
-  const filled = await build([name, addRoot('x', 'More')], { first: [addRoot('r', 'Coffee')] }); assert.equal(filled.view.map.nodes.length, 1); assert.deepEqual([...filled.view.chat.pendingPlan().reasons], ['This reply also names the mind map; a name waits for your confirmation']);
+  const filled = await build([name, addRoot('x', 'More')], { first: [addRoot('r', 'Coffee')] }); assert.equal(filled.view.map.nodes.length, 1); assert.deepEqual([...filled.view.chat.pendingPlan().reasons], ['It also names the map']);
   const risky = await build([...all, { kind: 'create_md_file', path: 'X.md', content: 'x' }]); assert.equal(risky.view.map.nodes.length, 0); assert.match(risky.view.chat.pendingPlan().reasons.join(), /changes files outside the map folder/);
 });
 

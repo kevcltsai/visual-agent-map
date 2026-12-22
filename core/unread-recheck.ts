@@ -26,7 +26,7 @@ import {
   sourceNumbers
 } from "./number-coverage";
 import { ESTIMATED, pageHolds, pageSentence, siteOf } from "./source-quotes";
-import { carriesFigures } from "./sentence-proof";
+import { carriesFigures, smallFigures } from "./sentence-proof";
 import { sentenceKind } from "./own-view";
 import type { RecheckFound } from "./steps/research-lookup/step";
 import { holds, pageAmountsOf, type Written } from "./source-number-check";
@@ -162,7 +162,7 @@ export function unreadStatements(
 }
 
 /** Lines whose numbers are no statement of the note: headings, footnotes, pictures, the update log, the sources and the open questions. */
-function quietLines(lines: readonly string[], code: readonly boolean[]): boolean[] {
+function quietLines(lines: readonly string[], code: readonly boolean[], headings = true): boolean[] {
   const logs = updateLogKeys();
   let level = 0;
   return lines.map((line, at) => {
@@ -172,7 +172,7 @@ function quietLines(lines: readonly string[], code: readonly boolean[]): boolean
       if (level && heading[1].length <= level) level = 0;
       if (!level && (logs.has(name.toLowerCase()) || isOpenQuestionsHeading(name) || isNewSourcesHeading(name)))
         level = heading[1].length;
-      return true;
+      return headings || level > 0;
     }
     return level > 0 || DEFINITION.test(line) || MEDIA.test(line);
   });
@@ -688,6 +688,8 @@ export function silentFacts(
   const lines = detail.split("\n");
   const code = fencedLines([...lines]);
   const quiet = quietLines(lines, code);
+  // The update log, the sources and the open questions, their headings included.
+  const logged = every ? quietLines(lines, code, false) : [];
   const byLabel = footnoteUrls(lines);
   const known = confirmed.map(squeeze).filter(Boolean);
   const worked = verdicts
@@ -706,12 +708,14 @@ export function silentFacts(
   let header: string | undefined;
   lines.forEach((line, at) => {
     // A heading with a figure states it, unless the figure only numbers the heading.
-    const heading = every && !code[at] ? /^\s*#{1,6}\s+(.*?)\s*#*\s*$/.exec(line)?.[1] : undefined;
-    if (heading && sourceNumbers(heading).length && !known.includes(squeeze(asRead(heading)))) {
-      // Not one of the update log, the sources or the open questions: a line put under it would be read.
-      const under = [...lines.slice(0, at + 1), "x"];
-      if (!quietLines(under, [...code.slice(0, at + 1), false])[at + 1])
-        add({ text: asRead(heading), line, raw: heading });
+    const heading = every && !code[at] && !logged[at] ? /^\s*#{1,6}\s+(.*?)\s*#*\s*$/.exec(line)?.[1] : undefined;
+    if (
+      heading &&
+      figured(heading.replace(NUMBERING, "")) &&
+      !/[?？]$/.test(heading) &&
+      !known.includes(squeeze(asRead(heading)))
+    ) {
+      add({ text: asRead(heading), line, raw: heading });
     }
     if (code[at] || quiet[at]) return;
     if (!TABLE.test(line)) header = undefined;
@@ -728,11 +732,18 @@ export function silentFacts(
     const callout = /^\s*\[!\w+\][+-]?\s*/.exec(line.replace(PREFIX, ""))?.[0];
     const body = line.replace(PREFIX, "").slice(callout?.length ?? 0);
     // A callout's own title is a word or two ("重點"); a longer one says something.
-    if ((callout !== undefined && !(every && squeeze(body).length > 10)) || body.includes("%%vam-")) return;
+    if ((callout !== undefined && !(every && (squeeze(body).length > 10 || figured(body)))) || body.includes("%%vam-"))
+      return;
     for (const sentence of sentencesOf(body)) {
       const said = squeeze(sentence);
       // "開店前要準備：" leads in a list; a longer lead-in, or one with clauses, can hide a fact.
-      if (/[:：]\s*$/.test(sentence) && said.length <= 14 && !/[，,；;]/.test(sentence)) continue;
+      if (
+        /[:：]\s*$/.test(sentence) &&
+        said.length <= 14 &&
+        !/[，,；;]/.test(sentence) &&
+        !(every && figured(sentence))
+      )
+        continue;
       if (pointsOnly(sentence) || nothing.has(said)) continue;
       // Worked out by the writer from numbers the pages hold.
       if (worked.some(item => covers(said, item))) continue;
@@ -751,6 +762,11 @@ export function silentFacts(
   return out;
 }
 
+/** The number a heading or a step has as its place ("一、", "步驟 3", "第二章"), which says nothing. */
+const NUMBERING =
+  /^\s*(?:[（(]?[\d一二三四五六七八九十]+[)）.、．:：]\s*|(?:步驟|步骤|階段|阶段|方法|step|phase|part)\s*[\d一二三四五六七八九十]+|第\s*[\d一二三四五六七八九十]+\s*(?:章|節|节|步|階段|阶段|部分|週|周|天))/i;
+const figured = (text: string): boolean => sourceNumbers(text).length > 0 || smallFigures(text).length > 0;
+
 /** The lines of a chart with a figure the note states nowhere else: a chart draws what the note says, so what it alone says has no source. */
 function chartOnly(lines: readonly string[]): string[] {
   const blocks = blocksOf(lines);
@@ -759,18 +775,23 @@ function chartOnly(lines: readonly string[]): string[] {
     .flatMap(({ from, to }) => lines.slice(from, to + 1))
     .join("\n");
   const said = sourceNumbers(text);
+  const small = new Set(smallFigures(text));
   return blocks
     .filter(({ kind }) => kind === "chart")
     .flatMap(({ from, to }) => lines.slice(from + 1, to))
     .filter(line => !/^[\s>]*(?:y-axis\b|style\b|classDef\b|class\b|linkStyle\b|%%)/.test(line))
-    .filter(line =>
-      sourceNumbers(line).some(
-        number =>
-          !said.some(
-            mine =>
-              mine.amount === number.amount || scaled(mine.amount, number.amount) || scaled(number.amount, mine.amount)
-          )
-      )
+    .filter(
+      line =>
+        smallFigures(line).some(figure => !small.has(figure)) ||
+        sourceNumbers(line).some(
+          number =>
+            !said.some(
+              mine =>
+                mine.amount === number.amount ||
+                scaled(mine.amount, number.amount) ||
+                scaled(number.amount, mine.amount)
+            )
+        )
     )
     .map(line => line.trim());
 }
@@ -898,8 +919,11 @@ export function settleNote(input: {
     ])
   ];
   // What a cut could not take (it would have broken the line) still stands: it is not logged as gone.
+  const standing = new Set(statedFacts(pointed).map(fact => squeeze(fact.text)));
   const gone = settled.missing.filter(
-    claim => !openAfter({ confirmed: [], unsure: [claim], missing: [] }, [pointed], () => "read").length
+    claim =>
+      !(claim.sentence && standing.has(squeeze(claim.text))) &&
+      !openAfter({ confirmed: [], unsure: [claim], missing: [] }, [pointed], () => "read").length
   );
   const stays = settled.missing.filter(claim => !gone.includes(claim));
   const noted = noteSettled(input.mark(pointed), { ...settled, unsure: [...settled.unsure, ...stays] }, language);

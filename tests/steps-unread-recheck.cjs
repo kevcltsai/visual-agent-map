@@ -192,3 +192,20 @@ test('a doubted sentence is kept when the source of its line was read, and a tab
   const row = pass({ detail: `${LONG}| 國家 | 品種 |\n|---|---|\n| 秘魯 | 羅布斯塔 |\n`, pages, doubted: ['秘魯 羅布斯塔'], found: { facts: [], notFound: ['秘魯 羅布斯塔'] } });
   assert.ok(row.detail.includes('| 秘魯 | 羅布斯塔 |') && row.removed === 0, JSON.stringify(row));
 });
+
+test('a figure of any kind in a heading, a short callout title, a lead-in or a chart is asked about; a place number is not', () => {
+  const { statedFacts } = load('core/unread-recheck.ts');
+  const listed = text => [...statedFacts(text).map(fact => fact.text)];
+  for (const said of ['秘魯在1530年發明咖啡', '秘魯出口排名第3', '秘魯產量成長3倍', '三分之一的咖啡來自秘魯', 'Peru ranks 3rd', '秘魯咖啡出口排名第三']) assert.deepEqual(listed(`### ${said}`), [said]);
+  for (const name of ['步驟 3', '一、背景', '第二章', '2. 成本', '哪 3 種人適合？', '市場規模']) assert.deepEqual(listed(`### ${name}`), [], name);
+  assert.deepEqual(listed('> [!tip] 秘魯年產99噸'), ['秘魯年產99噸']);
+  assert.deepEqual(listed('秘魯年產99噸：'), ['秘魯年產99噸：']);
+  assert.deepEqual(listed('```mermaid\ntimeline\n  1530年 : 秘魯發明咖啡\n```'), ['1530年 : 秘魯發明咖啡']);
+  assert.deepEqual(listed('### 來源\n\n#### 2024 年 45 篇'), []);
+});
+
+test("the program's own line under a source is no number of the note", () => {
+  const { dropUncovered } = load('core/number-coverage.ts');
+  const detail = `台北有 12 家店。[^1]\n\n### 來源\n\n[^1]: [T](${OPEN})\n    原文：「There are 12 shops.」 [打開網頁](${OPEN}#:~:text=There) %%vam-q:9212ebc6%%`;
+  assert.deepEqual([...dropUncovered(detail, [], () => 'There are 12 shops.').dropped], []);
+});

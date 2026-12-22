@@ -101,7 +101,12 @@ const below = (text: string): string[] =>
 /** The months a text names: "May", 5月, 2026-05. A lone "may" or "mar" is a word. */
 const monthsIn = (text: string): number[] => [
   ...[...text.matchAll(MONTH)]
-    .filter(match => /^[A-Z]/.test(match[0]))
+    .filter(
+      match =>
+        /^[A-Z]/.test(match[0]) ||
+        /\d\s*$/.test(text.slice(0, match.index)) ||
+        /^\s*\d/.test(text.slice(match.index + match[0].length))
+    )
     .map(match => MONTHS.indexOf(match[1].toLowerCase()) + 1),
   ...[...text.matchAll(/(?<!\d)(\d{1,2})\s*月/g)].map(match => Number(match[1])),
   ...[...text.matchAll(/(?:19|20)\d\d\s*[-/]\s*(\d{1,2})\s*[-/]\s*\d{1,2}/g)].map(match => Number(match[1]))
@@ -227,7 +232,11 @@ function carries(sentence: string, held: Figures, unitsIn = sentence): boolean {
     parts(item).every(value => [...held.percents].some(other => Math.abs(Number(other) - value) < 0.5));
   if (!markedIn(text).every(item => held.marked.has(item) || part(item))) return false;
   if (/最大|\b(?:largest|biggest)\b/i.test(text) && LARGEST.test(text) && !held.marked.has("第1")) return false;
-  if (!monthsIn(text).every(month => held.months.has(month) || (held.plain.has(month) && !held.months.size)))
+  if (
+    !monthsIn(text).every(
+      month => held.months.has(month) || (held.plain.has(month) && /\d\s*[/.]\s*\d/.test(held.text))
+    )
+  )
     return false;
   const signed = below(text);
   const [up, down] = OPPOSITES[0];
@@ -253,6 +262,21 @@ function carries(sentence: string, held: Figures, unitsIn = sentence): boolean {
     }) &&
     sourceNumbers(rest).every(number => held.plain.has(Number(number.amount)) || holds(held.amounts, number))
   );
+}
+
+/** The figures of a text that `sourceNumbers` leaves out or that are compared as written: years, small counts, ranks, multiples, parts. */
+export function smallFigures(text: string): string[] {
+  const made = plain(text);
+  const rest = made.replace(MARKED, " ");
+  return [
+    ...markedIn(made),
+    ...[...rest.matchAll(PLAIN)]
+      .filter(
+        match => !/[a-z_]/i.test(rest[match.index - 1] ?? "") && (Number(match[0]) <= 31 || isYear(Number(match[0])))
+      )
+      .map(match => String(Number(match[0]))),
+    ...[...rest.matchAll(COUNT)].map(match => String(han(match[1])))
+  ];
 }
 
 const SCALES: [RegExp, number][] = [

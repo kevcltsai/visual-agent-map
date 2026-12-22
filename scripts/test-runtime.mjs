@@ -7,8 +7,11 @@ import { basename, resolve } from "node:path";
 import { assertTrusted, connectCdp, devToolsPortFile, trustExpression, waitForInstance } from "./obsidian-cdp.mjs";
 import { canonicalVault, sourceFingerprint } from "./test-harness.mjs";
 import { enterHeavy } from "./heavy-lock.mjs";
+import { guardRun } from "./test-guard.mjs";
 
+guardRun({ limitMs: 0 });
 await enterHeavy("npm run test:runtime");
+guardRun();
 
 const vault = resolve(process.argv[2] || canonicalVault);
 const environmentPath = `${vault}/.vam-test-environment.json`;

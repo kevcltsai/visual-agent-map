@@ -1349,10 +1349,10 @@ test('T6 wrap-up: enough room starts every new chapter; too little room starts n
   assert.equal(machine.pauseForBudget(paused), paused, 'idempotent');
 });
 
-test('T6 wrap-up: the room counts tokens too (the token limit in calls at 35,000), whichever is less; a token limit with room starts chapters as before', () => {
+test('T6 wrap-up: the room counts tokens too (the token limit in calls at 65,000), whichever is less; a token limit with room starts chapters as before', () => {
   const stages = stagesOf({ a: 'written' });
-  assert.equal(machine.budgetRoomCalls(writingRun({ budgetLimit: 300, tokenLimit: 1_000_000 }).budget), 28);
-  assert.deepEqual(types(plain(machine.nextActions(writingRun({ budgetLimit: 300, tokenLimit: 20 * 35_000 }), stages))), ['card_proof:a'], '20 calls of tokens: calls are plenty, tokens are not');
+  assert.equal(machine.budgetRoomCalls(writingRun({ budgetLimit: 300, tokenLimit: 1_000_000 }).budget), 15);
+  assert.deepEqual(types(plain(machine.nextActions(writingRun({ budgetLimit: 300, tokenLimit: 20 * 65_000 }), stages))), ['card_proof:a'], '20 calls of tokens: calls are plenty, tokens are not');
   assert.deepEqual(types(plain(machine.nextActions(writingRun({ budgetLimit: 300, tokenLimit: 10_000_000 }), stages))), ['card_proof:a', 'card_write:b', 'card_write:c', 'card_write:d']);
 });
 

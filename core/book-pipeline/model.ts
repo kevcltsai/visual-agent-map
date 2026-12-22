@@ -21,8 +21,12 @@ export type PipelinePhase = (typeof PIPELINE_PHASES)[number];
 export const PIPELINE_STATUSES = ["running", "stopped"] as const;
 export type PipelineStatus = (typeof PIPELINE_STATUSES)[number];
 export const DEFAULT_BUDGET_LIMIT = 300;
-/** The tokens one AI call of a book costs on average (input + output; measured 30-40 thousand over six books, to be recalibrated). */
-export const BOOK_TOKENS_PER_CALL = 35_000;
+/**
+ * The tokens one AI call of a book costs on average, every model counted (input + output). 30-40 thousand were measured over six books
+ * with the main model only; 35,000 x `ALL_MODELS_FACTOR`, rounded up. The automatic token limit rests on it, so a run may do as
+ * much work as it could before the search model was counted. To be recalibrated on a book counted with every model.
+ */
+export const BOOK_TOKENS_PER_CALL = 65_000;
 export const MAX_STEP_ATTEMPTS = 3;
 /** The automatic redo one card may get (the program's own retry of the author step after a proofread named unmet points). */
 export const MAX_AUTO_FIXES = 1;

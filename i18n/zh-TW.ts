@@ -4032,7 +4032,7 @@ export const zhTW: Record<TranslationKey, string> = {
     "挑卡片做「完整研究」。AI 有時會寫出網頁沒說的話，所以寫完後 VAM 會回原網頁再對一次，全部對得上就升到「高」。「快速研究」沒有這一步，最多到「中」。「全部校對」主要檢查卡片之間有沒有互相矛盾，不會提高可信度。",
   "ui.trust_raise_button": "挑卡片做完整研究",
   "ui.trust_left_button_0": "上次有 {0} 張沒到「高」",
-  "ui.trust_left_title_0": "{0} 張沒有升到「高」",
+  "ui.trust_left_title_0": "{0} 張的可信度沒到「高」",
   "ui.trust_left_more_0": "看另外 {0} 句",
   "ui.trust_left_show": "到筆記看這一句",
   "ui.trust_note":
@@ -4078,7 +4078,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.trust_open_why": "AI 有時會寫出網頁沒說的話，所以 VAM 會回原網頁再對一次。",
   "ui.trust_open_unconfirmed": "有來源，但還沒確認和網頁一樣",
   "ui.trust_open_unconfirmed_next": "不一定是錯的，也可能是網頁打不開或太長。下一步：點「來源」，自己比一下。",
-  "ui.trust_open_found": "寫了沒查到，但網頁其實有",
+  "ui.trust_open_found": "AI 寫沒查到，但網頁其實有",
   "ui.trust_open_found_next": "下一步：點「來源」看網頁怎麼寫。要補進筆記，就再做一次。",
   "ui.trust_open_no_source": "沒有附來源",
   "ui.trust_open_source": "來源 ↗",

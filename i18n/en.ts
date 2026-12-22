@@ -4337,7 +4337,7 @@ export const en = {
     'Pick cards for a full research. AI sometimes writes things a page does not say, so VAM then goes back to the pages and compares; when everything matches, the card becomes High. A quick research has no such step, so it stops at Medium. "Proofread all" mainly looks for cards that contradict each other, so it does not raise trust.',
   "ui.trust_raise_button": "Pick cards for full research",
   "ui.trust_left_button_0": "Last time: {0} not High",
-  "ui.trust_left_title_0": "{0} did not reach High",
+  "ui.trust_left_title_0": "{0} did not reach High trust",
   "ui.trust_left_more_0": "and {0} more",
   "ui.trust_left_show": "Show it in the note",
   "ui.trust_note":
@@ -4385,7 +4385,7 @@ export const en = {
   "ui.trust_open_unconfirmed": "Has a source, but not yet confirmed to say the same",
   "ui.trust_open_unconfirmed_next":
     "Not necessarily wrong: the page may not open or be too long. Next: open the source and compare.",
-  "ui.trust_open_found": "Says nothing was found, but the page has it",
+  "ui.trust_open_found": "The AI wrote that nothing was found, but the page has it",
   "ui.trust_open_found_next": "Next: open the source to see what it says. To put it in the note, run it again.",
   "ui.trust_open_no_source": "No source given",
   "ui.trust_open_source": "Source ↗",

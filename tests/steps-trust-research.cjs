@@ -235,7 +235,7 @@ test('the next step is said once: above the button when every card has the same,
   assert.equal(same.split('Next:').length - 1, 1);
   assert.match(same, /B-no_source Next: if you will use these/);
   const mixed = said([card('A', 'numbers', 'no_source', 'unconfirmed'), card('C', 'offline'), card('B', 'numbers', 'unconfirmed', 'found_after_all')]);
-  assert.match(mixed, /^AI sometimes.* Has a source.* A A-unconfirmed B B-unconfirmed Not necessarily.* Says nothing was found.* B B-found_after_all Next: .* No source given A A-no_source Next: .* C .*Next: /, 'the kinds in order, each with its cards; then the cards with another reason');
+  assert.match(mixed, /^AI sometimes.* Has a source.* A A-unconfirmed B B-unconfirmed Not necessarily.* The AI wrote that nothing was found.* B B-found_after_all Next: .* No source given A A-no_source Next: .* C .*Next: /, 'the kinds in order, each with its cards; then the cards with another reason');
   assert.equal(mixed.split('Next:').length - 1, 4);
   assert.equal(mixed.split('goes back to the page').length - 1, 1, 'why it is compared is said once');
   assert.doesNotMatch(said([card('C', 'offline')]), /goes back to the page/, 'only with sentences to compare');
@@ -323,7 +323,7 @@ test('the window names the map its cards are on when another map is on the scree
     btns(h.opened[0].modalEl).at(-1).click();
     return h.opened.map(modal => text(modal.titleEl));
   };
-  assert.deepEqual(await run({}), ['1 did not reach High', 'Full research'], 'its own map: no name');
+  assert.deepEqual(await run({}), ['1 did not reach High trust', 'Full research'], 'its own map: no name');
   for (const shown of [[false], [true, false]])
-    assert.deepEqual(await run({ shown }), ['Investing: 1 did not reach High', 'Investing: Full research'], JSON.stringify(shown));
+    assert.deepEqual(await run({ shown }), ['Investing: 1 did not reach High trust', 'Investing: Full research'], JSON.stringify(shown));
 });

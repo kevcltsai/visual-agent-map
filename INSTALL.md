@@ -5,7 +5,7 @@ This guide takes you from installation to your first editable VAM map. VAM requi
 ## What you need
 
 - Obsidian Desktop 1.13.7 or later.
-- For AI tasks only: install either the [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) or [Claude Code](https://code.claude.com/docs/en/setup), then sign in with its corresponding account. You may install both and choose a model per topic.
+- For AI tasks only: install either the [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) or [Claude Code](https://code.claude.com/docs/en/setup), then sign in with its corresponding account. You may install both and choose the model in the chat box.
 
 VAM does not require its own API key. Standalone CLI installations do not require npm; Node.js and npm are only needed when building VAM from source.
 
@@ -36,7 +36,7 @@ Do not install files from the repository's `main` branch into a production vault
 1. Install either the [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) or [Claude Code](https://code.claude.com/docs/en/setup).
 2. Open the CLI in Terminal and complete sign-in with the corresponding account.
 3. Return to VAM and open **Settings → Visual Agent Map**. Check or set the installed CLI path and use **Check again**.
-4. In VAM settings, choose a **Model** from the available provider models (Claude models include Haiku); research, integration, proofreading and topic chat use it (this model writes content). **Drawing the tree and the map chat** have their own model and reasoning level in the same settings; they are automatic by default, which means the fast model of the same provider. Some task windows, such as researching several topics or the AI outline import, let you pick another model for that run. A task keeps its provider for the full run; it will not switch providers automatically. A topic given its own model in an earlier version now follows these settings too.
+4. In the AI chat's message box, press the model name and choose a model and reasoning level (Claude models include Haiku). Chat, drawing the tree, research, integration and proofreading all use it. Looking things up on the web and finding pictures pick a model by themselves, and picture books have their own four models, set on the book's start screen. A task keeps its provider for the full run; it will not switch providers automatically. A topic given its own model in an earlier version now follows this choice too.
 
 VAM never installs or updates either CLI for you. At least one provider must be installed; the other can remain unavailable.
 
@@ -122,7 +122,7 @@ Share files: web images are not embedded: they keep their original address and a
 ## 需要準備
 
 - Obsidian Desktop 1.13.7 或更新版本。
-- 僅執行 AI 任務時需要安裝 [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) 或 [Claude Code](https://code.claude.com/docs/en/setup)，並使用對應帳號登入。兩者都安裝時，可在每個議題選擇模型。
+- 僅執行 AI 任務時需要安裝 [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) 或 [Claude Code](https://code.claude.com/docs/en/setup)，並使用對應帳號登入。兩者都安裝時，可在 AI 對話的輸入框選擇模型。
 
 VAM 不需要專屬 API key。獨立 CLI 不需要 npm；只有從原始碼建置 VAM 才需要 Node.js 與 npm。
 
@@ -146,14 +146,14 @@ VAM 不需要專屬 API key。獨立 CLI 不需要 npm；只有從原始碼建�
 
 1. 全新安裝會開啟一張空白心智圖：用一句話開始，或直接加卡片。VAM 首次啟動時跟隨 Obsidian 的語言（英文、繁體中文或簡體中文），其他語言則用英文；可在 VAM 設定改語言，選擇會跨重啟保留，之後不再跟著 Obsidian 改變。
 2. 在開場畫面選 **建立空白心智圖**，就跳過 AI，直接在空白畫布上自己加卡片。沒有 AI 服務也能編輯。
-3. 切換 VAM 介面語言不會改變既有地圖與筆記；它們的名稱及內容維持原樣。
+3. 切換 VAM 介面語言不會改變既有心智圖與筆記；它們的名稱及內容維持原樣。
 
 ## 3. 為 AI 任務準備服務
 
 1. 安裝 [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) 或 [Claude Code](https://code.claude.com/docs/en/setup)。
 2. 在 Terminal 開啟安裝的 CLI，並依照流程使用對應帳號登入。
 3. 回到 VAM，開啟 **Settings → Visual Agent Map**，確認該服務的 CLI 路徑並選擇 **重新檢查**。
-4. 在 VAM 設定的「模型」從可用模型中選擇（Claude 模型包含 Haiku）；研究、整合、校對與卡片對話都用它（這個模型負責寫內容）。同一個設定頁另有「畫樹與地圖對話」的模型與推理等級，預設自動，也就是同一個服務的快速模型。部分任務視窗（例如一次研究多個議題、AI 大綱匯入）可以為該次執行另選模型。任務執行期間固定使用同一個服務，不會自動切換。舊版為議題指定的模型不再使用，一律照這裡的設定。
+4. 在 AI 對話的輸入框按模型名稱，選模型與推理等級（Claude 模型包含 Haiku）。對話、畫樹、研究、整合與校對都用它。上網查資料和找圖會自動選模型；圖文書另有自己的四個模型，在圖文書的開始畫面設定。任務執行期間固定使用同一個服務，不會自動切換。舊版為卡片指定的模型不再使用，一律照這裡的選擇。
 
 VAM 不會自行安裝或更新任一 CLI；至少需要一個服務，另一個可未安裝。
 
@@ -163,17 +163,17 @@ VAM 不會自行安裝或更新任一 CLI；至少需要一個服務，另一個
 
 偵測到 CLI 不代表登入、組織權限或結構化任務已通過。請參閱 [已知限制](#已知限制)。
 
-## 對地圖說話
+## 和 AI 對話
 
-地圖左側有 AI 對話視窗（可在地圖視圖開關，或執行「開關心智圖 AI 對話」指令；想用快捷鍵請到 Obsidian 的快捷鍵設定自行指定）。可以用一般的話提問或修改地圖：一句話建出整張地圖、編輯與移動議題、執行研究、展開、整合、為議題找圖，或修改你指定的筆記。也可以選一張卡片，按工具列的「AI」，挑展開、研究或整合：句子會先放進輸入框，看過再送出。有些回覆會先列成計畫，按「套用」前不會有任何改變：例如你沒有要求的修改、超過 15 個動作、對 10 個以上議題研究、新建地圖、修改審閱中的圖文書企劃，或對話讀過網路研究或資料來源後的部分修改。「復原這則回覆」會收回該回覆的變更，但不包括它啟動的 AI 工作（例如研究、展開、整合、合併、找圖）；那些工作各自記錄自己的復原步驟。若之後還有其他變更，請用 Cmd/Ctrl+Z 依序復原。「把對話存成筆記」會把對話寫到地圖資料夾下的 `Chats/`。
+心智圖左側有 AI 對話視窗（可在心智圖視圖開關，或執行「開關心智圖 AI 對話」指令；想用快捷鍵請到 Obsidian 的快捷鍵設定自行指定）。可以用一般的話提問或修改心智圖：一句話建出整張心智圖、編輯與移動卡片、執行研究、展開、整合、為卡片找圖，或修改你指定的筆記。也可以選一張卡片，按工具列的「AI」，挑展開、研究或整合：句子會先放進輸入框，看過再送出。有些回覆會先列成計畫，按「套用」前不會有任何改變：例如你沒有要求的修改、超過 15 個動作、對 10 張以上卡片研究、新建心智圖、修改審閱中的圖文書企劃，或對話讀過網路研究或資料來源後的部分修改。「復原這則回覆」會收回該回覆的變更，但不包括它啟動的 AI 工作（例如研究、展開、整合、合併、找圖）；那些工作各自記錄自己的復原步驟。若之後還有其他變更，請用 Cmd/Ctrl+Z 依序復原。「把對話存成筆記」會把對話寫到心智圖資料夾下的 `Chats/`。
 
 想從一個目標出發，可執行「建立問題樹」。AI 會用這張圖的卡片或你給的題目提出問題樹；在你審核並建立之前不會寫入任何東西。接著「全部研究」會逐步處理整棵樹，可只用已有資料，或上網補足。
 
 一張圖可以有兩種樹。**問題樹**的下層是上層答案的依據，所以「全部研究」由下往上做。**知識樹**是預設，每張卡各講自己的部分，全部卡片同時寫。改了一張卡，依靠它的卡會變黃。這時用「全部研究」旁選單裡的「全部校對」：它讀完整棵樹，修正不再一致的地方，列出每處改前改後，可以一次復原，而且不會新增或刪除卡片。
 
-研究與展開可以上網：是否搜尋由 AI 判斷。在 **Settings → Visual Agent Map →「品質、時間與用量」** 可以讓所有研究入口一律開或關找圖與找影片，並設定研究後的圖表、推理等級、AI 任務時間上限，以及自動執行時的 AI 呼叫次數上限。每次研究都先擬大綱再寫，另一次 AI 呼叫對照筆記引用的來源校對，只修有問題的句子，完成訊息會說明有幾處沒有查證到；校對失敗、逾時或被停止時筆記照樣保留並說明未校對。研究完的筆記沒有圖而找圖開著時，會再用上層與本卡標題找一次圖。在地圖對話說「這次不要找圖」只影響那一次。估算與確認視窗寫「最多 N 次 AI 呼叫」，已含這些步驟。研究時 AI 可能提議合併、拆開、移動或新增卡片，你在跳出的清單按「採用」前心智圖不會有任何改變。研究完成時的訊息會說明這次有沒有找圖與影片。
+研究與展開可以上網：是否搜尋由 AI 判斷。在 **Settings → Visual Agent Map →「品質、時間與用量」** 可以讓所有研究入口一律開或關找圖與找影片，並設定研究後的圖表、推理等級、AI 任務時間上限，以及自動執行時的 AI 呼叫次數上限。每次研究都先擬大綱再寫，另一次 AI 呼叫對照筆記引用的來源校對，只修有問題的句子，完成訊息會說明有幾處沒有查證到；校對失敗、逾時或被停止時筆記照樣保留並說明未校對。研究完的筆記沒有圖而找圖開著時，會再用上層與本卡標題找一次圖。在 AI 對話說「這次不要找圖」只影響那一次。估算與確認視窗寫「最多 N 次 AI 呼叫」，已含這些步驟。研究時 AI 可能提議合併、拆開、移動或新增卡片，你在跳出的清單按「採用」前心智圖不會有任何改變。研究完成時的訊息會說明這次有沒有找圖與影片。
 
-## 分享地圖
+## 分享心智圖
 
 開啟心智圖後，選擇 **Share this map**（分享這張心智圖，指令或按鈕皆可）。VAM 會存成一個 HTML 檔，可在任何瀏覽器開啟（也能離線；連到網路的圖片需要連線），存放位置由你選擇。對話框可選擇不含完整筆記或圖片，也可用 AI 加上翻譯版本（需要 Codex 或 Claude Code）。存檔前 VAM 會檢查檔案是否含有私人資訊，例如 vault 的位置或 `[[筆記連結]]`；若有就不會存檔。**複製發佈到 GitHub 的指令**只會複製文字，讓你貼到自己的 Claude Code 或 Codex。哪些內容不會分享，請見 [已知限制](#已知限制)。
 
@@ -188,11 +188,11 @@ VAM 不會自行安裝或更新任一 CLI；至少需要一個服務，另一個
 
 在 Markdown 筆記中可以「為選取文字加 AI 註解」，再用「執行這份筆記的 AI 註解」一次執行。執行時會傳送整篇筆記（長筆記只傳各目標附近的節錄）、目標文字與你的指示；改寫結果直接套用到筆記，在編輯模式下可用 Cmd/Ctrl+Z 復原。點筆記中的圖片時會提供「生成翻譯圖片」：選「取代原圖」或「新增一張」後，翻譯版圖片寫入筆記；它需要 Codex，執行時才傳送圖片資料，原始圖片檔保持不變。若不要這個選項，可在設定關閉「點圖片時提供「翻譯圖片」」。
 
-VAM 不含遙測，也不儲存 API key。AI 任務會透過本機 CLI 將相關內容，包括研究脈絡與選取的背景檔，傳送至 OpenAI 或 Anthropic，可能使用帳號額度或產生費用。地圖 AI 對話另外會送出地圖大綱、你其他地圖的標題、你選取或加入參考的議題、地圖旁開著的整篇筆記（以可移除的標籤顯示）、你拖入的筆記與文字，以及最近幾則訊息；對話可以修改這些筆記，也能在 vault 新增 Markdown 筆記，但不會寫進 Obsidian 設定資料夾。對話也可能以唯讀方式送出最多 5 張其他地圖的議題卡：你自己加入的，或 VAM 比對你訊息中的字詞找到的（對話會列出它找到的卡）。符合的卡很多時，會先多一次 AI 呼叫，送出最多 20 張的標題與短節錄來排序。「建立問題樹」以這張圖的議題為素材時，會送出所選範圍內議題的標題與摘要。AI 請求／回覆紀錄預設關閉；啟用後，本機交換紀錄可能包含完整提示詞、請求、回覆、搜尋文字、提供者錯誤文字及私人筆記。複製、分享或同步外掛資料夾前，請將紀錄視為私人資料。
+VAM 不含遙測，也不儲存 API key。AI 任務會透過本機 CLI 將相關內容，包括研究脈絡與選取的背景檔，傳送至 OpenAI 或 Anthropic，可能使用帳號額度或產生費用。AI 對話另外會送出心智圖大綱、你其他心智圖的標題、你選取或加入參考的卡片、心智圖旁開著的整篇筆記（以可移除的標籤顯示）、你拖入的筆記與文字，以及最近幾則訊息；對話可以修改這些筆記，也能在 vault 新增 Markdown 筆記，但不會寫進 Obsidian 設定資料夾。對話也可能以唯讀方式送出最多 5 張其他心智圖的卡片：你自己加入的，或 VAM 比對你訊息中的字詞找到的（對話會列出它找到的卡片）。符合的卡片很多時，會先多一次 AI 呼叫，送出最多 20 張的標題與短節錄來排序。「建立問題樹」以這張圖的卡片為素材時，會送出所選範圍內卡片的標題與摘要。AI 請求／回覆紀錄預設關閉；啟用後，本機交換紀錄可能包含完整提示詞、請求、回覆、搜尋文字、提供者錯誤文字及私人筆記。複製、分享或同步外掛資料夾前，請將紀錄視為私人資料。
 
 CLI 繼承 Obsidian 的作業系統權限；唯讀或工具限制不等於 OS sandbox。VAM 會執行你安裝的 CLI 程式；AI 在研究中決定上網搜尋，或你使用找圖時，該程式會代你上網搜尋。帶有你的參考文件的研究只用搜尋結果、不開網頁；活卡帶參考文件的更新仍可能開網頁。筆記裡的圖片網址會從各自的網站載入。校對只讀筆記引用、且研究開啟過、搜尋到或你提供的網頁，由 VAM 抓取，不跟隨轉址到私有位址。任何 AI 呼叫前，VAM 都會先請你同意該服務的用量。找圖候選的縮圖會直接從各網站載入。分享檔只會寫到你在存檔視窗選的位置，VAM 不會上傳。VAM 可能讀取 Vault 的 Markdown 路徑來尋找工作區，也會探測 Vault 外的 CLI 路徑。選用的 AI 往返紀錄與暫存檔會保存在外掛資料中。複製操作只將指定文字寫入剪貼簿；VAM 不讀取剪貼簿內容，也不會自行安裝或更新 CLI。
 
-地圖 AI 對話也會送出你選取的標註圖（圖片本身）。研究、展開與收斂會讀取地圖資料來源裡的項目。資料來源也可以是你加入的 Vault 外資料夾；VAM 只把它當成該地圖的參考讀取，資料夾清單只存在這台裝置。保存地圖 AI 對話預設關閉；開啟後對話會存在你的 vault。研究要求某個檔案的全文或原文時，VAM 會自己從 AI 在該次要求中開啟過的 GitHub 位址下載原始檔（最多 3 個）。圖文書找圖後仍有空著的圖位時，VAM 會自己向 Wikimedia Commons（commons.wikimedia.org）搜尋，只送出該圖位的一行簡短搜尋文字。研究把 YouTube 影片寫進筆記時，VAM 會向 YouTube 的 oEmbed 服務（www.youtube.com）確認該影片是公開且可播放的，只送出影片網址；私人或已刪除的影片會被移除。圖文書的內文圖片可能來自任何網站（封面只用 Wikimedia Commons）；VAM 每章最多把 3 張非 Wikimedia 的候選圖片交給 AI 檢視，每張只在記憶體下載一次（送出前先縮小）、不存檔，讀不了的圖片會略過。分享檔裡連到網路的圖片，會由讀者的瀏覽器向原網站載入；要不要發佈分享檔由你決定。分享時，VAM 會列出授權不明或受限的圖片，讓你決定是否拿掉。
+AI 對話也會送出你選取的標註圖（圖片本身）。研究、展開與收斂會讀取心智圖資料來源裡的項目。資料來源也可以是你加入的 Vault 外資料夾；VAM 只把它當成該心智圖的參考讀取，資料夾清單只存在這台裝置。保存 AI 對話預設關閉；開啟後對話會存在你的 vault。研究要求某個檔案的全文或原文時，VAM 會自己從 AI 在該次要求中開啟過的 GitHub 位址下載原始檔（最多 3 個）。圖文書找圖後仍有空著的圖位時，VAM 會自己向 Wikimedia Commons（commons.wikimedia.org）搜尋，只送出該圖位的一行簡短搜尋文字。研究把 YouTube 影片寫進筆記時，VAM 會向 YouTube 的 oEmbed 服務（www.youtube.com）確認該影片是公開且可播放的，只送出影片網址；私人或已刪除的影片會被移除。圖文書的內文圖片可能來自任何網站（封面只用 Wikimedia Commons）；VAM 每章最多把 3 張非 Wikimedia 的候選圖片交給 AI 檢視，每張只在記憶體下載一次（送出前先縮小）、不存檔，讀不了的圖片會略過。分享檔裡連到網路的圖片，會由讀者的瀏覽器向原網站載入；要不要發佈分享檔由你決定。分享時，VAM 會列出授權不明或受限的圖片，讓你決定是否拿掉。
 
 ### 意見與問題回報
 
@@ -216,11 +216,11 @@ VAM 透過 Repository 修改既有 Markdown 檔之前，會先在外掛資料夾
 
 研究每張卡最多用到 5 次 AI 呼叫（寫作、校對、修正、圖表、找圖）。同時研究多張卡片會用掉較多額度，模型忙碌時部分卡片可能失敗，可以重試，例如換一個模型。筆記結構設定了項目數時，可能多送一次 AI 請求來修正數量。
 
-AI 從網路找到的圖片不一定能自由使用，請查看各自的來源頁。地圖的復原／重做是暫存紀錄，切換地圖或關閉視圖後會清除。
+AI 從網路找到的圖片不一定能自由使用，請查看各自的來源頁。心智圖的復原／重做是暫存紀錄，切換心智圖或關閉視圖後會清除。
 
-新的心智圖會建立在工作區資料夾內的 `Mind Maps/`（資料夾名稱可在設定中修改，會一併重新命名既有資料夾，執行時設定視窗會關閉，Obsidian 可能會逐份詢問連結處理方式）。`Topics/` 內既有的地圖維持原位、照常可用；VAM 不會自行搬動它們。要搬移請執行「整理工作區資料夾」指令，它會先顯示預覽，任一步失敗會還原全部。收件匣（Inbox）不再由 VAM 管理：既有 `Inbox/` 內的筆記原封不動。當「整理工作區資料夾」讓舊的 `Topics/` 或 `Inbox/` 資料夾完全清空時，會把該空資料夾移到垃圾桶（依你的 Obsidian 垃圾桶設定）；仍有任何內容的資料夾絕不會被動到。以 0.4 前舊結構儲存的地圖（不在上述資料夾內）仍可開啟與檢視，但不能改名、不能修改結構，也不會被整理。若搬移進行中關閉了 Obsidian 或停用了 VAM，部分地圖可能已在新資料夾但 VAM 內的路徑尚未更新；請執行「重新整理 VAM 資料」（會先修復這些路徑），或再次執行「整理工作區資料夾」。
+新的心智圖會建立在工作區資料夾內的 `Mind Maps/`（資料夾名稱可在設定中修改，會一併重新命名既有資料夾，執行時設定視窗會關閉，Obsidian 可能會逐份詢問連結處理方式）。`Topics/` 內既有的心智圖維持原位、照常可用；VAM 不會自行搬動它們。要搬移請執行「整理工作區資料夾」指令，它會先顯示預覽，任一步失敗會還原全部。收件匣（Inbox）不再由 VAM 管理：既有 `Inbox/` 內的筆記原封不動。當「整理工作區資料夾」讓舊的 `Topics/` 或 `Inbox/` 資料夾完全清空時，會把該空資料夾移到垃圾桶（依你的 Obsidian 垃圾桶設定）；仍有任何內容的資料夾絕不會被動到。以 0.4 前舊結構儲存的心智圖（不在上述資料夾內）仍可開啟與檢視，但不能改名、不能修改結構，也不會被整理。若搬移進行中關閉了 Obsidian 或停用了 VAM，部分心智圖可能已在新資料夾但 VAM 內的路徑尚未更新；請執行「重新整理 VAM 資料」（會先修復這些路徑），或再次執行「整理工作區資料夾」。
 
-地圖 AI 對話：尚未逐一以每個服務與模型實機驗證。已插入的圖與無法載入的圖看起來一樣，找圖的結果列即使之後找不到圖也會寫「已開始」。「復原這則回覆」不會收回回覆啟動的 AI 工作。對話在英文與簡體中文畫面、彈出視窗、Windows 與 Linux 未檢查。
+AI 對話：尚未逐一以每個服務與模型實機驗證。已插入的圖與無法載入的圖看起來一樣，找圖的結果列即使之後找不到圖也會寫「已開始」。「復原這則回覆」不會收回回覆啟動的 AI 工作。對話在英文與簡體中文畫面、彈出視窗、Windows 與 Linux 未檢查。
 
 分享檔：網路圖片不會內嵌，保留原網址，讀者連線時才顯示；翻譯由 AI 產生，品質未經母語者檢查。iOS 無法開啟本機 HTML 檔，手機請透過網址（例如 GitHub Pages）檢視；桌面 Safari 開啟本機分享檔尚未測試。
 

@@ -3049,7 +3049,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_record_failed": "这段对话没有保存下来。需要的内容请先复制。",
   "ui.map_chat_new_conversation": "新对话",
   "ui.map_chat_resume_open": "恢复未完成工作",
-  "ui.map_chat_header_title": "AI Chat",
+  "ui.map_chat_header_title": "AI 对话",
   "ui.map_chat_head_menu_label": "对话菜单",
   "ui.map_chat_menu_save": "保存对话",
   "ui.map_chat_menu_new_busy": "AI 运行中，请等这一轮结束。",

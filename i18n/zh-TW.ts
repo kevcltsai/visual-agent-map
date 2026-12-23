@@ -3050,7 +3050,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_record_failed": "這段對話沒有存下來。需要的內容請先複製。",
   "ui.map_chat_new_conversation": "新對話",
   "ui.map_chat_resume_open": "恢復未完成工作",
-  "ui.map_chat_header_title": "AI Chat",
+  "ui.map_chat_header_title": "AI 對話",
   "ui.map_chat_head_menu_label": "對話選單",
   "ui.map_chat_menu_save": "儲存對話",
   "ui.map_chat_menu_new_busy": "AI 執行中，請等這一輪結束。",

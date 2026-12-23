@@ -21,6 +21,7 @@ import { canonicalDetail, normalizeOutputScriptHeadings } from "../ai/result-uti
 import { normalizeDetailHeadings, normalizeMathDelimiters } from "../ai/markdown-blocks";
 import { checkCounts, countIssueText, standardTemplate } from "../ai/detail-templates";
 import { decidedTemplateFromDetail, demoteUnknownHeadings } from "../ai/detail-sections";
+import { foldEmptySections } from "../ai/empty-sections";
 import type { AiResult, ReasoningLevel, TaskContext } from "../ai/types";
 import { isSearchNotPerformed } from "../ai/search-not-performed";
 import {
@@ -774,6 +775,10 @@ export class AiTaskService {
         !input.countRepair &&
         (input.updateMode === "fresh" || !input.detail?.trim())
       ) {
+        result.detail = foldEmptySections(
+          result.detail,
+          result.pictureSlots?.map(slot => slot.section)
+        );
         const decided = decidedTemplateFromDetail(result.detail, noteLanguageOf(outputLanguage));
         if (decided.ok) result.decidedTemplate = decided.template;
         else result.aiSectionsFallback = true;

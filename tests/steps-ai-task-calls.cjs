@@ -739,6 +739,14 @@ test('AI suggested decide: a reply with 4-8 sections gives decidedTemplate with 
   assert.equal(result.formatIssues, undefined, 'no count check on the first research of this style');
 });
 
+test('AI suggested decide: a section that only says nothing was found gives its sentence to the one before and is no section of the note', async () => {
+  const none = 'Not found: a source on wrist angle.';
+  const { h, result } = await decided(`${sectionDetail(['Swing plane', 'Drills'])}\n\n### Wrist angle\n\n${none}\n\n${sectionDetail(['Sources', 'Update log'])}`);
+  assert.equal(h.state.calls.length, 1);
+  assert.deepEqual(plainJson(result.decidedTemplate.sections.map(section => section.name)), ['Swing plane', 'Drills', 'Sources', 'Update log']);
+  assert.ok(result.detail.includes(none) && !result.detail.includes('Wrist angle'), result.detail);
+});
+
 test('AI suggested decide: a reply without a sources section gets one before the log (or last), no extra call', async () => {
   const withLog = await decided(sectionDetail(['Swing plane', 'Drills', 'Update log']));
   assert.deepEqual(plainJson(withLog.result.decidedTemplate.sections.map(section => section.name)), ['Swing plane', 'Drills', 'Sources', 'Update log']);

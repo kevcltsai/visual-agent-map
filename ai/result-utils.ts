@@ -29,6 +29,11 @@ const SENTENCE_END = /[。！？；!?;]/;
 const WIDE_CHARACTER =
   /[\u1100-\u115f\u2e80-\u303e\u3040-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6\u{20000}-\u{3fffd}]/u;
 const characterWidth = (character: string): number => (WIDE_CHARACTER.test(character) ? 1 : 0.5);
+/** The longest one-sentence summary, in display units. */
+export const SUMMARY_LIMIT = 80;
+/** The length of a summary in the display units of {@link truncateSummary}. */
+export const summaryWidth = (value: string): number =>
+  Array.from(value.trim()).reduce((sum, character) => sum + characterWidth(character), 0);
 
 /**
  * Shortens a map summary to `limit` display units without leaving trailing whitespace. CJK and full-width characters
@@ -36,7 +41,7 @@ const characterWidth = (character: string): number => (WIDE_CHARACTER.test(chara
  * Prefers a sentence end, then a word gap, in the second half of the window; otherwise
  * cuts hard. Shortened text that does not end a sentence gets an ellipsis within the limit.
  */
-export function truncateSummary(value: string, limit = 80): string {
+export function truncateSummary(value: string, limit = SUMMARY_LIMIT): string {
   const characters = Array.from(value.trim());
   const widths = characters.map(characterWidth);
   const total = widths.reduce((sum, width) => sum + width, 0);

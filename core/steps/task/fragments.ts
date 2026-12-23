@@ -90,6 +90,8 @@ import LabelPlanBriefZH from "./label-plan-brief.zh.md";
 import LabelPlanBriefEN from "./label-plan-brief.en.md";
 import DeepSummaryRuleZH from "./deep-summary-rule.zh.md";
 import DeepSummaryRuleEN from "./deep-summary-rule.en.md";
+import DetailSummaryRuleZH from "./detail-summary-rule.zh.md";
+import DetailSummaryRuleEN from "./detail-summary-rule.en.md";
 import PlanBriefRulesZH from "./plan-brief-rules.zh.md";
 import PlanBriefRulesEN from "./plan-brief-rules.en.md";
 import PlanFiguresZH from "./plan-figures.zh.md";
@@ -237,6 +239,8 @@ export const VISUAL_LOOKUP: FragmentPair = pair(VisualLookupZH, VisualLookupEN);
 export const VIDEO_LOOKUP: FragmentPair = pair(VideoLookupZH, VideoLookupEN);
 export const LABEL_PLAN_BRIEF: FragmentPair = pair(LabelPlanBriefZH, LabelPlanBriefEN);
 export const DEEP_SUMMARY_RULE: FragmentPair = pair(DeepSummaryRuleZH, DeepSummaryRuleEN);
+/** The same rule for a 詳細摘要 written as one paragraph. */
+export const DETAIL_SUMMARY_RULE: FragmentPair = pair(DetailSummaryRuleZH, DetailSummaryRuleEN);
 export const PLAN_BRIEF_RULES: FragmentPair = pair(PlanBriefRulesZH, PlanBriefRulesEN);
 /** A template, not text: assemble fills its `<<names>>` with the JSON array of the figure names the card owns. */
 export const PLAN_FIGURES: FragmentPair = pair(PlanFiguresZH, PlanFiguresEN);

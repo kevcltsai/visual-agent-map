@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Research no longer replaces a card's Detailed summary with one sentence. Quick research, Full research, Research all and Integrate keep the paragraph and change only what the new findings contradict; a reply that comes back as one short sentence is not used for it.
 - The arrow of a "Derives from" line now runs the way people read it: from the card something rests on to the card that follows from it, the same way as "Supports". The name is now "Leads to" (推導 and 推导 stay), and the side panel, the line's window, the shared file and an exported picture read the same way. Your maps are not changed; only the drawing is. Choosing another type for a line no longer turns its arrow round.
 - A question or knowledge tree that has only its Original now shows a "+ Change tone" button in the place of ⋯. One click opens the window for a new tab; before, ⋯ held that single entry. With a tab, ⋯ is there as before.
 - Picture book: any cards can become a complete book. Pick a few cards, a branch or the whole tree, or start from only a title, and the AI plans the chapters that are missing, the opening and the closing included. It takes them from the cards you left out first, then from the web. In the chapter list the added ones carry a tag; ✕ leaves one out, and undo puts it back. The estimate in the start window counts these chapters too, so a few cards show about the same tokens as a whole book.

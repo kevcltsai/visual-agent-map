@@ -1,7 +1,7 @@
 import { composeDeepSummary, DEEP_SUMMARY_MAX_POINTS, deepSummaryOf } from "../../deep-summary";
 import { neutralizeUnsafeMermaid } from "../../../ai/mermaid-safety";
 import { parsePictureSlots } from "../../picture-slots";
-import { truncateSummary } from "../../../ai/result-utils";
+import { summaryWidth, truncateSummary } from "../../../ai/result-utils";
 import { wikimediaThumbnail, wikimediaThumbnails } from "../../image-candidates";
 import type { AiResult, TreeProposalDraft, PlanFigureReport } from "../../../ai/types";
 import { parseClaims } from "../../claim-check";
@@ -125,12 +125,27 @@ function parseTreeProposals(value: unknown): TreeProposalDraft[] {
   return drafts;
 }
 
-/** The summary as it is stored: a 深摘要 keeps its points when the card has one, each line cut like a one-sentence summary. */
-function summaryText(reply: string, deepSummary: boolean): string {
-  const deep = deepSummary ? deepSummaryOf(reply) : undefined;
-  if (!deep) return truncateSummary(deepSummaryOf(reply)?.lead ?? reply);
-  const cut = (line: string): string => truncateSummary(line);
-  return composeDeepSummary(cut(deep.lead), deep.points.slice(0, DEEP_SUMMARY_MAX_POINTS).map(cut));
+/** A reply shorter than this share of the 詳細摘要 it was to keep up to date is no update of it. */
+const KEPT_SHARE = 0.5;
+/** How much longer than before an updated paragraph may get. */
+const PARAGRAPH_GROWTH = 1.2;
+/**
+ * The summary as it is stored. `deep` is the 詳細摘要 the card has: the reply keeps its form, each line of a list cut like a
+ * one-sentence summary. A reply that lost the points, or most of the paragraph, is not used: the card keeps what it has.
+ */
+function summaryText(reply: string, deep?: string): string {
+  const points = deepSummaryOf(reply);
+  if (deep === undefined) return truncateSummary(points?.lead ?? reply);
+  if (deepSummaryOf(deep))
+    return points
+      ? composeDeepSummary(
+          truncateSummary(points.lead),
+          points.points.slice(0, DEEP_SUMMARY_MAX_POINTS).map(line => truncateSummary(line))
+        )
+      : deep;
+  const paragraph = reply.trim().replace(/\s*\n\s*(?:[-*]\s+)?/g, " ");
+  const width = summaryWidth(deep);
+  return summaryWidth(paragraph) < width * KEPT_SHARE ? deep : truncateSummary(paragraph, width * PARAGRAPH_GROWTH);
 }
 
 /** The text without the Mermaid charts that `before` does not have. */
@@ -149,7 +164,8 @@ export function parseAiResult(
   treeProposals = false,
   planFigureNames?: readonly string[],
   pictureSlots = false,
-  deepSummary = false,
+  /** The 詳細摘要 the card has, when the reply is to keep it up to date. */
+  deepSummary?: string,
   /** A brief: the note as it was, whose own charts may stay; every new one is dropped. */
   briefOf?: string
 ): AiResult {

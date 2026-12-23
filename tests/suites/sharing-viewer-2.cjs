@@ -159,6 +159,11 @@ test('sharing viewer shapes: only whitelisted words are read; relation and frame
   const ids = new Set(['a', 'b']);
   assert.deepEqual(plain(data.readFrames([{ id: 'f', members: ['a', 'gone', 5, 'a'], label: ' <b>x</b>\n y ' }, { id: 'g', members: ['gone'] }, { id: 'f', members: ['b'] }, { members: ['a'] }, 'x'], ids)), [{ id: 'f', members: ['a'], label: '<b>x</b> y' }]);
   assert.deepEqual(plain(data.readFrames({}, ids)), []);
+  const names = { supports: 'S', derives_from: 'D' }, one = { kind: 'derives_from', from: 'a', to: 'b', description: '' };
+  const link = { anchor: 'p', topic: 'a', kind: 'supports', ring: false, toAnchor: false, description: '' };
+  const rows = (relations, links = []) => plain(data.relationRows('a', relations, [{ anchors: [{ id: 'p', note: 'N' }], links }], id => id.toUpperCase(), names)).map(row => row.text);
+  assert.deepEqual(rows([one, { ...one, kind: 'supports' }]), ['B \u2192 D', 'S \u2192 B'], 'a derives from b: read from the basis b to a');
+  assert.deepEqual(rows([], [link, { ...link, toAnchor: true }]), ['N \u2192 S', 'S \u2192 N'], 'an anchor line reads the way it is drawn');
 });
 test('sharing viewer: the new interface text for types, relations and frames exists in all six languages', () => {
   const everyUi = [...LANGUAGES.map(lang => text.shareViewerUiFor(lang)), ...Object.values(dictionaries.SHARE_VIEWER_UI_EXTRA)];
@@ -268,7 +273,7 @@ test('sharing viewer relations: lines, arrows and names for known kinds only; fo
       const evaluate = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
       const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
       await wait(500);
-      const lines = await evaluate(`(() => ({ paths: [...document.querySelectorAll('.vam-edges path.vam-relation')].map(e => e.getAttribute('class')), polygons: document.querySelectorAll('.vam-edges polygon').length, gaps: document.querySelectorAll('.vam-edges .vam-relation-gap').length, labels: [...document.querySelectorAll('.vam-edges text.vam-relation-label')].map(e => e.textContent), evil: !!document.querySelector('[class*="evil"]'), pwned: !!window.__pwned }))()`);
+      const lines = await evaluate(`(() => ({ paths: [...document.querySelectorAll('.vam-edges path.vam-relation')].map(e => e.getAttribute('class')), polygons: document.querySelectorAll('.vam-edges polygon').length, gaps: document.querySelectorAll('.vam-edges .vam-relation-gap').length, labels: [...document.querySelectorAll('.vam-edges text.vam-relation-label')].map(e => e.textContent), tip: (() => { const d = document.querySelector('.vam-edges path.vam-relation-derives_from').getAttribute('d').match(/-?[\\d.]+/g).map(Number), end = d.slice(-2), at = id => { const c = document.querySelector('[data-node-id="' + id + '"]'); return Math.hypot(c.offsetLeft + c.offsetWidth / 2 - end[0], c.offsetTop + c.offsetHeight / 2 - end[1]); }; return at('water') < at('root') ? 'water' : 'root'; })(), evil: !!document.querySelector('[class*="evil"]'), pwned: !!window.__pwned }))()`);
       await evaluate(`document.querySelector('[data-node-id="water"]').click()`);
       await wait(200);
       const panel = await evaluate(`(() => ({ rows: [...document.querySelectorAll('.vam-relation-item')].map(e => e.textContent), imgs: document.querySelectorAll('.vam-relations img').length, pwned: !!window.__pwned }))()`);
@@ -283,10 +288,12 @@ test('sharing viewer relations: lines, arrows and names for known kinds only; fo
     assert.deepEqual(report.lines.paths.sort(), ['vam-relation vam-relation-contradicts', 'vam-relation vam-relation-derives_from', 'vam-relation vam-relation-related', 'vam-relation vam-relation-supports'], 'forged kind, folded end and unknown end draw nothing');
     assert.equal(report.lines.polygons, 4, 'supports 1, contradicts head and bar 2, derives 1, related 0');
     assert.equal(report.lines.gaps, 1);
-    assert.deepEqual(report.lines.labels.sort(), ['Contradicts', 'Derives from', 'Related', 'Supports']);
+    assert.deepEqual(report.lines.labels.sort(), ['Contradicts', 'Leads to', 'Related', 'Supports']);
+    assert.equal(report.lines.tip, 'water', 'water derives from root: the arrow runs from the basis to the conclusion');
     assert.equal(report.lines.evil, false);
     assert.equal(report.lines.pwned, false);
-    assert.equal(report.panel.rows.length, 3, 'water: supports out, contradicts in, derives_from out');
+    assert.equal(report.panel.rows.length, 3, 'water: supports out, contradicts in, derives_from in');
+    assert.ok(report.panel.rows.some(row => row.trim().endsWith('→ Leads to')), 'read from the basis to this card');
     assert.ok(report.panel.rows.some(row => row.includes('hostile') && row.includes('<img')), 'the description is shown as text');
     assert.equal(report.panel.imgs, 0);
     assert.equal(report.panel.pwned, false);

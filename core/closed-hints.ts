@@ -4,7 +4,7 @@ import { contentHash } from "./content-hash";
 const KEPT = 500;
 
 /** Names one hint by what it says, so a closed one stays closed after a reload and a new one still shows. */
-export const hintKey = (kind: "title" | "tree" | "unsourced" | "book", ...says: readonly string[]): string =>
+export const hintKey = (kind: "title" | "tree" | "unsourced" | "book" | "change", ...says: readonly string[]): string =>
   `${kind}:${contentHash(JSON.stringify(says))}`;
 
 export const readClosedHints = (saved: unknown): string[] =>

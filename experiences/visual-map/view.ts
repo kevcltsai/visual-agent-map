@@ -1591,7 +1591,8 @@ export class VisualAgentMapView extends ItemView {
       mapCanvas: () => this.mapCanvas,
       selection: () => this.selection,
       chapterRewrite: () => this.chapterRewrite,
-      uiParts: () => this.uiParts
+      uiParts: () => this.uiParts,
+      openCard: id => this.openDetails(this.cardPaintPass.mapNodeById(id)!)
     }));
   }
   private cardRunFaceState?: CardRunFace;
@@ -2556,7 +2557,7 @@ export class VisualAgentMapView extends ItemView {
     return this.selection.state.multiSelectMode || this.outlineImportRun.outlineImportTarget().map !== "editable";
   }
   /** Shows the card in the right pane: the user's request, or (`follow`) a selection the pane follows when it is shown. */
-  private openDetails(node: MapNode, intent: "user" | "follow" = "user"): void {
+  openDetails(node: MapNode, intent: "user" | "follow" = "user"): void {
     void this.plugin
       .openDetails(this.plugin.repo.file(node.path), intent, this.treeProof.openedCard(node.id))
       .catch(error => errorNotice(error));
@@ -2752,7 +2753,7 @@ export class VisualAgentMapView extends ItemView {
     camera?.();
   }
   private renderWhenShown = false;
-  private render(): void {
+  render(): void {
     // A batch of chat writes repaints once, when it is done.
     if (this.renderHold > 0 && !this.closed) {
       this.renderPending = true;
@@ -3738,7 +3739,7 @@ export class VisualAgentMapView extends ItemView {
   }
   private topicChatWindowsState?: TopicChatWindows;
   /** The topic chat window of the view: opening, closing, moving it, and what its buttons send (topic-chat-window.ts). */
-  private get topicChatWindows(): TopicChatWindows {
+  get topicChatWindows(): TopicChatWindows {
     return (this.topicChatWindowsState ??= new TopicChatWindows({
       session: () => this.session,
       plugin: () => this.plugin,
@@ -4638,7 +4639,7 @@ export class VisualAgentMapView extends ItemView {
   }
   private edgeLayerState?: EdgeLayer;
   /** The lines and areas on the stage (edge-layer.ts); the constructor makes it, so each view numbers its arrowhead ids when it is made. */
-  private get edgeLayer(): EdgeLayer {
+  get edgeLayer(): EdgeLayer {
     return (this.edgeLayerState ??= new EdgeLayer({
       session: () => this.session,
       mapCanvas: () => this.mapCanvas,
@@ -4815,8 +4816,7 @@ export class VisualAgentMapView extends ItemView {
       cardContext: () => this.cardContext,
       treeProof: () => this.treeProof,
       mapCanvas: () => this.mapCanvas,
-      researchAgain: id => this.researchStatus.trust.openPicker([id]),
-      shownChanges: () => this.edgeLayer.shownChanges()
+      view: () => this
     }));
   }
   /** A pending cut is marked on the cards of every open map (the paste module calls this on each view). */
@@ -5324,7 +5324,7 @@ export class VisualAgentMapView extends ItemView {
   }
   private treeAlignmentState?: TreeAlignment;
   /** Which cards changed since the cards above them were written, and the supports-lines a research run adds (tree-alignment.ts). */
-  private get treeAlignment(): TreeAlignment {
+  get treeAlignment(): TreeAlignment {
     return (this.treeAlignmentState ??= new TreeAlignment({
       app: () => this.app,
       plugin: () => this.plugin,

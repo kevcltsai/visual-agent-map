@@ -1,7 +1,7 @@
 import { Menu, setIcon } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
 import { t } from "../../i18n";
-import { type MapDocument } from "../../map-model";
+import { type MapDocument, type MapNode } from "../../map-model";
 import { markerLabelKey, readTopicMarkers, markerSymbol, type TopicMarker } from "../../topic-markers";
 import { TOPIC_COLORS, TOPIC_STYLES, colorLabelKey, styleLabelKey, type TopicStyle } from "../../topic-colors";
 import { type Note } from "../../repository";
@@ -17,6 +17,11 @@ import { shownUnsourced, unsourcedHash } from "../../core/research-unsourced";
 import { paintCardDepth } from "./card-depth";
 import { paintCardTrust } from "./card-trust";
 import { justDoneOf } from "./just-done";
+import { openTagMenu, pressable, type TagStep } from "./tag-menu";
+import { type AiLockControl } from "./ai-lock-control";
+import { type CardAi } from "./card-ai";
+import { type ResearchBar } from "./research-bar";
+import { type TreeAlignment } from "./tree-alignment";
 /** Why a card the proofread keeps as it is is marked "needs you" (or "locked" for an AI-locked note). */
 const MANUAL_WHY = {
   locked: "ui.tree_change_manual_why_locked",
@@ -52,15 +57,29 @@ const whyUnsourced = (count: number): string =>
 const tagMenus = new WeakMap<Element, (at: HTMLElement) => void>();
 export const pressTag = (tag: Element): ((at: HTMLElement) => void) | undefined => tagMenus.get(tag);
 /** What the card marks need from the map view. */
+interface ShownChanges {
+  changed: Set<string>;
+  affected: Set<string>;
+  why?: ReadonlyMap<string, ChangeWhy>;
+}
 export interface CardMarksHost {
   session(): MapSession;
   plugin(): VisualAgentMapPlugin;
   cardContext(): CardTaskContext;
   treeProof(): TreeProofControl;
   mapCanvas(): MapCanvas;
-  /** Opens 完整研究 with this card ticked; nothing runs before the user starts it there. */
-  researchAgain(id: string): void;
-  shownChanges(): { changed: Set<string>; affected: Set<string>; why?: ReadonlyMap<string, ChangeWhy> };
+  /** The controls the map already has for what the menu of a tag offers. */
+  view(): {
+    render(): void;
+    openDetails(node: MapNode): void;
+    readonly treeAlignment: TreeAlignment;
+    readonly edgeLayer: { shownChanges(): ShownChanges };
+    /** `openPicker` opens 完整研究 with these cards ticked; nothing runs before the user starts it there. */
+    readonly researchStatus: { readonly trust: { openPicker(ids: readonly string[]): unknown } };
+    readonly topicChatWindows: { readonly cardAi: CardAi };
+    readonly aiLockControl: AiLockControl;
+    readonly researchBar: ResearchBar;
+  };
 }
 
 /** The marks a card carries beside its title, and the parts they add to its accessible name. */
@@ -90,10 +109,10 @@ export class CardMarks {
       : "";
   }
   /** The marks of the paint pass that is running (read once for all its cards), or null outside one. */
-  private paintMarks: ReturnType<CardMarksHost["shownChanges"]> | null = null;
+  private paintMarks: ShownChanges | null = null;
   /** Runs a loop that paints cards with the marks read once: each card would otherwise rebuild the basis and the key to read them. */
   withPaintMarks(paint: () => void): void {
-    this.paintMarks = this.host.shownChanges();
+    this.paintMarks = this.host.view().edgeLayer.shownChanges();
     try {
       paint();
     } finally {
@@ -177,8 +196,14 @@ export class CardMarks {
       named = stripped === named ? named.replace(previous, "") : stripped;
     }
     card.querySelector(":scope > .vam-proof-tag")?.remove();
-    const proofMark = this.treeProof.tagOf(id);
-    if (proofMark)
+    const proofMark = this.proofMarkOf(id);
+    if (proofMark === "answer" || proofMark === "outdated") {
+      const why = t(PROOF_NEXT[proofMark]);
+      this.pressTag(card, `vam-proof-tag is-${proofMark}`, t(PROOF_TAGS[proofMark]), why, () => [
+        ...this.proofSteps(id, proofMark === "outdated"),
+        this.putAway(id, proofMark)
+      ]);
+    } else if (proofMark)
       card.createSpan({
         cls: `vam-proof-tag is-${proofMark}`,
         text: t(PROOF_TAGS[proofMark])
@@ -204,16 +229,12 @@ export class CardMarks {
         text: t("ui.unsourced_tag"),
         attr: { type: "button", "aria-haspopup": "menu", "aria-label": unsourcedText }
       });
-      tag.addEventListener("pointerdown", event => event.stopPropagation());
-      tag.addEventListener("click", event => {
-        event.stopPropagation();
-        this.openUnsourced(card, id, tag, unsourcedWhy);
-      });
+      pressable(tag, at => this.openUnsourced(card, id, at, unsourcedWhy));
       tagMenus.set(tag, at => this.openUnsourced(card, id, at, unsourcedWhy));
     }
     // 答案已改變 / 可能過時: the preview says what to do about it, as 有變動 does.
     const proofNext = proofMark === "answer" || proofMark === "outdated" ? t(PROOF_NEXT[proofMark]) : "";
-    const { changed, affected, why } = this.paintMarks ?? this.host.shownChanges();
+    const { changed, affected, why } = this.paintMarks ?? this.host.view().edgeLayer.shownChanges();
     const kind = changed.has(id) ? "changed" : affected.has(id) ? "affected" : null;
     if (kind) {
       // A card the proofread keeps as it is every time says so instead: nothing it does would clear "changed" or "affected".
@@ -242,7 +263,10 @@ export class CardMarks {
       card.dataset.treeChangeText = text;
       // 有變動 alone draws no pill (owner 2026-12-23: too loud): the preview, by mouse or keyboard, says why.
       if (manual || kind === "affected")
-        card.createSpan({ cls: `vam-change-tag is-${kind}`, text: label }).setAttr("aria-hidden", "true");
+        this.pressTag(card, `vam-change-tag is-${kind}`, label, lines[0] ?? label, () => [
+          ...(manual ? this.proofSteps(id, false) : this.changeSteps(id, reason?.target)),
+          this.putAway(id, kind)
+        ]);
       if (lines.length) card.dataset.changeWhy = lines.join("\n");
       if (named) this.labelCard(card, t("ui.topic_card_label_0_1", named, text));
     } else {
@@ -264,8 +288,29 @@ export class CardMarks {
     const count = shownUnsourced(this.notes.get(id));
     return count === undefined || hintsClosed(this.host.plugin(), [this.unsourcedKey(id)]) ? undefined : count;
   }
-  /** The row of a card's menu that says why its 可信度 is 低 once its tag was put away; a press shows the tag again. */
+  /** The rows of a card's menu that name its tags that were put away; a press shows the tag again. */
   addPutAwayTag(menu: Menu, id: string): void {
+    const alignment = this.host.view().treeAlignment;
+    const { changed, affected } = alignment.treeChanges();
+    const mark = this.map ? this.treeProof.tagOf(id) : undefined;
+    const marks: Array<[string, string]> = [
+      ...(mark === "answer" || mark === "outdated" ? [[mark, t(PROOF_TAGS[mark])] as [string, string]] : []),
+      ...(affected.has(id) ? [["affected", t("ui.tree_change_affected")] as [string, string]] : []),
+      ...(changed.has(id) ? [["changed", t("ui.tree_change_changed")] as [string, string]] : [])
+    ];
+    for (const [key, title] of marks) {
+      const hint = alignment.changeHint(id, key);
+      if (!hintsClosed(this.host.plugin(), [hint])) continue;
+      menu.addItem(item =>
+        item
+          .setTitle(title)
+          .setIcon("tag")
+          .onClick(() => {
+            reopenHint(this.host.plugin(), hint);
+            this.host.view().render();
+          })
+      );
+    }
     const count = shownUnsourced(this.notes.get(id));
     if (count === undefined || this.unsourcedOf(id) !== undefined) return;
     menu.addItem(item =>
@@ -280,25 +325,90 @@ export class CardMarks {
     );
   }
   private openUnsourced(card: HTMLElement, id: string, at: HTMLElement, why: string): void {
-    const menu = new Menu();
-    menu.addItem(item => item.setTitle(why).setIsLabel(true));
-    menu.addItem(item =>
-      item
-        .setTitle(t("ui.unsourced_again"))
-        .setIcon("search")
-        .onClick(() => this.host.researchAgain(id))
-    );
-    menu.addItem(item =>
-      item
-        .setTitle(t("ui.unsourced_close"))
-        .setIcon("x")
-        .onClick(() => {
+    openTagMenu(at, why, [
+      {
+        title: t("ui.unsourced_again"),
+        icon: "search",
+        run: () => this.host.view().researchStatus.trust.openPicker([id])
+      },
+      {
+        title: t("ui.unsourced_close"),
+        icon: "x",
+        run: () => {
           closeHints(this.host.plugin(), [this.unsourcedKey(id)]);
           this.paintTreeTag(card, id);
-        })
-    );
-    const box = at.getBoundingClientRect();
-    menu.showAtPosition({ x: box.left, y: box.bottom });
+        }
+      }
+    ]);
+  }
+  /** Draws a tag above the card that opens its menu, here and where 逐層看 draws it again. */
+  private pressTag(card: HTMLElement, cls: string, text: string, why: string, steps: () => TagStep[]): void {
+    const attr = { type: "button", "aria-haspopup": "menu", "aria-label": why === text ? text : `${text}：${why}` };
+    const tag = card.createEl("button", { cls, text, attr });
+    const open = (at: HTMLElement): void => openTagMenu(at, why, steps());
+    pressable(tag, open);
+    tagMenus.set(tag, open);
+  }
+  /** The proofread's mark of a card, unless it was put away. */
+  private proofMarkOf(id: string): keyof typeof PROOF_TAGS | undefined {
+    const mark = this.treeProof.tagOf(id);
+    if (mark !== "answer" && mark !== "outdated") return mark;
+    return hintsClosed(this.host.plugin(), [this.host.view().treeAlignment.changeHint(id, mark)]) ? undefined : mark;
+  }
+  private nodeOf(id: string): MapNode | undefined {
+    return this.map?.nodes.find(item => item.id === id);
+  }
+  private openCard(id: string): void {
+    const node = this.nodeOf(id);
+    if (node) this.host.view().openDetails(node);
+  }
+  /** A card to look at yourself: open it, or let AI change it again. */
+  private proofSteps(id: string, again: boolean): TagStep[] {
+    const view = this.host.view();
+    const node = this.nodeOf(id);
+    const locked = !!node && this.notes.get(id)?.aiLocked === true;
+    return [
+      { title: t("ui.card_menu_open_note"), icon: "file-text", run: () => this.openCard(id) },
+      ...(locked
+        ? [
+            {
+              title: t("ui.ai_unlock_selected"),
+              icon: "lock-open",
+              run: () => void view.aiLockControl.setAiLock([node], false)
+            }
+          ]
+        : []),
+      ...(again && !locked ? this.proofAll() : [])
+    ];
+  }
+  /** A card whose basis changed: integrate the card that has not seen it, or proofread the tree. */
+  private changeSteps(id: string, target = id): TagStep[] {
+    const view = this.host.view();
+    const node = this.nodeOf(target);
+    const integrate = node && view.topicChatWindows.cardAi.integrateStep(node);
+    const name = target === id ? "" : `：${this.titleOf(target)}`;
+    return [
+      ...(integrate ? [{ ...integrate, title: `${integrate.title}${name}` }] : []),
+      ...this.proofAll(),
+      { title: t("ui.card_menu_open_note"), icon: "file-text", run: () => this.openCard(id) }
+    ];
+  }
+  /** 全部校對: opens its choice of trees; nothing runs before the user starts it there. */
+  private proofAll(): TagStep[] {
+    const bar = this.host.view().researchBar;
+    if (!bar.proofOffered()) return [];
+    return [{ title: `${t("ui.tree_proof_all")}…`, icon: "check-check", run: () => bar.chooseProof() }];
+  }
+  /** Puts a mark away until the card, or what it is built on, changes again. */
+  private putAway(id: string, mark: string): TagStep {
+    return {
+      title: t("ui.unsourced_close"),
+      icon: "x",
+      run: () => {
+        closeHints(this.host.plugin(), [this.host.view().treeAlignment.changeHint(id, mark)]);
+        this.host.view().render();
+      }
+    };
   }
   /** The 深摘要 run: the research paint reads how far it is. */
   get outlineLevels(): Pick<TreeProofControl["levels"], "outlineProgress"> {
@@ -314,7 +424,7 @@ export class CardMarks {
     return (this.notes.get(id)?.title ?? "").trim();
   }
   /** Why a card is marked and what to do about it, in two short sentences. */
-  private changeReason(why: ChangeWhy): { why: string; next: string } {
+  private changeReason(why: ChangeWhy): { why: string; next: string; target?: string } {
     const names = (ids: readonly string[]): string[] => ids.map(id => this.titleOf(id)).filter(Boolean);
     const list = (
       ids: readonly string[],
@@ -334,7 +444,12 @@ export class CardMarks {
             name => t("ui.tree_change_why_unseen_0", name),
             (name, count) => t("ui.tree_change_why_unseen_0_1", name, count)
           );
-      return { why: reason, next: user ? t("ui.tree_change_next_synthesize_0", user) : proof };
+      const target = why.unseenBy.find(id => this.titleOf(id));
+      return {
+        why: reason,
+        next: user ? t("ui.tree_change_next_synthesize_0", user) : proof,
+        ...(target && { target })
+      };
     }
     const [below] = names(why.below);
     const reason = list(
@@ -342,7 +457,9 @@ export class CardMarks {
       name => t("ui.tree_change_why_below_0", name),
       (name, count) => t("ui.tree_change_why_below_0_1", name, count)
     );
+    const target = why.viaChanged ? undefined : why.below.find(id => this.titleOf(id));
     return {
+      ...(target && { target }),
       why: reason || t("ui.tree_change_why_basis"),
       next: why.viaChanged || !below ? t("ui.tree_change_next_self") : t("ui.tree_change_next_below_0", below)
     };

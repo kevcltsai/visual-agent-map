@@ -17,6 +17,7 @@ import {
   treeEdgePathData,
   type RelationBox
 } from "./relation-geometry";
+import { shownEnds } from "../../core/relation-direction";
 import { layoutOf, type LayoutKind } from "../../map-layout";
 import type { MapDocument, MapNode } from "../../map-model";
 
@@ -129,7 +130,7 @@ export class CardDragLines {
     }
     const linked: { key: string; fromId: string; toId: string }[] = [];
     for (const key of this.relationLines.relationEls.keys()) {
-      const [fromId, toId] = key.split("\u0000");
+      const { fromId, toId } = this.lineEnds(key);
       if (!group.has(fromId) && !group.has(toId)) continue;
       if (boxFor(fromId) && boxFor(toId)) linked.push({ key, fromId, toId });
     }
@@ -228,6 +229,12 @@ export class CardDragLines {
       }
     };
   }
+  /** The cards a relation line is drawn from and to (`shownEnds`), read from its key. */
+  private lineEnds(key: string): { fromId: string; toId: string } {
+    const [from, to, kind] = key.split("\u0000"),
+      ends = shownEnds(kind, from, to);
+    return { fromId: ends.from, toId: ends.to };
+  }
   /**
    * The edges touching one card, with the geometry they need already measured. `update` moves only those edges to
    * the dragged card's new position; every other edge stays untouched.
@@ -273,7 +280,7 @@ export class CardDragLines {
     }
     const linked: { key: string; dragIsFrom: boolean; far: RelationBox }[] = [];
     for (const key of this.relationLines.relationEls.keys()) {
-      const [fromId, toId] = key.split("\u0000");
+      const { fromId, toId } = this.lineEnds(key);
       if (fromId !== id && toId !== id) continue;
       const other = this.mapCanvas.cardEls.get(fromId === id ? toId : fromId);
       if (other) linked.push({ key, dragIsFrom: fromId === id, far: boxOf(other) });

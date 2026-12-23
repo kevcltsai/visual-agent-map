@@ -54,7 +54,8 @@ interface Update {
 
 /**
  * The bookmarks of each tree (question tree or knowledge tree), a column beside it: the first is the tree as it is stored, the others are the same
- * tree in another tone; ⋯ adds a tab and, on a tab, changes, rewrites or deletes it. They live on the stage (cards' tool
+ * tree in another tone; with none yet, ＋換語氣 adds the first; then
+ * ⋯ adds a tab and, on a tab, changes, rewrites or deletes it. They live on the stage (cards' tool
  * rows and popovers stay above them) but keep their size at any zoom, and follow the screen so one is in reach anywhere.
  */
 export class PlainTabBar {
@@ -283,6 +284,19 @@ export class PlainTabBar {
     tab(t("ui.plain_tab_original"), null, 0);
     tabs.forEach((item, i) => tab(item.name, item.id, i + 1));
     if (!this.host.editable()) return;
+    if (!tabs.length && !this.host.rewriting(rootId)) {
+      // Nothing to choose yet: the button says what it does and opens the dialog, so ⋯ with its one entry is not needed.
+      const first = bar.createEl("button", {
+        cls: "vam-plain-more vam-plain-first",
+        attr: { "aria-label": t("ui.plain_dialog_add_title"), type: "button" }
+      });
+      first.createSpan({ cls: "vam-plain-label", text: t("ui.plain_first_add") });
+      first.addEventListener("click", event => {
+        event.stopPropagation();
+        void this.add(rootId);
+      });
+      return;
+    }
     const more = bar.createEl("button", {
       cls: "vam-plain-more",
       text: "⋯",

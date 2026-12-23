@@ -19,6 +19,7 @@ import { cardsOfItem, type CanvasItemEdits } from "./canvas-item-edits";
 import { randomUUID } from "node:crypto";
 import type VisualAgentMapPlugin from "../../main";
 import { t } from "../../i18n";
+import { shownEnds } from "../../core/relation-direction";
 import { Notice, type App } from "obsidian";
 import { uniqueDefaultName } from "../../core/default-names";
 import { sanitizeGeneratedTitle } from "../../core/title-safety";
@@ -616,6 +617,7 @@ export class ImageAnchors {
     const topicId = card?.node.id ?? (target.kind === "existing" ? target.topicId : null);
     const firstWithoutNote = current.anchors.length === 0 && !current.note;
     const added = card?.node;
+    const kind = (target.kind === "existing" && target.relationKind) || "related";
     // The ring is placed again once the card is drawn and measured; both writes are one undo step.
     const mark = this.history.mark();
     await this.mapWrite.mapChangeSnapshots(
@@ -638,9 +640,8 @@ export class ImageAnchors {
         });
         if (topicId)
           items = addAnchorRelation(items, imageId, {
-            kind: (target.kind === "existing" && target.relationKind) || "related",
-            from: anchorId,
-            to: topicId,
+            kind,
+            ...shownEnds(kind, anchorId, topicId),
             ...(added ? { ring: true as const } : {})
           });
         map.canvasItems = items;

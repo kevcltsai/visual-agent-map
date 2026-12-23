@@ -65,7 +65,7 @@ export const SHARE_VIEWER_UI_EXTRA: Readonly<Record<ShareExtraUiLanguage, ShareV
       supports: "支持する",
       contradicts: "反論する",
       verifies: "検証する",
-      derives_from: "導出元",
+      derives_from: "導出",
       related: "関連",
       prerequisite: "前提知識"
     },
@@ -151,7 +151,7 @@ export const SHARE_VIEWER_UI_EXTRA: Readonly<Record<ShareExtraUiLanguage, ShareV
       supports: "뒷받침",
       contradicts: "반박",
       verifies: "검증",
-      derives_from: "도출 근거",
+      derives_from: "도출",
       related: "관련",
       prerequisite: "선행 지식"
     },
@@ -243,7 +243,7 @@ export const SHARE_VIEWER_UI_EXTRA: Readonly<Record<ShareExtraUiLanguage, ShareV
       supports: "Apoya",
       contradicts: "Contradice",
       verifies: "Verifica",
-      derives_from: "Deriva de",
+      derives_from: "Lleva a",
       related: "Relacionado",
       prerequisite: "Requisito previo"
     },

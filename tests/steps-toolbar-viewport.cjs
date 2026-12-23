@@ -600,7 +600,7 @@ test('the topic tree rows get dir="auto" when built', () => {
 test('render prunes multiSelected to existing nodes and leaves selecting mode on an empty map before the toolbar is built', () => {
   const view = read('experiences/visual-map/view.ts');
   assert.match(view, /this\.selection\.prune\(new Set\(\[\.\.\.shown\.map\(node => node\.id\), \.\.\.this\.levels\.ids\(\)\]\)\)/);
-  const reset = view.indexOf('if (!this.map.nodes.length) {\n      this.selection.exitMultiSelect("emptyMap");');
+  const reset = view.indexOf('if (!this.map.nodes.length) this.selection.exitMultiSelect("emptyMap");');
   const toolbar = view.indexOf('const tools = createDiv("vam-map-tools");');
   assert.ok(reset > 0 && reset < toolbar, 'reset must precede the toolbar that reads the selection mode');
   assert.match(view.slice(reset, toolbar), /this\.selection\.exitMultiSelect\("emptyMap"\)/);

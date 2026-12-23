@@ -1229,6 +1229,7 @@ export class VisualAgentMapView extends ItemView {
   /** Undo / redo and the end of a chat reply's one undo step (history-travel.ts). */
   get historyTravel(): HistoryTravel {
     return (this.historyTravelState ??= new HistoryTravel({
+      looseNotes: () => this.looseNotes,
       session: () => this.session,
       plugin: () => this.plugin,
       mapWrite: () => this.mapWrite,
@@ -2990,9 +2991,7 @@ export class VisualAgentMapView extends ItemView {
     }
     this.backgroundBars.renderBackgroundBars(this.contentEl);
     // An empty map has nothing to select: leave topic selection (undo can empty a map while the bar is open).
-    if (!this.map.nodes.length) {
-      this.selection.exitMultiSelect("emptyMap");
-    }
+    if (!this.map.nodes.length) this.selection.exitMultiSelect("emptyMap");
     this.branchFocusView.renderBranchFocusBar(this.contentEl);
     const tools = createDiv("vam-map-tools");
     if (this.map?.aim) this.headerBar.renderHiddenAimMapTools(tools);

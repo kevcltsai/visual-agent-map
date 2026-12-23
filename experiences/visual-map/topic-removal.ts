@@ -8,6 +8,7 @@ import { type Action } from "./session/map-session";
 import {
   clone,
   descendants,
+  type MapDocument,
   type MapNode,
   removeNodes,
   removeRelationsForTopics,
@@ -23,6 +24,7 @@ import { type MapLayout } from "./map-layout";
 import { type MapQueue } from "./map-queue";
 import { type MapWrite } from "./map-write";
 import { type MergeFlow } from "./merge-flow";
+import { rememberRemoved } from "./removed-branches";
 import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
 import { type TopicSelection } from "./topic-selection";
@@ -103,6 +105,7 @@ export class TopicRemoval {
     null;
   private removedBranch: RemovedBranch | null = null;
   private removedBar: HTMLElement | null = null;
+  private markedView: HTMLElement | null = null;
   private stopWaiting: (() => void) | null = null;
   constructor(private readonly host: TopicRemovalHost) {}
   private get map(): MapSession["map"] {
@@ -199,6 +202,8 @@ export class TopicRemoval {
           this.takeRetargetDrops(retargetRelationsToTopic(map, [node.id], adopterId));
         } else removeRelationsForTopics(map, ids);
         this.crossMapPaste.dropTextLinks(map, ids);
+        // Cards handed to another one were merged into it: that is not a branch to put back.
+        if (!adopterId) this.remember(map, before, [node.id]);
         if (adopterId && adopted.size) {
           const adopter = map.nodes.find(item => item.id === adopterId);
           if (adopter) adopter.collapsed = false;
@@ -211,6 +216,11 @@ export class TopicRemoval {
     if (adopterId) this.mergeFlow.noticeDroppedCycles();
     await this.mapWrite.refreshAfterSavedChange();
     return entry;
+  }
+  /** Keeps in the map what the branches under `topIds` looked like in `was`, so the ▾ beside Undo can put them back on any day. */
+  private remember(map: MapDocument, was: MapDocument, topIds: readonly string[]): void {
+    const seen = { ...was, nodes: this.mapLayout.onScreenSiblingOrder(was) };
+    rememberRemoved(map, seen, topIds, node => this.notes.get(node.id)?.title ?? node.path);
   }
   /** AI is writing this card's note now (research, its charts, a task): the card may not leave the map. */
   aiWriting(id: string): boolean {
@@ -369,6 +379,9 @@ export class TopicRemoval {
     this.removedBranch = removed;
     this.paintRemovedBranch();
     this.placeRemovedBar(removed);
+    // The ▾ beside Undo takes the accent colour meanwhile: that is where the branch can be found later.
+    this.markedView = this.removedBar?.closest?.<HTMLElement>(".vam-view") ?? null;
+    this.markedView?.addClass("has-removed-branch");
     if (!this.removedBar) return;
     this.removedBar.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
     this.mapCanvas.announcer?.setText(this.removedText(removed));
@@ -403,6 +416,8 @@ export class TopicRemoval {
   endOffer(): void {
     this.stopWaiting?.();
     this.stopWaiting = null;
+    this.markedView?.removeClass("has-removed-branch");
+    this.markedView = null;
     this.removedBranch = null;
     this.removedBar?.remove();
     this.removedBar = null;
@@ -530,6 +545,11 @@ export class TopicRemoval {
           map.nodes = map.nodes.filter(node => !ids.has(node.id));
           removeRelationsForTopics(map, ids);
           this.crossMapPaste.dropTextLinks(map, ids);
+          this.remember(
+            map,
+            before,
+            roots.map(root => root.id)
+          );
         })
         .commit();
     } catch (error) {

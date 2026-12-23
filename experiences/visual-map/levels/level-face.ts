@@ -51,7 +51,40 @@ export interface FaceLook {
   font: number;
   /** Cards below that this screen does not show: 「N 張」; 0 says nothing. */
   more: number;
+  /** The topic of the tree on the whole map. */
+  topic?: boolean;
 }
+
+/**
+ * Zoomed far out a card shows its title alone, as large as the card has room for: how much larger, and on how many lines.
+ * The topic has nothing above or below it, so its card gets as tall there as the title needs.
+ */
+export function farTitle(title: string, look: FaceLook): { grow: number; rows: number; height: number } {
+  const { box, face, font } = look;
+  // In widths of one letter's height: a Chinese character takes one, a Latin letter a bit more than half.
+  const long = [...title].reduce((sum, letter) => sum + (letter.charCodeAt(0) < 0x2e80 ? 0.6 : 1), 0) || 1;
+  const wide = (box.w - (face === "name" ? 22 : 38)) / font;
+  const line = font * FAR_LINE;
+  if (look.topic) {
+    const grow = FAR_FONT / font;
+    const rows = Math.min(4, Math.max(1, Math.ceil((long * grow) / wide / 0.85)));
+    return { grow, rows, height: Math.max(box.h, rows * grow * line + 16) };
+  }
+  const tall = (box.h - 3) / line;
+  // A line ends before a letter or a word that does not fit any more, so lines after the first count for a little less.
+  const room = (rows: number): number => Math.min(tall / rows, (wide * (1 + (rows - 1) * 0.8)) / long);
+  let rows = 1;
+  for (let more = 2; more <= 5; more++) if (room(more) > room(rows)) rows = more;
+  // Too long to stand there whole at a size one can read: it ends in an ellipsis.
+  const least = Math.min(FAR_LEAST / font, tall);
+  if (room(rows) < least) return { grow: least, rows: Math.max(1, Math.floor(tall / least)), height: box.h };
+  return { grow: Math.min(FAR_FONT / font, room(rows)), rows, height: box.h };
+}
+/** The line height styles.css gives such a title. */
+const FAR_LINE = 1.1;
+/** The size, in map units, a card's title has in 「摘要全開」 when the map is zoomed far out. */
+const FAR_FONT = 33;
+const FAR_LEAST = 25;
 
 /** A card at its place on the whole map or in the menu. */
 export function drawFace(parent: HTMLElement, card: LevelCard, look: FaceLook): HTMLElement {
@@ -66,6 +99,13 @@ export function drawFace(parent: HTMLElement, card: LevelCard, look: FaceLook): 
   const said = el.createDiv("vam-level-said");
   const title = said.createDiv({ cls: "vam-level-title", text: card.title, attr: { dir: "auto" } });
   title.style.fontSize = `${look.font}px`;
+  const far = farTitle(card.title, look);
+  title.style.setProperty("--vam-level-grow", far.grow.toFixed(2));
+  title.style.setProperty("--vam-level-rows", String(far.rows));
+  if (far.height > box.h) {
+    el.style.setProperty("--vam-level-far-height", `${far.height}px`);
+    el.style.setProperty("--vam-level-far-more", `${far.height - box.h}px`);
+  }
   if (look.face !== "name" && card.line) {
     const line = said.createDiv({ cls: "vam-level-line", text: card.line, attr: { dir: "auto" } });
     // As many lines as the card has room for.

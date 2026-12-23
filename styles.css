@@ -2932,6 +2932,11 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-view .vam-level-card.is-slim.is-root { padding: 14px 13px; }
 .is-slim > .vam-level-said > .vam-level-title { white-space: normal; }
 .is-slim.is-root > .vam-level-said > .vam-level-line { font-size: 14.5px; }
+/* Zoomed far out (several trees after 「顯示全部」): the title alone, as large as its card has room for (farTitle in level-face.ts). */
+.vam-view .vam-viewport.is-zoom-overview .vam-level-card { align-items: center; padding-block: 0; }
+.vam-view .vam-viewport.is-zoom-overview .vam-level-card.is-root { min-height: var(--vam-level-far-height, 0); margin-block-start: calc(var(--vam-level-far-more, 0px) / -2); }
+.vam-viewport.is-zoom-overview .vam-level-line, .vam-viewport.is-zoom-overview .vam-level-more { display: none; }
+.vam-view .vam-viewport.is-zoom-overview .vam-level-title { visibility: visible; display: -webkit-box; margin: 0; white-space: normal; line-height: 1.1; zoom: min(var(--vam-level-grow, 1), calc(0.9 / var(--vam-zoom, 1))); -webkit-box-orient: vertical; -webkit-line-clamp: var(--vam-level-rows, 1); }
 /* 「N 張」: inside the card, apart from the sheets under its corner. */
 .vam-level-more { flex: none; margin-inline-start: 6px; color: var(--text-muted); font-size: 12.5px; white-space: nowrap; }
 .is-slim > .vam-level-more, .is-full > .vam-level-more { position: absolute; top: 7px; right: 10px; font-size: 14px; }

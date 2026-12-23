@@ -127,7 +127,7 @@ async function batch({ hold = [], reply = bothFixed, own = () => undefined, time
     const title = /More on (\w+)\./.exec(input.parts.join('\n'))[1];
     if (!fix) await single.wait(title, options.signal);
     const mine = own(title);
-    const facts = (input.cited ?? []).filter(({ text }) => mine?.differs?.[text]).map(({ id, text }) => ({ id, verdict: 'different', proofs: [{ source: input.sources[0].id, quote: mine.differs[text] }], year: '' }));
+    const facts = (input.cited ?? []).map(({ id, text }) => mine?.differs?.[text] ? { id, verdict: 'different', proofs: [{ source: input.sources[0].id, quote: mine.differs[text] }], year: '' } : { id, verdict: 'own', proofs: [], year: '' });
     return finish(JSON.stringify(fix ? mine?.fix ?? {} : { checks: [], prior: [], ...mine?.proof, facts }), {});
   };
   if (!noPort) h.host.proofPorts = { aiCalls: () => ({ run }), pageFetch: () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: `page text\n${RIGHT}` }), parseHtml: x => x, timeoutMs: () => timeoutMs };

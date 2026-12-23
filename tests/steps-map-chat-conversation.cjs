@@ -1273,6 +1273,16 @@ test('turn: no AI tool found: the setup card has opened, nothing is built or sen
   assert.equal(all(r, 'notice').length, 0, 'the card says it; no second notice');
 });
 
+test('turn: the opening screen hears of a blocked message after the panel is back, and of a message only when it goes out', async () => {
+  const told = r => { r.panel.openingTip = { blocked: text => { r.log.push(['tipBlocked', text]); return true; }, wentOut: () => r.log.push(['tipWentOut']) }; return r; };
+  const blocked = told(turnRig({ aiBlocked: true })); await start(blocked);
+  assert.deepEqual(first(blocked, 'tipBlocked'), ['tipBlocked', 'hello']); assert.equal(all(blocked, 'tipWentOut').length, 0);
+  assert.ok(blocked.log.findLastIndex(e => e[0] === 'relocate') < blocked.log.findIndex(e => e[0] === 'tipBlocked'));
+  const again = told(turnRig({ aiBlocked: true })); await start(again, { text: 'hello', chips: [], selectedIds: [] }); assert.equal(all(again, 'tipBlocked').length, 0, 'a retry or an offer is not a typed question');
+  for (const confirmAs of ['declined', 'notReady']) { const no = told(turnRig({ confirmAs })); await start(no); assert.equal(all(no, 'tipWentOut').length, 0, `${confirmAs}: nothing went out, the question stays`); }
+  const sent = told(turnRig()); await start(sent); assert.equal(sent.state.requests.length, 1); assert.equal(all(sent, 'tipWentOut').length, 1);
+});
+
 test('turn: a tool is found (not blocked): the turn goes on as before', async () => {
   const r = turnRig({ aiBlocked: false });
   await start(r);

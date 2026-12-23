@@ -1,14 +1,13 @@
 import type { MapNode } from "../map-graph";
+import { asksUser } from "./note-labels";
 import { openQuestionsFor, withoutQuestions } from "./open-questions";
 
-/** What only the user can answer: it stays in the note and is no card to add. */
-const ASKS_USER = /^(?:要你回答|需要你回答|Your answer needed)[ \t]*[：:]/i;
 /** What an older note puts in front of each suggestion. */
 const LABEL = /^(?:可以接著研究|可以接着研究|Could research next)[ \t]*[：:][ \t]*/i;
 
 /** The title of the card a listed question would become; "" when it is no suggestion. */
 function titleOf(question: string): string {
-  return ASKS_USER.test(question)
+  return asksUser(question)
     ? ""
     : question
         .replace(LABEL, "")

@@ -30,11 +30,11 @@ When levels or sources differ, first check whether they describe the same thing 
 This rule comes before any later section text that asks for a conclusion or reasons: for a fact topic the "core conclusion" section only says what the topic covers and its main points; for a question still to check, the first sentence of the conclusion section says what is missing.
 Write one text, never an "original" part and an "integrated" part.
 
-The detail must use exactly these six level-three headings in order: ### Core conclusions, ### Background and mechanism, ### Disagreements and limits, ### Open questions to check, ### Sources, ### Update log. Add only one line summarizing this update in Update log; do not repeat the full answer. Write 'No new content this time' in sections with nothing applicable. Follow any requested count for the core conclusions.
+The detail must use exactly these six level-three headings in order: ### Core conclusions, ### Background and mechanism, ### Disagreements and limits, ### Worth researching next, ### Sources, ### Update log. Add only one line summarizing this update in Update log; do not repeat the full answer. Write 'No new content this time' in sections with nothing applicable. Follow any requested count for the core conclusions.
 ### Core conclusions: The first sentence answers the topic's question directly, then 2–4 reasons, each one sentence of conclusion plus one sentence of reason. No background here.
 ### Background and mechanism: The concepts, data and workings needed to understand the conclusions; do not repeat the core conclusions or the disagreements.
-### Disagreements and limits: Where the evidence is contested, counterexamples, when the conclusions apply, and what this research did not cover; write only limits if nothing is contested.
-### Open questions to check: Questions not yet verified that are worth opening as subtopics; write each as a question that can be researched.
+### Disagreements and limits: Where the evidence is contested, counterexamples, when the conclusions apply, and what this research did not cover; what was asked but not found goes here, once each on its own line, as "Not found: …"; write only limits if nothing is contested.
+### Worth researching next: Topics worth a card of their own, one per item, each written as a short title. Nothing that was not found.
 ### Sources: Mark sources with footnotes in the body; this section holds only the source list, which is added to the end of this section automatically, without restating the body.
 ### Update log: Add only one line saying what this update changed.
 
@@ -110,6 +110,6 @@ Ancestor topic context:
 Ancestor chain A
 
 Current task:
-Using the direct subtopics and selected note sources, update the parent topic's summary and structured knowledge. Merge duplicates and clearly identify agreements, differences, tradeoffs, and open questions.
+Using the direct subtopics and selected note sources, update the parent topic's summary and structured knowledge. Merge duplicates and clearly identify agreements, differences, tradeoffs, and topics still worth researching.
 
 Only compare cost

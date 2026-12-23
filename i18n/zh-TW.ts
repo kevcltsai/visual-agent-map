@@ -2092,9 +2092,10 @@ export const zhTW: Record<TranslationKey, string> = {
     "第一句直接回答議題的問題，再用 2–4 點理由支持；每點一句結論加一句理由。不放背景介紹。",
   "detail.description_background_and_mechanism": "理解結論需要的概念、數據和運作方式；不重複核心結論，也不放不同看法。",
   "detail.description_disagreements_and_limits":
-    "有爭議的地方、反例、適用條件，以及這次研究沒涵蓋的範圍；沒有爭議就只寫限制。",
-  "detail.description_open_questions_to_check": "還沒查證、值得開成子議題的問題；每點寫成一個可以研究的問句。",
+    "有爭議的地方、反例、適用條件，以及這次研究沒涵蓋的範圍；問了但查不到的，每件在這段另起一行寫一次「查無：…」；沒有爭議就只寫限制。",
   "detail.description_sources_heading": "正文用註腳標出處；這段只放來源清單，來源清單會自動放在這段最後，不重述正文。",
+  "detail.description_research_next":
+    "值得另開一張卡片再研究的題目，一點一個，寫成能當卡片標題的短句。查不到的事不放這裡。",
   "ui.detail_template_standard": "標準",
   "ui.detail_template_textbook": "教科書",
   "ui.note_style": "筆記風格",
@@ -2338,6 +2339,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "detail.book_slots_reason_mismatch": "與前後文對不上",
   "detail.book_slots_count_0_1": "圖數與已放圖位不符（{0}／{1}）",
   "detail.book_slots_bad_0": "{0} 個圖位標記不合格，已刪除",
+  "detail.research_next": "可以接著研究",
   "ui.map_file_description": "此檔案保存心智圖結構；完整內容保存在各卡片筆記。從檔案選單選擇「以心智圖開啟」。",
   "ui.preset_name_plain": "白話說明",
   "ui.preset_name_magazine": "敘事",

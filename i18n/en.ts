@@ -2233,11 +2233,11 @@ export const en = {
   "detail.description_background_and_mechanism":
     "The concepts, data and workings needed to understand the conclusions; do not repeat the core conclusions or the disagreements.",
   "detail.description_disagreements_and_limits":
-    "Where the evidence is contested, counterexamples, when the conclusions apply, and what this research did not cover; write only limits if nothing is contested.",
-  "detail.description_open_questions_to_check":
-    "Questions not yet verified that are worth opening as subtopics; write each as a question that can be researched.",
+    'Where the evidence is contested, counterexamples, when the conclusions apply, and what this research did not cover; what was asked but not found goes here, once each on its own line, as "Not found: …"; write only limits if nothing is contested.',
   "detail.description_sources_heading":
     "Mark sources with footnotes in the body; this section holds only the source list, which is added to the end of this section automatically, without restating the body.",
+  "detail.description_research_next":
+    "Topics worth a card of their own, one per item, each written as a short title. Nothing that was not found.",
   "ui.detail_template_standard": "Standard",
   "ui.detail_template_textbook": "Textbook",
   "ui.note_style": "Note style",
@@ -2503,6 +2503,7 @@ export const en = {
   "detail.book_slots_reason_mismatch": "does not match the text around it",
   "detail.book_slots_count_0_1": "picture count ({0}) is not the placed slots ({1})",
   "detail.book_slots_bad_0": "{0} slot markers were refused and removed",
+  "detail.research_next": "Worth researching next",
   "ui.map_file_description":
     "This file stores the mind map structure. Full content lives in the card notes. Choose Open as mind map from the file menu.",
   "ui.preset_name_plain": "Plain explanation",

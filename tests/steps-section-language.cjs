@@ -69,7 +69,7 @@ test('every built-in section has a name in every output language, none too long,
 test('a Japanese detail gets Japanese headings, an English or Chinese one keeps its own', () => {
   const reply = `### Core conclusions\n\n${TEXT.ja}\n\n### Background and mechanism\n\nNo new content this time\n\n### Sources\n\n- https://example.com`;
   const written = canonicalDetail(reply, 'en');
-  assert.deepEqual(headings(written), ['主な結論', '背景と仕組み', '見解の相違と限界', '確認が必要な点', '情報源', '更新履歴']);
+  assert.deepEqual(headings(written), ['主な結論', '背景と仕組み', '見解の相違と限界', '次に調べたいこと', '情報源', '更新履歴']);
   assert.doesNotMatch(written, /No new|Core|Update log/);
   assert.match(written, /### 背景と仕組み\n\n今回、新しい情報はありません。/);
   assert.equal(canonicalDetail(written, 'en'), written, 'a second write changes nothing');
@@ -78,7 +78,7 @@ test('a Japanese detail gets Japanese headings, an English or Chinese one keeps 
   for (const few of ['中文結論', 'バジル'])
     assert.equal(headings(canonicalDetail(`### Core conclusions\n\n${few}`, 'en'))[0], 'Core conclusions', 'a few words settle nothing');
   assert.equal(headings(canonicalDetail(`### Core conclusions\n\n${UNSURE.it}`, 'en'))[0], 'Core conclusions', 'not sure: left as it is');
-  assert.deepEqual(headings(canonicalDetail(`### Core conclusions\n\n${TEXT['zh-TW']}`, 'en')), ['核心結論', '背景與機制', '不同看法與限制', '待確認問題', '來源', '更新紀錄'], 'the AI wrote Chinese although another language was asked for');
+  assert.deepEqual(headings(canonicalDetail(`### Core conclusions\n\n${TEXT['zh-TW']}`, 'en')), ['核心結論', '背景與機制', '不同看法與限制', '可以接著研究', '來源', '更新紀錄'], 'the AI wrote Chinese although another language was asked for');
 });
 
 test('a structure the user wrote keeps its names', () => {
@@ -110,7 +110,8 @@ test('sections the AI chose: the known ones are in the language of the text, its
 
 test('the program still knows its own sections in every language', () => {
   for (const name of localSectionNames('Sources')) assert.ok(aliases.isNewSourcesHeading(name), name);
-  for (const name of localSectionNames('Open questions to check')) assert.ok(aliases.isOpenQuestionsHeading(name), name);
+  for (const english of ['Worth researching next', 'Open questions to check'])
+    for (const name of localSectionNames(english)) assert.ok(aliases.isOpenQuestionsHeading(name), name);
   for (const name of localSectionNames('Update log')) assert.ok(aliases.updateLogKeys().has(name.toLocaleLowerCase()), name);
   assert.equal(noteLanguageFromBody(canonicalDetail(`### Core conclusions\n\n${TEXT.ja}`, 'en')), 'en');
   assert.ok(isPureAiDetail({ detail: '今回、新しい情報はありません。' }));

@@ -15,6 +15,8 @@ const DETAIL = '### 核心結論\n\n先聽空位。\n\n### 待確認問題\n\n- 
 test('suggestions: the titles without their label; a question for the user and a ticked one are none', () => {
   assert.deepEqual(plain(suggestionsIn('a', DETAIL)), ['甲怎麼做', '乙有多久？']);
   assert.deepEqual(plain(suggestionsIn('b', '## Open questions to check\n- Could research next: Which rent basis?\n- Your answer needed: Budget?\n')), ['Which rent basis?']);
+  assert.deepEqual(plain(suggestionsIn('d', '### 不同看法與限制\n\n要你回答：預算多少？\n\n### 可以接著研究\n\n- 甲怎麼做\n\n### 來源\n\n- 示範\n')), ['甲怎麼做'], 'a note of today');
+  assert.deepEqual(plain(suggestionsIn('e', '### Worth researching next\n\n- Rent basis\n')), ['Rent basis']);
   assert.deepEqual(plain(suggestionsIn('c', '### 核心結論\n\n- 不是建議\n')), []);
 });
 

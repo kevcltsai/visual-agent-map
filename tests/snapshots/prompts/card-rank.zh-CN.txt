@@ -2,7 +2,7 @@ Order the candidate cards below by how well each one helps answer the user's mes
 
 Rules: every id you return must be copied exactly from the candidate list. Return the id of every candidate, the most relevant first; do not leave any out, even one that barely helps; with more than 5 candidates, return the 5 most relevant. Never repeat an id and never return an empty list.
 
-Return only JSON: {"ranked":["id","id"]}. Do not add other fields. All context is supplied; do not inspect files, use tools or search the web.
+Return only JSON: {"ranked":["id","id"]}. Do not add other fields. All context is supplied; do not inspect files or search the web.
 
 Write in Simplified Chinese (Mainland China).
 

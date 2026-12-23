@@ -632,17 +632,19 @@ test('C1: a request without style or redo renders the concise style in both lang
     assert.ok(!/\{\{[a-zA-Z]+\}\}/.test(none), language);
     assert.doesNotMatch(none, /detailed|must be an empty list|必須是空清單|詳細/i, language);
   }
-  assert.match(mapChatStep.render(request({})), /single sentence/);
-  assert.match(mapChatStep.render(request({ language: 'zh-TW' })), /一句話確認/);
+  assert.match(mapChatStep.render(request({})), /with actions, follow the rule above on how many sentences/);
+  assert.match(mapChatStep.render(request({ language: 'zh-TW' })), /有動作時照上面規則的句數/);
 });
 test('C1: the prompt forbids counts in "reply" and keeps the one-sentence rule when actions are listed (en and zh)', () => {
   assert.match(mapChatStep.render(request({})), /Never write how many cards or files you will create or change in "reply"/);
   assert.match(mapChatStep.render(request({ language: 'zh-TW' })), /"reply" 不可寫出將建立或修改的數量/);
   assert.match(mapChatStep.render(request({})), /"reply" is one sentence on what you will do/);
   assert.match(mapChatStep.render(request({ language: 'zh-TW' })), /只用一句話說明將要做什麼/);
+  assert.match(mapChatStep.render(request({})), /plus a last one with the recommendation when there are "upgrades"/);
+  assert.match(mapChatStep.render(request({ language: 'zh-TW' })), /有 "upgrades" 時，最後再加一句推薦/);
 });
 test('C1: the style is not part of the action schema, and the step version is 22 (version 22: auditing the whole map researches its main cards, not only the root, and no requested item is announced as skipped; version 21: a batch whose notes are not in the context selects the cards instead of asking the user to, and a title plus a list is one root card with the items as children; version 20: find_images takes several targets and the picture is put in automatically; version 16 added the image anchor actions; the prompt lost the detailed and redo texts, gained the no-count rule, the topic-type and relation text and the change-kind text and the reply-undo text, and the add and remove relation text (chat 06) and the sibling order text (chat 07) and the appearance text (chat 08) and the reorder_topics text (persona 23), and the hypothesis leaning text (leaning, strength none); D-2026-10-231: mode replaces depth)', () => {
-  assert.equal(mapChatStep.version, 53);
+  assert.equal(mapChatStep.version, 54);
   assert.equal(JSON.stringify(MAP_CHAT_SCHEMA).includes('style'), false);
 });
 
@@ -830,8 +832,8 @@ test('B1 prompt: it tells the model to say what it will do (not what it did), ex
     for (const pattern of patterns) assert.match(text, pattern, `${language} ${pattern}`);
     assert.match(text, /"ref":""/, 'the JSON template names ref');
   }
-  assert.match(mapChatStep.render(request({ style: 'concise' })), /never claim it is already done/);
-  assert.match(mapChatStep.render(request({ language: 'zh-TW', style: 'concise' })), /不可說已經完成/);
+  assert.match(mapChatStep.render(request({ style: 'concise' })), /Never say a change has already been made/);
+  assert.match(mapChatStep.render(request({ language: 'zh-TW', style: 'concise' })), /不可說已經改好了/);
 });
 test('ticket 09 prompt: every add_child asks for a one-sentence summary, subtopics too, in both languages', () => {
   for (const [language, absent, present] of [
@@ -1121,9 +1123,9 @@ test('B3 plan: find_images never asks for a plan by itself (not counted in the a
 });
 test('B3 prompt: find_images guidance is in both languages and the chat itself still does not search the web', () => {
   const en = mapChatStep.render(request({ language: 'en' }));
-  for (const pattern of [/find_images \(put a picture into each target card automatically/, /find_images: short search words/, /use find_images only when the user asks for pictures\. Send one find_images for each card/i, /You cannot see any picture/, /pictures will be put into those cards automatically, never that a picture was found or inserted/, /research_standard with images=true; do not combine it with find_images/, /also rules for placing pictures, image URLs or captions/, /the user's original message decides, so set it in every round's research/, /do not inspect files, use tools or search the web/]) assert.match(en, pattern, String(pattern));
+  for (const pattern of [/find_images \(put a picture into each target card automatically/, /find_images: short search words/, /use find_images only when the user asks for pictures\. Send one find_images for each card/i, /You cannot see any picture/, /pictures will be put into those cards automatically, never that a picture was found or inserted/, /research_standard with images=true; do not combine it with find_images/, /also rules for placing pictures, image URLs or captions/, /the user's original message decides, so set it in every round's research/, /do not inspect files or search the web/]) assert.match(en, pattern, String(pattern));
   const zh = mapChatStep.render(request({ language: 'zh-TW' }));
-  for (const pattern of [/find_images（自動為目標卡片放入一張圖/, /find_images：簡短的搜尋詞/, /只有使用者要求圖片時才用 find_images。每張要放圖的卡片各發一個 find_images/, /你看不到任何圖片/, /只說會自動把圖放進這些卡片，不說已找到或已放入/, /research_standard 並設 images=true，不要與 find_images 混用/, /也包括訂了放圖的規則或要放圖、圖片網址、圖說/, /自動接續時以原本的使用者訊息為準，每一輪的研究都照填/, /不要檢視檔案、使用工具或搜尋網路/]) assert.match(zh, pattern, String(pattern));
+  for (const pattern of [/find_images（自動為目標卡片放入一張圖/, /find_images：簡短的搜尋詞/, /只有使用者要求圖片時才用 find_images。每張要放圖的卡片各發一個 find_images/, /你看不到任何圖片/, /只說會自動把圖放進這些卡片，不說已找到或已放入/, /research_standard 並設 images=true，不要與 find_images 混用/, /也包括訂了放圖的規則或要放圖、圖片網址、圖說/, /自動接續時以原本的使用者訊息為準，每一輪的研究都照填/, /不要檢視檔案或搜尋網路/]) assert.match(zh, pattern, String(pattern));
 });
 
 // B3: the chat does not go on the web; only the picture search does, and its probe cleans up after itself.
@@ -1136,7 +1138,7 @@ test('B3 web flags: the chat request is text only with no search budget; the pic
   const controls = calls[0][4];
   assert.equal(controls.textOnly, true, 'the chat itself reads only what it is given'); assert.equal(controls.searchBudget, 0); assert.ok(!controls.webSearch && !controls.webSearchOnly);
   const rendered = mapChatStep.render(request());
-  assert.match(rendered, /do not inspect files, use tools or search the web/);
+  assert.match(rendered, /do not inspect files or search the web/);
   const main = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'main.ts'), 'utf8');
   const start = main.indexOf('async searchImages('); const end = main.indexOf('private runConfirmedMarkdownContextAi', start); assert.ok(end > start, 'the end anchor follows the start anchor'); const body = main.slice(start, end);
   assert.ok(start > 0 && /prepareImageSearch\(query, run\?\.slots, request\)/.test(body));
@@ -1981,7 +1983,7 @@ test('hypothesis-leaning: S21 both prompts explain leaning (three values) and st
   assert.match(zh, /只走一層/); assert.match(zh, /絕不用標題表達卡片類型/);
 });
 test('hypothesis-leaning: S21 the step version is 22 (it was 15 before the image anchors), and a step-13 or step-14 reply without a leaning key still parses', () => {
-  assert.equal(mapChatStep.version, 53);
+  assert.equal(mapChatStep.version, 54);
   const old = item('set_topic_kind', { nodeIds: ['a'], topicKind: 'hypothesis', strength: 'weak' }); delete old.leaning;
   const oldAdd = item('add_child', { parentId: 'a', title: 'Old', topicKind: 'hypothesis' }); delete oldAdd.leaning;
   assert.deepEqual(parse(reply(old, oldAdd)).actions, [

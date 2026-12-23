@@ -155,7 +155,7 @@ export function parseDrawDiagrams(raw: string, asked?: readonly number[]): Diagr
 /** The AI call that draws diagrams for the diagram-kind slots no picture was found for (one call a chapter). */
 export const drawDiagramsStep: StepDefinition<DrawDiagramsRequest, DiagramDraft[]> = {
   id: "book-pipeline.draw-diagrams",
-  version: 1,
+  version: 2,
   schema: diagramsSchema(MAX_IMAGE_SLOTS),
   render: ({ chapter, slots, language }) =>
     renderTemplate(template, {

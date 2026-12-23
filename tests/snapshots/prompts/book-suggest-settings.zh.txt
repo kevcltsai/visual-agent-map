@@ -13,7 +13,7 @@ Rules:
 - Every suggestion is one short single line of plain text, at most 200 characters, with no Markdown (no headings, lists, bold, links or code), no quotation marks around it and no ids.
 - Write every suggestion in the book's language.
 
-Return only JSON: {"reader":"","goal":"","angle":"","tone":"","length":"","style":""}. Do not add other fields. All context is supplied; do not inspect files, use tools or search the web.
+Return only JSON: {"reader":"","goal":"","angle":"","tone":"","length":"","style":""}. Do not add other fields. All context is supplied; do not inspect files or search the web.
 
 Write in Traditional Chinese (Taiwan).
 

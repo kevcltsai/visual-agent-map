@@ -83,6 +83,46 @@ test('whole map to the right: it fits between the name above and the buttons bel
   assert.ok(small.width * small.zoom <= 1140 + 1);
 });
 
+test('one long title does not change the whole map: the third level stays, in the same places, and only that title is cut', () => {
+  // Kevin's two maps of 2026-12-24: 35 and 37 names; the first has long ones, and showed two levels where the second showed three.
+  const map = (counts, title) => {
+    const nodes = [card('root', null, 0, 0)];
+    counts.forEach((count, i) => {
+      nodes.push(card(`a${i}`, 'root', 400, i * 100));
+      for (let k = 0; k < count; k++) nodes.push(card(`a${i}-${k}`, `a${i}`, 800, i * 100 + k));
+    });
+    return ({ direction = 'right', ...size }) => whole(nodes, direction, { ...size, title });
+  };
+  const economy = [5, 6, 5, 6, 5, 5, 3], thinking = [3, 5, 5, 6, 4, 3, 4, 4, 3];
+  const short = () => '人身攻擊', long = '邊際報酬遞減：加人為什麼越來越沒用', one = id => (id === 'a3-1' ? long : '人身攻擊');
+  const huge = id => (id === 'a3-1' ? long.repeat(4) : '人身攻擊');
+  for (const width of [1140, 1300, 1460, 1700, 2000])
+    for (const height of [800, 900, 1100])
+      for (const direction of ['right', 'left']) {
+        const at = `${width}x${height} ${direction}`, size = { width, height, direction };
+        const plainMap = map(economy, short)(size).layout;
+        assert.equal(plainMap.folded, false, at);
+        for (const title of [one, huge, () => long]) {
+          const { layout } = map(economy, title)(size);
+          assert.equal(layout.folded, false, `${at}: still three levels`);
+          assert.deepEqual([...layout.boxes].map(([, box]) => Math.round(box.y)), [...plainMap.boxes].map(([, box]) => Math.round(box.y)), `${at}: the same rows`);
+        }
+        assert.equal(map(thinking, short)(size).layout.folded, false, at);
+      }
+  // On a wide screen there is room to say it whole: 17 characters of 13.5 px and the sides of the card.
+  const wide = map(economy, one)({ width: 1700, height: 900 }).layout;
+  assert.ok(wide.boxes.get('a3-1').w >= 17 * 13.5 + 22);
+  // Too narrow for twelve characters, or too many cards for the height: only then the third level is put away, at the same width for
+  // a title of 12 characters and for a longer one.
+  const twelve = () => '定義：有理由地相信與行動';
+  for (let width = 700; width <= 1300; width += 20) {
+    const states = [twelve, one, huge, () => long].map(title => map(economy, title)({ width, height: 900 }).layout.folded);
+    assert.equal(new Set(states).size, 1, `${width}: ${states}`);
+    if (width === 700) assert.equal(states[0], true);
+  }
+  assert.equal(map(economy.map(count => count * 2), one)({ width: 1700, height: 700 }).layout.folded, true);
+});
+
 test('zoomed far out every title stays inside its card, and the topic is as large as in 「摘要全開」 with its card grown for it', () => {
   const long = '每個人的代謝速度不同，由 CYP1A2 基因決定，而且會隨年齡、懷孕和用藥改變';
   for (const direction of DIRECTIONS)
@@ -157,6 +197,7 @@ test('逐層看 is what a map opens with; 「摘要全開」 chosen last stays',
 test('picking several cards stays in 逐層看: the open card stays open and selected, a press ticks, and when it ends reading goes on', async () => {
   const h = await harness({ more: [['C', 400]] }), { levels, selection } = h.view, press = (id, keys = {}) => levels.press(keys, id, () => levels.open(id));
   h.view.selectionState.applySelectionChange = () => {};
+  levels.host.keysAreLoose = () => false;
   const paint = () => { levels.settle(); levels.endPicking(); };
   paint();
   selection.click(h.id('A'));
@@ -242,6 +283,17 @@ test('a frame that cannot be drawn, or is gone, does not keep the map waiting fo
   assert.equal(levels.showing, true, 'the frame was removed or another map was opened');
 });
 
+test('a tick that draws the map anew keeps the keyboard on that card, so Esc is heard; one in a field is left alone', async () => {
+  const h = await harness(), { levels } = h.view, focused = [];
+  levels.settle();
+  levels.host.pick = () => { levels.faces = new Map([[h.id('A'), { focus: () => focused.push('A') }]]); };
+  for (const loose of [true, false]) {
+    levels.host.keysAreLoose = () => loose;
+    levels.press({ metaKey: true }, h.id('A'), () => assert.fail('it opened'));
+  }
+  assert.deepEqual(focused, ['A']);
+});
+
 test('逐層看 comes back after a name was typed on the map only when no button is down and no small window is open', async () => {
   const h = await harness(), { levels, mapCanvas } = h.view;
   let popover = null, renders = 0, held = true;
@@ -267,6 +319,7 @@ test('逐層看 comes back after a name was typed on the map only when no button
 test('one card ticked with a key and taken off again by the mode button: picking starts empty and stays on', async () => {
   const h = await harness(), { levels, selection } = h.view;
   h.view.selectionState.applySelectionChange = () => levels.paintPicks();
+  levels.host.keysAreLoose = () => false;
   levels.settle();
   levels.press({ metaKey: true }, h.id('A'), () => assert.fail('it opened'));
   selection.toggleMultiSelect();

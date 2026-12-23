@@ -1018,3 +1018,23 @@ test('Claude stream-json: a call stopped before its result record still reports 
   none.read(JSON.parse(ev({ type: 'message_start' })));
   assert.equal('usage' in none.milestones(), false, 'a stream without counts claims nothing');
 });
+
+test('Claude facts: a call records the real model, the CLI version and every web call, past the 20 the list keeps', () => {
+  const { ClaudeTranscriptFacts } = load('ai/runtime/claude-stream.ts');
+  const facts = new ClaudeTranscriptFacts(true);
+  facts.read({ type: 'system', subtype: 'init', claude_code_version: '2.1.357' });
+  facts.read({ type: 'stream_event', event: { type: 'message_start', message: { model: 'claude-synthetic-1' } } });
+  const use = (id, name, input) => {
+    facts.read({ type: 'stream_event', event: { type: 'content_block_start', content_block: { type: 'tool_use', id, name, input: {} } } });
+    facts.read({ type: 'assistant', message: { model: 'claude-synthetic-1', content: [{ type: 'tool_use', id, name, input }] } });
+  };
+  use('s1', 'WebSearch', { query: 'synthetic' });
+  for (let n = 0; n < 24; n++) use(`p${n}`, 'WebFetch', { url: `https://example.org/${n % 10}#part-${n}` });
+  facts.read({ type: 'assistant', message: { model: '<synthetic>', content: [] } });
+  const seen = JSON.parse(JSON.stringify(facts.milestones()));
+  assert.equal(seen.modelId, 'claude-synthetic-1');
+  assert.equal(seen.cliVersion, '2.1.357');
+  assert.deepEqual(seen.web, { searches: 1, pages: 24, distinctPages: 10 }, 'each call once, each address once');
+  const quiet = new ClaudeTranscriptFacts(true).milestones();
+  for (const key of ['modelId', 'cliVersion', 'web']) assert.equal(key in quiet, false, `${key} is left out when nothing was reported`);
+});

@@ -912,6 +912,8 @@ export class LevelView {
     const ticks = event.ctrlKey || event.metaKey || this.host.picks().on;
     if (!ticks || !this.map?.nodes.some(node => node.id === id)) return void go();
     this.host.pick(id, this.at);
+    // The first tick draws the map anew: the keyboard stays with the card, or Esc would reach nobody.
+    if (this.host.keysAreLoose()) (this.page ?? this.faces.get(id))?.focus({ preventScroll: true });
   }
   /** The arrows on the whole map: along the level, to the card above and to the first below. */
   private walk(id: string, key: string): boolean {

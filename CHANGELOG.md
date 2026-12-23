@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Full research is meant to be faster and lighter: up to three AI look-ups share a card's sections and run at the same time, each web page is opened once and at most 15 are asked for in all, and the picture is searched for while the text is being checked.
+- Full research is meant to be faster and lighter: up to three AI look-ups share a card's sections and run at the same time, each web page is opened once and at most 15 are asked for in all, and the picture is searched for while the text is being checked. A note with many sentences is checked in two parts at the same time.
 - The tokens shown before a research starts are estimated anew: they were measured with an older model and came out too low. A card now shows about 0.6M to 1.3M for a full research and 0.14M to 0.21M for a quick one.
 - Research no longer replaces a card's Detailed summary with one sentence. Quick research, Full research, Research all and Integrate keep the paragraph and change only what the new findings contradict; a reply that comes back as one sentence is not used for it.
 - The arrow of a "Derives from" line now runs the way people read it: from the card something rests on to the card that follows from it, the same way as "Supports". The name is now "Leads to" (推導 and 推导 stay), and the side panel, the line's window, the shared file and an exported picture read the same way. Your maps are not changed; only the drawing is. Choosing another type for a line no longer turns its arrow round.

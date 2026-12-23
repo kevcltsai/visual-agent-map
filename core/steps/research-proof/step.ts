@@ -28,6 +28,7 @@ import { fail, languageInstruction, overBudget, parseJson, type BookStepBase } f
 import { textOnlyCall } from "../book-pipeline/run";
 import { DEFINITION, sourcesOf, type NoteCitations } from "./citations";
 import type { ProofSource } from "./sources";
+import { joinProofReplies, proofGroups } from "./groups";
 import type { UsageSources } from "../../ai-usage-store";
 import {
   backedBy,
@@ -41,6 +42,8 @@ import {
 import { CLAUDE_STRUCTURED_OUTPUT, inLanguage } from "../_shared/fragments";
 import { claudeModelChoice } from "../../../ai/providers/provider";
 import factsEn from "./facts.en.md";
+import factsPartEn from "./facts-part.en.md";
+import factsPartZh from "./facts-part.zh.md";
 import factsZh from "./facts.zh.md";
 import fixEn from "./fix.en.md";
 import fixZh from "./fix.zh.md";
@@ -121,6 +124,8 @@ export interface NoteProofRequest extends BookStepBase {
   citations: NoteCitations;
   /** Full web research: the sentences and table rows of the note, to be compared with its sources (core/source-check.ts). */
   cited?: readonly CitedSentence[];
+  /** `cited` is one share of the note's sentences; another call compares the rest at the same time. */
+  part?: true;
 }
 
 const checkItem = AI_BOOK_PROOF_SCHEMA.properties.checks.items;
@@ -268,6 +273,7 @@ export const noteFactsProofStep: StepDefinition<NoteProofRequest, RawNoteProof> 
           ? JSON_ZH
           : JSON_EN,
       maxFluency: String(NOTE_PROOF_MAX_FLUENCY),
+      part: request.part ? (zh(language) ? factsPartZh : factsPartEn) : "",
       facts: JSON.stringify(
         cited.map(({ id, text, sources: from }) => ({ id, text, ...(from.length ? { sources: from } : {}) }))
       ),
@@ -466,10 +472,9 @@ export function proofSourceSizes(sources: readonly ProofSource[]): UsageSources 
   return sum;
 }
 
-/** One text-only proofread call. The proofreader has no web tool, so what it knows of the sources is what `sources` holds. */
-export async function runNoteProof(aiCalls: AiCalls, request: NoteProofRequest, run: NoteRun): Promise<NoteProof> {
-  const { cited = [] } = request;
-  const prepared = prepareStep(cited.length ? noteFactsProofStep : noteProofStep, request);
+/** One text-only proofread call and its reply. */
+function askNoteProof(aiCalls: AiCalls, request: NoteProofRequest, run: NoteRun): Promise<RawNoteProof> {
+  const prepared = prepareStep(request.cited?.length ? noteFactsProofStep : noteProofStep, request);
   return aiCalls.run(
     prepared,
     textOnlyCall(request, run, {
@@ -478,14 +483,43 @@ export async function runNoteProof(aiCalls: AiCalls, request: NoteProofRequest, 
       task: { ...(run.timeoutMs ? { timeoutMs: run.timeoutMs } : {}) },
       sources: proofSourceSizes(request.sources)
     }),
-    raw => {
-      const reply = prepared.parse(raw);
-      const answers = reply.answers ?? [];
-      const asked = cited.length ? { cited, answers } : undefined;
-      const proof = reviewNoteProof(reply, request.parts, request.sources, request.citations, asked);
-      return asked ? compareCited(proof, cited, answers, request.sources) : proof;
-    }
+    raw => prepared.parse(raw)
   );
+}
+
+/**
+ * The proofread of a note. The proofreader has no web tool, so what it knows of the sources is what `sources` holds. A note with many
+ * sentences to compare is shared between two calls at the same time; one that fails or a stop ends both, as with a single call.
+ */
+export async function runNoteProof(aiCalls: AiCalls, request: NoteProofRequest, run: NoteRun): Promise<NoteProof> {
+  const { cited = [], parts, sources, citations } = request;
+  if (!cited.length) return reviewNoteProof(await askNoteProof(aiCalls, request, run), parts, sources, citations);
+  const groups = proofGroups(cited, sources);
+  const own = new AbortController();
+  const stop = (): void => own.abort();
+  if (run.signal.aborted) stop();
+  run.signal.addEventListener("abort", stop, { once: true });
+  const calls = groups.map((group, at) =>
+    askNoteProof(
+      aiCalls,
+      { ...request, ...group, ...(at ? { part: true as const } : {}) },
+      { ...run, signal: own.signal }
+    )
+  );
+  let replies: RawNoteProof[];
+  try {
+    replies = await Promise.all(calls);
+  } catch (error) {
+    stop();
+    await Promise.allSettled(calls);
+    throw error;
+  } finally {
+    run.signal.removeEventListener("abort", stop);
+  }
+  const reply = joinProofReplies(replies, groups);
+  const answers = reply.answers ?? [];
+  const proof = reviewNoteProof(reply, parts, sources, citations, { cited, answers });
+  return compareCited(proof, cited, answers, sources);
 }
 
 export interface NoteFixRequest extends BookStepBase {

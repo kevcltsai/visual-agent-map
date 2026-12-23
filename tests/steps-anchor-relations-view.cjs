@@ -77,12 +77,15 @@ test('anchor relation: one line from the anchor to the nearest card edge, keyed 
     const path = h.pathOf(KEY(`img${i}`, 'p1', 'a'));
     assert.ok(path.hasClass('vam-relation') && path.hasClass(`vam-relation-${kind}`), kind);
     // The anchor centre is (img.x + 0.5 * w, img.y + 0.5 * h) in map units; the line leaves it.
-    const lead = path.attrs.d.match(/^M (\S+) (\S+) C /);
-    assert.ok(lead && Math.hypot(lead[1] - 200, lead[2] - 650) >= 7, `${kind}: the line starts clear of the anchor`);
+    // derives_from is stored conclusion -> basis and drawn from the basis, so here (anchor -> card) the anchor is where the arrow ends.
+    const lead = path.attrs.d.match(kind === 'derives_from' ? /, (\S+) (\S+)$/ : /^M (\S+) (\S+) C /);
+    assert.ok(lead && Math.hypot(lead[1] - 200, lead[2] - 650) >= 7, `${kind}: the line stays clear of the anchor`);
     assert.equal(path.attrs['marker-end'] === undefined, kind === 'related', `${kind}: related has no arrowhead`);
     assert.equal(h.view.relationLines.relationGapEls.has(KEY(`img${i}`, 'p1', 'a')), kind === 'derives_from', `${kind}: only derives_from has the second rail`);
     assert.ok(h.view.relationLines.relationHitEls.has(KEY(`img${i}`, 'p1', 'a')) && h.view.relationLines.relationLabelEls.has(KEY(`img${i}`, 'p1', 'a')));
   }
+  const reach = i => Math.hypot(...h.pathOf(KEY(`img${i}`, 'p1', 'a')).attrs.d.match(/^M (\S+) (\S+) C /).slice(1).map((n, k) => n - [200, 650][k]));
+  assert.ok(reach(0) < 12 && reach(3) > 12, 'supports starts at the anchor, derives_from at the card');
   assert.match(h.pathOf(KEY('img1', 'p1', 'a')).attrs['marker-end'], /-bar\)$/, 'contradicts uses the barred arrowhead');
   assert.equal(relations.length, 6);
   // The same six on a single image through different anchors would clash on the pair rule, so one image per kind above is the fixture.
@@ -469,7 +472,7 @@ test('export: PNG/SVG scene carries the anchor lines, the relation names and the
   assert.ok([...got.scene.edges, ...got.scene.topEdges].every(edge => edge.stroke));
   // The three names, as text, where the screen put them.
   assert.equal(got.scene.labels.length, 3);
-  assert.equal(got.scene.labels.map(label => label.text.join(' ')).sort().join('|'), 'Derives from|Related|Supports');
+  assert.equal(got.scene.labels.map(label => label.text.join(' ')).sort().join('|'), 'Leads to|Related|Supports');
   // The anchors on the picture, at the picture's position plus their relative spot.
   // (Only a picture that is exported takes its anchors; this harness has no picture file, so there are none to draw.)
   assert.equal((got.scene.dots ?? []).length > 0, got.scene.images.length > 0);

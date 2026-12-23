@@ -4,6 +4,7 @@ import { readTopicColor, readTopicStyle, type TopicColor, type TopicStyle } from
 import { CARD_WIDTH, clampCardHeight, clampCardWidth } from "../../map-graph";
 import { branchDirectionOf, layoutDirectionFor, type BranchDirection } from "../../layouts/compose";
 import { layoutOf, type MapLayout } from "../../map-layout";
+import { shownEnds } from "../../core/relation-direction";
 import { readTopicMarkers, type TopicMarker } from "../../topic-markers";
 import { readTopicLinks } from "../../topic-links";
 import { visibleKnowledgeRefs } from "../visual-map/knowledge-refs";
@@ -204,8 +205,15 @@ export interface ShareImagePayload {
   /** Optional: the id of the topic in `nodes` that stands for this picture (the picture's root, a title bar on its top edge). Written only when that topic is in the file; the viewer checks it again. */
   topic?: string;
   anchors: ShareAnchorPayload[];
-  /** anchor -> topic relations (either direction in the map). `kind` and `description` are optional (share-complete), plain text only; the viewer checks `kind` again. */
-  links?: Array<{ anchor: string; topic: string; ring?: true; kind?: ShareRelationKind; description?: string }>;
+  /** anchor -> topic relations (either direction in the map; `toAnchor`: the line is read from the topic to the anchor). `kind` and `description` are optional (share-complete), plain text only; the viewer checks `kind` again. */
+  links?: Array<{
+    anchor: string;
+    topic: string;
+    ring?: true;
+    toAnchor?: true;
+    kind?: ShareRelationKind;
+    description?: string;
+  }>;
 }
 
 /** Optional (share-complete): a relation between two topics in the file; both ends are in `nodes`, never the same. `description` is plain text. */
@@ -531,7 +539,9 @@ function shareImages(
         anchor,
         topic,
         ...(ring === true ? { ring: true as const } : {}),
-        ...(isOneOf(SHARE_RELATION_KINDS, kind) ? { kind } : {}),
+        ...(isOneOf(SHARE_RELATION_KINDS, kind)
+          ? { kind, ...(shownEnds(kind, from, to).to === anchor ? { toAnchor: true as const } : {}) }
+          : {}),
         ...(text ? { description: text } : {})
       });
     }

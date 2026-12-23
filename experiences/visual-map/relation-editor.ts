@@ -1,6 +1,7 @@
 import type { App } from "obsidian";
 import { Modal, Notice } from "obsidian";
 import { t } from "../../i18n";
+import { shownEnds } from "../../core/relation-direction";
 import {
   legalRelationTargets,
   type MapDocument,
@@ -59,6 +60,11 @@ export const RELATION_NAME_KEY: Record<TopicRelationKind, Parameters<typeof t>[0
 /** The key a relation line is known by (view state only): `from`, `to` and kind. */
 export const relationIdentity = (r: Pick<TopicRelation, "kind" | "from" | "to">): string =>
   `${r.from}\u0000${r.to}\u0000${r.kind}`;
+/** `rel` as another kind, still read from the same card to the same card, so choosing a type never turns the arrow round. */
+const ofKind = <R extends Pick<TopicRelation, "kind" | "from" | "to">>(rel: R, kind: TopicRelationKind): R => {
+  const shown = shownEnds(rel.kind, rel.from, rel.to);
+  return { ...rel, kind, ...shownEnds(kind, shown.from, shown.to) };
+};
 /** The same key for both directions: a pair of topics holds one relation (spec V1.7). */
 export function relationPairKey(a: string, b: string): string {
   return a < b ? `${a}|${b}` : `${b}|${a}`;
@@ -231,7 +237,9 @@ export class RelationEditor {
         const kind = currentKind();
         field.setValue("");
         this.ports.enqueue(async () => {
-          await this.ports.addRelation(node.id, item.id, kind);
+          // The row reads "This card → that card"; it is stored the way the map keeps this kind.
+          const ends = shownEnds(kind, node.id, item.id);
+          await this.ports.addRelation(ends.from, ends.to, kind);
           onAdded();
         });
       }
@@ -283,7 +291,8 @@ export class RelationEditor {
       items.some(item => item.kind === "image" || isAnnotatedImage(item)),
       entry =>
         this.ports.enqueue(async () => {
-          const relation = { kind: kind(), from: entry.anchorId, to: node.id };
+          const chosen = kind(),
+            relation = { kind: chosen, ...shownEnds(chosen, entry.anchorId, node.id) };
           const image = findAnnotatedImage(this.ports.map()?.canvasItems ?? [], entry.imageId);
           if (!image || !anchorRelationAllowed(image, relation)) {
             new Notice(t("ui.anchor_relation_not_added"));
@@ -309,9 +318,11 @@ export class RelationEditor {
   private anchorRelationRowText(ref: { imageId: string; anchorId: string; relation: AnchorRelation }): string {
     const name = t(RELATION_NAME_KEY[ref.relation.kind]),
       end = this.anchorEndText(ref.imageId, ref.anchorId);
-    // The owner-approved design shows the stored direction for every kind, "related" included ("Related ← Annotated image · x").
+    // The owner-approved design shows the direction for every kind, "related" included ("Related ← Annotated image · x").
     return t(
-      ref.relation.from === ref.anchorId ? "ui.anchor_relation_row_in_0_1" : "ui.anchor_relation_row_out_0_1",
+      shownEnds(ref.relation.kind, ref.relation.from, ref.relation.to).from === ref.anchorId
+        ? "ui.anchor_relation_row_in_0_1"
+        : "ui.anchor_relation_row_out_0_1",
       name,
       end
     );
@@ -326,9 +337,10 @@ export class RelationEditor {
       titleOf = (id: string): string => this.endTitle(id);
     if (link.kind === "related")
       return t("ui.relation_row_related_0_1", name, titleOf(link.from === selfId ? link.to : link.from));
-    return link.from === selfId
-      ? t("ui.relation_row_out_0_1", name, titleOf(link.to))
-      : t("ui.relation_row_in_0_1", titleOf(link.from), name);
+    const ends = shownEnds(link.kind, link.from, link.to);
+    return ends.from === selfId
+      ? t("ui.relation_row_out_0_1", name, titleOf(ends.to))
+      : t("ui.relation_row_in_0_1", titleOf(ends.from), name);
   }
   /**
    * One anchor relation in a topic's panel (the topic is the other end). The row reads "Kind ← Annotated image · note"; a click
@@ -378,14 +390,15 @@ export class RelationEditor {
   /** The row's visible sentence "A relation B" (T1), with this topic written "This topic"; "related" reads "This topic is related to B". With a null `selfId` (the editor) both ends are named by title. */
   private relationSentence(link: TopicRelation, selfId: string | null): string {
     const self = t("ui.relation_this_topic"),
-      // English needs the lower-case form after the verb ("OTHER is derived from this topic"); Chinese has one form.
+      // English needs the lower-case form after the verb ("OTHER leads to this card"); Chinese has one form.
       titleOf = (id: string, object = false): string =>
         id === selfId ? (object ? t("ui.relation_this_topic_object") : self) : this.endTitle(id);
     if (link.kind === "related")
       return selfId === null
         ? t("ui.relation_sentence_related_0_1", titleOf(link.from), titleOf(link.to))
         : t("ui.relation_sentence_related_0_1", self, titleOf(link.from === selfId ? link.to : link.from));
-    return t(RELATION_SENTENCE_KEY[link.kind], titleOf(link.from), titleOf(link.to, true));
+    const ends = shownEnds(link.kind, link.from, link.to);
+    return t(RELATION_SENTENCE_KEY[link.kind], titleOf(ends.from), titleOf(ends.to, true));
   }
   /** The anchor relation editor in a dialog; the same host and close-time save as {@link openRelationEditor}. */
   openAnchorRelationEditor(
@@ -449,6 +462,7 @@ export class RelationEditor {
         if (!current || !image) return null;
         const titleOf = (id: string): string =>
           id === ref.anchorId ? this.anchorEndText(ref.imageId, ref.anchorId) : this.endTitle(id);
+        const ends = shownEnds(current.kind, current.from, current.to);
         return {
           relation: current,
           note: current.description,
@@ -456,8 +470,8 @@ export class RelationEditor {
             t(
               current.kind === "related" ? "ui.relation_label_full_related_0_1_2" : "ui.relation_label_full_0_1_2",
               t(RELATION_NAME_KEY[current.kind]),
-              titleOf(current.from),
-              titleOf(current.to)
+              titleOf(ends.from),
+              titleOf(ends.to)
             ),
           allows: next => anchorRelationAllowed(image, { ...current, ...next }, current)
         };
@@ -619,7 +633,7 @@ export class RelationEditor {
       kindSelect.setAttr("aria-label", t("ui.relation_kind_label"));
       const blocked: TopicRelationKind[] = [];
       for (const kind of RELATION_KINDS) {
-        const open = kind === current.kind || shown.allows({ kind, from: current.from, to: current.to });
+        const open = kind === current.kind || shown.allows(ofKind(current, kind));
         if (!open) blocked.push(kind);
         const option = kindSelect.createEl("option", { text: t(RELATION_NAME_KEY[kind]), value: kind });
         if (!open) option.disabled = true;
@@ -637,7 +651,7 @@ export class RelationEditor {
         const kind = kindSelect.value as TopicRelationKind;
         if (kind === current.kind) return;
         refocus = "kind";
-        void apply(rel => ({ ...rel, kind }));
+        void apply(rel => ofKind(rel, kind));
       });
       let reverseButton: HTMLElement | null = null;
       // E3 direction: one Reverse button; "related" has no direction and no button. A reverse that is not allowed stays visible, disabled.

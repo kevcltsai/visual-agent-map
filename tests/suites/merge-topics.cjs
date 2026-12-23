@@ -331,7 +331,7 @@ integrationTest('hypothesis-evidence: a merge that drops a cycle-closing prerequ
   await h.relate([heRel('prerequisite', h.ids.f1, h.ids.x), heRel('prerequisite', h.ids.x, h.ids.hyp), heRel('prerequisite', h.ids.hyp, h.ids.f2)]);
   const original = await h.relations();
   await h.mergeKeys(['f1', 'f2']);
-  assert.deepEqual(h.notices.filter(text => text.startsWith('Removed')), ['Removed 1 derives-from or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.']);
+  assert.deepEqual(h.notices.filter(text => text.startsWith('Removed')), ['Removed 1 “Leads to” or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.']);
   await h.view.historyTravel.travel(false);
   assert.deepEqual(await h.relations(), original, 'undo restores the dropped link too');
   const quiet = await heHarness();
@@ -458,7 +458,7 @@ integrationTest('hypothesis-evidence: parent mode keeps the target\'s own type a
   const note = await h.repo.readNote(h.notes.x.path, await h.saved());
   assert.equal(note.topicKind, 'conclusion'); assert.equal(note.hypothesisStrength, undefined);
 });
-integrationTest('hypothesis-evidence: a derives-from merge that closes a cycle drops the link, the Notice names derives-from or prerequisite, and undo restores everything including the type', async () => {
+integrationTest('hypothesis-evidence: a derives-from merge that closes a cycle drops the link, the Notice names “Leads to” or prerequisite, and undo restores everything including the type', async () => {
   const h = await heHarness();
   await h.repo.writeTopicKind(h.notes.f1.path, 'atomic'); await h.view.mapWrite.hydrate();
   h.notes.f1.y = 1;
@@ -468,7 +468,7 @@ integrationTest('hypothesis-evidence: a derives-from merge that closes a cycle d
   const merged = await h.mergedId();
   assert.deepEqual(await h.relations(), [heRel('derives_from', merged, h.ids.x), heRel('derives_from', h.ids.x, h.ids.hyp), heRel('prerequisite', merged, h.ids.hyp2), heRel('prerequisite', h.ids.hyp2, h.ids.root)]);
   assert.equal(h.view.mergeFlow.droppedCyclesOfLastMerge(), 2);
-  assert.deepEqual(h.notices.filter(text => text.startsWith('Removed')), ['Removed 2 derives-from or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.']);
+  assert.deepEqual(h.notices.filter(text => text.startsWith('Removed')), ['Removed 2 “Leads to” or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.']);
   await h.view.historyTravel.travel(false);
   assert.deepEqual(await h.relations(), original);
   const map = await h.saved();

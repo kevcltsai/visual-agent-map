@@ -1347,8 +1347,9 @@ test('ebook golden: the mind-map share of the fixture is byte-identical to the o
     // Re-taken when the map's usage button lost its number (its rule sits in the stylesheet the viewer style is cut from; the viewer has no such button).
     // Re-taken when a running card began to breathe instead of being scanned, and the map got its glow, sheets, legend and level view (viewer style, rules the viewer has no elements for); the viewer script is the same.
     // Re-taken when the level view's titles began to grow far out (viewer style, rules the viewer has no elements for); the viewer script is the same.
-    assert.equal(hashOf([]), '726c6038124bc6600eee1cfe6358355fd031d7429a566944601249413e0170ad');
-    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), 'f9a9f5dde2f8636cc1206bff870f7e9b28cb6a334427a9509039ae40c36184bf');
+    // Re-taken when a derives_from line began to run from the basis to the conclusion (viewer script) and got its new name (interface text); the rest is the same.
+    assert.equal(hashOf([]), 'fe65ea63ed0ed461cd6979b5915feca63dfd1630c50098c624e1f63c6d6d024e');
+    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), 'afe2303a6ea178191eac23779ff8975cb3c7f4d7e64c06e6e24b8f0909c79ff5');
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

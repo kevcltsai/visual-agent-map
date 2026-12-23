@@ -362,6 +362,8 @@ test('F07b-z. chat add_relation / remove_relation action rows name the reference
       h.view.chatReplyLater.chatActionLabel({ kind: 'remove_relation', fromId: h.ids.root, toId: 'ref-a' }),
       h.view.chatReplyLater.chatActionLabel({ kind: 'remove_relation', fromId: 'ref-a', toId: h.ids.root })
     ];
+    const derived = h.view.chatReplyLater.chatActionLabel({ kind: 'add_relation', fromId: h.ids.root, toId: 'ref-a', relationKind: 'derives_from' });
+    assert.equal(derived, rows[1].replace('Related', 'Leads to'), 'the row names the ends the way the arrow will run: basis, then conclusion');
     for (const text of rows) {
       assert.ok(!text.includes('ref-'), `${ok}: ${text}`);
       assert.ok(ok ? text.includes('Ref card') && text.includes('Reference from “Other map”') : text.includes('Original card unavailable'), text);

@@ -104,8 +104,9 @@ test('S3: the relation editor: reverse swaps the wording at both ends at once; a
   const select = dom.find(host, c => c.tag === 'select');
   select.value = 'prerequisite'; select.fire('change');
   await dom.tick(); await dom.tick();
-  assert.deepEqual(h.relationLines('b'), [`Prerequisite for: ${h.link('a')}`]);
-  assert.deepEqual(h.relationLines('a'), [`Prerequisites: ${h.link('b')}`]);
+  // On screen the arrow ran from a to b, and it still does.
+  assert.deepEqual(h.relationLines('a'), [`Prerequisite for: ${h.link('b')}`]);
+  assert.deepEqual(h.relationLines('b'), [`Prerequisites: ${h.link('a')}`]);
   const notes = [h.contents.get(h.paths.a), h.contents.get(h.paths.b)];
   h.reset();
   await h.view.mapWrite.mapChange(map => { map.topicRelations[0].description = 'Only the note changes'; }, false);

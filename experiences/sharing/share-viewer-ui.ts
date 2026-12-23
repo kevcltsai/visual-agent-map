@@ -192,7 +192,7 @@ export const SHARE_VIEWER_UI_DEFAULT: Readonly<ShareViewerUi> = {
     supports: "Supports",
     contradicts: "Contradicts",
     verifies: "Verifies",
-    derives_from: "Derives from",
+    derives_from: "Leads to",
     related: "Related",
     prerequisite: "Prerequisite"
   },

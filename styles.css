@@ -2407,6 +2407,9 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-plain-bar.is-tight .vam-plain-word { display: none; }
 .vam-plain-label { min-height: 0; max-height: 9em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .vam-plain-bar .vam-plain-more, .vam-plain-bar .vam-plain-more:hover { min-height: 28px; padding: 4px 0; border: 1px solid var(--background-modifier-border); background: var(--background-primary); color: var(--text-normal); writing-mode: horizontal-tb; filter: none; }
+/* ＋換語氣, in the place of ⋯ while a tree has only its original: white like ⋯, with its words downwards like the bookmarks. */
+.vam-plain-bar .vam-plain-first, .vam-plain-bar .vam-plain-first:hover { flex-shrink: 0; min-height: 0; padding: 8px 0; writing-mode: vertical-rl; }
+.vam-plain-bar .vam-plain-first:hover { background: var(--background-modifier-hover); }
 /* Another tree beside: a thin strip, so its cards stay readable; pointing at it or reaching it with the keyboard opens the bookmarks. */
 .vam-plain-bar.is-narrow:not(:hover):not(.is-keyboard):not(.is-menu-open) button { width: 10px; min-width: 0; color: transparent; }
 .vam-plain-bar.is-narrow:not(:hover):not(.is-keyboard):not(.is-menu-open) button.is-active { width: 14px; }

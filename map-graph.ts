@@ -25,6 +25,11 @@ export interface MapNode {
    * value, is a Top-down mind map.
    */
   treeKind?: "analysis" | "book";
+  /**
+   * The AI's suggested cards of this card that are still open, by title (core/suggested-cards.ts); absent while the user has
+   * added or dismissed none. Once set it only gets shorter: what a later research suggests is not offered again.
+   */
+  suggestionsLeft?: string[];
   aimKind?: AimNodeKind;
   aimQuestion?: {
     requestId: string;

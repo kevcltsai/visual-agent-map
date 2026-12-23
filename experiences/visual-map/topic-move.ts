@@ -241,6 +241,22 @@ export class TopicMove {
     if (rest.canvasItems) map.canvasItems = rest.canvasItems;
   }
   /**
+   * reorder_topics: the listed children of `parent` take the given order among their siblings, in one undoable Map.md change,
+   * then the branch is laid out again in that order (a first-level topic of a timeline map: the whole map, as a drag does).
+   * Nothing is written when they already are in that order.
+   */
+  async chatReorderChildren(parent: MapNode, ids: string[]): Promise<void> {
+    await this.mapWrite.mapChange(map => {
+      // The children first take the order on screen (what the model was told), so the reorder keeps what was seen.
+      const aligned = this.mapLayout.onScreenSiblingOrder(map);
+      const next = orderSiblings(aligned, parent.id, ids);
+      if (next === aligned) return;
+      map.nodes = next;
+      if (!map.aim && layoutOf(map).direction === "timeline" && !parent.parentId) this.mapLayout.arrangeAll(map);
+      else this.mapLayout.arrangeBranch(map, parent.id, new Set(descendants(map.nodes, parent.id)), undefined);
+    });
+  }
+  /**
    * move_topic with `beforeId`: the card goes under `parent` (or stays there) right in front of `before`, in one undoable Map.md
    * change. The children of `parent` change places in the map's order, which every arrangement follows; then the branch is
    * laid out again in that order. A first-level topic of a timeline map is laid out as a dragged one is: the whole map again.

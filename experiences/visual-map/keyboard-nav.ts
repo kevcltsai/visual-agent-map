@@ -36,6 +36,8 @@ export interface KeyboardNavHost {
   focusNode(target: MapNode, persist?: boolean): void;
   paintCards(ids: Iterable<string | null>): void;
   selectMapNode(node: MapNode): void;
+  /** The cards where the open list of a selected card lets them stand (for the screen only). */
+  madeRoom(nodes: MapNode[]): MapNode[];
   /** The cards as a tree that shows a tab draws them (positions and heights are for the screen only). */
   /** The tab each tree shows: its display of the nodes and its folds (this view only). */
   plain(): PlainView;
@@ -83,7 +85,7 @@ export class KeyboardNav {
         ? shown.filter(node => !superseded.has(node.id) && !byAnchor?.has(node.id))
         : shown;
     // A view only: these copies carry display positions and must never be written back to the map.
-    const placed = open?.positions.size ? overlayPositions(nodes, open.positions) : nodes;
+    const placed = this.host.madeRoom(open?.positions.size ? overlayPositions(nodes, open.positions) : nodes);
     return this.host.plain().display(placed);
   }
   /** Arrow keys walk the tree: left to the parent, right to the first child, up/down among siblings. */

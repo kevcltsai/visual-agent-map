@@ -28,6 +28,8 @@ export interface SelectionStateHost {
   chat(): MapChatPanel | null;
   relationLines(): RelationLines;
   render(): void;
+  /** The selection is painted: what the selected card alone shows follows. */
+  selected(): void;
 }
 
 /** Repaints what a change of the selection touches, without rebuilding the map where it can. */
@@ -112,6 +114,7 @@ export class SelectionState {
     if (relation) this.selection.deselectRelation(relation);
     stops.push(...this.selection.resetTabStop(shown).touched);
     this.paintCards([prevId, nextId, ...stops, ...touched]);
+    this.host.selected();
     if (this.selection.state.multiSelectMode && this.selectionBarEl?.isConnected) {
       const workspace = this.selectionBarEl.parentElement;
       if (workspace) {

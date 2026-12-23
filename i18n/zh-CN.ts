@@ -941,9 +941,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.output_settings": "输出设置",
   "ui.topic_card_label_0_1": "{0}，{1}",
   "ui.research_progress_0_of_1": "做好 {0}／{1} 张",
-  "ui.research_progress_open_0": "{0} 个问题待确认",
-  "ui.research_progress_open_hint":
-    "点一下看是哪张卡。在笔记里把那一点打勾或删掉，就不再算。没写出问题的卡，不代表已经确定。",
   "ui.preview_card_size": "悬停预览大小",
   "ui.preview_card_size_desc": "在心智图上把鼠标移到卡片时，笔记预览卡的缩放比例。",
   "ui.drag_empty_space_to_pan_scroll_to_zoom_click_a_node_to_open":
@@ -1143,8 +1140,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.card_settings_cover": "封面图片",
   "ui.card_settings_locked": "已锁定，AI 不会改",
   "ui.card_settings_unlock": "解锁",
-  "ui.card_open_question_0": "待确认：{0}",
-  "ui.card_open_question_hint": "点开卡片读笔记，或在聊天请 AI 研究这张卡。",
   "ui.card_ask_ai": "问 AI 选取的卡",
   "ui.card_ai_expand_note": "拆成几张子卡片",
   "ui.card_ai_synthesize_note": "把子卡片的发现整理成结论，写进这张卡片的笔记",
@@ -3946,7 +3941,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_step_0_1": "做完 {0}／{1} 步",
   "ui.research_step_with_stage_0_1": "{0}，{1}",
   "ui.research_cross_left": "卡片之间的说法还没核对完。按“全部研究”旁的箭头，选“全部校对”。",
-  "ui.research_left_open_0_1": "{0}：{1} 个问题待确认",
   "ui.research_filled_next": "要上网查，按左下角“图例”里的“怎么提高可信度”挑卡片。",
   "ui.research_pick_depth": "完整或快速",
   "ui.research_pick_none": "没有可以研究的卡片。",
@@ -4286,5 +4280,15 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.related_none": "你的其他图里没有讲到这个。",
   "ui.related_again": "再找一次",
   "ui.related_old": "找过之后，这张卡或其他图有改过",
-  "ui.related_back_0": "回“{0}”"
+  "ui.related_back_0": "回“{0}”",
+  "ui.suggested_cards": "建议卡片",
+  "ui.suggested_cards_add": "加卡片",
+  "ui.suggested_cards_add_all": "全部加入",
+  "ui.suggested_cards_add_0": "加入 {0} 张",
+  "ui.suggested_cards_drop": "不要这张卡片",
+  "ui.suggested_cards_drop_all": "全部不要",
+  "ui.suggested_cards_drop_one": "不要",
+  "ui.suggested_cards_whole_map": "看整张图的建议卡片…",
+  "ui.suggested_cards_menu": "加入建议卡片…",
+  "ui.suggested_cards_more_0": "还有 {0} 个"
 };

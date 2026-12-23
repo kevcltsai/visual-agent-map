@@ -680,7 +680,7 @@ export class ResearchProof {
         }
       }
       // A sentence that cites a page the program could not read says so, so the reader sees what stands on a source nobody read.
-      if (everyPage && CLAIM_CHECK_ENABLED && !summaryLeftByProof(saved)) {
+      if (everyPage && CLAIM_CHECK_ENABLED) {
         // A page too long to be sent whole was not read either.
         const cut = new Set(sources.flatMap(item => (item.status === "cut" && item.url ? [webUrlKey(item.url)] : [])));
         const readPageOf = (url: string): string | undefined => (cut.has(webUrlKey(url)) ? undefined : pageOf(url));
@@ -750,8 +750,15 @@ export class ResearchProof {
         everyPage && NUMBER_CHECK_ENABLED
           ? markNumberGaps(setSourceQuotes(detail, fresh, input.language), input.language, pageOf)
           : setSourceQuotes(detail, fresh, input.language);
-      // Last of all, since everything above still reads which sentence cites which page.
-      const quoted = numbersWanted(context) ? quietSources(sentences, input.language) : sentences;
+      // Last of all: what a reader is shown of the passages.
+      const compared = new Map(
+        [...fresh.values()]
+          .flat()
+          .flatMap(item => (typeof item !== "string" && item.said ? [[item.shown, item.said] as const] : []))
+      );
+      const quoted = numbersWanted(context)
+        ? quietSources(sentences, input.language, { compared, ...(record ? { untouched: context.detail ?? "" } : {}) })
+        : sentences;
       if (quoted !== detail && (!record || chartPreserves(record, quoted))) detail = quoted;
       if (removed.length && !record) detail = logRemoved(detail, removed, input.language, localDate(new Date()));
       const summaryCut = summaryOut !== (applied?.summary ?? saved.summary);

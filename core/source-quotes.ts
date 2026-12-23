@@ -182,6 +182,8 @@ export function siteOf(url: string): string {
 export interface PagePassage {
   shown: string;
   find: string;
+  /** The sentences of the note that were compared with it. */
+  said?: string[];
 }
 
 /** The page's words as one safe line, cut when long. */
@@ -190,9 +192,11 @@ function shownLine(words: string): string {
     .replace(/%%|\$\$|[[\]`<>|\\]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return [...line].length > SOURCE_QUOTE_SENTENCE_MAX
-    ? `${[...line].slice(0, SOURCE_QUOTE_SENTENCE_MAX).join("")}…`
-    : line;
+  const chars = [...line];
+  if (chars.length <= SOURCE_QUOTE_SENTENCE_MAX) return line;
+  const cut = chars.slice(0, SOURCE_QUOTE_SENTENCE_MAX).join("");
+  // Not in the middle of a word, or of a number.
+  return `${/[\w.,]/.test(chars[SOURCE_QUOTE_SENTENCE_MAX]) ? cut.replace(/\s[\w.,]+$/, "") : cut}…`;
 }
 
 /** A passage too long to be shown whole, sentence by sentence: cut at a length it could lose the number it is shown for. */
@@ -212,15 +216,18 @@ function sentencesWhenLong(passage: string): string[] {
 
 /** The passages the sentences of a note were compared with, by address, each once: the note shows one of them (core/quiet-sources.ts). */
 export function shownPassages(
-  backed: readonly { url?: string; shown: readonly string[] }[]
+  backed: readonly { url?: string; shown: readonly string[]; sentence?: { text: string } }[]
 ): Map<string, PagePassage[]> {
   const out = new Map<string, PagePassage[]>();
-  for (const { url, shown } of backed) {
+  for (const { url, shown, sentence } of backed) {
     if (!url) continue;
     const list = out.get(url) ?? [];
     for (const passage of shown.flatMap(sentencesWhenLong)) {
       const words = shownLine(passage);
-      if (words && !list.some(item => item.shown === words)) list.push({ shown: words, find: passage });
+      if (!words) continue;
+      let item = list.find(other => other.shown === words);
+      if (!item) list.push((item = { shown: words, find: passage }));
+      if (sentence) (item.said ??= []).push(sentence.text);
     }
     out.set(url, list);
   }
@@ -411,8 +418,9 @@ export function attachSourceQuotes(text: string, quotes: ReadonlyMap<string, rea
 }
 
 /**
- * `text` with this proofread's quotes: under each source in `fresh` (address → sentences, in order), the program's old lines are
- * put after the new ones; a source not in `fresh` keeps its lines. Only the first definition of an address holds quotes.
+ * `text` with this proofread's quotes: under each source in `fresh` (address → sentences, in order) the new lines stand first, then
+ * the program's lines of earlier runs that say something else; a source not in `fresh` keeps its lines. Only the first definition of an
+ * address holds quotes.
  */
 export function setSourceQuotes(
   text: string,
@@ -470,12 +478,14 @@ function withSite(language: ContentLanguage, url: string, line: string): string 
 
 /**
  * `text` with at most one page sentence under each source: the one `choose` names by its place among the sentences written there (-1:
- * none), given the labels of every footnote that lists the page. The program's other lines there go, whatever they say.
+ * none), given the labels of every footnote that lists the page. The program's other lines there go, whatever they say. A source with a
+ * line that `stays` keeps those lines and gets no other.
  */
 export function chosenSourceQuotes(
   text: string,
   language: ContentLanguage,
-  choose: (labels: readonly string[], sentences: readonly string[]) => number
+  choose: (labels: readonly string[], sentences: readonly string[]) => number,
+  stays: (line: string) => boolean = () => false
 ): string {
   if (!text.includes("%%vam-q:")) return text;
   const { text: bare, quotes } = splitSourceQuotes(text);
@@ -492,6 +502,11 @@ export function chosenSourceQuotes(
           })
     );
     keys.forEach(key => seen.add(key));
+    const old = keys.map(key => [key, (quotes.get(key) ?? []).filter(stays)] as const).filter(([, own]) => own.length);
+    if (old.length) {
+      old.forEach(([key, own]) => next.set(key, own));
+      continue;
+    }
     if (!written.length) continue;
     const labels = definitions.filter(other => other.keys.some(key => keys.includes(key))).map(other => other.label);
     const chosen =

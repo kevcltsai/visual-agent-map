@@ -1,5 +1,5 @@
-// What a reader sees of a note's sources (Kevin, 2026-12-24): one line each, a page sentence only for a number, a year or words
-// quoted as they are, and a source cited again and again in a paragraph numbered once.
+// What a reader sees of a note's sources (Kevin, 2026-12-24): one line each, and a page sentence only for a number, a date or
+// words quoted as they are.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./support.cjs');
@@ -105,34 +105,38 @@ test('a passage too long to show whole is offered sentence by sentence, so the n
   assert.match(quoteLines(out)[0], /原文：「大安區每坪 3,200 元。」/);
 });
 
-test('a source cited again and again in one paragraph is numbered once, after the last sentence', () => {
-  for (const [before, after] of [
-    ['甲是對的[^1]。乙也是[^1]。丙也是[^1]。', '甲是對的。乙也是。丙也是[^1]。'],
-    ['甲是對的。[^1]乙也是。[^1]', '甲是對的。乙也是。[^1]'],
-    ['甲[^1]，乙[^1]。', '甲，乙[^1]。'],
-    ['- 甲[^1][^2]。乙[^2][^1]。', '- 甲。乙[^2][^1]。'],
-    ['A holds.[^1] B holds.[^1]', 'A holds. B holds.[^1]']
-  ])
-    assert.equal(quiet(note(before, A, B)), note(after, A, B), before);
+test('the numbers in the text stay, also when one source is cited sentence after sentence: the next research reads them', () => {
+  const body = '甲是對的[^1]。乙也是[^1]。根據[^1]的調查，丙也是[^1]。';
+  assert.equal(quiet(note(body, A)), note(body, A));
 });
 
-test('the number stays where another source, a sentence without one or a mark stands between, in other lines, tables and code', () => {
-  for (const kept of [
-    '甲[^1]。乙[^2]。丙[^1]。',
-    '甲[^1]。這是推論。丙[^1]。',
-    '甲[^1]。乙[^1][^2]。',
-    '甲[^1]（這個來源沒讀到）。乙[^1]。',
-    '- 甲[^1]。\n- 乙[^1]。',
-    '甲[^1]。\n\n乙[^1]。',
-    '| 甲[^1] | 乙[^1] |',
-    '`甲[^1]`，乙[^1]。',
-    '```\n甲[^1]。乙[^1]。\n```'
-  ])
-    assert.equal(quiet(note(kept, A, B)), note(kept, A, B), kept);
+test('a date counts in any way of writing it', () => {
+  for (const words of ['新店於 7 月 22 日正式開幕。', 'The shop opened on July 22 this year.', 'Opened 22nd July in Taipei.', '開幕日：2026-07-22，地點台北。'])
+    assert.equal(quoteLines(quiet(withQuotes(note('店面在 7 月 22 日開幕[^1]。', B), { [B]: [passage(words)] }))).length, 1, words);
+  assert.equal(quoteLines(quiet(withQuotes(note('店面在 7 月 22 日開幕[^1]。', B), { [B]: [passage('The shop opened on July 21 this year.')] }))).length, 0);
 });
 
-test('a number keeps its sentence when its citation now stands at the end of the paragraph', () => {
-  const out = quiet(withQuotes(note('大安區每坪 3,200 元[^1]。店面多在一樓[^1]。', B), { [B]: [passage('每坪 3,200 元整。')] }));
-  assert.ok(out.startsWith('大安區每坪 3,200 元。店面多在一樓[^1]。'));
-  assert.equal(quoteLines(out).length, 1);
+test('what stands beside another citation, or beside none, is not said on this source', () => {
+  for (const body of ['店租每坪 3,200 元是我估的。這條街很熱鬧[^1]。', '甲區 3,200 元[^2]，乙區很熱鬧[^1]。'])
+    assert.equal(quoteLines(quiet(withQuotes(note(body, A, B), { [A]: [passage('停車費每月 3,200 元起。')] }))).length, 0, body);
+});
+
+test('a passage of this run is judged by the sentences it was compared with, not by a number that happens to be the same', () => {
+  const shown = quotes.shownPassages([
+    { url: B, shown: ['會員享 5% 折扣優惠活動。'], sentence: { text: '這家店有會員制。' } },
+    { url: B, shown: ['租金比去年成長 5%。'], sentence: { text: '租金成長 5%。' } }
+  ]);
+  const compared = new Map([...shown.values()].flat().map(item => [item.shown, item.said]));
+  const out = quietSources(quotes.setSourceQuotes(note('租金成長 5%[^1]。這家店有會員制[^1]。', B), shown, 'zh-TW'), 'zh-TW', { compared });
+  assert.match(quoteLines(out).join('|'), /^ {4}原文：「租金比去年成長 5%。」[^|]*$/);
+});
+
+test('a run that only adds to a note leaves the lines it had, and tidies the new source', () => {
+  const before = withQuotes(note('甲很常見[^1]。', A), { [A]: [passage('One old sentence of the page.'), passage('Another old sentence of it.')] });
+  const added = before.replace('甲很常見[^1]。', '甲很常見[^1]。\n\n每坪 3,200 元[^2]。').replace('\n\n### 更新紀錄', `\n\n[^2]: [新](${B})\n\n### 更新紀錄`);
+  const full = withQuotes(added, { [B]: [passage('本季成交量持平。'), passage('每坪 3,200 元整。')] });
+  const out = quietSources(full, 'zh-TW', { untouched: before });
+  assert.equal(quoteLines(out).length, 3);
+  for (const line of quoteLines(before)) assert.ok(out.includes(line));
+  assert.ok(out.includes('每坪 3,200 元整。') && !out.includes('本季成交量持平'));
 });

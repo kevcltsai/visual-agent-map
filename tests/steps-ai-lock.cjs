@@ -253,6 +253,19 @@ test('a user edit of a locked topic is still written', async () => {
   assert.equal(note.aiLocked, true);
 });
 
+test('an edit that ends the research of a card is told in the list of what is left; an edit of an idle card is not', async () => {
+  const h = await harness(['A', 'B']);
+  const [a, b] = h.nodes;
+  const left = require('./support-just-done.cjs').watchDone(h.view);
+  const task = new AbortController();
+  h.host.topicRuns.begin(a.path, 'research');
+  h.host.topicRuns.registerTask(a.path, task);
+  await h.view.mapWrite.noteChange(a, { title: 'New name' });
+  await h.view.mapWrite.noteChange(b, { title: 'Other name' });
+  assert.equal(task.signal.aborted, true);
+  assert.deepEqual(left().items, [{ kind: 'changed', id: a.id }]);
+});
+
 // ---- UI ----------------------------------------------------------------------------------------------------------------
 const lockPill = heading => dom.find(heading, i => dom.hasCls(i, 'vam-card-lock-pill'));
 const lockSection = panel => dom.find(panel, i => dom.hasCls(i, 'vam-ai-lock-section'));

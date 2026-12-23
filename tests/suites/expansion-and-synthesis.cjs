@@ -2530,6 +2530,8 @@ integrationTest('synthesis carry-forward on the drafted-callback path: an edited
 const withoutCarried = detail => detail.replace(/\n*#### Sources from earlier research\n\n(?:- .*\n?)+/, '\n');
 integrationTest('synthesis carry-forward: the saved detail minus the carried block equals what main saves for the same result', async () => {
   const f = await keepSourcesFixture();
+  // The AI's own text: text the user wrote is backed up first, and its log line says so.
+  await f.repo.updateNote(f.parent.path, { detail: (await f.repo.readNote(f.parent.path)).detail, aiDetail: 'result' });
   await synthesize(f);
   const carried = (await f.repo.readNote(f.parent.path)).detail;
   assert.match(carried, /#### Sources from earlier research/);

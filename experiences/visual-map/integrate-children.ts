@@ -9,7 +9,7 @@ import {
   snapshotRaw
 } from "./research-write";
 import type { RunProgressHandle, RunRepository, TopicRunPorts } from "./topic-run-ports";
-import { SUMMARY_MANUAL, summaryOwner } from "../../core/detail-ai-hash";
+import { isPureAiDetail, SUMMARY_MANUAL, summaryOwner } from "../../core/detail-ai-hash";
 import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
 import { noteIdentity } from "./research-guard";
 import { aiLockedError, isAiLockedError } from "../../core/ai-lock";
@@ -85,17 +85,22 @@ export class IntegrateChildren {
     const language = this.host.settings().language;
     const outputLanguage = options.outputLanguage ?? language;
     const detailTemplate = prepared.detailTemplate;
+    // The answer takes the place of the whole text. Text the AI did not write alone is backed up first, as a full rewrite does.
+    const own = !isPureAiDetail(note),
+      wanted = prepared.updateMode ?? "merge";
+    const mode: WritebackMode = wanted === "merge" && !!options.backupNote && own ? "fresh" : wanted;
+    const replacesText = mode === "fresh" && own;
     this.host.abortCharts(path);
     let original: string | null = null;
     let unsure: string | null = null;
     try {
-      original = await readOriginal(prepared.updateMode ?? "merge", path, options);
+      original = await readOriginal(mode, path, options);
       // A "fresh" write needs the file for its backup: when it cannot be read, stop before any AI call is spent.
-      if ((prepared.updateMode ?? "merge") === "fresh" && original === null) {
+      if (mode === "fresh" && original === null) {
         fail(t("ui.writeback_backup_failed"));
         return;
       }
-      if ((prepared.updateMode ?? "merge") !== "fresh") unsure = await readUnsure(note, path, options);
+      if (mode !== "fresh") unsure = await readUnsure(note, path, options);
       await this.host.markRunning(repo, path);
       await options.onStarted?.();
     } catch (error) {
@@ -149,7 +154,6 @@ export class IntegrateChildren {
           });
           if (blocked.includes("ai_locked")) throw aiLockedError();
           if (blocked.length) throw changed();
-          const mode: WritebackMode = prepared.updateMode ?? "merge";
           const noteLanguage = noteLanguageOf(outputLanguage);
           const references = visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language));
           let written: string;
@@ -291,6 +295,7 @@ export class IntegrateChildren {
       // nothing and is reported, without marking the parent topic as failed.
       try {
         await options.drafted(result, save, result.summary, result.detail, note);
+        if (replacesText) options.onTextReplaced?.();
       } catch (error) {
         if (isAiLockedError(error)) fail(t("ui.ai_locked_notice"));
         else if (signal.aborted || (error instanceof Error && error.name === "AbortError")) {

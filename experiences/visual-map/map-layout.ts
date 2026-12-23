@@ -133,8 +133,9 @@ export function pushHintsFor(
     const rects = [...members]
       .map(id => cards.get(id)?.getBoundingClientRect())
       .filter((rect): rect is DOMRect => !!rect && rect.width > 0);
-    const parts = Array.from(bracket.children)
-      .map(child => child.getBoundingClientRect())
+    // The brace's own box is a dot at the map's origin (its line overflows it): only the line itself says where it is drawn.
+    const parts = Array.from(bracket.querySelectorAll(".vam-summary-brace path, .vam-summary-text"))
+      .map(part => part.getBoundingClientRect())
       .filter(rect => rect.width > 0);
     if (!rects.length || !parts.length) continue;
     const union = (list: DOMRect[]) => ({

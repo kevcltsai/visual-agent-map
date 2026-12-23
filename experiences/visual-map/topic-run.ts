@@ -197,6 +197,8 @@ export interface IntegrateChildrenStart extends WritebackHooks {
   queueCharts?: ResearchStart["queueCharts"];
   failed?: (message: string) => void;
   notify?: (message: string) => void;
+  /** The text inside the card was not all the AI's, so the note was backed up before it was replaced. */
+  onTextReplaced?: () => void;
   /** One card of a run over several: that run tells at its end how many summaries of unknown writers were backed up. */
   batched?: boolean;
   /** Part of a full research: the text counts as one (core/card-depth.ts). */
@@ -996,6 +998,8 @@ export class TopicRuns {
     const { path, options, repo, note, treeRefs, controller, context, language, raw, progress, fail } = job;
     // The answer is final (or about to be dropped): the unsaved preview goes away before anything is written.
     progress.end();
+    // Taken off the map while the AI ran: the same as a stop.
+    if (repo.hasNote?.(path) === false) return void fail(t("ui.research_stopped_existing_content_was_preserved"));
     const { note: latest, content: expectedContent } = repo.readNoteSnapshot
       ? await repo.readNoteSnapshot(path, options.map)
       : { note: await repo.readNote(path, options.map), content: undefined };
@@ -1365,9 +1369,11 @@ export class TopicRuns {
     return this.ports.activeTasks().get(path);
   }
 
-  /** Aborts the registered task of the path, if any. */
-  stopTask(path: string): void {
-    this.ports.activeTasks().get(path)?.abort();
+  /** Aborts the registered task of the path, if any; says which kind of run it ended. */
+  stopTask(path: string): TopicRunKind | undefined {
+    const ended = this.taskController(path)?.signal.aborted === false ? this.kinds.get(path) : undefined;
+    this.taskController(path)?.abort();
+    return ended;
   }
 
   /** Registers the stop handle of a single topic's integration (startTopicSynthesis); it is released only when still the same one. */

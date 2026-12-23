@@ -2638,8 +2638,7 @@ export class VisualAgentMapView extends ItemView {
       managedMap: !!this.plugin.settings && isManagedMapPath(this.plugin.settings, this.path),
       emptyCanvas: !!this.map && !this.map.nodes.length && this.emptyMap.emptyCanvasState() === "idle",
       branchFocused: !!this.branchFocusView.branchFocus,
-      // A getter: canEditKnowledgeRefs looks the selection up in the map, and only the right-click's reference entries read it
-      // (every card's toolbar builds this context on each render).
+      // A getter: it searches the map, every card's toolbar builds this on each render, and only the right-click menu reads it.
       knowledgeRefs: {
         get editable() {
           return refsEditable();
@@ -4004,6 +4003,7 @@ export class VisualAgentMapView extends ItemView {
       multiResearch: () => this.multiResearch,
       uiParts: () => this.uiParts,
       noteLoading: () => this.noteLoading,
+      quickResearch: id => void this.treeProof.levels.card(id),
       closed: () => this.closed,
       render: () => this.render()
     }));

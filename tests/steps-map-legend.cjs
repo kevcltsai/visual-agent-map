@@ -37,6 +37,7 @@ function legendHarness({ seen = 0, depth = '1', cardAt = { left: 600, top: 100, 
     plugin, card, LEGEND_MARKS, legendFits, mount, settle,
     moved: () => { watchers.filter(w => w.on).forEach(w => w.run()); settle(); },
     text: () => dom.texts(root).filter(Boolean).join(' '),
+key: key => { let stopped = false; root.fire('keydown', { key, stopPropagation() { stopped = true; } }); return stopped; },
     press: name => dom.findAll(root, item => item.tag === 'button' && (item.text ?? '').startsWith(name) || item.attrs?.['aria-label'] === name)[0].click(),
     keepOff: box => legend.keepOff(box && { getBoundingClientRect: () => box }),
     /** 逐層看 draws a card at `box` and the map's own steps back; with none, the map's own card is back, at `own`. */
@@ -83,6 +84,14 @@ test('closed once, it stays a button on every map and after a restart; a new kin
   const again = legendHarness({ seen: h.LEGEND_MARKS - 1 });
   again.settle();
   assert.match(again.text(), /Summary only/);
+});
+
+test('Esc in the open panel closes the panel alone; on the closed button it is the map\'s', () => {
+  const h = legendHarness();
+  h.settle();
+  assert.equal(h.key('Escape'), true);
+  assert.equal(h.text(), 'Legend');
+  assert.equal(h.key('Escape'), false);
 });
 
 test('it opens in the first corner that is free, and waits for the map to move when there is none', () => {

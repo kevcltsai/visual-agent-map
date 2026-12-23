@@ -9,6 +9,7 @@ import type { MapChatChainRunner } from "./map-chat-chain-run";
 import type { MapChatConversation } from "./map-chat-conversation";
 import type { MapChatPanel, MapChatSteer, MapChatTurnHandle } from "./map-chat";
 import { INTEGRATION_DEPTHS, integrationCalls, subtreeStats, type IntegrationDepth } from "./subtree-plan";
+import { keepsFullResearch } from "../../core/card-depth";
 import { oneTimeMediaFrom } from "../../core/one-time-media";
 import { topicChatSuggestion, type TopicChatButtonKind } from "./topic-chat";
 import type { TopicChatEntry } from "./topic-chat-run";
@@ -95,7 +96,7 @@ export class CardAi {
         note: hints.quick,
         icon: "scan-text",
         // The rule of the right-click's 快速研究: a short note never replaces a full research.
-        off: final ?? (note?.status === "completed" && !note.researchOverview ? t("ui.card_action_off_deeper") : busy)
+        off: final ?? (keepsFullResearch(note) ? t("ui.card_action_off_deeper") : busy)
       },
       {
         kind: "research",

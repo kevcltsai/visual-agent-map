@@ -999,7 +999,9 @@ export class NoteCollectionModal extends Modal {
     if (!this.files.length) this.contentEl.createEl("p", { text: t("ui.no_notes_yet") });
     for (const file of this.files) {
       const row = this.contentEl.createDiv("vam-collection-row");
-      row.createSpan({ text: file.basename });
+      // The card's title: the file of a card made on the map keeps its first name (「新卡片 4」).
+      const title: unknown = this.app.metadataCache.getFileCache(file)?.frontmatter?.title;
+      row.createSpan({ text: typeof title === "string" && title.trim() ? title : file.basename });
       const actions = row.createDiv("vam-collection-actions");
       for (const action of this.actions)
         actions.createEl("button", { text: action.label }).addEventListener("click", () => {

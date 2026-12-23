@@ -7,7 +7,7 @@
 import { nothingNewSentences } from "../ai/section-locale";
 import { translateNote, type ContentLanguage } from "../i18n";
 import { linkSafeSentences } from "./number-coverage";
-import { passageUrl, siteOf } from "./source-quotes";
+import { passageUrl, siteOf, surroundings } from "./source-quotes";
 import { DEFINITION, sourcesOf, type NoteCitations } from "./steps/research-proof/citations";
 import type { ProofSource } from "./steps/research-proof/sources";
 import { asRead, type OpenReason } from "./steps/research-proof/outcome";
@@ -111,7 +111,8 @@ export function noteSentences(
     const lines = part.split("\n");
     let heads: string[] = [];
     lines.forEach((line, row) => {
-      if (/^\s*#{1,6}\s/.test(line) || DEFINITION.test(line)) return;
+      // A line the program wrote (the page's sentence under a source, %%vam-q:9212ebc6%%) says nothing of the note's own.
+      if (/^\s*#{1,6}\s/.test(line) || DEFINITION.test(line) || line.includes("%%vam-")) return;
       if (TABLE.test(line)) {
         const cells = line.split(/(?<!\\)\|/).slice(1, -1);
         if (RULE.test(lines[row + 1] ?? "")) heads = cells.map(bare);
@@ -270,7 +271,10 @@ export function linkPassages(text: string, backed: readonly Backed[], language: 
   return lines.join("\n");
 }
 
-/** A sentence whose words the fix changed, and the copied passages that stand on its pages, to compare it with again. */
+/** What stands around a passage is sent with it: the proofreader copied only the words that show the mistake, the sentence says more. */
+const AROUND = 300;
+
+/** A sentence whose words the fix changed, and what its pages say there, to compare it with again. */
 export interface Reworded {
   sentence: CitedSentence;
   passages: string[];
@@ -288,14 +292,36 @@ export function reworded(
   const raw = edited(sentence.raw);
   if (raw === sentence.raw) return undefined;
   const text = edited(sentence.text);
-  const page = sources.find(item => item.id === answer?.proofs[0]?.source)?.text ?? "";
+  const pageOf = (id: string | undefined): string => sources.find(item => item.id === id)?.text ?? "";
+  const passages: string[] = [];
+  for (const { source, quote } of (answer?.proofs ?? []).filter(proof => standsIn(proof, sentence, sources)))
+    if (!passages.some(passage => onPage(passage, quote)))
+      passages.push(surroundings(pageOf(source), quote, AROUND) ?? quote);
+  if (answer && onPage(pageOf(answer.proofs[0]?.source), answer.year)) passages.push(answer.year);
   return {
     sentence: { ...sentence, raw, text: text === sentence.text ? bare(raw) : text },
-    passages: [
-      ...(answer?.proofs ?? []).filter(proof => standsIn(proof, sentence, sources)).map(proof => proof.quote),
-      ...(answer && onPage(page, answer.year) ? [answer.year] : [])
-    ]
+    passages
   };
+}
+
+/**
+ * The passages of its page that a wrong sentence can be put right from: `quote` stands in a sentence whose page says something else, or
+ * has what the sentence says was not found, and the copied words stand on the page. Empty when nothing on a page says better.
+ */
+export function betterSaid(
+  chapter: number,
+  quote: string,
+  cited: readonly CitedSentence[],
+  answers: readonly SourceAnswer[],
+  sources: readonly ProofSource[]
+): string[] {
+  const wanted = squeezed(quote);
+  const sentence = wanted
+    ? cited.find(item => item.chapter === chapter && squeezed(item.raw).includes(wanted))
+    : undefined;
+  const answer = answers.find(item => item.id === sentence?.id);
+  if (!sentence || (answer?.verdict !== "different" && answer?.verdict !== "found")) return [];
+  return answer.proofs.filter(proof => standsIn(proof, sentence, sources)).map(proof => proof.quote);
 }
 
 /** Why each sentence of `open` is open, and the page to look at. `asked`: the sentences of the note, `compared`: the proofread's answers. */

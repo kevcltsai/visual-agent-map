@@ -145,3 +145,13 @@ test('a page in another language cannot be compared by words: the number holds o
   assert.equal(of('市場規模為 148,700 單位[^1]。'), 0);
   assert.equal(of('市場規模為 148,700 單位。\n\n參考[^1]。'), 1);
 });
+
+test('the page sentence the program writes under a source is no statement of the note, whatever digits its mark holds', () => {
+  const { sourceQuoteLine } = load('core/source-quotes.ts');
+  const page = '水溫和研磨粗細影響最大。';
+  for (let i = 0; i < 40; i++) {
+    const url = `https://coffee.example/p${i}`;
+    const note = `水溫影響最大。[^1]\n\n### 資料來源\n\n[^1]: [a](${url})\n${sourceQuoteLine('zh-TW', url, page, true, false)}`;
+    assert.deepEqual([...dropUncovered(note, [], () => page).dropped], [], note);
+  }
+});

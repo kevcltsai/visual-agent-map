@@ -145,7 +145,9 @@ test('of a compared note only the sentences not confirmed count; they are never 
   assert.deepEqual([proof.compared.backed.length, proof.unverified], [1, 1]);
   const outcome = { fixed: 0, unverified: 4, unreadable: 0, unchanged: 0, noSources: false, compared: 9, uncovered: 0, claimsChecked: 0 };
   assert.equal(unsourcedCount(outcome), undefined);
-  assert.equal(unsourcedCount({ ...outcome, uncovered: 3 }), undefined, 'compared with the pages: never called unchecked');
+  assert.equal(unsourcedCount({ ...outcome, uncovered: 3 }), undefined, 'only what is still open counts');
+  assert.equal(unsourcedCount({ ...outcome, open: ['x', 'y', 'z'] }), 3);
+  assert.equal(unsourcedCount({ ...outcome, open: ['x', 'y', 'z'], undated: 1 }), undefined, 'a page that gives no year holds the sentence');
   assert.equal(allMatched({ ...outcome, unchanged: 1, skipped: { phase: 'fix', reason: 'refused' } }), true, 'a remark on wording that was not taken up');
   assert.equal(allMatched({ ...outcome, skipped: { phase: 'proof', reason: 'timeout' } }), false);
   assert.equal(allMatched({ ...outcome, open: ['x'] }), false);

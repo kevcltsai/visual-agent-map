@@ -48,8 +48,12 @@ export const UNSOURCED_MIN = 3;
 /** What the proofread's outcome marks: undefined = no mark (a clean result, or nothing was proofread at all). */
 export function unsourcedCount(outcome: ResearchProofOutcome): number | undefined {
   if (outcome.skipped?.phase === "proof") return undefined;
-  // Every sentence was compared with the pages: the ones not found are named one by one, and the card is not called unchecked.
-  if (outcome.compared !== undefined) return undefined;
+  // Every sentence was compared with the pages: what is still open after the fix counts, with a source beside it or not. One whose
+  // page only gives no year was found.
+  if (outcome.compared !== undefined) {
+    const open = (outcome.open?.length ?? 0) - (outcome.undated ?? 0);
+    return open >= UNSOURCED_MIN ? open : undefined;
+  }
   if (outcome.unverified >= UNSOURCED_MIN) return outcome.unverified;
   // Sources were cited and none could be opened. A run with no sources at all (web off, no documents) is not marked.
   if (outcome.noSources && outcome.unreadable > 0) return 0;

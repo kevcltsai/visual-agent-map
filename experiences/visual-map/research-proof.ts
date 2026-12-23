@@ -295,7 +295,10 @@ export class ResearchProof {
     const doubted: string[] = [];
     const gone: string[] = [];
     let reasonsOf: ((open: string[]) => OpenReason[]) | undefined;
-    let noteNow = `${input.saved.summary}\n${input.saved.detail}`;
+    // Without the update log, which repeats the summary as the run wrote it: a sentence since corrected is not still there.
+    const proseOf = (note: Pick<Note, "summary" | "detail">): string =>
+      `${proofBody(note.summary)}\n${proofBody(note.detail)}`;
+    let noteNow = proseOf(input.saved);
     const limit = ports.timeoutMs();
     const deadline = Date.now() + limit;
     const own = stopWindow(controller, limit);
@@ -607,7 +610,7 @@ export class ResearchProof {
         return outcome;
       }
       input.written(wrote);
-      noteNow = `${wrote.summary}\n${wrote.detail}`;
+      noteNow = proseOf(wrote);
       // Research editor: a figure whose number the fix took out of the note is not handed to the cards that wait for it.
       if (result.figures) {
         const before = noteNumbers(`${saved.summary}\n${saved.detail}`);

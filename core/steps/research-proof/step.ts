@@ -29,7 +29,7 @@ import { textOnlyCall } from "../book-pipeline/run";
 import { DEFINITION, sourcesOf, type NoteCitations } from "./citations";
 import type { ProofSource } from "./sources";
 import type { UsageSources } from "../../ai-usage-store";
-import { backedBy, namedAs, type Backed, type CitedSentence, type SourceAnswer } from "../../source-check";
+import { backedBy, betterSaid, namedAs, type Backed, type CitedSentence, type SourceAnswer } from "../../source-check";
 import { CLAUDE_STRUCTURED_OUTPUT, inLanguage } from "../_shared/fragments";
 import { claudeModelChoice } from "../../../ai/providers/provider";
 import factsEn from "./facts.en.md";
@@ -277,9 +277,11 @@ export const noteFactsProofStep: StepDefinition<NoteProofRequest, RawNoteProof> 
 
 /** ok, problem and unverifiable are the proofreader's; not_checked is the program's: the evidence a verdict needs is not there. */
 type NoteVerdict = AiVerdict | "not_checked";
+/** `passages`: what the page says instead, found there by the program. */
+export type NoteFixTarget = AiFixTarget & { passages?: string[] };
 export interface NoteProof {
   /** Fixable problems (never a not-checked one, never a quote holding a link). */
-  targets: AiFixTarget[];
+  targets: NoteFixTarget[];
   /** The ids of the targets that are only about wording (fluency): fixing them changes no fact. */
   wording: string[];
   /** Every problem of the reply, also the ones the program ignores (a quote that is not in the note, a repeated id); what is not fixed is left unchanged. */
@@ -299,7 +301,7 @@ export interface NoteProof {
   };
   /** The sentences behind `problems`, as quoted. */
   problemQuotes: string[];
-  /** The ones among them that are about a fact, not about wording. */
+  /** The ones among them that are about a fact, not about wording or about two sentences of the note. */
   factQuotes: string[];
   /** Sources not read completely (unreadable: not fetched, not allowed, failed, over the limit, not text or no content; cut: too long to send), and the ones with no address or document. */
   unreadable: number;
@@ -319,14 +321,18 @@ const LINK_IN_QUOTE = /\[|\]\(|https?:\/\//;
  *   nothing shows which source it rests on, and that one may not have been read (or, for `top`, is in the old text).
  * - a consistency problem needs the same, but no named source.
  * - a fluency problem needs none.
+ * With `asked` (every sentence was compared) a fact problem goes by the comparison alone: the page says something else, or has what the
+ * sentence calls not found, and the copied words stand on it. A link beside the sentence is not needed; one no page speaks of is only listed.
  * An unverifiable check changes nothing; it is only counted.
  */
 export function reviewNoteProof(
   raw: RawAiProof & { sourceQuotes?: ReadonlyMap<string, string> },
   parts: Parts,
   sources: readonly ProofSource[],
-  citations: NoteCitations
+  citations: NoteCitations,
+  asked?: { cited: readonly CitedSentence[]; answers: readonly SourceAnswer[] }
 ): NoteProof {
+  const passagesOf = new Map<string, string[]>();
   const review = reviewAiProof(raw, {
     body: [...parts],
     kinds: AI_NOTE_CHECK_KINDS,
@@ -359,6 +365,14 @@ export function reviewNoteProof(
       continue;
     }
     if (check.verdict !== "problem" || ++facts > NOTE_PROOF_MAX_FACTS) continue;
+    if (asked && check.kind !== "consistency") {
+      const passages = betterSaid(check.chapter ?? 1, check.quote, asked.cited, asked.answers, sources);
+      // The passage is what it is put right from, also when the proofreader left the sentence for the reader.
+      const { why: _why, ...rest } = check;
+      if (passages.length) kept.push({ check: { ...rest, fixable: true }, verdict: "problem" });
+      passagesOf.set(check.id, passages);
+      continue;
+    }
     const cited = citations.of(check.chapter ?? 1, check.quote);
     const resolved = sourcesOf(cited, sources);
     const backs = (source: ProofSource | undefined): boolean => source?.status === "read";
@@ -378,11 +392,18 @@ export function reviewNoteProof(
   );
   const problems = raw.checks.filter(check => check.verdict === "problem");
   return {
-    targets: fixTargetsOf(kept.map(item => item.check)).filter(target => !LINK_IN_QUOTE.test(target.quote)),
+    targets: fixTargetsOf(kept.map(item => item.check))
+      .filter(target => !LINK_IN_QUOTE.test(target.quote))
+      .map(target => {
+        const passages = passagesOf.get(target.id);
+        return passages ? { ...target, passages } : target;
+      }),
     wording: kept.filter(item => item.check.kind === "fluency").map(item => item.check.id),
     problems: problems.length,
     problemQuotes: problems.map(check => check.quote),
-    factQuotes: problems.filter(check => check.kind !== "fluency").map(check => check.quote),
+    factQuotes: problems
+      .filter(check => check.kind !== "fluency" && check.kind !== "consistency")
+      .map(check => check.quote),
     unverified: unverified.length,
     unverifiedQuotes: unverified.map(check => check.quote),
     unreadable: sources.filter(source => source.status !== "read").length + citations.unplaced,
@@ -449,15 +470,17 @@ export async function runNoteProof(aiCalls: AiCalls, request: NoteProofRequest, 
     }),
     raw => {
       const reply = prepared.parse(raw);
-      const proof = reviewNoteProof(reply, request.parts, request.sources, request.citations);
-      return cited.length ? compareCited(proof, cited, reply.answers ?? [], request.sources) : proof;
+      const answers = reply.answers ?? [];
+      const asked = cited.length ? { cited, answers } : undefined;
+      const proof = reviewNoteProof(reply, request.parts, request.sources, request.citations, asked);
+      return asked ? compareCited(proof, cited, answers, request.sources) : proof;
     }
   );
 }
 
 export interface NoteFixRequest extends BookStepBase {
   parts: Parts;
-  targets: readonly AiFixTarget[];
+  targets: readonly NoteFixTarget[];
 }
 
 export const NOTE_FIX_SCHEMA = {
@@ -485,7 +508,7 @@ export const NOTE_FIX_SCHEMA = {
 /** The fix of the quoted problem sentences only: one text-only call. */
 export const noteFixStep: StepDefinition<NoteFixRequest, RawAiEdit[]> = {
   id: "research-proof.fix",
-  version: 1,
+  version: 2,
   render: request =>
     renderTemplate(zh(request.language) ? fixZh : fixEn, {
       languageInstruction: languageInstruction(request.language, request.parts.join("\n")),
@@ -495,7 +518,8 @@ export const noteFixStep: StepDefinition<NoteFixRequest, RawAiEdit[]> = {
           chapter: target.chapter ?? 1,
           quote: target.quote,
           problem: singleLine(target.problem, 300),
-          suggestion: singleLine(target.suggestion, 300)
+          suggestion: singleLine(target.suggestion, 300),
+          ...(target.passages ? { passages: target.passages } : {})
         }))
       ),
       parts: partsJson(request.parts)
@@ -524,11 +548,15 @@ export async function runNoteFix(aiCalls: AiCalls, request: NoteFixRequest, run:
 const ZH_NUMERALS = /[〇零一二兩两三四五六七八九十百千萬万億亿半]/g;
 const figures = (text: string): string => JSON.stringify([numbersIn(text), text.match(ZH_NUMERALS) ?? []]);
 
-/** A replacement adds nothing: it stays near the length of its quote and every number in it is already in the quote or the problem text. A wording fix keeps the quote's numbers, also the ones in Chinese numerals, in their order. */
-function addsNothing(edit: RawAiEdit, target: AiFixTarget, wording: boolean): boolean {
-  if (edit.replacement.length > target.quote.length * 1.5 + 20) return false;
+/** A replacement adds nothing: it stays near the length of its quote (longer when it is put right from a passage) and every number in it is already in the quote, the problem text or the passages of the page. A wording fix keeps the quote's numbers, also the ones in Chinese numerals, in their order. */
+function addsNothing(edit: RawAiEdit, target: NoteFixTarget, wording: boolean): boolean {
+  // What a page says on whom and when it holds takes more words than the wrong sentence had.
+  const room = target.passages ? target.quote.length * 2 + 60 : target.quote.length * 1.5 + 20;
+  if (edit.replacement.length > room) return false;
   if (wording) return figures(edit.replacement) === figures(target.quote);
-  const known = new Set(numbersIn(`${target.quote}\n${target.problem}\n${target.suggestion}`));
+  const known = new Set(
+    numbersIn([target.quote, target.problem, target.suggestion, ...(target.passages ?? [])].join("\n"))
+  );
   return numbersIn(edit.replacement).every(number => known.has(number));
 }
 
@@ -555,7 +583,11 @@ export function applyNoteProof(
       const target = targets.find(item => item.id === edit.id);
       return !!target && edit.quote === target.quote && addsNothing(edit, target, proof.wording.includes(target.id));
     });
-    const result = applyAiEdits(texts[chapter - 1], targets, valid, { shown: shown[chapter - 1] });
+    const result = applyAiEdits(texts[chapter - 1], targets, valid, {
+      shown: shown[chapter - 1],
+      percent: true,
+      brackets: true
+    });
     texts[chapter - 1] = result.text;
     fixed += result.applied;
   }

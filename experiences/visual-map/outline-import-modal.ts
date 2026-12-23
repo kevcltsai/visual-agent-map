@@ -9,6 +9,7 @@ import {
 } from "./outline-import";
 import { styleChoiceField, type FieldLinks } from "./research-fields";
 import { actionStatus, armDiscard, modalActions } from "../../ui/modals/action-bar";
+import { moreOptions, type MoreOptions } from "../../ui/modals/more-options";
 import type { Settings } from "../../repository";
 import {
   createPreset,
@@ -119,6 +120,7 @@ export class OutlineImportModal extends Modal {
   /** The outline box holds text the AI produced and the user has not typed over since (the AI lock applies to it). */
   private aiText = false;
   private disarm?: () => void;
+  private more!: MoreOptions;
 
   constructor(
     app: App,
@@ -160,8 +162,10 @@ export class OutlineImportModal extends Modal {
       this.refresh();
     });
     this.preview = source.createDiv("vam-outline-preview");
-    this.placementField();
-    const research = this.contentEl.createDiv("vam-outline-section");
+    // One field to fill in; where it goes and the research are ready, and the folded line says how.
+    const more = (this.more = moreOptions(this.contentEl.createDiv("vam-outline-section")));
+    this.placementField(more.body);
+    const research = more.body.createDiv("vam-outline-section");
     const shallowLabel = research.createEl("label", { cls: "vam-outline-check" });
     this.shallow = shallowLabel.createEl("input", { type: "checkbox" });
     this.shallow.checked = this.shallowDefault;
@@ -174,7 +178,10 @@ export class OutlineImportModal extends Modal {
     void style.reload();
     this.noteStyle = style.style;
     this.setStyle = style.set;
-    const showOptions = (): void => researchOptions.toggleClass("is-hidden", !this.shallow.checked);
+    const showOptions = (): void => {
+      researchOptions.toggleClass("is-hidden", !this.shallow.checked);
+      this.describeOptions();
+    };
     this.shallow.addEventListener("change", showOptions);
     this.syncResearchOptions = showOptions;
     showOptions();
@@ -199,13 +206,15 @@ export class OutlineImportModal extends Modal {
   }
 
   /** "Put it in": a new map (default), this map as a new tree, or under the selected topic. */
-  private placementField(): void {
-    const section = this.contentEl.createDiv("vam-outline-section");
+  private placementField(parent: HTMLElement): void {
+    const section = parent.createDiv("vam-outline-section");
     section.createSpan({ text: t("ui.outline_import_placement"), cls: "vam-outline-label" });
     const group = section.createDiv("vam-outline-placement");
     group.setAttr("role", "radiogroup");
     group.setAttr("aria-label", t("ui.outline_import_placement"));
     const mapReason = this.target.map === "none" ? t("ui.outline_import_placement_no_map") : null;
+    // There is nowhere to put it: the reason must be seen.
+    if (mapReason) this.more.open();
     const selected = this.target.selected;
     const options: { kind: OutlinePlacement["kind"]; text: string; reason: string | null }[] = [
       { kind: "tree", text: t("ui.outline_import_placement_tree"), reason: mapReason },
@@ -232,11 +241,24 @@ export class OutlineImportModal extends Modal {
         if (!input.checked) return;
         this.placement = option.kind;
         for (const mark of marks) mark.label.toggleClass("is-checked", mark.kind === this.placement);
+        this.describeOptions();
       });
       const text = label.createDiv("vam-outline-option-text");
       text.createSpan({ text: option.text });
       if (option.reason) text.createSpan({ text: option.reason, cls: "vam-outline-placement-reason" });
     }
+  }
+
+  /** The folded line: where the outline goes, and the research when it is on (it uses AI). */
+  private describeOptions(): void {
+    const under = this.placement === "under" ? this.target.selected : undefined;
+    this.more.describe([
+      t(
+        "ui.more_options_place_0",
+        under ? t("ui.outline_import_placement_under_named", under.title) : t("ui.outline_import_placement_tree")
+      ),
+      this.shallow.checked ? t("ui.more_options_quick_research") : ""
+    ]);
   }
 
   private placementRequest(): OutlinePlacement {

@@ -154,26 +154,62 @@ test('counter-example 4: a label with HTML is shown as text and never parsed', a
   assert.ok(body.includes('renderBoundaries(') && !/innerHTML|outerHTML|insertAdjacentHTML/.test(body));
 });
 
-test('addBoundary stores the selected members and an optional label as one undo step; undo leaves no canvasItems field', async () => {
+test('addBoundary frames the selected members without a label as one undo step; undo leaves no canvasItems field', async () => {
   const h = await harness();
   const entries = h.view.history.past.length;
-  const id = await h.view.summaries.addBoundary([h.ids.root, h.ids.child, h.ids.root], '  Phase 1  ');
+  const id = await h.view.summaries.addBoundary([h.ids.root, h.ids.child, h.ids.root]);
   await h.settle();
   assert.equal(h.view.history.past.length, entries + 1);
   const [saved] = await h.onDisk();
-  assert.equal(saved.id, id);
-  assert.equal(saved.kind, 'boundary');
-  assert.deepEqual(saved.members, [h.ids.root, h.ids.child]);
-  assert.equal(saved.label, 'Phase 1');
+  assert.deepEqual(saved, { id, kind: 'boundary', members: [h.ids.root, h.ids.child] });
   await h.view.history.undoEntry.undo();
   assert.equal(await h.onDisk(), undefined);
-  const blank = await harness();
-  await blank.view.summaries.addBoundary([blank.ids.root], '');
-  const [noLabel] = await blank.onDisk();
-  assert.equal('label' in noLabel, false, 'a blank label is not written');
   const unknown = await harness();
-  await unknown.view.summaries.addBoundary(['not-a-card'], 'x');
+  assert.equal(await unknown.view.summaries.addBoundary(['not-a-card']), null);
   assert.equal(await unknown.onDisk(), undefined, 'ids that are not cards of this map are not stored');
+});
+
+const labelField = h => find(h.view.mapCanvas.stageEl, i => i.hasClass('vam-boundary-label-input'));
+const press = key => ({ key, isComposing: false, preventDefault() {}, stopPropagation() {} });
+async function addFrame() {
+  const h = await harness();
+  h.view.selection.toggleMultiSelect();
+  h.view.selection.replaceMulti([h.ids.root, h.ids.child]);
+  h.view.render();
+  h.view.chatMapLinks.openAddBoundary();
+  await h.settle(); await h.settle();
+  return h;
+}
+
+test('"Add frame" asks nothing: the frame is there at once and its label is open for typing, while the cards stay selected', async () => {
+  const h = await addFrame();
+  assert.equal((await h.onDisk()).length, 1, 'the frame is saved before anything is typed');
+  const field = labelField(h);
+  assert.ok(field, 'the field stands on the frame');
+  h.view.mapCanvas.focusNodeId = h.ids.child; // a card held the focus before the repaint
+  h.view.summaries.suspendLabelEdit();
+  h.view.render();
+  assert.equal(h.view.mapCanvas.focusNodeId, null, 'paint does not give the focus back to the card, which would close the field');
+  assert.equal(h.view.selection.state.multiSelected.size, 2);
+  labelField(h).value = '  Phase 1 ';
+  h.view.summaries.suspendLabelEdit(); // the view's own render starts with this
+  h.view.render();
+  assert.equal(labelField(h).value, '  Phase 1 ', 'a repaint keeps what was typed');
+  labelField(h).fire('keydown', press('Enter'));
+  await h.settle();
+  assert.equal((await h.onDisk())[0].label, 'Phase 1');
+  assert.equal(labelField(h), undefined);
+});
+
+test('Escape in a new frame\'s label keeps the frame, without a label', async () => {
+  const h = await addFrame();
+  const entries = h.view.history.past.length;
+  labelField(h).value = 'half a na';
+  labelField(h).fire('keydown', press('Escape'));
+  await h.settle();
+  const [saved] = await h.onDisk();
+  assert.equal('label' in saved, false);
+  assert.equal(h.view.history.past.length, entries, 'no second undo step');
 });
 
 test('keyboard: a frame takes focus and is selected, Delete removes only the frame, Enter and F2 open the label dialog', async () => {

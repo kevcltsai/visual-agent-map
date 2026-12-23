@@ -289,9 +289,13 @@ export class ResearchBar {
   switchItems(): ResearchSwitchItem[] {
     return researchSwitchItems(this.host.plugin());
   }
-  /** 「研究設定…」, last in both menus: opens this plugin's settings page, where 上網研究 and 詳細摘要字數 are. */
+  /** 「研究設定…」, last in both menus: opens the 研究 section of the settings (Advanced), where 上網研究 and 詳細摘要字數 are. */
   settingsItem(): { title: string; icon: string; run: () => void } {
-    return { title: t("ui.research_settings_open"), icon: "settings", run: () => this.host.plugin().openSettingsTab() };
+    return {
+      title: t("ui.research_settings_open"),
+      icon: "settings",
+      run: () => this.host.plugin().openSettingsTab("research")
+    };
   }
   /** The toolbar's 全部研究 button and ⋯ (a click on them is not "outside" the picker). */
   researchAllButtons(): HTMLElement[] {

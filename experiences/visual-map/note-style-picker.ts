@@ -27,7 +27,7 @@ export interface PickerRecipe {
   fileName?: string;
   /** The AIM report: only for the AIM kind, never offered for a topic. */
   aimOnly?: true;
-  /** The AI-suggested style: general topics only, not offered in a run's choice until the pickers open it. */
+  /** The AI-suggested style: general topics only. In a run's choice a card of another type keeps its own style. */
   topicOnly?: true;
   structure: { name: string };
   voice: { name: string };

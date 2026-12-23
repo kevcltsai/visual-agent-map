@@ -66,7 +66,19 @@ export interface BuiltinRecipe {
   readonly aiDecidesSections?: boolean;
 }
 
+/** In the order every style list shows them: "AI suggested", the default of a plain topic, comes first. */
 export const BUILTIN_RECIPES: readonly BuiltinRecipe[] = [
+  {
+    id: "ai-suggested",
+    nameKey: "ui.recipe_name_ai_suggested",
+    structure: "standard",
+    voice: "academic",
+    format: "standard",
+    update: "merge",
+    followsVoice: true,
+    followsFormat: true,
+    aiDecidesSections: true
+  },
   {
     id: "general",
     nameKey: "ui.recipe_name_general",
@@ -146,17 +158,6 @@ export const BUILTIN_RECIPES: readonly BuiltinRecipe[] = [
     update: "merge",
     followsVoice: true,
     followsFormat: true
-  },
-  {
-    id: "ai-suggested",
-    nameKey: "ui.recipe_name_ai_suggested",
-    structure: "standard",
-    voice: "academic",
-    format: "standard",
-    update: "merge",
-    followsVoice: true,
-    followsFormat: true,
-    aiDecidesSections: true
   }
 ];
 
@@ -262,7 +263,7 @@ const KEYS: Record<PartCategory | "update", readonly string[]> = {
   update: ["更新方式", "update"]
 };
 
-const GENERAL = BUILTIN_RECIPES[0];
+const GENERAL = BUILTIN_RECIPES.find(recipe => recipe.id === "general")!;
 
 /** A part name as a reference: a built-in name (any language) is the built-in, anything else is a file. */
 function partRef(category: PartCategory, name: string): string {

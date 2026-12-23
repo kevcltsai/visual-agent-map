@@ -714,7 +714,7 @@ export class VisualAgentMapView extends ItemView {
       session: () => this.session,
       selection: () => this.selection,
       mapCanvas: () => this.mapCanvas,
-      zonesAllowed: () => this.researchAll.zonesAllowed(),
+      zonesAllowed: () => this.researchAll.areasShown(),
       textAnchoredX: (id, from, to) => this.textNodes.textAnchoredX(id, from, to)
     }));
   }

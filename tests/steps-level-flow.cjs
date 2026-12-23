@@ -168,7 +168,7 @@ const blank = { points: '', body: '', why: '', kind: '', tag: null, change: '', 
 function page(more, said = []) {
   const into = dom.element('div');
   const card = { ...blank, id: 'a', title: 'A', line: 'So it is.', ...more.card };
-  const actions = { naming: () => false, marks() {}, tools: () => said.push('tools'), more() {}, markdown: text => said.push(['text', text]), relatedBack() {}, open: (_event, id, part) => said.push(['open', id, part]), press: (_event, id) => said.push(['press', id]), menu() {}, goOn: id => said.push(['on', id]), up: () => said.push('up'), whole: () => said.push('whole'), show: what => said.push(['show', what]), backToText: () => said.push('text again'), relatedList() {} };
+  const actions = { naming: () => false, marks() {}, tools: () => said.push('tools'), more() {}, markdown: text => said.push(['text', text]), relatedBack() {}, open: (_event, id, part) => said.push(['open', id, part]), press: (_event, id) => said.push(['press', id]), menu() {}, goOn: id => said.push(['on', id]), up: () => said.push('up'), whole: () => said.push('whole'), show: what => said.push(['show', what]), backToText: () => said.push('text again'), toText: part => said.push(['to text', part]), relatedList() {} };
   drawReadingFlow(into, { card, path: [{ id: 'r', title: 'Root' }], kids: [], show: 'text', beside: 'text', suggested: [], related: true, next: null, cameFrom: null, ...more, card }, actions);
   const buttons = dom.findAll(into, el => el.tag === 'button');
   return { said, has: name => !!into.querySelector(`.${name}`), press: text => buttons.find(el => dom.texts(el).join('').includes(text)).click() };
@@ -193,4 +193,12 @@ test('from a link in a text the way back leads to that text first', () => {
   const linked = page({ cameFrom: 'B' });
   linked.press('B');
   assert.equal(linked.said.at(-1), 'text again');
+});
+test('beside the text (related cards) the line with 「text」 stays and leads back; the end offers no next card there', () => {
+  const next = { id: 'n', title: 'N', kind: 'next' }, card = { body: '## Why\nBecause.' };
+  assert.equal(page({ card, next }).has('is-next'), true);
+  const list = page({ card, next, show: 'related' });
+  assert.equal(list.has('is-next'), false);
+  list.press('Why');
+  assert.deepEqual(plain(list.said.at(-1)), ['to text', 'Why']);
 });

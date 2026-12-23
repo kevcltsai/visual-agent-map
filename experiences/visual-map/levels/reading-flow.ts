@@ -23,6 +23,8 @@ export interface FlowActions extends Omit<ReadingActions, "open" | "markdown"> {
   /** From the end of a page: the card opens at its top. */
   goOn(id: string): void;
   up(): void;
+  /** From a list back to the card's own page: at a part of its text, or where the text starts. */
+  toText(part?: string): void;
   /** Back to the text whose link was followed. */
   backToText(): void;
   /** `then`: once the text stands there. */
@@ -53,7 +55,8 @@ export function drawReadingFlow(parent: HTMLElement, page: FlowPage, actions: Fl
   if (card.failed) drawFailure(flow, card, actions);
   const parts = partsOf(card.body);
   const body: { el: HTMLElement | null } = { el: null };
-  const toPart = (name?: string): void => scrollToPart(flow, body.el, name);
+  // From a list beside the text a press on its line leads back to the page, at that part.
+  const toPart = (name?: string): void => (list ? actions.toText(name) : scrollToPart(flow, body.el, name));
   const rows = [flow, bar].map(into => drawParts(into, page, text ? parts : null, toPart, actions));
   if (page.show === "related") actions.relatedList(flow, card.id);
   else if (page.show === "suggested") drawSuggested(flow, page.suggested, actions);
@@ -62,7 +65,8 @@ export function drawReadingFlow(parent: HTMLElement, page: FlowPage, actions: Fl
     if (kids.length && text) flow.createEl("h3", { cls: "vam-read-own", text: t("ui.level_text") });
     if (text || !kids.length) body.el = drawText(flow, card, text, actions, () => follow());
   }
-  drawEnd(flow, page, actions);
+  // At the end of a list there is only the way back: it is not a page one has read.
+  drawEnd(flow, list ? { ...page, next: null } : page, actions);
   const follow = (): void => followScroll(root, flow, rows, body.el);
   flow.addEventListener("scroll", follow, { passive: true });
   return { root, toPart };
@@ -122,11 +126,12 @@ function drawParts(
 ): HTMLElement | null {
   const { kids, show, suggested, related } = page;
   const list = show === "related" || show === "suggested";
-  const named = !list && parts !== null && (kids.length > 0 || parts.length > 0);
+  const named = parts !== null && (list || kids.length > 0 || parts.length > 0);
   if (!named && !related && !suggested.length) return null;
   const row = into.createDiv("vam-read-parts");
   if (named) {
-    if (kids.length) button(row, `${t("ui.level_text")} ↓`, () => toPart(), "vam-read-to-text");
+    if (list) button(row, t("ui.level_text"), () => toPart(), "vam-read-to-text");
+    else if (kids.length) button(row, `${t("ui.level_text")} ↓`, () => toPart(), "vam-read-to-text");
     else row.createSpan({ cls: "vam-read-to-text", text: t("ui.level_text") });
     const names = row.createDiv("vam-read-part-names");
     if (kids.length) names.addClass("is-below");
@@ -274,13 +279,16 @@ const levelOf = (el: Element): number => (/^H[1-6]$/.test(el.tagName) ? Number(e
 export function foldEnd(body: HTMLElement): void {
   const doc = body.ownerDocument;
   const parts = { sources: [] as Element[], log: [] as Element[] };
-  let log = "";
+  // By the names the note itself gives them.
+  let log = "",
+    sources = "";
   let open: { part: "sources" | "log"; level: number } | null = null;
   for (const el of Array.from(body.querySelectorAll(HEADINGS))) {
     const part = endPart(el.textContent ?? "");
     if (!part || !el.isConnected || parts.sources.includes(el) || parts.log.includes(el)) continue;
     open = { part, level: levelOf(el) };
     if (part === "log") log ||= (el.textContent ?? "").trim();
+    else sources ||= (el.textContent ?? "").trim();
     // Its own name stands on the line that opens it; what follows is its content, down to the next heading as high as it.
     for (let next = el.nextElementSibling; next; next = next.nextElementSibling) {
       const level = levelOf(next);
@@ -312,7 +320,7 @@ export function foldEnd(body: HTMLElement): void {
     end.append(details);
   };
   const count = countSources(kept);
-  fold(count ? t("ui.level_sources_0", count) : t("detail.sources_heading"), kept);
+  fold(count ? t("ui.level_sources_0", count) : sources, kept);
   fold(
     log,
     parts.log.filter(el => !isEmpty(el))
@@ -374,7 +382,8 @@ function followScroll(
   for (const el of buttons) el.toggleClass("is-now", el === now);
   const names = bar.querySelector<HTMLElement>(".vam-read-part-names");
   if (!names) return;
-  if (!now) names.scrollLeft = 0;
-  else if (now.offsetLeft < names.scrollLeft || now.offsetLeft + now.offsetWidth > names.scrollLeft + names.clientWidth)
-    names.scrollLeft = now.offsetLeft - 8;
+  // The line always starts with a whole name: the first one from which the part being read still fits.
+  const end0 = now ? now.offsetLeft + now.offsetWidth - names.offsetLeft : 0;
+  const starts = buttons.map(el => el.offsetLeft - names.offsetLeft);
+  names.scrollLeft = starts.find(start => end0 - start <= names.clientWidth) ?? 0;
 }

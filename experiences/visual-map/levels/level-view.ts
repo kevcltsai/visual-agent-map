@@ -2,7 +2,6 @@
 // stay where they are behind it, and nothing here is written to a note, a position or Map.md.
 import { Notice } from "obsidian";
 import { t } from "../../../i18n";
-import { cardSummary, unsaidSummary } from "../../../core/deep-summary";
 import { cardDepth } from "../../../core/card-depth";
 import { trustLevel } from "../../../core/card-trust";
 import type VisualAgentMapPlugin from "../../../main";
@@ -15,7 +14,7 @@ import {
   type ImageItem,
   type TextItem
 } from "../canvas-items";
-import { pressTag, type CardMarks } from "../card-marks";
+import type { CardMarks } from "../card-marks";
 import type { CardMenu } from "../card-menu";
 import type { CardTextEdit } from "../card-text-edit";
 import type { CardToolbar } from "../card-toolbar";
@@ -31,24 +30,17 @@ import { focusViewport, READABLE_ZOOM } from "../viewport-inset";
 import { CARD_WIDTH } from "../../../map-graph";
 import { drawFace, type LevelCard } from "./level-face";
 import { drawLevelLines, wholeLines } from "./level-lines";
+import { LevelCards, marksOf, statusOf } from "./level-cards";
+import { BESIDE, drawInside, WholeMeasure } from "./whole-measure";
 import { LevelTree } from "./level-tree";
 import { hideOriginals, type RefCards } from "./level-originals";
 import { menuLayout } from "./menu-layout";
 import { clearPassage, markPassage } from "../related-cards/passage-mark";
 import type { RelatedJumps } from "../related-cards/related-jumps";
-import { drawCardNames, drawNames, drawReadingFlow, hideEndDots, type Flow, type NextCard } from "./reading-flow";
+import { drawReadingFlow, hideEndDots, type Flow, type NextCard } from "./reading-flow";
 import { drawReadingPage, type LevelShow, type ReadingActions } from "./reading-page";
-import { flowColumns, flowLayout, WIDEST } from "./flow-layout";
-import { headingKey, isDull, partsOf, saysMore, shortName } from "./text-outline";
-import {
-  LEVEL_FOOT,
-  LEVEL_TOP,
-  saidLayout,
-  wholeLayout,
-  type Heights,
-  type LevelBox,
-  type WholeLayout
-} from "./whole-layout";
+import { WIDEST } from "./flow-layout";
+import { LEVEL_FOOT, LEVEL_TOP, wholeLayout, type LevelBox, type WholeLayout } from "./whole-layout";
 
 type Camera = { x: number; y: number; zoom: number };
 
@@ -180,10 +172,18 @@ export class LevelView {
   /** Pages scrolled to their end: read again, they start at the top. */
   private ended = new Set<string>();
   private openedAt = 0;
-  private parts = new Map<string, { text: string; parts: readonly string[] }>();
   /** Another tab stands in front: what was scrolled reads as 0 now. */
   private away = false;
-  constructor(private readonly host: LevelViewHost) {}
+  private readonly cards: LevelCards;
+  private readonly measure: WholeMeasure;
+  constructor(private readonly host: LevelViewHost) {
+    this.cards = new LevelCards(
+      host,
+      id => this.trees.get(this.rootOf.get(id)!)!.tree,
+      () => this.flows
+    );
+    this.measure = new WholeMeasure(this.cards, () => this.layer!);
+  }
 
   /** The camera changed: from some zoom on, a selected card outside this view lists its suggestions. */
   zoomed(): void {
@@ -286,7 +286,7 @@ export class LevelView {
       this.scrolls.clear();
       this.shows.clear();
       this.ended.clear();
-      this.parts.clear();
+      this.cards.forget();
       this.links = [];
       this.passage = null;
     } else if (map && map !== this.map && this.kept && camera) {
@@ -453,7 +453,7 @@ export class LevelView {
     if (!viewportEl?.clientWidth || !stageEl || !this.map || !this.active) return;
     const before = move ? this.places() : null;
     this.keepPlace();
-    if (this.flows) this.countNames();
+    if (this.flows) this.cards.countNames(this.rootOf.keys());
     if (!this.layer?.isConnected) this.layer = stageEl.createDiv("vam-level-layer");
     this.arrange(viewportEl);
     const drawn = JSON.stringify([
@@ -465,7 +465,7 @@ export class LevelView {
       viewportEl.clientHeight,
       [...this.trees.values()].map(({ at, layout }) => [at, layout?.zoom, layout?.folded, layout?.height]),
       [...this.shownIds()].map(id => {
-        const { note, ...said } = this.card(id);
+        const { note, ...said } = this.cards.of(id);
         return [said, trustLevel(note), cardDepth(note), note?.markers];
       }),
       this.map.nodes.length,
@@ -511,18 +511,23 @@ export class LevelView {
     for (const shown of this.trees.values()) {
       const { tree, direction } = shown;
       const nodes = new Map(this.map!.nodes.map(node => [node.id, node]));
-      if (this.flows) shown.layout = this.flowWhole(shown, viewport);
+      if (this.flows) shown.layout = this.measure.flowWhole(shown, viewport, this.map!);
       else
         shown.layout = wholeLayout({
           tree,
           direction,
           width: viewport.clientWidth - BESIDE,
           height: viewport.clientHeight,
-          rootHeight: width => this.rootHeight(tree.rootId, width, viewport.clientHeight - LEVEL_TOP - LEVEL_FOOT),
+          rootHeight: width =>
+            this.measure.rootHeight(tree.rootId, width, viewport.clientHeight - LEVEL_TOP - LEVEL_FOOT),
           at: id => nodes.get(id) ?? { x: 0, y: 0 },
           // As wide as the title and what stands beside it.
           title: id =>
-            [this.titleOf(id), marksOf(this.host.mapCanvas().cardEls.get(id)).tag?.text, this.chipOf(id)?.textContent]
+            [
+              this.cards.titleOf(id),
+              marksOf(this.host.mapCanvas().cardEls.get(id)).tag?.text,
+              this.cards.chipOf(id)?.textContent
+            ]
               .filter(Boolean)
               .join("  ")
         });
@@ -547,81 +552,6 @@ export class LevelView {
     }
     if (alone) closeGaps([...this.trees.values()]);
   }
-  /** The whole map with whole conclusions. To the right and to the left the names of what is in a card have room beside it, else under it. */
-  private flowWhole({ tree, direction }: ShownTree, viewport: HTMLElement): WholeLayout {
-    const width = viewport.clientWidth - BESIDE,
-      height = viewport.clientHeight;
-    const names = tree.kids(tree.rootId).some(id => tree.kids(id).length || this.card(id).parts.length);
-    let columns = flowColumns(width, names);
-    if (columns.stacked || direction === "right" || direction === "left") {
-      const measured = (): Heights => this.measure(tree, columns.card, columns.topic, columns.names, columns.stacked);
-      let heights = measured();
-      if (!columns.stacked && heights.card(tree.rootId) > (height - LEVEL_TOP - LEVEL_FOOT) * TALL_TOPIC) {
-        columns = flowColumns(width, names, true);
-        heights = measured();
-      }
-      return flowLayout({ tree, direction, height, columns, heights });
-    }
-    const nodes = new Map(this.map!.nodes.map(node => [node.id, node]));
-    return saidLayout({ tree, direction, width, height, at: id => nodes.get(id) ?? { x: 0, y: 0 } }, (card, topic) =>
-      this.measure(tree, card, topic, card - 10, true)
-    );
-  }
-  /** How tall the cards of the whole map are at these widths, and the names of what is in them. */
-  private measure(tree: LevelTree, card: number, topic: number, names: number, full: boolean): Heights {
-    const branches = tree.kids(tree.rootId);
-    const known = this.heights;
-    const cardKey = (id: string): string => {
-      const { title, line, look, tag } = this.card(id);
-      const status = id === tree.rootId && !!this.chipOf(id);
-      return JSON.stringify([id === tree.rootId ? topic : card, title, line, look, tag?.text, status]);
-    };
-    const namesKey = (id: string): string => {
-      const { below, parts } = this.card(id);
-      return JSON.stringify([names, full, below.map(({ title }) => title), parts]);
-    };
-    // All at once: measuring one by one would lay the page out anew for each.
-    const probes: Array<[string, HTMLElement]> = [];
-    const probe = (key: string, draw: () => HTMLElement): void => {
-      if (known.has(key)) return;
-      const el = draw();
-      el.addClass("is-measuring");
-      el.style.removeProperty("height");
-      probes.push([key, el]);
-    };
-    for (const id of [tree.rootId, ...branches]) {
-      const root = id === tree.rootId;
-      const look = { face: "full", font: root ? 20 : 15.5, more: 0, topic: root, whole: true } as const;
-      const box = { x: 0, y: 0, w: root ? topic : card, h: 0 };
-      probe(cardKey(id), () => {
-        const face = drawFace(this.layer!, this.card(id), { ...look, box });
-        const chip = root && this.chipOf(id);
-        if (chip) face.querySelector(".vam-level-title")?.after(statusOf(chip, face.createSpan()));
-        return face;
-      });
-      if (!root) probe(namesKey(id), () => this.drawInside(this.layer!, id, { x: 0, y: 0, w: names, h: 0 }, full));
-    }
-    for (const [key, el] of probes) known.set(key, el.childElementCount ? el.offsetHeight : 0);
-    for (const [, el] of probes) el.remove();
-    return { card: id => known.get(cardKey(id))!, names: id => known.get(namesKey(id))! };
-  }
-  /** The names of what is in a card: the cards below it, or the parts of its text. */
-  private drawInside(parent: HTMLElement, id: string, { x, y, w, h }: LevelBox, full: boolean): HTMLElement {
-    const el = parent.createDiv("vam-level-inside");
-    Object.assign(el.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
-    const { below, parts } = this.card(id);
-    if (below.length) {
-      const names = el.createDiv("vam-level-inside-cards");
-      drawCardNames(names, below, full ? undefined : shortName);
-    } else if (parts.length)
-      drawNames(
-        el.createDiv("vam-read-inside-parts"),
-        parts,
-        (event, part) => this.press(event, id, () => this.open(id, true, { part })),
-        shortName
-      );
-    return el;
-  }
   /** What stays as it is on the canvas: the trees this view does not show, pictures and loose text. */
   private others(): LevelBox[] {
     const { cardEls, textEls } = this.host.mapCanvas();
@@ -641,28 +571,6 @@ export class LevelView {
     }
     return boxes;
   }
-  private heights = new Map<string, number>();
-  /** The topic says its whole conclusion: it is as tall as that needs. */
-  private rootHeight(id: string, width: number, room: number): number {
-    const card = this.card(id);
-    const key = `${Math.round(width)}|${Math.round(room)}|${card.title}|${card.line}`;
-    const known = this.heights.get(key);
-    if (known) return known;
-    const probe = drawFace(this.layer!, card, {
-      box: { x: 0, y: 0, w: width, h: 0 },
-      face: "full",
-      font: 20,
-      more: 0,
-      topic: true
-    });
-    probe.addClass("is-measuring");
-    probe.style.removeProperty("height");
-    // Its whole conclusion, as far as the screen is high; what is longer ends in an ellipsis (level-face.ts).
-    const height = Math.min(Math.max(300, room), Math.max(60, probe.offsetHeight));
-    probe.remove();
-    this.heights.set(key, height);
-    return height;
-  }
   private drawWhole(layer: HTMLElement, rootId: string, { tree, direction, layout, at }: ShownTree): void {
     if (!layout) return;
     const tier = layer.createDiv("vam-level-tree");
@@ -672,7 +580,7 @@ export class LevelView {
     for (const [id, box] of layout.boxes) {
       const depth = tree.depth(id);
       const below = tree.kids(id).length;
-      const face = drawFace(tier, this.card(id), {
+      const face = drawFace(tier, this.cards.of(id), {
         box,
         face: layout.faces.get(id)!,
         font: layout.fonts[depth],
@@ -686,7 +594,10 @@ export class LevelView {
       face.tabIndex = id === (last ?? rootId) ? 0 : -1;
     }
     for (const [id, box] of layout.inside ?? []) {
-      const names = this.drawInside(tier, id, box, layout.stacked || (direction !== "right" && direction !== "left"));
+      const full = layout.stacked || (direction !== "right" && direction !== "left");
+      const names = drawInside(tier, this.cards.of(id), box, full, (event, part) =>
+        this.press(event, id, () => this.open(id, true, { part }))
+      );
       for (const name of Array.from(names.querySelectorAll<HTMLElement>(".vam-card-name"))) {
         this.listen(name, name.dataset.levelId!);
         if (!this.at) this.faces.set(name.dataset.levelId!, name);
@@ -731,7 +642,7 @@ export class LevelView {
     const way = new Set([...tree.above(id), id]);
     for (const [key, box] of menu.boxes) {
       const depth = tree.depth(key);
-      const card = this.card(key);
+      const card = this.cards.of(key);
       const face = drawFace(inside, card, {
         box,
         face: "name",
@@ -752,6 +663,7 @@ export class LevelView {
     const main = page.createDiv("vam-level-main");
     const bare = canvas.clientWidth < BARE;
     page.toggleClass("is-bare", bare);
+    page.toggleClass("is-thin", thin || bare);
     main.style.left = `${aside + (bare ? 20 : menu.end + (thin ? 22 : 46))}px`;
     main.style.right = `${aside + 20}px`;
     const suggested = this.host.suggested().cards.of(id);
@@ -787,9 +699,9 @@ export class LevelView {
   ): Flow | null {
     const related = this.host.relatedJumps();
     const page = {
-      card: this.card(id),
-      path: tree.above(id).map(up => this.card(up)),
-      kids: tree.kids(id).map(kid => this.card(kid)),
+      card: this.cards.of(id),
+      path: tree.above(id).map(up => this.cards.of(up)),
+      kids: tree.kids(id).map(kid => this.cards.of(kid)),
       show: this.show === "related" && !related.offered(id) ? this.beside : this.show,
       beside: this.beside,
       suggested,
@@ -820,12 +732,16 @@ export class LevelView {
     const link = this.linkTo(id);
     return drawReadingFlow(
       main,
-      { ...page, next: this.nextOf(tree, id), cameFrom: link && this.titleOf(link.from) },
+      { ...page, next: this.nextOf(tree, id), cameFrom: link && this.cards.titleOf(link.from) },
       {
         ...actions,
         open: (event, to, part) => this.press(event, to, () => this.open(to, true, { part })),
         goOn: to => this.open(to, true, { fresh: true }),
         up: () => this.up(),
+        toText: part => {
+          this.show = this.beside = this.firstShown(tree, id, "kids");
+          this.open(id, true, { part: part ?? "" });
+        },
         backToText: () => this.back()
       }
     );
@@ -833,10 +749,14 @@ export class LevelView {
   /** Where reading goes from the end of a card: into the cards below, else to the next one, else to the next group. */
   private nextOf(tree: LevelTree, id: string): NextCard | null {
     const [first] = tree.kids(id);
-    if (first) return { id: first, title: this.titleOf(first), kind: "below" };
+    if (first) return { id: first, title: this.cards.titleOf(first), kind: "below" };
     const next = tree.step(id, 1);
     if (!next) return null;
-    return { id: next, title: this.titleOf(next), kind: tree.parent(next) === tree.parent(id) ? "next" : "block" };
+    return {
+      id: next,
+      title: this.cards.titleOf(next),
+      kind: tree.parent(next) === tree.parent(id) ? "next" : "block"
+    };
   }
   /** What a page is opened for: a part of its text, or, coming up from a card below, that card. */
   private arrive(flow: Flow, tree: LevelTree, id: string, texts: readonly Promise<void>[]): void {
@@ -998,8 +918,8 @@ export class LevelView {
     const kids = tree.kids(id);
     if (!kids.length) return "text";
     const says = ({ line, points, body }: LevelCard): boolean => !!(line || points || body);
-    const blank = kids.every(kid => !says(this.card(kid)));
-    return blank && says(this.card(id)) ? whenBlank : "kids";
+    const blank = kids.every(kid => !says(this.cards.of(kid)));
+    return blank && says(this.cards.of(id)) ? whenBlank : "kids";
   }
   /** The open card and where it is scrolled to, to come back to; null while no card is open. */
   place(): LevelPlace | null {
@@ -1329,76 +1249,6 @@ export class LevelView {
     this.host.render();
   }
 
-  // ---- What a card says ----
-
-  private card(id: string): LevelCard {
-    const { notes } = this.host.session();
-    const tree = this.trees.get(this.rootOf.get(id)!)!.tree;
-    const below = tree.kids(id).map(kid => ({ id: kid, title: this.titleOf(kid) }));
-    const text = this.textOf(id);
-    if (text !== undefined) {
-      const [, ...rest] = text.split("\n");
-      const base = { why: "", kind: "", ...UNMARKED, below, parts: [], note: undefined, color: undefined, text: true };
-      return { id, title: this.titleOf(id), line: "", points: "", body: rest.join("\n").trim(), ...base };
-    }
-    const note = notes.get(id);
-    const plain = this.host.plain();
-    const shown = note && plain.previewNote(id, note);
-    const drawn = this.host.mapCanvas().cardEls.get(id);
-    const said = shown?.preview.trim() === shown?.summary.trim();
-    const summary = shown && !plain.lacksSummary(id, note.summary) ? shown.summary : "";
-    return {
-      id,
-      title: this.titleOf(id),
-      line: summary ? cardSummary(summary) : "",
-      points: shown && !said ? [unsaidSummary(summary, shown.preview), shown.preview].filter(Boolean).join("\n\n") : "",
-      body:
-        note && saysMore(note.detail, summary)
-          ? [note.detailLead, note.detail && this.host.suggested().cards.textWithout(id, note.detail)]
-              .filter(Boolean)
-              .join("\n\n")
-          : "",
-      why: drawn?.dataset.changeWhy ?? "",
-      ...marksOf(drawn, note?.status),
-      // One quiet mark says it, not the whole card in its colour.
-      ...(this.flows ? { change: "" } : {}),
-      kind: drawn?.querySelector(".vam-hypothesis-tag")?.textContent ?? "",
-      below,
-      parts: below.length
-        ? []
-        : this.partsIn(id, note?.detail ?? "").filter(part => !this.shared.has(headingKey(part))),
-      note,
-      color: note?.color,
-      text: false
-    };
-  }
-  /** What a card without cards below has inside, by the names of its parts; those that say nothing about it are left out. */
-  private partsIn(id: string, text: string): readonly string[] {
-    const known = this.parts.get(id);
-    if (known?.text === text) return known.parts;
-    const parts = partsOf(text).filter(part => !isDull(part));
-    this.parts.set(id, { text, parts });
-    return parts;
-  }
-  /** How many cards of the map have a part of this name. */
-  private countNames(): void {
-    const { notes } = this.host.session();
-    const count = new Map<string, number>();
-    for (const id of this.rootOf.keys())
-      for (const key of new Set(this.partsIn(id, notes.get(id)?.detail ?? "").map(headingKey)))
-        count.set(key, (count.get(key) ?? 0) + 1);
-    this.shared = new Set([...count].filter(([, cards]) => cards >= SHARED_NAME).map(([key]) => key));
-  }
-  private shared = new Set<string>();
-  private titleOf(id: string): string {
-    const node = this.map?.nodes.find(item => item.id === id);
-    if (node) return this.host.session().notes.get(id)?.title ?? node.path.split("/").pop()!.replace(/\.md$/, "");
-    return this.textOf(id)?.split("\n")[0].trim() ?? "";
-  }
-  private textOf(id: string): string | undefined {
-    const item = this.map?.canvasItems?.find(each => each.id === id);
-    return item?.kind === "text" ? (item as TextItem).text : undefined;
-  }
   private shownIds(): Set<string> {
     const ids = new Set([...this.trees.values()].flatMap(({ layout }) => [...(layout?.boxes.keys() ?? [])]));
     if (!this.at) return ids;
@@ -1406,10 +1256,6 @@ export class LevelView {
     for (const id of [...tree.above(this.at), ...tree.kids(tree.parent(this.at) ?? this.at), ...tree.kids(this.at)])
       ids.add(id);
     return ids.add(this.at);
-  }
-
-  private chipOf(id: string): HTMLElement | null | undefined {
-    return this.host.mapCanvas().cardEls.get(id)?.querySelector<HTMLElement>(".vam-node-header > .vam-status");
   }
 
   // ---- What changes while it stands there ----
@@ -1428,7 +1274,7 @@ export class LevelView {
     const head = this.page?.querySelector<HTMLElement>(".vam-read-head");
     if (head && this.at) chips.push([this.at, head]);
     for (const [id, into] of chips) {
-      const from = this.chipOf(id);
+      const from = this.cards.chipOf(id);
       let chip = into.querySelector<HTMLElement>(":scope > .vam-level-status");
       if (!from) {
         chip?.remove();
@@ -1574,19 +1420,6 @@ export class LevelView {
   }
 }
 
-/** What runs on a card, said as the map's own card says it. */
-function statusOf(from: HTMLElement, chip: HTMLElement): HTMLElement {
-  chip.className = `${from.className} vam-level-status`;
-  if (chip.textContent !== from.textContent) chip.textContent = from.textContent;
-  chip.title = from.textContent ?? "";
-  return chip;
-}
-/** The topic beside its cards takes at most this much of the height of the screen, or it gets a wider column. */
-const TALL_TOPIC = 0.5;
-/** A part name on this many cards of a map comes from a template: it does not say what one of them is about. */
-const SHARED_NAME = 3;
-/** The tabs of a tree (plain-tab-bar.ts) stand right of it. */
-const BESIDE = 40;
 /** Between two trees, or a tree and what stands beside it. */
 const ROOM = 96;
 const touches = (a: LevelBox, b: LevelBox): boolean =>
@@ -1609,22 +1442,6 @@ const areaOf = (at: { x: number; y: number }, layout: WholeLayout): LevelBox => 
 });
 /** The words of a card can be read on the map from here on. */
 const LEAVING_ZOOM = 0.9;
-const UNMARKED = { tag: null, change: "", status: "", failed: "", look: {} };
-/** What the map's own card says about itself besides its words. */
-function marksOf(card?: HTMLElement, status = ""): Pick<LevelCard, "tag" | "change" | "status" | "failed" | "look"> {
-  const tag = card?.querySelector<HTMLElement>(":scope > :is(.vam-change-tag, .vam-proof-tag)");
-  return {
-    tag: tag ? { text: tag.textContent ?? "", look: tag.className, press: pressTag(tag) } : null,
-    change: card?.dataset.treeChange ?? "",
-    status,
-    look: {
-      bold: card?.dataset.topicStyleBold,
-      border: card?.dataset.topicStyleBorder,
-      size: card?.dataset.topicStyleSize
-    },
-    failed: card?.querySelector(":scope > .vam-card-error")?.getAttribute("title") ?? ""
-  };
-}
 const sameCamera = (a: Camera | null | undefined, b: Camera | null | undefined): boolean =>
   !!a && !!b && Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01 && Math.abs(a.zoom - b.zoom) < 0.0001;
 const isGhost = (record: MutationRecord): boolean =>

@@ -180,10 +180,9 @@ test('the whole way: ⓘ, pick, run, and the cards that stayed below High are na
   await dom.tick(); await dom.tick(); await dom.tick();
   assert.equal(h.calls[0][0].rewrite, true, 'the text is written anew, with a backup');
   assert.deepEqual([...h.calls[0][6]], ['a']);
-  assert.equal(notices.length, 1);
-  assert.equal(notices[0].ms, 0, 'it stays until it is closed');
-  assert.match(notices[0].message, /1 now High, 1 not/);
-  btns(notices[0].messageEl)[0].click();
+  assert.equal(notices.length, 0, 'nothing is said: the card frames show it');
+  h.trust.openInfo();
+  btns(h.opened.at(-1).contentEl)[1].click();
   const why = h.opened.at(-1);
   assert.match(text(why.contentEl), /B .*could not be opened.*Next: run it again/);
   // The same list is behind the ⓘ later on.
@@ -193,16 +192,6 @@ test('the whole way: ⓘ, pick, run, and the cards that stayed below High are na
   h.notes.set('b', checked(researched('B')));
   h.trust.openInfo();
   assert.equal(dom.buttons(h.opened.at(-1).contentEl).length, 1);
-});
-
-test('all cards High: one short notice and nothing left to explain', async () => {
-  const proof = { fixed: 0, unverified: 0, unreadable: 0, unchanged: 0, noSources: false, claimsChecked: 4, uncovered: 0 };
-  const h = harness({ selected: 'a', topics: [{ id: 'a', title: 'A', status: 'succeeded', proof }], saved: { 'a.md': checked(researched('A')) } });
-  h.trust.openPicker();
-  btns(h.opened[0].modalEl).at(-1).click();
-  await dom.tick(); await dom.tick(); await dom.tick();
-  assert.match(notices[0].message, /1 now High\./);
-  assert.equal(btns(notices[0].messageEl).length, 0);
 });
 
 test('run again leaves out a card with nothing to check, and one put together from the cards below unless it is the only one', () => {
@@ -219,8 +208,9 @@ test('the reason window names the sentences to look at; a long list is counted, 
   const proof = open => ({ fixed: 0, unverified: 1, unreadable: 0, unchanged: 0, noSources: false, claimsChecked: 4, uncovered: 0, ...(open ? { open, openFrom: open.map(said => ({ said, group: 'unconfirmed', url: 'https://a.org' })) } : {}) });
   const said = async open => {
     const h = harness({ topics: [], saved: { 'a.md': researched('A') } });
-    await h.trust.reportRun('Map.md', [{ id: 'a', title: 'A', status: 'succeeded', proof: proof(open) }], new Map([['a', 'a.md']]));
-    btns(notices.at(-1).messageEl)[0].click();
+    await h.trust.keepRun('Map.md', [{ id: 'a', title: 'A', status: 'succeeded', proof: proof(open) }], new Map([['a', 'a.md']]));
+    h.trust.openInfo();
+    btns(h.opened.at(-1).contentEl)[1].click();
     return text(h.opened.at(-1).contentEl);
   };
   assert.match(await said(['Practise 90 minutes a day.']), /goes back to the page and compares\. A Has a source, but not yet confirmed to say the same Practise 90 minutes a day\. Source ↗ Not necessarily wrong.*Next:/);
@@ -279,56 +269,18 @@ test('the line of a sentence: the detail before the summary, as the reader sees 
   assert.equal(sentenceLine(note, 'Not there.'), undefined);
 });
 
-test('another map is open when the notice is pressed: no button that does nothing, but where to go', () => {
-  const modal = new M.TrustShortfallModal({}, [{ id: 'a', title: 'A', level: 2, gap: 'pages' }], undefined, () => {});
-  modal.open();
-  assert.equal(btns(modal.modalEl).length, 0);
-  assert.match(text(modal.contentEl), /go back to the map/);
-});
-
-test('the toolbar\'s full research says it in its own notice: the report, then which cards stayed below High', async () => {
+test('the toolbar\'s full research keeps why a card stayed below High for the ⓘ, and says nothing', async () => {
   const topics = [{ id: 'a', title: 'A', status: 'succeeded' }, { id: 'b', title: 'B', status: 'succeeded' }];
   const paths = new Map([['a', 'a.md'], ['b', 'b.md']]);
-  const h = harness({ topics, saved: { 'a.md': checked(researched('A')), 'b.md': checked(researched('B'), 'part') } });
-  await h.trust.reportRun('Map.md', topics, paths, 'REPORT.');
-  assert.equal(notices.length, 1, 'one run, one notice');
-  assert.match(notices[0].message, /^REPORT\. Trust: 1 reached High, 1 did not\./);
-  assert.equal(notices[0].ms, 0);
-  btns(notices[0].messageEl)[0].click();
+  const h = harness({ topics, saved: { 'a.md': checked(researched('A')), 'b.md': researched('B') } });
+  await h.trust.keepRun('Map.md', topics, paths);
+  assert.equal(notices.length, 0);
+  h.trust.openInfo();
+  btns(h.opened.at(-1).contentEl)[1].click();
   assert.match(text(h.opened.at(-1).contentEl), /B .*Next:/);
 
   const high = harness({ topics, saved: { 'a.md': checked(researched('A')) } });
-  await high.trust.reportRun('Map.md', topics.slice(0, 1), paths, 'REPORT.');
-  assert.match(notices[0].message, /^REPORT\. Trust: all 1 cards reached High\./);
-  assert.equal(btns(notices[0].messageEl).length, 0);
-  assert.equal(notices[0].ms, 0, 'the best end waits for the user too');
-
-  const none = harness({ topics, saved: {} });
-  await none.trust.reportRun('Map.md', [], paths, 'REPORT.');
-  assert.equal(notices.map(item => item.message).join(), 'REPORT.', 'a run that wrote nothing still gives its report');
-});
-
-test('the notice outlives its tab: with the tab closed it still explains, and offers no run on it', async () => {
-  const tab = { closed: false };
-  const h = harness({ topics: [], saved: { 'b.md': checked(researched('B'), 'part') }, tab });
-  await h.trust.reportRun('Map.md', [{ id: 'b', title: 'B', status: 'succeeded' }], new Map([['b', 'b.md']]));
-  const press = btns(notices[0].messageEl)[0];
-  press.click();
-  assert.equal(h.opened.length, 1, 'the tab is open: its own window, with the way to run again');
-  tab.closed = true;
-  press.click();
-  assert.equal(h.opened.length, 1, 'nothing is opened from the closed tab');
-});
-
-test('the window names the map its cards are on when another map is on the screen, and so does the list to pick from', async () => {
-  const run = async options => {
-    const h = harness({ topics: [], saved: { 'b.md': checked(researched('B'), 'part') }, ...options });
-    await h.trust.reportRun('Map.md', [{ id: 'b', title: 'B', status: 'succeeded' }], new Map([['b', 'b.md']]));
-    btns(notices[0].messageEl)[0].click();
-    btns(h.opened[0].modalEl).at(-1).click();
-    return h.opened.map(modal => text(modal.titleEl));
-  };
-  assert.deepEqual(await run({}), ['1 did not reach High trust', 'Full research'], 'its own map: no name');
-  for (const shown of [[false], [true, false]])
-    assert.deepEqual(await run({ shown }), ['Investing: 1 did not reach High trust', 'Investing: Full research'], JSON.stringify(shown));
+  await high.trust.keepRun('Map.md', topics.slice(0, 1), paths);
+  high.trust.openInfo();
+  assert.equal(btns(high.opened.at(-1).contentEl).length, 1, 'every card High: nothing to explain');
 });

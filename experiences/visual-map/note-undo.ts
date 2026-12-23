@@ -26,6 +26,7 @@ const TRACKED: readonly (keyof Note)[] = [
   "detailFormatIssues",
   "researchMode",
   "researchOverview",
+  "researchDepthMark",
   "researchOutline",
   "webBasis",
   "researchRetrievedAt",
@@ -49,11 +50,11 @@ const TOGETHER: readonly (readonly [keyof Note, readonly (keyof Note)[]])[] = [
 const TEXT: readonly (keyof Note)[] = ["summary", "detail"];
 
 // The overview and outline marks are flags the note reads as absent: a restore of "absent" has to write false (undefined changes
-// nothing); for the web basis and time it is null.
+// nothing); for the web basis, its time and the depth it is null.
 const valueOf = (note: Note, field: keyof Note): unknown =>
   field === "researchOverview" || field === "researchOutline"
     ? note[field] === true
-    : field === "webBasis" || field === "researchRetrievedAt"
+    : field === "webBasis" || field === "researchRetrievedAt" || field === "researchDepthMark"
       ? (note[field] ?? null)
       : note[field];
 const differs = (a: unknown, b: unknown): boolean => JSON.stringify(a) !== JSON.stringify(b);

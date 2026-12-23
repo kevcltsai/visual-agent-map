@@ -124,7 +124,10 @@ export class CardStyle {
     const box = anchor?.getBoundingClientRect?.();
     const area = open.pop.el.parentElement?.getBoundingClientRect?.();
     if (!box || !area) return;
-    open.pop.el.style.left = `${Math.round(box.left - area.left)}px`;
+    // A button near the right edge (the reading screen of 逐層看): the popover keeps inside.
+    const room = area.width - open.pop.el.offsetWidth - 8;
+    const left = Math.min(box.left - area.left, room > 0 ? room : Infinity);
+    open.pop.el.style.left = `${Math.round(left)}px`;
     open.pop.el.style.top = `${Math.round(box.bottom - area.top + 4)}px`;
   }
   /** Before a repaint: takes the Style popover out of the page; returns the control inside it that held the focus. */

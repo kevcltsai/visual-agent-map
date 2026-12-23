@@ -73,17 +73,16 @@ test('research all reuses a stored plan too: one plan in all, none the second ti
   assert.match(h.asks.find(entry => entry.title === 'Kid1').planBrief, /9%/);
 });
 
-test('research all hands every card it wrote, parents included, to the trust report under its own report', async () => {
+test('research all hands every card it wrote, parents included, to what the trust window says about them', async () => {
   const h = await raHarness({ plan: goodPlan, ask: reportFig1 });
   const told = [];
-  h.view.researchStatus.trust.reportRun = async (...args) => void told.push(args);
+  h.view.researchStatus.trust.keepRun = async (...args) => void told.push(args);
   await h.view.researchAll.startResearchAll();
   assert.equal(told.length, 1);
-  const [path, topics, paths, lead, web] = told[0];
+  const [path, topics, paths, web] = told[0];
   assert.equal(path, MAP);
   assert.deepEqual(plain(topics.map(topic => topic.id).sort()), plain(allIds(h).slice().sort()));
   assert.ok(topics.every(topic => topic.status === 'succeeded' && topic.title && paths.get(topic.id)));
-  assert.match(lead, /3/);
   assert.equal(typeof web, 'boolean');
 });
 

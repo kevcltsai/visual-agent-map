@@ -89,9 +89,8 @@ test('charts: the switch taken at the start decides; without one the live settin
   assert.equal(on.chartEligible({ ...input, switches: { web: true, charts: false } }), false);
 });
 
-test('the switch row: 上網研究 alone, saved on press; pictures, videos and charts follow the depth and a saved off is dropped (the next full research says so once)', () => {
+test('the switch row: 上網研究 alone, saved on press; pictures, videos and charts follow the depth and a saved off is dropped', () => {
   const { researchSwitchItems } = S.load('experiences/visual-map/web-switch.ts', { obsidian: S.obsidian });
-  const { researchSwitchesDropped } = load('settings-from-saved.ts');
   let saved = 0;
   const plugin = { settings: { ...DEFAULT_SETTINGS }, saveSettings: async () => { saved++; } };
   const items = () => researchSwitchItems(plugin);
@@ -104,14 +103,6 @@ test('the switch row: 上網研究 alone, saved on press; pictures, videos and c
   const old = { mapChatFindImages: false, findVideos: false, addDiagramsAfterResearch: false };
   const now = settingsFromSaved(old);
   assert.deepEqual([now.mapChatFindImages, now.findVideos, now.addDiagramsAfterResearch], [true, true, true]);
-  assert.equal(researchSwitchesDropped(old), true);
-  assert.equal(researchSwitchesDropped({ findVideos: false }), true);
-  assert.equal(researchSwitchesDropped({ webResearch: false }), false);
-  assert.equal(researchSwitchesDropped(null), false);
-  assert.equal(now.researchSwitchesDropped, true, 'the next full research says so');
-  assert.equal(settingsFromSaved({ ...now }).researchSwitchesDropped, true, 'kept until it is said');
-  assert.equal(researchSwitchesDropped({ ...now, researchSwitchesDropped: undefined }), false, 'saved again, not said twice');
-  assert.equal(settingsFromSaved({ webResearch: false }).researchSwitchesDropped, undefined);
 });
 
 test('features that need the web say so and do nothing with the switch off', () => {

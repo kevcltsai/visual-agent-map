@@ -15,7 +15,7 @@ integrationTest('node plus adds a child without opening a duplicate right-click 
     createEl(name, options) { const child = element(name); child.text = options?.text; this.children.push(child); if (name === 'button') buttons.push(child); return child; },
     createSpan(options) { const child = element('span'); child.text = options?.text; this.children.push(child); return child; },
     setAttr(name, value) { this[name] = value; }, addClass(name) { this.cls = name; }, toggleClass(name, on) { this.toggled = [name, on]; }, setPointerCapture() {},
-    addEventListener(name, handler) { events.set(`${tag}:${name}`, handler); if (tag === 'button') this.click = handler; }, removeEventListener() {}, querySelector() { return null; }
+    addEventListener(name, handler) { events.set(`${tag}:${name}`, handler); if (tag === 'button') this.click = handler; }, removeEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; }
   });
   const topic = node('parent');
   let detailsShown = false;
@@ -80,7 +80,7 @@ integrationTest('map cards keep the generic map actions; no card exposes an AIM 
     createEl(name, options) { const child = makeElement(name, buttons); child.text = options?.text; this.children.push(child); if (name === 'button') buttons.push(child); return child; },
     createSpan(options) { const child = makeElement('span', buttons); child.text = options?.text; this.children.push(child); return child; },
     setAttr(name, value) { this[name] = value; }, addClass(name) { this.cls = name; }, setPointerCapture() {},
-    addEventListener() {}, removeEventListener() {}, querySelector() { return null; }
+    addEventListener() {}, removeEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; }
   });
   const topic = node('topic');
   const render = doc => {
@@ -109,7 +109,7 @@ integrationTest('a topic waiting in a research batch shows a scheduled frame and
     createEl(name, options) { const child = element(name); child.text = options?.text; child.cls = options?.cls; this.children.push(child); return child; },
     createSpan(options) { const child = element('span'); child.text = options?.text; child.cls = options?.cls; this.children.push(child); return child; },
     setAttr(name, value) { this[name] = value; }, addClass(name) { this.cls = name; },
-    addEventListener() {}, removeEventListener() {}, querySelector() { return null; }, setPointerCapture() {}
+    addEventListener() {}, removeEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; }, setPointerCapture() {}
   });
   const all = (root, predicate) => [...(predicate(root) ? [root] : []), ...root.children.flatMap(child => all(child, predicate))];
   const topic = node('waiting');
@@ -280,7 +280,7 @@ test('card shows a Format not met badge with the issues as tooltip', () => {
     createEl(name, options) { const child = element(name); child.text = options?.text; this.children.push(child); return child; },
     createSpan(options) { const child = element('span'); child.text = options?.text; child.cls = options?.cls; this.children.push(child); return child; },
     setAttr(name, value) { this[name] = value; }, addClass(name) { this.cls = name; },
-    addEventListener() {}, removeEventListener() {}, querySelector() { return null; }, setPointerCapture() {}
+    addEventListener() {}, removeEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; }, setPointerCapture() {}
   });
   const find = (item, predicate) => predicate(item) ? item : item.children.map(child => find(child, predicate)).find(Boolean);
   const topic = node('topic');
@@ -736,7 +736,7 @@ integrationTest('select mode: the narrow bar names Merge / Research by count, ke
   view.selectionState.applySelectionChange(view.selection.replaceMulti(['a', 'b', 'c']));
   const bar = view.selectionBar.renderSelectionBar(selectionDom()('div'));
   const entries = recordMenus(view)(bar.children.find(child => child.classes.has('vam-selection-more')));
-  assert.deepEqual(entries.map(entry => entry.title), ['Synthesize 3 cards', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', 'Delete selected']);
+  assert.deepEqual(entries.map(entry => entry.title), ['Synthesize 3 cards', 'Integrate, choose a direction first…', 'Join them as they are, without AI', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', 'Delete selected']);
   view.selectionState.applySelectionChange(view.selection.replaceMulti(['a']));
   const single = recordMenus(view)(view.selectionBar.renderSelectionBar(selectionDom()('div')).children.find(child => child.classes.has('vam-selection-more')));
   assert.equal(single.find(entry => entry.title === 'Synthesize').disabled, true, 'integration needs two topics');
@@ -1376,7 +1376,7 @@ integrationTest('outline toggles report aria-expanded and the open topic row rep
     createEl(name, value = {}) { const child = element(name, value); this.children.push(child); return child; },
     createSpan(value = {}) { const child = element('span', typeof value === 'string' ? { cls: value } : value); this.children.push(child); return child; },
     addClass(value) { this.cls = `${this.cls} ${value}`.trim(); }, setAttr(name, value) { this[name] = value; }, addEventListener(name, handler) { this.handlers = { ...this.handlers, [name]: handler }; }, remove() {},
-    empty() { this.children = []; }, querySelector() { return null; } });
+    empty() { this.children = []; }, querySelector() { return null; }, querySelectorAll() { return []; } });
   const root = node('root'), child = node('child', root.id), grand = node('grand', child.id);
   const view = new OutlineView({ app: {} }, async () => {}); view.contentEl = element('content');
   view.activePath = 'child.md';
@@ -1630,42 +1630,25 @@ integrationTest('select mode: the Merge button stays focusable, names the reason
   view.plugin.running = new Set(['b.md']);
   assert.equal(bar(['a', 'b']).attrs.title, translate('en', 'ui.merge_busy'));
 });
-integrationTest('merge dialog: Enter confirms once and is consumed; a second Merge press while it is open or queued does nothing', () => {
-  const make = selectionDom(); const opened = [];
-  class FakeModal { constructor(app) { this.app = app; const el = () => { const e = make('div'); e.setText = text => { e.text = text; }; const create = e.createEl.bind(e); e.createEl = (name, init = {}) => { const child = create(name, init); child.value = init.value; child.focus = () => {}; child.select = () => {}; child.createEl = e.createEl; child.setText = e.setText; child.createSpan = e.createSpan; return child; }; return e; }; this.titleEl = el(); this.contentEl = el(); this.modalEl = el(); this.closed = 0; } open() { opened.push(this); this.onOpen(); } close() { this.closed++; this.onClose?.(); } }
-  const shim = { ...obsidian, Modal: FakeModal };
-  const fixture = selectionView(load, {}, shim); const { view } = fixture;
-  view.app = {}; const queued = []; view.mapQueue.enqueue = work => queued.push(work);
+integrationTest('merge: one press starts it, with AI only when a card has content; a second press meanwhile does nothing', async () => {
+  const fixture = selectionView(load); const { view } = fixture; const began = [];
+  const queued = []; view.mapQueue.enqueue = work => queued.push(work);
+  let done; view.mergeFlow.startMergeDraft = () => { began.push('ai'); return new Promise(resolve => { done = resolve; }); };
+  view.mergeFlow.mergeSelected = async title => { began.push(`plain ${title}`); };
   view.selection.toggleMultiSelect(); fixture.build();
   view.selection.replaceMulti([]);
-  view.mergeFlow.openMerge(); assert.equal(opened.length, 0, 'empty selection is a no-op');
+  view.mergeFlow.openMerge(); assert.equal(queued.length, 0, 'empty selection is a no-op');
   view.selection.replaceMulti(['a', 'b']);
-  view.mergeFlow.openMerge(); view.mergeFlow.openMerge(); assert.equal(opened.length, 1, 'a second press while the dialog is open is ignored');
-  const modal = opened[0]; const input = modal.contentEl.children.find(c => c.tag === 'input');
-  let prevented = 0, run = 0;
-  input.handlers.get('keydown')({ key: 'Enter', isComposing: false, preventDefault() { prevented++; } });
-  assert.equal(prevented, 1, 'the Enter is consumed so it cannot click the button that regains focus');
-  assert.equal(queued.length, 1); assert.equal(modal.closed, 1);
-  view.mergeFlow.openMerge(); assert.equal(opened.length, 1, 'still ignored while the merge write is queued');
-  // A cancelled dialog frees the button again.
-  queued.length = 0; view.mergeFlow.mergeOpen = false; view.mergeFlow.openMerge(); assert.equal(opened.length, 2);
-  opened[1].close(); view.mergeFlow.openMerge(); assert.equal(opened.length, 3);
-});
-integrationTest('merge dialog offers AI only when a selected card has Detail, and an AI merge in progress blocks a second dialog', () => {
-  const make = selectionDom(); const opened = [];
-  class FakeModal { constructor(app) { this.app = app; const el = () => { const e = make('div'); e.setText = text => { e.text = text; }; const create = e.createEl.bind(e); e.createEl = (name, init = {}) => { const child = create(name, init); child.value = init.value; child.type = init.type; child.focus = () => {}; child.select = () => {}; child.createEl = e.createEl; child.setText = e.setText; child.createSpan = e.createSpan; return child; }; return e; }; this.titleEl = el(); this.contentEl = el(); this.modalEl = el(); } open() { opened.push(this); this.onOpen(); } close() { this.onClose?.(); } }
-  const fixture = selectionView(load, {}, { ...obsidian, Modal: FakeModal }); const { view } = fixture;
-  view.app = {}; view.mapQueue.enqueue = () => {}; view.selection.toggleMultiSelect(); fixture.build();
-  const checkbox = modal => modal.contentEl.children.flatMap(function walk(c) { return [c, ...c.children.flatMap(walk)]; }).find(c => c.type === 'checkbox');
-  view.selection.replaceMulti(['a', 'b']);
-  view.mergeFlow.openMerge(); assert.equal(checkbox(opened[0]), undefined, 'no content: the plain structure merge');
-  opened[0].close();
+  view.mergeFlow.openMerge(); view.mergeFlow.openMerge(); assert.equal(queued.length, 1, 'no content: joined in the write queue, once');
+  await queued.pop()(); assert.equal(began.length, 1); assert.match(began[0], /^plain /);
   view.notes.get('b').detail = 'Has content';
-  view.mergeFlow.openMerge(); assert.ok(checkbox(opened[1]), 'content: the AI merge with its skip option');
-  opened[1].close();
-  // A running merge on this map only reports itself; its sources stay locked after it fails or finishes a draft.
+  view.mergeFlow.openMerge(); view.mergeFlow.openMerge(); assert.deepEqual(began.slice(1), ['ai'], 'content: the AI merges, once');
+  done(true); await new Promise(resolve => setImmediate(resolve));
+  view.mergeFlow.openMerge(undefined, undefined, true); assert.equal(queued.length, 1, '「不用 AI，直接接起來」 joins them although a card has content');
+  await queued.pop()(); assert.equal(began.length, 3); assert.match(began[2], /^plain /);
+  // A running merge on this map only reports itself.
   view.mergeFlow.mergeDrafts.tasks.set(view.path, { mapPath: view.path, state: 'running', sources: [{ id: 'a', path: 'a' }, { id: 'b', path: 'b' }], controller: new AbortController() });
-  view.mergeFlow.openMerge(); assert.equal(opened.length, 2, 'no second dialog while a merge is running');
+  view.mergeFlow.openMerge(); assert.equal(began.length, 3, 'no second merge while one is running');
 });
 
 // ---- AI mode Quick / Standard ----------------------------------------------------------------------------------------
@@ -4190,7 +4173,7 @@ test('bug bash #03: no "+" circle is left over the width handle; the toolbar tha
   assert.doesNotMatch(cssRules(css, /^\.vam-card-resize-y$|^\.vam-card-resize-corner$/).map(r => r.body).join(''), /pointer-events:\s*none/, 'height and corner handles are untouched');
 });
 // ---- bug bash A #04: the hover preview never covers the card it describes ----
-function hoverHarness(hostWidth, hostHeight, cardRect, { tools = null, selectedNeighbours = [], previewScale = 120 } = {}) {
+function hoverHarness(hostWidth, hostHeight, cardRect, { tools = null, selectedNeighbours = [], previewScale = 120, why } = {}) {
   const { VisualAgentMapView } = require('../support-replay.cjs').load('experiences/visual-map/view.ts', { obsidian: { ...obsidian, Component: class {}, MarkdownRenderChild: class {}, MarkdownRenderer: { render() { return Promise.resolve(); } } } }, {
     window: { setTimeout, clearTimeout }, CSS: { escape: s => s }, createDiv: o => dom.element('div', o), createEl: (tag, o) => dom.element(tag, o)
   });
@@ -4200,7 +4183,7 @@ function hoverHarness(hostWidth, hostHeight, cardRect, { tools = null, selectedN
   const view = Object.create(VisualAgentMapView.prototype);
   Object.assign(view, { app: { vault: { getAbstractFileByPath: () => null } }, contentEl: { querySelector: () => host }, plugin: { settings: { previewScale }, researchProgress: null }, map: { nodes: [{ id: 'a', path: 'a.md' }] }, presentation: null, hoverCard: null });
   const box = rect => ({ ...rect, width: rect.right - rect.left, height: rect.bottom - rect.top });
-  const card = { dataset: { nodeId: 'a' }, getBoundingClientRect: () => cardRect, querySelector: selector => (selector === '.vam-node-tools' && tools ? { getBoundingClientRect: () => box(tools) } : null) };
+  const card = { dataset: { nodeId: 'a', ...(why ? { changeWhy: why } : {}) }, getBoundingClientRect: () => cardRect, querySelector: selector => (selector === '.vam-node-tools' && tools ? { getBoundingClientRect: () => box(tools) } : null) };
   const neighbour = (rect, selected) => ({ classList: { contains: name => name === 'is-selected' && selected }, getBoundingClientRect: () => box(rect), querySelector: () => null });
   view.mapCanvas.cardEls = new Map([['a', card], ...selectedNeighbours.map((rect, i) => [`n${i}`, neighbour(rect, true)]), ['unselected', neighbour({ left: 0, top: 0, right: hostWidth, bottom: hostHeight }, false)]]);
   view.hoverPreview.showHoverCard(card, { title: 'T', summary: '', preview: 'body' });
@@ -4208,6 +4191,14 @@ function hoverHarness(hostWidth, hostHeight, cardRect, { tools = null, selectedN
   const px = key => (view.hoverPreview.hoverCard ? parseFloat(view.hoverPreview.hoverCard.style[key]) : NaN);
   return { shown: !!view.hoverPreview.hoverCard, left: px('left'), top: px('top'), width: px('width'), maxHeight: px('maxHeight'), preview };
 }
+test('why a card is marked, and what to do, is in its preview, under the title; a card without a mark has no such line', () => {
+  const card = { left: 150, top: 200, right: 250, bottom: 260 };
+  const lines = preview => preview.children.filter(item => /vam-hover-why/.test(item.cls ?? '')).map(item => item.text);
+  const marked = hoverHarness(1200, 800, card, { why: 'Changed since\nNext: Synthesize' }).preview;
+  assert.deepEqual(lines(marked), ['Changed since\nNext: Synthesize']);
+  assert.match(marked.children[1].cls, /vam-hover-why/, 'right under the title');
+  assert.deepEqual(lines(hoverHarness(1200, 800, card).preview), []);
+});
 const intersects = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 test('bug bash #04: a narrow canvas puts the preview beside, above or below the card, never over it; a wide canvas keeps it on the right', () => {
   const card = { left: 150, top: 200, right: 250, bottom: 260 };
@@ -4983,13 +4974,7 @@ test('B17 styles: the narrow header hides all but title, undo and ⋯; the chat 
   assert.match(css, /\.vam-view\.is-header-narrow \.vam-aim-statusbar, \.vam-view\.is-header-narrow \.vam-integration-progress \{[^}]*flex-wrap: nowrap;/);
   assert.match(css, /\.vam-view\.is-header-narrow \.vam-aim-statusbar > span, \.vam-view\.is-header-narrow \.vam-integration-progress > span \{[^}]*text-overflow: ellipsis;/);
   assert.match(css, /\.vam-view\.is-header-narrow \.vam-aim-statusbar > button, \.vam-view\.is-header-narrow \.vam-integration-progress > button \{[^}]*flex: none;/);
-  const pinned = css.match(/\.vam-view\.is-header-narrow \.vam-multi-research-statusbar \{([^}]*)\}/);
-  assert.ok(pinned, 'narrow research bar rule');
-  assert.match(pinned[1], /position: sticky;/); assert.match(pinned[1], /top: 0;/);
-  const zOf = re => Number(css.match(re)[1]);
-  const barZ = Number(pinned[1].match(/z-index: (\d+);/)[1]);
-  assert.ok(barZ > zOf(/\.vam-selection-bar \{[^}]*z-index: (\d+)/), 'above the selection bar');
-  assert.ok(!/\.vam-zoom-controls \{[^}]*z-index: (\d+)/.test(css) || barZ > zOf(/\.vam-zoom-controls \{[^}]*z-index: (\d+)/), 'above the zoom bar');
+  assert.doesNotMatch(css, /vam-multi-research-statusbar/, 'a research has no bar of its own: its count and Stop are in the header');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/canvas-chrome.ts'), 'utf8');
   assert.match(source, /const CHAT_RAIL_WIDTH = 28;/);
 });

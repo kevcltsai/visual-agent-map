@@ -40,7 +40,7 @@ function fakeChat(control) {
 
 async function harness({ items, caps = { imageInput: { maxEdgePx: 1568, maxBytes: 5 * 1024 * 1024 } }, uuids = [] } = {}) {
   const { repo, app, contents, files } = fixture('en');
-  const settings = { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'claude:sonnet' };
+  const settings = { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'claude:sonnet', mapChatRecords: false };
   repo.settings = settings;
   const doc = { id: 'map-a', title: 'Cuts', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
@@ -504,21 +504,20 @@ test('P4a seen: only a turn that really sent a picture is marked "seen", with th
   assert.equal(h.chat.marks.length, 3, 'no picture: no seen line');
 });
 
-test('P4a undo: "apply at once" gives the turn the undo step of its reply; "show me first" never does, nor does a reply that wrote nothing', async () => {
+test('P4a undo: "apply at once" writes one step for its reply, which the button beside it takes back; "show me first" and a reply that wrote nothing write none', async () => {
   const h = await harness();
   h.plugin.settings.mapChatImageMode = 'direct'; h.select('img1');
   h.control.reply = async () => ({ reply: 'Placed', actions: placeAnchor, rejected: [] });
   await h.send('place');
-  const mark = h.chat.marks.at(-1);
-  assert.equal(mark.replyUndo.token, h.view.history.undoEntry, 'the token is the reply step');
-  assert.equal(h.view.chatHost().replyUndoState(mark.replyUndo.token), 'top');
+  const step = h.view.history.undoEntry;
+  assert.equal(h.view.chatHost().replyUndoState(step), 'top');
   h.control.reply = async () => ({ reply: 'Nothing to do', actions: [], rejected: [] });
   await h.send('again');
-  assert.equal(h.chat.marks.at(-1).replyUndo, undefined, 'a reply that wrote nothing has no button');
+  assert.equal(h.view.history.undoEntry, step, 'a reply that wrote nothing adds no step');
   const p = await harness(); p.select('img1');
   p.control.reply = async () => ({ reply: 'Placed', actions: placeAnchor, rejected: [] });
   await p.send('place');
-  assert.equal(p.chat.plans.length, 1); assert.equal(p.chat.marks.every(m => m.replyUndo === undefined), true, 'preview mode: no button');
+  assert.equal(p.chat.plans.length, 1);
   assert.equal(p.view.history.undoEntry, undefined);
 });
 
@@ -527,7 +526,7 @@ test('P4a undo (counter-example): the button undoes one step only while the repl
   h.plugin.settings.mapChatImageMode = 'direct'; h.select('img1');
   h.control.reply = async () => ({ reply: 'Placed', actions: placeAnchor, rejected: [] });
   await h.send('place');
-  const host = h.view.chatHost(); const token = h.chat.marks.at(-1).replyUndo.token;
+  const host = h.view.chatHost(); const token = h.view.history.undoEntry;
   const placed = plain(await h.saved());
   h.view.history.push({ undo: async () => {}, redo: async () => {}, label: 'later edit' });
   assert.equal(host.replyUndoState(token), 'other');
@@ -552,7 +551,7 @@ test('F-a B2 undo button goes through the write queue: the save raises no outsid
   h.plugin.settings.mapChatImageMode = 'direct'; h.select('img1');
   h.control.reply = async () => ({ reply: 'Placed', actions: placeAnchor, rejected: [] });
   await h.send('place');
-  const host = h.view.chatHost(); const token = h.chat.marks.at(-1).replyUndo.token;
+  const host = h.view.chatHost(); const token = h.view.history.undoEntry;
   h.control.outsideEdits.length = 0;
   assert.equal(await host.undoReply(token), 'undone');
   assert.equal((await h.image()).anchors.length, 1, 'the anchor of the reply is gone');
@@ -569,7 +568,7 @@ test('F-a B2 the top-of-stack check runs inside the queue: a step pushed while t
   h.plugin.settings.mapChatImageMode = 'direct'; h.select('img1');
   h.control.reply = async () => ({ reply: 'Placed', actions: placeAnchor, rejected: [] });
   await h.send('place');
-  const host = h.view.chatHost(); const token = h.chat.marks.at(-1).replyUndo.token;
+  const host = h.view.chatHost(); const token = h.view.history.undoEntry;
   const gate = deferred();
   const busy = h.plugin.mutate(() => gate.promise);
   const pressed = host.undoReply(token);

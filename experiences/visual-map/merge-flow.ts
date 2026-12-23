@@ -3,7 +3,7 @@ import type { DetailTemplate } from "../../ai/detail-templates";
 import { type MergeDraftPorts, MergeDrafts, type ChatReplyStep, type MergeTask } from "./merge-drafts";
 import { MergeDraftModal } from "./merge-draft-modal";
 import { isTransactionError, type TransactionEntry } from "./map-transaction";
-import { backgroundResultNotice, lateUndoNotice } from "../../ui/background-run";
+import { backgroundResultNotice } from "../../ui/background-run";
 import { noteLanguageOf, outputStructure, t } from "../../i18n";
 import { Notice } from "obsidian";
 import { documentsSnapshot, type ReferenceGroup } from "../../ai/reference-materials";
@@ -16,6 +16,8 @@ import {
   findingList,
   type MergeCheckResult
 } from "../../core/steps/task/merge-check";
+import { justDoneOf } from "./just-done";
+import { errorNotice } from "./note-style-picker";
 import { mergeGoalTask } from "./steps/fragments";
 import {
   type Note,
@@ -40,7 +42,6 @@ import {
   mergedStatus,
   mergedSummary,
   mergeEligibility,
-  MergeTopicsModal,
   type MergeEligibility
 } from "./merge-topics";
 import type { TopicSelection } from "./topic-selection";
@@ -104,9 +105,9 @@ export interface MergeHost {
   };
 }
 
-/** Merging topics of a map: the dialog, the AI merge with its content check, the writes and their undo. */
+/** Merging topics of a map: the AI merge with its content check, the writes and their undo. */
 export class MergeFlow {
-  /** A merge dialog is open or its write is queued; a second Merge press (or the Enter that confirmed) is ignored. */
+  /** A merge is starting or its write is queued; a second Merge press is ignored. */
   mergeOpen = false;
   readonly mergeDrafts: MergeDrafts;
   /** The Notice of the last merge whose content check failed (it stays until dismissed); hidden when its draft goes. */
@@ -115,6 +116,8 @@ export class MergeFlow {
   private lastDroppedCycles = 0;
   /** Relations the last merge dropped because the merged topic already had one with the same other topic (one relation per pair, decision 37). */
   private lastDroppedSamePair = 0;
+  /** The card the last merge wrote. */
+  private lastMerged = "";
   constructor(private readonly host: MergeHost) {
     this.mergeDrafts = new MergeDrafts({
       path: () => this.path,
@@ -171,11 +174,15 @@ export class MergeFlow {
       busy: node => this.host.locks.held(node, except)
     });
   }
-  /** Asks for the merged topic's name, then merges in the write queue (which checks everything again). */
+  /**
+   * Merges at once: with AI where a card has content (the AI names the card), else the texts joined in the write queue, which
+   * checks everything again. `plain`: joined without AI in any case, under the first card's name.
+   */
   openMerge(
     ids: ReadonlySet<string> = this.host.selection().state.multiSelected,
     /** The tree proposal's merge: told once, true only when the merge really happened (not cancelled, not handed to the AI). */
-    settled?: (merged: boolean) => void
+    settled?: (merged: boolean) => void,
+    plain = false
   ): void {
     if (!this.map || this.mergeOpen || !ids.size) {
       settled?.(false);
@@ -200,63 +207,46 @@ export class MergeFlow {
       targetId: check.targetId,
       sources: check.sources.map(source => ({ id: source.id, path: source.path }))
     };
-    // AI lock: a merge by hand stays possible, but the dialog offers no AI merge.
+    // AI lock: the texts can still be joined, but not by AI.
     const locked = !!this.host.locks.reason(
       check.sources.map(source => source.id),
       check.targetId
     );
-    if (locked) new Notice(t("ui.ai_locked_notice"));
-    const withContent =
+    if (locked && !plain) new Notice(t("ui.ai_locked_notice"));
+    const withAi =
+      !plain &&
       !locked &&
       hasMergeContent(
         check.sources.map(source => this.host.notes().get(source.id)),
         isPlaceholder
       );
+    const first = check.sources.find(source => this.host.notes().get(source.id)?.aiLocked) ?? check.sources[0];
+    const title = this.host.notes().get(first.id)?.title ?? "";
     this.mergeOpen = true;
-    new MergeTopicsModal(
-      this.app,
-      snapshot.sources.length,
-      this.host
-        .notes()
-        .get((check.sources.find(source => this.host.notes().get(source.id)?.aiLocked) ?? check.sources[0]).id)
-        ?.title ?? "",
-      title =>
-        this.host.queue.enqueue(async () => {
-          let merged = false;
-          try {
-            await this.mergeSelected(title, snapshot);
-            merged = snapshot.sources.every(
-              source => source.id === check.targetId || !this.map?.nodes.some(node => node.id === source.id)
-            );
-          } finally {
-            this.mergeOpen = false;
-            settled?.(merged);
-          }
-        }),
-      () => {
+    if (withAi) {
+      void this.startMergeDraft(title, snapshot, () => {}, new AbortController().signal)
+        .catch((error: unknown) => errorNotice(error))
+        .finally(() => {
+          this.mergeOpen = false;
+          settled?.(false);
+        });
+      return;
+    }
+    this.host.queue.enqueue(async () => {
+      let merged = false;
+      try {
+        await this.mergeSelected(title, snapshot);
+        merged = snapshot.sources.every(
+          source => source.id === check.targetId || !this.map?.nodes.some(node => node.id === source.id)
+        );
+      } finally {
         this.mergeOpen = false;
-        settled?.(false);
-      },
-      withContent
-        ? {
-            start: (title, started, signal) =>
-              this.startMergeDraft(
-                title,
-                snapshot,
-                () => {
-                  started();
-                  settled?.(false);
-                },
-                signal
-              )
-          }
-        : undefined,
-      check.targetId ? (this.host.notes().get(check.targetId)?.title ?? "") : undefined
-    ).open();
+        settled?.(merged);
+      }
+    });
   }
   /**
-   * Starts the AI merge from the dialog. The usage notice comes first (declining leaves the dialog open and starts
-   * nothing); once accepted, `started` hides the dialog and the task lives on the cards and the status bar until the
+   * Starts the AI merge. The usage notice comes first (declining starts nothing); once accepted, `started` runs and the task lives on the cards and the status bar until the
    * merged result is written (no draft review). Resolves false when AI did not start.
    */
   async startMergeDraft(
@@ -360,20 +350,8 @@ export class MergeFlow {
       entry = step.entry;
       folded = true;
     }
-    const done = t("ui.merge_done_0", task.title);
-    // The Undo button only while this merge is still the newest history step.
-    if (entry && (entry !== previous || folded))
-      backgroundResultNotice(
-        done,
-        {
-          label: t("ui.undo"),
-          open: () => {
-            this.undoMerge(entry);
-          }
-        },
-        MERGE_DONE_NOTICE_MS
-      );
-    else backgroundResultNotice(done, undefined, MERGE_DONE_NOTICE_MS);
+    // The Undo only while this merge is still the newest history step.
+    this.markMerged(entry && (entry !== previous || folded) ? entry : undefined);
   }
   /** What the content check found, as lists (the same lists the repair request gets). */
   private mergeFindings(check: MergeCheckResult, limit?: number): string {
@@ -734,9 +712,9 @@ export class MergeFlow {
     const mergeStep = this.mergeEntry(entry);
     this.host.history().push(mergeStep);
     this.host.selection().afterMerge(created.id);
-    // A merge by hand has no result notice of its own (the AI merge shows one): say it is done and offer the undo.
-    if (!content) this.mergeDoneNotice(title, mergeStep);
     await this.finishMerge(created.id);
+    // The AI merge marks its card itself, once its step may have joined a chat reply's.
+    if (!content) this.markMerged(mergeStep);
   }
   /** The new topic of a merge into a new card, written once with its finished content. */
   private async createMergedNote(job: {
@@ -940,9 +918,8 @@ export class MergeFlow {
     const mergeStep = this.mergeEntry(entry);
     this.host.history().push(mergeStep);
     this.host.selection().afterMerge(target.id);
-    // Same as the plain merge: a merge by hand says it is done and offers the undo.
-    if (!content) this.mergeDoneNotice(name || sourceNotes[0].title, mergeStep);
     await this.finishMerge(target.id);
+    if (!content) this.markMerged(mergeStep);
   }
   /** The merged Detail as it is written: links guarded, no promised picture, sections in order, no repeated image. */
   private mergedText(
@@ -958,25 +935,9 @@ export class MergeFlow {
     );
     return dedupeImageEmbeds(canonicalDetail(detail, noteLanguageOf(language), template));
   }
-  /** The Undo of a merge's done notice; a press that comes too late says why. */
-  private undoMerge(step: TransactionEntry): void {
-    if (this.closed) return;
-    const history = this.host.history();
-    if (history.undoEntry === step) this.host.queue.enqueue(() => this.host.queue.travel(false));
-    else lateUndoNotice(history.holds(step));
-  }
-  /** A merge by hand says it is done and offers the undo while it is still the newest step. */
-  private mergeDoneNotice(title: string, mergeStep: TransactionEntry): void {
-    backgroundResultNotice(
-      t("ui.merge_done_0", sanitizeGeneratedTitle(title)),
-      {
-        label: t("ui.undo"),
-        open: () => {
-          this.undoMerge(mergeStep);
-        }
-      },
-      MERGE_DONE_NOTICE_MS
-    );
+  /** The merged card is marked on the map, with its Undo in the header: nothing is said. */
+  private markMerged(step: Action | undefined): void {
+    if (this.map && this.lastMerged) justDoneOf(this.plugin).made(this.map.id, this.lastMerged, step);
   }
   /** Keeps what a merge's relation retargeting dropped, for the notice that follows the save. */
   takeRetargetDrops(result: { droppedCycles: number; droppedSamePair: number }): void {
@@ -990,6 +951,7 @@ export class MergeFlow {
   }
   /** The merge is saved and in history; a failing reload must not look like the merge failed. */
   private async finishMerge(id: string): Promise<void> {
+    this.lastMerged = id;
     this.noticeDroppedCycles();
     try {
       await this.host.write.hydrate();

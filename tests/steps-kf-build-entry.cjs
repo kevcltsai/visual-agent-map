@@ -142,16 +142,24 @@ test('double press of Generate starts one run', async () => {
   assert.equal(started, 1);
 });
 
-test('KF23: keyboard order is mode choice, scope, change scope, picker, goal, framework, Cancel, Stop, Generate; every field has an aria-label', () => {
+test('KF23: keyboard order is goal, then More options (mode choice, scope, change scope, picker, framework), Cancel, Stop, Generate; every field has an aria-label', () => {
   const m = open();
   const order = dom.findAll(m.modal.modalEl, i => ['button', 'select', 'textarea'].includes(i.tag)).map(i => i.attrs['aria-label'] ?? i.text);
   assert.deepEqual(order, [
-    t('ui.analysis_build_mode_material'), t('ui.analysis_build_mode_goal'), t('ui.analysis_build_change_scope'), t('ui.analysis_build_scope_select'), t('ui.analysis_build_goal_label'),
+    t('ui.analysis_build_goal_label'), t('ui.analysis_build_mode_material'), t('ui.analysis_build_mode_goal'), t('ui.analysis_build_change_scope'), t('ui.analysis_build_scope_select'),
     t('ui.analysis_build_framework_label'), t('ui.cancel'), t('ui.analysis_build_stop'), t('ui.analysis_build_generate')
   ]);
   assert.equal(dom.focusedNow(), goalBox(m), 'opens on the goal');
   const status = dom.find(m.modal.modalEl, i => i.hasClass('vam-next-status'));
   assert.equal(status.attrs['aria-live'], 'polite');
+});
+
+test('the window opens with one field; the More options line says what is used and opens by itself only when a choice is missing', async () => {
+  const more = m => dom.find(m.modal.contentEl, i => i.hasClass('vam-more-options'));
+  const m = open();
+  assert.ok(!more(m).open, 'folded');
+  assert.match(dom.find(m.modal.contentEl, i => i.hasClass('vam-more-options-now')).textContent, /\S/);
+  assert.ok(more(open({ initialRootId: null })).open, 'no card to start from: the choice is shown');
 });
 
 const modeBtn = (m, key) => dom.button(m.modal.contentEl, t(key));

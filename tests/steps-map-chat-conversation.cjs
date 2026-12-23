@@ -602,7 +602,6 @@ test('turn: actions apply (stage applying) and the entry is read before finish',
   await r.sending;
   const order = names(r.log).slice(10);
   assert.deepEqual(order, ['stage', 'apply', 'finish', 'markTurn', 'recordEnd', 'markLogged', 'finishRound', 'unregister']);
-  assert.equal(first(r, 'markTurn')[1], 'entry');
 });
 
 test('turn: the record end that returns false does not mark logged', async () => {

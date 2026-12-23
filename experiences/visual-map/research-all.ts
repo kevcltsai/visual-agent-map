@@ -44,6 +44,33 @@ export function planResearchAll(
   return { leafIds, parentIds: orderByBasis(parentIds, id => basisIds(nodes, relations, id)) };
 }
 
+/** The same cards as a run of picked cards plans them: the picked ones are to do, whatever they hold, and every other one is done. */
+export function asPicked(nodes: readonly PlanNode[], picked: ReadonlySet<string>): PlanNode[] {
+  return nodes.map(node => ({ ...node, researched: !picked.has(node.id), overview: false }));
+}
+
+/**
+ * The plan of a run of picked cards, and of no other. A picked card with subtopics is written from the cards it rests on; when none of
+ * those is researched or picked there is nothing to write it from, so it is looked up itself, with the leaves.
+ */
+export function planPicked(
+  nodes: readonly PlanNode[],
+  relations: readonly BasisLink[],
+  isFinal: (id: string) => boolean,
+  roots: readonly string[] | undefined,
+  picked: ReadonlySet<string>
+): ResearchAllPlan {
+  const plan = planResearchAll(asPicked(nodes, picked), relations, isFinal, roots, true);
+  const known = new Set([...nodes.filter(node => node.researched).map(node => node.id), ...plan.leafIds]);
+  const leafIds = [...plan.leafIds];
+  const parentIds: string[] = [];
+  for (const id of plan.parentIds) {
+    (basisIds(nodes, relations, id).some(other => known.has(other)) ? parentIds : leafIds).push(id);
+    known.add(id);
+  }
+  return { leafIds, parentIds };
+}
+
 /** The same cards, none of them researched: what 全部重新研究 plans from. */
 export function asUnresearched(nodes: readonly PlanNode[]): PlanNode[] {
   return nodes.map(node => ({ ...node, researched: false }));
@@ -155,6 +182,8 @@ export interface ResearchAllPorts {
   again?: boolean;
   /** 全部研究筆記: researched cards are left alone, parents included. */
   onlyNew?: boolean;
+  /** 全部研究 of picked cards: these and no others, researched or not. */
+  picked?: ReadonlySet<string>;
   /** The map's card links; absent: none. */
   relations?(): BasisLink[];
   /** Whether this card is the map's final question (the only childless root the plan rewrites). */
@@ -236,13 +265,16 @@ export function joinKnowledge(
 export async function runResearchAll(ports: ResearchAllPorts, signal: AbortSignal): Promise<ResearchAllResult> {
   const result: ResearchAllResult = { done: 0, skipped: 0, failed: 0, stopped: false, notStarted: false };
   const halted = (): boolean => signal.aborted || !ports.live();
-  const plan = planResearchAll(
-    ports.again ? asUnresearched(ports.nodes()) : ports.nodes(),
-    ports.relations?.() ?? [],
-    id => ports.isFinalQuestion?.(id) ?? false,
-    ports.roots,
-    ports.onlyNew
-  );
+  const isFinal = (id: string): boolean => ports.isFinalQuestion?.(id) ?? false;
+  const plan = ports.picked
+    ? planPicked(ports.nodes(), ports.relations?.() ?? [], isFinal, ports.roots, ports.picked)
+    : planResearchAll(
+        ports.again ? asUnresearched(ports.nodes()) : ports.nodes(),
+        ports.relations?.() ?? [],
+        isFinal,
+        ports.roots,
+        ports.onlyNew
+      );
   // Leaves that are AI-locked or busy are skipped and counted; the rest go through one batch.
   const readyLeaves: string[] = [];
   for (const id of plan.leafIds) {

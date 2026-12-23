@@ -9,8 +9,7 @@ import type { MapChatConversation } from "./map-chat-conversation";
 import type { MapChatPanel, MapChatSteer, MapChatTurnHandle } from "./map-chat";
 import { INTEGRATION_DEPTHS, integrationCalls, subtreeStats, type IntegrationDepth } from "./subtree-plan";
 import { oneTimeMediaFrom } from "../../core/one-time-media";
-import { isCardTaskSentence } from "./chat-card-task";
-import type { TopicChatButtonKind } from "./topic-chat";
+import { topicChatSuggestion, type TopicChatButtonKind } from "./topic-chat";
 import type { TopicChatEntry } from "./topic-chat-run";
 import type { TopicSteerEntry } from "./topic-chat-steer";
 import type { TopicChatWindowHost } from "./topic-chat-window";
@@ -42,11 +41,13 @@ interface CardAiRow {
   /** Why it cannot be picked now (shown in place of the note), or null. */
   off: string | null;
   kind?: TopicChatButtonKind;
+  /** 快速研究, not 完整研究. */
+  quick?: true;
 }
 
 /**
- * The AI button of a selected card: its menu says what AI can do with the card, a pick puts the sentence in the chat window, and
- * sending it runs that one piece of work on this card and the cards below it. The program picks what runs, never the model's
+ * The AI button of a selected card: its menu says what AI can do with the card, and a pick (for 完整研究, sending its sentence)
+ * runs that one piece of work on this card and the cards below it. The program picks what runs, never the model's
  * reply, so nothing outside the branch can be changed. The conversation and its result are shown in the chat window.
  */
 export class CardAi {
@@ -75,6 +76,9 @@ export class CardAi {
   rows(node: MapNode): CardAiRow[] {
     const context = this.host.cardContext();
     const busy = this.host.chat()?.isBusy ? t("ui.ai_running_ai") : null;
+    const note = this.host.session().notes.get(node.id);
+    const final = context.isFinalQuestionId(node.id) ? t("ui.topic_chat_final_question_no_research") : null;
+    const hints = researchDepthHints(this.host.plugin().settings.webResearch !== false);
     return [
       {
         kind: "expand",
@@ -85,10 +89,19 @@ export class CardAi {
       },
       {
         kind: "research",
-        title: t("ui.topic_chat_research"),
-        note: t("ui.card_ai_research_note"),
-        icon: "search",
-        off: context.isFinalQuestionId(node.id) ? t("ui.topic_chat_final_question_no_research") : busy
+        quick: true,
+        title: t("ui.card_menu_brief_research"),
+        note: hints.quick,
+        icon: "scan-text",
+        // The rule of the right-click's 快速研究: a short note never replaces a full research.
+        off: final ?? (note?.status === "completed" && !note.researchOverview ? t("ui.card_action_off_deeper") : busy)
+      },
+      {
+        kind: "research",
+        title: t("ui.research_all_notes"),
+        note: hints.full,
+        icon: "flask-conical",
+        off: final ?? busy
       },
       {
         kind: "synthesize",
@@ -115,30 +128,26 @@ export class CardAi {
         parts.menuHint(item, row.off ?? row.note, "vam-menu-reason");
         const { kind } = row;
         if (row.off !== null || !kind) item.setDisabled(true);
-        else item.onClick(() => this.pick(node, kind));
+        else item.onClick(() => this.pick(node, kind, row.quick));
       });
     const box = opener?.getBoundingClientRect();
     menu.showAtPosition({ x: box?.left ?? 0, y: box?.bottom ?? 0 });
   }
 
-  /** One row was picked: the sentence waits in the chat window's field. Nothing is sent. */
-  private pick(node: MapNode, kind: TopicChatButtonKind): void {
+  /**
+   * One row was picked. Expand, 快速研究 and an integration start at once (owner 2026-12-23); 完整研究, the long one, waits as a
+   * sentence in the chat window's field until it is sent.
+   */
+  private pick(node: MapNode, kind: TopicChatButtonKind, quick = false): void {
     const chat = this.host.chat();
     if (!chat) return;
-    const note = this.host.session().notes.get(node.id);
-    // The rule of the right-click's 快速研究: a short note never replaces a full research.
-    const full = note?.status === "completed" && !note.researchOverview;
-    chat.cardBar.task.start({
-      kind,
-      nodeId: node.id,
-      ...(kind === "research"
-        ? {
-            quick: !full,
-            quickBlock: full ? t("ui.card_action_off_deeper") : null,
-            hints: researchDepthHints(this.host.plugin().settings.webResearch !== false)
-          }
-        : {})
-    });
+    if (kind === "research" && !quick) return chat.cardBar.task.start({ kind, nodeId: node.id });
+    if (this.starting || chat.isBusy || this.host.mapChatConversation().applying || this.refused(node)) return;
+    const text = topicChatSuggestion(kind);
+    // Its progress and its Stop are in the chat window.
+    chat.toggleFromCommand(true);
+    if (kind === "synthesize" && this.askDepth(chat, node, text)) return;
+    void this.start(chat, node, kind, text, { quick, keepsField: true });
   }
   // ---- the chat window's Send, Enter and Stop ---------------------------------------------------------------------
 
@@ -163,14 +172,17 @@ export class CardAi {
       new Notice(t("ui.card_task_gone"));
       return true;
     }
-    // The setup card has opened; the sentence stays in the field.
+    // The sentence stays in the field.
+    if (this.refused(node)) return true;
+    void this.start(chat, node, task.kind, text, {});
+    return true;
+  }
+
+  /** The card's work cannot start now, and the user was told why (or the setup card has opened). */
+  private refused(node: MapNode): boolean {
     if (this.host.plugin().bookAiBlocked()) return true;
-    if (this.host.runAvailability().bookLock([node.id]).ai) {
-      new Notice(t(CARD_ACTION_REASONS.bookLock));
-      return true;
-    }
-    if (task.kind === "synthesize" && this.askDepth(chat, node, text)) return true;
-    void this.start(chat, node, task.kind, text, { quick: task.quick === true });
+    if (!this.host.runAvailability().bookLock([node.id]).ai) return false;
+    new Notice(t(CARD_ACTION_REASONS.bookLock));
     return true;
   }
 
@@ -207,9 +219,15 @@ export class CardAi {
     return this.host.session().map?.nodes.find(item => item.id === id);
   }
 
-  private spoken(node: MapNode, kind: TopicChatButtonKind, text: string): string {
+  private spoken(node: MapNode, kind: TopicChatButtonKind, text: string, quick = false): string {
     const title = this.host.session().notes.get(node.id)?.title ?? node.path;
-    return t("ui.card_task_sent_0_1_2", t(`ui.topic_chat_${kind}`), title, text);
+    const name =
+      kind === "research"
+        ? t(quick ? "ui.card_menu_brief_research" : "ui.research_all_notes")
+        : t(`ui.topic_chat_${kind}`);
+    // The program's own sentence says nothing the name of the work does not.
+    if (text === topicChatSuggestion(kind)) return t("ui.card_task_title_0_1", name, title);
+    return t("ui.card_task_sent_0_1_2", name, title, text);
   }
 
   /** The user speaks: a waiting plan and a continuation of the conversation end, as with any new message. */
@@ -260,9 +278,11 @@ export class CardAi {
       ]
     };
     const offered: readonly IntegrationDepth[] = deep ? INTEGRATION_DEPTHS : ["research-first", "bottom-up"];
-    const edited = !isCardTaskSentence("synthesize", text);
     this.takeOver();
+    // Words waiting in the field are not part of this question: they stay.
+    const kept = chat.draft;
     chat.begin(this.spoken(node, "synthesize", text), undefined, false, "preparing");
+    if (kept.trim()) chat.restoreDraft([kept]);
     chat.finish(
       deep
         ? t("ui.card_depth_message_0_1_2", stats.levels, stats.topics, stats.researched)
@@ -284,12 +304,7 @@ export class CardAi {
         })),
         {
           label: t("ui.topic_chat_choice_cancel"),
-          pick: () => {
-            chat.appendLines([{ status: "skipped", text: t("ui.topic_chat_choice_cancelled") }]);
-            // Words the user wrote are not lost with the question.
-            if (edited && !chat.draft.trim() && this.nodeOf(node.id))
-              chat.cardBar.task.start({ kind: "synthesize", nodeId: node.id }, text);
-          }
+          pick: () => chat.appendLines([{ status: "skipped", text: t("ui.topic_chat_choice_cancelled") }])
         }
       ]
     });
@@ -301,7 +316,7 @@ export class CardAi {
     node: MapNode,
     kind: TopicChatButtonKind,
     text: string,
-    how: { quick?: boolean; depth?: IntegrationDepth; label?: string; again?: true }
+    how: { quick?: boolean; depth?: IntegrationDepth; label?: string; again?: true; keepsField?: true }
   ): Promise<void> {
     if (this.starting || chat !== this.host.chat() || chat.isBusy) return;
     this.starting = true;
@@ -318,7 +333,7 @@ export class CardAi {
     const before = this.host.session().history.undoEntry;
     const work = {
       kind,
-      keepsField: !!(how.depth || how.again),
+      keepsField: !!(how.depth || how.again || how.keepsField),
       entry,
       chat,
       turn: null,
@@ -326,11 +341,9 @@ export class CardAi {
       rows: new Map<TopicSteerEntry, MapChatSteer>()
     };
     this.work = work;
-    entry.watchers.add(() => this.show(work, this.spoken(node, kind, how.label ?? text)));
+    entry.watchers.add(() => this.show(work, this.spoken(node, kind, how.label ?? text, how.quick)));
     try {
-      const went = await this.submit(entry, node, kind, text, how.depth);
-      // The field was emptied when the depth was asked: a refused start gives the sentence back, still held to its card.
-      if (!went && how.depth && chat === this.host.chat()) chat.cardBar.task.start({ kind, nodeId: node.id }, text);
+      await this.submit(entry, node, kind, text, how.depth);
     } catch (error) {
       new Notice(this.host.plugin().recordFailure(t(`ui.topic_chat_${kind}`), error));
     } finally {

@@ -28,6 +28,15 @@ import { MapChatRecordSession, type MapChatRecordSessionPorts } from "./map-chat
 import { MapChatTurnRecord, type TurnEndFields } from "./map-chat-turn-record";
 import type { App } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
+import type { MapChatHost } from "./map-chat-types";
+
+/** 「保存對話」 as the chat window reads and turns it. */
+export const chatRecordsSwitch = (
+  plugin: VisualAgentMapPlugin
+): Required<Pick<MapChatHost, "recordsEnabled" | "setRecords">> => ({
+  recordsEnabled: () => plugin.settings.mapChatRecords === true,
+  setRecords: on => plugin.setMapChatRecords(on)
+});
 
 /** What the conversation records need from the map view. */
 export interface ChatRecordsHost {

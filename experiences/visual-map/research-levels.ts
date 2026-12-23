@@ -20,18 +20,9 @@ import {
 import { namesNoSubject, withoutCardStatus } from "../../core/steps/research-outline/card-status";
 import { proofBody } from "../../core/steps/research-proof/step";
 import { coverFolderName } from "../../core/book-pipeline/cover";
-import { addTally, researchWebText, type ResearchWebTally } from "./chat-research-run";
-import {
-  failedCards,
-  failedNext,
-  runCounts,
-  runReport,
-  skippedWhy,
-  stoppedAlone,
-  stoppedWhy,
-  type SkipReason
-} from "./research-report";
+import { failedCards, failedNext, runCounts, skippedWhy, stoppedWhy, type SkipReason } from "./research-report";
 import type { ChatResearchOutcome } from "./map-chat-chain-run";
+import { justDoneOf } from "./just-done";
 import { errorNotice } from "./note-style-picker";
 import { noteUndoStep } from "./note-undo";
 import type { CardActionHost } from "./card-actions";
@@ -50,6 +41,8 @@ interface LevelRun {
   path: string;
   signal: AbortSignal;
   live: () => boolean;
+  /** The cards were ticked by hand: another 快速研究 from the menu would take more than what is left of these. */
+  picked?: boolean;
 }
 interface LevelTree {
   /** Every card of the tree, its root first and each branch together, so the cards of one call belong together. */
@@ -90,7 +83,9 @@ export function levelTrees(
   nodes: readonly PlanNode[],
   level: ResearchLevel,
   roots: readonly string[] | undefined,
-  isFinalQuestion: (id: string) => boolean
+  isFinalQuestion: (id: string) => boolean,
+  /** Only these cards; the others are not in the run at all. One with only a quick text is written again: it was ticked. */
+  picked?: ReadonlySet<string>
 ): LevelTree[] {
   return nodes
     .filter(node => node.parentId === null && (!roots || roots.includes(node.id)))
@@ -99,15 +94,16 @@ export function levelTrees(
         top,
         ...nodes.filter(node => node.parentId === top.id).flatMap(branch)
       ];
-      const cards = branch(root);
+      const all = branch(root);
+      const cards = picked ? all.filter(card => picked.has(card.id)) : all;
       const write: string[] = [];
       const leave: SkipReason[] = [];
       for (const card of cards)
         if (level !== "plain" && isFinalQuestion(card.id)) leave.push("final");
-        else if (level === "preview" && card.researched) leave.push("researched");
+        else if (level === "preview" && card.researched && !(picked && card.overview)) leave.push("researched");
         else write.push(card.id);
       // A rewrite is also of a root alone: a question tree with no cards yet has tabs too.
-      return cards.length > 1 || level === "plain" ? [{ cards, write, leave }] : [];
+      return (picked ? cards.length : all.length > 1) || level === "plain" ? [{ cards, write, leave }] : [];
     });
 }
 
@@ -149,12 +145,6 @@ interface OutlineRunState {
   done: number;
   looking: number;
 }
-
-/** The titles of the cards a batch failed on. */
-const failedOf = (outcome: ChatResearchOutcome): string[] =>
-  outcome.kind === "settled"
-    ? (outcome.topics ?? []).filter(topic => topic.status === "failed").map(topic => topic.title)
-    : [];
 
 /**
  * What 深摘要 may do with the summary a card has. "keep": the user wrote it, only the preview is written. "backup": who wrote it
@@ -301,13 +291,19 @@ export class ResearchLevels {
     level: ResearchLevel,
     roots?: readonly string[],
     /** For "plain": the tabs to write. */
-    plain?: PlainOrder
+    plain?: PlainOrder,
+    /** Only these cards (the ones ticked in 全部研究's window). */
+    picked?: ReadonlySet<string>
   ): Promise<void> {
     const map = this.session.map;
     const researchAll = this.host.researchAll();
     if (!map || this.host.closed() || !researchAll.zonesAllowed() || researchAll.blockedByProof()) return;
-    const trees = levelTrees(this.host.cardContext().subtreePlanNodes(), level, roots, id =>
-      this.host.cardContext().isFinalQuestionId(id)
+    const trees = levelTrees(
+      this.host.cardContext().subtreePlanNodes(),
+      level,
+      roots,
+      id => this.host.cardContext().isFinalQuestionId(id),
+      picked
     );
     if (!trees.length) return void new Notice(t("ui.research_all_no_tree"));
     if (!trees.some(tree => tree.write.length))
@@ -329,7 +325,8 @@ export class ResearchLevels {
       map,
       path,
       signal: controller.signal,
-      live: () => !this.host.closed() && this.session.path === path && this.session.map?.id === map.id
+      live: () => !this.host.closed() && this.session.path === path && this.session.map?.id === map.id,
+      picked: !!picked
     };
     try {
       this.plainRunning = !!plain;
@@ -369,26 +366,11 @@ export class ResearchLevels {
     const map = this.session.map;
     if (!map || this.host.closed()) return;
     const { path } = this.session;
-    const web: ResearchWebTally = { searches: 0 };
-    const own = await this.ownSummaries([id], map);
     const outcome = await this.host
       .researchAll()
-      .runBriefs([id], tally => addTally(web, tally), new AbortController().signal, `brief:${path}:${id}`);
+      .runBriefs([id], undefined, new AbortController().signal, `brief:${path}:${id}`);
     if (outcome.kind !== "settled") return;
-    const kept = outcome.succeeded ? own.size : 0;
-    const failed = failedOf(outcome);
-    const stopped = outcome.stopped > 0 || stoppedAlone(outcome).length > 0;
-    this.report(1, stopped, outcome.succeeded, [], outcome.failed, kept, researchWebText(web), failed);
     if (!this.host.closed() && this.session.map?.id === map.id) await this.host.mapWrite().hydrate();
-  }
-  /** The cards whose summary is the user's, as their notes are now. */
-  private async ownSummaries(ids: readonly string[], map: MapDocument): Promise<Set<string>> {
-    const own = new Set<string>();
-    for (const node of map.nodes.filter(item => ids.includes(item.id))) {
-      const note = await this.plugin.repo.readNote(node.path, map).catch(() => null);
-      if (note && summaryOwner(note) === "user") own.add(node.id);
-    }
-    return own;
   }
   /**
    * 用 AI 重寫摘要 of one card: the summary is replaced whoever wrote it, after a backup and as one undo step. The AI does not see
@@ -405,7 +387,7 @@ export class ResearchLevels {
     this.rewriting.add(path);
     try {
       this.host.render();
-      const confirmed = await this.plugin.confirmAiUsage(model, async () => {
+      await this.plugin.confirmAiUsage(model, async () => {
         const context = this.host.cardContext();
         const nodes = context.subtreePlanNodes();
         const { webResearch } = this.plugin.settings;
@@ -467,7 +449,6 @@ export class ResearchLevels {
         );
         if (live()) await this.host.mapWrite().hydrate();
       });
-      if (!confirmed) new Notice(t("ui.research_all_not_started"));
     } catch (error) {
       errorNotice(error);
     } finally {
@@ -515,37 +496,6 @@ export class ResearchLevels {
       return "";
     }
   }
-  private report(
-    total: number,
-    stopped: boolean,
-    done: number,
-    reasons: readonly SkipReason[],
-    failed: number,
-    kept: number,
-    web = "",
-    failedTitles: readonly string[] = []
-  ): void {
-    // The cards whose own summary stayed were researched all the same: they are counted as kept, not as updated.
-    new Notice(
-      [
-        runReport({
-          name: t("ui.research_all_preview"),
-          stopped,
-          total,
-          done: done - kept,
-          kept,
-          failed,
-          failedTitles,
-          again: t("ui.failed_next_rest_0", t("ui.research_all_preview")),
-          reasons
-        }),
-        web
-      ]
-        .filter(Boolean)
-        .join(" ")
-    );
-  }
-
   /** Why no run may write this card now; undefined when one may. */
   private blockedBy(id: string, map: MapDocument): "locked" | "busy" | undefined {
     if (this.host.runAvailability().aiLockReason("write", [id])) return "locked";
@@ -554,10 +504,10 @@ export class ResearchLevels {
   }
 
   /** Each card researched briefly once, from the outline of its tree: no plan, proofread, charts or videos. */
-  private async preview(trees: readonly LevelTree[], { map, path, signal, live }: LevelRun): Promise<void> {
+  private async preview(trees: readonly LevelTree[], { map, path, signal, live, picked }: LevelRun): Promise<void> {
     const ids = trees.flatMap(tree => tree.write);
-    const web: ResearchWebTally = { searches: 0 };
-    const own = await this.ownSummaries(ids, map);
+    const marks = justDoneOf(this.plugin);
+    marks.begin(map.id, { depth: "quick", ids });
     // The batch leaves these out before it starts.
     const blockedIds = ids.filter(id => this.blockedBy(id, map));
     const blocked = blockedIds.flatMap(id => this.blockedBy(id, map) ?? []);
@@ -569,32 +519,22 @@ export class ResearchLevels {
     const writes = this.host.noteRecord().collectWrites(paths);
     let outcome: ChatResearchOutcome;
     try {
-      outcome = await this.host.researchAll().runBriefs(ids, tally => addTally(web, tally), signal);
+      outcome = await this.host.researchAll().runBriefs(ids, undefined, signal);
     } finally {
       writes.end();
     }
+    // Closed on the way, the cards that never came out stay to be finished.
+    if (live() && !signal.aborted) marks.dropRest(map.id);
     if (writes.items.length && live()) {
       const label = t("ui.research_all_preview");
       this.session.history.pushSolo(joinCardUndo(writes.items, label), ids);
       this.host.updateHistoryButtons();
     }
-    const total = trees.flatMap(tree => tree.cards).length;
-    const reasons = [...trees.flatMap(tree => tree.leave), ...blocked];
-    // Every card left was locked or busy: nothing started, and the reasons say why.
-    if (outcome.kind !== "settled" && blocked.length === ids.length) return this.report(total, false, 0, reasons, 0, 0);
-    if (outcome.kind !== "settled") return void new Notice(t("ui.research_all_not_started"));
-    reasons.push(...stoppedAlone(outcome).map(() => "stopped" as const));
+    // Nothing started: the cards that were locked or busy say why.
+    if (outcome.kind !== "settled")
+      return marks.notStarted(map.id, new Map(blockedIds.map((id, index) => [id, blocked[index]])));
+    blockedIds.forEach((id, index) => marks.skipped(map.id, id, blocked[index]));
     const written = (outcome.topics ?? []).filter(topic => topic.status === "succeeded").map(topic => topic.id);
-    this.report(
-      total,
-      signal.aborted || outcome.stopped > 0,
-      outcome.succeeded,
-      reasons,
-      outcome.failed,
-      written.filter(id => own.has(id)).length,
-      researchWebText(web),
-      failedOf(outcome)
-    );
     if (live()) await this.host.mapWrite().hydrate();
     if (written.length) await this.host.treeAlignment().markAligned(written, { path, id: map.id });
   }
@@ -614,7 +554,7 @@ export class ResearchLevels {
     const chosen = all.map(tree => ({ ...tree, write: tree.write.filter(id => !have.has(id)) }));
     if (!chosen.some(tree => tree.write.length)) return void new Notice(t("ui.research_outline_all_have_0", have.size));
     const { model, reasoning } = this.host.runAvailability().runChoice();
-    const confirmed = await this.plugin.confirmAiUsage(model, async () => {
+    await this.plugin.confirmAiUsage(model, async () => {
       const state: OutlineRunState = {
         path: run.path,
         ids: new Set(),
@@ -728,7 +668,6 @@ export class ResearchLevels {
       else new Notice(ended);
       await this.host.mapWrite().hydrate();
     });
-    if (!confirmed) new Notice(t("ui.research_all_not_started"));
   }
   /** Reads the cards of one tree and queues its calls; the result fills while they run. */
   private async outlineTree(

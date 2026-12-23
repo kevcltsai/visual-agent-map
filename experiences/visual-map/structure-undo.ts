@@ -259,7 +259,7 @@ export class StructureUndo {
           const moved: BookPipelineData = {
             ...noLeft,
             order: reading,
-            accepted: map.nodes.map(node => node.id),
+            accepted: map.nodes.flatMap(node => (beside.ids.has(node.id) ? [] : [node.id])),
             chapters,
             ...(state.trial ? { trial } : {}),
             structureEdit: { ...(state.structureEdit as StructureEditState), archived: { ...kept, ...parkedNow } },

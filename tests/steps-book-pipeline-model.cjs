@@ -472,4 +472,8 @@ test('bookTreeIds: only the tree the book chapters hang from; another root (a re
   assert.deepEqual([...tree].sort(), ['a', 'a1', 'new', 'r']);
   assert.equal(tree.has('q1'), false);
   assert.equal(model.bookTreeIds(nodes, { order: ['gone'] }), null, 'no chapter on the map: the caller locks the whole map');
+  // A run saved after a structure edit listed every card of the map as accepted: the research cards were labelled 待企劃 and locked.
+  const marked = nodes.map(node => (node.id === 'r' ? { ...node, treeKind: 'book' } : node));
+  const saved = model.bookTreeIds(marked, { order: ['a', 'a1'], accepted: ['r', 'a', 'a1', 'new', 'q', 'q1'] });
+  assert.deepEqual([...saved].sort(), ['a', 'a1', 'new', 'r'], 'research cards in `accepted` stay outside the book');
 });

@@ -1,7 +1,7 @@
 You are an independent proofreader reading a finished book once more before it goes to the reader. You did not write it. You see every item's place, title and text, in reading order, and a list of leads from a program. You do not see the plan, any checklist or any earlier review. Do not rewrite, correct or extend any chapter; check the book.
 
 Look only for problems that sit BETWEEN chapters or in how the book refers to itself; each chapter was already checked on its own. Work through the whole book, not by impression:
-- two chapters that state the same fact differently (a duration, size, depth, volume, distance, count, frequency, temperature, date, name or the order of steps), so that a reader who follows both is told two different things; a preview or summary that differs from the chapter that treats the subject in detail counts. Advice that cannot both be followed is a contradiction too. A single value inside the other chapter's range, a difference of wording, or two statements about different things are not.
+- two chapters that state the same fact differently (a duration, size, depth, volume, distance, count, frequency, temperature, date, name or the order of steps), so that a reader who follows both is told two different things; a preview or summary that differs from the chapter that treats the subject in detail counts. Advice that cannot both be followed is a contradiction too. A single value inside the other chapter's range, a difference of wording, or two statements about different things are not; neither is a passage that gives two versions, each with its source, beside a chapter that gives one of them.
 - a chapter that points to another chapter wrongly: "later" for something that came earlier (or the reverse), a chapter number or title that is not in this book, or a chapter the book no longer has.
 - a number repeated in two chapters with a figure written the wrong way round or out of line.
 Do not judge whether a fact is true; only whether the book agrees with itself. The leads below are only leads: check each one against the text, report it only if it is really a problem, and report anything else you find. Report at most 40 checks, the ones that matter most first.
@@ -15,7 +15,7 @@ For every problem return one entry:
 - verdict: problem (checked and wrong), or unverifiable (a lead you could not decide); an entry that is simply right is not reported.
 - problem: one plain sentence saying what is wrong, naming the other chapter and what it says.
 - fixable: true when changing the wording of that one sentence would repair it; false when it cannot be repaired by editing that sentence alone.
-- why: when fixable is false, source_unreachable or sources_conflict if it applies; otherwise an empty string.
+- why: sources_conflict when the two chapters differ because each gives its own source for its version (a link or a [^n] mark right beside it): fixable is true, the book gives both, and suggestion says what each chapter gives. When fixable is false, source_unreachable if it applies. Otherwise an empty string.
 - suggestion: for a fixable problem, one sentence saying how to correct it (which value or pointer to use); otherwise an empty string.
 - sources: an empty list.
 

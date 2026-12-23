@@ -2,15 +2,25 @@
 // touches the map. Pure: model text is untrusted, so every title and reason is cleaned here and every op is checked one by one.
 import { sanitizeGeneratedTitle } from "../title-safety";
 
-/** The caps count add, move and rename ops; a remove or merge leaves a card out of the book and never changes the map, so it is uncapped (bounded by the card count). */
+/** Move and rename ops are capped; a remove or merge leaves a card out of the book and never changes the map, so it is uncapped (bounded by the card count). */
 export const MAX_STRUCTURE_OPS = 6;
-export const MAX_STRUCTURE_ADDS = 3;
+/** A runaway guard only, as many chapters as a book tree starts with: a book is given every chapter it is missing (owner 2026-12-23). */
+export const MAX_STRUCTURE_ADDS = 40;
 const MAX_TITLE = 80;
 const MAX_REASON = 120;
 
 type Base = { id: string; reason: string };
 export type StructureOp =
-  | (Base & { kind: "add"; title: string; summary: string; parent: string; after?: string; ref: string })
+  | (Base & {
+      kind: "add";
+      title: string;
+      summary: string;
+      parent: string;
+      after?: string;
+      ref: string;
+      /** The chapter that closes the book. */ role?: "closing";
+      /** The research cards of this map it is built on. */ from?: string[];
+    })
   | (Base & { kind: "remove"; card: string })
   | (Base & { kind: "merge"; card: string; into: string })
   | (Base & { kind: "move"; card: string; parent: string; after?: string })
@@ -200,11 +210,15 @@ export function simulateStructure(
   input: StructureInput,
   ops: readonly StructureOp[],
   locked: ReadonlySet<string>,
-  options: { uncapped?: boolean } = {}
+  /**
+   * `closers`: a book that comes out complete. Its closing chapters (these cards, and an added one with that role) stay last, whatever
+   * the reply says, and a card added without a sibling goes to the end of its parent, not in front of everything.
+   */
+  options: { uncapped?: boolean; closers?: ReadonlySet<string> } = {}
 ): SimulatedStructure {
   const original = copyNodes(input.nodes);
   const adds = ops.filter(o => o.kind === "add").length;
-  const capped = ops.filter(o => o.kind !== "remove" && o.kind !== "merge").length;
+  const capped = ops.filter(o => o.kind === "move" || o.kind === "rename").length;
   if (!options.uncapped && (capped > MAX_STRUCTURE_OPS || adds > MAX_STRUCTURE_ADDS))
     return { applied: [], rejected: [], result: original, overCap: true };
 
@@ -214,8 +228,10 @@ export function simulateStructure(
   const bad = new Set<string>(); // refs and cards a rejected op named: later ops that lean on them are dropped too
   const gone = new Set<string>();
 
-  for (const raw of ops) {
-    const op = { ...raw, reason: cleanReason(raw.reason) };
+  const isClosing = (op: StructureOp): boolean => op.kind === "add" && op.role === "closing";
+  const inOrder = options.closers ? [...ops.filter(op => !isClosing(op)), ...ops.filter(isClosing)] : ops;
+  for (const raw of inOrder) {
+    const op = placed({ ...raw, reason: cleanReason(raw.reason) });
     const code = check(op);
     if (code) {
       rejected.push({ op, code });
@@ -225,6 +241,16 @@ export function simulateStructure(
     applied.push(apply(op));
   }
   return { applied, rejected, result: tree.nodes() };
+
+  /** An add of a complete book where it belongs (see `closers`). */
+  function placed(op: StructureOp): StructureOp {
+    const closers = options.closers;
+    if (!closers || op.kind !== "add") return op;
+    const siblings = tree.children(op.parent);
+    if (isClosing(op)) return { ...op, after: siblings.at(-1) };
+    const open = siblings.filter(id => !closers.has(id));
+    return op.after === undefined || closers.has(op.after) ? { ...op, after: open.at(-1) } : op;
+  }
 
   function refsOf(op: StructureOp): string[] {
     const list: string[] = [];

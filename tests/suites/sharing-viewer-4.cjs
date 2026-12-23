@@ -841,3 +841,15 @@ test('sharing ebook reader: a 圖解書 and a book without a kind keep the crop 
   assert.equal(figures.kind, 'figures');
   assert.equal(none.kind, null);
 });
+
+test('ebook opened in a frame that has no size yet (「讀這本書」 in a new tab): a book never read offers to start, not to go on at its last page', async t => {
+  const framed = html => `<!doctype html><body style="margin:0"><iframe style="border:0;width:900px;height:700px;display:none" srcdoc="${html.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"></iframe>`;
+  await bookPage(t, 'ebook-late-size', ['--ebook'], 900, 700, async ({ evaluate }) => {
+    await evaluate(`document.querySelector('iframe').style.display = 'block'; 1`);
+    await new Promise(resolve => setTimeout(resolve, 600));
+    const state = await evaluate(`(() => { const d = document.querySelector('iframe').contentDocument; const b = d.querySelector('.eb-start'); return { fresh: b.classList.contains('is-fresh'), front: d.querySelector('.eb').classList.contains('is-front'), pages: d.querySelector('.eb-folio').textContent }; })()`);
+    assert.equal(state.fresh, true, JSON.stringify(state));
+    assert.equal(state.front, true);
+    assert.match(state.pages, /^1 \/ \d/);
+  }, undefined, framed);
+});

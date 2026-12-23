@@ -34,6 +34,7 @@ import {
 import { supportOf } from "./question-plan";
 import { MapSession } from "./session/map-session";
 import { type MapDocument, treeKindOf } from "../../map-model";
+import { treesNamed } from "./tree-zones";
 import { errorNotice } from "./note-style-picker";
 import { type ChatResearchOutcome, type ChatWorkTopic } from "./map-chat-chain-run";
 import { batchPlanModes, planBatchTrees, plannedCards, type ResearchPlanSession } from "../../core/research-plan";
@@ -655,8 +656,12 @@ export class ResearchAllControl {
       (treeKindOf(this.session.map.nodes, id) === "analysis" || this.cardContext.isFinalQuestionId(id))
     );
   }
-  /** Question and knowledge trees get an area only on an ordinary mind map (not AIM or a book). */
+  /** The whole-tree research entries are for an ordinary mind map only (not AIM or a book). */
   zonesAllowed(): boolean {
     return !!this.session.map && !this.session.map.aim && !this.runAvailability.hasBookPipeline();
+  }
+  /** Whether the trees get their named areas (see `treesNamed`): also while a book runs, when it has a tree of its own. */
+  areasShown(): boolean {
+    return treesNamed(this.session.map, this.runAvailability.hasBookPipeline());
   }
 }

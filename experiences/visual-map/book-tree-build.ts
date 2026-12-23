@@ -47,8 +47,8 @@ export class BookTreeBuild {
     return allowsBranchLayout(layoutOf(map).direction);
   }
 
-  /** Makes the tree from `sourceId`, else from the selected topic; true when it was made. */
-  async make(sourceId?: string): Promise<boolean> {
+  /** Makes the tree from `sourceId`, else from the selected topic; `picks`: its chapters, instead of the branches. True when it was made. */
+  async make(sourceId?: string, picks?: readonly string[]): Promise<boolean> {
     const map = this.host.map();
     if (!map || !this.available()) {
       new Notice(t("ui.book_tree_unavailable"));
@@ -62,7 +62,8 @@ export class BookTreeBuild {
           selected,
           titleOf,
           title => t("ui.book_tree_root_0", title),
-          () => crypto.randomUUID()
+          () => crypto.randomUUID(),
+          picks
         )
       : null;
     if (!plan) {
@@ -105,7 +106,8 @@ export class BookTreeBuild {
       return false;
     }
     if (!made) return false;
-    new Notice(t("ui.book_tree_made_0", String(plan.chapters.length)));
+    // Made on the way to a book: the book starts right after, and its own bar says the rest.
+    if (!sourceId) new Notice(t("ui.book_tree_made_0", String(plan.chapters.length)));
     const root = this.host.map()?.nodes.find(node => node.id === made?.id);
     if (!root) return false;
     this.host.selection().setSelected(root.id);

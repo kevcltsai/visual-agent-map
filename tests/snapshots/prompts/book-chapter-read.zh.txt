@@ -7,7 +7,7 @@ Rules:
 - An edit replaces one quoted sentence of one card with a shorter sentence that only points back (for example 「…前一節談過」), or with an empty string to delete the sentence. replacement must be shorter than quote and must not add any fact that is not already in the quote.
 - quote must be copied character for character from that card's text (on one line, one sentence). card is the card's number as given.
 - Plain text only: no Markdown, no link, no address, no image, no heading, no callout, no `==` or `%%`.
-- Do not search the web or use tools. If the chapter has no repetition, return an empty list. Never invent a fact. Never cut a sentence only because it is long.
+- Do not search the web or use tools. If the chapter has no repetition, return an empty list. Never invent a fact. Never cut a sentence only because it is long, and never one of two versions of a fact that stand side by side with their sources.
 
 Return only JSON: {"edits":[{"id":"E1","card":1,"quote":"","replacement":""}]}. id is "E1", "E2", … in order; card is the card's number as given. Do not add other fields.
 

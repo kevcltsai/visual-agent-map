@@ -1,4 +1,5 @@
-import type { App } from "obsidian";
+import type { App, Plugin } from "obsidian";
+import { registerPictureSwap } from "../book-figures/swap-button";
 import type { Settings } from "../../repository";
 import { type RefindDirection } from "./book-pipeline-run";
 import { type OpenNoteView } from "./book-pipeline-callouts";
@@ -122,6 +123,31 @@ export class BookNoteView {
     if (!path || !this.host.isChapter(path)) return undefined;
     const url = figureUrlAt(editor.getValue(), editor.getCursor().line);
     return url ? { path, url } : undefined;
+  }
+  /** "Change picture" on hover, in every window: the same job as the menu item. */
+  watchPictures(plugin: Plugin, refind: BookRefindSlot): BookRefindSlot {
+    registerPictureSwap(plugin, this.host.app(), {
+      chapterAt: element => this.chapterAt(element),
+      isFigure: (path, url) => this.isChapterFigure(path, url),
+      isRunning: path => refind.isRunning(path),
+      press: (path, url) => refind.press(path, url)
+    });
+    return refind;
+  }
+  /** The chapter shown in the note pane that holds `element` (reading view and live preview); undefined outside a chapter. */
+  chapterAt(element: HTMLElement): string | undefined {
+    for (const leaf of this.host.app().workspace.getLeavesOfType("markdown")) {
+      if (!(leaf.view instanceof MarkdownView) || !leaf.view.contentEl.contains(element)) continue;
+      const path = leaf.view.file?.path;
+      return path && this.host.isChapter(path) ? path : undefined;
+    }
+    return undefined;
+  }
+  /** Whether `url` is one of the chapter's own pictures (its image line stands in the chapter's text). */
+  async isChapterFigure(path: string, url: string): Promise<boolean> {
+    const file = this.host.app().vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile)) return false;
+    return !!readFigure(await this.host.app().vault.cachedRead(file), url, this.host.language());
   }
   /**
    * An annotation that asks for another picture (see the annotation controller): the picture at or nearest `line` of a book chapter is

@@ -294,6 +294,8 @@ export function startEbook(doc: Document): void {
   // Whether the last input was a key: opening the contents by tap/click moves focus into it quietly (no outline).
   let keyed = false;
   const license = doc.getElementById("vam-license-notice");
+  // Read inside VAM by its owner (share-html.ts, HostedPage): no invite, no colophon, and no end matter when there is no note to show.
+  const hosted = doc.documentElement.hasAttribute("data-vam-hosted");
   // The flow changes height when the contents page folds a chapter open, a notes fold opens or a picture arrives, which
   // moves every page after it: cut the pages again before the screen is painted, keeping the reader's spot.
   const sizeWatch = watchSize(view, () => pagesEl.clientHeight, relayout);
@@ -501,18 +503,21 @@ export function startEbook(doc: Document): void {
     paged: storageGet(ATLAS_MODE_KEY) === "pages",
     save: paged => storageSet(ATLAS_MODE_KEY, paged ? "pages" : "scroll")
   });
+  /** A link to VAM's own page, opened outside the book. */
+  const vamLink = (cls: string | undefined, text: string): HTMLAnchorElement =>
+    Object.assign(make("a", cls, text), {
+      href: `${BOOK_URL}&ref=share`,
+      target: "_blank",
+      rel: "noopener noreferrer"
+    });
   /** The 圖集: a page of its own (atlas.ts) in place of the paged book; it scrolls unless the reader switches to pages. */
   function showAtlas(): void {
     doc.title = bookTitle();
     doc.documentElement.lang = langTag() || doc.documentElement.lang;
     const closing: HTMLElement[] = [];
     const invite = make("p", "at-invite", `${ui.invite} `);
-    const about = make("a", undefined, ui.aboutVam);
-    about.href = `${BOOK_URL}&ref=share`;
-    about.target = "_blank";
-    about.rel = "noopener noreferrer";
-    invite.append(about);
-    closing.push(invite);
+    invite.append(vamLink(undefined, ui.aboutVam));
+    if (!hosted) closing.push(invite);
     if (isTranslated())
       closing.push(
         make(
@@ -815,25 +820,15 @@ export function startEbook(doc: Document): void {
     endHeading.tabIndex = -1;
     const invite = make("aside", "eb-invite");
     invite.append(make("span", "eb-invite-text", `${ui.invite} `));
-    const inviteLink = make("a", "eb-invite-link", ui.aboutVam);
-    inviteLink.href = `${BOOK_URL}&ref=share`;
-    inviteLink.target = "_blank";
-    inviteLink.rel = "noopener noreferrer";
-    invite.append(inviteLink);
+    invite.append(vamLink("eb-invite-link", ui.aboutVam));
     const colophon = make("section", "eb-colophon");
     // The end matter opens with the colophon on a page of its own, then the invite, then the notes.
-    endSection.append(endHeading, colophon, invite);
-    if (endNotes.some(entry => entry.folds.length) || imageSites.size) {
-      const notes = buildEndNotes(make, endNotes, ui, imageSites, notesId);
-      endSection.append(notes);
-    }
+    endSection.append(endHeading, ...(hosted ? [] : [colophon, invite]));
+    const hasNotes = endNotes.some(entry => entry.folds.length) || imageSites.size > 0;
+    if (hasNotes) endSection.append(buildEndNotes(make, endNotes, ui, imageSites, notesId));
     colophon.append(make("p", "eb-col-title", bookTitle()));
     const made = make("p", "eb-col-made", `${ui.madeWith} `);
-    const madeLink = make("a", "eb-col-url", "obsidian.md/plugins");
-    madeLink.href = `${BOOK_URL}&ref=share`;
-    madeLink.target = "_blank";
-    madeLink.rel = "noopener noreferrer";
-    made.append(madeLink);
+    made.append(vamLink("eb-col-url", "obsidian.md/plugins"));
     let when = book.exportedAt;
     try {
       when = new Intl.DateTimeFormat(langTag() || undefined, { dateStyle: "long" }).format(new Date(book.exportedAt));
@@ -845,9 +840,11 @@ export function startEbook(doc: Document): void {
       license.classList.add("is-static");
       colophon.append(license);
     }
-    main.append(endSection);
-    units.push({ id: END_ID, label: ui.endMatter, title: ui.endMatterDesc, el: endSection, subs: [] });
-    addAnchor(END_ID, endSection, END_ID, endHeading);
+    if (hasNotes || !hosted) {
+      main.append(endSection);
+      units.push({ id: END_ID, label: ui.endMatter, title: ui.endMatterDesc, el: endSection, subs: [] });
+      addAnchor(END_ID, endSection, END_ID, endHeading);
+    }
 
     // The front matter: the cover page (title, summary, chapter count, imprint), then the contents page(s).
     open = make("section", "eb-open");
@@ -1084,7 +1081,8 @@ export function startEbook(doc: Document): void {
   }
   function relayout(keep = spotToKeep()): void {
     frame = 0;
-    if (!flow) return;
+    // A page without a size (its tab in VAM is hidden) has no pages to cut: the reader's spot stays as it was.
+    if (!flow || !view.innerHeight) return;
     measure();
     // A spot inside a paragraph that began on an earlier page keeps that many pages past its start, within the paragraph.
     const target = keep?.el.isConnected
@@ -1196,7 +1194,7 @@ export function startEbook(doc: Document): void {
   }
 
   function compute(): string {
-    const front = pageIndex < pageOf(mainEl.firstElementChild ?? mainEl);
+    const front = pageIndex < pageOf(mainEl.firstElementChild ?? mainEl) || (pageIndex === 0 && !jump); // before the page has a size every chapter is on page 0
     root.classList.toggle("is-cover", pageIndex < pageOf(titlePageEl));
     root.classList.toggle("is-front", front);
     if (front) return "";

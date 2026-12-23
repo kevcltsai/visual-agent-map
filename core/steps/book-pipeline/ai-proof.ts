@@ -192,6 +192,7 @@ export async function runAiProof(aiCalls: AiCalls, request: AiProofRequest, run:
     raw =>
       reviewAiProof(prepared.parse(raw), {
         body: request.body,
+        bothVersions: true,
         allowedSources: request.sources.map(source => source.url),
         openedUrls: openedUrlsFromEvents(events),
         ...(request.maxItems ? { maxItems: request.maxItems } : {})
@@ -287,6 +288,7 @@ export async function runAiBookProof(
   });
   return reviewAiProof(raw, {
     body: request.chapters.map(chapter => chapter.text),
+    bothVersions: true,
     ...(request.maxItems ? { maxItems: request.maxItems } : {})
   });
 }

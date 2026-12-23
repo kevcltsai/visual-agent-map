@@ -15,29 +15,67 @@ export interface BookTreeCard {
   title: string;
   /** The research card this one is derived from. */
   sourceId: string;
+  /** The book card this one is a section of; absent: a chapter. */
+  under?: string;
 }
 
 export interface BookTreePlan {
   root: BookTreeCard;
+  /** The chapters, each followed by its sections. */
   chapters: BookTreeCard[];
 }
 
-/** The plan for the topic `sourceId`, or null when it is not on the map or has no branch under it. */
+/**
+ * The plan for the topic `sourceId`, or null when it is not on the map or has no branch under it. With `picks` (in reading order) the
+ * chapters are those cards instead of the branches: a pick below another pick is a section of it. An empty list is a book with a title
+ * and no chapter yet.
+ */
 export function planBookTree(
   nodes: readonly MapNode[],
   sourceId: string,
   titleOf: (id: string) => string,
   rootTitle: (sourceTitle: string) => string,
-  newId: () => string
+  newId: () => string,
+  picks?: readonly string[]
 ): BookTreePlan | null {
   const source = nodes.find(node => node.id === sourceId);
   if (!source) return null;
+  const root = { id: newId(), title: rootTitle(titleOf(sourceId)), sourceId };
+  if (picks) return { root, chapters: pickedChapters(nodes, picks, titleOf, newId) };
   const branches = nodes.filter(node => node.parentId === sourceId).slice(0, BOOK_TREE_MAX_CHAPTERS);
   if (!branches.length) return null;
   return {
-    root: { id: newId(), title: rootTitle(titleOf(sourceId)), sourceId },
+    root,
     chapters: branches.map(branch => ({ id: newId(), title: titleOf(branch.id), sourceId: branch.id }))
   };
+}
+
+function pickedChapters(
+  nodes: readonly MapNode[],
+  picks: readonly string[],
+  titleOf: (id: string) => string,
+  newId: () => string
+): BookTreeCard[] {
+  const parentOf = new Map(nodes.map(node => [node.id, node.parentId]));
+  const ids = new Map(
+    picks
+      .filter(id => parentOf.has(id))
+      .slice(0, BOOK_TREE_MAX_CHAPTERS)
+      .map(id => [id, newId()])
+  );
+  // The nearest picked card above; a parent cycle ends the walk.
+  const above = (id: string): string | undefined => {
+    const seen = new Set([id]);
+    for (let up = parentOf.get(id); up && !seen.has(up); up = parentOf.get(up)) {
+      if (ids.has(up)) return ids.get(up);
+      seen.add(up);
+    }
+    return undefined;
+  };
+  return [...ids].map(([sourceId, id]) => {
+    const under = above(sourceId);
+    return { id, title: titleOf(sourceId), sourceId, ...(under ? { under } : {}) };
+  });
 }
 
 /**
@@ -51,10 +89,10 @@ export function bookRootOf<T extends Pick<MapNode, "parentId" | "treeKind">>(nod
   return marked.length === 0 && roots.length === 1 ? roots[0] : undefined;
 }
 
-/** The cards of the book tree, in note order (root first): the root carries the mark, every chapter hangs on the root. */
+/** The cards of the book tree, in note order (root first): the root carries the mark, a chapter hangs on it, a section on its chapter. */
 export function bookTreeNodes(plan: BookTreePlan, notes: readonly MapNode[]): MapNode[] {
   return [plan.root, ...plan.chapters].map((card, index) => {
-    const node = { ...notes[index], id: card.id, parentId: index === 0 ? null : plan.root.id };
+    const node = { ...notes[index], id: card.id, parentId: index === 0 ? null : (card.under ?? plan.root.id) };
     return index === 0 ? { ...node, treeKind: "book" as const } : node;
   });
 }

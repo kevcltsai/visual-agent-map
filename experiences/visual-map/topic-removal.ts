@@ -18,6 +18,7 @@ import { childIndex, walkDescendants } from "../../map-graph";
 import { moveNotePath, rebaseMapNotePaths } from "../../repository";
 import type VisualAgentMapPlugin from "../../main";
 import { type CrossMapPaste } from "./cross-map-paste";
+import { removeBookTree } from "./book-tree-removal";
 import { type MapCanvas } from "./map-canvas";
 import { INTERACTIVE_SELECTOR } from "./pan-select";
 import { type MapLayout } from "./map-layout";
@@ -216,6 +217,10 @@ export class TopicRemoval {
     if (adopterId) this.mergeFlow.noticeDroppedCycles();
     await this.mapWrite.refreshAfterSavedChange();
     return entry;
+  }
+  /** Takes a given-up book's tree and run off the open map, for a caller that holds the write queue (book-tree-removal.ts). */
+  removeBookTree(mapPath: string, runId: string): Promise<boolean> {
+    return removeBookTree(this.host, mapPath, runId);
   }
   /** Keeps in the map what the branches under `topIds` looked like in `was`, so the ▾ beside Undo can put them back on any day. */
   private remember(map: MapDocument, was: MapDocument, topIds: readonly string[]): void {

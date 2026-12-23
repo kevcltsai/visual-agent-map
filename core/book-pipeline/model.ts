@@ -228,6 +228,8 @@ export interface StructureEditState {
   round?: number;
   /** Op ids the owner undid (with the ops that depend on them). */
   undone?: string[];
+  /** Ids of added chapters the owner struck out at the one stop: taken out when the writing goes on, and until then only marked. */
+  struck?: string[];
   /** Where each removed or merged card's note was parked (card id -> Archive path), so an undo can put it back. */
   archived?: Record<string, string>;
   /** The structure before any op: `nodes` in reading order, root included. */
@@ -306,6 +308,8 @@ export interface BookPipelineData {
   trial?: string[];
   /** True while the run waits (or will wait) at the plan review: every chapter is planned, then gate 1 shows the plan before the trial. Absent = the trial runs (or an older run). */
   planReview?: boolean;
+  /** The run stops for the owner once, when the trial is written: a finished plan goes straight on to it. Absent = an older run, or one whose owner went back to the plan: it waits at the plan review too. */
+  oneStop?: true;
   /** True once the chief editor's pass over every card's plan is done (or given up after {@link MAX_STEP_ATTEMPTS} failures). Absent = not yet; a replan clears it. */
   planEdited?: true;
   /** How many times that pass was started (counted before the call, given back by a stop); cleared with {@link BookPipelineData.planEdited}. Absent = none. */
@@ -376,6 +380,9 @@ export interface AiProofPending {
   problem: string;
   suggestion: string;
   chapter?: number;
+  /** Two sources disagree: the fix writes both versions (`otherChapter`: where the second one stands). */
+  both?: true;
+  otherChapter?: number;
   /** A whole-book fix: the card whose text it changed (`chapter` is only the position in the book's text). */
   chapterId?: string;
   /** A fix that was written: the sentence the fix put in the text (absent in an older save; the box then shows the problem). */
@@ -388,6 +395,9 @@ export interface AiProofOpen {
   quote: string;
   problem: string;
   reason: string;
+  /** As {@link AiProofPending}: one more round has to write both versions too. */
+  both?: true;
+  otherChapter?: number;
   /** The reader decided to leave it: not counted as left, listed with the notices worth a look before sharing. */
   skipped?: true;
 }
@@ -527,6 +537,8 @@ function aiProofShape(value: unknown): boolean {
         isText(item.problem) &&
         extra.every(key => isText(item[key])) &&
         (item.chapter === undefined || isCount(item.chapter)) &&
+        (item.both === undefined || item.both === true) &&
+        (item.otherChapter === undefined || isCount(item.otherChapter)) &&
         (item.chapterId === undefined || isText(item.chapterId))
     );
   if (!items(value.open, ["reason"])) return false;
@@ -562,6 +574,7 @@ function structureOpShape(op: unknown): boolean {
   if (!isObject(op) || !isText(op.id) || !isText(op.reason) || !isText(op.kind)) return false;
   const fields = Object.hasOwn(OP_TEXT_FIELDS, op.kind) ? OP_TEXT_FIELDS[op.kind] : undefined;
   if (!fields || !fields.every(key => isText(op[key]))) return false;
+  if ((op.role !== undefined && op.role !== "closing") || (op.from !== undefined && !isTextList(op.from))) return false;
   return op.after === undefined || isText(op.after);
 }
 const structureNodeShape = (node: unknown): boolean =>
@@ -584,6 +597,7 @@ function structureEditShape(value: unknown): boolean {
     return false;
   if (value.overCap !== undefined && value.overCap !== true) return false;
   if (value.undone !== undefined && !isTextList(value.undone)) return false;
+  if (value.struck !== undefined && !isTextList(value.struck)) return false;
   if (value.round !== undefined && !isCount(value.round)) return false;
   if (value.archived !== undefined && !(isObject(value.archived) && Object.values(value.archived).every(isText)))
     return false;
@@ -697,6 +711,7 @@ function problem(raw: unknown): string | undefined {
   )
     return "planWrote";
   if (raw.planReview !== undefined && raw.planReview !== true) return "planReview";
+  if (raw.oneStop !== undefined && raw.oneStop !== true) return "oneStop";
   if (raw.planEdited !== undefined && raw.planEdited !== true) return "planEdited";
   if (raw.planEditAttempts !== undefined && !isCount(raw.planEditAttempts)) return "planEditAttempts";
   if (

@@ -1,14 +1,13 @@
 /**
- * Picture-book pipeline runner. Executes what `core/book-pipeline/machine.ts` allows and nothing else: every gate (retries,
- * needs-review, budget pause, stale results) lives in the machine; this file moves data between it, the model ports and the
- * notes. Everything it touches is an injected port, so it is tested with fakes (no main.ts, no view).
- *
+ * Picture-book pipeline runner. Executes what `core/book-pipeline/machine.ts` allows and nothing else (every gate lives there); this
+ * file moves data between it, the model ports and the notes, all injected, so it is tested with fakes (no main.ts, no view).
  * Rules kept here: the state is saved through one `PipelineStore` (one commit queue; the budget gate shares it) before a step's
  * call; a step's note write is a guarded commit (the file must still be the text the step started from, and the run must still
  * be current, checked inside the write itself); a card's frontmatter is only written before and after a step, never while its
  * author runs; Stop aborts every call (a provider that ignores abort cannot hang it); after dispose nothing is written, not even
  * the map file. Only ids, counts and codes are logged.
  */
+import { fixesWithBoth } from "../../core/book-pipeline/both-versions";
 import {
   aiProofBody,
   aiProofKey,
@@ -192,7 +191,6 @@ import { authorChapters, proofChapters } from "./book-chapter-lines";
 
 import {
   stepCounts,
-  ETA_MIN_CARDS,
   type StepResult,
   type Outcome,
   type Drive,
@@ -205,9 +203,10 @@ import {
   type BookPipelineProgress,
   type BookRerunResult,
   type BookSubStep,
+  type BookStartOptions,
   type BookStepCounts
 } from "./book-run-types";
-export { BOOK_POOL, BOOK_POST_POOL, stepCounts, ETA_MIN_CARDS };
+export { BOOK_POOL, BOOK_POST_POOL, stepCounts };
 export type {
   PipelineCard,
   BookRunConfig,
@@ -222,6 +221,7 @@ export type {
 };
 
 import { leafKindOf, structuralKindOf, ruleKindOf, structureOf, orderOf, summaryText, bookRootId } from "./run-place";
+import { putRun } from "./book-complete";
 import { NeighbourPlans } from "./neighbour-plans";
 import { StructureWrite } from "./structure-write";
 /** Everything the runner touches. `mutate` is the plugin's serialized write queue; the others are repository/model/network seams. */
@@ -423,7 +423,7 @@ export { BookPipelineRunError };
 export type { BookRunRefusal, NotesApplyResult, RefindDirection, RefindResult };
 
 export class BookPipelineRuns {
-  private readonly progress = new RunProgress({ log: line => this.ports.log(line) });
+  private readonly progress = new RunProgress({ ports: () => this.ports });
   private readonly writes = new RunWrites({
     dead: drive => this.dead(drive),
     stillOnMap: (drive, nodeId) => this.stillOnMap(drive, nodeId),
@@ -487,6 +487,7 @@ export class BookPipelineRuns {
       readCard: path => ports.readCard(path),
       readMap: mapPath => ports.readMap(mapPath),
       mutate: work => ports.mutate(work),
+      maxAutoCalls: mapPath => ports.config(mapPath).maxAutoCalls,
       get editBookStructure() {
         return (
           ports.editBookStructure && ((mapPath: string, work: StructureWork) => ports.editBookStructure!(mapPath, work))
@@ -612,7 +613,7 @@ export class BookPipelineRuns {
   }
 
   /** Starts a new run (writes `bookPipeline` to the map file) and drives it until it ends, pauses or reaches a gate. */
-  async start(mapPath: string, options: { restart?: boolean; language?: ContentLanguage } = {}): Promise<void> {
+  async start(mapPath: string, options: BookStartOptions = {}): Promise<void> {
     // A restart (the stopped bar's "reconfigure and start over") may replace a run that is stopped in any phase before done; nothing else.
     const replaceable = (data: BookPipelineData): boolean =>
       data.phase === "done" || (options.restart === true && data.status === "stopped");
@@ -631,12 +632,12 @@ export class BookPipelineRuns {
           read.kind === "usable" && read.data.planWrote
             ? await this.restorePlanned(drive, read.data.planWrote, map.nodes)
             : {};
-        const order = orderOf(map);
+        const order = orderOf(map, options.oneStop);
         // Roles the previous run's pipeline wrote (defaults and plan choices) are not the owner's; only roles written outside the pipeline are.
         const prior = read.kind === "usable" ? (read.data.autoRoles ?? []) : [];
         await this.load(drive, map, order, new Set(prior));
         const stale = order.filter(id => drive.stages.get(id) !== undefined);
-        // The root topic's `book-token-limit` as it is now (no key: automatic). A run does not re-read it later.
+        // The root topic's `book-token-limit` (no key: automatic) and `book-reading-minutes` as they are now. A run does not re-read them later.
         const rootInfo = drive.cards.get(drive.rootId);
         const rootCard = rootInfo ? await this.ports.readCard(rootInfo.path).catch(() => undefined) : undefined;
         // With a reading time a card without a role is `intro` only as the root (the plan gives the others theirs).
@@ -647,7 +648,6 @@ export class BookPipelineRuns {
             const info = drive.cards.get(id);
             if (info) info.role = role;
           }
-        // The reading time (root `book-reading-minutes`) as it is now, kept with the run like the token limit.
         // The language: the start card's choice, else the map's, else the one the titles are written in, else the interface's.
         drive.config = newBookConfig(map, drive.config, {
           chosen: options.language,
@@ -665,15 +665,15 @@ export class BookPipelineRuns {
                 round: 0
               };
         // Every card of the outline stays in the book (the reading time shrinks words, not cards): the cap and the limit count them all.
-        const paid = order.length;
         const state = newBookPipeline({
           runId,
           order,
           trial: structureOf(drive, order).trialOf(),
+          oneStop: options.oneStop,
           now: this.ports.now(),
           // The call cap is internal only (a runaway guard); the owner's token limit, else the automatic one for this many cards (the same count the start card's estimate used).
-          budgetLimit: bookCallCap(paid, this.ports.config(mapPath).maxAutoCalls, rootCard?.bookKind),
-          tokenLimit: rootCard?.tokenLimit ?? bookAutoTokenLimit(paid, rootCard?.bookKind),
+          budgetLimit: bookCallCap(order.length, this.ports.config(mapPath).maxAutoCalls, rootCard?.bookKind),
+          tokenLimit: rootCard?.tokenLimit ?? bookAutoTokenLimit(order.length, rootCard?.bookKind),
           ...(rootCard?.bookKind ? { kind: rootCard.bookKind } : {}),
           ...(lengthPlan ? { lengthPlan, tokenAuto: rootCard?.tokenLimit === undefined } : {}),
           staleStages: stale,
@@ -683,7 +683,7 @@ export class BookPipelineRuns {
               return info ? [[id, { title: info.title, path: info.path }]] : [];
             })
           ),
-          // With a reading time no card gets a default role now (cards may be left out): the global plan writes the roles of the cards in the book.
+          // With a reading time the global plan writes the roles (cards may be left out).
           autoRoles: [
             ...new Set([...prior.filter(id => order.includes(id)), ...(lengthPlan ? [] : drive.missingRoles.keys())])
           ]
@@ -698,7 +698,7 @@ export class BookPipelineRuns {
           const found = readBookPipeline(doc);
           if (found.kind === "unusable" || (found.kind === "usable" && !replaceable(found.data)))
             throw new BookPipelineRunError("exists");
-          doc.bookPipeline = state;
+          putRun(doc, state);
         });
         initial = state;
         // First start: a missing role gets its default (root and first-level topics intro, the rest body); an existing one is kept.
@@ -713,11 +713,10 @@ export class BookPipelineRuns {
   }
 
   /**
-   * "Give up this book": removes `bookPipeline` from the map file so it is a normal mind map again. Only for a run that is stopped (or
-   * interrupted) or done, and never beside a drive of the map. The program's callouts of the chapters and the root's book-plan callout are taken off the notes (once the run is removed from the map); nothing else in a note is written; backups stay. The progress record the
-   * plugin kept for the map is dropped with it.
+   * "Give up this book": only for a run that is stopped (or interrupted) or done, never beside a drive of the map. `takeOff` takes its own
+   * tree and run off the map (one undoable step, no note written); else the run and its callouts go; other text and the backups stay.
    */
-  async abandon(mapPath: string): Promise<void> {
+  async abandon(mapPath: string, takeOff?: (runId: string) => Promise<boolean>): Promise<void> {
     return this.enter(mapPath, async drive => {
       if (this.ports.blocked(mapPath)) throw new BookPipelineRunError("blocked");
       await this.ports.mutate(async () => {
@@ -729,6 +728,7 @@ export class BookPipelineRuns {
         const waiting =
           (found.data.phase === "gate1" || found.data.phase === "gate2") && found.data.status === "running";
         if (waiting) throw new BookPipelineRunError("not_stopped");
+        if (takeOff && (await takeOff(found.data.runId))) return void this.last.delete(mapPath);
         // The plan's traces on cards whose chapter was not written go first: afterwards no record is left to find them by.
         if (found.data.planWrote) await this.restorePlanned(drive, found.data.planWrote, map.nodes);
         // The run's callouts go before the run does: afterwards no order is left to find them by.
@@ -842,20 +842,30 @@ export class BookPipelineRuns {
     }
   }
 
+  /** Commits one step of the owner's at gate 1; refused (not_gate1) when it changes nothing. */
+  private async gateMove(
+    drive: Drive,
+    step: (state: BookPipelineData, now: string) => BookPipelineData
+  ): Promise<void> {
+    let moved = false;
+    await drive.store.commit(state => {
+      const from = resumeRun(state) ?? state;
+      const next = step(from, this.ports.now());
+      moved = next !== from;
+      return { state: moved ? next : state, accepted: true };
+    });
+    if (!moved) throw new BookPipelineRunError("not_gate1");
+  }
+
   /** The owner confirmed gate 1: writing starts (or a stopped run at gate 1 continues into it). */
   async confirmGate1(mapPath: string): Promise<void> {
     return this.gateEnter(
       "confirmGate1",
       mapPath,
       async drive => {
-        await this.openSaved(drive, mapPath);
-        let moved = false;
-        await drive.store.commit(state => {
-          const next = confirmGate1(resumeRun(state) ?? state, this.ports.now());
-          moved = next.phase !== state.phase;
-          return { state: moved ? next : state, accepted: true };
-        });
-        if (!moved) throw new BookPipelineRunError("not_gate1");
+        const data = await this.openSaved(drive, mapPath);
+        if (await this.reviewEdits.dropStruckChapters(drive, data)) return;
+        await this.gateMove(drive, confirmGate1);
         this.progress.log(drive, "gate1", "-", "write", "confirmed");
       },
       true
@@ -869,13 +879,7 @@ export class BookPipelineRuns {
       mapPath,
       async drive => {
         await this.openSaved(drive, mapPath);
-        let moved = false;
-        await drive.store.commit(state => {
-          const next = startTrial(resumeRun(state) ?? state, this.ports.now());
-          moved = next.phase !== state.phase;
-          return { state: moved ? next : state, accepted: true };
-        });
-        if (!moved) throw new BookPipelineRunError("not_gate1");
+        await this.gateMove(drive, startTrial);
         this.progress.log(drive, "gate1", "-", "write", "trial_start");
       },
       true
@@ -889,13 +893,7 @@ export class BookPipelineRuns {
   async backToPlan(mapPath: string): Promise<void> {
     return this.gateEnter("backToPlan", mapPath, async drive => {
       await this.openSaved(drive, mapPath);
-      let moved = false;
-      await drive.store.commit(state => {
-        const next = backToPlan(resumeRun(state) ?? state, this.ports.now());
-        moved = next.planReview === true && state.planReview !== true;
-        return { state: moved ? next : state, accepted: true };
-      });
-      if (!moved) throw new BookPipelineRunError("not_gate1");
+      await this.gateMove(drive, backToPlan);
       for (const id of drive.store.state.trial ?? []) {
         const own = drive.cards.get(id);
         if (!own || drive.stages.get(id) === undefined) continue;
@@ -2177,13 +2175,14 @@ export class BookPipelineRuns {
       }
       const edits = await untilAborted(
         signal,
-        this.ports.aiFix(
+        fixesWithBoth(
+          request => this.ports.aiFix!(request, run),
           {
             ...bookStepBase(drive, drive.config.authorModel),
             chapters: [{ number: 1, title: card.title, text: body }],
             targets
           },
-          run
+          [detailBlockOf(raw) ?? ""]
         )
       );
       if (this.dead(drive)) return;

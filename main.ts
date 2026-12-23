@@ -1861,8 +1861,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.aiRuntime.reset();
   }
   /** See {@link bookAiBlocked}: true when no AI tool is usable and the setup card has opened. */
-  bookAiBlocked(): boolean {
-    return bookAiBlocked(this);
+  bookAiBlocked(closed?: () => void): boolean {
+    return bookAiBlocked(this, closed);
   }
   openCodexSetupGuide(): void {
     openCodexSetupGuide(this);
@@ -2302,7 +2302,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   async confirmAiUsage(
     model: string,
     run: () => Promise<void>,
-    hooks?: { noticeOpening?: () => void; explained?: () => void }
+    hooks?: { noticeOpening?: () => void; explained?: () => void; cardClosed?: () => void }
   ): Promise<boolean> {
     if ((await aiSignedOut(this, model, hooks)) || !(await this.aiReadyForModel(model))) return false;
     if (this.usageNoticePending(model)) {

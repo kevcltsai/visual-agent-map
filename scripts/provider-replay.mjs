@@ -10,7 +10,7 @@
 //   match?: regex text      text?: final reply text      deltas?: [text...] streamed pieces before the final reply
 //   delayMs?: pause between pieces      holdMs?: pause before the final reply (a slow stream the product can stop)
 //   exit?: non-zero exit code before the final reply (a partial stream or a failed call)      stderr?: text printed on that exit
-// Claude only:  structured?: JSON value of a schema reply      errors?: [text...] a CLI error result      events?: [raw stream-json records]
+// Claude only:  usage?: the token counts the result reports      structured?: JSON value of a schema reply      errors?: [text...] a CLI error result      events?: [raw stream-json records]
 // Codex only:   messages?: [text...] several agent messages in one turn (multi-step; the last one is the result)      error?: text, a failed turn
 import { appendFileSync, existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -41,7 +41,7 @@ export function claudeRecords(entry) {
 export function claudeResult(entry) {
   const failed = Array.isArray(entry.errors) && entry.errors.length > 0;
   return {
-    type: "result", subtype: failed ? "error_during_execution" : "success", is_error: failed, result: entry.text ?? "", duration_ms: 1, usage: {},
+    type: "result", subtype: failed ? "error_during_execution" : "success", is_error: failed, result: entry.text ?? "", duration_ms: 1, usage: entry.usage ?? {},
     ...(entry.structured !== undefined ? { structured_output: entry.structured } : {}), ...(failed ? { errors: entry.errors } : {})
   };
 }

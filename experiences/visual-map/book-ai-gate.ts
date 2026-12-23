@@ -19,9 +19,13 @@ const NOTHING_INSTALLED = { state: "missing", tools: TOOLS } as const;
 
 /** The setup card that is open: a second send does not put another one on top. */
 const openCards = new WeakMap<VisualAgentMapPlugin, AiSetupModal>();
-function openSetupCard(plugin: VisualAgentMapPlugin, shown: Exclude<AiSetupLook, { state: "ready" }>): void {
+function openSetupCard(
+  plugin: VisualAgentMapPlugin,
+  shown: Exclude<AiSetupLook, { state: "ready" }>,
+  closed?: () => void
+): void {
   if (openCards.get(plugin)?.contentEl?.isConnected) return;
-  const card = new AiSetupModal(plugin.app, () => recheckAiTools(plugin), shown);
+  const card = new AiSetupModal(plugin.app, () => recheckAiTools(plugin), shown, closed);
   openCards.set(plugin, card);
   card.open();
 }
@@ -30,15 +34,16 @@ function openSetupCard(plugin: VisualAgentMapPlugin, shown: Exclude<AiSetupLook,
  * The check every book entry makes before it asks anything. Used by the book entries and the chat send. Neither tool found: the setup card with both options opens and
  * true comes back (the caller stops, keeping what the user typed). Only Claude Code found and no model chosen by the owner:
  * the shared model becomes Claude Sonnet. The sign-in is checked later, before the first usage notice (see {@link aiSignedOut}).
+ * `closed` runs when the setup card is gone (the chat puts the cursor back in its field).
  */
-export function bookAiBlocked(plugin: VisualAgentMapPlugin): boolean {
+export function bookAiBlocked(plugin: VisualAgentMapPlugin, closed?: () => void): boolean {
   const check = checkBookAi({
     codexInstalled: plugin.codexDiagnostic().installed,
     claudeInstalled: plugin.claudeDiagnostic().installed,
     modelChosen: modelChosenExplicitly(plugin.settings)
   });
   if (check === "none") {
-    openSetupCard(plugin, NOTHING_INSTALLED);
+    openSetupCard(plugin, NOTHING_INSTALLED, closed);
     return true;
   }
   if (check === "use-claude") void useClaudeSonnet(plugin);
@@ -98,7 +103,7 @@ export async function recheckAiTools(plugin: VisualAgentMapPlugin): Promise<AiSe
 export async function aiSignedOut(
   plugin: VisualAgentMapPlugin,
   model: string,
-  hooks?: { explained?: () => void }
+  hooks?: { explained?: () => void; cardClosed?: () => void }
 ): Promise<boolean> {
   // Asked only on the first use of a tool: once its usage notice is accepted a send waits for nothing more.
   if (!plugin.usageNoticePending(model)) return false;
@@ -106,7 +111,7 @@ export async function aiSignedOut(
   const { executable, installed } = diagnosticOf(plugin, provider);
   if (!installed || (await plugin.aiRuntime.signIn(provider, executable)) !== "out") return false;
   const look = await recheckAiTools(plugin);
-  if (look.state !== "ready") openSetupCard(plugin, look);
+  if (look.state !== "ready") openSetupCard(plugin, look, hooks?.cardClosed);
   hooks?.explained?.();
   return true;
 }

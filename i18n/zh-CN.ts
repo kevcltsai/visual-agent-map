@@ -4020,6 +4020,12 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.ask_here": "问这一块",
   "ui.ask_here_note": "📍这里",
   "ui.ask_here_draft": "📍这里：",
+  "ui.guide_example_entry": "还没接 AI？先看范例",
+  "ui.guide_example_use_mine": "换成我的题目",
+  "ui.guide_example_you": "你说",
+  "ui.guide_example_map_label": "范例心智图：方向键移动，+ 和 - 缩放，0 看全图",
+  "ui.guide_example_fit": "看全图",
+  "ui.guide_example_dismiss": "关闭这行，不再出现",
   "ui.trust_title": "可信度",
   "ui.trust_low": "低",
   "ui.trust_low_text":

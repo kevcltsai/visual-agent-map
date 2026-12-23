@@ -362,3 +362,23 @@ test('the map\'s own camera comes back: after picking cards, and when nothing wa
   leave();
   assert.deepEqual(plain(map.viewport), { x: -200, y: -300, zoom: 1 }, 'nothing was read since');
 });
+
+test('the open card is removed: the one above it opens, and Undo opens the card again unless another was opened since', async () => {
+  const h = await harness({ more: [['C', 800]] }), { levels, map } = h.view, c = h.id('C');
+  map.nodes.find(n => n.id === c).parentId = h.id('B');
+  const { viewportEl, stageEl } = h.view.mapCanvas = Object.assign(h.view.mapCanvas, { viewportEl: dom.element('div'), stageEl: dom.element('div') });
+  assert.ok(viewportEl && stageEl);
+  const all = map.nodes, paint = nodes => { map.nodes = nodes; levels.settle(); levels.paintAll(); };
+  paint(all);
+  levels.open(c);
+  levels.trail = [h.id('B')];
+  paint(all.filter(n => n.id !== c));
+  assert.equal(levels.readingId, h.id('B'));
+  paint(all);
+  assert.equal(levels.readingId, c);
+  levels.trail = [h.id('B')];
+  paint(all.filter(n => n.id !== c));
+  levels.open(h.id('A'));
+  paint(all);
+  assert.equal(levels.readingId, h.id('A'));
+});

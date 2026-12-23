@@ -95,6 +95,8 @@ interface ShownTree {
 const MOVE_MS = 150;
 /** On a canvas narrower than this the menu shows only the level you are in. */
 const THIN = 1000;
+/** And narrower than this there is room for the text alone; the path above it leads up. */
+const BARE = 520;
 
 export class LevelView {
   private trees = new Map<string, ShownTree>();
@@ -113,6 +115,8 @@ export class LevelView {
   /** The map's own camera while this view has its own; Map.md keeps this one. */
   private kept: Camera | null = null;
   private map: MapDocument | null = null;
+  /** The open card was removed: which one, and what is open instead. */
+  private gone: { id: string; now: string | null } | null = null;
   /** The card read last since this view came on: leaving goes to it. */
   private read: string | null = null;
   /** The camera the map was left with instead of its own; its own comes back, and is what is saved, until the user moves the map. */
@@ -180,7 +184,7 @@ export class LevelView {
     const map = this.host.session().map;
     const camera = this.map ? { ...this.map.viewport } : null;
     if (map?.id !== this.map?.id) {
-      this.kept = this.framed = this.at = this.was = this.read = this.lent = null;
+      this.kept = this.framed = this.at = this.was = this.read = this.lent = this.gone = null;
       this.trail = [];
       this.scrolls.clear();
       this.shows.clear();
@@ -285,9 +289,20 @@ export class LevelView {
     this.kept ??= { ...this.map.viewport };
     const named = this.host.cardTextEdit().namingCard;
     if (named && this.rootOf.has(named)) this.at = named;
+    // Undo brought back the card that was open when it was removed, and nothing was opened since.
+    if (this.gone && this.rootOf.has(this.gone.id)) {
+      if (this.at === this.gone.now) {
+        this.at = this.gone.id;
+        this.show = this.shows.get(this.at) ?? "kids";
+      }
+      this.gone = null;
+    }
     if (this.at && !this.rootOf.has(this.at)) {
-      this.at = [...this.trail].reverse().find(id => this.rootOf.has(id)) ?? null;
+      const id = this.at;
+      this.shows.set(id, this.show === "related" ? this.beside : this.show);
+      this.at = [...this.trail].reverse().find(up => this.rootOf.has(up)) ?? null;
       this.show = "kids";
+      this.gone = { id, now: this.at };
     }
     // Its last card below is gone: its text is what is left to show.
     if (this.at && this.show === "kids" && !this.trees.get(this.rootOf.get(this.at)!)!.tree.kids(this.at).length)
@@ -508,7 +523,9 @@ export class LevelView {
       this.faces.set(key, face);
     }
     const main = page.createDiv("vam-level-main");
-    main.style.left = `${menu.end + (thin ? 22 : 46)}px`;
+    const bare = canvas.clientWidth < BARE;
+    page.toggleClass("is-bare", bare);
+    main.style.left = `${bare ? 20 : menu.end + (thin ? 22 : 46)}px`;
     const related = this.host.relatedJumps();
     const texts: Promise<void>[] = [];
     drawReadingPage(
@@ -702,7 +719,15 @@ export class LevelView {
     return true;
   }
   private onReadingKey(event: KeyboardEvent, tree: LevelTree): void {
-    if (!this.at || this.passKey(event) || event.isComposing) return;
+    if (!this.at || event.isComposing) return;
+    // Alt and an arrow moves a card among its siblings on the map. Here nothing would show it: back is what it means while reading.
+    if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.startsWith("Arrow")) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === "ArrowLeft") this.back();
+      return;
+    }
+    if (this.passKey(event)) return;
     if ((event.target as Element).closest("input, textarea, [contenteditable=true]")) return;
     const { key } = event;
     if (this.turnPage(event)) return;
@@ -750,7 +775,7 @@ export class LevelView {
     });
     face.addEventListener("contextmenu", event => this.menu(event, id));
     face.addEventListener("keydown", event => {
-      if (this.passKey(event) || event.isComposing) return;
+      if ((this.reading && event.altKey) || this.passKey(event) || event.isComposing) return;
       if (event.key === "Enter" || event.key === " ") go();
       else if (this.reading || !this.walk(id, event.key)) return;
       event.preventDefault();

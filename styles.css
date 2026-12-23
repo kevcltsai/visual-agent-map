@@ -3025,6 +3025,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .theme-dark .vam-level-read { background: var(--background-primary); }
 .vam-level-menu { position: absolute; left: 0; top: 0; bottom: 0; overflow: hidden auto; scrollbar-width: none; }
 .vam-level-menu::-webkit-scrollbar { display: none; }
+.vam-level-read.is-bare > .vam-level-menu { display: none; }
 .vam-level-menu-in { position: relative; }
 .vam-view .vam-level-menu .vam-level-card:not(.is-way) > .vam-level-said { color: var(--text-muted); }
 .vam-view .vam-level-menu .vam-level-card.is-here { border-color: var(--interactive-accent); background: var(--interactive-accent); color: var(--text-on-accent); }
@@ -3063,7 +3064,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-read-paper { flex: 0 1 auto; min-height: 0; overflow: auto; border: 1px solid var(--background-modifier-border); border-radius: 12px; background: var(--background-primary); user-select: text; cursor: auto; }
 .vam-view .vam-read-paper[data-trust] { border: 1.5px solid var(--vam-trust-line); }
 .vam-view .vam-read-paper[data-trust="3"] { border-width: 3px; }
-.vam-read-paper-in { max-width: 780px; overflow-wrap: anywhere; padding: 18px 30px 28px; font-size: 17px; line-height: 1.75; }
+.vam-read-paper-in { max-width: 780px; margin-inline: auto; overflow-wrap: anywhere; padding: 18px 30px 28px; font-size: 17px; line-height: 1.75; }
 .vam-read-points { margin-bottom: 16px; border-bottom: 1px solid var(--background-modifier-border); }
 .vam-read-points:last-child { margin-bottom: 0; border-bottom: 0; }
 /* A heading inside the text stays smaller than the title of the page, whatever the theme makes of it. */

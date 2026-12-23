@@ -1,5 +1,6 @@
 // Fast multi-card research, packet 4: the proofread between the notes of one tree. First the step and the rules of one fix, then the real batch.
 const { test } = require('node:test');
+const { watchDone } = require('./support-just-done.cjs');
 const assert = require('node:assert/strict');
 const { load } = require('./support.cjs');
 const cross = load('core/steps/research-proof/cross.ts');
@@ -111,6 +112,7 @@ const RIGHT = 'Break-even is 80 cups a day.';
 const takenOut = { differs: { [OWN]: RIGHT }, proof: { checks: [{ id: 'C1', kind: 'fact', chapter: 2, quote: OWN, verdict: 'problem', problem: 'wrong', fixable: true, why: '', suggestion: 'use 80', sources: [READ] }], prior: [] }, fix: { edits: [{ id: 'C1', chapter: 2, quote: OWN, replacement: RIGHT }] } };
 
 /** `fast()` with a proofread port: `h.own` holds the cards' own proofreads (by title), `h.cross` the cross ones ('1', '2', …). */
+let left;
 async function batch({ hold = [], reply = bothFixed, own = () => undefined, timeoutMs = 60_000, noPort = false, start = {}, ...rest } = {}) {
   const h = await fast({ ask: write, ...rest });
   const single = gates(), cross = gates(), sent = [], charts = [];
@@ -135,13 +137,15 @@ async function batch({ hold = [], reply = bothFixed, own = () => undefined, time
   const live = new Map();
   h.host.researchProgress = { get: path => live.get(path), begin: (path, id) => live.set(path, { id }), newAttempt() {}, stage: (path, id, stage) => { if (live.get(path)?.id === id) live.get(path).stage = stage; }, preview() {}, markSlow() {}, end: (path, id) => { if (!id || live.get(path)?.id === id) live.delete(path); } };
   notices.length = 0;
+  left = watchDone(h.view);
   const go = () => { h.select(allIds(h)); return startRaw(h, start); };
   const files = () => Promise.all([h.root, ...h.kids].map(h.raw));
   const saved = async () => { for (const text of await files()) if (!/More on/.test(text)) return false; return true; };
   return { ...h, start: go, own: single, cross, sent, charts, live, files, saved, done: async () => { await h.finished(); await settled(); } };
 }
-const LEFT = /cards may still disagree/;
-const line = () => notices.find(item => LEFT.test(item)) ?? '';
+// 「N 件要看」 says that the cards of the last batch were not all compared with each other.
+const LEFT = /^cross$/;
+const line = () => (left().items.some(item => item.kind === 'cross') ? 'cross' : '');
 const allSaved = async h => { for (let i = 0; i < 400 && !(await h.saved()); i++) await new Promise(resolve => setTimeout(resolve, 5)); assert.ok(await h.saved(), 'every note is saved'); };
 
 test('1: asked right after the last save while the cards\' own proofreads still run; applied after their fixes and the picture search', async () => {

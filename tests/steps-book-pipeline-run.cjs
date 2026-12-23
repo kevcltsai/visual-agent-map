@@ -4255,7 +4255,7 @@ test('two sources that disagree: the chapter gives both, each with its source, a
     aiFix: async request => { fixed = true; return [{ id: 'P1', quote: request.targets[0].quote, replacement: 'One says 1503[S1], another 1506[S2]' }]; }
   }, { ports: { writeOpenIssues: v.port } });
   await finishAi(r);
-  assert.match((await r.note(1)).detail, /One says 1503\[(?:來源|source)\]\(https:\/\/alpha\.example\/a\), another 1506\[(?:來源|source)\]\(https:\/\/beta\.example\/a\)/);
+  assert.match((await r.note(1)).detail, /One says 1503（\[來源\]\(https:\/\/alpha\.example\/a\)）, another 1506（\[來源\]\(https:\/\/beta\.example\/a\)）/);
   const slot = (await r.state()).aiProof[r.nodes[1].id];
   assert.deepEqual([slot.done, slot.fixed, slot.open.length], [true, 1, 0]);
   assert.equal(bodyStateRaw(r.raw(1)), 'clean');
@@ -4272,7 +4272,7 @@ test('two sources that disagree: an answer with only one of them is not written;
   same((await r.state()).aiProof[r.nodes[1].id].open.map(item => [item.reason, item.both]), [['sources_conflict', true]]);
   again = true;
   await r.runs.fixAgain(r.mapPath); await settleRuns(r);
-  assert.match((await r.note(1)).detail, /1503\[.*alpha.*1506\[.*beta/);
+  assert.match((await r.note(1)).detail, /1503（\[.*alpha.*1506（\[.*beta/);
 });
 test('two chapters that each follow their own source: the fix gives both, with the source of the other chapter', async () => {
   let fixed = false; let r;
@@ -4282,7 +4282,7 @@ test('two chapters that each follow their own source: the fix gives both, with t
     aiFix: async request => { fixed = true; return [{ id: 'B1', chapter: 2, quote: request.chapters[1].text, replacement: '1503[S1] or 1506[S2]' }]; }
   });
   await finishAi(r);
-  assert.match((await r.note(1)).detail, /1503\[.*alpha.*1506\[.*beta/);
+  assert.match((await r.note(1)).detail, /1503（\[.*alpha.*1506（\[.*beta/);
 });
 
 test('ai book: a fix that touches two chapters writes each chapter once; a hand-edited chapter is refused and its problem stays open', async () => {

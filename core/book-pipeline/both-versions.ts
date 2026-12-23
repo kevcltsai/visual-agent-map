@@ -17,8 +17,13 @@ interface CitedSource {
   ref: string;
 }
 
-const linkWord = (language: string): string =>
-  /^zh-(?:CN|Hans)/i.test(language) ? "来源" : /^zh/i.test(language) ? "來源" : "source";
+/** A link to the source in brackets, so it never reads as a word of the sentence. */
+const linkTo = (url: string, language: string): string =>
+  /^zh-(?:CN|Hans)/i.test(language)
+    ? `（[来源](${url})）`
+    : /^zh/i.test(language)
+      ? `（[來源](${url})）`
+      : ` ([source](${url}))`;
 
 /** The sources of a chapter (`detail`), then those of the other chapter it disagrees with. */
 function citedSources(detail: string, other: string | undefined, language: string): CitedSource[] {
@@ -29,7 +34,7 @@ function citedSources(detail: string, other: string | undefined, language: strin
     .slice(0, BOTH_MAX_SOURCES)
     .map(({ title, url }, at) => {
       const label = footnotes.find(([, , target]) => target.includes(`(${url})`))?.[1];
-      return { mark: `S${at + 1}`, title, url, ref: label ? `[^${label}]` : `[${linkWord(language)}](${url})` };
+      return { mark: `S${at + 1}`, title, url, ref: label ? `[^${label}]` : linkTo(url, language) };
     });
 }
 

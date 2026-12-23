@@ -76,7 +76,7 @@ export class PictureSwapButton {
     button.className = "mod-cta vam-picture-swap";
     button.type = "button";
     button.textContent = t(this.ports.isRunning(path) ? "ui.book_refind_cancel" : "ui.book_picture_swap");
-    button.style.top = `${Math.max(box.top, 0) + GAP}px`;
+    button.style.top = `${Math.max(box.top, 0) + GAP + 2}px`;
     button.style.right = `${(doc.defaultView?.innerWidth ?? 0) - swapButtonRight(box, others)}px`;
     // The note keeps its cursor and its scroll position.
     button.addEventListener("mousedown", event => event.preventDefault());

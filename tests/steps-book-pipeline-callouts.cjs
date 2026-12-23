@@ -139,6 +139,11 @@ test('align: the AI box is written once, kept while its fingerprint is the same,
   assert.doesNotMatch(replaced, /\[ \]|接受現在這樣/, 'the tick box is gone');
   assert.deepEqual(kinds(b.alignCallouts(once, want())), [], 'no ai wanted: the box goes');
 });
+test('aiProofCallout: a sentence that gives two versions is told without its links', () => {
+  const text = b.aiProofCallout({ checked: 1, fixes: [{ problem: '年份', replacement: '一說 1503 年（[來源](https://a.example/1)），另一說 1506 年（[來源](https://b.example/2)）。' }], open: [] }, 'r1', 'n1');
+  assert.match(text, /一說 1503 年，另一說 1506 年。/);
+  assert.doesNotMatch(text, /example/);
+});
 test('aiProofCallout: how many are left, one sentence per fix and per open item, no tick box or button, reason in words, model text escaped, incomplete says so', () => {
   const text = b.aiProofCallout(AI, 'r1', 'n1');
   assert.match(text, /\[!vam-review\] AI 校對：1 處沒修好\n/);

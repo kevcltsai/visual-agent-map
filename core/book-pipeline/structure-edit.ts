@@ -210,7 +210,11 @@ export function simulateStructure(
   input: StructureInput,
   ops: readonly StructureOp[],
   locked: ReadonlySet<string>,
-  options: { uncapped?: boolean } = {}
+  /**
+   * `closers`: a book that comes out complete. Its closing chapters (these cards, and an added one with that role) stay last, whatever
+   * the reply says, and a card added without a sibling goes to the end of its parent, not in front of everything.
+   */
+  options: { uncapped?: boolean; closers?: ReadonlySet<string> } = {}
 ): SimulatedStructure {
   const original = copyNodes(input.nodes);
   const adds = ops.filter(o => o.kind === "add").length;
@@ -224,8 +228,10 @@ export function simulateStructure(
   const bad = new Set<string>(); // refs and cards a rejected op named: later ops that lean on them are dropped too
   const gone = new Set<string>();
 
-  for (const raw of ops) {
-    const op = { ...raw, reason: cleanReason(raw.reason) };
+  const isClosing = (op: StructureOp): boolean => op.kind === "add" && op.role === "closing";
+  const inOrder = options.closers ? [...ops.filter(op => !isClosing(op)), ...ops.filter(isClosing)] : ops;
+  for (const raw of inOrder) {
+    const op = placed({ ...raw, reason: cleanReason(raw.reason) });
     const code = check(op);
     if (code) {
       rejected.push({ op, code });
@@ -235,6 +241,16 @@ export function simulateStructure(
     applied.push(apply(op));
   }
   return { applied, rejected, result: tree.nodes() };
+
+  /** An add of a complete book where it belongs (see `closers`). */
+  function placed(op: StructureOp): StructureOp {
+    const closers = options.closers;
+    if (!closers || op.kind !== "add") return op;
+    const siblings = tree.children(op.parent);
+    if (isClosing(op)) return { ...op, after: siblings.at(-1) };
+    const open = siblings.filter(id => !closers.has(id));
+    return op.after === undefined || closers.has(op.after) ? { ...op, after: open.at(-1) } : op;
+  }
 
   function refsOf(op: StructureOp): string[] {
     const list: string[] = [];

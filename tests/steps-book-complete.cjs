@@ -114,3 +114,13 @@ test('links of an added chapter: only to research cards of the map, and gone wit
   B.unlink(map, new Set(['B2']));
   same(map.topicRelations.map(link => link.from), ['B', 'B1']);
 });
+
+test('a complete book reads in order: chapters added without a place follow the others, the closing chapter is always last', () => {
+  const add = (ref, extra = {}) => ({ id: ref, kind: 'add', title: ref, summary: 's', parent: 'B', ref, reason: '', ...extra });
+  const input = { rootId: 'B', nodes: [{ id: 'B', title: 'B', parentId: null }, { id: 'a', title: 'a', parentId: 'B' }, { id: 'z', title: 'z', parentId: 'B' }] };
+  const chapters = (ops, closers) => [...B.simulateStructure(input, ops, new Set(['B']), closers ? { closers: new Set(closers) } : {}).result].filter(n => n.parentId === 'B').map(n => n.id).join(' ');
+  assert.equal(chapters([add('end', { role: 'closing' }), add('n1'), add('n2', { after: 'a' })], []), 'a n2 z n1 end');
+  assert.equal(chapters([add('end', { role: 'closing', after: 'a' }), add('n1')], []), 'a z n1 end');
+  assert.equal(chapters([add('n1'), add('n2', { after: 'z' })], ['z']), 'a n1 n2 z', 'the closing chapter the book already has stays last');
+  assert.equal(chapters([add('n1')]), 'n1 a z', 'any other change keeps its rule');
+});

@@ -129,8 +129,13 @@ export class StructureWrite {
     const input = { rootId: drive.rootId, nodes: baseNodes };
     const proposed = (result.structure ?? []).map(op => (plan ? { ...op, id: `r${plan.round}-${op.id}` } : op));
     // The length never leaves a card out (owner 2026-12-09): only the editor's own changes are proposed.
+    const closers = state.oneStop
+      ? new Set(result.cards.flatMap(card => (card.role === "closing" ? [card.id] : [])))
+      : undefined;
     const simulated = (ops: StructureOp[]): SimulatedStructure | undefined =>
-      withoutPhantoms(ops, list => (list.length ? simulateStructure(input, list, locked) : undefined));
+      withoutPhantoms(ops, list =>
+        list.length ? simulateStructure(input, list, locked, closers ? { closers } : {}) : undefined
+      );
     const sim = simulated(proposed);
     if (!state.oneStop || sim?.overCap) return sim;
     // A complete book always closes: the program adds that chapter when the editor planned none.

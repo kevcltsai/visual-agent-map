@@ -37,7 +37,7 @@ test('a book: sources that disagree are a fix that gives both, also when the mod
 
 test('both versions are written, each with its source: a link where the chapter lists links, its own footnote where it has them', async () => {
   const linked = await write(LINKED, '這幅畫一說完成於 1503 年[S1]，另一說 1506 年[S2]。');
-  assert.ok(linked.text.startsWith(`這幅畫一說完成於 1503 年[來源](${A})，另一說 1506 年[來源](${B})。後面`), linked.text);
+  assert.ok(linked.text.startsWith(`這幅畫一說完成於 1503 年（[來源](${A})），另一說 1506 年（[來源](${B})）。後面`), linked.text);
   assert.deepEqual(plain(linked.seen[0].targets[0].cite), [{ mark: 'S1', title: '甲站' }, { mark: 'S2', title: '乙站' }]);
   const noted = await write(NOTED, '這幅畫一說完成於 1503 年[S1]，另一說 1506 年[S2]。', { quote: '這幅畫完成於 1503 年[^1]。' });
   assert.ok(noted.text.startsWith('這幅畫一說完成於 1503 年[^1]，另一說 1506 年[^2]。後面'), noted.text);
@@ -61,7 +61,7 @@ test('a chapter with one source is not asked, and nothing is chosen for the read
 test('two chapters that each have their own source: the second source comes from the other chapter', async () => {
   const first = `${SAID}\n\n## 來源\n\n- [甲站](${A})`;
   const r = await write(first, '一說 1503 年[S1]，另一說 1506 年[S2]。', { targets: [{ ...target, chapter: 1, otherChapter: 2 }], details: [first, `第二章說 1506 年。\n\n## 來源\n\n- [乙站](${B})`], language: 'en' });
-  assert.ok(r.text.startsWith(`一說 1503 年[source](${A})，另一說 1506 年[source](${B})。`), r.text);
+  assert.ok(r.text.startsWith(`一說 1503 年 ([source](${A}))，另一說 1506 年 ([source](${B}))。`), r.text);
 });
 
 test('only a call with such a problem carries the rule for it', () => {

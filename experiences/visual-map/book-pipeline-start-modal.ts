@@ -805,10 +805,15 @@ export class BookStartModal extends Modal {
       onWholeTree();
     });
   }
-  /** The cards the estimate counts: a title alone has no chapters yet, so it counts what the reading time holds (and the preface). */
+  /**
+   * The cards the estimate counts. The plan adds the chapters a complete book is missing, so a few picked cards count as the preface and
+   * about what the reading time holds, a title alone the same; more cards than that count as themselves and a closing chapter.
+   */
   private cards(): number {
-    if (this.input.material?.kind !== "title") return this.input.cards;
-    return 1 + titleBookChapters(lengthTotal(this.minutes, this.unit()), this.unit());
+    const { material, cards } = this.input;
+    if (!material) return cards;
+    const full = 1 + titleBookChapters(lengthTotal(this.minutes, this.unit()), this.unit());
+    return material.kind === "title" ? full : Math.max(full, cards + 1);
   }
   /** The reading time changed (or the per-chapter ceiling did): what it holds, the "smaller wins" line, the estimate. */
   private refreshReading(): void {

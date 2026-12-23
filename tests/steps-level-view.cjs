@@ -8,6 +8,7 @@ const dom = require('./support-dom.cjs');
 const base = 'experiences/visual-map/levels';
 const { LevelTree } = replay.load(`${base}/level-tree.ts`);
 const { wholeLayout, LEVEL_TOP, LEVEL_FOOT } = replay.load(`${base}/whole-layout.ts`);
+const { farTitle } = replay.load(`${base}/level-face.ts`, { obsidian });
 const { menuLayout } = replay.load(`${base}/menu-layout.ts`);
 const plain = value => JSON.parse(JSON.stringify(value));
 const DIRECTIONS = ['right', 'left', 'balanced', 'down', 'up', 'radial', 'timeline', 'fishbone'];
@@ -80,6 +81,26 @@ test('whole map to the right: it fits between the name above and the buttons bel
   assert.equal(whole(cards(8, 12), 'right', { height: 640 }).layout.folded, true);
   const small = whole(cards(5, 5), 'right', { width: 1140 }).layout;
   assert.ok(small.width * small.zoom <= 1140 + 1);
+});
+
+test('zoomed far out every title stays inside its card, and the topic is as large as in 「摘要全開」 with its card grown for it', () => {
+  const long = '每個人的代謝速度不同，由 CYP1A2 基因決定，而且會隨年齡、懷孕和用藥改變';
+  for (const direction of DIRECTIONS)
+    for (const title of ['咖啡因', long, 'A2A receptor binding and sleep pressure']) {
+      const { tree, layout } = whole(cards(4, 3), direction);
+      for (const [id, box] of layout.boxes) {
+        const depth = tree.depth(id), font = layout.fonts[depth];
+        const far = farTitle(title, { box, face: layout.faces.get(id), font, more: 0, topic: !depth });
+        const size = font * far.grow;
+        assert.ok(far.rows * size * 1.1 <= far.height, `${direction} ${id}: ${far.rows} lines of ${size} in ${far.height}`);
+        assert.ok(far.grow >= 1, `${direction} ${id}: never smaller than close by`);
+        if (!depth) assert.ok(Math.abs(size - 33) < 0.01);
+        else assert.equal(far.height, box.h, 'only the topic grows');
+      }
+    }
+  // The rule that hides what a card says far out must not take the title of these cards with it.
+  const css = require('node:fs').readFileSync('styles.css', 'utf8');
+  assert.match(css, /is-zoom-overview \.vam-level-title \{ visibility: visible;/);
 });
 
 test('menu beside a card being read: its level in the order of the map, the card above it beside it; thin shows the level alone', () => {

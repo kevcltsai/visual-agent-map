@@ -1942,7 +1942,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   /** Picture-book pipeline entries (the screen and the commands call these; refusals are thrown as BookPipelineRunError). */
   startBookPipeline(mapPath: string, options: { restart?: boolean; language?: ContentLanguage } = {}): Promise<void> {
-    return this.bookPipelineRuns.start(mapPath, options);
+    return this.bookPipelineRuns.start(mapPath, { oneStop: true, ...options });
   }
   /** Gives up a v2 book: drops its v2 `bookPipeline` key and moves the sidecar into the map's Archive folder (giveUpV2Book). */
   giveUpV2Book(mapPath: string): Promise<void> {

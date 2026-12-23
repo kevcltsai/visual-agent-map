@@ -204,6 +204,7 @@ import {
   type BookPipelineProgress,
   type BookRerunResult,
   type BookSubStep,
+  type BookStartOptions,
   type BookStepCounts
 } from "./book-run-types";
 export { BOOK_POOL, BOOK_POST_POOL, stepCounts };
@@ -611,7 +612,7 @@ export class BookPipelineRuns {
   }
 
   /** Starts a new run (writes `bookPipeline` to the map file) and drives it until it ends, pauses or reaches a gate. */
-  async start(mapPath: string, options: { restart?: boolean; language?: ContentLanguage } = {}): Promise<void> {
+  async start(mapPath: string, options: BookStartOptions = {}): Promise<void> {
     // A restart (the stopped bar's "reconfigure and start over") may replace a run that is stopped in any phase before done; nothing else.
     const replaceable = (data: BookPipelineData): boolean =>
       data.phase === "done" || (options.restart === true && data.status === "stopped");
@@ -669,6 +670,7 @@ export class BookPipelineRuns {
           runId,
           order,
           trial: structureOf(drive, order).trialOf(),
+          oneStop: options.oneStop,
           now: this.ports.now(),
           // The call cap is internal only (a runaway guard); the owner's token limit, else the automatic one for this many cards (the same count the start card's estimate used).
           budgetLimit: bookCallCap(paid, this.ports.config(mapPath).maxAutoCalls, rootCard?.bookKind),
@@ -841,20 +843,30 @@ export class BookPipelineRuns {
     }
   }
 
+  /** Commits one step of the owner's at gate 1; refused (not_gate1) when it changes nothing. */
+  private async gateMove(
+    drive: Drive,
+    step: (state: BookPipelineData, now: string) => BookPipelineData
+  ): Promise<void> {
+    let moved = false;
+    await drive.store.commit(state => {
+      const from = resumeRun(state) ?? state;
+      const next = step(from, this.ports.now());
+      moved = next !== from;
+      return { state: moved ? next : state, accepted: true };
+    });
+    if (!moved) throw new BookPipelineRunError("not_gate1");
+  }
+
   /** The owner confirmed gate 1: writing starts (or a stopped run at gate 1 continues into it). */
   async confirmGate1(mapPath: string): Promise<void> {
     return this.gateEnter(
       "confirmGate1",
       mapPath,
       async drive => {
-        await this.openSaved(drive, mapPath);
-        let moved = false;
-        await drive.store.commit(state => {
-          const next = confirmGate1(resumeRun(state) ?? state, this.ports.now());
-          moved = next.phase !== state.phase;
-          return { state: moved ? next : state, accepted: true };
-        });
-        if (!moved) throw new BookPipelineRunError("not_gate1");
+        const data = await this.openSaved(drive, mapPath);
+        if (await this.reviewEdits.dropStruckChapters(drive, data)) return;
+        await this.gateMove(drive, confirmGate1);
         this.progress.log(drive, "gate1", "-", "write", "confirmed");
       },
       true
@@ -868,13 +880,7 @@ export class BookPipelineRuns {
       mapPath,
       async drive => {
         await this.openSaved(drive, mapPath);
-        let moved = false;
-        await drive.store.commit(state => {
-          const next = startTrial(resumeRun(state) ?? state, this.ports.now());
-          moved = next.phase !== state.phase;
-          return { state: moved ? next : state, accepted: true };
-        });
-        if (!moved) throw new BookPipelineRunError("not_gate1");
+        await this.gateMove(drive, startTrial);
         this.progress.log(drive, "gate1", "-", "write", "trial_start");
       },
       true
@@ -888,13 +894,7 @@ export class BookPipelineRuns {
   async backToPlan(mapPath: string): Promise<void> {
     return this.gateEnter("backToPlan", mapPath, async drive => {
       await this.openSaved(drive, mapPath);
-      let moved = false;
-      await drive.store.commit(state => {
-        const next = backToPlan(resumeRun(state) ?? state, this.ports.now());
-        moved = next.planReview === true && state.planReview !== true;
-        return { state: moved ? next : state, accepted: true };
-      });
-      if (!moved) throw new BookPipelineRunError("not_gate1");
+      await this.gateMove(drive, backToPlan);
       for (const id of drive.store.state.trial ?? []) {
         const own = drive.cards.get(id);
         if (!own || drive.stages.get(id) === undefined) continue;

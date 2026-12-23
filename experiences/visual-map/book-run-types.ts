@@ -22,6 +22,16 @@ import { isBookStepError } from "../../core/steps/book-pipeline/base";
 import { isBadRequest } from "../../ai/bad-request";
 import { ChapterPictures } from "./book-chapter-pictures";
 
+/** How a new run starts. */
+export interface BookStartOptions {
+  /** Replaces a run that is stopped in any phase before done. */
+  restart?: boolean;
+  /** The start card's choice of language. */
+  language?: ContentLanguage;
+  /** Stops for the owner once, when chapter 1 is written (see `BookPipelineData.oneStop`). */
+  oneStop?: boolean;
+}
+
 /** What one structure edit produced, for the caller to build the new run state from. */
 export interface StructureParts {
   order: string[];

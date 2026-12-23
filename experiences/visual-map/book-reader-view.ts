@@ -44,6 +44,8 @@ export class BookReaderView extends ItemView {
   private stale = false;
   private refreshTimer: number | undefined;
   private asked: ((id: string) => void) | null = null;
+  /** The chapter the reader was opened at: the next page starts there instead of at the place left last time. */
+  private asksFor: string | null = null;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -65,8 +67,13 @@ export class BookReaderView extends ItemView {
   }
   async setState(state: unknown, result: ViewStateResult): Promise<void> {
     await super.setState(state, result);
-    const path = (state as { map?: unknown } | null)?.map;
-    if (typeof path !== "string" || path === this.mapPath) return;
+    const { map: path, chapter } = (state ?? {}) as { map?: unknown; chapter?: unknown };
+    if (typeof chapter === "string") this.asksFor = chapter;
+    if (typeof path !== "string") return;
+    if (path === this.mapPath) {
+      if (this.asksFor && this.build) this.put(this.build());
+      return;
+    }
     this.mapPath = path;
     // Not awaited: the tab opens at once. After a restart the vault's files are known only when the layout is ready.
     this.app.workspace.onLayoutReady(() => {
@@ -188,7 +195,7 @@ export class BookReaderView extends ItemView {
         renderHostedEbookHtml(
           payload,
           { ...ui, endMatterDesc: ui.notesAndSources },
-          { memory: this.memory, dark: this.isDark() }
+          { memory: this.startingPlace(), dark: this.isDark() }
         );
       this.setTitle(illustratedBookTitle(book.source) || map.title);
       this.put(this.build());
@@ -200,6 +207,14 @@ export class BookReaderView extends ItemView {
     } finally {
       exporter?.dispose();
     }
+  }
+  private startingPlace(): ReaderMemory {
+    if (this.asksFor) {
+      const { page: _page, ...rest } = this.memory;
+      this.memory = { ...rest, pos: this.asksFor };
+      this.asksFor = null;
+    }
+    return this.memory;
   }
   /** The page is cut to the size of the tab: a tab still hidden waits until it is shown. */
   private sized(): Promise<void> {

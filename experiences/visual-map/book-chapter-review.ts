@@ -275,7 +275,7 @@ export class BookChapterReview {
       );
     } finally {
       // A rewrite that stopped or failed half-way can have written too: what it wrote goes back the same way.
-      const step = await undo?.end();
+      const step = await undo?.end().catch(() => undefined);
       if (current()) {
         if (step) this.host.session.history.push(step);
         await this.host.rereadCard(nodeId);

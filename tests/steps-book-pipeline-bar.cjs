@@ -339,7 +339,7 @@ test('right-click: the rerun item and its disabled sub line show at gate 2 and d
   let reread = 0;
   h.view.bookBar.rereadBookCard = async () => { reread++; };
   h.menu(node).find(i => i.title === '重寫這一篇').click();
-  await settle();
+  for (let i = 0; i < 50 && !reread; i++) await settle();
   assert.deepEqual(h.calls, [['rerun', MAP, node.id]]);
   assert.equal(reread, 1);
 });

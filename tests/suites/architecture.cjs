@@ -92,7 +92,7 @@ test('map card-note rewrites go through the repository vault, so the write-recov
 // limit are pinned at their current size and may only shrink; lower the pin when a file shrinks, drop it under the limit.
 const FILE_LINE_LIMIT = 1500;
 const OVERSIZED = new Map([
-  ['experiences/visual-map/view.ts', 5423],
+  ['experiences/visual-map/view.ts', 5422],
   // ---
   ['experiences/visual-map/book-pipeline-run.ts', 3084],
   // ---
@@ -106,8 +106,6 @@ const OVERSIZED = new Map([
   ['experiences/sharing/viewer/main.ts', 2490],
   // ---
   ['ai/note-style-store.ts', 1880],
-  // ---
-  ['experiences/visual-map/book-pipeline-ui.ts', 1538],
   // ---
   ['core/book-pipeline/note-sections.ts', 1530],
   // ---

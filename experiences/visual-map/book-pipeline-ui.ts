@@ -27,6 +27,9 @@ import {
 import { workLineOf } from "./book-work-line";
 import { bookEtaText, bookFootText, CELL_KEY, cellText, renderTrack, stoppedText } from "./book-foot";
 import { bookProgressAnswerText, bookSayText } from "./book-say";
+import { makeButton } from "./book-bar-button";
+import { renderStructureEdit } from "./book-structure-edit-view";
+import { renderOneStop, type OneStopActions } from "./book-one-stop";
 import {
   aiNumbers,
   leftHint,
@@ -357,7 +360,8 @@ export function bookBarState(
     ...(mode === "gate1" && data.planReview ? { planReview: true as const } : {}),
     ...(mode === "gate1" && data.planReview && data.lengthPlan && length ? { length } : {}),
     ...(mode === "done" && data.lengthPlan?.actual ? { readMinutes: data.lengthPlan.actual } : {}),
-    ...(mode === "gate1" && data.planReview ? structureEditField(data, titleOf, !!data.lengthPlan) : {}),
+    // At the trial's review nothing else lists what left the book, so the list holds it all.
+    ...(mode === "gate1" ? structureEditField(data, titleOf, !!data.lengthPlan && !!data.planReview) : {}),
     ...(mode === "stopped" && pauseReason === "failed" && failure ? { failure } : {})
   };
 }
@@ -608,6 +612,8 @@ export interface BookBarActions {
   confirmGate1: () => void;
   /** The plan review: "try N cards first" (the trial); a bar drawn without it offers only "start writing". */
   startTrial?: () => void;
+  /** The trial's review as the one stop of a book: what it is about, its chapters, "read chapter 1", "go on", "I want to change". */
+  oneStop?: OneStopActions;
   /** The trial's review: "back to the plan"; a bar drawn without it shows no such button. */
   backToPlan?: () => void;
   /** Keeps a live clock (m:ss from `startedAt`) in `element`: the explanation line's whole-book job and the cards' running lights. */
@@ -729,7 +735,8 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
     } else makeButton(buttons, t("ui.book_bar_plan_go"), "mod-cta vam-book-confirm", actions.confirmGate1);
   }
   // The trial's review: OK writes the other cards, or the run goes back to the plan review.
-  if (state.mode === "gate1" && !state.planReview && trialCount) {
+  const oneStop = state.mode === "gate1" && !state.planReview && trialCount ? actions.oneStop : undefined;
+  if (state.mode === "gate1" && !state.planReview && trialCount && !oneStop) {
     makeButton(buttons, t("ui.book_bar_trial_ok"), "mod-cta vam-book-confirm", actions.confirmGate1);
     if (actions.backToPlan)
       makeButton(buttons, t("ui.book_bar_back_plan"), "vam-book-back-to-plan", actions.backToPlan);
@@ -866,6 +873,7 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
     const rows = mustRows(state.mustItems, rowActions);
     if (rows.length) renderMustList(bar, rows, rowActions, state.mustHint);
   }
+  if (oneStop) renderOneStop(bar, oneStop, actions, state.structureEdit);
   if (state.mode === "gate1" && state.planReview)
     bar.createDiv("vam-book-plan-hint").createEl("b", { text: t("ui.book_bar_plan_hint") });
   if (state.mode === "gate1" && state.planReview && state.length) renderLengthBlock(bar, state.length, actions);
@@ -911,7 +919,8 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
   }
   // A finished run with something left or skipped (or in a fix round) shows no stage row and no "all proofread": it would read as nothing left.
   const all = state.model.say.code === "done" && !state.mustItems?.some(item => item.skipped);
-  const settled = state.mode !== "done" || all || state.model.say.code === "updating";
+  // The one stop says it all itself: no stage row, no sentence and no progress line under it.
+  const settled = !oneStop && (state.mode !== "done" || all || state.model.say.code === "updating");
   if (settled) {
     // Nothing in work on any card (the closing moments of an update): full cells would read as finished.
     if (state.updating === undefined || state.model.stages.some(cell => cell.state === "run")) renderStages(bar, state);
@@ -922,7 +931,7 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
       cls: "vam-book-now-text",
       text: t("ui.book_gate_waiting")
     });
-  if (state.mode !== "done") renderTrack(bar, state.model, actions.trackEta);
+  if (state.mode !== "done" && !oneStop) renderTrack(bar, state.model, actions.trackEta);
   return bar;
 }
 
@@ -963,111 +972,6 @@ function renderSay(bar: HTMLElement, state: BookBarState, actions: BookBarAction
   if (state.mode === "writing")
     say.createSpan({ cls: "vam-book-ai-counts", text: t("ui.book_bar_ai_0_1", state.ai.fixing, state.ai.open) });
   if (words.sub) say.createDiv({ cls: "vam-book-say-sub", text: words.sub });
-}
-
-const STRUCTURE_KIND_KEY: Record<BookStructureItem["kind"], TranslationKey> = {
-  add: "ui.book_struct_kind_add",
-  remove: "ui.book_struct_kind_remove",
-  merge: "ui.book_struct_kind_merge",
-  move: "ui.book_struct_kind_move",
-  rename: "ui.book_struct_kind_rename"
-};
-
-/**
- * The plan review's structure changes, folded to one line ("N changes · show ▸"); opened, each change with its reason and an undo
- * (no "accept": it changed nothing, owner 2026-12-09). Plain text only: nothing here is rendered as Markdown or HTML.
- */
-function renderStructureEdit(bar: HTMLElement, view: BookStructureEditView, actions: BookBarActions): void {
-  const box = bar.createDiv("vam-book-structure");
-  box.setAttr("role", "group");
-  box.setAttr("aria-label", t("ui.book_struct_label"));
-  const fold = actions.structureFold;
-  const busy = actions.structureUndo === "busy";
-  // Without a fold state (no view memory) the list shows open, so nothing is hidden behind a button that cannot work.
-  const expanded = !fold || fold.expanded || !view.items.length;
-  if (view.items.length) {
-    const head = box.createDiv("vam-book-structure-head");
-    head.createSpan({
-      cls: "vam-book-structure-sum",
-      text: view.active
-        ? t("ui.book_struct_head_0", view.active)
-        : view.elsewhere
-          ? t("ui.book_struct_head_rest_undone")
-          : t("ui.book_struct_head_all_undone")
-    });
-    if (fold) {
-      const toggle = makeButton(
-        head,
-        t(fold.expanded ? "ui.book_struct_hide" : "ui.book_struct_show"),
-        "vam-book-link vam-book-structure-toggle",
-        fold.toggle
-      );
-      toggle.setAttr("aria-expanded", String(fold.expanded));
-      toggle.setAttr("aria-controls", "vam-book-structure-list");
-    }
-  }
-  // A merge or removal stands in the length block: the list says so, folded or not, so "all undone" is never read as the whole story.
-  if (view.items.length && view.elsewhere)
-    box.createDiv({ cls: "vam-book-structure-elsewhere", text: t("ui.book_struct_elsewhere_0", view.elsewhere) });
-  if (!expanded) return;
-  const list = box.createDiv("vam-book-structure-list");
-  list.id = "vam-book-structure-list";
-  const mayUndo = !!actions.undoStructure;
-  for (const item of view.items) {
-    const row = list.createDiv(`vam-book-structure-row${item.undone ? " is-undone" : ""}`);
-    row.dataset.op = item.id;
-    row.createSpan({ cls: `vam-book-structure-kind is-${item.kind}`, text: t(STRUCTURE_KIND_KEY[item.kind]) });
-    const what = row.createDiv("vam-book-structure-what");
-    what.createSpan({ cls: "vam-book-structure-text", text: item.text });
-    if (item.undone) what.createSpan({ cls: "vam-book-structure-undone", text: ` ${t("ui.book_struct_undone")}` });
-    const why = what.createDiv("vam-book-structure-why");
-    if (item.reason) why.createSpan({ text: item.reason });
-    if (item.archivedPath && actions.openArchived) {
-      const path = item.archivedPath;
-      const open = actions.openArchived;
-      makeButton(why, t("ui.book_struct_open_archived"), "vam-book-link vam-book-structure-archived", () => open(path));
-    }
-    const dependents = item.undone ? [] : item.dependents;
-    if (dependents.length) {
-      const note = what.createDiv("vam-book-structure-dep");
-      note.id = `vam-book-structure-dep-${item.id}`;
-      note.setText(
-        t(
-          "ui.book_struct_dep_0",
-          dependents.map(d => `${t(STRUCTURE_KIND_KEY[d.kind])}「${d.title}」`).join(t("ui.book_struct_join"))
-        )
-      );
-    }
-    if (!item.undone && mayUndo) {
-      const undo = makeButton(row, t("ui.book_struct_undo"), "vam-book-structure-undo", () =>
-        actions.undoStructure?.([item.id])
-      );
-      undo.setAttr("aria-label", t("ui.book_struct_undo_0", item.text));
-      if (dependents.length) undo.setAttr("aria-describedby", `vam-book-structure-dep-${item.id}`);
-      if (busy) undo.setAttr("disabled", "true");
-    }
-  }
-  const na = view.notApplied;
-  if (na) {
-    const lines: string[] = [];
-    if (na.overCap) lines.push(t("ui.book_struct_over_cap"));
-    const reasons = [
-      ...(na.locked ? [t("ui.book_struct_why_locked")] : []),
-      ...(na.other ? [t("ui.book_struct_why_rules")] : [])
-    ];
-    if (reasons.length)
-      lines.push(t("ui.book_struct_skipped_0_1", na.locked + na.other, reasons.join(t("ui.book_struct_join"))));
-    for (const line of lines) list.createDiv("vam-book-structure-skipped").setText(line);
-  }
-  if (actions.structureUndo === "busy") {
-    const line = list.createDiv("vam-book-structure-status");
-    line.setAttr("role", "status");
-    line.setText(t("ui.book_struct_busy"));
-  } else if (actions.structureUndo === "failed") {
-    const line = list.createDiv("vam-book-structure-status is-failed");
-    line.setAttr("role", "status");
-    line.setText(t("ui.book_struct_failed"));
-  }
 }
 
 /** A reading time in words: whole hours as hours, anything else in minutes. */
@@ -1249,14 +1153,6 @@ function writingAtText(state: BookBarState): string | undefined {
   if (state.mode !== "writing" || state.current?.fix) return undefined;
   const at = Math.min(state.current?.chapter ?? settledCount(state) + 1, Math.max(state.total, 1));
   return t(state.structure ? "ui.book_progress_at_card_0" : "ui.book_progress_at_chapter_0", at);
-}
-function makeButton(parent: HTMLElement, text: string, cls: string, action: () => void): HTMLButtonElement {
-  const button = parent.createEl("button", { cls, text });
-  button.addEventListener("click", event => {
-    event.stopPropagation();
-    action();
-  });
-  return button;
 }
 
 const REFUSAL_KEY: Record<BookRunRefusal, TranslationKey> = {

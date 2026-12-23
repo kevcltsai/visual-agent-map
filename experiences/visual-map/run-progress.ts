@@ -99,7 +99,7 @@ export class RunProgress {
     };
   }
   /**
-   * About how many seconds until the running stretch ends: the planning stops for the owner (plan review or trial), the writing ends the
+   * About how many seconds until the running stretch ends: the planning stops for the owner (plan review or trial; a run that stops once: the trial), the writing ends the
    * book. Shown from the first second: the expected time of the start card, giving way to this run's own speed as its cards finish
    * (`blendedSeconds`). A card in work counts only what it still needs, so the number goes down between two finished cards too.
    */
@@ -130,7 +130,7 @@ export class RunProgress {
     );
     if (state.phase === "planning" && !state.planEdited && (state.planReview || !state.trial?.length))
       left += part.planEdit && leftOf(part.planEdit, job(PLAN_EDIT_BUSY));
-    const trial = state.phase === "planning" && !state.planReview ? (state.trial ?? []) : [];
+    const trial = state.phase === "planning" && (!state.planReview || state.oneStop) ? (state.trial ?? []) : [];
     const cards = state.phase === "writing" ? order : order.filter(id => trial.includes(id));
     const write = blendedSeconds(part.write, drive.durations.write);
     // The AI proofread follows a card's own check; it is counted only when this run does it.

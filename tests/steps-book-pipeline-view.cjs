@@ -676,7 +676,7 @@ test('start card: opens with the estimate (every step counted, about minutes), t
   assert.equal(h.entries.length, 0, 'nothing starts before the owner presses Start');
   const all = texts(modal.modalEl);
   assert.ok(all.includes('3 張卡 · 約 12 分鐘 · 約 358 萬 token（估計值，不是上限）'), all.join('|'));
-  assert.ok(all.includes('AI 會企劃、寫作、找圖、校對每一章；企劃好後停下來讓你看方向。'), 'one intro sentence holds the old promise lines');
+  assert.ok(all.includes('AI 會企劃、寫作、找圖、校對每一章；第 1 章寫好後停下來給你看。'), 'one intro sentence holds the old promise lines');
   assert.ok(!all.some(x => /只會停一次|重跑那一章|前言 \+/.test(x)), 'no promise lines, no breakdown (the call-limit hint now says the book stops and asks when the limit is used up)');
   assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'details').length, 1, 'one fold for everything with a ready value');
   const areas = dom.findAll(modal.modalEl, i => i.tag === 'textarea');
@@ -689,7 +689,7 @@ test('start card: opens with the estimate (every step counted, about minutes), t
   const at = cls => order.findIndex(i => i.cls.split(' ').includes(cls));
   const places = ['vam-book-kind', 'vam-modal-intro', 'vam-book-start-more', 'vam-book-start-settings', 'vam-book-start-estimate'].map(at);
   assert.ok(places[0] >= 0 && places.every((n, i) => !i || places[i - 1] < n), places.join(','));
-  assert.equal(dom.focusedNow().text, '取消', 'the keyboard starts on Cancel, so a stray Enter never starts the run');
+  assert.equal(dom.focusedNow().text, '開始', 'the keyboard starts on Start: Enter begins the book');
   cardButton(modal, '取消').click();
   assert.equal(modal.isOpen, false);
   assert.equal(h.entries.length, 0, 'Cancel starts nothing');
@@ -2429,11 +2429,16 @@ test('consistency: a reload at either gate (confirm the direction, review the tr
     assert.equal(bar.dataset.mode, 'gate1', `planReview ${planReview}`);
     const labels = buttonsOf(bar).map(b => b.text);
     assert.ok(!labels.includes('從停處繼續'), labels.join('|'));
-    const cell = stageCell(bar, planReview ? 'confirm' : 'review');
-    assert.equal(cell.dataset.state, 'wait');
-    assert.equal(dom.find(bar, i => i.dataset?.code && (i.cls ?? '').startsWith('vam-book-say')).dataset.code, planReview ? 'confirm' : 'review');
-    if (planReview) assert.deepEqual(labels.filter(x => x !== '書本設定' && x !== '停止'), ['先試寫 2 張', '方向對，全部開始寫']);
-    else assert.deepEqual(labels.filter(x => x !== '書本設定' && x !== '停止'), ['OK，寫其他張', '回去改企劃']);
+    if (planReview) {
+      const cell = stageCell(bar, 'confirm');
+      assert.equal(cell.dataset.state, 'wait');
+      assert.equal(dom.find(bar, i => i.dataset?.code && (i.cls ?? '').startsWith('vam-book-say')).dataset.code, 'confirm');
+      assert.deepEqual(labels.filter(x => x !== '書本設定' && x !== '停止'), ['先試寫 2 張', '方向對，全部開始寫']);
+    } else {
+      // The trial's review is the one stop: its own panel says it all, with no stage row beside it.
+      assert.ok(dom.find(bar, i => (i.cls ?? '') === 'vam-book-one'));
+      assert.deepEqual(labels.filter(x => x !== '書本設定' && x !== '停止'), ['讀第 1 章', '繼續寫', '我想改']);
+    }
   }
 });
 
@@ -2762,7 +2767,7 @@ test('book kinds: every entry that opens the card (toolbar, command, the map cha
   await h.view.startBookPipelineFromUi({ prefill: { reader: '大學生', minutes: 30 } });
   const modal = h.view.bookStart.bookStartModal;
   assert.equal(checkedKind(modal), 1, 'the chat entry with a prefill keeps the saved kind');
-  assert.equal(dom.focusedNow().text, '取消');
+  assert.equal(dom.focusedNow().text, '開始');
   assert.equal(dom.findAll(modal.modalEl, i => i.attrs.id === 'vam-book-chat-input').length, 0, 'no "say it in a sentence" box');
   assert.equal(dom.find(modal.modalEl, i => (i.cls ?? '').includes('vam-book-start-asked-text')).text, '給：大學生');
 });

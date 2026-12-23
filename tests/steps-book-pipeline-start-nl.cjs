@@ -47,7 +47,7 @@ test('start nl (owner 2026-12-22): the first screen asks for the kind of book on
   assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'details').length, 1);
   assert.equal(!!moreOf(modal).open, false);
   assert.ok(dom.texts(modal.modalEl).includes('更多設定（已預先選好，不用動也能開始）'));
-  assert.ok(dom.texts(modal.modalEl).includes('AI 會企劃、寫作、找圖、校對每一章；企劃好後停下來讓你看方向。'));
+  assert.ok(dom.texts(modal.modalEl).includes('AI 會企劃、寫作、找圖、校對每一章；第 1 章寫好後停下來給你看。'));
   assert.ok(byCls(modal, 'vam-book-kind').every(shown), 'the kind is on screen');
   assert.ok(shown(byCls(modal, 'vam-book-start-estimate')[0]), 'time and tokens too');
   const folded = dom.findAll(modal.modalEl, i => i.tag === 'textarea' || i.tag === 'select');

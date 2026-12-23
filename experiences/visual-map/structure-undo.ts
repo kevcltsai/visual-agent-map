@@ -1,6 +1,12 @@
 import { bookStructure } from "../../core/book-pipeline/structure";
 import { bookKindOf } from "../../core/book-pipeline/book-kind";
-import { undoStructure, restructureAtReview, samePlanReview } from "../../core/book-pipeline/machine";
+import {
+  dropStruck,
+  undoStructure,
+  restructureAtReview,
+  samePlanReview,
+  struckAdds
+} from "../../core/book-pipeline/machine";
 import {
   effectiveOrder,
   type BookPipelineData,
@@ -82,6 +88,18 @@ export class StructureUndo {
     });
   }
 
+  /** The trial's gate, inside the owner's "go on writing": takes the struck chapters out and begins the writing. False when none is struck. */
+  async dropStruckChapters(drive: Drive, data: BookPipelineData): Promise<boolean> {
+    const edit = data.structureEdit;
+    const struck = struckAdds(data);
+    if (!edit || !struck.length || data.phase !== "gate1" || data.planReview) return false;
+    if (!this.host.canEditStructure()) throw new BookPipelineRunError("missing");
+    const undone = new Set(edit.undone ?? []);
+    const ids = [...undoClosure(edit.applied, struck, edit.before.rootId)].filter(id => !undone.has(id));
+    await this.undoOps(drive, data, edit, ids, dropStruck);
+    return true;
+  }
+
   /**
    * Cards put back make a longer book: the call cap is raised to the new size and an automatic token limit with it
    * (`tokenAuto`); the owner's own limit is never changed, whatever its value, and nothing is lowered. Only for a run with a length plan.
@@ -104,13 +122,14 @@ export class StructureUndo {
 
   /**
    * The one undo transaction, for the owner's 還原: puts the cards of the undone ops back (`ids` is already closed over their
-   * dependants), then commits the plain undo (back to planning, the touched cards planned again).
+   * dependants), then commits the plain undo (back to planning, the touched cards planned again), or what `settle` makes of it.
    */
   private async undoOps(
     drive: Drive,
     data: BookPipelineData,
     edit: StructureEditState,
-    ids: readonly string[]
+    ids: readonly string[],
+    settle: typeof undoStructure = undoStructure
   ): Promise<void> {
     const undone = new Set(edit.undone ?? []);
     const picked = new Set(ids);
@@ -266,7 +285,7 @@ export class StructureUndo {
             ...(leftNext ? { leftOut: leftNext } : {})
           };
           return this.roomForCards(
-            undoStructure(moved, [...ids], this.host.now(), [...affected]),
+            settle(moved, [...ids], this.host.now(), [...affected]),
             drive.mapPath,
             reading.length
           );

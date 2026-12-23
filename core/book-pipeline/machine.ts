@@ -111,6 +111,8 @@ export function newBookPipeline(input: {
   trial?: readonly string[];
   /** The book's length plan (reading time first); absent = a run with the per-chapter range. */
   lengthPlan?: BookLengthPlan;
+  /** The run stops for the owner once, when the trial is written (see `BookPipelineData.oneStop`). */
+  oneStop?: boolean;
   /** The book's kind (root `book-kind`); absent or illustrated writes no field. */
   kind?: BookKind;
 }): BookPipelineData {
@@ -133,6 +135,7 @@ export function newBookPipeline(input: {
     ...(input.autoRoles?.length ? { autoRoles: [...input.autoRoles] } : {}),
     trial: input.trial ? input.trial.slice() : input.order.slice(0, FLAT_TRIAL),
     planReview: true,
+    ...(input.oneStop ? { oneStop: true as const } : {}),
     budget: {
       used: 0,
       limit: input.budgetLimit ?? DEFAULT_BUDGET_LIMIT,
@@ -886,8 +889,11 @@ export function advancePhase(data: BookPipelineData, stages: CardStages, now: st
   // A plan review (the owner has not chosen yet whether to run the trial) is reached once every chapter is planned.
   const trialDone =
     next.trial && !next.planReview ? next.trial.every(id => !order.includes(id) || ranked(stages[id]) >= 3) : all(1);
-  if (next.phase === "planning" && next.globalPlanned && trialDone) next.phase = "gate1";
-  else if (next.phase === "writing" && all(3)) next.phase = "gate2";
+  if (next.phase === "planning" && next.globalPlanned && trialDone) {
+    // A run that stops once writes its trial right after the plan, as if the owner had chosen it at the plan review.
+    if (next.planReview && next.oneStop && next.trial?.some(id => order.includes(id))) delete next.planReview;
+    else next.phase = "gate1";
+  } else if (next.phase === "writing" && all(3)) next.phase = "gate2";
   else if (next.phase === "gate1" && !gateWaitsForPerson(next, next.planReview ? "plan" : "trial"))
     next.phase = "writing";
   else if (next.phase === "gate2" && !gateWaitsForPerson(next, "final")) next.phase = "done";
@@ -915,6 +921,47 @@ export function undoStructure(
   next.phase = "planning";
   next.phaseStartedAt = now;
   clearPlanEdit(next);
+  resetAffected(next, affected);
+  return next;
+}
+
+/** At the trial's gate: marks the added chapter of `opId` as not wanted, or takes the mark off. Only a mark: nothing leaves the book yet. A no-op elsewhere. */
+export function strikeAdded(data: BookPipelineData, opId: string, on: boolean): BookPipelineData {
+  const edit = data.structureEdit;
+  if (data.phase !== "gate1" || data.status !== "running" || data.planReview || !edit) return data;
+  if (!edit.applied.some(a => a.id === opId && a.op.kind === "add") || edit.undone?.includes(opId)) return data;
+  if ((edit.struck ?? []).includes(opId) === on) return data;
+  const next = clone(data);
+  const struck = (edit.struck ?? []).filter(id => id !== opId);
+  if (on) struck.push(opId);
+  if (struck.length) next.structureEdit!.struck = struck;
+  else delete next.structureEdit!.struck;
+  next.revision++;
+  return next;
+}
+
+/** The added chapters the owner struck out and that are still in the book. */
+export const struckAdds = (data: BookPipelineData): string[] =>
+  (data.structureEdit?.struck ?? []).filter(id => !data.structureEdit?.undone?.includes(id));
+
+/**
+ * The owner goes on writing without the struck chapters (`ids`, closed over their dependants): they leave the book, the cards that
+ * touched (`affected`) are planned again and the writing begins; there is no second stop. What is written stays. A no-op outside the
+ * trial's running gate. The caller restores the map and notes.
+ */
+export function dropStruck(
+  data: BookPipelineData,
+  ids: readonly string[],
+  now: string,
+  affected: readonly string[]
+): BookPipelineData {
+  if (data.phase !== "gate1" || data.status !== "running" || data.planReview || !data.structureEdit) return data;
+  const next = clone(data);
+  const edit = next.structureEdit!;
+  edit.undone = [...new Set([...(edit.undone ?? []), ...ids])];
+  delete edit.struck;
+  next.phase = "writing";
+  next.phaseStartedAt = now;
   resetAffected(next, affected);
   return next;
 }
@@ -992,6 +1039,8 @@ export function backToPlan(data: BookPipelineData, now: string): BookPipelineDat
   if (data.phase !== "gate1" || data.status !== "running" || data.planReview || !data.trial?.length) return data;
   const next = clone(data);
   next.planReview = true;
+  // From here the owner works on the plan: each replan comes back to the plan review.
+  delete next.oneStop;
   next.phaseStartedAt = now;
   clearPlanEdit(next);
   for (const id of data.trial) startCardOver(next, id);

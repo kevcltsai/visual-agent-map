@@ -11,7 +11,7 @@ const { BudgetExhaustedError } = S.load('core/admission.ts');
 const { readBookPipeline, closingPageSkipped } = S.load('core/book-pipeline/model.ts');
 const { setCoverRecord } = S.load('core/book-pipeline/cover-block.ts');
 const { OPEN_ISSUES_MARKER } = S.load('core/book-pipeline/open-issues.ts');
-const { cardRevision, addTokensToPass, wrapUpCalls } = S.load('core/book-pipeline/machine.ts');
+const { cardRevision, addTokensToPass, strikeAdded, wrapUpCalls } = S.load('core/book-pipeline/machine.ts');
 const { bookEstimatedCalls } = S.load('core/book-pipeline/estimate.ts');
 const review = S.load('experiences/visual-map/book-pipeline-review.ts');
 /** The sentences the review box of chapter `i` lists after the run (gate 2's own rules): the box must say what really happened. */
@@ -9164,4 +9164,52 @@ test('reader notes: the card\'s own rerun and "rewrite chapter pages" leave a ch
   const { r, authors } = await noted();
   await r.runs.rerunCard(r.mapPath, r.nodes[1].id, { overwrite: { operation: 'op', fingerprint: integrityFpRaw(r.raw(1)) } }); await settled(r);
   assert.equal(r.stat.author.length, authors + 1, 'the reader said yes to this text: rewritten');
+});
+
+// ---- one stop: chapter 1 is written right after the plan, then the book waits once ------------------------------------------------
+const ADD_LAST = r => [{ id: 'o1', kind: 'add', ref: 'new1', title: 'AddedChapter', summary: 'fresh summary', parent: r.nodes[0].id, after: r.nodes[2].id, reason: 'a gap' }];
+
+test('one stop: the run writes chapter 1 after the plan by itself, waits once with it readable, and goes on to the end', async () => {
+  const r = await rig({ trial: true, planReview: true });
+  await r.runs.start(r.mapPath, { oneStop: true });
+  let s = await r.state();
+  assert.equal(s.phase, 'gate1'); assert.equal(s.planReview, undefined, 'it is the stop after chapter 1, not a plan review');
+  same(r.stat.author, [r.nodes[1].id], 'only chapter 1 is written');
+  assert.equal(stageOf(r.raw(1)), 'checked');
+  await confirmDone(r.runs, r.mapPath);
+  s = await r.state();
+  assert.equal(s.phase, 'done', 'no second stop');
+  same([...r.stat.author].sort(), r.nodes.map(n => n.id).sort(), 'each chapter written once, chapter 1 not again');
+});
+
+test('one stop: a struck added chapter leaves the book on "go on": it is never written, chapter 1 keeps its text, the other chapters are written', async () => {
+  const { r } = await structureRig(ADD_LAST, { trial: true, planReview: true });
+  await r.runs.start(r.mapPath, { oneStop: true });
+  let s = await r.state();
+  assert.equal(s.phase, 'gate1');
+  const added = s.structureEdit.applied[0].op.ref;
+  assert.ok(s.order.includes(added));
+  const chapterOne = (await r.note(1)).detail;
+  await r.repo.updateMap(r.mapPath, d => { d.bookPipeline = strikeAdded(readBookPipeline(d).data, 'o1', true); });
+  assert.ok((await r.state()).order.includes(added), 'striking is only a mark');
+  await confirmDone(r.runs, r.mapPath);
+  s = await r.state();
+  assert.equal(s.phase, 'done');
+  same(s.order, r.nodes.map(n => n.id));
+  assert.ok(!r.stat.author.includes(added));
+  assert.equal(r.stat.author.filter(id => id === r.nodes[1].id).length, 1);
+  assert.equal((await r.note(1)).detail, chapterOne);
+  assert.ok(!(await mapNow(r)).nodes.some(n => n.id === added), 'its card is off the map');
+});
+
+test('one stop: "I want to change" goes back to the plan review, and an older run without the field still waits there', async () => {
+  const r = await rig({ trial: true, planReview: true });
+  await r.runs.start(r.mapPath, { oneStop: true });
+  await r.runs.backToPlan(r.mapPath);
+  const s = await r.state();
+  assert.equal(s.phase, 'gate1'); assert.equal(s.planReview, true); assert.equal(s.oneStop, undefined);
+  const old = await rig({ trial: true, planReview: true });
+  await old.runs.start(old.mapPath);
+  assert.equal((await old.state()).planReview, true);
+  same(old.stat.author, []);
 });

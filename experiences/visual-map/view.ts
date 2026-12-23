@@ -3969,12 +3969,13 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       contentEl: () => this.contentEl,
       render: () => this.render(),
-      showBookSettings: () => this.bookStart.showBookSettings(),
-      startBookPipelineFromUi: opts => this.startBookPipelineFromUi(opts),
+      bookStart: () => this.bookStart,
       openShare: saveOnly => this.plugin.openShare(this, saveOnly),
       removeBookTree: (mapPath, runId) => this.topicRemoval.removeBookTree(mapPath, runId),
-      showCards: ids => this.mapCamera.fitCards(ids),
-      holding: () => this.canvasHold.dragging || this.cardTextEdit.pointerHeld
+      canvas: () => ({
+        showCards: ids => this.mapCamera.fitCards(ids),
+        holding: () => this.canvasHold.dragging || this.cardTextEdit.pointerHeld
+      })
     }));
   }
   private bookStructurePanelState?: BookStructurePanel;

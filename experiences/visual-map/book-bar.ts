@@ -1,6 +1,8 @@
 import { errorNotice } from "./note-style-picker";
 import { openBookReader } from "./book-reader-open";
-import { BookWaitView } from "./book-wait-view";
+import { oneStopView, type OneStopActions } from "./book-one-stop";
+import { BookWaitView, type BookWaitViewHost } from "./book-wait-view";
+import type { BookStart } from "./book-start";
 import { bookTreeRemoval } from "./book-tree-removal";
 import { BookStructurePanel } from "./book-structure-panel";
 import { isOpenIssuesNote, openIssuesFileName } from "../../core/book-pipeline/open-issues";
@@ -15,6 +17,7 @@ import {
   readBookPipeline,
   readPipelineStage,
   type BookLeftOut,
+  type BookPipelineData,
   v2BookSidecarPath
 } from "../../core/book-pipeline/model";
 import { renderBookV2Bar } from "./book-v2";
@@ -27,7 +30,11 @@ import { BookChapterRewrite } from "./book-chapter-rewrite";
 import { ChatRecords } from "./chat-records";
 import { ResearchStageClock } from "./research-stage-clock";
 import { type App, Notice, TFile } from "obsidian";
-import { parseBookPlanSourceLines, parseBookPlanSourceRows } from "../../core/book-pipeline/plan-text";
+import {
+  parseBookPlanBody,
+  parseBookPlanSourceLines,
+  parseBookPlanSourceRows
+} from "../../core/book-pipeline/plan-text";
 import type VisualAgentMapPlugin from "../../main";
 
 /** What the picture-book bar needs from the map view. */
@@ -43,21 +50,23 @@ export interface BookBarHost {
   closed(): boolean;
   contentEl(): HTMLElement;
   render(): void;
-  showBookSettings(): Promise<void>;
-  startBookPipelineFromUi(opts: { restart: boolean }): Promise<void>;
+  bookStart(): Pick<BookStart, "showBookSettings" | "startBookPipelineFromUi">;
   openShare(saveOnly: boolean): Promise<void>;
   /** Takes the given-up book's own tree and run off the map; false when it has none. */
   removeBookTree(mapPath: string, runId: string): Promise<boolean>;
   /** For the one move to the book when it stops for the user (book-wait-view.ts). */
-  showCards(ids: ReadonlySet<string>): void;
-  holding(): boolean;
+  canvas(): Pick<BookWaitViewHost, "showCards" | "holding">;
 }
 
 /** The picture-book bar of the map: drawing it, its in-bar questions and keyboard focus, the runner entries, and what the chat writes meanwhile. */
 export class BookBar {
   private readonly waitView: BookWaitView;
   constructor(private readonly host: BookBarHost) {
-    this.waitView = new BookWaitView(host);
+    this.waitView = new BookWaitView({
+      contentEl: () => host.contentEl(),
+      showCards: ids => host.canvas().showCards(ids),
+      holding: () => host.canvas().holding()
+    });
   }
   private get session(): MapSession {
     return this.host.session();
@@ -227,11 +236,11 @@ export class BookBar {
     const ownTree = state.mode !== "done" && !!bookTreeRemoval(map);
     const bar = renderBookBar(toolbar, state, {
       stop: () => void this.bookEntry(() => this.plugin.stopBookPipeline(path, { saved: true })),
-      showSettings: () => void this.host.showBookSettings(),
+      showSettings: () => void this.host.bookStart().showBookSettings(),
       resume: () => this.resumeBook(path),
-      restart: () => void this.host.startBookPipelineFromUi({ restart: true }),
+      restart: () => void this.host.bookStart().startBookPipelineFromUi({ restart: true }),
       mapChanged: {
-        replan: () => void this.host.startBookPipelineFromUi({ restart: true }),
+        replan: () => void this.host.bookStart().startBookPipelineFromUi({ restart: true }),
         keep: () => void this.bookEntry(() => this.plugin.keepBookMap(path))
       },
       abandon: {
@@ -269,6 +278,7 @@ export class BookBar {
       confirmGate1: () => void this.bookEntry(() => this.plugin.confirmBookGate1(path)),
       startTrial: () => void this.bookEntry(() => this.plugin.startBookTrial(path)),
       backToPlan: () => void this.bookEntry(() => this.plugin.backBookToPlan(path)),
+      ...(state.mode === "gate1" && !state.planReview ? this.oneStop(read.data, path) : {}),
       trackClock: (element, startedAt) => {
         element.setText(this.researchStageClock.researchElapsedText(startedAt));
         this.researchStageClock.trackResearchElapsed(element, startedAt);
@@ -311,6 +321,30 @@ export class BookBar {
       sources.createEl("summary", { text: t("ui.book_plan_sources_title") });
       void this.fillPlanSources(sources.createDiv("vam-book-plan-sources-body"));
     }
+  }
+  /** The one stop: chapter 1 is written and the user looks at the book as a whole (book-one-stop.ts). */
+  private oneStop(data: BookPipelineData, path: string): { oneStop?: OneStopActions } {
+    const structure = this.bookStructurePanel.bookStructureOf(effectiveOrder(data));
+    const root = this.session.map ? bookScopeRoot(this.session.map.nodes) : undefined;
+    if (!structure || !root) return {};
+    const noteOf = (id: string) => this.session.notes.get(id);
+    return {
+      oneStop: {
+        view: oneStopView(data, structure, {
+          title: id => noteOf(id)?.title,
+          stage: id => readPipelineStage(noteOf(id)?.pipelineStage),
+          role: id => noteOf(id)?.bookRole,
+          thread: parseBookPlanBody(noteOf(root.id)?.detail ?? "").thread
+        }),
+        read: chapter => void openBookReader(this.app, path, chapter).catch(error => errorNotice(error)),
+        strike: (op, on) =>
+          void this.bookEntry(async () => {
+            await this.bookStructurePanel.strikeAdded(path, op, on);
+            await this.rereadBookRun();
+            this.contentEl.querySelector<HTMLElement>(`[data-op="${CSS.escape(op)}"] button`)?.focus();
+          })
+      }
+    };
   }
   /** What the bar and the card reruns remember in memory (the repaint rebuilds the DOM). */
   /** Where the keyboard goes after the next paint of the bar (the repaint rebuilds the buttons). */

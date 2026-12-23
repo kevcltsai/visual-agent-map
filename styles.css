@@ -3032,7 +3032,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .is-here > .vam-level-status { --vam-mark: var(--text-on-accent); }
 .vam-level-menu .is-here > .vam-level-status:is(.vam-status-error, .vam-status-failed)::before { background: white; color: var(--color-red); }
 @keyframes vam-turn { to { transform: rotate(1turn); } }
-@media (prefers-reduced-motion: reduce) { .vam-level-status.vam-status-running::before { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { :is(.is-name, .vam-card-name) > .vam-level-status.vam-status-running.vam-status-running::before { animation: none; } }
 /* A card being read. */
 .vam-level-read { position: absolute; inset: 0; z-index: 3; container: vam-level-read / inline-size; background: var(--background-secondary); outline: none; --vam-trust-px: 1px; }
 .theme-dark .vam-level-read { background: var(--background-primary); }

@@ -125,9 +125,11 @@ export function wholeLines(tree: LevelTree, direction: LayoutKind, layout: Whole
     const from = right ? card.x + card.w + 5 : card.x;
     add(`M ${from} ${y + h / 2} H ${right ? x - 5 : x + w + 5}`);
   }
+  // Here the line may reach a card at its lower edge.
+  const fromBelow = direction === "up" || direction === "radial" || direction === "fishbone";
   for (const id of layout.boxes.keys()) {
     const from = layout.boxes.get(id)!;
-    const kids = drawn(id).map(kid => withNames(layout, kid, root));
+    const kids = drawn(id).map(kid => (fromBelow ? withNames(layout, kid, root) : layout.boxes.get(kid)!));
     if (!kids.length) continue;
     if (new Set(kids.map(box => box.x)).size > 1 && beside) {
       const x = Math.min(...kids.map(box => box.x)) - 4,

@@ -327,7 +327,7 @@ function countSources(content: readonly Element[]): number {
     for (const item of Array.from(el.querySelectorAll("li"))) {
       if (item.parentElement?.closest("li")) continue;
       const link = item.querySelector("a.external-link")?.getAttribute("href");
-      seen.add(link ?? (item.textContent ?? "").replace(/[\s↩︎]+/g, " ").trim());
+      seen.add(link ?? (item.textContent ?? "").replace(/↩\ufe0e?|\s+/g, " ").trim());
     }
   return seen.size;
 }

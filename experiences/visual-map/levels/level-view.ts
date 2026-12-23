@@ -24,6 +24,7 @@ import type { MapCanvas } from "../map-canvas";
 import type { MapLayout } from "../map-layout";
 import type { PlainView } from "../plain-view";
 import type { MapSession } from "../session/map-session";
+import type { SuggestedCards } from "../suggested-cards/suggested-cards";
 import { ZONE_PAD, ZONE_TITLE, type Zone } from "../tree-zones";
 import { drawFace, type LevelCard } from "./level-face";
 import { drawLevelLines, wholeLines } from "./level-lines";
@@ -56,6 +57,9 @@ export interface LevelViewHost {
   reading(on: boolean): void;
   markdown(text: string, into: HTMLElement, path: string): Promise<void> | void;
   relatedJumps(): RelatedJumps;
+  suggested(): SuggestedCards;
+  /** Opens the suggested cards of the whole map. */
+  allSuggested(): void;
   cardToolbar(): CardToolbar;
   cardMarks(): CardMarks;
   cardMenu(): CardMenu;
@@ -258,6 +262,7 @@ export class LevelView {
         return [said, trustLevel(note), cardDepth(note), note?.markers];
       }),
       this.map.nodes.length,
+      this.at && this.host.suggested().of(this.at),
       this.at && this.host.relatedJumps().stamp(this.at)
     ]);
     // A name being typed: drawing anew would take its field away. The end of the typing paints the map.
@@ -430,6 +435,9 @@ export class LevelView {
     const main = page.createDiv("vam-level-main");
     main.style.left = `${menu.end + (thin ? 22 : 46)}px`;
     const related = this.host.relatedJumps();
+    const suggested = this.host.suggested().of(id);
+    // The last suggestion was dealt with: the cards below show what was added.
+    if (this.show === "suggested" && !suggested.length) this.show = this.beside = this.firstShown(tree, id, "kids");
     const texts: Promise<void>[] = [];
     drawReadingPage(
       main,
@@ -438,10 +446,16 @@ export class LevelView {
         path: tree.above(id).map(up => this.card(up)),
         kids: tree.kids(id).map(kid => this.card(kid)),
         show: this.show === "related" && !related.offered(id) ? this.beside : this.show,
+        suggested,
         related: related.offered(id)
       },
       {
         ...this.cardActions(texts),
+        suggested: {
+          add: titles => this.host.suggested().add([{ id, titles }]),
+          dismiss: titles => this.host.suggested().dismiss([{ id, titles }])
+        },
+        allSuggested: () => this.host.allSuggested(),
         relatedList: (into, of) => related.draw(into, of),
         relatedBack: into => void related.drawBack(into),
         open: to => this.open(to),
@@ -527,7 +541,7 @@ export class LevelView {
     const node = this.map?.nodes.find(item => item.id === id);
     if (select && node) this.host.select(node);
     const { tree } = this.trees.get(this.rootOf.get(id)!)!;
-    this.show = tree.kids(id).length && id !== tree.rootId ? "kids" : "text";
+    this.show = this.firstShown(tree, id);
     if (this.at !== id) this.scrolls.clear();
     this.passage = null;
     this.was = this.at;
@@ -536,6 +550,17 @@ export class LevelView {
     // Selecting can paint the whole map again, or end this view.
     if (this.active) this.draw(true);
     return true;
+  }
+  /**
+   * What a card opens with: the cards below, or its text when it has none. Cards that are only a title yet (suggested ones just
+   * added) say nothing to read: the text comes first until one of them has something.
+   */
+  private firstShown(tree: LevelTree, id: string, whenBlank: LevelShow = "text"): LevelShow {
+    const kids = tree.kids(id);
+    if (!kids.length || id === tree.rootId) return "text";
+    const says = ({ line, points, body }: LevelCard): boolean => !!(line || points || body);
+    const blank = kids.every(kid => !says(this.card(kid)));
+    return blank && says(this.card(id)) ? whenBlank : "kids";
   }
   /** The open card and where it is scrolled to, to come back to; null while no card is open. */
   place(): LevelPlace | null {
@@ -825,7 +850,11 @@ export class LevelView {
       title: this.titleOf(id),
       line: summary ? cardSummary(summary) : "",
       points: shown && !said ? [unsaidSummary(summary, shown.preview), shown.preview].filter(Boolean).join("\n\n") : "",
-      body: note ? [note.detailLead, note.detail].filter(Boolean).join("\n\n") : "",
+      body: note
+        ? [note.detailLead, note.detail && this.host.suggested().textWithout(id, note.detail)]
+            .filter(Boolean)
+            .join("\n\n")
+        : "",
       why: drawn?.dataset.changeWhy ?? "",
       ...marksOf(drawn, note?.status),
       kind: drawn?.querySelector(".vam-hypothesis-tag")?.textContent ?? "",

@@ -941,9 +941,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.output_settings": "輸出設定",
   "ui.topic_card_label_0_1": "{0}，{1}",
   "ui.research_progress_0_of_1": "做好 {0}／{1} 張",
-  "ui.research_progress_open_0": "{0} 個問題待確認",
-  "ui.research_progress_open_hint":
-    "按一下看是哪張卡。在筆記裡把那一點打勾或刪掉，就不再算。沒寫出問題的卡，不代表已經確定。",
   "ui.preview_card_size": "懸停預覽大小",
   "ui.preview_card_size_desc": "在心智圖上把滑鼠移到卡片時，筆記預覽卡的縮放比例。",
   "ui.drag_empty_space_to_pan_scroll_to_zoom_click_a_node_to_open":
@@ -1143,8 +1140,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.card_settings_cover": "封面圖片",
   "ui.card_settings_locked": "已鎖定，AI 不會改",
   "ui.card_settings_unlock": "解鎖",
-  "ui.card_open_question_0": "待確認：{0}",
-  "ui.card_open_question_hint": "點開卡片讀筆記，或在聊天請 AI 研究這張卡。",
   "ui.card_ask_ai": "問 AI 選取的卡",
   "ui.card_ai_expand_note": "拆成幾張子卡片",
   "ui.card_ai_synthesize_note": "把子卡片的發現整理成結論，寫進這張卡片的筆記",
@@ -3946,7 +3941,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_step_0_1": "做完 {0}／{1} 步",
   "ui.research_step_with_stage_0_1": "{0}，{1}",
   "ui.research_cross_left": "卡片之間的說法還沒核對完。按「全部研究」旁的箭頭，選「全部校對」。",
-  "ui.research_left_open_0_1": "{0}：{1} 個問題待確認",
   "ui.research_filled_next": "要上網查，按左下角「圖例」裡的「怎麼提高可信度」挑卡片。",
   "ui.research_pick_depth": "完整或快速",
   "ui.research_pick_none": "沒有可以研究的卡片。",
@@ -4286,5 +4280,15 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.related_none": "你的其他圖裡沒有講到這個。",
   "ui.related_again": "再找一次",
   "ui.related_old": "找過之後，這張卡或其他圖有改過",
-  "ui.related_back_0": "回「{0}」"
+  "ui.related_back_0": "回「{0}」",
+  "ui.suggested_cards": "建議卡片",
+  "ui.suggested_cards_add": "加卡片",
+  "ui.suggested_cards_add_all": "全部加入",
+  "ui.suggested_cards_add_0": "加入 {0} 張",
+  "ui.suggested_cards_drop": "不要這張卡片",
+  "ui.suggested_cards_drop_all": "全部不要",
+  "ui.suggested_cards_drop_one": "不要",
+  "ui.suggested_cards_whole_map": "看整張圖的建議卡片…",
+  "ui.suggested_cards_menu": "加入建議卡片…",
+  "ui.suggested_cards_more_0": "還有 {0} 個"
 };

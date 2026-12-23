@@ -204,6 +204,9 @@ import { OutlineAiDraft } from "./outline-ai-draft";
 import { type TopicChatRunPorts } from "./topic-chat-run";
 import { ResearchStageClock } from "./research-stage-clock";
 import { INTERACTIVE_SELECTOR, PanSelect } from "./pan-select";
+import { SelectedCardList } from "./suggested-cards/selected-card-list";
+import { SuggestedCards } from "./suggested-cards/suggested-cards";
+import { SuggestionsModal } from "./suggested-cards/suggestions-modal";
 import { Summaries } from "./summaries";
 
 import { type BackgroundHooks, NoteCollectionModal } from "./modals";
@@ -1299,12 +1302,54 @@ export class VisualAgentMapView extends ItemView {
       reading: on => this.layoutControls.legend.setReading(on),
       markdown: (text, into, path) => MarkdownRenderer.render(this.app, text, into, path, this),
       relatedJumps: () => this.relatedJumps,
+      suggested: () => this.suggestedCards,
+      allSuggested: () => this.openSuggestions(),
       cardToolbar: () => this.cardToolbar,
       cardMarks: () => this.cardMarks,
       cardMenu: () => this.cardMenu,
       cardTextEdit: () => this.cardTextEdit,
       researchAgain: id => this.researchStatus.researchAgain(id)
     }));
+  }
+  private suggestedCardsState?: SuggestedCards;
+  /** The AI's suggested cards that are still open, and adding or dismissing them (suggested-cards/). */
+  get suggestedCards(): SuggestedCards {
+    return (this.suggestedCardsState ??= new SuggestedCards({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      mapQueue: () => this.mapQueue,
+      mapWrite: () => this.mapWrite,
+      mapLayout: () => this.mapLayout
+    }));
+  }
+  private suggestedListState?: SelectedCardList;
+  /** The suggestions listed in the selected card, and the room they take on screen. */
+  private get suggestedList(): SelectedCardList {
+    return (this.suggestedListState ??= new SelectedCardList({
+      session: () => this.session,
+      selection: () => this.selection,
+      mapCanvas: () => this.mapCanvas,
+      mapLayout: () => this.mapLayout,
+      edgeLayer: () => this.edgeLayer,
+      suggested: () => this.suggestedCards,
+      canvasNodes: () => this.keyboardNav.canvasNodes(),
+      elsewhere: id =>
+        this.levels.holds(id) ||
+        this.treeProof.plain.holds(id) ||
+        !!this.mapFind.searchOpen ||
+        !!this.presentationSession.presentation ||
+        this.noteLoading.notesLoading(),
+      transform: () => this.mapCamera.transform()
+    }));
+  }
+  private openSuggestions(): void {
+    this.uiParts.openMapModal(
+      new SuggestionsModal(this.app, this.suggestedCards.all(), {
+        titleOf: id => this.notes.get(id)?.title ?? "",
+        add: chosen => this.suggestedCards.add(chosen),
+        dismiss: chosen => this.suggestedCards.dismiss(chosen)
+      })
+    );
   }
   private relatedJumpsState?: RelatedJumps;
   /** 「相關卡片」 in this view: its list, the jump to a card of another map and the way back (related-cards/related-jumps.ts). */
@@ -1643,7 +1688,10 @@ export class VisualAgentMapView extends ItemView {
       mapCanvas: () => this.mapCanvas,
       canvasHold: () => this.canvasHold,
       cardMarks: () => this.cardMarks,
-      followCards: drawn => this.researchPaint.follow(drawn, this.contentEl, this.treeProof.levels.plainProgress()),
+      followCards: drawn => {
+        this.researchPaint.follow(drawn, this.contentEl, this.treeProof.levels.plainProgress());
+        this.suggestedList.sync();
+      },
       render: () => this.render(),
       refreshCard: (node, redraw, measure) => this.refreshCard(node, redraw, measure),
       running: node => this.cardRuns.holds(node, "paint") || this.researchPaint.isResearchQueued(node),
@@ -1684,6 +1732,7 @@ export class VisualAgentMapView extends ItemView {
       cardToolbar: () => this.cardToolbar,
       chat: () => this.chat,
       relationLines: () => this.relationLines,
+      selected: () => this.suggestedList.sync(),
       render: () => this.render()
     }));
   }
@@ -1705,7 +1754,8 @@ export class VisualAgentMapView extends ItemView {
       branchFocusView: () => this.branchFocusView,
       levels: () => this.levels,
       mapCanvas: () => this.mapCanvas,
-      mapLayout: () => this.mapLayout
+      mapLayout: () => this.mapLayout,
+      zoomed: () => this.suggestedList.sync()
     }));
   }
   private chatMapLinksState?: ChatMapLinks;
@@ -2694,6 +2744,7 @@ export class VisualAgentMapView extends ItemView {
     fillMapActions(menu, extra, {
       ...this.reviewControl.menuState(),
       present: this.presentationSession.canPresent() ? () => this.presentationSession.startPresentation() : null,
+      suggested: this.suggestedCards.all().length ? () => this.openSuggestions() : null,
       outline: () => void this.plugin.activateOutline(this).catch(error => errorNotice(error)),
       focus: () => this.branchFocusView.setFocusMode(true),
       analysis: () => this.openAnalysisBuild(),
@@ -2763,6 +2814,7 @@ export class VisualAgentMapView extends ItemView {
     // Outside paint(): the paint tail is pinned by the view.ts wiring tests (34, 42).
     this.noteLoading.lockWhileLoading();
     this.cardFit.settleCardHeights();
+    this.suggestedList.sync();
     if (this.treeProof.plain.any() || this.map?.plainTabs) void this.treeProof.plain.afterPaint();
     this.chat?.refreshPlan?.(); // A waiting suggestion's Adopt follows the cards (merged or deleted greys it at once).
     this.reviewControl.treeProposalsWindow?.refresh(); // So does the open proposals list (an undo brings its rows back).
@@ -4465,7 +4517,9 @@ export class VisualAgentMapView extends ItemView {
         return hit && this.runAvailability.bookLock([hit.node.id]).structure ? { ...hit, invalid: true } : hit;
       };
       // Sizes and the far end of each touching edge are read once; a move then only writes.
-      const edges = group || rooted ? null : this.cardDragLines.dragEdges(node.id, card);
+      let edges = group || rooted ? null : this.cardDragLines.dragEdges(node.id, card);
+      // How far the card stood from its stored place: a selected card's list had pushed it.
+      let pushed = { x: 0, y: 0 };
       // Picked bars (and the roots below picked cards) take their pictures, rings and inner pictures along; without one the picked cards move alone.
       const groupFollow = group ? this.canvasImageLayer.ringDragPreview({ topics: [...group.keys()] }) : null;
       const groupEdges = group && !groupFollow ? this.cardDragLines.groupDragEdges(group) : null;
@@ -4534,7 +4588,14 @@ export class VisualAgentMapView extends ItemView {
           this.dragFrame ??= window.requestAnimationFrame(paint);
           return;
         }
-        moved ||= Math.hypot(e.clientX - start.x, e.clientY - start.y) > 3;
+        if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 3) {
+          moved = true;
+          if (!locked && !pinned) {
+            const from = this.suggestedList.hold(node.id);
+            if (!rooted) pushed = from;
+            if (edges) edges = this.cardDragLines.dragEdges(node.id, card);
+          }
+        }
         if (moved && locked) {
           if (!warned) sayLocked();
           warned = true;
@@ -4542,8 +4603,8 @@ export class VisualAgentMapView extends ItemView {
         if (!moved || locked || pinned) return;
         setHover(overChat || rooted ? null : targetAt(e));
         position = {
-          x: origin.x + (e.clientX - start.x) / this.map!.viewport.zoom,
-          y: origin.y + (e.clientY - start.y) / this.map!.viewport.zoom
+          x: origin.x + pushed.x + (e.clientX - start.x) / this.map!.viewport.zoom,
+          y: origin.y + pushed.y + (e.clientY - start.y) / this.map!.viewport.zoom
         };
         this.dragFrame ??= window.requestAnimationFrame(paint);
       };
@@ -4566,6 +4627,7 @@ export class VisualAgentMapView extends ItemView {
         try {
           drop({ type: "pointercancel" } as PointerEvent, null);
         } finally {
+          if (this.suggestedList.holding) this.mapQueue.enqueue(async () => this.suggestedList.release());
           if (this.canvasHold.renderAfterDrag && !this.canvasHold.dragging) {
             this.canvasHold.renderAfterDrag = false;
             if (!this.closed) this.canvasHold.holdCanvas(() => this.render())();
@@ -4596,6 +4658,8 @@ export class VisualAgentMapView extends ItemView {
         try {
           if (!stale) drop(e, landed);
         } finally {
+          // After what the drop writes, so the cards do not step aside for places that are about to change.
+          if (this.suggestedList.holding) this.mapQueue.enqueue(async () => this.suggestedList.release());
           if (this.canvasHold.renderAfterDrag && !this.canvasHold.dragging) {
             this.canvasHold.renderAfterDrag = false;
             if (!this.closed) this.canvasHold.holdCanvas(() => this.render())();
@@ -4834,6 +4898,7 @@ export class VisualAgentMapView extends ItemView {
       mapLayout: () => this.mapLayout,
       mapCanvas: () => this.mapCanvas,
       selection: () => this.selection,
+      madeRoom: nodes => this.suggestedList.display(nodes),
       cardActionContext: target => this.cardActionContext(target),
       containerEl: () => this.containerEl,
       contentEl: () => this.contentEl,

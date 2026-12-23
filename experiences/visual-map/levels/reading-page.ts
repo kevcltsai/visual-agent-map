@@ -2,6 +2,12 @@
 // how much room it has, never which layout the map has or what the menu beside it looks like.
 import { t } from "../../../i18n";
 import { paintCardTrust } from "../card-trust";
+import {
+  drawSuggestionFoot,
+  drawSuggestionRows,
+  suggestionButton,
+  type SuggestionActions
+} from "../suggested-cards/suggestion-rows";
 import { drawTag, paintCardMarks, type LevelCard } from "./level-face";
 
 export interface ReadingPage {
@@ -10,12 +16,18 @@ export interface ReadingPage {
   path: readonly LevelCard[];
   kids: readonly LevelCard[];
   show: LevelShow;
+  /** The AI's suggested cards that are still open, by title. */
+  suggested: readonly string[];
   /** The card can be looked up in the user's other maps. */
   related: boolean;
 }
-/** What is shown under the title: the cards below, the text, or 「相關卡片」. */
-export type LevelShow = "kids" | "text" | "related";
+/** What is shown under the title: the cards below, the text, 「建議卡片」 or 「相關卡片」. */
+export type LevelShow = "kids" | "text" | "suggested" | "related";
 export interface ReadingActions {
+  /** Adds or dismisses suggested cards of the open card. */
+  suggested: SuggestionActions;
+  /** The suggested cards of the whole map. */
+  allSuggested(): void;
   open(id: string): void;
   show(what: LevelShow): void;
   /** The whole map. */
@@ -51,8 +63,8 @@ export function drawReadingPage(parent: HTMLElement, page: ReadingPage, actions:
   drawTag(head, card);
   if (actions.naming(head, card.id)) title.addClass("vam-sr-only");
   actions.marks(head, card.id);
-  drawTabs(head, page, actions);
   if (!card.text) actions.tools(head.createDiv("vam-node-tools vam-read-tools"), card.id);
+  drawTabs(root, page, actions);
   root.createDiv({ cls: "vam-read-line", text: card.line, attr: { dir: "auto" } });
   if (card.failed) drawFailure(root, card, actions);
   if (card.why) {
@@ -60,6 +72,7 @@ export function drawReadingPage(parent: HTMLElement, page: ReadingPage, actions:
     root.createDiv({ cls: "vam-read-why", text: why, attr: { title: card.why } });
   }
   if (page.show === "related") actions.relatedList(root, card.id);
+  else if (page.show === "suggested") drawSuggested(root, page.suggested, actions);
   else if (kids.length && path.length && page.show === "kids") drawKids(root, kids, actions);
   else drawText(root, card, actions);
   return root;
@@ -89,18 +102,33 @@ function drawPath(root: HTMLElement, path: readonly LevelCard[], actions: Readin
   if (above) bar.createSpan({ cls: "vam-read-above", text: above });
 }
 
-function drawTabs(head: HTMLElement, { kids, path, show, related }: ReadingPage, actions: ReadingActions): void {
+function drawTabs(
+  root: HTMLElement,
+  { kids, path, show, suggested, related }: ReadingPage,
+  actions: ReadingActions
+): void {
   // The topic of the tree is opened for its own text: its cards are the whole map.
   const below = kids.length > 0 && path.length > 0;
-  if (!below && !related) return;
-  const tabs = head.createDiv({ cls: "vam-level-pick", attr: { role: "group" } });
+  if (!below && !related && !suggested.length) return;
+  const tabs = root.createDiv({ cls: "vam-level-pick vam-read-pick", attr: { role: "group" } });
   const tab = (what: LevelShow, text: string): void => {
     const button = tabs.createEl("button", { text, attr: { type: "button", "aria-pressed": String(show === what) } });
     button.addEventListener("click", () => actions.show(what));
   };
   if (below) tab("kids", t("ui.level_below_0", kids.length));
   tab("text", t("ui.level_text"));
+  if (suggested.length) tab("suggested", t("ui.suggested_cards"));
   if (related) tab("related", t("ui.related_cards"));
+}
+
+function drawSuggested(root: HTMLElement, titles: readonly string[], actions: ReadingActions): void {
+  const list = root.createDiv("vam-suggest-list");
+  list.dataset.scroll = "suggested";
+  drawSuggestionRows(list, titles, true, actions.suggested);
+  const foot = root.createDiv("vam-suggest-foot");
+  drawSuggestionFoot(foot, titles, actions.suggested);
+  suggestionButton(foot, "", t("ui.suggested_cards_whole_map"), false, () => actions.allSuggested());
+  foot.lastElementChild?.classList.add("is-whole-map");
 }
 
 function drawKids(root: HTMLElement, kids: readonly LevelCard[], actions: ReadingActions): void {

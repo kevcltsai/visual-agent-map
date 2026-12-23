@@ -183,6 +183,10 @@ export class ResearchPickModal extends Modal {
   private get cards(): ResearchPickCard[] {
     return this.options.trees.flatMap(tree => tree.cards);
   }
+  /** Every card may hold the user's words: said once under the list instead of on each row. */
+  private get allOwn(): boolean {
+    return this.cards.every(card => card.own);
+  }
   /** The cards ticked under a depth: what is ticked now, or the depth's own first ticks while the user has ticked nothing. */
   private ticked(depth: ResearchDepth): ResearchPickCard[] {
     const { trees, roots, all } = this.options;
@@ -217,7 +221,10 @@ export class ResearchPickModal extends Modal {
       for (const card of tree.cards) updates.push(this.cardRow(list, card, update));
     }
     const stay = contentEl.createEl("p", { cls: "vam-trust-note" });
-    const rewrites = contentEl.createEl("p", { cls: "vam-trust-note", text: t("ui.research_pick_rewrites") });
+    const rewrites = contentEl.createEl("p", {
+      cls: "vam-trust-note",
+      text: t(this.allOwn ? "ui.research_pick_rewrites_own" : "ui.research_pick_rewrites")
+    });
     const actions = modalActions(this);
     const go = actions.createEl("button", { cls: "mod-cta vam-research-pick-go" });
     // The user's own texts are ticked one by one, as in the ⓘ window's list.
@@ -359,7 +366,7 @@ export class ResearchPickModal extends Modal {
       box.checked = takes && this.picked.has(card.id);
       row.toggleClass("is-disabled", !takes);
       // In words only what the user would lose; why another card is not ticked shows on hover.
-      tag.setText(card.own && this.depth === "full" ? t("ui.trust_pick_own") : "");
+      tag.setText(card.own && this.depth === "full" && !this.allOwn ? t("ui.trust_pick_own") : "");
       const why = !takes
         ? "ui.research_pick_full_only"
         : card.written === "filled"

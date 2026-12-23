@@ -3952,6 +3952,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_pick_full_only": "要用完整研究",
   "ui.research_pick_start_quick_0": "開始快速研究（{0} 張）",
   "ui.research_pick_rewrites": "已有內容的卡會重寫，舊版自動備份。",
+  "ui.research_pick_rewrites_own": "這些卡可能有你寫的內容，會換掉，舊版自動備份。",
   "ui.research_pick_tokens_0_1": "約 {0}–{1} 萬 token",
   "ui.research_pick_minutes_0": "約 {0} 分鐘",
   "ui.research_pick_checked": "會回原網頁核對",

@@ -238,6 +238,27 @@ test('cards quick research leaves as they are are counted in words', () => {
   assert.deepEqual(f.started, [['full', 'b']], 'the ticks the user set stay');
 });
 
+test("the user's own words: on the rows when only some cards may hold them, once under the list when all do", () => {
+  const notes = f => dom.findAll(f.modal.contentEl, el => el.cls?.includes('vam-trust-note')).filter(el => !el.hidden).map(el => el.text).join();
+  const rows = f => dom.findAll(f.modal.contentEl, el => el.cls?.includes('vam-trust-pick-own') && /yours|your/i.test(el.text ?? '')).length;
+  const some = open(undefined, { all: true });
+  assert.equal(rows(some), 1);
+  assert.doesNotMatch(notes(some), /you wrote/);
+  const mine = id => card(id, { own: true, written: 'researched' });
+  const every = open([tree('r', mine('r'), mine('a'), mine('b'))], { all: true });
+  assert.equal(rows(every), 0);
+  assert.match(notes(every), /you wrote.*backed up/);
+  every.change(radio(every.modal, 'quick'), true);
+  assert.equal(notes(every), '', 'quick research keeps that text');
+});
+
+test('quick research never writes over a full one: the card is not taken, also when the run is given it', () => {
+  const nodes = ['r', 'a', 'b'].map(id => ({ id, parentId: id === 'r' ? null : 'r', researched: id !== 'r', overview: id === 'b' }));
+  const [made] = levelTrees(nodes, 'preview', ['r'], () => false, new Set(['r', 'a', 'b']));
+  assert.deepEqual([...made.write], ['r', 'b']);
+  assert.deepEqual([...made.leave], ['researched']);
+});
+
 test('minutes: near what the measured runs took', () => {
   for (const [depth, count, low, high] of [['quick', 1, 1, 2], ['quick', 47, 4, 5], ['full', 1, 4, 8], ['full', 3, 6, 7], ['full', 47, 22, 24]]) {
     const minutes = P.researchMinutes(depth, count);

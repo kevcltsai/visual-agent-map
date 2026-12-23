@@ -138,7 +138,7 @@ test('zh-CN prompt snapshots differ from zh-TW only on language names (one posit
   assert.ok(total > 0, 'the snapshots parameterise at least one language name');
 });
 
-test('zh-CN prompt snapshots: exactly 104 lines carry a research.* text that differs from zh-TW (the dictionary-sourced instructions)', () => {
+test('zh-CN prompt snapshots: exactly 105 lines carry a research.* text that differs from zh-TW (the dictionary-sourced instructions)', () => {
   const simplified = RESEARCH_KEYS.filter(key => zhCN[key] !== zhTW[key]).map(key => zhCN[key]);
   assert.ok(simplified.length > 0, 'some research.* texts are Simplified');
   const lines = bases.flatMap(base => fs.readFileSync(path.join(directory, cnFile(base)), 'utf8').split('\n').filter(line => simplified.some(text => line.includes(text))));
@@ -157,7 +157,8 @@ test('zh-CN prompt snapshots: exactly 104 lines carry a research.* text that dif
   // - the three zh-CN snapshots view.{guided,guided-empty-direction,synthesis-directions} (removed with the old subtopic and direction steps), one line each = 116.
   // - the two zh-CN argument map snapshots (removed with the argument map) = 114.
   // - the ten zh-CN decompose snapshots (removed with the old expansion mode), one line each = 104.
-  assert.equal(lines.length, 104);
+  // + the zh-CN snapshot service.task-ai-outlined (the default style written from an outline), one line = 105.
+  assert.equal(lines.length, 105);
 });
 
 test('zh-CN prompt snapshots: the heading-verbatim additions are exactly 102 output-language sentences and 102 clauses, none in zh-TW', () => {

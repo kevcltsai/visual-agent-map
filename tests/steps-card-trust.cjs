@@ -219,7 +219,7 @@ test('all matched: a finished proofread, every page read and held, nothing left 
   assert.equal(allMatched(outcome({ claimsChecked: undefined })), false, 'the claim check did not run');
 });
 
-test('the map shows only 可信度, 低 中 高 and the ⓘ; the level draws nothing on a card', () => {
+test('the level draws nothing on a card; what it means stands in the legend', () => {
   const fs = require('node:fs');
   const path = require('node:path');
   const root = path.join(__dirname, '..');
@@ -230,11 +230,4 @@ test('the map shows only 可信度, 低 中 高 and the ⓘ; the level draws not
   const paint = face.slice(face.indexOf('export function paintCardTrust'), face.indexOf('/** A small frame'));
   assert.ok(/dataset\.trust/.test(paint) && !/create(Span|Div|El)|setText|textContent/.test(paint), 'a card is for reading: the level adds nothing to its face');
   assert.ok(!/\.vam-node > \.vam-trust/.test(fs.readFileSync(path.join(root, 'styles.css'), 'utf8')), 'no digit on the card');
-  const { mountTrustLegend } = load('experiences/visual-map/card-trust.ts', { obsidian: { ...obsidian, Modal: dom.makeModal(), setIcon: () => {} } });
-  const controls = dom.element('div');
-  let opened = 0;
-  mountTrustLegend(controls, () => opened++);
-  assert.equal(dom.texts(controls).filter(Boolean).join(' '), 'Trust Low Medium High');
-  btns(controls)[0].click();
-  assert.equal(opened, 1, 'everything else is behind the ⓘ');
 });

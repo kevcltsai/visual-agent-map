@@ -111,6 +111,8 @@ export interface Settings {
   addDiagramsAfterResearch: boolean;
   workspaceInitialized: boolean;
   canvasHintSeen: boolean;
+  /** The marks the user has closed the map legend on (LEGEND_MARKS); 0: never closed, so it still opens by itself. */
+  legendSeen: number;
   /** Fingerprint of the recovery files the startup notice already reported; absent when none were left. */
   reportedRecoveryFiles?: string;
   /** What this device remembers about inviting to the feedback survey; never sent. */
@@ -171,7 +173,8 @@ export const DEFAULT_SETTINGS: Settings = {
   markdownSelectionAiAutoOpen: true,
   addDiagramsAfterResearch: true,
   workspaceInitialized: false,
-  canvasHintSeen: false
+  canvasHintSeen: false,
+  legendSeen: 0
 };
 
 /** Saved width of the map chat's side window: a whole number from 280 to 560; anything else is the default. */

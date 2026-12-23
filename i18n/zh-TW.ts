@@ -3908,7 +3908,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_step_with_stage_0_1": "{0}，{1}",
   "ui.research_cross_left": "卡片之間的說法還沒核對完。按「全部研究」旁的箭頭，選「全部校對」。",
   "ui.research_left_open_0_1": "{0}：{1} 個問題待確認",
-  "ui.research_filled_next": "要上網查，從左下角 ⓘ 挑卡片。",
+  "ui.research_filled_next": "要上網查，按左下角「圖例」裡的「怎麼提高可信度」挑卡片。",
   "ui.research_pick_depth": "完整或快速",
   "ui.research_pick_none": "沒有可以研究的卡片。",
   "ui.research_pick_done": "研究過",
@@ -4003,7 +4003,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.trust_left_show": "到筆記看這一句",
   "ui.trust_note":
     "研究過的卡片，你改了內容就回到「低」，因為改過的字還沒核對。卡片底色是你自己分類用的，和可信度無關。",
-  "ui.trust_info_button": "可信度是什麼、怎麼提高",
   "ui.trust_pick_none": "沒有可以再提高的卡片。",
   "ui.trust_pick_intro": "挑你在意的卡片就好，不用全部做。",
   "ui.trust_pick_own": "可能有你寫的，會換掉",
@@ -4027,7 +4026,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.trust_gap_offline": "這次「上網研究」關著，所以沒有核對。",
   "ui.trust_gap_sentences": "還沒有來源可以對：",
   "ui.trust_next_again": "下一步：再做一次。",
-  "ui.trust_next_below": "下一步：從 ⓘ 進去，只挑這一張再做一次。",
+  "ui.trust_next_below": "下一步：從圖例的「怎麼提高可信度」進去，只挑這一張再做一次。",
   "ui.trust_next_pages": "下一步：再做一次，可能會找到打得開的來源；也可以自己點開卡片裡的來源看。",
   "ui.trust_next_numbers": "下一步：再做一次，重新找來源。",
   "ui.trust_next_nothing": "不用再做，停在「中」是正常的。",
@@ -4204,5 +4203,14 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.run_left_busy": "AI 正在處理這張。等它做完，再研究一次。",
   "ui.run_left_not_started": "研究沒有開始。請再按一次「全部研究」。",
   "ui.merged_cards_relinked_0": "已修好之前合併時接錯筆記的卡片：{0}。合併前的卡片在「未歸類筆記」。",
-  "ui.just_done_0": "{0} 張剛做完。按一下全部標成看過。"
+  "ui.just_done_0": "{0} 張剛做完。按一下全部標成看過。",
+  "ui.legend": "圖例",
+  "ui.legend_depth": "點開有多少內容",
+  "ui.legend_depth_summary": "只有摘要",
+  "ui.legend_depth_text": "有內文",
+  "ui.legend_depth_full": "有完整研究",
+  "ui.legend_trust_low": "還沒核對來源",
+  "ui.legend_trust_mid": "部分數字有來源",
+  "ui.legend_trust_high": "數字都有來源",
+  "ui.legend_raise": "怎麼提高可信度"
 };

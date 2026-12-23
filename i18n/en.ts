@@ -4203,7 +4203,7 @@ export const en = {
   "ui.research_cross_left":
     "The cards may still disagree with each other. Open the arrow beside “Research all” and choose “Proofread all”.",
   "ui.research_left_open_0_1": "{0}: {1} open",
-  "ui.research_filled_next": "To look them up on the web, pick cards from the ⓘ at the bottom left.",
+  "ui.research_filled_next": 'To look them up on the web, open "Legend" at the bottom left, then "How to raise trust".',
   "ui.research_pick_depth": "Full or quick",
   "ui.research_pick_none": "There is no card here the AI may research.",
   "ui.research_pick_done": "Researched",
@@ -4309,7 +4309,6 @@ export const en = {
   "ui.trust_left_show": "Show it in the note",
   "ui.trust_note":
     "If you edit a researched card it goes back to Low, because the new words are not checked. The card colour is yours for sorting; it has nothing to do with trust.",
-  "ui.trust_info_button": "What trust means and how to raise it",
   "ui.trust_pick_none": "There is no card to raise.",
   "ui.trust_pick_intro": "Pick only the cards that matter to you; there is no need to do them all.",
   "ui.trust_pick_own": "May hold your own text, will be replaced",
@@ -4333,7 +4332,7 @@ export const en = {
   "ui.trust_gap_offline": "This run had web research off, so nothing was checked.",
   "ui.trust_gap_sentences": "No source found yet for:",
   "ui.trust_next_again": "Next: run it again.",
-  "ui.trust_next_below": "Next: from the ⓘ, pick only this card and run it.",
+  "ui.trust_next_below": 'Next: under "How to raise trust" in the legend, pick only this card and run it.',
   "ui.trust_next_pages": "Next: run it again, it may find pages that open; or open the sources in the card yourself.",
   "ui.trust_next_numbers": "Next: run it again to look for sources.",
   "ui.trust_next_nothing": "No need to run it again; Medium is normal here.",
@@ -4516,7 +4515,16 @@ export const en = {
   "ui.run_left_not_started": "The research did not start. Press “Research all” again.",
   "ui.merged_cards_relinked_0":
     "Fixed cards that an earlier merge had linked to the wrong note: {0}. The cards they were merged from are in “Unassigned notes”.",
-  "ui.just_done_0": "{0} just finished. Press to mark all as seen."
+  "ui.just_done_0": "{0} just finished. Press to mark all as seen.",
+  "ui.legend": "Legend",
+  "ui.legend_depth": "Inside the card",
+  "ui.legend_depth_summary": "Summary only",
+  "ui.legend_depth_text": "Has text",
+  "ui.legend_depth_full": "Full research",
+  "ui.legend_trust_low": "Not checked against sources yet",
+  "ui.legend_trust_mid": "Some numbers have a source",
+  "ui.legend_trust_high": "Every number has a source",
+  "ui.legend_raise": "How to raise trust"
 } as const;
 
 export type TranslationKey = keyof typeof en;

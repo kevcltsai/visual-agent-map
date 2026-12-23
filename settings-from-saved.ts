@@ -193,6 +193,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     addDiagramsAfterResearch: true,
     workspaceInitialized: saved ? saved.workspaceInitialized !== false : false,
     canvasHintSeen: saved?.canvasHintSeen === true,
+    legendSeen: typeof saved?.legendSeen === "number" ? saved.legendSeen : 0,
     ...(typeof saved?.reportedRecoveryFiles === "string" && saved.reportedRecoveryFiles
       ? { reportedRecoveryFiles: saved.reportedRecoveryFiles }
       : {}),

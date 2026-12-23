@@ -733,7 +733,7 @@ button.vam-card-error-report:hover { background: transparent; color: var(--text-
 .vam-selection-bar.is-empty { display: none; }
 /* The bar takes the canvas bottom: the map and the floating controls stop above it, so it covers no card. */
 .vam-canvas.has-selection-bar { padding-bottom: 44px; box-sizing: border-box; }
-.vam-canvas.has-selection-bar .vam-zoom-controls, .vam-canvas.has-selection-bar .vam-canvas-hint, .vam-canvas.has-selection-bar .vam-trust-legend { margin-bottom: 44px; }
+.vam-canvas.has-selection-bar .vam-zoom-controls, .vam-canvas.has-selection-bar .vam-canvas-hint, .vam-canvas.has-selection-bar .vam-map-legend { margin-bottom: 44px; }
 /* AI chat window: the first child of the workspace, left of the canvas. It folds to a narrow edge (one button) and, on a narrow
    pane, lays over the canvas when opened. On an empty map the same elements are the opening screen, in the middle of the canvas. */
 .vam-canvas { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; }
@@ -2469,7 +2469,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-selection-bar.has-why { flex-wrap: wrap; row-gap: var(--vam-space-1); }
 .vam-selection-bar > .vam-selection-why { flex: 1 0 100%; order: -1; overflow: visible; white-space: normal; color: var(--vam-muted); }
 .vam-canvas.has-selection-bar.has-selection-why { padding-bottom: 68px; }
-.vam-canvas.has-selection-bar.has-selection-why .vam-zoom-controls, .vam-canvas.has-selection-bar.has-selection-why .vam-canvas-hint, .vam-canvas.has-selection-bar.has-selection-why .vam-trust-legend { margin-bottom: 68px; }
+.vam-canvas.has-selection-bar.has-selection-why .vam-zoom-controls, .vam-canvas.has-selection-bar.has-selection-why .vam-canvas-hint, .vam-canvas.has-selection-bar.has-selection-why .vam-map-legend { margin-bottom: 68px; }
 .menu-item.vam-menu-item-has-why { flex-wrap: wrap; }
 .vam-menu-item-why { flex-basis: 100%; font-size: var(--font-ui-smaller); color: var(--text-muted); white-space: normal; }
 /* Knowledge references (P4.3): a dashed read-only card that shows a card of another map; it is not a card of this map. */
@@ -2515,8 +2515,8 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 /* A narrow pane (under 480px): the selection bar may wrap to several rows, so the zoom cluster and the hints sit above all of them instead of under the bar. */
 @container (max-width: 480px) {
   .vam-selection-bar { flex-wrap: wrap; }
-  .vam-canvas.has-selection-bar .vam-zoom-controls, .vam-canvas.has-selection-bar .vam-canvas-hint, .vam-canvas.has-selection-bar .vam-chat-added-hint, .vam-canvas.has-selection-bar .vam-trust-legend { margin-bottom: 132px; }
-  .vam-canvas.has-selection-bar.has-selection-why .vam-zoom-controls, .vam-canvas.has-selection-bar.has-selection-why .vam-canvas-hint, .vam-canvas.has-selection-bar.has-selection-why .vam-chat-added-hint, .vam-canvas.has-selection-bar.has-selection-why .vam-trust-legend { margin-bottom: 156px; }
+  .vam-canvas.has-selection-bar .vam-zoom-controls, .vam-canvas.has-selection-bar .vam-canvas-hint, .vam-canvas.has-selection-bar .vam-chat-added-hint, .vam-canvas.has-selection-bar .vam-map-legend { margin-bottom: 132px; }
+  .vam-canvas.has-selection-bar.has-selection-why .vam-zoom-controls, .vam-canvas.has-selection-bar.has-selection-why .vam-canvas-hint, .vam-canvas.has-selection-bar.has-selection-why .vam-chat-added-hint, .vam-canvas.has-selection-bar.has-selection-why .vam-map-legend { margin-bottom: 156px; }
 }
 
 /* Build Analysis Tree: the step bar and the "where to put it" choice (analysis-tree v3, page 1 and 2 share one window) */
@@ -2675,19 +2675,40 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 [data-topic-kind="hypothesis"].vam-node[data-trust][data-trust][data-trust][data-trust]:not([data-aim-kind], [data-status="running"], [data-status="queued"], [data-status="error"]).vam-structure-suggested,
 [data-topic-kind="evidence"].vam-node[data-trust][data-trust][data-trust][data-trust]:not([data-aim-kind], [data-status="running"], [data-status="queued"], [data-status="error"]).vam-structure-suggested,
 [data-topic-kind="conclusion"].vam-node[data-trust][data-trust][data-trust][data-trust]:not([data-aim-kind], [data-status="running"], [data-status="queued"], [data-status="error"]).vam-structure-suggested { box-shadow: 0 0 0 3px var(--background-primary), 0 0 0 6px var(--color-orange); }
-/* The legend, bottom left of the map: only 可信度, 低 中 高 and the ⓘ. */
-.vam-trust-legend { position: absolute; left: 12px; bottom: calc(12px + var(--vam-status-clearance, 0px)); display: flex; align-items: center; gap: 10px; padding: 2px 4px 2px 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); color: var(--text-muted); font-size: var(--font-ui-smaller); white-space: nowrap; }
-.vam-trust-item { display: inline-flex; align-items: center; gap: 5px; }
+/* The legend, bottom left of the map (map-legend.ts): a small button, or the panel. */
+.vam-map-legend { position: absolute; left: 12px; bottom: calc(12px + var(--vam-status-clearance, 0px)); max-width: calc(100% - 24px); color: var(--text-normal); font-size: var(--font-ui-small); }
+/* The corner it opened in by itself (map-legend.ts). */
+.vam-map-legend[data-corner$="right"] { left: auto; right: 12px; }
+.vam-map-legend[data-corner="bottom-right"] { bottom: calc(62px + var(--vam-status-clearance, 0px)); }
+.vam-map-legend[data-corner^="top"] { top: 12px; bottom: auto; }
+.vam-map-legend.is-open { box-sizing: border-box; padding: 6px 14px 8px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); }
+.vam-map-legend .vam-legend-button { height: 34px; padding: 0 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); color: var(--text-muted); font-size: var(--font-ui-small); }
+.vam-map-legend .vam-legend-button:hover { color: var(--text-normal); }
+.vam-map-legend button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
+.vam-legend-head { display: flex; align-items: center; justify-content: space-between; }
+.vam-legend-title { font-weight: var(--font-semibold); }
+.vam-legend-close { margin-inline-end: -8px; }
+.vam-legend-groups { display: flex; flex-wrap: wrap; gap: 4px 34px; }
+.vam-legend-group-title { color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: var(--font-semibold); line-height: 22px; }
+.vam-legend-row { display: flex; align-items: center; gap: 12px; min-height: 26px; white-space: nowrap; }
+.vam-legend-level { min-width: 1em; }
+.vam-legend-sheets { box-sizing: border-box; flex: none; width: 24px; height: 14px; margin-inline-end: 6px; border: 1px solid var(--vam-legend-line); border-radius: 3px; background: var(--background-primary); --vam-legend-line: color-mix(in srgb, var(--text-muted) 75%, var(--background-primary)); --vam-legend-one: 3px 3px 0 -1px var(--background-primary), 3px 3px 0 0 var(--vam-legend-line); }
+.vam-legend-sheets[data-depth="1"] { box-shadow: var(--vam-legend-one); }
+.vam-legend-sheets[data-depth="2"] { box-shadow: var(--vam-legend-one), 6px 6px 0 -1px var(--background-primary), 6px 6px 0 0 var(--vam-legend-line); }
+.vam-map-legend .vam-legend-raise { height: auto; margin-top: 4px; padding: 2px 0; border: 0; background: transparent; box-shadow: none; color: var(--text-accent); font-size: var(--font-ui-smaller); cursor: pointer; }
+.vam-map-legend .vam-legend-raise:hover { text-decoration: underline; }
+/* One text at a time in this corner. */
+.vam-canvas.has-legend-open .vam-canvas-hint { display: none; }
 .vam-trust-sample { box-sizing: border-box; flex: none; display: inline-block; width: 20px; height: 14px; border: 1px solid var(--vam-trust-line); border-radius: 3px; background: var(--background-primary); }
 .vam-trust-sample[data-trust="1"] { --vam-trust-line: color-mix(in srgb, var(--text-muted) 55%, var(--background-primary)); }
 .vam-trust-sample[data-trust="2"] { --vam-trust-line: color-mix(in srgb, var(--color-cyan) 85%, var(--background-primary)); border-width: 2px; }
 .vam-trust-sample[data-trust="3"] { --vam-trust-line: color-mix(in srgb, var(--color-cyan) 42%, var(--text-normal)); border-width: 3px; }
 /* On a narrow canvas the zoom bar needs the width: the legend stands above it. */
-@container vam-canvas (max-width: 820px) { .vam-trust-legend { bottom: calc(62px + var(--vam-status-clearance, 0px)); } }
+@container vam-canvas (max-width: 820px) { .vam-map-legend { bottom: calc(62px + var(--vam-status-clearance, 0px)); } }
 /* Here the zoom controls can take two rows (a long usage figure or language makes them wider). */
-@container vam-canvas (max-width: 520px) { .vam-trust-legend { bottom: calc(96px + var(--vam-status-clearance, 0px)); } }
+@container vam-canvas (max-width: 520px) { .vam-map-legend { bottom: calc(96px + var(--vam-status-clearance, 0px)); } }
 /* No room for both: the zoom controls stay, the legend goes. */
-@container vam-canvas (max-width: 300px) { .vam-trust-legend { display: none; } }
+@container vam-canvas (max-width: 300px) { .vam-map-legend { display: none; } }
 /* Its ⓘ window, the choice of cards for 完整研究 and what a run left below 高. */
 .modal.vam-trust-modal { width: 560px; max-width: 92vw; }
 .vam-trust-levels { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; margin: 0; }

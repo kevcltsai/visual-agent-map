@@ -304,7 +304,7 @@ export interface TrustResearchHost {
 /** What the last 完整研究 started here left below 高, by map file; kept until the next one or a reload of Obsidian. */
 const LEFT = new WeakMap<VisualAgentMapPlugin, Map<string, TrustShortfall[]>>();
 
-/** From the legend's ⓘ to a 完整研究 of the cards the user picks, and what came of it. */
+/** From 「怎麼提高可信度」 in the legend to a 完整研究 of the cards the user picks, and what came of it. */
 export class TrustResearch {
   constructor(private readonly host: TrustResearchHost) {}
   private get plugin(): VisualAgentMapPlugin {
@@ -402,7 +402,7 @@ export class TrustResearch {
     );
   }
   /**
-   * Reads the cards as they were saved and keeps the ones below 高 for the ⓘ, which says why and what to do. `web`: whether the run
+   * Reads the cards as they were saved and keeps the ones below 高 for that window, which says why and what to do. `web`: whether the run
    * could look things up.
    */
   async keepRun(

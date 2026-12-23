@@ -299,7 +299,15 @@ export function reworded(
     edits.reduce((now, { quote, replacement }) => now.replace(quote, () => replacement), text);
   const raw = edited(sentence.raw);
   if (raw === sentence.raw) return undefined;
-  const text = edited(sentence.text);
+  // A row put right whole: each cell keeps the name of its column.
+  const was = sentence.row ? cellsIn(sentence.raw) : [];
+  const text =
+    was.length && cellsIn(raw).length === was.length
+      ? cellsIn(raw).reduce(
+          (now, cell, at) => (cell === was[at] ? now : now.replace(bare(was[at]), () => bare(cell))),
+          sentence.text
+        )
+      : edited(sentence.text);
   const pageOf = (id: string | undefined): string => sources.find(item => item.id === id)?.text ?? "";
   const passages: string[] = [];
   for (const { source, quote } of (answer?.proofs ?? []).filter(proof => standsIn(proof, sentence, sources)))
@@ -315,6 +323,7 @@ export function reworded(
 /**
  * The passages of its page that a wrong sentence can be put right from: `quote` stands in a sentence whose page says something else, or
  * has what the sentence says was not found, and the copied words stand on the page. Empty when nothing on a page says better.
+ * `row`: a table row that says nothing was found is put right whole, or the cells that say so stay beside the new words.
  */
 export function betterSaid(
   chapter: number,
@@ -322,14 +331,45 @@ export function betterSaid(
   cited: readonly CitedSentence[],
   answers: readonly SourceAnswer[],
   sources: readonly ProofSource[]
-): string[] {
+): { passages: string[]; row?: string } {
   const wanted = squeezed(quote);
   const sentence = wanted
     ? cited.find(item => item.chapter === chapter && squeezed(item.raw).includes(wanted))
     : undefined;
   const answer = answers.find(item => item.id === sentence?.id);
-  if (!sentence || (answer?.verdict !== "different" && answer?.verdict !== "found")) return [];
-  return answer.proofs.filter(proof => standsIn(proof, sentence, sources)).map(proof => proof.quote);
+  if (!sentence || (answer?.verdict !== "different" && answer?.verdict !== "found")) return { passages: [] };
+  return {
+    passages: answer.proofs.filter(proof => standsIn(proof, sentence, sources)).map(proof => proof.quote),
+    ...(sentence.row && answer.verdict === "found" ? { row: sentence.raw.trim() } : {})
+  };
+}
+
+const cellsIn = (row: string): string[] =>
+  row
+    .split(/(?<!\\)\|/)
+    .slice(1, -1)
+    .map(cell => cell.trim());
+/** A cell that says nothing was found, and one that says there is no source: beside a source link only the second is wrong. */
+const SAYS_NONE =
+  /^(?:(?:[無无]|沒有?|没有?|查無|查无|\bno\b|\bnone\b).{0,12}(?:來源|来源|資料|资料|數據|数据|證據|证据|查到|找到|sources?|data|evidence|found)|未(?:查到|找到)|not found\b|unknown$|[—-]$)/i;
+const NO_SOURCE = /^(?:[無无]|沒有?|没有?|查無|查无|未(?:查到|找到)|\bno\b).{0,12}(?:來源|来源|sources?\b)/i;
+/**
+ * Whether `after` is the table row `before` put right: the same cells under the same name, one that said nothing was found says something
+ * now, and none says that there is no source. Another column may rightly go on saying that nothing was found.
+ */
+export function rowPutRight(before: string, after: string): boolean {
+  const was = cellsIn(before);
+  const now = cellsIn(after);
+  const empty = (cell: string): boolean => !cell || SAYS_NONE.test(cell);
+  const filled = (cell: string, at: number): boolean => at > 0 && cell !== was[at] && !empty(cell);
+  const hadNone = was.some((cell, at) => at > 0 && empty(cell));
+  return (
+    /^\s*\|.*\|\s*$/.test(after) &&
+    now.length === was.length &&
+    now[0] === was[0] &&
+    now.some((cell, at) => filled(cell, at) && (!hadNone || empty(was[at]))) &&
+    !now.some((cell, at) => at > 0 && NO_SOURCE.test(cell))
+  );
 }
 
 /** Why each sentence of `open` is open, and the page to look at. `asked`: the sentences of the note, `compared`: the proofread's answers. */

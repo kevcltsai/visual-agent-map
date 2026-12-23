@@ -115,7 +115,6 @@
   "required": [
     "summary",
     "detail",
-    "suggestions",
     "visualReferences"
   ],
   "additionalProperties": false

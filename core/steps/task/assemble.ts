@@ -177,6 +177,20 @@ export function promptStepOf(context: TaskContext): PromptStep {
   }
 }
 
+const isGeneralStep = (step: PromptStep, context: TaskContext): boolean =>
+  step === "research" || (step === "quick" && context.mode === "task");
+
+/**
+ * Which of the two list fields the prompt asks for. The response schema reads the same answer (`taskResponseShape`): a field the
+ * schema requires but the prompt never names is left out by some models, and the CLI then makes them write the whole note again.
+ */
+export function replyFieldsOf(context: TaskContext): { suggestions: boolean; visualReferences: boolean } {
+  return {
+    suggestions: !isGeneralStep(promptStepOf(context), context),
+    visualReferences: mayReturnVisualReferences(context)
+  };
+}
+
 /** The tone choice a tone text stands for: nothing is academic rigor, a built-in tone's text is that tone, any other text is sent as written. */
 export function toneChoiceFromText(toneText: string | undefined, language: ContentLanguage): BlockChoice {
   const builtinTone = toneText
@@ -414,9 +428,8 @@ const VISUAL_SHAPE =
  * The reply shape the task asks for. A field the mode never uses is left out (the parser needs only `summary` and `detail`):
  * a general task has no suggestions, and a task that cannot return pictures has no visualReferences.
  */
-export function jsonContractFor(context: TaskContext, isGeneral: boolean, language: ContentLanguage): string {
-  const suggestions = !isGeneral;
-  const visual = mayReturnVisualReferences(context);
+export function jsonContractFor(context: TaskContext, language: ContentLanguage): string {
+  const { suggestions, visualReferences: visual } = replyFieldsOf(context);
   const template = inLanguage(JSON_CONTRACT, language);
   const english = template === JSON_CONTRACT.en;
   return renderTemplate(template, {
@@ -452,7 +465,7 @@ export function assembleTaskPrompt(
     return options.blocks?.[`${category}/${id}`]?.(language) ?? lookupBuiltinBlock(category, id, language);
   };
   const updateMode = context.updateMode ?? "merge";
-  const isGeneral = step === "research" || (step === "quick" && context.mode === "task");
+  const isGeneral = isGeneralStep(step, context);
   const modeFragment = isGeneral
     ? updateMode === "top"
       ? GENERAL_TASK_TOP
@@ -500,7 +513,7 @@ export function assembleTaskPrompt(
     )
   );
   if (context.searchOnly) add(fixed(inLanguage(SEARCH_ONLY, language), "search-only"));
-  const jsonContract = jsonContractFor(context, isGeneral, language);
+  const jsonContract = jsonContractFor(context, language);
   add(fixed(withProviderOutput(jsonContract, provider, language), "json-contract"));
   // Research editor: the figures this card owns are reported in an optional `figures` array (the schema carries the field only then).
   const figureNames = context.planFigureNames ?? [];

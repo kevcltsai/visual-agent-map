@@ -142,7 +142,7 @@ async function bootWithOrphan(migrated, { hideUntilScanned }) {
   const on = (name, handler) => { handlers.push([name, handler]); return {}; };
   plugin.app = { ...f.app, fileManager: f.app.fileManager,
     metadataCache: { ...f.app.metadataCache, on: () => ({}) },
-    vault: { ...f.app.vault, on, getMarkdownFiles: () => f.app.vault.getMarkdownFiles().filter(file => state.scanned || file.path !== orphan.path) },
+    vault: { ...f.app.vault, on, getAllLoadedFiles: () => [], getMarkdownFiles: () => f.app.vault.getMarkdownFiles().filter(file => state.scanned || file.path !== orphan.path) },
     workspace: { onLayoutReady: callback => layoutCallbacks.push(callback), on: () => ({}), getLeavesOfType: () => [], getActiveFile: () => null, getActiveViewOfType: () => null, layoutReady: false }, loadLocalStorage: () => null, saveLocalStorage() {} };
   plugin.loadData = async () => ({ migrated, structureVersion: 2, workspaceInitialized: true, noteStylesFolder: 'WS/Styles' });
   plugin.saveData = async () => {};

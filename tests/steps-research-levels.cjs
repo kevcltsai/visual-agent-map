@@ -996,7 +996,8 @@ test('a card researched by itself (card menu, topic chat, new card) also looks u
   assert.deepEqual(h.looks.map(entry => [entry.title, entry.model]), [['Kid1', 'claude:sonnet']]);
   assert.match(h.looks[0].request.scope, /find the rent/);
   assert.match(h.looks[0].request.scope, /POINTS/);
-  assert.match(h.looks[0].request.scope, /OLD-BODY/, 'the look-up reads the note it is about');
+  assert.match(h.looks[0].request.note, /OLD-BODY/, 'the look-up is handed the note it is about, apart from what to find out');
+  assert.ok(!h.looks[0].request.scope.includes('OLD-BODY'));
   assert.deepEqual(h.asks.map(entry => [entry.model, entry.lookup?.text]), [['claude:opus', 'FACTS-Kid1']]);
   // Web off, as the setting or as a local run: one call, nothing looked up.
   for (const off of [local => { local.host.settings.webResearch = false; return {}; }, () => ({ researchMode: 'local' })]) {

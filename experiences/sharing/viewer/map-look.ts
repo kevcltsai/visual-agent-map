@@ -91,6 +91,16 @@ export function treeAreaShapes(
   });
 }
 
+/** Makes a part of a card that is only drawn, and stands before everything else in it. */
+export const firstIn =
+  (card: HTMLElement, make: Make) =>
+  (cls: string): HTMLElement => {
+    const el = make("div", cls);
+    el.setAttribute("aria-hidden", "true");
+    card.prepend(el);
+    return el;
+  };
+
 /** The type of a card, named in its header; a hypothesis also says what it leans to and how strongly. */
 export function kindTag(make: Make, ui: ShareViewerUi, item: ShareNodePayload, kind: ViewerKind): HTMLElement {
   const leaning = HYPOTHESIS_LEANINGS.find(id => id === item.leaning);

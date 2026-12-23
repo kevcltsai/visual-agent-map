@@ -64,7 +64,7 @@ import { buildCover, placeCardCover, removeCardCover } from "./cover-dom";
 import { readCover, readImages, type ViewerCover, type ViewerImage } from "./image-data";
 import { createLegend } from "./legend";
 import { lightRelations, partLineData, startHead, type DrawnRelation } from "./map-lines";
-import { holdHeights, kindTag, openPosition, treeAreaShapes } from "./map-look";
+import { firstIn, holdHeights, kindTag, openPosition, treeAreaShapes } from "./map-look";
 import { readJson, readUiExtras, uiFrom } from "./ui-text";
 import { createScaleControl } from "./scale-control";
 import { arrowPolygons, readFrames, readRelations, relationRows, type ViewerRelationKind } from "./relation-data";
@@ -1198,7 +1198,7 @@ export function startViewer(doc: Document): void {
       if (kind) card.dataset.topicKind = kind;
       if (shape && renderShapeBackground(doc, card, shape)) cardShapes.set(node.id, shape);
       if (item.trust === 1 || item.trust === 2 || item.trust === 3) card.dataset.trust = String(item.trust);
-      if (item.depth === 1 || item.depth === 2) drawSheets(card, item.depth, cls => make("div", cls));
+      if (item.depth === 1 || item.depth === 2) drawSheets(card, item.depth, firstIn(card, make));
       const markedName = nameWithMarkers(String(shown.title ?? ""), markers);
       const separator = cjk() ? "，" : ", ";
       const labelParts = [markedName];

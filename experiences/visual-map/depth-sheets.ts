@@ -5,9 +5,9 @@ export const SHAPE = "vam-depth-shape";
 
 /**
  * Draws `depth` sheets of paper under a card, and takes away the ones it had. The map and the exported HTML both draw them here;
- * `div` makes the element (each has its own way to).
+ * `first` puts an element at the front of the card (each has its own way to).
  */
-export function drawSheets(card: HTMLElement, depth: CardDepth, div: (cls: string) => HTMLElement): void {
+export function drawSheets(card: HTMLElement, depth: CardDepth, first: (cls: string) => HTMLElement): void {
   if (card.dataset.depth)
     for (const old of Array.from(card.querySelectorAll(`:scope > .${SHEETS}, :scope > .${SHAPE}`))) old.remove();
   if (depth) card.dataset.depth = String(depth);
@@ -23,8 +23,6 @@ export function drawSheets(card: HTMLElement, depth: CardDepth, div: (cls: strin
     }
     return;
   }
-  const sheets = div(SHEETS);
-  sheets.setAttribute("aria-hidden", "true");
-  card.prepend(sheets);
+  const sheets = first(SHEETS);
   card.querySelector(":scope > .vam-done-glow")?.after(sheets);
 }

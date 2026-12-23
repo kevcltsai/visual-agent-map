@@ -8,7 +8,7 @@ import { drawSheets, SHAPE } from "./depth-sheets";
  */
 export function paintCardDepth(card: HTMLElement, note: Note | undefined): CardDepth {
   const depth = cardDepth(note);
-  drawSheets(card, depth, cls => card.createDiv(cls));
+  drawSheets(card, depth, cls => card.createDiv({ cls, prepend: true, attr: { "aria-hidden": "true" } }));
   return depth;
 }
 

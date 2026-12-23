@@ -100,13 +100,13 @@ test('menu beside a card being read: its level in the order of the map, the card
 
 const MAP = 'Agent Workspace/Topics/map-v/Map.md';
 /** A real view over a fake vault; its canvas has no size, so nothing is drawn. */
-async function harness({ mapView } = {}) {
+async function harness({ mapView, more = [] } = {}) {
   const { repo, app, contents } = fixture('en', { linkIndex: true });
   const settings = { ...DEFAULT_SETTINGS, language: 'en', ...(mapView ? { mapView } : {}) };
   repo.settings = settings;
   const map = { id: 'map-v', title: 'Levels', version: 1, nodes: [], viewport: { x: 11, y: 22, zoom: 0.8 } };
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-v');
-  for (const [title, x] of [['Root', 0], ['A', 400], ['B', 400]]) {
+  for (const [title, x] of [['Root', 0], ['A', 400], ['B', 400], ...more]) {
     const node = await repo.createNote(title, 'gpt-6-luna', map, MAP, 'workspace');
     Object.assign(node, { parentId: map.nodes[0]?.id ?? null, x, y: map.nodes.length * 200 });
     map.nodes.push(node);
@@ -178,6 +178,15 @@ test('the camera of 逐層看 is never written: an edit while it shows keeps the
   h.settings.mapView = 'all';
   h.view.levels.settle();
   assert.deepEqual(plain(h.view.map.viewport), own);
+});
+
+test('a map with several trees opens: the switch asks for the nearest tree before any tree has its layout', async () => {
+  const h = await harness({ more: [['C', 800]] }), node = title => h.view.map.nodes.find(n => n.id === h.id(title));
+  node('B').parentId = null;
+  node('C').parentId = h.id('B');
+  h.view.levels.settle();
+  assert.deepEqual([...h.view.levels.trees.values()].map(tree => Boolean(tree.layout)), [false, false]);
+  assert.ok([h.id('Root'), h.id('B')].includes(h.view.levels.nearest()));
 });
 
 test('a card open for reading: the conclusion right under the title, then why it failed with 「再研究」, then why it is marked, in one line', () => {

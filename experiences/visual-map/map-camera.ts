@@ -533,6 +533,23 @@ export class MapCamera {
     this.transform();
     this.saveViewport();
   }
+  /** Pans just enough to show an element of the stage (a label being typed); the zoom stays. */
+  reveal(el: HTMLElement): void {
+    const map = this.map;
+    const view = this.mapCanvas.viewportEl?.getBoundingClientRect();
+    if (!map || !view || this.mapCanvas.hiddenTab()) return;
+    const inset = this.canvasInsets();
+    const box = el.getBoundingClientRect();
+    // The start of a box that is larger than the canvas wins over its end.
+    const shift = (from: number, to: number, start: number, end: number): number =>
+      from < start ? start - from : to > end ? Math.max(end - to, start - from) : 0;
+    const dx = shift(box.left, box.right, view.left + inset.left, view.right - inset.right);
+    const dy = shift(box.top, box.bottom, view.top + inset.top, view.bottom - inset.bottom);
+    if (!dx && !dy) return;
+    map.viewport = { ...map.viewport, x: map.viewport.x + dx, y: map.viewport.y + dy };
+    this.transform();
+    this.saveViewport();
+  }
   /** Centres an outline reveal's card again on the visible area, while the reveal's window lasts. */
   recentreReveal(): void {
     const reveal = this.revealResize;

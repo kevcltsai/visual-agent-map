@@ -39,8 +39,14 @@ import { translateNote, type ContentLanguage } from "../i18n";
 
 /** A small whole number with a unit that a source gives ("5%", "3 倍"); `sourceNumbers` leaves small whole numbers out. */
 const SMALL_MEASURE = /(?<![\d.,])([1-9]|10)(?=\s*(?:%|％|倍|元|美元|百分點|百分点|percent\b|times\b))/g;
-/** Counts of what a sentence lists ("3 種", "第 2 步"). */
-const COUNTED = /第\s*\d+|\d+\s*(?:個|个|種|种|步|項|项|類|类|點|点|層|层|階段|阶段)/g;
+/** Counts of what a sentence lists, up to ten ("3 種", "第 2 步"). A time ("6 個月", "第 3 年") or a larger count ("45 個據點") is a fact. */
+const COUNTED = new RegExp(
+  [
+    String.raw`第\s*(?:[1-9]|10)(?![\d.,]|\s*(?:[個个]\s*)?(?:年|月|天|日|週|周|季|小時|小时|分鐘|分钟|秒|星期|禮拜|礼拜|世紀|世纪))`,
+    String.raw`(?<![\d.,])(?:[1-9]|10)\s*(?:[個个](?!\s*(?:半|多|月|小時|小时|鐘頭|钟头|星期|禮拜|礼拜|工作[天日]|季度|年頭|年头|世紀|世纪))|種|种|步|項|项|類|类|點|点|層|层|階段|阶段)`
+  ].join("|"),
+  "g"
+);
 
 /** The numbers of a sentence that a page should hold; years and dates are not among them. */
 export function measuresOf(text: string): Written[] {

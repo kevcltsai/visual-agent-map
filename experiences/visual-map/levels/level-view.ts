@@ -679,7 +679,6 @@ export class LevelView {
       y: ((viewportEl?.clientHeight ?? 0) / 2 - y) / zoom
     };
     const far = ({ at, layout }: ShownTree): number =>
-      // A map just opened draws its lines, and the switch with them, before its trees are laid out.
       Math.hypot(at.x + (layout?.width ?? 0) / 2 - middle.x, at.y + (layout?.height ?? 0) / 2 - middle.y);
     return [...this.trees].sort((a, b) => far(a[1]) - far(b[1]))[0][0];
   }

@@ -978,6 +978,10 @@ export class LevelView {
         fixed.toggleClass("is-away", seen.size > 0);
         // One switch at a time: one that is cut off by the edge gives way.
         for (const bar of bars.values()) bar.toggleClass("is-cut", seen.size === 0);
+        // The tools of the selected card keep off the switch, wherever it stands now.
+        viewportEl
+          .querySelectorAll<HTMLElement>(".vam-node.is-selected")
+          .forEach(card => this.host.cardToolbar().alignCardTools(card));
       },
       { root: viewportEl, threshold: [0, 0.96, 1] }
     );

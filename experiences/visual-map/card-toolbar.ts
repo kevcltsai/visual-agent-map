@@ -197,6 +197,10 @@ export class CardToolbar {
     const fold = card.querySelector<HTMLElement>(".vam-node-header > .vam-collapse-button")?.getBoundingClientRect();
     // And the tags on the card's top edge that open a menu: under the row they could not be pressed.
     const tags = PRESSED_TAGS.map(tag => card.querySelector<HTMLElement>(tag)?.getBoundingClientRect());
+    // And 「逐層看／摘要全開」, the only way back to the other view.
+    const switches = Array.from(
+      this.mapCanvas.viewportEl!.querySelectorAll?.<HTMLElement>(".vam-level-switch:not(.is-cut)") ?? []
+    ).map(bar => bar.getBoundingClientRect());
     const titleBox = card.querySelector<HTMLElement>(":scope > .vam-card-title")?.getBoundingClientRect();
     const spot = chooseCardToolsSpot({
       card: cardRect,
@@ -206,7 +210,7 @@ export class CardToolbar {
       controls: this.host.floatingControlRects(),
       visible,
       rightGap: cardToolsSideGap("right", zoom) * zoom,
-      avoid: [edge, fold, ...tags].filter(
+      avoid: [edge, fold, ...tags, ...switches].filter(
         rect => !!rect && rect.right > rect.left && rect.bottom > rect.top
       ) as DOMRect[],
       title: titleBox && titleBox.right > titleBox.left && titleBox.bottom > titleBox.top ? titleBox : undefined

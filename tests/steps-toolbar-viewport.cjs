@@ -1326,3 +1326,25 @@ test('opening a branch pans just enough to show its cards, at the same zoom, and
   const [, up] = pan([box(700, -2000), box(700, 100)]);
   assert.equal(up, 774 - 80 - 16 - 320, 'and the same the other way');
 });
+test('the tools of a selected card keep off 「逐層看／摘要全開」 beside the name of its tree', () => {
+  const { view } = makeView();
+  const canvas = { left: 0, top: 0, right: 1000, bottom: 800 };
+  const cardRect = { left: 330, top: 186, right: 502, bottom: 246, width: 172, height: 60 };
+  const tight = { left: 176, top: 152, right: 301, bottom: 177 };
+  const placed = bars => {
+    view.map = { nodes: [{ id: 'c1', x: 0, y: 0, path: 'c1.md', parentId: null }], viewport: { x: 0, y: 0, zoom: 0.6 } };
+    view.mapCanvas.viewportEl = { toggleClass() {}, clientWidth: 1000, clientHeight: 800, getBoundingClientRect: () => canvas, querySelectorAll: () => bars };
+    view.contentEl = { querySelector: () => null };
+    const classes = new Set(), style = { removeProperty: name => delete style[name], setProperty: (name, value) => (style[name] = value) };
+    const tools = { style, toggleClass: (name, on) => (on ? classes.add(name) : classes.delete(name)), getBoundingClientRect: () => ({ width: 226, height: 36 }) };
+    const card = { isConnected: true, getBoundingClientRect: () => cardRect, querySelector: selector => (selector === ':scope > .vam-node-tools' ? tools : null) };
+    view.mapCanvas.cardEls.clear();
+    view.mapCanvas.cardEls.set('c1', card);
+    view.cardToolbar.alignCardTools(card);
+    return JSON.stringify([[...classes].sort(), style]);
+  };
+  const free = placed([]);
+  assert.notEqual(placed([{ getBoundingClientRect: () => tight }]), free);
+  // One that is away has no size and changes nothing.
+  assert.equal(placed([{ getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, bottom: 0 }) }]), free);
+});

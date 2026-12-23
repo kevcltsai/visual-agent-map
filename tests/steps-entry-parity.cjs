@@ -434,7 +434,7 @@ test('the plugin gives the run its proof port, and every card-research entry in 
 });
 
 // ---- the picture search of a researched card has one place (packet 9) ----
-test('the picture search of a researched card is started only by the shared research run, after the proofread and before the charts, never for the book', () => {
+test('the picture search of a researched card is started only by the shared research run, writes after the proofread and before the charts, never for the book', () => {
   const run = readSource('experiences/visual-map/topic-run.ts');
   const image = readSource('experiences/visual-map/research-image.ts');
   const all = `${run}\n${image}`;
@@ -446,7 +446,8 @@ test('the picture search of a researched card is started only by the shared rese
   const call = run.slice(start, run.indexOf('The current store of suggestions awaiting a decision'));
   assert.match(call, /!options\.pipeline &&\s+imagePorts &&\s+context\.visualMode === "on" &&[\s\S]{0,80}\(context\.switches\?\.web \?\? this\.ports\.settings\(\)\.webResearch\) !== false &&\s+\(result\.pictureSlots\?\.length \|\| !this\.image\.picturesIn\(written\.detail, path\)\.local\)/);
   assert.match(call, /if \(!controller\.signal\.aborted\)\s+options\.queueCharts\?\.\(/, 'Stop starts no chart call');
-  assert.ok(call.indexOf('this.proof.proofread(') < call.indexOf('this.image.findImage('), 'the picture search follows the proofread');
+  assert.match(call, /beforeWrite: signal => textOver\.then\(/, 'the search may run during the proofread, its write may not');
+  assert.ok(call.indexOf('this.proof.proofread(') < call.indexOf('textDone();'), 'the picture is written after the proofread');
   assert.ok(call.indexOf('this.image.findImage(') < call.indexOf('options.queueCharts?.('), 'charts come after the picture search');
   assert.ok(call.indexOf('options.onWritten?.(') < call.indexOf('this.image.findImage('), 'written before the picture search');
   // The words of the search: only what researchImageQuery returns, and it takes the two titles.

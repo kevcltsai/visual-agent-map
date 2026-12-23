@@ -256,7 +256,7 @@ for (const start of ['Old text.', '']) test(`undo order (the real view): the pic
   if (!start) { await h.repo.updateNote(h.node.path, { detail: '' }); await h.hydrate(); }
   const before = await h.note();
   await new Promise(resolve => h.view.researchRun.runAgent(h.node, { done: resolve, failed: message => { throw new Error(message); }, request: { task: 'go', ...research } }));
-  assert.deepEqual(h.log.order, ['write', 'proof', 'proof', 'image']);
+  assert.deepEqual(h.log.order, ['write', 'image', 'proof', 'proof']);
   const done = await h.note();
   assert.ok(done.detail.includes(EMBED) && done.detail.includes('built in 1503'));
   await h.view.history.undo().undo();
@@ -274,10 +274,10 @@ for (const start of ['Old text.', '']) test(`undo order (the real view): the pic
   assert.ok((await h.note()).detail.includes(EMBED));
 });
 
-test('order after the write: proofread, then the picture search, then the charts', async () => {
+test('order after the write: the picture is searched for during the proofread and written after it, then the charts', async () => {
   const h = await harness({ proof: true });
   await h.run();
-  assert.deepEqual(h.log.order, ['write', 'proof', 'proof', 'image']);
+  assert.deepEqual(h.log.order, ['write', 'image', 'proof', 'proof']);
   assert.deepEqual(h.log.charts[0].at, h.log.order);
   assert.ok(h.log.search.length === 1 && h.log.charts[0].job.detail.includes(EMBED) && h.log.charts[0].job.detail.includes('built in 1503'));
 });

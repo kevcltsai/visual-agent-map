@@ -2534,10 +2534,21 @@ test('T5 pages wiring: the menu item is on the root card only, at gate 2 or done
   assert.match(rewrite_ts, /rewriteBookChapterPages\(path, ids/);
 });
 
+test('T5 pages end: only written pages count as rewritten; a page that kept its text is named with what to press', () => {
+  const { load } = require('./support.cjs');
+  const { pagesEnded } = load('experiences/visual-map/book-chapter-rewrite.ts', { obsidian: require('./support.cjs').obsidian });
+  const old = "This can't be undone. The old pages are in Backups, in the note style folder.";
+  assert.equal(pagesEnded(2, false, '', ''), `Chapter pages rewritten: 2. ${old}`);
+  assert.equal(pagesEnded(0, false, 'chapter 1', ''), 'Not rewritten, page text unchanged: chapter 1. To try again, choose "Rewrite this part" on that card.');
+  assert.match(pagesEnded(1, false, 'chapter 2', ''), /rewritten: 1\. This can't be undone.*Not rewritten, page text unchanged: chapter 2\./);
+  assert.doesNotMatch(pagesEnded(0, true, '', ''), /undone/);
+  assert.equal(pagesEnded(0, null, 'Chapter 1', ''), '');
+});
+
 test('T5 pages i18n: the keys exist in zh-TW, zh-CN and en with the same placeholders', () => {
   for (const lang of ['zh-TW', 'zh-CN', 'en']) {
     const src = fs.readFileSync(path.join(root, `i18n/${lang}.ts`), 'utf8');
-    for (const key of ['menu', 'menu_sub', 'why_running', 'ask', 'ask_skip', 'go', 'none', 'none_ok', 'progress', 'done', 'done_skip', 'stopped'])
+    for (const key of ['menu', 'menu_sub', 'why_running', 'ask', 'ask_skip', 'go', 'none', 'none_ok', 'progress', 'done', 'done_skip', 'stopped', 'old', 'failed_0_1'])
       assert.match(src, new RegExp(`"ui\\.book_pages_${key}":`), `${lang} ${key}`);
   }
 });

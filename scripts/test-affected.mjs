@@ -451,7 +451,10 @@ async function main(argv) {
   // A near-full plan (the usual case: 163-335 of 339 files) is a whole-suite run; a small one is a selection.
   const small = plan => plan.mode === "files" && (plan.isolatedSuites || plan.files.length <= MAX_ISOLATED_SUITES);
   refuseLocalFullRun("npm run test:affected", { selected: small(result) });
+  const { guardRun } = await import("./test-guard.mjs");
+  guardRun({ limitMs: 0 });
   await enterHeavy("npm run test:affected", { blocking: true }); // spawnSync below: see enterHeavy
+  guardRun();
   // A queued run may see different sources when it finally owns the lock.
   result = planLocal();
   if (result.mode !== "none" && !small(result)) refuseLocalFullRun("npm run test:affected", { reentrant: () => false });

@@ -422,12 +422,14 @@ export const en = {
     "Image translation needs a Codex model. The current model is a Claude one, so choose a Codex model first.",
   "ui.image_translate_running":
     "Codex is drawing the translated image (about a minute). You can keep working; it is written to the note when ready.",
-  "ui.image_translate_replaced": "Replaced the image with its translated version ({0}).",
+  "ui.image_translate_replaced": "Now showing the translated image. The original is at {0}",
   "ui.image_translate_added": "Added the translated image below the original ({0}).",
   "ui.image_translate_appended":
     "Could not find the original image in the note, so the translated image was added at the end ({0}).",
   "ui.image_translate_unused_file_0":
     "The translated image could not be added to the note, and its file could not be removed. Delete it if you do not need it: {0}",
+  "ui.image_translate_back_failed":
+    "The note has changed, so the original image was not put back. You can put it in yourself.",
   "ui.context_ai_image_generation_codex":
     "Translating an image needs a Codex model; Claude cannot draw images. Choose a Codex model in the chat box.",
   "ui.context_ai_image_not_generated": "Codex did not return an image. Try again.",
@@ -2717,6 +2719,7 @@ export const en = {
   "note.research_plan_line": "{0}: {1}",
   "note.research_plan_line_assumed": "{0}: {1} ({2})",
   "note.sentence_source_unread": "(this source could not be read)",
+  "note.sentence_unsourced": "(no source found)",
   "note.unread_numbers_0_1": "Source could not be read: {0}. Open {1} and check before you use them.",
   "note.unread_table_0":
     "The source of this table's numbers could not be read. Open {0} and check before you use them.",
@@ -4026,6 +4029,8 @@ export const en = {
   "ui.book_pages_stopped": "Stopped: chapter pages rewritten: {0}; the rest stay as they were",
   "ui.book_pages_sep": ", ",
   "ui.book_pages_label": "chapter {0}",
+  "ui.book_pages_old": "This can't be undone. The old pages are in Backups, in the note style folder.",
+  "ui.book_pages_failed_0_1": 'Not rewritten, page text unchanged: {0}. To try again, choose "{1}" on that card.',
   "ui.book_rerun_tag": "Working",
   "ui.book_panel_lead_sep": ", ",
   "ui.book_panel_reason_unchecked_0": "{0} items could not be checked against a source.",
@@ -4171,10 +4176,10 @@ export const en = {
   "ui.tree_proof_done": "Proofread all is done.",
   "ui.tree_proof_done_same": "Proofread all is done. Nothing needed changing.",
   "ui.tree_proof_left_0_1": "Not fully fixed: {0} ({1}). Check these cards, or proofread again.",
+  "ui.tree_proof_hint": "Edits your notes",
   "ui.tree_proof_stopped_same": "Proofread all stopped. No card was changed.",
-  "ui.tree_proof_stopped_0_1":
-    "Proofread all stopped. Cards changed before that: {0} ({1}). Undo brings the old text back.",
-  "ui.tree_proof_changed_0_1": "Cards changed: {0} ({1}). Undo brings the old text back.",
+  "ui.tree_proof_stopped_0_1": "Proofread all stopped. Cards changed before that: {0} ({1}).",
+  "ui.tree_proof_changed_0_1": "Cards changed: {0} ({1}).",
   "ui.tree_grip_label": "Drag to move this whole tree up or down",
   "ui.research_all_again": "Re-research all",
   "ui.research_all_again_pick_title": "Re-research all: which trees",

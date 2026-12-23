@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { changedFiles } from "./test-affected.mjs";
+import { guardRun } from "./test-guard.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 export const files = [
@@ -326,6 +327,7 @@ function add(file) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === "--add") add(process.argv[3]);
 else if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  guardRun();
   // The dot reporter prints one character per test and the details of the failures only.
   const run = spawnSync(process.execPath, ["--test", "--test-concurrency=4", "--test-reporter=dot", ...filesFor(changedFiles(root, "origin/main"))], { cwd: root, stdio: "inherit" });
   process.exit(run.status ?? 1);

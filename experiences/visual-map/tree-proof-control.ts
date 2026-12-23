@@ -611,10 +611,17 @@ export class TreeProofControl {
         return { name: titleOf(id), undo: step.undo, redo: step.redo };
       });
     const step = items.length ? joinCardUndo(items, t("ui.tree_proof_all")) : null;
+    const groups = cards.filter(card => scope.has(card.id) && card.basisIds.length).length;
+    const ended = treeProofEndNotice(result, groups, titleOf);
+    // A run takes minutes and leaves no other sign, so its end waits for the user, like that of 全部研究; whoever pressed Stop is there.
+    const shown = result.stopped ? 12000 : 0;
+    const previous = this.session.history.undoEntry;
     if (step) {
       this.session.history.pushSolo(step);
       this.updateHistoryButtons();
-    }
+      // Told while the run's step is the newest: the button takes back all it changed in the user's notes.
+      this.noteRecord.undoNotice(ended, previous, shown);
+    } else backgroundResultNotice(ended, undefined, shown);
     for (const [id, tag] of state.tags) if (tag === "checking") state.tags.delete(id);
     const checked = [...state.tags].filter(([, tag]) => tag === "checked").map(([id]) => id);
     this.keptMarks.save(map, checked, { answer: result.answerChanged, outdated: result.outdated });
@@ -624,12 +631,5 @@ export class TreeProofControl {
     if (!live()) return;
     this.progress.cancel();
     this.render();
-    const groups = cards.filter(card => scope.has(card.id) && card.basisIds.length).length;
-    // A run takes minutes and leaves no other sign, so its end waits for the user, like that of 全部研究; whoever pressed Stop is there.
-    backgroundResultNotice(
-      treeProofEndNotice(result, groups, id => this.session.notes.get(id)?.title ?? id),
-      undefined,
-      result.stopped ? 12000 : 0
-    );
   }
 }

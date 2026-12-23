@@ -54,6 +54,9 @@ export class FeedbackSurveyModal extends FeedbackWindow {
     this.index = undefined;
     this.options.finish();
   }
+  protected notSent(): void {
+    this.options.keep(this.answers, true);
+  }
   onOpen(): void {
     const questions = surveyQuestions(this.answers);
     const answered = questions.reduce((last, { id }, index) => (this.answers[id] ? index : last), -1);

@@ -80,6 +80,19 @@ function plainRun(run: string, next: string | undefined): string {
 }
 
 /**
+ * A number written on after its big unit, with spaces: 7 萬 8,930, 1 億 2,000 萬, 3 萬 5 千. "3 萬 500 人", "1,280 萬 320 坪" and
+ * "80 萬 120 萬" may be two numbers and are not joined.
+ */
+const SPACED_UNIT =
+  /(?<![\d.,])(?:(\d[\d,]*\s*[萬万])[ \t]+(?=\d,\d{3}(?!\d|[.,]\d|\s*[年%千百萬万億亿])|\d\s*千)|(\d[\d,]*\s*[億亿])[ \t]+(?=(?:\d,\d{3}|\d{1,4})\s*[萬万]))/g;
+
+/** `text` with each such number written as one. */
+export const joinedUnits = (text: string): string =>
+  text
+    .normalize("NFKC")
+    .replace(SPACED_UNIT, (_all, tens: string | undefined, hundreds: string | undefined) => (tens ?? hundreds)!);
+
+/**
  * Text with its other ways of writing a number made plain, so that the note's and a page's are one: 三成 and 30% (三成五 is 35%),
  * 百分之五點四二 and 5.42%, 一半 and 50%, 6千5百 and 三萬五千 as 6500 and 35000, 十二 as 12.
  */
@@ -132,10 +145,11 @@ function chineseAmounts(text: string): string[] {
   return out;
 }
 
-/** The amounts a page holds, however it writes them. */
+/** The amounts a page holds, however it writes them. "7 萬 8,930" is read both ways: as one number and, as it may be two, apart. */
 export const pageAmountsOf = (page: string): Set<string> => {
-  const plain = spelled(page);
-  return new Set([...amountsIn(plain), ...chineseAmounts(plain)]);
+  const joined = joinedUnits(page);
+  const readings = (joined === page.normalize("NFKC") ? [page] : [page, joined]).map(spelled);
+  return new Set(readings.flatMap(plain => [...amountsIn(plain), ...chineseAmounts(plain)]));
 };
 
 const decimals = (amount: string): number => amount.split(".")[1]?.length ?? 0;

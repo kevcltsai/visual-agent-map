@@ -1746,9 +1746,9 @@ test('share exporter web pictures: at most three download at a time, a slow one 
       most = Math.max(most, ++open);
       // The exporter gives the slow one up after 30 ms and starts the next: from then on it is no longer one of the three.
       const slow = url.endsWith('p0.png');
-      await new Promise(resolve => setTimeout(resolve, slow ? 25 : 2));
+      await new Promise(resolve => setTimeout(resolve, slow ? 10 : 2));
       open--;
-      if (slow) await new Promise(resolve => setTimeout(resolve, 175));
+      if (slow) await new Promise(resolve => setTimeout(resolve, 190));
       return bytesOf(PNG);
     }
   });

@@ -998,7 +998,7 @@ export class VisualAgentMapView extends ItemView {
       this.mapFind.closeMapSearch(false);
       return;
     }
-    if (event.key === "Escape" && (this.levels.back() || this.branchFocusView.exitBranchFocus())) {
+    if (event.key === "Escape" && (this.levels.escape() || this.branchFocusView.exitBranchFocus())) {
       event.preventDefault();
       event.stopPropagation();
       return;
@@ -1283,9 +1283,7 @@ export class VisualAgentMapView extends ItemView {
       mapLayout: () => this.mapLayout,
       canvasNodes: () => this.keyboardNav.canvasNodes(),
       suspended: () =>
-        !!this.presentationSession.presentation ||
-        !!this.branchFocusView.branchFocus ||
-        this.selection.state.multiSelectMode ||
+        !!(this.presentationSession.presentation || this.branchFocusView.branchFocus || this.summaries.drawing) ||
         !!(this.textNodes.linkingTextId || this.imageAnchors.placing || this.imageAnchors.picking) ||
         this.planPreview.showsCards(),
       plain: () => this.treeProof.plain,
@@ -1710,7 +1708,7 @@ export class VisualAgentMapView extends ItemView {
       cardToolbar: () => this.cardToolbar,
       chat: () => this.chat,
       relationLines: () => this.relationLines,
-      selected: () => this.suggested.list.sync(),
+      selected: () => this.levels.selected(),
       render: () => this.render()
     }));
   }
@@ -2297,7 +2295,8 @@ export class VisualAgentMapView extends ItemView {
       newMenu: nodeId => this.uiParts.newMenu(nodeId),
       reveal: el => this.mapCamera.reveal(el),
       notesLoading: () => this.noteLoading.notesLoading(),
-      onTab: id => this.treeProof.plain.holds(id)
+      onTab: id => this.treeProof.plain.holds(id),
+      levels: () => this.levels
     }));
   }
   /** The edge "+ Topic card" on a single editable card (V3.3 A6); it sits on the card's edge and never changes its size. */
@@ -5356,7 +5355,8 @@ export class VisualAgentMapView extends ItemView {
       selection: () => this.selection,
       presentation: () => !!this.presentationSession.presentation,
       cardActionContext: ids => this.cardActionContext(ids),
-      drawCardSize: (ids, change) => this.cardResize.drawCardSize(ids, change)
+      drawCardSize: (ids, change) => this.cardResize.drawCardSize(ids, change),
+      inLevels: id => this.levels.holds(id)
     }));
   }
   private cardContextState?: CardTaskContext;

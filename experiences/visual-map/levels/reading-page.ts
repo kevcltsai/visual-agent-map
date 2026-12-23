@@ -29,6 +29,8 @@ export interface ReadingActions {
   /** The suggested cards of the whole map. */
   allSuggested(): void;
   open(id: string): void;
+  /** A press on a card below: opens it, or ticks it while cards are being picked. */
+  press(event: MouseEvent | KeyboardEvent, id: string): void;
   show(what: LevelShow): void;
   /** The whole map. */
   whole(): void;
@@ -156,12 +158,12 @@ function drawKids(root: HTMLElement, kids: readonly LevelCard[], actions: Readin
     if (kid.points) actions.markdown(kid.points, big.createDiv("vam-read-card-points vam-hover-markdown"), kid.id);
     else big.addClass("is-short");
     big.addEventListener("click", event => {
-      if (!(event.target as Element).closest("a, button")) actions.open(kid.id);
+      if (!(event.target as Element).closest("a, button")) actions.press(event, kid.id);
     });
     big.addEventListener("keydown", event => {
       if (event.target !== big || (event.key !== "Enter" && event.key !== " ")) return;
       event.preventDefault();
-      actions.open(kid.id);
+      actions.press(event, kid.id);
     });
     big.addEventListener("contextmenu", event => actions.menu(event, kid.id));
   }

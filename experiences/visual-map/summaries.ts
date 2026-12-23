@@ -35,6 +35,7 @@ import { t, type TranslationKey } from "../../i18n";
 import { Menu, Notice } from "obsidian";
 import { MapSession } from "./session/map-session";
 import { type MapDocument } from "../../map-model";
+import { type LevelView } from "./levels/level-view";
 
 /** A card's distance from its root (a root is 0); only the fishbone edge reads it. */
 export const BOUNDARY_PAD = 16;
@@ -56,6 +57,8 @@ export interface SummariesHost {
   notesLoading(): boolean;
   /** The card stands on a tab (a tab changes no tree). */
   onTab(id: string): boolean;
+  /** 逐層看 steps back while a name or a bracket's text is typed among the map's own cards, and comes back afterwards. */
+  levels(): Pick<LevelView, "drawsOnMap" | "comesBack">;
 }
 
 /** Summary brackets and boundaries: drawing them, choosing what they cover, editing their text and removing them. */
@@ -293,15 +296,27 @@ export class Summaries {
   /** Entry for the toolbar, command and context menu: starts a bracket over the topics and opens its text editor (nothing is written yet). */
   addSummaryOver(ids: readonly string[] = this.summaryTargets()): void {
     const check = this.summaryEntryCheck(ids);
-    if (!check.ok) {
-      this.mapCanvas.announcer?.setText(t(check.reason));
-      new Notice(t(check.reason));
+    const reason = !check.ok ? check.reason : this.foldedAway(check.members) ? "ui.level_folded_in_all" : null;
+    if (!check.ok || reason) {
+      this.mapCanvas.announcer?.setText(t(reason!));
+      new Notice(t(reason!));
       return;
     }
     if (this.suspendSummaryEdit) this.suspendSummaryEdit();
     this.summaryEditDraft = null;
+    this.host.levels().drawsOnMap();
     this.pendingSummary = { id: `sum-${randomUUID().slice(0, 8)}`, members: check.members };
     this.render();
+    const { cardEls, summaryEls } = this.mapCanvas;
+    if (this.pendingSummary && cardEls.size && !summaryEls.has(this.pendingSummary.id)) {
+      // It could not be drawn: nothing to type in, so the map must not wait for it.
+      this.pendingSummary = null;
+      this.render();
+    }
+  }
+  /** None of these cards is drawn on the map itself: 逐層看 shows cards that stand folded there. */
+  foldedAway(ids: readonly string[]): boolean {
+    return this.mapCanvas.cardEls.size > 0 && !ids.some(id => this.mapCanvas.cardEls.has(id));
   }
   /**
    * Draws the brackets: a brace beyond the outer edge of the framed subtrees and the text beyond the brace. Measured from the cards
@@ -601,6 +616,11 @@ export class Summaries {
     }
     this.mapCanvas.announcer?.setText(t("ui.summary_range_changed"));
   }
+  /** A frame's name or a new bracket's text is being typed: both stand among the map's own cards. */
+  get drawing(): boolean {
+    const id = this.labelEdit?.id;
+    return !!this.pendingSummary || (!!id && !!this.map?.canvasItems?.some(item => (item as BoundaryItem).id === id));
+  }
   /** The frame label being typed in place; it outlives a repaint. */
   private labelEdit: { id: string; draft: string } | null = null;
   /** Ends the live field without saving (a repaint is about to replace it); what was typed stays in {@link labelEdit}. */
@@ -614,10 +634,15 @@ export class Summaries {
       (item): item is BoundaryItem => item.kind === "boundary" && (item as BoundaryItem).id === id
     );
     if (!current) return;
+    this.host.levels().drawsOnMap();
     this.labelEdit = { id, draft: current.label ?? "" };
     this.render();
     const field = this.mapCanvas.stageEl?.querySelector<HTMLInputElement>(".vam-boundary-label-input");
     if (field) this.host.reveal(field);
+    else if (this.labelEdit) {
+      this.labelEdit = null;
+      this.render();
+    }
   }
   /** The field in the place of the label: Enter or leaving it saves, Escape keeps the label (and the frame) as it was. */
   private paintLabelField(frame: HTMLElement, chip: HTMLElement, boundary: BoundaryItem): void {
@@ -654,6 +679,7 @@ export class Summaries {
         // Left for something else: that press must land on what is under it, so nothing is drawn again.
         field.remove();
         chip.show();
+        this.host.levels().comesBack();
       }
     };
     field.addEventListener("blur", () => finish(true, false));

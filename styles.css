@@ -2765,9 +2765,13 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-trust-pick-row { padding-inline-start: calc(12px + var(--vam-pick-depth, 0) * 16px); }
 .vam-trust-pick-row.is-disabled { opacity: 0.55; cursor: default; }
 .vam-research-pick-tree { background: var(--background-secondary); font-weight: var(--font-semibold); }
-.vam-research-pick-depth { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-bottom: 10px; }
-.vam-research-pick-depth-row { display: flex; align-items: center; gap: 8px; cursor: pointer; }
-.vam-research-pick-depth-row input { margin: 0; }
+.vam-research-pick-depth { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 10px; }
+.vam-research-pick-depth-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); cursor: pointer; }
+.vam-research-pick-depth-row.is-chosen { border-color: var(--interactive-accent); box-shadow: inset 0 0 0 1px var(--interactive-accent); }
+.vam-research-pick-depth-row.is-disabled { opacity: 0.55; cursor: default; }
+.vam-research-pick-depth-row input { flex: none; margin: 3px 0 0; }
+.vam-research-pick-takes { min-height: 2.8em; margin-top: 6px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.vam-research-pick-go { height: auto; white-space: normal; }
 .vam-trust-pick-own { flex: none; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-trust-left { max-height: 60vh; overflow-y: auto; }
 .vam-trust-left-row { display: flex; flex-direction: column; gap: 3px; padding: 10px 0; line-height: 1.5; }

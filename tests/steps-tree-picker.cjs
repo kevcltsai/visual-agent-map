@@ -111,7 +111,7 @@ test('wiring: the button and the narrow ⋯ open the window to choose cards in, 
   assert.match(narrow, /this\.host\s*\.researchBar\(\)\s*\.pressResearchAll\(/);
   const press = bar.slice(bar.indexOf('\n  pressResearchAll('), bar.indexOf('\n  researchAllButtons('));
   assert.match(press, /pickableTrees\(/);
-  assert.match(press, /return this\.openCardChoice\(trees, /);
+  assert.match(press, /return this\.openCardChoice\(\s*trees,/);
   assert.match(press, /trees\.length < 2/);
   assert.match(press, /pickedFirst\(/);
   assert.match(press, /openTreePicker\(/);

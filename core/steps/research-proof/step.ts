@@ -29,7 +29,15 @@ import { textOnlyCall } from "../book-pipeline/run";
 import { DEFINITION, sourcesOf, type NoteCitations } from "./citations";
 import type { ProofSource } from "./sources";
 import type { UsageSources } from "../../ai-usage-store";
-import { backedBy, betterSaid, namedAs, type Backed, type CitedSentence, type SourceAnswer } from "../../source-check";
+import {
+  backedBy,
+  betterSaid,
+  namedAs,
+  rowPutRight,
+  type Backed,
+  type CitedSentence,
+  type SourceAnswer
+} from "../../source-check";
 import { CLAUDE_STRUCTURED_OUTPUT, inLanguage } from "../_shared/fragments";
 import { claudeModelChoice } from "../../../ai/providers/provider";
 import factsEn from "./facts.en.md";
@@ -277,8 +285,8 @@ export const noteFactsProofStep: StepDefinition<NoteProofRequest, RawNoteProof> 
 
 /** ok, problem and unverifiable are the proofreader's; not_checked is the program's: the evidence a verdict needs is not there. */
 type NoteVerdict = AiVerdict | "not_checked";
-/** `passages`: what the page says instead, found there by the program. */
-export type NoteFixTarget = AiFixTarget & { passages?: string[] };
+/** `passages`: what the page says instead, found there by the program. `row`: the quote is a whole table row. */
+export type NoteFixTarget = AiFixTarget & { passages?: string[]; row?: true };
 export interface NoteProof {
   /** Fixable problems (never a not-checked one, never a quote holding a link). */
   targets: NoteFixTarget[];
@@ -332,7 +340,7 @@ export function reviewNoteProof(
   citations: NoteCitations,
   asked?: { cited: readonly CitedSentence[]; answers: readonly SourceAnswer[] }
 ): NoteProof {
-  const passagesOf = new Map<string, string[]>();
+  const passagesOf = new Map<string, ReturnType<typeof betterSaid>>();
   const review = reviewAiProof(raw, {
     body: [...parts],
     kinds: AI_NOTE_CHECK_KINDS,
@@ -366,11 +374,11 @@ export function reviewNoteProof(
     }
     if (check.verdict !== "problem" || ++facts > NOTE_PROOF_MAX_FACTS) continue;
     if (asked && check.kind !== "consistency") {
-      const passages = betterSaid(check.chapter ?? 1, check.quote, asked.cited, asked.answers, sources);
+      const better = betterSaid(check.chapter ?? 1, check.quote, asked.cited, asked.answers, sources);
       // The passage is what it is put right from, also when the proofreader left the sentence for the reader.
       const { why: _why, ...rest } = check;
-      if (passages.length) kept.push({ check: { ...rest, fixable: true }, verdict: "problem" });
-      passagesOf.set(check.id, passages);
+      if (better.passages.length) kept.push({ check: { ...rest, fixable: true }, verdict: "problem" });
+      passagesOf.set(check.id, better);
       continue;
     }
     const cited = citations.of(check.chapter ?? 1, check.quote);
@@ -393,11 +401,13 @@ export function reviewNoteProof(
   const problems = raw.checks.filter(check => check.verdict === "problem");
   return {
     targets: fixTargetsOf(kept.map(item => item.check))
-      .filter(target => !LINK_IN_QUOTE.test(target.quote))
       .map(target => {
-        const passages = passagesOf.get(target.id);
-        return passages ? { ...target, passages } : target;
-      }),
+        const better = passagesOf.get(target.id);
+        if (!better) return target;
+        const { passages, row } = better;
+        return { ...target, passages, ...(row ? { quote: row, row: true as const } : {}) };
+      })
+      .filter(target => !LINK_IN_QUOTE.test(target.quote)),
     wording: kept.filter(item => item.check.kind === "fluency").map(item => item.check.id),
     problems: problems.length,
     problemQuotes: problems.map(check => check.quote),
@@ -553,6 +563,7 @@ function addsNothing(edit: RawAiEdit, target: NoteFixTarget, wording: boolean): 
   // What a page says on whom and when it holds takes more words than the wrong sentence had.
   const room = target.passages ? target.quote.length * 2 + 60 : target.quote.length * 1.5 + 20;
   if (edit.replacement.length > room) return false;
+  if (target.row && !rowPutRight(target.quote, edit.replacement)) return false;
   if (wording) return figures(edit.replacement) === figures(target.quote);
   const known = new Set(
     numbersIn([target.quote, target.problem, target.suggestion, ...(target.passages ?? [])].join("\n"))

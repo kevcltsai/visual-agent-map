@@ -14,9 +14,9 @@ function legendHarness({ seen = 0, depth = '1', cardAt = { left: 600, top: 100, 
   const plugin = { settings: { legendSeen: seen }, saves: 0, async saveSettings() { this.saves += 1; } };
   const legend = new MapLegend(() => plugin);
   const card = { depth, getBoundingClientRect: () => cardAt };
-  let cards = [card];
+  let cards = [card], zoomLeft = null;
   const stage = { ownerDocument: { defaultView: { MutationObserver: Watch } }, querySelector: () => (Number(card.depth) > 0 ? card : null), querySelectorAll: () => cards };
-  const canvas = { querySelector: () => stage, toggleClass() {}, querySelectorAll: name => (name.includes('.vam-level-card') ? levelCards : []), getBoundingClientRect: () => ({ left: 0, top: 0, right: 1000, bottom: 700 }) };
+  const canvas = { querySelector: name => (name === '.vam-stage' ? stage : name === '.vam-zoom-controls' && zoomLeft !== null ? { getBoundingClientRect: () => ({ left: zoomLeft, top: 650, right: 988, bottom: 690 }) } : null), toggleClass() {}, querySelectorAll: name => (name.includes('.vam-level-card') ? levelCards : []), getBoundingClientRect: () => ({ left: 0, top: 0, right: 1000, bottom: 700 }) };
   let trust = 0, root;
   const at = () => {
     const [y, x] = root.dataset.corner.split('-');
@@ -47,6 +47,8 @@ function legendHarness({ seen = 0, depth = '1', cardAt = { left: 600, top: 100, 
       mount();
       settle();
     },
+    zoomFrom: left => { zoomLeft = left; mount(); },
+    low: () => root.hasClass('is-low'),
     trust: () => trust,
     corner: () => root.dataset.corner
   };
@@ -144,4 +146,15 @@ test('opened by itself, it leaves a card that the other view draws under it, the
   asked.press('Legend');
   asked.view(left);
   assert.match(asked.text(), /Summary only/);
+});
+
+test('the button stands beside the zoom bar where there is room, above it where there is none', () => {
+  const h = legendHarness({ depth: '0' });
+  h.zoomFrom(400);
+  assert.equal(h.low(), true);
+  h.zoomFrom(335);
+  assert.equal(h.low(), false);
+  h.zoomFrom(400);
+  h.press('Legend');
+  assert.equal(h.low(), false, 'open it is wider and keeps its place above');
 });

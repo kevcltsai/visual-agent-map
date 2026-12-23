@@ -22,4 +22,5 @@
 - `test-deps.json` is local and gitignored; the test runner fetches it.
 
 ## Product rules
+- Before designing or changing anything the user sees, read `PRODUCT.md` (one page). Its Reading Principles come first.
 - Never show a money amount (US$, USD, 美元, 美金) for AI usage, in the interface, the README or release notes. VAM runs on the owner's own subscription, not a paid API, so a price is wrong and worries users. Show tokens and time only. `tests/steps-i18n-fixed-text.cjs` fails when interface text carries one.

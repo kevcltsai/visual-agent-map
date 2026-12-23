@@ -51,12 +51,13 @@ export class BackgroundBars {
   }
   renderBackgroundBars(parent: HTMLElement): void {
     const proposals = this.reviewControl.treeProposalsOfMap().length;
-    if (proposals)
+    if (proposals && !this.reviewControl.treeProposalsClosed())
       renderBackgroundStatus(parent, {
         title: t("ui.tree_proposals_bar_0", proposals),
         value: "",
         running: false,
-        review: { label: t("ui.tree_proposals_view"), open: () => this.reviewControl.openTreeProposals() }
+        review: { label: t("ui.tree_proposals_view"), open: () => this.reviewControl.openTreeProposals() },
+        onDismiss: () => this.reviewControl.closeTreeProposalsBar()
       });
     this.outlineAi.renderBar(parent);
     this.titleSuggest.renderBar(parent);

@@ -6,6 +6,7 @@ import { renderBackgroundStatus } from "../../ui/background-run";
 import { t } from "../../i18n";
 import { ResearchAllRuns } from "./research-all";
 import { titleProblemText } from "../../ui/modals/title-check";
+import { closeHints, hintKey, hintsClosed } from "../../core/closed-hints";
 import { activeTitleSuggestion, type StoredTitleSuggestion } from "../../core/title-suggestion";
 import { MapSession } from "./session/map-session";
 import { type MapNode } from "../../map-model";
@@ -72,20 +73,17 @@ export class TitleSuggest {
   private render(): void {
     this.host.render();
   }
-  /** Per map: the suggestions that were waiting when its title-suggestion bar was closed in this session. A new one brings the bar back, and so does a reload (the bar is derived from the notes). */
-  private readonly titleSuggestionBarClosed = new Map<string, Set<string>>();
   /** The status bar line that offers the joint review, once two or more cards have a pending suggestion. */
   renderBar(parent: HTMLElement): void {
-    // Derived from the notes, so it returns after a reload; not while Research All holds the map or in a presentation.
+    // Closed, it stays closed until a suggestion it did not name arrives; each card still shows its own. Not while Research All holds the map or in a presentation.
     const waitingCards = this.titleSuggestionCards();
     const waiting = waitingCards.length;
-    const waitingKeys = waitingCards.map(
-      ({ node, suggestion }) => `${node.id}\n${suggestion.title}\n${suggestion.reason}`
+    const waitingKeys = waitingCards.map(({ node, suggestion }) =>
+      hintKey("title", node.id, suggestion.title, suggestion.reason)
     );
-    const closedKeys = this.titleSuggestionBarClosed.get(this.session.path);
     if (
       waiting >= 2 &&
-      (!closedKeys || waitingKeys.some(key => !closedKeys.has(key))) &&
+      !hintsClosed(this.plugin, waitingKeys) &&
       !this.presentation &&
       this.host.outlineImportTarget().map === "editable" &&
       !this.researchAllRuns.isRunning(this.runAvailability.researchAllKey())
@@ -98,7 +96,7 @@ export class TitleSuggest {
         review: { label: t("ui.title_suggestions_view_0", waiting), open: () => this.openTitleSuggestions() },
         onDismiss: () => {
           if (this.closed || this.session.path !== path) return;
-          this.titleSuggestionBarClosed.set(path, new Set(waitingKeys));
+          closeHints(this.plugin, waitingKeys);
           this.render();
         }
       });

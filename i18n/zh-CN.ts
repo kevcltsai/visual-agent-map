@@ -4019,6 +4019,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.plain_next_rest": "要补做，按分页旁 ⋯ 的“改写这页”。",
   "ui.unsourced_tag": "查不到来源",
   "ui.unsourced_no_sources": "引用的来源都打不开",
+  "ui.unsourced_again": "再研究一次，重新找来源",
+  "ui.unsourced_close": "收起这个标签",
   "ui.removal_undo_after_change": "这次移除之后图又改过，无法从这里复原。可按 Cmd／Ctrl+Z 一步步退回。",
   "ui.ask_here": "问这一块",
   "ui.ask_here_note": "📍这里",

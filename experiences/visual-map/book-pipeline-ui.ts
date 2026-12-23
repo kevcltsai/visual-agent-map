@@ -42,6 +42,7 @@ import {
   type BookMustView,
   type MustListActions
 } from "./book-must-list";
+import { drawDoneCounts, type DoneHints } from "./book-done-counts";
 import { fixAgainReplans } from "./book-fix-again-retry";
 import { fixAgainView, renderFixAgainCard, type FixAgainView } from "./book-round-text";
 import { fixAgainPlan, roundHasWork, type RoundCard } from "../../core/book-pipeline/round-plan";
@@ -537,7 +538,6 @@ export function itemText(
 }
 
 /** A count in its singular form for 1 (`…_one`) and plural otherwise (`…_0`); en needs it, zh reads the same either way. */
-const counted = (k: number, one: TranslationKey, many: TranslationKey): string => (k === 1 ? t(one) : t(many, k));
 
 /** Whether the map lists the book's chapters in the book's order (cards that are not chapters are skipped). */
 const sameOrder = (order: readonly string[], mapIds: readonly string[]): boolean => {
@@ -629,6 +629,7 @@ export interface BookBarActions {
   saveHtml?: () => void;
   /** A finished book: "see what is still open" (opens the closing page). */
   openIssues?: () => void;
+  hints?: DoneHints;
   /** A not-finished book's list: "open this chapter" (a chapter card by id). */
   openChapter?: (nodeId: string) => void;
   /** The same list: "skip" on one row, and "undo" while the row stays. */
@@ -746,23 +747,11 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
   if (state.mode === "done") {
     // With problems left the title says how many, and the list under it which: nothing more is counted here.
     if (state.again || (state.ai.open === 0 && !state.ai.unchecked && state.updating === undefined))
-      top.createSpan({
-        cls: "vam-book-bar-counts vam-book-done-counts",
-        text: state.again
-          ? t("ui.book_bar_fix_again_0_1_2", state.again.done, state.again.total, state.ai.open)
-          : state.ai.advisory > 0
-            ? t(
-                "ui.book_bar_done_hints_0_1",
-                counted(state.structure?.chapters ?? total, "ui.book_bar_chapters_one", "ui.book_bar_chapters_0"),
-                state.ai.advisory
-              )
-            : t(
-                "ui.book_bar_done_0_1_2",
-                counted(state.structure?.chapters ?? total, "ui.book_bar_chapters_one", "ui.book_bar_chapters_0"),
-                counted(state.ai.fixed, "ui.book_bar_places_one", "ui.book_bar_places_0"),
-                state.ai.open
-              )
-      });
+      drawDoneCounts(
+        top,
+        { again: state.again, ai: state.ai, chapters: state.structure?.chapters ?? total },
+        actions.hints
+      );
     if (state.readMinutes && !state.again)
       top.createSpan({
         cls: "vam-book-bar-counts vam-book-done-minutes",

@@ -1,3 +1,4 @@
+import { readClosedHints } from "./core/closed-hints";
 import { parseRecipeRef, STYLE_KINDS } from "./ai/note-style-recipe";
 import { normalizeTemplates } from "./ai/detail-templates";
 import { normalizePresets } from "./ai/prompt-presets";
@@ -194,6 +195,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     addDiagramsAfterResearch: true,
     workspaceInitialized: saved ? saved.workspaceInitialized !== false : false,
     canvasHintSeen: saved?.canvasHintSeen === true,
+    closedHints: readClosedHints(saved?.closedHints),
     mapView: saved?.mapView === "all" ? "all" : "levels",
     legendSeen: typeof saved?.legendSeen === "number" ? saved.legendSeen : 0,
     beginnerGuide: normalizeBeginnerGuide(saved?.beginnerGuide),

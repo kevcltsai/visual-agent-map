@@ -16,6 +16,7 @@ import {
   type CardActionContext,
   type CardActionId
 } from "./card-actions";
+import { type CardMarks } from "./card-marks";
 import { type MapQueue } from "./map-queue";
 import { type NoteLoading } from "./note-loading";
 import { type PresentationState } from "./presentation-mode";
@@ -32,6 +33,7 @@ export interface CardMenuHost {
   session(): MapSession;
   plugin(): VisualAgentMapPlugin;
   uiParts(): UiParts;
+  cardMarks(): CardMarks;
   noteLoading(): NoteLoading;
   selection(): TopicSelection;
   runAvailability(): RunAvailability;
@@ -121,6 +123,7 @@ export class CardMenu {
     const menu = this.uiParts.newMenu(node.id);
     this.uiParts.drawInDom(menu);
     this.addCardActions(menu, "more", node);
+    this.host.cardMarks().addPutAwayTag(menu, node.id);
     const box = button.getBoundingClientRect();
     menu.showAtPosition({ x: box.left, y: box.bottom });
   }
@@ -131,6 +134,7 @@ export class CardMenu {
   addCardMenuActions(menu: Menu, node: MapNode, withRemove = false): void {
     if (!this.map) return;
     this.addCardActions(menu, "context", node, withRemove ? [] : ["remove"], CONTEXT_FRONT);
+    this.host.cardMarks().addPutAwayTag(menu, node.id);
     this.uiParts.addSubmenu(menu, t("ui.card_menu_more"), "more-horizontal", into => {
       this.uiParts.drawInDom(into);
       this.addCardActions(into, "context", node, CONTEXT_FRONT);

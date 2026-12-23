@@ -4322,6 +4322,8 @@ export const en = {
   "ui.plain_next_rest": "To do the rest, press ⋯ beside the tabs and choose “Rewrite this tab”.",
   "ui.unsourced_tag": "No source found",
   "ui.unsourced_no_sources": "none of the cited sources could be opened",
+  "ui.unsourced_again": "Research it again to look for sources",
+  "ui.unsourced_close": "Put this tag away",
   "ui.removal_undo_after_change":
     "The map changed after this removal, so it can't be undone from here. Press Cmd/Ctrl+Z to step back.",
   "ui.ask_here": "Ask about this spot",

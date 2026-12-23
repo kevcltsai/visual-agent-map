@@ -8,9 +8,11 @@ import { type PlanNode } from "./subtree-plan";
 import type { TreeProposalDraft } from "../../ai/types";
 import {
   addTreeProposals,
+  proposalKey,
   resolveTreeProposals,
   type TreeProposal
 } from "../../core/steps/structure-review/tree-proposals";
+import { closeHints, hintKey, hintsClosed } from "../../core/closed-hints";
 import { type AiLockReason } from "../../core/ai-lock";
 import { aiWriteGate } from "../../core/ai-write-gate";
 import { type OutlineImportRequest } from "./outline-import-modal";
@@ -213,6 +215,23 @@ export class StructureReviewControl {
   /** This map's undecided tree proposals; the store is keyed by map id, so another map's never show here. */
   treeProposalsOfMap(): TreeProposal[] {
     return this.map ? (this.plugin.pendingTreeProposals?.get(this.map.id) ?? []) : [];
+  }
+  /** The bar of these proposals was closed: they wait in the map's menu until a new one comes. */
+  private treeProposalKeys(): string[] {
+    const map = this.map?.id ?? "";
+    return this.treeProposalsOfMap().map(proposal => hintKey("tree", map, proposalKey(proposal)));
+  }
+  /** What the map's menu asks: whether a map is open, and the proposals that wait for it. */
+  menuState(): { map: boolean; proposals: { count: number; open: () => void } | null } {
+    const count = this.treeProposalsOfMap().length;
+    return { map: !!this.map, proposals: count ? { count, open: () => this.openTreeProposals() } : null };
+  }
+  treeProposalsClosed(): boolean {
+    return hintsClosed(this.plugin, this.treeProposalKeys());
+  }
+  closeTreeProposalsBar(): void {
+    closeHints(this.plugin, this.treeProposalKeys());
+    this.host.render();
   }
   private dropTreeProposals(gone: readonly TreeProposal[]): void {
     const store = this.plugin.pendingTreeProposals;

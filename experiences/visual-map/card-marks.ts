@@ -1,4 +1,4 @@
-import { setIcon } from "obsidian";
+import { Menu, setIcon } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
 import { t } from "../../i18n";
 import { type MapDocument } from "../../map-model";
@@ -12,7 +12,8 @@ import { type MapCanvas } from "./map-canvas";
 import { type MapSession } from "./session/map-session";
 import { PROOF_TAGS, type ManualReason, type TreeProofControl } from "./tree-proof-control";
 import { type ChangeWhy } from "./tree-changes";
-import { shownUnsourced } from "../../core/research-unsourced";
+import { closeHints, hintKey, hintsClosed, reopenHint } from "../../core/closed-hints";
+import { shownUnsourced, unsourcedHash } from "../../core/research-unsourced";
 import { paintCardDepth } from "./card-depth";
 import { paintCardTrust } from "./card-trust";
 import { justDoneOf } from "./just-done";
@@ -45,6 +46,11 @@ export function toolsMeta(tools: HTMLElement): HTMLElement {
 const cardMarkerRows = new WeakMap<HTMLElement, HTMLElement>();
 /** The image-relations mark of a card, kept by reference so a repaint removes it without querying the card's DOM. */
 const cardImageRelationMarks = new WeakMap<HTMLElement, HTMLElement>();
+const whyUnsourced = (count: number): string =>
+  count ? t("ui.proof_unverified_0", count) : t("ui.unsourced_no_sources");
+/** What a press on a mark above a card opens, for the views that draw that mark again (逐層看). */
+const tagMenus = new WeakMap<Element, (at: HTMLElement) => void>();
+export const pressTag = (tag: Element): ((at: HTMLElement) => void) | undefined => tagMenus.get(tag);
 /** What the card marks need from the map view. */
 export interface CardMarksHost {
   session(): MapSession;
@@ -52,6 +58,8 @@ export interface CardMarksHost {
   cardContext(): CardTaskContext;
   treeProof(): TreeProofControl;
   mapCanvas(): MapCanvas;
+  /** Opens 完整研究 with this card ticked; nothing runs before the user starts it there. */
+  researchAgain(id: string): void;
   shownChanges(): { changed: Set<string>; affected: Set<string>; why?: ReadonlyMap<string, ChangeWhy> };
 }
 
@@ -183,19 +191,25 @@ export class CardMarks {
       });
     else if (this.treeProof.levels.isQueued(id))
       card.createSpan({ cls: "vam-proof-tag", text: t("ui.research_outline_tag_queued") });
-    // 查不到來源: read only, while the text is what the proofread of its 完整研究 judged.
+    // 查不到來源: a press says why and what to do, or puts the tag away (可信度 stays 低). While the text is what the proofread of its 完整研究 judged.
     const unsourced =
       proofMark || this.treeProof.levels.isWriting(id) || this.treeProof.levels.isQueued(id)
         ? undefined
-        : shownUnsourced(this.notes.get(id));
-    const unsourcedWhy =
-      unsourced === undefined ? "" : unsourced ? t("ui.proof_unverified_0", unsourced) : t("ui.unsourced_no_sources");
+        : this.unsourcedOf(id);
+    const unsourcedWhy = unsourced === undefined ? "" : whyUnsourced(unsourced);
     const unsourcedText = unsourcedWhy && `${t("ui.unsourced_tag")}：${unsourcedWhy}`;
     if (unsourcedWhy) {
-      // The hover says why; a click or drag on it is the card's (it is inside the card).
-      const tag = card.createSpan({ cls: "vam-proof-tag is-unsourced", text: t("ui.unsourced_tag") });
-      tag.setAttr("aria-hidden", "true");
-      tag.setAttr("aria-label", unsourcedWhy);
+      const tag = card.createEl("button", {
+        cls: "vam-proof-tag is-unsourced",
+        text: t("ui.unsourced_tag"),
+        attr: { type: "button", "aria-haspopup": "menu", "aria-label": unsourcedText }
+      });
+      tag.addEventListener("pointerdown", event => event.stopPropagation());
+      tag.addEventListener("click", event => {
+        event.stopPropagation();
+        this.openUnsourced(card, id, tag, unsourcedWhy);
+      });
+      tagMenus.set(tag, at => this.openUnsourced(card, id, at, unsourcedWhy));
     }
     // 答案已改變 / 可能過時: the preview says what to do about it, as 有變動 does.
     const proofNext = proofMark === "answer" || proofMark === "outdated" ? t(PROOF_NEXT[proofMark]) : "";
@@ -239,6 +253,52 @@ export class CardMarks {
       else delete card.dataset.treeChangeText;
       if (named) this.labelCard(card, text ? t("ui.topic_card_label_0_1", named, text) : named);
     }
+  }
+  /** The key of a card's 查不到來源 tag: it comes back when a new text is marked. */
+  private unsourcedKey(id: string): string {
+    const note = this.notes.get(id);
+    return hintKey("unsourced", id, note ? unsourcedHash(note) : "");
+  }
+  /** How many claims have no source, or undefined: no mark, or its tag was put away. */
+  private unsourcedOf(id: string): number | undefined {
+    const count = shownUnsourced(this.notes.get(id));
+    return count === undefined || hintsClosed(this.host.plugin(), [this.unsourcedKey(id)]) ? undefined : count;
+  }
+  /** The row of a card's menu that says why its 可信度 is 低 once its tag was put away; a press shows the tag again. */
+  addPutAwayTag(menu: Menu, id: string): void {
+    const count = shownUnsourced(this.notes.get(id));
+    if (count === undefined || this.unsourcedOf(id) !== undefined) return;
+    menu.addItem(item =>
+      item
+        .setTitle(`${t("ui.unsourced_tag")}：${whyUnsourced(count)}`)
+        .setIcon("tag")
+        .onClick(() => {
+          reopenHint(this.host.plugin(), this.unsourcedKey(id));
+          const card = this.host.mapCanvas().cardEls.get(id);
+          if (card) this.paintTreeTag(card, id);
+        })
+    );
+  }
+  private openUnsourced(card: HTMLElement, id: string, at: HTMLElement, why: string): void {
+    const menu = new Menu();
+    menu.addItem(item => item.setTitle(why).setIsLabel(true));
+    menu.addItem(item =>
+      item
+        .setTitle(t("ui.unsourced_again"))
+        .setIcon("search")
+        .onClick(() => this.host.researchAgain(id))
+    );
+    menu.addItem(item =>
+      item
+        .setTitle(t("ui.unsourced_close"))
+        .setIcon("x")
+        .onClick(() => {
+          closeHints(this.host.plugin(), [this.unsourcedKey(id)]);
+          this.paintTreeTag(card, id);
+        })
+    );
+    const box = at.getBoundingClientRect();
+    menu.showAtPosition({ x: box.left, y: box.bottom });
   }
   /** The 深摘要 run: the research paint reads how far it is. */
   get outlineLevels(): Pick<TreeProofControl["levels"], "outlineProgress"> {

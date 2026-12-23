@@ -616,6 +616,27 @@ test('severity: the done line counts only must-fix items; advisory-only reads "N
   assert.equal(over.ai.open, 0); assert.equal(over.ai.advisory, 1);
 });
 
+test('the count of hints: × closes it; closed, the book does not claim to have no problems (a skipped one is among the hints) and 看提示 stays', () => {
+  setUiLanguage('zh-TW');
+  const data = aiData({ phase: 'done', aiProof: { a: slot({ done: true, open: [{ id: '1', quote: 'q', problem: 'p', reason: 'still_present', skipped: true }, { id: '2', quote: 'q', problem: 'p', reason: 'citation' }] }) } });
+  const state = bundle.bookBarState(data, undefined, () => 'checked');
+  assert.equal(state.ai.advisory, 2);
+  let closed = 0;
+  const draw = hints => {
+    const bar = dom.element('div');
+    bundle.renderBookBar(bar, state, { stop() {}, resume() {}, addBudget() {}, confirmGate1() {}, openIssues() {}, hints });
+    return bar;
+  };
+  const shown = draw({ closed: false, close: () => closed++ });
+  assert.equal(one(shown, 'vam-book-done-counts').text, '4 章完成・分享前可看 2 項提示');
+  one(shown, 'vam-book-hints-close').click();
+  assert.equal(closed, 1);
+  const away = draw({ closed: true, close() {} });
+  assert.equal(one(away, 'vam-book-done-counts').text, '4 章');
+  assert.equal(dom.findAll(away, i => i.cls?.includes('vam-book-hints-close')).length, 0);
+  assert.equal(one(away, 'vam-book-open-issues').text, '看提示');
+});
+
 test('T4 done bar: 讀這本書 (mod-cta) and 分享 show only in the done state; read opens the root, share calls the callback; three languages', () => {
   const draw = (data, actions) => {
     const bar = dom.element('div');

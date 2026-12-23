@@ -143,7 +143,7 @@ function buildEbookHtml(
     `<meta http-equiv="Content-Security-Policy" content="${CONTENT_SECURITY_POLICY}">`,
     `<title>${escapeText(title)}</title>`,
     ...(hosted
-      ? [`<style>${hostedCss(SHARE_EBOOK_CSS)}</style>`]
+      ? [`<style>${hostedCss(`${SHARE_EBOOK_CSS}`)}</style>`]
       : [`<style>${SHARE_EBOOK_CSS}</style>`, LICENSE_NOTICE_STYLE]),
     "</head>",
     "<body>",

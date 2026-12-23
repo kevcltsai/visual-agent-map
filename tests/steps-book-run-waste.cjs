@@ -95,8 +95,9 @@ test('progressOf: the order of a book with removed chapters is worked out a fixe
   let asked = 0;
   const ids = Array.from({ length: 200 }, (_, i) => `n${i}`);
   const state = { runId: 'r', phase: 'writing', status: 'running', budget: { used: 0, limit: 9 }, get order() { asked++; return ids; }, removed: ['n0'] };
-  const drive = { store: { state }, stages: new Map(ids.map((id, i) => [id, i < 50 ? 'checked' : 'planned'])), imagesDone: new Set([...ids, 'elsewhere']), busy: new Set(), sub: new Map(), fixable: new Map(), reviewStep: new Map(), durations: { plan: [], write: [] } };
-  const progress = new RunProgress({ log: () => {} }).progressOf(drive, true);
+  const drive = { store: { state }, stages: new Map(ids.map((id, i) => [id, i < 50 ? 'checked' : 'planned'])), imagesDone: new Set([...ids, 'elsewhere']), busy: new Set(), sub: new Map(), fixable: new Map(), reviewStep: new Map(), started: new Map(), config: {}, durations: { plan: [], write: [] } };
+  const ports = { now: () => '2026-12-23T00:00:00.000Z' };
+  const progress = new RunProgress({ log: () => {}, ports: () => ports }).progressOf(drive, true);
   assert.equal(progress.total, 199); assert.equal(progress.counts.checked, 49); assert.equal(progress.counts.planned, 150);
   assert.ok(asked <= 3, `asked ${asked} times`);
 });

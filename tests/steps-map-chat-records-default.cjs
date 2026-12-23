@@ -24,15 +24,12 @@ async function start(settings, folders = []) {
   return host;
 }
 
-test('off and never touched: turned on, said once, and one press refuses it for good', async () => {
+test('off and never touched: turned on without a notice; the user\'s own off then stays', async () => {
   const { settings } = await start({ mapChatRecords: false }, ['Agent Workspace/Topics/a/Chats']);
   assert.equal(settings.mapChatRecords, true);
   assert.equal(settings.mapChatRecordsChosen, undefined, 'not the user\'s own choice');
-  assert.equal(Notice.all.length, 1);
-  assert.match(String(Notice.all[0].message), /Chats\/records/);
-  Notice.all[0].actions[0].click();
-  assert.equal(settings.mapChatRecords, false);
-  await start(settings);
+  assert.equal(Notice.all.length, 0);
+  await start(Object.assign(settings, { mapChatRecords: false, mapChatRecordsChosen: true }));
   assert.equal(settings.mapChatRecords, false);
   assert.equal(Notice.all.length, 0);
 });

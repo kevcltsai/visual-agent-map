@@ -1,6 +1,6 @@
 import { t } from "../../i18n";
 import type { MapChatHost } from "./map-chat-types";
-import { TOPIC_CHAT_METHODS, topicChatSuggestion, type TopicChatButtonKind } from "./topic-chat";
+import { topicChatSuggestion, type TopicChatButtonKind } from "./topic-chat";
 
 /** What the card's AI menu put in the message field: the work, and the one card it is for. */
 export interface ChatCardTaskDraft {
@@ -22,18 +22,13 @@ export interface ChatCardTaskPanel {
   draftChanged(): void;
 }
 
-/** The sentences the strip itself writes for one kind of work: the first one, then its ways. */
-const sentencesOf = (kind: TopicChatButtonKind): string[] => [
-  topicChatSuggestion(kind),
-  ...TOPIC_CHAT_METHODS[kind].map(method => t(method.text))
-];
-/** True when `text` is a sentence of the strip that the user did not edit. */
+/** True when `text` is the sentence the strip wrote for this kind of work, not edited by the user. */
 export const isCardTaskSentence = (kind: TopicChatButtonKind, text: string): boolean =>
-  sentencesOf(kind).includes(text.trim());
+  text.trim() === topicChatSuggestion(kind);
 
 /**
- * The work picked in a card's AI menu, waiting in the message field: a strip above the field names the work and its card and
- * lists the ways of doing it. Nothing runs until the message is sent; × makes the field an ordinary message again.
+ * The work picked in a card's AI menu, waiting in the message field: a strip above the field names the work and its card, and for
+ * research its depth. How to do it is for the user to type (owner 2026-12-23: no list of ways). Nothing runs until the message is sent; × makes the field an ordinary message again.
  */
 export class ChatCardTask {
   private task: ChatCardTaskDraft | null = null;
@@ -97,13 +92,7 @@ export class ChatCardTask {
   /** The field is empty or holds just a sentence this strip wrote. */
   private filled(): boolean {
     const now = this.inputEl().value.trim();
-    return !now || (!!this.task && this.wayOf(this.task.kind) === now);
-  }
-
-  /** The sentence of this strip the field holds, or null when it holds the user's own words. */
-  private wayOf(kind: TopicChatButtonKind): string | null {
-    const now = this.inputEl().value.trim();
-    return sentencesOf(kind).find(text => text === now) ?? null;
+    return !now || (!!this.task && isCardTaskSentence(this.task.kind, now));
   }
 
   private write(text: string, before = ""): void {
@@ -167,15 +156,6 @@ export class ChatCardTask {
         task.hints?.full
       );
     }
-    const ways = this.row(el, t(`ui.topic_chat_methods_${task.kind}`));
-    const chosen = this.wayOf(task.kind);
-    const way = (label: string, text: string): void =>
-      this.key(ways, label, chosen === text, text, false, () =>
-        // Words the user typed stay; the way goes after them.
-        this.write(text, this.filled() ? "" : this.inputEl().value.trim())
-      );
-    way(t("ui.topic_chat_method_ai"), topicChatSuggestion(task.kind));
-    for (const method of TOPIC_CHAT_METHODS[task.kind]) way(t(method.label), t(method.text));
   }
 
   private setQuick(quick: boolean): void {

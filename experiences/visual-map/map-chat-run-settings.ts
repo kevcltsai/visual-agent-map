@@ -53,7 +53,7 @@ export class MapChatRunSettings {
   private switchesEl!: HTMLElement;
   private switchesSepEl!: HTMLElement;
   private switchButtons: HTMLButtonElement[] = [];
-  /** 「保存對話」: its key, and under it where the conversation is kept or that it will be gone. */
+  /** 「保存對話」: its key, and under it where the conversation is kept. */
   private recordsEl!: HTMLElement;
   private recordsButton: HTMLButtonElement | null = null;
   private recordsExplainEl: HTMLElement | null = null;
@@ -250,7 +250,7 @@ export class MapChatRunSettings {
     this.recordsButton.setText(t(on ? "ui.research_switch_on_0" : "ui.research_switch_off_0", t("ui.map_chat_keep")));
     this.recordsButton.setAttr("aria-pressed", String(on));
     this.recordsButton.toggleClass("is-active", on);
-    this.recordsExplainEl?.setText(t(on ? "ui.map_chat_keep_on" : "ui.map_chat_keep_off"));
+    this.recordsExplainEl?.setText(on ? t("ui.map_chat_keep_on") : "");
   }
 
   /** "Before AI edits the picture" [Show me first | Apply directly]: only while a picture is chosen. */

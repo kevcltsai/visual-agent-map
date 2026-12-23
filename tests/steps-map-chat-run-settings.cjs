@@ -59,7 +59,7 @@ test('run settings: a switch key turns its setting over; web off greys out image
   assert.equal(names(f.settings.keys()).filter(name => name === 'vam-map-chat-switch').length, 2);
 });
 
-test('run settings: 「保存對話」 turns the setting over and says where the conversation is kept, or that it goes', () => {
+test('run settings: 「保存對話」 turns the setting over and says where the conversation is kept while on', () => {
   const state = { on: true };
   const settings = new MapChatRunSettings({
     host: { autoApply: () => false, setAutoApply: () => {}, recordsEnabled: () => state.on, setRecords: async on => { state.on = on; } },
@@ -77,7 +77,7 @@ test('run settings: 「保存對話」 turns the setting over and says where the
   key().click();
   assert.equal(state.on, false);
   assert.equal(key().attrs['aria-pressed'], 'false');
-  assert.match(words(), /gone when you close/);
+  assert.doesNotMatch(words(), /Chats\/records/);
 });
 
 test('run settings: switching off drops the flow, closes the warning and tells the host only when it was on', () => {

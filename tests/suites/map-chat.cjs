@@ -6649,6 +6649,8 @@ async function chatLanguageView() {
   const { view, plugin } = out;
   const p = page();
   const workspace = p.root.createDiv('vam-workspace'); const overlay = p.attach(workspace.createDiv('vam-canvas-overlay'));
+  // The stand-in repository has no folder to keep conversations in.
+  plugin.settings.mapChatRecords = false;
   view.map = { id: 'map-a', title: 'Sleep map', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   view.app = { workspace: { getLeavesOfType: () => [], getActiveViewOfType: () => null, on() {}, requestSaveLayout() {} }, vault: { configDir: '.obsidian' } };
   view.path = MAP; view.contentEl = p.root; view.closed = false;

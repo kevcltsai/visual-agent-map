@@ -186,7 +186,11 @@ export class ResearchPickModal extends Modal {
       // The measured runs all looked things up, so offline there is no number to give.
       status.setText(
         count && options.web
-          ? t("ui.trust_pick_tokens_0_1", bookTokensNumber(count * tokens.low), bookTokensNumber(count * tokens.high))
+          ? t(
+              "ui.research_pick_tokens_0_1",
+              bookTokensNumber(count * tokens.low),
+              bookTokensNumber(count * tokens.high)
+            )
           : ""
       );
     });
@@ -257,16 +261,14 @@ export class ResearchPickModal extends Modal {
       box.disabled = !takes;
       box.checked = takes && this.picked.has(card.id);
       row.toggleClass("is-disabled", !takes);
-      // One word on why it is not ticked: what matters most first.
-      tag.setText(
-        !takes
-          ? t("ui.research_pick_full_only")
-          : card.own && this.depth === "full"
-            ? t("ui.trust_pick_own")
-            : card.written
-              ? t(card.written === "filled" ? "ui.research_pick_filled" : "ui.research_pick_done")
-              : ""
-      );
+      // In words only what the user would lose; why another card is not ticked shows on hover.
+      tag.setText(card.own && this.depth === "full" ? t("ui.trust_pick_own") : "");
+      const why = !takes
+        ? "ui.research_pick_full_only"
+        : card.written === "filled"
+          ? "ui.research_pick_filled"
+          : "ui.research_pick_done";
+      row.setAttr("title", !takes || card.written ? t(why) : "");
     };
   }
   onClose(): void {

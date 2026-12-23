@@ -221,6 +221,7 @@ export const files = [
   "tests/steps-plan-then-search.cjs",
   "tests/steps-planned-premise.cjs",
   "tests/steps-presentation-mode.cjs",
+  "tests/steps-prompt-assembler.cjs",
   "tests/steps-rendering-architecture.cjs",
   "tests/steps-research-all.cjs",
   "tests/steps-research-calls.cjs",

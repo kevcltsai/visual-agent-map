@@ -163,7 +163,7 @@ test('counter 5: the fixed parts are present and equal their fragments', () => {
       const fixed = id => segments.find(s => s.source.kind === 'fixed' && s.source.id === id);
       assert.equal(fixed('role').text, m.inLanguage(m.ROLE, language));
       assert.equal(fixed('source-safety').text, m.inLanguage(m.SOURCE_SAFETY, language));
-      assert.equal(fixed('json-contract').text, m.withProviderOutput(m.jsonContractFor(context, true, language), provider, language));
+      assert.equal(fixed('json-contract').text, m.withProviderOutput(m.jsonContractFor(context, language), provider, language));
       assert.equal(fixed('json-contract').text.includes('StructuredOutput'), provider === 'claude');
       assert.equal(fixed('step').text, m.inLanguage(m.GENERAL_TASK, language));
       assert.ok(fixed('step').text.includes(language === 'en' ? '160' : '80'));

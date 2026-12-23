@@ -4236,5 +4236,13 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.level_nothing": "還沒有內容。按上面的「AI」研究，或按「筆記」自己寫。",
   "ui.level_path": "上層卡片",
   "ui.level_back_whole": "整張圖",
-  "ui.level_sentence_gap": "。"
+  "ui.level_sentence_gap": "。",
+  "ui.related_cards": "相關卡片",
+  "ui.related_finding": "正在你的其他圖裡找…",
+  "ui.related_stop": "停止",
+  "ui.related_stopped": "已停止。",
+  "ui.related_none": "你的其他圖裡沒有講到這個。",
+  "ui.related_again": "再找一次",
+  "ui.related_old": "找過之後，這張卡或其他圖有改過",
+  "ui.related_back_0": "回「{0}」"
 };

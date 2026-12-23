@@ -79,8 +79,7 @@
   "required": [
     "summary",
     "detail",
-    "suggestions",
-    "visualReferences"
+    "suggestions"
   ],
   "additionalProperties": false
 }

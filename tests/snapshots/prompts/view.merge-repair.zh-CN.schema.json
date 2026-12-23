@@ -84,7 +84,6 @@
     "summary",
     "detail",
     "suggestions",
-    "visualReferences",
     "preview"
   ],
   "additionalProperties": false

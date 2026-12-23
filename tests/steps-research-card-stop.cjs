@@ -80,3 +80,21 @@ test('several selected cards: the stopped card is no failure, has no retry, and 
   assert.equal(h.state().stoppedPaths.join(), h.kids[2].path);
   quiet(h, ['Kid1', 'Kid2', 'Root']);
 });
+
+test('「再研究」 of one card whose quick research did not come out makes a quick one; never over a full research that came in between', async () => {
+  const h = await tree({ knowledge: true });
+  const alone = h.view.treeProof.levels.card(h.kids[0].id);
+  await until(() => h.write.hit.length === 1);
+  await h.view.mapWrite.noteChange(h.kids[0], { title: 'Renamed' });
+  h.write.open(); await alone; await settled();
+  assert.deepEqual(h.left().left, ['changed:Kid1']);
+  const quick = [], full = [];
+  h.view.treeProof.levels.card = async id => void quick.push(id);
+  h.view.researchStatus.openMultiResearch = () => void full.push(1);
+  h.view.researchStatus.researchAgain(h.kids[0].id);
+  assert.deepEqual([quick, full], [[h.kids[0].id], []]);
+  await h.repo.updateNote(h.kids[0].path, { detail: 'Long and checked.', aiDetail: 'result', status: 'error', researchDepthMark: 'full' });
+  await h.view.mapWrite.hydrate();
+  h.view.researchStatus.researchAgain(h.kids[0].id);
+  assert.deepEqual([quick.length, full.length], [1, 1]);
+});

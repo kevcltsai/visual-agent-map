@@ -729,6 +729,15 @@ export class ClaudeCodeCliRuntime {
           finish(error instanceof Error ? error : new Error(String(error)));
         }
       });
+      // The CLI ended before it read the question. What it printed says why (not signed in, a version that is too old), so its
+      // close event answers; the bare write error ("write EPIPE") only when that does not come.
+      const inputFailed = (error: Error): void => {
+        window.setTimeout(() => {
+          if (settled) return;
+          stop();
+          finish(error);
+        }, 1_000);
+      };
       // A failed spawn closes stdin; the process error/close events report the cause.
       child.stdin.on?.("error", () => {
         /* Surfaced through the process events. */
@@ -740,8 +749,7 @@ export class ClaudeCodeCliRuntime {
             const content = [...(withImage && image ? [{ type: "image", source: image }] : []), { type: "text", text }];
             child.stdin.write(`${JSON.stringify({ type: "user", message: { role: "user", content } })}\n`, error => {
               if (error) {
-                stop();
-                finish(error);
+                inputFailed(error);
                 return;
               }
               if (!settled && !controls.signal?.aborted) accepted?.();
@@ -754,10 +762,8 @@ export class ClaudeCodeCliRuntime {
             });
         } else if (controls.onAccepted || observer) {
           child.stdin.end(prompt, error => {
-            if (error) {
-              stop();
-              finish(error);
-            } else markAccepted();
+            if (error) inputFailed(error);
+            else markAccepted();
           });
         } else child.stdin.end(prompt);
       } catch (error) {

@@ -396,6 +396,15 @@ test('map search: detached field cannot change the current query or close the ne
   assert.ok(h.card('alpha').classes.has('is-search-match'));
 });
 
+test('map search: Esc on the scope switch closes the box and goes no further', async () => {
+  const h = await harness({ collapse: false });
+  h.press(h.card('alpha')); h.type('plan');
+  let stopped = false;
+  h.bar().root.fire('keydown', { key: 'Escape', isComposing: false, preventDefault() {}, stopPropagation() { stopped = true; } });
+  assert.ok(stopped, 'the page behind the box does not get the key');
+  assert.equal(h.view.mapFind.mapSearch, null);
+});
+
 test('map search: a queued jump from a closed session cannot jump in its replacement', async () => {
   const h = await harness({ collapse: false });
   const queued = [];

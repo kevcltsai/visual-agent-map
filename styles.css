@@ -3128,7 +3128,28 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 /* The button that ends focus mode stands over the top right corner. */
 .is-focus-mode .vam-read-path { padding-inline-end: 44px; }
 .vam-read-empty { color: var(--text-muted); }
-.vam-canvas.is-level-reading .vam-zoom-controls > :is([data-icon="minus"], [data-icon="plus"], .vam-select-toggle, .vam-controls-sep, .vam-layout-button) { display: none; }
+.vam-canvas.is-level-reading .vam-zoom-controls > :is([data-icon="minus"], [data-icon="plus"], .vam-controls-sep, .vam-layout-button), .vam-canvas.is-level-reading:not(.is-level-picking) .vam-zoom-controls > .vam-select-toggle { display: none; }
+/* Picking cards: the bar comes over the empty foot of this view, so no card moves; the ring means "ticked" alone. */
+.vam-canvas.has-selection-bar.is-levels-shown { padding-bottom: 0; }
+/* The controls stand close to the bar, and the text ends above them. */
+.vam-canvas.has-selection-bar.is-levels-shown:not(.has-selection-why) .vam-zoom-controls { margin-bottom: 34px; }
+.vam-canvas.has-selection-bar.is-level-picking .vam-level-main { bottom: calc(96px + var(--vam-status-clearance, 0px)); }
+.vam-canvas.has-selection-bar.is-level-picking.has-selection-why .vam-level-main { bottom: calc(130px + var(--vam-status-clearance, 0px)); }
+.vam-canvas.is-level-picking .is-last.is-last { outline-width: 2px; outline-offset: 2px; }
+.vam-canvas.is-level-picking .is-last.is-last:not(.is-selected) { outline: none; }
+/* Narrow, the bar takes several rows: what floats above it would stand on the cards one wants to tick. */
+@container (max-width: 480px) {
+  .vam-canvas.has-selection-bar.is-levels-shown .vam-zoom-controls { display: none; }
+  .vam-canvas.has-selection-bar.is-level-picking.is-level-picking .vam-level-main { bottom: 132px; }
+}
+/* 完成選取 at the top left would stand on the name of the tree; the bar and 選取 below end the picking too. */
+.vam-canvas.is-level-picking :is(.vam-level-dots, .vam-tools-mini), .vam-canvas.is-level-reading .vam-tools-mini { display: none; }
+/* The ring goes around the card in one piece, over its sheets of paper. */
+.vam-view .vam-node.is-selected > .vam-depth-sheets { z-index: -1; }
+/* Pushed up by the bar it would stand on the lowest card. */
+.vam-canvas.has-selection-bar.is-levels-shown .vam-map-legend { display: none; }
+.vam-view .vam-level-check { position: absolute; z-index: 1; top: -8px; left: -8px; margin: 0; pointer-events: none; }
+.vam-view .vam-read-card > .vam-level-check { top: 4px; left: 4px; }
 @container vam-level-read (max-width: 760px) { .vam-view .vam-read-card { grid-template-columns: 1fr; gap: 8px; } .vam-read-card-points { padding-inline-start: 0; border-inline-start: 0; } .vam-read-head { flex-wrap: wrap; padding-bottom: 6px; } .vam-view .vam-read-title { flex: 1 1 100%; font-size: 21px; } }
 .vam-canvas.is-level-reading .vam-map-legend { bottom: calc(12px + var(--vam-status-clearance, 0px)); }
 /* 「相關卡片」 (experiences/visual-map/related-cards/): the list, its small window in 「摘要全開」, the way back and the marked sentence. */

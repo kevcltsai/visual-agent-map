@@ -49,6 +49,8 @@ export interface RunProgress extends ChartProgress {
 /** The part of the repository a research run uses. */
 export interface RunRepository {
   isDisposed?(): boolean;
+  /** Whether the note file is still at this path (a card taken off the map while the AI ran is not). */
+  hasNote?(path: string): boolean;
   readNote(path: string, map?: MapDocument): Promise<Note>;
   /** Whether a link target written in the note at `fromPath` is a file of the vault; without it no local picture can be confirmed. */
   linkedFileExists?(target: string, fromPath: string): boolean;

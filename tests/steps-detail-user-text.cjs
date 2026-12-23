@@ -274,8 +274,10 @@ for (const item of [ROUTES[0], ROUTES[2]]) for (const mode of ['merge', 'top', '
       // A card's own research keeps hand-written text: a merge becomes "top" (new findings above, the text untouched); the parent's integration is as before.
       assert.deepEqual([ask.updateMode, ask.planBrief], [item === ROUTES[2] && mode === 'merge' ? 'top' : mode, undefined]);
       results.push(await detailOf(h, node));
-      assert.equal(!!hashOf(h, node), marked && mode === 'fresh', `hash after ${mode}`);
-      if (mode === 'fresh') assert.ok([...h.contents].some(([path, text]) => path !== node.path && text.includes('Mine two.')), 'the backup');
+      // The parent's integration puts its answer in the place of the whole text also in "merge": backed up and recorded like a rewrite.
+      const replaced = mode === 'fresh' || (item === ROUTES[0] && mode === 'merge');
+      assert.equal(!!hashOf(h, node), marked && replaced, `hash after ${mode}`);
+      if (replaced) assert.ok([...h.contents].some(([path, text]) => path !== node.path && text.includes('Mine two.')), 'the backup');
     }
     assert.ok(results[0].includes('AI-ONE conclusion.'));
     // The backup name in the log line holds the time of day: the two runs may be in different seconds.

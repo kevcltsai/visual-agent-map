@@ -38,7 +38,8 @@ test('trees offered: a root with cards, or a childless final question; a lonely 
 
 test('picker: title and button text come from the caller; every tree is ticked, with its title and kind', () => {
   const { pop, boxes, go } = open();
-  assert.equal(pop.el.attrs['aria-label'], 'Pick trees');
+  assert.equal(pop.el.attrs['aria-label'], undefined, 'an aria-label shows as a tooltip over the same words');
+  assert.ok(pop.el.attrs['aria-labelledby']);
   assert.equal(go.text, 'Go');
   assert.deepEqual(boxes.map(b => [b.dataset.rootId, b.checked]), [['Q', true], ['K', true], ['F', true]]);
   assert.ok(dom.findAll(pop.el, i => i.text === 'Costs').length === 1 && dom.findAll(pop.el, i => i.text === 'Knowledge tree').length === 1);

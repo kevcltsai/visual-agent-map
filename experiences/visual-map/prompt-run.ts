@@ -15,6 +15,7 @@ export interface PromptNoteRef {
   aiLocked?: boolean;
   status?: string;
   researchOverview?: boolean;
+  researchDepthMark?: "quick" | "full" | null;
   summary?: string;
   summaryAiHash?: string;
   summaryTextHash?: string;

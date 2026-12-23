@@ -2183,7 +2183,7 @@ export const en = {
   "ui.research_stopped_saved_0": "Saved: {0} finished.",
   "ui.research_stopped_untouched_0": "Not reached: {0}; their content is unchanged.",
   "ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved":
-    "The AI result was not saved: this card was edited while AI was working, and saving would overwrite that edit. Your map was not changed. Run it again; it uses 1 more AI call.",
+    "The AI result was not saved: this card was edited while AI was working, and saving would overwrite that edit. Your map was not changed. You can run it again; that uses AI again.",
   "ui.select_the_parent_topic_before_its_child": "Select the parent card before its child.",
   "ui.first_level_topic_names_must_be_unique": "First-level card names must be unique.",
   "ui.specify_an_expansion_direction_or_ask_ai_to_suggest_one_prev":
@@ -2192,7 +2192,7 @@ export const en = {
   "ui.discard_synthesis": "Discard",
   "ui.synthesis_pending_review_first": "Choose or discard the pending synthesis on this card first.",
   "ui.the_topic_changed_the_synthesis_draft_was_not_saved":
-    "Integration was not saved: something else, such as research on a subcard, wrote to this card while AI was working, and saving would overwrite it. Your map was not changed. Run integration again; it uses 1 more AI call.",
+    "Integration was not saved: something else, such as research on a subcard, wrote to this card while AI was working, and saving would overwrite it. Your map was not changed. You can run integration again; that uses AI again.",
   "detail.core_conclusions": "Core conclusions",
   "detail.key_knowledge": "Key knowledge",
   "detail.evidence_and_sources": "Evidence and sources",
@@ -2724,12 +2724,12 @@ export const en = {
   "error.plain_reason_busy": "the card or one of its sources changed or was busy while it started",
   "error.plain_reason_too_large": "the sources are too large to send",
   "error.plain_map_unchanged": "Your map was not changed.",
-  "error.plain_next_retry": "Try again to run it once more; this uses 1 more AI call.",
+  "error.plain_next_retry": "You can try again; that uses AI again.",
   "error.plain_next_shrink": "Remove or shorten some sources, then run it again; nothing was sent to the AI.",
   "error.plain_next_section":
     "Choose a more specific section in the sources, then run it again; nothing was sent to the AI.",
-  "error.plain_next_signin": "Sign in again in Settings, then try again; a try uses 1 AI call.",
-  "error.plain_next_quota": "Wait for the limit to reset or switch provider; a new try uses 1 AI call.",
+  "error.plain_next_signin": "Sign in again in Settings, then try again; that uses AI.",
+  "error.plain_next_quota": "Wait for the limit to reset or switch provider; a new try uses AI.",
   "error.plain_card_context": "This card's AI step did not finish",
   "error.plain_chat_context": "The AI chat did not finish",
   "error.plain_outline_context": "The outline draft did not finish",
@@ -4560,11 +4560,13 @@ export const en = {
   "ui.run_left_locked": 'Locked, so it was left as it is. To let the AI change it, press "Locked" on the card.',
   "ui.run_left_vague": "The title does not say what the card is about. Give it a clearer title and research it again.",
   "ui.run_left_nothing": "No card below it has content yet. Research those first.",
-  "ui.run_left_changed": "You edited it during the run, so your text stayed. To replace it, research it again.",
+  "ui.run_left_changed":
+    "You edited this card during the research, so nothing was written to it. If you still want it, research again.",
   "ui.run_left_again": "Research again",
   "ui.run_left_cross": "These cards were not all compared with each other, so they may disagree.",
   "ui.run_left_busy": "The AI is working on it. Research it again when that is done.",
   "ui.run_left_not_started": "The research did not start. Press “Research all” again.",
+  "ui.run_left_text_kept": "The text inside was replaced. The original is kept.",
   "ui.merged_cards_relinked_0":
     "Fixed cards that an earlier merge had linked to the wrong note: {0}. The cards they were merged from are in “Unassigned notes”.",
   "ui.just_done_0": "{0} just finished. Press to mark all as seen.",
@@ -4586,6 +4588,11 @@ export const en = {
   "ui.level_path": "Cards above",
   "ui.level_back_whole": "Whole map",
   "ui.level_sentence_gap": ". ",
+  "ui.level_drawn_in_all":
+    "Frames and brackets are drawn in All summaries. Type the text; Level by level then comes back.",
+  "ui.level_size_in_all": "Size changed. To see it, switch to All summaries.",
+  "ui.level_folded_in_all":
+    "These cards are folded in All summaries. Unfold the card above them there, then add the frame or bracket.",
   "ui.recently_removed": "Recently removed",
   "ui.recently_removed_none": "No removed cards",
   "ui.related_cards": "Related cards",

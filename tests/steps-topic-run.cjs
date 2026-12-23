@@ -1452,3 +1452,12 @@ test('the cross proofread corrects the AI\'s summary and leaves one the user wro
     assert.equal(note.summary, written ? 'Needs 77 cups.' : 'Needs 70 cups.');
   }
 });
+
+test('a card taken off the map while the AI ran: no note is asked for a status and nothing is written', async () => {
+  const { RunFailures } = load('experiences/visual-map/run-failures.ts', { obsidian });
+  const failures = new RunFailures();
+  const gone = { hasNote: () => false, updateNote: async () => { throw new Error('File not found: A.md'); } };
+  await failures.settle(gone, 'A.md', { status: 'error', lastError: 'x' });
+  await failures.settle(gone, 'A.md', { status: 'idea' });
+  assert.equal(failures.of('A.md'), undefined);
+});

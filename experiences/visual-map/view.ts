@@ -29,6 +29,7 @@ import { type NoteLoadState, NoteLoading } from "./note-loading";
 import { CardPaintPass } from "./card-paint-pass";
 import { BranchFocus } from "./branch-focus";
 import { LevelView } from "./levels/level-view";
+import { readingPort } from "./levels/reading-port";
 import { RelatedJumps } from "./related-cards/related-jumps";
 import { locateCard, type LocatedCard } from "./locate-card";
 import { ImageMenu } from "./image-menu";
@@ -132,12 +133,9 @@ import {
   MarkdownView,
   Notice,
   Scope,
-  MarkdownRenderer,
   TFile,
   WorkspaceLeaf,
-  setIcon,
-  getLinkpath,
-  Keymap
+  setIcon
 } from "obsidian";
 import { ResearchAllRuns } from "./research-all";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
@@ -732,12 +730,7 @@ export class VisualAgentMapView extends ItemView {
       announcer: () => this.mapCanvas.announcer,
       enqueue: work => this.mapQueue.enqueue(work),
       focusNode: node => this.mapCamera.focusNode(node, false),
-      showWord: (id, word) => this.levels.land(id, word),
-      focusMap: () => {
-        this.contentEl.focus({ preventScroll: true });
-        this.levels.takeKeys();
-      },
-      opensItself: id => this.levels.holds(id),
+      levels: () => this.levels,
       revealLayout: (map, open) => this.mapCamera.revealLayout(map, open),
       render: () => this.render(),
       mapWindowIsActive: () => this.mapCanvas.mapWindowIsActive(),
@@ -1304,21 +1297,7 @@ export class VisualAgentMapView extends ItemView {
         if (this.plugin.detailsShown() && !this.noteLoading.notesLoading()) this.openDetails(node, "follow");
       },
       reading: on => this.layoutControls.legend.setReading(on),
-      markdown: (text, into, path) => MarkdownRenderer.render(this.app, text, into, path, this),
-      linkTarget: (href, from) => this.app.metadataCache.getFirstLinkpathDest(getLinkpath(href), from)?.path,
-      openLink: (href, from, event) => void this.app.workspace.openLinkText(href, from, Keymap.isModEvent(event)),
-      pick: id =>
-        this.selectionState.applySelectionChange(
-          this.selection.cmdClick(id, { canMultiSelect: this.selectionState.canSelectTopics() })
-        ),
-      keysAreLoose: () => {
-        const active = this.contentEl.ownerDocument?.activeElement;
-        return (
-          (active === this.contentEl || active === active?.ownerDocument.body) &&
-          this.app.workspace.getActiveViewOfType(VisualAgentMapView) === this &&
-          this.mapCanvas.mapWindowIsActive()
-        );
-      },
+      ...readingPort(this, this.mapCanvas, this.selection, this.selectionState),
       relatedJumps: () => this.relatedJumps,
       cardToolbar: () => this.cardToolbar,
       cardMarks: () => this.cardMarks,

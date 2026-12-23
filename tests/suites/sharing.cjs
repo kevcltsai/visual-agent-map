@@ -1348,8 +1348,9 @@ test('ebook golden: the mind-map share of the fixture is byte-identical to the o
     // Re-taken when a running card began to breathe instead of being scanned, and the map got its glow, sheets, legend and level view (viewer style, rules the viewer has no elements for); the viewer script is the same.
     // Re-taken when the level view's titles began to grow far out (viewer style, rules the viewer has no elements for); the viewer script is the same.
     // Re-taken when a derives_from line began to run from the basis to the conclusion (viewer script) and got its new name (interface text); the rest is the same.
-    assert.equal(hashOf([]), 'fe65ea63ed0ed461cd6979b5915feca63dfd1630c50098c624e1f63c6d6d024e');
-    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), 'afe2303a6ea178191eac23779ff8975cb3c7f4d7e64c06e6e24b8f0909c79ff5');
+    // Re-taken when 逐層看 got its larger headings, fading points and styles (viewer style, rules the viewer has no elements for): with the old styles.css the file is the same as before.
+    assert.equal(hashOf([]), '3aa89db862e98c24633889ac50a1cba71335b204eef195f28563347e40c89798');
+    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '45600e424487239b1a7fcd6f4248b9c1ed98f3bd93689dba47ff29ff89d9b2a0');
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

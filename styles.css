@@ -3033,10 +3033,12 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-level-menu .vam-level-card .vam-level-title { display: -webkit-box; line-height: 1.2; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 /* What edits a card stays away while it is read: ⋯ comes with the pointer or the keyboard, on the card in the menu; without a menu, beside the title. */
 .vam-view .vam-level-dots { flex: none; width: 28px; height: 26px; margin-inline-start: 4px; padding: 0; border: 0; border-radius: 6px; background: transparent; box-shadow: none; color: inherit; font-size: 16px; line-height: 1; opacity: 0; cursor: pointer; }
-.vam-view .vam-level-card.is-here > .vam-level-dots { position: absolute; top: 50%; right: 3px; margin: -13px 0 0; background: var(--interactive-accent); }
+/* Half outside the card's corner, so it covers no letter of the name. */
+.vam-view .vam-level-card.is-here > .vam-level-dots { position: absolute; z-index: 1; top: -12px; right: -12px; width: 24px; height: 22px; margin: 0; border: 1px solid var(--interactive-accent); border-radius: 11px; background: var(--background-primary); color: var(--text-normal); font-size: 14px; }
+.vam-level-menu .vam-level-card.is-here:is(:hover, :focus-within) { z-index: 2; }
 .vam-view :is(.vam-level-card.is-here, .vam-read-head):is(:hover, :focus-within, :focus) > .vam-level-dots { opacity: 1; }
 .vam-view .vam-level-dots:is(:hover, :focus-visible) { background: color-mix(in srgb, currentcolor 22%, transparent); }
-.vam-view .vam-level-card.is-here > .vam-level-dots:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--text-on-accent) 25%, var(--interactive-accent)); }
+.vam-view .vam-level-card.is-here > .vam-level-dots:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--interactive-accent) 30%, var(--background-primary)); }
 .vam-level-read:not(.is-bare) .vam-read-head > .vam-level-dots { display: none; }
 .vam-level-read.is-bare .vam-read-head { position: relative; padding-inline-end: 32px; }
 .vam-level-read.is-bare .vam-read-head > .vam-level-dots { position: absolute; top: 6px; right: 0; }

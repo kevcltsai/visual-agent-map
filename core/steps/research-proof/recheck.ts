@@ -43,7 +43,7 @@ const SHAPE = '{"facts":[{"id":"F1","verdict":"same"}]}';
 /** The rewritten sentences only, against the passages already copied: no page and no note is sent again. Gives the ids that say the same. */
 export const recheckStep: StepDefinition<RecheckRequest, Set<string>> = {
   id: "research-proof.recheck",
-  version: 1,
+  version: 2,
   render: ({ items, language, model }) => {
     const zh = instructionLanguageOf(language) === "zh";
     return renderTemplate(zh ? recheckZh : recheckEn, {

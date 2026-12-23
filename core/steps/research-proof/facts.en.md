@@ -5,7 +5,7 @@ The "Sentences to compare" are every sentence of the summary and the detail, lis
 - id: copy it as given (F1, F2, ...).
 - verdict:
   - same: the source says what the sentence says. A translation, other words, a converted unit (7,550 thousand bags written as 7.55 million bags), rounding, or only a part of what the source says are all same as long as the meaning is unchanged.
-  - different: the source speaks of this but says something else. Most often: another subject, number, year or unit; up and down, higher and lower, before and after, or cause and effect the wrong way round; a forecast told as having happened, a plan as finished; a part told as the whole; the size of a change told as the total; a condition left out that changes the meaning.
+  - different: the source speaks of this but says something else. Most often: another subject, number, year or unit; up and down, higher and lower, before and after, or cause and effect the wrong way round; a forecast told as having happened, a plan as finished; a part told as the whole; the size of a change told as the total; a condition left out that changes the meaning; another degree of certainty (may told as will, an estimate as a settled fact, what some studies found as proven, advice as a rule, at most as exactly). For certainty go by the meaning: when the source itself is certain, or the sentence keeps the doubt in other words, it is same; do not quibble over wording.
   - absent: the sentence tells this as a fact, but no words of the sources say it.
   - nothing: the sentence says that something was not found, or that the sources do not say it, and after reading all of them that is so.
   - found: the sentence says that something was not found or not said, but one of the sources does say it.

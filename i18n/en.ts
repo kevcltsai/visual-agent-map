@@ -3695,8 +3695,8 @@ export const en = {
   "ui.book_start_tip_images": "Finds and picks the pictures for each chapter: a fast, light model is enough.",
   "ui.book_start_tip_proof":
     "Checks facts, sources and consistency: a different model from writing finds more mistakes.",
-  "ui.book_start_from_picked_0": "Made of the {0} cards you picked",
-  "ui.book_start_from_branch_0_1": "Made of the branch “{0}”, {1} cards",
+  "ui.book_start_from_picked_0": "Made of the {0} cards you picked; AI adds what a complete book needs",
+  "ui.book_start_from_branch_0_1": "Made of the branch “{0}”, {1} cards; AI adds what a complete book needs",
   "ui.book_start_from_all_0": "The whole tree, {0} cards",
   "ui.book_start_from_title": "Only a title: VAM plans the chapters",
   "ui.book_start_whole_tree": "Use the whole tree",

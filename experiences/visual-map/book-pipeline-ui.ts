@@ -115,7 +115,7 @@ export interface BookBarState {
   updating?: string;
   /** A finished book with something one more round can settle: what the "fix again" button and its card say (absent: no button). */
   fixAgain?: FixAgainView;
-  /** A finished book that has no closing page (every chapter AI-locked, nothing checked): the bar shows no button to it. */
+  /** A finished book with no closing page to open: every chapter AI-locked and nothing checked, or nothing on it (no problem, no notice, no chapter left out). */
   noClosingPage?: true;
   /** The plan review of a run with a length plan: the numbers and the three groups of the length block (absent for an older run). */
   length?: LengthSummary;
@@ -352,7 +352,9 @@ export function bookBarState(
       ? { updating: titleOf?.(progress.rerun?.nodeId ?? progress.current?.[0]?.nodeId ?? "") ?? "" }
       : {}),
     ...(fixAgain ? { fixAgain } : {}),
-    ...(mode === "done" && closingPageSkipped(data) ? { noClosingPage: true as const } : {}),
+    ...(mode === "done" && (closingPageSkipped(data) || !(ai.open || ai.advisory || data.bookProof?.locked?.length))
+      ? { noClosingPage: true as const }
+      : {}),
     ...(progress?.gateWaiting ? { gateWaiting: true as const } : {}),
     ...(mapChange ? { mapChange } : {}),
     ...(gateChange && (gateChange.added || gateChange.missing) ? { mapChange: gateChange } : {}),

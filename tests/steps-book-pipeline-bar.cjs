@@ -579,6 +579,7 @@ test('P8c bar: a finished book shows the chapters, what the AI fixed and the ope
   const clean = dom.element('div');
   bundle.renderBookBar(clean, bundle.bookBarState(aiData({ phase: 'done' }), undefined, () => undefined), { stop() {}, resume() {}, addBudget() {}, confirmGate1() {}, openIssues() {} });
   assert.equal(one(clean, 'vam-book-done-counts').text, '4 章・AI 修了 0 處・仍有問題 0 項');
+  assert.equal(one(clean, 'vam-book-open-issues'), undefined, 'and no button to a page with nothing on it');
 });
 
 test('severity: the done line counts only must-fix items; advisory-only reads "N 章完成・分享前可看 M 項提示", links to 看提示 and offers no 再修一輪', () => {

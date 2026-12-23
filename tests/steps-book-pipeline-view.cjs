@@ -1582,6 +1582,8 @@ test('toolbar done: the sentence has the chapters, what the AI fixed and what is
 test('toolbar done: 看仍有問題 opens the marked "仍有問題" page of the book folder in a tab; a same-named note without the marker, or none at all, gives a message and opens nothing', async () => {
   lang('zh-TW');
   const g = await gateRig({ phase: 'done', stages: { root: 'checked', a: 'checked', b: 'checked' } });
+  assert.ok(!g.labels(g.drawBar()).includes('看仍有問題'), 'nothing open: no button to an empty page');
+  g.view.map.bookPipeline.bookProof = aiSlot(true, 1, 2);
   const openedFiles = [];
   g.view.app.workspace = { getLeaf: kind => ({ openFile: async file => { openedFiles.push([kind, file.path]); } }) };
   const rootPath = g.view.map.nodes.find(n => !n.parentId).path;
@@ -3212,7 +3214,7 @@ test('two cards selected, even in two trees, are the book: no question, one chap
   await h.view.startBookPipelineFromUi();
   assert.equal(h.opened.length, 1);
   const line = dom.findAll(h.opened[0].contentEl, i => (i.cls ?? '').includes('vam-book-start-from'))[0];
-  assert.ok(texts(line).includes('用你選的 2 張'), texts(line).join('|'));
+  assert.ok(texts(line).includes('用你選的 2 張，AI 會補成完整一本'), texts(line).join('|'));
   await pressStart(h);
   assert.equal(h.bookFrom().sort().join(), 'b,c');
   const again = await twoTrees();

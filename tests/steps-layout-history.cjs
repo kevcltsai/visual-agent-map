@@ -623,3 +623,26 @@ test('diagrams VAM adds to a card by itself count as part of the step that wrote
   h.redo();
   assert.equal(h.stepsBackTo(integration), 1);
 });
+
+test('a first map that folds is laid out once more after the folded cards were drawn: their 「展開 N」 row makes them taller', async () => {
+  const { ChatReplyLayout } = load('experiences/visual-map/chat-reply-layout.ts');
+  const node = (id, parentId) => ({ id, parentId, path: `${id}.md`, x: 0, y: 0 });
+  const run = async wholeZoom => {
+    const map = { id: 'm', nodes: [node('r'), node('a', 'r'), node('b', 'r'), node('a1', 'a'), node('b1', 'b')], canvasItems: [] };
+    const log = [];
+    let drawn = 'open';
+    const layout = new ChatReplyLayout({
+      session: () => ({ map, path: 'm.md' }), closed: () => false, placesLocally: () => false, chatHighlight: () => ({}),
+      flushChatRender: () => { drawn = map.nodes.some(n => n.collapsed) ? 'folded' : 'open'; },
+      mapChange: async change => change(map), arrangeAll: () => log.push(drawn), cardHeightOf: () => () => 80, cardWidthOf: () => () => 280,
+      camera: () => ({ wholeZoom: () => wholeZoom, fitCards() {} })
+    });
+    const reply = { anchor: { path: 'm.md', id: 'm' }, scope: null, same: () => true, lines: [], run: { created: map.nodes.map(n => n.id) }, resized: new Set(), batched: true };
+    await layout.layOut(reply, { tidy: (_, work) => work() }, [], false);
+    return { log, folded: map.nodes.filter(n => n.collapsed).map(n => n.id) };
+  };
+  const big = await run(0.1);
+  assert.deepEqual(big.folded, ['a', 'b']);
+  assert.equal(big.log.at(-1), 'folded', 'the last layout measures the cards as they stand folded');
+  assert.deepEqual(await run(1), { log: ['open'], folded: [] }, 'a map that fits is laid out once');
+});

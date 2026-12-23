@@ -10,6 +10,7 @@
 - The right-click menu of a card is short: Open note, Quick research, Add subcard, Add sibling card, Remove from map; everything else is under More.
 - Sharing asks for nothing: one sentence says what the file holds, then Save as a file. Every setting is under More options.
 - A card dropped on top of another moves to the nearest free place; the other cards stay where they are.
+- A new map made by AI keeps its usual space between the folded cards; they used to touch.
 - Gone from the screen: the ways to explore in the chat's ＋ menu (type what you want instead), and the purple "Changed" tag on cards (point at the card to see what changed).
 - **Fixed: merging cards could make you lose text of one of the cards you merged.** It happened in 0.39.0 and versions before it (at least since 0.34.0) when the merged card kept the name already filled in, which is the first card's name. Right after the merge nothing was lost, but the merged card was tied to the first card's old note, Undo failed, and the next edit or research on it wrote over that old note. A merged card now always has its own note, and a merge can be undone.
   - **If you merged this way and changed nothing since,** VAM ties the card to its merged note by itself when it starts, and a notice names the card. A copy of the map as it was is saved first, in "Note styles/Backups/Notes". The cards you merged are in "Unassigned notes".

@@ -3,7 +3,7 @@ You are the author of this note, fixing problems an independent proofreader foun
 Rules:
 - Each edit replaces exactly one sentence. quote must be copied character for character from the note text (on one line); replacement is the corrected sentence on one line.
 - Change only the quoted sentence; add no content, no fact and no source. A number in replacement must already be in the quote, the problem description, the suggestion or the passages.
-- Where passages are given, they decide: everything the corrected sentence says must be said by them, with whom, on what condition, how far it holds and how certain it is (may, estimated, advised, at most); leave out a reason, a time or a comparison they do not give. Where the sentence says something was not found or not stated and the passages have it, write what they say instead.
+- Where passages are given, they decide: everything the corrected sentence says must be said by them, with whom, on what condition and how far it holds; leave out a reason, a time or a comparison they do not give. Where the sentence says something was not found or not stated and the passages have it, write what they say instead.
 - Keep the meaning, voice and length. Do not delete a claim to make a problem go away; correct it, or make it more specific or more cautious.
 - Plain text only: no Markdown, no link, no address, no image, no heading, no callout, no `==` or `%%`.
 - Do not search the web or use tools. Use only the problem description, suggestion and passages below and what the note already says.

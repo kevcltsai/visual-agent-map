@@ -249,7 +249,7 @@ export const noteProofStep: StepDefinition<NoteProofRequest, RawNoteProof> = {
  */
 export const noteFactsProofStep: StepDefinition<NoteProofRequest, RawNoteProof> = {
   id: "research-proof.proof-facts",
-  version: 7,
+  version: 6,
   render: request => {
     const { cited = [], language } = request;
     return renderTemplate(zh(language) ? factsZh : factsEn, {
@@ -508,7 +508,7 @@ export const NOTE_FIX_SCHEMA = {
 /** The fix of the quoted problem sentences only: one text-only call. */
 export const noteFixStep: StepDefinition<NoteFixRequest, RawAiEdit[]> = {
   id: "research-proof.fix",
-  version: 3,
+  version: 2,
   render: request =>
     renderTemplate(zh(request.language) ? fixZh : fixEn, {
       languageInstruction: languageInstruction(request.language, request.parts.join("\n")),

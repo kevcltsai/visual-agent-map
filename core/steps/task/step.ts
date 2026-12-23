@@ -51,7 +51,7 @@ export function createTaskStep(id: string, schema: unknown): StepDefinition<Task
         input.treeProposals,
         input.planFigureNames,
         input.pictureSlots,
-        deepSummaryWanted(input.context),
+        deepSummaryWanted(input.context) ? input.context.summary : undefined,
         isLightResearch(input.context) ? input.context.detail : undefined
       );
       return input.context.researchMode === "local" ? result : uncheckedResult(result, input.context);

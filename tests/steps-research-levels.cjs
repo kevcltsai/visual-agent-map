@@ -977,10 +977,73 @@ test('a light research keeps the deep form of the summary and drops only charts 
   const added = '```mermaid\ngraph TD\nc-->d\n```';
   const raw = JSON.stringify({ summary: 'Lead.\n\n- a\n- b\n- c', detail: `Text\n\n${old}\n\n${added}\n\nEnd`, suggestions: [] });
   const read = (deepSummary, before) => parseAiResult(raw, 'x', 'en', false, undefined, false, deepSummary, before);
-  assert.equal(read(true, old).summary, 'Lead.\n\n- a\n- b\n- c');
-  assert.equal(read(false, undefined).summary, 'Lead.');
-  assert.ok(read(true, old).detail.includes('a-->b') && !read(true, old).detail.includes('c-->d'));
-  assert.ok(read(true, undefined).detail.includes('c-->d'), 'a deep research keeps its charts');
+  assert.equal(read('Was.\n\n- x\n- y\n- z', old).summary, 'Lead.\n\n- a\n- b\n- c');
+  assert.equal(read(undefined, undefined).summary, 'Lead.');
+  assert.ok(read('Was.\n\n- x\n- y\n- z', old).detail.includes('a-->b') && !read('Was.\n\n- x\n- y\n- z', old).detail.includes('c-->d'));
+  assert.ok(read('Was.\n\n- x\n- y\n- z', undefined).detail.includes('c-->d'), 'a deep research keeps its charts');
+});
+
+const PARAGRAPH = '租金要看三件事：地點、坪數和租期。地點決定大部分的價差，同一條街的一樓和二樓可以差到一倍；坪數影響的是單價，越大的店面每坪越便宜。租期則決定你能不能把裝潢的錢賺回來，所以簽約前要先算回本時間。';
+const ONE_LINE = '租金主要看地點。';
+
+/** The AI's reply read as the product reads it: `summary(context)` is what the model wrote. */
+const readAsProduct = summary => {
+  const { createTaskStep } = load('core/steps/task/step.ts');
+  const step = createTaskStep('task.run', {});
+  return entry => step.parse(JSON.stringify({ summary: summary(entry), detail: `NEW-${entry.title}`, suggestions: [] }), { context: entry.context, language: 'zh-TW', providerLabel: 'x' });
+};
+
+test('a detailed summary is kept up to date by every later research, never replaced by one sentence; one undo brings the old text back', async () => {
+  const runs = {
+    card: h => h.view.treeProof.levels.card(h.kids[0].id),
+    quick: h => h.view.treeProof.levels.start('preview'),
+    full: RA
+  };
+  for (const [name, run] of Object.entries(runs)) {
+    let reply = ONE_LINE;
+    const h = await light({ ask: readAsProduct(() => reply), outline: request => new Map([...request.write].map(id => [id, { summary: PARAGRAPH, preview: 'P.' }])) });
+    await h.view.treeProof.levels.start('outline');
+    assert.equal((await h.note(h.kids[0])).summary, PARAGRAPH);
+    await run(h);
+    await ended(h);
+    const note = await h.note(h.kids[0]);
+    assert.match(note.detail, /NEW-Kid1/, name);
+    assert.equal(note.summary, PARAGRAPH, `${name}: a reply of one sentence does not take its place`);
+    assert.equal(summaryOwner(note), 'ai', name);
+    // A second run, now that the card is researched: what the work contradicts is corrected, in the same form.
+    reply = PARAGRAPH.replace('一倍', '兩倍');
+    await h.view.treeProof.levels.card(h.kids[0].id);
+    await ended(h);
+    assert.equal((await h.note(h.kids[0])).summary, reply, name);
+    await h.view.history.undoEntry.undo();
+    assert.equal((await h.note(h.kids[0])).summary, PARAGRAPH, `${name}: undo`);
+  }
+});
+
+test('the request for a card with a detailed summary shows it and asks for the same form; any other card gets the one-sentence rule', () => {
+  const { taskPrompt } = load('core/steps/task/render.ts');
+  const context = { title: 'Rent', summary: PARAGRAPH, rules: '', detail: '', task: 'x', ancestors: '', workingFindings: '', sourceContext: '', mode: 'task', researchMode: 'local', researchDepth: 'fast', visualMode: 'off', notePreview: true, planBrief: 'B' };
+  const ask = extra => taskPrompt({ ...context, ...extra }, 'zh-TW');
+  const { taskResponseShape } = load('core/steps/task/schemas.ts');
+  const field = extra => taskResponseShape({ ...context, ...extra }, 'zh-TW').schema.properties.summary.description;
+  assert.ok(!field({}).includes('一句') && field({ summary: ONE_LINE }).includes('一句'), 'the reply format asks for the same');
+  for (const mode of ['task', 'synthesize']) {
+    assert.ok(ask({ mode }).includes('不要縮成一句') && ask({ mode }).includes(PARAGRAPH), mode);
+    assert.ok(!ask({ mode, summary: ONE_LINE }).includes('不要縮成一句'), mode);
+  }
+  assert.ok(!ask({ notePreview: undefined }).includes('不要縮成一句'), 'a picture book chapter keeps its own rules');
+});
+
+test('the points of an older detailed summary stay when the reply lost them; a paragraph does not grow with every run', () => {
+  const { parseAiResult } = load('core/steps/task/parse.ts');
+  const read = (summary, now) => parseAiResult(JSON.stringify({ summary, detail: 'D', suggestions: [] }), 'x', 'zh-TW', false, undefined, false, now).summary;
+  const points = 'Was.\n\n- x\n- y\n- z';
+  assert.equal(read('One sentence.', points), points);
+  const sentence = '租金主要看地點，同一條街的一樓和二樓可以差到一倍，坪數越大每坪越便宜，簽約前要先算好多久回本，再決定租期要簽幾年。';
+  assert.ok(sentence.length > PARAGRAPH.length / 2 && sentence.length <= 80);
+  assert.equal(read(sentence, PARAGRAPH), PARAGRAPH, 'one long sentence is no update of a paragraph either');
+  assert.ok(read(PARAGRAPH.repeat(4), PARAGRAPH).length <= PARAGRAPH.length * 1.2);
+  assert.equal(read(PARAGRAPH.replace('。', '。\n\n'), PARAGRAPH), PARAGRAPH.replace('。', '。 '));
 });
 
 test('a card researched by itself (card menu, topic chat, new card) also looks up first, on the web look-up model', async () => {

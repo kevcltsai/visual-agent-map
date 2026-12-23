@@ -3,9 +3,15 @@ import SummaryDescription from "./schema-summary-description.md";
 import DetailDescription from "./schema-detail-description.md";
 import { renderTemplate } from "../../step-runner";
 import { inLanguage } from "../_shared/fragments";
-import { PREVIEW_DESCRIPTION, PREVIEW_FINDINGS_DESCRIPTION, PREVIEW_KNOWN_DESCRIPTION } from "./fragments";
+import {
+  KEPT_SUMMARY_DESCRIPTION,
+  PREVIEW_DESCRIPTION,
+  PREVIEW_FINDINGS_DESCRIPTION,
+  PREVIEW_KNOWN_DESCRIPTION
+} from "./fragments";
 import { replyFieldsOf } from "./assemble";
 import {
+  deepSummaryWanted,
   mapTreeWanted,
   outlineWanted,
   pictureSlotsWanted,
@@ -155,6 +161,11 @@ function previewSchema(context: TaskContext, language: ContentLanguage): unknown
 
 export function taskResponseShape(context: TaskContext, language: ContentLanguage): TaskResponseShape {
   const base = localizedResponseSchema(language);
+  if (deepSummaryWanted(context))
+    base.properties = {
+      ...base.properties,
+      summary: { type: "string", description: inLanguage(KEPT_SUMMARY_DESCRIPTION, language) }
+    };
   // Only what the prompt asks for is required; the other list field stays allowed, so a reply that has it is not refused either.
   const asked: Record<string, boolean> = replyFieldsOf(context);
   const responseSchema = { ...base, required: base.required.filter(field => asked[field] !== false) };

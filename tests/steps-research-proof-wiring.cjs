@@ -809,6 +809,35 @@ test('a card without a number: a sentence the page tells differently holds it at
   assert.equal(trustOf(note), 2);
 });
 
+test('a summary sentence confirmed for one of its two numbers does not go on stating the one the body lost', async () => {
+  const page = 'Peru used 4,120 bags of tea.';
+  const lead = 'Tea is popular in Peru.';
+  const both = 'Peru used 4,120 bags of tea and exported 9,870.';
+  const run = async ({ summary, detail = 'Peru exported 9,870 bags of tea.', autoPreview }) => {
+    const facts = (_options, { cited }) => ({ ...proofReply(), facts: cited.map(({ id, text }) => text.startsWith('Peru used') ? { id, verdict: 'same', proofs: [{ source: 'S1', quote: page }], year: '' } : { id, verdict: /\d/.test(text) ? 'absent' : 'own', proofs: [], year: '' }) });
+    const h = await harness({ read: true, detail: `Peru used 4,120 bags of tea. [a](${READ})\n\n${detail} [a](${READ})`, script: { proof: facts } });
+    h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: page });
+    const ask = h.host.askModel;
+    h.host.askModel = async (...args) => ({ ...(await ask(...args)), summary, ...(autoPreview ? { preview: autoPreview } : {}) });
+    await h.run({ request: { researchMode: 'research', researchDepth: 'normal' } });
+    return { note: await h.note(), proof: h.log.done[0].proof };
+  };
+  const cut = await run({ summary: `${lead} ${both}`, autoPreview: `${lead} It grows on hills. ${both}` });
+  assert.equal(cut.note.summary, lead);
+  assert.doesNotMatch(`${cut.note.preview}\n${cut.note.detail.split('### Update log')[0]}`, /9,870/);
+  assert.match(cut.note.detail, /Removed 2 statement/);
+  assert.equal(trustOf(cut.note), 3);
+  // The only sentence of the summary stays, says so, and holds the card at 中.
+  const only = await run({ summary: both });
+  assert.equal(only.note.summary, `${both}(no source found)`);
+  assert.deepEqual([[...only.proof.open], only.proof.openNumbers, trustOf(only.note)], [[both], 1, 2]);
+  // The body still states it in a sentence confirmed the same way: nothing more is taken out, both say so.
+  const body = await run({ summary: `${lead} ${both}`, detail: `Peru exported 9,870 bags of tea. Peru used much of it and sold 9,870 bags.` });
+  assert.match(body.note.summary, /exported 9,870\.\(compare with the source\)/);
+  assert.match(body.note.detail, /sold 9,870 bags\.[^\n]*\(compare with the source\)/);
+  assert.equal(trustOf(body.note), 2);
+});
+
 test('a sentence the fix rewrote is named open in a full research: nobody compared the new words with a page', async () => {
   const h = await harness({ read: true, detail: `${SENTENCE} [a](${READ})\n\n${OTHER}`, script: { proof: (_options, { cited }) => ({ ...proofReply(check()), facts: cited.map(({ id, text }) => text === SENTENCE ? { id, verdict: 'different', proofs: [{ source: 'S1', quote: 'The tower was built in 1530 by the masons.' }], year: '' } : { id, verdict: 'own', proofs: [], year: '' }) }), fix: () => fixReply('The tower was built in 1530 by Leonardo.') } });
   h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: `The tower was built in 1530 by the masons. AI summary. ${OTHER}` });

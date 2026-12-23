@@ -40,6 +40,15 @@ test('a number that may stand on a page nobody read stays; one whose own page wa
   assert.equal(fates('秘魯出口 9,870 千袋茶葉。', { sources, named: () => sources[0] })[0][0], 'gone', 'the writer named the page');
 });
 
+test('a confirmed sentence still states a number that went, unless its passage or a page beside its subject has it', () => {
+  const lost = [{ amount: '9870000', step: 1000 }, { amount: '4', step: 1 }];
+  const still = (text, shown) => U.stillStating([{ sentence: { id: 'F1', chapter: 1, raw: text, text, sources: [] }, shown }], lost, [PAGE]).length;
+  assert.equal(still('秘魯去年用掉 4,120 千袋茶葉，出口 9,870 千袋。', ['秘魯去年用掉 4,120 千袋茶葉']), 1);
+  assert.equal(still('秘魯出口 9,870 千袋茶葉。', ['exports of 9.87 million bags']), 0, 'in another unit');
+  assert.equal(still('年繳是每月 4 美元，月繳是 5 美元。', ['$4 USD per month, billed annually']), 0, 'the same number, rightly');
+  assert.equal(still('推算出口 9,870 千袋茶葉。', []), 0);
+});
+
 test('a table that came with the names of its columns and no values was not read', () => {
   const heads = '年度\n除息日\n現金股利(元)\n殖利率(%)\n均價\n年殖利率(%)\n';
   const note = `年殖利率落在 1.58%。[a](${A})`;

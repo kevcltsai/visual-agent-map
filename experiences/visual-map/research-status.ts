@@ -1,4 +1,5 @@
 import { type ReferenceGroup } from "../../ai/reference-materials";
+import { cardDepth } from "../../core/card-depth";
 import { researchBatchCalls } from "../../core/research-calls";
 import { groupByRoot } from "../../core/research-plan";
 import { t } from "../../i18n";
@@ -206,7 +207,10 @@ export class ResearchStatus {
   }
   /** 「再研究」 of one card: a quick research again when that is what did not come out, else the research window with that card. */
   researchAgain(id: string): void {
-    if (this.map && justDoneOf(this.plugin).wasQuick(this.map.id, id)) return this.host.quickResearch(id);
+    const note = this.notes.get(id);
+    // Never over a full research that came in between.
+    if (this.map && note && cardDepth(note) < 2 && justDoneOf(this.plugin).wasQuick(this.map.id, id))
+      return this.host.quickResearch(id);
     this.selection.retryFailed([id]);
     if (!this.host.closed()) this.host.render();
     this.openMultiResearch();

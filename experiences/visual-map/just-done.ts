@@ -141,16 +141,16 @@ export class JustDone {
 
   /**
    * A new research starts: the last one's marks go. A summary of the user's that was replaced stays told until it is looked at.
-   * `rest`: the cards it is to write.
+   * `rest`: the cards it is to write, where the user can go on with it later; `all`: the cards of any research.
    */
-  begin(mapId: string, rest?: ResearchRest): void {
+  begin(mapId: string, rest?: ResearchRest, all = rest): void {
     const state = this.state(mapId);
     state.done.clear();
     this.steps.delete(mapId);
     state.left = state.left.filter(item => item.kind === "unsure");
     state.rest = rest?.ids.length ? { depth: rest.depth, ids: [...rest.ids] } : null;
-    for (const id of rest?.ids ?? []) {
-      if (rest!.depth === "quick") state.quick.add(id);
+    for (const id of all?.ids ?? []) {
+      if (all!.depth === "quick") state.quick.add(id);
       else state.quick.delete(id);
     }
     this.changed(mapId);

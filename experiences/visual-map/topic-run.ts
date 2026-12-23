@@ -1365,11 +1365,11 @@ export class TopicRuns {
     return this.ports.activeTasks().get(path);
   }
 
-  /** Aborts the registered task of the path; true when one was at work. */
-  stopTask(path: string): boolean {
-    const live = this.taskController(path)?.signal.aborted === false;
+  /** Aborts the registered task of the path, if any; says which kind of run it ended. */
+  stopTask(path: string): TopicRunKind | undefined {
+    const ended = this.taskController(path)?.signal.aborted === false ? this.kinds.get(path) : undefined;
     this.taskController(path)?.abort();
-    return live;
+    return ended;
   }
 
   /** Registers the stop handle of a single topic's integration (startTopicSynthesis); it is released only when still the same one. */

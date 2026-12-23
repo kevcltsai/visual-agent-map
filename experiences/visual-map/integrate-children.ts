@@ -86,8 +86,10 @@ export class IntegrateChildren {
     const outputLanguage = options.outputLanguage ?? language;
     const detailTemplate = prepared.detailTemplate;
     // The answer takes the place of the whole text. Text the AI did not write alone is backed up first, as a full rewrite does.
-    const replacesText = (prepared.updateMode ?? "merge") === "merge" && !!options.backupNote && !isPureAiDetail(note);
-    const mode: WritebackMode = replacesText ? "fresh" : (prepared.updateMode ?? "merge");
+    const own = !isPureAiDetail(note),
+      wanted = prepared.updateMode ?? "merge";
+    const mode: WritebackMode = wanted === "merge" && !!options.backupNote && own ? "fresh" : wanted;
+    const replacesText = mode === "fresh" && own;
     this.host.abortCharts(path);
     let original: string | null = null;
     let unsure: string | null = null;

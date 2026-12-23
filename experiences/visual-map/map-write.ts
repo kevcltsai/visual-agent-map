@@ -526,7 +526,7 @@ export class MapWrite {
       ].some(key => key in patch)
     ) {
       // The research of this card ends here with nothing written: told in 「N 件要看」, or the user waits for a result that never comes.
-      if (this.plugin.topicRuns.stopTask(node.path) && this.map)
+      if (this.plugin.topicRuns.stopTask(node.path) === "research" && this.map)
         justDoneOf(this.plugin).skipped(this.map.id, node.id, "changed");
     }
     sink({

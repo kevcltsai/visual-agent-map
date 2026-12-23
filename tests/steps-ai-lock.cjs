@@ -258,6 +258,7 @@ test('an edit that ends the research of a card is told in the list of what is le
   const [a, b] = h.nodes;
   const left = require('./support-just-done.cjs').watchDone(h.view);
   const task = new AbortController();
+  h.host.topicRuns.begin(a.path, 'research');
   h.host.topicRuns.registerTask(a.path, task);
   await h.view.mapWrite.noteChange(a, { title: 'New name' });
   await h.view.mapWrite.noteChange(b, { title: 'Other name' });

@@ -2192,7 +2192,7 @@ export const en = {
   "ui.discard_synthesis": "Discard",
   "ui.synthesis_pending_review_first": "Choose or discard the pending synthesis on this card first.",
   "ui.the_topic_changed_the_synthesis_draft_was_not_saved":
-    "Integration was not saved: something else, such as research on a subcard, wrote to this card while AI was working, and saving would overwrite it. Your map was not changed. Run integration again; it uses 1 more AI call.",
+    "Integration was not saved: something else, such as research on a subcard, wrote to this card while AI was working, and saving would overwrite it. Your map was not changed. You can run integration again; that uses AI again.",
   "detail.core_conclusions": "Core conclusions",
   "detail.key_knowledge": "Key knowledge",
   "detail.evidence_and_sources": "Evidence and sources",
@@ -2728,8 +2728,8 @@ export const en = {
   "error.plain_next_shrink": "Remove or shorten some sources, then run it again; nothing was sent to the AI.",
   "error.plain_next_section":
     "Choose a more specific section in the sources, then run it again; nothing was sent to the AI.",
-  "error.plain_next_signin": "Sign in again in Settings, then try again; a try uses 1 AI call.",
-  "error.plain_next_quota": "Wait for the limit to reset or switch provider; a new try uses 1 AI call.",
+  "error.plain_next_signin": "Sign in again in Settings, then try again; that uses AI.",
+  "error.plain_next_quota": "Wait for the limit to reset or switch provider; a new try uses AI.",
   "error.plain_card_context": "This card's AI step did not finish",
   "error.plain_chat_context": "The AI chat did not finish",
   "error.plain_outline_context": "The outline draft did not finish",
@@ -4560,7 +4560,8 @@ export const en = {
   "ui.run_left_locked": 'Locked, so it was left as it is. To let the AI change it, press "Locked" on the card.',
   "ui.run_left_vague": "The title does not say what the card is about. Give it a clearer title and research it again.",
   "ui.run_left_nothing": "No card below it has content yet. Research those first.",
-  "ui.run_left_changed": "You edited it during the run, so your text stayed. To replace it, research it again.",
+  "ui.run_left_changed":
+    "You edited this card during the research, so nothing was written to it. If you still want it, research again.",
   "ui.run_left_again": "Research again",
   "ui.run_left_cross": "These cards were not all compared with each other, so they may disagree.",
   "ui.run_left_busy": "The AI is working on it. Research it again when that is done.",

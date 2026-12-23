@@ -606,7 +606,10 @@ export class TopicIntegration {
       basisLookedUp: () => lookedUp,
       accepted,
       ...(staged ? { around: staged.around } : {}),
-      onTextReplaced: () => justDoneOf(this.plugin).textReplaced(mapId, node.id, node.path),
+      // A rewrite the user asked for said before that everything is replaced.
+      ...(options?.updateMode === "fresh"
+        ? {}
+        : { onTextReplaced: () => justDoneOf(this.plugin).textReplaced(mapId, node.id, node.path) }),
       drafted:
         drafted ??
         (async (_result, write, summary, detail, note) => {

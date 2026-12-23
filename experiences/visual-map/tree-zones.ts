@@ -30,6 +30,15 @@ export const TREE_KIND_KEY = {
   book: "ui.tree_kind_book"
 } as const;
 
+/**
+ * Whether a map names its trees: never an AIM map, and not a map that is one whole book (an older book without a tree of its own).
+ * A book tree keeps the names of all trees while its book is made and after: that is when they have to be told apart.
+ */
+export function treesNamed(map: { aim?: unknown; nodes: readonly ZoneNode[] } | null, hasBook: boolean): boolean {
+  if (!map || map.aim) return false;
+  return !hasBook || map.nodes.some(node => !node.parentId && node.treeKind === "book");
+}
+
 /** Space around the cards, and the extra space above them for the name. */
 export const ZONE_PAD = 16;
 export const ZONE_TITLE = 32;

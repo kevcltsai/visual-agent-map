@@ -344,7 +344,7 @@ test('right-click: the rerun item and its disabled sub line show at gate 2 and d
   let reread = 0;
   h.view.bookBar.rereadBookCard = async () => { reread++; };
   h.menu(node).find(i => i.title === '重寫這一篇').click();
-  await settle();
+  for (let i = 0; i < 50 && !reread; i++) await settle();
   assert.deepEqual(h.calls, [['rerun', MAP, node.id]]);
   assert.equal(reread, 1);
 });
@@ -585,6 +585,7 @@ test('P8c bar: a finished book shows the chapters, what the AI fixed and the ope
   const clean = dom.element('div');
   bundle.renderBookBar(clean, bundle.bookBarState(aiData({ phase: 'done' }), undefined, () => undefined), { stop() {}, resume() {}, addBudget() {}, confirmGate1() {}, openIssues() {} });
   assert.equal(one(clean, 'vam-book-done-counts').text, '4 章・AI 修了 0 處・仍有問題 0 項');
+  assert.equal(one(clean, 'vam-book-open-issues'), undefined, 'and no button to a page with nothing on it');
 });
 
 test('severity: the done line counts only must-fix items; advisory-only reads "N 章完成・分享前可看 M 項提示", links to 看提示 and offers no 再修一輪', () => {
@@ -649,16 +650,16 @@ test('T4 done bar: 讀這本書 (mod-cta) and 分享 show only in the done state
   };
   const calls = [];
   setUiLanguage('zh-TW');
-  const zh = draw(aiData({ phase: 'done' }), { openRoot: () => calls.push('read'), share: () => calls.push('share') });
+  const zh = draw(aiData({ phase: 'done' }), { read: () => calls.push('read'), share: () => calls.push('share') });
   assert.equal(one(zh, 'vam-book-read').text, '讀這本書');
   assert.ok(one(zh, 'vam-book-read').cls.includes('mod-cta'));
   assert.equal(one(zh, 'vam-book-share').text, '分享');
   assert.ok(!one(zh, 'vam-book-share').cls.includes('mod-cta'));
   one(zh, 'vam-book-read').click(); one(zh, 'vam-book-share').click();
   assert.deepEqual(calls, ['read', 'share']);
-  for (const lang of ['en', 'zh-CN']) { setUiLanguage(lang); const b = draw(aiData({ phase: 'done' }), { openRoot() {}, share() {} }); assert.ok(one(b, 'vam-book-read').text && !/^ui\./.test(one(b, 'vam-book-read').text)); assert.ok(one(b, 'vam-book-share').text && !/^ui\./.test(one(b, 'vam-book-share').text)); }
+  for (const lang of ['en', 'zh-CN']) { setUiLanguage(lang); const b = draw(aiData({ phase: 'done' }), { read() {}, share() {} }); assert.ok(one(b, 'vam-book-read').text && !/^ui\./.test(one(b, 'vam-book-read').text)); assert.ok(one(b, 'vam-book-share').text && !/^ui\./.test(one(b, 'vam-book-share').text)); }
   setUiLanguage('zh-TW');
-  for (const phase of ['writing', 'gate2']) assert.equal(all(draw(aiData({ phase }), { openRoot() {}, share() {} }), 'vam-book-read').length, 0, phase);
+  for (const phase of ['writing', 'gate2']) assert.equal(all(draw(aiData({ phase }), { read() {}, share() {} }), 'vam-book-read').length, 0, phase);
   assert.equal(all(draw(aiData({ phase: 'done' }), {}), 'vam-book-read').length, 0, 'no callback, no button');
 });
 
@@ -1373,4 +1374,23 @@ test('fix again: one stop button while a round retries a chapter (Sophia trial 2
   assert.deepEqual(stops, ['stop']);
   // A single-card rerun on a finished book (no round) keeps its own stop.
   assert.equal(all(draw(aiData({ phase: 'done' }), { ...round, again: undefined }), 'vam-book-stop').length, 1);
+});
+
+test('the one stop says what the book is about, read from the plan in the root\'s note file (it stands outside the card\'s text), and paints again once', async () => {
+  const file = new S.obsidian.TFile('Notes/Book.md');
+  let raw = '## 詳細內容\n\n<!-- visual-agent-map:detail:start -->\n\n<!-- visual-agent-map:detail:end -->\n\n> [!vam-book]- 全書企劃\n> ### 全書主線\n> 錢一直是大家的默契。後面還有。\n>\n> ### 編輯決定\n';
+  let painted = 0;
+  const app = { vault: { getAbstractFileByPath: path => (path === file.path ? file : null), cachedRead: async () => raw } };
+  const bar = new bundle.BookBar({ app: () => app, closed: () => false, render: () => { painted++; }, canvas: () => ({}), contentEl: () => ({}) });
+  assert.equal(bar.threadOf(file.path), undefined);
+  await settle();
+  assert.equal(painted, 1);
+  assert.equal(bar.threadOf(file.path), '錢一直是大家的默契。後面還有。');
+  await settle();
+  assert.equal(painted, 1, 'the same text paints nothing');
+  raw = raw.replace('默契', '約定');
+  bar.threadOf(file.path);
+  await settle();
+  assert.equal(bar.threadOf(file.path), '錢一直是大家的約定。後面還有。');
+  assert.equal(bar.threadOf('Notes/Other.md'), undefined, 'never the thread of another book');
 });

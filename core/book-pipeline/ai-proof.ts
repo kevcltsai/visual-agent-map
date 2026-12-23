@@ -73,6 +73,8 @@ export interface AiCheck {
   problem: string;
   fixable: boolean;
   why?: AiUnfixableWhy;
+  /** Two sources say different things here: the fix gives both versions, each with its source. */
+  both?: true;
   suggestion: string;
   sources: string[];
   chapter?: number;
@@ -106,6 +108,8 @@ export interface AiReviewInput {
   maxItems?: number;
   /** The kinds a check may have; the book's four when absent. */
   kinds?: readonly string[];
+  /** A book: where the sources disagree the text gives both versions, so that is a problem a fix can repair. */
+  bothVersions?: boolean;
   /** What a name in a check's `sources` is kept as (undefined: dropped); `safeHref` (https addresses only) when absent. */
   keepName?: (name: string) => string | undefined;
 }
@@ -169,7 +173,10 @@ export function reviewAiProof(raw: RawAiProof, input: AiReviewInput): AiProofRev
       continue;
     }
     seen.add(id);
-    const why = oneOf(AI_UNFIXABLE_WHY, entry.why) ? entry.why : undefined;
+    // Sources that disagree are not a dead end: the sentence gives both versions, when the chapter lists two sources to cite.
+    const conflict = !!input.bothVersions && entry.verdict === "problem" && entry.why === "sources_conflict";
+    const both = conflict && (!input.allowedSources || allowed.size >= 2);
+    const why = !conflict && oneOf(AI_UNFIXABLE_WHY, entry.why) ? entry.why : undefined;
     const sources: string[] = [];
     for (const source of entry.sources) {
       const href = (input.keepName ?? safeHref)(source);
@@ -193,7 +200,8 @@ export function reviewAiProof(raw: RawAiProof, input: AiReviewInput): AiProofRev
       quote,
       verdict,
       problem,
-      fixable: entry.verdict === "problem" && entry.fixable === true && !why,
+      fixable: both || (entry.verdict === "problem" && entry.fixable === true && !why && !conflict),
+      ...(both ? { both: true as const } : {}),
       ...(why ? { why } : {}),
       suggestion: singleLine(entry.suggestion, AI_TEXT_MAX),
       sources: sources.slice(0, 5),
@@ -225,6 +233,11 @@ export interface AiFixTarget {
   problem: string;
   suggestion: string;
   chapter?: number;
+  /** The sentence has to give both versions, each with its source (`otherChapter`: the second version stands in that chapter). */
+  both?: true;
+  otherChapter?: number;
+  /** With `both`, in the fix call only: the sources the sentence may cite, by the mark to write. */
+  cite?: readonly { mark: string; title: string }[];
 }
 export const fixTargetsOf = (checks: readonly AiCheck[]): AiFixTarget[] =>
   checks
@@ -234,7 +247,9 @@ export const fixTargetsOf = (checks: readonly AiCheck[]): AiFixTarget[] =>
       quote: check.quote,
       problem: check.problem,
       suggestion: check.suggestion,
-      ...(check.chapter ? { chapter: check.chapter } : {})
+      ...(check.chapter ? { chapter: check.chapter } : {}),
+      ...(check.both ? { both: true as const } : {}),
+      ...(check.both && check.otherChapter ? { otherChapter: check.otherChapter } : {})
     }));
 
 /** What was left open from the previous round, as the next check is told (never the program's own findings). */

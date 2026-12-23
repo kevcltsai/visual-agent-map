@@ -182,16 +182,15 @@ test('edit: ops leaning on a rejected add or on a card a rejected op named are d
   assert.equal(r.applied.length, 0);
 });
 
-test('edit: more than 6 ops or more than 3 adds applies nothing, truncates nothing', () => {
+test('edit: more than 6 moves and renames apply nothing, truncate nothing; added chapters are not held to a few (owner 2026-12-23)', () => {
   const seven = Array.from({ length: 7 }, () => op({ kind: 'rename', card: 'c3', title: 'X' }));
   const r7 = run(seven);
   assert.equal(r7.overCap, true);
   assert.deepEqual(plain(r7.applied), []);
   assert.deepEqual(plain(r7.result), plain(INPUT.nodes));
-  const four = Array.from({ length: 4 }, (_, i) => op({ kind: 'add', title: `T${i}`, summary: '', parent: 'r', ref: `n${i}` }));
-  const r4 = run(four);
-  assert.equal(r4.overCap, true);
-  assert.deepEqual(plain(r4.applied), []);
+  const adds = count => Array.from({ length: count }, (_, i) => op({ kind: 'add', title: `T${i}`, summary: '', parent: 'r', ref: `n${i}` }));
+  assert.equal(run([...adds(12), ...seven.slice(0, 6)]).applied.length, 18);
+  assert.equal(run(adds(41)).overCap, true, 'a runaway reply is still refused');
   assert.equal(run(seven.slice(0, 6)).overCap, undefined, 'exactly 6 is within the cap');
 });
 

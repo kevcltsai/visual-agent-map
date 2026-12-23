@@ -8,9 +8,9 @@ For every claim you checked return one entry:
 - quote: ONE sentence copied character for character from the chapter text (no paraphrase, no ellipsis, no added words, on one line). An entry whose quote is not in the text is thrown away.
 - verdict: ok (checked and right), problem (checked and wrong or unsupported), or unverifiable (you could not check it).
 - problem: for a problem, one plain sentence saying what is wrong; otherwise an empty string.
-- fixable: true when changing the wording of that sentence would repair it; false when the text cannot be repaired by editing (the sources disagree with each other, or the source cannot be opened).
-- why: when fixable is false, either sources_conflict (two listed sources say different things) or source_unreachable (the source cannot be opened or does not cover the claim); otherwise an empty string.
-- suggestion: for a fixable problem, one sentence saying how to correct it and on what source (never propose writing a source's name into the chapter: the book cites with footnote numbers only); otherwise an empty string.
+- fixable: true when changing the wording of that sentence would repair it; false when the text cannot be repaired by editing (the source cannot be opened).
+- why: sources_conflict when two listed sources say different things and the chapter gives only one of them: a problem with fixable true, because the book gives both. When fixable is false, source_unreachable if the source cannot be opened or does not cover the claim. Otherwise an empty string. A passage that already gives both versions, each with its source, is ok.
+- suggestion: for a fixable problem, one sentence saying how to correct it and on what source (never propose writing a source's name into the chapter: the book cites with footnote numbers only; for sources_conflict say what each of the two sources gives); otherwise an empty string.
 - sources: the addresses you opened for this entry (only listed ones), or an empty list.
 
 Earlier problems left open (JSON array of {id,quote,problem}; an empty array means this is the first check of this chapter): {{prior}}

@@ -1101,6 +1101,8 @@ const WRITERS = {
   chat: ['chat-action-writer:chatChangeAnchor', 'chat-action-writer:chatSetImageNote', 'chat-action-writer:chatChangeRelation', 'chat-action-writer:chatMoveAnchor', 'chat-action-writer:chatSetAppearance', 'chat-action-writer:chatSetTopicKind', 'chat-action-writer:write', 'chat-image-writes:coverWrite', 'chat-image-writes:writeCanvas', 'chat-reply-batch:flushChatMapBatch', 'chat-reply-layout:arrangeFolded', 'chat-reply-layout:layOut', 'topic-move:chatMoveBefore', 'topic-move:moveTopic', 'view:chatImages', 'view:chatReorderChildren', 'view:chatReplyBatch', 'view:chatReplyLayout', 'view:chatWriter'],
   // It changes no tree: folds and places of the whole map, the tabs themselves, a new free item or a new tree of its own.
   noTree: ['image-drop:insertCanvasImages', 'layout-controls:collapseTo', 'layout-controls:runTidy', 'layout-controls:setLayout', 'layout-controls:toggleCollapsed', 'outline-import:now', 'plain-view:saveTabs', 'plain-view:takeTabOut', 'text-node-layer:addFreeText', 'topic-move:claimToCurrent', 'topic-removal:parkFile'],
+  // It takes a picture book tree off the map: only knowledge and question trees have tabs (plain-tab-bar.ts leaves the book out).
+  bookTree: ['book-tree-removal:removeBookTree'],
   // A run the user started on the original: it finishes, whatever is shown now.
   running: ['book-structure-port:createBookStructurePort', 'card-task-context:outputLanguageMemory', 'integrated-node:saveIntegratedNode', 'tree-alignment:queueSupportLines'],
   // The write itself, and the ports handed to the ones above.

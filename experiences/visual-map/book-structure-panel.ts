@@ -4,6 +4,7 @@ import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
 import { lengthSummary, type LengthSummary } from "../../core/book-pipeline/length-summary";
 import { bookStructure, type BookStructure } from "../../core/book-pipeline/structure";
+import { strikeAdded } from "../../core/book-pipeline/machine";
 import { effectiveSettings } from "../../core/book-pipeline/settings";
 import { parseBookPlanDecisions } from "../../core/book-pipeline/plan-text";
 import { effectiveOrder, readBookPipeline, type BookPipelineData } from "../../core/book-pipeline/model";
@@ -157,6 +158,16 @@ export class BookStructurePanel {
       this.host.focusBar("structure-undo");
       this.host.render();
     }
+  }
+  /** The one stop's ✕ and its undo: only a mark; the chapter leaves the book when the writing goes on. */
+  async strikeAdded(path: string, opId: string, on: boolean): Promise<void> {
+    const { plugin } = this;
+    await plugin.mutate(async () => {
+      await plugin.repo.updateMap(path, map => {
+        const read = readBookPipeline(map);
+        if (read.kind === "usable") map.bookPipeline = strikeAdded(read.data, opId, on);
+      });
+    });
   }
   /** An undo that was refused or failed: a plain sentence (nothing was changed). */
   private structureUndoRefusalText(error: unknown): string {

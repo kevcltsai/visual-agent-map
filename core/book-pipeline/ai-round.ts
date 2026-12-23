@@ -3,7 +3,14 @@
  * reader's "skip" of what is left. Pure, like the machine it serves (`machine.ts` runs the steps of the round).
  */
 import type { AiPriorIssue } from "./ai-proof";
-import { MAX_AI_FIX_ROUNDS, effectiveOrder, type AiProofOpen, type AiProofState, type BookPipelineData } from "./model";
+import {
+  MAX_AI_FIX_ROUNDS,
+  effectiveOrder,
+  type AiProofOpen,
+  type AiProofPending,
+  type AiProofState,
+  type BookPipelineData
+} from "./model";
 
 /** A reducer's answer: the new state, and whether anything was accepted (the same shape as the machine's). */
 interface Committed {
@@ -18,16 +25,48 @@ export function setAiSlot(next: BookPipelineData, nodeId: string | undefined, st
   else next.aiProof = { ...(next.aiProof ?? {}), [nodeId]: state };
 }
 export const squash = (text: string): string => text.replace(/\s+/g, "");
+/** What an item says about two versions, for the copy of it. An older save's `sources_conflict` had only its reason. */
+export const bothOf = (item: {
+  both?: true;
+  otherChapter?: number;
+  reason?: string;
+}): { both?: true; otherChapter?: number } =>
+  item.both || item.reason === "sources_conflict"
+    ? { both: true, ...(item.otherChapter ? { otherChapter: item.otherChapter } : {}) }
+    : {};
+/** An unwritten second version is told as that; a fix that was blocked keeps what blocked it. */
+const openReason = (item: { both?: true }, reason: string): string =>
+  item.both && ["not_fixed", "not_fixed_in_time"].includes(reason) ? "sources_conflict" : reason;
 type Spot = { quote: string; chapter?: number };
 /** The same passage of the same chapter: ids are renumbered by every check, so problems are matched by this. */
 export const sameSpot = (a: Spot, b: Spot): boolean =>
   squash(a.quote) === squash(b.quote) && (a.chapter ?? 1) === (b.chapter ?? 1);
-/** The open problems no edit can fix: one more fix round never sends them (the AI judged so, the sources decide, or the text is the reader's). */
-export const AI_AGAIN_EXCLUDED: readonly string[] = [
-  "unfixable",
-  "sources_conflict",
-  "source_unreachable",
-  "hand_edited"
+/** The open problems no edit can fix: one more fix round never sends them (the AI judged so, no source can be read, or the text is the reader's). */
+export const AI_AGAIN_EXCLUDED: readonly string[] = ["unfixable", "source_unreachable", "hand_edited"];
+/** Every item under an id of its own (a kept one and one of the new check may both be "P1"): a skip names its item by it. */
+export const withOwnIds = (open: readonly AiProofOpen[]): AiProofOpen[] => {
+  const used = new Set<string>();
+  return open.map(item => {
+    let id = item.id;
+    for (let n = 2; used.has(id); n++) id = `${item.id}-${n}`;
+    used.add(id);
+    return id === item.id ? item : { ...item, id };
+  });
+};
+export const withOpen = (
+  open: readonly AiProofOpen[],
+  pending: readonly AiProofPending[],
+  reasonOf: (id: string) => string
+): AiProofOpen[] => [
+  ...open.filter(item => AI_AGAIN_EXCLUDED.includes(item.reason) || !pending.some(tried => tried.id === item.id)),
+  ...pending.map(item => ({
+    id: item.id,
+    ...(item.chapter ? { chapter: item.chapter } : {}),
+    quote: item.quote,
+    problem: item.problem,
+    reason: openReason(item, reasonOf(item.id)),
+    ...bothOf(item)
+  }))
 ];
 /** A finished proofread one more round may take: complete, or incomplete only because the book left AI-locked chapters out. */
 const settled = (slot: AiProofState | undefined): slot is AiProofState =>
@@ -59,7 +98,8 @@ export function reopenAiRound(data: BookPipelineData, nodeId: string | undefined
       ...(item.chapter ? { chapter: item.chapter } : {}),
       quote: item.quote,
       problem: item.problem,
-      suggestion: ""
+      suggestion: "",
+      ...bothOf(item)
     }))
   };
   delete slot.done;
@@ -101,7 +141,8 @@ export function reopenAiCheck(data: BookPipelineData, nodeId: string | undefined
       ...(item.chapter ? { chapter: item.chapter } : {}),
       quote: item.quote,
       problem: item.problem,
-      suggestion: ""
+      suggestion: "",
+      ...bothOf(item)
     }))
   };
   for (const field of ["done", "incomplete", "stale", "skipped", "locked", "refused"] as const) delete slot[field];

@@ -126,6 +126,18 @@ test('refusal reason: the host returns a reason code', () => {
   for (const code of ['reason: "root"', 'reason: "empty"', 'reason: "exists"', 'ok: true']) assert.ok(body.includes(code), code);
 });
 
+test('refusal reason: several trees are no obstacle, a map without branches says "empty", a map with a book says "exists"', () => {
+  const { bookReadiness } = S.load('experiences/visual-map/book-start.ts', { obsidian: { ...S.obsidian, Keymap: {}, setIcon() {} } });
+  const at = (id, parentId, extra = {}) => ({ id, path: `${id}.md`, parentId, x: 0, y: 0, collapsed: false, ...extra });
+  const two = [at('r', null), at('r1', 'r'), at('s', null), at('s1', 's')];
+  const ready = (nodes, extra = {}) => { const r = bookReadiness(nodes && { nodes, ...extra }); return r.ok ? 'ok' : r.reason; };
+  assert.equal(ready(two), 'ok');
+  assert.equal(ready([at('r', null), at('s', null)]), 'empty');
+  assert.equal(ready([]), 'empty');
+  assert.equal(ready(null), 'empty');
+  assert.equal(ready(two.slice(0, 2), { bookPipeline: { v: 99 } }), 'exists');
+});
+
 test('typed intent: the next manual send re-decides it from its own text', () => {
   const p = panel('ok');
   p.noteSent('做一本書');

@@ -298,6 +298,7 @@ export const files = [
 export const ciOnly = {
   "tests/steps-book-pipeline-view.cjs": 23,
   "tests/steps-research-cross-proof.cjs": 75,
+  "tests/steps-research-proof-wiring.cjs": 52,
   "tests/suites/topic-chat.cjs": 99,
 };
 

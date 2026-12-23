@@ -5,8 +5,15 @@ import {
   type BookRole,
   type BookSettings
 } from "../../book-pipeline/model";
-import { READING_MINUTES_MAX, READING_MINUTES_MIN, WEIGHT_MAX, WEIGHT_MIN } from "../../book-pipeline/length-plan";
-import type { StructureOp } from "../../book-pipeline/structure-edit";
+import {
+  READING_MINUTES_MAX,
+  READING_MINUTES_MIN,
+  WEIGHT_MAX,
+  WEIGHT_MIN,
+  titleBookChapters,
+  MIN_TITLE_CHAPTERS
+} from "../../book-pipeline/length-plan";
+import { MAX_STRUCTURE_ADDS, type StructureOp } from "../../book-pipeline/structure-edit";
 import { singleLine } from "../../book-pipeline/text";
 import { estimateTokens } from "../../../ai/context-builder";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
@@ -27,6 +34,7 @@ import childrenTemplate from "./global-plan-children.md";
 import sourcesTemplate from "./global-plan-sources.md";
 import legacyTemplate from "./global-plan-legacy.md";
 import lengthTemplate from "./global-plan-length.md";
+import completeTemplate from "./global-plan-complete.md";
 
 export interface GlobalPlanCard {
   id: string;
@@ -47,6 +55,10 @@ export interface GlobalPlanSource {
   title: string;
   summary: string;
 }
+/** A research card of the same tree that the owner did not pick for the book: a gap is filled from these first. */
+export interface GlobalPlanSpare extends GlobalPlanSource {
+  id: string;
+}
 export interface GlobalPlanRequest extends BookStepBase {
   bookTitle: string;
   /** The settings the owner has filled in (current values); the model decides only the empty ones. */
@@ -54,6 +66,10 @@ export interface GlobalPlanRequest extends BookStepBase {
   cards: readonly GlobalPlanCard[];
   /** The owner's reading time (the run's length plan): the editor also decides how big the book is. Absent = a run without one. */
   lengthPlan?: Pick<BookLengthPlan, "minutes" | "unit" | "total">;
+  /** The editor makes one complete book of whatever is there: as many added chapters as it needs, and a closing one. */
+  complete?: true;
+  /** With `complete`: the research cards the owner left out of a hand-picked book. */
+  spare?: readonly GlobalPlanSpare[];
 }
 export interface GlobalPlanResult {
   thread: string;
@@ -71,7 +87,7 @@ export interface GlobalPlanResult {
 
 export const MAX_MATERIALS = 40;
 /** A reply may leave out every card (one remove each) and make this many other changes; more proposals are not read (the caps themselves are enforced by `simulateStructure`). */
-const MAX_STRUCTURE_READ = 6;
+const MAX_STRUCTURE_READ = 6 + MAX_STRUCTURE_ADDS;
 const STRUCTURE_KINDS = ["add", "remove", "merge", "move", "rename"] as const;
 const STRUCTURE_FIELDS = [
   "id",
@@ -83,7 +99,9 @@ const STRUCTURE_FIELDS = [
   "summary",
   "parent",
   "after",
-  "ref"
+  "ref",
+  "role",
+  "from"
 ] as const;
 export const GLOBAL_PLAN_SCHEMA = {
   type: "object",
@@ -135,7 +153,9 @@ export const GLOBAL_PLAN_SCHEMA = {
           summary: { type: "string" },
           parent: { type: "string" },
           after: { type: "string" },
-          ref: { type: "string" }
+          ref: { type: "string" },
+          role: { type: "string" },
+          from: { type: "array", items: { type: "string" } }
         },
         required: ["id", "kind", "reason"]
       }
@@ -185,8 +205,19 @@ function structureOpOf(entry: unknown): StructureOp | undefined {
     case "add": {
       const [title, rawSummary, parent, ref] = ["title", "summary", "parent", "ref"].map(key => need(one, key));
       const summary = rawSummary?.replace(/\s+/g, " ").trim().slice(0, 500);
+      const from = Array.isArray(one.from) ? one.from.filter(card => typeof card === "string" && !!card.trim()) : [];
       return title && summary && parent && ref
-        ? { ...base, kind: "add", title, summary, parent, ref, ...(after ? { after } : {}) }
+        ? {
+            ...base,
+            kind: "add",
+            title,
+            summary,
+            parent,
+            ref,
+            ...(after ? { after } : {}),
+            ...(one.role === "closing" ? { role: "closing" as const } : {}),
+            ...(from.length ? { from: [...new Set(from as string[])] } : {})
+          }
         : undefined;
     }
     case "remove": {
@@ -287,12 +318,15 @@ export function parseGlobalPlan(raw: string, request: GlobalPlanRequest): Global
     asked !== undefined && typeof said === "number" && Number.isFinite(said) && Math.round(said) >= READING_MINUTES_MIN
       ? Math.min(asked, Math.round(said))
       : undefined;
+  const structure = structureOf(item.structure, request.cards.length);
+  if (request.complete && request.cards.length === 1 && !structure.some(op => op.kind === "add"))
+    fail("The reply plans no chapter");
   return {
     thread,
     cards,
     materials,
     decisions,
-    structure: structureOf(item.structure, request.cards.length),
+    structure,
     ...(minutes === undefined ? {} : { minutes })
   };
 }
@@ -386,6 +420,32 @@ const lengthVariables = (request: GlobalPlanRequest): Record<string, string> => 
     ...variantFields(lengthBlock)
   };
 };
+const completeBlock = blocksOf(completeTemplate);
+/** At most this many cards the owner left out are shown (the first ones in reading order). */
+export const GLOBAL_SPARE_CARDS = 40;
+/** What a book that must come out complete adds to the prompt. */
+const completeRules = (request: GlobalPlanRequest): string => {
+  if (!request.complete) return "";
+  const parts = [completeBlock("book")];
+  const plan = request.lengthPlan;
+  if (request.cards.length === 1)
+    parts.push(
+      renderTemplate(completeBlock("title"), {
+        count: String(plan ? titleBookChapters(plan.total, plan.unit) : MIN_TITLE_CHAPTERS)
+      })
+    );
+  if (request.spare?.length)
+    parts.push(
+      renderTemplate(completeBlock("spare"), {
+        spare: JSON.stringify(
+          request.spare.slice(0, GLOBAL_SPARE_CARDS).map(card => ({ id: card.id, ...sourceOf(card) }))
+        )
+      })
+    );
+  return `\n\n${parts.join("\n\n")}`;
+};
+/** The count sentence of the limits: a book that must come out complete adds what it is missing, however many that is. */
+const FEW_CHANGES = "At most 6 items, of which at most 3 add a card.";
 const render = (
   request: GlobalPlanRequest,
   shown: ReadonlyMap<number, number>,
@@ -398,10 +458,15 @@ const render = (
     bookTitle: JSON.stringify(cap(request.bookTitle, 200)),
     settings: JSON.stringify(request.settings),
     cards: JSON.stringify(entriesOf(request, shown, sourcesShown)),
-    ...lengthVariables(request)
+    ...limitsFor(request, lengthVariables(request))
   }) +
+  completeRules(request) +
   (rule ? `\n\n${childrenTemplate}` : "") +
   (sourceRule ? `\n\n${sourcesTemplate}` : "");
+function limitsFor(request: GlobalPlanRequest, fields: Record<string, string>): Record<string, string> {
+  if (!request.complete) return fields;
+  return { ...fields, structureLimits: fields.structureLimits.replace(FEW_CHANGES, completeBlock("count")) };
+}
 const schemaOf = (request: GlobalPlanRequest): unknown =>
   request.lengthPlan ? GLOBAL_PLAN_LENGTH_SCHEMA : GLOBAL_PLAN_SCHEMA;
 /** The request as it will be sent: child titles in reading order, then research cards (one of each chapter in turn), each up to its token cap and the room the step's budget leaves. */

@@ -177,6 +177,8 @@ import { withAtomicReplace } from "./store-fs-adapter";
 import { OutlineView, OUTLINE_VIEW_TYPE } from "./ui/outline-view";
 import { chooseAndImportExchange } from "./experiences/visual-map/outline-exchange-io";
 import { ShareModal, startShareFlow, type ShareOpener } from "./experiences/sharing/share-modal";
+import { rememberShareLayout } from "./experiences/sharing/share-layout-memory";
+import { registerBookReader } from "./experiences/visual-map/book-reader-view";
 import { releaseMermaidCapture } from "./experiences/sharing/share-exporter";
 import { ShareTranslationCache } from "./experiences/sharing/share-translate-plan";
 import { obsidianTranslateDom } from "./experiences/sharing/share-translate-dom";
@@ -423,7 +425,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   /** The editor menu item and the command of "find another picture" (no public API for a picture's menu in reading mode). */
   private registerBookRefind(): void {
-    const refind = this.bookRefindSlot;
+    const refind = this.bookNoteView.watchPictures(this, this.bookRefindSlot);
     this.registerEvent(
       this.app.workspace.on("editor-menu", (menu, editor, view) => {
         const at = this.bookNoteView.bookFigureAt(editor, view.file?.path);
@@ -1011,7 +1013,7 @@ export default class VisualAgentMapPlugin extends Plugin {
           ? { saveOnly: true, layout: "ebook" as const }
           : {
               layout: this.settings.shareOpenMapIds?.includes(source.map.id) ? ("map" as const) : ("ebook" as const),
-              onLayoutChange: (value: "map" | "ebook") => void this.rememberShareLayout(source.map.id, value)
+              onLayoutChange: (value: "map" | "ebook") => void rememberShareLayout(this, source.map.id, value)
             }),
         translation: {
           service: this.shareTranslate,
@@ -1024,14 +1026,6 @@ export default class VisualAgentMapPlugin extends Plugin {
         }
       }).open();
     startShareFlow(this.app, view?.mapExport.shareSnapshot(), open);
-  }
-  /** Remembers per book which layout its share uses; only the mind-map choice is stored (a name in the list means mind map, otherwise ebook). */
-  private async rememberShareLayout(mapId: string, value: "map" | "ebook"): Promise<void> {
-    const rest = (this.settings.shareOpenMapIds ?? []).filter(id => id !== mapId);
-    const next = value === "map" ? [...rest, mapId] : rest;
-    if (next.length) this.settings.shareOpenMapIds = next;
-    else delete this.settings.shareOpenMapIds;
-    await this.saveSettings();
   }
   async activateOutline(source?: VisualAgentMapView): Promise<void> {
     let leaf: WorkspaceLeaf | null = this.app.workspace.getLeavesOfType(OUTLINE_VIEW_TYPE)[0] ?? null;
@@ -1254,6 +1248,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     });
     this.ready = initialize;
     this.registerView(VIEW_TYPE, leaf => new VisualAgentMapView(leaf, this));
+    registerBookReader(this);
     this.app.workspace.onLayoutReady(() => this.nodeDetailsSidebar.closeEmptyReaders());
     // A pane tab the user closed (Cmd+W, detach) is noticed when it goes.
     this.registerEvent(this.app.workspace.on("layout-change", () => this.nodeDetailsSidebar.layoutChanged()));
@@ -1941,7 +1936,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   /** Picture-book pipeline entries (the screen and the commands call these; refusals are thrown as BookPipelineRunError). */
   startBookPipeline(mapPath: string, options: { restart?: boolean; language?: ContentLanguage } = {}): Promise<void> {
-    return this.bookPipelineRuns.start(mapPath, options);
+    return this.bookPipelineRuns.start(mapPath, { oneStop: true, ...options });
   }
   /** Gives up a v2 book: drops its v2 `bookPipeline` key and moves the sidecar into the map's Archive folder (giveUpV2Book). */
   giveUpV2Book(mapPath: string): Promise<void> {
@@ -1979,8 +1974,8 @@ export default class VisualAgentMapPlugin extends Plugin {
   stopBookPipeline(mapPath: string, options: { saved?: boolean } = {}): Promise<void> {
     return this.bookPipelineRuns.stop(mapPath, options);
   }
-  abandonBookPipeline(mapPath: string): Promise<void> {
-    return this.bookPipelineRuns.abandon(mapPath);
+  abandonBookPipeline(mapPath: string, takeOff?: (runId: string) => Promise<boolean>): Promise<void> {
+    return this.bookPipelineRuns.abandon(mapPath, takeOff);
   }
   fixBookAgain(mapPath: string): Promise<void> {
     return this.bookPipelineRuns.fixAgain(mapPath);

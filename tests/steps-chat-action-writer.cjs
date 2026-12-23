@@ -54,7 +54,7 @@ function world(options = {}) {
   };
   const readChatFile = async path => (files.has(path) ? { file: fileObject(path), text: files.get(path), editor: null } : null);
   const ports = {
-    map: () => map, path: () => 'map.md', plugin: () => plugin, notes: () => notes, history: () => ({ push: entry => history.push(entry) }),
+    map: () => map, bookOutline: () => !!options.bookOutline, path: () => 'map.md', plugin: () => plugin, notes: () => notes, history: () => ({ push: entry => history.push(entry) }),
     isMerging: () => false, relationsEnabled: () => true,
     topicKindOf: id => options.kinds?.[id] ?? 'topic', hypothesisLeaningOf: () => undefined, hypothesisStrengthOf: () => undefined,
     mapChange: async change => { log('mapChange'); change(map); },
@@ -899,6 +899,22 @@ function sent(w, selectedIds) {
   return { mdHashes: {}, topicHashes: context.topicHashes, mapSourcePaths: [] };
 }
 const lateWorld = () => world({ notes: { a: { title: 'A', summary: 'S0', detail: 'D0', preview: 'P0' }, b: { title: 'B', summary: 'B0' }, c: { title: 'C' } } });
+
+test('chat action writer: the outline of a book is the book tree from its first card (a new root, or an empty title); any other map keeps its kind (owner 2026-12-23)', async () => {
+  const add = async (options, parentId, extra = {}) => {
+    const w = world({ bookOutline: true, ...options });
+    await apply(w, { kind: 'add_child', parentId, title: 'X', ref: 'r1', summary: '', ...extra });
+    return w.map.nodes.map(n => n.treeKind ?? '-').join('');
+  };
+  assert.equal(await add({ nodes: [], notes: {} }, ''), 'book' );
+  assert.equal(await add({ nodes: [], notes: {} }, '', { question: 'Q' }), 'book', 'a brief does not make it a question tree');
+  const title = () => ({ nodes: [node('a')], notes: { a: { title: 'A' } } });
+  assert.equal(await add(title(), 'a'), 'book-');
+  assert.equal(await add({ ...title(), bookOutline: false }, 'a'), '--');
+  assert.equal(await add({ ...title(), notes: { a: { title: 'A', detail: 'my text' } } }, 'a'), '--', 'a card with text is research');
+  assert.equal(await add({ nodes: [node('a'), node('b', 'a')], notes: { a: { title: 'A' }, b: { title: 'B' } } }, 'a'), '---', 'a tree that has cards already');
+  assert.equal(await add({ nodes: [{ ...node('a'), treeKind: 'book' }], notes: { a: { title: 'A' } } }, ''), 'book-', 'one book a map');
+});
 
 test('chat action writer: P2.1-b (i) map chat add_child under a, the owner moved another card (Map.md x) while the reply was pending: the position is not a baseline field, the child is written', async () => {
   const w = lateWorld();

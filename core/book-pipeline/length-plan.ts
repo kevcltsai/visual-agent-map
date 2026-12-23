@@ -184,3 +184,8 @@ export function expectedMinutes(
   for (const id of ids) sum += ceilings[id] ?? 0;
   return minutesOf(sum, unit);
 }
+
+/** About how many chapters a book planned from a title alone has: as many usual cards as the reading time holds, within reason. */
+export const MIN_TITLE_CHAPTERS = 4;
+export const titleBookChapters = (total: number, unit: ReadingUnit): number =>
+  Math.min(20, Math.max(MIN_TITLE_CHAPTERS, Math.round(total / cardTarget(unit))));

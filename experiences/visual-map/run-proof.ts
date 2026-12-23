@@ -2,6 +2,7 @@ import type { AdmissionContext } from "../../core/admission";
 import type { AiBookChapter, AiBookProofRequest, AiProofRun } from "../../core/steps/book-pipeline/ai-proof";
 import type { AiFixRequest } from "../../core/steps/book-pipeline/ai-fix";
 import type { ChapterReadCard, ChapterReadRequest } from "../../core/steps/book-pipeline/chapter-read";
+import { fixesWithBoth } from "../../core/book-pipeline/both-versions";
 import { chapterOverlap } from "../../core/book-pipeline/chapter-overlap";
 import {
   aiProofBody,
@@ -318,13 +319,14 @@ export class RunProof {
       const edits = asked.length
         ? await untilAborted(
             signal,
-            this.host.aiFix(
+            fixesWithBoth(
+              request => this.host.aiFix!(request, run),
               {
                 ...bookStepBase(drive, drive.config.authorModel),
                 chapters: shown.map(at => ({ number: at + 1, title: chapters[at].title, text: chapters[at].text })),
                 targets: asked
               },
-              run
+              chapters.map(chapter => detailBlockOf(chapter.raw) ?? "")
             )
           )
         : [];

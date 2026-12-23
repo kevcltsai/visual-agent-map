@@ -4329,10 +4329,10 @@ export const en = {
   "ui.trust_title": "Trust",
   "ui.trust_low": "Low",
   "ui.trust_low_text":
-    'Not compared with web pages yet: what the AI already knew, a quick research (it only reads search results), or text you wrote or edited. Cards marked "No source found" are Low too. Not necessarily wrong; check before you use it.',
+    'Not compared with web pages yet: what the AI already knew, a quick research (it only reads search results), a research from before this version, or text you wrote or edited. Cards marked "No source found" are Low too. Not necessarily wrong; check before you use it.',
   "ui.trust_mid": "Medium",
   "ui.trust_mid_text":
-    'Compared with the web pages it cites, but some could not be read. Sentences written from those pages are marked "this source could not be read". A card put together from other cards is Medium at most.',
+    "Compared with the web pages it cites, but part of it is not confirmed, mostly because a page could not be read. Those sentences are marked in the note. A card put together from other cards is Medium at most.",
   "ui.trust_high": "High",
   "ui.trust_high_text":
     "Compared with the web pages it cites, and every number on the card was found there. That means the numbers have a source, not that everything is right.",

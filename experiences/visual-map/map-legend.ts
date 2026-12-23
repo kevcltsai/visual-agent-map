@@ -32,13 +32,15 @@ const TRUST = [
 /**
  * 圖例, bottom left of the map: what the sheets under a card and the colour of its frame mean. A small button; it opens by itself the
  * first time a card has more than a summary, and never again once it was closed, on any map. By itself it opens in the first corner
- * where it covers no card (bottom left first) and stays the button when no corner is free. It steps back again where 逐層看 then draws a
- * card under it. One per map view.
+ * where it covers no card (bottom left first) and stays the button when no corner is free. It looks again when the other view (逐層看 or
+ * 摘要全開) draws a card under it. One per map view.
  */
 export class MapLegend {
   private open = false;
   /** Nobody asked for it: it opened by itself. */
   private byItself = false;
+  /** Then: whether 逐層看 was on. */
+  private openedOverLevels = false;
   /** A card is being read: an open legend steps back to its button until it is asked for. */
   private aside = false;
   /** The suggested cards of the selected card stand where the open legend does: it steps back until they are gone. */
@@ -58,7 +60,7 @@ export class MapLegend {
     this.openTrust = openTrust;
     this.root = controls.createDiv("vam-map-legend");
     this.draw();
-    if (this.open && this.byItself) this.later(() => this.leaveLevelCards(), STILL_MS);
+    if (this.open && this.byItself) this.later(() => this.leaveCards(), STILL_MS);
     else this.waitForMarks();
   }
 
@@ -167,13 +169,19 @@ export class MapLegend {
     });
   }
 
-  /** The free corner was found over the map's own cards; 逐層看 draws others in other places. */
-  private leaveLevelCards(): void {
+  /**
+   * The other view draws its cards in other places than those this corner was free of. Asked only once the view changed: a map that was
+   * moved under the open legend does not make it jump.
+   */
+  private leaveCards(): void {
     const { root, canvas } = this;
-    if (!root?.isConnected || !canvas || !this.byItself || this.aside || this.under) return;
+    const stage = canvas?.querySelector<HTMLElement>(".vam-stage");
+    if (!root?.isConnected || !canvas || !stage || !this.byItself || this.aside || this.under) return;
+    const levels = showsLevels(canvas);
+    if (levels === this.openedOverLevels) return;
+    this.openedOverLevels = levels;
     const box = screenRect(root);
-    const cards = canvas.querySelectorAll(LEVEL_CARDS);
-    if (!Array.from(cards, screenRect).some(card => rectsIntersect(card, box))) return;
+    if (!allCards(canvas, stage).some(card => rectsIntersect(card, box))) return;
     this.open = this.byItself = false;
     this.corner = CORNERS[0];
     this.draw();
@@ -224,14 +232,12 @@ export class MapLegend {
     this.open = true;
     this.draw();
     const area = canvas.getBoundingClientRect();
-    const taken = [
-      ...cardBoxes(stage),
-      ...Array.from(canvas.querySelectorAll(`${CONTROLS}, ${LEVEL_CARDS}`), screenRect)
-    ];
+    const taken = [...allCards(canvas, stage), ...Array.from(canvas.querySelectorAll(CONTROLS), screenRect)];
     for (const corner of CORNERS) {
       root.dataset.corner = this.corner = corner;
       if (legendFits(root.getBoundingClientRect(), area, taken)) {
         this.byItself = true;
+        this.openedOverLevels = showsLevels(canvas);
         return this.stop();
       }
     }
@@ -244,6 +250,12 @@ export class MapLegend {
 function screenRect(el: Element): ScreenRect {
   const { left, top, right, bottom } = el.getBoundingClientRect();
   return { left, top, right, bottom };
+}
+function showsLevels(canvas: HTMLElement): boolean {
+  return canvas.querySelectorAll(LEVEL_CARDS).length > 0;
+}
+function allCards(canvas: HTMLElement, stage: HTMLElement): ScreenRect[] {
+  return [...cardBoxes(stage), ...Array.from(canvas.querySelectorAll(LEVEL_CARDS), screenRect)];
 }
 /** Every drawn card with the sheets under it. */
 function cardBoxes(stage: HTMLElement): ScreenRect[] {

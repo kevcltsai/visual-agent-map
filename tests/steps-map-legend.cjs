@@ -14,7 +14,8 @@ function legendHarness({ seen = 0, depth = '1', cardAt = { left: 600, top: 100, 
   const plugin = { settings: { legendSeen: seen }, saves: 0, async saveSettings() { this.saves += 1; } };
   const legend = new MapLegend(() => plugin);
   const card = { depth, getBoundingClientRect: () => cardAt };
-  const stage = { ownerDocument: { defaultView: { MutationObserver: Watch } }, querySelector: () => (Number(card.depth) > 0 ? card : null), querySelectorAll: () => [card] };
+  let cards = [card];
+  const stage = { ownerDocument: { defaultView: { MutationObserver: Watch } }, querySelector: () => (Number(card.depth) > 0 ? card : null), querySelectorAll: () => cards };
   const canvas = { querySelector: () => stage, toggleClass() {}, querySelectorAll: name => (name.includes('.vam-level-card') ? levelCards : []), getBoundingClientRect: () => ({ left: 0, top: 0, right: 1000, bottom: 700 }) };
   let trust = 0, root;
   const at = () => {
@@ -38,10 +39,11 @@ function legendHarness({ seen = 0, depth = '1', cardAt = { left: 600, top: 100, 
     text: () => dom.texts(root).filter(Boolean).join(' '),
     press: name => dom.findAll(root, item => item.tag === 'button' && (item.text ?? '').startsWith(name) || item.attrs?.['aria-label'] === name)[0].click(),
     keepOff: box => legend.keepOff(box && { getBoundingClientRect: () => box }),
-    /** The other view: the map's own card steps back, and 逐層看 draws one at `box`. */
-    levels: box => {
-      card.depth = '0';
-      levelCards.splice(0, 9, { getBoundingClientRect: () => box });
+    /** 逐層看 draws a card at `box` and the map's own steps back; with none, the map's own card is back, at `own`. */
+    view: (box, own = cardAt) => {
+      levelCards.splice(0, 9, ...(box ? [{ getBoundingClientRect: () => box }] : []));
+      card.depth = box ? '0' : depth;
+      cards = box ? [] : [{ getBoundingClientRect: () => own }];
       mount();
       settle();
     },
@@ -120,18 +122,26 @@ test('it steps back to its button from under a list of suggested cards, and come
   assert.match(h.text(), /Summary only/);
 });
 
-test('opened by itself, it steps back where the level-by-level view draws a card under it; asked for, it stays', () => {
-  const under = { left: 300, top: 600, right: 500, bottom: 650 };
-  const beside = { left: 400, top: 600, right: 500, bottom: 650 };
-  const opened = legendHarness();
+test('opened by itself, it leaves a card that the other view draws under it, there and back; asked for, it stays', () => {
+  const left = { left: 300, top: 600, right: 500, bottom: 650 };
+  const right = { left: 700, top: 600, right: 900, bottom: 650 };
+  const opened = legendHarness({ cardAt: left });
   opened.settle();
-  opened.levels(beside);
+  assert.equal(opened.corner(), 'bottom-right');
+  opened.view(right);
+  assert.equal(opened.text(), 'Legend', 'nothing to explain there: the button');
+  opened.view(null, right);
+  assert.equal(opened.corner(), 'bottom-left');
+  assert.match(opened.text(), /Summary only/);
+  opened.view({ left: 400, top: 100, right: 500, bottom: 150 });
   assert.match(opened.text(), /Summary only/, 'nothing under it: it stays');
-  opened.levels(under);
-  assert.equal(opened.text(), 'Legend');
+  opened.view(null, left);
+  assert.equal(opened.corner(), 'bottom-right', 'back over a card of the map: another corner');
+  opened.view(null, right);
+  assert.equal(opened.corner(), 'bottom-right', 'the same view, moved under it: it does not jump');
   const asked = legendHarness({ depth: '0' });
   asked.settle();
   asked.press('Legend');
-  asked.levels(under);
+  asked.view(left);
   assert.match(asked.text(), /Summary only/);
 });

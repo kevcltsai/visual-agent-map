@@ -28,7 +28,9 @@ export class AiSetupModal extends Modal {
     app: App,
     /** Looks for a usable tool again. "ready" closes the card. */
     private readonly look: () => Promise<AiSetupLook>,
-    private shown: NotReady
+    private shown: NotReady,
+    /** The card is gone: the user is back where it was opened from. */
+    private readonly afterClose?: () => void
   ) {
     super(app);
   }
@@ -41,6 +43,8 @@ export class AiSetupModal extends Modal {
     this.closed = true;
     this.watched?.removeEventListener("focus", this.onFocus);
     this.contentEl.empty();
+    // After Obsidian has put the focus back itself, so `afterClose` has the last word on where it goes.
+    window.setTimeout(() => this.afterClose?.(), 0);
   }
   private readonly onFocus = (): void => {
     void this.check();

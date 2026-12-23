@@ -271,10 +271,10 @@ test('fetchQuotePages fetches only the cited pages the proofread did not, that t
 
 test('fetchProofSources keeps each fetched page whole for the sentences, also one too long to send', async () => {
   const urls = ['https://example.org/short', 'https://example.org/long'];
-  const fetch = async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: request.url.endsWith('long') ? 'y'.repeat(200_000) : 'short page text' });
+  const fetch = async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: request.url.endsWith('long') ? 'y'.repeat(270_000) : 'short page text' });
   const text = urls.map(url => `Claim. [a](${url})`).join('\n\n');
   const got = await sourcesMod.fetchProofSources({ parts: [], citations: noteCitations({ parts: ['', text], notes: ['', text], lookup: ['', text], documents: [] }), allowed: urls, fetch, parseHtml: x => x });
-  assert.deepEqual(plain(got.map(s => [s.status, s.page.length])), [['read', 15], ['cut', 200_000]]);
+  assert.deepEqual(plain(got.map(s => [s.status, s.page.length])), [['read', 15], ['cut', 270_000]]);
 });
 
 test('the editor hides the mark of a quote line only: an indented line ending in a mark', () => {

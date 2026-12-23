@@ -83,6 +83,8 @@ export interface NoteCitations {
   unplaced: number;
   /** What the lines of part `chapter` (1 = summary, 2 = detail) holding `quote` cite. */
   of(chapter: number, quote: string): Cited;
+  /** What a piece of the note cites itself. */
+  in(text: string): Cited;
 }
 
 export interface CitationInput {
@@ -162,6 +164,7 @@ export function noteCitations(input: CitationInput): NoteCitations {
     urls: [...urls.values()],
     docs: [...docs],
     unplaced: unplaced.size,
+    in: text => citedIn(text),
     of: (chapter, quote) => {
       const found = (bodyLines[chapter - 1] ?? []).filter(line => line.includes(quote));
       if (!found.length) return { urls: [], docs: [], unresolved: true };

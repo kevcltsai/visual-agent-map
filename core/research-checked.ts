@@ -5,11 +5,14 @@ import type { Note, NotePatch } from "./repository-note-types";
  * Frontmatter `research-checked`: a list of `"v1:<hex>"`, one per full research whose proofread found every number matched to a page
  * (see `allMatched` in core/card-trust.ts). The hash is that of the note's prose as the proofread left it (the same hash as the
  * 查不到來源 mark: pictures, charts and sources are not part of it). It counts while the card's prose matches one entry, so an edit
- * hides it and an undo that brings the text back finds it again. Never shared, exported or sent to an AI.
+ * hides it and an undo that brings the text back finds it again. An entry
+ * that ends in "part" is a text that was compared with its pages and keeps numbers that were not found: 2, not 3. A program step on
+ * the text (a fix between cards) keeps a record as "part": the new words were not compared. Never shared, exported or sent to an AI.
  */
 export const CHECKED_KEY = "research-checked";
 const KEPT = 5;
-const HASH = /^v1:[0-9a-f]{14}$/;
+const HASH = /^v1:[0-9a-f]{14}(?: part)?$/;
+const PART = " part";
 
 const hashesIn = (value: unknown): string[] =>
   (Array.isArray(value) ? value : [value]).filter(
@@ -26,20 +29,41 @@ export function shownChecked(note: Pick<Note, "summary" | "detail" | "researchCh
   return !!note?.researchChecked?.length && note.researchChecked.includes(unsourcedHash(note));
 }
 
+/** Whether the card's prose is exactly what a full research's proofread compared with its pages, all found or not. */
+export function shownCompared(note: Pick<Note, "summary" | "detail" | "researchChecked"> | undefined): boolean {
+  return shownChecked(note) || !!note?.researchChecked?.includes(`${unsourcedHash(note)}${PART}`);
+}
+
 /**
- * Writes the record of a patch into `fm`; `after` is the note as it is saved. `true` adds the saved prose's hash (the newest few are
+ * Writes the record of a patch into `fm`; `before` is the note as it was, `after` the note as it is saved. `true` adds the saved prose's hash (the newest few are
  * kept); `null` removes them all. Any other patch leaves the key as it is: a user's edit simply stops matching.
  */
 export function patchChecked(
   fm: Record<string, unknown>,
   patch: NotePatch,
+  before: () => Pick<Note, "summary" | "detail">,
   after: () => Pick<Note, "summary" | "detail">
 ): void {
   if (patch.researchChecked === null) {
     delete fm[CHECKED_KEY];
     return;
   }
-  if (!patch.researchChecked) return;
-  const hash = unsourcedHash(after());
-  fm[CHECKED_KEY] = [...hashesIn(fm[CHECKED_KEY]).filter(item => item !== hash), hash].slice(-KEPT);
+  const stored = hashesIn(fm[CHECKED_KEY]);
+  const add = (entry: string): void => {
+    const hash = entry.split(" ")[0];
+    fm[CHECKED_KEY] = [...stored.filter(item => item.split(" ")[0] !== hash), entry].slice(-KEPT);
+  };
+  if (patch.researchChecked) {
+    add(`${unsourcedHash(after())}${patch.researchChecked === "part" ? PART : ""}`);
+    return;
+  }
+  if (patch.aiDetail !== "follow-up" || !stored.length) return;
+  const now = unsourcedHash(after());
+  const was = unsourcedHash(before());
+  if (
+    now !== was &&
+    stored.some(item => item.split(" ")[0] === was) &&
+    !stored.some(item => item.split(" ")[0] === now)
+  )
+    add(`${now}${PART}`);
 }

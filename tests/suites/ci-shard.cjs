@@ -192,6 +192,30 @@ test('merge-pr: merges only an open PR into main with a green full run of its he
   assert.match(refusal({ ...pr, base: { ref: 'other' } }, [green]), /into main/);
 });
 
+test('merge-pr: a product change names a complete decision sheet, or says why nothing was decided', async () => {
+  const { decisionRefusal } = await mod('merge-pr.mjs');
+  const sheets = { '2026-12-24-quiet-mark': '', '2026-12-24-安靜的標記': '', '2026-12-24-half': '「證據」還沒填' };
+  const refuse = (body, files = ['experiences/visual-map/view.ts']) => decisionRefusal(body, files, id => sheets[id] ?? 'not on main');
+  for (const body of ['DCS: 2026-12-24-quiet-mark', 'Text\r\nDCS: 2026-12-24-quiet-mark, 2026-12-24-安靜的標記\r\nmore', 'DCS: none - restores the behaviour of 0.39.0']) assert.equal(refuse(body), '');
+  for (const body of [null, '', 'A fix without the line', 'see DCS: 2026-12-24-quiet-mark']) assert.match(refuse(body), /names no decision sheet/);
+  for (const body of ['DCS: none', 'DCS: none - bug']) assert.match(refuse(body), /needs a reason/);
+  for (const body of ['DCS: 2026-12-24-made-up', 'DCS: 2026-12-24-quiet-mark 2026-12-24-made-up', 'DCS: ../../secrets']) assert.match(refuse(body), /is not ready: (not on main|no such sheet)/);
+  assert.match(refuse('DCS: 2026-12-24-half'), /half is not ready: 「證據」還沒填/);
+  assert.equal(refuse('', ['tests/a.cjs', 'docs/x.png', 'README.md', 'scripts/merge-pr.mjs']), '');
+  for (const prompt of ['core/steps/map-chat/a.md', 'ai/prompt-presets/a.md', 'core/blocks/format/a.md', 'experiences/visual-map/steps/a.md']) assert.match(refuse('', [prompt]), /names no decision sheet/);
+  for (const file of ['i18n/en.ts', 'styles.css', 'main.ts', 'core/steps/build.ts']) assert.match(refuse('', ['tests/a.cjs', file]), /names no decision sheet/);
+});
+
+test('merge-pr: a sheet is judged by the team repository\'s own program', async () => {
+  const { checkSheet } = await mod('merge-pr.mjs');
+  const program = 'import sys\nbad = "empty" in open(sys.argv[2], encoding="utf-8").read() or sys.argv[3:] != ["--at", "merge"]\nprint("line one\\nline two" if bad else "ok")\nsys.exit(bad)\n';
+  const read = files => path => files[path] ?? null;
+  assert.equal(checkSheet('a', read({ 'decisions/a.md': 'full', 'scripts/sheet.py': program })), '');
+  assert.equal(checkSheet('a', read({ 'decisions/a.md': 'empty', 'scripts/sheet.py': program })), 'line one; line two');
+  assert.match(checkSheet('a', read({ 'scripts/sheet.py': program })), /decisions\/a\.md is not on main/);
+  assert.match(checkSheet('a', read({ 'decisions/a.md': 'full' })), /sheet\.py is not on main/);
+});
+
 // The case of #721 and #722: each branch adds a line and stays within the limit, the two together do not.
 test('merge-pr: two branches that each pass but break the check together are not merged', async () => {
   const { checkMerged } = await mod('merge-pr.mjs');

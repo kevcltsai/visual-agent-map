@@ -154,6 +154,12 @@ test('coming back: still nothing keeps the card and says so; a signed-in tool cl
   assert.equal(seen.resets, 1); assert.deepEqual(seen.refreshed.sort(), ['claude', 'codex']);
 });
 
+test('closing the card tells the chat that opened it, once, also when a tool was found', async () => {
+  let closed = 0; const back = () => { closed++; };
+  let r = rig(); Gate.bookAiBlocked(r.plugin, back); cards[0].close(); assert.equal(closed, 0, 'after Obsidian has put the focus back'); await wait(); assert.equal(closed, 1);
+  r = rig({ codex: 'out' }); await Gate.aiSignedOut(r.plugin, 'gpt-5.6-luna', { cardClosed: back }); r.now.codex = 'in'; await comeBack(cards[0]); assert.equal(closed, 2, 'the sign-in card, closed by a tool that was found');
+});
+
 test('installed but not signed in: the card turns into the sign-in step of that tool only, and closes after the sign-in', async () => {
   const { plugin, now } = rig();
   Gate.bookAiBlocked(plugin);

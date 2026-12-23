@@ -2,7 +2,7 @@
 import type { ResearchSource } from "../../ai/research-observer";
 import type { TaskContext } from "../../ai/types";
 
-export type ResearchStage = "waiting" | "searching" | "reading" | "writing" | "charts" | "proof" | "recheck" | "image";
+export type ResearchStage = "waiting" | "searching" | "reading" | "writing" | "charts" | "proof" | "image";
 /** A step the card counts ("step 2 of 4"): what the reader can tell apart, not each tool call. */
 export type ResearchStep = "lookup" | "write" | "proof" | "image";
 /**
@@ -40,7 +40,7 @@ export function researchStepOf(progress: ResearchProgress): { index: number; tot
   const step: ResearchStep =
     progress.stage === "writing"
       ? "write"
-      : progress.stage === "proof" || progress.stage === "recheck"
+      : progress.stage === "proof"
         ? "proof"
         : progress.stage === "image"
           ? "image"
@@ -150,11 +150,6 @@ export class ResearchProgressStore {
     else if (stage !== "searching") delete entry.query;
     this.keepReached(entry);
     this.notify(path);
-  }
-  /** The proofread found something with no source and looks for another one: the longest wait of a card, so the card says what it waits for. */
-  secondLook(path: string, now: number): void {
-    const entry = this.get(path);
-    if (entry?.stage === "proof") this.stage(path, entry.attemptId, "recheck", now);
   }
   /** Remembers the furthest step, so that a new attempt (which starts at "waiting") does not count back. */
   private keepReached(entry: ResearchProgress): void {

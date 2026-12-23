@@ -498,8 +498,7 @@ export class ChatResearchRun {
       ].slice(0, CHAT_OPEN_KEPT);
       // Another answer nobody checked: none of the old sentences may be left, yet the user still has something to decide.
       const unsourced = unchecked && !found.length && looked && said !== text ? [text] : found;
-      // Full research looks once more at another source by itself: what is open after that is not offered to be looked up again.
-      const again = unchecked ? renew && prior?.again : !!looked || proof?.lookedTwice === true;
+      const again = unchecked ? renew && prior?.again : !!looked;
       const outcome: ChatLookOutcome | undefined = !looked
         ? undefined
         : unchecked

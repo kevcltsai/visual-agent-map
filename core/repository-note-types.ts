@@ -128,8 +128,8 @@ export interface Note extends PipelineFields {
 export type NotePatch = Partial<Omit<Note, "model" | "reasoning" | "researchUnsourced" | "researchChecked">> & {
   /** Write-only: a proofread's mark, stamped with the saved prose by the repository; `null` removes every mark. */
   researchUnsourced?: { count: number } | null;
-  /** Write-only: `true` records that this saved prose was found all matched (stamped by the repository); `null` removes every record. */
-  researchChecked?: true | null;
+  /** Write-only: `true` records that this saved prose was found all matched, "part" that it was compared but not all found (stamped by the repository); `null` removes every record. */
+  researchChecked?: true | "part" | null;
   /** Write-only: the AI's longer preview, stored as an auto-written preview (never `manual`). */
   autoPreview?: string;
   /** Write-only: the passages a proofread changed. A preview that holds more than the summary keeps its content and takes the same changes. */

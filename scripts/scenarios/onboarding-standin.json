@@ -1,0 +1,140 @@
+{
+ "claude": [
+  {
+   "match": "\"actions\"",
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 898,
+    "cache_read_input_tokens": 100,
+    "output_tokens": 200
+   },
+   "structured": {
+    "reply": "替身：這是演練用的固定回覆，不是 AI 做的。",
+    "actions": [
+     {
+      "kind": "add_child",
+      "parentId": "",
+      "ref": "r",
+      "title": "替身：切洋蔥",
+      "summary": "替身：主卡摘要。"
+     },
+     {
+      "kind": "add_child",
+      "parentId": "new:r",
+      "ref": "a",
+      "title": "替身：為什麼",
+      "summary": "替身：原因那一支。"
+     },
+     {
+      "kind": "add_child",
+      "parentId": "new:r",
+      "ref": "b",
+      "title": "替身：怎麼切",
+      "summary": "替身：做法那一支。"
+     },
+     {
+      "kind": "add_child",
+      "parentId": "new:b",
+      "ref": "c",
+      "title": "替身：刀",
+      "summary": "替身：刀的摘要。"
+     }
+    ],
+    "remaining": "",
+    "changeRequested": true
+   }
+  },
+  {
+   "match": "\"notFound\"",
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 898,
+    "cache_read_input_tokens": 100,
+    "output_tokens": 200
+   },
+   "events": [
+    {
+     "type": "assistant",
+     "message": {
+      "content": [
+       {
+        "type": "tool_use",
+        "id": "standin-1",
+        "name": "WebSearch",
+        "input": {
+         "query": "替身 查詢"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "type": "user",
+     "message": {
+      "content": [
+       {
+        "type": "tool_result",
+        "tool_use_id": "standin-1",
+        "content": "Links: [{\"title\":\"替身來源\",\"url\":\"https://example.com/onion\"}]"
+       }
+      ]
+     },
+     "tool_use_result": {
+      "results": [
+       {
+        "content": [
+         {
+          "title": "替身來源",
+          "url": "https://example.com/onion"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "structured": {
+    "facts": [
+     {
+      "fact": "替身事實",
+      "value": "替身數值",
+      "date": "2026",
+      "url": "https://example.com/onion",
+      "title": "替身來源",
+      "opened": false,
+      "quote": ""
+     }
+    ],
+    "media": [],
+    "notFound": []
+   }
+  },
+  {
+   "match": "\"suggestions\"",
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 898,
+    "cache_read_input_tokens": 100,
+    "output_tokens": 200
+   },
+   "structured": {
+    "summary": "替身：研究後的摘要。",
+    "detail": "### 核心結論\n\n替身：據報，這是演練用的固定筆記，用來確認錄製、重播和匯出接得起來，不是真的內容，也不能放進產品。這裡刻意寫長一點，讓劇本看得出筆記已經存好。[^1]\n\n### 更新紀錄\n\n- 2026-12-22 替身：建立\n\n### 來源\n\n[^1]: [替身來源](https://example.com/onion)",
+    "suggestions": [],
+    "visualReferences": []
+   }
+  },
+  {
+   "match": "\"charts\"",
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 898,
+    "cache_read_input_tokens": 100,
+    "output_tokens": 200
+   },
+   "structured": {
+    "charts": []
+   }
+  }
+ ]
+}

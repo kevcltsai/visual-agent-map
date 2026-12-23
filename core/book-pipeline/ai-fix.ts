@@ -59,6 +59,8 @@ export interface AiFixGuard {
   atlas?: boolean;
   /** A per cent sign after a number is text, also when the quote has none ("25%"; "%%" stays refused). Absent: every rule above as it was. */
   percent?: boolean;
+  /** Round brackets are text, also when the quote has none ("(2021)"; one that would make a link stays refused). Absent: every rule above as it was. */
+  brackets?: boolean;
   /** A book's chapter: no edit may write the name of one of the chapter's listed sources into the text. Absent: every rule above as it was. */
   noSourceNames?: boolean;
 }
@@ -180,7 +182,7 @@ function tryEdit(text: string, edit: RawAiEdit, guard: AiFixGuard): { text: stri
   if (forbiddenSyntax(written)) return { reason: "fix_forbidden_syntax" };
   // allow-list on top of the black-list: a character with Markdown or Obsidian meaning must already be in the quote
   const plain = guard.percent ? written.replace(/(?<=\d\s?)%/g, "") : written;
-  for (const char of Array.from(plain))
+  for (const char of Array.from(guard.brackets ? plain.replace(/[()]/g, "") : plain))
     if (ACTIVE_SYNTAX.includes(char) && !quote.includes(char)) return { reason: "fix_forbidden_syntax" };
   const head = text.slice(0, at);
   // A deleted sentence that was a line of its own leaves no empty line behind.

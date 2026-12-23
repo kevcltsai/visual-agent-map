@@ -54,9 +54,10 @@ The interface is in English, Traditional Chinese and Simplified Chinese; AI answ
 ## How VAM keeps results trustworthy
 
 - **The AI checks before it writes.** Research looks at the whole map, so a card leaves to another card what that card covers. The AI decides on its own whether to search the web; pictures and videos follow Settings → Quality, time and usage.
-- **A second AI call proofreads.** Standard and In-depth research have a separate AI call proofread the note against its sources and fix only the problem sentences. If the proofread cannot run, the note is kept.
+- **Full research goes back to the pages.** AI sometimes writes things a page does not say, so VAM opens the pages the note cites and compares the text with them. A number found on none of them is taken out and named in the note's update log. If this check cannot run, the note is kept.
+- **Each card shows its trust level.** Low, Medium or High says how far the text was compared with its pages. Quick research only reads search results, so it stays Low. High means every number was found on its pages, not that everything is right.
 - **You choose the models.** Drawing the tree and the map chat can use their own, faster model.
-- **You see the cost up front.** Estimates say "at most N AI calls" before a large job starts. **Research all** can use existing data only, or search the web to fill gaps.
+- **You see the usage up front.** Large jobs show an estimate before they start, and **Research all** lets you choose the depth.
 
 ## Privacy
 
@@ -64,7 +65,7 @@ VAM has no telemetry and stores no API keys. AI features start the Codex or Clau
 
 ## Credits and license
 
-Version 0.39.0 (requires Obsidian 1.13.7+) is licensed under AGPL-3.0-only. Published versions 0.22.0–0.36.0 remain under Apache-2.0, while 0.21.0 and earlier remain under AGPL-3.0-only. The Visual Agent Map name and logo are not licensed; see [NOTICE](NOTICE).
+Version 0.40.0 (requires Obsidian 1.13.7+) is licensed under AGPL-3.0-only. Published versions 0.22.0–0.36.0 remain under Apache-2.0, while 0.21.0 and earlier remain under AGPL-3.0-only. The Visual Agent Map name and logo are not licensed; see [NOTICE](NOTICE).
 
 [Report an issue](https://github.com/kevcltsai/visual-agent-map/issues) · [Changelog](CHANGELOG.md) · [AGPL-3.0-only](LICENSE) · [Retained Apache-2.0](LICENSES/Apache-2.0.txt)
 

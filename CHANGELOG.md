@@ -2,52 +2,88 @@
 
 ## [Unreleased]
 
-- **Fixed: merging cards could make you lose text of one of the cards you merged.** It happened in 0.39.0 and versions before it (at least since 0.34.0) when the merged card kept the name already filled in, which is the first card's name. Right after the merge nothing was lost, but the merged card was tied to the first card's old note, Undo failed, and the next edit or research on it wrote over that old note. A merged card now always has its own note, and a merge can be undone.
-  - **If you merged this way and changed nothing since,** VAM ties the card to its merged note by itself when it starts, and a notice names the card. A copy of the map as it was is saved first, in "Note styles/Backups/Notes". The cards you merged are in "Unassigned notes".
-  - **If you did edit or research the merged card since,** VAM leaves it as it is, because it cannot know which text you want. It does the same when it cannot be sure: if no notice names the card and it shows only the first card's text, copy that text to another place before you edit the card. To get the old text back, first copy what you wrote since the merge to another place. Then open Obsidian's Settings → File recovery → Snapshots → View, pick the note with the card's name in the map's "Unassigned" folder, choose the version from the time of the merge and restore it. Obsidian saves a version every few minutes and keeps it for 7 days unless you changed that, and only if File recovery was on. The other cards you merged are unchanged: ⋯ → "Organize notes and folders" → "Unassigned notes" → "Add to mind map".
-- The window that says why a card did not reach High now says first why VAM goes back to the pages: AI sometimes writes things a page does not say. It then lists the sentences by kind (a source that is not yet confirmed, "nothing found" although the page has it, no source given), each with its next step and a link to its page. The ⓘ says the same.
-- Full research: when the check takes a number out of the Detail because none of its sources states it, the card's summary and preview no longer go on stating it. If too little would be left, the sentence stays with "(no source found)" after it and the card does not reach High. A number a page writes with a space, such as 7 萬 8,930, is read as 78,930. A sentence whose source could not be opened stays, marked "(this source could not be read)".
-- Quick research no longer puts a link beside each sentence. It reads search results without opening the pages, so nobody could tell which page held which sentence, and in our check 38 to 47 percent of those links led to a page without the statement. The pages now stand together in the Sources section, with a line saying they were not opened. Links your note already had stay. Full research still gives the source beside the sentence.
-- Fixed: a card that was only integrated from the cards below it, or researched without anything being looked up on the web, no longer shows the trust level Medium. An integration now shows Medium only when every card it was made from was looked up; otherwise Low. The same goes for merged cards. Cards from before this version are told apart by their research time or the web addresses in their text.
-- New: "Report a problem or an idea" in the ⋯ menu at the top right, and "Report this problem" next to a failed AI chat reply or card. Write what happened and press Send; what you wrote becomes a public issue on GitHub; your email address and an error log with your recent button presses, settings and versions go only to its author, and never notes, file names or passwords. If you have built several mind maps and used VAM for a while, it may also ask how it went for you: 10 questions at most, mostly one tap each, with room to write on every page. It asks twice at most and never while AI runs; "No thanks" ends it for good.
-- When an outline import or export, saving the data sources, an integration, a merge, a summary range or an AI draft fails, the message says what happened and what to do in plain words. The program's own error text is in the log only, where a problem report can still take it. Settings now says how many AI tools are installed, not "connected": VAM only checked that they are there.
-- Fixed: the token count was too low whenever Claude searched the web, because the smaller model that does the searching was left out. In the one run recorded both ways VAM showed 53.5k and the real use was 98.3k. The usage panel, the picture book's token limit and the estimates before a book or a full research now count every model. Numbers recorded before this version stay as they were. A token limit you set yourself on a book now also counts the searches, so the book may pause earlier; you can add more and go on.
-- Research all now says at its end which cards it left alone have content but no web source, and where to have them looked up. It no longer calls them researched.
-- Two more numbers step back. The token usage button on the map shows only its icon; point at it for today's number, click it for the details. The picture book's start screen says something about the reading time only when the cards do not fit in it.
-- Fewer words on screen. Gone: the "Researched n / n" count and bar and "Researching n" in the header (while Research all runs, the header still shows how far that run is), the zoom percentage (the command "Zoom to 100%" stays), the dashed frame of a card that is not researched, the "Proofread" tag, the "Searched n, read n sites" line, the count of chapters and the percentage under a picture book's bar, the counts in a chapter's AI proofread box, the card and note counts and file size before sharing, the notes an AI step was built on in the chat's record, and notices for things you already see (a tab rewrite starting, a note style saved or renamed, an outline added). Warnings, failures and what needs you are all still shown. Proofread all now says when it is done or stopped, which cards it changed and which it could not.
-- The picture book's start screen shows the model of each step again, under "More settings", and you change it there; the ⓘ beside each step says what it does and how strong a model it needs, and what you typed stays. The change is saved when you press Start, as the new setting. When writing and proofreading use the same model, a line says that a different one finds more mistakes.
-- Fixed: in the picture book's start screen, a purple line no longer lies on the heading of the whole-book settings while the AI prepares its suggestions. The same line is gone from a reference card on the map while its card is being read.
-- The first map grows while the AI writes it. The titles of the whole first level come first, faint until their cards are written; then each card appears on the empty canvas as soon as it is written, the one being written turns, and a line says how many there are and which branch is next. When the map gets too big to read, a finished branch closes and says how many cards it holds, so the finished map opens on its first level; a map that fits stays open. Stop now keeps the cards that are finished; one undo takes them all back.
-- The picture book's start screen shows the book's language and reading time beside Start; click either one to change it. Neither can change after the book starts. The card for connecting an AI tool says again that maps work without AI, and the chat's ＋ menu says again that the AI reads the whole map's titles and summaries each time.
-- Fixed: the Expand button on a folded card always answers a click. The card's tool row could come up over it while the mouse button was down, and the click was lost.
-- Fixed: after folding a map from the Layout menu, opening a branch again shows its cards beside it. They used to appear far away, often off screen, because the layout moved the folded card and left its hidden cards behind. When the opened cards would still be cut off by the edge, the canvas now moves just enough to show them, at the same zoom.
-- Connecting an AI tool: VAM looks for Codex and Claude Code by itself, now also the ones that come with the ChatGPT and Claude desktop apps and more ways of installing on Windows. Only when it finds neither does a card open, with one sentence and a button to each maker's official installation page. A tool that is installed but not signed in gets a button to its official sign-in page, before the first message goes out instead of an error afterwards. When you come back to Obsidian, VAM looks again by itself; what you typed stays. The usage notice is less than half as long.
-- The first message on an empty map builds its cards at once, however many there are, instead of waiting for Apply. One undo empties the map again; the notes wait in the Unassigned folder, as with any AI reply. Research, new maps and changes to a map that already has cards still ask as before.
-- A picture book now starts from one short screen: pick the kind of book, see the time and tokens beside Start, and go. Reader, reading time, language and the other whole-book settings are under "More settings" with ready values. The AI suggestions for those fields are asked for only when you open them.
-- The settings page is shorter: the time and usage limits have their own page, and rows with nothing to set are gone.
-- A presentation shows only the map. The header keeps one row in a narrower window, and the canvas buttons and hint no longer overlap.
-- The card no longer has two ways into AI: the "AI explore" button is gone from the card toolbar and the right-click menu, so AI starts in the one chat window (Ask AI), which already takes the selected card as its reference. The right-click menu keeps Quick research and Rewrite summary with AI. The palette command is now "Ask AI about the selected card": it opens the chat window with the keyboard in its message field, and a hotkey you bound to it keeps working.
-- Fixed: a picture book's start card no longer shows an expected cost in US dollars. VAM runs on your own subscription, so no money is spent directly; the card shows the cards, the time and the tokens only.
-- Fixed: changing only capital and small letters in the Mind Maps folder name in VAM's settings now works on a Mac or Windows PC; it used to stop with "Folder already exists". When the name differs only by letter case from another folder, the message says what to enter instead.
-- Fixed: editing a picture book's plan in the chat works when a research tree sits beside the book tree on the same map.
-- Fixed: the chapters a picture book lists as needing your look, and the notice that a text came back in another language, are fully in the interface language.
-- Fixed: the view-only notice for a Finder-copied map no longer flashes over another map when the window opens a default map first; it shows only if that copy is still the map on screen after a moment.
-- Picture book plan: before planning the chapters, the AI now reads the title and summary of the research cards each chapter was built from (never their text), and the plan's "章節根據" list shows, per chapter, which research cards it read as links you can click to open them. A chapter with more than 20 research cards says how many were not read. Research cards are only read, never changed.
-- Fixed: starting a picture book from the toolbar on a map with one root topic and no book tree no longer writes into your research cards (the plan paragraph, properties, positions, and later their text). The book now grows first as its own tree beside the research, linked back to it, and the book is written there. A map that already has a book (started or finished) goes on as before.
-- A map folder copied in Finder (same map, cards still pointing at the original folder) now opens view only, with a notice in the top right that points to Duplicate in the title menu, so editing the copy can no longer change the original's notes. A folder you only moved or renamed is not taken for a copy. A greyed card or image menu on such a copy says it is view only and points to Duplicate, instead of "notes loading".
-- Fixed: a plain research (without "plan first, then search") on a card whose Detail has text you wrote no longer merges into it. Your text stays exactly as it is and the new findings are added around it: above it when it has no headings, under your own headings when it has them, as a planned research already did. Undo and redo of that research now put the whole note file back byte for byte (your own spacing and the properties too), as long as nothing else changed the file since; a research again later adds one more dated block rather than replacing the earlier one.
-- Fixed five ways a note or a map could be left in a bad state. Adding, merging or renaming a chapter now works when a research tree sits beside the book tree (it used to fail every time, and the research cards are left exactly as they were). A card is no longer moved onto a sync-conflict copy ("name 2", "name (1)", "conflict") of its missing note. Renaming a card's note to a non-.md extension no longer makes the whole map impossible to open. Cancelling a new card (Esc or a blank name) keeps its note when something was written into it meanwhile, instead of trashing it. Copying a map now copies its pictures too, and a copy that fails leaves nothing behind.
-- A map folder copied in Finder (same map, cards still pointing at the original folder) now opens view only, with a notice in the top right that points to Duplicate in the title menu, so editing the copy can no longer change the original's notes. A folder you only moved or renamed is not taken for a copy.
-- Fixed: undoing or redoing a title or summary you edited on a card no longer writes over words you typed in the note afterwards. The step is refused with a notice and the note stays as you left it.
-- Fixed: an AI answer that happened to contain one of VAM's hidden section markers could make the same write remove a section of your own next to the Detail. The markers are now cut out of the text before it is saved.
-- Fixed: changing the Mind Maps or AIM folder in the settings no longer moves the old folder to the trash when it still holds hidden files.
-- Detailed summary on a whole tree now writes only the cards that have none yet (for example the cards 展開 just added) and leaves the ones that already have it alone, so you no longer redo a whole tree for a few new cards. When every card already has one, a notice says so and points to "Rewrite summary with AI" in a card's menu to write one again.
-- A selected card says again what AI can do with it: its toolbar starts with "AI", a menu of Expand, Research, Integrate and Merge, each with one line on what it does or why it cannot be used now. A pick only puts the sentence in the chat window, with the ways of doing it above the message field; nothing runs until you send it, and the work changes only that card and the cards below it. Integrating asks first when it goes deeper than one level or when subcards were never researched, and says how many notes each choice rewrites and the most AI calls it can make; one Undo takes the whole integration back. Work that stopped or failed says what is left of it and can be tried again. When a card has an earlier chat of its own, the chat window offers it to read. The right-click menu is unchanged.
-- A message that work is done, with its Undo or review button, no longer lies on the buttons of the map's header: while it shows, notices start right under the header, all in one column at the top right. The one-time notices after an upgrade moved there too, from the bottom right. The Undo of a merge that comes too late says why nothing goes back. An integration you stop from the chat no longer leaves a red mark on the card: the chat says it and offers it again.
-- Research from a card's AI menu says beside both depths what they give, in the words of the Research all menu. A picture search in the chat says that it looks online, and the menu entry that swaps a picture of a book says that AI looks for it online.
-- Fixed: in a question tree, a premise you gave in the chat while the question card was selected (or attached) was skipped with "the AI did not see the full note", so the question card kept no background and the AI asked again next time. The card's brief now stays writable whenever it was sent to the AI.
-- After a full research, a web source's footnote can carry the page's own sentence for the facts the proofread found right (「原文」, at most three, copied word for word from the fetched page and checked by the program), with an "Open page" link that asks the browser to scroll to it. No sentence is ever made up or swapped for a similar one; quick research, older notes, tone tabs and illustrated books stay as they are.
-- A full web research now writes down, when it cites a page, the sentence it rests on; the program opens every cited page itself (not only the eight the proofread reads) and shows a sentence only when it finds it there word for word. Every cited page of that research gets a result: the sentence, or "Original: not found" with the reason (the page could not be opened, or no sentence matches). No extra AI call; quick research is unchanged. In Live Preview the program mark at the end of these lines is hidden unless the cursor is on the line.
+## [0.40.0] - 2026-12-24
+
+This version fixes a bug that could lose note text when you merged cards, checks a full research against the pages it cites, and gets you to your first map in fewer steps.
+
+### Please read: merging cards could lose text
+
+In 0.39.0 and earlier (at least since 0.34.0), merging cards and keeping the name already filled in tied the merged card to the first card's old note. Undo failed, and the next edit or research on the card wrote over that old note. Now a merged card has its own note, a merge can be undone, and the cards' summaries come along.
+
+- **If you merged this way and changed nothing since,** VAM repairs the card when it starts and a notice names it. A copy of the map is saved first, in "Note styles/Backups/Notes". The cards you merged are in "Unassigned notes".
+- **If you edited or researched the merged card since,** VAM leaves it as it is, because it cannot know which text you want. The same goes when it is not sure: if no notice names the card and it shows only the first card's text, copy that text to another place before you edit the card.
+- **To get overwritten text back:** first copy what you wrote since the merge to another place. Then open Obsidian's Settings → File recovery → Snapshots → View, pick the note with the card's name in the map's "Unassigned" folder, and restore the version from the time of the merge. Obsidian keeps versions for 7 days unless you changed that, and only if File recovery was on. The other cards you merged are unchanged: ⋯ → "Organize notes and folders" → "Unassigned notes" → "Add to mind map".
+
+### Trust levels are stricter, so many of your cards will now show Low
+
+After the update, cards from a quick research and cards from a full research made with an older version show **Low**. Your notes have not changed and nothing in them became wrong. The level now means one thing: how far the text was compared with the web pages it cites.
+
+- **Low:** not compared with web pages, or with no record of it: what the AI already knew, a quick research (it only reads search results), any research from an older version, or text you wrote or edited. It is not necessarily wrong; check before you use it.
+- **Medium:** compared, but part of it is not confirmed, mostly because a page could not be read. Those sentences are marked in the note. A card put together from other cards is Medium at most.
+- **High:** compared, and every number on the card was found on its pages. The numbers have a source; that does not mean everything is right.
+
+**What you can do:** nothing, for cards you only browse; there is no need to redo them all. For the cards that matter to you, run a full research again. The ⓘ beside the levels on the map says the same and lets you pick the cards.
+
+### Full research goes back to the pages
+
+- AI sometimes writes things a page does not say. After writing, VAM now opens the pages the note cites and compares each sentence with them. A sentence that does not match is rewritten and compared again.
+- A number found on none of the pages is taken out, and the note's update log names it. When a page could not be opened the sentence stays, marked "(this source could not be read)".
+- A source's footnote can show the page's own sentence, copied word for word, with a link that opens the page there.
+- When a card does not reach High, a window lists the sentences that kept it back, and what to do about each kind.
+- While the check runs, the card says that you can already read the note.
+- Quick research lists the pages it found at the end of the note instead of beside each sentence. It never opened those pages, and in our check 38 to 47 percent of such links led to a page without the statement.
+
+### Your first map, in fewer steps
+
+- VAM looks for Codex and Claude Code by itself, also inside the ChatGPT and Claude desktop apps. If it finds neither, a card links to the official installation pages. If you are not signed in, it says so before your first message goes out.
+- A question you could not send yet is kept and waits in the field, also after a restart.
+- In Traditional Chinese you can open a finished example map before you connect an AI tool.
+- The first map grows on the canvas while the AI writes it. Its cards are made at once, without Apply, and one undo takes them all back. If the AI fails midway or you stop it, the finished cards stay.
+
+### AI on a card and in the chat
+
+- A selected card has an "AI" menu again: Expand, Research, Synthesize and Merge, each with one line on what it does. A pick only prepares the message; nothing runs until you send it.
+- After a research started in the chat, the answer comes first, then any sentences without a source and what you can do about them.
+- Asking for a "quick research" in the chat now runs a quick research, not a full one. "Check the sources" under the answer runs the full one.
+- After an undo, or a later research on the same card, the chat no longer shows the old state as if it still stood.
+
+### Picture books
+
+- A book starts from one short screen: pick the kind of book, see the time and tokens beside Start, and go. Everything else, the model of each step included, is under "More settings" with values filled in.
+- Everything a finished book still wants you to look at can now be opened, fixed or skipped.
+- Starting a book beside your research no longer writes into the research cards. The book gets its own tree, and its plan shows which research cards each chapter was built from.
+- Rewriting a chapter keeps the notes you wrote in it.
+
+### Quieter, and clearer when something goes wrong
+
+- Fewer words and numbers on the map: gone are the "Researched n / n" bar, the zoom percentage, the "Proofread" tag and the dashed frame of cards not yet researched. Warnings, failures and what needs you still show.
+- When Research all, Proofread all or Detailed summary ends, the message says what changed, names the cards that failed, and says what to do next.
+- Failure messages say in plain words what happened and what to do.
+- "Report a problem or an idea" is new in the ⋯ menu at the top right. What you write becomes a public issue on GitHub. Your email address and an error log go only to the author, never notes, file names or passwords.
+- If you have used VAM for a while, it may ask how it went: at most 10 questions, at most twice, and "No thanks" ends it for good.
+
+### Token counts are higher because they are now right
+
+- When Claude searched the web, the smaller model that does the searching was not counted. In the one run we could compare, VAM showed 53.5k and the real use was 98.3k. The usage panel, the book limit and the estimates now count every model. Numbers recorded before stay as they were.
+- Estimates before a run are still rough: the allowance for the search model comes from that one run.
+- A token limit you set on a book counts the searches too, so the book may pause earlier. You can add more and go on.
+
+### Fixes
+
+- A map folder copied outside Obsidian opens view only and points to Duplicate, so editing the copy no longer changes the original's notes.
+- A research on a card with text you wrote leaves your text as it is and adds the findings around it.
+- Undoing or redoing a title or summary no longer writes over words you typed in the note afterwards.
+- "Detailed summary" on a whole tree writes only the cards that have none yet.
+- Changing the Mind Maps or AIM folder in the settings no longer moves the old folder to the trash when it holds hidden files, and changing only capital letters in the name works.
+- A card is no longer moved onto a sync-conflict copy of its missing note, cancelling a new card keeps a note that was written into meanwhile, and copying a map copies its pictures too.
+- Expand on a folded card always answers a click, and its cards open beside it.
+- In a question tree, a premise you give in the chat is saved on the question card.
+- Notices no longer cover the buttons at the top of the map, and narrow windows keep their words and cards in sight.
+
+### Known limits
+
+- Undoing a full research can take two undos: first the changes of the check, then the research.
+- A plan in the AI chat that waits for Apply is lost when the plugin updates, Obsidian restarts or the map is closed. Apply or cancel it before you update.
 
 ## [0.39.0] - 2026-12-20
 

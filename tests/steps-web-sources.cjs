@@ -134,10 +134,8 @@ test('AiTaskService: a rewrite that drops an earlier marker gets it back; a run 
 });
 test('AiTaskService: a reply that copies the previous marker loses it once this run opened the page, and keeps it once otherwise', async () => {
   const prev = `See [f](${FAKE}) ${M}`;
-  // A Standard run writes the citation as a number, so the page and its marker stand in the sources.
-  const cited = `See [^1]\n\n### Sources\n\n[^1]: [f](${FAKE})`;
-  assert.equal((await rig([FAKE], prev).askModel(standard({ detail: prev }), 'gpt-6-luna', 'low')).detail.trim(), cited);
-  assert.equal((await rig([], prev).askModel(standard({ detail: prev }), 'gpt-6-luna', 'low')).detail.trim(), `${cited} ${M}`);
+  assert.equal((await rig([FAKE], prev).askModel(standard({ detail: prev }), 'gpt-6-luna', 'low')).detail, `See [f](${FAKE})`);
+  assert.equal((await rig([], prev).askModel(standard({ detail: prev }), 'gpt-6-luna', 'low')).detail, prev);
 });
 test('AiTaskService: a URL the user, the task or a reference gave stays plain even if the previous Detail marked it', async () => {
   const prev = `[u](https://user.example/b) ${M}\n[t](https://task.example/c) ${M}\n[r](https://ref.example/d) ${M}\n[f](${FAKE}) ${M}`;

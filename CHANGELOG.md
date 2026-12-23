@@ -85,6 +85,7 @@ After the update, cards from a quick research and cards from a full research mad
 ### Other changes
 
 - New research notes let the AI choose the sections that fit the topic. A style you saved stays, and notes you already have keep their sections. If you had picked the general style before this version, pick it once more: it was the default then, so VAM could not tell that you chose it.
+- The example questions on the first screen show a small picture of the result each one builds.
 - One box on the map is now called a "card" everywhere.
 - Removing the selected cards acts at once, with Undo in the notice, instead of asking first.
 - A card being researched shows how many of its steps are done, and a researched card shows the questions its note leaves open.

@@ -224,4 +224,4 @@ At levels 1, 2, 3, and 4, 閱讀 → 編輯 and 編輯 → 閱讀 both land on t
 
 Commit `2ff02bd07` is the earlier functional bug-fix set: fit and zoom floor, root click, chips, history, Alt+arrow, chat target, delete and undo, one undo for add and rename.
 
-Uncommitted WIP on top of that commit includes the reading page, outline, mode switch, read-only chat, naming updates, and the tests described above. None of that WIP has been built or tested. The last `git push` of `2ff02bd07` was refused by the pre-push tests; those failures were edited afterwards and not re-run.
+Commit `c63dbe9e2` holds the later WIP: the reading page, outline, mode switch, read-only chat, naming updates, and the tests described above. That commit has not been built or tested. `git push` of it was refused by the pre-push lint: `view.ts` has a parse error at `askLevelAi` (the method was inserted after the class closed), plus lint errors in `level-view-host.ts` and `reading-page.ts`, and an unused `THIN` in `level-view.ts`. The earlier push of `2ff02bd07` was refused by pre-push tests; those failures were edited afterwards and not re-run. The branch is not on the remote.

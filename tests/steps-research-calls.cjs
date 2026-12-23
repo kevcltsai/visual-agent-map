@@ -163,3 +163,10 @@ test('with web research off a chat picture is never searched for, so it is no ca
   assert.equal(M.estimateChatCalls([find, place], { selectedCount: 0 }, { web: false }), 0);
   assert.equal(M.estimateChatCalls([{ ...research(['a']), images: true }], { selectedCount: 0 }, { web: false, depth: 'fast' }), 1, 'nor when this request asks for pictures');
 });
+
+test('a style that leaves the sections to the AI adds one call to a research that opens pages, none to a brief or offline one', () => {
+  const with1 = basis => M.researchCardCalls({ ...basis, sectionDraft: true }) - M.researchCardCalls(basis);
+  assert.equal(with1({ depth: 'normal' }), 1);
+  assert.equal(with1({ depth: 'fast' }), 0);
+  assert.equal(with1({ depth: 'normal', web: false }), 0);
+});

@@ -72,9 +72,9 @@ export function deepSummaryWanted(context: TaskContext): boolean {
   );
 }
 
-/** The outline-first step of a card research: standard and deep depth, with the map tree. */
+/** The outline-first step of a card research: standard and deep depth, with the map tree. Not when the look-up already drafted the outline: two would compete. */
 export function outlineWanted(context: TaskContext): boolean {
-  return mapTreeWanted(context) && context.researchDepth !== "fast";
+  return mapTreeWanted(context) && context.researchDepth !== "fast" && !context.lookup?.outlined;
 }
 
 /**

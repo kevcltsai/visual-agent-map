@@ -30,6 +30,7 @@ import { noteLanguageOf, translateNote, type ContentLanguage } from "../../i18n"
 import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
 import { standardTemplate, type DetailTemplate } from "../../ai/detail-templates";
 import { numberSources, numbersWanted } from "../../core/numbered-sources";
+import { quietSources } from "../../core/quiet-sources";
 import { guardGivenMedia } from "../../ai/markdown-neutralize";
 import { noteNumbers, numberTokens } from "../../core/evidence-tokens";
 import { type Note } from "../../repository";
@@ -40,10 +41,8 @@ import {
   chooseSourceQuotes,
   chooseWriterQuotes,
   mergeSourceQuotes,
-  missingSourceQuotes,
   setSourceQuotes,
-  shownPassages,
-  type QuoteMissing
+  shownPassages
 } from "../../core/source-quotes";
 import { markNumberGaps, NUMBER_CHECK_ENABLED } from "../../core/source-number-check";
 import { COVERAGE_REMOVES, dropUncovered, markUnreadSources, statedText } from "../../core/number-coverage";
@@ -439,7 +438,7 @@ export class ResearchProof {
         outcome.noSources = true;
       }
       // The page sentences: the proofreader's for the facts it found right, then the writer's for each page it cited; every one is
-      // checked against the page the program fetched. A cited page of this run with none gets the line that says why.
+      // checked against the page the program fetched.
       const pageOf = (url: string): string | undefined => {
         const key = webUrlKey(url);
         const source = sources.find(item => item.url && webUrlKey(item.url) === key);
@@ -467,7 +466,7 @@ export class ResearchProof {
         }
       }
       // The extra pages were fetched while the proofreader and the fix ran. A page not in yet when the time is nearly up is left
-      // out (no sentence, no line saying why): the proofread work already done is never lost to a slow page.
+      // out (no sentence): the proofread work already done is never lost to a slow page.
       await Promise.race([
         morePages.catch(() => undefined),
         new Promise<void>(resolve =>
@@ -513,9 +512,6 @@ export class ResearchProof {
         proof?.compared ? shownPassages(backed) : proof ? chooseSourceQuotes(proof.quotes, parts) : new Map(),
         chooseWriterQuotes(result.sourceQuotes ?? [], pageOf)
       );
-      const missing = everyPage
-        ? missingSourceQuotes(sources, fresh, pageInput.allowed, pageOf, result.sourceQuotes ?? [])
-        : new Map<string, QuoteMissing>();
       // The quotes go with the fix in one write; without a fix they are a write of their own (one undo step either way).
       let previewOut = result.preview;
       let detail = applied?.detail ?? saved.detail;
@@ -684,7 +680,7 @@ export class ResearchProof {
         }
       }
       // A sentence that cites a page the program could not read says so, so the reader sees what stands on a source nobody read.
-      if (everyPage && CLAIM_CHECK_ENABLED && !summaryLeftByProof(saved)) {
+      if (everyPage && CLAIM_CHECK_ENABLED) {
         // A page too long to be sent whole was not read either.
         const cut = new Set(sources.flatMap(item => (item.status === "cut" && item.url ? [webUrlKey(item.url)] : [])));
         const readPageOf = (url: string): string | undefined => (cut.has(webUrlKey(url)) ? undefined : pageOf(url));
@@ -750,10 +746,20 @@ export class ResearchProof {
           own: context.detail
         });
       // (Switched off, see NUMBER_CHECK_ENABLED.) The numbers of the note's sentences that stand in none of the page sentences of the sources they cite are named under those sources.
-      const quoted =
+      const sentences =
         everyPage && NUMBER_CHECK_ENABLED
-          ? markNumberGaps(setSourceQuotes(detail, fresh, input.language, missing), input.language, pageOf)
-          : setSourceQuotes(detail, fresh, input.language, missing);
+          ? markNumberGaps(setSourceQuotes(detail, fresh, input.language), input.language, pageOf)
+          : setSourceQuotes(detail, fresh, input.language);
+      // Last of all: what a reader is shown of the passages.
+      const compared = new Map(
+        [...fresh.values()]
+          .flat()
+          .flatMap(item => (typeof item !== "string" && item.said ? [[item.shown, item.said] as const] : []))
+      );
+      const quoted = quietSources(sentences, input.language, {
+        compared,
+        ...(record ? { untouched: record.kept.join("\n") } : {})
+      });
       if (quoted !== detail && (!record || chartPreserves(record, quoted))) detail = quoted;
       if (removed.length && !record) detail = logRemoved(detail, removed, input.language, localDate(new Date()));
       const summaryCut = summaryOut !== (applied?.summary ?? saved.summary);

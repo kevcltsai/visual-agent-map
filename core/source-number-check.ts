@@ -436,5 +436,5 @@ export function markNumberGaps(
     if (amounts.length > NUMBER_GAP_MAX) named.push("…");
     next.set(key, [...(next.get(key) ?? []), sourceNumberGapLine(language, url, named, shared.has(key))]);
   }
-  return attachSourceQuotes(bare, next, language);
+  return attachSourceQuotes(bare, next);
 }

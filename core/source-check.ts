@@ -68,7 +68,7 @@ export const bare = (text: string): string =>
 const squeezed = (text: string): string => bare(text).normalize("NFKC").replace(/\s+/g, "");
 
 /** The sentences of a line, each with the citations that follow its full stop. */
-function sentencesOf(line: string): string[] {
+export function sentencesOf(line: string): string[] {
   const out: string[] = [];
   for (const piece of linkSafeSentences(line)) {
     const cited = out.length ? (LEADING_CITATION.exec(piece)?.[0] ?? "") : "";

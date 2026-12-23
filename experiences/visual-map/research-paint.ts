@@ -46,7 +46,7 @@ export interface ResearchPaintHost {
     revealPath(path: string): Promise<boolean>;
     readonly uiParts: Pick<UiParts, "newMenu" | "openMapModal" | "iconButton">;
     readonly researchStatus: ResearchStatus;
-    readonly historyTravel: Pick<HistoryTravel, "undoStep">;
+    readonly historyTravel: Pick<HistoryTravel, "undoStep" | "offeredByReply">;
     readonly researchBar: Pick<ResearchBar, "proofOffered" | "chooseProof" | "finishRest">;
   };
 }
@@ -396,6 +396,8 @@ export class ResearchPaint {
     button.createSpan({ cls: "vam-just-done-close", text: "✕" });
     button.addEventListener("click", () => store.seeAll(mapId));
     if (!step || !this.host.session().history.stepsBackTo(step)) return;
+    // One 「復原」 at a time: the one beside the reply that did it, while the chat shows that reply.
+    if (this.host.owner().historyTravel.offeredByReply(step)) return;
     const undo = parent.createEl("button", { cls: "vam-just-done-undo", attr: { type: "button" } });
     setIcon(undo.createSpan(), "undo-2");
     undo.createSpan({ text: t("ui.undo") });

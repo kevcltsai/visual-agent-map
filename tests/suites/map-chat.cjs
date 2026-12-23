@@ -4522,6 +4522,21 @@ integrationTest('undo: taking back only the map name is not written down as undo
   await travel(false); assert.equal(h.view.map.nodes.length, 4); assert.equal(await undone(), false); await travel(false); assert.equal(h.view.map.nodes.length, 0); assert.equal(await undone(), true); await travel(true); assert.equal(await undone(), false);
 });
 
+integrationTest('undo: only one 「復原」 at a time: beside the reply while the chat shows it, in the header once the chat is closed or the reply is gone', async () => {
+  const h = await harness({}); await h.view.mapWrite.hydrate(); h.repaint(); const { chat, map, notes, session } = h.view; const step = { label: 'integration', undo: async () => {}, redo: async () => {} };
+  let drawn = 0; h.view.researchPaint.followDone = () => { drawn += 1; };
+  // `redrawn`: the header was told to follow what just happened.
+  const inHeader = (redrawn = true) => { assert.equal(drawn > 0, redrawn); drawn = 0; const bar = dom.element('div'); h.view.researchPaint.renderResearchProgress(bar, null); return findAll(bar, item => /vam-just-done-undo/.test(item.cls ?? '')).length; };
+  notes.get(map.nodes[0].id).status = 'completed'; session.history.pushSolo(step); h.view.noteRecord.justDone.made(map.id, map.nodes[0].id, step);
+  if (!chat.isOpen) chat.setOpen(true);
+  drawn = 0; assert.equal(inHeader(false), 1, 'no reply offers it');
+  chat.begin('integrate'); chat.finish('Done.', [{ status: 'done', text: 'Integrated' }]); chat.markTurn({ replyUndo: { token: step } });
+  assert.equal(inHeader(), 0, 'the reply has it');
+  chat.setOpen(false); assert.equal(inHeader(), 1, 'closed');
+  chat.setOpen(true); assert.equal(inHeader(), 0, 'open again');
+  chat.markTurn({ replyUndo: { token: {} } }); assert.equal(inHeader(), 1, 'the reply undoes something else');
+});
+
 integrationTest('undo: with two rounds of one task, the line counts what still stands, and says Undone when nothing does', async () => {
   const h = await harness({}); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; const [first, second] = [{}, {}]; const at = new Map([[first, 'top'], [second, 'top']]); chat.host.replyUndoState = step => at.get(step);
   const answer = (step, text) => ({ role: 'assistant', text, lines: [{ status: 'done', text: `${text} 1` }, { status: 'done', text: `${text} 2` }], written: { step } });

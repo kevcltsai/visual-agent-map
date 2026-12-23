@@ -540,6 +540,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   get wantsOpen(): boolean {
     return this.open;
   }
+  showsUndoOf(step: object): boolean {
+    return this.shown && this.messages.some(message => message.replyUndo?.token === step);
+  }
   get isHero(): boolean {
     return this.hero;
   }
@@ -2506,6 +2509,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.renderGuide();
     this.refreshSave();
     if (stick) this.scrollToEnd();
+    this.replyParts.followUndo(this.messages, () => this.host.undoMoved?.());
   }
 
   private buildRow(message: MapChatMessage): {

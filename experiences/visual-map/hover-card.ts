@@ -110,6 +110,8 @@ export class HoverCard {
     preview.addEventListener("mouseenter", () => this.clearHoverTimer());
     preview.addEventListener("mouseleave", () => this.hideHoverCardSoon());
     preview.createEl("strong", { text: note.title });
+    // Why the card is marked and what to do about it: here only, so nothing else opens over the cards around it.
+    if (card.dataset.changeWhy) preview.createDiv({ cls: "vam-hover-why", text: card.dataset.changeWhy });
     const path = this.map?.nodes.find(node => node.id === card.dataset.nodeId)?.path ?? "";
     // Only while a run is in flight on this topic (its block is hidden until there is something to show).
     this.hoverResearch = null;
@@ -144,11 +146,9 @@ export class HoverCard {
       right: box.right - host.left,
       bottom: box.bottom - host.top
     });
-    // The hovered card's own tool row and change reason stay uncovered; so do the tools and resize handles of a selected card beside it.
-    const own = [".vam-node-tools", ":scope > .vam-change-why"].flatMap(selector => {
-      const box = card.querySelector<HTMLElement>(selector)?.getBoundingClientRect();
-      return box && box.width > 0 ? [local(box)] : [];
-    });
+    // The hovered card's own tool row stays uncovered; so do the tools and resize handles of a selected card beside it.
+    const tools = card.querySelector<HTMLElement>(".vam-node-tools")?.getBoundingClientRect();
+    const own = tools && tools.width > 0 ? [local(tools)] : [];
     const selected = [...this.mapCanvas.cardEls.values()]
       .filter(other => other !== card && other.classList.contains("is-selected"))
       .flatMap(other => [other, other.querySelector<HTMLElement>(".vam-node-tools")])

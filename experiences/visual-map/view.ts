@@ -4151,6 +4151,7 @@ export class VisualAgentMapView extends ItemView {
       openLink: (href, newLeaf) => void this.app.workspace.openLinkText(href, this.path, newLeaf),
       activeElement: () => this.contentEl.ownerDocument?.activeElement ?? null,
       layoutChanged: () => this.chatWindow.layoutChanged(),
+      undoMoved: () => this.chatWindow.undoMoved(),
       width: () => this.chatWindow.chatWidth(),
       widths: setWidth => this.chatWindow.chatWidths(setWidth),
       stateChanged: () => this.emptyMap.refreshEmptyMap(),
@@ -5288,6 +5289,7 @@ export class VisualAgentMapView extends ItemView {
       contentEl: () => this.contentEl,
       viewportEl: () => this.mapCanvas.viewportEl,
       closed: () => this.closed,
+      followDone: id => this.researchPaint.followDone(id),
       hiddenTab: () => this.mapCanvas.hiddenTab(),
       mapWindowIsActive: () => this.mapCanvas.mapWindowIsActive(),
       placeMapTools: () => this.canvasChrome.placeMapTools()

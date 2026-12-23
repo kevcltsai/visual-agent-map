@@ -171,7 +171,6 @@ export class CardToolbar {
     visible: ScreenRect
   ): void {
     for (const name of ["is-below", "is-side-left", "is-side-right"]) tools.toggleClass(name, false);
-    card.toggleClass("has-tools-below", false);
     tools.style.removeProperty("--vam-tools-inset");
     tools.style.removeProperty("translate");
     tools.style.removeProperty("--vam-tools-gap");
@@ -206,11 +205,7 @@ export class CardToolbar {
       title: titleBox && titleBox.right > titleBox.left && titleBox.bottom > titleBox.top ? titleBox : undefined
     });
     // Panning moves every card alike, so the side and inset chosen here stay right. In memory only, like keyboard navigation.
-    if (spot.side === "bottom") {
-      tools.toggleClass("is-below", true);
-      // Why the card is marked, shown under it to a keyboard user, goes above then.
-      card.toggleClass("has-tools-below", true);
-    }
+    if (spot.side === "bottom") tools.toggleClass("is-below", true);
     if (spot.side === "left" || spot.side === "right") {
       tools.toggleClass("is-align-left", false);
       tools.toggleClass(spot.side === "left" ? "is-side-left" : "is-side-right", true);

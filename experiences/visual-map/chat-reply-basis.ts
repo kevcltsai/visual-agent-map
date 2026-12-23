@@ -101,6 +101,15 @@ export class ChatReplyBasis {
     if (token) this.showUndoState(button, token);
   }
 
+  private lastUndo: object | undefined;
+  /** The conversation was drawn: `moved` is told when the last 「復原」 in it is another one, or gone. */
+  followUndo(messages: readonly MapChatMessage[], moved: () => void): void {
+    const undo = messages.filter(message => message.replyUndo).at(-1)?.replyUndo?.token;
+    if (undo === this.lastUndo) return;
+    this.lastUndo = undo;
+    moved();
+  }
+
   /**
    * A control of a restored conversation: it says it is no longer valid (aria-disabled, the stale class) and does nothing, with
    * mouse or keyboard. It stays reachable by Tab so its explanation can be read.

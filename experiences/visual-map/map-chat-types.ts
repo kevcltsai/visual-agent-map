@@ -606,6 +606,8 @@ export interface MapChatHost {
   planReview?(): boolean;
   /** The panel opened, closed, folded to the narrow edge or went to the opening screen; the view makes room for it. */
   layoutChanged(open: boolean): void;
+  /** The replies that carry an 「復原」 are other ones than before. */
+  undoMoved?(): void;
   /** Width in pixels of the side window (the view remembers it). */
   width?(): number;
   /** The widths the pane gives the window for a set width (docked, and laid over a narrow pane); null when the pane is unknown. */

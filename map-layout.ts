@@ -916,16 +916,32 @@ export interface CardBox {
 }
 /** More pairs than this (a very large group on a very large map) are not worth the wait at a drop: the cards stay where they were let go. */
 const MAX_PLACE_PAIRS = 20_000;
+/** A place on the other side of the parent has to be this much nearer to be taken: from there the line goes back around the card. */
+const OTHER_SIDE_COST = 1.5;
+
+/**
+ * Whether a card let go at `drop` is, once moved on, still on the side of its parent it belongs to: the side it was let go on,
+ * or, let go over the parent itself, the side it came from (`from`).
+ */
+export function sameSideOf(parent: CardBox, from: CardBox, drop: CardBox): (dx: number, dy: number) => boolean {
+  const across = (box: CardBox): number => (box.x >= parent.x + parent.w ? 1 : box.x + box.w <= parent.x ? -1 : 0);
+  const along = (box: CardBox): number => (box.y >= parent.y + parent.h ? 1 : box.y + box.h <= parent.y ? -1 : 0);
+  const side = across(from) ? across : along;
+  const wanted = side(drop) || side(from);
+  return (dx, dy) => !wanted || side({ ...drop, x: drop.x + dx, y: drop.y + dy }) === wanted;
+}
 
 /**
  * How far dropped cards have to move to stand clear of the others, by the shortest way and as one block; no move when they
  * cover none. The others never move. `gap`: the space kept once they do have to move; between two cards half of it is enough, so
- * a card fits back into the row it was dragged out of.
+ * a card fits back into the row it was dragged out of. `keepsSide`: whether a move leaves the cards on their parents' side,
+ * which is preferred when the ways are about as long.
  */
 export function nearestFreeOffset(
   dropped: readonly CardBox[],
   others: readonly CardBox[],
-  gap: number
+  gap: number,
+  keepsSide: (dx: number, dy: number) => boolean = () => true
 ): { x: number; y: number } {
   const none = { x: 0, y: 0 };
   const hits = (dx: number, dy: number, room: number): boolean =>
@@ -951,12 +967,12 @@ export function nearestFreeOffset(
   for (const x of xs) {
     if (Math.abs(x) >= far) break;
     for (const y of ys) {
-      const way = Math.hypot(x, y);
-      if (way >= far) break;
-      if (hits(x, y, gap / 2)) continue;
+      const straight = Math.hypot(x, y);
+      if (straight >= far) break;
+      const way = keepsSide(x, y) ? straight : straight * OTHER_SIDE_COST;
+      if (way >= far || hits(x, y, gap / 2)) continue;
       best = { x, y };
       far = way;
-      break;
     }
   }
   return best;

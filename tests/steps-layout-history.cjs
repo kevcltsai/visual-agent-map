@@ -590,6 +590,17 @@ test('nearestFreeOffset: the shortest way out, past a second card it would land 
   assert.deepEqual(way(box(0, 40), box(0, 0), box(0, 116)), [0, 16], 'a place with half the gap to the next card will do');
 });
 
+test('nearestFreeOffset: of two ways about as long, the one on the same side of the parent; a much nearer place still wins', () => {
+  const { nearestFreeOffset, sameSideOf } = load('map-layout.ts');
+  const box = (x, y, w = 100, h = 50) => ({ x, y, w, h });
+  const parent = box(0, 0, 100, 400), from = box(200, 0);
+  const way = (at, others) => { const { x, y } = nearestFreeOffset([at], [parent, ...others], 10, sameSideOf(parent, from, at)); return [x, y]; };
+  assert.deepEqual(way(box(-10, 100), []), [120, 0], 'let go over the parent, a little nearer to its left: right, where it came from');
+  assert.deepEqual(way(box(-80, 100), []), [-30, 0], 'nearly off it on the left: there');
+  assert.deepEqual(way(box(-150, 100), [box(-150, 90)]), [0, 50], 'let go beside the parent on the left on purpose: it stays there');
+  assert.equal(nearestFreeOffset([box(-10, 100)], [parent], 10).x, -100, 'without a parent only the way counts');
+});
+
 test('diagrams VAM adds to a card by itself count as part of the step that wrote it; anything else on top hides its Undo', () => {
   const { History } = load('map-history.ts');
   const h = new History();

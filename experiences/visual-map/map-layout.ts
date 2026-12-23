@@ -16,6 +16,7 @@ import {
   cardsOverlapAny,
   type CardBox,
   nearestFreeOffset,
+  sameSideOf,
   resolveLayout,
   DEFAULT_CARD_HEIGHT,
   layoutOf,
@@ -313,13 +314,24 @@ export class MapLayout {
     const roots = this.rootsOf(map);
     const dropped: CardBox[] = [];
     const others: CardBox[] = [];
-    for (const node of visibleNodes(map.nodes)) {
-      const box = this.topicBox(node, DEFAULT_CARD_HEIGHT, map, roots);
+    const nodes = visibleNodes(map.nodes);
+    const boxes = new Map(nodes.map(node => [node.id, this.topicBox(node, DEFAULT_CARD_HEIGHT, map, roots)]));
+    const sides: ((dx: number, dy: number) => boolean)[] = [];
+    for (const node of nodes) {
+      const box = boxes.get(node.id)!;
       const place = at.get(node.id);
-      if (place) dropped.push({ ...box, x: place.x, y: place.y });
-      else others.push(box);
+      if (!place) {
+        others.push(box);
+        continue;
+      }
+      const drop = { ...box, x: place.x, y: place.y };
+      dropped.push(drop);
+      const parent = node.parentId && !at.has(node.parentId) ? boxes.get(node.parentId) : undefined;
+      if (parent) sides.push(sameSideOf(parent, box, drop));
     }
-    return nearestFreeOffset(dropped, others, resolveLayout(layoutOf(map)).gap);
+    return nearestFreeOffset(dropped, others, resolveLayout(layoutOf(map)).gap, (dx, dy) =>
+      sides.every(keeps => keeps(dx, dy))
+    );
   }
   /** True when a card that grew covers another card or left it less than the usual space (the tag above it needs that too). */
   crowded(map: MapDocument, grown: ReadonlySet<string>): boolean {

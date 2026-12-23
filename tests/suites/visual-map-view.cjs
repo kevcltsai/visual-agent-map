@@ -4173,7 +4173,7 @@ test('bug bash #03: no "+" circle is left over the width handle; the toolbar tha
   assert.doesNotMatch(cssRules(css, /^\.vam-card-resize-y$|^\.vam-card-resize-corner$/).map(r => r.body).join(''), /pointer-events:\s*none/, 'height and corner handles are untouched');
 });
 // ---- bug bash A #04: the hover preview never covers the card it describes ----
-function hoverHarness(hostWidth, hostHeight, cardRect, { tools = null, selectedNeighbours = [], previewScale = 120 } = {}) {
+function hoverHarness(hostWidth, hostHeight, cardRect, { tools = null, selectedNeighbours = [], previewScale = 120, why } = {}) {
   const { VisualAgentMapView } = require('../support-replay.cjs').load('experiences/visual-map/view.ts', { obsidian: { ...obsidian, Component: class {}, MarkdownRenderChild: class {}, MarkdownRenderer: { render() { return Promise.resolve(); } } } }, {
     window: { setTimeout, clearTimeout }, CSS: { escape: s => s }, createDiv: o => dom.element('div', o), createEl: (tag, o) => dom.element(tag, o)
   });
@@ -4183,7 +4183,7 @@ function hoverHarness(hostWidth, hostHeight, cardRect, { tools = null, selectedN
   const view = Object.create(VisualAgentMapView.prototype);
   Object.assign(view, { app: { vault: { getAbstractFileByPath: () => null } }, contentEl: { querySelector: () => host }, plugin: { settings: { previewScale }, researchProgress: null }, map: { nodes: [{ id: 'a', path: 'a.md' }] }, presentation: null, hoverCard: null });
   const box = rect => ({ ...rect, width: rect.right - rect.left, height: rect.bottom - rect.top });
-  const card = { dataset: { nodeId: 'a' }, getBoundingClientRect: () => cardRect, querySelector: selector => (selector === '.vam-node-tools' && tools ? { getBoundingClientRect: () => box(tools) } : null) };
+  const card = { dataset: { nodeId: 'a', ...(why ? { changeWhy: why } : {}) }, getBoundingClientRect: () => cardRect, querySelector: selector => (selector === '.vam-node-tools' && tools ? { getBoundingClientRect: () => box(tools) } : null) };
   const neighbour = (rect, selected) => ({ classList: { contains: name => name === 'is-selected' && selected }, getBoundingClientRect: () => box(rect), querySelector: () => null });
   view.mapCanvas.cardEls = new Map([['a', card], ...selectedNeighbours.map((rect, i) => [`n${i}`, neighbour(rect, true)]), ['unselected', neighbour({ left: 0, top: 0, right: hostWidth, bottom: hostHeight }, false)]]);
   view.hoverPreview.showHoverCard(card, { title: 'T', summary: '', preview: 'body' });
@@ -4191,6 +4191,14 @@ function hoverHarness(hostWidth, hostHeight, cardRect, { tools = null, selectedN
   const px = key => (view.hoverPreview.hoverCard ? parseFloat(view.hoverPreview.hoverCard.style[key]) : NaN);
   return { shown: !!view.hoverPreview.hoverCard, left: px('left'), top: px('top'), width: px('width'), maxHeight: px('maxHeight'), preview };
 }
+test('why a card is marked, and what to do, is in its preview, under the title; a card without a mark has no such line', () => {
+  const card = { left: 150, top: 200, right: 250, bottom: 260 };
+  const lines = preview => preview.children.filter(item => /vam-hover-why/.test(item.cls ?? '')).map(item => item.text);
+  const marked = hoverHarness(1200, 800, card, { why: 'Changed since\nNext: Synthesize' }).preview;
+  assert.deepEqual(lines(marked), ['Changed since\nNext: Synthesize']);
+  assert.match(marked.children[1].cls, /vam-hover-why/, 'right under the title');
+  assert.deepEqual(lines(hoverHarness(1200, 800, card).preview), []);
+});
 const intersects = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 test('bug bash #04: a narrow canvas puts the preview beside, above or below the card, never over it; a wide canvas keeps it on the right', () => {
   const card = { left: 150, top: 200, right: 250, bottom: 260 };

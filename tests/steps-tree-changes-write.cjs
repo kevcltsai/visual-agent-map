@@ -292,9 +292,9 @@ test('painting: a changed card has no tag, only its words on hover and in its na
   assert.equal(name().split('Changed').length, 2, 'not doubled');
   shown = { changed: new Set([h.kids[0].id]), affected: new Set(), why: new Map([[h.kids[0].id, { kind: 'changed', own: false, unseenBy: [h.root.id], below: [], viaChanged: false }]]) };
   h.view.cardMarks.paintTreeTag(card, h.kids[0].id);
-  const why = card.children.filter(c => /vam-change-why/.test(c.cls)).pop();
+  const why = card.dataset.changeWhy;
   const title = h.view.session.notes.get(h.root.id).title;
-  assert.ok(why && why.text.includes(title) && /Synthesize/.test(why.text) && /Proofread all/.test(why.text), 'the mark says why and what to do next');
+  assert.ok(why?.includes(title) && /Synthesize/.test(why) && /Proofread all/.test(why), 'the mark says why and what to do next');
   assert.ok(name().includes(title) && name().split('Changed').length === 2, 'the same words are in the accessible name, once');
   shown = { changed: new Set(), affected: new Set([h.kids[0].id]) };
   h.view.cardMarks.paintTreeTag(card, h.kids[0].id);
@@ -304,6 +304,7 @@ test('painting: a changed card has no tag, only its words on hover and in its na
   shown = { changed: new Set(), affected: new Set() };
   h.view.cardMarks.paintTreeTag(card, h.kids[0].id);
   assert.equal(card.dataset.treeChange, undefined);
+  assert.equal(card.dataset.changeWhy, undefined, 'the preview has nothing left to say');
   assert.equal(name(), 'Kid1');
 });
 
@@ -320,20 +321,20 @@ test('painting: a locked card, or one the proofread left as it is (a formula, a 
   const name = () => card.children.find(c => /vam-card-label/.test(c.cls)).text;
   // The fake card keeps every span it was given: the newest one is the current mark.
   const tag = () => card.children.filter(c => /vam-change-tag/.test(c.cls)).pop();
-  const hover = () => card.children.filter(c => /vam-change-why/.test(c.cls)).pop();
+  const hover = () => card.dataset.changeWhy;
 
   h.view.session.notes.get(kid).aiLocked = true;
   h.view.cardMarks.paintTreeTag(card, kid);
   assert.equal(card.dataset.treeChange, 'changed', 'the card keeps its change mark (the yellow look)');
   assert.equal(tag().text, 'Locked');
-  assert.equal(hover().text, 'Locked for AI: the proofread does not change this card\nNext: to let AI change it, click "Locked" on the card');
+  assert.equal(hover(), 'Locked for AI: the proofread does not change this card\nNext: to let AI change it, click "Locked" on the card');
   assert.ok(name().includes('Locked') && !name().includes('Changed'));
 
   h.view.session.notes.get(kid).aiLocked = false;
   h.view.treeProof.saveManual(h.view.map, new Set(), [{ card: kid, reason: 'refused' }]);
   h.view.cardMarks.paintTreeTag(card, kid);
   assert.equal(tag().text, 'Needs you');
-  assert.equal(hover().text, 'The proposed fix did not pass the checks, so the text stays as it is\nNext: open the card and edit the text yourself');
+  assert.equal(hover(), 'The proposed fix did not pass the checks, so the text stays as it is\nNext: open the card and edit the text yourself');
   assert.ok(name().includes('Needs you') && !name().includes('Changed'), 'the same words are in the accessible name, once');
 
   h.view.treeProof.saveManual(h.view.map, new Set([kid]), []);
@@ -347,7 +348,7 @@ test('painting: a locked card, or one the proofread left as it is (a formula, a 
   for (const [mark, words, next] of [['answer', 'Answer changed', /^Next: open this card and check/], ['outdated', 'May be outdated', /^Next: the card is locked/]]) {
     h.view.treeProof.proof = { path: h.view.path, done: 1, total: 1, tags: new Map([[kid, mark]]) };
     h.view.cardMarks.paintTreeTag(card, kid);
-    assert.match(hover().text, next, words);
+    assert.match(hover(), next, words);
     assert.ok(name().includes('Next: '), 'the accessible name says it too');
   }
   h.view.treeProof.proof = null;

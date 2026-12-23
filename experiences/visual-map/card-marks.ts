@@ -152,7 +152,7 @@ export class CardMarks {
     if (named) this.labelCard(card, text ? t("ui.topic_card_label_0_1", named, text) : named);
   }
   /**
-   * 受影響 (and why a card is left as it is): a pill above the card (aria-hidden); 有變動 only its reason on hover. The same words are in the card's accessible name, replaced in place on a
+   * 受影響 (and why a card is left as it is): a pill above the card (aria-hidden); 有變動 draws nothing. Why, and what to do, is `data-change-why`: the preview beside the card says it. The same words are in the card's accessible name, replaced in place on a
    * redraw. An affected card also gets the yellow look through `data-tree-change`. Nothing shows while a whole-map run goes.
    * Later tags (校對中, 已校對, 答案已改變, 可能過時) are added to `tags` here.
    */
@@ -161,7 +161,7 @@ export class CardMarks {
     paintCardTrust(card, this.notes.get(id));
     paintCardDepth(card, this.notes.get(id));
     card.querySelector(":scope > .vam-change-tag")?.remove();
-    card.querySelector(":scope > .vam-change-why")?.remove();
+    delete card.dataset.changeWhy;
     const previous = card.dataset.treeChangeText ?? "";
     let named = cardLabels.get(card)?.textContent;
     if (named && previous && named.includes(previous)) {
@@ -197,7 +197,7 @@ export class CardMarks {
       tag.setAttr("aria-hidden", "true");
       tag.setAttr("aria-label", unsourcedWhy);
     }
-    // 答案已改變 / 可能過時: the hover says what to do about it, as 有變動 does.
+    // 答案已改變 / 可能過時: the preview says what to do about it, as 有變動 does.
     const proofNext = proofMark === "answer" || proofMark === "outdated" ? t(PROOF_NEXT[proofMark]) : "";
     const { changed, affected, why } = this.paintMarks ?? this.host.shownChanges();
     const kind = changed.has(id) ? "changed" : affected.has(id) ? "affected" : null;
@@ -226,19 +226,15 @@ export class CardMarks {
         .join(t("ui.list_separator"));
       card.dataset.treeChange = kind;
       card.dataset.treeChangeText = text;
-      // 有變動 alone draws no pill (owner 2026-12-23: too loud): hovering the card, or reaching it with the keyboard, says why.
+      // 有變動 alone draws no pill (owner 2026-12-23: too loud): the preview, by mouse or keyboard, says why.
       if (manual || kind === "affected")
         card.createSpan({ cls: `vam-change-tag is-${kind}`, text: label }).setAttr("aria-hidden", "true");
-      if (lines.length)
-        card.createSpan({ cls: `vam-change-why is-${kind}`, text: lines.join("\n") }).setAttr("aria-hidden", "true");
+      if (lines.length) card.dataset.changeWhy = lines.join("\n");
       if (named) this.labelCard(card, t("ui.topic_card_label_0_1", named, text));
     } else {
       delete card.dataset.treeChange;
       const text = proofMark && proofNext ? `${t(PROOF_TAGS[proofMark])}：${proofNext}` : unsourcedText;
-      if (proofNext)
-        card
-          .createSpan({ cls: `vam-change-why${proofMark === "outdated" ? " is-affected" : ""}`, text: proofNext })
-          .setAttr("aria-hidden", "true");
+      if (proofNext) card.dataset.changeWhy = proofNext;
       if (text) card.dataset.treeChangeText = text;
       else delete card.dataset.treeChangeText;
       if (named) this.labelCard(card, text ? t("ui.topic_card_label_0_1", named, text) : named);

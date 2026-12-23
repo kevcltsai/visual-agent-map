@@ -114,6 +114,10 @@ export class HistoryTravel {
       throw error;
     }
   }
+  /** A reply in the open chat has the 「復原」 of this step: no other place offers it as well. */
+  offeredByReply(step: object): boolean {
+    return !!this.chat?.showsUndoOf(step);
+  }
   /** Undoes `step`, and before it the diagrams VAM added to its notes since; nothing when anything else came after it. */
   async travelBackTo(step: Action): Promise<void> {
     for (let left = this.history.stepsBackTo(step); left > 0; left--) {

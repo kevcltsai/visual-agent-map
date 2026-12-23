@@ -4606,7 +4606,7 @@ export const en = {
   "ui.related_stop": "Stop",
   "ui.related_stopped": "Stopped.",
   "ui.related_none": "Your other maps say nothing about this.",
-  "ui.related_again": "Search again",
+  "ui.related_again": "Find again with AI",
   "ui.related_old": "This card or your other maps have changed since.",
   "ui.related_back_0": "Back to “{0}”",
   "ui.related_find": "Find with AI",

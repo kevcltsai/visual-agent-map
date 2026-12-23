@@ -55,6 +55,13 @@ export function wholeLines(tree: LevelTree, direction: LayoutKind, layout: Whole
         drawn(tree.rootId).map(id => boxOf(layout.boxes.get(id)!))
       )
     );
+  // Under its card a line would say nothing the place of the names does not say.
+  for (const [id, { x, w, y, h }] of (!layout.stacked && layout.inside) || []) {
+    const card = layout.boxes.get(id)!;
+    const right = x > card.x;
+    const from = right ? card.x + card.w + 5 : card.x;
+    add(`M ${from} ${y + h / 2} H ${right ? x - 5 : x + w + 5}`);
+  }
   for (const id of layout.boxes.keys()) {
     const from = layout.boxes.get(id)!;
     const kids = drawn(id).map(kid => layout.boxes.get(kid)!);
@@ -68,9 +75,11 @@ export function wholeLines(tree: LevelTree, direction: LayoutKind, layout: Whole
     }
     for (const to of kids)
       add(
-        direction === "right"
-          ? edgePathData(from.x + from.w, from.y + from.h / 2, to.x, to.y + to.h / 2)
-          : treeEdgePathData(boxOf(from), boxOf(to), direction, tree.depth(id) + 1)
+        layout.stacked
+          ? `M ${to.x - 8} ${from.y + from.h} V ${to.y + 20} H ${to.x}`
+          : direction === "right"
+            ? edgePathData(from.x + from.w, from.y + from.h / 2, to.x, to.y + to.h / 2)
+            : treeEdgePathData(boxOf(from), boxOf(to), direction, tree.depth(id) + 1)
       );
   }
   return lines;

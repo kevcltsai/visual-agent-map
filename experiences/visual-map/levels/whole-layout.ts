@@ -13,6 +13,10 @@ export type LevelFace = "full" | "slim" | "name";
 export interface WholeLayout {
   boxes: Map<string, LevelBox>;
   faces: Map<string, LevelFace>;
+  /** Beside a first-level card: the names of what is in it, instead of a card for each (flow-layout.ts). */
+  inside?: ReadonlyMap<string, LevelBox>;
+  /** On a narrow screen: everything under each other. */
+  stacked?: boolean;
   /** Title sizes in map units, by level. */
   fonts: readonly [number, number, number];
   /** The third level is put away: its titles would be too small to read. */
@@ -143,7 +147,7 @@ const LEAST_NAME = 162;
 const NAME_SIDES = 24;
 const HALF = 0.48;
 /** About how wide a text is: a Chinese character is as wide as it is tall, a Latin one a little over half. */
-const textWidth = (text: string, size: number): number =>
+export const textWidth = (text: string, size: number): number =>
   [...text].reduce((sum, char) => sum + (char.charCodeAt(0) > 0x2e7f ? size : size * 0.58), 0);
 
 function rowsLayout({ tree, direction, width, height, rootHeight, title }: WholeInput): WholeLayout {

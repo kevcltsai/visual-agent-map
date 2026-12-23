@@ -4291,7 +4291,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.related_stop": "停止",
   "ui.related_stopped": "已停止。",
   "ui.related_none": "你的其他图里没有讲到这个。",
-  "ui.related_again": "再找一次",
+  "ui.related_again": "用 AI 再找一次",
   "ui.related_old": "找过之后，这张卡或其他图有改过",
   "ui.related_back_0": "回“{0}”",
   "ui.related_find": "用 AI 找",

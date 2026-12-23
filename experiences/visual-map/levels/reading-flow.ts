@@ -153,18 +153,26 @@ export function drawNames(
     if (i < names.length - 1) one.createSpan({ cls: "vam-read-dot", text: "·", attr: { "aria-hidden": "true" } });
   });
 }
-/** Names of cards: each with the small sign of a card. */
+/** A dot at the end of a line joins nothing: it goes, now that the names stand in their lines. */
+export function hideEndDots(root: HTMLElement): void {
+  const ends = Array.from(root.querySelectorAll<HTMLElement>(".vam-read-part")).map(part => {
+    const next = part.nextElementSibling as HTMLElement | null;
+    return [part.querySelector(".vam-read-dot"), !!next && next.offsetTop > part.offsetTop + 4] as const;
+  });
+  for (const [dot, last] of ends) dot?.classList.toggle("is-last", last);
+}
+/** Names of cards: each with the small sign of a card. What a press does is the caller's, as for a card. */
 export function drawCardNames(
   into: HTMLElement,
   cards: ReadonlyArray<{ id: string; title: string }>,
-  press: (event: MouseEvent, id: string) => void,
   short: (title: string) => string = title => title
-): void {
-  for (const { id, title } of cards) {
-    const el = button(into, "", event => press(event, id), "vam-card-name");
+): HTMLElement[] {
+  return cards.map(({ id, title }) => {
+    const el = into.createEl("button", { cls: "vam-card-name", attr: { type: "button", title } });
+    el.dataset.levelId = id;
     el.createSpan({ text: short(title), attr: { dir: "auto" } });
-    el.title = title;
-  }
+    return el;
+  });
 }
 
 function drawKids(flow: HTMLElement, kids: readonly LevelCard[], actions: FlowActions): void {
@@ -180,7 +188,14 @@ function drawKids(flow: HTMLElement, kids: readonly LevelCard[], actions: FlowAc
     actions.marks(left, kid.id);
     if (kid.line) left.createEl("p", { text: kid.line, attr: { dir: "auto" } });
     if (kid.below.length)
-      drawCardNames(big.createDiv("vam-read-inside is-cards"), kid.below, (event, id) => actions.open(event, id));
+      for (const name of drawCardNames(big.createDiv("vam-read-inside is-cards"), kid.below)) {
+        const id = name.dataset.levelId!;
+        name.addEventListener("click", event => {
+          event.stopPropagation();
+          actions.open(event, id);
+        });
+        name.addEventListener("contextmenu", event => actions.menu(event, id));
+      }
     else if (kid.parts.length)
       drawNames(big.createDiv("vam-read-inside").createDiv("vam-read-inside-parts"), kid.parts, (event, name) =>
         actions.open(event, kid.id, name)

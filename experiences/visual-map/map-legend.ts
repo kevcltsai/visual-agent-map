@@ -12,7 +12,7 @@ export const LEGEND_MARKS = 1;
 /** The corners it may open in by itself, in this order (styles.css `[data-corner]`); the button always stands in the first. */
 const CORNERS = ["bottom-left", "bottom-right", "top-left", "top-right"] as const;
 /** The cards 逐層看 draws in place of the map's own. */
-const LEVEL_CARDS = ".vam-level-layer .vam-level-card";
+const LEVEL_CARDS = ".vam-level-layer :is(.vam-level-card, .vam-level-inside)";
 /** What else stands over the canvas and must stay in sight, the names of the trees included. */
 const CONTROLS =
   ".vam-zoom-controls, .vam-map-tools, .vam-map-search, .vam-plain-bar, .vam-selection-bar, .vam-branch-focus, .vam-exit-focus, .vam-tree-zone text, .vam-level-switch, .vam-suggest-panel";
@@ -137,6 +137,8 @@ export class MapLegend {
       });
       this.stepDown();
     }
+    // What is read moves up above it.
+    this.canvas?.style.setProperty("--vam-legend-room", open ? `${root.offsetHeight}px` : "0px");
   }
   private openDrawn = false;
   private sizes: ResizeObserver | null = null;

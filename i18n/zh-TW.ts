@@ -4293,7 +4293,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.related_stop": "停止",
   "ui.related_stopped": "已停止。",
   "ui.related_none": "你的其他圖裡沒有講到這個。",
-  "ui.related_again": "再找一次",
+  "ui.related_again": "用 AI 再找一次",
   "ui.related_old": "找過之後，這張卡或其他圖有改過",
   "ui.related_back_0": "回「{0}」",
   "ui.related_find": "用 AI 找",

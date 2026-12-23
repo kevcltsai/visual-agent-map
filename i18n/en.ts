@@ -2719,6 +2719,7 @@ export const en = {
   "note.sentence_source_unread": "(this source could not be read)",
   "note.sentence_source_too_long": "(this page was too long to read)",
   "note.sentence_unsourced": "(no source found)",
+  "note.sentence_compare": "(compare with the source)",
   "note.searched_pages": "Pages the search found",
   "note.searched_pages_explained":
     "Quick research only searches and did not open these pages, so it cannot tell which sentence comes from which page. To check them one by one, run Full research.",

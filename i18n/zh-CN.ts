@@ -2547,6 +2547,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "note.sentence_source_unread": "（这个来源没读到）",
   "note.sentence_source_too_long": "（这页太长，没有读）",
   "note.sentence_unsourced": "（查不到来源）",
+  "note.sentence_compare": "（请对照来源）",
   "note.searched_pages": "搜索到的网页",
   "note.searched_pages_explained":
     "快速研究只搜索，没有打开这些网页，所以分不出哪句话出自哪一页。要逐项核对，请做“完整研究”。",

@@ -9,7 +9,7 @@ export interface OpenReason {
   /** The sentence as in `open`. */
   said: string;
   /**
-   * unconfirmed: it has a source, but the page says it differently, does not say it, gives no such year or was not read;
+   * unconfirmed: it has a source, but the page says it differently, does not say it or was not read;
    * found_after_all: it says something was not found, and a page that was read has it; no_source: it cites nothing.
    */
   group: "unconfirmed" | "found_after_all" | "no_source";
@@ -38,8 +38,6 @@ export interface ResearchProofOutcome {
   uncovered?: number;
   /** Full research: how many facts of the note were compared with the pages read; `unverified` then counts those not confirmed. */
   compared?: number;
-  /** Full research: sentences the page holds, whose year it does not give. They are among `open`, never counted as without a source. */
-  undated?: number;
   /**
    * The sentences behind `unverified`, `unchanged` and `uncovered` that are still in the note, as plain text, so the user is told
    * which ones to look at. Kept in memory only.

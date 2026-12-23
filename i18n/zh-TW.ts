@@ -2548,6 +2548,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "note.sentence_source_unread": "（這個來源沒讀到）",
   "note.sentence_source_too_long": "（這頁太長，沒有讀）",
   "note.sentence_unsourced": "（查不到來源）",
+  "note.sentence_compare": "（請對照來源）",
   "note.searched_pages": "搜尋到的網頁",
   "note.searched_pages_explained":
     "快速研究只搜尋，沒有打開這些網頁，所以分不出哪句話出自哪一頁。要逐項核對，請做「完整研究」。",

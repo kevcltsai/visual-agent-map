@@ -2,8 +2,6 @@ import { t } from "../../i18n";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import type { ResearchImageOutcome } from "../../core/steps/research-image/outcome";
 
-/** Sentences no page was found to hold, or not the year of. */
-const unverifiedIn = (outcome: ResearchProofOutcome): number => outcome.unverified + (outcome.undated ?? 0);
 /** Sources nobody read. When every sentence was compared, only one that a sentence rests on (a picture's address is none). */
 const unreadIn = (outcome: ResearchProofOutcome): number =>
   outcome.compared === undefined || outcome.openFrom?.some(item => item.read === false) ? outcome.unreadable : 0;
@@ -23,7 +21,7 @@ export function researchProofLine(outcomes: readonly ResearchProofOutcome[]): st
     const parts = [
       ...(one.fixed ? [t("ui.proof_fixed_0", one.fixed)] : []),
       ...(one.claimsRemoved ? [t("ui.proof_removed_0", one.claimsRemoved)] : []),
-      ...(unverifiedIn(one) ? [t("ui.proof_unverified_0", unverifiedIn(one))] : []),
+      ...(one.unverified ? [t("ui.proof_unverified_0", one.unverified)] : []),
       ...(one.unchanged ? [t("ui.proof_unchanged_0", one.unchanged)] : []),
       ...(unreadIn(one) ? [t("ui.proof_unreadable_0", unreadIn(one))] : []),
       ...(one.noSources ? [t("ui.proof_no_sources")] : [])
@@ -33,7 +31,7 @@ export function researchProofLine(outcomes: readonly ResearchProofOutcome[]): st
   const sum = (pick: (outcome: ResearchProofOutcome) => number): number =>
     outcomes.reduce((total, outcome) => total + pick(outcome), 0);
   const fixed = sum(outcome => (outcome.skipped ? 0 : outcome.fixed));
-  const unverified = sum(unverifiedIn);
+  const unverified = sum(outcome => outcome.unverified);
   const removed = sum(outcome => (outcome.skipped ? 0 : (outcome.claimsRemoved ?? 0)));
   const unchanged = sum(outcome => (outcome.skipped ? 0 : outcome.unchanged));
   const unreadable = sum(unreadIn);

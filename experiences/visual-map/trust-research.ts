@@ -78,8 +78,7 @@ export function trustGap(topic: Pick<ChatWorkTopic, "status" | "proof">, web = t
   if (gapNumbers(proof) > 0) return "numbers";
   return (proof.claimsChecked ?? 0) > 0 ? "changed" : "nothing";
 }
-const gapNumbers = (proof: ResearchProofOutcome): number =>
-  proof.unverified + proof.unchanged + (proof.uncovered ?? 0) + (proof.undated ?? 0);
+const gapNumbers = (proof: ResearchProofOutcome): number => proof.unverified + proof.unchanged + (proof.uncovered ?? 0);
 
 const GAP_WHY = {
   unfinished: "ui.trust_gap_unfinished",

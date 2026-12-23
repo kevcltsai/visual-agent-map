@@ -2807,9 +2807,7 @@ export class VisualAgentMapView extends ItemView {
     this.emptyMap.emptyMapEl = null;
     // The dragged card is about to be replaced, so its pointer events would never arrive and the drag would stay "on".
     this.canvasHold.dragCleanup?.();
-    // A repaint replaces the text editor's textarea: keep what was typed and reopen it afterwards (not a blur commit).
-    if (this.textNodes.suspendTextEdit) this.textNodes.textEditDraft = this.textNodes.suspendTextEdit();
-    this.summaries.suspendLabelEdit();
+    this.canvasImageLayer.suspendEdits();
     if (this.closed) return;
     this.treeProof.plain.settle();
     // The outline lists the notes' titles and summaries: it waits for the final paint rather than show a half-read map.

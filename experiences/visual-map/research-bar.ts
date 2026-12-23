@@ -3,7 +3,7 @@ import { t } from "../../i18n";
 import { researchDepthHints } from "./ai-mode";
 import type VisualAgentMapPlugin from "../../main";
 import { researchSwitchItems, type ResearchSwitchItem } from "./web-switch";
-import { Notice, setIcon, type Modal } from "obsidian";
+import { Notice, setIcon } from "obsidian";
 import type { MapDocument } from "../../map-model";
 import { type CardTaskContext } from "./card-task-context";
 import { researchAllMenu, type ResearchAllRuns } from "./research-all";
@@ -16,6 +16,7 @@ import { type TopicSelection } from "./topic-selection";
 import { type TreeProofControl } from "./tree-proof-control";
 import { type TreeProofMenu } from "./tree-proof-menu";
 import { openTreePicker, pickableTrees, pickedFirst, type PickableTree } from "./tree-picker";
+import { type UiParts } from "./ui-parts";
 
 /** What the toolbar's run buttons need from the map view. */
 export interface ResearchBarHost {
@@ -31,8 +32,7 @@ export interface ResearchBarHost {
   notesLoading(): boolean;
   whenEditing(action: () => void, ids: readonly string[]): void;
   contentEl(): HTMLElement;
-  openModal(modal: Modal): void;
-  iconButton(parent: HTMLElement, icon: string, label: string, action: (event: MouseEvent) => void): HTMLButtonElement;
+  uiParts(): Pick<UiParts, "iconButton" | "openMapModal">;
 }
 
 /** The toolbar's 全部執行 and 全部研究 buttons, and what a press of 全部研究 opens or starts. */
@@ -64,9 +64,11 @@ export class ResearchBar {
     button.setAttr("title", label);
     if (running) button.addClass("is-running");
     // The arrow beside it opens the research levels and switches, and 全部校對 (with the number of cards the user changed) where it applies.
-    const more = this.host.iconButton(parent, "chevron-down", t("ui.tree_proof_more"), event =>
-      this.host.treeProofMenu().openTreeProofMenu(event, more)
-    );
+    const more = this.host
+      .uiParts()
+      .iconButton(parent, "chevron-down", t("ui.tree_proof_more"), event =>
+        this.host.treeProofMenu().openTreeProofMenu(event, more)
+      );
     more.addClass("vam-research-all-more");
     more.addClass("vam-header-wide");
     button.addEventListener("click", () => {
@@ -206,7 +208,7 @@ export class ResearchBar {
     const trees = every.filter(tree => mine.has(tree.rootId));
     const roots = trees.map(tree => tree.rootId);
     const { selected, multiSelected } = this.host.selection().state;
-    this.host.openModal(
+    this.host.uiParts().openMapModal(
       new ResearchPickModal(this.host.plugin().app, {
         trees: researchPickTrees(
           trees,

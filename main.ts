@@ -133,7 +133,7 @@ import {
   type NoteStylePorts
 } from "./ai/note-style-references";
 import { ChoiceModal } from "./ui/modals/choice-modal";
-import { adoptMapChatRecords } from "./ui/map-chat-records-default";
+import { adoptMapChatRecords, switchMapChatRecords } from "./ui/map-chat-records-default";
 import { turnMapChatRecordsOff, type MapChatRecordsSwitch } from "./ui/modals/map-chat-records-off-modal";
 import { PromptPreviewModal } from "./ui/modals/prompt-preview-modal";
 import { DebugLogModal } from "./ui/modals/debug-log-modal";
@@ -2179,12 +2179,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   /** The settings switch "save map AI conversations". Off: writers stop, then the owner chooses to keep or delete the saved records. */
   async setMapChatRecords(on: boolean): Promise<void> {
-    if (this.settings.mapChatRecords === on) return;
-    this.settings.mapChatRecords = on;
-    this.settings.mapChatRecordsChosen = true;
-    // Before the save: one that fails must not leave an open map recording while the switch shows off.
-    for (const writer of this.mapChatRecordWriters) writer.setEnabled(on);
-    await reportSettingsSave(this, this.saveSettings());
+    if (!(await switchMapChatRecords(this, on, this.mapChatRecordWriters))) return;
     // The side window of every open map shows or hides its "New conversation" button without waiting for a repaint.
     const refreshViews = (): void => {
       for (const view of this.views()) view.refreshChatRecordsSwitch();

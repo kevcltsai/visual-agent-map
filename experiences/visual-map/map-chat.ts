@@ -1917,8 +1917,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   refreshNewButton(): void {
     if (!this.built) return;
     this.runSettings.renderRecords();
-    const on = this.host.recordsEnabled?.() === true;
-    if (!on) {
+    if (!this.host.recordsEnabled?.()) {
       this.newEl?.remove();
       this.newEl = null;
       return;

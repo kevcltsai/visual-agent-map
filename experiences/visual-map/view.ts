@@ -40,7 +40,7 @@ import { MapSearchControl } from "./map-search-control";
 import { MapClipboard } from "./map-clipboard";
 import { AnalysisTreeBuild } from "./analysis-tree-build";
 import { ChatPicture } from "./chat-picture";
-import { ChatRecords } from "./chat-records";
+import { ChatRecords, chatRecordsSwitch } from "./chat-records";
 import { TitleSuggest } from "./title-suggest";
 import { ResearchRun } from "./research-run";
 import { MultiResearch } from "./multi-research";
@@ -3661,8 +3661,7 @@ export class VisualAgentMapView extends ItemView {
       notesLoading: () => this.noteLoading.notesLoading(),
       whenEditing: (action, ids) => this.whenEditing(action, ids),
       contentEl: () => this.contentEl,
-      openModal: modal => void this.uiParts.openMapModal(modal),
-      iconButton: (...args) => this.uiParts.iconButton(...args)
+      uiParts: () => this.uiParts
     }));
   }
   private treeProofMenuState?: TreeProofMenu;
@@ -4183,8 +4182,7 @@ export class VisualAgentMapView extends ItemView {
       },
       canSave: () => (!this.map ? { ok: false, reason: t("ui.map_chat_save_unavailable") } : { ok: true }),
       saveTranscript: turns => this.chatLog.saveTranscript(turns),
-      recordsEnabled: () => this.plugin.settings.mapChatRecords === true,
-      setRecords: on => this.plugin.setMapChatRecords(on),
+      ...chatRecordsSwitch(this.plugin),
       autoApply: () => this.chatTurn.chatAutoApply,
       setAutoApply: on => this.chatTurn.setChatAutoApply(on),
       newConversation: () => this.chatControl.newChatConversation(),

@@ -3,6 +3,8 @@ import { RECORDS_SUBPATH } from "../core/map-chat-records";
 import type { Settings } from "../core/repository-settings";
 import { t } from "../i18n";
 import { backgroundResultNotice } from "./background-run";
+import { type MapChatRecordsSwitch } from "./modals/map-chat-records-off-modal";
+import { reportSettingsSave } from "./settings-save";
 
 /** Whether a map folder has, or once had, saved conversations: their folder stays when they are deleted. */
 const savedOnce = (app: App): boolean =>
@@ -13,6 +15,21 @@ export interface MapChatRecordsHost {
   settings: Settings;
   saveSettings(): Promise<void>;
   setMapChatRecords(on: boolean): Promise<void>;
+}
+
+/** The user's own switch, saved; false when it was so already. */
+export async function switchMapChatRecords(
+  host: Parameters<typeof reportSettingsSave>[0] & Pick<MapChatRecordsHost, "settings" | "saveSettings">,
+  on: boolean,
+  writers: Iterable<MapChatRecordsSwitch>
+): Promise<boolean> {
+  if (host.settings.mapChatRecords === on) return false;
+  host.settings.mapChatRecords = on;
+  host.settings.mapChatRecordsChosen = true;
+  // Before the save: one that fails must not leave an open map recording while the switch shows off.
+  for (const writer of writers) writer.setEnabled(on);
+  await reportSettingsSave(host, host.saveSettings());
+  return true;
 }
 
 /**

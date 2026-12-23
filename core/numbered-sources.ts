@@ -100,8 +100,8 @@ interface Link {
   mine: boolean;
 }
 
-/** A link named by its site only, as linkPassages writes one after a sentence, says nothing in the text. */
-const isBareName = ({ title, url }: Link): boolean => saysNothing(title) || lower(title) === lower(siteOf(url));
+/** A link named by its address, as linkPassages writes one after a sentence, says nothing in the text; `Booking.com` is a name. */
+const isBareName = ({ title, url }: Link): boolean => saysNothing(title) || title.trim() === siteOf(url);
 
 /** Where the sources section is: its heading, and one past its last line. */
 function sectionAt(
@@ -210,7 +210,16 @@ export function numberSources(detail: string, { language, template, own = "" }: 
   // A page the note cites where nothing else can be meant, by a name its text never speaks of. Only such a link is a citation in a place
   // where a name could be the subject or the answer: `有兩種工具。[Notion](a) 是線上的`.
   const spoken = lower(
-    lines.map((line, at) => (code[at] || inList(at) ? "" : line.replace(PROTECTED, "").replace(LINK, ""))).join("\n")
+    lines
+      .map((line, at) => {
+        if (code[at] || inList(at)) return "";
+        const text = line.replace(PROTECTED, "").replace(LEAD, "");
+        // `- [Notion](a)：協作` is about Notion.
+        const first = [...text.matchAll(LINK)][0];
+        const topic = first?.index === 0 && text.length > first[0].length ? first[1] : "";
+        return `${topic} ${text.replace(LINK, "")}`;
+      })
+      .join("\n")
   );
   const clearly = new Set<string>();
   lines.forEach((line, at) => {

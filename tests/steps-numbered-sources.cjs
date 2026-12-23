@@ -48,6 +48,8 @@ test('a source between two sentences is a citation when the note clearly cites t
 test('a name that may be the subject, the answer or what a bracket lists stays, with its number', () => {
   assert.equal(text(`工具很多。[Notion](${A}) 適用於小團隊。[評測](<${B}>)`), '工具很多。Notion[^1] 適用於小團隊。[^2]');
   assert.equal(text(`Notion 有免費版。[Notion](${A})\n\n工具很多。[Notion](${A}) 適用於小團隊。`), 'Notion 有免費版。[^1]\n\n工具很多。Notion[^1] 適用於小團隊。', 'the note speaks of it');
+  assert.equal(text(`- [Notion](${A})：協作\n\n有上限。[Notion](${A})\n\n有兩種選擇。[Notion](${A}) 適合多人。`), '- Notion[^1]：協作\n\n有上限。[^1]\n\n有兩種選擇。Notion[^1] 適合多人。', 'a list item is about it');
+  assert.equal(text('訂房先比價。[Booking.com](https://www.booking.com) 可免費取消。'), '訂房先比價。Booking.com[^1] 可免費取消。');
   assert.equal(text(`誰開發的？[OpenAI](${A})`), '誰開發的？OpenAI[^1]');
   assert.equal(text(`兩家公司（[Google](${A})、[Meta](<${B}>)）都推出了模型`), '兩家公司（Google[^1]、Meta[^2]）都推出了模型');
 });

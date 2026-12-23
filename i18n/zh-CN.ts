@@ -4273,6 +4273,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.level_path": "上层卡片",
   "ui.level_back_whole": "整张图",
   "ui.level_sentence_gap": "。",
+  "ui.level_drawn_in_all": "外框和摘要括号画在「摘要全开」。写完文字，就会回到逐层看。",
+  "ui.level_size_in_all": "尺寸改好了。要看结果，切换到「摘要全开」。",
   "ui.recently_removed": "最近移除",
   "ui.recently_removed_none": "没有移除过的卡片",
   "ui.related_cards": "相关卡片",

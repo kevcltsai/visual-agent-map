@@ -47,7 +47,7 @@ export interface LevelViewHost {
   edgeLayer(): EdgeLayer;
   mapLayout(): MapLayout;
   canvasNodes(): readonly MapNode[];
-  /** The map's own cards are needed now: presenting, picking several, one branch alone, a plan's dashed cards, a click that asks for a card. */
+  /** The map's own cards are needed now: presenting, one branch alone, a plan's dashed cards, a frame or bracket being named, a click that asks for a card. */
   suspended(): boolean;
   /** The tabs of the trees: a tree in another tone shows that tab's texts. */
   plain(): Pick<PlainView, "previewNote" | "lacksSummary">;
@@ -61,8 +61,14 @@ export interface LevelViewHost {
   /** The note a link in the text of `from` leads to; undefined when there is none. */
   linkTarget(href: string, from: string): string | undefined;
   openLink(href: string, from: string, event: MouseEvent | KeyboardEvent): void;
-  /** Ctrl or Cmd and a press on a card: picks it beside the one chosen before. */
-  pick(id: string): void;
+  /** The cards ticked for one action, and whether a press ticks (topic selection is on). */
+  picks(): { on: boolean; ids: ReadonlySet<string>; selected: string | null };
+  /** Ctrl or Cmd and a press on a card, or any press while picking: ticks it. `reading`: the open card, which stays the selected one. */
+  pick(id: string, reading: string | null): void;
+  /** Topic selection ends, without a repaint. */
+  endPicks(): void;
+  /** Another card is opened while picking: it is the selected one now, the ticks stay. */
+  readPicking(id: string): void;
   /** This map is what the user works in, and no field or button has the keyboard. */
   keysAreLoose(): boolean;
   relatedJumps(): RelatedJumps;
@@ -133,6 +139,8 @@ export class LevelView {
   private drawn = "";
   private hadFocus = false;
   private scrolls = new Map<string, number>();
+  /** Parts still too short to stand where they stood, because their texts are not there yet: where they belong and where they are. */
+  private cut = new Map<HTMLElement, { top: number; now: number }>();
   /** The tab each card was left on, for as long as this map is open. */
   private shows = new Map<string, LevelShow>();
   /** The card the reading screen was drawn for: while moving, `at` is already the next one. */
@@ -140,6 +148,10 @@ export class LevelView {
   private watch: MutationObserver | null = null;
   private sized: ResizeObserver | null = null;
   private queued = false;
+  /** Cards were being picked at the last paint. */
+  private picking = false;
+  /** Cards ticked, as last shown. */
+  private ticked = 0;
   /** Another tab stands in front: what was scrolled reads as 0 now. */
   private away = false;
   constructor(private readonly host: LevelViewHost) {}
@@ -151,6 +163,10 @@ export class LevelView {
   /** True while 逐層看 draws this card (also one it does not show right now). */
   holds(id: string): boolean {
     return this.active && this.rootOf.has(id);
+  }
+  /** True while this view is what the map shows. */
+  get showing(): boolean {
+    return this.active;
   }
   /** The cards it can open, folded ones too. */
   ids(): Iterable<string> {
@@ -189,6 +205,11 @@ export class LevelView {
 
   /** Before the map draws: whether this view shows, and which camera counts. */
   settle(): void {
+    // The ticked cards were removed or moved: the picking is over, and a press opens a card again.
+    if (this.active && this.ticked) {
+      const { on, ids } = this.host.picks();
+      if (on && !ids.size) this.host.endPicks();
+    }
     const map = this.host.session().map;
     const camera = this.map ? { ...this.map.viewport } : null;
     if (map?.id !== this.map?.id) {
@@ -226,7 +247,7 @@ export class LevelView {
   private leaving(map: MapDocument, kept: Camera): Camera {
     const { viewportEl } = this.host.mapCanvas();
     const shown = new Map(this.host.canvasNodes().map(node => [node.id, node]));
-    // Picking cards or presenting needs cards one can read, also before any was opened.
+    // Presenting needs cards one can read, also before any was opened.
     const far = kept.zoom < READABLE_ZOOM && this.host.suspended();
     let id = this.at ?? this.read ?? (far ? this.framedRoot : null);
     const seen = new Set<string>();
@@ -287,6 +308,7 @@ export class LevelView {
     this.layer = this.page = null;
     this.faces.clear();
     viewportEl?.toggleClass("has-levels", this.active);
+    viewportEl?.parentElement?.toggleClass("is-levels-shown", this.active);
     if (!viewportEl || !stageEl || !this.map) return;
     if (!this.active) {
       // stop() ended the watch over the switch that stays in reach.
@@ -318,6 +340,35 @@ export class LevelView {
     this.draw();
     if (this.host.cardMenu().cardMenuWhileLoading()) this.framed = null;
     this.watchFor(stageEl, viewportEl);
+    this.endPicking();
+  }
+  /** Picking ended and nothing is selected any more: the card being read is, as before the picking. */
+  private endPicking(): void {
+    const { on, selected } = this.host.picks();
+    const ended = this.picking && !on;
+    this.picking = on;
+    const node = ended && !selected && this.at ? this.map?.nodes.find(({ id }) => id === this.at) : undefined;
+    if (node) this.host.select(node);
+  }
+  /** Shows which cards are ticked, on every card this view draws. */
+  paintPicks(): void {
+    if (!this.active) return;
+    const { on, ids } = this.host.picks();
+    this.ticked = ids.size;
+    this.host.mapCanvas().viewportEl?.parentElement?.toggleClass("is-level-picking", on);
+    for (const root of [this.layer, this.page])
+      for (const el of Array.from(root?.querySelectorAll<HTMLElement>("[data-level-id]") ?? [])) {
+        const ticked = ids.has(el.dataset.levelId!);
+        el.toggleClass("is-selected", ticked);
+        // The tick of the map's own cards; the card itself is what is pressed and what a screen reader reads.
+        el.querySelector(":scope > .vam-level-check")?.remove();
+        if (ticked) {
+          const attr = { type: "checkbox", tabindex: "-1", "aria-hidden": "true" };
+          el.createEl("input", { cls: "vam-level-check", attr }).checked = true;
+        }
+        if (on) el.setAttr("aria-pressed", String(ticked));
+        else el.removeAttribute("aria-pressed");
+      }
   }
   /** Something the reading screen shows beside the map changed (「相關卡片」). */
   refresh(): void {
@@ -365,6 +416,7 @@ export class LevelView {
     this.host.edgeLayer().drawTreeZones();
     this.placeSwitches();
     this.paintLive();
+    this.paintPicks();
     if (before) this.move(before);
     this.hadFocus = false;
     this.takeKeys();
@@ -561,6 +613,7 @@ export class LevelView {
         relatedList: (into, of) => related.draw(into, of),
         relatedBack: into => void related.drawBack(into),
         open: to => this.open(to),
+        press: (event, to) => this.press(event, to, () => this.open(to)),
         show: what => {
           if (this.show !== "related") this.beside = this.show;
           this.show = what;
@@ -577,7 +630,7 @@ export class LevelView {
     });
     page.addEventListener("click", event => void this.followLink(event, id));
     this.trail = [...way];
-    this.putBack();
+    this.putBack(texts);
     // Kept as it goes: behind another tab it can no longer be read.
     page.addEventListener("scroll", () => page.clientWidth && !this.away && this.keepScroll(), true);
     if (this.passage) this.markPassage(main, texts);
@@ -693,7 +746,8 @@ export class LevelView {
     // The map centres a card again when its room changes: one that is open already stays as it is.
     if (!select && this.at === id) return true;
     const node = this.map?.nodes.find(item => item.id === id);
-    if (select && node) this.host.select(node);
+    if (select && node && this.host.picks().on) this.host.readPicking(id);
+    else if (select && node) this.host.select(node);
     const { tree } = this.trees.get(this.rootOf.get(id)!)!;
     if (this.at) this.shows.set(this.at, this.show === "related" ? this.beside : this.show);
     // A card read before is as it was left; any other starts at its top.
@@ -812,20 +866,21 @@ export class LevelView {
   }
   /** A card of the whole map or the menu: a press opens it, the arrows walk, the right button has the card's own list. */
   private listen(face: HTMLElement, id: string, go: () => unknown = () => this.open(id)): void {
-    face.addEventListener("click", event => {
-      if (!(event.ctrlKey || event.metaKey) || !this.map?.nodes.some(node => node.id === id)) return void go();
-      if (!this.reading) this.was = id;
-      this.host.pick(id);
-      this.draw();
-    });
+    face.addEventListener("click", event => this.press(event, id, go));
     face.addEventListener("contextmenu", event => this.menu(event, id));
     face.addEventListener("keydown", event => {
       if ((this.reading && event.altKey) || this.passKey(event) || event.isComposing) return;
-      if (event.key === "Enter" || event.key === " ") go();
+      if (event.key === "Enter" || event.key === " ") this.press(event, id, go);
       else if (this.reading || !this.walk(id, event.key)) return;
       event.preventDefault();
       event.stopPropagation();
     });
+  }
+  /** A press on a card: ticks it with Ctrl or Cmd, and as on the map's own cards also without while cards are being picked; else `go`. */
+  private press(event: MouseEvent | KeyboardEvent, id: string, go: () => unknown): void {
+    const ticks = event.ctrlKey || event.metaKey || this.host.picks().on;
+    if (!ticks || !this.map?.nodes.some(node => node.id === id)) return void go();
+    this.host.pick(id, this.at);
   }
   /** The arrows on the whole map: along the level, to the card above and to the first below. */
   private walk(id: string, key: string): boolean {
@@ -1185,10 +1240,24 @@ export class LevelView {
     if (!this.away) this.keepScroll();
   }
   private keepScroll(): void {
-    for (const el of this.scrollers()) this.scrolls.set(this.scrollKey(el), el.scrollTop);
+    for (const el of this.scrollers()) {
+      const cut = this.cut.get(el);
+      this.scrolls.set(this.scrollKey(el), cut && cut.now === el.scrollTop ? cut.top : el.scrollTop);
+    }
   }
-  private putBack(): void {
-    for (const el of this.scrollers()) el.scrollTop = this.scrolls.get(this.scrollKey(el)) ?? 0;
+  private putBack(texts: readonly Promise<void>[] = []): void {
+    const cut = new Map<HTMLElement, { top: number; now: number }>();
+    for (const el of this.scrollers()) {
+      const top = this.scrolls.get(this.scrollKey(el)) ?? 0;
+      el.scrollTop = top;
+      if (texts.length && el.scrollTop < top) cut.set(el, { top, now: el.scrollTop });
+    }
+    this.cut = cut;
+    if (!cut.size) return;
+    void Promise.allSettled(texts).then(() => {
+      for (const [el, { top, now }] of cut) if (el.isConnected && el.scrollTop === now) el.scrollTop = top;
+      if (this.cut === cut) this.cut = new Map();
+    });
   }
   private places(): Map<string, DOMRect> {
     return new Map([...this.faces].map(([id, face]) => [id, face.getBoundingClientRect()]));

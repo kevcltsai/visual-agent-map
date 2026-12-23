@@ -145,16 +145,69 @@ async function harness({ mapView, more = [] } = {}) {
   return { view, repo, contents, settings, id: title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title).id };
 }
 
-test('逐層看 is what a map opens with; 「摘要全開」 chosen last stays; a selection of several cards shows the map itself', async () => {
+test('逐層看 is what a map opens with; 「摘要全開」 chosen last stays', async () => {
   const h = await harness();
   h.view.levels.settle();
   assert.equal(h.view.levels.holds(h.id('A')), true);
-  h.view.selection.toggleMultiSelect();
-  h.view.levels.settle();
-  assert.equal(h.view.levels.holds(h.id('A')), false);
   const all = await harness({ mapView: 'all' });
   all.view.levels.settle();
   assert.equal(all.view.levels.holds(all.id('A')), false);
+});
+
+test('picking several cards stays in 逐層看: the open card stays open and selected, a press ticks, and when it ends reading goes on', async () => {
+  const h = await harness({ more: [['C', 400]] }), { levels, selection } = h.view, press = (id, keys = {}) => levels.press(keys, id, () => levels.open(id));
+  h.view.selectionState.applySelectionChange = () => {};
+  const paint = () => { levels.settle(); levels.endPicking(); };
+  paint();
+  selection.click(h.id('A'));
+  levels.at = h.id('A');
+  press(h.id('B'), { metaKey: true });
+  paint();
+  assert.equal(levels.holds(h.id('A')), true, 'the map does not change to 「摘要全開」');
+  assert.equal(levels.readingId, h.id('A'));
+  assert.deepEqual([selection.state.multiSelectMode, selection.state.selected], [true, h.id('A')]);
+  assert.deepEqual([...selection.state.multiSelected], [h.id('A'), h.id('B')]);
+  press(h.id('C'));
+  assert.equal(selection.state.multiSelected.has(h.id('C')), true, 'while picking a press without a key ticks too');
+  assert.equal(levels.readingId, h.id('A'));
+  levels.open(h.id('B'));
+  assert.deepEqual([selection.state.multiSelected.size, selection.state.selected], [3, h.id('B')], 'opening another card keeps the ticks');
+  selection.exitMultiSelect('backgroundRun');
+  paint();
+  assert.deepEqual([levels.readingId, selection.state.selected], [h.id('B'), h.id('B')], 'a research has started');
+  selection.toggleMultiSelect();
+  press(h.id('C'));
+  paint();
+  let read = null;
+  levels.host.select = node => { read = node.id; };
+  selection.escape();
+  paint();
+  assert.deepEqual([levels.readingId, read], [h.id('B'), h.id('B')], 'cancelled: the open card is selected again');
+});
+
+test('the ticked cards were removed: picking ends, so the next press opens a card; the AI pointing at cards ticks none', async () => {
+  const h = await harness(), { levels, selection } = h.view;
+  levels.settle();
+  selection.marquee([h.id('A'), h.id('B')], 'enter', { canMultiSelect: true });
+  levels.settle();
+  assert.equal(selection.state.multiSelectMode, true);
+  levels.ticked = 2;
+  selection.afterRemove();
+  levels.settle();
+  assert.equal(selection.state.multiSelectMode, false);
+  selection.chatSelect([h.id('A')]);
+  assert.equal(levels.host.picks().ids.size, 0);
+});
+
+test('a frame or bracket being named shows the map itself, and 逐層看 comes back when it is done', async () => {
+  const h = await harness(), { levels, summaries } = h.view;
+  levels.settle();
+  summaries.pendingSummary = { id: 'sum-1', members: [h.id('A')] };
+  levels.settle();
+  assert.equal(levels.holds(h.id('A')), false);
+  summaries.pendingSummary = null;
+  levels.settle();
+  assert.equal(levels.holds(h.id('A')), true);
 });
 
 test('a map with two trees opens before its trees have a size', async () => {
@@ -349,17 +402,17 @@ test('leaving 逐層看: a camera too far out to read goes to the card read last
   assert.deepEqual([(await leave(0.25)).zoom, (await leave(0.7, 'A')).zoom, (await leave(0.7, 'A')).x], [0.25, 0.7, 0]);
 });
 
-test('the map\'s own camera comes back: after picking cards, and when nothing was read before looking at 「摘要全開」 again; it is also what is saved', async () => {
-  const h = await harness({ mapView: 'levels' }), { levels, map, selection } = h.view, own = { x: 5, y: 6, zoom: 0.25 };
+test('the map\'s own camera comes back: after presenting, and when nothing was read before looking at 「摘要全開」 again; it is also what is saved', async () => {
+  const h = await harness({ mapView: 'levels' }), { levels, map } = h.view, own = { x: 5, y: 6, zoom: 0.25 };
   h.view.mapCanvas.viewportEl = Object.assign(dom.element('div'), { clientWidth: 1000, clientHeight: 800 });
   const [enter, leave] = [() => { levels.settle(); levels.kept ??= { ...map.viewport }; levels.framedRoot = map.nodes[0].id; }, () => levels.settle()];
   map.viewport = { ...own };
   enter();
-  selection.toggleMultiSelect();
+  h.view.presentationSession.presentation = {};
   leave();
-  assert.equal(map.viewport.zoom, 0.9, 'the cards to pick can be read');
+  assert.equal(map.viewport.zoom, 0.9, 'the cards can be read');
   assert.deepEqual(plain(levels.keptViewport), own, 'saved as the user left it');
-  selection.toggleMultiSelect();
+  h.view.presentationSession.presentation = null;
   enter();
   assert.deepEqual(plain(levels.kept), own);
   levels.open(h.id('B'));

@@ -56,6 +56,10 @@ export interface SummariesHost {
   notesLoading(): boolean;
   /** The card stands on a tab (a tab changes no tree). */
   onTab(id: string): boolean;
+  /** A name or a bracket's text is about to be typed among the map's own cards. */
+  drawsOnMap(): void;
+  /** The field closed without a repaint. */
+  drawn(): void;
 }
 
 /** Summary brackets and boundaries: drawing them, choosing what they cover, editing their text and removing them. */
@@ -300,6 +304,7 @@ export class Summaries {
     }
     if (this.suspendSummaryEdit) this.suspendSummaryEdit();
     this.summaryEditDraft = null;
+    this.host.drawsOnMap();
     this.pendingSummary = { id: `sum-${randomUUID().slice(0, 8)}`, members: check.members };
     this.render();
   }
@@ -602,6 +607,10 @@ export class Summaries {
     this.mapCanvas.announcer?.setText(t("ui.summary_range_changed"));
   }
   /** The frame label being typed in place; it outlives a repaint. */
+  /** A frame's name or a new bracket's text is being typed: both stand among the map's own cards. */
+  get drawing(): boolean {
+    return !!this.pendingSummary || !!this.labelEdit;
+  }
   private labelEdit: { id: string; draft: string } | null = null;
   /** Ends the live field without saving (a repaint is about to replace it); what was typed stays in {@link labelEdit}. */
   private suspendLabel: (() => void) | null = null;
@@ -614,6 +623,7 @@ export class Summaries {
       (item): item is BoundaryItem => item.kind === "boundary" && (item as BoundaryItem).id === id
     );
     if (!current) return;
+    this.host.drawsOnMap();
     this.labelEdit = { id, draft: current.label ?? "" };
     this.render();
     const field = this.mapCanvas.stageEl?.querySelector<HTMLInputElement>(".vam-boundary-label-input");
@@ -654,6 +664,7 @@ export class Summaries {
         // Left for something else: that press must land on what is under it, so nothing is drawn again.
         field.remove();
         chip.show();
+        this.host.drawn();
       }
     };
     field.addEventListener("blur", () => finish(true, false));

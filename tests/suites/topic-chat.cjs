@@ -2140,8 +2140,8 @@ integrationTest('topic chat deeper subtree: the quick way runs at once with a sc
   assert.deepEqual(steps.map(s => s.key), ['a', 'root']); assert.deepEqual(research.map(r => r.key), ['b']); assert.equal(h.control.usageAsks, asks + 1);
   const turns = h.entry('root').session.turns;
   assert.deepEqual(plain(turns.slice(0, 2).map(x => [x.role, x.text])), [['user', 'all'], ['ai', t('ui.topic_chat_quick_scope_0', 2)]], 'the scope line follows the user turn right away');
-  // Default settings: standard depth, pictures on, so a researched card is at most 5 calls (look-up, write, proofread, fix, picture search; no chart in an integration). quick = 1 integrating subtopic + 1 unresearched direct subtopic x 5 + 2 = 8; bottom-up = 3 parents + 1 = 4 (unchanged); research-first = 2 leaves x 5 + 3 parents + 1 = 14.
-  assert.deepEqual(plain(h.entry('root').session.otherWays), plain({ levels: 3, topics: 4, researched: 0, leaves: 2, children: 2, calls: { quick: 8, 'bottom-up': 4, 'research-first': 14 }, selected: 'quick', text: 'all' }));
+  // Default settings: standard depth, pictures on, so a researched card is at most 6 calls (sections, look-up, write, proofread, fix, picture search; no chart in an integration). quick = 1 integrating subtopic + 1 unresearched direct subtopic x 6 + 2 = 9; bottom-up = 3 parents + 1 = 4 (unchanged); research-first = 2 leaves x 6 + 3 parents + 1 = 16.
+  assert.deepEqual(plain(h.entry('root').session.otherWays), plain({ levels: 3, topics: 4, researched: 0, leaves: 2, children: 2, calls: { quick: 9, 'bottom-up': 4, 'research-first': 16 }, selected: 'quick', text: 'all' }));
   const win = h.win(); const other = () => find(win.el, i => hasClass(i, 'vam-topic-chat-other-ways'));
   assert.equal(other().text, t('ui.topic_chat_other_ways'));
   assert.equal(find(win.el, i => i.attrs?.role === 'radiogroup'), undefined, 'no card until asked');

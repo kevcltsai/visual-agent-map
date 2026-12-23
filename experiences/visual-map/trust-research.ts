@@ -71,8 +71,8 @@ export function trustGap(topic: Pick<ChatWorkTopic, "status" | "proof">, web = t
   if (!proof) return "below"; // put together from the cards below it, never looked up itself
   if (proof.skipped) return "check";
   if (proof.compared !== undefined) {
-    if (!proof.open?.length || !proof.openNumbers) return proof.compared > 0 ? "changed" : "nothing";
-    return proof.openFrom?.every(item => item.read === false) ? "pages" : "numbers";
+    if (!proof.openNumbers) return proof.compared > 0 ? "changed" : "nothing";
+    return proof.openFrom?.length && proof.openFrom.every(item => item.read === false) ? "pages" : "numbers";
   }
   if (proof.noSources || proof.unreadable > 0) return "pages";
   if (gapNumbers(proof) > 0) return "numbers";

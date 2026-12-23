@@ -124,6 +124,7 @@ test('why a card is not High, from what the run itself recorded', () => {
   for (const field of ['uncovered', 'unverified', 'unchanged']) assert.equal(gap({ [field]: 1 }), 'numbers', field);
   assert.equal(gap({ claimsChecked: 0 }), 'nothing');
   assert.equal(gap({}), 'changed');
+  assert.equal(gap({ compared: 5, openNumbers: 1, open: [], openFrom: [] }), 'numbers', 'a number left only in the summary is no later change');
   assert.equal(M.trustGap({ status: 'succeeded' }, false), 'offline', 'nothing was looked up at all');
 });
 

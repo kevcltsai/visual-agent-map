@@ -117,6 +117,8 @@ export interface TaskContext {
      * (it has no page text): the program adds them to `AiResult.sourceQuotes`, where the proofread checks them against the page.
      */
     quotes?: readonly { url: string; quote: string }[];
+    /** `text` opens with the sections the look-up drafted from the card's question; the writing call follows them. */
+    outlined?: true;
     /** Set by a search-only look-up (淺研究), which opens no page: the pages its facts named. The program lists them at the end of the note. */
     searchedPages?: readonly { url: string; title: string }[];
   };

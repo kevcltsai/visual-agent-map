@@ -217,13 +217,25 @@ test('a card open for reading: the conclusion right under the title, then why it
   const { drawReadingPage } = replay.load(`${base}/reading-page.ts`, { obsidian });
   const root = dom.element('div'), again = [];
   const marked = { id: 'a', title: 'A', line: 'So it is.', points: '', body: '', why: 'A card below changed\nNext: Integrate', kind: '', tag: { text: 'Affected', look: 'vam-change-tag is-affected' }, change: 'affected', status: 'error', failed: 'The network was cut off.', below: [], note: undefined, color: undefined, text: false };
-  drawReadingPage(root, { card: marked, path: [], kids: [], show: 'text' }, { naming: () => false, marks() {}, tools() {}, markdown() {}, relatedBack() {}, again: id => again.push(id) });
+  drawReadingPage(root, { card: marked, path: [], kids: [], suggested: [], show: 'text' }, { naming: () => false, marks() {}, tools() {}, markdown() {}, relatedBack() {}, again: id => again.push(id) });
   const page = root.children[0], rows = page.children.map(child => child.cls ?? child.className);
   assert.deepEqual(plain(rows).slice(1, 5), ['vam-read-head', 'vam-read-line', 'vam-read-failed', 'vam-read-why']);
   assert.match(dom.texts(page.children[1]).join('|'), /Affected/);
   assert.equal(dom.texts(page.children[4]).join(''), 'A card below changed. Next: Integrate');
   page.querySelector('.vam-read-failed').querySelector('button').click();
   assert.deepEqual(again, ['a']);
+});
+
+test('the switch of an open card has 「建議卡片」 only while there are some; pressed, each can be added or dismissed, or all', () => {
+  const { drawReadingPage } = replay.load(`${base}/reading-page.ts`, { obsidian });
+  const card = { id: 'a', title: 'A', line: 'So it is.', points: '', body: '', why: '', kind: '', tag: null, below: [], text: false };
+  const said = [], quiet = { naming: () => false, marks() {}, tools() {}, markdown() {}, relatedBack() {}, show: what => said.push(what), allSuggested: () => said.push('whole'), suggested: { add: titles => said.push(['add', ...titles]), dismiss: titles => said.push(['drop', ...titles]) } };
+  const page = (suggested, show) => { const root = dom.element('div'); drawReadingPage(root, { card, path: [], kids: [], show, suggested, related: true }, quiet); return root; };
+  const buttons = root => dom.findAll(root, el => el.tag === 'button');
+  assert.equal(buttons(page([], 'text')).length, 3, 'back to the whole map, the text and the related cards');
+  const list = buttons(page(['One', 'Two'], 'suggested')).slice(4);
+  for (const button of list) button.click();
+  assert.deepEqual(plain(said), [['add', 'One'], ['drop', 'One'], ['add', 'Two'], ['drop', 'Two'], ['add', 'One', 'Two'], ['drop', 'One', 'Two'], 'whole']);
 });
 
 test('查不到來源: a press on the tag, on the map or in 逐層看, says why, researches again or puts the tag away; a new text brings it back', () => {

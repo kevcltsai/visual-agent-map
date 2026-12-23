@@ -32,6 +32,7 @@ import { balanced } from "./claim-check";
 import { fencedLines } from "../ai/markdown-blocks";
 import { nothingNewSentences } from "../ai/section-locale";
 import { isOpenQuestionsHeading, updateLogKeys } from "../ai/section-aliases";
+import { asksUser, saysNotFound } from "./note-labels";
 import { DEFINITION } from "./steps/research-proof/citations";
 import type { ProofSource } from "./steps/research-proof/sources";
 import { webUrlsIn } from "./web-sources";
@@ -81,9 +82,14 @@ export function emptyTableFor(page: string, text: string): boolean {
   );
 }
 
-/** Whether a number the sentence states still has to be found: not one it says it assumed or worked out. */
+/** Whether a number the sentence states still has to be found: not one it says it assumed, worked out or did not find. */
 export const owesSource = (text: string): boolean =>
-  statesNumber(text) && !ASSUMED.test(text) && !ESTIMATED.test(text) && !DERIVED.test(text);
+  statesNumber(text) &&
+  !asksUser(text) &&
+  !saysNotFound(text) &&
+  !ASSUMED.test(text) &&
+  !ESTIMATED.test(text) &&
+  !DERIVED.test(text);
 
 /** A sentence with a number that was not found. gone: its page was read and has it not; unread: its page (or table) was not read. */
 export interface Unfound {
@@ -112,7 +118,7 @@ export function unfoundNumbers({ open, sources, more = [], named }: UnfoundInput
     // Only what the proofreader looked for and did not find: a sentence it was not asked about, or found, is left.
     if (answer?.verdict !== "absent" && answer?.verdict !== "different") return [];
     const { text } = sentence;
-    if (ASSUMED.test(text) || ESTIMATED.test(text) || DERIVED.test(text)) return [];
+    if (!owesSource(text)) return [];
     const numbers = measuresOf(text);
     const missing = numbers.filter(number => !find(number, text, "", !!sentence.row));
     const found = numbers.filter(number => !missing.includes(number)).map(number => Number(number.amount));

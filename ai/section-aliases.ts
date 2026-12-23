@@ -49,6 +49,7 @@ export const NEW_STANDARD_HEADING_KEYS: readonly TranslationKey[] = [
   "detail.background_and_mechanism",
   "detail.disagreements_and_limits",
   "detail.open_questions_to_check",
+  "detail.research_next",
   "detail.sources_heading"
 ];
 
@@ -88,7 +89,15 @@ export function sectionAliasRows(): readonly AliasRow[] {
     // standard / textbook
     { names: spellings("detail.background_and_mechanism"), aliases: spellings("detail.key_knowledge") },
     { names: spellings("detail.disagreements_and_limits"), aliases: spellings("detail.tradeoffs_and_limitations") },
-    { names: spellings("detail.open_questions_to_check"), aliases: spellings("detail.open_questions") },
+    {
+      names: spellings("detail.research_next"),
+      aliases: [...spellings("detail.open_questions_to_check"), ...spellings("detail.open_questions")]
+    },
+    // The name before that, in a style file of the user's own.
+    {
+      names: spellings("detail.open_questions_to_check"),
+      aliases: [...spellings("detail.open_questions"), ...spellings("detail.research_next")]
+    },
     // atomic
     { names: both(SECTION_NAME.oneSentence), aliases: ["定義", "Definition"] },
     { names: both(SECTION_NAME.why), aliases: ["解釋", "Explanation"] },
@@ -129,10 +138,11 @@ export function isNewSourcesHeading(heading: string): boolean {
     .some(entry => lowered(entry) === key);
 }
 
-/** True for a heading that is an open-questions section (待確認問題 / 待確認事項 / Open questions (to check), in any spelling). */
+/** True for a heading that is an open-questions section (可以接著研究, or its earlier names 待確認問題 and 待確認事項, in any spelling). */
 export function isOpenQuestionsHeading(heading: string): boolean {
   const key = lowered(heading);
-  return [...spellings("detail.open_questions_to_check"), ...spellings("detail.open_questions")]
+  return (["detail.research_next", "detail.open_questions_to_check", "detail.open_questions"] as const)
+    .flatMap(spellings)
     .flatMap(entry => [entry, ...localSectionNames(entry)])
     .some(entry => lowered(entry) === key);
 }

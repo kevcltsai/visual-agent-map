@@ -37,6 +37,7 @@ function legendHarness({ seen = 0, depth = '1', cardAt = { left: 600, top: 100, 
     moved: () => { watchers.filter(w => w.on).forEach(w => w.run()); settle(); },
     text: () => dom.texts(root).filter(Boolean).join(' '),
     press: name => dom.findAll(root, item => item.tag === 'button' && (item.text ?? '').startsWith(name) || item.attrs?.['aria-label'] === name)[0].click(),
+    keepOff: box => legend.keepOff(box && { getBoundingClientRect: () => box }),
     trust: () => trust,
     corner: () => root.dataset.corner
   };
@@ -91,4 +92,23 @@ test('it opens in the first corner that is free, and waits for the map to move w
   assert.match(full.text(), /Summary only/);
   const canvas = { left: 0, top: 0, right: 300, bottom: 700 };
   assert.equal(h.legendFits({ left: 12, top: 500, right: 330, bottom: 660 }, canvas, []), false, 'nor where the pane is too narrow for it');
+});
+
+test('it steps back to its button from under a list of suggested cards, and comes back when the list goes; asked for, it stays', () => {
+  const h = legendHarness();
+  h.settle();
+  h.keepOff({ left: 600, top: 100, right: 800, bottom: 300 });
+  assert.match(h.text(), /Summary only/, 'a list elsewhere does not touch it');
+  const over = { left: 200, top: 300, right: 500, bottom: 690 };
+  h.keepOff(over);
+  assert.equal(h.text(), 'Legend');
+  assert.equal(h.plugin.settings.legendSeen, 0, 'not counted as closed');
+  h.keepOff(over);
+  assert.equal(h.text(), 'Legend');
+  h.keepOff(null);
+  assert.match(h.text(), /Summary only/);
+  h.keepOff(over);
+  h.press('Legend');
+  h.keepOff(over);
+  assert.match(h.text(), /Summary only/);
 });

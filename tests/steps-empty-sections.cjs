@@ -46,10 +46,12 @@ test('a section that also tells the reader something is left alone', () => {
   }
 });
 
-test('the answer, the open questions, the sources and a section whose picture is on its way keep their headings', () => {
+test('the answer, what to research next, the sources and a section whose picture is on its way keep their headings', () => {
   const none = '查無：可用的來源。';
-  const text = note(['核心結論', none], ['待確認問題', none], ['來源', none], ['更新紀錄', none]);
-  assert.equal(fold(text), text);
+  for (const next of ['可以接著研究', '待確認問題']) {
+    const text = note(['核心結論', none], [next, none], ['來源', none], ['更新紀錄', none]);
+    assert.equal(fold(text), text);
+  }
   const picture = note(ANSWER, ['示意圖', none], LOG);
   assert.equal(fold(picture, ['示意圖']), picture);
   assert.notEqual(fold(picture), picture);

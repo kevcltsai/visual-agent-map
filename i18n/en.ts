@@ -1008,9 +1008,6 @@ export const en = {
   "ui.output_settings": "Output",
   "ui.topic_card_label_0_1": "{0}, {1}",
   "ui.research_progress_0_of_1": "{0} / {1} cards done",
-  "ui.research_progress_open_0": "{0} open questions",
-  "ui.research_progress_open_hint":
-    "Click to see which card. Tick or delete the point in its note and it no longer counts. A card that lists none is not necessarily settled.",
   "ui.preview_card_size": "Hover preview size",
   "ui.preview_card_size_desc": "Scale of the note preview shown when you hover a card on the map.",
   "ui.drag_empty_space_to_pan_scroll_to_zoom_click_a_node_to_open":
@@ -1221,8 +1218,6 @@ export const en = {
   "ui.card_settings_cover": "Cover picture",
   "ui.card_settings_locked": "Locked, AI won't change it",
   "ui.card_settings_unlock": "Unlock",
-  "ui.card_open_question_0": "To check: {0}",
-  "ui.card_open_question_hint": "Open the card to read the note, or tell the chat to research this card.",
   "ui.card_ask_ai": "Ask AI about the selected card",
   "ui.card_ai_expand_note": "Split it into subcards",
   "ui.card_ai_synthesize_note": "Turn the subcards' findings into a conclusion, written into this card's note",
@@ -2238,11 +2233,11 @@ export const en = {
   "detail.description_background_and_mechanism":
     "The concepts, data and workings needed to understand the conclusions; do not repeat the core conclusions or the disagreements.",
   "detail.description_disagreements_and_limits":
-    "Where the evidence is contested, counterexamples, when the conclusions apply, and what this research did not cover; write only limits if nothing is contested.",
-  "detail.description_open_questions_to_check":
-    "Questions not yet verified that are worth opening as subtopics; write each as a question that can be researched.",
+    'Where the evidence is contested, counterexamples, when the conclusions apply, and what this research did not cover; what was asked but not found goes here, once each on its own line, as "Not found: …"; write only limits if nothing is contested.',
   "detail.description_sources_heading":
     "Mark sources with footnotes in the body; this section holds only the source list, which is added to the end of this section automatically, without restating the body.",
+  "detail.description_research_next":
+    "Topics worth a card of their own, one per item, each written as a short title. Nothing that was not found.",
   "ui.detail_template_standard": "Standard",
   "ui.detail_template_textbook": "Textbook",
   "ui.note_style": "Note style",
@@ -2508,6 +2503,7 @@ export const en = {
   "detail.book_slots_reason_mismatch": "does not match the text around it",
   "detail.book_slots_count_0_1": "picture count ({0}) is not the placed slots ({1})",
   "detail.book_slots_bad_0": "{0} slot markers were refused and removed",
+  "detail.research_next": "Worth researching next",
   "ui.map_file_description":
     "This file stores the mind map structure. Full content lives in the card notes. Choose Open as mind map from the file menu.",
   "ui.preset_name_plain": "Plain explanation",
@@ -4240,7 +4236,6 @@ export const en = {
   "ui.research_step_with_stage_0_1": "{0}, {1}",
   "ui.research_cross_left":
     "The cards may still disagree with each other. Open the arrow beside “Research all” and choose “Proofread all”.",
-  "ui.research_left_open_0_1": "{0}: {1} open",
   "ui.research_filled_next": 'To look them up on the web, open "Legend" at the bottom left, then "How to raise trust".',
   "ui.research_pick_depth": "Full or quick",
   "ui.research_pick_none": "There is no card here the AI may research.",
@@ -4600,7 +4595,17 @@ export const en = {
   "ui.related_none": "Your other maps say nothing about this.",
   "ui.related_again": "Search again",
   "ui.related_old": "This card or your other maps have changed since.",
-  "ui.related_back_0": "Back to “{0}”"
+  "ui.related_back_0": "Back to “{0}”",
+  "ui.suggested_cards": "Suggested cards",
+  "ui.suggested_cards_add": "Add card",
+  "ui.suggested_cards_add_all": "Add all",
+  "ui.suggested_cards_add_0": "Add {0}",
+  "ui.suggested_cards_drop": "Don't add this card",
+  "ui.suggested_cards_drop_all": "Dismiss all",
+  "ui.suggested_cards_drop_one": "Dismiss",
+  "ui.suggested_cards_whole_map": "See the whole map's suggested cards…",
+  "ui.suggested_cards_menu": "Add suggested cards…",
+  "ui.suggested_cards_more_0": "{0} more"
 } as const;
 
 export type TranslationKey = keyof typeof en;

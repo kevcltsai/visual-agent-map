@@ -104,3 +104,9 @@ test('a time and a count over ten are facts that a page must hold; only a short 
   for (const said of ['分成 3 類。', '第 2 步是冷卻。', '有 3 個做法。', '一年有 4 個季節。', '第 10 章。'])
     assert.equal(U.owesSource(said), false, said);
 });
+
+test('the number of what was not found or of what only the user can answer is no claim: it stays; the sentence after it does not', () => {
+  for (const said of ['查無：秘魯出口 9,870 千袋茶葉的明細。', '- 查無：秘魯出口 9,870 千袋茶葉的明細。', '要你回答：要買 9,870 千袋茶葉嗎？', 'Not found: the 9,870 bags by region.'])
+    assert.deepEqual(fates(said), [], said);
+  assert.deepEqual(fates('查無：秘魯各區的茶葉。秘魯出口 9,870 千袋茶葉。'), [['gone', ['9870000']]]);
+});

@@ -637,6 +637,11 @@ export function parseMap(content: string, log?: RelationLogger): MapDocument {
     n.collapsed = n.collapsed === true;
     // A tree kind this version cannot store as text is dropped; an unknown string is kept as saved and read as Top-down.
     if (n.treeKind !== undefined && typeof n.treeKind !== "string") delete n.treeKind;
+    if (n.suggestionsLeft !== undefined) {
+      // An unreadable list still says the user dealt with this card's suggestions.
+      const left: unknown[] = Array.isArray(n.suggestionsLeft) ? n.suggestionsLeft : [];
+      n.suggestionsLeft = left.filter((title): title is string => typeof title === "string");
+    }
     if (n.width !== undefined) {
       const width = clampCardWidth(n.width);
       if (width === undefined || width === CARD_WIDTH) delete n.width;

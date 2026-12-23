@@ -14,6 +14,7 @@
 import { fencedLines } from "../ai/markdown-blocks";
 import { isOpenQuestionsHeading, updateLogKeys } from "../ai/section-aliases";
 import { amountsWithStep } from "./evidence-tokens";
+import { asksUser, saysNotFound } from "./note-labels";
 import { DEFINITION } from "./steps/research-proof/citations";
 import { ESTIMATED, sourceQuoteMark } from "./source-quotes";
 import {
@@ -294,6 +295,7 @@ export function dropUncovered(
   const dropped: string[] = [];
   const isCovered = (sentence: string, cell = false, beside = ""): boolean => {
     if (onlyText && !onlyText.includes(sentence.normalize("NFKC").replace(/\s+/g, "").replace(CITE, ""))) return true;
+    if (asksUser(sentence) || saysNotFound(sentence)) return true;
     if (ASSUMED.test(sentence) || ESTIMATED.test(sentence) || DERIVED.test(sentence)) return true;
     const numbers = sourceNumbers(sentence);
     if (!numbers.length) return true;

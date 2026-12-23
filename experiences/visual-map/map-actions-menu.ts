@@ -8,6 +8,8 @@ export interface MapActionsMenu {
   map: boolean;
   /** Null: there is nothing to present. */
   present: (() => void) | null;
+  /** The AI's suggested cards of the whole map. Null: none are open. */
+  suggested: (() => void) | null;
   outline: () => void;
   focus: () => void;
   analysis: () => void;
@@ -38,6 +40,7 @@ export function fillMapActions(menu: Menu, extra: readonly MapActionItem[] | und
   // Three groups (view | AI | upkeep), a separator between them. Layout and select-several live at the bottom right of the canvas.
   if (run.map) {
     if (run.present) add(t("ui.presentation_start"), "presentation", run.present);
+    if (run.suggested) add(t("ui.suggested_cards_menu"), "list-plus", run.suggested);
     add(t("ui.open_topic_outline"), "list-tree", run.outline);
     add(t("ui.focus_mode"), "maximize-2", run.focus);
     menu.addSeparator();

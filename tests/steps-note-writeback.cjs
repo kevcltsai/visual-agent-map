@@ -39,11 +39,11 @@ test('merge research carries the conflict rule exactly once, right after the mod
   }
 });
 
-test('the conflict rule names the five elements in zh and en: keep both, date and source, current judgment, open questions, one log line', () => {
+test('the conflict rule names the five elements in zh and en: keep both, date and source, current judgment, side by side and no research topic, one log line', () => {
   const zh = text(M.CONFLICT_RULE, 'zh-TW');
-  for (const word of ['兩種說法都保留', '日期與來源', '目前判斷', '待確認問題', '並列', '更新紀錄寫一行', '與先前結論不一致']) assert.ok(zh.includes(word), word);
+  for (const word of ['兩種說法都保留', '日期與來源', '目前判斷', '可以接著研究', '並列', '更新紀錄寫一行', '與先前結論不一致']) assert.ok(zh.includes(word), word);
   const en = text(M.CONFLICT_RULE, 'en');
-  for (const word of ['keep both', 'date and source', 'current judgment', 'Open questions to check', 'side by side', 'one line in the update log', 'Disagrees with an earlier conclusion']) assert.ok(en.includes(word), word);
+  for (const word of ['keep both', 'date and source', 'current judgment', 'Worth researching next', 'side by side', 'one line in the update log', 'Disagrees with an earlier conclusion']) assert.ok(en.includes(word), word);
 });
 
 test('the other steps have no conflict rule and no update-mode text: merge, default', () => {
@@ -1072,7 +1072,7 @@ test('K1 top: the 0.29.0 hypothesis note (two stacked 目前判斷 blocks) takes
 
 test('K1 top: every 0.29.0 fixture takes new content under its old headings; the old text stays byte for byte, footnotes and tables included', () => {
   const cases = {
-    standard: [['核心結論', '核心結論'], ['背景與機制', '關鍵知識'], ['不同看法與限制', '取捨與限制'], ['待確認問題', '待確認事項'], ['來源', '證據與來源']],
+    standard: [['核心結論', '核心結論'], ['背景與機制', '關鍵知識'], ['不同看法與限制', '取捨與限制'], ['可以接著研究', '待確認事項'], ['來源', '證據與來源']],
     textbook: [['背景與機制', '關鍵知識'], ['不同看法與限制', '取捨與限制'], ['來源', '證據與來源']],
     atomic: [['一句話', '定義'], ['為什麼', '解釋'], ['出處', '證據與來源']],
     evidence: [['摘要', '內容'], ['和哪些議題有關', '支持或反駁'], ['出處', '證據與來源']],
@@ -1080,8 +1080,8 @@ test('K1 top: every 0.29.0 fixture takes new content under its old headings; the
     action: [['目標與完成條件', '目標'], ['步驟', '步驟'], ['參考資料', '證據與來源']]
   };
   const structures = {
-    standard: ['核心結論', '背景與機制', '不同看法與限制', '待確認問題', '來源', '更新紀錄'],
-    textbook: ['核心結論', '背景與機制', '不同看法與限制', '待確認問題', '來源', '更新紀錄'],
+    standard: ['核心結論', '背景與機制', '不同看法與限制', '可以接著研究', '來源', '更新紀錄'],
+    textbook: ['核心結論', '背景與機制', '不同看法與限制', '可以接著研究', '來源', '更新紀錄'],
     atomic: ['一句話', '為什麼', '例子', '出處', '更新紀錄'],
     evidence: ['摘要', '可信度', '和哪些議題有關', '出處', '更新紀錄'],
     conclusion: ['結論', '信心', '依據', '適用範圍', '影響與下一步', '來源', '更新紀錄'],

@@ -24,6 +24,7 @@ import type { MapCanvas } from "../map-canvas";
 import type { MapLayout } from "../map-layout";
 import type { PlainView } from "../plain-view";
 import type { MapSession } from "../session/map-session";
+import type { SuggestedInView } from "../suggested-cards/in-view";
 import { ZONE_PAD, ZONE_TITLE, type Zone } from "../tree-zones";
 import { focusViewport, READABLE_ZOOM } from "../viewport-inset";
 import { CARD_WIDTH } from "../../../map-graph";
@@ -65,6 +66,7 @@ export interface LevelViewHost {
   /** This map is what the user works in, and no field or button has the keyboard. */
   keysAreLoose(): boolean;
   relatedJumps(): RelatedJumps;
+  suggested(): SuggestedInView;
   cardToolbar(): CardToolbar;
   cardMarks(): CardMarks;
   cardMenu(): CardMenu;
@@ -142,6 +144,10 @@ export class LevelView {
   private away = false;
   constructor(private readonly host: LevelViewHost) {}
 
+  /** The camera changed: from some zoom on, a selected card outside this view lists its suggestions. */
+  zoomed(): void {
+    this.host.suggested().list.sync();
+  }
   /** True while 逐層看 draws this card (also one it does not show right now). */
   holds(id: string): boolean {
     return this.active && this.rootOf.has(id);
@@ -335,6 +341,7 @@ export class LevelView {
         return [said, trustLevel(note), cardDepth(note), note?.markers];
       }),
       this.map.nodes.length,
+      this.at && this.host.suggested().cards.of(this.at),
       this.at && this.host.relatedJumps().stamp(this.at)
     ]);
     // A name being typed: drawing anew would take its field away. The end of the typing paints the map.
@@ -527,6 +534,9 @@ export class LevelView {
     page.toggleClass("is-bare", bare);
     main.style.left = `${bare ? 20 : menu.end + (thin ? 22 : 46)}px`;
     const related = this.host.relatedJumps();
+    const suggested = this.host.suggested().cards.of(id);
+    // The last suggestion was dealt with: the cards below show what was added.
+    if (this.show === "suggested" && !suggested.length) this.show = this.beside = this.firstShown(tree, id, "kids");
     const texts: Promise<void>[] = [];
     drawReadingPage(
       main,
@@ -535,10 +545,16 @@ export class LevelView {
         path: tree.above(id).map(up => this.card(up)),
         kids: tree.kids(id).map(kid => this.card(kid)),
         show: this.show === "related" && !related.offered(id) ? this.beside : this.show,
+        suggested,
         related: related.offered(id)
       },
       {
         ...this.cardActions(texts),
+        suggested: {
+          add: titles => this.host.suggested().cards.add([{ id, titles }]),
+          dismiss: titles => this.host.suggested().cards.dismiss([{ id, titles }])
+        },
+        allSuggested: () => this.host.suggested().open(),
         relatedList: (into, of) => related.draw(into, of),
         relatedBack: into => void related.drawBack(into),
         open: to => this.open(to),
@@ -664,7 +680,8 @@ export class LevelView {
     const { tree } = this.trees.get(this.rootOf.get(id)!)!;
     if (this.at) this.shows.set(this.at, this.show === "related" ? this.beside : this.show);
     // A card read before is as it was left; any other starts at its top.
-    this.show = tree.kids(id).length && id !== tree.rootId ? (this.shows.get(id) ?? "kids") : "text";
+    const before = id === tree.rootId ? undefined : this.shows.get(id);
+    this.show = before && (before !== "kids" || tree.kids(id).length) ? before : this.firstShown(tree, id);
     this.passage = null;
     this.was = this.at;
     this.at = this.read = id;
@@ -673,6 +690,17 @@ export class LevelView {
     // Selecting can paint the whole map again, or end this view.
     if (this.active) this.draw(true);
     return true;
+  }
+  /**
+   * What a card opens with: the cards below, or its text when it has none. Cards that are only a title yet (suggested ones just
+   * added) say nothing to read: the text comes first until one of them has something.
+   */
+  private firstShown(tree: LevelTree, id: string, whenBlank: LevelShow = "text"): LevelShow {
+    const kids = tree.kids(id);
+    if (!kids.length || id === tree.rootId) return "text";
+    const says = ({ line, points, body }: LevelCard): boolean => !!(line || points || body);
+    const blank = kids.every(kid => !says(this.card(kid)));
+    return blank && says(this.card(id)) ? whenBlank : "kids";
   }
   /** The open card and where it is scrolled to, to come back to; null while no card is open. */
   place(): LevelPlace | null {
@@ -989,7 +1017,11 @@ export class LevelView {
       title: this.titleOf(id),
       line: summary ? cardSummary(summary) : "",
       points: shown && !said ? [unsaidSummary(summary, shown.preview), shown.preview].filter(Boolean).join("\n\n") : "",
-      body: note ? [note.detailLead, note.detail].filter(Boolean).join("\n\n") : "",
+      body: note
+        ? [note.detailLead, note.detail && this.host.suggested().cards.textWithout(id, note.detail)]
+            .filter(Boolean)
+            .join("\n\n")
+        : "",
       why: drawn?.dataset.changeWhy ?? "",
       ...marksOf(drawn, note?.status),
       kind: drawn?.querySelector(".vam-hypothesis-tag")?.textContent ?? "",

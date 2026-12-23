@@ -21,6 +21,7 @@ import { type Note, type NotePatch } from "../../repository";
 import { type CardTaskContext } from "./card-task-context";
 import { type TopicKind } from "../../note-values";
 import { frameToWrite } from "./cover-frame-editor";
+import { titleProblemText } from "../../ui/modals/title-check";
 import { arrangeCover, coverFrameRatio, placeCoverFrame, sizeCoverBox } from "./cover-layout";
 import { type MapCanvas } from "./map-canvas";
 import { type MapLayout } from "./map-layout";
@@ -57,6 +58,7 @@ export interface CardCoverLayerHost {
   drawEdges(): void;
   mapCanvas(): MapCanvas;
   settleCardHeights(sized: readonly HTMLElement[], opened: ReadonlyMap<string, HTMLElement>): void;
+  updateHistoryButtons(): void;
 }
 
 /** The cover pictures on the map's cards: drawing, lazy loading and the panel switch. */
@@ -176,6 +178,26 @@ export class CardCoverLayer {
     this.host.session().history.push(entry);
     await this.mapWrite.refreshAfterSavedChange();
     return entry;
+  }
+  /**
+   * Apply of the "Edit card" dialog: the cover/size/position/width write, then a changed title or summary through
+   * noteChange (the same path as the map's rename and a summary write: validation, preview follow, undo bookkeeping).
+   * Everything pushed is folded into ONE undo step.
+   */
+  async applyCardEdit(
+    node: MapNode,
+    frame: CoverFrame | null,
+    look: Omit<CoverLook, "frame">,
+    width: number | undefined,
+    text: { title?: string; summary?: string }
+  ): Promise<void> {
+    const patch: Pick<NotePatch, "title" | "summary"> = {};
+    // An empty title is never written (the dialog refuses it too); the old title stays.
+    if (text.title?.trim() && !titleProblemText(text.title)) patch.title = text.title.trim();
+    if (text.summary !== undefined) patch.summary = text.summary;
+    // Both changes belong to the same transaction and share its exact write journal.
+    await this.changeTopicCoverFrame(node, frame, look, width, patch);
+    this.host.updateHistoryButtons();
   }
   /** The topic's cover picture (resource path) and its valid frame; null when it has no picture or the cover is off. */
   coverPictureOf(

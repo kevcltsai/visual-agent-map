@@ -540,37 +540,29 @@ test('a repaint that could not wait ends the hold: later redraws are not blocked
 });
 
 // Owner 2026-12-23: "已研究 n/n" and "研究中 n" are gone; what is left (owner 2026-12-22) stays.
-test('the header shows no count of researched cards, only what is left: failed cards and open questions', async () => {
+test('the header shows no count of researched cards, only what is left: failed cards', async () => {
   const h = await harness();
   const { root, leaf } = h.ids;
   const set = (id, fields) => h.view.notes.set(id, { ...h.view.notes.get(id), ...fields });
-  const revealed = [], entries = [];
+  const revealed = [];
   h.view.revealPath = async path => { revealed.push(path); return true; };
-  h.view.uiParts.newMenu = () => { const menu = { addItem(build) { const it = {}; const chain = { setTitle(text) { it.text = text; return chain; }, onClick(fn) { it.click = fn; return chain; } }; build(chain); entries.push(it); return menu; }, showAtPosition() {} }; return menu; };
   const text = cls => h.contentEl.querySelectorAll(cls).map(el => el.textContent);
   const header = () => { h.view.render(); return [text('.vam-research-progress-label'), text('.vam-research-progress-open')]; };
   const press = () => h.contentEl.querySelectorAll('.vam-research-progress-open')[0].fire('click');
   const pathOf = id => h.view.map.nodes.find(node => node.id === id).path;
   const asks = n => '### Open questions\n\n' + Array.from({ length: n }, (_, i) => `- Question ${i}?\n`).join('');
 
+  // Owner 2026-12-24: suggested cards are no questions left open; they are offered on their card and in the map's menu.
   set(root, { status: 'completed', detail: asks(2) });
-  assert.deepEqual(header(), [[], ['2 open questions']]);
-  press(); assert.deepEqual(revealed.splice(0), [pathOf(root)], 'one card: straight to it');
-
-  set(leaf, { status: 'completed', detail: asks(1) });
-  assert.deepEqual(header(), [[], ['3 open questions']]);
+  assert.deepEqual(header(), [[], []]);
   assert.equal(h.contentEl.querySelectorAll('.vam-research-progress-track').length, 0, 'and no full bar');
-  press(); assert.deepEqual(entries.map(it => it.text), ['Root: 2 open', 'Leaf: 1 open'], 'several cards: every one can be reached');
-  entries[1].click(); assert.deepEqual(revealed.splice(0), [pathOf(leaf)]);
-
-
-  set(leaf, { status: 'error', detail: '' }); entries.length = 0;
-  assert.deepEqual(header(), [[], ['1 to look at', '2 open questions']], 'a failure does not hide the questions');
+  set(leaf, { status: 'error', detail: '' });
+  assert.deepEqual(header(), [[], ['1 to look at']]);
   const windows = []; h.view.uiParts.openMapModal = modal => { windows.push(modal); };
   press(); assert.equal(windows[0].items.map(item => `${item.kind}:${item.id}`).join(), `failed:${leaf}`, 'a list with why and what next');
   windows[0].actions.show(leaf); assert.deepEqual(revealed.splice(0), [pathOf(leaf)], 'a press on the card goes there');
 
-  set(root, { detail: '### Open questions\n\n- [x] Settled\n' }); set(leaf, { status: 'completed' });
+  set(leaf, { status: 'completed' });
   assert.deepEqual(header(), [[], []], 'nothing left: nothing said');
 
   const track = () => h.contentEl.querySelectorAll('.vam-research-progress-track').length;

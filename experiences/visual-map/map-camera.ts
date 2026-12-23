@@ -40,7 +40,7 @@ import { cardsOverlapAny } from "../../map-layout";
 import type VisualAgentMapPlugin from "../../main";
 
 /** Zoom below which a card's tool row is hidden (its counter-scaled size would cover the neighbouring cards). */
-const TOOLS_MIN_ZOOM = 0.6;
+export const TOOLS_MIN_ZOOM = 0.6;
 /** Below this zoom the gap between columns has no room for the words on the edge button. */
 const EDGE_WORDS_MIN_ZOOM = 0.8;
 /** Below this zoom the relation names are hidden; at it they show. */
@@ -170,6 +170,7 @@ export class MapCamera {
       const selected = this.selection?.state.selected;
       const card = selected ? this.mapCanvas.cardEls?.get(selected) : undefined;
       if (card) this.cardToolbar.alignCardTools(card);
+      this.host.levels().zoomed();
     }
     // Small enough that a name would only crowd the lines: the stylesheet hides every relation label on this attribute.
     if (zoom < RELATION_LABEL_MIN_ZOOM) this.mapCanvas.stageEl.setAttribute("data-relation-labels", "hidden");

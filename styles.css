@@ -3140,8 +3140,8 @@ h3 > .vam-read-kind { margin-inline-start: 10px; }
 .vam-level-siblings-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
 .vam-view .vam-level-siblings-row button { flex: none; height: auto; padding: 4px 10px; border: 1px solid var(--background-modifier-border); border-radius: 8px; background: var(--background-primary); box-shadow: none; }
 .vam-view .vam-level-siblings-row button[aria-current="true"] { border-color: var(--interactive-accent); }
-.theme-light .vam-view, .vam-view { --vam-ink: #1f2328; --vam-ink-2: #4a4f57; --vam-muted: #6b6f76; --vam-rule: #d9d6cf; --vam-section: #f3f1ec; }
-.theme-dark .vam-view { --vam-ink: var(--text-normal); --vam-ink-2: var(--text-muted); --vam-muted: var(--text-faint); --vam-rule: var(--background-modifier-border); --vam-section: var(--background-secondary); }
+.vam-view { --vam-ink: #1f2328; --vam-ink-2: #4a4f57; --vam-rule: #d9d6cf; --vam-section: #f3f1ec; }
+.theme-dark .vam-view { --vam-ink: var(--text-normal); --vam-ink-2: var(--text-muted); --vam-rule: var(--background-modifier-border); --vam-section: var(--background-secondary); }
 .vam-mode-switch { display: inline-flex; flex: none; align-items: center; height: 28px; margin-inline-start: 8px; padding: 2px; border: 1px solid var(--vam-rule, var(--background-modifier-border)); border-radius: 8px; background: var(--background-primary); }
 .vam-view .vam-mode-switch button { height: 24px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; box-shadow: none; color: var(--text-muted); font-size: 13px; font-weight: 400; }
 .vam-view .vam-mode-switch button.is-on { background: var(--vam-section, #f3f1ec); color: var(--text-normal); font-weight: 600; }

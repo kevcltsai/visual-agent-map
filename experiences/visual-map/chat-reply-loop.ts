@@ -336,9 +336,17 @@ export class ChatReplyLoop {
       await this.host.closeReply(run, anchor.path, touched, record, !scope, reply.wrote);
     }
     if (!scope) this.chatHighlight.selectReply(run, same);
-    const lines = await this.chatReplyLater.finishReply(reply, result, options, later, hidden, refTitles, selection);
-    if (readOnly) lines.push({ status: "skipped", text: t("ui.level_ask_only") });
-    return lines;
+    const replyLines = await this.chatReplyLater.finishReply(
+      reply,
+      result,
+      options,
+      later,
+      hidden,
+      refTitles,
+      selection
+    );
+    if (readOnly) replyLines.push({ status: "skipped", text: t("ui.level_ask_only") });
+    return replyLines;
   }
   /** A reply's rename_map or create_map. Returns the map folder before and after, when a rename moved it. */
   private async switchMap({

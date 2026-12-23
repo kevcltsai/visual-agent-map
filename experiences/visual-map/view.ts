@@ -134,7 +134,6 @@ import {
   MarkdownView,
   Notice,
   Scope,
-  MarkdownRenderer,
   TFile,
   WorkspaceLeaf,
   setIcon
@@ -255,7 +254,7 @@ const NOTE_LOAD_FRAME_DELAY_MS = 150;
 export class VisualAgentMapView extends ItemView {
   private sessionState?: MapSession;
   /** The open map's file, document, notes and undo history (session/map-session.ts); the accessors keep the view's reads. */
-  private get session(): MapSession {
+  get session(): MapSession {
     return (this.sessionState ??= new MapSession());
   }
   private get map(): MapDocument | null {
@@ -270,7 +269,7 @@ export class VisualAgentMapView extends ItemView {
   private set path(value: string) {
     this.session.path = value;
   }
-  private get notes(): Map<string, Note> {
+  get notes(): Map<string, Note> {
     return this.session.notes;
   }
   private set notes(value: Map<string, Note>) {
@@ -295,7 +294,7 @@ export class VisualAgentMapView extends ItemView {
     return (this.mapFileState ??= new MapFile(this.mapFileHost()));
   }
   /** The selection rules and state (selected topic, ticked topics, multi-select mode, selected relation line, tab stop). */
-  private selection = new TopicSelection();
+  readonly selection = new TopicSelection();
   /** How many times the map was repainted; a run compares it to repaint once, not twice. */
   private paintCount = 0;
   private readonly mapSourcesControl = new MapSourcesControl(
@@ -710,7 +709,7 @@ export class VisualAgentMapView extends ItemView {
   }
   private mapLayoutState?: MapLayout;
   /** Card sizes and arranging (map-layout.ts). */
-  private get mapLayout(): MapLayout {
+  get mapLayout(): MapLayout {
     return (this.mapLayoutState ??= new MapLayout({
       session: () => this.session,
       selection: () => this.selection,
@@ -771,7 +770,7 @@ export class VisualAgentMapView extends ItemView {
   private usageControl: UsageControl | null = null;
   constructor(
     leaf: WorkspaceLeaf,
-    private plugin: VisualAgentMapPlugin
+    readonly plugin: VisualAgentMapPlugin
   ) {
     super(leaf);
     this.edgeLayerState = this.edgeLayer;
@@ -2143,7 +2142,7 @@ export class VisualAgentMapView extends ItemView {
   }
   private imageAnchorsState?: ImageAnchors;
   /** The anchors on annotated images (image-anchors.ts). */
-  private get imageAnchors(): ImageAnchors {
+  get imageAnchors(): ImageAnchors {
     return (this.imageAnchorsState ??= new ImageAnchors({
       session: () => this.session,
       plugin: () => this.plugin,
@@ -2318,7 +2317,7 @@ export class VisualAgentMapView extends ItemView {
   }
   private planPreviewState?: PlanPreview;
   /** The dashed preview of the chat plan waiting for a yes (chat-plan-overlay.ts). */
-  private get planPreview(): PlanPreview {
+  get planPreview(): PlanPreview {
     return (this.planPreviewState ??= new PlanPreview({
       session: this.session,
       planToken: () => this.mapChatConversation.planToken,
@@ -3582,7 +3581,7 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private treeProofState?: TreeProofControl;
-  private get treeProof(): TreeProofControl {
+  get treeProof(): TreeProofControl {
     return (this.treeProofState ??= new TreeProofControl({
       session: () => this.session,
       plugin: () => this.plugin,
@@ -4238,7 +4237,10 @@ export class VisualAgentMapView extends ItemView {
       applyActions: (...args) => this.chatReplyLoop.applyMapChatActions(...args), // read at call time (may be wrapped)
       notesLoading: () => this.noteLoading.notesLoading(),
       selectionIds: () => this.chatControl.chatSelectionIds(),
-      aimTarget: id => this.selectMapNode(this.map?.nodes.find(item => item.id === id) ?? null),
+      aimTarget: id => {
+        const node = this.map?.nodes.find(item => item.id === id);
+        if (node) this.selectionState.selectMapNode(node);
+      },
       imageId: () => this.chatPicture.chatImageId,
       modelChoice: () => this.plugin.currentModelChoice(),
       aiBlocked: () => this.plugin.bookAiBlocked?.(() => this.chat?.focusInput()) ?? false,
@@ -4791,7 +4793,7 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private cardMarksState?: CardMarks;
-  private get cardMarks(): CardMarks {
+  get cardMarks(): CardMarks {
     return (this.cardMarksState ??= new CardMarks({
       session: () => this.session,
       plugin: () => this.plugin,
@@ -4807,7 +4809,7 @@ export class VisualAgentMapView extends ItemView {
   }
   private keyboardNavState?: KeyboardNav;
   /** The cards on screen and the arrow-key walk between them (keyboard-nav.ts). */
-  private get keyboardNav(): KeyboardNav {
+  get keyboardNav(): KeyboardNav {
     return (this.keyboardNavState ??= new KeyboardNav({
       session: () => this.session,
       mapFind: () => this.mapFind,
@@ -4844,7 +4846,7 @@ export class VisualAgentMapView extends ItemView {
   }
   private cardMenuState?: CardMenu;
   /** A card's ⋯ and right-click lists and the add list (card-menu.ts). */
-  private get cardMenu(): CardMenu {
+  get cardMenu(): CardMenu {
     return (this.cardMenuState ??= new CardMenu({
       session: () => this.session,
       plugin: () => this.plugin,
@@ -4863,7 +4865,7 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private cardKeysState?: CardKeys;
-  private get cardKeys(): CardKeys {
+  get cardKeys(): CardKeys {
     return (this.cardKeysState ??= new CardKeys({
       plugin: () => this.plugin,
       selection: () => this.selection,
@@ -5005,7 +5007,7 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private cardTextEditState?: CardTextEdit;
-  private get cardTextEdit(): CardTextEdit {
+  get cardTextEdit(): CardTextEdit {
     return (this.cardTextEditState ??= new CardTextEdit({
       app: () => this.app,
       session: () => this.session,
@@ -5042,7 +5044,7 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private cardToolbarState?: CardToolbar;
-  private get cardToolbar(): CardToolbar {
+  get cardToolbar(): CardToolbar {
     return (this.cardToolbarState ??= new CardToolbar({
       session: () => this.session,
       selection: () => this.selection,
@@ -5291,7 +5293,7 @@ export class VisualAgentMapView extends ItemView {
   }
   private mapCanvasState?: MapCanvas;
   /** The drawn map's elements and keyboard focus (map-canvas.ts). */
-  private get mapCanvas(): MapCanvas {
+  get mapCanvas(): MapCanvas {
     return (this.mapCanvasState ??= new MapCanvas({
       session: () => this.session,
       selection: () => this.selection,
@@ -5360,6 +5362,13 @@ export class VisualAgentMapView extends ItemView {
       nodeById: id => this.cardPaintPass.mapNodeById(id)
     }));
   }
+  /** Opens 問 AI on the card being read. */
+  askLevelAi(id: string | null): void {
+    const node = id ? this.map?.nodes.find(item => item.id === id) : undefined;
+    if (node) this.selectionState.selectMapNode(node);
+    if (!this.chat) return;
+    this.chat.toggleFromCommand(true);
+  }
 }
 
 /** Loads a book picture the way the card will (a real image load with no referrer, not an HTTP status); 8 s limit.
@@ -5386,11 +5395,4 @@ export function probeBookImage(
     signal.addEventListener("abort", onAbort, { once: true });
     probe.src = url;
   });
-  /** Opens 問 AI on the card being read. */
-  askLevelAi(id: string | null): void {
-    const node = id ? this.map?.nodes.find(item => item.id === id) : undefined;
-    if (node) this.selectionState.selectMapNode(node);
-    if (!this.chat) return;
-    this.chat.toggleFromCommand(true);
-  }
 }

@@ -96,7 +96,6 @@ interface ShownTree {
 /** Moving from one place to the next, in ms; nothing moves afterwards. */
 const MOVE_MS = 150;
 /** On a canvas narrower than this the menu shows only the level you are in. */
-const THIN = 1000;
 
 export class LevelView {
   private trees = new Map<string, ShownTree>();
@@ -442,7 +441,13 @@ export class LevelView {
     const way = new Set([...tree.above(id), id]);
     const parent = tree.parent(id) ?? id;
     const siblings = tree.kids(parent);
-    const outline = drawOutline(page, tree, id, key => this.titleOf(key), key => this.open(key));
+    const outline = drawOutline(
+      page,
+      tree,
+      id,
+      key => this.titleOf(key),
+      key => this.open(key)
+    );
     if (stacked) outline.addClass("is-stacked");
     const main = page.createDiv("vam-level-main");
     if (stacked) main.addClass("is-stacked-main");
@@ -518,16 +523,6 @@ export class LevelView {
       naming: () => false
     };
   }
-  private menu(event: MouseEvent, id: string): void {
-    const at = event.currentTarget as HTMLElement;
-    // The card the list is about is the one with the frame.
-    for (const face of this.faces.values()) face.toggleClass("is-last", face === at);
-    if (!this.reading) this.was = id;
-    if (this.map?.nodes.some(node => node.id === id)) this.host.cardMenu().openCardMenu(event, id, at);
-    event.preventDefault();
-    event.stopPropagation();
-  }
-
   // ---- Moving about ----
 
   /** Opens a card for reading; false when this view does not show it. */
@@ -824,7 +819,11 @@ export class LevelView {
   }
   /** 問 AI: the only action on the reading page. */
   private paintReadTools(into: HTMLElement): void {
-    const ask = into.createEl("button", { cls: "vam-read-ask", text: t("ui.map_chat_title"), attr: { type: "button" } });
+    const ask = into.createEl("button", {
+      cls: "vam-read-ask",
+      text: t("ui.map_chat_title"),
+      attr: { type: "button" }
+    });
     ask.addEventListener("click", () => this.host.askAi(this.at));
   }
 

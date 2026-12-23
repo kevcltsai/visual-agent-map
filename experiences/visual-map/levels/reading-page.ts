@@ -87,7 +87,10 @@ function drawNav(root: HTMLElement, path: readonly LevelCard[], card: LevelCard,
     });
     up.addEventListener("click", () => actions.up());
   }
-  const crumbs = bar.createDiv({ cls: "vam-read-path", attr: { role: "navigation", "aria-label": t("ui.level_path") } });
+  const crumbs = bar.createDiv({
+    cls: "vam-read-path",
+    attr: { role: "navigation", "aria-label": t("ui.level_path") }
+  });
   const step = (text: string, go: () => void, rootStep = false): void => {
     const button = crumbs.createEl("button", { attr: { type: "button", title: text } });
     if (rootStep) {
@@ -220,7 +223,10 @@ function drawSiblings(root: HTMLElement, page: ReadingPage, actions: ReadingActi
       button.disabled = true;
       return;
     }
-    button.createSpan({ cls: "vam-read-sibling-dir", text: card ? label : t("ui.level_up_parent_0", parent!.title) });
+    button.createSpan({
+      cls: "vam-read-sibling-dir",
+      text: card ? label : t("ui.level_up_parent_0", parent?.title ?? "")
+    });
     if (card) button.createSpan({ cls: "vam-read-sibling-title", text: card.title });
     button.addEventListener("click", () => (card ? actions.open(card.id) : actions.up()));
   };

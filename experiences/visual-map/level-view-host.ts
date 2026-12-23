@@ -34,7 +34,13 @@ export function levelViewHost(view: VisualAgentMapView): LevelViewHost {
     cardTextEdit: () => view.cardTextEdit,
     researchAgain: id => view.researchStatus.researchAgain(id),
     askAi: id => view.askLevelAi(id),
-    rememberPlace: () => view.levelHistory.remember(view.leaf),
+    rememberPlace: () =>
+      view.levelHistory.remember(
+        view.leaf as typeof view.leaf & {
+          history?: { pushState(state: unknown): void };
+          getHistoryState?: () => unknown;
+        }
+      ),
     fitMap: () => view.mapCamera.fit(),
     selected: () => view.selection.state.selected,
     focus: node => view.mapCamera.focusNode(node, false),

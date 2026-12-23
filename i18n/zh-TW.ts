@@ -2855,12 +2855,12 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.note_style_format_label": "長短與版面",
   "ui.note_style_sample_caption": "寫出來會像這樣",
   "ui.note_style_sample_academic":
-    "租屋的總成本主要由月租與搬遷頻率決定；以台北為例，持有 10 年以上時，購屋的年化成本才可能低於租屋（[來源]）。",
-  "ui.note_style_sample_plain": "簡單說：在台北住不到 10 年，租房通常比較省；住得越久，買房才開始划算（[來源]）。",
+    "租屋的總成本主要由月租與搬遷頻率決定；以台北為例，持有 10 年以上時，購屋的年化成本才可能低於租屋¹。",
+  "ui.note_style_sample_plain": "簡單說：在台北住不到 10 年，租房通常比較省；住得越久，買房才開始划算¹。",
   "ui.note_style_sample_magazine":
-    "想像你在台北住了第 11 年：房租一路漲，這時當初咬牙買下的房子，才開始真正替你省錢（[來源]）。",
+    "想像你在台北住了第 11 年：房租一路漲，這時當初咬牙買下的房子，才開始真正替你省錢¹。",
   "ui.note_style_sample_picture_book":
-    "牆上這張 1990 年的台北租約寫著月租 1 萬 8；它要回答的問題是：住到第幾年，買房才真的比租房划算（[來源]）？",
+    "牆上這張 1990 年的台北租約寫著月租 1 萬 8；它要回答的問題是：住到第幾年，買房才真的比租房划算¹？",
   "ui.note_style_voice_other_0": "目前的口吻是「{0}」，不在上面的選項中。",
   "ui.note_style_chip_format_standard": "標準",
   "ui.note_style_chip_format_lean": "精簡",

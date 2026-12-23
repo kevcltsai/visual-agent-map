@@ -40,9 +40,23 @@ After the update, cards from a quick research and cards from a full research mad
 - In Traditional Chinese you can open a finished example map before you connect an AI tool.
 - The first map grows on the canvas while the AI writes it. Its cards are made at once, without Apply, and one undo takes them all back. If the AI fails midway or you stop it, the finished cards stay.
 
+### Ask AI about any picture
+
+- Click any picture on a map and ask AI about it. The first time, the AI writes a one-line note for it, marked as a draft; a note you wrote is never replaced.
+- Right-click a spot in a picture and choose "Ask about this spot" to ask about just that part.
+- An export as PNG or SVG now includes the points you placed on a picture, with their lines. The notes of cards that came from a picture link back to it.
+
+### Several trees on one map
+
+- A map can hold your research and one or more picture books side by side, each book with its own progress. While a book is being written, only its own tree is locked.
+- Share now asks which tree to share, so the file holds only that one. It also warns when a picture is missing from your vault.
+- Drag a whole tree by the grip at its top right to change the order of the trees.
+
 ### AI on a card and in the chat
 
 - A selected card has an "AI" menu again: Expand, Research, Synthesize and Merge, each with one line on what it does. A pick only prepares the message; nothing runs until you send it.
+- Expanding a card that already has a parent grows one level. A button then offers to grow each branch one more level.
+- When the AI builds a map from what it already knows, without looking anything up, it says so and names the cards it is least sure of.
 - After a research started in the chat, the answer comes first, then any sentences without a source and what you can do about them.
 - Asking for a "quick research" in the chat now runs a quick research, not a full one. "Check the sources" under the answer runs the full one.
 - After an undo, or a later research on the same card, the chat no longer shows the old state as if it still stood.
@@ -52,7 +66,7 @@ After the update, cards from a quick research and cards from a full research mad
 - A book starts from one short screen: pick the kind of book, see the time and tokens beside Start, and go. Everything else, the model of each step included, is under "More settings" with values filled in.
 - Everything a finished book still wants you to look at can now be opened, fixed or skipped.
 - Starting a book beside your research no longer writes into the research cards. The book gets its own tree, and its plan shows which research cards each chapter was built from.
-- Rewriting a chapter keeps the notes you wrote in it.
+- A draft you wrote in a planned chapter is kept when the book is written, and rewriting a chapter keeps the notes you wrote in it.
 
 ### Quieter, and clearer when something goes wrong
 
@@ -68,8 +82,16 @@ After the update, cards from a quick research and cards from a full research mad
 - Estimates before a run are still rough: the allowance for the search model comes from that one run.
 - A token limit you set on a book counts the searches too, so the book may pause earlier. You can add more and go on.
 
+### Other changes
+
+- New research notes let the AI choose the sections that fit the topic. A style you saved stays, and notes you already have keep their sections. If you had picked the general style before this version, pick it once more: it was the default then, so VAM could not tell that you chose it.
+- One box on the map is now called a "card" everywhere.
+- Removing the selected cards acts at once, with Undo in the notice, instead of asking first.
+- A card being researched shows how many of its steps are done, and a researched card shows the questions its note leaves open.
+
 ### Fixes
 
+- Renaming a map folder in Obsidian and answering "Just once" could cut text out of card notes. It no longer does, and card covers follow the rename.
 - A map folder copied outside Obsidian opens view only and points to Duplicate, so editing the copy no longer changes the original's notes.
 - A research on a card with text you wrote leaves your text as it is and adds the findings around it.
 - Undoing or redoing a title or summary no longer writes over words you typed in the note afterwards.
@@ -78,6 +100,7 @@ After the update, cards from a quick research and cards from a full research mad
 - A card is no longer moved onto a sync-conflict copy of its missing note, cancelling a new card keeps a note that was written into meanwhile, and copying a map copies its pictures too.
 - Expand on a folded card always answers a click, and its cards open beside it.
 - In a question tree, a premise you give in the chat is saved on the question card.
+- Exporting a zoomed-out map as PNG no longer draws summaries over titles, and stopping a book and going on later no longer writes a finished chapter draft again.
 - Notices no longer cover the buttons at the top of the map, and narrow windows keep their words and cards in sight.
 
 ### Known limits

@@ -348,8 +348,13 @@ export class TopicRemoval {
     if (busy) new Notice(t("ui.remove_selected_ai_writing_0", this.notes.get(busy.id)?.title ?? busy.path));
     return !!busy;
   }
+  /** 逐層看 shows the cards at places of its own, and a card open for reading covers the stage: the bar stands at the bottom, over both. */
+  private get pinned(): boolean {
+    return !!this.mapCanvas.viewportEl?.classList?.contains("has-levels");
+  }
   /** Where a card stands on the stage, when that place is on screen. */
   private spotOf(node: MapNode): { x: number; y: number } | null {
+    if (this.pinned) return { x: 0, y: 0 };
     const card = this.mapCanvas.cardEls.get(node.id);
     const view = this.mapCanvas.viewportEl?.getBoundingClientRect();
     if (!card || !view) return null;
@@ -381,7 +386,7 @@ export class TopicRemoval {
     const bar = this.removedBar,
       map = this.map,
       canvas = this.mapCanvas.viewportEl;
-    if (!bar || !map || !canvas) return;
+    if (!bar || !map || !canvas || this.pinned) return;
     const view = canvas.getBoundingClientRect();
     const box = bar.getBoundingClientRect();
     const taken = [
@@ -411,7 +416,8 @@ export class TopicRemoval {
     this.removedBar = null;
     const removed = this.removedBranch;
     if (!removed) return;
-    const stage = this.mapCanvas.stageEl;
+    const { pinned } = this;
+    const stage = pinned ? this.mapCanvas.viewportEl : this.mapCanvas.stageEl;
     // Undone, or the map changed since: there is nothing left to decide here.
     if (!stage || this.history.undoEntry !== removed.entry) {
       this.endOffer();
@@ -419,11 +425,13 @@ export class TopicRemoval {
     }
     const text = this.removedText(removed);
     const bar = (this.removedBar = stage.createDiv({
-      cls: "vam-removed-branch",
+      cls: `vam-removed-branch${pinned ? " is-pinned" : ""}`,
       attr: { role: "group", "aria-label": text }
     }));
-    bar.style.left = `${removed.at.x}px`;
-    bar.style.top = `${removed.at.y}px`;
+    if (!pinned) {
+      bar.style.left = `${removed.at.x}px`;
+      bar.style.top = `${removed.at.y}px`;
+    }
     bar.createSpan({ cls: "vam-removed-branch-text", text });
     const actions = bar.createDiv("vam-removed-branch-actions"),
       buttons: HTMLElement[] = [];

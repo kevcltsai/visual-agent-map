@@ -202,47 +202,18 @@ export class ResearchStatus {
     if (!this.host.closed()) this.host.render();
     this.openMultiResearch(batchKey);
   }
-  /** Status bar under the toolbar (same place and look as the AIM status bar) with progress, Stop, and Retry/Dismiss after failures. */
-  renderMultiResearchStatus(parent: HTMLElement): void {
+  /** 「再研究」 of one card: the research window with that card, as its selection opens it. */
+  researchAgain(id: string): void {
+    this.selection.retryFailed([id]);
+    if (!this.host.closed()) this.host.render();
+    this.openMultiResearch();
+  }
+  /** The ways to try the failed cards of the last research on a selection again. */
+  renderRetry(parent: HTMLElement, close: () => void): void {
     const key = this.runAvailability.multiResearchKey();
-    const state = this.plugin.expansionBatches.get(key);
-    if (!state) return;
-    const running = state.status === "running";
-    if (!running && !state.failures.length) return;
-    const bar = parent.createDiv(`vam-aim-statusbar vam-multi-research-statusbar${running ? " is-active" : ""}`);
-    bar.setAttr("aria-live", "polite");
-    // Several topics run at once: the bar counts them and names the first two, which change as topics finish
-    // (owner pick, mockup 甲, 2026-11-15). One running topic is named alone, as before.
-    const names = state.runningPaths
-      .map(path => this.map?.nodes.find(node => node.path === path))
-      .map(node => (node ? this.notes.get(node.id)?.title : undefined))
-      .filter((name): name is string => !!name);
-    const runningLabel = this.multiResearch.planningBatches.has(key)
-      ? t("ui.research_plan_running")
-      : names.length > 1
-        ? t(
-            state.runningPaths.length > 2 ? "ui.multi_research_running_names_more" : "ui.multi_research_running_names",
-            state.runningPaths.length,
-            names.slice(0, 2).join(t("ui.list_separator"))
-          )
-        : names[0];
-    bar.createSpan({ cls: "vam-aim-status-title", text: t("ui.multi_research") });
-    bar.createSpan({
-      cls: `vam-aim-status-value ${running ? "vam-status-running" : "vam-status-error"}`,
-      text: this.batchProgressLabel(
-        t(running ? "ui.multi_research_progress" : "ui.multi_research_ended", state.succeeded, state.total),
-        state,
-        runningLabel
-      )
-    });
-    if (running) this.uiParts.button(bar, t("ui.stop_research"), () => this.multiResearch.stopMultiResearch());
-    else {
-      this.renderRetryFailedButton(bar, key, state);
-      const dismiss = this.uiParts.button(bar, "×", () => {
-        this.plugin.expansionBatches.delete(key);
-        if (!this.host.closed()) this.host.render();
-      });
-      dismiss.setAttr("aria-label", t("ui.dismiss"));
-    }
+    const batch = this.plugin.expansionBatches.get(key);
+    if (!batch) return;
+    parent.addEventListener("click", close);
+    this.renderRetryFailedButton(parent, key, batch);
   }
 }

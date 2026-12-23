@@ -248,7 +248,7 @@ export class TreeProofControl {
       running: () => this.levels.plainRunning,
       title: id => host.session().notes.get(id)?.title ?? "",
       rewriting: rootId => this.levels.plainRunning && this.levels.plainRoots.has(rootId),
-      stopRewrite: () => host.researchAll().stopResearchAll(),
+      stopRewrite: () => host.researchAll().stopByUser(),
       view: () => {
         const el = host.plainPorts().mapCamera.mapCanvas.viewportEl,
           view = host.session().map?.viewport;

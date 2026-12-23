@@ -290,14 +290,14 @@ const plusItems = f => findAll(plusMenu(f), i => i.attrs.role === 'menuitem');
 const plusItem = (f, name) => plusItems(f).find(i => i.children[0].text === name);
 const plusKey = (f, k) => { let prevented = false, stopped = false; plusMenu(f).fire('keydown', { key: k, isComposing: false, preventDefault() { prevented = true; }, stopPropagation() { stopped = true; } }); return { prevented, stopped }; };
 
-test('AI-02 plus: the key is in the composer, labelled, collapsed; a press opens one menu with the references and the five ways to explore, nothing is sent', () => {
+test('AI-02 plus: the key is in the composer, labelled, collapsed; a press opens one menu with the references and no ways to explore (owner 2026-12-23), nothing is sent', () => {
   const f = panelFixture(); f.panel.setOpen(true);
   const box = find(f.panel.el, i => hasClass(i, 'vam-map-chat-composer'));
   assert.equal(plusBtn(f).parent, box); assert.ok(box.children.indexOf(f.parts.input()) < box.children.indexOf(plusBtn(f)) && box.children.indexOf(plusBtn(f)) < box.children.indexOf(modelBtn(f.panel).parent), 'Tab: field, plus, the foot with the model');
-  assert.equal(plusBtn(f).attrs['aria-label'], 'Add references or ways to explore'); assert.equal(plusBtn(f).attrs['aria-expanded'], 'false'); assert.equal(plusMenu(f).hidden, true);
+  assert.equal(plusBtn(f).attrs['aria-label'], 'Add references'); assert.equal(plusBtn(f).attrs['aria-expanded'], 'false'); assert.equal(plusMenu(f).hidden, true);
   plusBtn(f).click();
   assert.equal(plusBtn(f).attrs['aria-expanded'], 'true'); assert.equal(plusMenu(f).hidden, false);
-  eq(plusItems(f).map(i => i.children[0].text), ['Add current note', 'Free exploration', 'Break it down systematically', 'Cause and effect', 'Compare viewpoints', 'Future scenarios']);
+  eq(plusItems(f).map(i => i.children[0].text), ['Add current note']);
   assert.equal(f.page.doc.activeElement, plusItems(f)[0], 'the first item takes the focus');
   assert.ok(plusMenu(f).children.some(i => i.text === "AI reads the whole map's titles and summaries each time."), 'the whole map needs no adding: said as a line, not a row');
   assert.equal(f.calls.send, 0); eq(f.panel.attachments(), []);
@@ -319,30 +319,11 @@ test('AI-02 plus: "current note" follows the real visible note: unavailable when
   eq(f.panel.attachments(), [], 'the visible note is the note chip, not a second attachment'); assert.equal(f.calls.send, 0);
 });
 
-test('AI-02 plus: a suggestion appends localized text at a paragraph boundary, keeps the draft, focuses the field and never sends', () => {
-  const titles = { a: 'Alpha', b: 'Beta' }; let selected = ['a', 'b'];
-  const f = panelFixture({ topicTitle: id => titles[id] ?? null, selectedIds: () => selected }); f.panel.setOpen(true);
-  const input = f.parts.input();
-  plusBtn(f).click(); plusItem(f, 'Free exploration').click();
-  assert.equal(input.value, 'Explore Alpha, Beta freely and find connections that are easy to miss.'); assert.equal(plusMenu(f).hidden, true); assert.equal(f.page.doc.activeElement, input);
-  plusBtn(f).click(); plusItem(f, 'Compare viewpoints').click();
-  assert.equal(input.value, 'Explore Alpha, Beta freely and find connections that are easy to miss.\n\nCompare Alpha, Beta from different standpoints.', 'a blank line apart; the earlier text is kept');
-  input.value = 'my own words  \n'; plusBtn(f).click(); plusItem(f, 'Cause and effect').click();
-  assert.equal(input.value, 'my own words\n\nAnalyze the causes and effects of Alpha, Beta with a cause tree.');
-  selected = []; input.value = ''; plusBtn(f).click(); plusItem(f, 'Future scenarios').click();
-  assert.equal(input.value, 'Explore the possible futures of this map with a scenario tree.', 'no selection: this map');
-  f.panel.addTopicReference('b'); input.value = ''; plusBtn(f).click(); plusItem(f, 'Break it down systematically').click();
-  assert.equal(input.value, 'Break Beta down systematically with an issue tree.', 'an added card counts as a topic');
-  assert.equal(f.calls.send, 0); eq(f.panel.attachments(), [{ kind: 'topic', id: 'b' }]);
-  f.setLanguage('zh-TW'); input.value = ''; plusBtn(f).click(); plusItem(f, '自由探索').click(); assert.equal(input.value, '自由探索Beta，找出容易被忽略的關聯。');
-  f.setLanguage('zh-CN'); input.value = ''; plusBtn(f).click(); plusItem(f, '因果分析').click(); assert.equal(input.value, '以因果树分析Beta的原因与影响。'); f.setLanguage('en');
-});
-
 test('AI-02 plus: keyboard pattern: arrows move and wrap, Home/End, Escape closes only the menu and returns focus, Tab leaves, outside press closes, aria-expanded follows', () => {
   const f = panelFixture(); f.panel.setOpen(true);
   assert.equal(plusBtn(f).fire('keydown', { key: 'ArrowDown', isComposing: false, preventDefault() {} }), undefined);
   assert.equal(plusMenu(f).hidden, false); assert.equal(f.page.doc.activeElement, plusItems(f)[0]);
-  plusKey(f, 'ArrowDown'); assert.equal(f.page.doc.activeElement, plusItems(f)[1]);
+  plusKey(f, 'ArrowDown'); assert.equal(f.page.doc.activeElement, plusItems(f)[1] ?? plusItems(f)[0]);
   plusKey(f, 'End'); assert.equal(f.page.doc.activeElement, plusItems(f).at(-1)); plusKey(f, 'ArrowDown'); assert.equal(f.page.doc.activeElement, plusItems(f)[0], 'wraps');
   plusKey(f, 'ArrowUp'); assert.equal(f.page.doc.activeElement, plusItems(f).at(-1), 'wraps up'); plusKey(f, 'Home'); assert.equal(f.page.doc.activeElement, plusItems(f)[0]);
   const esc = plusKey(f, 'Escape'); assert.ok(esc.prevented && esc.stopped, 'the window does not fold'); assert.equal(plusMenu(f).hidden, true); assert.equal(plusBtn(f).attrs['aria-expanded'], 'false'); assert.equal(f.page.doc.activeElement, plusBtn(f)); assert.equal(f.panel.isOpen, true);
@@ -1850,7 +1831,7 @@ async function syncFixture() {
   view.refreshCard = (...args) => { calls.refreshCard++; return realRefresh(...args); };
   const baseRender = view.render; view.render = () => { renders++; baseRender(); };
   const cards = new Map();
-  view.mapCanvas.stageEl = { querySelector: selector => { const id = /data-node-id="(.+)"\]/.exec(selector)[1]; if (!cards.has(id)) { cards.set(id, { dataset: {}, querySelector: () => null, createSpan: () => ({ id: '', textContent: '' }), setAttr() {} }); } return cards.get(id); } };
+  view.mapCanvas.stageEl = { querySelector: selector => { const id = /data-node-id="(.+)"\]/.exec(selector)[1]; if (!cards.has(id)) { cards.set(id, { dataset: {}, querySelector: () => null, querySelectorAll: () => [], createSpan: () => ({ id: '', textContent: '' }), setAttr() {} }); } return cards.get(id); } };
   const changeNote = async () => { await h.repo.updateNote(view.map.nodes[0].path, { summary: 'Changed ' + Math.random() }); };
   const sync = async () => { calls.drawEdges = 0; calls.refreshCard = 0; renders = 0; await view.mapDiskSync.synchronize(); return { ...calls, renders }; };
   return { h, chat, view, changeNote, sync };
@@ -1884,7 +1865,7 @@ integrationTest('map chat C3: the batched sync (editing branch) leaves the same 
   const realDraw = Object.getPrototypeOf(view.edgeLayer).drawEdges; let draws = 0;
   view.edgeLayer.drawEdges = function () { draws++; return realDraw.call(this); };
   // Fake layout: every card gets its own box, so each edge has distinct coordinates.
-  view.mapCanvas.cardEls = new Map(view.map.nodes.map((n, i) => [n.id, { offsetLeft: 100 * i, offsetTop: 40 * i + 7, offsetWidth: 90, offsetHeight: 30 }]));
+  view.mapCanvas.cardEls = new Map(view.map.nodes.map((n, i) => [n.id, { offsetLeft: 100 * i, offsetTop: 40 * i + 7, offsetWidth: 90, offsetHeight: 30, querySelector: () => null, removeClass() {}, addClass() {}, toggleClass() {} }]));
   const makeEdges = () => { const edges = { kids: [], replaceChildren() { this.kids = []; }, appendChild(p) { this.kids.push(p); } }; view.mapCanvas.edgesEl = edges; view.mapCanvas.edgeEls = new Map(); return edges; };
   const snapshot = edges => edges.kids.map(p => JSON.stringify({ attrs: p.attrs, classes: p.classes }));
   // Old behaviour: each card refresh redraws all edges.
@@ -4662,6 +4643,21 @@ integrationTest('undo: taking back only the map name is not written down as undo
   await travel(false); assert.equal(h.view.map.nodes.length, 4); assert.equal(await undone(), false); await travel(false); assert.equal(h.view.map.nodes.length, 0); assert.equal(await undone(), true); await travel(true); assert.equal(await undone(), false);
 });
 
+integrationTest('undo: only one 「復原」 at a time: beside the reply while the chat shows it, in the header once the chat is closed or the reply is gone', async () => {
+  const h = await harness({}); await h.view.mapWrite.hydrate(); h.repaint(); const { chat, map, notes, session } = h.view; const step = { label: 'integration', undo: async () => {}, redo: async () => {} };
+  let drawn = 0; h.view.researchPaint.followDone = () => { drawn += 1; };
+  // `redrawn`: the header was told to follow what just happened.
+  const inHeader = (redrawn = true) => { assert.equal(drawn > 0, redrawn); drawn = 0; const bar = dom.element('div'); h.view.researchPaint.renderResearchProgress(bar, null); return findAll(bar, item => /vam-just-done-undo/.test(item.cls ?? '')).length; };
+  notes.get(map.nodes[0].id).status = 'completed'; session.history.pushSolo(step); h.view.noteRecord.justDone.made(map.id, map.nodes[0].id, step);
+  if (!chat.isOpen) chat.setOpen(true);
+  drawn = 0; assert.equal(inHeader(false), 1, 'no reply offers it');
+  chat.begin('integrate'); chat.finish('Done.', [{ status: 'done', text: 'Integrated' }]); chat.markTurn({ replyUndo: { token: step } });
+  assert.equal(inHeader(), 0, 'the reply has it');
+  chat.setOpen(false); assert.equal(inHeader(), 1, 'closed');
+  chat.setOpen(true); assert.equal(inHeader(), 0, 'open again');
+  chat.markTurn({ replyUndo: { token: {} } }); assert.equal(inHeader(), 1, 'the reply undoes something else');
+});
+
 integrationTest('undo: with two rounds of one task, the line counts what still stands, and says Undone when nothing does', async () => {
   const h = await harness({}); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; const [first, second] = [{}, {}]; const at = new Map([[first, 'top'], [second, 'top']]); chat.host.replyUndoState = step => at.get(step);
   const answer = (step, text) => ({ role: 'assistant', text, lines: [{ status: 'done', text: `${text} 1` }, { status: 'done', text: `${text} 2` }], written: { step } });
@@ -6770,6 +6766,8 @@ async function chatLanguageView() {
   const { view, plugin } = out;
   const p = page();
   const workspace = p.root.createDiv('vam-workspace'); const overlay = p.attach(workspace.createDiv('vam-canvas-overlay'));
+  // The stand-in repository has no folder to keep conversations in.
+  plugin.settings.mapChatRecords = false;
   view.map = { id: 'map-a', title: 'Sleep map', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   view.app = { workspace: { getLeavesOfType: () => [], getActiveViewOfType: () => null, on() {}, requestSaveLayout() {} }, vault: { configDir: '.obsidian' } };
   view.path = MAP; view.contentEl = p.root; view.closed = false;
@@ -7937,7 +7935,7 @@ test('P4a undo button: shown only under a reply marked with an undo step; a pres
   f.panel.begin('plain'); f.panel.finish('answer', [{ status: 'done', text: 'Done: x' }]);
   assert.equal(buttons().length, 0, 'preview mode or no write: no button');
   f.panel.begin('direct'); f.panel.finish('placed', [{ status: 'done', text: 'Done: y' }]); f.panel.markTurn({ seenImage: { note: 'n' }, replyUndo: { token: f.token } });
-  assert.equal(buttons().length, 1); assert.equal(buttons()[0].text, 'Undo this reply'); assert.equal(buttons()[0].tag, 'button');
+  assert.equal(buttons().length, 1); assert.equal(buttons()[0].text, 'Undo'); assert.equal(buttons()[0].tag, 'button');
   assert.equal(buttons()[0].disabled, false);
   buttons()[0].click(); await tick(); await tick();
   assert.deepEqual(f.state.undone, [f.token]);
@@ -7945,14 +7943,17 @@ test('P4a undo button: shown only under a reply marked with an undo step; a pres
   buttons()[0].click(); await tick(); assert.equal(f.state.undone.length, 1, 'a disabled button does nothing');
   // Redo by hand: the host says the step is back on top; the view tells the panel to look again.
   f.state.undo.set(f.token, 'top'); f.panel.refreshReplyUndo(); assert.equal(buttons()[0].disabled, false);
-  assert.equal(JSON.stringify(f.panel.turns?.() ?? []).includes('Undo this reply'), false);
+  // Something else changed the map since: taking the reply back would take that back too, so the button goes until it is the newest again.
+  f.state.undo.set(f.token, 'other'); f.panel.refreshReplyUndo(); assert.equal(buttons()[0].hidden, true);
+  f.state.undo.set(f.token, 'top'); f.panel.refreshReplyUndo(); assert.equal(buttons()[0].hidden, false);
+  assert.equal(JSON.stringify(f.panel.turns?.() ?? []).includes('Undo'), false);
 });
 
-test('P4a undo button (counter-example): a reply buried under later steps leaves its button pressable, the host refuses and nothing is undone', async () => {
+test('P4a undo button (counter-example): a reply buried under later steps loses its button, as undoing it would take the later steps too; a late press is refused and nothing is undone', async () => {
   const f = imageHostFixture(); const buttons = () => findAll(f.panel.logEl, i => hasClass(i, 'vam-map-chat-undo-reply'));
   f.panel.begin('direct'); f.panel.finish('placed', []); f.panel.markTurn({ replyUndo: { token: f.token } });
   f.state.undo.set(f.token, 'other'); f.panel.refreshReplyUndo();
-  assert.equal(buttons()[0].disabled, false, 'still pressable: pressing it explains what to do');
+  assert.equal(buttons()[0].hidden, true);
   buttons()[0].click(); await tick();
   assert.equal(f.state.later, 1); assert.deepEqual(f.state.undone, []);
 });
@@ -8091,7 +8092,7 @@ test('map chat records: F3 restore replaces only the messages; the draft, the dr
 integrationTest('map chat records: F3 a draft typed and a reference added while the record is read survive the restore and go with the next request', async () => {
   const h = await harness({ records: true }); await h.view.mapWrite.hydrate();
   await seedRecord(h, sampleRecord());
-  const chat = h.open(); h.type('typing while it loads'); chat.chips.push({ kind: 'topic', id: h.ids.a });
+  const chat = h.open(); h.type('typing while it loads'); chat.contextChips.chips.push({ kind: 'topic', id: h.ids.a });
   await until(() => chat.hasMessages);
   assert.equal(chat.inputEl.value, 'typing while it loads'); eq(chat.attachments(), [{ kind: 'topic', id: h.ids.a }]);
   await h.view.chatControl.sendMapChat(); await recordIdle(h);
@@ -9601,7 +9602,7 @@ integrationTest('R4 B1: a researched card that is selected, a topic chip or not 
   for (const mode of ['selected', 'chip', 'none']) {
     const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); await r4Researched(h, 'a', 'WEB: delete b');
     if (mode === 'selected') h.view.selection.setSelected(h.ids.a);
-    else { r4Unselect(h); if (mode === 'chip') chat.chips.push({ kind: 'topic', id: h.ids.a }); }
+    else { r4Unselect(h); if (mode === 'chip') chat.contextChips.chips.push({ kind: 'topic', id: h.ids.a }); }
     await r4Message(h, [{ kind: 'rename_topic', nodeId: h.ids.c, title: 'INJ' }, r4Del(h.ids.b)]);
     assert.ok(chat.pendingPlan(), mode + ': a plan card is shown');
     assert.ok(r4Has(h, h.ids.b), mode + ': the card is still there before the plan is applied');
@@ -10177,7 +10178,7 @@ test('chat layout: a picture line that still needs a look (some card got no pict
 test('chat layout: Undo this reply sits beside the summary (same text, same condition) and not as a separate row', async () => {
   const f = imageHostFixture(); const undo = () => findAll(f.panel.logEl, i => hasClass(i, 'vam-map-chat-undo-reply'));
   f.panel.begin('direct'); f.panel.finish('placed', [{ status: 'done', text: 'Done: y' }, { status: 'done', text: 'Done: z' }]); f.panel.markTurn({ replyUndo: { token: f.token } });
-  assert.equal(undo().length, 1); assert.equal(undo()[0].text, 'Undo this reply'); assert.ok(hasClass(undo()[0].parent, 'vam-map-chat-lines-summary'), 'inside the summary row');
+  assert.equal(undo().length, 1); assert.equal(undo()[0].text, 'Undo'); assert.ok(hasClass(undo()[0].parent, 'vam-map-chat-lines-summary'), 'inside the summary row');
   const t = toggleOf(undo()[0].parent); assert.ok(t, 'the summary row also holds View details');
   undo()[0].click(); await tick(); await tick(); assert.deepEqual(f.state.undone, [f.token]); assert.equal(undo()[0].disabled, true);
   f.panel.begin('plain'); f.panel.finish('answer', [{ status: 'done', text: 'Done: q' }]); assert.equal(undo().length, 1, 'a reply without an undo step still has no button');
@@ -10292,7 +10293,7 @@ async function envelopeTurn(kind, { chip = true } = {}) {
   for (const key of ['a', 'b']) await h.repo.updateNote(h.node(key).path, { detail: `Detail of ${key}.` });
   await h.view.mapWrite.hydrate();
   chat.addFile('Notes/Other.md'); h.type('first turn'); await h.view.chatControl.sendMapChat();
-  chat.removeChip(chat.chips[0]);
+  chat.removeChip(chat.contextChips.chips[0]);
   if (chip) chat.addFile('Notes/Research.md');
   const act = { kind: 'run_map_action', nodeIds: [], title: '', goal: '', direction: '' };
   // The conversation read the map sources, so the AI work waits behind the plan card: Apply it, as the user would.
@@ -11465,7 +11466,7 @@ integrationTest('P2 view: create_md_file again on a file this chat created is sk
 
 // ---- attached files (授權檔): a Markdown file dragged in as a chip stays readable/editable for the conversation while its hash holds ----
 const OLD = `${ownRoot}/Old.md`, OLD_TEXT = '# Old\n\nOld line.\n';
-const attachOld = async (h, path = OLD, text = OLD_TEXT) => { await h.app.vault.create(path, text); const chat = h.view.chat; chat.addFile(path); const sent = await ownTurn(h, 'look at this'); chat.chips.length = 0; return sent; };
+const attachOld = async (h, path = OLD, text = OLD_TEXT) => { await h.app.vault.create(path, text); const chat = h.view.chat; chat.addFile(path); const sent = await ownTurn(h, 'look at this'); chat.contextChips.chips.length = 0; return sent; };
 integrationTest('attached file: a file dragged in is carried in later rounds and edit_md_file changes it in an auto chain, with one backup', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); h.view.chatTurn.setChatAutoApply(true); h.open(); const calls = backupSpy(h);
   await attachOld(h); const n0 = h.control.requests.length;
@@ -11496,7 +11497,7 @@ integrationTest('attached file: edited by hand after the drag it is neither carr
 });
 integrationTest('attached file outside the map folder: carried and readable, never edited', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); h.open(); const out = 'Notes/Research.md'; const text = h.contents.get(out);
-  h.view.chat.addFile(out); await ownTurn(h); h.view.chat.chips.length = 0;
+  h.view.chat.addFile(out); await ownTurn(h); h.view.chat.contextChips.chips.length = 0;
   const next = await ownTurn(h); eq(next.ownFiles.map(f => f.path), [out]);
   const edited = await applyIn(h, autoRun(h), [{ kind: 'edit_md_file', path: out, find: 'needs darkness', replace: 'PWNED' }], h.control.requests.at(-1).context.mdHashes);
   assert.equal(edited.at(-1).status, 'skipped'); assert.equal(h.contents.get(out), text);
@@ -11512,7 +11513,7 @@ integrationTest('existing file that was not attached: not carried, not readable;
 integrationTest('attached file (M1): the chip paths belong to the round - a later message built (not sent) with a chip does not make the old plan\'s edit of that file pass the read-only check', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); h.open(); const out = 'Notes/Research.md'; const text = h.contents.get(out);
   await ownTurn(h); const oldBase = h.control.requests.at(-1).context;
-  h.view.chat.addFile(out); await ownTurn(h); const newBase = h.control.requests.at(-1).context; h.view.chat.chips.length = 0;
+  h.view.chat.addFile(out); await ownTurn(h); const newBase = h.control.requests.at(-1).context; h.view.chat.contextChips.chips.length = 0;
   oldBase.mdHashes = { ...newBase.mdHashes };
   const edit = [{ kind: 'edit_md_file', path: out, find: 'needs darkness', replace: 'PWNED' }];
   const old = await h.view.chatReplyLoop.applyMapChatActions({ actions: edit, rejected: [] }, oldBase, undefined, undefined, { chain: autoRun(h) });
@@ -11522,7 +11523,7 @@ integrationTest('attached file (M1): the chip paths belong to the round - a late
 });
 integrationTest('attached file (L2): under auto-apply a read_md_file of an attached file outside the map folder raises no plan card and the chain goes on', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); h.view.chatTurn.setChatAutoApply(true); const chat = h.open(); const out = 'Notes/Research.md';
-  chat.addFile(out); await ownTurn(h); chat.chips.length = 0; const n0 = h.control.requests.length;
+  chat.addFile(out); await ownTurn(h); chat.contextChips.chips.length = 0; const n0 = h.control.requests.length;
   chainReplies(h, say('Reading.', [readAct(out)], 'go on'), say('Done.', [], ''));
   h.type('read it'); await h.view.chatControl.sendMapChat(); await until(() => h.view.chatChainRunner.current === null && h.control.requests.length === n0 + 2);
   eq(planCard(h).length, 0, 'no plan card');

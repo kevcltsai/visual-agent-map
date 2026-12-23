@@ -332,17 +332,7 @@ export class TopicChatTurns {
     const nodes = this.map?.nodes ?? [];
     const branch = [job.node];
     for (let at = 0; at < branch.length; at++) branch.push(...nodes.filter(item => item.parentId === branch[at].id));
-    await this.host.noteRecord().asOneStep(
-      branch,
-      job.live,
-      titles => {
-        const own = titles.get(job.node.path);
-        return titles.size === 1 && own
-          ? t("ui.synthesis_written_0", own)
-          : t("ui.synthesis_written_many_0", titles.size);
-      },
-      () => this.synthesize(job)
-    );
+    await this.host.noteRecord().asOneStep(branch, job.live, () => this.synthesize(job));
   }
   private async synthesize(job: TopicChatJob): Promise<void> {
     const { entry, node, text, controller, steers, userTurn, depth, language, live, endHooks } = job;

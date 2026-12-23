@@ -549,11 +549,11 @@ export class CardTaskContext {
     if (gate) gate.shown = true;
     new Notice(t("ui.note_style_kind_missing_0_1", t(`ui.topic_kind_${kind}`), ref.replace(/^(?:builtin|file):/, "")));
   }
-  /** "AI suggested" on a note whose sections cannot be followed: the run uses the general research sections; say so, once per `gate`. */
+  /** "AI suggested" on a note whose sections cannot be followed: the run uses the general research sections; the log says so, once per `gate` (nothing for the user to do). */
   private noticeNoteSectionsUnusable(style: RunStyle, gate?: { shown: boolean }): void {
     if (style.aiSections?.mode !== "note-unusable" || gate?.shown) return;
     if (gate) gate.shown = true;
-    new Notice(t("ui.note_style_note_sections_unusable"));
+    this.plugin.logs?.appendLog("info", t("ui.note_style_note_sections_unusable"));
   }
   /**
    * The topic's own `note-style`, `detail-template` or `tone` could not be read: one Notice with a button that opens the

@@ -168,8 +168,20 @@ test('save as HTML (a finished book, owner 2026-12-09): the full ebook file with
   assert.deepEqual(h.calls.options, { includeDetail: true, includeImages: true }, 'a map that is no illustrated book carries no layout');
   assert.equal(h.modal.titleEl.text, 'Save as HTML');
   assert.equal(h.modal.layoutSetting, null, 'no layout choice');
-  assert.equal(h.modal.fullSetting.settingEl.hidden, true);
-  assert.equal(h.modal.imagesSetting.settingEl.hidden, true);
-  assert.equal(h.modal.publishEl.hidden, true);
+  assert.equal(h.all(h.modal.contentEl, i => i.tag === 'details')[0].hidden, true, 'no choices, no publish text');
   assert.ok(h.all(h.modal.modalEl, i => i.tag === 'button' && i.text === 'Save').length || h.all(h.modal.modalEl, i => i.tag === 'button').length >= 2, 'the save and cancel buttons stay');
+});
+
+test('sharing: one sentence says what the file holds and follows the choices; every choice is folded into 「更多選項」', async () => {
+  const h = harness();
+  h.modal.open(); await tick(); await tick();
+  const [more] = h.all(h.modal.contentEl, i => i.tag === 'details');
+  assert.notEqual(more.hidden, true); assert.notEqual(more.open, true, 'folded at first');
+  const said = () => h.modal.contentEl.children.find(i => i.tag === 'p').text;
+  const { translate } = load('i18n.ts');
+  assert.equal(said(), translate('en', 'share.holds_all'));
+  assert.equal(h.modal.contentEl.children.filter(i => i.cls === 'setting').length, 0, 'no setting outside it');
+  assert.ok(h.all(more, i => i.cls === 'setting').length > 1, 'they are inside');
+  h.modal.includeDetail = false; h.modal.render();
+  assert.equal(said(), translate('en', 'share.holds_short'));
 });

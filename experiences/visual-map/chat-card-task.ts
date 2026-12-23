@@ -1,17 +1,11 @@
 import { t } from "../../i18n";
 import type { MapChatHost } from "./map-chat-types";
-import { TOPIC_CHAT_METHODS, topicChatSuggestion, type TopicChatButtonKind } from "./topic-chat";
+import { topicChatSuggestion, type TopicChatButtonKind } from "./topic-chat";
 
 /** What the card's AI menu put in the message field: the work, and the one card it is for. */
 export interface ChatCardTaskDraft {
   kind: TopicChatButtonKind;
   nodeId: string;
-  /** Research only: 快速研究 (true) or 完整研究. */
-  quick?: boolean;
-  /** Research only: why 快速研究 cannot run on this card (it has a full research already), or null. */
-  quickBlock?: string | null;
-  /** Research only: what each depth gives, in the words of the 全部研究 menu. */
-  hints?: { quick: string; full: string };
 }
 
 /** What the strip needs of the chat window it stands in. */
@@ -22,18 +16,12 @@ export interface ChatCardTaskPanel {
   draftChanged(): void;
 }
 
-/** The sentences the strip itself writes for one kind of work: the first one, then its ways. */
-const sentencesOf = (kind: TopicChatButtonKind): string[] => [
-  topicChatSuggestion(kind),
-  ...TOPIC_CHAT_METHODS[kind].map(method => t(method.text))
-];
-/** True when `text` is a sentence of the strip that the user did not edit. */
+/** True when `text` is the sentence the strip wrote for this kind of work, not edited by the user. */
 export const isCardTaskSentence = (kind: TopicChatButtonKind, text: string): boolean =>
-  sentencesOf(kind).includes(text.trim());
+  text.trim() === topicChatSuggestion(kind);
 
 /**
- * The work picked in a card's AI menu, waiting in the message field: a strip above the field names the work and its card and
- * lists the ways of doing it. Nothing runs until the message is sent; × makes the field an ordinary message again.
+ * The work picked in a card's AI menu, waiting in the message field: a strip above the field names the work and its card, How to do it is for the user to type (owner 2026-12-23: no list of ways). Nothing runs until the message is sent; × makes the field an ordinary message again.
  */
 export class ChatCardTask {
   private task: ChatCardTaskDraft | null = null;
@@ -97,13 +85,7 @@ export class ChatCardTask {
   /** The field is empty or holds just a sentence this strip wrote. */
   private filled(): boolean {
     const now = this.inputEl().value.trim();
-    return !now || (!!this.task && this.wayOf(this.task.kind) === now);
-  }
-
-  /** The sentence of this strip the field holds, or null when it holds the user's own words. */
-  private wayOf(kind: TopicChatButtonKind): string | null {
-    const now = this.inputEl().value.trim();
-    return sentencesOf(kind).find(text => text === now) ?? null;
+    return !now || (!!this.task && isCardTaskSentence(this.task.kind, now));
   }
 
   private write(text: string, before = ""): void {
@@ -131,7 +113,7 @@ export class ChatCardTask {
       cls: "vam-map-chat-task-title",
       text: t(
         "ui.card_task_title_0_1",
-        t(`ui.topic_chat_${task.kind}`),
+        task.kind === "research" ? t("ui.research_all_notes") : t(`ui.topic_chat_${task.kind}`),
         this.host().topicTitle(task.nodeId) ?? t("ui.card_task_gone")
       )
     });
@@ -145,65 +127,5 @@ export class ChatCardTask {
       this.cancel();
       this.inputEl().focus();
     });
-    if (task.kind === "research") {
-      const depth = this.row(el, t("ui.card_task_depth"));
-      const block = task.quickBlock ?? null;
-      this.key(
-        depth,
-        t("ui.card_menu_brief_research"),
-        !!task.quick,
-        block,
-        block !== null,
-        () => this.setQuick(true),
-        task.hints?.quick
-      );
-      this.key(
-        depth,
-        t("ui.research_all_notes"),
-        !task.quick,
-        null,
-        false,
-        () => this.setQuick(false),
-        task.hints?.full
-      );
-    }
-    const ways = this.row(el, t(`ui.topic_chat_methods_${task.kind}`));
-    const chosen = this.wayOf(task.kind);
-    const way = (label: string, text: string): void =>
-      this.key(ways, label, chosen === text, text, false, () =>
-        // Words the user typed stay; the way goes after them.
-        this.write(text, this.filled() ? "" : this.inputEl().value.trim())
-      );
-    way(t("ui.topic_chat_method_ai"), topicChatSuggestion(task.kind));
-    for (const method of TOPIC_CHAT_METHODS[task.kind]) way(t(method.label), t(method.text));
-  }
-
-  private setQuick(quick: boolean): void {
-    if (this.task) this.task.quick = quick;
-    this.render();
-    this.inputEl().focus();
-  }
-
-  private row(el: HTMLElement, label: string): HTMLElement {
-    return el.createDiv({ cls: "vam-map-chat-task-row", attr: { role: "group", "aria-label": label } });
-  }
-
-  private key(
-    row: HTMLElement,
-    text: string,
-    pressed: boolean,
-    title: string | null,
-    disabled: boolean,
-    run: () => void,
-    hint?: string
-  ): void {
-    const key = row.createEl("button", {
-      cls: "vam-map-chat-task-key",
-      text,
-      attr: { type: "button", "aria-pressed": String(pressed), ...(title ? { title } : {}) }
-    });
-    if (hint) key.createSpan({ cls: "vam-map-chat-task-hint", text: hint });
-    key.disabled = disabled;
-    key.addEventListener("click", run);
   }
 }

@@ -28,13 +28,14 @@ async function harness({ style = 'builtin:ai-suggested', detail } = {}) {
   mapDoc.nodes.push(node);
   await repo.saveMap(MAP, mapDoc);
   if (detail !== undefined) await repo.updateNote(node.path, { detail, aiDetail: 'result' });
-  const contexts = [], notices = [], jobs = [];
+  const contexts = [], notices = [], jobs = [], logged = [];
   const replies = [], prompts = [];
   // The real AiTaskService over a fake provider: the reply is what the model sends back, the service parses and judges it.
   const service = makeService({ runTask: async prompt => { prompts.push(prompt); return JSON.stringify({ summary: 'S', visualReferences: [], suggestions: [], ...replies.shift() }); } }, { language: 'en', reuseModule: true });
   const settings = { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna', cliReasoning: 'low', ...(style ? { noteStyleByKind: { topic: style } } : {}) };
   const noteStyles = new NoteStyleStore({ settings: () => settings, port: { folderExists: () => false, listFiles: async () => [], readFile: async () => '' }, save: async () => {} });
   const host = withExpansionCoordinator({
+    logs: { appendLog: (_level, text) => logged.push(text) },
     repo, settings, noteStyles, running: new Set(), rebuildDerivedData: async () => {},
     recordFailure: (_label, error) => String(error?.message ?? error), views: () => [], mutate: async work => work(),
     confirmAiUsage: async (_model, run) => { await run(); return true; },
@@ -59,7 +60,7 @@ async function harness({ style = 'builtin:ai-suggested', detail } = {}) {
     await until(() => true);
   };
   run.queue = reply => { replies.push(reply); };
-  return { repo, host, view, node, mapDoc, contexts, prompts, notices, jobs, read, run, settings, noteStyles };
+  return { repo, host, view, node, mapDoc, contexts, prompts, notices, logged, jobs, read, run, settings, noteStyles };
 }
 
 const FIRST = [
@@ -172,7 +173,7 @@ const notes = {
   'a note of plain text': 'OLD-D value 304 and https://example.com/old',
 };
 for (const [name, detail] of Object.entries(notes)) {
-  test(`flow: ${name} is not an error; the prompt is the general research prompt, one Notice, and the check still runs`, async () => {
+  test(`flow: ${name} is not an error; the prompt is the general research prompt, one log line, and the check still runs`, async () => {
     const h = await harness({ detail });
     await h.run({ detail: '### Core conclusion\nNothing kept.\n' });
     assert.equal(h.contexts.length, 1);
@@ -183,7 +184,7 @@ for (const [name, detail] of Object.entries(notes)) {
     const { aiSections, ...plain } = context;
     const [general] = await promptsFor({ ...plain, outputLanguage: 'en' }, { language: 'en' });
     assert.equal(asked.prompt, general.prompt);
-    assert.equal(h.notices.filter(message => message === noticeText('ui.note_style_note_sections_unusable')).length, 1);
+    assert.equal(h.logged.filter(message => message === noticeText('ui.note_style_note_sections_unusable')).length, 1);
     // The comparison ran: the old value is back in the note and the user was told.
     const note = await h.read();
     const value = detail.match(/\d{3}/)[0];
@@ -208,13 +209,13 @@ test('flow: the path table, entries that resolve the style without a note read g
   resolved = await h.view.cardContext.detailTemplateFor(h.node);
   assert.equal(resolved.aiSections.mode, 'follow');
   assert.equal(resolved.contextFields.aiSections, 'follow');
-  // Integration (synthesize): follow keeps the sections; a note that cannot be followed shows one Notice.
+  // Integration (synthesize): follow keeps the sections; a note that cannot be followed is told once, in the log.
   h.notices.length = 0;
   await h.repo.updateNote(h.node.path, { detail: 'plain' });
   const gate = { shown: false };
   await h.view.cardContext.detailTemplateFor(h.node, undefined, gate);
   await h.view.cardContext.detailTemplateFor(h.node, undefined, gate);
-  assert.equal(h.notices.filter(message => message === noticeText('ui.note_style_note_sections_unusable')).length, 1);
+  assert.equal(h.logged.filter(message => message === noticeText('ui.note_style_note_sections_unusable')).length, 1);
 });
 
 // ---- keepDroppedContent ----

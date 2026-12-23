@@ -20,7 +20,6 @@ import type { RunAvailability } from "./run-availability";
 import type { MapSession } from "./session/map-session";
 import type { TopicSelection } from "./topic-selection";
 import type { UiParts } from "./ui-parts";
-import { backgroundResultNotice } from "../../ui/background-run";
 
 /**
  * Tokens one card's 完整研究 takes, input (cached input included) and output: a range that holds every live run measured so far
@@ -124,8 +123,6 @@ const OPEN_KINDS = [
   { group: "no_source", title: "ui.trust_open_no_source", next: "ui.trust_next_sentences" }
 ] as const;
 
-const onMap = (name: string, title: string): string => (name ? t("ui.trust_on_map_0_1", name, title) : title);
-
 /** Which cards to research: a list to pick from, about how many tokens it takes, and the start. */
 export class TrustResearchModal extends Modal {
   private readonly picked: Set<string>;
@@ -136,9 +133,7 @@ export class TrustResearchModal extends Modal {
     picked: Iterable<string>,
     private readonly web: boolean,
     private readonly start: (ids: string[]) => void,
-    private readonly openSettings: () => void,
-    /** The map the cards are on, named when it is not the one on the screen. */
-    private readonly mapName = ""
+    private readonly openSettings: () => void
   ) {
     super(app);
     const known = new Set(cards.map(card => card.id));
@@ -146,7 +141,7 @@ export class TrustResearchModal extends Modal {
   }
   onOpen(): void {
     const { contentEl } = this;
-    this.titleEl.setText(onMap(this.mapName, t("ui.research_all_notes")));
+    this.titleEl.setText(t("ui.research_all_notes"));
     this.modalEl.addClass("vam-trust-modal");
     if (!this.cards.length) {
       contentEl.createEl("p", { cls: "vam-modal-intro", text: t("ui.trust_pick_none") });
@@ -236,18 +231,15 @@ export class TrustShortfallModal extends Modal {
   constructor(
     app: App,
     private readonly cards: readonly TrustShortfall[],
-    /** Undefined: another map is open now, so the window says where to go instead of offering a run it cannot start. */
-    private readonly again: ((ids: string[]) => void) | undefined,
+    private readonly again: (ids: string[]) => void,
     /** Opens the card's note at the sentence. */
-    private readonly show: (card: TrustShortfall, sentence: string) => void,
-    /** The map the cards are on, named when it is not the one on the screen. */
-    private readonly mapName = ""
+    private readonly show: (card: TrustShortfall, sentence: string) => void
   ) {
     super(app);
   }
   onOpen(): void {
     const { contentEl } = this;
-    this.titleEl.setText(onMap(this.mapName, t("ui.trust_left_title_0", this.cards.length)));
+    this.titleEl.setText(t("ui.trust_left_title_0", this.cards.length));
     this.modalEl.addClass("vam-trust-modal");
     const list = contentEl.createDiv("vam-trust-left");
     const open = this.cards.filter(card => card.sentences?.length);
@@ -300,15 +292,13 @@ export class TrustShortfallModal extends Modal {
       .filter(card => card.gap !== "nothing" && (alone || card.gap !== "below"))
       .map(card => card.id);
     if (!ids.length) return;
-    const start = this.again;
-    if (!start) return void contentEl.createEl("p", { cls: "vam-trust-note", text: t("ui.trust_again_elsewhere") });
     const again = modalActions(this).createEl("button", {
       ...(onlyCompare ? {} : { cls: "mod-cta" }), // comparing them oneself comes first then
       text: t("ui.trust_again")
     });
     again.addEventListener("click", () => {
       this.close();
-      start(ids);
+      this.again(ids);
     });
   }
   private name(parent: HTMLElement, card: TrustShortfall): void {
@@ -365,7 +355,7 @@ export interface TrustResearchHost {
 /** What the last 完整研究 started here left below 高, by map file; kept until the next one or a reload of Obsidian. */
 const LEFT = new WeakMap<VisualAgentMapPlugin, Map<string, TrustShortfall[]>>();
 
-/** From the legend's ⓘ to a 完整研究 of the cards the user picks, and what came of it. */
+/** From 「怎麼提高可信度」 in the legend to a 完整研究 of the cards the user picks, and what came of it. */
 export class TrustResearch {
   constructor(private readonly host: TrustResearchHost) {}
   private get plugin(): VisualAgentMapPlugin {
@@ -390,11 +380,6 @@ export class TrustResearch {
       })
     );
   }
-  /** This map is the only one on the screen: its windows need no name. */
-  private alone(): boolean {
-    const shown = this.plugin.views().filter(view => view.containerEl.isShown());
-    return shown.length > 0 && shown.every(view => view.mapPath === this.host.session().path);
-  }
   private readonly showSentence = (card: TrustShortfall, sentence: string): void => {
     try {
       void this.plugin
@@ -404,23 +389,15 @@ export class TrustResearch {
       errorNotice(error); // the note was moved or deleted since the run
     }
   };
-  private openShortfall(mapName = ""): void {
+  private openShortfall(): void {
     const left = this.leftNow();
     if (left.length)
       this.host
         .uiParts()
-        .openMapModal(
-          new TrustShortfallModal(
-            this.plugin.app,
-            left,
-            ids => this.openPicker(ids, mapName),
-            this.showSentence,
-            mapName
-          )
-        );
+        .openMapModal(new TrustShortfallModal(this.plugin.app, left, ids => this.openPicker(ids), this.showSentence));
   }
   /** `picked`: the cards ticked at first; else the ones selected on the map. None selected: none ticked, so no run is large by accident. */
-  openPicker(picked?: readonly string[], mapName = ""): void {
+  openPicker(picked?: readonly string[]): void {
     const { map, notes } = this.host.session();
     if (!map || this.host.noteLoading().notesLoading() || this.plugin.bookAiBlocked?.()) return;
     const runs = this.host.runAvailability();
@@ -441,8 +418,7 @@ export class TrustResearch {
         picked ?? (multiSelected.size ? multiSelected : selected ? [selected] : []),
         this.plugin.settings.webResearch !== false,
         ids => void this.run(ids),
-        () => this.plugin.openSettingsTab("research"),
-        mapName
+        () => this.plugin.openSettingsTab("research")
       )
     );
   }
@@ -467,7 +443,7 @@ export class TrustResearch {
       outcome => {
         if (outcome.kind !== "settled") return;
         for (const topic of outcome.topics) topics.set(topic.id, topic);
-        void this.reportRun(path, [...topics.values()], paths);
+        void this.keepRun(path, [...topics.values()], paths);
       },
       undefined,
       undefined,
@@ -477,63 +453,33 @@ export class TrustResearch {
     );
   }
   /**
-   * Reads the cards as they were saved, keeps the ones below 高, and says so with the way to them. `lead`: the report of the
-   * toolbar's 完整研究, which this goes under, so one run posts one notice. `web`: whether the run could look things up.
+   * Reads the cards as they were saved and keeps the ones below 高 for that window, which says why and what to do. `web`: whether the run
+   * could look things up.
    */
-  async reportRun(
+  async keepRun(
     path: string,
     topics: readonly ChatWorkTopic[],
     paths: ReadonlyMap<string, string>,
-    lead = "",
     web = true
   ): Promise<void> {
     const left: TrustShortfall[] = [];
-    let high = 0;
     for (const topic of topics) {
       const file = paths.get(topic.id);
       const note = file ? await this.plugin.repo.readNote(file).catch(() => undefined) : undefined;
       const level = trustLevel(note);
-      if (!level) continue;
-      if (level === 3) high++;
-      else {
-        const gap = trustGap(topic, web);
-        const sentences = gap === "numbers" || gap === "pages" ? openSentencesOf(topic.proof) : undefined;
-        left.push({
-          id: topic.id,
-          title: topic.title,
-          level,
-          path: file!,
-          gap,
-          ...(sentences?.length ? { sentences } : {})
-        });
-      }
+      if (!level || level === 3) continue;
+      const gap = trustGap(topic, web);
+      const sentences = gap === "numbers" || gap === "pages" ? openSentencesOf(topic.proof) : undefined;
+      left.push({
+        id: topic.id,
+        title: topic.title,
+        level,
+        path: file!,
+        gap,
+        ...(sentences?.length ? { sentences } : {})
+      });
     }
     const kept = LEFT.get(this.plugin) ?? new Map<string, TrustShortfall[]>();
     LEFT.set(this.plugin, kept.set(path, left));
-    if (!left.length) {
-      const all = high ? t(lead ? "ui.trust_run_all_0" : "ui.trust_done_all_0", high) : "";
-      // The end of a 全部研究 waits for the user, however well it went.
-      if (lead || all) backgroundResultNotice([lead, all].filter(Boolean).join(" "), undefined, lead ? 0 : undefined);
-      return;
-    }
-    const { map, path: open } = this.host.session();
-    const mapName = (open === path && map?.title) || path.split("/").pop()!.replace(/\.md$/, "");
-    // It stays until the user closes it: tokens were spent and the colour alone does not say why it did not change.
-    const notice = backgroundResultNotice(
-      [lead, t(lead ? "ui.trust_run_0_1" : "ui.trust_done_0_1", high, left.length)].filter(Boolean).join(" "),
-      undefined,
-      0
-    );
-    const button = (notice as { messageEl?: HTMLElement }).messageEl?.createEl("button", {
-      cls: "vam-plain-notice-undo",
-      text: t("ui.trust_done_why"),
-      attr: { type: "button" }
-    });
-    button?.addEventListener("click", () => {
-      notice.hide?.();
-      // The notice outlives the tab: a closed one, or one that shows another map now, cannot start a run on these cards.
-      if (!this.host.closed() && this.host.session().path === path) this.openShortfall(this.alone() ? "" : mapName);
-      else new TrustShortfallModal(this.plugin.app, left, undefined, this.showSentence, mapName).open();
-    });
   }
 }

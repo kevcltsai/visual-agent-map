@@ -57,6 +57,8 @@ export function markWritten(
   changed: () => void
 ): void {
   message.written = lines.some(line => line.status === "done") ? { step: from.step } : undefined;
+  // What it wrote can be taken back beside the reply itself.
+  if (message.written && from.step) message.replyUndo = { token: from.step };
   for (const { done } of from.work?.expand ?? [])
     void done
       .then(out => {

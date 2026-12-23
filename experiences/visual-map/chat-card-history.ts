@@ -39,8 +39,17 @@ export class ChatCardHistory {
       .then(turns => {
         if (look !== this.look) return;
         this.shown = turns.length ? { id, turns, open: this.shown?.open ?? false } : null;
-        this.render();
+        this.keepingLogEnd(() => this.render());
       });
+  }
+  /** This line takes its height from the conversation above it: one that was at its end stays there, with the last reply's buttons. */
+  private keepingLogEnd(draw: () => void): void {
+    const log = this.el?.ownerDocument?.contains(this.el)
+      ? this.el.closest(".vam-map-chat")?.querySelector<HTMLElement>(".vam-map-chat-log")
+      : null;
+    const atEnd = !!log && log.scrollHeight - log.scrollTop - log.clientHeight <= 8;
+    draw();
+    if (log && atEnd) log.scrollTop = log.scrollHeight;
   }
 
   private setOpen(open: boolean): void {

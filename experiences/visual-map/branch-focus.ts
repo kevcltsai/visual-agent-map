@@ -16,6 +16,8 @@ export interface BranchFocusHost {
   uiParts(): UiParts;
   render(): void;
   fitCards(ids: Set<string>): void;
+  /** The map's own camera while 逐層看 has its own (levels/level-view.ts). */
+  levelViewport(): { x: number; y: number; zoom: number } | null;
   mapNodeById(id: string | undefined): MapNode | undefined;
 }
 
@@ -62,6 +64,10 @@ export class BranchFocus {
   private mapNodeById(id: string | undefined): MapNode | undefined {
     return this.host.mapNodeById(id);
   }
+  /** The camera Map.md keeps while a view-only one shows (one branch alone, 逐層看); null when the map's own shows. */
+  get keptViewport(): { x: number; y: number; zoom: number } | null {
+    return this.branchFocus?.viewport ?? this.host.levelViewport();
+  }
   /** Shows only `id` and its branch (by its own collapsed flags). Viewport, selection and scroll come back on leaving; nothing is written. */
   enterBranchFocus(id: string): boolean {
     if (!this.map || this.closed || this.presentation || !this.map.nodes.some(node => node.id === id)) return false;
@@ -69,7 +75,7 @@ export class BranchFocus {
     const saved = this.branchFocus;
     this.branchFocus = {
       id,
-      viewport: saved?.viewport ?? { ...this.map.viewport },
+      viewport: { ...(this.keptViewport ?? this.map.viewport) },
       selection: saved?.selection ?? this.selection.stash(),
       scroll: saved?.scroll ?? {
         left: this.mapCanvas.viewportEl?.scrollLeft ?? 0,

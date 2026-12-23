@@ -1,6 +1,7 @@
 // Fast multi-card research, packet 3: the real batch code over fake AI calls that are held and released, so each test shows the
 // order and what runs at the same time, not only the final text.
 const { test } = require('node:test');
+const { watchDone } = require('./support-just-done.cjs');
 const assert = require('node:assert/strict');
 // The waits of the overload retry run at once here; set before support.cjs loads the product code.
 const waits = [], realSetTimeout = global.setTimeout;
@@ -614,9 +615,10 @@ test('research all: a parent that cites the root of a tree with one card to writ
 test('research all: a parent whose lower cards all failed is skipped, not failed, however many there are', async () => {
   for (const children of [2, 12]) {
     const h = await fast({ make: raHarness, children, ask: entry => { if (entry.title.startsWith('Kid')) throw new Error('kid broke'); return answer(entry); } });
-    await reread(h); notices.length = 0;
+    await reread(h); const left = watchDone(h.view);
     await h.view.researchAll.startResearchAll(); await settled();
-    assert.ok(notices.some(text => new RegExp(`: 1 skipped, ${children} failed`).test(text)), notices.join('|'));
+    assert.deepEqual(left().done, []);
+    assert.deepEqual(left().left, h.kids.map((_, index) => `failed:Kid${index + 1}`).sort());
   }
 });
 
@@ -724,11 +726,11 @@ test('P3-7: a waiting question tree reads the notes again first: a final questio
 
 test('P3-8: a knowledge batch that never started says why: locked cards are skipped, a stop is a stop', async () => {
   const all = await knowledge({ children: 2, holds: [] });
-  notices.length = 0;
+  const left = watchDone(all.view);
   all.view.runAvailability.aiLockReason = () => 'locked';
   await all.view.researchAll.startResearchAll(); await settled();
   assert.equal(all.asks.length, 0);
-  assert.ok(notices.some(text => /3 cards: 3 skipped\./.test(String(text))), `three skipped: ${notices.join(' | ')}`);
+  assert.deepEqual(left().left, ['locked:Kid1', 'locked:Kid2', 'locked:Root']);
 });
 
 test('P3-9: a map with no tree areas (picture book, argument map) keeps the chain it had', async () => {

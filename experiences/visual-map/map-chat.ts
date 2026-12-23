@@ -282,17 +282,12 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       this.settingsPopover.closeSettings(refocus);
     },
     closeHeadMenu: refocus => this.headMenu.closeHeadMenu(refocus),
-    inputEl: () => this.inputEl,
-    chips: () => this.chips,
-    selectedIds: () => this.host.selectedIds(),
-    topicTitle: id => this.host.topicTitle(id),
     visibleNotePath: () => this.host.visibleNotePath(),
     hasNoteChip: () => !!this.contextChips.noteChip,
     clearDismissedNote: () => {
       this.contextChips.showNoteAgain();
     },
-    refreshNote: () => this.refreshNote(),
-    renderSteerHint: () => this.renderSteerHint()
+    refreshNote: () => this.refreshNote()
   });
   private chainWaitPart?: ChatChainWait;
   private get chainWait(): ChatChainWait {
@@ -477,12 +472,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   attachments(): MapChatChip[] {
     return this.contextChips.attachments();
   }
-  private get chips(): MapChatChip[] {
-    return this.contextChips.chips;
-  }
-  private set chips(value: MapChatChip[]) {
-    this.contextChips.chips = value;
-  }
   private get chipsEl(): HTMLElement {
     return this.contextChips.chipsEl;
   }
@@ -556,6 +545,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   /** The user's choice to keep it open, which is what is remembered; it can differ from what shows on a narrow pane. */
   get wantsOpen(): boolean {
     return this.open;
+  }
+  showsUndoOf(step: object): boolean {
+    return this.shown && this.messages.some(message => message.replyUndo?.token === step);
   }
   get isHero(): boolean {
     return this.hero;
@@ -1925,8 +1917,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   /** "New conversation" exists only while records are on; it waits (aria-disabled) while a turn runs. */
   refreshNewButton(): void {
     if (!this.built) return;
-    const on = this.host.recordsEnabled?.() === true;
-    if (!on) {
+    this.runSettings.renderRecords();
+    if (!this.host.recordsEnabled?.()) {
       this.newEl?.remove();
       this.newEl = null;
       return;
@@ -2287,14 +2279,21 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (extra.seenImage) last.seenImage = { note: extra.seenImage.note };
     if (extra.replyUndo) last.replyUndo = { token: extra.replyUndo.token };
     this.renderLog();
+    if (!extra.replyUndo) return;
+    // Its Undo is below the text, and the line under the log came back meanwhile: like a plan, it is brought into view.
+    this.scrollToEnd();
+    this.scrollToEndWhenSettled();
   }
 
   /** The undo step of a reply moved (undone, redone, buried): its button follows, and what it says of cards it kept. */
   refreshReplyUndo(): void {
     const stateOf = (step: object) => this.host.replyUndoState?.(step);
     if (followUndos(this.messages, stateOf, message => this.taskOf(message).assistants)) this.renderLog();
+    // A button that comes back is below the last line: a log that was at its end stays there.
+    const stick = this.atEnd();
     for (const message of this.built ? this.messages : [])
-      if (message.replyUndo) this.replyParts.refreshUndoButton(this.rows.get(message)?.row, message.replyUndo.token);
+      this.replyParts.refreshUndoButton(this.rows.get(message)?.row);
+    if (stick) this.scrollToEnd();
   }
 
   /** The task a message answers; one that is in no task (an opening) is a task of its own. */
@@ -2509,6 +2508,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.renderGuide();
     this.refreshSave();
     if (stick) this.scrollToEnd();
+    this.replyParts.followUndo(this.messages, () => this.host.undoMoved?.());
   }
 
   private buildRow(message: MapChatMessage): {

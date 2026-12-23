@@ -14,6 +14,7 @@ import { type MapDocument, type MapNode, canParent, descendants, clone } from ".
 import { branchDirectionResolver } from "./tree-edge-rules";
 import {
   layoutOf,
+  resolveLayout,
   orderSiblings,
   reorderSiblings,
   type LayoutKind,
@@ -356,10 +357,16 @@ export class TopicMove {
     if (!vertical && direction !== "right" && direction !== "left") return false;
     const along = (item: MapNode): number => (vertical ? item.x : item.y);
     const across = (item: MapNode): number => (vertical ? item.y : item.x);
-    const reach = vertical ? 300 : DEFAULT_CARD_HEIGHT;
+    // As far as the place right before the first sibling or right after the last one, where a card let go on them is put.
+    const least = vertical ? 300 : DEFAULT_CARD_HEIGHT;
+    const { gap } = resolveLayout(layoutOf(map));
+    const reach = (item: MapNode): number => {
+      const box = this.mapLayout.topicBox(item, DEFAULT_CARD_HEIGHT, map);
+      return Math.max(least, Math.ceil(vertical ? box.w : box.h) + gap);
+    };
     const lane = vertical ? DEFAULT_CARD_HEIGHT : 300;
-    const first = Math.min(...others.map(along)) - reach;
-    const last = Math.max(...others.map(along)) + reach;
+    const first = Math.min(...others.map(along)) - reach(card);
+    const last = Math.max(...others.map(item => along(item) + reach(item)));
     return (
       along(card) >= first && along(card) <= last && others.some(item => Math.abs(across(item) - across(card)) < lane)
     );

@@ -175,3 +175,23 @@ test('the bar takes the nearest place that covers no card and stays inside the c
   assert.ok(edge.x + 300 <= 1000 && edge.y + 76 <= 800);
   assert.deepEqual({ ...nearestFreePlace(bar, view, [view]) }, { x: 300, y: 200 }, 'no free place: its own');
 });
+
+test('逐層看 shows the cards at places of its own: the bar stands at the bottom of the map, over an opened card too, and still undoes', async () => {
+  const h = await harness();
+  const map = element('div');
+  map.createDiv = (build => options => Object.assign(build(options), { ownerDocument: { addEventListener() {}, removeEventListener() {} } }))(map.createDiv.bind(map));
+  h.view.mapCanvas.viewportEl = Object.assign(map, { classList: { contains: name => name === 'has-levels' } });
+  h.spots.Rent = box(3000, 200, 200, 60); // where the map keeps the card is not where it was seen
+  h.view.render();
+  h.view.topicRemoval.removeByKey(h.card('Rent'));
+  await h.settle();
+  assert.equal(h.bar(), undefined, 'not on the stage, which an opened card covers');
+  const bar = find(map, i => i.hasClass('vam-removed-branch'));
+  assert.ok(bar.hasClass('is-pinned'));
+  assert.equal(bar.style.left, undefined);
+  assert.equal(h.notices.length, 0);
+  findAll(bar, i => i.tag === 'button').find(i => i.text === 'Undo').click();
+  await h.settle();
+  assert.equal(h.titles().length, 5);
+  assert.equal(find(map, i => i.hasClass('vam-removed-branch')), undefined);
+});

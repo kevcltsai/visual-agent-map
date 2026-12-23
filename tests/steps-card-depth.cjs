@@ -1,0 +1,153 @@
+// 疊紙: how much there is to read in a card (core/card-depth.ts), and what a research leaves on the map (just-done.ts). No AI call.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { load, obsidian } = require('./support.cjs');
+const dom = require('./support-dom.cjs');
+
+const { cardDepth, integratedDepth, readDepthMark } = load('core/card-depth.ts');
+const depth = (detail, extra = {}) => cardDepth({ detail, ...extra });
+
+test('no text, or a template nobody filled in, is the lowest level whatever the marks say', () => {
+  assert.equal(cardDepth(undefined), 0);
+  assert.equal(depth(''), 0);
+  assert.equal(depth('## 重點\n\n### 做法\n', { researchDepthMark: 'full' }), 0);
+});
+
+test('a card written since the mark exists says it itself', () => {
+  assert.equal(depth('x', { researchDepthMark: 'quick', researchChecked: ['h'] }), 1);
+  assert.equal(depth('x', { researchDepthMark: 'full', researchOverview: true }), 2);
+  assert.deepEqual({ ...readDepthMark({ 'researched-as': 'full' }) }, { researchDepthMark: 'full' });
+  assert.deepEqual({ ...readDepthMark({ 'researched-as': 'odd', 'research-depth': 'deep' }) }, {}, 'an unknown value and the old key say nothing');
+});
+
+test('an older card: quick by its mark, full by its proofread or by the day it was looked up, anything else in the middle', () => {
+  assert.equal(depth('x', { researchOverview: true, researchRetrievedAt: '2026-12-20T00:00:00Z' }), 1);
+  assert.equal(depth('x', { researchChecked: ['h'] }), 2);
+  assert.equal(depth('x', { researchUnsourced: ['h'] }), 2);
+  assert.equal(depth('x', { researchRetrievedAt: '2026-12-16T00:00:00Z' }), 2);
+  assert.equal(depth('x', { researchRetrievedAt: '2026-12-14T23:59:00Z' }), 1, 'before quick ones were marked: cannot be told');
+  assert.equal(depth('x', { researchRetrievedAt: '2026-12-16T00:00:00Z', webBasis: 'children' }), 1, 'put together from other cards');
+  assert.equal(depth('typed by hand'), 1);
+});
+
+test('a card put together from the ones below: full in a full research, else as deep as it was', () => {
+  assert.equal(integratedDepth({ detail: '' }, true), 'full');
+  assert.equal(integratedDepth({ detail: '' }, false), 'quick');
+  assert.equal(integratedDepth({ detail: 'x', researchDepthMark: 'full' }, false), 'full');
+});
+
+const { JustDone, RunLeftModal } = load('experiences/visual-map/just-done.ts', { obsidian: { ...obsidian, Modal: dom.makeModal() } });
+const nodes = [{ id: 'r', parentId: null }, { id: 'a', parentId: 'r' }, { id: 'b', parentId: 'a' }];
+const notes = new Map(nodes.map(({ id }) => [id, { status: 'completed' }]));
+const plugin = () => {
+  const kept = new Map();
+  return { kept, app: { loadLocalStorage: key => kept.get(key) ?? null, saveLocalStorage: (key, data) => void (data === null ? kept.delete(key) : kept.set(key, JSON.parse(JSON.stringify(data)))) } };
+};
+const left = store => store.left('m', nodes, []).map(item => `${item.kind}:${item.id}`).join();
+
+test('the marks survive closing Obsidian; a click takes one, ✕ all, and ✕ leaves the list', () => {
+  const host = plugin();
+  const first = new JustDone(host);
+  first.begin('m'); first.written('m', 'r'); first.written('m', 'a'); first.failed('m', 'b', 'why');
+  const store = new JustDone(host);
+  assert.equal(store.cards('m', nodes, notes).join(), 'r,a');
+  store.see('m', 'r');
+  assert.equal(store.cards('m', nodes, notes).join(), 'a');
+  store.seeAll('m');
+  assert.equal(store.cards('m', nodes, notes).join(), '');
+  assert.equal(left(store), 'failed:b');
+  store.sawList('m');
+  assert.equal(left(store), '');
+  assert.equal(host.kept.size, 0, 'nothing is left on the device');
+});
+
+test('the cards a research was closed on are kept to be finished; one that came out, was undone by a stop or left the map is not', () => {
+  const host = plugin();
+  const first = new JustDone(host);
+  const rest = store => { const kept = store.restOf('m', nodes); return kept ? `${kept.depth}:${kept.ids}` : ''; };
+  first.begin('m', { depth: 'quick', ids: ['r', 'a', 'b', 'deleted'] });
+  first.written('m', 'r');
+  // Obsidian closes: what the cut-off run still reports about its cards is not kept.
+  first.close(); first.failed('m', 'a', 'aborted'); first.dropRest('m');
+  const second = new JustDone(host);
+  assert.equal(rest(second), 'quick:a,b');
+  assert.equal(left(second), '', 'the cut-off cards are not told as failed');
+  second.failed('m', 'a', 'why');
+  assert.equal(rest(second), 'quick:b', 'a card that failed is listed as failed, not twice');
+  second.dropRest('m');
+  assert.equal(rest(second), '', 'the user stopped it, or it ended');
+  second.begin('m', { depth: 'full', ids: ['a'] }); second.begin('m');
+  assert.equal(rest(second), '', 'a new research replaces it');
+});
+
+test('a merged or integrated card is marked alone, with the step that takes it back; that undo takes the mark too', () => {
+  const store = new JustDone(plugin());
+  store.begin('m'); store.written('m', 'r');
+  const step = {}, later = {};
+  store.made('m', 'a', step);
+  assert.equal(store.cards('m', nodes, notes).join(), 'a');
+  assert.equal(store.stepOf('m'), step);
+  store.undone('m', later);
+  assert.equal(store.stepOf('m'), step, 'another step says nothing about it');
+  store.undone('m', step);
+  assert.equal(store.cards('m', nodes, notes).join(), ''); assert.equal(store.stepOf('m'), undefined);
+});
+
+test('a replaced summary comes first and stays until its own row is used, also through a new research', () => {
+  const store = new JustDone(plugin());
+  store.failed('m', 'a'); store.backedUp('b.md', 'Backups/b.md'); store.unsure('m', 'b', 'b.md');
+  assert.equal(left(store), 'unsure:b,failed:a');
+  assert.equal(store.left('m', nodes, [])[0].backup, 'Backups/b.md');
+  store.sawList('m'); store.begin('m');
+  assert.equal(left(store), 'unsure:b');
+  store.sawUnsure('m', 'b');
+  assert.equal(left(store), '');
+});
+
+test('an undone card, a deleted card and a skip the user can do nothing about are not shown', () => {
+  const store = new JustDone(plugin());
+  store.written('m', 'a'); store.written('m', 'gone'); store.skipped('m', 'b', 'busy'); store.failed('m', 'gone');
+  assert.equal(store.cards('m', nodes, new Map([...notes, ['a', { status: 'idea' }]])).join(), '');
+  assert.equal(left(store), '');
+});
+
+test('a card in a folded branch lights the nearest card that is drawn', () => {
+  const store = new JustDone(plugin());
+  store.written('m', 'b');
+  const card = dom.element('div');
+  card.querySelector = () => null;
+  store.paint('m', nodes, notes, new Map([['r', card]]));
+  assert.ok(card.hasClass('is-just-done'));
+  assert.equal(card.children[0].cls, 'vam-done-glow');
+});
+
+test('a research that started nothing leaves each card that held it back, or that nothing began', () => {
+  const store = new JustDone(plugin());
+  store.notStarted('m', new Map([['a', 'locked'], ['b', 'busy'], ['r', 'researched']]));
+  assert.equal(left(store), 'locked:a,busy:b');
+  store.begin('m'); store.notStarted('m', new Map([['r', 'researched']])); store.crossLeft('m');
+  assert.equal(left(store), 'not-started:,cross:');
+});
+
+test('「N 件要看」: a failed card and an unfinished comparison have their own button, and nothing starts before its window', () => {
+  const calls = [];
+  const items = [{ kind: 'unsure', id: 'r', backup: 'Backups/r.md' }, { kind: 'unsure', id: 'x' }, { kind: 'failed', id: 'a', why: 'Network' }, { kind: 'cross', id: '' }];
+  const open = proofread => {
+    const modal = new RunLeftModal({}, items, {
+      titleOf: id => id, show: id => calls.push(`show ${id}`), openBackup: path => calls.push(`backup ${path}`), sawUnsure: id => calls.push(`saw ${id}`),
+      again: id => calls.push(`again ${id}`), proofread, retry() {}, seen() {}
+    });
+    modal.open();
+    return modal.contentEl;
+  };
+  const rows = open(() => calls.push('proofread')).querySelectorAll('.vam-trust-left-row');
+  assert.deepEqual(rows.map(row => row.children.slice(row.children[0].tag === 'button' ? 1 : 0).map(el => el.text)), [
+    ['The summary was replaced with a new one. The old one is kept.', 'Open the old text'],
+    ['The summary was replaced with a new one.'],
+    ['Network', 'Research again'],
+    ['These cards were not all compared with each other, so they may disagree.', 'Proofread all']
+  ]);
+  dom.button(rows[2], 'Research again').click(); dom.button(rows[3], 'Proofread all').click();
+  assert.deepEqual(calls, ['again a', 'proofread']);
+  assert.equal(dom.button(open(null), 'Proofread all'), undefined, 'not offered where the trees get no areas');
+});

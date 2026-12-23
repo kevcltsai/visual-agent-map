@@ -12,6 +12,9 @@ import { type MapDocument, type MapNode } from "../../map-model";
 import { type History } from "../../map-history";
 import { type Note } from "../../repository";
 import { t } from "../../i18n";
+import { defaultOutputLanguage } from "../../core/content-language";
+import { titleProblemText } from "../../ui/modals/title-check";
+import { errorNotice } from "./note-style-picker";
 import { Notice } from "obsidian";
 import { type SelectionSynthesisTask } from "./topic-synthesis";
 import { resolveKnowledgeRefs, type RefResolution, referenceTitle } from "./knowledge-refs";
@@ -119,11 +122,11 @@ export class SynthesisDialog {
       draft: (runOptions, chosen, drafted, fail, markAccepted) =>
         this.topicIntegration.integrateChildren(node, runOptions, chosen, drafted, fail, markAccepted),
       undoMark: () => this.history.undoEntry,
-      written: previous =>
-        this.noteRecord.undoNotice(
-          t("ui.synthesis_written_0", this.notes.get(node.id)?.title ?? ""),
-          previous as Action | undefined
-        )
+      // One of several cards of a run: the cards themselves show it.
+      written: previous => {
+        if (options.batched) return;
+        this.noteRecord.markMade(node.id, previous as Action | undefined);
+      }
     });
   }
   discardSynthesis(node: MapNode): void {
@@ -148,6 +151,53 @@ export class SynthesisDialog {
         );
       })
     );
+  }
+  /**
+   * Integrates the selected topics at once, as the dialog's "skip the suggestions" does with nothing changed in it: their full
+   * notes, the map's sources, language and style, under the default name. Its write is marked on the map with its Undo.
+   */
+  integrateNow(): void {
+    if (this.noteLoading.notesLoading() || !this.map) return;
+    const { map } = this;
+    const nodes = map.nodes.filter(node => this.selection.state.multiSelected.has(node.id));
+    const names = nodes.map(node => this.notes.get(node.id)?.title ?? node.path);
+    const synthesisTitle = synthesisDefaultName(resolveMapTextLanguage(map, this.plugin.settings.language), names);
+    // A name the program cannot use as it is: the dialog asks for one.
+    if (titleProblemText(synthesisTitle)) return this.openSelectionSynthesis(null);
+    const { mapSources } = this.taskSourceSettings();
+    const { outputLanguage, mapTitle } = this.outputLanguageMemory();
+    const background = this.backgroundHooks(this.selectionTaskKey());
+    const controller = new AbortController();
+    void this.plugin
+      .confirmAiUsage(this.plugin.currentModelChoice().model, async () => {
+        background.begin(controller);
+        try {
+          const referenceGroups = (await mapSources?.(controller.signal)) ?? [];
+          if (controller.signal.aborted) return;
+          await this.selectionSynthesis.startSelectionSynthesis(
+            nodes,
+            {
+              synthesisContent: "full",
+              referenceGroups,
+              outputLanguage:
+                outputLanguage ??
+                defaultOutputLanguage(this.plugin.settings.language, "", undefined, undefined, mapTitle),
+              // A synthesis arranges what the topics already hold: Quick policy text, no web (D-2026-10-229).
+              researchMode: "local",
+              researchDepth: "normal",
+              visualMode: "off",
+              synthesisTitle,
+              signal: controller.signal
+            },
+            t("ui.identify_shared_conclusions_key_differences_tradeoffs_and_ne"),
+            message => new Notice(message),
+            () => background.end()
+          );
+        } finally {
+          background.end();
+        }
+      })
+      .catch((error: unknown) => errorNotice(error));
   }
   /** Opens the synthesis dialog for the selected topics, or for the waiting task's topics with its directions. */
   openSelectionSynthesis(pending: SelectionSynthesisTask | null): void {

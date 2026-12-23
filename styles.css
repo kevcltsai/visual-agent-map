@@ -131,8 +131,8 @@
 /* A solid chip like the zoom cluster, so the hint stays readable when it sits over a card. */
 .vam-canvas-overlay > .vam-canvas-hint { position: absolute; left: 12px; bottom: 12px; max-width: 50%; padding: 6px 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); color: var(--text-muted); pointer-events: none; }
 .vam-canvas-overlay > .vam-canvas-hint { bottom: calc(12px + var(--vam-status-clearance, 0px)); }
-/* The first-use gesture hint stands above the 可信度 legend, which keeps the corner (the share viewer has no legend: its hint stays down). */
-.vam-view .vam-canvas-overlay > .vam-canvas-hint { bottom: calc(50px + var(--vam-status-clearance, 0px)); }
+/* The first-use gesture hint stands between the 圖例 button and the zoom bar, below the cards (the share viewer has no legend: its hint keeps the corner). */
+.vam-view .vam-canvas-overlay > .vam-canvas-hint { left: 96px; max-width: calc(100% - 460px); }
 .vam-workspace { display: flex; flex: 1; min-height: 0; min-width: 0; position: relative; }
 .vam-viewport { position: relative; flex: 1; min-width: 0; overflow: hidden; cursor: grab; touch-action: none; background-color: var(--background-secondary); background-image: radial-gradient(var(--background-modifier-border) 1px, transparent 1px); background-size: 24px 24px; }
 .vam-viewport.is-panning { cursor: grabbing; }
@@ -2743,6 +2743,8 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 @container vam-canvas (max-width: 820px) { .vam-map-legend { bottom: calc(62px + var(--vam-status-clearance, 0px)); } }
 /* Here the zoom controls can take two rows (a long usage figure or language makes them wider). */
 @container vam-canvas (max-width: 520px) { .vam-map-legend { bottom: calc(96px + var(--vam-status-clearance, 0px)); } }
+/* Beside a zoom bar that leaves room for it, the button stands as low as the bar, below the cards (map-legend.ts). */
+.vam-map-legend.is-low { bottom: calc(12px + var(--vam-status-clearance, 0px)); }
 /* No room for both: the zoom controls stay, the legend goes. */
 @container vam-canvas (max-width: 300px) { .vam-map-legend { display: none; } }
 /* Its ⓘ window, the choice of cards for 完整研究 and what a run left below 高. */
@@ -3028,7 +3030,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-level-read.is-bare > .vam-level-menu { display: none; }
 .vam-level-menu-in { position: relative; }
 .vam-view .vam-level-menu .vam-level-card:not(.is-way) > .vam-level-said { color: var(--text-muted); }
-.vam-view .vam-level-menu .vam-level-card.is-here { border-color: var(--interactive-accent); background: var(--interactive-accent); color: var(--text-on-accent); }
+.vam-view .vam-level-menu .vam-level-card.is-here { --vam-here: color-mix(in srgb, var(--interactive-accent) 82%, black); border-color: var(--vam-here); background: var(--vam-here); color: var(--text-on-accent); }
 .vam-level-menu .vam-level-card:not(.is-here) .vam-level-title:is(.is-way > * > *) { color: var(--text-normal); }
 .vam-level-menu .vam-level-card .vam-level-title { display: -webkit-box; line-height: 1.2; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 /* What edits a card stays away while it is read: ⋯ comes with the pointer or the keyboard, on the card in the menu; without a menu, beside the title. */
@@ -3097,7 +3099,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-view .vam-read-card.is-short { grid-template-columns: 1fr; }
 .vam-view .vam-read-card:hover { border-color: var(--interactive-accent); }
 .vam-view .vam-read-card h3 { margin: 0 0 3px; font-size: 19px; font-weight: 700; line-height: 1.35; }
-.vam-read-card h3 small { margin-inline-start: 10px; color: var(--text-accent); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.vam-read-card h3 small { margin-inline-start: 10px; color: color-mix(in srgb, var(--text-accent) 85%, var(--text-normal)); font-size: 14px; font-weight: 600; white-space: nowrap; }
 .vam-view .vam-read-card-said p { margin: 0; font-size: 16px; line-height: 1.5; }
 .vam-read-card-points { align-self: stretch; display: flex; flex-direction: column; max-height: 260px; min-width: 0; overflow: hidden; padding-inline-start: 22px; border-inline-start: 1px solid var(--background-modifier-border); color: var(--text-muted); font-size: 15.5px; line-height: 1.5; }
 .vam-read-card-points.is-cut { mask-image: linear-gradient(#000 calc(100% - 56px), transparent); }

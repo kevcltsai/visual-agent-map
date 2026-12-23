@@ -11,6 +11,8 @@ import type VisualAgentMapPlugin from "../../main";
 export const LEGEND_MARKS = 1;
 /** The corners it may open in by itself, in this order (styles.css `[data-corner]`); the button always stands in the first. */
 const CORNERS = ["bottom-left", "bottom-right", "top-left", "top-right"] as const;
+/** The cards 逐層看 draws in place of the map's own. */
+const LEVEL_CARDS = ".vam-level-layer .vam-level-card";
 /** What else stands over the canvas and must stay in sight, the names of the trees included. */
 const CONTROLS =
   ".vam-zoom-controls, .vam-map-tools, .vam-map-search, .vam-plain-bar, .vam-selection-bar, .vam-branch-focus, .vam-exit-focus, .vam-tree-zone text, .vam-level-switch, .vam-suggest-panel";
@@ -30,10 +32,15 @@ const TRUST = [
 /**
  * 圖例, bottom left of the map: what the sheets under a card and the colour of its frame mean. A small button; it opens by itself the
  * first time a card has more than a summary, and never again once it was closed, on any map. By itself it opens in the first corner
- * where it covers no card (bottom left first) and stays the button when no corner is free. One per map view.
+ * where it covers no card (bottom left first) and stays the button when no corner is free. It looks again when the other view (逐層看 or
+ * 摘要全開) draws a card under it. One per map view.
  */
 export class MapLegend {
   private open = false;
+  /** Nobody asked for it: it opened by itself. */
+  private byItself = false;
+  /** Then: whether 逐層看 was on. */
+  private openedOverLevels = false;
   /** A card is being read: an open legend steps back to its button until it is asked for. */
   private aside = false;
   /** The suggested cards of the selected card stand where the open legend does: it steps back until they are gone. */
@@ -53,7 +60,9 @@ export class MapLegend {
     this.openTrust = openTrust;
     this.root = controls.createDiv("vam-map-legend");
     this.draw();
-    this.waitForMarks();
+    this.keepLow(controls);
+    if (this.open && this.byItself) this.later(() => this.leaveCards(), STILL_MS);
+    else this.waitForMarks();
   }
 
   /** 逐層看 opened a card, or came back to the whole map. */
@@ -89,6 +98,7 @@ export class MapLegend {
     this.asked = open && this.under;
     this.aside = this.under = false;
     this.open = open;
+    this.byItself = false;
     this.corner = CORNERS[0];
     this.draw();
     this.root?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
@@ -102,9 +112,11 @@ export class MapLegend {
     if (!root) return;
     root.empty();
     const open = this.open && !this.aside && !this.under;
+    this.openDrawn = open;
     root.toggleClass("is-open", open);
     root.dataset.corner = open ? this.corner : CORNERS[0];
     this.canvas?.toggleClass("has-legend-open", open);
+    if (open) root.toggleClass("is-low", false);
     if (open) this.drawPanel(root);
     else {
       const button = root.createEl("button", {
@@ -116,7 +128,26 @@ export class MapLegend {
         event.stopPropagation();
         this.setOpen(true);
       });
+      this.stepDown();
     }
+  }
+  private openDrawn = false;
+  private sizes: ResizeObserver | null = null;
+  /** The zoom bar grows and shrinks with the map and what it says. */
+  private keepLow(controls: HTMLElement): void {
+    this.sizes?.disconnect();
+    const Sizes = controls.ownerDocument?.defaultView?.ResizeObserver;
+    if (!Sizes) return;
+    this.sizes = new Sizes(() => this.stepDown());
+    this.sizes.observe(controls);
+    const zoom = controls.querySelector(".vam-zoom-controls");
+    if (zoom) this.sizes.observe(zoom);
+  }
+  /** On a narrow map the button stands above the zoom bar, over the cards: only where there is no room beside the bar. */
+  private stepDown(): void {
+    const zoom = this.canvas?.querySelector(".vam-zoom-controls");
+    if (!this.root || !zoom || this.openDrawn) return;
+    this.root.toggleClass("is-low", screenRect(this.root).right + 8 <= screenRect(zoom).left);
   }
   private drawPanel(root: HTMLElement): void {
     const head = root.createDiv("vam-legend-head");
@@ -158,6 +189,25 @@ export class MapLegend {
       event.stopPropagation();
       this.openTrust();
     });
+  }
+
+  /**
+   * The other view draws its cards in other places than those this corner was free of. Asked only once the view changed: a map that was
+   * moved under the open legend does not make it jump.
+   */
+  private leaveCards(): void {
+    const { root, canvas } = this;
+    const stage = canvas?.querySelector<HTMLElement>(".vam-stage");
+    if (!root?.isConnected || !canvas || !stage || !this.byItself || this.aside || this.under) return;
+    const levels = showsLevels(canvas);
+    if (levels === this.openedOverLevels) return;
+    this.openedOverLevels = levels;
+    const box = screenRect(root);
+    if (!allCards(canvas, stage).some(card => rectsIntersect(card, box))) return;
+    this.open = this.byItself = false;
+    this.corner = CORNERS[0];
+    this.draw();
+    this.waitForMarks();
   }
 
   private stop(): void {
@@ -204,10 +254,14 @@ export class MapLegend {
     this.open = true;
     this.draw();
     const area = canvas.getBoundingClientRect();
-    const taken = [...cardBoxes(stage), ...Array.from(canvas.querySelectorAll(CONTROLS), screenRect)];
+    const taken = [...allCards(canvas, stage), ...Array.from(canvas.querySelectorAll(CONTROLS), screenRect)];
     for (const corner of CORNERS) {
       root.dataset.corner = this.corner = corner;
-      if (legendFits(root.getBoundingClientRect(), area, taken)) return this.stop();
+      if (legendFits(root.getBoundingClientRect(), area, taken)) {
+        this.byItself = true;
+        this.openedOverLevels = showsLevels(canvas);
+        return this.stop();
+      }
     }
     this.open = false;
     this.corner = CORNERS[0];
@@ -218,6 +272,12 @@ export class MapLegend {
 function screenRect(el: Element): ScreenRect {
   const { left, top, right, bottom } = el.getBoundingClientRect();
   return { left, top, right, bottom };
+}
+function showsLevels(canvas: HTMLElement): boolean {
+  return canvas.querySelectorAll(LEVEL_CARDS).length > 0;
+}
+function allCards(canvas: HTMLElement, stage: HTMLElement): ScreenRect[] {
+  return [...cardBoxes(stage), ...Array.from(canvas.querySelectorAll(LEVEL_CARDS), screenRect)];
 }
 /** Every drawn card with the sheets under it. */
 function cardBoxes(stage: HTMLElement): ScreenRect[] {

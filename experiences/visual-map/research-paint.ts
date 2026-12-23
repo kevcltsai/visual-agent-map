@@ -395,7 +395,7 @@ export class ResearchPaint {
     button.createSpan({ text: String(length) });
     button.createSpan({ cls: "vam-just-done-close", text: "✕" });
     button.addEventListener("click", () => store.seeAll(mapId));
-    if (!step || this.host.session().history.undoEntry !== step) return;
+    if (!step || !this.host.session().history.stepsBackTo(step)) return;
     const undo = parent.createEl("button", { cls: "vam-just-done-undo", attr: { type: "button" } });
     setIcon(undo.createSpan(), "undo-2");
     undo.createSpan({ text: t("ui.undo") });

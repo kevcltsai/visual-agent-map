@@ -2639,10 +2639,13 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-change-tag { position: absolute; right: 8px; top: -10px; font-size: 12px; line-height: 18px; padding: 0 8px; border-radius: 99px; white-space: nowrap; pointer-events: none; background: #7553dc; color: #fff; }
 /* The reason shows on hover only: cards stand 12 to 48px apart, so it would cover the card above. Not on a selected card, whose tools use that space. */
 .vam-change-why { position: absolute; z-index: 4; left: 8px; right: 8px; bottom: calc(100% + 20px); padding: 4px 10px; border-radius: 12px; font-size: 12px; line-height: 1.4; white-space: pre-line; pointer-events: none; opacity: 0; background: #7553dc; color: #fff; }
+/* 有變動 has no wide pill to stay clear of. */
+.vam-change-why.is-changed { bottom: calc(100% + 12px); }
 .vam-change-why.is-affected { background: var(--vam-hot-tag); color: var(--vam-hot-tag-ink); }
 .vam-viewport:not(.is-zoom-overview) .vam-node:hover:not(.is-selected):not(:focus-within) > .vam-change-why { opacity: 1; }
-/* Reached with the keyboard: under the card, clear of the tool row above it. */
-.vam-viewport:not(.is-zoom-overview) .vam-node:focus-visible > .vam-change-why { bottom: auto; top: calc(100% + 8px); opacity: 1; }
+/* Reached with the keyboard: on the other side of the card than its tool row. */
+.vam-viewport:not(.is-zoom-overview) .vam-node:focus-visible > .vam-change-why { opacity: 1; }
+.vam-node:not(.has-tools-below):focus-visible > .vam-change-why { bottom: auto; top: calc(100% + 8px); }
 .vam-change-tag.is-affected { background: var(--vam-hot-tag); color: var(--vam-hot-tag-ink); }
 .vam-view .vam-edge.vam-edge-hot, .vam-view .vam-relation.vam-relation-hot { stroke: var(--vam-hot-border); stroke-width: 3; }
 .vam-proof-tag { position: absolute; left: 8px; top: -10px; font-size: 12px; line-height: 18px; padding: 0 8px; border-radius: 99px; white-space: nowrap; pointer-events: none; background: var(--background-modifier-border); color: var(--text-normal); }

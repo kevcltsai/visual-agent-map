@@ -136,10 +136,7 @@ export class CardMenu {
       this.addCardActions(into, "context", node, CONTEXT_FRONT);
     });
   }
-  /**
-   * A right-click on a selection of cards (`topic`: the only card in it): the summary bracket, one card's style, and under 「更多」
-   * the ways to join several that ask first or use no AI.
-   */
+  /** A right-click on a selection of cards (`topic`: the only card in it): the summary bracket, and one card's style. */
   addSelectionRows(menu: Menu, ids: readonly string[], topic?: MapNode): void {
     const context = this.host.cardActionContext(ids);
     const { host } = context;
@@ -156,21 +153,6 @@ export class CardMenu {
           .setIcon("palette")
           .onClick(() => host.noteStyle(topic))
       );
-    if (ids.length < 2) return;
-    const rows = actionsFor("more", context).filter(
-      ({ action }) => action.id === "merge-plain" || action.id === "synthesize-setup"
-    );
-    this.uiParts.addSubmenu(menu, t("ui.card_menu_more"), "more-horizontal", into => {
-      this.uiParts.drawInDom(into);
-      for (const { action, availability } of rows)
-        into.addItem(item => {
-          item.setTitle(t(titleKeyFor(action, "more", context))).setIcon(action.icon);
-          if (availability.ok) return void item.onClick(() => action.run(context, {}));
-          item.setDisabled(true);
-          (item as unknown as { dom?: HTMLElement }).dom?.addClass("vam-menu-has-reason");
-          this.uiParts.menuHint(item, t(availability.reasonKey, ...(availability.reasonArgs ?? [])), "vam-menu-reason");
-        });
-    });
   }
   /**
    * The card actions `surface` offers for `node` (or for a canvas image, P5.3), in order: a separator after the toolbar's part

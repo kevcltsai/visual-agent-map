@@ -919,7 +919,8 @@ const MAX_PLACE_PAIRS = 20_000;
 
 /**
  * How far dropped cards have to move to stand clear of the others, by the shortest way and as one block; no move when they
- * cover none. The others never move. `gap`: the space kept once they do have to move.
+ * cover none. The others never move. `gap`: the space kept once they do have to move; between two cards half of it is enough, so
+ * a card fits back into the row it was dragged out of.
  */
 export function nearestFreeOffset(
   dropped: readonly CardBox[],
@@ -952,7 +953,7 @@ export function nearestFreeOffset(
     for (const y of ys) {
       const way = Math.hypot(x, y);
       if (way >= far) break;
-      if (hits(x, y, gap)) continue;
+      if (hits(x, y, gap / 2)) continue;
       best = { x, y };
       far = way;
       break;

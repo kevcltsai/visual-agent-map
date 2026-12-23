@@ -4,6 +4,7 @@ import type VisualAgentMapPlugin from "../../main";
 import type { MapNode } from "../../map-model";
 import type { Note } from "../../repository";
 import type { SkipReason } from "./research-report";
+import type { Action } from "./session/map-session";
 import { paintGlow } from "./card-depth";
 
 /** What a research left for the user to look at. "cross": the cards of the run were not all compared with each other; "not-started": no card was
@@ -81,7 +82,7 @@ export class JustDone {
   private readonly states = new Map<string, MapState>();
   private readonly backups = new Map<string, string>();
   /** The undo step of the last merge or integration of a map, while its card is still marked. */
-  private readonly steps = new Map<string, object>();
+  private readonly steps = new Map<string, Action>();
   constructor(private readonly plugin: VisualAgentMapPlugin) {}
 
   private state(mapId: string): MapState {
@@ -164,7 +165,7 @@ export class JustDone {
     this.changed(mapId);
   }
   /** A merge or an integration wrote this card: only it is marked now, and `step` takes it back. */
-  made(mapId: string, id: string, step: object | undefined): void {
+  made(mapId: string, id: string, step: Action | undefined): void {
     const { done } = this.state(mapId);
     done.clear();
     done.add(id);
@@ -176,7 +177,7 @@ export class JustDone {
   undone(mapId: string, step: object): void {
     if (this.steps.get(mapId) === step) this.seeAll(mapId);
   }
-  stepOf(mapId: string): object | undefined {
+  stepOf(mapId: string): Action | undefined {
     return this.steps.get(mapId);
   }
   failed(mapId: string, id: string, why = ""): void {

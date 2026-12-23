@@ -2277,14 +2277,21 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (extra.seenImage) last.seenImage = { note: extra.seenImage.note };
     if (extra.replyUndo) last.replyUndo = { token: extra.replyUndo.token };
     this.renderLog();
+    if (!extra.replyUndo) return;
+    // Its Undo is below the text, and the line under the log came back meanwhile: like a plan, it is brought into view.
+    this.scrollToEnd();
+    this.scrollToEndWhenSettled();
   }
 
   /** The undo step of a reply moved (undone, redone, buried): its button follows, and what it says of cards it kept. */
   refreshReplyUndo(): void {
     const stateOf = (step: object) => this.host.replyUndoState?.(step);
     if (followUndos(this.messages, stateOf, message => this.taskOf(message).assistants)) this.renderLog();
+    // A button that comes back is below the last line: a log that was at its end stays there.
+    const stick = this.atEnd();
     for (const message of this.built ? this.messages : [])
       this.replyParts.refreshUndoButton(this.rows.get(message)?.row);
+    if (stick) this.scrollToEnd();
   }
 
   /** The task a message answers; one that is in no task (an opening) is a task of its own. */

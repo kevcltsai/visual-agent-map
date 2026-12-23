@@ -210,7 +210,7 @@ export class NoteWriteRecord {
         );
         if (outcome !== "written") return false;
         const after = await this.plugin.repo.readNote(path, map);
-        if (!this.closed) this.recordNoteWrite(path, latest, after, t("ui.add_charts_history"));
+        if (!this.closed) this.recordNoteWrite(path, latest, after, t("ui.add_charts_history"), false, undefined, true);
         this.host.clearOtherViewHistories();
         return true;
       }
@@ -222,7 +222,9 @@ export class NoteWriteRecord {
     after: Note,
     label: string,
     followsAligned = false,
-    exact?: ExactBytes
+    exact?: ExactBytes,
+    /** Diagrams VAM added by itself to a note it had just written. */
+    diagrams = false
   ): void {
     this.runTexts.set(path, { summary: after.summary, detail: after.detail });
     const written = noteUndoStep({ repo: this.plugin.repo, path, before, after, label, followsAligned, exact });
@@ -238,7 +240,8 @@ export class NoteWriteRecord {
     if (run) {
       run.notes.set(path, after.title || path);
       run.items.push({ name: after.title || path, undo: scope => step.undo(scope), redo: scope => step.redo(scope) });
-    } else this.history.push(step);
+    } else if (diagrams) this.history.pushDiagrams(step, path);
+    else this.history.push(step);
     this.host.updateHistoryButtons();
   }
   /** The runs whose note writes become one undo step at their end instead of a step each (see {@link collectWrites}). */
@@ -274,9 +277,14 @@ export class NoteWriteRecord {
       writes.end();
       if (writes.items.length && live()) {
         const previous = history.undoEntry;
+        const step = joinCardUndo(writes.items, t("ui.synthesize_subtopics"));
         history.pushSolo(
-          joinCardUndo(writes.items, t("ui.synthesize_subtopics")),
+          step,
           nodes.map(node => node.id)
+        );
+        history.noteWrites(
+          step,
+          nodes.map(node => node.path)
         );
         this.host.updateHistoryButtons();
         this.markMade(nodes[0].id, previous);

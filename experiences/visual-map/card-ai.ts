@@ -225,6 +225,8 @@ export class CardAi {
       kind === "research"
         ? t(quick ? "ui.card_menu_brief_research" : "ui.research_all_notes")
         : t(`ui.topic_chat_${kind}`);
+    // The program's own sentence says nothing the name of the work does not.
+    if (text === topicChatSuggestion(kind)) return t("ui.card_task_title_0_1", name, title);
     return t("ui.card_task_sent_0_1_2", name, title, text);
   }
 

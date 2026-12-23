@@ -48,7 +48,7 @@ export interface ChatUndoHost {
   chatRequest(): ChatRequest;
   chat(): MapChatPanel | null;
   applying(): boolean;
-  travel(redo: boolean): Promise<void>;
+  travelBackTo(step: TransactionEntry): Promise<void>;
   closed(): boolean;
   readChatFile(path: string): Promise<{ file: TFile; text: string; editor: Editor | null } | null>;
 }
@@ -84,9 +84,9 @@ export class ChatUndo {
   chatReplyEntry(): TransactionEntry | undefined {
     return this.chatTurn.chatReplyStep?.entry;
   }
-  /** True when `entry` is the newest undo step of this view, so one undo takes back exactly that reply and nothing else. */
+  /** True when undoing takes back exactly that reply, with the diagrams VAM added to its notes, and nothing else. */
   private isNewestUndoStep(entry: TransactionEntry): boolean {
-    return (this.history.undoEntry as unknown) === entry;
+    return this.history.stepsBackTo(entry) > 0;
   }
   /** Where the undo step of a written reply is now (see the chat's "Undo this reply" button). */
   chatReplyUndoState(entry: TransactionEntry): "top" | "undone" | "other" {
@@ -104,7 +104,7 @@ export class ChatUndo {
     let undone = false;
     await this.plugin.mutate(async () => {
       if (this.host.applying() || !this.isNewestUndoStep(entry)) return;
-      await this.host.travel(false);
+      await this.host.travelBackTo(entry);
       undone = true;
     });
     return undone ? "undone" : later();
@@ -221,6 +221,10 @@ export class ChatUndo {
       label: t("ui.map_chat_undo_label")
     };
     this.history.pushSolo(step);
+    this.history.noteWrites(
+      step,
+      (this.host.session().map?.nodes ?? []).filter(node => noteIds.has(node.id)).map(node => node.path)
+    );
     return {
       entry: step,
       absorb: async (entry: TransactionEntry): Promise<void> => {

@@ -1967,17 +1967,24 @@ export class VisualAgentMapView extends ItemView {
   }
   /**
    * A note still at `status: running` that no task in this plugin instance owns was left by a reload or a closed Obsidian:
-   * mark it as an error so the card stops saying "AI running". Runs inside the mutation queue, so it does not queue again.
+   * mark it as an error so the card stops saying "AI running". One of 「把剩下 N 張做完」 is no error: that button tells it. Runs inside the mutation queue, so it does not queue again.
    */
   private async recoverInterruptedNotes(isCurrent: () => boolean): Promise<void> {
     if (!this.map) return;
     const message = t("ui.ai_task_interrupted_by_reload");
+    const rest = new Set(this.noteRecord.justDone.restOf(this.map.id, this.map.nodes)?.ids);
     for (const node of [...this.map.nodes]) {
       if (!isCurrent()) return;
       const note = this.notes.get(node.id);
       if (note?.status !== "running" || this.plugin.isNoteTaskBusy(node.path)) continue;
+      const was = !rest.has(node.id) ? undefined : note.detail.trim() ? "completed" : "idea";
       try {
-        await this.plugin.repo.markInterruptedRun(node.path, message, () => !this.plugin.isNoteTaskBusy(node.path));
+        await this.plugin.repo.markInterruptedRun(
+          node.path,
+          message,
+          () => !this.plugin.isNoteTaskBusy(node.path),
+          was
+        );
         if (!isCurrent()) return;
         const fresh = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
         if (!isCurrent()) return;
@@ -4806,7 +4813,7 @@ export class VisualAgentMapView extends ItemView {
       chatRequest: () => this.chatRequest,
       chat: () => this.chat,
       applying: () => this.mapChatConversation.applying,
-      travel: forward => this.historyTravel.travel(forward),
+      travelBackTo: step => this.historyTravel.travelBackTo(step),
       closed: () => this.closed,
       readChatFile: path => this.chatSources.readChatFile(path)
     }));

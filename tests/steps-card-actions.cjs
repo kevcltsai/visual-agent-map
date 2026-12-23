@@ -481,7 +481,7 @@ test('card actions: the view builds the context next to mapCommand; the palette,
   assert.equal(count(keyNav.slice(keyNav.indexOf('  cardKeyAction('), keyNav.indexOf('\n  }\n', keyNav.indexOf('  cardKeyAction(')))), 1, 'B10: the map keys (cardKeyAction)');
   assert.equal(count(body('async changeSelectionColor')), 1, 'B19b: the batch colour write rechecks the Color gates');
   assert.equal(count(body('async changeSelectionSize')), 1, 'B19c: the batch size write rechecks the Size gates');
-  assert.equal(count(view + bar) + count(keyNav), 9, 'B08 toolbar, B10 key entry, B19b batch colour write, B19c batch size write, the selection rows under More on the right-click; no other entry reads the registry yet');
+  assert.equal(count(view + bar) + count(keyNav), 8, 'B08 toolbar, B10 key entry, B19b batch colour write, B19c batch size write; no other entry reads the registry yet');
   assert.equal((view.match(/CARD_ACTIONS/g) ?? []).length, 0);
   assert.match(body('openCardMoreMenu'), /this\.addCardActions\(menu, "more", node\)/);
   assert.match(body('addCardMenuActions'), /this\.addCardActions\(menu, "context", node,/);

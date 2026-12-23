@@ -114,11 +114,17 @@ export class HistoryTravel {
       throw error;
     }
   }
-  /** Takes `step` back while it is still the newest one (the 「復原」 beside a card just made). */
-  undoStep(step: object): void {
-    this.host.enqueue(async () => {
-      if (this.history.undoEntry === step) await this.travel(false);
-    });
+  /** Undoes `step`, and before it the diagrams VAM added to its notes since; nothing when anything else came after it. */
+  async travelBackTo(step: Action): Promise<void> {
+    for (let left = this.history.stepsBackTo(step); left > 0; left--) {
+      // An undo that did not go through (the map was changed outside) ends it.
+      if (this.history.stepsBackTo(step) !== left) return;
+      await this.travel(false);
+    }
+  }
+  /** Takes `step` back while nothing else was done after it (the 「復原」 beside a card just made). */
+  undoStep(step: Action): void {
+    this.host.enqueue(() => this.travelBackTo(step));
   }
   updateHistoryButtons(): void {
     // A reply's "Undo this reply" button follows redo / undo done by hand too.

@@ -587,4 +587,28 @@ test('nearestFreeOffset: the shortest way out, past a second card it would land 
   assert.deepEqual(way(box(0, 50), box(0, 0)), [0, 0], 'only touching');
   assert.deepEqual(way(box(90, 0), box(0, 0)), [20, 0], 'sideways when that is nearer');
   assert.deepEqual(way(box(0, 40), box(0, 0), box(0, 95)), [0, -100], 'below there is no room: above');
+  assert.deepEqual(way(box(0, 40), box(0, 0), box(0, 116)), [0, 16], 'a place with half the gap to the next card will do');
+});
+
+test('diagrams VAM adds to a card by itself count as part of the step that wrote it; anything else on top hides its Undo', () => {
+  const { History } = load('map-history.ts');
+  const h = new History();
+  const step = label => ({ label, undo: async () => {}, redo: async () => {} });
+  const integration = step('integration'), diagrams = step('diagrams');
+  h.pushSolo(integration);
+  h.noteWrites(integration, ['a.md', 'b.md']);
+  assert.equal(h.stepsBackTo(integration), 1);
+  h.pushDiagrams(diagrams, 'b.md');
+  assert.equal(h.stepsBackTo(integration), 2, 'both go back');
+  h.pushDiagrams(step('of another card'), 'c.md');
+  assert.equal(h.stepsBackTo(integration), 0);
+  h.undo();
+  h.push(step('drag'));
+  assert.equal(h.stepsBackTo(integration), 0, 'the user did something else since');
+  h.undo();
+  h.undo();
+  h.undo();
+  assert.equal(h.stepsBackTo(integration), 0, 'already undone');
+  h.redo();
+  assert.equal(h.stepsBackTo(integration), 1);
 });

@@ -260,6 +260,32 @@ export class History<
   undone(entry: T): boolean {
     return this.future.includes(entry);
   }
+  /** The notes a step wrote, and the note a step only added diagrams to. */
+  private wrote = new WeakMap<object, ReadonlySet<string>>();
+  private diagrams = new WeakMap<object, string>();
+  /** Notes which files `entry` wrote, so diagrams added to them later count as part of it (see {@link stepsBackTo}). */
+  noteWrites(entry: T, paths: Iterable<string>): void {
+    this.wrote.set(entry, new Set(paths));
+  }
+  /** Pushes the step of diagrams VAM added by itself to the note at `path`, after the step that wrote it. */
+  pushDiagrams(entry: T, path: string): void {
+    this.diagrams.set(entry, path);
+    this.push(entry);
+  }
+  /**
+   * How many undos take back `entry` and nothing the user did after it: 1 when it is the newest step, more when only diagrams of
+   * its own notes came later, 0 when anything else did or it is not in the past.
+   */
+  stepsBackTo(entry: T): number {
+    const own = this.wrote.get(entry);
+    for (let index = this.past.length - 1; index >= 0; index--) {
+      const step = this.past[index];
+      if (step === entry) return this.past.length - index;
+      const path = this.diagrams.get(step);
+      if (path === undefined || !own?.has(path)) return 0;
+    }
+    return 0;
+  }
   /** Removes `entry` when it is the newest undo step (nothing else changes); false when it is not. */
   dropTop(entry: T): boolean {
     if (this.past[this.past.length - 1] !== entry) return false;

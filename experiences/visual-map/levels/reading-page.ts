@@ -106,7 +106,6 @@ function drawTabs(head: HTMLElement, { kids, path, show, related }: ReadingPage,
 function drawKids(root: HTMLElement, kids: readonly LevelCard[], actions: ReadingActions): void {
   const list = root.createDiv("vam-read-list");
   list.dataset.scroll = "kids";
-  if (kids.length > 3) list.addClass("is-many");
   for (const kid of kids) {
     const big = list.createDiv({ cls: "vam-node vam-read-card", attr: { role: "button", tabindex: "0" } });
     big.dataset.levelId = kid.id;

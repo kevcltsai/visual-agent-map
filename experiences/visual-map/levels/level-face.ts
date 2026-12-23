@@ -119,7 +119,10 @@ export function drawFace(parent: HTMLElement, card: LevelCard, look: FaceLook): 
   if (look.face !== "name" && card.line) {
     const line = said.createDiv({ cls: "vam-level-line", text: card.line, attr: { dir: "auto" } });
     // As many lines as the card has room for.
-    const lines = Math.max(1, Math.floor((box.h - (look.face === "slim" ? 34 : 12) - look.font * 1.35) / 19.6));
+    const [around, row] = look.topic
+      ? [36, look.face === "slim" ? 23.2 : 25.6]
+      : [look.face === "slim" ? 34 : 12, 19.6];
+    const lines = Math.max(1, Math.floor((box.h - around - look.font * 1.35 + 1) / row));
     line.style.setProperty("--vam-level-lines", String(lines));
   }
   drawTag(el, card);

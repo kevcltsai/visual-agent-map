@@ -33,7 +33,7 @@ import { menuLayout } from "./menu-layout";
 import { clearPassage, markPassage } from "../related-cards/passage-mark";
 import type { RelatedJumps } from "../related-cards/related-jumps";
 import { drawReadingPage, type LevelShow, type ReadingActions } from "./reading-page";
-import { LEVEL_TOP, wholeLayout, type LevelBox, type WholeLayout } from "./whole-layout";
+import { LEVEL_FOOT, LEVEL_TOP, wholeLayout, type LevelBox, type WholeLayout } from "./whole-layout";
 
 type Camera = { x: number; y: number; zoom: number };
 
@@ -78,6 +78,8 @@ interface ShownTree {
   direction: LayoutKind;
   layout?: WholeLayout;
   at: { x: number; y: number };
+  /** The middle of its cards on the map itself. */
+  home: { x: number; y: number };
 }
 
 /** Moving from one place to the next, in ms; nothing moves afterwards. */
@@ -104,12 +106,18 @@ export class LevelView {
   private map: MapDocument | null = null;
   /** The camera as this view set it: still the same means nobody moved the map. */
   private framed: Camera | null = null;
+  /** The tree it was last set to. */
+  private framedRoot = "";
   private layer: HTMLElement | null = null;
   private page: HTMLElement | null = null;
   private faces = new Map<string, HTMLElement>();
   private drawn = "";
   private hadFocus = false;
   private scrolls = new Map<string, number>();
+  /** The tab each card was left on, for as long as this map is open. */
+  private shows = new Map<string, LevelShow>();
+  /** The card the reading screen was drawn for: while moving, `at` is already the next one. */
+  private drawnAt: string | null = null;
   private watch: MutationObserver | null = null;
   private sized: ResizeObserver | null = null;
   private queued = false;
@@ -160,6 +168,7 @@ export class LevelView {
       this.kept = this.framed = this.at = this.was = null;
       this.trail = [];
       this.scrolls.clear();
+      this.shows.clear();
       this.passage = null;
     } else if (map && map !== this.map && this.kept && camera) {
       // The map was read or written anew. One that carries this view's camera says nothing about the map's own.
@@ -201,7 +210,7 @@ export class LevelView {
       const direction = this.host.mapLayout().directionOf(map, rootId) as LayoutKind;
       const tree = new LevelTree(rootId, map.nodes, texts, direction);
       if (!tree.kids(rootId).length) continue;
-      this.trees.set(rootId, { tree, direction, at: { x: 0, y: 0 } });
+      this.trees.set(rootId, { tree, direction, at: { x: 0, y: 0 }, home: { x: 0, y: 0 } });
       for (const id of tree.ids()) this.rootOf.set(id, rootId);
     }
     return this.trees.size > 0;
@@ -287,6 +296,7 @@ export class LevelView {
 
   private arrange(viewport: HTMLElement): void {
     const taken = this.others();
+    const alone = !taken.length;
     for (const shown of this.trees.values()) {
       const { tree, direction } = shown;
       const nodes = new Map(this.map!.nodes.map(node => [node.id, node]));
@@ -295,7 +305,7 @@ export class LevelView {
         direction,
         width: viewport.clientWidth - BESIDE,
         height: viewport.clientHeight,
-        rootHeight: width => this.rootHeight(tree.rootId, width),
+        rootHeight: width => this.rootHeight(tree.rootId, width, viewport.clientHeight - LEVEL_TOP - LEVEL_FOOT),
         at: id => nodes.get(id) ?? { x: 0, y: 0 },
         // As wide as the title and what stands beside it.
         title: id =>
@@ -310,6 +320,9 @@ export class LevelView {
         w: shown.layout.width,
         h: shown.layout.height
       };
+      const xs = cards.map(node => node.x),
+        ys = cards.map(node => node.y);
+      shown.home = { x: (area.x + Math.max(...xs)) / 2, y: (area.y + Math.max(...ys)) / 2 };
       // It stands where the tree stands; only what is not this tree's can push it down.
       for (let guard = 0; guard < 50; guard++) {
         const hit = taken.find(other => touches(area, other));
@@ -319,6 +332,7 @@ export class LevelView {
       taken.push(area);
       shown.at = { x: area.x, y: area.y };
     }
+    if (alone) closeGaps([...this.trees.values()]);
   }
   /** What stays as it is on the canvas: the trees this view does not show, pictures and loose text. */
   private others(): LevelBox[] {
@@ -341,15 +355,16 @@ export class LevelView {
   }
   private heights = new Map<string, number>();
   /** The topic says its whole conclusion: it is as tall as that needs. */
-  private rootHeight(id: string, width: number): number {
+  private rootHeight(id: string, width: number, room: number): number {
     const card = this.card(id);
-    const key = `${Math.round(width)}|${card.title}|${card.line}`;
+    const key = `${Math.round(width)}|${Math.round(room)}|${card.title}|${card.line}`;
     const known = this.heights.get(key);
     if (known) return known;
     const probe = drawFace(this.layer!, card, { box: { x: 0, y: 0, w: width, h: 0 }, face: "full", font: 20, more: 0 });
     probe.addClass("is-root", "is-measuring");
     probe.style.removeProperty("height");
-    const height = Math.min(300, Math.max(60, probe.offsetHeight));
+    // Its whole conclusion, as far as the screen is high; what is longer ends in an ellipsis (level-face.ts).
+    const height = Math.min(Math.max(300, room), Math.max(60, probe.offsetHeight));
     probe.remove();
     this.heights.set(key, height);
     return height;
@@ -400,6 +415,7 @@ export class LevelView {
       rowOf: top === null ? undefined : rowOf,
       thin
     });
+    this.drawnAt = id;
     const page = canvas.createDiv({ cls: "vam-level-read", attr: { tabindex: "-1" } });
     this.page = page;
     const side = page.createDiv("vam-level-menu");
@@ -424,7 +440,8 @@ export class LevelView {
         face.addClass("is-here");
         face.setAttr("aria-current", "true");
       }
-      this.listen(face, key);
+      // The topic is the way back to the whole map, here as in the path above the title.
+      this.listen(face, key, key === tree.rootId && key !== id ? () => this.back(true) : undefined);
       this.faces.set(key, face);
     }
     const main = page.createDiv("vam-level-main");
@@ -460,11 +477,21 @@ export class LevelView {
     this.trail = [...way];
     for (const el of this.scrollers()) el.scrollTop = this.scrolls.get(this.scrollKey(el)) ?? 0;
     if (this.passage) this.markPassage(main, texts);
+    this.fadeCut(main, texts);
     const here = this.faces.get(id);
     if (here && menu.height > canvas.clientHeight) here.scrollIntoView?.({ block: "nearest" });
     if (this.hadFocus && !this.host.cardTextEdit().namingCard) page.focus({ preventScroll: true });
   }
 
+  /** Points longer than their card fade out at the end instead of stopping in the middle of a line; a picture can make them longer later. */
+  private fadeCut(main: HTMLElement, texts: readonly Promise<void>[]): void {
+    const mark = (): void => {
+      for (const points of Array.from(main.querySelectorAll<HTMLElement>(".vam-read-card-points")))
+        points.toggleClass("is-cut", points.scrollHeight > points.clientHeight + 1);
+    };
+    main.addEventListener("load", mark, true);
+    void Promise.allSettled(texts).then(mark);
+  }
   /** The sentence the user came for, once the text is there; a click anywhere on the screen takes the mark away. */
   private markPassage(main: HTMLElement, texts: readonly Promise<void>[]): void {
     const passage = this.passage!;
@@ -527,8 +554,9 @@ export class LevelView {
     const node = this.map?.nodes.find(item => item.id === id);
     if (select && node) this.host.select(node);
     const { tree } = this.trees.get(this.rootOf.get(id)!)!;
-    this.show = tree.kids(id).length && id !== tree.rootId ? "kids" : "text";
-    if (this.at !== id) this.scrolls.clear();
+    if (this.at) this.shows.set(this.at, this.show === "related" ? this.beside : this.show);
+    // A card read before is as it was left; any other starts at its top.
+    this.show = tree.kids(id).length && id !== tree.rootId ? (this.shows.get(id) ?? "kids") : "text";
     this.passage = null;
     this.was = this.at;
     this.at = id;
@@ -552,7 +580,7 @@ export class LevelView {
     this.drawn = "";
     this.show = show;
     this.beside = beside;
-    this.scrolls = new Map(scrolls);
+    for (const [key, top] of scrolls) this.scrolls.set(key, top);
     this.draw();
   }
   /** The user came to this card, already open, for one sentence of it. */
@@ -570,6 +598,7 @@ export class LevelView {
     const root = this.rootOf.get(id)!;
     const up = whole ? null : this.trees.get(root)!.tree.parent(id);
     if (up && up !== root) return this.open(up);
+    this.shows.set(id, this.show === "related" ? this.beside : this.show);
     this.was = id;
     this.at = null;
     this.trail = [];
@@ -584,6 +613,7 @@ export class LevelView {
     if (!this.at || this.passKey(event) || event.isComposing) return;
     if ((event.target as Element).closest("input, textarea, [contenteditable=true]")) return;
     const { key } = event;
+    if (this.turnPage(event)) return;
     if (key === "ArrowLeft") this.back();
     else if (key === "ArrowDown" || key === "ArrowUp") {
       const next = tree.step(this.at, key === "ArrowDown" ? 1 : -1);
@@ -595,6 +625,20 @@ export class LevelView {
     event.preventDefault();
     event.stopPropagation();
   }
+  /** Page Up, Page Down, Home, End and the space bar move through the text or the cards below, as in any page. */
+  private turnPage(event: KeyboardEvent): boolean {
+    const space = event.key === " " && !(event.target as Element).closest("button, a, [role=button]");
+    const part = this.scrollers().find(el => el.dataset.scroll !== "menu");
+    if (event.defaultPrevented || !part) return false;
+    const down = event.key === "PageDown" || (space && !event.shiftKey);
+    if (down || event.key === "PageUp" || space) part.scrollTop += (down ? 0.9 : -0.9) * part.clientHeight;
+    else if (event.key === "Home") part.scrollTop = 0;
+    else if (event.key === "End") part.scrollTop = part.scrollHeight;
+    else return false;
+    event.preventDefault();
+    event.stopPropagation();
+    return true;
+  }
   /** Keys that change the card are the map's own; true when this view leaves the key alone. */
   private passKey(event: KeyboardEvent): boolean {
     const changes = ["Delete", "Backspace", "F2"].includes(event.key) || (event.key === "Enter" && event.shiftKey);
@@ -605,12 +649,12 @@ export class LevelView {
     return true;
   }
   /** A card of the whole map or the menu: a press opens it, the arrows walk, the right button has the card's own list. */
-  private listen(face: HTMLElement, id: string): void {
-    face.addEventListener("click", () => this.open(id));
+  private listen(face: HTMLElement, id: string, go: () => unknown = () => this.open(id)): void {
+    face.addEventListener("click", go);
     face.addEventListener("contextmenu", event => this.menu(event, id));
     face.addEventListener("keydown", event => {
       if (this.passKey(event) || event.isComposing) return;
-      if (event.key === "Enter" || event.key === " ") this.open(id);
+      if (event.key === "Enter" || event.key === " ") go();
       else if (this.reading || !this.walk(id, event.key)) return;
       event.preventDefault();
       event.stopPropagation();
@@ -654,6 +698,12 @@ export class LevelView {
     this.frame();
     return true;
   }
+  /** The tree shown so far, at the size it was laid out for; a card being read stays open. */
+  frameTree(): boolean {
+    if (!this.active) return false;
+    this.frame(this.trees.has(this.framedRoot) ? this.framedRoot : undefined);
+    return true;
+  }
   /** Shows the tree the map's own camera looks at, or the one last read in. */
   private frame(rootId = this.nearest()): void {
     const { viewportEl } = this.host.mapCanvas();
@@ -669,9 +719,10 @@ export class LevelView {
       const box = layout.boxes.get(this.was && tree.has(this.was) ? this.lastShown(tree, layout, this.was) : rootId)!;
       left = Math.min(30, Math.max(width - 30 - layout.width * zoom, width / 2 - (box.x + box.w / 2) * zoom));
     }
-    const top = layout.top ?? LEVEL_TOP + 20 + Math.max(0, (height - 110 - layout.height * zoom) / 2);
+    const top = layout.top ?? LEVEL_TOP + Math.max(0, (height - LEVEL_TOP - LEVEL_FOOT - layout.height * zoom) / 2);
     this.map.viewport = { x: left - at.x * zoom, y: top - at.y * zoom, zoom };
     this.framed = { ...this.map.viewport };
+    this.framedRoot = rootId;
     this.host.transform();
   }
   private nearest(): string {
@@ -682,8 +733,8 @@ export class LevelView {
       x: ((viewportEl?.clientWidth ?? 0) / 2 - x) / zoom,
       y: ((viewportEl?.clientHeight ?? 0) / 2 - y) / zoom
     };
-    const far = ({ at, layout }: ShownTree): number =>
-      Math.hypot(at.x + (layout?.width ?? 0) / 2 - middle.x, at.y + (layout?.height ?? 0) / 2 - middle.y);
+    // The map's own camera looks at the places of the map's own cards.
+    const far = ({ home }: ShownTree): number => Math.hypot(home.x - middle.x, home.y - middle.y);
     return [...this.trees].sort((a, b) => far(a[1]) - far(b[1]))[0][0];
   }
   /** Back on the whole map, the card just read is on the screen. */
@@ -940,7 +991,10 @@ export class LevelView {
     return Array.from(this.page?.querySelectorAll<HTMLElement>("[data-scroll]") ?? []);
   }
   private scrollKey(el: HTMLElement): string {
-    return `${this.at}|${el.dataset.scroll}`;
+    const id = this.drawnAt!;
+    // The menu is the same one for all cards of a level.
+    const of = el.dataset.scroll === "menu" ? this.trees.get(this.rootOf.get(id)!)?.tree.parent(id) : id;
+    return `${of ?? id}|${el.dataset.scroll}`;
   }
   /** What a new drawing puts back: the keyboard and how far each part was scrolled. */
   private keepPlace(): void {
@@ -981,6 +1035,17 @@ const BESIDE = 40;
 const ROOM = 96;
 const touches = (a: LevelBox, b: LevelBox): boolean =>
   a.x < b.x + b.w + ROOM / 2 && b.x < a.x + a.w + ROOM / 2 && a.y < b.y + b.h + ROOM && b.y < a.y + a.h + ROOM;
+/** The trees are smaller here than on the map: one that stands far below another moves up until it stands just below it. */
+export function closeGaps(trees: Array<Pick<ShownTree, "at" | "layout">>): void {
+  const placed: LevelBox[] = [];
+  for (const shown of [...trees].sort((a, b) => a.at.y - b.at.y)) {
+    const area = areaOf(shown.at, shown.layout!);
+    const above = placed.filter(other => area.x < other.x + other.w + ROOM / 2 && other.x < area.x + area.w + ROOM / 2);
+    if (above.length) area.y = Math.min(area.y, Math.max(...above.map(other => other.y + other.h)) + ROOM);
+    shown.at = { x: area.x, y: area.y };
+    placed.push(area);
+  }
+}
 const areaOf = (at: { x: number; y: number }, layout: WholeLayout): LevelBox => ({
   ...at,
   w: layout.width,

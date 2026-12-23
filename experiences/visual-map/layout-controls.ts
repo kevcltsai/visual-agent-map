@@ -41,7 +41,7 @@ export interface LayoutControlsHost {
   travel(redo: boolean): Promise<void>;
   updateHistoryButtons(): void;
   flushChatRender(): void;
-  camera(): Pick<MapCamera, "focusNode" | "fit" | "showBeside">;
+  camera(): Pick<MapCamera, "focusNode" | "fitArranged" | "showBeside">;
   /** The tabs: a fold or a tidy while one shows changes only the picture. */
   plain(): PlainView;
 }
@@ -90,7 +90,7 @@ export class LayoutControls {
     this.host.camera().focusNode(node, persist, measured);
   }
   private fit(): void {
-    this.host.camera().fit();
+    this.host.camera().fitArranged();
   }
   /** "Tidy map": applies at once (one undo step) and says what moved, with an Undo button. */
   autoLayout(): void {

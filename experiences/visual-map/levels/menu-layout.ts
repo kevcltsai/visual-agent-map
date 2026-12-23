@@ -20,8 +20,9 @@ export interface MenuLayout {
   height: number;
 }
 
-const ROW = 44;
-const CARD = 34;
+const ROW = 48;
+/** Two lines of a name. */
+const CARD = 40;
 
 export function menuLayout(input: {
   tree: LevelTree;

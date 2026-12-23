@@ -90,16 +90,16 @@ export function levelRows(tree: LevelTree, height: number, namesFit: (columns: 1
   const count = folded ? () => 0 : twoColumns ? halves : kids;
   const least = branches.reduce((sum, id) => sum + Math.max(count(id) * row, FULL_CARD), 0);
   // Few cards: they get some of the room that is left, first as height and then between them.
-  const spare = Math.max(0, Math.min(22, (room - least) / Math.max(1, branches.length) - gap));
-  const block = (id: string): number => Math.max(count(id) * row, FULL_CARD + Math.min(spare, 10));
-  const between = gap + Math.max(0, spare - 10);
+  const spare = Math.max(0, Math.min(41, (room - least) / Math.max(1, branches.length) - gap));
+  const block = (id: string): number => Math.max(count(id) * row, FULL_CARD + Math.min(spare, 29));
+  const between = gap + Math.max(0, spare - 29);
   const total = branches.reduce((sum, id) => sum + block(id), 0) + between * Math.max(0, branches.length - 1);
   const rows = new Map<string, { y: number; h: number }>();
   const second = new Set<string>();
   let top = LEVEL_TOP + Math.max(0, (room - total) / 2);
   for (const id of branches) {
     const tall = block(id);
-    rows.set(id, { y: top + tall / 2, h: Math.min(tall - 3.5, 62) });
+    rows.set(id, { y: top + tall / 2, h: Math.min(tall - 3.5, 80) });
     if (!folded) {
       const names = tree.kids(id);
       const inColumn = twoColumns ? Math.max(1, count(id)) : names.length;
@@ -121,6 +121,10 @@ function columnsFor(width: number, twoColumns: boolean, names: boolean): { parts
   const spare = width - 60 - parts.reduce((sum, part) => sum + part, 0);
   // Room left over goes to the names first: they are never cut.
   if (names && spare > 0) parts[4] += Math.min(spare, 130);
+  // Then to the first level, whose conclusions are cut otherwise, and some to the topic.
+  const left = Math.max(0, spare - (names ? 130 : 0));
+  parts[2] += Math.min(left * 0.8, 340);
+  parts[0] += Math.min(left * 0.2, 90);
   return { parts, scale: Math.min(1, 1 + spare / (width - 60 - spare)) };
 }
 /** A name longer than this may end in an ellipsis. */
@@ -179,7 +183,7 @@ function rowsLayout({ tree, direction, width, height, rootHeight, title }: Whole
     width,
     height,
     SMALLEST,
-    bottom <= height
+    bottom <= height - LEVEL_FOOT + 1
   );
 }
 
@@ -291,6 +295,6 @@ function close(
   }
   const w = Math.max(...list.map(box => box.x + box.w)),
     h = Math.max(...list.map(box => box.y + box.h));
-  const fits = Math.min(1, (width - 60) / (w + 48), (height - 110) / (h + 48));
+  const fits = Math.min(1, (width - 60) / (w + 48), (height - LEVEL_TOP - LEVEL_FOOT) / h);
   return { ...made, width: w, height: h, zoom: asIs ? 1 : Math.max(fits, least), top: asIs ? top : null };
 }

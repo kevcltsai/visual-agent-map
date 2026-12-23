@@ -277,3 +277,35 @@ test('查不到來源: a press on the tag, on the map or in 逐層看, says why,
   marks.paintTreeTag(el, 'a');
   assert.ok(tag(), 'a new text is marked again');
 });
+
+test('a card read before opens on the tab it was left on; one not read yet starts with the cards below', async () => {
+  const h = await harness({ more: [['C', 800]] }), { levels } = h.view, node = title => h.view.map.nodes.find(n => n.id === h.id(title));
+  node('C').parentId = h.id('B');
+  levels.settle();
+  levels.open(h.id('B'));
+  assert.equal(levels.show, 'kids');
+  levels.show = 'text';
+  levels.open(h.id('C'));
+  assert.equal(levels.back(), true);
+  assert.equal(levels.show, 'text', 'back where it was left');
+  levels.show = 'related';
+  levels.beside = 'kids';
+  levels.open(h.id('A'));
+  levels.open(h.id('B'));
+  assert.equal(levels.show, 'kids', 'the list of related cards is not opened again by itself');
+});
+
+test('trees far apart on the map stand close together in 逐層看, in the same order; one beside another stays where it is', () => {
+  const { closeGaps } = replay.load(`${base}/level-view.ts`, { obsidian });
+  const tree = (x, y) => ({ at: { x, y }, layout: { width: 800, height: 400 } });
+  const trees = [tree(0, 9000), tree(0, 100), tree(2000, 5000), tree(0, 4000)];
+  closeGaps(trees);
+  assert.deepEqual(trees.map(({ at }) => at.y), [100 + 2 * 496, 100, 5000, 100 + 496]);
+});
+
+test('the whole map: a wide screen gives its room to the conclusions of the first level, and a full map ends above the buttons', () => {
+  const nodes = cards(4, 2), width = size => whole(nodes, 'right', { width: size }).layout.boxes.get('a0').w;
+  assert.ok(width(2400) > width(1250) + 250);
+  const { layout } = whole(cards(9, 4), 'right', { width: 900, height: 660 });
+  assert.ok(LEVEL_TOP + layout.height * layout.zoom <= 660 - LEVEL_FOOT + 1);
+});

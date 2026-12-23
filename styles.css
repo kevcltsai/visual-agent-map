@@ -2997,11 +2997,12 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-view .vam-level-card.is-root { padding: 14px 18px; }
 .vam-view .vam-level-card.is-root.is-measuring { height: auto; visibility: hidden; }
 .is-root > .vam-level-said > .vam-level-title { margin-bottom: 6px; white-space: normal; }
-.is-root > .vam-level-said > .vam-level-line { display: block; color: var(--text-normal); font-size: 16px; line-height: 1.6; }
+.is-root > .vam-level-said > .vam-level-line { color: var(--text-normal); font-size: 16px; line-height: 1.6; }
 .vam-view .vam-level-card.is-slim { align-items: flex-start; padding: 24px 11px 8px; }
 .vam-view .vam-level-card.is-slim.is-root { padding: 14px 13px; }
 .is-slim > .vam-level-said > .vam-level-title { white-space: normal; }
 .is-slim.is-root > .vam-level-said > .vam-level-line { font-size: 14.5px; }
+.is-measuring > .vam-level-said > .vam-level-line { display: block; }
 /* Zoomed far out (several trees after 「顯示全部」): the title alone, as large as its card has room for (farTitle in level-face.ts). */
 .vam-view .vam-viewport.is-zoom-overview .vam-level-card { align-items: center; padding-block: 0; }
 .vam-view .vam-viewport.is-zoom-overview .vam-level-card.is-root { min-height: var(--vam-level-far-height, 0); margin-block-start: calc(var(--vam-level-far-more, 0px) / -2); }
@@ -3028,7 +3029,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-view .vam-level-menu .vam-level-card:not(.is-way) > .vam-level-said { color: var(--text-muted); }
 .vam-view .vam-level-menu .vam-level-card.is-here { border-color: var(--interactive-accent); background: var(--interactive-accent); color: var(--text-on-accent); }
 .vam-level-menu .vam-level-card:not(.is-here) .vam-level-title:is(.is-way > * > *) { color: var(--text-normal); }
-.vam-level-menu .vam-level-card.is-above .vam-level-title { display: -webkit-box; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.vam-level-menu .vam-level-card .vam-level-title { display: -webkit-box; line-height: 1.2; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .vam-level-main { position: absolute; top: 10px; right: 20px; bottom: calc(58px + var(--vam-status-clearance, 0px)); min-width: 0; }
 .vam-read-page { display: flex; flex-direction: column; height: 100%; }
 .vam-read-path { display: flex; flex: none; align-items: center; gap: 5px; height: 26px; color: var(--text-muted); font-size: 14px; white-space: nowrap; }
@@ -3046,14 +3047,14 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-view .vam-read-failed button { height: auto; padding: 3px 12px; font-size: var(--font-ui-small); }
 .vam-read-page > .vam-read-paper { margin-top: 12px; }
 .vam-read-list { display: flex; flex: 1 1 auto; flex-direction: column; gap: 14px; min-height: 0; margin: 8px -4px -4px; padding: 4px 14px 12px 4px; overflow: auto; }
-.vam-view .vam-read-card { position: relative; display: grid; flex: 0 0 auto; grid-template-columns: 34% 1fr; gap: 0 22px; align-items: center; width: auto; min-height: 132px; padding: 12px 22px; border-radius: 12px; cursor: pointer; transition: none; }
+.vam-view .vam-read-card { position: relative; display: grid; flex: 0 0 auto; grid-template-columns: 34% 1fr; gap: 0 22px; align-items: start; width: auto; padding: 14px 22px; border-radius: 12px; cursor: pointer; transition: none; }
 .vam-view .vam-read-card.is-short { grid-template-columns: 1fr; }
-.vam-view .is-many > .vam-read-card { min-height: 92px; }
 .vam-view .vam-read-card:hover { border-color: var(--interactive-accent); }
 .vam-view .vam-read-card h3 { margin: 0 0 3px; font-size: 19px; font-weight: 700; line-height: 1.35; }
 .vam-read-card h3 small { margin-inline-start: 10px; color: var(--text-accent); font-size: 14px; font-weight: 600; white-space: nowrap; }
 .vam-view .vam-read-card-said p { margin: 0; font-size: 16px; line-height: 1.5; }
-.vam-read-card-points { align-self: stretch; display: flex; flex-direction: column; justify-content: center; max-height: 260px; min-width: 0; overflow: hidden; padding-inline-start: 22px; border-inline-start: 1px solid var(--background-modifier-border); color: var(--text-muted); font-size: 15.5px; line-height: 1.5; }
+.vam-read-card-points { align-self: stretch; display: flex; flex-direction: column; max-height: 260px; min-width: 0; overflow: hidden; padding-inline-start: 22px; border-inline-start: 1px solid var(--background-modifier-border); color: var(--text-muted); font-size: 15.5px; line-height: 1.5; }
+.vam-read-card-points.is-cut { mask-image: linear-gradient(#000 calc(100% - 56px), transparent); }
 .vam-read-card-points > :first-child, .vam-read-card-points > * > :first-child { margin-top: 0; }
 .vam-read-card-points > :last-child, .vam-read-card-points > * > :last-child { margin-bottom: 0; }
 .vam-read-next { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -3065,6 +3066,11 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-read-paper-in { max-width: 780px; padding: 18px 30px 28px; font-size: 17px; line-height: 1.75; }
 .vam-read-points { margin-bottom: 16px; border-bottom: 1px solid var(--background-modifier-border); }
 .vam-read-points:last-child { margin-bottom: 0; border-bottom: 0; }
+/* A heading inside the text stays smaller than the title of the page, whatever the theme makes of it. */
+.vam-view :is(.vam-read-paper, .vam-read-card-points) :is(h1, h2) { font-size: 20px; line-height: 1.4; }
+.vam-view :is(.vam-read-paper, .vam-read-card-points) h3 { font-size: 18px; line-height: 1.4; }
+.vam-view :is(.vam-read-paper, .vam-read-card-points) :is(h4, h5, h6) { font-size: 17px; line-height: 1.5; }
+.vam-view .vam-read-paper table { font-size: 15px; }
 .vam-read-empty { color: var(--text-muted); }
 .vam-canvas.is-level-reading .vam-zoom-controls > :is([data-icon="minus"], [data-icon="plus"], .vam-select-toggle, .vam-controls-sep, .vam-layout-button) { display: none; }
 @container vam-level-read (max-width: 760px) { .vam-view .vam-read-card { grid-template-columns: 1fr; gap: 8px; } .vam-read-card-points { padding-inline-start: 0; border-inline-start: 0; } .vam-read-head { flex-wrap: wrap; padding-bottom: 6px; } .vam-view .vam-read-title { flex: 1 1 100%; font-size: 21px; } }

@@ -2630,7 +2630,7 @@ async function cardAiHarness() {
   return h;
 }
 
-integrationTest('card AI menu: the rows say what AI can do and why one is off; a pick only fills the message field, a way replaces an untouched sentence and follows typed words, × empties it', async () => {
+integrationTest('card AI menu: the rows say what AI can do and why one is off; a pick only fills the message field, the sentence follows typed words, × empties it', async () => {
   const h = await cardAiHarness(); const requests = providerSpy(h);
   const rows = key => h.ai.rows(h.node(key)).map(row => [row.title, row.off]);
   const merge = [t('ui.card_ai_merge'), h.ai.rows(h.node('a'))[3].off];
@@ -2649,14 +2649,11 @@ integrationTest('card AI menu: the rows say what AI can do and why one is off; a
   assert.ok(findAll(h.strip(), i => i.text === t('ui.card_task_scope')).length === 1, 'the strip says what the work may change');
   assert.equal(find(h.strip(), i => hasClass(i, 'vam-map-chat-task-title')).text, t('ui.card_task_title_0_1', t('ui.topic_chat_expand'), 'Body'));
   assert.equal(h.chat.draft, t('ui.topic_chat_suggest_expand'));
-  const mece = h.key(t('ui.topic_chat_method_mece'));
-  assert.ok(mece, 'the ways of doing it are listed');
-  mece.click();
   const sentence = h.chat.draft;
-  assert.notEqual(sentence, t('ui.topic_chat_suggest_expand'));
-  assert.equal(h.key(t('ui.topic_chat_method_mece')).attrs['aria-pressed'], 'true');
+  assert.equal(findAll(h.strip(), i => hasClass(i, 'vam-map-chat-task-key')).length, 0, 'no list of ways (owner 2026-12-23): the user types how');
+  h.chat.clearDraft(); byLabel(h.strip(), t('ui.card_task_cancel')).click();
   h.chat.inputEl.value = 'My own words'; h.chat.draftChanged();
-  h.key(t('ui.topic_chat_method_mece')).click();
+  h.pick('a', 'expand');
   assert.equal(h.chat.draft, `My own words\n\n${sentence}`, 'typed words stay');
   h.select('b');
   assert.equal(h.strip().hidden, false, 'an edited sentence stays with its card when another is selected');

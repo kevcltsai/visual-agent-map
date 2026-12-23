@@ -201,6 +201,13 @@ test('merge-pr: a product change names a complete decision sheet, or says why no
   for (const body of ['DCS: none', 'DCS: none - bug']) assert.match(refuse(body), /needs a reason/);
   for (const body of ['DCS: 2026-12-24-made-up', 'DCS: 2026-12-24-quiet-mark 2026-12-24-made-up', 'DCS: ../../secrets']) assert.match(refuse(body), /is not ready: (not on main|no such sheet)/);
   assert.match(refuse('DCS: 2026-12-24-half'), /half is not ready: 「證據」還沒填/);
+  const { goneKeys } = await mod('merge-pr.mjs');
+  const gone = goneKeys('@@ -1,3 +1,3 @@\n-  "ui.old": "閱讀器",\n-  "ui.kept": "舊",\n+  "ui.kept": "新",\n+  "ui.new": "筆記",\n   "ui.same": "x",');
+  assert.deepEqual(gone, ['ui.old']);
+  const removal = body => decisionRefusal(body, ['i18n/zh-TW.ts'], (id, keys) => keys.join(), gone);
+  assert.match(removal('DCS: none - tidied the header'), /takes 1 text\(s\) off the screen \(ui\.old\)/);
+  assert.match(removal('DCS: 2026-12-24-quiet-mark'), /not ready: ui\.old/);
+  assert.equal(removal('DCS: none - tidied the header\nReworded: ui.new says the same'), '');
   assert.equal(refuse('', ['tests/a.cjs', 'docs/x.png', 'README.md', 'scripts/merge-pr.mjs']), '');
   for (const prompt of ['core/steps/map-chat/a.md', 'ai/prompt-presets/a.md', 'core/blocks/format/a.md', 'experiences/visual-map/steps/a.md']) assert.match(refuse('', [prompt]), /names no decision sheet/);
   for (const file of ['i18n/en.ts', 'styles.css', 'main.ts', 'core/steps/build.ts']) assert.match(refuse('', ['tests/a.cjs', file]), /names no decision sheet/);
@@ -212,6 +219,7 @@ test('merge-pr: a sheet is judged by the team repository\'s own program', async 
   const read = files => path => files[path] ?? null;
   assert.equal(checkSheet('a', read({ 'decisions/a.md': 'full', 'scripts/sheet.py': program })), '');
   assert.equal(checkSheet('a', read({ 'decisions/a.md': 'empty', 'scripts/sheet.py': program })), 'line one; line two');
+  assert.equal(checkSheet('a', read({ 'decisions/a.md': 'full', 'scripts/sheet.py': 'import sys\nprint(*sys.argv[5:])\nsys.exit(1)\n' }), ['ui.a', 'ui.b']), '--gone ui.a,ui.b');
   const looks = 'import origin, os, sys\nsys.exit(origin.OK and os.path.isfile(os.path.join(os.environ["VAM_PRODUCT"], "scripts/merge-pr.mjs")) and 0)\n';
   assert.equal(checkSheet('a', read({ 'decisions/a.md': 'full', 'scripts/sheet.py': looks, 'scripts/origin.py': 'OK = True\n' })), '');
   assert.match(checkSheet('a', read({ 'decisions/a.md': 'full', 'scripts/sheet.py': looks })), /No module named 'origin'/);

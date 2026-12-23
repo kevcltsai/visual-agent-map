@@ -3020,6 +3020,8 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-level-tag:is(.is-name > *, .vam-read-head > *, h3 > *) { position: static; flex: none; margin-inline-start: 8px; font-weight: 500; }
 .vam-level-menu .vam-level-tag { display: none; }
 .vam-level-switch.is-fixed { left: 12px; top: 10px; z-index: 2; margin: 0; transform: none; }
+/* While cards are being picked the button that ends it stands there. */
+.vam-canvas.is-level-picking .vam-level-switch.is-fixed { left: 60px; }
 .vam-level-switch.is-away { display: none; }
 .vam-level-switch.is-cut { visibility: hidden; }
 .is-name > .vam-level-status:not(.vam-status-error), .vam-level-menu .is-name > .vam-level-status, .vam-card-name > .vam-level-status { width: 7px; overflow: hidden; font-size: 0; }
@@ -3180,6 +3182,8 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-view .vam-read-parts > .vam-read-to-text { flex: none; color: var(--text-normal); font-weight: 650; }
 .vam-read-part-names { flex: 1 1 0; min-width: 0; color: var(--text-muted); }
 .vam-read-bar .vam-read-part-names { overflow: hidden; white-space: nowrap; }
+/* Room to scroll the last name to the start of the line, so that it never starts with half a name. */
+.vam-read-bar .vam-read-part-names::after { content: ""; display: inline-block; width: 100%; }
 .vam-view .vam-read-parts .is-now { color: var(--text-accent); font-weight: 600; }
 .vam-read-part { display: inline-block; }
 .vam-read-dot { margin: 0 6px; opacity: 0.55; }

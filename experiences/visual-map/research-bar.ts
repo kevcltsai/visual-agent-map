@@ -1,19 +1,21 @@
+import { withoutBookTrees } from "../../core/book-tree";
 import { t } from "../../i18n";
 import { researchDepthHints } from "./ai-mode";
 import type VisualAgentMapPlugin from "../../main";
 import { researchSwitchItems, type ResearchSwitchItem } from "./web-switch";
-import { Notice, setIcon } from "obsidian";
+import { Notice, setIcon, type Modal } from "obsidian";
 import type { MapDocument } from "../../map-model";
 import { type CardTaskContext } from "./card-task-context";
 import { researchAllMenu, type ResearchAllRuns } from "./research-all";
 import { type ResearchAllControl } from "./research-all-control";
 import { type ResearchLevel } from "./research-levels";
+import { ResearchPickModal, researchPickTrees } from "./research-pick";
 import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
 import { type TopicSelection } from "./topic-selection";
 import { type TreeProofControl } from "./tree-proof-control";
 import { type TreeProofMenu } from "./tree-proof-menu";
-import { openTreePicker, pickableTrees, pickedFirst } from "./tree-picker";
+import { openTreePicker, pickableTrees, pickedFirst, type PickableTree } from "./tree-picker";
 
 /** What the toolbar's run buttons need from the map view. */
 export interface ResearchBarHost {
@@ -29,6 +31,7 @@ export interface ResearchBarHost {
   notesLoading(): boolean;
   whenEditing(action: () => void, ids: readonly string[]): void;
   contentEl(): HTMLElement;
+  openModal(modal: Modal): void;
   iconButton(parent: HTMLElement, icon: string, label: string, action: (event: MouseEvent) => void): HTMLButtonElement;
 }
 
@@ -39,8 +42,8 @@ export class ResearchBar {
     return this.host.session().map;
   }
   /**
-   * The toolbar's 「⚗ 全部研究」 (owner 2026-12-03, moved out of ⋯): it starts the run at once (no web choice: the AI
-   * decides); while it runs it is 「■ 停止全部研究」.
+   * The toolbar's 「⚗ 全部研究」 (owner 2026-12-03, moved out of ⋯): it opens the choice of cards and depth (owner 2026-12-23: a press
+   * used to start every card at once); while a run is on it is 「■ 停止全部研究」.
    */
   renderResearchAllButton(parent: HTMLElement): void {
     if (!this.map) return;
@@ -92,8 +95,8 @@ export class ResearchBar {
     return t(running ? "ui.research_all_stop" : "ui.research_all");
   }
   /**
-   * 全部研究 pressed: one tree (or none to choose from) starts at once; two or more open the picker under `anchor`. `proof`: the same
-   * steps for 全部校對 (it is not offered where the trees get no areas); `again`: for 全部重新研究, which takes `chosen`
+   * 全部研究 pressed: the window to choose the cards and the depth in. The others: one tree (or none to choose from) starts at once; two
+   * or more open the picker under `anchor`. `proof`: the same steps for 全部校對 (it is not offered where the trees get no areas); `again`: for 全部重新研究, which takes `chosen`
    * trees without asking; `onlyNew`: 全部研究筆記; `level`: 全部研究大綱 or 全部研究預覽. A press that finds every card researched opens the arrow menu, with 全部重新研究 for those trees.
    */
   pressResearchAll(
@@ -119,6 +122,7 @@ export class ResearchBar {
     const { plain } = this.host.treeProof();
     const trees = every.filter(tree => !plain.holds(tree.rootId));
     if (every.length && !trees.length) return void plain.refuses(every.map(tree => tree.rootId));
+    if (trees.length && !proof && !again && !chosen && !onlyNew && !level) return this.openCardChoice(trees);
     const start = (roots?: readonly string[]): void =>
       void (proof
         ? menu.startTreeProof(roots)
@@ -190,6 +194,36 @@ export class ResearchBar {
     menu.treePicker = { mapId, pop, picked: new Set(picked) };
     menu.markPickedZones();
     menu.placeTreePicker();
+  }
+  /** 全部研究's window: the cards of these trees, those with no text yet ticked (of the selected cards' trees when some are selected). */
+  private openCardChoice(every: readonly PickableTree[]): void {
+    const researchAll = this.host.researchAll();
+    if (this.host.notesLoading() || researchAll.blockedByProof()) return;
+    const nodes = this.host.cardContext().subtreePlanNodes();
+    const runs = this.host.runAvailability();
+    // A picture book's chapters are written by the book, not researched.
+    const mine = new Set(withoutBookTrees(this.map?.nodes ?? []).map(node => node.id));
+    const trees = every.filter(tree => mine.has(tree.rootId));
+    const roots = trees.map(tree => tree.rootId);
+    const { selected, multiSelected } = this.host.selection().state;
+    this.host.openModal(
+      new ResearchPickModal(this.host.plugin().app, {
+        trees: researchPickTrees(
+          trees,
+          nodes,
+          this.host.session().notes,
+          id => !!runs.aiLockReason("write", [id]),
+          id => this.host.cardContext().isFinalQuestionId(id)
+        ),
+        roots: pickedFirst(nodes, trees, multiSelected.size ? multiSelected : selected ? [selected] : []),
+        quick: researchAll.zonesAllowed(),
+        web: this.host.plugin().settings.webResearch !== false,
+        start: (depth, ids) =>
+          void (depth === "quick"
+            ? this.host.treeProof().levels.start("preview", roots, undefined, new Set(ids))
+            : researchAll.startResearchAll(roots, false, false, new Set(ids)))
+      })
+    );
   }
   /** A 全部研究 or 全部校對 run is on for this map. */
   researchAllRunning(): boolean {

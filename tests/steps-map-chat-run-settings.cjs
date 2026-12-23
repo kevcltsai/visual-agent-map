@@ -59,6 +59,27 @@ test('run settings: a switch key turns its setting over; web off greys out image
   assert.equal(names(f.settings.keys()).filter(name => name === 'vam-map-chat-switch').length, 2);
 });
 
+test('run settings: 「保存對話」 turns the setting over and says where the conversation is kept, or that it goes', () => {
+  const state = { on: true };
+  const settings = new MapChatRunSettings({
+    host: { autoApply: () => false, setAutoApply: () => {}, recordsEnabled: () => state.on, setRecords: async on => { state.on = on; } },
+    idBase: 'p', built: () => true, hero: () => false
+  });
+  const menu = element('menu');
+  settings.buildWarning(element('body'));
+  settings.build(menu, element('span'));
+  settings.render();
+  const key = () => findAll(menu, i => i.tag === 'button' && i.attrs['aria-pressed'] !== undefined && /Save conversations/.test(i.text))[0];
+  const words = () => require('./support-dom.cjs').texts(menu).join(' ');
+  assert.equal(key().attrs['aria-pressed'], 'true');
+  assert.match(words(), /Chats\/records/);
+  assert.ok(settings.keys().includes(key()));
+  key().click();
+  assert.equal(state.on, false);
+  assert.equal(key().attrs['aria-pressed'], 'false');
+  assert.match(words(), /gone when you close/);
+});
+
 test('run settings: switching off drops the flow, closes the warning and tells the host only when it was on', () => {
   const f = rows();
   f.settings.switchOff();

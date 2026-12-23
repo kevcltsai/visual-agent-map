@@ -8,7 +8,17 @@ import { mapChatAutoMaxCalls } from "../../core/map-chat-chain";
 import type { MapChatFlow, MapChatHost } from "./map-chat";
 
 export interface MapChatRunSettingsPorts {
-  host: Pick<MapChatHost, "autoApply" | "setAutoApply" | "researchSwitches" | "image" | "imageMode" | "setImageMode">;
+  host: Pick<
+    MapChatHost,
+    | "autoApply"
+    | "setAutoApply"
+    | "researchSwitches"
+    | "recordsEnabled"
+    | "setRecords"
+    | "image"
+    | "imageMode"
+    | "setImageMode"
+  >;
   /** The prefix of the panel's element ids. */
   idBase: string;
   /** The panel's elements exist. */
@@ -43,6 +53,10 @@ export class MapChatRunSettings {
   private switchesEl!: HTMLElement;
   private switchesSepEl!: HTMLElement;
   private switchButtons: HTMLButtonElement[] = [];
+  /** 「保存對話」: its key, and under it where the conversation is kept or that it will be gone. */
+  private recordsEl!: HTMLElement;
+  private recordsButton: HTMLButtonElement | null = null;
+  private recordsExplainEl: HTMLElement | null = null;
   /** Whether the whole-flow block shows its step list (closed by default, closed again by a new conversation). */
   private flowOpen = false;
   /** The whole-flow block: the steps of the instruction and where it stands (in memory only). */
@@ -82,6 +96,8 @@ export class MapChatRunSettings {
       attr: { role: "group", "aria-label": t("ui.research_switches_scope") }
     });
     this.switchesEl.hidden = true;
+    this.recordsEl = menu.createDiv({ cls: "vam-map-chat-switches" });
+    this.recordsEl.hidden = true;
   }
 
   /** The keys of these rows that can be reached now, in reading order. */
@@ -95,6 +111,7 @@ export class MapChatRunSettings {
       keys.push(this.imageModeButtons.preview, this.imageModeButtons.direct);
     if (!this.flowEl.hidden && this.flowHeadEl) keys.push(this.flowHeadEl);
     if (!this.switchesEl.hidden) keys.push(...this.switchButtons.filter(button => !button.disabled));
+    if (!this.recordsEl.hidden && this.recordsButton) keys.push(this.recordsButton);
     return keys;
   }
 
@@ -197,6 +214,7 @@ export class MapChatRunSettings {
     const items = this.ports.host.researchSwitches?.() ?? [];
     this.switchesEl.hidden = !items.length;
     this.switchesSepEl.hidden = !items.length || this.autoApplyEl.hidden;
+    this.renderRecords();
     for (const [index, item] of items.entries()) {
       let button = this.switchButtons[index];
       if (!button) {
@@ -212,6 +230,27 @@ export class MapChatRunSettings {
       button.toggleClass("is-active", item.checked && !item.disabled);
       button.disabled = item.disabled;
     }
+  }
+
+  /** 「保存對話」, the same setting as on the settings page, and what it means for this conversation. */
+  renderRecords(): void {
+    if (!this.ports.built()) return;
+    const { host } = this.ports;
+    this.recordsEl.hidden = !host.setRecords;
+    if (!host.setRecords) return;
+    const on = host.recordsEnabled?.() === true;
+    if (!this.recordsButton) {
+      this.recordsButton = this.recordsEl.createEl("button", { cls: "vam-map-chat-switch", attr: { type: "button" } });
+      this.recordsButton.addEventListener("click", () => {
+        void host.setRecords?.(host.recordsEnabled?.() !== true);
+        this.renderRecords();
+      });
+      this.recordsExplainEl = this.recordsEl.createDiv({ cls: "vam-map-chat-settings-explain" });
+    }
+    this.recordsButton.setText(t(on ? "ui.research_switch_on_0" : "ui.research_switch_off_0", t("ui.map_chat_keep")));
+    this.recordsButton.setAttr("aria-pressed", String(on));
+    this.recordsButton.toggleClass("is-active", on);
+    this.recordsExplainEl?.setText(t(on ? "ui.map_chat_keep_on" : "ui.map_chat_keep_off"));
   }
 
   /** "Before AI edits the picture" [Show me first | Apply directly]: only while a picture is chosen. */

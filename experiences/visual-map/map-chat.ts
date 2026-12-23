@@ -1916,6 +1916,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   /** "New conversation" exists only while records are on; it waits (aria-disabled) while a turn runs. */
   refreshNewButton(): void {
     if (!this.built) return;
+    this.runSettings.renderRecords();
     const on = this.host.recordsEnabled?.() === true;
     if (!on) {
       this.newEl?.remove();

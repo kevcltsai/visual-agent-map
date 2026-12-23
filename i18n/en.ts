@@ -3314,6 +3314,9 @@ export const en = {
   "ui.map_chat_record_stale_short": "No longer valid",
   "ui.map_chat_record_again_0": "Looked up again: {0}",
   "ui.map_chat_records_delete_failed_0": "Some conversations could not be deleted ({0}).",
+  "ui.map_chat_records_now_on":
+    "New: AI conversations are now saved in each map's folder (Chats/records), so you can go on after reopening. You can turn this off with the ⚙ below the chat.",
+  "ui.map_chat_records_refuse": "Don't save",
   "ui.map_chat_default_upgrade_book_1_label": "Link the chapters",
   "ui.map_chat_default_upgrade_book_1_message":
     "Write a short bridge at the end of each chapter that leads into the next, so the chapters read as one continuous book.",
@@ -3366,6 +3369,9 @@ export const en = {
   "ui.map_chat_unproved_unchecked":
     "The sources of this answer could not be checked this time. Checking them runs a full research of this card, which takes a while.",
   "ui.map_chat_quick_request_0": "Quick research: {0}",
+  "ui.map_chat_keep": "Save conversations",
+  "ui.map_chat_keep_on": "Kept in this map's folder, under Chats/records. Reopen the map to go on.",
+  "ui.map_chat_keep_off": "Not saved: the conversation is gone when you close the map.",
   "ui.map_growing_0_1": "{0} cards so far. Writing the branch “{1}”",
   "ui.map_growing_stopped_0": "Stopped. The {0} finished cards stay on the map; it is not complete.",
   "ui.map_growing_done_0": "{0} cards written. Finishing…",
@@ -4255,6 +4261,13 @@ export const en = {
     "The cards may still disagree with each other. Open the arrow beside “Research all” and choose “Proofread all”.",
   "ui.research_left_open_0_1": "{0}: {1} open",
   "ui.research_filled_next": "To look them up on the web, pick cards from the ⓘ at the bottom left.",
+  "ui.research_pick_depth": "Full or quick",
+  "ui.research_pick_none": "There is no card here the AI may research.",
+  "ui.research_pick_done": "Researched",
+  "ui.research_pick_filled": "Has content",
+  "ui.research_pick_full_only": "Needs full research",
+  "ui.research_pick_start_quick_0": "Start quick research ({0})",
+  "ui.research_pick_rewrites": "Full research rewrites the content. The old version is backed up first.",
   "ui.plan_then_search": "Plan, then look up",
   "ui.sentence_end": ".",
   "ui.other_language_0_1":

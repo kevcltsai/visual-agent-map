@@ -133,6 +133,7 @@ import {
   type NoteStylePorts
 } from "./ai/note-style-references";
 import { ChoiceModal } from "./ui/modals/choice-modal";
+import { adoptMapChatRecords } from "./ui/map-chat-records-default";
 import { turnMapChatRecordsOff, type MapChatRecordsSwitch } from "./ui/modals/map-chat-records-off-modal";
 import { PromptPreviewModal } from "./ui/modals/prompt-preview-modal";
 import { DebugLogModal } from "./ui/modals/debug-log-modal";
@@ -557,6 +558,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.app.workspace.onLayoutReady(() => {
       this.bookNoteView.refreshBookNotesSoon();
       void this.autoResumeBooks();
+      void adoptMapChatRecords(this);
     });
   }
   /** Books this device is driving: per-device storage (never the synced plugin data), so a map file from elsewhere cannot start paid calls. */
@@ -2179,6 +2181,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   async setMapChatRecords(on: boolean): Promise<void> {
     if (this.settings.mapChatRecords === on) return;
     this.settings.mapChatRecords = on;
+    this.settings.mapChatRecordsChosen = true;
     // Before the save: one that fails must not leave an open map recording while the switch shows off.
     for (const writer of this.mapChatRecordWriters) writer.setEnabled(on);
     await reportSettingsSave(this, this.saveSettings());

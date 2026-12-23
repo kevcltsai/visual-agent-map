@@ -45,11 +45,11 @@ function menus(h) {
 const openArrow = h => h.view.treeProofMenu.openTreeProofMenu({}, dom.element('button'));
 const pick = (items, title) => items.find(item => item.title === title);
 
-test('全部研究 pressed with every card researched says so and what to choose, and opens the menu; its entry researches every card again', async () => {
+test('完整研究 of the arrow menu with every card researched says so and what to choose, and opens the menu; its entry researches every card again', async () => {
   const h = await tree();
   const opened = menus(h);
   const start = notices.length;
-  h.view.researchBar.pressResearchAll(dom.element('button'));
+  h.view.researchBar.pressResearchAll(dom.element('button'), false, false, undefined, true);
   await until(() => opened.length === 1, 'the menu opens');
   assert.equal(notices.length, start + 1);
   assert.ok(notices.at(-1).includes('3 cards') && notices.at(-1).includes(AGAIN), notices.at(-1));
@@ -113,7 +113,7 @@ test('two trees, the picked one all researched: the menu opens and re-researches
   const h = await tree({ extraTree: true });
   h.view.selection.replaceMulti([h.other.id]);
   const opened = menus(h);
-  h.view.researchBar.pressResearchAll(dom.element('button'));
+  h.view.researchBar.pressResearchAll(dom.element('button'), false, false, undefined, true);
   dom.find(h.view.treeProofMenu.treePicker.pop.el, item => item.cls?.includes('vam-tree-picker-start')).click();
   await until(() => opened.length === 1, 'the menu opens');
   pick(opened[0], AGAIN).run();
@@ -123,11 +123,11 @@ test('two trees, the picked one all researched: the menu opens and re-researches
   assert.deepEqual(titles(h), ['Other', 'OtherKid']);
 });
 
-test('with a card still unresearched the button behaves as before: only that card, no menu', async () => {
+test('完整研究 of the arrow menu with a card still unresearched: only that card, no menu', async () => {
   const h = await tree();
   h.view.notes.get(h.kids[1].id).status = 'idea';
   const opened = menus(h);
-  h.view.researchBar.pressResearchAll(dom.element('button'));
+  h.view.researchBar.pressResearchAll(dom.element('button'), false, false, undefined, true);
   await until(() => h.asks.length === 1, 'the open card');
   await ended(h);
   assert.deepEqual(titles(h), ['Kid2']);

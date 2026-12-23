@@ -152,7 +152,9 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     mapChatFindImages: true,
     findVideos: true,
     planThenSearch: false,
-    mapChatRecords: saved?.mapChatRecords === true,
+    // A new install saves conversations. Saved settings that say off, or nothing, stay off here: `adoptMapChatRecords` decides.
+    mapChatRecords: saved ? saved.mapChatRecords === true : DEFAULT_SETTINGS.mapChatRecords,
+    ...(saved?.mapChatRecordsChosen === true ? { mapChatRecordsChosen: true } : {}),
     autoTidyOnFold: saved?.autoTidyOnFold === true,
     bookPlanModel: bookModel("bookPlanModel", DEFAULT_SETTINGS.bookPlanModel),
     bookWriteModel,

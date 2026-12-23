@@ -17,6 +17,8 @@ import { t } from "../../i18n";
 import { Notice } from "obsidian";
 import { type ReferenceGroup } from "../../ai/reference-materials";
 import {
+  asPicked,
+  planPicked,
   planResearchAll,
   splitResearchAll,
   asUnresearched,
@@ -131,9 +133,15 @@ export class ResearchAllControl {
    * 全部研究 (map level): unresearched leaves of every tree through multi-research, then each parent bottom-up, each root last.
    * `again` (全部重新研究): every card of the trees, researched or not, each note rewritten whole.
    * `onlyNew` (全部研究筆記): researched cards are left alone, parents included.
+   * `picked` (the cards ticked in 全部研究's window): these and no others, researched or not, each note rewritten whole.
    * Resolves true when nothing was left to research on trees that get areas: the caller offers 全部重新研究.
    */
-  async startResearchAll(roots?: readonly string[], again = false, onlyNew = false): Promise<boolean | void> {
+  async startResearchAll(
+    roots?: readonly string[],
+    again = false,
+    onlyNew = false,
+    picked?: ReadonlySet<string>
+  ): Promise<boolean | void> {
     if (!this.session.map || this.closed) return;
     if (this.blockedByProof()) return;
     const key = this.runAvailability.researchAllKey();
@@ -148,13 +156,13 @@ export class ResearchAllControl {
     try {
       // The toolbar key turns into 「■ 停止全部研究」 now, and back when the run ends.
       this.render();
-      return await this.runTrees(this.session.map, controller, roots, again, onlyNew);
+      return await this.runTrees(this.session.map, controller, roots, again, onlyNew, picked);
     } catch (error) {
       errorNotice(error);
     } finally {
       history.collapseSince(
         mark,
-        t(again ? "ui.research_all_again" : onlyNew ? "ui.research_all_notes" : "ui.research_all")
+        t(again ? "ui.research_all_again" : onlyNew || picked ? "ui.research_all_notes" : "ui.research_all")
       );
       this.inWork = null;
       this.researchAllRuns.end(key, controller);
@@ -166,7 +174,8 @@ export class ResearchAllControl {
     controller: AbortController,
     roots: readonly string[] | undefined,
     again: boolean,
-    onlyNew: boolean
+    onlyNew: boolean,
+    picked?: ReadonlySet<string>
   ): Promise<boolean> {
     const mapPath = this.session.path;
     const languageSource = this.cardContext.batchLanguageSource();
@@ -176,18 +185,20 @@ export class ResearchAllControl {
     // So are its model and level: every batch, plan and integration of the run uses these.
     const choice = this.runAvailability.runChoice();
     const batchChoice = { batchModel: choice.model, batchReasoning: choice.reasoning };
+    // Every card is written whole: a researched one is only here because it was asked for again.
+    const whole = again || !!picked;
     let nothingLeft = false;
     // Older notes the planned parents' integrations read as summaries only.
     let summaryOnly = 0;
     // Two flows: the question trees keep the chain below; every card of a knowledge tree is written at once from one outline.
+    const nodesNow = this.cardContext.subtreePlanNodes();
     const split = splitResearchAll(
-      again ? asUnresearched(this.cardContext.subtreePlanNodes()) : this.cardContext.subtreePlanNodes(),
+      picked ? asPicked(nodesNow, picked) : again ? asUnresearched(nodesNow) : nodesNow,
       this.cardContext.basisRelations(),
       id => this.isQuestionRootId(id),
       roots
     );
     // Every card of the trees this run is for, the ones it has nothing to do with included: what the last notice counts.
-    const nodesNow = this.cardContext.subtreePlanNodes();
     const treeRoots = pickableTrees(
       nodesNow,
       id => this.isQuestionRootId(id),
@@ -199,14 +210,17 @@ export class ResearchAllControl {
       id,
       ...nodesNow.filter(node => node.parentId === id).flatMap(node => cardsOf(node.id))
     ];
-    const treeCards = treeRoots.flatMap(cardsOf);
-    const plan = planResearchAll(
-      again ? asUnresearched(nodesNow) : nodesNow,
-      this.cardContext.basisRelations(),
-      id => this.cardContext.isFinalQuestionId(id),
-      split.questionRoots,
-      onlyNew
-    );
+    const treeCards = treeRoots.flatMap(cardsOf).filter(id => !picked || picked.has(id));
+    const isFinal = (id: string): boolean => this.cardContext.isFinalQuestionId(id);
+    const plan = picked
+      ? planPicked(nodesNow, this.cardContext.basisRelations(), isFinal, split.questionRoots, picked)
+      : planResearchAll(
+          again ? asUnresearched(nodesNow) : nodesNow,
+          this.cardContext.basisRelations(),
+          isFinal,
+          split.questionRoots,
+          onlyNew
+        );
     const wanted = new Set([...split.knowledgeIds, ...plan.leafIds, ...plan.parentIds]);
     // Why a card was left alone, as far as it is known.
     const leftAlone = new Map<string, SkipReason>();
@@ -241,7 +255,7 @@ export class ResearchAllControl {
     };
     const report = (done: number, failed: number, stopped: boolean): string =>
       runReport({
-        name: t(again ? "ui.research_all_again" : onlyNew ? "ui.research_all_notes" : "ui.research_all"),
+        name: t(again ? "ui.research_all_again" : onlyNew || picked ? "ui.research_all_notes" : "ui.research_all"),
         stopped,
         total: new Set([...treeCards, ...wanted]).size,
         done,
@@ -302,7 +316,7 @@ export class ResearchAllControl {
                 requirements: "",
                 settled,
                 ...batchChoice,
-                ...(again || split.knowledgeIds.length >= 2 ? { rewrite: true } : {}),
+                ...(whole || split.knowledgeIds.length >= 2 ? { rewrite: true } : {}),
                 ...(referenceGroups.length ? { referenceGroups } : {})
               },
               undefined,
@@ -338,7 +352,7 @@ export class ResearchAllControl {
         // ended however the run ends.
         let session: ResearchPlanSession | undefined;
         // Two or more cards in the run replace their old text, leaves and parents alike (see runMultiResearch).
-        let rewrite = again;
+        let rewrite = whole;
         const planFailed = (ids: string[]): ResearchAllPlanOutcome => {
           noteFailedIds(ids);
           return { kind: "failed", cards: ids.length };
@@ -349,13 +363,14 @@ export class ResearchAllControl {
           planSignal: AbortSignal
         ): Promise<ResearchAllPlanOutcome> => {
           const ids = [...cards.research, ...cards.integrate];
-          rewrite = again || ids.length >= 2;
+          rewrite = whole || ids.length >= 2;
           return (await this.planBlocks.twoBlocksStop(ids, planSignal)) ? planFailed(ids) : { kind: "planned" };
         };
         const ports: ResearchAllPorts = {
           roots: chainRoots,
           again,
           onlyNew,
+          ...(picked ? { picked } : {}),
           preflight,
           plan: async (cards, planSignal) => {
             let outcome: ResearchAllPlanOutcome = { kind: "planned" };
@@ -364,7 +379,7 @@ export class ResearchAllControl {
               const tree = this.cardContext.subtreePlanNodes();
               const ids = [...cards.research, ...cards.integrate];
               const covered = plannedCards(tree, ids, settled.switches?.plan ? 1 : 2);
-              rewrite = again || ids.length >= 2;
+              rewrite = whole || ids.length >= 2;
               if (await this.planBlocks.twoBlocksStop(ids, planSignal)) {
                 outcome = planFailed(covered);
                 return;

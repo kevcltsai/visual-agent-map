@@ -653,6 +653,8 @@ export interface MapChatHost {
   saveTranscript?(turns: MapChatSavedTurn[]): Promise<{ ok: true; path: string } | { ok: false; reason: string }>;
   /** Conversation records are on: the title row shows "New conversation". Absent or false: no button, the panel works as before. */
   recordsEnabled?(): boolean;
+  /** The switch "save map AI conversations" turned over in the ⚙ popover, for every map. Absent: no switch there. */
+  setRecords?(on: boolean): Promise<void>;
   /** The panel was cleared by "New conversation": the next turn goes into a new record file. */
   newConversation?(): void;
   /** "Resume summary": built from this map's saved records, locally and read only (no AI, no write). Absent: no button. */

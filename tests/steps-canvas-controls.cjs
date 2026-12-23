@@ -205,12 +205,13 @@ test('P2: the header ⋯ menu has no Layout and no Select several; four groups w
 // Owner 2026-12-03: 全部研究 moved from ⋯ to the toolbar, right after 全部執行.
 function researchAllView({ running = false } = {}) {
   const view = harness();
-  const state = { running, started: [], stopped: 0, shown: [] };
+  const state = { running, started: [], stopped: 0, shown: [], windows: 0 };
   view.researchAllRuns = { isRunning: () => state.running };
   view.runAvailability.researchAllKey = () => 'research-all:a.md';
   view.treeProof.proofRuns = { isRunning: () => false }; view.researchAll.treeProofKey = () => 'tree-proof:a.md';
   view.researchAll.startResearchAll = async (...args) => { state.started.push(args.filter(a => a !== undefined && a !== false).length); };
   view.researchAll.stopResearchAll = () => { state.stopped++; };
+  view.uiParts.openMapModal = () => { state.windows++; };
   view.uiParts.showMenuUnder = (menu, event) => { state.shown.push({ menu, event }); };
   const menu = menuOf(view);
   const header = dom.element('div');
@@ -218,7 +219,7 @@ function researchAllView({ running = false } = {}) {
   const button = dom.find(header, i => i.tag === 'button' && (i.cls ?? '').includes('vam-research-all'));
   return { view, state, menu, header, button };
 }
-test('toolbar Research all: one press starts the run (no choice, with or without map sources); the label, icon and narrow-hide class', () => {
+test('toolbar Research all: one press opens the choice of cards, and nothing runs before it (owner 2026-12-23); the label, icon and narrow-hide class', () => {
   const { state, menu, button } = researchAllView();
   assert.ok(dom.hasCls(button, 'vam-header-wide'), 'a narrow header hides it');
   assert.equal(button.attrs['aria-label'], en('ui.research_all')); assert.ok(button.children.some(c => c.text === en('ui.research_all') && (c.cls ?? '').includes('vam-research-all-label')), 'the visible label');
@@ -229,12 +230,12 @@ test('toolbar Research all: one press starts the run (no choice, with or without
   assert.ok(dom.find(button, i => i.iconName === 'flask-conical'), 'the flask icon');
   assert.ok(!dom.hasCls(button, 'is-running'));
   button.click();
-  assert.deepEqual(state.started, [0], 'started with no mode argument'); assert.equal(menu.rows.length, 0, 'no menu'); assert.equal(state.shown.length, 0);
+  assert.equal(state.windows, 1, 'the window opens'); assert.deepEqual(state.started, [], 'nothing runs yet'); assert.equal(menu.rows.length, 0, 'no menu'); assert.equal(state.shown.length, 0);
 });
 test('toolbar Research all: a press never opens a web / existing-data menu (D-2026-12-02), even when the map has sources', () => {
   const { state, menu, button } = researchAllView();
   button.fire('click', { currentTarget: button });
-  assert.deepEqual(state.started, [0]); assert.equal(state.shown.length, 0, 'no menu is shown'); assert.equal(menu.rows.length, 0);
+  assert.equal(state.windows, 1); assert.equal(state.shown.length, 0, 'no menu is shown'); assert.equal(menu.rows.length, 0);
   assert.equal(en('ui.research_all_local'), 'ui.research_all_local', 'the existing-data key is gone'); assert.equal(en('ui.research_all_web'), 'ui.research_all_web', 'the web key is gone');
 });
 test('toolbar Research all: while it runs the button reads "Stop research all" with a square and a press stops it; the state is read again on the press', () => {
@@ -245,7 +246,7 @@ test('toolbar Research all: while it runs the button reads "Stop research all" w
   const stale = researchAllView(); stale.state.running = true; stale.button.click();
   assert.equal(stale.state.stopped, 1, 'drawn idle, running by the press: the press stops'); assert.deepEqual(stale.state.started, []);
   const ended = researchAllView({ running: true }); ended.state.running = false; ended.button.click();
-  assert.equal(ended.state.stopped, 0, 'drawn running, ended by the press: it starts'); assert.deepEqual(ended.state.started, [0]);
+  assert.equal(ended.state.stopped, 0, 'drawn running, ended by the press: the window opens'); assert.equal(ended.state.windows, 1);
 });
 test('narrow header ⋯: the one Research all entry comes straight after Run all (no second menu); stop while running', () => {
   const narrow = opts => {
@@ -261,7 +262,7 @@ test('narrow header ⋯: the one Research all entry comes straight after Run all
   assert.deepEqual(idle.titles.filter(title => expected.includes(title)), expected);
   const running = narrow({ running: true }).titles;
   assert.equal(running[running.indexOf(en('ui.research_all_stop')) + 1], en('ui.research_settings_open'), 'while it runs, as in the arrow menu: no level, 全部重新研究 or 全部校對');
-  idle.item('ui.research_all').action(); assert.deepEqual(idle.state.started, [0]);
+  idle.item('ui.research_all').action(); assert.equal(idle.state.windows, 1);
   const stop = narrow({ running: true }); stop.item('ui.research_all_stop').action(); assert.equal(stop.state.stopped, 1);
   const bare = harness(); bare.researchAllRuns = { isRunning: () => false }; bare.runAvailability.researchAllKey = () => 'k';
   assert.ok(!bare.headerLayout.narrowHeaderItems(dom.element('div'), {}).some(i => i.title === en('ui.research_all')), 'no button in the header (no map): no entry');

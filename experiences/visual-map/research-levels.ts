@@ -50,6 +50,8 @@ interface LevelRun {
   path: string;
   signal: AbortSignal;
   live: () => boolean;
+  /** The cards were ticked by hand: another 快速研究 from the menu would take more than what is left of these. */
+  picked?: boolean;
 }
 interface LevelTree {
   /** Every card of the tree, its root first and each branch together, so the cards of one call belong together. */
@@ -90,7 +92,9 @@ export function levelTrees(
   nodes: readonly PlanNode[],
   level: ResearchLevel,
   roots: readonly string[] | undefined,
-  isFinalQuestion: (id: string) => boolean
+  isFinalQuestion: (id: string) => boolean,
+  /** Only these cards; the others are not in the run at all. */
+  picked?: ReadonlySet<string>
 ): LevelTree[] {
   return nodes
     .filter(node => node.parentId === null && (!roots || roots.includes(node.id)))
@@ -99,7 +103,8 @@ export function levelTrees(
         top,
         ...nodes.filter(node => node.parentId === top.id).flatMap(branch)
       ];
-      const cards = branch(root);
+      const all = branch(root);
+      const cards = picked ? all.filter(card => picked.has(card.id)) : all;
       const write: string[] = [];
       const leave: SkipReason[] = [];
       for (const card of cards)
@@ -107,7 +112,7 @@ export function levelTrees(
         else if (level === "preview" && card.researched) leave.push("researched");
         else write.push(card.id);
       // A rewrite is also of a root alone: a question tree with no cards yet has tabs too.
-      return cards.length > 1 || level === "plain" ? [{ cards, write, leave }] : [];
+      return (picked ? cards.length : all.length > 1) || level === "plain" ? [{ cards, write, leave }] : [];
     });
 }
 
@@ -301,13 +306,19 @@ export class ResearchLevels {
     level: ResearchLevel,
     roots?: readonly string[],
     /** For "plain": the tabs to write. */
-    plain?: PlainOrder
+    plain?: PlainOrder,
+    /** Only these cards (the ones ticked in 全部研究's window). */
+    picked?: ReadonlySet<string>
   ): Promise<void> {
     const map = this.session.map;
     const researchAll = this.host.researchAll();
     if (!map || this.host.closed() || !researchAll.zonesAllowed() || researchAll.blockedByProof()) return;
-    const trees = levelTrees(this.host.cardContext().subtreePlanNodes(), level, roots, id =>
-      this.host.cardContext().isFinalQuestionId(id)
+    const trees = levelTrees(
+      this.host.cardContext().subtreePlanNodes(),
+      level,
+      roots,
+      id => this.host.cardContext().isFinalQuestionId(id),
+      picked
     );
     if (!trees.length) return void new Notice(t("ui.research_all_no_tree"));
     if (!trees.some(tree => tree.write.length))
@@ -329,7 +340,8 @@ export class ResearchLevels {
       map,
       path,
       signal: controller.signal,
-      live: () => !this.host.closed() && this.session.path === path && this.session.map?.id === map.id
+      live: () => !this.host.closed() && this.session.path === path && this.session.map?.id === map.id,
+      picked: !!picked
     };
     try {
       this.plainRunning = !!plain;
@@ -523,7 +535,8 @@ export class ResearchLevels {
     failed: number,
     kept: number,
     web = "",
-    failedTitles: readonly string[] = []
+    failedTitles: readonly string[] = [],
+    picked = false
   ): void {
     // The cards whose own summary stayed were researched all the same: they are counted as kept, not as updated.
     new Notice(
@@ -536,7 +549,7 @@ export class ResearchLevels {
           kept,
           failed,
           failedTitles,
-          again: t("ui.failed_next_rest_0", t("ui.research_all_preview")),
+          ...(picked ? {} : { again: t("ui.failed_next_rest_0", t("ui.research_all_preview")) }),
           reasons
         }),
         web
@@ -554,7 +567,7 @@ export class ResearchLevels {
   }
 
   /** Each card researched briefly once, from the outline of its tree: no plan, proofread, charts or videos. */
-  private async preview(trees: readonly LevelTree[], { map, path, signal, live }: LevelRun): Promise<void> {
+  private async preview(trees: readonly LevelTree[], { map, path, signal, live, picked }: LevelRun): Promise<void> {
     const ids = trees.flatMap(tree => tree.write);
     const web: ResearchWebTally = { searches: 0 };
     const own = await this.ownSummaries(ids, map);
@@ -593,7 +606,8 @@ export class ResearchLevels {
       outcome.failed,
       written.filter(id => own.has(id)).length,
       researchWebText(web),
-      failedOf(outcome)
+      failedOf(outcome),
+      picked
     );
     if (live()) await this.host.mapWrite().hydrate();
     if (written.length) await this.host.treeAlignment().markAligned(written, { path, id: map.id });

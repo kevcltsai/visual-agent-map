@@ -2712,6 +2712,12 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-trust-pick-row + .vam-trust-pick-row, .vam-trust-left-row + .vam-trust-left-row, .vam-trust-left-group + .vam-trust-left-group { border-top: 1px solid var(--background-modifier-border); }
 .vam-trust-pick-row input { flex: none; margin: 0; }
 .vam-trust-pick-title { flex: 1 1 auto; min-width: 0; }
+.vam-trust-pick-row { padding-inline-start: calc(12px + var(--vam-pick-depth, 0) * 16px); }
+.vam-trust-pick-row.is-disabled { opacity: 0.55; cursor: default; }
+.vam-research-pick-tree { background: var(--background-secondary); font-weight: var(--font-semibold); }
+.vam-research-pick-depth { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-bottom: 10px; }
+.vam-research-pick-depth-row { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.vam-research-pick-depth-row input { margin: 0; }
 .vam-trust-pick-own { flex: none; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-trust-left { max-height: 60vh; overflow-y: auto; }
 .vam-trust-left-row { display: flex; flex-direction: column; gap: 3px; padding: 10px 0; line-height: 1.5; }

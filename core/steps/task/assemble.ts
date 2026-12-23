@@ -51,8 +51,7 @@ import {
 import {
   PICTURE_SLOTS,
   ADAPTIVE_DETAIL_STRUCTURE,
-  aiDecidedOutline,
-  AI_DECIDED_SECTIONS,
+  aiDecidedSections,
   aiDecidedNames,
   AI_FOLLOWED_SECTIONS,
   customDetailCallout,
@@ -584,9 +583,12 @@ export function assembleTaskPrompt(
     pieces.push([
       fixed(
         [
-          context.lookup?.outlined
-            ? aiDecidedOutline(language, pictureSlotsWanted(context))
-            : inLanguage(AI_DECIDED_SECTIONS, language),
+          aiDecidedSections(language, {
+            outlined: !!context.lookup?.outlined,
+            pictures: pictureSlotsWanted(context),
+            // The plugin writes the update log of a whole rewrite.
+            log: updateMode !== "fresh"
+          }),
           aiDecidedNames(language, { kind: "topic", text: context.title })
         ]
           .filter(Boolean)

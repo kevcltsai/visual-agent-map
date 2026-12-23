@@ -400,3 +400,84 @@ test('outline: the writer of a full research with the map tree gets one outline,
   assert.match(followed.prompt, /list it in pictureSlots without saying/);
   assert.ok('outline' in (await writing(lookup, 'Text', extra)).calls[0].schema.properties);
 });
+
+test('pace: a full research at the standard depth is told to open an address once and at most 15 pages, in both prompt languages', async () => {
+  for (const [contentLanguage, once, cap] of [['zh-TW', /同一個網址只打開一次/, /最多打開 15 頁/], ['en', /Open each address once/, /at most 15 pages/]]) {
+    const ask = async extra => (await lookUp([claudeOpen(OPENED)], reply(), { contentLanguage, ...extra })).calls[0].prompt;
+    const normal = await ask({ researchDepth: 'normal' });
+    assert.match(normal, once);
+    assert.match(normal, cap);
+    assert.doesNotMatch(await ask({ researchDepth: 'deep' }), cap, 'a deep research keeps its own pace');
+  }
+});
+
+const SECTIONS = ['Steps', 'Prices', 'Picture of a stall', 'Risks', 'Example'];
+const sectioned = (handler, sections = SECTIONS) => service({ handler: call => call.controls.webSearch
+  ? handler(call, sections.filter(name => call.prompt.includes(`- ${name} |`)))
+  : JSON.stringify({ question: 'How?', outline: sections.map(section => ({ section, shows: 'x', form: /Picture/.test(section) ? 'figure' : 'text' })) }) });
+const openFor = (call, names) => {
+  for (const name of names) call.controls.onWebSearchEvent?.(claudeOpen(`https://example.org/${encodeURIComponent(name)}`));
+  return reply({ facts: names.map(name => fact({ fact: `about ${name}`, url: `https://example.org/${encodeURIComponent(name)}` })), notFound: ['the same gap'] });
+};
+
+test('groups: five settled sections are looked up by three calls at the same time, each section by exactly one, and come back as one look-up', async () => {
+  let running = 0, most = 0;
+  const rig = sectioned(async (call, names) => { most = Math.max(most, ++running); await new Promise(r => setTimeout(r, 5)); running--; return openFor(call, names); });
+  const looked = await rig.instance.lookUp(request({ outline: true, pictures: true, videos: true }), MODEL, 'low');
+  const finds = rig.calls.slice(1).map(call => call.prompt);
+  assert.equal(finds.length, 3);
+  assert.equal(most, 3, 'at the same time');
+  for (const name of SECTIONS) assert.equal(finds.filter(prompt => prompt.includes(`- ${name} |`)).length, 1, `${name}: one owner`);
+  for (const prompt of finds) {
+    const named = SECTIONS.filter(name => prompt.includes(`- ${name} |`));
+    const others = /do not list them in notFound: (.*)/.exec(prompt)[1].split('; ');
+    assert.deepEqual([...named, ...others].sort(), [...SECTIONS].sort(), 'told which ones the others take');
+    assert.match(prompt, /at most 5 pages/);
+  }
+  const pictured = finds.filter(prompt => /YouTube/.test(prompt));
+  assert.equal(pictured.length, 1, 'pictures and videos are looked for once');
+  assert.ok(pictured[0].includes('- Picture of a stall |'));
+  const at = SECTIONS.map(name => looked.text.indexOf(`about ${name}`));
+  assert.ok(at.every((place, i) => place > 0 && (!i || at[i - 1] < place)), 'every fact, in the order of the sections');
+  assert.equal(looked.text.split('the same gap').length, 2, 'a gap two of them name is listed once');
+  assert.equal(looked.webEvents.length, 5, 'the pages of all of them are known as opened');
+  assert.match(looked.text, /- Steps \| text[\s\S]*- Example \| text/, 'the writer still gets the whole outline');
+});
+
+test('groups: one that fails ends the others and the look-up; Stop ends all of them; a deep research stays one look-up', async () => {
+  let stopped = 0;
+  const hang = call => new Promise((_, reject) => call.controls.signal.addEventListener('abort', () => { stopped++; reject(new DOMException('Aborted', 'AbortError')); }));
+  const failing = sectioned((call, names) => names.includes('Steps') ? Promise.reject(new Error('synthetic failure')) : hang(call));
+  await assert.rejects(failing.instance.lookUp(request({ outline: true }), MODEL, 'low'), /synthetic failure/);
+  assert.equal(stopped, 2, 'the other two were stopped');
+  stopped = 0;
+  const stop = new AbortController(), stopping = sectioned(hang);
+  const looking = stopping.instance.lookUp(request({ outline: true }), MODEL, 'low', stop.signal);
+  while (stopping.calls.length < 4) await new Promise(r => setTimeout(r, 1));
+  stop.abort();
+  await assert.rejects(looking);
+  assert.equal(stopped, 3);
+  const deep = sectioned(openFor);
+  await deep.instance.lookUp(request({ outline: true, researchDepth: 'deep' }), MODEL, 'low');
+  assert.equal(deep.calls.length, 2);
+});
+
+test('groups: the card sees one attempt; it writes once all write, and "slow" lasts until none is waiting', () => {
+  const { shareObserver, lookupGroups } = load('core/steps/research-lookup/groups.ts');
+  const seen = [], resent = [];
+  const share = shareObserver({
+    onAttempt: (id, n) => seen.push(['attempt', id, n]), onStage: (id, stage) => seen.push(['stage', id, stage]),
+    onSlow: (id, slow, resend) => { seen.push(['slow', id, slow]); share.resend = resend; }
+  }, 2);
+  const [a, b] = [share(0), share(1)];
+  a.onAttempt('a1', 1); b.onAttempt('b1', 1);
+  a.onStage('a1', 'searching'); a.onStage('a1', 'writing'); b.onStage('b1', 'reading'); b.onStage('b1', 'writing');
+  a.onSlow('a1', true, () => resent.push('a')); b.onSlow('b1', true, () => resent.push('b')); a.onSlow('a1', false);
+  share.resend();
+  b.onAttempt('b2', 2);
+  assert.deepEqual(resent, ['b'], 'only the one still waiting is sent again');
+  assert.deepEqual(seen, [['attempt', 'a1', 1], ['stage', 'a1', 'searching'], ['stage', 'a1', 'reading'], ['stage', 'a1', 'writing'],
+    ['slow', 'a1', true], ['slow', 'a1', true], ['slow', 'a1', true], ['slow', 'a1', false]]);
+  assert.ok(!('onSteer' in a) && !('onStreamMode' in a), 'no hook the card did not give');
+  assert.equal(lookupGroups('Q: x\nOutline:\n- One | text | y').length, 1);
+});

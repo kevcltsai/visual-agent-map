@@ -1771,6 +1771,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "service.task-ai-outlined.en": {
+      "builder": "AiTaskService instructions: mode task, AI suggested style, full research (the writer follows the outline of the look-up)",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-ai-outlined.zh": {
+      "builder": "AiTaskService instructions: mode task, AI suggested style, full research (the writer follows the outline of the look-up)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-ai-outlined.zh-CN": {
+      "builder": "AiTaskService instructions: mode task, AI suggested style, full research (the writer follows the outline of the look-up)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "service.task-fresh.en": {
       "builder": "AiTaskService instructions: mode task, web research, update mode fresh",
       "language": "en",

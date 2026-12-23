@@ -51,6 +51,7 @@ import {
   estimateCondenseCalls,
   CLAUDE_WHOLE_SOURCE_TOKEN_LIMIT
 } from "./source-gateway";
+import { joinLookupReplies, LOOKUP_PAGES, lookupGroups, shareObserver } from "./steps/research-lookup/groups";
 import { referenceTask } from "./steps/reference/step";
 import {
   lookupQuotes,
@@ -65,6 +66,7 @@ import {
 } from "./steps/research-lookup/step";
 import { taskResponseShape } from "./steps/task/schemas";
 import { detachLinks } from "./detach-links";
+import { numberSources, numbersWanted } from "./numbered-sources";
 import { listSearchedPages, takeSearchedPages } from "./steps/task/searched-pages";
 import {
   fetchableSearches,
@@ -243,7 +245,6 @@ export class AiTaskService {
       throw new Error(t("ui.claude_model_is_not_supported_0", model));
     if (signal?.aborted) throw cancelled();
     const effort = normalizeReasoningLevel(reasoning ?? this.options.defaultReasoning());
-    const events: CodexWebSearchEvent[] = [];
     const exchanges = this.options.exchangeLoggingEnabled() ? this.options.exchanges() : null;
     const calls = this.callsIn(this.options.pluginDirectory(), exchanges);
     const noteLanguage = request.contentLanguage ?? request.language;
@@ -253,9 +254,70 @@ export class AiTaskService {
         ? await this.settleSections(request, noteLanguage, model, effort, calls, signal, onRequestAccepted)
         : "";
     if (signal?.aborted) throw cancelled();
+    const ask = (part: Partial<ResearchLookupRequest>, stop?: AbortSignal, watch?: ResearchObserver) =>
+      this.lookUpOnce({ ...request, ...part }, model, effort, calls, stop, watch, {
+        onExchange,
+        onRequestAccepted,
+        onWebSearchEvent
+      });
+    // A deep research decides by itself how far it goes, so it stays one look-up.
+    const groups = settled && request.researchDepth !== "deep" ? lookupGroups(settled) : [];
+    let found: { reply: LookupReply; events: CodexWebSearchEvent[] };
+    if (groups.length > 1) {
+      // One that fails ends the others: the writer needs every section.
+      const own = new AbortController();
+      const stop = (): void => own.abort();
+      signal?.addEventListener("abort", stop, { once: true });
+      const share = observer && shareObserver(observer, groups.length);
+      const pages = Math.ceil(LOOKUP_PAGES / groups.length);
+      const all = groups.map(({ media, ...group }, i) =>
+        ask({ ...group, pages, ...(media ? {} : { pictures: false, videos: false }) }, own.signal, share?.(i))
+      );
+      try {
+        const parts = await Promise.all(all);
+        found = { reply: joinLookupReplies(parts.map(part => part.reply)), events: parts.flatMap(part => part.events) };
+      } catch (error) {
+        stop();
+        await Promise.allSettled(all);
+        throw error;
+      } finally {
+        signal?.removeEventListener("abort", stop);
+      }
+    } else found = await ask(settled ? { settled } : {}, signal, observer);
+    const { reply, events } = found;
+    const quotes = lookupQuotes(reply, events);
+    const outline = settled || outlineText(reply, noteLanguage);
+    const text = lookupText(reply, events, noteLanguage, false, request.searchOnly);
+    return {
+      text: [outline, text].filter(Boolean).join("\n\n"),
+      ...(outline ? { outlined: true as const } : {}),
+      webEvents: events,
+      ...(quotes.length ? { quotes } : {}),
+      ...(request.searchOnly ? { searchedPages: lookupPages(reply, events) } : {})
+    };
+  }
+
+  /** One look-up call: its reply and the web events of the attempt that gave it. */
+  private async lookUpOnce(
+    request: ResearchLookupRequest,
+    model: string,
+    effort: ReasoningLevel,
+    calls: AiCalls,
+    signal: AbortSignal | undefined,
+    observer: ResearchObserver | undefined,
+    {
+      onExchange,
+      onRequestAccepted,
+      onWebSearchEvent
+    }: {
+      onExchange?: (id: string) => void;
+      onRequestAccepted?: () => void;
+      onWebSearchEvent?: (event: CodexWebSearchEvent) => void;
+    }
+  ): Promise<{ reply: LookupReply; events: CodexWebSearchEvent[] }> {
+    const events: CodexWebSearchEvent[] = [];
     const step = prepareStep(request.outline && request.searchOnly ? researchLookupOutlineStep : researchLookupStep, {
       ...request,
-      ...(settled ? { settled } : {}),
       today: request.today ?? this.options.today?.() ?? localDate(new Date())
     });
     const timeoutMs =
@@ -331,17 +393,7 @@ export class AiTaskService {
       ? await this.sendObserved(observer, signal, onRequestAccepted, sendLookup)
       : await sendLookup();
     if (signal?.aborted) throw cancelled();
-    const reply = JSON.parse(raw) as LookupReply;
-    const quotes = lookupQuotes(reply, events);
-    const outline = settled || outlineText(reply, noteLanguage);
-    const found = lookupText(reply, events, noteLanguage, false, request.searchOnly);
-    return {
-      text: [outline, found].filter(Boolean).join("\n\n"),
-      ...(outline ? { outlined: true as const } : {}),
-      webEvents: [...events],
-      ...(quotes.length ? { quotes } : {}),
-      ...(request.searchOnly ? { searchedPages: lookupPages(reply, events) } : {})
-    };
+    return { reply: JSON.parse(raw) as LookupReply, events: [...events] };
   }
 
   /** The question and sections of one card as text, from a call without the web; empty when the reply named none. */
@@ -878,8 +930,15 @@ export class AiTaskService {
           result.sourceQuotes = [...(result.sourceQuotes ?? []), ...context.lookup.quotes].slice(0, 120);
         // A full research opened pages: the line that says none was, and to run one, goes; the links stay.
         if (provesWeb && !isLightResearch(context)) result.detail = takeSearchedPages(result.detail, true).detail;
-        const before = webUrlsIn(result.detail).length;
         const searchedPages = withLookup ? context.lookup?.searchedPages : undefined;
+        if (!searchedPages && numbersWanted(context))
+          result.detail = numberSources(result.detail, {
+            language: outputLanguage,
+            template:
+              result.decidedTemplate ?? input.detailTemplate ?? standardTemplate(noteLanguageOf(outputLanguage)),
+            own: input.detail
+          });
+        const before = webUrlsIn(result.detail).length;
         if (searchedPages) {
           // A search-only look-up: which page holds which sentence is unknown. The writer cites as in every other run, then the program
           // moves its links from the sentences to one list at the end. The earlier list vouches for no sentence either: it is taken

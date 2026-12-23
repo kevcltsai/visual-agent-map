@@ -5,6 +5,7 @@ import { parseSourceQuotes } from "../task/parse";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
 import { webUrlKey } from "../../web-sources";
 import { cleanPlanField } from "../research-plan/step";
+import { LOOKUP_PAGES } from "./groups";
 import askEn from "./ask.en.md";
 import askZh from "./ask.zh.md";
 import askOutlineEn from "./ask-outline.en.md";
@@ -25,6 +26,8 @@ import outlineValueEn from "./outline-value.en.md";
 import outlineValueZh from "./outline-value.zh.md";
 import outlineSettledEn from "./outline-settled.en.md";
 import outlineSettledZh from "./outline-settled.zh.md";
+import outlinePartEn from "./outline-part.en.md";
+import outlinePartZh from "./outline-part.zh.md";
 import paceDeepEn from "./pace-deep.en.md";
 import paceDeepZh from "./pace-deep.zh.md";
 import briefEn from "./prompt-brief.en.md";
@@ -61,6 +64,10 @@ export interface ResearchLookupRequest {
   outline?: boolean;
   /** The question and sections already settled (`outlineText`): this look-up looks up each and drafts none. */
   settled?: string;
+  /** `settled` is a share of the sections: the names of the others, which other look-ups take at the same time. */
+  others?: string[];
+  /** The pages it may open; absent: the whole card's. */
+  pages?: number;
   /** Ask for pictures only when picture finding is on, for videos only when the video mode is "on". */
   pictures?: boolean;
   videos?: boolean;
@@ -257,7 +264,10 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
       ? renderTemplate(zh ? outlineSettledZh : outlineSettledEn, {
           outline: request.settled,
           value: (zh ? outlineValueZh : outlineValueEn).trimEnd()
-        }).trimEnd()
+        }).trimEnd() +
+        (request.others?.length
+          ? `\n${renderTemplate(zh ? outlinePartZh : outlinePartEn, { others: request.others.join(zh ? "、" : "; ") }).trimEnd()}`
+          : "")
       : "";
     return renderTemplate(zh ? templateZh : templateEn, {
       ask: (outline ? (zh ? askOutlineZh : askOutlineEn) : zh ? askZh : askEn).trimEnd(),
@@ -267,6 +277,7 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
       pace: deep
         ? `${translate(language, "research.deep")} ${translate(language, "research.web")} ${(zh ? paceDeepZh : paceDeepEn).trimEnd()}`
         : renderTemplate(zh ? paceZh : paceEn, {
+            pages: String(request.pages ?? LOOKUP_PAGES),
             length: (outline ? (zh ? lengthOutlineZh : lengthOutlineEn) : zh ? lengthZh : lengthEn).trimEnd()
           }).trimEnd(),
       media: media ? `${media}\n` : "",

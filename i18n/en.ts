@@ -3050,13 +3050,13 @@ export const en = {
   "ui.note_style_format_label": "Length and layout",
   "ui.note_style_sample_caption": "It will read like this",
   "ui.note_style_sample_academic":
-    "Total housing cost is driven mainly by rent and how often you move; in Taipei, buying only costs less per year than renting after 10 or more years ([source]).",
+    "Total housing cost is driven mainly by rent and how often you move; in Taipei, buying only costs less per year than renting after 10 or more years.¹",
   "ui.note_style_sample_plain":
-    "In short: if you will live in Taipei for under 10 years, renting is usually cheaper; the longer you stay, the more buying pays off ([source]).",
+    "In short: if you will live in Taipei for under 10 years, renting is usually cheaper; the longer you stay, the more buying pays off.¹",
   "ui.note_style_sample_magazine":
-    "Picture year 11 in Taipei: rent has kept rising, and only now does the home you stretched to buy start saving you money ([source]).",
+    "Picture year 11 in Taipei: rent has kept rising, and only now does the home you stretched to buy start saving you money.¹",
   "ui.note_style_sample_picture_book":
-    "This 1990 Taipei lease on the wall says rent was NT$18,000 a month; the question it opens is how many years you must stay before buying beats renting ([source]).",
+    "This 1990 Taipei lease on the wall says rent was NT$18,000 a month; the question it opens is how many years you must stay before buying beats renting.¹",
   "ui.note_style_voice_other_0": "The current voice is “{0}”, which is not one of the choices above.",
   "ui.note_style_chip_format_standard": "Standard",
   "ui.note_style_chip_format_lean": "Lean",

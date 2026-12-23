@@ -913,14 +913,16 @@ test('a worked-out number the body lost is gone from the summary, the preview an
 });
 
 // ---- Sentences with a source are compared with the page ------------------------------------------------------------------------
-test('one proofread call compares the sentences; the source beside a compared one opens the page at its passage, the other, with a number the page has not, is gone', async () => {
+test('one proofread call compares the sentences; the source of a compared one opens the page at its passage, the other, with a number the page has not, is gone', async () => {
   const other = 'The guild sold 40 lamps.';
   const h = await fullResearch({ detail: `${SENTENCE} [a](${READ})\n\n${other} [a](${READ})`, page: 'The tower was built in 1530 by the guild. The guild sold 30 lamps.', claims: [held], right: [] });
   assert.equal(h.log.order.filter(kind => kind === 'proof').length, 1);
   const { proof } = h.log.done[0];
   assert.deepEqual([proof.compared, proof.unverified, proof.open], [3, 0, undefined]);
   const note = await h.note();
-  assert.ok(note.detail.includes(`${SENTENCE} [a](${READ}#:~:text=`), note.detail);
+  // The text carries the number; the page sentence and the way to it stand under the source.
+  assert.ok(note.detail.includes(`${SENTENCE}[^1]\n`), note.detail);
+  assert.match(note.detail, /\[\^1\]: \[a\]\(\S+\)\n {4}Original: "The tower was built in 1530[^\n]*\[Open page\]\(\S+#:~:text=/);
   assert.ok(!note.detail.split('### Update log')[0].includes('40 lamps'), note.detail);
   assert.equal(note.researchUnsourced, undefined);
   assert.equal(trustOf(note), 3);
@@ -939,7 +941,7 @@ test('a sentence whose page did not open says so and is not asked about; nobody 
   const { proof } = h.log.done[0];
   assert.deepEqual([proof.compared, proof.unreadable], [1, 1]);
   const note = await h.note();
-  assert.ok(note.detail.includes(`A ticket costs 185 crowns. [b](${shut})(this source could not be read)`), note.detail);
+  assert.ok(note.detail.includes('A ticket costs 185 crowns.[^2](this source could not be read)'), note.detail);
   assert.equal(trustOf(note), 2);
 });
 
@@ -965,7 +967,8 @@ test('a sentence the fix rewrote is held once more against the passages already 
   assert.ok(input.items[0].passages[0].startsWith(`${fixed} And much more that stands near.`));
   assert.ok(!JSON.stringify(input).includes('far away'), 'what stands around the passage, not the page');
   const note = await h.note();
-  assert.ok(note.detail.includes(`${fixed} [a](${READ}#:~:text=`), note.detail);
+  assert.ok(note.detail.includes(`${fixed}[^1]\n`), note.detail);
+  assert.match(note.detail, /Original: "The tower was built in 1503[^\n]*\[Open page\]\(\S+#:~:text=/);
   assert.deepEqual([h.log.done[0].proof.open, trustOf(note)], [undefined, 3]);
   // Not confirmed, or no answer because the call failed: it is named, and the rest of the proofread stands.
   for (const again of [() => ({ facts: [] }), () => { throw new Error('boom'); }]) {

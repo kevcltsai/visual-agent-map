@@ -1214,11 +1214,38 @@ export class TopicRuns {
     return () => this.finishResearch(job, result, { saved, writeContext, mode, composed });
   }
 
-  /** Finish, outside the mutation queue: the proofread's calls are long. Then the picture search, then the charts. */
+  /** Finish, outside the mutation queue: the proofread's calls are long. The picture is searched for meanwhile; the charts come last. */
   private async finishResearch(job: ResearchJob, result: AiResult, after: Written): Promise<void> {
     const { path, options, used, controller, context } = job;
     const { saved, writeContext, mode, composed } = after;
     let written = saved;
+    // One picture search, never for the book: setting on for this run, and picture slots or no working picture in the note. It looks
+    // while the text is proofread, and writes after it.
+    const imagePorts = this.ports.image?.();
+    const imageModel = mediaModelFor("image", used);
+    let textDone = (): void => {};
+    const textOver = new Promise<void>(resolve => (textDone = resolve));
+    const image =
+      !options.pipeline &&
+      imagePorts &&
+      context.visualMode === "on" &&
+      // The chat's "with pictures" does not turn the web on.
+      (context.switches?.web ?? this.ports.settings().webResearch) !== false &&
+      (result.pictureSlots?.length || !this.image.picturesIn(written.detail, path).local)
+        ? this.image.findImage({
+            path,
+            saved: written,
+            model: imageModel,
+            template: writeContext.detailTemplate,
+            options,
+            controller,
+            ports: imagePorts,
+            admission: context.admission,
+            slots: result.pictureSlots,
+            beforeWrite: signal => textOver.then(() => this.waits.whenUnread(path, signal)).then(() => written),
+            written: after => void (written = after)
+          })
+        : undefined;
     // The book (`pipeline`), Quick and a host without the port run no proofread.
     const proofPorts = this.ports.proof?.();
     if (!options.pipeline && proofPorts && context.mode === "task" && context.researchDepth !== "fast") {
@@ -1251,38 +1278,15 @@ export class TopicRuns {
     }
     // The text is final: whoever waits for this topic's content may read it now, and the picture waits for them.
     if (!controller.signal.aborted) options.textFinal?.(result);
-    // One picture search, never for the book: setting on for this run, and picture slots or no working picture in the note.
-    const imagePorts = this.ports.image?.();
-    if (
-      !options.pipeline &&
-      imagePorts &&
-      context.visualMode === "on" &&
-      // The chat's "with pictures" does not turn the web on.
-      (context.switches?.web ?? this.ports.settings().webResearch) !== false &&
-      (result.pictureSlots?.length || !this.image.picturesIn(written.detail, path).local)
-    ) {
+    if (image) {
       this.waits.picturesOnly(path);
       const imageId = this.guard.nextProgressId("image");
       const shown = this.ports.progress();
-      const imageModel = mediaModelFor("image", used);
       shown?.begin(path, imageId, Date.now(), imageModel, undefined, "image");
       shown?.stage(path, imageId, "image", Date.now());
+      textDone();
       try {
-        result.image = await this.image.findImage({
-          path,
-          saved: written,
-          model: imageModel,
-          template: writeContext.detailTemplate,
-          options,
-          controller,
-          ports: imagePorts,
-          admission: context.admission,
-          slots: result.pictureSlots,
-          beforeWrite: signal => this.waits.whenUnread(path, signal),
-          written: after => {
-            written = after;
-          }
-        });
+        result.image = await image;
       } finally {
         shown?.end(path, imageId);
       }

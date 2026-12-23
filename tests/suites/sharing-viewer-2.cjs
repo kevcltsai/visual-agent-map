@@ -255,7 +255,7 @@ test('sharing viewer relations: lines, arrows and names for known kinds only; fo
   try {
     const data = payload();
     data.nodes.find(node => node.id === 'heat').collapsed = true;
-    data.nodes.find(node => node.id === 'root').detailHtml = '<p><a class="vam-node-link" href="#vam-node-ghost">G</a> <a class="vam-node-link" href="#vam-node-water">W</a></p>';
+    data.nodes.find(node => node.id === 'root').detailHtml = '<p><a class="vam-node-link" href="#vam-node-ghost">G</a> <a class="vam-node-link" href="#vam-node-water">W</a> <sup><a class="footnote-link" href="#fn-1" target="_blank">1</a></sup></p><ol><li id="fn-1">S</li></ol>';
     data.relations = [
       { kind: 'supports', from: 'water', to: 'salt', description: '<img src=x onerror="window.__pwned=1">hostile' },
       { kind: 'contradicts', from: 'salt', to: 'water' },
@@ -279,11 +279,12 @@ test('sharing viewer relations: lines, arrows and names for known kinds only; fo
       const panel = await evaluate(`(() => ({ rows: [...document.querySelectorAll('.vam-relation-item')].map(e => e.textContent), imgs: document.querySelectorAll('.vam-relations img').length, pwned: !!window.__pwned }))()`);
       await evaluate(`document.querySelector('[data-node-id="root"]').click()`);
       await wait(200);
+      const numberTarget = await evaluate(`document.querySelector('a.footnote-link').getAttribute('target')`);
       await evaluate(`document.querySelector('a.vam-node-link[href="#vam-node-ghost"]').click()`);
       const afterGhost = await evaluate(`document.querySelector('.vam-node.is-selected')?.dataset.nodeId`);
       await evaluate(`document.querySelector('a.vam-node-link[href="#vam-node-water"]').click()`);
       await wait(200);
-      return { lines, panel, afterGhost, afterWater: await evaluate(`document.querySelector('.vam-node.is-selected')?.dataset.nodeId`), hash: await evaluate('location.hash') };
+      return { lines, panel, numberTarget, afterGhost, afterWater: await evaluate(`document.querySelector('.vam-node.is-selected')?.dataset.nodeId`), hash: await evaluate('location.hash') };
     });
     assert.deepEqual(report.lines.paths.sort(), ['vam-relation vam-relation-contradicts', 'vam-relation vam-relation-derives_from', 'vam-relation vam-relation-related', 'vam-relation vam-relation-supports'], 'forged kind, folded end and unknown end draw nothing');
     assert.equal(report.lines.polygons, 4, 'supports 1, contradicts head and bar 2, derives 1, related 0');
@@ -297,6 +298,7 @@ test('sharing viewer relations: lines, arrows and names for known kinds only; fo
     assert.ok(report.panel.rows.some(row => row.includes('hostile') && row.includes('<img')), 'the description is shown as text');
     assert.equal(report.panel.imgs, 0);
     assert.equal(report.panel.pwned, false);
+    assert.equal(report.numberTarget, null, 'a source number leads to its place in the panel, not to a second tab');
     assert.equal(report.afterGhost, 'root', 'a link to an id that is not in the file does nothing');
     assert.equal(report.afterWater, 'water');
     assert.equal(report.hash, '', 'the link never changes the address');

@@ -757,6 +757,10 @@ export const en = {
     "Remove only the map file. Keep all card notes. Restore is available in this Obsidian session.",
   "ui.review": "Review",
   "ui.more_mind_map_actions": "More mind map actions",
+  "ui.more_options": "More options",
+  "ui.more_options_place_0": "Goes to: {0}",
+  "ui.more_options_quick_research": "With quick research",
+  "ui.more_options_framework_0": "Framework lines: {0}",
   "ui.reader_toggle": "Reader",
   "ui.additional_map_management_actions": "Additional map management actions.",
   "ui.rename_mind_map": "Rename mind map",
@@ -937,7 +941,7 @@ export const en = {
   "ui.canvas_boundary_default": "Frame",
   "ui.canvas_boundary_add": "Add frame",
   "ui.canvas_boundary_name": "Frame label (optional)",
-  "ui.canvas_boundary_edit": "Edit frame label…",
+  "ui.canvas_boundary_edit": "Edit frame label",
   "ui.canvas_boundary_remove": "Remove frame",
   "ui.summary_add": "Add summary bracket",
   "ui.summaries_group": "Summary brackets",
@@ -1299,6 +1303,8 @@ export const en = {
   "ui.remove_entire_branch_0": "Remove entire branch ({0} cards)",
   "ui.removed_0_undo_available": 'Removed "{0}". Undo to bring it back.',
   "ui.removed_0_cards_1_undo_available": "Removed {0} cards ({1}). Undo to bring them back.",
+  "ui.removed_branch_0_1": "Removed “{0}” with its branch: {1} cards. The notes are kept.",
+  "ui.removed_branch_only_this": "Remove only this card, keep the ones below",
   "ui.no_topics_with_a_missing_map_md": "No mind maps with a missing Map.md.",
   "ui.repair_missing_map": "Repair missing map",
   "ui.choose_a_topic_to_repair": "Choose a mind map to repair",
@@ -1327,9 +1333,9 @@ export const en = {
   "ui.cli_mode_requires_desktop_obsidian": "CLI mode requires desktop Obsidian",
   "ui.plugin_folder_not_found": "Plugin folder not found",
   "ui.if_an_ai_task_exceeds_0_minutes_vam_attempts_to_interrupt_it":
-    "If an AI task exceeds {0} minutes, VAM attempts to interrupt it to avoid prolonged resource use. Incomplete results are not applied. You can change the limit in Settings → AI task time limit.",
+    "If an AI task exceeds {0} minutes, VAM attempts to interrupt it to avoid prolonged resource use. Incomplete results are not applied. You can change the limit in Settings → Advanced → AI task time limit.",
   "ui.the_ai_task_exceeded_0_minutes_vam_attempts_to_interrupt_it":
-    "The AI task exceeded {0} minutes. VAM attempts to interrupt it to avoid prolonged resource use. Incomplete results are not applied; try a smaller task, or raise the limit in Settings → AI task time limit.",
+    "The AI task exceeded {0} minutes. VAM attempts to interrupt it to avoid prolonged resource use. Incomplete results are not applied; try a smaller task, or raise the limit in Settings → Advanced → AI task time limit.",
   "ui.synthesize_0_source_topics_ai_reads_their_full_knowledge_and":
     "Synthesize {0} selected cards. Choose full content or summaries below in this window; the new top-level card is created directly and you can undo it.",
   "ui.delete_0": "Delete “{0}”",
@@ -1541,7 +1547,7 @@ export const en = {
   "ui.map_chat_chain_end_call_limit_0": "Used {0} AI calls; stopping here.",
   "ui.map_chat_chain_left_call_limit_0": "Left: {0}.",
   "ui.map_chat_plan_reason_call_budget_0":
-    "this takes more than {0} AI calls (you can change the limit in the settings)",
+    "this takes more than {0} AI calls (you can change the limit in Settings → Advanced)",
   "ui.map_chat_plan_reason_not_requested": "You did not ask for changes",
   "ui.map_chat_plan_reason_auto_apply_confirm":
     "Automatic apply never covers deleting or merging cards, creating or switching mind maps, or files outside the map folder",
@@ -1975,7 +1981,7 @@ export const en = {
     "The automatic continuation was cut off when the plugin reloaded: it stopped at round {0} of {1}.",
   "ui.map_chat_chain_resume_0": "Continue from round {0}",
   "ui.map_chat_chain_next_rephrase": "Say what you want in other words to go on.",
-  "ui.map_chat_chain_next_limit": "To do more in one run, raise the AI call limit in the settings.",
+  "ui.map_chat_chain_next_limit": "To do more in one run, raise the AI call limit in Settings → Advanced.",
   "ui.map_chat_chain_next_after_work": 'When it is done, say "continue" to go on.',
   "ui.map_chat_chain_next_connect": 'Check it under "AI connection" in the settings, then say "continue".',
   "ui.map_chat_batch_running_0": "Running {0} again…",
@@ -3054,8 +3060,6 @@ export const en = {
     "This looks like a Visual Agent Map note or map file, not an outline, so nothing was pasted.",
   "ui.clipboard_text_outline_line": "Line {0}: the pasted outline is not valid, so nothing was pasted.",
   "ui.clipboard_text_outline": "The pasted outline is not valid, so nothing was pasted.",
-  "ui.settings_group_general": "General",
-  "ui.settings_group_ai": "AI",
   "ui.settings_group_quality": "Quality, time and usage",
   "ui.settings_ai_task_timeout_cost": "Higher lets long tasks finish but you wait longer",
   "ui.settings_find_videos_name": "Find videos while researching",
@@ -3069,12 +3073,8 @@ export const en = {
     "Map chat automatic runs stop at about this many AI calls and ask you. The count is an estimate, so a run can use a few more. A picture book gets at least this many (large books are given more, based on their estimate).",
   "ui.settings_max_auto_calls_cost": "A higher limit finishes more in one go and can use more",
   "ui.settings_max_auto_calls_0": "{0} calls",
-  "ui.settings_quality_more_name": "Time and usage details",
-  "ui.settings_quality_more_desc":
-    "How long one AI task may run, automatic quick research and the cap on automatic AI calls. The ready-made values already work.",
   "ui.settings_group_notes": "Notes",
   "ui.settings_group_map": "Map",
-  "ui.settings_group_advanced": "Advanced",
   "ui.settings_group_kinds": "Card types",
   "ui.settings_group_more": "More",
   "ui.note_style_card_title": "How notes are written",
@@ -3356,7 +3356,7 @@ export const en = {
     "Quick research does not check its sources. Checking them runs a full research of this card, which takes longer.",
   "ui.map_chat_unproved_check": "Check the sources",
   "ui.map_chat_unproved_offline":
-    "“Web research” was off, so nothing was looked up online. Turn it on in the research settings, then press “Check the sources”.",
+    "“Web research” was off, so nothing was looked up online. Turn it on in Settings → Advanced → Research, then press “Check the sources”.",
   "ui.map_chat_unproved_gone_0": "The card “{0}” is no longer on the map, so its sources cannot be checked.",
   "ui.map_chat_unproved_unchecked":
     "The sources of this answer could not be checked this time. Checking them runs a full research of this card, which takes a while.",
@@ -3378,8 +3378,8 @@ export const en = {
     "The map is saved, but the links kept in its card notes were not updated. To update them, run “Maintenance: Refresh VAM data” from Obsidian's command palette. Cause: {0}",
   "ui.settings_preview_size_desc": "Size of the preview card when you hover a card.",
   "ui.settings_map_folder_desc_0": "Inside {0}/. Renaming moves existing files too.",
-  "ui.settings_advanced_name": "Advanced and troubleshooting",
-  "ui.settings_advanced_desc": "Record AI exchanges, repair or rebuild data.",
+  "ui.settings_advanced_name": "Advanced",
+  "ui.settings_advanced_desc": "Research, note style, picture book models, usage limits and data repair.",
   "ui.settings_record_desc":
     "Keeps the last 1,000 full requests and replies, which may include private notes. Clear them in the debug log.",
   "ui.settings_workspace_location": "Location",
@@ -4196,7 +4196,7 @@ export const en = {
   "ui.research_web_none": "No web material was found this time.",
   "ui.research_switches_scope": "Applies to all research",
   "ui.research_switches_dropped":
-    "Research settings are simpler now: only Web research is left (Settings › Research); images, videos and charts follow the research depth.",
+    "Research settings are simpler now: only Web research is left (Settings → Advanced → Research); images, videos and charts follow the research depth.",
   "ui.research_switch_needs_web_0": "{0} (needs the web)",
   "ui.research_switch_on_0": "{0}: on",
   "ui.research_switch_off_0": "{0}: off",
@@ -4365,7 +4365,8 @@ export const en = {
   "ui.trust_pick_start_0": "Start full research ({0})",
   "ui.trust_pick_first": "Pick a card first",
   "ui.trust_pick_tokens_0_1": "Estimate: {0}M–{1}M tokens, from a few earlier runs. Fewer cards use less.",
-  "ui.trust_pick_offline": "Web research is off, so a run would not raise trust. Turn it on in the research settings.",
+  "ui.trust_pick_offline":
+    "Web research is off, so a run would not raise trust. Turn it on in Settings → Advanced → Research.",
   "ui.trust_pick_nothing": "Nothing to check",
   "ui.trust_gap_unfinished": "This card was not finished.",
   "ui.trust_gap_below": "It was put together from the cards below it and not checked on the web itself.",
@@ -4381,7 +4382,7 @@ export const en = {
   "ui.trust_next_pages": "Next: run it again, it may find pages that open; or open the sources in the card yourself.",
   "ui.trust_next_numbers": "Next: run it again to look for sources.",
   "ui.trust_next_nothing": "No need to run it again; this is normal.",
-  "ui.trust_next_offline": "Next: turn on web research in the settings, then run it again.",
+  "ui.trust_next_offline": "Next: turn on web research in Settings → Advanced → Research, then run it again.",
   "ui.trust_next_sentences":
     "Next: if you will use these, run it again to look for sources. If not, you can leave them.",
   "ui.trust_again": "Pick cards and run again",

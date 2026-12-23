@@ -31,10 +31,8 @@ import { cardsOfItem, type CanvasItemEdits } from "./canvas-item-edits";
 import { type PresentationState } from "./presentation-mode";
 import { TopicSelection } from "./topic-selection";
 import { randomUUID } from "node:crypto";
-import type VisualAgentMapPlugin from "../../main";
 import { t, type TranslationKey } from "../../i18n";
-import { type App, Menu, Notice } from "obsidian";
-import { NameModal } from "../../ui/modals/name-modal";
+import { Menu, Notice } from "obsidian";
 import { MapSession } from "./session/map-session";
 import { type MapDocument } from "../../map-model";
 
@@ -44,7 +42,6 @@ export const BOUNDARY_PAD = 16;
 /** What the summaries and boundaries need from the map view. */
 export interface SummariesHost {
   session(): MapSession;
-  plugin(): VisualAgentMapPlugin;
   canvasItemEdits(): CanvasItemEdits;
   mapCanvas(): MapCanvas;
   mapLayout(): MapLayout;
@@ -53,6 +50,8 @@ export interface SummariesHost {
   presentation(): PresentationState | null;
   enqueue(work: () => Promise<void>): void;
   render(): void;
+  /** Moves the canvas just enough to show this element of the stage. */
+  reveal(el: HTMLElement): void;
   newMenu(nodeId?: string): Menu;
   notesLoading(): boolean;
   /** The card stands on a tab (a tab changes no tree). */
@@ -64,9 +63,6 @@ export class Summaries {
   constructor(private readonly host: SummariesHost) {}
   private get session(): MapSession {
     return this.host.session();
-  }
-  private get plugin(): VisualAgentMapPlugin {
-    return this.host.plugin();
   }
   private get canvasItemEdits(): CanvasItemEdits {
     return this.host.canvasItemEdits();
@@ -88,9 +84,6 @@ export class Summaries {
   }
   private get map(): MapDocument | null {
     return this.session.map;
-  }
-  private get app(): App {
-    return this.plugin.app;
   }
   private enqueue(work: () => Promise<void>): void {
     return this.host.enqueue(work);
@@ -157,6 +150,7 @@ export class Summaries {
       el.style.height = `${box.h}px`;
       const chip = el.createSpan({ cls: "vam-boundary-label", text: label });
       if (!label) chip.addClass("is-empty");
+      if (this.labelEdit?.id === boundary.id) this.paintLabelField(el, chip, boundary);
       el.addEventListener("focus", () => el.addClass("is-selected"));
       el.addEventListener("blur", () => el.removeClass("is-selected"));
       chip.addEventListener("pointerdown", event => {
@@ -607,44 +601,94 @@ export class Summaries {
     }
     this.mapCanvas.announcer?.setText(t("ui.summary_range_changed"));
   }
-  /** Asks for a frame's label (blank is allowed) and writes it as one undo step. */
-  private editBoundaryLabel(id: string): void {
+  /** The frame label being typed in place; it outlives a repaint. */
+  private labelEdit: { id: string; draft: string } | null = null;
+  /** Ends the live field without saving (a repaint is about to replace it); what was typed stays in {@link labelEdit}. */
+  private suspendLabel: (() => void) | null = null;
+  suspendLabelEdit(): void {
+    this.suspendLabel?.();
+  }
+  /** Opens a frame's label for typing, on the frame itself; saving it is one undo step. */
+  editBoundaryLabel(id: string): void {
     const current = (this.map?.canvasItems ?? []).find(
       (item): item is BoundaryItem => item.kind === "boundary" && (item as BoundaryItem).id === id
     );
-    if (!current || !this.canvasItemEdits.canEditCanvasItems()) return;
-    new NameModal(
-      this.app,
-      t("ui.canvas_boundary_name"),
-      current.label ?? "",
-      label => {
-        this.mapCanvas.focusItemId = id;
-        this.enqueue(() => this.renameBoundary(id, label));
-      },
-      { allowEmpty: true }
-    ).open();
+    if (!current) return;
+    this.labelEdit = { id, draft: current.label ?? "" };
+    // A frame just added asks for the focus itself; that would take it from the field and end the typing.
+    if (this.mapCanvas.focusItemId === id) this.mapCanvas.focusItemId = null;
+    this.render();
+    const field = this.mapCanvas.stageEl?.querySelector<HTMLInputElement>(".vam-boundary-label-input");
+    if (field) this.host.reveal(field);
+  }
+  /** The field in the place of the label: Enter or leaving it saves, Escape keeps the label (and the frame) as it was. */
+  private paintLabelField(frame: HTMLElement, chip: HTMLElement, boundary: BoundaryItem): void {
+    const edit = this.labelEdit!;
+    chip.hide();
+    const field = frame.createEl("input", {
+      type: "text",
+      cls: "vam-boundary-label-input",
+      attr: { "aria-label": t("ui.canvas_boundary_name"), placeholder: t("ui.canvas_boundary_name") }
+    });
+    field.value = edit.draft;
+    let done = false;
+    const release = (): void => {
+      done = true;
+      this.suspendLabel = null;
+    };
+    this.suspendLabel = () => {
+      edit.draft = field.value;
+      release();
+    };
+    const finish = (save: boolean, keepFocus: boolean): void => {
+      if (done) return;
+      release();
+      this.labelEdit = null;
+      const label = field.value;
+      const changed = save && label.trim() !== (boundary.label ?? "");
+      if (keepFocus) this.mapCanvas.focusItemId = boundary.id;
+      if (changed) this.enqueue(() => this.renameBoundary(boundary.id, label));
+      else if (keepFocus) this.render();
+      else {
+        // Left for something else: that press must land on what is under it, so nothing is drawn again.
+        field.remove();
+        chip.show();
+      }
+    };
+    field.addEventListener("blur", () => finish(true, false));
+    field.addEventListener("keydown", event => {
+      event.stopPropagation();
+      if (event.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return;
+      event.preventDefault();
+      finish(event.key === "Enter", true);
+    });
+    field.focus({ preventScroll: true });
+    field.select();
   }
   /** Sets or clears (blank) a frame's label. */
   private async renameBoundary(id: string, label: string): Promise<void> {
     const text = label.trim();
-    await this.canvasItemEdits.changeCanvasItems(id, items =>
-      items.map(item => {
-        if (item.kind !== "boundary" || (item as BoundaryItem).id !== id) return item;
-        const { label: _old, ...rest } = item as BoundaryItem;
-        return text ? { ...rest, label: text } : rest;
-      })
+    await this.canvasItemEdits.changeCanvasItems(
+      id,
+      items =>
+        items.map(item => {
+          if (item.kind !== "boundary" || (item as BoundaryItem).id !== id) return item;
+          const { label: _old, ...rest } = item as BoundaryItem;
+          return text ? { ...rest, label: text } : rest;
+        }),
+      undefined,
+      true
     );
   }
-  /** Frames the given topics (ids that are cards of this map, deduplicated) with an optional label; one undo step. Returns the new id. */
-  async addBoundary(ids: readonly string[], label: string): Promise<string | null> {
+  /** Frames the given topics (ids that are cards of this map, deduplicated), without a label; one undo step. Returns the new id. */
+  async addBoundary(ids: readonly string[]): Promise<string | null> {
     if (!this.map) return null;
     const known = new Set(this.map.nodes.map(node => node.id)),
       members = [...new Set(ids)].filter(id => known.has(id));
     if (!members.length) return null;
-    const id = `frame-${randomUUID().slice(0, 8)}`,
-      text = label.trim();
+    const id = `frame-${randomUUID().slice(0, 8)}`;
     this.mapCanvas.focusItemId = id;
-    const frame: BoundaryItem = { id, kind: "boundary", members, ...(text ? { label: text } : {}) };
+    const frame: BoundaryItem = { id, kind: "boundary", members };
     await this.mapWrite.mapChange(map => {
       const alive = map.nodes.map(node => node.id);
       map.canvasItems = [...pruneBoundaries(map.canvasItems ?? [], alive), frame];

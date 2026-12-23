@@ -171,33 +171,43 @@ const valueOf = page => typeof page.displayValue === 'function' ? page.displayVa
 const statusOf = page => typeof page.status === 'function' ? page.status() : page.status;
 const pageNamed = (tab, name) => allPages(tab.getSettingDefinitions()).find(p => p.name === name);
 
-test('settings page: eight top-level groups in order, twenty rows (the Research group holds Web research, the detailed summary limit and a note on the depths; the Tone templates group holds one row: its intro and list; the Quality, time and usage group holds where the model and level are set, one "Time and usage details" page (all on / all off, AI task time limit, short research for new subtopics, most AI calls in one automatic run, the note-style text row), the Models for picture books sub-heading row, four book model rows and a note; no AIM folder row since AIM was removed), four top-level pages and no nested page', () => {
+test('settings page: the home has one unnamed group with language, saved chats, AI connection, voice, length and Advanced; everything else sits in Advanced under its old headings', () => {
   const { tab } = groupedTab();
   const defs = tab.getSettingDefinitions();
-  assert.ok(defs.every(d => d.type === 'group'), 'the top level holds only groups');
-  assert.deepEqual(plain(defs.map(d => d.heading)), ['General', 'AI', 'Quality, time and usage', 'Notes', 'Map', 'Research', 'Tone templates', 'Advanced']);
-  assert.equal(defs.reduce((n, d) => n + d.items.length, 0), 19);
-  assert.equal(flattenDefinitions(defs).some(r => r.name === 'Research depth'), false, 'the research depth row is gone');
-  assert.deepEqual(plain(pagesOf(defs).map(p => p.name)), ['AI connection', 'Time and usage details', 'Note style', 'Advanced and troubleshooting']);
-  const note = pageNamed(tab, 'Note style');
-  assert.deepEqual(plain(pagesOf(note.items).map(p => p.name)), [], 'the "By topic type" sub-page is gone (grilling Q11)');
-  assert.equal(allPages(defs).length, 4);
+  assert.deepEqual(plain(defs.map(d => [d.type, d.heading ?? null])), [['group', null]]);
+  assert.deepEqual(plain(defs[0].items.map(i => i.name)), ['Interface language', 'Save map AI conversations', 'AI connection', 'Voice', 'Length and layout', 'Advanced']);
+  const advanced = pageNamed(tab, 'Advanced');
+  assert.ok(advanced.items.every(d => d.type === 'group'), 'the page holds only groups');
+  assert.deepEqual(plain(advanced.items.map(d => d.heading)), ['Quality, time and usage', 'Notes', 'Map', 'Research', 'Tone templates', 'Debugging', 'Workspace']);
+  assert.deepEqual(plain(allPages(defs).map(p => p.name)), ['AI connection', 'Advanced', 'Note style'], 'one way in to the rest, and no page of its own for time and usage');
 });
 
 test('settings page: every control and saved key is still reachable after the regroup', () => {
-  const rows = flattenDefinitions(groupedTab().tab.getSettingDefinitions());
-  const namesOf = (defs, heading) => defs.find(d => d.heading === heading).items.map(i => i.name);
-  const quality = namesOf(groupedTab().tab.getSettingDefinitions(), 'Quality, time and usage');
-  assert.deepEqual(plain(quality.slice(0, quality.indexOf('Models for picture books'))), ['Time and usage details'], 'the home holds one page for the rest; the model row had nothing to set and is gone');
-  assert.deepEqual(plain(pageNamed(groupedTab().tab, 'Time and usage details').items.map(i => i.name)), ['AI task time limit', 'Quick research after an outline import', 'Most AI calls in one automatic run'], 'the page keeps the time limit, short research and the call limit, in that order; every row has a control');
-  assert.deepEqual(plain(namesOf(groupedTab().tab.getSettingDefinitions(), 'Research').slice(0, 2)), ['Web research', 'Detailed summary limit (characters)'], 'the research menus open this group (研究設定…)');
-  for (const name of ['Find images', 'Find images while researching', 'Find videos while researching', 'Add diagrams after research']) assert.equal(rows.some(r => r.name === name), false, `${name} follows the research depth: no settings row`);
+  const { tab } = groupedTab();
+  const rows = flattenDefinitions(tab.getSettingDefinitions());
+  const namesOf = heading => pageNamed(tab, 'Advanced').items.find(d => d.heading === heading).items.map(i => i.name);
+  const quality = namesOf('Quality, time and usage');
+  const books = quality.indexOf('Models for picture books');
+  assert.deepEqual(plain(quality.slice(0, books)), ['AI task time limit', 'Quick research after an outline import', 'Most AI calls in one automatic run'], 'the time limit, short research and the call limit, in that order');
+  assert.equal(quality.slice(books + 1).length, 5, 'four book models and their note');
+  assert.deepEqual(plain(namesOf('Research').slice(0, 2)), ['Web research', 'Detailed summary limit (characters)'], 'the research menus open this group (研究設定…)');
+  for (const name of ['Find images', 'Find images while researching', 'Find videos while researching', 'Add diagrams after research', 'Research depth']) assert.equal(rows.some(r => r.name === name), false, `${name} follows the research depth: no settings row`);
   assert.ok(rows.some(r => r.control && r.control.key === 'codexPath'));
   assert.ok(rows.some(r => r.control && r.control.key === 'claudePath'));
   assert.equal(rows.some(r => ['cliModel', 'cliReasoning', 'treeModel', 'treeReasoning'].includes(r.control?.key)), false, 'the model and level are set in the chat box only');
   const names = rows.map(r => r.name);
   for (const name of ['Interface language', 'Hover preview size', 'Mind Maps folder', 'Record AI exchanges', 'Save map AI conversations', 'Reconnect existing Workspace', 'File location', 'Card']) assert.ok(names.includes(name), `${name} is on the page`);
   for (const name of ['AIM folder', 'AIM conclusion note']) assert.equal(names.includes(name), false, `${name} is gone with AIM (the saved aimFolder value is kept)`);
+});
+
+test('research settings: openAdvanced presses the Advanced row and brings its Research section into view', () => {
+  const { tab } = groupedTab();
+  const done = [];
+  const row = (name, more = {}) => ({ querySelector: () => ({ textContent: name }), click: () => done.push(`press ${name}`), scrollIntoView: () => done.push(`show ${name}`), addClass() {}, ...more });
+  const page = { addEventListener() {}, removeEventListener() {}, win: { ResizeObserver: class { observe() {} disconnect() {} } } };
+  tab.containerEl = { doc: { querySelectorAll: selector => selector === '.setting-item' ? [row('Voice'), row('Advanced')] : [row('Map'), row('Research', { closest: () => page })] } };
+  tab.openAdvanced('Research');
+  assert.deepEqual(done, ['press Advanced', 'show Research']);
 });
 
 test('settings page: the two sub-page intro rows render with an empty name and the sentence as the description, and stay out of search', () => {

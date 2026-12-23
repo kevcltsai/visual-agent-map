@@ -2,6 +2,7 @@ import { App, Modal } from "obsidian";
 import { t, type TranslationKey } from "../../i18n";
 import { draftPreorder } from "../../core/analysis-draft";
 import type { AnalysisDraftResult } from "../../core/analysis-draft-service";
+import { moreOptions, type MoreOptions } from "../../ui/modals/more-options";
 import { actionStatus, modalActions } from "../../ui/modals/action-bar";
 import { AnalysisDraftReview, type AnalysisReviewHost } from "./analysis-draft-review";
 import { errorMessage } from "../../core/error-message";
@@ -89,6 +90,7 @@ export class AnalysisDraftModal extends Modal {
   private changeButton!: HTMLButtonElement;
   private goal!: HTMLTextAreaElement;
   private framework!: HTMLTextAreaElement;
+  private more!: MoreOptions;
   private generateButton!: HTMLButtonElement;
   private stopButton!: HTMLButtonElement;
   private cancelButton!: HTMLButtonElement;
@@ -143,7 +145,16 @@ export class AnalysisDraftModal extends Modal {
     stepOne.dataset.step = "1";
     stepTwo.dataset.step = "2";
     const body = (this.form = this.contentEl.createDiv("vam-analysis-form"));
-    const group = body.createDiv({
+    this.intro = body.createEl("p", { cls: "vam-hint vam-outline-intro" });
+    body.createDiv({ cls: "vam-outline-label", text: t("ui.analysis_build_goal_label") });
+    this.goal = body.createEl("textarea", {
+      cls: "vam-outline-text",
+      attr: { "aria-label": t("ui.analysis_build_goal_label"), placeholder: t("ui.analysis_build_goal_placeholder") }
+    });
+    // One question to answer; what it is built from, the framework and the place are ready, and the folded line says how.
+    this.more = moreOptions(body);
+    const options = this.more.body;
+    const group = options.createDiv({
       cls: "vam-analysis-mode",
       attr: { role: "radiogroup", "aria-label": t("ui.analysis_build_mode_group") }
     });
@@ -157,9 +168,7 @@ export class AnalysisDraftModal extends Modal {
       goal: modeButton("goal", "ui.analysis_build_mode_goal")
     };
     this.modeButtons.material.disabled = this.host.choices().length === 0;
-    this.intro = body.createEl("p", { cls: "vam-hint vam-outline-intro" });
-
-    const scopeRow = body.createDiv("vam-analysis-scope");
+    const scopeRow = options.createDiv("vam-analysis-scope");
     this.scopeRow = scopeRow;
     this.scopeLabel = scopeRow.createSpan({ cls: "vam-outline-label", attr: { role: "status" } });
     this.changeButton = scopeRow.createEl("button", {
@@ -189,13 +198,8 @@ export class AnalysisDraftModal extends Modal {
       this.syncScope();
     });
 
-    body.createDiv({ cls: "vam-outline-label", text: t("ui.analysis_build_goal_label") });
-    this.goal = body.createEl("textarea", {
-      cls: "vam-outline-text",
-      attr: { "aria-label": t("ui.analysis_build_goal_label"), placeholder: t("ui.analysis_build_goal_placeholder") }
-    });
-    body.createDiv({ cls: "vam-outline-label", text: t("ui.analysis_build_framework_label") });
-    this.framework = body.createEl("textarea", {
+    options.createDiv({ cls: "vam-outline-label", text: t("ui.analysis_build_framework_label") });
+    this.framework = options.createEl("textarea", {
       cls: "vam-outline-text",
       attr: {
         "aria-label": t("ui.analysis_build_framework_label"),
@@ -203,7 +207,9 @@ export class AnalysisDraftModal extends Modal {
       }
     });
 
-    this.buildPlacement(body);
+    this.framework.addEventListener("input", () => this.describeOptions());
+
+    this.buildPlacement(options);
     if (memo) {
       this.goal.value = memo.goal;
       this.framework.value = memo.framework;
@@ -232,6 +238,8 @@ export class AnalysisDraftModal extends Modal {
     this.syncMode();
     this.syncScope();
     this.syncPage();
+    // Several trees and no card picked: VAM cannot tell which cards are meant.
+    if (this.mode === "material" && this.rootId === null) this.more.open();
     const focusStart = (): void =>
       (this.mode === "material" && this.rootId === null ? this.scopePicker : this.goal).focus();
     focusStart();
@@ -256,6 +264,7 @@ export class AnalysisDraftModal extends Modal {
       label.createSpan({ text: t(key) });
       input.addEventListener("change", () => {
         if (input.checked && !this.held && !this.controller) this.placement = value;
+        this.describeOptions();
       });
       return input;
     };
@@ -340,6 +349,7 @@ export class AnalysisDraftModal extends Modal {
     }
     this.intro.setText(t(this.mode === "material" ? "ui.analysis_build_intro" : "ui.analysis_build_goal_intro"));
     this.scopeRow.hidden = this.mode !== "material";
+    this.describeOptions();
   }
 
   private syncScope(): void {
@@ -351,6 +361,20 @@ export class AnalysisDraftModal extends Modal {
           ? t("ui.analysis_build_scope_one_0", described.title)
           : t("ui.analysis_build_scope_0_1", described.title, described.nodes)
     );
+    this.describeOptions();
+  }
+
+  /** The folded line: what the tree is built from, how many framework lines there are, and where it goes. */
+  private describeOptions(): void {
+    const lines = frameworkLines(this.framework.value).length;
+    this.more.describe([
+      this.mode === "material" ? (this.scopeLabel.textContent ?? "") : t("ui.analysis_build_mode_goal"),
+      lines ? t("ui.more_options_framework_0", lines) : "",
+      t(
+        "ui.more_options_place_0",
+        t(this.placement === "here" ? "ui.analysis_placement_here" : "ui.analysis_placement_new")
+      )
+    ]);
   }
 
   private show(message: string): void {
@@ -362,6 +386,7 @@ export class AnalysisDraftModal extends Modal {
     const goal = this.goal.value.trim();
     if (this.mode === "material" && (!this.rootId || !this.host.describe(this.rootId))) {
       this.syncScope();
+      this.more.open();
       this.show(t("ui.analysis_build_choose_scope"));
       (this.scopePicker.hidden ? this.changeButton : this.scopePicker).focus();
       return;

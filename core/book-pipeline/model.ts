@@ -9,6 +9,8 @@
 
 import { isContentLanguage, type ContentLanguage } from "../../i18n";
 import { bookRunModels, type BookRunModels } from "./run-models";
+import type { MapNode } from "../../map-graph";
+import { bookScopeNodes } from "../book-tree";
 import type { AppliedOp, StructureNode } from "./structure-edit";
 
 export const PIPELINE_STAGES = ["planned", "written", "checked", "needs-review"] as const;
@@ -832,13 +834,15 @@ export function bookCardLock(phase: PipelinePhase | undefined): { ai: boolean; s
 
 /**
  * The cards that belong to the book tree: every card under the root topic(s) the run's chapters hang from. Another tree on the same
- * map (a research tree, a root added later) is not in it, so the book's locks never reach it. Null when no chapter can be found on the
+ * map (a research tree, a root added later) is not in it, so the book's locks never reach it; that holds too for a run whose saved
+ * `accepted` lists the research cards (a structure edit used to write the whole map there). Null when no chapter can be found on the
  * map (the run is unreadable against it): the caller then keeps the whole map locked, as before.
  */
 export function bookTreeIds(
-  nodes: readonly { id: string; parentId?: string | null }[],
+  all: readonly Pick<MapNode, "id" | "parentId" | "treeKind">[],
   data: Pick<BookPipelineData, "order" | "accepted">
 ): Set<string> | null {
+  const nodes = bookScopeNodes(all);
   const byId = new Map(nodes.map(node => [node.id, node]));
   const rootOf = (id: string): string | null => {
     const seen = new Set<string>();

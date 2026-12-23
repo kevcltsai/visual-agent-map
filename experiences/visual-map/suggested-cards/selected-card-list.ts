@@ -63,7 +63,7 @@ export class SelectedCardList {
     const canvas = this.host.mapCanvas();
     const { selected: id, multiSelectMode, multiSelected } = this.host.selection().state;
     if (!map || !id || this.held || multiSelectMode || multiSelected.size > 1) return null;
-    if (canvas.zoomTier !== "normal" || map.viewport.zoom < TOOLS_MIN_ZOOM || this.host.elsewhere(id)) return null;
+    if (canvas.zoomTier === "overview" || map.viewport.zoom < TOOLS_MIN_ZOOM || this.host.elsewhere(id)) return null;
     // The bar of a picture has the picture right under it.
     if (this.host.mapLayout().imageRootBox(id)) return null;
     const card = canvas.cardEls.get(id);

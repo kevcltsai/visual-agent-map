@@ -6,6 +6,7 @@ const { load, fixture, DEFAULT_SETTINGS, obsidian, core, withExpansionCoordinato
 const dom = require('./support-dom.cjs');
 const { suggestionsIn, openSuggestions, withoutSuggestions } = load('core/suggested-cards.ts');
 const { SelectedCardList } = load('experiences/visual-map/suggested-cards/selected-card-list.ts', { obsidian });
+const { nextZoomTier } = load('experiences/visual-map/zoom-tier.ts');
 const { fillMapActions } = load('experiences/visual-map/map-actions-menu.ts', { obsidian });
 
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -131,11 +132,11 @@ test('the list of the selected card: the card under it steps aside on the screen
   };
   const map = { id: 'm', viewport: { x: 0, y: 0, zoom: 1 }, nodes: [{ id: 'a', x: 0, y: 0, parentId: null }, { id: 'b', x: 0, y: 120, parentId: null }] };
   const cardEls = new Map([['a', card(0)], ['b', card(120)]]), before = JSON.stringify(map);
-  let selected = 'a', titles = ['One', 'Two'], drawn = 0;
+  let selected = 'a', titles = ['One', 'Two'], drawn = 0, zoomTier = 'normal';
   const layout = { viewHeights: null, imageRootBox: () => undefined, tidyAfterResize(copy, grown) { assert.deepEqual([...grown], ['a']); copy.nodes[1].y = 300; } };
   const list = new SelectedCardList({
     session: () => ({ map }), selection: () => ({ state: { selected, multiSelectMode: false, multiSelected: new Set() } }),
-    mapCanvas: () => ({ cardEls, textEls: new Map(), zoomTier: 'normal', viewportEl: null }), mapLayout: () => layout,
+    mapCanvas: () => ({ cardEls, textEls: new Map(), zoomTier, viewportEl: null }), mapLayout: () => layout,
     edgeLayer: () => ({ drawEdges: () => drawn++ }), suggested: () => ({ of: () => titles }), canvasNodes: () => list.display(map.nodes), elsewhere: () => false, legend: () => ({ keepOff() {} }), transform() {}
   });
   globalThis.window ??= { setTimeout() {} };
@@ -149,6 +150,17 @@ test('the list of the selected card: the card under it steps aside on the screen
   assert.equal(map.viewport.y - camera, 180, 'the map moves instead, so the dragged card stays under the pointer');
   assert.equal(cardEls.get('b').style.top, '120px');
   list.release();
+  assert.equal(cardEls.get('b').style.top, '300px');
+  // Owner 2026-12-24: zoomed in to read the card, its list was gone.
+  zoomTier = nextZoomTier('normal', (map.viewport.zoom = 1.3));
+  assert.equal(zoomTier, 'detail');
+  list.sync();
+  assert.equal(cardEls.get('b').style.top, '300px', 'zoomed in: the list stays');
+  zoomTier = nextZoomTier(zoomTier, (map.viewport.zoom = 0.5));
+  list.sync();
+  assert.equal(cardEls.get('b').style.top, '120px', 'the whole map: titles only');
+  zoomTier = nextZoomTier(zoomTier, (map.viewport.zoom = 1));
+  list.sync();
   assert.equal(cardEls.get('b').style.top, '300px');
   titles = [];
   list.sync();

@@ -2,8 +2,9 @@ import { TFile, type App } from "obsidian";
 import { chapterInconsistencies } from "../../core/book-pipeline/consistency";
 import { cardRevision } from "../../core/book-pipeline/machine";
 import { effectiveOrder, readBookPipeline, type BookPipelineData } from "../../core/book-pipeline/model";
+import { chapterBody } from "../../core/book-pipeline/note-sections";
 import type VisualAgentMapPlugin from "../../main";
-import { hasProgramCallouts } from "./book-pipeline-callouts";
+import { alignCallouts, hasProgramCallouts } from "./book-pipeline-callouts";
 import {
   BookReviewMemory,
   isReviewResolved,
@@ -261,12 +262,15 @@ export class BookChapterReview {
         path,
         { id: node.id, path: node.path }
       ));
-    let written = false;
+    const body = async (): Promise<string> =>
+      node ? chapterBody(alignCallouts((await plugin.repo.readNote(node.path)).detail, undefined)) : "";
+    const old = await body().catch(() => undefined);
+    let finished = false;
     try {
       await runTrackedRerun(this.memory, nodeId, () =>
         plugin.rerunBookCard(path, nodeId, overwrite ? { overwrite } : {})
       );
-      written = true;
+      finished = true;
     } finally {
       // A rewrite that stopped or failed half-way can have written too: what it wrote goes back the same way.
       const step = await undo?.end().catch(() => undefined);
@@ -274,9 +278,11 @@ export class BookChapterReview {
         if (step) this.host.session.history.push(step);
         await this.host.rereadCard(nodeId);
         if (current()) this.host.render();
-        // The rewritten chapter is marked like any card just made, with the undo of this rewrite beside the mark.
+        // The rewritten chapter is marked like any card just made; taking the rewrite back takes the mark away. A chapter the run left
+        // as it is (the user's own words in it) gets a new plan at most, and no mark.
+        const rewritten = finished && step && old !== undefined && (await body().catch(() => old)) !== old;
         const map = this.host.session.map;
-        if (written && step && current() && map) justDoneOf(plugin).made(map.id, nodeId, step);
+        if (rewritten && current() && map) justDoneOf(plugin).made(map.id, nodeId, step);
       }
     }
   }

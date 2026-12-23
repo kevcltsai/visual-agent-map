@@ -225,6 +225,11 @@ test('a rewritten chapter is marked until its rewrite is taken back; one that fa
   const sameMarked = watchDone(same.view);
   await same.rewrite();
   assert.deepEqual(sameMarked().done, []);
+  const planned = await rewriting(async () => planned.repo.updateNote(planned.node.path, { summary: 'A new plan, the text left alone.' }));
+  const plannedMarked = watchDone(planned.view);
+  await planned.rewrite();
+  assert.equal(planned.view.history.canUndo, true);
+  assert.deepEqual(plannedMarked().done, [], 'the reader\'s own chapter was not rewritten');
   const failed = await rewriting();
   const failedMarked = watchDone(failed.view);
   const write = failed.view.plugin.rerunBookCard;

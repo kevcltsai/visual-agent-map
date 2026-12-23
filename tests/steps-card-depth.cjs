@@ -111,6 +111,15 @@ test('an undone card, a deleted card and a skip the user can do nothing about ar
   assert.equal(left(store), '');
 });
 
+test('a written chapter of a book is shown though its note is still an "idea"', () => {
+  const store = new JustDone(plugin()), step = {};
+  const chapter = new Map([...notes, ['a', { status: 'idea', pipelineStage: 'checked' }]]);
+  store.made('m', 'a', step);
+  assert.equal(store.cards('m', nodes, chapter).join(), 'a');
+  store.undone('m', step);
+  assert.equal(store.cards('m', nodes, chapter).join(), '');
+});
+
 test('a card in a folded branch lights the nearest card that is drawn', () => {
   const store = new JustDone(plugin());
   store.written('m', 'b');

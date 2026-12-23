@@ -241,8 +241,10 @@ export class JustDone {
   cards(mapId: string, nodes: readonly MapNode[], notes: ReadonlyMap<string, Note>): string[] {
     const { done } = this.state(mapId);
     if (!done.size) return [];
+    // A chapter of a book stays an "idea" also once it is written: its rewrite takes its own mark away when it is undone.
+    const empty = (note?: Note): boolean => note?.status === "idea" && !note.pipelineStage;
     return nodes
-      .filter(({ id }) => done.has(id) && notes.get(id)?.status !== "idea" && notes.get(id)?.status !== "error")
+      .filter(({ id }) => done.has(id) && !empty(notes.get(id)) && notes.get(id)?.status !== "error")
       .map(({ id }) => id);
   }
   /** What is left on this map, a replaced summary first. A card whose note says it failed is in it until it is researched. */

@@ -6,7 +6,7 @@ const dom = require('./support-dom.cjs');
 
 /** A map view's canvas with one card, a fake clock and a hand-driven MutationObserver. */
 function legendHarness({ seen = 0, depth = '1', cardAt = { left: 600, top: 100, right: 800, bottom: 160 } } = {}) {
-  const timers = [], watchers = [];
+  const timers = [], watchers = [], levelCards = [];
   class Watch { constructor(run) { this.run = run; this.on = true; watchers.push(this); } observe() {} disconnect() { this.on = false; } }
   const { MapLegend, LEGEND_MARKS, legendFits } = load('experiences/visual-map/map-legend.ts', { obsidian: { ...obsidian, Modal: dom.makeModal(), setIcon: () => {} } }, {
     setTimeout: run => timers.push(run), clearTimeout: id => { timers[id - 1] = null; }
@@ -15,7 +15,7 @@ function legendHarness({ seen = 0, depth = '1', cardAt = { left: 600, top: 100, 
   const legend = new MapLegend(() => plugin);
   const card = { depth, getBoundingClientRect: () => cardAt };
   const stage = { ownerDocument: { defaultView: { MutationObserver: Watch } }, querySelector: () => (Number(card.depth) > 0 ? card : null), querySelectorAll: () => [card] };
-  const canvas = { querySelector: () => stage, toggleClass() {}, querySelectorAll: () => [], getBoundingClientRect: () => ({ left: 0, top: 0, right: 1000, bottom: 700 }) };
+  const canvas = { querySelector: () => stage, toggleClass() {}, querySelectorAll: name => (name.includes('.vam-level-card') ? levelCards : []), getBoundingClientRect: () => ({ left: 0, top: 0, right: 1000, bottom: 700 }) };
   let trust = 0, root;
   const at = () => {
     const [y, x] = root.dataset.corner.split('-');
@@ -38,6 +38,13 @@ function legendHarness({ seen = 0, depth = '1', cardAt = { left: 600, top: 100, 
     text: () => dom.texts(root).filter(Boolean).join(' '),
     press: name => dom.findAll(root, item => item.tag === 'button' && (item.text ?? '').startsWith(name) || item.attrs?.['aria-label'] === name)[0].click(),
     keepOff: box => legend.keepOff(box && { getBoundingClientRect: () => box }),
+    /** The other view: the map's own card steps back, and 逐層看 draws one at `box`. */
+    levels: box => {
+      card.depth = '0';
+      levelCards.splice(0, 9, { getBoundingClientRect: () => box });
+      mount();
+      settle();
+    },
     trust: () => trust,
     corner: () => root.dataset.corner
   };
@@ -111,4 +118,20 @@ test('it steps back to its button from under a list of suggested cards, and come
   h.press('Legend');
   h.keepOff(over);
   assert.match(h.text(), /Summary only/);
+});
+
+test('opened by itself, it steps back where the level-by-level view draws a card under it; asked for, it stays', () => {
+  const under = { left: 300, top: 600, right: 500, bottom: 650 };
+  const beside = { left: 400, top: 600, right: 500, bottom: 650 };
+  const opened = legendHarness();
+  opened.settle();
+  opened.levels(beside);
+  assert.match(opened.text(), /Summary only/, 'nothing under it: it stays');
+  opened.levels(under);
+  assert.equal(opened.text(), 'Legend');
+  const asked = legendHarness({ depth: '0' });
+  asked.settle();
+  asked.press('Legend');
+  asked.levels(under);
+  assert.match(asked.text(), /Summary only/);
 });

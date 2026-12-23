@@ -3027,7 +3027,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-level-read.is-bare > .vam-level-menu { display: none; }
 .vam-level-menu-in { position: relative; }
 .vam-view .vam-level-menu .vam-level-card:not(.is-way) > .vam-level-said { color: var(--text-muted); }
-.vam-view .vam-level-menu .vam-level-card.is-here { border-color: var(--interactive-accent); background: var(--interactive-accent); color: var(--text-on-accent); }
+.vam-view .vam-level-menu .vam-level-card.is-here { --vam-here: color-mix(in srgb, var(--interactive-accent) 82%, black); border-color: var(--vam-here); background: var(--vam-here); color: var(--text-on-accent); }
 .vam-level-menu .vam-level-card:not(.is-here) .vam-level-title:is(.is-way > * > *) { color: var(--text-normal); }
 .vam-level-menu .vam-level-card .vam-level-title { display: -webkit-box; line-height: 1.2; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .vam-level-main { position: absolute; top: 10px; right: 20px; bottom: calc(58px + var(--vam-status-clearance, 0px)); min-width: 0; }
@@ -3084,7 +3084,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-view .vam-read-card.is-short { grid-template-columns: 1fr; }
 .vam-view .vam-read-card:hover { border-color: var(--interactive-accent); }
 .vam-view .vam-read-card h3 { margin: 0 0 3px; font-size: 19px; font-weight: 700; line-height: 1.35; }
-.vam-read-card h3 small { margin-inline-start: 10px; color: var(--text-accent); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.vam-read-card h3 small { margin-inline-start: 10px; color: color-mix(in srgb, var(--text-accent) 85%, var(--text-normal)); font-size: 14px; font-weight: 600; white-space: nowrap; }
 .vam-view .vam-read-card-said p { margin: 0; font-size: 16px; line-height: 1.5; }
 .vam-read-card-points { align-self: stretch; display: flex; flex-direction: column; max-height: 260px; min-width: 0; overflow: hidden; padding-inline-start: 22px; border-inline-start: 1px solid var(--background-modifier-border); color: var(--text-muted); font-size: 15.5px; line-height: 1.5; }
 .vam-read-card-points.is-cut { mask-image: linear-gradient(#000 calc(100% - 56px), transparent); }

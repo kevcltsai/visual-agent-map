@@ -11,6 +11,8 @@ import type VisualAgentMapPlugin from "../../main";
 export const LEGEND_MARKS = 1;
 /** The corners it may open in by itself, in this order (styles.css `[data-corner]`); the button always stands in the first. */
 const CORNERS = ["bottom-left", "bottom-right", "top-left", "top-right"] as const;
+/** The cards 逐層看 draws in place of the map's own. */
+const LEVEL_CARDS = ".vam-level-layer .vam-level-card";
 /** What else stands over the canvas and must stay in sight, the names of the trees included. */
 const CONTROLS =
   ".vam-zoom-controls, .vam-map-tools, .vam-map-search, .vam-plain-bar, .vam-selection-bar, .vam-branch-focus, .vam-exit-focus, .vam-tree-zone text, .vam-level-switch, .vam-suggest-panel";
@@ -30,10 +32,13 @@ const TRUST = [
 /**
  * 圖例, bottom left of the map: what the sheets under a card and the colour of its frame mean. A small button; it opens by itself the
  * first time a card has more than a summary, and never again once it was closed, on any map. By itself it opens in the first corner
- * where it covers no card (bottom left first) and stays the button when no corner is free. One per map view.
+ * where it covers no card (bottom left first) and stays the button when no corner is free. It steps back again where 逐層看 then draws a
+ * card under it. One per map view.
  */
 export class MapLegend {
   private open = false;
+  /** Nobody asked for it: it opened by itself. */
+  private byItself = false;
   /** A card is being read: an open legend steps back to its button until it is asked for. */
   private aside = false;
   /** The suggested cards of the selected card stand where the open legend does: it steps back until they are gone. */
@@ -53,7 +58,8 @@ export class MapLegend {
     this.openTrust = openTrust;
     this.root = controls.createDiv("vam-map-legend");
     this.draw();
-    this.waitForMarks();
+    if (this.open && this.byItself) this.later(() => this.leaveLevelCards(), STILL_MS);
+    else this.waitForMarks();
   }
 
   /** 逐層看 opened a card, or came back to the whole map. */
@@ -89,6 +95,7 @@ export class MapLegend {
     this.asked = open && this.under;
     this.aside = this.under = false;
     this.open = open;
+    this.byItself = false;
     this.corner = CORNERS[0];
     this.draw();
     this.root?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
@@ -160,6 +167,19 @@ export class MapLegend {
     });
   }
 
+  /** The free corner was found over the map's own cards; 逐層看 draws others in other places. */
+  private leaveLevelCards(): void {
+    const { root, canvas } = this;
+    if (!root?.isConnected || !canvas || !this.byItself || this.aside || this.under) return;
+    const box = screenRect(root);
+    const cards = canvas.querySelectorAll(LEVEL_CARDS);
+    if (!Array.from(cards, screenRect).some(card => rectsIntersect(card, box))) return;
+    this.open = this.byItself = false;
+    this.corner = CORNERS[0];
+    this.draw();
+    this.waitForMarks();
+  }
+
   private stop(): void {
     this.watch?.disconnect();
     this.watch = null;
@@ -204,10 +224,16 @@ export class MapLegend {
     this.open = true;
     this.draw();
     const area = canvas.getBoundingClientRect();
-    const taken = [...cardBoxes(stage), ...Array.from(canvas.querySelectorAll(CONTROLS), screenRect)];
+    const taken = [
+      ...cardBoxes(stage),
+      ...Array.from(canvas.querySelectorAll(`${CONTROLS}, ${LEVEL_CARDS}`), screenRect)
+    ];
     for (const corner of CORNERS) {
       root.dataset.corner = this.corner = corner;
-      if (legendFits(root.getBoundingClientRect(), area, taken)) return this.stop();
+      if (legendFits(root.getBoundingClientRect(), area, taken)) {
+        this.byItself = true;
+        return this.stop();
+      }
     }
     this.open = false;
     this.corner = CORNERS[0];

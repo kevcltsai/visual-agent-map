@@ -4246,7 +4246,13 @@ export const en = {
   "ui.research_pick_full_only": "Needs full research",
   "ui.research_pick_start_quick_0": "Start quick research ({0})",
   "ui.research_pick_rewrites": "Ticked cards with content are rewritten; the old version is backed up.",
+  "ui.research_pick_rewrites_own":
+    "These cards may hold text you wrote. It is replaced, and the old version is backed up.",
   "ui.research_pick_tokens_0_1": "About {0}M–{1}M tokens",
+  "ui.research_pick_minutes_0": "About {0} min",
+  "ui.research_pick_checked": "Checks the web pages again",
+  "ui.research_pick_unchecked": "Sources are not checked",
+  "ui.research_pick_stay_0": "Left as they are, because they need full research: {0}",
   "ui.research_rest_0": "Finish the other {0} cards",
   "ui.plan_then_search": "Plan, then look up",
   "ui.sentence_end": ".",

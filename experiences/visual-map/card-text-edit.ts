@@ -383,7 +383,24 @@ export class CardTextEdit {
         this.saveTyped(
           node,
           input,
-          () => this.mapWrite.noteChange(node, { title: name }),
+          () =>
+            this.mapWrite.noteChange(node, { title: name }, entry => {
+              const history = this.history;
+              const created = edit?.createdStep;
+              if (created && history.undoEntry === created) {
+                history.replaceLast({
+                  label: created.label,
+                  undo: async scope => {
+                    await entry.undo(scope);
+                    await created.undo(scope);
+                  },
+                  redo: async scope => {
+                    await created.redo(scope);
+                    await entry.redo(scope);
+                  }
+                });
+              } else history.push(entry);
+            }),
           () => this.notes.get(node.id)?.title === name,
           () => {
             this.inlineName = {

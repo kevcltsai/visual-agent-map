@@ -176,12 +176,20 @@ export class MapLegend {
     }, 0);
   }
   private showsMarks(stage: HTMLElement): boolean {
-    return !this.aside && !!stage.querySelector('.vam-node:is([data-depth="1"], [data-depth="2"]):not(.is-in-levels)');
+    // Level-view cards carry the same marks, but the legend opening over that map covers the cards.
+    return (
+      !this.aside &&
+      !!stage.querySelector(
+        '.vam-node:is([data-depth="1"], [data-depth="2"]):not(.is-in-levels):not(.vam-level-card):not(.vam-read-card)'
+      )
+    );
   }
   private openWhereFree(stage: HTMLElement): void {
     const { root, canvas } = this;
     // Closed in another tab meanwhile, or this tab is not on the screen.
     if (!root?.isConnected || !root.offsetParent || !canvas || !this.unseen) return;
+    // A narrow canvas has no free corner: the open legend would cover the map.
+    if (canvas.clientWidth < 820) return;
     this.open = true;
     this.draw();
     const area = canvas.getBoundingClientRect();

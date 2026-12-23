@@ -58,7 +58,7 @@ export function chatActionLabel(
   switch (action.kind) {
     case "add_child": {
       const label = action.parentId
-        ? t("ui.map_chat_do_add_child_0", action.title)
+        ? t("ui.map_chat_do_add_child_under_0_1", title(action.parentId), action.title)
         : t("ui.map_chat_do_add_root_0", action.title);
       return action.question ? label + "\n" + action.question : label;
     }

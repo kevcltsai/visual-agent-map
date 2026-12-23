@@ -151,6 +151,12 @@ export class History<
   dropRedo(): void {
     this.future.pop();
   }
+  /** Replaces the step undo would take back, so a rename of a card just added stays one step with the add. */
+  replaceLast(entry: T): void {
+    if (!this.past.length) return this.push(entry);
+    this.past[this.past.length - 1] = entry;
+    this.future = [];
+  }
   undo(): T | undefined {
     const entry = this.past.pop();
     if (entry) this.future.push(entry);

@@ -222,8 +222,24 @@ test('a card open for reading: the conclusion right under the title, then why it
   assert.deepEqual(plain(rows).slice(1, 5), ['vam-read-head', 'vam-read-line', 'vam-read-failed', 'vam-read-why']);
   assert.match(dom.texts(page.children[1]).join('|'), /Affected/);
   assert.equal(dom.texts(page.children[4]).join(''), 'A card below changed. Next: Integrate');
+  const pathRoot = dom.element('div');
+  const up = { ...marked, id: 'root', title: 'Root', line: 'Parent summary stays out of the path.', tag: null };
+  drawReadingPage(pathRoot, { card: marked, path: [up], kids: [], show: 'text', related: false }, { naming: () => false, marks() {}, tools() {}, markdown() {}, relatedBack() {}, again() {}, open() {}, show() {}, whole() {}, relatedList() {}, menu() {} });
+  const pathText = dom.texts(pathRoot.querySelector('.vam-read-path')).join(' ');
+  assert.match(pathText, /Root/);
+  assert.match(pathText, /A/);
+  assert.doesNotMatch(pathText, /Parent summary/);
   page.querySelector('.vam-read-failed').querySelector('button').click();
   assert.deepEqual(again, ['a']);
+});
+
+test('a message that names one card aims the chat at that card, even when a shorter title sits inside the name', () => {
+  const { cardNamedIn } = replay.load('experiences/visual-map/map-chat-conversation.ts', { obsidian });
+  const cards = [{ id: 'a', title: '地點' }, { id: 'b', title: '地點與店面' }, { id: 'c', title: '菜單' }];
+  assert.equal(cardNamedIn('在地點與店面下加一張', cards), 'b');
+  assert.equal(cardNamedIn('看看菜單', cards), 'c');
+  assert.equal(cardNamedIn('地點和菜單都看看', cards), null);
+  assert.equal(cardNamedIn('隨便說說', cards), null);
 });
 
 test('查不到來源: a press on the tag, on the map or in 逐層看, says why, researches again or puts the tag away; a new text brings it back', () => {

@@ -103,7 +103,7 @@ export function openStylePopover(
     if (color) swatch.dataset.topicColorSwatch = color;
     else swatch.addClass("is-none");
   }
-  const toggles = row(t("ui.topic_style"));
+  const toggles = row(t("ui.topic_style_emphasis"));
   for (const id of TOGGLES)
     choice(
       toggles,

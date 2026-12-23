@@ -123,6 +123,13 @@ export function drawFace(parent: HTMLElement, card: LevelCard, look: FaceLook): 
     line.style.setProperty("--vam-level-lines", String(lines));
   }
   drawTag(el, card);
-  if (look.more) el.createDiv({ cls: "vam-level-more", text: t("ui.level_cards_0", look.more) });
+  if (look.more) {
+    const more = el.createEl("button", {
+      cls: "vam-level-more",
+      text: t("ui.level_cards_0", look.more),
+      attr: { type: "button" }
+    });
+    more.addEventListener("click", event => event.stopPropagation());
+  }
   return el;
 }

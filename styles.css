@@ -3016,6 +3016,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-level-tag:is(.is-name > *, .vam-read-head > *, h3 > *) { position: static; flex: none; margin-inline-start: 8px; font-weight: 500; }
 .vam-level-menu .vam-level-tag { display: none; }
 .vam-level-switch.is-fixed { left: 12px; top: 10px; z-index: 2; margin: 0; transform: none; }
+.vam-toolbar .vam-level-switch { position: static; margin: 0; transform: none; }
 .vam-level-switch.is-away { display: none; }
 .vam-level-switch.is-cut { visibility: hidden; }
 .is-name > .vam-level-status:not(.vam-status-error), .vam-level-menu .is-name > .vam-level-status { width: 7px; overflow: hidden; color: transparent; }
@@ -3066,7 +3067,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-read-points { margin-bottom: 16px; border-bottom: 1px solid var(--background-modifier-border); }
 .vam-read-points:last-child { margin-bottom: 0; border-bottom: 0; }
 .vam-read-empty { color: var(--text-muted); }
-.vam-canvas.is-level-reading .vam-zoom-controls > :is([data-icon="minus"], [data-icon="plus"], .vam-select-toggle, .vam-controls-sep, .vam-layout-button) { display: none; }
+.vam-canvas.is-level-reading .vam-zoom-controls > :is([data-icon="minus"], [data-icon="plus"], .vam-select-toggle, .vam-controls-sep) { display: none; }
 @container vam-level-read (max-width: 760px) { .vam-view .vam-read-card { grid-template-columns: 1fr; gap: 8px; } .vam-read-card-points { padding-inline-start: 0; border-inline-start: 0; } .vam-read-head { flex-wrap: wrap; padding-bottom: 6px; } .vam-view .vam-read-title { flex: 1 1 100%; font-size: 21px; } }
 .vam-canvas.is-level-reading .vam-map-legend { bottom: calc(12px + var(--vam-status-clearance, 0px)); }
 /* 「相關卡片」 (experiences/visual-map/related-cards/): the list, its small window in 「摘要全開」, the way back and the marked sentence. */
@@ -3124,3 +3125,15 @@ h3 > .vam-read-kind { margin-inline-start: 10px; }
 .vam-more-options > summary { cursor: pointer; }
 .vam-more-options-now { margin-inline-start: var(--size-4-2); color: var(--text-muted); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; }
 .vam-more-options-body { display: flex; flex-direction: column; gap: var(--size-4-2); padding-top: var(--size-4-3); }
+/* Narrow reading: siblings sit above the card so the title and the cards below stay on the screen. */
+.vam-level-menu-label, .vam-level-siblings-label { color: var(--text-muted); font-size: 12px; font-weight: 600; }
+.vam-level-menu-label { padding: 10px 14px 0; }
+.vam-view button.vam-level-more, .vam-view button.vam-read-below { height: auto; padding: 0; border: 0; background: transparent; box-shadow: none; color: inherit; font: inherit; cursor: pointer; }
+.vam-read-here { overflow: hidden; text-overflow: ellipsis; }
+.vam-read-root { display: inline-flex; margin-inline-end: 4px; vertical-align: -2px; }
+.vam-read-root svg { width: 14px; height: 14px; }
+.vam-level-read.is-stacked .vam-level-main, .vam-level-main.is-stacked-main { left: 12px; right: 12px; top: 10px; }
+.vam-level-siblings { display: flex; flex: none; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.vam-level-siblings-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.vam-view .vam-level-siblings-row button { flex: none; height: auto; padding: 4px 10px; border: 1px solid var(--background-modifier-border); border-radius: 8px; background: var(--background-primary); box-shadow: none; }
+.vam-view .vam-level-siblings-row button[aria-current="true"] { border-color: var(--interactive-accent); }

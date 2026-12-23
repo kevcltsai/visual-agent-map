@@ -170,6 +170,10 @@ export class LayoutControls {
       this.fit();
     });
   }
+  /** Opens the layout menu from the header or a key, not only from the bottom-right button. */
+  showLayoutMenu(event?: MouseEvent): void {
+    this.openLayoutMenu(event);
+  }
   /**
    * "Layout" at the bottom right: Tidy map (key T) first, then direction, spacing and expand / collapse. Beside the zoom bar, at the
    * bottom left of the same layer, stands the legend of a map with cards; `openTrust` is its 「怎麼提高可信度」.

@@ -1,6 +1,6 @@
 import { type ChatRun } from "./chat-action-writer";
 import { t } from "../../i18n";
-import { type MapDocument, type MapNode } from "../../map-model";
+import { type MapDocument } from "../../map-model";
 import type VisualAgentMapPlugin from "../../main";
 import type { MapSession } from "./session/map-session";
 import type { ChatTurnState } from "./chat-turn-state";
@@ -53,12 +53,6 @@ export class ChatHighlight {
   }
   private get runAvailability(): RunAvailability {
     return this.host.runAvailability();
-  }
-  /** The root of the branch a reply made: its first card without a parent, else the first card it made. */
-  private chatBranchRoot(run: ChatRun): MapNode | undefined {
-    const nodes = this.map?.nodes ?? [];
-    const fresh = run.created.map(id => nodes.find(node => node.id === id)).filter((n): n is MapNode => !!n);
-    return fresh.find(node => !node.parentId) ?? fresh[0];
   }
   chatSelect(ids: string[]): void {
     if (this.closed || !this.map) return;
@@ -150,17 +144,8 @@ export class ChatHighlight {
    * (A topic chat does not call this: it does not move the user's selection.)
    */
   selectReply(run: ChatRun, same: () => boolean): void {
-    const branchRoot = run.ringImages?.size ? undefined : this.chatBranchRoot(run);
-    if (run.ringImages?.size) {
-      if (same() && !this.closed) this.host.applySelectionChange(this.selection.clickEmpty());
-    } else if (branchRoot && same() && !this.closed) {
-      // Selecting the reply's branch root must not pan the view to fit its tool row (#56: a finished reply never moves the picture).
-      this.keepCanvasOnSelect = true;
-      try {
-        this.host.applySelectionChange(this.selection.setSelected(branchRoot.id));
-      } finally {
-        this.keepCanvasOnSelect = false;
-      }
-    }
+    // A ring dims every other line while a card is selected, so that reply still clears the selection.
+    // Any other reply leaves the card the user chose: a new card must not become the chat's target.
+    if (run.ringImages?.size && same() && !this.closed) this.host.applySelectionChange(this.selection.clickEmpty());
   }
 }

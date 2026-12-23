@@ -21,7 +21,9 @@ export function drawRelatedList(parent: HTMLElement, state: RelatedState | undef
   };
   if (!state) return;
   if (state.phase === "busy") {
+    // The search can take several seconds before it is "slow": say so from the first paint, with Stop once it is slow.
     if (state.slow) button(say(t("ui.related_finding")), t("ui.related_stop"), actions.stop);
+    else say(t("ui.related_finding"));
     return;
   }
   if (state.phase !== "found" || !state.rows.length) {

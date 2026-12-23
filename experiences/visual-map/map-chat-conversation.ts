@@ -111,6 +111,8 @@ export interface MapChatConversationPorts {
   map(): Pick<MapDocument, "id" | "nodes" | "title"> | null;
   notesLoading(): boolean;
   selectionIds(): string[];
+  /** Makes this card the chat target, so the chip matches the card the reply will change. */
+  aimTarget?(id: string): void;
   imageId(): string | null;
   chain(): Pick<
     MapChatChainRunner,
@@ -697,6 +699,15 @@ export class MapChatConversation {
     }
   }
   /** Sends the draft: usage notice, one request, a streamed answer, then every action it asked for, once (or a plan to confirm first). */
+  /** Named card, else the chip/selection the message was sent with. */
+  private chatTargets(message: string): string[] {
+    const named = cardNamedIn(
+      message,
+      (this.ports.map()?.nodes ?? []).map(node => ({ id: node.id, title: this.ports.chain().titleOf(node.id) }))
+    );
+    if (named) this.ports.aimTarget?.(named);
+    return named ? [named] : this.ports.selectionIds();
+  }
   async sendMapChat(again?: MapChatOrigin, restore?: string, retryOf?: ChatChainRun): Promise<void> {
     const chat = this.ports.panel();
     // A message typed while a plan or a choice is being applied waits for it like a follow-up (it is sent when that ends).
@@ -754,7 +765,7 @@ export class MapChatConversation {
       : {
           text: message,
           chips: chat.attachments(),
-          selectedIds: this.ports.selectionIds(),
+          selectedIds: this.chatTargets(message),
           // Only the id: the picture is read again (a retry too) when the request is built, and never kept.
           ...(imageId ? { imageId } : {})
         };
@@ -1013,11 +1024,20 @@ export class MapChatConversation {
             // The user's "no pictures this time" (this request's own words: the message and its follow-ups, never an automatic
             // round's question) wins over the reply's fields; the plan gate, the call estimate and the run below all read the result.
             // A reply that limited it to some cards only is kept as it is, and so is every later round of this request.
-            const images = applyUserImagesOff(
-              resolveSelectionTargets(outcome.actions),
+            const named = cardNamedIn(
               fullMessage,
-              run.imagesFollowModel === true
+              (this.ports.map()?.nodes ?? []).map(node => ({ id: node.id, title: this.ports.chain().titleOf(node.id) }))
             );
+            const aimed = named
+              ? resolveSelectionTargets(outcome.actions).map(action =>
+                  action.kind === "add_child" &&
+                  !(action.parentId ?? "").startsWith("new:") &&
+                  action.parentId !== named
+                    ? { ...action, parentId: named }
+                    : action
+                )
+              : resolveSelectionTargets(outcome.actions);
+            const images = applyUserImagesOff(aimed, fullMessage, run.imagesFollowModel === true);
             if (images.mixed) run.imagesFollowModel = true;
             const result =
               outcome.droppedOnRetry && !outcome.actions.length
@@ -1449,6 +1469,17 @@ export class MapChatConversation {
 
 const addedCards = (result: MapChatResult): number =>
   result.actions.filter(action => action.kind === "add_child").length;
+
+/** The one card whose title the message names. A shorter title inside that name does not count as a second card. */
+export function cardNamedIn(message: string, cards: readonly { id: string; title: string }[]): string | null {
+  const hits = cards
+    .filter(card => card.title.trim().length >= 2 && message.includes(card.title.trim()))
+    .sort((a, b) => b.title.length - a.title.length);
+  const best = hits[0];
+  if (!best) return null;
+  if (hits.some(card => card.id !== best.id && !best.title.includes(card.title))) return null;
+  return best.id;
+}
 
 /**
  * The cards a plan names: every id its actions carry, also inside a book plan's structure items and plan

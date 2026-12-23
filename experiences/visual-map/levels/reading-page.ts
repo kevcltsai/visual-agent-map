@@ -1,5 +1,6 @@
 // The reading screen of 逐層看: the path, the title, one conclusion, and the cards below or the text. It knows which card is read and
 // how much room it has, never which layout the map has or what the menu beside it looks like.
+import { setIcon } from "obsidian";
 import { t } from "../../../i18n";
 import { paintCardTrust } from "../card-trust";
 import { drawTag, paintCardMarks, type LevelCard } from "./level-face";
@@ -40,7 +41,7 @@ export function drawReadingPage(parent: HTMLElement, page: ReadingPage, actions:
   const { card, path, kids } = page;
   const root = parent.createDiv("vam-read-page");
   actions.relatedBack(root);
-  drawPath(root, path, actions);
+  drawPath(root, path, card, actions);
   const head = root.createDiv("vam-read-head");
   const title = head.createEl("h2", {
     cls: "vam-read-title",
@@ -74,19 +75,25 @@ function drawFailure(root: HTMLElement, { id, failed, status }: LevelCard, actio
   again.addEventListener("click", () => actions.again(id));
 }
 
-function drawPath(root: HTMLElement, path: readonly LevelCard[], actions: ReadingActions): void {
+function drawPath(root: HTMLElement, path: readonly LevelCard[], card: LevelCard, actions: ReadingActions): void {
   const bar = root.createDiv({ cls: "vam-read-path", attr: { role: "navigation", "aria-label": t("ui.level_path") } });
-  const step = (text: string, go: () => void): void => {
-    const button = bar.createEl("button", { text, attr: { type: "button", title: text } });
+  const step = (text: string, go: () => void, rootStep = false): void => {
+    const button = bar.createEl("button", { attr: { type: "button", title: text } });
+    if (rootStep) {
+      const icon = button.createSpan({ cls: "vam-read-root", attr: { "aria-hidden": "true" } });
+      setIcon(icon, "home");
+    }
+    button.createSpan({ text });
     button.addEventListener("click", go);
   };
-  if (!path.length) return step(t("ui.level_back_whole"), () => actions.whole());
-  path.forEach((up, i) => {
-    if (i) bar.createSpan({ text: "›", attr: { "aria-hidden": "true" } });
-    step(up.title, i ? () => actions.open(up.id) : () => actions.whole());
-  });
-  const above = path[path.length - 1].line;
-  if (above) bar.createSpan({ cls: "vam-read-above", text: above });
+  if (!path.length) step(t("ui.level_back_whole"), () => actions.whole());
+  else
+    path.forEach((up, i) => {
+      if (i) bar.createSpan({ text: "›", attr: { "aria-hidden": "true" } });
+      step(up.title, i ? () => actions.open(up.id) : () => actions.whole(), i === 0);
+    });
+  if (path.length) bar.createSpan({ text: "›", attr: { "aria-hidden": "true" } });
+  bar.createSpan({ cls: "vam-read-here", text: card.title, attr: { "aria-current": "page", title: card.title } });
 }
 
 function drawTabs(head: HTMLElement, { kids, path, show, related }: ReadingPage, actions: ReadingActions): void {
@@ -115,7 +122,17 @@ function drawKids(root: HTMLElement, kids: readonly LevelCard[], actions: Readin
     const title = left.createEl("h3", { text: kid.title, attr: { dir: "auto" } });
     if (kid.kind) title.createSpan({ cls: "vam-read-kind", text: kid.kind });
     drawTag(title, kid);
-    if (kid.below.length) title.createEl("small", { text: t("ui.level_below_0", kid.below.length) });
+    if (kid.below.length) {
+      const chip = title.createEl("button", {
+        cls: "vam-read-below",
+        text: t("ui.level_below_0", kid.below.length),
+        attr: { type: "button" }
+      });
+      chip.addEventListener("click", event => {
+        event.stopPropagation();
+        actions.open(kid.id);
+      });
+    }
     actions.marks(left, kid.id);
     if (kid.line) left.createEl("p", { text: kid.line, attr: { dir: "auto" } });
     if (kid.below.length) {

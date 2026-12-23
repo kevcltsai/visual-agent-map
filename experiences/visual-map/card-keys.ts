@@ -10,9 +10,7 @@ import { type TopicChatWindows } from "./topic-chat-window";
 /** Alt+arrow: how far a card trades places with its siblings (Up/Left earlier, Down/Right later). */
 const ARROW_OFFSETS = new Map<string, -1 | 1>([
   ["ArrowUp", -1],
-  ["ArrowLeft", -1],
-  ["ArrowDown", 1],
-  ["ArrowRight", 1]
+  ["ArrowDown", 1]
 ]);
 
 /** What the card's mouse and key input needs from the map view. */

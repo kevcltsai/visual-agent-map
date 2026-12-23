@@ -633,7 +633,7 @@ export const en = {
   "ui.outline_links_0": "{0} links",
   "ui.topic_color": "Color",
   "ui.topic_color_none": "None",
-  "ui.topic_style": "Style",
+  "ui.topic_style": "Card style",
   "ui.topic_appearance": "Appearance",
   "ui.topic_style_bold": "Bold",
   "ui.topic_style_size": "Text size",
@@ -646,6 +646,7 @@ export const en = {
   "ui.topic_style_border_thick": "Thick border",
   "ui.topic_style_line_thick": "Thick line",
   "ui.topic_style_aria_0": "Style: {0}",
+  "ui.topic_style_emphasis": "Emphasis",
   "ui.add_kind_0": "Add {0}",
   "ui.new_kind_0": "New {0}",
   "ui.hypothesis_tag_undecided": "Hypothesis · Undecided",
@@ -745,7 +746,7 @@ export const en = {
   "ui.remove_only_the_map_file_keep_all_topic_notes_undo_is_availa":
     "Remove only the map file. Keep all card notes. Restore is available in this Obsidian session.",
   "ui.review": "Review",
-  "ui.more_mind_map_actions": "More mind map actions",
+  "ui.more_mind_map_actions": "Whole map",
   "ui.more_options": "More options",
   "ui.more_options_place_0": "Goes to: {0}",
   "ui.more_options_quick_research": "With quick research",
@@ -1156,7 +1157,7 @@ export const en = {
   "ui.card_tool_note": "Note",
   "ui.card_tool_add_summary": "Add summary",
   "ui.card_tool_note_label": "Note: open in the right sidebar (Cmd/Ctrl-click: new tab)",
-  "ui.card_tool_more": "More card actions",
+  "ui.card_tool_more": "This card",
   "ui.card_tool_add_other": "Add another type",
   "ui.card_tool_ai": "AI",
   "ui.card_tool_ai_label": "What AI can do with this card",
@@ -1674,6 +1675,7 @@ export const en = {
   "ui.map_chat_line_skipped_0_1": "Skipped: {0} ({1})",
   "ui.map_chat_line_failed_0_1": "Failed: {0} ({1})",
   "ui.map_chat_do_add_child_0": "Add subcard “{0}”",
+  "ui.map_chat_do_add_child_under_0_1": "Add subcard “{1}” under “{0}”",
   "ui.map_chat_do_add_root_0": "Add top-level card “{0}”",
   "ui.map_chat_do_rename_0": "Rename card to “{0}”",
   "ui.map_chat_do_summary_0": "Update the summary of “{0}”",
@@ -4591,6 +4593,7 @@ export const en = {
   "ui.level_path": "Cards above",
   "ui.level_back_whole": "Whole map",
   "ui.level_sentence_gap": ". ",
+  "ui.level_siblings_0": "{0} on this level",
   "ui.recently_removed": "Recently removed",
   "ui.recently_removed_none": "No removed cards",
   "ui.related_cards": "Related cards",
@@ -4600,7 +4603,8 @@ export const en = {
   "ui.related_none": "Your other maps say nothing about this.",
   "ui.related_again": "Search again",
   "ui.related_old": "This card or your other maps have changed since.",
-  "ui.related_back_0": "Back to “{0}”"
+  "ui.related_back_0": "Back to “{0}”",
+  "ui.reorder_done": "Moved among its siblings."
 } as const;
 
 export type TranslationKey = keyof typeof en;

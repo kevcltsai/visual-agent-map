@@ -579,7 +579,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.outline_links_0": "网址 {0} 个",
   "ui.topic_color": "颜色",
   "ui.topic_color_none": "无",
-  "ui.topic_style": "样式",
+  "ui.topic_style": "卡片样式",
   "ui.topic_appearance": "外观",
   "ui.topic_style_bold": "粗体",
   "ui.topic_style_size": "字号",
@@ -592,6 +592,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.topic_style_border_thick": "粗外框",
   "ui.topic_style_line_thick": "粗连线",
   "ui.topic_style_aria_0": "样式：{0}",
+  "ui.topic_style_emphasis": "强调",
   "ui.add_kind_0": "添加{0}",
   "ui.new_kind_0": "新{0}",
   "ui.hypothesis_tag_undecided": "假设・未定",
@@ -687,7 +688,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.remove_only_the_map_file_keep_all_topic_notes_undo_is_availa":
     "只移除心智图文件，保留所有卡片笔记；可在这次 Obsidian 工作阶段还原。",
   "ui.review": "查看",
-  "ui.more_mind_map_actions": "更多心智图操作",
+  "ui.more_mind_map_actions": "整张图",
   "ui.more_options": "更多选项",
   "ui.more_options_place_0": "放在：{0}",
   "ui.more_options_quick_research": "加入后做快速研究",
@@ -1080,7 +1081,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.card_tool_note": "笔记",
   "ui.card_tool_add_summary": "加摘要",
   "ui.card_tool_note_label": "笔记：在右侧栏打开（⌘／Ctrl 点＝新标签页）",
-  "ui.card_tool_more": "更多卡片操作",
+  "ui.card_tool_more": "这张卡",
   "ui.card_tool_add_other": "添加其他类型",
   "ui.card_tool_ai": "AI",
   "ui.card_tool_ai_label": "AI 能对这张卡片做的事",
@@ -1568,6 +1569,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_line_skipped_0_1": "略过：{0}（{1}）",
   "ui.map_chat_line_failed_0_1": "失败：{0}（{1}）",
   "ui.map_chat_do_add_child_0": "新增子卡片“{0}”",
+  "ui.map_chat_do_add_child_under_0_1": "在「{0}」下新增子卡片「{1}」",
   "ui.map_chat_do_add_root_0": "新增最上层卡片“{0}”",
   "ui.map_chat_do_rename_0": "把卡片改名为“{0}”",
   "ui.map_chat_do_summary_0": "更新“{0}”的摘要",
@@ -4277,6 +4279,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.level_path": "上层卡片",
   "ui.level_back_whole": "整张图",
   "ui.level_sentence_gap": "。",
+  "ui.level_siblings_0": "同层 {0} 张",
   "ui.recently_removed": "最近移除",
   "ui.recently_removed_none": "没有移除过的卡片",
   "ui.related_cards": "相关卡片",
@@ -4286,5 +4289,6 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.related_none": "你的其他图里没有讲到这个。",
   "ui.related_again": "再找一次",
   "ui.related_old": "找过之后，这张卡或其他图有改过",
-  "ui.related_back_0": "回“{0}”"
+  "ui.related_back_0": "回“{0}”",
+  "ui.reorder_done": "已在同层中移动。"
 };

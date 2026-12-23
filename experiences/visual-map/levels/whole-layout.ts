@@ -292,5 +292,7 @@ function close(
   const w = Math.max(...list.map(box => box.x + box.w)),
     h = Math.max(...list.map(box => box.y + box.h));
   const fits = Math.min(1, (width - 60) / (w + 48), (height - 110) / (h + 48));
-  return { ...made, width: w, height: h, zoom: asIs ? 1 : Math.max(fits, least), top: asIs ? top : null };
+  // 14.5px body text stays at least 9px on the screen; a map that does not fit at that zoom is panned.
+  const floor = Math.max(least, 9 / 14.5);
+  return { ...made, width: w, height: h, zoom: asIs ? 1 : Math.max(fits, floor), top: asIs ? top : null };
 }

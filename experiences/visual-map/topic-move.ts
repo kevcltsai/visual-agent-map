@@ -35,7 +35,7 @@ import { sideFromOffset } from "../../layouts/balanced";
 import { TopicTreeModal } from "../../ui/modals/topic-tree-modal";
 import { RecentlyRemoved } from "./recently-removed";
 import { type OutlineMove } from "../../ui/outline-view";
-import { type TFile, type App } from "obsidian";
+import { Notice, type TFile, type App } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
 
 export interface TopicMoveHost {
@@ -377,8 +377,8 @@ export class TopicMove {
     );
   }
   /**
-   * Alt+Up/Down (Left/Right): the card trades places with the sibling before or after it, and the branch is laid out again in
-   * that order. One undo step. Nothing is written when the card is already first or last.
+   * Alt+Up/Down: the card trades places with the sibling before or after it, and the branch is laid out again in
+   * that order. One undo step. Nothing is written when the card is already first or last. Alt+Left/Right stay free for going back.
    */
   /** `focusCard` false: the caller (the outline) keeps the keyboard focus, so the repaint does not move it to the canvas card. */
   async shiftSiblingByKey(node: MapNode, offset: -1 | 1, focusCard = true): Promise<void> {
@@ -397,6 +397,7 @@ export class TopicMove {
         if (layoutOf(change).direction === "timeline" && parent && !parent.parentId) this.mapLayout.arrangeAll(change);
         else this.mapLayout.arrangeBranch(change, parentId, new Set(descendants(change.nodes, parentId)), undefined);
       });
+      new Notice(t("ui.reorder_done"));
     } finally {
       this.mapCanvas.focusNodeId = null;
     }

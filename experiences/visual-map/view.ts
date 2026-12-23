@@ -786,7 +786,18 @@ export class VisualAgentMapView extends ItemView {
     return "brain-circuit";
   }
   getState(): Record<string, unknown> {
-    return { file: this.path };
+    return { file: this.path, level: this.levels.readingId, show: this.levels.readingShow };
+  }
+  /** True while a history step is being put back, so that step is not recorded again. */
+  private restoringLevel = false;
+  private rememberLevelPlace(): void {
+    // Obsidian's leaf history is not in the public types; the running app has pushState and getHistoryState.
+    const leaf = this.leaf as typeof this.leaf & {
+      history?: { pushState(state: unknown): void };
+      getHistoryState?: () => unknown;
+    };
+    if (this.restoringLevel || !leaf?.history?.pushState || !leaf.getHistoryState) return;
+    leaf.history.pushState(leaf.getHistoryState());
   }
   /** A map is on its way to this tab (the tab was opened for it, or a state change is opening it): the default map must not open. */
   private mapOpenPending(): boolean {
@@ -846,6 +857,18 @@ export class VisualAgentMapView extends ItemView {
       result.layout = true;
     }
     await super.setState(state, result);
+    if ("level" in state) this.restoreLevelPlace(state);
+  }
+  private restoreLevelPlace(state: Record<string, unknown>): void {
+    const id = typeof state.level === "string" ? state.level : null;
+    const show = state.show === "text" || state.show === "related" || state.show === "kids" ? state.show : "kids";
+    if ((this.levels.readingId ?? null) === id && (!id || this.levels.readingShow === show)) return;
+    this.restoringLevel = true;
+    try {
+      this.levels.restorePlace(id, show);
+    } finally {
+      this.restoringLevel = false;
+    }
   }
   /** Keeps the chat's current-note chip and the source-note guess in step with which notes are open and shown. */
   private registerWorkspaceEvents(): void {
@@ -1303,7 +1326,9 @@ export class VisualAgentMapView extends ItemView {
       cardMarks: () => this.cardMarks,
       cardMenu: () => this.cardMenu,
       cardTextEdit: () => this.cardTextEdit,
-      researchAgain: id => this.researchStatus.researchAgain(id)
+      researchAgain: id => this.researchStatus.researchAgain(id),
+      rememberPlace: () => this.rememberLevelPlace(),
+      fitMap: () => this.mapCamera.fit()
     }));
   }
   private relatedJumpsState?: RelatedJumps;
@@ -2701,6 +2726,7 @@ export class VisualAgentMapView extends ItemView {
       organize: () => this.mapQueue.enqueue(() => this.looseNotes.openOrganizer()),
       repair: () => this.mapQueue.enqueue(() => this.mapFiles.repairMissingTopic()),
       shortcuts: () => this.openKeyboardShortcuts(),
+      layout: () => this.layoutControls.showLayoutMenu(),
       ...(this.plugin.feedback?.available ? { feedback: () => this.plugin.feedback.report() } : {})
     });
     this.uiParts.showMenuUnder(menu, event);
@@ -2877,6 +2903,7 @@ export class VisualAgentMapView extends ItemView {
         else this.mapFiles.openMapSwitcher();
       });
     }
+    this.levels.paintToolbarSwitch(toolbar);
     this.headerBar.renderNewMapButton(toolbar);
     if (this.map && this.map.nodes.length && !this.noteLoading.notesLoading() && !this.bookBar.showsBookBar())
       this.researchPaint.renderResearchProgress(toolbar, this.treeProof.levels.plainProgress());
@@ -4257,6 +4284,10 @@ export class VisualAgentMapView extends ItemView {
       applyActions: (...args) => this.chatReplyLoop.applyMapChatActions(...args), // read at call time (may be wrapped)
       notesLoading: () => this.noteLoading.notesLoading(),
       selectionIds: () => this.chatControl.chatSelectionIds(),
+      aimTarget: id => {
+        const node = this.map?.nodes.find(item => item.id === id);
+        if (node) this.selectionState.selectMapNode(node);
+      },
       imageId: () => this.chatPicture.chatImageId,
       modelChoice: () => this.plugin.currentModelChoice(),
       aiBlocked: () => this.plugin.bookAiBlocked?.(() => this.chat?.focusInput()) ?? false,

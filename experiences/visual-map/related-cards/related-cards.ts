@@ -3,6 +3,7 @@
  * another card is read, and every tab shows the same. A search is made only when the user asks (it uses AI); what it found is kept on
  * this device and shown at once the next time. Nothing is written to a note or a map.
  */
+import { isNoteBackupPath } from "../../../core/blocks/block-files";
 import { contentHash } from "../../../core/content-hash";
 import { runRelatedPick, runRelatedWords } from "../../../core/related-cards-service";
 import { RELATED_EXCERPT_CHARS, type RelatedCandidate } from "../../../core/steps/related-pick/step";
@@ -67,18 +68,27 @@ export class RelatedCards {
   private others = false;
   constructor(private readonly plugin: VisualAgentMapPlugin) {}
 
-  /** Whether there is more than one map: with a single one the list is not offered at all. */
+  /** Whether more than one map has cards: with a single one the list is not offered at all. */
   get offered(): boolean {
     return this.others;
   }
-  /** Counts the maps again; the views follow when the answer changed. */
+  /** Looks again whether two maps have cards (an empty one has nothing to find); the views follow when the answer changed. */
   async count(): Promise<void> {
-    const paths = await Promise.resolve(this.plugin.repo?.knowledgeRefIO?.().mapPaths()).catch(() => []);
-    const others = (paths?.length ?? 0) > 1;
+    const others = await this.twoMaps().catch(() => false);
     if (others === this.others) return;
     this.others = others;
     this.changed(true);
   }
+  private async twoMaps(): Promise<boolean> {
+    const io = this.plugin.repo?.knowledgeRefIO?.();
+    const paths = [...new Set(await io?.mapPaths())].filter(path => !isNoteBackupPath(path));
+    let filled = 0;
+    // Nearly always the first two are enough.
+    for (let i = 0; filled < 2 && filled + paths.length - i >= 2; i++)
+      if ((await io.readMap(paths[i]).catch(() => null))?.nodes.length) filled++;
+    return filled > 1;
+  }
+
   stateOf(card: { mapId: string; nodeId: string }): RelatedState | undefined {
     return this.states.get(keyOf(card));
   }
@@ -252,6 +262,17 @@ export class RelatedCards {
       // Not kept on this device: the lists last until Obsidian is closed.
     }
   }
+}
+
+const STORES = new WeakMap<VisualAgentMapPlugin, RelatedCards>();
+export function relatedCardsOf(plugin: VisualAgentMapPlugin): RelatedCards {
+  let store = STORES.get(plugin);
+  if (!store) {
+    const made = (store = new RelatedCards(plugin));
+    STORES.set(plugin, made);
+    plugin.register?.(() => made.close());
+  }
+  return store;
 }
 
 const sizeOf = (cards: readonly CorpusCard[], own: string): Pick<Saved, "maps" | "cards"> => {

@@ -150,6 +150,12 @@ test('nothing found without a second call; a failure and a stop say so and keep 
   const d = new RelatedCards(vault({}, one).plugin);
   await d.count();
   assert.equal(d.offered, false);
+  one['New/Map.md'] = { id: 'new', title: '未命名', nodes: [] };
+  await d.count();
+  assert.equal(d.offered, false, 'a second map without a card has nothing to find');
+  one['New/Map.md'].nodes.push({ id: 'new0', title: '總經' });
+  await d.count();
+  assert.equal(d.offered, true);
 });
 
 // ---- On the screen ---------------------------------------------------------------------------------------------------------------

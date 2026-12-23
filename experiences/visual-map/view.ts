@@ -30,6 +30,7 @@ import { CardPaintPass } from "./card-paint-pass";
 import { BranchFocus } from "./branch-focus";
 import { LevelView } from "./levels/level-view";
 import { RelatedJumps } from "./related-cards/related-jumps";
+import { locateCard, type LocatedCard } from "./locate-card";
 import { ImageMenu } from "./image-menu";
 import { TextMenu } from "./text-menu";
 import { outputLanguageForMap } from "../../core/content-language";
@@ -37,7 +38,6 @@ import { findAnnotatedImage } from "./canvas-items";
 import { readKnowledgeRefs, rawKnowledgeRefs } from "./knowledge-refs";
 import { MapExport } from "./map-export-control";
 import { focusIsLost } from "./map-focus";
-import type { CorpusCard } from "./cross-map-corpus";
 import { MapSearchControl } from "./map-search-control";
 import { MapClipboard } from "./map-clipboard";
 import { AnalysisTreeBuild } from "./analysis-tree-build";
@@ -1087,36 +1087,10 @@ export class VisualAgentMapView extends ItemView {
     scope.register(["Mod"], "f", (event: KeyboardEvent): boolean => this.mapFind.searchKey(event));
     this.scope = scope;
   }
-  /**
-   * Locate: the card of this map, or of another one, shown with the camera only (no layout, no collapse, no Map.md write). Another
-   * map follows switchToMap: a tab that has it open shows it; while this tab has running work it opens in a new tab; else this tab.
-   */
-  async locateCrossMapCard(
-    card: Pick<CorpusCard, "mapId" | "mapPath" | "notePath">
-  ): Promise<VisualAgentMapView | null> {
-    const here = this.map;
-    if (!here || this.closed) return null;
-    try {
-      let target: VisualAgentMapView | null | "this" = null;
-      if (card.mapId === here.id) target = "this";
-      else {
-        const open = this.plugin.findMapLeaf(card.mapPath);
-        if (open) {
-          await this.plugin.showLeaf(open);
-          target = open.view instanceof VisualAgentMapView ? open.view : null;
-        } else if (this.hasRunningWork()) target = await this.plugin.openMapInNewTab(card.mapPath);
-        else {
-          await this.plugin.mutate(() => this.openMapInMutation(card.mapPath));
-          target = !this.closed && this.path === card.mapPath ? "this" : null;
-        }
-      }
-      const shown = target === "this" ? this : target;
-      if (shown && (await shown.revealPath(card.notePath))) return shown;
-      new Notice(t("ui.map_search_locate_failed"));
-    } catch (error) {
-      errorNotice(error);
-    }
-    return null;
+  /** The card of this map, or of another one, shown where it is (locate-card.ts); null when it could not. */
+  locateCrossMapCard(card: LocatedCard): Promise<VisualAgentMapView | null> {
+    const openHere = (path: string): Promise<void> => this.openMapInMutation(path);
+    return locateCard({ view: this, plugin: this.plugin, mapId: this.map?.id, openHere }, card);
   }
   async onClose(): Promise<void> {
     this.closed = true;

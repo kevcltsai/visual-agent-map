@@ -8,7 +8,7 @@ import type { MapNode } from "../../../map-model";
 import type { LevelPlace, LevelView } from "../levels/level-view";
 import type { MapCanvas } from "../map-canvas";
 import type { MapSession } from "../session/map-session";
-import type { RelatedCards, RelatedFor, RelatedRow } from "./related-cards";
+import { relatedCardsOf, type RelatedCards, type RelatedFor, type RelatedRow } from "./related-cards";
 import { drawRelatedList, type RelatedActions } from "./related-list";
 
 const COUNT_EVERY_MS = 5000;
@@ -42,8 +42,8 @@ export class RelatedJumps {
   private counted = 0;
   constructor(private readonly host: RelatedJumpsHost) {}
 
-  private get cards(): RelatedCards | undefined {
-    return this.host.plugin().relatedCards;
+  private get cards(): RelatedCards {
+    return relatedCardsOf(this.host.plugin());
   }
   private cardOf(id: string): RelatedFor | null {
     const { map, path } = this.host.session();
@@ -56,23 +56,23 @@ export class RelatedJumps {
     // A map made or removed meanwhile counts too.
     if (Date.now() - this.counted > COUNT_EVERY_MS) {
       this.counted = Date.now();
-      void this.cards?.count();
+      void this.cards.count();
     }
-    return !!this.cards?.offered && this.host.session().notes.has(id);
+    return !!this.cards.offered && this.host.session().notes.has(id);
   }
   show(id: string): void {
     const card = this.cardOf(id);
-    if (card) this.cards?.show(card);
+    if (card) this.cards.show(card);
   }
   /** Draws the list of a card as it is now. */
   draw(into: HTMLElement, id: string): void {
     const card = this.cardOf(id);
-    if (card) drawRelatedList(into, this.cards?.stateOf(card), this.actions(card));
+    if (card) drawRelatedList(into, this.cards.stateOf(card), this.actions(card));
   }
   /** Changes when the list of this card, or the way back, has to be drawn anew. */
   stamp(id: string): unknown {
     const card = this.cardOf(id);
-    const state = card && this.cards?.stateOf(card);
+    const state = card && this.cards.stateOf(card);
     return [
       this.offered(id),
       this.backTitle(),
@@ -84,8 +84,8 @@ export class RelatedJumps {
   private actions(card: RelatedFor): RelatedActions {
     return {
       go: row => void this.go(row),
-      again: () => this.cards?.again(card),
-      stop: () => this.cards?.stop(card)
+      again: () => this.cards.again(card),
+      stop: () => this.cards.stop(card)
     };
   }
   /** The list changed, or (`offer`) whether there is one: then the buttons of the cards change too. */
@@ -203,7 +203,7 @@ export class RelatedJumps {
     if (el.parentElement !== content) content.appendChild(el);
     const focused = el.contains(el.ownerDocument?.activeElement ?? null);
     el.empty();
-    drawRelatedList(el, this.cards?.stateOf(card), this.actions(card));
+    drawRelatedList(el, this.cards.stateOf(card), this.actions(card));
     // The pressed button is gone with the old list: Esc still has to close the window.
     if (focused) el.focus?.({ preventScroll: true });
     const box = anchor()?.getBoundingClientRect(),

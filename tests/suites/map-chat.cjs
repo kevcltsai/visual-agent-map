@@ -4930,6 +4930,12 @@ integrationTest('B1 fix 22: the failed count in a folded summary is set apart in
   assert.ok(find(chat.logEl, i => hasClass(i, 'is-failed')), 'the failed line carries its own state class');
 });
 
+test('a conversation put back while the window is folded opens at its newest message, once', () => {
+  const f = panelFixture(); f.panel.setNarrow(true); const log = f.parts.log(); f.panel.restore(restoredConversation());
+  Object.assign(log, { scrollHeight: 1000, clientHeight: 300, scrollTop: 0 }); f.parts.toggle().click(); assert.equal(log.scrollTop, 1000, 'the end of the talk, not its first line');
+  log.scrollTop = 100; f.panel.setOpen(false); f.panel.setOpen(true); assert.equal(log.scrollTop, 100, 'folded and opened again: where the reader was');
+});
+
 test('B1 fix 14 and 26: opening the window onto an unread reply lands on the newest message; a repaint keeps the log where it was (at the end stays at the end)', () => {
   const f = panelFixture(); f.panel.setOpen(true); const log = f.parts.log(); f.panel.setNarrow(true);
   f.panel.begin('q'); f.panel.finish('a reply while folded', []); assert.equal(f.parts.toggle().hasClass('has-unread'), true);

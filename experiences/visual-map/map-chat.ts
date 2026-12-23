@@ -214,6 +214,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private slow: { text: string; resend: () => void } | null = null;
   /** Whether the body was showing at the last applyOpen, to tell the moment it opens. */
   private wasShown = false;
+  /** An earlier conversation was put back while the window was folded, where a log cannot be scrolled: opening it shows its end. */
+  private endOnOpen = false;
 
   private get planCard(): ChatPlanCard {
     return new ChatPlanCard({
@@ -1679,6 +1681,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       );
     }
     this.renderLog(true);
+    this.endOnOpen = !this.shown || this.hero;
     this.refreshNote();
     this.renderHint();
     this.host.stateChanged?.();
@@ -2215,7 +2218,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.renderGuide();
     this.refreshSave();
     // Someone opens the window because a reply came in while it was folded: they land on the newest message.
-    if (shown && hadUnread) this.scrollToEnd();
+    // The opening screen hides the log, so it counts only once the side window stands there.
+    const toEnd = this.endOnOpen && !hero;
+    if (shown && (hadUnread || toEnd)) this.scrollToEnd();
+    if (shown && !hero) this.endOnOpen = false;
     if (stick) this.scrollToEndWhenSettled();
   }
   private cancelOpenFrame(): void {

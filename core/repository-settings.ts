@@ -118,6 +118,8 @@ export interface Settings {
   legendSeen: number;
   /** How maps are looked at: one level at a time, or every card with its summary. The way used last counts for every map. */
   mapView: "levels" | "all";
+  /** How an open card and the whole map look while reading: one page from top to bottom, or the look before 2026-12-24. */
+  readingLook: "page" | "tabs";
   /** The opening screen: the example line was closed; a question kept until an AI is connected. */
   beginnerGuide: BeginnerGuideState;
   /** Fingerprint of the recovery files the startup notice already reported; absent when none were left. */
@@ -184,6 +186,7 @@ export const DEFAULT_SETTINGS: Settings = {
   closedHints: [],
   legendSeen: 0,
   mapView: "levels",
+  readingLook: "page",
   beginnerGuide: normalizeBeginnerGuide(undefined)
 };
 

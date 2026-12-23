@@ -917,6 +917,21 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
           heading: t("ui.settings_group_map"),
           items: [
             {
+              name: t("ui.settings_old_reading_name"),
+              render: setting => {
+                setting
+                  .setName(t("ui.settings_old_reading_name"))
+                  .setDesc(t("ui.settings_old_reading_desc"))
+                  .addToggle(toggle =>
+                    toggle.setValue(this.plugin.settings.readingLook === "tabs").onChange(async value => {
+                      this.plugin.settings.readingLook = value ? "tabs" : "page";
+                      await reportSettingsSave(this.plugin, this.plugin.saveSettings());
+                      for (const view of this.plugin.views()) view.levels.lookChanged();
+                    })
+                  );
+              }
+            },
+            {
               name: t("ui.preview_card_size"),
               render: setting => {
                 setting

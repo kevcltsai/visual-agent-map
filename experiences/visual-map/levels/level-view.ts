@@ -36,7 +36,9 @@ import { hideOriginals, type RefCards } from "./level-originals";
 import { menuLayout } from "./menu-layout";
 import { clearPassage, markPassage } from "../related-cards/passage-mark";
 import type { RelatedJumps } from "../related-cards/related-jumps";
+import { drawReadingFlow, type Flow, type NextCard } from "./reading-flow";
 import { drawReadingPage, type LevelShow, type ReadingActions } from "./reading-page";
+import { isDull, partsOf } from "./text-outline";
 import { LEVEL_FOOT, LEVEL_TOP, wholeLayout, type LevelBox, type WholeLayout } from "./whole-layout";
 
 type Camera = { x: number; y: number; zoom: number };
@@ -106,6 +108,17 @@ const MOVE_MS = 150;
 const THIN = 1000;
 /** And narrower than this there is room for the text alone; the path above it leads up. */
 const BARE = 520;
+/** A second press this soon belongs to the first one: a double-click opens one level, not two. */
+const DOUBLE_MS = 500;
+/** How a card is opened. */
+interface Opening {
+  /** At its top, wherever it was left. */
+  fresh?: boolean;
+  /** Going back: exactly as it was left. */
+  back?: boolean;
+  /** At this part of its text. */
+  part?: string;
+}
 
 export class LevelView {
   private trees = new Map<string, ShownTree>();
@@ -153,6 +166,12 @@ export class LevelView {
   private picking = false;
   /** Cards ticked, as last shown. */
   private ticked = 0;
+  /** Cards of this map opened by a link in a text: back goes to that text first. */
+  private links: Array<{ from: string; to: string }> = [];
+  /** Pages scrolled to their end: read again, they start at the top. */
+  private ended = new Set<string>();
+  private openedAt = 0;
+  private parts = new Map<string, { text: string; parts: readonly string[] }>();
   /** Another tab stands in front: what was scrolled reads as 0 now. */
   private away = false;
   constructor(private readonly host: LevelViewHost) {}
@@ -228,6 +247,19 @@ export class LevelView {
     return this.at === id ? (this.page?.querySelector<HTMLElement>(".vam-read-title") ?? null) : null;
   }
 
+  /** The look of 2026-12-24: one page to read from top to bottom. False: the look before it, which the user can go back to. */
+  private get flows(): boolean {
+    return this.host.plugin().settings?.readingLook !== "tabs";
+  }
+
+  /** The user chose the other look in the settings. */
+  lookChanged(): void {
+    this.scrolls.clear();
+    this.ended.clear();
+    this.framed = null;
+    this.host.render();
+  }
+
   // ---- With each paint of the map ----
 
   /** Before the map draws: whether this view shows, and which camera counts. */
@@ -244,6 +276,9 @@ export class LevelView {
       this.trail = [];
       this.scrolls.clear();
       this.shows.clear();
+      this.ended.clear();
+      this.parts.clear();
+      this.links = [];
       this.passage = null;
     } else if (map && map !== this.map && this.kept && camera) {
       // The map was read or written anew. One that carries this view's camera says nothing about the map's own.
@@ -336,6 +371,7 @@ export class LevelView {
     this.faces.clear();
     viewportEl?.toggleClass("has-levels", this.active);
     viewportEl?.parentElement?.toggleClass("is-levels-shown", this.active);
+    viewportEl?.parentElement?.toggleClass("is-calm", this.active && this.flows);
     if (!viewportEl || !stageEl || !this.map) return;
     if (!this.active) {
       // stop() ended the watch over the switch that stays in reach.
@@ -413,6 +449,7 @@ export class LevelView {
       this.at,
       this.show,
       this.was,
+      this.flows,
       viewportEl.clientWidth,
       viewportEl.clientHeight,
       [...this.trees.values()].map(({ at, layout }) => [at, layout?.zoom, layout?.folded]),
@@ -615,41 +652,11 @@ export class LevelView {
     const bare = canvas.clientWidth < BARE;
     page.toggleClass("is-bare", bare);
     main.style.left = `${bare ? 20 : menu.end + (thin ? 22 : 46)}px`;
-    const related = this.host.relatedJumps();
     const suggested = this.host.suggested().cards.of(id);
     // The last suggestion was dealt with: the cards below show what was added.
     if (this.show === "suggested" && !suggested.length) this.show = this.beside = this.firstShown(tree, id, "kids");
     const texts: Promise<void>[] = [];
-    drawReadingPage(
-      main,
-      {
-        card: this.card(id),
-        path: tree.above(id).map(up => this.card(up)),
-        kids: tree.kids(id).map(kid => this.card(kid)),
-        show: this.show === "related" && !related.offered(id) ? this.beside : this.show,
-        suggested,
-        related: related.offered(id)
-      },
-      {
-        ...this.cardActions(texts),
-        suggested: {
-          add: titles => this.host.suggested().cards.add([{ id, titles }]),
-          dismiss: titles => this.host.suggested().cards.dismiss([{ id, titles }])
-        },
-        allSuggested: () => this.host.suggested().open(),
-        relatedList: (into, of) => related.draw(into, of),
-        relatedBack: into => void related.drawBack(into),
-        open: to => this.open(to),
-        press: (event, to) => this.press(event, to, () => this.open(to)),
-        show: what => {
-          if (this.show !== "related") this.beside = this.show;
-          this.show = what;
-          if (what === "related") related.show(id);
-          this.draw();
-        },
-        whole: () => this.back(true)
-      }
-    );
+    const flow = this.drawPage(main, id, tree, suggested, texts);
     for (const big of Array.from(main.querySelectorAll<HTMLElement>(".vam-read-card")))
       this.faces.set(big.dataset.levelId!, big);
     page.addEventListener("keydown", event => {
@@ -658,6 +665,7 @@ export class LevelView {
     page.addEventListener("click", event => void this.followLink(event, id));
     this.trail = [...way];
     this.putBack(texts);
+    if (flow) this.arrive(flow, tree, id, texts);
     // Kept as it goes: behind another tab it can no longer be read.
     page.addEventListener("scroll", () => page.clientWidth && !this.away && this.keepScroll(), true);
     if (this.passage) this.markPassage(main, texts);
@@ -666,6 +674,83 @@ export class LevelView {
     if (here && menu.height > canvas.clientHeight) here.scrollIntoView?.({ block: "nearest" });
     if (this.hadFocus && !this.host.cardTextEdit().namingCard) page.focus({ preventScroll: true });
   }
+
+  /** The page of a card, in the look the user has. */
+  private drawPage(
+    main: HTMLElement,
+    id: string,
+    tree: LevelTree,
+    suggested: readonly string[],
+    texts: Promise<void>[]
+  ): Flow | null {
+    const related = this.host.relatedJumps();
+    const page = {
+      card: this.card(id),
+      path: tree.above(id).map(up => this.card(up)),
+      kids: tree.kids(id).map(kid => this.card(kid)),
+      show: this.show === "related" && !related.offered(id) ? this.beside : this.show,
+      beside: this.beside,
+      suggested,
+      related: related.offered(id)
+    };
+    const actions = {
+      ...this.cardActions(texts),
+      suggested: {
+        add: (titles: string[]) => this.host.suggested().cards.add([{ id, titles }]),
+        dismiss: (titles: string[]) => this.host.suggested().cards.dismiss([{ id, titles }])
+      },
+      allSuggested: () => this.host.suggested().open(),
+      relatedList: (into: HTMLElement, of: string) => related.draw(into, of),
+      relatedBack: (into: HTMLElement) => void related.drawBack(into),
+      press: (event: MouseEvent | KeyboardEvent, to: string) => this.press(event, to, () => this.open(to)),
+      show: (what: LevelShow) => {
+        if (this.show !== "related") this.beside = this.show;
+        this.show = what;
+        if (what === "related") related.show(id);
+        this.draw();
+      },
+      whole: () => this.back(true)
+    };
+    if (!this.flows) {
+      drawReadingPage(main, page, { ...actions, open: to => this.open(to) });
+      return null;
+    }
+    const link = this.linkTo(id);
+    return drawReadingFlow(
+      main,
+      { ...page, next: this.nextOf(tree, id), cameFrom: link && this.titleOf(link.from) },
+      {
+        ...actions,
+        open: (event, to, part) => this.press(event, to, () => this.open(to, true, { part })),
+        goOn: to => this.open(to, true, { fresh: true }),
+        up: () => this.up(),
+        backToText: () => this.back()
+      }
+    );
+  }
+  /** Where reading goes from the end of a card: into the cards below, else to the next one, else to the next group. */
+  private nextOf(tree: LevelTree, id: string): NextCard | null {
+    const [first] = tree.kids(id);
+    if (first) return { id: first, title: this.titleOf(first), kind: "below" };
+    const next = tree.step(id, 1);
+    if (!next) return null;
+    return { id: next, title: this.titleOf(next), kind: tree.parent(next) === tree.parent(id) ? "next" : "block" };
+  }
+  /** What a page is opened for: a part of its text, or, coming up from a card below, that card. */
+  private arrive(flow: Flow, tree: LevelTree, id: string, texts: readonly Promise<void>[]): void {
+    const { part, from } = this.arriving ?? {};
+    this.arriving = null;
+    if (from && tree.parent(from) === id && this.show !== "related")
+      flow.root
+        .querySelector(`.vam-read-card[data-level-id="${CSS.escape(from)}"]`)
+        ?.scrollIntoView?.({ block: "nearest" });
+    const { page } = this;
+    if (part === undefined) return;
+    void Promise.allSettled(texts).then(() => {
+      if (this.page === page) flow.toPart(part);
+    });
+  }
+  private arriving: { part?: string; from?: string } | null = null;
 
   /** A link in the text: Obsidian's own handler is not attached to this screen. A card of this map opens here, another note as anywhere. */
   private followLink(event: MouseEvent | KeyboardEvent, id: string): boolean {
@@ -679,6 +764,8 @@ export class LevelView {
       const note = Array.from(this.page!.querySelectorAll("[id]")).find(
         el => el.id === decodeURIComponent(href.slice(1))
       );
+      const folded = note?.closest("details");
+      if (folded) folded.open = true;
       note?.scrollIntoView?.({ block: "center" });
       return true;
     }
@@ -686,8 +773,10 @@ export class LevelView {
     const from = this.map?.nodes.find(node => node.id === of)?.path ?? this.host.session().path;
     const path = this.host.linkTarget(href, from);
     const card = this.map?.nodes.find(node => node.path === path && this.holds(node.id));
-    if (card && !event.ctrlKey && !event.metaKey) this.open(card.id);
-    else this.host.openLink(href, from, event);
+    if (card && !event.ctrlKey && !event.metaKey) {
+      if (card.id !== this.at) this.links.push({ from: this.at!, to: card.id });
+      this.open(card.id);
+    } else this.host.openLink(href, from, event);
     return true;
   }
   /** Points longer than their card fade out at the end instead of stopping in the middle of a line; a picture can make them longer later. */
@@ -711,6 +800,8 @@ export class LevelView {
       const parts = Array.from(main.querySelectorAll<HTMLElement>(".vam-read-paper, .vam-read-line"));
       let mark: HTMLElement | null = null;
       for (const part of parts.reverse()) mark ??= markPassage(part, passage.quote);
+      const folded = mark?.closest("details");
+      if (folded) folded.open = true;
       if (mark && !passage.seen) mark.scrollIntoView?.({ block: "center" });
       passage.seen = true;
     });
@@ -723,8 +814,10 @@ export class LevelView {
     const { host } = this;
     const nodeOf = (id: string): MapNode | undefined => this.map?.nodes.find(node => node.id === id);
     return {
-      markdown: (text, into, id) =>
-        void texts.push(Promise.resolve(host.markdown(text, into, nodeOf(id)?.path ?? host.session().path))),
+      markdown: (text, into, id, then?: () => void) =>
+        void texts.push(
+          Promise.resolve(host.markdown(text, into, nodeOf(id)?.path ?? host.session().path)).then(() => then?.())
+        ),
       tools: (into, id) => {
         const node = nodeOf(id);
         if (node) host.cardToolbar().paintCardToolbar(into, node, true);
@@ -768,7 +861,7 @@ export class LevelView {
   // ---- Moving about ----
 
   /** Opens a card for reading; false when this view does not show it. */
-  open(id: string, select = true): boolean {
+  open(id: string, select = true, how: Opening = {}): boolean {
     if (!this.holds(id)) return false;
     // The map centres a card again when its room changes: one that is open already stays as it is.
     if (!select && this.at === id) return true;
@@ -782,6 +875,11 @@ export class LevelView {
     const before = this.shows.get(id);
     this.show = before && (before !== "kids" || tree.kids(id).length) ? before : this.firstShown(tree, id);
     this.passage = null;
+    const key = `${id}|page`;
+    this.keepPlace();
+    if (how.fresh || (!how.back && this.ended.has(key))) this.scrolls.delete(key);
+    this.arriving = { part: how.part, from: this.at ?? undefined };
+    this.openedAt = Date.now();
     this.was = this.at;
     this.at = this.read = id;
     // The map search goes on to its next match with the same key: a field that is being typed in keeps the keyboard.
@@ -835,9 +933,26 @@ export class LevelView {
   back(whole = false): boolean {
     if (!this.reading) return false;
     const id = this.at!;
+    const link = whole ? null : this.linkTo(id);
+    if (link) {
+      this.links.pop();
+      if (this.open(link.from, true, { back: true })) return true;
+    }
+    return this.up(whole);
+  }
+  /** The link that led to this card, while it is the last one followed. */
+  private linkTo(id: string): { from: string; to: string } | null {
+    const link = this.links.at(-1);
+    return link?.to === id && this.rootOf.has(link.from) ? link : null;
+  }
+  /** To the card above, or to the whole map. */
+  private up(whole = false): boolean {
+    const id = this.at!;
     const root = this.rootOf.get(id)!;
     const up = whole ? null : this.trees.get(root)!.tree.parent(id);
-    if (up && up !== root) return this.open(up);
+    if (up && up !== root) return this.open(up, true, { back: true });
+    this.links = [];
+    this.openedAt = Date.now();
     this.shows.set(id, this.show === "related" ? this.beside : this.show);
     this.was = id;
     this.at = null;
@@ -858,8 +973,8 @@ export class LevelView {
       if (event.key === "ArrowLeft") this.back();
       return;
     }
-    if (this.passKey(event)) return;
     if ((event.target as Element).closest("input, textarea, [contenteditable=true]")) return;
+    if (this.passKey(event)) return;
     const { key } = event;
     if (this.turnPage(event)) return;
     if (key === "ArrowLeft") this.back();
@@ -891,6 +1006,12 @@ export class LevelView {
   private passKey(event: KeyboardEvent): boolean {
     const changes = ["Delete", "Backspace", "F2"].includes(event.key) || (event.key === "Enter" && event.shiftKey);
     if (!changes && !event.ctrlKey && !event.metaKey && !event.altKey) return false;
+    // While reading, a key that slips takes nothing off the map: 「從圖上移除」 stands in the card's list. Ticked cards were chosen for it.
+    if ((event.key === "Delete" || event.key === "Backspace") && !this.host.picks().on) {
+      event.preventDefault();
+      event.stopPropagation();
+      return true;
+    }
     const el = event.target as HTMLElement;
     const node = this.map?.nodes.find(item => item.id === this.cardOf(el));
     if (node && !event.defaultPrevented) this.host.cardKey(event, el, node);
@@ -911,6 +1032,8 @@ export class LevelView {
   /** A press on a card: ticks it with Ctrl or Cmd, and as on the map's own cards also without while cards are being picked; else `go`. */
   private press(event: MouseEvent | KeyboardEvent, id: string, go: () => unknown): void {
     const ticks = event.ctrlKey || event.metaKey || this.host.picks().on;
+    // The second half of a double-click lands on whatever stands there on the next page.
+    if (!ticks && (event as MouseEvent).detail > 1 && Date.now() - this.openedAt < DOUBLE_MS) return;
     if (!ticks || !this.map?.nodes.some(node => node.id === id)) return void go();
     this.host.pick(id, this.at);
     // The first tick draws the map anew: the keyboard stays with the card, or Esc would reach nobody.
@@ -1113,7 +1236,7 @@ export class LevelView {
     const text = this.textOf(id);
     if (text !== undefined) {
       const [, ...rest] = text.split("\n");
-      const base = { why: "", kind: "", ...UNMARKED, below, note: undefined, color: undefined, text: true };
+      const base = { why: "", kind: "", ...UNMARKED, below, parts: [], note: undefined, color: undefined, text: true };
       return { id, title: this.titleOf(id), line: "", points: "", body: rest.join("\n").trim(), ...base };
     }
     const note = notes.get(id);
@@ -1134,12 +1257,23 @@ export class LevelView {
         : "",
       why: drawn?.dataset.changeWhy ?? "",
       ...marksOf(drawn, note?.status),
+      // One quiet mark says it, not the whole card in its colour.
+      ...(this.flows ? { change: "" } : {}),
       kind: drawn?.querySelector(".vam-hypothesis-tag")?.textContent ?? "",
       below,
+      parts: below.length ? [] : this.partsIn(id, note?.detail ?? ""),
       note,
       color: note?.color,
       text: false
     };
+  }
+  /** What a card without cards below has inside, by the names of its parts; those that say nothing about it are left out. */
+  private partsIn(id: string, text: string): readonly string[] {
+    const known = this.parts.get(id);
+    if (known?.text === text) return known.parts;
+    const parts = partsOf(text).filter(part => !isDull(part));
+    this.parts.set(id, { text, parts });
+    return parts;
   }
   private titleOf(id: string): string {
     const node = this.map?.nodes.find(item => item.id === id);
@@ -1278,6 +1412,9 @@ export class LevelView {
     for (const el of this.scrollers()) {
       const cut = this.cut.get(el);
       this.scrolls.set(this.scrollKey(el), cut && cut.now === el.scrollTop ? cut.top : el.scrollTop);
+      const ended = el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
+      if (ended) this.ended.add(this.scrollKey(el));
+      else this.ended.delete(this.scrollKey(el));
     }
   }
   private putBack(texts: readonly Promise<void>[] = []): void {

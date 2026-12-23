@@ -197,6 +197,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     canvasHintSeen: saved?.canvasHintSeen === true,
     closedHints: readClosedHints(saved?.closedHints),
     mapView: saved?.mapView === "all" ? "all" : "levels",
+    readingLook: saved?.readingLook === "tabs" ? "tabs" : "page",
     legendSeen: typeof saved?.legendSeen === "number" ? saved.legendSeen : 0,
     beginnerGuide: normalizeBeginnerGuide(saved?.beginnerGuide),
     ...(typeof saved?.reportedRecoveryFiles === "string" && saved.reportedRecoveryFiles

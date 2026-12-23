@@ -1,4 +1,4 @@
-// The reading screen of 逐層看: the path, the title, one conclusion, and the cards below or the text. It knows which card is read and
+// The reading screen of 逐層看 as it was until 2026-12-24 (「閱讀的樣子」 in the settings goes back to it): the path, the title, one conclusion, and the cards below or the text. It knows which card is read and
 // how much room it has, never which layout the map has or what the menu beside it looks like.
 import { t } from "../../../i18n";
 import { paintCardTrust } from "../card-trust";
@@ -16,6 +16,8 @@ export interface ReadingPage {
   path: readonly LevelCard[];
   kids: readonly LevelCard[];
   show: LevelShow;
+  /** What showed before a list was opened. */
+  beside: LevelShow;
   /** The AI's suggested cards that are still open, by title. */
   suggested: readonly string[];
   /** The card can be looked up in the user's other maps. */
@@ -84,7 +86,11 @@ export function drawReadingPage(parent: HTMLElement, page: ReadingPage, actions:
 }
 
 /** Why the last run failed, and the way to run it again. */
-function drawFailure(root: HTMLElement, { id, failed, status }: LevelCard, actions: ReadingActions): void {
+export function drawFailure(
+  root: HTMLElement,
+  { id, failed, status }: LevelCard,
+  actions: Pick<ReadingActions, "again">
+): void {
   const row = root.createDiv("vam-read-failed");
   row.createSpan({ text: failed });
   if (status !== "error") return;
@@ -121,7 +127,11 @@ function drawTabs(root: HTMLElement, { kids, show, suggested, related }: Reading
   if (related) tab("related", t("ui.related_cards"));
 }
 
-function drawSuggested(root: HTMLElement, titles: readonly string[], actions: ReadingActions): void {
+export function drawSuggested(
+  root: HTMLElement,
+  titles: readonly string[],
+  actions: Pick<ReadingActions, "suggested" | "allSuggested">
+): void {
   const list = root.createDiv("vam-suggest-list");
   list.dataset.scroll = "suggested";
   drawSuggestionRows(list, titles, true, actions.suggested);

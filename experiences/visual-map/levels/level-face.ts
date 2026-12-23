@@ -25,6 +25,8 @@ export interface LevelCard {
   /** Why the last run failed, in plain words. */
   failed: string;
   below: ReadonlyArray<{ id: string; title: string }>;
+  /** The parts of its own text by name, for a card with nothing below it. */
+  parts: readonly string[];
   note: Note | undefined;
   color: string | undefined;
   /** What the user chose under 「樣式」 besides the colour. */

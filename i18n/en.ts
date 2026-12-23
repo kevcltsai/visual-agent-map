@@ -4589,6 +4589,8 @@ export const en = {
   "ui.level_drawn_in_all":
     "Frames and brackets are drawn in All summaries. Type the text; Level by level then comes back.",
   "ui.level_size_in_all": "Size changed. To see it, switch to All summaries.",
+  "ui.level_folded_in_all":
+    "These cards are folded in All summaries. Unfold the card above them there, then add the frame or bracket.",
   "ui.recently_removed": "Recently removed",
   "ui.recently_removed_none": "No removed cards",
   "ui.related_cards": "Related cards",

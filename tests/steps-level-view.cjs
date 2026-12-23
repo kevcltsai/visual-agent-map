@@ -121,7 +121,7 @@ test('menu beside a card being read: its level in the order of the map, the card
 
 const MAP = 'Agent Workspace/Topics/map-v/Map.md';
 /** A real view over a fake vault; its canvas has no size, so nothing is drawn. */
-async function harness({ mapView, more = [] } = {}) {
+async function harness({ mapView, more = [], notices = [] } = {}) {
   const { repo, app, contents } = fixture('en', { linkIndex: true });
   const settings = { ...DEFAULT_SETTINGS, language: 'en', ...(mapView ? { mapView } : {}) };
   repo.settings = settings;
@@ -134,7 +134,7 @@ async function harness({ mapView, more = [] } = {}) {
   }
   await app.vault.create(MAP, core.serializeMap(map));
   await repo.rebuildDerivedData();
-  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Modal: dom.makeModal(), Notice: dom.makeNotice([]) } }, { createFragment: dom.createFragment });
+  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Modal: dom.makeModal(), Notice: dom.makeNotice(notices) } }, { createFragment: dom.createFragment });
   const plugin = withExpansionCoordinator({
     repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false, saveSettings: async () => {}
   });
@@ -142,7 +142,7 @@ async function harness({ mapView, more = [] } = {}) {
   view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.edgeLayer.zonesEl = dom.element('g'); view.render = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
-  return { view, repo, contents, settings, id: title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title).id };
+  return { view, repo, contents, settings, notices, id: title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title).id };
 }
 
 test('逐層看 is what a map opens with; 「摘要全開」 chosen last stays', async () => {
@@ -208,6 +208,50 @@ test('a frame or bracket being named shows the map itself, and 逐層看 comes b
   summaries.pendingSummary = null;
   levels.settle();
   assert.equal(levels.holds(h.id('A')), true);
+});
+
+test('cards folded on the map itself: a frame or a bracket on them is refused with the reason, and the view stays', async () => {
+  const h = await harness({ more: [['C', 400]] }), { levels, summaries, selection, chatMapLinks } = h.view;
+  levels.settle();
+  h.view.mapCanvas.cardEls = new Map([[h.id('Root'), dom.element('div')]]);
+  h.view.mapCanvas.announcer = dom.element('div');
+  selection.marquee([h.id('A'), h.id('B')], 'enter', { canMultiSelect: true });
+  chatMapLinks.openAddBoundary();
+  await dom.tick();
+  assert.equal(h.view.map.canvasItems?.length ?? 0, 0, 'no frame is written');
+  summaries.foldedAway([h.id('Root'), h.id('A')]) && assert.fail('one card that shows is enough');
+  summaries.summaryEntryCheck = ids => ({ ok: true, parentId: h.id('Root'), members: ids });
+  summaries.addSummaryOver([h.id('A')]);
+  assert.equal(summaries.drawing, false);
+  assert.deepEqual(h.notices.map(text => /folded/.test(text)), [true, true]);
+  levels.settle();
+  assert.equal(levels.showing, true);
+});
+
+test('a frame that cannot be drawn, or is gone, does not keep the map waiting for its name', async () => {
+  const h = await harness(), { levels, summaries } = h.view;
+  levels.settle();
+  h.view.map.canvasItems = [{ id: 'f1', kind: 'boundary', members: [h.id('A')] }];
+  summaries.editBoundaryLabel('f1');
+  assert.equal(summaries.drawing, false, 'no field was drawn');
+  summaries.labelEdit = { id: 'f1', draft: '' };
+  levels.settle();
+  assert.equal(levels.showing, false);
+  h.view.map.canvasItems = [];
+  levels.settle();
+  assert.equal(levels.showing, true, 'the frame was removed or another map was opened');
+});
+
+test('one card ticked with a key and taken off again by the mode button: picking starts empty and stays on', async () => {
+  const h = await harness(), { levels, selection } = h.view;
+  h.view.selectionState.applySelectionChange = () => levels.paintPicks();
+  levels.settle();
+  levels.press({ metaKey: true }, h.id('A'), () => assert.fail('it opened'));
+  selection.toggleMultiSelect();
+  levels.paintPicks();
+  levels.settle();
+  assert.equal(selection.state.multiSelectMode, true);
+  assert.equal(levels.escape(), false, 'Esc belongs to the picking');
 });
 
 test('a map with two trees opens before its trees have a size', async () => {

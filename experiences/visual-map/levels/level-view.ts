@@ -1,5 +1,6 @@
 // 逐層看: the whole map with three levels, and one card opened for reading with its level beside it. It only looks: the map's own cards
 // stay where they are behind it, and nothing here is written to a note, a position or Map.md.
+import { Notice } from "obsidian";
 import { t } from "../../../i18n";
 import { cardSummary, unsaidSummary } from "../../../core/deep-summary";
 import { cardDepth } from "../../../core/card-depth";
@@ -159,6 +160,25 @@ export class LevelView {
   /** The camera changed: from some zoom on, a selected card outside this view lists its suggestions. */
   zoomed(): void {
     this.host.suggested().list.sync();
+  }
+  /** The selection is painted: the suggestions of the selected card and the ticks follow. */
+  selected(): void {
+    this.host.suggested().list.sync();
+    this.paintPicks();
+  }
+  /** Something is typed among the map's own cards next, so 「摘要全開」 shows until {@link comesBack}. */
+  drawsOnMap(): void {
+    if (this.active) new Notice(t("ui.level_drawn_in_all"));
+  }
+  /** The field on the map closed without a repaint. This view comes back once what the press that left it started is over: a drag, or a small window it opened. */
+  comesBack(): void {
+    window.setTimeout(() => {
+      const canvas = this.host.mapCanvas();
+      if (this.active || !this.wanted() || !canvas.viewportEl?.isConnected) return;
+      const popover = canvas.viewportEl.ownerDocument.querySelector(".vam-batch-popover");
+      if (canvas.pointerHeld || popover) this.comesBack();
+      else this.host.render();
+    }, 250);
   }
   /** True while 逐層看 draws this card (also one it does not show right now). */
   holds(id: string): boolean {
@@ -354,7 +374,7 @@ export class LevelView {
   paintPicks(): void {
     if (!this.active) return;
     const { on, ids } = this.host.picks();
-    this.ticked = ids.size;
+    this.ticked = on ? ids.size : 0;
     this.host.mapCanvas().viewportEl?.parentElement?.toggleClass("is-level-picking", on);
     for (const root of [this.layer, this.page])
       for (const el of Array.from(root?.querySelectorAll<HTMLElement>("[data-level-id]") ?? [])) {
@@ -798,6 +818,10 @@ export class LevelView {
     this.passage = { quote, seen: false };
     this.drawn = "";
     this.draw();
+  }
+  /** Esc: one level up. While cards are being picked it ends the picking first, and the open card stays where it is. */
+  escape(): boolean {
+    return !this.host.picks().on && this.back();
   }
   /** One level up, or to the whole map; false when nothing was open. */
   back(whole = false): boolean {

@@ -998,9 +998,7 @@ export class VisualAgentMapView extends ItemView {
       this.mapFind.closeMapSearch(false);
       return;
     }
-    // While cards are being picked, Esc ends the picking first: the open card stays where it is.
-    const picking = this.selection.state.multiSelectMode;
-    if (event.key === "Escape" && ((!picking && this.levels.back()) || this.branchFocusView.exitBranchFocus())) {
+    if (event.key === "Escape" && (this.levels.escape() || this.branchFocusView.exitBranchFocus())) {
       event.preventDefault();
       event.stopPropagation();
       return;
@@ -1285,9 +1283,7 @@ export class VisualAgentMapView extends ItemView {
       mapLayout: () => this.mapLayout,
       canvasNodes: () => this.keyboardNav.canvasNodes(),
       suspended: () =>
-        !!this.presentationSession.presentation ||
-        !!this.branchFocusView.branchFocus ||
-        this.summaries.drawing ||
+        !!(this.presentationSession.presentation || this.branchFocusView.branchFocus || this.summaries.drawing) ||
         !!(this.textNodes.linkingTextId || this.imageAnchors.placing || this.imageAnchors.picking) ||
         this.planPreview.showsCards(),
       plain: () => this.treeProof.plain,
@@ -1712,10 +1708,7 @@ export class VisualAgentMapView extends ItemView {
       cardToolbar: () => this.cardToolbar,
       chat: () => this.chat,
       relationLines: () => this.relationLines,
-      selected: () => {
-        this.suggested.list.sync();
-        this.levels.paintPicks();
-      },
+      selected: () => this.levels.selected(),
       render: () => this.render()
     }));
   }
@@ -2303,16 +2296,7 @@ export class VisualAgentMapView extends ItemView {
       reveal: el => this.mapCamera.reveal(el),
       notesLoading: () => this.noteLoading.notesLoading(),
       onTab: id => this.treeProof.plain.holds(id),
-      drawsOnMap: () => {
-        if (this.levels.showing) new Notice(t("ui.level_drawn_in_all"));
-      },
-      drawn: () => {
-        // The press that left the field lands first; then 逐層看 comes back.
-        if (this.plugin.settings.mapView !== "all")
-          window.setTimeout(() => {
-            if (!this.closed && !this.summaries.drawing) this.render();
-          }, 250);
-      }
+      levels: () => this.levels
     }));
   }
   /** The edge "+ Topic card" on a single editable card (V3.3 A6); it sits on the card's edge and never changes its size. */

@@ -15,7 +15,8 @@
 | 卡片對話 | card chat | 議題對話、主題對話、topic chat |
 | 心智圖 | mind map | 地圖、整張圖、map |
 | AI 對話 | AI chat | AI 視窗、AI 對話視窗、聊天視窗 |
-| 問題樹 / 知識樹 / 書樹 | issue tree / knowledge tree / book tree | （同左） |
+| 問題樹 / 知識樹 | issue tree / knowledge tree | （同左） |
+| 圖文樹 | book tree | 書樹（2026-12-23 前的名稱） |
 
 ## 規則
 1. 畫面與文件只用「統一用字」欄。

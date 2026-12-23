@@ -62,7 +62,7 @@ test('a book tree gets its own area even alone, next to the question tree and th
 
 test('the book tree name exists in all three languages', () => {
   const fs = require('node:fs');
-  const want = { 'en.ts': 'Book tree', 'zh-TW.ts': '書樹', 'zh-CN.ts': '书树' };
+  const want = { 'en.ts': 'Book tree', 'zh-TW.ts': '圖文樹', 'zh-CN.ts': '图文树' };
   for (const [file, name] of Object.entries(want))
     assert.match(fs.readFileSync(`${__dirname}/../i18n/${file}`, 'utf8'), new RegExp(`"ui.tree_kind_book": "${name}"`), file);
 });

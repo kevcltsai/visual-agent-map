@@ -7,7 +7,7 @@ import {
   type GlobalPlanResult,
   type GlobalPlanSpare
 } from "../../core/steps/book-pipeline/global-plan";
-import { noteLanguageOf, type ContentLanguage } from "../../i18n";
+import { translateNote, type ContentLanguage } from "../../i18n";
 import { clone, setTopicRelations, type MapDocument } from "../../map-model";
 import { sameMapSources } from "./chapter-ref-sources";
 import { readingOrder } from "./presentation-order";
@@ -18,11 +18,6 @@ import type { PipelineCard } from "./book-run-types";
 
 /** The ref of the closing chapter the program adds itself. */
 const CLOSING_REF = "vam-closing";
-const CLOSING: Record<string, { title: string; summary: string }> = {
-  "zh-TW": { title: "結語", summary: "收束全書，說出讀者讀完可以帶走什麼。" },
-  "zh-CN": { title: "结语", summary: "收束全书，说出读者读完可以带走什么。" },
-  en: { title: "Closing", summary: "Draws the book together and says what the reader takes away." }
-};
 
 /**
  * The research cards of the book's topic tree that no chapter is built on, in reading order: what the owner left out when they picked
@@ -77,11 +72,11 @@ export function closingOp(
   const chapters = nodes.filter(node => node.parentId === rootId);
   if (!chapters.length || nodes.some(node => closers.has(node.id))) return undefined;
   const last = chapters[chapters.length - 1].id;
-  const text = CLOSING[noteLanguageOf(language)] ?? CLOSING.en;
   return {
     id: "closing",
     kind: "add",
-    ...text,
+    title: translateNote(language, "note.book_closing_title"),
+    summary: translateNote(language, "note.book_closing_summary"),
     parent: rootId,
     after: last,
     ref: CLOSING_REF,

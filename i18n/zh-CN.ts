@@ -2558,6 +2558,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "note.searched_pages": "搜索到的网页",
   "note.searched_pages_explained":
     "快速研究只搜索，没有打开这些网页，所以分不出哪句话出自哪一页。要逐项核对，请做“完整研究”。",
+  "note.book_closing_title": "结语",
+  "note.book_closing_summary": "收束全书，说出读者读完可以带走什么。",
   "error.outline_generate_empty_topic": "请先输入研究主题，再生成大纲。",
   "error.outline_generate_over_budget": "主题与预设太长，无法送出；请缩短。",
   "error.outline_generate_note_too_long": "这张卡的笔记太长，无法展开",
@@ -3434,7 +3436,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_start_tip_images": "替每章找图、挑图，用快又省的模型就够。",
   "ui.book_start_tip_proof": "检查事实、来源和前后一致，用和写作不同的模型更容易发现错误。",
   "ui.book_start_from_picked_0": "用你选的 {0} 张",
-  "ui.book_start_from_branch_0_1": "用「{0}」这一支，{1} 张",
+  "ui.book_start_from_branch_0_1": "用“{0}”这一支，{1} 张",
   "ui.book_start_from_all_0": "整棵树，{0} 张",
   "ui.book_start_from_title": "只有一个题目，章节由 VAM 排",
   "ui.book_start_whole_tree": "整棵都用",

@@ -2732,6 +2732,8 @@ export const en = {
   "note.searched_pages": "Pages the search found",
   "note.searched_pages_explained":
     "Quick research only searches and did not open these pages, so it cannot tell which sentence comes from which page. To check them one by one, run Full research.",
+  "note.book_closing_title": "Closing",
+  "note.book_closing_summary": "Draws the book together and says what the reader takes away.",
   "error.outline_generate_empty_topic": "Enter a research topic before generating an outline.",
   "error.outline_generate_over_budget": "The topic and preset are too long to send; shorten them.",
   "error.outline_generate_note_too_long": "This card's note is too long to expand.",

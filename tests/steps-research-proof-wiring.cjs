@@ -788,6 +788,27 @@ test('a full research whose tagged claims the page holds and with no number left
   assert.equal(trustOf(note), 3);
 });
 
+test('a year the page does not give is said behind the sentence and no more; its number was found, so the card is trust 3', async () => {
+  const facts = (_options, { cited }) => ({ ...proofReply(), facts: cited.map(({ id, text }) => text === SENTENCE ? { id, verdict: 'same', proofs: [{ source: 'S1', quote: SENTENCE }], year: 'none' } : { id, verdict: 'own', proofs: [], year: '' }) });
+  const h = await harness({ read: true, detail: `${SENTENCE} [a](${READ})`, script: { proof: facts } });
+  h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: SENTENCE });
+  await h.run({ request: { researchMode: 'research', researchDepth: 'normal' } });
+  const note = await h.note(), { proof } = h.log.done[0];
+  assert.deepEqual([proof.openNumbers, proof.open, proof.openFrom], [0, undefined, undefined]);
+  assert.ok(note.detail.includes('(the source gives no year)'), note.detail);
+  assert.equal(trustOf(note), 3);
+});
+
+test('a card without a number: a sentence the page tells differently holds it at 2 and says so', async () => {
+  const said = 'The guild met every spring.';
+  const facts = (_options, { cited }) => ({ ...proofReply(), facts: cited.map(({ id, text }) => ({ id, verdict: text === said ? 'different' : 'own', proofs: [], year: '' })) });
+  const h = await harness({ read: true, detail: `${said} [a](${READ})`, script: { proof: facts } });
+  await h.run({ request: { researchMode: 'research', researchDepth: 'normal' } });
+  const note = await h.note();
+  assert.ok(note.detail.includes(`${said} [a](${READ})(compare with the source)`), note.detail);
+  assert.equal(trustOf(note), 2);
+});
+
 test('a sentence the fix rewrote is named open in a full research: nobody compared the new words with a page', async () => {
   const h = await harness({ read: true, detail: `${SENTENCE} [a](${READ})\n\n${OTHER}`, script: { proof: (_options, { cited }) => ({ ...proofReply(check()), facts: cited.map(({ id, text }) => text === SENTENCE ? { id, verdict: 'different', proofs: [{ source: 'S1', quote: 'The tower was built in 1530 by the masons.' }], year: '' } : { id, verdict: 'own', proofs: [], year: '' }) }), fix: () => fixReply('The tower was built in 1530 by Leonardo.') } });
   h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: `The tower was built in 1530 by the masons. AI summary. ${OTHER}` });
@@ -921,6 +942,8 @@ test('a sentence the fix rewrote is held once more against the passages already 
     const doubt = await rewritten({ fixed, again });
     const { proof } = doubt.log.done[0];
     assert.deepEqual([[...proof.open], proof.openFrom[0].group, proof.skipped, trustOf(await doubt.note())], [[fixed], 'unconfirmed', undefined, 2]);
+    // The list is gone after a restart: the sentence that holds the card at 中 says so in the note.
+    assert.ok((await doubt.note()).detail.includes(`${fixed} [a](${READ})(compare with the source)`));
   }
 });
 

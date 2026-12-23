@@ -312,7 +312,8 @@ export function markSentences(
   chapter: number,
   sentences: readonly CitedSentence[],
   mark: string,
-  marks: readonly string[] = [mark]
+  marks: readonly string[] = [mark],
+  onRow = false
 ): string {
   const lines = text.split("\n");
   const has = (line: string): boolean => marks.some(item => line.includes(item));
@@ -322,7 +323,7 @@ export function markSentences(
     if (at < 0) continue;
     if (sentence.row) {
       const under = lines.findIndex((line, index) => index > at && !!line.trim() && !TABLE.test(line));
-      if (under > 0 && isSourceLine(lines[under]) && webUrlsIn(lines[under]).length) {
+      if (!onRow && under > 0 && isSourceLine(lines[under]) && webUrlsIn(lines[under]).length) {
         if (!has(lines[under])) lines[under] = lines[under].replace(/([。.]?)(\s*)$/, `${mark}$1$2`);
       } else if (!has(lines[at])) lines[at] = lines[at].replace(/(\s*\|\s*)$/, `${mark}$1`);
       continue;

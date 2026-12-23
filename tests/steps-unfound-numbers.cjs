@@ -74,6 +74,13 @@ test('the log names what is gone, in the section the note has or a new one; the 
   assert.equal(U.markSentences(once, 2, [sentence], '（這個來源沒讀到）'), once);
 });
 
+test('a table row says it at its own end, or in the source line under the table when that page was not read', () => {
+  const table = `| 國家 | 用量（千袋） |\n|---|---|\n| 秘魯 | 9,870 |\n\n資料來源：[a](${A})`;
+  const rows = judge(table).map(item => item.sentence);
+  assert.ok(U.markSentences(table, 2, rows, '（請對照來源）', ['（請對照來源）'], true).includes('| 秘魯 | 9,870（請對照來源） |'));
+  assert.ok(U.markSentences(table, 2, rows, '（這個來源沒讀到）').endsWith('（這個來源沒讀到）'));
+});
+
 test('a chart that draws a number the note lost goes; a note of headings, sources and a log says nothing', () => {
   const chart = '```mermaid\nxychart-beta\n  bar [9870, 4120]\n```';
   assert.equal(U.withoutStaleCharts(`內文 4,120。\n\n${chart}`, [{ amount: '9870', step: 1 }]).trim(), '內文 4,120。');

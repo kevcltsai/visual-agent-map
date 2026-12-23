@@ -396,13 +396,10 @@ export class ResearchProof {
       const changed: { sentence: CitedSentence; answer?: SourceAnswer }[] = [];
       /** Of the sentences still open, the ones whose number stands on a page nobody read, with that page when its table came empty. */
       const unreadNumbers = new Map<CitedSentence, string | undefined>();
-      const undatedIn = (list: readonly Backed[]): string[] =>
-        list.filter(item => item.undated).map(item => namedAs(item.sentence.raw));
       if (proof?.compared) {
         const { backed: held, open: unheld } = proof.compared;
         // One whose pages were not read is named too: nobody could compare it.
         doubted.push(...unread.map(sentence => namedAs(sentence.raw)));
-        doubted.push(...undatedIn(held));
         reasonsOf = open =>
           openReasons(
             open,
@@ -591,7 +588,12 @@ export class ResearchProof {
       }
       let unfound: Unfound[] = [];
       const marks = (
-        ["note.sentence_source_unread", "note.sentence_source_too_long", "note.sentence_unsourced"] as const
+        [
+          "note.sentence_source_unread",
+          "note.sentence_source_too_long",
+          "note.sentence_unsourced",
+          "note.sentence_compare"
+        ] as const
       ).map(key => translateNote(input.language, key));
       /** Sentences that keep a number nobody found, so that the card is not left empty or a line broken. */
       const kept: Unfound[] = [];
@@ -663,25 +665,7 @@ export class ResearchProof {
       if (quoted !== detail && (!record || chartPreserves(record, quoted))) detail = quoted;
       // The source beside a sentence opens the page at the passage; a year from elsewhere on the page, or from nowhere, is said.
       detail = linkPassages(detail, backed, input.language);
-      const undated = undatedIn(backed);
-      if (undated.length) outcome.undated = undated.length;
-      doubted.push(...undated);
       if (proof?.compared) {
-        const mark = (text: string, chapter: 1 | 2): string => {
-          const wait = markSentences(text, chapter, [...unreadNumbers.keys()], marks[0], marks);
-          return markSentences(
-            wait,
-            chapter,
-            kept.map(item => item.sentence),
-            marks[2],
-            marks
-          );
-        };
-        detail = mark(detail, 2);
-        if (!summaryLeftByProof(saved)) {
-          summaryOut = mark(summaryOut, 1);
-          if (previewOut !== undefined) previewOut = mark(previewOut, 1);
-        }
         const lost = new Set(unfound.filter(item => item.fate === "gone" && !kept.includes(item)));
         const stays = openNow.filter(
           item => ![...lost].some(({ sentence }) => sentence === item.sentence) && item.answer?.verdict !== "found"
@@ -691,12 +675,38 @@ export class ResearchProof {
           item => ![...lost].some(({ sentence }) => sentence.id === item.id) && statesNumber(item.text)
         );
         const notFound = numbered ? 0 : [...openNow, ...unread].length - lost.size;
+        // Every sentence that holds the card at 中 says so in the note, where the reader still finds it later.
+        const compare: { sentence: CitedSentence; answer?: SourceAnswer }[] = [
+          ...(numbered ? stays.filter(item => owesSource(item.sentence.text)) : openNow),
+          ...cited.slice(CITED_MAX).flatMap(sentence => (owesSource(sentence.text) ? [{ sentence }] : []))
+        ];
+        const nowhere = compare.filter(
+          item => !numbered && item.answer?.verdict === "absent" && !item.sentence.sources.length
+        );
+        const mark = (text: string, chapter: 1 | 2): string => {
+          const put = (into: string, list: readonly { sentence: CitedSentence }[], said: string): string =>
+            markSentences(
+              into,
+              chapter,
+              list.map(item => item.sentence),
+              said,
+              marks,
+              true
+            );
+          const wait = markSentences(text, chapter, [...unreadNumbers.keys()], marks[0], marks);
+          const others = compare.filter(item => !unreadNumbers.has(item.sentence));
+          return put(put(wait, [...kept, ...nowhere], marks[2]), others, marks[3]);
+        };
+        detail = mark(detail, 2);
+        if (!summaryLeftByProof(saved)) {
+          summaryOut = mark(summaryOut, 1);
+          if (previewOut !== undefined) previewOut = mark(previewOut, 1);
+        }
         outcome.openNumbers =
           notFound +
           [...stays.map(item => item.sentence), ...unread, ...cited.slice(CITED_MAX)].filter(item =>
             owesSource(item.text)
           ).length +
-          undated.length +
           stated;
       }
       if (removed.length && !record) detail = logRemoved(detail, removed, input.language, localDate(new Date()));
@@ -767,7 +777,8 @@ export class ResearchProof {
         "note.sentence_source_unread",
         "note.sentence_source_too_long",
         "note.year_not_given",
-        "note.sentence_unsourced"
+        "note.sentence_unsourced",
+        "note.sentence_compare"
       ] as const;
       const asWritten = marks.reduce((text, key) => text.split(translateNote(input.language, key)).join(""), noteNow);
       const open = openSentences(doubted, asWritten);

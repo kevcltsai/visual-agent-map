@@ -139,7 +139,6 @@
   "required": [
     "summary",
     "detail",
-    "suggestions",
     "visualReferences",
     "preview"
   ],

@@ -1344,6 +1344,7 @@ export class VisualAgentMapView extends ItemView {
       levels: () => this.levels,
       mapCanvas: () => this.mapCanvas,
       contentEl: () => this.contentEl,
+      render: () => this.render(),
       openCard: card => this.locateCrossMapCard(card)
     }));
   }

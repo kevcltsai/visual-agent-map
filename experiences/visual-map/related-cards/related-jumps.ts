@@ -28,6 +28,7 @@ export interface RelatedJumpsHost {
   levels(): LevelView;
   mapCanvas(): MapCanvas;
   contentEl(): HTMLElement;
+  render(): void;
   /** Opens a card of this or another map; null when it could not (it has said so). */
   openCard(card: { mapId: string; mapPath: string; notePath: string }): Promise<JumpTarget | null>;
 }
@@ -87,8 +88,9 @@ export class RelatedJumps {
       stop: () => this.cards?.stop(card)
     };
   }
-  /** The list or the number of maps changed. */
-  refresh(): void {
+  /** The list changed, or (`offer`) whether there is one: then the buttons of the cards change too. */
+  refresh(offer = false): void {
+    if (offer) this.host.render();
     this.host.levels().refresh();
     this.paintWindow();
   }
@@ -199,10 +201,13 @@ export class RelatedJumps {
     if (this.host.session().map?.id !== card.mapId || !this.cardOf(card.nodeId)) return this.close();
     const content = this.host.contentEl();
     if (el.parentElement !== content) content.appendChild(el);
+    const focused = el.contains(el.ownerDocument?.activeElement ?? null);
     el.empty();
     drawRelatedList(el, this.cards?.stateOf(card), this.actions(card));
+    // The pressed button is gone with the old list: Esc still has to close the window.
+    if (focused) el.focus?.({ preventScroll: true });
     const box = anchor()?.getBoundingClientRect(),
-      area = content.getBoundingClientRect();
+      area = (el.offsetParent ?? content).getBoundingClientRect();
     // Nothing to say yet: an empty frame would only flash.
     el.toggleClass("is-empty", !el.childElementCount);
     if (!box) return;

@@ -77,7 +77,7 @@ export class RelatedCards {
     const others = (paths?.length ?? 0) > 1;
     if (others === this.others) return;
     this.others = others;
-    this.changed();
+    this.changed(true);
   }
   stateOf(card: { mapId: string; nodeId: string }): RelatedState | undefined {
     return this.states.get(keyOf(card));
@@ -86,8 +86,8 @@ export class RelatedCards {
     this.states.set(key, state);
     this.changed();
   }
-  private changed(): void {
-    for (const view of this.plugin.views?.() ?? []) view.relatedJumps.refresh();
+  private changed(offer = false): void {
+    for (const view of this.plugin.views?.() ?? []) view.relatedJumps.refresh(offer);
   }
 
   /** The user opens the list: what was found before is shown again, else the search starts. */

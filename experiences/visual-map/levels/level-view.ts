@@ -519,6 +519,8 @@ export class LevelView {
   /** Opens a card for reading; false when this view does not show it. */
   open(id: string, select = true): boolean {
     if (!this.holds(id)) return false;
+    // The map centres a card again when its room changes: one that is open already stays as it is.
+    if (!select && this.at === id) return true;
     const node = this.map?.nodes.find(item => item.id === id);
     if (select && node) this.host.select(node);
     const { tree } = this.trees.get(this.rootOf.get(id)!)!;
@@ -677,7 +679,8 @@ export class LevelView {
       y: ((viewportEl?.clientHeight ?? 0) / 2 - y) / zoom
     };
     const far = ({ at, layout }: ShownTree): number =>
-      Math.hypot(at.x + layout!.width / 2 - middle.x, at.y + layout!.height / 2 - middle.y);
+      // A map just opened draws its lines, and the switch with them, before its trees are laid out.
+      Math.hypot(at.x + (layout?.width ?? 0) / 2 - middle.x, at.y + (layout?.height ?? 0) / 2 - middle.y);
     return [...this.trees].sort((a, b) => far(a[1]) - far(b[1]))[0][0];
   }
   /** Back on the whole map, the card just read is on the screen. */

@@ -2999,9 +2999,11 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-related-map { flex: 0 1 auto; max-width: 14em; margin-inline-start: auto; overflow: hidden; color: var(--text-faint); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
 .vam-related-say { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 12px; color: var(--text-muted); font-size: 16px; line-height: 1.5; }
 .vam-view .vam-related-say > button { height: auto; padding: 3px 12px; font-size: var(--font-ui-small); }
-.vam-related-window { position: absolute; z-index: 20; display: flex; flex-direction: column; width: min(640px, calc(100% - 16px)); max-height: 60%; padding: 12px; border: 1px solid var(--background-modifier-border); border-radius: 12px; background: var(--background-primary); box-shadow: var(--shadow-l); outline: none; }
+.vam-related-window { position: absolute; z-index: 20; display: flex; flex-direction: column; width: max-content; max-width: min(640px, calc(100% - 16px)); max-height: 60%; padding: 10px 12px; border: 1px solid var(--background-modifier-border); border-radius: 12px; background: var(--background-primary); box-shadow: var(--shadow-l); outline: none; }
 .vam-related-window.is-empty { visibility: hidden; }
 .vam-related-window > :first-child { margin-top: 0; }
+.vam-related-window > .vam-related-list { margin: -10px -12px; border: 0; }
+.vam-related-window > .vam-related-list + .vam-related-say { margin-top: 20px; }
 .vam-view button.vam-related-back { display: inline-flex; flex: none; align-self: flex-start; gap: 6px; max-width: 100%; height: 26px; margin-inline-start: -4px; padding: 1px 4px; border: 0; background: transparent; box-shadow: none; color: var(--text-accent); font-size: 14px; font-weight: 600; cursor: pointer; }
 .vam-view button.vam-related-back:hover { background: var(--background-modifier-hover); }
 .vam-related-back-to { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

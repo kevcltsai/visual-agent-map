@@ -200,3 +200,18 @@ test('快速研究 and 完整研究 of the arrow menu open the window with that 
   assert.deepEqual(depths, ['quick', 'full']);
   assert.equal(h.asks.length + h.looks.length, 0);
 });
+
+test('「把剩下 N 張做完」 says what it takes and starts on the press; offline there is no number to give', () => {
+  for (const [depth, web, label] of [['full', true, /full research \(3\)/], ['quick', false, /quick research \(3\)/i]]) {
+    let started = 0;
+    const modal = new P.ResearchRestModal({}, { depth, count: 3, web, start: () => { started++; } });
+    modal.open();
+    assert.match(modal.titleEl.text, /3/);
+    assert.equal(/token/i.test(text(modal)), web);
+    const go = buttons(modal).at(-1);
+    assert.match(go.text, label);
+    assert.equal(started, 0, 'nothing before the press');
+    go.click();
+    assert.equal(started, 1);
+  }
+});

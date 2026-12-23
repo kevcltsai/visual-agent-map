@@ -261,7 +261,13 @@ export class MultiResearch {
         }
         // One research, one set of marks: the batches of 全部研究 belong to the run that started them.
         if (!batchKey || !this.runAvailability.researchAllBatchKeys().includes(batchKey)) {
-          done.begin(batchMap.id);
+          done.begin(
+            batchMap.id,
+            // Words the user gave this research are not kept, so it is not one to go on with later.
+            nodes.length > 1 && !request.requirements && !request.superseded
+              ? { depth: light ? "quick" : "full", ids: nodes.map(node => node.id) }
+              : undefined
+          );
           for (const node of selected) if (!unlocked.includes(node)) done.skipped(batchMap.id, node.id, "locked");
         }
         // The batch runs in the background: leave selection mode so the selection bar gets out of the way.
@@ -689,6 +695,7 @@ export class MultiResearch {
               if (state && state.status !== "running" && !reported) {
                 reported = true;
                 if (!batchKey) reportProposals();
+                if (!batchKey) done.dropRest(batchMap.id);
                 if (state.succeeded) web.written = true;
                 onSettled?.(web, summaryOnly);
                 const stopped = state.status === "stopped";

@@ -107,6 +107,45 @@ export interface ResearchPickOptions {
   start(depth: ResearchDepth, ids: string[]): void;
 }
 
+/** What this many cards take, as an estimate; "" while 上網研究 is off: the measured runs all looked things up. */
+function tokensText(depth: ResearchDepth, count: number, web: boolean): string {
+  const tokens = depth === "full" ? FULL_RESEARCH_TOKENS : QUICK_RESEARCH_TOKENS;
+  return count && web
+    ? t("ui.research_pick_tokens_0_1", bookTokensNumber(count * tokens.low), bookTokensNumber(count * tokens.high))
+    : "";
+}
+
+/** 「把剩下 N 張做完」: what it takes, and its start. */
+export class ResearchRestModal extends Modal {
+  constructor(
+    app: App,
+    private readonly options: { depth: ResearchDepth; count: number; web: boolean; start: () => void }
+  ) {
+    super(app);
+  }
+  onOpen(): void {
+    const { depth, count, web, start } = this.options;
+    this.titleEl.setText(t("ui.research_rest_0", count));
+    const actions = modalActions(this);
+    actionStatus(actions).setText(tokensText(depth, count, web));
+    const go = actions.createEl("button", {
+      cls: "mod-cta",
+      text: t(depth === "full" ? "ui.trust_pick_start_0" : "ui.research_pick_start_quick_0", count)
+    });
+    go.addEventListener(
+      "click",
+      () => {
+        this.close();
+        start();
+      },
+      { once: true }
+    );
+  }
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
 /** What 全部研究 opens: which cards, and quick or full. Nothing runs before its start button. */
 export class ResearchPickModal extends Modal {
   private depth: ResearchDepth;
@@ -188,17 +227,7 @@ export class ResearchPickModal extends Modal {
         count ? t(full ? "ui.trust_pick_start_0" : "ui.research_pick_start_quick_0", count) : t("ui.trust_pick_first")
       );
       go.disabled = !count;
-      const tokens = full ? FULL_RESEARCH_TOKENS : QUICK_RESEARCH_TOKENS;
-      // The measured runs all looked things up, so offline there is no number to give.
-      status.setText(
-        count && options.web
-          ? t(
-              "ui.research_pick_tokens_0_1",
-              bookTokensNumber(count * tokens.low),
-              bookTokensNumber(count * tokens.high)
-            )
-          : ""
-      );
+      status.setText(tokensText(this.depth, count, options.web));
     });
     update();
   }

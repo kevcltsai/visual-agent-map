@@ -13,6 +13,7 @@ import { cardOutputLanguage, existingNoteLanguage } from "../../core/content-lan
 import { canonicalDetail } from "../../ai/result-utils";
 import { type ChatRun } from "./chat-action-writer";
 import type VisualAgentMapPlugin from "../../main";
+import { justDoneOf } from "./just-done";
 
 export interface HistoryTravelHost {
   session(): MapSession;
@@ -22,6 +23,9 @@ export interface HistoryTravelHost {
   render(): void;
   chat(): MapChatPanel | null;
   contentEl(): HTMLElement;
+  enqueue(work: () => Promise<void>): void;
+  /** The marks of the cards just done, and the Undo beside them, are drawn again. */
+  followDone(mapId: string): void;
   noteStyles(): NoteStyleStore;
   cardContext(): CardTaskContext;
   chatUndo(): ChatUndo;
@@ -95,6 +99,7 @@ export class HistoryTravel {
     try {
       const heights = this.host.cardFit().heights();
       await (redo ? action.redo() : action.undo());
+      if (!redo && this.map) justDoneOf(this.plugin).undone(this.map.id, action);
       await this.mapWrite.hydrate();
       this.render();
       this.host.cardFit().settleAgain(this.history.grownIn(action), heights);
@@ -109,9 +114,17 @@ export class HistoryTravel {
       throw error;
     }
   }
+  /** Takes `step` back while it is still the newest one (the 「復原」 beside a card just made). */
+  undoStep(step: object): void {
+    this.host.enqueue(async () => {
+      if (this.history.undoEntry === step) await this.travel(false);
+    });
+  }
   updateHistoryButtons(): void {
     // A reply's "Undo this reply" button follows redo / undo done by hand too.
     this.chat?.refreshReplyUndo();
+    // So does the one beside a card just merged or integrated.
+    if (this.map && justDoneOf(this.plugin).stepOf(this.map.id)) this.host.followDone(this.map.id);
     const undo = this.contentEl?.querySelector<HTMLButtonElement>("[data-history=undo]"),
       redo = this.contentEl?.querySelector<HTMLButtonElement>("[data-history=redo]");
     const label = (button: HTMLButtonElement, text: string): void => {

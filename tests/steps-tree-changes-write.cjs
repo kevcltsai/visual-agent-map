@@ -274,7 +274,7 @@ test('aligned-to stays out of exports, sharing, prompts and the AI layer', () =>
 const dom = require('./support-dom.cjs');
 const { load } = require('./support.cjs');
 
-test('painting: a changed card has the tag and the words in its name, an affected card also the yellow look; a redraw never doubles them', async () => {
+test('painting: a changed card has no tag, only its words on hover and in its name; an affected card also the yellow look and its tag; a redraw never doubles them', async () => {
   const h = await harness({ children: 1, plan: goodPlan });
   const card = dom.element('div');
   card.querySelector = () => null;
@@ -285,7 +285,7 @@ test('painting: a changed card has the tag and the words in its name, an affecte
   h.view.edgeLayer.shownChanges = () => shown;
   h.view.cardMarks.paintTreeTag(card, h.kids[0].id);
   assert.equal(card.dataset.treeChange, 'changed');
-  assert.ok(card.children.some(c => /is-changed/.test(c.cls) && c.text === 'Changed'));
+  assert.equal(card.children.some(c => /vam-change-tag/.test(c.cls)), false, 'nothing is added to the card itself');
   const name = () => card.children.find(c => /vam-card-label/.test(c.cls)).text;
   assert.ok(name().startsWith('Kid1') && name().includes('Changed'));
   h.view.cardMarks.paintTreeTag(card, h.kids[0].id);
@@ -299,6 +299,7 @@ test('painting: a changed card has the tag and the words in its name, an affecte
   shown = { changed: new Set(), affected: new Set([h.kids[0].id]) };
   h.view.cardMarks.paintTreeTag(card, h.kids[0].id);
   assert.equal(card.dataset.treeChange, 'affected');
+  assert.ok(card.children.some(c => /vam-change-tag/.test(c.cls) && c.text === 'Affected'));
   assert.ok(name().includes('Affected') && !name().includes('Changed'));
   shown = { changed: new Set(), affected: new Set() };
   h.view.cardMarks.paintTreeTag(card, h.kids[0].id);
@@ -336,8 +337,10 @@ test('painting: a locked card, or one the proofread left as it is (a formula, a 
   assert.ok(name().includes('Needs you') && !name().includes('Changed'), 'the same words are in the accessible name, once');
 
   h.view.treeProof.saveManual(h.view.map, new Set([kid]), []);
+  const tags = card.children.filter(c => /vam-change-tag/.test(c.cls)).length;
   h.view.cardMarks.paintTreeTag(card, kid);
-  assert.equal(tag().text, 'Changed', 'with no proofread on record the card is changed as before');
+  assert.equal(card.children.filter(c => /vam-change-tag/.test(c.cls)).length, tags, 'with no proofread on record the card is only changed: no new tag');
+  assert.ok(name().includes('Changed'));
 
   // The tags a proofread leaves say what to do about them too, with or without a change mark.
   shown.changed.clear();

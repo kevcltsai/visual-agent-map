@@ -1,3 +1,5 @@
+import { justDoneOf } from "./experiences/visual-map/just-done";
+import { stopAtAppExit } from "./experiences/app-exit";
 import {
   availableModels,
   currentModelChoice,
@@ -1429,17 +1431,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     });
     this.registerVaultEvents();
     this.app.workspace.onLayoutReady(() => watchLinkIndex(this, this.repo.linkIndex));
-    this.registerAppExitStop();
-  }
-  /** Quitting Obsidian does not call onunload: stop running AI calls here too, so no provider process outlives the app. */
-  registerAppExitStop(): void {
-    this.registerDomEvent(window, "beforeunload", () => {
-      try {
-        this.resetCodexRuntime();
-      } finally {
-        this.aiRuntime.terminateOwnedProcesses();
-      }
-    });
+    stopAtAppExit(this);
   }
   /** First install only (no saved settings, no workspace, nothing to reconnect): make one blank map to land on. */
   private async initializeFirstInstall(hasSaved: boolean): Promise<void> {
@@ -2045,6 +2037,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.readingActions?.clear();
   }
   onunload(): void {
+    justDoneOf(this).close();
     this.releaseReadingSize();
     // Background diagram jobs stop before the repository does, so none can apply a result after the vault is released.
     this.topicRuns.dispose();

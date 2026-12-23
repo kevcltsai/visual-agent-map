@@ -152,7 +152,7 @@ export class CardMarks {
     if (named) this.labelCard(card, text ? t("ui.topic_card_label_0_1", named, text) : named);
   }
   /**
-   * 有變動 / 受影響: a pill above the card (aria-hidden) and the same words in the card's accessible name, replaced in place on a
+   * 受影響 (and why a card is left as it is): a pill above the card (aria-hidden); 有變動 only its reason on hover. The same words are in the card's accessible name, replaced in place on a
    * redraw. An affected card also gets the yellow look through `data-tree-change`. Nothing shows while a whole-map run goes.
    * Later tags (校對中, 已校對, 答案已改變, 可能過時) are added to `tags` here.
    */
@@ -226,7 +226,9 @@ export class CardMarks {
         .join(t("ui.list_separator"));
       card.dataset.treeChange = kind;
       card.dataset.treeChangeText = text;
-      card.createSpan({ cls: `vam-change-tag is-${kind}`, text: label }).setAttr("aria-hidden", "true");
+      // 有變動 alone draws no pill (owner 2026-12-23: too loud): hovering the card, or reaching it with the keyboard, says why.
+      if (manual || kind === "affected")
+        card.createSpan({ cls: `vam-change-tag is-${kind}`, text: label }).setAttr("aria-hidden", "true");
       if (lines.length)
         card.createSpan({ cls: `vam-change-why is-${kind}`, text: lines.join("\n") }).setAttr("aria-hidden", "true");
       if (named) this.labelCard(card, t("ui.topic_card_label_0_1", named, text));

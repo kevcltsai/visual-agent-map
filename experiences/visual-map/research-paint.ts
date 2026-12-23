@@ -18,6 +18,8 @@ import { t } from "../../i18n";
 import { type ResearchProgress } from "./research-progress";
 import type { UiParts } from "./ui-parts";
 import type VisualAgentMapPlugin from "../../main";
+import { setIcon } from "obsidian";
+import type { HistoryTravel } from "./history-travel";
 import type { ResearchBar } from "./research-bar";
 import { justDoneOf, RunLeftModal, type LeftItem } from "./just-done";
 import { errorNotice } from "./note-style-picker";
@@ -44,7 +46,8 @@ export interface ResearchPaintHost {
     revealPath(path: string): Promise<boolean>;
     readonly uiParts: Pick<UiParts, "newMenu" | "openMapModal" | "iconButton">;
     readonly researchStatus: ResearchStatus;
-    readonly researchBar: Pick<ResearchBar, "proofOffered" | "chooseProof">;
+    readonly historyTravel: Pick<HistoryTravel, "undoStep">;
+    readonly researchBar: Pick<ResearchBar, "proofOffered" | "chooseProof" | "finishRest">;
   };
 }
 export interface ResearchMeter {
@@ -378,6 +381,8 @@ export class ResearchPaint {
     if (!this.map) return;
     const mapId = this.map.id;
     const store = justDoneOf(this.plugin);
+    const step = store.stepOf(mapId);
+    this.renderRest(parent);
     const { length } = store.cards(mapId, this.map.nodes, this.notes);
     if (!length) return;
     parent.addClass("has-run");
@@ -390,6 +395,34 @@ export class ResearchPaint {
     button.createSpan({ text: String(length) });
     button.createSpan({ cls: "vam-just-done-close", text: "✕" });
     button.addEventListener("click", () => store.seeAll(mapId));
+    if (!step || this.host.session().history.undoEntry !== step) return;
+    const undo = parent.createEl("button", { cls: "vam-just-done-undo", attr: { type: "button" } });
+    setIcon(undo.createSpan(), "undo-2");
+    undo.createSpan({ text: t("ui.undo") });
+    undo.addEventListener("click", () => {
+      store.seeAll(mapId);
+      this.host.owner().historyTravel.undoStep(step);
+    });
+  }
+  /** 「把剩下 N 張做完」: the last research was closed before it was through. */
+  private renderRest(parent: HTMLElement): void {
+    const { id: mapId, nodes } = this.map!;
+    const store = justDoneOf(this.plugin);
+    const rest = store.restOf(mapId, nodes);
+    if (!rest) return;
+    parent.addClass("has-run");
+    const chip = parent.createDiv("vam-research-rest");
+    chip
+      .createEl("button", { text: t("ui.research_rest_0", rest.ids.length), attr: { type: "button" } })
+      .addEventListener("click", () => this.host.owner().researchBar.finishRest());
+    const close = t("ui.close");
+    chip
+      .createEl("button", {
+        cls: "vam-just-done-close",
+        text: "✕",
+        attr: { type: "button", title: close, "aria-label": close }
+      })
+      .addEventListener("click", () => store.dropRest(mapId));
   }
   /** 「N 件要看」: what the last research left for the user, and every card whose last research failed. */
   private renderRunLeft(parent: HTMLElement, nodes: readonly MapNode[]): void {

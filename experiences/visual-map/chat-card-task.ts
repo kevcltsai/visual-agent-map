@@ -6,12 +6,6 @@ import { topicChatSuggestion, type TopicChatButtonKind } from "./topic-chat";
 export interface ChatCardTaskDraft {
   kind: TopicChatButtonKind;
   nodeId: string;
-  /** Research only: 快速研究 (true) or 完整研究. */
-  quick?: boolean;
-  /** Research only: why 快速研究 cannot run on this card (it has a full research already), or null. */
-  quickBlock?: string | null;
-  /** Research only: what each depth gives, in the words of the 全部研究 menu. */
-  hints?: { quick: string; full: string };
 }
 
 /** What the strip needs of the chat window it stands in. */
@@ -27,8 +21,7 @@ export const isCardTaskSentence = (kind: TopicChatButtonKind, text: string): boo
   text.trim() === topicChatSuggestion(kind);
 
 /**
- * The work picked in a card's AI menu, waiting in the message field: a strip above the field names the work and its card, and for
- * research its depth. How to do it is for the user to type (owner 2026-12-23: no list of ways). Nothing runs until the message is sent; × makes the field an ordinary message again.
+ * The work picked in a card's AI menu, waiting in the message field: a strip above the field names the work and its card, How to do it is for the user to type (owner 2026-12-23: no list of ways). Nothing runs until the message is sent; × makes the field an ordinary message again.
  */
 export class ChatCardTask {
   private task: ChatCardTaskDraft | null = null;
@@ -120,7 +113,7 @@ export class ChatCardTask {
       cls: "vam-map-chat-task-title",
       text: t(
         "ui.card_task_title_0_1",
-        t(`ui.topic_chat_${task.kind}`),
+        task.kind === "research" ? t("ui.research_all_notes") : t(`ui.topic_chat_${task.kind}`),
         this.host().topicTitle(task.nodeId) ?? t("ui.card_task_gone")
       )
     });
@@ -134,56 +127,5 @@ export class ChatCardTask {
       this.cancel();
       this.inputEl().focus();
     });
-    if (task.kind === "research") {
-      const depth = this.row(el, t("ui.card_task_depth"));
-      const block = task.quickBlock ?? null;
-      this.key(
-        depth,
-        t("ui.card_menu_brief_research"),
-        !!task.quick,
-        block,
-        block !== null,
-        () => this.setQuick(true),
-        task.hints?.quick
-      );
-      this.key(
-        depth,
-        t("ui.research_all_notes"),
-        !task.quick,
-        null,
-        false,
-        () => this.setQuick(false),
-        task.hints?.full
-      );
-    }
-  }
-
-  private setQuick(quick: boolean): void {
-    if (this.task) this.task.quick = quick;
-    this.render();
-    this.inputEl().focus();
-  }
-
-  private row(el: HTMLElement, label: string): HTMLElement {
-    return el.createDiv({ cls: "vam-map-chat-task-row", attr: { role: "group", "aria-label": label } });
-  }
-
-  private key(
-    row: HTMLElement,
-    text: string,
-    pressed: boolean,
-    title: string | null,
-    disabled: boolean,
-    run: () => void,
-    hint?: string
-  ): void {
-    const key = row.createEl("button", {
-      cls: "vam-map-chat-task-key",
-      text,
-      attr: { type: "button", "aria-pressed": String(pressed), ...(title ? { title } : {}) }
-    });
-    if (hint) key.createSpan({ cls: "vam-map-chat-task-hint", text: hint });
-    key.disabled = disabled;
-    key.addEventListener("click", run);
   }
 }

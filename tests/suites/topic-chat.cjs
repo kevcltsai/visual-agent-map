@@ -1335,7 +1335,7 @@ integrationTest('topic chat synthesize: aborting while the unresearched subtopic
   assert.equal(h.entry('root').session.turns.at(-1).text, t('ui.topic_chat_stopped'));
 });
 
-integrationTest('topic chat integration: the integration is written into the parent topic and the Undo button of its Notice puts the old content back', async () => {
+integrationTest('topic chat integration: the integration is written into the parent topic, which is marked without a notice; its Undo puts the old content back', async () => {
   const h = await harness(); await researched(h);
   const rootNote = h.node('root');
   await h.repo.updateNote(rootNote.path, { status: 'completed', summary: 'Existing conclusion', detail: 'Existing knowledge' });
@@ -1350,9 +1350,11 @@ integrationTest('topic chat integration: the integration is written into the par
   const fail = message => assert.fail(message);
   await h.view.synthesisDialog.startSynthesis(h.node('root'), options, 'Find shared constraints', fail, () => {});
   assert.equal((await h.repo.readNote(rootNote.path)).summary, 'Draft summary', 'the result is written into the parent');
-  const undo = h.Notice.all.flatMap(n => n.actions).find(b => b.text === t('ui.undo'));
-  assert.ok(undo, 'the done Notice has an Undo button');
-  undo.click();
+  assert.equal(h.Notice.all.flatMap(n => n.actions).find(b => b.text === t('ui.undo')), undefined, 'no notice says it is done');
+  const marks = h.view.noteRecord.justDone;
+  const step = marks.stepOf(h.view.map.id);
+  assert.ok(step && step === h.view.history.undoEntry, 'the card is marked with the step that takes it back');
+  h.view.historyTravel.undoStep(step);
   await waitFor(() => h.view.history.canRedo);
   assert.deepEqual(plain(await h.repo.readNote(rootNote.path)), plain(before), 'Undo restores the parent verbatim');
 });
@@ -2619,7 +2621,7 @@ async function cardAiHarness() {
   chat.inputEl.select = () => {}; chat.inputEl.setSelectionRange = () => {};
   h.ai = h.view.topicChatWindows.cardAi;
   h.select = key => { h.view.selection.setSelected(key ? h.ids[key] : null); chat.refreshSelection(); };
-  h.pick = (key, kind) => { h.select(key); h.ai.pick(h.node(key), kind); };
+  h.pick = (key, kind, quick) => { h.select(key); h.ai.pick(h.node(key), kind, quick); };
   h.strip = () => find(chat.el, i => hasClass(i, 'vam-map-chat-task'));
   h.key = label => find(h.strip(), i => i.tag === 'button' && i.text === label);
   h.send = () => byLabel(chat.el, t('ui.map_chat_send')).click();
@@ -2630,30 +2632,30 @@ async function cardAiHarness() {
   return h;
 }
 
-integrationTest('card AI menu: the rows say what AI can do and why one is off; a pick only fills the message field, the sentence follows typed words, × empties it', async () => {
+integrationTest('card AI menu: the rows say what AI can do and why one is off; 完整研究 only fills the message field, the sentence follows typed words, × empties it', async () => {
   const h = await cardAiHarness(); const requests = providerSpy(h);
   const rows = key => h.ai.rows(h.node(key)).map(row => [row.title, row.off]);
-  const merge = [t('ui.card_ai_merge'), h.ai.rows(h.node('a'))[3].off];
+  const merge = [t('ui.card_ai_merge'), h.ai.rows(h.node('a'))[4].off];
   assert.match(merge[1], /⌘|Ctrl/, 'merging says which key picks a second card');
-  assert.deepEqual(plain(rows('a')), [[t('ui.topic_chat_expand'), null], [t('ui.topic_chat_research'), null], [t('ui.topic_chat_synthesize'), null], merge]);
-  assert.equal(rows('b')[2][1], t('ui.card_ai_no_children'), 'a card with nothing under it cannot be integrated, and the row says what to do first');
+  assert.deepEqual(plain(rows('a')), [[t('ui.topic_chat_expand'), null], [t('ui.card_menu_brief_research'), null], [t('ui.research_all_notes'), null], [t('ui.topic_chat_synthesize'), null], merge]);
+  assert.equal(rows('b')[3][1], t('ui.card_ai_no_children'), 'a card with nothing under it cannot be integrated, and the row says what to do first');
   h.view.cardContext.isFinalQuestionId = () => true;
-  assert.equal(rows('a')[1][1], t('ui.topic_chat_final_question_no_research'));
+  for (const at of [1, 2]) assert.equal(rows('a')[at][1], t('ui.topic_chat_final_question_no_research'));
   delete h.view.cardContext.isFinalQuestionId;
 
   const before = await snapshot(h);
   assert.equal(h.strip().hidden, true, 'nothing above the field before a pick');
-  h.pick('a', 'expand');
+  h.pick('a', 'research');
   assert.equal(h.strip().hidden, false);
   assert.ok(hasClass(h.strip().parent, 'has-card-task'), 'the references step aside: only one card is named');
   assert.ok(findAll(h.strip(), i => i.text === t('ui.card_task_scope')).length === 1, 'the strip says what the work may change');
-  assert.equal(find(h.strip(), i => hasClass(i, 'vam-map-chat-task-title')).text, t('ui.card_task_title_0_1', t('ui.topic_chat_expand'), 'Body'));
-  assert.equal(h.chat.draft, t('ui.topic_chat_suggest_expand'));
+  assert.equal(find(h.strip(), i => hasClass(i, 'vam-map-chat-task-title')).text, t('ui.card_task_title_0_1', t('ui.research_all_notes'), 'Body'));
+  assert.equal(h.chat.draft, t('ui.topic_chat_suggest_research'));
   const sentence = h.chat.draft;
   assert.equal(findAll(h.strip(), i => hasClass(i, 'vam-map-chat-task-key')).length, 0, 'no list of ways (owner 2026-12-23): the user types how');
   h.chat.clearDraft(); byLabel(h.strip(), t('ui.card_task_cancel')).click();
   h.chat.inputEl.value = 'My own words'; h.chat.draftChanged();
-  h.pick('a', 'expand');
+  h.pick('a', 'research');
   assert.equal(h.chat.draft, `My own words\n\n${sentence}`, 'typed words stay');
   h.select('b');
   assert.equal(h.strip().hidden, false, 'an edited sentence stays with its card when another is selected');
@@ -2661,19 +2663,14 @@ integrationTest('card AI menu: the rows say what AI can do and why one is off; a
   assert.equal(h.strip().hidden, true);
   assert.equal(h.chat.draft, `My own words\n\n${sentence}`, 'what the user wrote is not thrown away');
   h.chat.clearDraft();
-  h.pick('a', 'expand'); h.select('b');
+  h.pick('a', 'research'); h.select('b');
   assert.equal(h.strip().hidden, true, 'an untouched sentence goes with its card'); assert.equal(h.chat.draft, '');
-  h.pick('a', 'research');
-  assert.equal(h.key(t('ui.card_menu_brief_research')).attrs['aria-pressed'], 'true', 'quick research is preselected');
-  byLabel(h.strip(), t('ui.card_task_cancel')).click();
-  // Both depths say what they give, in the words of the 全部研究 menu.
+  // Both rows say what they give, in the words of the 全部研究 menu.
   const settings = h.plugin.settings; const kept = settings.webResearch;
   for (const web of [true, false]) {
     settings.webResearch = web;
-    h.pick('a', 'research');
     const end = web ? '' : '_offline';
-    assert.deepEqual(plain(findAll(h.strip(), i => hasClass(i, 'vam-map-chat-task-hint')).map(i => i.text)), [t(`ui.research_hint_quick${end}`), t(`ui.research_hint_full${end}`)]);
-    byLabel(h.strip(), t('ui.card_task_cancel')).click();
+    assert.deepEqual(plain(h.ai.rows(h.node('a')).slice(1, 3).map(row => row.note)), [t(`ui.research_hint_quick${end}`), t(`ui.research_hint_full${end}`)]);
   }
   settings.webResearch = kept;
   assert.equal(h.chat.draft, '');
@@ -2682,19 +2679,21 @@ integrationTest('card AI menu: the rows say what AI can do and why one is off; a
   assert.deepEqual(changedPaths(before, await snapshot(h)), [], 'nothing written');
 });
 
-integrationTest('card AI menu: expand, both researches and integrate, sent from the chat window, change only the card and the cards below it; the parent and the sibling stay byte for byte', async () => {
-  for (const [kind, prepare] of [['expand'], ['research', h => h.key(t('ui.research_all_notes')).click()], ['research'], ['synthesize']]) {
+integrationTest('card AI menu: expand, 快速研究 and integrate start on the press, 完整研究 when it is sent; each changes only the card and the cards below it; the parent and the sibling stay byte for byte', async () => {
+  for (const [kind, quick] of [['expand'], ['research'], ['research', true], ['synthesize']]) {
     const h = await cardAiHarness(); await researched(h);
-    const name = `${kind}${prepare ? ' full' : ''}`;
+    const name = `${kind}${quick ? ' quick' : ''}`;
     const requests = providerSpy(h);
     const outside = [h.node('root').path, h.node('b').path];
     const nodes = plain(await h.saved()); const before = await snapshot(h);
     if (kind === 'research') h.view.notes.get(h.ids.a).status = 'idea';
-    h.pick('a', kind); prepare?.(h);
-    h.send();
+    h.chat.inputEl.value = kind === 'research' && !quick ? '' : 'half a question'; h.chat.draftChanged();
+    const kept = h.chat.draft;
+    h.pick('a', kind, quick);
+    if (kind === 'research' && !quick) h.send();
     await waitFor(() => requests.length > 0); await h.settled();
     assert.equal(h.free, 0, `${name}: not an ordinary message`);
-    assert.equal(h.chat.draft, ''); assert.equal(h.strip().hidden, true, `${name}: the strip goes once it is sent`);
+    assert.equal(h.chat.draft, kept, `${name}: words waiting in the field stay there`); assert.equal(h.strip().hidden, true, `${name}: no strip above the field`);
     assert.equal(h.last().failed, undefined, `${name}: ${h.last().text}`);
     const changed = changedPaths(before, await snapshot(h));
     assert.ok(changed.length, `${name}: something was written`);
@@ -2714,7 +2713,7 @@ integrationTest('card AI menu: integrating more than one level asks how deep fir
     h.view.topicChatRequest.topicChatRun.settle(entry, 'Integrated.', () => true, false, 'done');
   };
   const before = await snapshot(h);
-  h.pick('root', 'synthesize'); h.send();
+  h.pick('root', 'synthesize');
   assert.equal(h.chat.isBusy, false);
   let options = h.choices();
   assert.equal(options.length, 4, 'three depths and Cancel');
@@ -2723,25 +2722,24 @@ integrationTest('card AI menu: integrating more than one level asks how deep fir
   options[3].click(); await tick();
   assert.equal(requests.length, 0); assert.equal(h.control.usageAsks, 0); assert.deepEqual(runs, []);
   assert.deepEqual(changedPaths(before, await snapshot(h)), []);
-  h.pick('root', 'synthesize'); h.send();
+  h.pick('root', 'synthesize');
   options = h.choices(); options[options.length - 3].click();
   await waitFor(() => runs.length === 1); await h.settled();
   assert.deepEqual(runs, [[h.ids.root, 'synthesize', t('ui.topic_chat_suggest_synthesize'), 'bottom-up']]);
   assert.equal(h.last().text, 'Integrated.');
-  // Cancelling gives back words the user wrote, still held to the card.
-  h.pick('root', 'synthesize'); h.chat.inputEl.value = 'Only the parts about light'; h.chat.draftChanged(); h.send(); h.choices().at(-1).click();
-  assert.equal(h.chat.draft, 'Only the parts about light'); assert.equal(h.strip().hidden, false); assert.equal(runs.length, 1);
-  byLabel(h.strip(), t('ui.card_task_cancel')).click(); h.chat.clearDraft();
-  // A start that is refused gives the sentence back with its card.
-  h.pick('root', 'synthesize'); h.send(); h.control.decline = true;
-  h.choices().at(-4).click(); await waitFor(() => h.strip().hidden === false);
-  assert.equal(h.chat.draft, t('ui.topic_chat_suggest_synthesize')); assert.equal(runs.length, 1);
+  // Words waiting in the field stay there, whether it is cancelled or refused.
+  h.chat.inputEl.value = 'Only the parts about light'; h.chat.draftChanged();
+  h.pick('root', 'synthesize'); h.choices().at(-1).click();
+  assert.equal(h.chat.draft, 'Only the parts about light'); assert.equal(h.strip().hidden, true); assert.equal(runs.length, 1);
+  h.pick('root', 'synthesize'); h.control.decline = true;
+  h.choices().at(-4).click(); await tick(); await tick();
+  assert.equal(h.chat.draft, 'Only the parts about light'); assert.equal(runs.length, 1);
 });
 
 integrationTest('card AI menu: Stop ends the work, an addition waits and comes back to the field instead of going out as a free message; a card deleted before Send runs nothing', async () => {
   const h = await cardAiHarness(); const gate = deferred(); let signal;
   h.plugin.outlineGeneration = { generate: async (_r, s) => { signal = s; await Promise.race([gate.promise, new Promise((_, no) => s.addEventListener('abort', () => no(new Error('aborted'))))]); return outlineOf('# Body\n## Light'); } };
-  h.pick('a', 'expand'); h.send(); await waitFor(() => signal);
+  h.pick('a', 'expand'); await waitFor(() => signal);
   assert.equal(h.chat.isBusy, true);
   h.chat.inputEl.value = 'also noise'; h.view.chatHost().steer();
   assert.equal(h.chat.draft, '', 'taken as an addition');
@@ -2759,7 +2757,7 @@ integrationTest('card AI menu: Stop ends the work, an addition waits and comes b
   h.choices()[0].click(); await waitFor(() => h.last().text !== t('ui.topic_chat_stopped') && !h.chat.isBusy); await h.settled();
   assert.equal((await h.saved()).filter(n => n.parentId === h.ids.a).length, 2, 'the second try added its card');
   assert.equal(h.chat.draft, 'also noise');
-  h.chat.clearDraft(); h.pick('b', 'expand');
+  h.chat.clearDraft(); h.pick('b', 'research');
   h.view.map.nodes = h.view.map.nodes.filter(n => n.id !== h.ids.b);
   h.send(); await tick();
   assert.ok(h.notices.includes(t('ui.card_task_gone'))); assert.equal(h.chat.isBusy, false); assert.equal(h.free, 0);
@@ -2793,7 +2791,7 @@ integrationTest('card AI menu: integrating fresh subcards (one level, never rese
     const run = h.view.topicChatWork.runTopicChatResearch.bind(h.view.topicChatWork);
     h.view.topicChatWork.runTopicChatResearch = (...args) => { researched.push(args[0].id); return run(...args); };
     const outside = [h.node('root').path, h.node('b').path]; const before = await snapshot(h);
-    h.pick('a', 'synthesize'); h.send(); await tick();
+    h.pick('a', 'synthesize'); await tick();
     assert.equal(requests.length, 0, 'nothing runs before the answer'); assert.equal(h.control.usageAsks, 0);
     assert.equal(h.last().text, t('ui.card_depth_message_one_0_1', 1, 1));
     const options = h.choices();
@@ -2817,7 +2815,7 @@ integrationTest('card AI menu: integrating a deeper branch rewrites the cards th
   h.node('root').parentId = top.id;
   await h.app.vault.process(h.files.get(MAP), () => core.serializeMap(h.view.map)); await h.view.mapWrite.hydrate();
   const before = await snapshot(h);
-  h.pick('root', 'synthesize'); h.send();
+  h.pick('root', 'synthesize');
   assert.match(h.choices()[1].children[0].text, /rewrites up to 2 notes/);
   h.choices()[1].click(); await waitFor(() => requests.length > 1); await h.settled();
   assert.equal(h.last().failed, undefined, h.last().text);
@@ -2848,23 +2846,13 @@ integrationTest('a done notice\'s Undo takes the newest step back; a press that 
   assert.deepEqual(travelled, [false]); assert.equal(told.at(-1), t('ui.undo_already_gone'));
 });
 
-integrationTest('a merge notice\'s Undo that comes too late says why nothing went back', () => {
-  const told = []; const { MergeFlow } = load('experiences/visual-map/merge-flow.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice(told) } });
-  const { History } = load('map-history.ts'); const history = new History(); const travelled = [];
-  const flow = { closed: false, host: { history: () => history, queue: { enqueue: work => void work(), travel: async redo => void travelled.push(redo) } } };
-  const step = label => { const made = { label, undo: async () => {}, redo: async () => {} }; history.push(made); return made; };
-  const merge = step('merge'); step('later'); const press = () => MergeFlow.prototype.undoMerge.call(flow, merge);
-  press(); assert.deepEqual(travelled, []); assert.equal(told.at(-1), t('ui.undo_not_newest'));
-  history.undo(); press(); assert.deepEqual(travelled, [false]); assert.equal(told.length, 1);
-});
-
 integrationTest('card AI menu: an integration that stops half-way still leaves one Undo that brings back the cards it had rewritten', async () => {
   const h = await cardAiHarness(); await researched(h); const requests = providerSpy(h);
   const work = h.view.topicChatWork; const chain = work.runSubtreeChain.bind(work);
   work.runSubtreeChain = async (...args) => ({ ...(await chain(...args)), halt: 'stopped' });
   const text = shot => [...shot].filter(([file]) => file === h.node('a').path).map(([, body]) => body.replace(/^updated:.*\n/m, ''));
   const before = await snapshot(h);
-  h.pick('root', 'synthesize'); h.send(); h.choices()[1].click(); await waitFor(() => requests.length > 0); await h.settled();
+  h.pick('root', 'synthesize'); h.choices()[1].click(); await waitFor(() => requests.length > 0); await h.settled();
   const after = await snapshot(h);
   assert.notDeepEqual(text(after), text(before), 'the card in between was rewritten before the stop');
   assert.equal(after.get(h.node('root').path), before.get(h.node('root').path), 'the picked card was not reached');
@@ -2872,7 +2860,7 @@ integrationTest('card AI menu: an integration that stops half-way still leaves o
   assert.deepEqual(plain(h.last().lines.map(line => line.text)), [t('ui.card_task_partly_changed')]);
   const again = h.choices().at(-1); assert.equal(again.children[0]?.text ?? again.text, t('ui.card_task_again')); assert.notEqual(again.disabled, true);
   const undo = () => find(h.chat.el, i => hasClass(i, 'vam-map-chat-undo-reply'));
-  assert.equal(undo().text, t('ui.map_chat_undo_reply')); assert.equal(undo().disabled, false);
+  assert.equal(undo().text, t('ui.undo')); assert.equal(undo().disabled, false);
   await h.plugin.mutate(() => h.view.historyTravel.travel(false));
   assert.deepEqual(text(await snapshot(h)), text(before));
   assert.equal(h.view.history.canUndo, false);

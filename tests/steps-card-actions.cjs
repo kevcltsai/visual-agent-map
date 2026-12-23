@@ -154,6 +154,8 @@ const TABLE = [
   ['move-to', 'toolbar', ['a', 'd'], 'ok ok lk lk ok ok ok bk'], // chooseSelectedParent refuses merging branches
   ['finish-selection', 'toolbar', ['a', 'd'], 'ok ok ok ok ok ok ok ok'],
   ['synthesize', 'more', ['a', 'd'], 'ok ok ok ok ok ok bk ok'],
+  ['synthesize-setup', 'more', ['a', 'd'], 'ok ok ok ok ok ok bk ok'],
+  ['merge-plain', 'more', ['a', 'd'], 'ok ok lk lk ok ok bk ok'],
   ['copy-to', 'more', ['a', 'd'], 'ok ok mg ok ok ok ok bk'],
   ['add-frame', 'more', ['a', 'd'], 'ok ok ok ok ok ok ok ok'],
   ['summary-add-selected', 'more', ['a', 'd'], 'ok ok ok ok ok ok ok ok'],
@@ -294,7 +296,7 @@ test('card actions: order, groups and the toolbar sets reproduce the entries of 
   // renderSelectionBar (canvas controls cleanup P3): Merge, Research | Color, Size, Move to | (⋯) Done; openSelectionMoreMenu: Synthesize … AI lock | Remove (warning, last).
   eq(ids('toolbar', ctxFor(['a', 'd'], 'normal')), ['merge', 'multi-research', 'batch-color', 'batch-size', 'move-to', 'finish-selection']);
   eq(ids('toolbar', ctxFor(['a', 'd'], 'normal', { aimMap: true })), ['merge', 'multi-research', 'batch-color', 'move-to', 'finish-selection'], 'B19c: an old AIM map has no card size');
-  eq(actionsFor('more', ctxFor(['a', 'd'], 'normal')).map(entry => `${entry.action.group}:${entry.action.id}`), ['1:synthesize', '1:copy-to', '1:add-frame', '1:summary-add-selected', '1:ai-lock-selected', '2:remove-selected']);
+  eq(actionsFor('more', ctxFor(['a', 'd'], 'normal')).map(entry => `${entry.action.group}:${entry.action.id}`), ['1:synthesize', '1:synthesize-setup', '1:merge-plain', '1:copy-to', '1:add-frame', '1:summary-add-selected', '1:ai-lock-selected', '2:remove-selected']);
   // The rules B06/B07 move to: ⋯ = the card's menu actions minus the toolbar set; right-click = toolbar, separator, ⋯.
   const more = ruleMoreSet();
   assert.ok(more.every(id => !CARD_TOOLBAR.card.includes(id)));
@@ -479,7 +481,7 @@ test('card actions: the view builds the context next to mapCommand; the palette,
   assert.equal(count(keyNav.slice(keyNav.indexOf('  cardKeyAction('), keyNav.indexOf('\n  }\n', keyNav.indexOf('  cardKeyAction(')))), 1, 'B10: the map keys (cardKeyAction)');
   assert.equal(count(body('async changeSelectionColor')), 1, 'B19b: the batch colour write rechecks the Color gates');
   assert.equal(count(body('async changeSelectionSize')), 1, 'B19c: the batch size write rechecks the Size gates');
-  assert.equal(count(view + bar) + count(keyNav), 8, 'B08 toolbar, B10 key entry, B19b batch colour write, B19c batch size write; no other entry reads the registry yet');
+  assert.equal(count(view + bar) + count(keyNav), 9, 'B08 toolbar, B10 key entry, B19b batch colour write, B19c batch size write, the selection rows under More on the right-click; no other entry reads the registry yet');
   assert.equal((view.match(/CARD_ACTIONS/g) ?? []).length, 0);
   assert.match(body('openCardMoreMenu'), /this\.addCardActions\(menu, "more", node\)/);
   assert.match(body('addCardMenuActions'), /this\.addCardActions\(menu, "context", node,/);

@@ -102,7 +102,7 @@ export class HeaderLayout {
             ? {
                 title: this.host.researchBar().runLabel(true),
                 icon: "square",
-                action: () => this.host.researchAll().stopResearchAll()
+                action: () => this.host.researchAll().stopByUser()
               }
             : {
                 title: t("ui.research_all"),

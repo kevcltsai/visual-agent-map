@@ -218,11 +218,7 @@ export interface MapChatConversationPorts {
   /** True when the typed message may become the brief of any such card (the first message on an empty map); else only a card the reply links with derives_from. */
   briefAnyCard?(request: MapChatRequest): boolean;
   replyEntry(): TransactionEntry | undefined;
-  markTurn(
-    origin: MapChatOrigin,
-    request: { imageDataUrl?: string; context?: object },
-    written?: TransactionEntry
-  ): void;
+  markTurn(origin: MapChatOrigin, request: { imageDataUrl?: string; context?: object }): void;
   errorText(error: unknown): { text: string; wrapped: boolean; technical?: string };
   notice(text: string): void;
   /**
@@ -1202,7 +1198,7 @@ export class MapChatConversation {
               chat.setReplyBasis(turn, replyBasisOf(request.context.basis));
               if (apart?.suggested) this.offerMapName(turn.assistant, apart.suggested, request.context, anchor.id);
               this.showUnreadResearch(chat, turn, request.context);
-              this.ports.markTurn(origin, request, entry);
+              this.ports.markTurn(origin, request);
               if (record?.end("done", { reply: result.reply, lines: shown, rejected: result.rejected }))
                 this.ports.markLogged(turn.assistant);
               // The round is over: the continuation goes on, waits or ends; follow-ups that waited are the next message instead.

@@ -9,7 +9,8 @@ import { type CardTaskContext } from "./card-task-context";
 import { researchAllMenu, type ResearchAllRuns } from "./research-all";
 import { type ResearchAllControl } from "./research-all-control";
 import { type ResearchLevel } from "./research-levels";
-import { ResearchPickModal, researchPickTrees, type ResearchDepth } from "./research-pick";
+import { justDoneOf } from "./just-done";
+import { ResearchPickModal, researchPickTrees, ResearchRestModal, type ResearchDepth } from "./research-pick";
 import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
 import { type TopicSelection } from "./topic-selection";
@@ -78,7 +79,7 @@ export class ResearchBar {
       }
       // Looked at again on the press: the run may have ended since the header was drawn.
       if (researchAllMenu(this.researchRunning())[0]?.kind === "stop") {
-        this.host.researchAll().stopResearchAll();
+        this.host.researchAll().stopByUser();
         return;
       }
       this.pressResearchAll(button);
@@ -183,6 +184,26 @@ export class ResearchBar {
     menu.treePicker = { mapId, pop, picked: new Set(picked) };
     menu.markPickedZones();
     menu.placeTreePicker();
+  }
+  /** 「把剩下 N 張做完」: the cards the last research was closed on. */
+  finishRest(): void {
+    const { map } = this;
+    const researchAll = this.host.researchAll();
+    if (!map || this.host.notesLoading() || researchAll.blockedByProof()) return;
+    const rest = justDoneOf(this.host.plugin()).restOf(map.id, map.nodes);
+    if (!rest) return;
+    const ids = new Set(rest.ids);
+    this.host.uiParts().openMapModal(
+      new ResearchRestModal(this.host.plugin().app, {
+        depth: rest.depth,
+        count: ids.size,
+        web: this.host.plugin().settings.webResearch !== false,
+        start: () =>
+          void (rest.depth === "quick"
+            ? this.host.treeProof().levels.start("preview", undefined, undefined, ids)
+            : researchAll.startResearchAll(undefined, false, false, ids))
+      })
+    );
   }
   /** 全部研究's window (`all`: 全部重新研究's, with every card ticked): the cards of these trees, those with no text yet ticked (of the selected cards' trees when some are selected). */
   private openCardChoice(

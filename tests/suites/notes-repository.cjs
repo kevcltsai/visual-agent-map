@@ -1425,11 +1425,14 @@ const aiMergeHarness = async (options = {}) => {
   h.untilSettled = async task => { await task.run; };
   // The merge is applied by the run itself (no draft step): these read what it left behind.
   h.mergedNode = async title => (await h.repo.readMap(h.path)).nodes.find(n => n.path.includes(title));
-  h.undoNotice = () => shim.Notice.all.filter(n => n.actions.some(a => a.text === 'Undo')).at(-1);
+  h.marks = () => h.view.noteRecord.justDone;
+  h.marked = () => h.marks().cards(h.mapDoc.id, h.view.map.nodes, h.view.notes);
+  /** 「復原」 beside the marked card, as research-paint.ts presses it. */
+  h.undoMade = async () => { h.view.historyTravel.undoStep(h.marks().stepOf(h.mapDoc.id)); await h.plugin.mutate(async () => {}); };
   return h;
 };
 const abortable = signal => new Promise((_, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))));
-integrationTest('AI merge: usage notice first, a locked "merging" task while the model runs, then the result is applied with no draft step (one history step, one Notice with Undo)', async () => {
+integrationTest('AI merge: usage notice first, a locked "merging" task while the model runs, then the result is applied with no draft step (one history step, its card marked with an Undo)', async () => {
   const h = await aiMergeHarness(); const original = await h.shape(); const files = h.files();
   let release; const gate = new Promise(resolve => { release = resolve; });
   const answer = h.answer; h.answer = async (...args) => { await gate; return answer(...args); };
@@ -1446,13 +1449,13 @@ integrationTest('AI merge: usage notice first, a locked "merging" task while the
   const merged = await h.mergedNode('AI merged'); assert.ok(merged, 'the AI result was applied without any review');
   assert.equal((await h.repo.readNote(merged.path)).summary, 'Merged one-liner');
   assert.equal(h.view.history.undoEntry.label, 'Merge cards');
-  assert.deepEqual(h.notices.filter(m => /Merged into/.test(m)), ['Merged into “AI merged”. You can undo.']);
+  assert.equal(h.marked().length, 1, 'the merged card is marked on the map; nothing is said');
   assert.equal(h.notices.some(m => /draft/i.test(m)), false, 'no “merge draft” Notice any more');
   assert.equal(h.view.reviewMergeDraft, undefined, 'no review step exists');
-  // The Notice carries an Undo button while this is the newest step; pressing it undoes the merge.
-  const notice = h.undoNotice(); assert.ok(notice);
-  notice.actions.find(a => a.text === 'Undo').click(); await h.plugin.mutate(async () => {});
+  assert.equal(h.marks().stepOf(h.mapDoc.id), h.view.history.undoEntry, 'its Undo is offered while this is the newest step');
+  await h.undoMade();
   assert.deepEqual((await h.shape()).nodes, original.nodes); assert.equal(h.view.history.canUndo, false);
+  assert.equal(h.marks().stepOf(h.mapDoc.id), undefined, 'undone: nothing is marked');
 });
 integrationTest('FB1 F1: one AI merge raises the unreadable-structure Notice once (not for the check or the write); the unreadable structure file is the topic type style\'s (was: the workspace template block; grilling Q10)', async () => {
   const h = await aiMergeHarness();
@@ -1466,11 +1469,11 @@ integrationTest('FB1 F1: one AI merge raises the unreadable-structure Notice onc
   assert.ok(await h.mergedNode('AI merged'), 'the merge ran');
   assert.equal(h.notices.filter(m => /Bad\.md/.test(m)).length, 1);
 });
-integrationTest('AI merge: the Notice has no working Undo once another step came after the merge', async () => {
+integrationTest('AI merge: its Undo does nothing once another step came after the merge', async () => {
   const h = await aiMergeHarness(); const { task } = await h.begin(); await h.untilSettled(task);
   const merged = await h.mergedNode('AI merged'); const done = await h.shape();
   h.view.history.push({ label: 'Later step', undo: async () => {}, redo: async () => {} });
-  h.undoNotice().actions.find(a => a.text === 'Undo').click(); await h.plugin.mutate(async () => {});
+  await h.undoMade();
   assert.deepEqual(await h.shape(), done, 'a later step is not undone by the stale button'); assert.equal(h.view.history.undoEntry.label, 'Later step'); assert.ok(merged);
 });
 integrationTest('AI merge: the model sees the sources but no Thinking Origin, with the merge task and local synthesize settings', async () => {
@@ -1520,7 +1523,7 @@ integrationTest('AI merge: the AI names the topic in the same single request; th
   h.answer = async () => ({ summary: 'S', detail: '### Facts\n\nAlpha detail', visualReferences: [], formatIssues: [], suggestions: [{ title: 'AI chosen name', task: '', contribution: '', parentTitle: '' }] });
   const { task } = await h.begin('Fallback title'); await h.untilSettled(task);
   assert.equal(h.asks.length, 1, 'no extra AI call for the name'); assert.notEqual(h.asks[0].context.title, 'Fallback title');
-  assert.deepEqual(h.notices.filter(m => /Merged into/.test(m)), ['Merged into “AI chosen name”. You can undo.']);
+  assert.equal(h.marked().length, 1, 'the merged card is marked on the map; nothing is said');
   const m = await h.repo.readMap(h.path); const merged = m.nodes.find(n => n.path.includes('AI chosen name')); assert.ok(merged);
   assert.equal(m.nodes.some(n => n.path.includes('Fallback title')), false);
   assert.equal((await h.repo.readNote(merged.path)).title, 'AI chosen name');
@@ -1555,7 +1558,7 @@ integrationTest('AI merge check: a dropped number or link and an invented number
   assert.match(repair.task, /- 42\n/); assert.match(repair.task, /- https:\/\/example\.org\/a\n/); assert.match(repair.task, /- 99\n/); assert.doesNotMatch(repair.task, /- 7\n/);
   assert.deepEqual(warnings(h), []); assert.deepEqual(h.failures, []);
   const merged = await h.mergedNode('AI merged'); assert.match((await h.repo.readNote(merged.path)).detail, /Alpha 42 units/);
-  assert.equal(h.view.history.undoEntry.label, 'Merge cards'); assert.deepEqual(h.notices.filter(m => /Merged into/.test(m)).length, 1);
+  assert.equal(h.view.history.undoEntry.label, 'Merge cards'); assert.equal(h.marked().length, 1);
 });
 // ---- Plan E W2: the merge request shows stage and unsaved preview under its own task key ----
 const mergeProgress = async (options, ask) => {
@@ -2118,7 +2121,7 @@ integrationTest('parent merge (AI): the AI’s different name renames the parent
   assert.equal(task.title, 'AI parent name'); assert.equal(h.asks.length, 1);
   assert.equal((await h.repo.readMap(h.path)).nodes.find(n => n.id === h.parent.id).path, path);
   assert.equal((await h.repo.readNote(path)).title, 'AI parent name'); assert.match(h.contents.get(path), /^# AI parent name$/m);
-  assert.deepEqual(h.notices.filter(m => /Merged into/.test(m)), ['Merged into “AI parent name”. You can undo.']);
+  assert.equal(h.marked().length, 1, 'the merged card is marked on the map; nothing is said');
 });
 integrationTest('parent merge (AI): editing the parent while the AI runs makes the result stale: nothing is written and the task is cleared', async () => {
   for (const edit of [h => h.repo.updateNote(h.parent.path, { detail: 'Edited during the run' }), h => h.repo.updateNote(h.sources[0].path, { detail: 'Child edited during the run' })]) {
@@ -2136,7 +2139,7 @@ integrationTest('AI merge: a missing, blank or over-long AI name falls back to t
     const { task } = await h.begin('Fallback title'); await h.untilSettled(task);
     assert.equal(task.title, 'Fallback title');
     assert.ok((await h.repo.readMap(h.path)).nodes.some(n => n.path.includes('Fallback title')));
-    assert.deepEqual(h.notices.filter(m => /Merged into/.test(m)), ['Merged into “Fallback title”. You can undo.']);
+    assert.equal(h.marked().length, 1, 'the merged card is marked on the map; nothing is said');
   }
 });
 integrationTest('AI merge model: the usage notice, the request and the new note use the settings model, under an old manual parent too', async () => {
@@ -2241,7 +2244,7 @@ integrationTest('AI merge: reference progress messages repaint nothing; the run 
     assert.equal(during, 0, `${outcome}: progress messages trigger no whole-view render`);
     assert.ok(renders > rendersAtStart, `${outcome}: the end of the run still repaints`);
     assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, `${outcome}: the task is cleared`);
-    if (outcome === 'done') { assert.ok(await h.mergedNode('AI merged')); assert.deepEqual(h.notices.filter(m => /Merged into/.test(m)), ['Merged into “AI merged”. You can undo.']); }
+    if (outcome === 'done') { assert.ok(await h.mergedNode('AI merged')); assert.equal(h.marked().length, 1, 'the merged card is marked on the map; nothing is said'); }
     else { assert.deepEqual(h.failures, ['AI merge failed']); assert.ok(h.notices.some(m => /AI merge failed: model down/.test(m))); assert.equal(await h.mergedNode('AI merged'), undefined); }
   }
 });
@@ -2314,10 +2317,6 @@ integrationTest('AI merge lock at the door: Delete, Remove selected, Move to, Co
   // A card outside the merge still opens its delete dialog.
   await h.view.topicRemoval.confirmRemoveNode(h.kid); assert.equal(opened, 1);
   h.shim.Modal.prototype.open = open; release(); await h.untilSettled(task);
-});
-integrationTest('AI merge: the completion Notice stays 15 s so its Undo can be used', async () => {
-  const h = await aiMergeHarness(); const { task } = await h.begin(); await h.untilSettled(task);
-  const notice = h.undoNotice(); assert.equal(notice.timeout, 15000);
 });
 integrationTest('AI merge lock: the shared check refuses only merging cards and shows one Notice', async () => {
   const h = await aiMergeHarness(); let release; const gate = new Promise(resolve => { release = resolve; });

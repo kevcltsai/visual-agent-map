@@ -264,7 +264,7 @@ export class ResearchAllControl {
     const run = async (): Promise<void> => {
       const reportProposals = this.reviewControl.treeProposalsReporter();
       // The header says at once that it runs and how far it is; nothing else is said.
-      done.begin(mapId);
+      done.begin(mapId, { depth: "full", ids: [...wanted] });
       if (live()) this.render();
       let referenceGroups: ReferenceGroup[] = [];
       let sourcesRead = false;
@@ -552,6 +552,8 @@ export class ResearchAllControl {
         alone: !split.questionRoots.length,
         aborted: controller.signal.aborted
       });
+      // Closed on the way, the cards that never came out stay to be finished.
+      if (live() && !controller.signal.aborted) done.dropRest(mapId);
       if (result.notStarted) done.notStarted(mapId, leftAlone);
       else {
         for (const [id, reason] of leftAlone) {
@@ -592,6 +594,11 @@ export class ResearchAllControl {
     } else if (plan.leafIds.length && !split.knowledgeIds.length) await run();
     else await this.plugin.confirmAiUsage(choice.model, run);
     return nothingLeft && live();
+  }
+  /** The user stops it: nothing is offered to be finished. */
+  stopByUser(): void {
+    if (this.session.map) justDoneOf(this.plugin).dropRest(this.session.map.id);
+    this.stopResearchAll();
   }
   /** Stops 全部研究 on this map: the chain's controller, and its own leaf batch through the coordinator (processes killed, nothing written after). */
   stopResearchAll(): void {

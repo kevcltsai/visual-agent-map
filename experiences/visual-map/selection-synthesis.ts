@@ -36,6 +36,7 @@ export interface SelectionSynthesisHost {
   closed(): boolean;
   render(): void;
   openSelectionSynthesis(pending: SelectionSynthesisTask | null): void;
+  integrateNow(): void;
   saveIntegratedNode(
     title: string,
     sources: MapNode[],
@@ -78,7 +79,7 @@ export class SelectionSynthesisRun {
   private get closed(): boolean {
     return this.host.closed();
   }
-  /** Multi-select synthesis: the same dialog and flow as a single topic's, over the selected topics. */
+  /** 「整合」 of the selected topics. */
   integrateSelected(): void {
     if (!this.map || this.selection.state.multiSelected.size < 2) {
       new Notice(t("ui.select_at_least_two_topics"));
@@ -90,7 +91,9 @@ export class SelectionSynthesisRun {
       new Notice(t("ui.ai_running_ai"));
       return;
     }
-    this.host.openSelectionSynthesis(task?.state === "directions" ? task : null);
+    // Directions asked for earlier wait for a choice; otherwise it starts at once.
+    if (task?.state === "directions") this.host.openSelectionSynthesis(task);
+    else this.host.integrateNow();
   }
   /**
    * One step of multi-select synthesis: the AI's suggested directions (`direction === null`), then the draft. Both
@@ -228,8 +231,8 @@ export class SelectionSynthesisRun {
           draftContext!
         );
       },
-      written: (previous, task) =>
-        this.noteRecord.undoNotice(t("ui.synthesis_new_topic_0", task.title), previous as Action | undefined)
+      // The new card says it itself, marked on the map (integrated-node.ts).
+      written: () => {}
     });
   }
   discardSelectionSynthesis(): void {

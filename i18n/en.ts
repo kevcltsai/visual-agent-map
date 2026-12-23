@@ -1026,30 +1026,18 @@ export const en = {
   "ui.merge_ancestor_selected":
     "Only cards at the same level, or one parent card with its direct subcards, can be merged",
   "ui.merge_parent_direct_only": "Only a parent card and its direct subcards can be merged",
-  "ui.merge_into_parent_desc":
-    "The content of {1} subcard cards is added to “{0}”, which keeps its place on the map. The subcard notes move to this map's Unassigned folder and their own subcards move under “{0}”; Undo restores them.",
-  "ui.merge_into_parent_ai_desc":
-    "AI merges the content of “{0}” and {1} subcard cards into one: every piece of information is kept, duplicates are removed and no new conclusions are added. AI also decides the card's name. There is no draft to review: the result is applied when AI finishes, and “{0}” keeps its place on the map with its Summary and Detail replaced. The subcard notes move to Unassigned; Undo restores everything.",
   "ui.merge_target_changed": "The merged card was edited after the merge, so Undo or Redo was not applied.",
   "ui.merge_busy": "An AI task is running on a selected card; merge after it finishes",
   "ui.merge_missing_note": "A selected card's note is missing, so it cannot be merged",
-  "ui.merge_title_label": "Name of the merged card",
   "ui.merge_ai_untitled": "(AI names the merged card)",
-  "ui.merge_confirm_desc":
-    "{0} cards become 1 new card that replaces them. The original notes move to this map's Unassigned folder; Undo restores them.",
-  "ui.merge_confirm": "Merge",
   "ui.merge_topics_history": "Merge cards",
-  "ui.merge_ai_desc":
-    "AI names the merged card and merges the content of {0} cards into one: every piece of information is kept, duplicates are removed and no new conclusions are added. There is no draft to review: the cards are marked “Merging…” and replaced when AI finishes. The original notes move to Unassigned; Undo restores them. You can rename the card afterwards.",
-  "ui.merge_no_ai": "Skip AI and join the original text as is",
-  "ui.merge_with_ai": "Merge with AI",
+  "ui.merge_no_ai": "Join them as they are, without AI",
   "ui.merge_stop": "Stop merge",
   "ui.merging": "Merging…",
   "ui.merge_bar_title": "Merging:",
   "ui.merge_locked": "Merging; try again when it finishes",
   "ui.group_drag_timeline_top_level":
     "First-level cards in a timeline are reordered by dragging and cannot move as a group; uncheck them and drag again",
-  "ui.merge_done_0": "Merged into “{0}”. You can undo.",
   "ui.move_links_dialog_notice_0":
     "{0} of your other notes link to this card. Obsidian may ask whether to update links; choose Update so they keep working.",
   "ui.merge_check_failed_0_1":
@@ -1066,9 +1054,6 @@ export const en = {
   "ui.merge_draft_copy_failed": "Unable to copy the draft.",
   "ui.merge_draft_gone": "This draft is no longer kept. Merge the cards again.",
   "log.merge_check_warning": "AI merge check: source content not preserved",
-  "ui.synthesis_written_0": "Synthesis written to “{0}”. You can undo.",
-  "ui.synthesis_written_many_0": "Notes rewritten: {0}. One Undo takes them all back.",
-  "ui.synthesis_new_topic_0": "Created synthesis card “{0}”. You can undo.",
   "ui.merge_draft_stale":
     "A source card changed or left the map, so nothing was merged. To merge, select the cards again.",
   "log.merge_failed": "AI merge failed",
@@ -1179,6 +1164,7 @@ export const en = {
   "ui.card_menu_open_note_hint": "{0}-click: new tab",
   "ui.card_menu_brief_research": "Quick research",
   "ui.card_menu_rewrite_summary": "Rewrite summary with AI",
+  "ui.card_menu_more": "More",
   "ui.book_card_menu": "Picture book",
   "ui.ai_running_ai": "AI running…",
   "ui.ai_locked_notice": 'Card is locked; AI will not change it. To let AI change it, click "Locked" on the card',
@@ -1235,7 +1221,6 @@ export const en = {
   "ui.card_open_question_hint": "Open the card to read the note, or tell the chat to research this card.",
   "ui.card_ask_ai": "Ask AI about the selected card",
   "ui.card_ai_expand_note": "Split it into subcards",
-  "ui.card_ai_research_note": "Look things up and write them into this card's note",
   "ui.card_ai_synthesize_note": "Turn the subcards' findings into a conclusion, written into this card's note",
   "ui.card_ai_merge": "Merge",
   "ui.card_ai_merge_note_0": "Hold {0}, click another card under the same parent, then press Merge",
@@ -1244,7 +1229,6 @@ export const en = {
   "ui.card_task_cancel": "Cancel and chat normally",
   "ui.card_task_sent_0_1_2": "{0} “{1}”: {2}",
   "ui.card_task_gone": "This card is no longer on the map.",
-  "ui.card_task_depth": "Research depth",
   "ui.card_task_scope": "Changes only this card and those below it",
   "ui.card_task_nothing_changed": "Nothing was changed.",
   "ui.card_task_partly_changed": "Some notes were already written before it ended.",
@@ -1318,6 +1302,7 @@ export const en = {
     "The AI task exceeded {0} minutes. VAM attempts to interrupt it to avoid prolonged resource use. Incomplete results are not applied; try a smaller task, or raise the limit in Settings → AI task time limit.",
   "ui.synthesize_0_source_topics_ai_reads_their_full_knowledge_and":
     "Synthesize {0} selected cards. Choose full content or summaries below in this window; the new top-level card is created directly and you can undo it.",
+  "ui.synthesize_setup": "Integrate, choose a direction first…",
   "ui.delete_0": "Delete “{0}”",
   "ui.unassigned_0": "Unassigned ({0})",
   "ui.archived_0": "Archived ({0})",
@@ -1467,27 +1452,13 @@ export const en = {
   "ui.map_chat_stopped": "Stopped.",
   "ui.map_chat_overflow_note": "Content too long; the rest is shown as plain text.",
   "ui.map_chat_remove_ref_0": "Remove reference: {0}",
-  "ui.map_chat_plus_label": "Add references or ways to explore",
   "ui.map_chat_plus_refs": "Add references",
   "ui.map_chat_plus_note": "Add current note",
   "ui.map_chat_plus_note_none": "No note is visible right now",
   "ui.map_chat_plus_note_added_0": "Already added: {0}",
-  "ui.map_chat_plus_explore": "Ways to explore · fills an editable instruction",
-  "ui.map_chat_plus_this_map": "this map",
   "ui.map_chat_settings_label": "Execution settings",
   "ui.map_chat_auto_short": "Auto",
   "ui.map_chat_scope_label": "Write scope",
-  "ui.map_chat_plus_sep": ", ",
-  "ui.map_chat_plus_free": "Free exploration",
-  "ui.map_chat_plus_issue": "Break it down systematically",
-  "ui.map_chat_plus_cause": "Cause and effect",
-  "ui.map_chat_plus_compare": "Compare viewpoints",
-  "ui.map_chat_plus_future": "Future scenarios",
-  "ui.map_chat_plus_free_0": "Explore {0} freely and find connections that are easy to miss.",
-  "ui.map_chat_plus_issue_0": "Break {0} down systematically with an issue tree.",
-  "ui.map_chat_plus_cause_0": "Analyze the causes and effects of {0} with a cause tree.",
-  "ui.map_chat_plus_compare_0": "Compare {0} from different standpoints.",
-  "ui.map_chat_plus_future_0": "Explore the possible futures of {0} with a scenario tree.",
   "ui.map_chat_plus_whole_map": "AI reads the whole map's titles and summaries each time.",
   "ui.map_chat_ref_topic_0": "Card: {0}",
   "ui.map_chat_ref_selected_0": "Selected: {0}",
@@ -2829,6 +2800,7 @@ export const en = {
   "share.media_embed_0": "Embedded content: {0}",
   // Share dialog
   "share.title": "Share this map",
+  "share.title_book": "Share this book",
   "share.intro":
     "Creates one HTML file that opens in any browser, even offline. You choose where it is saved. Nothing is uploaded.",
   "share.option_full_name": "Include full notes",
@@ -2919,7 +2891,7 @@ export const en = {
   "share.leak_category_internal-field": "an internal VAM field name",
   "share.leak_category_model-name": "an AI model name",
   "share.build_failed": "The file could not be prepared. Close this window and try again.",
-  "share.save": "Save…",
+  "share.save": "Save as a file",
   "share.saving": "Saving…",
   "share.saved_0_1": "Saved {0} ({1})",
   "share.downloaded_0_1": "Save requested for {0} ({1}). If a save window appears, choose where to keep the file.",
@@ -2986,6 +2958,10 @@ export const en = {
   "share.tree_untitled": "Untitled",
   "share.book_kind_unreadable":
     "This book's type could not be read, so the file is made as a picture book. Check it in the book settings.",
+  "share.more": "More options",
+  "share.holds_all": "Saved as one file, with the full notes and pictures.",
+  "share.holds_notes": "Saved as one file, with the full notes and no pictures.",
+  "share.holds_short": "Saved as one file, with only the map and the card summaries.",
   // Clipboard: copy and paste of branches inside one map
   "ui.clipboard_copy_failed": "The branch was not copied. Select the cards and try again.",
   "ui.clipboard_paste_readonly":
@@ -4236,6 +4212,7 @@ export const en = {
   "ui.research_pick_start_quick_0": "Start quick research ({0})",
   "ui.research_pick_rewrites": "Ticked cards with content are rewritten; the old version is backed up.",
   "ui.research_pick_tokens_0_1": "About {0}M–{1}M tokens",
+  "ui.research_rest_0": "Finish the other {0} cards",
   "ui.plan_then_search": "Plan, then look up",
   "ui.sentence_end": ".",
   "ui.other_language_0_1":

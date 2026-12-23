@@ -1257,6 +1257,8 @@ export class VisualAgentMapView extends ItemView {
       render: () => this.render(),
       chat: () => this.chat,
       contentEl: () => this.contentEl,
+      enqueue: work => this.mapQueue.enqueue(work),
+      followDone: id => this.researchPaint.followDone(id),
       noteStyles: () => this.cardContext.noteStyles,
       cardContext: () => this.cardContext,
       chatUndo: () => this.chatUndo
@@ -2428,23 +2430,7 @@ export class VisualAgentMapView extends ItemView {
         if (single) {
           this.uiParts.drawInDom(menu);
           this.cardMenu.addCardMenuActions(menu, single, true);
-        }
-        // A selection of cards keeps these here.
-        if (!single)
-          menu.addItem(item =>
-            item
-              .setTitle(t("ui.summary_add"))
-              .setIcon("brackets")
-              .onClick(() => this.summaries.addSummaryOver(ids))
-          );
-        // One topic only; the AIM conclusion cards have their own style row in the settings.
-        if (topic && !single)
-          menu.addItem(item =>
-            item
-              .setTitle(t("ui.note_style_menu"))
-              .setIcon("palette")
-              .onClick(() => void this.topicProperties.chooseTopicStyle(topic))
-          );
+        } else this.cardMenu.addSelectionRows(menu, ids, topic);
         // The Menu key and Shift+F10 send a contextmenu event at (0, 0): put the menu beside the card, where a keyboard user is.
         if (event.clientX === 0 && event.clientY === 0) {
           const box = card.getBoundingClientRect();
@@ -2651,9 +2637,11 @@ export class VisualAgentMapView extends ItemView {
       openBatchColor: opener => this.selectionBar.openBatchColor(opener),
       openBatchSize: opener => this.selectionBar.openBatchSize(opener),
       merge: () => this.mergeFlow.openMerge(),
+      mergePlain: () => this.mergeFlow.openMerge(undefined, undefined, true),
       multiResearch: () => this.researchStatus.openMultiResearch(),
       chooseParent: copy => this.topicMove.chooseSelectedParent(copy),
       synthesize: () => this.selectionSynthesis.integrateSelected(),
+      synthesizeSetup: () => this.synthesisDialog.openSelectionSynthesis(null),
       addFrame: () => this.chatMapLinks.openAddBoundary(),
       setAiLock: (nodes, locked) => this.mapQueue.enqueue(() => this.aiLockControl.setAiLock(nodes, locked)),
       removeSelected: () => this.topicRemoval.removeSelectedNow(),
@@ -4315,7 +4303,7 @@ export class VisualAgentMapView extends ItemView {
         }
       }),
       replyEntry: () => this.chatUndo.chatReplyEntry(),
-      markTurn: (origin, request, entry) => this.chatUndo.markChatTurn(origin, request, entry),
+      markTurn: (origin, request) => this.chatUndo.markChatTurn(origin, request),
       errorText: error => this.chatControl.chatErrorText(error),
       notice: text => {
         new Notice(text);
@@ -4719,7 +4707,7 @@ export class VisualAgentMapView extends ItemView {
       render: () => this.render(),
       hydrate: () => this.mapWrite.hydrate(),
       treeRunActive: () => this.runAvailability.treeRunActive(),
-      undoNotice: (message, previous) => this.noteRecord.undoNotice(message, previous),
+      markMade: (id, previous) => this.noteRecord.markMade(id, previous),
       recordNoteWrite: (...args) => this.noteRecord.recordNoteWrite(...args),
       queueCharts: job => this.noteRecord.queueCharts(job),
       writebackHooks: () => this.noteRecord.writebackHooks(),
@@ -4773,6 +4761,7 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       render: () => this.render(),
       openSelectionSynthesis: pending => this.synthesisDialog.openSelectionSynthesis(pending),
+      integrateNow: () => this.synthesisDialog.integrateNow(),
       saveIntegratedNode: (...args) => this.integratedNode.saveIntegratedNode(...args)
     }));
   }
@@ -4818,7 +4807,6 @@ export class VisualAgentMapView extends ItemView {
       chat: () => this.chat,
       applying: () => this.mapChatConversation.applying,
       travel: forward => this.historyTravel.travel(forward),
-      imageMode: () => this.chatControl.chatImageMode(),
       closed: () => this.closed,
       readChatFile: path => this.chatSources.readChatFile(path)
     }));
@@ -4890,7 +4878,7 @@ export class VisualAgentMapView extends ItemView {
       textNodes: () => this.textNodes,
       presentation: () => this.presentationSession.presentation,
       addNode: (...args) => this.topicCreate.addNode(...args),
-      cardActionContext: node => this.cardActionContext(node),
+      cardActionContext: target => this.cardActionContext(target),
       whenEditing: (action, ids) => this.whenEditing(action, ids)
     }));
   }

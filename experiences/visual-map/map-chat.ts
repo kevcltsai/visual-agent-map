@@ -280,17 +280,12 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       this.settingsPopover.closeSettings(refocus);
     },
     closeHeadMenu: refocus => this.headMenu.closeHeadMenu(refocus),
-    inputEl: () => this.inputEl,
-    chips: () => this.chips,
-    selectedIds: () => this.host.selectedIds(),
-    topicTitle: id => this.host.topicTitle(id),
     visibleNotePath: () => this.host.visibleNotePath(),
     hasNoteChip: () => !!this.contextChips.noteChip,
     clearDismissedNote: () => {
       this.contextChips.showNoteAgain();
     },
-    refreshNote: () => this.refreshNote(),
-    renderSteerHint: () => this.renderSteerHint()
+    refreshNote: () => this.refreshNote()
   });
   private chainWaitPart?: ChatChainWait;
   private get chainWait(): ChatChainWait {
@@ -470,12 +465,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   }
   attachments(): MapChatChip[] {
     return this.contextChips.attachments();
-  }
-  private get chips(): MapChatChip[] {
-    return this.contextChips.chips;
-  }
-  private set chips(value: MapChatChip[]) {
-    this.contextChips.chips = value;
   }
   private get chipsEl(): HTMLElement {
     return this.contextChips.chipsEl;
@@ -2295,7 +2284,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const stateOf = (step: object) => this.host.replyUndoState?.(step);
     if (followUndos(this.messages, stateOf, message => this.taskOf(message).assistants)) this.renderLog();
     for (const message of this.built ? this.messages : [])
-      if (message.replyUndo) this.replyParts.refreshUndoButton(this.rows.get(message)?.row, message.replyUndo.token);
+      this.replyParts.refreshUndoButton(this.rows.get(message)?.row);
   }
 
   /** The task a message answers; one that is in no task (an opening) is a task of its own. */

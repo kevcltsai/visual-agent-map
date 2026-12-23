@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const S = require('./support.cjs');
 
 const { default: Plugin } = S.load('main.ts', { obsidian: S.obsidian });
+const { stopAtAppExit } = S.load('experiences/app-exit.ts', { obsidian: S.obsidian });
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function newPlugin() {
@@ -60,7 +61,7 @@ test('app quit (window beforeunload, no onunload) stops every running AI call so
   const plugin = newPlugin();
   const registered = [];
   plugin.registerDomEvent = (target, type, callback) => registered.push({ target, type, callback });
-  plugin.registerAppExitStop();
+  stopAtAppExit(plugin);
   assert.equal(registered.length, 1);
   assert.equal(registered[0].type, 'beforeunload');
   assert.equal(typeof registered[0].target.setTimeout, 'function', 'registered on the plugin window');

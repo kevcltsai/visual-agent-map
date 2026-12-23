@@ -19,10 +19,17 @@ export interface LeftItem {
   /** "failed": why. */
   why?: string;
 }
+/** The cards of a research that have not come out yet, and how it writes them. */
+export interface ResearchRest {
+  depth: "full" | "quick";
+  ids: string[];
+}
 interface MapState {
   /** The cards the last research wrote and nobody opened yet. */
   done: Set<string>;
   left: LeftItem[];
+  /** Kept while a research runs, so one that Obsidian or the map was closed on can be finished later. */
+  rest: ResearchRest | null;
 }
 
 const KINDS: readonly LeftKind[] = [
@@ -40,7 +47,7 @@ const TOLD_SKIPS: ReadonlySet<string> = new Set(["locked", "vague", "nothing", "
 const slotOf = (mapId: string): string => `vam-just-done:${mapId}`;
 
 function readState(value: unknown): MapState {
-  const saved = (value ?? {}) as { done?: unknown; left?: unknown };
+  const saved = (value ?? {}) as { done?: unknown; left?: unknown; rest?: Partial<ResearchRest> | null };
   const done = Array.isArray(saved.done) ? saved.done.filter((id): id is string => typeof id === "string") : [];
   const left = Array.isArray(saved.left)
     ? (saved.left as Array<Partial<LeftItem> | null>).flatMap(item =>
@@ -56,7 +63,9 @@ function readState(value: unknown): MapState {
           : []
       )
     : [];
-  return { done: new Set(done), left };
+  const ids = Array.isArray(saved.rest?.ids) ? saved.rest.ids.filter(id => typeof id === "string") : [];
+  const depth = saved.rest?.depth === "quick" ? "quick" : "full";
+  return { done: new Set(done), left, rest: ids.length ? { depth, ids } : null };
 }
 
 interface DeviceStorage {
@@ -71,6 +80,8 @@ interface DeviceStorage {
 export class JustDone {
   private readonly states = new Map<string, MapState>();
   private readonly backups = new Map<string, string>();
+  /** The undo step of the last merge or integration of a map, while its card is still marked. */
+  private readonly steps = new Map<string, object>();
   constructor(private readonly plugin: VisualAgentMapPlugin) {}
 
   private state(mapId: string): MapState {
@@ -86,12 +97,18 @@ export class JustDone {
     }
     return state;
   }
+  private closing = false;
+  /** Obsidian or VAM closes: what the runs report while they are cut off is not kept, so their open cards stay to be finished. */
+  close(): void {
+    this.closing = true;
+  }
   private changed(mapId: string): void {
-    const { done, left } = this.state(mapId);
+    if (this.closing) return;
+    const { done, left, rest } = this.state(mapId);
     try {
       (this.plugin.app as DeviceStorage | undefined)?.saveLocalStorage?.(
         slotOf(mapId),
-        done.size || left.length ? { done: [...done], left } : null
+        done.size || left.length || rest ? { done: [...done], left, ...(rest ? { rest } : {}) } : null
       );
     } catch {
       // Not kept on this device: the marks last until Obsidian is closed.
@@ -100,6 +117,7 @@ export class JustDone {
   }
   private keep(mapId: string, item: LeftItem): void {
     const state = this.state(mapId);
+    if (item.id && item.kind !== "unsure") this.cameOut(state, item.id);
     const same = (other: LeftItem): boolean =>
       other.id === item.id &&
       (item.id ? (other.kind === "unsure") === (item.kind === "unsure") : other.kind === item.kind);
@@ -107,18 +125,59 @@ export class JustDone {
     this.changed(mapId);
   }
 
-  /** A new research starts: the last one's marks go. A summary of the user's that was replaced stays told until it is looked at. */
-  begin(mapId: string): void {
+  /**
+   * A new research starts: the last one's marks go. A summary of the user's that was replaced stays told until it is looked at.
+   * `rest`: the cards it is to write.
+   */
+  begin(mapId: string, rest?: ResearchRest): void {
     const state = this.state(mapId);
     state.done.clear();
+    this.steps.delete(mapId);
     state.left = state.left.filter(item => item.kind === "unsure");
+    state.rest = rest?.ids.length ? { depth: rest.depth, ids: [...rest.ids] } : null;
     this.changed(mapId);
+  }
+  /** This card came out: it is no longer one to finish. */
+  private cameOut(state: MapState, id: string): void {
+    if (!state.rest?.ids.includes(id)) return;
+    const ids = state.rest.ids.filter(other => other !== id);
+    state.rest = ids.length ? { ...state.rest, ids } : null;
+  }
+  /** The research ended, was stopped by the user, or its open cards are not wanted any more. */
+  dropRest(mapId: string): void {
+    const state = this.state(mapId);
+    if (!state.rest) return;
+    state.rest = null;
+    this.changed(mapId);
+  }
+  /** The cards of the last research that never came out, those still on the map. */
+  restOf(mapId: string, nodes: readonly MapNode[]): ResearchRest | null {
+    const { rest } = this.state(mapId);
+    const ids = rest?.ids.filter(id => nodes.some(node => node.id === id)) ?? [];
+    return rest && ids.length ? { depth: rest.depth, ids } : null;
   }
   written(mapId: string, id: string): void {
     const state = this.state(mapId);
+    this.cameOut(state, id);
     state.done.add(id);
     state.left = state.left.filter(item => item.id !== id || item.kind === "unsure");
     this.changed(mapId);
+  }
+  /** A merge or an integration wrote this card: only it is marked now, and `step` takes it back. */
+  made(mapId: string, id: string, step: object | undefined): void {
+    const { done } = this.state(mapId);
+    done.clear();
+    done.add(id);
+    if (step) this.steps.set(mapId, step);
+    else this.steps.delete(mapId);
+    this.changed(mapId);
+  }
+  /** `step` was taken back: what it made is no longer marked. */
+  undone(mapId: string, step: object): void {
+    if (this.steps.get(mapId) === step) this.seeAll(mapId);
+  }
+  stepOf(mapId: string): object | undefined {
+    return this.steps.get(mapId);
   }
   failed(mapId: string, id: string, why = ""): void {
     this.keep(mapId, { kind: "failed", id, ...(why ? { why } : {}) });
@@ -162,6 +221,7 @@ export class JustDone {
   }
   seeAll(mapId: string): void {
     this.state(mapId).done.clear();
+    this.steps.delete(mapId);
     this.changed(mapId);
   }
   /** The list was looked at; a replaced summary only once its own row was used. */

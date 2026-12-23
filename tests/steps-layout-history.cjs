@@ -550,3 +550,41 @@ test('joinCardUndo (B3): a quiet item is bookkeeping, not a card: when every car
   await entry.redo();
   assert.deepEqual(log, ['redo A', 'redo owed']);
 });
+
+test('a card let go on top of another stops at the nearest free place: the others stay, one undo takes it back', async () => {
+  const h = await harness(SIBLINGS);
+  const before = h.positions();
+  const others = () => ['Root', 'A', 'B', 'C'].map(title => [h.node(title).x, h.node(title).y]);
+  const stood = others();
+  const at = { x: h.node('B').x + 150, y: h.node('B').y + 20 };
+  const clear = h.view.mapLayout.clearOffset(h.view.map, new Map([[h.node('D').id, at]]));
+  assert.notDeepEqual([clear.x, clear.y], [0, 0]);
+  await h.view.mapWrite.mapChange(h.view.cardDrop.cardDropEdit(h.node('D').id, at, at.x + WIDTH / 2));
+  assert.deepEqual(h.overlaps(), []);
+  assert.deepEqual(others(), stood, 'no other card moved');
+  assert.deepEqual([h.node('D').x, h.node('D').y], [at.x + clear.x, at.y + clear.y]);
+  await h.view.historyTravel.travel(false);
+  assert.equal(h.positions(), before);
+});
+
+test('a group let go on top of others keeps its shape; dropped clear of every card nothing is corrected', async () => {
+  const h = await harness(SIBLINGS);
+  const apart = () => [h.node('D').x - h.node('C').x, h.node('D').y - h.node('C').y];
+  const shape = apart();
+  await groupDrop(h, ['C', 'D'], 40, -400);
+  assert.deepEqual(h.overlaps(), []);
+  assert.deepEqual(apart(), shape);
+  await groupDrop(h, ['C', 'D'], 2000, 13);
+  const free = h.view.mapLayout.clearOffset(h.view.map, new Map([[h.node('C').id, { x: 5000, y: 7 }]]));
+  assert.deepEqual([free.x, free.y], [0, 0], 'a free place is kept to the point');
+});
+
+test('nearestFreeOffset: the shortest way out, past a second card it would land on; touching is not covering', () => {
+  const { nearestFreeOffset } = load('map-layout.ts');
+  const box = (x, y, w = 100, h = 50) => ({ x, y, w, h });
+  const way = (at, ...others) => { const { x, y } = nearestFreeOffset([at], others, 10); return [x, y]; };
+  assert.deepEqual(way(box(0, 40), box(0, 0)), [0, 20], 'down by what is missing and the gap');
+  assert.deepEqual(way(box(0, 50), box(0, 0)), [0, 0], 'only touching');
+  assert.deepEqual(way(box(90, 0), box(0, 0)), [20, 0], 'sideways when that is nearer');
+  assert.deepEqual(way(box(0, 40), box(0, 0), box(0, 95)), [0, -100], 'below there is no room: above');
+});

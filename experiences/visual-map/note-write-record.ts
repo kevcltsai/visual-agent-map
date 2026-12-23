@@ -12,7 +12,7 @@ import { canonicalDetail } from "../../ai/result-utils";
 import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import type { UpdateMode } from "../../ai/note-style-recipe";
-import { justDoneOf } from "./just-done";
+import { justDoneOf, type JustDone } from "./just-done";
 import { backupNoteFile } from "./note-backup";
 import { type QueuedCharts, type WritebackHooks } from "./topic-run";
 import type { CardWatch } from "./research-flow";
@@ -118,6 +118,18 @@ export class NoteWriteRecord {
         timeout
       );
     else backgroundResultNotice(message, undefined, timeout);
+  }
+  /** A merge or an integration wrote the card `id`: it is marked on the map with its Undo in the header, and nothing is said. */
+  markMade(id: string, previous: Action | undefined): void {
+    const entry = this.history.undoEntry;
+    // Collected for a step of its run (see collectWrites): the run marks its cards.
+    // (and nothing to mark when another map was opened meanwhile).
+    if (!this.map?.nodes.some(node => node.id === id) || (entry === previous && this.collecting.length)) return;
+    this.justDone.made(this.map.id, id, entry === previous ? undefined : entry);
+  }
+  /** The marks of what was just finished. */
+  get justDone(): JustDone {
+    return justDoneOf(this.plugin);
   }
   /** What "the note is still as written" means for the background diagram step: every field a user or run can change. */
   private chartSnapshot(note: Note): string {
@@ -245,13 +257,13 @@ export class NoteWriteRecord {
     };
   }
   /**
-   * Runs `work` (an integration) and makes all it writes to `nodes` one undo step with one notice, also when it stopped or failed
-   * half-way: what was written until then goes back at once. `live`: the map it began on is still open.
+   * Runs `work` (an integration) and makes all it writes to `nodes` one undo step, also when it stopped or failed
+   * half-way: what was written until then goes back at once. `live`: the map it began on is still open. The first of `nodes`, which
+   * the others are integrated into, is marked with it on the map.
    */
   async asOneStep(
     nodes: ReadonlyArray<{ id: string; path: string }>,
     live: () => boolean,
-    told: (titles: ReadonlyMap<string, string>) => string,
     work: () => Promise<void>
   ): Promise<void> {
     const { history } = this;
@@ -267,7 +279,7 @@ export class NoteWriteRecord {
           nodes.map(node => node.id)
         );
         this.host.updateHistoryButtons();
-        this.undoNotice(told(writes.notes), previous);
+        this.markMade(nodes[0].id, previous);
       }
     }
   }
@@ -299,7 +311,7 @@ export class NoteWriteRecord {
           path,
           content
         });
-        if (saved.ok) justDoneOf(this.plugin).backedUp(path, saved.path);
+        if (saved.ok) this.justDone.backedUp(path, saved.path);
         return saved;
       }
     };

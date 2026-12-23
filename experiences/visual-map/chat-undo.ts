@@ -6,7 +6,6 @@ import { errorMessage } from "../../core/error-message";
 import { type App, type Editor, Notice, TFile, parseYaml } from "obsidian";
 import { MapChatPanel, type MapChatOrigin } from "./map-chat";
 import { MapChatTurnRecord } from "./map-chat-turn-record";
-import { type MapChatImageMode } from "../../core/map-chat-plan";
 import type VisualAgentMapPlugin from "../../main";
 import type { MapSession } from "./session/map-session";
 import type { ChatTurnState } from "./chat-turn-state";
@@ -50,7 +49,6 @@ export interface ChatUndoHost {
   chat(): MapChatPanel | null;
   applying(): boolean;
   travel(redo: boolean): Promise<void>;
-  imageMode(): MapChatImageMode;
   closed(): boolean;
   readChatFile(path: string): Promise<{ file: TFile; text: string; editor: Editor | null } | null>;
 }
@@ -111,12 +109,8 @@ export class ChatUndo {
     });
     return undone ? "undone" : later();
   }
-  /** What the finished turn tells the panel: the picture it sent ("AI looked at this picture") and, when applied directly, the undo step. */
-  markChatTurn(
-    origin: MapChatOrigin,
-    request: { imageDataUrl?: string; context?: object },
-    written?: TransactionEntry
-  ): void {
+  /** What the finished turn tells the panel: the picture it sent ("AI looked at this picture"). */
+  markChatTurn(origin: MapChatOrigin, request: { imageDataUrl?: string; context?: object }): void {
     // The cards VAM found are named only now that the request went through (a failed or stopped one tells nothing).
     const found = request.context ? this.chatTurn.chatFound.get(request.context) : undefined;
     if (found && request.context) {
@@ -127,11 +121,7 @@ export class ChatUndo {
     const picture = this.chatPicture.chatSelectedImage(origin.imageId);
     const note = (picture?.selected.note ?? "").trim();
     const name = picture ? (picture.path.split("/").pop() ?? picture.path) : "";
-    const entry = this.host.imageMode() === "direct" ? written : undefined;
-    this.host.chat()?.markTurn({
-      seenImage: { note: note || name },
-      ...(entry ? { replyUndo: { token: entry } } : {})
-    });
+    this.host.chat()?.markTurn({ seenImage: { note: note || name } });
   }
   /** The text of a Markdown file as the user sees it (an open editor first), or null when there is no such file. */
   async chatFileText(path: string): Promise<string | null> {

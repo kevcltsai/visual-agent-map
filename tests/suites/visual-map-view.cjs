@@ -736,7 +736,7 @@ integrationTest('select mode: the narrow bar names Merge / Research by count, ke
   view.selectionState.applySelectionChange(view.selection.replaceMulti(['a', 'b', 'c']));
   const bar = view.selectionBar.renderSelectionBar(selectionDom()('div'));
   const entries = recordMenus(view)(bar.children.find(child => child.classes.has('vam-selection-more')));
-  assert.deepEqual(entries.map(entry => entry.title), ['Synthesize 3 cards', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', 'Delete selected']);
+  assert.deepEqual(entries.map(entry => entry.title), ['Synthesize 3 cards', 'Integrate, choose a direction first…', 'Join them as they are, without AI', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', 'Delete selected']);
   view.selectionState.applySelectionChange(view.selection.replaceMulti(['a']));
   const single = recordMenus(view)(view.selectionBar.renderSelectionBar(selectionDom()('div')).children.find(child => child.classes.has('vam-selection-more')));
   assert.equal(single.find(entry => entry.title === 'Synthesize').disabled, true, 'integration needs two topics');
@@ -1630,42 +1630,25 @@ integrationTest('select mode: the Merge button stays focusable, names the reason
   view.plugin.running = new Set(['b.md']);
   assert.equal(bar(['a', 'b']).attrs.title, translate('en', 'ui.merge_busy'));
 });
-integrationTest('merge dialog: Enter confirms once and is consumed; a second Merge press while it is open or queued does nothing', () => {
-  const make = selectionDom(); const opened = [];
-  class FakeModal { constructor(app) { this.app = app; const el = () => { const e = make('div'); e.setText = text => { e.text = text; }; const create = e.createEl.bind(e); e.createEl = (name, init = {}) => { const child = create(name, init); child.value = init.value; child.focus = () => {}; child.select = () => {}; child.createEl = e.createEl; child.setText = e.setText; child.createSpan = e.createSpan; return child; }; return e; }; this.titleEl = el(); this.contentEl = el(); this.modalEl = el(); this.closed = 0; } open() { opened.push(this); this.onOpen(); } close() { this.closed++; this.onClose?.(); } }
-  const shim = { ...obsidian, Modal: FakeModal };
-  const fixture = selectionView(load, {}, shim); const { view } = fixture;
-  view.app = {}; const queued = []; view.mapQueue.enqueue = work => queued.push(work);
+integrationTest('merge: one press starts it, with AI only when a card has content; a second press meanwhile does nothing', async () => {
+  const fixture = selectionView(load); const { view } = fixture; const began = [];
+  const queued = []; view.mapQueue.enqueue = work => queued.push(work);
+  let done; view.mergeFlow.startMergeDraft = () => { began.push('ai'); return new Promise(resolve => { done = resolve; }); };
+  view.mergeFlow.mergeSelected = async title => { began.push(`plain ${title}`); };
   view.selection.toggleMultiSelect(); fixture.build();
   view.selection.replaceMulti([]);
-  view.mergeFlow.openMerge(); assert.equal(opened.length, 0, 'empty selection is a no-op');
+  view.mergeFlow.openMerge(); assert.equal(queued.length, 0, 'empty selection is a no-op');
   view.selection.replaceMulti(['a', 'b']);
-  view.mergeFlow.openMerge(); view.mergeFlow.openMerge(); assert.equal(opened.length, 1, 'a second press while the dialog is open is ignored');
-  const modal = opened[0]; const input = modal.contentEl.children.find(c => c.tag === 'input');
-  let prevented = 0, run = 0;
-  input.handlers.get('keydown')({ key: 'Enter', isComposing: false, preventDefault() { prevented++; } });
-  assert.equal(prevented, 1, 'the Enter is consumed so it cannot click the button that regains focus');
-  assert.equal(queued.length, 1); assert.equal(modal.closed, 1);
-  view.mergeFlow.openMerge(); assert.equal(opened.length, 1, 'still ignored while the merge write is queued');
-  // A cancelled dialog frees the button again.
-  queued.length = 0; view.mergeFlow.mergeOpen = false; view.mergeFlow.openMerge(); assert.equal(opened.length, 2);
-  opened[1].close(); view.mergeFlow.openMerge(); assert.equal(opened.length, 3);
-});
-integrationTest('merge dialog offers AI only when a selected card has Detail, and an AI merge in progress blocks a second dialog', () => {
-  const make = selectionDom(); const opened = [];
-  class FakeModal { constructor(app) { this.app = app; const el = () => { const e = make('div'); e.setText = text => { e.text = text; }; const create = e.createEl.bind(e); e.createEl = (name, init = {}) => { const child = create(name, init); child.value = init.value; child.type = init.type; child.focus = () => {}; child.select = () => {}; child.createEl = e.createEl; child.setText = e.setText; child.createSpan = e.createSpan; return child; }; return e; }; this.titleEl = el(); this.contentEl = el(); this.modalEl = el(); } open() { opened.push(this); this.onOpen(); } close() { this.onClose?.(); } }
-  const fixture = selectionView(load, {}, { ...obsidian, Modal: FakeModal }); const { view } = fixture;
-  view.app = {}; view.mapQueue.enqueue = () => {}; view.selection.toggleMultiSelect(); fixture.build();
-  const checkbox = modal => modal.contentEl.children.flatMap(function walk(c) { return [c, ...c.children.flatMap(walk)]; }).find(c => c.type === 'checkbox');
-  view.selection.replaceMulti(['a', 'b']);
-  view.mergeFlow.openMerge(); assert.equal(checkbox(opened[0]), undefined, 'no content: the plain structure merge');
-  opened[0].close();
+  view.mergeFlow.openMerge(); view.mergeFlow.openMerge(); assert.equal(queued.length, 1, 'no content: joined in the write queue, once');
+  await queued.pop()(); assert.equal(began.length, 1); assert.match(began[0], /^plain /);
   view.notes.get('b').detail = 'Has content';
-  view.mergeFlow.openMerge(); assert.ok(checkbox(opened[1]), 'content: the AI merge with its skip option');
-  opened[1].close();
-  // A running merge on this map only reports itself; its sources stay locked after it fails or finishes a draft.
+  view.mergeFlow.openMerge(); view.mergeFlow.openMerge(); assert.deepEqual(began.slice(1), ['ai'], 'content: the AI merges, once');
+  done(true); await new Promise(resolve => setImmediate(resolve));
+  view.mergeFlow.openMerge(undefined, undefined, true); assert.equal(queued.length, 1, '「不用 AI，直接接起來」 joins them although a card has content');
+  await queued.pop()(); assert.equal(began.length, 3); assert.match(began[2], /^plain /);
+  // A running merge on this map only reports itself.
   view.mergeFlow.mergeDrafts.tasks.set(view.path, { mapPath: view.path, state: 'running', sources: [{ id: 'a', path: 'a' }, { id: 'b', path: 'b' }], controller: new AbortController() });
-  view.mergeFlow.openMerge(); assert.equal(opened.length, 2, 'no second dialog while a merge is running');
+  view.mergeFlow.openMerge(); assert.equal(began.length, 3, 'no second merge while one is running');
 });
 
 // ---- AI mode Quick / Standard ----------------------------------------------------------------------------------------

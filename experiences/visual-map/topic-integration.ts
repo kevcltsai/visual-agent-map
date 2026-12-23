@@ -103,7 +103,7 @@ export interface TopicIntegrationHost {
   render(): void;
   hydrate(): Promise<unknown>;
   treeRunActive(): boolean;
-  undoNotice(message: string, previous: Action | undefined): void;
+  markMade(id: string, previous: Action | undefined): void;
   recordNoteWrite(path: string, before: Note, after: Note, label: string, followsAligned?: boolean): void;
   queueCharts(job: QueuedCharts): void;
   writebackHooks(): WritebackHooks;
@@ -610,7 +610,7 @@ export class TopicIntegration {
         (async (_result, write, summary, detail, note) => {
           const previous = this.history.undoEntry;
           await write(summary, detail);
-          this.host.undoNotice(t("ui.synthesis_written_0", note.title), previous);
+          this.host.markMade(node.id, previous);
         }),
       onWritten: async ({ before, after }) => {
         this.host.recordNoteWrite(node.path, before, after, t("ui.synthesize_subtopics"), true);

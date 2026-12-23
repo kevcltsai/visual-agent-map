@@ -61,6 +61,38 @@ test('the marks survive closing Obsidian; a click takes one, ✕ all, and ✕ le
   assert.equal(host.kept.size, 0, 'nothing is left on the device');
 });
 
+test('the cards a research was closed on are kept to be finished; one that came out, was undone by a stop or left the map is not', () => {
+  const host = plugin();
+  const first = new JustDone(host);
+  const rest = store => { const kept = store.restOf('m', nodes); return kept ? `${kept.depth}:${kept.ids}` : ''; };
+  first.begin('m', { depth: 'quick', ids: ['r', 'a', 'b', 'deleted'] });
+  first.written('m', 'r');
+  // Obsidian closes: what the cut-off run still reports about its cards is not kept.
+  first.close(); first.failed('m', 'a', 'aborted'); first.dropRest('m');
+  const second = new JustDone(host);
+  assert.equal(rest(second), 'quick:a,b');
+  assert.equal(left(second), '', 'the cut-off cards are not told as failed');
+  second.failed('m', 'a', 'why');
+  assert.equal(rest(second), 'quick:b', 'a card that failed is listed as failed, not twice');
+  second.dropRest('m');
+  assert.equal(rest(second), '', 'the user stopped it, or it ended');
+  second.begin('m', { depth: 'full', ids: ['a'] }); second.begin('m');
+  assert.equal(rest(second), '', 'a new research replaces it');
+});
+
+test('a merged or integrated card is marked alone, with the step that takes it back; that undo takes the mark too', () => {
+  const store = new JustDone(plugin());
+  store.begin('m'); store.written('m', 'r');
+  const step = {}, later = {};
+  store.made('m', 'a', step);
+  assert.equal(store.cards('m', nodes, notes).join(), 'a');
+  assert.equal(store.stepOf('m'), step);
+  store.undone('m', later);
+  assert.equal(store.stepOf('m'), step, 'another step says nothing about it');
+  store.undone('m', step);
+  assert.equal(store.cards('m', nodes, notes).join(), ''); assert.equal(store.stepOf('m'), undefined);
+});
+
 test('a replaced summary comes first and stays until its own row is used, also through a new research', () => {
   const store = new JustDone(plugin());
   store.failed('m', 'a'); store.backedUp('b.md', 'Backups/b.md'); store.unsure('m', 'b', 'b.md');

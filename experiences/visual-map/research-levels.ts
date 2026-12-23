@@ -507,7 +507,7 @@ export class ResearchLevels {
   private async preview(trees: readonly LevelTree[], { map, path, signal, live, picked }: LevelRun): Promise<void> {
     const ids = trees.flatMap(tree => tree.write);
     const marks = justDoneOf(this.plugin);
-    marks.begin(map.id);
+    marks.begin(map.id, { depth: "quick", ids });
     // The batch leaves these out before it starts.
     const blockedIds = ids.filter(id => this.blockedBy(id, map));
     const blocked = blockedIds.flatMap(id => this.blockedBy(id, map) ?? []);
@@ -523,6 +523,8 @@ export class ResearchLevels {
     } finally {
       writes.end();
     }
+    // Closed on the way, the cards that never came out stay to be finished.
+    if (live() && !signal.aborted) marks.dropRest(map.id);
     if (writes.items.length && live()) {
       const label = t("ui.research_all_preview");
       this.session.history.pushSolo(joinCardUndo(writes.items, label), ids);

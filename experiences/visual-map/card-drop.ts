@@ -55,13 +55,26 @@ export class CardDrop {
         this.mapLayout.arrangeAll(map);
         return;
       }
-      this.placeDroppedCard(map, current, position);
+      // Let go on top of another card, it stops at the nearest free place; the others stay where the user put them.
+      const clear = this.mapLayout.clearOffset(map, new Map([[current.id, position]]));
+      this.placeDroppedCard(map, current, { x: position.x + clear.x, y: position.y + clear.y });
     };
   }
   /** The map edit for a dropped group of cards (one undo step); built outside enableDrag for the reason of cardDropEdit. */
-  groupDropEdit(origins: Map<string, { x: number; y: number }>, dx: number, dy: number): (map: MapDocument) => void {
+  groupDropEdit(
+    origins: Map<string, { x: number; y: number }>,
+    dropX: number,
+    dropY: number
+  ): (map: MapDocument) => void {
     const from = new Map(origins);
     return map => {
+      // The group keeps its shape and moves on together until it covers none of the other cards.
+      const clear = this.mapLayout.clearOffset(
+        map,
+        new Map([...from].map(([id, origin]) => [id, { x: origin.x + dropX, y: origin.y + dropY }]))
+      );
+      const dx = dropX + clear.x;
+      const dy = dropY + clear.y;
       for (const [id, origin] of from) {
         const current = map.nodes.find(n => n.id === id);
         if (!current) continue;

@@ -14,6 +14,8 @@ import { descendants, type MapDocument, type MapNode, supersededAimNodeIds, visi
 import { CARD_WIDTH } from "../../map-graph";
 import {
   cardsOverlapAny,
+  type CardBox,
+  nearestFreeOffset,
   resolveLayout,
   DEFAULT_CARD_HEIGHT,
   layoutOf,
@@ -305,6 +307,19 @@ export class MapLayout {
   /** The free space the arrangement keeps between two cards of a column, less what rounding of drawn heights can take. */
   private roomUnder(map: MapDocument): number {
     return resolveLayout(layoutOf(map)).gap - 1;
+  }
+  /** `at`: where cards were dropped. How far they still have to move, together, so that they cover no other card. */
+  clearOffset(map: MapDocument, at: ReadonlyMap<string, { x: number; y: number }>): { x: number; y: number } {
+    const roots = this.rootsOf(map);
+    const dropped: CardBox[] = [];
+    const others: CardBox[] = [];
+    for (const node of visibleNodes(map.nodes)) {
+      const box = this.topicBox(node, DEFAULT_CARD_HEIGHT, map, roots);
+      const place = at.get(node.id);
+      if (place) dropped.push({ ...box, x: place.x, y: place.y });
+      else others.push(box);
+    }
+    return nearestFreeOffset(dropped, others, resolveLayout(layoutOf(map)).gap);
   }
   /** True when a card that grew covers another card or left it less than the usual space (the tag above it needs that too). */
   crowded(map: MapDocument, grown: ReadonlySet<string>): boolean {

@@ -11,25 +11,16 @@ function strip(kind, typed = '') {
   const input = Object.assign(dom.element('textarea'), { value: typed, focus() {}, select() {}, setSelectionRange() {} });
   const task = new ChatCardTask({ toggleFromCommand() {}, draftChanged() {} }, () => ({ selectedIds: () => ['a'], topicTitle: () => 'Card A' }));
   task.build(box, () => input);
-  task.start({ kind, nodeId: 'a', quick: false });
+  task.start({ kind, nodeId: 'a' });
   return { task, input, keys: () => dom.findAll(box, el => (el.cls ?? '').includes('vam-map-chat-task-key')) };
 }
 
-test('no list of ways: research shows its two depths, expand and integrate no key at all; one sentence waits to be changed', () => {
-  assert.equal(strip('research').keys().length, 2);
-  for (const kind of ['expand', 'synthesize']) {
+test('no list of ways and no depth to choose: one sentence waits to be changed', () => {
+  for (const kind of ['research', 'expand', 'synthesize']) {
     const f = strip(kind);
     assert.equal(f.keys().length, 0, kind);
     assert.equal(f.input.value, topicChatSuggestion(kind));
   }
-});
-
-test('the depth keys turn quick research on and off', () => {
-  const f = strip('research');
-  f.keys()[0].click();
-  assert.equal(f.task.current.quick, true);
-  f.keys()[1].click();
-  assert.equal(f.task.current.quick, false);
 });
 
 test('what the user typed stays in front; any change makes the sentence the user\'s own', () => {

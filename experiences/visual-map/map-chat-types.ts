@@ -406,7 +406,7 @@ export interface MapChatMessage {
   modelLabel?: string;
   /** This turn sent a picture to the AI; `note` is the text shown after "AI looked at this picture" (untrusted, setText only). In memory only. */
   seenImage?: { note: string };
-  /** "Apply directly" wrote this reply: the token of its undo step, for the "Undo this reply" button. In memory only, never saved. */
+  /** This reply changed the map: the token of its undo step, for the 「復原」 beside it. In memory only, never saved. */
   replyUndo?: { token: object };
   /** The user stopped this turn: its task line says so instead of "Done" (in memory only). */
   stopped?: boolean;

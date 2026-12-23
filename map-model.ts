@@ -94,6 +94,11 @@ export interface MapDocument {
    * through parse and serialize untouched; absent on every map that has none.
    */
   plainTabs?: unknown;
+  /**
+   * The branches taken off this map and where each hung, so one can go back whole (experiences/visual-map/removed-branches.ts
+   * `readRemovedBranches` decides which are usable). Carried through parse and serialize untouched; absent when there are none.
+   */
+  removedBranches?: unknown;
 }
 /**
  * Semantic links between topics; none of them changes the parent/child tree. `from` is A and `to` is B for every kind

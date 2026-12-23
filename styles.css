@@ -3005,6 +3005,25 @@ h3 > .vam-read-kind { margin-inline-start: 10px; }
 @container vam-canvas (max-width: 1180px) { .vam-removed-branch.is-pinned { bottom: calc(66px + var(--vam-status-clearance, 0px)); } }
 .vam-removed-branch-text { overflow-wrap: anywhere; }
 .vam-removed-branch-actions { display: flex; flex-wrap: wrap; gap: var(--size-4-2); }
+.vam-recent-anchor { position: relative; display: flex; }
+.vam-recent-anchor .vam-recent-button { width: 24px; min-width: 24px; height: 26px; padding: 0; margin-left: -4px; }
+/* While the bar of a branch just removed stands on the map, the ▾ shows where it can be found later. */
+.vam-view.has-removed-branch .vam-recent-button { color: var(--interactive-accent); }
+.vam-recent-button .svg-icon { width: 14px; height: 14px; }
+.vam-recent-list { position: absolute; top: 100%; right: 0; z-index: var(--layer-popover); box-sizing: border-box; width: 420px; max-width: calc(100cqw - 60px); max-height: min(60vh, 32em); margin-top: var(--size-4-1); padding: var(--size-4-1) 0; overflow-y: auto; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-l); }
+.vam-recent-title { padding: var(--size-4-1) var(--size-4-3); color: var(--text-muted); font-size: var(--font-ui-small); font-weight: var(--font-semibold); }
+.vam-recent-row { display: flex; align-items: center; gap: var(--size-4-3); padding: var(--size-4-2) var(--size-4-3); }
+.vam-recent-row:hover, .vam-recent-row:focus-within { background: var(--background-modifier-hover); }
+.vam-recent-row.is-others { border-top: 1px solid var(--background-modifier-border); }
+.vam-recent-row button { flex: none; }
+.vam-recent-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.vam-recent-name { font-weight: var(--font-semibold); }
+.vam-recent-detail { color: var(--text-muted); font-size: var(--font-ui-small); }
+.vam-recent-detail.is-empty { padding: var(--size-4-1) var(--size-4-3) var(--size-4-2); }
+.vam-put-back-preview { position: absolute; top: 0; left: 0; z-index: 5; pointer-events: none; }
+.vam-put-back-card { position: absolute; box-sizing: border-box; padding: 10px; overflow: hidden; border: 2px dashed var(--text-muted); border-radius: var(--vam-radius-card); background: color-mix(in srgb, var(--background-primary) 80%, transparent); color: var(--text-muted); font-weight: var(--font-semibold); }
+.vam-put-back-lines { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; }
+.vam-put-back-lines path { fill: none; stroke: var(--text-muted); stroke-width: 2; stroke-dasharray: 6 5; }
 /* A window that opens with one field: the rest is folded, with its values beside the heading. */
 .vam-more-options > summary { cursor: pointer; }
 .vam-more-options-now { margin-inline-start: var(--size-4-2); color: var(--text-muted); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; }

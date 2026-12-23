@@ -33,6 +33,7 @@ import { treeOrderAfterDrop, withTreeOrder } from "./tree-order";
 import type { Zone } from "./tree-zones";
 import { sideFromOffset } from "../../layouts/balanced";
 import { TopicTreeModal } from "../../ui/modals/topic-tree-modal";
+import { RecentlyRemoved } from "./recently-removed";
 import { type OutlineMove } from "../../ui/outline-view";
 import { type TFile, type App } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
@@ -59,7 +60,11 @@ export interface TopicMoveHost {
 
 /** Moving topics to another parent or place: drag results, chat, keys, the outline and the menus (topic-move.ts). */
 export class TopicMove {
-  constructor(private readonly host: TopicMoveHost) {}
+  /** The branches taken off this map, and putting one back. */
+  readonly recentlyRemoved: RecentlyRemoved;
+  constructor(private readonly host: TopicMoveHost) {
+    this.recentlyRemoved = new RecentlyRemoved(host);
+  }
   private get map(): MapDocument | null {
     return this.host.session().map;
   }

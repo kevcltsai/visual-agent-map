@@ -2552,6 +2552,9 @@ export const zhTW: Record<TranslationKey, string> = {
   "note.searched_pages_explained":
     "快速研究只搜尋，沒有打開這些網頁，所以分不出哪句話出自哪一頁。要逐項核對，請做「完整研究」。",
   "note.year_not_given": "（來源沒寫年份）",
+  "note.list_separator": "、",
+  "note.numbers_removed_0_1": "刪掉 {0} 個找不到來源的數字：{1}",
+  "note.sentences_removed_0_1": "刪掉 {0} 句找不到來源的說法：{1}",
   "error.outline_generate_empty_topic": "請先輸入研究主題，再生成大綱。",
   "error.outline_generate_over_budget": "主題與預設太長，無法送出；請縮短。",
   "error.outline_generate_note_too_long": "這張卡的筆記太長，無法展開",

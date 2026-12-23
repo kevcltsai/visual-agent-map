@@ -27,30 +27,32 @@ export interface CitedSentence {
   link?: string;
   /** A row of a table. */
   row?: true;
+  /** It cites a page that was not read too: what the pages that were read do not have may stand there. */
+  closed?: true;
 }
 
 /** At most this many sentences are compared; the rest are named open. */
 export const CITED_MAX = 150;
 
-const TABLE = /^[\s>]*\|/;
-const RULE = /^[\s>]*\|?[\s:|-]*-[\s:|-]*$/;
-const PREFIX = /^[\s>]*(?:[-*+]\s+|\d+[.)]\s+)?(?:\[!\w+\][+-]?\s*)?/;
+export const TABLE = /^[\s>]*\|/;
+export const RULE = /^[\s>]*\|?[\s:|-]*-[\s:|-]*$/;
+export const PREFIX = /^[\s>]*(?:[-*+]\s+|\d+[.)]\s+)?(?:\[!\w+\][+-]?\s*)?/;
 const CITATIONS = String.raw`(?:\s*(?:\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))*\)|<a\b[^>\n]*>.*?<\/a>|\[\^[^\]\n]+\]))+`;
 const LEADING_CITATION = new RegExp(`^${CITATIONS}`);
 const ALL_CITATIONS = new RegExp(CITATIONS, "g");
 /** The words a line starts with before a colon ("2025/26 USDA 預測（千袋）："): they speak for all of it. */
-const LEAD = /^[^：:。！？!?|]{2,60}[：:](?!\/\/)/;
+export const LEAD = /^[^：:。！？!?|]{2,60}[：:](?!\/\/)/;
 /** "資料來源：…", "Source: …": a line that only names a source. */
 const SOURCE_LINE =
   /^[\s>*_(（]*(?:(?:以上|上表|上述|表中)?(?:的)?(?:資料|资料|數據|数据|數字|数字)?(?:來源|来源|出處|出处|引自|來自|来自|取自)|sources?\b)/i;
 const SOURCE_LINE_MAX = 40;
 /** A line that says more than where something is from ("來源指出 2025 年…") is a statement, not a source line. */
-const isSourceLine = (line: string): boolean => {
+export const isSourceLine = (line: string): boolean => {
   const said = bare(line);
   return SOURCE_LINE.test(line) && said.length <= SOURCE_LINE_MAX && !/\d/.test(said);
 };
 
-const LAST_CITATION = new RegExp(`${CITATIONS}([。.！!？?；;]?)\\s*$`);
+export const LAST_CITATION = new RegExp(`${CITATIONS}([。.！!？?；;]?)\\s*$`);
 /** The sentence as a list names it: without the names of the sources at its end, a row without its outer bars. It still stands so in the note. */
 export const namedAs = (raw: string): string =>
   raw
@@ -58,7 +60,7 @@ export const namedAs = (raw: string): string =>
     .replace(LAST_CITATION, "$1")
     .trim();
 
-const bare = (text: string): string =>
+export const bare = (text: string): string =>
   asRead(text.replace(/%%vam-[^%\n]*%%/g, "").replace(ALL_CITATIONS, ""))
     .replace(/[（(]\s*[）)]/g, "")
     .trim();
@@ -77,7 +79,7 @@ function sentencesOf(line: string): string[] {
   return out;
 }
 
-const wasRead = (item: ProofSource): boolean => item.status === "read" && !!item.text;
+export const wasRead = (item: ProofSource): boolean => item.status === "read" && !!item.text;
 
 /**
  * Every sentence and table row of the note. `ask`: to be compared; `unread`: it cites pages of which none was read, so nothing can be said
@@ -105,7 +107,13 @@ export function noteSentences(
   const add = (said: Omit<CitedSentence, "id" | "sources">, cited: ReturnType<typeof citedIn>): void => {
     const item = { ...said, ...(cited?.link ? { link: cited.link } : {}) };
     if (cited && !cited.read.length) unread.push({ id: "", ...item, sources: cited.closed });
-    else ask.push({ id: `F${ask.length + 1}`, ...item, sources: cited?.read ?? [] });
+    else
+      ask.push({
+        id: `F${ask.length + 1}`,
+        ...item,
+        sources: cited?.read ?? [],
+        ...(cited?.closed.length ? { closed: true as const } : {})
+      });
   };
   parts.forEach((part, at) => {
     const lines = part.split("\n");
@@ -329,7 +337,9 @@ export function openReasons(
   open: readonly string[],
   sources: readonly ProofSource[],
   asked: readonly CitedSentence[],
-  compared: readonly { sentence: CitedSentence; answer?: SourceAnswer }[]
+  compared: readonly { sentence: CitedSentence; answer?: SourceAnswer }[],
+  /** Sentences whose number stands on a page that nobody read (its table came without values), and that page when it is known. */
+  unread: ReadonlyMap<CitedSentence, string | undefined> = new Map()
 ): OpenReason[] {
   return open.map(said => {
     const wanted = squeezed(said);
@@ -339,7 +349,7 @@ export function openReasons(
     const proof = told?.proofs.find(item =>
       standsIn(item, told.verdict === "found" ? { ...from, sources: [] } : from, sources)
     );
-    const source = sources.find(item => item.id === (proof?.source ?? from.sources[0]));
+    const source = sources.find(item => item.id === (unread.get(from) ?? proof?.source ?? from.sources[0]));
     return {
       said,
       group: told?.verdict === "found" && proof ? "found_after_all" : source || from.link ? "unconfirmed" : "no_source",
@@ -347,12 +357,14 @@ export function openReasons(
       ...(source?.url
         ? {
             url: proof ? passageUrl(source.url, [proof.quote]) : source.url,
-            read: wasRead(source),
+            read: wasRead(source) && !unread.has(from),
             ...(source.status === "cut" ? { tooLong: true as const } : {})
           }
         : from.link
           ? { url: from.link, read: false }
-          : {})
+          : unread.has(from)
+            ? { read: false }
+            : {})
     };
   });
 }

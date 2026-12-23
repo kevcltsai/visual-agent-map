@@ -145,12 +145,11 @@ test('of a compared note only the sentences not confirmed count; they are never 
   assert.deepEqual([proof.compared.backed.length, proof.unverified], [1, 1]);
   const outcome = { fixed: 0, unverified: 4, unreadable: 0, unchanged: 0, noSources: false, compared: 9, uncovered: 0, claimsChecked: 0 };
   assert.equal(unsourcedCount(outcome), undefined);
-  assert.equal(unsourcedCount({ ...outcome, uncovered: 3 }), undefined, 'only what is still open counts');
-  assert.equal(unsourcedCount({ ...outcome, open: ['x', 'y', 'z'] }), 3);
-  assert.equal(unsourcedCount({ ...outcome, open: ['x', 'y', 'z'], undated: 1 }), undefined, 'a page that gives no year holds the sentence');
+  assert.equal(unsourcedCount({ ...outcome, open: ['x', 'y', 'z'], openNumbers: 3 }), undefined, 'what stays is marked beside its sentence');
   assert.equal(allMatched({ ...outcome, unchanged: 1, skipped: { phase: 'fix', reason: 'refused' } }), true, 'a remark on wording that was not taken up');
   assert.equal(allMatched({ ...outcome, skipped: { phase: 'proof', reason: 'timeout' } }), false);
-  assert.equal(allMatched({ ...outcome, open: ['x'] }), false);
+  assert.equal(allMatched({ ...outcome, open: ['x'], openNumbers: 1 }), false);
+  assert.equal(allMatched({ ...outcome, open: ['x'], openNumbers: 0 }), true, 'a sentence without a number');
   // A picture's address that did not open rests under no sentence.
   assert.equal(allMatched({ ...outcome, unverified: 0, unreadable: 2 }), true);
   assert.equal(allMatched({ ...outcome, compared: 0 }), false);

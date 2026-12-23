@@ -197,15 +197,12 @@ export class SelectedCardList {
     this.textPlaces = texts;
   }
 
-  /** A drag begins: the list goes and the cards stand where they are stored. How far `id` was from there. */
-  hold(id: string): Place {
-    const node = this.host.session().map?.nodes.find(item => item.id === id);
-    const at = this.places.get(id);
+  /** A drag of `id` begins: the list goes and every card stands where it is stored, with `id` still under the pointer. */
+  hold(id: string): void {
     this.held = true;
     this.at = null;
     this.draw(null);
-    this.move(null, null);
-    return node && at ? { x: at.x - node.x, y: at.y - node.y } : { x: 0, y: 0 };
+    this.move(null, id);
   }
   get holding(): boolean {
     return this.held;

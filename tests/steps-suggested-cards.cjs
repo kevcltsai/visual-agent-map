@@ -123,7 +123,10 @@ test('the map menu has the entry above the outline only while there are suggesti
 });
 
 test('the list of the selected card: the card under it steps aside on the screen, the map stays as it is, and a drag puts all back', () => {
-  const card = y => Object.assign(dom.element('div'), { style: { left: '0px', top: `${y}px`, setProperty() {} }, offsetHeight: 100, offsetLeft: 0, get offsetTop() { return parseFloat(this.style.top); }, isConnected: true });
+  const card = y => {
+    const el = Object.assign(dom.element('div'), { style: { left: '0px', top: `${y}px`, setProperty() {} }, offsetHeight: 100, offsetLeft: 0, isConnected: true });
+    return Object.defineProperty(el, 'offsetTop', { get: () => parseFloat(el.style.top) });
+  };
   const map = { id: 'm', viewport: { x: 0, y: 0, zoom: 1 }, nodes: [{ id: 'a', x: 0, y: 0, parentId: null }, { id: 'b', x: 0, y: 120, parentId: null }] };
   const cardEls = new Map([['a', card(0)], ['b', card(120)]]), before = JSON.stringify(map);
   let selected = 'a', titles = ['One', 'Two'], drawn = 0;
@@ -136,10 +139,12 @@ test('the list of the selected card: the card under it steps aside on the screen
   globalThis.window ??= { setTimeout() {} };
   list.sync();
   assert.equal(cardEls.get('b').style.top, '300px');
-  assert.equal(JSON.stringify(map), before, 'nothing of it is on the map');
+  assert.equal(JSON.stringify(map.nodes), JSON.stringify(JSON.parse(before).nodes), 'nothing of it is on the map');
   assert.equal(layout.viewHeights, null);
   assert.ok(drawn, 'the lines follow');
-  assert.deepEqual(plain(list.hold('b')), { x: 0, y: 180 }, 'a dragged card starts where it is seen');
+  const camera = map.viewport.y;
+  list.hold('b');
+  assert.equal(map.viewport.y - camera, 180, 'the map moves instead, so the dragged card stays under the pointer');
   assert.equal(cardEls.get('b').style.top, '120px');
   list.release();
   assert.equal(cardEls.get('b').style.top, '300px');

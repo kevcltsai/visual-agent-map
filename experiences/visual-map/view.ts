@@ -4519,8 +4519,6 @@ export class VisualAgentMapView extends ItemView {
       };
       // Sizes and the far end of each touching edge are read once; a move then only writes.
       let edges = group || rooted ? null : this.cardDragLines.dragEdges(node.id, card);
-      // How far the card stood from its stored place: a selected card's list had pushed it.
-      let pushed = { x: 0, y: 0 };
       // Picked bars (and the roots below picked cards) take their pictures, rings and inner pictures along; without one the picked cards move alone.
       const groupFollow = group ? this.canvasImageLayer.ringDragPreview({ topics: [...group.keys()] }) : null;
       const groupEdges = group && !groupFollow ? this.cardDragLines.groupDragEdges(group) : null;
@@ -4592,8 +4590,7 @@ export class VisualAgentMapView extends ItemView {
         if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 3) {
           moved = true;
           if (!locked && !pinned) {
-            const from = this.suggestedList.hold(node.id);
-            if (!rooted) pushed = from;
+            this.suggestedList.hold(node.id);
             if (edges) edges = this.cardDragLines.dragEdges(node.id, card);
           }
         }
@@ -4604,8 +4601,8 @@ export class VisualAgentMapView extends ItemView {
         if (!moved || locked || pinned) return;
         setHover(overChat || rooted ? null : targetAt(e));
         position = {
-          x: origin.x + pushed.x + (e.clientX - start.x) / this.map!.viewport.zoom,
-          y: origin.y + pushed.y + (e.clientY - start.y) / this.map!.viewport.zoom
+          x: origin.x + (e.clientX - start.x) / this.map!.viewport.zoom,
+          y: origin.y + (e.clientY - start.y) / this.map!.viewport.zoom
         };
         this.dragFrame ??= window.requestAnimationFrame(paint);
       };

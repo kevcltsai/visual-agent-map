@@ -73,8 +73,11 @@ export class ResearchImage {
     slots?: readonly PictureSlot[];
     /** Called with the note as it is after the picture was written. */
     written?: (after: Note) => void;
-    /** The picture is found; resolves when the note may be written. The time limit does not run meanwhile. */
-    beforeWrite?: (signal: AbortSignal) => Promise<void>;
+    /**
+     * The picture is found; resolves when the note may be written, with the note as it is by then when something else wrote it
+     * during the search. The time limit does not run meanwhile.
+     */
+    beforeWrite?: (signal: AbortSignal) => Promise<Note | void>;
   }): Promise<ResearchImageOutcome | undefined> {
     const { path, saved, options, controller, ports } = input;
     const outcome: ResearchImageOutcome = { added: false };
@@ -178,13 +181,13 @@ export class ResearchImage {
         outcome.skipped = "none";
         return outcome;
       }
-      // The old text stays as it was; only paragraphs are added.
-      const detail = placePictures(saved.detail, picked, input.template);
       own.disarm();
-      await input.beforeWrite?.(own.signal);
+      const now = (await input.beforeWrite?.(own.signal)) ?? saved;
+      // The old text stays as it was; only paragraphs are added.
+      const detail = placePictures(now.detail, picked, input.template);
       const wrote = await this.host
         .guard()
-        .write(path, saved, { detail }, input, own.signal, why, options.onImageWritten);
+        .write(path, now, { detail }, input, own.signal, why, options.onImageWritten);
       if (typeof wrote === "string") {
         outcome.skipped = wrote === "refused" || wrote === "bad_reply" || wrote === "too_long" ? "failed" : wrote;
         return outcome;

@@ -24,23 +24,27 @@ export interface ClaudeRecord {
   subtype?: unknown;
   error_status?: unknown;
   trigger?: unknown;
+  /** On the init record. */
+  claude_code_version?: unknown;
   parent_tool_use_id?: unknown;
   usage?: ClaudeUsageRow;
   modelUsage?: unknown;
-  message?: { content?: Block[] };
+  message?: { content?: Block[]; model?: unknown };
   event?: {
     type?: unknown;
     index?: unknown;
     content_block?: Block;
     delta?: { type?: unknown; text?: unknown; partial_json?: unknown };
     /** message_start: the message with its usage so far (the input side). */
-    message?: { usage?: ClaudeUsageRow };
+    message?: { usage?: ClaudeUsageRow; model?: unknown };
     /** message_delta: the usage of the message so far (the output side, counted from its start). */
     usage?: ClaudeUsageRow;
   };
 }
 
 const USAGE_KEYS = ["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"] as const;
+/** Characters kept of a model id or version the CLI reported. */
+const NAME_LIMIT = 80;
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
 
 const isWebTool = (block: Block | undefined): boolean =>
@@ -73,6 +77,10 @@ export class ClaudeTranscriptFacts {
   private readonly messages: Partial<Record<(typeof USAGE_KEYS)[number], number>>[] = [];
   /** The main agent used a web tool, which a second model carries out: the streamed messages do not show that model's tokens. */
   private web = false;
+  /** Every search and page opening by its tool call, with a page's address once it is known. */
+  private readonly webCalls = new Map<string, { page: boolean; url: string }>();
+  private modelId = "";
+  private cliVersion = "";
   private texts: string[] = [];
   private kept = 0;
   private incomplete = false;
@@ -102,14 +110,18 @@ export class ClaudeTranscriptFacts {
       return;
     }
     if (record.parent_tool_use_id) return;
+    if (record.type === "system" && typeof record.claude_code_version === "string")
+      this.cliVersion = record.claude_code_version.slice(0, NAME_LIMIT);
     if (record.type === "stream_event") {
       this.streamUsage(record.event);
-      if (isWebTool(record.event?.content_block)) this.web = true;
+      this.readModel(record.event?.message?.model);
+      this.webCall(record.event?.content_block);
       return;
     }
     if (record.type === "assistant") {
+      this.readModel(record.message?.model);
       for (const block of record.message?.content ?? []) {
-        if (isWebTool(block)) this.web = true;
+        this.webCall(block);
         if (block.type === "tool_use" && block.name === "StructuredOutput") this.structured = true;
         else if (!this.fromStream && block.type === "text" && !this.structured && typeof block.text === "string") {
           this.texts.push(block.text.slice(0, TEXT_KEEP_CHARS));
@@ -117,6 +129,34 @@ export class ClaudeTranscriptFacts {
       }
     } else if (record.type === "user" && JSON.stringify(record.message ?? "").includes("structured-output-enforce"))
       this.enforce = true;
+  }
+
+  /** The CLI marks messages it wrote itself with a name in angle brackets; those are no model. */
+  private readModel(model: unknown): void {
+    if (typeof model === "string" && model && !model.startsWith("<")) this.modelId = model.slice(0, NAME_LIMIT);
+  }
+
+  private webCall(block: Block | undefined): void {
+    if (!block || !isWebTool(block)) return;
+    this.web = true;
+    if (typeof block.id !== "string") return;
+    const url = (block.input as { url?: unknown } | undefined)?.url;
+    const known = this.webCalls.get(block.id)?.url ?? "";
+    this.webCalls.set(block.id, {
+      page: block.name === "WebFetch",
+      url: typeof url === "string" ? url.trim().replace(/#.*$/, "") : known
+    });
+  }
+
+  private webCounts(): AiMilestones["web"] {
+    if (!this.webCalls.size) return undefined;
+    const pages = [...this.webCalls].filter(([, call]) => call.page);
+    return {
+      searches: this.webCalls.size - pages.length,
+      pages: pages.length,
+      // An opening whose address never arrived counts as its own page.
+      distinctPages: new Set(pages.map(([id, call]) => call.url || id)).size
+    };
   }
 
   private streamUsage(event: ClaudeRecord["event"]): void {
@@ -151,7 +191,11 @@ export class ClaudeTranscriptFacts {
   milestones(): AiMilestones {
     const chars = this.texts.reduce((sum, text) => sum + text.trim().length, 0);
     const usage = this.usage ?? this.streamedUsage();
+    const web = this.webCounts();
     return {
+      ...(this.modelId ? { modelId: this.modelId } : {}),
+      ...(this.cliVersion ? { cliVersion: this.cliVersion } : {}),
+      ...(web ? { web } : {}),
       ...(usage ? { usage } : {}),
       ...(this.structured && !this.incomplete
         ? {

@@ -11,6 +11,8 @@ export interface MapActionsMenu {
   outline: () => void;
   focus: () => void;
   analysis: () => void;
+  /** The AI's waiting suggestions for the tree: the way back to them once their bar is closed. Null: none wait. */
+  proposals: { count: number; open: () => void } | null;
   organize: () => void;
   repair: () => void;
   shortcuts: () => void;
@@ -40,6 +42,7 @@ export function fillMapActions(menu: Menu, extra: readonly MapActionItem[] | und
     add(t("ui.focus_mode"), "maximize-2", run.focus);
     menu.addSeparator();
     add(t("ui.analysis_build_title"), "network", run.analysis);
+    if (run.proposals) add(t("ui.tree_proposals_bar_0", run.proposals.count), "list-checks", run.proposals.open);
     menu.addSeparator();
     add(t("ui.organize"), "folder-tree", run.organize);
   }

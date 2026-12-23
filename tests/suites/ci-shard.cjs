@@ -297,3 +297,35 @@ test('test:push lists only files that exist (node --test skips a missing one wit
   assert.ok(filesFor([chatSuite]).includes(chatSuite));
   assert.ok(!filesFor(['main.ts', 'tests/steps-chat-record-codec.cjs']).includes(chatSuite));
 });
+test('merge gate: a new or rewritten text on the screen must answer the three questions', async () => {
+  const { newKeys, textRefusal } = await mod('merge-pr.mjs');
+  const patch = [
+    '@@ -1,6 +1,8 @@',
+    '   "ui.kept": "舊的",',
+    '-  "ui.reworded": "其中 {0} 個待確認問題",',
+    '+  "ui.reworded": "{0} 個問題待確認",',
+    '-  "ui.gone": "拿掉的",',
+    '   "ui.long":',
+    '-    "很長的舊句子",',
+    '+    "很長的新句子",',
+    '+  "ui.card_ai_expand": "展開",',
+    '+  "ui.card_ai_note":',
+    '+    "拆成幾張子卡片",',
+    '+  "log.quiet": "只進記錄檔",'
+  ].join('\n');
+  const added = newKeys(patch);
+  assert.deepEqual(added, ['ui.reworded', 'ui.long', 'ui.card_ai_expand', 'ui.card_ai_note']);
+  assert.equal(textRefusal('', []), '');
+  assert.match(textRefusal('DCS: x', added), /4 text\(s\).*ui\.reworded/);
+  const names = 'Text: ui.long, ui.card_ai_* | 名稱\r\n';
+  // The hint the owner rejected on 2026-12-23: nothing goes wrong without it, and nobody could close it.
+  assert.match(textRefusal(`${names}Text: ui.reworded | 可能想知道 | 給你參考 | 下一步：無`, added), /ui\.reworded does not say what goes wrong/);
+  const line = (kind, rest) => `${names}Text: ui.reworded | 做錯：把沒查到的事當成定論 | ${kind} | ${rest}`;
+  assert.match(textRefusal(line('提示', '下一步：按研究；消失：按略過'), added), /is none of/);
+  assert.match(textRefusal(line('給你參考', '消失：按略過'), added), /next step/);
+  assert.match(textRefusal(line('給你參考', '下一步：按研究'), added), /goes away/);
+  assert.match(textRefusal(line('給你參考', '下一步：按研究；消失：不會'), added), /close it for good/);
+  assert.equal(textRefusal(line('給你參考', '下一步：按研究；消失：按略過，不再出現'), added), '');
+  assert.match(textRefusal(line('給你參考', '下一步：按研究；消失：按略過').replace('ui.card_ai_*', 'ui.card_ai_expand'), added), /1 text\(s\).*ui\.card_ai_note/);
+  assert.match(textRefusal('Text: ui.* | 名稱', added), /4 text\(s\)/);
+});

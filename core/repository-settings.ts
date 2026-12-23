@@ -112,6 +112,8 @@ export interface Settings {
   addDiagramsAfterResearch: boolean;
   workspaceInitialized: boolean;
   canvasHintSeen: boolean;
+  /** The reference hints the user closed (core/closed-hints.ts): they do not come back. */
+  closedHints: string[];
   /** The marks the user has closed the map legend on (LEGEND_MARKS); 0: never closed, so it still opens by itself. */
   legendSeen: number;
   /** How maps are looked at: one level at a time, or every card with its summary. The way used last counts for every map. */
@@ -179,6 +181,7 @@ export const DEFAULT_SETTINGS: Settings = {
   addDiagramsAfterResearch: true,
   workspaceInitialized: false,
   canvasHintSeen: false,
+  closedHints: [],
   legendSeen: 0,
   mapView: "levels",
   beginnerGuide: normalizeBeginnerGuide(undefined)

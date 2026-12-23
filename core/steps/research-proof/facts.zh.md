@@ -21,7 +21,7 @@
 - 筆記內兩句互相矛盾（包括摘要和內文）：kind 用 consistency。
 - 讀者會讀不懂或明顯別扭的句子：kind 用 fluency，最多 {{maxFluency}} 條；風格、長短、用詞喜好不算。
 欄位：id 是 C1、C2……；chapter 是 1（摘要）或 2（內文）；quote 從那一份逐字複製一句，單行，在連結或腳註標記之前結束；verdict 一律寫 problem；problem 用一句白話說哪裡錯、原文怎麼寫；fixable：只改這一句的措辭就能修好為 true，否則 false，並在 why 填 sources_conflict（來源互相不同）或 source_unreachable（需要的資料沒有）；suggestion：fixable 為 true 時用一句話說怎麼改；source_quote 一律空字串。用不到的欄位給空字串或空陣列，prior 一律空陣列。
-
+{{part}}
 所有欄位寫單行純文字，不用 Markdown。{{output}}
 problem 與 suggestion 用筆記的語言寫。{{languageInstruction}}
 

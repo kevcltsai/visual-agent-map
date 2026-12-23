@@ -21,7 +21,7 @@ List only sentences with a problem; give an empty list when there is none, and d
 - two sentences of the note that contradict each other (the summary and the detail included): kind consistency.
 - a sentence a reader cannot understand or that is plainly clumsy: kind fluency, {{maxFluency}} at most; style, length and choice of words do not count.
 Fields: id C1, C2, ...; chapter 1 (summary) or 2 (detail); quote ONE sentence copied character for character from that part, on one line, ending before any link or footnote mark; verdict always problem; problem one plain sentence saying what is wrong and what the source says; fixable true when changing the wording of that sentence alone repairs it, otherwise false with why sources_conflict (sources differ) or source_unreachable (what is needed is not here); suggestion, when fixable, one sentence saying how to correct it; source_quote always an empty string. Fields not used are an empty string or an empty list; prior is always an empty list.
-
+{{part}}
 Write plain single-line text in every field, no Markdown. {{output}}
 Write problem and suggestion in the language of the note. {{languageInstruction}}
 

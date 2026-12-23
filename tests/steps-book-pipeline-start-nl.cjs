@@ -54,7 +54,7 @@ test('start nl (owner 2026-12-22): the first screen asks for the kind of book on
   assert.equal(folded.length, 10, 'the six fields and the four models');
   for (const el of folded) assert.ok(!shown(el));
   assert.equal(opened, 0, 'the grey suggestions cost a call: not before the fields are on screen');
-  assert.equal(dom.focusedNow().text, '取消', 'the keyboard still starts on Cancel');
+  assert.equal(dom.focusedNow().text, '開始', 'the keyboard starts on Start');
   openMore(modal); openMore(modal);
   assert.equal(opened, 1);
   for (const el of folded) assert.ok(shown(el));
@@ -399,7 +399,7 @@ test('book kinds: each radio is named by its kind and described by its line (ari
   for (const pic of byCls(modal, 'vam-book-kind-pic')) assert.equal(pic.attrs['aria-hidden'], 'true');
   assert.equal(new Set(kinds(modal).map(r => r.attrs.name)).size, 1, 'one native radio group');
   assert.ok(kinds(modal).every(r => r.parent.tag === 'label'), 'each radio sits inside its own label: a click on the words or the drawing picks it');
-  assert.equal(dom.focusedNow().text, '取消', 'the keyboard still starts on Cancel');
+  assert.equal(dom.focusedNow().text, '開始', 'the keyboard starts on Start');
   modal.close();
 });
 
@@ -490,4 +490,21 @@ test('book kinds: three languages carry the new lines; the choice has a focus ri
   const block = css.split('\n').filter(l => l.startsWith('.vam-book-kind')).join('\n');
   assert.doesNotMatch(block, /#[0-9a-f]{3,8}\b/i, 'no fixed colours: light and dark follow the theme');
   assert.match(block, /minmax\(0, 1fr\)/, 'the words column can shrink on a narrow window');
+});
+
+test('start: Enter starts the book, but not the Enter that opened the window (held or pressed twice); the mouse is never held back', async () => {
+  let starts = 0;
+  const modal = card({ folded: true, onStart: () => starts++ });
+  const go = byCls(modal, 'vam-book-start-go')[0];
+  let stopped = 0;
+  go.fire('keydown', { repeat: true, preventDefault: () => stopped++ });
+  go.fire('keydown', { repeat: false, preventDefault: () => stopped++ });
+  assert.equal(stopped, 1, 'a held key never presses the button');
+  go.fire('click', { detail: 0 });
+  assert.equal(starts, 0);
+  await new Promise(resolve => setTimeout(resolve, 510)); go.fire('click', { detail: 0 });
+  assert.equal(starts, 1);
+  const second = card({ folded: true, onStart: () => starts++ });
+  byCls(second, 'vam-book-start-go')[0].fire('click', { detail: 1 });
+  assert.equal(starts, 2, 'a mouse click right away counts');
 });

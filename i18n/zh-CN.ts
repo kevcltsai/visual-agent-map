@@ -3860,6 +3860,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.book_round_more_0_1_2": "{0}、{1}等 {2} 章",
   "ui.book_reader_opening": "正在打开这本书…",
   "ui.book_reader_failed": "这本书打不开。",
+  "ui.book_picture_swap": "换图",
   "ui.tree_proof_answer_changed": "答案已改变",
   "ui.history_kept_cards_0": "已完成，但这些卡之后又改过，所以保持现状：{0}",
   "ui.history_kept_all_cards_0": "没有改动：这些卡之后又改过，所以保持现状：{0}",

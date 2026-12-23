@@ -422,7 +422,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   /** The editor menu item and the command of "find another picture" (no public API for a picture's menu in reading mode). */
   private registerBookRefind(): void {
-    const refind = this.bookRefindSlot;
+    const refind = this.bookNoteView.watchPictures(this, this.bookRefindSlot);
     this.registerEvent(
       this.app.workspace.on("editor-menu", (menu, editor, view) => {
         const at = this.bookNoteView.bookFigureAt(editor, view.file?.path);

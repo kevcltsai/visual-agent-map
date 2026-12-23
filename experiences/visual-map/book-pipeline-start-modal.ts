@@ -555,6 +555,9 @@ export function renderBookSettingsFields(
   };
 }
 
+/** How long after the window opened the keyboard cannot start the book yet. */
+export const START_KEY_GUARD_MS = 500;
+
 export class BookStartModal extends Modal {
   private started = false;
   private opened = false;
@@ -719,12 +722,21 @@ export class BookStartModal extends Modal {
     const cancel = actions.createEl("button", { text: t("ui.cancel") });
     cancel.addEventListener("click", () => this.close());
     const start = actions.createEl("button", { cls: "mod-cta vam-book-start-go", text: t("ui.book_start_go") });
-    start.addEventListener("click", () => this.start());
-    // The run costs AI calls: the keyboard starts on Cancel, so a stray Enter never starts it. Obsidian may move focus after onOpen.
-    cancel.focus();
+    // Enter starts the book. The run costs AI calls, so the Enter that opened the window (still held, or pressed twice) does nothing:
+    // a key's click (`detail` 0) counts only after a moment, and a repeating key never does. The mouse is never held back.
+    const openedAt = Date.now();
+    start.addEventListener("click", event => {
+      if (event.detail === 0 && Date.now() - openedAt < START_KEY_GUARD_MS) return;
+      this.start();
+    });
+    start.addEventListener("keydown", event => {
+      if (event.repeat) event.preventDefault();
+    });
+    // Obsidian may move focus after onOpen.
+    start.focus();
     this.focusTimer = window.setTimeout(() => {
       this.focusTimer = null;
-      cancel.focus();
+      start.focus();
     }, 0);
   }
   /** The book's language: a list of every language the book can be written in, showing the one the card was given; a change moves the unit (字 or words). */

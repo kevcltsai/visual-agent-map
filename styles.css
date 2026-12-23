@@ -1462,6 +1462,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .cm-embed-block .vam-mermaid-zoom-btn { top: var(--vam-embed-edit-top); right: calc(var(--vam-embed-edit-right) + var(--vam-embed-edit-width) + var(--vam-embed-edit-gap)); width: var(--vam-embed-edit-width); height: var(--vam-embed-edit-height); }
 .cm-embed-block:hover .vam-mermaid-zoom-btn,
 .cm-embed-block:focus-within .vam-mermaid-zoom-btn { opacity: 1; }
+.vam-picture-swap { position: fixed; z-index: var(--layer-popover); height: auto; padding: 4px 10px; font-size: var(--font-ui-small); box-shadow: var(--shadow-s); }
 .vam-mermaid-zoom-btn:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
 @media (hover: none) { .vam-mermaid-zoom-btn { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .vam-mermaid-zoom-btn { transition: none; } }
@@ -2164,6 +2165,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-book-legend { display: flex; flex-wrap: wrap; gap: var(--vam-space-1, 4px) var(--vam-space-3, 12px); font-size: var(--font-ui-smaller); color: var(--vam-muted, var(--text-muted)); }
 .vam-book-legend-item::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; }
 .vam-book-now { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--vam-space-1, 4px) var(--vam-space-3, 12px); font-size: var(--font-ui-small); min-width: 0; overflow-wrap: anywhere; }
+.vam-book-start-go::after { content: "⏎" / ""; margin-left: 6px; opacity: 0.8; }
 .vam-book-start-actions { flex-wrap: wrap; }
 .vam-book-start-actions > p { flex: 1 0 100%; }
 .vam-book-start-values { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 4px 12px; }

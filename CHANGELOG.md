@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- A card's preview is written as text. It no longer has to hold a table whenever the note compares something: it says what the comparison shows, and the table stays in the note. Previews you already have do not change until the card is researched again.
 - Research no longer replaces a card's Detailed summary with one sentence. Quick research, Full research, Research all and Integrate keep the paragraph and change only what the new findings contradict; a reply that comes back as one sentence is not used for it.
 - The arrow of a "Derives from" line now runs the way people read it: from the card something rests on to the card that follows from it, the same way as "Supports". The name is now "Leads to" (推導 and 推导 stay), and the side panel, the line's window, the shared file and an exported picture read the same way. Your maps are not changed; only the drawing is. Choosing another type for a line no longer turns its arrow round.
 - A question or knowledge tree that has only its Original now shows a "+ Change tone" button in the place of ⋯. One click opens the window for a new tab; before, ⋯ held that single entry. With a tab, ⋯ is there as before.

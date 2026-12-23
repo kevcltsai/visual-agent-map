@@ -2,7 +2,7 @@ The JSON above must also have the field preview (last), written every time: what
 
 How to write preview:
 - About 100–200 words, 1 to 3 paragraphs separated by a blank line.
-- Look at detail before writing preview: whenever detail has a comparison table, or compares two or more options, preview must have one condensed Markdown table (the 2–5 most important rows, at most 3 columns); prose alone is unfinished, and the prose does not restate the table. Otherwise use no table.
+- Write prose, no table. When detail has a comparison table, or compares two or more options, say in one or two sentences what the comparison shows and which difference matters most; the table stays in detail.
 - When detail has images, include the one that best shows the point, copying its image syntax.
 - No headings, code blocks, links, footnotes, HTML tags or URLs (an image's own address is fine).
 - Return an empty string only when detail has no substantive content.

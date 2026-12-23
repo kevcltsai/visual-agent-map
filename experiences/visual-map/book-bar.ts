@@ -322,6 +322,25 @@ export class BookBar {
       void this.fillPlanSources(sources.createDiv("vam-book-plan-sources-body"));
     }
   }
+  private bookThread?: { path: string; text: string };
+  /**
+   * The thread of the plan. The plan stands in the root's note outside the card's text, so the file itself is read; the bar is painted
+   * again when that gives another thread than the one shown.
+   */
+  private threadOf(path: string): string | undefined {
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (file instanceof TFile)
+      void this.app.vault
+        .cachedRead(file)
+        .then(raw => {
+          const text = parseBookPlanBody(raw).thread;
+          if (this.closed || (this.bookThread?.path === path && this.bookThread.text === text)) return;
+          this.bookThread = { path, text };
+          this.render();
+        })
+        .catch(() => undefined);
+    return this.bookThread?.path === path ? this.bookThread.text : undefined;
+  }
   /** The one stop: chapter 1 is written and the user looks at the book as a whole (book-one-stop.ts). */
   private oneStop(data: BookPipelineData, path: string): { oneStop?: OneStopActions } {
     const structure = this.bookStructurePanel.bookStructureOf(effectiveOrder(data));
@@ -334,7 +353,7 @@ export class BookBar {
           title: id => noteOf(id)?.title,
           stage: id => readPipelineStage(noteOf(id)?.pipelineStage),
           role: id => noteOf(id)?.bookRole,
-          thread: parseBookPlanBody(noteOf(root.id)?.detail ?? "").thread
+          thread: this.threadOf(root.path)
         }),
         read: chapter => void openBookReader(this.app, path, chapter).catch(error => errorNotice(error)),
         strike: (op, on) =>

@@ -20,6 +20,13 @@ export interface RewriteUndoPorts {
 interface Side {
   raw: string;
   marks: Pick<BookPipelineData, "revisions" | "aiProof" | "autoFixes">;
+  book: BookCheck;
+}
+
+/** How the whole-book check stood, and the text of the other chapters it stood on (their revisions). */
+interface BookCheck {
+  proof: BookPipelineData["bookProof"];
+  others: string;
 }
 
 /** What the run holds about one chapter's text: it goes back and forth with the text, or the boxes would speak of the other one. */
@@ -36,6 +43,20 @@ function marksOf(map: MapDocument, nodeId: string): Side["marks"] | undefined {
   return marks as Side["marks"];
 }
 
+function bookCheckOf(run: BookPipelineData, nodeId: string): BookCheck {
+  const others = Object.entries(run.revisions ?? {}).filter(([id]) => id !== nodeId);
+  return { proof: run.bookProof, others: JSON.stringify(others.sort(([a], [b]) => (a < b ? -1 : 1))) };
+}
+
+/**
+ * The whole-book check as it stood on the text that comes back: the rewrite had left it "not checked since", and that is untrue once the
+ * text it read is back. Kept as it is now when another chapter was written, or the book was checked again, in between.
+ */
+function bookProofFor(now: BookCheck, from: BookCheck, to: BookCheck): BookPipelineData["bookProof"] {
+  const only = JSON.stringify(now.proof) === JSON.stringify(from.proof) && now.others === to.others;
+  return only ? to.proof : now.proof;
+}
+
 // The program's own boxes and the time stamp come and go without the user: they do not tell whether the user changed the text.
 const words = (raw: string): string => alignCallouts(raw, undefined).replace(/^updated: .*\n/m, "");
 
@@ -48,11 +69,17 @@ export class RewriteUndo {
     private readonly before: Side
   ) {}
 
-  private static async side(ports: RewriteUndoPorts, mapPath: string, node: { id: string; path: string }) {
+  private static async side(
+    ports: RewriteUndoPorts,
+    mapPath: string,
+    node: { id: string; path: string }
+  ): Promise<Side | undefined> {
     const map = await ports.repo.readMap(mapPath);
     const marks = marksOf(map, node.id);
-    if (marks) ports.saved(map);
-    return marks ? { raw: (await ports.repo.readNoteSnapshot(node.path)).content, marks } : undefined;
+    if (!marks) return undefined;
+    ports.saved(map);
+    const book = bookCheckOf(map.bookPipeline as BookPipelineData, node.id);
+    return { raw: (await ports.repo.readNoteSnapshot(node.path)).content, marks, book };
   }
 
   static async begin(
@@ -88,6 +115,8 @@ export class RewriteUndo {
     const saved = await repo.updateMap(this.mapPath, map => {
       if (!marksOf(map, this.node.id)) return;
       const run = map.bookPipeline as Record<string, Record<string, unknown> | undefined>;
+      const proof = bookProofFor(bookCheckOf(map.bookPipeline as BookPipelineData, this.node.id), from.book, to.book);
+      if (proof) (map.bookPipeline as BookPipelineData).bookProof = proof;
       for (const field of PER_CHAPTER) {
         const all = { ...run[field] };
         delete all[this.node.id];

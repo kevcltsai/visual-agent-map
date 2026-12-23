@@ -3673,7 +3673,7 @@ export const en = {
     "Chapters already written keep the book's text (what the cards held before the book is in the backups). Only this bar, the book plan and the proofreading boxes in the chapters are removed, and the map becomes a normal mind map; other picture-book sections in the notes stay. Press “Picture book” later to start again.",
   "ui.book_abandon_confirm": "Yes, give it up",
   "ui.book_abandon_tree":
-    "The book tree leaves the map and its chapter notes move to Unassigned. Your research cards all stay. You can undo this.",
+    "The book tree leaves the map and its chapter notes move to Unassigned. Your research cards all stay. You can undo this until you close VAM.",
   "ui.book_remove_title": "Back to a plain mind map?",
   "ui.book_remove_body":
     "This book is finished. The chapter cards keep the book's text and pictures (what the cards held before the book is in the backups). Only this bar, the book plan and the proofreading boxes in the chapters are removed; other picture-book sections in the notes and the “Still open” page stay, and you can delete them yourself. Press “Picture book” later to start again.",

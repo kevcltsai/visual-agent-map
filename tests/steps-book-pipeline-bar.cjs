@@ -1347,3 +1347,22 @@ test('fix again: one stop button while a round retries a chapter (Sophia trial 2
   // A single-card rerun on a finished book (no round) keeps its own stop.
   assert.equal(all(draw(aiData({ phase: 'done' }), { ...round, again: undefined }), 'vam-book-stop').length, 1);
 });
+
+test('the one stop says what the book is about, read from the plan in the root\'s note file (it stands outside the card\'s text), and paints again once', async () => {
+  const file = new S.obsidian.TFile('Notes/Book.md');
+  let raw = '## 詳細內容\n\n<!-- visual-agent-map:detail:start -->\n\n<!-- visual-agent-map:detail:end -->\n\n> [!vam-book]- 全書企劃\n> ### 全書主線\n> 錢一直是大家的默契。後面還有。\n>\n> ### 編輯決定\n';
+  let painted = 0;
+  const app = { vault: { getAbstractFileByPath: path => (path === file.path ? file : null), cachedRead: async () => raw } };
+  const bar = new bundle.BookBar({ app: () => app, closed: () => false, render: () => { painted++; }, canvas: () => ({}), contentEl: () => ({}) });
+  assert.equal(bar.threadOf(file.path), undefined);
+  await settle();
+  assert.equal(painted, 1);
+  assert.equal(bar.threadOf(file.path), '錢一直是大家的默契。後面還有。');
+  await settle();
+  assert.equal(painted, 1, 'the same text paints nothing');
+  raw = raw.replace('默契', '約定');
+  bar.threadOf(file.path);
+  await settle();
+  assert.equal(bar.threadOf(file.path), '錢一直是大家的約定。後面還有。');
+  assert.equal(bar.threadOf('Notes/Other.md'), undefined, 'never the thread of another book');
+});

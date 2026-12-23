@@ -213,6 +213,37 @@ test('a rewritten chapter goes back to the words it had with the map\'s undo, an
   assert.equal(again.aiProof, undefined);
 });
 
+test('taking a rewrite back also takes back "not checked since the rewrite", and only that', async () => {
+  const proof = { key: 'k1', attempts: 0, round: 0, step: 'proof', checked: 3, fixed: 0, done: true, open: [{ id: 'P1', quote: 'q', problem: 'p', reason: 'not_fixed' }] };
+  const start = async () => {
+    const h = await rewriting();
+    const heat = h.node.id;
+    const rain = h.ids['Chapter rain'];
+    await h.repo.updateMap(MAP, map => { map.bookPipeline.bookProof = structuredClone(proof); map.bookPipeline.revisions[rain] = 1; });
+    h.view.map = await h.repo.readMap(MAP);
+    const write = h.view.plugin.rerunBookCard;
+    h.view.plugin.rerunBookCard = async (...args) => {
+      const done = await write(...args);
+      await h.repo.updateMap(MAP, map => { map.bookPipeline.bookProof.stale = true; });
+      return done;
+    };
+    await h.rewrite();
+    return { h, heat, rain, saved: async () => (await h.repo.readMap(MAP)).bookPipeline.bookProof };
+  };
+  const { h, saved } = await start();
+  assert.equal((await saved()).stale, true);
+  await h.view.historyTravel.travel(false);
+  assert.deepEqual(plain(await saved()), proof, 'the check fits the text again; what it left open stays');
+  await h.view.historyTravel.travel(true);
+  assert.equal((await saved()).stale, true);
+
+  const other = await start();
+  await other.h.repo.updateMap(MAP, map => { map.bookPipeline.revisions[other.rain] = 2; });
+  other.h.view.map = await other.h.repo.readMap(MAP);
+  await other.h.view.historyTravel.travel(false);
+  assert.equal((await other.saved()).stale, true, 'another chapter was written since: the book is still unchecked');
+});
+
 test('a chapter the user changed after the rewrite is not taken back, and nothing while the book is being written', async () => {
   const h = await rewriting();
   await h.rewrite();

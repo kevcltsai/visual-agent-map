@@ -33,6 +33,7 @@ import type { MapSession } from "./session/map-session";
 import type VisualAgentMapPlugin from "../../main";
 import type { ChatReply } from "./chat-reply-batch";
 import { chatLine, chatTargetLine } from "./chat-reply-later";
+import { t } from "../../i18n";
 
 /** What `applyMapChatActions` is given beyond the reply: the context the basis is judged by and where the started work is collected. */
 export interface ChatApplyOptions {
@@ -165,6 +166,9 @@ export class ChatReplyLoop {
     // Waits for startup adoption before anything is collected or staged: it could list a staged note whose Map.md write is
     // pending, and an edit made during the wait must not fall into this reply's undo group.
     await this.plugin.orphansAdopted;
+    // 閱讀模式 answers questions. A reply that would change the map is left unapplied.
+    const readOnly = this.plugin.settings?.mapView !== "all" && result.actions.length > 0;
+    if (readOnly) result = { ...result, actions: [] };
     const touched = new Set<string>([anchor.path]);
     // The turn this reply belongs to (switch on): undo and redo of its writes are noted in that turn's conversation.
     const scope = options.topicScope;
@@ -332,7 +336,9 @@ export class ChatReplyLoop {
       await this.host.closeReply(run, anchor.path, touched, record, !scope, reply.wrote);
     }
     if (!scope) this.chatHighlight.selectReply(run, same);
-    return this.chatReplyLater.finishReply(reply, result, options, later, hidden, refTitles, selection);
+    const lines = await this.chatReplyLater.finishReply(reply, result, options, later, hidden, refTitles, selection);
+    if (readOnly) lines.push({ status: "skipped", text: t("ui.level_ask_only") });
+    return lines;
   }
   /** A reply's rename_map or create_map. Returns the map folder before and after, when a rename moved it. */
   private async switchMap({

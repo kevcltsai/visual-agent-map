@@ -2971,7 +2971,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-just-done-close { color: var(--text-muted); }
 .vam-run-left button.vam-run-left-card:not(.clickable-icon) { height: auto; padding: 0; border: 0; background: transparent; box-shadow: none; font-weight: var(--font-semibold); white-space: normal; text-align: start; color: var(--text-accent); cursor: pointer; }
 .vam-run-left > .vam-trust-left-row > button { width: fit-content; }
-/* 逐層看 (experiences/visual-map/levels/). The map's own cards stay in place and measured behind it, unseen; its lines keep their colours for the picture export, so they only turn transparent. */
+/* 閱讀模式 (experiences/visual-map/levels/). The map's own cards stay in place and measured behind it, unseen; its lines keep their colours for the picture export, so they only turn transparent. */
 .vam-view .vam-viewport.has-levels .vam-stage :is(.vam-node, .vam-text-node, .vam-knowledge-ref, .vam-boundary, .vam-summary).is-in-levels,
 .vam-view .vam-viewport.has-levels .vam-stage :is(.vam-node, .vam-text-node, .vam-knowledge-ref, .vam-boundary, .vam-summary).is-in-levels * { visibility: hidden; pointer-events: none; }
 .vam-viewport.has-levels .vam-edges > .is-in-levels, .vam-viewport.has-levels .vam-edges > .is-in-levels * { opacity: 0; pointer-events: none; }
@@ -3037,15 +3037,16 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-view .vam-read-path button:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
 .vam-read-above { flex: 1 1 0; min-width: 0; margin-inline-start: 6px; overflow: hidden; text-overflow: ellipsis; }
 .vam-read-head { display: flex; flex: none; align-items: center; gap: 10px; min-height: 42px; }
-.vam-view .vam-read-title { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; font-size: 25px; font-weight: 700; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.vam-view .vam-read-title { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; font-size: 24px; font-weight: 700; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.vam-read-parent { flex: none; overflow: hidden; margin: 2px 0 4px; color: var(--text-muted); font-size: 13px; line-height: 1.6; text-overflow: ellipsis; white-space: nowrap; }
 .vam-read-head > .vam-card-title-input { flex: 1 1 auto; min-width: 0; height: 36px; font-size: 21px; }
 .vam-read-tools { display: flex; flex: none; align-items: center; gap: 4px; margin-inline-start: auto; }
 .vam-view .vam-read-tools button { height: 30px; padding: 4px 12px; font-size: var(--font-ui-small); }
-.vam-read-line { flex: none; min-height: 26px; font-size: 17px; line-height: 1.5; }
+.vam-read-line { flex: none; min-height: 26px; font-size: 16px; line-height: 1.6; }
 .vam-read-why { flex: none; overflow: hidden; margin-top: 2px; color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
 .vam-read-failed { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 4px; color: color-mix(in srgb, var(--color-red) 80%, var(--text-normal)); font-size: 15px; line-height: 1.5; }
 .vam-view .vam-read-failed button { height: auto; padding: 3px 12px; font-size: var(--font-ui-small); }
-.vam-read-page > .vam-read-paper { margin-top: 12px; }
+.vam-read-page > .vam-read-paper { margin-top: 12px; margin-inline: auto; }
 .vam-read-list { display: flex; flex: 1 1 auto; flex-direction: column; gap: 14px; min-height: 0; margin: 8px -4px -4px; padding: 4px 14px 12px 4px; overflow: auto; }
 .vam-view .vam-read-card { position: relative; display: grid; flex: 0 0 auto; grid-template-columns: 34% 1fr; gap: 0 22px; align-items: center; width: auto; min-height: 132px; padding: 12px 22px; border-radius: 12px; cursor: pointer; transition: none; }
 .vam-view .vam-read-card.is-short { grid-template-columns: 1fr; }
@@ -3060,17 +3061,19 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-read-next { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .vam-view .vam-read-next button { max-width: 100%; height: auto; padding: 2px 9px; overflow: hidden; border: 1px solid var(--background-modifier-border-hover); border-radius: 7px; background: var(--background-primary); box-shadow: none; font-size: 14.5px; line-height: 1.5; text-overflow: ellipsis; cursor: pointer; }
 .vam-view .vam-read-next button:hover { border-color: var(--interactive-accent); color: var(--text-accent); }
-.vam-read-paper { flex: 0 1 auto; min-height: 0; overflow: auto; border: 1px solid var(--background-modifier-border); border-radius: 12px; background: var(--background-primary); user-select: text; cursor: auto; }
+.vam-read-paper { flex: 0 1 auto; align-self: center; box-sizing: border-box; width: fit-content; max-width: 100%; min-height: 0; margin-inline: auto; overflow: auto; border: 1px solid var(--background-modifier-border); border-radius: 12px; background: var(--background-primary); user-select: text; cursor: auto; }
 .vam-view .vam-read-paper[data-trust] { border: 1.5px solid var(--vam-trust-line); }
 .vam-view .vam-read-paper[data-trust="3"] { border-width: 3px; }
-.vam-read-paper-in { max-width: 780px; padding: 18px 30px 28px; font-size: 17px; line-height: 1.75; }
+.vam-read-paper-in { max-width: 36em; margin: 0 auto; padding: 16px 32px 24px; font-size: 16px; line-height: 1.7; }
+/* Readable line length must not pull the note text back to the left inside the paper. */
+.vam-read-paper .markdown-preview-sizer, .vam-read-paper .markdown-rendered { max-width: none; margin-inline: auto; }
 .vam-read-points { margin-bottom: 16px; border-bottom: 1px solid var(--background-modifier-border); }
 .vam-read-points:last-child { margin-bottom: 0; border-bottom: 0; }
 .vam-read-empty { color: var(--text-muted); }
 .vam-canvas.is-level-reading .vam-zoom-controls > :is([data-icon="minus"], [data-icon="plus"], .vam-select-toggle, .vam-controls-sep) { display: none; }
 @container vam-level-read (max-width: 760px) { .vam-view .vam-read-card { grid-template-columns: 1fr; gap: 8px; } .vam-read-card-points { padding-inline-start: 0; border-inline-start: 0; } .vam-read-head { flex-wrap: wrap; padding-bottom: 6px; } .vam-view .vam-read-title { flex: 1 1 100%; font-size: 21px; } }
 .vam-canvas.is-level-reading .vam-map-legend { bottom: calc(12px + var(--vam-status-clearance, 0px)); }
-/* 「相關卡片」 (experiences/visual-map/related-cards/): the list, its small window in 「摘要全開」, the way back and the marked sentence. */
+/* 「相關卡片」 (experiences/visual-map/related-cards/): the list, its small window in 「編輯模式」, the way back and the marked sentence. */
 .vam-related-list { display: flex; flex: 0 1 auto; flex-direction: column; min-height: 0; margin-top: 12px; overflow: auto; border: 1px solid var(--background-modifier-border); border-radius: 12px; background: var(--background-primary); }
 .vam-view .vam-related-list > button.vam-related-row { display: flex; flex: none; flex-wrap: wrap; align-items: baseline; justify-content: flex-start; gap: 0 16px; width: 100%; height: auto; min-height: 52px; padding: 12px 16px; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--text-normal); font-size: 17px; line-height: 1.5; text-align: start; white-space: normal; cursor: pointer; }
 .vam-view .vam-related-list > .vam-related-row + .vam-related-row { border-top: 1px solid var(--background-modifier-border); }
@@ -3137,3 +3140,57 @@ h3 > .vam-read-kind { margin-inline-start: 10px; }
 .vam-level-siblings-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
 .vam-view .vam-level-siblings-row button { flex: none; height: auto; padding: 4px 10px; border: 1px solid var(--background-modifier-border); border-radius: 8px; background: var(--background-primary); box-shadow: none; }
 .vam-view .vam-level-siblings-row button[aria-current="true"] { border-color: var(--interactive-accent); }
+.theme-light .vam-view, .vam-view { --vam-ink: #1f2328; --vam-ink-2: #4a4f57; --vam-muted: #6b6f76; --vam-rule: #d9d6cf; --vam-section: #f3f1ec; }
+.theme-dark .vam-view { --vam-ink: var(--text-normal); --vam-ink-2: var(--text-muted); --vam-muted: var(--text-faint); --vam-rule: var(--background-modifier-border); --vam-section: var(--background-secondary); }
+.vam-mode-switch { display: inline-flex; flex: none; align-items: center; height: 28px; margin-inline-start: 8px; padding: 2px; border: 1px solid var(--vam-rule, var(--background-modifier-border)); border-radius: 8px; background: var(--background-primary); }
+.vam-view .vam-mode-switch button { height: 24px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; box-shadow: none; color: var(--text-muted); font-size: 13px; font-weight: 400; }
+.vam-view .vam-mode-switch button.is-on { background: var(--vam-section, #f3f1ec); color: var(--text-normal); font-weight: 600; }
+.vam-canvas.has-levels .vam-zoom-controls { display: none; }
+.vam-level-outline { position: absolute; left: 0; top: 0; bottom: 0; width: 200px; overflow: auto; padding: 8px 0; }
+.vam-level-outline.is-stacked { position: relative; width: auto; max-height: 180px; }
+.vam-view .vam-level-outline-row { display: flex; align-items: center; gap: 6px; width: 100%; height: auto; min-height: 28px; padding-block: 4px; padding-inline-end: 8px; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--text-muted); font-size: 13px; text-align: start; }
+.vam-level-outline-row[data-depth="1"] { padding-inline-start: 20px; }
+.vam-level-outline-row[data-depth="2"] { padding-inline-start: 32px; }
+.vam-level-outline-row[data-depth="3"] { padding-inline-start: 44px; }
+.vam-level-outline-row[data-depth="4"] { padding-inline-start: 56px; }
+.vam-level-outline-row[data-depth="5"], .vam-level-outline-row[data-depth="6"], .vam-level-outline-row[data-depth="7"], .vam-level-outline-row[data-depth="8"] { padding-inline-start: 68px; }
+.vam-level-outline-row.is-path, .vam-level-outline-row[data-depth="0"] { padding-inline-start: 8px; }
+.vam-view .vam-level-outline-row.is-here { background: color-mix(in srgb, var(--interactive-accent) 12%, transparent); box-shadow: inset 3px 0 0 var(--interactive-accent); color: var(--text-normal); font-weight: 600; }
+.vam-level-outline-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vam-level-outline-plus, .vam-level-outline-kids, .vam-level-outline-more { flex: none; color: var(--text-muted); font-size: 12px; }
+.vam-level-outline-more { padding: 4px 8px; }
+.vam-level-main.is-outlined { left: 212px; }
+.vam-read-nav { display: flex; flex: none; align-items: center; gap: 8px; min-height: 32px; }
+.vam-view .vam-read-up { flex: none; height: 32px; padding: 0 10px; border: 0; background: transparent; box-shadow: none; color: var(--text-normal); font-size: 13px; }
+.vam-read-path { height: auto; font-size: 13px; font-weight: 400; }
+.vam-view .vam-read-path button { font-weight: 400; }
+.vam-read-tabs { display: flex; flex: none; align-items: center; gap: 6px; margin-top: 4px; color: var(--text-muted); font-size: 13px; }
+.vam-view .vam-read-tabs button { height: auto; padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--text-muted); font-size: 13px; }
+.vam-view .vam-read-tabs button.is-on { color: var(--text-normal); }
+.vam-view .vam-read-title { font-weight: 600; }
+.vam-read-line { max-width: 36em; color: var(--vam-ink-2, #4a4f57); font-size: 18px; font-weight: 400; line-height: 1.6; }
+.vam-read-line + .vam-read-paper, .vam-read-line + .vam-read-list { margin-top: 24px; border-top: 1px solid var(--vam-rule, #d9d6cf); padding-top: 24px; }
+.vam-view .vam-read-card { display: flex; grid-template-columns: none; min-height: 0; padding: 12px 16px; }
+.vam-view .vam-read-card h3 { font-size: 18px; font-weight: 600; color: var(--vam-ink, #1f2328); }
+.vam-view .vam-read-card-said p { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: 16px; line-height: 1.5; }
+.vam-read-card-go { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; color: var(--text-muted); font-size: 13px; }
+.vam-view .vam-read-card-go button { height: auto; padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--text-muted); font-size: 13px; }
+.vam-read-ask { height: 28px; }
+.vam-read-paper { width: min(100%, calc(36em + 64px)); }
+.vam-read-paper-in { color: var(--vam-ink, #1f2328); font-size: 16px; line-height: 1.7; }
+.vam-read-paper-in p { margin-block: 0.8em; }
+.vam-read-paper-in h2 { margin: 32px 0 8px; font-size: 18px; font-weight: 600; }
+.vam-read-paper-in h3 { margin: 16px 0 8px; font-size: 16px; font-weight: 600; }
+.vam-read-paper-in ul, .vam-read-paper-in ol { padding-inline-start: 1.5em; }
+.vam-read-paper-in li + li { margin-top: 0.4em; }
+.vam-read-paper-in table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.vam-read-paper-in th { background: var(--vam-section, #f3f1ec); font-weight: 600; }
+.vam-read-paper-in th, .vam-read-paper-in td { padding: 8px 12px; border-bottom: 1px solid var(--vam-rule, #d9d6cf); }
+.vam-read-paper-in .callout { margin: 16px 0; padding: 16px; border-radius: 10px; background: var(--vam-section, #f3f1ec); }
+.vam-read-paper-in .callout-title { color: var(--text-muted); font-size: 13px; font-weight: 600; }
+.vam-read-siblings { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; width: min(100%, 36em); margin: 48px auto 0; padding-top: 16px; border-top: 1px solid var(--vam-rule, #d9d6cf); }
+.vam-view .vam-read-siblings button { display: flex; flex-direction: column; align-items: flex-start; height: auto; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.vam-view .vam-read-siblings button.is-next { align-items: flex-end; text-align: end; }
+.vam-read-sibling-dir { color: #6b6f76; font-size: 13px; }
+.vam-read-sibling-title { font-size: 16px; font-weight: 600; }
+.vam-read-sibling-count { color: var(--text-muted); font-size: 13px; }

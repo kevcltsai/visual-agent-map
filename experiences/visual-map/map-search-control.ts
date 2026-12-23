@@ -26,7 +26,7 @@ export interface MapSearchHost {
   announcer(): HTMLElement | null;
   enqueue(work: () => Promise<void>): void;
   focusNode(node: MapNode): void;
-  /** 逐層看 opens this card itself: no folded branch has to be opened on the map for it. */
+  /** 閱讀模式 opens this card itself: no folded branch has to be opened on the map for it. */
   opensItself(id: string): boolean;
   revealLayout(map: MapDocument, open: Set<string>): Map<string, { x: number; y: number }>;
   render(): void;

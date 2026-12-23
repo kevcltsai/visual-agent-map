@@ -289,7 +289,7 @@ export class RecentlyRemoved {
     this.hidePreview();
     const canvas = this.host.mapCanvas(),
       stage = canvas.stageEl;
-    // 逐層看 lays the tree out itself: the places of the map would be wrong there, and the row says where it goes.
+    // 閱讀模式 lays the tree out itself: the places of the map would be wrong there, and the row says where it goes.
     if (!stage || (back.parentId && this.host.mapCamera().inLevels(back.parentId))) return;
     const preview = (this.preview = stage.createDiv({ cls: "vam-put-back-preview", attr: { "aria-hidden": "true" } }));
     const ids = new Set(back.ids);

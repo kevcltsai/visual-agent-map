@@ -16,7 +16,7 @@ export interface BranchFocusHost {
   uiParts(): UiParts;
   render(): void;
   fitCards(ids: Set<string>): void;
-  /** The map's own camera while 逐層看 has its own (levels/level-view.ts). */
+  /** The map's own camera while 閱讀模式 has its own (levels/level-view.ts). */
   levelViewport(): { x: number; y: number; zoom: number } | null;
   mapNodeById(id: string | undefined): MapNode | undefined;
 }
@@ -64,7 +64,7 @@ export class BranchFocus {
   private mapNodeById(id: string | undefined): MapNode | undefined {
     return this.host.mapNodeById(id);
   }
-  /** The camera Map.md keeps while a view-only one shows (one branch alone, 逐層看); null when the map's own shows. */
+  /** The camera Map.md keeps while a view-only one shows (one branch alone, 閱讀模式); null when the map's own shows. */
   get keptViewport(): { x: number; y: number; zoom: number } | null {
     return this.branchFocus?.viewport ?? this.host.levelViewport();
   }

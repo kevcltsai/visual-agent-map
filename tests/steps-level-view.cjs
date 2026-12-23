@@ -217,24 +217,70 @@ test('a card open for reading: the conclusion right under the title, then why it
   const { drawReadingPage } = replay.load(`${base}/reading-page.ts`, { obsidian });
   const root = dom.element('div'), again = [];
   const marked = { id: 'a', title: 'A', line: 'So it is.', points: '', body: '', why: 'A card below changed\nNext: Integrate', kind: '', tag: { text: 'Affected', look: 'vam-change-tag is-affected' }, change: 'affected', status: 'error', failed: 'The network was cut off.', below: [], note: undefined, color: undefined, text: false };
-  drawReadingPage(root, { card: marked, path: [], kids: [], show: 'text' }, { naming: () => false, marks() {}, tools() {}, markdown() {}, relatedBack() {}, again: id => again.push(id) });
+  drawReadingPage(root, { card: marked, path: [], kids: [], show: 'text', siblings: [] }, { naming: () => false, marks() {}, tools() {}, markdown() {}, relatedBack() {}, again: id => again.push(id), up() {}, read() {} });
   const page = root.children[0], rows = page.children.map(child => child.cls ?? child.className);
   assert.deepEqual(plain(rows).slice(1, 5), ['vam-read-head', 'vam-read-line', 'vam-read-failed', 'vam-read-why']);
   assert.match(dom.texts(page.children[1]).join('|'), /Affected/);
   assert.equal(dom.texts(page.children[4]).join(''), 'A card below changed. Next: Integrate');
   const pathRoot = dom.element('div');
   const up = { ...marked, id: 'root', title: 'Root', line: 'Parent summary stays out of the path.', tag: null };
-  drawReadingPage(pathRoot, { card: marked, path: [up], kids: [], show: 'text', related: false }, { naming: () => false, marks() {}, tools() {}, markdown() {}, relatedBack() {}, again() {}, open() {}, show() {}, whole() {}, relatedList() {}, menu() {} });
+  drawReadingPage(pathRoot, { card: marked, path: [up], kids: [], show: 'text', related: false, siblings: [] }, { naming: () => false, marks() {}, tools() {}, markdown() {}, relatedBack() {}, again() {}, open() {}, read() {}, up() {}, show() {}, whole() {}, relatedList() {}, menu() {} });
   const pathText = dom.texts(pathRoot.querySelector('.vam-read-path')).join(' ');
   assert.match(pathText, /Root/);
   assert.match(pathText, /A/);
   assert.doesNotMatch(pathText, /Parent summary/);
+  const opened = pathRoot.children[0].children.map(child => child.cls ?? child.className);
+  assert.deepEqual(plain(opened).slice(0, 3), ['vam-read-nav', 'vam-read-head', 'vam-read-line']);
+  assert.equal(pathRoot.querySelector('.vam-read-parent'), null, 'the parent summary is not in the header');
+  assert.match(pathRoot.querySelector('.vam-read-up').textContent, /Root/);
+  assert.equal(pathRoot.querySelector('.vam-read-up').title, 'Parent summary stays out of the path.');
   page.querySelector('.vam-read-failed').querySelector('button').click();
   assert.deepEqual(again, ['a']);
 });
 
+test('the outline lists the path and this level, and leaves the children of the current card out', () => {
+  const { outlineRows } = replay.load(`${base}/level-outline.ts`);
+  const nodes = [card('root', null, 0, 0), card('a', 'root', 1, 0), card('b', 'root', 1, 1), card('a1', 'a', 2, 0), card('a2', 'a', 2, 1), card('a1x', 'a1', 3, 0)];
+  const tree = new LevelTree('root', nodes, [], 'right');
+  const rows = outlineRows(tree, 'a1');
+  assert.deepEqual(plain(rows.map(row => [row.kind, row.id, row.plus, row.kids])), [
+    ['path', 'root', 0, 0],
+    ['path', 'a', 0, 0],
+    ['sibling', 'a1', 0, 0],
+    ['here', 'a1', 0, 1],
+    ['sibling', 'a2', 0, 0]
+  ].map((row, i) => i === 3 ? ['here', 'a1', 0, 1] : row));
+  assert.equal(rows.some(row => row.id === 'a1x'), false, 'children stay in the card list');
+  assert.equal(rows.find(row => row.id === 'root').plus, 0);
+  assert.equal(outlineRows(tree, 'a').find(row => row.id === 'root').plus, 0, 'the parent level is the sibling list');
+});
+
+test('from a deep card, one step up lands on the parent, from the list and from the text', async () => {
+  const h = await harness();
+  const add = (id, parentId) => h.view.map.nodes.push({ id, parentId, path: `${id}.md`, x: 800, y: 0 });
+  add('A1', h.id('A')); add('A2', 'A1'); add('A3', 'A2');
+  for (const id of ['A1', 'A2', 'A3']) h.view.notes.set(id, { title: id, summary: id, status: 'completed' });
+  const { levels } = h.view;
+  levels.settle();
+  for (const id of [h.id('A'), 'A1', 'A2', 'A3']) assert.equal(levels.open(id), true);
+  assert.equal(levels.readingId, 'A3');
+  assert.equal(levels.back(), true);
+  assert.equal(levels.readingId, 'A2', '← 上一層 and the left key open the parent');
+  levels.open('A3');
+  levels.show = 'text';
+  assert.equal(levels.escape(), true);
+  assert.equal(levels.readingId, 'A3');
+  assert.equal(levels.readingShow, 'kids', 'Esc closes the text back to the card list');
+  levels.restorePlace('A2', 'kids');
+  assert.equal(levels.readingId, 'A2', 'Obsidian back restores the parent level');
+  levels.open('A3');
+  levels.restorePlace('A1', 'text');
+  assert.equal(levels.readingId, 'A1');
+  assert.equal(levels.readingShow, 'text', 'a breadcrumb segment opens that ancestor');
+});
+
 test('a message that names one card aims the chat at that card, even when a shorter title sits inside the name', () => {
-  const { cardNamedIn } = replay.load('experiences/visual-map/map-chat-conversation.ts', { obsidian });
+  const { cardNamedIn } = replay.load('experiences/visual-map/chat-named-card.ts');
   const cards = [{ id: 'a', title: '地點' }, { id: 'b', title: '地點與店面' }, { id: 'c', title: '菜單' }];
   assert.equal(cardNamedIn('在地點與店面下加一張', cards), 'b');
   assert.equal(cardNamedIn('看看菜單', cards), 'c');

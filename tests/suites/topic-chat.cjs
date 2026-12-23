@@ -543,7 +543,7 @@ function viewEntry() {
 async function harness() {
   const { repo, app, files } = repoFixture('en');
   app.vault.configDir = '.obsidian';
-  const settings = { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'claude:sonnet' };
+  const settings = { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'claude:sonnet', mapView: 'all' };
   repo.settings = settings;
   const mapDoc = { id: 'map-a', title: 'Sleep map', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');

@@ -124,7 +124,7 @@ export class MapWrite {
   }
   async persist(): Promise<void> {
     if (!this.map || !this.path) return;
-    // One branch shown alone and 逐層看 are view-only: Map.md keeps the camera from before them.
+    // One branch shown alone and 閱讀模式 are view-only: Map.md keeps the camera from before them.
     const map = this.keptViewport ? { ...this.map, viewport: { ...this.keptViewport } } : this.map;
     await this.plugin.repo.saveMap(this.path, map);
   }

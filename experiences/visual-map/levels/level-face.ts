@@ -1,4 +1,4 @@
-// A card as 逐層看 draws it: what it says and its marks (可信度, sheets, colour). Not the map's own card, which stays untouched behind it.
+// A card as 閱讀模式 draws it: what it says and its marks (可信度, sheets, colour). Not the map's own card, which stays untouched behind it.
 import { t } from "../../../i18n";
 import type { Note } from "../../../repository";
 import { paintCardDepth } from "../card-depth";
@@ -92,7 +92,7 @@ export function farTitle(title: string, look: FaceLook): { grow: number; rows: n
 }
 /** The line height styles.css gives such a title. */
 const FAR_LINE = 1.1;
-/** The size, in map units, a card's title has in 「摘要全開」 when the map is zoomed far out. */
+/** The size, in map units, a card's title has in 「編輯模式」 when the map is zoomed far out. */
 const FAR_FONT = 33;
 const FAR_LEAST = 25;
 

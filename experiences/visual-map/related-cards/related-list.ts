@@ -1,4 +1,4 @@
-// The list of 「相關卡片」, the same on the reading screen and in the small window of 「摘要全開」.
+// The list of 「相關卡片」, the same on the reading screen and in the small window of 「編輯模式」.
 import { t } from "../../../i18n";
 import type { RelatedRow, RelatedState } from "./related-cards";
 

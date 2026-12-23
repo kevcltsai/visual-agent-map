@@ -1,4 +1,4 @@
-// What of the map's own drawing steps back while 逐層看 shows a tree: it stays in place and measured, only unseen. Everything that
+// What of the map's own drawing steps back while 閱讀模式 shows a tree: it stays in place and measured, only unseen. Everything that
 // belongs to no such tree (a book tree, a picture, loose text) stays as it is.
 import type { BoundaryItem, CanvasItem, SummaryItem } from "../canvas-items";
 import type { MapCanvas } from "../map-canvas";

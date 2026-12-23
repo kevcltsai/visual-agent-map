@@ -9,7 +9,7 @@ const MAP = 'Agent Workspace/Topics/map-d/Map.md';
 /** `spec` is [title, parentTitle|null, x, y] per node; `extra` is merged into the map before it is saved. */
 async function harness(spec, extra = {}) {
   const { repo, app } = support.fixture('en', { linkIndex: true });
-  const settings = { ...support.DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' };
+  const settings = { ...support.DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna', mapView: 'all' };
   repo.settings = settings;
   const mapDoc = { id: 'map-d', title: 'Direction', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-d');

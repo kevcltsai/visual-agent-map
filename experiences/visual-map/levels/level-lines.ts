@@ -1,4 +1,4 @@
-// The lines of 逐層看, on the whole map and in the menu.
+// The lines of 閱讀模式, on the whole map and in the menu.
 import type { LayoutKind } from "../../../map-layout";
 import { edgePathData, fishboneSpinePathData, treeEdgePathData, type RelationBox } from "../relation-geometry";
 import type { LevelTree } from "./level-tree";

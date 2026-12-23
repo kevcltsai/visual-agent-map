@@ -383,7 +383,10 @@ test('21: typing in the field and Enter renames the card (one more undo step); t
   const field = nameField(h, fresh.id); field.value = '手機設計';
   press(field, 'Enter');
   await until(() => h.view.notes.get(fresh.id).title === '手機設計'); await tick(); await tick();
-  assert.equal(h.view.history.past.length, past + 1);
+  assert.equal(h.view.history.past.length, past, 'naming the new card stays in the add step');
+  await h.view.historyTravel.travel(false); await tick();
+  assert.equal(h.map().nodes.some(n => n.id === fresh.id), false, 'one undo removes the named card');
+  await h.view.historyTravel.travel(true); await tick();
   assert.equal(h.view.cardTextEdit.inlineName, null, 'the edit ended');
   assert.equal(nameField(h, fresh.id), undefined);
 });

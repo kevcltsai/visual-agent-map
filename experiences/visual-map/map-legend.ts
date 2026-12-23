@@ -52,7 +52,7 @@ export class MapLegend {
     this.waitForMarks();
   }
 
-  /** 逐層看 opened a card, or came back to the whole map. */
+  /** 閱讀模式 opened a card, or came back to the whole map. */
   setReading(on: boolean): void {
     if (on === this.aside) return;
     this.aside = on;

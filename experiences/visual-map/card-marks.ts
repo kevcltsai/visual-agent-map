@@ -53,7 +53,7 @@ const cardMarkerRows = new WeakMap<HTMLElement, HTMLElement>();
 const cardImageRelationMarks = new WeakMap<HTMLElement, HTMLElement>();
 const whyUnsourced = (count: number): string =>
   count ? t("ui.proof_unverified_0", count) : t("ui.unsourced_no_sources");
-/** What a press on a mark above a card opens, for the views that draw that mark again (逐層看). */
+/** What a press on a mark above a card opens, for the views that draw that mark again (閱讀模式). */
 const tagMenus = new WeakMap<Element, (at: HTMLElement) => void>();
 export const pressTag = (tag: Element): ((at: HTMLElement) => void) | undefined => tagMenus.get(tag);
 /** What the card marks need from the map view. */
@@ -341,7 +341,7 @@ export class CardMarks {
       }
     ]);
   }
-  /** Draws a tag above the card that opens its menu, here and where 逐層看 draws it again. */
+  /** Draws a tag above the card that opens its menu, here and where 閱讀模式 draws it again. */
   private pressTag(card: HTMLElement, cls: string, text: string, why: string, steps: () => TagStep[]): void {
     const attr = { type: "button", "aria-haspopup": "menu", "aria-label": why === text ? text : `${text}：${why}` };
     const tag = card.createEl("button", { cls, text, attr });

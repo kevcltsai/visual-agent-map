@@ -247,7 +247,7 @@ async function harness(spec, extra = {}) {
     const siblings = item.parent?.children;
     if (siblings?.includes(item)) siblings.splice(siblings.indexOf(item), 1);
   };
-  const settings = { ...support.DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' };
+  const settings = { ...support.DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna', mapView: 'all' };
   repo.settings = settings;
   const mapDoc = { id: 'map-d', title: 'Direction', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-d');

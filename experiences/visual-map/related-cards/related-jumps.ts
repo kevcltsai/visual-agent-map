@@ -1,5 +1,5 @@
 /**
- * What 「相關卡片」 does in one map view: which cards offer it, the small window with the list in 「摘要全開」, the jump to a card of
+ * What 「相關卡片」 does in one map view: which cards offer it, the small window with the list in 「編輯模式」, the jump to a card of
  * another map with its sentence marked, and the way back. The list itself belongs to the plugin (related-cards.ts).
  */
 import { t } from "../../../i18n";
@@ -162,7 +162,7 @@ export class RelatedJumps {
     this.paintWindow();
   }
 
-  // ---- The list in 「摘要全開」, where no card is open for reading ----
+  // ---- The list in 「編輯模式」, where no card is open for reading ----
 
   openWindow(node: MapNode, opener?: HTMLElement): void {
     const card = this.cardOf(node.id);

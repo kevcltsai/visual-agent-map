@@ -1,4 +1,4 @@
-// One tree as 逐層看 walks it: who is under whom, in the order the map shows. Pure, no DOM and no layout.
+// One tree as 閱讀模式 walks it: who is under whom, in the order the map shows. Pure, no DOM and no layout.
 import type { MapNode } from "../../../map-graph";
 import type { LayoutKind } from "../../../map-layout";
 import { sideFromOffset } from "../../../layouts/balanced";

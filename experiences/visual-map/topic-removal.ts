@@ -363,7 +363,7 @@ export class TopicRemoval {
     if (busy) new Notice(t("ui.remove_selected_ai_writing_0", this.notes.get(busy.id)?.title ?? busy.path));
     return !!busy;
   }
-  /** 逐層看 shows the cards at places of its own, and a card open for reading covers the stage: the bar stands at the bottom, over both. */
+  /** 閱讀模式 shows the cards at places of its own, and a card open for reading covers the stage: the bar stands at the bottom, over both. */
   private get pinned(): boolean {
     return !!this.mapCanvas.viewportEl?.classList?.contains("has-levels");
   }

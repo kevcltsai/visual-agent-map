@@ -124,7 +124,7 @@ export class CardToolbar {
    * so it follows panning and zooming.
    */
   alignCardTools(card: HTMLElement): void {
-    // A card that 逐層看 hides has no row to make room for.
+    // A card that 閱讀模式 hides has no row to make room for.
     if (!this.mapCanvas.viewportEl || card.hasClass?.("is-in-levels")) return;
     const tools = card.querySelector<HTMLElement>(":scope > .vam-node-tools");
     if (!tools) return;

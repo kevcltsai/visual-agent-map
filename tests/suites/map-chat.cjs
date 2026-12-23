@@ -671,7 +671,7 @@ class MarkdownView {}
 async function harness({ aim = false, document = false, empty = false, realRender = false, viaSync = false, language = 'en', records = false } = {}) {
   const { repo, app, contents, files } = fixture('en');
   app.vault.configDir = '.obsidian';
-  const settings = { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'claude:sonnet', mapChatRecords: records };
+  const settings = { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'claude:sonnet', mapChatRecords: records, mapView: 'all' };
   repo.settings = settings;
   const mapDoc = { id: 'map-a', title: 'Sleep map', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
@@ -1532,7 +1532,7 @@ integrationTest('map chat: sending asks for usage consent first, builds the cont
   eq(h.control.calls, ['confirm', 'chat'], 'consent comes before any request');
   const request = h.control.requests[0]; const context = JSON.parse(request.context.json);
   assert.equal(request.message, 'rename Mind'); assert.equal(request.model, 'claude:sonnet'); assert.equal(request.language, 'en');
-  eq(context.selected.map(s => s.id), [h.ids.a]); eq(context.references.map(s => s.id), [h.ids.c]);
+  eq(context.selected.map(s => s.id), [h.ids.b], 'the message names Mind, so that card is the target'); eq(context.references.map(s => s.id), [h.ids.c]);
   assert.equal(context.snippets[0].text, 'darkness'); assert.ok(context.snippets[0].contentHash, 'the snippet carries its file\'s hash so it can be edited');
   assert.equal(context.files[0].content, h.contents.get('Notes/Research.md').replace('needs calm', 'needs quiet'));
   assert.equal(context.activeFile.path, 'Notes/Other.md'); assert.equal(context.outline.length, 4);
@@ -3413,9 +3413,9 @@ integrationTest('B1 view operations: a reply that adds five cards is arranged on
   const counted = async () => { const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.layouts = 0; const original = h.view.mapWrite.mapChange.bind(h.view.mapWrite); h.view.mapWrite.mapChange = async (change, rebuild) => { h.layouts++; return original(change, rebuild); }; return h; };
   const tree = count => [addRoot('r', 'Root'), ...Array.from({ length: count - 1 }, (_, i) => addRoot(`c${i}`, `Kid ${i}`, 'new:r'))];
   const four = await counted(); const fourLines = await apply(four, tree(4));
-  assert.equal(four.layouts, 0, 'four cards: no layout'); eq(four.focused, []); eq(four.fits, []); eq([four.view.selection.state.selected], [four.view.map.nodes.find(n => !n.parentId).id]); assert.ok(!fourLines.some(l => /Arranged the map automatically/.test(l.text)));
+  assert.equal(four.layouts, 0, 'four cards: no layout'); eq(four.focused, []); eq(four.fits, []); eq([four.view.selection.state.selected], [null], 'a new card does not become the selection'); assert.ok(!fourLines.some(l => /Arranged the map automatically/.test(l.text)));
   const five = await counted(); const fiveLines = await apply(five, tree(5)); const root = five.view.map.nodes.find(n => !n.parentId);
-  assert.equal(five.layouts, 1, 'five cards: exactly one layout'); eq(five.focused, []); eq(five.fits.length, 1, 'B6: the map was empty, so the view shows the whole new map'); eq([five.view.selection.state.selected], [root.id]); assert.ok(!fiveLines.some(l => /Arranged the map automatically/.test(l.text)), JSON.stringify(fiveLines)); // A9: the batch is placed locally, no whole-map layout line
+  assert.equal(five.layouts, 1, 'five cards: exactly one layout'); eq(five.focused, []); eq(five.fits.length, 1, 'B6: the map was empty, so the view shows the whole new map'); eq([five.view.selection.state.selected], [null], 'a new card does not become the selection'); assert.ok(!fiveLines.some(l => /Arranged the map automatically/.test(l.text)), JSON.stringify(fiveLines)); // A9: the batch is placed locally, no whole-map layout line
   assert.equal(fiveLines.length, 5, 'one line per card, nothing after the last card line'); // A9: no whole-map layout line any more
   const explicit = await counted(); const explicitLines = await apply(explicit, [...tree(5), { kind: 'auto_layout' }]);
   assert.equal(explicit.layouts, 1, 'the reply\'s own auto_layout is the only one'); assert.equal(explicitLines.filter(l => /Arrange/.test(l.text)).length, 1);
@@ -6860,14 +6860,14 @@ integrationTest('bug bash #31: the plan card lists an add_child without a parent
   const lines = findAll(planCard(h)[0], i => i.tag === 'li').map(i => i.text);
   assert.ok(lines.includes('Add top-level card “Rootling”'), JSON.stringify(lines));
   assert.ok(lines.includes('Add top-level card “Nullroot”'), JSON.stringify(lines));
-  assert.ok(lines.includes('Add subcard “Child 0”'), JSON.stringify(lines));
+  assert.ok(lines.some(line => line.startsWith('Add subcard “Child 0” under ')), JSON.stringify(lines));
   assert.ok(!lines.some(line => line.startsWith('Add subcard “Rootling')), 'a root topic is not called a subtopic');
 });
 integrationTest('bug bash #31: a chat add_child without a parent is labelled as a root topic; with a parent it stays a subtopic', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
   const add = parentId => ({ kind: 'add_child', title: 'T', summary: '', ...(parentId === undefined ? {} : { parentId }) });
   for (const empty of [undefined, null, '']) assert.equal(h.view.chatReplyLater.chatActionLabel(add(empty)), 'Add top-level card “T”', `parentId=${String(empty)}`);
-  assert.equal(h.view.chatReplyLater.chatActionLabel(add(h.ids.a)), 'Add subcard “T”');
+  assert.equal(h.view.chatReplyLater.chatActionLabel(add(h.ids.a)), 'Add subcard “T” under “Body”');
 });
 integrationTest('final question: the plan row of an add_child or set_topic_kind that carries a brief shows the whole brief, and one without does not change', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
@@ -6885,7 +6885,7 @@ async function languageView(language) {
   class Modal { constructor(app) { this.app = app; } open() { modals.push(this); } close() {} }
   const { default: Plugin, VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Modal } }, { createSvg: svgNode });
   const plugin = new Plugin();
-  plugin.settings = { ...DEFAULT_SETTINGS, language: 'en' };
+  plugin.settings = { ...DEFAULT_SETTINGS, language: 'en', mapView: 'all' };
   plugin.saveData = async () => {};
   plugin.repo = { settings: plugin.settings };
   plugin.views = () => []; plugin.refreshLocalizedEntrypoints = () => {}; plugin.settingTab = { update() {}, refreshAfterLanguageChange() {} };

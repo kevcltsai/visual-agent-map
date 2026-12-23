@@ -3,6 +3,8 @@ import { TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
 import { HeaderBar } from "./header-bar";
 import { fillMapActions } from "./map-actions-menu";
+import { LevelHistory } from "./level-history";
+import { levelViewHost } from "./level-view-host";
 import { LooseNotes } from "./loose-notes";
 import { TopicMove } from "./topic-move";
 import { PresentationSession } from "./presentation-session";
@@ -788,17 +790,7 @@ export class VisualAgentMapView extends ItemView {
   getState(): Record<string, unknown> {
     return { file: this.path, level: this.levels.readingId, show: this.levels.readingShow };
   }
-  /** True while a history step is being put back, so that step is not recorded again. */
-  private restoringLevel = false;
-  private rememberLevelPlace(): void {
-    // Obsidian's leaf history is not in the public types; the running app has pushState and getHistoryState.
-    const leaf = this.leaf as typeof this.leaf & {
-      history?: { pushState(state: unknown): void };
-      getHistoryState?: () => unknown;
-    };
-    if (this.restoringLevel || !leaf?.history?.pushState || !leaf.getHistoryState) return;
-    leaf.history.pushState(leaf.getHistoryState());
-  }
+  readonly levelHistory = new LevelHistory();
   /** A map is on its way to this tab (the tab was opened for it, or a state change is opening it): the default map must not open. */
   private mapOpenPending(): boolean {
     return Boolean(this.requestedFile) || Boolean(this.leaf && this.plugin.pendingTabMaps?.has(this.leaf));
@@ -857,18 +849,7 @@ export class VisualAgentMapView extends ItemView {
       result.layout = true;
     }
     await super.setState(state, result);
-    if ("level" in state) this.restoreLevelPlace(state);
-  }
-  private restoreLevelPlace(state: Record<string, unknown>): void {
-    const id = typeof state.level === "string" ? state.level : null;
-    const show = state.show === "text" || state.show === "related" || state.show === "kids" ? state.show : "kids";
-    if ((this.levels.readingId ?? null) === id && (!id || this.levels.readingShow === show)) return;
-    this.restoringLevel = true;
-    try {
-      this.levels.restorePlace(id, show);
-    } finally {
-      this.restoringLevel = false;
-    }
+    if ("level" in state) this.levelHistory.restore(state, this.levels);
   }
   /** Keeps the chat's current-note chip and the source-note guess in step with which notes are open and shown. */
   private registerWorkspaceEvents(): void {
@@ -1005,6 +986,11 @@ export class VisualAgentMapView extends ItemView {
     const target = event.target as HTMLElement | null;
     if (target?.closest("input, textarea, select, [contenteditable=true], .vam-map-chat")) return;
     if (this.selectTools.onMapLetterKey(event)) return;
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "e") {
+      event.preventDefault();
+      this.levels.toggleMode();
+      return;
+    }
     // Something that already took this Esc (a menu, a dialog), or a menu still open, closes alone; only a bare Esc clears the selection.
     // A menu that this very key just closed is already gone from the page, so its hide is remembered for the rest of the key event.
     if (event.key === "Escape" && (event.defaultPrevented || this.contentEl.ownerDocument.querySelector(".menu")))
@@ -1022,7 +1008,7 @@ export class VisualAgentMapView extends ItemView {
       this.mapFind.closeMapSearch(false);
       return;
     }
-    if (event.key === "Escape" && (this.levels.back() || this.branchFocusView.exitBranchFocus())) {
+    if (event.key === "Escape" && (this.levels.escape() || this.branchFocusView.exitBranchFocus())) {
       event.preventDefault();
       event.stopPropagation();
       return;
@@ -1296,40 +1282,9 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private levelsState?: LevelView;
-  /** 逐層看: the whole map with three levels and one card opened for reading (levels/level-view.ts). */
+  /** 閱讀模式: the whole map with three levels and one card opened for reading (levels/level-view.ts). */
   get levels(): LevelView {
-    return (this.levelsState ??= new LevelView({
-      cardKey: (event, el, node) => this.cardKeys.onCardKeydown(event, el, node, this.notes.get(node.id)),
-      session: () => this.session,
-      plugin: () => this.plugin,
-      mapCanvas: () => this.mapCanvas,
-      edgeLayer: () => this.edgeLayer,
-      mapLayout: () => this.mapLayout,
-      canvasNodes: () => this.keyboardNav.canvasNodes(),
-      suspended: () =>
-        !!this.presentationSession.presentation ||
-        !!this.branchFocusView.branchFocus ||
-        this.selection.state.multiSelectMode ||
-        !!(this.textNodes.linkingTextId || this.imageAnchors.placing || this.imageAnchors.picking) ||
-        this.planPreview.showsCards(),
-      plain: () => this.treeProof.plain,
-      transform: () => this.mapCamera.transform(),
-      render: () => this.render(),
-      select: node => {
-        this.selectionState.selectMapNode(node);
-        if (this.plugin.detailsShown() && !this.noteLoading.notesLoading()) this.openDetails(node, "follow");
-      },
-      reading: on => this.layoutControls.legend.setReading(on),
-      markdown: (text, into, path) => MarkdownRenderer.render(this.app, text, into, path, this),
-      relatedJumps: () => this.relatedJumps,
-      cardToolbar: () => this.cardToolbar,
-      cardMarks: () => this.cardMarks,
-      cardMenu: () => this.cardMenu,
-      cardTextEdit: () => this.cardTextEdit,
-      researchAgain: id => this.researchStatus.researchAgain(id),
-      rememberPlace: () => this.rememberLevelPlace(),
-      fitMap: () => this.mapCamera.fit()
-    }));
+    return (this.levelsState ??= new LevelView(levelViewHost(this)));
   }
   private relatedJumpsState?: RelatedJumps;
   /** 「相關卡片」 in this view: its list, the jump to a card of another map and the way back (related-cards/related-jumps.ts). */
@@ -2726,7 +2681,6 @@ export class VisualAgentMapView extends ItemView {
       organize: () => this.mapQueue.enqueue(() => this.looseNotes.openOrganizer()),
       repair: () => this.mapQueue.enqueue(() => this.mapFiles.repairMissingTopic()),
       shortcuts: () => this.openKeyboardShortcuts(),
-      layout: () => this.layoutControls.showLayoutMenu(),
       ...(this.plugin.feedback?.available ? { feedback: () => this.plugin.feedback.report() } : {})
     });
     this.uiParts.showMenuUnder(menu, event);
@@ -2743,7 +2697,7 @@ export class VisualAgentMapView extends ItemView {
         }
         this.mapQueue.followedFrom = null;
       },
-      // One branch shown alone and 逐層看 are view-only: Map.md keeps the camera from before them.
+      // One branch shown alone and 閱讀模式 are view-only: Map.md keeps the camera from before them.
       savedForm: map => {
         const kept = this.branchFocusView.keptViewport;
         return kept ? { ...map, viewport: { ...kept } } : map;
@@ -4284,10 +4238,7 @@ export class VisualAgentMapView extends ItemView {
       applyActions: (...args) => this.chatReplyLoop.applyMapChatActions(...args), // read at call time (may be wrapped)
       notesLoading: () => this.noteLoading.notesLoading(),
       selectionIds: () => this.chatControl.chatSelectionIds(),
-      aimTarget: id => {
-        const node = this.map?.nodes.find(item => item.id === id);
-        if (node) this.selectionState.selectMapNode(node);
-      },
+      aimTarget: id => this.selectMapNode(this.map?.nodes.find(item => item.id === id) ?? null),
       imageId: () => this.chatPicture.chatImageId,
       modelChoice: () => this.plugin.currentModelChoice(),
       aiBlocked: () => this.plugin.bookAiBlocked?.(() => this.chat?.focusInput()) ?? false,
@@ -5435,4 +5386,11 @@ export function probeBookImage(
     signal.addEventListener("abort", onAbort, { once: true });
     probe.src = url;
   });
+  /** Opens 問 AI on the card being read. */
+  askLevelAi(id: string | null): void {
+    const node = id ? this.map?.nodes.find(item => item.id === id) : undefined;
+    if (node) this.selectionState.selectMapNode(node);
+    if (!this.chat) return;
+    this.chat.toggleFromCommand(true);
+  }
 }

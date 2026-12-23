@@ -1,4 +1,4 @@
-// 逐層看: the whole map with three levels, and one card opened for reading with its level beside it. It only looks: the map's own cards
+// 閱讀模式: the whole map with three levels, and one card opened for reading with its level beside it. It only looks: the map's own cards
 // stay where they are behind it, and nothing here is written to a note, a position or Map.md.
 import { t } from "../../../i18n";
 import { cardSummary, unsaidSummary } from "../../../core/deep-summary";
@@ -29,7 +29,8 @@ import { drawFace, type LevelCard } from "./level-face";
 import { drawLevelLines, wholeLines } from "./level-lines";
 import { LevelTree } from "./level-tree";
 import { hideOriginals, type RefCards } from "./level-originals";
-import { menuLayout } from "./menu-layout";
+import { drawOutline } from "./level-outline";
+import { defaultMode, rememberMode, rememberedMode } from "./level-mode";
 import { clearPassage, markPassage } from "../related-cards/passage-mark";
 import type { RelatedJumps } from "../related-cards/related-jumps";
 import { drawReadingPage, type LevelShow, type ReadingActions } from "./reading-page";
@@ -63,10 +64,18 @@ export interface LevelViewHost {
   /** What a key does on a card of the map: remove it, move it among its siblings, add one, rename it. */
   cardKey(event: KeyboardEvent, el: HTMLElement, node: MapNode): void;
   researchAgain(id: string): void;
+  /** Opens 問 AI on this card. Answers only: the chat writes nothing while 閱讀模式 is open. */
+  askAi(id: string | null): void;
   /** Records the place now, so Obsidian's back button can return to it. */
   rememberPlace(): void;
-  /** Fits the map's own cards, used when leaving 逐層看 after the layout moved them. */
+  /** Fits the map's own cards, used when leaving 閱讀模式 after the layout moved them. */
   fitMap(): void;
+  /** The card selected on the canvas. */
+  selected(): string | null;
+  /** Centres a card on the canvas at the current zoom. */
+  focus(node: MapNode): void;
+  /** The open map's path, for the mode remembered per map. */
+  path(): string;
 }
 
 /** A card open for reading, as the user left it. */
@@ -121,7 +130,7 @@ export class LevelView {
   private queued = false;
   constructor(private readonly host: LevelViewHost) {}
 
-  /** True while 逐層看 draws this card (also one it does not show right now). */
+  /** True while 閱讀模式 draws this card (also one it does not show right now). */
   holds(id: string): boolean {
     return this.active && this.rootOf.has(id);
   }
@@ -195,6 +204,7 @@ export class LevelView {
       map.viewport = camera;
     }
     this.map = map;
+    this.applyRememberedMode();
     this.keepPlace();
     this.active = this.wanted() && this.readTrees();
     if (!this.active) {
@@ -425,72 +435,18 @@ export class LevelView {
   private drawReading(canvas: HTMLElement, id: string): void {
     const shown = this.trees.get(this.rootOf.get(id)!)!;
     const { tree } = shown;
-    const thin = canvas.clientWidth < THIN;
-    const { boxes, top } = shown.layout!;
-    const rowOf = (key: string): number => top! + boxes.get(key)!.y + boxes.get(key)!.h / 2;
-    const menu = menuLayout({
-      tree,
-      at: id,
-      direction: shown.direction,
-      height: canvas.clientHeight,
-      rowOf: top === null ? undefined : rowOf,
-      thin
-    });
-    // A side column that would leave the reading pane narrower than this is stacked above the cards instead.
-    const stacked = canvas.clientWidth - menu.end - 46 < 280;
+    const stacked = canvas.clientWidth < 720;
     const page = canvas.createDiv({ cls: "vam-level-read", attr: { tabindex: "-1" } });
     if (stacked) page.addClass("is-stacked");
     this.page = page;
     const way = new Set([...tree.above(id), id]);
     const parent = tree.parent(id) ?? id;
     const siblings = tree.kids(parent);
-    if (!stacked) {
-      const side = page.createDiv("vam-level-menu");
-      side.dataset.scroll = "menu";
-      side.style.width = `${menu.end + 12}px`;
-      side.setAttr("aria-label", t("ui.level_siblings_0", siblings.length));
-      side.createDiv({ cls: "vam-level-menu-label", text: t("ui.level_siblings_0", siblings.length) });
-      const inside = side.createDiv("vam-level-menu-in");
-      inside.style.height = `${menu.height}px`;
-      drawLevelLines(inside, menu.lines);
-      for (const [key, box] of menu.boxes) {
-        const depth = tree.depth(key);
-        const card = this.card(key);
-        const face = drawFace(inside, card, {
-          box,
-          face: "name",
-          font: 14,
-          more: depth >= 2 && !way.has(key) ? tree.kids(key).length : 0
-        });
-        if (way.has(key)) face.addClass("is-way");
-        if (key !== id && way.has(key)) face.addClass("is-above");
-        if (key === id) {
-          face.addClass("is-here");
-          face.setAttr("aria-current", "true");
-        }
-        this.listen(face, key);
-        face.querySelector(".vam-level-more")?.addEventListener("click", () => this.open(key));
-        this.faces.set(key, face);
-      }
-    }
+    const outline = drawOutline(page, tree, id, key => this.titleOf(key), key => this.open(key));
+    if (stacked) outline.addClass("is-stacked");
     const main = page.createDiv("vam-level-main");
-    if (stacked) {
-      main.addClass("is-stacked-main");
-      const strip = main.createDiv({
-        cls: "vam-level-siblings",
-        attr: { role: "navigation", "aria-label": t("ui.level_siblings_0", siblings.length) }
-      });
-      strip.createDiv({ cls: "vam-level-siblings-label", text: t("ui.level_siblings_0", siblings.length) });
-      const row = strip.createDiv("vam-level-siblings-row");
-      for (const key of siblings) {
-        const button = row.createEl("button", {
-          text: this.titleOf(key),
-          attr: { type: "button", title: this.titleOf(key) }
-        });
-        if (key === id) button.setAttr("aria-current", "true");
-        button.addEventListener("click", () => this.open(key));
-      }
-    } else main.style.left = `${menu.end + (thin ? 22 : 46)}px`;
+    if (stacked) main.addClass("is-stacked-main");
+    else main.addClass("is-outlined");
     const related = this.host.relatedJumps();
     const texts: Promise<void>[] = [];
     drawReadingPage(
@@ -500,13 +456,16 @@ export class LevelView {
         path: tree.above(id).map(up => this.card(up)),
         kids: tree.kids(id).map(kid => this.card(kid)),
         show: this.show === "related" && !related.offered(id) ? this.beside : this.show,
-        related: related.offered(id)
+        related: related.offered(id),
+        siblings: (parent === id ? [id] : siblings).map(key => this.card(key))
       },
       {
         ...this.cardActions(texts),
         relatedList: (into, of) => related.draw(into, of),
         relatedBack: into => void related.drawBack(into),
         open: to => this.open(to),
+        read: to => this.read(to),
+        up: () => this.back(),
         show: what => {
           if (this.show !== "related") this.beside = this.show;
           this.show = what;
@@ -522,9 +481,8 @@ export class LevelView {
     this.trail = [...way];
     for (const el of this.scrollers()) el.scrollTop = this.scrolls.get(this.scrollKey(el)) ?? 0;
     if (this.passage) this.markPassage(main, texts);
-    const here = this.faces.get(id);
-    if (here && menu.height > canvas.clientHeight) here.scrollIntoView?.({ block: "nearest" });
-    if (this.hadFocus && !this.host.cardTextEdit().namingCard) page.focus({ preventScroll: true });
+    outline.querySelector<HTMLElement>("[aria-current=true]")?.scrollIntoView?.({ block: "nearest" });
+    if (this.hadFocus) page.focus({ preventScroll: true });
   }
 
   /** The sentence the user came for, once the text is there; a click anywhere on the screen takes the mark away. */
@@ -553,20 +511,11 @@ export class LevelView {
     return {
       markdown: (text, into, id) =>
         void texts.push(Promise.resolve(host.markdown(text, into, nodeOf(id)?.path ?? host.session().path))),
-      tools: (into, id) => {
-        const node = nodeOf(id);
-        if (node) host.cardToolbar().paintCardToolbar(into, node);
-      },
+      tools: into => this.paintReadTools(into),
       marks: (into, id) => host.cardMarks().paintCardMarkers(into, into, id),
-      menu: (event, id) => this.menu(event, id),
+      menu: event => event.preventDefault(),
       again: id => host.researchAgain(id),
-      naming: (into, id) => {
-        const node = nodeOf(id);
-        const note = host.session().notes.get(id);
-        if (host.cardTextEdit().namingCard !== id || !node || !note) return false;
-        host.cardTextEdit().paintCardNameEdit(into, node, note);
-        return true;
-      }
+      naming: () => false
     };
   }
   private menu(event: MouseEvent, id: string): void {
@@ -600,6 +549,13 @@ export class LevelView {
     if (this.active) this.draw(true);
     return true;
   }
+  /** Opens a card on its text. */
+  read(id: string): boolean {
+    if (!this.open(id)) return false;
+    this.show = "text";
+    this.draw();
+    return true;
+  }
   /** The open card and where it is scrolled to, to come back to; null while no card is open. */
   place(): LevelPlace | null {
     if (!this.reading) return null;
@@ -626,6 +582,18 @@ export class LevelView {
     this.drawn = "";
     this.draw();
   }
+  /** Esc: the text closes back to the card list; otherwise one level up. */
+  escape(): boolean {
+    if (this.reading && this.show === "text" && this.at) {
+      const { tree } = this.trees.get(this.rootOf.get(this.at)!)!;
+      if (tree.kids(this.at).length && this.at !== tree.rootId) {
+        this.show = "kids";
+        this.draw();
+        return true;
+      }
+    }
+    return this.back();
+  }
   /** One level up, or to the whole map; false when nothing was open. */
   back(whole = false): boolean {
     if (!this.reading) return false;
@@ -639,6 +607,8 @@ export class LevelView {
     this.trail = [];
     this.frame(root);
     this.draw(true);
+    const node = this.map?.nodes.find(item => item.id === id);
+    if (node) this.host.select(node);
     this.faces.get(this.lastShown(this.trees.get(root)!.tree, this.trees.get(root)!.layout!, id))?.focus({
       preventScroll: true
     });
@@ -648,40 +618,41 @@ export class LevelView {
     if (!this.at || this.passKey(event) || event.isComposing) return;
     if ((event.target as Element).closest("input, textarea, [contenteditable=true]")) return;
     const { key } = event;
-    if (key === "ArrowLeft" || (event.altKey && key === "ArrowLeft")) this.back();
+    if (event.altKey) return;
+    if (key === "ArrowLeft") this.back();
     else if (key === "ArrowDown" || key === "ArrowUp") {
-      const next = tree.step(this.at, key === "ArrowDown" ? 1 : -1);
+      const parent = tree.parent(this.at);
+      const group = parent ? tree.kids(parent) : [];
+      const next = group[group.indexOf(this.at) + (key === "ArrowDown" ? 1 : -1)];
       if (next) this.open(next);
     } else if (key === "ArrowRight") {
       const [first] = tree.kids(this.at);
       if (first) this.open(first);
+    } else if (key === "Enter") {
+      this.show = "text";
+      this.draw();
     } else return;
     event.preventDefault();
     event.stopPropagation();
   }
   /** Keys that change the card are the map's own; true when this view leaves the key alone. */
   private passKey(event: KeyboardEvent): boolean {
-    const changes =
-      ["Delete", "Backspace", "F2", "Enter"].includes(event.key) || (event.key === "Enter" && event.shiftKey);
-    // Alt+Up/Down still reorders. Alt+Left/Right are left for going back and forward.
-    const reorder = event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown");
-    if (!changes && !event.ctrlKey && !event.metaKey && !reorder) return false;
-    const el = event.target as HTMLElement;
-    const node = this.map?.nodes.find(item => item.id === this.cardOf(el));
-    if (node && !event.defaultPrevented) this.host.cardKey(event, el, node);
-    return true;
+    // Reading mode: no rename, delete, or reorder.
+    if (["Delete", "Backspace", "F2", "Enter"].includes(event.key) || event.altKey) return true;
+    return false;
   }
   /** A card of the whole map or the menu: a press opens it, the arrows walk, the right button has the card's own list. */
   private listen(face: HTMLElement, id: string): void {
     face.addEventListener("click", () => this.open(id));
-    face.addEventListener("contextmenu", event => this.menu(event, id));
+    face.addEventListener("dblclick", event => {
+      event.preventDefault();
+      this.read(id);
+    });
+    face.addEventListener("contextmenu", event => event.preventDefault());
     face.addEventListener("keydown", event => {
       if (this.passKey(event) || event.isComposing) return;
-      if (event.key === " ") this.open(id);
-      else if (event.key === "Enter") {
-        const node = this.map?.nodes.find(item => item.id === id);
-        if (node) this.host.cardKey(event, face, node);
-      } else if (this.reading || !this.walk(id, event.key)) return;
+      if (event.key === " " || event.key === "Enter") this.read(id);
+      else if (this.reading || !this.walk(id, event.key)) return;
       event.preventDefault();
       event.stopPropagation();
     });
@@ -781,50 +752,80 @@ export class LevelView {
     const canvas = this.host.mapCanvas();
     if (this.active) hideOriginals(canvas, this.map?.canvasItems ?? [], id => this.rootOf.has(id), areas);
   }
-  /** The mode switch lives in the toolbar, so the mini-tree cannot cover it. */
+  /** 閱讀 ｜ 編輯, immediately right of the map title, in both modes. */
   paintToolbarSwitch(toolbar: HTMLElement): void {
-    if (!this.map || this.map.aim || !this.map.nodes.some(node => node.parentId)) return;
-    const rootId = this.map.nodes.find(node => !node.parentId)?.id;
-    if (!rootId) return;
-    this.drawSwitch(toolbar, rootId).addClass("is-toolbar");
-  }
-  private drawSwitch(parent: HTMLElement, rootId: string): HTMLElement {
-    const bar = parent.createDiv({ cls: "vam-level-switch vam-level-pick", attr: { role: "group" } });
-    for (const type of ["pointerdown", "mousedown", "dblclick"])
-      bar.addEventListener(type, event => event.stopPropagation());
-    for (const [view, text] of [
-      ["levels", t("ui.level_view")],
-      ["all", t("ui.level_view_all")]
+    if (!this.map || this.map.aim) return;
+    const reading = this.host.plugin().settings?.mapView !== "all";
+    const bar = toolbar.createDiv({
+      cls: "vam-mode-switch",
+      attr: { role: "radiogroup", "aria-label": t("ui.level_mode") }
+    });
+    for (const [mode, text] of [
+      ["levels", t("ui.level_read_mode")],
+      ["all", t("ui.level_edit_mode")]
     ] as const) {
-      const on = (this.host.plugin().settings?.mapView !== "all") === (view === "levels");
-      const button = bar.createEl("button", { text, attr: { type: "button", "aria-pressed": String(on) } });
-      button.addEventListener("click", event => {
-        event.stopPropagation();
-        if (!on) this.choose(view, rootId, bar);
+      const on = (mode === "levels") === reading;
+      const button = bar.createEl("button", {
+        text,
+        attr: { type: "button", role: "radio", "aria-checked": String(on) }
+      });
+      if (on) button.addClass("is-on");
+      button.addEventListener("click", () => {
+        if (!on) this.setMode(mode);
       });
     }
-    return bar;
   }
-  private choose(view: "levels" | "all", rootId: string, pressed: HTMLElement): void {
+  /** Cmd/Ctrl+E: the other mode, keeping the card. */
+  toggleMode(): void {
+    this.setMode(this.host.plugin().settings?.mapView === "all" ? "levels" : "all");
+  }
+  private setMode(mode: "levels" | "all"): void {
     const plugin = this.host.plugin();
-    plugin.settings.mapView = view;
-    this.at = null;
+    const id = this.at ?? this.host.selected();
+    const show = this.show;
+    if (mode === "all" && this.at) this.left = { id: this.at, show: this.show };
+    plugin.settings.mapView = mode;
+    rememberMode(plugin.app, this.host.path(), mode);
     void plugin.saveSettings();
-    const canvas = this.host.mapCanvas();
-    const placeOf = (): DOMRect | undefined =>
-      canvas.stageEl?.querySelector(`.vam-level-switch[data-root-id="${rootId}"]`)?.getBoundingClientRect();
-    const was = pressed.getBoundingClientRect();
+    this.at = null;
     this.host.render();
-    // The cards moved while 逐層看 had its own camera: show the rearranged map, not the camera from before.
-    if (view === "all") this.host.fitMap();
-    const now = placeOf(),
-      seen = canvas.viewportEl?.getBoundingClientRect();
-    if (view === "levels" || !this.map || !now || !seen) return;
-    // The map's own camera may look elsewhere: then the map moves until the switch is under the pointer again, so a second press goes back.
-    if (now.left >= seen.left && now.top >= seen.top && now.right <= seen.right && now.bottom <= seen.bottom) return;
-    this.map.viewport.x += was.left - now.left;
-    this.map.viewport.y += was.top - now.top;
-    this.host.transform();
+    const node = id ? this.map?.nodes.find(item => item.id === id) : undefined;
+    if (!node) return;
+    this.host.select(node);
+    if (mode === "all") this.host.focus(node);
+    else {
+      this.open(node.id);
+      if (this.left?.id === node.id && this.left.show === "text") {
+        this.show = "text";
+        this.draw();
+      } else if (show === "text" && this.readingId === node.id) {
+        this.show = "text";
+        this.draw();
+      }
+    }
+  }
+  /** The card and the page left when 閱讀 switched to 編輯. */
+  private left: { id: string; show: LevelShow } | null = null;
+  private modeFor = "";
+  /** Puts this map's remembered mode on, or the first-open default. */
+  private applyRememberedMode(): void {
+    const path = this.host.path();
+    if (!path || !this.map || path === this.modeFor) return;
+    this.modeFor = path;
+    const plugin = this.host.plugin();
+    const building = [...this.host.session().notes.values()].some(note => note.status === "running");
+    const saved = rememberedMode(plugin.app, path);
+    if (saved) plugin.settings.mapView = saved;
+    else if (plugin.settings.mapView !== "all")
+      plugin.settings.mapView = defaultMode(
+        this.map.nodes.some(node => node.parentId),
+        building
+      );
+  }
+  /** 問 AI: the only action on the reading page. */
+  private paintReadTools(into: HTMLElement): void {
+    const ask = into.createEl("button", { cls: "vam-read-ask", text: t("ui.map_chat_title"), attr: { type: "button" } });
+    ask.addEventListener("click", () => this.host.askAi(this.at));
   }
 
   // ---- What a card says ----

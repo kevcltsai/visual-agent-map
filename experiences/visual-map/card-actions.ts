@@ -365,7 +365,7 @@ const ACTIONS: readonly CardAction[] = [
   {
     id: "style",
     titleKey: "ui.card_menu_style",
-    titles: { toolbar: "ui.style_popover_title" },
+    titles: { toolbar: "ui.topic_style" },
     icon: "paintbrush",
     scope: ["card"],
     surfaces: ["toolbar", "context"],

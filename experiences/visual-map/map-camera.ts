@@ -186,7 +186,7 @@ export class MapCamera {
       (now.x !== frame.x || now.y !== frame.y || now.zoom !== frame.zoom)
     )
       this.toolbarClearedFor = this.path;
-    // One branch shown alone and 逐層看 are view-only states: their pan and zoom are not the map's saved view.
+    // One branch shown alone and 閱讀模式 are view-only states: their pan and zoom are not the map's saved view.
     if (this.branchFocusView.keptViewport) return;
     // A hidden pane measures 0: nothing is requested from it (a camera move asked meanwhile is replayed when the tab is shown).
     // A save scheduled while the pane was shown was computed from a sized pane, so it is written even if the tab hides within the wait.
@@ -378,7 +378,7 @@ export class MapCamera {
   focusNode(target: MapNode, persist = true, measured = false): void {
     if (!this.map || !this.mapCanvas.viewportEl) return;
     const id = target.id;
-    // 逐層看 shows a card by opening it.
+    // 閱讀模式 shows a card by opening it.
     if (this.host.levels().open(id, false)) return;
     if (
       this.holdCamera(() => {
@@ -550,11 +550,11 @@ export class MapCamera {
     this.transform();
     this.saveViewport();
   }
-  /** 逐層看 draws this card, at a place of its own. */
+  /** 閱讀模式 draws this card, at a place of its own. */
   inLevels(id: string): boolean {
     return this.host.levels().holds(id);
   }
-  /** Moves just enough to have the card on the screen. 逐層看 draws only the upper levels: a card further down is opened. */
+  /** Moves just enough to have the card on the screen. 閱讀模式 draws only the upper levels: a card further down is opened. */
   showCard(id: string): void {
     const card = this.inLevels(id)
       ? this.mapCanvas.stageEl?.querySelector<HTMLElement>(`[data-level-id="${CSS.escape(id)}"]`)

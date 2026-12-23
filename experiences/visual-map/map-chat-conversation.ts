@@ -46,6 +46,7 @@ import type {
 } from "./map-chat";
 import { newChatWork, type ChatChainRun, type ChatRoundWork, type MapChatChainRunner } from "./map-chat-chain-run";
 import { takenOffer } from "./chat-undone";
+import { aimAddChild, cardNamedIn } from "./chat-named-card";
 import { failureRecord, keptAfterFailure, keptAfterStop } from "./growing-kept";
 import { bookPlanDiff, bookStructureCard, bookThreadDiff } from "./book-plan-diff";
 import { planGhostRelations, planGhostSpecs, type PlanGhostRelation, type PlanGhostSpec } from "./chat-plan-preview";
@@ -1028,15 +1029,7 @@ export class MapChatConversation {
               fullMessage,
               (this.ports.map()?.nodes ?? []).map(node => ({ id: node.id, title: this.ports.chain().titleOf(node.id) }))
             );
-            const aimed = named
-              ? resolveSelectionTargets(outcome.actions).map(action =>
-                  action.kind === "add_child" &&
-                  !(action.parentId ?? "").startsWith("new:") &&
-                  action.parentId !== named
-                    ? { ...action, parentId: named }
-                    : action
-                )
-              : resolveSelectionTargets(outcome.actions);
+            const aimed = aimAddChild(resolveSelectionTargets(outcome.actions), named);
             const images = applyUserImagesOff(aimed, fullMessage, run.imagesFollowModel === true);
             if (images.mixed) run.imagesFollowModel = true;
             const result =
@@ -1469,17 +1462,6 @@ export class MapChatConversation {
 
 const addedCards = (result: MapChatResult): number =>
   result.actions.filter(action => action.kind === "add_child").length;
-
-/** The one card whose title the message names. A shorter title inside that name does not count as a second card. */
-export function cardNamedIn(message: string, cards: readonly { id: string; title: string }[]): string | null {
-  const hits = cards
-    .filter(card => card.title.trim().length >= 2 && message.includes(card.title.trim()))
-    .sort((a, b) => b.title.length - a.title.length);
-  const best = hits[0];
-  if (!best) return null;
-  if (hits.some(card => card.id !== best.id && !best.title.includes(card.title))) return null;
-  return best.id;
-}
 
 /**
  * The cards a plan names: every id its actions carry, also inside a book plan's structure items and plan

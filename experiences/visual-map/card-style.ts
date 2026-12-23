@@ -124,7 +124,7 @@ export class CardStyle {
     const box = anchor?.getBoundingClientRect?.();
     const area = open.pop.el.parentElement?.getBoundingClientRect?.();
     if (!box || !area) return;
-    // A button near the right edge (the reading screen of 逐層看): the popover keeps inside.
+    // A button near the right edge (the reading screen of 閱讀模式): the popover keeps inside.
     const room = area.width - open.pop.el.offsetWidth - 8;
     const left = Math.min(box.left - area.left, room > 0 ? room : Infinity);
     open.pop.el.style.left = `${Math.round(left)}px`;

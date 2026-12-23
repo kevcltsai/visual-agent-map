@@ -1,4 +1,4 @@
-// The whole map of 逐層看: where its first three levels stand. Positions for the screen only; nothing here is written to a map.
+// The whole map of 閱讀模式: where its first three levels stand. Positions for the screen only; nothing here is written to a map.
 import { arrangeMap, type LayoutKind } from "../../../map-layout";
 import type { LevelTree } from "./level-tree";
 

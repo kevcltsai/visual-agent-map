@@ -708,7 +708,7 @@ integrationTest('persona 11: Alt+arrow on a focused card reorders it among its s
   const press = (id, init) => { const event = { target: cards[id], preventDefault() { this.prevented = true; }, ...init }; cards[id].handlers.get('keydown')(event); return event; };
   assert.equal(press('a', { key: 'ArrowDown', altKey: true }).prevented, true);
   press('b', { key: 'ArrowUp', altKey: true }); press('a', { key: 'ArrowRight', altKey: true });
-  assert.deepEqual(calls, [['a', 1], ['b', -1], ['a', 1]]);
+  assert.deepEqual(calls, [['a', 1], ['b', -1]], 'Alt+Left and Alt+Right stay free for going back');
   press('a', { key: 'ArrowDown', altKey: true, ctrlKey: true }); press('a', { key: 'ArrowDown' });
   assert.equal(calls.length, 3, 'only Alt alone reorders'); assert.equal(view.selection.state.selected, 'b', 'plain ArrowDown still walks the tree');
   view.selection.toggleMultiSelect(); fixture.build(); cards = fixture.cards();

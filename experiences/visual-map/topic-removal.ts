@@ -56,6 +56,10 @@ interface RemovedBranch {
   cards: number;
   /** Where the picked card stood on the stage. */
   at: { x: number; y: number };
+  /** The card the keyboard goes on with when the bar is dismissed. */
+  next?: string;
+  /** The bar's button that holds the focus; a repaint gives it back. */
+  focused?: number;
 }
 
 type Edges = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
@@ -324,15 +328,17 @@ export class TopicRemoval {
       if (branch && this.refusedByWriting(ids)) return;
       const spot = this.spotOf(node);
       let entry: Action | undefined;
-      this.mapCanvas.focusNodeId = next?.id ?? null;
+      // With the bar the focus goes to it instead: a second Delete must not take the next card, which may have a branch too.
+      const offers = branch && !!spot;
+      this.mapCanvas.focusNodeId = offers ? null : (next?.id ?? null);
       try {
         entry = await this.removeToUnassignedEntry(node, branch);
       } finally {
         this.mapCanvas.focusNodeId = null;
       }
       // The place is off screen (or the card was not drawn): the bar would not be seen there.
-      if (!branch || !spot) this.removalNotice([title], ids.length, previous);
-      else if (entry) this.offerBranch({ entry, node, title, cards: ids.length, at: spot });
+      if (!offers) this.removalNotice([title], ids.length, previous);
+      else if (entry) this.offerBranch({ entry, node, title, cards: ids.length, at: spot, next: next?.id });
     });
   }
   /** Says which card AI is writing now, when there is one: its branch may not leave the map. */
@@ -359,6 +365,7 @@ export class TopicRemoval {
     this.paintRemovedBranch();
     this.placeRemovedBar(removed);
     if (!this.removedBar) return;
+    this.removedBar.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
     this.mapCanvas.announcer?.setText(this.removedText(removed));
     const doc = this.removedBar.ownerDocument;
     const press = (event: Event): void => {
@@ -418,9 +425,16 @@ export class TopicRemoval {
     bar.style.left = `${removed.at.x}px`;
     bar.style.top = `${removed.at.y}px`;
     bar.createSpan({ cls: "vam-removed-branch-text", text });
-    const actions = bar.createDiv("vam-removed-branch-actions");
+    const actions = bar.createDiv("vam-removed-branch-actions"),
+      buttons: HTMLElement[] = [];
     const button = (label: string, run: () => Promise<void>): HTMLElement => {
-      const el = actions.createEl("button", { text: label, attr: { type: "button" } });
+      const el = actions.createEl("button", { text: label, attr: { type: "button" } }),
+        index = buttons.push(el) - 1;
+      el.addEventListener("focus", () => (removed.focused = index));
+      el.addEventListener("blur", event => {
+        // Gone with a repaint: nothing took the focus, so it comes back.
+        if (event.relatedTarget) removed.focused = undefined;
+      });
       el.addEventListener("click", () => {
         this.endOffer();
         this.mapQueue.enqueue(async () => {
@@ -446,8 +460,11 @@ export class TopicRemoval {
       // The map's own keys (Delete, arrows, letters) are not for the bar.
       if (event.ctrlKey || event.metaKey || event.key === "Tab") return;
       event.stopPropagation();
-      if (event.key === "Escape") this.endOffer();
+      if (event.key !== "Escape") return;
+      this.endOffer();
+      if (removed.next) this.mapCanvas.cardEls.get(removed.next)?.focus({ preventScroll: true });
     });
+    if (removed.focused !== undefined) buttons[removed.focused]?.focus({ preventScroll: true });
   }
   /** The delete confirmation of a removal AI proposed (the review window). `hooks` lets a caller run the chosen removal itself and hear about a cancel. */
   confirmRemoveNode(

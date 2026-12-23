@@ -3159,7 +3159,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_preview_size_desc": "滑鼠移到卡片時，預覽卡的大小。",
   "ui.settings_map_folder_desc_0": "在 {0}/ 底下。改名會連同既有檔案一起搬。",
   "ui.settings_advanced_name": "進階",
-  "ui.settings_advanced_desc": "研究、筆記風格、圖文書模型、用量上限、修復資料。",
+  "ui.settings_advanced_desc": "上網研究、筆記風格、圖文書模型、用量上限、修復資料。",
   "ui.settings_record_desc": "保存最近 1,000 次完整請求與回覆，可能含私人筆記。可在偵錯日誌清除。",
   "ui.settings_workspace_location": "位置",
   "ui.settings_workspace_location_desc_0_1": "{0}　·　舊卡片資料夾（仍可讀取）：{1}",

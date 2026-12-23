@@ -119,6 +119,24 @@ test('the bar survives a repaint and goes when the user goes on: a press on a ca
   assert.equal(other.bar(), undefined, 'Undo would no longer mean this removal');
 });
 
+test('a second Delete takes nothing: the focus is on Undo, not on the next card; Escape goes on with that card', async () => {
+  const h = await harness();
+  h.view.topicRemoval.removeByKey(h.card('Rent'));
+  await h.settle();
+  assert.equal(dom.focusedNow(), h.button('Undo'));
+  h.button('Undo').fire('focus');
+  h.view.render();
+  assert.equal(dom.focusedNow(), h.button('Undo'), 'a repaint gives the focus back');
+  let passedOn = true;
+  h.bar().fire('keydown', { key: 'Delete', stopPropagation() { passedOn = false; } });
+  await h.settle();
+  assert.equal(passedOn, false, 'the map does not hear it');
+  assert.deepEqual(h.titles(), ['Root', 'Staff'], 'one branch is gone, not two');
+  h.bar().fire('keydown', { key: 'Escape' });
+  assert.equal(h.bar(), undefined);
+  assert.equal(dom.focusedNow(), h.view.mapCanvas.cardEls.get(h.card('Staff').id));
+});
+
 test('a branch with a card AI is writing stays, and the notice names that card', async () => {
   const h = await harness({ writing: 'Lease' });
   h.view.topicRemoval.removeByKey(h.card('Rent'));

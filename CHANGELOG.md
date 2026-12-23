@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- The settings page opens with what most people choose: language, AI connection, note style, the voice and length of notes, and saving AI conversations. Every other setting is one step away under "Advanced", with the headings it had. Nothing was removed and no saved value changed. "Research settings…" goes straight there.
+- "Build issue tree" and "Import outline" open with one field. Where the result goes, the cards it is built from, the framework and the research are under "More options", and that line shows what is chosen now.
+- Removing a card that has cards below it no longer asks first. The whole branch leaves the map, and a small bar in its place says what left, with "Undo" and "Remove only this card, keep the ones below". The bar stays until you go on; the notes are kept.
+- "Add frame" draws the frame at once and you type its label on the frame; leave it empty if you want none. Renaming a frame works the same way.
 - The AI now decides the sections of an ordinary card's note by default ("AI suggested"), instead of the same six sections for every card. Notes that already have sections keep them, and a style you saved stays. You can pick another style under Note style in the settings, or for one card in its right-click menu.
 - Quick research under "AI suggested" now first works out what the card is asking and which sections answer it, then looks things up for those sections and writes them. Before, it looked things up first and chose the sections afterwards.
 - **Fixed: merging cards could make you lose text of one of the cards you merged.** It happened in 0.39.0 and versions before it (at least since 0.34.0) when the merged card kept the name already filled in, which is the first card's name. Right after the merge nothing was lost, but the merged card was tied to the first card's old note, Undo failed, and the next edit or research on it wrote over that old note. A merged card now always has its own note, and a merge can be undone.

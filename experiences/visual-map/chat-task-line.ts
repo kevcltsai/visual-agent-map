@@ -81,7 +81,8 @@ export class ChatTaskLine {
       retries.length > 0 ||
       !!batch ||
       task.retryOf !== null;
-    const undo = message.replyUndo;
+    // A task of several replies has a step for each: the newest one that is not taken back yet.
+    const undo = standing.flatMap(answer => (answer.replyUndo ? [answer.replyUndo] : [])).at(-1) ?? message.replyUndo;
     if (!running && !hasRecords && !flow) {
       if (!undo) return false;
       this.host.buildReplyUndo(row.createDiv("vam-map-chat-lines-summary"), undo.token);

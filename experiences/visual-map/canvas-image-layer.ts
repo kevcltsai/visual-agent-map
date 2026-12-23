@@ -79,6 +79,11 @@ export class CanvasImageLayer {
   private get mapLayout(): MapLayout {
     return this.host.mapLayout();
   }
+  /** A repaint replaces the field being typed in (a text block, a frame's label): keep what was typed and reopen it afterwards (not a blur commit). */
+  suspendEdits(): void {
+    if (this.textNodes.suspendTextEdit) this.textNodes.textEditDraft = this.textNodes.suspendTextEdit();
+    this.summaries.suspendLabelEdit();
+  }
   /**
    * Draws the map's free images in one layer at the end of the stage, so Tab reaches them after the topic cards and
    * they paint behind the cards. A file that cannot be found shows a named placeholder; the item stays in the map.

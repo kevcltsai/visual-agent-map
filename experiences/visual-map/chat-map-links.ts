@@ -17,7 +17,6 @@ import { visibleKnowledgeRefs } from "./knowledge-refs";
 import { buildImpact } from "../../core/map-impact";
 import { normalizeVaultPath } from "../../core/map-chat-guard";
 import { type TopicKind } from "../../note-values";
-import { NameModal } from "../../ui/modals/name-modal";
 import type VisualAgentMapPlugin from "../../main";
 
 /** How long a located card flashes (Locate on a chat result, resume item or the corner hint). */
@@ -83,9 +82,6 @@ export class ChatMapLinks {
   }
   private get summaries(): Summaries {
     return this.host.summaries();
-  }
-  private get app(): VisualAgentMapPlugin["app"] {
-    return this.host.plugin().app;
   }
   private render(): void {
     this.host.render();
@@ -181,16 +177,13 @@ export class ChatMapLinks {
     const node = this.map?.nodes.find(item => item.id === id);
     return node ? (this.notes.get(id)?.title ?? node.path) : null;
   }
-  /** The selection bar's "Add frame": asks for the optional label, then frames the selected topics. */
+  /** The selection bar's "Add frame": frames the selected topics at once and opens the frame's label for typing (it may stay empty). */
   openAddBoundary(): void {
     const ids = [...this.selection.state.multiSelected];
     if (!this.map || !ids.length) return;
-    new NameModal(
-      this.app,
-      t("ui.canvas_boundary_name"),
-      "",
-      label => this.mapQueue.enqueue(async () => void (await this.summaries.addBoundary(ids, label))),
-      { allowEmpty: true }
-    ).open();
+    this.mapQueue.enqueue(async () => {
+      const id = await this.summaries.addBoundary(ids);
+      if (id && !this.closed) this.summaries.editBoundaryLabel(id);
+    });
   }
 }

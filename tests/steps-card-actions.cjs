@@ -105,6 +105,8 @@ const TABLE = [
   ['add-child', 'context', 'a', 'ok ro ok ok pr ms ok bk'],
   // Note: a plain button since V3.3 A5 (no whenEditing): it works while loading and presenting.
   ['open-note', 'toolbar', 'a', 'ok ok ok ok ok ms ok ok'],
+  // 相關卡片 reads the other maps and changes nothing here: only presenting and picking topics hold it back.
+  ['related', 'toolbar', 'a', 'ok ok ok ok pr ms ok ok', { relatedOffered: () => true }],
   ['add-summary-field', 'more', 'a', 'ok ro ok ok pr ms ok ok'], // B08: out of the toolbar into ⋯ (summaryFieldOffered)
   // Edge "+ card" (paintCardEdgeEntries, V3.3 A6): drawn while cardTextEditable (not loading, presenting or picking) and
   // !bookLock.structure; the click goes through whenEditing. It reads neither merging nor the AI locks.
@@ -154,6 +156,8 @@ const TABLE = [
   ['move-to', 'toolbar', ['a', 'd'], 'ok ok lk lk ok ok ok bk'], // chooseSelectedParent refuses merging branches
   ['finish-selection', 'toolbar', ['a', 'd'], 'ok ok ok ok ok ok ok ok'],
   ['synthesize', 'more', ['a', 'd'], 'ok ok ok ok ok ok bk ok'],
+  ['synthesize-setup', 'more', ['a', 'd'], 'ok ok ok ok ok ok bk ok'],
+  ['merge-plain', 'more', ['a', 'd'], 'ok ok lk lk ok ok bk ok'],
   ['copy-to', 'more', ['a', 'd'], 'ok ok mg ok ok ok ok bk'],
   ['add-frame', 'more', ['a', 'd'], 'ok ok ok ok ok ok ok ok'],
   ['summary-add-selected', 'more', ['a', 'd'], 'ok ok ok ok ok ok ok ok'],
@@ -294,7 +298,7 @@ test('card actions: order, groups and the toolbar sets reproduce the entries of 
   // renderSelectionBar (canvas controls cleanup P3): Merge, Research | Color, Size, Move to | (⋯) Done; openSelectionMoreMenu: Synthesize … AI lock | Remove (warning, last).
   eq(ids('toolbar', ctxFor(['a', 'd'], 'normal')), ['merge', 'multi-research', 'batch-color', 'batch-size', 'move-to', 'finish-selection']);
   eq(ids('toolbar', ctxFor(['a', 'd'], 'normal', { aimMap: true })), ['merge', 'multi-research', 'batch-color', 'move-to', 'finish-selection'], 'B19c: an old AIM map has no card size');
-  eq(actionsFor('more', ctxFor(['a', 'd'], 'normal')).map(entry => `${entry.action.group}:${entry.action.id}`), ['1:synthesize', '1:copy-to', '1:add-frame', '1:summary-add-selected', '1:ai-lock-selected', '2:remove-selected']);
+  eq(actionsFor('more', ctxFor(['a', 'd'], 'normal')).map(entry => `${entry.action.group}:${entry.action.id}`), ['1:synthesize', '1:synthesize-setup', '1:merge-plain', '1:copy-to', '1:add-frame', '1:summary-add-selected', '1:ai-lock-selected', '2:remove-selected']);
   // The rules B06/B07 move to: ⋯ = the card's menu actions minus the toolbar set; right-click = toolbar, separator, ⋯.
   const more = ruleMoreSet();
   assert.ok(more.every(id => !CARD_TOOLBAR.card.includes(id)));
@@ -592,7 +596,7 @@ test('a 白話 tab greys every structure action with its own reason; notes still
   assert.notEqual(en[R.plainTab], en[R.readOnly]);
   assert.match(zhTW[R.plainTab], /分頁只能看.*原版/);
   // What only looks or marks is named here, so an action added later is refused on a tab until somebody decides it may run there.
-  eq(CARD_ACTIONS.filter(action => action.onTab).map(action => action.id), ['open-note', 'focus-branch', 'leave-focus', 'select-subtopics', 'knowledge-ref-copy', 'impact', 'toggle-collapse', 'zoom-fit', 'zoom-reset', 'search', 'shortcuts', 'ai-lock-selected', 'finish-selection']);
+  eq(CARD_ACTIONS.filter(action => action.onTab).map(action => action.id), ['open-note', 'related', 'focus-branch', 'leave-focus', 'select-subtopics', 'knowledge-ref-copy', 'impact', 'toggle-collapse', 'zoom-fit', 'zoom-reset', 'search', 'shortcuts', 'ai-lock-selected', 'finish-selection']);
   for (const action of CARD_ACTIONS.filter(item => !item.onTab)) {
     const ctx = ctxFor(action.scope.includes('card') ? 'b' : null, 'normal', { readOnly: 'plain' });
     eq(action.available(ctx), { ok: false, reasonKey: R.plainTab }, action.id);

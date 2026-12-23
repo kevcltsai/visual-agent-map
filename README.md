@@ -53,7 +53,7 @@ The interface is in English, Traditional Chinese and Simplified Chinese; AI answ
 
 ## How VAM keeps results trustworthy
 
-- **The AI checks before it writes.** Research looks at the whole map, so a card leaves to another card what that card covers. The AI decides on its own whether to search the web; pictures and videos follow Settings → Quality, time and usage.
+- **The AI checks before it writes.** Research looks at the whole map, so a card leaves to another card what that card covers. The AI decides on its own whether to search the web; pictures, videos and charts follow the research depth you pick.
 - **A second AI call proofreads.** Standard and In-depth research have a separate AI call proofread the note against its sources and fix only the problem sentences. If the proofread cannot run, the note is kept.
 - **You choose the models.** Pick a model once in the chat box, and chat, trees and research all use it; picture books have their own four models.
 - **You see the cost up front.** Estimates say "at most N AI calls" before a large job starts. **Research all** can use existing data only, or search the web to fill gaps.

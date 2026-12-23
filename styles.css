@@ -2,7 +2,7 @@
 /* The map pane, not the window, decides what the header and canvas captions can afford. */
 @container (max-width: 820px) { .vam-canvas-overlay > .vam-canvas-hint { display: none; } }
 /* The header keeps one row; the title takes the room that is left (see .vam-map-switcher). 全部研究 always keeps its word: the secondary things go first (the new-map label, the count, the sidebar key Obsidian has itself, then search and redo, which move into ⋯: HeaderLayout.foldedHeaderItems). */
-@container (max-width: 900px) { .vam-new-map-label, .vam-toolbar .vam-research-progress { display: none; } }
+@container (max-width: 900px) { .vam-new-map-label, .vam-toolbar .vam-research-progress:not(.has-run), .vam-toolbar .vam-research-progress-track { display: none; } }
 @container (max-width: 720px) { .vam-toolbar .vam-reader-toggle { display: none; } }
 @container (max-width: 660px) { .vam-toolbar { gap: 6px; } .vam-toolbar .vam-header-fold { display: none; } }
 /* The canvas, not the pane, has the room the hint and the zoom controls share: the chat window takes its part of the pane. */
@@ -185,6 +185,7 @@
 .vam-boundary:focus-visible, .vam-boundary.is-selected { outline: none; }
 .vam-boundary:focus-visible::before, .vam-boundary.is-selected::before { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
 .vam-boundary-label { position: absolute; z-index: 2; left: 12px; top: -10px; max-width: calc(100% - 24px); padding: 1px 8px; overflow: hidden; border: 1px solid var(--background-modifier-border); border-radius: 10px; background: var(--background-primary); color: var(--text-muted); font-size: var(--font-ui-smaller); line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; pointer-events: auto; cursor: pointer; user-select: none; }
+.vam-boundary-label-input { position: absolute; z-index: 5; left: 12px; top: -14px; width: 220px; height: 28px; pointer-events: auto; transform: scale(max(1, calc(1 / var(--vam-zoom, 1)))); transform-origin: left center; }
 .vam-boundary-label.is-empty { min-width: 28px; min-height: 12px; }
 .vam-view, .vam-stage, .vam-tokens { --vam-space-1: var(--size-4-1, 4px); --vam-space-2: var(--size-4-2, 8px); --vam-space-3: var(--size-4-3, 12px); --vam-space-4: var(--size-4-4, 16px); --vam-space-5: var(--size-4-6, 24px); --vam-card-padding: var(--vam-space-3); --vam-radius-card: 8px; --vam-radius-control: 6px; --vam-surface: var(--background-primary); --vam-text: var(--text-normal); --vam-muted: var(--text-muted); --vam-border: var(--background-modifier-border); --vam-accent: var(--interactive-accent); --vam-focus: var(--interactive-accent); --vam-selected: var(--interactive-accent); --vam-error: var(--text-error); --vam-warning: var(--color-orange); --vam-card-title-size: var(--font-ui-medium, 15px); --vam-card-summary-size: var(--font-ui-small, 13px); }
 .vam-node { --vam-card-bg: var(--vam-surface); position: absolute; box-sizing: border-box; width: 280px; padding: var(--vam-card-padding); border: 1px solid var(--vam-border); border-radius: var(--vam-radius-card); background: var(--vam-card-bg); box-shadow: var(--shadow-s); cursor: grab; user-select: none; transition: border-color 160ms ease-out, box-shadow 160ms ease-out; }
@@ -320,7 +321,6 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-view.is-header-narrow .vam-aim-statusbar, .vam-view.is-header-narrow .vam-integration-progress { flex-wrap: nowrap; gap: var(--vam-space-2); min-width: 0; padding: var(--vam-space-2) var(--vam-space-3); }
 .vam-view.is-header-narrow .vam-aim-statusbar > span, .vam-view.is-header-narrow .vam-integration-progress > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vam-view.is-header-narrow .vam-aim-statusbar > button, .vam-view.is-header-narrow .vam-integration-progress > button { flex: none; }
-.vam-view.is-header-narrow .vam-multi-research-statusbar { position: sticky; top: 0; z-index: 7; }
 .vam-aim-start { display: flex; width: 100%; justify-content: center; margin-top: 12px; min-height: 36px; }
 .vam-node[data-aim-kind="conclusion"] { isolation: isolate; border: 0; background: transparent; box-shadow: none; }
 .vam-conclusion-background { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.08)); }
@@ -488,7 +488,8 @@ button.vam-card-error-report:hover { background: transparent; color: var(--text-
 .vam-node:not([data-aim-kind])[data-status="idea"] .vam-card-summary { color: var(--text-muted); }
 .vam-node:not([data-aim-kind])[data-status="running"] { border-color: var(--interactive-accent); }
 .vam-node:not([data-aim-kind])[data-status="queued"] { --vam-card-bg: color-mix(in srgb, var(--interactive-accent) 7%, var(--background-primary)); border-style: dashed; border-color: color-mix(in srgb, var(--interactive-accent) 60%, transparent); }
-.vam-node:not([data-aim-kind])[data-status="running"]::after { content: ""; position: absolute; left: 14px; right: 14px; top: -1px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--interactive-accent), transparent); background-size: 50% 100%; background-repeat: no-repeat; animation: vam-scan 1.6s ease-in-out infinite; }
+/* A card at work breathes softly in the blue it glows in once it is done. */
+.vam-node:not([data-aim-kind])[data-status="running"]::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; box-shadow: 0 0 12px 4px color-mix(in srgb, var(--color-blue) 45%, transparent); animation: vam-pulse 2.4s ease-in-out infinite; }
 .vam-node:not([data-aim-kind])[data-status="error"] { border-color: rgba(var(--color-red-rgb), 0.55); }
 /* Topic types (V1.6). Every rule starts with the attribute or `.vam-kind-shape`, so the share viewer, which shows no types, does not pick them up (scripts/viewer-css.mjs). An ordinary topic has no attribute and keeps the rules above unchanged.
    Hue per type; the fill is a low share of it over the card surface and the line mixes it into the muted text colour (the ratios are what map-view-color.cjs measures). */
@@ -527,11 +528,9 @@ button.vam-card-error-report:hover { background: transparent; color: var(--text-
 @keyframes vam-pulse { 50% { opacity: 0.35; } }
 @property --vam-orbit { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 @keyframes vam-orbit { to { --vam-orbit: 360deg; } }
-@keyframes vam-scan { from { background-position: -100% 0; } to { background-position: 200% 0; } }
 @media (prefers-reduced-motion: reduce) {
   /* Same selector weight as the scan animation rule above, otherwise that rule keeps winning. */
   .vam-status-running::before, .vam-node:not([data-aim-kind])[data-status="running"]::after { animation: none; }
-  .vam-node:not([data-aim-kind])[data-status="running"]::after { background: var(--interactive-accent); }
   .vam-node { transition: none; }
   /* No motion, but the row still waits a moment before it hides. */
   .vam-node > .vam-node-tools { transition: visibility 0s linear 300ms; }
@@ -735,7 +734,7 @@ button.vam-card-error-report:hover { background: transparent; color: var(--text-
 .vam-selection-bar.is-empty { display: none; }
 /* The bar takes the canvas bottom: the map and the floating controls stop above it, so it covers no card. */
 .vam-canvas.has-selection-bar { padding-bottom: 44px; box-sizing: border-box; }
-.vam-canvas.has-selection-bar .vam-zoom-controls, .vam-canvas.has-selection-bar .vam-canvas-hint, .vam-canvas.has-selection-bar .vam-trust-legend { margin-bottom: 44px; }
+.vam-canvas.has-selection-bar .vam-zoom-controls, .vam-canvas.has-selection-bar .vam-canvas-hint, .vam-canvas.has-selection-bar .vam-map-legend { margin-bottom: 44px; }
 /* AI chat window: the first child of the workspace, left of the canvas. It folds to a narrow edge (one button) and, on a narrow
    pane, lays over the canvas when opened. On an empty map the same elements are the opening screen, in the middle of the canvas. */
 .vam-canvas { position: relative; display: flex; flex: 1; min-width: 0; min-height: 0; }
@@ -1170,6 +1169,8 @@ button.vam-card-error-report:hover { background: transparent; color: var(--text-
 .vam-reference-sources button { height: auto; min-height: 30px; justify-content: flex-start; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .vam-hover-card { position: absolute; z-index: 10; box-sizing: border-box; max-height: 420px; overflow: auto; padding: var(--vam-hover-padding, 14px 16px); border: 1px solid var(--background-modifier-border); border-radius: 12px; background: var(--background-primary); box-shadow: var(--shadow-l); pointer-events: auto; }
 .vam-hover-card strong { display: block; margin-bottom: 10px; font-size: var(--vam-hover-title-size, 15px); line-height: var(--vam-hover-line-height, 1.45); overflow-wrap: anywhere; }
+/* Why the card is marked, and what to do. */
+.vam-hover-why { margin: 0 0 10px; padding-inline-start: 10px; border-inline-start: 3px solid var(--interactive-accent); color: var(--text-normal); font-size: var(--vam-hover-body-size, 13px); line-height: var(--vam-hover-line-height, 1.45); white-space: pre-line; overflow-wrap: anywhere; }
 .vam-hover-card .vam-hover-label { display: block; margin-top: 7px; color: var(--text-muted); font-size: var(--vam-hover-label-size, 11px); font-weight: 700; }
 .vam-hover-card p { display: -webkit-box; overflow: hidden; margin: 3px 0 0; color: var(--text-normal); font-size: var(--vam-hover-body-size, 13px); line-height: var(--vam-hover-line-height, 1.45); -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .vam-hover-image-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 6px 0 8px; }
@@ -1869,6 +1870,11 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 
 /* Note style page (settings-redesign P3): the "How notes are written" card, the topic-type row tags and the My styles row. */
 .vam-style-card { flex-wrap: wrap; }
+/* Clear of the page title that stays at the top of a settings page. */
+.vam-settings-section { scroll-margin-top: 56px; }
+.vam-style-row { flex-wrap: wrap; }
+.vam-style-row .vam-style-card-label { display: none; }
+.vam-style-row .vam-style-chips { justify-content: flex-end; }
 .vam-style-card-body { flex: 1 1 100%; display: flex; flex-direction: column; gap: 8px; padding-top: 12px; }
 .vam-style-card-label { margin: 8px 0 0; font-size: var(--font-ui-small); color: var(--text-muted); }
 .vam-style-chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -2463,12 +2469,8 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-map-chat-task-title { flex: 0 0 auto; max-width: 100%; overflow: hidden; color: var(--text-accent); font-weight: var(--font-semibold); text-overflow: ellipsis; white-space: nowrap; }
 .vam-map-chat-task-scope { flex: 1 1 auto; color: var(--text-muted); }
 .vam-map-chat-composer.has-card-task > .vam-map-chat-chips { display: none; }
-.vam-map-chat-task-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .vam-map-chat-composer .vam-map-chat-task button { height: auto; min-height: 24px; border: 0; background: transparent; box-shadow: none; font-size: var(--font-ui-smaller); cursor: pointer; }
 .vam-map-chat-composer .vam-map-chat-task button.vam-map-chat-task-cancel { position: absolute; inset-inline-end: 0; top: 0; min-width: 24px; padding: 0; color: var(--text-muted); }
-.vam-map-chat-composer .vam-map-chat-task button.vam-map-chat-task-key { max-width: 100%; padding: 2px 8px; text-align: start; white-space: normal; border-radius: 999px; color: var(--text-normal); }
-.vam-map-chat-composer .vam-map-chat-task button.vam-map-chat-task-key[aria-pressed="true"] { background: hsla(var(--interactive-accent-hsl), 0.15); color: var(--text-accent); font-weight: var(--font-semibold); }
-.vam-map-chat-task-hint { margin-inline-start: 6px; color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: var(--font-normal); }
 .vam-map-chat-composer .vam-map-chat-task button:hover:not(:disabled) { background-color: var(--background-modifier-hover); }
 .vam-map-chat-composer .vam-map-chat-task button:disabled { opacity: 0.5; cursor: default; }
 .vam-map-chat-composer .vam-map-chat-task button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
@@ -2497,7 +2499,7 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-selection-bar.has-why { flex-wrap: wrap; row-gap: var(--vam-space-1); }
 .vam-selection-bar > .vam-selection-why { flex: 1 0 100%; order: -1; overflow: visible; white-space: normal; color: var(--vam-muted); }
 .vam-canvas.has-selection-bar.has-selection-why { padding-bottom: 68px; }
-.vam-canvas.has-selection-bar.has-selection-why .vam-zoom-controls, .vam-canvas.has-selection-bar.has-selection-why .vam-canvas-hint, .vam-canvas.has-selection-bar.has-selection-why .vam-trust-legend { margin-bottom: 68px; }
+.vam-canvas.has-selection-bar.has-selection-why .vam-zoom-controls, .vam-canvas.has-selection-bar.has-selection-why .vam-canvas-hint, .vam-canvas.has-selection-bar.has-selection-why .vam-map-legend { margin-bottom: 68px; }
 .menu-item.vam-menu-item-has-why { flex-wrap: wrap; }
 .vam-menu-item-why { flex-basis: 100%; font-size: var(--font-ui-smaller); color: var(--text-muted); white-space: normal; }
 /* Knowledge references (P4.3): a dashed read-only card that shows a card of another map; it is not a card of this map. */
@@ -2543,8 +2545,8 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 /* A narrow pane (under 480px): the selection bar may wrap to several rows, so the zoom cluster and the hints sit above all of them instead of under the bar. */
 @container (max-width: 480px) {
   .vam-selection-bar { flex-wrap: wrap; }
-  .vam-canvas.has-selection-bar .vam-zoom-controls, .vam-canvas.has-selection-bar .vam-canvas-hint, .vam-canvas.has-selection-bar .vam-chat-added-hint, .vam-canvas.has-selection-bar .vam-trust-legend { margin-bottom: 132px; }
-  .vam-canvas.has-selection-bar.has-selection-why .vam-zoom-controls, .vam-canvas.has-selection-bar.has-selection-why .vam-canvas-hint, .vam-canvas.has-selection-bar.has-selection-why .vam-chat-added-hint, .vam-canvas.has-selection-bar.has-selection-why .vam-trust-legend { margin-bottom: 156px; }
+  .vam-canvas.has-selection-bar .vam-zoom-controls, .vam-canvas.has-selection-bar .vam-canvas-hint, .vam-canvas.has-selection-bar .vam-chat-added-hint, .vam-canvas.has-selection-bar .vam-map-legend { margin-bottom: 132px; }
+  .vam-canvas.has-selection-bar.has-selection-why .vam-zoom-controls, .vam-canvas.has-selection-bar.has-selection-why .vam-canvas-hint, .vam-canvas.has-selection-bar.has-selection-why .vam-chat-added-hint, .vam-canvas.has-selection-bar.has-selection-why .vam-map-legend { margin-bottom: 156px; }
 }
 
 /* Build Analysis Tree: the step bar and the "where to put it" choice (analysis-tree v3, page 1 and 2 share one window) */
@@ -2662,22 +2664,19 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .vam-tree-picker-row small { margin-left: auto; color: var(--text-muted); white-space: nowrap; }
 .vam-tree-picker-start { justify-content: center; }
 .vam-tree-picker input:focus-visible, .vam-tree-picker button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
-/* Tree changes: 有變動 (a purple pill) and 受影響 (a yellow card with a thick border, and a pill). Only affected cards change colour. */
+/* Tree changes: 有變動 (no pill of its own; the preview says why) and 受影響 (a yellow card with a thick border, and a pill). Only affected cards change colour. */
 body { --vam-hot-bg: #ffefb8; --vam-hot-border: #b87a00; --vam-hot-ink: #4d3a10; --vam-hot-tag: #805400; --vam-hot-tag-ink: #fff; }
 body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-ink: #f0dfb5; --vam-hot-tag: #e0aa35; --vam-hot-tag-ink: #241a00; }
 .vam-view .vam-node[data-tree-change="affected"]:not([data-aim-kind]) { --vam-card-bg: var(--vam-hot-bg); color: var(--vam-hot-ink); outline: 3px solid var(--vam-hot-border); outline-offset: -3px; }
 .vam-change-tag { position: absolute; right: 8px; top: -10px; font-size: 12px; line-height: 18px; padding: 0 8px; border-radius: 99px; white-space: nowrap; pointer-events: none; background: #7553dc; color: #fff; }
-/* The reason shows on hover only: cards stand 12 to 48px apart, so it would cover the card above. Not on a selected card, whose tools use that space. */
-.vam-change-why { position: absolute; z-index: 4; left: 8px; right: 8px; bottom: calc(100% + 20px); padding: 4px 10px; border-radius: 12px; font-size: 12px; line-height: 1.4; white-space: pre-line; pointer-events: none; opacity: 0; background: #7553dc; color: #fff; }
-.vam-change-why.is-affected { background: var(--vam-hot-tag); color: var(--vam-hot-tag-ink); }
-.vam-viewport:not(.is-zoom-overview) .vam-node:hover:not(.is-selected):not(:focus-within) > .vam-change-why { opacity: 1; }
 .vam-change-tag.is-affected { background: var(--vam-hot-tag); color: var(--vam-hot-tag-ink); }
 .vam-view .vam-edge.vam-edge-hot, .vam-view .vam-relation.vam-relation-hot { stroke: var(--vam-hot-border); stroke-width: 3; }
 .vam-proof-tag { position: absolute; left: 8px; top: -10px; font-size: 12px; line-height: 18px; padding: 0 8px; border-radius: 99px; white-space: nowrap; pointer-events: none; background: var(--background-modifier-border); color: var(--text-normal); }
 .vam-proof-tag.is-checking { background: color-mix(in srgb, var(--interactive-accent) 18%, var(--background-primary)); color: var(--interactive-accent); }
 .vam-proof-tag.is-answer { background: var(--interactive-accent); color: var(--text-on-accent); }
 .vam-proof-tag.is-outdated { background: var(--vam-hot-tag); color: var(--vam-hot-tag-ink); }
-.vam-proof-tag.is-unsourced { background: var(--background-primary); color: var(--text-muted); border: 1px solid var(--text-faint); line-height: 16px; pointer-events: auto; cursor: default; }
+.vam-view button.vam-proof-tag.is-unsourced { height: auto; box-shadow: none; font-weight: inherit; background: var(--background-primary); color: var(--text-muted); border: 1px solid var(--text-faint); line-height: 16px; pointer-events: auto; cursor: pointer; }
+.vam-view button.vam-proof-tag.is-unsourced:hover { color: var(--text-normal); border-color: var(--text-muted); }
 /* Overview: the tags stay and grow as the map zooms out, up to 3 times, upwards from the card's edge so they never cover its title. */
 .vam-viewport.is-zoom-overview .vam-node > :is(.vam-change-tag, .vam-proof-tag) { visibility: visible; z-index: 2; transform: scale(min(3, calc(0.85 / var(--vam-zoom, 1)))); transform-origin: right bottom; }
 .vam-viewport.is-zoom-overview .vam-node > .vam-proof-tag { transform-origin: left bottom; }
@@ -2707,19 +2706,40 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 [data-topic-kind="hypothesis"].vam-node[data-trust][data-trust][data-trust][data-trust]:not([data-aim-kind], [data-status="running"], [data-status="queued"], [data-status="error"]).vam-structure-suggested,
 [data-topic-kind="evidence"].vam-node[data-trust][data-trust][data-trust][data-trust]:not([data-aim-kind], [data-status="running"], [data-status="queued"], [data-status="error"]).vam-structure-suggested,
 [data-topic-kind="conclusion"].vam-node[data-trust][data-trust][data-trust][data-trust]:not([data-aim-kind], [data-status="running"], [data-status="queued"], [data-status="error"]).vam-structure-suggested { box-shadow: 0 0 0 3px var(--background-primary), 0 0 0 6px var(--color-orange); }
-/* The legend, bottom left of the map: only 可信度, 低 中 高 and the ⓘ. */
-.vam-trust-legend { position: absolute; left: 12px; bottom: calc(12px + var(--vam-status-clearance, 0px)); display: flex; align-items: center; gap: 10px; padding: 2px 4px 2px 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); color: var(--text-muted); font-size: var(--font-ui-smaller); white-space: nowrap; }
-.vam-trust-item { display: inline-flex; align-items: center; gap: 5px; }
+/* The legend, bottom left of the map (map-legend.ts): a small button, or the panel. */
+.vam-map-legend { position: absolute; left: 12px; bottom: calc(12px + var(--vam-status-clearance, 0px)); max-width: calc(100% - 24px); color: var(--text-normal); font-size: var(--font-ui-small); }
+/* The corner it opened in by itself (map-legend.ts). */
+.vam-map-legend[data-corner$="right"] { left: auto; right: 12px; }
+.vam-map-legend[data-corner="bottom-right"] { bottom: calc(62px + var(--vam-status-clearance, 0px)); }
+.vam-map-legend[data-corner^="top"] { top: 12px; bottom: auto; }
+.vam-map-legend.is-open { box-sizing: border-box; padding: 6px 14px 8px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); }
+.vam-map-legend .vam-legend-button { height: 34px; padding: 0 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); color: var(--text-muted); font-size: var(--font-ui-small); }
+.vam-map-legend .vam-legend-button:hover { color: var(--text-normal); }
+.vam-map-legend button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
+.vam-legend-head { display: flex; align-items: center; justify-content: space-between; }
+.vam-legend-title { font-weight: var(--font-semibold); }
+.vam-legend-close { margin-inline-end: -8px; }
+.vam-legend-groups { display: flex; flex-wrap: wrap; gap: 4px 34px; }
+.vam-legend-group-title { color: var(--text-muted); font-size: var(--font-ui-smaller); font-weight: var(--font-semibold); line-height: 22px; }
+.vam-legend-row { display: flex; align-items: center; gap: 12px; min-height: 26px; white-space: nowrap; }
+.vam-legend-level { min-width: 1em; }
+.vam-legend-sheets { box-sizing: border-box; flex: none; width: 24px; height: 14px; margin-inline-end: 6px; border: 1px solid var(--vam-legend-line); border-radius: 3px; background: var(--background-primary); --vam-legend-line: color-mix(in srgb, var(--text-muted) 75%, var(--background-primary)); --vam-legend-one: 3px 3px 0 -1px var(--background-primary), 3px 3px 0 0 var(--vam-legend-line); }
+.vam-legend-sheets[data-depth="1"] { box-shadow: var(--vam-legend-one); }
+.vam-legend-sheets[data-depth="2"] { box-shadow: var(--vam-legend-one), 6px 6px 0 -1px var(--background-primary), 6px 6px 0 0 var(--vam-legend-line); }
+.vam-map-legend .vam-legend-raise { height: auto; margin-top: 4px; padding: 2px 0; border: 0; background: transparent; box-shadow: none; color: var(--text-accent); font-size: var(--font-ui-smaller); cursor: pointer; }
+.vam-map-legend .vam-legend-raise:hover { text-decoration: underline; }
+/* One text at a time in this corner. */
+.vam-canvas.has-legend-open .vam-canvas-hint { display: none; }
 .vam-trust-sample { box-sizing: border-box; flex: none; display: inline-block; width: 20px; height: 14px; border: 1px solid var(--vam-trust-line); border-radius: 3px; background: var(--background-primary); }
 .vam-trust-sample[data-trust="1"] { --vam-trust-line: color-mix(in srgb, var(--text-muted) 55%, var(--background-primary)); }
 .vam-trust-sample[data-trust="2"] { --vam-trust-line: color-mix(in srgb, var(--color-cyan) 85%, var(--background-primary)); border-width: 2px; }
 .vam-trust-sample[data-trust="3"] { --vam-trust-line: color-mix(in srgb, var(--color-cyan) 42%, var(--text-normal)); border-width: 3px; }
 /* On a narrow canvas the zoom bar needs the width: the legend stands above it. */
-@container vam-canvas (max-width: 820px) { .vam-trust-legend { bottom: calc(62px + var(--vam-status-clearance, 0px)); } }
+@container vam-canvas (max-width: 820px) { .vam-map-legend { bottom: calc(62px + var(--vam-status-clearance, 0px)); } }
 /* Here the zoom controls can take two rows (a long usage figure or language makes them wider). */
-@container vam-canvas (max-width: 520px) { .vam-trust-legend { bottom: calc(96px + var(--vam-status-clearance, 0px)); } }
+@container vam-canvas (max-width: 520px) { .vam-map-legend { bottom: calc(96px + var(--vam-status-clearance, 0px)); } }
 /* No room for both: the zoom controls stay, the legend goes. */
-@container vam-canvas (max-width: 300px) { .vam-trust-legend { display: none; } }
+@container vam-canvas (max-width: 300px) { .vam-map-legend { display: none; } }
 /* Its ⓘ window, the choice of cards for 完整研究 and what a run left below 高. */
 .modal.vam-trust-modal { width: 560px; max-width: 92vw; }
 .vam-trust-levels { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; margin: 0; }
@@ -2736,6 +2756,12 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-trust-pick-row + .vam-trust-pick-row, .vam-trust-left-row + .vam-trust-left-row, .vam-trust-left-group + .vam-trust-left-group { border-top: 1px solid var(--background-modifier-border); }
 .vam-trust-pick-row input { flex: none; margin: 0; }
 .vam-trust-pick-title { flex: 1 1 auto; min-width: 0; }
+.vam-trust-pick-row { padding-inline-start: calc(12px + var(--vam-pick-depth, 0) * 16px); }
+.vam-trust-pick-row.is-disabled { opacity: 0.55; cursor: default; }
+.vam-research-pick-tree { background: var(--background-secondary); font-weight: var(--font-semibold); }
+.vam-research-pick-depth { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-bottom: 10px; }
+.vam-research-pick-depth-row { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.vam-research-pick-depth-row input { margin: 0; }
 .vam-trust-pick-own { flex: none; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-trust-left { max-height: 60vh; overflow-y: auto; }
 .vam-trust-left-row { display: flex; flex-direction: column; gap: 3px; padding: 10px 0; line-height: 1.5; }
@@ -2846,3 +2872,189 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-feedback-modal button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: -2px; }
 .vam-feedback-done { padding: 24px 0 12px; text-align: center; font-size: 20px; font-weight: 600; }
 .vam-feedback-tick { width: 56px; margin: 0 auto 16px; border-radius: 50%; background: var(--background-modifier-hover); color: var(--interactive-accent); font-size: 26px; line-height: 56px; }
+/* How much there is to read in a card (card-depth.ts): one or two sheets of paper under it, in a neutral colour. A shadow is drawn outside its box only, so the card's own fill and 可信度 frame are never touched. */
+.vam-view :is(.vam-stage, .vam-level-read) { --vam-sheet-step: calc(4 * var(--vam-trust-px)); --vam-sheet-line: calc(1.4 * var(--vam-trust-px)); --vam-sheet-edge: color-mix(in srgb, var(--text-muted) 75%, var(--background-primary)); }
+.vam-depth-sheets { position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; --vam-sheet-one: var(--vam-sheet-step) var(--vam-sheet-step) 0 calc(-1 * var(--vam-sheet-line)) var(--vam-surface), var(--vam-sheet-step) var(--vam-sheet-step) 0 0 var(--vam-sheet-edge); box-shadow: var(--vam-sheet-one); }
+.vam-depth-sheets:is([data-depth="2"] > *) { box-shadow: var(--vam-sheet-one), calc(2 * var(--vam-sheet-step)) calc(2 * var(--vam-sheet-step)) 0 calc(-1 * var(--vam-sheet-line)) var(--vam-surface), calc(2 * var(--vam-sheet-step)) calc(2 * var(--vam-sheet-step)) 0 0 var(--vam-sheet-edge); }
+.vam-depth-shape { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; overflow: visible; pointer-events: none; }
+/* A diamond's lower edges run almost along the offset, so its sheets need more of it to be told apart. */
+[data-topic-kind="hypothesis"] > :is(.vam-depth-shape, .vam-done-glow) { --vam-sheet-step: calc(6.5 * var(--vam-trust-px)); }
+.vam-depth-shape.is-sheet-1 { transform: translate(var(--vam-sheet-step), var(--vam-sheet-step)); }
+.vam-depth-shape.is-sheet-2 { transform: translate(calc(2 * var(--vam-sheet-step)), calc(2 * var(--vam-sheet-step))); }
+.vam-depth-shape > :first-child { fill: var(--vam-surface); stroke: var(--vam-sheet-edge); stroke-width: var(--vam-sheet-line); }
+.vam-depth-shape > :not(:first-child) { display: none; }
+/* The overview hides what a card holds besides its title; these are part of its outline. */
+:is(.vam-depth-sheets, .vam-done-glow):is(.vam-viewport.is-zoom-overview .vam-node > *) { visibility: visible; }
+/* The cards a research has just written and nobody opened yet (just-done.ts). */
+.vam-done-glow { position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; --vam-glow: calc(5 * var(--vam-trust-px)) calc(1 * var(--vam-trust-px)) color-mix(in srgb, var(--color-blue) 65%, transparent); box-shadow: 0 0 var(--vam-glow); }
+/* The light follows the steps of the sheets: one more shadow for each. It stays under half the space to the next card. */
+.vam-done-glow:is([data-depth="1"] > *) { box-shadow: 0 0 var(--vam-glow), var(--vam-sheet-step) var(--vam-sheet-step) var(--vam-glow); }
+.vam-done-glow:is([data-depth="2"] > *) { box-shadow: 0 0 var(--vam-glow), var(--vam-sheet-step) var(--vam-sheet-step) var(--vam-glow), calc(2 * var(--vam-sheet-step)) calc(2 * var(--vam-sheet-step)) var(--vam-glow); }
+.vam-done-glow.is-shape { inset: 0; z-index: -1; box-shadow: none; filter: drop-shadow(0 0 calc(3 * var(--vam-trust-px)) var(--color-blue)); }
+.vam-toolbar button.vam-just-done { display: inline-flex; align-items: center; gap: 5px; height: auto; padding: 3px 10px; border: 0; border-radius: 14px; box-shadow: none; background: color-mix(in srgb, var(--color-blue) 12%, var(--background-primary)); color: var(--text-normal); font-size: inherit; cursor: pointer; }
+.vam-toolbar button.vam-just-done:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
+.vam-toolbar button.vam-just-done-undo { display: inline-flex; align-items: center; gap: 5px; height: auto; padding: 3px 10px; border: 1px solid var(--background-modifier-border); border-radius: 14px; box-shadow: none; background: var(--background-primary); color: var(--text-normal); font-size: inherit; cursor: pointer; }
+.vam-toolbar button.vam-just-done-undo:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
+.vam-just-done-undo span { display: inline-flex; }
+.vam-just-done-undo .svg-icon { width: 14px; height: 14px; }
+.vam-just-done-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--color-blue); }
+.vam-research-rest { display: inline-flex; align-items: center; border-radius: 14px; background: color-mix(in srgb, var(--color-blue) 12%, var(--background-primary)); }
+.vam-toolbar .vam-research-rest button { height: auto; padding: 3px 4px 3px 12px; border: 0; border-radius: 14px; box-shadow: none; background: transparent; color: var(--text-normal); font-size: inherit; cursor: pointer; }
+.vam-toolbar .vam-research-rest button.vam-just-done-close { padding: 3px 10px 3px 4px; color: var(--text-muted); }
+.vam-toolbar .vam-research-rest button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
+.vam-just-done-close { color: var(--text-muted); }
+.vam-run-left button.vam-run-left-card:not(.clickable-icon) { height: auto; padding: 0; border: 0; background: transparent; box-shadow: none; font-weight: var(--font-semibold); white-space: normal; text-align: start; color: var(--text-accent); cursor: pointer; }
+.vam-run-left > .vam-trust-left-row > button { width: fit-content; }
+/* 逐層看 (experiences/visual-map/levels/). The map's own cards stay in place and measured behind it, unseen; its lines keep their colours for the picture export, so they only turn transparent. */
+.vam-view .vam-viewport.has-levels .vam-stage :is(.vam-node, .vam-text-node, .vam-knowledge-ref, .vam-boundary, .vam-summary).is-in-levels,
+.vam-view .vam-viewport.has-levels .vam-stage :is(.vam-node, .vam-text-node, .vam-knowledge-ref, .vam-boundary, .vam-summary).is-in-levels * { visibility: hidden; pointer-events: none; }
+.vam-viewport.has-levels .vam-edges > .is-in-levels, .vam-viewport.has-levels .vam-edges > .is-in-levels * { opacity: 0; pointer-events: none; }
+.vam-viewport.has-levels .vam-tree-zone.is-levels .vam-tree-grip { display: none; }
+.vam-level-layer, .vam-level-tree { position: absolute; left: 0; top: 0; width: 1px; height: 1px; }
+.vam-level-lines { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+.vam-level-line-path { fill: none; stroke: color-mix(in srgb, var(--interactive-accent) 35%, var(--text-muted)); stroke-width: 1.5px; }
+.vam-level-line-path.is-on { stroke: var(--interactive-accent); stroke-width: 2.5px; }
+.vam-level-lines marker path { fill: color-mix(in srgb, var(--interactive-accent) 35%, var(--text-muted)); }
+/* The switch beside a tree's name, and 「底下 N 張｜內文」. */
+.vam-level-pick { display: inline-flex; flex: none; padding: 2px; border-radius: 8px; background: color-mix(in srgb, var(--text-muted) 18%, var(--background-secondary)); }
+.vam-view .vam-level-pick button { height: auto; padding: 2px 11px; border: 0; border-radius: 6px; background: transparent; box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1.5; cursor: pointer; }
+.vam-view .vam-level-pick button:hover { color: var(--text-normal); }
+.vam-view .vam-level-pick button[aria-pressed="true"] { background: var(--background-primary); color: var(--text-normal); font-weight: 600; }
+.vam-level-switch { position: absolute; z-index: 1; margin: -6px 0 0 12px; white-space: nowrap; transform: scale(min(2, max(1, calc(0.9 / var(--vam-zoom, 1))))); transform-origin: 0 50%; }
+/* One card of it, on the whole map and in the menu. */
+.vam-view .vam-level-card { display: flex; align-items: center; padding: 0 14px; cursor: pointer; transition: none; }
+.vam-view .vam-level-card.is-name { padding: 0 10px; border-radius: 6px; }
+.vam-level-said { flex: 1 1 auto; min-width: 0; }
+.vam-level-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; line-height: 1.35; }
+.is-name > .vam-level-said > .vam-level-title { font-weight: 600; }
+.vam-level-line { display: -webkit-box; overflow: hidden; margin-top: 1px; color: color-mix(in srgb, var(--text-normal) 82%, var(--text-muted)); font-size: 14.5px; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: var(--vam-level-lines, 2); }
+.vam-view .vam-level-card.is-root { padding: 14px 18px; }
+.vam-view .vam-level-card.is-root.is-measuring { height: auto; visibility: hidden; }
+.is-root > .vam-level-said > .vam-level-title { margin-bottom: 6px; white-space: normal; }
+.is-root > .vam-level-said > .vam-level-line { display: block; color: var(--text-normal); font-size: 16px; line-height: 1.6; }
+.vam-view .vam-level-card.is-slim { align-items: flex-start; padding: 24px 11px 8px; }
+.vam-view .vam-level-card.is-slim.is-root { padding: 14px 13px; }
+.is-slim > .vam-level-said > .vam-level-title { white-space: normal; }
+.is-slim.is-root > .vam-level-said > .vam-level-line { font-size: 14.5px; }
+/* Zoomed far out (several trees after 「顯示全部」): the title alone, as large as its card has room for (farTitle in level-face.ts). */
+.vam-view .vam-viewport.is-zoom-overview .vam-level-card { align-items: center; padding-block: 0; }
+.vam-view .vam-viewport.is-zoom-overview .vam-level-card.is-root { min-height: var(--vam-level-far-height, 0); margin-block-start: calc(var(--vam-level-far-more, 0px) / -2); }
+.vam-viewport.is-zoom-overview .vam-level-line, .vam-viewport.is-zoom-overview .vam-level-more { display: none; }
+.vam-view .vam-viewport.is-zoom-overview .vam-level-title { visibility: visible; display: -webkit-box; margin: 0; white-space: normal; line-height: 1.1; zoom: min(var(--vam-level-grow, 1), calc(0.9 / var(--vam-zoom, 1))); -webkit-box-orient: vertical; -webkit-line-clamp: var(--vam-level-rows, 1); }
+/* 「N 張」: inside the card, apart from the sheets under its corner. */
+.vam-level-more { flex: none; margin-inline-start: 6px; color: var(--text-muted); font-size: 12.5px; white-space: nowrap; }
+.is-slim > .vam-level-more, .is-full > .vam-level-more { position: absolute; top: 7px; right: 10px; font-size: 14px; }
+:is(.vam-stage, .vam-level-read) :is(.vam-level-card, .vam-read-card).vam-node.is-last.is-last { outline: calc(3px / var(--vam-zoom, 1)) solid var(--interactive-accent); outline-offset: calc(2px / var(--vam-zoom, 1)); }
+.vam-level-status { flex: none; max-width: 40%; margin-inline-start: 8px; }
+/* The mark of a card: above it as on the map, in the row where the cards stand close. */
+.vam-level-tag:is(.is-name > *, .vam-read-head > *, h3 > *) { position: static; flex: none; margin-inline-start: 8px; font-weight: 500; }
+.vam-level-menu .vam-level-tag { display: none; }
+.vam-level-switch.is-fixed { left: 12px; top: 10px; z-index: 2; margin: 0; transform: none; }
+.vam-level-switch.is-away { display: none; }
+.vam-level-switch.is-cut { visibility: hidden; }
+.is-name > .vam-level-status:not(.vam-status-error), .vam-level-menu .is-name > .vam-level-status { width: 7px; overflow: hidden; color: transparent; }
+/* A card being read. */
+.vam-level-read { position: absolute; inset: 0; z-index: 3; container: vam-level-read / inline-size; background: var(--background-secondary); outline: none; --vam-trust-px: 1px; }
+.theme-dark .vam-level-read { background: var(--background-primary); }
+.vam-level-menu { position: absolute; left: 0; top: 0; bottom: 0; overflow: hidden auto; scrollbar-width: none; }
+.vam-level-menu::-webkit-scrollbar { display: none; }
+.vam-level-menu-in { position: relative; }
+.vam-view .vam-level-menu .vam-level-card:not(.is-way) > .vam-level-said { color: var(--text-muted); }
+.vam-view .vam-level-menu .vam-level-card.is-here { border-color: var(--interactive-accent); background: var(--interactive-accent); color: var(--text-on-accent); }
+.vam-level-menu .vam-level-card:not(.is-here) .vam-level-title:is(.is-way > * > *) { color: var(--text-normal); }
+.vam-level-menu .vam-level-card.is-above .vam-level-title { display: -webkit-box; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.vam-level-main { position: absolute; top: 10px; right: 20px; bottom: calc(58px + var(--vam-status-clearance, 0px)); min-width: 0; }
+.vam-read-page { display: flex; flex-direction: column; height: 100%; }
+.vam-read-path { display: flex; flex: none; align-items: center; gap: 5px; height: 26px; color: var(--text-muted); font-size: 14px; white-space: nowrap; }
+.vam-view .vam-read-path button { flex: 0 1 auto; min-width: 2em; overflow: hidden; height: auto; margin-inline-start: -4px; padding: 1px 4px; border: 0; background: transparent; box-shadow: none; color: inherit; font-size: inherit; font-weight: 600; text-overflow: ellipsis; cursor: pointer; }
+.vam-view .vam-read-path button:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.vam-read-above { flex: 1 1 0; min-width: 0; margin-inline-start: 6px; overflow: hidden; text-overflow: ellipsis; }
+.vam-read-head { display: flex; flex: none; align-items: center; gap: 10px; min-height: 42px; }
+.vam-view .vam-read-title { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; font-size: 25px; font-weight: 700; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+.vam-read-head > .vam-card-title-input { flex: 1 1 auto; min-width: 0; height: 36px; font-size: 21px; }
+.vam-read-tools { display: flex; flex: none; align-items: center; gap: 4px; margin-inline-start: auto; }
+.vam-view .vam-read-tools button { height: 30px; padding: 4px 12px; font-size: var(--font-ui-small); }
+.vam-read-line { flex: none; min-height: 26px; font-size: 17px; line-height: 1.5; }
+.vam-read-why { flex: none; overflow: hidden; margin-top: 2px; color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
+.vam-read-failed { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 4px; color: color-mix(in srgb, var(--color-red) 80%, var(--text-normal)); font-size: 15px; line-height: 1.5; }
+.vam-view .vam-read-failed button { height: auto; padding: 3px 12px; font-size: var(--font-ui-small); }
+.vam-read-page > .vam-read-paper { margin-top: 12px; }
+.vam-read-list { display: flex; flex: 1 1 auto; flex-direction: column; gap: 14px; min-height: 0; margin: 8px -4px -4px; padding: 4px 14px 12px 4px; overflow: auto; }
+.vam-view .vam-read-card { position: relative; display: grid; flex: 0 0 auto; grid-template-columns: 34% 1fr; gap: 0 22px; align-items: center; width: auto; min-height: 132px; padding: 12px 22px; border-radius: 12px; cursor: pointer; transition: none; }
+.vam-view .vam-read-card.is-short { grid-template-columns: 1fr; }
+.vam-view .is-many > .vam-read-card { min-height: 92px; }
+.vam-view .vam-read-card:hover { border-color: var(--interactive-accent); }
+.vam-view .vam-read-card h3 { margin: 0 0 3px; font-size: 19px; font-weight: 700; line-height: 1.35; }
+.vam-read-card h3 small { margin-inline-start: 10px; color: var(--text-accent); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.vam-view .vam-read-card-said p { margin: 0; font-size: 16px; line-height: 1.5; }
+.vam-read-card-points { align-self: stretch; display: flex; flex-direction: column; justify-content: center; max-height: 260px; min-width: 0; overflow: hidden; padding-inline-start: 22px; border-inline-start: 1px solid var(--background-modifier-border); color: var(--text-muted); font-size: 15.5px; line-height: 1.5; }
+.vam-read-card-points > :first-child, .vam-read-card-points > * > :first-child { margin-top: 0; }
+.vam-read-card-points > :last-child, .vam-read-card-points > * > :last-child { margin-bottom: 0; }
+.vam-read-next { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.vam-view .vam-read-next button { max-width: 100%; height: auto; padding: 2px 9px; overflow: hidden; border: 1px solid var(--background-modifier-border-hover); border-radius: 7px; background: var(--background-primary); box-shadow: none; font-size: 14.5px; line-height: 1.5; text-overflow: ellipsis; cursor: pointer; }
+.vam-view .vam-read-next button:hover { border-color: var(--interactive-accent); color: var(--text-accent); }
+.vam-read-paper { flex: 0 1 auto; min-height: 0; overflow: auto; border: 1px solid var(--background-modifier-border); border-radius: 12px; background: var(--background-primary); user-select: text; cursor: auto; }
+.vam-view .vam-read-paper[data-trust] { border: 1.5px solid var(--vam-trust-line); }
+.vam-view .vam-read-paper[data-trust="3"] { border-width: 3px; }
+.vam-read-paper-in { max-width: 780px; padding: 18px 30px 28px; font-size: 17px; line-height: 1.75; }
+.vam-read-points { margin-bottom: 16px; border-bottom: 1px solid var(--background-modifier-border); }
+.vam-read-points:last-child { margin-bottom: 0; border-bottom: 0; }
+.vam-read-empty { color: var(--text-muted); }
+.vam-canvas.is-level-reading .vam-zoom-controls > :is([data-icon="minus"], [data-icon="plus"], .vam-select-toggle, .vam-controls-sep, .vam-layout-button) { display: none; }
+@container vam-level-read (max-width: 760px) { .vam-view .vam-read-card { grid-template-columns: 1fr; gap: 8px; } .vam-read-card-points { padding-inline-start: 0; border-inline-start: 0; } .vam-read-head { flex-wrap: wrap; padding-bottom: 6px; } .vam-view .vam-read-title { flex: 1 1 100%; font-size: 21px; } }
+.vam-canvas.is-level-reading .vam-map-legend { bottom: calc(12px + var(--vam-status-clearance, 0px)); }
+/* 「相關卡片」 (experiences/visual-map/related-cards/): the list, its small window in 「摘要全開」, the way back and the marked sentence. */
+.vam-related-list { display: flex; flex: 0 1 auto; flex-direction: column; min-height: 0; margin-top: 12px; overflow: auto; border: 1px solid var(--background-modifier-border); border-radius: 12px; background: var(--background-primary); }
+.vam-view .vam-related-list > button.vam-related-row { display: flex; flex: none; flex-wrap: wrap; align-items: baseline; justify-content: flex-start; gap: 0 16px; width: 100%; height: auto; min-height: 52px; padding: 12px 16px; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--text-normal); font-size: 17px; line-height: 1.5; text-align: start; white-space: normal; cursor: pointer; }
+.vam-view .vam-related-list > .vam-related-row + .vam-related-row { border-top: 1px solid var(--background-modifier-border); }
+.vam-view .vam-related-list > .vam-related-row:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--interactive-accent) 16%, var(--background-primary)); }
+.vam-related-name { flex: 0 1 auto; min-width: 0; }
+.vam-related-root, .vam-related-why { color: var(--text-muted); font-weight: 400; }
+.vam-related-why { flex: 1 1 14em; min-width: 0; }
+.vam-related-map { flex: 0 1 auto; max-width: 14em; margin-inline-start: auto; overflow: hidden; color: var(--text-faint); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.vam-related-say { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 12px; color: var(--text-muted); font-size: 16px; line-height: 1.5; }
+.vam-view .vam-related-say > button { height: auto; padding: 3px 12px; font-size: var(--font-ui-small); }
+.vam-related-window { position: absolute; z-index: 20; display: flex; flex-direction: column; width: max-content; max-width: min(640px, calc(100% - 16px)); max-height: 60%; padding: 10px 12px; border: 1px solid var(--background-modifier-border); border-radius: 12px; background: var(--background-primary); box-shadow: var(--shadow-l); outline: none; }
+.vam-related-window.is-empty { visibility: hidden; }
+.vam-related-window > :first-child { margin-top: 0; }
+.vam-related-window > .vam-related-list { margin: -10px -12px; border: 0; }
+.vam-related-window > .vam-related-list + .vam-related-say { margin-top: 20px; }
+.vam-view button.vam-related-back { display: inline-flex; flex: none; align-self: flex-start; gap: 6px; max-width: 100%; height: 26px; margin-inline-start: -4px; padding: 1px 4px; border: 0; background: transparent; box-shadow: none; color: var(--text-accent); font-size: 14px; font-weight: 600; cursor: pointer; }
+.vam-view button.vam-related-back:hover { background: var(--background-modifier-hover); }
+.vam-related-back-to { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vam-view button.vam-related-back.is-on-map { position: absolute; z-index: 2; left: 12px; top: 48px; max-width: 320px; margin: 0; padding: 3px 10px; height: 30px; border-radius: 8px; background: var(--background-primary); box-shadow: var(--shadow-s); }
+mark.vam-related-mark { padding: 2px 0; border-radius: 3px; background: color-mix(in srgb, var(--interactive-accent) 24%, transparent); color: inherit; box-decoration-break: clone; }
+.vam-read-kind { flex: none; color: var(--text-muted); font-size: 13px; font-weight: 500; white-space: nowrap; }
+h3 > .vam-read-kind { margin-inline-start: 10px; }
+.vam-view .vam-level-card.is-name[data-topic-color]::before { top: 5px; bottom: 5px; }
+.has-map-search .vam-level-main { top: 58px; }
+/* Where a branch was, until the user goes on: what left and the two ways back. Counter-scaled, so it reads at any zoom. */
+.vam-removed-branch { position: absolute; z-index: 6; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--size-4-2); width: max-content; max-width: 320px; padding: var(--size-4-2) var(--size-4-3); border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); transform: scale(max(1, calc(1 / var(--vam-zoom, 1)))); transform-origin: 0 0; }
+/* Between the legend and the zoom controls, on one line where there is room; on a narrow map above them. */
+.vam-removed-branch.is-pinned { left: 50%; bottom: calc(14px + var(--vam-status-clearance, 0px)); flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: center; max-width: min(560px, calc(100% - 24px)); transform: translateX(-50%); }
+@container vam-canvas (max-width: 1180px) { .vam-removed-branch.is-pinned { bottom: calc(66px + var(--vam-status-clearance, 0px)); } }
+.vam-removed-branch-text { overflow-wrap: anywhere; }
+.vam-removed-branch-actions { display: flex; flex-wrap: wrap; gap: var(--size-4-2); }
+.vam-recent-anchor { position: relative; display: flex; }
+.vam-recent-anchor .vam-recent-button { width: 24px; min-width: 24px; height: 26px; padding: 0; margin-left: -4px; }
+/* While the bar of a branch just removed stands on the map, the ▾ shows where it can be found later. */
+.vam-view.has-removed-branch .vam-recent-button { color: var(--interactive-accent); }
+.vam-recent-button .svg-icon { width: 14px; height: 14px; }
+.vam-recent-list { position: absolute; top: 100%; right: 0; z-index: var(--layer-popover); box-sizing: border-box; width: 420px; max-width: calc(100cqw - 60px); max-height: min(60vh, 32em); margin-top: var(--size-4-1); padding: var(--size-4-1) 0; overflow-y: auto; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-l); }
+.vam-recent-title { padding: var(--size-4-1) var(--size-4-3); color: var(--text-muted); font-size: var(--font-ui-small); font-weight: var(--font-semibold); }
+.vam-recent-row { display: flex; align-items: center; gap: var(--size-4-3); padding: var(--size-4-2) var(--size-4-3); }
+.vam-recent-row:hover, .vam-recent-row:focus-within { background: var(--background-modifier-hover); }
+.vam-recent-row.is-others { border-top: 1px solid var(--background-modifier-border); }
+.vam-recent-row button { flex: none; }
+.vam-recent-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.vam-recent-name { font-weight: var(--font-semibold); }
+.vam-recent-detail { color: var(--text-muted); font-size: var(--font-ui-small); }
+.vam-recent-detail.is-empty { padding: var(--size-4-1) var(--size-4-3) var(--size-4-2); }
+.vam-put-back-preview { position: absolute; top: 0; left: 0; z-index: 5; pointer-events: none; }
+.vam-put-back-card { position: absolute; box-sizing: border-box; padding: 10px; overflow: hidden; border: 2px dashed var(--text-muted); border-radius: var(--vam-radius-card); background: color-mix(in srgb, var(--background-primary) 80%, transparent); color: var(--text-muted); font-weight: var(--font-semibold); }
+.vam-put-back-lines { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; }
+.vam-put-back-lines path { fill: none; stroke: var(--text-muted); stroke-width: 2; stroke-dasharray: 6 5; }
+/* A window that opens with one field: the rest is folded, with its values beside the heading. */
+.vam-more-options > summary { cursor: pointer; }
+.vam-more-options-now { margin-inline-start: var(--size-4-2); color: var(--text-muted); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; }
+.vam-more-options-body { display: flex; flex-direction: column; gap: var(--size-4-2); padding-top: var(--size-4-3); }

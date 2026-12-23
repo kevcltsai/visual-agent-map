@@ -343,6 +343,10 @@ export class CardTextEdit {
       }
     });
   }
+  /** The card whose name is being typed, or null. */
+  get namingCard(): string | null {
+    return this.inlineName?.target === "card" ? this.inlineName.id : null;
+  }
   /** Draws the card title's field in place of the title text. */
   paintCardNameEdit(card: HTMLElement, node: MapNode, note: Note): HTMLInputElement {
     const edit = this.inlineName;

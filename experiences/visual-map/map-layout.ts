@@ -14,6 +14,9 @@ import { descendants, type MapDocument, type MapNode, supersededAimNodeIds, visi
 import { CARD_WIDTH } from "../../map-graph";
 import {
   cardsOverlapAny,
+  type CardBox,
+  nearestFreeOffset,
+  sameSideOf,
   resolveLayout,
   DEFAULT_CARD_HEIGHT,
   layoutOf,
@@ -306,6 +309,30 @@ export class MapLayout {
   private roomUnder(map: MapDocument): number {
     return resolveLayout(layoutOf(map)).gap - 1;
   }
+  /** `at`: where cards were dropped. How far they still have to move, together, so that they cover no other card. */
+  clearOffset(map: MapDocument, at: ReadonlyMap<string, { x: number; y: number }>): { x: number; y: number } {
+    const roots = this.rootsOf(map);
+    const dropped: CardBox[] = [];
+    const others: CardBox[] = [];
+    const nodes = visibleNodes(map.nodes);
+    const boxes = new Map(nodes.map(node => [node.id, this.topicBox(node, DEFAULT_CARD_HEIGHT, map, roots)]));
+    const sides: ((dx: number, dy: number) => boolean)[] = [];
+    for (const node of nodes) {
+      const box = boxes.get(node.id)!;
+      const place = at.get(node.id);
+      if (!place) {
+        others.push(box);
+        continue;
+      }
+      const drop = { ...box, x: place.x, y: place.y };
+      dropped.push(drop);
+      const parent = node.parentId && !at.has(node.parentId) ? boxes.get(node.parentId) : undefined;
+      if (parent) sides.push(sameSideOf(parent, box, drop));
+    }
+    return nearestFreeOffset(dropped, others, resolveLayout(layoutOf(map)).gap, (dx, dy) =>
+      sides.every(keeps => keeps(dx, dy))
+    );
+  }
   /** True when a card that grew covers another card or left it less than the usual space (the tag above it needs that too). */
   crowded(map: MapDocument, grown: ReadonlySet<string>): boolean {
     return cardsOverlapAny(map.nodes, grown, this.cardHeightOf, this.cardWidthOf, this.roomUnder(map));
@@ -403,7 +430,14 @@ export class MapLayout {
     const addedOnly = [...newIds].every(
       id => !(this.mapCanvas.cardEls as Map<string, HTMLElement> | undefined)?.has(id)
     );
-    if (!keepView && addedOnly && from && after && map.viewport) {
+    if (
+      !keepView &&
+      !this.mapCanvas.viewportEl?.hasClass?.("has-levels") &&
+      addedOnly &&
+      from &&
+      after &&
+      map.viewport
+    ) {
       const dx = after.x - from.x,
         dy = after.y - from.y;
       const limit = this.cardHeightOf(after.id) ?? DEFAULT_CARD_HEIGHT;

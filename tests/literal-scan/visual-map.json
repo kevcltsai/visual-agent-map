@@ -77,6 +77,21 @@
       "file": "experiences/visual-map/map-chat-book-ask.ts",
       "text": "(?=$|[",
       "reason": "pattern piece of the regular expression that tells a request to make a picture book (verbs, book words, phrase ends) from other chat text; matched against the owner's message, never sent to a model"
+    },
+    {
+      "file": "experiences/visual-map/levels/level-view.ts",
+      "text": ".vam-level-layer, .vam-level-switch, .vam-plain-tabs",
+      "reason": "CSS selector for the controls that lie over the map, not natural language"
+    },
+    {
+      "file": "experiences/visual-map/map-legend.ts",
+      "text": ".vam-zoom-controls, .vam-map-tools, .vam-map-search",
+      "reason": "CSS selector for the controls that lie over the map, not natural language"
+    },
+    {
+      "file": "experiences/visual-map/research-all-control.ts",
+      "text": "research-all older notes read as summaries:",
+      "reason": "diagnostic line in the plugin log; never sent to a model and never shown to the owner"
     }
   ]
 }

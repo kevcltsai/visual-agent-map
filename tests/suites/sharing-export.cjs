@@ -336,13 +336,13 @@ test('share dialog: builds the file without telling counts or size, defaults to 
   const exporter = fakeExporter();
   const h = modalHarness({ exporter, saveEnvironment: env });
   h.modal.open();
-  assert.equal(h.button('Save…').disabled, true, 'nothing to save while the build runs');
+  assert.equal(h.button('Save as a file').disabled, true, 'nothing to save while the build runs');
   await tick(); await tick();
   assert.deepEqual(exporter.calls.assemble, [{ includeDetail: true, includeImages: true }]);
   assert.doesNotMatch(h.text(), /2 cards|File size|1\.5 KB/);
   assert.match(h.text(), /Some email services block HTML attachments/);
-  assert.equal(h.button('Save…').disabled, false);
-  h.button('Save…').listeners.click();
+  assert.equal(h.button('Save as a file').disabled, false);
+  h.button('Save as a file').listeners.click();
   await tick(); await tick();
   assert.deepEqual(plain(log.written), ['<html>file</html>']);
   assert.deepEqual(plain(h.notices), ['Saved My Map.html (1.5 KB)']);
@@ -394,7 +394,7 @@ test('share dialog: flipping a switch starts a new build and the older build nev
   release();
   await tick(); await tick();
   assert.deepEqual(exporter.calls.assemble, [{ includeDetail: true, includeImages: false }], 'the first build was dropped before it assembled anything');
-  assert.equal(h.button('Save…').disabled, false, 'the newer build can be saved');
+  assert.equal(h.button('Save as a file').disabled, false, 'the newer build can be saved');
   h.Setting.all[0].toggle.fn(false);
   await tick(); await tick();
   assert.deepEqual(exporter.calls.assemble.at(-1), { includeDetail: false, includeImages: false });
@@ -427,7 +427,7 @@ test('share dialog: closing while the system save dialog is open writes nothing'
   const h = modalHarness({ exporter: fakeExporter(), saveEnvironment: env });
   h.modal.open();
   await tick(); await tick();
-  h.button('Save…').listeners.click();
+  h.button('Save as a file').listeners.click();
   await tick();
   h.modal.close();
   answer();
@@ -444,7 +444,7 @@ test('share dialog: a leak hit blocks saving, names only the category, and tells
   assert.match(h.text(), /Not saved: the file would contain private information \(the vault's location on this computer, a note's file path\)\. Remove that content from the source notes/, 'the reason, and the next step (the copy changed with share-error-no-reason-no-next-step)');
   assert.doesNotMatch(h.text(), /vault-path|note-path/, 'category ids are localized, never shown raw');
   assert.doesNotMatch(h.text(), /File size/);
-  assert.equal(h.button('Save…').disabled, true);
+  assert.equal(h.button('Save as a file').disabled, true);
 });
 
 test('share dialog: size notices appear at the injected thresholds, the no-images tip only while images are in', async () => {
@@ -480,7 +480,7 @@ test('share dialog: image and diagram problems are reported, and a failed build 
   await tick(); await tick();
   assert.match(h2.text(), /The file could not be prepared/);
   assert.doesNotMatch(h2.text(), /someone/);
-  assert.equal(h2.button('Save…').disabled, true);
+  assert.equal(h2.button('Save as a file').disabled, true);
 });
 
 test('share dom: foreignObject content in a mermaid SVG loses scripts, frames, handlers, script URLs and remote loads', () => {
@@ -546,7 +546,7 @@ test('share dialog: the download fallback does not claim where the file went', a
   const h = modalHarness({ exporter, saveEnvironment: env });
   h.modal.open();
   await tick(); await tick();
-  h.button('Save…').listeners.click();
+  h.button('Save as a file').listeners.click();
   await tick(); await tick();
   const message = h.notices.at(-1);
   assert.match(message, /My Map\.html/);
@@ -564,7 +564,7 @@ async function savedHarness(extra = {}) {
   await tick(); await tick();
   return h;
 }
-const saveNow = async h => { h.button('Save…').listeners.click(); await tick(); await tick(); };
+const saveNow = async h => { h.button('Save as a file').listeners.click(); await tick(); await tick(); };
 
 test('share publish: no copy button before saving, one after (download path)', async () => {
   const h = await savedHarness();
@@ -727,7 +727,7 @@ test('share dialog: a leak warning also says where: the topic and the text aroun
   await tick(); await tick();
   assert.match(h.text(), /In card “Linear algebra”: …uses \[\[2,0\],\[0,1\]\] to stretch…/);
   assert.match(h.text(), /In card “Topology”/);
-  assert.equal(h.button('Save…').disabled, true);
+  assert.equal(h.button('Save as a file').disabled, true);
 });
 
 // Ticket 37 P3: the exporter hands the note's colour to the payload.

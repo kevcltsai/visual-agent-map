@@ -1,0 +1,218 @@
+import { setIcon } from "obsidian";
+import { t } from "../../i18n";
+import { LEVEL_NAME, trustSample } from "./card-trust";
+import { rectsIntersect, type ScreenRect } from "./viewport-inset";
+import type VisualAgentMapPlugin from "../../main";
+
+/**
+ * Which marks the legend explains now. Raise it when a card gets a new kind of mark: the legend then opens by itself once more, also
+ * for someone who closed it.
+ */
+export const LEGEND_MARKS = 1;
+/** The corners it may open in by itself, in this order (styles.css `[data-corner]`); the button always stands in the first. */
+const CORNERS = ["bottom-left", "bottom-right", "top-left", "top-right"] as const;
+/** What else stands over the canvas and must stay in sight, the names of the trees included. */
+const CONTROLS =
+  ".vam-zoom-controls, .vam-map-tools, .vam-map-search, .vam-plain-bar, .vam-selection-bar, .vam-branch-focus, .vam-exit-focus, .vam-tree-zone text, .vam-level-switch";
+/** The map has to stand still this long before the legend opens by itself. */
+const STILL_MS = 600;
+const DEPTHS = [
+  [0, "ui.legend_depth_summary"],
+  [1, "ui.legend_depth_text"],
+  [2, "ui.legend_depth_full"]
+] as const;
+const TRUST = [
+  [1, "ui.legend_trust_low"],
+  [2, "ui.legend_trust_mid"],
+  [3, "ui.legend_trust_high"]
+] as const;
+
+/**
+ * 圖例, bottom left of the map: what the sheets under a card and the colour of its frame mean. A small button; it opens by itself the
+ * first time a card has more than a summary, and never again once it was closed, on any map. By itself it opens in the first corner
+ * where it covers no card (bottom left first) and stays the button when no corner is free. One per map view.
+ */
+export class MapLegend {
+  private open = false;
+  /** A card is being read: an open legend steps back to its button until it is asked for. */
+  private aside = false;
+  private corner: (typeof CORNERS)[number] = CORNERS[0];
+  private root: HTMLElement | null = null;
+  private openTrust: () => void = () => {};
+  private watch: MutationObserver | null = null;
+  private timer: number | null = null;
+  constructor(private readonly plugin: () => VisualAgentMapPlugin) {}
+
+  /** `controls`: the layer over the canvas that is drawn anew with the map; `openTrust`: the window behind 「怎麼提高可信度」. */
+  mount(controls: HTMLElement, openTrust: () => void): void {
+    this.stop();
+    this.openTrust = openTrust;
+    this.root = controls.createDiv("vam-map-legend");
+    this.draw();
+    this.waitForMarks();
+  }
+
+  /** 逐層看 opened a card, or came back to the whole map. */
+  setReading(on: boolean): void {
+    if (on === this.aside) return;
+    this.aside = on;
+    if (this.open) this.draw();
+  }
+
+  private get unseen(): boolean {
+    return (this.plugin().settings.legendSeen ?? 0) < LEGEND_MARKS;
+  }
+  private get canvas(): HTMLElement | null {
+    return this.root?.closest<HTMLElement>(".vam-canvas") ?? null;
+  }
+
+  private setOpen(open: boolean): void {
+    this.stop();
+    this.aside = false;
+    this.open = open;
+    this.corner = CORNERS[0];
+    this.draw();
+    this.root?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+    if (open || !this.unseen) return;
+    this.plugin().settings.legendSeen = LEGEND_MARKS;
+    void this.plugin().saveSettings();
+  }
+
+  private draw(): void {
+    const { root } = this;
+    if (!root) return;
+    root.empty();
+    const open = this.open && !this.aside;
+    root.toggleClass("is-open", open);
+    root.dataset.corner = open ? this.corner : CORNERS[0];
+    this.canvas?.toggleClass("has-legend-open", open);
+    if (open) this.drawPanel(root);
+    else {
+      const button = root.createEl("button", {
+        cls: "vam-legend-button",
+        text: t("ui.legend"),
+        attr: { type: "button", "aria-expanded": "false" }
+      });
+      button.addEventListener("click", event => {
+        event.stopPropagation();
+        this.setOpen(true);
+      });
+    }
+  }
+  private drawPanel(root: HTMLElement): void {
+    const head = root.createDiv("vam-legend-head");
+    head.createSpan({ cls: "vam-legend-title", text: t("ui.legend") });
+    const close = head.createEl("button", {
+      cls: "clickable-icon vam-legend-close",
+      attr: { type: "button", "aria-label": t("ui.close"), "aria-expanded": "true" }
+    });
+    setIcon(close, "x");
+    close.addEventListener("click", event => {
+      event.stopPropagation();
+      this.setOpen(false);
+    });
+    const groups = root.createDiv("vam-legend-groups");
+    const group = (title: string): HTMLElement => {
+      const box = groups.createDiv("vam-legend-group");
+      box.createDiv({ cls: "vam-legend-group-title", text: title });
+      return box;
+    };
+    const depth = group(t("ui.legend_depth"));
+    for (const [level, key] of DEPTHS) {
+      const row = depth.createDiv("vam-legend-row");
+      row.createSpan({ cls: "vam-legend-sheets", attr: { "aria-hidden": "true" } }).dataset.depth = String(level);
+      row.createSpan({ text: t(key) });
+    }
+    const trust = group(t("ui.trust_title"));
+    for (const [level, key] of TRUST) {
+      const row = trust.createDiv("vam-legend-row");
+      trustSample(row, level);
+      row.createSpan({ cls: "vam-legend-level", text: t(LEVEL_NAME[level]) });
+      row.createSpan({ text: t(key) });
+    }
+    const raise = root.createEl("button", {
+      cls: "vam-legend-raise",
+      text: `${t("ui.legend_raise")} ›`,
+      attr: { type: "button" }
+    });
+    raise.addEventListener("click", event => {
+      event.stopPropagation();
+      this.openTrust();
+    });
+  }
+
+  private stop(): void {
+    this.watch?.disconnect();
+    this.watch = null;
+    if (this.timer !== null) window.clearTimeout(this.timer);
+    this.timer = null;
+  }
+  private later(work: () => void, ms: number): void {
+    if (this.timer !== null) window.clearTimeout(this.timer);
+    this.timer = window.setTimeout(() => {
+      this.timer = null;
+      work();
+    }, ms);
+  }
+  /** Never closed yet: looks whenever a card gets a mark or the map was moved, once it stands still. */
+  private waitForMarks(): void {
+    if (this.open || !this.unseen) return;
+    // The cards are drawn after the layer the legend stands on.
+    this.later(() => {
+      const stage = this.canvas?.querySelector<HTMLElement>(".vam-stage");
+      const Watch = stage?.ownerDocument.defaultView?.MutationObserver;
+      if (!stage || !Watch) return;
+      const look = (): void => {
+        if (this.showsMarks(stage)) this.openWhereFree(stage);
+      };
+      this.watch = new Watch(() => this.later(look, STILL_MS));
+      this.watch.observe(stage, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ["data-depth", "style"]
+      });
+      this.later(look, STILL_MS);
+    }, 0);
+  }
+  private showsMarks(stage: HTMLElement): boolean {
+    return !this.aside && !!stage.querySelector('.vam-node:is([data-depth="1"], [data-depth="2"]):not(.is-in-levels)');
+  }
+  private openWhereFree(stage: HTMLElement): void {
+    const { root, canvas } = this;
+    // Closed in another tab meanwhile, or this tab is not on the screen.
+    if (!root?.isConnected || !root.offsetParent || !canvas || !this.unseen) return;
+    this.open = true;
+    this.draw();
+    const area = canvas.getBoundingClientRect();
+    const taken = [...cardBoxes(stage), ...Array.from(canvas.querySelectorAll(CONTROLS), screenRect)];
+    for (const corner of CORNERS) {
+      root.dataset.corner = this.corner = corner;
+      if (legendFits(root.getBoundingClientRect(), area, taken)) return this.stop();
+    }
+    this.open = false;
+    this.corner = CORNERS[0];
+    this.draw();
+  }
+}
+
+function screenRect(el: Element): ScreenRect {
+  const { left, top, right, bottom } = el.getBoundingClientRect();
+  return { left, top, right, bottom };
+}
+/** Every drawn card with the sheets under it. */
+function cardBoxes(stage: HTMLElement): ScreenRect[] {
+  return Array.from(stage.querySelectorAll<HTMLElement>(".vam-node:not(.is-in-levels)"), card => {
+    const { left, top, right, bottom } = screenRect(card);
+    return { left, top, right: right + SHEETS, bottom: bottom + SHEETS };
+  });
+}
+/** Room for two sheets, in screen px. */
+const SHEETS = 12;
+
+/** Whether the open legend stands inside the canvas and over none of its cards and controls. */
+export function legendFits(box: ScreenRect, canvas: ScreenRect, taken: readonly ScreenRect[]): boolean {
+  if (box.left < canvas.left || box.right > canvas.right || box.top < canvas.top || box.bottom > canvas.bottom)
+    return false;
+  return !taken.some(rect => rectsIntersect(rect, box));
+}

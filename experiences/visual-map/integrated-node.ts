@@ -202,6 +202,7 @@ export class IntegratedNode {
       await this.mapWrite.hydrate();
       this.host.render();
       this.host.focusNode(integrated);
+      this.noteRecord.markMade(integrated.id, previousEntry);
       try {
         // Best effort: a note that was written is never put at risk by the diagram step.
         const savedNote = await this.plugin.repo.readNote(integrated.path, this.map ?? undefined);

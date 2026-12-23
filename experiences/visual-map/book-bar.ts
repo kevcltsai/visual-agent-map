@@ -2,6 +2,7 @@ import { errorNotice } from "./note-style-picker";
 import { BookStructurePanel } from "./book-structure-panel";
 import { isOpenIssuesNote, openIssuesFileName } from "../../core/book-pipeline/open-issues";
 import { bookReadingOrder } from "./presentation-order";
+import { closeHints, hintKey, hintsClosed } from "../../core/closed-hints";
 import { t } from "../../i18n";
 import { bookScopeRoot } from "../../core/book-tree";
 import { MapSession } from "./session/map-session";
@@ -162,6 +163,17 @@ export class BookBar {
     if (authoring !== undefined) return { step: "write", startedAt: authoring };
     return current ? { step: current.step, startedAt: current.startedAt } : undefined;
   }
+  /** The count of hints beside a finished book: closed, it stays away until the book has another number of them. */
+  private hintsOf(runId: string, count: number): { closed: boolean; close: () => void } {
+    const keys = [hintKey("book", runId, String(count))];
+    return {
+      closed: hintsClosed(this.plugin, keys),
+      close: () => {
+        closeHints(this.plugin, keys);
+        this.host.render();
+      }
+    };
+  }
   /** The map's picture-book bar: only for a map that has `bookPipeline` (even an unreadable one is not drawn: the entries refuse it). */
   renderBookPipelineBar(toolbar: HTMLElement): void {
     if (!this.session.map || !this.session.path) return;
@@ -264,6 +276,7 @@ export class BookBar {
       },
       openChapter: nodeId => void this.openBookChapter(nodeId),
       openIssues: () => void this.openBookOpenIssues(),
+      hints: this.hintsOf(read.data.runId, state.ai.advisory),
       skipItem: {
         set: (ref, on) => void this.skipBookItem(path, ref, on),
         recent: ref => !!this.bookSkipped?.items.has(JSON.stringify(ref))

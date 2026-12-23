@@ -1,5 +1,6 @@
 // 全部研究's levels below 展開: 深摘要 ("outline": a summary and a preview a card), 淺研究 ("preview": one brief a card) and 深研究, offered by the arrow menu.
 const { test } = require('node:test');
+const { watchDone } = require('./support-just-done.cjs');
 const assert = require('node:assert/strict');
 const dom = require('./support-dom.cjs');
 const { load, obsidian } = require('./support.cjs');
@@ -550,7 +551,7 @@ const typeSummary = async (h, node, summary) => {
   await h.sync();
 };
 
-test('words the user changed stay at every level, also when no number changed; the report says how many', async () => {
+test('words the user changed stay at every level, also when no number changed', async () => {
   const h = await tree();
   await h.view.treeProof.levels.start('outline');
   await typeSummary(h, h.kids[0], 'My own words');
@@ -564,7 +565,6 @@ test('words the user changed stay at every level, also when no number changed; t
   await settled();
   assert.equal((await h.note(h.kids[0])).summary, 'My own words');
   assert.match((await h.note(h.kids[1])).summary, /^Edited in the note itself\./);
-  assert.ok(notices.some(text => /Quick research finished, 3 cards: 1 updated, 2 of your own kept\./.test(text)));
   await h.view.researchAll.startResearchAll(undefined, false, true);
   await ended(h);
   const note = await h.note(h.kids[0]);
@@ -1036,15 +1036,17 @@ const typeInFile = async (h, node, text) => {
   await h.sync();
 };
 
-test('the light report counts every card of the tree and names only what happened', async () => {
+test('the light research writes what is left; a locked card is listed, a researched one is not', async () => {
   const h = await tree({ children: 5 });
   await make(h, h.kids[0]);
   await make(h, h.kids[1]);
   await h.repo.writeAiLocked(h.kids[2].path, true);
   await h.sync();
+  const left = watchDone(h.view);
   await h.view.treeProof.levels.start('preview');
   await settled();
-  assert.ok(notices.at(-1).startsWith('Quick research finished, 6 cards: 3 updated, 3 skipped. Skipped: already researched 2, AI locked 1.'), notices.at(-1));
+  assert.deepEqual(left().done, ['Kid4', 'Kid5', 'Root']);
+  assert.deepEqual(left().left, ['locked:Kid3']);
 });
 
 test('the light level with nothing left says why and what to choose', async () => {
@@ -1056,21 +1058,23 @@ test('the light level with nothing left says why and what to choose', async () =
   assert.match(notices.at(-1), /^All 3 cards already have content.*“Detailed summary”.*“Re-research all”/);
 });
 
-test('the deep research counts every card of the tree; a second one says why nothing starts', async () => {
+test('the deep research lists the locked card; a second one says why nothing starts', async () => {
   const h = await tree({ children: 4 });
   await make(h, h.kids[0]);
   await h.repo.writeAiLocked(h.kids[1].path, true);
   await h.sync();
+  const left = watchDone(h.view);
   await RA(h);
   await ended(h);
-  assert.ok(notices.at(-1).startsWith('Full research finished, 5 cards: 3 updated, 2 skipped. Skipped: have content but no web source 1, AI locked 1. To look them up on the web, pick cards from the ⓘ at the bottom left.'), notices.at(-1));
+  assert.deepEqual(left().done, ['Kid3', 'Kid4', 'Root']);
+  assert.deepEqual(left().left, ['locked:Kid2']);
   await h.repo.writeAiLocked(h.kids[1].path, false);
   await make(h, h.kids[1]);
   await h.sync();
   const asked = h.asks.length;
   assert.equal(await RA(h), true);
   assert.equal(h.asks.length, asked);
-  assert.match(notices.at(-1), /^All 5 cards already have content.*pick cards from the ⓘ.*“Re-research all”/);
+  assert.match(notices.at(-1), /^All 5 cards already have content.*open "Legend" at the bottom left, then "How to raise trust".*“Re-research all”/);
 });
 
 test('a question tree that is all researched says so too, before anything is asked', async () => {
@@ -1101,21 +1105,25 @@ test('a summary typed into the file of a card nobody researched stays at every l
   await h.view.treeProof.levels.card(h.kids[0].id);
   await settled();
   assert.equal((await h.note(h.kids[0])).summary, own);
-  assert.match(notices.at(-1), /1 cards: 1 of your own kept\./);
   await RA(h);
   await ended(h);
   assert.equal((await h.note(h.kids[0])).summary, own);
 });
 
-test('summaries of an unknown writer: backed up, replaced, and the end of every level says how many', async () => {
+test('summaries of an unknown writer: backed up and replaced; the deep summary says so at its end, a research lists the card with its old text one press away', async () => {
   for (const run of [h => h.view.treeProof.levels.start('outline'), h => h.view.treeProof.levels.start('preview'), h => h.view.treeProof.levels.card(h.kids[0].id), RA]) {
     const h = await tree();
     await h.repo.updateNote(h.kids[0].path, { summary: 'Imported long ago.' });
     await h.sync();
     assert.equal(summaryOwner(await h.note(h.kids[0])), 'unknown');
+    const left = watchDone(h.view), outline = String(run).includes('outline');
     await run(h);
     await ended(h);
-    assert.match(notices.at(-1), / 1 summary\(ies\) of unknown origin were updated\. The old text is in/, String(run));
+    if (outline) assert.match(notices.at(-1), / 1 summary\(ies\) of unknown origin were updated\. The old text is in/);
+    else {
+      assert.deepEqual(left().left, ['unsure:Kid1'], String(run));
+      assert.ok(h.contents.get(left().items[0].backup)?.includes('Imported long ago.'), `${run}: ${left().items[0].backup}`);
+    }
     assert.ok([...h.contents].some(([file, text]) => /Backup/i.test(file) && text.includes('Imported long ago.')), String(run));
     assert.notEqual((await h.note(h.kids[0])).summary, 'Imported long ago.');
   }
@@ -1207,14 +1215,16 @@ test('a deep summary whose call failed names the first three cards and how many 
   assert.ok(notices.at(-1).includes('6 failed. Failed: Root, Kid1, Kid2 and others, 6 cards in all.'), notices.at(-1));
 });
 
-test('the light and the deep research name the card that failed', async () => {
+test('the light and the deep research list the card that failed, with why', async () => {
   for (const start of [h => h.view.treeProof.levels.start('preview'), h => h.view.treeProof.levels.card(h.kids[1].id), async h => { await RA(h); await ended(h); }]) {
     const h = await tree();
     const research = h.view.researchRun.researchCard.bind(h.view.researchRun);
     h.view.researchRun.researchCard = (child, ...rest) => child.id === h.kids[1].id ? Promise.reject(new Error('no reply')) : research(child, ...rest);
+    const left = watchDone(h.view);
     await start(h);
     await settled();
-    assert.ok(notices.at(-1).includes('1 failed. Failed: Kid2.'), notices.at(-1));
+    assert.deepEqual(left().left, ['failed:Kid2']);
+    assert.match(left().items[0].why ?? '', /no reply/);
   }
 });
 
@@ -1255,20 +1265,13 @@ test('a call that failed but whose card another call answered for shows no error
   assert.ok(!notices.slice(shown).some(text => /timed out/.test(text)), notices.slice(shown).join(' | '));
 });
 
-test('a deep research names a card that was deleted after it failed, and the cards of a failed plan', async () => {
-  const h = await tree();
-  const research = h.view.researchRun.researchCard.bind(h.view.researchRun);
-  h.view.researchRun.researchCard = (child, ...rest) => child.id === h.kids[1].id ? Promise.reject(new Error('no reply')) : research(child, ...rest);
-  const describe = h.view.cardContext.describeForReview.bind(h.view.cardContext);
-  h.view.cardContext.describeForReview = id => id === h.kids[1].id ? undefined : describe(id);
-  await RA(h);
-  await ended(h);
-  assert.ok(notices.at(-1).includes('1 failed. Failed: Kid2.'), notices.at(-1));
+test('a deep research lists the cards of a failed plan', async () => {
   const q = await tree({ knowledge: false });
+  const left = watchDone(q.view);
   q.view.planBlocks.twoBlocksStop = async () => true;
   await RA(q);
   await ended(q);
-  assert.match(notices.at(-1), /3 failed\. Failed: .*Kid1.*Kid2/);
+  assert.deepEqual(left().left, ['failed:Kid1', 'failed:Kid2', 'failed:Root']);
 });
 
 test('the message of a stopped run says what is saved and what was not written', () => {
@@ -1291,8 +1294,8 @@ test('every run over whole trees ends with one form of message: 更新、（保�
   const say = input => runReport({ name: 'Run', stopped: false, total: 3, done: 3, failed: 0, reasons: [], ...input });
   assert.equal(say({}), 'Run finished, 3 cards: 3 updated.', 'no row of zeros');
   assert.equal(say({ done: 0, failed: 3, failedTitles: ['A', 'B', 'C'] }), 'Run finished, 3 cards: 3 failed. Failed: A, B, C. To try again, select these cards and research them.');
-  assert.equal(say({ done: 1, reasons: ['researched', 'filled'] }), 'Run finished, 3 cards: 1 updated, 2 skipped. Skipped: already researched 1, have content but no web source 1. To look them up on the web, pick cards from the ⓘ at the bottom left.', 'a card no web page stands behind is not called researched');
-  assert.doesNotMatch(say({ done: 2, reasons: ['researched'] }), /ⓘ/);
+  assert.equal(say({ done: 1, reasons: ['researched', 'filled'] }), 'Run finished, 3 cards: 1 updated, 2 skipped. Skipped: already researched 1, have content but no web source 1. To look them up on the web, open "Legend" at the bottom left, then "How to raise trust".', 'a card no web page stands behind is not called researched');
+  assert.doesNotMatch(say({ done: 2, reasons: ['researched'] }), /Legend/);
   assert.match(say({ done: 2, failed: 1, failedTitles: ['A'], again: 'Run “X” again to do only what is left.' }), /Failed: A\. Run “X” again to do only what is left\./);
   assert.equal(say({ total: 0, done: 0 }), 'Run finished, 0 cards: 0 updated.');
   assert.equal(runReport({ name: 'Quick research', stopped: false, total: 4, done: 1, kept: 2, failed: 0, reasons: ['locked'] }), 'Quick research finished, 4 cards: 1 updated, 2 of your own kept, 1 skipped. Skipped: AI locked 1.');
@@ -1339,23 +1342,14 @@ test('詳細摘要字數上限: on the settings page, not in the menus; the menu
   assert.equal(h.calls.at(-1).summaryMax, 120);
 });
 
-test('full research says what it will do as it starts; a dropped research switch is said once, with the first one', async () => {
+test('a full research says nothing as it starts and nothing as it ends: the header and the cards show it', async () => {
   const h = await tree();
-  h.view.plugin.settings.researchSwitchesDropped = true;
-  let saved = 0;
-  h.view.plugin.saveSettings = async () => { saved++; };
+  const left = watchDone(h.view);
   const from = notices.length;
   await RA(h);
   await ended(h);
-  const start = notices.slice(from).find(text => text.startsWith('Full research started'));
-  assert.ok(start && start.includes('Research settings are simpler now'), String(start));
-  assert.equal(h.view.plugin.settings.researchSwitchesDropped, undefined);
-  assert.ok(saved >= 1);
-  const again = notices.length;
-  await h.view.researchAll.startResearchAll(undefined, true);
-  await ended(h);
-  const second = notices.slice(again).find(text => text.startsWith('Full research started'));
-  assert.ok(second && !second.includes('simpler'), String(second));
+  assert.deepEqual(notices.slice(from), []);
+  assert.deepEqual(left(), { done: ['Kid1', 'Kid2', 'Root'], left: [], items: [] });
 });
 
 /** A tree whose calls wait until the test answers them; a stop rejects the ones still out. */

@@ -405,10 +405,11 @@ const roleMenu = (h, node, mode = 'sub') => {
     const at = m.items.findIndex(i => i.title === '章節角色');
     return { items: m.items, at, choices: m.items.slice(at + 1, at + 6) };
   }
-  // The role item lives in the "Picture book" submenu, with its own submenu of choices.
-  const book = m.items.find(i => i.title === '圖文書');
+  // Under 更多, the role item lives in the "Picture book" submenu, with its own submenu of choices.
+  const more = m.items.find(i => i.title === '更多')?.sub?.items ?? [];
+  const book = more.find(i => i.title === '圖文書');
   const role = book?.sub?.items.find(i => i.title === '章節角色');
-  return { items: m.items, at: role ? m.items.indexOf(book) : -1, choices: role?.sub?.items ?? [] };
+  return { items: more, at: role ? more.indexOf(book) : -1, choices: role?.sub?.items ?? [] };
 };
 const noteOf = (h, node) => h.view.plugin.repo.readNote(node.path);
 
@@ -612,6 +613,27 @@ test('severity: the done line counts only must-fix items; advisory-only reads "N
   // over-length only (an older run): no must item either
   const over = bundle.bookBarState(aiData({ phase: 'done' }), undefined, id => (id === 'a' ? 'needs-review' : 'checked'), undefined, undefined, undefined, id => (id === 'a' ? 'length unmet: length:over:400:200-300:字:v2' : undefined));
   assert.equal(over.ai.open, 0); assert.equal(over.ai.advisory, 1);
+});
+
+test('the count of hints: × closes it; closed, the book does not claim to have no problems (a skipped one is among the hints) and 看提示 stays', () => {
+  setUiLanguage('zh-TW');
+  const data = aiData({ phase: 'done', aiProof: { a: slot({ done: true, open: [{ id: '1', quote: 'q', problem: 'p', reason: 'still_present', skipped: true }, { id: '2', quote: 'q', problem: 'p', reason: 'citation' }] }) } });
+  const state = bundle.bookBarState(data, undefined, () => 'checked');
+  assert.equal(state.ai.advisory, 2);
+  let closed = 0;
+  const draw = hints => {
+    const bar = dom.element('div');
+    bundle.renderBookBar(bar, state, { stop() {}, resume() {}, addBudget() {}, confirmGate1() {}, openIssues() {}, hints });
+    return bar;
+  };
+  const shown = draw({ closed: false, close: () => closed++ });
+  assert.equal(one(shown, 'vam-book-done-counts').text, '4 章完成・分享前可看 2 項提示');
+  one(shown, 'vam-book-hints-close').click();
+  assert.equal(closed, 1);
+  const away = draw({ closed: true, close() {} });
+  assert.equal(one(away, 'vam-book-done-counts').text, '4 章');
+  assert.equal(dom.findAll(away, i => i.cls?.includes('vam-book-hints-close')).length, 0);
+  assert.equal(one(away, 'vam-book-open-issues').text, '看提示');
 });
 
 test('T4 done bar: 讀這本書 (mod-cta) and 分享 show only in the done state; read opens the root, share calls the callback; three languages', () => {

@@ -1,6 +1,6 @@
 import { setIcon } from "obsidian";
 import { t } from "../../i18n";
-import { type MapChatChip, clip, baseName } from "./map-chat-types";
+import { clip, baseName } from "./map-chat-types";
 import { menuKey } from "./chat-head-menu";
 import { fitPopover } from "./popover-fit";
 
@@ -12,18 +12,13 @@ export interface ChatPlusMenuHost {
   activeElement(): Element | null;
   closeSettings(refocus: boolean): void;
   closeHeadMenu(refocus: boolean): void;
-  inputEl(): HTMLTextAreaElement;
-  chips(): readonly MapChatChip[];
-  selectedIds(): readonly string[];
-  topicTitle(id: string): string | null;
   visibleNotePath(): string | null;
   hasNoteChip(): boolean;
   clearDismissedNote(): void;
   refreshNote(): void;
-  renderSteerHint(): void;
 }
 
-/** The ＋ menu of the message box: references, then ways to explore. */
+/** The ＋ menu of the message box: references. */
 export class ChatPlusMenu {
   constructor(private readonly host: ChatPlusMenuHost) {}
 
@@ -35,8 +30,8 @@ export class ChatPlusMenu {
       cls: "vam-map-chat-plus",
       attr: {
         type: "button",
-        "aria-label": t("ui.map_chat_plus_label"),
-        title: t("ui.map_chat_plus_label"),
+        "aria-label": t("ui.map_chat_plus_refs"),
+        title: t("ui.map_chat_plus_refs"),
         "aria-haspopup": "menu",
         "aria-expanded": "false",
         "aria-controls": id
@@ -45,7 +40,7 @@ export class ChatPlusMenu {
     setIcon(this.plusEl, "plus");
     this.plusMenuEl = box.createDiv({
       cls: "vam-map-chat-plus-menu",
-      attr: { id, role: "menu", "aria-label": t("ui.map_chat_plus_label") }
+      attr: { id, role: "menu", "aria-label": t("ui.map_chat_plus_refs") }
     });
     this.plusMenuEl.hidden = true;
     this.plusEl.addEventListener("click", () => (this.plusOpen ? this.closePlus(true) : this.openPlus()));
@@ -104,21 +99,6 @@ export class ChatPlusMenu {
       attr: { id: `${menu.id}-whole-map`, role: "presentation" }
     });
     menu.setAttr("aria-describedby", `${menu.id}-whole-map`);
-    menu.createEl("hr", { attr: { role: "separator" } });
-    label(t("ui.map_chat_plus_explore"));
-    const kinds = [
-      ["free", "ui.map_chat_plus_free", "ui.map_chat_plus_free_0"],
-      ["issue", "ui.map_chat_plus_issue", "ui.map_chat_plus_issue_0"],
-      ["cause", "ui.map_chat_plus_cause", "ui.map_chat_plus_cause_0"],
-      ["compare", "ui.map_chat_plus_compare", "ui.map_chat_plus_compare_0"],
-      ["future", "ui.map_chat_plus_future", "ui.map_chat_plus_future_0"]
-    ] as const;
-    for (const [, name, template] of kinds)
-      item(t(name), null, true, () => {
-        const text = t(template, this.explorationSubject());
-        this.closePlus(false);
-        this.appendToDraft(text);
-      });
   }
 
   private openPlus(last = false): void {
@@ -156,33 +136,10 @@ export class ChatPlusMenu {
   private onPlusKey(event: KeyboardEvent): void {
     menuKey(event, this.plusItems(), this.host.activeElement(), refocus => this.closePlus(refocus));
   }
-  /** The ＋ key at the bottom left of the box and the one menu above it (references, then ways to explore). */
+  /** The ＋ key at the bottom left of the box and the one menu above it (references). */
   plusEl!: HTMLButtonElement;
   stopPlusOutside: (() => void) | null = null;
 
-  /** The ways to explore are about the selected cards (and the ones added as references), else about this map. */
-  private explorationSubject(): string {
-    const titles: string[] = [];
-    const ids = [
-      ...this.host.selectedIds(),
-      ...this.host.chips().flatMap(chip => (chip.kind === "topic" ? [chip.id] : []))
-    ];
-    for (const id of new Set(ids)) {
-      const title = this.host.topicTitle(id);
-      if (title) titles.push(title);
-    }
-    return titles.length ? titles.join(t("ui.map_chat_plus_sep")) : t("ui.map_chat_plus_this_map");
-  }
-
-  /** The text goes after what is already typed, a blank line apart; the field gets the focus and the caret at the end. Nothing is sent. */
-  private appendToDraft(text: string): void {
-    const before = this.host.inputEl().value.replace(/\s+$/, "");
-    this.host.inputEl().value = before ? `${before}\n\n${text}` : text;
-    this.host.inputEl().focus();
-    this.host.inputEl().setSelectionRange?.(this.host.inputEl().value.length, this.host.inputEl().value.length);
-    this.host.inputEl().scrollTop = this.host.inputEl().scrollHeight;
-    this.host.renderSteerHint();
-  }
   private plusMenuEl!: HTMLElement;
   private plusOpen = false;
   private plusButtons: HTMLElement[] = [];

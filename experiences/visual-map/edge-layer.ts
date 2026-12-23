@@ -4,7 +4,6 @@ import type { TextNodeLayer } from "./text-node-layer";
 import type { RelationLines } from "./relation-lines";
 import type { KnowledgeRefLayer } from "./knowledge-ref-layer";
 import type { CardMarks } from "./card-marks";
-import type { TopicSelection } from "./topic-selection";
 import type { RunAvailability } from "./run-availability";
 import type { TreeAlignment } from "./tree-alignment";
 import type { TreeProofMenu } from "./tree-proof-menu";
@@ -28,6 +27,7 @@ import {
 import { analysisRoles, childIndex, parentIdsForNode, type MapNode } from "../../map-model";
 import { layoutOf, type LayoutKind } from "../../map-layout";
 import { t } from "../../i18n";
+import type { LevelView } from "./levels/level-view";
 import type { ChangeWhy } from "./tree-changes";
 
 type CardBox = RelationBox;
@@ -44,13 +44,13 @@ export interface EdgeLayerHost {
   relationLines(): RelationLines;
   knowledgeRefLayer(): KnowledgeRefLayer;
   cardMarks(): CardMarks;
-  selection(): TopicSelection;
   runAvailability(): RunAvailability;
   treeAlignment(): TreeAlignment;
   canvasNodes(): MapNode[];
   relationsEnabled(): boolean;
   treeProofMenu(): TreeProofMenu;
   plainTabBar(): PlainTabBar;
+  levels(): LevelView;
   /** Moves the whole tree of `rootId` among the trees by the dragged distance (map units); written as one undo step. */
   moveTree(rootId: string, delta: number, zones: readonly Zone[]): void;
 }
@@ -229,7 +229,8 @@ export class EdgeLayer {
     return direction === "down" || direction === "up" ? "x" : "y";
   }
   /** Sets the areas' places; only a change in which trees have one rebuilds the elements. */
-  paintZones(zones: readonly Zone[]): void {
+  paintZones(areas: readonly Zone[]): void {
+    const zones = this.host.levels().zones(areas);
     const zonesEl = this.zonesEl;
     if (!zonesEl) return;
     const same =
@@ -465,6 +466,7 @@ export class EdgeLayer {
     this.drawTreeZones();
     this.relationLines.drawRelations(boxFor);
     this.relationLines.syncRelationClasses();
+    this.host.levels().afterLines({ spineEls: this.spineEls, refs: this.knowledgeRefLayer });
   }
   /** The dashed line from a picture to a part of its root that has no anchor: from the exact middle of the picture's lower edge (no dot to leave room for). */
   partLineData(line: AnchorLine, box: RelationBox): string {

@@ -1,0 +1,279 @@
+// 逐層看: how a tree is walked, how the whole map and the menu are laid out, and that looking at a map this way is never written.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { load, fixture, DEFAULT_SETTINGS, obsidian, withExpansionCoordinator, core } = require('./support.cjs');
+const replay = require('./support-replay.cjs');
+const dom = require('./support-dom.cjs');
+
+const base = 'experiences/visual-map/levels';
+const { LevelTree } = replay.load(`${base}/level-tree.ts`);
+const { wholeLayout, LEVEL_TOP, LEVEL_FOOT } = replay.load(`${base}/whole-layout.ts`);
+const { farTitle } = replay.load(`${base}/level-face.ts`, { obsidian });
+const { menuLayout } = replay.load(`${base}/menu-layout.ts`);
+const plain = value => JSON.parse(JSON.stringify(value));
+const DIRECTIONS = ['right', 'left', 'balanced', 'down', 'up', 'radial', 'timeline', 'fishbone'];
+
+const card = (id, parentId, x, y) => ({ id, parentId, path: `${id}.md`, x, y });
+/** `wide` first-level cards, each with `deep` below it. */
+function cards(wide, deep) {
+  const nodes = [card('root', null, 0, 0)];
+  for (let i = 0; i < wide; i++) {
+    nodes.push(card(`a${i}`, 'root', i % 2 ? -400 : 400, i * 100));
+    for (let k = 0; k < deep; k++) nodes.push(card(`a${i}-${k}`, `a${i}`, i % 2 ? -800 : 800, i * 100 + k * 10));
+  }
+  return nodes;
+}
+function whole(nodes, direction, size = {}) {
+  const tree = new LevelTree('root', nodes, [], direction), byId = new Map(nodes.map(node => [node.id, node]));
+  const layout = wholeLayout({ tree, direction, width: 1460, height: 900, rootHeight: () => 120, at: id => byId.get(id), title: id => `Title ${id}`, ...size });
+  return { tree, layout };
+}
+const covers = (a, b) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;
+
+test('LevelTree: siblings in the order the map shows; a balanced map reads its right half first; a stored order counts where the place is the meaning', () => {
+  const nodes = [card('root', null, 0, 0), card('l1', 'root', -400, 0), card('r2', 'root', 400, 200), card('r1', 'root', 400, 50), card('k', 'r1', 800, 0)];
+  const order = direction => plain(new LevelTree('root', nodes, [], direction).kids('root'));
+  assert.deepEqual(order('right'), ['l1', 'r1', 'r2']);
+  assert.deepEqual(order('balanced'), ['r1', 'r2', 'l1']);
+  assert.deepEqual(order('timeline'), ['l1', 'r2', 'r1']);
+  const tree = new LevelTree('root', nodes, [{ id: 'txt', parentId: 'r1', x: 800, y: 90 }], 'right');
+  assert.deepEqual(plain(tree.kids('r1')), ['k', 'txt'], 'a text on a card is read with its cards');
+  assert.deepEqual(plain(tree.above('txt')), ['root', 'r1']);
+  assert.deepEqual(plain(tree.under('root')).length, 5);
+});
+
+test('LevelTree: down goes on to what follows the parent and stops at the end; up goes to the parent', () => {
+  const tree = new LevelTree('root', cards(3, 2), [], 'timeline');
+  assert.equal(tree.step('a0', 1), 'a1');
+  assert.equal(tree.step('a0-0', 1), 'a0-1');
+  assert.equal(tree.step('a0-1', 1), 'a1', 'after the last one: the card after its parent');
+  assert.equal(tree.step('a2-1', 1), null, 'the last card of the map');
+  assert.equal(tree.step('a1-0', -1), 'a1');
+  assert.equal(tree.step('a0', -1), null, 'the first card does not go to the topic');
+  assert.equal(tree.step('root', 1), 'a0');
+});
+
+test('LevelTree: a card whose parents run in a circle is left out, and the walk ends', () => {
+  const nodes = [card('root', null, 0, 0), card('a', 'root', 1, 0), card('b', 'c', 1, 0), card('c', 'b', 1, 0)];
+  assert.deepEqual(plain(new LevelTree('root', nodes, [], 'right').ids()), ['root', 'a']);
+});
+
+for (const direction of DIRECTIONS)
+  test(`whole map, ${direction}: every card of the first two levels is drawn, none covers another`, () => {
+    for (const [wide, deep] of [[2, 1], [5, 5], [14, 2]]) {
+      const { tree, layout } = whole(cards(wide, deep), direction), name = `${wide}x${deep}`;
+      const boxes = [...layout.boxes];
+      for (const id of ['root', ...tree.kids('root')]) assert.ok(layout.boxes.has(id), `${name}: ${id}`);
+      assert.equal(boxes.length, 1 + wide + (layout.folded ? 0 : wide * deep), `${name}: the third level is all there or all put away`);
+      for (const [a, one] of boxes) {
+        assert.ok(one.x >= -0.5 && one.y >= -0.5 && one.x + one.w <= layout.width + 0.5 && one.y + one.h <= layout.height + 0.5, `${name}: ${a} is inside`);
+        for (const [b, two] of boxes) if (a < b) assert.equal(covers(one, two), false, `${name}: ${a} covers ${b}`);
+      }
+      // A title is never smaller than 12 px on the screen; a map too wide for that is moved, not made smaller.
+      for (const [id] of boxes) assert.ok(layout.fonts[tree.depth(id)] * layout.zoom >= 11.9, `${name}: ${id} can be read`);
+    }
+  });
+
+test('whole map to the right: it fits between the name above and the buttons below; too many cards put the third level away', () => {
+  const few = whole(cards(5, 5), 'right').layout;
+  assert.equal(few.folded, false);
+  assert.ok(few.top + few.height * few.zoom <= 900 - LEVEL_FOOT + 1 && few.top >= LEVEL_TOP - 1);
+  assert.equal(whole(cards(8, 12), 'right', { height: 640 }).layout.folded, true);
+  const small = whole(cards(5, 5), 'right', { width: 1140 }).layout;
+  assert.ok(small.width * small.zoom <= 1140 + 1);
+});
+
+test('zoomed far out every title stays inside its card, and the topic is as large as in 「摘要全開」 with its card grown for it', () => {
+  const long = '每個人的代謝速度不同，由 CYP1A2 基因決定，而且會隨年齡、懷孕和用藥改變';
+  for (const direction of DIRECTIONS)
+    for (const title of ['咖啡因', long, 'A2A receptor binding and sleep pressure']) {
+      const { tree, layout } = whole(cards(4, 3), direction);
+      for (const [id, box] of layout.boxes) {
+        const depth = tree.depth(id), font = layout.fonts[depth];
+        const far = farTitle(title, { box, face: layout.faces.get(id), font, more: 0, topic: !depth });
+        const size = font * far.grow;
+        assert.ok(far.rows * size * 1.1 <= far.height, `${direction} ${id}: ${far.rows} lines of ${size} in ${far.height}`);
+        assert.ok(far.grow >= 1, `${direction} ${id}: never smaller than close by`);
+        if (!depth) assert.ok(Math.abs(size - 33) < 0.01);
+        else assert.equal(far.height, box.h, 'only the topic grows');
+      }
+    }
+  // The rule that hides what a card says far out must not take the title of these cards with it.
+  const css = require('node:fs').readFileSync('styles.css', 'utf8');
+  assert.match(css, /is-zoom-overview \.vam-level-title \{ visibility: visible;/);
+});
+
+test('menu beside a card being read: its level in the order of the map, the card above it beside it; thin shows the level alone', () => {
+  for (const direction of DIRECTIONS) {
+    const { tree } = whole(cards(5, 4), direction);
+    const at = 'a1-2', menu = menuLayout({ tree, at, direction, height: 900, thin: false });
+    for (const id of tree.kids('a1')) assert.ok(menu.boxes.has(id), `${direction}: ${id}`);
+    assert.ok(menu.boxes.has('a1'), `${direction}: the way back`);
+    const boxes = [...menu.boxes];
+    for (const [a, one] of boxes) for (const [b, two] of boxes) if (a < b) assert.equal(covers(one, two), false, `${direction}: ${a} covers ${b}`);
+    assert.ok(boxes.every(([, box]) => box.x + box.w <= menu.end + 0.5), `${direction}: nothing under the text`);
+    const same = menuLayout({ tree, at: 'a1-3', direction, height: 900, thin: false });
+    assert.deepEqual(plain([...same.boxes]), plain(boxes), `${direction}: the menu stands still while a level is read`);
+    const thin = menuLayout({ tree, at, direction, height: 900, thin: true });
+    assert.ok(thin.end < menu.end && !thin.boxes.has('a1'), `${direction}: thin`);
+  }
+});
+
+const MAP = 'Agent Workspace/Topics/map-v/Map.md';
+/** A real view over a fake vault; its canvas has no size, so nothing is drawn. */
+async function harness({ mapView, more = [] } = {}) {
+  const { repo, app, contents } = fixture('en', { linkIndex: true });
+  const settings = { ...DEFAULT_SETTINGS, language: 'en', ...(mapView ? { mapView } : {}) };
+  repo.settings = settings;
+  const map = { id: 'map-v', title: 'Levels', version: 1, nodes: [], viewport: { x: 11, y: 22, zoom: 0.8 } };
+  await repo.ensureTopicFolders('Agent Workspace/Topics/map-v');
+  for (const [title, x] of [['Root', 0], ['A', 400], ['B', 400], ...more]) {
+    const node = await repo.createNote(title, 'gpt-6-luna', map, MAP, 'workspace');
+    Object.assign(node, { parentId: map.nodes[0]?.id ?? null, x, y: map.nodes.length * 200 });
+    map.nodes.push(node);
+  }
+  await app.vault.create(MAP, core.serializeMap(map));
+  await repo.rebuildDerivedData();
+  const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Modal: dom.makeModal(), Notice: dom.makeNotice([]) } }, { createFragment: dom.createFragment });
+  const plugin = withExpansionCoordinator({
+    repo, settings, running: new Set(), logs: { appendLog() {} }, rebuildDerivedData: () => repo.rebuildDerivedData(), expansionBatches: new Map(), releaseOutline() {}, setOutlineActive() {}, detailsShown: () => false, saveSettings: async () => {}
+  });
+  const view = new VisualAgentMapView({ app }, plugin);
+  view.path = MAP; view.map = await repo.readMap(MAP); view.contentEl = dom.element('div'); view.edgeLayer.zonesEl = dom.element('g'); view.render = () => {};
+  view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
+  await view.mapWrite.hydrate();
+  return { view, repo, contents, settings, id: title => view.map.nodes.find(n => view.notes.get(n.id)?.title === title).id };
+}
+
+test('逐層看 is what a map opens with; 「摘要全開」 chosen last stays; a selection of several cards shows the map itself', async () => {
+  const h = await harness();
+  h.view.levels.settle();
+  assert.equal(h.view.levels.holds(h.id('A')), true);
+  h.view.selection.toggleMultiSelect();
+  h.view.levels.settle();
+  assert.equal(h.view.levels.holds(h.id('A')), false);
+  const all = await harness({ mapView: 'all' });
+  all.view.levels.settle();
+  assert.equal(all.view.levels.holds(all.id('A')), false);
+});
+
+test('a map with two trees opens before its trees have a size', async () => {
+  const h = await harness(), { levels } = h.view;
+  const second = h.view.map.nodes.find(n => n.id === h.id('B'));
+  second.parentId = null;
+  h.view.map.nodes.push({ ...second, id: 'b1', parentId: second.id, x: second.x + 400 });
+  levels.settle();
+  assert.equal(levels.trees.size, 2);
+  assert.ok([...levels.trees.values()].every(tree => !tree.layout));
+  assert.ok(levels.trees.has(levels.nearest()));
+});
+
+test('a card open already: the map centring it again keeps the list or the sentence that shows; a click starts it afresh', async () => {
+  const h = await harness(), { levels } = h.view;
+  levels.settle();
+  levels.open(h.id('A'));
+  levels.passage = { quote: 'One sentence.', seen: true };
+  levels.show = 'related';
+  assert.equal(levels.open(h.id('A'), false), true);
+  assert.equal(levels.show, 'related');
+  assert.ok(levels.passage);
+  const left = levels.place();
+  levels.open(h.id('A'));
+  assert.equal(levels.show, 'text');
+  assert.equal(levels.passage, null);
+  levels.restore(left);
+  assert.equal(levels.show, 'related', 'back from a related card: its list is open again');
+});
+
+test('the camera of 逐層看 is never written: an edit while it shows keeps the map\'s own one, on disk and in Undo', async () => {
+  const h = await harness(), own = { x: 11, y: 22, zoom: 0.8 };
+  h.view.levels.settle();
+  h.view.levels.kept = { ...own }; // what paint() keeps once the camera of the map is known
+  h.view.map.viewport = { x: 500, y: 600, zoom: 1.5 };
+  const before = h.contents.get(MAP);
+  await h.view.mapWrite.mapChange(map => { map.nodes.find(n => n.id === h.id('A')).collapsed = true; });
+  const saved = await h.repo.readMap(MAP);
+  assert.equal(saved.nodes.some(n => n.collapsed), true, 'the edit is saved');
+  assert.deepEqual(plain(saved.viewport), own);
+  assert.notEqual(h.contents.get(MAP), before);
+  await h.view.historyTravel.travel(false);
+  assert.deepEqual(plain((await h.repo.readMap(MAP)).viewport), own);
+  // Leaving the view gives the map its camera back.
+  h.settings.mapView = 'all';
+  h.view.levels.settle();
+  assert.deepEqual(plain(h.view.map.viewport), own);
+});
+
+test('a map with several trees opens: the switch asks for the nearest tree before any tree has its layout', async () => {
+  const h = await harness({ more: [['C', 800]] }), node = title => h.view.map.nodes.find(n => n.id === h.id(title));
+  node('B').parentId = null;
+  node('C').parentId = h.id('B');
+  h.view.levels.settle();
+  assert.deepEqual([...h.view.levels.trees.values()].map(tree => Boolean(tree.layout)), [false, false]);
+  assert.ok([h.id('Root'), h.id('B')].includes(h.view.levels.nearest()));
+});
+
+test('a card open for reading: the conclusion right under the title, then why it failed with 「再研究」, then why it is marked, in one line', () => {
+  const { drawReadingPage } = replay.load(`${base}/reading-page.ts`, { obsidian });
+  const root = dom.element('div'), again = [];
+  const marked = { id: 'a', title: 'A', line: 'So it is.', points: '', body: '', why: 'A card below changed\nNext: Integrate', kind: '', tag: { text: 'Affected', look: 'vam-change-tag is-affected' }, change: 'affected', status: 'error', failed: 'The network was cut off.', below: [], note: undefined, color: undefined, text: false };
+  drawReadingPage(root, { card: marked, path: [], kids: [], show: 'text' }, { naming: () => false, marks() {}, tools() {}, markdown() {}, relatedBack() {}, again: id => again.push(id) });
+  const page = root.children[0], rows = page.children.map(child => child.cls ?? child.className);
+  assert.deepEqual(plain(rows).slice(1, 5), ['vam-read-head', 'vam-read-line', 'vam-read-failed', 'vam-read-why']);
+  assert.match(dom.texts(page.children[1]).join('|'), /Affected/);
+  assert.equal(dom.texts(page.children[4]).join(''), 'A card below changed. Next: Integrate');
+  page.querySelector('.vam-read-failed').querySelector('button').click();
+  assert.deepEqual(again, ['a']);
+});
+
+test('查不到來源: a press on the tag, on the map or in 逐層看, says why, researches again or puts the tag away; a new text brings it back', () => {
+  const menus = [];
+  class Menu {
+    constructor() { this.rows = []; menus.push(this); }
+    addItem(fill) { const row = { setTitle(text) { this.title = text; return this; }, setIcon() { return this; }, setIsLabel() { return this; }, onClick(run) { this.run = run; return this; } }; fill(row); this.rows.push(row); return this; }
+    showAtPosition(at) { this.at = at; }
+  }
+  const run = replay.loadSource(`
+    export { CardMarks, pressTag } from './experiences/visual-map/card-marks.ts';
+    export { drawTag } from './experiences/visual-map/levels/level-face.ts';
+    export { unsourcedHash } from './core/research-unsourced.ts';`, { obsidian: { ...obsidian, Menu } });
+  const said = { summary: 'Most break even in year one.', detail: 'Most break even in year one.' };
+  const marked = text => ({ ...text, researchUnsourced: [{ count: 3, hash: run.unsourcedHash(text) }] });
+  const notes = new Map([['a', marked(said)]]), again = [], plugin = { settings: { ...DEFAULT_SETTINGS }, saveSettings: async () => {} };
+  const quiet = { isWriting: () => false, isQueued: () => false };
+  const el = dom.element('div'), tag = () => dom.find(el, item => item.cls?.includes('is-unsourced'));
+  const marks = new run.CardMarks({ session: () => ({ map: null, notes }), plugin: () => plugin, cardContext: () => ({}), mapCanvas: () => ({ cardEls: new Map([['a', el]]) }), treeProof: () => ({ levels: quiet, tagOf: () => undefined }), researchAgain: id => again.push(id), shownChanges: () => ({ changed: new Set(), affected: new Set() }) });
+  // The fake page knows no `:scope >`.
+  el.querySelector = selector => dom.find(el, item => item.cls?.split(' ').includes(selector.split('.').pop()));
+  marks.paintTreeTag(el, 'a');
+  tag().getBoundingClientRect = () => ({ left: 5, bottom: 9 });
+  tag().click();
+  assert.deepEqual(plain(menus[0].at), { x: 5, y: 9 });
+  assert.equal(menus[0].rows.length, 3);
+  menus[0].rows[1].run();
+  assert.deepEqual(again, ['a']);
+  // 逐層看 draws the tag again: it opens the same menu, at its own place.
+  const level = dom.element('div');
+  run.drawTag(level, { tag: { text: 'No source found', look: 'vam-proof-tag is-unsourced', press: run.pressTag(tag()) } });
+  const copy = dom.find(level, item => item.tag === 'button');
+  copy.getBoundingClientRect = () => ({ left: 70, bottom: 80 });
+  copy.click();
+  assert.deepEqual(plain(menus[1].at), { x: 70, y: 80 });
+  menus[1].rows[2].run();
+  assert.equal(tag(), undefined, 'put away');
+  // The card's menu still says why 可信度 is low, and shows the tag again.
+  const list = new Menu();
+  marks.addPutAwayTag(list, 'a');
+  assert.match(list.rows[0].title, /3/);
+  list.rows[0].run();
+  assert.ok(tag(), 'back');
+  const none = new Menu();
+  marks.addPutAwayTag(none, 'a');
+  assert.equal(none.rows.length, 0, 'no row while the tag shows');
+  tag().getBoundingClientRect = () => ({ left: 5, bottom: 9 });
+  tag().click();
+  menus.at(-1).rows[2].run();
+  notes.set('a', marked({ summary: 'Another text.', detail: 'Another text.' }));
+  marks.paintTreeTag(el, 'a');
+  assert.ok(tag(), 'a new text is marked again');
+});

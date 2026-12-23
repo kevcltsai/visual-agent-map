@@ -121,8 +121,6 @@
   "required": [
     "summary",
     "detail",
-    "suggestions",
-    "visualReferences",
     "treeProposals"
   ],
   "additionalProperties": false

@@ -180,7 +180,11 @@ export interface KnowledgeRefIO {
   /** Paths of the notes that carry the map marker (`mapFiles()`); the only files a reference may be read from. */
   mapPaths(): Promise<readonly string[]>;
   /** The parsed map, or null when the file cannot be read or is not a map. Never throws. */
-  readMap(path: string): Promise<{ id: string; title: string; nodes: readonly { id: string; path: string }[] } | null>;
+  readMap(path: string): Promise<{
+    id: string;
+    title: string;
+    nodes: readonly { id: string; path: string; parentId?: string | null }[];
+  } | null>;
   /** Frontmatter of a note, for the archive check. */
   noteFrontmatter(path: string): Promise<Record<string, unknown> | null | undefined>;
   /** The note's title and text, or null when it cannot be read. */

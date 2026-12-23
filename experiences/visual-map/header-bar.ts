@@ -115,6 +115,7 @@ export class HeaderBar {
     );
     undo.disabled = !this.history.canUndo;
     undo.dataset.history = "undo";
+    if (!this.map?.aim) this.historyTravel.renderRecentlyRemoved(headerActions);
     const redo = this.uiParts.iconButton(headerActions, "redo-2", t("ui.redo"), () =>
       this.mapQueue.enqueue(() => this.historyTravel.travel(true))
     );

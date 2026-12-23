@@ -18,7 +18,7 @@ import { type PresentationState } from "./presentation-mode";
 import { relationPathData, type RelationBox } from "./relation-geometry";
 import type VisualAgentMapPlugin from "../../main";
 import { t } from "../../i18n";
-import { Modal, Notice, type App } from "obsidian";
+import { Modal, Notice, type App, type Menu } from "obsidian";
 import { followPointerDrag } from "./pointer-drag";
 import { MapSession } from "./session/map-session";
 import { type MapDocument, type MapNode } from "../../map-model";
@@ -92,6 +92,29 @@ export class KnowledgeRefLayer {
   }
   private clipboardReadOnly(): boolean {
     return this.host.clipboardReadOnly();
+  }
+  /** The right-click list of a reference: open it, or take it off the map. */
+  openRefMenu(event: MouseEvent, id: string | undefined, newMenu: () => Menu): void {
+    const ref = this.map ? readKnowledgeRefs(this.map).find(item => item.id === id) : undefined;
+    if (!ref) return;
+    event.preventDefault();
+    const menu = newMenu();
+    if (this.refResolved.get(ref.id)?.ok)
+      menu.addItem(item =>
+        item
+          .setTitle(t("ui.knowledge_ref_open"))
+          .setIcon("external-link")
+          .onClick(() => void this.openKnowledgeRef(ref))
+      );
+    if (this.canEditKnowledgeRefs())
+      menu.addItem(item =>
+        item
+          .setTitle(t("ui.knowledge_ref_remove"))
+          .setIcon("trash-2")
+          .setWarning(true)
+          .onClick(() => this.enqueue(() => this.removeKnowledgeRefById(ref.id)))
+      );
+    menu.showAtMouseEvent(event);
   }
   /** What the references on this map resolved to the last time they were read (memory only; never saved). */
   refResolved = new Map<string, RefResolution>();

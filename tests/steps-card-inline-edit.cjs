@@ -731,21 +731,23 @@ test('More lists card settings, the summary bracket, note style and the other to
   assert.ok(leaf.find(i => i.title === 'Add another type').sub.list.length >= 6, 'the topic types are in the submenu');
   assert.deepEqual(knownRows(more('branch').map(i => i.title)).slice(0, 5), ['Card settings…', 'Focus on this branch', 'Add summary', 'Select subcards', 'Add summary bracket']);
 });
-test('right-click on one card: the toolbar actions, then the ⋯ list in its order, Remove last; Collapse only with subtopics; no picture-book entry on a map without a book', async () => {
+test('right-click on one card: the few actions used most, Remove, then More with the whole list in its order; Collapse only with subtopics; no picture-book entry on a map without a book', async () => {
   const h = await harness();
   const node = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
   const contextMenu = key => menuTitles(h, m => {
     h.view.uiParts.newMenu = () => m; h.view.summaries.canEditSummary = () => true;
     const card = h.card(key); card.closest = () => card;
     h.view.onCanvasContextMenu({ target: { closest: sel => (sel === '.vam-node' ? card : null) }, preventDefault() {}, clientX: 5, clientY: 5 });
-  }).map(i => i.title);
-  const leaf = contextMenu('leaf');
-  // B07: the toolbar's actions (B08: Style…, Open note), a separator, then the ⋯ list as it is (Copy as reference: F01).
-  assert.deepEqual(knownRows(leaf), ['Style…', 'Open note', '—', 'Card settings…', 'Add summary', 'Add summary bracket', 'Note style…', '—', 'Add subcard', 'Add sibling card', 'Add another type', 'Copy as reference', 'Impact analysis', '—', 'Remove from map']);
+  });
+  /** The titles under More, which holds every action that is not in front. */
+  const more = key => contextMenu(key).find(i => i.title === 'More').sub.list.map(i => i.title);
+  const leaf = [...contextMenu('leaf').map(i => i.title), ...more('leaf')];
+  assert.deepEqual(knownRows(contextMenu('leaf').map(i => i.title)), ['Open note', 'Add subcard', 'Add sibling card', 'Remove from map']);
+  assert.deepEqual(knownRows(more('leaf')).filter(title => title !== '—'), ['Style…', 'Card settings…', 'Add summary', 'Add summary bracket', 'Note style…', 'Add another type', 'Copy as reference', 'Impact analysis']);
   for (const gone of ['Research this card', 'This card', 'Select subcards', 'Picture book', 'Collapse subcards']) assert.ok(!leaf.includes(gone), `${gone} is not in a leaf card's menu`);
-  assert.ok(contextMenu('branch').includes('Collapse subcards'), 'a card with subtopics offers Collapse');
+  assert.ok(more('branch').includes('Collapse subcards'), 'a card with subtopics offers Collapse');
   node('branch').collapsed = true;
-  assert.ok(contextMenu('branch').includes('Expand subcards'), 'a folded card offers Expand');
+  assert.ok(more('branch').includes('Expand subcards'), 'a folded card offers Expand');
   let tab = 0; h.view.cardMenu.openNoteInTab = () => tab++;
   const open = menuTitles(h, m => h.view.cardMenu.addCardMenuActions(m, node('leaf'))).find(i => i.title === 'Open note');
   open.run({ metaKey: true }); assert.equal(tab, 1, 'Cmd-click on Open note opens a new tab');

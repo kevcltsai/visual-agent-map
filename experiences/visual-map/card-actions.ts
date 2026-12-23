@@ -26,6 +26,7 @@ export type CardActionId =
   | "focus-branch"
   | "leave-focus"
   | "open-note"
+  | "related"
   | "rename"
   | "add-summary-field"
   | "card-settings"
@@ -49,7 +50,9 @@ export type CardActionId =
   | "merge"
   | "multi-research"
   | "move-to"
+  | "merge-plain"
   | "synthesize"
+  | "synthesize-setup"
   | "copy-to"
   | "add-frame"
   | "summary-add-selected"
@@ -96,6 +99,8 @@ export interface CardActionHost {
   rewriteSummary(node: MapNode): void;
   /** The Style popover (style-popover.ts) under the card's toolbar Style button (`opener`). */
   openStyle(node: MapNode, opener?: HTMLElement): void;
+  /** 「相關卡片」 of a card that is not open for reading: the list in a small window under the button. */
+  openRelated(node: MapNode, opener?: HTMLElement): void;
   rename(node: MapNode): void;
   openNote(node: MapNode, newTab: boolean): void;
   addSummaryField(node: MapNode): void;
@@ -128,9 +133,13 @@ export interface CardActionHost {
   /** The selection's Size popover (batch-popover.ts) above its button (`opener`) in the selection bar. */
   openBatchSize(opener?: HTMLElement): void;
   merge(): void;
+  /** The selection joined into one card as written, without AI. */
+  mergePlain(): void;
   multiResearch(): void;
   chooseParent(copy: boolean): void;
   synthesize(): void;
+  /** The window that sets an integration up first: its name, direction, sources and style. */
+  synthesizeSetup(): void;
   addFrame(): void;
   setAiLock(nodes: readonly MapNode[], locked: boolean): void;
   removeSelected(): void;
@@ -181,6 +190,8 @@ export interface CardActionContext {
   aimMap: boolean;
   /** The card is a chapter of this map's picture book (chapterRewrite.addMenu has rows). */
   bookMenu(): boolean;
+  /** There is another map to find related cards in, and the card shows no tab for it (a card open for reading has one). */
+  relatedOffered?(): boolean;
   /** Why the selection cannot be merged (mergeCheck), or null. */
   mergeBlock(): TranslationKey | null;
   multiResearchRunning(): boolean;
@@ -263,6 +274,13 @@ const selectionLock = (ctx: CardActionContext): CardAvailability => {
     ? { ok: false, reasonKey: "ui.selection_locked_one_0", reasonArgs: [ctx.titles(locked)] }
     : { ok: false, reasonKey: "ui.selection_locked_0_1", reasonArgs: [locked.length, ctx.titles(locked)] };
 };
+const mergeAvailable = (ctx: CardActionContext): CardAvailability =>
+  then(gate(ctx, ["bookAi"]), () =>
+    then(selectionLock(ctx), () => {
+      const reason = ctx.mergeBlock();
+      return reason ? off(reason) : OK;
+    })
+  );
 const branch = (ctx: CardActionContext, id: string): string[] => {
   const out = [id];
   for (let at = 0; at < out.length; at++)
@@ -375,6 +393,20 @@ const ACTIONS: readonly CardAction[] = [
     available: ctx =>
       ctx.surface === "command" ? OK : ctx.surface === "toolbar" ? gate(ctx, ["multiSelect"]) : gate(ctx, CARD),
     run: (ctx, options) => ctx.host.openNote(card(ctx), options?.newTab ?? false)
+  },
+  {
+    // It reads the other maps and changes nothing here, so a tab, a lock or loading does not hold it back.
+    id: "related",
+    onTab: true,
+    titleKey: "ui.related_cards",
+    icon: "waypoints",
+    scope: ["card"],
+    surfaces: ["toolbar"],
+    order: 42,
+    group: 2,
+    applies: ctx => !!ctx.node && !!ctx.note(ctx.node.id) && !!ctx.relatedOffered?.(),
+    available: ctx => gate(ctx, ["presentation", "multiSelect"]),
+    run: (ctx, options) => ctx.host.openRelated(card(ctx), options?.opener)
   },
   {
     id: "rewrite-summary",
@@ -734,13 +766,7 @@ const ACTIONS: readonly CardAction[] = [
     surfaces: ["toolbar"],
     order: 290,
     group: 1,
-    available: ctx =>
-      then(gate(ctx, ["bookAi"]), () =>
-        then(selectionLock(ctx), () => {
-          const reason = ctx.mergeBlock();
-          return reason ? off(reason) : OK;
-        })
-      ),
+    available: mergeAvailable,
     run: ctx => ctx.host.merge()
   },
   {
@@ -807,6 +833,29 @@ const ACTIONS: readonly CardAction[] = [
     available: ctx =>
       then(gate(ctx, ["bookAi"]), () => (ctx.ids.length < 2 ? off("ui.select_at_least_two_topics") : OK)),
     run: ctx => ctx.host.synthesize()
+  },
+  {
+    id: "synthesize-setup",
+    titleKey: "ui.synthesize_setup",
+    icon: "list-checks",
+    scope: ["multi"],
+    surfaces: ["more"],
+    order: 332,
+    group: 1,
+    available: ctx =>
+      then(gate(ctx, ["bookAi"]), () => (ctx.ids.length < 2 ? off("ui.select_at_least_two_topics") : OK)),
+    run: ctx => ctx.host.synthesizeSetup()
+  },
+  {
+    id: "merge-plain",
+    titleKey: "ui.merge_no_ai",
+    icon: "combine",
+    scope: ["multi"],
+    surfaces: ["more"],
+    order: 334,
+    group: 1,
+    available: mergeAvailable,
+    run: ctx => ctx.host.mergePlain()
   },
   {
     id: "copy-to",
@@ -900,9 +949,9 @@ export const CARD_ACTIONS: readonly CardAction[] = ACTIONS.map(action => ({
         : off(CARD_ACTION_REASONS.plainTab)
 }));
 
-/** The toolbar sets, in their order (B08, mockup §4): the card toolbar "AI | Style | Note" and the selection bar. ⋯ follows on a card. */
+/** The toolbar sets, in their order (B08, mockup §4): the card toolbar "AI | Style | Note | Related cards" and the selection bar. ⋯ follows on a card. */
 export const CARD_TOOLBAR: Readonly<Record<"card" | "multi", readonly CardActionId[]>> = {
-  card: ["ai", "style", "open-note"],
+  card: ["ai", "style", "open-note", "related"],
   multi: ["merge", "multi-research", "batch-color", "batch-size", "move-to", "finish-selection"]
 };
 
@@ -984,6 +1033,15 @@ export function ruleMoreSet(): CardActionId[] {
       !CARD_TOOLBAR.card.includes(action.id)
   ).map(action => action.id);
 }
+
+/** The rows a card's right-click shows itself, in their order; every other row of {@link ruleContextSet} is under its 「更多」. */
+export const CONTEXT_FRONT: readonly CardActionId[] = [
+  "open-note",
+  "brief-research",
+  "add-child",
+  "add-sibling",
+  "remove"
+];
 
 /** The card right-click (B07): the toolbar set (without what only the toolbar has), a separator, then the ⋯ set. */
 export function ruleContextSet(): (CardActionId | "separator")[] {

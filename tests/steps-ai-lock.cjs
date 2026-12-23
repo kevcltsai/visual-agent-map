@@ -575,20 +575,21 @@ test('05 merge: an AI merge with one locked source is refused before the AI and 
   assert.equal(h.contents.get(MAP), mapBefore);
 });
 
-test('05 merge: opening Merge on a selection with a locked topic shows the notice and offers no AI merge', async () => {
+test('05 merge: Merge on a selection with a locked topic shows the notice and joins the texts without AI; otherwise AI merges', async () => {
   const h = await mergeHarness();
   const [a, b] = h.nodes;
   await h.view.aiLockControl.setAiLock([b], true);
+  const began = [];
+  h.view.mergeFlow.startMergeDraft = async (_title, snapshot) => { began.push(['ai', snapshot.sources.length]); return true; };
+  h.view.mergeFlow.mergeSelected = async (title, snapshot) => { began.push(['plain', title, snapshot.sources.length]); };
   h.view.selection.replaceMulti([a.id, b.id]);
   h.view.mergeFlow.openMerge();
   assert.match(h.notices.join('\n'), LOCKED_NOTICE);
-  const modal = h.modals.at(-1);
-  assert.ok(modal, 'the dialog still opens for a merge by hand');
-  assert.equal(modal.ai, undefined, 'no AI merge is offered');
-  h.view.mergeFlow.mergeOpen = false;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(began, [['plain', h.view.notes.get(b.id).title, 2]], 'no AI merge; the locked card names it');
   h.view.selection.replaceMulti([a.id, h.nodes[2].id]);
   h.view.mergeFlow.openMerge();
-  assert.ok(h.modals.at(-1).ai, 'nothing locked: the AI merge is offered as before');
+  assert.deepEqual(began.at(-1), ['ai', 2], 'nothing locked: the AI merges at once');
 });
 
 test('05 merge: an AI merge of a topic related to a locked topic, or under a locked parent, is refused', async () => {

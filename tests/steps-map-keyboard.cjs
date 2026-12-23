@@ -166,12 +166,12 @@ test('A4: Backspace removes the same way; the notice is translated', async () =>
   assert.equal(translate('zh-TW', 'ui.removed_0_undo_available', 'Leaf'), '已移除「Leaf」，可復原');
 });
 
-test('A4: Delete on a card with subtopics opens the existing confirmation and removes nothing yet', async () => {
+test('A4: Delete on a card with subtopics asks nothing and takes the whole branch (steps-removed-branch.cjs has what is offered then)', async () => {
   const h = await harness();
   send(h, 'branch', 'Delete');
-  assert.deepEqual(modalNames(h), ['ChoiceModal']);
-  assert.equal(h.map().nodes.length, 4); await tick();
-  assert.equal(h.map().nodes.some(n => n.id === h.ids.branch), true);
+  await until(() => !h.map().nodes.some(n => n.id === h.ids.branch)); await tick(); await tick();
+  assert.deepEqual(modalNames(h), []);
+  assert.equal(h.map().nodes.some(n => n.id === h.ids.kid), false);
 });
 
 test('A4: a merging card is refused with the merge Notice and nothing is removed', async () => {
@@ -618,17 +618,12 @@ test('A8 gap K2: F2 on the card during IME composition does not open the title f
 });
 
 // Delete on a branch was only tested up to the dialog; the chosen removal must be one undoable step.
-test('A8 coverage K3: Delete on a branch, "remove only this node": one history entry, the child becomes a root, Undo restores it', async () => {
+test('A8 coverage K3: Delete on a branch: one history entry, Undo restores the card and its child under it', async () => {
   const h = await harness();
   const before = h.view.history.past.length;
   send(h, 'branch', 'Delete');
-  const modal = h.modals.at(-1); assert.equal(modal.constructor.name, 'ChoiceModal');
-  const buttons = findAll(modal.contentEl, () => true).flatMap(e => e.choiceButtons ?? []);
-  assert.ok(buttons.length >= 2, 'the dialog offers both removals');
-  buttons[0].run();
   await until(() => !h.map().nodes.some(n => n.id === h.ids.branch)); await tick(); await tick();
   assert.equal(h.view.history.past.length, before + 1, 'one history entry');
-  assert.equal(h.map().nodes.find(n => n.id === h.ids.kid).parentId ?? null, null, 'the child became a root');
   await h.view.historyTravel.travel(false); await tick();
   assert.equal(h.map().nodes.find(n => n.id === h.ids.kid).parentId, h.ids.branch, 'Undo restores the child under the branch');
 });

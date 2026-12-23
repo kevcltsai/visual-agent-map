@@ -1,3 +1,4 @@
+import { readClosedHints } from "./core/closed-hints";
 import { parseRecipeRef, STYLE_KINDS } from "./ai/note-style-recipe";
 import { normalizeTemplates } from "./ai/detail-templates";
 import { normalizePresets } from "./ai/prompt-presets";
@@ -153,7 +154,9 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     mapChatFindImages: true,
     findVideos: true,
     planThenSearch: false,
-    mapChatRecords: saved?.mapChatRecords === true,
+    // A new install saves conversations. Saved settings that say off, or nothing, stay off here: `adoptMapChatRecords` decides.
+    mapChatRecords: saved ? saved.mapChatRecords === true : DEFAULT_SETTINGS.mapChatRecords,
+    ...(saved?.mapChatRecordsChosen === true ? { mapChatRecordsChosen: true } : {}),
     autoTidyOnFold: saved?.autoTidyOnFold === true,
     bookPlanModel: bookModel("bookPlanModel", DEFAULT_SETTINGS.bookPlanModel),
     bookWriteModel,
@@ -190,28 +193,15 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
       : {}),
     markdownSelectionAiAutoOpen: saved?.markdownSelectionAiAutoOpen !== false,
     addDiagramsAfterResearch: true,
-    ...(researchSwitchesDropped(saved) || saved?.researchSwitchesDropped === true
-      ? { researchSwitchesDropped: true }
-      : {}),
     workspaceInitialized: saved ? saved.workspaceInitialized !== false : false,
     canvasHintSeen: saved?.canvasHintSeen === true,
+    closedHints: readClosedHints(saved?.closedHints),
+    mapView: saved?.mapView === "all" ? "all" : "levels",
+    legendSeen: typeof saved?.legendSeen === "number" ? saved.legendSeen : 0,
     beginnerGuide: normalizeBeginnerGuide(saved?.beginnerGuide),
     ...(typeof saved?.reportedRecoveryFiles === "string" && saved.reportedRecoveryFiles
       ? { reportedRecoveryFiles: saved.reportedRecoveryFiles }
       : {}),
     ...(feedback ? { feedback } : {})
   };
-}
-
-/**
- * A saved data.json that still turns off a research switch that no longer exists (pictures, videos, charts) or turns on the plan
- * step: the research now does otherwise, which the user is told once (the settings are then saved without them).
- */
-export function researchSwitchesDropped(saved: Partial<Settings> | null | undefined): boolean {
-  return (
-    saved?.mapChatFindImages === false ||
-    saved?.findVideos === false ||
-    saved?.addDiagramsAfterResearch === false ||
-    saved?.planThenSearch === true
-  );
 }

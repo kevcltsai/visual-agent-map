@@ -170,15 +170,22 @@ export class LevelView {
   drawsOnMap(): void {
     if (this.active) new Notice(t("ui.level_drawn_in_all"));
   }
-  /** The field on the map closed without a repaint. This view comes back once what the press that left it started is over: a drag, or a small window it opened. */
+  /** The field on the map closed without a repaint: this view comes back once what the press that left it started is over. */
   comesBack(): void {
+    if (this.coming) return;
+    this.coming = true;
     window.setTimeout(() => {
-      const canvas = this.host.mapCanvas();
-      if (this.active || !this.wanted() || !canvas.viewportEl?.isConnected) return;
-      const popover = canvas.viewportEl.ownerDocument.querySelector(".vam-batch-popover");
-      if (canvas.pointerHeld || popover) this.comesBack();
+      this.coming = false;
+      if (this.active || !this.wanted() || !this.host.mapCanvas().viewportEl?.isConnected) return;
+      if (this.held()) this.comesBack();
       else this.host.render();
     }, 250);
+  }
+  private coming = false;
+  /** A drag, or a small window of the selection bar: a repaint would end it. */
+  private held(): boolean {
+    const { pointerHeld, viewportEl } = this.host.mapCanvas();
+    return pointerHeld || !!viewportEl?.ownerDocument.querySelector(".vam-batch-popover");
   }
   /** True while 逐層看 draws this card (also one it does not show right now). */
   holds(id: string): boolean {
@@ -1190,6 +1197,7 @@ export class LevelView {
         this.queued = false;
         if (!stage.isConnected) return;
         const on = this.wanted();
+        if (on && !this.active && this.held()) return this.comesBack();
         if (
           on !== this.active &&
           (this.active ||

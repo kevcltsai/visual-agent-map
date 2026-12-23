@@ -242,6 +242,28 @@ test('a frame that cannot be drawn, or is gone, does not keep the map waiting fo
   assert.equal(levels.showing, true, 'the frame was removed or another map was opened');
 });
 
+test('逐層看 comes back after a name was typed on the map only when no button is down and no small window is open', async () => {
+  const h = await harness(), { levels, mapCanvas } = h.view;
+  let popover = null, renders = 0, held = true;
+  mapCanvas.viewportEl = Object.assign(dom.element('div'), { isConnected: true, ownerDocument: { querySelector: () => popover } });
+  Object.defineProperty(mapCanvas, 'pointerHeld', { get: () => held });
+  h.view.render = () => { renders += 1; };
+  const wait = () => new Promise(resolve => setTimeout(resolve, 300));
+  h.view.summaries.pendingSummary = { id: 'sum-1', members: [h.id('A')] };
+  levels.settle();
+  h.view.summaries.pendingSummary = null;
+  levels.map = h.view.map;
+  levels.comesBack();
+  await wait();
+  assert.equal(renders, 0, 'a drag goes on');
+  held = false; popover = {};
+  await wait();
+  assert.equal(renders, 0, 'the colours stay open');
+  popover = null;
+  await wait();
+  assert.equal(renders, 1);
+});
+
 test('one card ticked with a key and taken off again by the mode button: picking starts empty and stays on', async () => {
   const h = await harness(), { levels, selection } = h.view;
   h.view.selectionState.applySelectionChange = () => levels.paintPicks();

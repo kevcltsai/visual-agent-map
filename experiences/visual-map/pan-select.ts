@@ -50,13 +50,19 @@ export class PanSelect {
     const startX = event.clientX,
       startY = event.clientY;
     const already = new Set(this.host.selection().state.multiSelected);
+    // The cards one sees: where 逐層看 draws a card, that one and not the map's own card hidden behind it.
+    const known = new Set(this.host.session().map?.nodes.map(node => node.id));
     const cards = Array.from(
-      this.host.mapCanvas().stageEl?.querySelectorAll<HTMLElement>(".vam-node[data-node-id]") ?? []
-    ).map(card => ({
-      card,
-      id: card.dataset.nodeId ?? "",
-      rect: card.getBoundingClientRect()
-    }));
+      this.host
+        .mapCanvas()
+        .stageEl?.querySelectorAll<HTMLElement>(".vam-node[data-node-id]:not(.is-in-levels), .vam-level-card") ?? []
+    )
+      .map(card => ({
+        card,
+        id: card.dataset.nodeId ?? card.dataset.levelId ?? "",
+        rect: card.getBoundingClientRect()
+      }))
+      .filter(({ id }) => known.has(id));
     const box = viewport.createDiv("vam-marquee");
     box.setAttr("aria-hidden", "true");
     viewport.setPointerCapture(event.pointerId);

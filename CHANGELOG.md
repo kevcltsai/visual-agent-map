@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- "Level by level": you can now pick several cards without the map changing to "All summaries". Ctrl or Cmd and a click ticks cards on the whole map, in the list on the left and among the cards you are reading; research, merge, color, move and remove start from there, and afterwards the card you were reading is still open where you left it. Esc ends the picking first. Only naming a frame or a bracket still shows "All summaries", and "Level by level" comes back when the text is typed.
 - Full research is meant to be faster and lighter: up to three AI look-ups share a card's sections and run at the same time, each web page is opened once and at most 15 are asked for in all, and the picture is searched for while the text is being checked.
 - The tokens shown before a research starts are estimated anew: they were measured with an older model and came out too low. A card now shows about 0.6M to 1.3M for a full research and 0.14M to 0.21M for a quick one.
 - Research no longer replaces a card's Detailed summary with one sentence. Quick research, Full research, Research all and Integrate keep the paragraph and change only what the new findings contradict; a reply that comes back as one sentence is not used for it.

@@ -181,6 +181,7 @@ export class ChatMapLinks {
   openAddBoundary(): void {
     const ids = [...this.selection.state.multiSelected];
     if (!this.map || !ids.length) return;
+    if (this.summaries.foldedAway(ids)) return void new Notice(t("ui.level_folded_in_all"));
     this.mapQueue.enqueue(async () => {
       const id = await this.summaries.addBoundary(ids);
       if (id && !this.closed) this.summaries.editBoundaryLabel(id);

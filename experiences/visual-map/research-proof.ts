@@ -58,6 +58,7 @@ import {
   noteSentences,
   openReasons,
   reworded,
+  wasRead,
   type Backed,
   type CitedSentence,
   type SourceAnswer
@@ -73,6 +74,7 @@ import {
   owesSource,
   removeUnfound,
   saysNothing,
+  stillStating,
   statesNumber,
   unfoundNumbers,
   withoutAmounts,
@@ -609,8 +611,8 @@ export class ResearchProof {
           }
         });
         for (const item of unfound) if (item.fate === "unread") unreadNumbers.set(item.sentence, item.emptyPage);
-        const cut = (text: string, chapter: 1 | 2): string => {
-          const mine = unfound.filter(item => item.fate === "gone" && item.sentence.chapter === chapter);
+        const cut = (text: string, chapter: 1 | 2, list: readonly Unfound[] = unfound): string => {
+          const mine = list.filter(item => item.fate === "gone" && item.sentence.chapter === chapter);
           // The user's own summary is not the run's text to cut.
           if (!mine.length || (chapter === 1 && summaryLeftByProof(saved))) {
             kept.push(...mine);
@@ -628,6 +630,28 @@ export class ResearchProof {
         const before = removed.length;
         summaryOut = cut(summaryOut, 1);
         detail = cut(detail, 2);
+        const bodyStates = new Set(measuresOf(proofBody(detail)).map(item => item.amount));
+        // One confirmed although it states a number that just went is open after all; in the summary it goes too, unless the body has it.
+        const half = stillStating(
+          backed,
+          unfound.filter(item => item.fate === "gone" && !kept.includes(item)).flatMap(item => item.numbers),
+          [...sources.filter(wasRead).map(item => item.text), ...pages.values()].filter(Boolean)
+        );
+        if (half.length) {
+          const reopened = half.map(({ sentence }) => ({
+            sentence,
+            answer: { id: sentence.id, verdict: "absent" as const, proofs: [], year: "" }
+          }));
+          backed = backed.filter(item => !half.some(({ sentence }) => sentence === item.sentence));
+          openNow = [...openNow, ...reopened];
+          changed.push(...reopened);
+          doubted.push(...reopened.map(item => namedAs(item.sentence.raw)));
+          const also = half
+            .filter(item => item.sentence.chapter === 1 && item.numbers.some(number => !bodyStates.has(number.amount)))
+            .map((item): Unfound => ({ ...item, fate: "gone" }));
+          unfound.push(...also);
+          summaryOut = cut(summaryOut, 1, also);
+        }
         const cutNow = removed.slice(before);
         gone.push(...cutNow.map(item => item.text));
         claimsRemoved += cutNow.length;
@@ -636,12 +660,13 @@ export class ResearchProof {
           const lost = unfound.filter(item => item.fate === "gone" && !kept.includes(item));
           const numbers = lost.flatMap(item => item.numbers);
           detail = withoutStaleCharts(detail, numbers);
-          const states = new Set(measuresOf(`${summaryOut}\n${proofBody(detail)}`).map(item => item.amount));
-          const nowhere = new Set(numbers.map(item => item.amount).filter(amount => !states.has(amount)));
+          const nowhere = new Set(numbers.map(item => item.amount).filter(amount => !bodyStates.has(amount)));
           if (previewOut !== undefined) previewOut = withoutAmounts(previewOut, nowhere) ?? summaryOut;
           const raws = lost.map(item => item.sentence.raw);
           const inLost = (quote: string): boolean => raws.some(raw => raw.includes(quote));
-          outcome.unverified = proof.unverifiedQuotes.filter(quote => !inLost(quote)).length;
+          outcome.unverified =
+            proof.unverifiedQuotes.filter(quote => !inLost(quote)).length +
+            half.filter(({ sentence }) => !raws.includes(sentence.raw)).length;
           problemsGone = proof.problemQuotes.filter(inLost).length;
           outcome.unchanged = Math.max(proof.problems - problemsGone, 0);
         }

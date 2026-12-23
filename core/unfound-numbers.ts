@@ -13,7 +13,7 @@ import {
   sourceNumbers,
   speakAlike
 } from "./number-coverage";
-import { workedOut, type Written } from "./source-number-check";
+import { holds, pageAmountsOf, workedOut, type Written } from "./source-number-check";
 import { ESTIMATED } from "./source-quotes";
 import {
   bare,
@@ -24,6 +24,7 @@ import {
   RULE,
   TABLE,
   wasRead,
+  type Backed,
   type CitedSentence,
   type SourceAnswer
 } from "./source-check";
@@ -125,6 +126,28 @@ export function unfoundNumbers({ open, sources, more = [], named }: UnfoundInput
         ...(empty ? { emptyPage: empty.id } : {})
       }
     ];
+  });
+}
+
+/**
+ * Of the sentences the proofread confirmed, the ones that state a number just taken out elsewhere and that neither the passage copied for
+ * them holds nor any page beside their own subject: a sentence with two facts is easily confirmed for one of them. With those numbers.
+ */
+export function stillStating(
+  confirmed: readonly Backed[],
+  lost: readonly Written[],
+  pages: readonly string[]
+): { sentence: CitedSentence; numbers: Written[] }[] {
+  const amounts = new Set(lost.map(item => item.amount));
+  if (!amounts.size) return [];
+  const find = numberFinder(pages);
+  return confirmed.flatMap(({ sentence, shown }) => {
+    if (!owesSource(sentence.text)) return [];
+    const copied = pageAmountsOf(shown.join("\n"));
+    const numbers = measuresOf(sentence.text).filter(
+      number => amounts.has(number.amount) && !holds(copied, number) && !find(number, sentence.text, "", !!sentence.row)
+    );
+    return numbers.length ? [{ sentence, numbers }] : [];
   });
 }
 

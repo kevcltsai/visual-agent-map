@@ -276,7 +276,7 @@ export class BookBar {
       },
       openChapter: nodeId => void this.openBookChapter(nodeId),
       openIssues: () => void this.openBookOpenIssues(),
-      hints: this.hintsOf(read.data.runId, state.ai.hints),
+      hints: this.hintsOf(read.data.runId, state.ai.advisory),
       skipItem: {
         set: (ref, on) => void this.skipBookItem(path, ref, on),
         recent: ref => !!this.bookSkipped?.items.has(JSON.stringify(ref))

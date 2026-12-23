@@ -18,11 +18,14 @@ export function drawDoneCounts(
   hints?: DoneHints
 ): void {
   const inBook = counted(chapters, "ui.book_bar_chapters_one", "ui.book_bar_chapters_0");
-  const left = hints?.closed ? 0 : ai.hints;
+  const left = ai.advisory;
   const text = again
     ? t("ui.book_bar_fix_again_0_1_2", again.done, again.total, ai.open)
     : left > 0
-      ? t("ui.book_bar_done_hints_0_1", inBook, left)
+      ? // Closed, it does not turn into "0 problems": what the reader skipped is among the hints.
+        hints?.closed
+        ? inBook
+        : t("ui.book_bar_done_hints_0_1", inBook, left)
       : t(
           "ui.book_bar_done_0_1_2",
           inBook,
@@ -30,7 +33,7 @@ export function drawDoneCounts(
           ai.open
         );
   parent.createSpan({ cls: "vam-book-bar-counts vam-book-done-counts", text });
-  if (again || left === 0 || !hints) return;
+  if (again || left === 0 || !hints || hints.closed) return;
   const close = parent.createEl("button", {
     cls: "vam-book-link vam-book-hints-close",
     text: "×",

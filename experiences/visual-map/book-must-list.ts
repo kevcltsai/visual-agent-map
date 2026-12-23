@@ -40,8 +40,6 @@ export interface BookAiNumbers {
   fixing: number;
   open: number;
   advisory: number;
-  /** The advisory ones the reader did not skip: what the bar counts. */
-  hints: number;
   fixed: number;
   /** The reader skipped a proofread that did not finish: the book is written, but never reads as finished. */
   unchecked?: true;
@@ -128,7 +126,6 @@ export function aiNumbers(
     fixing,
     open: items.filter(item => !item.skipped).length + Math.max(0, needsReview - named),
     advisory,
-    hints: advisory - items.filter(item => item.skipped).length,
     fixed,
     ...(items.some(item => item.skipped && item.ref.kind === "check") ? { unchecked: true as const } : {}),
     items

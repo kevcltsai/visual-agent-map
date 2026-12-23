@@ -159,15 +159,15 @@ test('styleChoiceField: the select lists "Keep (X)", then Built-in and Mine grou
   const bare = dom.element('div');
   const field = fields.styleChoiceField(bare, { current: 'X' });
   const names = dom.findAll(dom.byLabel(bare, 'Note style for this run'), i => i.tag === 'option').map(i => i.text);
-  assert.deepEqual(names, ['Keep (X)', 'General research', 'Atomic note', 'Hypothesis test', 'Evidence record', 'Conclusion', 'Action plan', 'Textbook']);
+  assert.deepEqual(names, ['Keep (X)', 'AI suggested', 'General research', 'Atomic note', 'Hypothesis test', 'Evidence record', 'Conclusion', 'Action plan', 'Textbook']);
   assert.equal(field.style(), undefined);
 });
 
-test('styleChoiceField: a topic-only style (AI suggested) is never listed in a run\'s choice, and cannot be set by code', () => {
-  const h = choice([...recipes, recipe('builtin:ai-suggested', 'AI suggested', { topicOnly: true, noCopy: true })]);
-  assert.deepEqual(optionValues(h.select), ['', 'builtin:general', 'builtin:textbook', 'file:Mine', 'file:Broken']);
+test('styleChoiceField: AI suggested is listed first in a run\'s choice and can be chosen', () => {
+  const h = choice([recipe('builtin:ai-suggested', 'AI suggested', { topicOnly: true, noCopy: true }), ...recipes]);
+  assert.deepEqual(optionValues(h.select), ['', 'builtin:ai-suggested', 'builtin:general', 'builtin:textbook', 'file:Mine', 'file:Broken']);
   h.toggle.click(); h.select.value = 'builtin:ai-suggested'; h.select.fire('change');
-  assert.equal(h.field.style(), undefined);
+  assert.equal(h.field.style(), 'builtin:ai-suggested');
 });
 
 test('styleChoiceField: a style file with a problem is disabled with its reason and Open this file, and cannot be sent even when set by code (counter-example 7)', () => {
@@ -232,7 +232,7 @@ test('stylePickerFor: recipes() is the store\'s listRecipes() as it is; builtinR
   assert.equal(builtins.length, 9); eq(builtins.filter(i => i.aimOnly).map(i => i.ref), ['builtin:aim']);
   eq(builtins.filter(i => i.topicOnly).map(i => i.ref), ['builtin:ai-suggested']);
   eq(builtins.find(i => i.ref === 'builtin:ai-suggested').name, 'AI suggested');
-  eq(builtins.map(i => i.ref).slice(0, 2), ['builtin:general', 'builtin:atomic']);
+  eq(builtins.map(i => i.ref).slice(0, 2), ['builtin:ai-suggested', 'builtin:general']);
   const textbook = builtins.find(i => i.ref === 'builtin:textbook');
   eq([textbook.name, textbook.structure.name, textbook.voice.name, textbook.format.name, textbook.update], ['Textbook', 'Intro + six', 'Professional', 'Standard format', 'merge']);
   const listed = [recipe('builtin:general', 'General research'), mineRecipe];
@@ -241,11 +241,9 @@ test('stylePickerFor: recipes() is the store\'s listRecipes() as it is; builtinR
   assert.equal(withList.list, undefined);
 });
 
-test('P4 research dialogs: the three that choose a style for one run all go through styleChoiceField, which never lists AI suggested (decisions #6)', () => {
+test('P4 research dialogs: the three that choose a style for one run all go through styleChoiceField', () => {
   const fs = require('node:fs'), path = require('node:path');
   for (const file of ['multi-research-modal.ts', 'outline-import-modal.ts', 'modals.ts'])
     assert.match(fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map', file), 'utf8'), /styleChoiceField\(/, file);
-  const h = choice([...recipes, recipe('builtin:ai-suggested', 'AI suggested', { topicOnly: true, noCopy: true })]);
-  assert.ok(!optionValues(h.select).includes('builtin:ai-suggested'));
 });
 

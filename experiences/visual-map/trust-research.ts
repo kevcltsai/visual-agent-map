@@ -441,7 +441,7 @@ export class TrustResearch {
         picked ?? (multiSelected.size ? multiSelected : selected ? [selected] : []),
         this.plugin.settings.webResearch !== false,
         ids => void this.run(ids),
-        () => this.plugin.openSettingsTab(),
+        () => this.plugin.openSettingsTab("research"),
         mapName
       )
     );

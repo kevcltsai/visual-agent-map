@@ -176,7 +176,7 @@ test('listRecipes: nine built-ins (the AIM report is aimOnly and the only one; t
   assert.equal(items.filter(item => item.kind === 'builtin').length, 9);
   assert.deepEqual(plain(items.filter(item => item.aimOnly).map(item => item.ref)), ['builtin:aim']);
   assert.deepEqual(plain(items.filter(item => item.topicOnly).map(item => item.ref)), ['builtin:ai-suggested']);
-  assert.deepEqual(plain(items.filter(item => item.noCopy).map(item => item.ref)), ['builtin:aim', 'builtin:ai-suggested']);
+  assert.deepEqual(plain(items.filter(item => item.noCopy).map(item => item.ref)), ['builtin:ai-suggested', 'builtin:aim']);
   const byRef = Object.fromEntries(items.map(item => [item.ref, item]));
   assert.deepEqual(plain(byRef['builtin:hypothesis'].usedByKinds), []);
   assert.deepEqual(plain(byRef['builtin:general'].usedByKinds), ['hypothesis'], 'a plain topic now starts from AI suggested, so general research is used only where it is saved');

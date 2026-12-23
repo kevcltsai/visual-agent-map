@@ -2262,7 +2262,6 @@ export class VisualAgentMapView extends ItemView {
   get summaries(): Summaries {
     return (this.summariesState ??= new Summaries({
       session: () => this.session,
-      plugin: () => this.plugin,
       canvasItemEdits: () => this.canvasItemEdits,
       mapCanvas: () => this.mapCanvas,
       mapLayout: () => this.mapLayout,
@@ -2272,6 +2271,7 @@ export class VisualAgentMapView extends ItemView {
       enqueue: work => this.mapQueue.enqueue(work),
       render: () => this.render(),
       newMenu: nodeId => this.uiParts.newMenu(nodeId),
+      reveal: el => this.mapCamera.reveal(el),
       notesLoading: () => this.noteLoading.notesLoading(),
       onTab: id => this.treeProof.plain.holds(id)
     }));
@@ -2807,8 +2807,7 @@ export class VisualAgentMapView extends ItemView {
     this.emptyMap.emptyMapEl = null;
     // The dragged card is about to be replaced, so its pointer events would never arrive and the drag would stay "on".
     this.canvasHold.dragCleanup?.();
-    // A repaint replaces the text editor's textarea: keep what was typed and reopen it afterwards (not a blur commit).
-    if (this.textNodes.suspendTextEdit) this.textNodes.textEditDraft = this.textNodes.suspendTextEdit();
+    this.canvasImageLayer.suspendEdits();
     if (this.closed) return;
     this.treeProof.plain.settle();
     // The outline lists the notes' titles and summaries: it waits for the final paint rather than show a half-read map.
@@ -3099,6 +3098,7 @@ export class VisualAgentMapView extends ItemView {
       for (const node of shown) this.renderNode(node, cut);
     });
     this.canvasImageLayer.renderCanvasItems();
+    this.topicRemoval.paintRemovedBranch();
     this.knowledgeRefLayer.paintKnowledgeRefs();
     this.planPreview.paintGhosts();
     // A book bar that just took the keyboard keeps it: the card that held it before this repaint must not take it back.

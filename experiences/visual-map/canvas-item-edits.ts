@@ -100,9 +100,11 @@ export class CanvasItemEdits {
     id: string,
     change: (items: readonly CanvasItem[]) => CanvasItem[],
     /** Runs on the same map in the same undo step once the items are written (a text block's followers are laid out here; a ring moving with its picture). */
-    after?: (map: MapDocument) => void
+    after?: (map: MapDocument) => void,
+    /** A new frame is named while its cards are still selected. */
+    whileSelecting = false
   ): Promise<void> {
-    if (!this.map || !this.canEditCanvasItems()) return;
+    if (!this.map || (whileSelecting ? this.notesLoading() : !this.canEditCanvasItems())) return;
     if (!this.map.canvasItems?.some(item => (item as { id?: unknown }).id === id)) return;
     const cards = (items: readonly CanvasItem[] = []): string[] =>
       cardsOfItem(items.find(item => (item as { id?: unknown }).id === id));

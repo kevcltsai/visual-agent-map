@@ -60,6 +60,7 @@ async function harness() {
   view.openDetails = () => {}; view.render = () => {};
   view.mapWrite.hydrate = async () => { view.notes = new Map(await Promise.all(view.map.nodes.map(async n => [n.id, await repo.readNote(n.path)]))); };
   await view.mapWrite.hydrate();
+  view.suggested.cards.shown = true;
   const [root, branch] = view.map.nodes.map(node => node.id);
   const researched = () => { for (const id of [root, branch]) if (view.notes.get(id)) Object.assign(view.notes.get(id), { status: 'completed', detail: DETAIL }); };
   researched();
@@ -68,6 +69,24 @@ async function harness() {
   const undo = async () => { await view.historyTravel.travel(false); researched(); };
   return { view, repo, root, branch, stored, settled, undo, researched, contents };
 }
+
+// Owner 2026-12-24: "我想要先把這個功能給拿掉. 整個心智圖變得太吵了".
+test('switched off, as VAM ships it: nothing is offered anywhere, a note shows its whole text, and what was dealt with stays on the map', async () => {
+  const h = await harness();
+  await h.settled(() => h.view.suggested.cards.dismiss([{ id: h.branch, titles: ['甲怎麼做'] }]));
+  h.view.suggestedState = undefined;
+  const { cards, list } = h.view.suggested;
+  assert.equal(cards.shown, false);
+  assert.deepEqual(plain([cards.all(), cards.of(h.root), h.view.suggested.opener()]), [[], [], null]);
+  assert.equal(cards.textWithout(h.root, DETAIL), DETAIL);
+  const card = dom.element('div');
+  card.isConnected = true;
+  h.view.mapCanvas.cardEls = new Map([[h.root, card]]);
+  h.view.selection.state.selected = h.root;
+  list.sync();
+  assert.equal(card.children.length, 0);
+  assert.deepEqual(plain((await h.stored()).find(node => node.id === h.branch).suggestionsLeft), ['乙有多久？']);
+});
 
 test('several cards at once: every one hangs under its own card with only a title, and one undo takes them all back', async () => {
   const h = await harness();

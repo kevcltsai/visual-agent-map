@@ -1,7 +1,7 @@
 import { composeDeepSummary, DEEP_SUMMARY_MAX_POINTS, deepSummaryOf } from "../../deep-summary";
 import { neutralizeUnsafeMermaid } from "../../../ai/mermaid-safety";
 import { parsePictureSlots } from "../../picture-slots";
-import { summaryWidth, truncateSummary } from "../../../ai/result-utils";
+import { SUMMARY_LIMIT, summaryWidth, truncateSummary } from "../../../ai/result-utils";
 import { wikimediaThumbnail, wikimediaThumbnails } from "../../image-candidates";
 import type { AiResult, TreeProposalDraft, PlanFigureReport } from "../../../ai/types";
 import { parseClaims } from "../../claim-check";
@@ -125,7 +125,7 @@ function parseTreeProposals(value: unknown): TreeProposalDraft[] {
   return drafts;
 }
 
-/** A reply shorter than this share of the 詳細摘要 it was to keep up to date is no update of it. */
+/** A paragraph reply that fits in a one-sentence summary, or is shorter than this share of the 詳細摘要 it was to keep up to date, is no update of it. */
 const KEPT_SHARE = 0.5;
 /** How much longer than before an updated paragraph may get. */
 const PARAGRAPH_GROWTH = 1.2;
@@ -145,7 +145,9 @@ function summaryText(reply: string, deep?: string): string {
       : deep;
   const paragraph = reply.trim().replace(/\s*\n\s*(?:[-*]\s+)?/g, " ");
   const width = summaryWidth(deep);
-  return summaryWidth(paragraph) < width * KEPT_SHARE ? deep : truncateSummary(paragraph, width * PARAGRAPH_GROWTH);
+  return summaryWidth(paragraph) <= Math.max(SUMMARY_LIMIT, width * KEPT_SHARE)
+    ? deep
+    : truncateSummary(paragraph, width * PARAGRAPH_GROWTH);
 }
 
 /** The text without the Mermaid charts that `before` does not have. */

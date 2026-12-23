@@ -1024,6 +1024,9 @@ test('the request for a card with a detailed summary shows it and asks for the s
   const { taskPrompt } = load('core/steps/task/render.ts');
   const context = { title: 'Rent', summary: PARAGRAPH, rules: '', detail: '', task: 'x', ancestors: '', workingFindings: '', sourceContext: '', mode: 'task', researchMode: 'local', researchDepth: 'fast', visualMode: 'off', notePreview: true, planBrief: 'B' };
   const ask = extra => taskPrompt({ ...context, ...extra }, 'zh-TW');
+  const { taskResponseShape } = load('core/steps/task/schemas.ts');
+  const field = extra => taskResponseShape({ ...context, ...extra }, 'zh-TW').schema.properties.summary.description;
+  assert.ok(!field({}).includes('一句') && field({ summary: ONE_LINE }).includes('一句'), 'the reply format asks for the same');
   for (const mode of ['task', 'synthesize']) {
     assert.ok(ask({ mode }).includes('不要縮成一句') && ask({ mode }).includes(PARAGRAPH), mode);
     assert.ok(!ask({ mode, summary: ONE_LINE }).includes('不要縮成一句'), mode);
@@ -1036,6 +1039,9 @@ test('the points of an older detailed summary stay when the reply lost them; a p
   const read = (summary, now) => parseAiResult(JSON.stringify({ summary, detail: 'D', suggestions: [] }), 'x', 'zh-TW', false, undefined, false, now).summary;
   const points = 'Was.\n\n- x\n- y\n- z';
   assert.equal(read('One sentence.', points), points);
+  const sentence = '租金主要看地點，同一條街的一樓和二樓可以差到一倍，坪數越大每坪越便宜，簽約前要先算好多久回本，再決定租期要簽幾年。';
+  assert.ok(sentence.length > PARAGRAPH.length / 2 && sentence.length <= 80);
+  assert.equal(read(sentence, PARAGRAPH), PARAGRAPH, 'one long sentence is no update of a paragraph either');
   assert.ok(read(PARAGRAPH.repeat(4), PARAGRAPH).length <= PARAGRAPH.length * 1.2);
   assert.equal(read(PARAGRAPH.replace('。', '。\n\n'), PARAGRAPH), PARAGRAPH.replace('。', '。 '));
 });

@@ -710,6 +710,19 @@ test('web research: the writer\'s sentence shows only when it stands word for wo
   assert.match(lines.join('\n'), /More\[\^3\]\.? ?\(this source could not be read\)|More\[\^3\].*not read/i);
 });
 
+test('a note whose summary the user wrote says too which sentence stands on a page nobody read', async () => {
+  const detail = `### Background\n\n${SENTENCE}[^1]\n\n${OTHER}[^2]\n\n### Sources\n\n[^1]: [Tower survey](${SA})\n[^2]: [Guild book](${SB})`;
+  const h = await sourced({ detail, down: [SB], script: { proof: () => proofReply() } });
+  // The AI wrote one, then the user changed it in the file.
+  await h.repo.updateNote(h.node.path, { summary: 'What the AI wrote.', aiDetail: 'result' });
+  h.contents.set(h.node.path, h.raw().replaceAll('What the AI wrote.', 'My own words about the tower.'));
+  await h.hydrate();
+  await h.run({ request: { researchMode: 'research' } });
+  const note = await h.note();
+  assert.equal(note.summary, 'My own words about the tower.');
+  assert.ok(note.detail.includes(`${OTHER}[^2](this source could not be read)`), note.detail);
+});
+
 test('full research end to end (look-up, writer without web, proofread): the sentence the look-up handed in is checked word for word and written; the other sources stand there with their title alone', async () => {
   const { AiTaskService } = S.load('core/ai-task-service.ts', {}, { window: { setTimeout, clearTimeout } });
   const SC = 'https://e.org/c';

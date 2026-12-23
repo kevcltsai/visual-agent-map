@@ -757,7 +757,10 @@ export class ResearchProof {
           .flatMap(item => (typeof item !== "string" && item.said ? [[item.shown, item.said] as const] : []))
       );
       const quoted = numbersWanted(context)
-        ? quietSources(sentences, input.language, { compared, ...(record ? { untouched: context.detail ?? "" } : {}) })
+        ? quietSources(sentences, input.language, {
+            compared,
+            ...(record ? { untouched: record.kept.join("\n") } : {})
+          })
         : sentences;
       if (quoted !== detail && (!record || chartPreserves(record, quoted))) detail = quoted;
       if (removed.length && !record) detail = logRemoved(detail, removed, input.language, localDate(new Date()));

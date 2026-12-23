@@ -3,7 +3,7 @@
 // file; the sum passed its line limit), and CI tests a branch as it is, not as it will be after the merge. A full CI run of every
 // combination would never end while main moves every few minutes; the full run on main after the merge covers the rest. It also refuses
 // while a test file that failed on this branch and on another one within 14 days is unknown to the push check (scripts/test-push.mjs),
-// so a repeated failure becomes a check before the work lands, and while a product change names no complete decision sheet ("DCS:" line). Exit 1 with the next step when the PR is not ready.
+// so a repeated failure becomes a check before the work lands, while a product change names no complete decision sheet ("DCS:" line), and while a new text on the screen has no answer to the three questions ("Text:" line). Exit 1 with the next step when the PR is not ready.
 // --check only says whether it would merge. Run it in the background or with a 10-minute timeout: the check of the merged result takes 4 to 6.
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -34,6 +34,57 @@ export function goneKeys(patch) {
   const keys = sign => new Set([...patch.matchAll(new RegExp(`^\\${sign}\\s*"([\\w.]+)":`, "gm"))].map(found => found[1]));
   const added = keys("+");
   return [...keys("-")].filter(key => !added.has(key));
+}
+
+// The words of the interface that a change to its dictionary adds or writes differently (a long text stands on the line after its key).
+// Not the log, and not the parts of the dictionary that only the AI reads.
+export function newKeys(patch) {
+  const keys = new Set();
+  let key = "";
+  for (const line of patch.split("\n")) {
+    if (line.startsWith("@@")) key = "";
+    if (line.startsWith("-")) continue;
+    key = /^.\s*"([a-z]+\.\w+)":/.exec(line)?.[1] ?? key;
+    if (/^\+\s*"/.test(line) && key && !/^(log|research|schema)\./.test(key)) keys.add(key);
+  }
+  return [...keys];
+}
+
+// The owner's three questions for every text on the screen (vam-ai-team shared/onscreen-info.md), one line in the PR text for each answer.
+// It catches an answer that was left out, not one that is wrong.
+const HARM = /^(做錯|卡住|白等|失去|看錯)[：:]\s*\S.{3,}/;
+const KINDS = ["要你處理", "進行中", "做完了", "給你參考", "現在的狀態"];
+export function textRefusal(body, added) {
+  if (!added.length) return "";
+  const how =
+    'Put a line for them in the PR text: "Text: <keys, * at the end for a group> | <做錯/卡住/白等/失去/看錯>：<what goes wrong without it> | <要你處理/進行中/做完了/給你參考/現在的狀態> | 下一步：<...>；消失：<...>". ' +
+    'The name of a button, field or menu item: "Text: <keys> | 名稱". The questions: shared/onscreen-info.md in vam-ai-team';
+  const answered = new Set();
+  for (const [, line] of (body ?? "").replace(/\r/g, "").matchAll(/^Text:[ \t]*(.+)$/gm)) {
+    const [names, harm = "", kind = "", complete = ""] = line.split(/[|｜]/).map(part => part.trim());
+    const named = names.split(/[,\s]+/).filter(Boolean);
+    const covers = key => named.some(name => (name.endsWith("*") && name.length > 6 ? key.startsWith(name.slice(0, -1)) : key === name));
+    const keys = added.filter(covers);
+    if (!keys.length) continue;
+    const lacks =
+      harm === "名稱"
+        ? ""
+        : !HARM.test(harm)
+          ? "does not say what goes wrong without it, so it is not needed"
+          : !KINDS.includes(kind)
+            ? `is none of ${KINDS.join("、")}`
+            : !/下一步[：:]\s*\S/.test(complete)
+              ? "does not say the next step"
+              : !/消失[：:]\s*\S/.test(complete)
+                ? "does not say how it goes away"
+                : kind === "給你參考" && /消失[：:]\s*(不會|不能|沒有|無)/.test(complete)
+                  ? "is only for reference, so the user must be able to close it for good"
+                  : "";
+    if (lacks) return `the text ${keys.slice(0, 5).join(", ")} ${lacks}. ${how}`;
+    for (const key of keys) answered.add(key);
+  }
+  const open = added.filter(key => !answered.has(key));
+  return open.length ? `it adds or rewrites ${open.length} text(s) on the screen (${open.slice(0, 5).join(", ")}) and does not say why they are needed. ${how}` : "";
 }
 
 // body: the PR text; files: its changed paths; check(id): "" when that sheet is complete, or what it lacks.
@@ -114,6 +165,8 @@ async function main(number, checkOnly) {
     goneKeys(words?.patch ?? "")
   );
   if (undecided) return undecided;
+  const unasked = textRefusal(pr.body, newKeys(words?.patch ?? ""));
+  if (unasked) return unasked;
 
   const since = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10);
   const failed = gh(`${repo}/actions/workflows/ci.yml/runs?status=failure&created=%3E%3D${since}&per_page=100`).workflow_runs;

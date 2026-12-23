@@ -5,6 +5,7 @@ import type { ContentLanguage } from "../../../i18n";
 import type { AiProviderId } from "../../../ai/providers/provider";
 import type { StepDefinition } from "../../step-runner";
 import { parseAiResult } from "./parse";
+import { uncheckedResult } from "../../checked-claims";
 import { taskPrompt } from "./render";
 
 /** Everything the task prompt and its parser need; fixed when the step is prepared. */
@@ -42,8 +43,8 @@ export function createTaskStep(id: string, schema: unknown): StepDefinition<Task
     version: 1,
     schema,
     render: ({ context, language, provider }) => taskPrompt(context, language, provider),
-    parse: (raw, input) =>
-      parseAiResult(
+    parse: (raw, input) => {
+      const result = parseAiResult(
         raw,
         input.providerLabel,
         input.language,
@@ -52,6 +53,8 @@ export function createTaskStep(id: string, schema: unknown): StepDefinition<Task
         input.pictureSlots,
         deepSummaryWanted(input.context),
         isLightResearch(input.context) ? input.context.detail : undefined
-      )
+      );
+      return input.context.researchMode === "local" ? result : uncheckedResult(result, input.context);
+    }
   };
 }

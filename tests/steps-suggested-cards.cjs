@@ -69,7 +69,7 @@ async function harness() {
 
 test('several cards at once: every one hangs under its own card with only a title, and one undo takes them all back', async () => {
   const h = await harness();
-  await h.settled(() => h.view.suggestedCards.add([{ id: h.root, titles: ['乙有多久？'] }, { id: h.branch, titles: ['甲怎麼做', '乙有多久？'] }]));
+  await h.settled(() => h.view.suggested.cards.add([{ id: h.root, titles: ['乙有多久？'] }, { id: h.branch, titles: ['甲怎麼做', '乙有多久？'] }]));
   const nodes = await h.stored(), made = nodes.slice(2);
   assert.deepEqual(plain(made.map(node => node.parentId)), [h.root, h.branch, h.branch]);
   assert.equal(new Set(made.map(node => node.path)).size, 3, 'two cards of the same title are two notes');
@@ -78,37 +78,37 @@ test('several cards at once: every one hangs under its own card with only a titl
   assert.equal(note.detail, '');
   assert.notEqual(note.status, 'completed', 'nothing was researched');
   assert.ok(made[1].y < made[2].y, 'in the order suggested');
-  assert.deepEqual(plain(h.view.suggestedCards.all()), [{ id: h.root, titles: ['甲怎麼做'] }], 'what was not chosen waits');
+  assert.deepEqual(plain(h.view.suggested.cards.all()), [{ id: h.root, titles: ['甲怎麼做'] }], 'what was not chosen waits');
   await h.undo();
   assert.equal((await h.stored()).length, 2);
-  assert.equal(h.view.suggestedCards.of(h.branch).length, 2, 'and the suggestions are back');
+  assert.equal(h.view.suggested.cards.of(h.branch).length, 2, 'and the suggestions are back');
 });
 
 test('dismissed: gone from the map as read again, no card is made, the note keeps its text, undo brings it back', async () => {
   const h = await harness();
   const path = h.view.map.nodes[1].path, text = h.contents.get(path);
-  await h.settled(() => h.view.suggestedCards.dismiss([{ id: h.branch, titles: ['甲怎麼做', '乙有多久？'] }]));
+  await h.settled(() => h.view.suggested.cards.dismiss([{ id: h.branch, titles: ['甲怎麼做', '乙有多久？'] }]));
   h.view.map = await h.repo.readMap(MAP);
-  assert.deepEqual(plain(h.view.suggestedCards.of(h.branch)), []);
+  assert.deepEqual(plain(h.view.suggested.cards.of(h.branch)), []);
   assert.equal(h.view.map.nodes.length, 2);
   assert.equal(h.contents.get(path), text);
   await h.undo();
-  assert.equal(h.view.suggestedCards.of(h.branch).length, 2);
+  assert.equal(h.view.suggested.cards.of(h.branch).length, 2);
 });
 
 test('pressed twice: the second press finds nothing left to add', async () => {
   const h = await harness(), one = [{ id: h.branch, titles: ['甲怎麼做'] }];
-  await h.settled(() => { h.view.suggestedCards.add(one); h.view.suggestedCards.add(one); });
+  await h.settled(() => { h.view.suggested.cards.add(one); h.view.suggested.cards.add(one); });
   assert.equal((await h.stored()).length, 3);
 });
 
 test('a card that is not researched, or belongs to a picture book, has no suggestions', async () => {
   const h = await harness();
   h.view.notes.get(h.branch).status = 'idea';
-  assert.deepEqual(plain(h.view.suggestedCards.all().map(card => card.id)), [h.root]);
+  assert.deepEqual(plain(h.view.suggested.cards.all().map(card => card.id)), [h.root]);
   h.researched();
   h.view.map.nodes[0].treeKind = 'book';
-  assert.deepEqual(plain(h.view.suggestedCards.all()), []);
+  assert.deepEqual(plain(h.view.suggested.cards.all()), []);
 });
 
 test('the map menu has the entry above the outline only while there are suggestions', () => {

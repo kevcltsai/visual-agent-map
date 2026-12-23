@@ -117,7 +117,6 @@ import { backgroundResultNotice } from "../../ui/background-run";
 import { formatIssuesPatch } from "./note-write-helpers";
 
 export { formatIssuesPatch };
-import { type CoverFrame, type CoverLook } from "./card-cover";
 import { paintCardEdge, type CardEdgeEntry, type CardEdgeSide } from "./card-edge-entry";
 import { cardIndex } from "./card-index";
 export { COVER_MAX_HEIGHT_RATIO, coverFrameRatio } from "./cover-layout";
@@ -142,7 +141,6 @@ import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-co
 import { type ExternalScope } from "./external-sources";
 import { collectFailure, paintCardError } from "./card-error";
 import { UsageControl } from "./usage-panel";
-import { titleProblemText } from "../../ui/modals/title-check";
 import { sanitizeGeneratedTitle } from "../../core/title-safety";
 import { activeTitleSuggestion } from "../../core/title-suggestion";
 import { chatRefTitles } from "./chat-action-label";
@@ -160,9 +158,9 @@ import { type StagedEdit } from "./session/staged-edit";
 import { KeyboardShortcutsModal } from "../../ui/modals/keyboard-shortcuts-modal";
 import { canParent, descendants, analysisRoles, type MapDocument, type MapNode, treeKindOf } from "../../map-model";
 import { History } from "../../map-history";
-import { DEFAULT_CARD_HEIGHT, layoutOf, orderSiblings } from "../../map-layout";
+import { DEFAULT_CARD_HEIGHT, layoutOf } from "../../map-layout";
 import { anchorContextFor } from "./anchor-context";
-import { isManagedMapPath, normalizeMapChatOpen, type Note, type NotePatch } from "../../repository";
+import { isManagedMapPath, normalizeMapChatOpen, type Note } from "../../repository";
 
 import { type AuthorInput, type AuthorOutcome } from "./book-pipeline-run";
 import {
@@ -204,9 +202,7 @@ import { OutlineAiDraft } from "./outline-ai-draft";
 import { type TopicChatRunPorts } from "./topic-chat-run";
 import { ResearchStageClock } from "./research-stage-clock";
 import { INTERACTIVE_SELECTOR, PanSelect } from "./pan-select";
-import { SelectedCardList } from "./suggested-cards/selected-card-list";
-import { SuggestedCards } from "./suggested-cards/suggested-cards";
-import { SuggestionsModal } from "./suggested-cards/suggestions-modal";
+import { SuggestedInView } from "./suggested-cards/in-view";
 import { Summaries } from "./summaries";
 
 import { type BackgroundHooks, NoteCollectionModal } from "./modals";
@@ -376,7 +372,7 @@ export class VisualAgentMapView extends ItemView {
     removeToUnassignedEntry: (node, branch, adopterId) =>
       this.topicRemoval.removeToUnassignedEntry(node, branch, adopterId),
     chatMoveBefore: (node, parent, before) => this.topicMove.chatMoveBefore(node, parent, before),
-    chatReorderChildren: (parent, ids) => this.chatReorderChildren(parent, ids),
+    chatReorderChildren: (parent, ids) => this.topicMove.chatReorderChildren(parent, ids),
     arrangeAll: map => this.mapLayout.arrangeAll(map),
     focusNode: target => this.mapCamera.focusNode(target),
     flushChatRender: () => this.flushChatRender(),
@@ -1302,8 +1298,7 @@ export class VisualAgentMapView extends ItemView {
       reading: on => this.layoutControls.legend.setReading(on),
       markdown: (text, into, path) => MarkdownRenderer.render(this.app, text, into, path, this),
       relatedJumps: () => this.relatedJumps,
-      suggested: () => this.suggestedCards,
-      allSuggested: () => this.openSuggestions(),
+      suggested: () => this.suggested,
       cardToolbar: () => this.cardToolbar,
       cardMarks: () => this.cardMarks,
       cardMenu: () => this.cardMenu,
@@ -1311,45 +1306,27 @@ export class VisualAgentMapView extends ItemView {
       researchAgain: id => this.researchStatus.researchAgain(id)
     }));
   }
-  private suggestedCardsState?: SuggestedCards;
-  /** The AI's suggested cards that are still open, and adding or dismissing them (suggested-cards/). */
-  get suggestedCards(): SuggestedCards {
-    return (this.suggestedCardsState ??= new SuggestedCards({
+  private suggestedState?: SuggestedInView;
+  /** The AI's suggested cards that are still open: offered, added or dismissed (suggested-cards/in-view.ts). */
+  get suggested(): SuggestedInView {
+    return (this.suggestedState ??= new SuggestedInView({
+      app: this.app,
       session: () => this.session,
       plugin: () => this.plugin,
       mapQueue: () => this.mapQueue,
       mapWrite: () => this.mapWrite,
-      mapLayout: () => this.mapLayout
-    }));
-  }
-  private suggestedListState?: SelectedCardList;
-  /** The suggestions listed in the selected card, and the room they take on screen. */
-  private get suggestedList(): SelectedCardList {
-    return (this.suggestedListState ??= new SelectedCardList({
-      session: () => this.session,
-      selection: () => this.selection,
-      mapCanvas: () => this.mapCanvas,
       mapLayout: () => this.mapLayout,
+      mapCanvas: () => this.mapCanvas,
       edgeLayer: () => this.edgeLayer,
-      suggested: () => this.suggestedCards,
+      selection: () => this.selection,
+      levels: () => this.levels,
+      plain: () => this.treeProof.plain,
+      noteLoading: () => this.noteLoading,
+      busy: () => !!this.mapFind.searchOpen || !!this.presentationSession.presentation,
       canvasNodes: () => this.keyboardNav.canvasNodes(),
-      elsewhere: id =>
-        this.levels.holds(id) ||
-        this.treeProof.plain.holds(id) ||
-        !!this.mapFind.searchOpen ||
-        !!this.presentationSession.presentation ||
-        this.noteLoading.notesLoading(),
-      transform: () => this.mapCamera.transform()
+      transform: () => this.mapCamera.transform(),
+      openModal: modal => this.uiParts.openMapModal(modal)
     }));
-  }
-  private openSuggestions(): void {
-    this.uiParts.openMapModal(
-      new SuggestionsModal(this.app, this.suggestedCards.all(), {
-        titleOf: id => this.notes.get(id)?.title ?? "",
-        add: chosen => this.suggestedCards.add(chosen),
-        dismiss: chosen => this.suggestedCards.dismiss(chosen)
-      })
-    );
   }
   private relatedJumpsState?: RelatedJumps;
   /** 「相關卡片」 in this view: its list, the jump to a card of another map and the way back (related-cards/related-jumps.ts). */
@@ -1691,7 +1668,7 @@ export class VisualAgentMapView extends ItemView {
       cardMarks: () => this.cardMarks,
       followCards: drawn => {
         this.researchPaint.follow(drawn, this.contentEl, this.treeProof.levels.plainProgress());
-        this.suggestedList.sync();
+        this.suggested.list.sync();
       },
       render: () => this.render(),
       refreshCard: (node, redraw, measure) => this.refreshCard(node, redraw, measure),
@@ -1733,7 +1710,7 @@ export class VisualAgentMapView extends ItemView {
       cardToolbar: () => this.cardToolbar,
       chat: () => this.chat,
       relationLines: () => this.relationLines,
-      selected: () => this.suggestedList.sync(),
+      selected: () => this.suggested.list.sync(),
       render: () => this.render()
     }));
   }
@@ -1755,8 +1732,7 @@ export class VisualAgentMapView extends ItemView {
       branchFocusView: () => this.branchFocusView,
       levels: () => this.levels,
       mapCanvas: () => this.mapCanvas,
-      mapLayout: () => this.mapLayout,
-      zoomed: () => this.suggestedList.sync()
+      mapLayout: () => this.mapLayout
     }));
   }
   private chatMapLinksState?: ChatMapLinks;
@@ -2097,43 +2073,6 @@ export class VisualAgentMapView extends ItemView {
   openAnalysisBuild(book = false): void {
     void (book ? this.analysisTree.makeBook() : this.analysisTree.open());
   }
-  /**
-   * reorder_topics: the listed children of `parent` take the given order among their siblings, in one undoable Map.md change,
-   * then the branch is laid out again in that order (a first-level topic of a timeline map: the whole map, as a drag does).
-   * Nothing is written when they already are in that order.
-   */
-  private async chatReorderChildren(parent: MapNode, ids: string[]): Promise<void> {
-    await this.mapWrite.mapChange(map => {
-      // The children first take the order on screen (what the model was told), so the reorder keeps what was seen.
-      const aligned = this.mapLayout.onScreenSiblingOrder(map);
-      const next = orderSiblings(aligned, parent.id, ids);
-      if (next === aligned) return;
-      map.nodes = next;
-      if (!map.aim && layoutOf(map).direction === "timeline" && !parent.parentId) this.mapLayout.arrangeAll(map);
-      else this.mapLayout.arrangeBranch(map, parent.id, new Set(descendants(map.nodes, parent.id)), undefined);
-    });
-  }
-  /** The side option on "+ Topic": one topic by default, or a pasted outline for several at once. */
-  /**
-   * Apply of the "Edit card" dialog: the cover/size/position/width write, then a changed title or summary through
-   * noteChange (the same path as the map's rename and a summary write: validation, preview follow, undo bookkeeping).
-   * Everything pushed is folded into ONE undo step.
-   */
-  private async applyCardEdit(
-    node: MapNode,
-    frame: CoverFrame | null,
-    look: Omit<CoverLook, "frame">,
-    width: number | undefined,
-    text: { title?: string; summary?: string }
-  ): Promise<void> {
-    const patch: Pick<NotePatch, "title" | "summary"> = {};
-    // An empty title is never written (the dialog refuses it too); the old title stays.
-    if (text.title?.trim() && !titleProblemText(text.title)) patch.title = text.title.trim();
-    if (text.summary !== undefined) patch.summary = text.summary;
-    // Both changes belong to the same transaction and share its exact write journal.
-    await this.cardCoverLayer.changeTopicCoverFrame(node, frame, look, width, patch);
-    this.historyTravel.updateHistoryButtons();
-  }
   /** The tab's "More options" menu: export the open map as OPML or FreeMind. Reading only, so a read-only map may use it. */
   override onPaneMenu(menu: Menu, source: string): void {
     super.onPaneMenu(menu, source);
@@ -2285,7 +2224,8 @@ export class VisualAgentMapView extends ItemView {
       fitKindShape: (card, kind) => this.cardFit.fitKindShape(card, kind),
       drawEdges: () => this.edgeLayer.drawEdges(),
       mapCanvas: () => this.mapCanvas,
-      settleCardHeights: (sized, opened) => this.cardFit.settleCardHeights(sized, opened)
+      settleCardHeights: (sized, opened) => this.cardFit.settleCardHeights(sized, opened),
+      updateHistoryButtons: () => this.historyTravel.updateHistoryButtons()
     }));
   }
   private textNodesState?: TextNodeLayer;
@@ -2745,7 +2685,7 @@ export class VisualAgentMapView extends ItemView {
     fillMapActions(menu, extra, {
       ...this.reviewControl.menuState(),
       present: this.presentationSession.canPresent() ? () => this.presentationSession.startPresentation() : null,
-      suggested: this.suggestedCards.all().length ? () => this.openSuggestions() : null,
+      suggested: this.suggested.opener(),
       outline: () => void this.plugin.activateOutline(this).catch(error => errorNotice(error)),
       focus: () => this.branchFocusView.setFocusMode(true),
       analysis: () => this.openAnalysisBuild(),
@@ -2815,7 +2755,7 @@ export class VisualAgentMapView extends ItemView {
     // Outside paint(): the paint tail is pinned by the view.ts wiring tests (34, 42).
     this.noteLoading.lockWhileLoading();
     this.cardFit.settleCardHeights();
-    this.suggestedList.sync();
+    this.suggested.list.sync();
     if (this.treeProof.plain.any() || this.map?.plainTabs) void this.treeProof.plain.afterPaint();
     this.chat?.refreshPlan?.(); // A waiting suggestion's Adopt follows the cards (merged or deleted greys it at once).
     this.reviewControl.treeProposalsWindow?.refresh(); // So does the open proposals list (an undo brings its rows back).
@@ -4590,7 +4530,7 @@ export class VisualAgentMapView extends ItemView {
         if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 3) {
           moved = true;
           if (!locked && !pinned) {
-            this.suggestedList.hold(node.id);
+            this.suggested.list.hold(node.id);
             if (edges) edges = this.cardDragLines.dragEdges(node.id, card);
           }
         }
@@ -4621,16 +4561,7 @@ export class VisualAgentMapView extends ItemView {
         e.preventDefault();
         e.stopPropagation();
         // The card goes back where it was (as after a lost pointer); the release that follows saves nothing.
-        settle();
-        try {
-          drop({ type: "pointercancel" } as PointerEvent, null);
-        } finally {
-          if (this.suggestedList.holding) this.mapQueue.enqueue(async () => this.suggestedList.release());
-          if (this.canvasHold.renderAfterDrag && !this.canvasHold.dragging) {
-            this.canvasHold.renderAfterDrag = false;
-            if (!this.closed) this.canvasHold.holdCanvas(() => this.render())();
-          }
-        }
+        end(() => drop({ type: "pointercancel" } as PointerEvent, null));
       };
       const settle = (): void => {
         setHover(null);
@@ -4649,20 +4580,24 @@ export class VisualAgentMapView extends ItemView {
         this.canvasHold.dragCleanup = null;
       };
       // The drop's own work comes first; a repaint that was asked for during the drag then runs once.
-      const finish = (e: PointerEvent): void => {
-        const stale = this.canvasHold.dragStale();
-        const landed = hover;
+      const end = (work: () => void): void => {
         settle();
         try {
-          if (!stale) drop(e, landed);
+          work();
         } finally {
-          // After what the drop writes, so the cards do not step aside for places that are about to change.
-          if (this.suggestedList.holding) this.mapQueue.enqueue(async () => this.suggestedList.release());
+          this.suggested.dragEnded();
           if (this.canvasHold.renderAfterDrag && !this.canvasHold.dragging) {
             this.canvasHold.renderAfterDrag = false;
             if (!this.closed) this.canvasHold.holdCanvas(() => this.render())();
           }
         }
+      };
+      const finish = (e: PointerEvent): void => {
+        const stale = this.canvasHold.dragStale();
+        const landed = hover;
+        end(() => {
+          if (!stale) drop(e, landed);
+        });
       };
       const drop = (e: PointerEvent, landed: { node: MapNode; invalid: boolean } | null): void =>
         this.cardDragDrop.drop(e, landed, {
@@ -4895,7 +4830,7 @@ export class VisualAgentMapView extends ItemView {
       mapLayout: () => this.mapLayout,
       mapCanvas: () => this.mapCanvas,
       selection: () => this.selection,
-      madeRoom: nodes => this.suggestedList.display(nodes),
+      madeRoom: nodes => this.suggested.list.display(nodes),
       cardActionContext: target => this.cardActionContext(target),
       containerEl: () => this.containerEl,
       contentEl: () => this.contentEl,
@@ -4970,7 +4905,7 @@ export class VisualAgentMapView extends ItemView {
       mapCanvas: () => this.mapCanvas,
       mapQueue: () => this.mapQueue,
       markersEditable: node => this.topicProperties.markersEditable(node),
-      applyCardEdit: (node, frame, look, width, text) => this.applyCardEdit(node, frame, look, width, text)
+      applyCardEdit: (...edit) => this.cardCoverLayer.applyCardEdit(...edit)
     }));
   }
   private inspectorSectionsState?: InspectorSections;

@@ -61,8 +61,6 @@ export interface MapCameraHost {
   branchFocusView(): BranchFocus;
   levels(): LevelView;
   mapCanvas(): MapCanvas;
-  /** The zoom changed. */
-  zoomed(): void;
   mapLayout(): MapLayout;
 }
 
@@ -172,7 +170,7 @@ export class MapCamera {
       const selected = this.selection?.state.selected;
       const card = selected ? this.mapCanvas.cardEls?.get(selected) : undefined;
       if (card) this.cardToolbar.alignCardTools(card);
-      this.host.zoomed();
+      this.host.levels().zoomed();
     }
     // Small enough that a name would only crowd the lines: the stylesheet hides every relation label on this attribute.
     if (zoom < RELATION_LABEL_MIN_ZOOM) this.mapCanvas.stageEl.setAttribute("data-relation-labels", "hidden");

@@ -41,6 +41,7 @@ export class SuggestedCards {
   }
   /** What the AI suggested for this card and the user has not dealt with. */
   of(id: string): string[] {
+    if (this.host.session().notes.get(id)?.status !== "completed") return [];
     const node = this.cards().find(item => item.id === id);
     return node ? this.openOf(node) : [];
   }

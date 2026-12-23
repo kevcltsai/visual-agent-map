@@ -135,3 +135,21 @@ test('M4: a large ASCII script cannot hide garbled text: the broken share is of 
   assert.equal((await readsAs({ 'content-type': 'text/html' }, [...script, ...BIG5])).status, 'unreadable');
   assert.equal((await readsAs({ 'content-type': 'text/html' }, [...script, ...Buffer.from('中文'.repeat(40))])).status, 'read');
 });
+
+test('a page that was not read says why, in one word and without its address', async () => {
+  const whyOf = async (script, allowed = ['https://gov.example.org/p']) => {
+    const told = [];
+    await sourcesMod.fetchProofSources({ parts: [], citations: citing('x https://gov.example.org/p'), allowed, fetch: rig(script).fetch, parseHtml: x => x, onUnread: (url, why) => told.push(why) });
+    return told.join();
+  };
+  const html = { 'content-type': 'text/html' };
+  const breaks = error => (asked, res, onResponse, req) => req.emit('error', error);
+  assert.equal(await whyOf(sends(403, html, ['no'])), 'http_403');
+  assert.equal(await whyOf(sends(200, html, ['short'])), 'empty');
+  assert.equal(await whyOf(sends(200, { 'content-type': 'application/pdf' }, ['x'])), 'type');
+  assert.equal(await whyOf(sends(200, { ...html, 'content-length': '99999999' }, ['x'])), 'size');
+  assert.equal(await whyOf(breaks(Object.assign(new Error('Parse Error: Header overflow'), { code: 'HPE_HEADER_OVERFLOW' }))), 'HPE_HEADER_OVERFLOW');
+  assert.equal(await whyOf(breaks(new Error('no way to gov.example.org'))), 'network');
+  assert.equal(await whyOf(sends(200, html, ['x']), []), 'not_fetched');
+  assert.equal(await whyOf(sends(200, html, ['word '.repeat(60)])), '');
+});

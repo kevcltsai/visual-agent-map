@@ -1,3 +1,4 @@
+import { debugLog } from "../../log-manager";
 import { summaryLeftByProof } from "../../core/detail-ai-hash";
 import type { AiCalls } from "../../core/ai-calls";
 import type { FetchPage } from "../../core/argument-map/source-proof";
@@ -350,6 +351,14 @@ export class ResearchProof {
         lookup: [noteSourceText(saved.summary), noteSourceText(saved.detail)],
         documents: documents.map(document => document.path)
       });
+      const unreadWhy = new Map<string, string>();
+      const onUnread = (url: string, reason: string): void => {
+        if (unreadWhy.get(url) === reason) return;
+        unreadWhy.set(url, reason);
+        // The log can go into a problem report: the reason without the address, which only the console gets.
+        debugLog.appendLog("info", `Research page not read: ${reason}`);
+        console.debug("VAM page not read", { host: new URL(url).host, reason });
+      };
       const sources = await watch(
         fetchProofSources({
           parts,
@@ -359,7 +368,8 @@ export class ResearchProof {
           parseHtml: html => ports.parseHtml(html),
           documents,
           signal: own.signal,
-          timeoutMs: limit
+          timeoutMs: limit,
+          onUnread
         })
       );
       // The cited pages the proofreader does not get are fetched meanwhile, for their sentences alone (no model reads them).
@@ -368,7 +378,8 @@ export class ResearchProof {
         fetch: ports.pageFetch(own.signal),
         parseHtml: (html: string) => ports.parseHtml(html),
         signal: own.signal,
-        timeoutMs: limit
+        timeoutMs: limit,
+        onUnread
       };
       // Only a run that asked the writer for its sentences (web research, standard or deep) checks every cited page and says which
       // have none; any other run keeps the proofreader's sentences alone, as before.

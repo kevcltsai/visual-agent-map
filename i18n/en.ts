@@ -4326,16 +4326,16 @@ export const en = {
   "ui.trust_title": "Trust",
   "ui.trust_low": "Low",
   "ui.trust_low_text":
-    'Not compared with web pages yet: what the AI already knew, a quick research (it only reads search results), or text you wrote or changed. Also a card marked "No source found". Not necessarily wrong; check before you use it.',
+    'Not compared with web pages yet: what the AI already knew, a quick research (it only reads search results), or text you wrote or edited. Cards marked "No source found" are Low too. Not necessarily wrong; check before you use it.',
   "ui.trust_mid": "Medium",
   "ui.trust_mid_text":
-    "Compared with the web pages, but some could not be read; the sentences that rest on them say so. A card put together from other cards reaches this level at most.",
+    'Compared with the web pages it cites, but some could not be read. Sentences written from those pages are marked "this source could not be read". A card put together from other cards is Medium at most.',
   "ui.trust_high": "High",
   "ui.trust_high_text":
-    "Every number left on the card was found on the page it cites. That means each has a source, not that it must be right.",
+    "Compared with the web pages it cites, and every number on the card was found there. That means the numbers have a source, not that everything is right.",
   "ui.trust_raise_title": "Want it higher?",
   "ui.trust_raise":
-    'Pick cards for a full research. AI sometimes writes things a page does not say, so VAM then goes back to the pages and compares. A number it cannot find there is taken out and named in the note\'s update log. A quick research has no such step, so it stays Low. "Proofread all" mainly looks for cards that contradict each other, so it does not raise trust.',
+    'Pick cards for a full research. AI sometimes writes things a page does not say, so VAM then goes back to the pages and compares. A number it cannot find there is taken out and named in the note\'s update log. A quick research has no such step, so it stays Low. "Proofread all" looks for cards that contradict each other; it does not raise trust.',
   "ui.trust_raise_button": "Pick cards for full research",
   "ui.trust_left_button_0": "Last time: {0} not High",
   "ui.trust_left_title_0": "{0} did not reach High trust",

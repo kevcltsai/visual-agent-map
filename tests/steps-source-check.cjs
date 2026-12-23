@@ -145,15 +145,21 @@ test('of a compared note only the sentences not confirmed count; they are never 
   assert.deepEqual([proof.compared.backed.length, proof.unverified], [1, 1]);
   const outcome = { fixed: 0, unverified: 4, unreadable: 0, unchanged: 0, noSources: false, compared: 9, uncovered: 0, claimsChecked: 0 };
   assert.equal(unsourcedCount(outcome), undefined);
-  assert.equal(unsourcedCount({ ...outcome, uncovered: 3 }), undefined, 'compared with the pages: never called unchecked');
+  assert.equal(unsourcedCount({ ...outcome, open: ['x', 'y', 'z'], openNumbers: 3 }), undefined, 'what stays is marked beside its sentence');
   assert.equal(allMatched({ ...outcome, unchanged: 1, skipped: { phase: 'fix', reason: 'refused' } }), true, 'a remark on wording that was not taken up');
   assert.equal(allMatched({ ...outcome, skipped: { phase: 'proof', reason: 'timeout' } }), false);
-  assert.equal(allMatched({ ...outcome, open: ['x'] }), false);
+  assert.equal(allMatched({ ...outcome, open: ['x'], openNumbers: 1 }), false);
+  assert.equal(allMatched({ ...outcome, open: ['x'], openNumbers: 0 }), true, 'a sentence without a number');
   // A picture's address that did not open rests under no sentence.
   assert.equal(allMatched({ ...outcome, unverified: 0, unreadable: 2 }), true);
   assert.equal(allMatched({ ...outcome, compared: 0 }), false);
   const views = step.compareCited(base, cited, [same([PERU]), { id: 'F2', verdict: 'own', proofs: [], year: '' }], sources);
   assert.deepEqual([views.compared.own, views.unverified], [1, 0]);
+});
+
+test('a line the program wrote under a source is never asked about, and its mark behind a sentence is no sentence', () => {
+  const line = quotes.sourceQuoteLine('zh-TW', URL_A, '全球用量創新高。', true, false);
+  assert.deepEqual(plain(listed(`秘魯用掉 4,120 千袋。 %%vam-q:57105d58%%\n${line}\n    原文：「改過的字。」 [打開網頁](${URL_A}) %%vam-q:57105d58%%`).map(item => item.text)), ['秘魯用掉 4,120 千袋。']);
 });
 
 test('an open sentence says why it is open and which page to look at', () => {

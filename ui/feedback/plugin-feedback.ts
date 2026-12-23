@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Platform, apiVersion, normalizePath, requestUrl } from "obsidian";
 import { FEEDBACK_ENDPOINT, ServiceDelivery, type FeedbackDelivery } from "../../core/feedback/delivery";
 import { DiagnosticRecord, diagnosticText } from "../../core/feedback/diagnostics";
+import type { FeedbackState } from "../../core/feedback/invitation";
 import { zipFiles } from "../../core/feedback/zip";
 import { DEFAULT_SETTINGS, type Settings } from "../../core/repository-settings";
 import type VisualAgentMapPlugin from "../../main";
@@ -19,6 +20,25 @@ export function aiWorkRunning(plugin: VisualAgentMapPlugin): boolean {
     plugin.views().some(view => view.aiWorking())
   );
 }
+
+/** Not `App.loadLocalStorage`: that one is kept per vault, and this is what the vaults on this computer share. */
+const SHARED_KEY = "visual-agent-map-survey";
+const sharedInvitations = {
+  read(): unknown {
+    try {
+      return JSON.parse(window.localStorage.getItem(SHARED_KEY) ?? "null");
+    } catch {
+      return null;
+    }
+  },
+  write(state: FeedbackState): void {
+    try {
+      window.localStorage.setItem(SHARED_KEY, JSON.stringify(state));
+    } catch {
+      // No room or no access: each vault goes by its own state.
+    }
+  }
+};
 
 /** A dialog or menu is open, or something typed is waiting in a field. */
 function userOccupied(): boolean {
@@ -131,6 +151,7 @@ export class PluginFeedback extends FeedbackControl {
           throw error;
         }
       },
+      shared: sharedInvitations,
       maps: () => plugin.repo.mapSwitcherItems(),
       busy: () => aiWorkRunning(plugin) || userOccupied() || !plugin.views().some(view => view.readyForInvitation()),
       attachment: () => {

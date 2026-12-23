@@ -15,7 +15,7 @@ import { fencedLines } from "../ai/markdown-blocks";
 import { isOpenQuestionsHeading, updateLogKeys } from "../ai/section-aliases";
 import { amountsWithStep } from "./evidence-tokens";
 import { DEFINITION } from "./steps/research-proof/citations";
-import { ESTIMATED } from "./source-quotes";
+import { ESTIMATED, sourceQuoteMark } from "./source-quotes";
 import {
   holds,
   pageAmountsOf,
@@ -81,7 +81,7 @@ function unstatedLines(lines: readonly string[], code: readonly boolean[]): bool
       if (!level && (logNames.has(name.toLowerCase()) || isOpenQuestionsHeading(name))) level = heading[1].length;
     }
     // A line of the program's own (the page sentence under a source, %%vam-q:9212ebc6%%) is no statement of the note either.
-    return level > 0 || line.includes("%%vam-");
+    return level > 0 || sourceQuoteMark(line) !== undefined;
   });
 }
 
@@ -213,6 +213,36 @@ const sameSubject = (subjects: ReadonlySet<string>, about: ReadonlySet<string>):
   for (const item of about) if (subjects.has(item)) shared += /[a-z]/.test(item) ? 2 : 1;
   return shared >= 2;
 };
+
+/** Whether two texts speak of the same thing. */
+export const speakAlike = (text: string, other: string): boolean => sameSubject(subjectsOf(text), subjectsOf(other));
+
+/**
+ * Whether one of `texts` (whole pages) has a number of `sentence` where it speaks of the same thing. `beside`: more words of the note
+ * that name it (a table's header); `cell`: the unit may stand in the header.
+ */
+export function numberFinder(
+  texts: readonly string[]
+): (number: Written, sentence: string, beside?: string, cell?: boolean) => boolean {
+  const pages = texts.map(text => ({ passages: passagesOf(text), han: /\p{Script=Han}{2}/u.test(text) }));
+  return (number, sentence, beside = "", cell = false) => {
+    const about = subjectsOf(`${sentence} ${beside}`);
+    const han = [...about].some(item => !/[a-z]/.test(item));
+    const plain = sentence.normalize("NFKC").replace(/(?<=\d),(?=\d{3})/g, "");
+    const percent = new RegExp(`(?<![\\d.])${number.amount}\\s*%`).test(plain);
+    // One or two digits stand somewhere on nearly every page: more than the topic must agree.
+    const common = /^\d{1,2}$/.test(number.amount);
+    return pages.some(page =>
+      page.passages.some(passage => {
+        const amounts = percent ? passage.percents : passage.amounts;
+        return (
+          (holds(amounts, number) || (cell && [...amounts].some(amount => scaled(amount, number.amount)))) &&
+          (han !== page.han || sameSubject(common ? passage.telling : passage.subjects, about))
+        );
+      })
+    );
+  };
+}
 
 /** The numbers of a sentence that a source could hold (see the head of this file). */
 export function sourceNumbers(sentence: string): Written[] {

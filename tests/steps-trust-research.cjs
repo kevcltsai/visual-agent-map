@@ -29,9 +29,9 @@ const aiCard = (title, extra = {}) => ({
   title, summary: 'AI 寫的摘要', detail: '', status: 'idea', researchMode: 'local', summaryTextHash: summaryTextHash('AI 寫的摘要'), ...extra
 });
 const researched = (title, extra = {}) => aiCard(title, { status: 'completed', researchMode: 'research', researchRetrievedAt: '2026-12-22T10:00:00.000Z', detail: '內文 3 元', detailAiHash: detailAiHash('內文 3 元'), ...extra });
-const checked = note => {
+const checked = (note, researchChecked = true) => {
   const fm = {};
-  patchChecked(fm, { researchChecked: true }, () => note);
+  patchChecked(fm, { researchChecked }, () => note, () => note);
   return { ...note, ...readChecked(fm) };
 };
 const node = (id, extra = {}) => ({ id, path: `${id}.md`, parentId: null, ...extra });
@@ -52,7 +52,7 @@ const picker = (picked = [], web = true) => {
 test('offered: the cards below High; not a High one, a locked one, or the cards of a picture book', () => {
   const nodes = [node('low'), node('mid'), node('high'), node('locked'), node('book', { treeKind: 'book' }), node('chapter', { parentId: 'book' })];
   const notes = new Map([
-    ['low', aiCard('low')], ['mid', researched('mid')], ['high', checked(researched('high'))],
+    ['low', aiCard('low')], ['mid', checked(researched('mid'), 'part')], ['high', checked(researched('high'))],
     ['locked', aiCard('locked')], ['book', aiCard('book')], ['chapter', aiCard('chapter')]
   ]);
   const found = M.trustCandidates({ nodes }, notes, id => id === 'locked');
@@ -166,7 +166,7 @@ test('the whole way: ⓘ, pick, run, and the cards that stayed below High are na
   const h = harness({
     selected: 'a',
     topics: [{ id: 'a', title: 'A', status: 'succeeded', proof: { ...proof, unreadable: 0 } }, { id: 'b', title: 'B', status: 'succeeded', proof }],
-    saved: { 'a.md': checked(researched('A')), 'b.md': researched('B') }
+    saved: { 'a.md': checked(researched('A')), 'b.md': checked(researched('B'), 'part') }
   });
   h.trust.openInfo();
   assert.ok(h.opened[0] instanceof TrustInfoModal || h.opened[0].contentEl, 'the ⓘ window');
@@ -288,7 +288,7 @@ test('another map is open when the notice is pressed: no button that does nothin
 test('the toolbar\'s full research says it in its own notice: the report, then which cards stayed below High', async () => {
   const topics = [{ id: 'a', title: 'A', status: 'succeeded' }, { id: 'b', title: 'B', status: 'succeeded' }];
   const paths = new Map([['a', 'a.md'], ['b', 'b.md']]);
-  const h = harness({ topics, saved: { 'a.md': checked(researched('A')), 'b.md': researched('B') } });
+  const h = harness({ topics, saved: { 'a.md': checked(researched('A')), 'b.md': checked(researched('B'), 'part') } });
   await h.trust.reportRun('Map.md', topics, paths, 'REPORT.');
   assert.equal(notices.length, 1, 'one run, one notice');
   assert.match(notices[0].message, /^REPORT\. Trust: 1 reached High, 1 did not\./);
@@ -309,7 +309,7 @@ test('the toolbar\'s full research says it in its own notice: the report, then w
 
 test('the notice outlives its tab: with the tab closed it still explains, and offers no run on it', async () => {
   const tab = { closed: false };
-  const h = harness({ topics: [], saved: { 'b.md': researched('B') }, tab });
+  const h = harness({ topics: [], saved: { 'b.md': checked(researched('B'), 'part') }, tab });
   await h.trust.reportRun('Map.md', [{ id: 'b', title: 'B', status: 'succeeded' }], new Map([['b', 'b.md']]));
   const press = btns(notices[0].messageEl)[0];
   press.click();
@@ -321,7 +321,7 @@ test('the notice outlives its tab: with the tab closed it still explains, and of
 
 test('the window names the map its cards are on when another map is on the screen, and so does the list to pick from', async () => {
   const run = async options => {
-    const h = harness({ topics: [], saved: { 'b.md': researched('B') }, ...options });
+    const h = harness({ topics: [], saved: { 'b.md': checked(researched('B'), 'part') }, ...options });
     await h.trust.reportRun('Map.md', [{ id: 'b', title: 'B', status: 'succeeded' }], new Map([['b', 'b.md']]));
     btns(notices[0].messageEl)[0].click();
     btns(h.opened[0].modalEl).at(-1).click();

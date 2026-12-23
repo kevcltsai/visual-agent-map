@@ -2723,6 +2723,9 @@ export const en = {
   "note.searched_pages_explained":
     "Quick research only searches and did not open these pages, so it cannot tell which sentence comes from which page. To check them one by one, run Full research.",
   "note.year_not_given": " (the source gives no year)",
+  "note.list_separator": ", ",
+  "note.numbers_removed_0_1": "Removed {0} number(s) with no source found: {1}",
+  "note.sentences_removed_0_1": "Removed {0} statement(s) no source was found for: {1}",
   "error.outline_generate_empty_topic": "Enter a research topic before generating an outline.",
   "error.outline_generate_over_budget": "The topic and preset are too long to send; shorten them.",
   "error.outline_generate_note_too_long": "This card's note is too long to expand.",

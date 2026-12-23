@@ -3,7 +3,7 @@ import { instructionLanguageOf } from "../../../i18n";
 import type { AiCalls } from "../../ai-calls";
 import { prepareStep, renderTemplate, type StepDefinition } from "../../step-runner";
 import { CLAUDE_STRUCTURED_OUTPUT, inLanguage } from "../_shared/fragments";
-import { fail, languageInstruction, overBudget, parseJson, type BookStepBase } from "../book-pipeline/base";
+import { fail, overBudget, parseJson, type BookStepBase } from "../book-pipeline/base";
 import { textOnlyCall } from "../book-pipeline/run";
 import type { NoteRun } from "./step";
 import recheckEn from "./recheck.en.md";
@@ -47,7 +47,6 @@ export const recheckStep: StepDefinition<RecheckRequest, Set<string>> = {
   render: ({ items, language, model }) => {
     const zh = instructionLanguageOf(language) === "zh";
     return renderTemplate(zh ? recheckZh : recheckEn, {
-      languageInstruction: languageInstruction(language, items.map(item => item.text).join("\n")),
       output: claudeModelChoice(model)
         ? inLanguage(CLAUDE_STRUCTURED_OUTPUT, language)
         : `${zh ? "只回傳 JSON：" : "Return only JSON: "}${SHAPE}`,

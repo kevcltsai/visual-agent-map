@@ -45,6 +45,8 @@ export interface ResearchProofOutcome {
    * which ones to look at. Kept in memory only.
    */
   open?: string[];
+  /** Full research: how many sentences still in the note state a number that was not found (see core/unfound-numbers.ts). None: the card can be 高. */
+  openNumbers?: number;
   /** Full research: why each sentence of `open` is there, in the same order. Kept in memory only. */
   openFrom?: OpenReason[];
   /** Statements taken out of the note because no page holds them. The summary may still say them. Kept in memory only. */

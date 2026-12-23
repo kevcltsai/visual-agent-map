@@ -789,7 +789,7 @@ test('a full research whose tagged claims the page holds and with no number left
 });
 
 test('a sentence the fix rewrote is named open in a full research: nobody compared the new words with a page', async () => {
-  const h = await harness({ read: true, detail: `${SENTENCE} [a](${READ})\n\n${OTHER}`, script: { proof: () => proofReply(check()), fix: () => fixReply('The tower was built in 1530 by Leonardo.') } });
+  const h = await harness({ read: true, detail: `${SENTENCE} [a](${READ})\n\n${OTHER}`, script: { proof: (_options, { cited }) => ({ ...proofReply(check()), facts: cited.map(({ id, text }) => text === SENTENCE ? { id, verdict: 'different', proofs: [{ source: 'S1', quote: 'The tower was built in 1530 by the masons.' }], year: '' } : { id, verdict: 'own', proofs: [], year: '' }) }), fix: () => fixReply('The tower was built in 1530 by Leonardo.') } });
   h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: `The tower was built in 1530 by the masons. AI summary. ${OTHER}` });
   const ask = h.host.askModel;
   h.host.askModel = async (...args) => ({ ...(await ask(...args)), claims: [held] });
@@ -798,14 +798,35 @@ test('a sentence the fix rewrote is named open in a full research: nobody compar
   assert.equal(trustOf(await h.note()), 2);
 });
 
-test('a full research with a sentence number no tag and no page holds stays 2 (the uncovered count reaches the write condition)', async () => {
+test('a sentence with a number that no page read holds is taken out and named in the update log; what is left is all found, so the card is trust 3', async () => {
   const bare = 'It had 7 floors and 30 rooms.';
   const h = await fullResearch({ detail: `${SENTENCE} [a](${READ})\n\n${bare}`, page: 'The records say: The tower was built in 1530 by the guild.', claims: [held] });
-  assert.ok(h.log.done[0].proof.uncovered > 0);
-  assert.deepEqual([...h.log.done[0].proof.open], [bare], 'which sentence it was reaches the reason window');
+  const { proof } = h.log.done[0];
+  assert.deepEqual([proof.open, proof.openNumbers, proof.claimsRemoved, [...proof.gone]], [undefined, 0, 1, [bare]]);
   const note = await h.note();
-  assert.equal(note.researchChecked, undefined);
-  assert.equal(trustOf(note), 2);
+  const [body, log] = note.detail.split('### Update log');
+  assert.ok(!body.includes('30 rooms') && body.includes(SENTENCE), note.detail);
+  assert.match(log, /Removed 1 statement\(s\) no source was found for: 「It had 7 floors and 30 rooms」/);
+  assert.equal(trustOf(note), 3);
+});
+
+test('a number stays when a page of the note was not read and the sentence names no source; it says so and the card is 2', async () => {
+  const bare = 'It had 7 floors and 30 rooms.';
+  const shut = 'https://shut.example.org/a';
+  const h = await harness({ read: true, detail: `${SENTENCE} [a](${READ})\n\n${bare}\n\n- [b](${shut})` });
+  h.host.proofPorts.pageFetch = () => async request => ({ status: request.url.startsWith(shut) ? 403 : 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: SENTENCE });
+  await h.run({ request: { researchMode: 'research', researchDepth: 'normal' } });
+  const { proof } = h.log.done[0];
+  const note = await h.note();
+  assert.ok(note.detail.includes(`${bare}(this source could not be read)`), note.detail);
+  assert.deepEqual([proof.openNumbers, [...proof.open], proof.openFrom[0].read, trustOf(note)], [1, [bare], false, 2]);
+});
+
+test('a card that would be left with nothing keeps the sentence and says that no source was found', async () => {
+  const h = await fullResearch({ detail: `It had 30 rooms. [a](${READ})`, page: 'The records say nothing of it.', claims: [], right: [] });
+  const note = await h.note();
+  assert.ok(note.detail.includes(`It had 30 rooms. [a](${READ})(no source found)`), note.detail);
+  assert.deepEqual([[...h.log.done[0].proof.open], trustOf(note)], [['It had 30 rooms.'], 2]);
 });
 
 test('a full research whose writer tagged no claim is trust 3 too when every fact was found on a page: the comparison decides', async () => {
@@ -816,7 +837,7 @@ test('a full research whose writer tagged no claim is trust 3 too when every fac
   assert.equal(trustOf(note), 3);
 });
 
-test('a worked-out number the body lost is gone from the summary, the preview and its cell label too; one the summary still states keeps the card at 2', async () => {
+test('a worked-out number the body lost is gone from the summary, the preview and its cell label too; one the summary would be empty without keeps the card at 2', async () => {
   const lost = { text: 'about 6.9%', url: '', basis: 'estimate', from: ['1530', '708,406'] };
   const said = { summary: 'The tower was built in 1530 by the guild. It is about 6.9% of the town. The guild met there every spring.', preview: 'The tower dates from 1530, the guild says. It is 6.9% of the town.\n\nThe guild met there every spring.' };
   const run = async words => {
@@ -828,7 +849,7 @@ test('a worked-out number the body lost is gone from the summary, the preview an
     return h;
   };
   const h = await run(said);
-  assert.doesNotMatch(h.raw(), /6\.9|estimated/);
+  assert.doesNotMatch(h.raw().split('### Update log')[0], /6\.9|estimated/);
   assert.match(h.raw(), /The tower dates from 1530/, 'the rest of the preview stays');
   const note = await h.note();
   assert.equal(note.summary, 'The tower was built in 1530 by the guild. The guild met there every spring.');
@@ -836,22 +857,22 @@ test('a worked-out number the body lost is gone from the summary, the preview an
   assert.match(apart.raw(), /The tower dates from 1530, the guild says\.\n>\n> The guild met there every spring\./, 'a longer preview that never stated it is not replaced by the cut summary');
   const whole = await run({ summary: 'It is 6.9% of the town.', preview: undefined });
   assert.equal((await whole.note()).summary, 'It is 6.9% of the town.(no source found)', 'it says so where it stands');
-  assert.ok(whole.log.done[0].proof.uncovered > 0);
+  assert.ok(whole.log.done[0].proof.openNumbers > 0);
   assert.equal(trustOf(await whole.note()), 2);
 });
 
 // ---- Sentences with a source are compared with the page ------------------------------------------------------------------------
-test('one proofread call compares the sentences; the source beside a compared one opens the page at its passage, the other keeps its link and holds the card at 2', async () => {
+test('one proofread call compares the sentences; the source beside a compared one opens the page at its passage, the other, with a number the page has not, is gone', async () => {
   const other = 'The guild sold 40 lamps.';
   const h = await fullResearch({ detail: `${SENTENCE} [a](${READ})\n\n${other} [a](${READ})`, page: 'The tower was built in 1530 by the guild. The guild sold 30 lamps.', claims: [held], right: [] });
   assert.equal(h.log.order.filter(kind => kind === 'proof').length, 1);
   const { proof } = h.log.done[0];
-  assert.deepEqual([proof.compared, proof.unverified, [...proof.open]], [3, 1, [other]]);
+  assert.deepEqual([proof.compared, proof.unverified, proof.open], [3, 0, undefined]);
   const note = await h.note();
   assert.ok(note.detail.includes(`${SENTENCE} [a](${READ}#:~:text=`), note.detail);
-  assert.ok(note.detail.includes(`${other} [a](${READ})`), note.detail);
-  assert.equal(note.researchUnsourced, undefined, 'it has a source: never called without one');
-  assert.equal(trustOf(note), 2);
+  assert.ok(!note.detail.split('### Update log')[0].includes('40 lamps'), note.detail);
+  assert.equal(note.researchUnsourced, undefined);
+  assert.equal(trustOf(note), 3);
 });
 
 test('a sentence whose page did not open says so and is not asked about; nobody looks for another source', async () => {
@@ -876,7 +897,7 @@ async function rewritten({ fixed, again, wording }) {
   const page = 'The tower was built in 1503 by the guild.';
   const facts = (_options, { cited }) => ({ ...proofReply(check(wording ? { kind: 'fluency', sources: [] } : {})), facts: cited.map(({ id, text }) => text.includes('tower') ? { id, verdict: wording ? 'same' : 'different', proofs: [{ source: 'S1', quote: wording ? SENTENCE : page }], year: '' } : { id, verdict: 'own', proofs: [], year: '' }) });
   const h = await harness({ read: true, detail: `${SENTENCE} [a](${READ})`, script: { proof: facts, fix: () => fixReply(fixed), recheck: again } });
-  h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: `${wording ? SENTENCE : page} And much more that is not sent twice.` });
+  h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: `${wording ? SENTENCE : page} And much more that stands near.${wording ? '' : `${' '.repeat(5)}${'x'.repeat(400)} far away`}` });
   const ask = h.host.askModel;
   h.host.askModel = async (...args) => ({ ...(await ask(...args)), claims: [] });
   await h.run({ request: { researchMode: 'research', researchDepth: 'normal' } });
@@ -889,8 +910,9 @@ test('a sentence the fix rewrote is held once more against the passages already 
   const h = await rewritten({ fixed, again: agree });
   assert.deepEqual(h.log.order, ['write', 'proof', 'fix', 'recheck']);
   const [{ input }] = h.log.recheck;
-  assert.deepEqual(JSON.parse(JSON.stringify(input.items)), [{ id: input.items[0].id, text: fixed, passages: [fixed] }]);
-  assert.ok(!JSON.stringify(input).includes('not sent twice'));
+  assert.deepEqual(JSON.parse(JSON.stringify(input.items)), [{ id: input.items[0].id, text: fixed, passages: [input.items[0].passages[0]] }]);
+  assert.ok(input.items[0].passages[0].startsWith(`${fixed} And much more that stands near.`));
+  assert.ok(!JSON.stringify(input).includes('far away'), 'what stands around the passage, not the page');
   const note = await h.note();
   assert.ok(note.detail.includes(`${fixed} [a](${READ}#:~:text=`), note.detail);
   assert.deepEqual([h.log.done[0].proof.open, trustOf(note)], [undefined, 3]);
@@ -900,6 +922,40 @@ test('a sentence the fix rewrote is held once more against the passages already 
     const { proof } = doubt.log.done[0];
     assert.deepEqual([[...proof.open], proof.openFrom[0].group, proof.skipped, trustOf(await doubt.note())], [[fixed], 'unconfirmed', undefined, 2]);
   }
+});
+
+test('a wrong sentence with no source beside it is put right from the page\'s own words, and so is one that says "not found" of what a page has', async () => {
+  const page = 'The tower was built in 1503 by the guild. The bridge opened in 1611.';
+  const missing = 'No page says when the bridge opened.';
+  const verdicts = { [SENTENCE]: ['different', 'The tower was built in 1503 by the guild.'], [missing]: ['found', 'The bridge opened in 1611.'], [OTHER]: ['absent'] };
+  const h = await harness({ read: true, detail: `${SENTENCE}\n\n${missing}\n\n${OTHER}\n\n[a](${READ})`, script: {
+    proof: (_options, { cited }) => ({
+      ...proofReply(check({ sources: ['S1'], suggestion: '' }), check({ id: 'C2', quote: missing, fixable: false, why: 'source_unreachable', suggestion: '', sources: ['S1'] }), check({ id: 'C3', quote: OTHER, sources: ['S1'] })),
+      facts: cited.map(({ id, text }) => { const [verdict = 'own', quote] = verdicts[text] ?? []; return { id, verdict, proofs: quote ? [{ source: 'S1', quote }] : [], year: '' }; })
+    }),
+    fix: () => ({ edits: [{ id: 'C1', chapter: 2, quote: SENTENCE, replacement: 'The tower was built in 1503 by the guild.' }, { id: 'C2', chapter: 2, quote: missing, replacement: 'The bridge opened in 1611.' }] }),
+    recheck: agree
+  } });
+  h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: page });
+  await h.run({ request: { researchMode: 'research', researchDepth: 'normal' } });
+  assert.deepEqual(JSON.parse(JSON.stringify(h.log.fix[0].input.targets.map(({ id, passages }) => [id, passages]))), [['C1', ['The tower was built in 1503 by the guild.']], ['C2', ['The bridge opened in 1611.']]], 'what no page speaks of is only listed');
+  const note = await h.note();
+  assert.ok(note.detail.includes('The bridge opened in 1611.') && !note.detail.includes('1530') && !note.detail.includes(missing), note.detail);
+  assert.deepEqual([h.log.done[0].proof.fixed, [...h.log.done[0].proof.open]], [2, [OTHER]]);
+});
+
+test('the update log that repeats the old summary does not keep a corrected sentence open', async () => {
+  const summary = 'The tower was built in 1530.';
+  const h = await harness({ read: true, detail: `${SENTENCE} [a](${READ})\n\n### Update log\n\n2026-12-23 ${summary}`, script: {
+    proof: (_options, { cited }) => ({ ...proofReply(check({ chapter: 1, quote: summary })), facts: cited.map(({ id, text }) => ({ id, verdict: text === summary ? 'different' : 'own', proofs: text === summary ? [{ source: 'S1', quote: 'The tower was built in 1503.' }] : [], year: '' })) }),
+    fix: () => ({ edits: [{ id: 'C1', chapter: 1, quote: summary, replacement: 'The tower was built in 1503 (not later).' }] }), recheck: agree
+  } });
+  h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'The tower was built in 1503. Not later.' });
+  const ask = h.host.askModel;
+  h.host.askModel = async (...args) => ({ ...(await ask(...args)), summary });
+  await h.run({ request: { researchMode: 'research', researchDepth: 'normal' } });
+  assert.equal((await h.note()).summary, 'The tower was built in 1503 (not later).');
+  assert.deepEqual([h.log.done[0].proof.fixed, h.log.done[0].proof.open], [1, undefined]);
 });
 
 test('a sentence that was right and got other words is compared again too', async () => {
@@ -933,6 +989,22 @@ test('a page too long to be read is told apart from one that did not open', asyn
   const note = await h.note();
   assert.ok(note.detail.includes('(this page was too long to read)') && !note.detail.includes('could not be read'), note.detail);
   assert.equal(trustOf(note), 1, 'no page was read, so nothing was compared');
+});
+
+test('a card researched again with the page sentences of the first time under its sources is trust 3 again: those lines are the program\'s, not the note\'s', async () => {
+  for (const heading of ['### Sources\n\n', '']) {
+    const h = await harness({ read: true, detail: `${SENTENCE}[^1]\n\n${OTHER}\n\n${heading}[^1]: [a](${READ})`, script: { proof: () => proofReply(SUMMARY_RIGHT, rightCheck(OTHER, 0)) } });
+    h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: `${SENTENCE} ${OTHER} AI summary.` });
+    const ask = h.host.askModel;
+    h.host.askModel = async (...args) => ({ ...(await ask(...args)), claims: [held], sourceQuotes: [{ url: READ, quote: SENTENCE }] });
+    for (const time of [1, 2]) {
+      await h.run({ request: { researchMode: 'research', researchDepth: 'normal' } });
+      const note = await h.note();
+      assert.match(note.detail, /%%vam-q:[0-9a-f]{8}%%/, note.detail);
+      assert.deepEqual([[...(h.log.done.at(-1).proof.open ?? [])], trustOf(note)], [[], 3], `time ${time}`);
+    }
+    assert.doesNotMatch(JSON.stringify(h.log.proof[1].input.cited), /vam-q|Original/);
+  }
 });
 
 test('a quick research never writes the record', async () => {

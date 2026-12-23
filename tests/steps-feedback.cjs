@@ -104,7 +104,7 @@ function receiver() {
 function harness(options = {}) {
   setUiLanguage(options.language ?? 'zh-TW');
   opened.length = 0; notices.length = 0;
-  const h = { state: options.state ?? {}, saves: 0, logs: [], failures: [], busy: false, reads: 0, now: NOW, receiver: receiver(), offline: false, posted: [] };
+  const h = { computer: options.computer ?? { value: null }, state: options.state ?? {}, saves: 0, logs: [], failures: [], busy: false, reads: 0, now: NOW, receiver: receiver(), offline: false, posted: [] };
   let id = 0;
   const post = async (url, body) => {
     if (h.offline) throw new Error('net::ERR_INTERNET_DISCONNECTED');
@@ -116,6 +116,7 @@ function harness(options = {}) {
   const ports = {
     app: {}, version: () => '0.40.0', state: () => h.state,
     saveState: async state => { if (h.failSave) throw new Error('disk full'); h.saves++; h.state = plain(state); },
+    shared: { read: () => h.computer.value, write: state => { h.computer.value = plain(state); } },
     maps: async () => { h.reads++; h.onRead?.(); return options.maps ?? LONG_USER; },
     busy: () => h.busy, attachment: () => ZIP, recordFailure: raw => h.failures.push(raw),
     wait: async () => {}, now: () => h.now, log: line => h.logs.push(line),
@@ -243,11 +244,13 @@ test('leaving: with nothing answered it just closes; otherwise the given answers
 });
 
 test('an invitation that cannot be remembered is not shown', async () => {
-  const h = harness();
+  // This day is already counted, so the first thing to save is the invitation.
+  const h = harness({ state: { firstSeen: '2026-12-22', lastSeen: '2026-12-22', days: 1 } });
   h.failSave = true;
   await h.control.mapOpened();
   assert.equal(opened.length, 0);
   assert.match(h.logs.join(), /disk full/);
+  assert.equal(h.computer.value.asked, undefined, 'nor does it count for the other vaults');
 });
 
 const SECRET = 'My-secret-plan';
@@ -434,6 +437,89 @@ test('a survey that could not be sent and was closed: the next session offers it
   h.session();
   await h.control.mapOpened();
   assert.equal(opened.length, 2);
+});
+
+test('a survey closed while it is being sent, which then fails: it still comes back with its answers', async () => {
+  const h = harness();
+  await h.control.mapOpened();
+  await begin(top());
+  choose(top(), 'use', 'map');
+  h.offline = true;
+  top().close();
+  dom.button(top().contentEl, t('ui.feedback_leave_send_0', 1)).click();
+  top().close();
+  await settle();
+  assert.equal(top().isOpen, false);
+  h.offline = false;
+  h.session();
+  await h.control.mapOpened();
+  assert.equal(opened.length, 2);
+  assert.equal(top().titleEl.text, t('ui.feedback_q_want'));
+});
+
+test('several vaults on one computer: one that was asked, declined or answered speaks for the others', async () => {
+  const computer = { value: null };
+  const a = harness({ computer });
+  await a.control.mapOpened();
+  assert.equal(opened.length, 1);
+  assert.deepEqual(computer.value, { asked: 1, lastAsked: '2026-12-22' }, 'no answers and nothing about the vault');
+  const other = async (days, state = {}) => { const h = harness({ computer, state }); h.now = NOW + days * DAY; await h.control.mapOpened(); return h; };
+  await other(13);
+  assert.equal(opened.length, 0, 'the other vault waits the two weeks too');
+  await other(14);
+  assert.equal(opened.length, 1);
+  await other(400);
+  assert.equal(opened.length, 0, 'twice at most, all vaults together');
+
+  computer.value = null;
+  const b = harness({ computer });
+  await b.control.mapOpened();
+  await press(top(), 'ui.feedback_decline');
+  assert.equal(computer.value.closed, true);
+  await other(400);
+  assert.equal(opened.length, 0);
+});
+
+test('several vaults: an answer from before they shared anything counts, and without the shared record each vault goes by its own', async () => {
+  const computer = { value: null };
+  const done = harness({ computer, state: { asked: 1, lastAsked: '2026-12-22', closed: true } });
+  await done.control.mapOpened();
+  assert.equal(computer.value.closed, true);
+  const second = harness({ computer });
+  await second.control.mapOpened();
+  assert.equal(opened.length + second.reads, 0);
+  for (const value of ['broken', null, { asked: 'x', closed: 1 }]) {
+    const own = harness({ computer: { value }, state: { closed: true } });
+    await own.control.mapOpened();
+    assert.equal(opened.length, 0, 'its own state still counts');
+    await harness({ computer: { value } }).control.mapOpened();
+    assert.equal(opened.length, 1);
+  }
+});
+
+test('several vaults: a survey that could not be sent comes back in its own vault only, also after a save and load', async () => {
+  const computer = { value: null };
+  const h = harness({ computer });
+  await h.control.mapOpened();
+  await begin(top());
+  choose(top(), 'use', 'map');
+  h.offline = true;
+  top().close();
+  dom.button(top().contentEl, t('ui.feedback_leave_send_0', 1)).click();
+  await settle();
+  top().close();
+  await settle();
+  const saved = plain(rules.normalizeFeedbackState(h.state));
+  assert.equal(saved.unsent, true);
+  const other = harness({ computer });
+  await other.control.mapOpened();
+  assert.equal(opened.length, 0);
+  const again = harness({ computer, state: saved });
+  await again.control.mapOpened();
+  assert.equal(opened.length, 1);
+  assert.equal(top().titleEl.text, t('ui.feedback_q_want'), 'it goes on from the kept answers');
+  assert.equal(rules.normalizeFeedbackState(again.state).unsent, undefined);
+  assert.equal(computer.value.asked, 1);
 });
 
 test('an address with a mistake is pointed out and nothing is sent', async () => {

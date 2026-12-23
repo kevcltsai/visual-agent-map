@@ -64,7 +64,23 @@ import {
 } from "../../core/source-check";
 import { runRecheck } from "../../core/steps/research-proof/recheck";
 import { unsourcedCount } from "../../core/research-unsourced";
-import { allMatched } from "../../core/card-trust";
+import { allMatched, comparedWithPages } from "../../core/card-trust";
+import {
+  emptyTableFor,
+  logRemoved,
+  markSentences,
+  measuresOf,
+  owesSource,
+  removeUnfound,
+  saysNothing,
+  statesNumber,
+  unfoundNumbers,
+  withoutAmounts,
+  withoutStaleCharts,
+  type Removed,
+  type Unfound
+} from "../../core/unfound-numbers";
+import { localDate } from "../../core/map-chat-transcript";
 
 /** The time kept back for the write when the wait for the extra pages is cut short. */
 const QUOTE_WRITE_MARGIN_MS = 15_000;
@@ -256,14 +272,17 @@ export class ResearchProof {
     // older text, and an undo of this research brings that text, and so its mark, back.
     const count = unsourcedCount(outcome);
     // 可信度 3: only a full web research whose proofread found every number matched (core/card-trust.ts); the record is the saved prose's hash.
-    const matched = count === undefined && sourceQuotesWanted(input.context) && allMatched(outcome);
-    if ((count === undefined && !matched) || input.controller.signal.aborted) return outcome;
+    const web = count === undefined && sourceQuotesWanted(input.context);
+    const matched = web && allMatched(outcome);
+    // 可信度 2: it was compared with its pages, and numbers were left that nobody could read the source of.
+    const compared = web && comparedWithPages(outcome);
+    if ((count === undefined && !matched && !compared) || input.controller.signal.aborted) return outcome;
     const marked = await this.host
       .guard()
       .write(
         input.path,
         latest,
-        count === undefined ? { researchChecked: true } : { researchUnsourced: { count } },
+        count === undefined ? { researchChecked: matched || "part" } : { researchUnsourced: { count } },
         { template: input.template, options: input.options },
         input.controller.signal,
         () => "failed",
@@ -295,7 +314,10 @@ export class ResearchProof {
     const doubted: string[] = [];
     const gone: string[] = [];
     let reasonsOf: ((open: string[]) => OpenReason[]) | undefined;
-    let noteNow = `${input.saved.summary}\n${input.saved.detail}`;
+    // Without the update log, which repeats the summary as the run wrote it: a sentence since corrected is not still there.
+    const proseOf = (note: Pick<Note, "summary" | "detail">): string =>
+      `${proofBody(note.summary)}\n${proofBody(note.detail)}`;
+    let noteNow = proseOf(input.saved);
     const limit = ports.timeoutMs();
     const deadline = Date.now() + limit;
     const own = stopWindow(controller, limit);
@@ -372,6 +394,8 @@ export class ResearchProof {
         : undefined;
       /** The sentences the fix rewrote and nothing confirmed since. */
       const changed: { sentence: CitedSentence; answer?: SourceAnswer }[] = [];
+      /** Of the sentences still open, the ones whose number stands on a page nobody read, with that page when its table came empty. */
+      const unreadNumbers = new Map<CitedSentence, string | undefined>();
       const undatedIn = (list: readonly Backed[]): string[] =>
         list.filter(item => item.undated).map(item => namedAs(item.sentence.raw));
       if (proof?.compared) {
@@ -384,7 +408,8 @@ export class ResearchProof {
             open,
             sources,
             [...changed.map(item => item.sentence), ...cited, ...unread],
-            [...changed, ...unheld]
+            [...changed, ...unheld],
+            unreadNumbers
           );
         outcome.compared = held.length + unheld.length;
         // A fact with no source beside it that no page read holds.
@@ -439,6 +464,8 @@ export class ResearchProof {
         )
       ]);
       let backed: Backed[] = proof?.compared?.backed ?? [];
+      /** The sentences nothing confirmed, as they stand in the note after the fix. */
+      let openNow = proof?.compared?.open ?? [];
       if (proof?.compared && applied) {
         // The words of a sentence the fix rewrote were never compared: they are held against the passages already copied for it.
         const { summary, detail: body } = applied;
@@ -457,6 +484,7 @@ export class ResearchProof {
           if (own.signal.aborted) throw error;
         }
         backed = backed.filter(item => !again.some(({ before }) => before === item.sentence));
+        openNow = openNow.filter(item => !again.some(({ before }) => before === item.sentence));
         for (const { sentence, answer } of again) {
           // Other words for what was rightly not found need no passage.
           const verdict = answer?.verdict === "nothing" ? "nothing" : same.has(sentence.id) ? "same" : "";
@@ -467,6 +495,7 @@ export class ResearchProof {
             doubted.push(namedAs(sentence.raw));
           }
         }
+        openNow = [...openNow, ...changed];
       }
       doubted.push(...cited.slice(CITED_MAX).map(sentence => namedAs(sentence.raw)));
       const fresh = mergeSourceQuotes(
@@ -483,6 +512,10 @@ export class ResearchProof {
       // once more on a fresh fetch, and one that still does not match is taken out of the note (summary and detail).
       let summaryOut = applied?.summary ?? saved.summary;
       let claimsRemoved = 0;
+      let problemsGone = 0;
+      /** Numbers the summary goes on stating although the body lost them. */
+      let stated = 0;
+      const removed: Removed[] = [];
       if (everyPage && CLAIM_CHECK_ENABLED && result.claims?.length && !summaryLeftByProof(saved)) {
         const claims = result.claims;
         const reread = new Map<string, string>();
@@ -511,17 +544,30 @@ export class ResearchProof {
         }
         // A statement whose sentence was just found on its page stays: the numbers may stand there in another unit or form.
         const heldNow = backed.map(item => squeezed(item.sentence.raw));
+        // One with a page is judged with its sentence below when the proofread compared that. A page whose table came without values
+        // was not read; what is worked out from a page nobody read may be right.
+        const judged = openNow.filter(item => item.answer).map(item => squeezed(item.sentence.raw));
+        const allRead = sources.every(
+          item => item.status === "read" && !claims.some(claim => emptyTableFor(item.text, claim.text))
+        );
         const failed = verdicts
           .filter(removable)
           .map(item => item.claim)
-          .filter(claim => !heldNow.some(raw => raw.includes(squeezed(claim.text))));
+          .filter(claim => !heldNow.some(raw => raw.includes(squeezed(claim.text))))
+          .filter(claim =>
+            claim.url
+              ? !judged.some(raw => raw.includes(squeezed(claim.text))) &&
+                !emptyTableFor(claimPage(claim.url) ?? "", claim.text)
+              : allRead
+          );
         const inDetail = removeClaims(detail, failed);
         gone.push(...failed.map(claim => claim.text));
+        removed.push(...failed.map(claim => ({ text: claim.text, cell: true as const })));
         // The summary and the preview do not go on stating what the body lost.
         const unheld = translateNote(input.language, "note.sentence_unsourced");
-        const stated = statedText(inDetail.text);
-        const inSummary = cutFromSummary(summaryOut, failed, stated, unheld);
-        const inPreview = cutFromSummary(result.preview ?? "", failed, stated, unheld);
+        const body = statedText(inDetail.text);
+        const inSummary = cutFromSummary(summaryOut, failed, body, unheld);
+        const inPreview = cutFromSummary(result.preview ?? "", failed, body, unheld);
         claimsRemoved = Math.max(inDetail.removed, inSummary.removed, inPreview.removed);
         if (inDetail.removed) detail = inDetail.text;
         summaryOut = inSummary.text;
@@ -541,17 +587,73 @@ export class ResearchProof {
         }
         outcome.claimsRemoved = claimsRemoved;
         outcome.claimsChecked = verdicts.length;
+        stated = stillStated;
+      }
+      let unfound: Unfound[] = [];
+      const marks = (
+        ["note.sentence_source_unread", "note.sentence_source_too_long", "note.sentence_unsourced"] as const
+      ).map(key => translateNote(input.language, key));
+      /** Sentences that keep a number nobody found, so that the card is not left empty or a line broken. */
+      const kept: Unfound[] = [];
+      if (proof?.compared) {
+        unfound = unfoundNumbers({
+          open: openNow,
+          sources,
+          more: [...pages.values()].filter(Boolean),
+          named: sentence => {
+            const raw = squeezed(sentence.raw);
+            const url = result.claims?.find(claim => claim.url && raw.includes(squeezed(claim.text)))?.url;
+            return url ? sources.find(item => item.url && webUrlKey(item.url) === webUrlKey(url)) : undefined;
+          }
+        });
+        for (const item of unfound) if (item.fate === "unread") unreadNumbers.set(item.sentence, item.emptyPage);
+        const cut = (text: string, chapter: 1 | 2): string => {
+          const mine = unfound.filter(item => item.fate === "gone" && item.sentence.chapter === chapter);
+          // The user's own summary is not the run's text to cut.
+          if (!mine.length || (chapter === 1 && summaryLeftByProof(saved))) {
+            kept.push(...mine);
+            return text;
+          }
+          const next = removeUnfound(text, chapter, mine, marks);
+          if (next.removed.length && saysNothing(next.text)) {
+            kept.push(...mine);
+            return text;
+          }
+          kept.push(...next.left);
+          removed.push(...next.removed);
+          return next.text;
+        };
+        const before = removed.length;
+        summaryOut = cut(summaryOut, 1);
+        detail = cut(detail, 2);
+        const cutNow = removed.slice(before);
+        gone.push(...cutNow.map(item => item.text));
+        claimsRemoved += cutNow.length;
+        if (cutNow.length) {
+          outcome.claimsRemoved = claimsRemoved;
+          const lost = unfound.filter(item => item.fate === "gone" && !kept.includes(item));
+          const numbers = lost.flatMap(item => item.numbers);
+          detail = withoutStaleCharts(detail, numbers);
+          const states = new Set(measuresOf(`${summaryOut}\n${proofBody(detail)}`).map(item => item.amount));
+          const nowhere = new Set(numbers.map(item => item.amount).filter(amount => !states.has(amount)));
+          if (previewOut !== undefined) previewOut = withoutAmounts(previewOut, nowhere) ?? summaryOut;
+          const raws = lost.map(item => item.sentence.raw);
+          const inLost = (quote: string): boolean => raws.some(raw => raw.includes(quote));
+          outcome.unverified = proof.unverifiedQuotes.filter(quote => !inLost(quote)).length;
+          problemsGone = proof.problemQuotes.filter(inLost).length;
+          outcome.unchanged = Math.max(proof.problems - problemsGone, 0);
+        }
       }
       // A sentence that cites a page the program could not read says so, so the reader sees what stands on a source nobody read.
       if (everyPage && CLAIM_CHECK_ENABLED && !summaryLeftByProof(saved)) {
         // A page too long to be sent whole was not read either.
         const cut = new Set(sources.flatMap(item => (item.status === "cut" && item.url ? [webUrlKey(item.url)] : [])));
         const readPageOf = (url: string): string | undefined => (cut.has(webUrlKey(url)) ? undefined : pageOf(url));
-        const marks = markUnreadSources(detail, readPageOf, input.language, {
+        const unreadMarks = markUnreadSources(detail, readPageOf, input.language, {
           ...(record ? { only: detailText } : {}),
           tooLong: url => cut.has(webUrlKey(url))
         });
-        if (marks.marked && (!record || chartPreserves(record, marks.text))) detail = marks.text;
+        if (unreadMarks.marked && (!record || chartPreserves(record, unreadMarks.text))) detail = unreadMarks.text;
       }
       // (Switched off, see NUMBER_CHECK_ENABLED.) The numbers of the note's sentences that stand in none of the page sentences of the sources they cite are named under those sources.
       const quoted =
@@ -564,6 +666,40 @@ export class ResearchProof {
       const undated = undatedIn(backed);
       if (undated.length) outcome.undated = undated.length;
       doubted.push(...undated);
+      if (proof?.compared) {
+        const mark = (text: string, chapter: 1 | 2): string => {
+          const wait = markSentences(text, chapter, [...unreadNumbers.keys()], marks[0], marks);
+          return markSentences(
+            wait,
+            chapter,
+            kept.map(item => item.sentence),
+            marks[2],
+            marks
+          );
+        };
+        detail = mark(detail, 2);
+        if (!summaryLeftByProof(saved)) {
+          summaryOut = mark(summaryOut, 1);
+          if (previewOut !== undefined) previewOut = mark(previewOut, 1);
+        }
+        const lost = new Set(unfound.filter(item => item.fate === "gone" && !kept.includes(item)));
+        const stays = openNow.filter(
+          item => ![...lost].some(({ sentence }) => sentence === item.sentence) && item.answer?.verdict !== "found"
+        );
+        // A card that states no number at all: a sentence no page says, and that was not put right, holds it at 中.
+        const numbered = cited.some(
+          item => ![...lost].some(({ sentence }) => sentence.id === item.id) && statesNumber(item.text)
+        );
+        const notFound = numbered ? 0 : [...openNow, ...unread].length - lost.size;
+        outcome.openNumbers =
+          notFound +
+          [...stays.map(item => item.sentence), ...unread, ...cited.slice(CITED_MAX)].filter(item =>
+            owesSource(item.text)
+          ).length +
+          undated.length +
+          stated;
+      }
+      if (removed.length && !record) detail = logRemoved(detail, removed, input.language, localDate(new Date()));
       const summaryCut = summaryOut !== (applied?.summary ?? saved.summary);
       const previewCut = previewOut !== result.preview;
       if (!applied && !summaryCut && !previewCut && detail === saved.detail) return outcome;
@@ -604,10 +740,11 @@ export class ResearchProof {
       if (typeof wrote === "string") {
         // A quote that could not be written is no skipped proofread: the note simply has none. A statement that was to go still stands.
         if (applied || outcome.claimsRemoved) outcome.skipped = { phase, reason: wrote };
+        if (outcome.openNumbers !== undefined) outcome.openNumbers += removed.length;
         return outcome;
       }
       input.written(wrote);
-      noteNow = `${wrote.summary}\n${wrote.detail}`;
+      noteNow = proseOf(wrote);
       // Research editor: a figure whose number the fix took out of the note is not handed to the cards that wait for it.
       if (result.figures) {
         const before = noteNumbers(`${saved.summary}\n${saved.detail}`);
@@ -618,7 +755,7 @@ export class ResearchProof {
       }
       if (applied && proof) {
         outcome.fixed = applied.fixed;
-        outcome.unchanged = Math.max(proof.problems - applied.fixed, 0);
+        outcome.unchanged = Math.max(proof.problems - applied.fixed - problemsGone, 0);
       }
       return outcome;
     } catch (error) {
@@ -626,7 +763,12 @@ export class ResearchProof {
       return outcome;
     } finally {
       // The words the program put into the note stand between its own.
-      const marks = ["note.sentence_source_unread", "note.sentence_source_too_long", "note.year_not_given"] as const;
+      const marks = [
+        "note.sentence_source_unread",
+        "note.sentence_source_too_long",
+        "note.year_not_given",
+        "note.sentence_unsourced"
+      ] as const;
       const asWritten = marks.reduce((text, key) => text.split(translateNote(input.language, key)).join(""), noteNow);
       const open = openSentences(doubted, asWritten);
       if (open.length) outcome.open = open;

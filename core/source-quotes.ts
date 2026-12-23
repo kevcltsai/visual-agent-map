@@ -47,6 +47,15 @@ const UNSAFE = /[[\]`<>|\\]|%%|\$\$/;
 /** One character as compared: compatibility form, lower case; white space is no character. */
 const normalChar = (char: string): string => (/\s/.test(char) ? "" : char.normalize("NFKC").toLocaleLowerCase());
 
+/** `words` with up to `each` characters of the page on both sides of them, or undefined when they do not stand there in one piece. */
+export function surroundings(page: string, words: string, each: number): string | undefined {
+  const { text, from } = comparable(page);
+  const wanted = comparable(words).text;
+  const at = wanted ? text.indexOf(wanted) : -1;
+  if (at < 0) return undefined;
+  return page.slice(Math.max(from[at] - each, 0), from[at + wanted.length - 1] + 1 + each).trim();
+}
+
 /** The comparable form of `text`, and for each of its characters the index in `text` it came from. */
 function comparable(text: string): { text: string; from: number[] } {
   let out = "";

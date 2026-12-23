@@ -26,6 +26,8 @@ export abstract class FeedbackWindow extends Modal {
   protected abstract message(): FeedbackMessage;
   /** The message was taken over: nothing typed is needed any more. */
   protected abstract sent(): void;
+  /** Sending failed, perhaps after the window was closed. */
+  protected notSent(): void {}
 
   protected page(title: string): void {
     this.shown = true;
@@ -87,6 +89,7 @@ export abstract class FeedbackWindow extends Modal {
       await this.delivery.send(this.message());
     } catch (error) {
       this.unsent = true;
+      this.notSent();
       const failed = t(error instanceof NotTakenError ? "ui.feedback_send_not_taken" : "ui.feedback_send_failed");
       if (this.shown) this.problem.setText(failed);
       else new Notice(failed);

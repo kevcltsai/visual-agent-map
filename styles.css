@@ -1217,6 +1217,7 @@ body .workspace-leaf-content.vam-topic-markdown .markdown-source-view.mod-cm6 .m
 
 .vam-hover-markdown { font-size: var(--vam-hover-body-size, 13px); line-height: var(--vam-hover-line-height, 1.45); }
 .vam-hover-markdown img { display: block; max-width: 100%; max-height: var(--vam-hover-image-max, 150px); object-fit: contain; margin: 10px auto; }
+.theme-dark .vam-hover-markdown img { border-radius: 4px; background: #f2f2f2; }
 /* Full paragraphs: the card's own max height and scrolling bound it, not the 3-line clamp of `.vam-hover-card p`. */
 .vam-hover-cover a { display: block; text-align: center; font-size: var(--vam-hover-label-size, 11px); color: var(--text-muted); }
 .vam-hover-markdown p { display: block; overflow: visible; margin: 10px 0; -webkit-line-clamp: unset; }
@@ -3032,6 +3033,18 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-view .vam-level-menu .vam-level-card.is-here { --vam-here: color-mix(in srgb, var(--interactive-accent) 82%, black); border-color: var(--vam-here); background: var(--vam-here); color: var(--text-on-accent); }
 .vam-level-menu .vam-level-card:not(.is-here) .vam-level-title:is(.is-way > * > *) { color: var(--text-normal); }
 .vam-level-menu .vam-level-card .vam-level-title { display: -webkit-box; line-height: 1.2; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+/* What edits a card stays away while it is read: ⋯ comes with the pointer or the keyboard, on the card in the menu; without a menu, beside the title. */
+.vam-view .vam-level-dots { flex: none; width: 28px; height: 26px; margin-inline-start: 4px; padding: 0; border: 0; border-radius: 6px; background: transparent; box-shadow: none; color: inherit; font-size: 16px; line-height: 1; opacity: 0; cursor: pointer; }
+/* Half outside the card's corner, so it covers no letter of the name. */
+.vam-view .vam-level-card.is-here > .vam-level-dots { position: absolute; z-index: 1; top: -12px; right: -12px; width: 24px; height: 22px; margin: 0; border: 1px solid var(--interactive-accent); border-radius: 11px; background: var(--background-primary); color: var(--text-normal); font-size: 14px; }
+.vam-level-menu .vam-level-card.is-here:is(:hover, :focus-within) { z-index: 2; }
+.vam-view :is(.vam-level-card.is-here, .vam-read-head):is(:hover, :focus-within, :focus) > .vam-level-dots { opacity: 1; }
+.vam-view .vam-level-dots:is(:hover, :focus-visible) { background: color-mix(in srgb, currentcolor 22%, transparent); }
+.vam-view .vam-level-card.is-here > .vam-level-dots:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--interactive-accent) 30%, var(--background-primary)); }
+.vam-level-read:not(.is-bare) .vam-read-head > .vam-level-dots { display: none; }
+.vam-level-read.is-bare .vam-read-head { position: relative; padding-inline-end: 32px; }
+.vam-level-read.is-bare .vam-read-head > .vam-level-dots { position: absolute; top: 6px; right: 0; }
+@media (hover: none) { .vam-view .vam-level-dots { opacity: 1; } }
 .vam-level-main { position: absolute; top: 10px; right: 20px; bottom: calc(58px + var(--vam-status-clearance, 0px)); min-width: 0; }
 .vam-read-page { display: flex; flex-direction: column; height: 100%; }
 .vam-read-path { display: flex; flex: none; align-items: center; gap: 5px; height: 26px; color: var(--text-muted); font-size: 14px; white-space: nowrap; }
@@ -3041,7 +3054,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-read-head { display: flex; flex: none; align-items: center; gap: 10px; min-height: 42px; }
 .vam-view .vam-read-title { flex: 0 1 auto; min-width: 0; max-width: 100%; margin: 0; font-size: 25px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
 .vam-read-head > .vam-card-title-input { flex: 1 1 auto; min-width: 0; height: 36px; font-size: 21px; }
-.vam-read-tools { display: flex; flex: none; align-items: center; gap: 4px; margin-inline-start: auto; }
+.vam-read-tools { display: flex; flex: none; align-items: center; gap: 4px; margin-top: 10px; }
 .vam-view .vam-read-tools button { height: 30px; padding: 4px 12px; font-size: var(--font-ui-small); }
 .vam-read-line { flex: none; min-height: 26px; font-size: 17px; line-height: 1.5; }
 .vam-read-why { flex: none; overflow: hidden; margin-top: 2px; color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }

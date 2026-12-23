@@ -4582,7 +4582,7 @@ export const en = {
   "ui.level_cards_0": "{0} cards",
   "ui.level_below_0": "{0} cards below",
   "ui.level_text": "Text",
-  "ui.level_nothing": "Nothing written yet. Use AI above to research it, or Note to write it yourself.",
+  "ui.level_nothing": "Nothing written yet. Let AI research it, or write the note yourself.",
   "ui.level_path": "Cards above",
   "ui.level_back_whole": "Whole map",
   "ui.level_sentence_gap": ". ",

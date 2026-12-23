@@ -4271,7 +4271,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.level_cards_0": "{0} 張",
   "ui.level_below_0": "底下 {0} 張",
   "ui.level_text": "內文",
-  "ui.level_nothing": "還沒有內容。按上面的「AI」研究，或按「筆記」自己寫。",
+  "ui.level_nothing": "還沒有內容。可以讓 AI 研究，或自己寫筆記。",
   "ui.level_path": "上層卡片",
   "ui.level_back_whole": "整張圖",
   "ui.level_sentence_gap": "。",

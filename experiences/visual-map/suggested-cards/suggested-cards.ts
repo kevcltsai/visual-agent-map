@@ -26,13 +26,21 @@ export interface SuggestedCardsHost {
   mapLayout(): MapLayout;
 }
 
+/**
+ * Off since 2026-12-24: the owner found the map too noisy with them. While off the map offers none anywhere (the selected card, 逐層看,
+ * the ⋮ menu) and a note shows its section 可以接著研究 in full. What was added or dismissed before stays in Map.md.
+ */
+const SHOWN = false;
+
 export class SuggestedCards {
+  /** Whether suggestions are offered; the one switch for all of it. */
+  shown: boolean = SHOWN;
   constructor(private readonly host: SuggestedCardsHost) {}
 
   /** The cards that can have suggestions: researched ones, except in a picture book, whose cards are chapters. */
   private cards(): MapNode[] {
     const { map, path } = this.host.session();
-    if (!map || map.aim || !isManagedMapPath(this.host.plugin().settings, path)) return [];
+    if (!this.shown || !map || map.aim || !isManagedMapPath(this.host.plugin().settings, path)) return [];
     return withoutBookTrees(map.nodes);
   }
   private openOf(node: MapNode): string[] {

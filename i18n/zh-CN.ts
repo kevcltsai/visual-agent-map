@@ -4269,7 +4269,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.level_cards_0": "{0} 张",
   "ui.level_below_0": "下面 {0} 张",
   "ui.level_text": "正文",
-  "ui.level_nothing": "还没有内容。按上面的“AI”研究，或按“笔记”自己写。",
+  "ui.level_nothing": "还没有内容。可以让 AI 研究，或自己写笔记。",
   "ui.level_path": "上层卡片",
   "ui.level_back_whole": "整张图",
   "ui.level_sentence_gap": "。",

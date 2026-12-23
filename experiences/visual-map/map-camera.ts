@@ -9,9 +9,9 @@ import { type TopicSelection } from "./topic-selection";
 import { type CardToolbar } from "./card-toolbar";
 import { type NoteLoading } from "./note-loading";
 import { type BranchFocus } from "./branch-focus";
+import type { LevelView } from "./levels/level-view";
 import { type MapCanvas } from "./map-canvas";
 import { type MapLayout, TEXT_NODE_HEIGHT } from "./map-layout";
-import { type CardPaintPass } from "./card-paint-pass";
 import { type MapDocument, type MapNode, visibleNodes } from "../../map-model";
 import { nextZoomTier } from "./zoom-tier";
 import { t } from "../../i18n";
@@ -59,9 +59,9 @@ export interface MapCameraHost {
   cardToolbar(): CardToolbar;
   noteLoading(): NoteLoading;
   branchFocusView(): BranchFocus;
+  levels(): LevelView;
   mapCanvas(): MapCanvas;
   mapLayout(): MapLayout;
-  cardPaintPass(): CardPaintPass;
 }
 
 /** Where the canvas looks: panning, zooming, fitting cards into view and saving the viewport. */
@@ -111,9 +111,6 @@ export class MapCamera {
   }
   private get mapLayout(): MapLayout {
     return this.host.mapLayout();
-  }
-  private get cardPaintPass(): CardPaintPass {
-    return this.host.cardPaintPass();
   }
   /** Only puts the viewport on the stage; measures nothing, so it is safe while a repaint is still drawing cards. */
   applyStageTransform(): void {
@@ -189,8 +186,8 @@ export class MapCamera {
       (now.x !== frame.x || now.y !== frame.y || now.zoom !== frame.zoom)
     )
       this.toolbarClearedFor = this.path;
-    // One branch shown alone is a view-only state: its pan and zoom are not the map's saved view.
-    if (this.branchFocusView.branchFocus) return;
+    // One branch shown alone and 逐層看 are view-only states: their pan and zoom are not the map's saved view.
+    if (this.branchFocusView.keptViewport) return;
     // A hidden pane measures 0: nothing is requested from it (a camera move asked meanwhile is replayed when the tab is shown).
     // A save scheduled while the pane was shown was computed from a sized pane, so it is written even if the tab hides within the wait.
     if (this.mapCanvas.hiddenTab()) return;
@@ -239,7 +236,7 @@ export class MapCamera {
     this.plugin.viewportsPending?.delete(this);
     if (!this.map || !this.path) return;
     const path = this.path;
-    const viewport = { ...(this.branchFocusView.branchFocus?.viewport ?? this.map.viewport) };
+    const viewport = { ...(this.branchFocusView.keptViewport ?? this.map.viewport) };
     const written = await this.plugin.repo.updateViewport(path, viewport);
     // A late write for the previous map must not stamp the newly opened map.
     if (this.path !== path) return;
@@ -263,7 +260,7 @@ export class MapCamera {
     if (node && rect && view && isObscured(rect, view, this.keyboardNav.floatingControlRects())) this.focusNode(node);
   }
   zoomBy(factor: number, point?: { x: number; y: number }): void {
-    if (!this.map || !this.mapCanvas.viewportEl) return;
+    if (!this.map || !this.mapCanvas.viewportEl || this.host.levels().reading) return;
     const center = point ?? {
         x: this.mapCanvas.viewportEl.clientWidth / 2,
         y: this.mapCanvas.viewportEl.clientHeight / 2
@@ -381,6 +378,8 @@ export class MapCamera {
   focusNode(target: MapNode, persist = true, measured = false): void {
     if (!this.map || !this.mapCanvas.viewportEl) return;
     const id = target.id;
+    // 逐層看 shows a card by opening it.
+    if (this.host.levels().open(id, false)) return;
     if (
       this.holdCamera(() => {
         const node = this.map?.nodes.find(item => item.id === id);
@@ -410,11 +409,13 @@ export class MapCamera {
     if (!this.map || !this.mapCanvas.viewportEl) return;
     const [only, floor] = [this.fitOnly, this.fitFloor];
     if (this.holdCamera(() => (only ? this.fitCards(only, floor) : this.fit()))) return;
-    const nodes = this.keyboardNav.canvasNodes().filter(n => !only || only.has(n.id));
+    const levels = this.host.levels();
+    if (only ? [...only].some(id => levels.holds(id)) : levels.frameAll()) return;
+    const nodes = this.keyboardNav.canvasNodes().filter(n => !levels.holds(n.id) && (!only || only.has(n.id)));
     const images = (this.map.canvasItems ?? []).filter(
       (item): item is ImageItem | AnnotatedImageItem => item.kind === "image" || isAnnotatedImage(item)
     );
-    if (!nodes.length && (only || !images.length)) return;
+    if (!nodes.length && !levels.boxes().length && (only || !images.length)) return;
     // Free text blocks (canvas-text-node decision #8) count too: fit must not hide what the user placed.
     const roots = this.mapLayout.rootsOf(this.map);
     const boxes = nodes.map(
@@ -426,6 +427,7 @@ export class MapCamera {
           h: this.mapCanvas.cardEls?.get(n.id)?.offsetHeight ?? 180
         }
     );
+    boxes.push(...levels.boxes());
     // Show all takes in every image: a plain one the user placed must stay findable, and an annotated one gets its first anchor by right-clicking the picture.
     // Framing a ring (a reply's cards) takes in only its picture: with one to three cards it would otherwise be cut off.
     const ringImageIds = only
@@ -534,7 +536,8 @@ export class MapCamera {
   /** Centres an outline reveal's card again on the visible area, while the reveal's window lasts. */
   recentreReveal(): void {
     const reveal = this.revealResize;
-    const revealed = reveal && Date.now() < reveal.until ? this.cardPaintPass.mapNodeById(reveal.id) : undefined;
+    const revealed =
+      reveal && Date.now() < reveal.until ? this.map?.nodes.find(item => item.id === reveal.id) : undefined;
     if (revealed) this.focusNode(revealed, false, true);
     else this.revealResize = null;
   }
@@ -568,7 +571,8 @@ export class MapCamera {
   /** Where −/+ zoom around: the selected card's centre while it is on the canvas, else (undefined) the canvas centre. */
   selectionAnchor(): { x: number; y: number } | null {
     const selected = this.selection.state.selected;
-    const rect = selected ? this.mapCanvas.cardEls.get(selected)?.getBoundingClientRect() : undefined;
+    if (!selected || this.host.levels().holds(selected)) return null;
+    const rect = this.mapCanvas.cardEls.get(selected)?.getBoundingClientRect();
     const view = this.mapCanvas.viewportEl?.getBoundingClientRect();
     if (!rect || !view) return null;
     const x = (rect.left + rect.right) / 2,

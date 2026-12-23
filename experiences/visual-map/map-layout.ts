@@ -430,7 +430,14 @@ export class MapLayout {
     const addedOnly = [...newIds].every(
       id => !(this.mapCanvas.cardEls as Map<string, HTMLElement> | undefined)?.has(id)
     );
-    if (!keepView && addedOnly && from && after && map.viewport) {
+    if (
+      !keepView &&
+      !this.mapCanvas.viewportEl?.hasClass?.("has-levels") &&
+      addedOnly &&
+      from &&
+      after &&
+      map.viewport
+    ) {
       const dx = after.x - from.x,
         dy = after.y - from.y;
       const limit = this.cardHeightOf(after.id) ?? DEFAULT_CARD_HEIGHT;

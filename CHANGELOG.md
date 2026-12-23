@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- New: "Level by level", the way a map now opens. It shows the whole map with three levels at a readable size: the topic and the first level with one sentence each, the second with its titles. Click a card to read it at full size, with its cards below or its whole text, and its level beside it. The arrow keys go on to the next card, Esc goes one level up, the topic's name goes back to the whole map. It works in every layout and changes no note and no card position. "All summaries", beside the tree's name, is the map as you know it: use it to drag cards. VAM remembers which of the two you used last. Picture book trees look as before.
 - See at a glance how much there is to read in a card: a card with only a title and a summary is a single sheet, a quick research or your own text lies on one more sheet, a full research on two. Shared files and exported pictures do not show the sheets.
 - "Legend" at the bottom left of the map says what the sheets under a card and the colour of its frame mean. It opens by itself once, the first time a card has more than a summary; after you close it, it stays a small button. "How to raise trust" inside it opens the window that used to be behind the ⓘ.
 - Research no longer ends with a black message. The cards it has just written glow softly until you click them, also after Obsidian was closed; "● 8 ✕" at the top left counts them, and a press clears them all. What needs you is one line beside it, "3 to look at": it opens a list with the reason and the next step for each card, and with the old text when a summary of unknown origin was replaced. How far a research is, and its Stop, stand in the same place.
@@ -10,7 +11,7 @@
 - After an AI reply changed the map, "Undo" stands beside that reply. It disappears once you changed something else, so it never takes back your own later work.
 - The right-click menu of a card is short: Open note, Quick research, Add subcard, Add sibling card, Remove from map; everything else is under More.
 - Sharing asks for nothing: one sentence says what the file holds, then Save as a file. Every setting is under More options.
-- A card dropped on top of another moves to the nearest free place; the other cards stay where they are.
+- A card dropped on top of another moves to the nearest free place; the other cards stay where they are. Dropped between two cards of its own group it takes that place, and the cards after it move on.
 - A new map made by AI keeps its usual space between the folded cards; they used to touch.
 - Gone from the screen: the ways to explore in the chat's ＋ menu (type what you want instead), and the purple "Changed" tag on cards (point at the card to see what changed).
 - **Fixed: merging cards could make you lose text of one of the cards you merged.** It happened in 0.39.0 and versions before it (at least since 0.34.0) when the merged card kept the name already filled in, which is the first card's name. Right after the merge nothing was lost, but the merged card was tied to the first card's old note, Undo failed, and the next edit or research on it wrote over that old note. A merged card now always has its own note, and a merge can be undone.

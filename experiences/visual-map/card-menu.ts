@@ -136,6 +136,26 @@ export class CardMenu {
       this.addCardActions(into, "context", node, CONTEXT_FRONT);
     });
   }
+  /** The list of a right-click on a card, or on every picked card when it is one of them. `card`: drawn there, for the Menu key. */
+  openCardMenu(event: MouseEvent, id: string, card: Element): void {
+    event.preventDefault();
+    const { multiSelected, multiSelectMode } = this.host.selection().state;
+    // Loading: only the card's own list, never the selection's rows.
+    const ids = !this.cardMenuWhileLoading() && multiSelected.has(id) ? [...multiSelected] : [id];
+    const menu = this.uiParts.newMenu(id);
+    // One topic outside topic selection: the card's whole list (its toolbar's, then its ⋯ list, Remove last), drawn by
+    // Obsidian so a greyed row can show its reason.
+    const topic = ids.length === 1 ? this.map?.nodes.find(item => item.id === id) : undefined;
+    if (topic && !multiSelectMode) {
+      this.uiParts.drawInDom(menu);
+      this.addCardMenuActions(menu, topic, true);
+    } else this.addSelectionRows(menu, ids, topic);
+    // The Menu key and Shift+F10 send a contextmenu event at (0, 0): put the menu beside the card, where a keyboard user is.
+    if (event.clientX === 0 && event.clientY === 0) {
+      const box = card.getBoundingClientRect();
+      menu.showAtPosition({ x: box.left, y: box.bottom });
+    } else menu.showAtMouseEvent(event);
+  }
   /** A right-click on a selection of cards (`topic`: the only card in it): the summary bracket, and one card's style. */
   addSelectionRows(menu: Menu, ids: readonly string[], topic?: MapNode): void {
     const context = this.host.cardActionContext(ids);

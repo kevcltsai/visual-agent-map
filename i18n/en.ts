@@ -4524,7 +4524,16 @@ export const en = {
   "ui.legend_trust_low": "Not checked against sources yet",
   "ui.legend_trust_mid": "Some numbers have a source",
   "ui.legend_trust_high": "Every number has a source",
-  "ui.legend_raise": "How to raise trust"
+  "ui.legend_raise": "How to raise trust",
+  "ui.level_view": "Level by level",
+  "ui.level_view_all": "All summaries",
+  "ui.level_cards_0": "{0} cards",
+  "ui.level_below_0": "{0} cards below",
+  "ui.level_text": "Text",
+  "ui.level_nothing": "Nothing written yet. Use AI above to research it, or Note to write it yourself.",
+  "ui.level_path": "Cards above",
+  "ui.level_back_whole": "Whole map",
+  "ui.level_sentence_gap": ". "
 } as const;
 
 export type TranslationKey = keyof typeof en;

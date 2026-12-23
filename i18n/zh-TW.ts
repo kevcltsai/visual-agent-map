@@ -4212,5 +4212,14 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.legend_trust_low": "還沒核對來源",
   "ui.legend_trust_mid": "部分數字有來源",
   "ui.legend_trust_high": "數字都有來源",
-  "ui.legend_raise": "怎麼提高可信度"
+  "ui.legend_raise": "怎麼提高可信度",
+  "ui.level_view": "逐層看",
+  "ui.level_view_all": "摘要全開",
+  "ui.level_cards_0": "{0} 張",
+  "ui.level_below_0": "底下 {0} 張",
+  "ui.level_text": "內文",
+  "ui.level_nothing": "還沒有內容。按上面的「AI」研究，或按「筆記」自己寫。",
+  "ui.level_path": "上層卡片",
+  "ui.level_back_whole": "整張圖",
+  "ui.level_sentence_gap": "。"
 };

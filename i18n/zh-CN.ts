@@ -4210,5 +4210,14 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.legend_trust_low": "还没核对来源",
   "ui.legend_trust_mid": "部分数字有来源",
   "ui.legend_trust_high": "数字都有来源",
-  "ui.legend_raise": "怎么提高可信度"
+  "ui.legend_raise": "怎么提高可信度",
+  "ui.level_view": "逐层看",
+  "ui.level_view_all": "摘要全开",
+  "ui.level_cards_0": "{0} 张",
+  "ui.level_below_0": "下面 {0} 张",
+  "ui.level_text": "正文",
+  "ui.level_nothing": "还没有内容。按上面的“AI”研究，或按“笔记”自己写。",
+  "ui.level_path": "上层卡片",
+  "ui.level_back_whole": "整张图",
+  "ui.level_sentence_gap": "。"
 };

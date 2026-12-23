@@ -67,6 +67,8 @@ export interface TransactionDeps {
   onApplied: (mapPath: string, map: MapDocument) => void | Promise<void>;
   /** Called for each edited map before anything is written; throwing cancels the whole transaction. */
   checkConflict: (mapPath: string) => void | Promise<void>;
+  /** The camera Map.md keeps while a view-only one is on the screen; an edit that notes the camera notes this one. */
+  keptViewport?: (mapPath: string) => MapDocument["viewport"] | null;
 }
 /** The edited maps' topic folders, plus every card and moved note by path (a card can live outside its map's folder). */
 export interface TouchedNotes {
@@ -1064,6 +1066,8 @@ export function begin(deps: TransactionDeps): Transaction {
               return found.node;
             };
             for (const item of edits) if (item.mapPath === mapPath) item.edit(after, resolve, attachment, made);
+            const kept = deps.keptViewport?.(mapPath);
+            if (kept) after.viewport = { ...kept };
             // The same cleanup a read does, so the saved map is what a read would give back and the undo check does not go stale.
             pruneAfterText(after);
             authorize();

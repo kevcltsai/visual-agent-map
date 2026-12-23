@@ -113,6 +113,8 @@ export interface Settings {
   canvasHintSeen: boolean;
   /** The marks the user has closed the map legend on (LEGEND_MARKS); 0: never closed, so it still opens by itself. */
   legendSeen: number;
+  /** How maps are looked at: one level at a time, or every card with its summary. The way used last counts for every map. */
+  mapView: "levels" | "all";
   /** Fingerprint of the recovery files the startup notice already reported; absent when none were left. */
   reportedRecoveryFiles?: string;
   /** What this device remembers about inviting to the feedback survey; never sent. */
@@ -174,7 +176,8 @@ export const DEFAULT_SETTINGS: Settings = {
   addDiagramsAfterResearch: true,
   workspaceInitialized: false,
   canvasHintSeen: false,
-  legendSeen: 0
+  legendSeen: 0,
+  mapView: "levels"
 };
 
 /** Saved width of the map chat's side window: a whole number from 280 to 560; anything else is the default. */

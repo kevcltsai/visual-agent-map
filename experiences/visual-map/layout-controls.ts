@@ -48,7 +48,7 @@ export interface LayoutControlsHost {
 
 /** How the map is arranged: tidy, direction and spacing, folding branches, a branch's own direction, and the menu over them. */
 export class LayoutControls {
-  private readonly legend = new MapLegend(() => this.host.plugin());
+  readonly legend = new MapLegend(() => this.host.plugin());
   constructor(private readonly host: LayoutControlsHost) {}
   private get map(): MapDocument | null {
     return this.host.session().map;

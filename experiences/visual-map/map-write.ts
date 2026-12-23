@@ -47,7 +47,7 @@ export interface MapWriteHost {
   cardContext(): CardTaskContext;
   app(): App;
   closed(): boolean;
-  branchFocus(): { viewport: MapDocument["viewport"] } | null;
+  keptViewport(): MapDocument["viewport"] | null;
   syncHold(): number;
   syncPending(): boolean;
   render(): void;
@@ -84,8 +84,8 @@ export class MapWrite {
   private get closed(): boolean {
     return this.host.closed();
   }
-  private get branchFocus(): { viewport: MapDocument["viewport"] } | null {
-    return this.host.branchFocus();
+  private get keptViewport(): MapDocument["viewport"] | null {
+    return this.host.keptViewport();
   }
   private get syncHold(): number {
     return this.host.syncHold();
@@ -124,8 +124,8 @@ export class MapWrite {
   }
   async persist(): Promise<void> {
     if (!this.map || !this.path) return;
-    // One branch shown alone is view-only: Map.md keeps the camera from before the focus.
-    const map = this.branchFocus ? { ...this.map, viewport: { ...this.branchFocus.viewport } } : this.map;
+    // One branch shown alone and 逐層看 are view-only: Map.md keeps the camera from before them.
+    const map = this.keptViewport ? { ...this.map, viewport: { ...this.keptViewport } } : this.map;
     await this.plugin.repo.saveMap(this.path, map);
   }
   async hydrate(
@@ -425,6 +425,7 @@ export class MapWrite {
       onApplied: (mapPath, map) => {
         if (mapPath === this.path) this.adoptSavedMap(map);
       },
+      keptViewport: mapPath => (mapPath === this.path ? this.keptViewport : null),
       checkConflict: async mapPath => {
         if (mapPath !== this.path) return;
         if (await this.resolveMapConflict()) await this.persist();

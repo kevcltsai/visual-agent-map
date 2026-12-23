@@ -13,7 +13,7 @@ export const LEGEND_MARKS = 1;
 const CORNERS = ["bottom-left", "bottom-right", "top-left", "top-right"] as const;
 /** What else stands over the canvas and must stay in sight, the names of the trees included. */
 const CONTROLS =
-  ".vam-zoom-controls, .vam-map-tools, .vam-map-search, .vam-plain-bar, .vam-selection-bar, .vam-branch-focus, .vam-exit-focus, .vam-tree-zone text";
+  ".vam-zoom-controls, .vam-map-tools, .vam-map-search, .vam-plain-bar, .vam-selection-bar, .vam-branch-focus, .vam-exit-focus, .vam-tree-zone text, .vam-level-switch";
 /** The map has to stand still this long before the legend opens by itself. */
 const STILL_MS = 600;
 const DEPTHS = [
@@ -34,6 +34,8 @@ const TRUST = [
  */
 export class MapLegend {
   private open = false;
+  /** A card is being read: an open legend steps back to its button until it is asked for. */
+  private aside = false;
   private corner: (typeof CORNERS)[number] = CORNERS[0];
   private root: HTMLElement | null = null;
   private openTrust: () => void = () => {};
@@ -50,6 +52,13 @@ export class MapLegend {
     this.waitForMarks();
   }
 
+  /** 逐層看 opened a card, or came back to the whole map. */
+  setReading(on: boolean): void {
+    if (on === this.aside) return;
+    this.aside = on;
+    if (this.open) this.draw();
+  }
+
   private get unseen(): boolean {
     return (this.plugin().settings.legendSeen ?? 0) < LEGEND_MARKS;
   }
@@ -59,6 +68,7 @@ export class MapLegend {
 
   private setOpen(open: boolean): void {
     this.stop();
+    this.aside = false;
     this.open = open;
     this.corner = CORNERS[0];
     this.draw();
@@ -72,10 +82,11 @@ export class MapLegend {
     const { root } = this;
     if (!root) return;
     root.empty();
-    root.toggleClass("is-open", this.open);
-    root.dataset.corner = this.corner;
-    this.canvas?.toggleClass("has-legend-open", this.open);
-    if (this.open) this.drawPanel(root);
+    const open = this.open && !this.aside;
+    root.toggleClass("is-open", open);
+    root.dataset.corner = open ? this.corner : CORNERS[0];
+    this.canvas?.toggleClass("has-legend-open", open);
+    if (open) this.drawPanel(root);
     else {
       const button = root.createEl("button", {
         cls: "vam-legend-button",
@@ -165,7 +176,7 @@ export class MapLegend {
     }, 0);
   }
   private showsMarks(stage: HTMLElement): boolean {
-    return !!stage.querySelector('.vam-node[data-depth="1"], .vam-node[data-depth="2"]');
+    return !this.aside && !!stage.querySelector('.vam-node:is([data-depth="1"], [data-depth="2"]):not(.is-in-levels)');
   }
   private openWhereFree(stage: HTMLElement): void {
     const { root, canvas } = this;
@@ -191,7 +202,7 @@ function screenRect(el: Element): ScreenRect {
 }
 /** Every drawn card with the sheets under it. */
 function cardBoxes(stage: HTMLElement): ScreenRect[] {
-  return Array.from(stage.querySelectorAll<HTMLElement>(".vam-node"), card => {
+  return Array.from(stage.querySelectorAll<HTMLElement>(".vam-node:not(.is-in-levels)"), card => {
     const { left, top, right, bottom } = screenRect(card);
     return { left, top, right: right + SHEETS, bottom: bottom + SHEETS };
   });

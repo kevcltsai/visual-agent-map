@@ -108,7 +108,7 @@ export interface StagePorts {
 export interface StagedResearch {
   /** Looks up and waits for the figures; the parts of the writing request, or null when the card goes the present way. */
   look(
-    lookUp: (about: { scope: string; known: string; note?: string }, signal: AbortSignal) => Promise<LookupResult>,
+    lookUp: (about: { scope: string; known: string }, signal: AbortSignal) => Promise<LookupResult>,
     signal: AbortSignal
   ): Promise<Partial<TaskContext> | null>;
   /** Asked with the draft in hand: false when a card it builds on was not saved as settled (the draft is dropped). */

@@ -47,11 +47,6 @@ export interface ResearchLookupRequest {
   title: string;
   /** The card's own question and points. */
   scope: string;
-  /**
-   * The note as it is. Whoever settles the sections reads it, and so does a look-up without settled sections. With them it is left
-   * out: every line of an earlier note would count as one more point to open pages for.
-   */
-  note?: string;
   /** Numbers other notes already hold (not looked up). */
   known?: string;
   language: ContentLanguage;
@@ -107,10 +102,6 @@ export interface LookupReply {
   question?: string;
   outline?: OutlineSection[];
 }
-
-/** The scope with the note after it. */
-const scopeWithNote = (request: ResearchLookupRequest): string =>
-  [request.scope, request.note].filter(Boolean).join("\n\n");
 
 const text = (extra: Record<string, unknown> = {}) => ({ type: "string", ...extra });
 /** The reply format without the sentence field: the outline look-up reads search results only, so no page sentence exists there. */
@@ -250,7 +241,7 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
     const about = {
       today: request.today ?? new Date().toISOString().slice(0, 10),
       title: JSON.stringify(request.title),
-      scope: JSON.stringify(request.settled ? request.scope : scopeWithNote(request)),
+      scope: JSON.stringify(request.scope),
       known: JSON.stringify(request.known?.trim() || "")
     };
     if (request.searchOnly && request.outline)
@@ -301,7 +292,7 @@ export const researchLookupDraftStep: StepDefinition<ResearchLookupRequest, Look
     return renderTemplate(zh ? draftZh : draftEn, {
       think: (zh ? outlineThinkZh : outlineThinkEn).trimEnd(),
       title: JSON.stringify(request.title),
-      scope: JSON.stringify(scopeWithNote(request))
+      scope: JSON.stringify(request.scope)
     });
   },
   schema: {

@@ -1111,7 +1111,7 @@ test('again: reopening is refused (state unchanged) for an unfinished slot, an i
     [{ ...base, aiProof: { ...base.aiProof, a: { ...base.aiProof.a, incomplete: true } } }, 'a', 'k'],
     [base, 'a', 'other'],
     [base, 'zzz', 'k'],
-    [doneBook([itemOf('1', 'unfixable'), itemOf('2', 'sources_conflict'), itemOf('3', 'source_unreachable'), itemOf('4', 'hand_edited')]), 'a', 'k'],
+    [doneBook([itemOf('1', 'unfixable'), itemOf('3', 'source_unreachable'), itemOf('4', 'hand_edited')]), 'a', 'k'],
     [doneBook([]), 'a', 'k'],
     [{ ...base, aiProof: {} }, 'a', 'k']
   ];
@@ -1331,10 +1331,10 @@ test('issue 730: a chapter written again after the book was done lists the whole
   assert.equal(machine.reopenAiCheck(stale, undefined, 'n').state.bookProof.stale, undefined);
 });
 
-test('again: every open reason of an excluded kind stays out of the plan and the targets (unfixable, sources_conflict, source_unreachable, hand_edited)', () => {
+test('again: every open reason of an excluded kind stays out of the plan and the targets (unfixable, source_unreachable, hand_edited); sources that disagree go in, to write both', () => {
   const state = doneBook(['unfixable', 'sources_conflict', 'source_unreachable', 'hand_edited', 'fix_failed', 'fix_quote_missing'].map((reason, i) => itemOf(String(i), reason)));
   assert.deepEqual([planOf(state).fix, planOf(state).self], [['a'], true]);
-  assert.deepEqual(plain(reopen(state, 'a', 'k').state.aiProof.a.pending.map(i => i.id)), ['4', '5']);
+  assert.deepEqual(plain(reopen(state, 'a', 'k').state.aiProof.a.pending.map(i => `${i.id}${i.both ? ' both' : ''}`)), ['1 both', '4', '5']);
 });
 
 test('again: a model slot with again is saved and read back; again must be true; an old save without it is usable', () => {

@@ -30,7 +30,8 @@ export function settingsVersion(settings: BookSettings): string {
  */
 export const BOOK_VOICE_RULES: readonly string[] = [
   "- The chapter text reads as a finished book: never write research or process notes in it (what was searched, what was or was not found, that the data is insufficient, what still has to be checked). Such notes belong only in the open-questions or notes sections the template adds after the chapter text.",
-  '- State facts as the book\'s own: never attribute them in the text to a vague source (「有資料指出」「研究指出」「某大學推廣單位建議」「農業改良場的資料指出」「不同來源給的」「依園藝資料」「可以當作旁證」, "sources say"); the source goes in the sources section.'
+  '- State facts as the book\'s own: never attribute them in the text to a vague source (「有資料指出」「研究指出」「某大學推廣單位建議」「農業改良場的資料指出」「不同來源給的」「依園藝資料」「可以當作旁證」, "sources say"); the source goes in the sources section.',
+  "- When two sources give different facts for the same thing (same measure, time and place), never pick one silently: give both in one sentence, each with its own source link or mark right after it, without saying that sources differ."
 ];
 
 /** What every chapter's author is told besides the card's own brief: the role, the opening, the ending, and no log-style ending. */
@@ -65,7 +66,7 @@ export const BOOK_KIND_AUTHOR_RULES: Readonly<Record<CardKindRule, string>> = {
     '- Follow one idea only, to its end. At most one thinker and one historical fact in the whole text; leave out every name, year, number, law case and study the idea can stand without. Short everyday sentences, the way you would tell it to a friend. An invented example is said to be imagined (「想像…」, "imagine").',
     "- The last paragraph of a part is one bold sentence of at most 35 characters (字) or 20 words: what it arrived at, in words worth remembering. It is a new step, not a summary.",
     "- After it, the chapter ends with one question on a line of its own as a quote (> ): one short sentence (at most 40 characters in Chinese, 20 words in English) about the reader's own life or choice, which can be answered in more than one honest way and is not answered in the text. No other closing paragraph and no earlier-ideas paragraph, also in the book's last card.",
-    "- No tables, lists, callouts or highlights. Avoid the pattern 「不是…而是…」. Do not describe a picture beyond what its plan line says is visible. Put no source link in the running text (the sources go in the sources section). Write only about the subject: no sentence, remark in brackets or box about what this research found, did not find, could not open, inferred or corrected."
+    "- No tables, lists, callouts or highlights. Avoid the pattern 「不是…而是…」. Do not describe a picture beyond what its plan line says is visible. Put no source link in the running text (the sources go in the sources section), except beside each of two versions of one fact. Write only about the subject: no sentence, remark in brackets or box about what this research found, did not find, could not open, inferred or corrected."
   ].join("\n"),
   "atlas-guide": [
     "Opening page of a picture atlas (this overrides every rule above where they differ, also what the brief, its points and its checklist ask a preface or a chapter page to list or explain): the text stands beside the cover picture and only has to make the reader want to go on.",

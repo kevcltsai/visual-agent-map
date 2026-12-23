@@ -84,12 +84,16 @@ export function bookRootId(map: MapDocument): string {
   if (roots.length !== 1) throw new BookPipelineRunError("root");
   return roots[0].id;
 }
-export function orderOf(map: MapDocument): string[] {
-  const roots = bookScopeNodes(map.nodes).filter(node => !node.parentId);
+/** The run's cards in reading order. `alone`: a root without a chapter is a book too (its chapters are planned). */
+export function orderOf(map: MapDocument, alone = false): string[] {
+  const nodes = bookScopeNodes(map.nodes);
+  // An empty map, or topics with nothing under any of them: there is no chapter yet, whatever the number of topics.
+  if (!nodes.length || (!alone && !nodes.some(node => node.parentId))) throw new BookPipelineRunError("empty");
+  const roots = nodes.filter(node => !node.parentId);
   if (roots.length !== 1) throw new BookPipelineRunError("root");
   const order = bookReadingOrder(map);
   // A root alone has no chapter to write.
-  if (order.length < 2) throw new BookPipelineRunError("empty");
+  if (order.length < 2 && !alone) throw new BookPipelineRunError("empty");
   return order;
 }
 /**

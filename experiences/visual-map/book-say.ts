@@ -9,19 +9,25 @@ export function bookSayText(model: BookProgressModel): { main: string; sub: stri
   const warn = model.cards.filter(
     c => c.plan.state === "warn" || c.write.state === "warn" || c.proof.state === "warn"
   ).length;
+  // A run that stops once says the same thing until then: when the user is needed.
+  const next = model.oneStop && t("ui.book_say_one_sub");
   switch (model.say.code) {
     case "global":
-      return { main: t("ui.book_say_global"), sub: t("ui.book_say_global_sub") };
+      return { main: t("ui.book_say_global"), sub: next || t("ui.book_say_global_sub") };
     case "plan":
-      return { main: t("ui.book_say_plan_0_1_2", plan.running, plan.done, plan.total), sub: t("ui.book_say_plan_sub") };
+      return {
+        main: t("ui.book_say_plan_0_1_2", plan.running, plan.done, plan.total),
+        sub: next || t("ui.book_say_plan_sub")
+      };
     case "chief":
-      return { main: t("ui.book_say_chief"), sub: t("ui.book_say_chief_sub") };
+      return { main: t("ui.book_say_chief"), sub: next || t("ui.book_say_chief_sub") };
     case "confirm":
       return {
         main: t("ui.book_say_confirm"),
         sub: trial ? t("ui.book_say_confirm_sub_0", trial) : t("ui.book_say_confirm_sub_all")
       };
     case "trial":
+      if (next) return { main: t("ui.book_say_first"), sub: next };
       return { main: t("ui.book_say_trial_0", trial), sub: t("ui.book_say_trial_sub_0", trial) };
     case "review":
       return { main: t("ui.book_say_review_0", trial), sub: t("ui.book_say_review_sub_0", trial) };

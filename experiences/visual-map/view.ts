@@ -320,6 +320,7 @@ export class VisualAgentMapView extends ItemView {
   /** Writes the actions of a chat reply one at a time; every read goes back to this view when it happens. */
   private chatWriter = new ChatActionWriter({
     map: () => this.map,
+    bookOutline: () => !!this.chat?.bookOutline,
     path: () => this.path,
     plugin: () => this.plugin,
     notes: () => this.notes,
@@ -597,11 +598,6 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
 
-  /**
-   * AI actions whose dialog hid itself and whose provider request is not accepted yet, keyed by node path (or
-   * `selection:<map path>`). The value is the dialog's controller, so a card or bar Stop pressed before acceptance
-   * reaches the run and no request is sent; the entry goes away once the run is accepted or ends.
-   */
   /** Which AI work holds each card (and the starting runs this view owns). */
   readonly cardRuns = new CardRuns({
     plugin: () => this.plugin,
@@ -717,7 +713,7 @@ export class VisualAgentMapView extends ItemView {
       session: () => this.session,
       selection: () => this.selection,
       mapCanvas: () => this.mapCanvas,
-      zonesAllowed: () => this.researchAll.zonesAllowed(),
+      zonesAllowed: () => this.researchAll.areasShown(),
       textAnchoredX: (id, from, to) => this.textNodes.textAnchoredX(id, from, to)
     }));
   }
@@ -3957,9 +3953,13 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       contentEl: () => this.contentEl,
       render: () => this.render(),
-      showBookSettings: () => this.bookStart.showBookSettings(),
-      startBookPipelineFromUi: opts => this.startBookPipelineFromUi(opts),
-      openShare: saveOnly => this.plugin.openShare(this, saveOnly)
+      bookStart: () => this.bookStart,
+      openShare: saveOnly => this.plugin.openShare(this, saveOnly),
+      removeBookTree: (mapPath, runId) => this.topicRemoval.removeBookTree(mapPath, runId),
+      canvas: () => ({
+        showCards: ids => this.mapCamera.fitCards(ids),
+        holding: () => this.canvasHold.dragging || this.cardTextEdit.pointerHeld
+      })
     }));
   }
   private bookStructurePanelState?: BookStructurePanel;
@@ -5018,7 +5018,7 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       render: () => this.render(),
       notesLoading: () => this.noteLoading.notesLoading(),
-      makeBookTreeFrom: id => this.analysisTree.makeBookFrom(id),
+      bookTrees: () => this.analysisTree,
       openMapModal: modal => this.uiParts.openMapModal(modal)
     }));
   }

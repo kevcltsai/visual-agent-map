@@ -79,6 +79,11 @@
       "reason": "pattern piece of the regular expression that tells a request to make a picture book (verbs, book words, phrase ends) from other chat text; matched against the owner's message, never sent to a model"
     },
     {
+      "file": "experiences/visual-map/book-wait-view.ts",
+      "text": "input, textarea, select",
+      "reason": "CSS selector of the fields the reader may be typing in; not a prompt."
+    },
+    {
       "file": "experiences/visual-map/levels/level-view.ts",
       "text": ".vam-level-layer, .vam-level-switch, .vam-plain-tabs",
       "reason": "CSS selector for the controls that lie over the map, not natural language"

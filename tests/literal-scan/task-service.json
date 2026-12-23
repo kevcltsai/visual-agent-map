@@ -43,6 +43,11 @@
     {
       "file": "core/steps/research-outline/card-status.ts",
       "reason": "patterns (and the Simplified forms of their characters) that find sentences about the card itself in a reply; matched against output, never sent to a model or shown"
+    },
+    {
+      "file": "core/steps/book-pipeline/global-plan.ts",
+      "text": "At most 6 items",
+      "reason": "One count sentence filled into the plan step's template; a book that must come out complete leaves it out."
     }
   ]
 }

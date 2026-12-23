@@ -95,7 +95,7 @@ export class CardBody {
       if (named) this.cardMarks.labelCard(card, t("ui.topic_card_label_0_1", named, kindText));
     }
     // The tree's name is written on the area behind it, which assistive technology does not read: the root's accessible name carries it.
-    if (!node.parentId && this.researchAll.zonesAllowed() && !this.mapLayout.rootsOf().has(node.id)) {
+    if (!node.parentId && this.researchAll.areasShown() && !this.mapLayout.rootsOf().has(node.id)) {
       const hasChildren = (this.cardPaintPass.paintChildren?.get(node.id)?.length ?? 0) > 0;
       const named = this.cardMarks.cardName(card);
       if (named && (analysisRole || node.treeKind === "book" || hasChildren))

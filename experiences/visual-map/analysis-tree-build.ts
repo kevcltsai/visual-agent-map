@@ -101,9 +101,13 @@ export class AnalysisTreeBuild {
   makeBook(): void {
     void new BookTreeBuild(this.host).make();
   }
-  /** The book tree for the topic `sourceId`, made the same way (the picture-book start uses it so the research is never written to). */
-  makeBookFrom(sourceId: string): Promise<boolean> {
-    return new BookTreeBuild(this.host).make(sourceId);
+  selectedCards(): string[] {
+    const { selected, multiSelected } = this.host.selection().state;
+    return selected ? [selected, ...multiSelected] : [...multiSelected];
+  }
+  /** The book tree for the topic `sourceId` (its branches, or the cards picked by hand), made the same way (the picture-book start uses it so the research is never written to). */
+  makeBookFrom(sourceId: string, picks?: readonly string[]): Promise<boolean> {
+    return new BookTreeBuild(this.host).make(sourceId, picks);
   }
   /** The Build window's inputs when it was closed without creating (this view's memory only; created or reloaded: empty). */
   private analysisBuildMemo: AnalysisBuildMemo | null = null;

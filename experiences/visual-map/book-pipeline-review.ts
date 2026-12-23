@@ -483,7 +483,9 @@ const FIX_SHOWN_CHARS = 60;
 const fixLine = (fix: AiBoxFix): string => {
   const problem = plainText(fix.problem);
   const raw = typeof fix.replacement === "string" ? fix.replacement : "";
-  const cut = Array.from(raw.replace(/\s+/g, " ").trim());
+  // A source link of the sentence is left out here: the box tells what the sentence says now.
+  const said = raw.replace(/\s?[(（]?\[[^\]\n]*\]\(https:[^)\s]*\)[)）]?/g, "");
+  const cut = Array.from(said.replace(/\s+/g, " ").trim());
   const written = cut.length
     ? plainText(cut.slice(0, FIX_SHOWN_CHARS).join("")) + (cut.length > FIX_SHOWN_CHARS ? "…" : "")
     : "";

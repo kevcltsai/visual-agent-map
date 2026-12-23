@@ -364,3 +364,39 @@ test('outline: the writer follows the drafted sections; without an outline it ke
   const own = await writing(lookup, 'Text', extra);
   assert.match(own.calls[0].prompt, /Existing structures:/);
 });
+
+test('outline: a full look-up settles the sections first in a call without the web, then opens, checks and quotes pages for them', async () => {
+  for (const [contentLanguage, first, settled, old, quote] of [
+    ['en', /settle the sections of one note/, /sections of this note are settled[^\n]*\n[^\n]*How do I set the rent\?/, /prices, market rates, statistics, rules, industry practice/, /copied word for word/],
+    ['zh-TW', /替一篇筆記定段落/, /段落已經定好[^\n]*\n[^\n]*How do I set the rent\?/, /價格、行情、統計、規定、業界做法/, /逐字複製/]
+  ]) {
+    const rig = service({ handler: call => {
+      if (!call.controls.webSearch) return JSON.stringify({ question: 'How do I set the rent?', outline: [{ section: 'Steps', shows: 'What to do first', form: 'steps' }] });
+      for (const event of [claudeSearch([OPENED]), claudeOpen(OPENED)]) call.controls.onWebSearchEvent?.(event);
+      return reply({ facts: [fact({ quote: QUOTE })] });
+    } });
+    const looked = await rig.instance.lookUp(request({ outline: true, contentLanguage }), MODEL, 'low');
+    const [draft, find] = rig.calls;
+    assert.equal(rig.calls.length, 2);
+    assert.equal(draft.controls.webSearch, false);
+    assert.match(draft.prompt, first);
+    assert.deepEqual(Object.keys(draft.schema.properties), ['question', 'outline']);
+    assert.match(find.prompt, settled);
+    assert.doesNotMatch(find.prompt, old, 'it is asked for what answers the question, not for general figures');
+    assert.match(find.prompt, quote);
+    assert.ok(!('outline' in find.schema.properties), 'the look-up cannot rewrite the sections to fit what it found');
+    for (const { prompt } of rig.calls) assert.doesNotMatch(prompt, /\{\{/);
+    assert.equal(looked.outlined, true);
+    assert.match(looked.text, /- Steps \| steps \| What to do first/);
+    assert.ok(looked.quotes?.length, 'the page sentences still reach the proofread');
+  }
+});
+
+test('outline: the writer of a full research with the map tree gets one outline, and leaves a missing figure to the picture search', async () => {
+  const extra = { aiSections: 'decide', mapTree: '- Topic', visualMode: 'on' };
+  const lookup = { text: 'Outline', webEvents: [] };
+  const followed = (await writing({ ...lookup, outlined: true }, 'Text', extra)).calls[0];
+  assert.ok(!('outline' in followed.schema.properties), 'no second outline beside the one it follows');
+  assert.match(followed.prompt, /list it in pictureSlots without saying/);
+  assert.ok('outline' in (await writing(lookup, 'Text', extra)).calls[0].schema.properties);
+});

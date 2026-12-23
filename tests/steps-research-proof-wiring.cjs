@@ -899,7 +899,8 @@ test('a worked-out number the body lost is gone from the summary, the preview an
     return h;
   };
   const h = await run(said);
-  assert.doesNotMatch(h.raw().split('### Update log')[0], /6\.9|estimated/);
+  // The save time is left out: one like 16:19:36.907Z holds "6.9" too.
+  assert.doesNotMatch(h.raw().split('### Update log')[0].replace(/^updated: .*$/m, ''), /6\.9|estimated/);
   assert.match(h.raw(), /The tower dates from 1530/, 'the rest of the preview stays');
   const note = await h.note();
   assert.equal(note.summary, 'The tower was built in 1530 by the guild. The guild met there every spring.');

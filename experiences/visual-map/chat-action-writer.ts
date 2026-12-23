@@ -200,6 +200,8 @@ export type ChatWriteBaseline = Pick<
 export interface ChatWriterPorts {
   // Read from the view each time (never kept), so a view that has moved to another map or been closed is seen as it is now.
   map(): MapDocument | null;
+  /** A picture book was asked for: the reply builds its outline (see ChatBookAsk). */
+  bookOutline(): boolean;
   path(): string;
   plugin(): VisualAgentMapPlugin;
   notes(): Map<string, Note>;
@@ -296,6 +298,22 @@ export class ChatActionWriter {
   }
   private get history(): ReturnType<ChatWriterPorts["history"]> {
     return this.ports.history();
+  }
+  /**
+   * The kind to write on the root a new card belongs to: a book's outline from its first card on (a new root, or the first card under a
+   * title whose note is empty; never on a map that has a book), a root made for a question. Undefined: nothing to write.
+   */
+  private newTreeKind(parent: MapNode | null, created: string, question: boolean): MapNode["treeKind"] {
+    const map = this.map;
+    const first =
+      !parent ||
+      (!parent.parentId &&
+        !parent.treeKind &&
+        !this.notes.get(parent.id)?.detail.trim() &&
+        !map?.nodes.some(node => node.parentId === parent.id && node.id !== created));
+    const hasBook = !map || map.bookPipeline !== undefined || map.nodes.some(node => node.treeKind === "book");
+    if (first && !hasBook && this.ports.bookOutline()) return "book";
+    return !parent && question ? "analysis" : undefined;
   }
   private get app(): App {
     return this.ports.app();
@@ -399,10 +417,12 @@ export class ChatActionWriter {
         if (action.ref) run.refs.set(action.ref, created.id);
         // A root made for a question is a question tree: marked here, before any card is added under it, so those lay out as one.
         // The same step as the picture root below, so the reply's one undo step takes the mark back with the card.
-        if (!parent && !image && action.question)
+        // The outline of a book is the book's own tree from its first card on: the book then grows no second one.
+        const mark = image ? undefined : this.newTreeKind(parent, created.id, !!action.question);
+        if (mark)
           await this.ports.mapChange(map => {
-            const root = map.nodes.find(item => item.id === created.id);
-            if (root) root.treeKind = "analysis";
+            const root = map.nodes.find(item => item.id === (parent ?? created).id);
+            if (root) root.treeKind = mark;
           }, false);
         if (image)
           await this.ports.mapChange(map => {

@@ -87,6 +87,8 @@ export interface BookProgressModel {
   etaSeconds?: number;
   /** The trial's cards (empty without a trial). */
   trial: string[];
+  /** The run stops for the owner once, after the trial: there is no direction to confirm before it. */
+  oneStop?: true;
 }
 export type LiveStep = "plan" | "write" | "images" | "proof";
 export interface BookProgressInput {
@@ -300,7 +302,8 @@ export function bookProgress(input: BookProgressInput): BookProgressModel {
   return {
     cards,
     jobs,
-    stages,
+    stages: data.oneStop ? stages.filter(stage => stage.key !== "confirm") : stages,
+    ...(data.oneStop ? { oneStop: true as const } : {}),
     say: { code, act, ...(job && !stopped ? { job } : {}) },
     segments,
     lit: segments.plan + segments.write + segments.proof,

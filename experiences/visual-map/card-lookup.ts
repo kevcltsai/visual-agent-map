@@ -60,7 +60,7 @@ export function lookupRequest(
     ...(context.usageMapPath ? { usageMapPath: context.usageMapPath } : {}),
     researchDepth: context.researchDepth,
     ...(context.researchDepth === "fast" ? { searchOnly: true } : {}),
-    ...(context.aiSections === "decide" && context.researchDepth === "fast" ? { outline: true } : {}),
+    ...(context.aiSections === "decide" ? { outline: true } : {}),
     pictures: context.visualMode === "on",
     videos: context.videoMode === "on"
   };

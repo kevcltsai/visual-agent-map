@@ -55,6 +55,8 @@ import {
   lookupQuotes,
   lookupPages,
   lookupText,
+  outlineText,
+  researchLookupOutlineStep,
   researchLookupStep,
   type LookupReply,
   type ResearchLookupRequest
@@ -147,6 +149,8 @@ export interface ResearchLookup {
   webEvents: CodexWebSearchEvent[];
   /** The page sentences the look-up handed in (candidates; see `lookupQuotes`). Absent when it gave none. */
   quotes?: { url: string; quote: string }[];
+  /** `text` opens with the sections the look-up drafted from the card's question; the writing call follows them. */
+  outlined?: true;
   /** A search-only look-up: the pages its facts named, listed by the program at the end of the note. */
   searchedPages?: { url: string; title: string }[];
 }
@@ -236,7 +240,7 @@ export class AiTaskService {
     if (this.runtimeIdFor(model) === "claude" && !claudeModelChoice(model))
       throw new Error(t("ui.claude_model_is_not_supported_0", model));
     if (signal?.aborted) throw cancelled();
-    const step = prepareStep(researchLookupStep, {
+    const step = prepareStep(request.outline && request.searchOnly ? researchLookupOutlineStep : researchLookupStep, {
       ...request,
       today: request.today ?? this.options.today?.() ?? localDate(new Date())
     });
@@ -319,8 +323,12 @@ export class AiTaskService {
     if (signal?.aborted) throw cancelled();
     const reply = JSON.parse(raw) as LookupReply;
     const quotes = lookupQuotes(reply, events);
+    const noteLanguage = request.contentLanguage ?? request.language;
+    const outline = outlineText(reply, noteLanguage);
+    const found = lookupText(reply, events, noteLanguage, false, request.searchOnly);
     return {
-      text: lookupText(reply, events, request.contentLanguage ?? request.language, false, request.searchOnly),
+      text: [outline, found].filter(Boolean).join("\n\n"),
+      ...(outline ? { outlined: true as const } : {}),
       webEvents: [...events],
       ...(quotes.length ? { quotes } : {}),
       ...(request.searchOnly ? { searchedPages: lookupPages(reply, events) } : {})

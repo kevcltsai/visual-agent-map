@@ -300,7 +300,10 @@ export class ResearchProof {
     saved: Note;
     result: AiResult;
     context: TaskContext;
+    /** Writes: it rewrites the sentences found wrong. */
     model: string;
+    /** Compares the note with its pages, before and after the fix: a matching job, done on the look-up's model. */
+    checkModel: string;
     reasoning: ReasoningLevel;
     language: ContentLanguage;
     template: DetailTemplate | undefined;
@@ -333,7 +336,7 @@ export class ResearchProof {
       timeoutMs: Math.max(deadline - Date.now(), 1) + 2000
     });
     const base = { usageMapPath: options.usageMapPath ?? context.usageMapPath, language: input.language };
-    const request = { ...base, model: input.model, reasoning: input.reasoning };
+    const request = { ...base, model: input.checkModel, reasoning: input.reasoning };
     let phase: "proof" | "fix" = "proof";
     try {
       if (own.signal.aborted) throw new Error("aborted");
@@ -449,7 +452,9 @@ export class ResearchProof {
       if (proof?.targets.length) {
         phase = "fix";
         try {
-          edits = await watch(runNoteFix(aiCalls, { ...request, parts, targets: proof.targets }, run()));
+          edits = await watch(
+            runNoteFix(aiCalls, { ...request, model: input.model, parts, targets: proof.targets }, run())
+          );
         } catch (error) {
           // What was compared stands without the fix: its passages are still written.
           if (!proof.compared || own.signal.aborted) throw error;

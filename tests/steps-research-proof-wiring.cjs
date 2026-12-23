@@ -223,6 +223,14 @@ test('the calls carry the budget admission, the usage map and never the content 
   assert.equal(h.log.fix[0].input.model, 'gpt-6-luna');
 });
 
+test('the note is compared on the look-up model and the sentences found wrong are rewritten on the model that wrote it', async () => {
+  const h = await harness({ read: true, script: { proof: () => proofReply(check()), fix: () => fixReply() } });
+  h.host.settings.cliModel = 'claude:opus';
+  await h.run();
+  assert.equal(h.log.proof[0].input.model, 'claude:sonnet');
+  assert.equal(h.log.fix[0].input.model, 'claude:opus');
+});
+
 // ---- a counting admission that runs out ----------------------------------------------------------------------------------------
 /** The run's admission: the writing call is already counted (`used` 1); every later call reserves one and is refused past `limit`. */
 const counting = limit => ({ used: 1, async reserve() { if (this.used >= limit) throw Object.assign(new Error('budget-exhausted'), { name: 'BudgetExhaustedError' }); this.used++; } });

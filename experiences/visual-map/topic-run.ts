@@ -1248,7 +1248,8 @@ export class TopicRuns {
       // 校對中: the note is already written and readable; the entry ends with the proofread, on success, failure and Stop.
       const proofId = this.guard.nextProgressId("proof");
       const shown = this.ports.progress();
-      shown?.begin(path, proofId, Date.now(), used.model, undefined, "proof");
+      const checkModel = mediaModelFor("research", used);
+      shown?.begin(path, proofId, Date.now(), checkModel, undefined, "proof");
       shown?.stage(path, proofId, "proof", Date.now());
       try {
         result.proof = await this.proof.proofread({
@@ -1257,6 +1258,7 @@ export class TopicRuns {
           result,
           context: context,
           model: used.model,
+          checkModel,
           reasoning: used.reasoning ?? "low",
           language: context.outputLanguage ?? this.ports.settings().language,
           template: writeContext.detailTemplate,

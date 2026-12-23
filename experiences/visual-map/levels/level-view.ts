@@ -341,7 +341,8 @@ export class LevelView {
         box,
         face: layout.faces.get(id)!,
         font: layout.fonts[depth],
-        more: depth === 2 || (depth === 1 && layout.folded) ? below : 0
+        more: depth === 2 || (depth === 1 && layout.folded) ? below : 0,
+        topic: id === rootId
       });
       if (id === rootId) face.addClass("is-root");
       if (id === last) face.addClass("is-last");

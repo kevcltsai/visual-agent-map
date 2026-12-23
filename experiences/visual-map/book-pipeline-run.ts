@@ -712,11 +712,10 @@ export class BookPipelineRuns {
   }
 
   /**
-   * "Give up this book": removes `bookPipeline` from the map file so it is a normal mind map again. Only for a run that is stopped (or
-   * interrupted) or done, and never beside a drive of the map. The program's callouts of the chapters and the root's book-plan callout are taken off the notes (once the run is removed from the map); nothing else in a note is written; backups stay. The progress record the
-   * plugin kept for the map is dropped with it.
+   * "Give up this book": only for a run that is stopped (or interrupted) or done, never beside a drive of the map. `takeOff` takes its own
+   * tree and run off the map (one undoable step, no note written); else the run and its callouts go; other text and the backups stay.
    */
-  async abandon(mapPath: string): Promise<void> {
+  async abandon(mapPath: string, takeOff?: (runId: string) => Promise<boolean>): Promise<void> {
     return this.enter(mapPath, async drive => {
       if (this.ports.blocked(mapPath)) throw new BookPipelineRunError("blocked");
       await this.ports.mutate(async () => {
@@ -728,6 +727,7 @@ export class BookPipelineRuns {
         const waiting =
           (found.data.phase === "gate1" || found.data.phase === "gate2") && found.data.status === "running";
         if (waiting) throw new BookPipelineRunError("not_stopped");
+        if (takeOff && (await takeOff(found.data.runId))) return void this.last.delete(mapPath);
         // The plan's traces on cards whose chapter was not written go first: afterwards no record is left to find them by.
         if (found.data.planWrote) await this.restorePlanned(drive, found.data.planWrote, map.nodes);
         // The run's callouts go before the run does: afterwards no order is left to find them by.

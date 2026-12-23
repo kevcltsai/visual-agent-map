@@ -594,11 +594,6 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
 
-  /**
-   * AI actions whose dialog hid itself and whose provider request is not accepted yet, keyed by node path (or
-   * `selection:<map path>`). The value is the dialog's controller, so a card or bar Stop pressed before acceptance
-   * reaches the run and no request is sent; the entry goes away once the run is accepted or ends.
-   */
   /** Which AI work holds each card (and the starting runs this view owns). */
   readonly cardRuns = new CardRuns({
     plugin: () => this.plugin,
@@ -3976,7 +3971,10 @@ export class VisualAgentMapView extends ItemView {
       render: () => this.render(),
       showBookSettings: () => this.bookStart.showBookSettings(),
       startBookPipelineFromUi: opts => this.startBookPipelineFromUi(opts),
-      openShare: saveOnly => this.plugin.openShare(this, saveOnly)
+      openShare: saveOnly => this.plugin.openShare(this, saveOnly),
+      removeBookTree: (mapPath, runId) => this.topicRemoval.removeBookTree(mapPath, runId),
+      showCards: ids => this.mapCamera.fitCards(ids),
+      holding: () => this.canvasHold.dragging || this.cardTextEdit.pointerHeld
     }));
   }
   private bookStructurePanelState?: BookStructurePanel;

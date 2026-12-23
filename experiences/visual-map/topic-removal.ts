@@ -17,6 +17,7 @@ import { childIndex, walkDescendants } from "../../map-graph";
 import { moveNotePath, rebaseMapNotePaths } from "../../repository";
 import type VisualAgentMapPlugin from "../../main";
 import { type CrossMapPaste } from "./cross-map-paste";
+import { removeBookTree } from "./book-tree-removal";
 import { type MapCanvas } from "./map-canvas";
 import { type MapLayout } from "./map-layout";
 import { type MapQueue } from "./map-queue";
@@ -158,6 +159,10 @@ export class TopicRemoval {
     if (adopterId) this.mergeFlow.noticeDroppedCycles();
     await this.mapWrite.refreshAfterSavedChange();
     return entry;
+  }
+  /** Takes a given-up book's tree and run off the open map, for a caller that holds the write queue (book-tree-removal.ts). */
+  removeBookTree(mapPath: string, runId: string): Promise<boolean> {
+    return removeBookTree(this.host, mapPath, runId);
   }
   /** AI is writing this card's note now (research, its charts, a task): the card may not leave the map. */
   aiWriting(id: string): boolean {

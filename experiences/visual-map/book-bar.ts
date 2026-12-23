@@ -1,5 +1,7 @@
 import { errorNotice } from "./note-style-picker";
 import { openBookReader } from "./book-reader-open";
+import { BookWaitView } from "./book-wait-view";
+import { bookTreeRemoval } from "./book-tree-removal";
 import { BookStructurePanel } from "./book-structure-panel";
 import { isOpenIssuesNote, openIssuesFileName } from "../../core/book-pipeline/open-issues";
 import { bookReadingOrder } from "./presentation-order";
@@ -44,11 +46,19 @@ export interface BookBarHost {
   showBookSettings(): Promise<void>;
   startBookPipelineFromUi(opts: { restart: boolean }): Promise<void>;
   openShare(saveOnly: boolean): Promise<void>;
+  /** Takes the given-up book's own tree and run off the map; false when it has none. */
+  removeBookTree(mapPath: string, runId: string): Promise<boolean>;
+  /** For the one move to the book when it stops for the user (book-wait-view.ts). */
+  showCards(ids: ReadonlySet<string>): void;
+  holding(): boolean;
 }
 
 /** The picture-book bar of the map: drawing it, its in-bar questions and keyboard focus, the runner entries, and what the chat writes meanwhile. */
 export class BookBar {
-  constructor(private readonly host: BookBarHost) {}
+  private readonly waitView: BookWaitView;
+  constructor(private readonly host: BookBarHost) {
+    this.waitView = new BookWaitView(host);
+  }
   private get session(): MapSession {
     return this.host.session();
   }
@@ -201,6 +211,7 @@ export class BookBar {
       }
     );
     this.chatLog.syncChiefEditor();
+    this.waitView.note(map, read.data.runId, state.mode);
     // The map-changed choice takes the keyboard once when it appears (the same way the inline asks do).
     if (state.mode !== "changed") this.bookMapFocusedRun = null;
     else if (this.bookMapFocusedRun !== read.data.runId) {
@@ -212,6 +223,8 @@ export class BookBar {
     const left = state.mustItems?.filter(item => !item.skipped);
     if (this.bookSkipped && this.bookSkipped.path !== path) this.bookSkipped = null;
     const rerunAsk = this.chapterRewrite.rerunAskFor(path);
+    // Giving up an unfinished book takes its own tree away; a finished one only becomes a plain mind map.
+    const ownTree = state.mode !== "done" && !!bookTreeRemoval(map);
     const bar = renderBookBar(toolbar, state, {
       stop: () => void this.bookEntry(() => this.plugin.stopBookPipeline(path, { saved: true })),
       showSettings: () => void this.host.showBookSettings(),
@@ -223,13 +236,19 @@ export class BookBar {
       },
       abandon: {
         asking: this.bookAbandonAsking === path,
+        ownTree,
         ask: () => this.askBookAbandon(path, true),
         cancel: () => this.askBookAbandon(path, false),
         confirm: () => {
           this.bookAbandonAsking = null;
           void this.bookEntry(async () => {
-            await this.plugin.abandonBookPipeline(path);
-            new Notice(t("ui.book_abandoned"));
+            let left = false;
+            await this.plugin.abandonBookPipeline(
+              path,
+              ownTree ? async runId => (left = await this.host.removeBookTree(path, runId)) : undefined
+            );
+            // The book leaving the map says it by itself.
+            if (!left) new Notice(t("ui.book_abandoned"));
           });
         }
       },

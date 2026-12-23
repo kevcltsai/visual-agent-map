@@ -601,8 +601,8 @@ export interface BookBarActions {
   restart?: () => void;
   /** The map changed: "plan again" (the restart path) and "carry on as before"; the bar shows both only in that state. */
   mapChanged?: { replan: () => void; keep: () => void };
-  /** "Give up this book" (stopped) and "remove the picture book" (done): the in-bar confirmation card; a bar drawn without it shows no such button. */
-  abandon?: { asking: boolean; ask: () => void; cancel: () => void; confirm: () => void };
+  /** "Give up this book" (stopped) and "remove the picture book" (done): the in-bar confirmation card (`ownTree`: the book's cards leave the map); a bar drawn without it shows no such button. */
+  abandon?: { asking: boolean; ownTree?: boolean; ask: () => void; cancel: () => void; confirm: () => void };
   /** The budget bar's one button: the run continues with these tokens added (the amount the bar computed). */
   addBudget: (extra: number) => void;
   confirmGate1: () => void;
@@ -842,7 +842,9 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
     card.setAttr("role", "group");
     card.setAttr("aria-label", title);
     card.createEl("b", { text: title });
-    card.createEl("p", { text: t(done ? "ui.book_remove_body" : "ui.book_abandon_body") });
+    card.createEl("p", {
+      text: t(done ? "ui.book_remove_body" : abandon.ownTree ? "ui.book_abandon_tree" : "ui.book_abandon_body")
+    });
     const row = card.createDiv("vam-book-abandon-actions");
     makeButton(row, t("ui.cancel"), "vam-book-abandon-cancel", abandon.cancel);
     makeButton(

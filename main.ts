@@ -1980,8 +1980,8 @@ export default class VisualAgentMapPlugin extends Plugin {
   stopBookPipeline(mapPath: string, options: { saved?: boolean } = {}): Promise<void> {
     return this.bookPipelineRuns.stop(mapPath, options);
   }
-  abandonBookPipeline(mapPath: string): Promise<void> {
-    return this.bookPipelineRuns.abandon(mapPath);
+  abandonBookPipeline(mapPath: string, takeOff?: (runId: string) => Promise<boolean>): Promise<void> {
+    return this.bookPipelineRuns.abandon(mapPath, takeOff);
   }
   fixBookAgain(mapPath: string): Promise<void> {
     return this.bookPipelineRuns.fixAgain(mapPath);

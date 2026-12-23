@@ -27,10 +27,11 @@ After the update, cards from a quick research and cards from a full research mad
 ### Full research goes back to the pages
 
 - AI sometimes writes things a page does not say. After writing, VAM now opens the pages the note cites and compares each sentence with them. A sentence that does not match is rewritten and compared again.
-- A number found on none of the pages is taken out, and the note's update log names it. When a page could not be opened the sentence stays, marked "(this source could not be read)".
+- A number found on none of the pages is taken out, and the note's update log names it. Small ones such as "19 months" stay, marked "(compare with the source)", and the card is Medium at most. When a page could not be opened the sentence stays, marked "(this source could not be read)".
 - A source's footnote can show the page's own sentence, copied word for word, with a link that opens the page there.
 - When a card does not reach High, a window lists the sentences that kept it back, and what to do about each kind.
 - While the check runs, the card says that you can already read the note.
+- A note no longer says that its data was "checked" when it was written before the check.
 - Quick research lists the pages it found at the end of the note instead of beside each sentence. It never opened those pages, and in our check 38 to 47 percent of such links led to a page without the statement.
 
 ### Your first map, in fewer steps

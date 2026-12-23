@@ -54,7 +54,7 @@ The interface is in English, Traditional Chinese and Simplified Chinese; AI answ
 ## How VAM keeps results trustworthy
 
 - **The AI checks before it writes.** Research looks at the whole map, so a card leaves to another card what that card covers. The AI decides on its own whether to search the web; pictures and videos follow Settings → Quality, time and usage.
-- **Full research goes back to the pages.** AI sometimes writes things a page does not say, so VAM opens the pages the note cites and compares the text with them. A number found on none of them is taken out and named in the note's update log. If this check cannot run, the note is kept.
+- **Full research goes back to the pages.** AI sometimes writes things a page does not say, so VAM opens the pages the note cites and compares the text with them. A number found on none of them is taken out and named in the note's update log, or marked "(compare with the source)". If this check cannot run, the note is kept.
 - **Each card shows its trust level.** Low, Medium or High says how far the text was compared with its pages. Quick research only reads search results, so it stays Low. High means every number was found on its pages, not that everything is right.
 - **You choose the models.** Drawing the tree and the map chat can use their own, faster model.
 - **You see the usage up front.** Large jobs show an estimate before they start, and **Research all** lets you choose the depth.

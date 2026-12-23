@@ -48,12 +48,14 @@ export function decisionRefusal(body, files, check) {
 export function checkSheet(id, read) {
   const sheet = read(`decisions/${id}.md`);
   const program = read("scripts/sheet.py");
+  const origin = read("scripts/origin.py"); // looks up in this repository's history why each removed thing was made
   if (sheet === null || program === null) return `${sheet === null ? `decisions/${id}.md` : "scripts/sheet.py"} is not on main of vam-ai-team, or this login cannot read it`;
   const dir = mkdtempSync(join(tmpdir(), "vam-sheet-"));
   try {
     writeFileSync(join(dir, "sheet.py"), program);
+    if (origin !== null) writeFileSync(join(dir, "origin.py"), origin);
     writeFileSync(join(dir, "sheet.md"), sheet);
-    const run = spawnSync("python3", [join(dir, "sheet.py"), "check", join(dir, "sheet.md"), "--at", "merge"], { encoding: "utf8" });
+    const run = spawnSync("python3", [join(dir, "sheet.py"), "check", join(dir, "sheet.md"), "--at", "merge"], { encoding: "utf8", env: { ...process.env, VAM_PRODUCT: root } });
     if (run.status === 0) return "";
     return (run.stdout || run.stderr || String(run.error ?? "the check did not run")).trim().replace(/\n/g, "; ");
   } finally {

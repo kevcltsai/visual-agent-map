@@ -212,6 +212,9 @@ test('merge-pr: a sheet is judged by the team repository\'s own program', async 
   const read = files => path => files[path] ?? null;
   assert.equal(checkSheet('a', read({ 'decisions/a.md': 'full', 'scripts/sheet.py': program })), '');
   assert.equal(checkSheet('a', read({ 'decisions/a.md': 'empty', 'scripts/sheet.py': program })), 'line one; line two');
+  const looks = 'import origin, os, sys\nsys.exit(origin.OK and os.path.isfile(os.path.join(os.environ["VAM_PRODUCT"], "scripts/merge-pr.mjs")) and 0)\n';
+  assert.equal(checkSheet('a', read({ 'decisions/a.md': 'full', 'scripts/sheet.py': looks, 'scripts/origin.py': 'OK = True\n' })), '');
+  assert.match(checkSheet('a', read({ 'decisions/a.md': 'full', 'scripts/sheet.py': looks })), /No module named 'origin'/);
   assert.match(checkSheet('a', read({ 'scripts/sheet.py': program })), /decisions\/a\.md is not on main/);
   assert.match(checkSheet('a', read({ 'decisions/a.md': 'full' })), /sheet\.py is not on main/);
 });

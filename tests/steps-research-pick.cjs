@@ -21,7 +21,7 @@ const mixed = () =>
   tree('r', card('r'), card('new', { depth: 1 }), card('done', { depth: 1, written: 'researched' }), card('mine', { depth: 1, own: true }), card('final', { depth: 1, fullOnly: true }));
 function open(trees = [mixed()], extra = {}) {
   const started = [];
-  const modal = new P.ResearchPickModal({}, { trees, roots: trees.map(item => item.rootId), depth: 'full', quick: true, web: true, start: (depth, ids) => started.push([depth, ...ids]), ...extra });
+  const modal = new P.ResearchPickModal({}, { trees, roots: trees.map(item => item.rootId), depth: 'full', all: false, quick: true, web: true, start: (depth, ids) => started.push([depth, ...ids]), ...extra });
   modal.open();
   const change = (box, checked) => { box.checked = checked; box.fire('change'); };
   return { modal, started, change, go: () => buttons(modal).at(-1), ticks: () => inputs(modal, 'checkbox').map(box => !!box.checked) };
@@ -57,6 +57,14 @@ test('opened from 快速研究 of the menu, that depth is set with its own first
   const f = open(undefined, { depth: 'quick' });
   assert.deepEqual(inputs(f.modal, 'radio').map(box => !!box.checked), [false, true]);
   assert.deepEqual(f.ticks(), [true, true, false, true, false]);
+});
+
+test('全部重新研究: every card is ticked at first, a researched one and the user\'s own too; quick leaves out what it cannot take', () => {
+  const f = open(undefined, { all: true });
+  assert.equal(f.modal.titleEl.text, 'Re-research all');
+  assert.deepEqual(f.ticks(), [true, true, true, true, true]);
+  f.change(inputs(f.modal, 'radio')[1], true);
+  assert.deepEqual(f.ticks(), [true, true, true, true, false]);
 });
 
 test('nothing starts by itself; the start button takes the ticked cards once, with the depth', () => {
@@ -162,6 +170,15 @@ for (const knowledge of [true, false])
 test('a single picked card runs too', async () => {
   const { h } = await press({ picks: made => [made.kids[1].id] });
   assert.deepEqual(asked(h), ['Kid2']);
+});
+
+test('a quick text that is ticked again in quick is written again, not skipped', async () => {
+  const { h } = await press({ quick: true, picks: made => {
+    Object.assign(made.view.notes.get(made.kids[0].id), { researchOverview: true });
+    return [made.kids[0].id];
+  } });
+  assert.deepEqual(asked(h), ['Kid1']);
+  assert.match(notices.at(-1), /1 updated/);
 });
 
 test('a picture book is not in the list', async () => {

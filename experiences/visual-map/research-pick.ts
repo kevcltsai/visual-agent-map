@@ -78,16 +78,17 @@ export function researchPickTrees(
   });
 }
 
-/** The cards ticked at first: those with no text yet, but not one whose text 完整研究 would take from the user. */
+/** The cards ticked at first: those with no text yet, but not one whose text 完整研究 would take from the user. `all`: every one it can take. */
 export function firstPicks(
   trees: readonly ResearchPickTree[],
   roots: readonly string[],
-  depth: ResearchDepth
+  depth: ResearchDepth,
+  all = false
 ): string[] {
   return trees
     .filter(tree => roots.includes(tree.rootId))
     .flatMap(tree => tree.cards)
-    .filter(card => !card.written && (depth === "full" ? !card.own : !card.fullOnly))
+    .filter(card => (all || !card.written) && (depth === "full" ? all || !card.own : !card.fullOnly))
     .map(card => card.id);
 }
 
@@ -97,6 +98,8 @@ export interface ResearchPickOptions {
   roots: readonly string[];
   /** Set when it opens; the user can change it there. */
   depth: ResearchDepth;
+  /** 全部重新研究: every card is ticked at first. */
+  all: boolean;
   /** Whether 快速研究 is offered on this map. */
   quick: boolean;
   /** 上網研究 is on. */
@@ -117,7 +120,7 @@ export class ResearchPickModal extends Modal {
   ) {
     super(app);
     this.depth = options.depth;
-    this.picked = new Set(firstPicks(options.trees, options.roots, this.depth));
+    this.picked = new Set(firstPicks(options.trees, options.roots, this.depth, options.all));
   }
   private get cards(): ResearchPickCard[] {
     return this.options.trees.flatMap(tree => tree.cards);
@@ -131,7 +134,7 @@ export class ResearchPickModal extends Modal {
   }
   onOpen(): void {
     const { contentEl, options } = this;
-    this.titleEl.setText(t("ui.research_all"));
+    this.titleEl.setText(t(this.options.all ? "ui.research_all_again" : "ui.research_all"));
     this.modalEl.addClass("vam-trust-modal");
     if (!options.trees.length) {
       contentEl.createEl("p", { cls: "vam-modal-intro", text: t("ui.research_pick_none") });
@@ -212,7 +215,8 @@ export class ResearchPickModal extends Modal {
       row.createSpan({ cls: "vam-trust-pick-own", text: hints[depth] });
       box.addEventListener("change", () => {
         this.depth = depth;
-        if (!this.touched) this.picked = new Set(firstPicks(this.options.trees, this.options.roots, depth));
+        if (!this.touched)
+          this.picked = new Set(firstPicks(this.options.trees, this.options.roots, depth, this.options.all));
         update();
       });
       return { box, depth };
@@ -230,7 +234,7 @@ export class ResearchPickModal extends Modal {
     const ticked = (): number => open().filter(card => this.picked.has(card.id)).length;
     box.addEventListener("change", () => {
       this.touched = true;
-      const first = firstPicks([tree], [tree.rootId], this.depth);
+      const first = firstPicks([tree], [tree.rootId], this.depth, this.options.all);
       const ids = first.length
         ? first
         : open()

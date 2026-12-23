@@ -93,7 +93,7 @@ export function levelTrees(
   level: ResearchLevel,
   roots: readonly string[] | undefined,
   isFinalQuestion: (id: string) => boolean,
-  /** Only these cards; the others are not in the run at all. */
+  /** Only these cards; the others are not in the run at all. One with only a quick text is written again: it was ticked. */
   picked?: ReadonlySet<string>
 ): LevelTree[] {
   return nodes
@@ -109,7 +109,7 @@ export function levelTrees(
       const leave: SkipReason[] = [];
       for (const card of cards)
         if (level !== "plain" && isFinalQuestion(card.id)) leave.push("final");
-        else if (level === "preview" && card.researched) leave.push("researched");
+        else if (level === "preview" && card.researched && !(picked && card.overview)) leave.push("researched");
         else write.push(card.id);
       // A rewrite is also of a root alone: a question tree with no cards yet has tabs too.
       return (picked ? cards.length : all.length > 1) || level === "plain" ? [{ cards, write, leave }] : [];

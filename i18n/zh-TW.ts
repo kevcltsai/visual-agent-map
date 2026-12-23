@@ -3893,7 +3893,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.tree_proof_changed_0_1": "改了 {0} 張卡片（{1}）。",
   "ui.tree_grip_label": "拖曳以上下搬移整棵樹",
   "ui.research_all_again": "全部重新研究",
-  "ui.research_all_again_pick_title": "全部重新研究：選哪棵樹",
   "ui.research_all_outline": "詳細摘要",
   "ui.research_all_outline_pick_title": "詳細摘要：選哪棵樹",
   "ui.research_all_preview": "快速研究",

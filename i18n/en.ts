@@ -4183,7 +4183,6 @@ export const en = {
   "ui.tree_proof_changed_0_1": "Cards changed: {0} ({1}).",
   "ui.tree_grip_label": "Drag to move this whole tree up or down",
   "ui.research_all_again": "Re-research all",
-  "ui.research_all_again_pick_title": "Re-research all: which trees",
   "ui.research_all_outline": "Detailed summary",
   "ui.research_all_outline_pick_title": "Detailed summary: which trees",
   "ui.research_all_preview": "Quick research",

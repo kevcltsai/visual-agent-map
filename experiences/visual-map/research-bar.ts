@@ -97,9 +97,9 @@ export class ResearchBar {
     return t(running ? "ui.research_all_stop" : "ui.research_all");
   }
   /**
-   * 全部研究 pressed, or 快速研究 (`level` "preview") or 完整研究 in its menu: the window to choose the cards in, with that depth set. The
+   * 全部研究 pressed, or 快速研究 (`level` "preview"), 完整研究 or 全部重新研究 (`again`) in its menu: the window to choose the cards in. The
    * others: one tree (or none to choose from) starts at once; two or more open the picker under `anchor`. `proof`: 全部校對 (it is not
-   * offered where the trees get no areas); `again`: 全部重新研究; `level` "outline": 詳細摘要. `chosen`: these trees, without asking.
+   * offered where the trees get no areas); `level` "outline": 詳細摘要. `chosen`: these trees, without asking.
    */
   pressResearchAll(
     anchor: HTMLElement,
@@ -123,22 +123,14 @@ export class ResearchBar {
     const { plain } = this.host.treeProof();
     const trees = every.filter(tree => !plain.holds(tree.rootId));
     if (every.length && !trees.length) return void plain.refuses(every.map(tree => tree.rootId));
-    if (trees.length && !proof && !again && level !== "outline")
-      return this.openCardChoice(trees, level === "preview" ? "quick" : "full", chosen);
+    if (trees.length && !proof && level !== "outline")
+      return this.openCardChoice(trees, level === "preview" ? "quick" : "full", again, chosen);
     const start = (roots?: readonly string[]): void =>
       void (proof
         ? menu.startTreeProof(roots)
         : level
           ? this.host.treeProof().levels.start(level, roots)
-          : this.host
-              .researchAll()
-              .startResearchAll(roots, again)
-              .then(nothingLeft => {
-                if (!nothingLeft) return;
-                // The toolbar was drawn again: the menu hangs under the button that is there now.
-                const under = this.researchAllButtons().find(el => el.getBoundingClientRect?.().width) ?? anchor;
-                menu.openTreeProofMenu(undefined, under, roots);
-              }));
+          : this.host.researchAll().startResearchAll(roots, again));
     if (chosen) return start(chosen);
     if (trees.length < 2) {
       start(trees.length < every.length ? trees.map(tree => tree.rootId) : undefined);
@@ -153,13 +145,7 @@ export class ResearchBar {
       multiSelected.size ? multiSelected : selected ? [selected] : []
     );
     const pop = openTreePicker(host, anchor, {
-      title: t(
-        proof
-          ? "ui.tree_proof_pick_title"
-          : again
-            ? "ui.research_all_again_pick_title"
-            : "ui.research_all_outline_pick_title"
-      ),
+      title: t(proof ? "ui.tree_proof_pick_title" : "ui.research_all_outline_pick_title"),
       buttonText: t(proof ? "ui.tree_proof_pick_start" : "ui.research_all_pick_start"),
       trees,
       picked,
@@ -191,8 +177,13 @@ export class ResearchBar {
     menu.markPickedZones();
     menu.placeTreePicker();
   }
-  /** 全部研究's window: the cards of these trees, those with no text yet ticked (of the selected cards' trees when some are selected). */
-  private openCardChoice(every: readonly PickableTree[], depth: ResearchDepth, chosen?: readonly string[]): void {
+  /** 全部研究's window (`all`: 全部重新研究's, with every card ticked): the cards of these trees, those with no text yet ticked (of the selected cards' trees when some are selected). */
+  private openCardChoice(
+    every: readonly PickableTree[],
+    depth: ResearchDepth,
+    all: boolean,
+    chosen?: readonly string[]
+  ): void {
     const researchAll = this.host.researchAll();
     if (this.host.notesLoading() || researchAll.blockedByProof()) return;
     const nodes = this.host.cardContext().subtreePlanNodes();
@@ -211,8 +202,11 @@ export class ResearchBar {
           id => !!runs.aiLockReason("write", [id]),
           id => this.host.cardContext().isFinalQuestionId(id)
         ),
-        roots: chosen ?? pickedFirst(nodes, trees, multiSelected.size ? multiSelected : selected ? [selected] : []),
+        roots: all
+          ? (chosen ?? roots)
+          : (chosen ?? pickedFirst(nodes, trees, multiSelected.size ? multiSelected : selected ? [selected] : [])),
         depth,
+        all,
         quick: researchAll.zonesAllowed(),
         web: this.host.plugin().settings.webResearch !== false,
         start: (depth, ids) =>

@@ -4,7 +4,7 @@ import { t } from "../../../i18n";
 import { paintCardTrust } from "../card-trust";
 import { drawTag, paintCardMarks, type LevelCard } from "./level-face";
 import { drawFailure, drawSuggested, type ReadingActions, type ReadingPage } from "./reading-page";
-import { endPart, headingKey, opensWithConclusion, partsOf } from "./text-outline";
+import { endPart, headingKey, opensWithConclusion, partsOf, shortName } from "./text-outline";
 
 /** Where reading goes from the end of a page. */
 export interface NextCard {
@@ -145,11 +145,14 @@ function drawParts(
 export function drawNames(
   into: HTMLElement,
   names: readonly string[],
-  press: (event: MouseEvent, name: string) => void
+  press: (event: MouseEvent, name: string) => void,
+  short: (name: string) => string = name => name
 ): void {
   names.forEach((name, i) => {
     const one = into.createSpan("vam-read-part");
-    button(one, name, event => press(event, name)).dataset.part = headingKey(name);
+    const el = button(one, short(name), event => press(event, name));
+    el.dataset.part = headingKey(name);
+    if (short(name) !== name) el.title = name;
     if (i < names.length - 1) one.createSpan({ cls: "vam-read-dot", text: "·", attr: { "aria-hidden": "true" } });
   });
 }
@@ -197,8 +200,11 @@ function drawKids(flow: HTMLElement, kids: readonly LevelCard[], actions: FlowAc
         name.addEventListener("contextmenu", event => actions.menu(event, id));
       }
     else if (kid.parts.length)
-      drawNames(big.createDiv("vam-read-inside").createDiv("vam-read-inside-parts"), kid.parts, (event, name) =>
-        actions.open(event, kid.id, name)
+      drawNames(
+        big.createDiv("vam-read-inside").createDiv("vam-read-inside-parts"),
+        kid.parts,
+        (event, name) => actions.open(event, kid.id, name),
+        shortName
       );
     else big.addClass("is-short");
     big.addEventListener("click", event => {

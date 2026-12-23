@@ -39,6 +39,11 @@ export interface WholeInput {
   at: (id: string) => { x: number; y: number };
   title: (id: string) => string;
 }
+/** How tall a card is with everything it says, and how tall the names of what is in it are under it (0: nothing in it). */
+export interface Heights {
+  card: (id: string) => number;
+  names: (id: string) => number;
+}
 
 /** Free screen above the map (the tree's name) and below it (the zoom buttons). */
 export const LEVEL_TOP = 58;
@@ -210,6 +215,67 @@ function rowsLayout({ tree, direction, width, height, rootHeight, title }: Whole
 
 // ---- The other six: the map's own arrangement of the levels that are shown ----
 
+/** The smallest a map in the look of flow-layout.ts gets: its conclusions can still be read. */
+const SMALLEST_SAID = 0.88;
+/** Between a card and the names under it. */
+const UNDER = 8;
+/**
+ * The other six with whole conclusions: every card where its layout puts it, as tall as its words, and the names of what is in it right
+ * under it. `measure` is asked once, with the widths of the cards and of the topic.
+ */
+export function saidLayout(
+  input: Omit<WholeInput, "rootHeight" | "title">,
+  measure: (card: number, topic: number) => Heights
+): WholeLayout {
+  const { tree, direction, width, height, at } = input;
+  const shown = [tree.rootId, ...tree.kids(tree.rootId)];
+  const inLine = direction === "down" || direction === "up" || direction === "timeline";
+  const place = (tall: (id: string) => number): Map<string, { x: number; y: number }> =>
+    new Map(
+      arrangeMap(
+        shown.map(id => ({ id, parentId: tree.parent(id), path: id, ...at(id), collapsed: false })),
+        undefined,
+        tall,
+        direction
+      ).map(node => [node.id, { x: node.x, y: node.y }])
+    );
+  // Where a card stands from side to side does not depend on how tall it is.
+  const xs = [...place(() => 120).values()].map(point => point.x);
+  const span = Math.max(...xs) - Math.min(...xs);
+  const squeeze = inLine ? Math.max(0.8, Math.min(1, (width - 140 - TOPIC) / Math.max(1, span))) : 1;
+  const cardW = CARD * squeeze;
+  const topicW = inLine ? TOPIC : CARD;
+  // A balanced map gives the room beside it to its conclusions.
+  const more = direction === "balanced" ? Math.max(0, Math.min(200, (width - 108 - span - CARD) / 2)) : 0;
+  const said = measure(cardW + more, topicW);
+  const under = (id: string): number => (id === tree.rootId ? 0 : said.names(id) && said.names(id) + UNDER);
+  const tall = (id: string): number => said.card(id) + under(id);
+  const points = place(tall);
+  const timeline = direction === "timeline";
+  for (const [id, point] of points) {
+    point.x *= squeeze;
+    if (!timeline) continue;
+    // The cards stand on the axis, their names under it.
+    point.y = -said.card(id) / 2;
+    if (id !== tree.rootId) point.x += topicW - cardW;
+  }
+  if (direction === "radial" || direction === "fishbone")
+    closeUp(tree.rootId, points, cardW, tall, direction === "fishbone");
+  const rootX = points.get(tree.rootId)!.x;
+  const boxes = new Map<string, LevelBox>();
+  const inside = new Map<string, LevelBox>();
+  for (const [id, point] of points) {
+    const root = id === tree.rootId;
+    const w = root ? topicW : cardW + more;
+    const x = root ? point.x - (timeline ? 0 : (topicW - cardW) / 2) : point.x - (point.x < rootX ? more : 0);
+    boxes.set(id, { x, y: point.y, w, h: said.card(id) });
+    if (under(id)) inside.set(id, { x: x + 10, y: point.y + said.card(id) + UNDER, w: w - 10, h: said.names(id) });
+  }
+  const faces = new Map<string, LevelFace>(shown.map(id => [id, "full"]));
+  const made = { boxes, faces, inside, fonts: [20, 15.5, 13] as const, folded: false };
+  return close(made, width, height, SMALLEST_SAID);
+}
+
 function arranged({ tree, direction, width, height, rootHeight, at }: WholeInput, levels: 2 | 3): WholeLayout {
   const shown = tree.ids().filter(id => tree.depth(id) < levels);
   const inLine = direction === "down" || direction === "up" || direction === "timeline";
@@ -325,13 +391,13 @@ function closeUp(
 
 /** Moves the boxes to start at 0, 0 and works out the zoom, never below `least`. `asIs`: they were made for this very screen. */
 function close(
-  made: Pick<WholeLayout, "boxes" | "faces" | "fonts" | "folded">,
+  made: Pick<WholeLayout, "boxes" | "faces" | "fonts" | "folded" | "inside">,
   width: number,
   height: number,
   least: number,
   asIs = false
 ): WholeLayout {
-  const list = [...made.boxes.values()];
+  const list = [...made.boxes.values(), ...(made.inside?.values() ?? [])];
   const left = Math.min(...list.map(box => box.x)),
     top = Math.min(...list.map(box => box.y));
   for (const box of list) {

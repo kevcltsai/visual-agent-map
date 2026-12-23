@@ -1,14 +1,12 @@
 // The menu left of what is being read: the level you are in and the card above it. It says how much room it takes; the reading screen
 // asks for nothing else, so another menu can take its place.
 import type { LayoutKind } from "../../../map-layout";
-import { edgePathData } from "../relation-geometry";
 import { LEVEL_FOOT, levelRows, type LevelBox } from "./whole-layout";
 import type { LevelTree } from "./level-tree";
+import { levelWith, trunkPath } from "./trunk";
 
 export interface MenuLine {
   d: string;
-  /** On the way to the card being read. */
-  on: boolean;
   /** Drawn with an arrow head: time runs down, a cause points at its result. */
   arrow?: boolean;
 }
@@ -58,20 +56,27 @@ export function menuLayout(input: {
     last = middle.get(level[level.length - 1]) ?? first;
   const lines: MenuLine[] = [];
   if (!thin) {
-    const y = (first + last) / 2;
+    const y = levelWith((first + last) / 2, [...middle.values()]);
     const above = { x: left, y: y - 26, w: parentW, h: 52 };
     boxes.set(parent, above);
     const meaning = parent === tree.rootId && level.length > 0 ? direction : null;
     const end = left + parentW;
     if (meaning === "timeline") {
       const axis = x - 15;
-      lines.push({ d: `M ${end} ${y} H ${axis}`, on: false });
-      lines.push({ d: `M ${axis} ${first - 20} V ${last + 20}`, on: false, arrow: true });
-      for (const id of level) lines.push({ d: `M ${axis} ${middle.get(id)!} H ${x}`, on: id === at });
+      lines.push({ d: `M ${end} ${y} H ${axis}` });
+      lines.push({ d: `M ${axis} ${first - 20} V ${last + 20}`, arrow: true });
+      for (const id of level) lines.push({ d: `M ${axis} ${middle.get(id)!} H ${x}` });
     } else if (meaning === "fishbone") {
-      for (const id of level) lines.push({ d: `M ${x} ${middle.get(id)!} L ${end + 12} ${y}`, on: id === at });
-      lines.push({ d: `M ${end + 12} ${y} H ${end + 3}`, on: true, arrow: true });
-    } else for (const id of level) lines.push({ d: edgePathData(end, y, x, middle.get(id)!), on: id === at });
+      for (const id of level) lines.push({ d: `M ${x} ${middle.get(id)!} L ${end + 12} ${y}` });
+      lines.push({ d: `M ${end + 12} ${y} H ${end + 3}`, arrow: true });
+    } else
+      lines.push({
+        d: trunkPath(
+          { x: end, y },
+          level.map(id => ({ x, y: middle.get(id)! })),
+          "x"
+        )
+      });
   }
   return { boxes, lines, end: x + cardW, height: Math.max(height, last + CARD / 2 + LEVEL_FOOT) };
 }

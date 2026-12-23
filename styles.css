@@ -2978,9 +2978,10 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-viewport.has-levels .vam-tree-zone.is-levels .vam-tree-grip { display: none; }
 .vam-level-layer, .vam-level-tree { position: absolute; left: 0; top: 0; width: 1px; height: 1px; }
 .vam-level-lines { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
-.vam-level-line-path { fill: none; stroke: color-mix(in srgb, var(--interactive-accent) 35%, var(--text-muted)); stroke-width: 1.5px; }
-.vam-level-line-path.is-on { stroke: var(--interactive-accent); stroke-width: 2.5px; }
-.vam-level-lines marker path { fill: color-mix(in srgb, var(--interactive-accent) 35%, var(--text-muted)); }
+/* They say one thing, what belongs to what: quieter than the frame of a card, and none in a colour of its own. */
+.vam-level-lines { --vam-level-line-color: color-mix(in srgb, var(--text-muted) 55%, var(--background-secondary)); }
+.vam-level-line-path { fill: none; stroke: var(--vam-level-line-color); stroke-width: 1.5px; }
+.vam-level-lines marker path { fill: var(--vam-level-line-color); }
 /* The switch beside a tree's name, and 「底下 N 張｜內文」. */
 .vam-level-pick { display: inline-flex; flex: none; padding: 2px; border-radius: 8px; background: color-mix(in srgb, var(--text-muted) 18%, var(--background-secondary)); }
 .vam-view .vam-level-pick button { height: auto; padding: 2px 11px; border: 0; border-radius: 6px; background: transparent; box-shadow: none; color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1.5; cursor: pointer; }
@@ -3021,7 +3022,17 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-level-switch.is-fixed { left: 12px; top: 10px; z-index: 2; margin: 0; transform: none; }
 .vam-level-switch.is-away { display: none; }
 .vam-level-switch.is-cut { visibility: hidden; }
-.is-name > .vam-level-status:not(.vam-status-error), .vam-level-menu .is-name > .vam-level-status { width: 7px; overflow: hidden; color: transparent; }
+.is-name > .vam-level-status:not(.vam-status-error), .vam-level-menu .is-name > .vam-level-status, .vam-card-name > .vam-level-status { width: 7px; overflow: hidden; font-size: 0; }
+/* What the AI does with it, where there is no room for words: turning (at work), a still ring (waits its turn), "!" (failed). */
+:is(.vam-level-menu .is-name, .is-name, .vam-card-name) > .vam-level-status:is(.vam-status-running, .vam-status-queued, .vam-status-waiting, .vam-status-error, .vam-status-failed) { width: 12px; height: 12px; }
+:is(.is-name, .vam-card-name) > .vam-level-status:is(.vam-status-running, .vam-status-queued, .vam-status-waiting)::before { display: block; width: 12px; height: 12px; margin: 0; border: 2px solid color-mix(in srgb, var(--vam-mark, var(--text-normal)) 30%, transparent); border-radius: 50%; background: transparent; animation: none; }
+:is(.is-name, .vam-card-name) > .vam-level-status:is(.vam-status-queued, .vam-status-waiting)::before { border: 1.5px solid color-mix(in srgb, var(--vam-mark, var(--text-normal)) 45%, transparent); }
+:is(.is-name, .vam-card-name) > .vam-level-status.vam-status-running::before { border-color: var(--vam-mark, var(--text-normal)); border-top-color: color-mix(in srgb, var(--vam-mark, var(--text-normal)) 25%, transparent); animation: vam-turn 1.1s linear infinite; }
+:is(.vam-level-menu .is-name, .vam-card-name) > .vam-level-status:is(.vam-status-error, .vam-status-failed)::before { content: "!"; display: block; width: 12px; height: 12px; margin: 0; border-radius: 50%; background: var(--color-red); color: white; font-size: 10px; font-weight: 800; line-height: 12px; text-align: center; }
+.is-here > .vam-level-status { --vam-mark: var(--text-on-accent); }
+.vam-level-menu .is-here > .vam-level-status:is(.vam-status-error, .vam-status-failed)::before { background: white; color: var(--color-red); }
+@keyframes vam-turn { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .vam-level-status.vam-status-running::before { animation: none !important; } }
 /* A card being read. */
 .vam-level-read { position: absolute; inset: 0; z-index: 3; container: vam-level-read / inline-size; background: var(--background-secondary); outline: none; --vam-trust-px: 1px; }
 .theme-dark .vam-level-read { background: var(--background-primary); }
@@ -3195,7 +3206,8 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-viewport.is-zoom-overview .vam-level-inside { visibility: hidden; }
 .vam-view .vam-card-name.is-selected { color: var(--text-accent); text-decoration: underline; text-underline-offset: 4px; }
 .vam-card-name > .vam-level-check { display: none; }
-.vam-card-name > .vam-level-status { width: 7px; margin: 0; overflow: hidden; color: transparent; }
+.vam-card-name > .vam-level-status { margin: 0; vertical-align: -1px; }
+.vam-view .is-whole.is-root > .vam-level-said > .vam-level-status { display: block; width: fit-content; margin: -4px 0 6px; }
 .vam-view .is-calm .is-whole > .vam-level-status { position: absolute; top: -9px; right: 10px; max-width: 60%; margin: 0; }
 .vam-canvas.is-level-reading.is-calm.has-legend-open :is(.vam-level-main, .vam-level-menu) { bottom: calc(24px + var(--vam-legend-room, 0px) + var(--vam-status-clearance, 0px)); }
 /* While a card is read the row above the map steps back; everything stays in its place. */
@@ -3210,6 +3222,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-card-name > span { overflow: hidden; text-overflow: ellipsis; }
 .vam-view .vam-read-own { margin: 0 0 6px; font-size: 19px; font-weight: 700; }
 .is-flow .vam-read-paper { margin: 0 5px 16px 0; overflow: visible; }
+.is-flow .vam-read-paper-in { max-width: 840px; margin-inline: 0; }
 .vam-read-fold { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--background-modifier-border); color: var(--text-muted); font-size: 14.5px; line-height: 1.55; }
 .vam-read-fold > .vam-read-fold-said { flex: 1 0 100%; margin: 0; }
 .vam-read-fold > details[open] { flex: 1 0 100%; }

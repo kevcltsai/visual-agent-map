@@ -1,7 +1,9 @@
 // What a note's text has inside, by its own headings: the names one sees before opening a card, and the parts that every note has at its
 // end (sources, update log). Pure text, no DOM.
 import { translate, type TranslationKey } from "../../../i18n";
+import { isPlaceholder } from "../../../core/note-placeholder";
 import { foldSearchText } from "../../../i18n/han-fold";
+import { textWidth } from "./whole-layout";
 import { localSectionNames } from "../../../i18n/section-names";
 
 const LOCALES = ["en", "zh-TW", "zh-CN"] as const;
@@ -112,8 +114,27 @@ export function partsOf(markdown: string): string[] {
   return own.filter(({ level }) => level === top).map(({ text }) => text);
 }
 
+const wordsOnly = (text: string): string => foldSearchText(text.replace(/[^\p{L}\p{N}]+/gu, ""));
+/** A text that only says the sentence of the card again, under a heading or not, says nothing more than the card. */
+export function saysMore(markdown: string | undefined, line: string): boolean {
+  if (!markdown?.trim()) return false;
+  const text = markdown
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .split("\n")
+    .filter(each => !/^#{1,6}\s/.test(each))
+    .join("\n")
+    .trim();
+  if (isPlaceholder(text)) return false;
+  // Pictures and links count, whatever stands around them.
+  return !line || /!\[|\]\(/.test(text) || wordsOnly(text) !== wordsOnly(line);
+}
+
 /** The text starts with its own conclusion: the sentence of the card would say it twice. */
 export function opensWithConclusion(markdown: string): boolean {
   const first = /^(?:<!--[\s\S]*?-->\s*|\s+)*(#{1,6}\s+.+)/.exec(markdown)?.[1];
   return !!first && sections().conclusion.has(headingKey(first));
 }
+
+/** Where one line has no room for all of a long name: the word before its colon, which most long ones start with. */
+export const shortName = (title: string): string =>
+  textWidth(title, 1) > 12 ? (/^(.{2,}?)(?:：|:\s)/.exec(title)?.[1] ?? title) : title;

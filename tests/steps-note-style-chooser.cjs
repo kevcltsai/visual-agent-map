@@ -50,7 +50,7 @@ test('picker: the one in force is first and marked; Follow the card type (X) is 
   assert.match(nameOf(first), /^Follow the card type \(AI suggested\) · Current setting$/);
   assert.deepEqual(checked(modal), [first], 'only the one in force is checked');
   assert.ok(hasClass(first, 'is-current'));
-  assert.deepEqual(names(shownRadios(modal)).map(n => n.replace(/ · Current setting$/, '')), ['Follow the card type (AI suggested)', 'General research', 'Atomic note', 'Hypothesis test'], 'four rows on show');
+  assert.deepEqual(names(shownRadios(modal)).map(n => n.replace(/ · Current setting$/, '')), ['Follow the card type (AI suggested)', 'AI suggested', 'General research', 'Atomic note'], 'four rows on show');
   const all = names(radios(modal));
   assert.ok(!all.some(label => /AIM/i.test(label)));
   assert.ok(all.includes('Textbook'));

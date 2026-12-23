@@ -3379,7 +3379,7 @@ export const en = {
   "ui.settings_preview_size_desc": "Size of the preview card when you hover a card.",
   "ui.settings_map_folder_desc_0": "Inside {0}/. Renaming moves existing files too.",
   "ui.settings_advanced_name": "Advanced",
-  "ui.settings_advanced_desc": "Web research, note style, picture book models, usage limits and data repair.",
+  "ui.settings_advanced_desc": "Web research, picture book models, usage limits and data repair.",
   "ui.settings_record_desc":
     "Keeps the last 1,000 full requests and replies, which may include private notes. Clear them in the debug log.",
   "ui.settings_workspace_location": "Location",

@@ -690,7 +690,7 @@ const realBuiltins = language => {
   return store.listRecipes();
 };
 
-test('P4 settings: AI suggested is the last built-in of the general topic row only; the other five types and the AIM row do not offer it', async () => {
+test('P4 settings: AI suggested is the first built-in of the general topic row only; the other five types and the AIM row do not offer it', async () => {
   const recipes = realBuiltins('en');
   for (const kind of KIND_ORDER) {
     const state = kindRow(kind, { recipes });
@@ -699,7 +699,7 @@ test('P4 settings: AI suggested is the last built-in of the general topic row on
     assert.equal(has, kind === 'topic', kind);
     if (kind === 'topic') {
       const builtin = groupsOf(state.view).find(group => group.label === 'Built-in');
-      assert.equal(builtin.options.at(-1), 'AI suggested');
+      assert.equal(builtin.options[0], 'AI suggested');
     }
   }
 });

@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- The settings page opens with what most people choose: language, AI connection, the voice and length of notes, and saving AI conversations. Every other setting is one step away under "Advanced", with the headings it had. Nothing was removed and no saved value changed. "Research settings…" goes straight there.
+- The settings page opens with what most people choose: language, AI connection, note style, the voice and length of notes, and saving AI conversations. Every other setting is one step away under "Advanced", with the headings it had. Nothing was removed and no saved value changed. "Research settings…" goes straight there.
 - "Build issue tree" and "Import outline" open with one field. Where the result goes, the cards it is built from, the framework and the research are under "More options", and that line shows what is chosen now.
 - Removing a card that has cards below it no longer asks first. The whole branch leaves the map, and a small bar in its place says what left, with "Undo" and "Remove only this card, keep the ones below". The bar stays until you go on; the notes are kept.
 - "Add frame" draws the frame at once and you type its label on the frame; leave it empty if you want none. Renaming a frame works the same way.

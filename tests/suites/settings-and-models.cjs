@@ -171,15 +171,15 @@ const valueOf = page => typeof page.displayValue === 'function' ? page.displayVa
 const statusOf = page => typeof page.status === 'function' ? page.status() : page.status;
 const pageNamed = (tab, name) => allPages(tab.getSettingDefinitions()).find(p => p.name === name);
 
-test('settings page: the home has one unnamed group with language, saved chats, AI connection, voice, length and Advanced; everything else sits in Advanced under its old headings', () => {
+test('settings page: the home has one unnamed group with language, saved chats, AI connection, note style, voice, length and Advanced; everything else sits in Advanced under its old headings', () => {
   const { tab } = groupedTab();
   const defs = tab.getSettingDefinitions();
   assert.deepEqual(plain(defs.map(d => [d.type, d.heading ?? null])), [['group', null]]);
-  assert.deepEqual(plain(defs[0].items.map(i => i.name)), ['Interface language', 'Save map AI conversations', 'AI connection', 'Voice', 'Length and layout', 'Advanced']);
+  assert.deepEqual(plain(defs[0].items.map(i => i.name)), ['Interface language', 'Save map AI conversations', 'AI connection', 'Note style', 'Voice', 'Length and layout', 'Advanced']);
   const advanced = pageNamed(tab, 'Advanced');
   assert.ok(advanced.items.every(d => d.type === 'group'), 'the page holds only groups');
   assert.deepEqual(plain(advanced.items.map(d => d.heading)), ['Quality, time and usage', 'Notes', 'Map', 'Research', 'Tone templates', 'Debugging', 'Workspace']);
-  assert.deepEqual(plain(allPages(defs).map(p => p.name)), ['AI connection', 'Advanced', 'Note style'], 'one way in to the rest, and no page of its own for time and usage');
+  assert.deepEqual(plain(allPages(defs).map(p => p.name)), ['AI connection', 'Note style', 'Advanced'], 'one way in to the rest, and no page of its own for time and usage');
 });
 
 test('settings page: every control and saved key is still reachable after the regroup', () => {

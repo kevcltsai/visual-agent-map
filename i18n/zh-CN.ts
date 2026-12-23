@@ -3158,7 +3158,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_preview_size_desc": "鼠标移到卡片时，预览卡的大小。",
   "ui.settings_map_folder_desc_0": "在 {0}/ 下面。改名会连同既有文件一起搬。",
   "ui.settings_advanced_name": "高级",
-  "ui.settings_advanced_desc": "上网研究、笔记风格、图文书模型、用量上限、修复数据。",
+  "ui.settings_advanced_desc": "上网研究、图文书模型、用量上限、修复数据。",
   "ui.settings_record_desc": "保存最近 1,000 次完整请求与回复，可能含私人笔记。可在调试日志清除。",
   "ui.settings_workspace_location": "位置",
   "ui.settings_workspace_location_desc_0_1": "{0}　·　旧卡片文件夹（仍可读取）：{1}",

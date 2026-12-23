@@ -896,7 +896,6 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
           type: "group",
           heading: t("ui.settings_group_notes"),
           items: [
-            noteStylePage,
             {
               name: t("ui.settings_selection_ai_name"),
               render: setting => {
@@ -1042,6 +1041,7 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
             }
           },
           aiConnectionPage,
+          noteStylePage,
           {
             name: t("ui.note_style_voice_label"),
             render: setting => renderNotePartRow(setting, this.plugin, "voice")

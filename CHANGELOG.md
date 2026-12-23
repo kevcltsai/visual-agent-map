@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Picture book: any cards can become a complete book. Pick a few cards, a branch or the whole tree, or start from only a title, and the AI plans the chapters that are missing, the opening and the closing included. It takes them from the cards you left out first, then from the web. In the chapter list the added ones carry a tag; ✕ leaves one out, and undo puts it back. The estimate in the start window counts these chapters too, so a few cards show about the same tokens as a whole book.
+- "Read this book" now opens the book in a tab, with a cover, contents and pages to turn. Edit opens the note of the chapter on screen.
+- A picture book stops for you once instead of twice: chapter 1 is written first, and you read it and look over the chapters before the rest is written. The map moves to the book when it stops. If the direction is wrong, one chapter was written for nothing.
+- Giving up a picture book that has its own tree takes that tree off the map. Its chapter notes go to Unassigned, your research cards stay, and you can undo it until you close VAM. A book written straight into your own cards stays where it is, as before.
+- Rewriting a chapter can be undone.
+- When two sources disagree, the book is asked to write both versions, each with its source, instead of leaving you a notice about it. If only one version could be written, the book still lists it as open.
+- While a picture book is being made, the time left shows from the start. With several trees on a map, the book is made from the tree you selected. Pointing at a picture in a book shows "Change picture", and Enter starts the book in the start window.
 - The AI now decides the sections of an ordinary card's note by default ("AI suggested"), instead of the same six sections for every card. Notes that already have sections keep them, and a style you saved stays. You can pick another style under Note style in the settings, or for one card in its right-click menu.
 - Quick research under "AI suggested" now first works out what the card is asking and which sections answer it, then looks things up for those sections and writes them. Before, it looked things up first and chose the sections afterwards.
 - **Fixed: merging cards could make you lose text of one of the cards you merged.** It happened in 0.39.0 and versions before it (at least since 0.34.0) when the merged card kept the name already filled in, which is the first card's name. Right after the merge nothing was lost, but the merged card was tied to the first card's old note, Undo failed, and the next edit or research on it wrote over that old note. A merged card now always has its own note, and a merge can be undone.

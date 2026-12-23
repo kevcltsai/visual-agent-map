@@ -14,6 +14,10 @@ import KnowledgeBriefZH from "./knowledge-brief.zh.md";
 import KnowledgeBriefEN from "./knowledge-brief.en.md";
 import AdaptiveDetailStructureZH from "./adaptive-detail-structure.zh.md";
 import AdaptiveDetailStructureEN from "./adaptive-detail-structure.en.md";
+import AiDecidedFigureMissingZH from "./ai-decided-figure-missing.zh.md";
+import AiDecidedFigureMissingEN from "./ai-decided-figure-missing.en.md";
+import AiDecidedFigureSearchedZH from "./ai-decided-figure-searched.zh.md";
+import AiDecidedFigureSearchedEN from "./ai-decided-figure-searched.en.md";
 import AiDecidedOutlineZH from "./ai-decided-outline.zh.md";
 import AiDecidedOutlineEN from "./ai-decided-outline.en.md";
 import AiDecidedSectionsZH from "./ai-decided-sections.zh.md";
@@ -166,9 +170,18 @@ const text = (template: string): string => renderTemplate(template, {});
 const pair = (zh: string, en: string): FragmentPair => ({ zh: text(zh), en: text(en) });
 
 export const ADAPTIVE_DETAIL_STRUCTURE: FragmentPair = pair(AdaptiveDetailStructureZH, AdaptiveDetailStructureEN);
+const AI_DECIDED_OUTLINE: FragmentPair = { zh: AiDecidedOutlineZH, en: AiDecidedOutlineEN };
+const FIGURE_MISSING: FragmentPair = pair(AiDecidedFigureMissingZH, AiDecidedFigureMissingEN);
+const FIGURE_SEARCHED: FragmentPair = pair(AiDecidedFigureSearchedZH, AiDecidedFigureSearchedEN);
+/**
+ * The look-up already drafted the sections from the card's question: the writer follows that outline. A figure that cannot be laid
+ * out in words is named as missing, or, when the note gets a picture search afterwards, left to that search.
+ */
+export const aiDecidedOutline = (language: ContentLanguage, pictures: boolean): string =>
+  renderTemplate(inLanguage(AI_DECIDED_OUTLINE, language), {
+    no_layout: inLanguage(pictures ? FIGURE_SEARCHED : FIGURE_MISSING, language).trimEnd()
+  });
 /** "AI suggested" style: the AI decides the sections (first research), or keeps the note's own (later research). */
-/** The look-up already drafted the sections from the card's question: the writer follows that outline. */
-export const AI_DECIDED_OUTLINE: FragmentPair = pair(AiDecidedOutlineZH, AiDecidedOutlineEN);
 export const AI_DECIDED_SECTIONS: FragmentPair = pair(AiDecidedSectionsZH, AiDecidedSectionsEN);
 const AI_DECIDED_NAMES: FragmentPair = { zh: AiDecidedNamesZH, en: AiDecidedNamesEN };
 /** The list above is English; in a language without its own list the AI's own section names follow the text. */

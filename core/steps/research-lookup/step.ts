@@ -5,10 +5,20 @@ import { parseSourceQuotes } from "../task/parse";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
 import { webUrlKey } from "../../web-sources";
 import { cleanPlanField } from "../research-plan/step";
+import askEn from "./ask.en.md";
+import askZh from "./ask.zh.md";
+import askOutlineEn from "./ask-outline.en.md";
+import askOutlineZh from "./ask-outline.zh.md";
+import lengthEn from "./length.en.md";
+import lengthZh from "./length.zh.md";
+import lengthOutlineEn from "./length-outline.en.md";
+import lengthOutlineZh from "./length-outline.zh.md";
 import mediaPicturesEn from "./media-pictures.en.md";
 import mediaPicturesZh from "./media-pictures.zh.md";
 import mediaVideosEn from "./media-videos.en.md";
 import mediaVideosZh from "./media-videos.zh.md";
+import outlineFirstEn from "./outline-first.en.md";
+import outlineFirstZh from "./outline-first.zh.md";
 import paceDeepEn from "./pace-deep.en.md";
 import paceDeepZh from "./pace-deep.zh.md";
 import briefEn from "./prompt-brief.en.md";
@@ -19,6 +29,8 @@ import paceEn from "./pace.en.md";
 import paceZh from "./pace.zh.md";
 import templateEn from "./prompt.en.md";
 import templateZh from "./prompt.zh.md";
+import valueEn from "./value.en.md";
+import valueZh from "./value.zh.md";
 
 /** One card's look-up: what to find out for a note. The scope and the known numbers are the user's map content (data in the prompt). */
 export interface ResearchLookupRequest {
@@ -34,7 +46,7 @@ export interface ResearchLookupRequest {
   researchDepth?: TaskContext["researchDepth"];
   /** 淺研究: one round of searches, no page opened. */
   searchOnly?: boolean;
-  /** The card's sections are the AI's to decide: this look-up first drafts them from the card's question, then searches for each. 淺研究 only. */
+  /** The card's sections are the AI's to decide: this look-up first drafts them from the card's question, then looks up each. */
   outline?: boolean;
   /** Ask for pictures only when picture finding is on, for videos only when the video mode is "on". */
   pictures?: boolean;
@@ -219,12 +231,19 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
       scope: JSON.stringify(request.scope),
       known: JSON.stringify(request.known?.trim() || "")
     };
-    if (request.searchOnly && request.outline) return renderTemplate(zh ? outlineZh : outlineEn, about);
+    const outline = request.outline ? (zh ? outlineFirstZh : outlineFirstEn).trimEnd() : "";
+    if (request.searchOnly && outline) return renderTemplate(zh ? outlineZh : outlineEn, { outline, ...about });
     if (request.searchOnly) return renderTemplate(zh ? briefZh : briefEn, about);
     return renderTemplate(zh ? templateZh : templateEn, {
+      ask: (outline ? (zh ? askOutlineZh : askOutlineEn) : zh ? askZh : askEn).trimEnd(),
+      outline: outline ? `${outline}\n\n` : "",
+      // With an outline, its own rule already says what `value` holds: a method or an arrangement, not only a number.
+      value: outline ? "" : zh ? valueZh.trimEnd() : `${valueEn.trimEnd()} `,
       pace: deep
         ? `${translate(language, "research.deep")} ${translate(language, "research.web")} ${(zh ? paceDeepZh : paceDeepEn).trimEnd()}`
-        : (zh ? paceZh : paceEn).trimEnd(),
+        : renderTemplate(zh ? paceZh : paceEn, {
+            length: (outline ? (zh ? lengthOutlineZh : lengthOutlineEn) : zh ? lengthZh : lengthEn).trimEnd()
+          }).trimEnd(),
       media: media ? `${media}\n` : "",
       ...about
     });

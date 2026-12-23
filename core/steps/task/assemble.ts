@@ -51,7 +51,7 @@ import {
 import {
   PICTURE_SLOTS,
   ADAPTIVE_DETAIL_STRUCTURE,
-  AI_DECIDED_OUTLINE,
+  aiDecidedOutline,
   AI_DECIDED_SECTIONS,
   aiDecidedNames,
   AI_FOLLOWED_SECTIONS,
@@ -570,7 +570,9 @@ export function assembleTaskPrompt(
     pieces.push([
       fixed(
         [
-          inLanguage(context.lookup?.outlined ? AI_DECIDED_OUTLINE : AI_DECIDED_SECTIONS, language),
+          context.lookup?.outlined
+            ? aiDecidedOutline(language, pictureSlotsWanted(context))
+            : inLanguage(AI_DECIDED_SECTIONS, language),
           aiDecidedNames(language, { kind: "topic", text: context.title })
         ]
           .filter(Boolean)

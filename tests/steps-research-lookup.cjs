@@ -364,3 +364,27 @@ test('outline: the writer follows the drafted sections; without an outline it ke
   const own = await writing(lookup, 'Text', extra);
   assert.match(own.calls[0].prompt, /Existing structures:/);
 });
+
+test('outline: a full look-up drafts the sections first and still opens, checks and quotes every page', async () => {
+  for (const [contentLanguage, first, old, quote] of [['en', /Think before you search/, /prices, market rates, statistics, rules, industry practice/, /copied word for word/], ['zh-TW', /先想再查/, /價格、行情、統計、規定、業界做法/, /逐字複製/]]) {
+    const looked = await lookUp([claudeSearch([OPENED]), claudeOpen(OPENED)], outlined({ facts: [fact({ quote: QUOTE })] }), { outline: true, contentLanguage });
+    const { prompt, schema } = looked.calls[0];
+    assert.match(prompt, first);
+    assert.doesNotMatch(prompt, old, 'it is asked for what answers the question, not for general figures');
+    assert.match(prompt, quote);
+    assert.doesNotMatch(prompt, /\{\{/);
+    assert.ok(schema.required.includes('outline'));
+    assert.ok('quote' in schema.properties.facts.items.properties);
+    assert.equal(looked.outlined, true);
+    assert.ok(looked.quotes?.length, 'the page sentences still reach the proofread');
+  }
+});
+
+test('outline: the writer of a full research with the map tree gets one outline, and leaves a missing figure to the picture search', async () => {
+  const extra = { aiSections: 'decide', mapTree: '- Topic', visualMode: 'on' };
+  const lookup = { text: 'Outline', webEvents: [] };
+  const followed = (await writing({ ...lookup, outlined: true }, 'Text', extra)).calls[0];
+  assert.ok(!('outline' in followed.schema.properties), 'no second outline beside the one it follows');
+  assert.match(followed.prompt, /list it in pictureSlots without saying/);
+  assert.ok('outline' in (await writing(lookup, 'Text', extra)).calls[0].schema.properties);
+});

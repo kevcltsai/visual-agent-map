@@ -240,7 +240,7 @@ export class AiTaskService {
     if (this.runtimeIdFor(model) === "claude" && !claudeModelChoice(model))
       throw new Error(t("ui.claude_model_is_not_supported_0", model));
     if (signal?.aborted) throw cancelled();
-    const step = prepareStep(request.outline && request.searchOnly ? researchLookupOutlineStep : researchLookupStep, {
+    const step = prepareStep(request.outline ? researchLookupOutlineStep : researchLookupStep, {
       ...request,
       today: request.today ?? this.options.today?.() ?? localDate(new Date())
     });

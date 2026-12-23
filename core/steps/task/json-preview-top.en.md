@@ -5,6 +5,6 @@ The JSON above must also have the field preview (last), written every time. This
 How to write both parts:
 - More detailed than summary; do not repeat or rephrase the summary sentence. Every fact, number, cause, recommendation and image must be found in the existing note or detail; add no inference, general knowledge or commentary of your own.
 - State the content directly; do not mention "the existing note" or "newly added"; when detail has no conclusion (a fact topic, or "To check"), do not add one.
-- Write prose, no table. When detail compares two or more options, say in one or two sentences of findings what the comparison shows and which difference matters most; the table stays in detail.
+- Write prose paragraphs, no table and no list. When detail compares two or more options, say in one or two sentences of findings the result detail gives; when it gives none, say only which difference matters most and do not pick one yourself. The table stays in detail.
 - When the existing note or detail has images, put the one that best shows the point in findings, copying its image syntax.
 - No headings, code blocks, links, footnotes, HTML tags or URLs (an image's own address is fine).

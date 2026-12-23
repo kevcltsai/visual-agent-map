@@ -110,11 +110,11 @@ test('wiring: the button and the narrow ⋯ open the window to choose cards in, 
   assert.match(narrow, /this\.host\s*\.researchBar\(\)\s*\.pressResearchAll\(/);
   const press = bar.slice(bar.indexOf('\n  pressResearchAll('), bar.indexOf('\n  researchAllButtons('));
   assert.match(press, /pickableTrees\(/);
-  assert.match(press, /return this\.openCardChoice\(trees\)/);
+  assert.match(press, /return this\.openCardChoice\(trees, /);
   assert.match(press, /trees\.length < 2/);
   assert.match(press, /pickedFirst\(/);
   assert.match(press, /openTreePicker\(/);
-  assert.match(press, /startResearchAll\(roots, again, onlyNew\)/);
+  assert.match(press, /startResearchAll\(roots, again\)/);
   const control = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-all-control.ts'), 'utf8');
   assert.match(control, /async startResearchAll\(\s*roots\?: readonly string\[\],\s*again = false,\s*onlyNew = false,\s*picked\?: ReadonlySet<string>\s*\)/);
   assert.match(control, /splitResearchAll\(\s*picked \? asPicked\(nodesNow, picked\) : again \? asUnresearched\(nodesNow\) : nodesNow,\s*this\.cardContext\.basisRelations\(\),\s*id => this\.isQuestionRootId\(id\),\s*roots\s*\)/);

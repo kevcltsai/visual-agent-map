@@ -95,6 +95,8 @@ export interface ResearchPickOptions {
   trees: readonly ResearchPickTree[];
   /** The trees whose cards are ticked at first. */
   roots: readonly string[];
+  /** Set when it opens; the user can change it there. */
+  depth: ResearchDepth;
   /** Whether 快速研究 is offered on this map. */
   quick: boolean;
   /** 上網研究 is on. */
@@ -104,7 +106,7 @@ export interface ResearchPickOptions {
 
 /** What 全部研究 opens: which cards, and quick or full. Nothing runs before its start button. */
 export class ResearchPickModal extends Modal {
-  private depth: ResearchDepth = "full";
+  private depth: ResearchDepth;
   private picked: Set<string>;
   /** The user ticked something: another depth no longer sets the ticks anew. */
   private touched = false;
@@ -114,6 +116,7 @@ export class ResearchPickModal extends Modal {
     private readonly options: ResearchPickOptions
   ) {
     super(app);
+    this.depth = options.depth;
     this.picked = new Set(firstPicks(options.trees, options.roots, this.depth));
   }
   private get cards(): ResearchPickCard[] {

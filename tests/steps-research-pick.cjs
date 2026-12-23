@@ -21,7 +21,7 @@ const mixed = () =>
   tree('r', card('r'), card('new', { depth: 1 }), card('done', { depth: 1, written: 'researched' }), card('mine', { depth: 1, own: true }), card('final', { depth: 1, fullOnly: true }));
 function open(trees = [mixed()], extra = {}) {
   const started = [];
-  const modal = new P.ResearchPickModal({}, { trees, roots: trees.map(item => item.rootId), quick: true, web: true, start: (depth, ids) => started.push([depth, ...ids]), ...extra });
+  const modal = new P.ResearchPickModal({}, { trees, roots: trees.map(item => item.rootId), depth: 'full', quick: true, web: true, start: (depth, ids) => started.push([depth, ...ids]), ...extra });
   modal.open();
   const change = (box, checked) => { box.checked = checked; box.fire('change'); };
   return { modal, started, change, go: () => buttons(modal).at(-1), ticks: () => inputs(modal, 'checkbox').map(box => !!box.checked) };
@@ -51,6 +51,12 @@ test('ticked at first: cards with no text; not a researched one, nor one 完整�
   assert.equal(P.firstPicks([mixed()], ['r'], 'full').join(), 'r,new,final');
   assert.equal(P.firstPicks([mixed()], ['r'], 'quick').join(), 'r,new,mine');
   assert.equal(P.firstPicks([mixed()], ['elsewhere'], 'full').length, 0);
+});
+
+test('opened from 快速研究 of the menu, that depth is set with its own first ticks', () => {
+  const f = open(undefined, { depth: 'quick' });
+  assert.deepEqual(inputs(f.modal, 'radio').map(box => !!box.checked), [false, true]);
+  assert.deepEqual(f.ticks(), [true, true, false, true, false]);
 });
 
 test('nothing starts by itself; the start button takes the ticked cards once, with the depth', () => {
@@ -165,4 +171,13 @@ test('a picture book is not in the list', async () => {
   h.view.uiParts.openMapModal = modal => { options = modal.options; };
   h.view.researchBar.pressResearchAll(dom.element('button'));
   assert.deepEqual([...options.trees].map(item => item.title), ['Root']);
+});
+
+test('快速研究 and 完整研究 of the arrow menu open the window with that depth, and run nothing', async () => {
+  const h = await fast({ make: raHarness, knowledge: true, children: 2 });
+  const depths = [];
+  h.view.uiParts.openMapModal = modal => { depths.push(modal.options.depth); };
+  for (const item of h.view.researchBar.levelItems(dom.element('button')).slice(1)) item.run();
+  assert.deepEqual(depths, ['quick', 'full']);
+  assert.equal(h.asks.length + h.looks.length, 0);
 });

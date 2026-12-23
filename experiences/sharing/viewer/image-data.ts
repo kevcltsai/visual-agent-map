@@ -40,6 +40,8 @@ export interface ViewerImageLink {
   anchor: string;
   topic: string;
   ring: boolean;
+  /** The line is read from the card to the anchor; false in a file made before this was written. */
+  toAnchor: boolean;
   /** Undefined for a file without relation kinds (or a kind the viewer does not know): the line is drawn plain, as before. */
   kind: ViewerRelationKind | undefined;
   description: string;
@@ -144,6 +146,7 @@ export function readImages(
         anchor: link.anchor,
         topic: link.topic,
         ring: link.ring === true,
+        toAnchor: link.toAnchor === true,
         kind: readRelationKind(link.kind),
         description: plainLine(link.description)
       });

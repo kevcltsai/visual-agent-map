@@ -2104,7 +2104,7 @@ integrationTest('hypothesis-evidence: the add-relation sentence creates the chos
   view.mapQueue.enqueue = work => work(); view.mapWrite.mapChange = async (change) => { change(view.map); };
   const first = dom.element('panel'); view.inspectorSections.renderHypothesisSection(first, view.map.nodes[0]);
   const second = dom.element('panel'); view.inspectorSections.renderHypothesisSection(second, view.map.nodes[1]);
-  assert.deepEqual(dom.findAll(heKindSelect(first), c => c.tag === 'option').map(o => o.text), ['Supports', 'Contradicts', 'Verifies', 'Derives from', 'Related', 'Prerequisite']);
+  assert.deepEqual(dom.findAll(heKindSelect(first), c => c.tag === 'option').map(o => o.text), ['Supports', 'Contradicts', 'Verifies', 'Leads to', 'Related', 'Prerequisite']);
   await heAddRelation(first, 'supports', 'other'); await heAddRelation(second, 'contradicts', 'fact');
   assert.deepEqual(plain(doc.topicRelations), [{ kind: 'supports', from: 'fact', to: 'other' }, { kind: 'contradicts', from: 'hyp', to: 'fact' }], 'the panel topic is A; the kind is the one picked');
   assert.equal(doc.topicRelations.some(r => r.kind === 'evidence'), false);
@@ -2173,14 +2173,14 @@ integrationTest('hypothesis-evidence: relations on different pairs are each one 
   const ys = cls => kids.filter(k => k.classes.includes(cls));
   const supports = ys('vam-relation-supports')[0], derives = ys('vam-relation-derives_from')[0], contradicts = ys('vam-relation-contradicts')[0], gap = ys('vam-relation-gap')[0];
   assert.equal(supports.attrs.d, 'M 280 50 C 340 50, 440 50, 500 50');
-  assert.equal(derives.attrs.d, 'M 140 100 C 140 160, 140 240, 140 300');
+  assert.equal(derives.attrs.d, 'M 140 300 C 140 240, 140 160, 140 100', 'fact derives from other: drawn from the basis to the conclusion, like supports');
   assert.equal(contradicts.attrs.d, 'M 280 350 C 340 350, 440 50, 500 50');
   assert.equal(gap.attrs.d, derives.attrs.d, 'the inner gap line follows its line');
   const hits = ys('vam-relation-hit').map(h => h.attrs.d);
   for (const line of [supports, derives, contradicts]) assert.ok(hits.includes(line.attrs.d), 'every line has a hit path on the same curve');
   assert.deepEqual(ys('vam-relation-label').map(l => [l.attrs.x, l.attrs.y]), [['390', '50'], ['140', '200'], ['390', '200']], 'each label is the midpoint of its own line');
   const drag = fx.view.cardDragLines.dragEdges('fact', fx.view.mapCanvas.cardEls.get('fact')); drag.update(0, 100);
-  assert.match(supports.attrs.d, /^M 280 150 C .* 500 50$/); assert.match(derives.attrs.d, /^M 140 200 C .* 140 300$/); assert.equal(contradicts.attrs.d, 'M 280 350 C 340 350, 440 50, 500 50', 'a line that does not touch the dragged card stays');
+  assert.match(supports.attrs.d, /^M 280 150 C .* 500 50$/); assert.match(derives.attrs.d, /^M 140 300 C .* 140 200$/); assert.equal(contradicts.attrs.d, 'M 280 350 C 340 350, 440 50, 500 50', 'a line that does not touch the dragged card stays');
   assert.equal(gap.attrs.d, derives.attrs.d); assert.ok(ys('vam-relation-hit').map(h => h.attrs.d).includes(derives.attrs.d), 'the hit path follows too');
   const moved = ys('vam-relation-label')[0].attrs, expected = heGeo().relationLabelPoint(heBox(0, 100), heBox(500, 0));
   assert.deepEqual([Number(moved.x), Number(moved.y)], [expected.x, expected.y], 'and so does the label (the midpoint of the moved line)');
@@ -2589,10 +2589,10 @@ integrationTest('hypothesis-evidence: the add-relation sentence lists the six ki
   const { view, doc } = heFixture();
   view.mapQueue.enqueue = work => work(); view.mapWrite.mapChange = async change => { change(view.map); };
   const panel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(panel, view.map.nodes[0]);
-  assert.deepEqual(dom.findAll(heKindSelect(panel), c => c.tag === 'option').map(o => o.text), ['Supports', 'Contradicts', 'Verifies', 'Derives from', 'Related', 'Prerequisite']);
+  assert.deepEqual(dom.findAll(heKindSelect(panel), c => c.tag === 'option').map(o => o.text), ['Supports', 'Contradicts', 'Verifies', 'Leads to', 'Related', 'Prerequisite']);
   assert.equal(dom.find(panel, c => (c.cls ?? '').includes('vam-relation-add-self')).text, 'This card');
   await heAddRelation(panel, 'derives_from', 'hyp');
-  assert.deepEqual(plain(doc.topicRelations), [{ kind: 'derives_from', from: 'fact', to: 'hyp' }]);
+  assert.deepEqual(plain(doc.topicRelations), [{ kind: 'derives_from', from: 'hyp', to: 'fact' }], 'the row reads "This card leads to HYP"; the map keeps conclusion -> basis');
 });
 integrationTest('card settings (ticket 41): the other-card list never holds the card itself, and Map.md gets the same relation line as before', async () => {
   const topics = [node('a'), node('b'), node('c')];
@@ -2652,11 +2652,11 @@ integrationTest('hypothesis-evidence: panel rows read "Name → B" going out, "A
   const { view } = heFixture({ relations, topics: [node('fact'), node('hyp'), node('other'), node('extra')], notes: heNotes([['fact', {}], ['hyp', heHyp('weak')], ['other', {}], ['extra', {}]]) });
   const panel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(panel, view.map.nodes[0]);
   const rows = dom.findAll(panel, c => c.tag === 'li');
-  assert.deepEqual(rows.map(r => r.attrs['aria-label']), ['Supports → HYP. measured twice', 'OTHER → Derives from', 'Related — EXTRA']);
+  assert.deepEqual(rows.map(r => r.attrs['aria-label']), ['Supports → HYP. measured twice', 'Leads to → OTHER', 'Related — EXTRA']);
   assert.ok(rows.every(r => r.tabIndex === 0), 'every row can take focus');
-  assert.deepEqual(dom.texts(panel).filter(x => /^(This card \w|OTHER|HYP|FACT)/.test(x)), ['This card supports HYP', 'OTHER is derived from this card', 'This card is related to EXTRA'], 'the visible sentence reads "A relation B" with this card named (C6, decision 35); the aria-labels above keep the old strings');
+  assert.deepEqual(dom.texts(panel).filter(x => /^(This card \w|OTHER|HYP|FACT)/.test(x)), ['This card supports HYP', 'This card leads to OTHER', 'This card is related to EXTRA'], 'the visible sentence reads "A relation B" with this card named (C6, decision 35); the aria-labels above keep the old strings');
   assert.ok(dom.texts(panel).includes('measured twice'));
-  for (const text of ['Supports → HYP', 'OTHER → Derives from', 'Related — EXTRA']) { assert.ok(dom.byLabel(panel, `Edit relation: ${text}`)); assert.ok(dom.byLabel(panel, `Remove relation: ${text}`)); }
+  for (const text of ['Supports → HYP', 'Leads to → OTHER', 'Related — EXTRA']) { assert.ok(dom.byLabel(panel, `Edit relation: ${text}`)); assert.ok(dom.byLabel(panel, `Remove relation: ${text}`)); }
   const hypPanel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(hypPanel, view.map.nodes[1]);
   assert.deepEqual(dom.findAll(hypPanel, c => c.tag === 'li').map(r => r.attrs['aria-label']), ['FACT → Supports. measured twice'], 'the same link seen from the other end');
   const extraPanel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(extraPanel, view.map.nodes[3]);
@@ -2676,13 +2676,13 @@ integrationTest('hypothesis-evidence: the panel "Edit" opens the editor for that
   assert.ok(parentEdge.every(e => !(e.listeners && e.listeners.click)), 'a parent-child edge takes no click');
 });
 integrationTest('hypothesis-evidence: the editor lists all six kinds; one that would close a derives/prerequisite cycle is disabled and the reason is written beside it (E4, Q7, decision #37)', () => {
-  const relations = [{ kind: 'supports', from: 'a', to: 'b' }, { kind: 'derives_from', from: 'b', to: 'c' }, { kind: 'derives_from', from: 'c', to: 'a' }];
+  const relations = [{ kind: 'supports', from: 'a', to: 'b' }, { kind: 'derives_from', from: 'a', to: 'c' }, { kind: 'derives_from', from: 'c', to: 'b' }];
   const { kindOptions, openKinds, select, host } = heEditor(relations, relations[0]);
-  assert.deepEqual(kindOptions(), ['Supports', 'Contradicts', 'Verifies', 'Derives from', 'Related', 'Prerequisite'], 'all six are listed (the old test listed five: the illegal one was left out)');
-  assert.deepEqual(openKinds(), ['Supports', 'Contradicts', 'Verifies', 'Related', 'Prerequisite'], 'Derives from would close a cycle a -> b -> c -> a: disabled');
+  assert.deepEqual(kindOptions(), ['Supports', 'Contradicts', 'Verifies', 'Leads to', 'Related', 'Prerequisite'], 'all six are listed (the old test listed five: the illegal one was left out)');
+  assert.deepEqual(openKinds(), ['Supports', 'Contradicts', 'Verifies', 'Related', 'Prerequisite'], 'Leads to is read a -> b, so it is stored b -> a, and a -> c -> b is there: disabled');
   assert.equal(select().value, 'supports'); assert.equal(select().attrs['aria-label'], 'Relation type');
   const reason = dom.find(host, c => (c.cls ?? '').includes('vam-relation-reason'));
-  assert.equal(reason.text, 'Unavailable because they would form a cycle: Derives from'); assert.equal(select().attrs['aria-describedby'], reason.attrs.id);
+  assert.equal(reason.text, 'Unavailable because they would form a cycle: Leads to'); assert.equal(select().attrs['aria-describedby'], reason.attrs.id);
   assert.equal(heEditor([{ kind: 'supports', from: 'a', to: 'b' }], { kind: 'supports', from: 'a', to: 'b' }).openKinds().length, 6, 'no cycle, no disabled option');
   assert.equal(dom.find(heEditor([{ kind: 'supports', from: 'a', to: 'b' }], { kind: 'supports', from: 'a', to: 'b' }).host, c => (c.cls ?? '').includes('vam-relation-reason')), undefined, 'and no reason');
 });
@@ -2693,7 +2693,7 @@ integrationTest('hypothesis-evidence: changing the kind is one mapChange, keeps 
   assert.deepEqual(plain(doc.topicRelations), [{ kind: 'contradicts', from: 'a', to: 'b', description: 'note' }]);
   assert.deepEqual(calls, [false], 'exactly one undoable change, no derived-data rebuild');
   assert.equal(view.selection.state.selectedRelation, heKey({ kind: 'contradicts', from: 'a', to: 'b' }), 'the same line stays selected under its new kind');
-  doc.topicRelations.push({ kind: 'derives_from', from: 'b', to: 'c' }, { kind: 'derives_from', from: 'c', to: 'a' }); // decision #37: a pair holds one relation, so the refused change is now the cycle (Q7)
+  doc.topicRelations.push({ kind: 'derives_from', from: 'a', to: 'c' }, { kind: 'derives_from', from: 'c', to: 'b' }); // decision #37: a pair holds one relation, so the refused change is now the cycle (Q7)
   select().value = 'derives_from'; select().fire('change'); await dom.tick();
   assert.equal(doc.topicRelations[0].kind, 'contradicts', 'a kind that became a cycle in the map is refused');
   assert.equal(calls.length, 2);
@@ -2751,7 +2751,7 @@ integrationTest('hypothesis-evidence: the editor head reads "A relation B" with 
   dom.button(host, 'Reverse direction').click(); await dom.tick();
   assert.equal(sentence(), 'B supports A', 'a reverse swaps the names at once');
   select().value = 'derives_from'; select().fire('change'); await dom.tick();
-  assert.equal(sentence(), 'B is derived from A'); assert.ok(swatchKinds().some(c => c.includes('vam-relation-derives_from')) && swatchKinds().some(c => c.includes('vam-relation-gap')), 'the double line');
+  assert.equal(sentence(), 'B leads to A', 'another type keeps the direction that is on screen'); assert.deepEqual([relations[0].from, relations[0].to], ['a', 'b'], 'stored conclusion -> basis'); assert.ok(swatchKinds().some(c => c.includes('vam-relation-derives_from')) && swatchKinds().some(c => c.includes('vam-relation-gap')), 'the double line');
   select().value = 'related'; select().fire('change'); await dom.tick();
   assert.equal(sentence(), 'B is related to A', 'related names both ends too, not "This card"'); assert.equal(swatchKinds().length, 1, 'one plain line, no arrowhead'); assert.ok(swatchKinds()[0].includes('vam-relation-related'));
   assert.equal(dom.buttons(host).includes('Reverse direction'), false, 'related has no direction row'); assert.equal(dom.texts(host).includes('Direction'), false);
@@ -2827,7 +2827,7 @@ integrationTest('hypothesis-evidence: a note like <img src=x onerror=alert(1)> i
 });
 integrationTest('hypothesis-evidence: the V1.5 evidence and prerequisite panel keys are gone and the six relation names exist in all three languages', () => {
   const read = lang => fs.readFileSync(path.join(root, 'i18n', `${lang}.ts`), 'utf8');
-  const names = { en: ['Supports', 'Contradicts', 'Verifies', 'Derives from', 'Related', 'Prerequisite'], 'zh-TW': ['支持', '反駁', '驗證', '推導', '相關', '前置知識'], 'zh-CN': ['支持', '反驳', '验证', '推导', '相关', '前置知识'] };
+  const names = { en: ['Supports', 'Contradicts', 'Verifies', 'Leads to', 'Related', 'Prerequisite'], 'zh-TW': ['支持', '反駁', '驗證', '推導', '相關', '前置知識'], 'zh-CN': ['支持', '反驳', '验证', '推导', '相关', '前置知识'] };
   for (const lang of Object.keys(names)) {
     ['supports', 'contradicts', 'verifies', 'derives_from', 'related', 'prerequisite'].forEach((kind, i) => assert.ok(read(lang).includes(`"ui.relation_name_${kind}": "${names[lang][i]}"`), `${lang} ${kind}`));
     for (const gone of ['ui.evidence_for_heading', 'ui.evidence_from_heading', 'ui.add_evidence', 'ui.add_prerequisite', 'ui.relation_name_evidence', 'ui.remove_evidence_link_0', 'ui.remove_prerequisite_link_0', 'log.evidence_relation_type_ignored_0'])
@@ -2940,7 +2940,7 @@ integrationTest('hypothesis-evidence: styles.css gives the six kinds their width
 integrationTest('hypothesis-evidence: the labels show each kind name by default; a selected line reads "Name: A → B" (related uses —) and the note on a second line', () => {
   const rel = heSixRel.map((r, i) => i === 0 ? { ...r, description: 'because it was measured' } : r);
   const { kids, labels, hits, view } = heSix({ relations: rel });
-  assert.deepEqual(labels.map(l => l.textContent), ['Supports', 'Contradicts', 'Verifies', 'Derives from', 'Related', 'Prerequisite']);
+  assert.deepEqual(labels.map(l => l.textContent), ['Supports', 'Contradicts', 'Verifies', 'Leads to', 'Related', 'Prerequisite']);
   assert.ok(labels.every(l => !heExpanded(l)));
   hits[0].fire('pointerdown', { stopPropagation() {} });
   assert.deepEqual(labels[0].children.map(c => [c.tag, c.textContent]), [['tspan', 'Supports: FACT → HYP'], ['tspan', 'because it was measured']]);
@@ -2977,7 +2977,7 @@ integrationTest('hypothesis-evidence: dragging a card moves the line, its gap li
   view.cardDragLines.dragEdges('hyp', view.mapCanvas.cardEls.get('hyp')).update(0, 400);
   const d = line('derives_from').attrs.d;
   assert.notEqual(d, before); assert.equal(gap.attrs.d, d); assert.equal(hits[0].attrs.d, d);
-  assert.match(d, /^M 140 100 C /, 'now hyp is below fact: bottom edge to top edge'); assert.notEqual(labels[0].attrs.x, x0);
+  assert.match(d, / 140 100$/, 'now hyp is below fact: the arrow still ends at fact, the conclusion, on its bottom edge'); assert.notEqual(labels[0].attrs.x, x0);
   assert.ok(labels[0].children.every(c => c.attrs.x === labels[0].attrs.x), 'both tspans follow the label');
 });
 integrationTest('hypothesis-evidence: a press on any of the six lines stops here (no pan, no marquee); the parent-child edge keeps its DOM, class and no handlers', () => {
@@ -3363,13 +3363,13 @@ integrationTest('hypothesis-evidence: relation rows read "A relation B" with thi
   view.mapQueue.enqueue = work => work();
   const panel = dom.element('panel'); view.inspectorSections.renderHypothesisSection(panel, view.map.nodes[0]);
   const rows = dom.findAll(panel, c => c.tag === 'li');
-  assert.deepEqual(rows.map(r => dom.find(r, c => (c.cls ?? '').includes('vam-relation-sentence')).text), ['This card supports HYP', 'OTHER is derived from this card', 'This card is related to EXTRA', 'This card contradicts MORE']);
+  assert.deepEqual(rows.map(r => dom.find(r, c => (c.cls ?? '').includes('vam-relation-sentence')).text), ['This card supports HYP', 'This card leads to OTHER', 'This card is related to EXTRA', 'This card contradicts MORE']);
   const more = heFixture({ relations: [{ kind: 'verifies', from: 'hyp', to: 'fact' }, { kind: 'prerequisite', from: 'fact', to: 'other' }, { kind: 'prerequisite', from: 'extra', to: 'fact' }, { kind: 'derives_from', from: 'fact', to: 'more' }], topics: [node('fact'), node('hyp'), node('other'), node('extra'), node('more')], notes: heNotes([['fact', {}], ['hyp', heHyp('weak')], ['other', {}], ['extra', {}], ['more', {}]]) });
   const morePanel = dom.element('panel'); more.view.inspectorSections.renderHypothesisSection(morePanel, more.view.map.nodes[0]);
-  assert.deepEqual(dom.findAll(morePanel, c => (c.cls ?? '').includes('vam-relation-sentence')).map(c => c.text), ['HYP verifies this card', 'This card is a prerequisite for OTHER', 'EXTRA is a prerequisite for this card', 'This card is derived from MORE'], 'one sentence per kind, A = from, B = to');
+  assert.deepEqual(dom.findAll(morePanel, c => (c.cls ?? '').includes('vam-relation-sentence')).map(c => c.text), ['HYP verifies this card', 'This card is a prerequisite for OTHER', 'EXTRA is a prerequisite for this card', 'MORE leads to this card'], 'one sentence per kind, in the order the arrow runs');
   const zh = load('i18n.ts').translate;
-  assert.deepEqual([['derives_from', 'A', 'B', 'A 由 B 推導而來'], ['prerequisite', 'A', 'B', 'A 是 B 的前置知識'], ['supports', 'A', 'B', 'A 支持 B'], ['contradicts', 'A', 'B', 'A 反駁 B'], ['verifies', 'A', 'B', 'A 驗證 B']].map(([k, a, b]) => zh('zh-TW', `ui.relation_sentence_${k}_0_1`, a, b)), ['A 由 B 推導而來', 'A 是 B 的前置知識', 'A 支持 B', 'A 反駁 B', 'A 驗證 B']);
-  assert.equal(zh('zh-CN', 'ui.relation_sentence_prerequisite_0_1', 'A', 'B'), 'A 是 B 的前置知识'); assert.equal(zh('zh-CN', 'ui.relation_sentence_derives_from_0_1', 'A', 'B'), 'A 由 B 推导而来');
+  assert.deepEqual([['derives_from', 'A', 'B', 'A 推導出 B'], ['prerequisite', 'A', 'B', 'A 是 B 的前置知識'], ['supports', 'A', 'B', 'A 支持 B'], ['contradicts', 'A', 'B', 'A 反駁 B'], ['verifies', 'A', 'B', 'A 驗證 B']].map(([k, a, b]) => zh('zh-TW', `ui.relation_sentence_${k}_0_1`, a, b)), ['A 推導出 B', 'A 是 B 的前置知識', 'A 支持 B', 'A 反駁 B', 'A 驗證 B']);
+  assert.equal(zh('zh-CN', 'ui.relation_sentence_prerequisite_0_1', 'A', 'B'), 'A 是 B 的前置知识'); assert.equal(zh('zh-CN', 'ui.relation_sentence_derives_from_0_1', 'A', 'B'), 'A 推导出 B');
   assert.equal(dom.find(rows[0], c => (c.cls ?? '').includes('vam-relation-description-text')).text, 'measured twice', 'the note is its own line');
   assert.equal(dom.find(rows[1], c => (c.cls ?? '').includes('vam-relation-description-text')), undefined);
   const swatch = row => row.children.find(c => (c.classes ?? []).includes('vam-relation-swatch'));
@@ -3453,9 +3453,9 @@ integrationTest('hypothesis-evidence: a merge that drops same-pair relations sho
   assert.deepEqual(two.notices, ['Removed 2 extra relation(s): two cards keep only one relation between them. To get them back, undo the whole change.']);
   const both = heMergeNotices([{ kind: 'prerequisite', from: 'f1', to: 'x' }, { kind: 'prerequisite', from: 'x', to: 'hyp' }, { kind: 'prerequisite', from: 'hyp', to: 'f2' }, { kind: 'supports', from: 'f1', to: 'hyp' }], ['f1', 'f2'], 'f1');
   assert.deepEqual(plain(both.result), { droppedCycles: 1, droppedSamePair: 1 });
-  assert.deepEqual(both.notices, ['Removed 1 extra relation(s): two cards keep only one relation between them. To get them back, undo the whole change.', 'Removed 1 derives-from or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.'], 'both sentences show when both happened');
+  assert.deepEqual(both.notices, ['Removed 1 extra relation(s): two cards keep only one relation between them. To get them back, undo the whole change.', 'Removed 1 “Leads to” or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.'], 'both sentences show when both happened');
   const cycleOnly = heMergeNotices([{ kind: 'prerequisite', from: 'f1', to: 'x' }, { kind: 'prerequisite', from: 'x', to: 'hyp' }, { kind: 'prerequisite', from: 'hyp', to: 'f2' }], ['f1', 'f2'], 'f1');
-  assert.deepEqual(cycleOnly.notices, ['Removed 1 derives-from or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.'], 'the cycle notice alone is unchanged');
+  assert.deepEqual(cycleOnly.notices, ['Removed 1 “Leads to” or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.'], 'the cycle notice alone is unchanged');
   const none = heMergeNotices([{ kind: 'supports', from: 'f1', to: 'x' }], ['f1', 'f2'], 'f1');
   assert.deepEqual(none.notices, [], 'nothing dropped: no Notice');
 });

@@ -683,7 +683,7 @@ export const en = {
   "ui.relation_name_supports": "Supports",
   "ui.relation_name_contradicts": "Contradicts",
   "ui.relation_name_verifies": "Verifies",
-  "ui.relation_name_derives_from": "Derives from",
+  "ui.relation_name_derives_from": "Leads to",
   "ui.relation_name_related": "Related",
   "ui.relation_name_prerequisite": "Prerequisite",
   "ui.no_relation_target_0": "There is no card this one can be linked to with “{0}”.",
@@ -695,7 +695,7 @@ export const en = {
   "ui.relation_sentence_supports_0_1": "{0} supports {1}",
   "ui.relation_sentence_contradicts_0_1": "{0} contradicts {1}",
   "ui.relation_sentence_verifies_0_1": "{0} verifies {1}",
-  "ui.relation_sentence_derives_from_0_1": "{0} is derived from {1}",
+  "ui.relation_sentence_derives_from_0_1": "{0} leads to {1}",
   "ui.relation_sentence_prerequisite_0_1": "{0} is a prerequisite for {1}",
   "ui.relation_sentence_related_0_1": "{0} is related to {1}",
   "ui.relations_none": "No relations yet",
@@ -713,7 +713,7 @@ export const en = {
   "ui.relation_delete": "Delete relation",
   "ui.relation_gone": "This relation no longer exists.",
   "ui.merge_dropped_cycles_0":
-    "Removed {0} derives-from or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.",
+    "Removed {0} “Leads to” or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.",
   "ui.merge_dropped_same_pair_0":
     "Removed {0} extra relation(s): two cards keep only one relation between them. To get them back, undo the whole change.",
   "ui.cross_cut_dropped_image_relations_0":
@@ -4320,6 +4320,7 @@ export const en = {
   "ui.plain_templates_edit_list": "Edit templates",
   "ui.plain_templates_done": "Done",
   "ui.plain_next_rest": "To do the rest, press ⋯ beside the tabs and choose “Rewrite this tab”.",
+  "ui.plain_first_add": "+ Change tone",
   "ui.unsourced_tag": "No source found",
   "ui.unsourced_no_sources": "none of the cited sources could be opened",
   "ui.removal_undo_after_change":

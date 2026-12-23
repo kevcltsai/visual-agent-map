@@ -20,6 +20,7 @@ import {
 } from "./relation-geometry";
 import { TOPIC_KIND_SHAPES, renderShapeBackground } from "./topic-kind-shape";
 import { t } from "../../i18n";
+import { shownEnds } from "../../core/relation-direction";
 import { MapSession } from "./session/map-session";
 import {
   type MapDocument,
@@ -226,7 +227,12 @@ export class RelationLines {
       const from = this.mapCanvas.cardEls.get(relation.from) ?? this.knowledgeRefLayer.refEls.get(relation.from),
         to = this.mapCanvas.cardEls.get(relation.to) ?? this.knowledgeRefLayer.refEls.get(relation.to);
       if (!from || !to) continue;
-      links.push({ from, to, key: relationIdentity(relation), kind: relation.kind, relation });
+      links.push({
+        ...shownEnds(relation.kind, from, to),
+        key: relationIdentity(relation),
+        kind: relation.kind,
+        relation
+      });
     }
     // Anchor lines come after the topic lines, so a map without them draws exactly what it did.
     for (const [key, anchor, relation] of this.anchorLinesToDraw()) {
@@ -389,8 +395,8 @@ export class RelationLines {
         if (!anchor || !isImage2dAnchor(anchor)) continue;
         const point = { x: item.x + anchor.at.x * item.w, y: item.y + anchor.at.y * item.h };
         if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
-        const fromAnchor = anchor.id === relation.from,
-          topicId = fromAnchor ? relation.to : relation.from;
+        const topicId = anchor.id === relation.from ? relation.to : relation.from,
+          fromAnchor = shownEnds(relation.kind, relation.from, relation.to).from === anchor.id;
         out.push([
           anchorLineKey(item.id, anchor.id, topicId),
           {
@@ -476,12 +482,13 @@ export class RelationLines {
             : t("ui.anchor_relation_end_empty")
           : (this.notes.get(id)?.title ?? this.knowledgeRefLabel(id) ?? id),
       at = this.relationLabelAt.get(key),
+      ends = shownEnds(link.kind, link.from, link.to),
       head = createSvg("tspan");
     head.textContent = t(
       link.kind === "related" ? "ui.relation_label_full_related_0_1_2" : "ui.relation_label_full_0_1_2",
       name,
-      titleOf(link.from),
-      titleOf(link.to)
+      titleOf(ends.from),
+      titleOf(ends.to)
     );
     if (at) head.setAttribute("x", String(at.x));
     label.appendChild(head);

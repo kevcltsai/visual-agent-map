@@ -562,6 +562,29 @@ test('the toolbar stays the research button on a tab, with its arrow; a press wh
   await run;
 });
 
+test('a tree with only its original has ＋換語氣 in the place of ⋯: one press asks for the new tab; with a tab, or while the map cannot be changed, it is gone', async () => {
+  const h = await tree();
+  const bar = h.view.treeProof.plainBar;
+  const buttons = () => {
+    const stage = element('stage');
+    bar.mount(stage);
+    bar.paint([{ rootId: h.root.id, kind: 'knowledge', rect: { x: 0, y: 0, w: 400, h: 200 } }]);
+    return stage.querySelector('.vam-plain-bar').querySelectorAll('button');
+  };
+  const [original, first, ...rest] = buttons();
+  assert.ok(original.classes.includes('vam-plain-c0'), 'the original stays first');
+  assert.ok(first.classes.includes('vam-plain-first'));
+  assert.deepEqual([rest.length, first.children[0].text], [0, translate('en', 'ui.plain_first_add')]);
+  assert.deepEqual(['zh-TW', 'zh-CN'].map(language => translate(language, 'ui.plain_first_add')), ['＋換語氣', '＋换语气']);
+  let asked = 0;
+  bar.ask = async () => { asked++; return { name: 'A', instruction: 'a' }; };
+  for (const fn of first.listeners.click) fn({ stopPropagation() {} });
+  await until(() => h.pv.tabsOf(h.root.id).length === 1, 'the tab is added');
+  assert.equal(asked, 1, 'no menu in between');
+  const after = buttons();
+  assert.deepEqual([after.length, after.some(item => item.classes.includes('vam-plain-first')), after.at(-1).classes.includes('vam-plain-more')], [3, false, true]);
+});
+
 /** The titles of the ⋯ of the tree's bookmarks, and a press of one of them. */
 async function moreMenu(h) {
   const stage = element('stage');
@@ -585,7 +608,6 @@ async function moreMenu(h) {
 test("a tab's ⋯ starts with 改寫這頁 and the number of cards it would write, also the first time; up to date it is 重新改寫這頁; while it runs 停止改寫", async () => {
   const h = await tree();
   const en = (key, ...args) => translate('en', key, ...args);
-  assert.deepEqual((await moreMenu(h)).titles, [en('ui.plain_menu_add')], 'on the original only a new tab');
   await h.add();
   const first = await moreMenu(h);
   assert.deepEqual(first.titles, [en('ui.plain_menu_rewrite_0', 3), en('ui.plain_menu_add'), en('ui.plain_menu_settings'), en('ui.plain_menu_delete')]);
@@ -621,7 +643,7 @@ test("a tab's ⋯ starts with 改寫這頁 and the number of cards it would writ
 
 test('⋯ has four entries at most and the dialog two fields; a template only fills them', () => {
   const bar = read('experiences/visual-map/plain-tab-bar.ts');
-  assert.equal(bar.match(/createEl\("button"/g).length, 3, 'the tabs, their 更新 button and ⋯: no chip, no notice');
+  assert.equal(bar.match(/createEl\("button"/g).length, 4, 'the tabs, their 更新 button, ＋換語氣 and ⋯: no chip, no notice');
   for (const language of ['en', 'zh-TW', 'zh-CN'])
     assert.doesNotMatch(translate(language, 'ui.plain_tab_saved_0', 'x'), /全部|Rewrite all/, 'the hint names the entry of ⋯');
   assert.equal(translate('zh-TW', 'ui.plain_menu_rewrite_0', 4), '改寫這頁（4 張）');

@@ -11,6 +11,7 @@ import {
 } from "./experiences/visual-map/canvas-items";
 import { cleanBranchLayouts } from "./layouts/compose";
 import { readKnowledgeRefs } from "./experiences/visual-map/knowledge-refs";
+import { shownEnds } from "./core/relation-direction";
 import { isLayoutKind, isStoredLayoutSpacing, type MapLayout } from "./map-layout";
 import { isContentLanguage, t, translate, type ContentLanguage, type NoteLanguage } from "./i18n";
 import {
@@ -253,10 +254,10 @@ export function relationAllowed(
     return false;
   return true;
 }
-/** Every topic that `relationAllowed` accepts as the `to` end of a new `kind` link starting at `fromId`. */
+/** Every topic that `relationAllowed` accepts at the other end of a new `kind` link that is read from `fromId` (`shownEnds`). */
 export function legalRelationTargets(map: MapDocument, kind: TopicRelationKind, fromId: string): string[] {
   const relations = map.topicRelations ?? [];
-  return map.nodes.filter(n => relationAllowed(relations, { kind, from: fromId, to: n.id })).map(n => n.id);
+  return map.nodes.filter(n => relationAllowed(relations, { kind, ...shownEnds(kind, fromId, n.id) })).map(n => n.id);
 }
 /**
  * Points every relation end at `fromIds` to `toId` (a merge). Self links are dropped; when several relations land on

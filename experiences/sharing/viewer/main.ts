@@ -42,6 +42,7 @@ import { SHARE_VIEWER_UI_DEFAULT, type ShareViewerUi } from "../share-viewer-ui"
 import { isCompactEntry } from "../share-translate-compact";
 import { fillDetail, fillTranslatedDetail, linkRow } from "./detail";
 import { edgePathData } from "./edge-path";
+import { shownEnds } from "../../../core/relation-direction";
 import { createViewerElement } from "./dom";
 import { createReading, type Reading, type ReadingEntry } from "./reading";
 import { readTopicColor, readTopicStyle, TOPIC_COLORS, type TopicColor } from "../../../topic-colors";
@@ -1014,8 +1015,9 @@ export function startViewer(doc: Document): void {
   function drawRelations(boxFor: typeof boxOf): void {
     const axis = relationAxisFor(mapLayout.direction);
     for (const relation of relations) {
-      const from = cards.get(relation.from);
-      const to = cards.get(relation.to);
+      const ends = shownEnds(relation.kind, relation.from, relation.to);
+      const from = cards.get(ends.from);
+      const to = cards.get(ends.to);
       if (!from || !to) continue;
       const a = boxFor(from);
       const b = boxFor(to);
@@ -1048,7 +1050,10 @@ export function startViewer(doc: Document): void {
                 { x: box.x, y: box.y, w: box.width, h: box.height }
               )
             : null;
-        const d = side ? pointToBoxStraightPathData(point, box, side, true) : pointToBoxPathData(point, box, true);
+        const fromAnchor = !link.toAnchor;
+        const d = side
+          ? pointToBoxStraightPathData(point, box, side, fromAnchor)
+          : pointToBoxPathData(point, box, fromAnchor);
         if (link.kind) {
           drawRelationShape(d, link.kind, link.ring && link.kind === "related" ? undefined : labelAt(d));
           continue;
@@ -1773,8 +1778,9 @@ export function startViewer(doc: Document): void {
     const titleOf = (key: string): string => (info.has(key) ? String(textOf(info.get(key)!).title ?? "") : "");
     for (const relation of relations) {
       if (relation.from !== id && relation.to !== id) continue;
-      const out = relation.from === id;
-      const otherId = out ? relation.to : relation.from;
+      const ends = shownEnds(relation.kind, relation.from, relation.to);
+      const out = ends.from === id;
+      const otherId = out ? ends.to : ends.from;
       const name = ui.relationNames[relation.kind];
       rows.push({
         text: out ? `${name} \u2192 ${titleOf(otherId)}` : `${titleOf(otherId)} \u2192 ${name}`,
@@ -1787,8 +1793,13 @@ export function startViewer(doc: Document): void {
       for (const link of image.links) {
         if (link.topic !== id || !link.kind) continue;
         const anchor = image.anchors.find(each => each.id === link.anchor);
+        const name = ui.relationNames[link.kind];
         rows.push({
-          text: anchor?.note ? `${anchor.note} \u2192 ${ui.relationNames[link.kind]}` : ui.relationNames[link.kind],
+          text: !anchor?.note
+            ? name
+            : link.toAnchor
+              ? `${name} \u2192 ${anchor.note}`
+              : `${anchor.note} \u2192 ${name}`,
           description: link.description,
           otherId: null
         });

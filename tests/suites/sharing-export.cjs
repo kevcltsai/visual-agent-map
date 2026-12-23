@@ -875,7 +875,7 @@ test('share exporter annotated-image: the payload carries the picture, anchors a
   assert.equal(result.payload.images.length, 1);
   assert.deepEqual(Object.keys(image).sort(), ['anchors', 'asset', 'h', 'id', 'links', 'note', 'w', 'x', 'y']);
   assert.deepEqual(image.anchors, [{ id: 'p1', x: 0.25, y: 0.5, note: 'Ribeye' }, { id: 'p2', x: 1, y: 0 }], 'positions are clamped; the unknown position kind is not in the file');
-  assert.deepEqual(image.links, [{ anchor: 'p1', topic: 'b', ring: true, kind: 'related', description: 'RELATION-DESCRIPTION' }, { anchor: 'p2', topic: 'a', kind: 'supports' }], 'either direction of the relation is stored as anchor -> topic');
+  assert.deepEqual(image.links, [{ anchor: 'p1', topic: 'b', ring: true, kind: 'related', description: 'RELATION-DESCRIPTION' }, { anchor: 'p2', topic: 'a', kind: 'supports', toAnchor: true }], 'the ends are named anchor and topic; a line read towards the anchor says so');
   assert.ok(result.payload.assets[image.asset].startsWith('data:image/'));
   const text = harness.serialised(result);
   for (const secret of ['Pics/shared.png', 'UNKNOWN-KIND-NOTE', '"path"', 'canvasItems', '"relations"']) assert.equal(text.includes(secret), false, secret);

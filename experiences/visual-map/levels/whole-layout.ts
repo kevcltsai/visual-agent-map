@@ -137,8 +137,8 @@ function columnsFor(
 }
 /** The names column does not grow for a name longer than this (about 18 Chinese characters): that one ends in an ellipsis. */
 const MAX_NAME = 240;
-/** Names cut to less than this (about 8 Chinese characters) say too little: the third level is put away instead. */
-const LEAST_NAME = 108;
+/** Where not even this much of a name fits (12 Chinese characters) the conclusions need the room: the third level is put away. */
+const LEAST_NAME = 162;
 /** The sides of a name's card, and how much of the column each of two names side by side gets. */
 const NAME_SIDES = 24;
 const HALF = 0.48;

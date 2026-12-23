@@ -96,7 +96,7 @@ test('one long title does not change the whole map: the third level stays, in th
   const economy = [5, 6, 5, 6, 5, 5, 3], thinking = [3, 5, 5, 6, 4, 3, 4, 4, 3];
   const short = () => '人身攻擊', long = '邊際報酬遞減：加人為什麼越來越沒用', one = id => (id === 'a3-1' ? long : '人身攻擊');
   const huge = id => (id === 'a3-1' ? long.repeat(4) : '人身攻擊');
-  for (const width of [950, 1140, 1300, 1460, 1700, 2000])
+  for (const width of [1140, 1300, 1460, 1700, 2000])
     for (const height of [800, 900, 1100])
       for (const direction of ['right', 'left']) {
         const at = `${width}x${height} ${direction}`, size = { width, height, direction };
@@ -112,8 +112,14 @@ test('one long title does not change the whole map: the third level stays, in th
   // On a wide screen there is room to say it whole: 17 characters of 13.5 px and the sides of the card.
   const wide = map(economy, one)({ width: 1700, height: 900 }).layout;
   assert.ok(wide.boxes.get('a3-1').w >= 17 * 13.5 + 22);
-  // Too narrow for eight characters, or too many cards for the height: only then the third level is put away.
-  assert.equal(map(economy, one)({ width: 700, height: 900 }).layout.folded, true);
+  // Too narrow for twelve characters, or too many cards for the height: only then the third level is put away, at the same width for
+  // a title of 12 characters and for a longer one.
+  const twelve = () => '定義：有理由地相信與行動';
+  for (let width = 700; width <= 1300; width += 20) {
+    const states = [twelve, one, huge, () => long].map(title => map(economy, title)({ width, height: 900 }).layout.folded);
+    assert.equal(new Set(states).size, 1, `${width}: ${states}`);
+    if (width === 700) assert.equal(states[0], true);
+  }
   assert.equal(map(economy.map(count => count * 2), one)({ width: 1700, height: 700 }).layout.folded, true);
 });
 

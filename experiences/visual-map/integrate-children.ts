@@ -1,3 +1,4 @@
+import { integratedDepth } from "../../core/card-depth";
 import {
   backupUnsure,
   chartGuard,
@@ -250,6 +251,7 @@ export class IntegrateChildren {
             status: "completed",
             // An integrated card is the card's real text, no longer a quick overview.
             researchOverview: false,
+            researchDepthMark: integratedDepth(note, !!options.inFullResearch),
             webBasis: options.basisLookedUp?.() ? "cards" : "mixed",
             ...formatIssuesPatch(issues, language)
           };

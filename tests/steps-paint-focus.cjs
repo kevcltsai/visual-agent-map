@@ -565,8 +565,10 @@ test('the header shows no count of researched cards, only what is left: failed c
 
 
   set(leaf, { status: 'error', detail: '' }); entries.length = 0;
-  assert.deepEqual(header(), [[], ['1 failed', '2 open questions']], 'a failure does not hide the questions');
-  press(); assert.deepEqual(revealed.splice(0), [pathOf(leaf)]); assert.equal(entries.length, 0);
+  assert.deepEqual(header(), [[], ['1 to look at', '2 open questions']], 'a failure does not hide the questions');
+  const windows = []; h.view.uiParts.openMapModal = modal => { windows.push(modal); };
+  press(); assert.equal(windows[0].items.map(item => `${item.kind}:${item.id}`).join(), `failed:${leaf}`, 'a list with why and what next');
+  windows[0].actions.show(leaf); assert.deepEqual(revealed.splice(0), [pathOf(leaf)], 'a press on the card goes there');
 
   set(root, { detail: '### Open questions\n\n- [x] Settled\n' }); set(leaf, { status: 'completed' });
   assert.deepEqual(header(), [[], []], 'nothing left: nothing said');

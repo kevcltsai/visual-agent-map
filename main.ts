@@ -1,3 +1,5 @@
+import { justDoneOf } from "./experiences/visual-map/just-done";
+import { stopAtAppExit } from "./experiences/app-exit";
 import {
   availableModels,
   currentModelChoice,
@@ -133,6 +135,7 @@ import {
   type NoteStylePorts
 } from "./ai/note-style-references";
 import { ChoiceModal } from "./ui/modals/choice-modal";
+import { adoptMapChatRecords, switchMapChatRecords } from "./ui/map-chat-records-default";
 import { turnMapChatRecordsOff, type MapChatRecordsSwitch } from "./ui/modals/map-chat-records-off-modal";
 import { PromptPreviewModal } from "./ui/modals/prompt-preview-modal";
 import { DebugLogModal } from "./ui/modals/debug-log-modal";
@@ -559,6 +562,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.app.workspace.onLayoutReady(() => {
       this.bookNoteView.refreshBookNotesSoon();
       void this.autoResumeBooks();
+      void adoptMapChatRecords(this);
     });
   }
   /** Books this device is driving: per-device storage (never the synced plugin data), so a map file from elsewhere cannot start paid calls. */
@@ -1422,17 +1426,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     });
     this.registerVaultEvents();
     this.app.workspace.onLayoutReady(() => watchLinkIndex(this, this.repo.linkIndex));
-    this.registerAppExitStop();
-  }
-  /** Quitting Obsidian does not call onunload: stop running AI calls here too, so no provider process outlives the app. */
-  registerAppExitStop(): void {
-    this.registerDomEvent(window, "beforeunload", () => {
-      try {
-        this.resetCodexRuntime();
-      } finally {
-        this.aiRuntime.terminateOwnedProcesses();
-      }
-    });
+    stopAtAppExit(this);
   }
   /** First install only (no saved settings, no workspace, nothing to reconnect): make one blank map to land on. */
   private async initializeFirstInstall(hasSaved: boolean): Promise<void> {
@@ -2038,6 +2032,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.readingActions?.clear();
   }
   onunload(): void {
+    justDoneOf(this).close();
     this.releaseReadingSize();
     // Background diagram jobs stop before the repository does, so none can apply a result after the vault is released.
     this.topicRuns.dispose();
@@ -2172,11 +2167,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   /** The settings switch "save map AI conversations". Off: writers stop, then the owner chooses to keep or delete the saved records. */
   async setMapChatRecords(on: boolean): Promise<void> {
-    if (this.settings.mapChatRecords === on) return;
-    this.settings.mapChatRecords = on;
-    // Before the save: one that fails must not leave an open map recording while the switch shows off.
-    for (const writer of this.mapChatRecordWriters) writer.setEnabled(on);
-    await reportSettingsSave(this, this.saveSettings());
+    if (!(await switchMapChatRecords(this, on, this.mapChatRecordWriters))) return;
     // The side window of every open map shows or hides its "New conversation" button without waiting for a repaint.
     const refreshViews = (): void => {
       for (const view of this.views()) view.refreshChatRecordsSwitch();
@@ -2189,12 +2180,12 @@ export default class VisualAgentMapPlugin extends Plugin {
       stillOff: () => !this.settings.mapChatRecords
     });
   }
-  /** Opens this plugin's page in the Obsidian settings window (used by the map chat's find-images status line). */
-  openSettingsTab(): void {
+  /** Opens this plugin's page in the Obsidian settings window; "research" goes on to the Research section of its Advanced page. */
+  openSettingsTab(section?: "research"): void {
     const setting = (this.app as unknown as { setting?: { open(): void; openTabById(id: string): void } }).setting;
-    if (!setting) return;
-    setting.open();
-    setting.openTabById(this.manifest.id);
+    setting?.open();
+    setting?.openTabById(this.manifest.id);
+    if (setting && section) this.settingTab?.openAdvanced(t("ui.settings_group_research"));
   }
   async changeLanguage(value: unknown): Promise<boolean> {
     const next = uiLocale(value);

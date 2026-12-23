@@ -16,20 +16,12 @@ import {
   type ReviewState
 } from "./book-pipeline-review";
 import { RewriteUndo } from "./book-rewrite-undo";
+import { justDoneOf } from "./just-done";
 import type { MapSession } from "./session/map-session";
 
 export interface BookChapterReviewHost {
   app: App;
-  plugin: Pick<
-    VisualAgentMapPlugin,
-    | "repo"
-    | "getBookPipelineProgress"
-    | "bookHandEdits"
-    | "bookCallouts"
-    | "confirmBookSeam"
-    | "bookPipelineRuns"
-    | "rerunBookCard"
-  >;
+  plugin: VisualAgentMapPlugin;
   session: MapSession;
   closed(): boolean;
   /** The window the view lives in (a popout has its own timers). */
@@ -269,10 +261,12 @@ export class BookChapterReview {
         path,
         { id: node.id, path: node.path }
       ));
+    let written = false;
     try {
       await runTrackedRerun(this.memory, nodeId, () =>
         plugin.rerunBookCard(path, nodeId, overwrite ? { overwrite } : {})
       );
+      written = true;
     } finally {
       // A rewrite that stopped or failed half-way can have written too: what it wrote goes back the same way.
       const step = await undo?.end().catch(() => undefined);
@@ -280,6 +274,9 @@ export class BookChapterReview {
         if (step) this.host.session.history.push(step);
         await this.host.rereadCard(nodeId);
         if (current()) this.host.render();
+        // The rewritten chapter is marked like any card just made, with the undo of this rewrite beside the mark.
+        const map = this.host.session.map;
+        if (written && step && current() && map) justDoneOf(plugin).made(map.id, nodeId, step);
       }
     }
   }

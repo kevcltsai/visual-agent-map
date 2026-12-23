@@ -16,7 +16,7 @@ import { Notice, type Menu } from "obsidian";
 import { t } from "../../i18n";
 import { layoutOf, type LayoutKind, type LayoutSpacing, cardsOverlapAny } from "../../map-layout";
 import { actionNotice } from "./note-style-picker";
-import { mountTrustLegend } from "./card-trust";
+import { MapLegend } from "./map-legend";
 import type VisualAgentMapPlugin from "../../main";
 
 const BRANCH_DIRECTIONS: BranchDirection[] = ["right", "left", "down", "up"];
@@ -48,6 +48,7 @@ export interface LayoutControlsHost {
 
 /** How the map is arranged: tidy, direction and spacing, folding branches, a branch's own direction, and the menu over them. */
 export class LayoutControls {
+  readonly legend = new MapLegend(() => this.host.plugin());
   constructor(private readonly host: LayoutControlsHost) {}
   private get map(): MapDocument | null {
     return this.host.session().map;
@@ -171,7 +172,7 @@ export class LayoutControls {
   }
   /**
    * "Layout" at the bottom right: Tidy map (key T) first, then direction, spacing and expand / collapse. Beside the zoom bar, at the
-   * bottom left of the same layer, stands the 可信度 legend of a map with cards; `openTrust` is its ⓘ.
+   * bottom left of the same layer, stands the legend of a map with cards; `openTrust` is its 「怎麼提高可信度」.
    */
   renderLayoutButton(zoom: HTMLElement, openTrust: () => void): void {
     zoom.createSpan({ cls: "vam-controls-sep", attr: { "aria-hidden": "true" } });
@@ -184,7 +185,7 @@ export class LayoutControls {
       event.stopPropagation();
       this.openLayoutMenu(event);
     });
-    if (this.map?.nodes.length && zoom.parentElement) mountTrustLegend(zoom.parentElement, openTrust);
+    if (this.map?.nodes.length && zoom.parentElement) this.legend.mount(zoom.parentElement, openTrust);
   }
   /** The zoom cluster's Layout menu: collapse or expand levels, then re-arrange the whole map. */
   private openLayoutMenu(event?: MouseEvent): void {

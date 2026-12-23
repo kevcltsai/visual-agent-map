@@ -405,10 +405,11 @@ const roleMenu = (h, node, mode = 'sub') => {
     const at = m.items.findIndex(i => i.title === '章節角色');
     return { items: m.items, at, choices: m.items.slice(at + 1, at + 6) };
   }
-  // The role item lives in the "Picture book" submenu, with its own submenu of choices.
-  const book = m.items.find(i => i.title === '圖文書');
+  // Under 更多, the role item lives in the "Picture book" submenu, with its own submenu of choices.
+  const more = m.items.find(i => i.title === '更多')?.sub?.items ?? [];
+  const book = more.find(i => i.title === '圖文書');
   const role = book?.sub?.items.find(i => i.title === '章節角色');
-  return { items: m.items, at: role ? m.items.indexOf(book) : -1, choices: role?.sub?.items ?? [] };
+  return { items: more, at: role ? more.indexOf(book) : -1, choices: role?.sub?.items ?? [] };
 };
 const noteOf = (h, node) => h.view.plugin.repo.readNote(node.path);
 

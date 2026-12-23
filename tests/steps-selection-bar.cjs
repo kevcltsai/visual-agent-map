@@ -123,12 +123,12 @@ test('P3: Esc in selection mode does what Done does: the mode ends and the selec
   assert.equal(event.prevented, 1, 'the key is taken');
 });
 
-test('P3 counterexample: the selection ⋯ menu has 5 rows, a separator, then the warning Remove last; no Clear and no Selection help', async () => {
+test('P3 counterexample: the selection ⋯ menu has its rows, a separator, then the warning Remove last; no Clear and no Selection help', async () => {
   const h = await harness(SPEC);
   h.select(['A', 'B']);
   const rows = menuRows(h.view);
   h.view.selectionBar.openSelectionMoreMenu({}, 2);
-  assert.deepEqual(rows.map(row => (row.sep ? '---' : row.title)), ['Synthesize 2 cards', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', '---', 'Delete selected']);
+  assert.deepEqual(rows.map(row => (row.sep ? '---' : row.title)), ['Synthesize 2 cards', 'Integrate, choose a direction first…', 'Join them as they are, without AI', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', '---', 'Delete selected']);
   assert.equal(rows.at(-1).warning, true);
   assert.equal(rows.slice(0, -1).some(row => row.warning), false);
   for (const gone of ['Clear', 'Selection help']) assert.equal(rows.some(row => row.title === gone), false, gone);

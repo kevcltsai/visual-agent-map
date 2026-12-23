@@ -60,6 +60,16 @@ test('N1: a running note nobody runs becomes error with the interrupted message 
   assert.notEqual(topicStatusLabel(h.view.notes.get(h.nodes[0].id).status, 'en'), 'AI running');
 });
 
+test('N1b: a card of a research that can be finished with one press goes back to what it was, without an error', async () => {
+  const h = await harness({ count: 3 });
+  await h.repo.updateNote(h.nodes[1].path, { detail: '' });
+  h.view.noteRecord.justDone.begin('map-r', { depth: 'quick', ids: [h.nodes[0].id, h.nodes[1].id] });
+  await h.open();
+  const status = await Promise.all(h.nodes.map(async node => fm(await h.text(node.path), 'status')));
+  assert.deepEqual(status, ['completed', 'idea', 'error'], 'the third is not one of its cards');
+  assert.ok(!fm(await h.text(h.nodes[0].path), 'last-error')?.replace(/"/g, ''));
+});
+
 test('N2: the card state text is the task error and the reason is on the note the card shows', async () => {
   const h = await harness();
   await h.open();

@@ -19,6 +19,7 @@ import type VisualAgentMapPlugin from "../../main";
 import { type CrossMapPaste } from "./cross-map-paste";
 import { removeBookTree } from "./book-tree-removal";
 import { type MapCanvas } from "./map-canvas";
+import { INTERACTIVE_SELECTOR } from "./pan-select";
 import { type MapLayout } from "./map-layout";
 import { type MapQueue } from "./map-queue";
 import { type MapWrite } from "./map-write";
@@ -47,11 +48,63 @@ export interface TopicRemovalHost {
   aiWriting?(card: MapNode): boolean;
 }
 
+/** A branch that just left the map: what the bar in its place needs until the user goes on. */
+interface RemovedBranch {
+  entry: Action;
+  node: MapNode;
+  title: string;
+  /** Every card that left, the picked one included. */
+  cards: number;
+  /** Where the picked card stood on the stage. */
+  at: { x: number; y: number };
+  /** The card the keyboard goes on with when the bar is dismissed. */
+  next?: string;
+  /** The bar's button that holds the focus; a repaint gives it back. */
+  focused?: number;
+}
+
+type Edges = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
+
+/** The place nearest to `box` inside `view` that covers none of `taken`; its own place moved inside when none is free. */
+export function nearestFreePlace(box: Edges, view: Edges, taken: readonly Edges[]): { x: number; y: number } {
+  const GAP = 8,
+    STEP = 16,
+    REACH = 25;
+  const width = box.right - box.left,
+    height = box.bottom - box.top;
+  const inside = (value: number, start: number, end: number): number => Math.max(start, Math.min(value, end));
+  const place = (dx: number, dy: number): { x: number; y: number } => ({
+    x: inside(box.left + dx, view.left + GAP, view.right - GAP - width),
+    y: inside(box.top + dy, view.top + GAP, view.bottom - GAP - height)
+  });
+  const free = ({ x, y }: { x: number; y: number }): boolean =>
+    taken.every(
+      item =>
+        x + width + GAP <= item.left || x >= item.right + GAP || y + height + GAP <= item.top || y >= item.bottom + GAP
+    );
+  const home = place(0, 0);
+  let best: { x: number; y: number } | null = null,
+    nearest = Infinity;
+  for (let column = -REACH; column <= REACH; column++)
+    for (let row = -REACH; row <= REACH; row++) {
+      const spot = place(column * STEP, row * STEP);
+      const away = Math.hypot(spot.x - home.x, spot.y - home.y);
+      if (away < nearest && free(spot)) {
+        best = spot;
+        nearest = away;
+      }
+    }
+  return best ?? home;
+}
+
 /** Taking cards off the map (remove, park, relink): the confirmations, the writes and the Undo notice. */
 export class TopicRemoval {
   /** The run of removals the showing Notice reports; a removal inside it replaces that Notice. `cards` counts every card that left. */
   private removalRun: { notice: Notice; entries: Action[]; titles: string[]; cards: number; until: number } | null =
     null;
+  private removedBranch: RemovedBranch | null = null;
+  private removedBar: HTMLElement | null = null;
+  private stopWaiting: (() => void) | null = null;
   constructor(private readonly host: TopicRemovalHost) {}
   private get map(): MapSession["map"] {
     return this.host.session().map;
@@ -252,11 +305,7 @@ export class TopicRemoval {
         picked = this.selectedRoots();
       // The menu offered the removal before this ran: AI work that started since (or queued ahead) holds it back again.
       const branchIds = new Set(picked.flatMap(root => this.branchIds(root.id)));
-      const busy = this.map?.nodes.find(node => branchIds.has(node.id) && this.aiWriting(node.id));
-      if (busy) {
-        new Notice(t("ui.remove_selected_ai_writing_0", this.notes.get(busy.id)?.title ?? busy.path));
-        return;
-      }
+      if (this.refusedByWriting(branchIds)) return;
       const titles = picked.map(root => this.notes.get(root.id)?.title ?? root.path),
         cards = branchIds.size;
       await this.removeSelected();
@@ -265,17 +314,14 @@ export class TopicRemoval {
     });
   }
   /**
-   * Delete or Backspace on a focused card. A leaf leaves the map at once with an Undo notice (it only moves to
-   * Unassigned); a card with subtopics asks first, exactly like the remove tool.
+   * Delete or Backspace on a focused card, and "Remove from map". A leaf leaves the map at once with an Undo notice (it only
+   * moves to Unassigned); a card with subtopics takes its whole branch along, and the bar in its place offers the other way.
    */
   removeByKey(node: MapNode): void {
     const map = this.map;
     if (!map) return;
-    if (map.nodes.some(item => item.parentId === node.id)) {
-      this.confirmRemoveNode(node);
-      return;
-    }
-    if (!this.runAvailability.mergeUnlocked([node.id])) return;
+    const branch = map.nodes.some(item => item.parentId === node.id);
+    if (!this.runAvailability.mergeUnlocked(branch ? this.branchIds(node.id) : [node.id])) return;
     const title = this.notes.get(node.id)?.title ?? node.path;
     // Focus moves to the next sibling, else the previous one, else the parent, so the keyboard user stays in the tree.
     const siblings = map.nodes.filter(item => (item.parentId ?? null) === (node.parentId ?? null));
@@ -283,16 +329,157 @@ export class TopicRemoval {
     const next = siblings[at + 1] ?? siblings[at - 1] ?? map.nodes.find(item => item.id === node.parentId);
     this.mapQueue.enqueue(async () => {
       const previous = this.history.undoEntry;
-      this.mapCanvas.focusNodeId = next?.id ?? null;
+      const ids = this.branchIds(node.id);
+      if (branch && this.refusedByWriting(ids)) return;
+      const spot = this.spotOf(node);
+      let entry: Action | undefined;
+      // With the bar the focus goes to it instead: a second Delete must not take the next card, which may have a branch too.
+      const offers = branch && !!spot;
+      this.mapCanvas.focusNodeId = offers ? null : (next?.id ?? null);
       try {
-        await this.removeInQueue(node, false);
+        entry = await this.removeToUnassignedEntry(node, branch);
       } finally {
         this.mapCanvas.focusNodeId = null;
       }
-      this.removalNotice([title], 1, previous);
+      // The place is off screen (or the card was not drawn): the bar would not be seen there.
+      if (!offers) this.removalNotice([title], ids.length, previous);
+      else if (entry) this.offerBranch({ entry, node, title, cards: ids.length, at: spot, next: next?.id });
     });
   }
-  /** The delete confirmation. `hooks` lets a caller run the chosen removal itself and hear about a cancel. */
+  /** Says which card AI is writing now, when there is one: its branch may not leave the map. */
+  private refusedByWriting(ids: Iterable<string>): boolean {
+    const wanted = new Set(ids);
+    const busy = this.map?.nodes.find(node => wanted.has(node.id) && this.aiWriting(node.id));
+    if (busy) new Notice(t("ui.remove_selected_ai_writing_0", this.notes.get(busy.id)?.title ?? busy.path));
+    return !!busy;
+  }
+  /** 逐層看 shows the cards at places of its own, and a card open for reading covers the stage: the bar stands at the bottom, over both. */
+  private get pinned(): boolean {
+    return !!this.mapCanvas.viewportEl?.classList?.contains("has-levels");
+  }
+  /** Where a card stands on the stage, when that place is on screen. */
+  private spotOf(node: MapNode): { x: number; y: number } | null {
+    if (this.pinned) return { x: 0, y: 0 };
+    const card = this.mapCanvas.cardEls.get(node.id);
+    const view = this.mapCanvas.viewportEl?.getBoundingClientRect();
+    if (!card || !view) return null;
+    const box = card.getBoundingClientRect();
+    if (box.left < view.left || box.top < view.top || box.left >= view.right || box.top >= view.bottom) return null;
+    return { x: card.offsetLeft, y: card.offsetTop };
+  }
+  /** Puts the bar where the branch was. It stays until the user goes on: another change, or a press on anything but the empty canvas. */
+  private offerBranch(removed: RemovedBranch): void {
+    this.endOffer();
+    if (this.closed) return;
+    this.removedBranch = removed;
+    this.paintRemovedBranch();
+    this.placeRemovedBar(removed);
+    if (!this.removedBar) return;
+    this.removedBar.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+    this.mapCanvas.announcer?.setText(this.removedText(removed));
+    const doc = this.removedBar.ownerDocument;
+    const press = (event: Event): void => {
+      const target = event.target as Element | null;
+      if (target?.closest?.(`.vam-removed-branch`)) return;
+      if (target?.closest?.(`.vam-node, .vam-text-node, .vam-canvas-image, ${INTERACTIVE_SELECTOR}`)) this.endOffer();
+    };
+    doc.addEventListener("pointerdown", press, true);
+    this.stopWaiting = () => doc.removeEventListener("pointerdown", press, true);
+  }
+  /** Once, when it appears: the free place nearest to where the card stood, because the cards that stay may have closed the gap. */
+  private placeRemovedBar(removed: RemovedBranch): void {
+    const bar = this.removedBar,
+      map = this.map,
+      canvas = this.mapCanvas.viewportEl;
+    if (!bar || !map || !canvas || this.pinned) return;
+    const view = canvas.getBoundingClientRect();
+    const box = bar.getBoundingClientRect();
+    const taken = [
+      ...this.mapCanvas.cardEls.values(),
+      ...Array.from((canvas.parentElement ?? canvas).querySelectorAll<HTMLElement>(".vam-canvas-overlay > *"))
+    ].map(el => el.getBoundingClientRect());
+    const at = nearestFreePlace(box, view, taken);
+    const { zoom } = map.viewport;
+    removed.at = { x: removed.at.x + (at.x - box.left) / zoom, y: removed.at.y + (at.y - box.top) / zoom };
+    bar.style.left = `${removed.at.x}px`;
+    bar.style.top = `${removed.at.y}px`;
+  }
+  /** The branch stays removed as it is: the bar goes. */
+  endOffer(): void {
+    this.stopWaiting?.();
+    this.stopWaiting = null;
+    this.removedBranch = null;
+    this.removedBar?.remove();
+    this.removedBar = null;
+  }
+  private removedText({ title, cards }: RemovedBranch): string {
+    return t("ui.removed_branch_0_1", title, cards);
+  }
+  /** Draws the bar on the stage; every repaint calls it, because a repaint empties the stage. */
+  paintRemovedBranch(): void {
+    this.removedBar?.remove();
+    this.removedBar = null;
+    const removed = this.removedBranch;
+    if (!removed) return;
+    const { pinned } = this;
+    const stage = pinned ? this.mapCanvas.viewportEl : this.mapCanvas.stageEl;
+    // Undone, or the map changed since: there is nothing left to decide here.
+    if (!stage || this.history.undoEntry !== removed.entry) {
+      this.endOffer();
+      return;
+    }
+    const text = this.removedText(removed);
+    const bar = (this.removedBar = stage.createDiv({
+      cls: `vam-removed-branch${pinned ? " is-pinned" : ""}`,
+      attr: { role: "group", "aria-label": text }
+    }));
+    if (!pinned) {
+      bar.style.left = `${removed.at.x}px`;
+      bar.style.top = `${removed.at.y}px`;
+    }
+    bar.createSpan({ cls: "vam-removed-branch-text", text });
+    const actions = bar.createDiv("vam-removed-branch-actions"),
+      buttons: HTMLElement[] = [];
+    const button = (label: string, run: () => Promise<void>): HTMLElement => {
+      const el = actions.createEl("button", { text: label, attr: { type: "button" } }),
+        index = buttons.push(el) - 1;
+      el.addEventListener("focus", () => (removed.focused = index));
+      el.addEventListener("blur", event => {
+        // Gone with a repaint: nothing took the focus, so it comes back.
+        if (event.relatedTarget) removed.focused = undefined;
+      });
+      el.addEventListener("click", () => {
+        this.endOffer();
+        this.mapQueue.enqueue(async () => {
+          if (this.history.undoEntry !== removed.entry) {
+            new Notice(t("ui.removal_undo_after_change"));
+            return;
+          }
+          await run();
+        });
+      });
+      return el;
+    };
+    button(t("ui.undo"), async () => {
+      this.mapCanvas.focusNodeId = removed.node.id;
+      await this.host.travel(false);
+    }).addClass("mod-cta");
+    // The whole branch comes back first, so the card alone is again one undo step from the map as it was.
+    button(t("ui.removed_branch_only_this"), async () => {
+      await this.host.travel(false);
+      await this.removeInQueue(removed.node, false);
+    });
+    bar.addEventListener("keydown", event => {
+      // The map's own keys (Delete, arrows, letters) are not for the bar.
+      if (event.ctrlKey || event.metaKey || event.key === "Tab") return;
+      event.stopPropagation();
+      if (event.key !== "Escape") return;
+      this.endOffer();
+      if (removed.next) this.mapCanvas.cardEls.get(removed.next)?.focus({ preventScroll: true });
+    });
+    if (removed.focused !== undefined) buttons[removed.focused]?.focus({ preventScroll: true });
+  }
+  /** The delete confirmation of a removal AI proposed (the review window). `hooks` lets a caller run the chosen removal itself and hear about a cancel. */
   confirmRemoveNode(
     node: MapNode,
     hooks: { run?: (work: () => Promise<void>) => void; dismissed?: () => void } = {}

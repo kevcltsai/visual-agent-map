@@ -320,14 +320,15 @@ test('T6 P3 entries (counterexample 15, D4/D10): Note style… only for one regu
   const opened = [];
   h.view.topicProperties.chooseTopicStyle = node => opened.push(node.id);
   h.view.onCanvasContextMenu(event());
-  const contextTitles = titles();
-  assert.equal(contextTitles.includes('Note style…'), true, 'B07: the single-card right-click menu has Note style… too');
-  h.menus.at(-1).items.find(i => i.title === 'Note style…').click();
+  const folded = h.menus.at(-1).items.find(i => i.title === 'More').sub.items;
+  h.view.selection.replaceMulti([]);
+  folded.find(i => i.title === 'Note style…').click();
   assert.deepEqual(opened, [h.ids.b], 'the right-click entry opens the chooser for that topic');
   opened.length = 0;
   const more = { getBoundingClientRect: () => ({ left: 10, bottom: 20 }) };
   h.view.cardMenu.openCardMoreMenu(more, h.view.map.nodes.find(n => n.id === h.ids.b));
-  assert.deepEqual(contextTitles.slice(contextTitles.indexOf(titles()[0])), titles(), 'the right-click lists the More list in its order');
+  const front = ['Open note', 'Quick research', 'Add subcard', 'Add sibling card', 'Remove from map'];
+  assert.deepEqual(folded.map(i => i.title).filter(title => title !== 'Style…'), titles().filter(title => !front.includes(title)), 'its More holds the rest of the ⋯ list in its order');
   h.menus.at(-1).items.find(i => i.title === 'Note style…').click();
   assert.deepEqual(opened, [h.ids.b], 'the entry opens the chooser for the topic of the More list');
   h.view.selection.replaceMulti([h.ids.b, h.ids.c]);
@@ -364,7 +365,7 @@ test('entries: right-click on a card offers the bracket for the multi-selection 
   const card = h.view.mapCanvas.cardEls.get(h.ids.b);
   const event = () => ({ clientX: 1, clientY: 1, preventDefault() {}, target: { closest: selector => (selector === '.vam-node' ? card : null) } });
   h.view.onCanvasContextMenu(event());
-  assert.equal(h.menus.at(-1).items.some(i => i.title === 'Add summary bracket'), true, 'one card (B07): the bracket is in the right-click menu as in the toolbar More list');
+  assert.equal(h.menus.at(-1).items.find(i => i.title === 'More').sub.items.some(i => i.title === 'Add summary bracket'), true, 'one card: the bracket is under More');
   assert.equal(h.menus.at(-1).mouse, true, 'a mouse right-click opens the menu at the pointer');
   h.view.cardMenu.openCardMoreMenu({ getBoundingClientRect: () => ({ left: 10, bottom: 20 }) }, h.view.map.nodes.find(n => n.id === h.ids.b));
   const entryTitles = h.menus.at(-1).items.map(i => i.title);
@@ -447,7 +448,7 @@ test('bug bash #26 view: bracket text beside a card that is not a member is push
   assert.equal(find(h.el('s1'), i => i.tag === 'path').attrs.d, find(plainRun.el('s1'), i => i.tag === 'path').attrs.d, 'the brace is unchanged');
 });
 
-test('C1 card context menu (B07): one topic gets the toolbar actions, then the ⋯ list in its groups, Remove last; each entry runs the same action as its toolbar button', async () => {
+test('C1 card context menu (B07): one topic gets the five everyday entries, Remove last of them, and More with all the others; each entry runs the same action as its toolbar button', async () => {
   const h = await harness();
   const card = h.view.mapCanvas.cardEls.get(h.ids.b);
   const event = () => ({ clientX: 1, clientY: 1, preventDefault() {}, target: { closest: selector => (selector === '.vam-node' ? card : null) } });
@@ -470,18 +471,17 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the �
   h.view.onCanvasContextMenu(event());
   const menu = h.menus.at(-1);
   const titles = menu.items.map(i => i.title);
-  // B08 (mockup stage-b §4): the toolbar part is Style, Open note (AI explore left it: the chat window is the one way into AI); Add subcard and Add summary left the toolbar,
-  // so they sit at their ⋯ place.
+  const more = menu.items.find(i => i.title === 'More').sub;
+  assert.deepEqual(titles, ['Open note', 'Quick research', 'Add subcard', 'Add sibling card', 'Remove from map', 'More']);
   // Rows and separators in order; a row added later is not this test's subject.
-  const rows = ['Style…', 'Open note', '—', 'Card settings…', 'Focus on this branch', 'Add summary', 'Select subcards', 'Add summary bracket', 'Tidy this branch', 'Note style…', '—', 'Add subcard', 'Add sibling card', 'Add another type', 'Copy as reference', 'Impact analysis', '—', 'Collapse subcards', 'Remove from map'];
-  const grouped = titles.flatMap((title, index) => (menu.separators.includes(index) ? ['—', title] : [title]));
-  assert.deepEqual(grouped.filter(title => rows.includes(title)), rows, 'a separator after the toolbar part and between the ⋯ groups');
-  assert.ok(!titles.includes('Add text'), 'Add text lives only in the Add-another-type list');
-  assert.ok(menu.items.find(i => i.title === 'Add another type').sub.items.some(i => i.title === 'Add text'), 'Add text is in its submenu');
+  const rows = ['Style…', '—', 'Card settings…', 'Focus on this branch', 'Add summary', 'Select subcards', 'Add summary bracket', 'Tidy this branch', 'Note style…', '—', 'Add another type', 'Copy as reference', 'Impact analysis', '—', 'Collapse subcards'];
+  const grouped = more.items.flatMap(({ title }, index) => (more.separators.includes(index) ? ['—', title] : [title]));
+  assert.deepEqual(grouped.filter(title => rows.includes(title)), rows, 'nothing the menu had is lost, and its groups stay');
+  assert.ok(more.items.find(i => i.title === 'Add another type').sub.items.some(i => i.title === 'Add text'), 'Add text is in its submenu');
   for (const gone of ['Research this card', 'This card', 'Edit card', 'Open details in right sidebar', 'Open note in new tab']) assert.ok(!titles.includes(gone), `${gone} is no longer in the single-card menu`);
-  assert.equal(menu.items.at(-1).warning, true, 'Remove is marked as a warning');
-  // Every row but the submenu one (Add another type opens its list) runs on click.
-  for (const item of menu.items) if (item.title !== 'Add another type') item.click({ metaKey: false, ctrlKey: false });
+  assert.equal(menu.items.find(i => i.title === 'Remove from map').warning, true, 'Remove is marked as a warning');
+  // Every row but the submenu ones runs on click (Quick research would call AI: its own tests).
+  for (const item of [...menu.items, ...more.items]) if (!item.sub && item.title !== 'Quick research') item.click({ metaKey: false, ctrlKey: false });
   menu.items.find(i => i.title === 'Open note').click({ metaKey: true });
   await h.settle();
   const b = h.view.map.nodes.find(n => n.id === h.ids.b);
@@ -490,7 +490,7 @@ test('C1 card context menu (B07): one topic gets the toolbar actions, then the �
   assert.deepEqual(sorted(calls), sorted([['add', h.ids.b], ['details', h.ids.b], ['summary', h.ids.b], ['panel', h.ids.b], ['focus', h.ids.b], ['select', h.ids.b], ['bracket', h.ids.b], ['tidy', h.ids.b], ['style', h.ids.b], ['add', b.parentId], ['copy-ref', h.ids.b], ['fold', h.ids.b], ['tab', h.ids.b], ['remove', h.ids.b]]));
   h.view.selection.replaceMulti([h.ids.b, h.ids.c]);
   h.view.onCanvasContextMenu(event());
-  assert.deepEqual(h.menus.at(-1).items.map(i => i.title), ['Add summary bracket'], 'several topics: only the bracket');
+  assert.deepEqual(h.menus.at(-1).items.map(i => i.title), ['Add summary bracket'], 'several topics: only the bracket; the ways to join them are in the bar below');
 });
 
 test('a failed save gives the typed text back: a new bracket and a stored one open their editor again', async () => {

@@ -167,6 +167,11 @@ export class PlanPreview {
     this.syncImages();
     this.paintGhosts();
   }
+  /** True while a pending plan has cards or lines to show beside the map's own. */
+  showsCards(): boolean {
+    const plan = this.current;
+    return !!plan && plan.token === this.host.planToken() && !!(plan.cards?.length || plan.relations?.length);
+  }
   /**
    * Draws the cards the pending plan would make as dashed cards in their own layer of the stage (V3.3 E3), replacing what was drawn
    * before. The layer is not a card, an edge or a canvas item: the export, the search, the drag and the keyboard never see it, and it
@@ -180,8 +185,7 @@ export class PlanPreview {
     stage.removeClass("has-plan-ghosts");
     const preview = this.current;
     const map = this.host.session.map;
-    if ((!preview?.cards?.length && !preview?.relations?.length) || preview.token !== this.host.planToken() || !map)
-      return;
+    if (!preview || !map || !this.showsCards()) return;
     const shown = this.host.shownCards();
     const boxes = new Map(
       shown.map(node => {

@@ -89,10 +89,12 @@ export class ChatReplyLayout {
         if (!same() || !this.map) return;
         // The layout measures the cards, so the held repaint comes first.
         this.host.flushChatRender();
+        let folded = false;
         await this.host.mapChange(map => {
           this.host.arrangeAll(map);
-          this.foldFirstMap(map, run.created);
+          folded = this.foldFirstMap(map, run.created);
         }, false);
+        if (folded) await this.arrangeFolded(same);
         // The view keeps its frame (P2.4): a corner hint says how many cards came and goes to them on request. A map that was
         // empty has no frame to keep: the view shows the whole map that was just made.
         if (!focuses) this.showAdded(run.created);
@@ -138,6 +140,7 @@ export class ChatReplyLayout {
       await batch.tidy(reply, async () => {
         if (this.closed || this.path !== anchor.path || this.map?.id !== anchor.id) return;
         this.host.flushChatRender();
+        let folded = false;
         await this.host.mapChange(map => {
           // The ring first: every other new card is then placed beside it.
           if (ringed) {
@@ -157,8 +160,9 @@ export class ChatReplyLayout {
             if (fresh.size) this.host.solveRingsIn(map, { imageIds: fresh, enlarge: true });
           }
           if (rough.length) map.nodes = this.placeChatCards(map.nodes, new Set(rough), map.canvasItems ?? []);
-          if (!ringed) this.foldFirstMap(map, run.created);
+          if (!ringed) folded = this.foldFirstMap(map, run.created);
         }, false);
+        if (folded) await this.arrangeFolded(() => this.map?.id === anchor.id);
         if (ringed && !reply.stopped && this.map && !focuses) {
           // The whole ring: its cards and what grew from them.
           this.host.camera().fitCards(
@@ -185,10 +189,18 @@ export class ChatReplyLayout {
       this.host.camera().fitCards(new Set(map.nodes.map(node => node.id)), READABLE_ZOOM);
     else this.chatHighlight.showChatAddedHint(created);
   }
-  /** A first map too big to read whole shows its first level only, as it already did while it grew (growing-map.ts). */
-  private foldFirstMap(map: MapDocument, created: readonly string[]): void {
-    if (!this.madeWhole(map, created) || this.host.camera().wholeZoom(map) >= READABLE_ZOOM) return;
-    if (closeBranches(map.nodes)) this.host.arrangeAll(map);
+  /** A first map too big to read whole shows its first level only, as it already did while it grew (growing-map.ts). True when it folded. */
+  private foldFirstMap(map: MapDocument, created: readonly string[]): boolean {
+    if (!this.madeWhole(map, created) || this.host.camera().wholeZoom(map) >= READABLE_ZOOM) return false;
+    if (!closeBranches(map.nodes)) return false;
+    this.host.arrangeAll(map);
+    return true;
+  }
+  /** A folded card has one more row, 「展開 N」, that was not drawn yet when it was placed: laid out once more at the height it has now. */
+  private async arrangeFolded(current: () => boolean): Promise<void> {
+    if (this.closed || !current()) return;
+    this.host.flushChatRender();
+    await this.host.mapChange(map => this.host.arrangeAll(map), false);
   }
   /** The reply made every card of this map: it was empty before. */
   private madeWhole(map: MapDocument, created: readonly string[]): boolean {

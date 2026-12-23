@@ -24,8 +24,10 @@ export interface Settings {
   bookWriteModel: string;
   bookImageModel: string;
   bookProofModel: string;
-  /** Save every map AI conversation as a record file in the map folder (off by default). */
+  /** Save every map AI conversation as a record file in the map folder (on by default since 2026-12-23). */
   mapChatRecords: boolean;
+  /** The user turned {@link mapChatRecords} on or off. Older versions saved their default, off, without this. */
+  mapChatRecordsChosen?: boolean;
   /** Layout menu switch: folding or unfolding a card re-arranges the whole map and centres on that card (off by default). */
   autoTidyOnFold: boolean;
   detailTemplates: DetailTemplate[];
@@ -108,10 +110,12 @@ export interface Settings {
   markdownSelectionAiAutoOpen: boolean;
   /** Add diagrams after research (default on): the chart step after a note or an AIM conclusion is written. */
   addDiagramsAfterResearch: boolean;
-  /** A research switch the user had changed (pictures, videos, charts, plan) was dropped: the next full research says so once. */
-  researchSwitchesDropped?: true;
   workspaceInitialized: boolean;
   canvasHintSeen: boolean;
+  /** The marks the user has closed the map legend on (LEGEND_MARKS); 0: never closed, so it still opens by itself. */
+  legendSeen: number;
+  /** How maps are looked at: one level at a time, or every card with its summary. The way used last counts for every map. */
+  mapView: "levels" | "all";
   /** The opening screen: the example line was closed; a question kept until an AI is connected. */
   beginnerGuide: BeginnerGuideState;
   /** Fingerprint of the recovery files the startup notice already reported; absent when none were left. */
@@ -153,7 +157,7 @@ export const DEFAULT_SETTINGS: Settings = {
   findVideos: true,
   planThenSearch: false,
   deepSummaryMax: 200,
-  mapChatRecords: false,
+  mapChatRecords: true,
   autoTidyOnFold: false,
   bookPlanModel: BOOK_PLAN_MODEL,
   bookWriteModel: BOOK_WRITE_MODEL,
@@ -175,6 +179,8 @@ export const DEFAULT_SETTINGS: Settings = {
   addDiagramsAfterResearch: true,
   workspaceInitialized: false,
   canvasHintSeen: false,
+  legendSeen: 0,
+  mapView: "levels",
   beginnerGuide: normalizeBeginnerGuide(undefined)
 };
 

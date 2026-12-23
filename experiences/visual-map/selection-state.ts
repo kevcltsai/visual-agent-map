@@ -1,3 +1,4 @@
+import { justDoneOf } from "./just-done";
 import { type MapSession } from "./session/map-session";
 import { type MapSearchControl } from "./map-search-control";
 import { type TopicSelection, type SelectionChange } from "./topic-selection";
@@ -143,6 +144,7 @@ export class SelectionState {
     const picked = this.selection.state.selected;
     const pickedNode = change.touched.length && picked ? this.map?.nodes.find(item => item.id === picked) : undefined;
     if (pickedNode) this.mapFind.foldRevealUnless(pickedNode);
+    if (pickedNode && this.map) justDoneOf(this.plugin).see(this.map.id, pickedNode.id);
     if (change.multiSelectModeChanged) {
       if (!this.closed) this.render();
       return;

@@ -45,31 +45,31 @@ function menus(h) {
 const openArrow = h => h.view.treeProofMenu.openTreeProofMenu({}, dom.element('button'));
 const pick = (items, title) => items.find(item => item.title === title);
 
-test('全部研究 pressed with every card researched says so and what to choose, and opens the menu; its entry researches every card again', async () => {
+test('完整研究 of the arrow menu with every card researched opens the window with nothing ticked; no card is asked', async () => {
   const h = await tree();
+  let options;
+  h.view.uiParts.openMapModal = modal => { options = modal.options; };
   const opened = menus(h);
-  const start = notices.length;
-  h.view.researchBar.pressResearchAll(dom.element('button'));
-  await until(() => opened.length === 1, 'the menu opens');
-  assert.equal(notices.length, start + 1);
-  assert.ok(notices.at(-1).includes('3 cards') && notices.at(-1).includes(AGAIN), notices.at(-1));
+  openArrow(h);
+  pick(opened[0], 'Full research').run();
+  assert.equal(options.depth, 'full');
+  assert.equal(options.trees[0].cards.filter(card => card.written).length, 3);
   assert.equal(h.asks.length, 0);
-  assert.ok(pick(opened[0], AGAIN), 'the entry is there');
-  pick(opened[0], AGAIN).run();
-  await until(() => h.asks.length === 3, 'every card is asked');
-  await ended(h);
-  assert.deepEqual(titles(h), ['Kid1', 'Kid2', 'Root']);
-  assert.equal(backups(h).length, 3, 'each replaced note is kept');
 });
 
-test('the arrow menu offers it at any time; it takes researched and unresearched cards alike, under the switches as they are now', async () => {
+test('the arrow menu offers it at any time; its window ticks every card, and a start takes researched and unresearched cards alike, under the switches as they are now', async () => {
   const h = await tree();
   researched(h);
   h.view.notes.get(h.kids[1].id).status = 'idea';
   h.host.settings.webResearch = false;
   const opened = menus(h);
   openArrow(h);
+  let options;
+  h.view.uiParts.openMapModal = modal => { options = modal.options; };
   pick(opened[0], AGAIN).run();
+  assert.equal(options.all, true);
+  assert.equal(h.asks.length, 0, 'nothing runs before its start');
+  options.start('full', options.trees[0].cards.map(card => card.id));
   await until(() => h.asks.length === 3, 'every card is asked');
   await ended(h);
   assert.deepEqual(titles(h), ['Kid1', 'Kid2', 'Root']);
@@ -93,45 +93,19 @@ test('a single card left to write is still rewritten whole, with its backup', as
   assert.equal(backups(h).length, 1);
 });
 
-test('two trees: the trees are picked first, and only the picked ones are researched again', async () => {
+test('two trees: both are in the window and ticked, whatever card is selected', async () => {
   const h = await tree({ extraTree: true });
   h.view.selection.replaceMulti([h.other.id]);
   const opened = menus(h);
+  let options;
+  h.view.uiParts.openMapModal = modal => { options = modal.options; };
   openArrow(h);
   pick(opened[0], AGAIN).run();
-  const picker = h.view.treeProofMenu.treePicker;
-  assert.ok(picker, 'the picker is open');
-  assert.equal(picker.pop.el.attrs['aria-label'], 'Re-research all: which trees');
-  assert.equal(h.asks.length, 0);
-  dom.find(picker.pop.el, item => item.cls?.includes('vam-tree-picker-start')).click();
+  assert.equal(options.roots.length, 2);
+  options.start('full', [h.other.id, h.otherKid.id]);
   await until(() => h.asks.length === 2, 'the picked tree');
   await ended(h);
   assert.deepEqual(titles(h), ['Other', 'OtherKid']);
-});
-
-test('two trees, the picked one all researched: the menu opens and re-researches that tree without asking again', async () => {
-  const h = await tree({ extraTree: true });
-  h.view.selection.replaceMulti([h.other.id]);
-  const opened = menus(h);
-  h.view.researchBar.pressResearchAll(dom.element('button'));
-  dom.find(h.view.treeProofMenu.treePicker.pop.el, item => item.cls?.includes('vam-tree-picker-start')).click();
-  await until(() => opened.length === 1, 'the menu opens');
-  pick(opened[0], AGAIN).run();
-  assert.equal(h.view.treeProofMenu.treePicker, null);
-  await until(() => h.asks.length === 2, 'the picked tree');
-  await ended(h);
-  assert.deepEqual(titles(h), ['Other', 'OtherKid']);
-});
-
-test('with a card still unresearched the button behaves as before: only that card, no menu', async () => {
-  const h = await tree();
-  h.view.notes.get(h.kids[1].id).status = 'idea';
-  const opened = menus(h);
-  h.view.researchBar.pressResearchAll(dom.element('button'));
-  await until(() => h.asks.length === 1, 'the open card');
-  await ended(h);
-  assert.deepEqual(titles(h), ['Kid2']);
-  assert.equal(opened.length, 0);
 });
 
 test('not offered while a run is on, nor on a map without tree areas; the narrow ⋯ has it too', async () => {

@@ -1,4 +1,4 @@
-import { Modal, setIcon, type App } from "obsidian";
+import { Modal, type App } from "obsidian";
 import { t } from "../../i18n";
 import { trustLevel, type TrustLevel } from "../../core/card-trust";
 import type { Note } from "../../repository";
@@ -24,13 +24,13 @@ export function trustSample(parent: HTMLElement, level: TrustLevel): HTMLElement
   return sample;
 }
 
-/** What the ⓘ window can start: the choice of cards for 完整研究, and the cards the last one left below 高 (none: no button). */
+/** What that window can start: the choice of cards for 完整研究, and the cards the last one left below 高 (none: no button). */
 export interface TrustActions {
   research(): void;
   leftBelow(): { count: number; open: () => void } | undefined;
 }
 
-/** ⓘ: what each level means, and what to do about it from here. */
+/** 「怎麼提高可信度」: what each level means, and what to do about it from here. */
 export class TrustInfoModal extends Modal {
   constructor(
     app: App,
@@ -66,29 +66,10 @@ export class TrustInfoModal extends Modal {
         left.open();
       });
     }
+    contentEl.createEl("p", { cls: "vam-trust-note", text: t("ui.trust_sheets") });
     contentEl.createEl("p", { cls: "vam-trust-note", text: t("ui.trust_note") });
   }
   onClose(): void {
     this.contentEl.empty();
   }
-}
-
-/** The legend at the map's bottom left: 可信度, the three frames with 低 中 高, and the ⓘ. Everything else is behind the ⓘ. */
-export function mountTrustLegend(controls: HTMLElement, open: () => void): HTMLElement {
-  const legend = controls.createDiv("vam-trust-legend");
-  legend.createSpan({ cls: "vam-trust-name", text: t("ui.trust_title") });
-  for (const level of [1, 2, 3] as const) {
-    const item = legend.createSpan({ cls: "vam-trust-item" });
-    trustSample(item, level);
-    item.createSpan({ text: t(LEVEL_NAME[level]) });
-  }
-  const info = legend.createEl("button", { cls: "clickable-icon vam-icon-button vam-trust-info-button" });
-  info.setAttr("aria-label", t("ui.trust_info_button"));
-  info.setAttr("title", t("ui.trust_info_button"));
-  setIcon(info, "info");
-  info.addEventListener("click", event => {
-    event.stopPropagation();
-    open();
-  });
-  return legend;
 }

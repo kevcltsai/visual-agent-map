@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load, fixture, DEFAULT_SETTINGS, obsidian, core, plain, withExpansionCoordinator } = require('./support.cjs');
 const dom = require('./support-dom.cjs');
+const { watchDone } = require('./support-just-done.cjs');
 const { bookTreeRemoval } = load('experiences/visual-map/book-tree-removal.ts', { obsidian });
 const { BookWaitView, typingIn } = load('experiences/visual-map/book-wait-view.ts', { obsidian });
 const TOPICS = 'Agent Workspace/Topics';
@@ -211,6 +212,25 @@ test('a rewritten chapter goes back to the words it had with the map\'s undo, an
   const again = (await h.repo.readMap(MAP)).bookPipeline;
   assert.equal(again.revisions[h.node.id], 5);
   assert.equal(again.aiProof, undefined);
+});
+
+test('a rewritten chapter is marked until its rewrite is taken back; one that failed or changed nothing is not', async () => {
+  const h = await rewriting();
+  const marked = watchDone(h.view);
+  await h.rewrite();
+  assert.deepEqual(marked().done, ['Chapter heat']);
+  await h.view.historyTravel.travel(false);
+  assert.deepEqual(marked().done, []);
+  const same = await rewriting(async () => undefined);
+  const sameMarked = watchDone(same.view);
+  await same.rewrite();
+  assert.deepEqual(sameMarked().done, []);
+  const failed = await rewriting();
+  const failedMarked = watchDone(failed.view);
+  const write = failed.view.plugin.rerunBookCard;
+  failed.view.plugin.rerunBookCard = async (...args) => { await write(...args); throw new Error('cut short'); };
+  await assert.rejects(failed.rewrite(), /cut short/);
+  assert.deepEqual(failedMarked().done, []);
 });
 
 test('taking a rewrite back also takes back "not checked since the rewrite", and only that', async () => {

@@ -112,17 +112,17 @@ function dialog({ exporter = fakeExporter(), runner = fakeRunner(), host = {}, c
   const untick = id => lang(id).toggle.fn(false);
   return { modal, exporter, runner, cache, log, notices, confirmLog, button, text, setting, lang, tick, untick, Setting, translation };
 }
-const open = async d => { d.modal.open(); await until(() => d.button('Save…') && !d.button('Save…').disabled, 'first build'); };
+const open = async d => { d.modal.open(); await until(() => d.button('Save as a file') && !d.button('Save as a file').disabled, 'first build'); };
 const translateLabel = 'Translate and save…';
 const saveFileLabel = 'Save file…';
 
 test('share dialog T1: a map with no ticked language behaves exactly like P1 and never calls the AI', async () => {
   const d = dialog();
   await open(d);
-  assert.equal(d.button('Save…').disabled, false);
+  assert.equal(d.button('Save as a file').disabled, false);
   assert.equal(d.button(translateLabel), undefined);
   assert.deepEqual(d.exporter.calls.assemble.map(item => item.languages), [[]]);
-  d.button('Save…').listeners.click();
+  d.button('Save as a file').listeners.click();
   await until(() => d.log.picked === 1, 'picker');
   await sleep(20);
   assert.equal(d.runner.state.calls.length, 0);
@@ -244,7 +244,7 @@ test('share dialog T1: after a cancel the next press translates only what is mis
   assert.equal(runner.state.calls.length, done + remaining, 'only the missing batches were sent');
   // Change nothing material (tick off and on again): everything is cached.
   d.untick('ja');
-  assert.ok(d.button('Save…'), 'no language: back to the plain save button');
+  assert.ok(d.button('Save as a file'), 'no language: back to the plain save button');
   d.tick('ja');
   assert.match(d.text(), /Everything selected was already translated in this session\. No new AI calls are needed\./);
   const before = runner.state.calls.length;
@@ -675,7 +675,7 @@ test('share dialog persona-35: a toggle description follows the toggle state', a
 test('share dialog: changing "Layout" after saving clears the Saved line, because the file on disk keeps the old value', async () => {
   const d = dialog({ map: { ...baseMap, bookPipeline: {} } });
   await open(d);
-  d.button('Save…').listeners.click();
+  d.button('Save as a file').listeners.click();
   await until(() => /Saved 我的地圖\.html/.test(d.text()), 'saved line');
   d.setting('Layout').dropdown.fn('map');
   assert.doesNotMatch(d.text(), /Saved 我的地圖\.html/);
@@ -714,6 +714,6 @@ test('share dialog layout: the remembered mind-map choice opens as Mind map; the
   assert.equal(row.settingEl.hidden, false);
   d.setting('Include full notes').toggle.fn(false);
   assert.equal(row.settingEl.hidden, true);
-  await until(() => !d.button('Save…').disabled, 'rebuild');
+  await until(() => !d.button('Save as a file').disabled, 'rebuild');
   assert.equal('layout' in d.exporter.calls.assemble.at(-1).options, false);
 });

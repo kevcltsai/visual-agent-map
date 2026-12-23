@@ -1401,9 +1401,12 @@ test('PV2-V7: dragging a first-level topic in a right map, or a detail in a time
   const T3 = { x: among.named('T3').x, y: among.named('T3').y };
   const amongOthers = among.view.map.nodes.filter(n => n.id !== among.named('T3').id).map(n => [n.id, n.x, n.y]);
   await dragCard(among, 'T3', 0, -400);
-  assert.equal(among.named('T3').x, T3.x); assert.equal(among.named('T3').y, T3.y - 400, 'the card stays where it was dropped');
   assert.deepEqual(topicOrder(among), ['T1', 'T3', 'T2'], 'order follows the drop');
-  assert.deepEqual(plainJson(among.view.map.nodes.filter(n => n.id !== among.named('T3').id).map(n => [n.id, n.x, n.y])), plainJson(amongOthers), 'nothing else moved');
+  // There was no room for it between them: it gets that place, the one after it moves on, and the one before it stays.
+  assert.equal(among.named('T3').x, T3.x);
+  assert.deepEqual(['T1', 'T3', 'T2'].map(title => among.named(title).y), [0, T3.y - 400, T3.y - 400 + 180 + 24]);
+  const still = nodes => plainJson(nodes.filter(n => ![among.named('T3').id, among.named('T2').id].includes(n[0])));
+  assert.deepEqual(still(among.view.map.nodes.map(n => [n.id, n.x, n.y])), still(amongOthers), 'nothing else moved');
   const timeline = await harness(timelineTree);
   await timeline.choose(TIMELINE);
   const detail = { x: timeline.named('T1a').x, y: timeline.named('T1a').y }, topics = topicOrder(timeline);

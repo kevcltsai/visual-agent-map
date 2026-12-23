@@ -192,15 +192,16 @@ const EXCERPT_PARTS = 3;
 
 /**
  * What of a found card is sent: its summary and the places in its text where the message's words are, a little before and after
- * each, together within {@link FOUND_CARD_CHAR_LIMIT}. `cut` is true when any of the text was left out.
+ * each, together within `limit`. `cut` is true when any of the text was left out.
  */
 export function excerptOf(
   summary: string,
   detail: string,
-  message: string
+  message: string,
+  limit = FOUND_CARD_CHAR_LIMIT
 ): { summary: string; detail: string; cut: boolean } {
   const head = summary.length > 200 ? `${summary.slice(0, 200)}…` : summary;
-  const room = Math.max(0, FOUND_CARD_CHAR_LIMIT - head.length);
+  const room = Math.max(0, limit - head.length);
   if (detail.length <= room) return { summary: head, detail, cut: head !== summary };
   const folded = foldSearchText(detail);
   const spots: number[] = [];

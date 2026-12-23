@@ -38,6 +38,7 @@ import { registerBookPlanView } from "./experiences/visual-map/book-plan-view";
 import { registerBookFigures } from "./experiences/book-figures/register";
 import { registerMermaidZoom, type MermaidZoomHandle } from "./experiences/mermaid-zoom/register";
 import { KnowledgeIndex } from "./experiences/visual-map/knowledge-retrieval";
+import { RelatedCards } from "./experiences/visual-map/related-cards/related-cards";
 import { probeBookImage, VisualAgentMapView, VIEW_TYPE } from "./experiences/visual-map/view";
 import { CARD_COMMANDS, commandTitleKey } from "./experiences/visual-map/card-actions";
 import { NodeDetailsSidebar, type PaneIntent } from "./experiences/visual-map/node-details-sidebar";
@@ -267,6 +268,8 @@ export default class VisualAgentMapPlugin extends Plugin {
   repo!: Repository;
   /** Past cards a chat message can find (P4.1), in memory only; any vault change drops it. */
   readonly knowledgeIndex = new KnowledgeIndex(() => this.repo.knowledgeRefIO());
+  /** 「相關卡片」: where a card's topic is treated in the other maps; searched only when the user asks. */
+  readonly relatedCards = new RelatedCards(this);
   /** Reads the note style files once per run and resolves a topic's style; writes files only on a user action. */
   readonly noteStyles = new NoteStyleStore({
     settings: () => this.settings,
@@ -2038,6 +2041,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   onunload(): void {
     justDoneOf(this).close();
+    this.relatedCards.close();
     this.releaseReadingSize();
     // Background diagram jobs stop before the repository does, so none can apply a result after the vault is released.
     this.topicRuns.dispose();

@@ -4230,5 +4230,13 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.level_nothing": "还没有内容。按上面的“AI”研究，或按“笔记”自己写。",
   "ui.level_path": "上层卡片",
   "ui.level_back_whole": "整张图",
-  "ui.level_sentence_gap": "。"
+  "ui.level_sentence_gap": "。",
+  "ui.related_cards": "相关卡片",
+  "ui.related_finding": "正在你的其他图里找…",
+  "ui.related_stop": "停止",
+  "ui.related_stopped": "已停止。",
+  "ui.related_none": "你的其他图里没有讲到这个。",
+  "ui.related_again": "再找一次",
+  "ui.related_old": "找过之后，这张卡或其他图有改过",
+  "ui.related_back_0": "回“{0}”"
 };

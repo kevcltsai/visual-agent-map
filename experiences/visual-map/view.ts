@@ -29,6 +29,7 @@ import { type NoteLoadState, NoteLoading } from "./note-loading";
 import { CardPaintPass } from "./card-paint-pass";
 import { BranchFocus } from "./branch-focus";
 import { LevelView } from "./levels/level-view";
+import { RelatedJumps } from "./related-cards/related-jumps";
 import { ImageMenu } from "./image-menu";
 import { TextMenu } from "./text-menu";
 import { outputLanguageForMap } from "../../core/content-language";
@@ -1090,9 +1091,11 @@ export class VisualAgentMapView extends ItemView {
    * Locate: the card of this map, or of another one, shown with the camera only (no layout, no collapse, no Map.md write). Another
    * map follows switchToMap: a tab that has it open shows it; while this tab has running work it opens in a new tab; else this tab.
    */
-  async locateCrossMapCard(card: CorpusCard): Promise<void> {
+  async locateCrossMapCard(
+    card: Pick<CorpusCard, "mapId" | "mapPath" | "notePath">
+  ): Promise<VisualAgentMapView | null> {
     const here = this.map;
-    if (!here || this.closed) return;
+    if (!here || this.closed) return null;
     try {
       let target: VisualAgentMapView | null | "this" = null;
       if (card.mapId === here.id) target = "this";
@@ -1107,11 +1110,13 @@ export class VisualAgentMapView extends ItemView {
           target = !this.closed && this.path === card.mapPath ? "this" : null;
         }
       }
-      if (!target || !(await (target === "this" ? this : target).revealPath(card.notePath)))
-        new Notice(t("ui.map_search_locate_failed"));
+      const shown = target === "this" ? this : target;
+      if (shown && (await shown.revealPath(card.notePath))) return shown;
+      new Notice(t("ui.map_search_locate_failed"));
     } catch (error) {
       errorNotice(error);
     }
+    return null;
   }
   async onClose(): Promise<void> {
     this.closed = true;
@@ -1119,6 +1124,7 @@ export class VisualAgentMapView extends ItemView {
     this.bookStart.bookStartModal = null;
     this.chapterReview.drop();
     this.levels.stop();
+    this.relatedJumps.close();
     this.chatTurn.chatSourceCache = null;
     this.mapDiskSync.unsyncedPaths = null;
     this.topicChatWindows.closeTopicChatWindow();
@@ -1320,12 +1326,25 @@ export class VisualAgentMapView extends ItemView {
         if (this.plugin.detailsShown() && !this.noteLoading.notesLoading()) this.openDetails(node, "follow");
       },
       reading: on => this.layoutControls.legend.setReading(on),
-      markdown: (text, into, path) => void MarkdownRenderer.render(this.app, text, into, path, this),
+      markdown: (text, into, path) => MarkdownRenderer.render(this.app, text, into, path, this),
+      relatedJumps: () => this.relatedJumps,
       cardToolbar: () => this.cardToolbar,
       cardMarks: () => this.cardMarks,
       cardMenu: () => this.cardMenu,
       cardTextEdit: () => this.cardTextEdit,
       researchAgain: id => this.researchStatus.researchAgain(id)
+    }));
+  }
+  private relatedJumpsState?: RelatedJumps;
+  /** 「相關卡片」 in this view: its list, the jump to a card of another map and the way back (related-cards/related-jumps.ts). */
+  get relatedJumps(): RelatedJumps {
+    return (this.relatedJumpsState ??= new RelatedJumps({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      levels: () => this.levels,
+      mapCanvas: () => this.mapCanvas,
+      contentEl: () => this.contentEl,
+      openCard: card => this.locateCrossMapCard(card)
     }));
   }
   private branchFocusState?: BranchFocus;
@@ -2608,6 +2627,7 @@ export class VisualAgentMapView extends ItemView {
       research: () => askAiAboutSelectedCard(this.chat, this.plugin),
       openAiMenu: (card, opener) => this.topicChatWindows.cardAi.openMenu(card, opener),
       openStyle: (card, opener) => this.cardStyle.openStyleFor(card, opener),
+      openRelated: (card, opener) => this.relatedJumps.openWindow(card, opener),
       rename: card => this.cardTextEdit.startCardTitleEdit(card, { select: true }),
       openNote: (card, newTab) => (newTab ? this.cardMenu.openNoteInTab(card) : this.openDetails(card)),
       addSummaryField: card => this.cardTextEdit.startCardSummaryEdit(card, 0),
@@ -2682,6 +2702,7 @@ export class VisualAgentMapView extends ItemView {
           this.treeProof.plain.lacksSummary(node.id, note.summary)
         );
       },
+      relatedOffered: () => !!node && !this.levels.holds(node.id) && this.relatedJumps.offered(node.id),
       bookMenu: () =>
         !!node && (this.chapterRewrite.why(node) !== undefined || !!this.chapterRewrite.roleChoices(node)),
       mergeBlock: () => {
@@ -4791,7 +4812,7 @@ export class VisualAgentMapView extends ItemView {
       refResolved: () => this.knowledgeRefLayer.refResolved,
       onScreenSiblingOrder: map => this.mapLayout.onScreenSiblingOrder(map),
       bookPlanChatDeps: () => this.bookPlanChatDeps(),
-      locateCrossMapCard: card => this.locateCrossMapCard(card),
+      locateCrossMapCard: async card => void (await this.locateCrossMapCard(card)),
       readChatFile: path => this.chatSources.readChatFile(path)
     }));
   }

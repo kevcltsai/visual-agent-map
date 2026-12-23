@@ -4543,7 +4543,15 @@ export const en = {
   "ui.level_nothing": "Nothing written yet. Use AI above to research it, or Note to write it yourself.",
   "ui.level_path": "Cards above",
   "ui.level_back_whole": "Whole map",
-  "ui.level_sentence_gap": ". "
+  "ui.level_sentence_gap": ". ",
+  "ui.related_cards": "Related cards",
+  "ui.related_finding": "Looking in your other maps…",
+  "ui.related_stop": "Stop",
+  "ui.related_stopped": "Stopped.",
+  "ui.related_none": "Your other maps say nothing about this.",
+  "ui.related_again": "Search again",
+  "ui.related_old": "This card or your other maps have changed since.",
+  "ui.related_back_0": "Back to “{0}”"
 } as const;
 
 export type TranslationKey = keyof typeof en;

@@ -29,9 +29,9 @@ const aiCard = (title, extra = {}) => ({
   title, summary: 'AI 寫的摘要', detail: '', status: 'idea', researchMode: 'local', summaryTextHash: summaryTextHash('AI 寫的摘要'), ...extra
 });
 const researched = (title, extra = {}) => aiCard(title, { status: 'completed', researchMode: 'research', researchRetrievedAt: '2026-12-22T10:00:00.000Z', detail: '內文 3 元', detailAiHash: detailAiHash('內文 3 元'), ...extra });
-const checked = note => {
+const checked = (note, researchChecked = true) => {
   const fm = {};
-  patchChecked(fm, { researchChecked: true }, () => note);
+  patchChecked(fm, { researchChecked }, () => note, () => note);
   return { ...note, ...readChecked(fm) };
 };
 const node = (id, extra = {}) => ({ id, path: `${id}.md`, parentId: null, ...extra });
@@ -52,7 +52,7 @@ const picker = (picked = [], web = true) => {
 test('offered: the cards below High; not a High one, a locked one, or the cards of a picture book', () => {
   const nodes = [node('low'), node('mid'), node('high'), node('locked'), node('book', { treeKind: 'book' }), node('chapter', { parentId: 'book' })];
   const notes = new Map([
-    ['low', aiCard('low')], ['mid', researched('mid')], ['high', checked(researched('high'))],
+    ['low', aiCard('low')], ['mid', checked(researched('mid'), 'part')], ['high', checked(researched('high'))],
     ['locked', aiCard('locked')], ['book', aiCard('book')], ['chapter', aiCard('chapter')]
   ]);
   const found = M.trustCandidates({ nodes }, notes, id => id === 'locked');
@@ -124,6 +124,7 @@ test('why a card is not High, from what the run itself recorded', () => {
   for (const field of ['uncovered', 'unverified', 'unchanged']) assert.equal(gap({ [field]: 1 }), 'numbers', field);
   assert.equal(gap({ claimsChecked: 0 }), 'nothing');
   assert.equal(gap({}), 'changed');
+  assert.equal(gap({ compared: 5, openNumbers: 1, open: [], openFrom: [] }), 'numbers', 'a number left only in the summary is no later change');
   assert.equal(M.trustGap({ status: 'succeeded' }, false), 'offline', 'nothing was looked up at all');
 });
 
@@ -166,7 +167,7 @@ test('the whole way: ⓘ, pick, run, and the cards that stayed below High are na
   const h = harness({
     selected: 'a',
     topics: [{ id: 'a', title: 'A', status: 'succeeded', proof: { ...proof, unreadable: 0 } }, { id: 'b', title: 'B', status: 'succeeded', proof }],
-    saved: { 'a.md': checked(researched('A')), 'b.md': researched('B') }
+    saved: { 'a.md': checked(researched('A')), 'b.md': checked(researched('B'), 'part') }
   });
   h.trust.openInfo();
   assert.ok(h.opened[0] instanceof TrustInfoModal || h.opened[0].contentEl, 'the ⓘ window');
@@ -204,7 +205,7 @@ test('run again leaves out a card with nothing to check, and one put together fr
 });
 
 test('the reason window names the sentences to look at; a long list is counted, and a card with none keeps the plain line', async () => {
-  const proof = open => ({ fixed: 0, unverified: 1, unreadable: 0, unchanged: 0, noSources: false, claimsChecked: 4, uncovered: 0, ...(open ? { open } : {}) });
+  const proof = open => ({ fixed: 0, unverified: 1, unreadable: 0, unchanged: 0, noSources: false, claimsChecked: 4, uncovered: 0, ...(open ? { open, openFrom: open.map(said => ({ said, group: 'unconfirmed', url: 'https://a.org' })) } : {}) });
   const said = async open => {
     const h = harness({ topics: [], saved: { 'a.md': researched('A') } });
     await h.trust.keepRun('Map.md', [{ id: 'a', title: 'A', status: 'succeeded', proof: proof(open) }], new Map([['a', 'a.md']]));
@@ -212,26 +213,47 @@ test('the reason window names the sentences to look at; a long list is counted, 
     btns(h.opened.at(-1).contentEl)[1].click();
     return text(h.opened.at(-1).contentEl);
   };
-  assert.match(await said(['Practise 90 minutes a day.']), /No source found yet for: Practise 90 minutes a day\. Next:/);
+  assert.match(await said(['Practise 90 minutes a day.']), /goes back to the page and compares\. A Has a source, but not yet confirmed to say the same Practise 90 minutes a day\. Source ↗ Not necessarily wrong.*Next:/);
   const many = await said(['s1', 's2', 's3', 's4', 's5', 's6', 's7']);
-  assert.match(many, /s5 and 2 more s6 s7 Next:/, 'the rest is folded, not left out');
+  assert.match(many, /s5 Source ↗ and 2 more s6 Source ↗ s7 Source ↗ Not necessarily wrong.*Next:/, 'the rest is folded, not left out');
   assert.match(await said(), /Some numbers or statements were not found/);
 });
 
 test('the next step is said once: above the button when every card has the same, else under the cards it is for', () => {
   const said = left => { const modal = new M.TrustShortfallModal({}, left, () => {}, () => {}); modal.open(); return text(modal.contentEl); };
-  const card = (id, gap, sentences) => ({ id, title: id, level: 2, path: `${id}.md`, gap, ...(sentences ? { sentences } : {}) });
-  const same = said([card('A', 'numbers', ['s1']), card('B', 'pages', ['s2'])]);
+  const card = (id, gap, ...groups) => ({ id, title: id, level: 2, path: `${id}.md`, gap, ...(groups.length ? { sentences: groups.map(group => ({ said: `${id}-${group}`, group, ...(group === 'no_source' ? {} : { url: 'https://a.org' }) })) } : {}) });
+  const same = said([card('A', 'numbers', 'no_source'), card('B', 'pages', 'no_source')]);
   assert.equal(same.split('Next:').length - 1, 1);
-  assert.match(same, /s2 Next: if you will use these/);
-  const mixed = said([card('A', 'numbers', ['s1']), card('C', 'offline'), card('B', 'numbers', ['s2'])]);
-  assert.match(mixed, /A .*s1 B .*s2 Next: if you will use these.* C .*Next: /, 'cards with the same next step stand together');
-  assert.equal(mixed.split('Next:').length - 1, 2);
+  assert.match(same, /B-no_source Next: if you will use these/);
+  const mixed = said([card('A', 'numbers', 'no_source', 'unconfirmed'), card('C', 'offline'), card('B', 'numbers', 'unconfirmed', 'found_after_all')]);
+  assert.match(mixed, /^AI sometimes.* Has a source.* A A-unconfirmed Source ↗ B B-unconfirmed Source ↗ Not necessarily.* The AI wrote that nothing was found.* B B-found_after_all Source ↗ Next: .* No source given A A-no_source Next: .* C .*Next: /, 'the kinds in order, each with its cards; then the cards with another reason');
+  assert.equal(mixed.split('Next:').length - 1, 4);
+  assert.equal(mixed.split('goes back to the page').length - 1, 1, 'why it is compared is said once');
+  assert.doesNotMatch(said([card('C', 'offline')]), /goes back to the page/, 'only with sentences to compare');
+});
+
+test('a sentence with a page has the way to it, with the words its series leads in with; a run again is not the first choice when comparing is', () => {
+  const open = (...sentences) => {
+    const modal = new M.TrustShortfallModal({}, [{ id: 'a', title: 'A', level: 2, path: 'a.md', gap: 'numbers', sentences }], () => {}, () => {});
+    modal.open();
+    return modal;
+  };
+  const bare = open({ said: 's', group: 'unconfirmed' });
+  assert.match(text(bare.contentEl), /not yet confirmed.* Next: if you will use these/, 'no page to open: not told to open one');
+  assert.equal(btns(bare.modalEl).at(-1).hasClass('mod-cta'), true);
+  assert.match(text(open({ said: 'read', group: 'unconfirmed', url: 'https://a.org', read: true }, { said: 'unread', group: 'unconfirmed', url: 'https://b.org', read: false }).contentEl), /unread .* read /, 'the page nobody read comes first');
+  const one = open({ said: 'Japan 7,550', text: '2025/26 (1,000 bags): Japan 7,550', group: 'unconfirmed', url: 'https://usda.gov/coffee', read: true }, { said: 's2', group: 'unconfirmed' }, { said: 's3', group: 'unconfirmed', url: 'javascript:alert(1)' });
+  const links = dom.findAll(one.contentEl, el => el.tag === 'a');
+  assert.deepEqual(links.map(link => link.attrs.href), ['https://usda.gov/coffee'], 'no page, or no web address: no link');
+  assert.match(text(one.contentEl), /2025\/26 \(1,000 bags\): Japan 7,550 Source/);
+  assert.equal(dom.findAll(one.contentEl, el => el.tag === 'strong').length, 1, 'one card: its name once');
+  assert.equal(btns(one.modalEl).at(-1).hasClass('mod-cta'), false);
+  assert.equal(btns(open({ said: 's', group: 'no_source' }).modalEl).at(-1).hasClass('mod-cta'), true);
 });
 
 test('a click on a sentence closes the window and opens the note at it', () => {
   const shown = [];
-  const left = [{ id: 'a', title: 'A', level: 2, path: 'a.md', gap: 'numbers', sentences: ['s1', 's2'] }];
+  const left = [{ id: 'a', title: 'A', level: 2, path: 'a.md', gap: 'numbers', sentences: [{ said: 's1', group: 'unconfirmed' }, { said: 's2', text: 'In 2025: s2', group: 'unconfirmed' }] }];
   const modal = new M.TrustShortfallModal({}, left, () => {}, (card, sentence) => shown.push([card.path, sentence]));
   modal.open();
   btns(modal.contentEl)[1].click();

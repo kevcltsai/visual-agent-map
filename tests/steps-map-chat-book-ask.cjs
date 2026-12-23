@@ -370,13 +370,13 @@ test('05: both entries run the same check, and the Claude switch is not a choice
   assert.match(choices, /useClaudeSonnet[\s\S]*cliModel = CLAUDE_ONLY_MODEL/);
   assert.doesNotMatch(choices.match(/export async function useClaudeSonnet[\s\S]*?\n}/)[0], /cliModelChosen/);
   assert.match(read('experiences/visual-map/book-start.ts'), /this\.plugin\.bookAiBlocked\?\.\(\)/);
-  assert.match(read('experiences/visual-map/view.ts'), /bookAiBlocked: \(\) => this\.plugin\.bookAiBlocked\(\)/);
+  assert.match(read('experiences/visual-map/opening-screen-port.ts'), /bookAiBlocked: \(\) => plugin\.bookAiBlocked\(\(\) => chat\(\)\?\.focusInput\(\)\)/);
   assert.doesNotMatch(read('experiences/visual-map/book-pipeline-start-modal.ts'), /claudeAuto/, 'the start card shows the book models themselves');
   assert.match(read('ui/ai-setup-modal.ts'), /aiOfficialPage/);
 });
 
 test('06: the chat send runs the same AI check (the card itself: steps-ai-setup.cjs)', () => {
-  assert.match(read('experiences/visual-map/view.ts'), /aiBlocked: \(\) => this\.plugin\.bookAiBlocked\?\.\(\) \?\? false/);
+  assert.match(read('experiences/visual-map/view.ts'), /aiBlocked: \(\) => this\.plugin\.bookAiBlocked\?\.\(\(\) => this\.chat\?\.focusInput\(\)\) \?\? false/);
   assert.equal(t('ui.ai_setup_title'), 'Connect an AI tool');
   assert.doesNotMatch(t('ui.ai_setup_intro'), /book/i);
 });

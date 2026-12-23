@@ -2,6 +2,7 @@ import { accessSync, chmodSync, constants, copyFileSync, existsSync, mkdirSync, 
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { assertRecordFolder, DEFAULT_TOKEN_LIMIT } from "./provider-record.mjs";
 
 // Stub-mode fail-closed guard (harness side only). A provider call that no stub caught runs one of these shims instead of the
 // real claude / codex: it appends "<provider>\t<args>\t<cwd>" to calls.log, prints which provider and arguments were called, and
@@ -15,6 +16,15 @@ export function parseLive(value) {
   if (provider !== "claude") throw new Error(`--live=${value}: only claude can be let through (provider "${provider}" stays blocked).`);
   if (!/^[A-Za-z0-9._-]+(,[A-Za-z0-9._-]+)*$/.test(model ?? "")) throw new Error(`--live=${value}: give a model such as sonnet, or several as opus,haiku (letters, digits, . _ - only).`);
   return { provider, model: model.toLowerCase() };
+}
+
+// `--record=<folder>` and `--token-limit=<n>` on top of --live: every call that is let through goes through scripts/provider-record.mjs.
+export function withRecording(live, folder, limit) {
+  if (folder === undefined && limit === undefined) return live;
+  if (!live) throw new Error("--record needs --live=<model>: only a call that is let through can be recorded.");
+  if (folder === undefined) throw new Error("--token-limit needs --record=<folder>: the brake counts the recorded calls.");
+  if (limit !== undefined && !/^[1-9]\d*$/.test(limit)) throw new Error(`--token-limit=${limit}: give a whole number above 0.`);
+  return { ...live, record: { folder: assertRecordFolder(folder), limit: Number(limit ?? DEFAULT_TOKEN_LIMIT) } };
 }
 
 const guardFolder = join(".ob" + "sidian", "vam-provider-guard");
@@ -46,13 +56,16 @@ export function installProviderGuard(configDir, { live = null, env = process.env
   // Scripted replay (scripts/provider-replay.mjs): active only while a scenario has written replay.json next to the shims.
   const replay = join(directory, "replay.mjs");
   copyFileSync(fileURLToPath(new URL("./provider-replay.mjs", import.meta.url)), replay);
+  const recorder = join(directory, "record.mjs");
+  if (live?.record) copyFileSync(fileURLToPath(new URL("./provider-record.mjs", import.meta.url)), recorder);
+  const passOn = live?.record ? [process.execPath, recorder, live.record.folder, String(live.record.limit), real].map(quote).join(" ") : real && quote(real);
   for (const provider of ["claude", "codex"]) {
     const shim = join(directory, provider);
     // A test Obsidian has a HOME of its own, so it cannot take the owner's CLI socket; the Claude CLI finds its login only in the real one.
     const allow = provider === "claude" && live ? `model=""; prev=""
 for a in "$@"; do [ "$prev" = "--model" ] && model="$a"; prev="$a"; done
 lower=$(printf '%s' "$model" | tr 'A-Z' 'a-z')
-case "$lower" in ${live.model.split(",").map(name => `*${name}*`).join("|")}) printf 'claude\\t%s\\t%s\\n' "$*" "$PWD" >> ${quote(join(directory, "live.log"))}; export HOME=${quote(homedir())}; exec ${quote(real)} "$@" ;; esac
+case "$lower" in ${live.model.split(",").map(name => `*${name}*`).join("|")}) printf 'claude\\t%s\\t%s\\n' "$*" "$PWD" >> ${quote(join(directory, "live.log"))}; export HOME=${quote(homedir())}; exec ${passOn} "$@" ;; esac
 ` : "";
     writeFileSync(shim, `#!/bin/sh
 [ -f ${quote(join(directory, "replay.json"))} ] && exec ${quote(process.execPath)} ${quote(replay)} ${provider} "$@"

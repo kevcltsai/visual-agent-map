@@ -66,7 +66,9 @@ import { ChatTaskDetail } from "./chat-task-detail";
 import { ChatChips } from "./chat-chips";
 import { ChatTaskLine } from "./chat-task-line";
 import { ModelMenu } from "./model-menu";
-import { drawMapChatExampleThumb } from "./map-chat-example-thumbs";
+import { renderExampleTiles } from "./map-chat-example-tiles";
+import { OpeningTip } from "./map-chat-opening-tip";
+export { openingScreenHost } from "./opening-screen-port";
 export * from "./map-chat-types";
 
 /** The lines that are results of actions (what the next round of a continuation is told), without the explanation notes. */
@@ -358,6 +360,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private get resizerEl(): HTMLElement {
     return this.resizer.resizerEl;
   }
+  private openingTipPart?: OpeningTip;
+  get openingTip(): OpeningTip {
+    return (this.openingTipPart ??= new OpeningTip(this, this.host, () => this.inputEl));
+  }
   private bookFlowPart?: ChatBookAsk;
   private get bookFlow(): ChatBookAsk {
     return (this.bookFlowPart ??= new ChatBookAsk({
@@ -371,7 +377,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       send: () => this.host.send(),
       canStartBook: () => !!this.host.startBook,
       hasChapters: () => this.host.hasChapters?.(),
-      aiBlocked: () => this.host.bookAiBlocked?.() ?? false,
+      aiBlocked: text => !!this.host.bookAiBlocked?.() && this.openingTip.blocked(text),
       bookReady: () => this.host.bookReady?.()
     }));
   }
@@ -691,6 +697,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     else if (mode === "hero") this.place(parent, null);
     if (mode === "side") this.place(parent, parent.firstChild);
     this.resizer.loadWidth(this.host.width?.());
+    this.openingTip.fill();
     this.applyOpen();
     this.refreshNote();
     this.refreshControls();
@@ -716,6 +723,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   /** The view is closing: release subscriptions, resize listeners and all scheduled paints. */
   dispose(): void {
     this.improveKey.dispose();
+    this.openingTip.dispose();
     this.plusMenu.dispose();
     this.settingsPopover.dispose();
     this.headMenu.dispose();
@@ -1787,6 +1795,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     // Opening screen only: a secondary way in that needs no model. Tab order: the chips, the message field, the controls.
     this.heroActionsEl = this.bodyEl.createDiv({ cls: "vam-map-chat-hero-actions" });
     this.heroActionsEl.hidden = true;
+    this.openingTip.build(this.heroActionsEl);
     this.examplesEl = this.heroActionsEl.createDiv({
       cls: "vam-map-chat-examples",
       attr: { role: "group", "aria-label": t("ui.map_chat_examples_label") }
@@ -1862,12 +1871,11 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.stopEl.addEventListener("click", () => this.host.stop());
   }
   private buildInputEvents(): void {
-    this.inputEl.addEventListener("compositionstart", () => {
-      this.composing = true;
-    });
-    this.inputEl.addEventListener("compositionend", () => {
-      this.composing = false;
-    });
+    for (const name of ["compositionstart", "compositionend"] as const)
+      this.inputEl.addEventListener(name, () => {
+        this.composing = name === "compositionstart";
+        this.openingTip.typed();
+      });
     this.inputEl.addEventListener("keydown", event => this.onKey(event));
     this.inputEl.addEventListener("input", () => this.draftChanged());
     // The visible note can change without any event the view hears (a collapsed sidebar, say); focusing the field is the last look before typing.
@@ -1876,6 +1884,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   /** The text of the message field changed, by typing or by a button. */
   draftChanged(): void {
     this.improveKey.draftChanged();
+    this.openingTip.typed();
     this.renderSteerHint();
     this.cardBar.task.render();
     if (!this.working && this.draft.trim()) this.host.prewarm?.();
@@ -1982,6 +1991,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.emptyMapEl.setText(t("ui.create_an_empty_mind_map"));
     this.examplesEl.setAttr("aria-label", t("ui.map_chat_examples_label"));
     this.renderExamples();
+    this.openingTip.render();
     this.chipsEl.setAttr("aria-label", t("ui.map_chat_references"));
     this.inputEl.setAttr("aria-label", t("ui.map_chat_input_label"));
     this.resumeBlock.renderResumeButton();
@@ -2036,30 +2046,17 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
 
   /** The opening screen's examples: each fills the field with a sentence and selects its one blank, so typing replaces it. */
   private renderExamples(): void {
-    this.examplesEl.empty();
-    for (const example of MAP_CHAT_EXAMPLES) {
-      const button = this.examplesEl.createEl("button", {
-        cls: "vam-map-chat-example",
-        attr: { type: "button", title: t(example.prompt) }
-      });
-      // The picture shows the result the sentence builds; the label sits under it and the sentence it fills is the tooltip.
-      const picture = button.createSpan({ cls: "vam-map-chat-example-thumb", attr: { "aria-hidden": "true" } });
-      drawMapChatExampleThumb(picture, example.thumb);
-      const caption = button.createSpan({ cls: "vam-map-chat-example-caption" });
-      caption.createSpan({ cls: "vam-map-chat-example-name", text: t(example.label) });
-      // A click only fills the field; sending is the owner's own Enter or send key.
-      button.addEventListener("click", () => {
-        const text = t(example.prompt);
-        const slot = t(example.slot);
-        this.inputEl.value = text;
-        this.bookFlow.setIntent(example.book);
-        this.renderSteerHint();
-        this.inputEl.focus();
-        const at = text.indexOf(slot);
-        if (at < 0) this.inputEl.setSelectionRange(text.length, text.length);
-        else this.inputEl.setSelectionRange(at, at + slot.length);
-      });
-    }
+    renderExampleTiles(this.examplesEl, MAP_CHAT_EXAMPLES, (text, slot, book) => this.fillDraft(text, slot, book));
+  }
+  /** Puts `text` in the message field and selects `slot` in it, so typing replaces it. Never sends: sending is the owner's own key. */
+  fillDraft(text: string, slot: string, book = false): void {
+    this.inputEl.value = text;
+    this.bookFlow.setIntent(book);
+    this.openingTip.typed();
+    this.renderSteerHint();
+    this.inputEl.focus();
+    const at = text.indexOf(slot);
+    this.inputEl.setSelectionRange(at < 0 ? text.length : at, at < 0 ? text.length : at + slot.length);
   }
   /** The finished reply offers ways to upgrade the tree it built; they show once something it wrote is on the map (a plan: once applied). */
   attachUpgrades(upgrades: MapChatUpgrade[], heldResearch = false): void {
@@ -2211,6 +2208,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.emptyMapEl.toggleClass("is-hidden", !showEmptyMap);
     this.heroActionsEl.hidden = !hero;
     this.heroActionsEl.toggleClass("is-hidden", !hero);
+    this.openingTip.render();
     this.placeHeadAndEmptyMap(hero, hero ? this.heroActionsEl : null);
     this.heroTitleEl.hidden = !hero;
     this.heroTitleEl.toggleClass("is-hidden", !hero);
@@ -2249,8 +2247,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   /** Puts the model list back in step with what the view remembers. */
   private refreshControls(): void {
     if (!this.built) return;
-    // The model decides whether a chosen picture can go along.
+    // The model decides whether a chosen picture can go along; an AI tool found meanwhile takes the example line away.
     this.renderChips();
+    this.openingTip.render();
   }
 
   /** The switch follows the host's value (a repainted panel keeps the view's state); also the flow block, which only shows while it is on. */

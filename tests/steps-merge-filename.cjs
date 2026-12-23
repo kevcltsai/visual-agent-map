@@ -137,7 +137,7 @@ test('book map, same-level merge: links rewritten at commit leave the new chapte
   assert.equal(bodyStateRaw(h.contents.get(node.path)), 'clean', 'still clean after undo and redo');
 });
 
-for (const book of [false, true]) test(`${book ? 'book map' : 'mind map'}: a merge of looked-up cards that link to each other shows 中 at once, after redo too`, async () => {
+for (const book of [false, true]) test(`${book ? 'book map' : 'mind map'}: a merge of cards compared with their pages that link to each other shows 中 at once, after redo too`, async () => {
   const { trustLevel } = S.load('core/card-trust.ts');
   for (const into of ['parent', 'new card']) {
     const h = await bookHarness(['Users', 'Kid1', 'Kid2']);
@@ -145,7 +145,7 @@ for (const book of [false, true]) test(`${book ? 'book map' : 'mind map'}: a mer
     const [parent, k1, k2] = h.nodes;
     k1.parentId = parent.id; k2.parentId = parent.id;
     for (const node of h.nodes)
-      await h.repo.updateNote(node.path, { status: 'completed', researchMode: 'research', aiDetail: 'rewrite', researchRetrievedAt: '2026-12-22T10:00:00.000Z', summary: `Found ${node.id}`, detail: `Found ${node.id}${node === k1 ? ', see [[Kid2]].' : ''}` });
+      await h.repo.updateNote(node.path, { status: 'completed', researchMode: 'research', aiDetail: 'rewrite', researchRetrievedAt: '2026-12-22T10:00:00.000Z', researchChecked: 'part', summary: `Found ${node.id}`, detail: `Found ${node.id}${node === k1 ? ', see [[Kid2]].' : ''}` });
     await h.repo.saveMap(MAP, h.view.map);
     await h.view.mapWrite.hydrate();
     const ids = new Set(h.nodes.map(node => node.id));

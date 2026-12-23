@@ -8,6 +8,7 @@ import type { DetailTemplate } from "../ai/detail-templates";
 import { clampMapChatWidth, MAP_CHAT_WIDTH_DEFAULT } from "./map-chat-layout";
 import type { FeedbackState } from "./feedback/invitation";
 import { builtinPlainTemplates, type PlainTemplate } from "./plain-language/templates";
+import { normalizeBeginnerGuide, type BeginnerGuideState } from "./beginner-guide";
 
 /** Minutes offered for the AI task time limit; 3 is the default. */
 export const AI_TASK_TIMEOUT_CHOICES = [3, 5, 10, 20, 30] as const;
@@ -115,6 +116,8 @@ export interface Settings {
   legendSeen: number;
   /** How maps are looked at: one level at a time, or every card with its summary. The way used last counts for every map. */
   mapView: "levels" | "all";
+  /** The opening screen: the example line was closed; a question kept until an AI is connected. */
+  beginnerGuide: BeginnerGuideState;
   /** Fingerprint of the recovery files the startup notice already reported; absent when none were left. */
   reportedRecoveryFiles?: string;
   /** What this device remembers about inviting to the feedback survey; never sent. */
@@ -177,7 +180,8 @@ export const DEFAULT_SETTINGS: Settings = {
   workspaceInitialized: false,
   canvasHintSeen: false,
   legendSeen: 0,
-  mapView: "levels"
+  mapView: "levels",
+  beginnerGuide: normalizeBeginnerGuide(undefined)
 };
 
 /** Saved width of the map chat's side window: a whole number from 280 to 560; anything else is the default. */

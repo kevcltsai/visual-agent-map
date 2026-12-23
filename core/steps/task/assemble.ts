@@ -90,6 +90,7 @@ import {
   PLAN_FIGURES,
   SOURCE_QUOTES,
   CLAIMS,
+  OWN_WORDS,
   RESEARCH_OUTLINE,
   SYNTHESIZE,
   SYNTHESIZE_FRESH,
@@ -510,7 +511,10 @@ export function assembleTaskPrompt(
       )
     );
   if (sourceQuotesWanted(context)) add(fixed(inLanguage(SOURCE_QUOTES, language), "source-quotes"));
-  if (claimsWanted(context)) add(fixed(inLanguage(CLAIMS, language), "claims"));
+  if (claimsWanted(context)) {
+    add(fixed(inLanguage(CLAIMS, language), "claims"));
+    add(fixed(inLanguage(OWN_WORDS, language), "own-words"));
+  }
   if (wantsNotePreview(context))
     add(
       previewCoversExistingNote(context)

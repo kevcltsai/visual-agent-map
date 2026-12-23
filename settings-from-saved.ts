@@ -18,6 +18,7 @@ import {
 } from "./core/repository-settings";
 import { normalizeFeedbackState } from "./core/feedback/invitation";
 import { modelSettingsBackup } from "./core/model-settings-migration";
+import { normalizeBeginnerGuide } from "./core/beginner-guide";
 import { initialUiLanguage } from "./i18n";
 import { clampPreviewScale, legacyPreviewScale } from "./ui/preview-utils";
 
@@ -195,6 +196,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     canvasHintSeen: saved?.canvasHintSeen === true,
     mapView: saved?.mapView === "all" ? "all" : "levels",
     legendSeen: typeof saved?.legendSeen === "number" ? saved.legendSeen : 0,
+    beginnerGuide: normalizeBeginnerGuide(saved?.beginnerGuide),
     ...(typeof saved?.reportedRecoveryFiles === "string" && saved.reportedRecoveryFiles
       ? { reportedRecoveryFiles: saved.reportedRecoveryFiles }
       : {}),

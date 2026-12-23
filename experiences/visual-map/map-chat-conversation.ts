@@ -51,6 +51,7 @@ import { bookPlanDiff, bookStructureCard, bookThreadDiff } from "./book-plan-dif
 import { planGhostRelations, planGhostSpecs, type PlanGhostRelation, type PlanGhostSpec } from "./chat-plan-preview";
 import type { TransactionEntry } from "./map-transaction";
 import type { MapChatTurnRecord, TurnEndFields } from "./map-chat-turn-record";
+import type { ChatPreviewAnchor, ChatPreviewMove } from "./map-chat-types";
 import { TopicChatSteers, type TopicSteerEntry } from "./topic-chat-steer";
 
 /** The part of the chat window the plan flow uses. */
@@ -91,24 +92,8 @@ export type ChatTurnPanel = ChatPlanPanel &
     | "markStopped"
     | "focusInput"
   > &
-  // The question before a book outline: a panel without it (a test double) never asks.
-  Partial<Pick<MapChatPanel, "askBookFirst" | "focusBookAsk">>;
-/** One anchor a pending plan would place (drawn as a dashed dot). */
-export interface ChatPreviewAnchor {
-  imageId: string;
-  x: number;
-  y: number;
-  note: string;
-}
-/** One anchor a pending plan would move: the dashed dot is drawn at `x`, `y`, a light link to where the anchor is now. */
-export interface ChatPreviewMove {
-  imageId: string;
-  anchorId: string;
-  x: number;
-  y: number;
-  /** The picture file the position was meant for; a picture replaced by another file is no longer drawn on. */
-  imageRef?: string;
-}
+  // The question before a book outline and the opening screen's kept question: a panel without them (a test double) never asks or keeps.
+  Partial<Pick<MapChatPanel, "askBookFirst" | "focusBookAsk" | "openingTip">>;
 /** What applying a plan is given beyond the reply: the context the basis is judged by and where the started work is collected. */
 export interface ChatPlanApplyOptions {
   context: Pick<MapChatContext, "basis" | "parents">;
@@ -190,11 +175,11 @@ export interface MapChatConversationPorts {
     signal: AbortSignal,
     choice: ModelChoice
   ): Promise<MapChatRequest>;
-  /** `explained`: the answer is no and a card or notice already told the user why, so no "not sent" notice is added. */
+  /** `explained`: the answer is no and a card or notice already told the user why, so no "not sent" notice is added. `cardClosed`: that card is gone. */
   confirmAiUsage(
     model: string,
     run: () => Promise<void>,
-    hooks: { noticeOpening?: () => void; explained?: () => void }
+    hooks: { noticeOpening?: () => void; explained?: () => void; cardClosed?: () => void }
   ): Promise<boolean>;
   beginRecord(turn: MapChatTurnHandle, request: MapChatRequest, origin: MapChatOrigin): MapChatTurnRecord | null;
   endRecord(status: RecordTurnStatus, fields?: TurnEndFields): void;
@@ -851,9 +836,14 @@ export class MapChatConversation {
     const notSent = (): string => t(again ? "ui.map_chat_not_sent_kept" : "ui.map_chat_not_sent_draft");
     // Building the request can call the AI (source condensing, past-card ranking): it starts only once this model's usage notice is
     // accepted. A notice already accepted opens nothing here, and the question below then asks nothing.
+    // After the panel is back on the opening screen. A retry or an automatic round has no typed question to keep.
+    const keepQuestion = (): void => {
+      if (!again) chat.openingTip?.blocked(message);
+    };
     if (this.ports.aiBlocked?.()) {
       // The setup card is open and says what to do; the text is back in the box.
       abandon(undefined, "not_ready");
+      keepQuestion();
       return;
     }
     const choice = (run.choice ??= this.ports.modelChoice());
@@ -863,6 +853,7 @@ export class MapChatConversation {
       try {
         ready = await this.ports.confirmAiUsage(choice.model, async () => {}, {
           explained: () => (explained = true),
+          cardClosed: () => chat.focusInput(),
           noticeOpening: () => {
             if (preparingCurrent()) chat.setStage("consent");
           }
@@ -877,6 +868,7 @@ export class MapChatConversation {
       }
       if (!ready) {
         abandon(explained ? undefined : notSent(), "not_ready");
+        if (explained) keepQuestion();
         return;
       }
       chat.setStage("preparing");
@@ -904,6 +896,7 @@ export class MapChatConversation {
             return;
           }
           sent = true;
+          if (!autoOrigin) chat.openingTip?.wentOut();
           if (this.prepAbandon === stopPreparing) this.prepAbandon = null;
           // Conversation record (switch on): the turn is written from here, not before (a send taken back leaves no trace).
           const record = this.ports.beginRecord(turn, request, origin);

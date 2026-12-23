@@ -59,7 +59,12 @@ export function patchResearchMarks(
     () => prose(before),
     () => prose(after())
   );
-  patchChecked(fm, patch, () => prose(after()));
+  patchChecked(
+    fm,
+    patch,
+    () => prose(before),
+    () => prose(after())
+  );
   if (patch.researchOverview) fm[OVERVIEW_KEY] = true;
   else if (patch.researchOverview === false) delete fm[OVERVIEW_KEY];
   if (patch.researchDepthMark) fm[DEPTH_KEY] = patch.researchDepthMark;

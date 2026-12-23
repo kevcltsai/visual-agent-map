@@ -1833,11 +1833,11 @@ integrationTest('parent merge (structure): the parent keeps its card, id, path, 
 });
 integrationTest('a merge shows the level of its weakest card, into a researched or a blank parent and into a new card; a later edit makes it 低', async () => {
   const { trustLevel } = load('core/card-trust.ts', { obsidian });
-  const lookedUp = { researchRetrievedAt: '2026-12-22T10:00:00.000Z' };
+  const lookedUp = { researchRetrievedAt: '2026-12-22T10:00:00.000Z', researchChecked: 'part' };
   const fill = (h, card, name, extra) => h.repo.updateNote(card.path, { status: 'completed', researchMode: 'research', aiDetail: 'rewrite', summary: `Found ${name}`, detail: `Found ${name}, https://example.com/${name}`, ...extra });
   for (const into of ['researched parent', 'blank parent', 'new card'])
     for (const [all, level] of [[true, 2], [false, 1]]) {
-      const h = await mergeHarness(), kids = [h.sources[0], h.sources[2]], label = `${into}, every card looked up: ${all}`;
+      const h = await mergeHarness(), kids = [h.sources[0], h.sources[2]], label = `${into}, every card compared with its pages: ${all}`;
       await fill(h, kids[0], 'a', lookedUp); await fill(h, kids[1], 'b', all ? lookedUp : { webBasis: 'memory' });
       if (into === 'researched parent') await fill(h, h.parent, 'parent', lookedUp);
       else await h.repo.updateNote(h.parent.path, { researchMode: 'research' });
@@ -1857,7 +1857,7 @@ integrationTest('a merge shows the level of its weakest card, into a researched 
 integrationTest('a merge into a new card brings along the summary of a card that has nothing else, and counts it in the level', async () => {
   const { trustLevel } = load('core/card-trust.ts', { obsidian });
   const h = await mergeHarness(), kids = [h.sources[0], h.sources[1]];
-  await h.repo.updateNote(kids[0].path, { status: 'completed', researchMode: 'research', aiDetail: 'rewrite', summary: 'Found a', detail: 'Found a', researchRetrievedAt: '2026-12-22T10:00:00.000Z' });
+  await h.repo.updateNote(kids[0].path, { status: 'completed', researchMode: 'research', aiDetail: 'rewrite', summary: 'Found a', detail: 'Found a', researchRetrievedAt: '2026-12-22T10:00:00.000Z', researchChecked: 'part' });
   await h.repo.updateNote(kids[1].path, { summary: 'My own guess' });
   await h.view.mapWrite.hydrate();
   const before = new Set((await h.repo.readMap(h.path)).nodes.map(node => node.id));

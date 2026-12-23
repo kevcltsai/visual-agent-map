@@ -576,9 +576,27 @@ export interface MapChatHost {
   steer?(): void;
   /** The opening screen's secondary button: a new empty map through the name box, no AI. Absent: no button. */
   createEmptyMap?(): void;
+  /**
+   * The one line between the opening screen's message field and its tiles; it opens a finished example (view only, no AI, nothing
+   * written). `visible` says whether it shows now (see showExampleEntry), from what is known already; `open` keeps the line;
+   * `dismiss` closes it for good; `lookAgain` looks for the AI tools again. Absent: no line.
+   */
+  exampleEntry?: { visible(): boolean; open(): void; dismiss(): void; lookAgain(): void };
+  /**
+   * The opening screen's question held back because no AI tool was found. `text` is the kept question ("" for none), `hold` keeps
+   * one, `follow` takes over a change of it (written to disk a moment later, at the latest by `settle` or when Obsidian quits),
+   * `drop` forgets it.
+   */
+  savedQuestion?: {
+    text(): string;
+    hold(text: string): void;
+    follow(text: string): void;
+    settle(): void;
+    drop(): void;
+  };
   /** The book start card (the toolbar's "Picture book"), opened from the button under a reply that built a book outline. */
   startBook?(prefill?: { reader?: string; minutes: number }): void;
-  /** True when no AI tool is usable: the setup card has opened and the book question must wait. Absent: never blocked. */
+  /** True when no AI tool is usable: the setup card has opened and the book question must wait. Closing the card puts the cursor back in the message field. Absent: never blocked. */
   bookAiBlocked?(): boolean;
   /** The map already has chapter cards (a card with a parent): a book request then goes to the start card, with no question. Absent: no question. */
   hasChapters?(): boolean;
@@ -695,3 +713,20 @@ export function droppedLinkTarget(text: string): string | null {
 
 /** Result lines that are notes: shown, but not counted as results. */
 export const chatNoteTexts = (): string[] => [t("ui.map_chat_not_undoable"), t("ui.map_chat_auto_layout_added")];
+
+/** One anchor a pending plan would place (drawn as a dashed dot). */
+export interface ChatPreviewAnchor {
+  imageId: string;
+  x: number;
+  y: number;
+  note: string;
+}
+/** One anchor a pending plan would move: the dashed dot is drawn at `x`, `y`, a light link to where the anchor is now. */
+export interface ChatPreviewMove {
+  imageId: string;
+  anchorId: string;
+  x: number;
+  y: number;
+  /** The picture file the position was meant for; a picture replaced by another file is no longer drawn on. */
+  imageRef?: string;
+}

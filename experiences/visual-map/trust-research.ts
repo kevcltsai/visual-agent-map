@@ -3,7 +3,7 @@ import type { ReferenceGroup } from "../../ai/reference-materials";
 import { withoutBookTrees } from "../../core/book-tree";
 import { trustLevel, type TrustLevel } from "../../core/card-trust";
 import { isPureAiDetail, summaryOwner } from "../../core/detail-ai-hash";
-import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
+import type { OpenReason, ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
 import type { MapDocument, MapNode } from "../../map-model";
@@ -69,13 +69,19 @@ export function trustGap(topic: Pick<ChatWorkTopic, "status" | "proof">, web = t
   const { proof } = topic;
   if (!proof) return "below"; // put together from the cards below it, never looked up itself
   if (proof.skipped) return "check";
-  // Looked at again at another source: what is left are sentences, whichever page did not open.
-  if (proof.settled && proof.open?.length) return "numbers";
-  if (proof.noSources || (!proof.settled && proof.unreadable > 0)) return "pages";
+  if (proof.compared !== undefined) {
+    if (!proof.openNumbers) return proof.compared > 0 ? "changed" : "nothing";
+    return proof.openFrom?.length && proof.openFrom.every(item => item.read === false) ? "pages" : "numbers";
+  }
+  if (proof.noSources || proof.unreadable > 0) return "pages";
   if (gapNumbers(proof) > 0) return "numbers";
   return (proof.claimsChecked ?? 0) > 0 ? "changed" : "nothing";
 }
 const gapNumbers = (proof: ResearchProofOutcome): number => proof.unverified + proof.unchanged + (proof.uncovered ?? 0);
+
+/** The open sentences with their reasons; one without a record is only known to be unconfirmed. */
+const openSentencesOf = (proof: ResearchProofOutcome | undefined): readonly OpenReason[] | undefined =>
+  proof?.openFrom ?? proof?.open?.map(said => ({ said, group: "unconfirmed" as const }));
 
 const GAP_WHY = {
   unfinished: "ui.trust_gap_unfinished",
@@ -106,9 +112,16 @@ export interface TrustShortfall {
   gap: TrustGap;
   /** The card's note file. */
   path: string;
-  /** The sentences no source was found to hold, so the user knows which ones to look at. */
-  sentences?: string[];
+  /** The sentences not found to say what their page says, with the kind and the page of each, so the user knows which ones to look at. */
+  sentences?: readonly OpenReason[];
 }
+
+/** The kinds of open sentences, in the order shown: each has its own next step, said once under it. */
+const OPEN_KINDS = [
+  { group: "unconfirmed", title: "ui.trust_open_unconfirmed", next: "ui.trust_open_unconfirmed_next" },
+  { group: "found_after_all", title: "ui.trust_open_found", next: "ui.trust_open_found_next" },
+  { group: "no_source", title: "ui.trust_open_no_source", next: "ui.trust_next_sentences" }
+] as const;
 
 /** Which cards to research: a list to pick from, about how many tokens it takes, and the start. */
 export class TrustResearchModal extends Modal {
@@ -228,57 +241,95 @@ export class TrustShortfallModal extends Modal {
     const { contentEl } = this;
     this.titleEl.setText(t("ui.trust_left_title_0", this.cards.length));
     this.modalEl.addClass("vam-trust-modal");
+    const list = contentEl.createDiv("vam-trust-left");
+    const open = this.cards.filter(card => card.sentences?.length);
+    const rest = this.cards.filter(card => !card.sentences?.length);
+    const alone = this.cards.length === 1;
+    if (open.length) list.createEl("p", { cls: "vam-trust-left-why", text: t("ui.trust_open_why") });
+    // One card: its name once, then the kinds. More: the kinds first, so each next step is said once for all the cards.
+    if (alone && open.length) this.name(list, open[0]);
+    let onlyCompare = open.length > 0 && !rest.length;
+    for (const kind of OPEN_KINDS) {
+      const cards = open.flatMap(card => {
+        // First the ones whose page nobody read: they are what keeps the card below 高.
+        const all = card.sentences!.filter(item => item.group === kind.group);
+        const some = [...all.filter(item => item.read === false), ...all.filter(item => item.read !== false)];
+        return some.length ? [{ card, some }] : [];
+      });
+      if (!cards.length) continue;
+      // No page to open for any of them: comparing is not a step the user can take, so it is another run.
+      const compare = kind.group === "unconfirmed" && cards.some(({ some }) => some.some(item => item.url));
+      if (!compare) onlyCompare = false;
+      const group = list.createDiv("vam-trust-left-group");
+      group.createEl("h3", { cls: "vam-trust-left-kind", text: t(kind.title) });
+      for (const { card, some } of cards) {
+        const row = group.createDiv("vam-trust-left-row");
+        if (!alone) this.name(row, card);
+        this.sentences(row, card, some);
+      }
+      group.createDiv({
+        cls: "vam-trust-left-next",
+        text: t(kind.group === "unconfirmed" && !compare ? "ui.trust_next_sentences" : kind.next)
+      });
+    }
     // Said once for all the cards it is the next step of: above the button when it is the same for every card.
     const byNext = new Map<string, TrustShortfall[]>();
-    for (const card of this.cards) {
-      const next = t(card.sentences?.length ? "ui.trust_next_sentences" : GAP_NEXT[card.gap]);
+    for (const card of rest) {
+      const next = t(GAP_NEXT[card.gap]);
       byNext.set(next, [...(byNext.get(next) ?? []), card]);
     }
-    const list = contentEl.createDiv("vam-trust-left");
     for (const [next, cards] of byNext) {
       const group = list.createDiv("vam-trust-left-group");
       for (const card of cards) {
         const row = group.createDiv("vam-trust-left-row");
-        const name = row.createDiv("vam-trust-left-name");
-        trustSample(name, card.level);
-        name.createEl("strong", { text: card.title, attr: { dir: "auto" } });
-        row.createDiv({
-          text: t(card.gap === "numbers" && card.sentences?.length ? "ui.trust_gap_sentences" : GAP_WHY[card.gap])
-        });
-        this.sentences(row, card);
+        this.name(row, card);
+        row.createDiv({ text: t(GAP_WHY[card.gap]) });
       }
-      (byNext.size > 1 ? group : contentEl).createDiv({ cls: "vam-trust-left-next", text: next });
+      (byNext.size > 1 || open.length ? group : contentEl).createDiv({ cls: "vam-trust-left-next", text: next });
     }
     // Nothing to gain from another run on a card with nothing to check; one put together from the cards below it has to run alone.
-    const alone = this.cards.length === 1;
     const ids = this.cards
       .filter(card => card.gap !== "nothing" && (alone || card.gap !== "below"))
       .map(card => card.id);
     if (!ids.length) return;
-    const again = modalActions(this).createEl("button", { cls: "mod-cta", text: t("ui.trust_again") });
+    const again = modalActions(this).createEl("button", {
+      ...(onlyCompare ? {} : { cls: "mod-cta" }), // comparing them oneself comes first then
+      text: t("ui.trust_again")
+    });
     again.addEventListener("click", () => {
       this.close();
       this.again(ids);
     });
   }
-  /** The first few in sight, the rest one click away, so the next step stays near the top. A click goes to the sentence in the note. */
-  private sentences(row: HTMLElement, card: TrustShortfall): void {
-    const all = card.sentences ?? [];
-    const list = (parent: HTMLElement, some: readonly string[]): void => {
+  private name(parent: HTMLElement, card: TrustShortfall): void {
+    const name = parent.createDiv("vam-trust-left-name");
+    trustSample(name, card.level);
+    name.createEl("strong", { text: card.title, attr: { dir: "auto" } });
+  }
+  /** The first few in sight, the rest one click away, so the next step stays near. A click goes to the sentence in the note, 來源 to its page. */
+  private sentences(row: HTMLElement, card: TrustShortfall, all: readonly OpenReason[]): void {
+    const list = (parent: HTMLElement, some: readonly OpenReason[]): void => {
       const which = parent.createEl("ul", { cls: "vam-trust-left-which" });
-      for (const sentence of some) {
-        const go = which.createEl("li").createEl("button", {
-          text: sentence,
+      for (const { said, text, url } of some) {
+        const item = which.createEl("li");
+        const go = item.createEl("button", {
+          text: text ?? said,
           attr: { type: "button", dir: "auto", title: t("ui.trust_left_show") }
         });
         go.addEventListener("click", () => {
           this.close();
-          this.show(card, sentence);
+          this.show(card, said);
         });
+        if (url && /^https?:\/\//i.test(url))
+          item.createEl("a", {
+            cls: "vam-trust-left-source",
+            text: t("ui.trust_open_source"),
+            attr: { href: url, target: "_blank", rel: "noopener noreferrer" }
+          });
       }
     };
     const shown = this.cards.length > 1 ? 3 : 5;
-    if (all.length) list(row, all.slice(0, shown));
+    list(row, all.slice(0, shown));
     if (all.length <= shown) return;
     const more = row.createEl("details", { cls: "vam-trust-left-more" });
     more.createEl("summary", { text: t("ui.trust_left_more_0", all.length - shown) });
@@ -418,7 +469,7 @@ export class TrustResearch {
       const level = trustLevel(note);
       if (!level || level === 3) continue;
       const gap = trustGap(topic, web);
-      const sentences = gap === "numbers" || gap === "pages" ? topic.proof?.open : undefined;
+      const sentences = gap === "numbers" || gap === "pages" ? openSentencesOf(topic.proof) : undefined;
       left.push({
         id: topic.id,
         title: topic.title,

@@ -178,7 +178,7 @@ import { BookChapterRewrite } from "./book-chapter-rewrite";
 import { errorNotice, stylePickerFor, type StylePicker } from "./note-style-picker";
 import { targetIs } from "../../ui/preview-utils";
 import { hypothesisTagText } from "./hypothesis-label";
-import { MapChatPanel, type MapChatHost } from "./map-chat";
+import { MapChatPanel, openingScreenHost, type MapChatHost } from "./map-chat";
 import { askAiAboutSelectedCard } from "./chat-ask-card";
 import { ChatImageFinder } from "./chat-image-finder";
 import { planChainOf } from "../../core/map-chat-chain";
@@ -745,6 +745,7 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private onMapWindowFocus(): void {
+    this.chat?.openingTip.windowFocused();
     if (!this.mapCanvas.focusRestorePending) return;
     this.mapCanvas.focusRestorePending = false;
     // A text editor reopened while the window was inactive never had focus: the field, not the block around it, gets it back.
@@ -4101,10 +4102,9 @@ export class VisualAgentMapView extends ItemView {
   }
   private chatHost(): MapChatHost {
     return {
-      createEmptyMap: () => this.mapFiles.startBlankMap(),
+      ...openingScreenHost(this.plugin, () => this.chat, this.mapFiles),
       startBook: prefill => void this.startBookPipelineFromUi(prefill ? { prefill } : {}),
       hasChapters: () => !!this.map?.nodes.some(node => node.parentId),
-      bookAiBlocked: () => this.plugin.bookAiBlocked(),
       sendUpgrade: text => {
         const chat = this.chat;
         if (!chat || chat.isBusy || this.mapChatConversation.applying || this.closed) return;
@@ -4263,7 +4263,7 @@ export class VisualAgentMapView extends ItemView {
       selectionIds: () => this.chatControl.chatSelectionIds(),
       imageId: () => this.chatPicture.chatImageId,
       modelChoice: () => this.plugin.currentModelChoice(),
-      aiBlocked: () => this.plugin.bookAiBlocked?.() ?? false,
+      aiBlocked: () => this.plugin.bookAiBlocked?.(() => this.chat?.focusInput()) ?? false,
       usageNoticePending: model => this.plugin.usageNoticePending?.(model) ?? false,
       buildRequest: async (message, origin, signal, choice) => ({
         ...(await this.chatRequest.buildChatRequest(message, this.chat!, origin, signal, choice)),

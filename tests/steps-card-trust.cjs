@@ -5,7 +5,7 @@ const { load, obsidian } = require('./support.cjs');
 const dom = require('./support-dom.cjs');
 const btns = root => dom.findAll(root, el => el.tag === 'button');
 
-const { trustLevel, allMatched, editedSinceAi, basisLookedUp, webBasisOf, noWebSource } = load('core/card-trust.ts', { obsidian });
+const { trustLevel, allMatched, comparedWithPages, editedSinceAi, basisLookedUp, webBasisOf, noWebSource } = load('core/card-trust.ts', { obsidian });
 const { patchChecked, readChecked, shownChecked, CHECKED_KEY } = load('core/research-checked.ts', { obsidian });
 const { detailAiHash, summaryTextHash } = load('core/detail-ai-hash.ts', { obsidian });
 const { unsourcedHash } = load('core/research-unsourced.ts', { obsidian });
@@ -22,11 +22,13 @@ const researched = (extra = {}) => ({
   summaryTextHash: summaryTextHash(prose.summary),
   ...extra
 });
-const checked = note => {
+const checked = (note, researchChecked = true) => {
   const fm = {};
-  patchChecked(fm, { researchChecked: true }, () => note);
+  patchChecked(fm, { researchChecked }, () => note, () => note);
   return { ...note, ...readChecked(fm) };
 };
+/** A full research that was compared with its pages and keeps a number nobody found. */
+const compared = extra => checked(researched(extra), 'part');
 const outcome = extra => ({ fixed: 0, unverified: 0, unreadable: 0, unchanged: 0, noSources: false, claimsChecked: 4, uncovered: 0, ...extra });
 
 test('no web source is not the same as 1: a card that was looked up and then edited, or whose sources did not hold, had one', () => {
@@ -50,7 +52,8 @@ test('a finished card in web mode that never used the web is 1; an older researc
   assert.equal(trustLevel(never), 1);
   assert.equal(trustLevel({ ...never, researchOverview: true }), 1);
   const detail = `${prose.detail}\n\n[^1]: https://example.com/rent`;
-  assert.equal(trustLevel({ ...never, detail, detailAiHash: detailAiHash(detail) }), 2);
+  assert.equal(noWebSource({ ...never, detail, detailAiHash: detailAiHash(detail) }), false);
+  assert.equal(trustLevel({ ...never, detail, detailAiHash: detailAiHash(detail) }), 1, 'it was never compared with that page');
 });
 
 const based = (kind, extra = {}) => {
@@ -75,18 +78,19 @@ test('a text with no look-up of its own is as good as the weakest card it was ma
 test('what a text is made from is judged by the texts, not by how the last run ended', () => {
   const idea = { ...prose, status: 'idea', researchMode: 'research' };
   const empty = { ...idea, summary: '', detail: '' };
-  assert.equal(webBasisOf([researched(), empty]), 'cards', 'a card with nothing to give does not count');
-  assert.equal(webBasisOf([researched(), idea]), 'mixed');
+  assert.equal(webBasisOf([compared(), empty]), 'cards', 'a card with nothing to give does not count');
+  assert.equal(webBasisOf([compared(), idea]), 'mixed');
+  assert.equal(webBasisOf([compared(), researched({ researchOverview: true })]), 'mixed', 'a quick research was not compared with a page');
   assert.equal(webBasisOf([empty]), 'mixed');
-  assert.equal(webBasisOf([researched({ status: 'error' })]), 'cards', 'the text of the research before the failed one');
+  assert.equal(webBasisOf([compared({ status: 'error' })]), 'cards', 'the text of the research before the failed one');
   assert.equal(webBasisOf([{ ...idea, status: 'error' }]), 'mixed');
   for (const status of ['error', 'running'])
     assert.equal(webBasisOf([{ ...idea, status, detailAiHash: undefined, detail: '看 https://example.com/rent' }]), 'mixed', `a link the user pasted, first research ${status}`);
   const old = researched({ researchRetrievedAt: undefined });
-  const from = extra => basisLookedUp({ cards: [researched()], fresh: true, ...extra });
+  const from = extra => basisLookedUp({ cards: [compared()], fresh: true, ...extra });
   assert.equal(from({ own: { ...idea, detail: '' } }), true);
   assert.equal(from({ own: old }), false, 'its own old text is sent to the AI too');
-  assert.equal(from({ own: researched({ status: 'error' }) }), true, 'the retry of a failed integration');
+  assert.equal(from({ own: compared({ status: 'error' }) }), true, 'the retry of a failed integration');
   assert.equal(from({ own: based('mixed') }), true, 'integrated before its cards were researched, now written anew');
   assert.equal(from({ own: based('mixed'), fresh: false }), false, 'a merge keeps the old text');
   assert.equal(from({ own: based('memory') }), false);
@@ -131,18 +135,27 @@ test('a program step (a chart, a proofread fix) carries the record to the new te
   assert.deepEqual(fm, {});
 });
 
-test('a quick research is 2; a full research with no record of its proofread (an old card) is 2', () => {
-  assert.equal(trustLevel(researched({ researchOverview: true })), 2);
-  assert.equal(trustLevel(researched()), 2);
+test('a quick research is 1, and so is a full research with no record of its proofread (an old card): nobody compared it with a page', () => {
+  assert.equal(trustLevel(researched({ researchOverview: true })), 1);
+  assert.equal(trustLevel(researched()), 1);
 });
 
 test('3 needs the proofread record for exactly this text; the record never lifts a quick research', () => {
   assert.equal(trustLevel(checked(researched())), 3);
-  assert.equal(trustLevel(checked(researched({ researchOverview: true }))), 2);
+  assert.equal(trustLevel(checked(researched({ researchOverview: true }))), 1);
 });
 
-test('a full research whose proofread left no check record stays 2 (numbers nothing holds), not 1', () => {
-  assert.equal(trustLevel(researched()), 2);
+test('a full research that was compared and keeps a number nobody found is 2; a fix between cards keeps it so, an edit does not', () => {
+  assert.equal(trustLevel(compared()), 2);
+  const note = checked(researched());
+  const next = { ...note, detail: note.detail.replace('3,000', '3,500') };
+  next.detailAiHash = detailAiHash(next.detail);
+  const write = patch => { const fm = { [CHECKED_KEY]: [...note.researchChecked] }; patchChecked(fm, patch, () => note, () => next); return trustLevel({ ...next, ...readChecked(fm) }); };
+  assert.equal(write({ aiDetail: 'follow-up' }), 2, 'the new words were not compared');
+  assert.equal(write({}), 1);
+  assert.equal(comparedWithPages(outcome({})), true);
+  assert.equal(comparedWithPages(outcome({ noSources: true })), false, 'no page could be read');
+  assert.equal(comparedWithPages(outcome({ skipped: { phase: 'proof', reason: 'timeout' } })), false);
   assert.equal(allMatched(outcome({ uncovered: 2 })), false, 'uncovered numbers: no 3, the level stays 2');
 });
 
@@ -151,9 +164,8 @@ test('a card showing 查不到來源 is 1, also beside a check record; a mark fo
   assert.equal(trustLevel({ ...researched(), ...mark }), 1, 'full research, mark shown');
   assert.equal(trustLevel({ ...checked(researched()), ...mark }), 1, 'a record of the same text does not lift it');
   const stale = { researchUnsourced: [{ count: 3, hash: unsourcedHash({ summary: '別的字', detail: '別的字' }) }] };
-  assert.equal(trustLevel({ ...researched(), ...stale }), 2, 'mark of other text: the full research reads 2');
+  assert.equal(trustLevel({ ...compared(), ...stale }), 2, 'mark of other text: the full research reads 2');
   assert.equal(trustLevel({ ...checked(researched()), ...stale }), 3, 'a 3 is not touched by a mark that does not show');
-  assert.equal(trustLevel({ ...researched({ researchOverview: true }), ...stale }), 2);
   const none = { count: 0, hash: unsourcedHash(prose) };
   assert.equal(trustLevel({ ...researched(), researchUnsourced: [none] }), 1, 'no source could be opened (count 0) is marked too');
 });
@@ -181,9 +193,9 @@ test('a card the user wrote and never researched is 1: no web check was ever don
 });
 
 test('one changed word of a researched card, 2 or 3, drops to 1 (the level is about the words now on the card); the undo brings it back', () => {
-  const quick = researched({ researchOverview: true });
-  assert.equal(trustLevel(quick), 2);
-  assert.equal(trustLevel({ ...quick, detail: quick.detail.replace('3,000', '3,001') }), 1);
+  const mid = compared();
+  assert.equal(trustLevel(mid), 2);
+  assert.equal(trustLevel({ ...mid, detail: mid.detail.replace('3,000', '3,001') }), 1);
   const done = checked(researched());
   assert.equal(trustLevel({ ...done, summary: done.summary.replace('台北', '新北') }), 1);
 });
@@ -196,11 +208,11 @@ test('pictures, charts and sources added after the proofread do not lower a 3', 
 
 test('the record keeps the newest few texts and null removes them', () => {
   const fm = {};
-  for (let n = 0; n < 8; n++) patchChecked(fm, { researchChecked: true }, () => ({ summary: `s${n}`, detail: 'd' }));
+  for (let n = 0; n < 8; n++) patchChecked(fm, { researchChecked: true }, () => prose, () => ({ summary: `s${n}`, detail: 'd' }));
   assert.equal(fm[CHECKED_KEY].length, 5);
-  patchChecked(fm, {}, () => prose);
+  patchChecked(fm, {}, () => prose, () => prose);
   assert.equal(fm[CHECKED_KEY].length, 5, 'a patch that says nothing leaves the record');
-  patchChecked(fm, { researchChecked: null }, () => prose);
+  patchChecked(fm, { researchChecked: null }, () => prose, () => prose);
   assert.equal(fm[CHECKED_KEY], undefined);
   assert.equal(JSON.stringify(readChecked({ [CHECKED_KEY]: ['nope', 7] })), '{}');
 });

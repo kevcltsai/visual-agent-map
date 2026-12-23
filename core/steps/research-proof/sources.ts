@@ -10,8 +10,12 @@ import {
 } from "../../argument-map/source-proof";
 import { webUrlKey } from "../../web-sources";
 import type { NoteCitations } from "./citations";
+import { CJK_CHARS } from "../../../ai/context-builder";
 
-/** At most this many pages are fetched for one proofread. Their whole texts together fit this many characters, and what the documents leave of {@link PROOF_REFERENCE_CHARS}. */
+/**
+ * At most this many pages are fetched for one proofread. The limits below are in characters of Chinese text, about a token each; other
+ * text takes {@link sent} less. The pages' whole texts together fit this many, and what the documents leave of {@link PROOF_REFERENCE_CHARS}.
+ */
 export const PROOF_MAX_PAGES = 8;
 export const PROOF_PAGE_CHARS = 60_000;
 /** The cited local reference documents are passed as whole texts, together within this many characters. */
@@ -57,8 +61,13 @@ const squeeze = (text: string): string =>
     .replace(/ ?\n\s*/g, "\n")
     .trim();
 
-/** The length a text has in the prompt, where it is a JSON string (line breaks and quotes are escaped). */
-const sent = (text: string): number => JSON.stringify(text).length - 2;
+/** Of text that is not Chinese, Japanese or Korean, this many characters count as one: a token is about four, and this leaves room. */
+const OTHER_CHARS = 2.5;
+/** What a text takes of the budget in the prompt, where it is a JSON string (line breaks and quotes are escaped). */
+const sent = (text: string): number => {
+  const cjk = text.match(CJK_CHARS)?.length ?? 0;
+  return cjk + Math.ceil((JSON.stringify(text).length - 2 - cjk) / OTHER_CHARS);
+};
 
 /** Which of `texts` are kept whole: the shortest first, while they fit `budget` together. The others are not sent. */
 function fit(texts: readonly string[], budget: number): boolean[] {

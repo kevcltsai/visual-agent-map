@@ -178,9 +178,11 @@ export class LevelView {
     const id = own ?? this.cardOf(active);
     return this.host.session().map?.nodes.find(item => item.id === id);
   }
-  /** The buttons of the card being read. */
-  toolsOf(id: string): HTMLElement | null {
-    return this.at === id ? (this.page?.querySelector<HTMLElement>(".vam-read-tools") ?? null) : null;
+  /** Where a window about this card opens while this view draws it: at the card, or at its title when there is no menu beside the text. */
+  anchorOf(id: string): HTMLElement | null {
+    const face = this.active ? this.faces.get(id) : undefined;
+    if (face?.offsetWidth) return face;
+    return this.at === id ? (this.page?.querySelector<HTMLElement>(".vam-read-title") ?? null) : null;
   }
 
   // ---- With each paint of the map ----
@@ -524,6 +526,7 @@ export class LevelView {
       if (key === id) {
         face.addClass("is-here");
         face.setAttr("aria-current", "true");
+        if (!card.text) this.drawMore(face, id);
       }
       // The topic is the way back to the whole map, here as in the path above the title.
       this.listen(face, key, key === tree.rootId && key !== id ? () => this.back(true) : undefined);
@@ -636,7 +639,7 @@ export class LevelView {
   /** What the reading screen has of the card itself: its texts, its own row of buttons, its markers and its list. */
   private cardActions(
     texts: Promise<void>[]
-  ): Pick<ReadingActions, "markdown" | "tools" | "marks" | "menu" | "naming" | "again"> {
+  ): Pick<ReadingActions, "markdown" | "tools" | "marks" | "menu" | "more" | "naming" | "again"> {
     const { host } = this;
     const nodeOf = (id: string): MapNode | undefined => this.map?.nodes.find(node => node.id === id);
     return {
@@ -644,10 +647,11 @@ export class LevelView {
         void texts.push(Promise.resolve(host.markdown(text, into, nodeOf(id)?.path ?? host.session().path))),
       tools: (into, id) => {
         const node = nodeOf(id);
-        if (node) host.cardToolbar().paintCardToolbar(into, node);
+        if (node) host.cardToolbar().paintCardToolbar(into, node, true);
       },
       marks: (into, id) => host.cardMarks().paintCardMarkers(into, into, id),
       menu: (event, id) => this.menu(event, id),
+      more: (into, id) => this.drawMore(into, id),
       again: id => host.researchAgain(id),
       naming: (into, id) => {
         const node = nodeOf(id);
@@ -658,12 +662,25 @@ export class LevelView {
       }
     };
   }
-  private menu(event: MouseEvent, id: string): void {
-    const at = event.currentTarget as HTMLElement;
+  /** ⋯ on the card being read: there while the pointer or the keyboard is on the card, and opens the list its right button has. */
+  private drawMore(into: HTMLElement, id: string): void {
+    const more = into.createEl("button", {
+      cls: "vam-level-dots",
+      text: "⋯",
+      attr: { type: "button", "aria-label": t("ui.card_tool_more"), "aria-haspopup": "menu" }
+    });
+    more.addEventListener("keydown", event => {
+      // Its own press; every other key still turns pages and cards.
+      if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+    });
+    more.addEventListener("click", event => this.menu(event, id, this.faces.get(id) ?? into));
+  }
+  private menu(event: MouseEvent, id: string, at = event.currentTarget as HTMLElement): void {
     // The card the list is about is the one with the frame.
     for (const face of this.faces.values()) face.toggleClass("is-last", face === at);
     if (!this.reading) this.was = id;
-    if (this.map?.nodes.some(node => node.id === id)) this.host.cardMenu().openCardMenu(event, id, at);
+    if (this.map?.nodes.some(node => node.id === id))
+      this.host.cardMenu().openCardMenu(event, id, at, () => this.anchorOf(id));
     event.preventDefault();
     event.stopPropagation();
   }
@@ -680,7 +697,7 @@ export class LevelView {
     const { tree } = this.trees.get(this.rootOf.get(id)!)!;
     if (this.at) this.shows.set(this.at, this.show === "related" ? this.beside : this.show);
     // A card read before is as it was left; any other starts at its top.
-    const before = id === tree.rootId ? undefined : this.shows.get(id);
+    const before = this.shows.get(id);
     this.show = before && (before !== "kids" || tree.kids(id).length) ? before : this.firstShown(tree, id);
     this.passage = null;
     this.was = this.at;
@@ -697,7 +714,7 @@ export class LevelView {
    */
   private firstShown(tree: LevelTree, id: string, whenBlank: LevelShow = "text"): LevelShow {
     const kids = tree.kids(id);
-    if (!kids.length || id === tree.rootId) return "text";
+    if (!kids.length) return "text";
     const says = ({ line, points, body }: LevelCard): boolean => !!(line || points || body);
     const blank = kids.every(kid => !says(this.card(kid)));
     return blank && says(this.card(id)) ? whenBlank : "kids";
@@ -1077,7 +1094,7 @@ export class LevelView {
         continue;
       }
       chip ??= into.createSpan();
-      if (into === head) head.querySelector(":scope > .vam-read-tools")?.before(chip);
+      if (into === head) head.querySelector(":scope > .vam-level-dots")?.before(chip);
       chip.className = `${from.className} vam-level-status`;
       if (chip.textContent !== from.textContent) chip.textContent = from.textContent;
       chip.title = from.textContent ?? "";

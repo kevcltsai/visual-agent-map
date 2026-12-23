@@ -1410,7 +1410,7 @@ export class VisualAgentMapView extends ItemView {
       runAvailability: () => this.runAvailability,
       mapQueue: () => this.mapQueue,
       topicProperties: () => this.topicProperties,
-      toolbarOf: card => this.levels.toolsOf(card.dataset.nodeId ?? "") ?? cardToolbars.get(card),
+      anchorOf: id => this.levels.anchorOf(id),
       branchIds: id => this.topicRemoval.branchIds(id),
       whenEditing: (run, ids) => this.whenEditing(run, ids)
     }));

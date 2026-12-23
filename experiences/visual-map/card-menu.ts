@@ -11,6 +11,8 @@ import {
   CARD_TOOLBAR,
   cardActionKind,
   CONTEXT_FRONT,
+  CONTEXT_FRONT_NO_TOOLBAR,
+  contextWithoutToolbar,
   shortcutKeysFor,
   titleKeyFor,
   type CardActionContext,
@@ -129,19 +131,21 @@ export class CardMenu {
   }
   /**
    * A card's right-click actions (card-actions.ts ruleContextSet): the few used most (CONTEXT_FRONT), then 「更多」 with all the
-   * others in the order of the ⋯ list. Remove only when the caller asks for it.
+   * others in the order of the ⋯ list. Remove only when the caller asks for it. `at`: the card has no toolbar, so the list
+   * has its AI and Style too, and they open there.
    */
-  addCardMenuActions(menu: Menu, node: MapNode, withRemove = false): void {
+  addCardMenuActions(menu: Menu, node: MapNode, withRemove = false, at?: () => HTMLElement | null): void {
     if (!this.map) return;
-    this.addCardActions(menu, "context", node, withRemove ? [] : ["remove"], CONTEXT_FRONT);
+    const front = at ? CONTEXT_FRONT_NO_TOOLBAR : CONTEXT_FRONT;
+    this.addCardActions(menu, "context", node, withRemove ? [] : ["remove"], front, at);
     this.host.cardMarks().addPutAwayTag(menu, node.id);
     this.uiParts.addSubmenu(menu, t("ui.card_menu_more"), "more-horizontal", into => {
       this.uiParts.drawInDom(into);
-      this.addCardActions(into, "context", node, CONTEXT_FRONT);
+      this.addCardActions(into, "context", node, front);
     });
   }
-  /** The list of a right-click on a card, or on every picked card when it is one of them. `card`: drawn there, for the Menu key. */
-  openCardMenu(event: MouseEvent, id: string, card: Element): void {
+  /** The list of a right-click on a card, or on every picked card when it is one of them. `card`: drawn there, for the Menu key. `at`: see addCardMenuActions. */
+  openCardMenu(event: MouseEvent, id: string, card: Element, at?: () => HTMLElement | null): void {
     event.preventDefault();
     const { multiSelected, multiSelectMode } = this.host.selection().state;
     // Loading: only the card's own list, never the selection's rows.
@@ -152,7 +156,7 @@ export class CardMenu {
     const topic = ids.length === 1 ? this.map?.nodes.find(item => item.id === id) : undefined;
     if (topic && !multiSelectMode) {
       this.uiParts.drawInDom(menu);
-      this.addCardMenuActions(menu, topic, true);
+      this.addCardMenuActions(menu, topic, true, at);
     } else this.addSelectionRows(menu, ids, topic);
     // The Menu key and Shift+F10 send a contextmenu event at (0, 0): put the menu beside the card, where a keyboard user is.
     if (event.clientX === 0 && event.clientY === 0) {
@@ -188,7 +192,8 @@ export class CardMenu {
     surface: "more" | "context",
     node: MapNode | { image: { id: string; annotated: boolean } },
     skip: readonly CardActionId[] = [],
-    only?: readonly CardActionId[]
+    only?: readonly CardActionId[],
+    at?: () => HTMLElement | null
   ): void {
     const contextNow = (): CardActionContext =>
       "image" in node ? { ...this.host.cardActionContext(null), image: node.image } : this.host.cardActionContext(node);
@@ -196,7 +201,7 @@ export class CardMenu {
     const kind = cardActionKind(ctx);
     const toolbar: readonly CardActionId[] = kind === "card" ? CARD_TOOLBAR[kind] : [];
     let section: number | "toolbar" | null = null;
-    const offered = actionsFor(surface, ctx);
+    const offered = at ? contextWithoutToolbar(ctx) : actionsFor(surface, ctx);
     const rows = only ? only.flatMap(id => offered.find(({ action }) => action.id === id) ?? []) : offered;
     for (const { action, availability } of rows) {
       if (skip.includes(action.id)) continue;
@@ -211,7 +216,7 @@ export class CardMenu {
       const run = (newTab: boolean, target?: Menu): void =>
         this.host.whenEditing(() => {
           const now = { ...contextNow(), surface };
-          if (action.available(now).ok) action.run(now, { newTab, menu: target });
+          if (action.available(now).ok) action.run(now, { newTab, menu: target, opener: at?.() ?? undefined });
         }, []);
       let sub: Menu | undefined;
       menu.addItem(item => {

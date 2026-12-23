@@ -1,6 +1,7 @@
 import { type MapSession } from "./session/map-session";
 import { type MapCanvas } from "./map-canvas";
 import { type CardMarks } from "./card-marks";
+import { cardToolbars } from "./card-toolbar";
 import { type CardPaintPass } from "./card-paint-pass";
 import { type RunAvailability } from "./run-availability";
 import { type MapQueue } from "./map-queue";
@@ -19,7 +20,8 @@ export interface CardStyleHost {
   runAvailability(): RunAvailability;
   mapQueue(): MapQueue;
   topicProperties(): TopicProperties;
-  toolbarOf(card: HTMLElement): HTMLElement | undefined;
+  /** What stands for the card while 逐層看 hides the map's own one. */
+  anchorOf(id: string): HTMLElement | null;
   branchIds(id: string): string[];
   whenEditing(run: () => void, ids: readonly string[]): void;
 }
@@ -62,7 +64,11 @@ export class CardStyle {
   /** The card's toolbar Style button (the popover's anchor), if the card is drawn with one. */
   private styleToolOf(id: string): HTMLElement | null {
     const card = this.mapCanvas.cardEls.get(id);
-    return (card && this.host.toolbarOf(card)?.querySelector<HTMLElement>(".vam-card-tool-style")) ?? null;
+    return (card && cardToolbars.get(card)?.querySelector<HTMLElement>(".vam-card-tool-style")) ?? null;
+  }
+  /** What the popover opens under when no button opened it. */
+  private anchorOf(id: string): HTMLElement | undefined {
+    return this.host.anchorOf(id) ?? this.styleToolOf(id) ?? this.mapCanvas.cardEls.get(id);
   }
   /** What the Style popover shows pressed for the card, as saved. */
   private styleStateOf(id: string): StylePopoverState {
@@ -80,7 +86,7 @@ export class CardStyle {
   openStyleFor(node: MapNode, opener?: HTMLElement): void {
     this.styleOpen?.pop.close();
     if (!this.map) return;
-    const anchor = opener ?? this.styleToolOf(node.id) ?? this.mapCanvas.cardEls.get(node.id);
+    const anchor = opener ?? this.anchorOf(node.id);
     if (!anchor) return;
     const host = this.contentEl.querySelector?.<HTMLElement>(".vam-canvas-overlay") ?? this.contentEl;
     const id = node.id;
@@ -105,7 +111,7 @@ export class CardStyle {
         this.styleOpen = null;
         pop.el.ownerDocument?.removeEventListener("pointerdown", outside, true);
         // A repaint replaced the button the popover opened from; the focus goes to the card's new one.
-        if (!anchor.isConnected) this.styleToolOf(id)?.focus();
+        if (!anchor.isConnected) (this.host.anchorOf(id) ?? this.styleToolOf(id))?.focus();
       }
     });
     const outside = (event: PointerEvent): void => {
@@ -120,7 +126,7 @@ export class CardStyle {
   private placeStylePopover(): void {
     const open = this.styleOpen;
     if (!open) return;
-    const anchor = this.styleToolOf(open.nodeId) ?? this.mapCanvas.cardEls.get(open.nodeId);
+    const anchor = this.anchorOf(open.nodeId);
     const box = anchor?.getBoundingClientRect?.();
     const area = open.pop.el.parentElement?.getBoundingClientRect?.();
     if (!box || !area) return;

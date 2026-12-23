@@ -192,8 +192,8 @@ test('查不到來源: a press on the tag, on the map or in 逐層看, says why,
   const marked = text => ({ ...text, researchUnsourced: [{ count: 3, hash: run.unsourcedHash(text) }] });
   const notes = new Map([['a', marked(said)]]), again = [], plugin = { settings: { ...DEFAULT_SETTINGS }, saveSettings: async () => {} };
   const quiet = { isWriting: () => false, isQueued: () => false };
-  const marks = new run.CardMarks({ session: () => ({ map: null, notes }), plugin: () => plugin, cardContext: () => ({}), mapCanvas: () => ({}), treeProof: () => ({ levels: quiet, tagOf: () => undefined }), researchAgain: id => again.push(id), shownChanges: () => ({ changed: new Set(), affected: new Set() }) });
   const el = dom.element('div'), tag = () => dom.find(el, item => item.cls?.includes('is-unsourced'));
+  const marks = new run.CardMarks({ session: () => ({ map: null, notes }), plugin: () => plugin, cardContext: () => ({}), mapCanvas: () => ({ cardEls: new Map([['a', el]]) }), treeProof: () => ({ levels: quiet, tagOf: () => undefined }), researchAgain: id => again.push(id), shownChanges: () => ({ changed: new Set(), affected: new Set() }) });
   // The fake page knows no `:scope >`.
   el.querySelector = selector => dom.find(el, item => item.cls?.split(' ').includes(selector.split('.').pop()));
   marks.paintTreeTag(el, 'a');
@@ -212,6 +212,18 @@ test('查不到來源: a press on the tag, on the map or in 逐層看, says why,
   assert.deepEqual(plain(menus[1].at), { x: 70, y: 80 });
   menus[1].rows[2].run();
   assert.equal(tag(), undefined, 'put away');
+  // The card's menu still says why 可信度 is low, and shows the tag again.
+  const list = new Menu();
+  marks.addPutAwayTag(list, 'a');
+  assert.match(list.rows[0].title, /3/);
+  list.rows[0].run();
+  assert.ok(tag(), 'back');
+  const none = new Menu();
+  marks.addPutAwayTag(none, 'a');
+  assert.equal(none.rows.length, 0, 'no row while the tag shows');
+  tag().getBoundingClientRect = () => ({ left: 5, bottom: 9 });
+  tag().click();
+  menus.at(-1).rows[2].run();
   notes.set('a', marked({ summary: 'Another text.', detail: 'Another text.' }));
   marks.paintTreeTag(el, 'a');
   assert.ok(tag(), 'a new text is marked again');

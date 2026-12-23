@@ -4871,6 +4871,7 @@ export class VisualAgentMapView extends ItemView {
     return (this.cardMenuState ??= new CardMenu({
       session: () => this.session,
       plugin: () => this.plugin,
+      cardMarks: () => this.cardMarks,
       uiParts: () => this.uiParts,
       noteLoading: () => this.noteLoading,
       selection: () => this.selection,

@@ -26,6 +26,12 @@ export const hintsClosed = (store: ClosedHintsStore, keys: readonly string[]): b
   return keys.every(key => closed.has(key));
 };
 
+/** Shows a closed hint again. */
+export function reopenHint(store: ClosedHintsStore, key: string): void {
+  store.settings.closedHints = store.settings.closedHints.filter(item => item !== key);
+  void store.saveSettings();
+}
+
 export function closeHints(store: ClosedHintsStore, keys: readonly string[]): void {
   store.settings.closedHints = withClosedHints(store.settings.closedHints, keys);
   void store.saveSettings();

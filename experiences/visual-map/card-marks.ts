@@ -12,7 +12,7 @@ import { type MapCanvas } from "./map-canvas";
 import { type MapSession } from "./session/map-session";
 import { PROOF_TAGS, type ManualReason, type TreeProofControl } from "./tree-proof-control";
 import { type ChangeWhy } from "./tree-changes";
-import { closeHints, hintKey, hintsClosed } from "../../core/closed-hints";
+import { closeHints, hintKey, hintsClosed, reopenHint } from "../../core/closed-hints";
 import { shownUnsourced, unsourcedHash } from "../../core/research-unsourced";
 import { paintCardDepth } from "./card-depth";
 import { paintCardTrust } from "./card-trust";
@@ -46,6 +46,8 @@ export function toolsMeta(tools: HTMLElement): HTMLElement {
 const cardMarkerRows = new WeakMap<HTMLElement, HTMLElement>();
 /** The image-relations mark of a card, kept by reference so a repaint removes it without querying the card's DOM. */
 const cardImageRelationMarks = new WeakMap<HTMLElement, HTMLElement>();
+const whyUnsourced = (count: number): string =>
+  count ? t("ui.proof_unverified_0", count) : t("ui.unsourced_no_sources");
 /** What a press on a mark above a card opens, for the views that draw that mark again (逐層看). */
 const tagMenus = new WeakMap<Element, (at: HTMLElement) => void>();
 export const pressTag = (tag: Element): ((at: HTMLElement) => void) | undefined => tagMenus.get(tag);
@@ -194,8 +196,7 @@ export class CardMarks {
       proofMark || this.treeProof.levels.isWriting(id) || this.treeProof.levels.isQueued(id)
         ? undefined
         : this.unsourcedOf(id);
-    const unsourcedWhy =
-      unsourced === undefined ? "" : unsourced ? t("ui.proof_unverified_0", unsourced) : t("ui.unsourced_no_sources");
+    const unsourcedWhy = unsourced === undefined ? "" : whyUnsourced(unsourced);
     const unsourcedText = unsourcedWhy && `${t("ui.unsourced_tag")}：${unsourcedWhy}`;
     if (unsourcedWhy) {
       const tag = card.createEl("button", {
@@ -262,6 +263,21 @@ export class CardMarks {
   private unsourcedOf(id: string): number | undefined {
     const count = shownUnsourced(this.notes.get(id));
     return count === undefined || hintsClosed(this.host.plugin(), [this.unsourcedKey(id)]) ? undefined : count;
+  }
+  /** The row of a card's menu that says why its 可信度 is 低 once its tag was put away; a press shows the tag again. */
+  addPutAwayTag(menu: Menu, id: string): void {
+    const count = shownUnsourced(this.notes.get(id));
+    if (count === undefined || this.unsourcedOf(id) !== undefined) return;
+    menu.addItem(item =>
+      item
+        .setTitle(`${t("ui.unsourced_tag")}：${whyUnsourced(count)}`)
+        .setIcon("tag")
+        .onClick(() => {
+          reopenHint(this.host.plugin(), this.unsourcedKey(id));
+          const card = this.host.mapCanvas().cardEls.get(id);
+          if (card) this.paintTreeTag(card, id);
+        })
+    );
   }
   private openUnsourced(card: HTMLElement, id: string, at: HTMLElement, why: string): void {
     const menu = new Menu();

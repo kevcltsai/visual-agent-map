@@ -29,6 +29,7 @@ import { type NoteLoadState, NoteLoading } from "./note-loading";
 import { CardPaintPass } from "./card-paint-pass";
 import { BranchFocus } from "./branch-focus";
 import { LevelView } from "./levels/level-view";
+import { readingPort } from "./levels/reading-port";
 import { RelatedJumps } from "./related-cards/related-jumps";
 import { locateCard, type LocatedCard } from "./locate-card";
 import { ImageMenu } from "./image-menu";
@@ -131,7 +132,6 @@ import {
   MarkdownView,
   Notice,
   Scope,
-  MarkdownRenderer,
   TFile,
   WorkspaceLeaf,
   setIcon
@@ -729,7 +729,7 @@ export class VisualAgentMapView extends ItemView {
       announcer: () => this.mapCanvas.announcer,
       enqueue: work => this.mapQueue.enqueue(work),
       focusNode: node => this.mapCamera.focusNode(node, false),
-      opensItself: id => this.levels.holds(id),
+      levels: () => this.levels,
       revealLayout: (map, open) => this.mapCamera.revealLayout(map, open),
       render: () => this.render(),
       mapWindowIsActive: () => this.mapCanvas.mapWindowIsActive(),
@@ -1296,7 +1296,7 @@ export class VisualAgentMapView extends ItemView {
         if (this.plugin.detailsShown() && !this.noteLoading.notesLoading()) this.openDetails(node, "follow");
       },
       reading: on => this.layoutControls.legend.setReading(on),
-      markdown: (text, into, path) => MarkdownRenderer.render(this.app, text, into, path, this),
+      ...readingPort(this, this.mapCanvas, this.selection, this.selectionState),
       relatedJumps: () => this.relatedJumps,
       suggested: () => this.suggested,
       cardToolbar: () => this.cardToolbar,

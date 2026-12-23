@@ -27,6 +27,8 @@ export interface LevelCard {
   below: ReadonlyArray<{ id: string; title: string }>;
   note: Note | undefined;
   color: string | undefined;
+  /** What the user chose under 「樣式」 besides the colour. */
+  look: { bold?: string; border?: string; size?: string };
   /** A text block of the map: it has no note and no buttons. */
   text: boolean;
 }
@@ -34,6 +36,9 @@ export interface LevelCard {
 /** The marks of a card, painted as on the map's own card. */
 export function paintCardMarks(el: HTMLElement, card: LevelCard): void {
   if (card.color) el.dataset.topicColor = card.color;
+  if (card.look.bold) el.dataset.topicStyleBold = card.look.bold;
+  if (card.look.border) el.dataset.topicStyleBorder = card.look.border;
+  if (card.look.size) el.dataset.topicStyleSize = card.look.size;
   if (card.change) el.dataset.treeChange = card.change;
   if (card.status === "error") el.dataset.status = card.status;
   paintCardTrust(el, card.note);
@@ -96,10 +101,14 @@ const FAR_LINE = 1.1;
 const FAR_FONT = 33;
 const FAR_LEAST = 25;
 
+/** 「小」 and 「大」 under 「樣式」. */
+const SIZES: Record<string, number> = { small: 0.88, large: 1.15 };
 /** A card at its place on the whole map or in the menu. */
-export function drawFace(parent: HTMLElement, card: LevelCard, look: FaceLook): HTMLElement {
+export function drawFace(parent: HTMLElement, card: LevelCard, given: FaceLook): HTMLElement {
+  const size = SIZES[card.look.size ?? ""] ?? 1;
+  const look = { ...given, font: given.font * size };
   const el = parent.createDiv({
-    cls: `vam-node vam-level-card is-${look.face}`,
+    cls: `vam-node vam-level-card is-${look.face}${look.topic ? " is-root" : ""}`,
     attr: { role: "button", tabindex: "-1", title: card.title }
   });
   el.dataset.levelId = card.id;
@@ -119,7 +128,15 @@ export function drawFace(parent: HTMLElement, card: LevelCard, look: FaceLook): 
   if (look.face !== "name" && card.line) {
     const line = said.createDiv({ cls: "vam-level-line", text: card.line, attr: { dir: "auto" } });
     // As many lines as the card has room for.
-    const lines = Math.max(1, Math.floor((box.h - (look.face === "slim" ? 34 : 12) - look.font * 1.35) / 19.6));
+    const [around, row] = look.topic
+      ? [36, look.face === "slim" ? 23.2 : 25.6]
+      : [look.face === "slim" ? 34 : 12, 19.6];
+    if (size !== 1) line.style.fontSize = `${(look.topic && look.face !== "slim" ? 16 : 14.5) * size}px`;
+    // A narrow card has its title on several lines. Far out the title is set larger: not while it is measured.
+    el.addClass("is-measuring");
+    const named = Math.max(look.font * 1.35, title.offsetHeight || 0);
+    el.removeClass("is-measuring");
+    const lines = Math.max(1, Math.floor((box.h - around - named + 1) / (row * size)));
     line.style.setProperty("--vam-level-lines", String(lines));
   }
   drawTag(el, card);

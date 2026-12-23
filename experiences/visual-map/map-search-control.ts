@@ -3,6 +3,7 @@ import { renderCrossMapResults } from "./cross-map-results";
 import type { CorpusCard } from "./cross-map-corpus";
 import { buildMapSearchBar, searchMap, stepSearch, type MapSearchBar, type MapSearchResult } from "./map-search-bar";
 import { collapsedAncestors } from "./map-search";
+import type { LevelView } from "./levels/level-view";
 import type { PlainView } from "./plain-view";
 import { t } from "../../i18n";
 import { type MapDocument, type MapNode, supersededAimNodeIds } from "../../map-model";
@@ -26,8 +27,8 @@ export interface MapSearchHost {
   announcer(): HTMLElement | null;
   enqueue(work: () => Promise<void>): void;
   focusNode(node: MapNode): void;
-  /** 逐層看 opens this card itself: no folded branch has to be opened on the map for it. */
-  opensItself(id: string): boolean;
+  /** 逐層看 opens a card itself (no folded branch has to be opened on the map for it) and shows the word in its text. */
+  levels(): Pick<LevelView, "holds" | "land" | "takeKeys">;
   revealLayout(map: MapDocument, open: Set<string>): Map<string, { x: number; y: number }>;
   render(): void;
   mapWindowIsActive(): boolean;
@@ -338,13 +339,14 @@ export class MapSearchControl {
     }
     search.currentId = step.id;
     // P1.6: a match in a folded branch opens it only for the search; the map, its history and Map.md stay as they are.
-    if (!this.host.opensItself(step.id))
+    if (!this.host.levels().holds(step.id))
       this.openForSearch(collapsedAncestors(this.host.plain().folded(this.map.nodes), step.id));
     if (this.closed || this.mapSearch !== search || search.query !== query || search.currentId !== step.id) return;
     const target = this.map?.nodes.find(item => item.id === step.id);
     if (!target) return;
     // Keyboard-style move: the camera follows in memory and Map.md's viewport is not written.
     this.host.focusNode(target);
+    if (result?.bodyOnly.has(step.id)) this.host.levels().land(step.id, query.trim());
     this.applySearchMarks();
     const spoken = t("ui.map_search_position_0_1_2", step.index + 1, step.total, this.notes.get(step.id)?.title ?? "");
     this.announcer?.setText(result?.bodyOnly.has(step.id) ? `${spoken}${t("ui.map_search_body_hit")}` : spoken);
@@ -397,6 +399,8 @@ export class MapSearchControl {
     const back =
       card ?? (search.returnEl?.isConnected && this.contentEl.contains(search.returnEl) ? search.returnEl : null);
     (back ?? this.contentEl).focus({ preventScroll: true });
+    // What the search started from is gone: the card being read takes the keyboard.
+    if (!back) this.host.levels().takeKeys();
   }
   /** Folded branches the search has opened for itself (memory only; never written) and where the revealed cards are drawn. */
   searchOpen: {

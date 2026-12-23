@@ -100,7 +100,7 @@ test('zoomed far out every title stays inside its card, and the topic is as larg
     }
   // The rule that hides what a card says far out must not take the title of these cards with it.
   const css = require('node:fs').readFileSync('styles.css', 'utf8');
-  assert.match(css, /is-zoom-overview \.vam-level-title \{ visibility: visible;/);
+  assert.match(css, /is-zoom-overview \.vam-level-card:not\(\.is-measuring\) \.vam-level-title \{ visibility: visible;/);
 });
 
 test('menu beside a card being read: its level in the order of the map, the card above it beside it; thin shows the level alone', () => {
@@ -288,4 +288,109 @@ test('查不到來源: a press on the tag, on the map or in 逐層看, says why,
   notes.set('a', marked({ summary: 'Another text.', detail: 'Another text.' }));
   marks.paintTreeTag(el, 'a');
   assert.ok(tag(), 'a new text is marked again');
+});
+
+test('a card read before opens on the tab it was left on; one not read yet starts with the cards below', async () => {
+  const h = await harness({ more: [['C', 800]] }), { levels } = h.view, node = title => h.view.map.nodes.find(n => n.id === h.id(title));
+  node('C').parentId = h.id('B');
+  levels.settle();
+  levels.open(h.id('B'));
+  assert.equal(levels.show, 'kids');
+  levels.show = 'text';
+  levels.open(h.id('C'));
+  assert.equal(levels.back(), true);
+  assert.equal(levels.show, 'text', 'back where it was left');
+  levels.show = 'related';
+  levels.beside = 'kids';
+  levels.open(h.id('A'));
+  levels.open(h.id('B'));
+  assert.equal(levels.show, 'kids', 'the list of related cards is not opened again by itself');
+});
+
+test('trees far apart on the map stand close together in 逐層看, in the same order; one beside another stays where it is', () => {
+  const { closeGaps } = replay.load(`${base}/level-view.ts`, { obsidian });
+  const tree = (x, y) => ({ at: { x, y }, layout: { width: 800, height: 400 } });
+  const trees = [tree(0, 9000), tree(0, 100), tree(2000, 5000), tree(0, 4000)];
+  closeGaps(trees);
+  assert.deepEqual(trees.map(({ at }) => at.y), [100 + 2 * 496, 100, 5000, 100 + 496]);
+});
+
+test('the whole map: a wide screen gives its room to the conclusions of the first level, and a full map ends above the buttons', () => {
+  const nodes = cards(4, 2), width = size => whole(nodes, 'right', { width: size }).layout.boxes.get('a0').w;
+  assert.ok(width(2400) > width(1250) + 250);
+  const { layout } = whole(cards(9, 4), 'right', { width: 900, height: 660 });
+  assert.ok(LEVEL_TOP + layout.height * layout.zoom <= 660 - LEVEL_FOOT + 1);
+});
+
+test('the other layouts: a timeline keeps its topic as wide as in the other rows, a balanced map gives a wide screen to its conclusions', () => {
+  const nodes = cards(6, 0), box = (direction, width) => whole(nodes, direction, { width, rootHeight: () => 300 }).layout.boxes;
+  // Two levels only: with names below, the row has no room for the third.
+  const row = whole(cards(9, 3), 'timeline', { width: 1240 }).layout;
+  assert.equal(row.boxes.get('root').w, 300);
+  assert.ok(row.boxes.get('a0').x >= 300, 'the first card starts after it');
+  const [narrow, wide] = [box('balanced', 1000), box('balanced', 2400)];
+  assert.ok(wide.get('a0').w > narrow.get('a0').w + 150 && wide.get('a1').w === wide.get('a0').w);
+});
+
+test('leaving 逐層看: a camera too far out to read goes to the card read last; one that shows it stays where the user left it', async () => {
+  const leave = async (zoom, read) => {
+    const h = await harness({ mapView: 'levels' }), { levels, map } = h.view;
+    h.view.mapCanvas.viewportEl = Object.assign(dom.element('div'), { clientWidth: 1000, clientHeight: 800 });
+    levels.settle();
+    levels.kept = { x: 0, y: 0, zoom };
+    if (read) levels.read = h.id(read);
+    h.settings.mapView = 'all';
+    levels.settle();
+    return { ...map.viewport, card: map.nodes.find(n => n.id === h.id(read || 'A')) };
+  };
+  const far = await leave(0.25, 'B');
+  assert.equal(far.zoom, 0.9);
+  assert.ok(Math.abs((far.card.x + 140) * far.zoom + far.x - 500) < 40, 'the card is in the middle');
+  assert.deepEqual([(await leave(0.25)).zoom, (await leave(0.7, 'A')).zoom, (await leave(0.7, 'A')).x], [0.25, 0.7, 0]);
+});
+
+test('the map\'s own camera comes back: after picking cards, and when nothing was read before looking at 「摘要全開」 again; it is also what is saved', async () => {
+  const h = await harness({ mapView: 'levels' }), { levels, map, selection } = h.view, own = { x: 5, y: 6, zoom: 0.25 };
+  h.view.mapCanvas.viewportEl = Object.assign(dom.element('div'), { clientWidth: 1000, clientHeight: 800 });
+  const [enter, leave] = [() => { levels.settle(); levels.kept ??= { ...map.viewport }; levels.framedRoot = map.nodes[0].id; }, () => levels.settle()];
+  map.viewport = { ...own };
+  enter();
+  selection.toggleMultiSelect();
+  leave();
+  assert.equal(map.viewport.zoom, 0.9, 'the cards to pick can be read');
+  assert.deepEqual(plain(levels.keptViewport), own, 'saved as the user left it');
+  selection.toggleMultiSelect();
+  enter();
+  assert.deepEqual(plain(levels.kept), own);
+  levels.open(h.id('B'));
+  h.settings.mapView = 'all';
+  leave();
+  assert.equal(map.viewport.zoom, 0.9, 'to the card just read');
+  map.viewport = { x: -200, y: -300, zoom: 1 };
+  assert.equal(levels.keptViewport, null, 'moved by the user: that is the camera now');
+  h.settings.mapView = 'levels';
+  enter();
+  h.settings.mapView = 'all';
+  leave();
+  assert.deepEqual(plain(map.viewport), { x: -200, y: -300, zoom: 1 }, 'nothing was read since');
+});
+
+test('the open card is removed: the one above it opens, and Undo opens the card again unless another was opened since', async () => {
+  const h = await harness({ more: [['C', 800]] }), { levels, map } = h.view, c = h.id('C');
+  map.nodes.find(n => n.id === c).parentId = h.id('B');
+  const { viewportEl, stageEl } = h.view.mapCanvas = Object.assign(h.view.mapCanvas, { viewportEl: dom.element('div'), stageEl: dom.element('div') });
+  assert.ok(viewportEl && stageEl);
+  const all = map.nodes, paint = nodes => { map.nodes = nodes; levels.settle(); levels.paintAll(); };
+  paint(all);
+  levels.open(c);
+  levels.trail = [h.id('B')];
+  paint(all.filter(n => n.id !== c));
+  assert.equal(levels.readingId, h.id('B'));
+  paint(all);
+  assert.equal(levels.readingId, c);
+  levels.trail = [h.id('B')];
+  paint(all.filter(n => n.id !== c));
+  levels.open(h.id('A'));
+  paint(all);
+  assert.equal(levels.readingId, h.id('A'));
 });

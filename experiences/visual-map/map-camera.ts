@@ -406,6 +406,10 @@ export class MapCamera {
     if (persist) this.saveViewport();
   }
   private fitNotice: Notice | null = null;
+  /** After a new arrangement: 逐層看 goes on with the tree it showed, not with every tree of the map at once. */
+  fitArranged(): void {
+    if (!this.host.levels().frameTree()) this.fit();
+  }
   fit(): void {
     if (!this.map || !this.mapCanvas.viewportEl) return;
     const [only, floor] = [this.fitOnly, this.fitFloor];

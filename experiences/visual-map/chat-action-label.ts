@@ -1,5 +1,6 @@
 import { MAP_CHAT_ANCHOR_PREFIX, MAP_CHAT_NEW_PREFIX, type MapChatAction } from "../../core/steps/map-chat/step";
 import { t } from "../../i18n";
+import { shownEnds } from "../../core/relation-direction";
 import type { HypothesisLeaning, HypothesisStrength, TopicKind } from "../../note-values";
 import { LEANING_LABEL, STRENGTH_LABEL } from "./hypothesis-label";
 import { RELATION_NAME_KEY } from "./relation-editor";
@@ -115,13 +116,15 @@ export function chatActionLabel(
     }
     case "ask_topic_kind":
       return t("ui.map_chat_do_ask_kind_0", chatKindText(action.topicKind));
-    case "add_relation":
+    case "add_relation": {
+      const ends = shownEnds(action.relationKind, action.fromId, action.toId);
       return t(
         "ui.map_chat_do_add_relation_0_1_2",
-        title(action.fromId),
-        title(action.toId),
+        title(ends.from),
+        title(ends.to),
         t(RELATION_NAME_KEY[action.relationKind])
       );
+    }
     case "remove_relation":
       return t("ui.map_chat_do_remove_relation_0_1", title(action.fromId), title(action.toId));
     case "add_anchor":
@@ -134,13 +137,17 @@ export function chatActionLabel(
         "ui.map_chat_do_move_anchor_0",
         map.anchorNote(action.imageId, action.anchorId) || t("ui.map_chat_anchor_unnamed")
       );
-    case "link_anchor":
+    case "link_anchor": {
+      const anchor = anchorNote(action.imageId, action.anchorId),
+        ends = shownEnds(action.relationKind, anchor, title(action.nodeId));
       return t(
-        "ui.map_chat_do_link_anchor_0_1_2",
-        anchorNote(action.imageId, action.anchorId),
-        title(action.nodeId),
+        // Read from the card to the anchor (`shownEnds`): the sentence that names two ends without saying which is the anchor.
+        ends.from === anchor ? "ui.map_chat_do_link_anchor_0_1_2" : "ui.map_chat_do_add_relation_0_1_2",
+        ends.from,
+        ends.to,
         t(RELATION_NAME_KEY[action.relationKind])
       );
+    }
     case "set_appearance":
       return action.nodeIds.length === 1
         ? t("ui.map_chat_do_appearance_0", title(action.nodeIds[0]))

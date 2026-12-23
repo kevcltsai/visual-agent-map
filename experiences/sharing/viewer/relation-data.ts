@@ -1,6 +1,9 @@
 // What the share viewer takes from the payload's relation and frame fields, and the arrowhead geometry. Everything here is
 // untrusted input: a kind must be on the whitelist, ends must be ids that are in the file, text is kept as plain strings.
-// No DOM and no imports of plugin modules, so a unit test can load it directly.
+// No DOM and no plugin module but the pure `relation-direction`, so a unit test can load it directly.
+
+import { shownEnds } from "../../../core/relation-direction";
+import type { ViewerImage } from "./image-data";
 
 export type ViewerRelationKind = "supports" | "contradicts" | "verifies" | "derives_from" | "related" | "prerequisite";
 export const VIEWER_RELATION_KINDS: readonly ViewerRelationKind[] = [
@@ -131,4 +134,33 @@ export function arrowPolygons(d: string, barred: boolean): string[] {
     at(back, -ARROW_HALF_WIDTH)
   ]);
   return [head, bar];
+}
+
+/** The relations that touch a card, in file order: topic relations first, then those through a picture's anchors (the picture's name is not shown, the other end is the card). */
+export function relationRows(
+  id: string,
+  relations: readonly ViewerRelation[],
+  images: readonly ViewerImage[],
+  titleOf: (id: string) => string,
+  names: Readonly<Record<ViewerRelationKind, string>>
+): Array<{ text: string; description: string; otherId: string | null }> {
+  const rows: Array<{ text: string; description: string; otherId: string | null }> = [];
+  for (const { kind, from, to, description } of relations) {
+    if (from !== id && to !== id) continue;
+    const ends = shownEnds(kind, from, to);
+    const out = ends.from === id;
+    const otherId = out ? ends.to : ends.from;
+    const text = out ? `${names[kind]} \u2192 ${titleOf(otherId)}` : `${titleOf(otherId)} \u2192 ${names[kind]}`;
+    rows.push({ text, description, otherId });
+  }
+  // A picture's anchor tied to this card: the anchor's note stands for the other end (nothing to jump to).
+  for (const image of images)
+    for (const link of image.links) {
+      if (link.topic !== id || !link.kind) continue;
+      const note = image.anchors.find(each => each.id === link.anchor)?.note;
+      const name = names[link.kind];
+      const text = !note ? name : link.toAnchor ? `${name} \u2192 ${note}` : `${note} \u2192 ${name}`;
+      rows.push({ text, description: link.description, otherId: null });
+    }
+  return rows;
 }

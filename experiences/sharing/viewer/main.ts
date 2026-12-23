@@ -42,6 +42,7 @@ import { SHARE_VIEWER_UI_DEFAULT, type ShareViewerUi } from "../share-viewer-ui"
 import { isCompactEntry } from "../share-translate-compact";
 import { fillDetail, fillTranslatedDetail, linkRow } from "./detail";
 import { edgePathData } from "./edge-path";
+import { shownEnds } from "../../../core/relation-direction";
 import { createViewerElement } from "./dom";
 import { createReading, type Reading, type ReadingEntry } from "./reading";
 import { readTopicColor, readTopicStyle, TOPIC_COLORS, type TopicColor } from "../../../topic-colors";
@@ -50,7 +51,7 @@ import { pickShareLanguage, shareLanguageKey, shareReadKey } from "./language";
 import { buildCover, placeCardCover, removeCardCover } from "./cover-dom";
 import { readCover, readImages, type ViewerCover, type ViewerImage } from "./image-data";
 import { createScaleControl } from "./scale-control";
-import { arrowPolygons, readFrames, readRelations, type ViewerRelationKind } from "./relation-data";
+import { arrowPolygons, readFrames, readRelations, relationRows, type ViewerRelationKind } from "./relation-data";
 import {
   fitShapePaddings,
   markClippedCards,
@@ -1014,8 +1015,9 @@ export function startViewer(doc: Document): void {
   function drawRelations(boxFor: typeof boxOf): void {
     const axis = relationAxisFor(mapLayout.direction);
     for (const relation of relations) {
-      const from = cards.get(relation.from);
-      const to = cards.get(relation.to);
+      const ends = shownEnds(relation.kind, relation.from, relation.to);
+      const from = cards.get(ends.from);
+      const to = cards.get(ends.to);
       if (!from || !to) continue;
       const a = boxFor(from);
       const b = boxFor(to);
@@ -1048,7 +1050,10 @@ export function startViewer(doc: Document): void {
                 { x: box.x, y: box.y, w: box.width, h: box.height }
               )
             : null;
-        const d = side ? pointToBoxStraightPathData(point, box, side, true) : pointToBoxPathData(point, box, true);
+        const fromAnchor = !link.toAnchor;
+        const d = side
+          ? pointToBoxStraightPathData(point, box, side, fromAnchor)
+          : pointToBoxPathData(point, box, fromAnchor);
         if (link.kind) {
           drawRelationShape(d, link.kind, link.ring && link.kind === "related" ? undefined : labelAt(d));
           continue;
@@ -1767,34 +1772,6 @@ export function startViewer(doc: Document): void {
     applyPanelWidth();
     refreshOutline();
   }
-  /** The relations that touch a card, in file order: topic relations first, then those through a picture's anchors (the picture's name is not shown, the other end is the card). */
-  function relationRows(id: string): Array<{ text: string; description: string; otherId: string | null }> {
-    const rows: Array<{ text: string; description: string; otherId: string | null }> = [];
-    const titleOf = (key: string): string => (info.has(key) ? String(textOf(info.get(key)!).title ?? "") : "");
-    for (const relation of relations) {
-      if (relation.from !== id && relation.to !== id) continue;
-      const out = relation.from === id;
-      const otherId = out ? relation.to : relation.from;
-      const name = ui.relationNames[relation.kind];
-      rows.push({
-        text: out ? `${name} \u2192 ${titleOf(otherId)}` : `${titleOf(otherId)} \u2192 ${name}`,
-        description: relation.description,
-        otherId
-      });
-    }
-    // A picture's anchor tied to this card: the anchor's note stands for the other end (nothing to jump to).
-    for (const image of images)
-      for (const link of image.links) {
-        if (link.topic !== id || !link.kind) continue;
-        const anchor = image.anchors.find(each => each.id === link.anchor);
-        rows.push({
-          text: anchor?.note ? `${anchor.note} \u2192 ${ui.relationNames[link.kind]}` : ui.relationNames[link.kind],
-          description: link.description,
-          otherId: null
-        });
-      }
-    return rows;
-  }
   // A link from one note to another card of this map (share-node-links.ts): never follows the address; goes to the card only when the file has it.
   inspector.addEventListener("click", event => {
     const link = (event.target as Element | null)?.closest?.("a.vam-node-link");
@@ -1851,7 +1828,8 @@ export function startViewer(doc: Document): void {
     const detail = make("div", "vam-sample-detail");
     if (!fillNote(detail, id)) detail.append(make("p", "vam-inspector-empty", ui.noContent));
     inspector.append(detail);
-    const related = relationRows(id);
+    const relationTitle = (key: string): string => (info.has(key) ? String(textOf(info.get(key)!).title ?? "") : "");
+    const related = relationRows(id, relations, images, relationTitle, ui.relationNames);
     if (related.length) {
       const list = make("div", "vam-relations");
       list.append(make("strong", undefined, ui.relationsHeading));

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The arrow of a "Derives from" line now runs the way people read it: from the card something rests on to the card that follows from it, the same way as "Supports". The name is now "Leads to" (推導 and 推导 stay), and the side panel, the line's window, the shared file and an exported picture read the same way. Your maps are not changed; only the drawing is. Choosing another type for a line no longer turns its arrow round.
+- A question or knowledge tree that has only its Original now shows a "+ Change tone" button in the place of ⋯. One click opens the window for a new tab; before, ⋯ held that single entry. With a tab, ⋯ is there as before.
 - Picture book: any cards can become a complete book. Pick a few cards, a branch or the whole tree, or start from only a title, and the AI plans the chapters that are missing, the opening and the closing included. It takes them from the cards you left out first, then from the web. In the chapter list the added ones carry a tag; ✕ leaves one out, and undo puts it back. The estimate in the start window counts these chapters too, so a few cards show about the same tokens as a whole book.
 - "Read this book" now opens the book in a tab, with a cover, contents and pages to turn. Edit opens the note of the chapter on screen.
 - A picture book stops for you once instead of twice: chapter 1 is written first, and you read it and look over the chapters before the rest is written. The map moves to the book when it stops. If the direction is wrong, one chapter was written for nothing.

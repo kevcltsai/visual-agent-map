@@ -14,6 +14,8 @@ import { type MapDocument, type MapNode } from "../../map-model";
 import { bookCardView, renderBookCardLabels, renderBookLeftOut } from "./book-pipeline-ui";
 import { readBookPipeline, readPipelineStage } from "../../core/book-pipeline/model";
 import { proofIsStale } from "./book-pipeline-review";
+import { errorNotice } from "./note-style-picker";
+import { openTagMenu, pressable, type TagStep } from "./tag-menu";
 import { cardRevision } from "../../core/book-pipeline/machine";
 import { setIcon } from "obsidian";
 import { t } from "../../i18n";
@@ -34,6 +36,7 @@ export interface CardBookFaceHost {
   selection(): TopicSelection;
   chapterRewrite(): BookChapterRewrite;
   uiParts(): UiParts;
+  openCard(id: string): void;
 }
 
 /** What a picture-book map adds to a card's face. Any other map gets an empty view and draws nothing. */
@@ -128,6 +131,14 @@ export class CardBookFace {
     );
     return bookCard;
   }
+  /** 接縫需看: read the chapter, or say its joins were looked at (the mark goes until a chapter beside it changes again). */
+  private seamSteps(id: string): TagStep[] {
+    const done = (): void => void this.plugin.confirmBookSeam(this.path, id).catch(errorNotice);
+    return [
+      { title: t("ui.book_unfinished_open_chapter"), icon: "file-text", run: () => this.host.openCard(id) },
+      { title: t("ui.book_seam_done"), icon: "check", run: done }
+    ];
+  }
   paintBookHeader(
     header: HTMLElement,
     node: MapNode,
@@ -166,7 +177,8 @@ export class CardBookFace {
                 this.researchStageClock.trackResearchElapsed(element, startedAt);
               }
             }
-          : undefined
+          : undefined,
+        seam => pressable(seam, at => openTagMenu(at, t("ui.book_seam_reason"), this.seamSteps(node.id)))
       );
       const left = this.bookBar.bookLeftOut(node.id);
       if (left) renderBookLeftOut(header, left, left.into ? this.notes.get(left.into)?.title : undefined);

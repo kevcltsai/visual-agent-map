@@ -18,6 +18,8 @@ import { type TopicSelection } from "./topic-selection";
 import { type UiParts } from "./ui-parts";
 
 /** Each card's toolbar, so a refresh finds it without a selector query. */
+const PRESSED_TAGS = [":scope > button.vam-change-tag", ":scope > button.vam-proof-tag"];
+
 export const cardToolbars = new WeakMap<HTMLElement, HTMLElement>();
 /** The class of each card toolbar button (paintCardTool): the styles and the tests find a button by it. */
 const CARD_TOOL_CLASSES: Partial<Record<CardActionId, string>> = {
@@ -193,6 +195,8 @@ export class CardToolbar {
     const edge = card.querySelector<HTMLElement>(":scope > .vam-card-edge")?.getBoundingClientRect();
     // So does a folded card's Expand button, in the corner where the row would otherwise lie.
     const fold = card.querySelector<HTMLElement>(".vam-node-header > .vam-collapse-button")?.getBoundingClientRect();
+    // And the tags on the card's top edge that open a menu: under the row they could not be pressed.
+    const tags = PRESSED_TAGS.map(tag => card.querySelector<HTMLElement>(tag)?.getBoundingClientRect());
     const titleBox = card.querySelector<HTMLElement>(":scope > .vam-card-title")?.getBoundingClientRect();
     const spot = chooseCardToolsSpot({
       card: cardRect,
@@ -202,7 +206,9 @@ export class CardToolbar {
       controls: this.host.floatingControlRects(),
       visible,
       rightGap: cardToolsSideGap("right", zoom) * zoom,
-      avoid: [edge, fold].filter(rect => !!rect && rect.right > rect.left && rect.bottom > rect.top) as DOMRect[],
+      avoid: [edge, fold, ...tags].filter(
+        rect => !!rect && rect.right > rect.left && rect.bottom > rect.top
+      ) as DOMRect[],
       title: titleBox && titleBox.right > titleBox.left && titleBox.bottom > titleBox.top ? titleBox : undefined
     });
     // Panning moves every card alike, so the side and inset chosen here stay right. In memory only, like keyboard navigation.

@@ -96,6 +96,11 @@ test('card label: a card with a seam shows the "seam to check" label with its re
   const seam = one(header, 'is-seam');
   assert.equal(seam.text, '接縫需看');
   assert.ok(seam.attrs.title);
+  assert.equal(seam.tag, 'span', 'nothing to press where the card has no menu for it');
+  const pressed = [], card = dom.element('div');
+  bundle.renderBookCardLabels(card, bundle.bookCardView({ pipelineStage: 'checked', pipelineSeam: 'x' }), undefined, undefined, el => pressed.push(el));
+  assert.equal(one(card, 'is-seam').tag, 'button');
+  assert.deepEqual(pressed, [one(card, 'is-seam')], 'the map gives it its menu');
   const plain = dom.element('div');
   bundle.renderBookCardLabels(plain, bundle.bookCardView({ pipelineStage: 'checked' }));
   assert.equal(all(plain, 'is-seam').length, 0);

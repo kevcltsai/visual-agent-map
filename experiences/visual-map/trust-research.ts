@@ -260,7 +260,9 @@ export class TrustShortfallModal extends Modal {
     let onlyCompare = open.length > 0 && !rest.length;
     for (const kind of OPEN_KINDS) {
       const cards = open.flatMap(card => {
-        const some = card.sentences!.filter(item => item.group === kind.group);
+        // First the ones whose page nobody read: they are what keeps the card below 高.
+        const all = card.sentences!.filter(item => item.group === kind.group);
+        const some = [...all.filter(item => item.read === false), ...all.filter(item => item.read !== false)];
         return some.length ? [{ card, some }] : [];
       });
       if (!cards.length) continue;

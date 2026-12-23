@@ -250,6 +250,7 @@ test('a sentence with a page has the way to it, with the words its series leads 
   const bare = open({ said: 's', group: 'unconfirmed' });
   assert.match(text(bare.contentEl), /not yet confirmed.* Next: if you will use these/, 'no page to open: not told to open one');
   assert.equal(btns(bare.modalEl).at(-1).hasClass('mod-cta'), true);
+  assert.match(text(open({ said: 'read', group: 'unconfirmed', url: 'https://a.org', read: true }, { said: 'unread', group: 'unconfirmed', url: 'https://b.org', read: false }).contentEl), /unread .* read /, 'the page nobody read comes first');
   const one = open({ said: 'Japan 7,550', text: '2025/26 (1,000 bags): Japan 7,550', group: 'unconfirmed', url: 'https://usda.gov/coffee', read: true }, { said: 's2', group: 'unconfirmed' }, { said: 's3', group: 'unconfirmed', url: 'javascript:alert(1)' });
   const links = dom.findAll(one.contentEl, el => el.tag === 'a');
   assert.deepEqual(links.map(link => link.attrs.href), ['https://usda.gov/coffee'], 'no page, or no web address: no link');

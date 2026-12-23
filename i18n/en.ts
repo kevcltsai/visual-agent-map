@@ -4326,16 +4326,16 @@ export const en = {
   "ui.trust_title": "Trust",
   "ui.trust_low": "Low",
   "ui.trust_low_text":
-    'Not looked up on the web yet: what the AI already knew, or text you wrote or changed. Also a card that was compared but has 3 or more sentences that did not match, or none of whose pages could be read (marked "No source found"). Not necessarily wrong; check before you use it.',
+    'Not compared with web pages yet: what the AI already knew, a quick research (it only reads search results), or text you wrote or changed. Also a card marked "No source found". Not necessarily wrong; check before you use it.',
   "ui.trust_mid": "Medium",
   "ui.trust_mid_text":
-    "Compared with the web pages, but 1 or 2 sentences did not match. Quick research is here too: it only reads search results and compares nothing, so its links may not be where a sentence comes from.",
+    "Compared with the web pages, but some could not be read; the sentences that rest on them say so. A card put together from other cards reaches this level at most.",
   "ui.trust_high": "High",
   "ui.trust_high_text":
-    "Every fact was found on the page it cites. That means each has a source, not that it must be right.",
+    "Every number left on the card was found on the page it cites. That means each has a source, not that it must be right.",
   "ui.trust_raise_title": "Want it higher?",
   "ui.trust_raise":
-    'Pick cards for a full research. AI sometimes writes things a page does not say, so VAM then goes back to the pages and compares; when everything matches, the card becomes High. A quick research has no such step, so it stops at Medium. "Proofread all" mainly looks for cards that contradict each other, so it does not raise trust.',
+    'Pick cards for a full research. AI sometimes writes things a page does not say, so VAM then goes back to the pages and compares. A number it cannot find there is taken out and named in the note\'s update log. A quick research has no such step, so it stays Low. "Proofread all" mainly looks for cards that contradict each other, so it does not raise trust.',
   "ui.trust_raise_button": "Pick cards for full research",
   "ui.trust_left_button_0": "Last time: {0} not High",
   "ui.trust_left_title_0": "{0} did not reach High trust",
@@ -4370,7 +4370,7 @@ export const en = {
   "ui.trust_next_below": "Next: from the ⓘ, pick only this card and run it.",
   "ui.trust_next_pages": "Next: run it again, it may find pages that open; or open the sources in the card yourself.",
   "ui.trust_next_numbers": "Next: run it again to look for sources.",
-  "ui.trust_next_nothing": "No need to run it again; Medium is normal here.",
+  "ui.trust_next_nothing": "No need to run it again; this is normal.",
   "ui.trust_next_offline": "Next: turn on web research in the settings, then run it again.",
   "ui.trust_next_sentences":
     "Next: if you will use these, run it again to look for sources. If not, you can leave them.",

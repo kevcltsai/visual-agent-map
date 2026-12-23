@@ -958,6 +958,15 @@ test('a search query cannot add addresses to its own results: the CLI\'s structu
   assert.equal(structured('q', real), true);
   assert.equal(structured('q'), undefined, 'addresses from the text are marked by nothing: the program does not fetch them');
 });
+test('a search the CLI refused for its limit is no web use, and a page asked for is told apart at once', () => {
+  const { ClaudeWebActivity } = load('ai/runtime/claude-code-cli.ts', { 'node:child_process': { spawn: () => { throw new Error('unused'); } } });
+  const events = [], activity = new ClaudeWebActivity(event => events.push(event));
+  activity.read({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 's1', name: 'WebSearch', input: { query: 'q' } }, { type: 'tool_use', id: 'p1', name: 'WebFetch', input: { url: 'https://a.example/x' } }] } });
+  // As Claude Code 2.1.357 writes it.
+  activity.read({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 's1', content: 'Web search results for query: "q"\n\nWeb search was not performed: this turn\'s web search budget is used up (limit: 2 WebSearch calls per turn).' }] } });
+  assert.deepEqual(events.map(event => [event.method, event.params.item.id, event.params.item.opens === true]), [['item/started', 's1', false], ['item/started', 'p1', true]]);
+  assert.equal(activity.retrievals, 0);
+});
 test('Claude gets the page deadline and the search limit only for a call that sets one', async () => {
   const { EventEmitter } = require('node:events'); const envs = [];
   const spawn = (_executable, _args, options) => {

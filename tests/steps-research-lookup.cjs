@@ -302,12 +302,14 @@ test('the program holds the searches and pages of a look-up: by its sections, fi
   // The word to stop goes out once, at the limit, whichever comes first: the channel or the last page.
   const sent = [], send = async text => { sent.push(text); };
   const guard = pageGuard({ searches: 3, pages: 2 }, 'en');
-  guard.onEvent(claudeOpen(OPENED)); guard.onSteer(send); assert.equal(sent.length, 0, 'one page left');
+  const asked = id => ({ method: 'item/started', params: { item: { id, type: 'webSearch', action: null, opens: true } } });
+  guard.onEvent(asked('p1')); guard.onSteer(send); guard.onEvent({ method: 'item/completed', params: { item: { id: 'p1', type: 'webSearch', action: { type: 'openPage', url: OPENED } } } });
+  assert.equal(sent.length, 0, 'a page asked for and then opened is one page');
   guard.onEvent(claudeSearch([OPENED])); assert.equal(sent.length, 0, 'a search is no page');
-  guard.onEvent(claudeOpen(OPENED)); guard.onEvent(claudeOpen(OPENED));
+  guard.onEvent(asked('p2')); guard.onEvent(asked('p3'));
   assert.equal(sent.length, 1); assert.ok(/report at once/.test(sent[0]));
   const late = pageGuard({ searches: 3, pages: 1 }, 'zh-TW');
-  late.onEvent(claudeOpen(OPENED)); late.onSteer(async text => { sent.push(text); throw new Error('ended'); });
+  late.onEvent(codexOpen(OPENED)); late.onSteer(async text => { sent.push(text); throw new Error('ended'); });
   assert.ok(/立刻/.test(sent[1]), 'a reply that already ended is no failure');
   assert.equal(pageGuard(null, 'en'), null);
 });

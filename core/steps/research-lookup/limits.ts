@@ -31,19 +31,21 @@ export function lookupLimits(
 }
 
 /**
- * Counts the pages a running look-up has opened and, at the limit, tells the model once to report. The provider's search limit
- * needs no such word: the CLI refuses the search itself. A reply that cannot take the word (it is already ending) goes on as it is.
+ * Counts the pages a running look-up asks for and, at the limit, tells the model once to report. Asked for, not opened: the word
+ * then arrives together with those pages, before the model plans a next round. Codex names a page only once it is open, so there
+ * that counts. The search limit needs no such word: the CLI refuses the search itself. A reply that cannot take the word (it is
+ * already ending) goes on as it is.
  */
 export function pageGuard(
   limits: LookupLimits | null,
   language: Parameters<typeof instructionLanguageOf>[0]
 ): { onSteer: (send: (text: string) => Promise<void>) => void; onEvent: (event: CodexWebSearchEvent) => void } | null {
   if (!limits?.pages) return null;
-  let opened = 0;
+  const pages = new Set<unknown>();
   let send: ((text: string) => Promise<void>) | undefined;
   let told = false;
   const tell = (): void => {
-    if (told || !send || opened < limits.pages) return;
+    if (told || !send || pages.size < limits.pages) return;
     told = true;
     void send((instructionLanguageOf(language) === "zh" ? stopZh : stopEn).trimEnd()).catch(() => undefined);
   };
@@ -53,7 +55,8 @@ export function pageGuard(
       tell();
     },
     onEvent: event => {
-      opened += openedUrlsFromEvents([event]).length;
+      const { item } = event.params as { item?: { id?: string; opens?: boolean } };
+      if (item?.opens || openedUrlsFromEvents([event]).length) pages.add(item?.id ?? event);
       tell();
     }
   };

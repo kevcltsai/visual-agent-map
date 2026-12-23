@@ -311,7 +311,12 @@ export class ClaudeWebActivity {
           ...(item.name === "WebFetch" && typeof requested === "string" && requested ? { url: requested } : {}),
           ...(item.name === "WebSearch" && typeof searched === "string" && searched ? { query: searched } : {})
         });
-        this.send({ method: "item/started", params: { item: { id: item.id, type: "webSearch", action: null } } });
+        // `opens` says at once that a page is asked for: the action itself is known only when the call is done.
+        const opens = item.name === "WebFetch" ? { opens: true } : {};
+        this.send({
+          method: "item/started",
+          params: { item: { id: item.id, type: "webSearch", action: null, ...opens } }
+        });
       } else if (
         record.type === "user" &&
         item.type === "tool_result" &&
@@ -321,6 +326,9 @@ export class ClaudeWebActivity {
         const opened = this.pending.get(item.tool_use_id)!;
         this.pending.delete(item.tool_use_id);
         if (item.is_error === true) continue;
+        // Over the search limit the CLI answers without searching: no web use, so it is not counted.
+        if (opened.action === "search" && JSON.stringify(item.content ?? "").includes("Web search was not performed"))
+          continue;
         this.retrievals++;
         const found = opened.action === "search" ? searchedUrls(record, item.content, opened.query) : {};
         this.send({

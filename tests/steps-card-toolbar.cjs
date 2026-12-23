@@ -85,6 +85,19 @@ test('B08 toolbar: an ordinary card shows AI | Style | Note | More, with no Add 
   assert.ok(!buttons(tools).some(b => has(b, 'vam-add-child-tool') || has(b, 'vam-card-tool-add-summary')));
 });
 
+test('相關卡片 stands after Note where the summaries show, only when there is another map; a card in 逐層看 has a tab for it instead', async () => {
+  const h = await harness([['a', null, { noAi: true }]]);
+  let others = true, reads = false;
+  Object.defineProperty(h.view, 'relatedJumps', { value: { offered: () => others } });
+  Object.defineProperty(h.view, 'levels', { value: { holds: () => reads } });
+  const shown = () => buttons(paint(h, 'a')).some(b => has(b, 'vam-card-tool-related'));
+  assert.equal(kinds(paint(h, 'a')).indexOf('vam-card-tool-related'), 3);
+  reads = true;
+  assert.equal(shown(), false);
+  [reads, others] = [false, false];
+  assert.equal(shown(), false);
+});
+
 test('B08 toolbar: a legacy AI card (locked, ordinary) shows the ordinary toolbar', async () => {
   const h = await harness([['idle', null], ['locked', null, { locked: true }]]);
   for (const key of ['idle', 'locked'])

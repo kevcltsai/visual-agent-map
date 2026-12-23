@@ -550,6 +550,19 @@ export class MapCamera {
     this.transform();
     this.saveViewport();
   }
+  /** 逐層看 draws this card, at a place of its own. */
+  inLevels(id: string): boolean {
+    return this.host.levels().holds(id);
+  }
+  /** Moves just enough to have the card on the screen. 逐層看 draws only the upper levels: a card further down is opened. */
+  showCard(id: string): void {
+    const card = this.inLevels(id)
+      ? this.mapCanvas.stageEl?.querySelector<HTMLElement>(`[data-level-id="${CSS.escape(id)}"]`)
+      : this.mapCanvas.cardEls.get(id);
+    if (card) return this.reveal(card);
+    const node = this.map?.nodes.find(item => item.id === id);
+    if (node) this.focusNode(node, false);
+  }
   /** Centres an outline reveal's card again on the visible area, while the reveal's window lasts. */
   recentreReveal(): void {
     const reveal = this.revealResize;

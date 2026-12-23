@@ -57,6 +57,10 @@ export class LooseNotes {
   private get crossMapPaste(): CrossMapPaste {
     return this.host.crossMapPaste();
   }
+  /** The ▾ beside Undo (recently-removed.ts); the notes it has no place for are listed as before. */
+  renderRecentlyRemoved(parent: HTMLElement): void {
+    this.topicMove.recentlyRemoved.render(parent, files => this.openUnassigned(files));
+  }
   async openOrganizer(): Promise<void> {
     if (!this.map) return;
     const [unassigned, archived] = await Promise.all([

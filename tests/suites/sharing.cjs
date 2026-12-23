@@ -1346,8 +1346,9 @@ test('ebook golden: the mind-map share of the fixture is byte-identical to the o
     // Re-taken when a card that is not researched lost its dashed frame (viewer style); the zoom percentage's own rule moved into viewer.css, same look.
     // Re-taken when the map's usage button lost its number (its rule sits in the stylesheet the viewer style is cut from; the viewer has no such button).
     // Re-taken when a running card began to breathe instead of being scanned, and the map got its glow, sheets, legend and level view (viewer style, rules the viewer has no elements for); the viewer script is the same.
-    assert.equal(hashOf([]), '7f362be4a1002c0529870beac3430c80d6f061b9bbb97184c31e4f1affed12c5');
-    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '6191d29f42f7694e3f38638d5212c427580f70009336eedfe402aac2e06dceea');
+    // Re-taken when the level view's titles began to grow far out (viewer style, rules the viewer has no elements for); the viewer script is the same.
+    assert.equal(hashOf([]), '726c6038124bc6600eee1cfe6358355fd031d7429a566944601249413e0170ad');
+    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), 'f9a9f5dde2f8636cc1206bff870f7e9b28cb6a334427a9509039ae40c36184bf');
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Full research at the standard depth is asked to open each web page once and at most 15 pages for a card. A newer Claude model opened the same pages again and again, which made it slow and used far more tokens.
+- Full research is meant to be faster and lighter: up to three AI look-ups share a card's sections and run at the same time, each web page is opened once and at most 15 are asked for in all, and the picture is searched for while the text is being checked.
 - Research no longer replaces a card's Detailed summary with one sentence. Quick research, Full research, Research all and Integrate keep the paragraph and change only what the new findings contradict; a reply that comes back as one sentence is not used for it.
 - The arrow of a "Derives from" line now runs the way people read it: from the card something rests on to the card that follows from it, the same way as "Supports". The name is now "Leads to" (推導 and 推导 stay), and the side panel, the line's window, the shared file and an exported picture read the same way. Your maps are not changed; only the drawing is. Choosing another type for a line no longer turns its arrow round.
 - A question or knowledge tree that has only its Original now shows a "+ Change tone" button in the place of ⋯. One click opens the window for a new tab; before, ⋯ held that single entry. With a tab, ⋯ is there as before.

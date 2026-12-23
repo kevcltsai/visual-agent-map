@@ -139,7 +139,7 @@ test('counter-example (missing file): placeholder shows, bar and data stay, the 
   const el = h.imageEl();
   assert.ok(el.hasClass('is-missing'));
   assert.ok(bar(el), 'title bar stays');
-  assert.equal(findAll(el, i => i.tag === 'span' && i.text === 'lost.png').length, 1);
+  assert.equal(findAll(el, i => i.tag === 'span' && i.text === 'Picture not found: lost.png').length, 1);
   assert.equal(find(el, i => i.tag === 'img'), undefined);
   await h.repo.saveMap(MAP, await h.repo.readMap(MAP));
   assert.equal(h.fileText(), before);

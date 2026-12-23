@@ -611,6 +611,16 @@ test('push hints measure a card at the zoom it is drawn at, not the stored zoom 
   const hints = layout.pushHintsFor({ viewport: { x: 0, y: 0, zoom: 0.3 }, nodes: [], canvasItems: [] }, new Map([['a', card]]), new Map());
   assert.deepEqual({ ...hints.boxOf('a') }, { dx: 0, dy: 0, w: 400, h: 200 });
 });
+test('push hints: a summary bracket reaches as far as its line and text are drawn, not to the dot its svg has at the origin of the map', () => {
+  const layout = support.load('experiences/visual-map/map-layout.ts');
+  const box = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+  const card = { isConnected: true, offsetWidth: 280, getBoundingClientRect: () => box(800, 2500, 280, 240), querySelectorAll: () => [] };
+  const svg = { getBoundingClientRect: () => box(0, 0, 1, 1) }, line = { getBoundingClientRect: () => box(1090, 2500, 16, 240) }, text = { getBoundingClientRect: () => box(1112, 2600, 200, 30) };
+  const bracket = { isConnected: true, children: [svg, text], querySelectorAll: sel => (assert.equal(sel, '.vam-summary-brace path, .vam-summary-text'), [line, text]) };
+  const map = { viewport: { x: 0, y: 0, zoom: 1 }, nodes: [{ id: 'a', parentId: null, x: 800, y: 2500 }], canvasItems: [{ id: 's', kind: 'summary', parentId: 'p', members: ['a'], text: 'S' }] };
+  const { decorations } = layout.pushHintsFor(map, new Map([['a', card]]), new Map([['s', bracket]]));
+  assert.deepEqual(JSON.parse(JSON.stringify(decorations)), [{ members: ['a'], pad: { l: 0, t: 0, r: 232, b: 0 } }]);
+});
 test('cardsOverlapAny measures each shown card at most once and answers as it did with a measure per pair', () => {
   const layout = support.load('map-layout.ts'), graph = support.load('map-graph.ts');
   // The answer as it was computed before: both boxes measured for every pair.

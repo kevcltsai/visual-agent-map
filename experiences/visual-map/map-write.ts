@@ -14,6 +14,7 @@ import { type PendingCard } from "./session/staged-edit";
 import { clone, type MapDocument, type MapNode } from "../../map-model";
 import { History, type FollowingMove } from "../../map-history";
 import { type Note, type NotePatch, type Repository, isPlaceholder } from "../../repository";
+import { justDoneOf } from "./just-done";
 import { MapConflictModal } from "./modals";
 
 /** Puts the cards and canvas items that still stand where `from` has them to where `to` has them. */
@@ -523,8 +524,11 @@ export class MapWrite {
         "sourcePaths",
         "referencePaths"
       ].some(key => key in patch)
-    )
-      this.plugin.topicRuns.stopTask(node.path);
+    ) {
+      // The research of this card ends here with nothing written: told in 「N 件要看」, or the user waits for a result that never comes.
+      if (this.plugin.topicRuns.stopTask(node.path) === "research" && this.map)
+        justDoneOf(this.plugin).skipped(this.map.id, node.id, "changed");
+    }
     sink({
       undo: async (scope?: Repository) => {
         await unchangedSince(scope ?? this.plugin.repo, after);

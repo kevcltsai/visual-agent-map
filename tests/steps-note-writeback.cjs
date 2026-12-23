@@ -798,6 +798,24 @@ test('integrate children: top keeps the old text, fresh backs up and carries old
   assert.equal(logBody(mergeSaved.detail).length, logBody(merge.before.detail).length + 1);
 });
 
+test('integrate children: text the AI did not write alone is backed up before it is replaced, and the card says so; the AI\'s own text is not', async () => {
+  const run = async (own, extra = {}) => {
+    const w = await wiring({ kind: 'topic', ai: !own, reply: () => reply(`### ${names.core}\n\n整合 G1`) });
+    const kept = require('./support-just-done.cjs').watchDone(w.view), raw = w.raw();
+    await w.view.topicIntegration.integrateChildren(w.node, { referenceGroups: [{ id: 'g', name: 'G', location: 'x', documents: [{ path: 'S.md', content: 'x' }] }], outputLanguage: 'zh-TW', researchMode: 'local', ...extra }, '', async (_r, write, summary, detail) => { await write(summary, detail); }, message => w.calls.failed.push(message));
+    assert.ok((await w.saved()).detail.includes('整合 G1'), w.calls.failed.join('|'));
+    return { files: backupKeys(w.files).map(key => w.contents.get(key)), raw, items: kept().items };
+  };
+  const mine = await run(true);
+  assert.deepEqual(mine.files, [mine.raw], 'the whole note as it was');
+  assert.equal(mine.items.length, 1);
+  assert.equal(mine.items[0].detail, true);
+  assert.ok(mine.items[0].backup);
+  assert.deepEqual((({ files, items }) => ({ files, items }))(await run(false)), { files: [], items: [] });
+  assert.equal((await run(true, { subtreeIntegration: true })).items.length, 1, 'a whole branch, which writes anew by itself, says so too');
+  assert.equal((await run(true, { updateMode: 'fresh' })).items.length, 0, 'a rewrite that was asked for is no news');
+});
+
 test('integrate children: a failed top invariant or a failed backup writes nothing and reports why (counterexamples 2, 7)', async () => {
   const run = async w => {
     await w.view.topicIntegration.integrateChildren(w.node, { referenceGroups: [{ id: 'g', name: 'G', location: 'x', documents: [{ path: 'S.md', content: 'x' }] }], outputLanguage: 'zh-TW', researchMode: 'local' }, '', async (_r, write, summary, detail) => { await write(summary, detail); }, message => w.calls.failed.push(message));

@@ -135,7 +135,7 @@ function makePanel() {
   Object.assign(panel, {
     built: true, busy: false, logEl: dom.element('div'), liveEl: dom.element('div'), messages: [], openings: [], rows: new WeakMap(), messageEls: [], bodyEls: [],
     spokenLater: [], stage: null, chainWaitingState: null, chainWaitingLeft: '', runSettings: { flow: null, switchOff() {} }, host: { rerunBatch: message => calls.push(message), activeElement: () => null },
-    paintScope: new MapChatPaintScope(), cancelFrame() {}, atEnd: () => true, renderGuide() {}, refreshSave() {}, scrollToEnd() {}, markUnread() {}, renderBusy() {}
+    paintScope: new MapChatPaintScope(), cancelFrame() {}, renderGuide() {}, refreshSave() {}, logScroll: { atEnd: () => true, toEnd() {}, conversationRestored() {} }, markUnread() {}, renderBusy() {}
   });
   Object.defineProperty(panel, 'working', { get: () => false });
   const answer = { role: 'assistant', text: 'done', lines: [] };

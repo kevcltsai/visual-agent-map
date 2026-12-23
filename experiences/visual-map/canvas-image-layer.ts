@@ -145,7 +145,7 @@ export class CanvasImageLayer {
         if (annotated) picture?.remove();
         else el.empty();
         el.addClass("is-missing");
-        el.createSpan({ text: name });
+        el.createSpan({ text: t("ui.card_cover_missing_0", name) });
       };
       if (!source) placeholder();
       else {

@@ -19,7 +19,7 @@ import { ProgressRender } from "./progress-render";
 import { MapSession } from "./session/map-session";
 import { type MapNode } from "../../map-model";
 import { buildKnowledgeOutline, type PlanNode } from "./subtree-plan";
-import { justDoneOf } from "./just-done";
+import { justDoneOf, type ResearchRest } from "./just-done";
 import { errorNotice } from "./note-style-picker";
 import { type ChatResearchOutcome, type ChatWorkTopic } from "./map-chat-chain-run";
 import { type ResearchRequestWithReferences } from "./chat-research-sources";
@@ -261,13 +261,10 @@ export class MultiResearch {
         }
         // One research, one set of marks: the batches of 全部研究 belong to the run that started them.
         if (!batchKey || !this.runAvailability.researchAllBatchKeys().includes(batchKey)) {
-          done.begin(
-            batchMap.id,
-            // Words the user gave this research are not kept, so it is not one to go on with later.
-            nodes.length > 1 && !request.requirements && !request.superseded
-              ? { depth: light ? "quick" : "full", ids: nodes.map(node => node.id) }
-              : undefined
-          );
+          const all: ResearchRest = { depth: light ? "quick" : "full", ids: nodes.map(node => node.id) };
+          // Words the user gave this research are not kept, so it is not one to go on with later.
+          const goesOn = nodes.length > 1 && !request.requirements && !request.superseded;
+          done.begin(batchMap.id, goesOn ? all : undefined, all);
           for (const node of selected) if (!unlocked.includes(node)) done.skipped(batchMap.id, node.id, "locked");
         }
         // The batch runs in the background: leave selection mode so the selection bar gets out of the way.

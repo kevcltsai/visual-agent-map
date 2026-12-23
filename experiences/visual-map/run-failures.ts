@@ -18,6 +18,8 @@ export class RunFailures {
 
   /** Gives the note its status after a run. A failure the note cannot take is kept here, so that it is still told. */
   async settle(repo: RunRepository, path: string, patch: Pick<NotePatch, "status" | "lastError">): Promise<void> {
+    // Taken off the map while the AI ran: nobody waits for this result, and there is no note to give a status.
+    if (repo.hasNote?.(path) === false) return;
     try {
       if (repo.settleRunningNote) await repo.settleRunningNote(path, patch);
       else await repo.updateNote(path, patch);

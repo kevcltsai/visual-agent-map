@@ -142,7 +142,10 @@ export class KnowledgeRefLayer {
     if (this.closed || !this.map || !this.refResolved.size) return;
     if (path !== undefined) {
       const used = [...this.refResolved.values()].some(
-        item => item.ok && (item.mapPath === path || item.notePath === path)
+        // An unavailable one says not what it was read from. Its note may just have been renamed, with the other map saved a
+        // moment later: any other map that is written has it read again.
+        item =>
+          item.ok ? item.mapPath === path || item.notePath === path : path !== this.path && path.endsWith("/Map.md")
       );
       if (!used) return;
     }

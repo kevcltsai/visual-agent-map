@@ -400,3 +400,13 @@ test('outline: the writer of a full research with the map tree gets one outline,
   assert.match(followed.prompt, /list it in pictureSlots without saying/);
   assert.ok('outline' in (await writing(lookup, 'Text', extra)).calls[0].schema.properties);
 });
+
+test('pace: a full research at the standard depth is told to open an address once and at most 15 pages, in both prompt languages', async () => {
+  for (const [contentLanguage, once, cap] of [['zh-TW', /同一個網址只打開一次/, /最多打開 15 頁/], ['en', /Open each address once/, /at most 15 pages/]]) {
+    const ask = async extra => (await lookUp([claudeOpen(OPENED)], reply(), { contentLanguage, ...extra })).calls[0].prompt;
+    const normal = await ask({ researchDepth: 'normal' });
+    assert.match(normal, once);
+    assert.match(normal, cap);
+    assert.doesNotMatch(await ask({ researchDepth: 'deep' }), cap, 'a deep research keeps its own pace');
+  }
+});

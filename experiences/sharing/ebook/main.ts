@@ -1194,7 +1194,8 @@ export function startEbook(doc: Document): void {
   }
 
   function compute(): string {
-    const front = pageIndex < pageOf(mainEl.firstElementChild ?? mainEl);
+    // The first page is the title page. Before the page has its size every chapter measures as page 0 too: none of them is being read.
+    const front = pageIndex < pageOf(mainEl.firstElementChild ?? mainEl) || (pageIndex === 0 && !jump);
     root.classList.toggle("is-cover", pageIndex < pageOf(titlePageEl));
     root.classList.toggle("is-front", front);
     if (front) return "";

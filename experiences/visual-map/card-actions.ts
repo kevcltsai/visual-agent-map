@@ -1043,6 +1043,19 @@ export const CONTEXT_FRONT: readonly CardActionId[] = [
   "remove"
 ];
 
+/** The same where the card has no toolbar (逐層看): what the toolbar alone has near stands here too. */
+export const CONTEXT_FRONT_NO_TOOLBAR: readonly CardActionId[] = [
+  "ai",
+  "open-note",
+  "style",
+  ...CONTEXT_FRONT.slice(1)
+];
+
+/** The right-click of such a card: what {@link actionsFor} offers there, and the AI button's list, which only the toolbar has. */
+export function contextWithoutToolbar(ctx: CardActionContext): ReturnType<typeof actionsFor> {
+  return [...actionsFor("context", ctx), ...actionsFor("toolbar", ctx).filter(({ action }) => action.id === "ai")];
+}
+
 /** The card right-click (B07): the toolbar set (without what only the toolbar has), a separator, then the ⋯ set. */
 export function ruleContextSet(): (CardActionId | "separator")[] {
   const shared = CARD_TOOLBAR.card.filter(id =>

@@ -217,7 +217,7 @@ test('a card open for reading: the conclusion right under the title, then why it
   const { drawReadingPage } = replay.load(`${base}/reading-page.ts`, { obsidian });
   const root = dom.element('div'), again = [];
   const marked = { id: 'a', title: 'A', line: 'So it is.', points: '', body: '', why: 'A card below changed\nNext: Integrate', kind: '', tag: { text: 'Affected', look: 'vam-change-tag is-affected' }, change: 'affected', status: 'error', failed: 'The network was cut off.', below: [], note: undefined, color: undefined, text: false };
-  drawReadingPage(root, { card: marked, path: [], kids: [], suggested: [], show: 'text' }, { naming: () => false, marks() {}, tools() {}, markdown() {}, relatedBack() {}, again: id => again.push(id) });
+  drawReadingPage(root, { card: marked, path: [], kids: [], suggested: [], show: 'text' }, { naming: () => false, marks() {}, tools() {}, more() {}, markdown() {}, relatedBack() {}, again: id => again.push(id) });
   const page = root.children[0], rows = page.children.map(child => child.cls ?? child.className);
   assert.deepEqual(plain(rows).slice(1, 5), ['vam-read-head', 'vam-read-line', 'vam-read-failed', 'vam-read-why']);
   assert.match(dom.texts(page.children[1]).join('|'), /Affected/);
@@ -229,7 +229,7 @@ test('a card open for reading: the conclusion right under the title, then why it
 test('the switch of an open card has 「建議卡片」 only while there are some; pressed, each can be added or dismissed, or all', () => {
   const { drawReadingPage } = replay.load(`${base}/reading-page.ts`, { obsidian });
   const card = { id: 'a', title: 'A', line: 'So it is.', points: '', body: '', why: '', kind: '', tag: null, below: [], text: false };
-  const said = [], quiet = { naming: () => false, marks() {}, tools() {}, markdown() {}, relatedBack() {}, show: what => said.push(what), allSuggested: () => said.push('whole'), suggested: { add: titles => said.push(['add', ...titles]), dismiss: titles => said.push(['drop', ...titles]) } };
+  const said = [], quiet = { naming: () => false, marks() {}, tools() {}, more() {}, markdown() {}, relatedBack() {}, show: what => said.push(what), allSuggested: () => said.push('whole'), suggested: { add: titles => said.push(['add', ...titles]), dismiss: titles => said.push(['drop', ...titles]) } };
   const page = (suggested, show) => { const root = dom.element('div'); drawReadingPage(root, { card, path: [], kids: [], show, suggested, related: true }, quiet); return root; };
   const buttons = root => dom.findAll(root, el => el.tag === 'button');
   assert.equal(buttons(page([], 'text')).length, 3, 'back to the whole map, the text and the related cards');
@@ -393,4 +393,78 @@ test('the open card is removed: the one above it opens, and Undo opens the card 
   levels.open(h.id('A'));
   paint(all);
   assert.equal(levels.readingId, h.id('A'));
+});
+
+test('the topic of the map opens with the conclusions of the cards below it, like any other card, and its text is one tab away', async () => {
+  const h = await harness(), { levels } = h.view, root = h.id('Root');
+  levels.settle();
+  levels.open(root);
+  assert.equal(levels.show, 'kids');
+  const { drawReadingPage } = replay.load(`${base}/reading-page.ts`, { obsidian });
+  const card = (id, line) => ({ id, title: id, line, points: '', body: 'Its text.', why: '', kind: '', tag: null, look: {}, change: '', status: '', failed: '', below: [], text: false });
+  const page = show => {
+    const into = dom.element('div');
+    drawReadingPage(into, { card: card('Root', 'All of it.'), path: [], kids: [card('A', 'What A says.'), card('B', 'What B says.')], show, suggested: [], related: false }, { naming: () => false, marks() {}, tools() {}, more() {}, markdown() {}, relatedBack() {} });
+    return dom.texts(into).join('|');
+  };
+  assert.match(page('kids'), /2 cards below\|Text\|.*What A says\..*What B says\./);
+  assert.doesNotMatch(page('text'), /What A says/);
+  // Left on its text, it opens there again; a topic with nothing below has only its text.
+  levels.show = 'text';
+  levels.open(h.id('A'));
+  assert.equal(levels.show, 'text');
+  levels.open(root);
+  assert.equal(levels.show, 'text');
+});
+
+test('a card with a text is read without buttons to edit it; one without a text keeps AI and Note beside the sentence that names them', () => {
+  const { drawReadingPage } = replay.load(`${base}/reading-page.ts`, { obsidian });
+  const drawn = more => {
+    const into = dom.element('div'), at = [];
+    const card = { id: 'a', title: 'A', line: 'So it is.', points: '', body: '', why: '', kind: '', tag: null, below: [], text: false, ...more };
+    drawReadingPage(into, { card, path: [], kids: [], show: 'text', suggested: [], related: false }, { naming: () => false, marks() {}, tools: el => at.push(['tools', el.parent.cls]), more: el => at.push(['more', el.cls]), markdown() {}, relatedBack() {} });
+    return plain(at);
+  };
+  assert.deepEqual(drawn({ body: 'Its text.' }), [['more', 'vam-read-head']]);
+  assert.deepEqual(drawn({}), [['more', 'vam-read-head'], ['tools', 'vam-read-empty']]);
+  assert.deepEqual(drawn({ text: true }), [], 'a text block of the map has no note');
+});
+
+test('⋯ on the card being read opens the list its right button has, and the press does not open the card again', async () => {
+  const h = await harness(), { levels } = h.view, a = h.id('A'), opened = [];
+  levels.settle();
+  levels.open(a);
+  levels.host.cardMenu = () => ({ openCardMenu: (event, id, at) => opened.push([id, at]) });
+  const face = dom.element('div'), presses = [];
+  face.addEventListener('click', () => presses.push('card'));
+  levels.faces.set(a, face);
+  levels.drawMore(face, a);
+  const [more] = face.children;
+  assert.equal(more.attrs['aria-haspopup'], 'menu');
+  more.click();
+  assert.deepEqual(opened, [[a, face]]);
+  assert.deepEqual(presses, []);
+  // 「樣式」 from that list opens at the card one sees, not at the hidden one of the map.
+  face.offsetWidth = 158;
+  assert.equal(levels.anchorOf(a), face);
+  assert.equal(levels.anchorOf(h.id('B')), null);
+});
+
+test('the list of a card in 逐層看, which has no toolbar, also has AI and Style, and they open at the card; the map\'s own list stays short', async () => {
+  const h = await harness(), { view } = h, node = view.map.nodes.find(n => n.id === h.id('A')), at = dom.element('div'), opened = [];
+  const contextOf = view.cardActionContext.bind(view);
+  view.cardMenu.host.cardActionContext = target => { const ctx = contextOf(target); return { ...ctx, host: { ...ctx.host, openAiMenu: (card, opener) => opened.push(['ai', card.id, opener]), openStyle: (card, opener) => opened.push(['style', card.id, opener]) } }; };
+  const list = anchor => {
+    const rows = [], menu = { addSeparator() {}, addItem(fill) { const row = { setTitle(text) { this.title = text; return this; }, setIcon() { return this; }, setWarning() { return this; }, setDisabled() { return this; }, onClick(run) { this.run = run; return this; }, setSubmenu: () => ({ addSeparator() {}, addItem() {} }) }; fill(row); rows.push(row); return this; } };
+    view.cardMenu.uiParts.drawInDom = () => {};
+    view.cardMenu.uiParts.menuHint = () => {};
+    view.cardMenu.addCardMenuActions(menu, node, true, anchor);
+    return rows;
+  };
+  assert.deepEqual(plain(list().map(row => row.title)), ['Open note', 'Quick research', 'Add subcard', 'Add sibling card', 'Remove from map', 'More']);
+  const rows = list(() => at);
+  assert.deepEqual(plain(rows.map(row => row.title)), ['AI', 'Open note', 'Style…', 'Quick research', 'Add subcard', 'Add sibling card', 'Remove from map', 'More']);
+  rows[0].run();
+  rows[2].run();
+  assert.deepEqual(opened, [['ai', node.id, at], ['style', node.id, at]]);
 });

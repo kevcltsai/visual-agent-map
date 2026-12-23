@@ -62,12 +62,14 @@ export class CardToolbar {
    * The selected card's toolbar, from the card action list (card-actions.ts CARD_TOOLBAR, B08): an ordinary card "AI |
    * Style | Note | ⋯". A button the moment refuses for
    * loading or a picture-book lock is not drawn (read-only leaves Note alone); another refusal says why on click. Every
-   * button has a text label.
+   * button has a text label. `firstText`: on the reading screen of a card without a text, only what gives it one, AI and Note.
    */
-  paintCardToolbar(tools: HTMLElement, node: MapNode): void {
+  paintCardToolbar(tools: HTMLElement, node: MapNode, firstText = false): void {
     const ctx = { ...this.host.cardActionContext(node), surface: "toolbar" as const };
-    for (const entry of actionsFor("toolbar", ctx))
-      this.paintCardTool(tools, node, ctx, entry.action, entry.availability);
+    for (const { action, availability } of actionsFor("toolbar", ctx))
+      if (!firstText || action.id === "ai" || action.id === "open-note")
+        this.paintCardTool(tools, node, ctx, action, availability);
+    if (firstText) return;
     // ⋯ opens while the notes load too: its rows that write are greyed with the reason (decision #35, P1.1).
     const more = this.uiParts.button(tools, "⋯", () => {});
     more.addEventListener("click", () => this.host.openCardMoreMenu(more, node));

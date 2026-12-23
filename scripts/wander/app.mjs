@@ -59,9 +59,9 @@ function readFiles(folder, prefix, read, out = {}) {
   return out;
 }
 
-/** A vault made with --live or --unguarded can reach a real AI, and random presses would use it. */
+/** Random presses may not reach a real AI: only a vault whose record says it was made without --live or --unguarded. */
 export function assertNoRealAi(record) {
-  if (record?.cleanup?.live) throw new Error("This test vault may call a real AI (--live or --unguarded). Make another session for random play.");
+  if (record?.cleanup?.live !== false) throw new Error("This test vault may call a real AI (--live or --unguarded). Make another session for random play.");
 }
 
 /** An answer that must come: when Obsidian closed or hangs, the run fails instead of ending quietly or waiting forever. */

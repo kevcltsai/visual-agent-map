@@ -78,4 +78,5 @@ async function again(app, file, out, until) {
   return missing ? 1 : 0;
 }
 
+process.exitCode = 1; // Node ends by itself when Obsidian closes while something waits for it: that is not a pass.
 run().then(code => process.exit(code), error => { console.error(error.message); process.exit(1); });

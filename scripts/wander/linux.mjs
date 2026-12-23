@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { connectCdp, trustExpression, waitForInstance } from "../obsidian-cdp.mjs";
+import { stampVault } from "../test-cleanup.mjs";
 import { assertSessionOwner, prepareObsidianProfile, prepareTestVault } from "../test-harness.mjs";
 
 const pidFile = vault => join(vault, ".vam-app", "wander.pid");
@@ -12,6 +13,7 @@ const pidFile = vault => join(vault, ".vam-app", "wander.pid");
 export async function openOnLinux(vault, program) {
   if (!program || !existsSync(program)) throw new Error("Set VAM_OBSIDIAN to an unpacked Obsidian for Linux (the .deb from obsidian.md/download, `dpkg-deb -x`), for example .../opt/Obsidian/obsidian.");
   prepareTestVault({ vault });
+  stampVault(vault); // No real AI here: the stand-in below answers.
   const guard = join(vault, ".obsidian", "vam-provider-guard"), claude = join(guard, "claude");
   copyFileSync(fileURLToPath(new URL("stand-in.mjs", import.meta.url)), join(guard, "stand-in.mjs"));
   writeFileSync(claude, `#!/bin/sh\nexec '${process.execPath}' '${join(guard, "stand-in.mjs")}' "$@"\n`);

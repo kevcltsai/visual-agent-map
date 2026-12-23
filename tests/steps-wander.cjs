@@ -61,7 +61,7 @@ test('wander: Obsidian that no longer answers fails the run with its last steps,
   const { answered, assertNoRealAi } = await load('app'), { explore } = await load('play');
   await assert.rejects(answered(new Promise(() => {}), 'evaluate', 20), /no answer/);
   assert.equal(await answered(Promise.resolve(3), 'evaluate', 20), 3);
-  assert.throws(() => assertNoRealAi({ cleanup: { live: true } }), /real AI/);
+  for (const record of [{ cleanup: { live: true } }, {}, null]) assert.throws(() => assertNoRealAi(record), /real AI/);
   assert.doesNotThrow(() => assertNoRealAi({ cleanup: { live: false } }));
   let asked = 0;
   const app = { reset: async () => {}, files: () => ({}), errors: () => [], key: async () => {}, size: async () => {}, openMap: async () => {}, press: async () => {}, wheel: async () => {}, drag: async () => {}, inApp: async () => { if (++asked > 1) throw new Error('gone'); return screen(); } };

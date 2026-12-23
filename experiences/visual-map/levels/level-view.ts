@@ -14,7 +14,7 @@ import {
   type ImageItem,
   type TextItem
 } from "../canvas-items";
-import type { CardMarks } from "../card-marks";
+import { pressTag, type CardMarks } from "../card-marks";
 import type { CardMenu } from "../card-menu";
 import type { CardTextEdit } from "../card-text-edit";
 import type { CardToolbar } from "../card-toolbar";
@@ -907,7 +907,7 @@ const UNMARKED = { tag: null, change: "", status: "", failed: "" };
 function marksOf(card?: HTMLElement, status = ""): Pick<LevelCard, "tag" | "change" | "status" | "failed"> {
   const tag = card?.querySelector<HTMLElement>(":scope > :is(.vam-change-tag, .vam-proof-tag)");
   return {
-    tag: tag ? { text: tag.textContent ?? "", look: tag.className } : null,
+    tag: tag ? { text: tag.textContent ?? "", look: tag.className, press: pressTag(tag) } : null,
     change: card?.dataset.treeChange ?? "",
     status,
     failed: card?.querySelector(":scope > .vam-card-error")?.getAttribute("title") ?? ""

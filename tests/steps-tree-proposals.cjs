@@ -201,6 +201,27 @@ test('view.reviewControl.keepTreeProposals: valid proposals are stored under the
   assert.equal(store.get('map-1').length, 4);
 });
 
+test('the bar of the proposals: closed, it stays closed after a reload, the menu still opens them, and a new proposal brings it back', () => {
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class {} } });
+  const settings = { ...S.DEFAULT_SETTINGS, language: 'en' }, store = new Map([['map-1', [good]]]);
+  let saved = 0;
+  const open = () => {
+    const view = new VisualAgentMapView({ app: {} }, { settings, saveSettings: async () => { saved++; }, pendingTreeProposals: store, views: () => [] });
+    view.map = { id: 'map-1', nodes: [], viewport: {} }; view.render = () => {};
+    return view.reviewControl;
+  };
+  const first = open();
+  assert.equal(first.treeProposalsClosed(), false);
+  first.closeTreeProposalsBar();
+  assert.equal(saved, 1);
+  const again = open();
+  assert.equal(again.treeProposalsClosed(), true);
+  assert.equal(again.menuState().proposals.count, 1, 'nothing is lost: the map menu lists them');
+  store.set('map-1', [good, { ...good, targetId: 'c' }]);
+  assert.equal(again.treeProposalsClosed(), false);
+  store.delete('map-1');
+  assert.equal(again.menuState().proposals, null);
+});
 test('view.reviewControl.keepTreeProposals: a pane that shows another map, no map, or the same map reopened', () => {
   const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class {} } });
   const mk = id => ({ id, nodes: nodes.map(n => ({ ...n, x: 0, y: 0, path: `${n.id}.md` })), viewport: {} });

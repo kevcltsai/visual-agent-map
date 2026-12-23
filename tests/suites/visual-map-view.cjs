@@ -1680,7 +1680,7 @@ function heFixture(options = {}) {
   const { VisualAgentMapView } = options.shared ?? load('experiences/visual-map/view.ts', { obsidian: { ...heObsidian, Modal, Notice, Menu } }, { createSvg, CSS: { escape: v => String(v) }, requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {}, open: (...args) => { opened.push(args); } });
   const topics = options.topics ?? [node('fact'), node('hyp'), node('other')];
   const doc = { ...map(topics), ...(options.aim ? { aim: { mode: 'x' } } : {}), ...(options.relations ? { topicRelations: options.relations } : {}) };
-  const plugin = { expansionBatches: new Map(), logs: { appendLog: (level, message) => logs.push([level, message]) }, repo: { writeHypothesisStrength: async (path, strength) => undone.push([path, strength]) }, detailsShown: () => false, setOutlineActive() {}, settings: { ...DEFAULT_SETTINGS } };
+  const plugin = { expansionBatches: new Map(), logs: { appendLog: (level, message) => logs.push([level, message]) }, repo: { writeHypothesisStrength: async (path, strength) => undone.push([path, strength]) }, detailsShown: () => false, setOutlineActive() {}, settings: { ...DEFAULT_SETTINGS }, saveSettings: async () => {} };
   plugin.currentModelChoice = () => ({ model: plugin.settings.cliModel, reasoning: plugin.settings.cliReasoning });
   const view = new VisualAgentMapView({ app: {} }, plugin);
   view.app = { vault: { getAbstractFileByPath: () => null }, metadataCache: { getFileCache: () => null } }; view.path = 'Map.md'; view.map = doc;
@@ -5172,6 +5172,12 @@ integrationTest('1-ii status bar: closing hides it only for the suggestions wait
   dom.find(t1.bar(), i => i.tag === 'button' && i.text === '×').click();
   t1.view.notes.set('fact', { ...t1.view.notes.get('fact'), titleSuggestion: { title: 'A newer title', reason: 'Another reason.', for: 'FACT' } });
   assert.ok(tsReview(t1.bar()), 'a new suggestion for the same card brings the bar back');
+  // The choice is in the settings, so the same map opened again (another view, the same settings) keeps it closed.
+  const t2 = tsBar({ notes: { other: { titleSuggestion: undefined } } }), later = tsBar({ notes: { other: { titleSuggestion: undefined } } });
+  dom.find(t2.bar(), i => i.tag === 'button' && i.text === '×').click();
+  assert.ok(tsReview(later.bar()), 'control: other settings');
+  later.view.plugin.settings.closedHints = t2.view.plugin.settings.closedHints;
+  assert.equal(tsReview(later.bar()), undefined, 'closed: stays closed after a reload');
 });
 
 test('followPointerDrag: moves until exactly one of release or cancel, and stop ends it silently', () => {

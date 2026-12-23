@@ -3980,6 +3980,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.plain_next_rest": "要補做，按分頁旁 ⋯ 的「改寫這頁」。",
   "ui.unsourced_tag": "查不到來源",
   "ui.unsourced_no_sources": "引用的來源都打不開",
+  "ui.unsourced_again": "再研究一次，重新找來源",
+  "ui.unsourced_close": "收起這個標籤",
   "ui.removal_undo_after_change": "這次移除之後圖又改過，無法從這裡復原。可按 Cmd／Ctrl+Z 一步步退回。",
   "ui.ask_here": "問這一塊",
   "ui.ask_here_note": "📍這裡",

@@ -18,7 +18,7 @@ export interface LevelCard {
   /** Its type in words (evidence, hypothesis…): the shape that says it on the map is not drawn here. */
   kind: string;
   /** The mark above the card on the map (受影響, 已鎖定, 校對中…): its words and its class. */
-  tag: { text: string; look: string } | null;
+  tag: { text: string; look: string; press?: (at: HTMLElement) => void } | null;
   /** What gives the card its colour on the map: affected, or a run that failed. */
   change: string;
   status: string;
@@ -42,7 +42,17 @@ export function paintCardMarks(el: HTMLElement, card: LevelCard): void {
 
 /** Its mark, beside or above the title. */
 export function drawTag(parent: HTMLElement, { tag }: LevelCard): void {
-  if (tag) parent.createSpan({ cls: `${tag.look} vam-level-tag`, text: tag.text });
+  if (!tag) return;
+  const cls = `${tag.look} vam-level-tag`;
+  const { press } = tag;
+  if (!press) return void parent.createSpan({ cls, text: tag.text });
+  const button = parent.createEl("button", { cls, text: tag.text, attr: { type: "button", "aria-haspopup": "menu" } });
+  button.addEventListener("pointerdown", event => event.stopPropagation());
+  button.addEventListener("keydown", event => event.stopPropagation());
+  button.addEventListener("click", event => {
+    event.stopPropagation();
+    press(button);
+  });
 }
 
 export interface FaceLook {

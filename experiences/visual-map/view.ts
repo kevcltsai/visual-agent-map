@@ -2699,7 +2699,7 @@ export class VisualAgentMapView extends ItemView {
   private openMapActions(event?: MouseEvent, extra?: MapActionItem[]): void {
     const menu = this.uiParts.newMenu();
     fillMapActions(menu, extra, {
-      map: !!this.map,
+      ...this.reviewControl.menuState(),
       present: this.presentationSession.canPresent() ? () => this.presentationSession.startPresentation() : null,
       outline: () => void this.plugin.activateOutline(this).catch(error => errorNotice(error)),
       focus: () => this.branchFocusView.setFocusMode(true),
@@ -4820,6 +4820,7 @@ export class VisualAgentMapView extends ItemView {
       cardContext: () => this.cardContext,
       treeProof: () => this.treeProof,
       mapCanvas: () => this.mapCanvas,
+      researchAgain: id => this.researchStatus.trust.openPicker([id]),
       shownChanges: () => this.edgeLayer.shownChanges()
     }));
   }
@@ -5383,10 +5384,8 @@ export class VisualAgentMapView extends ItemView {
   }
 }
 
-/**
- * Loads a book picture the way the card will (a real image load with no referrer, not an HTTP status); 8 s limit. Needs no map view:
- * an annotation or the editor menu re-finds a picture from a chapter note alone.
- */
+/** Loads a book picture the way the card will (a real image load with no referrer, not an HTTP status); 8 s limit.
+ * Needs no map view: an annotation or the editor menu re-finds a picture from a chapter note alone. */
 export function probeBookImage(
   url: string,
   signal: AbortSignal

@@ -176,3 +176,43 @@ test('a card open for reading: the conclusion right under the title, then why it
   page.querySelector('.vam-read-failed').querySelector('button').click();
   assert.deepEqual(again, ['a']);
 });
+
+test('查不到來源: a press on the tag, on the map or in 逐層看, says why, researches again or puts the tag away; a new text brings it back', () => {
+  const menus = [];
+  class Menu {
+    constructor() { this.rows = []; menus.push(this); }
+    addItem(fill) { const row = { setTitle(text) { this.title = text; return this; }, setIcon() { return this; }, setIsLabel() { return this; }, onClick(run) { this.run = run; return this; } }; fill(row); this.rows.push(row); return this; }
+    showAtPosition(at) { this.at = at; }
+  }
+  const run = replay.loadSource(`
+    export { CardMarks, pressTag } from './experiences/visual-map/card-marks.ts';
+    export { drawTag } from './experiences/visual-map/levels/level-face.ts';
+    export { unsourcedHash } from './core/research-unsourced.ts';`, { obsidian: { ...obsidian, Menu } });
+  const said = { summary: 'Most break even in year one.', detail: 'Most break even in year one.' };
+  const marked = text => ({ ...text, researchUnsourced: [{ count: 3, hash: run.unsourcedHash(text) }] });
+  const notes = new Map([['a', marked(said)]]), again = [], plugin = { settings: { ...DEFAULT_SETTINGS }, saveSettings: async () => {} };
+  const quiet = { isWriting: () => false, isQueued: () => false };
+  const marks = new run.CardMarks({ session: () => ({ map: null, notes }), plugin: () => plugin, cardContext: () => ({}), mapCanvas: () => ({}), treeProof: () => ({ levels: quiet, tagOf: () => undefined }), researchAgain: id => again.push(id), shownChanges: () => ({ changed: new Set(), affected: new Set() }) });
+  const el = dom.element('div'), tag = () => dom.find(el, item => item.cls?.includes('is-unsourced'));
+  // The fake page knows no `:scope >`.
+  el.querySelector = selector => dom.find(el, item => item.cls?.split(' ').includes(selector.split('.').pop()));
+  marks.paintTreeTag(el, 'a');
+  tag().getBoundingClientRect = () => ({ left: 5, bottom: 9 });
+  tag().click();
+  assert.deepEqual(plain(menus[0].at), { x: 5, y: 9 });
+  assert.equal(menus[0].rows.length, 3);
+  menus[0].rows[1].run();
+  assert.deepEqual(again, ['a']);
+  // 逐層看 draws the tag again: it opens the same menu, at its own place.
+  const level = dom.element('div');
+  run.drawTag(level, { tag: { text: 'No source found', look: 'vam-proof-tag is-unsourced', press: run.pressTag(tag()) } });
+  const copy = dom.find(level, item => item.tag === 'button');
+  copy.getBoundingClientRect = () => ({ left: 70, bottom: 80 });
+  copy.click();
+  assert.deepEqual(plain(menus[1].at), { x: 70, y: 80 });
+  menus[1].rows[2].run();
+  assert.equal(tag(), undefined, 'put away');
+  notes.set('a', marked({ summary: 'Another text.', detail: 'Another text.' }));
+  marks.paintTreeTag(el, 'a');
+  assert.ok(tag(), 'a new text is marked again');
+});

@@ -51,7 +51,7 @@ import { pickShareLanguage, shareLanguageKey, shareReadKey } from "./language";
 import { buildCover, placeCardCover, removeCardCover } from "./cover-dom";
 import { readCover, readImages, type ViewerCover, type ViewerImage } from "./image-data";
 import { createScaleControl } from "./scale-control";
-import { arrowPolygons, readFrames, readRelations, type ViewerRelationKind } from "./relation-data";
+import { arrowPolygons, readFrames, readRelations, relationRows, type ViewerRelationKind } from "./relation-data";
 import {
   fitShapePaddings,
   markClippedCards,
@@ -1772,40 +1772,6 @@ export function startViewer(doc: Document): void {
     applyPanelWidth();
     refreshOutline();
   }
-  /** The relations that touch a card, in file order: topic relations first, then those through a picture's anchors (the picture's name is not shown, the other end is the card). */
-  function relationRows(id: string): Array<{ text: string; description: string; otherId: string | null }> {
-    const rows: Array<{ text: string; description: string; otherId: string | null }> = [];
-    const titleOf = (key: string): string => (info.has(key) ? String(textOf(info.get(key)!).title ?? "") : "");
-    for (const relation of relations) {
-      if (relation.from !== id && relation.to !== id) continue;
-      const ends = shownEnds(relation.kind, relation.from, relation.to);
-      const out = ends.from === id;
-      const otherId = out ? ends.to : ends.from;
-      const name = ui.relationNames[relation.kind];
-      rows.push({
-        text: out ? `${name} \u2192 ${titleOf(otherId)}` : `${titleOf(otherId)} \u2192 ${name}`,
-        description: relation.description,
-        otherId
-      });
-    }
-    // A picture's anchor tied to this card: the anchor's note stands for the other end (nothing to jump to).
-    for (const image of images)
-      for (const link of image.links) {
-        if (link.topic !== id || !link.kind) continue;
-        const anchor = image.anchors.find(each => each.id === link.anchor);
-        const name = ui.relationNames[link.kind];
-        rows.push({
-          text: !anchor?.note
-            ? name
-            : link.toAnchor
-              ? `${name} \u2192 ${anchor.note}`
-              : `${anchor.note} \u2192 ${name}`,
-          description: link.description,
-          otherId: null
-        });
-      }
-    return rows;
-  }
   // A link from one note to another card of this map (share-node-links.ts): never follows the address; goes to the card only when the file has it.
   inspector.addEventListener("click", event => {
     const link = (event.target as Element | null)?.closest?.("a.vam-node-link");
@@ -1862,7 +1828,8 @@ export function startViewer(doc: Document): void {
     const detail = make("div", "vam-sample-detail");
     if (!fillNote(detail, id)) detail.append(make("p", "vam-inspector-empty", ui.noContent));
     inspector.append(detail);
-    const related = relationRows(id);
+    const relationTitle = (key: string): string => (info.has(key) ? String(textOf(info.get(key)!).title ?? "") : "");
+    const related = relationRows(id, relations, images, relationTitle, ui.relationNames);
     if (related.length) {
       const list = make("div", "vam-relations");
       list.append(make("strong", undefined, ui.relationsHeading));

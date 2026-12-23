@@ -159,6 +159,11 @@ test('sharing viewer shapes: only whitelisted words are read; relation and frame
   const ids = new Set(['a', 'b']);
   assert.deepEqual(plain(data.readFrames([{ id: 'f', members: ['a', 'gone', 5, 'a'], label: ' <b>x</b>\n y ' }, { id: 'g', members: ['gone'] }, { id: 'f', members: ['b'] }, { members: ['a'] }, 'x'], ids)), [{ id: 'f', members: ['a'], label: '<b>x</b> y' }]);
   assert.deepEqual(plain(data.readFrames({}, ids)), []);
+  const names = { supports: 'S', derives_from: 'D' }, one = { kind: 'derives_from', from: 'a', to: 'b', description: '' };
+  const link = { anchor: 'p', topic: 'a', kind: 'supports', ring: false, toAnchor: false, description: '' };
+  const rows = (relations, links = []) => plain(data.relationRows('a', relations, [{ anchors: [{ id: 'p', note: 'N' }], links }], id => id.toUpperCase(), names)).map(row => row.text);
+  assert.deepEqual(rows([one, { ...one, kind: 'supports' }]), ['B \u2192 D', 'S \u2192 B'], 'a derives from b: read from the basis b to a');
+  assert.deepEqual(rows([], [link, { ...link, toAnchor: true }]), ['N \u2192 S', 'S \u2192 N'], 'an anchor line reads the way it is drawn');
 });
 test('sharing viewer: the new interface text for types, relations and frames exists in all six languages', () => {
   const everyUi = [...LANGUAGES.map(lang => text.shareViewerUiFor(lang)), ...Object.values(dictionaries.SHARE_VIEWER_UI_EXTRA)];

@@ -9,7 +9,7 @@ The chapter text is the chapter body only; the system's open-questions section, 
 
 The chapter list gives every chapter's title and its covers line, in reading order. It is the authority for two items. Names: a person who is a chapter title must be written exactly as that title spells the name, in this chapter too; any other transliteration (for example a different first name in front of the same family name, or a family name written with other characters) is unmet, and the note quotes the variant and the title. Repetition: an explanation, exercise or diagram that another chapter's covers line assigns to that chapter must not be taught again at length here; quote the repeated material in the note. Research voice: a sentence about searching, search results, what was or was not found, or what could not be confirmed is unmet, and the note quotes it.{{scope}}
 
-Return each checklist id exactly once, copied exactly from the list. note is one short plain sentence. Return only JSON: {"results":[{"id":"","status":"met|unmet|unverified","note":""}]}. Do not return the chapter text or any rewritten text, and do not add other fields. All context is supplied; do not inspect files or search the web.
+Return each checklist id exactly once, copied exactly from the list. note is one short plain sentence. Return only JSON: {"results":[{"id":"","status":"met|unmet|unverified","note":""}]}. Do not return the chapter text or any rewritten text, and do not add other fields. All context is supplied; do not inspect files, use tools or search the web.
 
 {{languageInstruction}}
 

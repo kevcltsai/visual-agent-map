@@ -28,7 +28,7 @@ Rules:
   Write the thread, the materials and their home for the book as it will be after your changes; a material whose card you remove or merge goes to the card it is merged into, or gets an empty home. Do not give chapter numbers in the thread when you move or add chapters.
 - Write plain single-line text in every field. Do not write Markdown headings or numbered ids.
 
-Return only JSON: {"thread":"","cards":[{"id":"","role":"intro|body|gallery|closing","weight":2}],"materials":[{"name":"","use":"","home":""}],"decisions":{"reader":"","goal":"","angle":"","tone":"","length":"","style":""},"structure":[],"minutes":0}. Do not add other fields. All context is supplied; do not inspect files or search the web.
+Return only JSON: {"thread":"","cards":[{"id":"","role":"intro|body|gallery|closing","weight":2}],"materials":[{"name":"","use":"","home":""}],"decisions":{"reader":"","goal":"","angle":"","tone":"","length":"","style":""},"structure":[],"minutes":0}. Do not add other fields. All context is supplied; do not inspect files, use tools or search the web.
 
 Write in Traditional Chinese (Taiwan).
 

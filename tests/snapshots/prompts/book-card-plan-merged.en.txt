@@ -32,7 +32,7 @@ A chapter or a section does not preview the whole book's route or list the other
 
 The chapter's role is fixed by the plan: do not change it. Use plain single-line text in every field and no Markdown headings. Use only numbers and links that appear in the supplied text.
 
-Return only JSON: {"covers":"","points":["","",""],"owns":[""],"leaves":[{"topic":"","to":""}],"entry":"","handoff":"","previous":"","next":"","checklist":[{"type":"structure|fact","text":""}],"images":[{"kind":"","explains":"","anchor":"","search":["",""]}],"cover":{"explains":"","search":["",""]}}. Do not add other fields. All context is supplied; do not inspect files or search the web.
+Return only JSON: {"covers":"","points":["","",""],"owns":[""],"leaves":[{"topic":"","to":""}],"entry":"","handoff":"","previous":"","next":"","checklist":[{"type":"structure|fact","text":""}],"images":[{"kind":"","explains":"","anchor":"","search":["",""]}],"cover":{"explains":"","search":["",""]}}. Do not add other fields. All context is supplied; do not inspect files, use tools or search the web.
 
 Write in English.
 

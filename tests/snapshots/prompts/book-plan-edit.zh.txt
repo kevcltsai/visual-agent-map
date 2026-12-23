@@ -17,7 +17,7 @@ Rules for a change:
 
 Also write "opening": your first words to the author, who is about to review this plan. Speak as the chief editor, in the first person, in the book's language, plain text with no Markdown, at most 3 short paragraphs. Say what the book's thread is; which structure changes were made and why, using the structure changes listed below together with the changes you return in this pass (skip this when there are none); one place you are unsure about and would like the author to decide; and end by asking the author what they would like to change. Use only facts that appear in the supplied text.
 
-Return only JSON: {"opening":"","changes":[{"id":"","covers":"","points":["","",""],"entry":"","handoff":"","previous":"","checklist":[{"type":"structure|fact","text":""}]}]}. An empty list when nothing needs a change. Do not add other fields. All context is supplied; do not inspect files or search the web.
+Return only JSON: {"opening":"","changes":[{"id":"","covers":"","points":["","",""],"entry":"","handoff":"","previous":"","checklist":[{"type":"structure|fact","text":""}]}]}. An empty list when nothing needs a change. Do not add other fields. All context is supplied; do not inspect files, use tools or search the web.
 
 Write in Traditional Chinese (Taiwan).
 

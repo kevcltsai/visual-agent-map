@@ -685,7 +685,7 @@ test('card plan and proofread prompts: only objective items, picture items condi
   const text = fs.readFileSync(path.join(__dirname, '..', 'core/steps/book-pipeline/card-plan.md'), 'utf8');
   assert.match(text, /Not allowed: anything subjective, evaluative or about style/); assert.match(text, /never put a picture requirement in the checklist/);
   const proofText = fs.readFileSync(path.join(__dirname, '..', 'core/steps/book-pipeline/proofread.md'), 'utf8');
-  assert.match(proofText, /do not inspect files or search the web/); assert.doesNotMatch(proofText, /WebFetch/); assert.match(proofText, /meets a picture item unless the item explicitly requires/); assert.match(proofText, /update log and source list are not part of it/);
+  assert.match(proofText, /do not inspect files, use tools or search the web/); assert.doesNotMatch(proofText, /WebFetch/); assert.match(proofText, /meets a picture item unless the item explicitly requires/); assert.match(proofText, /update log and source list are not part of it/);
 });
 
 test('author requirements: the fixed chapter rules always come first, the settings after', () => {

@@ -9,6 +9,6 @@ Answer for every block, by its "id":
 - "missing": the numbers of the must-keep items that this block's "draft" states or explains and whose content (the name, the year, the term, the result, the question that was asked) is in neither the figure nor the text of the block. Each block is made from one section of the chapter: an item the draft does not state, or only mentions in passing because another section explains it, is never missing, and neither is an item said in other words. [] when nothing is lost.
 - "reason": one short sentence (at most about 100 characters) saying what is wrong, and naming what is missing; empty when nothing is wrong.
 Be strict about facts and generous about wording: different words for the same content are fine.
-Return only JSON: {"checks":[{"id":1,"supported":true,"retells":false,"dangling":false,"missing":[],"reason":""}]}
+Return ONLY JSON: {"checks":[{"id":1,"supported":true,"retells":false,"dangling":false,"missing":[],"reason":""}]}
 {{languageInstruction}}
 Write "reason" in the language of the book.

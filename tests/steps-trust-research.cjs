@@ -74,11 +74,11 @@ test('nothing is ticked by itself, so no large run starts by accident; the card 
   assert.equal(none.go().disabled, true);
   const one = picker(['b', 'gone']);
   assert.equal(boxes(one.modal).map(box => box.checked).join(), 'false,true,false');
-  assert.match(text(one.modal.modalEl), /0\.6M–1\.3M tokens/);
-  // One card measured before and after the shared look-ups, and its two sisters scaled by it (the source is at the constant).
-  const now = 879_045, before = 1_475_287;
-  for (const run of [1_045_088, before, 2_157_343].map(was => was * now / before))
-    assert.ok(run >= M.FULL_RESEARCH_TOKENS.low && run <= M.FULL_RESEARCH_TOKENS.high, String(run));
+  assert.match(text(one.modal.modalEl), /1M–1\.9M tokens/);
+  // 47 cards of one real run: the whole run over its cards, and the least and most of one card with its share of the rest (the source is at the constant).
+  const run = 68_703_000, named = 55_015_340, rest = (run - named) / 47;
+  for (const card of [run / 47, 694_161 + rest, 1_628_567 + rest])
+    assert.ok(Math.round(card / 100_000) * 100_000 >= M.FULL_RESEARCH_TOKENS.low && Math.round(card / 100_000) * 100_000 <= M.FULL_RESEARCH_TOKENS.high, String(card));
   assert.match(text(one.modal.modalEl), /Estimate/, 'the number is called an estimate');
   one.go().click();
   assert.deepEqual(one.started, [['b']]);

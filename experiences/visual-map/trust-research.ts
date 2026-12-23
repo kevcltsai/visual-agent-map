@@ -22,14 +22,13 @@ import type { TopicSelection } from "./topic-selection";
 import type { UiParts } from "./ui-parts";
 
 /**
- * Tokens one card's 完整研究 takes, input (cached input included) and output, all models added up. Measured with Sonnet 5.6 looking
- * up, Opus writing and level 中 (vam-ai-team assets/marcus/2026-12-24-full-research-slow): 879k for one card of the flow with
- * shared look-ups. Three cards of one run, this one among them, took 1,045k, 1,475k (this one) and 2,157k before that flow; scaled by the one card
- * measured both ways they come to 623k, 879k and 1,285k, and the range holds those. Earlier runs (75k to 260k, Sonnet 5.5, main
- * model only) no longer say anything: a newer model opens several times the pages. Other levels are not measured. Measure again
- * when the look-up or its model changes. An estimate, and called one on the screen.
+ * Tokens one card's 完整研究 takes, input (cached input included) and output, all models added up. Counted in the owner's log over 47
+ * cards of one run (Sonnet 5.6 looking up, Opus writing, level 中; vam-ai-team assets/felix/2026-12-24-parent-card-test/usage.md):
+ * 1.46M a card on average. The steps that carry the card's name took 0.69M to 1.63M; proofreads and pictures without it add 0.29M on
+ * average. Other levels are not counted. A single measured card (879k) had put this too low: count a real run again when the look-up
+ * or its model changes. An estimate, and called one on the screen.
  */
-export const FULL_RESEARCH_TOKENS = { low: 600_000, high: 1_300_000 } as const;
+export const FULL_RESEARCH_TOKENS = { low: 1_000_000, high: 1_900_000 } as const;
 
 /** One card the user can pick for 完整研究. `own`: its text is or may be the user's, which the research would replace, so 全選 leaves it. */
 export interface TrustCandidate {

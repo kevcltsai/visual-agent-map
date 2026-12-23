@@ -39,11 +39,17 @@ test('a link that is part of the sentence keeps its words', () => {
   assert.equal(text(`- [工具](${A})：免費`), '- 工具[^1]：免費');
 });
 
-test('a source between two sentences: a citation where the line puts its sources after the stop, a subject keeps its name', () => {
-  assert.equal(text(`沉沒成本收不回。[OpenStax](${A}) 辨認時問一句：==都一樣？== 只有不同的成本才有關。[Wikipedia：Relevant cost](<${B}>)`), '沉沒成本收不回。[^1] 辨認時問一句：==都一樣？== 只有不同的成本才有關。[^2]');
-  assert.equal(text(`| 類型 | 是不是 |\n|---|---|\n| 收不回 | 是。[OpenStax](${A}) |\n| 心力 | 也涵蓋。[Arkes 與 Ayton](<${B}>) |`), '| 類型 | 是不是 |\n|---|---|\n| 收不回 | 是。[^1] |\n| 心力 | 也涵蓋。[^2] |');
-  assert.equal(text(`有兩種工具。[Notion](${A}) 是線上的。資料存在雲端。[說明](<${B}>)`), '有兩種工具。Notion[^1] 是線上的。資料存在雲端。[^2]');
-  assert.equal(text(`有兩種工具。[Notion](${A}) 離線難用。`), '有兩種工具。Notion[^1] 離線難用。');
+test('a source between two sentences is a citation when the note clearly cites that page elsewhere and never speaks of it', () => {
+  // The note the owner sent a picture of.
+  const table = (one, two) => `| 類型 | 是不是 |\n|---|---|\n| 收不回 | 是。${one} |\n| 心力 | 也涵蓋。${two} |`;
+  assert.equal(text(`沉沒成本收不回。[OpenStax](${A}) 辨認時問一句：==都一樣？== 只有不同的成本才有關。[Wikipedia：Relevant cost](<${B}>)\n\n${table(`[OpenStax](${A})`, '[Arkes 與 Ayton](https://c.org/z)')}`), `沉沒成本收不回。[^1] 辨認時問一句：==都一樣？== 只有不同的成本才有關。[^2]\n\n${table('[^1]', '[^3]')}`);
+});
+
+test('a name that may be the subject, the answer or what a bracket lists stays, with its number', () => {
+  assert.equal(text(`工具很多。[Notion](${A}) 適用於小團隊。[評測](<${B}>)`), '工具很多。Notion[^1] 適用於小團隊。[^2]');
+  assert.equal(text(`Notion 有免費版。[Notion](${A})\n\n工具很多。[Notion](${A}) 適用於小團隊。`), 'Notion 有免費版。[^1]\n\n工具很多。Notion[^1] 適用於小團隊。', 'the note speaks of it');
+  assert.equal(text(`誰開發的？[OpenAI](${A})`), '誰開發的？OpenAI[^1]');
+  assert.equal(text(`兩家公司（[Google](${A})、[Meta](<${B}>)）都推出了模型`), '兩家公司（Google[^1]、Meta[^2]）都推出了模型');
 });
 
 test('the bare name of a source the note links elsewhere is a citation in a sources column only', () => {
@@ -71,13 +77,15 @@ test('left alone: code, headings, pictures and their credit, videos, lines that 
 test("the user's own sentence keeps its link; a citation of an earlier run beside it still becomes a number", () => {
   const mine = `我照 [這份指南](${A}) 做過。`;
   assert.equal(run(mine, mine), mine);
-  for (const own of [`我查過了。[我整理的表](${A})`, `| 1 | [我的餐廳](${A}) |`]) assert.equal(run(own, own), own);
-  assert.equal(text(`${mine}\n\n甲（[B](${B})）。`, `${mine}\n\n甲（[B](${B})）。`), `${mine}\n\n甲[^1]。`);
+  for (const own of [`我查過了。[我整理的表](${A})`, `| 1 | [我的餐廳](${A}) |`, `兩家（[我的公司](${A})、[對手](${B})）在比。`, `我的店（[官網](${A})）。`]) assert.equal(run(own, own), own);
+  assert.equal(text(`我查過了。[我整理的表](${A}) 台灣約有 5 成。[b.org](<${B}>)`, `我查過了。[我整理的表](${A}) 台灣約有 5 成。`), `我查過了。[我整理的表](${A}) 台灣約有 5 成。[^1]`, 'link by link: a source added to the line leaves theirs');
+  assert.equal(text(`甲（[表](${A})）。乙是新的（[表](${A})）。`, `甲（[表](${A})）。`), `甲（[表](${A})）。乙是新的[^1]。`, 'a new sentence citing the same page');
+  assert.equal(text(`${mine}\n\n甲（[B](${B})）。`, `${mine}\n\n甲（[B](${B})）。\n\n### 來源\n\n- [B](${B})`), `${mine}\n\n甲[^1]。`, 'the note listed it as a source');
 });
 
 test('the sources section: the AI line of a cited page becomes its entry, others and older footnotes stay', () => {
-  const out = run(`甲[^1]（[A](${A}#:~:text=x)）乙（[B](${B})）\n\n### 來源\n\n- ${B}\n- [沒引用](https://c.org)\n- [A 長標題](${A})：官方\n\n[^1]: [舊](https://old.org)\n    原文：「x」 %%vam-q:12345678%%\n\n#### 先前研究的來源\n\n- [z](https://z.org)\n\n### 更新紀錄\n\nx\n`);
-  assert.equal(out, `甲[^1][^2]乙[^3]\n\n### 來源\n\n- [沒引用](https://c.org)\n\n[^1]: [舊](https://old.org)\n    原文：「x」 %%vam-q:12345678%%\n\n[^2]: [A 長標題](${A})：官方\n[^3]: [B](<${B}>)\n\n#### 先前研究的來源\n\n- [z](https://z.org)\n\n### 更新紀錄\n\nx\n`);
+  const out = run(`甲[^1]（[A](${A}#:~:text=x)）。乙（[B](${B})）\n\n### 來源\n\n- ${B}\n- [沒引用](https://c.org)\n- [A 長標題](${A})：官方\n\n[^1]: [舊](https://old.org)\n    原文：「x」 %%vam-q:12345678%%\n\n#### 先前研究的來源\n\n- [z](https://z.org)\n\n### 更新紀錄\n\nx\n`);
+  assert.equal(out, `甲[^1][^2]。乙[^3]\n\n### 來源\n\n- [沒引用](https://c.org)\n\n[^1]: [舊](https://old.org)\n    原文：「x」 %%vam-q:12345678%%\n\n[^2]: [A 長標題](${A})：官方\n[^3]: [B](<${B}>)\n\n#### 先前研究的來源\n\n- [z](https://z.org)\n\n### 更新紀錄\n\nx\n`);
 });
 
 test('a page that has a footnote keeps that number; "nothing new" goes; a missing section comes before the log', () => {
@@ -96,7 +104,7 @@ test('with numbers, the page sentences stand under their source, and a source ad
   const numbered = run(`${raw}空置率 4.8%（[B](${B})）。\n\n### 來源\n\n- [B 報告](<${B}>)`);
   const linked = linkPassages(numbered, [{ sentence: { id: 's1', chapter: 2, raw, text: raw, sources: [] }, url: A, shown: [page] }], 'zh-TW');
   assert.match(linked, /\[a\.org\]\(https:\/\/a\.org\/x#:~:text=/);
-  const out = setSourceQuotes(run(linked, linked), new Map([[A, [page]]]), 'zh-TW');
+  const out = setSourceQuotes(run(linked, raw), new Map([[A, [page]]]), 'zh-TW');
   assert.ok(out.startsWith('一樓店面每坪 3,200 元。[^2]空置率 4.8%[^1]。'), out);
   assert.match(out, /\[\^2\]: \[a\.org\]\(https:\/\/a\.org\/x\)\n {4}原文：「本季東區一樓店面平均月租為每坪 3,200 元。」/);
 });

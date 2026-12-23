@@ -16,8 +16,8 @@ import { webUrlKey, webUrlsIn } from "./web-sources";
  *
  * `（[Site](url)）` and a `[Site](url)` after a finished sentence or alone in a cell of a sources column become `[^n]`. A link whose words are
  * part of the sentence, or the content of any other cell, keeps the words and gets the number after them. Left alone: code, headings, pictures and their credit lines, videos, a line or list item that is only a
- * link (there the link is the content), and what stood in the note before this run (`own`: the user may have written it), except a source in
- * brackets, which moves to the list with its name.
+ * link (there the link is the content), and a link that stood in the note before this run (`own`) and that the note
+ * did not list as a source: the user may have put it there.
  */
 export interface NumberedSourcesInput {
   language: ContentLanguage;
@@ -78,9 +78,6 @@ const NUMBERS = new RegExp(`${OPEN}(\\d+)${CLOSE}`, "g");
 const LEAD = /^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?/;
 const SENTENCE_END = /(?:[。！？；!?…」』）)”"]|[^\s.]{2}\.|\[\^[^\]\s]+\])$/;
 const ENDS = /^[ \t]*(?:$|\||[。，；、,.;）)（(])/;
-/** What follows a name that is the subject of its sentence: there the link is words, not a citation of the sentence before. */
-const PREDICATE =
-  /^[ \t]*(?:[是的在為为有則则也都把將将可會会能要用以從从由對对與与和及於于讓让給给被比還还又已曾多最只僅仅另]|並|并|提供|支援|支持|指出|建議|建议|認為|认为|表示|說|说|列|估|強調|强调|寫|写|報|报|採|采|免費|免费|適合|适合|沒|没|不|(?:is|are|was|were|has|have|had|can|will|may|also|and|or|of|for|in|on|to|with|that|which|says?|said|offers?|lists?|reports?|recommends?|suggests?|notes?|shows?|finds?|found|puts?|gives?|uses?|supports?|does|did|do)\b|'s|’s|,|:|：)/i;
 const POINTING = /^(?:此文|本文|這篇|这篇|該文|该文|這裡|这里|此處|此处|here|this (?:page|article))$/i;
 /** A table column that holds sources and nothing else. */
 const SOURCE_COLUMN =
@@ -99,6 +96,8 @@ interface Link {
   url: string;
   key: string;
   raw: string;
+  /** It stood there before this run, and the note did not list it as a source: the user may have put it there. */
+  mine: boolean;
 }
 
 /** A link named by its site only, as linkPassages writes one after a sentence, says nothing in the text. */
@@ -126,8 +125,19 @@ export function numberSources(detail: string, { language, template, own = "" }: 
   const isSources = (name: string): boolean => !!name && (names.has(lower(name)) || isNewSourcesHeading(name));
   const listed = sectionAt(lines, code, isSources);
   const inList = (at: number): boolean => !!listed && at >= listed.from && at < listed.to;
-  const before = new Set(own.split("\n").map(line => withoutFragments(line).trim()));
-  const stoodThere = (line: string): boolean => before.has(withoutFragments(line).trim());
+  const ownLines = own.split("\n").map(line => withoutFragments(line).trim());
+  const ownText = `\n${ownLines.join("\n")}\n`;
+  const ownSection = sectionAt(ownLines, fencedLines(ownLines), isSources);
+  const ownSources = new Set(
+    ownLines
+      .filter((line, at) => DEFINITION.test(line) || (!!ownSection && at > ownSection.from && at < ownSection.to))
+      .flatMap(line => webUrlsIn(line))
+      .map(webUrlKey)
+  );
+  // Compared with the words before it, since this run may cite the same page in a sentence of its own.
+  const isMine = (key: string, said: string, raw: string): boolean =>
+    !ownSources.has(key) &&
+    ownText.includes(`\n${withoutFragments(said).trimStart()}`.slice(-9) + withoutFragments(raw));
   const markers = LOCALES.map(locale => translateNote(locale, "note.source_unverified"));
 
   // A page that has a footnote of its own keeps that number.
@@ -197,6 +207,30 @@ export function numberSources(detail: string, { language, template, own = "" }: 
       }
     );
 
+  // A page the note cites where nothing else can be meant, by a name its text never speaks of. Only such a link is a citation in a place
+  // where a name could be the subject or the answer: `有兩種工具。[Notion](a) 是線上的`.
+  const spoken = lower(
+    lines.map((line, at) => (code[at] || inList(at) ? "" : line.replace(PROTECTED, "").replace(LINK, ""))).join("\n")
+  );
+  const clearly = new Set<string>();
+  lines.forEach((line, at) => {
+    if (code[at] || inList(at)) return;
+    const text = line.replace(PROTECTED, "");
+    for (const match of text.matchAll(LINK)) {
+      const said = text.slice(0, match.index);
+      const after = text.slice(match.index + match[0].length);
+      const inCell = /\|[ \t]*$/.test(said) && /^[ \t]*\|/.test(after);
+      if (
+        (inCell && inSourceColumn(at, said)) ||
+        (/[。.][ \t]*$/.test(said) && ENDS.test(after)) ||
+        (/[（(][ \t]*$/.test(said) && /^[ \t]*[）)][ \t]*(?:$|[。，；、,.;|])/.test(after))
+      )
+        clearly.add(webUrlKey(match[2] ?? match[3]));
+    }
+  });
+  const isSource = (link: Link): boolean =>
+    isBareName(link) || (clearly.has(link.key) && !spoken.includes(lower(link.title)));
+
   const beside = (at: number, step: 1 | -1): string => {
     let to = at + step;
     while (to >= 0 && to < lines.length && !lines[to].trim()) to += step;
@@ -207,11 +241,15 @@ export function numberSources(detail: string, { language, template, own = "" }: 
     const masked: string[] = [];
     const links: Link[] = [];
     let text = line.replace(PROTECTED, found => `${MASK}${masked.push(found) - 1}${MASK}`);
-    text = text.replace(LINK, (raw: string, title: string, angled?: string, plain?: string) => {
-      const url = angled ?? plain ?? "";
-      links.push({ title, url, key: webUrlKey(url), raw });
-      return `${OPEN}${links.length - 1}${CLOSE}`;
-    });
+    text = text.replace(
+      LINK,
+      (raw: string, title: string, angled: string | undefined, plain: string | undefined, from: number) => {
+        const url = angled ?? plain ?? "";
+        const key = webUrlKey(url);
+        links.push({ title, url, key, raw, mine: isMine(key, text.slice(0, from), raw) });
+        return `${OPEN}${links.length - 1}${CLOSE}`;
+      }
+    );
     if (!links.length) return line;
     const back = (value: string): string =>
       value
@@ -228,16 +266,23 @@ export function numberSources(detail: string, { language, template, own = "" }: 
     )
       return line;
 
-    const marks = (run: string): string => [...new Set(linksOf(run).map(link => `[^${labelOf(link)}]`))].join("");
+    const isKept = (link: Link): boolean => link.mine || VIDEO.test(link.url);
+    /** The links that stay, then the numbers of the others. */
+    const marks = (run: string): string => {
+      const found = linksOf(run);
+      const kept = found.filter(isKept).map(link => `${OPEN}${links.indexOf(link)}${CLOSE}`);
+      return [...kept, ...new Set(found.filter(link => !isKept(link)).map(link => `[^${labelOf(link)}]`))].join("");
+    };
+    const worded = (run: string): string =>
+      run.replace(NUMBERS, (token, index: string) => {
+        const link = links[Number(index)];
+        return isKept(link) ? token : `${link.title.trim()}[^${labelOf(link)}]`;
+      });
     // The mark that says a page was not seen belongs to the page: it is written again at the source.
     const unmarked = (rest: string): string => {
       const marker = markers.find(item => rest.trimStart().startsWith(item));
       return marker ? rest.trimStart().slice(marker.length) : rest;
     };
-    const mine = stoodThere(line);
-    // `甲。[A](a) 乙。[B](b)`: a line that ends on a source after a full stop puts each source there, also between two sentences.
-    const afterStops =
-      !mine && new RegExp(`(?:[。！？!?]|[^\\s.]{2}\\.)[ \\t]*${LINKS}[ \\t]*$`).test(text) && !/^[ \t>]*\|/.test(text);
     let done = "";
     let rest = text;
     // One pass from the left, so the numbers follow the reading order.
@@ -248,8 +293,12 @@ export function numberSources(detail: string, { language, template, own = "" }: 
       const run = RUN.exec(rest);
       if (!run) break;
       if (bracket && bracket.index <= run.index) {
-        done += rest.slice(0, bracket.index) + marks(bracket[1]);
-        rest = unmarked(rest.slice(bracket.index + bracket[0].length));
+        const after = rest.slice(bracket.index + bracket[0].length);
+        const inside = linksOf(bracket[1]);
+        // `兩家公司（[A](a)、[B](b)）都有`: names the sentence goes on from, unless they are clearly sources.
+        const names = inside.some(isKept) || !(ENDS.test(after) || inside.every(isSource));
+        done += rest.slice(0, bracket.index) + (names ? worded(bracket[0]) : marks(bracket[1]));
+        rest = names ? after : unmarked(after);
         continue;
       }
       const [whole, label = "", tokens] = run;
@@ -262,9 +311,7 @@ export function numberSources(detail: string, { language, template, own = "" }: 
         (!starts &&
           !cell &&
           (SENTENCE_END.test(said.trimEnd())
-            ? (!mine && ENDS.test(after)) ||
-              linksOf(tokens).every(link => isBareName(link)) ||
-              (afterStops && /[。！？!?.]$/.test(said.trimEnd()) && !PREDICATE.test(after))
+            ? (ENDS.test(after) && !/[？?]$/.test(said.trimEnd())) || linksOf(tokens).every(isSource)
             : ENDS.test(after) && linksOf(tokens).every(link => saysNothing(link.title))));
       rest = after;
       if (citation) {
@@ -277,14 +324,10 @@ export function numberSources(detail: string, { language, template, own = "" }: 
       } else if (starts && label && ENDS.test(after)) {
         done = said + label + marks(tokens);
         rest = unmarked(after);
-      } else if (mine || linksOf(tokens).some(link => VIDEO.test(link.url)))
+      } else {
         // What stood there before keeps its links, and a video its way to play.
-        done = said + label + tokens;
-      else {
-        const worded = (index: string): string =>
-          `${links[Number(index)].title.trim()}[^${labelOf(links[Number(index)])}]`;
-        done = said + label + tokens.replace(NUMBERS, (_, index: string) => worded(index));
-        rest = unmarked(after);
+        done = said + label + worded(tokens);
+        if (!linksOf(tokens).some(isKept)) rest = unmarked(after);
       }
     }
     // `[^1](2022)` would be a link.
@@ -294,7 +337,7 @@ export function numberSources(detail: string, { language, template, own = "" }: 
   const out = lines.map((line, at) =>
     code[at] || inList(at) || /^[ \t]{0,3}#{1,6}[ \t]/.test(line) || DEFINITION.test(line)
       ? line
-      : numbered(stoodThere(line) ? line : withNames(line, at), at)
+      : numbered(ownLines.includes(withoutFragments(line).trim()) ? line : withNames(line, at), at)
   );
   if (!cited.size) return detail;
 

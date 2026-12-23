@@ -615,8 +615,6 @@ export class Summaries {
     );
     if (!current) return;
     this.labelEdit = { id, draft: current.label ?? "" };
-    // A frame just added asks for the focus itself; that would take it from the field and end the typing.
-    if (this.mapCanvas.focusItemId === id) this.mapCanvas.focusItemId = null;
     this.render();
     const field = this.mapCanvas.stageEl?.querySelector<HTMLInputElement>(".vam-boundary-label-input");
     if (field) this.host.reveal(field);
@@ -624,6 +622,9 @@ export class Summaries {
   /** The field in the place of the label: Enter or leaving it saves, Escape keeps the label (and the frame) as it was. */
   private paintLabelField(frame: HTMLElement, chip: HTMLElement, boundary: BoundaryItem): void {
     const edit = this.labelEdit!;
+    // The field owns the focus; paint must not hand it to the frame or back to a card (that blur would save and close).
+    this.mapCanvas.focusItemId = null;
+    this.mapCanvas.focusNodeId = null;
     chip.hide();
     const field = frame.createEl("input", {
       type: "text",

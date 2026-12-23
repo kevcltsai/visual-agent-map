@@ -186,8 +186,12 @@ test('"Add frame" asks nothing: the frame is there at once and its label is open
   assert.equal((await h.onDisk()).length, 1, 'the frame is saved before anything is typed');
   const field = labelField(h);
   assert.ok(field, 'the field stands on the frame');
+  h.view.mapCanvas.focusNodeId = h.ids.child; // a card held the focus before the repaint
+  h.view.summaries.suspendLabelEdit();
+  h.view.render();
+  assert.equal(h.view.mapCanvas.focusNodeId, null, 'paint does not give the focus back to the card, which would close the field');
   assert.equal(h.view.selection.state.multiSelected.size, 2);
-  field.value = '  Phase 1 ';
+  labelField(h).value = '  Phase 1 ';
   h.view.summaries.suspendLabelEdit(); // the view's own render starts with this
   h.view.render();
   assert.equal(labelField(h).value, '  Phase 1 ', 'a repaint keeps what was typed');

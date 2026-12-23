@@ -13,6 +13,7 @@ import { cardOutputLanguage, existingNoteLanguage } from "../../core/content-lan
 import { canonicalDetail } from "../../ai/result-utils";
 import { type ChatRun } from "./chat-action-writer";
 import type VisualAgentMapPlugin from "../../main";
+import { justDoneOf } from "./just-done";
 
 export interface HistoryTravelHost {
   session(): MapSession;
@@ -22,6 +23,9 @@ export interface HistoryTravelHost {
   render(): void;
   chat(): MapChatPanel | null;
   contentEl(): HTMLElement;
+  enqueue(work: () => Promise<void>): void;
+  /** The marks of the cards just done, and the Undo beside them, are drawn again. */
+  followDone(mapId: string): void;
   noteStyles(): NoteStyleStore;
   cardContext(): CardTaskContext;
   chatUndo(): ChatUndo;
@@ -95,6 +99,7 @@ export class HistoryTravel {
     try {
       const heights = this.host.cardFit().heights();
       await (redo ? action.redo() : action.undo());
+      if (!redo && this.map) justDoneOf(this.plugin).undone(this.map.id, action);
       await this.mapWrite.hydrate();
       this.render();
       this.host.cardFit().settleAgain(this.history.grownIn(action), heights);
@@ -109,9 +114,27 @@ export class HistoryTravel {
       throw error;
     }
   }
+  /** A reply in the open chat has the 「復原」 of this step: no other place offers it as well. */
+  offeredByReply(step: object): boolean {
+    return !!this.chat?.showsUndoOf(step);
+  }
+  /** Undoes `step`, and before it the diagrams VAM added to its notes since; nothing when anything else came after it. */
+  async travelBackTo(step: Action): Promise<void> {
+    for (let left = this.history.stepsBackTo(step); left > 0; left--) {
+      // An undo that did not go through (the map was changed outside) ends it.
+      if (this.history.stepsBackTo(step) !== left) return;
+      await this.travel(false);
+    }
+  }
+  /** Takes `step` back while nothing else was done after it (the 「復原」 beside a card just made). */
+  undoStep(step: Action): void {
+    this.host.enqueue(() => this.travelBackTo(step));
+  }
   updateHistoryButtons(): void {
     // A reply's "Undo this reply" button follows redo / undo done by hand too.
     this.chat?.refreshReplyUndo();
+    // So does the one beside a card just merged or integrated.
+    if (this.map && justDoneOf(this.plugin).stepOf(this.map.id)) this.host.followDone(this.map.id);
     const undo = this.contentEl?.querySelector<HTMLButtonElement>("[data-history=undo]"),
       redo = this.contentEl?.querySelector<HTMLButtonElement>("[data-history=redo]");
     const label = (button: HTMLButtonElement, text: string): void => {

@@ -12,6 +12,7 @@ import { canonicalDetail } from "../../ai/result-utils";
 import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import type { UpdateMode } from "../../ai/note-style-recipe";
+import { justDoneOf, type JustDone } from "./just-done";
 import { backupNoteFile } from "./note-backup";
 import { type QueuedCharts, type WritebackHooks } from "./topic-run";
 import type { CardWatch } from "./research-flow";
@@ -118,6 +119,18 @@ export class NoteWriteRecord {
       );
     else backgroundResultNotice(message, undefined, timeout);
   }
+  /** A merge or an integration wrote the card `id`: it is marked on the map with its Undo in the header, and nothing is said. */
+  markMade(id: string, previous: Action | undefined): void {
+    const entry = this.history.undoEntry;
+    // Collected for a step of its run (see collectWrites): the run marks its cards.
+    // (and nothing to mark when another map was opened meanwhile).
+    if (!this.map?.nodes.some(node => node.id === id) || (entry === previous && this.collecting.length)) return;
+    this.justDone.made(this.map.id, id, entry === previous ? undefined : entry);
+  }
+  /** The marks of what was just finished. */
+  get justDone(): JustDone {
+    return justDoneOf(this.plugin);
+  }
   /** What "the note is still as written" means for the background diagram step: every field a user or run can change. */
   private chartSnapshot(note: Note): string {
     return JSON.stringify([
@@ -197,7 +210,7 @@ export class NoteWriteRecord {
         );
         if (outcome !== "written") return false;
         const after = await this.plugin.repo.readNote(path, map);
-        if (!this.closed) this.recordNoteWrite(path, latest, after, t("ui.add_charts_history"));
+        if (!this.closed) this.recordNoteWrite(path, latest, after, t("ui.add_charts_history"), false, undefined, true);
         this.host.clearOtherViewHistories();
         return true;
       }
@@ -209,7 +222,9 @@ export class NoteWriteRecord {
     after: Note,
     label: string,
     followsAligned = false,
-    exact?: ExactBytes
+    exact?: ExactBytes,
+    /** Diagrams VAM added by itself to a note it had just written. */
+    diagrams = false
   ): void {
     this.runTexts.set(path, { summary: after.summary, detail: after.detail });
     const written = noteUndoStep({ repo: this.plugin.repo, path, before, after, label, followsAligned, exact });
@@ -225,7 +240,8 @@ export class NoteWriteRecord {
     if (run) {
       run.notes.set(path, after.title || path);
       run.items.push({ name: after.title || path, undo: scope => step.undo(scope), redo: scope => step.redo(scope) });
-    } else this.history.push(step);
+    } else if (diagrams) this.history.pushDiagrams(step, path);
+    else this.history.push(step);
     this.host.updateHistoryButtons();
   }
   /** The runs whose note writes become one undo step at their end instead of a step each (see {@link collectWrites}). */
@@ -244,13 +260,13 @@ export class NoteWriteRecord {
     };
   }
   /**
-   * Runs `work` (an integration) and makes all it writes to `nodes` one undo step with one notice, also when it stopped or failed
-   * half-way: what was written until then goes back at once. `live`: the map it began on is still open.
+   * Runs `work` (an integration) and makes all it writes to `nodes` one undo step, also when it stopped or failed
+   * half-way: what was written until then goes back at once. `live`: the map it began on is still open. The first of `nodes`, which
+   * the others are integrated into, is marked with it on the map.
    */
   async asOneStep(
     nodes: ReadonlyArray<{ id: string; path: string }>,
     live: () => boolean,
-    told: (titles: ReadonlyMap<string, string>) => string,
     work: () => Promise<void>
   ): Promise<void> {
     const { history } = this;
@@ -261,12 +277,17 @@ export class NoteWriteRecord {
       writes.end();
       if (writes.items.length && live()) {
         const previous = history.undoEntry;
+        const step = joinCardUndo(writes.items, t("ui.synthesize_subtopics"));
         history.pushSolo(
-          joinCardUndo(writes.items, t("ui.synthesize_subtopics")),
+          step,
           nodes.map(node => node.id)
         );
+        history.noteWrites(
+          step,
+          nodes.map(node => node.path)
+        );
         this.host.updateHistoryButtons();
-        this.undoNotice(told(writes.notes), previous);
+        this.markMade(nodes[0].id, previous);
       }
     }
   }
@@ -291,13 +312,16 @@ export class NoteWriteRecord {
         if (!(file instanceof TFile)) throw new Error(path);
         return vault.read(file);
       },
-      backupNote: (path, content) =>
-        backupNoteFile(vault, {
+      backupNote: async (path, content) => {
+        const saved = await backupNoteFile(vault, {
           styleFolder: this.host.cards().noteStyles.folder(),
           language: this.plugin.settings.language,
           path,
           content
-        })
+        });
+        if (saved.ok) this.justDone.backedUp(path, saved.path);
+        return saved;
+      }
     };
   }
   recordProofFix(path: string, before: Note, after: Note): void {

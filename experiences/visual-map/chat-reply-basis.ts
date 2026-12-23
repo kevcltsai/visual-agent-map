@@ -11,6 +11,9 @@ export interface ChatReplyBasisHost {
   refreshReplyUndo(): void;
 }
 
+/** The step each 「復原」 takes back. */
+const UNDO_TOKENS = new WeakMap<Element, object>();
+
 /** The small parts of a reply: what it was built from, its follow-ups, its undo, and the controls that are no longer valid. */
 export class ChatReplyBasis {
   constructor(private readonly host: ChatReplyBasisHost) {}
@@ -65,12 +68,13 @@ export class ChatReplyBasis {
       line.createSpan({ text: t("ui.map_chat_basis_children_0", entry.existingChildren) });
   }
 
-  /** "Undo this reply" under an "apply directly" reply. Nothing of it is saved with the conversation. */
+  /** 「復原」 beside a reply that changed the map. Nothing of it is saved with the conversation. */
   buildReplyUndo(parent: HTMLElement, token: object): void {
     const button = parent.createEl("button", {
       cls: "vam-map-chat-undo-reply",
-      attr: { type: "button" }
+      attr: { type: "button", title: t("ui.map_chat_undo_reply"), "aria-label": t("ui.map_chat_undo_reply") }
     });
+    UNDO_TOKENS.set(button, token);
     this.showUndoState(button, token);
     button.addEventListener("click", () => {
       if (button.disabled) return;
@@ -78,17 +82,32 @@ export class ChatReplyBasis {
     });
   }
 
-  /** An undone reply says so where its button was: its text still tells what it had written. */
+  /**
+   * An undone reply says so where its button was: its text still tells what it had written. Once something else was changed after
+   * it, the button goes: it would have to take that back too.
+   */
   private showUndoState(button: HTMLButtonElement, token: object): void {
-    const undone = this.host.replyUndoState(token) === "undone";
+    const state = this.host.replyUndoState(token);
+    const undone = state === "undone";
     button.disabled = undone;
-    button.setText(t(undone ? "ui.map_chat_reply_undone" : "ui.map_chat_undo_reply"));
+    button.hidden = state === "other";
+    button.setText(t(undone ? "ui.map_chat_reply_undone" : "ui.undo"));
   }
 
   /** The undo step of a reply moved: its button follows. */
-  refreshUndoButton(row: HTMLElement | undefined, token: object): void {
+  refreshUndoButton(row: HTMLElement | undefined): void {
     const button = row?.querySelector<HTMLButtonElement>(".vam-map-chat-undo-reply");
-    if (button) this.showUndoState(button, token);
+    const token = button && UNDO_TOKENS.get(button);
+    if (token) this.showUndoState(button, token);
+  }
+
+  private lastUndo: object | undefined;
+  /** The conversation was drawn: `moved` is told when the last 「復原」 in it is another one, or gone. */
+  followUndo(messages: readonly MapChatMessage[], moved: () => void): void {
+    const undo = messages.filter(message => message.replyUndo).at(-1)?.replyUndo?.token;
+    if (undo === this.lastUndo) return;
+    this.lastUndo = undo;
+    moved();
   }
 
   /**

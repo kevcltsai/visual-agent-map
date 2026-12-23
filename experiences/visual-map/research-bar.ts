@@ -1,3 +1,4 @@
+import { withoutBookTrees } from "../../core/book-tree";
 import { t } from "../../i18n";
 import { researchDepthHints } from "./ai-mode";
 import type VisualAgentMapPlugin from "../../main";
@@ -8,12 +9,15 @@ import { type CardTaskContext } from "./card-task-context";
 import { researchAllMenu, type ResearchAllRuns } from "./research-all";
 import { type ResearchAllControl } from "./research-all-control";
 import { type ResearchLevel } from "./research-levels";
+import { justDoneOf } from "./just-done";
+import { ResearchPickModal, researchPickTrees, ResearchRestModal, type ResearchDepth } from "./research-pick";
 import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
 import { type TopicSelection } from "./topic-selection";
 import { type TreeProofControl } from "./tree-proof-control";
 import { type TreeProofMenu } from "./tree-proof-menu";
-import { openTreePicker, pickableTrees, pickedFirst } from "./tree-picker";
+import { openTreePicker, pickableTrees, pickedFirst, type PickableTree } from "./tree-picker";
+import { type UiParts } from "./ui-parts";
 
 /** What the toolbar's run buttons need from the map view. */
 export interface ResearchBarHost {
@@ -29,7 +33,7 @@ export interface ResearchBarHost {
   notesLoading(): boolean;
   whenEditing(action: () => void, ids: readonly string[]): void;
   contentEl(): HTMLElement;
-  iconButton(parent: HTMLElement, icon: string, label: string, action: (event: MouseEvent) => void): HTMLButtonElement;
+  uiParts(): Pick<UiParts, "iconButton" | "openMapModal">;
 }
 
 /** The toolbar's 全部執行 and 全部研究 buttons, and what a press of 全部研究 opens or starts. */
@@ -39,8 +43,8 @@ export class ResearchBar {
     return this.host.session().map;
   }
   /**
-   * The toolbar's 「⚗ 全部研究」 (owner 2026-12-03, moved out of ⋯): it starts the run at once (no web choice: the AI
-   * decides); while it runs it is 「■ 停止全部研究」.
+   * The toolbar's 「⚗ 全部研究」 (owner 2026-12-03, moved out of ⋯): it opens the choice of cards and depth (owner 2026-12-23: a press
+   * used to start every card at once); while a run is on it is 「■ 停止全部研究」.
    */
   renderResearchAllButton(parent: HTMLElement): void {
     if (!this.map) return;
@@ -61,9 +65,11 @@ export class ResearchBar {
     button.setAttr("title", label);
     if (running) button.addClass("is-running");
     // The arrow beside it opens the research levels and switches, and 全部校對 (with the number of cards the user changed) where it applies.
-    const more = this.host.iconButton(parent, "chevron-down", t("ui.tree_proof_more"), event =>
-      this.host.treeProofMenu().openTreeProofMenu(event, more)
-    );
+    const more = this.host
+      .uiParts()
+      .iconButton(parent, "chevron-down", t("ui.tree_proof_more"), event =>
+        this.host.treeProofMenu().openTreeProofMenu(event, more)
+      );
     more.addClass("vam-research-all-more");
     more.addClass("vam-header-wide");
     button.addEventListener("click", () => {
@@ -73,7 +79,7 @@ export class ResearchBar {
       }
       // Looked at again on the press: the run may have ended since the header was drawn.
       if (researchAllMenu(this.researchRunning())[0]?.kind === "stop") {
-        this.host.researchAll().stopResearchAll();
+        this.host.researchAll().stopByUser();
         return;
       }
       this.pressResearchAll(button);
@@ -87,22 +93,28 @@ export class ResearchBar {
   researchRunning(): boolean {
     return !this.rewriting() && this.host.researchAllRuns().isRunning(this.host.runAvailability().researchAllKey());
   }
+  /** 全部校對 from elsewhere on the map: the picker opens under the header's button, and its Start starts it. */
+  chooseProof(): void {
+    const anchor = this.researchAllButtons().find(button => button.getBoundingClientRect().width > 0);
+    if (anchor) this.pressResearchAll(anchor, true, false, undefined, undefined, true);
+  }
   /** The name of the run button: what it starts, or the run it stops. */
   runLabel(running: boolean): string {
     return t(running ? "ui.research_all_stop" : "ui.research_all");
   }
   /**
-   * 全部研究 pressed: one tree (or none to choose from) starts at once; two or more open the picker under `anchor`. `proof`: the same
-   * steps for 全部校對 (it is not offered where the trees get no areas); `again`: for 全部重新研究, which takes `chosen`
-   * trees without asking; `onlyNew`: 全部研究筆記; `level`: 全部研究大綱 or 全部研究預覽. A press that finds every card researched opens the arrow menu, with 全部重新研究 for those trees.
+   * 全部研究 pressed, or 快速研究 (`level` "preview"), 完整研究 or 全部重新研究 (`again`) in its menu: the window to choose the cards in. The
+   * others: one tree (or none to choose from) starts at once; two or more open the picker under `anchor`. `proof`: 全部校對 (it is not
+   * offered where the trees get no areas); `level` "outline": 詳細摘要. `chosen`: these trees, without asking. `ask`: the picker opens for one tree
+   * too, for a press that is not on a button of the header.
    */
   pressResearchAll(
     anchor: HTMLElement,
     proof = false,
     again = false,
     chosen?: readonly string[],
-    onlyNew = false,
-    level?: ResearchLevel
+    level?: ResearchLevel,
+    ask = false
   ): void {
     if (!this.map || (proof && (!this.host.researchAll().zonesAllowed() || this.host.treeProof().treeProofBlocked())))
       return;
@@ -119,22 +131,16 @@ export class ResearchBar {
     const { plain } = this.host.treeProof();
     const trees = every.filter(tree => !plain.holds(tree.rootId));
     if (every.length && !trees.length) return void plain.refuses(every.map(tree => tree.rootId));
+    if (trees.length && !proof && level !== "outline")
+      return this.openCardChoice(trees, level === "preview" ? "quick" : "full", again, chosen);
     const start = (roots?: readonly string[]): void =>
       void (proof
         ? menu.startTreeProof(roots)
         : level
           ? this.host.treeProof().levels.start(level, roots)
-          : this.host
-              .researchAll()
-              .startResearchAll(roots, again, onlyNew)
-              .then(nothingLeft => {
-                if (!nothingLeft) return;
-                // The toolbar was drawn again: the menu hangs under the button that is there now.
-                const under = this.researchAllButtons().find(el => el.getBoundingClientRect?.().width) ?? anchor;
-                menu.openTreeProofMenu(undefined, under, roots);
-              }));
+          : this.host.researchAll().startResearchAll(roots, again));
     if (chosen) return start(chosen);
-    if (trees.length < 2) {
+    if (trees.length < 2 && !(ask && trees.length)) {
       start(trees.length < every.length ? trees.map(tree => tree.rootId) : undefined);
       return;
     }
@@ -147,19 +153,7 @@ export class ResearchBar {
       multiSelected.size ? multiSelected : selected ? [selected] : []
     );
     const pop = openTreePicker(host, anchor, {
-      title: t(
-        proof
-          ? "ui.tree_proof_pick_title"
-          : again
-            ? "ui.research_all_again_pick_title"
-            : level === "outline"
-              ? "ui.research_all_outline_pick_title"
-              : level === "preview"
-                ? "ui.research_all_preview_pick_title"
-                : onlyNew
-                  ? "ui.research_all_notes_pick_title"
-                  : "ui.research_all_pick_title"
-      ),
+      title: t(proof ? "ui.tree_proof_pick_title" : "ui.research_all_outline_pick_title"),
       buttonText: t(proof ? "ui.tree_proof_pick_start" : "ui.research_all_pick_start"),
       trees,
       picked,
@@ -191,6 +185,65 @@ export class ResearchBar {
     menu.markPickedZones();
     menu.placeTreePicker();
   }
+  /** 「把剩下 N 張做完」: the cards the last research was closed on. */
+  finishRest(): void {
+    const { map } = this;
+    const researchAll = this.host.researchAll();
+    if (!map || this.host.notesLoading() || researchAll.blockedByProof()) return;
+    const rest = justDoneOf(this.host.plugin()).restOf(map.id, map.nodes);
+    if (!rest) return;
+    const ids = new Set(rest.ids);
+    this.host.uiParts().openMapModal(
+      new ResearchRestModal(this.host.plugin().app, {
+        depth: rest.depth,
+        count: ids.size,
+        web: this.host.plugin().settings.webResearch !== false,
+        start: () =>
+          void (rest.depth === "quick"
+            ? this.host.treeProof().levels.start("preview", undefined, undefined, ids)
+            : researchAll.startResearchAll(undefined, false, false, ids))
+      })
+    );
+  }
+  /** 全部研究's window (`all`: 全部重新研究's, with every card ticked): the cards of these trees, those with no text yet ticked (of the selected cards' trees when some are selected). */
+  private openCardChoice(
+    every: readonly PickableTree[],
+    depth: ResearchDepth,
+    all: boolean,
+    chosen?: readonly string[]
+  ): void {
+    const researchAll = this.host.researchAll();
+    if (this.host.notesLoading() || researchAll.blockedByProof()) return;
+    const nodes = this.host.cardContext().subtreePlanNodes();
+    const runs = this.host.runAvailability();
+    // A picture book's chapters are written by the book, not researched.
+    const mine = new Set(withoutBookTrees(this.map?.nodes ?? []).map(node => node.id));
+    const trees = every.filter(tree => mine.has(tree.rootId));
+    const roots = trees.map(tree => tree.rootId);
+    const { selected, multiSelected } = this.host.selection().state;
+    this.host.uiParts().openMapModal(
+      new ResearchPickModal(this.host.plugin().app, {
+        trees: researchPickTrees(
+          trees,
+          nodes,
+          this.host.session().notes,
+          id => !!runs.aiLockReason("write", [id]),
+          id => this.host.cardContext().isFinalQuestionId(id)
+        ),
+        roots: all
+          ? (chosen ?? roots)
+          : (chosen ?? pickedFirst(nodes, trees, multiSelected.size ? multiSelected : selected ? [selected] : [])),
+        depth,
+        all,
+        quick: researchAll.zonesAllowed(),
+        web: this.host.plugin().settings.webResearch !== false,
+        start: (depth, ids) =>
+          void (depth === "quick"
+            ? this.host.treeProof().levels.start("preview", roots, undefined, new Set(ids))
+            : researchAll.startResearchAll(roots, false, false, new Set(ids)))
+      })
+    );
+  }
   /** A 全部研究 or 全部校對 run is on for this map. */
   researchAllRunning(): boolean {
     return (
@@ -210,18 +263,17 @@ export class ResearchBar {
     anchor: HTMLElement,
     roots?: readonly string[]
   ): Array<{ title: string; hint?: string; icon: string; run: () => void }> {
-    const press = (onlyNew: boolean, level?: ResearchLevel) => (): void =>
-      this.pressResearchAll(anchor, false, false, roots, onlyNew, level);
+    const press = (level?: ResearchLevel) => (): void => this.pressResearchAll(anchor, false, false, roots, level);
     const hints = researchDepthHints(this.host.plugin().settings.webResearch !== false);
     return [
       ...(this.proofOffered()
         ? [
-            { title: t("ui.research_all_outline"), icon: "list-tree", run: press(false, "outline") },
+            { title: t("ui.research_all_outline"), icon: "list-tree", run: press("outline") },
             {
               title: t("ui.research_all_preview"),
               hint: hints.quick,
               icon: "scan-text",
-              run: press(false, "preview")
+              run: press("preview")
             }
           ]
         : []),
@@ -229,7 +281,7 @@ export class ResearchBar {
         title: t("ui.research_all_notes"),
         hint: hints.full,
         icon: "flask-conical",
-        run: press(true)
+        run: press()
       }
     ];
   }

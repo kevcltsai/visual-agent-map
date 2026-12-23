@@ -423,14 +423,16 @@ test('UX B2: the AI usage notice says in plain words what is sent where and whos
 });
 
 // Map chat records switch (A2, A10)
-test('mapChatRecords defaults off and sanitizes', () => {
+test('mapChatRecords is on for a new install; saved settings are read as they are', () => {
   const Main = load('main.ts', { obsidian });
-  assert.equal(DEFAULT_SETTINGS.mapChatRecords, false);
-  assert.equal(Main.settingsFromSaved(null).mapChatRecords, false);
+  assert.equal(DEFAULT_SETTINGS.mapChatRecords, true);
+  assert.equal(Main.settingsFromSaved(null).mapChatRecords, true);
   assert.equal(Main.settingsFromSaved({}).mapChatRecords, false);
   for (const bad of ['true', 1, 'yes', null, {}, [], 0]) assert.equal(Main.settingsFromSaved({ mapChatRecords: bad }).mapChatRecords, false, String(bad));
   assert.equal(Main.settingsFromSaved({ mapChatRecords: false }).mapChatRecords, false);
   assert.equal(Main.settingsFromSaved({ mapChatRecords: true }).mapChatRecords, true);
+  assert.equal(Main.settingsFromSaved({ mapChatRecordsChosen: true }).mapChatRecordsChosen, true, 'the user\'s own choice is kept');
+  for (const saved of [null, {}, { mapChatRecordsChosen: 'yes' }]) assert.equal('mapChatRecordsChosen' in Main.settingsFromSaved(saved), false);
 });
 test('turning records off asks keep/delete with count N', async () => {
   const notices = [];

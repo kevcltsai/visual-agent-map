@@ -1,6 +1,7 @@
 // 研究總編輯 P3b: the research plan wired into a multi-select batch, the conversation's batches and the retries, over the real
 // view with a fake vault. The plan service is a fake that records its calls (or the real service over a fake runner).
 const { test } = require('node:test');
+const { watchDone } = require('./support-just-done.cjs');
 const assert = require('node:assert/strict');
 const { load, obsidian, until, core } = require('./support.cjs');
 const { MAP, KEY, RAW, RA_KEY, notices, harness, raHarness, raFinished, keepText, keepHarness, goodPlan, reportFig1, allIds, startRaw } = require('./support-research-plan.cjs');
@@ -360,6 +361,7 @@ test('research all: one plan before any research, the leaf batch does not plan a
   const h = await raHarness({ plan: goodPlan, ask: reportFig1 });
   try {
     notices.length = 0;
+    const left = watchDone(h.view);
     await h.view.researchAll.startResearchAll();
     assert.equal(h.planCalls.length, 1, 'the plan is made once for the whole run');
     assert.equal(h.order[0], 'plan');
@@ -368,7 +370,8 @@ test('research all: one plan before any research, the leaf batch does not plan a
     assert.deepEqual(h.asks.map(e => `${e.mode}:${e.title}`), ['task:Kid1', 'task:Kid2', 'synthesize:Root']);
     assert.match(h.asks.find(e => e.title === 'Kid2').planBrief, /42/, 'the dependant gets the owner value');
     assert.ok(h.asks.at(-1).planBrief.includes('Q Root'), 'the parent integration carries its brief');
-    assert.match(lastNotice(), /3 updated\./);
+    assert.deepEqual(left().done, ['Kid1', 'Kid2', 'Root']);
+    assert.deepEqual(notices, [], 'the cards show it, nothing is said');
   } finally { h.restore(); }
 });
 
@@ -387,10 +390,11 @@ test('research all: the plan fails twice: no research, no integration, the cover
   try {
     h.host.researchPlan = new rp.ResearchPlanService(async () => { throw new Error('plan runner down'); });
     notices.length = 0;
+    const left = watchDone(h.view);
     await h.view.researchAll.startResearchAll();
     assert.equal(h.asks.length, 0);
     assert.ok(notices.some(text => String(text).includes('plan runner down')), 'the reason is shown');
-    assert.match(lastNotice(), /3 cards: 3 failed/);
+    assert.deepEqual(left().left, ['failed:Kid1', 'failed:Kid2', 'failed:Root']);
   } finally { h.restore(); }
 });
 
@@ -404,7 +408,7 @@ test('research all: stopped while the plan is made: stopped, no research', async
     h.view.researchAll.stopResearchAll();
     await run;
     assert.equal(h.asks.length, 0);
-    assert.match(lastNotice(), /stopped, 3 cards: 3 skipped\. Not reached: 3; their content is unchanged/);
+    assert.deepEqual(notices, [], 'the user pressed Stop: nothing to say');
   } finally { h.restore(); }
 });
 
@@ -599,7 +603,6 @@ test('B1 (research all): another map shown or the view closed while the leaves r
     await h.view.researchAll.startResearchAll();
     assert.equal(h.asks.some(e => e.mode === 'synthesize'), false, `${how}: the parent is never asked`);
     assert.equal(await rootDetail(h), 'HANDWRITTEN ROOT', how);
-    assert.match(lastNotice(), /stopped|0 updated/, how);
   }
 });
 
@@ -708,9 +711,8 @@ async function olderNotes(options = {}) {
   await DETAIL_AND_SUMMARY(h, k4, { summary: '', detail: 'OLD-DETAIL-4' });
   return h;
 }
-const summaryOnlyLine = count => translate('en', 'ui.research_plan_summary_only_0', count);
 
-test('M2: the parent reads the full text of the cards this batch wrote and only the summary of the older ones; the notice says how many', async () => {
+test('M2: the parent reads the full text of the cards this batch wrote and only the summary of the older ones', async () => {
   const h = await olderNotes();
   h.select([h.root.id, h.kids[0].id, h.kids[1].id]);
   notices.length = 0;
@@ -725,20 +727,18 @@ test('M2: the parent reads the full text of the cards this batch wrote and only 
   assert.ok(k4.includes('OLD-DETAIL-4'), 'R2-2: an older note without a summary gives its text (a card that gives nothing would mislead the parent)');
   assert.notEqual(k4, k5, 'and it no longer reads as a note with nothing');
   for (const doc of docsOf(h)) assert.ok(doc.nodeId && doc.rev, `${doc.path} keeps its node id and revision for the citation link and the change check`);
-  assert.ok(String(notices.at(-1)).includes(summaryOnlyLine(1)), 'one older note (the one with a summary) was read as a summary only; the one without a summary was read in full');
 });
 
-test('M2: no older note with a text: no summary-only line; a source whose summary changes while the parent is asked still blocks the write', async () => {
+test('M2: no older note with a text: a source whose summary changes while the parent is asked still blocks the write', async () => {
   const h = await harness({ children: 3, plan: goodPlan, ask: async entry => { if (entry.mode === 'synthesize') await h.repo.updateNote(h.kids[2].path, { summary: 'CHANGED-UNDER-US' }); return reportFig1(entry); } });
   h.select([h.root.id, h.kids[0].id, h.kids[1].id]);
   notices.length = 0;
   await startRaw(h);
   await h.finished();
-  assert.equal(String(notices.at(-1)).includes(summaryOnlyLine('').replace(/[:.\s]*$/, '')), false, 'no line when nothing was read as a summary');
   assert.ok(failureOf(h, h.root), 'the older note changed while it was read, so the parent was not written');
 });
 
-test('M2 (research all): the parent reads the full text of the cards this run wrote, the summary of the older ones, and the notice counts them', async () => {
+test('M2 (research all): the parent reads the full text of the cards this run wrote, the summary of the older ones', async () => {
   const h = await olderNotes({ research: true });
   for (const kid of h.kids.slice(2)) h.view.notes.get(kid.id).status = 'completed';
   notices.length = 0;
@@ -747,7 +747,6 @@ test('M2 (research all): the parent reads the full text of the cards this run wr
   assert.ok(docOf(h, h.kids[0]).content.includes('NEW-Kid1'));
   assert.equal(docOf(h, h.kids[2]).content.includes('OLD-DETAIL-3'), false);
   assert.ok(docOf(h, h.kids[2]).content.includes('SUM-OLD-3'));
-  assert.ok(String(notices.at(-1)).includes(summaryOnlyLine(1)));
 });
 
 test('M2: an integration with no plan reads every sub-card in full, as before', async () => {
@@ -762,11 +761,11 @@ test('B5 (research all): every leaf failed and none had a text before: the paren
   const h = await raHarness({ plan: goodPlan, ask: failTasks });
   await handWrite(h);
   // The harness's hydrate marks every card that was asked as completed, failed or not: only the parent's own check can stop it.
-  notices.length = 0;
+  const left = watchDone(h.view);
   await h.view.researchAll.startResearchAll();
   assert.equal(h.asks.some(e => e.mode === 'synthesize'), false, 'the integration is never asked');
   assert.equal(await rootDetail(h), 'HANDWRITTEN ROOT');
-  assert.match(lastNotice(), /3 cards: 3 failed\./);
+  assert.deepEqual(left().left, ['failed:Kid1', 'failed:Kid2', 'failed:Root']);
 });
 
 // ---- Research editor round 2, G2: R2-2 (one rule for what a card gives), R2-3 (the map's language), M-c (cards that did not run), M-d (map changed before the plan) ----
@@ -791,7 +790,7 @@ test('R2-2: sub-cards that failed and have an old text but no summary: the paren
   }
 });
 
-test('R2-2: one older card with a text and no summary, none of the sub-cards failed: it is sent in full, and the notice counts only the ones read as summaries', async () => {
+test('R2-2: one older card with a text and no summary, none of the sub-cards failed: it is sent in full', async () => {
   const h = await olderNotes();
   h.select([h.root.id, h.kids[0].id, h.kids[1].id]);
   notices.length = 0;
@@ -799,8 +798,6 @@ test('R2-2: one older card with a text and no summary, none of the sub-cards fai
   await h.finished();
   assert.ok(docOf(h, h.kids[3]).content.includes('OLD-DETAIL-4'), 'no summary: the text is sent');
   assert.equal(docOf(h, h.kids[4]).content.includes('OLD-DETAIL'), false, 'a card with nothing gives nothing');
-  assert.ok(String(notices.at(-1)).includes(summaryOnlyLine(1)), 'only the card that had a summary and a text counts as read by summary');
-  assert.equal(String(notices.at(-1)).includes(summaryOnlyLine(2)), false);
 });
 
 test('R2-2: every direct card gives nothing (no summary, no text): no AI call, nothing written, a failure', async () => {

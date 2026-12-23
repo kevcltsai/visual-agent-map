@@ -192,6 +192,9 @@ export class ShareModal extends Modal {
   private restoreDropFocus = false;
   private closed = false;
   private failed = false;
+  private holdsEl: HTMLElement | null = null;
+  /** 「更多選項」: everything the user can choose. */
+  private moreEl!: HTMLElement;
   private detailsEl!: HTMLElement;
   private warningsEl!: HTMLElement;
   private publishEl!: HTMLElement;
@@ -225,8 +228,10 @@ export class ShareModal extends Modal {
 
   onOpen(): void {
     const saveOnly = this.options.saveOnly === true;
-    this.titleEl.setText(t(saveOnly ? "ui.book_bar_save_html" : "share.title"));
-    if (!saveOnly) this.contentEl.createEl("p", { text: t("share.intro"), cls: "vam-modal-intro" });
+    const book = isIllustratedBook(this.options.source);
+    this.titleEl.setText(t(saveOnly ? "ui.book_bar_save_html" : book ? "share.title_book" : "share.title"));
+    // One sentence says what the file holds; every choice is in 「更多選項」 below it.
+    if (!saveOnly) this.holdsEl = this.contentEl.createEl("p", { cls: "vam-modal-intro" });
     if (this.options.treeLabel !== undefined) {
       const line = this.contentEl.createDiv({ cls: "vam-share-tree-current" });
       line.createSpan({ text: t("share.tree_current_0", this.options.treeLabel) });
@@ -236,7 +241,14 @@ export class ShareModal extends Modal {
           this.options.onChangeTree?.();
         });
     }
-    this.fullSetting = new Setting(this.contentEl)
+    this.detailsEl = this.contentEl.createDiv({ cls: "vam-share-preview", attr: { "aria-live": "polite" } });
+    this.warningsEl = this.contentEl.createDiv({ cls: "vam-share-warnings" });
+    const more = this.contentEl.createEl("details", { cls: "vam-share-more" });
+    more.hidden = saveOnly;
+    more.createEl("summary", { text: t("share.more") });
+    this.moreEl = more.createDiv();
+    this.moreEl.createEl("p", { text: t("share.intro"), cls: "vam-modal-intro" });
+    this.fullSetting = new Setting(this.moreEl)
       .setName(t("share.option_full_name"))
       .setDesc(t(this.includeDetail ? "share.option_full_desc_on" : "share.option_full_desc"))
       .addToggle(toggle => {
@@ -247,7 +259,7 @@ export class ShareModal extends Modal {
           this.restart();
         });
       });
-    this.imagesSetting = new Setting(this.contentEl)
+    this.imagesSetting = new Setting(this.moreEl)
       .setName(t("share.option_images_name"))
       .setDesc(t(this.includeImages ? "share.option_images_desc_on" : "share.option_images_desc"))
       .addToggle(toggle => {
@@ -258,12 +270,8 @@ export class ShareModal extends Modal {
           this.restart();
         });
       });
-    if (saveOnly) {
-      this.fullSetting.settingEl.hidden = true;
-      this.imagesSetting.settingEl.hidden = true;
-    }
-    if (isIllustratedBook(this.options.source) && !saveOnly) {
-      this.layoutSetting = new Setting(this.contentEl)
+    if (book && !saveOnly) {
+      this.layoutSetting = new Setting(this.moreEl)
         .setName(t("share.option_book_open_name"))
         .setDesc(t("share.option_book_open_desc"))
         .addDropdown(dropdown => {
@@ -279,10 +287,8 @@ export class ShareModal extends Modal {
         });
     }
     if (this.options.translation && this.exporter.translationSource && !saveOnly) this.openTranslationSection();
-    this.detailsEl = this.contentEl.createDiv({ cls: "vam-share-preview", attr: { "aria-live": "polite" } });
-    this.warningsEl = this.contentEl.createDiv({ cls: "vam-share-warnings" });
-    this.publishEl = this.contentEl.createDiv({ cls: "vam-share-publish" });
-    if (saveOnly) this.publishEl.hidden = true;
+    this.moreEl.createDiv({ text: t("share.email_hint"), cls: "vam-share-note" });
+    this.publishEl = this.moreEl.createDiv({ cls: "vam-share-publish" });
     const actions = modalActions(this);
     this.statusEl = actionStatus(actions);
     this.cancelButton = actions.createEl("button", { text: t("ui.cancel") });
@@ -345,11 +351,11 @@ export class ShareModal extends Modal {
   private openTranslationSection(): void {
     const host = this.options.translation;
     if (!host) return;
-    new Setting(this.contentEl).setName(t("share.translate_section")).setHeading();
-    this.contentEl.createEl("p", { text: t("share.translate_intro"), cls: "vam-modal-intro" });
+    new Setting(this.moreEl).setName(t("share.translate_section")).setHeading();
+    this.moreEl.createEl("p", { text: t("share.translate_intro"), cls: "vam-modal-intro" });
     for (const language of SHARE_TRANSLATION_LANGUAGES) {
       const original = language === this.sourceLanguage;
-      const setting = new Setting(this.contentEl).setName(
+      const setting = new Setting(this.moreEl).setName(
         original ? t("share.translate_original_0", this.languageLabel(language)) : this.languageLabel(language)
       );
       if (!original && UNVERIFIED_LANGUAGES.includes(language))
@@ -370,9 +376,9 @@ export class ShareModal extends Modal {
         this.languageToggles.set(language, { setting, toggle });
       });
     }
-    this.openLangEl = this.contentEl.createDiv("vam-share-open-language");
+    this.openLangEl = this.moreEl.createDiv("vam-share-open-language");
     this.renderOpenLanguage();
-    this.translateInfoEl = this.contentEl.createDiv({ cls: "vam-share-translate", attr: { "aria-live": "polite" } });
+    this.translateInfoEl = this.moreEl.createDiv({ cls: "vam-share-translate", attr: { "aria-live": "polite" } });
   }
 
   /**
@@ -761,6 +767,9 @@ export class ShareModal extends Modal {
   private render(): void {
     if (this.closed) return;
     const result = this.result;
+    this.holdsEl?.setText(
+      t(!this.includeDetail ? "share.holds_short" : this.includeImages ? "share.holds_all" : "share.holds_notes")
+    );
     this.detailsEl.empty();
     this.warningsEl.empty();
     this.renderPublish();
@@ -861,7 +870,6 @@ export class ShareModal extends Modal {
     this.renderImageCheck();
     if (result.mermaidBlocked) add(t("share.mermaid_blocked_warning_0", result.mermaidBlocked), "vam-share-warning");
     if (result.mermaidUndrawn) add(t("share.mermaid_undrawn_warning_0", result.mermaidUndrawn), "vam-share-warning");
-    add(t("share.email_hint"));
   }
 
   /** The book's pictures whose licence is unknown or restricted (read from each picture's own source line); empty unless the file carries notes and images. */

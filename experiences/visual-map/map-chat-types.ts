@@ -406,7 +406,7 @@ export interface MapChatMessage {
   modelLabel?: string;
   /** This turn sent a picture to the AI; `note` is the text shown after "AI looked at this picture" (untrusted, setText only). In memory only. */
   seenImage?: { note: string };
-  /** "Apply directly" wrote this reply: the token of its undo step, for the "Undo this reply" button. In memory only, never saved. */
+  /** This reply changed the map: the token of its undo step, for the 「復原」 beside it. In memory only, never saved. */
   replyUndo?: { token: object };
   /** The user stopped this turn: its task line says so instead of "Done" (in memory only). */
   stopped?: boolean;
@@ -624,6 +624,8 @@ export interface MapChatHost {
   planReview?(): boolean;
   /** The panel opened, closed, folded to the narrow edge or went to the opening screen; the view makes room for it. */
   layoutChanged(open: boolean): void;
+  /** The replies that carry an 「復原」 are other ones than before. */
+  undoMoved?(): void;
   /** Width in pixels of the side window (the view remembers it). */
   width?(): number;
   /** The widths the pane gives the window for a set width (docked, and laid over a narrow pane); null when the pane is unknown. */
@@ -671,6 +673,8 @@ export interface MapChatHost {
   saveTranscript?(turns: MapChatSavedTurn[]): Promise<{ ok: true; path: string } | { ok: false; reason: string }>;
   /** Conversation records are on: the title row shows "New conversation". Absent or false: no button, the panel works as before. */
   recordsEnabled?(): boolean;
+  /** The switch "save map AI conversations" turned over in the ⚙ popover, for every map. Absent: no switch there. */
+  setRecords?(on: boolean): Promise<void>;
   /** The panel was cleared by "New conversation": the next turn goes into a new record file. */
   newConversation?(): void;
   /** "Resume summary": built from this map's saved records, locally and read only (no AI, no write). Absent: no button. */

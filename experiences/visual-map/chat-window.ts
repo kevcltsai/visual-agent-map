@@ -15,6 +15,7 @@ export interface ChatWindowHost {
   viewportEl(): HTMLElement | null;
   closed(): boolean;
   hiddenTab(): boolean;
+  followDone(mapId: string): void;
   mapWindowIsActive(): boolean;
   placeMapTools(): void;
 }
@@ -71,11 +72,16 @@ export class ChatWindow {
     const chat = this.chat;
     this.chatWorkspaceEl?.toggleClass("has-map-chat-open", !!chat?.isOpen);
     this.placeMapTools();
+    this.undoMoved();
     // Only what the user chose is remembered, not the fold a narrow pane forces on the window.
     if (chat && !chat.isHero && !this.chatForcedOpen && this.plugin.settings.mapChatOpen !== chat.wantsOpen) {
       this.plugin.settings.mapChatOpen = chat.wantsOpen;
       void this.plugin.saveSettings();
     }
+  }
+  /** A reply with an 「復原」 came into view or left it: the header offers it only when no reply does. */
+  undoMoved(): void {
+    if (this.map) this.host.followDone(this.map.id);
   }
   /** Before a repaint: takes the chat window out of the page and returns what gives its controls focus back after it. */
   detachMapChat(): () => void {

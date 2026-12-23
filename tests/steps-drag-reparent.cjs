@@ -79,7 +79,10 @@ test('empty space, the card itself and the current parent only move the card', (
     h.drag('d', x, y); assert.deepEqual(h.lit(), [], `${x},${y}`);
     h.drop('d', x, y);
     assert.equal(h.changes.length, 1); const d = h.saved().d;
-    assert.equal(d.parentId, 'root'); assert.equal(d.x, 400 + x - 410); assert.equal(d.y, 400 + y - 410);
+    assert.equal(d.parentId, 'root');
+    // Let go on top of its parent, it stops at the nearest free place instead of covering it.
+    if (x === 50) assert.ok(d.x >= 280 || d.y >= 100, `${d.x},${d.y}`);
+    else assert.deepEqual([d.x, d.y], [400 + x - 410, 400 + y - 410]);
     assert.equal(h.notes.length, 0);
   }
 });

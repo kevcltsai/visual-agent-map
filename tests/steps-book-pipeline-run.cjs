@@ -5222,6 +5222,13 @@ test('a structure change works with a research tree beside the book tree, and le
   const after = await mapNow(r);
   assert.equal(after.nodes.length, before.nodes.length + 1, 'one card added, none lost');
   same(researchOf(after), researchBefore);
+  // Research cards never join the book's accepted cards: a waiting book would label them 待企劃 and lock their AI actions.
+  assert.ok(!s.accepted.includes(topic.id) && !s.accepted.includes(sub.id), 'edited: research cards are not accepted into the book');
+  await r.runs.undoStructureEdit(r.mapPath, 'all');
+  const undone = await r.state();
+  assert.ok(undone.accepted.includes(r.nodes[0].id));
+  assert.ok(!undone.accepted.includes(topic.id) && !undone.accepted.includes(sub.id), 'undone: still not');
+  same(researchOf(await mapNow(r)), researchBefore);
 });
 
 test('P2a apply: add, merge (left out, not archived) and rename in one transaction; the map and the run agree and the run never pauses for the map change', async () => {

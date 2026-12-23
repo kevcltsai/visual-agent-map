@@ -477,7 +477,7 @@ export class StructureWrite {
             nodes,
             applied,
             archived,
-            accepted: map.nodes.map(node => node.id),
+            accepted: map.nodes.flatMap(node => (beside.ids.has(node.id) ? [] : [node.id])),
             leftOut: leftNow
           });
         };

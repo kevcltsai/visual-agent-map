@@ -3975,7 +3975,8 @@ export const en = {
   "ui.book_panel_rerun_card": "Rewrite this part",
   "ui.book_panel_rerun_card_0": "Rerun this book card: {0} (plan → write → check)",
   "ui.book_seam_label": "Check seam",
-  "ui.book_seam_reason": "A neighboring card's plan or body changed and has not been checked by hand.",
+  "ui.book_seam_done": "I checked it, remove this tag",
+  "ui.book_seam_reason": "A neighbouring chapter changed; the join is not confirmed",
   "ui.book_card_menu_rerun": "Rewrite this part",
   "ui.book_card_menu_rerun_sub":
     "About 2 minutes; the chapters before and after only get their linking sentences changed",

@@ -1,3 +1,4 @@
+import { drawSeamLabel } from "./book-seam-label";
 import type { TranslationKey } from "../../i18n";
 import { t } from "../../i18n";
 import { TOKENS_PER_WAN, bookTokensNumber } from "./book-tokens-text";
@@ -1455,7 +1456,8 @@ export function renderBookCardLabels(
   header: HTMLElement,
   view: BookCardView,
   writing?: { track: (element: HTMLElement) => void; step?: BookSubStep; rerun?: boolean },
-  lights?: { card: CardLights; track: (element: HTMLElement, startedAt: number) => void }
+  lights?: { card: CardLights; track: (element: HTMLElement, startedAt: number) => void },
+  pressSeam?: (seam: HTMLElement) => void
 ): void {
   // The progress model's three lights replace the state chip and the working chip (a rerun keeps its own "working" chip).
   if (lights && !writing?.rerun) renderBookLights(header, lights.card, lights.track);
@@ -1477,10 +1479,7 @@ export function renderBookCardLabels(
   } else if (!view.hideStage && !lights)
     header.createSpan({ cls: `vam-status vam-book-state is-${view.stage}`, text: view.stageText });
   if (view.edited) header.createSpan({ cls: "vam-status vam-book-state is-edited", text: t("ui.book_stale_proof") });
-  if (view.seam) {
-    const seam = header.createSpan({ cls: "vam-status vam-book-state is-seam", text: t("ui.book_seam_label") });
-    seam.setAttr("title", t("ui.book_seam_reason"));
-  }
+  if (view.seam) drawSeamLabel(header, pressSeam);
   const label = view.placeText ?? view.roleText;
   if (label) header.createSpan({ cls: "vam-book-role", text: label });
 }

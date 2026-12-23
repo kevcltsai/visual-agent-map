@@ -326,7 +326,7 @@ test('leaving 逐層看: a camera too far out to read goes to the card read last
     h.view.mapCanvas.viewportEl = Object.assign(dom.element('div'), { clientWidth: 1000, clientHeight: 800 });
     levels.settle();
     levels.kept = { x: 0, y: 0, zoom };
-    if (read) levels.was = h.id(read);
+    if (read) levels.read = h.id(read);
     h.settings.mapView = 'all';
     levels.settle();
     return { ...map.viewport, card: map.nodes.find(n => n.id === h.id(read || 'A')) };
@@ -335,4 +335,30 @@ test('leaving 逐層看: a camera too far out to read goes to the card read last
   assert.equal(far.zoom, 0.9);
   assert.ok(Math.abs((far.card.x + 140) * far.zoom + far.x - 500) < 40, 'the card is in the middle');
   assert.deepEqual([(await leave(0.25)).zoom, (await leave(0.7, 'A')).zoom, (await leave(0.7, 'A')).x], [0.25, 0.7, 0]);
+});
+
+test('the map\'s own camera comes back: after picking cards, and when nothing was read before looking at 「摘要全開」 again; it is also what is saved', async () => {
+  const h = await harness({ mapView: 'levels' }), { levels, map, selection } = h.view, own = { x: 5, y: 6, zoom: 0.25 };
+  h.view.mapCanvas.viewportEl = Object.assign(dom.element('div'), { clientWidth: 1000, clientHeight: 800 });
+  const [enter, leave] = [() => { levels.settle(); levels.kept ??= { ...map.viewport }; levels.framedRoot = map.nodes[0].id; }, () => levels.settle()];
+  map.viewport = { ...own };
+  enter();
+  selection.toggleMultiSelect();
+  leave();
+  assert.equal(map.viewport.zoom, 0.9, 'the cards to pick can be read');
+  assert.deepEqual(plain(levels.keptViewport), own, 'saved as the user left it');
+  selection.toggleMultiSelect();
+  enter();
+  assert.deepEqual(plain(levels.kept), own);
+  levels.open(h.id('B'));
+  h.settings.mapView = 'all';
+  leave();
+  assert.equal(map.viewport.zoom, 0.9, 'to the card just read');
+  map.viewport = { x: -200, y: -300, zoom: 1 };
+  assert.equal(levels.keptViewport, null, 'moved by the user: that is the camera now');
+  h.settings.mapView = 'levels';
+  enter();
+  h.settings.mapView = 'all';
+  leave();
+  assert.deepEqual(plain(map.viewport), { x: -200, y: -300, zoom: 1 }, 'nothing was read since');
 });

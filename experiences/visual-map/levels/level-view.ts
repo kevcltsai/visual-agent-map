@@ -113,6 +113,10 @@ export class LevelView {
   /** The map's own camera while this view has its own; Map.md keeps this one. */
   private kept: Camera | null = null;
   private map: MapDocument | null = null;
+  /** The card read last since this view came on: leaving goes to it. */
+  private read: string | null = null;
+  /** The camera the map was left with instead of its own; its own comes back, and is what is saved, until the user moves the map. */
+  private lent: { own: Camera; camera: Camera } | null = null;
   /** The camera as this view set it: still the same means nobody moved the map. */
   private framed: Camera | null = null;
   /** The tree it was last set to. */
@@ -151,7 +155,7 @@ export class LevelView {
   }
   /** The camera Map.md keeps while this view has its own. */
   get keptViewport(): Camera | null {
-    return this.kept;
+    return this.kept ?? (this.lent && sameCamera(this.map?.viewport, this.lent.camera) ? this.lent.own : null);
   }
   /** The card behind an element this view drew; the open one for the reading screen itself. */
   cardOf(el: Element | null): string | undefined {
@@ -176,7 +180,7 @@ export class LevelView {
     const map = this.host.session().map;
     const camera = this.map ? { ...this.map.viewport } : null;
     if (map?.id !== this.map?.id) {
-      this.kept = this.framed = this.at = this.was = null;
+      this.kept = this.framed = this.at = this.was = this.read = this.lent = null;
       this.trail = [];
       this.scrolls.clear();
       this.shows.clear();
@@ -185,15 +189,24 @@ export class LevelView {
       // The map was read or written anew. One that carries this view's camera says nothing about the map's own.
       if (!sameCamera(map.viewport, camera)) this.kept = { ...map.viewport };
       map.viewport = camera;
+    } else if (map && map !== this.map && this.lent && sameCamera(map.viewport, this.lent.own)) {
+      map.viewport = { ...this.lent.camera };
     }
     this.map = map;
     this.keepPlace();
     this.active = this.wanted() && this.readTrees();
+    if (this.active && this.lent) {
+      if (map && sameCamera(map.viewport, this.lent.camera)) map.viewport = { ...this.lent.own };
+      this.lent = null;
+    }
     if (!this.active) {
       this.trees.clear();
       this.rootOf.clear();
-      if (map && this.kept) map.viewport = this.leaving(map, this.kept);
-      this.kept = this.framed = null;
+      if (map && this.kept) {
+        map.viewport = this.leaving(map, this.kept);
+        if (!sameCamera(map.viewport, this.kept)) this.lent = { own: this.kept, camera: { ...map.viewport } };
+      }
+      this.kept = this.framed = this.read = null;
     }
     this.drawn = "";
   }
@@ -203,7 +216,7 @@ export class LevelView {
     const shown = new Map(this.host.canvasNodes().map(node => [node.id, node]));
     // Picking cards or presenting needs cards one can read, also before any was opened.
     const far = kept.zoom < READABLE_ZOOM && this.host.suspended();
-    let id = this.at ?? this.was ?? (far ? this.framedRoot : null);
+    let id = this.at ?? this.read ?? (far ? this.framedRoot : null);
     const seen = new Set<string>();
     while (id && !shown.has(id) && !seen.has(id)) {
       seen.add(id);
@@ -637,7 +650,7 @@ export class LevelView {
     this.show = tree.kids(id).length && id !== tree.rootId ? (this.shows.get(id) ?? "kids") : "text";
     this.passage = null;
     this.was = this.at;
-    this.at = id;
+    this.at = this.read = id;
     // The map search goes on to its next match with the same key: a field that is being typed in keeps the keyboard.
     this.hadFocus = select || !this.layer?.ownerDocument?.activeElement?.closest("input, textarea");
     // Selecting can paint the whole map again, or end this view.
@@ -868,7 +881,7 @@ export class LevelView {
     for (const { rootId, kind, ids } of this.host.edgeLayer().zoneTreesNow()) {
       const label = zoneEls.get(rootId)?.label;
       if (kind === "book" || ids.length < 2 || !label) continue;
-      const bar = this.drawSwitch(stageEl, rootId);
+      const bar = this.drawSwitch(stageEl);
       bar.dataset.rootId = rootId;
       onScreen.set(rootId, bar);
       const width = label.getBBox?.().width ?? 0;
@@ -877,7 +890,7 @@ export class LevelView {
     }
     this.keepSwitch(onScreen);
   }
-  private drawSwitch(parent: HTMLElement, rootId: string): HTMLElement {
+  private drawSwitch(parent: HTMLElement): HTMLElement {
     const bar = parent.createDiv({ cls: "vam-level-switch vam-level-pick", attr: { role: "group" } });
     this.switchEls.push(bar);
     for (const type of ["pointerdown", "mousedown", "dblclick"])
@@ -890,7 +903,7 @@ export class LevelView {
       const button = bar.createEl("button", { text, attr: { type: "button", "aria-pressed": String(on) } });
       button.addEventListener("click", event => {
         event.stopPropagation();
-        if (!on) this.choose(view, rootId, bar);
+        if (!on) this.choose(view);
       });
     }
     return bar;
@@ -901,7 +914,7 @@ export class LevelView {
     const { viewportEl } = this.host.mapCanvas();
     const Observer = viewportEl?.ownerDocument.defaultView?.IntersectionObserver;
     if (!viewportEl || !bars.size || !Observer) return;
-    const fixed = this.drawSwitch(viewportEl, this.active ? this.nearest() : [...bars.keys()][0]);
+    const fixed = this.drawSwitch(viewportEl);
     fixed.addClass("is-fixed", "is-away");
     const seen = new Set<Element>();
     this.switchSeen = new Observer(
@@ -917,26 +930,15 @@ export class LevelView {
     );
     for (const bar of bars.values()) this.switchSeen.observe(bar);
   }
-  private choose(view: "levels" | "all", rootId: string, pressed: HTMLElement): void {
+  private choose(view: "levels" | "all"): void {
     const plugin = this.host.plugin();
     plugin.settings.mapView = view;
     this.was = this.at ?? this.was;
+    this.read = this.at ?? this.read;
     this.at = null;
     void plugin.saveSettings();
-    const canvas = this.host.mapCanvas();
-    const placeOf = (): DOMRect | undefined =>
-      canvas.stageEl?.querySelector(`.vam-level-switch[data-root-id="${rootId}"]`)?.getBoundingClientRect();
-    const was = pressed.getBoundingClientRect();
+    // Where the map then looks away from its trees' names, the switch stands at the top left (keepSwitch()): a second press goes back.
     this.host.render();
-    const now = placeOf(),
-      seen = canvas.viewportEl?.getBoundingClientRect();
-    // After reading, the map looks at the card read last (leaving()); the switch then stands at the top left (keepSwitch()).
-    if (view === "levels" || !this.map || !now || !seen || this.was) return;
-    // The map's own camera may look elsewhere: then the map moves until the switch is under the pointer again, so a second press goes back.
-    if (now.left >= seen.left && now.top >= seen.top && now.right <= seen.right && now.bottom <= seen.bottom) return;
-    this.map.viewport.x += was.left - now.left;
-    this.map.viewport.y += was.top - now.top;
-    this.host.transform();
   }
 
   // ---- What a card says ----

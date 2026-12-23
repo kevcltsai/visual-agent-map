@@ -2855,12 +2855,12 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.note_style_format_label": "长短与版面",
   "ui.note_style_sample_caption": "写出来会像这样",
   "ui.note_style_sample_academic":
-    "租房的总成本主要由月租与搬迁频率决定；以台北为例，持有 10 年以上时，购房的年化成本才可能低于租房（[来源]）。",
-  "ui.note_style_sample_plain": "简单说：在台北住不到 10 年，租房通常比较省；住得越久，买房才开始划算（[来源]）。",
+    "租房的总成本主要由月租与搬迁频率决定；以台北为例，持有 10 年以上时，购房的年化成本才可能低于租房¹。",
+  "ui.note_style_sample_plain": "简单说：在台北住不到 10 年，租房通常比较省；住得越久，买房才开始划算¹。",
   "ui.note_style_sample_magazine":
-    "想象你在台北住了第 11 年：房租一路涨，这时当初咬牙买下的房子，才开始真正替你省钱（[来源]）。",
+    "想象你在台北住了第 11 年：房租一路涨，这时当初咬牙买下的房子，才开始真正替你省钱¹。",
   "ui.note_style_sample_picture_book":
-    "墙上这张 1990 年的台北租约写着月租 1 万 8；它要回答的问题是：住到第几年，买房才真的比租房划算（[来源]）？",
+    "墙上这张 1990 年的台北租约写着月租 1 万 8；它要回答的问题是：住到第几年，买房才真的比租房划算¹？",
   "ui.note_style_voice_other_0": "目前的口吻是“{0}”，不在上面的选项中。",
   "ui.note_style_chip_format_standard": "标准",
   "ui.note_style_chip_format_lean": "精简",

@@ -30,17 +30,21 @@ When the new sources settle an earlier statement that said no source was provide
 You decide the sections of this note; there is no fixed list. The detail uses only third-level headings (###) for sections, and fourth-level headings (####) for sub-headings inside a section.
 First judge whether an existing structure is enough: when one is, prefer it and do not propose another just for novelty; define your own sections only when readers of this topic really need different ones.
 Existing structures:
-- Core conclusions / Background and mechanism / Disagreements and limits / Worth researching next / Sources / Update log
-- In one sentence / Why / Example / How it differs / Source / Update log
-- Claim / Current judgment / If true we would see / What would refute it / How to test / Evidence table / Sources / Update log
-- Summary / Source text or data / How it was obtained / Credibility / Related topics / Source / Update log
-- Conclusion / Confidence / Basis / What would change it / Scope / Impact and next steps / Sources / Update log
-- Status / Goal and done-when / Next step / Steps / Blockers and risks / Expected output / References / Update log
-- When to use / How to do it / Common mistakes / Decision rules / Sources / Update log
+- Core conclusions / Background and mechanism / Disagreements and limits / Worth researching next / Sources
+- In one sentence / Why / Example / How it differs / Source
+- Claim / Current judgment / If true we would see / What would refute it / How to test / Evidence table / Sources
+- Summary / Source text or data / How it was obtained / Credibility / Related topics / Source
+- Conclusion / Confidence / Basis / What would change it / Scope / Impact and next steps / Sources
+- Status / Goal and done-when / Next step / Steps / Blockers and risks / Expected output / References
+- When to use / How to do it / Common mistakes / Decision rules / Sources
 Rules for your own sections:
 - 4-8 sections in total; each name within 40 characters, no #, no repeats, describing the content directly, and still usable when the same topic is updated next time.
-- The second-to-last section is always named "Sources" and the last one always "Update log".
+- The second-to-last section is always named "Sources" and the last one always "Update log", with one line only: what this update changed.
 - Topics worth a card of their own go as a bulleted list into a section named "Worth researching next" (placed before "Sources"), one per item, each written as a short title; with none, leave that section out. What could not be found does not go there: write it once, on its own line, as "Not found: …" in the section on limits, or in the most relevant section if there is none.
+- The first sentence of the first section answers the topic's question directly.
+- After the answer, the first section supports it with 2-4 reasons, each one sentence of conclusion plus one sentence of reason; no background there. When the user asks for a number of points, give that number.
+- Write what is disputed, the counterexamples, the conditions under which it holds, and what this research did not cover, in the section on limits, or in the most relevant section if there is none.
+- A source stands right after the sentence it supports; "Sources" holds only the list of sources, one page per line, and does not repeat the text.
 Content rules:
 - Do not add inferences the sources do not support; do not write use cases, reasons or causes the sources do not state. Leave out a section that has no material; do not pad it.
 - Put each piece of content in one section only; do not repeat the same numbers or conclusion in two sections.

@@ -6,6 +6,7 @@ Rules:
 - Change only the quoted sentence; add no content, no fact and no source. A number in replacement must already be in the quote, the problem description, the suggestion or the passages.
 - Where passages are given, they decide: everything the corrected sentence says must be said by them, with whom, on what condition and how far it holds; leave out a reason, a time or a comparison they do not give. Where the sentence says something was not found or not stated and the passages have it, write what they say instead.
 - Keep the meaning, voice and length. Do not delete a claim to make a problem go away; correct it, or make it more specific or more cautious.
+- replacement is the note's own text, for its reader: state the matter itself, never the checking, which sources were found or what was corrected. Say something was not found only when it was not.
 - Plain text only: no Markdown, no link, no address, no image, no heading, no callout, no `==` or `%%`.
 - Do not search the web or use tools. Use only the problem description, suggestion and passages below and what the note already says.
 - A claim credited to unnamed others ("scholars say", "studies show"): if the problem, the suggestion or the note already names a real source, name it in the sentence. Otherwise remove the credit to unnamed others and state the idea as the author's own point or as an open question, keeping the idea itself. Never invent a name, a study or a date.

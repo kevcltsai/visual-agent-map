@@ -13,11 +13,11 @@ import { FULL_RESEARCH_TOKENS, ownText } from "./trust-research";
 export type ResearchDepth = "full" | "quick";
 
 /**
- * Tokens one card's 快速研究 takes: 38k to 51k a card on the main model (vam-ai-team assets/leon/2026-12-22-sections-run, -run-2,
- * assets/nora/2026-12-20-vam-trial-notes.md, assets/felix/2026-12-21-token-usage-ranking.md) x `ALL_MODELS_FACTOR`, and the 98k of the
- * one run counted with every model; rounded. An estimate, and called one on the screen.
+ * Tokens one card's 快速研究 takes, all models added up. Its look-up took 108k to 176k in the 47 cards of one run (Sonnet 5.6, level
+ * 中; vam-ai-team assets/felix/2026-12-24-full-research-tokens); writing a note took 31k to 36k in the full researches measured, and
+ * is taken to be the same here. Rounded. An estimate, and called one on the screen.
  */
-export const QUICK_RESEARCH_TOKENS = { low: 70_000, high: 100_000 } as const;
+export const QUICK_RESEARCH_TOKENS = { low: 140_000, high: 210_000 } as const;
 
 /** One card of the list 全部研究 opens. */
 export interface ResearchPickCard {

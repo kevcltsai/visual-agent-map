@@ -22,13 +22,14 @@ import type { TopicSelection } from "./topic-selection";
 import type { UiParts } from "./ui-parts";
 
 /**
- * Tokens one card's 完整研究 takes, input (cached input included) and output: a range that holds every live run measured so far
- * (vam-ai-team): 78k to 141k a card (assets/leon/2026-12-22-number-coverage-live), 100k to 158k (assets/felix/
- * 2026-12-21-token-usage-ranking.md) and 775k for three cards, 258k each (assets/leon/2026-12-20-mindmap-trial-report; the record
- * has no breakdown by call, so why it took more is not known). Those runs counted the main model only, so the range is theirs
- * (75k to 260k) x `ALL_MODELS_FACTOR`, rounded. An estimate, and called one on the screen.
+ * Tokens one card's 完整研究 takes, input (cached input included) and output, all models added up. Measured with Sonnet 5.6 looking
+ * up, Opus writing and level 中 (vam-ai-team assets/marcus/2026-12-24-full-research-slow): 879k for one card of the flow with
+ * shared look-ups. Three cards of one run, this one among them, took 1,045k, 1,475k (this one) and 2,157k before that flow; scaled by the one card
+ * measured both ways they come to 623k, 879k and 1,285k, and the range holds those. Earlier runs (75k to 260k, Sonnet 5.5, main
+ * model only) no longer say anything: a newer model opens several times the pages. Other levels are not measured. Measure again
+ * when the look-up or its model changes. An estimate, and called one on the screen.
  */
-export const FULL_RESEARCH_TOKENS = { low: 140_000, high: 480_000 } as const;
+export const FULL_RESEARCH_TOKENS = { low: 600_000, high: 1_300_000 } as const;
 
 /** One card the user can pick for 完整研究. `own`: its text is or may be the user's, which the research would replace, so 全選 leaves it. */
 export interface TrustCandidate {

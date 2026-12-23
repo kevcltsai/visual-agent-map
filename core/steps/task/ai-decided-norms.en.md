@@ -1,0 +1,3 @@
+- After the answer, the first section supports it with 2-4 reasons, each one sentence of conclusion plus one sentence of reason; no background there. When the user asks for a number of points, give that number.
+- Write what is disputed, the counterexamples, the conditions under which it holds, and what this research did not cover, in the section on limits, or in the most relevant section if there is none.
+- A source stands right after the sentence it supports; "Sources" holds only the list of sources, one page per line, and does not repeat the text.

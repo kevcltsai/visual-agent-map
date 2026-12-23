@@ -564,7 +564,7 @@ test('05: assembledTaskPrompt carries the segments and issues, and generalTaskPr
 let aiModule;
 const AI = () => aiModule ??= loadSource(`
 export { assembleTaskPrompt, promptStepOf, selectionFromContext, chartsWanted } from "./core/steps/task/assemble";
-export { AI_DECIDED_SECTIONS, AI_FOLLOWED_SECTIONS } from "./core/steps/task/fragments";
+export { aiDecidedSections, AI_FOLLOWED_SECTIONS } from "./core/steps/task/fragments";
 export { inLanguage } from "./core/steps/_shared/fragments";
 export { BUILTIN_BLOCKS, builtinTemplateText } from "./core/blocks/builtin";
 export { parseTemplateBlock } from "./core/blocks/template-block";
@@ -573,6 +573,8 @@ export { templateFromDetail } from "./ai/detail-sections";
 export { noteLanguageOf } from "./i18n";
 `);
 const aiPrompt = (context, language) => { const m = AI(); return m.assembleTaskPrompt(m.selectionFromContext(context, language), m.promptStepOf(context), context, language, 'codex'); };
+// What the first research is asked for (no look-up outline); `log`: false for a whole rewrite, whose update log the plugin writes.
+const decidedText = (language, log = true) => AI().aiDecidedSections(language, { outlined: false, pictures: false, log });
 const idsOf = segments => segments.filter(s => s.source.kind === 'fixed').map(s => s.source.id);
 const HEADING_NOTE = { 'zh-TW': '標準', 'zh-CN': '标准', en: 'six standard Detail headings' };
 
@@ -585,10 +587,10 @@ test('AI suggested decide: the rule stands in for the sections; no detail-struct
     assert.ok(idsOf(segments).includes('ai-decided-sections'), language);
     assert.equal(idsOf(segments).includes('detail-structure'), false, language);
     assert.equal(segments.some(s => s.source.kind === 'block' && s.source.part === 'sections'), false, language);
-    assert.ok(text.includes(m.inLanguage(m.AI_DECIDED_SECTIONS, language)), language);
+    assert.ok(text.includes(decidedText(language)), language);
     // The positive control: the same context without the flag does carry the heading rule.
-    assert.ok(idsOf(plain.segments).includes('detail-structure') && plain.text.includes(m.inLanguage(m.AI_DECIDED_SECTIONS, language)) === false, language);
-    const fragment = m.inLanguage(m.AI_DECIDED_SECTIONS, language);
+    assert.ok(idsOf(plain.segments).includes('detail-structure') && plain.text.includes(decidedText(language)) === false, language);
+    const fragment = decidedText(language);
     assert.equal(/口吻|語氣|格式|tone|format|voice/i.test(fragment), false, `${language}: the fragment leaves tone and format to the settings`);
     // The format rules zone stays (the format follows the settings).
     assert.ok(segments.some(s => s.source.kind === 'block' && s.source.part === 'format'), language);
@@ -660,7 +662,7 @@ test('AI suggested decide and follow: no sentence about the six standard heading
         if (open) {
           opened++;
           assert.equal(SIX_STANDARD.test(text), false, `${language} ${flag} ${name}`);
-          assert.ok(text.includes(AI().inLanguage(flag === 'decide' ? AI().AI_DECIDED_SECTIONS : AI().AI_FOLLOWED_SECTIONS, language)), `${language} ${flag} ${name}`);
+          assert.ok(text.includes(flag === 'decide' ? decidedText(language, context.updateMode !== 'fresh') : AI().inLanguage(AI().AI_FOLLOWED_SECTIONS, language)), `${language} ${flag} ${name}`);
           // The rest of the language rule stays: the content language and the quote rule.
           assert.ok(idsOf(segments).includes('output-language'), `${language} ${flag} ${name}`);
         } else assert.equal(text, plain, `${language} ${flag} ${name}: steps without the fragment stay byte for byte`);
@@ -695,12 +697,13 @@ test('AI suggested decide: the structures listed in the fragment match the built
   const m = AI();
   const structures = ['standard', 'atomic', 'hypothesis', 'evidence', 'conclusion', 'action', 'guide'];
   for (const [language, noteLanguage, separator] of [['zh', 'zh-TW', '／'], ['en', 'en', ' / ']]) {
-    const lines = m.AI_DECIDED_SECTIONS[language].split('\n').filter(line => line.startsWith('- ') && line.includes(separator) && !/[0-9]/.test(line));
+    const lines = decidedText(noteLanguage).split('\n').filter(line => line.startsWith('- ') && line.includes(separator) && !/[0-9]/.test(line));
     const listed = lines.map(line => line.slice(2));
     const real = ['standard', 'atomic', 'hypothesis', 'evidence', 'conclusion', 'action', 'guide'].map(id => {
       const parsed = m.parseTemplateBlock(m.builtinTemplateText(id, noteLanguage), { id, name: id });
       assert.ok(parsed.ok, id);
-      return parsed.template.sections.map(section => section.name).join(separator);
+      // The update log is no part of the choice: the closing line says who writes it.
+      return parsed.template.sections.filter(section => section.role !== 'log').map(section => section.name).join(separator);
     });
     // The fragment lists them in the order: standard, atomic, hypothesis, evidence, conclusion, action, guide.
     const order = ['standard', 'atomic', 'hypothesis', 'evidence', 'conclusion', 'action', 'guide'];

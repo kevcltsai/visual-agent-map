@@ -126,7 +126,8 @@ export function numberSources(detail: string, { language, template, own = "" }: 
   const isSources = (name: string): boolean => !!name && (names.has(lower(name)) || isNewSourcesHeading(name));
   const listed = sectionAt(lines, code, isSources);
   const inList = (at: number): boolean => !!listed && at >= listed.from && at < listed.to;
-  const before = new Set(own.split("\n").map(line => line.trim()));
+  const before = new Set(own.split("\n").map(line => withoutFragments(line).trim()));
+  const stoodThere = (line: string): boolean => before.has(withoutFragments(line).trim());
   const markers = LOCALES.map(locale => translateNote(locale, "note.source_unverified"));
 
   // A page that has a footnote of its own keeps that number.
@@ -233,7 +234,7 @@ export function numberSources(detail: string, { language, template, own = "" }: 
       const marker = markers.find(item => rest.trimStart().startsWith(item));
       return marker ? rest.trimStart().slice(marker.length) : rest;
     };
-    const mine = before.has(line.trim());
+    const mine = stoodThere(line);
     // `甲。[A](a) 乙。[B](b)`: a line that ends on a source after a full stop puts each source there, also between two sentences.
     const afterStops =
       !mine && new RegExp(`(?:[。！？!?]|[^\\s.]{2}\\.)[ \\t]*${LINKS}[ \\t]*$`).test(text) && !/^[ \t>]*\|/.test(text);
@@ -293,7 +294,7 @@ export function numberSources(detail: string, { language, template, own = "" }: 
   const out = lines.map((line, at) =>
     code[at] || inList(at) || /^[ \t]{0,3}#{1,6}[ \t]/.test(line) || DEFINITION.test(line)
       ? line
-      : numbered(before.has(line.trim()) ? line : withNames(line, at), at)
+      : numbered(stoodThere(line) ? line : withNames(line, at), at)
   );
   if (!cited.size) return detail;
 

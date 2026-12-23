@@ -747,7 +747,7 @@ export class ResearchProof {
         detail = numberSources(detail, {
           language: input.language,
           template: input.template ?? standardTemplate(noteLanguageOf(input.language)),
-          own: detail
+          own: context.detail
         });
       // (Switched off, see NUMBER_CHECK_ENABLED.) The numbers of the note's sentences that stand in none of the page sentences of the sources they cite are named under those sources.
       const quoted =

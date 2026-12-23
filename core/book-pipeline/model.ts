@@ -380,6 +380,9 @@ export interface AiProofPending {
   problem: string;
   suggestion: string;
   chapter?: number;
+  /** Two sources disagree: the fix writes both versions (`otherChapter`: where the second one stands). */
+  both?: true;
+  otherChapter?: number;
   /** A whole-book fix: the card whose text it changed (`chapter` is only the position in the book's text). */
   chapterId?: string;
   /** A fix that was written: the sentence the fix put in the text (absent in an older save; the box then shows the problem). */
@@ -392,6 +395,9 @@ export interface AiProofOpen {
   quote: string;
   problem: string;
   reason: string;
+  /** As {@link AiProofPending}: one more round has to write both versions too. */
+  both?: true;
+  otherChapter?: number;
   /** The reader decided to leave it: not counted as left, listed with the notices worth a look before sharing. */
   skipped?: true;
 }
@@ -531,6 +537,8 @@ function aiProofShape(value: unknown): boolean {
         isText(item.problem) &&
         extra.every(key => isText(item[key])) &&
         (item.chapter === undefined || isCount(item.chapter)) &&
+        (item.both === undefined || item.both === true) &&
+        (item.otherChapter === undefined || isCount(item.otherChapter)) &&
         (item.chapterId === undefined || isText(item.chapterId))
     );
   if (!items(value.open, ["reason"])) return false;

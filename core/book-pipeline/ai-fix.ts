@@ -20,6 +20,8 @@ export interface RawAiEdit {
   chapter?: number;
   quote: string;
   replacement: string;
+  /** References the program itself put in the replacement (both-versions.ts): the only syntax an edit may add. */
+  cites?: readonly string[];
 }
 export type AiFixRefusal = Extract<
   AiOpenReason,
@@ -173,9 +175,11 @@ function tryEdit(text: string, edit: RawAiEdit, guard: AiFixGuard): { text: stri
     return { reason: "fix_refused_length" };
   if ((!edit.replacement.trim() && !guard.cutOnly) || /[\r\n]/.test(edit.replacement))
     return { reason: "fix_forbidden_syntax" };
-  if (forbiddenSyntax(edit.replacement)) return { reason: "fix_forbidden_syntax" };
+  // The references the program added stand aside: every rule below judges what the model wrote.
+  const written = (edit.cites ?? []).reduce((text, ref) => text.replace(ref, ""), edit.replacement);
+  if (forbiddenSyntax(written)) return { reason: "fix_forbidden_syntax" };
   // allow-list on top of the black-list: a character with Markdown or Obsidian meaning must already be in the quote
-  const plain = guard.percent ? edit.replacement.replace(/(?<=\d\s?)%/g, "") : edit.replacement;
+  const plain = guard.percent ? written.replace(/(?<=\d\s?)%/g, "") : written;
   for (const char of Array.from(plain))
     if (ACTIVE_SYNTAX.includes(char) && !quote.includes(char)) return { reason: "fix_forbidden_syntax" };
   const head = text.slice(0, at);
@@ -188,9 +192,9 @@ function tryEdit(text: string, edit: RawAiEdit, guard: AiFixGuard): { text: stri
   if (tokens(next, PICTURE) !== tokens(text, PICTURE)) return { reason: "fix_refused_picture" };
   if (guard.figures && figureTokens(next) !== figureTokens(text)) return { reason: "fix_refused_picture" };
   if (guard.atlas && atlasPicturesBroken(text, next)) return { reason: "fix_refused_picture" };
-  if (tokens(withoutPictures(next), LINKS) !== tokens(withoutPictures(text), LINKS))
+  if (tokens(withoutPictures(head + written + tail), LINKS) !== tokens(withoutPictures(text), LINKS))
     return { reason: "fix_forbidden_syntax" };
-  if (guard.noSourceNames && sourceNames(text).some(name => says(edit.replacement, name) && !says(quote, name)))
+  if (guard.noSourceNames && sourceNames(text).some(name => says(written, name) && !says(quote, name)))
     return { reason: "fix_source_name" };
   const before = measure(text, guard);
   const after = measure(next, guard);

@@ -1,14 +1,13 @@
 /**
- * Picture-book pipeline runner. Executes what `core/book-pipeline/machine.ts` allows and nothing else: every gate (retries,
- * needs-review, budget pause, stale results) lives in the machine; this file moves data between it, the model ports and the
- * notes. Everything it touches is an injected port, so it is tested with fakes (no main.ts, no view).
- *
+ * Picture-book pipeline runner. Executes what `core/book-pipeline/machine.ts` allows and nothing else (every gate lives there); this
+ * file moves data between it, the model ports and the notes, all injected, so it is tested with fakes (no main.ts, no view).
  * Rules kept here: the state is saved through one `PipelineStore` (one commit queue; the budget gate shares it) before a step's
  * call; a step's note write is a guarded commit (the file must still be the text the step started from, and the run must still
  * be current, checked inside the write itself); a card's frontmatter is only written before and after a step, never while its
  * author runs; Stop aborts every call (a provider that ignores abort cannot hang it); after dispose nothing is written, not even
  * the map file. Only ids, counts and codes are logged.
  */
+import { fixesWithBoth } from "../../core/book-pipeline/both-versions";
 import {
   aiProofBody,
   aiProofKey,
@@ -2176,13 +2175,14 @@ export class BookPipelineRuns {
       }
       const edits = await untilAborted(
         signal,
-        this.ports.aiFix(
+        fixesWithBoth(
+          request => this.ports.aiFix!(request, run),
           {
             ...bookStepBase(drive, drive.config.authorModel),
             chapters: [{ number: 1, title: card.title, text: body }],
             targets
           },
-          run
+          [detailBlockOf(raw) ?? ""]
         )
       );
       if (this.dead(drive)) return;

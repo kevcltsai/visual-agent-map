@@ -1779,7 +1779,7 @@ export const en = {
   "ui.book_open_cover_other": "The cover picture has an unresolved problem",
   "ui.book_open_ai_still_present":
     "The problem was still there after the AI fixed it and checked again; no fix rounds are left",
-  "ui.book_open_ai_sources_conflict": "The sources disagree; no edit can settle it",
+  "ui.book_open_ai_sources_conflict": "The book gives only one of the two versions so far",
   "ui.book_open_ai_source_unreachable": "The source cannot be opened or does not cover it",
   "ui.book_open_ai_unfixable": "The AI judged that an edit cannot fix it",
   "ui.book_open_ai_fix_refused_picture": "The fix would have changed a picture, so it was not applied",
@@ -3924,7 +3924,7 @@ export const en = {
   "ui.book_ai_box_open_0": "Not fixed: {0}, listed on the book's last page",
   "ui.book_ai_box_sep": ", ",
   "ui.book_ai_reason_still_present": "still there after the AI fixed it and checked again; no fix rounds left",
-  "ui.book_ai_reason_sources_conflict": "two sources disagree and the AI cannot decide",
+  "ui.book_ai_reason_sources_conflict": "the book gives only one of the two versions so far",
   "ui.book_ai_reason_source_unreachable": "no reliable source could be reached",
   "ui.book_ai_reason_unfixable": "needs the author's own judgment",
   "ui.book_ai_reason_fix_refused_picture": "it touches a picture caption, which the AI leaves alone",

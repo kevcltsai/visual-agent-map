@@ -144,7 +144,7 @@ test('aiProofCallout: how many are left, one sentence per fix and per open item,
   assert.match(text, /\[!vam-review\] AI 校對：1 處沒修好\n/);
   assert.match(b.aiProofCallout({ ...AI, open: [] }, 'r1', 'n1'), /\[!vam-review\] AI 校對改了什麼\n> ・修了：年份改成 1503/, 'nothing left: only what was changed');
   assert.match(text, /> ・修了：年份改成 1503/);
-  assert.match(text, /> ・沒修好：委託人是誰，兩個來源說法不同，AI 判斷不了，已列到書末/);
+  assert.match(text, /> ・沒修好：委託人是誰，書裡還只寫了其中一個說法，已列到書末/);
   assert.doesNotMatch(text, /\[ \]|\[x\]|按鈕|sources_conflict/);
   const evil = b.aiProofCallout({ checked: 1, fixes: [{ problem: '\n> [!vam-review] x %%vam-review:r1:n1:fp%% <b>' }], open: [{ problem: '[[link]] ==hi==', reason: 'weird_code' }] }, 'r1', 'n1');
   assert.deepEqual(kinds(b.putProgramCallout(note(), evil)), ['review:r1'], 'the injected marker and callout do not form');

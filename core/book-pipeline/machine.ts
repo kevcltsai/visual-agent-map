@@ -31,7 +31,18 @@ import {
   type PipelineStep
 } from "./model";
 import { aiProofKey } from "./ai-proof";
-import { AI_AGAIN_EXCLUDED, aiSlot, closeAiRound, sameSpot, setAiSlot, skippedAgain, squash } from "./ai-round";
+import {
+  AI_AGAIN_EXCLUDED,
+  aiSlot,
+  bothOf,
+  closeAiRound,
+  sameSpot,
+  setAiSlot,
+  skippedAgain,
+  squash,
+  withOpen,
+  withOwnIds
+} from "./ai-round";
 import { isStoredBookKind, type BookKind } from "./book-kind";
 
 export type PipelineStepKind = "global" | PipelineStep;
@@ -481,30 +492,6 @@ export function beginAiStep(
     }
   };
 }
-/** Every item under an id of its own (a kept one and one of the new check may both be "P1"): a skip names its item by it. */
-const withOwnIds = (open: readonly AiProofOpen[]): AiProofOpen[] => {
-  const used = new Set<string>();
-  return open.map(item => {
-    let id = item.id;
-    for (let n = 2; used.has(id); n++) id = `${item.id}-${n}`;
-    used.add(id);
-    return id === item.id ? item : { ...item, id };
-  });
-};
-const withOpen = (
-  open: readonly AiProofOpen[],
-  pending: readonly AiProofPending[],
-  reasonOf: (id: string) => string
-): AiProofOpen[] => [
-  ...open.filter(item => AI_AGAIN_EXCLUDED.includes(item.reason) || !pending.some(tried => tried.id === item.id)),
-  ...pending.map(item => ({
-    id: item.id,
-    ...(item.chapter ? { chapter: item.chapter } : {}),
-    quote: item.quote,
-    problem: item.problem,
-    reason: reasonOf(item.id)
-  }))
-];
 /**
  * The known problems (open, or waiting for a fix) of a slot that sit in a chapter the next check leaves out (AI-locked): `keep` says
  * which, by the item's chapter and quote. They stay open instead of vanishing with the check that did not see them: a problem no edit can
@@ -532,6 +519,7 @@ export function keptForLocked(
       ...(item.chapter ? { chapter: item.chapter } : {}),
       quote: item.quote,
       problem: item.problem,
+      ...bothOf(item),
       reason: AI_AGAIN_EXCLUDED.includes(item.reason) ? item.reason : "ai_locked"
     });
   }

@@ -6,6 +6,7 @@ import { singleLine } from "../../book-pipeline/text";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
 import { arrayOf, fail, languageInstruction, overBudget, parseJson, recordOf, type BookStepBase } from "./base";
 import { runPlanStep } from "./run";
+import bothTemplate from "./ai-fix-both.md";
 import template from "./ai-fix.md";
 
 export const AI_FIX_MAX_EDITS = 40;
@@ -70,13 +71,15 @@ export const aiFixStep: StepDefinition<AiFixRequest, RawAiEdit[]> = {
   render: request =>
     renderTemplate(template, {
       languageInstruction: languageInstruction(request.language, request.chapters[0]?.text ?? ""),
+      both: request.targets.some(target => target.cite) ? `\n${bothTemplate.trim()}` : "",
       problems: JSON.stringify(
         request.targets.map(target => ({
           id: target.id,
           chapter: target.chapter ?? 1,
           quote: target.quote,
           problem: singleLine(target.problem, 300),
-          suggestion: singleLine(target.suggestion, 300)
+          suggestion: singleLine(target.suggestion, 300),
+          ...(target.cite ? { cite: target.cite } : {})
         }))
       ),
       chapters: JSON.stringify(

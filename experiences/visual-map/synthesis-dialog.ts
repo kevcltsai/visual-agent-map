@@ -119,11 +119,14 @@ export class SynthesisDialog {
       draft: (runOptions, chosen, drafted, fail, markAccepted) =>
         this.topicIntegration.integrateChildren(node, runOptions, chosen, drafted, fail, markAccepted),
       undoMark: () => this.history.undoEntry,
-      written: previous =>
+      // One of several cards of a run: the cards themselves show it.
+      written: previous => {
+        if (options.batched) return;
         this.noteRecord.undoNotice(
           t("ui.synthesis_written_0", this.notes.get(node.id)?.title ?? ""),
           previous as Action | undefined
-        )
+        );
+      }
     });
   }
   discardSynthesis(node: MapNode): void {

@@ -12,6 +12,7 @@ import { canonicalDetail } from "../../ai/result-utils";
 import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import type { UpdateMode } from "../../ai/note-style-recipe";
+import { justDoneOf } from "./just-done";
 import { backupNoteFile } from "./note-backup";
 import { type QueuedCharts, type WritebackHooks } from "./topic-run";
 import type { CardWatch } from "./research-flow";
@@ -291,13 +292,16 @@ export class NoteWriteRecord {
         if (!(file instanceof TFile)) throw new Error(path);
         return vault.read(file);
       },
-      backupNote: (path, content) =>
-        backupNoteFile(vault, {
+      backupNote: async (path, content) => {
+        const saved = await backupNoteFile(vault, {
           styleFolder: this.host.cards().noteStyles.folder(),
           language: this.plugin.settings.language,
           path,
           content
-        })
+        });
+        if (saved.ok) justDoneOf(this.plugin).backedUp(path, saved.path);
+        return saved;
+      }
     };
   }
   recordProofFix(path: string, before: Note, after: Note): void {

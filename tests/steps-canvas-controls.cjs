@@ -226,7 +226,7 @@ test('toolbar Research all: one press opens the choice of cards, and nothing run
   assert.equal(button.attrs.title, en('ui.research_all'), 'the name is the tooltip too');
   const styles = require('fs').readFileSync(require('path').join(__dirname, '..', 'styles.css'), 'utf8');
   assert.doesNotMatch(styles, /\.vam-research-all-label[^{}]*\{[^}]*display: none/, 'its word never hides: a flask alone says nothing');
-  assert.match(styles, /@container \(max-width: 900px\) \{ \.vam-new-map-label, \.vam-toolbar \.vam-research-progress \{ display: none/, 'the secondary things go first');
+  assert.match(styles, /@container \(max-width: 900px\) \{ \.vam-new-map-label, \.vam-toolbar \.vam-research-progress:not\(\.has-run\), \.vam-toolbar \.vam-research-progress-track \{ display: none/, 'the secondary things go first; the count, Stop, ✕ and what to look at stay');
   assert.ok(dom.find(button, i => i.iconName === 'flask-conical'), 'the flask icon');
   assert.ok(!dom.hasCls(button, 'is-running'));
   button.click();

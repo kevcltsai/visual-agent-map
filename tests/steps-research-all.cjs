@@ -281,25 +281,15 @@ test('coordinator: after launch the external signal no longer reaches the batch;
   coordinator.stop('multi-research:m.md');
 });
 
-test('(b) wiring: a multi-research run started with a batch key (research all) posts no notice of its own; onSettled still runs', () => {
-  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/multi-research.ts'), 'utf8');
-  const at = view.lastIndexOf('endedWords(');
-  assert.ok(at > 0);
-  const before = view.slice(Math.max(0, at - 700), at);
-  assert.match(before, /if \(!batchKey\)\s*new Notice\(/, 'the notice is skipped when a batch key is given');
-  assert.match(view.slice(at, at + 1300), /onSettled\?\.\(web, summaryOnly\);/, 'the outcome callback is not skipped');
-});
-
-test('research all keeps its one notice and puts the leaf batches\' web lines in it', () => {
-  const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-all-control.ts'), 'utf8');
-  const at = view.indexOf('result = joinKnowledge(');
-  assert.ok(at > 0);
-  const after = view.slice(at, at + 900);
-  assert.equal((after.match(/new Notice\(/g) || []).length, 1, 'one not-started notice');
-  assert.equal((after.match(/trust\.reportRun\(/g) || []).length, 1, 'one outcome notice, which the trust report posts (steps-trust-research.cjs)');
-  assert.match(after, /report\(result\.done, result\.failed, result\.stopped\)[\s\S]*researchWebText\(web\)/, 'the outcome notice carries the web lines');
-  const start = view.slice(view.lastIndexOf('const run = async', at), at);
-  assert.match(start, /addWeb = \(settled[^)]*\)[^=]*=> addTally\(web, settled\);[\s\S]*addWeb\(settledWeb\)/, 'each leaf batch adds its tally');
+test('a research says nothing when it ends: no notice after the outcome, in either way of running it', () => {
+  const read = file => fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map', file), 'utf8');
+  const all = read('research-all-control.ts');
+  const end = all.slice(all.indexOf('result = joinKnowledge('));
+  assert.equal((end.slice(0, 900).match(/new Notice\(/g) || []).length, 0);
+  assert.match(end.slice(0, 900), /if \(result\.notStarted\) done\.notStarted\(mapId, leftAlone\);/, 'a run that never started leaves its reasons in 「N 件要看」');
+  assert.match(end.slice(0, 1400), /trust\.keepRun\(/, 'why a card is not High is kept for the ⓘ');
+  const batch = read('multi-research.ts');
+  assert.match(batch, /onSettled\?\.\(web, summaryOnly\);/, 'the outcome callback stays');
 });
 
 // 研究總編輯 P3c: the plan port of research all.

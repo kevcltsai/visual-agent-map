@@ -92,6 +92,11 @@ export class ResearchBar {
   researchRunning(): boolean {
     return !this.rewriting() && this.host.researchAllRuns().isRunning(this.host.runAvailability().researchAllKey());
   }
+  /** 全部校對 from elsewhere on the map: the picker opens under the header's button, and its Start starts it. */
+  chooseProof(): void {
+    const anchor = this.researchAllButtons().find(button => button.getBoundingClientRect().width > 0);
+    if (anchor) this.pressResearchAll(anchor, true, false, undefined, undefined, true);
+  }
   /** The name of the run button: what it starts, or the run it stops. */
   runLabel(running: boolean): string {
     return t(running ? "ui.research_all_stop" : "ui.research_all");
@@ -99,14 +104,16 @@ export class ResearchBar {
   /**
    * 全部研究 pressed, or 快速研究 (`level` "preview"), 完整研究 or 全部重新研究 (`again`) in its menu: the window to choose the cards in. The
    * others: one tree (or none to choose from) starts at once; two or more open the picker under `anchor`. `proof`: 全部校對 (it is not
-   * offered where the trees get no areas); `level` "outline": 詳細摘要. `chosen`: these trees, without asking.
+   * offered where the trees get no areas); `level` "outline": 詳細摘要. `chosen`: these trees, without asking. `ask`: the picker opens for one tree
+   * too, for a press that is not on a button of the header.
    */
   pressResearchAll(
     anchor: HTMLElement,
     proof = false,
     again = false,
     chosen?: readonly string[],
-    level?: ResearchLevel
+    level?: ResearchLevel,
+    ask = false
   ): void {
     if (!this.map || (proof && (!this.host.researchAll().zonesAllowed() || this.host.treeProof().treeProofBlocked())))
       return;
@@ -132,7 +139,7 @@ export class ResearchBar {
           ? this.host.treeProof().levels.start(level, roots)
           : this.host.researchAll().startResearchAll(roots, again));
     if (chosen) return start(chosen);
-    if (trees.length < 2) {
+    if (trees.length < 2 && !(ask && trees.length)) {
       start(trees.length < every.length ? trees.map(tree => tree.rootId) : undefined);
       return;
     }

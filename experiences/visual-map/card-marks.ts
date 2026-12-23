@@ -13,7 +13,9 @@ import { type MapSession } from "./session/map-session";
 import { PROOF_TAGS, type ManualReason, type TreeProofControl } from "./tree-proof-control";
 import { type ChangeWhy } from "./tree-changes";
 import { shownUnsourced } from "../../core/research-unsourced";
+import { paintCardDepth } from "./card-depth";
 import { paintCardTrust } from "./card-trust";
+import { justDoneOf } from "./just-done";
 /** Why a card the proofread keeps as it is is marked "needs you" (or "locked" for an AI-locked note). */
 const MANUAL_WHY = {
   locked: "ui.tree_change_manual_why_locked",
@@ -89,6 +91,12 @@ export class CardMarks {
     } finally {
       this.paintMarks = null;
     }
+    this.paintJustDone();
+  }
+  /** The glow of the cards a research has just written, on all the cards drawn now. */
+  paintJustDone(): void {
+    const { map, notes } = this.host.session();
+    if (map) justDoneOf(this.host.plugin()).paint(map.id, map.nodes, notes, this.host.mapCanvas().cardEls);
   }
   /**
    * Draws the marker symbols in the card header (aria-hidden: decoration) and adds their names to the card's accessible
@@ -151,6 +159,7 @@ export class CardMarks {
   paintTreeTag(card: HTMLElement, id: string): void {
     // 可信度: kept as `data-trust` for the card's frame; set here because every card paint, first or in place, comes through this call.
     paintCardTrust(card, this.notes.get(id));
+    paintCardDepth(card, this.notes.get(id));
     card.querySelector(":scope > .vam-change-tag")?.remove();
     card.querySelector(":scope > .vam-change-why")?.remove();
     const previous = card.dataset.treeChangeText ?? "";

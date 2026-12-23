@@ -1,6 +1,7 @@
 // 全部研究's window (experiences/visual-map/research-pick.ts): which cards it lists, which are ticked at first, and that a run takes
 // the ticked cards and no others. The runs go through the real batch paths with a fake AI.
 const { test } = require('node:test');
+const { watchDone } = require('./support-just-done.cjs');
 const assert = require('node:assert/strict');
 const { load, obsidian } = require('./support.cjs');
 const dom = require('./support-dom.cjs');
@@ -141,6 +142,8 @@ test('the light level writes the picked cards only, also a single one', () => {
 async function press({ knowledge = true, picks, quick = false, ...rest }) {
   const h = await fast({ make: raHarness, knowledge, children: 3, ...rest });
   h.view.notes.get(h.kids[0].id).status = 'completed';
+  const left = watchDone(h.view);
+  notices.length = 0;
   let options;
   h.view.uiParts.openMapModal = modal => { options = modal.options; };
   h.view.researchBar.pressResearchAll(dom.element('button'));
@@ -150,13 +153,12 @@ async function press({ knowledge = true, picks, quick = false, ...rest }) {
   await until(() => h.asks.length > 0 || h.looks.length > 0, 'the run starts');
   await until(() => !h.view.researchBar.researchAllRunning(), 'the run ends');
   await settled();
-  return { h, options };
+  return { h, options, left };
 }
-test('a failed picked card: the end notice points at that card, not at 快速研究, which would take every card left', async () => {
-  await press({ quick: true, picks: made => [made.kids[1].id], ask: async () => { throw new Error('no'); } });
-  assert.match(notices.at(-1), /failed 1|1 failed/);
-  assert.match(notices.at(-1), /select this card/);
-  assert.doesNotMatch(notices.at(-1), /only what is left/);
+test('a failed picked card is listed by itself, and nothing is said', async () => {
+  const { left } = await press({ quick: true, picks: made => [made.kids[1].id], ask: async () => { throw new Error('no'); } });
+  assert.deepEqual(left().left, ['failed:Kid2']);
+  assert.deepEqual(notices, []);
 });
 const asked = h => [...new Set(h.asks.map(entry => entry.title))].sort();
 
@@ -173,12 +175,12 @@ test('a single picked card runs too', async () => {
 });
 
 test('a quick text that is ticked again in quick is written again, not skipped', async () => {
-  const { h } = await press({ quick: true, picks: made => {
+  const { h, left } = await press({ quick: true, picks: made => {
     Object.assign(made.view.notes.get(made.kids[0].id), { researchOverview: true });
     return [made.kids[0].id];
   } });
   assert.deepEqual(asked(h), ['Kid1']);
-  assert.match(notices.at(-1), /1 updated/);
+  assert.deepEqual(left().done, ['Kid1']);
 });
 
 test('a picture book is not in the list', async () => {

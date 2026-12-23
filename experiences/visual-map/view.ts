@@ -1465,7 +1465,7 @@ export class VisualAgentMapView extends ItemView {
       edgeLayer: () => this.edgeLayer,
       canvasHold: () => this.canvasHold,
       cardCoverLayer: () => this.cardCoverLayer,
-      researchAllProgress: () => this.researchAll.progress(),
+      researchRun: () => this.researchAll.meter(),
       owner: () => this
     }));
   }
@@ -3006,7 +3006,6 @@ export class VisualAgentMapView extends ItemView {
         );
       return;
     }
-    this.researchStatus.renderMultiResearchStatus(this.contentEl);
     this.backgroundBars.renderBackgroundBars(this.contentEl);
     // An empty map has nothing to select: leave topic selection (undo can empty a map while the bar is open).
     if (!this.map.nodes.length) {
@@ -3647,7 +3646,7 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private researchBarState?: ResearchBar;
-  private get researchBar(): ResearchBar {
+  get researchBar(): ResearchBar {
     return (this.researchBarState ??= new ResearchBar({
       plugin: () => this.plugin,
       session: () => this.session,
@@ -4019,7 +4018,7 @@ export class VisualAgentMapView extends ItemView {
   private readonly researchAllRuns = new ResearchAllRuns();
   private researchStatusState?: ResearchStatus;
   /** The several-topic research dialog, status bar and retries (research-status.ts). */
-  private get researchStatus(): ResearchStatus {
+  get researchStatus(): ResearchStatus {
     return (this.researchStatusState ??= new ResearchStatus({
       session: () => this.session,
       selection: () => this.selection,

@@ -1,4 +1,5 @@
 import type { Note, NotePatch } from "./repository-note-types";
+import { DEPTH_KEY, readDepthMark } from "./card-depth";
 import { patchChecked, readChecked } from "./research-checked";
 import { patchUnsourced, readUnsourced } from "./research-unsourced";
 import { patchWebBasis, readWebBasis } from "./web-basis";
@@ -13,7 +14,13 @@ export function readResearchMarks(
   fm: Record<string, unknown>
 ): Pick<
   Note,
-  "researchOverview" | "researchOutline" | "researchUnsourced" | "researchChecked" | "webBasis" | "researchRetrievedAt"
+  | "researchOverview"
+  | "researchDepthMark"
+  | "researchOutline"
+  | "researchUnsourced"
+  | "researchChecked"
+  | "webBasis"
+  | "researchRetrievedAt"
 > {
   const retrieved = fm[RETRIEVED_KEY];
   return {
@@ -25,6 +32,7 @@ export function readResearchMarks(
         : {}),
     ...readUnsourced(fm),
     ...readChecked(fm),
+    ...readDepthMark(fm),
     ...(fm[OVERVIEW_KEY] === true ? { researchOverview: true } : {}),
     ...(fm[OUTLINE_KEY] === true ? { researchOutline: true } : {})
   };
@@ -54,6 +62,8 @@ export function patchResearchMarks(
   patchChecked(fm, patch, () => prose(after()));
   if (patch.researchOverview) fm[OVERVIEW_KEY] = true;
   else if (patch.researchOverview === false) delete fm[OVERVIEW_KEY];
+  if (patch.researchDepthMark) fm[DEPTH_KEY] = patch.researchDepthMark;
+  else if (patch.researchDepthMark === null) delete fm[DEPTH_KEY];
   if (patch.researchRetrievedAt) fm[RETRIEVED_KEY] = patch.researchRetrievedAt;
   else if (patch.researchRetrievedAt === null) delete fm[RETRIEVED_KEY];
   patchWebBasis(

@@ -1,0 +1,47 @@
+import type { Note } from "./repository-note-types";
+
+/**
+ * How much there is to read inside a card: 0 its title and summary only, 1 a quick research or a text of any other kind, 2 a full
+ * research. It says nothing about how far the text can be trusted (that is core/card-trust.ts).
+ */
+export type CardDepth = 0 | 1 | 2;
+/** Frontmatter `researched-as`: what wrote the text, for every card written since the key exists. (`research-depth` is an old, unused key.) */
+export type ResearchDepthMark = "quick" | "full";
+export const DEPTH_KEY = "researched-as";
+
+export const readDepthMark = (fm: Record<string, unknown>): Pick<Note, "researchDepthMark"> => {
+  const value = fm[DEPTH_KEY];
+  return value === "quick" || value === "full" ? { researchDepthMark: value } : {};
+};
+
+/**
+ * A quick research marks its note (`research-overview`) since 0.38.0. A text looked up from that day on without the mark, and not put
+ * together from other cards, is taken for a full one: a guess, as an older version may still have been in use.
+ */
+const QUICK_MARKED_SINCE = Date.parse("2026-12-15T00:00:00Z");
+
+type DepthNote = Pick<
+  Note,
+  | "detail"
+  | "researchDepthMark"
+  | "researchOverview"
+  | "researchChecked"
+  | "researchUnsourced"
+  | "researchRetrievedAt"
+  | "webBasis"
+>;
+
+export function cardDepth(note: DepthNote | undefined): CardDepth {
+  // Headings alone (a template nobody filled in) are nothing to read.
+  if (!note?.detail?.replace(/^\s*#{1,6}\s.*$/gm, "").trim()) return 0;
+  if (note.researchDepthMark) return note.researchDepthMark === "full" ? 2 : 1;
+  if (note.researchOverview) return 1;
+  // Only the proofread of a full research leaves these.
+  if (note.researchChecked?.length || note.researchUnsourced?.length) return 2;
+  const looked = note.researchRetrievedAt ? Date.parse(note.researchRetrievedAt) : NaN;
+  return looked >= QUICK_MARKED_SINCE && !note.webBasis ? 2 : 1;
+}
+
+/** The mark of a card put together from the cards below it: full as a part of a full research, else as deep as it was. */
+export const integratedDepth = (note: DepthNote, inFullResearch: boolean): ResearchDepthMark =>
+  inFullResearch || cardDepth(note) === 2 ? "full" : "quick";

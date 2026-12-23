@@ -6,8 +6,7 @@ import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
 import { MapWrite } from "./map-write";
 import { PlanBlocks } from "./plan-blocks";
-import { addTally, researchWebText, type ResearchWebTally } from "./chat-research-run";
-import { runReport, stoppedAlone, type SkipReason } from "./research-report";
+import { stoppedAlone, type SkipReason } from "./research-report";
 import { noWebSource } from "../../core/card-trust";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import { RunAvailability } from "./run-availability";
@@ -41,7 +40,9 @@ import { batchPlanModes, planBatchTrees, plannedCards, type ResearchPlanSession 
 import { pickableTrees } from "./tree-picker";
 import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
 import type VisualAgentMapPlugin from "../../main";
-import { backgroundResultNotice } from "../../ui/background-run";
+import type { ResearchWebTally } from "./chat-research-run";
+import { justDoneOf } from "./just-done";
+import type { ResearchMeter } from "./research-paint";
 
 /** What 全部研究 needs from the map view. */
 export interface ResearchAllControlHost {
@@ -128,6 +129,15 @@ export class ResearchAllControl {
     const run = this.inWork?.path === this.session.path ? this.inWork : null;
     const total = run ? run.wanted.size : batches.reduce((sum, batch) => sum + batch.total, 0);
     return total ? { done: Math.min(total, (run?.written.size ?? 0) + succeeded), total } : null;
+  }
+  /** The research that runs on this map, whichever way it was started: 全部研究 or a research of picked cards. */
+  meter(): ResearchMeter | null {
+    const all = this.progress();
+    if (all) return all;
+    const batch = this.plugin.expansionBatches?.get(this.runAvailability.multiResearchKey());
+    return batch?.status === "running"
+      ? { done: batch.succeeded, total: batch.total, stop: () => this.multiResearch.stopMultiResearch() }
+      : null;
   }
   /**
    * 全部研究 (map level): unresearched leaves of every tree through multi-research, then each parent bottom-up, each root last.
@@ -236,10 +246,9 @@ export class ResearchAllControl {
         );
     // The cards this run wrote on the cards below them; they are marked when it ends.
     const writtenIds = new Set<string>();
-    // By title at the time: the card may be deleted before the run ends.
-    const failedTitles = new Map<string, string>();
+    const done = justDoneOf(this.plugin);
     const noteFailedIds = (ids: readonly string[]): void => {
-      for (const id of ids) failedTitles.set(id, this.cardContext.describeForReview(id)?.title ?? "");
+      for (const id of ids) done.failed(mapId, id);
     };
     this.inWork = { path: mapPath, wanted, written: writtenIds };
     // How each card this run wrote or tried came out, for the 可信度 it reached. A card the user stopped is in the report already.
@@ -249,44 +258,14 @@ export class ResearchAllControl {
       if (outcome.kind !== "settled") return;
       for (const topic of outcome.topics ?? [])
         if (topic.status !== "stopped" && !except.includes(topic.id)) cameOut.set(topic.id, topic);
-      for (const topic of outcome.topics ?? [])
-        if (topic.status === "failed" && !except.includes(topic.id)) failedTitles.set(topic.id, topic.title);
       for (const id of stoppedAlone(outcome)) leftAlone.set(id, "stopped");
     };
-    const report = (done: number, failed: number, stopped: boolean): string =>
-      runReport({
-        name: t(again ? "ui.research_all_again" : onlyNew || picked ? "ui.research_all_notes" : "ui.research_all"),
-        stopped,
-        total: new Set([...treeCards, ...wanted]).size,
-        done,
-        failed,
-        failedTitles: [...failedTitles.values()].filter(Boolean),
-        // Only 完整研究 leaves the researched cards alone; the others would do them all again.
-        ...(onlyNew && !again ? { again: t("ui.failed_next_rest_0", t("ui.research_all_notes")) } : {}),
-        reasons: [...leftAlone].filter(([id]) => !writtenIds.has(id)).map(([, reason]) => reason)
-      });
     // One usage notice per model for the leaves; with no leaf to research, the parents' model asks once.
     const run = async (): Promise<void> => {
       const reportProposals = this.reviewControl.treeProposalsReporter();
-      // What this run will do, said as it starts: the research switches are gone from the menu, so the notice names them.
-      // A switch the user had changed is gone: said once, with the first full research after the update.
-      const dropped = this.plugin.settings.researchSwitchesDropped === true;
-      // Off the header: it points at the Stop button there.
-      backgroundResultNotice(
-        [
-          t(settled.switches.web ? "ui.research_all_full_starting" : "ui.research_all_full_starting_offline"),
-          ...(dropped ? [t("ui.research_switches_dropped")] : [])
-        ].join(" "),
-        undefined,
-        dropped ? 15000 : undefined
-      );
-      if (dropped) {
-        delete this.plugin.settings.researchSwitchesDropped;
-        void this.plugin.saveSettings();
-      }
-      // The leaf batches' web tally, added up: research all posts the one notice, so the web lines belong in it.
-      const web: ResearchWebTally = { searches: 0 };
-      const addWeb = (settled: ResearchWebTally): void => addTally(web, settled);
+      // The header says at once that it runs and how far it is; nothing else is said.
+      done.begin(mapId);
+      if (live()) this.render();
       let referenceGroups: ReferenceGroup[] = [];
       let sourcesRead = false;
       try {
@@ -295,7 +274,7 @@ export class ResearchAllControl {
       } catch {
         // A stop (or a read failure) while the sources are read: no sources; the chain halts on the signal below.
       }
-      if (controller.signal.aborted) return void backgroundResultNotice(report(0, 0, true));
+      if (controller.signal.aborted) return;
       const settledIds = (outcome: ChatResearchOutcome): string[] =>
         outcome.kind === "settled"
           ? (outcome.topics ?? []).filter(topic => topic.status === "succeeded").map(topic => topic.id)
@@ -320,7 +299,7 @@ export class ResearchAllControl {
                 ...(referenceGroups.length ? { referenceGroups } : {})
               },
               undefined,
-              addWeb,
+              undefined,
               outcome => {
                 for (const id of settledIds(outcome)) writtenIds.add(id);
                 noteFailed(outcome);
@@ -441,9 +420,8 @@ export class ResearchAllControl {
                     ...(referenceGroups.length ? { referenceGroups } : {})
                   },
                   undefined,
-                  (settledWeb, older) => {
+                  (_web, older) => {
                     summaryOnly += older;
-                    addWeb(settledWeb);
                   },
                   resolve,
                   signal,
@@ -521,6 +499,7 @@ export class ResearchAllControl {
           },
           integrate: async (id, signal) => {
             const unsure = summaryOwner(this.session.notes.get(id) ?? {}) === "unknown";
+            const basePath = pathsNow.get(id);
             const outcome = await this.topicIntegration
               .integrateOne(id, signal, referenceGroups, live, {
                 session,
@@ -544,7 +523,8 @@ export class ResearchAllControl {
               });
             if (outcome === "written") {
               writtenIds.add(id);
-              if (unsure) web.unsure = (web.unsure ?? 0) + 1;
+              done.written(mapId, id);
+              if (unsure && basePath) done.unsure(mapId, id, basePath);
             } else if (outcome === "failed") noteFailedIds([id]);
             return outcome;
           }
@@ -572,23 +552,19 @@ export class ResearchAllControl {
         alone: !split.questionRoots.length,
         aborted: controller.signal.aborted
       });
-      if (result.notStarted) new Notice(t("ui.research_all_not_started"));
-      else
-        await this.host
-          .researchStatus()
-          .trust.reportRun(
-            mapPath,
-            [...cameOut.values()],
-            pathsNow,
-            [
-              report(result.done, result.failed, result.stopped),
-              researchWebText(web),
-              ...(summaryOnly ? [t("ui.research_plan_summary_only_0", summaryOnly)] : [])
-            ]
-              .filter(Boolean)
-              .join(" "),
-            settled.switches.web
-          );
+      if (result.notStarted) done.notStarted(mapId, leftAlone);
+      else {
+        for (const [id, reason] of leftAlone) {
+          if (writtenIds.has(id)) continue;
+          // The cards below it failed and are listed themselves.
+          if (reason === "nothing" && result.failed) done.forget(mapId, id);
+          else done.skipped(mapId, id, reason);
+        }
+        // Nothing the user can act on, so it is told in the log only.
+        if (summaryOnly)
+          this.plugin.logs?.appendLog("info", `research-all older notes read as summaries: ${summaryOnly}`);
+        await this.host.researchStatus().trust.keepRun(mapPath, [...cameOut.values()], pathsNow, settled.switches.web);
+      }
       reportProposals();
       if (live()) {
         await this.mapWrite.hydrate();
@@ -629,7 +605,7 @@ export class ResearchAllControl {
   /** The batch of 快速研究: each card researched briefly once, from the outline of its tree, then its charts; no plan, proofread or videos. `key`: one card's own batch. */
   runBriefs(
     ids: readonly string[],
-    onWeb: (web: ResearchWebTally) => void,
+    onWeb: ((web: ResearchWebTally) => void) | undefined,
     signal: AbortSignal,
     key = this.runAvailability.researchAllKnowledgeKey(),
     /** The user's own words for the research, sent with every card. */

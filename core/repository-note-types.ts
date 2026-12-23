@@ -1,3 +1,4 @@
+import type { ResearchDepthMark } from "./card-depth";
 import type { NoteLanguage } from "../i18n";
 import type { ReasoningLevel, ResearchMode, VisualMode } from "../ai/types";
 import type { BookKind, BookSettings, BookSourceCheck, PipelineFields } from "./book-pipeline/model";
@@ -48,6 +49,11 @@ export interface Note extends PipelineFields {
    * Absent = false (an old overview card has no mark and counts as researched). In a patch, `false` removes the key. Never shared, exported or sent to an AI.
    */
   researchOverview?: boolean;
+  /**
+   * Frontmatter `researched-as` (see core/card-depth.ts): whether a quick or a full research wrote the text. Absent on older notes.
+   * In a patch, `null` removes the key. Never shared, exported or sent to an AI.
+   */
+  researchDepthMark?: ResearchDepthMark | null;
   /**
    * Frontmatter `research-outline: true`: the summary is a sentence of 全部研究大綱 and the card is not researched yet. Kept as internal state; no card shows it.
    * Absent = false. Any later write of the summary removes the key. Never shared, exported or sent to an AI.

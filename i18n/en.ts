@@ -49,7 +49,6 @@ export const en = {
   "ui.research_all": "Research all",
   "ui.research_all_pick_start": "Start research",
   "ui.research_all_already_running": "Research all is already running on this map.",
-  "ui.research_all_not_started": 'Research all did not start. Press "Research all" again and follow the steps shown.',
   "ui.analysis_build_mode_group": "What to build from",
   "ui.analysis_build_mode_material": "Use this map's cards as material",
   "ui.analysis_build_mode_goal": "Give a topic only",
@@ -287,11 +286,7 @@ export const en = {
   "ui.multi_research_intro": "Researches the {0} selected cards in the background, normally within {1} AI calls.",
   "ui.multi_research_replaces": "Text already in a card is replaced as a whole; the old version is backed up first.",
   "ui.multi_research_topics": "Cards to research",
-  "ui.multi_research_progress": "In progress: {0} of {1} done",
-  "ui.multi_research_ended": "Finished: {0} of {1} done",
   "ui.batch_failed_count": "{0} failed",
-  "ui.multi_research_running_names": "{0} running: {1}",
-  "ui.multi_research_running_names_more": "{0} running: {1} and more",
   "ui.shallow_research_counts": "Quick research of the subcards: {0} of {1} done",
   "ui.shallow_research_current": "researching: {0}",
   "ui.retry_failed_topics": "Retry failed cards ({0})",
@@ -325,8 +320,6 @@ export const en = {
   "ui.tree_proposal_card_gone": "a card no longer on the map",
   "ui.tree_proposals_found_0": "While researching, the AI suggested {0} changes to the tree.",
   "ui.support_uses_figure_0": "Uses the figure “{0}”",
-  "ui.multi_research_skipped": "Skipped {0} cards that are already running AI.",
-  "ui.research_plan_running": "Making the research plan…",
   "ui.research_plan_failed_0": "Research plan failed, no card started: {0}",
   "ui.research_plan_not_saved_0":
     "The research plan was used for this run but could not be saved in these cards: {0}. Nothing in them changed.",
@@ -345,11 +338,8 @@ export const en = {
     "The map on screen changed during the batch, so the parent card was not written: nothing was changed.",
   "ui.research_plan_no_child_content":
     "None of the sub-cards has any content to integrate, so the parent card was not written: nothing was changed.",
-  "ui.research_plan_summary_only_0": "Older notes read as summaries only: {0}.",
-  "ui.multi_research_all_skipped": "All selected cards are already running AI.",
   "ui.multi_research_already_running": "A multi-card research is already running on this map.",
   "ui.multi_research_not_started": "The research did not start because the map could not be saved.",
-  "ui.multi_research_finished_all_0": "Research finished, updated cards: {0}.",
   "ui.multi_research_searches_0": "Web searches made: {0}.",
   "ui.multi_research_searches_0_pages_1": "Web searches made: {0}; pages opened: {1}.",
   "ui.research_media_on": "on",
@@ -1017,8 +1007,6 @@ export const en = {
   "ui.research_progress_open_0": "{0} open questions",
   "ui.research_progress_open_hint":
     "Click to see which card. Tick or delete the point in its note and it no longer counts. A card that lists none is not necessarily settled.",
-  "ui.research_progress_failed_0": "{0} failed",
-  "ui.research_progress_failed_hint": "Click to see which card, then research it again.",
   "ui.preview_card_size": "Hover preview size",
   "ui.preview_card_size_desc": "Scale of the note preview shown when you hover a card on the map.",
   "ui.drag_empty_space_to_pan_scroll_to_zoom_click_a_node_to_open":
@@ -1199,7 +1187,6 @@ export const en = {
   "ui.ai_lock_hint": "AI won't change this card or its subcards; you still can.",
   "ui.ai_unlock_card": "Unlock: let AI change this card",
   "ui.ai_locked_state": "Locked from AI",
-  "ui.ai_locked_skipped_0": "{0} locked cards skipped",
   "ui.ai_locked_outline_skipped_0": "Card is locked; AI will not change it. {0} outline cards were not added.",
   "ui.ai_unlock_selected": "Unlock for AI",
   "ui.ai_locked_some_0_1": "{0} of {1} locked",
@@ -1409,12 +1396,6 @@ export const en = {
   "ui.title_problem_fence": "A title cannot contain three backticks (```); they would turn the note into a code block.",
   "ui.title_problem_brackets": "A title cannot contain [[ or ]]; they would break the note's links.",
   "ui.multi_research_start_0": "Start research ({0})",
-  "ui.multi_research_failed_0":
-    "Research did not work out, cards: {0}. Press “Retry failed cards” at the top of the map.",
-  "ui.multi_research_stopped_0": "Research stopped. Updated cards: {0}.",
-  "ui.multi_research_stopped_none": "Research stopped.",
-  "ui.multi_research_left_0": "Cards not done: {0}; their content has not changed.",
-  "ui.multi_research_retry": "To try again, press “Retry failed cards” at the top of the map.",
   "ui.prompt_run_not_written": "This card did not write a result.",
   "ui.prompt_run_sources_group": "Prompt data sources",
   "ui.moved_under_0": "Moved under “{0}”.",
@@ -4191,15 +4172,9 @@ export const en = {
   "ui.research_all_redo_0": "To do all of them again, choose “{0}”.",
   "ui.research_all_redo_summary_0": "To write only the summaries again, choose “{0}”.",
   "ui.research_all_no_tree": "No tree to research: a tree is a card with subcards below it.",
-  "ui.research_all_full_starting":
-    "Full research started: it looks things up on the web, finds images and videos, and adds charts. Stop it any time from the toolbar.",
-  "ui.research_all_full_starting_offline":
-    "Full research started without the web: it uses the cards' content and what the AI already knows, and adds charts. Stop it any time from the toolbar.",
   "ui.research_needs_web": "This needs web research. Turn “Web research” on first.",
   "ui.research_web_none": "No web material was found this time.",
   "ui.research_switches_scope": "Applies to all research",
-  "ui.research_switches_dropped":
-    "Research settings are simpler now: only Web research is left (Settings › Research); images, videos and charts follow the research depth.",
   "ui.research_switch_needs_web_0": "{0} (needs the web)",
   "ui.research_switch_on_0": "{0}: on",
   "ui.research_switch_off_0": "{0}: off",
@@ -4389,13 +4364,7 @@ export const en = {
   "ui.trust_next_sentences":
     "Next: if you will use these, run it again to look for sources. If not, you can leave them.",
   "ui.trust_again": "Pick cards and run again",
-  "ui.trust_again_elsewhere": "To run them again, go back to the map these cards are on and use its ⓘ.",
-  "ui.trust_done_all_0": "Full research done: {0} now High.",
-  "ui.trust_done_0_1": "Full research done: {0} now High, {1} not.",
-  "ui.trust_done_why": "Why, and what next",
-  "ui.trust_run_all_0": "Trust: all {0} cards reached High.",
-  "ui.trust_run_0_1": "Trust: {0} reached High, {1} did not.",
-  "ui.trust_on_map_0_1": "{0}: {1}",
+  "ui.trust_sheets": "The more sheets of paper, the more there is to read inside.",
   "ui.feedback_menu": "Report a problem or an idea",
   "ui.feedback_report_this": "Report this problem",
   "ui.feedback_report_tag": "[VAM report]",
@@ -4556,8 +4525,21 @@ export const en = {
   "ui.run_count_kept_0": "{0} of your own kept",
   "ui.run_count_skipped_0": "{0} skipped",
   "ui.run_count_failed_0": "{0} failed",
+  "ui.run_left_0": "{0} to look at",
+  "ui.run_left_unsure": "The summary was replaced with a new one.",
+  "ui.run_left_unsure_kept": "The summary was replaced with a new one. The old one is kept.",
+  "ui.run_left_backup": "Open the old text",
+  "ui.run_left_locked": 'Locked, so it was left as it is. To let the AI change it, press "Locked" on the card.',
+  "ui.run_left_vague": "The title does not say what the card is about. Give it a clearer title and research it again.",
+  "ui.run_left_nothing": "No card below it has content yet. Research those first.",
+  "ui.run_left_changed": "You edited it during the run, so your text stayed. To replace it, research it again.",
+  "ui.run_left_again": "Research again",
+  "ui.run_left_cross": "These cards were not all compared with each other, so they may disagree.",
+  "ui.run_left_busy": "The AI is working on it. Research it again when that is done.",
+  "ui.run_left_not_started": "The research did not start. Press “Research all” again.",
   "ui.merged_cards_relinked_0":
-    "Fixed cards that an earlier merge had linked to the wrong note: {0}. The cards they were merged from are in “Unassigned notes”."
+    "Fixed cards that an earlier merge had linked to the wrong note: {0}. The cards they were merged from are in “Unassigned notes”.",
+  "ui.just_done_0": "{0} just finished. Press to mark all as seen."
 } as const;
 
 export type TranslationKey = keyof typeof en;

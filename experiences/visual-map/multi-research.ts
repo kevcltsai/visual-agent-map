@@ -1,4 +1,3 @@
-import { failedCards } from "./research-report";
 import { providerReason } from "../../ai/plain-error";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import { errorMessage } from "../../core/error-message";
@@ -8,7 +7,7 @@ import { CardTaskContext } from "./card-task-context";
 import { TreeAlignment } from "./tree-alignment";
 import { researchMediaLine } from "./topic-chat-work";
 import { PlanBlocks } from "./plan-blocks";
-import { researchWebText, type ResearchWebTally } from "./chat-research-run";
+import { type ResearchWebTally } from "./chat-research-run";
 import { NoteWriteRecord } from "./note-write-record";
 import { RunAvailability } from "./run-availability";
 import { TopicIntegration } from "./topic-integration";
@@ -20,19 +19,14 @@ import { ProgressRender } from "./progress-render";
 import { MapSession } from "./session/map-session";
 import { type MapNode } from "../../map-model";
 import { buildKnowledgeOutline, type PlanNode } from "./subtree-plan";
+import { justDoneOf } from "./just-done";
 import { errorNotice } from "./note-style-picker";
 import { type ChatResearchOutcome, type ChatWorkTopic } from "./map-chat-chain-run";
 import { type ResearchRequestWithReferences } from "./chat-research-sources";
 import { batchPlanModes, groupByRoot, planBatchTrees, type ResearchPlanSession } from "../../core/research-plan";
 import { KnowledgeChecks, ResearchFlow, citedWaits, type CrossPorts, type StagedParent } from "./research-flow";
 import type { ResearchProofOutcome } from "../../core/steps/research-proof/outcome";
-import {
-  CardStopped,
-  isCardStopped,
-  MAX_BATCH_CONCURRENCY,
-  type CardRun,
-  type ExpansionBatchState
-} from "./expansion-batch";
+import { CardStopped, isCardStopped, MAX_BATCH_CONCURRENCY, type CardRun } from "./expansion-batch";
 import { TaskOptions } from "./modals";
 import type VisualAgentMapPlugin from "../../main";
 
@@ -57,33 +51,11 @@ export interface MultiResearchHost {
   closed(): boolean;
 }
 
-/** How a batch the user started ended: what was written, and for cards that failed the button that runs them again. */
-function endedWords(
-  state: ExpansionBatchState,
-  skipped: number,
-  lookedUpAgain: boolean,
-  failedTitles: readonly string[]
-): string {
-  const { status, succeeded, total, failures } = state;
-  if (lookedUpAgain && failures.length && status !== "stopped") {
-    const reason = providerReason(failures[0]);
-    return reason ? t("ui.map_chat_look_failed_0", reason) : t("ui.map_chat_look_failed_notice");
-  }
-  // The cards the user stopped one by one are told in a sentence of their own.
-  const left = Math.max(0, total - succeeded - failures.length - skipped - state.stoppedPaths.length);
-  const stopped = status === "stopped";
-  return [
-    stopped ? (succeeded ? t("ui.multi_research_stopped_0", succeeded) : t("ui.multi_research_stopped_none")) : "",
-    !stopped && succeeded ? t("ui.multi_research_finished_all_0", succeeded) : "",
-    stopped && left ? t("ui.multi_research_left_0", left) : "",
-    failures.length && !lookedUpAgain && !failedTitles.length ? t("ui.multi_research_failed_0", failures.length) : "",
-    failedCards(failedTitles, lookedUpAgain ? 0 : failures.length),
-    skipped ? t("ui.multi_research_skipped", skipped) : "",
-    failedTitles.length && !lookedUpAgain ? t("ui.multi_research_retry") : ""
-  ]
-    .filter(Boolean)
-    .join(" ");
-}
+/** A look-up done again for the chat that failed: the card keeps its old text, so the line says that and not only the error. */
+const lookFailed = (error = ""): string => {
+  const reason = providerReason(error);
+  return reason ? t("ui.map_chat_look_failed_0", reason) : t("ui.map_chat_look_failed_notice");
+};
 
 /** Research on several topics at once: the batch's order and planning, its stop, the shared sources and the proofread between cards. */
 export class MultiResearch {
@@ -233,6 +205,7 @@ export class MultiResearch {
     // What the batch is about, fixed now: another map on this screen later must not change which cards wait for which, what they
     // are called, or which map a parent is written to.
     const batchMap = { path: this.session.path, id: this.session.map.id };
+    const done = justDoneOf(this.plugin);
     const batchPaths = new Map(this.session.map.nodes.map(item => [item.id, item.path]));
     const batchTitles = new Map(
       this.session.map.nodes.map(item => [item.id, this.session.notes.get(item.id)?.title ?? item.path])
@@ -276,14 +249,21 @@ export class MultiResearch {
           this.plugin.topicRuns.hasTask(node.path);
         // A locked topic is skipped before any AI call (AI lock), and counted apart from the busy ones.
         const unlocked = selected.filter(node => !this.runAvailability.aiLockReason("write", [node.id]));
-        if (unlocked.length < selected.length)
-          new Notice(t("ui.ai_locked_skipped_0", selected.length - unlocked.length));
         const nodes = unlocked.filter(node => !busy(node));
         if (!nodes.length) {
-          if (unlocked.length) new Notice(t("ui.multi_research_all_skipped"));
+          // 全部研究 tells its own cards.
+          if (!batchKey || !this.runAvailability.researchAllBatchKeys().includes(batchKey))
+            done.notStarted(
+              batchMap.id,
+              new Map(selected.map(node => [node.id, unlocked.includes(node) ? "busy" : "locked"]))
+            );
           return;
         }
-        if (nodes.length < unlocked.length) new Notice(t("ui.multi_research_skipped", unlocked.length - nodes.length));
+        // One research, one set of marks: the batches of 全部研究 belong to the run that started them.
+        if (!batchKey || !this.runAvailability.researchAllBatchKeys().includes(batchKey)) {
+          done.begin(batchMap.id);
+          for (const node of selected) if (!unlocked.includes(node)) done.skipped(batchMap.id, node.id, "locked");
+        }
         // The batch runs in the background: leave selection mode so the selection bar gets out of the way.
         this.selection.exitMultiSelect("backgroundRun");
         if (!this.closed) this.render();
@@ -342,6 +322,7 @@ export class MultiResearch {
         const topics = new Map<string, ChatWorkTopic>();
         const come = (topic: ChatWorkTopic): void => {
           topics.set(topic.id, topic);
+          if (topic.status === "succeeded") done.written(batchMap.id, topic.id);
           try {
             onTopic?.(topic);
           } catch (error) {
@@ -405,7 +386,9 @@ export class MultiResearch {
           this.plugin.topicRuns.proof.proofreads(choicesFor().researchDepth)
             ? this.crossPorts(model, batchPaths, outcome => {
                 (web.proof ??= []).push(outcome);
-                if (outcome.skipped || outcome.unchanged) web.crossLeft = true;
+                if (!outcome.skipped && !outcome.unchanged) return;
+                web.crossLeft = true;
+                done.crossLeft(batchMap.id);
               })
             : undefined;
         // A parent also starts after the cards of the batch it cites, whatever the order is.
@@ -609,6 +592,7 @@ export class MultiResearch {
                       outputLanguage,
                       keepUpdateMode: true,
                       ...(rewrite ? { rewrite: true } : {}),
+                      ...(light ? {} : { inFullResearch: true }),
                       ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
                       ...(choices.runOnce ? { runOnce: choices.runOnce } : {}),
                       queueCharts: job =>
@@ -684,7 +668,10 @@ export class MultiResearch {
                 });
                 throw error;
               }
-              if (outcome && summaryOwner(note) === "unknown") web.unsure = (web.unsure ?? 0) + 1;
+              if (outcome && summaryOwner(note) === "unknown") {
+                web.unsure = (web.unsure ?? 0) + 1;
+                done.unsure(batchMap.id, child.id, child.path);
+              }
               session?.settle(child.id, batchSignal.aborted && !outcome ? "stopped" : "written");
               come({
                 id: child.id,
@@ -701,27 +688,6 @@ export class MultiResearch {
               if (state && state.status !== "running") endSession();
               if (state && state.status !== "running" && !reported) {
                 reported = true;
-                // Research all (it passes a batch key) tells the outcome once, in its own notice; only a research the user started
-                // on a selection reports here.
-                if (!batchKey)
-                  new Notice(
-                    [
-                      endedWords(
-                        state,
-                        skipped,
-                        !!request.superseded,
-                        nodes
-                          .filter(node => state.failedPaths.includes(node.path))
-                          .map(node => topics.get(node.id)?.title ?? this.session.notes.get(node.id)?.title ?? "")
-                          .filter(Boolean)
-                      ),
-                      state.stoppedPaths.length ? t("ui.research_cards_stopped_0", state.stoppedPaths.length) : "",
-                      researchWebText(web),
-                      ...(summaryOnly ? [t("ui.research_plan_summary_only_0", summaryOnly)] : [])
-                    ]
-                      .filter(Boolean)
-                      .join(" ")
-                  );
                 if (!batchKey) reportProposals();
                 if (state.succeeded) web.written = true;
                 onSettled?.(web, summaryOnly);
@@ -743,6 +709,9 @@ export class MultiResearch {
                       error: failure.slice(node.path.length + 2)
                     });
                 }
+                for (const topic of topics.values())
+                  if (topic.status === "failed")
+                    done.failed(batchMap.id, topic.id, request.superseded ? lookFailed(topic.error) : topic.error);
                 // 全部研究 (it passes a batch key) marks its own cards when it ends.
                 const shown = !this.closed && this.session.map?.id === batchMap.id;
                 if (!batchKey && !(shown && this.runAvailability.treeRunActive()))

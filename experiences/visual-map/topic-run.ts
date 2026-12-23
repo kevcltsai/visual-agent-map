@@ -199,6 +199,8 @@ export interface IntegrateChildrenStart extends WritebackHooks {
   notify?: (message: string) => void;
   /** One card of a run over several: that run tells at its end how many summaries of unknown writers were backed up. */
   batched?: boolean;
+  /** Part of a full research: the text counts as one (core/card-depth.ts). */
+  inFullResearch?: boolean;
   /** Runs after the topic was freed, before the run settles (the view reloads and redraws). */
   onSettled?: () => Promise<void>;
   /** Takes user additions while the main call runs. Absent: the run is exactly as before. */
@@ -1104,6 +1106,8 @@ export class TopicRuns {
       ...(context.researchMode ? { researchMode: context.researchMode } : {}),
       // A brief (overview) research marks its note; a standard one removes the mark, in this same write.
       researchOverview: context.researchDepth === "fast",
+      // A picture book's own writing is no research of the card.
+      ...(options.pipeline ? {} : { researchDepthMark: context.researchDepth === "fast" ? "quick" : "full" }),
       // A Standard research that retrieved from the web records when (only that key; the URLs are not stored).
       ...(result.retrievals ? { researchRetrievedAt: new Date().toISOString() } : {}),
       // Nothing was found on the web: an older time stamp, or an address the AI wrote, says nothing about this text. (A fix inside the

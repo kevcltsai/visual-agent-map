@@ -109,8 +109,6 @@ export interface Settings {
   markdownSelectionAiAutoOpen: boolean;
   /** Add diagrams after research (default on): the chart step after a note or an AIM conclusion is written. */
   addDiagramsAfterResearch: boolean;
-  /** A research switch the user had changed (pictures, videos, charts, plan) was dropped: the next full research says so once. */
-  researchSwitchesDropped?: true;
   workspaceInitialized: boolean;
   canvasHintSeen: boolean;
   /** Fingerprint of the recovery files the startup notice already reported; absent when none were left. */

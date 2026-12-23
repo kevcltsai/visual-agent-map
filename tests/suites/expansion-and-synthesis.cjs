@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { watchDone } = require('../support-just-done.cjs');
 const { attachTopicRuns, researchSeam } = require('../support.cjs');
 const { nodeFsAdapter } = require('../support-fs-adapter.cjs');
 const fs = require('node:fs');
@@ -1099,7 +1100,7 @@ integrationTest('multi research runs at most twelve topics at once and stop abor
   assert.equal(h.runs.length, 13); assert.equal(h.plugin.running.size, 0);
   assert.ok(h.runs.every(run => run.options.signal.aborted));
 });
-integrationTest('multi research skips topics already running AI and tells the owner how many', async () => {
+integrationTest('multi research skips topics already running AI', async () => {
   const h = await multiResearchHarness(['A', 'B', 'C', 'D']);
   h.plugin.running.add(h.nodes[0].path); h.plugin.quickExpandPending.add(h.nodes[1].path); h.plugin.activeTasks.set(h.nodes[2].path, new AbortController());
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
@@ -1107,16 +1108,17 @@ integrationTest('multi research skips topics already running AI and tells the ow
   await until(() => h.runs.length === 1);
   assert.deepEqual(plain(h.runs.map(r => r.title)), ['D']);
   assert.equal(h.plugin.expansionBatches.get(h.key).total, 1);
-  assert.ok(h.notices.some(m => /Skipped 3 /.test(m)), h.notices.join('|'));
+  assert.deepEqual(plain(h.notices), [], 'busy cards show it themselves: nothing is said');
   h.finish.get('D')(); await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
 });
 integrationTest('multi research starts no batch when every selected topic is already running', async () => {
   const h = await multiResearchHarness(['A', 'B']);
   for (const n of h.nodes) h.plugin.running.add(n.path);
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
+  const left = watchDone(h.view);
   await h.view.multiResearch.startMultiResearch(h.request);
   assert.equal(h.plugin.expansionBatches.has(h.key), false); assert.equal(h.runs.length, 0);
-  assert.equal(h.notices.length, 1); assert.match(h.notices[0], /already running/);
+  assert.equal(h.notices.length, 0); assert.deepEqual(left().left, ['busy:A', 'busy:B']);
 });
 integrationTest('a second multi research batch on the same map is refused while one is running', async () => {
   const h = await multiResearchHarness(['A', 'B', 'C']);
@@ -1132,6 +1134,7 @@ integrationTest('a second multi research batch on the same map is refused while 
 });
 integrationTest('a failing topic is recorded and does not stop the others', async () => {
   const h = await multiResearchHarness(['A', 'B', 'C']);
+  const left = watchDone(h.view);
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
   await h.view.multiResearch.startMultiResearch(h.request);
   await until(() => h.runs.length === 3);
@@ -1139,14 +1142,15 @@ integrationTest('a failing topic is recorded and does not stop the others', asyn
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
   const state = h.plugin.expansionBatches.get(h.key);
   assert.equal(state.completed, 3); assert.equal(state.failures.length, 1); assert.match(state.failures[0], /model exploded/);
-  assert.ok(h.notices.some(text => text.startsWith('Research finished, updated cards: 2. Failed: B.')), h.notices.join('|'));
+  assert.deepEqual(plain(left().done), ['A', 'C']); assert.deepEqual(plain(left().left), ['failed:B']); assert.match(left().items[0].why, /model exploded/);
+  assert.deepEqual(plain(h.notices), []);
 });
 integrationTest('multi research needs at least one topic', async () => {
   const h = await multiResearchHarness(['A']);
   h.view.selection.replaceMulti([]); await h.view.multiResearch.startMultiResearch(h.request);
   assert.equal(h.plugin.expansionBatches.size, 0); assert.equal(h.runs.length, 0);
 });
-integrationTest('selection bar shows Research; starting leaves selection mode and the top status bar shows progress and Stop', async () => {
+integrationTest('selection bar shows Research; starting leaves selection mode and the header shows progress and Stop', async () => {
   const h = await multiResearchHarness(['A', 'B']);
   const element = (tag, o = {}) => ({ tag, text: o.text ?? '', cls: o.cls ?? '', disabled: false, children: [], listeners: {}, attrs: {},
     createDiv(v) { const c = element('div', { cls: typeof v === 'string' ? v : v?.cls }); this.children.push(c); return c; },
@@ -1154,12 +1158,12 @@ integrationTest('selection bar shows Research; starting leaves selection mode an
     addEventListener(n, fn) { this.listeners[n] = fn; }, addClass(n) { this.cls = `${this.cls} ${n}`.trim(); }, setAttr(k, v) { this.attrs[k] = v; } });
   const all = root => [root, ...root.children.flatMap(all)];
   const bar = (view = h.view) => { const root = element('workspace'); view.selectionBar.renderSelectionBar(root); return all(root); };
-  const toolbar = () => { const root = element('content'); h.view.researchStatus.renderMultiResearchStatus(root); return all(root); };
+  const meter = () => h.view.researchAll.meter();
   h.view.notes = new Map(h.nodes.map(n => [n.id, { title: n.id }]));
   let items = bar(); const research = () => items.find(i => i.tag === 'button' && /^Research( 1 topic)?$/.test(i.text));
   items = bar(); assert.equal(research(), undefined, 'no topic picked: no bar yet');
   h.view.selection.replaceMulti([h.nodes[0].id]); items = bar(); assert.equal(research().disabled, false); assert.equal(research().text, 'Research'); assert.equal(research().attrs['aria-label'], 'Research 1 card');
-  assert.equal(toolbar().length, 1);
+  assert.equal(meter(), null);
   h.view.selection.selectSubtopics([h.nodes[0].id]); // enters selection mode like the user's own pick
   await h.view.multiResearch.startMultiResearch(h.request); await until(() => h.runs.length === 1);
   assert.equal(h.view.selection.state.multiSelectMode, false); assert.equal(h.view.selection.state.multiSelected.size, 0);
@@ -1168,42 +1172,24 @@ integrationTest('selection bar shows Research; starting leaves selection mode an
   h.notices.length = 0; research().listeners.click({ stopPropagation() {} }); await new Promise(r => setTimeout(r, 20));
   assert.equal(h.runs.length, 1, 'B09: an aria-disabled Research never starts another run'); assert.equal(h.notices.length, 1, 'B09: and says why'); assert.match(String(h.notices[0]), /already running/);
   assert.equal(items.find(i => i.text === 'In progress: 0 of 1 done'), undefined);
-  items = toolbar();
-  assert.ok(items.find(i => i.tag === 'span' && i.text === `In progress: 0 of 1 done · ${h.nodes[0].id}`), items.map(i => i.text).join('|'));
-  assert.ok(items.find(i => i.tag === 'div' && /vam-aim-statusbar/.test(i.cls)));
-  const spans = items.filter(i => i.tag === 'span').map(i => i.text);
-  assert.equal(spans.filter(x => x === 'Research').length, 1, 'title once'); assert.equal(spans.filter(x => /^In progress: 0 of 1 done/.test(x)).length, 1, 'value once');
-  assert.ok(!items.map(i => i.text).join('').includes('研究研究'));
-  const i18nDir = path.join(__dirname, '..', '..', 'i18n');
-  for (const [file, title, re] of [['zh-TW.ts', '研究', /進行中：完成/], ['zh-CN.ts', '研究', /进行中：完成/]]) {
-    const src = fs.readFileSync(path.join(i18nDir, file), 'utf8');
-    const value = src.match(/"ui\.multi_research_progress": "([^"]*)"/)[1]; const ended = src.match(/"ui\.multi_research_ended": "([^"]*)"/)[1];
-    assert.ok(re.test(value) && !(title + value).includes('研究研究') && !(title + ended).includes('研究研究'), `${file}: ${title}${value} / ${title}${ended}`);
-  }
-  const stop = items.find(i => i.tag === 'button' && i.text === 'Stop research'); assert.ok(stop);
-  stop.listeners.click({ stopPropagation() {} });
+  assert.deepEqual([meter().done, meter().total], [0, 1]);
+  meter().stop();
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'stopped');
-  assert.equal(toolbar().length, 1);
+  assert.equal(meter(), null);
 });
-integrationTest('the multi research bar counts the topics running and names the first two, which change as topics finish', async () => {
+integrationTest('the header counts the cards of a multi research as they finish', async () => {
   const h = await multiResearchHarness([...'ABCDEFGHIJKLMN']);
-  const element = (tag, o = {}) => ({ tag, text: o.text ?? '', cls: o.cls ?? '', children: [], listeners: {}, attrs: {},
-    createDiv(v) { const c = element('div', { cls: typeof v === 'string' ? v : v?.cls }); this.children.push(c); return c; },
-    createEl(n, v = {}) { const c = element(n, v); this.children.push(c); return c; }, createSpan(v = {}) { const c = element('span', v); this.children.push(c); return c; },
-    addEventListener(n, fn) { this.listeners[n] = fn; }, addClass(n) { this.cls = `${this.cls} ${n}`.trim(); }, setAttr(k, v) { this.attrs[k] = v; } });
-  const all = root => [root, ...root.children.flatMap(all)];
-  const text = () => { const root = element('content'); h.view.researchStatus.renderMultiResearchStatus(root); return all(root).map(i => i.text).join('|'); };
+  const meter = () => { const { done, total } = h.view.researchAll.meter(); return `${done}/${total}`; };
   h.view.notes = new Map(h.nodes.map((n, index) => [n.id, { title: 'ABCDEFGHIJKLMN'[index] }]));
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
   await h.view.multiResearch.startMultiResearch(h.request); await until(() => h.runs.length === 12);
-  assert.ok(text().includes('In progress: 0 of 14 done · 12 running: A, B and more'), text());
+  assert.equal(meter(), '0/14');
   for (const id of ['A', 'B', 'C']) h.finish.get(id)();
   await until(() => h.plugin.expansionBatches.get(h.key).completed === 3 && h.runs.length === 14);
-  assert.ok(text().includes('In progress: 3 of 14 done · 11 running: D, E and more'), text());
+  assert.equal(meter(), '3/14');
   for (const id of [...'DEFGHIJKLM']) h.finish.get(id)();
   await until(() => h.plugin.expansionBatches.get(h.key).completed === 13);
-  assert.ok(text().includes('In progress: 13 of 14 done · N'), text());
-  assert.ok(text().includes('Stop research'));
+  assert.equal(meter(), '13/14');
   h.view.multiResearch.stopMultiResearch();
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'stopped');
 });
@@ -1237,17 +1223,18 @@ integrationTest('multi research keeps selection mode when nothing starts', async
   await h.view.multiResearch.startMultiResearch(h.request);
   assert.equal(h.view.selection.state.multiSelectMode, true); assert.equal(h.view.selection.state.multiSelected.size, 1);
 });
-integrationTest('multi research: stop before any topic is accepted gives exactly one summary Notice and no launch error', async () => {
+integrationTest('multi research: stop before any topic is accepted says nothing and marks nothing', async () => {
   const h = await multiResearchHarness(['A']);
   researchSeam(h.view).run = async () => { h.view.multiResearch.stopMultiResearch(); return undefined; };
+  const left = watchDone(h.view);
   h.view.selection.replaceMulti([h.nodes[0].id]);
   await h.view.multiResearch.startMultiResearch(h.request);
   await until(() => h.plugin.expansionBatches.get(h.key).status !== 'running');
-  assert.equal(h.notices.length, 1, h.notices.join('|'));
-  assert.equal(h.notices[0], 'Research stopped. Cards not done: 1; their content has not changed.');
+  assert.deepEqual(plain(h.notices), []); assert.deepEqual(plain(left()), { done: [], left: [], items: [] });
 });
-integrationTest('multi research: stopped after one card was written and one failed, the notice tells all three and the retry', async () => {
+integrationTest('multi research: stopped after one card was written and one failed, the written one is marked and the failed one listed', async () => {
   const h = await multiResearchHarness(['A', 'B', 'C']);
+  const left = watchDone(h.view);
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
   await h.view.multiResearch.startMultiResearch(h.request);
   await until(() => h.runs.length === 3);
@@ -1256,10 +1243,11 @@ integrationTest('multi research: stopped after one card was written and one fail
   await until(() => state().succeeded === 1 && state().failures.length === 1);
   h.view.multiResearch.stopMultiResearch();
   await until(() => state().status !== 'running');
-  assert.match(h.notices.at(-1), /^Research stopped\. Updated cards: 1\. Cards not done: 1; their content has not changed\. Failed: B\. To try again, press “Retry failed cards”/, h.notices.at(-1));
+  assert.deepEqual(plain(left().done), ['A']); assert.deepEqual(plain(left().left), ['failed:B']); assert.deepEqual(plain(h.notices), []);
 });
 integrationTest('multi research: a topic that became busy before dispatch is skipped, not failed', async () => {
   const h = await multiResearchHarness([...'ABCDEFGHIJKLM']);
+  const left = watchDone(h.view);
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
   await h.view.multiResearch.startMultiResearch(h.request);
   await until(() => h.runs.length === 12);
@@ -1269,19 +1257,21 @@ integrationTest('multi research: a topic that became busy before dispatch is ski
   assert.equal(h.runs.length, 12);
   const state = h.plugin.expansionBatches.get(h.key);
   assert.equal(state.failures.length, 0);
-  assert.equal(h.notices.at(-1), 'Research finished, updated cards: 12. Skipped 1 cards that are already running AI.');
+  assert.equal(left().done.length, 12); assert.deepEqual(plain(left().left), []); assert.deepEqual(plain(h.notices), []);
 });
-integrationTest('multi research summary counts only successful topics as succeeded', async () => {
+integrationTest('multi research marks only the cards it wrote', async () => {
   const h = await multiResearchHarness(['A', 'B']);
+  const left = watchDone(h.view);
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
   await h.view.multiResearch.startMultiResearch(h.request);
   await until(() => h.runs.length === 2);
   h.finish.get('A')('boom'); h.finish.get('B')();
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
-  assert.equal(h.notices.at(-1), 'Research finished, updated cards: 1. Failed: A. To try again, press “Retry failed cards” at the top of the map.');
+  assert.deepEqual(plain(left().done), ['B']); assert.deepEqual(plain(left().left), ['failed:A']);
 });
-integrationTest('multi research: a look-up again the chat asked for fails: the notice points back to the chat, and the map keeps no second retry button', async () => {
+integrationTest('multi research: a look-up again the chat asked for fails: the list points back to the chat, and the map keeps no second retry button', async () => {
   const h = await multiResearchHarness(['A']);
+  const left = watchDone(h.view);
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
   const told = [];
   await h.view.multiResearch.startMultiResearch({ ...h.request, superseded: ['Old.'] }, undefined, undefined, result => told.push(result));
@@ -1289,17 +1279,18 @@ integrationTest('multi research: a look-up again the chat asked for fails: the n
   h.finish.get('A')('boom');
   await until(() => told.length === 1);
   assert.equal(told[0].failed, 1);
-  assert.match(h.notices.at(-1), /The answer has not changed\. .*button under the answer/);
+  assert.match(left().items[0].why, /The answer has not changed\. .*button under the answer/);
   assert.equal(h.plugin.expansionBatches.has(h.key), false);
 });
-integrationTest('multi research summary of a run that went well is one short sentence: no zeros, no settings', async () => {
+integrationTest('a multi research that went well says nothing: its card is marked', async () => {
   const h = await multiResearchHarness(['A']);
+  const left = watchDone(h.view);
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));
   await h.view.multiResearch.startMultiResearch({ ...h.request, researchDepth: 'normal', imagesOff: true, videosRequired: true });
   await until(() => h.runs.length === 1);
   h.finish.get('A')();
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');
-  assert.equal(h.notices.at(-1), 'Research finished, updated cards: 1.');
+  assert.deepEqual(plain(left().done), ['A']); assert.deepEqual(plain(h.notices), []);
 });
 const templateSection = (id, name, extra = {}) => ({ id, name, description: '', role: 'none', aliases: [], ...extra });
 const testTemplate = (id, names) => ({ id, name: `Template ${id}`, sections: names.map((name, index) => templateSection(`${id}-${index}`, name)) });

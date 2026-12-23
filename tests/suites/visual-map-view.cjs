@@ -15,7 +15,7 @@ integrationTest('node plus adds a child without opening a duplicate right-click 
     createEl(name, options) { const child = element(name); child.text = options?.text; this.children.push(child); if (name === 'button') buttons.push(child); return child; },
     createSpan(options) { const child = element('span'); child.text = options?.text; this.children.push(child); return child; },
     setAttr(name, value) { this[name] = value; }, addClass(name) { this.cls = name; }, toggleClass(name, on) { this.toggled = [name, on]; }, setPointerCapture() {},
-    addEventListener(name, handler) { events.set(`${tag}:${name}`, handler); if (tag === 'button') this.click = handler; }, removeEventListener() {}, querySelector() { return null; }
+    addEventListener(name, handler) { events.set(`${tag}:${name}`, handler); if (tag === 'button') this.click = handler; }, removeEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; }
   });
   const topic = node('parent');
   let detailsShown = false;
@@ -80,7 +80,7 @@ integrationTest('map cards keep the generic map actions; no card exposes an AIM 
     createEl(name, options) { const child = makeElement(name, buttons); child.text = options?.text; this.children.push(child); if (name === 'button') buttons.push(child); return child; },
     createSpan(options) { const child = makeElement('span', buttons); child.text = options?.text; this.children.push(child); return child; },
     setAttr(name, value) { this[name] = value; }, addClass(name) { this.cls = name; }, setPointerCapture() {},
-    addEventListener() {}, removeEventListener() {}, querySelector() { return null; }
+    addEventListener() {}, removeEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; }
   });
   const topic = node('topic');
   const render = doc => {
@@ -109,7 +109,7 @@ integrationTest('a topic waiting in a research batch shows a scheduled frame and
     createEl(name, options) { const child = element(name); child.text = options?.text; child.cls = options?.cls; this.children.push(child); return child; },
     createSpan(options) { const child = element('span'); child.text = options?.text; child.cls = options?.cls; this.children.push(child); return child; },
     setAttr(name, value) { this[name] = value; }, addClass(name) { this.cls = name; },
-    addEventListener() {}, removeEventListener() {}, querySelector() { return null; }, setPointerCapture() {}
+    addEventListener() {}, removeEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; }, setPointerCapture() {}
   });
   const all = (root, predicate) => [...(predicate(root) ? [root] : []), ...root.children.flatMap(child => all(child, predicate))];
   const topic = node('waiting');
@@ -280,7 +280,7 @@ test('card shows a Format not met badge with the issues as tooltip', () => {
     createEl(name, options) { const child = element(name); child.text = options?.text; this.children.push(child); return child; },
     createSpan(options) { const child = element('span'); child.text = options?.text; child.cls = options?.cls; this.children.push(child); return child; },
     setAttr(name, value) { this[name] = value; }, addClass(name) { this.cls = name; },
-    addEventListener() {}, removeEventListener() {}, querySelector() { return null; }, setPointerCapture() {}
+    addEventListener() {}, removeEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; }, setPointerCapture() {}
   });
   const find = (item, predicate) => predicate(item) ? item : item.children.map(child => find(child, predicate)).find(Boolean);
   const topic = node('topic');
@@ -1376,7 +1376,7 @@ integrationTest('outline toggles report aria-expanded and the open topic row rep
     createEl(name, value = {}) { const child = element(name, value); this.children.push(child); return child; },
     createSpan(value = {}) { const child = element('span', typeof value === 'string' ? { cls: value } : value); this.children.push(child); return child; },
     addClass(value) { this.cls = `${this.cls} ${value}`.trim(); }, setAttr(name, value) { this[name] = value; }, addEventListener(name, handler) { this.handlers = { ...this.handlers, [name]: handler }; }, remove() {},
-    empty() { this.children = []; }, querySelector() { return null; } });
+    empty() { this.children = []; }, querySelector() { return null; }, querySelectorAll() { return []; } });
   const root = node('root'), child = node('child', root.id), grand = node('grand', child.id);
   const view = new OutlineView({ app: {} }, async () => {}); view.contentEl = element('content');
   view.activePath = 'child.md';
@@ -4983,13 +4983,7 @@ test('B17 styles: the narrow header hides all but title, undo and ⋯; the chat 
   assert.match(css, /\.vam-view\.is-header-narrow \.vam-aim-statusbar, \.vam-view\.is-header-narrow \.vam-integration-progress \{[^}]*flex-wrap: nowrap;/);
   assert.match(css, /\.vam-view\.is-header-narrow \.vam-aim-statusbar > span, \.vam-view\.is-header-narrow \.vam-integration-progress > span \{[^}]*text-overflow: ellipsis;/);
   assert.match(css, /\.vam-view\.is-header-narrow \.vam-aim-statusbar > button, \.vam-view\.is-header-narrow \.vam-integration-progress > button \{[^}]*flex: none;/);
-  const pinned = css.match(/\.vam-view\.is-header-narrow \.vam-multi-research-statusbar \{([^}]*)\}/);
-  assert.ok(pinned, 'narrow research bar rule');
-  assert.match(pinned[1], /position: sticky;/); assert.match(pinned[1], /top: 0;/);
-  const zOf = re => Number(css.match(re)[1]);
-  const barZ = Number(pinned[1].match(/z-index: (\d+);/)[1]);
-  assert.ok(barZ > zOf(/\.vam-selection-bar \{[^}]*z-index: (\d+)/), 'above the selection bar');
-  assert.ok(!/\.vam-zoom-controls \{[^}]*z-index: (\d+)/.test(css) || barZ > zOf(/\.vam-zoom-controls \{[^}]*z-index: (\d+)/), 'above the zoom bar');
+  assert.doesNotMatch(css, /vam-multi-research-statusbar/, 'a research has no bar of its own: its count and Stop are in the header');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/canvas-chrome.ts'), 'utf8');
   assert.match(source, /const CHAT_RAIL_WIDTH = 28;/);
 });

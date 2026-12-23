@@ -66,6 +66,7 @@ export class TrustInfoModal extends Modal {
         left.open();
       });
     }
+    contentEl.createEl("p", { cls: "vam-trust-note", text: t("ui.trust_sheets") });
     contentEl.createEl("p", { cls: "vam-trust-note", text: t("ui.trust_note") });
   }
   onClose(): void {

@@ -288,6 +288,7 @@ export class TopicIntegration {
       // Stopping the run ends its charts too.
       queueCharts: (job: QueuedCharts) => this.host.queueCharts({ ...job, owner: signal }),
       ...(planRun?.rewrite ? { rewrite: true } : {}),
+      ...(planRun ? { inFullResearch: true } : {}),
       ...(runOnce ? { runOnce } : {})
     };
     const done = await this.integrateSubtree(
@@ -327,6 +328,8 @@ export class TopicIntegration {
       /** The planned card's own share of the requirements (see {@link trustedPlanText}); kept like the brief and dropped when the run ends. */
       planUserText?: string;
       rewrite?: boolean;
+      /** The run is a full research (also of the cards below). */
+      inFullResearch?: boolean;
       /** A planned batch's parent: no rewrite means the user's own update mode, never the fresh that research all's integration picks. */
       keepUpdateMode?: boolean;
       noteStyle?: TaskOptions["noteStyle"];
@@ -378,6 +381,7 @@ export class TopicIntegration {
           signal,
           onProgress: () => {},
           ...(extra.rewrite ? { updateMode: "fresh" as const } : {}),
+          ...(extra.inFullResearch ? { inFullResearch: true } : {}),
           ...(extra.keepUpdateMode ? { keepUpdateMode: true } : {}),
           ...(extra.noteStyle ? { noteStyle: extra.noteStyle } : {}),
           ...(extra.runOnce ? { runOnce: extra.runOnce } : {})
@@ -480,6 +484,7 @@ export class TopicIntegration {
       steer: options?.steer,
       ...(scope ? { sendAgain: true } : {}),
       ...(options?.batched ? { batched: true } : {}),
+      ...(options?.inFullResearch ? { inFullResearch: true } : {}),
       prepare: async (note, runSignal) => {
         if (!children.length && !selectedSources.some(group => group.documents.length))
           return t("ui.choose_another_note_source_first");

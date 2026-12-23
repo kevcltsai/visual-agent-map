@@ -349,19 +349,26 @@ const cellsIn = (row: string): string[] =>
     .split(/(?<!\\)\|/)
     .slice(1, -1)
     .map(cell => cell.trim());
-/** A cell that says there is no source or data. */
+/** A cell that says nothing was found, and one that says there is no source: beside a source link only the second is wrong. */
 const SAYS_NONE =
-  /^(?:[無无]|沒有?|没有?|未|查無|查无|\bno\b|\bnone\b).{0,12}(?:來源|来源|資料|资料|數據|数据|證據|证据|查到|找到|sources?|data|evidence|found)|^(?:not found|unknown|—|-)$/i;
-/** Whether `after` is the table row `before` put right: the same cells under the same name, and none still says that nothing was found. */
+  /^(?:(?:[無无]|沒有?|没有?|查無|查无|\bno\b|\bnone\b).{0,12}(?:來源|来源|資料|资料|數據|数据|證據|证据|查到|找到|sources?|data|evidence|found)|未(?:查到|找到)|not found\b|unknown$|[—-]$)/i;
+const NO_SOURCE = /^(?:[無无]|沒有?|没有?|查無|查无|未(?:查到|找到)|\bno\b).{0,12}(?:來源|来源|sources?\b)/i;
+/**
+ * Whether `after` is the table row `before` put right: the same cells under the same name, one that said nothing was found says something
+ * now, and none says that there is no source. Another column may rightly go on saying that nothing was found.
+ */
 export function rowPutRight(before: string, after: string): boolean {
   const was = cellsIn(before);
   const now = cellsIn(after);
+  const empty = (cell: string): boolean => !cell || SAYS_NONE.test(cell);
+  const filled = (cell: string, at: number): boolean => at > 0 && cell !== was[at] && !empty(cell);
+  const hadNone = was.some((cell, at) => at > 0 && empty(cell));
   return (
     /^\s*\|.*\|\s*$/.test(after) &&
     now.length === was.length &&
     now[0] === was[0] &&
-    now.some((cell, at) => at > 0 && cell !== was[at]) &&
-    now.every((cell, at) => at === 0 || (!!cell && !SAYS_NONE.test(cell)))
+    now.some((cell, at) => filled(cell, at) && (!hadNone || empty(was[at]))) &&
+    !now.some((cell, at) => at > 0 && NO_SOURCE.test(cell))
   );
 }
 

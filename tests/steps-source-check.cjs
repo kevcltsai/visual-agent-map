@@ -209,3 +209,15 @@ test('a table row that says nothing was found is put right whole, or left alone 
   const again = check.reworded(cited[0], answers[0], [{ quote: row, replacement: right }], sources);
   assert.equal(again.sentence.text, '站: 奧斯陸; 人次: 31.2 million 人次; 確定度: 一個來源');
 });
+
+test('another column of the row may go on saying that nothing was found, but not that there is no source', () => {
+  for (const [before, after, right] of [
+    ['| 護目鏡 | 沒有查到 | 沒有查到 |', '| 護目鏡 | 可減輕刺激 | 沒有查到 |', true],
+    ['| 護目鏡 | 無已核對來源 | — |', '| 護目鏡 | 可減輕刺激 | — |', true],
+    ['| 護目鏡 | 無已核對來源 | 資料不足 |', '| 護目鏡 | 可減輕刺激 | 未經同行審查的數據 |', true],
+    ['| Goggles | no source | unknown |', '| Goggles | an option | unknown |', true],
+    ['| 護目鏡 | 無已核對來源 | — |', '| 護目鏡 | 無已核對來源 | 可減輕刺激 |', false],
+    ['| 護目鏡 | 沒有查到 | 低 |', '| 護目鏡 | 沒有查到 | 高 |', false],
+    ['| 護目鏡 | 沒有查到 | 低 |', '| 護目鏡 | 沒查到 | 低 |', false]
+  ]) assert.equal(check.rowPutRight(before, after), right, after);
+});

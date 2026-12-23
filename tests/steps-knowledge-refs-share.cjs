@@ -81,7 +81,7 @@ test('13: the translation plumbing reads no refs: no source file of share-transl
 
 test('13: the viewer draws the title and the mark with textContent, imports nothing from share-format at run time, and every language has both strings', () => {
   const source = read('experiences/sharing/viewer/main.ts');
-  assert.match(source, /title\.textContent = ref\.title/);
+  assert.match(source, /"vam-knowledge-ref-title", ref\.title \?\? ui\.refUnavailable/);
   assert.match(source, /ui\.refUnavailable/);
   assert.equal(/import\s+(?!type)[^;]*share-format/.test(source), false, 'type-only import of share-format');
   assert.equal(/innerHTML/.test(source.slice(source.indexOf('function renderRefs'), source.indexOf('function renderCards'))), false);
@@ -93,8 +93,8 @@ test('13: the viewer draws the title and the mark with textContent, imports noth
   assert.equal(text.shareViewerUiFor('zh-TW').refUnavailable, '無法取用的引用');
   assert.equal(ui.SHARE_VIEWER_UI_DEFAULT.refLabel, 'Reference');
   const bundle = load('experiences/sharing/viewer-bundle.generated.ts');
-  assert.ok(bundle.SHARE_VIEWER_JS.includes('vam-ref-node'), 'the generated viewer draws references (npm run build)');
-  assert.ok(bundle.SHARE_VIEWER_CSS.includes('.vam-ref-node'));
+  assert.ok(bundle.SHARE_VIEWER_JS.includes('vam-knowledge-ref'), 'the generated viewer draws references (npm run build)');
+  assert.ok(bundle.SHARE_VIEWER_CSS.includes('.vam-knowledge-ref'));
 });
 
 // ---- exports (acceptance 14) ---------------------------------------------------------------------------------------

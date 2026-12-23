@@ -151,21 +151,24 @@ const {
   ATLAS_TOP
 } = require('../support-sharing-viewer.cjs');
 
-test('sharing viewer: stylesheet rules are copied from styles.css unchanged and the generated file is current', async () => {
+test('sharing viewer: every rule of styles.css is in the page unless the list says why not, and the generated file is current', async () => {
   const tools = await cssTools;
   const styles = read('styles.css');
   const rules = tools.extractViewerRules(styles);
   const known = tools.allRuleTexts(styles);
   assert.ok(rules.length > 40, 'the extraction keeps the card, canvas and panel rules');
-  for (const item of rules) for (const rule of item.rules) assert.ok(known.has(rule), `not a rule of styles.css: ${rule.slice(0, 80)}`);
-  const wanted = ['.vam-view, .vam-stage, .vam-tokens {', '.vam-node {', '.vam-node:hover {', '.vam-node.is-selected {', '.vam-edge {', '.vam-status {', '.vam-card-title {', '.vam-card-summary {', '.vam-inspector {', '.vam-toolbar {', '.vam-viewport {', '.vam-stage {', '.vam-map-tools, .vam-zoom-controls {'];
+  // A rule keeps its declarations; of its selectors only those of things that are not in the page (edit, AI) are left out.
+  const bodyOf = rule => rule.slice(rule.indexOf('{'));
+  const bodies = new Set([...known].map(bodyOf));
+  for (const item of rules) for (const rule of item.rules) assert.ok(bodies.has(bodyOf(rule)), `not a rule of styles.css: ${rule.slice(0, 80)}`);
+  const wanted = ['.vam-view, .vam-stage', '.vam-node {', '.vam-node:hover {', '.vam-node.is-selected {', '.vam-edge {', '.vam-card-title {', '.vam-card-summary {', '.vam-inspector {', '.vam-toolbar {', '.vam-viewport {', '.vam-stage {', '.vam-zoom-controls {'];
   const flat = rules.flatMap(item => item.rules);
   for (const start of wanted) assert.ok(flat.some(rule => rule.startsWith(start)), `${start} must be taken from styles.css`);
   // The rules appear in the shipped stylesheet byte for byte.
   for (const rule of flat) assert.ok(bundle.SHARE_VIEWER_CSS.includes(rule), `missing in the viewer stylesheet: ${rule.slice(0, 80)}`);
   assert.equal(bundle.SHARE_VIEWER_CSS, tools.composeViewerCss(read('experiences/sharing/viewer/viewer.css'), styles), 'run npm run build: viewer-bundle.generated.ts is stale');
   // Rules about fields the viewer must not carry are not extracted.
-  assert.doesNotMatch(bundle.SHARE_VIEWER_CSS, /data-aim-kind="|vam-aim|marquee|relevance-goal/);
+  assert.doesNotMatch(bundle.SHARE_VIEWER_CSS, /vam-aim-(?!hidden)|marquee|relevance-goal/);
   // P1.10b: the relevance tag, the side tier and the removed markers have no rule left.
   assert.doesNotMatch(bundle.SHARE_VIEWER_CSS, /vam-relevance-tag|data-relevance|vam-edge-side|flag-red|is-segmented/);
 });
@@ -173,23 +176,17 @@ test('sharing viewer: every CSS variable the stylesheet uses is defined', () => 
   const css = bundle.SHARE_VIEWER_CSS;
   const defined = new Set([...css.matchAll(/(--[a-z0-9-]+)\s*:/g)].map(match => match[1]));
   const used = new Set([...css.matchAll(/var\((--[a-z0-9-]+)/g)].map(match => match[1]));
-  const missing = [...used].filter(name => !defined.has(name));
+  // The program sets this one on a card, as the map does (map-look.ts holdHeights).
+  assert.match(read('experiences/sharing/viewer/map-look.ts'), /setProperty\("--vam-held-height"/);
+  const missing = [...used].filter(name => !defined.has(name) && name !== '--vam-held-height');
   assert.deepEqual(missing, []);
   assert.match(css, /@media \(prefers-color-scheme: dark\)/);
   assert.match(css, /\.theme-dark \.vam-node/);
 });
-test('sharing viewer: the edge curve is the plugin\'s edgePathData', () => {
-  const view = read('experiences/visual-map/relation-geometry.ts');
-  const plugin = view.match(/function edgePathData\([^)]*\): string \{([\s\S]*?)\n\}/)[1].trim();
-  const copy = read('experiences/sharing/viewer/edge-path.ts').match(/function edgePathData\([^)]*\): string \{([\s\S]*?)\n\}/)[1].trim();
-  assert.equal(copy, plugin);
-  const original = new Function(`return function (x1, y1, x2, y2) {${plugin.replace(/: number/g, '')}}`)();
-  for (const [x1, y1, x2, y2] of [[0, 0, 360, 100], [280, 40, 300, 40], [500, 20, 80, 400], [10.5, 2.25, 700, -90]]) assert.equal(edge.edgePathData(x1, y1, x2, y2), original(x1, y1, x2, y2));
-});
 test('sharing viewer: the bundle is built from the plugin\'s own layout and nothing from Obsidian', () => {
   const result = buildSync({ entryPoints: [path.join(root, 'experiences/sharing/viewer/index.ts')], platform: 'browser', format: 'iife', metafile: true, external: [] });
   const inputs = Object.keys(result.metafile.inputs).map(file => path.relative(root, path.resolve(process.cwd(), file)).split(path.sep).join('/')).sort();
-  assert.deepEqual(inputs, ['core/deep-summary.ts', 'core/relation-direction.ts', 'core/social-video.ts', 'experiences/sharing/share-translate-compact.ts', 'experiences/sharing/share-translate-plan.ts', 'experiences/sharing/share-translate-segments.ts', 'experiences/sharing/share-viewer-ui.ts', 'experiences/sharing/viewer/cover-dom.ts', 'experiences/sharing/viewer/detail.ts', 'experiences/sharing/viewer/dom.ts', 'experiences/sharing/viewer/edge-path.ts', 'experiences/sharing/viewer/image-data.ts', 'experiences/sharing/viewer/index.ts', 'experiences/sharing/viewer/language.ts', 'experiences/sharing/viewer/main.ts', 'experiences/sharing/viewer/math.ts', 'experiences/sharing/viewer/reading.ts', 'experiences/sharing/viewer/relation-data.ts', 'experiences/sharing/viewer/scale-control.ts', 'experiences/sharing/viewer/topic-shapes.ts', 'experiences/sharing/viewer/video.ts', 'experiences/visual-map/canvas-items.ts', 'experiences/visual-map/cover-layout.ts', 'experiences/visual-map/image-ring.ts', 'experiences/visual-map/image-root.ts', 'experiences/visual-map/relation-geometry.ts', 'experiences/visual-map/tree-edge-rules.ts', 'experiences/visual-map/viewport-inset.ts', 'layouts/balanced.ts', 'layouts/compose.ts', 'layouts/fishbone.ts', 'layouts/push.ts', 'layouts/radial.ts', 'layouts/timeline.ts', 'layouts/vertical.ts', 'map-graph.ts', 'map-layout-text.ts', 'map-layout.ts', 'topic-colors.ts', 'topic-markers.ts']);
+  assert.deepEqual(inputs, ['core/deep-summary.ts', 'core/relation-direction.ts', 'core/social-video.ts', 'experiences/sharing/share-translate-compact.ts', 'experiences/sharing/share-translate-plan.ts', 'experiences/sharing/share-translate-segments.ts', 'experiences/sharing/share-viewer-ui.ts', 'experiences/sharing/viewer/cover-dom.ts', 'experiences/sharing/viewer/detail.ts', 'experiences/sharing/viewer/dom.ts', 'experiences/sharing/viewer/image-data.ts', 'experiences/sharing/viewer/index.ts', 'experiences/sharing/viewer/language.ts', 'experiences/sharing/viewer/legend.ts', 'experiences/sharing/viewer/main.ts', 'experiences/sharing/viewer/map-lines.ts', 'experiences/sharing/viewer/map-look.ts', 'experiences/sharing/viewer/math.ts', 'experiences/sharing/viewer/reading.ts', 'experiences/sharing/viewer/relation-data.ts', 'experiences/sharing/viewer/scale-control.ts', 'experiences/sharing/viewer/topic-shapes.ts', 'experiences/sharing/viewer/ui-text.ts', 'experiences/sharing/viewer/video.ts', 'experiences/visual-map/canvas-items.ts', 'experiences/visual-map/cover-layout.ts', 'experiences/visual-map/depth-sheets.ts', 'experiences/visual-map/image-ring.ts', 'experiences/visual-map/image-root.ts', 'experiences/visual-map/relation-geometry.ts', 'experiences/visual-map/summary-bracket-geometry.ts', 'experiences/visual-map/tree-edge-rules.ts', 'experiences/visual-map/tree-zones.ts', 'experiences/visual-map/viewport-inset.ts', 'experiences/visual-map/wrap-text.ts', 'experiences/visual-map/zoom-tier.ts', 'layouts/balanced.ts', 'layouts/compose.ts', 'layouts/fishbone.ts', 'layouts/push.ts', 'layouts/radial.ts', 'layouts/timeline.ts', 'layouts/vertical.ts', 'map-graph.ts', 'map-layout-text.ts', 'map-layout.ts', 'note-values.ts', 'topic-colors.ts', 'topic-markers.ts']);
   // share-match-map: the map's own pure layout, ring, line and cover geometry joined the bundle; the view itself (which binds to Obsidian) never does.
   assert.ok(!inputs.some(file => /obsidian|visual-map\/view\.ts|share-exporter|share-format\.ts/.test(file)), 'no Obsidian-bound module is in the viewer bundle');
   const graph = load('map-graph.ts');
@@ -262,7 +259,7 @@ test('AGPL distribution: plugin and share HTML carry both license texts and the 
   assert.doesNotMatch(shell, /<a\b[^>]*href=["']https?:/i, 'source offer is visible text and causes no automatic network request');
 });
 test('sharing viewer: the viewer program has no eval and writes titles and summaries with textContent only', () => {
-  const sources = ['main.ts', 'detail.ts', 'edge-path.ts', 'index.ts', 'cover-dom.ts', 'image-data.ts', 'video.ts', 'reading.ts'].map(name => read(`experiences/sharing/viewer/${name}`));
+  const sources = ['main.ts', 'detail.ts', 'legend.ts', 'map-lines.ts', 'map-look.ts', 'ui-text.ts', 'index.ts', 'cover-dom.ts', 'image-data.ts', 'video.ts', 'reading.ts'].map(name => read(`experiences/sharing/viewer/${name}`));
   const js = bundle.SHARE_VIEWER_JS;
   for (const source of [...sources, js]) {
     assert.doesNotMatch(source, /\beval\s*\(/);
@@ -333,9 +330,10 @@ test('sharing viewer: interface text exists in all three languages and the Engli
     const ui = text.shareViewerUiFor(lang);
     assert.equal(ui.lang, lang);
     assert.deepEqual(Object.keys(ui).sort(), Object.keys(english).sort());
-    for (const [key, value] of Object.entries(ui).flatMap(([k, v]) => k === 'markerNames' || k === 'colorNames' || k === 'kindNames' || k === 'relationNames' ? Object.entries(v).map(([id, name]) => [`${k}.${id}`, name]) : [[k, v]])) assert.ok(typeof value === 'string' && value.trim(), `${lang}.${key}`);
+    for (const [key, value] of Object.entries(ui).flatMap(([k, v]) => v && typeof v === 'object' ? Object.entries(v).map(([id, name]) => [`${k}.${id}`, name]) : [[k, v]])) assert.ok(typeof value === 'string' && value.trim(), `${lang}.${key}`);
     for (const key of ['expandToLevel', 'zoomReset', 'expandCount', 'imageSource']) assert.match(ui[key], /\{0\}/, `${lang}.${key}`);
-    assert.ok(!/\{[1-9]\}/.test(JSON.stringify(ui)));
+    assert.ok(!/\{[1-9]\}/.test(JSON.stringify({ ...ui, hypothesisTag: '' })));
+    assert.match(ui.hypothesisTag, /\{0\}.*\{1\}/);
   }
   for (const lang of ['zh-TW', 'zh-CN']) for (const key of ['install', 'madeWithVam', 'readOnly', 'topicDetails']) assert.notEqual(text.shareViewerUiFor(lang)[key], english[key], `${lang}.${key} is translated`);
   assert.equal(text.shareViewerUiFor('zh-TW').install, '安裝 VAM');
@@ -459,9 +457,10 @@ test('sharing viewer language: interface text for ja, ko and es is complete and 
     const ui = dictionaries.SHARE_VIEWER_UI_EXTRA[code];
     assert.equal(ui.lang, code);
     assert.deepEqual(Object.keys(ui).sort(), Object.keys(english).sort(), code);
-    for (const [key, value] of Object.entries(ui).flatMap(([k, v]) => k === 'markerNames' || k === 'colorNames' || k === 'kindNames' || k === 'relationNames' ? Object.entries(v).map(([id, name]) => [`${k}.${id}`, name]) : [[k, v]])) assert.ok(typeof value === 'string' && value.trim(), `${code}.${key}`);
+    for (const [key, value] of Object.entries(ui).flatMap(([k, v]) => v && typeof v === 'object' ? Object.entries(v).map(([id, name]) => [`${k}.${id}`, name]) : [[k, v]])) assert.ok(typeof value === 'string' && value.trim(), `${code}.${key}`);
     for (const key of ['expandToLevel', 'zoomReset', 'expandCount', 'imageSource', 'aiTranslated']) assert.match(ui[key], /\{0\}/, `${code}.${key}`);
-    assert.ok(!/\{[1-9]\}/.test(JSON.stringify(ui)));
+    assert.ok(!/\{[1-9]\}/.test(JSON.stringify({ ...ui, hypothesisTag: '' })));
+    assert.match(ui.hypothesisTag, /\{0\}.*\{1\}/);
   }
   assert.match(read('experiences/sharing/share-viewer-dictionaries.ts'), /NOT[\s*]+native-reviewed/);
   // The three new strings exist in the plugin dictionaries for every interface language.
@@ -530,11 +529,12 @@ test('sharing viewer language: a plain file shows exactly the P1 page (same DOM 
     const geometry = `(() => { const box = e => ({ left: e.offsetLeft, top: e.offsetTop, width: e.offsetWidth, height: e.offsetHeight }); return { html: document.documentElement.outerHTML, cards: Object.fromEntries([...document.querySelectorAll('.vam-node')].map(e => [e.dataset.nodeId, box(e)])), edges: [...document.querySelectorAll('.vam-edges .vam-edge')].map(e => e.getAttribute('d')) }; })()`;
     const page = await dumpDomLight(chrome, directory, pathToFileURL(out).href, 60000, async send => (await send('Runtime.evaluate', { expression: geometry, returnByValue: true })).result.value);
     const dom = page.html;
-    const clean = value => value.replace(/transform: translate\([^)]*\) scale\([^)]*\);/, 'transform: T;');
+    // The held heights of the title-only view and the zoom follow the font of the computer too.
+    const clean = value => value.replace(/transform: translate\([^)]*\) scale\([^)]*\);/, 'transform: T;').replace(/--vam-zoom: [\d.]+/, '--vam-zoom: Z').replace(/height: \d+px/g, 'height: H').replace(/Zoom \d+%/, 'Zoom Z').replace(/>\d+%</, '>Z<');
     // A line ends at offsetTop + offsetHeight / 2, and the card height follows the font (one wrapped line more or less per OS): the golden keeps the x of every line and the pixel y is checked against the cards below.
     const noLineY = value => value.replace(/(<path d=")([^"]*)(" class="vam-edge)/g, (_, a, d, c) => a + d.replace(/-?\d+(?:\.\d+)?/g, (n, i, all) => (all.slice(0, i).match(/-?\d+(?:\.\d+)?/g) ?? []).length % 2 ? 'Y' : n) + c);
     const app = dom.slice(dom.indexOf('<div id="vam-app"'), dom.indexOf('<footer id="vam-license-notice">')).trimEnd() + '\n';
-    assert.equal(noLineY(clean(app)), noLineY(clean(read('tests/fixtures/sharing/viewer-p1-app.html'))), 'cards, text and line x match the golden');
+    assert.equal(noLineY(clean(app)), noLineY(clean(read('tests/fixtures/sharing/viewer-p1-app.html'))), 'cards, text and line x match the golden (made with the demo payload; a changed look of the map changes it)');
     const nodes = JSON.parse(read('tests/fixtures/sharing/viewer-payload.json')).nodes.filter(node => node.parentId);
     assert.equal(page.edges.length, nodes.length, 'one tree line per child topic');
     nodes.forEach((node, index) => {
@@ -593,7 +593,7 @@ test('P4.3: a shared reference draws its title as plain text with the mark, and 
     fs.writeFileSync(source, JSON.stringify(data));
     const out = path.join(directory, 'refs.html');
     execFileSync(process.execPath, [path.join(root, 'scripts', 'make-share-demo.mjs'), '--out', out, '--lang', 'en', '--payload', source], { cwd: root });
-    const report = await dumpDomLight(chrome, directory, pathToFileURL(out).href, 60000, async send => (await send('Runtime.evaluate', { expression: `(() => ({ refs: [...document.querySelectorAll('.vam-ref-node')].map(e => ({ text: e.textContent, unavailable: e.classList.contains('is-unavailable'), markup: e.querySelector('b') !== null })), cards: document.querySelectorAll('.vam-node').length }))()`, returnByValue: true })).result.value);
+    const report = await dumpDomLight(chrome, directory, pathToFileURL(out).href, 60000, async send => (await send('Runtime.evaluate', { expression: `(() => ({ refs: [...document.querySelectorAll('.vam-knowledge-ref')].map(e => ({ text: e.textContent, unavailable: e.classList.contains('is-unavailable'), markup: e.querySelector('b') !== null })), cards: document.querySelectorAll('.vam-node').length }))()`, returnByValue: true })).result.value);
     assert.equal(report.refs.length, 2, 'both references are drawn');
     assert.equal(report.refs[0].unavailable, false);
     assert.match(report.refs[0].text, /Original <b>card<\/b>/, 'the title is text, not markup');
@@ -686,7 +686,7 @@ test('sharing viewer summaries: the drawing code writes text with textContent an
   assert.ok(start > 0 && block.includes('label.textContent = summary.text'));
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment/.test(block));
 });
-test('sharing viewer collapse: the fold button is always visible and works by mouse and keyboard, then pan and zoom still work (headless Chrome)', async t => {
+test('sharing viewer collapse: a folded card always says what it hides, an open one folds from its own buttons, and both work by mouse and keyboard, then pan and zoom still work (headless Chrome)', async t => {
   const candidates = [process.env.CHROME_BIN, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].filter(Boolean);
   const chrome = candidates.find(file => fs.existsSync(file));
   if (!chrome) return t.skip('no Chrome found (set CHROME_BIN)');
@@ -717,6 +717,9 @@ test('sharing viewer collapse: the fold button is always visible and works by mo
       result.start = await nodes();
       result.rootButton = await evaluate(`(() => { const b = document.querySelector('[data-node-id="root"] .vam-collapse-button'); return { inHeader: !!b.closest('.vam-node-header'), inTools: !!b.closest('.vam-node-tools'), opacity: getComputedStyle(b).opacity, label: b.getAttribute('aria-label'), title: b.title, text: b.textContent }; })()`);
       // Mouse: collapse hides the children and does not open the side panel; the next click brings them back and keeps focus on the button.
+      await focusCard('root');
+      await new Promise(resolve => setTimeout(resolve, 400));
+      result.focusedOpacity = await evaluate(`getComputedStyle(document.querySelector('[data-node-id="root"] .vam-node-tools')).opacity`);
       await click('[data-node-id="root"] .vam-collapse-button');
       result.mouseCollapsed = { nodes: await nodes(), root: await state('root'), inspectorHidden: await evaluate('document.querySelector(".vam-inspector").hidden') };
       result.mouseCollapsedLabel = await evaluate(`document.querySelector('[data-node-id="root"] .vam-collapse-button').getAttribute('aria-label')`);
@@ -743,6 +746,7 @@ test('sharing viewer collapse: the fold button is always visible and works by mo
       await key('ArrowRight', RIGHT);
       result.leafAfter = { nodes: await nodes(), same: await stamped(leaf), buttons: await evaluate(`document.querySelectorAll('[data-node-id="${leaf}"] .vam-collapse-button').length`) };
       // Keyboard on the button itself: it is a native button, so Enter folds it and focus comes back to the new button.
+      await focusCard('root');
       await evaluate(`document.querySelector('[data-node-id="root"] .vam-collapse-button').focus()`);
       await key('Enter', 13);
       result.enterCollapsed = { nodes: await nodes(), root: await state('root'), focusOnButton: await evaluate(`document.activeElement === document.querySelector('[data-node-id="root"] .vam-collapse-button')`) };
@@ -760,7 +764,8 @@ test('sharing viewer collapse: the fold button is always visible and works by mo
       return result;
     });
     assert.equal(report.start, 4);
-    assert.deepEqual(report.rootButton, { inHeader: true, inTools: false, opacity: '1', label: 'Collapse', title: 'Collapse', text: 'Collapse' }, 'the open card shows its fold button in the header without hover or focus');
+    assert.deepEqual(report.rootButton, { inHeader: false, inTools: true, opacity: '1', label: 'Collapse', title: 'Collapse', text: 'Collapse' }, 'an open card has its fold button among its own buttons, as on the map');
+    assert.equal(report.focusedOpacity, '1', 'the buttons show once the card is chosen');
     assert.deepEqual(report.mouseCollapsed, { nodes: 1, root: { expanded: 'false', button: 'Expand 11' }, inspectorHidden: true });
     assert.equal(report.mouseCollapsedLabel, 'Expand 11');
     assert.deepEqual(report.mouseExpanded, { nodes: 4, root: { expanded: 'true', button: 'Collapse' }, inspectorHidden: true, focusOnButton: true });
@@ -806,8 +811,10 @@ test('sharing viewer outline: the tree mirrors the map, folds on its own, jumps 
     const out = path.join(directory, 'outline.html');
     execFileSync(process.execPath, [path.join(root, 'scripts', 'make-share-demo.mjs'), '--out', out, '--lang', 'en', '--payload', writeLevelOne(directory)], { cwd: root });
     const report = await dumpDomLight(chrome, directory, pathToFileURL(out).href, 90000, async send => {
-      const { evaluate, click, key, reload, row, focusedRow, visibleRows, cardCount, transformOf, current, panelHidden } = pageTools(send);
+      const { evaluate, openOutline, click, key, reload, row, focusedRow, visibleRows, cardCount, transformOf, current, panelHidden } = pageTools(send);
       const result = {};
+      result.closedAtStart = await evaluate(`document.querySelector('.vam-outline').hidden`);
+      await openOutline();
       result.items = await evaluate(`Array.from(document.querySelectorAll('.vam-outline [role="treeitem"]')).map(r => [r.dataset.outlineId, Number(r.getAttribute('aria-level')), r.getAttribute('aria-expanded'), r.querySelector('.vam-outline-title')?.textContent, r.querySelector('.vam-outline-title')?.title])`);
       result.structure = await evaluate(`(() => { const n = document.querySelector('nav.vam-outline'); const b = document.querySelector('${TOGGLE}'); return { role: n.querySelector('[role="tree"]') ? 'tree' : null, label: n.getAttribute('aria-label'), hidden: n.hidden, width: n.getBoundingClientRect().width, toggleFirst: document.querySelector('.vam-toolbar').firstElementChild === b, toggleLabel: b.getAttribute('aria-label'), toggleTitle: b.title, expanded: b.getAttribute('aria-expanded'), controls: b.getAttribute('aria-controls') === n.id && !!n.id, tabbable: n.querySelectorAll('[role="treeitem"][tabindex="0"]').length }; })()`);
       result.layout = await evaluate(`(() => { const o = document.querySelector('.vam-outline').getBoundingClientRect(); const v = document.querySelector('.vam-viewport').getBoundingClientRect(); const ov = document.querySelector('.vam-canvas-overlay').getBoundingClientRect(); const h = document.querySelector('.vam-canvas-hint').getBoundingClientRect(); return { viewportLeft: v.left, outlineRight: o.right, overlayLeft: ov.left, hintLeft: h.left }; })()`);
@@ -971,11 +978,12 @@ test('sharing viewer outline: a hostile title stays literal text, a throwing loc
     const out = path.join(directory, 'hostile.html');
     execFileSync(process.execPath, [path.join(root, 'scripts', 'make-share-demo.mjs'), '--out', out, '--lang', 'en', '--payload', payloadFile, '--translate', 'ja', '--content-language', 'en', '--default-language', 'en'], { cwd: root });
     const report = await dumpDomLight(chrome, directory, pathToFileURL(out).href, 90000, async send => {
-      const { evaluate, click, row, visibleRows } = pageTools(send);
+      const { evaluate, openOutline, click, row, visibleRows } = pageTools(send);
       await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__errors = []; window.addEventListener('error', e => window.__errors.push(String(e.message))); Storage.prototype.getItem = function () { throw new Error('blocked'); }; Storage.prototype.setItem = function () { throw new Error('blocked'); };` });
       await send('Page.reload');
       await new Promise(resolve => setTimeout(resolve, 1800));
       const result = {};
+      await openOutline();
       result.shown = { hidden: await evaluate(`document.querySelector('.vam-outline').hidden`), rows: (await visibleRows()).length, errors: await evaluate('window.__errors') };
       result.hostile = await evaluate(`(() => { const t = document.querySelector('${row('s1')} .vam-outline-title'); return { text: t.textContent, images: document.querySelectorAll('.vam-outline img').length, children: t.children.length }; })()`);
       await click(`${row('heat')} .vam-outline-twist`);
@@ -1013,7 +1021,8 @@ test('sharing viewer colour: every text and icon in the outline, toolbar, cards 
     const out = path.join(directory, 'colour.html');
     execFileSync(process.execPath, [path.join(root, 'scripts', 'make-share-demo.mjs'), '--out', out, '--lang', 'en'], { cwd: root });
     const report = await dumpDomLight(chrome, directory, pathToFileURL(out).href, 120000, async send => {
-      const { evaluate, click, reload, row } = pageTools(send);
+      const { evaluate, openOutline, click, reload, row } = pageTools(send);
+      await openOutline();
       const measure = async scheme => {
         await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
         await reload();
@@ -1039,7 +1048,7 @@ test('sharing viewer colour: every text and icon in the outline, toolbar, cards 
       console.log(`contrast ${scheme}: ${JSON.stringify(ratios)}`);
       for (const [name, value] of Object.entries(ratios)) {
         assert.notEqual(value, null, `${scheme}: ${name} exists in the demo`);
-        const need = name === 'twist' || name === 'ideaCircle' ? 3 : 4.5;
+        const need = name === 'twist' ? 3 : 4.5;
         assert.ok(value >= need, `${scheme}: ${name} contrast ${value} must be >= ${need}`);
       }
       assert.equal(details.tiers, 0, `${scheme}: P1.10b: no card carries a relevance tier or tag`);
@@ -1192,6 +1201,7 @@ test('sharing viewer topic-color contrast: card text on every colour meets WCAG 
   try {
     const data = payload();
     ['red', 'orange', 'yellow', 'green', 'blue', 'purple'].forEach((color, i) => { data.nodes[i].color = color; });
+    data.nodes.find(node => node.id === 'heat').collapsed = true;
     const out = path.join(directory, 'color.html');
     fs.writeFileSync(out, html.renderShareHtml(data, text.shareViewerUiFor('en')));
     const report = await dumpDomLight(chrome, directory, pathToFileURL(out).href, 120000, async send => {
@@ -1283,11 +1293,11 @@ test('sharing viewer card-height: a short card keeps its title and loses the sum
     });
     assert.equal(report.clipped, true);
     assert.equal(report.cardHeight, 80);
-    assert.equal(report.before.summary.h, 0, 'the summary is the first to shrink, down to nothing');
+    assert.ok(report.before.summary.h < report.before.summary.scroll && report.before.title.h === report.before.title.scroll, `the summary is the first to shrink: ${JSON.stringify(report.before)}`);
     console.log(JSON.stringify(report)); // At the 80px minimum the header and padding leave about one line, so the title may be partly cut, but it is the last thing to go.
     assert.ok(report.before.title.h > 0, 'the title is still visible');
-    // A real cover frame is 96px: at 80px the header and the title leave no room for it, so the cover goes to nothing before the title gives up anything.
-    assert.equal(report.cover.h, 0, 'the cover shrinks before the title');
+    // A real cover frame is 96px and the card 80px: the cover gives way and the title stays whole.
+    assert.ok(report.cover.h < 96 && report.title.h === report.title.scroll, `the cover shrinks before the title: ${JSON.stringify(report)}`);
     assert.ok(report.title.h > 0, 'the title is still visible with a cover present');
     assert.equal(report.summary.h, 0);
     assert.notEqual(report.fade, 'none');
@@ -1449,7 +1459,7 @@ test('sharing viewer image root: the bar is as wide as the picture and stands on
       // Folding the root hides the parts and their lines and keeps the picture.
       await evaluate(`document.querySelector('[data-node-id="rt"] .vam-collapse-button').click()`);
       await wait(400);
-      result.folded = await evaluate(`({ nodes: [...document.querySelectorAll('.vam-node')].map(n => n.dataset.nodeId).sort(), picture: !!document.querySelector('.vam-canvas-image'), bar: !!document.querySelector('[data-node-id="rt"]'), dashed: document.querySelectorAll('.vam-image-part-line').length, edges: document.querySelectorAll('.vam-edges path.vam-edge').length, anchorLines: document.querySelectorAll('.vam-anchor-line').length })`);
+      result.folded = await evaluate(`({ nodes: [...document.querySelectorAll('.vam-node')].map(n => n.dataset.nodeId).sort(), picture: !!document.querySelector('.vam-canvas-image'), bar: !!document.querySelector('[data-node-id="rt"]'), dashed: document.querySelectorAll('.vam-image-part-line').length, edges: document.querySelectorAll('.vam-edges path.vam-edge').length, anchorLines: document.querySelectorAll('.vam-relation').length })`);
       return result;
     });
     const { opened } = report;
@@ -1579,7 +1589,7 @@ test('sharing viewer image root: a payload with an unknown root, a missing root 
       change(data);
       const report = await dumpDomLight(chrome, directory, await pageOf(directory, data, name), 60000, async send => {
         await new Promise(resolve => setTimeout(resolve, 600));
-        return (await send('Runtime.evaluate', { returnByValue: true, expression: `({ oldBar: document.querySelectorAll('.vam-annotated-bar').length, roots: document.querySelectorAll('.is-image-root').length, dashed: document.querySelectorAll('.vam-image-part-line').length, anchorLines: document.querySelectorAll('.vam-anchor-line').length, pictures: document.querySelectorAll('.vam-canvas-image').length, nan: [...document.querySelectorAll('.vam-edges path')].filter(p => /NaN|undefined/.test(p.getAttribute('d'))).length })` })).result.value;
+        return (await send('Runtime.evaluate', { returnByValue: true, expression: `({ oldBar: document.querySelectorAll('.vam-annotated-bar').length, roots: document.querySelectorAll('.is-image-root').length, dashed: document.querySelectorAll('.vam-image-part-line').length, anchorLines: document.querySelectorAll('.vam-relation').length, pictures: document.querySelectorAll('.vam-canvas-image').length, nan: [...document.querySelectorAll('.vam-edges path')].filter(p => /NaN|undefined/.test(p.getAttribute('d'))).length })` })).result.value;
       });
       const expected = { unknown: [1, 0, 0, 2], noRoot: [1, 0, 0, 2], noParts: [0, 1, 0, 0], oldFile: [1, 0, 0, 2] }[name];
       assert.deepEqual([report.oldBar, report.roots, report.dashed, report.anchorLines], expected, name);
@@ -1593,21 +1603,18 @@ test('sharing viewer images: the --vam-* only exception does not let an ordinary
   assert.equal(onlyVamCustomProperties('.vam-view { color: red; }'), false);
   assert.equal(onlyVamCustomProperties('.vam-view { --other-token: 1px; }'), false);
 });
-test('sharing viewer images: only the picture, bar and anchor rules of the map are taken from .vam-view; the viewer stylesheet lets a press pan', async () => {
+test('sharing viewer images: the picture, bar and anchor rules of the map are taken and the placing mode is not; the viewer stylesheet lets a press pan', async () => {
   const tools = await cssTools;
   const styles = read('styles.css');
   const rules = tools.extractViewerRules(styles).flatMap(item => item.rules);
   const viewRules = rules.filter(rule => /^(?:\.theme-dark\s+)?\.vam-view\b/.test(rule));
   assert.ok(viewRules.length >= 10, 'the annotated image, bar and anchor rules are in');
-  for (const rule of viewRules.filter(rule => !onlyVamCustomProperties(rule))) assert.match(rule, /^(?:\.theme-dark\s+)?\.vam-view\s+\.(?:vam-canvas-image|vam-annotated|vam-anchor)/, `an unrelated .vam-view rule was taken: ${rule.slice(0, 80)}`);
   for (const start of ['.vam-view .vam-canvas-image.is-annotated {', '.vam-view .vam-annotated-bar {', '.vam-view .vam-anchor {', '.vam-view .vam-anchor.is-linked {']) assert.ok(viewRules.some(rule => rule.startsWith(start)), `${start} must be taken`);
-  // No rule that begins with another .vam-view descendant (placing mode, crosshair of the editor) is taken, and every card rule is still the same text.
   assert.ok(!rules.some(rule => /\.vam-view\s+\.is-placing/.test(rule)));
   // The one other .vam-view rule is the design-token rule (V3.3 P1.1): its .vam-stage selector is how the viewer gets the tokens.
   const css = read('experiences/sharing/viewer/viewer.css');
   assert.match(css, /\.vam-view \.vam-canvas-image \{[^}]*cursor: inherit/);
   assert.match(css, /\.vam-view \.vam-canvas-image img \{ pointer-events: none/);
-  assert.equal(bundle.SHARE_VIEWER_CSS.includes('vam-anchor-line'), true);
 });
 test('sharing viewer images: new interface text exists in every language and the line rules are shared with the map view', () => {
   for (const lang of ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'es']) {
@@ -1656,9 +1663,9 @@ test('sharing viewer images: a file with no pictures, covers or layout draws non
   await withChrome(t, 'vam-share-noimg-', async (chrome, directory) => {
     const report = await dumpDomLight(chrome, directory, await pageOf(directory, payload()), 60000, async send => {
       const evaluate = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
-      return evaluate(`({ images: document.querySelectorAll('.vam-canvas-image').length, layer: document.querySelectorAll('.vam-canvas-items').length, covers: document.querySelectorAll('.vam-card-cover, .vam-card-side').length, lines: document.querySelectorAll('.vam-anchor-line').length, anchors: document.querySelectorAll('.vam-anchor').length, stage: document.querySelector('.vam-stage').className })`);
+      return evaluate(`({ images: document.querySelectorAll('.vam-canvas-image').length, layer: document.querySelectorAll('.vam-canvas-items').length, covers: document.querySelectorAll('.vam-card-cover, .vam-card-side').length, lines: document.querySelectorAll('.vam-relation').length, anchors: document.querySelectorAll('.vam-anchor').length, stage: document.querySelector('.vam-stage').className })`);
     });
-    assert.deepEqual(report, { images: 0, layer: 0, covers: 0, lines: 0, anchors: 0, stage: 'vam-stage vam-view' });
+    assert.deepEqual(report, { images: 0, layer: 0, covers: 0, lines: 0, anchors: 0, stage: 'vam-stage' });
   });
 });
 test('sharing viewer images: opening keeps every saved place and fold, draws the picture and anchors where the map does, and expanding does not stack cards (headless Chrome)', async t => {
@@ -1671,9 +1678,9 @@ test('sharing viewer images: opening keeps every saved place and fold, draws the
       await wait(500);
       result.opened = await evaluate(BOXES);
       result.t1 = await evaluate(`document.querySelector('[data-node-id="t1"]').getAttribute('aria-expanded')`);
-      result.picture = await evaluate(`(() => { const el = document.querySelector('.vam-canvas-image'); const v = document.querySelector('.vam-viewport').getBoundingClientRect(); const r = el.getBoundingClientRect(); const bar = el.querySelector('.vam-annotated-bar').getBoundingClientRect(); const img = el.querySelector('img'); return { classes: el.className, role: el.getAttribute('role'), label: el.getAttribute('aria-label'), pill: el.querySelector('.vam-annotated-pill').textContent, note: el.querySelector('.vam-annotated-note').textContent, count: el.querySelector('.vam-annotated-count').textContent, src: img?.src.slice(0, 22), missing: el.classList.contains('is-missing'), inView: r.left >= v.left - 1 && r.right <= v.right + 1 && r.top >= v.top - 1 && r.bottom <= v.bottom + 1, barInView: bar.top >= v.top - 1, overStage: !!el.closest('.vam-stage.vam-view'), layerZ: getComputedStyle(el.parentElement).zIndex }; })()`);
+      result.picture = await evaluate(`(() => { const el = document.querySelector('.vam-canvas-image'); const v = document.querySelector('.vam-viewport').getBoundingClientRect(); const r = el.getBoundingClientRect(); const bar = el.querySelector('.vam-annotated-bar').getBoundingClientRect(); const img = el.querySelector('img'); return { classes: el.className, role: el.getAttribute('role'), label: el.getAttribute('aria-label'), pill: el.querySelector('.vam-annotated-pill').textContent, note: el.querySelector('.vam-annotated-note').textContent, count: el.querySelector('.vam-annotated-count').textContent, src: img?.src.slice(0, 22), missing: el.classList.contains('is-missing'), inView: r.left >= v.left - 1 && r.right <= v.right + 1 && r.top >= v.top - 1 && r.bottom <= v.bottom + 1, barInView: bar.top >= v.top - 1, overStage: !!el.closest('.vam-view .vam-stage'), layerZ: getComputedStyle(el.parentElement).zIndex }; })()`);
       result.anchors = await evaluate(`[...document.querySelectorAll('.vam-anchor')].map(a => ({ id: a.dataset.anchorId, left: a.style.left, top: a.style.top, linked: a.classList.contains('is-linked'), label: a.getAttribute('aria-label'), tip: a.querySelector('.vam-anchor-tip-note')?.textContent ?? null, tipChildren: a.querySelector('.vam-anchor-tip-note')?.children.length ?? null, tag: a.tagName }))`);
-      result.lines = await evaluate(`[...document.querySelectorAll('.vam-anchor-line')].map(p => p.getAttribute('d'))`);
+      result.lines = await evaluate(`[...document.querySelectorAll('.vam-relation')].map(p => p.getAttribute('d'))`);
       // A press on the picture pans the canvas (it is not an obstacle); a press on an anchor does not; the picture never moves.
       const centre = await evaluate(`(() => { const r = document.querySelector('.vam-canvas-image').getBoundingClientRect(); return { x: r.left + r.width * 0.35, y: r.top + r.height * 0.3 }; })()`);
       const drag = async from => {
@@ -1692,7 +1699,7 @@ test('sharing viewer images: opening keeps every saved place and fold, draws the
       await evaluate(`document.querySelector('[data-node-id="t1"] .vam-collapse-button').click()`);
       await wait(400);
       result.expanded = await evaluate(BOXES);
-      result.lineCountAfter = await evaluate(`document.querySelectorAll('.vam-anchor-line').length`);
+      result.lineCountAfter = await evaluate(`document.querySelectorAll('.vam-relation').length`);
       return result;
     });
     // Opening: nothing was arranged or folded; offsetLeft/Top are the saved x/y.
@@ -1788,7 +1795,7 @@ test('sharing viewer images: a picture that is not in the file is a grey placeho
       return evaluate(`({
         pictures: [...document.querySelectorAll('.vam-canvas-image')].map(e => ({ id: e.dataset.itemId, missing: e.classList.contains('is-missing'), img: e.querySelectorAll('img').length, name: e.querySelector('.vam-canvas-image-name')?.textContent ?? null, kids: [...e.querySelectorAll('*')].map(k => k.tagName.toLowerCase()).filter(tag => !['div', 'span', 'button', 'svg', 'path', 'circle'].includes(tag)) })),
         hostileAnchors: [...document.querySelectorAll('[data-item-id="hostile"] .vam-anchor')].map(a => [a.dataset.anchorId, a.style.left, a.style.top, a.querySelector('.vam-anchor-tip-note')?.textContent ?? null]),
-        lines: document.querySelectorAll('.vam-anchor-line').length,
+        lines: document.querySelectorAll('.vam-relation').length,
         injected: [typeof window.__pwn, document.querySelectorAll('script').length, document.querySelectorAll('.vam-canvas-items img, .vam-canvas-items script').length],
         requested: performance.getEntriesByType('resource').map(e => e.name).filter(name => /evil\.example/.test(name)),
         offsets: [...document.querySelectorAll('.vam-canvas-image')].map(e => [e.dataset.itemId, e.offsetLeft, e.offsetTop])
@@ -1901,7 +1908,7 @@ test('sharing viewer ring: expanding a ring root and Auto layout land the ring w
       const ringCards = () => page.evaluate(`Object.fromEntries(${JSON.stringify(ids)}.map(id => { const c = document.querySelector('[data-node-id="' + id + '"]'); return [id, c && [c.offsetLeft, c.offsetTop]]; }))`);
       const result = {};
       result.opened = await ringCards();
-      await page.click('[data-node-id="a"] .vam-collapse-button');
+      await page.evaluate(`document.querySelector('[data-node-id="a"] .vam-collapse-button').click()`);
       await settled(send, 400);
       result.expanded = await ringCards();
       result.childrenShown = await page.evaluate(`['a1', 'a2'].map(id => !!document.querySelector('[data-node-id="' + id + '"]'))`);

@@ -26,30 +26,46 @@ import { boundaryBounds, type AnnotatedImageItem, type CanvasItem, type TextItem
 import { ringMembers, ringSide } from "../../visual-map/image-ring";
 import { dockImageRoots, imageRootBar, imageRootFollowers } from "../../visual-map/image-root";
 import {
+  pointToBoxLabelPoint,
   pointToBoxPathData,
+  pointToBoxStraightLabelPoint,
   pointToBoxStraightPathData,
   relationAxisFor,
   relationLabelPoint,
+  edgePathData,
   relationPathData,
   treeEdgePathData,
   fishboneSpinePathData,
   type RelationBox
 } from "../../visual-map/relation-geometry";
 import { branchDirectionResolver, edgeBoxReader, lineKind, treeDepthResolver } from "../../visual-map/tree-edge-rules";
+import { drawSheets } from "../../visual-map/depth-sheets";
+import { zoneTrees } from "../../visual-map/tree-zones";
+import { nextZoomTier, TOOLS_MIN_ZOOM, type ZoomTier } from "../../visual-map/zoom-tier";
 import { fitViewport, focusViewport, insetFromRects, type MapViewport } from "../../visual-map/viewport-inset";
 import type { ShareNodePayload, ShareNodeTranslation, SharePayload } from "../share-format";
-import { SHARE_VIEWER_UI_DEFAULT, type ShareViewerUi } from "../share-viewer-ui";
+import {
+  avoidBracketObstacles,
+  bracketShape,
+  type BracketRect,
+  type BracketSide
+} from "../../visual-map/summary-bracket-geometry";
+import { wrapText } from "../../visual-map/wrap-text";
+import type { ShareViewerUi } from "../share-viewer-ui";
 import { isCompactEntry } from "../share-translate-compact";
 import { fillDetail, fillTranslatedDetail, linkRow } from "./detail";
-import { edgePathData } from "./edge-path";
 import { shownEnds } from "../../../core/relation-direction";
 import { createViewerElement } from "./dom";
 import { createReading, type Reading, type ReadingEntry } from "./reading";
-import { readTopicColor, readTopicStyle, TOPIC_COLORS, type TopicColor } from "../../../topic-colors";
+import { readTopicColor, readTopicStyle, type TopicColor } from "../../../topic-colors";
 import { markerSymbol, readTopicMarkers, type TopicMarker } from "../../../topic-markers";
 import { pickShareLanguage, shareLanguageKey, shareReadKey } from "./language";
 import { buildCover, placeCardCover, removeCardCover } from "./cover-dom";
 import { readCover, readImages, type ViewerCover, type ViewerImage } from "./image-data";
+import { createLegend } from "./legend";
+import { lightRelations, partLineData, startHead, type DrawnRelation } from "./map-lines";
+import { holdHeights, kindTag, openPosition, treeAreaShapes } from "./map-look";
+import { readJson, readUiExtras, uiFrom } from "./ui-text";
 import { createScaleControl } from "./scale-control";
 import { arrowPolygons, readFrames, readRelations, relationRows, type ViewerRelationKind } from "./relation-data";
 import {
@@ -100,70 +116,6 @@ const ICONS: Record<string, string[]> = {
 };
 const fill = (template: string, value: string | number): string => template.replace("{0}", String(value));
 
-function readJson(doc: Document, id: string): unknown {
-  const text = doc.getElementById(id)?.textContent;
-  if (!text) return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Files edited by hand may miss strings; fall back to English per field. */
-function uiFrom(raw: unknown): ShareViewerUi {
-  const ui: ShareViewerUi = { ...SHARE_VIEWER_UI_DEFAULT };
-  if (raw && typeof raw === "object")
-    for (const key of Object.keys(ui) as (keyof ShareViewerUi)[]) {
-      const value = (raw as Record<string, unknown>)[key];
-      if (typeof value === "string") (ui as unknown as Record<string, string>)[key] = value;
-    }
-  const names = raw && typeof raw === "object" ? (raw as Record<string, unknown>).markerNames : undefined;
-  if (names && typeof names === "object") {
-    ui.markerNames = { ...SHARE_VIEWER_UI_DEFAULT.markerNames };
-    for (const id of Object.keys(ui.markerNames) as TopicMarker[]) {
-      const value = (names as Record<string, unknown>)[id];
-      if (typeof value === "string" && value.trim()) ui.markerNames[id] = value;
-    }
-  }
-  const colors = raw && typeof raw === "object" ? (raw as Record<string, unknown>).colorNames : undefined;
-  ui.colorNames = { ...SHARE_VIEWER_UI_DEFAULT.colorNames };
-  if (colors && typeof colors === "object")
-    for (const id of TOPIC_COLORS) {
-      const value = (colors as Record<string, unknown>)[id];
-      if (typeof value === "string" && value.trim()) ui.colorNames[id] = value;
-    }
-  const nameMap = (field: string, fallback: Record<string, string>): Record<string, string> => {
-    const out = { ...fallback };
-    const given = raw && typeof raw === "object" ? (raw as Record<string, unknown>)[field] : undefined;
-    if (given && typeof given === "object")
-      for (const id of Object.keys(fallback)) {
-        const value = (given as Record<string, unknown>)[id];
-        if (typeof value === "string" && value.trim()) out[id] = value;
-      }
-    return out;
-  };
-  ui.kindNames = nameMap("kindNames", SHARE_VIEWER_UI_DEFAULT.kindNames);
-  ui.relationNames = nameMap("relationNames", SHARE_VIEWER_UI_DEFAULT.relationNames);
-  return ui;
-}
-
-/** The interface text per language and the language names of a translated file (absent in a plain one). */
-function readUiExtras(doc: Document): { sets: Map<string, ShareViewerUi>; names: Record<string, string> } {
-  const raw = readJson(doc, "vam-ui") as
-    { uiByLanguage?: Record<string, unknown>; languageNames?: Record<string, unknown> } | undefined;
-  const sets = new Map<string, ShareViewerUi>();
-  const names: Record<string, string> = {};
-  if (raw && typeof raw === "object") {
-    if (raw.uiByLanguage && typeof raw.uiByLanguage === "object")
-      for (const [language, value] of Object.entries(raw.uiByLanguage)) sets.set(language, uiFrom(value));
-    if (raw.languageNames && typeof raw.languageNames === "object")
-      for (const [language, value] of Object.entries(raw.languageNames))
-        if (typeof value === "string" && value) names[language] = value;
-  }
-  return { sets, names };
-}
-
 const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
 function storageGet(key: string): string | null {
@@ -179,52 +131,6 @@ function storageSet(key: string, value: string): void {
   } catch {
     /* private mode or blocked storage: the width just is not remembered */
   }
-}
-
-type SummarySide = "right" | "left" | "down" | "up";
-interface BraceRect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-/**
- * The brace around the rectangles and where its text starts. The same shape as `shape()` in
- * experiences/visual-map/summary-bracket-geometry.ts (gap 14, depth 12, label gap 8); copied, not imported, so the viewer
- * bundle takes in no new module. A unit test keeps the two equal.
- */
-function braceFor(side: SummarySide, rects: readonly BraceRect[]): { path: string; x: number; y: number } {
-  const left = Math.min(...rects.map(r => r.x)),
-    top = Math.min(...rects.map(r => r.y)),
-    right = Math.max(...rects.map(r => r.x + r.w)),
-    bottom = Math.max(...rects.map(r => r.y + r.h));
-  const gap = 14,
-    d = 12,
-    labelGap = 8;
-  const horizontalRun = side === "down" || side === "up";
-  const u1 = horizontalRun ? left : top,
-    u2 = horizontalRun ? right : bottom;
-  const base =
-    side === "right" ? right + gap : side === "left" ? left - gap : side === "down" ? bottom + gap : top - gap;
-  const sign = side === "right" || side === "down" ? 1 : -1;
-  const mid = (u1 + u2) / 2;
-  const r = Math.min(d, Math.max(0, (u2 - u1) / 4));
-  const round = (n: number): number => Math.round(n * 100) / 100;
-  const at = (u: number, v: number): string => (horizontalRun ? `${round(u)} ${round(v)}` : `${round(v)} ${round(u)}`);
-  const v0 = base,
-    v1 = base + sign * d,
-    v2 = base + sign * 2 * d;
-  const path = [
-    `M ${at(u1, v0)}`,
-    `Q ${at(u1, v1)} ${at(u1 + r, v1)}`,
-    `L ${at(mid - r, v1)}`,
-    `Q ${at(mid, v1)} ${at(mid, v2)}`,
-    `Q ${at(mid, v1)} ${at(mid + r, v1)}`,
-    `L ${at(u2 - r, v1)}`,
-    `Q ${at(u2, v1)} ${at(u2, v0)}`
-  ].join(" ");
-  const tip = v2 + sign * labelGap;
-  return horizontalRun ? { path, x: round(mid), y: round(tip) } : { path, x: round(tip), y: round(mid) };
 }
 
 const isNarrow = (): boolean => window.matchMedia(NARROW_QUERY).matches;
@@ -266,7 +172,9 @@ export function startViewer(doc: Document): void {
       ...(width !== undefined && width !== CARD_WIDTH ? { width } : {}),
       ...(height !== undefined ? { height } : {}),
       ...(isBranchDirection(branch) ? { layout: { direction: branch } } : {}),
-      ...(item.treeKind === "analysis" && typeof item.parentId !== "string" ? { treeKind: "analysis" as const } : {})
+      ...((item.treeKind === "analysis" || item.treeKind === "book") && typeof item.parentId !== "string"
+        ? { treeKind: item.treeKind }
+        : {})
     });
     const cover = readCover(item.cover, assets);
     if (cover) covers.set(item.id, cover);
@@ -289,8 +197,15 @@ export function startViewer(doc: Document): void {
   const rootImages = new Map<string, ViewerImage>();
   for (const image of images) if (image.topic !== undefined) rootImages.set(image.topic, image);
   // Text nodes (tree-text-node): plain text only. One hung under a topic keeps its offset from that topic; an orphan stays at its own spot.
-  const texts: Array<{ id: string; parentId: string | null; text: string; dx: number; dy: number; links: string[] }> =
-    [];
+  const texts: Array<{
+    id: string;
+    parentId: string | null;
+    text: string;
+    dx: number;
+    dy: number;
+    width?: number;
+    links: string[];
+  }> = [];
   if (Array.isArray(data.textNodes)) {
     const seenText = new Set<string>();
     for (const item of data.textNodes) {
@@ -304,6 +219,7 @@ export function startViewer(doc: Document): void {
         text: item.text,
         dx: parent ? item.x - parent.x : item.x,
         dy: parent ? item.y - parent.y : item.y,
+        ...(typeof item.width === "number" && item.width > 0 && item.width <= 5000 ? { width: item.width } : {}),
         links:
           !parent && Array.isArray(item.links)
             ? Array.from(new Set(item.links.filter((id): id is string => typeof id === "string" && byId.has(id))))
@@ -345,9 +261,9 @@ export function startViewer(doc: Document): void {
     if (textById.get(item.afterTextId)?.parentId === node.parentId) node.afterTextId = item.afterTextId;
   }
   // Summary brackets (summary-bracket): plain text and one SVG path per bracket; the run is the payload's member list.
-  const sideOf = (value: unknown): SummarySide | null =>
+  const sideOf = (value: unknown): BracketSide | null =>
     value === "right" || value === "left" || value === "down" || value === "up" ? value : null;
-  const summaries: Array<{ id: string; members: string[]; side: SummarySide; text: string }> = [];
+  const summaries: Array<{ id: string; members: string[]; side: BracketSide; text: string }> = [];
   if (Array.isArray(data.summaries)) {
     const seenSummary = new Set<string>();
     for (const item of data.summaries) {
@@ -521,8 +437,8 @@ export function startViewer(doc: Document): void {
 
   const styleOf = (item: ShareNodePayload): string[] => readTopicStyle({ "topic-style": item.style });
 
-  const markerRow = (markers: TopicMarker[]): HTMLElement => {
-    const row = make("span", "vam-markers");
+  const markerRow = (markers: TopicMarker[], cls = "vam-markers"): HTMLElement => {
+    const row = make("span", cls);
     for (const id of markers) {
       const mark = make("span", "vam-marker", markerSymbol(id));
       mark.dataset.marker = id;
@@ -533,7 +449,8 @@ export function startViewer(doc: Document): void {
   };
 
   // ---- page skeleton
-  app.className = "vam-app";
+  // `vam-view` is the class of the map's own view root: its rules in styles.css start with it.
+  app.className = "vam-app vam-view";
   const toolbar = make("div", "vam-toolbar");
   const mapHeading = make("h1", "vam-map-switcher");
   const sharedLabel = make("span", "vam-shared");
@@ -570,14 +487,22 @@ export function startViewer(doc: Document): void {
   translateNote.hidden = true;
   const workspace = make("div", "vam-workspace");
   const viewport = make("div", "vam-viewport");
-  // `vam-view` is the class the map's own view root carries; the picture, bar and anchor rules taken from styles.css start with it.
-  const stage = make("div", "vam-stage vam-view");
+  const stage = make("div", "vam-stage");
   stage.setAttribute("role", "tree");
   const edges = doc.createElementNS(SVG_NS, "svg");
   edges.setAttribute("class", "vam-edges");
   edges.setAttribute("aria-hidden", "true");
+  // The named areas behind the trees, under everything else.
+  const zonesEl = doc.createElementNS(SVG_NS, "svg");
+  zonesEl.setAttribute("class", "vam-tree-zones");
+  zonesEl.setAttribute("aria-hidden", "true");
+  const treeAreas = data.treeAreas === true;
+  const areas = treeAreas ? zoneTrees(nodes, new Set(rootImages.keys())) : [];
+  if (areas.length) stage.append(zonesEl);
+  const textLayer = make("div", "vam-text-nodes");
+  const refLayer = make("div", "vam-knowledge-refs");
   if (frames.length) {
-    framesLayer = make("div", "vam-share-frames");
+    framesLayer = make("div", "vam-boundaries");
     stage.append(framesLayer);
   }
   stage.append(edges);
@@ -598,7 +523,10 @@ export function startViewer(doc: Document): void {
   });
   zoomBar.append(zoomLabel);
   const zoomInButton = iconButton(zoomBar, "plus", "", () => zoomBy(1.2));
-  const showAllButton = iconButton(zoomBar, "max", "", () => fit());
+  const showAllButton = iconButton(zoomBar, "max", "", () => {
+    settleView = fit;
+    fit();
+  });
   const layoutButton = make("button", "vam-layout-button");
   layoutButton.type = "button";
   layoutButton.setAttribute("aria-haspopup", "menu");
@@ -608,7 +536,8 @@ export function startViewer(doc: Document): void {
   menu.setAttribute("role", "menu");
   menu.hidden = true;
   zoomBar.append(menu);
-  overlay.append(hint, zoomBar);
+  const legend = createLegend({ doc, make, ui: () => ui });
+  overlay.append(hint, legend.root, zoomBar);
   const inspector = make("aside", "vam-inspector");
   inspector.hidden = true;
   const outline = make("nav", "vam-outline");
@@ -659,7 +588,16 @@ export function startViewer(doc: Document): void {
   const insetNow = (): number => insetFromRects(viewport.getBoundingClientRect().top, undefined);
 
   // ---- canvas
+  let tier: ZoomTier = "normal";
+  /** After the cards were drawn anew, changed size, or the zoom passed 60%. */
+  const holdOverview = (): void => holdHeights(viewport, [...cards.values()], tier === "overview");
   function transform(): void {
+    const next = nextZoomTier(tier, view.zoom);
+    const changed = next !== tier;
+    tier = next;
+    if (changed) holdOverview();
+    viewport.classList.toggle("is-zoomed-out", view.zoom < TOOLS_MIN_ZOOM);
+    stage.style.setProperty("--vam-zoom", String(Math.min(view.zoom, 1)));
     stage.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
     const percent = `${Math.round(view.zoom * 100)}%`;
     zoomLabel.textContent = percent;
@@ -744,6 +682,21 @@ export function startViewer(doc: Document): void {
     );
     transform();
   }
+  /** Opens where the map stood when the file was made; shows everything when the file does not say. */
+  function openView(): void {
+    const size = { width: viewport.clientWidth, height: viewport.clientHeight };
+    if (!size.width || !size.height) {
+      fitPending = true;
+      return;
+    }
+    const drawn = [...cards.values(), ...imageEls.values()].map(rectOfEl);
+    const at = openPosition(data?.viewport, size, drawn, isNarrow(), { min: ZOOM_MIN, max: ZOOM_MAX });
+    if (!at) return fit();
+    view = at;
+    transform();
+  }
+  /** What a late picture or font, or a page that had no size yet, does again until the reader moves the view. */
+  let settleView = openView;
   function center(id: string): void {
     const card = cards.get(id);
     if (!card) return;
@@ -819,10 +772,11 @@ export function startViewer(doc: Document): void {
       return el ? { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight } : null;
     };
     for (const frame of frames) {
-      const rect = boundaryBounds(frame.members, rectOf, FRAME_PADDING);
+      const others = [...cards.keys()].filter(id => !frame.members.includes(id)).map(id => rectOf(id)!);
+      const rect = boundaryBounds(frame.members, rectOf, FRAME_PADDING, others);
       if (!rect) continue;
       frameRects.push(rect);
-      const el = make("div", "vam-share-frame");
+      const el = make("div", "vam-boundary");
       if (/^[A-Za-z0-9_-]{1,100}$/.test(frame.id)) el.dataset.frameId = frame.id;
       el.setAttribute("role", "group");
       el.setAttribute("aria-label", frame.label ? fill(ui.frameNamed, frame.label) : ui.frameLabel);
@@ -830,9 +784,15 @@ export function startViewer(doc: Document): void {
       el.style.top = `${Math.round(rect.y)}px`;
       el.style.width = `${Math.round(rect.w)}px`;
       el.style.height = `${Math.round(rect.h)}px`;
-      if (frame.label) el.append(make("span", "vam-share-frame-label", frame.label));
+      if (frame.label) el.append(make("span", "vam-boundary-label", frame.label));
       layer.append(el);
     }
+  }
+  /** The named area behind each tree, from the cards as drawn now. */
+  function drawZones(): void {
+    if (!areas.length) return;
+    const rects = new Map([...cards].map(([id, el]) => [id, rectOfEl(el)]));
+    zonesEl.replaceChildren(...treeAreaShapes(doc, areas, rects, ui.treeKindNames));
   }
   /** Draws the tree lines as the map does (view.ts drawEdges): by the direction each branch grows in, then the lines from anchors to topic cards. */
   function drawEdges(): void {
@@ -841,7 +801,10 @@ export function startViewer(doc: Document): void {
     edgeFrame = null;
     edgeGeneration++;
     edges.replaceChildren();
+    drawZones();
     drawFrames();
+    // A parent and child that also hold a relation show only the relation's line (edge-layer.ts drawEdges).
+    const related = new Set(relations.flatMap(({ from, to }) => [`${from}\n${to}`, `${to}\n${from}`]));
     const mapDirection = mapLayout.direction;
     const rings = images.length ? ringOutwardDirections(nodes, imageItems(), cardHeights()) : new Map<string, string>();
     const drawnTexts = new Map<string, string>();
@@ -850,7 +813,7 @@ export function startViewer(doc: Document): void {
     const edgeDepth = treeDepthResolver(nodes, byId);
     const roles = analysisRoles(nodes);
     const boxFor = edgeBoxReader(boxOf);
-    const lines: SVGPathElement[] = [];
+    const lines: SVGElement[] = [];
     // Pictures with a root topic (as view.ts drawEdges): the root's lines start and end at the box of bar plus picture; a part with an
     // anchor line has no tree line, one without an anchor gets a dashed line from the middle of the picture's lower edge.
     const partOf = new Map<string, { anchored: boolean }>();
@@ -875,7 +838,7 @@ export function startViewer(doc: Document): void {
       const parent =
         (afterText ? textEls.get(afterText) : undefined) ?? (node.parentId ? cards.get(node.parentId) : undefined);
       const child = cards.get(node.id);
-      if (!parent || !child || !node.parentId) continue;
+      if (!parent || !child || !node.parentId || related.has(`${node.parentId}\n${node.id}`)) continue;
       const direction = lineKind(nodes, afterText ?? node.parentId, node.id, directionOf(node.parentId), roles);
       const path = doc.createElementNS(SVG_NS, "path");
       const rootedParent = afterText ? undefined : rootImages.get(node.parentId);
@@ -899,6 +862,12 @@ export function startViewer(doc: Document): void {
         );
       } else path.setAttribute("d", treeLine(parent, child, direction, edgeDepth(node.id)));
       path.setAttribute("class", "vam-edge");
+      path.setAttribute("data-parent-line", "");
+      // An issue tree's evidence points up at what it supports.
+      if (!afterText && roles.get(node.id) === "member") {
+        path.setAttribute("class", "vam-edge vam-edge-analysis");
+        lines.push(startHead(doc, path));
+      }
       const childInfo = info.get(node.id);
       if (childInfo && styleOf(childInfo).includes("line-thick")) path.setAttribute("data-line-thick", "");
       lines.push(path);
@@ -910,6 +879,7 @@ export function startViewer(doc: Document): void {
       const path = doc.createElementNS(SVG_NS, "path");
       path.setAttribute("d", treeLine(parent, child, directionOf(text.parentId), edgeDepth(text.parentId) + 1));
       path.setAttribute("class", "vam-edge vam-text-edge");
+      path.setAttribute("data-parent-line", "");
       lines.push(path);
     }
     // Free text linked to topics (canvas-text-node): a dashed line, no arrow, no label.
@@ -919,22 +889,22 @@ export function startViewer(doc: Document): void {
       for (const id of text.links) {
         const to = cards.get(id);
         if (!to) continue;
-        const a = boxFor(from);
-        const b = boxFor(to);
-        const toRight = a.x + a.width / 2 <= b.x + b.width / 2;
         const path = doc.createElementNS(SVG_NS, "path");
-        path.setAttribute(
-          "d",
-          edgePathData(
-            toRight ? a.x + a.width : a.x,
-            a.y + a.height / 2,
-            toRight ? b.x : b.x + b.width,
-            b.y + b.height / 2
-          )
-        );
-        path.setAttribute("class", "vam-edge vam-text-link");
+        path.setAttribute("d", relationPathData(boxFor(from), boxFor(to)));
+        path.setAttribute("class", "vam-text-link");
         lines.push(path);
       }
+    }
+    // A reference hangs from its card by a dashed line.
+    for (const ref of refs) {
+      const parent = cards.get(ref.parentId);
+      const el = refEls.get(ref.id);
+      if (!parent || !el) continue;
+      const path = doc.createElementNS(SVG_NS, "path");
+      path.setAttribute("d", relationPathData(boxFor(parent), boxFor(el)));
+      path.setAttribute("class", "vam-edge vam-ref-connector");
+      path.setAttribute("data-parent-line", "");
+      lines.push(path);
     }
     // A fishbone also draws the main bone (spine) of each head that has a first-level topic on screen.
     if (mapDirection === "fishbone") {
@@ -949,6 +919,7 @@ export function startViewer(doc: Document): void {
         const path = doc.createElementNS(SVG_NS, "path");
         path.setAttribute("class", "vam-edge");
         path.setAttribute("data-spine", "");
+        path.setAttribute("data-parent-line", "");
         path.setAttribute("d", d);
         lines.push(path);
       }
@@ -957,35 +928,24 @@ export function startViewer(doc: Document): void {
     drawRelations(boxFor);
     drawAnchorLines(boxFor);
     drawSummaries();
+    syncRelations();
   }
-  /** The dashed line from a picture to a part of its root that has no anchor: from the exact middle of the picture's lower edge (view.ts partLineData). */
-  function partLineData(image: ViewerImage, box: RelationBox): string {
-    const point = { x: image.x + image.w / 2, y: image.y + image.h };
-    const cx = box.x + box.width / 2,
-      cy = box.y + box.height / 2;
-    const inside = cx > image.x && cx < image.x + image.w && cy > image.y && cy < image.y + image.h;
-    return inside
-      ? pointToBoxPathData(point, box, true)
-      : pointToBoxStraightPathData(
-          point,
-          box,
-          ringSide(
-            { x: image.x, y: image.y, w: image.w, h: image.h },
-            { x: box.x, y: box.y, w: box.width, h: box.height }
-          ),
-          true,
-          0
-        );
-  }
-  /** The middle of a path the geometry modules wrote ("M x y C x y, x y, x y"): where a relation's name sits. */
-  function labelAt(d: string): { x: number; y: number } | undefined {
-    const n = (d.match(/-?\d+(?:\.\d+)?(?:e[-+]?\d+)?/gi) ?? []).map(Number);
-    if (n.length !== 8 || !n.every(Number.isFinite)) return undefined;
-    return { x: (n[0] + 3 * n[2] + 3 * n[4] + n[6]) / 8, y: (n[1] + 3 * n[3] + 3 * n[5] + n[7]) / 8 };
-  }
+  /** The card under the pointer or holding the focus: its lines to a picture stand out, as in the map. */
+  let hovered: string | null = null;
+  /** The relation lines as last drawn. */
+  let relationEls: DrawnRelation[] = [];
+  const syncRelations = (): void =>
+    lightRelations(relationEls, imageEls, selected, hovered, id => rootImages.get(id)?.id);
   /** One semantic line: the stroke in the kind's pattern, an arrowhead unless "related", a canvas-coloured gap for "derives from", and its name. */
-  function drawRelationShape(d: string, kind: ViewerRelationKind, at: { x: number; y: number } | undefined): void {
+  function drawRelationShape(
+    d: string,
+    kind: ViewerRelationKind,
+    at: { x: number; y: number } | undefined,
+    of: { ends: string[]; image?: string; anchor?: string }
+  ): void {
     const path = doc.createElementNS(SVG_NS, "path");
+    relationEls.push({ path, ...of });
+    if (of.image !== undefined) path.setAttribute("data-anchor-relation", "");
     path.setAttribute("d", d);
     path.setAttribute("class", `vam-relation vam-relation-${kind}`);
     edges.append(path);
@@ -1013,6 +973,7 @@ export function startViewer(doc: Document): void {
   }
   /** The lines between topic cards that the map owner drew; an end that is not on screen (folded away) gets no line. */
   function drawRelations(boxFor: typeof boxOf): void {
+    relationEls = [];
     const axis = relationAxisFor(mapLayout.direction);
     for (const relation of relations) {
       const ends = shownEnds(relation.kind, relation.from, relation.to);
@@ -1021,7 +982,9 @@ export function startViewer(doc: Document): void {
       if (!from || !to) continue;
       const a = boxFor(from);
       const b = boxFor(to);
-      drawRelationShape(relationPathData(a, b, axis), relation.kind, relationLabelPoint(a, b, axis));
+      drawRelationShape(relationPathData(a, b, axis), relation.kind, relationLabelPoint(a, b, axis), {
+        ends: [ends.from, ends.to]
+      });
     }
   }
   /**
@@ -1054,38 +1017,46 @@ export function startViewer(doc: Document): void {
         const d = side
           ? pointToBoxStraightPathData(point, box, side, fromAnchor)
           : pointToBoxPathData(point, box, fromAnchor);
-        if (link.kind) {
-          drawRelationShape(d, link.kind, link.ring && link.kind === "related" ? undefined : labelAt(d));
-          continue;
-        }
-        const path = doc.createElementNS(SVG_NS, "path");
-        path.setAttribute("d", d);
-        path.setAttribute("class", "vam-anchor-line");
-        edges.append(path);
+        // A ring's plain line says nothing the line does not: no name on it.
+        const quiet = !link.kind || (link.ring && link.kind === "related");
+        const label = side
+          ? pointToBoxStraightLabelPoint(point, box, side, fromAnchor)
+          : pointToBoxLabelPoint(point, box, fromAnchor);
+        drawRelationShape(d, link.kind ?? "related", quiet ? undefined : label, {
+          ends: [link.topic],
+          image: image.id,
+          anchor: link.anchor
+        });
       }
     }
   }
   /** One bracket per drawn run, from the cards as laid out now: the brace follows the outer edge of the run and everything shown under it. */
+  const rectOfEl = (el: HTMLElement): BracketRect => ({
+    x: el.offsetLeft,
+    y: el.offsetTop,
+    w: el.offsetWidth || CARD_WIDTH,
+    h: el.offsetHeight
+  });
   function drawSummaries(): void {
     summaryLayer.replaceChildren();
     for (const summary of summaries) {
-      const rects: BraceRect[] = [];
+      const rects: BracketRect[] = [];
+      const members = new Set<string>();
       for (const id of summary.members) {
         const below = new Set<string>();
         walkDescendants(graphChildren, id, below);
         for (const each of [id, ...below]) {
           const card = cards.get(each);
-          if (card)
-            rects.push({
-              x: card.offsetLeft,
-              y: card.offsetTop,
-              w: card.offsetWidth || CARD_WIDTH,
-              h: card.offsetHeight
-            });
+          members.add(each);
+          if (card) rects.push(rectOfEl(card));
         }
       }
       if (!rects.length) continue;
-      const brace = braceFor(summary.side, rects);
+      const brace = bracketShape(summary.side, rects);
+      // The words step outward past the cards that are not part of the run, as in the map (summaries.ts).
+      const lines = wrapText(summary.text, 200 - 12).length || 1;
+      const others = [...cards].filter(([id]) => !members.has(id)).map(([, el]) => rectOfEl(el));
+      const at = avoidBracketObstacles(summary.side, brace.label, { w: 200, h: lines * 18 + 4 }, others);
       const el = make("div", `vam-summary is-side-${summary.side}`);
       el.setAttribute("role", "note");
       const svg = doc.createElementNS(SVG_NS, "svg");
@@ -1098,8 +1069,8 @@ export function startViewer(doc: Document): void {
       el.append(svg);
       const label = make("div", "vam-summary-text");
       label.textContent = summary.text;
-      label.style.left = `${brace.x}px`;
-      label.style.top = `${brace.y}px`;
+      label.style.left = `${at.x}px`;
+      label.style.top = `${at.y}px`;
       el.append(label);
       summaryLayer.append(el);
     }
@@ -1160,12 +1131,17 @@ export function startViewer(doc: Document): void {
       if (text.parentId && (!parent || !cards.has(text.parentId) || parent.collapsed)) continue;
       const el = make("div", `vam-text-node${parent ? "" : " is-free"}`);
       el.setAttribute("role", "note");
-      el.textContent = text.text;
+      if (text.width !== undefined) {
+        el.style.width = `${text.width}px`;
+        el.classList.add("has-width");
+      }
+      el.append(make("div", "vam-text-node-body", text.text));
       el.style.left = `${(parent?.x ?? 0) + text.dx}px`;
       el.style.top = `${(parent?.y ?? 0) + text.dy}px`;
-      stage.append(el);
+      textLayer.append(el);
       textEls.set(text.id, el);
     }
+    if (texts.length) stage.append(textLayer);
   }
   function renderRefs(): void {
     for (const el of refEls.values()) el.remove();
@@ -1173,21 +1149,16 @@ export function startViewer(doc: Document): void {
     for (const ref of refs) {
       const parent = byId.get(ref.parentId);
       if (!parent || !cards.has(ref.parentId) || parent.collapsed) continue;
-      const el = make("div", `vam-ref-node${ref.title === null ? " is-unavailable" : ""}`);
+      const el = make("div", `vam-knowledge-ref${ref.title === null ? " is-unavailable" : ""}`);
       el.setAttribute("role", "note");
-      if (ref.title === null) el.textContent = ui.refUnavailable;
-      else {
-        const mark = make("span", "vam-ref-mark");
-        mark.textContent = ui.refLabel;
-        const title = make("span", "vam-ref-title");
-        title.textContent = ref.title;
-        el.append(mark, title);
-      }
+      if (ref.title !== null) el.append(make("div", "vam-knowledge-ref-source", ui.refLabel));
+      el.append(make("div", "vam-knowledge-ref-title", ref.title ?? ui.refUnavailable));
       el.style.left = `${parent.x + ref.dx}px`;
       el.style.top = `${parent.y + ref.dy}px`;
-      stage.append(el);
+      refLayer.append(el);
       refEls.set(ref.id, el);
     }
+    if (refs.length) stage.append(refLayer);
   }
   function renderCards(): void {
     for (const card of cards.values()) card.remove();
@@ -1224,27 +1195,30 @@ export function startViewer(doc: Document): void {
       const shape = rootImage
         ? undefined
         : (readViewerShape(item.shape) ?? (kind ? readViewerShape(TOPIC_KIND_SHAPES[kind]) : undefined));
-      if (kind) card.dataset.shareKind = kind;
-      if (shape) {
-        card.dataset.shareShape = shape;
-        if (renderShapeBackground(doc, card, shape)) cardShapes.set(node.id, shape);
-      }
+      if (kind) card.dataset.topicKind = kind;
+      if (shape && renderShapeBackground(doc, card, shape)) cardShapes.set(node.id, shape);
+      if (item.trust === 1 || item.trust === 2 || item.trust === 3) card.dataset.trust = String(item.trust);
+      if (item.depth === 1 || item.depth === 2) drawSheets(card, item.depth, cls => make("div", cls));
       const markedName = nameWithMarkers(String(shown.title ?? ""), markers);
       const separator = cjk() ? "，" : ", ";
       const labelParts = [markedName];
       if (color) labelParts.push(fill(ui.colorLabel, ui.colorNames[color]));
       if (kind) labelParts.push(fill(ui.kindLabel, ui.kindNames[kind]));
+      // The card itself shows no such mark, as in the map; a screen reader is told.
+      if (item.status !== "completed") labelParts.push(ui.toResearch);
       card.setAttribute("aria-label", labelParts.join(separator));
       if (count) card.setAttribute("aria-expanded", String(!node.collapsed));
       const header = make("div", "vam-node-header");
       card.append(header);
-      if (item.status !== "completed") header.append(make("span", "vam-status vam-status-idea", ui.toResearch));
-      if (markers.length) header.append(markerRow(markers));
+      if (kind) header.append(kindTag(make, ui, item, kind));
+      if (markers.length) header.append(markerRow(markers, "vam-card-markers vam-hypothesis-tag"));
       const cardTools = make("div", "vam-node-tools");
       card.append(cardTools);
       if (count) {
         const toggleText = node.collapsed ? fill(ui.expandCount, count) : ui.collapse;
-        const toggle = button(header, toggleText, "vam-collapse-button", () => {
+        // Folding is one of the chosen card's buttons; what a folded card hides is always said, on the card itself.
+        if (node.collapsed && rootImage) card.classList.add("has-fold");
+        const toggle = button(node.collapsed ? header : cardTools, toggleText, "vam-collapse-button", () => {
           node.collapsed = !node.collapsed;
           relayout(node.id, true);
         });
@@ -1253,11 +1227,6 @@ export function startViewer(doc: Document): void {
         toggle.title = toggleText;
       }
       button(cardTools, ui.detailsButton, undefined, () => select(node.id));
-      if (kind) {
-        const kindEl = make("span", "vam-card-kind", ui.kindNames[kind]);
-        kindEl.setAttribute("aria-hidden", "true");
-        card.append(kindEl);
-      }
       const title = make("h3", "vam-card-title", String(shown.title ?? ""));
       card.append(title);
       let summaryEl: HTMLElement | null = null;
@@ -1267,6 +1236,14 @@ export function startViewer(doc: Document): void {
         card.append(anchorCount);
       } else if (typeof shown.summary === "string" && shown.summary.trim()) {
         card.append((summaryEl = make("p", "vam-card-summary", cardSummary(shown.summary))));
+      }
+      const joined = images.reduce((sum, image) => sum + image.links.filter(link => link.topic === node.id).length, 0);
+      if (joined) {
+        const mark = make("div", "vam-image-relations-mark");
+        const pin = make("span", "vam-image-relations-mark-icon");
+        pin.append(icon("pin"));
+        mark.append(pin, make("span", "vam-image-relations-mark-text", fill(ui.imageRelations, joined)));
+        card.append(mark);
       }
       const cover = rootImage ? undefined : covers.get(node.id);
       if (cover) {
@@ -1303,6 +1280,12 @@ export function startViewer(doc: Document): void {
         }
       });
       card.addEventListener("pointerdown", event => dragCard(event, node, card));
+      const aim = (id: string | null): void => {
+        hovered = id;
+        syncRelations();
+      };
+      card.addEventListener("mouseenter", () => aim(node.id));
+      card.addEventListener("mouseleave", () => aim(null));
       stage.append(card);
       cards.set(node.id, card);
       place(node.id);
@@ -1311,12 +1294,14 @@ export function startViewer(doc: Document): void {
     renderRefs();
     if (imageLayer) stage.append(imageLayer);
     markClipped();
+    holdOverview();
   }
   /** A cover's real shape is known: the cards are taller or shorter, so the lines are drawn again and, while the reader has not moved the view, the view shows everything again. */
   function afterCoverSized(): void {
     if (coverRefit !== null) return;
     coverRefit = window.requestAnimationFrame(() => {
       coverRefit = null;
+      holdOverview();
       markClipped();
       // Once the reader has folded or unfolded, covers sized after it can overlap what was just arranged: the map's settle pass, once per frame.
       // Opening a file never gets here with a change (it keeps the saved places).
@@ -1333,7 +1318,7 @@ export function startViewer(doc: Document): void {
         }
       }
       drawEdges();
-      if (!viewTouched && selected === null && !pointers.size) fit();
+      if (!viewTouched && selected === null && !pointers.size) settleView();
     });
   }
   let coverRefit: number | null = null;
@@ -1498,9 +1483,7 @@ export function startViewer(doc: Document): void {
         undefined,
         cardHeightOf,
         mapLayout,
-        {
-          widthOf
-        }
+        { widthOf, treeAreas }
       );
       for (const placed of out.nodes) {
         const node = byId.get(placed.id);
@@ -1524,7 +1507,7 @@ export function startViewer(doc: Document): void {
         }
       }
     } else if (!leading.length) {
-      const arranged = arrangeMap(nodes, undefined, cardHeightOf, mapLayout);
+      const arranged = arrangeMap(nodes, undefined, cardHeightOf, mapLayout, { treeAreas });
       arranged.forEach((placed, index) => {
         nodes[index].x = placed.x;
         nodes[index].y = placed.y;
@@ -1547,7 +1530,7 @@ export function startViewer(doc: Document): void {
         [...nodes, ...leaves],
         new Map(leading.map(text => [text.id, text.parentId as string]))
       );
-      const arranged = arrangeMap(virtual, undefined, cardHeightOf, mapLayout);
+      const arranged = arrangeMap(virtual, undefined, cardHeightOf, mapLayout, { treeAreas });
       arranged.slice(0, nodes.length).forEach((placed, index) => {
         nodes[index].x = placed.x;
         nodes[index].y = placed.y;
@@ -1591,8 +1574,9 @@ export function startViewer(doc: Document): void {
         view = { ...view, x: view.x + before.left - rect.left, y: view.y + before.top - rect.top };
         transform();
       }
-      const target = focusButton ? after.querySelector<HTMLElement>(".vam-collapse-button") : null;
-      (target ?? after).focus({ preventScroll: true });
+      // The card first: its buttons only show, and only then take the focus, while the focus is in it.
+      after.focus({ preventScroll: true });
+      if (focusButton) after.querySelector<HTMLElement>(".vam-collapse-button")?.focus({ preventScroll: true });
     }
   }
   /** Moves one card for this visit only; nothing is saved and Auto layout puts it back. */
@@ -1887,6 +1871,7 @@ export function startViewer(doc: Document): void {
   const collapseTo = (levels: number | null): void => {
     applyCollapseLevel(nodes, levels);
     relayout();
+    settleView = fit;
     fit();
     // "Show all" is meant to last until the reader moves the view themselves: a cover that loads later fits again.
     viewTouched = false;
@@ -2010,6 +1995,7 @@ export function startViewer(doc: Document): void {
     labelImages();
     resizer.setAttribute("aria-label", ui.resizePanel);
     buildMenu();
+    legend.draw();
     translateNote.textContent = translationLine();
     translateNote.hidden = !isTranslated();
     updateReadButton();
@@ -2212,8 +2198,9 @@ export function startViewer(doc: Document): void {
   const outlineFolded = new Set<string>();
   const outlineRows = new Map<string, HTMLElement>();
   let outlineStop: string | null = null;
+  /** Shut until the reader opens it: the page opens as the map looks. */
   function outlineWanted(): boolean {
-    return storageGet(OUTLINE_OPEN_KEY) !== "0";
+    return storageGet(OUTLINE_OPEN_KEY) === "1";
   }
   function setOutlineOpen(open: boolean, remember: boolean): void {
     outline.hidden = !open;
@@ -2437,7 +2424,7 @@ export function startViewer(doc: Document): void {
     new ResizeObserver(() => {
       if (!fitPending) return;
       fitPending = false;
-      fit();
+      settleView();
     }).observe(viewport);
 
   // ---- first view: the saved map, zoomed to show all
@@ -2450,7 +2437,7 @@ export function startViewer(doc: Document): void {
   renderImages();
   renderCards();
   drawEdges();
-  fit();
+  openView();
   applyPhoneChrome();
   // The address names a chapter: a "read" book opens on it, and so does a "map" book (the link asked for that chapter, and the
   // map stays one tap away). With no usable hash a "read" book opens on its cover (the stored place is offered there) and a
@@ -2462,7 +2449,8 @@ export function startViewer(doc: Document): void {
   if (fonts)
     void fonts.ready.then(() => {
       if (selected !== null || pointers.size || viewTouched) return;
+      holdOverview();
       drawEdges();
-      fit();
+      settleView();
     });
 }

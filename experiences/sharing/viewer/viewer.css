@@ -1,24 +1,24 @@
 /* Share viewer styles. Order: tokens and base (this part), the card, canvas and inspector rules extracted from styles.css, then the viewer-only parts below the marker. */
 :root {
+  /* Colours and shadows are those of Obsidian's own theme, measured in 1.16.2, so that a card and a line look the same here. */
   color-scheme: light;
-  /* The plugin sets this on the stage while zooming; the viewer has no card tool row, so 1 keeps the shared rule inert. */
   --vam-zoom: 1;
   /* The plugin measures Obsidian's status bar into this on the canvas; the viewer has none. */
   --vam-status-clearance: 0px;
   --background-primary: #ffffff;
   --background-secondary: #f6f6f6;
   --background-primary-alt: #fafafa;
-  --background-modifier-border: #e0e0e0;
-  --background-modifier-border-hover: #cfcfcf;
+  --background-modifier-border: #e4e4e4;
+  --background-modifier-border-hover: #dadada;
   --background-modifier-border-focus: #8a5cf5;
-  --background-modifier-hover: rgba(0, 0, 0, 0.05);
-  --background-modifier-active-hover: rgba(138, 92, 245, 0.15);
+  --background-modifier-hover: rgba(0, 0, 0, 0.067);
+  --background-modifier-active-hover: rgba(152, 115, 247, 0.1);
   --text-normal: #222222;
   --text-muted: #5c5c5c;
   --text-faint: #8a8a8a;
   --text-on-accent: #ffffff;
   --text-error: #d1243c;
-  --interactive-accent: #8a5cf5;
+  --interactive-accent: #9873f7;
   --text-accent: #6f42e0;
   --color-red: #e93147;
   --color-red-rgb: 233, 49, 71;
@@ -28,8 +28,8 @@
   --color-blue: #086ddd;
   --color-purple: #7852ee;
   --color-cyan: #00bfbc;
-  --shadow-s: 0 1px 2px rgba(0, 0, 0, 0.06), 0 2px 8px rgba(0, 0, 0, 0.05);
-  --shadow-l: 0 8px 28px rgba(0, 0, 0, 0.16);
+  --shadow-s: 0 1px 2px rgba(0, 0, 0, 0.028), 0 3.4px 6.7px rgba(0, 0, 0, 0.042), 0 15px 30px rgba(0, 0, 0, 0.07);
+  --shadow-l: 0 1.8px 7.3px rgba(0, 0, 0, 0.071), 0 6.3px 24.7px rgba(0, 0, 0, 0.112), 0 15px 30px rgba(0, 0, 0, 0.1);
   --radius-s: 4px;
   --radius-m: 8px;
   --font-semibold: 600;
@@ -49,14 +49,14 @@
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --background-primary: #1e1e1e;
-    --background-secondary: #262626;
+    --background-primary: #1c1c1c;
+    --background-secondary: #282828;
     --background-primary-alt: #232323;
-    --background-modifier-border: #363636;
-    --background-modifier-border-hover: #4a4a4a;
+    --background-modifier-border: #333333;
+    --background-modifier-border-hover: #3f3f3f;
     --background-modifier-border-focus: #a88bfa;
-    --background-modifier-hover: rgba(255, 255, 255, 0.06);
-    --background-modifier-active-hover: rgba(168, 139, 250, 0.2);
+    --background-modifier-hover: rgba(255, 255, 255, 0.067);
+    --background-modifier-active-hover: rgba(138, 92, 245, 0.1);
     --text-normal: #dadada;
     --text-muted: #b3b3b3;
     --text-faint: #8c8c8c;
@@ -70,8 +70,9 @@
     --color-blue: #027aff;
     --color-purple: #a882ff;
     --color-cyan: #53dfdd;
-    --shadow-s: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 8px rgba(0, 0, 0, 0.25);
-    --shadow-l: 0 8px 28px rgba(0, 0, 0, 0.5);
+    --interactive-accent: #8a5cf5;
+    --shadow-s: 0 1px 2px rgba(0, 0, 0, 0.121), 0 3.4px 6.7px rgba(0, 0, 0, 0.179), 0 15px 30px rgba(0, 0, 0, 0.3);
+    --shadow-l: 0 1.8px 7.3px rgba(0, 0, 0, 0.071), 0 6.3px 24.7px rgba(0, 0, 0, 0.112), 0 30px 90px rgba(0, 0, 0, 0.2);
   }
   /* A light plate behind pictures, so a black drawing on a transparent background (a chapter icon) stays visible. Opaque photos cover it. */
   .vam-sample-detail img, .vam-read-lightbox-figure img, .vam-view .vam-canvas-image img { background: #f2f2f2; border-radius: 4px; }
@@ -85,6 +86,8 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .svg-icon { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .vam-app { display: flex; flex-direction: column; height: 100%; }
 /* @@vam-extracted-rules@@ */
+/* Above the license mark, which stands in the same corner. */
+.vam-map-legend { bottom: 36px; }
 /* Viewer-only parts: the pieces Obsidian would otherwise provide. */
 .vam-toolbar { padding-left: max(10px, env(safe-area-inset-left, 0px)); padding-right: max(10px, env(safe-area-inset-right, 0px)); }
 .vam-toolbar .vam-map-switcher { cursor: default; margin: 0; font-weight: 600; font-family: inherit; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
@@ -105,8 +108,6 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 @container vam-canvas (max-width: 460px) { .vam-zoom-controls .vam-zoom { min-width: 40px; padding: 0 2px; } }
 .vam-node { touch-action: none; }
 .vam-node.is-dragging { cursor: grabbing; z-index: 2; }
-.vam-node .vam-node-tools button, .vam-node-header button { background: transparent; border: 0; }
-.vam-node-header > .vam-collapse-button { border: 1px solid var(--background-modifier-border); background: var(--background-primary); }
 .vam-layout-menu { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 6; display: flex; flex-direction: column; min-width: 190px; padding: 4px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-l); }
 .vam-layout-menu[hidden] { display: none; }
 .vam-layout-menu button { justify-content: flex-start; width: 100%; border: 0; background: transparent; height: 30px; }
@@ -154,18 +155,9 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .vam-outline-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (min-width: 601px) { .vam-workspace.has-outline > .vam-canvas-overlay { left: 260px; } }
 @media (max-width: 600px) { .vam-outline { position: absolute; left: 0; top: 0; bottom: 0; z-index: 6; width: min(85vw, 320px); box-shadow: var(--shadow-l); } }
-/* Topic style (card-style): the same attributes and rules as the map view; every value comes from the viewer's own whitelist, never from the payload text. */
-.vam-node[data-topic-style-bold] .vam-card-title { font-weight: 800; }
-.vam-node[data-topic-style-size="small"] .vam-card-title, .vam-node[data-topic-style-size="small"] .vam-card-summary { font-size: var(--font-ui-small); }
-.vam-node[data-topic-style-size="large"] .vam-card-title, .vam-node[data-topic-style-size="large"] .vam-card-summary { font-size: var(--font-ui-large); }
-.vam-node[data-topic-style-border="thick"] { border-width: 3px; --vam-kind-width: 3px; }
-.vam-node[data-topic-style-border="thick"].is-selected { outline-width: 3px; --vam-kind-width: 4px; }
-.vam-edge[data-line-thick] { stroke-width: 4px; }
 /* Topic markers (ticket 33): plain-text symbols, the same row on cards and in the outline. */
 .vam-markers { display: inline-flex; flex: none; align-items: center; gap: 4px; font-size: var(--font-ui-smaller); font-weight: 600; line-height: 1.4; color: var(--text-normal); white-space: nowrap; }
 .vam-outline-item .vam-markers { margin-left: 6px; }
-.vam-status-idea.vam-status-idea { color: var(--text-muted); }
-.vam-status-idea.vam-status-idea::before { border-color: var(--text-muted); }
 /* Reading styles for the note HTML that Obsidian rendered at export time. */
 .vam-sample-detail { overflow-wrap: anywhere; }
 .vam-sample-detail h1, .vam-sample-detail h2, .vam-sample-detail h3, .vam-sample-detail h4, .vam-sample-detail h5, .vam-sample-detail h6 { margin: 18px 0 6px; line-height: 1.35; }
@@ -240,21 +232,6 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 @media (max-width: 600px) { .vam-inspector-resizer { display: none; } .vam-toolbar .vam-map-switcher { max-width: 100%; } .vam-made-with { display: none; } }
 /* Four :root pseudo-classes (0,4,0) outrank every extracted transition rule without !important. */
 @media (prefers-reduced-motion: reduce) { :root:root:root:root * { transition: none; } }
-.vam-text-node { position: absolute; box-sizing: border-box; width: 300px; padding: 8px 10px; border: 1px dashed var(--background-modifier-border); border-radius: 8px; background: var(--background-primary); color: var(--text-normal); font-size: 0.9em; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
-.vam-ref-node { position: absolute; box-sizing: border-box; width: 300px; padding: 8px 10px; border: 1px dashed var(--background-modifier-border); border-radius: 8px; background: var(--background-primary); color: var(--text-muted); font-size: 0.9em; line-height: 1.45; overflow-wrap: anywhere; }
-.vam-ref-node .vam-ref-mark { margin-right: 6px; padding: 0 6px; border: 1px solid var(--background-modifier-border); border-radius: 999px; font-size: 0.8em; }
-.vam-ref-node.is-unavailable { font-style: italic; }
-.vam-text-edge { opacity: 0.8; }
-.vam-text-link { stroke-dasharray: 5 4; opacity: 0.8; }
-.vam-summaries, .vam-summary { position: absolute; left: 0; top: 0; width: 1px; height: 1px; pointer-events: none; }
-.vam-summary-brace { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; }
-.vam-summary-brace path { stroke: var(--text-muted); stroke-width: 2px; stroke-linecap: round; stroke-linejoin: round; fill: none; }
-.vam-summary-text { position: absolute; box-sizing: border-box; width: 200px; padding: 2px 6px; color: var(--text-normal); font-size: 0.85em; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
-.vam-summary.is-side-right .vam-summary-text { transform: translate(0, -50%); }
-.vam-summary.is-side-left .vam-summary-text { transform: translate(-100%, -50%); text-align: right; }
-.vam-summary.is-side-down .vam-summary-text { transform: translate(-50%, 0); text-align: center; }
-.vam-summary.is-side-up .vam-summary-text { transform: translate(-50%, -100%); text-align: center; }
-@media (max-width: 700px) { .vam-summary-text { width: 150px; } }
 /* Annotated pictures: the rules for the picture, its bar and its anchors come from styles.css (under .vam-view). A picture is only looked at here: it takes no drag and lets a press pan the canvas like the empty space around it. */
 .vam-view .vam-canvas-image { cursor: inherit; touch-action: none; }
 .vam-view .vam-canvas-image img { pointer-events: none; }
@@ -262,53 +239,9 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .vam-view .vam-annotated-pill { white-space: nowrap; }
 .vam-view .vam-canvas-image-name { overflow-wrap: anywhere; word-break: normal; }
 .vam-view .vam-anchor:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
-/* Lines from anchors to their topic cards: the map's anchor line (accent colour, 2.25px: `.vam-relation[data-anchor-relation]` in styles.css), no name, no arrowhead. */
-.vam-anchor-line { fill: none; stroke: var(--interactive-accent); stroke-width: 2.25px; pointer-events: none; }
 /* No picture in the file (images off, structure only, unreadable): a grey placeholder, not the accent frame the map draws around a picture it has. */
 .vam-view .vam-canvas-image.is-annotated.is-missing { background: var(--background-secondary); border-color: var(--background-modifier-border-hover); box-shadow: none; }
-/* An image root (a picture's topic): the map's rules are under .vam-view .vam-node in styles.css and are not picked up, so they are written here: the card is the picture's one-line title bar, as wide as the picture, standing on its top edge. The theme colours of .vam-node (light and dark) apply unchanged. */
-.vam-view .vam-node.is-image-root { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 12px; border-radius: 8px 8px 0 0; font-weight: 650; }
-.vam-view .vam-node.is-image-root > .vam-card-title { order: 0; flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
-.vam-view .vam-node.is-image-root > .vam-node-header { order: 1; flex: none; flex-wrap: nowrap; }
-.vam-view .vam-node.is-image-root > .vam-annotated-count { order: 2; flex: none; font-size: var(--font-ui-smaller); font-weight: 400; color: var(--text-muted); white-space: nowrap; }
-.vam-view .vam-node.is-image-root > :is(p, ul, details, .vam-card-cover, .vam-card-side, .vam-card-loading-bars, .vam-tree-kind-label, .vam-card-fade, .vam-card-more) { display: none; }
-/* The line from a picture to a part of its root that has no anchor. */
-.vam-edges .vam-image-part-line { stroke-dasharray: 6 5; }
-/* Topic types and shapes (share-complete P2): the map's rules from styles.css (V1.6), keyed on the viewer's own whitelisted attributes data-share-kind and data-share-shape. */
-.vam-node[data-share-kind="atomic"] { --vam-kind-hue: var(--color-cyan); }
-.vam-node[data-share-kind="hypothesis"] { --vam-kind-hue: var(--color-purple); }
-.vam-node[data-share-kind="evidence"] { --vam-kind-hue: var(--color-green); }
-.vam-node[data-share-kind="conclusion"] { --vam-kind-hue: var(--color-blue); }
-.vam-node[data-share-kind="action"] { --vam-kind-hue: var(--color-orange); }
-.vam-node[data-share-kind] { --vam-kind-fill: color-mix(in srgb, var(--vam-kind-hue) 9%, var(--vam-card-bg)); --vam-kind-line: color-mix(in srgb, var(--vam-kind-hue) 40%, var(--text-muted)); --vam-kind-width: 2px; --vam-kind-dash: none; }
-.vam-node[data-share-kind].is-selected { --vam-kind-line: color-mix(in srgb, var(--interactive-accent) 80%, var(--text-normal)); --vam-kind-width: 3px; }
-.vam-node[data-share-kind="action"] { border-radius: 3px; border-color: var(--vam-kind-line); background: var(--vam-kind-fill); }
-.vam-node[data-share-shape="rect"]:not([data-share-kind]) { border-radius: 3px; }
-.vam-node[data-share-shape="ellipse"], .vam-node[data-share-shape="diamond"], .vam-node[data-share-shape="folded"], .vam-node[data-share-shape="hexagon"] { isolation: isolate; padding: 28px 40px; border-color: transparent; background: transparent; box-shadow: none; }
-.vam-node[data-share-shape="ellipse"].is-selected, .vam-node[data-share-shape="diamond"].is-selected, .vam-node[data-share-shape="folded"].is-selected, .vam-node[data-share-shape="hexagon"].is-selected { outline: 0; border-color: transparent; }
-.vam-kind-shape { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; overflow: visible; pointer-events: none; }
-.vam-kind-shape .vam-kind-outline { fill: var(--vam-kind-fill, var(--vam-card-bg)); stroke: var(--vam-kind-line, var(--text-muted)); stroke-width: var(--vam-kind-width, 2px); stroke-dasharray: var(--vam-kind-dash, none); stroke-linejoin: round; }
-.vam-kind-shape .vam-kind-fold { fill: none; stroke: var(--vam-kind-line, var(--text-muted)); stroke-width: var(--vam-kind-width, 2px); stroke-linejoin: round; }
-.vam-node[data-share-kind="atomic"] .vam-card-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.vam-node[data-share-kind="hypothesis"] .vam-card-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.vam-card-kind { display: block; font-size: var(--font-ui-smaller); line-height: 1.3; color: var(--text-muted); }
-/* Frames (map boundaries): a dashed outline round their members, behind the cards. */
-.vam-share-frames { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
-.vam-share-frame { position: absolute; box-sizing: border-box; border: 2px dashed var(--interactive-accent); border-radius: 12px; background: color-mix(in srgb, var(--interactive-accent) 4%, transparent); }
-.vam-share-frame-label { position: absolute; left: 10px; top: -12px; max-width: calc(100% - 20px); padding: 1px 10px; border-radius: 999px; border: 1px solid var(--interactive-accent); background: var(--background-primary); color: var(--text-accent); font-size: var(--font-ui-smaller); line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Semantic lines and the relations list (share-complete P3): the map's rules from styles.css, same names. */
-.vam-relation { fill: none; stroke: color-mix(in srgb, var(--text-normal) 78%, var(--background-primary)); stroke-width: var(--vam-relation-width, 1.75px); pointer-events: none; }
-.vam-relation-supports { stroke-dasharray: none; }
-.vam-relation-contradicts { stroke-dasharray: 8 4; }
-.vam-relation-verifies { stroke-dasharray: 1 5; stroke-linecap: round; }
-.vam-relation-derives_from { --vam-relation-width: 4.5px; }
-.vam-relation-related { --vam-relation-width: 1.25px; }
-.vam-relation-prerequisite { stroke-dasharray: 10 4 2 4; }
-.vam-relation-gap { fill: none; stroke: var(--background-primary); stroke-width: 1.5px; pointer-events: none; }
-.vam-relation-arrow { fill: color-mix(in srgb, var(--text-normal) 78%, var(--background-primary)); stroke: none; }
 .vam-relation-arrow-bar { fill: color-mix(in srgb, var(--text-normal) 78%, var(--background-primary)); stroke: none; }
-.vam-relation-label { fill: var(--text-muted); font-weight: 500; stroke: var(--background-primary); stroke-width: 4px; paint-order: stroke; font-size: var(--font-ui-smaller); text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
-[data-relation-labels="hidden"] .vam-relation-label { display: none; }
 .vam-relations { display: flex; flex-direction: column; gap: 4px; margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--background-modifier-border); }
 .vam-relations strong { font-size: var(--font-ui-small); color: var(--text-muted); font-weight: 500; }
 .vam-relation-item { display: flex; flex-direction: column; gap: 2px; }
@@ -317,29 +250,6 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .vam-relation-description { color: var(--text-muted); padding: 0 8px; }
 a.vam-node-link { cursor: pointer; }
 
-/* Book figures (```vam-figure) in a share: the same rules as styles.css, with fallbacks so the viewer reads well in light and dark. */
-.vam-figure { max-width: 480px; margin: 0.5em auto; }
-.vam-figure .vam-figure-svg { display: block; width: 100%; height: auto; }
-.vam-figure .fig-text, .vam-figure .fig-text-sm, .vam-figure .fig-text-acc, .vam-figure .fig-text-inv { font-size: 13px; fill: var(--text-normal, #222); }
-.vam-figure .fig-text-sm { font-size: 11px; fill: var(--text-muted, #5c5c5c); }
-.vam-figure .fig-text-acc { fill: var(--interactive-accent, #8a5cf5); font-weight: 600; }
-.vam-figure .fig-text-inv { font-size: 11px; fill: var(--background-primary, #fff); }
-.vam-figure .fig-axis, .vam-figure .fig-guide { stroke: var(--text-muted, #5c5c5c); stroke-width: 1; fill: none; }
-.vam-figure .fig-guide { stroke-dasharray: 3 3; }
-.vam-figure .fig-bar-0 { fill: var(--interactive-accent, #8a5cf5); }
-.vam-figure .fig-bar-1 { fill: var(--color-orange, #ec7500); }
-.vam-figure .fig-bar-2 { fill: var(--text-muted, #5c5c5c); }
-.vam-figure .fig-interval { fill: var(--interactive-accent, #8a5cf5); opacity: 0.55; }
-.vam-figure .fig-point { fill: var(--interactive-accent, #8a5cf5); }
-.vam-figure .fig-node { fill: var(--background-secondary, #f6f6f6); stroke: var(--interactive-accent, #8a5cf5); stroke-width: 1.5; }
-.vam-figure .fig-edge { stroke: var(--text-muted, #5c5c5c); stroke-width: 1.5; fill: none; }
-.vam-figure .fig-arrow-head { fill: var(--text-muted, #5c5c5c); }
-.vam-figure .fig-sq-a { fill: var(--background-secondary, #f6f6f6); stroke: var(--text-muted, #5c5c5c); stroke-width: 0.5; }
-.vam-figure .fig-sq-b { fill: var(--background-modifier-border, #e0e0e0); stroke: var(--text-muted, #5c5c5c); stroke-width: 0.5; }
-.vam-figure .fig-cut { fill: none; stroke: var(--text-muted, #5c5c5c); stroke-width: 0.5; stroke-dasharray: 3 3; }
-.vam-figure .fig-box { fill: var(--interactive-accent, #8a5cf5); fill-opacity: 0.25; stroke: var(--interactive-accent, #8a5cf5); stroke-width: 1.5; }
-.vam-figure .fig-arc { stroke: var(--interactive-accent, #8a5cf5); stroke-width: 1.5; fill: none; }
-.vam-figure .vam-figure-note { color: var(--text-muted, #5c5c5c); font-size: var(--font-ui-smaller, 12px); }
 /* Reading page of an illustrated book: one scrolling column, contents in a drawer (phone) or a side column (wide). */
 .vam-node.is-reading { outline: 3px solid var(--interactive-accent); outline-offset: 3px; }
 .vam-read-button { min-height: 44px; }

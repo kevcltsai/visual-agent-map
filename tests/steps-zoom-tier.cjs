@@ -151,7 +151,7 @@ test('stylesheet: tiers show only what the ticket says, the old 60% rules stay',
   assert.ok(!css.includes('vam-card-detail-line'), 'no links / type / sub-topics line at the bottom of a card');
   assert.doesNotMatch(css, /\.vam-viewport\.is-zoom-detail[^{]*\.vam-card-summary[^{]*\{[^}]*-webkit-line-clamp/, 'the detail tier shows the summary whole too');
   assert.ok(css.includes('.vam-viewport.is-zoomed-out .vam-node-header > .vam-node-rerun'), 'is-zoomed-out rule kept');
-  assert.match(read('experiences/visual-map/map-camera.ts'), /const TOOLS_MIN_ZOOM = 0\.6;/);
+  assert.match(read('experiences/visual-map/zoom-tier.ts'), /const TOOLS_MIN_ZOOM = 0\.6;/);
   assert.match(read('experiences/visual-map/map-camera.ts'), /const RELATION_LABEL_MIN_ZOOM = 0\.6;/);
   assert.match(read('experiences/visual-map/map-camera.ts'), /toggleClass\("is-zoomed-out", zoom < TOOLS_MIN_ZOOM\)/);
   assert.ok(!read('experiences/visual-map/card-body.ts').includes('vam-card-detail-line'), 'a card is not built with a detail line');

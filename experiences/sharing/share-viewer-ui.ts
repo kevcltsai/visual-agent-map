@@ -1,5 +1,6 @@
 import type { TopicColor } from "../../topic-colors";
 import type { TopicMarker } from "../../topic-markers";
+import type { HypothesisLeaning, HypothesisStrength } from "../../note-values";
 import type { ShareNodeKind, ShareRelationKind } from "./share-format";
 
 /**
@@ -85,6 +86,28 @@ export interface ShareViewerUi {
   kindNames: Record<ShareNodeKind, string>;
   /** The name of each relation kind, shown on the line and in the side panel's list. */
   relationNames: Record<ShareRelationKind, string>;
+  /** The tag of a hypothesis: `{0}` its leaning, `{1}` its strength; and the one of a hypothesis with neither. */
+  /** `{0}` is the number of pictures' anchors joined to the card. */
+  imageRelations: string;
+  hypothesisTag: string;
+  hypothesisUndecided: string;
+  leaningNames: Record<HypothesisLeaning, string>;
+  strengthNames: Record<HypothesisStrength, string>;
+  /** The names the map writes on the area behind each kind of tree. */
+  treeKindNames: Record<"issue" | "knowledge" | "book", string>;
+  /** The map's legend: its name, its two groups, what each number of sheets and each frame colour means. */
+  legend: string;
+  legendDepth: string;
+  legendDepthSummary: string;
+  legendDepthText: string;
+  legendDepthFull: string;
+  legendTrust: string;
+  trustLow: string;
+  trustMid: string;
+  trustHigh: string;
+  legendTrustLow: string;
+  legendTrustMid: string;
+  legendTrustHigh: string;
   /** Heading of the side panel's relation list. */
   relationsHeading: string;
   /** Accessible name of a frame around cards, and `{0}` the frame's own name. */
@@ -196,6 +219,24 @@ export const SHARE_VIEWER_UI_DEFAULT: Readonly<ShareViewerUi> = {
     related: "Related",
     prerequisite: "Prerequisite"
   },
+  imageRelations: "{0} image relation(s)",
+  hypothesisTag: "Hypothesis · {0} · {1}",
+  hypothesisUndecided: "Hypothesis · Undecided",
+  leaningNames: { supported: "Supported", undecided: "Undecided", refuted: "Refuted" },
+  strengthNames: { none: "None", weak: "Weak", medium: "Medium", strong: "Strong" },
+  treeKindNames: { issue: "Issue tree", knowledge: "Knowledge tree", book: "Book tree" },
+  legend: "Legend",
+  legendDepth: "Inside the card",
+  legendDepthSummary: "Summary only",
+  legendDepthText: "Has text",
+  legendDepthFull: "Full research",
+  legendTrust: "Trust",
+  trustLow: "Low",
+  trustMid: "Medium",
+  trustHigh: "High",
+  legendTrustLow: "Not checked against sources yet",
+  legendTrustMid: "Some numbers have a source",
+  legendTrustHigh: "Every number has a source",
   relationsHeading: "Relations",
   frameLabel: "Frame",
   frameNamed: "Frame: {0}",

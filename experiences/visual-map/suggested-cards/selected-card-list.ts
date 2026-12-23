@@ -5,7 +5,7 @@ import type { MapDocument, MapNode } from "../../../map-model";
 import { isTextItem } from "../canvas-items";
 import type { EdgeLayer } from "../edge-layer";
 import { computeTidy, mapSignature, overlayPositions } from "../layout-preview";
-import { TOOLS_MIN_ZOOM } from "../map-camera";
+import { TOOLS_MIN_ZOOM } from "../zoom-tier";
 import type { MapCanvas } from "../map-canvas";
 import type { MapLegend } from "../map-legend";
 import type { MapLayout } from "../map-layout";

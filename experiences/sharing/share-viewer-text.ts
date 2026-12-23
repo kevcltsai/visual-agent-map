@@ -81,6 +81,37 @@ export function shareViewerUiFor(language: ShareLanguage): ShareViewerUi {
       related: text("ui.relation_name_related"),
       prerequisite: text("ui.relation_name_prerequisite")
     },
+    imageRelations: text("ui.card_image_relations_0"),
+    hypothesisTag: text("ui.hypothesis_tag_0_1"),
+    hypothesisUndecided: text("ui.hypothesis_tag_undecided"),
+    leaningNames: {
+      supported: text("ui.hypothesis_supported"),
+      undecided: text("ui.hypothesis_undecided"),
+      refuted: text("ui.hypothesis_refuted")
+    },
+    strengthNames: {
+      none: text("ui.hypothesis_none"),
+      weak: text("ui.hypothesis_weak"),
+      medium: text("ui.hypothesis_medium"),
+      strong: text("ui.hypothesis_strong")
+    },
+    treeKindNames: {
+      issue: text("ui.tree_kind_analysis"),
+      knowledge: text("ui.tree_kind_topdown"),
+      book: text("ui.tree_kind_book")
+    },
+    legend: text("ui.legend"),
+    legendDepth: text("ui.legend_depth"),
+    legendDepthSummary: text("ui.legend_depth_summary"),
+    legendDepthText: text("ui.legend_depth_text"),
+    legendDepthFull: text("ui.legend_depth_full"),
+    legendTrust: text("ui.trust_title"),
+    trustLow: text("ui.trust_low"),
+    trustMid: text("ui.trust_mid"),
+    trustHigh: text("ui.trust_high"),
+    legendTrustLow: text("ui.legend_trust_low"),
+    legendTrustMid: text("ui.legend_trust_mid"),
+    legendTrustHigh: text("ui.legend_trust_high"),
     relationsHeading: text("share.viewer_relations"),
     frameLabel: text("share.viewer_frame"),
     frameNamed: text("share.viewer_frame_named_0"),

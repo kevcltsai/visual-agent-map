@@ -1,0 +1,161 @@
+// What you see on the map is what you get in the exported HTML (the owner, 2026-12-24). This check fails when the map gained something the
+// exported page does not have: a class, a state, a data attribute of styles.css, or a stored field of a map, a card or a note.
+// Each of them is either in the page (the viewer names it, or the file carries it) or in scripts/html-parity.json with the reason why not.
+// The same list decides which rules of styles.css the page gets (viewer-css.mjs), so a rule cannot be left out in silence either.
+// Part of `npm run lint` and of the check before a merge. It also refuses an entry added to "notYet" since origin/main (or --base=<ref>).
+// Not seen here: a change of behaviour with no new name and no new field, in code the page does not share. Share the code instead.
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build } from "esbuild";
+import ts from "typescript";
+import { cssRules, neededNames, nameMatcher } from "./viewer-css.mjs";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const LIST = "scripts/html-parity.json";
+/** Why something of the map is not in the page. Nothing else counts as a reason. */
+export const REASONS = {
+  edit: "changes the map; the page is read-only",
+  ai: "starts or steers an AI; a page has none",
+  running: "shows work that is going on; a page has none",
+  window: "a window, side panel or settings page beside the map, not the map",
+  notes: "needs the notes, other maps or the settings of the owner's vault",
+  book: "the picture book, which has a file of its own",
+  old: "only in maps of a feature that was removed",
+  viewer: "the page shows the same thing under another name (say which)"
+};
+/** Names on the canvas itself: each is listed by its full name, so that a new one is noticed. */
+export const ON_THE_MAP = /^(?:is-|has-|data-|vam-(?:annotated|anchor|boundar|branch|canvas|card|depth|edge|hypothesis-tag|image|kind|knowledge-refs?$|legend|level|map-legend|node|plain-(?!template)|read-|ref|relation|stage|status|summar|text|tree-|trust|view|zoom))/;
+
+/** The program of the page, comments left out: a name in a comment is not drawn. */
+export async function viewerSource(base = root) {
+  const result = await build({ absWorkingDir: base, entryPoints: ["experiences/sharing/viewer/index.ts"], bundle: true, write: false, metafile: true, platform: "browser", logLevel: "silent" });
+  return Object.keys(result.metafile.inputs).map(file => stripComments(readFileSync(path.join(base, file), "utf8"))).join("\n");
+}
+function stripComments(code) {
+  const source = ts.createSourceFile("x.ts", code, ts.ScriptTarget.Latest, false);
+  const out = [];
+  const visit = node => {
+    if (ts.isPropertyAccessExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "dataset") out.push(`dataset.${node.name.text}`);
+    if (ts.isTemplateHead(node) || ts.isTemplateMiddle(node)) out.push(`${node.text}\${`);
+    else if (ts.isStringLiteralLike(node) || ts.isIdentifier(node) || ts.isTemplateTail(node)) out.push(node.text);
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return out.join("\n");
+}
+
+const camel = name => name.replace(/^data-/, "").replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+/** Whether the page's program names a class, a state or a data attribute (`data-x`, or `data-x=value`). */
+export function namedBy(source) {
+  const words = new Set(source.split(/[^\w.-]+/));
+  // `is-sheet-${n}` names is-sheet-1. A word after it does not count (any word of the program would do): "built" in the list spells such names out.
+  const starts = [...source.matchAll(/((?:vam|is|has)-(?:[\w-]*-)?)\$\{/g)].map(match => match[1]);
+  const has = name => words.has(name) || starts.some(start => name.startsWith(start) && /^\d+$/.test(name.slice(start.length)));
+  return name => {
+    if (!name.startsWith("data-")) return has(name);
+    const [attribute, value] = name.split("=");
+    return (words.has(attribute) || words.has(`dataset.${camel(attribute)}`)) && (!value || /^\d+$/.test(value) || has(value));
+  };
+}
+
+export function readList(base = root) {
+  return JSON.parse(readFileSync(path.join(base, LIST), "utf8"));
+}
+
+/** The fields of the stored types, as "MapNode.collapsed". */
+export function storedFields(types, base = root) {
+  const out = [];
+  for (const [name, file] of Object.entries(types)) {
+    const source = ts.createSourceFile(file, readFileSync(path.join(base, file), "utf8"), ts.ScriptTarget.Latest, true);
+    const found = source.statements.find(node => ts.isInterfaceDeclaration(node) && node.name.text === name);
+    if (!found) throw new Error(`${file} has no interface ${name}: correct "types" in ${LIST}.`);
+    for (const member of found.members) if (member.name) out.push(`${name}.${member.name.getText(source)}`);
+  }
+  return out;
+}
+
+export function findGaps({ css, source, list, fields, format }) {
+  const problems = [];
+  // Names the page's program puts together from two parts (`vam-relation-${kind}`), given by hand: the start must be in the program.
+  const built = new Set();
+  for (const [start, ends] of Object.entries(list.built ?? {})) {
+    if (!source.includes(`${start}\${`)) problems.push(`The page no longer builds names that start with "${start}": take it off "built".`);
+    else for (const end of ends) built.add(start + end);
+  }
+  const named = namedBy(source);
+  const inPage = name => built.has(name) || named(name);
+  const groups = [...list.notInPage, ...list.notYet];
+  for (const group of list.notInPage) {
+    if (!REASONS[group.why]) problems.push(`"${group.why}" is not a reason. Use one of: ${Object.keys(REASONS).join(", ")}.`);
+    if ((group.note ?? "").length < 10) problems.push(`A group of "${group.why}" (${group.names[0]}) needs a note that says what these are.`);
+  }
+  for (const group of list.notYet) if (!group.what || !group.who) problems.push(`A "notYet" group needs "what" and "who" (${group.names[0]}).`);
+  const names = groups.flatMap(group => group.names);
+  for (const name of new Set(names.filter((each, index) => names.indexOf(each) !== index))) problems.push(`${name} is listed twice.`);
+  for (const name of list.notInPage.flatMap(group => group.names))
+    if (name.endsWith("*") && ON_THE_MAP.test(name)) problems.push(`${name}: things on the map are listed one by one, so that a new one is noticed.`);
+  const left = nameMatcher(names);
+  // Classes that come with the text of a note, which the page draws as it is.
+  const inNotes = new Set(list.inNotes ?? []);
+  const missing = new Map();
+  const seen = new Set();
+  for (const rule of cssRules(css))
+    for (const needed of neededNames(rule.prelude)) {
+      for (const name of needed) seen.add(name);
+      if (!needed.length || needed.some(left)) continue;
+      // A state of something the page does not have is no gap of its own.
+      const gaps = needed.filter(name => !inPage(name) && !inNotes.has(name));
+      const classes = gaps.filter(name => name.startsWith("vam-"));
+      for (const name of classes.length ? classes : gaps) if (!missing.has(name)) missing.set(name, rule.prelude.slice(0, 120));
+    }
+  for (const [name, where] of missing) problems.push(`${name} is on the map and not in the exported page (styles.css: ${where})`);
+  for (const name of names) {
+    const own = nameMatcher([name]);
+    if (![...seen].some(own)) problems.push(`${name} is listed but no longer in styles.css: take it off the list.`);
+  }
+  for (const field of fields) {
+    const entry = list.fields[field];
+    if (entry === undefined) problems.push(`${field} is stored and not in the exported file: carry it (share-format.ts) and draw it, or say why not.`);
+    else if (typeof entry === "string") {
+      if (!new RegExp(`^\\s+${entry}\\??:`, "m").test(format)) problems.push(`${field} should travel as "${entry}", which share-format.ts does not have.`);
+      else if (!namedBy(source)(entry)) problems.push(`${field} travels as "${entry}", which the page never reads.`);
+    } else if (entry.notYet) {
+      if (!list.notYet.some(group => group.what.startsWith(entry.notYet))) problems.push(`${field} waits for "${entry.notYet}", which "notYet" does not have.`);
+    } else if (!REASONS[entry.why]) problems.push(`${field}: "${entry.why}" is not a reason.`);
+  }
+  for (const field of Object.keys(list.fields)) if (!fields.includes(field)) problems.push(`${field} is listed but no longer stored: take it off the list.`);
+  return problems;
+}
+
+/** What "notYet" names now and did not before: that list only gets shorter, save for a group that was "growing" already (a feature under way). */
+export function addedLater(list, before) {
+  if (!before) return [];
+  const old = new Set(before.notYet.flatMap(group => group.names));
+  const growing = new Set(before.notYet.filter(group => group.growing).map(group => group.what));
+  return list.notYet.filter(group => !growing.has(group.what)).flatMap(group => group.names).filter(name => !old.has(name));
+}
+
+export async function checkParity(base = root) {
+  const read = file => readFileSync(path.join(base, file), "utf8");
+  const list = readList(base);
+  return findGaps({ css: read("styles.css"), source: await viewerSource(base), list, fields: storedFields(list.types, base), format: read("experiences/sharing/share-format.ts") });
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const problems = await checkParity();
+  const base = process.argv.find(arg => arg.startsWith("--base="))?.slice(7) ?? "origin/main";
+  let before = null;
+  try {
+    before = JSON.parse(execFileSync("git", ["show", `${base}:${LIST}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
+  } catch {
+    /* no such ref here, or it has no list yet */
+  }
+  for (const name of addedLater(readList(), before)) problems.push(`${name} was added to "notYet": build it into the page with this change instead.`);
+  if (problems.length) {
+    console.error(`The exported HTML must look like the map. ${problems.length} thing(s) to settle:\n${problems.map(each => `  - ${each}`).join("\n")}\nNext: draw it in experiences/sharing/viewer too (best: share the map's own code), or, when it is for editing, for AI or not on the map, add it to ${LIST} with its reason.`);
+    process.exit(1);
+  }
+  process.stdout.write("check-html-parity: everything on the map is in the exported page or has its reason.\n");
+}

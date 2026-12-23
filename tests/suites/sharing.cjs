@@ -624,7 +624,7 @@ test('sharing text-nodes: counterexample - script and img text stay literal in t
   const src = fs.readFileSync(path.join(root, 'experiences', 'sharing', 'viewer', 'main.ts'), 'utf8');
   const start = src.indexOf('function renderTexts');
   const block = src.slice(start, src.indexOf('function renderCards'));
-  assert.ok(start > 0 && block.includes('el.textContent = text.text'));
+  assert.ok(start > 0 && block.includes('make("div", "vam-text-node-body", text.text)'));
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment/.test(block));
 });
 
@@ -1301,11 +1301,11 @@ test('ebook build: the ebook bundle imports no map code; its stylesheet takes on
   for (const text of [bundle.SHARE_EBOOK_JS, bundle.SHARE_EBOOK_CSS]) assert.doesNotMatch(text, /(?<!#)vam-node\b|vam-workspace|vam-canvas|vam-edge|vam-read-map|<\/script|<!--/);
   const styles = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   const ebookCss = fs.readFileSync(path.join(root, 'experiences/sharing/ebook/ebook.css'), 'utf8');
-  assert.equal(bundle.SHARE_EBOOK_CSS, tools.composeViewerCss(ebookCss, styles, ['vam-sample-summary', 'vam-sample-detail', 'vam-figure']), 'run npm run build: viewer-bundle.generated.ts is stale');
-  const picked = tools.extractViewerRules(styles, ['vam-sample-summary', 'vam-sample-detail', 'vam-figure']).map(item => item.text).join('\n');
+  assert.equal(bundle.SHARE_EBOOK_CSS, tools.composeViewerCss(ebookCss, styles, { prefixes: ['vam-sample-summary', 'vam-sample-detail', 'vam-figure'] }), 'run npm run build: viewer-bundle.generated.ts is stale');
+  const picked = tools.extractViewerRules(styles, { prefixes: ['vam-sample-summary', 'vam-sample-detail', 'vam-figure'] }).map(item => item.text).join('\n');
   assert.ok(picked.includes('.vam-sample-detail'));
   assert.doesNotMatch(picked, /\.vam-(node|toolbar|edge|inspector|card-)/);
-  assert.equal(tools.composeViewerCss('/* @@vam-extracted-rules@@ */', styles), tools.composeViewerCss('/* @@vam-extracted-rules@@ */', styles, undefined), 'the default allow list is the map viewer');
+  assert.equal(tools.composeViewerCss('/* @@vam-extracted-rules@@ */', styles), tools.composeViewerCss('/* @@vam-extracted-rules@@ */', styles, { list: tools.pageList() }), 'the default is the page of a map');
   const cache = fs.readFileSync(path.join(root, 'scripts/viewer-cache.mjs'), 'utf8');
   assert.match(cache, /"experiences\/sharing\/ebook\/ebook\.css"/);
   assert.match(fs.readFileSync(path.join(root, 'scripts/build-viewer.mjs'), 'utf8'), /\.\.\.bundle\.metafile\.inputs, \.\.\.ebook\.metafile\.inputs/);
@@ -1350,8 +1350,9 @@ test('ebook golden: the mind-map share of the fixture is byte-identical to the o
     // Re-taken when a derives_from line began to run from the basis to the conclusion (viewer script) and got its new name (interface text); the rest is the same.
     // Re-taken when 逐層看 got its larger headings, fading points and styles (viewer style, rules the viewer has no elements for): with the old styles.css the file is the same as before.
     // Re-taken when a source number in the panel began to jump to its source instead of opening a second tab (viewer script); the rest is the same.
-    assert.equal(hashOf([]), 'fed312ddb1dd75f84bc0aeeac6167f2270a87228718ea1e3152f23095e9fec36');
-    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), 'c3974862f5489e6917f636e8fe044996eaa513d15b72d3dee9ac64da1e0974fe');
+    // Re-taken when the file began to look like the map itself: same card, line and tree-area rules, legend, title-only view, opening where the map stood (viewer script, style and interface text).
+    assert.equal(hashOf([]), '84df2726c91b2910dffcf58c9ebfd8a01c144ac264d5dba4e1667c3b33fcd6db');
+    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), 'efefa1613b158fac9dcd19290af6db0f80f4d90d61fe880223b18fa96bf2264e');
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

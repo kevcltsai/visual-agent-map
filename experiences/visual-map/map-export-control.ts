@@ -320,6 +320,7 @@ export class MapExport {
         lostPictures: Map<string, number>;
         ringHeights?: Map<string, number>;
         refTitles?: Map<string, string | null>;
+        canvasSize?: { width: number; height: number };
         mapPath: string;
       }
     | "none"
@@ -355,6 +356,7 @@ export class MapExport {
       if (height) ringHeights.set(id, height);
     }
     if (!ringMeasured) ringHeights.clear();
+    const canvas = this.mapCanvas.viewportEl;
     return {
       map: copy,
       notes: new Map(this.notes),
@@ -363,6 +365,13 @@ export class MapExport {
       lostPictures,
       ...(ringHeights.size ? { ringHeights } : {}),
       ...(this.shareRefTitles?.size ? { refTitles: new Map(this.shareRefTitles) } : {}),
+      // 逐層看 and a tree's other tone place the cards elsewhere: where the screen stood says nothing about the file's cards.
+      ...(canvas?.clientWidth &&
+      canvas.clientHeight &&
+      !canvas.classList.contains("has-levels") &&
+      !canvas.querySelector(".vam-plain-held")
+        ? { canvasSize: { width: canvas.clientWidth, height: canvas.clientHeight } }
+        : {}),
       mapPath: this.path
     };
   }

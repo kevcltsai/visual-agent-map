@@ -89,11 +89,12 @@ const ARROW_HALF_WIDTH = 5;
 const BAR_BACK = 14;
 const BAR_THICKNESS = 2;
 
-/** The end point and the unit direction the line arrives in, read from the cubic path the geometry modules write ("M x y C x y, x y, x y"); null for anything else. */
+/** The end point and the unit direction the line arrives in, read from the path the geometry modules write ("M x y C x y, x y, x y", or "M x y L x y"); null for anything else. */
 export function pathEnd(d: string): { tip: Point; ux: number; uy: number } | null {
   const numbers = (d.match(/-?\d+(?:\.\d+)?(?:e[-+]?\d+)?/gi) ?? []).map(Number);
-  if (numbers.length !== 8 || !numbers.every(Number.isFinite)) return null;
-  const [x1, y1, cx1, cy1, cx2, cy2, x2, y2] = numbers;
+  if ((numbers.length !== 8 && numbers.length !== 4) || !numbers.every(Number.isFinite)) return null;
+  const [x1, y1, cx1, cy1, cx2, cy2] = numbers.length === 4 ? [...numbers, ...numbers] : numbers;
+  const [x2, y2] = numbers.slice(-2);
   // Objects, not pairs: the bundle may not contain a double opening bracket (the leak gate reads it as a wikilink).
   for (const from of [
     { x: cx2, y: cy2 },
@@ -134,6 +135,14 @@ export function arrowPolygons(d: string, barred: boolean): string[] {
     at(back, -ARROW_HALF_WIDTH)
   ]);
   return [head, bar];
+}
+
+/** The arrowhead at the start of a line: an issue tree's evidence points up at what it supports (relation-lines.ts analysisArrowMarker). */
+export function startArrow(d: string): string {
+  const numbers = (d.match(/-?\d+(?:\.\d+)?(?:e[-+]?\d+)?/gi) ?? []).map(Number);
+  const turned: number[] = [];
+  for (let at = numbers.length - 2; at >= 0; at -= 2) turned.push(numbers[at], numbers[at + 1]);
+  return arrowPolygons(turned.join(" "), false)[0] ?? "";
 }
 
 /** The relations that touch a card, in file order: topic relations first, then those through a picture's anchors (the picture's name is not shown, the other end is the card). */

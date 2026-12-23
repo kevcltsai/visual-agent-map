@@ -24,7 +24,7 @@ async function harness({ writing } = {}) {
     doc.nodes.push(card);
     made[title] = card;
   }
-  doc.relations = [{ id: 'rel-1', from: made.Lease.id, to: made.Staff.id }];
+  doc.topicRelations = [{ kind: 'supports', from: made.Lease.id, to: made.Staff.id }];
   await repo.saveMap(MAP, doc);
   await repo.rebuildDerivedData();
   let pending = Promise.resolve();
@@ -61,7 +61,7 @@ async function harness({ writing } = {}) {
   const titles = () => Object.keys(made).filter(card);
   const bar = () => find(stage, i => i.hasClass('vam-removed-branch'));
   const button = label => findAll(bar(), i => i.tag === 'button').find(i => i.text === label);
-  const shape = () => JSON.stringify(view.map.nodes.map(n => [n.id, n.parentId ?? null, n.path]).concat([view.map.relations]));
+  const shape = () => JSON.stringify(view.map.nodes.map(n => [n.id, n.parentId ?? null, n.path]).concat([view.map.topicRelations]));
   return { view, made, settle, card, titles, bar, button, shape, notices, modals, pressed, spots };
 }
 const ONLY = 'Remove only this card, keep the ones below';
@@ -79,6 +79,7 @@ test('a card with cards below leaves with its branch at once: no question, no no
 test('Undo in the bar brings back cards, order, parents, places of the notes and relation lines exactly', async () => {
   const h = await harness();
   const before = h.shape();
+  assert.equal(h.view.map.topicRelations.length, 1);
   h.view.topicRemoval.removeByKey(h.card('Rent'));
   await h.settle();
   h.button('Undo').click();

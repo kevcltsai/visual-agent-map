@@ -242,7 +242,7 @@ test('查不到來源: a press on the tag, on the map or in 逐層看, says why,
   const notes = new Map([['a', marked(said)]]), again = [], plugin = { settings: { ...DEFAULT_SETTINGS }, saveSettings: async () => {} };
   const quiet = { isWriting: () => false, isQueued: () => false };
   const el = dom.element('div'), tag = () => dom.find(el, item => item.cls?.includes('is-unsourced'));
-  const marks = new run.CardMarks({ session: () => ({ map: null, notes }), plugin: () => plugin, cardContext: () => ({}), mapCanvas: () => ({ cardEls: new Map([['a', el]]) }), treeProof: () => ({ levels: quiet, tagOf: () => undefined }), researchAgain: id => again.push(id), shownChanges: () => ({ changed: new Set(), affected: new Set() }) });
+  const marks = new run.CardMarks({ session: () => ({ map: null, notes }), plugin: () => plugin, cardContext: () => ({}), mapCanvas: () => ({ cardEls: new Map([['a', el]]) }), treeProof: () => ({ levels: quiet, tagOf: () => undefined }), view: () => ({ render() {}, researchStatus: { trust: { openPicker: ids => again.push(...ids) } }, edgeLayer: { shownChanges: () => ({ changed: new Set(), affected: new Set() }) }, treeAlignment: { treeChanges: () => ({ changed: new Set(), affected: new Set() }), changeHint: () => '' } }) });
   // The fake page knows no `:scope >`.
   el.querySelector = selector => dom.find(el, item => item.cls?.split(' ').includes(selector.split('.').pop()));
   marks.paintTreeTag(el, 'a');

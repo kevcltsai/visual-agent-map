@@ -1,3 +1,4 @@
+import { type TagStep } from "./tag-menu";
 import { Notice, type Menu } from "obsidian";
 import { t } from "../../i18n";
 import type { MapNode } from "../../map-model";
@@ -113,6 +114,12 @@ export class CardAi {
       // Merging needs two cards: the row says how to pick them, and the selection bar has the button.
       { title: t("ui.card_ai_merge"), note: "", icon: "merge", off: t("ui.card_ai_merge_note_0", shortcutLabel("Mod")) }
     ];
+  }
+
+  /** Integrate as a step of another menu: the same row, with the same reason when it cannot run. */
+  integrateStep(node: MapNode): TagStep {
+    const row = this.rows(node).find(item => item.kind === "synthesize")!;
+    return { title: row.title, icon: row.icon, off: row.off, run: () => this.pick(node, "synthesize") };
   }
 
   openMenu(node: MapNode, opener?: HTMLElement): void {

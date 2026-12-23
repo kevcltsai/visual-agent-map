@@ -112,7 +112,7 @@ export class EdgeLayer {
   shownChanges(): { changed: Set<string>; affected: Set<string>; why: Map<string, ChangeWhy> } {
     return this.runAvailability.treeRunActive()
       ? { changed: new Set(), affected: new Set(), why: new Map() }
-      : this.treeAlignment.treeChanges();
+      : this.treeAlignment.shownChanges();
   }
   /** The cards a free text block still links to (a link whose card is gone is skipped here and cleaned on the next write). */
   liveLinks(

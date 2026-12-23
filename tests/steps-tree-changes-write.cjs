@@ -439,3 +439,57 @@ test('R2 M4: a paint pass reads the basis once, not once per painted card, and e
   assert.match(source, /this\.drawCards\(cut => \{\s*for \(const id of ids\) \{/);
   assert.match(source, /this\.cardMarks\.withPaintMarks\(\(\) => \{\s*for \(const node of nodes\) this\.refreshCard/);
 });
+
+test('a mark that asks something opens a menu: why, the actions the map already has, and a way to put it away until something changes again', async () => {
+  const obsidian = require('./support.cjs').obsidian, Before = obsidian.Menu, menus = [];
+  class Menu {
+    constructor() { this.rows = []; menus.push(this); }
+    addItem(fill) { const row = { setTitle(text) { this.title = text; return this; }, setIcon() { return this; }, setIsLabel() { return this; }, setDisabled() { return this; }, onClick(run) { this.run = run; return this; } }; fill(row); this.rows.push(row); return this; }
+    showAtPosition() {}
+  }
+  obsidian.Menu = Menu;
+  try {
+    const h = await researched(), marks = h.view.cardMarks, opened = [], locks = [];
+    h.view.plugin.saveSettings = async () => {};
+    h.view.plugin.settings.closedHints = [];
+    h.view.render = () => {};
+    h.view.openDetails = node => opened.push(node.id);
+    h.view.aiLockControl.setAiLock = async (nodes, locked) => { locks.push([nodes[0].id, locked]); };
+    await h.view.treeAlignment.markAligned([h.root.id]);
+    await h.repo.updateNote(h.kids[0].path, { detail: 'D-edited' });
+    await sync(h);
+    const paint = id => { const card = dom.element('div'); card.querySelector = () => null; marks.paintTreeTag(card, id); return card.children.find(c => c.tag === 'button' && /vam-(change|proof)-tag/.test(c.cls)); };
+    const press = id => { const tag = paint(id); tag.getBoundingClientRect = () => ({ left: 0, bottom: 0 }); tag.click(); return menus.at(-1).rows; };
+    const row = (rows, title) => { const found = rows.find(item => item.title.includes(title)); assert.ok(found, `${title} in ${rows.map(item => item.title)}`); return found; };
+
+    let rows = press(h.root.id);
+    assert.ok(rows[0].title.includes(h.view.notes.get(h.kids[0].id).title) && !rows[0].run, 'first why, by the name of the card that changed');
+    row(rows, 'Synthesize');
+    row(rows, 'Open note').run();
+    assert.deepEqual(opened, [h.root.id]);
+    rows.at(-1).run();
+    assert.equal(paint(h.root.id), undefined, 'put away');
+    assert.deepEqual(sets(h).affected, [], 'its yellow look goes too');
+    const back = new Menu();
+    marks.addPutAwayTag(back, h.root.id);
+    row(back.rows, 'Affected').run();
+    assert.ok(paint(h.root.id), 'the card menu shows it again');
+    press(h.root.id).at(-1).run();
+    await h.repo.updateNote(h.kids[0].path, { detail: 'D-edited twice' });
+    await sync(h);
+    assert.ok(paint(h.root.id), 'a new change below marks the card again');
+
+    h.view.notes.get(h.kids[0].id).aiLocked = true;
+    row(press(h.kids[0].id), 'Unlock').run();
+    assert.deepEqual(locks, [[h.kids[0].id, false]]);
+
+    h.view.treeProof.proof = { path: h.view.path, done: 1, total: 1, tags: new Map([[h.kids[1].id, 'answer']]) };
+    rows = press(h.kids[1].id);
+    assert.match(rows[0].title, /check/);
+    rows.at(-1).run();
+    assert.equal(paint(h.kids[1].id), undefined, 'the answer mark is put away');
+    h.view.treeProof.proof = null;
+  } finally {
+    obsidian.Menu = Before;
+  }
+});

@@ -36,7 +36,7 @@ export class ProofKeptMarks {
     private readonly keys: () => ReadonlyMap<string, string>
   ) {}
   private records(map: MapDocument): Map<string, KeptRecord> {
-    if (this.cache?.mapId !== map.id) {
+    if (!this.cache || this.cache.mapId !== map.id) {
       const ids = new Set(map.nodes.map(node => node.id));
       this.cache = { mapId: map.id, records: readRecords(this.alignment().loadDeviceValue(slotOf(map.id)), ids) };
     }

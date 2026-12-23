@@ -30,7 +30,6 @@ import {
   type ProofCard,
   type TreeProofResult
 } from "./tree-proof-run";
-import { currentAlignment, hashOf } from "./tree-changes";
 import { ProofKeptMarks } from "./proof-kept-marks";
 import type VisualAgentMapPlugin from "../../main";
 import { backgroundResultNotice } from "../../ui/background-run";
@@ -176,10 +175,9 @@ export class TreeProofControl {
   /** The "needs you" records of the map on screen, read from the device once per map. */
   private manualCache: { mapId: string; records: Map<string, ManualRecord> } | null = null;
   /** The keys of the cards, made from the change list they were read with (the same object while nothing changed). */
-  private keysCache: { of: unknown; keys: Map<string, string> } | null = null;
   private readonly keptMarks = new ProofKeptMarks(
     () => this.treeAlignment,
-    () => this.cardKeys()
+    () => this.treeAlignment.cardKeys()
   );
   /** The tab each knowledge tree shows: the tree itself or a tab (plain-view.ts), and the bar that switches them. */
   readonly plain: PlainView;
@@ -416,17 +414,7 @@ export class TreeProofControl {
   manualReasonOf(id: string): ManualReason | null {
     const map = this.session.map;
     const record = map ? this.manualRecords(map).get(id) : undefined;
-    return record && this.cardKeys().get(id) === record.key ? record.reason : null;
-  }
-  /** Each card's key now: its own text and the text of the cards it is built on, so either changing makes the key differ. */
-  private cardKeys(): Map<string, string> {
-    const changes = this.treeAlignment.treeChanges();
-    if (this.keysCache?.of === changes) return this.keysCache.keys;
-    const cards = this.treeAlignment.treeCardList();
-    const byId = new Map(cards.map(card => [card.id, card]));
-    const keys = new Map(cards.map(card => [card.id, `${hashOf(card)}|${currentAlignment(card, byId).join(";")}`]));
-    this.keysCache = { of: changes, keys };
-    return keys;
+    return record && this.treeAlignment.cardKeys().get(id) === record.key ? record.reason : null;
   }
   /** The records kept for this map, without those of cards no longer on it. */
   private manualRecords(map: MapDocument): Map<string, ManualRecord> {
@@ -446,7 +434,7 @@ export class TreeProofControl {
     judged: ReadonlySet<string>,
     notChanged: ReadonlyArray<{ card: string; reason: NotChangedReason }>
   ): void {
-    const keys = this.cardKeys();
+    const keys = this.treeAlignment.cardKeys();
     const kept = new Map(this.manualRecords(map));
     for (const id of judged) kept.delete(id);
     for (const { card, reason } of notChanged) {

@@ -9,6 +9,7 @@ import {
   baselineOf,
   changedCards,
   changeWhys,
+  currentAlignment,
   type ChangeWhy,
   fullAlignment,
   hashOf,
@@ -18,6 +19,7 @@ import {
   treeCardsOf
 } from "./tree-changes";
 import { mapPool, NOTE_READS } from "../../core/map-pool";
+import { hintKey, hintsClosed } from "../../core/closed-hints";
 import { deepSummaryOf } from "../../core/deep-summary";
 import { type ResearchPlanSession } from "../../core/research-plan";
 import { supportLinesFor } from "./support-lines";
@@ -54,6 +56,7 @@ export class TreeAlignment {
     key: string;
     value: { changed: Set<string>; affected: Set<string>; why: Map<string, ChangeWhy> };
   } | null = null;
+  private keysCache: { of: unknown; keys: Map<string, string> } | null = null;
   private readonly noteSerials = new WeakMap<Note, number>();
   private noteSerialNext = 0;
   /** The support lines still being added after a planned batch. */
@@ -119,6 +122,28 @@ export class TreeAlignment {
     // markAligned waits for the lines: a card's basis includes the cards the lines point from.
     this.supportLinesPending.add(work);
     void work.finally(() => this.supportLinesPending.delete(work));
+  }
+  /** Each card's key now: its own text and the text of the cards it is built on, so either changing makes the key differ. */
+  cardKeys(): Map<string, string> {
+    const changes = this.treeChanges();
+    if (this.keysCache?.of === changes) return this.keysCache.keys;
+    const cards = this.treeCardList();
+    const byId = new Map(cards.map(card => [card.id, card]));
+    const keys = new Map(cards.map(card => [card.id, `${hashOf(card)}|${currentAlignment(card, byId).join(";")}`]));
+    this.keysCache = { of: changes, keys };
+    return keys;
+  }
+  /** Names a card's mark by what it says and the text it is about, so a mark that was put away comes back when either changes. */
+  changeHint(id: string, mark: string): string {
+    return hintKey("change", id, mark, this.cardKeys().get(id) ?? "");
+  }
+  /** The changes without the marks the user put away. */
+  shownChanges(): { changed: Set<string>; affected: Set<string>; why: Map<string, ChangeWhy> } {
+    const all = this.treeChanges();
+    if (!this.plugin.settings?.closedHints?.some(key => key.startsWith("change:"))) return all;
+    const left = (ids: Set<string>, mark: string): Set<string> =>
+      new Set([...ids].filter(id => !hintsClosed(this.plugin, [this.changeHint(id, mark)])));
+    return { ...all, changed: left(all.changed, "changed"), affected: left(all.affected, "affected") };
   }
   /**
    * Once per map open: the `aligned-to` an old map's cards would store now. No note is written; it is kept on this device, so an edit

@@ -51,7 +51,7 @@ import {
   estimateCondenseCalls,
   CLAUDE_WHOLE_SOURCE_TOKEN_LIMIT
 } from "./source-gateway";
-import { joinLookupReplies, lookupGroups, shareObserver } from "./steps/research-lookup/groups";
+import { lookupGroups, runLookupGroups } from "./steps/research-lookup/groups";
 import { lookupLimits, pageGuard } from "./steps/research-lookup/limits";
 import { referenceTask } from "./steps/reference/step";
 import {
@@ -263,27 +263,10 @@ export class AiTaskService {
       });
     // A deep research decides by itself how far it goes, so it stays one look-up.
     const groups = settled && request.researchDepth !== "deep" ? lookupGroups(settled) : [];
-    let found: { reply: LookupReply; events: CodexWebSearchEvent[] };
-    if (groups.length > 1) {
-      // One that fails ends the others: the writer needs every section.
-      const own = new AbortController();
-      const stop = (): void => own.abort();
-      signal?.addEventListener("abort", stop, { once: true });
-      const share = observer && shareObserver(observer, groups.length);
-      const all = groups.map(({ media, ...group }, i) =>
-        ask({ ...group, ...(media ? {} : { pictures: false, videos: false }) }, own.signal, share?.(i))
-      );
-      try {
-        const parts = await Promise.all(all);
-        found = { reply: joinLookupReplies(parts.map(part => part.reply)), events: parts.flatMap(part => part.events) };
-      } catch (error) {
-        stop();
-        await Promise.allSettled(all);
-        throw error;
-      } finally {
-        signal?.removeEventListener("abort", stop);
-      }
-    } else found = await ask(settled ? { settled } : {}, signal, observer);
+    const found =
+      groups.length > 1
+        ? await runLookupGroups(groups, ask, signal, observer)
+        : await ask(settled ? { settled } : {}, signal, observer);
     const { reply, events } = found;
     const quotes = lookupQuotes(reply, events);
     const outline = settled || outlineText(reply, noteLanguage);

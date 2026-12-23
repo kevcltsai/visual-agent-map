@@ -12,7 +12,7 @@ import {
 export const PICTURE_MAX_REDIRECTS = 3;
 const REDIRECT_STATUS = new Set([301, 302, 303, 307, 308]);
 
-function privateIpv4(a: number, b: number): boolean {
+function privateIpv4(a: number, b: number, c: number): boolean {
   return (
     a === 0 ||
     a === 10 ||
@@ -22,7 +22,8 @@ function privateIpv4(a: number, b: number): boolean {
     (a === 169 && b === 254) ||
     (a === 172 && b >= 16 && b <= 31) ||
     (a === 192 && b === 168) ||
-    (a === 192 && b === 0)
+    // Only the two reserved blocks: the rest of 192.0/16 is public (192.0.64.0/18 serves the sites hosted by WordPress.com).
+    (a === 192 && b === 0 && (c === 0 || c === 2))
   );
 }
 
@@ -49,7 +50,7 @@ function ipv6Groups(address: string): number[] | undefined {
 }
 
 /**
- * True for an address a picture must never be fetched from: loopback, unspecified, private (10/8, 172.16/12, 192.168/16), link-local
+ * True for an address a picture must never be fetched from: loopback, unspecified, private (10/8, 172.16/12, 192.168/16), reserved (192.0.0/24, 192.0.2/24), link-local
  * (169.254/16, fe80::/10), CGNAT (100.64/10), unique-local (fc00::/7), multicast and reserved, and the IPv4 inside an IPv4-mapped,
  * IPv4-compatible or NAT64 IPv6 form. An address it cannot read is refused too.
  */
@@ -57,13 +58,13 @@ export function isPrivateAddress(address: string): boolean {
   const v4 = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(address);
   if (v4) {
     const parts = v4.slice(1).map(Number);
-    return parts.some(n => n > 255) || privateIpv4(parts[0], parts[1]);
+    return parts.some(n => n > 255) || privateIpv4(parts[0], parts[1], parts[2]);
   }
   const g = ipv6Groups(address);
   if (!g) return true;
   if (g.every(n => n === 0) || (g.slice(0, 7).every(n => n === 0) && g[7] === 1)) return true;
   if ((g[0] & 0xfe00) === 0xfc00 || (g[0] & 0xffc0) === 0xfe80 || (g[0] & 0xff00) === 0xff00) return true;
-  const embedded = (): boolean => privateIpv4(g[6] >> 8, g[6] & 255) || (g[6] === 0 && g[7] === 0);
+  const embedded = (): boolean => privateIpv4(g[6] >> 8, g[6] & 255, g[7] >> 8) || (g[6] === 0 && g[7] === 0);
   if (g.slice(0, 5).every(n => n === 0) && (g[5] === 0xffff || g[5] === 0)) return embedded();
   if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every(n => n === 0)) return embedded();
   return false;

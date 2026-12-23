@@ -2194,7 +2194,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       stillOff: () => !this.settings.mapChatRecords
     });
   }
-  /** Opens this plugin's page in the Obsidian settings window; "research" goes on to the 研究 section of its Advanced page. */
+  /** Opens this plugin's page in the Obsidian settings window; "research" goes on to the Research section of its Advanced page. */
   openSettingsTab(section?: "research"): void {
     const setting = (this.app as unknown as { setting?: { open(): void; openTabById(id: string): void } }).setting;
     if (!setting) return;

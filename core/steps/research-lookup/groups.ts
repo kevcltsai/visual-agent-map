@@ -3,8 +3,6 @@ import type { LookupReply } from "./step";
 
 /** The look-ups one card runs at the same time, at most. Each is a process of its own on the user's computer. */
 export const MAX_LOOKUP_GROUPS = 3;
-/** The pages one card may open in all; groups share them. */
-export const LOOKUP_PAGES = 15;
 
 /** One look-up's share of the settled sections. */
 export interface LookupGroup {

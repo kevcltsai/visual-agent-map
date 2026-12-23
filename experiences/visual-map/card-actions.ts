@@ -1,5 +1,6 @@
 import type { Menu } from "obsidian";
 import type { TranslationKey } from "../../i18n";
+import { keepsFullResearch } from "../../core/card-depth";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import type { MapNode } from "../../map-model";
 import { MAP_KEYBOARD_SHORTCUTS } from "../../ui/modals/keyboard-shortcuts-modal";
@@ -442,7 +443,7 @@ const ACTIONS: readonly CardAction[] = [
       then(gate(ctx, [...CARD, "bookAi"]), () => {
         const note = ctx.note(card(ctx).id);
         if (note?.aiLocked) return off(CARD_ACTION_REASONS.aiLock);
-        return note?.status === "completed" && !note.researchOverview ? off(CARD_ACTION_REASONS.deeper) : OK;
+        return keepsFullResearch(note) ? off(CARD_ACTION_REASONS.deeper) : OK;
       }),
     run: ctx => ctx.host.briefResearch(card(ctx))
   },

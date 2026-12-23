@@ -31,6 +31,8 @@ import { type MapSession } from "./session/map-session";
 import { type TopicSelection } from "./topic-selection";
 
 /** What taking cards off the map needs from the map view. */
+const REMOVED_TEXT_ID = "vam-removed-branch-text";
+
 export interface TopicRemovalHost {
   app(): App;
   session(): MapSession;
@@ -167,6 +169,13 @@ export class TopicRemoval {
   async removeInQueue(node: MapNode, branch: boolean, adopterId?: string): Promise<void> {
     await this.removeToUnassignedEntry(node, branch, adopterId);
   }
+  /** AI is on this card, which leaves the map: it stops, and the note does not go away as "running" with nobody to end it. */
+  private async stopResearch(card: MapNode): Promise<void> {
+    if (!this.plugin.topicRuns.stopTask(card.path)) return;
+    if (!this.app.vault.getAbstractFileByPath(card.path)) return;
+    const was = this.notes.get(card.id)?.detail.trim() ? "completed" : "idea";
+    await this.plugin.repo.markInterruptedRun(card.path, "", () => true, was);
+  }
   /** The same, handing back the undo step it pushed (undefined when nothing was removed). */
   async removeToUnassignedEntry(
     node: MapNode,
@@ -180,6 +189,7 @@ export class TopicRemoval {
     if (!this.runAvailability.mergeUnlocked(adopterId ? [...ids, adopterId] : ids)) return;
     const removed = before.nodes.filter(item => ids.has(item.id)),
       parkFolder = this.plugin.repo.topicFolder(this.path, "Unassigned");
+    for (const item of removed) await this.stopResearch(item);
     const tx = this.mapWrite.beginMapTransaction();
     // A card whose note file is already gone is only taken off the map: there is nothing to park.
     for (const item of removed)
@@ -446,13 +456,14 @@ export class TopicRemoval {
     const text = this.removedText(removed);
     const bar = (this.removedBar = stage.createDiv({
       cls: `vam-removed-branch${pinned ? " is-pinned" : ""}`,
-      attr: { role: "group", "aria-label": text }
+      // Named by its own text: Obsidian shows an aria-label as a tooltip, the same words a second time.
+      attr: { role: "group", "aria-labelledby": REMOVED_TEXT_ID }
     }));
     if (!pinned) {
       bar.style.left = `${removed.at.x}px`;
       bar.style.top = `${removed.at.y}px`;
     }
-    bar.createSpan({ cls: "vam-removed-branch-text", text });
+    bar.createSpan({ cls: "vam-removed-branch-text", text, attr: { id: REMOVED_TEXT_ID } });
     const actions = bar.createDiv("vam-removed-branch-actions"),
       buttons: HTMLElement[] = [];
     const button = (label: string, run: () => Promise<void>): HTMLElement => {

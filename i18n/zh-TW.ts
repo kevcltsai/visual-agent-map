@@ -2048,7 +2048,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_stopped_saved_0": "已完成的 {0} 張已保留。",
   "ui.research_stopped_untouched_0": "還沒寫到的 {0} 張，內容和原來一樣。",
   "ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved":
-    "AI 結果沒有儲存：AI 作業期間這張卡被修改過，存檔會蓋掉修改。心智圖沒有被改動。可以重新執行；會再用 1 次 AI。",
+    "AI 結果沒有儲存：AI 作業期間這張卡被修改過，存檔會蓋掉修改。心智圖沒有被改動。可以重新執行，會再用到 AI。",
   "ui.select_the_parent_topic_before_its_child": "請先勾選子卡片的上層卡片。",
   "ui.first_level_topic_names_must_be_unique": "第一層子卡片名稱不能重複。",
   "ui.specify_an_expansion_direction_or_ask_ai_to_suggest_one_prev":
@@ -2552,7 +2552,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "error.plain_reason_busy": "這張卡或它的來源在開始執行時被改動或正在使用中",
   "error.plain_reason_too_large": "來源內容太大，無法送出",
   "error.plain_map_unchanged": "心智圖沒有被改動。",
-  "error.plain_next_retry": "可以再試一次；再試一次會再用 1 次 AI。",
+  "error.plain_next_retry": "可以再試一次，會再用到 AI。",
   "error.plain_next_shrink": "請移除或縮短一些來源後再執行；這次沒有送出給 AI。",
   "error.plain_next_section": "請在來源中選更明確的段落後再執行；這次沒有送出給 AI。",
   "error.plain_next_signin": "請到設定重新登入再試；試一次會用 1 次 AI。",
@@ -4255,6 +4255,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.run_left_cross": "這次的卡片還沒互相核對完，說法可能不一致。",
   "ui.run_left_busy": "AI 正在處理這張。等它做完，再研究一次。",
   "ui.run_left_not_started": "研究沒有開始。請再按一次「全部研究」。",
+  "ui.run_left_text_kept": "內文換成新的了，原本的還留著。",
   "ui.merged_cards_relinked_0": "已修好之前合併時接錯筆記的卡片：{0}。合併前的卡片在「未歸類筆記」。",
   "ui.just_done_0": "{0} 張剛做完。按一下全部標成看過。",
   "ui.legend": "圖例",

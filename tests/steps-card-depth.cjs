@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { load, obsidian } = require('./support.cjs');
 const dom = require('./support-dom.cjs');
 
-const { cardDepth, integratedDepth, readDepthMark } = load('core/card-depth.ts');
+const { cardDepth, integratedDepth, keepsFullResearch, readDepthMark } = load('core/card-depth.ts');
 const depth = (detail, extra = {}) => cardDepth({ detail, ...extra });
 
 test('no text, or a template nobody filled in, is the lowest level whatever the marks say', () => {
@@ -44,6 +44,42 @@ const plugin = () => {
   return { kept, app: { loadLocalStorage: key => kept.get(key) ?? null, saveLocalStorage: (key, data) => void (data === null ? kept.delete(key) : kept.set(key, JSON.parse(JSON.stringify(data)))) } };
 };
 const left = store => store.left('m', nodes, []).map(item => `${item.kind}:${item.id}`).join();
+
+test('only a full research keeps a quick one away: an integration of quick cards does not count as one', () => {
+  assert.equal(keepsFullResearch({ status: 'completed', researchOverview: false, researchDepthMark: 'quick' }), false);
+  assert.equal(keepsFullResearch({ status: 'completed', researchDepthMark: 'full' }), true);
+  assert.equal(keepsFullResearch({ status: 'completed' }), true, 'an older note cannot be told: its text stays');
+  assert.equal(keepsFullResearch({ status: 'completed', researchOverview: true, researchDepthMark: 'quick' }), false);
+  assert.equal(keepsFullResearch({ status: 'idea' }), false);
+});
+
+test('a quick research that did not come out is known as one, also after closing Obsidian; until it is written or a full one starts', () => {
+  const host = plugin(), store = new JustDone(host);
+  store.begin('m', { depth: 'quick', ids: ['a', 'b'] });
+  store.failed('m', 'a', 'Network');
+  store.written('m', 'b');
+  store.sawList('m');
+  const later = new JustDone(host);
+  assert.deepEqual([later.wasQuick('m', 'a'), later.wasQuick('m', 'b')], [true, false]);
+  later.begin('m', { depth: 'full', ids: ['a'] });
+  assert.equal(later.wasQuick('m', 'a'), false);
+});
+
+test('a card edited while it was researched, and a text an integration replaced, say so with the next step', () => {
+  const host = plugin(), store = new JustDone(host), calls = [];
+  store.skipped('m', 'b', 'changed');
+  store.backedUp('A.md', 'Backups/a.md');
+  store.textReplaced('m', 'a', 'A.md');
+  const modal = new RunLeftModal({}, new JustDone(host).left('m', nodes, []), {
+    titleOf: id => id, show() {}, openBackup: path => calls.push(path), sawUnsure() {}, again: id => calls.push(id), proofread: null, retry() {}, seen() {}
+  });
+  modal.open();
+  const rows = modal.contentEl.querySelectorAll('.vam-trust-left-row');
+  assert.equal(rows[0].children[1].text, 'The text inside was replaced. The original is kept.');
+  dom.button(rows[0], 'Open the old text').click();
+  dom.button(rows[1], 'Research again').click();
+  assert.deepEqual(calls, ['Backups/a.md', 'b']);
+});
 
 test('the marks survive closing Obsidian; a click takes one, ✕ all, and ✕ leaves the list', () => {
   const host = plugin();

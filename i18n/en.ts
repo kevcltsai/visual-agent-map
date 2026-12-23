@@ -2183,7 +2183,7 @@ export const en = {
   "ui.research_stopped_saved_0": "Saved: {0} finished.",
   "ui.research_stopped_untouched_0": "Not reached: {0}; their content is unchanged.",
   "ui.the_topic_changed_so_the_outdated_ai_result_was_not_saved":
-    "The AI result was not saved: this card was edited while AI was working, and saving would overwrite that edit. Your map was not changed. Run it again; it uses 1 more AI call.",
+    "The AI result was not saved: this card was edited while AI was working, and saving would overwrite that edit. Your map was not changed. You can run it again; that uses AI again.",
   "ui.select_the_parent_topic_before_its_child": "Select the parent card before its child.",
   "ui.first_level_topic_names_must_be_unique": "First-level card names must be unique.",
   "ui.specify_an_expansion_direction_or_ask_ai_to_suggest_one_prev":
@@ -2724,7 +2724,7 @@ export const en = {
   "error.plain_reason_busy": "the card or one of its sources changed or was busy while it started",
   "error.plain_reason_too_large": "the sources are too large to send",
   "error.plain_map_unchanged": "Your map was not changed.",
-  "error.plain_next_retry": "Try again to run it once more; this uses 1 more AI call.",
+  "error.plain_next_retry": "You can try again; that uses AI again.",
   "error.plain_next_shrink": "Remove or shorten some sources, then run it again; nothing was sent to the AI.",
   "error.plain_next_section":
     "Choose a more specific section in the sources, then run it again; nothing was sent to the AI.",
@@ -4565,6 +4565,7 @@ export const en = {
   "ui.run_left_cross": "These cards were not all compared with each other, so they may disagree.",
   "ui.run_left_busy": "The AI is working on it. Research it again when that is done.",
   "ui.run_left_not_started": "The research did not start. Press “Research all” again.",
+  "ui.run_left_text_kept": "The text inside was replaced. The original is kept.",
   "ui.merged_cards_relinked_0":
     "Fixed cards that an earlier merge had linked to the wrong note: {0}. The cards they were merged from are in “Unassigned notes”.",
   "ui.just_done_0": "{0} just finished. Press to mark all as seen.",

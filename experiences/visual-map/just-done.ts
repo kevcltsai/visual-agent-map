@@ -17,6 +17,8 @@ export interface LeftItem {
   id: string;
   /** "unsure": the note as it was. */
   backup?: string;
+  /** "unsure" of the text inside the card, not of its summary. */
+  detail?: true;
   /** "failed": why. */
   why?: string;
 }
@@ -31,6 +33,8 @@ interface MapState {
   left: LeftItem[];
   /** Kept while a research runs, so one that Obsidian or the map was closed on can be finished later. */
   rest: ResearchRest | null;
+  /** Cards whose last research was a quick one that has not come out. */
+  quick: Set<string>;
 }
 
 const KINDS: readonly LeftKind[] = [
@@ -48,7 +52,12 @@ const TOLD_SKIPS: ReadonlySet<string> = new Set(["locked", "vague", "nothing", "
 const slotOf = (mapId: string): string => `vam-just-done:${mapId}`;
 
 function readState(value: unknown): MapState {
-  const saved = (value ?? {}) as { done?: unknown; left?: unknown; rest?: Partial<ResearchRest> | null };
+  const saved = (value ?? {}) as {
+    done?: unknown;
+    left?: unknown;
+    rest?: Partial<ResearchRest> | null;
+    quick?: unknown;
+  };
   const done = Array.isArray(saved.done) ? saved.done.filter((id): id is string => typeof id === "string") : [];
   const left = Array.isArray(saved.left)
     ? (saved.left as Array<Partial<LeftItem> | null>).flatMap(item =>
@@ -58,7 +67,8 @@ function readState(value: unknown): MapState {
                 kind: item.kind!,
                 id: item.id,
                 ...(typeof item.backup === "string" ? { backup: item.backup } : {}),
-                ...(typeof item.why === "string" ? { why: item.why } : {})
+                ...(typeof item.why === "string" ? { why: item.why } : {}),
+                ...(item.detail === true ? { detail: true as const } : {})
               }
             ]
           : []
@@ -66,7 +76,8 @@ function readState(value: unknown): MapState {
     : [];
   const ids = Array.isArray(saved.rest?.ids) ? saved.rest.ids.filter(id => typeof id === "string") : [];
   const depth = saved.rest?.depth === "quick" ? "quick" : "full";
-  return { done: new Set(done), left, rest: ids.length ? { depth, ids } : null };
+  const quick = Array.isArray(saved.quick) ? saved.quick.filter((id): id is string => typeof id === "string") : [];
+  return { done: new Set(done), left, rest: ids.length ? { depth, ids } : null, quick: new Set(quick) };
 }
 
 interface DeviceStorage {
@@ -105,11 +116,13 @@ export class JustDone {
   }
   private changed(mapId: string): void {
     if (this.closing) return;
-    const { done, left, rest } = this.state(mapId);
+    const { done, left, rest, quick } = this.state(mapId);
     try {
       (this.plugin.app as DeviceStorage | undefined)?.saveLocalStorage?.(
         slotOf(mapId),
-        done.size || left.length || rest ? { done: [...done], left, ...(rest ? { rest } : {}) } : null
+        done.size || left.length || rest || quick.size
+          ? { done: [...done], left, ...(rest ? { rest } : {}), ...(quick.size ? { quick: [...quick] } : {}) }
+          : null
       );
     } catch {
       // Not kept on this device: the marks last until Obsidian is closed.
@@ -136,7 +149,15 @@ export class JustDone {
     this.steps.delete(mapId);
     state.left = state.left.filter(item => item.kind === "unsure");
     state.rest = rest?.ids.length ? { depth: rest.depth, ids: [...rest.ids] } : null;
+    for (const id of rest?.ids ?? []) {
+      if (rest!.depth === "quick") state.quick.add(id);
+      else state.quick.delete(id);
+    }
     this.changed(mapId);
+  }
+  /** The last research of this card was a quick one that did not come out: 「再研究」 makes a quick one again. */
+  wasQuick(mapId: string, id: string): boolean {
+    return this.state(mapId).quick.has(id);
   }
   /** This card came out: it is no longer one to finish. */
   private cameOut(state: MapState, id: string): void {
@@ -160,6 +181,7 @@ export class JustDone {
   written(mapId: string, id: string): void {
     const state = this.state(mapId);
     this.cameOut(state, id);
+    state.quick.delete(id);
     state.done.add(id);
     state.left = state.left.filter(item => item.id !== id || item.kind === "unsure");
     this.changed(mapId);
@@ -214,6 +236,11 @@ export class JustDone {
   unsure(mapId: string, id: string, path: string): void {
     const backup = this.backups.get(path);
     this.keep(mapId, { kind: "unsure", id, ...(backup ? { backup } : {}) });
+  }
+  /** An integration replaced text the AI had not written alone; the note file was saved first. */
+  textReplaced(mapId: string, id: string, path: string): void {
+    const backup = this.backups.get(path);
+    this.keep(mapId, { kind: "unsure", id, detail: true, ...(backup ? { backup } : {}) });
   }
 
   /** The user opened this card. */
@@ -340,13 +367,21 @@ export class RunLeftModal extends Modal {
       }
       if (item.why) row.createDiv({ text: item.why });
       if (item.kind !== "failed")
-        row.createDiv({ text: t(item.kind === "unsure" && item.backup ? "ui.run_left_unsure_kept" : WHY[item.kind]) });
+        row.createDiv({
+          text: t(
+            item.detail
+              ? "ui.run_left_text_kept"
+              : item.kind === "unsure" && item.backup
+                ? "ui.run_left_unsure_kept"
+                : WHY[item.kind]
+          )
+        });
       this.next(row, item);
     }
     if (this.items.some(item => item.kind === "failed"))
       this.actions.retry(this.contentEl.createDiv("vam-trust-actions"), () => this.close());
   }
-  /** The row's next step, as a button: nothing runs on the press, each opens the window or the note it names. */
+  /** The row's next step, as a button: it opens the window or the note it names. Only a quick research starts at once, as from the card's menu. */
   private next(row: HTMLElement, { kind, id, backup }: LeftItem): void {
     const { proofread } = this.actions;
     const button = (text: string, run: () => void): void =>
@@ -354,7 +389,7 @@ export class RunLeftModal extends Modal {
         this.close();
         run();
       });
-    if (kind === "failed") button(t("ui.run_left_again"), () => this.actions.again(id));
+    if (kind === "failed" || kind === "changed") button(t("ui.run_left_again"), () => this.actions.again(id));
     if (kind === "cross" && proofread) button(t("ui.tree_proof_all"), proofread);
     if (backup)
       button(t("ui.run_left_backup"), () => {

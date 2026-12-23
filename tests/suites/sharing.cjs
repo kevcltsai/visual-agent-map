@@ -1327,32 +1327,14 @@ test('ebook golden: the mind-map share of the fixture is byte-identical to the o
       const out = path.join(directory, `${args.length}.html`);
       execFileSync(process.execPath, [path.join(root, 'scripts/make-share-demo.mjs'), '--out', out, ...args], { cwd: root, stdio: 'pipe' });
       // The one line that follows the plugin's version (the license page's source label) is fixed before hashing.
-      const text = fs.readFileSync(out, 'utf8').replace(/<p>(?:Corresponding Source for (?:release|version) )[^\n]*<\/p>/, '<p>SOURCE</p>');
+      const text = fs.readFileSync(out, 'utf8').replace(/<p>(?:Corresponding Source for (?:release|version) )[^\n]*<\/p>/, '<p>SOURCE</p>')
+        // The style and the program follow the map (another test holds them to styles.css and to the built bundle), so a new look of the map is no change here.
+        .replace(/<style>[\s\S]*?<\/style>/g, '<style></style>').replace(/<script>[\s\S]*?<\/script>/g, '<script></script>');
       return crypto.createHash('sha256').update(text).digest('hex');
     };
-    // Re-taken when the overlap check of cards began to work out each box once (viewer script); the rest is the same.
-    // Re-taken when the viewer began to measure all cards in one layout and to look up question trees once a paint (viewer script); the rest is the same.
-    // Re-taken when a card stopped showing the marks of a short list (viewer script) and the change tag moved onto the card's edge (viewer style); the rest is the same.
-    // Re-taken for the deep summary: a card shows its first sentence (viewer script) and a summary keeps its lines (viewer style).
-    // Re-taken when card summaries stopped being cut at 2 or 3 lines (viewer style).
-    // Re-taken when the cards' unused bottom line (links, type, sub-topics) left the stylesheet the viewer style is cut from.
-    // Golden values taken from origin/main 2efdaa64; re-taken in 0.37.2 when viewer.css lost its duplicate min-height (the 100dvh line now sits in an @supports block, same rendering); re-taken for the image root (A3): only the viewer script and style differ from the file built at 08e4e5a19; re-taken again for picture nesting in the viewer drag (same: only the viewer script and style differ); re-taken when a question tree follows the map direction (only the viewer script differs); re-taken for the side lines of a question tree laid out sideways (only the viewer script differs); re-taken when the argument map was removed (only its card styles left the viewer); re-taken when the change tag grew a reason line (only the card rules the viewer takes from styles.css differ).
-    // Re-taken when show all starts at the top of a map too tall for the zoom floor (fitViewport in the viewer script); the rest is the same.
-    // Re-taken when a picture's label became "Image" instead of "Annotated image" (image question 1A; only the viewer's text differs).
-    // Re-taken for the book tree: the layout the viewer shares gives a book root room for its name (only the viewer script differs).
-    // Re-taken when the install link moved from GitHub to the Obsidian directory page (only the viewer script differs).
-    // Re-taken when a zoomed-out map began to show only a plus beside a card (viewer style) and the shared fit learned to keep a covered strip free, which the viewer does not use (viewer script); the rest is the same.
-    // Re-taken when the shared fit learned a smallest zoom, which the viewer does not use (only the viewer script differs, by that parameter).
-    // Re-taken when a card that is not researched lost its dashed frame (viewer style); the zoom percentage's own rule moved into viewer.css, same look.
-    // Re-taken when the map's usage button lost its number (its rule sits in the stylesheet the viewer style is cut from; the viewer has no such button).
-    // Re-taken when a running card began to breathe instead of being scanned, and the map got its glow, sheets, legend and level view (viewer style, rules the viewer has no elements for); the viewer script is the same.
-    // Re-taken when the level view's titles began to grow far out (viewer style, rules the viewer has no elements for); the viewer script is the same.
-    // Re-taken when a derives_from line began to run from the basis to the conclusion (viewer script) and got its new name (interface text); the rest is the same.
-    // Re-taken when 逐層看 got its larger headings, fading points and styles (viewer style, rules the viewer has no elements for): with the old styles.css the file is the same as before.
-    // Re-taken when a source number in the panel began to jump to its source instead of opening a second tab (viewer script); the rest is the same.
-    // Re-taken when the file began to look like the map itself: same card, line and tree-area rules, legend, title-only view, opening where the map stood (viewer script, style and interface text).
-    assert.equal(hashOf([]), '84df2726c91b2910dffcf58c9ebfd8a01c144ac264d5dba4e1667c3b33fcd6db');
-    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), 'efefa1613b158fac9dcd19290af6db0f80f4d90d61fe880223b18fa96bf2264e');
+    // Re-taken when the style and the program left the hash; what it holds is the page round them, the interface text and the payload.
+    assert.equal(hashOf([]), '92d1efc5c080de8edf61bede6d7a6f4a0133ddfcc94855e2c4b9f6a0d65b24e2');
+    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), 'f695a8073968e09ed60e8cf2e8207543a8ccfc520dd158557af138a138236785');
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

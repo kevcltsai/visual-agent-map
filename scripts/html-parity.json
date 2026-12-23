@@ -525,6 +525,7 @@
         "has-suggestions",
         "is-in-levels",
         "vam-level-card",
+        "vam-level-check",
         "vam-level-dots",
         "vam-level-layer",
         "vam-level-line",

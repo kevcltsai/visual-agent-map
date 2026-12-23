@@ -23,4 +23,5 @@
 
 ## Product rules
 - Before designing or changing anything the user sees, read `PRODUCT.md` (one page). Its Reading Principles come first.
+- The exported HTML looks like the map (WYSIWYG): what the map gains goes into `experiences/sharing/viewer` in the same change, best by sharing the map's own code. `scripts/check-html-parity.mjs` (part of `npm run lint`) fails otherwise; what is left out on purpose (editing, AI) is in `scripts/html-parity.json` with its reason.
 - Never show a money amount (US$, USD, 美元, 美金) for AI usage, in the interface, the README or release notes. VAM runs on the owner's own subscription, not a paid API, so a price is wrong and worries users. Show tokens and time only. `tests/steps-i18n-fixed-text.cjs` fails when interface text carries one.

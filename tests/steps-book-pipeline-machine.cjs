@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const S = require('./support.cjs');
 const { load } = require('./support-replay.cjs');
 const { loadWithAiCalls } = require('./support-ai-calls.cjs');
-const machine = S.load('core/book-pipeline/machine.ts');
+const machine = { ...S.load('core/book-pipeline/machine.ts'), ...S.load('core/book-pipeline/ai-round.ts'), ...S.load('core/book-pipeline/round-plan.ts') };
 const model = S.load('core/book-pipeline/model.ts');
 const budgetMod = S.load('core/book-pipeline/budget.ts');
 const admission = S.load('core/admission.ts');
@@ -1081,6 +1081,14 @@ const doneBook = (open, bookOpen = [], extra = {}) => {
   return { ...state, phase: 'done', aiProof: { a: slot(open, extra), b: slot([]) }, bookProof: slot(bookOpen, { key: 'bk' }) };
 };
 const reopen = (state, id, key) => machine.reopenAiRound(state, id, key);
+const { aiProofKey: keyOf } = S.load('core/book-pipeline/ai-proof.ts');
+/** What a round would do when every chapter still has the text its proofread read (`cards`: a chapter found otherwise; `text`: its text now). */
+const planOf = (state, cards = {}) => {
+  const read = id => `text of ${id}`;
+  const aiProof = Object.fromEntries(Object.entries(state.aiProof ?? {}).map(([id, slot]) => [id, { ...slot, key: keyOf(state.revisions?.[id] ?? 0, read(id)) }]));
+  const bookProof = state.bookProof && { ...state.bookProof, key: machine.bookProofKey(model.effectiveOrder(state).map(read)) };
+  return plain(machine.fixAgainPlan({ ...state, aiProof, ...(bookProof ? { bookProof } : {}) }, id => ({ body: read(id), locked: false, own: false, held: false, ...cards[id] })));
+};
 
 test('again: reopening a finished slot goes to the last round\'s fix with the fixable open items as targets, open unchanged, no suggestion; the new symbols are exported', () => {
   assert.equal(typeof machine.fixAgainPlan, 'function'); assert.equal(typeof machine.closeAiRound, 'function');
@@ -1199,33 +1207,133 @@ test('again: a fix that wrote nothing lists each problem once with the new reaso
   }
 });
 
-test('again: fixAgainPlan on a 20-chapter book (39 open items, 13 still present, some excluded): the numbers the confirm card shows; incomplete and unfinished slots do not count', () => {
+test('again: fixAgainPlan on a 20-chapter book: every chapter with a fixable problem gets one fix and one check, an excluded one is left to the reader; nothing to do, no round', () => {
   const order = Array.from({ length: 20 }, (_, i) => `c${i}`);
   const base = machine.newBookPipeline({ runId: 'run-20', order, now: NOW });
   delete base.trial;
-  const slot = items => ({ key: 'k', attempts: 0, round: 2, step: 'proof', checked: 3, fixed: 1, open: items, done: true });
-  const aiProof = {}; let n = 0;
-  order.forEach((id, at) => {
-    const items = [];
-    const count = at < 18 ? 2 : 1;
-    for (let i = 0; i < count; i++) items.push(itemOf(`${at}-${i}`, n < 13 ? 'still_present' : 'not_fixed_in_time', `q${n++}`));
-    aiProof[id] = slot(items);
-  });
+  const slot = (items, more = {}) => ({ key: 'k', attempts: 0, round: 2, step: 'proof', checked: 3, fixed: 1, open: items, done: true, ...more });
+  const aiProof = Object.fromEntries(order.map((id, at) => [id, slot([itemOf(`${at}`, 'not_fixed_in_time')])]));
   aiProof.c19 = slot([itemOf('u', 'unfixable', 'qu')]);
   aiProof.c18 = slot([itemOf('x', 'not_fixed_in_time', 'qx'), itemOf('y', 'hand_edited', 'qy')]);
   const state = { ...base, phase: 'done', aiProof };
-  const plan = machine.fixAgainPlan(state, 26);
-  assert.deepEqual(plain(plan), { chapters: 19, items: 18 * 2 + 1 + 0, calls: 38, stubborn: 13, statusItems: 26, retry: 0, book: false });
-  const withBook = machine.fixAgainPlan({ ...state, bookProof: { ...slot([itemOf('b', 'not_fixed', 'bq', 1)]), key: 'bk' } }, 0);
-  assert.deepEqual([withBook.book, withBook.calls, withBook.items], [true, 40, 38]);
-  assert.deepEqual(plain(machine.fixAgainPlan({ ...state, aiProof: { c0: { ...aiProof.c0, incomplete: true } } }, 0)), { chapters: 0, items: 0, calls: 0, stubborn: 0, statusItems: 0, retry: 0, book: false }, 'an incomplete slot is not offered');
-  assert.equal(machine.fixAgainPlan({ ...state, aiProof: { c0: { ...aiProof.c0, done: false } } }, 0).items, 0, 'an unfinished slot is not offered');
-  assert.equal(machine.fixAgainPlan(base, 3).items, 0, 'no proof at all: nothing to fix, the status items alone never make a round');
+  const plan = planOf(state);
+  assert.deepEqual([plan.fix, plan.check, plan.retry, plan.recheck, plan.book, plan.calls, plan.self, plan.locked], [order.slice(0, 19), [], [], [], undefined, 38, true, false]);
+  const withBook = planOf({ ...state, bookProof: slot([itemOf('b', 'not_fixed', 'bq', 2)]) });
+  assert.deepEqual([withBook.book, withBook.bookFix, withBook.calls], ['fix', ['c1'], 40]);
+  assert.equal(machine.roundHasWork(planOf({ ...state, aiProof: { c0: { ...aiProof.c0, done: false } } })), false, 'an unfinished slot is not offered');
+  assert.equal(machine.roundHasWork(planOf({ ...state, aiProof: {} })), false, 'no proof at all: nothing to do');
+  assert.equal(machine.roundHasWork(planOf({ ...state, aiProof: { c19: aiProof.c19 } })), false, 'only what no edit can fix, and the text is the same: a round would read the same again');
+});
+
+test('leftovers: every kind has a way out. Never checked, text changed, failed chapter, locked, the reader\'s own text', () => {
+  const clean = doneBook([]);
+  const plan = (state, cards) => planOf(state, cards);
+  const book = plan({ ...clean, bookProof: { ...clean.bookProof, incomplete: true } });
+  assert.deepEqual([book.book, book.calls, book.only], ['check', 5, 'checks'], 'the whole-book check never finished: it alone is run, and the button says so');
+  const chapter = plan(doneBook([], [], { incomplete: true }));
+  assert.deepEqual([chapter.check, chapter.book, chapter.calls, chapter.only], [['a'], undefined, 5, 'checks']);
+  // a problem nobody could fix, and the chapter's text is another one now: checked again as it is
+  const stuck = [itemOf('1', 'unfixable')];
+  const changed = plan(doneBook(stuck), { a: { body: 'changed', own: true } });
+  assert.deepEqual([changed.check, changed.fix, changed.calls], [['a'], [], 1], 'the reader\'s text: one check, no fix');
+  assert.equal(plan(doneBook([], [itemOf('B', 'unfixable', 'q', 1)]), { b: { body: 'changed' } }).book, 'check', 'any chapter changed: the whole book is read again');
+  // locked: no target, said so; unlocked: offered
+  const locked = plan(doneBook([itemOf('1', 'not_fixed')]), { a: { locked: true } });
+  assert.deepEqual([machine.roundHasWork(locked), locked.locked], [false, true]);
+  // failed its check: written again and the book is read after it; the reader's text is only checked
+  const failed = plan(clean, { a: { issue: 'proof unmet: C1' } });
+  assert.deepEqual([failed.retry, failed.book, failed.calls], [['a'], 'check', 15]);
+  const mine = plan(clean, { a: { issue: 'write failed: hand_edited', own: true, held: true } });
+  assert.deepEqual([mine.retry, mine.recheck, mine.book, mine.calls], [[], ['a'], undefined, 2]);
+  assert.equal(machine.roundHasWork(plan(clean, { a: { issue: 'images unmet: images:off:2' } })), false, 'a picture notice is no reason to write a chapter again');
+});
+
+test('skip: it leaves the count and the plan, can be taken back, survives a new check only for the same problem, and never makes an unfinished check read as done', () => {
+  const state = doneBook([itemOf('1', 'not_fixed', 'one'), itemOf('2', 'unfixable', 'two')]);
+  const ref = { kind: 'open', nodeId: 'a', id: '1', quote: 'one' };
+  const off = machine.setSkipped(state, ref, true);
+  assert.equal(off.accepted, true);
+  assert.equal(state.aiProof.a.open[0].skipped, undefined, 'the input is left alone');
+  assert.equal(model.readBookPipeline({ bookPipeline: plain(off.state) }).kind, 'usable');
+  assert.equal(machine.roundHasWork(planOf(off.state)), false, 'a skipped problem is not sent to a fix');
+  assert.equal(machine.setSkipped(off.state, ref, false).state.aiProof.a.open[0].skipped, undefined);
+  assert.equal(machine.setSkipped(state, { ...ref, quote: 'other' }, true).accepted, false, 'an item that is not there any more');
+  assert.equal(machine.setSkipped(state, { kind: 'check' }, true).accepted, false, 'a finished check has nothing to skip');
+  // a whole new check finds the same problem again: still skipped, and never sent to a fix; another problem on that sentence, or another sentence, is listed
+  const opened = machine.reopenAiCheck(off.state, 'a', 'k2').state;
+  const p = begin(opened, { nodeId: 'a', rerun: true }, 'k2', 'proof');
+  const seen = machine.applyAiProof(p.state, p.token, { checked: 2, pending: [], open: [{ ...itemOf('9', 'unfixable', 'o n e'), problem: off.state.aiProof.a.open[0].problem }, { ...itemOf('7', 'unfixable', 'one'), problem: 'disagrees with chapter 3' }, itemOf('8', 'unfixable', 'three')] }).state;
+  assert.deepEqual(plain(seen.aiProof.a.open.map(i => [i.id, !!i.skipped])), [['7', false], ['8', false], ['9', true]]);
+  const target = (id, quote, problem) => ({ id, quote, problem, suggestion: '' });
+  const again = machine.applyAiProof(p.state, p.token, { checked: 2, pending: [target('9', 'one', off.state.aiProof.a.open[0].problem), target('7', 'one', 'disagrees with chapter 3')], open: [] }).state;
+  assert.equal(again.aiProof.a.done, true, 'nothing on a sentence the reader skipped goes to the fix by itself');
+  assert.deepEqual(plain(again.aiProof.a.open.map(i => [i.id, !!i.skipped])), [['7', false], ['9', true]], 'the new problem on it is listed');
+  // the check words the same problem anew: it says by id that the skipped one is still there, so it is the skipped one, once; the round of known problems too
+  assert.deepEqual(plain(machine.skippedPrior(opened.aiProof.a)), [{ id: 'S-1', quote: 'one', problem: off.state.aiProof.a.open[0].problem }]);
+  const reworded = { checked: 2, pending: [target('5', 'one', 'the same thing in other words')], open: [] };
+  const after = more => plain(machine.applyAiProof(p.state, p.token, { ...reworded, ...more }).state.aiProof.a.open.map(i => [i.id, !!i.skipped]));
+  assert.deepEqual([after({ still: ['S-1'] }), after({})], [[['5', true]], [['5', false]]]);
+  const two = machine.setSkipped(doneBook([itemOf('1', 'not_fixed', 'one'), itemOf('2', 'not_fixed', 'two')]), ref, true).state;
+  const f = begin(machine.reopenAiRound(two, 'a', two.aiProof.a.key).state, { nodeId: 'a', rerun: true }, two.aiProof.a.key, 'fix');
+  const fixed = machine.applyAiFix(f.state, f.token, { applied: 1, appliedIds: ['2'], key: 'k9' }).state;
+  const c = begin(fixed, { nodeId: 'a', rerun: true }, 'k9', 'proof');
+  assert.deepEqual(plain(machine.applyAiProof(c.state, c.token, { ...reworded, still: ['S-1'] }).state.aiProof.a.open.map(i => [i.id, !!i.skipped])), [['1', true]], 'listed once');
+  // both named P1 by their checks: each is an item of its own, so the new one can be skipped too
+  const clash = machine.applyAiProof(c.state, c.token, { checked: 2, pending: [], open: [{ ...itemOf('1', 'unfixable', 'one'), problem: 'something else' }] }).state;
+  assert.deepEqual(plain(clash.aiProof.a.open.map(i => [i.id, !!i.skipped])), [['1', true], ['1-2', false]]);
+  const locked = machine.keptForLocked(clash.aiProof.a, () => true);
+  assert.equal(locked.length, 2, 'a locked chapter keeps both');
+  // a chapter's status: only for the issue it had
+  const status = machine.setSkipped(state, { kind: 'status', nodeId: 'b', issue: 'proof unmet: C1' }, true).state;
+  assert.equal(machine.statusSkipped(status, 'b', 'proof unmet: C1'), true);
+  assert.equal(machine.statusSkipped(status, 'b', 'proof unmet: C2'), false);
+  assert.equal(machine.statusSkipped(machine.resetCard(status, 'b'), 'b', 'proof unmet: C1'), false, 'written again: the skip is over');
+  assert.equal(model.readBookPipeline({ bookPipeline: { ...plain(status), skippedStatus: { b: 1 } } }).kind, 'unusable');
+  // an unfinished check: not done along with other work, offered when it is all that is left
+  const unread = { ...state, bookProof: { ...state.bookProof, incomplete: true } };
+  const skipped = machine.setSkipped(unread, { kind: 'check' }, true).state;
+  assert.deepEqual([planOf(skipped).book, planOf(skipped).fix], [undefined, ['a']]);
+  const only = machine.setSkipped({ ...doneBook([]), bookProof: unread.bookProof }, { kind: 'check' }, true).state;
+  assert.deepEqual([planOf(only).book, planOf(only).only], ['check', 'checks']);
+});
+
+test('check again: a round cut short, or a check that keeps failing, gives back everything that was listed; a finished one replaces it', () => {
+  const before = doneBook([], [itemOf('B1', 'unfixable', 'bq', 1), { ...itemOf('B2', 'not_fixed', 'br', 1), skipped: true }]);
+  before.bookProof.incomplete = true;
+  const opened = machine.reopenAiCheck(before, undefined, 'new').state;
+  assert.equal(model.readBookPipeline({ bookPipeline: plain(opened) }).kind, 'usable');
+  assert.deepEqual([opened.bookProof.step, opened.bookProof.round, opened.bookProof.again, opened.bookProof.done], ['proof', 0, true, undefined]);
+  assert.deepEqual(plain(machine.shownProof(opened.bookProof).open), plain(before.bookProof.open), 'the bar shows what was known while it runs');
+  const back = slot => [slot.done, slot.key, slot.incomplete, slot.again, slot.before, slot.open.map(i => [i.id, !!i.skipped])];
+  const same = [true, 'bk', true, undefined, undefined, [['B1', false], ['B2', true]]];
+  assert.deepEqual(back(machine.closeAiRound(opened).bookProof), same);
+  assert.deepEqual(back(machine.abandonAi(opened).bookProof), same);
+  let failing = opened;
+  for (let i = 0; i < 3; i++) { const p = begin(failing, { rerun: true }, 'new', 'proof'); failing = machine.applyAiFailure(p.state, p.token).state; }
+  assert.deepEqual(back(failing.bookProof), same, 'three failed checks read nothing');
+  const p = begin(opened, { rerun: true }, 'new', 'proof');
+  const found = machine.applyAiProof(p.state, p.token, { checked: 4, pending: [], open: [] }).state;
+  assert.deepEqual([found.bookProof.done, found.bookProof.incomplete, found.bookProof.again, found.bookProof.before, found.bookProof.open.length, found.bookProof.key], [true, undefined, undefined, undefined, 0, 'new']);
+  for (const bad of [1, {}, { key: 'k' }]) assert.equal(model.readBookPipeline({ bookPipeline: { ...plain(opened), bookProof: { ...plain(opened.bookProof), before: bad } } }).kind, 'unusable');
+});
+
+test('issue 730: a chapter written again after the book was done lists the whole-book proofread once; a skip of it does not cover the next rewrite; its own key never follows the text', () => {
+  const state = doneBook([]);
+  assert.equal(machine.markBookStale(state, 'bk').accepted, false, 'the text is the one that was read');
+  const stale = machine.markBookStale(state, 'other').state;
+  assert.equal(stale.bookProof.stale, true);
+  assert.equal(machine.checkUnfinished(stale.bookProof), true);
+  assert.equal(machine.markBookStale(stale, 'third').accepted, false, 'already listed');
+  assert.equal(machine.rekeyBookProof(stale, 'bk', 'other').accepted, false);
+  const skipped = machine.setSkipped(stale, { kind: 'check' }, true).state;
+  assert.equal(machine.markBookStale(skipped, 'third').state.bookProof.skipped, undefined);
+  assert.equal(planOf(stale).book, 'check');
+  assert.equal(machine.reopenAiCheck(stale, undefined, 'n').state.bookProof.stale, undefined);
 });
 
 test('again: every open reason of an excluded kind stays out of the plan and the targets (unfixable, sources_conflict, source_unreachable, hand_edited)', () => {
   const state = doneBook(['unfixable', 'sources_conflict', 'source_unreachable', 'hand_edited', 'fix_failed', 'fix_quote_missing'].map((reason, i) => itemOf(String(i), reason)));
-  assert.equal(machine.fixAgainPlan(state, 0).items, 2);
+  assert.deepEqual([planOf(state).fix, planOf(state).self], [['a'], true]);
   assert.deepEqual(plain(reopen(state, 'a', 'k').state.aiProof.a.pending.map(i => i.id)), ['4', '5']);
 });
 
@@ -1243,13 +1351,12 @@ test('again: a model slot with again is saved and read back; again must be true;
 test('again: the limit stays; addBudget by what is short lets a paused book go on', () => {
   const state = { ...doneBook([itemOf('1', 'still_present')]), status: 'stopped', pauseReason: 'budget', budget: { used: 300, limit: 300 } };
   assert.equal(machine.resumeRun(state), null);
-  const raised = machine.addBudget(state, 300 + machine.fixAgainPlan(state, 0).calls - 300);
+  const raised = machine.addBudget(state, planOf(state).calls);
   assert.deepEqual([raised.budget.limit, raised.status], [302, 'running']);
   assert.equal(model.MAX_AI_FIX_ROUNDS, 2);
 });
 
 // ---- R1 fixes: the program's own writes are never a hand edit; a stuck round leaves no `again` ----
-const { aiProofKey: keyOf } = S.load('core/book-pipeline/ai-proof.ts');
 const bookFixing = () => {
   const base = doneBook([itemOf('1', 'still_present')], [itemOf('B1', 'still_present', 'bq', 1)]);
   const state = { ...base, status: 'running', revisions: { a: 3 }, aiProof: { ...base.aiProof, a: { ...base.aiProof.a, key: keyOf(3, 'old text') } } };
@@ -1289,7 +1396,7 @@ test('abandon of a book that had AI-locked chapters: without `locked` the stale 
   const state = doneBook([], [itemOf('B1', 'ai_locked', 'bq', 2)]);
   state.bookProof = { ...state.bookProof, incomplete: true, locked: ['x'] };
   assert.equal(machine.abandonAi(state).bookProof.locked, undefined, 'no stale locked chapters');
-  assert.equal(machine.fixAgainPlan(machine.abandonAi(state), 0).book, false, 'not offered one more round');
+  assert.equal(planOf(machine.abandonAi(state)).book, 'check', 'the next round checks the whole book again');
   assert.deepEqual(plain(machine.abandonAi(state, undefined, { ids: ['y'], open: [] }).bookProof.locked), ['y']);
 });
 
@@ -1349,10 +1456,10 @@ test('T6 wrap-up: enough room starts every new chapter; too little room starts n
   assert.equal(machine.pauseForBudget(paused), paused, 'idempotent');
 });
 
-test('T6 wrap-up: the room counts tokens too (the token limit in calls at 35,000), whichever is less; a token limit with room starts chapters as before', () => {
+test('T6 wrap-up: the room counts tokens too (the token limit in calls at 65,000), whichever is less; a token limit with room starts chapters as before', () => {
   const stages = stagesOf({ a: 'written' });
-  assert.equal(machine.budgetRoomCalls(writingRun({ budgetLimit: 300, tokenLimit: 1_000_000 }).budget), 28);
-  assert.deepEqual(types(plain(machine.nextActions(writingRun({ budgetLimit: 300, tokenLimit: 20 * 35_000 }), stages))), ['card_proof:a'], '20 calls of tokens: calls are plenty, tokens are not');
+  assert.equal(machine.budgetRoomCalls(writingRun({ budgetLimit: 300, tokenLimit: 1_000_000 }).budget), 15);
+  assert.deepEqual(types(plain(machine.nextActions(writingRun({ budgetLimit: 300, tokenLimit: 20 * 65_000 }), stages))), ['card_proof:a'], '20 calls of tokens: calls are plenty, tokens are not');
   assert.deepEqual(types(plain(machine.nextActions(writingRun({ budgetLimit: 300, tokenLimit: 10_000_000 }), stages))), ['card_proof:a', 'card_write:b', 'card_write:c', 'card_write:d']);
 });
 

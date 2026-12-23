@@ -1,5 +1,5 @@
 import type { AiMilestones } from "../../ai-exchange-log";
-import { claudeReportedUsage } from "../../core/ai-usage-measurement";
+import { claudeReportedUsage, claudeResultUsage } from "../../core/ai-usage-measurement";
 import { StructuredPreview, type PartialFields } from "../partial-structured";
 import type { ResearchStageName } from "../research-observer";
 
@@ -26,6 +26,7 @@ export interface ClaudeRecord {
   trigger?: unknown;
   parent_tool_use_id?: unknown;
   usage?: ClaudeUsageRow;
+  modelUsage?: unknown;
   message?: { content?: Block[] };
   event?: {
     type?: unknown;
@@ -41,6 +42,9 @@ export interface ClaudeRecord {
 
 const USAGE_KEYS = ["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"] as const;
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0;
+
+const isWebTool = (block: Block | undefined): boolean =>
+  block?.type === "tool_use" && (block.name === "WebSearch" || block.name === "WebFetch");
 
 /** Text that is the answer itself (JSON, or a `"summary"` field), not a short remark such as "Let me search". */
 function looksLikeAnswer(text: string): boolean {
@@ -67,6 +71,8 @@ export class ClaudeTranscriptFacts {
    * (a stop) is known to have spent. The result record's own usage wins whenever there is one.
    */
   private readonly messages: Partial<Record<(typeof USAGE_KEYS)[number], number>>[] = [];
+  /** The main agent used a web tool, which a second model carries out: the streamed messages do not show that model's tokens. */
+  private web = false;
   private texts: string[] = [];
   private kept = 0;
   private incomplete = false;
@@ -92,16 +98,18 @@ export class ClaudeTranscriptFacts {
     const record = item as ClaudeRecord;
     if (record.type === "result") {
       // Claude reports cached prompt tokens separately from `input_tokens`; all three are input the call sent.
-      this.usage = claudeReportedUsage(record.usage) ?? this.usage;
+      this.usage = claudeResultUsage(record) ?? this.usage;
       return;
     }
     if (record.parent_tool_use_id) return;
     if (record.type === "stream_event") {
       this.streamUsage(record.event);
+      if (isWebTool(record.event?.content_block)) this.web = true;
       return;
     }
     if (record.type === "assistant") {
       for (const block of record.message?.content ?? []) {
+        if (isWebTool(block)) this.web = true;
         if (block.type === "tool_use" && block.name === "StructuredOutput") this.structured = true;
         else if (!this.fromStream && block.type === "text" && !this.structured && typeof block.text === "string") {
           this.texts.push(block.text.slice(0, TEXT_KEEP_CHARS));
@@ -131,7 +139,8 @@ export class ClaudeTranscriptFacts {
     if (!counted.length) return undefined;
     const sum: Record<string, number> = {};
     for (const message of counted) for (const key of USAGE_KEYS) sum[key] = (sum[key] ?? 0) + (message[key] ?? 0);
-    return claudeReportedUsage(sum);
+    const usage = claudeReportedUsage(sum);
+    return usage && this.web ? { ...usage, incomplete: true } : usage;
   }
 
   /** A record was lost (an unreadable line): what came before a tool call can no longer be claimed either way. */

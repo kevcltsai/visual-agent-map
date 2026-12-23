@@ -53,7 +53,7 @@ export interface PipelineCard {
   settings: BookSettings;
   /** The root's source-check mode (absent in older fakes = summary). */
   sourceCheck?: BookSourceCheck;
-  /** The root's own `book-token-limit`, in tokens (absent = automatic: the estimate with a fifth to spare, at least 10 million). */
+  /** The root's own `book-token-limit`, in tokens (absent = automatic: the estimate with a fifth to spare, at least 20 million). */
   tokenLimit?: number;
   /** The root's own `book-reading-minutes` (absent = a book with the per-chapter length range). */
   readingMinutes?: number;
@@ -263,6 +263,8 @@ export interface Drive {
   pageOnly?: true;
   /** In memory only: the "fix again" round in progress (slots finished / slots to work on). */
   again?: { done: number; total: number };
+  /** Nothing is worked on (the reader only skips one thing): the bar does not say the book is at work. */
+  quiet?: boolean;
   /** The plan a card's plan step wrote in this drive. */
   plans: Map<string, CardPlanResult>;
   /** Chapters this drive's plan step left alone (hand-edited, unknown or kept): their previous/next lines are refreshed by the program. */

@@ -375,3 +375,269 @@ test('P31: renaming an unrelated picture keeps the undo steps; a picture the map
   assert.equal(view.history.canUndo, false, 'a picture on this map moved outside VAM clears the steps, as a note does');
   assert.equal(view.map.canvasItems[0].path, `${folder}/placed2.png`);
 });
+
+test('a merge that keeps a source card\'s name: the merged card stays on its own note, and undo and redo work', async () => {
+  const h = harness();
+  const mapPath = await h.map('Alpha', 2);
+  const view = await h.open(mapPath);
+  Object.assign(view, { ancestorContext: async () => '', focusNode() {} }); view.noteRecord.queueCharts = () => {};
+  const sources = view.map.nodes.map(node => ({ id: node.id, path: node.path }));
+  const idle = () => h.plugin.mutate(async () => {}, { synchronize: false }).then(() => new Promise(resolve => setTimeout(resolve, 5))).then(() => h.plugin.mutate(async () => {}, { synchronize: false }));
+  await h.plugin.mutate(() => view.mergeFlow.mergeSelected('Card 1', { path: mapPath, mapId: view.map.id, parentId: null, targetId: null, sources }));
+  await idle();
+  const name = sources[0].path;
+  const only = async () => Array.from((await h.repo.readMap(mapPath)).nodes, node => node.path);
+  assert.deepEqual(await only(), [name], 'the map names the merged note');
+  assert.equal(view.map.nodes[0].path, name, 'and so does the open map');
+  const step = view.history.undoEntry;
+  await h.plugin.mutate(() => step.undo()); await idle();
+  assert.deepEqual((await only()).sort(), Array.from(sources, source => source.path).sort(), 'undo brings both cards back on their own notes');
+  assert.deepEqual(Array.from(view.map.nodes, node => node.path).sort(), Array.from(sources, source => source.path).sort());
+  for (const node of (await h.repo.readMap(mapPath)).nodes) assert.match(h.contents.get(node.path), new RegExp(`node-id: "?${node.id}`));
+  await h.plugin.mutate(() => step.redo()); await idle();
+  assert.deepEqual(await only(), [name], 'redo puts the merged card back on the merged note');
+  assert.match(h.contents.get(name), new RegExp(`node-id: "?${view.map.nodes[0].id}`));
+});
+
+test('a new card that takes the name of a card removed in the same busy moment keeps its own note', async () => {
+  const h = harness();
+  const mapPath = await h.map('Alpha', 2);
+  const view = await h.open(mapPath);
+  const [old] = view.map.nodes, parked = old.path.replace('/Notes/', '/Unassigned/');
+  let added;
+  await h.plugin.mutate(async () => {
+    await h.app.fileManager.renameFile(h.files.get(old.path), parked);
+    const map = await h.repo.readMap(mapPath);
+    added = await h.repo.createNote('Card 1', 'model-a', map, mapPath, 'workspace');
+    await h.repo.updateMap(mapPath, doc => { doc.nodes = [...doc.nodes.filter(node => node.id !== old.id), added]; });
+  });
+  await h.plugin.mutate(async () => {});
+  assert.equal(added.path, old.path, 'the free name was taken again');
+  assert.equal((await h.repo.readMap(mapPath)).nodes.find(node => node.id === added.id).path, added.path);
+});
+
+// A merge of two cards that keeps the first one's name, on a map whose notes the caller may change first.
+async function mergedPair(prepare) {
+  const h = harness();
+  const mapPath = await h.map('Alpha', 3);
+  await prepare?.(h, mapPath);
+  const view = await h.open(mapPath);
+  Object.assign(view, { ancestorContext: async () => '', focusNode() {} }); view.noteRecord.queueCharts = () => {};
+  const idle = () => h.plugin.mutate(async () => {}, { synchronize: false }).then(() => new Promise(resolve => setTimeout(resolve, 5))).then(() => settle(h.plugin));
+  const sources = view.map.nodes.slice(0, 2).map(node => ({ id: node.id, path: node.path }));
+  const cards = async () => Object.fromEntries(Array.from((await h.repo.readMap(mapPath)).nodes, node => [node.id, node.path]));
+  const merge = () => h.plugin.mutate(() => view.mergeFlow.mergeSelected('Card 1', { path: mapPath, mapId: view.map.id, parentId: null, targetId: null, sources }));
+  return { h, mapPath, view, sources, idle, cards, merge };
+}
+
+test('undo of a merge puts back a card whose note keeps another node-id (added from Unassigned, relinked, or with none)', async () => {
+  for (const id of ['node-id: old-one', '']) {
+    const { h, view, sources, idle, cards, merge } = await mergedPair(async (h, mapPath) => {
+      const { path } = (await h.repo.readMap(mapPath)).nodes[0];
+      h.contents.set(path, h.contents.get(path).replace(/^node-id: .*$/m, id));
+    });
+    await merge(); await idle();
+    const step = view.history.undoEntry;
+    await h.plugin.mutate(() => step.undo()); await idle();
+    for (const { id, path } of sources) {
+      assert.equal((await cards())[id], path, 'on disk');
+      assert.equal(view.map.nodes.find(node => node.id === id).path, path, 'in the open map');
+    }
+    await h.plugin.mutate(() => step.redo()); await idle();
+    assert.equal(Object.values(await cards()).filter(path => path === sources[0].path).length, 1, 'and redo still works');
+    await h.plugin.mutate(() => step.undo()); await idle();
+    assert.equal((await cards())[sources[0].id], sources[0].path);
+  }
+});
+
+test('a merged note renamed outside VAM before the merge\'s own events are handled keeps its card', async () => {
+  const { h, sources, idle, cards, merge } = await mergedPair();
+  const old = (await cards())[sources[0].id], renamed = old.replace('Card 1', 'Budget');
+  h.plugin.mutate = (original => async (work, options) => original(async () => { await work(); await h.app.fileManager.renameFile(h.files.get(old), renamed); }, options))(h.plugin.mutate);
+  await merge(); delete h.plugin.mutate; await idle();
+  assert.ok(Object.values(await cards()).includes(renamed), JSON.stringify(await cards()));
+});
+
+test('another card\'s source list still names the source card after the merge was undone', async () => {
+  let citing;
+  const { h, view, sources, idle, merge } = await mergedPair(async (h, mapPath) => {
+    const [first, , third] = (await h.repo.readMap(mapPath)).nodes;
+    citing = third.path;
+    await h.repo.updateNote(citing, { sourcePaths: [first.path] });
+  });
+  await merge(); await idle();
+  assert.deepEqual(plain((await h.repo.readNote(citing)).sourcePaths), [sources[0].path.replace('/Notes/', '/Unassigned/')]);
+  await h.plugin.mutate(() => view.history.undoEntry.undo()); await idle();
+  assert.deepEqual(plain((await h.repo.readNote(citing)).sourcePaths), [sources[0].path]);
+});
+
+test('a copy put back at the old name does not hold the card, and one note that cannot be read does not stop the others', async () => {
+  const h = harness();
+  const mapPath = await h.map('Alpha', 2);
+  const [one, two] = (await h.repo.readMap(mapPath)).nodes;
+  const copy = h.contents.get(one.path);
+  // Obsidian caches a note with a broken front matter without one; it does not throw.
+  const cached = h.app.metadataCache.getFileCache; h.app.metadataCache.getFileCache = file => { try { return cached(file); } catch { return {}; } };
+  await h.plugin.mutate(async () => {
+    await h.app.fileManager.renameFile(h.files.get(one.path), one.path.replace('Card 1', 'Renamed'));
+    await h.app.vault.create(one.path, copy);
+    await h.app.fileManager.renameFile(h.files.get(two.path), two.path.replace('Card 2', 'Other'));
+    await h.app.vault.create(two.path, '---\nnode-id: "{{x\n  : [\n---\n');
+  });
+  await settle(h.plugin);
+  const map = await h.repo.readMap(mapPath);
+  assert.deepEqual(Array.from(map.nodes, node => node.path), [one.path.replace('Card 1', 'Renamed'), two.path.replace('Card 2', 'Other')]);
+});
+
+test('rename-batch: a move already written is not applied twice, but still carries a path an earlier move brought there', () => {
+  const pairs = [['X', 'P'], ['P', 'U'], ['M', 'P'], ['P', 'Q']], own = index => index === 1 || index === 2;
+  const rebase = batch.chainRebase(pairs, own);
+  assert.equal(rebase('P'), 'Q', 'only the move not written yet');
+  assert.equal(rebase('X'), 'U', 'it was at P when P was moved');
+  assert.equal(rebase('U'), 'U');
+  assert.equal(batch.chainRebase(pairs)('P'), 'U');
+});
+
+// What 0.39.0 left behind: the merged card names the first source's parked note, and the merged note is on no map.
+async function wrongMerge() {
+  const made = await mergedPair();
+  await made.merge(); await made.idle();
+  const { h, mapPath, sources } = made;
+  const map = await h.repo.readMap(mapPath);
+  const card = map.nodes.find(node => node.path === sources[0].path), parked = sources[0].path.replace('/Notes/', '/Unassigned/');
+  card.path = parked;
+  await h.repo.saveMap(mapPath, map);
+  return { ...made, card, parked };
+}
+const relink = load('experiences/visual-map/merged-card-relink.ts', { obsidian: quiet });
+const saved = new Map(), keep = async (path, text) => { saved.set(path, text); return { ok: true }; };
+const relinkMergedCards = async (repo, failed, backup = keep) => { const names = []; await relink.relinkMergedCards(repo, backup, name => names.push(name), failed); return names; };
+
+test('a card an earlier version left on a parked note after a merge goes back to the merged note, once, and no note loses text', async () => {
+  const { h, mapPath, sources, cards, card, parked } = await wrongMerge();
+  const before = new Map(h.contents);
+  const errors = [];
+  assert.deepEqual(plain(await relinkMergedCards(h.repo, error => errors.push(error), async () => ({ ok: false }))), [], 'no copy of the map, no change');
+  assert.deepEqual([...h.contents], [...before]); assert.equal(errors.length, 1);
+  assert.deepEqual(plain(await relinkMergedCards(h.repo)), ['Card 1']);
+  assert.equal(saved.get(mapPath), before.get(mapPath), 'the map as it was is kept');
+  assert.equal((await cards())[card.id], sources[0].path);
+  const body = text => text.replace(/^---[\s\S]*?\n---\n/, '').split('<!-- visual-agent-map:references:start -->')[0].trim();
+  for (const [path, text] of before) if (!path.endsWith('Map.md')) assert.equal(body(h.contents.get(path)), body(text), path);
+  assert.ok(h.contents.has(parked), 'the source stays in Unassigned');
+  assert.deepEqual(plain(await relinkMergedCards(h.repo)), [], 'nothing left to do');
+});
+
+test('a parked note that was written after the merge stays on its card; so does one whose card has no single own note', async () => {
+  const late = await wrongMerge();
+  late.h.files.get(late.parked).stat.mtime = Date.now() + 60_000;
+  assert.deepEqual(plain(await relinkMergedCards(late.h.repo)), []);
+  assert.equal((await late.cards())[late.card.id], late.parked);
+  const edited = await wrongMerge();
+  edited.h.contents.set(edited.parked, edited.h.contents.get(edited.parked).replace(/^updated: .*$/m, `updated: ${new Date(Date.now() + 60_000).toISOString()}`));
+  assert.deepEqual(plain(await relinkMergedCards(edited.h.repo)), []);
+  const twice = await wrongMerge();
+  await twice.h.app.vault.create(twice.sources[0].path.replace('Card 1', 'Card 1 copy'), twice.h.contents.get(twice.sources[0].path));
+  assert.deepEqual(plain(await relinkMergedCards(twice.h.repo)), []);
+});
+
+test('the startup repair leaves a card whose other source was moved since, and a map that cannot be written does not hide the others', async () => {
+  const back = await wrongMerge();
+  const other = back.sources[1].path.replace('/Notes/', '/Unassigned/');
+  await back.h.app.fileManager.renameFile(back.h.files.get(other), back.sources[1].path); await settle(back.h.plugin);
+  assert.deepEqual(plain(await relinkMergedCards(back.h.repo)), []);
+  const { h, mapPath, sources, cards, card } = await wrongMerge();
+  await h.map('Beta', 1);
+  const broken = await h.repo.readMap('Agent Workspace/Mind Maps/Beta/Map.md').catch(() => null);
+  assert.ok(broken, 'the second map is there');
+  h.failWrites(file => file.path === mapPath);
+  const errors = [];
+  assert.deepEqual(plain(await relinkMergedCards(h.repo, error => errors.push(error))), []);
+  assert.equal(errors.length, 1);
+  h.failWrites(null);
+  assert.deepEqual(plain(await relinkMergedCards(h.repo)), ['Card 1']);
+  assert.equal((await cards())[card.id], sources[0].path);
+});
+
+test('only the cards a step placed skip its moves: a copy of the map with the same id, and a second card on the note, still follow', async () => {
+  const { h, mapPath, sources, idle, cards, merge } = await mergedPair(async (h, mapPath) => {
+    const map = await h.repo.readMap(mapPath);
+    map.nodes.push({ ...map.nodes[0], id: 'twin' });
+    await h.repo.saveMap(mapPath, map);
+  });
+  const copyPath = mapPath.replace('/Alpha/', '/Alpha copy/');
+  await h.app.vault.createFolder(folderOf(copyPath));
+  await h.app.vault.create(copyPath, h.contents.get(mapPath));
+  await merge(); await idle();
+  const parked = sources[0].path.replace('/Notes/', '/Unassigned/');
+  assert.equal((await cards()).twin, parked, 'the second card stays with its note');
+  const copy = Object.fromEntries(Array.from((await h.repo.readMap(copyPath)).nodes, node => [node.id, node.path]));
+  assert.equal(copy[sources[0].id], parked);
+  assert.equal(copy[sources[1].id], sources[1].path.replace('/Notes/', '/Unassigned/'));
+});
+
+test('a card added at a name freed earlier in the same batch keeps its note, whatever freed the name', async () => {
+  const { h, mapPath, view, sources, idle, cards } = await mergedPair();
+  const freed = sources[0].path, waiting = freed.replace('/Notes/', '/Unassigned/');
+  await h.app.vault.createFolder(folderOf(mapPath) + '/Unassigned').catch(() => {});
+  await h.app.vault.create(waiting, h.contents.get(freed).replace(/^node-id: .*$/m, 'node-id: old-one'));
+  await h.plugin.mutate(async () => {
+    await h.app.fileManager.renameFile(h.files.get(freed), freed.replace('Card 1', 'Renamed'));
+    await view.topicMove.claimToCurrent(h.files.get(waiting));
+  });
+  await idle();
+  const now = await cards();
+  assert.equal(now[sources[0].id], freed.replace('Card 1', 'Renamed'));
+  assert.equal(Object.entries(now).find(([, path]) => path === freed)?.[0] !== undefined, true, JSON.stringify(now));
+});
+
+test('a note the user renames while an undo is still moving others keeps its card', async () => {
+  const { h, view, sources, idle, cards, merge } = await mergedPair();
+  await merge(); await idle();
+  const step = view.history.undoEntry, rename = h.app.vault.rename;
+  let chosen, back;
+  // The user renames the first note that is back just before VAM moves the next one.
+  h.app.vault.rename = async (file, to) => {
+    if (back && !chosen) {
+      chosen = { card: back.id, path: back.path.replace(/Card \d/, 'User name') };
+      await rename(h.files.get(back.path), chosen.path);
+    }
+    await rename(file, to);
+    back ??= sources.find(({ path }) => path === to);
+  };
+  await h.plugin.mutate(() => step.undo());
+  h.app.vault.rename = rename; await idle();
+  assert.equal((await cards())[chosen.card], chosen.path, 'on disk');
+  assert.equal(view.map.nodes.find(node => node.id === chosen.card).path, chosen.path, 'in the open map');
+});
+
+test('rename-batch: a step marks each card it placed on its own last move at that path, not on its last move of all', () => {
+  const queue = [['U2', 'C2'], ['C2', 'Mine'], ['P', 'M'], ['U', 'P']].map(pair => ({ pair }));
+  const nodes = (...paths) => ({ id: 'map', nodes: paths.map(([id, path]) => ({ id, path })) });
+  batch.cardsPlaced(queue, nodes(['m', 'P']), nodes(['one', 'P'], ['two', 'C2'], ['new', 'Elsewhere']), [['U2', 'C2'], ['P', 'M'], ['U', 'P']]);
+  const at = (id, path) => batch.lastPlaced(queue, batch.placedKey('map', id, path));
+  assert.deepEqual([at('two', 'C2'), at('one', 'P'), at('new', 'Elsewhere')], [0, 3, 0], 'a path no move touches: the note was there before the step moved any');
+});
+
+test('merging two pairs of cards with the same titles on two maps repairs each card with its own merged note only', async () => {
+  const { h, mapPath, sources, cards, card } = await wrongMerge();
+  const other = await h.map('Beta', 3), healthy = h.contents.get(other);
+  assert.deepEqual(plain(await relinkMergedCards(h.repo)), ['Card 1']);
+  assert.equal((await cards())[card.id], sources[0].path);
+  assert.equal(h.contents.get(other), healthy, 'a healthy map is not written');
+  assert.ok((await h.repo.readMap(mapPath)).nodes.every(node => h.contents.has(node.path)));
+});
+
+test('a merged card that takes the name of a card removed in the same busy moment follows its own rename, not the removal', async () => {
+  const { h, view, mapPath, sources, idle, cards } = await mergedPair();
+  const third = view.map.nodes[2], renamed = third.path.replace('Card 3', 'Budget');
+  await h.plugin.mutate(async () => {
+    await h.app.fileManager.renameFile(h.files.get(third.path), third.path.replace('/Notes/', '/Unassigned/'));
+    await h.repo.updateMap(mapPath, map => { map.nodes = map.nodes.filter(node => node.id !== third.id); });
+    view.map = await h.repo.readMap(mapPath);
+    await view.mergeFlow.mergeSelected('Card 3', { path: mapPath, mapId: view.map.id, parentId: null, targetId: null, sources });
+    await h.app.fileManager.renameFile(h.files.get(third.path), renamed);
+  });
+  await idle();
+  assert.deepEqual(Object.values(await cards()), [renamed]);
+});

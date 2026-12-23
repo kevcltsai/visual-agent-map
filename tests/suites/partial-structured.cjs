@@ -101,3 +101,48 @@ test('partialStringFields: first complete duplicate key wins, non-string values 
   assert.deepEqual({ ...partialStringFields('[1]', ['a']) }, {});
   assert.deepEqual({ ...partialStringFields('{"a":"x"', []) }, {});
 });
+
+const { GrowingCardReader } = load('core/growing-cards.ts');
+const plain = value => JSON.parse(JSON.stringify(value));
+const REPLY = JSON.stringify({ reply: '好 [{"', changeRequested: true, actions: [
+  { kind: 'add_child', parentId: '', ref: 'n1', title: '手沖 "酸" }]', summary: 's\n1' },
+  { kind: 'rename_map', title: '咖啡' },
+  { kind: 'add_child', parentId: 'new:n1', ref: 'n2', title: '粗細 \\', summary: '' }
+], note: 'x' });
+
+test('growing cards: cut at every character, cards only ever get added, whole, and the final list is the reply\'s own', () => {
+  const reader = new GrowingCardReader();
+  let last = [];
+  const writing = new Set();
+  for (let i = 0; i <= REPLY.length; i++) {
+    const seen = plain(reader.read(REPLY.slice(0, i)));
+    assert.deepEqual(seen.cards.slice(0, last.length), last, `card changed at ${i}`);
+    assert.deepEqual(seen, plain(new GrowingCardReader().read(REPLY.slice(0, i))), `resuming differs from a fresh read at ${i}`);
+    if (seen.writing) writing.add(seen.writing.parentId);
+    last = seen.cards;
+  }
+  assert.deepEqual(last.map(c => [c.ref, c.parentId, c.title]), [['n1', '', '手沖 "酸" }]'], ['n2', 'new:n1', '粗細 \\']]);
+  assert.deepEqual([...writing], ['', 'new:n1']);
+  assert.equal(reader.read(REPLY).ended, true);
+  assert.equal(new GrowingCardReader().read(REPLY.slice(0, REPLY.indexOf(']') - 1)).ended, false);
+});
+
+test('growing cards: the titles listed before the cards come one by one, whole, and are no cards', () => {
+  const json = JSON.stringify({ reply: 'x', firstLevel: ['手沖 "酸"', '粗細]', ''], actions: [] }); const seen = [];
+  const reader = new GrowingCardReader();
+  for (let i = 0; i <= json.length; i++) { const { titles, cards } = plain(reader.read(json.slice(0, i))); assert.equal(cards.length, 0); if (titles.length !== (seen.at(-1)?.length ?? 0)) seen.push(titles); }
+  assert.deepEqual(seen, [['手沖 "酸"'], ['手沖 "酸"', '粗細]']]);
+  assert.deepEqual(plain(new GrowingCardReader().read(REPLY).titles), []);
+});
+
+test('growing cards: cards for another new map are not shown on this one', () => {
+  const seen = plain(new GrowingCardReader().read(REPLY.replace('"actions":[', '"actions":[{"kind":"create_map","title":"T"},')));
+  assert.deepEqual([seen.cards, seen.titles, seen.writing, seen.actions[0].kind], [[], [], null, 'create_map']);
+});
+
+test('growing cards: a reply that starts over forgets the cards of the first one', () => {
+  const reader = new GrowingCardReader();
+  assert.equal(reader.read(REPLY).cards.length, 2);
+  assert.equal(reader.read('').cards.length, 0);
+  assert.equal(reader.read(REPLY.replace('n1', 'm1')).cards[0].ref, 'm1');
+});

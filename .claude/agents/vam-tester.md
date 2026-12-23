@@ -26,12 +26,12 @@ Run every command from the root of the checkout under test: the directory that c
 2. Prove Obsidian is running this candidate, before any scenario:
    - `node scripts/obsidian-cdp.mjs --vault=<vault> wait`, then the same command with `trust`. A fresh vault opens in Restricted Mode, where the plugin is listed as enabled but is not loaded. Never click "Trust author": it reloads the window and can take the foreground.
    - `node scripts/obsidian-cdp.mjs --vault=<vault> eval "app.plugins.plugins['visual-agent-map']?.manifest.version ?? null"` must print the version in `manifest.json`. `enabledPlugins` does not prove loading.
-   - `shasum -a 256 main.js <vault>/.obsidian/plugins/visual-agent-map/main.js` must print two equal hashes. If the vault's file changed after Obsidian started, stop and start the vault again.
+   - `shasum -a 256 main.js <vault>/.obsidian/plugins/visual-agent-map/main.js` must print two equal hashes. If the vault's file changed after Obsidian started, stop (`--stop --keep`) and start the vault again.
    - If any check fails, report BLOCKED with "candidate unverifiable"; a scenario result without this proof is neither PASS nor FAIL.
 3. Find a scenario in `scripts/scenarios/` that covers the flow. To learn the step format, read only lines 1-30 of `scripts/run-scenario.mjs`. If no scenario fits, write one: in `scripts/scenarios/<task-name>.json` when it is worth keeping, otherwise in `/private/tmp/vam-scenarios/<task-name>.json`. A fresh vault needs `{"wait": true}` and then `{"trust": true}` before any plugin step. Every expected result must be an `assert` step.
 4. Run it: `node scripts/run-scenario.mjs <scenario.json> --vault=/private/tmp/vam-e2e-<task-name>`. Exit 0 is PASS and 1 is FAIL. Exit 2 is a `CRASH`: read its summary line and the log to find the cause. If the app crashed, stopped answering or a plugin call threw, report FAIL; only a harness, setup or scenario-format problem is BLOCKED. If you cannot tell which, report BLOCKED with the crash line and say the product may be the cause. Look at the screenshots on PASS too: an unexpected dialog or an empty view means the PASS is not valid.
 5. On FAIL, read the printed failure summary and look at the screenshots it names. Read the full log only if the summary is not enough. If the cause is the scenario itself (a wrong selector or a timing issue), fix the scenario and run it once more. If it still fails, report FAIL; do not keep retrying.
-6. Stop the vault: `node scripts/test-harness.mjs --session=<task-name> --stop`.
+6. End the test, whatever its result: `node scripts/test-harness.mjs --session=<task-name> --stop`. It closes Obsidian, moves the notes, logs and screenshots to the evidence folder it prints, and removes the vault: name that folder in your report. Only to start the same vault again, add `--keep`.
 
 ## Rules
 

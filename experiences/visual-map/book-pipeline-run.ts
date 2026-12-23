@@ -15,7 +15,8 @@ import {
   chapterSources,
   checkState,
   fixTargetsOf,
-  priorOf
+  priorOf,
+  stillOf
 } from "../../core/book-pipeline/ai-proof";
 import {
   applyAiEdits,
@@ -42,7 +43,6 @@ import { composeOpenIssuesNote } from "../../core/book-pipeline/open-issues";
 import {
   PipelineStore,
   addTokenBudget,
-  topUpBudget,
   acceptMapChange,
   advancePhase,
   applyBudgetExhausted,
@@ -50,10 +50,6 @@ import {
   applyCancelled,
   PLAN_EDIT_BUSY,
   abandonAi,
-  closeAiRound,
-  fixAgainPlan,
-  reopenAiRound,
-  rekeyBookProof,
   aiChapterDue,
   applyAiFailure,
   applyAiFix,
@@ -88,6 +84,7 @@ import {
   type PipelineAction,
   type StepToken
 } from "../../core/book-pipeline/machine";
+import { closeAiRound, skippedPrior, type BookItemRef } from "../../core/book-pipeline/ai-round";
 import { clearDraft } from "../../core/book-pipeline/draft";
 import { draftResume } from "./book-draft-resume";
 import { atlasOrderAgain, carriedDetail } from "./book-authored-tidy";
@@ -188,13 +185,8 @@ import { type AtlasReservation, ChapterPictures, shortAtlasCard } from "./book-c
 import { PROBE_PARALLEL, PROBE_PER_CHAPTER, bookStepBase } from "./book-picture-search";
 import { composeChapterFigures } from "./book-figure-compose";
 import { previewWithoutAuto } from "./book-preview-auto";
-import {
-  bookRoundAllLocked,
-  failedChapterIds,
-  fixAgainCalls,
-  fixAgainStepsOf,
-  redoFailedChapters
-} from "./book-fix-again-retry";
+import { fixAgainStepsOf } from "./book-fix-again-retry";
+import { markStaleAfterRerun, settleRedo, skipItem, startFixRound, type FixRoundHost } from "./book-fix-round";
 import { noBodyReason } from "./book-no-body";
 import { authorChapters, proofChapters } from "./book-chapter-lines";
 
@@ -589,8 +581,8 @@ export class BookPipelineRuns {
     });
   }
 
-  isRunning(mapPath: string): boolean {
-    return this.drives.has(mapPath);
+  isRunning(mapPath: string | null): boolean {
+    return mapPath === null ? this.drives.size > 0 : this.drives.has(mapPath);
   }
   /** The notes slot's jobs by map: the owner-idle and session-reload guards read this on the live plugin. */
   get notesJobs(): ReadonlyMap<string, AbortController> {
@@ -1138,154 +1130,44 @@ export class BookPipelineRuns {
     // may still write this: the book is finished, only this chapter's check is not).
     if (!drive.store.state.aiProof?.[nodeId]?.done && effectiveOrder(drive.store.state).includes(nodeId))
       await drive.store.commit(state => ({ state: abandonAi(state, nodeId), accepted: true }));
+    await markStaleAfterRerun(this.fixRound, drive);
     if (!(await this.writeClosingPage(drive))) this.progress.log(drive, "open_issues_write", nodeId, "proof", "failed");
   }
 
-  /**
-   * One more fix-and-check round over a finished book (the "fix again" button): every chapter whose AI proofread left fixable problems
-   * gets one fix and one check, then the whole-book proofread the same way. The book stays done; the limit is raised to cover the calls
-   * when it is short. A round cut short (stop, out of budget, unload) is closed with the problems the slot had before it, so the counts
-   * the bar and the page show never move except by a finished round. Refused ("nothing") when no problem can be fixed.
-   */
+  /** One more round over a finished book (the "fix again" button): see {@link startFixRound}. */
   async fixAgain(mapPath: string): Promise<void> {
     return this.enter(mapPath, async drive => {
       if (!this.ports.aiProof || !this.ports.aiFix || !this.ports.aiBookProof)
         throw new BookPipelineRunError("nothing");
-      const data = await this.openSaved(drive, mapPath, { allowDone: true });
-      if (data.phase !== "done") throw new BookPipelineRunError("not_gate");
-      const retryIds = await failedChapterIds(data, drive, path => this.ports.readCard(path));
-      if (!fixAgainPlan(data, 0).items && !retryIds.length) throw new BookPipelineRunError("nothing");
-      // Only the units that will really run are counted (the same key check the round makes: a hand-edited chapter is skipped), so the limit is raised for them alone.
-      // A locked chapter (ai-flows AI lock) is not a unit; a round left with nothing but locked units is refused as locked, before any call.
-      let lockedOut = false;
-      const chapterNow = async (id: string): Promise<{ key: string; aiLocked: boolean } | undefined> => {
-        const info = drive.cards.get(id);
-        const card = info ? await this.ports.readCard(info.path).catch(() => undefined) : undefined;
-        return card
-          ? {
-              key: aiProofKey(cardRevision(drive.store.state, id), aiProofBody(chapterBody(card.detail))),
-              aiLocked: !!card.aiLocked
-            }
-          : undefined;
-      };
-      const keyOf = (input: { chapters: readonly { text: string }[] }): string =>
-        aiProofKey(0, input.chapters.map(chapter => chapter.text).join("\n\u0000\n"));
-      const bookKey = async (): Promise<string | undefined> => {
-        const input = await this.proof.bookProofInput(drive, false).catch(() => undefined);
-        return input ? keyOf(input) : undefined;
-      };
-      const chapterIds: string[] = [];
-      for (const id of effectiveOrder(data)) {
-        const now = await chapterNow(id);
-        if (!now || !reopenAiRound(data, id, now.key).accepted) continue;
-        if (now.aiLocked) lockedOut = true;
-        else chapterIds.push(id);
-      }
-      const input = await this.proof.bookProofInput(drive, false).catch(() => undefined);
-      const reopened = input !== undefined ? reopenAiRound(data, undefined, keyOf(input)) : undefined;
-      let withBook = !!reopened?.accepted;
-      if (withBook && bookRoundAllLocked(reopened?.state.bookProof?.pending ?? [], input)) {
-        withBook = false;
-        lockedOut = true;
-      }
-      if (!chapterIds.length && !withBook && !retryIds.length)
-        throw new BookPipelineRunError(lockedOut ? "ai_locked" : "nothing");
-      const calls = fixAgainCalls(chapterIds.length, withBook, retryIds.length);
-      await drive.store.commit(state => {
-        const next = resumeRun(topUpBudget(state, calls));
-        return { state: next ?? state, accepted: true };
-      });
-      if (drive.store.state.status !== "running") throw new BookPipelineRunError("budget");
-      drive.job = async () => {
-        drive.again = { done: 0, total: chapterIds.length + retryIds.length + (withBook ? 1 : 0) };
-        const finished = (): void => {
-          if (drive.again) drive.again.done = Math.min(drive.again.total, drive.again.done + 1);
-        };
-        const live = (): boolean =>
-          !this.dead(drive) &&
-          !drive.controller.signal.aborted &&
-          drive.fatal === undefined &&
-          drive.store.state.status === "running";
-        // The book slot first: its key is current now unless the reader edited a chapter. The chapter slots a book fix changes follow it (applyAiFix).
-        let chaptersKey: string | undefined;
-        try {
-          if (withBook && live()) {
-            const key = await bookKey();
-            const opened =
-              key !== undefined ? await drive.store.commit(state => reopenAiRound(state, undefined, key)) : undefined;
-            for (let turn = 0; opened?.accepted && turn < 10; turn++) {
-              const slot = drive.store.state.bookProof;
-              if (!slot?.again || slot.done || !live()) break;
-              await this.proof.aiBook(drive, slot.step, true);
-            }
-            finished();
-          }
-          // The finished book proofread follows the program's own chapter fixes below (not a hand edit): its key is known to be current here.
-          const before = await bookKey();
-          if (before !== undefined && drive.store.state.bookProof?.key === before) chaptersKey = before;
-          for (const id of chapterIds) {
-            if (!live()) break;
-            const key = (await chapterNow(id))?.key;
-            const opened =
-              key !== undefined ? await drive.store.commit(state => reopenAiRound(state, id, key)) : undefined;
-            if (!opened?.accepted) {
-              finished();
-              continue;
-            }
-            drive.busy.add(id);
-            try {
-              for (let turn = 0; turn < 10; turn++) {
-                const slot = drive.store.state.aiProof?.[id];
-                if (!slot?.again || slot.done || !live()) break;
-                await this.aiChapter(drive, id, slot.step, true, true);
-                // The book key follows the program's own write at once (not only when the round ends), so an unload at any point leaves it current.
-                // A chapter whose text is no longer what the program wrote (a reader edit) is left alone: the book key then stays as it is.
-                const written =
-                  chaptersKey !== undefined
-                    ? await this.ports.readCard(drive.cards.get(id)?.path ?? "").catch(() => undefined)
-                    : undefined;
-                const mine = !!written && mayRewriteRaw(written.raw);
-                const after = mine ? await bookKey() : undefined;
-                if (chaptersKey !== undefined && after !== undefined && after !== chaptersKey) {
-                  const rekeyed = await drive.store
-                    .commit(state => rekeyBookProof(state, chaptersKey!, after))
-                    .catch(() => undefined);
-                  if (rekeyed?.accepted) chaptersKey = after;
-                }
-              }
-            } finally {
-              drive.busy.delete(id);
-              finished();
-            }
-          }
-          await redoFailedChapters(retryIds, drive, () => Date.parse(this.ports.now()), live, {
-            run: async id => this.runCardJob(drive, id, await fixAgainStepsOf(drive, id, this.ports, this.writes)),
-            proof: id => this.proofAfterRerun(drive, id),
-            finished
-          });
-        } finally {
-          drive.again = undefined;
-          if (!this.dead(drive)) {
-            await drive.store
-              .commit(state => {
-                let next = effectiveOrder(state).reduce((current, id) => closeAiRound(current, id), state);
-                next = closeAiRound(next);
-                return { state: next, accepted: true };
-              })
-              .catch(() => undefined);
-            const from = chaptersKey;
-            const after = from !== undefined ? await bookKey() : undefined;
-            if (from !== undefined && after !== undefined)
-              await drive.store.commit(state => rekeyBookProof(state, from, after)).catch(() => undefined);
-            if (drive.store.state.phase === "done" && !(await this.writeClosingPage(drive)))
-              this.progress.log(drive, "open_issues_write", "book", "proof", "failed");
-            this.syncReviewNotes(drive);
-          }
-        }
-      };
-      this.progress.log(drive, "fix_again", "-", "proof", `calls:${calls}`);
+      await startFixRound(this.fixRound, drive, await this.openSaved(drive, mapPath, { allowDone: true }));
     });
   }
+  /** "Skip" on one thing left on a finished book, or "undo" of it. No AI call. */
+  async skipBookItem(mapPath: string, ref: BookItemRef, on: boolean): Promise<void> {
+    return this.enter(mapPath, async drive => {
+      drive.quiet = true;
+      await this.openSaved(drive, mapPath, { allowDone: true });
+      await skipItem(this.fixRound, drive, ref, on);
+    });
+  }
+  private readonly fixRound: FixRoundHost = {
+    dead: drive => this.dead(drive),
+    now: () => Date.parse(this.ports.now()),
+    readCard: path => this.ports.readCard(path),
+    bookTexts: async drive => (await this.proof.bookProofInput(drive, false)).chapters.map(chapter => chapter.text),
+    aiBook: (drive, step) => this.proof.aiBook(drive, step, true),
+    aiChapter: (drive, id, step) => this.aiChapter(drive, id, step, true, true),
+    redo: async (drive, id, own) =>
+      this.runCardJob(drive, id, await fixAgainStepsOf(drive, id, this.ports, this.writes, own)),
+    proofAfterRedo: (drive, id) => this.proofAfterRerun(drive, id),
+    giveBack: (drive, id, issue) => this.writes.setStage(drive, id, "needs-review", issue),
+    settle: async drive => {
+      if (drive.store.state.phase === "done" && !(await this.writeClosingPage(drive)))
+        this.progress.log(drive, "open_issues_write", "book", "proof", "failed");
+      this.syncReviewNotes(drive);
+    },
+    log: (drive, calls) => this.progress.log(drive, "fix_again", "-", "proof", `calls:${calls}`)
+  };
 
   /**
    * A finished book is read again (the map opens; the one entry for this repair): a chapter with text that the book lists but that has
@@ -1296,26 +1178,23 @@ export class BookPipelineRuns {
     if (this.disposed || !this.ports.aiProof || !this.ports.aiFix || !this.ports.aiBookProof) return;
     const read = readBookPipeline(await this.ports.readMap(mapPath));
     if (read.kind !== "usable" || read.data.phase !== "done") return;
-    if (effectiveOrder(read.data).every(id => read.data.aiProof?.[id]?.done) && !read.data.bookProof?.again) return;
+    const { redoing, aiProof, bookProof } = read.data;
+    if (effectiveOrder(read.data).every(id => aiProof?.[id]?.done) && !bookProof?.again && !redoing) return;
     return this.enter(mapPath, async drive => {
-      const data = await this.openSaved(drive, mapPath, { allowDone: true });
+      await this.openSaved(drive, mapPath, { allowDone: true });
+      await settleRedo(this.fixRound, drive);
+      const data = drive.store.state;
       const missing: string[] = [];
       // A round of "fix again" cut short by an unload: the slot is closed with the problems it had, not given up as incomplete.
       const again = effectiveOrder(data).filter(id => data.aiProof?.[id]?.again && !data.aiProof[id].done);
       const bookAgain = !!data.bookProof?.again && !data.bookProof.done;
       for (const id of effectiveOrder(data)) {
         const info = drive.cards.get(id);
-        if (
-          data.aiProof?.[id]?.done ||
-          data.aiProof?.[id]?.again ||
-          !info ||
-          (drive.stages.get(id) !== "checked" && drive.stages.get(id) !== "needs-review")
-        )
-          continue;
+        if (data.aiProof?.[id]?.done || data.aiProof?.[id]?.again || !info || !drive.stages.get(id)) continue;
         const card = await this.ports.readCard(info.path).catch(() => undefined);
         if (card && aiProofBody(chapterBody(card.detail)).trim()) missing.push(id);
       }
-      if ((!missing.length && !again.length && !bookAgain) || this.dead(drive)) return;
+      if ((!missing.length && !again.length && !bookAgain && !redoing) || this.dead(drive)) return;
       await drive.store.commit(state => {
         if (state.phase !== "done") return { state, accepted: false };
         let next = again.reduce((current, id) => closeAiRound(current, id), state);
@@ -2252,7 +2131,7 @@ export class BookPipelineRuns {
     const run = { signal, admission: drive.admission };
     try {
       if (step === "proof") {
-        const prior = priorOf(same?.pending ?? []);
+        const prior = [...priorOf(same?.pending ?? []), ...skippedPrior(same)];
         const review = await untilAborted(
           signal,
           this.ports.aiProof(
@@ -2278,7 +2157,7 @@ export class BookPipelineRuns {
             reason: check.why ?? "unfixable"
           }));
         const done = await drive.store.commit(state =>
-          applyAiProof(state, token, { checked: review.checks.length, pending, open })
+          applyAiProof(state, token, { checked: review.checks.length, pending, open, still: stillOf(review) })
         );
         if (!done?.accepted) {
           await drive.store.commit(state => applyAiStopped(state, token, false));

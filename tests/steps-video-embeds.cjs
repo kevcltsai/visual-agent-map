@@ -307,7 +307,7 @@ test('map chat: a YouTube url the chat model wrote into a research direction sta
 test('hook: the map chat conversation checks pasted videos against what the user wrote, history included', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'experiences', 'visual-map', 'map-chat-conversation.ts'), 'utf8');
   assert.match(source, /applyUserImagesOff\(\s*resolveSelectionTargets\(outcome\.actions\),\s*fullMessage,\s*run\.imagesFollowModel === true\s*\)/);
-  assert.match(source, /keepPastedVideoUrls\(images\.actions,\s*userWords\s*\)/);
+  assert.match(source, /keepPastedVideoUrls\(applyUserQuickResearch\(images\.actions, fullMessage\),\s*userWords\s*\)/);
   assert.match(source, /\.filter\(item => item\.role === "user" && !item\.auto\)/);
   assert.match(source, /autoOrigin \? "" : origin\.text/);
 });

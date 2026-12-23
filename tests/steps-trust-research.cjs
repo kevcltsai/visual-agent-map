@@ -21,13 +21,14 @@ class Notice {
 const Modal = dom.makeModal();
 const M = load('experiences/visual-map/trust-research.ts', { obsidian: { ...obsidian, Modal, Notice, setIcon: () => {} } });
 const { TrustInfoModal } = load('experiences/visual-map/card-trust.ts', { obsidian: { ...obsidian, Modal, setIcon: () => {} } });
+const { ALL_MODELS_FACTOR } = load('core/ai-usage-measurement.ts', { obsidian });
 const { detailAiHash, summaryTextHash } = load('core/detail-ai-hash.ts', { obsidian });
 const { patchChecked, readChecked } = load('core/research-checked.ts', { obsidian });
 
 const aiCard = (title, extra = {}) => ({
   title, summary: 'AI 寫的摘要', detail: '', status: 'idea', researchMode: 'local', summaryTextHash: summaryTextHash('AI 寫的摘要'), ...extra
 });
-const researched = (title, extra = {}) => aiCard(title, { status: 'completed', researchMode: 'research', detail: '內文 3 元', detailAiHash: detailAiHash('內文 3 元'), ...extra });
+const researched = (title, extra = {}) => aiCard(title, { status: 'completed', researchMode: 'research', researchRetrievedAt: '2026-12-22T10:00:00.000Z', detail: '內文 3 元', detailAiHash: detailAiHash('內文 3 元'), ...extra });
 const checked = note => {
   const fm = {};
   patchChecked(fm, { researchChecked: true }, () => note);
@@ -74,10 +75,10 @@ test('nothing is ticked by itself, so no large run starts by accident; the card 
   assert.equal(none.go().disabled, true);
   const one = picker(['b', 'gone']);
   assert.equal(boxes(one.modal).map(box => box.checked).join(), 'false,true,false');
-  assert.match(text(one.modal.modalEl), /0\.1M–0\.3M tokens/);
-  // Every live run measured so far, tokens a card (the sources are at the constant).
+  assert.match(text(one.modal.modalEl), /0\.1M–0\.5M tokens/);
+  // Every live run measured so far, tokens a card (the sources are at the constant). They counted the main model only.
   for (const run of [77_964, 101_686, 140_814, 100_307, 158_080, 258_333])
-    assert.ok(run >= M.FULL_RESEARCH_TOKENS.low && run <= M.FULL_RESEARCH_TOKENS.high, String(run));
+    assert.ok(run * ALL_MODELS_FACTOR >= M.FULL_RESEARCH_TOKENS.low && run * ALL_MODELS_FACTOR <= M.FULL_RESEARCH_TOKENS.high, String(run));
   assert.match(text(one.modal.modalEl), /Estimate/, 'the number is called an estimate');
   one.go().click();
   assert.deepEqual(one.started, [['b']]);
@@ -278,6 +279,7 @@ test('the toolbar\'s full research says it in its own notice: the report, then w
   await high.trust.reportRun('Map.md', topics.slice(0, 1), paths, 'REPORT.');
   assert.match(notices[0].message, /^REPORT\. Trust: all 1 cards reached High\./);
   assert.equal(btns(notices[0].messageEl).length, 0);
+  assert.equal(notices[0].ms, 0, 'the best end waits for the user too');
 
   const none = harness({ topics, saved: {} });
   await none.trust.reportRun('Map.md', [], paths, 'REPORT.');

@@ -17,6 +17,7 @@ export type CardActionId =
   | "add-child"
   | "edge-add-topic"
   | "add-sibling"
+  | "ai"
   | "research"
   | "brief-research"
   | "rewrite-summary"
@@ -87,6 +88,8 @@ export interface CardActionHost {
   addTopicFromEdge(node: MapNode): void;
   addSibling(node: MapNode): void;
   research(node: MapNode, opener?: HTMLElement): void;
+  /** The menu of what AI can do with this card, under the toolbar's AI button (card-ai.ts). */
+  openAiMenu(node: MapNode, opener?: HTMLElement): void;
   /** 淺研究 of this card: one look-up, a short note. */
   briefResearch(node: MapNode): void;
   /** 用 AI 重寫摘要: the AI writes this card's summary anew, also over the user's own (backed up, undoable). */
@@ -308,13 +311,29 @@ const ACTIONS: readonly CardAction[] = [
     run: ctx => ctx.host.addTopicFromEdge(card(ctx))
   },
   {
+    id: "ai",
+    titleKey: "ui.card_tool_ai",
+    icon: "sparkles",
+    scope: ["card"],
+    surfaces: ["toolbar"],
+    order: 25,
+    group: 2,
+    // The one place that says a card can be expanded, researched, integrated or merged. It starts nothing itself: a pick puts the
+    // sentence in the chat window, so the chat stays the one place to talk to AI.
+    applies: ctx => !!ctx.node && !!ctx.note(ctx.node.id),
+    available: ctx =>
+      then(gate(ctx, [...CARD, "bookAi"]), () =>
+        ctx.note(card(ctx).id)?.aiLocked ? off(CARD_ACTION_REASONS.aiLock) : OK
+      ),
+    run: (ctx, options) => ctx.host.openAiMenu(card(ctx), options?.opener)
+  },
+  {
     id: "research",
     titleKey: "ui.card_ask_ai",
     icon: "sparkles",
     scope: ["card"],
-    // Only the palette command (and the hotkey bound to it) is left: the card toolbar and the right-click menu no longer
-    // carry a second way into AI, the chat window (問 AI) has the selected card as its reference. The command id stays so
-    // a bound hotkey keeps working.
+    // Only the palette command (and the hotkey bound to it): it opens the chat window, which has the selected card as its
+    // reference. The toolbar's AI button lists what AI can do with the card.
     surfaces: ["command"],
     order: 30,
     group: 2,
@@ -881,9 +900,9 @@ export const CARD_ACTIONS: readonly CardAction[] = ACTIONS.map(action => ({
         : off(CARD_ACTION_REASONS.plainTab)
 }));
 
-/** The toolbar sets, in their order (B08, mockup §4): the card toolbar "Style | Note" and the selection bar. ⋯ follows on a card. */
+/** The toolbar sets, in their order (B08, mockup §4): the card toolbar "AI | Style | Note" and the selection bar. ⋯ follows on a card. */
 export const CARD_TOOLBAR: Readonly<Record<"card" | "multi", readonly CardActionId[]>> = {
-  card: ["style", "open-note"],
+  card: ["ai", "style", "open-note"],
   multi: ["merge", "multi-research", "batch-color", "batch-size", "move-to", "finish-selection"]
 };
 
@@ -966,7 +985,10 @@ export function ruleMoreSet(): CardActionId[] {
   ).map(action => action.id);
 }
 
-/** The card right-click (B07): the toolbar set, a separator, then the ⋯ set. */
+/** The card right-click (B07): the toolbar set (without what only the toolbar has), a separator, then the ⋯ set. */
 export function ruleContextSet(): (CardActionId | "separator")[] {
-  return [...CARD_TOOLBAR.card, "separator", ...ruleMoreSet()];
+  const shared = CARD_TOOLBAR.card.filter(id =>
+    CARD_ACTIONS.find(action => action.id === id)!.surfaces.includes("context")
+  );
+  return [...shared, "separator", ...ruleMoreSet()];
 }

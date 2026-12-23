@@ -421,7 +421,7 @@ test('token budget: addTokenBudget raises token limit and call cap, ends a budge
   const run = (extra = {}) => ({ ...plain(machine.newBookPipeline({ runId: 'r', order: ['a'], now: 'n', budgetLimit: 300, tokenLimit: 10_000_000 })), ...extra });
   const paused = run({ status: 'stopped', pauseReason: 'budget' });
   const more = machine.addTokenBudget(paused, 10_000_000);
-  assert.deepEqual([more.budget.tokenLimit, more.budget.limit, more.status, more.pauseReason], [20_000_000, 300 + Math.ceil(1.5 * 10_000_000 / 35_000), 'running', undefined]);
+  assert.deepEqual([more.budget.tokenLimit, more.budget.limit, more.status, more.pauseReason], [20_000_000, 300 + Math.ceil(1.5 * 10_000_000 / 65_000), 'running', undefined]);
   const small = machine.addTokenBudget(run(), 1000);
   assert.deepEqual([small.budget.tokenLimit, small.budget.limit], [10_001_000, 400], 'at least 100 more calls');
   assert.equal(machine.addTokenBudget(run(), 0).budget.limit, 300);
@@ -429,14 +429,14 @@ test('token budget: addTokenBudget raises token limit and call cap, ends a budge
   const old = { ...plain(machine.newBookPipeline({ runId: 'r', order: ['a'], now: 'n', budgetLimit: 300 })), status: 'stopped', pauseReason: 'budget' };
   const grown = machine.addTokenBudget(old, 5_000_000);
   assert.equal(grown.budget.tokenLimit, undefined);
-  assert.equal(grown.budget.limit, 300 + Math.ceil(1.5 * 5_000_000 / 35_000));
+  assert.equal(grown.budget.limit, 300 + Math.ceil(1.5 * 5_000_000 / 65_000));
   assert.equal(grown.status, 'running');
   // topUp: nothing short = unchanged; short tokens raise only the token limit; short calls raise the cap
   const fine = run();
   assert.equal(machine.topUpBudget(fine, 2), fine);
   const tight = run({ budget: { used: 0, limit: 300, tokensUsed: 9_990_000, tokenLimit: 10_000_000 }, status: 'stopped', pauseReason: 'budget' });
   const up = machine.topUpBudget(tight, 2);
-  assert.deepEqual(plain(up.budget), { used: 0, limit: 300, tokensUsed: 9_990_000, tokenLimit: 9_990_000 + 70_000 });
+  assert.deepEqual(plain(up.budget), { used: 0, limit: 300, tokensUsed: 9_990_000, tokenLimit: 9_990_000 + 130_000 });
   assert.deepEqual([up.status, up.pauseReason], ['running', undefined]);
   const full = machine.topUpBudget(run({ budget: { used: 299, limit: 300, tokensUsed: 0, tokenLimit: 10_000_000 } }), 3);
   assert.equal(full.budget.limit, 302);
@@ -472,4 +472,8 @@ test('bookTreeIds: only the tree the book chapters hang from; another root (a re
   assert.deepEqual([...tree].sort(), ['a', 'a1', 'new', 'r']);
   assert.equal(tree.has('q1'), false);
   assert.equal(model.bookTreeIds(nodes, { order: ['gone'] }), null, 'no chapter on the map: the caller locks the whole map');
+  // A run saved after a structure edit listed every card of the map as accepted: the research cards were labelled 待企劃 and locked.
+  const marked = nodes.map(node => (node.id === 'r' ? { ...node, treeKind: 'book' } : node));
+  const saved = model.bookTreeIds(marked, { order: ['a', 'a1'], accepted: ['r', 'a', 'a1', 'new', 'q', 'q1'] });
+  assert.deepEqual([...saved].sort(), ['a', 'a1', 'new', 'r'], 'research cards in `accepted` stay outside the book');
 });

@@ -653,6 +653,36 @@ test('research: a double click is registered before the note is read, so only th
   assert.equal(h.runs.isRunning('A.md'), false); assert.equal(h.running.has('A.md'), false); assert.equal(h.activeTasks.has('A.md'), false);
 });
 
+test('a research that found nothing on the web says so in the same write; one that used the web takes that back', async () => {
+  for (const [retrievals, basis] of [[0, 'memory'], [2, null]]) {
+    const h = researchRuns({ reply: { retrievals } });
+    await (await h.runs.start('A.md', 'research', h.options({}))).finished;
+    const patch = h.log.writes.map(([, item]) => item).find(item => item.status === 'completed');
+    assert.equal(patch.webBasis, basis);
+    assert.equal('researchRetrievedAt' in patch, retrievals > 0);
+  }
+});
+
+test('research on a note that cannot be written: the raw failure is logged and kept for the card until the next run', async () => {
+  const h = researchRuns({});
+  const write = h.runs.ports.repository().updateNote; const refuse = async () => { throw new Error("EACCES: permission denied, open 'A.md'"); };
+  const repo = h.runs.ports.repository(); const logged = [];
+  h.runs.ports.repository = () => repo; h.runs.ports.recordFailure = (_label, error) => { logged.push(error.message); return error.message; };
+  repo.updateNote = refuse; repo.settleRunningNote = undefined;
+  await assert.rejects(h.runs.start('A.md', 'research', h.options({ runOnce: { model: 'm1' } })), /EACCES/);
+  assert.match(h.runs.failures.of('A.md'), /EACCES/); assert.equal(logged.length, 1); assert.equal(h.runs.isRunning('A.md'), false);
+  repo.updateNote = write;
+  const run = await h.runs.start('A.md', 'research', h.options({ runOnce: { model: 'm1' } })); await run.finished;
+  assert.equal(h.runs.failures.of('A.md'), undefined);
+});
+
+test('research that fails and then cannot write its failure still tells the entry and the card', async () => {
+  const h = researchRuns({ ask: async (_c, _m, _r, _s, onExchange, accepted) => { onExchange('ex'); accepted(); repo.updateNote = async () => { throw new Error('EACCES'); }; repo.settleRunningNote = repo.updateNote; throw new Error('the answer broke off'); } });
+  const repo = h.runs.ports.repository(); h.runs.ports.repository = () => repo; const failed = [];
+  const run = await h.runs.start('A.md', 'research', h.options({ runOnce: { model: 'm1' }, failed: m => failed.push(m) })); await run.finished;
+  assert.equal(failed.length, 1); assert.match(h.runs.failures.of('A.md'), /broke off/);
+});
+
 // ---- integration runs (ticket 04a): integrateChildren ----
 const sugg = (title, over = {}) => ({ title, task: '', contribution: '', ...over });
 
@@ -1109,6 +1139,10 @@ test('research pipeline: keepStatusOnFailure (the book\'s in-place fix, live v6 
   const plain = guardedRuns({ ask: boom });
   await (await plain.runs.start('A.md', 'research', plain.options({ pipeline: hooks().pipeline }))).finished;
   assert.equal(plain.store.get('A.md').status, 'error');
+  // The chat's look-up again: the answer it asked about still stands, and the chat tells that the look-up failed.
+  const again = guardedRuns({ ask: boom });
+  await (await again.runs.start('A.md', 'research', again.options({ superseded: [] }))).finished;
+  assert.equal(again.store.get('A.md').status, 'idea'); assert.equal(again.log.failed.length, 1);
 });
 
 test('research pipeline: without the pipeline option a budget error is an ordinary failure, exactly as before', async () => {

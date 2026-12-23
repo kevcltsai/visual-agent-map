@@ -31,7 +31,7 @@ test('canvas pointer intent: the middle button always pans and other buttons do 
 });
 
 // Merge cards, Phase 2 (structure merge): eligibility, Detail concatenation, reading order.
-const { mergeEligibility, mergedDetail, bookMergeStampRaw, mergedStatus, readingOrder } = load('experiences/visual-map/merge-topics.ts', { obsidian: require('../support.cjs').obsidian });
+const { mergeEligibility, mergedDetail, bookMergeStampRaw, mergedStatus, mergedSummary, readingOrder } = load('experiences/visual-map/merge-topics.ts', { obsidian: require('../support.cjs').obsidian });
 const { node: mnode, plain } = require('../support.cjs');
 const family = () => {
   const root = mnode('root'), a = mnode('a', 'root'), b = mnode('b', 'root'), c = mnode('c', 'root'), a1 = mnode('a1', 'a'), r2 = mnode('r2');
@@ -144,10 +144,12 @@ test('book map merge (re-verify item 5): a merge of record-less cards is stamped
   assert.equal(bookMergeStampRaw(empty), empty);
 });
 
-test('merged status: completed when any content, idea when empty', () => {
-  assert.equal(mergedStatus('### A\n\nx'), 'completed');
-  assert.equal(mergedStatus(''), 'idea');
+test('merged status: completed with any text; merged summary: the own ones of the sources', () => {
+  assert.equal(mergedStatus('x'), 'completed', 'a research of the blank cards never rewrites it');
   assert.equal(mergedStatus('  \n'), 'idea');
+  const none = text => text === 'NONE';
+  assert.equal(mergedSummary([{ summary: 'A sum.' }, { summary: 'NONE' }, { summary: ' B sum. ' }, { summary: 'A sum.' }], none), 'A sum.\nB sum.');
+  assert.equal(mergedSummary([{ summary: '' }, { summary: 'NONE' }], none), '');
 });
 
 // Merge cards, Phase 2 (AI merge): the content test, model resolution, the task text and the dialog's AI option.
@@ -371,7 +373,7 @@ integrationTest('annotated image: merging two topics that one anchor points at k
   await h.mergeKeys(['f1', 'f2']);
   const merged = await h.mergedId();
   assert.deepEqual(plain((await h.saved()).canvasItems), [image([heRel('supports', 'p1', merged)])]);
-  assert.ok(h.notices.some(text => /duplicate relation|重複的關係/.test(text)), JSON.stringify(h.notices));
+  assert.ok(h.notices.some(text => /keep only one relation/.test(text)), JSON.stringify(h.notices));
   await h.view.historyTravel.travel(false);
   assert.deepEqual(plain((await h.saved()).canvasItems), original);
 });
@@ -400,7 +402,7 @@ integrationTest('hypothesis-evidence: a merge that drops a cycle-closing prerequ
   await h.relate([heRel('prerequisite', h.ids.f1, h.ids.x), heRel('prerequisite', h.ids.x, h.ids.hyp), heRel('prerequisite', h.ids.hyp, h.ids.f2)]);
   const original = await h.relations();
   await h.mergeKeys(['f1', 'f2']);
-  assert.deepEqual(h.notices.filter(text => text.startsWith('Removed')), ['Removed 1 derives-from or prerequisite link(s) that would form a cycle']);
+  assert.deepEqual(h.notices.filter(text => text.startsWith('Removed')), ['Removed 1 derives-from or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.']);
   await h.view.historyTravel.travel(false);
   assert.deepEqual(await h.relations(), original, 'undo restores the dropped link too');
   const quiet = await heHarness();
@@ -537,7 +539,7 @@ integrationTest('hypothesis-evidence: a derives-from merge that closes a cycle d
   const merged = await h.mergedId();
   assert.deepEqual(await h.relations(), [heRel('derives_from', merged, h.ids.x), heRel('derives_from', h.ids.x, h.ids.hyp), heRel('prerequisite', merged, h.ids.hyp2), heRel('prerequisite', h.ids.hyp2, h.ids.root)]);
   assert.equal(h.view.mergeFlow.droppedCyclesOfLastMerge(), 2);
-  assert.deepEqual(h.notices.filter(text => text.startsWith('Removed')), ['Removed 2 derives-from or prerequisite link(s) that would form a cycle']);
+  assert.deepEqual(h.notices.filter(text => text.startsWith('Removed')), ['Removed 2 derives-from or prerequisite relation(s) that would run in a circle after this change. To get them back, undo the whole change.']);
   await h.view.historyTravel.travel(false);
   assert.deepEqual(await h.relations(), original);
   const map = await h.saved();

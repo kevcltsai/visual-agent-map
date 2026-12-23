@@ -99,7 +99,6 @@ import {
 import {
   addIcon,
   FileSystemAdapter,
-  getLanguage,
   loadMermaid,
   MarkdownView,
   Menu,
@@ -148,9 +147,10 @@ import {
 } from "./experiences/visual-map/ai-setup-guides";
 import { aiSignedOut, bookAiBlocked } from "./experiences/visual-map/book-ai-gate";
 import { type MapDocument } from "./map-model";
-import { rebaseMaps } from "./experiences/visual-map/rebase-maps";
+import { type MapMoves, ownMoves, rebaseMaps, refilledHolders } from "./experiences/visual-map/rebase-maps";
 import { watchLinkIndex } from "./core/link-index";
-import { touchedPaths, type RenamePair } from "./core/rename-batch";
+import { relinkAtStartup } from "./experiences/visual-map/merged-card-relink";
+import { lastPlaced, outsideRenames, placedKey, touchedPaths, type QueuedMove } from "./core/rename-batch";
 import {
   DEFAULT_SETTINGS,
   isManagedMapPath,
@@ -209,6 +209,9 @@ import { MarkdownAnnotations } from "./experiences/markdown-context/annotations/
 import { AnnotationStore } from "./experiences/markdown-context/annotations/store";
 import { noticeInWindowOf } from "./ui/modals/notice-in-window";
 import { openInWindowOf } from "./ui/modals/open-in-window";
+import { obsidianAppLanguage } from "./ui/app-language";
+import { errorMessage } from "./core/error-message";
+import { PluginFeedback } from "./ui/feedback/plugin-feedback";
 import { hasLegacyChatModel, settingsFromSaved } from "./settings-from-saved";
 
 export {
@@ -218,6 +221,7 @@ export {
   normalizeNoteStyleRecipeMarker,
   settingsFromSaved
 } from "./settings-from-saved";
+export { obsidianAppLanguage } from "./ui/app-language";
 export { buildPreparedTaskContext } from "./ai/context-builder";
 export { extractJsonObject } from "./core/ai-task-service";
 export { executableCandidates } from "./core/ai-runtime-service";
@@ -226,14 +230,6 @@ export { VisualAgentMapView } from "./experiences/visual-map/view";
 export { VisualAgentMapSettingTab } from "./ui/settings-tab";
 export type { AiRunMetrics, PreparedTaskContext } from "./ai/types";
 
-/** Obsidian's interface language code ("en" when it cannot be read). */
-export function obsidianAppLanguage(): string {
-  try {
-    return typeof getLanguage === "function" ? getLanguage() : "en";
-  } catch {
-    return "en";
-  }
-}
 /** The ports of ai/note-style-references.ts; lazy closures, so the settings and the topics are read when a call runs. A function, not a method, so a stand-in plugin that borrows the facade methods needs no extra member. */
 function noteStylePorts(plugin: VisualAgentMapPlugin): NoteStylePorts {
   return {
@@ -252,8 +248,7 @@ function noteStylePorts(plugin: VisualAgentMapPlugin): NoteStylePorts {
 }
 
 /** A rename event waiting in a batch: the move, the file, and whether it came while VAM was not writing. */
-interface PendingRename {
-  pair: RenamePair;
+interface PendingRename extends QueuedMove {
   file: TFile;
   external: boolean;
 }
@@ -275,6 +270,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     port: noteStylePort(() => this.app),
     save: () => this.saveSettings()
   });
+  /** The survey invitation, the problem report and the record a report carries. */
+  readonly feedback = new PluginFeedback(this);
   ready: Promise<void> = Promise.resolve();
   /** Settles once startup adoption of crash-orphaned card notes is done; a chat batch waits for it before staging cards. */
   orphansAdopted: Promise<void> = Promise.resolve();
@@ -846,7 +843,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   private annotationStore = new AnnotationStore(null, "", () => undefined);
   recordFailure(context: string, error: unknown): string {
     const message = error instanceof Error ? error.message : String(error);
-    this.logs.appendLog("error", `${context}：${message}`);
+    this.logs.appendLog("error", `${context}：${message}`, error);
     // The notice gets plain words; the raw text above stays in the log.
     return plainFailure(context, error);
   }
@@ -878,7 +875,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       // Unload deliberately refuses queued work; do not show a notice from an obsolete plugin instance.
       if (this.unloaded) return;
       const message = error instanceof Error ? error.message : String(error);
-      this.logs.appendLog("error", t("log.operation_failed_0", message));
+      this.logs.appendLog("error", t("log.operation_failed_0", message), error);
       console.error("Visual Agent Map", error);
       // A picture-book refusal is shown by its caller in the owner's words; a second, raw notice would only repeat it.
       if (!(error instanceof BookPipelineRunError)) errorNotice(error);
@@ -1140,31 +1137,22 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.logs.appendLog("info", t("log.plugin_loaded_0", this.manifest.version || "unknown"));
     if (this.app.vault.adapter instanceof FileSystemAdapter && this.manifest.dir) {
       const adapter = withAtomicReplace(this.app.vault.adapter, (path, error) =>
-        this.logs.appendLog(
-          "warn",
-          t("log.store_replace_fallback_0", `${path}: ${error instanceof Error ? error.message : String(error)}`)
-        )
+        this.logs.appendLog("warn", t("log.store_replace_fallback_0", `${path}: ${errorMessage(error)}`))
       );
+      this.feedback.startRecord(adapter);
       this.exchanges = new AiExchangeLog(adapter, normalizePath(`${this.manifest.dir}/ai-exchanges.json`), error =>
-        this.logs.appendLog(
-          "error",
-          t("log.exchange_log_save_failed_0", error instanceof Error ? error.message : String(error))
-        )
+        this.logs.appendLog("error", t("log.exchange_log_save_failed_0", errorMessage(error)))
       );
       await this.exchanges.load();
       this.usage = new AiUsageStore(adapter, normalizePath(`${this.manifest.dir}/ai-usage.json`), error =>
-        this.logs.appendLog("error", `ai-usage.json: ${error instanceof Error ? error.message : String(error)}`)
+        this.logs.appendLog("error", `ai-usage.json: ${errorMessage(error)}`)
       );
       await this.usage.load();
       // pending-suggestions.json (written by earlier versions) is left where it is and no longer read.
       this.pendingTreeProposals = new PendingSuggestions<TreeProposal>(
         adapter,
         normalizePath(`${this.manifest.dir}/pending-tree-proposals.json`),
-        error =>
-          this.logs.appendLog(
-            "error",
-            `pending-tree-proposals.json: ${error instanceof Error ? error.message : String(error)}`
-          ),
+        error => this.logs.appendLog("error", `pending-tree-proposals.json: ${errorMessage(error)}`),
         isTreeProposal
       );
       await (this.pendingTreeProposals as PendingSuggestions<TreeProposal>).load();
@@ -1217,6 +1205,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     // inside `ready`. A failure is logged by mutate, not fatal; views open meanwhile re-read the map through mutate.
     const adopt = (): Promise<void> =>
       this.mutate(async () => {
+        await relinkAtStartup(this.repo, line => this.logs.appendLog("warn", line), this);
         const adopted = await this.repo.adoptOrphanNodeNotes({
           skipped: path => this.logs.appendLog("warn", t("log.orphan_note_skipped_duplicate_id_0", path)),
           failed: (mapPath, error) =>
@@ -1538,6 +1527,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         }
       })
     );
+    this.repo.ownMoves = ownMoves(() => this.pendingRenames ?? []);
     // Renames are queued even while VAM is writing (handling is idempotent), so a user rename during a write is not lost.
     // A folder rename reports every file inside it: the first event queues a batch at once (where a single handler was
     // queued before), and every event that arrives before that batch starts joins it (perf ticket 10).
@@ -1575,30 +1565,23 @@ export default class VisualAgentMapPlugin extends Plugin {
    */
   private async applyRenames(renames: readonly PendingRename[]): Promise<void> {
     const pairs = renames.map(rename => rename.pair);
+    const holders = await refilledHolders(this.repo, pairs);
     let failed = false;
+    let placed: ReadonlySet<string> | undefined;
     try {
-      // A note whose frontmatter cannot be written must not keep the maps from following the other moves: the rebase
-      // and the rebuild still run, and the first error is thrown at the end.
+      // An unwritable note must not keep the maps from following the other moves: the first error is thrown at the end.
       let sourceError: Error | undefined;
       try {
-        await this.repo.replaceSourcePaths(pairs);
+        await this.repo.replaceSourcePaths(pairs, index => !!renames[index].inLists);
       } catch (replaceError) {
         sourceError = replaceError instanceof Error ? replaceError : new Error(String(replaceError));
       }
-      const { changed, error, nodePaths, scope } = await this.rebaseMaps(pairs);
+      const { changed, error, nodePaths, scope, ...rest } = await this.rebaseMaps(pairs, holders, (mapId, path, id) =>
+        lastPlaced(renames, placedKey(mapId, id, path))
+      );
+      placed = rest.placed;
       // A map node whose title was its old file name follows the new one (a custom title, a folder move and other notes are left alone).
-      // Only the owner's own renames (not VAM's collision numbering) are followed, and a batch is first collapsed to origin -> final
-      // so a chain (A -> B -> C) or a swap through a temporary name reads each file against the name it started with.
-      const origins = new Map<string, string>();
-      for (const {
-        pair: [from, to],
-        external
-      } of renames) {
-        const origin = origins.get(from) ?? from;
-        origins.delete(from);
-        if (external) origins.set(to, origin);
-      }
-      for (const [to, from] of origins)
+      for (const [to, from] of outsideRenames(renames))
         await this.repo
           .followRenamedTitle(from, to, nodePaths, reason =>
             this.logs.appendLog("info", `title_follow_refused reason=${reason}`)
@@ -1631,13 +1614,13 @@ export default class VisualAgentMapPlugin extends Plugin {
       const outside = renames.some(rename => rename.external);
       const seq = ++this.syncSeq;
       for (const view of this.views()) {
-        view.mapSync.renamed(pairs, outside);
+        view.mapSync.renamed(pairs, outside, holders, placed, renames);
         for (const path of touchedPaths(pairs)) view.mapDiskSync.unsynced.add(path, seq);
       }
     }
   }
-  private rebaseMaps(pairs: readonly RenamePair[]): ReturnType<typeof rebaseMaps> {
-    return rebaseMaps(this.repo, pairs);
+  private rebaseMaps(...moves: MapMoves): ReturnType<typeof rebaseMaps> {
+    return rebaseMaps(this.repo, ...moves);
   }
   private readonly unreadableReported = new Map<string, number>();
   /** One Notice and log line per scan; the same map and error is not repeated within a few seconds (one rename = two scans). */
@@ -2124,8 +2107,8 @@ export default class VisualAgentMapPlugin extends Plugin {
   /**
    * Renames a style or part file from the manage window and follows it (settings-redesign decision 1): `noteStyleByKind`,
    * the topics' `note-style`, and for a part the style files that name it, the `legacy` table and the global voice or
-   * format. A refused name changes nothing. A topic or style file that cannot be written does not stop the others; one
-   * Notice says what was updated and one lists what was not. There is no undo: renaming back follows the same way.
+   * format. A refused name changes nothing. A topic or style file that cannot be written does not stop the others; a
+   * Notice lists those. There is no undo: renaming back follows the same way.
    */
   async renameNoteStyle(
     category: StyleCategory,
@@ -2142,7 +2125,6 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
     if (result.unchanged) return result;
     const failed = [...(result.settingsFailed ? [t("ui.manage_rename_settings")] : []), ...result.failed];
-    new Notice(t("ui.manage_rename_done_0_1_2", name, result.topics, result.styles));
     if (failed.length) new Notice(t("ui.manage_rename_failed_0", failed.join(t("ui.list_separator"))));
     return { ok: true, ref: result.ref, topics: result.topics, styles: result.styles, failed };
   }
@@ -2261,7 +2243,11 @@ export default class VisualAgentMapPlugin extends Plugin {
     }
   }
   private addLocalizedCommand(id: string, key: TranslationKey, callback: () => void): void {
-    this.localizedCommands.push({ command: this.addCommand({ id, name: t(key), callback }), key });
+    const run = (): void => {
+      this.feedback?.record.add("press", key);
+      callback();
+    };
+    this.localizedCommands.push({ command: this.addCommand({ id, name: t(key), callback: run }), key });
   }
   refreshLocalizedEntrypoints(): void {
     this.ribbonIcon?.setAttribute("aria-label", translate(this.settings.language, "ui.open_map"));

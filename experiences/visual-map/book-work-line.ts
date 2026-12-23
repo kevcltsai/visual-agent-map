@@ -3,7 +3,7 @@ import type { PipelineStage } from "../../core/book-pipeline/model";
 import type { BookStructure, CardPlace } from "../../core/book-pipeline/structure";
 import type { BookBarState, BookCurrent } from "./book-pipeline-ui";
 
-/** The work line of a card being written or proofread: which chapter (of how many), and how many chapters are written and proofread. */
+/** The work line of a card being written or proofread: which chapter (of how many), and how many chapters wait for the user (none: nothing; the stage row has the counts). */
 export function workLineOf(
   structure: BookStructure,
   order: readonly string[],
@@ -23,18 +23,13 @@ export function workLineOf(
     place.kind === "preface" || !chapter
       ? t(`ui.book_work_${verb}_preface_0`, chapters)
       : t(`ui.book_work_${verb}_${place.kind === "section" ? "section" : "chapter"}_0_1_2`, chapter, chapters, title);
-  // A chapter counts once it and every one of its sections are written (proofread).
+  // A chapter needs a person once it and every one of its sections are proofread and one of them did not pass.
   const all = (chapterId: string, ok: (stage: PipelineStage | undefined) => boolean): boolean =>
     [chapterId, ...structure.sectionsOf(chapterId)].every(cardId => ok(stageOf(cardId)));
   const proofread = (stage: PipelineStage | undefined): boolean => stage === "checked" || stage === "needs-review";
-  const written = structure.chapters.filter(c => all(c, stage => stage === "written" || proofread(stage))).length;
-  // "Proofread" counts only chapters that passed; one still marked "needs you" is named apart so it is not read as finished.
-  const checked = structure.chapters.filter(c => all(c, stage => stage === "checked")).length;
   const needsYou = structure.chapters.filter(c => all(c, proofread) && !all(c, stage => stage === "checked")).length;
   return {
     at,
-    done: needsYou
-      ? t("ui.book_work_done_needs_you_0_1_2", written, checked, needsYou)
-      : t("ui.book_work_done_0_1", written, checked)
+    done: needsYou ? t("ui.book_work_needs_you_0", needsYou) : ""
   };
 }

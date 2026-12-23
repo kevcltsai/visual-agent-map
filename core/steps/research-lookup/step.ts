@@ -337,6 +337,18 @@ export function recheckFound(reply: LookupReply, events: readonly unknown[]): Re
   return { facts, notFound: reply.notFound };
 }
 
+/** The pages a search-only look-up named for its facts, once each, in their order; only addresses its own search returned. */
+export function lookupPages(reply: LookupReply, events: readonly unknown[]): { url: string; title: string }[] {
+  const searched = new Map(searchedUrlsFromEvents(events).map(url => [webUrlKey(url), url]));
+  const pages = new Map<string, { url: string; title: string }>();
+  for (const item of reply.facts) {
+    const key = webUrlKey(item.url);
+    const url = searched.get(key);
+    if (url && !pages.has(key)) pages.set(key, { url, title: linkText(item.title) });
+  }
+  return [...pages.values()];
+}
+
 /**
  * The look-up as the writing call reads it. Every address comes from the web events the program received, never from the
  * model's `opened` claim or its own text: a fact whose page was opened carries the opened address, one that only a search

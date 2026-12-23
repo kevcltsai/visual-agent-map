@@ -1,3 +1,4 @@
+import { plainErrorText } from "../../ui/error-notice-log";
 import { errorNotice } from "./note-style-picker";
 import { isEditableTarget } from "./editable-target";
 import {
@@ -599,7 +600,7 @@ export class Summaries {
     } catch (error) {
       this.mapCanvas.focusItemId = null;
       this.render();
-      const message = error instanceof Error ? error.message : String(error);
+      const message = plainErrorText(error);
       this.mapCanvas.announcer?.setText(message);
       new Notice(message);
       return;

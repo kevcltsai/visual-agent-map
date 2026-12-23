@@ -486,7 +486,7 @@ test('T14 menu: handing the card to AI writes book-role-by ai and pipeline-role 
 });
 
 // P8c: the AI proofread numbers on the bar, the plan review and the finished state.
-const aiData = over => ({ v: 1, runId: 'r', phase: 'writing', status: 'running', order: ['a', 'b', 'c', 'd'], accepted: ['a', 'b', 'c', 'd'], budget: { used: 1, limit: 300 }, revision: 1, startedAt: 'x', phaseStartedAt: 'x', ...over });
+const aiData = over => ({ v: 1, runId: 'r', revisions: {}, phase: 'writing', status: 'running', order: ['a', 'b', 'c', 'd'], accepted: ['a', 'b', 'c', 'd'], budget: { used: 1, limit: 300 }, revision: 1, startedAt: 'x', phaseStartedAt: 'x', ...over });
 const slot = over => ({ key: 'k', attempts: 0, round: 0, step: 'proof', checked: 0, fixed: 0, open: [], ...over });
 const writingProgress = { runId: 'r', phase: 'writing', status: 'running', active: true, total: 4, counts: { pending: 0, planned: 0, written: 1, checked: 2, 'needs-review': 1 }, budget: { used: 1, limit: 300 }, startedAt: 'x', phaseStartedAt: 'x', busyCards: [], current: [{ nodeId: 'c', step: 'proof', startedAt: 1 }] };
 
@@ -566,8 +566,8 @@ test('P8c bar: a finished book shows the chapters, what the AI fixed and the ope
   const calls = [];
   const bar = dom.element('div');
   bundle.renderBookBar(bar, state, { stop() {}, resume() {}, addBudget() {}, confirmGate1() {}, openIssues: () => calls.push('issues') });
-  assert.equal(bundle.bookTitleText(state), '圖文書：還沒完成', 'a must-fix problem left: never "finished"');
-  assert.equal(one(bar, 'vam-book-done-counts').text, '還沒完成：2 項需要你看');
+  assert.equal(bundle.bookTitleText(state), '圖文書：還有 2 項要你看', 'a must-fix problem left: never "finished"');
+  assert.equal(one(bar, 'vam-book-done-counts'), undefined, 'the title says it once');
   assert.equal(state.mustItems.length, state.ai.open, 'the list has as many items as the closing page\'s "to fix"');
   assert.ok(!/已完成/.test(texts(bar).join('|')), 'no finished wording anywhere on the bar');
   const button = one(bar, 'vam-book-open-issues');
@@ -584,7 +584,7 @@ test('P8c bar: a finished book shows the chapters, what the AI fixed and the ope
 test('severity: the done line counts only must-fix items; advisory-only reads "N 章完成・分享前可看 M 項提示", links to 看提示 and offers no 再修一輪', () => {
   setUiLanguage('zh-TW');
   const draw = (data, issueOf = () => undefined) => {
-    const state = bundle.bookBarState(data, undefined, () => 'checked', undefined, undefined, undefined, issueOf);
+    const state = bundle.bookBarState(data, undefined, () => 'checked', undefined, undefined, undefined, issueOf, undefined, undefined, () => ({ body: 'now', locked: false, own: false, held: false }));
     const bar = dom.element('div');
     bundle.renderBookBar(bar, state, { stop() {}, resume() {}, addBudget() {}, confirmGate1() {}, openIssues() {}, fixAgain: { asking: false, ask() {}, cancel() {}, confirm() {} } });
     return { state, bar };
@@ -600,7 +600,7 @@ test('severity: the done line counts only must-fix items; advisory-only reads "N
   // a must-fix item (a needs-review chapter, an AI item still present) brings the old line, the old link and 再修一輪 back
   const hard = draw(aiData({ phase: 'done', aiProof: { a: slot({ done: true, open: [{ problem: 'p', reason: 'still_present' }, { problem: 'q', reason: 'source_unreachable' }] }) } }));
   assert.equal(hard.state.ai.open, 1); assert.equal(hard.state.ai.advisory, 1);
-  assert.equal(one(hard.bar, 'vam-book-done-counts').text, '還沒完成：1 項需要你看', 'a must-fix item: not finished');
+  assert.equal(bundle.bookTitleText(hard.state), '圖文書：還有 1 項要你看', 'a must-fix item: not finished');
   assert.equal(one(hard.bar, 'vam-book-open-issues').text, '看仍有問題');
   assert.equal(dom.findAll(hard.bar, i => i.cls?.includes('vam-book-fix-again')).length, 1);
   // a needs-review chapter stored by an older run with only picture tokens has no must cause: no open item, its pictures are the hint (as on the page)
@@ -663,13 +663,13 @@ test('B33-v bar: a chapter skipped as locked is not counted as still open; only 
   setUiLanguage('en');
   const done = { done: true, checked: 2 };
   const proof = { a: slot(done), b: slot(done), c: slot(done), d: slot(done) };
-  const counts = data => { const bar = dom.element('div'); bundle.renderBookBar(bar, bundle.bookBarState(data, undefined, () => 'checked'), { stop() {}, resume() {}, addBudget() {}, confirmGate1() {}, openIssues() {} }); return one(bar, 'vam-book-done-counts').text; };
+  const counts = data => { const bar = dom.element('div'); bundle.renderBookBar(bar, bundle.bookBarState(data, undefined, () => 'checked'), { stop() {}, resume() {}, addBudget() {}, confirmGate1() {}, openIssues() {} }); return (one(bar, 'vam-book-done-counts') ?? one(bar, 'vam-book-bar-title')).text; };
   const partLocked = slot({ done: true, checked: 3, incomplete: true, locked: ['b'] });
   assert.match(counts(aiData({ phase: 'done', aiProof: proof, bookProof: partLocked, closingSkipped: true })), /· 0 still open$/, 'locked b, the rest solved: nothing open');
   const oneFailed = { ...proof, c: slot({ done: true, incomplete: true }) };
-  assert.match(counts(aiData({ phase: 'done', aiProof: oneFailed, bookProof: partLocked })), /^Not finished: 1 to review$/, 'locked b and a failed c: only c, and a book with a must-fix problem is not "finished"');
+  assert.match(counts(aiData({ phase: 'done', aiProof: oneFailed, bookProof: partLocked })), /1 left for you to look at$/, 'locked b and a failed c: only c, and a book with a must-fix problem is not "finished"');
   const notLocked = slot({ done: true, checked: 3, incomplete: true });
-  assert.match(counts(aiData({ phase: 'done', aiProof: proof, bookProof: notLocked })), /^Not finished: 1 to review$/, 'an unfinished whole-book check with nothing locked is still open');
+  assert.match(counts(aiData({ phase: 'done', aiProof: proof, bookProof: notLocked })), /1 left for you to look at$/, 'an unfinished whole-book check with nothing locked is still open');
   setUiLanguage('zh-TW');
 });
 test('B33-v bar: the en done counts are singular for 1 and plural for 2 (chapters, places); zh keeps its sentence', () => {
@@ -1073,19 +1073,19 @@ test('T6 budget bar: one mod-cta "加額度繼續（約 X 萬 token）" with X c
   const got = [];
   const stages = { a: 'checked', b: 'needs-review' };
   const state = bundle.bookBarState(settingsData({ status: 'stopped', pauseReason: 'budget', budget: { used: 100, limit: 400, tokensUsed: 9_900_000, tokenLimit: 10_000_000 } }), undefined, id => stages[id]);
-  assert.equal(JSON.stringify(state.budgetWrap), JSON.stringify({ done: 2, left: 1, addTokens: 1_090_000 }), 'two started chapters x 7 + one chapter left x 15 + the whole-book 5 = 34 calls = 1,190,000 tokens, less the 100,000 left, in whole 10-thousands');
+  assert.equal(JSON.stringify(state.budgetWrap), JSON.stringify({ done: 2, left: 1, addTokens: 2_110_000 }), 'two started chapters x 7 + one chapter left x 15 + the whole-book 5 = 34 calls = 2,210,000 tokens, less the 100,000 left, in whole 10-thousands');
   const bar = drawSettings(state, { addBudget: n => got.push(n), stop: () => got.push('stop'), abandon: { asking: false, ask: () => got.push('abandon'), cancel() {}, confirm() {} } });
   assert.equal(bundle.bookTitleText(state), '額度快用完：寫好的 2 章已收尾，還差 1 章');
   assert.equal(dom.findAll(bar, i => i.tag === 'input').length, 0, 'the number box is gone');
   const buttons = dom.findAll(bar, i => i.tag === 'button');
   const ctas = buttons.filter(b => (b.cls ?? '').split(/\s+/).includes('mod-cta'));
-  assert.equal(ctas.length, 1, 'one primary button'); assert.equal(ctas[0].text, '加額度繼續（約 109 萬 token）');
+  assert.equal(ctas.length, 1, 'one primary button'); assert.equal(ctas[0].text, '加額度繼續（約 211 萬 token）');
   const link = text => buttons.find(b => b.text === text && (b.cls ?? '').split(/\s+/).includes('vam-book-link'));
   assert.ok(link('停止')); assert.ok(link('放棄這本'), 'no menu in the bar: give-up stays a plain link');
   assert.equal(buttons.some(b => /再加/.test(b.text)), false);
   ctas[0].click(); link('停止').click(); link('放棄這本').click();
-  assert.deepEqual(got, [1_090_000, 'stop', 'abandon'], 'one click hands X over');
-  for (const [lang, text] of [['en', 'Add budget and continue (about 1.1M tokens)'], ['zh-CN', '加额度继续（约 109 万 token）']]) {
+  assert.deepEqual(got, [2_110_000, 'stop', 'abandon'], 'one click hands X over');
+  for (const [lang, text] of [['en', 'Add budget and continue (about 2.1M tokens)'], ['zh-CN', '加额度继续（约 211 万 token）']]) {
     setUiLanguage(lang);
     assert.equal(dom.findAll(drawSettings(state, {}), i => i.tag === 'button' && (i.cls ?? '').includes('mod-cta'))[0].text, text, lang);
   }

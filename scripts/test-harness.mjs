@@ -8,13 +8,14 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { focusAction, frontApp, instancePattern } from "./keep-background.mjs";
 import { enterHeavy, keepProfile, refuseLocalFullRun } from "./heavy-lock.mjs";
 export { focusAction };
-import { createTestVault, ensureSourceSelectionFixture } from "./create-onboarding-test-vault.mjs";
+import { copyShared, createTestVault, ensureSourceSelectionFixture } from "./create-onboarding-test-vault.mjs";
 import { applyProviderGuard, parseLive } from "./provider-guard.mjs";
-import { assertOwnerIdle, ownerRunningWork, recordBusyReasons, runningWorkExpression, waitOwnerIdle, WAIT_IDLE_TIMEOUT_MS } from "./owner-idle.mjs";
+import { assertOwnerIdle, ownerHoldsExpression, ownerReasons, ownerRunningWork, recordBusyReasons, runningWorkExpression, waitOwnerIdle, WAIT_IDLE_TIMEOUT_MS } from "./owner-idle.mjs";
 import { queueOwnerInstall, queuedInstallBlocked } from "./owner-install-queue.mjs";
 import { connectCdp } from "./obsidian-cdp.mjs";
 import { sourceFingerprint } from "./candidate-id.mjs";
 import { recordDevEvent, timedSync, timedAsync } from "./dev-metrics.mjs";
+import { lockVault, markVaultLive, removeVault, stampVault, sweepInBackground, vaultOutcome } from "./test-cleanup.mjs";
 export { sourceFingerprint };
 
 export const root = fileURLToPath(new URL("..", import.meta.url));
@@ -169,7 +170,7 @@ export function updateCurrentTestVault({ vault = canonicalVault, artifact = root
   }
   const staging = mkdtempSync(join(plugin, ".vam-update-")), replaced = [];
   try {
-    for (const name of assets) copyFileSync(join(artifact, name), join(staging, name));
+    for (const name of assets) copyShared(join(artifact, name), join(staging, name));
     const newHashes = hashes(staging);
     if (JSON.stringify(newHashes) !== JSON.stringify(hashes(artifact))) throw new Error("Staged plugin artifacts failed hash verification.");
     for (const name of assets) if (existsSync(join(plugin, name))) copyFileSync(join(plugin, name), join(staging, `${name}.previous`));
@@ -197,7 +198,7 @@ export function prepareObsidianProfile(vault, runtime, { cli = true } = {}) {
   writeFileSync(join(directory, "obsidian.json"), JSON.stringify({ vaults: { [id]: { path: resolve(vault), ts: 0, open: true } }, updateDisabled: true, cli }, null, 2));
   if (runtime) {
     const destination = join(directory, `obsidian-${runtime.version}.asar`);
-    copyFileSync(runtime.path, destination);
+    copyShared(runtime.path, destination);
     if (hash(readFileSync(destination)) !== runtime.hash) throw new Error("Obsidian runtime changed during preparation.");
   }
   return directory;
@@ -251,7 +252,7 @@ export function ensureSessionProfile(vault, runtime, { running = false } = {}) {
   const staging = mkdtempSync(join(profile, ".vam-runtime-"));
   try {
     const file = join(staging, name);
-    copyFileSync(runtime.path, file);
+    copyShared(runtime.path, file);
     if (hash(readFileSync(file)) !== runtime.hash) throw new Error("Obsidian runtime changed during preparation.");
     renameSync(file, current);
     return profile;
@@ -296,12 +297,21 @@ export const runObsidianCli = args => spawnSync(obsidianCliPath, args, { encodin
 // The CDP probe of owner-idle.mjs cannot see this instance (it has no DevTools port), so its busy list is read through the CLI too.
 // A CLI that cannot reach the owner's Obsidian (no connection, vault not found, not a list) is not "busy": waiting would never help, so it
 // fails at once. The new files are already installed; the old plugin keeps running until Obsidian is restarted.
-export function ownerBusyViaCli(vault, runCli = runObsidianCli) {
-  const result = runCli([`vault=${basename(vault)}`, "eval", `code=${runningWorkExpression}`]);
+export function ownerBusyViaCli(vault, runCli = runObsidianCli, expression = ownerHoldsExpression) {
+  const result = runCli([`vault=${basename(vault)}`, "eval", `code=${expression}`]);
   let busy;
   try { busy = JSON.parse(/\[[^\]]*\]/.exec(result.stdout)?.[0]); } catch { /* reported below */ }
   if (result.error || result.status !== 0 || !Array.isArray(busy)) throw notReloaded(`cannot connect to the owner's Obsidian through the CLI: ${(result.error?.message || result.stderr || result.stdout || "no answer").trim().split("\n")[0]}; a test Obsidian may be holding the CLI connection`);
-  return busy.length ? [`Obsidian 正在執行 AI 工作或寫入（${busy.join("、")}）`] : [];
+  return ownerReasons(busy);
+}
+/**
+ * Why an install must wait, asked before anything is built or replaced: in the instance on the vault's own profile and in the owner's
+ * Obsidian. A CLI that cannot answer is no reason here; the reload at the end reports it.
+ */
+export function ownerHolds(vault, { running = ownerRunningWork, isOpen = vaultOpenInObsidian, viaCli = ownerBusyViaCli } = {}) {
+  const reasons = running(vault);
+  if (!isOpen(vault)) return reasons;
+  try { return [...reasons, ...viaCli(vault)]; } catch { return reasons; }
 }
 export function reloadOwnerObsidian(vault, { isOpen = vaultOpenInObsidian, cliExists = () => existsSync(obsidianCliPath), runCli = runObsidianCli, waitIdle = () => {} } = {}) {
   if (!isOpen(vault)) return { open: false };
@@ -419,9 +429,7 @@ export function assertSessionOwner(vault) {
   return record;
 }
 export function withSessionLock(vault, work) {
-  const lock = vault + ".lock";
-  mkdirSync(lock); // interrupted operation: inspect stale lock instead of racing another writer
-  const release = () => rmSync(lock, { recursive: true });
+  const release = lockVault(vault); // refuses while another run holds it
   let result;
   try { result = work(); } catch (error) { release(); throw error; }
   if (result && typeof result.then === "function") return result.finally(release);
@@ -614,14 +622,22 @@ export function assertSessionGuardable(vault, args, owner = canonicalVault) {
 const liveOf = args => { const values = args.filter(arg => arg.startsWith("--live=")); if (values.length > 1) throw new Error("Give --live once."); return values.length ? parseLive(values[0].slice("--live=".length)) : null; };
 
 function sessionMain(args) {
-  for (const arg of args) if (!/^--session=/.test(arg) && !["--stop", "--preview", "--full", "--reload"].includes(arg) && !/^--profile=(normal|onboarding|reinstall)$/.test(arg) && !arg.startsWith("--live=") && arg !== "--unguarded") throw new Error(`--session cannot be combined with: ${arg}`);
+  for (const arg of args) if (!/^--session=/.test(arg) && !["--stop", "--keep", "--preview", "--full", "--reload"].includes(arg) && !/^--profile=(normal|onboarding|reinstall)$/.test(arg) && !arg.startsWith("--live=") && arg !== "--unguarded") throw new Error(`--session cannot be combined with: ${arg}`);
   if (args.filter(arg => arg.startsWith("--session=")).length !== 1) throw new Error("Exactly one session name is required.");
   assertOnboardingChoice(args);
   if ((args.includes("--preview") && args.includes("--full")) || (args.includes("--stop") && args.some(arg => arg === "--preview" || arg === "--full" || arg === "--reload" || arg.startsWith("--profile=") || arg.startsWith("--live=")))) throw new Error("Conflicting session options.");
+  if (args.includes("--keep") && !args.includes("--stop")) throw new Error("--keep applies only to --stop.");
   if (args.includes("--reload") && args.some(arg => arg.startsWith("--live="))) throw new Error("--live cannot be combined with --reload (a running Obsidian keeps the settings it loaded).");
   const mode = args.includes("--preview") ? "preview" : args.includes("--full") ? "full" : "affected";
   const vault = sessionVault(args.find(arg => arg.startsWith("--session=")).slice("--session=".length));
   return withSessionLock(vault, () => sessionMainLocked(args, vault, mode));
+}
+
+// The end of a session's test: passed or failed, its notes, records, logs and screenshots go to the evidence folder and the vault is removed.
+// What is still in use, or could not be saved in full, stays with the reason; so does a vault made before cleanup stamps existed.
+export function finishSession(vault, args = [], { remove = removeVault, owner = canonicalVault } = {}) {
+  if (args.includes("--keep")) return { removed: false, reason: "--keep：先留著，一天沒動才會自動清掉" };
+  return { outcome: vaultOutcome(vault), ...remove(vault, { finished: true, ownerVault: owner }) };
 }
 
 function sessionMainLocked(args, vault, mode) {
@@ -632,13 +648,15 @@ function sessionMainLocked(args, vault, mode) {
     spawnSync("pkill", ["-TERM", "-f", "--", instancePattern(appProfile)]);
     for (let wait = 0; wait < 40 && instanceRunning(appProfile); wait++) spawnSync("sleep", ["0.25"]);
     if (instanceRunning(appProfile)) throw new Error(`Obsidian on ${vault} did not stop.`);
-    process.stdout.write(`${JSON.stringify({ vault, stopped: true })}\n`);
+    process.stdout.write(`${JSON.stringify({ vault, stopped: true, ...finishSession(vault, args) })}\n`);
     return;
   }
   if (process.platform !== "darwin") throw new Error("Automatic Obsidian preparation/launch currently supports macOS only; automated tests are cross-platform.");
   const running = instanceRunning(appProfile), reload = args.includes("--reload");
-  if (running && !reload) throw new Error("Obsidian is running on " + vault + ". Finish or stop its work; use --stop or explicitly --reload.");
+  if (running && !reload) throw new Error("Obsidian is running on " + vault + ". Finish or stop its work; use --stop --keep (plain --stop removes the vault) or explicitly --reload.");
   if (reload && !running) throw new Error("No running session to reload; run ordinary session preparation.");
+  const swept = sweepInBackground();
+  if (swept) process.stdout.write(`${swept}\n`);
   const exists = existsSync(vault);
   if (exists && args.some(arg => arg.startsWith("--profile="))) throw new Error(`${vault} exists and is updated in place; --profile applies only when it is first created.`);
   if (exists) assertSessionOwner(vault);
@@ -667,6 +685,8 @@ function sessionMainLocked(args, vault, mode) {
     : prepareTestVault({ vault, profile: args.find(arg => arg.startsWith("--profile="))?.split("=")[1] || "normal", source, live }));
   // Session vaults are always fail-closed: an older vault gets the guard too, and --live is re-decided on every run.
   if (exists) applySessionGuard(vault, live);
+  if (!exists) stampVault(vault);
+  if (live || args.includes("--unguarded")) markVaultLive(vault);
   ensureSessionProfile(vault, runtime);
   launchObsidian(appProfile);
   const cdp = `node scripts/obsidian-cdp.mjs --vault=${vault}`;
@@ -722,9 +742,11 @@ function assertObsidianClosed() {
 // The name "smoke" stays reserved for a session vault: the old AIM smoke profile used this vault path.
 export const smokeVault = process.platform === "darwin" ? "/private/tmp/vam-e2e-smoke" : join(tmpdir(), "vam-e2e-smoke");
 
-export const usage = `Usage: node scripts/test-harness.mjs [--ui | --prepare [--profile=normal|onboarding|reinstall] | --update-current [--queue | --wait-idle | --owner-idle-confirmed] | --session=<name> [--stop | --preview | --full] [--reload] [--profile=...] [--live=<model>] [--unguarded (onboarding vaults and vaults with no data.json yet)] | --which-installed | --help]
+export const usage = `Usage: node scripts/test-harness.mjs [--ui | --prepare [--profile=normal|onboarding|reinstall] | --update-current [--queue | --wait-idle | --owner-idle-confirmed] | --session=<name> [--stop [--keep] | --preview | --full] [--reload] [--profile=...] [--live=<model>] [--unguarded (onboarding vaults and vaults with no data.json yet)] | --which-installed | --help]
   (no option)        build + unit + integration tests only
   --session=<name>   isolated vault /private/tmp/vam-e2e-<name>, background Obsidian driven over CDP (see scripts/obsidian-cdp.mjs, scripts/run-scenario.mjs)
+  --stop             session only: close its Obsidian and remove the vault; notes, records and screenshots move to the evidence folder it prints.
+                     --keep: stopped only to start it again
   --preview          session only: build and install for inspection; verification NOT RUN, not acceptance
   --full             session only: force build + full unit and integration tests
   --reload           session only: explicitly refresh a running owned idle session; refuses uncertain state
@@ -758,16 +780,16 @@ export function main(args = process.argv.slice(2)) {
   if (update) {
     assertContainsOriginMain();
     // Checked before the build so a busy owner is not kept waiting, and again right before the files are replaced.
-    if (queue && ownerRunningWork(canonicalVault).length) {
+    if (queue && ownerHolds(canonicalVault).length) {
       // The owner is busy: the same install waits for idle in a detached process, and this run ends at once.
       const result = queueOwnerInstall({ root });
       recordDevEvent("owner-install-queued", 0, "ok", { commit: result.commit });
-      process.stdout.write(`${JSON.stringify(result, null, 2)}\nAI work is running in the owner's Obsidian: the install is queued and lands when it is idle (log above).\n`);
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\nThe owner's Obsidian is in use, runs AI work or holds a plan that waits for the owner: the install is queued and lands when that is over (log above).\n`);
       return;
     }
     if (ownerIdleConfirmed) process.stdout.write("--owner-idle-confirmed: skipping the owner-idle check (only after the owner said 「可以裝」).\n");
-    else if (waitIdle) waitOwnerIdle(canonicalVault, { sleep: ms => spawnSync("sleep", [String(ms / 1000)]), timeoutMs: Number(process.env.VAM_WAIT_IDLE_TIMEOUT_MS) || WAIT_IDLE_TIMEOUT_MS });
-    else assertOwnerIdle(canonicalVault);
+    else if (waitIdle) waitOwnerIdle(canonicalVault, { probe: ownerHolds, sleep: ms => spawnSync("sleep", [String(ms / 1000)]), timeoutMs: queued ? WAIT_IDLE_TIMEOUT_MS : Number(process.env.VAM_WAIT_IDLE_TIMEOUT_MS) || WAIT_IDLE_TIMEOUT_MS }); // the queue waited before the lock: here only the short wait
+    else assertOwnerIdle(canonicalVault, { probe: ownerHolds });
     if (queued) {
       // A queued install may have waited for hours: it goes ahead only for its own commit, from a clean worktree, while still the newest.
       const [token, commit] = queued;
@@ -794,7 +816,11 @@ export function main(args = process.argv.slice(2)) {
     process.stdout.write(`${JSON.stringify({ vault: canonicalVault, version: record.version, hashes: record.hashes, updatedInPlace: true, appProfile }, null, 2)}\n`);
     if (!instanceRunning(appProfile)) {
       if (spawnSync("pgrep", ["-f", "--", `^${obsidianApp}/Contents/MacOS/Obsidian`]).status !== 0) return launchObsidian(appProfile);
-      const outcome = reloadOwnerObsidian(canonicalVault, { waitIdle: () => waitOwnerIdle(canonicalVault, { probe: ownerBusyViaCli, sleep: ms => spawnSync("sleep", [String(ms / 1000)]), timeoutMs: Number(process.env.VAM_WAIT_IDLE_TIMEOUT_MS) || WAIT_IDLE_TIMEOUT_MS }) });
+      const outcome = reloadOwnerObsidian(canonicalVault, {
+        // The owner's own 「可以裝」 covers a waiting plan and an open window, never running work. This wait holds the machine-wide lock, so it is
+        // the short one also for a queued install.
+        waitIdle: () => waitOwnerIdle(canonicalVault, { probe: vault => ownerBusyViaCli(vault, runObsidianCli, ownerIdleConfirmed ? runningWorkExpression : ownerHoldsExpression), sleep: ms => spawnSync("sleep", [String(ms / 1000)]) })
+      });
       process.stdout.write(!outcome.open ? "The owner's vault is not open in Obsidian; the new files load when it is opened.\n" : outcome.enabled === false ? "The plugin is switched off in the running Obsidian; left off (the new files load when it is switched on).\n" : "Reloaded the plugin in the running Obsidian.\n");
       return;
     }
@@ -865,17 +891,19 @@ export function whichInstalled(vault = canonicalVault, checkout = root) {
 // and updateCurrentTestVault checks again before replacing files. If the owner became busy
 // in the queue, refuse instead of waiting while holding the lock.
 export async function runHarnessCli(argv, {
-  wait = () => waitOwnerIdle(canonicalVault, { sleep: ms => spawnSync("sleep", [String(ms / 1000)]) }),
+  wait = () => waitOwnerIdle(canonicalVault, { probe: ownerHolds, sleep: ms => spawnSync("sleep", [String(ms / 1000)]), timeoutMs: Number(process.env.VAM_WAIT_IDLE_TIMEOUT_MS) || WAIT_IDLE_TIMEOUT_MS }),
   enter = enterHeavy,
   execute = main,
   refuse = refuseLocalFullRun
 } = {}) {
   if (!argv.length) refuse("npm test"); // plain `npm test` is the whole suite
-  const waitOutsideLock = argv.length === 2 && argv.includes("--update-current") && argv.includes("--wait-idle");
+  const queued = argv.some(arg => arg.startsWith("--queued="));
+  const waitOutsideLock = argv.length === (queued ? 3 : 2) && argv.includes("--update-current") && argv.includes("--wait-idle");
   if (waitOutsideLock) timedSync("owner-idle-wait", wait);
   // --help and read-only/session paths must not wait for the heavy lock.
   if (!isHelp(argv) && !argv.includes("--smoke") && !argv.includes("--which-installed") && !argv.some(arg => arg.startsWith("--session="))) await enter(`npm test ${argv.join(" ")}`.trim(), { blocking: true });
-  await execute(waitOutsideLock ? argv.filter(arg => arg !== "--wait-idle") : argv);
+  // A queued install keeps the option, which marks it as one; its second wait is normally over at once.
+  await execute(waitOutsideLock && !queued ? argv.filter(arg => arg !== "--wait-idle") : argv);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

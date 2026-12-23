@@ -1763,7 +1763,7 @@ integrationTest('AI merge: a source edit after the source comparison and before 
     assert.equal(h.view.history.canUndo, false, mode);
     assert.match((await h.repo.readNote(edited)).detail, /Changed in the gap/, `${mode}: the edit is kept`);
     if (mode === 'parent') assert.equal(h.contents.get(h.parent.path), parentText, 'the parent is not rewritten');
-    assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['A source card changed or left the map, so nothing was merged'], mode);
+    assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['A source card changed or left the map, so nothing was merged. To merge, select the cards again.'], mode);
   }
 });
 integrationTest('AI merge check: Stop, closing the view or a source edit during the repair writes nothing', async () => {
@@ -1781,7 +1781,7 @@ integrationTest('AI merge check: Stop, closing the view or a source edit during 
     if (scenario === 'close') { h.view.closed = true; for (const t of h.view.mergeFlow.mergeDrafts.tasks.values()) t.controller.abort(); }
     await h.untilSettled(task);
     assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, scenario); assert.equal(h.view.history.canUndo, false, scenario); assert.deepEqual((await h.shape()).nodes, original.nodes, scenario);
-    if (scenario === 'stale') { assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['A source card changed or left the map, so nothing was merged']); assert.notDeepEqual(h.files(), files); }
+    if (scenario === 'stale') { assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['A source card changed or left the map, so nothing was merged. To merge, select the cards again.']); assert.notDeepEqual(h.files(), files); }
     else { assert.deepEqual(h.files(), files, scenario); assert.equal(h.notices.length, 0, scenario); }
     assert.equal(h.asks.length, 2, scenario);
   }
@@ -1827,6 +1827,41 @@ integrationTest('parent merge (structure): the parent keeps its card, id, path, 
   for (const file of unassigned) assert.equal(h.fm(file).state, 'unassigned');
   assert.equal(h.view.history.undoEntry.label, 'Merge cards'); assert.equal(h.view.selection.state.selected, h.parent.id);
   assert.notDeepEqual((await h.shape()).nodes, original.nodes);
+});
+integrationTest('a merge shows the level of its weakest card, into a researched or a blank parent and into a new card; a later edit makes it 低', async () => {
+  const { trustLevel } = load('core/card-trust.ts', { obsidian });
+  const lookedUp = { researchRetrievedAt: '2026-12-22T10:00:00.000Z' };
+  const fill = (h, card, name, extra) => h.repo.updateNote(card.path, { status: 'completed', researchMode: 'research', aiDetail: 'rewrite', summary: `Found ${name}`, detail: `Found ${name}, https://example.com/${name}`, ...extra });
+  for (const into of ['researched parent', 'blank parent', 'new card'])
+    for (const [all, level] of [[true, 2], [false, 1]]) {
+      const h = await mergeHarness(), kids = [h.sources[0], h.sources[2]], label = `${into}, every card looked up: ${all}`;
+      await fill(h, kids[0], 'a', lookedUp); await fill(h, kids[1], 'b', all ? lookedUp : { webBasis: 'memory' });
+      if (into === 'researched parent') await fill(h, h.parent, 'parent', lookedUp);
+      else await h.repo.updateNote(h.parent.path, { researchMode: 'research' });
+      await h.view.mapWrite.hydrate();
+      const before = new Set((await h.repo.readMap(h.path)).nodes.map(node => node.id));
+      let path = h.parent.path;
+      if (into === 'new card') {
+        await h.view.mergeFlow.mergeSelected('Merged', { path: h.path, mapId: h.mapDoc.id, sources: kids.map(n => ({ id: n.id, path: n.path })) });
+        path = (await h.repo.readMap(h.path)).nodes.find(node => !before.has(node.id)).path;
+      } else await parentMerge(h, 'Parent', kids);
+      const note = await h.repo.readNote(path);
+      assert.match(note.detail, /Found a[\s\S]*Found b|Found b[\s\S]*Found a/);
+      assert.equal(trustLevel(note), level, label);
+      assert.equal(trustLevel({ ...note, detail: `${note.detail}\n\nMy own words.` }), 1, `${label}, edited`);
+    }
+});
+integrationTest('a merge into a new card brings along the summary of a card that has nothing else, and counts it in the level', async () => {
+  const { trustLevel } = load('core/card-trust.ts', { obsidian });
+  const h = await mergeHarness(), kids = [h.sources[0], h.sources[1]];
+  await h.repo.updateNote(kids[0].path, { status: 'completed', researchMode: 'research', aiDetail: 'rewrite', summary: 'Found a', detail: 'Found a', researchRetrievedAt: '2026-12-22T10:00:00.000Z' });
+  await h.repo.updateNote(kids[1].path, { summary: 'My own guess' });
+  await h.view.mapWrite.hydrate();
+  const before = new Set((await h.repo.readMap(h.path)).nodes.map(node => node.id));
+  await h.view.mergeFlow.mergeSelected('Merged', { path: h.path, mapId: h.mapDoc.id, sources: kids.map(n => ({ id: n.id, path: n.path })) });
+  const note = await h.repo.readNote((await h.repo.readMap(h.path)).nodes.find(node => !before.has(node.id)).path);
+  assert.deepEqual(note.summary.split('\n').sort(), ['Found a', 'My own guess']);
+  assert.equal(trustLevel(note), 1);
 });
 integrationTest('parent merge (structure): a new name changes only the title, never the path or id', async () => {
   const h = await mergeHarness(); await parentOf(h); const path = h.parent.path;
@@ -2091,7 +2126,7 @@ integrationTest('parent merge (AI): editing the parent while the AI runs makes t
     let release; const gate = new Promise(resolve => { release = resolve; });
     h.answer = async () => { await gate; return { summary: 'S', detail: 'D', visualReferences: [], formatIssues: [], suggestions: [] }; };
     const { task } = await parentBegin(h, 'Parent'); await edit(h); const edited = h.files(); release(); await h.untilSettled(task);
-    assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, 'the task is cleared'); assert.ok(h.notices.includes('A source card changed or left the map, so nothing was merged')); assert.deepEqual(h.files(), edited); assert.notDeepEqual(edited, before); assert.deepEqual((await h.shape()).nodes, original.nodes); assert.equal(h.view.history.canUndo, false);
+    assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, 'the task is cleared'); assert.ok(h.notices.includes('A source card changed or left the map, so nothing was merged. To merge, select the cards again.')); assert.deepEqual(h.files(), edited); assert.notDeepEqual(edited, before); assert.deepEqual((await h.shape()).nodes, original.nodes); assert.equal(h.view.history.canUndo, false);
   }
 });
 integrationTest('AI merge: a missing, blank or over-long AI name falls back to the first source title', async () => {
@@ -2157,7 +2192,7 @@ integrationTest('AI merge: a source that changes while the model runs fails with
   const h = await aiMergeHarness(); const files = h.files();
   h.answer = async () => { await h.repo.updateNote(h.sources[0].path, { detail: 'Changed meanwhile' }); return { summary: 's', detail: 'd', visualReferences: [], formatIssues: [], suggestions: [] }; };
   const { task } = await h.begin(); await h.untilSettled(task);
-  assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0); assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['A source card changed or left the map, so nothing was merged']);
+  assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0); assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['A source card changed or left the map, so nothing was merged. To merge, select the cards again.']);
   assert.equal(h.notices.some(m => /Merged into/.test(m)), false);
   assert.equal(h.view.history.canUndo, false); assert.equal((await h.repo.readMap(h.path)).nodes.length, 5);
   assert.notDeepEqual(h.files(), files, 'only the test edit changed a file');
@@ -2176,7 +2211,7 @@ integrationTest('AI merge: when the sources or the map change during the run (so
     await h.untilSettled(task);
     assert.deepEqual(h.files(), files, `${name}: no file created or moved`); assert.equal(JSON.stringify(h.view.map.nodes), nodes, name);
     assert.equal(h.view.mergeFlow.mergeDrafts.tasks.size, 0, name); assert.equal(h.view.history.canUndo, false, name);
-    assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['A source card changed or left the map, so nothing was merged'], name);
+    assert.deepEqual(h.notices.filter(m => /nothing was merged/.test(m)), ['A source card changed or left the map, so nothing was merged. To merge, select the cards again.'], name);
     assert.equal((await h.repo.readMap(h.path)).nodes.length, 5, name);
   }
 });

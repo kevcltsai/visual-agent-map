@@ -63,6 +63,12 @@ export interface Note extends PipelineFields {
    * matched to a page. Shows as 可信度 3 while the prose is one of them. Never shared, exported or sent to an AI.
    */
   researchChecked?: string[];
+  /**
+   * Frontmatter `web-basis` (see core/web-basis.ts): what a text with no web look-up of its own was made from, with the hash of its
+   * text. A research that used the web removes it. In a patch: a kind (stamped by the repository), a whole stored value, or `null`
+   * to remove it. Never shared, exported or sent to an AI.
+   */
+  webBasis?: string | null;
   /** The settings' content model (with `reasoning`), never a value stored in the note. */
   model: string;
   reasoning?: ReasoningLevel;
@@ -116,8 +122,8 @@ export interface Note extends PipelineFields {
   color?: TopicColor;
   /** From `topic-style` frontmatter, whitelisted tokens only (one text size at most); absent when there are none. */
   style?: TopicStyle[];
-  /** Written only: `research-retrieved-at`, when a Standard research last retrieved from the web (ISO, replaced each time). readNote leaves it unset. */
-  researchRetrievedAt?: string;
+  /** `research-retrieved-at`, when a research last retrieved from the web (ISO, replaced each time); absent on a card that never did, or did before 0.37. In a patch, `null` removes it. */
+  researchRetrievedAt?: string | null;
 }
 export type NotePatch = Partial<Omit<Note, "model" | "reasoning" | "researchUnsourced" | "researchChecked">> & {
   /** Write-only: a proofread's mark, stamped with the saved prose by the repository; `null` removes every mark. */

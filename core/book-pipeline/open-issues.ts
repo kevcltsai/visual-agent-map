@@ -115,7 +115,8 @@ const AI_REASONS = [
   "fix_failed",
   "ai_locked",
   "proof_locked_skipped",
-  "proof_incomplete"
+  "proof_incomplete",
+  "proof_stale"
 ] as const;
 const CHAPTER_REASONS = [
   "too_short",

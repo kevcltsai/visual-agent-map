@@ -21,6 +21,7 @@ export interface BackgroundAction {
 /**
  * One Notice that reports a finished background run. With actions it carries one button each; pressing one runs its
  * `open()` and hides the Notice. Without the host's fragment helper (tests, non-Obsidian hosts) it is a plain message.
+ * It stays long enough to be pressed, so it stands off the map's header buttons (see {@link clearOfHeader}).
  */
 export function backgroundResultNotice(
   message: string,
@@ -30,7 +31,7 @@ export function backgroundResultNotice(
   const actions: readonly BackgroundAction[] = action === undefined ? [] : "label" in action ? [action] : action;
   // The fragment helper is a host global; a host without it (tests) gets the plain message.
   const make = (window as { createFragment?: typeof createFragment }).createFragment;
-  if (!actions.length || typeof make !== "function") return new Notice(message, timeout);
+  if (!actions.length || typeof make !== "function") return clearOfHeader(new Notice(message, timeout));
   let notice: Notice | undefined;
   const fragment = make(el => {
     el.createSpan({ text: message, cls: "vam-background-notice-text" });
@@ -40,22 +41,45 @@ export function backgroundResultNotice(
         item.open();
       });
   });
-  notice = new Notice(fragment, timeout);
+  notice = clearOfHeader(new Notice(fragment, timeout));
   return notice;
 }
 
+/** The Undo of a done Notice was pressed too late: says why nothing goes back. `held`: undo can still reach that step. */
+export function lateUndoNotice(held: boolean): void {
+  new Notice(t(held ? "ui.undo_not_newest" : "ui.undo_already_gone"));
+}
+
 /**
- * A Notice the user must not miss (an upgrade, a reply in another language): it stays until it is clicked away. Where Obsidian puts its notices it would lie on the buttons
- * of the map's header all that time, so it stands at the bottom right, above the zoom controls; several stand in a column.
+ * Obsidian puts its notices at the top right, over the buttons of the map's header. While one that stays for a while shows
+ * there, the whole column starts under that header (styles.css): one place for every notice, and no button covered.
  */
-export function upgradeNotice(message: string): Notice {
-  const notice = new Notice(message, 0);
+function clearOfHeader(notice: Notice): Notice {
   const el = notice.containerEl as HTMLElement | undefined;
+  const column = el?.parentElement;
   // A host without the element (tests) keeps the plain Notice.
-  if (!el) return notice;
-  const { body } = el.ownerDocument;
-  (body.querySelector(".vam-upgrade-notices") ?? body.createDiv("vam-upgrade-notices")).appendChild(el);
+  if (!el || !column) return notice;
+  el.addClass("vam-long-notice");
+  if (column.hasClass("vam-notices-under-header")) return notice;
+  const at = column.getBoundingClientRect();
+  const header = Array.from(el.ownerDocument.querySelectorAll<HTMLElement>(".vam-view .vam-toolbar"))
+    .map(item => item.getBoundingClientRect())
+    .find(item => item.height > 0 && item.top < at.bottom && item.bottom > at.top && item.right > at.left);
+  if (!header) return notice;
+  column.style.setProperty("--vam-notice-top", `${Math.ceil(header.bottom)}px`);
+  column.addClass("vam-notices-under-header");
+  const observer = new MutationObserver(() => {
+    if (column.querySelector(".vam-long-notice")) return;
+    observer.disconnect();
+    column.removeClass("vam-notices-under-header");
+  });
+  observer.observe(column, { childList: true });
   return notice;
+}
+
+/** A Notice the user must not miss (an upgrade, a reply in another language): it stays until it is clicked away. */
+export function upgradeNotice(message: string): Notice {
+  return clearOfHeader(new Notice(message, 0));
 }
 
 export interface BackgroundStatus {

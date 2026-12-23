@@ -1,6 +1,7 @@
-import { App, Modal } from "obsidian";
+import { App, Modal, displayTooltip, setTooltip } from "obsidian";
 import { OUTPUT_LANGUAGE_CHOICES, SUPPORTED_LANGUAGES, t, type ContentLanguage, type TranslationKey } from "../../i18n";
 import { modalActions } from "../../ui/modals/action-bar";
+import { syncModelSelect } from "../../core/model-discovery";
 import {
   BOOK_SETTING_FIELDS,
   MAX_AI_FIX_ROUNDS,
@@ -54,7 +55,7 @@ import { TOKENS_PER_WAN, bookTokensNumber } from "./book-tokens-text";
  * The card shown when "Picture book" is pressed: the kind of book, what will happen, and about how long and how many tokens beside
  * Start. Everything else has a ready value and folds into "More settings" (owner 2026-12-22): reader, reading time, language, the other
  * whole-book settings (a grey italic suggestion shows in an empty field as a hint only: a field left empty stays empty and the global plan
- * decides it), source check and token limit. The four models are set on the settings page only.
+ * decides it), source check, token limit and the model of each step (the settings page holds the same four).
  */
 
 /** How long the start card waits for its grey suggestions before it stays blank. */
@@ -388,10 +389,10 @@ export interface BookStartInput {
   trialCards: number;
   /** The preface + chapters + sections (`bookStructure()`); no longer shown: the cost line names the card count only. */
   structure?: { chapters: number; sections: number };
-  /** The model ids the four steps use (from the settings page): the estimate counts with them. */
+  /** The model ids the four steps use (from the settings page): the estimate counts with them. The card changes its own copy only. */
   models: BookStartModels;
-  /** Opens the settings page, where the four models are set. */
-  openSettings?: () => void;
+  /** The same list and labels as the AI model dropdown. */
+  modelChoice: { options: () => string[]; label: (model: string) => string };
   /** Called once, when "More settings" is first open: the grey suggestions are asked for only then. */
   onMoreOpen?: () => void;
   /** The root topic's current whole-book settings, shown in the fields. */
@@ -425,11 +426,21 @@ export interface BookStartInput {
     /** The kind chosen in the card; the caller saves it on the root (illustrated removes the key) before the run starts. */
     kind: BookKind,
     /** The language shown in the card when Start was pressed (absent when the card was given none). */
-    language?: ContentLanguage
+    language: ContentLanguage | undefined,
+    /** The models shown in the card when Start was pressed; the caller saves the changed ones before the run starts. */
+    models: BookStartModels
   ) => void;
   /** Called when the card closes for any reason: a suggestion still being made is dropped. */
   onClose?: () => void;
 }
+
+/** The four steps in the order they run, each with what it does and how strong a model it needs. */
+const MODEL_STEPS: readonly { step: keyof BookStartModels; label: TranslationKey; tip: TranslationKey }[] = [
+  { step: "plan", label: "ui.book_step_plan", tip: "ui.book_start_tip_plan" },
+  { step: "write", label: "ui.book_step_write", tip: "ui.book_start_tip_write" },
+  { step: "images", label: "ui.book_step_images", tip: "ui.book_start_tip_images" },
+  { step: "proof", label: "ui.book_step_proof", tip: "ui.book_start_tip_proof" }
+];
 
 const FIELD_LABEL: Record<BookSettingField, TranslationKey> = {
   reader: "ui.book_setting_reader",
@@ -623,6 +634,8 @@ export class BookStartModal extends Modal {
   private reading: ReadingChoice | null = null;
   /** The language the card holds now (the book is written in it). */
   private language: ContentLanguage | undefined;
+  /** The card's own copy of the models: Cancel leaves the settings as they were. */
+  private readonly models: BookStartModels;
   private fitEl: HTMLElement | null = null;
   private smallerEl: HTMLElement | null = null;
   constructor(
@@ -630,6 +643,7 @@ export class BookStartModal extends Modal {
     private input: BookStartInput
   ) {
     super(app);
+    this.models = { ...input.models };
   }
   /** True from open to close (the screen opens one card at a time). Not named isOpen: Obsidian's Modal writes that property itself. */
   get isShown(): boolean {
@@ -638,7 +652,7 @@ export class BookStartModal extends Modal {
   /** The suggestion arrived (or did not): the empty fields show it as a grey hint only; a card already started or closed ignores it. */
   setSuggestions(suggestions: BookSettings | null): void {
     if (!this.opened || this.started) return;
-    this.settingsEl?.removeClass("is-loading");
+    this.settingsEl?.removeClass("is-suggesting");
     this.suggestingEl?.remove();
     this.suggestingEl = null;
     if (!suggestions) return;
@@ -705,12 +719,13 @@ export class BookStartModal extends Modal {
     settings.setAttr("role", "group");
     settings.setAttr("aria-label", t("ui.book_start_settings"));
     settings.createEl("strong", { text: t("ui.book_start_settings") });
-    // While the suggestions are being made: a spinner beside the line and a shimmer in each empty field (CSS, .is-loading).
+    // While the suggestions are being made: a spinner beside the line and a shimmer in each empty field (CSS, .is-suggesting).
+    // Not named is-loading: Obsidian's own style for that class draws a progress line over the heading.
     this.suggestingEl = settings.createEl("p", { cls: "vam-book-start-suggesting" });
     this.suggestingEl.createSpan({ cls: "vam-book-start-spinner", attr: { "aria-hidden": "true" } });
     this.suggestingEl.createSpan({ text: t("ui.book_start_suggesting") });
     this.suggestingEl.setAttr("role", "status");
-    settings.addClass("is-loading");
+    settings.addClass("is-suggesting");
     this.settingsEl = settings;
     const prefillReader = prefill?.reader?.trim();
     this.fields = renderBookSettingsFields(
@@ -723,12 +738,7 @@ export class BookStartModal extends Modal {
     this.fields.areas.get("length")?.addEventListener("input", () => this.refreshReading());
     this.renderSourceCheck(more);
     this.renderTokenLimit(more);
-    const models = more.createEl("p", { cls: "vam-book-start-models-where" });
-    models.createSpan({ text: t("ui.book_start_models_where") });
-    if (this.input.openSettings) {
-      const open = models.createEl("button", { text: t("ui.book_start_models_open"), attr: { type: "button" } });
-      open.addEventListener("click", () => this.input.openSettings?.());
-    }
+    this.renderModels(more);
     // Time and tokens sit in the fixed action bar, beside Start: they are on screen before the first scroll.
     const actions = modalActions(this);
     actions.addClass("vam-book-start-actions");
@@ -792,7 +802,7 @@ export class BookStartModal extends Modal {
   private unit(): ReadingUnit {
     return this.language ? unitForLanguage(this.language) : (this.input.unit ?? "字");
   }
-  /** The reading time: the shared choice (30 min, 1 hour, 3 hours, custom), then what it holds of the map and the "smaller wins" line. */
+  /** The reading time: the shared choice (30 min, 1 hour, 3 hours, custom), then a line when the map does not fit in it, and the "smaller wins" line. */
   private renderReading(parent: HTMLElement): void {
     const choice = renderReadingChoice(parent, this.minutes, minutes => {
       this.minutes = minutes;
@@ -817,19 +827,10 @@ export class BookStartModal extends Modal {
     const words = unit === "words";
     // Illustrated: the whole ceiling is text. Another kind: only its share is text, the rest of the time is for looking.
     const looking = this.kind !== "illustrated";
+    // Said only when the time does not hold every card: a book that fits leaves nothing to change.
     this.fitEl?.setText(
       longer === undefined
-        ? t(
-            looking
-              ? words
-                ? "ui.book_start_fit_all_looking_words_0_1"
-                : "ui.book_start_fit_all_looking_chars_0_1"
-              : words
-                ? "ui.book_start_fit_all_words_0_1"
-                : "ui.book_start_fit_all_chars_0_1",
-            number,
-            this.input.cards
-          )
+        ? ""
         : t(
             looking
               ? words
@@ -843,6 +844,7 @@ export class BookStartModal extends Modal {
             longer
           )
     );
+    this.fitEl?.toggleClass("is-empty", longer === undefined);
     // Only a length the owner typed is a ceiling: a grey suggestion is a hint, not a setting.
     const ceiling = lengthRange(this.fields?.areas.get("length")?.value.trim() || "");
     this.smallerEl?.setText(ceiling ? t("ui.book_start_length_smaller") : "");
@@ -870,6 +872,49 @@ export class BookStartModal extends Modal {
         text: t(mode === "open" ? "ui.book_source_check_open_hint" : "ui.book_source_check_summary_hint")
       });
     }
+  }
+  /** The model each step uses now, changed on the spot: leaving for the settings page would lose what is typed here. */
+  private renderModels(parent: HTMLElement): void {
+    const group = parent.createDiv({
+      cls: "vam-book-start-models",
+      attr: { role: "group", "aria-labelledby": "vam-book-start-models-label" }
+    });
+    group.createEl("strong", { text: t("ui.book_start_models"), attr: { id: "vam-book-start-models-label" } });
+    const { options, label } = this.input.modelChoice;
+    let same: HTMLElement | null = null;
+    const refreshSame = (): void =>
+      same?.setText(this.models.proof === this.models.write ? t("ui.book_start_models_same") : "");
+    for (const { step, label: name, tip: tipKey } of MODEL_STEPS) {
+      const id = `vam-book-start-model-${step}`;
+      const head = group.createDiv({ cls: "vam-book-start-model-label" });
+      head.createEl("label", { text: t(name), attr: { for: id } });
+      const tip = t(tipKey);
+      const info = head.createSpan({
+        cls: "vam-book-start-info",
+        text: "ⓘ",
+        attr: { tabindex: "0", role: "img", "aria-label": tip }
+      });
+      setTooltip(info, tip);
+      info.addEventListener("focus", () => displayTooltip(info, tip, { classes: ["vam-book-start-tip"] }));
+      // Obsidian takes a tooltip away when the mouse leaves, not when the keyboard does: it would stay over the next lists.
+      info.addEventListener("blur", () => {
+        for (const shown of Array.from(info.ownerDocument.querySelectorAll(".vam-book-start-tip"))) shown.remove();
+      });
+      const select = group.createEl("select", { cls: "dropdown", attr: { id } });
+      select.add(new Option(this.models[step], this.models[step]));
+      select.value = this.models[step];
+      syncModelSelect(select, options(), label, t("ui.current_model_is_unavailable"));
+      select.addEventListener("change", () => {
+        if (!select.value) return;
+        this.models[step] = select.value;
+        refreshSame();
+        this.refreshEstimate();
+        // The line is the last thing in the scrolling part: it would come up under the fixed action bar.
+        if (same?.textContent) same.scrollIntoView?.({ block: "nearest" });
+      });
+    }
+    same = group.createEl("small", { cls: "vam-book-start-models-same", attr: { role: "status" } });
+    refreshSame();
   }
   private renderTokenLimit(parent: HTMLElement): void {
     const group = parent.createDiv({ cls: "vam-book-start-call-limit" });
@@ -913,7 +958,7 @@ export class BookStartModal extends Modal {
     const estimate = bookStartEstimate(
       this.input.cards,
       this.input.trialCards,
-      this.input.models,
+      this.models,
       this.currentTokenLimit(),
       length,
       this.kind
@@ -939,7 +984,8 @@ export class BookStartModal extends Modal {
     for (const [field, area] of this.fields?.areas ?? []) typed[field] = area.value;
     // An empty field stays empty: the global plan decides it (the grey suggestion was only a hint).
     const patch = bookSettingsPatch(this.input.settings, typed);
+    const limit = this.currentTokenLimit();
     this.close();
-    this.input.onStart(patch, this.sourceCheck, this.currentTokenLimit(), this.minutes, this.kind, this.language);
+    this.input.onStart(patch, this.sourceCheck, limit, this.minutes, this.kind, this.language, this.models);
   }
 }

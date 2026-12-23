@@ -8,7 +8,11 @@
 - `npm run build`: regenerates the bundles and type-checks.
 - Whole test layers are refused locally on purpose (`npm test`, `npm run test:unit` or `test:integration` without a file, `npm run verify`, `npm run verify:fast`): CI runs the full suite on every pushed branch, so push and read CI instead.
 - `git push` of a branch first runs `npm run test:push` (the fast tests and the ones that kept failing in CI; about 4 minutes in the cloud): push with a 10-minute timeout. When it stops the push, fix what it names; never use `--no-verify`.
+- Merge a PR only with `node scripts/merge-pr.mjs <number>`, never with the merge API directly. It refuses a PR without a green full CI run and, when `main` moved since, checks the two together first (4 to 6 minutes; use a 10-minute timeout): two PRs that are each green can break `main` together.
 - Before calling a change done (live Obsidian check, CI, installing into the owner's vault): use the `vam-verify` skill.
+
+- Every live test ends with `node scripts/test-harness.mjs --session=<name> --stop`: it closes the test Obsidian, saves notes, logs and screenshots to an evidence folder and removes the vault (`--keep` only to start the same one again). Leaving one open or behind fills the owner's disk.
+- Need another checkout on the owner's Mac? `node scripts/test-cleanup.mjs --copy=<name>`, and `--copy-done=<name>` when finished. Never `git clone` there: a full clone takes about 2.5 GB, and neither it nor a hand-made worktree is ever cleaned up.
 
 ## Gotchas
 - `experiences/visual-map/view.ts` (about 6k lines), `book-pipeline-run.ts` and `map-chat.ts` are too large to read whole: search for the symbol and read the surrounding range.

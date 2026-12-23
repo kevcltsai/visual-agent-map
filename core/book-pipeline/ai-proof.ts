@@ -252,6 +252,10 @@ export const priorOf = (targets: readonly AiFixTarget[]): AiPriorIssue[] =>
     ...(target.chapter ? { chapter: target.chapter } : {})
   }));
 
+/** The earlier problems the check says the text still has. */
+export const stillOf = (review: Pick<AiProofReview, "prior">): string[] =>
+  review.prior.filter(entry => entry.status === "still").map(entry => entry.id);
+
 export interface AiProofSource {
   url: string;
   title: string;

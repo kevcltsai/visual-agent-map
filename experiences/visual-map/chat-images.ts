@@ -140,7 +140,8 @@ export class ChatImages {
   needsLook(line: MapChatLine): boolean {
     return line.status !== "done" || !!line.loud || !!line.imageGroup?.some(block => !placedImage(block));
   }
-  buildChoices(row: HTMLElement, choices: MapChatChoices): void {
+  buildChoices(row: HTMLElement, choices: MapChatChoices, undone = false): void {
+    if (choices.upgrade && undone) return;
     const box = row.createDiv({ cls: "vam-map-chat-choices" });
     box.setAttr("role", "group");
     box.setAttr("aria-label", choices.prompt || choices.options.map(option => option.label).join(" "));
@@ -162,6 +163,7 @@ export class ChatImages {
         text: option.label,
         attr: { type: "button" }
       });
+      if (option.note) button.createSpan({ cls: "vam-map-chat-choice-note", text: option.note });
       button.disabled = choices.picked;
       buttons.push(button);
       button.addEventListener("click", () => {

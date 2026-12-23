@@ -21,7 +21,16 @@ import { namesNoSubject, withoutCardStatus } from "../../core/steps/research-out
 import { proofBody } from "../../core/steps/research-proof/step";
 import { coverFolderName } from "../../core/book-pipeline/cover";
 import { addTally, researchWebText, type ResearchWebTally } from "./chat-research-run";
-import { failedCards, runReport, skippedWhy, stoppedAlone, stoppedWhy, type SkipReason } from "./research-report";
+import {
+  failedCards,
+  failedNext,
+  runCounts,
+  runReport,
+  skippedWhy,
+  stoppedAlone,
+  stoppedWhy,
+  type SkipReason
+} from "./research-report";
 import type { ChatResearchOutcome } from "./map-chat-chain-run";
 import { errorNotice } from "./note-style-picker";
 import { noteUndoStep } from "./note-undo";
@@ -527,6 +536,7 @@ export class ResearchLevels {
           kept,
           failed,
           failedTitles,
+          again: t("ui.failed_next_rest_0", t("ui.research_all_preview")),
           reasons
         }),
         web
@@ -688,27 +698,34 @@ export class ResearchLevels {
       // A stop leaves cards without a reason of their own: they are the ones not written yet.
       const skipped = total - done - kept - failed;
       const reasons = results.flatMap((item, at) => [...trees[at].leave, ...item.skipped]);
-      const counts = [t("ui.research_all_outline"), total, done, kept, skipped, failed] as const;
-      new Notice(
-        [
-          run.signal.aborted
-            ? t("ui.research_outline_stopped_0_1_2_3_4_5", ...counts)
-            : t("ui.research_outline_finished_0_1_2_3_4_5", ...counts),
-          failedCards(results.flatMap(item => item.failedTitles)),
-          run.signal.aborted ? stoppedWhy(done, reasons, skipped) : skippedWhy(reasons, skipped),
-          unsure ? t("ui.summary_unsure_backed_up_0", unsure) : ""
-        ]
-          .filter(Boolean)
-          .join(" ")
-      );
+      const ended = [
+        runCounts({
+          name: t("ui.research_all_outline"),
+          stopped: run.signal.aborted,
+          total,
+          done,
+          kept,
+          skipped,
+          failed
+        }),
+        failedCards(results.flatMap(item => item.failedTitles)),
+        failedNext(failed, t("ui.failed_next_rest_0", t("ui.research_all_outline"))),
+        run.signal.aborted ? stoppedWhy(done, reasons, skipped) : skippedWhy(reasons, skipped),
+        unsure ? t("ui.summary_unsure_backed_up_0", unsure) : ""
+      ]
+        .filter(Boolean)
+        .join(" ");
       this.plugin.logs.appendLog(
         "info",
         `research-level map=${run.map.id} level=2 written=${undo.length} cards=${run.map.nodes.length}`
       );
       if (covers.length && !run.signal.aborted) placing = this.plugin.researchCovers.start(covers);
       await this.host.treeAlignment().followSummaries(run.map, changes);
-      if (!run.live()) return;
+      if (!run.live()) return void new Notice(ended);
+      const previous = this.session.history.undoEntry;
       if (undo.length) this.pushUndo(undo, t("ui.research_all_outline"), run.map, changes);
+      if (undo.length) this.host.noteRecord().undoNotice(ended, previous);
+      else new Notice(ended);
       await this.host.mapWrite().hydrate();
     });
     if (!confirmed) new Notice(t("ui.research_all_not_started"));

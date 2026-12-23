@@ -6,6 +6,7 @@ import {
   isSafeTopicNodeId,
   restoreTopicChat,
   topicChatReadsSources,
+  type RestoredTopicTurn,
   type TopicChatLineInput
 } from "../../core/topic-chat-records";
 import { buildMapChatContext, type MapChatOutlineNode, type MapChatTurn } from "../../core/map-chat-context";
@@ -116,20 +117,24 @@ export class TopicChatRequest {
     const map = this.map;
     const existing = this.topicChatSessions.get(node.id);
     if (existing && existing.mapId === map?.id) return existing;
-    const entry: TopicChatEntry = {
+    const entry = this.newEntry(node);
+    this.topicChatSessions.set(node.id, entry);
+    void this.restoreTopicChat(entry);
+    return entry;
+  }
+  /** An empty conversation about one card. */
+  newEntry(node: MapNode): TopicChatEntry {
+    return {
       nodeId: node.id,
-      mapId: map?.id ?? "",
+      mapId: this.map?.id ?? "",
       mapPath: this.path,
       session: { turns: [], mode: "standard", running: false, draftKind: null, draftText: "" },
       watchers: new Set(),
       runningTurnId: null
     };
-    this.topicChatSessions.set(node.id, entry);
-    void this.restoreTopicChat(entry);
-    return entry;
   }
   /** The managed folder the topic chat records of this map live in (null: kept in memory only). */
-  private topicChatRoot(entry: TopicChatEntry): string | null {
+  private topicChatRoot(entry: Pick<TopicChatEntry, "mapId" | "mapPath">): string | null {
     // The map's current path (a rename or Organize moves it); the path from creation is only the fallback for a map that is no longer open.
     const mapPath = this.map?.id === entry.mapId ? this.path : entry.mapPath;
     return isManagedMapPath(this.plugin.settings, mapPath) ? this.plugin.repo.topicRoot(mapPath) : null;
@@ -174,6 +179,12 @@ export class TopicChatRequest {
     if (!restored.length) return;
     entry.session.turns.splice(0, 0, ...restored);
     this.notifyTopicChat(entry);
+  }
+  /** The saved conversation of one card of the open map, oldest first; empty when it has none. Reads only. */
+  async pastTurns(nodeId: string): Promise<RestoredTopicTurn[]> {
+    const root = this.topicChatRoot({ mapId: this.map?.id ?? "", mapPath: this.path });
+    const parsed = await this.topicChatWriter()?.read(root, nodeId);
+    return parsed ? restoreTopicChat(parsed.lines) : [];
   }
   writeTopicChatLine(entry: TopicChatEntry, line: TopicChatLineInput): void {
     this.topicChatWriter()?.write(this.topicChatRoot(entry), entry.nodeId, line);
@@ -271,6 +282,7 @@ export class TopicChatRequest {
       history,
       ...(mapSources ? { mapSources } : {})
     });
+    if (settings.webResearch === false) context.webOff = true;
     // Sent once, untrusted for every later turn of this topic's conversation.
     if (context.mapSourcesSent) {
       entry.readsSources = true;
@@ -384,6 +396,7 @@ export class TopicChatRequest {
           () => {},
           {
             isOpen: () => false,
+            chatTells: true,
             onWritten: () => {
               written = true;
             }
@@ -398,6 +411,11 @@ export class TopicChatRequest {
       : { status: "failed", reason, ...(noticed ? { noticed } : {}) };
   }
   topicChatOpenFor(entry: TopicChatEntry): boolean {
-    return this.topicChatOpen?.entry === entry;
+    return this.windowFor(entry) !== null;
+  }
+  /** The window that shows this conversation now (the chat window for work sent from it), or null. */
+  windowFor(entry: TopicChatEntry): Pick<TopicChatWindow, "setInputText"> | null {
+    if (entry.chat) return entry.chat.shown() ? entry.chat : null;
+    return this.topicChatOpen?.entry === entry ? this.topicChatOpen.win : null;
   }
 }

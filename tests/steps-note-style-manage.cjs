@@ -1072,8 +1072,7 @@ test('P5a rename a style: the file, noteStyleByKind, the topics that chose it an
   assert.deepEqual(setup.topicWrites.sort(), ['Maps/a.md', 'Maps/c.md']);
   assert.equal(setup.settingSaves, 1);
   assert.deepEqual(plain(setup.v.modifies), [], 'no style file is rewritten');
-  assert.equal(notices.length, 1);
-  assert.equal(notices[0], M.translate('en', 'ui.manage_rename_done_0_1_2', 'Monthly', 2, 0));
+  assert.equal(notices.length, 0, 'the new name is on screen: no Notice');
 });
 
 test('P5a rename a part: the file, the style files that name it (only that key\'s value), the legacy table and the global setting follow; the other categories and other bytes stay', async () => {
@@ -1092,7 +1091,7 @@ test('P5a rename a part: the file, the style files that name it (only that key\'
   assert.equal(setup.v.files[`${RECIPES}/Gamma.md`], gamma);
   assert.deepEqual(plain(setup.settings.noteStyleRecipe.legacy), { templates: { t1: 'file:Plan', t2: 'file:Z' }, tones: { x: 'file:Mine' } });
   assert.deepEqual(plain(setup.settings.noteStyleDefaults), { voice: 'file:Mine' }, 'a structure rename does not touch the global voice');
-  assert.equal(notices[0], M.translate('en', 'ui.manage_rename_done_0_1_2', 'Plan', 0, 2));
+  assert.equal(notices.length, 0);
   // a voice rename follows the global voice and the tones table
   const voice = await setup.plugin.renameNoteStyle('voice', 'file:Mine', 'Calm');
   assert.equal(voice.ok, true);
@@ -1135,9 +1134,8 @@ test('P5a rename: one topic that cannot be written does not stop the others; the
   assert.ok(setup.topics['Maps/a.md'].includes('"file:Monthly"') && setup.topics['Maps/c.md'].includes('"file:Monthly"'));
   assert.equal(setup.topics['Maps/b.md'], topics['Maps/b.md'], 'the failed one is as it was');
   assert.deepEqual(plain(setup.settings.noteStyleByKind), { hypothesis: 'file:Monthly' });
-  assert.equal(notices.length, 1 + 1);
-  assert.equal(notices[0], M.translate('en', 'ui.manage_rename_done_0_1_2', 'Monthly', 2, 0));
-  assert.equal(notices[1], M.translate('en', 'ui.manage_rename_failed_0', 'Maps/b.md'));
+  assert.equal(notices.length, 1);
+  assert.equal(notices[0], M.translate('en', 'ui.manage_rename_failed_0', 'Maps/b.md'));
   // a topic changed by someone since it was read is not overwritten with the old guess
   const raced = await manageSetup({ [`${RECIPES}/Weekly.md`]: WEEKLY }, {}, { topics: { 'Maps/r.md': topicText('file:Weekly') } });
   raced.topics['Maps/r.md'] = topicText('file:Elsewhere');
@@ -1497,8 +1495,6 @@ function trace(setup) {
   wrap(plugin.repo, 'renameNoteStyleRef', 'repoRename');
   return { log, saves: () => saves, names: () => log.map(entry => entry[0]) };
 }
-const REN_DONE = (name, topics, styles) => M.translate('en', 'ui.manage_rename_done_0_1_2', name, topics, styles);
-
 test('note-style-integrity C1 rename: a failing settings save is swallowed; the topics are still written; failed starts with the settings label', async () => {
   const setup = await manageSetup({ [`${RECIPES}/Weekly.md`]: WEEKLY }, { noteStyleByKind: { hypothesis: 'file:Weekly' } }, { topics: { 'Maps/a.md': topicText('file:Weekly') } });
   setup.saveError = true;
@@ -1510,9 +1506,8 @@ test('note-style-integrity C1 rename: a failing settings save is swallowed; the 
   assert.equal(t.saves(), 1);
   assert.ok(setup.topics['Maps/a.md'].includes('"file:Monthly"'));
   assert.deepEqual(plain(setup.settings.noteStyleByKind), { hypothesis: 'file:Monthly' }, 'memory changed although the save failed');
-  assert.equal(notices.length, 2);
-  assert.equal(notices[0], REN_DONE('Monthly', 1, 0));
-  assert.equal(notices[1], M.translate('en', 'ui.manage_rename_failed_0', M.translate('en', 'ui.manage_rename_settings')));
+  assert.equal(notices.length, 1);
+  assert.equal(notices[0], M.translate('en', 'ui.manage_rename_failed_0', M.translate('en', 'ui.manage_rename_settings')));
 });
 
 test('note-style-integrity C2 rename a part: failed order is [settings, ...style files, ...topics]; a rewritePartRefs that rejects goes out after the save and with no Notice', async () => {
@@ -1530,9 +1525,8 @@ test('note-style-integrity C2 rename a part: failed order is [settings, ...style
   assert.equal(result.failed.length, 2);
   assert.equal(result.failed[0], M.translate('en', 'ui.manage_rename_settings'));
   assert.match(result.failed[1], /User2/);
-  assert.equal(notices.length, 2);
-  assert.equal(notices[0], REN_DONE('Plan', 0, 1));
-  assert.equal(notices[1], M.translate('en', 'ui.manage_rename_failed_0', result.failed.join(M.translate('en', 'ui.list_separator'))));
+  assert.equal(notices.length, 1);
+  assert.equal(notices[0], M.translate('en', 'ui.manage_rename_failed_0', result.failed.join(M.translate('en', 'ui.list_separator'))));
   assert.deepEqual(t.names(), ['renameFile', 'save', 'rewritePartRefs']);
   // F6: a rewritePartRefs that rejects is not caught: no Notice, the save already happened
   const other = await manageSetup({ [`${STRUCTURES}/Mine.md`]: '## A\nx\n' }, patch);
@@ -1568,20 +1562,18 @@ test('note-style-integrity C4 rename unchanged: ok with unchanged, zero counts, 
   assert.deepEqual(t.names(), ['topics.list', 'renameFile']);
 });
 
-test('note-style-integrity C5 call order: a style reads the topics before renameFile, saves before the topic writes, and the done Notice comes after every write; a part never reads the topics', async () => {
+test('note-style-integrity C5 call order: a style reads the topics before renameFile, saves before the topic writes, with no Notice; a part never reads the topics', async () => {
   const topics = { 'Maps/a.md': topicText('file:Weekly'), 'Maps/b.md': topicText('file:Weekly') };
   const setup = await manageSetup({ [`${RECIPES}/Weekly.md`]: WEEKLY }, { noteStyleByKind: { hypothesis: 'file:Weekly' } }, { topics });
   const t = trace(setup);
   await setup.plugin.renameNoteStyle('recipe', 'file:Weekly', 'Monthly');
   assert.deepEqual(t.names(), ['topics.list', 'renameFile', 'save', 'repoRename', 'repoRename']);
-  assert.ok(t.log.every(entry => entry[1] === 0), 'no Notice before the last write');
-  assert.equal(notices.length, 1);
+  assert.equal(notices.length, 0);
   const part = await manageSetup({ [`${STRUCTURES}/Mine.md`]: '## A\nx\n', [`${RECIPES}/User.md`]: '---\nstructure: Mine\n---\n' }, { noteStyleRecipe: { migrated: 1, legacy: { templates: { t: 'file:Mine' }, tones: {} } } }, { topics });
   const p = trace(part);
   await part.plugin.renameNoteStyle('structure', 'file:Mine', 'Plan');
   assert.deepEqual(p.names(), ['renameFile', 'save', 'rewritePartRefs']);
-  assert.ok(p.log.every(entry => entry[1] === 0));
-  assert.equal(notices.length, 1);
+  assert.equal(notices.length, 0);
 });
 
 test('note-style-integrity C6 rename a format: the global format follows, no legacy table is invented, one save; a structure with no legacy and no match saves nothing', async () => {
@@ -1600,13 +1592,13 @@ test('note-style-integrity C6 rename a format: the global format follows, no leg
   assert.equal('noteStyleDefaults' in bare.settings, false);
 });
 
-test('note-style-integrity C7 rename a style nothing refers to: no save, done Notice with 0 and 0, no failed Notice', async () => {
+test('note-style-integrity C7 rename a style nothing refers to: no save, no Notice', async () => {
   const setup = await manageSetup({ [`${RECIPES}/Weekly.md`]: WEEKLY }, { noteStyleByKind: { atomic: 'file:Other' } }, { topics: { 'Maps/a.md': topicText('file:Other') } });
   const t = trace(setup);
   const result = await setup.plugin.renameNoteStyle('recipe', 'file:Weekly', 'Monthly');
   assert.deepEqual(plain(result), { ok: true, ref: 'file:Monthly', topics: 0, styles: 0, failed: [] });
   assert.equal(t.saves(), 0);
-  assert.deepEqual(notices, [REN_DONE('Monthly', 0, 0)]);
+  assert.deepEqual(notices, []);
   assert.deepEqual(plain(setup.settings.noteStyleByKind), { atomic: 'file:Other' });
 });
 
@@ -1739,6 +1731,6 @@ test('note-style-integrity C14 rename and delete started together on the same st
   assert.deepEqual(Object.keys(setup.v.files), [`${RECIPES}/Monthly.md`]);
   assert.equal(setup.v.trashes, 0);
   assert.deepEqual(plain(setup.settings.noteStyleByKind), { hypothesis: 'file:Monthly' });
-  assert.deepEqual(notices, [REN_DONE('Monthly', 1, 0), M.translate('en', 'ui.manage_delete_failed')]);
+  assert.deepEqual(notices, [M.translate('en', 'ui.manage_delete_failed')]);
   assert.equal(t.saves(), 1);
 });

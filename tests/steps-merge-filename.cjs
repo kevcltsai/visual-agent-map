@@ -45,6 +45,7 @@ test('same-level merge: the merged note is named after its title, not "Budget 2.
   const merged = h.view.map.nodes.find(n => !h.nodes.some(s => s.id === n.id));
   assert.equal(merged.path, `${NOTES}/Budget.md`, 'file name equals the title');
   assert.equal((await h.repo.readNote(merged.path)).title, 'Budget');
+  assert.equal((await h.repo.readNote(merged.path)).summary, 'Budget summary\nPricing summary', 'both summaries come along');
   assert.deepEqual(names(h), ['Notes/Budget.md', 'Unassigned/Budget.md', 'Unassigned/Pricing.md']);
 });
 
@@ -134,4 +135,33 @@ test('book map, same-level merge: links rewritten at commit leave the new chapte
   await entry.redo();
   const node = (await h.repo.readMap(MAP)).nodes.find(n => n.id === merged.id);
   assert.equal(bodyStateRaw(h.contents.get(node.path)), 'clean', 'still clean after undo and redo');
+});
+
+for (const book of [false, true]) test(`${book ? 'book map' : 'mind map'}: a merge of looked-up cards that link to each other shows 中 at once, after redo too`, async () => {
+  const { trustLevel } = S.load('core/card-trust.ts');
+  for (const into of ['parent', 'new card']) {
+    const h = await bookHarness(['Users', 'Kid1', 'Kid2']);
+    if (!book) delete h.view.map.bookPipeline;
+    const [parent, k1, k2] = h.nodes;
+    k1.parentId = parent.id; k2.parentId = parent.id;
+    for (const node of h.nodes)
+      await h.repo.updateNote(node.path, { status: 'completed', researchMode: 'research', aiDetail: 'rewrite', researchRetrievedAt: '2026-12-22T10:00:00.000Z', summary: `Found ${node.id}`, detail: `Found ${node.id}${node === k1 ? ', see [[Kid2]].' : ''}` });
+    await h.repo.saveMap(MAP, h.view.map);
+    await h.view.mapWrite.hydrate();
+    const ids = new Set(h.nodes.map(node => node.id));
+    await (into === 'parent'
+      ? h.view.mergeFlow.mergeSelected('Users', snapshot(h, [parent, k1, k2], parent.id))
+      : h.view.mergeFlow.mergeSelected('Fresh', snapshot(h, [k1, k2])));
+    const merged = async () => {
+      const { nodes } = await h.repo.readMap(MAP);
+      return h.repo.readNote(nodes.find(node => (into === 'parent' ? node.id === parent.id : !ids.has(node.id))).path);
+    };
+    const note = await merged();
+    assert.match(note.detail, /\[\[[^\]]*Unassigned\/Kid2\]\]/, 'the link was rewritten by the commit');
+    assert.equal(trustLevel(note), 2, into);
+    const entry = h.view.history.undoEntry;
+    await entry.undo();
+    await entry.redo();
+    assert.equal(trustLevel(await merged()), 2, `${into}, redone`);
+  }
 });

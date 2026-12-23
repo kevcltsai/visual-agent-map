@@ -5,13 +5,16 @@ import {
   reasonText,
   severityOf
 } from "../../core/book-pipeline/open-issues";
+import { checkUnfinished, shownProof, statusSkipped, type BookItemRef } from "../../core/book-pipeline/ai-round";
 import type { BookProgressModel } from "../../core/book-pipeline/progress";
 import {
-  bookProofUnfinished,
   effectiveOrder,
+  type AiProofOpen,
+  type AiProofState,
   type BookPipelineData,
   type PipelineStage
 } from "../../core/book-pipeline/model";
+import type { FixAgainPlan } from "../../core/book-pipeline/round-plan";
 
 /** One must-fix problem of the book (`nodeId`: its chapter card, absent for a whole-book item). */
 export interface BookMustItem {
@@ -19,12 +22,18 @@ export interface BookMustItem {
   reason: string;
   problem: string;
   nodeId?: string;
+  /** What "skip" names. */
+  ref: BookItemRef;
+  /** The reader skipped it: it is no longer counted as left. */
+  skipped?: true;
 }
 /** One must-fix problem as the bar lists it: the chapter, what is wrong in plain words (the interface language, like the rest of the bar), and the chapter to open. */
 export interface BookMustView {
   nodeId?: string;
   chapter: string;
   text: string;
+  ref: BookItemRef;
+  skipped?: true;
 }
 /** The bar's AI numbers (see {@link aiNumbers}). */
 export interface BookAiNumbers {
@@ -32,6 +41,8 @@ export interface BookAiNumbers {
   open: number;
   advisory: number;
   fixed: number;
+  /** The reader skipped a proofread that did not finish: the book is written, but never reads as finished. */
+  unchecked?: true;
 }
 export function mustItemView(item: BookMustItem, titleOf?: (nodeId: string) => string | undefined): BookMustView {
   const chapter = (item.nodeId && titleOf?.(item.nodeId)) || "";
@@ -39,13 +50,16 @@ export function mustItemView(item: BookMustItem, titleOf?: (nodeId: string) => s
   return {
     ...(item.nodeId ? { nodeId: item.nodeId } : {}),
     chapter,
-    text: item.problem ? `${item.problem} ${sentence}` : sentence
+    text: item.problem ? `${item.problem} ${sentence}` : sentence,
+    ref: item.ref,
+    ...(item.skipped ? { skipped: true as const } : {})
   };
 }
 
 /**
  * The bar's AI numbers; "open" counts the must-fix items the closing page lists first (see the runner's `openIssuesOf`), "advisory" the
- * notices it lists after them (an AI source notice, a finished chapter's picture or source notice, a cover that may not fit).
+ * notices it lists after them (an AI source notice, a finished chapter's picture or source notice, a cover that may not fit, anything the
+ * reader skipped). `items` are the must-fix problems in book order, the skipped ones among them.
  */
 export function aiNumbers(
   data: BookPipelineData,
@@ -53,73 +67,139 @@ export function aiNumbers(
   needsReview: number,
   stageOf: (nodeId: string) => PipelineStage | undefined,
   issueOf?: (nodeId: string) => string | undefined
-): BookAiNumbers & { must: BookMustItem[] } {
+): BookAiNumbers & { items: BookMustItem[] } {
   let fixing = 0;
   let advisory = 0;
   let fixed = 0;
-  const must: BookMustItem[] = [];
-  const sorted = (items: readonly { reason: string; problem?: string }[], nodeId?: string): void => {
-    for (const item of items) {
-      if (severityOf({ source: "ai-proof", reason: item.reason }) === "advisory") advisory++;
+  const items: BookMustItem[] = [];
+  const add = (item: Omit<BookMustItem, "skipped">, skipped: boolean | undefined): void => {
+    if (skipped) advisory++;
+    items.push({ ...item, ...(skipped ? { skipped: true as const } : {}) });
+  };
+  const findings = (open: readonly AiProofOpen[], own: { nodeId?: string }): void => {
+    for (const { id, quote, reason, problem, skipped } of open) {
+      if (severityOf({ source: "ai-proof", reason }) === "advisory") advisory++;
       else
-        must.push({
-          source: "ai-proof",
-          reason: item.reason,
-          problem: item.problem ?? "",
-          ...(nodeId ? { nodeId } : {})
-        });
+        add(
+          { source: "ai-proof", reason, problem: problem ?? "", ...own, ref: { kind: "open", ...own, id, quote } },
+          skipped
+        );
     }
+  };
+  const proofread = (saved: AiProofState, own: { nodeId?: string }): void => {
+    const slot = shownProof(saved);
+    findings(slot.open, own);
+    if (checkUnfinished(slot)) {
+      const reason = slot.stale ? "proof_stale" : "proof_incomplete";
+      add({ source: "ai-proof", reason, problem: "", ...own, ref: { kind: "check", ...own } }, slot.skipped);
+    }
+    fixed += slot.fixed;
   };
   for (const id of order) {
     const notice = issueOf?.(id) ?? "";
     if (/(?:^|\s)cover:off(?=\s|$)/.test(notice)) advisory++;
     // The same rule as the page: a needs-review chapter is must-fix only with a must cause; its picture hints are advisory.
     advisory += advisoryReasonsOf(notice).length;
-    const found = stageOf(id) === "needs-review" ? needsReviewMustReasonOf(notice) : undefined;
-    if (found !== undefined) must.push({ source: "chapter", reason: found, problem: "", nodeId: id });
-    const slot = data.aiProof?.[id];
+    // A failed chapter being done again still counts until it is.
+    const redo = data.redoing?.[id];
+    const found = redo || stageOf(id) === "needs-review" ? needsReviewMustReasonOf(redo?.issue ?? notice) : undefined;
+    if (found !== undefined)
+      add(
+        {
+          source: "chapter",
+          reason: found,
+          problem: "",
+          nodeId: id,
+          ref: { kind: "status", nodeId: id, issue: notice }
+        },
+        statusSkipped(data, id, notice)
+      );
+    const slot = redo?.proof ?? data.aiProof?.[id];
     if (!slot) continue;
     if (!slot.done && slot.step === "fix") fixing++;
-    sorted(slot.open, id);
-    if (slot.incomplete) must.push({ source: "ai-proof", reason: "proof_incomplete", problem: "", nodeId: id });
-    fixed += slot.fixed;
+    proofread(slot, { nodeId: id });
   }
-  if (data.bookProof) {
-    sorted(data.bookProof.open);
-    if (bookProofUnfinished(data.bookProof)) must.push({ source: "ai-proof", reason: "proof_incomplete", problem: "" });
-    fixed += data.bookProof.fixed;
-  }
+  if (data.bookProof) proofread(data.bookProof, {});
   // Needs-review chapters the live counts know but `stageOf` does not name still count as open, as before.
   const named = order.filter(id => stageOf(id) === "needs-review").length;
-  return { fixing, open: must.length + Math.max(0, needsReview - named), advisory, fixed, must };
+  return {
+    fixing,
+    open: items.filter(item => !item.skipped).length + Math.max(0, needsReview - named),
+    advisory,
+    fixed,
+    ...(items.some(item => item.skipped && item.ref.kind === "check") ? { unchecked: true as const } : {}),
+    items
+  };
 }
 
-/** The must-fix list of a book that is not finished: one row per problem (chapter, what is wrong), and the chapter to open. */
+/** What the rows of the must-fix list do. */
+export interface MustListActions {
+  openChapter?: (nodeId: string) => void;
+  /** Opens the closing page: a problem of the whole book has no chapter to open. */
+  openIssues?: () => void;
+  /** Leaves one thing as it is, or takes that back; `recent`: skipped just now, so its row stays with the way back. Absent while the book is at work. */
+  skip?: { set: (ref: BookItemRef, on: boolean) => void; recent: (ref: BookItemRef) => boolean };
+}
+/** The rows the list shows: what is left, and what was skipped just now. */
+export const mustRows = (items: readonly BookMustView[] | undefined, actions: MustListActions): BookMustView[] =>
+  (items ?? []).filter(item => !item.skipped || actions.skip?.recent(item.ref));
+
+/** The must-fix list of a book that is not finished: one row per problem (chapter, what is wrong), where to open it, and a way to leave it. */
 export function renderMustList(
   bar: HTMLElement,
   items: readonly BookMustView[],
-  openChapter?: (nodeId: string) => void
+  actions: MustListActions,
+  /** What settles the ones neither button does ({@link leftHint}). */
+  hint?: string
 ): void {
   const list = bar.createDiv("vam-book-unfinished");
+  // No aria-label: Obsidian shows it as a tooltip over the rows, and the title right above says the same.
   list.setAttr("role", "list");
-  list.setAttr("aria-label", t("ui.book_bar_unfinished_0", items.length));
+  const button = (row: HTMLElement, cls: string, text: string, run: () => void): void => {
+    row.createEl("button", { cls, text }).addEventListener("click", event => {
+      event.stopPropagation();
+      run();
+    });
+  };
   for (const item of items) {
-    const row = list.createDiv("vam-book-unfinished-item");
+    const row = list.createDiv(`vam-book-unfinished-item${item.skipped ? " is-skipped" : ""}`);
     row.setAttr("role", "listitem");
     if (item.chapter) row.createEl("b", { cls: "vam-book-unfinished-chapter", text: item.chapter });
     row.createSpan({ cls: "vam-book-unfinished-text", text: item.text });
-    const { nodeId } = item;
-    if (nodeId && openChapter) {
-      const button = row.createEl("button", {
-        cls: "vam-book-unfinished-open",
-        text: t("ui.book_unfinished_open_chapter")
-      });
-      button.addEventListener("click", event => {
-        event.stopPropagation();
-        openChapter(nodeId);
-      });
+    const { nodeId, ref } = item;
+    const { skip, openChapter, openIssues } = actions;
+    if (item.skipped) {
+      row.createSpan({ cls: "vam-book-unfinished-skipped", text: t("ui.book_item_skipped") });
+      if (skip)
+        button(row, "vam-book-link vam-book-unfinished-undo", t("ui.book_item_unskip"), () => skip.set(ref, false));
+      continue;
     }
+    const open = nodeId ? openChapter && (() => openChapter(nodeId)) : openIssues;
+    if (open)
+      button(
+        row,
+        "vam-book-unfinished-open",
+        t(nodeId ? "ui.book_unfinished_open_chapter" : "ui.book_unfinished_open_issue"),
+        open
+      );
+    if (skip) button(row, "vam-book-link vam-book-unfinished-skip", t("ui.book_item_skip"), () => skip.set(ref, true));
   }
+  if (hint) bar.createDiv({ cls: "vam-book-left-hint", text: hint });
+}
+
+/** The one line for what neither the round nor its button settles: a locked chapter first, else what only the reader can change. */
+export function leftHint(plan: Pick<FixAgainPlan, "locked" | "self">): string | undefined {
+  if (plan.locked) return t(plan.self ? "ui.book_left_hint_both" : "ui.book_left_hint_locked");
+  return plan.self ? t("ui.book_left_hint_self") : undefined;
+}
+
+/** The progress model of a book that is at work again after it was done: never "finished", nor "press fix again", while it runs. */
+export function withWork(model: BookProgressModel, again?: { done: number; total: number }): BookProgressModel {
+  const { open } = model.say;
+  const say: BookProgressModel["say"] = again
+    ? { code: "fixing", act: false, open: open ?? 0, round: again }
+    : { code: "updating", act: false };
+  return { ...model, say };
 }
 
 /** The progress model of a finished run, "unfinished" while a must-fix problem is left. */
@@ -133,8 +213,8 @@ export function withUnfinished(
   // A finished run is "finished" only with no must-fix problem left (the closing page's "to fix"); notices alone never hold it back.
   if (model.say.code === "done" || model.say.code === "done_review") {
     const order = effectiveOrder(data);
-    const open = aiNumbers(data, order, needsReview(order), stageOf, issueOf).open;
-    const code = open ? "unfinished" : "done";
+    const { open, unchecked } = aiNumbers(data, order, needsReview(order), stageOf, issueOf);
+    const code = open ? "unfinished" : unchecked ? "unchecked" : "done";
     if (code !== model.say.code)
       return { ...model, say: { ...model.say, code, act: open > 0, ...(open ? { open } : {}) } };
   }

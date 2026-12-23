@@ -146,7 +146,8 @@ export function carryForwardSources(
   return insertAfterBlock(lines, code, start, [`#### ${heading}`, "", ...carried], /^###[ \t]/, true);
 }
 
-function insertAfterBlock(
+/** `add` at the end of the block that starts at line `start`, which ends before the next line `stop` matches. */
+export function insertAfterBlock(
   lines: string[],
   code: boolean[],
   start: number,

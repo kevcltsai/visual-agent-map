@@ -1342,8 +1342,11 @@ test('ebook golden: the mind-map share of the fixture is byte-identical to the o
     // Re-taken for the book tree: the layout the viewer shares gives a book root room for its name (only the viewer script differs).
     // Re-taken when the install link moved from GitHub to the Obsidian directory page (only the viewer script differs).
     // Re-taken when a zoomed-out map began to show only a plus beside a card (viewer style) and the shared fit learned to keep a covered strip free, which the viewer does not use (viewer script); the rest is the same.
-    assert.equal(hashOf([]), '10cb40954deecb63473da9771b1f08fd54f0dc0bb9cac0b537a6cea9e9d6b44b');
-    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '71936a164c12572a7f13e568b7887a55e89ee4a8513f39129909fc063b280361');
+    // Re-taken when the shared fit learned a smallest zoom, which the viewer does not use (only the viewer script differs, by that parameter).
+    // Re-taken when a card that is not researched lost its dashed frame (viewer style); the zoom percentage's own rule moved into viewer.css, same look.
+    // Re-taken when the map's usage button lost its number (its rule sits in the stylesheet the viewer style is cut from; the viewer has no such button).
+    assert.equal(hashOf([]), '48d85735b64696e19dc0518dc8d5b1372cf54f67779282c94aaba430d479c4c6');
+    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '4e26f0213a873e1bd99a0936a6a024cd503378658b808ccd359f9ab664d3c238');
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

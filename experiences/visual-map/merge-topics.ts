@@ -1,3 +1,4 @@
+import { plainErrorText } from "../../ui/error-notice-log";
 import { App, Modal } from "obsidian";
 import { t } from "../../i18n";
 import { descendants, type MapNode } from "../../map-model";
@@ -93,6 +94,15 @@ export const bookMergeStampRaw = (raw: string): string => (bodyStateRaw(raw) ===
 /** A merged note with any content is completed; an all-empty merge stays an idea. */
 export function mergedStatus(detail: string): "completed" | "idea" {
   return detail.trim() ? "completed" : "idea";
+}
+
+/** The new card's summary after a merge by hand: the sources' own ones, one per line, so none is left behind in a parked note. */
+export function mergedSummary(
+  sources: readonly { summary: string }[],
+  isPlaceholderSummary: (summary: string) => boolean
+): string {
+  const summaries = sources.map(source => source.summary.trim());
+  return [...new Set(summaries.filter(text => text && !isPlaceholderSummary(text)))].join("\n");
 }
 
 /**
@@ -236,7 +246,7 @@ export class MergeTopicsModal extends Modal {
             },
             this.controller.signal
           )
-          .catch((error: unknown) => status.setText(error instanceof Error ? error.message : String(error)))
+          .catch((error: unknown) => status.setText(plainErrorText(error)))
           .finally(() => {
             pending = false;
             if (!this.detached) check();

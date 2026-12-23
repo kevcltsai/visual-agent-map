@@ -393,6 +393,23 @@ test('partialReply never throws and only ever returns a prefix as the buffer gro
   }
   assert.equal(last, 'Line one\nSay "hi" \u4e2d\u6587 \ud83d\ude00 end');
 });
+test('service hands over the new cards while they are written, from Claude\'s JSON and from Codex\'s text alike', async () => {
+  const json = JSON.stringify({ reply: '好', changeRequested: true, actions: [
+    { kind: 'add_child', parentId: '', ref: 'n1', title: '咖啡', summary: '' },
+    { kind: 'add_child', parentId: 'new:n1', ref: 'n2', title: '粗細', summary: '' }
+  ] });
+  const follow = async feed => {
+    const seen = [];
+    const service = new MapChatService(async (_request, _signal, _prepared, onJson, hooks) => { feed(onJson, hooks); return reply(); });
+    await service.chat(request(), new AbortController().signal, undefined, undefined, undefined, undefined, growing => seen.push([growing.cards.length, growing.writing && growing.writing.parentId]));
+    return JSON.stringify(seen.filter((entry, at) => !at || String(entry) !== String(seen[at - 1])));
+  };
+  const cuts = Array.from({ length: json.length + 1 }, (_, at) => json.slice(0, at));
+  const steps = JSON.stringify([[0, ''], [1, null], [1, 'new:n1'], [2, null]]);
+  assert.equal(await follow(onJson => cuts.forEach(cut => onJson(cut))), steps);
+  assert.equal(await follow((_onJson, hooks) => cuts.forEach(cut => hooks.onText('Here it is:\n' + cut))), steps);
+});
+
 test('service streams reply growth through onStructuredJson, resets on a new call, and returns the parsed result', async () => {
   const seen = [];
   const raw = JSON.stringify({ reply: 'Hello world', actions: [item('rename_topic', { nodeId: 'a', title: 'T' }), item('rename_topic', { nodeId: 'zz', title: 'T' })] });
@@ -625,7 +642,7 @@ test('C1: the prompt forbids counts in "reply" and keeps the one-sentence rule w
   assert.match(mapChatStep.render(request({ language: 'zh-TW' })), /只用一句話說明將要做什麼/);
 });
 test('C1: the style is not part of the action schema, and the step version is 22 (version 22: auditing the whole map researches its main cards, not only the root, and no requested item is announced as skipped; version 21: a batch whose notes are not in the context selects the cards instead of asking the user to, and a title plus a list is one root card with the items as children; version 20: find_images takes several targets and the picture is put in automatically; version 16 added the image anchor actions; the prompt lost the detailed and redo texts, gained the no-count rule, the topic-type and relation text and the change-kind text and the reply-undo text, and the add and remove relation text (chat 06) and the sibling order text (chat 07) and the appearance text (chat 08) and the reorder_topics text (persona 23), and the hypothesis leaning text (leaning, strength none); D-2026-10-231: mode replaces depth)', () => {
-  assert.equal(mapChatStep.version, 51);
+  assert.equal(mapChatStep.version, 53);
   assert.equal(JSON.stringify(MAP_CHAT_SCHEMA).includes('style'), false);
 });
 
@@ -1964,7 +1981,7 @@ test('hypothesis-leaning: S21 both prompts explain leaning (three values) and st
   assert.match(zh, /只走一層/); assert.match(zh, /絕不用標題表達卡片類型/);
 });
 test('hypothesis-leaning: S21 the step version is 22 (it was 15 before the image anchors), and a step-13 or step-14 reply without a leaning key still parses', () => {
-  assert.equal(mapChatStep.version, 51);
+  assert.equal(mapChatStep.version, 53);
   const old = item('set_topic_kind', { nodeIds: ['a'], topicKind: 'hypothesis', strength: 'weak' }); delete old.leaning;
   const oldAdd = item('add_child', { parentId: 'a', title: 'Old', topicKind: 'hypothesis' }); delete oldAdd.leaning;
   assert.deepEqual(parse(reply(old, oldAdd)).actions, [

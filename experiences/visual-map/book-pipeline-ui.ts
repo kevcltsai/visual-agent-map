@@ -17,17 +17,31 @@ import {
 } from "../../core/book-pipeline/structure-edit";
 import type { LengthSummary } from "../../core/book-pipeline/length-summary";
 import { isPictureNoticeToken, splitPictureIssue } from "../../core/book-pipeline/image-slots";
-import { addTokensToPass, fixAgainPlan, wrapUpCalls } from "../../core/book-pipeline/machine";
+import { addTokensToPass, wrapUpCalls } from "../../core/book-pipeline/machine";
 import {
   bookProgress,
   type BookProgressModel,
   type CardLights,
-  type LightState,
-  type StageCell
+  type LightState
 } from "../../core/book-pipeline/progress";
 import { workLineOf } from "./book-work-line";
-import { aiNumbers, mustItemView, renderMustList, withUnfinished, type BookMustView } from "./book-must-list";
+import { bookEtaText, bookFootText, CELL_KEY, cellText, renderTrack, stoppedText } from "./book-foot";
+import { bookProgressAnswerText, bookSayText } from "./book-say";
+import {
+  aiNumbers,
+  leftHint,
+  mustItemView,
+  mustRows,
+  renderMustList,
+  withUnfinished,
+  withWork,
+  type BookAiNumbers,
+  type BookMustView,
+  type MustListActions
+} from "./book-must-list";
 import { fixAgainReplans } from "./book-fix-again-retry";
+import { fixAgainView, renderFixAgainCard, type FixAgainView } from "./book-round-text";
+import { fixAgainPlan, roundHasWork, type RoundCard } from "../../core/book-pipeline/round-plan";
 import { joinReasons, plainIssueText, splitCarriedIssue } from "./book-pipeline-reasons";
 import {
   closingPageSkipped,
@@ -36,7 +50,6 @@ import {
   readBookRole,
   readPipelineStage,
   type BookPipelineData,
-  type FixAgainPlan,
   type BookRole,
   type PipelineBudget,
   type PipelineStage
@@ -47,6 +60,8 @@ import {
   type BookRunRefusal,
   type BookSubStep
 } from "./book-pipeline-run";
+
+export { bookEtaText, bookFootText, bookProgressAnswerText, bookSayText };
 
 /**
  * Picture-book pipeline screen parts (03b): the map's top progress bar, the card badges and the refusal messages.
@@ -88,16 +103,17 @@ export interface BookBarState {
    * The AI proofread in numbers: chapters in their fix round now, places fixed so far, and the open issues (the same items as the
    * closing page: open findings, unfinished proofreads, chapters that still need a look).
    */
-  ai: { fixing: number; open: number; advisory: number; fixed: number };
-  /** A finished run with must-fix problems left (as many as `ai.open`, the closing page's "to fix"): the bar is not "finished" and lists them. */
+  ai: BookAiNumbers;
+  /** A finished run's must-fix problems (those not skipped are `ai.open`, the closing page's "to fix"): the bar is not "finished" and lists them. */
   mustItems?: BookMustView[];
+  /** With them, while nothing is in work: what settles the ones no button does (see `leftHint`). */
+  mustHint?: string;
   /** A "fix again" round is running (memory only): slots finished and slots to work on; the bar shows them with a stop button. */
   again?: { done: number; total: number };
-  /** A finished book with AI proofread problems a round could fix: what the "fix again" button and its card say (absent: no button). */
-  fixAgain?: FixAgainPlan & {
-    /** Of the chapters done again, those whose planning failed: they are planned first (every other one keeps its plan). */
-    replan?: number;
-  };
+  /** A finished book at work again outside a "fix again" round: the title of the chapter in work ("" when there is none to name). */
+  updating?: string;
+  /** A finished book with something one more round can settle: what the "fix again" button and its card say (absent: no button). */
+  fixAgain?: FixAgainView;
   /** A finished book that has no closing page (every chapter AI-locked, nothing checked): the bar shows no button to it. */
   noClosingPage?: true;
   /** The plan review of a run with a length plan: the numbers and the three groups of the length block (absent for an older run). */
@@ -110,7 +126,7 @@ export interface BookBarState {
   model: BookProgressModel;
   /**
    * While a card of a book with a structure is written or proofread: the bar's main line in plain words, "writing chapter 3 (of 12):
-   * <title>", and "2 chapters written · 2 proofread" (owner 2026-12-09: the stage row alone could not be read).
+   * <title>", and how many chapters wait for the user (owner 2026-12-09: the stage row alone could not be read).
    */
   workLine?: { at: string; done: string };
 }
@@ -203,7 +219,9 @@ export function bookBarState(
   issueOf?: (nodeId: string) => string | undefined,
   resolved?: (nodeId: string) => boolean,
   /** The plan gate's length numbers (`lengthSummary` of this run with the map's parents and the owner's own length); only read at the plan review. */
-  length?: LengthSummary
+  length?: LengthSummary,
+  /** The book's chapters as one more round finds them; only read when the book is finished and nothing is in work. */
+  roundCard?: (nodeId: string) => RoundCard | undefined
 ): BookBarState {
   // The saved "done" of the same run is final: a runner record that still says gate2 is older than the owner's acceptance.
   const savedDone = data.phase === "done" && (!progress || progress.runId === data.runId);
@@ -269,7 +287,7 @@ export function bookBarState(
     (!data.trial?.length ||
       sameIds(trialIds) ||
       (!!rootId && trialIds[0] !== rootId && sameIds([rootId, ...trialIds])));
-  const { must: mustItems, ...ai } = aiNumbers(data, order, counts["needs-review"], stageOf, issueOf);
+  const { items: mustItems, ...ai } = aiNumbers(data, order, counts["needs-review"], stageOf, issueOf);
   // The card in work is named by its place in the book ("preface", "chapter 1", a section by name), not by its position in the order.
   const nowPlace =
     placed && structure && baseCurrent?.chapter ? structure.placeOf(order[baseCurrent.chapter - 1] ?? "") : undefined;
@@ -290,15 +308,16 @@ export function bookBarState(
       : undefined;
   const rerunning = !!progress?.active && !!progress.rerun && order.includes(progress.rerun.nodeId);
   const again = mode === "done" && progress?.active && progress.again ? progress.again : undefined;
-  // A must-fix chapter that failed its check is done again by the round, so it counts even with no AI proofread problem left.
-  const failedChapters = mustItems.filter(item => item.source === "chapter").length;
-  // Of those, a chapter whose planning failed is planned first: the card says so apart (every other chapter keeps its plan).
-  const replan = mustItems.filter(
-    item => item.source === "chapter" && !!item.nodeId && fixAgainReplans(issueOf?.(item.nodeId) ?? "")
-  ).length;
+  const plan = mode === "done" && !progress?.active && roundCard ? fixAgainPlan(data, roundCard) : undefined;
+  const hint = plan && leftHint(plan);
   const fixAgain =
-    mode === "done" && !again && !rerunning
-      ? { ...fixAgainPlan(data, counts["needs-review"], failedChapters), ...(replan ? { replan } : {}) }
+    plan && roundHasWork(plan)
+      ? fixAgainView(plan, {
+          titleOf,
+          // Of the chapters written again, one whose planning failed is planned first (every other chapter keeps its plan).
+          replan: plan.retry.filter(id => fixAgainReplans(issueOf?.(id) ?? "")).length,
+          own: new Set(order.filter(id => roundCard?.(id)?.own))
+        })
       : undefined;
   return {
     mode,
@@ -310,7 +329,10 @@ export function bookBarState(
     globalDone: data.globalPlanned === true,
     ai,
     ...(mode === "done" && !again && mustItems.length
-      ? { mustItems: mustItems.map(item => mustItemView(item, titleOf)) }
+      ? {
+          mustItems: mustItems.map(item => mustItemView(item, titleOf)),
+          ...(hint ? { mustHint: hint } : {})
+        }
       : {}),
     model: bookProgressOf(data, progress, stageOf, issueOf, resolved),
     ...(placed && structure
@@ -325,7 +347,10 @@ export function bookBarState(
     ...(workLine ? { workLine } : {}),
     ...(rerunning ? { rerun: true as const } : {}),
     ...(again ? { again: { ...again } } : {}),
-    ...(fixAgain?.items || fixAgain?.retry ? { fixAgain } : {}),
+    ...(mode === "done" && progress?.active && !again
+      ? { updating: titleOf?.(progress.rerun?.nodeId ?? progress.current?.[0]?.nodeId ?? "") ?? "" }
+      : {}),
+    ...(fixAgain ? { fixAgain } : {}),
     ...(mode === "done" && closingPageSkipped(data) ? { noClosingPage: true as const } : {}),
     ...(progress?.gateWaiting ? { gateWaiting: true as const } : {}),
     ...(mapChange ? { mapChange } : {}),
@@ -374,13 +399,16 @@ export function bookProgressOf(
     // The time left is shown only while a drive runs the book (a stopped run or a gate has no speed to go by).
     ...(progress?.active && progress.etaSeconds !== undefined ? { etaSeconds: progress.etaSeconds } : {})
   });
-  return withUnfinished(
+  const settled = withUnfinished(
     model,
     data,
     order => (progress?.counts ?? countStages(order.map(stageOf)))["needs-review"],
     stageOf,
     issueOf
   );
+  // The last gate wraps the book up (nobody is asked there): at work, it is not finished yet either.
+  const wrapping = phase === "gate2" && ["done", "done_review", "unfinished"].includes(settled.say.code);
+  return progress?.active && (phase === "done" || wrapping) ? withWork(settled, progress.again) : settled;
 }
 
 /** The gate's structure list: one item per applied change (reading the saved ops and the tree before), or nothing when the editor changed and refused nothing. */
@@ -598,6 +626,8 @@ export interface BookBarActions {
   openIssues?: () => void;
   /** A not-finished book's list: "open this chapter" (a chapter card by id). */
   openChapter?: (nodeId: string) => void;
+  /** The same list: "skip" on one row, and "undo" while the row stays. */
+  skipItem?: MustListActions["skip"];
   /** A finished book with fixable AI proofread problems: "fix again" and its in-bar confirmation card; a bar drawn without it shows no such button. */
   fixAgain?: { asking: boolean; ask: () => void; cancel: () => void; confirm: () => void };
   /** Gate 2 or done: a card rerun found a hand-edited chapter; the bar asks once before it overwrites it (decision G). */
@@ -647,16 +677,16 @@ export function bookTitleText(state: BookBarState): string {
           ? t("ui.book_phase_plan_review")
           : state.again
             ? t("ui.book_phase_fix_again")
-            : state.mode === "done" && state.ai.open > 0
-              ? t("ui.book_phase_unfinished")
-              : t(PHASE_KEY[state.mode]);
+            : state.updating !== undefined
+              ? state.updating
+                ? t("ui.book_phase_updating_0", state.updating)
+                : t("ui.book_phase_updating")
+              : state.mode === "done" && state.ai.open > 0
+                ? t("ui.book_bar_unfinished_0", state.ai.open)
+                : state.mode === "done" && state.ai.unchecked
+                  ? t("ui.book_bar_unchecked")
+                  : t(PHASE_KEY[state.mode]);
   return t("ui.book_bar_title_0", word);
-}
-
-/** "About N minutes left" from seconds, rounded to the minute; under half a minute it says "under 1 minute". */
-export function bookEtaText(seconds: number): string {
-  const minutes = Math.round(seconds / 60);
-  return minutes < 1 ? t("ui.book_eta_under_minute") : t("ui.book_eta_0", minutes);
 }
 
 /** The top progress bar. `parent` is the map's toolbar; the caller decides it is a book-pipeline map. */
@@ -674,7 +704,7 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
       cls: "vam-book-bar-counts",
       text: state.failure
         ? t("ui.book_failed_at_0_1", t(PHASE_KEY[state.phase]), bookFailureText(state.failure))
-        : t(state.structure ? "ui.book_stopped_done_cards_0_1" : "ui.book_stopped_done_0_1", settledCount(state), total)
+        : stoppedText(state.model, settledCount(state), total, !!state.structure)
     });
   const buttons = top.createDiv("vam-book-bar-actions");
   if (state.mode === "changed" && state.mapChange) {
@@ -708,13 +738,13 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
       makeButton(buttons, t("ui.book_bar_back_plan"), "vam-book-back-to-plan", actions.backToPlan);
   }
   if (state.mode === "done") {
-    top.createSpan({
-      cls: "vam-book-bar-counts vam-book-done-counts",
-      text: state.again
-        ? t("ui.book_bar_fix_again_0_1_2", state.again.done, state.again.total, state.ai.open)
-        : state.ai.open > 0
-          ? t("ui.book_bar_unfinished_0", state.ai.open)
-          : state.ai.open === 0 && state.ai.advisory > 0
+    // With problems left the title says how many, and the list under it which: nothing more is counted here.
+    if (state.again || (state.ai.open === 0 && !state.ai.unchecked && state.updating === undefined))
+      top.createSpan({
+        cls: "vam-book-bar-counts vam-book-done-counts",
+        text: state.again
+          ? t("ui.book_bar_fix_again_0_1_2", state.again.done, state.again.total, state.ai.open)
+          : state.ai.advisory > 0
             ? t(
                 "ui.book_bar_done_hints_0_1",
                 counted(state.structure?.chapters ?? total, "ui.book_bar_chapters_one", "ui.book_bar_chapters_0"),
@@ -726,7 +756,7 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
                 counted(state.ai.fixed, "ui.book_bar_places_one", "ui.book_bar_places_0"),
                 state.ai.open
               )
-    });
+      });
     if (state.readMinutes && !state.again)
       top.createSpan({
         cls: "vam-book-bar-counts vam-book-done-minutes",
@@ -734,7 +764,8 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
       });
     if (state.again) makeButton(buttons, t("ui.book_stop"), "vam-book-stop", actions.stop);
     else {
-      const unfinishedFix = state.ai.open > 0 && !!state.fixAgain && !!actions.fixAgain;
+      const left = state.ai.open > 0 || !!state.ai.unchecked;
+      const unfinishedFix = left && !!state.fixAgain && !!actions.fixAgain;
       if (actions.openRoot)
         makeButton(buttons, t("ui.book_bar_read"), `${unfinishedFix ? "" : "mod-cta "}vam-book-read`, actions.openRoot);
       if (actions.saveHtml) makeButton(buttons, t("ui.book_bar_save_html"), "vam-book-save-html", actions.saveHtml);
@@ -749,8 +780,8 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
       if (actions.fixAgain && state.fixAgain) {
         const again = makeButton(
           buttons,
-          t("ui.book_fix_again"),
-          `${state.ai.open > 0 ? "mod-cta " : ""}vam-book-fix-again`,
+          t(state.fixAgain.checksOnly ? "ui.book_fix_again_checks" : "ui.book_fix_again"),
+          `${left ? "mod-cta " : ""}vam-book-fix-again`,
           actions.fixAgain.ask
         );
         again.setAttr("aria-expanded", String(actions.fixAgain.asking));
@@ -778,7 +809,12 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
   // At a gate nothing runs unless a trial retry or a card rerun does (stop below; a rerun in a fix-again round or a map change has one above).
   else if (state.mode === "gate1" && !state.rerun)
     makeButton(buttons, t("ui.book_stop"), "vam-book-stop", actions.stop);
-  if (state.rerun && state.mode !== "planning" && state.mode !== "writing" && !buttons.querySelector(".vam-book-stop"))
+  if (
+    (state.rerun || state.updating !== undefined) &&
+    state.mode !== "planning" &&
+    state.mode !== "writing" &&
+    !buttons.querySelector(".vam-book-stop")
+  )
     makeButton(buttons, t("ui.book_stop"), "vam-book-stop", actions.stop);
   // Wherever a stop button is drawn, "book settings" sits right before the first one.
   const firstStop = buttons.querySelector(".vam-book-stop");
@@ -821,7 +857,16 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
   }
   if (actions.fixAgain?.asking && !actions.abandon?.asking && state.fixAgain && !state.again)
     renderFixAgainCard(bar, state.fixAgain, actions.fixAgain);
-  if (state.mode === "done" && state.mustItems?.length) renderMustList(bar, state.mustItems, actions.openChapter);
+  if (state.mode === "done") {
+    const rowActions: MustListActions = {
+      openChapter: actions.openChapter,
+      ...(state.noClosingPage ? {} : { openIssues: actions.openIssues }),
+      // Nothing is skipped under a chapter in work.
+      ...(state.updating === undefined ? { skip: actions.skipItem } : {})
+    };
+    const rows = mustRows(state.mustItems, rowActions);
+    if (rows.length) renderMustList(bar, rows, rowActions, state.mustHint);
+  }
   if (state.mode === "gate1" && state.planReview)
     bar.createDiv("vam-book-plan-hint").createEl("b", { text: t("ui.book_bar_plan_hint") });
   if (state.mode === "gate1" && state.planReview && state.length) renderLengthBlock(bar, state.length, actions);
@@ -865,34 +910,23 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
       actions.pagesRun.stop
     );
   }
-  renderStages(bar, state);
-  renderSay(bar, state, actions);
+  // A finished run with something left or skipped (or in a fix round) shows no stage row and no "all proofread": it would read as nothing left.
+  const all = state.model.say.code === "done" && !state.mustItems?.some(item => item.skipped);
+  const settled = state.mode !== "done" || all || state.model.say.code === "updating";
+  if (settled) {
+    // Nothing in work on any card (the closing moments of an update): full cells would read as finished.
+    if (state.updating === undefined || state.model.stages.some(cell => cell.state === "run")) renderStages(bar, state);
+    renderSay(bar, state, actions);
+  }
   if (state.gateWaiting)
     bar.createDiv("vam-book-now vam-book-gate-waiting").createSpan({
       cls: "vam-book-now-text",
       text: t("ui.book_gate_waiting")
     });
-  renderTrack(bar, state.model);
+  if (state.mode !== "done") renderTrack(bar, state.model);
   return bar;
 }
 
-const CELL_KEY: Record<StageCell["key"], TranslationKey> = {
-  plan: "ui.book_cell_plan",
-  confirm: "ui.book_cell_confirm",
-  trial: "ui.book_cell_trial",
-  review: "ui.book_cell_review",
-  write: "ui.book_cell_write",
-  proof: "ui.book_cell_proof"
-};
-/** A stage cell's numbers in words ("6 in progress · 12/32", "30/32 · 2 need your look"); the plan cell says nothing once done. */
-function cellText(cell: StageCell): string {
-  if (cell.state === "skip") return t("ui.book_cell_skip");
-  if (!cell.total || cell.state === "off" || cell.state === "wait") return "";
-  if (cell.state === "warn") return t("ui.book_cell_warn_0_1_2", cell.done, cell.total, cell.warn);
-  if (cell.running) return t("ui.book_cell_running_0_1_2", cell.running, cell.done, cell.total);
-  if (cell.key === "plan" && cell.state === "on") return "";
-  return t("ui.book_cell_done_0_1", cell.done, cell.total);
-}
 /** The stage row: ① plan → confirm direction → trial → review trial → ② writing → ③ proofread, each with its state and numbers. */
 function renderStages(bar: HTMLElement, state: BookBarState): void {
   const row = bar.createDiv("vam-book-stages");
@@ -910,51 +944,6 @@ function renderStages(bar: HTMLElement, state: BookBarState): void {
   });
 }
 
-/** The explanation line in words: what is happening, whether the owner has to act, and what comes next. */
-export function bookSayText(model: BookProgressModel): { main: string; sub: string } {
-  const plan = model.stages[0];
-  const trial = model.trial.length;
-  const warn = model.cards.filter(
-    c => c.plan.state === "warn" || c.write.state === "warn" || c.proof.state === "warn"
-  ).length;
-  switch (model.say.code) {
-    case "global":
-      return { main: t("ui.book_say_global"), sub: t("ui.book_say_global_sub") };
-    case "plan":
-      return { main: t("ui.book_say_plan_0_1_2", plan.running, plan.done, plan.total), sub: t("ui.book_say_plan_sub") };
-    case "chief":
-      return { main: t("ui.book_say_chief"), sub: t("ui.book_say_chief_sub") };
-    case "confirm":
-      return {
-        main: t("ui.book_say_confirm"),
-        sub: trial ? t("ui.book_say_confirm_sub_0", trial) : t("ui.book_say_confirm_sub_all")
-      };
-    case "trial":
-      return { main: t("ui.book_say_trial_0", trial), sub: t("ui.book_say_trial_sub_0", trial) };
-    case "review":
-      return { main: t("ui.book_say_review_0", trial), sub: t("ui.book_say_review_sub_0", trial) };
-    case "write":
-      return { main: t("ui.book_say_write"), sub: t("ui.book_say_write_sub") };
-    case "book_proof":
-      return { main: t("ui.book_say_book_proof"), sub: t("ui.book_say_book_proof_sub") };
-    case "done":
-      return { main: t("ui.book_say_done"), sub: t("ui.book_say_done_sub") };
-    case "done_review":
-      return {
-        main: t("ui.book_say_done_review_0", warn),
-        sub: t("ui.book_say_done_review_sub_0", model.cards.length - warn)
-      };
-    case "unfinished":
-      return { main: t("ui.book_say_unfinished_0", model.say.open ?? 0), sub: t("ui.book_say_unfinished_sub") };
-    case "stopped":
-      return { main: t("ui.book_say_stopped"), sub: t("ui.book_say_stopped_sub") };
-  }
-}
-/** The chat's answer to "how far is the book": the explanation line and the percentage, read from the same model as the bar. */
-export function bookProgressAnswerText(model: BookProgressModel): string {
-  const words = bookSayText(model);
-  return [words.main, words.sub, bookFootText(model)].join("\n");
-}
 /** The explanation line under the stage row (a stopped, budget or changed bar keeps its own sentence instead). */
 function renderSay(bar: HTMLElement, state: BookBarState, actions: BookBarActions): void {
   if (state.mode === "stopped" || state.mode === "budget" || state.mode === "changed" || state.again) return;
@@ -974,33 +963,7 @@ function renderSay(bar: HTMLElement, state: BookBarState, actions: BookBarAction
   }
   if (state.mode === "writing")
     say.createSpan({ cls: "vam-book-ai-counts", text: t("ui.book_bar_ai_0_1", state.ai.fixing, state.ai.open) });
-  say.createDiv({ cls: "vam-book-say-sub", text: words.sub });
-}
-
-/** "45% done": only lit lights count; the denominator is cards x 3 + the 3 whole-book jobs (the light count is not shown, owner 2026-12-09). */
-export function bookFootText(model: BookProgressModel): string {
-  const pct = model.denominator ? Math.round((model.lit / model.denominator) * 100) : 0;
-  return t("ui.book_foot_0", pct);
-}
-/** The track in three colours (plan, writing, proofread lit lights) and its foot: percentage, and the time left once known. */
-function renderTrack(bar: HTMLElement, model: BookProgressModel): void {
-  const track = bar.createDiv("vam-book-track");
-  const foot = bookFootText(model);
-  track.setAttr("role", "progressbar");
-  track.setAttr("aria-label", t("ui.book_bar_label"));
-  track.setAttr("aria-valuemin", "0");
-  track.setAttr("aria-valuemax", String(model.denominator));
-  track.setAttr("aria-valuenow", String(model.lit));
-  track.setAttr("aria-valuetext", foot);
-  for (const key of ["plan", "write", "proof"] as const) {
-    const count = model.segments[key];
-    if (!count || !model.denominator) continue;
-    track.createSpan({ cls: `vam-book-seg is-${key}` }).style.width = `${(count / model.denominator) * 100}%`;
-  }
-  const row = bar.createDiv("vam-book-foot");
-  row.createSpan({ cls: "vam-book-foot-pct", text: foot });
-  // "About N minutes left" only when the runner has a real speed (ETA_MIN_CARDS finished cards); no number is made up.
-  if (model.etaSeconds !== undefined) row.createSpan({ cls: "vam-book-bar-eta", text: bookEtaText(model.etaSeconds) });
+  if (words.sub) say.createDiv({ cls: "vam-book-say-sub", text: words.sub });
 }
 
 const STRUCTURE_KIND_KEY: Record<BookStructureItem["kind"], TranslationKey> = {
@@ -1218,45 +1181,6 @@ function renderLengthBlock(bar: HTMLElement, summary: LengthSummary, actions: Bo
     line.setAttr("role", "status");
     line.setText(t("ui.book_struct_failed"));
   }
-}
-
-/** The "fix again" confirmation card: how many chapters and problems, the calls it costs, what will probably stay and what is not touched. Escape cancels. */
-function renderFixAgainCard(
-  bar: HTMLElement,
-  plan: NonNullable<BookBarState["fixAgain"]>,
-  ask: { cancel: () => void; confirm: () => void }
-): void {
-  const title = t("ui.book_fix_again_title");
-  const card = bar.createDiv("vam-book-abandon-card vam-book-fix-again-card");
-  card.setAttr("role", "group");
-  card.setAttr("aria-label", title);
-  card.createEl("b", { text: title });
-  card.createEl("p", {
-    text: plan.retry
-      ? t("ui.book_fix_again_body_retry_0_1_2", plan.retry, plan.items, plan.calls)
-      : plan.chapters
-        ? t("ui.book_fix_again_body_0_1_2", plan.chapters, plan.items, plan.calls)
-        : t("ui.book_fix_again_body_book_0_1", plan.items, plan.calls)
-  });
-  const note = plan.stubborn
-    ? plan.statusItems
-      ? t("ui.book_fix_again_note_0_1", plan.stubborn, plan.statusItems)
-      : t("ui.book_fix_again_note_stubborn_0", plan.stubborn)
-    : plan.statusItems
-      ? t("ui.book_fix_again_note_status_0", plan.statusItems)
-      : "";
-  if (plan.retry && plan.replan)
-    card.createEl("p", { cls: "vam-book-fix-again-replan", text: t("ui.book_fix_again_replan_0", plan.replan) });
-  if (note) card.createEl("p", { cls: "vam-book-fix-again-note", text: note });
-  const row = card.createDiv("vam-book-abandon-actions");
-  makeButton(row, t("ui.cancel"), "vam-book-fix-again-cancel", ask.cancel);
-  makeButton(row, t("ui.book_fix_again_go"), "mod-cta vam-book-fix-again-go", ask.confirm);
-  card.addEventListener("keydown", event => {
-    if (event.key !== "Escape") return;
-    event.stopPropagation();
-    event.preventDefault();
-    ask.cancel();
-  });
 }
 
 /** The in-bar question (no modal): a sentence, Cancel and the answer button; Escape cancels. Same card as the abandon one. */

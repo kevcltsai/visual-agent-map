@@ -2,13 +2,14 @@ import { t } from "../../i18n";
 import { type ChatResearchOutcome } from "./map-chat-chain-run";
 
 /**
- * Why a card of the trees a run was for was not written. "final": a final question is worked out from the others. "vague": its
+ * Why a card of the trees a run was for was not written. "filled": it has content no web page stands behind. "final": a final question is worked out from the others. "vague": its
  * title names no subject, so the AI had nothing to say about it. "changed": its note changed while it was being written. "nothing": no researched card below it
  * to write it from. "stopped": the user stopped this card while the run went on. "left": the run ended before it came to it.
  * Of 全部改寫: "empty": its original has no text; "same": its text is up to date; "edited": its text is the user's; "lacking": it cannot be told without facts that need research.
  */
 export type SkipReason =
   | "researched"
+  | "filled"
   | "final"
   | "locked"
   | "busy"
@@ -23,6 +24,7 @@ export type SkipReason =
   | "lacking";
 const REASONS: readonly SkipReason[] = [
   "researched",
+  "filled",
   "final",
   "locked",
   "busy",
@@ -79,14 +81,46 @@ export function failedCards(titles: readonly string[], failed = titles.length): 
  * did not come to are as they were.
  */
 export function stoppedWhy(done: number, reasons: readonly SkipReason[], skipped: number): string {
-  const left = Math.max(0, skipped - reasons.filter(reason => reason !== "left").length);
+  // The ones it did not come to have their own sentence below, so the reasons leave them out.
+  const known = reasons.filter(reason => reason !== "left").slice(0, skipped);
+  const left = skipped - known.length;
   return [
-    left < skipped ? skippedWhy(reasons, skipped) : "",
+    skippedWhy(known, known.length),
     done ? t("ui.research_stopped_saved_0", done) : "",
     left ? t("ui.research_stopped_untouched_0", left) : ""
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+/** What to do about failed cards: `again`, the sentence of a run that does only what is left on another press; or research them alone. */
+export function failedNext(failed: number, again?: string): string {
+  if (!failed) return "";
+  return again ?? t(failed === 1 ? "ui.failed_next_select_one" : "ui.failed_next_select");
+}
+
+/** The counts of a run in one sentence, only those that are not zero (a row of zeros hides the one that matters). */
+export function runCounts(run: {
+  name: string;
+  stopped: boolean;
+  total: number;
+  done: number;
+  kept: number;
+  skipped: number;
+  failed: number;
+}): string {
+  const counts = [
+    run.done || !(run.kept || run.skipped || run.failed) ? t("ui.run_count_updated_0", run.done) : "",
+    run.kept ? t("ui.run_count_kept_0", run.kept) : "",
+    run.skipped ? t("ui.run_count_skipped_0", run.skipped) : "",
+    run.failed ? t("ui.run_count_failed_0", run.failed) : ""
+  ].filter(Boolean);
+  return t(
+    run.stopped ? "ui.run_stopped_0_1_2" : "ui.run_finished_0_1_2",
+    run.name,
+    run.total,
+    counts.join(t("ui.list_separator"))
+  );
 }
 
 /**
@@ -105,24 +139,29 @@ export function runReport(input: {
   failed: number;
   /** The titles of the failed cards, as far as they are known. */
   failedTitles?: readonly string[];
+  /** What to press, for a run that does only what is left on another press; without it the failed cards are selected and researched again. */
+  again?: string;
   /** One for each skipped card whose reason is known. */
   reasons: Iterable<SkipReason>;
 }): string {
   const kept = input.kept ?? 0;
+  const reasons = [...input.reasons];
   const skipped = Math.max(0, input.total - input.done - kept - input.failed);
   const all = input.done + kept + skipped + input.failed;
-  const counts = [input.name, all, input.done, ...(kept ? [kept] : []), skipped, input.failed] as const;
-  const key = kept
-    ? input.stopped
-      ? "ui.research_outline_stopped_0_1_2_3_4_5"
-      : "ui.research_outline_finished_0_1_2_3_4_5"
-    : input.stopped
-      ? "ui.research_run_stopped_0_1_2_3_4"
-      : "ui.research_run_finished_0_1_2_3_4";
   return [
-    t(key, ...counts),
+    runCounts({
+      name: input.name,
+      stopped: input.stopped,
+      total: all,
+      done: input.done,
+      kept,
+      skipped,
+      failed: input.failed
+    }),
     failedCards(input.failedTitles ?? [], input.failed),
-    input.stopped ? stoppedWhy(input.done + kept, [...input.reasons], skipped) : skippedWhy(input.reasons, skipped)
+    input.stopped ? stoppedWhy(input.done + kept, reasons, skipped) : skippedWhy(reasons, skipped),
+    reasons.includes("filled") ? t("ui.research_filled_next") : "",
+    failedNext(input.failed, input.again)
   ]
     .filter(Boolean)
     .join(" ");

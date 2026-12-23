@@ -1600,7 +1600,7 @@ test('map chat paint lifecycle: disposing a waiting panel releases its timer and
   s.clock.run();
   let paints = 0;
   f.panel.chainWait.paintWait = () => { paints++; };
-  f.panel.scrollToEnd = () => { paints++; };
+  f.panel.logScroll.toEnd = () => { paints++; };
   f.panel.scrollToEndWhenSettled();
   const lateFrame = s.clock.queue.find(Boolean);
   const lateWait = [...s.intervals.values()][0].fn;

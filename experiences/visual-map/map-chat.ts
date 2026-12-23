@@ -13,6 +13,7 @@ import { renderChatMarkdown } from "../../core/map-chat-render";
 import { hasUnsavedChat } from "../../core/map-chat-transcript";
 import { groupTasks } from "../../core/map-chat-task";
 import { countChatLines, splitChatLines, type ChatLineCounts } from "../../core/map-chat-layout";
+import { MapChatLogScroll } from "./map-chat-log-scroll";
 import { MapChatPaintScope } from "./map-chat-paint-scope";
 import { autoRoundLabel, MapChatRunSettings } from "./map-chat-run-settings";
 import type { ImpactResult } from "../../core/map-impact";
@@ -149,8 +150,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   /** A confirmed plan is being applied: the window shows it is working and can stop it. */
   private applying = false;
   private composing = false;
-  /** Where the log was scrolled when the panel was taken out for a repaint. */
-  private keptScroll: { atEnd: boolean; top: number } | null = null;
+  /** Where the log is scrolled, kept over a repaint and a folded window. */
+  private readonly logScroll = new MapChatLogScroll(() => (this.built ? this.logEl : null));
   private el!: HTMLElement;
   private toggleEl!: HTMLButtonElement;
   private badgeEl!: HTMLElement;
@@ -214,8 +215,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private slow: { text: string; resend: () => void } | null = null;
   /** Whether the body was showing at the last applyOpen, to tell the moment it opens. */
   private wasShown = false;
-  /** An earlier conversation was put back while the window was folded, where a log cannot be scrolled: opening it shows its end. */
-  private endOnOpen = false;
 
   private get planCard(): ChatPlanCard {
     return new ChatPlanCard({
@@ -705,15 +704,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.refreshControls();
     // The opening screen has no auto-apply switch; the side window has it.
     this.runSettings.render();
-    this.restoreScroll();
-  }
-  /** After a repaint the log is scrolled where it was: at the end it stays at the end (a new element starts at the top). */
-  private restoreScroll(): void {
-    const kept = this.keptScroll;
-    this.keptScroll = null;
-    if (!kept || !this.built) return;
-    if (kept.atEnd) this.scrollToEnd();
-    else this.logEl.scrollTop = kept.top;
+    this.logScroll.restore();
   }
   /** Moves the panel to `parent`, before `before` (the end when null). */
   private place(parent: HTMLElement, before: ChildNode | null): void {
@@ -741,7 +732,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   /** Takes the panel out of the page; the next {@link mount} puts it back with all state intact. */
   detach(): void {
     if (!this.built) return;
-    this.keptScroll = { atEnd: this.atEnd(), top: this.logEl.scrollTop };
+    this.logScroll.keep();
     this.el.remove();
   }
   /**
@@ -1251,12 +1242,12 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const last = this.messages.at(-1);
     const entry = last ? this.rows.get(last) : undefined;
     if (!last || !last.streaming || !entry) return;
-    const stick = this.atEnd();
+    const stick = this.logScroll.atEnd();
     renderChatMarkdown(entry.body, last.text, t("ui.map_chat_overflow_note"));
     // The stage line shrinks to a small line below the text once there is text.
     this.stageEls?.box.toggleClass("is-compact", !!last.text);
     entry.key = this.rowKey(last);
-    if (stick) this.scrollToEnd();
+    if (stick) this.logScroll.toEnd();
   }
   private cancelFrame(): void {
     this.paintScope.cancel("stream");
@@ -1332,7 +1323,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.renderHint();
     // The hint line change the log's height after it was laid out, so the end moved: a plan is
     // something to answer, so the card's buttons are brought into view now and again once the new height is final.
-    this.scrollToEnd();
+    this.logScroll.toEnd();
     this.scrollToEndWhenSettled();
     // A plan waits for an answer and nothing else tells a screen reader so: say the reply and the plan once.
     this.announce(
@@ -1681,7 +1672,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       );
     }
     this.renderLog(true);
-    this.endOnOpen = !this.shown || this.hero;
+    this.logScroll.conversationRestored(this.shown && !this.hero);
     this.refreshNote();
     this.renderHint();
     this.host.stateChanged?.();
@@ -2179,7 +2170,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     if (shown) this.unread = false;
     // Measured before the classes change: a folded log measures as at its end.
     const opening = shown && !this.wasShown && floating && !hero;
-    const stick = opening && this.atEnd();
+    const stick = opening && this.logScroll.atEnd();
     this.wasShown = shown;
     if (!shown) this.cancelOpenFrame();
     this.el.toggleClass("is-open", shown && !hero);
@@ -2217,11 +2208,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.heroTitleEl.toggleClass("is-hidden", !hero);
     this.renderGuide();
     this.refreshSave();
-    // Someone opens the window because a reply came in while it was folded: they land on the newest message.
     // The opening screen hides the log, so it counts only once the side window stands there.
-    const toEnd = this.endOnOpen && !hero;
-    if (shown && (hadUnread || toEnd)) this.scrollToEnd();
-    if (shown && !hero) this.endOnOpen = false;
+    if (shown && !hero) this.logScroll.opened(hadUnread);
     if (stick) this.scrollToEndWhenSettled();
   }
   private cancelOpenFrame(): void {
@@ -2233,7 +2221,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const win = this.paintWindow();
     const deferred = typeof win?.requestAnimationFrame === "function";
     this.paintScope.frame("scroll", win, () => {
-      if (!deferred || this.shown) this.scrollToEnd();
+      if (!deferred || this.shown) this.logScroll.toEnd();
     });
   }
   /** An empty conversation in the side window shows one line of guidance in place of the log. */
@@ -2287,7 +2275,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.renderLog();
     if (!extra.replyUndo) return;
     // Its Undo is below the text, and the line under the log came back meanwhile: like a plan, it is brought into view.
-    this.scrollToEnd();
+    this.logScroll.toEnd();
     this.scrollToEndWhenSettled();
   }
 
@@ -2296,10 +2284,10 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const stateOf = (step: object) => this.host.replyUndoState?.(step);
     if (followUndos(this.messages, stateOf, message => this.taskOf(message).assistants)) this.renderLog();
     // A button that comes back is below the last line: a log that was at its end stays there.
-    const stick = this.atEnd();
+    const stick = this.logScroll.atEnd();
     for (const message of this.built ? this.messages : [])
       this.replyParts.refreshUndoButton(this.rows.get(message)?.row);
-    if (stick) this.scrollToEnd();
+    if (stick) this.logScroll.toEnd();
   }
 
   /** The task a message answers; one that is in no task (an opening) is a task of its own. */
@@ -2486,7 +2474,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private renderLog(forceEnd = false): void {
     if (!this.built) return;
     this.cancelFrame();
-    const stick = forceEnd || this.atEnd();
+    const stick = forceEnd || this.logScroll.atEnd();
     // Rows of messages that have not changed are kept as they are (no parsing, no new elements); only the rest is built.
     this.computeTasks();
     const logged = this.loggedMessages();
@@ -2513,7 +2501,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     });
     this.renderGuide();
     this.refreshSave();
-    if (stick) this.scrollToEnd();
+    if (stick) this.logScroll.toEnd();
     this.replyParts.followUndo(this.messages, () => this.host.undoMoved?.());
   }
 
@@ -2661,15 +2649,5 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.hintEl.setText(waiting ? t("ui.map_chat_plan_replace_hint") : "");
     this.hintEl.hidden = !waiting;
     this.hintEl.toggleClass("is-hidden", !waiting);
-  }
-
-  /** True when the log is scrolled to its end (or cannot be measured), so a longer reply should keep the end in view. */
-  private atEnd(): boolean {
-    if (!this.built) return true;
-    const gap = this.logEl.scrollHeight - this.logEl.scrollTop - this.logEl.clientHeight;
-    return !Number.isFinite(gap) || gap <= 8;
-  }
-  private scrollToEnd(): void {
-    if (this.built) this.logEl.scrollTop = this.logEl.scrollHeight;
   }
 }

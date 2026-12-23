@@ -480,7 +480,7 @@ test('a card read before opens on the tab it was left on; one not read yet start
 });
 
 test('trees far apart on the map stand close together in 逐層看, in the same order; one beside another stays where it is', () => {
-  const { closeGaps } = replay.load(`${base}/level-view.ts`, { obsidian });
+  const { closeGaps } = replay.load(`${base}/tree-column.ts`);
   const tree = (x, y) => ({ at: { x, y }, layout: { width: 800, height: 400 } });
   const trees = [tree(0, 9000), tree(0, 100), tree(2000, 5000), tree(0, 4000)];
   closeGaps(trees);

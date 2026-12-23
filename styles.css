@@ -3020,8 +3020,6 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-level-tag:is(.is-name > *, .vam-read-head > *, h3 > *) { position: static; flex: none; margin-inline-start: 8px; font-weight: 500; }
 .vam-level-menu .vam-level-tag { display: none; }
 .vam-level-switch.is-fixed { left: 12px; top: 10px; z-index: 2; margin: 0; transform: none; }
-/* While cards are being picked the button that ends it stands there. */
-.vam-canvas.is-level-picking .vam-level-switch.is-fixed { left: 60px; }
 .vam-level-switch.is-away { display: none; }
 .vam-level-switch.is-cut { visibility: hidden; }
 .is-name > .vam-level-status:not(.vam-status-error), .vam-level-menu .is-name > .vam-level-status, .vam-card-name > .vam-level-status { width: 7px; overflow: hidden; font-size: 0; }
@@ -3144,15 +3142,26 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-canvas.is-level-reading .vam-zoom-controls > :is([data-icon="minus"], [data-icon="plus"], .vam-controls-sep, .vam-layout-button), .vam-canvas.is-level-reading:not(.is-level-picking) .vam-zoom-controls > .vam-select-toggle { display: none; }
 /* Picking cards: the bar comes over the empty foot of this view, so no card moves; the ring means "ticked" alone. */
 .vam-canvas.has-selection-bar.is-levels-shown { padding-bottom: 0; }
-.vam-canvas.has-selection-why .vam-level-main { bottom: calc(82px + var(--vam-status-clearance, 0px)); }
+/* The controls stand close to the bar, and the text ends above them. */
+.vam-canvas.has-selection-bar.is-levels-shown:not(.has-selection-why) .vam-zoom-controls { margin-bottom: 34px; }
+/* With room for them they stand in the bar itself, so they cover no card. */
+@container vam-canvas (min-width: 1040px) {
+  .vam-canvas.has-selection-bar.is-levels-shown > .vam-canvas-controls { z-index: 7; }
+  .vam-canvas.has-selection-bar.is-levels-shown.is-levels-shown .vam-zoom-controls { right: auto; bottom: calc(1px + var(--vam-status-clearance, 0px)); left: 180px; margin-bottom: 0; border-color: transparent; box-shadow: none; }
+}
+.vam-canvas.has-selection-bar.is-level-picking .vam-level-main { bottom: calc(96px + var(--vam-status-clearance, 0px)); }
+.vam-canvas.has-selection-bar.is-level-picking.has-selection-why .vam-level-main { bottom: calc(130px + var(--vam-status-clearance, 0px)); }
 .vam-canvas.is-level-picking .is-last.is-last { outline-width: 2px; outline-offset: 2px; }
 .vam-canvas.is-level-picking .is-last.is-last:not(.is-selected) { outline: none; }
 /* Narrow, the bar takes several rows: what floats above it would stand on the cards one wants to tick. */
 @container (max-width: 480px) {
   .vam-canvas.has-selection-bar.is-levels-shown .vam-zoom-controls { display: none; }
-  .vam-canvas.has-selection-bar .vam-level-main { bottom: 132px; }
+  .vam-canvas.has-selection-bar.is-level-picking.is-level-picking .vam-level-main { bottom: 132px; }
 }
-.vam-canvas.is-level-picking .vam-level-dots, .vam-canvas.is-level-reading .vam-tools-mini { display: none; }
+/* 完成選取 at the top left would stand on the name of the tree; the bar and 選取 below end the picking too. */
+.vam-canvas.is-level-picking :is(.vam-level-dots, .vam-tools-mini), .vam-canvas.is-level-reading .vam-tools-mini { display: none; }
+/* The ring goes around the card in one piece, over its sheets of paper. */
+.vam-view .vam-node.is-selected > .vam-depth-sheets { z-index: -1; }
 /* Pushed up by the bar it would stand on the lowest card. */
 .vam-canvas.has-selection-bar.is-levels-shown .vam-map-legend { display: none; }
 .vam-view .vam-level-check { position: absolute; z-index: 1; top: -8px; left: -8px; margin: 0; pointer-events: none; }
@@ -3170,7 +3179,8 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-read-here::before { content: "›"; margin-inline-end: 5px; color: var(--text-muted); font-weight: 400; }
 .is-flow.is-down .vam-read-here { display: block; }
 .is-flow .vam-read-head { min-height: 0; margin-top: 2px; }
-.is-flow .vam-read-line { margin-bottom: 4px; text-wrap: pretty; }
+/* A conclusion keeps the lines it has in the note. */
+.is-flow .vam-read-line { margin-bottom: 4px; overflow-wrap: anywhere; text-wrap: pretty; white-space: pre-line; }
 .vam-read-bar { position: absolute; z-index: 1; inset: 0 12px auto -4px; padding-inline-start: 4px; border-bottom: 1px solid var(--background-modifier-border); background: var(--background-secondary); visibility: hidden; }
 .theme-dark .vam-read-bar { background: var(--background-primary); }
 .is-flow.is-down .vam-read-bar { visibility: visible; }
@@ -3195,13 +3205,18 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .is-flow .vam-related-say { margin-bottom: 24px; }
 .vam-view .is-flow .vam-read-card { grid-template-columns: minmax(0, 1fr) 38%; gap: 0 14px; padding: 11px 18px; }
 .vam-view .is-flow .vam-read-card.is-short { grid-template-columns: 1fr; }
-.is-flow .vam-read-card-said p { text-wrap: pretty; }
+/* What is wider than the page scrolls by itself; the page does not move sideways. */
+.is-flow .vam-read-body table { display: block; width: fit-content; max-width: 100%; overflow-x: auto; }
+.is-flow .vam-read-body :is(td, th) { min-width: 4em; overflow-wrap: break-word; }
+.is-flow .vam-read-body :is(pre, .mermaid, .math-block) { max-width: 100%; overflow-x: auto; }
+.is-flow .vam-read-card { overflow-wrap: anywhere; }
+.is-flow .vam-read-card-said p { text-wrap: pretty; white-space: pre-line; }
 /* The whole map in this look: a card with all it says, and beside it the names of what is in it (flow-layout.ts). */
 .vam-view .vam-level-card.is-whole { padding: 7px 14px; }
 .vam-view .vam-level-card.is-whole.is-root { padding: 14px 16px; }
 .vam-view .vam-level-card.is-whole.is-measuring { height: auto; visibility: hidden; }
 .is-whole > .vam-level-said > .vam-level-title { white-space: normal; }
-.is-whole > .vam-level-said > .vam-level-line { color: var(--text-normal); font-size: 14px; line-height: 1.4; text-wrap: pretty; }
+.is-whole > .vam-level-said > .vam-level-line { overflow-wrap: anywhere; white-space: pre-line; color: var(--text-normal); font-size: 14px; line-height: 1.4; text-wrap: pretty; }
 .is-whole.is-root > .vam-level-said > .vam-level-line { font-size: 15px; line-height: 1.5; }
 .vam-view .is-whole .vam-level-title > .vam-level-tag { position: static; display: inline-block; margin-inline-start: 8px; vertical-align: 1px; }
 .vam-level-inside { position: absolute; color: var(--text-muted); font-size: 13.5px; line-height: 1.6; }

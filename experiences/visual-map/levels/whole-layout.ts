@@ -17,6 +17,12 @@ export interface WholeLayout {
   inside?: ReadonlyMap<string, LevelBox>;
   /** On a narrow screen: everything under each other. */
   stacked?: boolean;
+  /** The topic says so much that it stands over its cards, not beside them. */
+  above?: boolean;
+  /** A topic without cards below it: a row like any other card, without a frame. */
+  loose?: boolean;
+  /** The names stand beside their card, not under it. */
+  beside?: boolean;
   /** Title sizes in map units, by level. */
   fonts: readonly [number, number, number];
   /** The third level is put away: its titles would be too small to read. */
@@ -45,9 +51,9 @@ export interface Heights {
   names: (id: string) => number;
 }
 
-/** Free screen above the map (the tree's name) and below it (the zoom buttons). */
+/** Free screen above the map (the tree's name) and below it (the zoom buttons; the bar of picked cards, which is taller). */
 export const LEVEL_TOP = 58;
-export const LEVEL_FOOT = 84;
+export const LEVEL_FOOT = 96;
 /** A title smaller than this on the screen can't be read. */
 const READABLE = 12;
 const NAME_FONT = 16;

@@ -6,14 +6,12 @@ import { pressTag } from "../card-marks";
 import type { LevelCard } from "./level-face";
 import type { LevelTree } from "./level-tree";
 import type { LevelViewHost } from "./level-view";
-import { headingKey, isDull, partsOf, saysMore } from "./text-outline";
-
-/** A part name on this many cards of a map comes from a template: it does not say what one of them is about. */
-const SHARED_NAME = 3;
+import { MapWords, readWords, type CardPart, type NoteWords } from "./card-words";
+import { partsOf, saysMore, withoutRepeat } from "./text-outline";
 
 export class LevelCards {
-  private parts = new Map<string, { text: string; parts: readonly string[] }>();
-  private shared = new Set<string>();
+  private words = new Map<string, { text: string; words: NoteWords }>();
+  private template = new MapWords();
   /** `treeOf`: the tree a card stands in. `flows`: the look read from top to bottom. */
   constructor(
     private readonly host: Pick<LevelViewHost, "session" | "plain" | "mapCanvas" | "suggested">,
@@ -25,7 +23,7 @@ export class LevelCards {
   }
   /** Another map: nothing kept is true of it. */
   forget(): void {
-    this.parts.clear();
+    this.words.clear();
   }
 
   of(id: string): LevelCard {
@@ -47,11 +45,14 @@ export class LevelCards {
     return {
       id,
       title: this.titleOf(id),
-      line: summary ? cardSummary(summary) : "",
+      line: summary ? this.lines(cardSummary(summary)) : "",
       points: shown && !said ? [unsaidSummary(summary, shown.preview), shown.preview].filter(Boolean).join("\n\n") : "",
       body:
         note && saysMore(note.detail, summary)
-          ? [note.detailLead, note.detail && this.host.suggested().cards.textWithout(id, note.detail)]
+          ? [
+              note.detailLead,
+              note.detail && this.host.suggested().cards.textWithout(id, this.ownText(note.detail, summary))
+            ]
               .filter(Boolean)
               .join("\n\n")
           : "",
@@ -61,30 +62,36 @@ export class LevelCards {
       ...(this.flows() ? { change: "" } : {}),
       kind: drawn?.querySelector(".vam-hypothesis-tag")?.textContent ?? "",
       below,
-      parts: below.length
-        ? []
-        : this.partsIn(id, note?.detail ?? "").filter(part => !this.shared.has(headingKey(part))),
+      parts: below.length ? [] : this.template.beside(this.wordsOf(id, note?.detail ?? ""), this.titleOf(id)),
       note,
       color: note?.color,
       text: false
     };
   }
-  /** What a card without cards below has inside, by the names of its parts; those that say nothing about it are left out. */
-  private partsIn(id: string, text: string): readonly string[] {
-    const known = this.parts.get(id);
-    if (known?.text === text) return known.parts;
-    const parts = partsOf(text).filter(part => !isDull(part));
-    this.parts.set(id, { text, parts });
-    return parts;
+  /** A blank line of a conclusion is no line of its own on a card. */
+  private lines(summary: string): string {
+    return this.flows() ? summary.replace(/\n\s*\n/g, "\n") : summary;
   }
-  /** How many cards of the map have a part of this name. */
+  private ownText(detail: string, summary: string): string {
+    return this.flows() ? withoutRepeat(detail, summary) : detail;
+  }
+  private wordsOf(id: string, text: string): NoteWords {
+    const known = this.words.get(id);
+    if (known?.text === text) return known.words;
+    const words = readWords(text);
+    this.words.set(id, { text, words });
+    return words;
+  }
+  /** Reads what all cards of the map have inside: a name on several of them says nothing about one. */
   countNames(ids: Iterable<string>): void {
     const { notes } = this.host.session();
-    const count = new Map<string, number>();
-    for (const id of ids)
-      for (const key of new Set(this.partsIn(id, notes.get(id)?.detail ?? "").map(headingKey)))
-        count.set(key, (count.get(key) ?? 0) + 1);
-    this.shared = new Set([...count].filter(([, cards]) => cards >= SHARED_NAME).map(([key]) => key));
+    this.template = new MapWords([...ids].map(id => this.wordsOf(id, notes.get(id)?.detail ?? "")));
+  }
+  /** The line over the text of a card: all its parts, since it leads to them; with cards below, those that say something. */
+  partsOf({ body, below }: LevelCard): readonly CardPart[] {
+    return partsOf(body)
+      .filter(name => !below.length || !this.template.isTemplate(name))
+      .map(name => this.template.part(name));
   }
   titleOf(id: string): string {
     const node = this.map?.nodes.find(item => item.id === id);

@@ -100,7 +100,14 @@ export function wholeLines(tree: LevelTree, direction: LayoutKind, layout: Whole
   const add = (d: string): void => void (d && lines.push({ d }));
   const root = layout.boxes.get(tree.rootId)!;
   const drawn = (id: string): string[] => tree.kids(id).filter(kid => layout.boxes.has(kid));
-  if (layout.stacked) {
+  // Under its card a line would say nothing the place of the names does not say.
+  for (const [id, { x, w, y, h }] of (layout.beside && layout.inside) || []) {
+    const card = layout.boxes.get(id)!;
+    const right = x > card.x;
+    const from = right ? card.x + card.w + 5 : card.x;
+    add(`M ${from} ${y + h / 2} H ${right ? x - 5 : x + w + 5}`);
+  }
+  if (layout.stacked || layout.above) {
     // One line down the left side, a branch to each card.
     const kids = drawn(tree.rootId).map(id => layout.boxes.get(id)!);
     if (!kids.length) return lines;
@@ -117,14 +124,7 @@ export function wholeLines(tree: LevelTree, direction: LayoutKind, layout: Whole
         drawn(tree.rootId).map(id => boxOf(layout.boxes.get(id)!))
       )
     );
-  // Under its card a line would say nothing the place of the names does not say.
   const beside = direction === "right" || direction === "left";
-  for (const [id, { x, w, y, h }] of (beside && layout.inside) || []) {
-    const card = layout.boxes.get(id)!;
-    const right = x > card.x;
-    const from = right ? card.x + card.w + 5 : card.x;
-    add(`M ${from} ${y + h / 2} H ${right ? x - 5 : x + w + 5}`);
-  }
   // Here the line may reach a card at its lower edge.
   const fromBelow = direction === "up" || direction === "radial" || direction === "fishbone";
   for (const id of layout.boxes.keys()) {

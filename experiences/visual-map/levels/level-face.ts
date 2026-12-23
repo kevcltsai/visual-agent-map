@@ -3,6 +3,7 @@ import { t } from "../../../i18n";
 import type { Note } from "../../../repository";
 import { paintCardDepth } from "../card-depth";
 import { paintCardTrust } from "../card-trust";
+import type { CardPart } from "./card-words";
 import type { LevelBox, LevelFace } from "./whole-layout";
 
 export interface LevelCard {
@@ -25,8 +26,8 @@ export interface LevelCard {
   /** Why the last run failed, in plain words. */
   failed: string;
   below: ReadonlyArray<{ id: string; title: string }>;
-  /** The parts of its own text by name, for a card with nothing below it. */
-  parts: readonly string[];
+  /** What its own text has inside, by names that say something about it, for a card with nothing below it (card-words.ts). */
+  parts: readonly CardPart[];
   note: Note | undefined;
   color: string | undefined;
   /** What the user chose under 「樣式」 besides the colour. */

@@ -4,7 +4,8 @@ import { t } from "../../../i18n";
 import { paintCardTrust } from "../card-trust";
 import { drawTag, paintCardMarks, type LevelCard } from "./level-face";
 import { drawFailure, drawSuggested, type ReadingActions, type ReadingPage } from "./reading-page";
-import { endPart, headingKey, opensWithConclusion, partsOf, shortName } from "./text-outline";
+import type { CardPart } from "./card-words";
+import { endPart, headingKey, opensWithConclusion, shortName } from "./text-outline";
 
 /** Where reading goes from the end of a page. */
 export interface NextCard {
@@ -14,6 +15,8 @@ export interface NextCard {
   kind: "below" | "next" | "block";
 }
 export interface FlowPage extends ReadingPage {
+  /** The parts of the card's own text, in the line above it. */
+  parts: readonly CardPart[];
   next: NextCard | null;
   /** The card of this map a link in its text led here from. */
   cameFrom: string | null;
@@ -53,11 +56,10 @@ export function drawReadingFlow(parent: HTMLElement, page: FlowPage, actions: Fl
   if (card.line && (kids.length || !text || !opensWithConclusion(text)))
     flow.createDiv({ cls: "vam-read-line", text: card.line, attr: { dir: "auto" } });
   if (card.failed) drawFailure(flow, card, actions);
-  const parts = partsOf(card.body);
   const body: { el: HTMLElement | null } = { el: null };
   // From a list beside the text a press on its line leads back to the page, at that part.
   const toPart = (name?: string): void => (list ? actions.toText(name) : scrollToPart(flow, body.el, name));
-  const rows = [flow, bar].map(into => drawParts(into, page, text ? parts : null, toPart, actions));
+  const rows = [flow, bar].map(into => drawParts(into, page, text ? page.parts : null, toPart, actions));
   if (page.show === "related") actions.relatedList(flow, card.id);
   else if (page.show === "suggested") drawSuggested(flow, page.suggested, actions);
   else {
@@ -120,7 +122,7 @@ function drawHead(flow: HTMLElement, card: LevelCard, actions: FlowActions): voi
 function drawParts(
   into: HTMLElement,
   page: FlowPage,
-  parts: readonly string[] | null,
+  parts: readonly CardPart[] | null,
   toPart: (name?: string) => void,
   actions: FlowActions
 ): HTMLElement | null {
@@ -149,16 +151,17 @@ function drawParts(
 /** Parts of a text: grey words with dots between them, so they are never taken for cards. */
 export function drawNames(
   into: HTMLElement,
-  names: readonly string[],
-  press: (event: MouseEvent, name: string) => void,
+  parts: readonly CardPart[],
+  press: (event: MouseEvent, at: string) => void,
   short: (name: string) => string = name => name
 ): void {
-  names.forEach((name, i) => {
+  parts.forEach(({ text, at }, i) => {
     const one = into.createSpan("vam-read-part");
-    const el = button(one, short(name), event => press(event, name));
-    el.dataset.part = headingKey(name);
-    if (short(name) !== name) el.title = name;
-    if (i < names.length - 1) one.createSpan({ cls: "vam-read-dot", text: "·", attr: { "aria-hidden": "true" } });
+    const said = short(text);
+    const el = button(one, said, event => press(event, at));
+    el.dataset.part = headingKey(at);
+    if (said !== at) el.title = at;
+    if (i < parts.length - 1) one.createSpan({ cls: "vam-read-dot", text: "·", attr: { "aria-hidden": "true" } });
   });
 }
 /** A dot at the end of a line joins nothing: it goes, now that the names stand in their lines. */
@@ -354,9 +357,16 @@ const topIn = (flow: HTMLElement, el: HTMLElement): number =>
 /** The line with the names stands over the top of the text by then. */
 const UNDER_BAR = 44;
 
+/** The point or the row of a table that starts with these words. */
+const startsWith = (body: HTMLElement | null, key: string): HTMLElement | undefined =>
+  Array.from(body?.querySelectorAll<HTMLElement>("li, p, td") ?? []).find(el =>
+    headingKey(el.textContent ?? "").startsWith(key)
+  );
+
 function scrollToPart(flow: HTMLElement, body: HTMLElement | null, name?: string): void {
   const own = flow.querySelector<HTMLElement>(".vam-read-own") ?? body;
-  const to = (name && headingsIn(body).get(headingKey(name))) || own;
+  const key = name ? headingKey(name) : "";
+  const to = (key && (headingsIn(body).get(key) ?? startsWith(body, key))) || own;
   if (to) flow.scrollTop = topIn(flow, to) - UNDER_BAR;
 }
 

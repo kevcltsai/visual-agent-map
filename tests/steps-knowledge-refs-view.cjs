@@ -441,3 +441,18 @@ test('a change of the original while the references are being read is seen: it i
   await during(async () => h.view.knowledgeRefLayer.invalidateKnowledgeRefs('Notes/Other.md'));
   assert.equal(reads, 1);
 });
+
+test('the original is renamed in Obsidian: the reference that could not be read in between is read again when the other map is saved', async () => {
+  const h = await harness();
+  await h.settle();
+  const real = h.repo.knowledgeRefIO.bind(h.repo), layer = h.view.knowledgeRefLayer;
+  let gone = true;
+  h.repo.knowledgeRefIO = () => { const io = real(); return { ...io, readNote: async path => (gone ? null : io.readNote(path)) }; };
+  layer.invalidateKnowledgeRefs(); await h.settle();
+  assert.ok(refEls(h)[0].hasClass('is-unavailable'), 'renamed, the other map not saved yet');
+  gone = false;
+  layer.invalidateKnowledgeRefs('Notes/Other.md'); layer.invalidateKnowledgeRefs(h.view.path); await h.settle();
+  assert.ok(refEls(h)[0].hasClass('is-unavailable'), 'other files do not start a read');
+  layer.invalidateKnowledgeRefs('Agent Workspace/Mind Maps/Other/Map.md'); await h.settle();
+  assert.equal(refEls(h)[0].hasClass('is-unavailable'), false);
+});

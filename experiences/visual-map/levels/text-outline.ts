@@ -21,8 +21,6 @@ interface Known {
   log: Set<string>;
   /** Not about the topic itself. */
   other: Set<string>;
-  /** Parts every note can have: they do not say what this one is about. */
-  dull: Set<string>;
 }
 let known: Known | undefined;
 /** Built on first use: it reads the dictionaries. */
@@ -39,26 +37,6 @@ function sections(): Known {
       ["detail.research_next", "detail.open_questions_to_check"],
       ["Worth researching next", "Open questions to check"],
       ["待確認", "待確認事項", "AI 建議"]
-    ),
-    dull: names(
-      ["detail.background_and_mechanism", "detail.disagreements_and_limits"],
-      ["Background and mechanism", "Disagreements and limits", "Limits", "What is still uncertain", "A worked example"],
-      [
-        "限制",
-        "限制與待確認",
-        "還不確定的地方",
-        "還有爭議的地方",
-        "哪裡還有爭議",
-        "不確定與爭議處",
-        "還不能說死的地方",
-        "有爭議的地方",
-        "一個完整例子",
-        "常見例子對照",
-        "照著做的步驟",
-        "照著看的例子",
-        "怎麼回應",
-        "自己怎麼查"
-      ]
     )
   });
 }
@@ -68,8 +46,23 @@ export function endPart(heading: string): "sources" | "log" | null {
   const key = headingKey(heading);
   return sections().sources.has(key) ? "sources" : sections().log.has(key) ? "log" : null;
 }
-/** A heading that does not say what a card is about: left out where names stand for the card, never in the text itself. */
-export const isDull = (heading: string): boolean => sections().dull.has(headingKey(heading));
+/** A part that every note can have: its conclusion, its sources, its log, what is still open. */
+export function knownName(heading: string): boolean {
+  const key = headingKey(heading);
+  return Object.values(sections()).some((names: Set<string>) => names.has(key));
+}
+/** A piece of a note as it reads: a link by its words, nothing bold or marked, no picture. */
+export const plainWords = (text: string): string =>
+  text
+    .replace(/!\[[^\]]*\]\([^)]*\)|!\[\[[^\]]*\]\]/g, "")
+    .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[\^[^\]]*\]/g, "")
+    .replace(/\*\*|__|==|[*`]/g, "")
+    .trim();
+/** Without what is not read: comments and blocks of code. */
+export const tidyText = (markdown: string): string =>
+  markdown.replace(/<!--[\s\S]*?-->|%%[\s\S]*?%%/g, "").replace(/^[ \t]*(```+|~~~+)[\s\S]*?^[ \t]*\1.*$/gm, "");
 
 interface Heading {
   level: number;
@@ -85,13 +78,7 @@ function headings(markdown: string): Heading[] {
     if (heading)
       found.push({
         level: heading[1].length,
-        // As it reads: a link by its words, nothing bold or marked.
-        text: heading[2]
-          .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1")
-          .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-          .replace(/\[\^[^\]]*\]/g, "")
-          .replace(/\*\*|__|==|[*`]/g, "")
-          .trim()
+        text: plainWords(heading[2])
       });
   }
   return found;
@@ -115,7 +102,11 @@ export function partsOf(markdown: string): string[] {
 }
 
 const wordsOnly = (text: string): string => foldSearchText(text.replace(/[^\p{L}\p{N}]+/gu, ""));
-/** A text that only says the sentence of the card again, under a heading or not, says nothing more than the card. */
+/** Pictures, tables, code and links count, whatever stands around them. */
+const HAS_MORE = /!\[|\]\(|```|~~~|^\s*\|/m;
+const isSaid = (text: string, line: string): boolean =>
+  !HAS_MORE.test(text) && wordsOnly(plainWords(line)).includes(wordsOnly(plainWords(text)));
+/** A text that only says the sentence of the card again, or a part of it, under a heading or not, says nothing more than the card. */
 export function saysMore(markdown: string | undefined, line: string): boolean {
   if (!markdown?.trim()) return false;
   const text = markdown
@@ -124,9 +115,13 @@ export function saysMore(markdown: string | undefined, line: string): boolean {
     .filter(each => !/^#{1,6}\s/.test(each))
     .join("\n")
     .trim();
-  if (isPlaceholder(text)) return false;
-  // Pictures and links count, whatever stands around them.
-  return !line || /!\[|\]\(/.test(text) || wordsOnly(text) !== wordsOnly(line);
+  return !isPlaceholder(text) && (!line || !isSaid(text, line));
+}
+/** The text without a first paragraph that only says the sentence of the card again. */
+export function withoutRepeat(markdown: string, line: string): string {
+  const [, before = "", first = ""] =
+    /^((?:\s|<!--[\s\S]*?-->)*)([^\s#<][\s\S]*?)(?=\n\s*\n|\n#|$)/.exec(markdown) ?? [];
+  return line && first && isSaid(first, line) ? markdown.slice(before.length + first.length).trim() : markdown;
 }
 
 /** The text starts with its own conclusion: the sentence of the card would say it twice. */

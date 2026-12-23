@@ -10,7 +10,9 @@ const base = 'experiences/visual-map/levels';
 const outline = replay.load(`${base}/text-outline.ts`);
 const { LevelTree } = replay.load(`${base}/level-tree.ts`);
 const { saidLayout, textWidth } = replay.load(`${base}/whole-layout.ts`);
-const { flowColumns, flowLayout, WIDEST } = replay.load(`${base}/flow-layout.ts`);
+const { flowColumns, flowLayout, looseLayout, looseWidth, topicSize, WIDEST } = replay.load(`${base}/flow-layout.ts`);
+const { inColumn } = replay.load(`${base}/tree-column.ts`);
+const { MapWords, readWords } = replay.load(`${base}/card-words.ts`);
 const { trunkPath, levelWith } = replay.load(`${base}/trunk.ts`);
 const { menuLayout } = replay.load(`${base}/menu-layout.ts`);
 const { wholeLines } = replay.load(`${base}/level-lines.ts`);
@@ -24,8 +26,6 @@ test('the parts of a text: its own headings on the highest level; what every not
   assert.deepEqual(plain(outline.partsOf(note)), ['為什麼', '怎麼做：步驟']);
   assert.deepEqual(plain(outline.partsOf('## Core conclusions\nSo.\n### Why\n### How\n## Sources\n### Web')), ['Why', 'How'], 'one level down when the top has only what every note has');
   assert.deepEqual(plain(outline.partsOf('No heading at all.')), []);
-  assert.equal(outline.isDull('限制'), true);
-  assert.equal(outline.isDull('為什麼現在更需要它'), false);
   assert.deepEqual([outline.endPart('來源'), outline.endPart('Update log'), outline.endPart('來源怎麼分級')], ['sources', 'log', null]);
 });
 
@@ -35,6 +35,11 @@ test('the conclusion is not read twice: a text that opens with it, and one that 
   assert.equal(outline.saysMore('## 核心結論\n**先分清楚**，再判斷。', '先分清楚，再判斷'), false);
   assert.equal(outline.saysMore('尚未形成結論', ''), false);
   assert.equal(outline.saysMore('先分清楚，再判斷。因為…', '先分清楚，再判斷'), true);
+  assert.equal(outline.saysMore('先分清楚', '先分清楚，再判斷'), false, 'a part of it');
+  assert.equal(outline.saysMore('尚未形成结论', ''), false);
+  assert.equal(outline.saysMore('先分清楚\n\n| a | b |\n|---|---|\n| 1 | 2 |', '先分清楚'), true, 'a table is more');
+  assert.equal(outline.withoutRepeat('<!-- x -->\n先分清楚，再判斷。\n\n因為…', '先分清楚，再判斷'), '因為…');
+  for (const text of ['## 為什麼\n先分清楚', '別的話。\n\n先分清楚', '先分清楚，因為…']) assert.equal(outline.withoutRepeat(text, '先分清楚'), text);
   assert.equal(outline.saysMore('![[a.png]]\n先分清楚', '先分清楚'), true, 'a picture is more');
 });
 
@@ -43,6 +48,23 @@ test('a long name stands for itself by what comes before its colon; without one 
   assert.equal(outline.shortName('定義：有理由'), '定義：有理由');
   const long = '開一家小型文青咖啡廳要準備多少錢';
   assert.equal(outline.shortName(long), long);
+});
+
+const besides = (texts, title = '一張卡') => { const notes = texts.map(readWords); return plain(new MapWords(notes).beside(notes[0], title)).map(({ text }) => text); };
+test('beside a card: its sections, else its smaller headings, else how its points start, else the first column of a table', () => {
+  assert.deepEqual(besides(['## 核心結論\n一句。\n## 為什麼現在更需要它\n## 1. 怎麼開始\n## 還有爭議的地方\n## 來源\n### 某網站']), ['為什麼現在更需要它', '怎麼開始']);
+  assert.deepEqual(besides(['## 關鍵知識\n### 選穩定的行為\n### 寫成小步驟\n## 證據與來源\n### 某研究']), ['選穩定的行為', '寫成小步驟']);
+  assert.deepEqual(besides(['## 關鍵知識\n- **受詞**：…\n- ==感官動詞== 是…\n- 被動語態：補 to\n- 這是一整句話，沒有重點。\n## 限制\n- **樣本**：小']), ['受詞', '感官動詞', '被動語態']);
+  assert.deepEqual(besides(['| 部位 | 熱量 |\n|---|---|\n| **菲力** | 200 |\n| 肋眼 | 300 |']), ['菲力', '肋眼']);
+  assert.deepEqual(besides(['一整篇散文，沒有標題也沒有重點。']), []);
+  assert.deepEqual(besides(['```\n## 不是標題\n## 也不是\n```\n- 2024：一\n- 30%：二\n- 一張卡：三\n- 甲乙：四']), [], 'code, years, numbers and the name of the card itself are no names; one alone says too little');
+});
+test('a name that three cards of a map have says nothing about one of them; before a colon, it leaves what comes after', () => {
+  const note = who => `## 時代背景：從${who}到維也納\n## 欣賞方法\n## ${who}的失聰\n`;
+  assert.deepEqual(besides([note('波昂')]), ['時代背景：從波昂到維也納', '欣賞方法', '波昂的失聰']);
+  assert.deepEqual(besides([note('波昂'), note('薩爾斯堡'), note('羅勞')]), ['從波昂到維也納', '波昂的失聰']);
+  const [part] = new MapWords([]).beside(readWords('## 1. 先看 **租金**\n## 再看人流'), '');
+  assert.deepEqual(plain(part), { text: '先看 租金', at: '1. 先看 租金' }, 'a press leads to the heading as it stands in the text');
 });
 
 // ---- Where everything stands -------------------------------------------------------------------------------------------------------
@@ -89,8 +111,44 @@ test('the screen alone decides the columns: they stay together on a very wide on
   for (const width of [800, 1100, 1700]) assert.ok(total(flowColumns(width, true)) <= width);
   assert.ok(Math.abs(total(flowColumns(2540, true)) - WIDEST) < 1);
   assert.equal(flowColumns(600, true).stacked, true);
-  assert.ok(flowColumns(1700, true, true).topic > flowColumns(1700, true).topic, 'a very long conclusion of the topic gets a wider column');
+  assert.deepEqual([[], ['字'.repeat(100)], ['短', '字'.repeat(101)], ['字'.repeat(401)]].map(topicSize), ['short', 'short', 'long', 'above']);
+  assert.ok(flowColumns(1000, true, 'long').topic > flowColumns(1000, true).topic, 'a long conclusion of the topic gets a wider column');
+  const above = flowColumns(1000, true, 'above');
+  assert.equal(above.topic, 1000 - 48, 'a very long one the whole width');
   assert.equal(flowColumns(1700, false).names, 0, 'no names on the whole map: no empty column');
+});
+
+test('a topic that says very much stands over its cards; none covers another, and each card has its branch', () => {
+  const nodes = cards(6, 2), tree = new LevelTree('root', nodes, [], 'left');
+  const layout = flowLayout({ tree, direction: 'left', height: 900, columns: flowColumns(1200, true, 'above'), heights });
+  const all = [...layout.boxes.values(), ...layout.inside.values()];
+  all.forEach((a, i) => all.slice(i + 1).forEach(b => assert.equal(covers(a, b), false)));
+  const root = layout.boxes.get('root');
+  for (const id of tree.kids('root')) assert.ok(layout.boxes.get(id).y >= root.y + root.h);
+  assert.equal(wholeLines(tree, 'left', layout).length, layout.inside.size + 1 + 6);
+});
+test('one tree fills the screen; with others it is as tall as its words, its topic at the top', () => {
+  const nodes = cards(3, 2), tree = new LevelTree('root', nodes, [], 'right'), columns = flowColumns(1700, true);
+  const of = alone => flowLayout({ tree, direction: 'right', height: 1000, columns, heights, alone });
+  assert.ok(of(true).height > of(false).height);
+  assert.ok(of(false).boxes.get('root').y < 24, 'level with a card that is nearly there');
+  const long = new LevelTree('root', cards(20, 2), [], 'right');
+  assert.equal(flowLayout({ tree: long, direction: 'right', height: 700, columns, heights }).boxes.get('root').y < 24, true, 'more than a screen: the topic is on the first one');
+});
+test('the trees of a map follow each other in one column; topics without cards are rows close together; what is not a tree stays free', () => {
+  const tree = (x, y, loose) => ({ at: { x, y }, layout: { width: 800, height: 400, loose } });
+  const trees = [tree(50, 100), tree(2000, 120), tree(0, 9000, true), tree(0, 9100, true)];
+  inColumn(trees, []);
+  assert.deepEqual(trees.map(({ at }) => at.x), [0, 0, 0, 0]);
+  const gaps = trees.slice(1).map(({ at }, i) => at.y - trees[i].at.y - 400);
+  assert.ok(gaps[0] < 110 && gaps[1] < gaps[0] && gaps[2] < gaps[1], String(gaps));
+  const picture = { x: 100, y: 700, w: 300, h: 300 };
+  inColumn(trees, [picture]);
+  for (const { at } of trees) assert.equal(covers({ ...at, w: 800, h: 400 }, picture), false);
+  assert.deepEqual(trees.slice(1).map(({ at }, i) => at.y - trees[i].at.y - 400), gaps, 'a picture makes no hole in the column');
+  const columns = flowColumns(1200, true), row = looseLayout('a1', columns, heights);
+  assert.equal(row.boxes.get('a1').w, looseWidth(columns));
+  assert.equal(covers(row.boxes.get('a1'), row.inside.get('a1')), false);
 });
 
 // ---- The lines ---------------------------------------------------------------------------------------------------------------------
@@ -169,7 +227,7 @@ function page(more, said = []) {
   const into = dom.element('div');
   const card = { ...blank, id: 'a', title: 'A', line: 'So it is.', ...more.card };
   const actions = { naming: () => false, marks() {}, tools: () => said.push('tools'), more() {}, markdown: text => said.push(['text', text]), relatedBack() {}, open: (_event, id, part) => said.push(['open', id, part]), press: (_event, id) => said.push(['press', id]), menu() {}, goOn: id => said.push(['on', id]), up: () => said.push('up'), whole: () => said.push('whole'), show: what => said.push(['show', what]), backToText: () => said.push('text again'), toText: part => said.push(['to text', part]), relatedList() {} };
-  drawReadingFlow(into, { card, path: [{ id: 'r', title: 'Root' }], kids: [], show: 'text', beside: 'text', suggested: [], related: true, next: null, cameFrom: null, ...more, card }, actions);
+  drawReadingFlow(into, { card, path: [{ id: 'r', title: 'Root' }], kids: [], show: 'text', beside: 'text', suggested: [], related: true, next: null, cameFrom: null, parts: [], ...more, card }, actions);
   const buttons = dom.findAll(into, el => el.tag === 'button');
   return { said, has: name => !!into.querySelector(`.${name}`), press: text => buttons.find(el => dom.texts(el).join('').includes(text)).click() };
 }
@@ -195,9 +253,9 @@ test('from a link in a text the way back leads to that text first', () => {
   assert.equal(linked.said.at(-1), 'text again');
 });
 test('beside the text (related cards) the line with 「text」 stays and leads back; the end offers no next card there', () => {
-  const next = { id: 'n', title: 'N', kind: 'next' }, card = { body: '## Why\nBecause.' };
-  assert.equal(page({ card, next }).has('is-next'), true);
-  const list = page({ card, next, show: 'related' });
+  const next = { id: 'n', title: 'N', kind: 'next' }, card = { body: '## Why\nBecause.' }, parts = [{ text: 'Why', at: 'Why' }];
+  assert.equal(page({ card, parts, next }).has('is-next'), true);
+  const list = page({ card, parts, next, show: 'related' });
   assert.equal(list.has('is-next'), false);
   list.press('Why');
   assert.deepEqual(plain(list.said.at(-1)), ['to text', 'Why']);

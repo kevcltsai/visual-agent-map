@@ -14,21 +14,29 @@ const WIDEST_GAP = 22;
 
 export interface FlowColumns {
   stacked: boolean;
+  above: boolean;
   topic: number;
   card: number;
   names: number;
   /** Between the topic and the cards, and between a card and its names. */
   gaps: readonly [number, number];
 }
-/** `long`: the topic says so much that it would be taller than the screen; its column is wider then. */
-export function flowColumns(width: number, names: boolean, long = false): FlowColumns {
+/** How much the topics of a map say, by the longest: every tree of a map has the same columns. "above": too much for a column. */
+export type TopicSize = "short" | "long" | "above";
+export function topicSize(conclusions: readonly string[]): TopicSize {
+  const longest = Math.max(0, ...conclusions.map(line => line.length));
+  return longest > 400 ? "above" : longest > 100 ? "long" : "short";
+}
+export function flowColumns(width: number, names: boolean, size: TopicSize = "short"): FlowColumns {
   const room = Math.min(WIDEST, Math.max(240, width - SIDES));
   if (width < STACKED)
-    return { stacked: true, topic: room, card: room - INDENT, names: room - INDENT - 12, gaps: [14, 5] };
-  const topic = long ? Math.min(460, room * 0.3) : Math.min(270, Math.max(166, room * 0.17));
+    return { stacked: true, above: false, topic: room, card: room - INDENT, names: room - INDENT - 12, gaps: [14, 5] };
+  const above = size === "above";
+  const topic = above ? room : Math.min(270, Math.max(size === "long" ? 250 : 166, room * 0.17));
   const inside = names ? Math.min(560, Math.max(240, room * 0.35)) : 0;
-  const gaps = [30, names ? 18 : 0] as const;
-  return { stacked: false, topic, card: room - topic - inside - gaps[0] - gaps[1], names: inside, gaps };
+  const gaps = [above ? 14 : 30, names ? 18 : 0] as const;
+  const left = above ? INDENT : topic + gaps[0];
+  return { stacked: false, above, topic, card: room - left - inside - gaps[1], names: inside, gaps };
 }
 const INDENT = 16;
 /** On a very wide screen the columns stay as near to each other as the eye can follow, in the middle. */
@@ -40,10 +48,12 @@ export interface FlowInput {
   height: number;
   columns: FlowColumns;
   heights: Heights;
+  /** The only one of its map: it fills the screen. Others are as tall as their words, so the next one is in sight. */
+  alone?: boolean;
 }
 
-export function flowLayout({ tree, direction, height, columns, heights }: FlowInput): WholeLayout {
-  const { stacked, topic, card, names, gaps } = columns;
+export function flowLayout({ tree, direction, height, columns, heights, alone = true }: FlowInput): WholeLayout {
+  const { stacked, above, topic, card, names, gaps } = columns;
   const { card: cardHeight, names: namesHeight } = heights;
   const branches = tree.kids(tree.rootId);
   const boxes = new Map<string, LevelBox>();
@@ -68,8 +78,10 @@ export function flowLayout({ tree, direction, height, columns, heights }: FlowIn
   } else {
     const tall = branches.map(id => Math.max(cardHeight(id), namesHeight(id)));
     const least = tall.reduce((sum, h) => sum + h, 0);
-    const gap = Math.min(WIDEST_GAP, Math.max(GAP, (room - least) / Math.max(1, branches.length - 1)));
-    const left = topic + gaps[0];
+    const spare = alone && !above ? (room - least) / Math.max(1, branches.length - 1) : 0;
+    const gap = Math.min(WIDEST_GAP, Math.max(GAP, spare));
+    const left = above ? INDENT : topic + gaps[0];
+    if (above) y = rootH + gaps[0];
     branches.forEach((id, i) => {
       const h = cardHeight(id),
         beside = namesHeight(id);
@@ -77,21 +89,51 @@ export function flowLayout({ tree, direction, height, columns, heights }: FlowIn
       if (beside) inside.set(id, { x: left + card + gaps[1], y: y + (tall[i] - beside) / 2, w: names, h: beside });
       y += tall[i] + gap;
     });
-    // Beside the middle of its cards, and on the first screen where they run on below it.
-    const middle = levelWith(
-      Math.min(y - gap, room) / 2,
-      branches.map(id => boxes.get(id)!).map(box => box.y + box.h / 2)
-    );
-    boxes.set(tree.rootId, { x: 0, y: Math.max(0, middle - rootH / 2), w: topic, h: rootH });
+    // Beside the middle of its cards; at the top where they run on below the screen or another tree follows.
+    const end = y - gap;
+    const cards = branches.map(id => boxes.get(id)!).map(box => box.y + box.h / 2);
+    const middle = levelWith(alone && end <= room ? end / 2 : rootH / 2, cards);
+    boxes.set(tree.rootId, { x: 0, y: above ? 0 : Math.max(0, middle - rootH / 2), w: topic, h: rootH });
     const width = left + card + (names ? gaps[1] + names : 0);
-    if (direction === "left") for (const box of [...boxes.values(), ...inside.values()]) box.x = width - box.x - box.w;
+    if (direction === "left" && !above)
+      for (const box of [...boxes.values(), ...inside.values()]) box.x = width - box.x - box.w;
   }
+  return asDrawn(boxes, inside, { stacked, above, beside: !stacked });
+}
+
+/** Its card takes the place of the topic too. */
+export const looseWidth = ({ stacked, above, topic, card, gaps }: FlowColumns): number =>
+  stacked ? topic : card + (above ? INDENT : topic + gaps[0]);
+/** A topic without cards below it: one row over the whole width, with what is in it beside or under it. */
+export function looseLayout(id: string, columns: FlowColumns, heights: Heights): WholeLayout {
+  const { stacked, gaps } = columns;
+  const card = looseWidth(columns);
+  const h = heights.card(id),
+    names = heights.names(id);
+  const tall = stacked ? h : Math.max(h, names);
+  const boxes = new Map<string, LevelBox>([[id, { x: 0, y: (tall - h) / 2, w: card, h }]]);
+  const inside = new Map<string, LevelBox>();
+  if (names)
+    inside.set(
+      id,
+      stacked
+        ? { x: 12, y: h + gaps[1] + 3, w: card - 12, h: names }
+        : { x: card + gaps[1], y: (tall - names) / 2, w: columns.names, h: names }
+    );
+  return { ...asDrawn(boxes, inside, { stacked, beside: !stacked }), loose: true, fonts: [15.5, 15.5, 13] };
+}
+
+function asDrawn(
+  boxes: Map<string, LevelBox>,
+  inside: Map<string, LevelBox>,
+  how: Pick<WholeLayout, "stacked" | "above" | "beside">
+): WholeLayout {
   const all = [...boxes.values(), ...inside.values()];
   const faces = new Map<string, LevelFace>([...boxes.keys()].map(id => [id, "full"]));
   return {
     boxes,
     inside,
-    stacked,
+    ...how,
     faces,
     fonts: [20, 15.5, 13],
     folded: false,

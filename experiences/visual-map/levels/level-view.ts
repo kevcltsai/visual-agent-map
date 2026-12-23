@@ -25,7 +25,7 @@ import type { MapLayout } from "../map-layout";
 import type { PlainView } from "../plain-view";
 import type { MapSession } from "../session/map-session";
 import type { SuggestedInView } from "../suggested-cards/in-view";
-import { ZONE_PAD, ZONE_TITLE, type Zone } from "../tree-zones";
+import { ZONE_TITLE, type Zone } from "../tree-zones";
 import { focusViewport, READABLE_ZOOM } from "../viewport-inset";
 import { CARD_WIDTH } from "../../../map-graph";
 import { drawFace, type LevelCard } from "./level-face";
@@ -39,7 +39,8 @@ import { clearPassage, markPassage } from "../related-cards/passage-mark";
 import type { RelatedJumps } from "../related-cards/related-jumps";
 import { drawReadingFlow, hideEndDots, type Flow, type NextCard } from "./reading-flow";
 import { drawReadingPage, type LevelShow, type ReadingActions } from "./reading-page";
-import { WIDEST } from "./flow-layout";
+import { topicSize, WIDEST } from "./flow-layout";
+import { areaOf, closeGaps, FRAME_PAD, inColumn, pushClear } from "./tree-column";
 import { LEVEL_FOOT, LEVEL_TOP, wholeLayout, type LevelBox, type WholeLayout } from "./whole-layout";
 
 type Camera = { x: number; y: number; zoom: number };
@@ -109,6 +110,8 @@ const MOVE_MS = 150;
 const THIN = 1000;
 /** And narrower than this there is room for the text alone; the path above it leads up. */
 const BARE = 520;
+/** So many topics without cards below them are a list to read; fewer stay as they are on the map. */
+const LOOSE_LIST = 3;
 /** A second press this soon belongs to the first one: a double-click opens one level, not two. */
 const DOUBLE_MS = 500;
 /** How a card is opened. */
@@ -346,7 +349,29 @@ export class LevelView {
       !this.host.suspended()
     );
   }
-  /** The trees this view shows: every one with cards under its topic, except book trees. */
+  /** Topics nothing hangs on, which have no area on the map. */
+  private looseTopics(): string[] {
+    if (!this.flows || !this.map) return [];
+    const { map } = this;
+    const other = new Set([
+      ...this.host.mapLayout().rootsOf(map).keys(),
+      ...this.host
+        .edgeLayer()
+        .zoneTreesNow()
+        .map(({ rootId }) => rootId)
+    ]);
+    return map.nodes.filter(node => !node.parentId && !node.treeKind && !other.has(node.id)).map(({ id }) => id);
+  }
+  /** There is something to read level by level. One or two topics alone are read as they stand. */
+  private readable(): boolean {
+    return (
+      this.host
+        .edgeLayer()
+        .zoneTreesNow()
+        .some(tree => tree.kind !== "book" && tree.ids.length > 1) || this.looseTopics().length >= LOOSE_LIST
+    );
+  }
+  /** The trees this view shows: every one with cards under its topic, except book trees; and the topics between them. */
   private readTrees(): boolean {
     const map = this.map!;
     this.trees.clear();
@@ -362,6 +387,25 @@ export class LevelView {
       if (!tree.kids(rootId).length) continue;
       this.trees.set(rootId, { tree, direction, at: { x: 0, y: 0 }, home: { x: 0, y: 0 } });
       for (const id of tree.ids()) this.rootOf.set(id, rootId);
+    }
+    const loose = this.looseTopics();
+    if (!this.trees.size && loose.length < LOOSE_LIST) return false;
+    for (const rootId of loose) {
+      this.trees.set(rootId, {
+        tree: new LevelTree(rootId, map.nodes, texts, "right"),
+        direction: "right",
+        at: { x: 0, y: 0 },
+        home: { x: 0, y: 0 }
+      });
+      for (const id of this.trees.get(rootId)!.tree.ids()) this.rootOf.set(id, rootId);
+    }
+    if (this.flows) {
+      // In the order they have on the map, which is the order they are read in.
+      const places = new Map(map.nodes.map(node => [node.id, node]));
+      const top = ({ tree }: ShownTree): number => Math.min(...tree.ids().map(id => places.get(id)?.y ?? Infinity));
+      const order = [...this.trees].map(([id, shown]) => ({ id, shown, y: top(shown), x: places.get(id)!.x }));
+      order.sort((a, b) => a.y - b.y || a.x - b.x);
+      this.trees = new Map(order.map(({ id, shown }) => [id, shown]));
     }
     return this.trees.size > 0;
   }
@@ -506,12 +550,19 @@ export class LevelView {
   // ---- The whole map ----
 
   private arrange(viewport: HTMLElement): void {
-    const taken = this.others();
-    const alone = !taken.length;
+    const others = this.others();
+    const taken = [...others];
+    const trees = [...this.trees.values()];
+    const same = {
+      size: topicSize(
+        trees.flatMap(({ tree }) => (tree.kids(tree.rootId).length ? [this.cards.of(tree.rootId).line] : []))
+      ),
+      alone: trees.length === 1
+    };
     for (const shown of this.trees.values()) {
       const { tree, direction } = shown;
       const nodes = new Map(this.map!.nodes.map(node => [node.id, node]));
-      if (this.flows) shown.layout = this.measure.flowWhole(shown, viewport, this.map!);
+      if (this.flows) shown.layout = this.measure.flowWhole(shown, viewport, this.map!, same);
       else
         shown.layout = wholeLayout({
           tree,
@@ -542,15 +593,12 @@ export class LevelView {
         ys = cards.map(node => node.y);
       shown.home = { x: (area.x + Math.max(...xs)) / 2, y: (area.y + Math.max(...ys)) / 2 };
       // It stands where the tree stands; only what is not this tree's can push it down.
-      for (let guard = 0; guard < 50; guard++) {
-        const hit = taken.find(other => touches(area, other));
-        if (!hit) break;
-        area.y = hit.y + hit.h + ROOM;
-      }
+      if (!this.flows) pushClear(area, taken);
       taken.push(area);
       shown.at = { x: area.x, y: area.y };
     }
-    if (alone) closeGaps([...this.trees.values()]);
+    if (this.flows) inColumn(trees, others);
+    else if (!others.length) closeGaps(trees);
   }
   /** What stays as it is on the canvas: the trees this view does not show, pictures and loose text. */
   private others(): LevelBox[] {
@@ -585,7 +633,7 @@ export class LevelView {
         face: layout.faces.get(id)!,
         font: layout.fonts[depth],
         more: depth === 2 || (depth === 1 && layout.folded) ? below : 0,
-        topic: id === rootId,
+        topic: id === rootId && !layout.loose,
         whole: !!layout.inside
       });
       if (id === last) face.addClass("is-last");
@@ -594,8 +642,7 @@ export class LevelView {
       face.tabIndex = id === (last ?? rootId) ? 0 : -1;
     }
     for (const [id, box] of layout.inside ?? []) {
-      const full = layout.stacked || (direction !== "right" && direction !== "left");
-      const names = drawInside(tier, this.cards.of(id), box, full, (event, part) =>
+      const names = drawInside(tier, this.cards.of(id), box, !layout.beside, (event, part) =>
         this.press(event, id, () => this.open(id, true, { part }))
       );
       for (const name of Array.from(names.querySelectorAll<HTMLElement>(".vam-card-name"))) {
@@ -732,7 +779,12 @@ export class LevelView {
     const link = this.linkTo(id);
     return drawReadingFlow(
       main,
-      { ...page, next: this.nextOf(tree, id), cameFrom: link && this.cards.titleOf(link.from) },
+      {
+        ...page,
+        parts: this.cards.partsOf(page.card),
+        next: this.nextOf(tree, id),
+        cameFrom: link && this.cards.titleOf(link.from)
+      },
       {
         ...actions,
         open: (event, to, part) => this.press(event, to, () => this.open(to, true, { part })),
@@ -746,11 +798,18 @@ export class LevelView {
       }
     );
   }
+  private looseAfter(id: string): string | null {
+    const order = [...this.trees];
+    const at = order.findIndex(([rootId]) => rootId === id);
+    const next = order[at + 1];
+    return at >= 0 && order[at][1].layout?.loose && next?.[1].layout?.loose ? next[0] : null;
+  }
   /** Where reading goes from the end of a card: into the cards below, else to the next one, else to the next group. */
   private nextOf(tree: LevelTree, id: string): NextCard | null {
     const [first] = tree.kids(id);
     if (first) return { id: first, title: this.cards.titleOf(first), kind: "below" };
-    const next = tree.step(id, 1);
+    // Topics without cards are read one after the other, like the cards of a group.
+    const next = this.looseAfter(id) ?? tree.step(id, 1);
     if (!next) return null;
     return {
       id: next,
@@ -888,9 +947,11 @@ export class LevelView {
     // The map centres a card again when its room changes: one that is open already stays as it is.
     if (!select && this.at === id) return true;
     const node = this.map?.nodes.find(item => item.id === id);
-    // Also when the map search opened it: the chat and the note beside the map are always about the card being read.
-    if (node && this.host.picks().on) this.host.readPicking(id);
-    else if (node) this.host.select(node);
+    // Also when the map search opened it: the chat and the note beside the map are always about the card being read. While
+    // cards are being picked, only a click changes the picks.
+    if (node && this.host.picks().on) {
+      if (select) this.host.readPicking(id);
+    } else if (node) this.host.select(node);
     const { tree } = this.trees.get(this.rootOf.get(id)!)!;
     if (this.at) this.shows.set(this.at, this.show === "related" ? this.beside : this.show);
     // A card read before is as it was left; any other starts at its top.
@@ -1130,6 +1191,8 @@ export class LevelView {
     if (this.was && this.rootOf.has(this.was)) return this.rootOf.get(this.was)!;
     const { viewportEl } = this.host.mapCanvas();
     const { x, y, zoom } = this.kept ?? { x: 0, y: 0, zoom: 1 };
+    // Seen from far away the map's own camera looks at no tree in particular: reading starts at the first one.
+    if (this.flows && zoom < READABLE_ZOOM) return [...this.trees.keys()][0];
     const middle = {
       x: ((viewportEl?.clientWidth ?? 0) / 2 - x) / zoom,
       y: ((viewportEl?.clientHeight ?? 0) / 2 - y) / zoom
@@ -1165,7 +1228,7 @@ export class LevelView {
       const shown = this.trees.get(zone.rootId);
       if (!shown?.layout) return zone;
       const { x, y, w, h } = areaOf(shown.at, shown.layout);
-      const pad = ZONE_PAD + 8;
+      const pad = FRAME_PAD;
       return { ...zone, rect: { x: x - pad, y: y - pad - ZONE_TITLE, w: w + 2 * pad, h: h + 2 * pad + ZONE_TITLE } };
     });
   }
@@ -1217,9 +1280,13 @@ export class LevelView {
   private keepSwitch(bars: ReadonlyMap<string, HTMLElement>): void {
     const { viewportEl } = this.host.mapCanvas();
     const Observer = viewportEl?.ownerDocument.defaultView?.IntersectionObserver;
-    if (!viewportEl || !bars.size || !Observer) return;
+    if (!viewportEl || !Observer || (!bars.size && !this.readable())) return;
     const fixed = this.drawSwitch(viewportEl);
-    fixed.addClass("is-fixed", "is-away");
+    fixed.addClass("is-fixed");
+    // Topics alone have no name of a tree it could stand beside.
+    if (!bars.size) return;
+    fixed.addClass("is-away");
+    const order = [...(this.active ? this.trees : bars).keys()].flatMap(id => bars.get(id) ?? []);
     const seen = new Set<Element>();
     this.switchSeen = new Observer(
       entries => {
@@ -1227,8 +1294,9 @@ export class LevelView {
           if (entry.intersectionRatio > 0.95) seen.add(entry.target);
           else seen.delete(entry.target);
         fixed.toggleClass("is-away", seen.size > 0);
-        // One switch at a time: one that is cut off by the edge gives way.
-        for (const bar of bars.values()) bar.toggleClass("is-cut", seen.size === 0);
+        // It changes the whole map, so it stands once: at the first tree whose name is in sight. One cut off by the edge gives way.
+        const first = order.find(bar => seen.has(bar));
+        for (const bar of bars.values()) bar.toggleClass("is-cut", this.flows ? bar !== first : !first);
         // The tools of the selected card keep off the switch, wherever it stands now.
         viewportEl
           .querySelectorAll<HTMLElement>(".vam-node.is-selected")
@@ -1298,15 +1366,7 @@ export class LevelView {
         if (!stage.isConnected) return;
         const on = this.wanted();
         if (on && !this.active && this.held()) return this.comesBack();
-        if (
-          on !== this.active &&
-          (this.active ||
-            this.host
-              .edgeLayer()
-              .zoneTreesNow()
-              .some(tree => tree.kind !== "book" && tree.ids.length > 1))
-        )
-          return this.host.render();
+        if (on !== this.active && (this.active || this.readable())) return this.host.render();
         this.draw();
       }, 50);
     };
@@ -1420,26 +1480,6 @@ export class LevelView {
   }
 }
 
-/** Between two trees, or a tree and what stands beside it. */
-const ROOM = 96;
-const touches = (a: LevelBox, b: LevelBox): boolean =>
-  a.x < b.x + b.w + ROOM / 2 && b.x < a.x + a.w + ROOM / 2 && a.y < b.y + b.h + ROOM && b.y < a.y + a.h + ROOM;
-/** The trees are smaller here than on the map: one that stands far below another moves up until it stands just below it. */
-export function closeGaps(trees: Array<Pick<ShownTree, "at" | "layout">>): void {
-  const placed: LevelBox[] = [];
-  for (const shown of [...trees].sort((a, b) => a.at.y - b.at.y)) {
-    const area = areaOf(shown.at, shown.layout!);
-    const above = placed.filter(other => area.x < other.x + other.w + ROOM / 2 && other.x < area.x + area.w + ROOM / 2);
-    if (above.length) area.y = Math.min(area.y, Math.max(...above.map(other => other.y + other.h)) + ROOM);
-    shown.at = { x: area.x, y: area.y };
-    placed.push(area);
-  }
-}
-const areaOf = (at: { x: number; y: number }, layout: WholeLayout): LevelBox => ({
-  ...at,
-  w: layout.width,
-  h: layout.height
-});
 /** The words of a card can be read on the map from here on. */
 const LEAVING_ZOOM = 0.9;
 const sameCamera = (a: Camera | null | undefined, b: Camera | null | undefined): boolean =>

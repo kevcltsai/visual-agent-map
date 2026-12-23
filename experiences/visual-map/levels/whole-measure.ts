@@ -4,13 +4,11 @@ import type { LayoutKind } from "../../../map-layout";
 import { drawFace, type LevelCard } from "./level-face";
 import { statusOf, type LevelCards } from "./level-cards";
 import type { LevelTree } from "./level-tree";
-import { flowColumns, flowLayout } from "./flow-layout";
+import { flowColumns, flowLayout, looseLayout, looseWidth, type TopicSize } from "./flow-layout";
 import { drawCardNames, drawNames } from "./reading-flow";
 import { shortName } from "./text-outline";
-import { LEVEL_FOOT, LEVEL_TOP, saidLayout, type Heights, type LevelBox, type WholeLayout } from "./whole-layout";
+import { saidLayout, type Heights, type LevelBox, type WholeLayout } from "./whole-layout";
 
-/** The topic beside its cards takes at most this much of the height of the screen, or it gets a wider column. */
-const TALL_TOPIC = 0.5;
 /** The tabs of a tree (plain-tab-bar.ts) stand right of it. */
 export const BESIDE = 40;
 
@@ -43,34 +41,40 @@ export class WholeMeasure {
   flowWhole(
     { tree, direction }: { tree: LevelTree; direction: LayoutKind },
     viewport: HTMLElement,
-    map: MapDocument
+    map: MapDocument,
+    /** What the trees of the map have in common, and whether there is only this one. */
+    { size, alone }: { size: TopicSize; alone: boolean }
   ): WholeLayout {
     const width = viewport.clientWidth - BESIDE,
       height = viewport.clientHeight;
-    const names = tree.kids(tree.rootId).some(id => tree.kids(id).length || this.cards.of(id).parts.length);
-    let columns = flowColumns(width, names);
+    const root = tree.rootId;
+    if (!tree.kids(root).length) {
+      const columns = flowColumns(width, this.cards.of(root).parts.length > 0);
+      const card = looseWidth(columns);
+      const names = columns.stacked ? card - 12 : columns.names;
+      return looseLayout(root, columns, this.measure(tree, card, null, names, columns.stacked));
+    }
+    const names = tree.kids(root).some(id => tree.kids(id).length || this.cards.of(id).parts.length);
+    const columns = flowColumns(width, names, size);
     if (columns.stacked || direction === "right" || direction === "left") {
-      const measured = (): Heights => this.measure(tree, columns.card, columns.topic, columns.names, columns.stacked);
-      let heights = measured();
-      if (!columns.stacked && heights.card(tree.rootId) > (height - LEVEL_TOP - LEVEL_FOOT) * TALL_TOPIC) {
-        columns = flowColumns(width, names, true);
-        heights = measured();
-      }
-      return flowLayout({ tree, direction, height, columns, heights });
+      const heights = this.measure(tree, columns.card, columns.topic, columns.names, columns.stacked);
+      return flowLayout({ tree, direction, height, columns, heights, alone });
     }
     const nodes = new Map(map.nodes.map(node => [node.id, node]));
     return saidLayout({ tree, direction, width, height, at: id => nodes.get(id) ?? { x: 0, y: 0 } }, (card, topic) =>
       this.measure(tree, card, topic, card - 10, true)
     );
   }
-  /** How tall the cards of the whole map are at these widths, and the names of what is in them. */
-  private measure(tree: LevelTree, card: number, topic: number, names: number, full: boolean): Heights {
+  /** How tall the cards of the whole map are at these widths, and the names of what is in them. `topic` null: it is a card like the others. */
+  private measure(tree: LevelTree, card: number, topic: number | null, names: number, full: boolean): Heights {
     const branches = tree.kids(tree.rootId);
     const known = this.heights;
+    const isTopic = (id: string): boolean => topic !== null && id === tree.rootId;
     const cardKey = (id: string): string => {
       const { title, line, look, tag } = this.cards.of(id);
-      const status = id === tree.rootId && !!this.cards.chipOf(id);
-      return JSON.stringify([id === tree.rootId ? topic : card, title, line, look, tag?.text, status]);
+      const root = isTopic(id);
+      const status = root && !!this.cards.chipOf(id);
+      return JSON.stringify([root, root ? topic : card, title, line, look, tag?.text, status]);
     };
     const namesKey = (id: string): string => {
       const { below, parts } = this.cards.of(id);
@@ -86,9 +90,9 @@ export class WholeMeasure {
       probes.push([key, el]);
     };
     for (const id of [tree.rootId, ...branches]) {
-      const root = id === tree.rootId;
+      const root = isTopic(id);
       const look = { face: "full", font: root ? 20 : 15.5, more: 0, topic: root, whole: true } as const;
-      const box = { x: 0, y: 0, w: root ? topic : card, h: 0 };
+      const box = { x: 0, y: 0, w: root ? topic! : card, h: 0 };
       probe(cardKey(id), () => {
         const face = drawFace(this.layer(), this.cards.of(id), { ...look, box });
         const chip = root && this.cards.chipOf(id);

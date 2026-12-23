@@ -191,3 +191,33 @@ test('an open sentence with a link nothing was read of counts as one with a sour
   const out = check.openReasons(['港口有 7 座燈塔。', '橋長 90 公尺。'], sources, [...ask, ...unread], []);
   assert.deepEqual(plain(out), [{ said: '港口有 7 座燈塔。', group: 'unconfirmed', url: link, read: false }, { said: '橋長 90 公尺。', group: 'no_source' }]);
 });
+
+test('a table row that says nothing was found is put right whole, or left alone without a link', () => {
+  const row = '| 奧斯陸 | 無已核對來源 | 資料不足 |';
+  const parts = ['', ['| 站 | 人次 | 確定度 |', '|---|---|---|', row].join('\n')];
+  const cited = listed(parts[1]);
+  const answers = [{ id: 'F1', verdict: 'found', proofs: [{ source: 'S2', quote: 'Oslo handled 31.2 million trips.' }], year: '' }];
+  const raw = { checks: [{ id: 'C1', kind: 'fact', quote: '奧斯陸', verdict: 'problem', problem: 'S2 有寫人次。', fixable: false, why: 'source_unreachable', suggestion: '', sources: ['S2'], chapter: 2 }], prior: [] };
+  const proof = step.reviewNoteProof(raw, parts, sources, citationsOf(parts), { cited, answers });
+  assert.deepEqual(plain(proof.targets.map(target => [target.quote, target.row])), [[row, true]]);
+  const fix = (replacement, quote = row) => step.applyNoteProof({ summary: '', detail: parts[1] }, parts, proof, [{ id: 'C1', chapter: 2, quote, replacement }]);
+  const right = '| 奧斯陸 | 3,120 萬人次 | 一個來源 |'.replace('3,120 萬', '31.2 million ');
+  assert.equal(fix(right).detail, parts[1].replace(row, right));
+  // The name of the row alone (what the onion note of 2026-12-23 got), a cell that still says there is none, a lost cell.
+  for (const [replacement, quote] of [['奧斯陸（31.2 million）', '奧斯陸'], ['| 奧斯陸 | 無已核對來源 | 31.2 million |'], ['| 奧斯陸 | 31.2 million |'], ['| 奧斯陸站 | 31.2 million | 一個來源 |']])
+    assert.equal(fix(replacement, quote).fixed, 0, replacement);
+  const again = check.reworded(cited[0], answers[0], [{ quote: row, replacement: right }], sources);
+  assert.equal(again.sentence.text, '站: 奧斯陸; 人次: 31.2 million 人次; 確定度: 一個來源');
+});
+
+test('another column of the row may go on saying that nothing was found, but not that there is no source', () => {
+  for (const [before, after, right] of [
+    ['| 護目鏡 | 沒有查到 | 沒有查到 |', '| 護目鏡 | 可減輕刺激 | 沒有查到 |', true],
+    ['| 護目鏡 | 無已核對來源 | — |', '| 護目鏡 | 可減輕刺激 | — |', true],
+    ['| 護目鏡 | 無已核對來源 | 資料不足 |', '| 護目鏡 | 可減輕刺激 | 未經同行審查的數據 |', true],
+    ['| Goggles | no source | unknown |', '| Goggles | an option | unknown |', true],
+    ['| 護目鏡 | 無已核對來源 | — |', '| 護目鏡 | 無已核對來源 | 可減輕刺激 |', false],
+    ['| 護目鏡 | 沒有查到 | 低 |', '| 護目鏡 | 沒有查到 | 高 |', false],
+    ['| 護目鏡 | 沒有查到 | 低 |', '| 護目鏡 | 沒查到 | 低 |', false]
+  ]) assert.equal(check.rowPutRight(before, after), right, after);
+});

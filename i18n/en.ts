@@ -4559,7 +4559,15 @@ export const en = {
   "ui.level_back_whole": "Whole map",
   "ui.level_sentence_gap": ". ",
   "ui.recently_removed": "Recently removed",
-  "ui.recently_removed_none": "No removed cards"
+  "ui.recently_removed_none": "No removed cards",
+  "ui.related_cards": "Related cards",
+  "ui.related_finding": "Looking in your other maps…",
+  "ui.related_stop": "Stop",
+  "ui.related_stopped": "Stopped.",
+  "ui.related_none": "Your other maps say nothing about this.",
+  "ui.related_again": "Search again",
+  "ui.related_old": "This card or your other maps have changed since.",
+  "ui.related_back_0": "Back to “{0}”"
 } as const;
 
 export type TranslationKey = keyof typeof en;

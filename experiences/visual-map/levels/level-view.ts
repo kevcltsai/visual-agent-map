@@ -30,7 +30,9 @@ import { drawLevelLines, wholeLines } from "./level-lines";
 import { LevelTree } from "./level-tree";
 import { hideOriginals, type RefCards } from "./level-originals";
 import { menuLayout } from "./menu-layout";
-import { drawReadingPage, type ReadingActions } from "./reading-page";
+import { clearPassage, markPassage } from "../related-cards/passage-mark";
+import type { RelatedJumps } from "../related-cards/related-jumps";
+import { drawReadingPage, type LevelShow, type ReadingActions } from "./reading-page";
 import { LEVEL_TOP, wholeLayout, type LevelBox, type WholeLayout } from "./whole-layout";
 
 type Camera = { x: number; y: number; zoom: number };
@@ -52,7 +54,8 @@ export interface LevelViewHost {
   select(node: MapNode): void;
   /** The legend steps back while a card is read. */
   reading(on: boolean): void;
-  markdown(text: string, into: HTMLElement, path: string): void;
+  markdown(text: string, into: HTMLElement, path: string): Promise<void> | void;
+  relatedJumps(): RelatedJumps;
   cardToolbar(): CardToolbar;
   cardMarks(): CardMarks;
   cardMenu(): CardMenu;
@@ -62,6 +65,14 @@ export interface LevelViewHost {
   researchAgain(id: string): void;
 }
 
+/** A card open for reading, as the user left it. */
+export interface LevelPlace {
+  id: string;
+  show: LevelShow;
+  /** What showed before 「相關卡片」 was opened. */
+  beside: LevelShow;
+  scrolls: ReadonlyMap<string, number>;
+}
 interface ShownTree {
   tree: LevelTree;
   direction: LayoutKind;
@@ -80,7 +91,11 @@ export class LevelView {
   private active = false;
   /** The card being read; null: the whole map. */
   private at: string | null = null;
-  private show: "kids" | "text" = "kids";
+  private show: LevelShow = "kids";
+  /** What was shown before 「相關卡片」: coming back from another map ends there. */
+  private beside: LevelShow = "kids";
+  /** The sentence to mark in the open card, until the user clicks somewhere; `seen`: it was brought into view. */
+  private passage: { quote: string; seen: boolean } | null = null;
   /** The card read last, framed on the whole map; and where reading goes when its card is gone. */
   private was: string | null = null;
   private trail: string[] = [];
@@ -145,6 +160,7 @@ export class LevelView {
       this.kept = this.framed = this.at = this.was = null;
       this.trail = [];
       this.scrolls.clear();
+      this.passage = null;
     } else if (map && map !== this.map && this.kept && camera) {
       // The map was read or written anew. One that carries this view's camera says nothing about the map's own.
       if (!sameCamera(map.viewport, camera)) this.kept = { ...map.viewport };
@@ -193,6 +209,10 @@ export class LevelView {
 
   /** After the map drew its cards and lines. */
   paint(): void {
+    this.paintAll();
+    this.host.relatedJumps().paintBack();
+  }
+  private paintAll(): void {
     const { viewportEl, stageEl } = this.host.mapCanvas();
     this.stop();
     this.layer?.remove();
@@ -214,6 +234,10 @@ export class LevelView {
     if (this.host.cardMenu().cardMenuWhileLoading()) this.framed = null;
     this.watchFor(stageEl, viewportEl);
   }
+  /** Something the reading screen shows beside the map changed (「相關卡片」). */
+  refresh(): void {
+    if (this.reading) this.draw();
+  }
   /** Draws what is to be seen now; the map behind it is not touched. */
   private draw(move = false): void {
     const { viewportEl, stageEl } = this.host.mapCanvas();
@@ -233,7 +257,8 @@ export class LevelView {
         const { note, ...said } = this.card(id);
         return [said, trustLevel(note), cardDepth(note), note?.markers];
       }),
-      this.map.nodes.length
+      this.map.nodes.length,
+      this.at && this.host.relatedJumps().stamp(this.at)
     ]);
     // A name being typed: drawing anew would take its field away. The end of the typing paints the map.
     const typing = !!this.page?.querySelector(".vam-card-title-input");
@@ -248,6 +273,7 @@ export class LevelView {
       if (this.at && canvas) this.drawReading(canvas, this.at);
       canvas?.toggleClass("is-level-reading", this.reading);
       this.host.reading(this.reading);
+      if (move) this.host.relatedJumps().paintBack();
     }
     if (!this.framed) this.frame();
     this.host.edgeLayer().drawTreeZones();
@@ -402,19 +428,26 @@ export class LevelView {
     }
     const main = page.createDiv("vam-level-main");
     main.style.left = `${menu.end + (thin ? 22 : 46)}px`;
+    const related = this.host.relatedJumps();
+    const texts: Promise<void>[] = [];
     drawReadingPage(
       main,
       {
         card: this.card(id),
         path: tree.above(id).map(up => this.card(up)),
         kids: tree.kids(id).map(kid => this.card(kid)),
-        show: this.show
+        show: this.show === "related" && !related.offered(id) ? this.beside : this.show,
+        related: related.offered(id)
       },
       {
-        ...this.cardActions(),
+        ...this.cardActions(texts),
+        relatedList: (into, of) => related.draw(into, of),
+        relatedBack: into => void related.drawBack(into),
         open: to => this.open(to),
         show: what => {
+          if (this.show !== "related") this.beside = this.show;
           this.show = what;
+          if (what === "related") related.show(id);
           this.draw();
         },
         whole: () => this.back(true)
@@ -425,17 +458,38 @@ export class LevelView {
     page.addEventListener("keydown", event => this.onReadingKey(event, tree));
     this.trail = [...way];
     for (const el of this.scrollers()) el.scrollTop = this.scrolls.get(this.scrollKey(el)) ?? 0;
+    if (this.passage) this.markPassage(main, texts);
     const here = this.faces.get(id);
     if (here && menu.height > canvas.clientHeight) here.scrollIntoView?.({ block: "nearest" });
     if (this.hadFocus && !this.host.cardTextEdit().namingCard) page.focus({ preventScroll: true });
   }
 
+  /** The sentence the user came for, once the text is there; a click anywhere on the screen takes the mark away. */
+  private markPassage(main: HTMLElement, texts: readonly Promise<void>[]): void {
+    const passage = this.passage!;
+    this.page!.addEventListener("pointerdown", () => {
+      this.passage = null;
+      clearPassage(main);
+    });
+    void Promise.allSettled(texts).then(() => {
+      if (this.passage !== passage || !main.isConnected) return;
+      const parts = Array.from(main.querySelectorAll<HTMLElement>(".vam-read-paper, .vam-read-line"));
+      let mark: HTMLElement | null = null;
+      for (const part of parts.reverse()) mark ??= markPassage(part, passage.quote);
+      if (mark && !passage.seen) mark.scrollIntoView?.({ block: "center" });
+      passage.seen = true;
+    });
+  }
+
   /** What the reading screen has of the card itself: its texts, its own row of buttons, its markers and its list. */
-  private cardActions(): Pick<ReadingActions, "markdown" | "tools" | "marks" | "menu" | "naming" | "again"> {
+  private cardActions(
+    texts: Promise<void>[]
+  ): Pick<ReadingActions, "markdown" | "tools" | "marks" | "menu" | "naming" | "again"> {
     const { host } = this;
     const nodeOf = (id: string): MapNode | undefined => this.map?.nodes.find(node => node.id === id);
     return {
-      markdown: (text, into, id) => host.markdown(text, into, nodeOf(id)?.path ?? host.session().path),
+      markdown: (text, into, id) =>
+        void texts.push(Promise.resolve(host.markdown(text, into, nodeOf(id)?.path ?? host.session().path))),
       tools: (into, id) => {
         const node = nodeOf(id);
         if (node) host.cardToolbar().paintCardToolbar(into, node);
@@ -467,17 +521,46 @@ export class LevelView {
   /** Opens a card for reading; false when this view does not show it. */
   open(id: string, select = true): boolean {
     if (!this.holds(id)) return false;
+    // The map centres a card again when its room changes: one that is open already stays as it is.
+    if (!select && this.at === id) return true;
     const node = this.map?.nodes.find(item => item.id === id);
     if (select && node) this.host.select(node);
     const { tree } = this.trees.get(this.rootOf.get(id)!)!;
     this.show = tree.kids(id).length && id !== tree.rootId ? "kids" : "text";
     if (this.at !== id) this.scrolls.clear();
+    this.passage = null;
     this.was = this.at;
     this.at = id;
     this.hadFocus = true;
     // Selecting can paint the whole map again, or end this view.
     if (this.active) this.draw(true);
     return true;
+  }
+  /** The open card and where it is scrolled to, to come back to; null while no card is open. */
+  place(): LevelPlace | null {
+    if (!this.reading) return null;
+    this.keepPlace();
+    return { id: this.at!, show: this.show, beside: this.beside, scrolls: new Map(this.scrolls) };
+  }
+  /** Shows a card, already open, as it was left. */
+  restore({ id, show, beside, scrolls }: LevelPlace): void {
+    if (this.readingId !== id) return;
+    // Drawn from the start, or keeping the place would write over what is put back.
+    this.page?.remove();
+    this.page = null;
+    this.drawn = "";
+    this.show = show;
+    this.beside = beside;
+    this.scrolls = new Map(scrolls);
+    this.draw();
+  }
+  /** The user came to this card, already open, for one sentence of it. */
+  land(id: string, quote: string): void {
+    if (!quote || this.readingId !== id) return;
+    this.show = "text";
+    this.passage = { quote, seen: false };
+    this.drawn = "";
+    this.draw();
   }
   /** One level up, or to the whole map; false when nothing was open. */
   back(whole = false): boolean {

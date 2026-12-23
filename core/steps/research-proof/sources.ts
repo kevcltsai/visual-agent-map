@@ -52,7 +52,16 @@ export interface ProofSourceInput {
   documents?: readonly { path: string; content: string }[];
   signal?: AbortSignal;
   timeoutMs?: number;
+  /** Told of every page that could not be read, and why ({@link PageFailure}). */
+  onUnread?: (url: string, why: PageFailure) => void;
 }
+
+/**
+ * Why a page gave no text: `http_403` (the site's answer), the network's own code (`ECONNRESET`, `HPE_HEADER_OVERFLOW`), or timeout,
+ * address (a redirect to one that may not be read), size, type (not text), empty (no real content without its scripts), aborted, not_fetched (the run did
+ * not open or find it, not https, or over the limit of pages).
+ */
+export type PageFailure = string;
 
 /** Spaces and blank lines collapsed, so the budget counts text and not layout. */
 const squeeze = (text: string): string =>
@@ -87,34 +96,43 @@ function fit(texts: readonly string[], budget: number): boolean[] {
 /** The page text of one https address through `fetch` (a transport that reports the final address, such as `createPageFetch`), or why not. */
 export async function readPage(
   url: string,
-  input: Pick<ProofSourceInput, "fetch" | "parseHtml" | "signal" | "timeoutMs">
+  input: Pick<ProofSourceInput, "fetch" | "parseHtml" | "signal" | "timeoutMs" | "onUnread">
 ): Promise<string | undefined> {
+  const unread = (why: PageFailure): undefined => {
+    input.onUnread?.(url, why);
+    return undefined;
+  };
   const requested = new URL(url);
   requested.hash = "";
   let response;
   try {
     response = await fetchWithTimeout(input.fetch, requested.href, input.timeoutMs ?? FETCH_TIMEOUT_MS);
-  } catch {
-    return undefined;
+  } catch (error) {
+    const { code, message } = error as { code?: unknown; message?: unknown };
+    // Only a short word: the message of a network error can hold the address.
+    return unread(
+      [code, message].find((it): it is string => typeof it === "string" && /^\w{1,40}$/.test(it)) ?? "network"
+    );
   }
-  if (response === TIMED_OUT || input.signal?.aborted) return undefined;
+  if (input.signal?.aborted) return unread("aborted");
+  if (response === TIMED_OUT) return unread("timeout");
   // A transport that does not report the final address cannot show where a redirect went: the page is unreadable.
   // (The transport checks every hop itself; a redirect to another public https host is fine.)
   const final = typeof response.url === "string" && response.url ? allowedUrl(response.url) : null;
-  if (!final || final.protocol !== "https:") return undefined;
-  if (response.status < 200 || response.status > 299) return undefined;
+  if (!final || final.protocol !== "https:") return unread("address");
+  if (response.status < 200 || response.status > 299) return unread(`http_${response.status}`);
   const declared = Number(header(response.headers, "content-length"));
-  if (Number.isFinite(declared) && declared > MAX_PAGE_BYTES) return undefined;
-  if ((response.arrayBuffer?.byteLength ?? response.text.length) > MAX_PAGE_BYTES) return undefined;
+  if (Number.isFinite(declared) && declared > MAX_PAGE_BYTES) return unread("size");
+  if ((response.arrayBuffer?.byteLength ?? response.text.length) > MAX_PAGE_BYTES) return unread("size");
   const type = header(response.headers, "content-type").toLowerCase();
   const html = type === "" || type.includes("text/html") || type.includes("application/xhtml");
-  if (!html && !type.includes("text/plain") && !type.includes("text/markdown")) return undefined;
+  if (!html && !type.includes("text/plain") && !type.includes("text/markdown")) return unread("type");
   try {
     const text = squeeze(html ? input.parseHtml(response.text) : response.text);
     // An HTML page with no real content (a script shell, "enable JavaScript") is not a page that was read.
-    return !text || (html && text.length < SHELL_TEXT_MAX) ? undefined : text;
+    return !text || (html && text.length < SHELL_TEXT_MAX) ? unread("empty") : text;
   } catch {
-    return undefined;
+    return unread("empty");
   }
 }
 
@@ -147,6 +165,7 @@ export async function fetchProofSources(input: ProofSourceInput): Promise<ProofS
       fetchable.length < PROOF_MAX_PAGES
     )
       fetchable.push(source);
+    else input.onUnread?.(url, "not_fetched");
   }
   await Promise.all(
     fetchable.map(async source => {
@@ -202,7 +221,7 @@ export const QUOTE_FETCH_AT_ONCE = 6;
  */
 export async function fetchQuotePages(
   sources: readonly ProofSource[],
-  input: Pick<ProofSourceInput, "allowed" | "fetch" | "parseHtml" | "signal" | "timeoutMs">,
+  input: Pick<ProofSourceInput, "allowed" | "fetch" | "parseHtml" | "signal" | "timeoutMs" | "onUnread">,
   /** Filled page by page as the texts come, so a caller that stops waiting still holds the pages read so far. */
   out: Map<string, string> = new Map()
 ): Promise<Map<string, string>> {

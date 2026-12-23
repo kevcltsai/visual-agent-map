@@ -28,7 +28,7 @@ Every card on the map is a real Markdown note in the user's own vault, not a cha
 ## Capabilities and Constraints
 
 - Must follow Obsidian CSS variables and themes, in light and dark mode, and native Obsidian interaction conventions.
-- Everything the chat can do to a card can still be done without the chat, from the toolbar or the selected card.
+- The toolbar, and the actions of a selected card, stay available alongside the chat.
 - Chat replies are rendered by a restricted Markdown renderer: no images, embeds, or HTML from model output.
 - Model output and note content are treated as untrusted data.
 

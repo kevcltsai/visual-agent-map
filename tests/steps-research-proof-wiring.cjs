@@ -684,7 +684,7 @@ test('no cited source could be read: no proofread call, the note stays as writte
   assert.equal((await down.note()).status, 'completed');
 });
 
-test('web research: the writer\'s sentence shows only when it stands word for word in the page the program fetched; every other cited page says why it has none', async () => {
+test('web research: the writer\'s sentence shows only when it stands word for word in the page the program fetched; the other sources stand there with their title alone', async () => {
   const SC = 'https://e.org/c';
   const detail = `### Background\n\n${SENTENCE}[^1]\n\n${OTHER}[^2] More[^3].\n\n### Sources\n\n[^1]: [Tower survey](${SA})\n[^2]: [Guild book](${SB})\n[^3]: [Town page](${SC})`;
   const pages = { [SA]: 'Town history\nRecords show the tower was built in 1530 by the guild of masons. It still stands.', [SB]: 'The guild book lists members and dues for every year since 1600.' };
@@ -705,12 +705,12 @@ test('web research: the writer\'s sentence shows only when it stands word for wo
   const lines = (await h.note()).detail.split('\n');
   const under = id => lines[lines.findIndex(line => line.startsWith(`[^${id}]:`)) + 1];
   assert.match(under(1), /^ {4}Original: "Records show the tower was built in 1530 by the guild of masons\." \[Open page\]\(https:\/\/a\.example\.org\/tower#:~:text=[^)]+\) %%vam-q:[0-9a-f]{8}%%$/);
-  assert.match(under(2), /^ {4}Original: not found \(no sentence on the page matches word for word\) %%vam-q:/);
-  assert.match(under(3), /^ {4}Original: not found \(the page could not be opened, or is not a web page\) %%vam-q:/);
-  assert.equal(lines.filter(line => line.includes('%%vam-q:')).length, 3);
+  assert.equal(lines.filter(line => line.includes('%%vam-q:')).length, 1);
+  // The page that was not read is named where it matters: beside the sentence that rests on it.
+  assert.match(lines.join('\n'), /More\[\^3\]\.? ?\(this source could not be read\)|More\[\^3\].*not read/i);
 });
 
-test('full research end to end (look-up, writer without web, proofread): the sentence the look-up handed in is checked word for word and written; each other page says why it has none', async () => {
+test('full research end to end (look-up, writer without web, proofread): the sentence the look-up handed in is checked word for word and written; the other sources stand there with their title alone', async () => {
   const { AiTaskService } = S.load('core/ai-task-service.ts', {}, { window: { setTimeout, clearTimeout } });
   const SC = 'https://e.org/c';
   const SD = 'https://e.org/d';
@@ -751,9 +751,7 @@ test('full research end to end (look-up, writer without web, proofread): the sen
   const lines = (await h.note()).detail.split('\n');
   const under = id => lines[lines.findIndex(line => line.startsWith(`[^${id}]:`)) + 1];
   assert.match(under(1), /^ {4}Original: "Records show the tower was built in 1530 by the guild of masons\." \[Open page\]\(https:\/\/a\.example\.org\/tower#:~:text=[^)]+\) %%vam-q:[0-9a-f]{8}%%$/);
-  assert.match(under(2), /^ {4}Original: not found \(no sentence on the page matches word for word\) %%vam-q:/, 'a sentence was handed in, the page does not hold it');
-  assert.match(under(3), /^ {4}Original: none given, so this source was not checked word for word %%vam-q:/, 'nobody handed in a sentence: not said to be the page\'s fault');
-  assert.match(under(4), /^ {4}Original: not found \(the page could not be opened, or is not a web page\) %%vam-q:/);
+  assert.equal(lines.filter(line => line.includes('%%vam-q:')).length, 1);
 });
 
 test('local research: no writer sentences are asked for and no cited page gets a not-found line', async () => {

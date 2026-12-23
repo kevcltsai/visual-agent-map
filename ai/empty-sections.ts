@@ -3,8 +3,8 @@ import { isNewSourcesHeading, isOpenQuestionsHeading, isResearchNotesHeading, up
 
 /**
  * Sections are settled before the look-up, so one of them can end up with nothing but "this was not found" under its heading: the
- * heading then promises an answer the note does not have. The heading goes and the sentence stays, at the end of the section before it.
- * It is not listed under the open questions: those are for the reader to act on.
+ * heading then promises an answer the note does not have. The heading goes and the sentence stays, at the end of the section before it,
+ * opened with the heading's words so that it still says what was looked for. It is not listed under the open questions: those are for the reader to act on.
  */
 
 const HEADING = /^###\s+(.+?)\s*$/;
@@ -19,6 +19,21 @@ const NOT_FOUND =
 const POINTER =
   /^(?:上方|下方|上面|下面|上述).{0,12}(?:影片|视频|視頻|圖|图|表)|^the (?:video|picture|figure|table) (?:above|below)\b/i;
 
+/** The sentence goes on to what is known. */
+const GOES_ON = /但|不過|不过|然而|已知|\b(?:but|however|although|known)\b/i;
+const HAN = /\p{Script=Han}/u;
+
+/** The body with the heading's words in front; a list or a callout gets them on a line of their own. */
+function named(name: string, body: string[]): string[] {
+  const at = body.findIndex(line => line.trim());
+  const colon = HAN.test(name) ? "：" : ": ";
+  if (/^\s*(?:>|[-*+]\s|\d{1,3}[.)]\s)/.test(body[at])) return [`${name}${colon.trim()}`, "", ...body.slice(at)];
+  const said = body[at]
+    .trim()
+    .replace(/^(查無|查无)\s*[：:]\s*(?=(\w)?)/, (_all, none: string, latin?: string) => (latin ? `${none} ` : none));
+  return [`${name}${colon}${said}`, ...body.slice(at + 1)];
+}
+
 const saysOnlyNotFound = (body: string): boolean => {
   if (!body.trim() || CONTENT.test(body)) return false;
   const sentences = (body.replace(CALLOUT_TITLE, "").replace(LINE_START, "").match(SENTENCE) ?? [])
@@ -26,7 +41,7 @@ const saysOnlyNotFound = (body: string): boolean => {
     .filter(Boolean);
   return (
     sentences.some(sentence => NOT_FOUND.test(sentence)) &&
-    sentences.every(sentence => NOT_FOUND.test(sentence) || POINTER.test(sentence))
+    sentences.every(sentence => (NOT_FOUND.test(sentence) && !GOES_ON.test(sentence)) || POINTER.test(sentence))
   );
 };
 
@@ -45,17 +60,14 @@ export function foldEmptySections(detail: string, keep: readonly string[] = []):
     return name ? [{ at, name }] : [];
   });
   const awaited = new Set(keep.map(name => name.trim().toLowerCase()));
-  const folded = new Set(
-    heads
-      .filter(({ at, name }, index) => {
-        if (!index || standsAlone(name) || standsAlone(heads[index - 1].name)) return false;
-        return (
-          !awaited.has(name.toLowerCase()) && saysOnlyNotFound(lines.slice(at + 1, heads[index + 1]?.at).join("\n"))
-        );
-      })
-      .map(({ at }) => at)
-  );
-  if (!folded.size) return detail;
-  // The blank line above the heading already parts the sentence from the section before; the one below it goes with the heading.
-  return lines.filter((line, at) => !folded.has(at) && !(folded.has(at - 1) && !line.trim())).join("\n");
+  const isEmpty = (index: number): boolean => {
+    const { at, name } = heads[index];
+    if (!index || standsAlone(name) || standsAlone(heads[index - 1].name)) return false;
+    return !awaited.has(name.toLowerCase()) && saysOnlyNotFound(lines.slice(at + 1, heads[index + 1]?.at).join("\n"));
+  };
+  const parts = heads.map(({ at, name }, index) => {
+    const end = heads[index + 1]?.at;
+    return isEmpty(index) ? named(name, lines.slice(at + 1, end)) : lines.slice(at, end);
+  });
+  return [...lines.slice(0, heads[0]?.at), ...parts.flat()].join("\n");
 }

@@ -744,7 +744,7 @@ test('AI suggested decide: a section that only says nothing was found gives its 
   const { h, result } = await decided(`${sectionDetail(['Swing plane', 'Drills'])}\n\n### Wrist angle\n\n${none}\n\n${sectionDetail(['Sources', 'Update log'])}`);
   assert.equal(h.state.calls.length, 1);
   assert.deepEqual(plainJson(result.decidedTemplate.sections.map(section => section.name)), ['Swing plane', 'Drills', 'Sources', 'Update log']);
-  assert.ok(result.detail.includes(none) && !result.detail.includes('Wrist angle'), result.detail);
+  assert.ok(result.detail.includes(`Wrist angle: ${none}`) && !result.detail.includes('### Wrist angle'), result.detail);
 });
 
 test('AI suggested decide: a reply without a sources section gets one before the log (or last), no extra call', async () => {

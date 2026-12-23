@@ -135,7 +135,9 @@ import {
   MarkdownRenderer,
   TFile,
   WorkspaceLeaf,
-  setIcon
+  setIcon,
+  getLinkpath,
+  Keymap
 } from "obsidian";
 import { ResearchAllRuns } from "./research-all";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
@@ -730,6 +732,11 @@ export class VisualAgentMapView extends ItemView {
       announcer: () => this.mapCanvas.announcer,
       enqueue: work => this.mapQueue.enqueue(work),
       focusNode: node => this.mapCamera.focusNode(node, false),
+      showWord: (id, word) => this.levels.land(id, word),
+      focusMap: () => {
+        this.contentEl.focus({ preventScroll: true });
+        this.levels.takeKeys();
+      },
       opensItself: id => this.levels.holds(id),
       revealLayout: (map, open) => this.mapCamera.revealLayout(map, open),
       render: () => this.render(),
@@ -1298,6 +1305,20 @@ export class VisualAgentMapView extends ItemView {
       },
       reading: on => this.layoutControls.legend.setReading(on),
       markdown: (text, into, path) => MarkdownRenderer.render(this.app, text, into, path, this),
+      linkTarget: (href, from) => this.app.metadataCache.getFirstLinkpathDest(getLinkpath(href), from)?.path,
+      openLink: (href, from, event) => void this.app.workspace.openLinkText(href, from, Keymap.isModEvent(event)),
+      pick: id =>
+        this.selectionState.applySelectionChange(
+          this.selection.cmdClick(id, { canMultiSelect: this.selectionState.canSelectTopics() })
+        ),
+      keysAreLoose: () => {
+        const active = this.contentEl.ownerDocument?.activeElement;
+        return (
+          (active === this.contentEl || active === active?.ownerDocument.body) &&
+          this.app.workspace.getActiveViewOfType(VisualAgentMapView) === this &&
+          this.mapCanvas.mapWindowIsActive()
+        );
+      },
       relatedJumps: () => this.relatedJumps,
       cardToolbar: () => this.cardToolbar,
       cardMarks: () => this.cardMarks,

@@ -25,6 +25,8 @@ import type { MapLayout } from "../map-layout";
 import type { PlainView } from "../plain-view";
 import type { MapSession } from "../session/map-session";
 import { ZONE_PAD, ZONE_TITLE, type Zone } from "../tree-zones";
+import { focusViewport, READABLE_ZOOM } from "../viewport-inset";
+import { CARD_WIDTH } from "../../../map-graph";
 import { drawFace, type LevelCard } from "./level-face";
 import { drawLevelLines, wholeLines } from "./level-lines";
 import { LevelTree } from "./level-tree";
@@ -55,6 +57,13 @@ export interface LevelViewHost {
   /** The legend steps back while a card is read. */
   reading(on: boolean): void;
   markdown(text: string, into: HTMLElement, path: string): Promise<void> | void;
+  /** The note a link in the text of `from` leads to; undefined when there is none. */
+  linkTarget(href: string, from: string): string | undefined;
+  openLink(href: string, from: string, event: MouseEvent | KeyboardEvent): void;
+  /** Ctrl or Cmd and a press on a card: picks it beside the one chosen before. */
+  pick(id: string): void;
+  /** This map is what the user works in, and no field or button has the keyboard. */
+  keysAreLoose(): boolean;
   relatedJumps(): RelatedJumps;
   cardToolbar(): CardToolbar;
   cardMarks(): CardMarks;
@@ -121,6 +130,8 @@ export class LevelView {
   private watch: MutationObserver | null = null;
   private sized: ResizeObserver | null = null;
   private queued = false;
+  /** Another tab stands in front: what was scrolled reads as 0 now. */
+  private away = false;
   constructor(private readonly host: LevelViewHost) {}
 
   /** True while 逐層看 draws this card (also one it does not show right now). */
@@ -181,10 +192,32 @@ export class LevelView {
     if (!this.active) {
       this.trees.clear();
       this.rootOf.clear();
-      if (map && this.kept) map.viewport = this.kept;
+      if (map && this.kept) map.viewport = this.leaving(map, this.kept);
       this.kept = this.framed = null;
     }
     this.drawn = "";
+  }
+  /** The map's own camera; when it does not show the card just read at a size one can read, it goes there. */
+  private leaving(map: MapDocument, kept: Camera): Camera {
+    const { viewportEl } = this.host.mapCanvas();
+    const shown = new Map(this.host.canvasNodes().map(node => [node.id, node]));
+    // Picking cards or presenting needs cards one can read, also before any was opened.
+    const far = kept.zoom < READABLE_ZOOM && this.host.suspended();
+    let id = this.at ?? this.was ?? (far ? this.framedRoot : null);
+    const seen = new Set<string>();
+    while (id && !shown.has(id) && !seen.has(id)) {
+      seen.add(id);
+      id = map.nodes.find(node => node.id === id)?.parentId ?? null;
+    }
+    const node = id && shown.get(id);
+    if (!node || !viewportEl?.clientWidth) return kept;
+    const size = { width: viewportEl.clientWidth, height: viewportEl.clientHeight };
+    const middle = { x: node.x + (node.width ?? CARD_WIDTH) / 2, y: node.y + 80 };
+    const x = middle.x * kept.zoom + kept.x,
+      y = middle.y * kept.zoom + kept.y;
+    if (kept.zoom >= READABLE_ZOOM && x > 0 && y > 0 && x < size.width && y < size.height) return kept;
+    const zoom = kept.zoom >= READABLE_ZOOM ? kept.zoom : LEAVING_ZOOM;
+    return focusViewport({ ...kept, zoom }, middle, size, { top: 0, right: 0, bottom: 0, left: 0 });
   }
   private wanted(): boolean {
     const canvas = this.host.mapCanvas();
@@ -230,7 +263,11 @@ export class LevelView {
     this.faces.clear();
     viewportEl?.toggleClass("has-levels", this.active);
     if (!viewportEl || !stageEl || !this.map) return;
-    if (!this.active) return this.watchFor(stageEl, viewportEl);
+    if (!this.active) {
+      // stop() ended the watch over the switch that stays in reach.
+      this.placeSwitches();
+      return this.watchFor(stageEl, viewportEl);
+    }
     // The camera a map opens with is only known now.
     this.kept ??= { ...this.map.viewport };
     const named = this.host.cardTextEdit().namingCard;
@@ -239,6 +276,9 @@ export class LevelView {
       this.at = [...this.trail].reverse().find(id => this.rootOf.has(id)) ?? null;
       this.show = "kids";
     }
+    // Its last card below is gone: its text is what is left to show.
+    if (this.at && this.show === "kids" && !this.trees.get(this.rootOf.get(this.at)!)!.tree.kids(this.at).length)
+      this.show = "text";
     this.draw();
     if (this.host.cardMenu().cardMenuWhileLoading()) this.framed = null;
     this.watchFor(stageEl, viewportEl);
@@ -290,6 +330,11 @@ export class LevelView {
     this.paintLive();
     if (before) this.move(before);
     this.hadFocus = false;
+    this.takeKeys();
+  }
+  /** The keys that turn pages and cards work on the reading screen: it has the keyboard whenever nothing else on this map does. */
+  takeKeys(): void {
+    if (this.page && this.host.keysAreLoose()) this.page.focus({ preventScroll: true });
   }
 
   // ---- The whole map ----
@@ -360,8 +405,14 @@ export class LevelView {
     const key = `${Math.round(width)}|${Math.round(room)}|${card.title}|${card.line}`;
     const known = this.heights.get(key);
     if (known) return known;
-    const probe = drawFace(this.layer!, card, { box: { x: 0, y: 0, w: width, h: 0 }, face: "full", font: 20, more: 0 });
-    probe.addClass("is-root", "is-measuring");
+    const probe = drawFace(this.layer!, card, {
+      box: { x: 0, y: 0, w: width, h: 0 },
+      face: "full",
+      font: 20,
+      more: 0,
+      topic: true
+    });
+    probe.addClass("is-measuring");
     probe.style.removeProperty("height");
     // Its whole conclusion, as far as the screen is high; what is longer ends in an ellipsis (level-face.ts).
     const height = Math.min(Math.max(300, room), Math.max(60, probe.offsetHeight));
@@ -385,7 +436,6 @@ export class LevelView {
         more: depth === 2 || (depth === 1 && layout.folded) ? below : 0,
         topic: id === rootId
       });
-      if (id === rootId) face.addClass("is-root");
       if (id === last) face.addClass("is-last");
       this.listen(face, id);
       if (!this.at) this.faces.set(id, face);
@@ -473,9 +523,14 @@ export class LevelView {
     );
     for (const big of Array.from(main.querySelectorAll<HTMLElement>(".vam-read-card")))
       this.faces.set(big.dataset.levelId!, big);
-    page.addEventListener("keydown", event => this.onReadingKey(event, tree));
+    page.addEventListener("keydown", event => {
+      if (event.key !== "Enter" || !this.followLink(event, id)) this.onReadingKey(event, tree);
+    });
+    page.addEventListener("click", event => void this.followLink(event, id));
     this.trail = [...way];
-    for (const el of this.scrollers()) el.scrollTop = this.scrolls.get(this.scrollKey(el)) ?? 0;
+    this.putBack();
+    // Kept as it goes: behind another tab it can no longer be read.
+    page.addEventListener("scroll", () => page.clientWidth && !this.away && this.keepScroll(), true);
     if (this.passage) this.markPassage(main, texts);
     this.fadeCut(main, texts);
     const here = this.faces.get(id);
@@ -483,6 +538,29 @@ export class LevelView {
     if (this.hadFocus && !this.host.cardTextEdit().namingCard) page.focus({ preventScroll: true });
   }
 
+  /** A link in the text: Obsidian's own handler is not attached to this screen. A card of this map opens here, another note as anywhere. */
+  private followLink(event: MouseEvent | KeyboardEvent, id: string): boolean {
+    const link = (event.target as Element).closest?.<HTMLElement>("a.internal-link, a[href^='#']");
+    if (!link) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    const href = link.dataset.href ?? link.getAttribute("href") ?? "";
+    if (!link.hasClass("internal-link")) {
+      // A footnote and the arrow back from it: both stand in the same text.
+      const note = Array.from(this.page!.querySelectorAll("[id]")).find(
+        el => el.id === decodeURIComponent(href.slice(1))
+      );
+      note?.scrollIntoView?.({ block: "center" });
+      return true;
+    }
+    const of = link.closest<HTMLElement>(".vam-read-card")?.dataset.levelId ?? id;
+    const from = this.map?.nodes.find(node => node.id === of)?.path ?? this.host.session().path;
+    const path = this.host.linkTarget(href, from);
+    const card = this.map?.nodes.find(node => node.path === path && this.holds(node.id));
+    if (card && !event.ctrlKey && !event.metaKey) this.open(card.id);
+    else this.host.openLink(href, from, event);
+    return true;
+  }
   /** Points longer than their card fade out at the end instead of stopping in the middle of a line; a picture can make them longer later. */
   private fadeCut(main: HTMLElement, texts: readonly Promise<void>[]): void {
     const mark = (): void => {
@@ -560,7 +638,8 @@ export class LevelView {
     this.passage = null;
     this.was = this.at;
     this.at = id;
-    this.hadFocus = true;
+    // The map search goes on to its next match with the same key: a field that is being typed in keeps the keyboard.
+    this.hadFocus = select || !this.layer?.ownerDocument?.activeElement?.closest("input, textarea");
     // Selecting can paint the whole map again, or end this view.
     if (this.active) this.draw(true);
     return true;
@@ -650,7 +729,12 @@ export class LevelView {
   }
   /** A card of the whole map or the menu: a press opens it, the arrows walk, the right button has the card's own list. */
   private listen(face: HTMLElement, id: string, go: () => unknown = () => this.open(id)): void {
-    face.addEventListener("click", go);
+    face.addEventListener("click", event => {
+      if (!(event.ctrlKey || event.metaKey) || !this.map?.nodes.some(node => node.id === id)) return void go();
+      if (!this.reading) this.was = id;
+      this.host.pick(id);
+      this.draw();
+    });
     face.addEventListener("contextmenu", event => this.menu(event, id));
     face.addEventListener("keydown", event => {
       if (this.passKey(event) || event.isComposing) return;
@@ -791,7 +875,7 @@ export class LevelView {
       bar.style.left = `${Number(label.getAttribute("x")) + width}px`;
       bar.style.top = `${Number(label.getAttribute("y"))}px`;
     }
-    if (this.active) this.keepSwitch(onScreen);
+    this.keepSwitch(onScreen);
   }
   private drawSwitch(parent: HTMLElement, rootId: string): HTMLElement {
     const bar = parent.createDiv({ cls: "vam-level-switch vam-level-pick", attr: { role: "group" } });
@@ -812,12 +896,12 @@ export class LevelView {
     return bar;
   }
   private switchSeen: IntersectionObserver | null = null;
-  /** The way back to the map as it was stays in reach: with no tree's name on the screen, the switch stands at the top left of the map. */
+  /** The way to the other view stays in reach: with no tree's name on the screen, the switch stands at the top left of the map. */
   private keepSwitch(bars: ReadonlyMap<string, HTMLElement>): void {
     const { viewportEl } = this.host.mapCanvas();
     const Observer = viewportEl?.ownerDocument.defaultView?.IntersectionObserver;
     if (!viewportEl || !bars.size || !Observer) return;
-    const fixed = this.drawSwitch(viewportEl, this.nearest());
+    const fixed = this.drawSwitch(viewportEl, this.active ? this.nearest() : [...bars.keys()][0]);
     fixed.addClass("is-fixed", "is-away");
     const seen = new Set<Element>();
     this.switchSeen = new Observer(
@@ -836,6 +920,7 @@ export class LevelView {
   private choose(view: "levels" | "all", rootId: string, pressed: HTMLElement): void {
     const plugin = this.host.plugin();
     plugin.settings.mapView = view;
+    this.was = this.at ?? this.was;
     this.at = null;
     void plugin.saveSettings();
     const canvas = this.host.mapCanvas();
@@ -845,7 +930,8 @@ export class LevelView {
     this.host.render();
     const now = placeOf(),
       seen = canvas.viewportEl?.getBoundingClientRect();
-    if (view === "levels" || !this.map || !now || !seen) return;
+    // After reading, the map looks at the card read last (leaving()); the switch then stands at the top left (keepSwitch()).
+    if (view === "levels" || !this.map || !now || !seen || this.was) return;
     // The map's own camera may look elsewhere: then the map moves until the switch is under the pointer again, so a second press goes back.
     if (now.left >= seen.left && now.top >= seen.top && now.right <= seen.right && now.bottom <= seen.bottom) return;
     this.map.viewport.x += was.left - now.left;
@@ -969,9 +1055,24 @@ export class LevelView {
       childList: true,
       characterData: true,
       attributes: true,
-      attributeFilter: ["data-depth", "data-trust", "data-topic-color", "data-status", "data-change-why"]
+      attributeFilter: [
+        "data-topic-style-bold",
+        "data-topic-style-border",
+        "data-topic-style-size",
+        "data-depth",
+        "data-trust",
+        "data-topic-color",
+        "data-status",
+        "data-change-why"
+      ]
     });
     this.sized = new view.ResizeObserver(() => {
+      // Behind another tab nothing has a size, and what was scrolled is back at its start when the tab returns.
+      if (!viewport.clientWidth) return void (this.away = true);
+      if (this.away) {
+        this.away = false;
+        this.putBack();
+      }
       if (!this.active) return later();
       // Nobody moved the map: it is laid out for the new size and framed again.
       if (sameCamera(this.map?.viewport, this.framed)) this.framed = null;
@@ -1001,7 +1102,13 @@ export class LevelView {
     if (!this.page) return;
     const active = this.page.ownerDocument?.activeElement ?? null;
     if (this.page.isConnected) this.hadFocus ||= this.page.contains(active);
+    if (!this.away) this.keepScroll();
+  }
+  private keepScroll(): void {
     for (const el of this.scrollers()) this.scrolls.set(this.scrollKey(el), el.scrollTop);
+  }
+  private putBack(): void {
+    for (const el of this.scrollers()) el.scrollTop = this.scrolls.get(this.scrollKey(el)) ?? 0;
   }
   private places(): Map<string, DOMRect> {
     return new Map([...this.faces].map(([id, face]) => [id, face.getBoundingClientRect()]));
@@ -1051,14 +1158,21 @@ const areaOf = (at: { x: number; y: number }, layout: WholeLayout): LevelBox => 
   w: layout.width,
   h: layout.height
 });
-const UNMARKED = { tag: null, change: "", status: "", failed: "" };
+/** The words of a card can be read on the map from here on. */
+const LEAVING_ZOOM = 0.9;
+const UNMARKED = { tag: null, change: "", status: "", failed: "", look: {} };
 /** What the map's own card says about itself besides its words. */
-function marksOf(card?: HTMLElement, status = ""): Pick<LevelCard, "tag" | "change" | "status" | "failed"> {
+function marksOf(card?: HTMLElement, status = ""): Pick<LevelCard, "tag" | "change" | "status" | "failed" | "look"> {
   const tag = card?.querySelector<HTMLElement>(":scope > :is(.vam-change-tag, .vam-proof-tag)");
   return {
     tag: tag ? { text: tag.textContent ?? "", look: tag.className, press: pressTag(tag) } : null,
     change: card?.dataset.treeChange ?? "",
     status,
+    look: {
+      bold: card?.dataset.topicStyleBold,
+      border: card?.dataset.topicStyleBorder,
+      size: card?.dataset.topicStyleSize
+    },
     failed: card?.querySelector(":scope > .vam-card-error")?.getAttribute("title") ?? ""
   };
 }

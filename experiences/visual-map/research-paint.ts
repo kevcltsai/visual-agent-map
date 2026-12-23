@@ -10,6 +10,7 @@ import { type EdgeLayer } from "./edge-layer";
 import { type CanvasHold } from "./canvas-hold";
 import { type CardCoverLayer } from "./card-cover-layer";
 import { type MapDocument, type MapNode } from "../../map-model";
+import type { LevelView } from "./levels/level-view";
 import { openQuestionsFor } from "../../core/open-questions";
 import { type Note, isPlaceholder } from "../../repository";
 import { type NoteWriteRecord, TASK_PROGRESS_PREFIX } from "./note-write-record";
@@ -44,6 +45,7 @@ export interface ResearchPaintHost {
   /** The view: `revealPath` opens folded branches, selects the card and centres it. */
   owner(): {
     revealPath(path: string): Promise<boolean>;
+    readonly levels: Pick<LevelView, "land">;
     readonly uiParts: Pick<UiParts, "newMenu" | "openMapModal" | "iconButton">;
     readonly researchStatus: ResearchStatus;
     readonly historyTravel: Pick<HistoryTravel, "undoStep" | "offeredByReply">;
@@ -348,7 +350,8 @@ export class ResearchPaint {
           asking.reduce((sum, { count }) => sum + count, 0)
         ),
         t("ui.research_progress_open_hint"),
-        asking.map(({ node, count }) => ({ node, text: t("ui.research_left_open_0_1", titleOf(node), count) }))
+        asking.map(({ node, count }) => ({ node, text: t("ui.research_left_open_0_1", titleOf(node), count) })),
+        true
       );
     if (plain)
       progress.createSpan({
@@ -480,7 +483,14 @@ export class ResearchPaint {
     track.createDiv("vam-research-progress-fill").style.width = `${(done / total) * 100}%`;
   }
   /** What is left of one kind, as a button: it goes to the card, or lists the cards when there are several. */
-  private renderLeft(parent: HTMLElement, text: string, hint: string, rows: { node: MapNode; text: string }[]): void {
+  /** `quote`: the cards are listed for their open questions. */
+  private renderLeft(
+    parent: HTMLElement,
+    text: string,
+    hint: string,
+    rows: { node: MapNode; text: string }[],
+    quote = false
+  ): void {
     const button = parent.createEl("button", {
       cls: "vam-research-progress-open",
       text,
@@ -488,10 +498,15 @@ export class ResearchPaint {
     });
     if (rows.length > 1) button.setAttr("aria-haspopup", "menu");
     button.addEventListener("click", () => {
-      if (rows.length === 1) return void this.host.owner().revealPath(rows[0].node.path);
+      const go = async (node: MapNode): Promise<void> => {
+        const [first] = quote ? openQuestionsFor(node.id, this.notes.get(node.id)?.detail) : [];
+        const { levels } = this.host.owner();
+        // To the question itself, not only to its card.
+        if ((await this.host.owner().revealPath(node.path)) && first) levels.land(node.id, first);
+      };
+      if (rows.length === 1) return void go(rows[0].node);
       const menu = this.host.owner().uiParts.newMenu();
-      for (const { node, text } of rows)
-        menu.addItem(item => item.setTitle(text).onClick(() => void this.host.owner().revealPath(node.path)));
+      for (const { node, text } of rows) menu.addItem(item => item.setTitle(text).onClick(() => void go(node)));
       const box = button.getBoundingClientRect();
       menu.showAtPosition({ x: box.left, y: box.bottom });
     });

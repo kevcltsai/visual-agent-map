@@ -26,6 +26,10 @@ export interface MapSearchHost {
   announcer(): HTMLElement | null;
   enqueue(work: () => Promise<void>): void;
   focusNode(node: MapNode): void;
+  /** 逐層看, a match in the text of the open card: shows the word where it stands. */
+  showWord(id: string, word: string): void;
+  /** The search is over and what it started from is gone: the keyboard goes to the card being read, or to the map. */
+  focusMap(): void;
   /** 逐層看 opens this card itself: no folded branch has to be opened on the map for it. */
   opensItself(id: string): boolean;
   revealLayout(map: MapDocument, open: Set<string>): Map<string, { x: number; y: number }>;
@@ -345,6 +349,7 @@ export class MapSearchControl {
     if (!target) return;
     // Keyboard-style move: the camera follows in memory and Map.md's viewport is not written.
     this.host.focusNode(target);
+    if (result?.bodyOnly.has(step.id)) this.host.showWord(step.id, query.trim());
     this.applySearchMarks();
     const spoken = t("ui.map_search_position_0_1_2", step.index + 1, step.total, this.notes.get(step.id)?.title ?? "");
     this.announcer?.setText(result?.bodyOnly.has(step.id) ? `${spoken}${t("ui.map_search_body_hit")}` : spoken);
@@ -396,7 +401,8 @@ export class MapSearchControl {
     const card = search.returnNodeId ? this.cardEls.get(search.returnNodeId) : undefined;
     const back =
       card ?? (search.returnEl?.isConnected && this.contentEl.contains(search.returnEl) ? search.returnEl : null);
-    (back ?? this.contentEl).focus({ preventScroll: true });
+    if (back) back.focus({ preventScroll: true });
+    else this.host.focusMap();
   }
   /** Folded branches the search has opened for itself (memory only; never written) and where the revealed cards are drawn. */
   searchOpen: {

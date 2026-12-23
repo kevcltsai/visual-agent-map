@@ -44,6 +44,8 @@ const READABLE = 12;
 const NAME_FONT = 16;
 const SMALLEST = READABLE / NAME_FONT;
 const CARD = 280;
+/** The topic of a tree whose cards stand in one row. */
+const TOPIC = 300;
 /** Cards of one group never come closer than this once the space of the third level is closed. */
 const CLOSED_GAP = 34;
 
@@ -193,6 +195,7 @@ function arranged({ tree, direction, width, height, rootHeight, at }: WholeInput
   const shown = tree.ids().filter(id => tree.depth(id) < levels);
   const inLine = direction === "down" || direction === "up" || direction === "timeline";
   const slim = levels === 2 && inLine;
+  const timeline = direction === "timeline";
   const place = (heights: readonly number[]): Map<string, { x: number; y: number }> =>
     new Map(
       arrangeMap(
@@ -206,10 +209,12 @@ function arranged({ tree, direction, width, height, rootHeight, at }: WholeInput
   let squeeze = 1;
   if (slim) {
     const xs = [...place([150, 84, 42]).values()].map(point => point.x);
-    squeeze = Math.max(0.42, Math.min(1, (width - 140) / (Math.max(...xs) - Math.min(...xs) + CARD)));
+    const span = Math.max(...xs) - Math.min(...xs);
+    // On a timeline the topic stands in the row itself, wider than the cards after it.
+    squeeze = Math.max(0.42, Math.min(1, timeline ? (width - 140 - TOPIC) / span : (width - 140) / (span + CARD)));
   }
   const cardW = CARD * squeeze;
-  const rootW = slim && direction !== "timeline" ? 300 : cardW;
+  const rootW = slim ? TOPIC : cardW;
   const heights = slim
     ? [
         rootW > cardW ? Math.max(120, rootHeight(rootW)) : Math.max(150, rootHeight(cardW)),
@@ -220,7 +225,11 @@ function arranged({ tree, direction, width, height, rootHeight, at }: WholeInput
   const points = place(heights);
   const tall = (id: string): number => heights[tree.depth(id)];
   for (const point of points.values()) point.x *= squeeze;
-  if (direction === "timeline" && levels === 2) for (const [id, point] of points) point.y = -tall(id) / 2;
+  if (timeline && levels === 2)
+    for (const [id, point] of points) {
+      point.y = -tall(id) / 2;
+      if (id !== tree.rootId) point.x += rootW - cardW;
+    }
   if (levels === 2 && (direction === "radial" || direction === "fishbone"))
     closeUp(tree.rootId, points, cardW, tall, direction === "fishbone");
   const boxes = new Map<string, LevelBox>();
@@ -228,9 +237,10 @@ function arranged({ tree, direction, width, height, rootHeight, at }: WholeInput
   for (const [id, point] of points) {
     const root = id === tree.rootId;
     const w = root ? rootW : cardW;
-    boxes.set(id, { x: point.x - (root ? (rootW - cardW) / 2 : 0), y: point.y, w, h: tall(id) });
+    boxes.set(id, { x: point.x - (root && !timeline ? (rootW - cardW) / 2 : 0), y: point.y, w, h: tall(id) });
     faces.set(id, tree.depth(id) === 2 ? "name" : slim && !(root && rootW > cardW) ? "slim" : "full");
   }
+  if (direction === "balanced") widen(tree, boxes, width);
   const fonts = [slim ? 18 : 20, 16, NAME_FONT] as const;
   return close(
     { boxes, faces, fonts, folded: levels === 2 && hasThird(tree) },
@@ -238,6 +248,22 @@ function arranged({ tree, direction, width, height, rootHeight, at }: WholeInput
     height,
     levels === 2 ? SMALLEST : 0
   );
+}
+/** Room beside a balanced map goes to the conclusions of its first level, on both sides alike. */
+function widen(tree: LevelTree, boxes: Map<string, LevelBox>, width: number): void {
+  const list = [...boxes.values()];
+  const used = Math.max(...list.map(box => box.x + box.w)) - Math.min(...list.map(box => box.x));
+  const more = Math.min(240, (width - 60 - 48 - used) / 2);
+  const root = boxes.get(tree.rootId)!;
+  if (more <= 0) return;
+  for (const [id, box] of boxes) {
+    if (id === tree.rootId) continue;
+    const left = box.x < root.x;
+    const first = tree.depth(id) === 1;
+    if (left) box.x -= more;
+    else if (!first) box.x += more;
+    if (first) box.w += more;
+  }
 }
 const hasThird = (tree: LevelTree): boolean => tree.kids(tree.rootId).some(id => tree.kids(id).length > 0);
 

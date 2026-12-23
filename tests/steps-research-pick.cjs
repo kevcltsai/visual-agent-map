@@ -14,6 +14,7 @@ const { planPicked } = load('experiences/visual-map/research-all.ts', { obsidian
 const { levelTrees } = load('experiences/visual-map/research-levels.ts', { obsidian });
 
 const inputs = (modal, type) => dom.findAll(modal.contentEl, el => el.attrs.type === type);
+const radio = (modal, depth) => inputs(modal, 'radio')[depth === 'quick' ? 0 : 1];
 const buttons = modal => dom.findAll(modal.modalEl, el => el.tag === 'button');
 const text = modal => dom.texts(modal.modalEl).filter(Boolean).join(' ');
 const card = (id, extra = {}) => ({ id, title: id, level: 1, depth: 0, written: false, own: false, fullOnly: false, ...extra });
@@ -56,7 +57,7 @@ test('ticked at first: cards with no text; not a researched one, nor one 完整�
 
 test('opened from 快速研究 of the menu, that depth is set with its own first ticks', () => {
   const f = open(undefined, { depth: 'quick' });
-  assert.deepEqual(inputs(f.modal, 'radio').map(box => !!box.checked), [false, true]);
+  assert.deepEqual(inputs(f.modal, 'radio').map(box => !!box.checked), [true, false]);
   assert.deepEqual(f.ticks(), [true, true, false, true, false]);
 });
 
@@ -64,7 +65,7 @@ test('全部重新研究: every card is ticked at first, a researched one and th
   const f = open(undefined, { all: true });
   assert.equal(f.modal.titleEl.text, 'Re-research all');
   assert.deepEqual(f.ticks(), [true, true, true, true, true]);
-  f.change(inputs(f.modal, 'radio')[1], true);
+  f.change(radio(f.modal, 'quick'), true);
   assert.deepEqual(f.ticks(), [true, true, true, true, false]);
 });
 
@@ -81,7 +82,7 @@ test('nothing starts by itself; the start button takes the ticked cards once, wi
 
 test('快速研究: its own first ticks, no rewrite sentence, and a card it cannot take is greyed out', () => {
   const f = open();
-  const quick = () => inputs(f.modal, 'radio')[1];
+  const quick = () => radio(f.modal, 'quick');
   f.change(quick(), true);
   assert.deepEqual(f.ticks(), [true, true, false, true, false]);
   assert.equal(inputs(f.modal, 'checkbox')[4].disabled, true);
@@ -89,7 +90,7 @@ test('快速研究: its own first ticks, no rewrite sentence, and a card it cann
   assert.deepEqual(f.started, [['quick', 'r', 'new', 'mine']]);
   const g = open();
   g.change(inputs(g.modal, 'checkbox')[1], false);
-  g.change(inputs(g.modal, 'radio')[1], true);
+  g.change(radio(g.modal, 'quick'), true);
   assert.deepEqual(g.ticks(), [true, false, false, false, false], 'the ticks the user set stay');
 });
 
@@ -106,11 +107,11 @@ test('with nothing ticked the button waits; the estimate shows only for ticked c
 
 test('the rewrite sentence shows only when a ticked card has a text to lose', () => {
   const f = open();
-  const hidden = () => !!dom.findAll(f.modal.contentEl, el => el.cls?.includes('vam-trust-note'))[0].hidden;
+  const hidden = () => !!dom.findAll(f.modal.contentEl, el => el.cls?.includes('vam-trust-note'))[1].hidden;
   assert.equal(hidden(), true);
   f.change(inputs(f.modal, 'checkbox')[2], true);
   assert.equal(hidden(), false);
-  f.change(inputs(f.modal, 'radio')[1], true);
+  f.change(radio(f.modal, 'quick'), true);
   assert.equal(hidden(), true);
 });
 
@@ -192,12 +193,66 @@ test('a picture book is not in the list', async () => {
   assert.deepEqual([...options.trees].map(item => item.title), ['Root']);
 });
 
+const chosenDepth = modal => inputs(modal, 'radio').findIndex(box => box.checked) === 0 ? 'quick' : 'full';
+const doneQuick = id => card(id, { written: 'researched' });
+const doneFull = id => card(id, { written: 'researched', fullOnly: true });
+test('no depth pressed by name: quick, also after a quick run; full only once every card needs it', () => {
+  const at = (cards, extra = {}) => open([tree('r', ...cards)], { depth: undefined, ...extra }).modal;
+  assert.equal(chosenDepth(at([card('r'), card('a')])), 'quick');
+  assert.equal(chosenDepth(at([doneQuick('r'), doneQuick('a')], { all: true })), 'quick');
+  assert.equal(chosenDepth(at([doneFull('r'), doneQuick('a')], { all: true })), 'quick');
+  const full = at([doneFull('r'), doneFull('a')], { all: true });
+  assert.equal(chosenDepth(full), 'full');
+  assert.equal(radio(full, 'quick').disabled, true);
+  assert.match(text(full), /Needs full research/);
+  const refused = open([tree('r', doneFull('r'), card('final', { fullOnly: true }))], { depth: 'quick' });
+  assert.equal(chosenDepth(refused.modal), 'full');
+  assert.deepEqual(refused.ticks(), [false, false], 'quick was asked for: nothing is ticked for the full one');
+  const f = open(undefined, { depth: undefined, quick: false });
+  f.go().click();
+  assert.equal(f.started[0][0], 'full', 'a map without quick research');
+});
+
+test('both depths say what the ticked cards take, and follow the ticks; the start button says it too', () => {
+  const f = open([tree('r', card('r'), card('a'))], { depth: 'quick' });
+  const boxes = () => dom.findAll(f.modal.contentEl, el => el.cls?.includes('vam-research-pick-depth-row')).map(el => dom.texts(el).join(' '));
+  assert.match(boxes()[0], /0\.3M–0\.4M tokens.*About 1 min/);
+  assert.match(boxes()[1], /1\.2M–2\.6M tokens.*About 6 min/);
+  assert.match(f.go().text, /quick research \(2\) · .*0\.3M–0\.4M tokens/);
+  f.change(inputs(f.modal, 'checkbox')[1], false);
+  assert.match(boxes()[1], /0\.6M–1\.3M tokens/);
+  f.change(radio(f.modal, 'full'), true);
+  assert.match(f.go().text, /full research \(1\) · .*0\.6M–1\.3M tokens/);
+});
+
+test('cards quick research leaves as they are are counted in words', () => {
+  const f = open([tree('r', doneFull('r'), doneFull('a'), doneQuick('b'))], { all: true, depth: undefined });
+  const stay = () => { const el = dom.findAll(f.modal.contentEl, item => item.cls?.includes('vam-trust-note'))[0]; return el.hidden ? '' : el.text; };
+  assert.match(stay(), /need full research: 2/);
+  f.change(inputs(f.modal, 'checkbox')[2], false);
+  assert.match(stay(), /need full research: 2/, 'still said after a tick is changed');
+  f.change(inputs(f.modal, 'checkbox')[2], true);
+  f.change(radio(f.modal, 'full'), true);
+  assert.equal(stay(), '');
+  f.go().click();
+  assert.deepEqual(f.started, [['full', 'b']], 'the ticks the user set stay');
+});
+
+test('minutes: near what the measured runs took', () => {
+  for (const [depth, count, low, high] of [['quick', 1, 1, 2], ['quick', 47, 4, 5], ['full', 1, 4, 8], ['full', 3, 6, 7], ['full', 47, 22, 24]]) {
+    const minutes = P.researchMinutes(depth, count);
+    assert.ok(minutes >= low && minutes <= high, `${depth} ${count}: ${minutes}`);
+  }
+});
+
 test('快速研究 and 完整研究 of the arrow menu open the window with that depth, and run nothing', async () => {
   const h = await fast({ make: raHarness, knowledge: true, children: 2 });
   const depths = [];
   h.view.uiParts.openMapModal = modal => { depths.push(modal.options.depth); };
   for (const item of h.view.researchBar.levelItems(dom.element('button')).slice(1)) item.run();
-  assert.deepEqual(depths, ['quick', 'full']);
+  h.view.researchBar.pressResearchAll(dom.element('button'));
+  h.view.researchBar.pressResearchAll(dom.element('button'), false, true);
+  assert.deepEqual(depths, ['quick', 'full', undefined, undefined], 'the button and 全部重新研究 name none');
   assert.equal(h.asks.length + h.looks.length, 0);
 });
 

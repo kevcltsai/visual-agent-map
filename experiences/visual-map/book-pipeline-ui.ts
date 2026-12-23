@@ -85,8 +85,6 @@ export interface BookBarState {
   mapChange?: { added: number; missing: number; reordered?: true };
   /** The neutral code of why the run stopped by itself; the bar shows it in words and offers "retry". */
   failure?: string;
-  /** Seconds left, as the runner estimated them (only after at least five cards of the phase finished); absent means no number is shown. */
-  etaSeconds?: number;
   /** The whole-book plan is saved. */
   globalDone: boolean;
   /** What the run is doing right now (memory only; absent after a reload or while nothing runs). */
@@ -360,10 +358,7 @@ export function bookBarState(
     ...(mode === "gate1" && data.planReview && data.lengthPlan && length ? { length } : {}),
     ...(mode === "done" && data.lengthPlan?.actual ? { readMinutes: data.lengthPlan.actual } : {}),
     ...(mode === "gate1" && data.planReview ? structureEditField(data, titleOf, !!data.lengthPlan) : {}),
-    ...(mode === "stopped" && pauseReason === "failed" && failure ? { failure } : {}),
-    ...(progress?.etaSeconds !== undefined && Number.isFinite(progress.etaSeconds) && progress.etaSeconds >= 0
-      ? { etaSeconds: progress.etaSeconds }
-      : {})
+    ...(mode === "stopped" && pauseReason === "failed" && failure ? { failure } : {})
   };
 }
 
@@ -617,8 +612,10 @@ export interface BookBarActions {
   backToPlan?: () => void;
   /** Keeps a live clock (m:ss from `startedAt`) in `element`: the explanation line's whole-book job and the cards' running lights. */
   trackClock?: (element: HTMLElement, startedAt: number) => void;
+  /** Keeps the time-left line true between two repaints: `text` is asked again as time passes. */
+  trackEta?: (element: HTMLElement, text: (seconds: number) => string) => void;
   /** A finished book: "Read this book" (opens the root note, the preface) and "Share" (the share dialog); a bar drawn without one shows no such button. */
-  openRoot?: () => void;
+  read?: () => void;
   share?: () => void;
   /** A finished book: "Save as HTML" (the ebook file straight away, owner 2026-12-09); "Share" keeps translation and the other options. */
   saveHtml?: () => void;
@@ -766,8 +763,8 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
     else {
       const left = state.ai.open > 0 || !!state.ai.unchecked;
       const unfinishedFix = left && !!state.fixAgain && !!actions.fixAgain;
-      if (actions.openRoot)
-        makeButton(buttons, t("ui.book_bar_read"), `${unfinishedFix ? "" : "mod-cta "}vam-book-read`, actions.openRoot);
+      if (actions.read)
+        makeButton(buttons, t("ui.book_bar_read"), `${unfinishedFix ? "" : "mod-cta "}vam-book-read`, actions.read);
       if (actions.saveHtml) makeButton(buttons, t("ui.book_bar_save_html"), "vam-book-save-html", actions.saveHtml);
       if (actions.share) makeButton(buttons, t("ui.book_bar_share"), "vam-book-share", actions.share);
       if (actions.openIssues && !state.noClosingPage)
@@ -923,7 +920,7 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
       cls: "vam-book-now-text",
       text: t("ui.book_gate_waiting")
     });
-  if (state.mode !== "done") renderTrack(bar, state.model);
+  if (state.mode !== "done") renderTrack(bar, state.model, actions.trackEta);
   return bar;
 }
 

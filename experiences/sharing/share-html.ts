@@ -3,7 +3,14 @@ import type { ShareViewerUi } from "./share-viewer-ui";
 import { shareViewerUiExtras } from "./share-viewer-text";
 import type { EbookPayload } from "./share-ebook-format";
 import { ebookViewerUiExtras, type EbookViewerUi } from "./share-ebook-text";
-import { SHARE_EBOOK_CSS, SHARE_EBOOK_JS, SHARE_VIEWER_CSS, SHARE_VIEWER_JS } from "./viewer-bundle.generated";
+import type { ReaderStart } from "./book-reader-page";
+import {
+  BOOK_HOSTED_JS,
+  SHARE_EBOOK_CSS,
+  SHARE_EBOOK_JS,
+  SHARE_VIEWER_CSS,
+  SHARE_VIEWER_JS
+} from "./viewer-bundle.generated";
 import AGPL_LICENSE_TEXT from "../../LICENSES/AGPL-3.0-only.txt";
 import APACHE_LICENSE_TEXT from "../../LICENSES/Apache-2.0.txt";
 import { DISTRIBUTION_IS_RELEASE, DISTRIBUTION_VERSION } from "../../core/distribution";
@@ -109,30 +116,47 @@ function ebookUiBlockFor(ui: EbookViewerUi, languages: readonly string[] | undef
   return languages && languages.length >= 2 ? { ...ui, ...ebookViewerUiExtras(languages) } : { ...ui };
 }
 
+/** Obsidian decides light or dark there (the reader's `theme-dark` class), not the system. */
+const hostedCss = (css: string): string =>
+  css
+    .replace(/color-scheme:\s*light dark/, "color-scheme: light")
+    .replace(
+      /@media \(prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{/g,
+      "@media all { :root.theme-dark { color-scheme: dark;"
+    );
+
 function buildEbookHtml(
   title: string,
   ui: EbookViewerUi,
   ebookJson: string,
   languages?: readonly string[],
-  contentLanguage?: string
+  contentLanguage?: string,
+  hosted?: ReaderStart
 ): string {
   return [
     "<!doctype html>",
-    `<html lang="${escapeText(contentLanguage || ui.lang)}">`,
+    `<html lang="${escapeText(contentLanguage || ui.lang)}"${hosted ? " data-vam-hosted" : ""}>`,
     "<head>",
     '<meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">',
     '<meta name="color-scheme" content="light dark">',
     `<meta http-equiv="Content-Security-Policy" content="${CONTENT_SECURITY_POLICY}">`,
     `<title>${escapeText(title)}</title>`,
-    `<style>${SHARE_EBOOK_CSS}</style>`,
-    LICENSE_NOTICE_STYLE,
+    ...(hosted
+      ? [`<style>${hostedCss(SHARE_EBOOK_CSS)}</style>`]
+      : [`<style>${SHARE_EBOOK_CSS}</style>`, LICENSE_NOTICE_STYLE]),
     "</head>",
     "<body>",
     '<div id="vam-app"></div>',
-    ...LICENSE_FOOTER,
+    ...(hosted ? [] : LICENSE_FOOTER),
     `<script type="application/json" id="vam-ui">${jsonForScript(ebookUiBlockFor(ui, languages))}</script>`,
     `<script type="application/json" id="vam-ebook">${ebookJson}</script>`,
+    ...(hosted
+      ? [
+          `<script type="application/json" id="vam-hosted">${jsonForScript(hosted)}</script>`,
+          `<script>${BOOK_HOSTED_JS}</script>`
+        ]
+      : []),
     `<script>${SHARE_EBOOK_JS}</script>`,
     "</body>",
     "</html>",
@@ -150,6 +174,11 @@ export const serializeEbookJson = (payload: EbookPayload): string => jsonForScri
 export function renderEbookHtml(payload: EbookPayload, ui: EbookViewerUi): string {
   const languages = Array.isArray(payload.languages) ? payload.languages : undefined;
   return buildEbookHtml(payload.title, ui, serializeEbookJson(payload), languages, payload.contentLanguage);
+}
+
+/** The same book for its owner to read inside VAM: nothing is written to a file, so it carries no licence or colophon. */
+export function renderHostedEbookHtml(payload: EbookPayload, ui: EbookViewerUi, hosted: ReaderStart): string {
+  return buildEbookHtml(payload.title, ui, serializeEbookJson(payload), undefined, payload.contentLanguage, hosted);
 }
 
 /** Everything in the ebook file except the book itself (page, reader script and style, interface text); the leak gate scans it whole. */

@@ -41,7 +41,9 @@ import {
   pickMermaidFallbackSource,
   scrubMermaidSvg,
   scrubShareTree,
-  unwrapLocalLinks
+  unwrapLocalLinks,
+  bytesToBase64,
+  fileNamesInHtml
 } from "./share-dom";
 import {
   buildSharePayload,
@@ -59,7 +61,7 @@ import { renderEbookHtml, renderEbookShell, renderShareHtml, renderShareShell, s
 import { isStoredBookKind, type StoredBookKind } from "../../core/book-pipeline/book-kind";
 import { bookRootOf, bookScopeRoot } from "../../core/book-tree";
 import { readBookPipeline } from "../../core/book-pipeline/model";
-import { toEbookPayload } from "./share-ebook-format";
+import { toEbookPayload, type EbookPayload } from "./share-ebook-format";
 import { ebookViewerUiFor } from "./share-ebook-text";
 import {
   forbiddenStringsFor,
@@ -214,19 +216,6 @@ export interface ShareBuildResult {
 
 const payloadNodeIds = (nodes: readonly { id: string }[]): string[] => nodes.map(node => node.id);
 
-/** The file cards (`#vam-attachment-<name>`) in a note's final html. */
-function fileNamesInHtml(html: string): string[] {
-  return [...new Set([...html.matchAll(/href="#vam-attachment-([A-Za-z0-9_-]+)"/g)].map(match => match[1]))];
-}
-
-/** Base64 of the bytes, in slices so a big file does not overflow the call stack. */
-function bytesToBase64(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  let binary = "";
-  for (let at = 0; at < bytes.length; at += 0x8000) binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
-  return btoa(binary);
-}
-
 /** A licence problem of a picture inside an embedded note: `index` continues the card's own picture numbers (see readEmbeds). */
 export interface EmbeddedFigure {
   id: string;
@@ -265,6 +254,8 @@ interface ExporterConfig {
   fetchWebImage?: PictureFetch;
   /** How long one web picture may take to download. */
   webImageTimeoutMs?: number;
+  /** The book is only shown to its owner inside VAM (book-reader-html.ts); such an exporter never writes a file. */
+  ownReading?: boolean;
 }
 
 /** downloadWebImage: the picture stays a link this time, and the next build asks again. */
@@ -651,8 +642,9 @@ export class ShareExporter {
     const raw = shareNoteMarkdown(this.source.notes.get(id));
     const book = isIllustratedBook(this.source);
     const drop = new Set(this.dropped.get(id));
-    // A book's file never carries a picture of unknown licence, whatever was ticked.
-    if (book) for (const figure of figuresOf(raw)) if (figure.problem === "unknown") drop.add(figure.index);
+    // A book's file never carries a picture of unknown licence, whatever was ticked; its owner reading it at home sees every picture.
+    if (book && !this.config.ownReading)
+      for (const figure of figuresOf(raw)) if (figure.problem === "unknown") drop.add(figure.index);
     const kept = withoutFigures(raw, drop);
     const detail = book ? cleanBookForReader(kept) : kept;
     const cover = this.source.covers?.get(id);
@@ -1388,11 +1380,19 @@ export class ShareExporter {
     return { payload, failed, notesWithContent, undrawn, blocked };
   }
 
+  /** The book for its owner to read inside VAM. No leak gate: nothing leaves the vault, and `assemble` makes no file from such an exporter. */
+  ownReading(): EbookPayload {
+    if (!this.config.ownReading) throw new Error("Not an exporter for the owner's own reading.");
+    const { payload } = this.buildPayload({ includeDetail: true, includeImages: true, layout: "ebook" });
+    return toEbookPayload(payload, bookLeftOutIds(this.source.map), bookKindOfSource(this.source).kind);
+  }
+
   /**
    * Builds the payload and file text from what is cached, and runs both leak scans on the whole payload, the translated
    * languages included (fail closed). Writes nothing.
    */
   assemble(options: ShareOptionsInput, translation?: AttachTranslationsOptions): ShareBuildResult {
+    if (this.config.ownReading) throw new Error("An exporter for the owner's own reading never makes a file.");
     const language = this.config.language;
     const base = this.buildPayload(options);
     const { failed, notesWithContent, undrawn, blocked } = base;

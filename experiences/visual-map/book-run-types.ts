@@ -155,7 +155,7 @@ export interface BookPipelineProgress {
   phaseStartedAt: string;
   /** Cards a step (or a single-card rerun) is working on right now. */
   busyCards: string[];
-  /** About how many seconds the planning/writing phase has left; only while a drive runs and at least {@link ETA_MIN_CARDS} cards of this phase finished. */
+  /** About how many seconds until planning stops for the owner or writing ends the book; only while a drive runs (see `RunProgress.etaOf`). */
   etaSeconds?: number;
   /**
    * Memory only (never saved to the map file): the sub-step each busy card is in right now (`global` is the whole-book plan), with
@@ -198,8 +198,6 @@ export function stepCounts(
     proof: counts.checked + (review.settled ? reviewed : 0)
   };
 }
-/** At least this many finished cards before the estimate is shown. */
-export const ETA_MIN_CARDS = 5;
 export type StepResult = "ok" | "failed" | "cancelled" | "budget" | "dropped" | "none";
 
 export type Outcome =

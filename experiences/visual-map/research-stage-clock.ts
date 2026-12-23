@@ -18,6 +18,8 @@ export class ResearchStageClock {
   /** What each card last showed of its research progress; a different signature means the card must be redrawn. */
   readonly researchSigs = new Map<string, string>();
   private researchElapsed = new Map<HTMLElement, number>();
+  /** Lines that change with time but are no stopwatch (a time-left estimate); null leaves the line as it is. */
+  private timedTexts = new Map<HTMLElement, () => string | null>();
   private researchTick: number | null = null;
   readonly announcedStages = new Map<string, string>();
   /** The unsaved-summary line of each synthesis/merge status bar (a plain element outside every live region). */
@@ -40,6 +42,7 @@ export class ResearchStageClock {
     if (this.researchTick !== null) window.clearInterval(this.researchTick);
     this.researchTick = null;
     this.researchElapsed.clear();
+    this.timedTexts.clear();
     this.researchSigs.clear();
     this.taskPreviewEls.clear();
   }
@@ -128,6 +131,13 @@ export class ResearchStageClock {
   }
   trackResearchElapsed(element: HTMLElement, startedAt: number): void {
     this.researchElapsed.set(element, startedAt);
+    this.startTick();
+  }
+  trackText(element: HTMLElement, text: () => string | null): void {
+    this.timedTexts.set(element, text);
+    this.startTick();
+  }
+  private startTick(): void {
     if (this.researchTick === null) this.researchTick = window.setInterval(() => this.tickResearch(), 1000);
   }
   /** One-second tick: rewrite only the elapsed texts, never the cards; stops when none is left on screen. */
@@ -136,7 +146,14 @@ export class ResearchStageClock {
       if (this.closed || !element.isConnected) this.researchElapsed.delete(element);
       else element.setText(this.researchElapsedText(startedAt));
     }
-    if (!this.researchElapsed.size && this.researchTick !== null) {
+    for (const [element, text] of [...this.timedTexts]) {
+      if (this.closed || !element.isConnected) this.timedTexts.delete(element);
+      else {
+        const next = text();
+        if (next !== null && next !== element.textContent) element.setText(next);
+      }
+    }
+    if (!this.researchElapsed.size && !this.timedTexts.size && this.researchTick !== null) {
       window.clearInterval(this.researchTick);
       this.researchTick = null;
     }

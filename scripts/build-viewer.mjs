@@ -34,11 +34,14 @@ if (viewerCacheHit(root, cached, before)) {
     });
   const bundle = await bundleOf("experiences/sharing/viewer/index.ts");
   const ebook = await bundleOf("experiences/sharing/ebook/index.ts");
+  const hosted = await bundleOf("experiences/sharing/ebook/hosted.ts");
   const js = bundle.outputFiles[0].text.trim();
   const ebookJs = ebook.outputFiles[0].text.trim();
+  const hostedJs = hosted.outputFiles[0].text.trim();
   // The script is placed inside <script>…</script>: neither sequence may appear in it.
   if (/<\/script|<!--/i.test(js)) throw new Error("The viewer bundle contains a sequence that would end its <script> block.");
   if (/<\/script|<!--/i.test(ebookJs)) throw new Error("The ebook bundle contains a sequence that would end its <script> block.");
+  if (/<\/script|<!--/i.test(hostedJs)) throw new Error("The hosted-reader bundle contains a sequence that would end its <script> block.");
 
   const css = composeViewerCss(
     readFileSync(path.join(root, "experiences/sharing/viewer/viewer.css"), "utf8"),
@@ -59,6 +62,8 @@ if (viewerCacheHit(root, cached, before)) {
   export const SHARE_VIEWER_CSS = ${JSON.stringify(css)};
   /** The ebook reader program (one IIFE, no map code, no external requests). */
   export const SHARE_EBOOK_JS = ${JSON.stringify(ebookJs)};
+  /** Runs before the ebook reader when the book is read inside VAM; no shared file carries it. */
+  export const BOOK_HOSTED_JS = ${JSON.stringify(hostedJs)};
   /** The ebook reader stylesheet: its own rules and the note-body rules of styles.css. */
   export const SHARE_EBOOK_CSS = ${JSON.stringify(ebookCss)};
   `;
@@ -68,7 +73,7 @@ if (viewerCacheHit(root, cached, before)) {
   if (previous !== generated) writeFileSync(output, generated);
   process.stdout.write(`share viewer: ${js.length} bytes of JavaScript, ${css.length} bytes of CSS; ebook: ${ebookJs.length} bytes of JavaScript, ${ebookCss.length} bytes of CSS\n`);
   if (viewerCacheEnabled()) {
-    const inputs = viewerInputs({ inputs: { ...bundle.metafile.inputs, ...ebook.metafile.inputs } });
+    const inputs = viewerInputs({ inputs: { ...bundle.metafile.inputs, ...ebook.metafile.inputs, ...hosted.metafile.inputs } });
     const after = inputs ? viewerCacheKey(root, inputs, options) : null;
     // First build discovers the graph. Only a later build with the same complete
     // graph and stable pre/post key earns reusable proof. No proof on graph drift.

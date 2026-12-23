@@ -94,11 +94,11 @@ const FILE_LINE_LIMIT = 1500;
 const OVERSIZED = new Map([
   ['experiences/visual-map/view.ts', 5423],
   // ---
-  ['experiences/visual-map/book-pipeline-run.ts', 3085],
+  ['experiences/visual-map/book-pipeline-run.ts', 3084],
   // ---
   ['experiences/visual-map/map-chat.ts', 2670],
   // ---
-  ['main.ts', 2616],
+  ['main.ts', 2611],
   // ---
   ['repository.ts', 2835],
   // ---
@@ -107,12 +107,12 @@ const OVERSIZED = new Map([
   // ---
   ['ai/note-style-store.ts', 1880],
   // ---
-  ['experiences/visual-map/book-pipeline-ui.ts', 1541],
+  ['experiences/visual-map/book-pipeline-ui.ts', 1538],
   // ---
   ['core/book-pipeline/note-sections.ts', 1530],
   // ---
   // ---
-  ['experiences/sharing/ebook/main.ts', 1505]
+  ['experiences/sharing/ebook/main.ts', 1503]
 ]);
 const sizedSources = () => repoFiles(root, { skipDirectories: ['node_modules', '.git'] }).filter(file => file.endsWith('.ts') && !file.endsWith('.d.ts') && !/\.generated\./.test(file) && !/^(tests|i18n)\//.test(file));
 const lineCount = file => fs.readFileSync(path.join(root, file), 'utf8').split('\n').length - 1;

@@ -192,7 +192,6 @@ import { authorChapters, proofChapters } from "./book-chapter-lines";
 
 import {
   stepCounts,
-  ETA_MIN_CARDS,
   type StepResult,
   type Outcome,
   type Drive,
@@ -207,7 +206,7 @@ import {
   type BookSubStep,
   type BookStepCounts
 } from "./book-run-types";
-export { BOOK_POOL, BOOK_POST_POOL, stepCounts, ETA_MIN_CARDS };
+export { BOOK_POOL, BOOK_POST_POOL, stepCounts };
 export type {
   PipelineCard,
   BookRunConfig,
@@ -423,7 +422,7 @@ export { BookPipelineRunError };
 export type { BookRunRefusal, NotesApplyResult, RefindDirection, RefindResult };
 
 export class BookPipelineRuns {
-  private readonly progress = new RunProgress({ log: line => this.ports.log(line) });
+  private readonly progress = new RunProgress({ ports: () => this.ports });
   private readonly writes = new RunWrites({
     dead: drive => this.dead(drive),
     stillOnMap: (drive, nodeId) => this.stillOnMap(drive, nodeId),

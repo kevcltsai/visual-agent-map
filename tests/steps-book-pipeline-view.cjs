@@ -1176,7 +1176,7 @@ test('start card: a finished map opens the card again; a running, gate, stopped 
   assert.equal(unreadable.entries.length, 1);
 });
 
-test('start card: several root topics are refused before the card opens (M2); a chat chain holding the map refuses before any setting is written (M3)', async () => {
+test('start card: a map the entry would refuse is refused before the card opens (M2); a chat chain holding the map refuses before any setting is written (M3)', async () => {
   const many = await harness({ book: false });
   many.view.map.nodes.find(n => n.id === many.ids.a).parentId = null;
   await many.view.startBookPipelineFromUi();
@@ -2840,7 +2840,7 @@ test('done bar: 存成 HTML calls its own action, apart from 分享', () => {
   lang('zh-TW');
   const calls = [];
   const state = ui.bookBarState(bookData({ phase: 'done', status: 'done' }), undefined, () => 'checked');
-  const bar = ui.renderBookBar(dom.element('div'), state, { openRoot() {}, share: () => calls.push('share'), saveHtml: () => calls.push('save') });
+  const bar = ui.renderBookBar(dom.element('div'), state, { read() {}, share: () => calls.push('share'), saveHtml: () => calls.push('save') });
   const button = dom.find(bar, i => i.tag === 'button' && i.text === '存成 HTML');
   assert.ok(button, 'the button is there');
   button.listeners.click[0]({ stopPropagation() {} });
@@ -3139,6 +3139,75 @@ test('start without a book tree: opening and cancelling the card writes nothing;
   assert.equal(h.entries.filter(e => e[0] === 'start').length, 1, 'the run starts once');
   assert.deepEqual(await snap(), before, 'research notes unchanged');
   assert.equal(JSON.stringify(h.view.map.nodes.filter(n => !(n.id === book.id || n.parentId === book.id))), mapBefore, 'research cards stay where they were');
+});
+
+/** Two trees: root > c and a > b. */
+async function twoTrees() {
+  const h = await harness({ book: false, realTree: true, keys: ['root', 'a', 'b', 'c'] });
+  const at = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
+  at('a').parentId = null;
+  at('b').parentId = h.ids.a;
+  await h.repo.updateMap(MAP, map => { map.nodes = structuredClone(h.view.map.nodes); });
+  h.view.selection.selected = null;
+  h.opened = [];
+  const open = h.view.bookStart.host.openMapModal;
+  h.view.bookStart.host.openMapModal = modal => { h.opened.push(modal); return open(modal); };
+  h.bookFrom = () => {
+    const book = h.view.map.nodes.find(n => n.treeKind === 'book');
+    return h.view.map.nodes.filter(n => n.parentId === book?.id).map(n => h.view.notes.get(n.id)?.title);
+  };
+  return h;
+}
+const pressStart = async h => {
+  cardButton(h.view.bookStart.bookStartModal, '開始').click();
+  for (let i = 0; i < 6; i++) await dom.tick();
+};
+
+test('two trees on the map: the book is made from the tree of the selected card, without a question', async () => {
+  const h = await twoTrees();
+  h.view.selection.selected = h.ids.b;
+  await h.view.startBookPipelineFromUi();
+  assert.equal(h.opened.length, 1, 'only the start card opens');
+  assert.equal(h.opened[0].titleEl.text ?? h.opened[0].titleEl.textContent, '把〈a〉變成一本有圖的書', 'the title names the tree');
+  await pressStart(h);
+  assert.equal(h.bookFrom().join(), 'b');
+  assert.equal(h.entries.length, 1, 'the run starts once');
+});
+
+test('two trees and nothing selected: asks once which one, then opens the start card for it; Cancel leaves everything as it was', async () => {
+  const h = await twoTrees();
+  const before = JSON.stringify(h.view.map.nodes);
+  await h.view.startBookPipelineFromUi();
+  assert.equal(h.view.bookStart.bookStartModal, null, 'no start card before the answer');
+  const rows = modal => dom.findAll(modal.contentEl, i => i.classes?.includes('vam-share-tree-option'));
+  assert.equal(rows(h.opened[0]).length, 2, 'one row for each tree');
+  assert.match(rows(h.opened[0])[1].text, /a/);
+  h.opened[0].close();
+  await dom.tick();
+  assert.equal(h.view.bookStart.bookStartModal, null);
+  assert.equal(JSON.stringify(h.view.map.nodes), before);
+  await h.view.startBookPipelineFromUi();
+  rows(h.opened[1])[1].click();
+  await dom.tick(); await dom.tick();
+  assert.equal(h.opened.length, 3, 'asked once, then the start card');
+  await pressStart(h);
+  assert.equal(h.bookFrom().join(), 'b');
+});
+
+test('cards selected in two trees do not say which one: the question comes', async () => {
+  const h = await twoTrees();
+  h.view.selection.multi = new Set([h.ids.b, h.ids.c]);
+  await h.view.startBookPipelineFromUi();
+  assert.equal(h.view.bookStart.bookStartModal, null);
+  assert.equal(h.opened.length, 1);
+});
+
+test('a lone card beside one tree is no choice: the tree is used without a question', async () => {
+  const h = await twoTrees();
+  h.view.map.nodes.find(n => n.id === h.ids.b).parentId = h.ids.root;
+  await h.view.startBookPipelineFromUi();
+  assert.equal(h.opened.length, 1);
+  assert.ok(h.view.bookStart.bookStartModal?.isOpen);
 });
 
 test('start with a book run already on the map (an older book) makes no book tree and goes on as before', async () => {

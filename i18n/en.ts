@@ -3519,6 +3519,7 @@ export const en = {
   "ui.command_book_pipeline": "Picture book",
   "ui.book_button_title": "Start the picture-book pipeline: plan, confirm, write, proofread",
   "ui.book_start_title": "Turn this map into a book with pictures",
+  "ui.book_start_title_tree_0": "Turn “{0}” into a book with pictures",
   "ui.book_start_intro":
     "The AI plans, writes, finds pictures for and proofreads every chapter; after planning it stops so you can check the direction.",
   "ui.book_start_under_minute": "under 1 minute",
@@ -3612,6 +3613,7 @@ export const en = {
     "Faster. Written from the search summaries; a link the search saw is not marked.",
   "ui.book_source_check_open_hint":
     "Slower. Every cited source is opened and read first; conclusions follow the original page.",
+  "ui.book_source_title": "Which tree should the book be made from?",
   "ui.book_settings_view": "Book settings",
   "ui.book_settings_view_failed":
     "The book settings could not be read. Check that the book's note still exists and try again.",
@@ -3892,6 +3894,8 @@ export const en = {
   "ui.book_field_style": "Style",
   "ui.book_eta_0": "About {0} min left",
   "ui.book_eta_under_minute": "Under 1 min left",
+  "ui.book_eta_you_0": "Needs you in about {0} min",
+  "ui.book_eta_you_under_minute": "Needs you in under 1 min",
   "ui.book_panel_g2_reason_unfinished": "This chapter is not finished",
   "ui.book_panel_g2_reason_structure_0": "{0} writing requirements are not met",
   "ui.book_panel_g2_reason_facts_0": "{0} facts could not be confirmed against a source",
@@ -4143,6 +4147,8 @@ export const en = {
   "ui.book_round_own": "Chapters you edited stay as they are.",
   "ui.book_round_tokens_0": "Uses at most about {0}M tokens (an estimate).",
   "ui.book_round_more_0_1_2": "{0}, {1} and others ({2} chapters)",
+  "ui.book_reader_opening": "Opening the book…",
+  "ui.book_reader_failed": "This book could not be opened.",
   "ui.tree_proof_answer_changed": "The answer changed",
   "ui.history_kept_cards_0": "Done, but these cards were changed since, so they stay as they are: {0}",
   "ui.history_kept_all_cards_0": "Nothing was changed: these cards were changed since, so they stay as they are: {0}",

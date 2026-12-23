@@ -5033,7 +5033,7 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       render: () => this.render(),
       notesLoading: () => this.noteLoading.notesLoading(),
-      makeBookTreeFrom: id => this.analysisTree.makeBookFrom(id),
+      bookTrees: () => this.analysisTree,
       openMapModal: modal => this.uiParts.openMapModal(modal)
     }));
   }

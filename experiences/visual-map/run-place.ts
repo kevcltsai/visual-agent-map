@@ -85,7 +85,10 @@ export function bookRootId(map: MapDocument): string {
   return roots[0].id;
 }
 export function orderOf(map: MapDocument): string[] {
-  const roots = bookScopeNodes(map.nodes).filter(node => !node.parentId);
+  const nodes = bookScopeNodes(map.nodes);
+  // An empty map, or topics with nothing under any of them: there is no chapter yet, whatever the number of topics.
+  if (!nodes.some(node => node.parentId)) throw new BookPipelineRunError("empty");
+  const roots = nodes.filter(node => !node.parentId);
   if (roots.length !== 1) throw new BookPipelineRunError("root");
   const order = bookReadingOrder(map);
   // A root alone has no chapter to write.

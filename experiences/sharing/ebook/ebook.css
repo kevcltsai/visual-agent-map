@@ -64,6 +64,8 @@ button, select { font: inherit; color: inherit; }
 @supports (overflow: clip) { .eb-page { overflow: clip; } }
 .eb-flow { position: relative; top: calc(-1 * var(--eb-y, 0px)); display: flow-root; padding: 0 var(--eb-pad-r) 0 var(--eb-pad-l); }
 .eb-folio { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; display: flex; align-items: center; justify-content: center; height: calc(36px + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--background-primary); font: 12px var(--font-ui); color: var(--text-faint); font-variant-numeric: tabular-nums; pointer-events: none; }
+.eb-turns { position: fixed; left: 50%; bottom: 0; z-index: 4; display: flex; justify-content: space-between; width: 200px; margin-left: -100px; pointer-events: none; }
+.eb-turns button { width: 44px; height: 36px; border: 0; background: transparent; color: var(--text-muted); font: 22px/1 var(--font-ui); cursor: pointer; pointer-events: auto; }
 .eb-folio b { margin-right: 0.15em; color: var(--eb-accent); font-weight: 600; }
 
 /* ---- cover page, then the contents page(s) */

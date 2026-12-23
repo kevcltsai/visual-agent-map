@@ -309,19 +309,20 @@ test('the owner editing the card after the last read: the rerun result is discar
 const factChecklist = [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'fact', text: 'names a date' }];
 const factCard = () => ({ covers: 'c', entry: 'e', handoff: 'h', previous: 'p', next: 'n', checklist: factChecklist });
 
-test('etaSeconds: absent until five cards of the phase finished (and while not driving); then average wall time x cards left / pool', async () => {
+test('etaSeconds: there from the first second, also for a short book; the speed of the run itself takes over card by card; a stopped drive shows none', async () => {
   const clock = { t: Date.parse('2026-11-17T00:00:00.000Z') };
   const samples = []; let R;
   const titles = ['Root', 'A', 'B', 'C', 'D', 'E', 'F'];
-  const r = await rig({ titles, script: { card: (request, n) => { if (n === 1 && (request.chapters.findIndex(c => c.title === request.card.title) + 1) === 1) clock.t += 60000; return { covers: 'c', entry: 'e', handoff: 'h', previous: 'p', next: 'n', checklist: [{ id: 'C1', type: 'structure', text: 'has a beginning' }] }; } },
+  const r = await rig({ titles, script: { card: (request, n) => { if (n === 1 && (request.chapters.findIndex(c => c.title === request.card.title) + 1) === 1) clock.t += 180000; return { covers: 'c', entry: 'e', handoff: 'h', previous: 'p', next: 'n', checklist: [{ id: 'C1', type: 'structure', text: 'has a beginning' }] }; } },
     ports: { now: () => new Date(clock.t).toISOString(), log: line => { if (/^book-pipeline step .*step=plan .*result=ok/.test(line) && R) samples.push(R.runs.getProgress(R.mapPath)); } } });
   R = r;
   await r.runs.start(r.mapPath);
   assert.equal(samples.length, 8, 'the whole-book plan, then seven cards');
-  assert.deepEqual(samples.slice(0, 5).map(s => s.etaSeconds), [undefined, undefined, undefined, undefined, undefined]);
-  assert.equal(samples[5].counts.planned, 5); assert.equal(samples[5].counts.pending, 2);
-  assert.equal(samples[5].etaSeconds, 15, '60 s average x 2 left / 8 at once');
-  assert.equal(samples[7].etaSeconds, 0, 'nothing left');
+  const left = samples.map(s => s.etaSeconds);
+  assert.ok(left.every(seconds => seconds > 0), `an estimate from the first finished step on: ${left}`);
+  assert.ok(left[0] <= 90, 'before anything is measured: the expected time of the planning');
+  assert.ok(left[1] > left[0], 'the cards take longer than expected: the estimate is corrected upwards');
+  assert.ok(left[7] < left[6], 'every card planned: only the chief edit is left');
   assert.equal(r.runs.getProgress(r.mapPath).etaSeconds, undefined, 'a stopped drive shows no estimate');
 });
 

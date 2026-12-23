@@ -1,4 +1,5 @@
 import { errorNotice } from "./note-style-picker";
+import { openBookReader } from "./book-reader-open";
 import { BookStructurePanel } from "./book-structure-panel";
 import { isOpenIssuesNote, openIssuesFileName } from "../../core/book-pipeline/open-issues";
 import { bookReadingOrder } from "./presentation-order";
@@ -253,7 +254,12 @@ export class BookBar {
         element.setText(this.researchStageClock.researchElapsedText(startedAt));
         this.researchStageClock.trackResearchElapsed(element, startedAt);
       },
-      openRoot: () => void this.openBookRoot(),
+      trackEta: (element, text) =>
+        this.researchStageClock.trackText(element, () => {
+          const left = this.plugin.getBookPipelineProgress(path)?.etaSeconds;
+          return left === undefined ? null : text(left);
+        }),
+      read: () => void openBookReader(this.app, path).catch(error => errorNotice(error)),
       share: () => {
         this.warnUnfinishedBeforeShare(path, left);
         void this.host.openShare(false);
@@ -374,20 +380,6 @@ export class BookBar {
   private async openBookChapter(nodeId: string): Promise<void> {
     const node = this.session.map?.nodes.find(n => n.id === nodeId);
     const file = node ? this.app.vault.getAbstractFileByPath(node.path) : null;
-    if (!(file instanceof TFile)) {
-      new Notice(t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from"));
-      return;
-    }
-    try {
-      await this.app.workspace.getLeaf("tab").openFile(file);
-    } catch (error) {
-      errorNotice(error);
-    }
-  }
-  /** "Read this book": opens the root note (the preface) in a tab. */
-  private async openBookRoot(): Promise<void> {
-    const root = this.session.map ? bookScopeRoot(this.session.map.nodes) : undefined;
-    const file = root ? this.app.vault.getAbstractFileByPath(root.path) : null;
     if (!(file instanceof TFile)) {
       new Notice(t("ui.the_file_was_moved_or_deleted_you_can_remove_this_node_from"));
       return;

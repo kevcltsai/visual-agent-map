@@ -622,16 +622,16 @@ test('T4 done bar: 讀這本書 (mod-cta) and 分享 show only in the done state
   };
   const calls = [];
   setUiLanguage('zh-TW');
-  const zh = draw(aiData({ phase: 'done' }), { openRoot: () => calls.push('read'), share: () => calls.push('share') });
+  const zh = draw(aiData({ phase: 'done' }), { read: () => calls.push('read'), share: () => calls.push('share') });
   assert.equal(one(zh, 'vam-book-read').text, '讀這本書');
   assert.ok(one(zh, 'vam-book-read').cls.includes('mod-cta'));
   assert.equal(one(zh, 'vam-book-share').text, '分享');
   assert.ok(!one(zh, 'vam-book-share').cls.includes('mod-cta'));
   one(zh, 'vam-book-read').click(); one(zh, 'vam-book-share').click();
   assert.deepEqual(calls, ['read', 'share']);
-  for (const lang of ['en', 'zh-CN']) { setUiLanguage(lang); const b = draw(aiData({ phase: 'done' }), { openRoot() {}, share() {} }); assert.ok(one(b, 'vam-book-read').text && !/^ui\./.test(one(b, 'vam-book-read').text)); assert.ok(one(b, 'vam-book-share').text && !/^ui\./.test(one(b, 'vam-book-share').text)); }
+  for (const lang of ['en', 'zh-CN']) { setUiLanguage(lang); const b = draw(aiData({ phase: 'done' }), { read() {}, share() {} }); assert.ok(one(b, 'vam-book-read').text && !/^ui\./.test(one(b, 'vam-book-read').text)); assert.ok(one(b, 'vam-book-share').text && !/^ui\./.test(one(b, 'vam-book-share').text)); }
   setUiLanguage('zh-TW');
-  for (const phase of ['writing', 'gate2']) assert.equal(all(draw(aiData({ phase }), { openRoot() {}, share() {} }), 'vam-book-read').length, 0, phase);
+  for (const phase of ['writing', 'gate2']) assert.equal(all(draw(aiData({ phase }), { read() {}, share() {} }), 'vam-book-read').length, 0, phase);
   assert.equal(all(draw(aiData({ phase: 'done' }), {}), 'vam-book-read').length, 0, 'no callback, no button');
 });
 

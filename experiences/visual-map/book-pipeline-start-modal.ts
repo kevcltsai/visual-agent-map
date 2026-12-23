@@ -4,8 +4,6 @@ import { modalActions } from "../../ui/modals/action-bar";
 import { syncModelSelect } from "../../core/model-discovery";
 import {
   BOOK_SETTING_FIELDS,
-  MAX_AI_FIX_ROUNDS,
-  MAX_AUTO_FIXES,
   type BookSettingField,
   type BookSettings,
   type BookSettingsPatch,
@@ -26,27 +24,23 @@ import {
   unitForLanguage,
   type ReadingUnit
 } from "../../core/book-pipeline/length-plan";
-import { PLAN_EDIT_MIN_CARDS } from "../../core/book-pipeline/machine";
+import {
+  BOOK_STEP_SECONDS,
+  BOOK_TIME_CALIBRATION,
+  bookModelSpeed,
+  bookPartSeconds
+} from "../../core/book-pipeline/run-time";
 import {
   BOOK_IMAGE_CALLS_PER_SEARCH,
   BOOK_IMAGE_SEARCHES,
-  LOOKS_PER_CHAPTER,
   bookChapterCalls,
   bookAutoTokenLimit,
   bookEstimatedCalls,
   bookEstimatedTokens,
   bookExpectedTokens,
-  bookLengthFactor,
-  bookOptionalShare,
   bookWholeCalls
 } from "../../core/book-pipeline/estimate";
-import {
-  BOOK_KINDS,
-  bookKindOf,
-  kindTextCeiling,
-  bookKindProfile,
-  type BookKind
-} from "../../core/book-pipeline/book-kind";
+import { BOOK_KINDS, bookKindOf, kindTextCeiling, type BookKind } from "../../core/book-pipeline/book-kind";
 import { BOOK_POOL } from "./book-pipeline-run";
 import { KIND_PREVIEW_IMAGES } from "./book-kind-previews";
 import { TOKENS_PER_WAN, bookTokensNumber } from "./book-tokens-text";
@@ -61,24 +55,8 @@ import { TOKENS_PER_WAN, bookTokensNumber } from "./book-tokens-text";
 /** How long the start card waits for its grey suggestions before it stays blank. */
 export const BOOK_SUGGEST_TIMEOUT_MS = 20_000;
 
-/**
- * One AI call of each step, measured in a live full run (2026-11-20, 15 chapters; the 75th percentile of each step's call time) with the
- * model it was measured on. Another model scales the time by {@link bookModelSpeed}.
- */
-export const BOOK_STEP_SECONDS: Record<"global" | keyof BookStartModels, { seconds: number; model: string }> = {
-  global: { seconds: 20, model: "opus" },
-  plan: { seconds: 20, model: "opus" },
-  write: { seconds: 63, model: "sonnet" },
-  images: { seconds: 55, model: "haiku" },
-  proof: { seconds: 19, model: "sonnet" }
-};
 export { BOOK_IMAGE_SEARCHES, BOOK_IMAGE_CALLS_PER_SEARCH, bookChapterCalls, bookWholeCalls };
-/**
- * The measured runs (BOOK_TIME_RUNS in core/book-pipeline/estimate.ts) took about half of what the model above gives (0.64 and 0.34 of it; the P75 call times,
- * the Opus speed and the length scaling are all on the slow side). 0.5 rounds their geometric mean (0.46) up, so the card leans to a
- * little more time rather than less: the two runs then read 0.8x and 1.5x of what they took. Two runs only: an estimate, not a promise.
- */
-export const BOOK_TIME_CALIBRATION = 0.5;
+export { BOOK_STEP_SECONDS, BOOK_TIME_CALIBRATION, bookModelSpeed };
 
 /** The three ready choices of the reading time (minutes); anything else is "Custom". */
 export const READING_CHOICES = [30, 60, 180] as const;
@@ -290,11 +268,6 @@ export interface BookStartEstimate {
   /** The expected time: the plan, then the trial cards and the rest {@link BOOK_POOL} at a time, each card's optional calls at the measured share, times {@link BOOK_TIME_CALIBRATION}. */
   seconds: number;
 }
-/** Time relative to a Sonnet-class model (an assumption, not a measurement): Haiku is about twice as fast, Opus slower. Calls do not change with the model. */
-export function bookModelSpeed(model: string): number {
-  const id = model.toLowerCase();
-  return id.includes("haiku") ? 0.5 : id.includes("opus") ? 1.8 : 1;
-}
 /** `trialCards`: how many of the cards the trial covers (the preface, chapter 1 and its sections). */
 export function bookStartEstimate(
   cards: number,
@@ -307,38 +280,10 @@ export function bookStartEstimate(
   kind?: BookKind
 ): BookStartEstimate {
   const n = Math.max(0, Math.floor(cards));
-  const lengthFactor = bookLengthFactor(n, _length?.minutes);
-  const time = (step: keyof typeof BOOK_STEP_SECONDS): number => {
-    const measured = BOOK_STEP_SECONDS[step];
-    const model = step === "global" ? models?.plan : models?.[step];
-    // The author's time follows the words per card (an assumption: the write step is measured at one length only).
-    return (
-      measured.seconds *
-      (model ? bookModelSpeed(model) / bookModelSpeed(measured.model) : 1) *
-      (step === "write" ? lengthFactor : 1)
-    );
-  };
-  // The EXPECTED time, on the same measured share as the cost (not the upper bound, which stays the token limit and the call cap).
-  // A card's critical path: its plan, the author's write with the picture search started beside it, the author's check and the AI
-  // check; then the optional calls (the redo, the AI fix rounds, the picture looks, the kind's extra calls) at the share a run makes.
-  const share = bookOptionalShare(kind);
-  const fixRound = time("write") + time("proof");
-  const extra = bookKindProfile(bookKindOf(kind)).extraCalls;
-  const perCard =
-    time("plan") +
-    Math.max(time("write"), BOOK_IMAGE_SEARCHES * time("images")) +
-    2 * time("proof") +
-    share *
-      ((MAX_AUTO_FIXES + MAX_AI_FIX_ROUNDS) * fixRound +
-        LOOKS_PER_CHAPTER * time("images") +
-        // The kind's extra calls, timed like the step they resemble (an assumption): the atlas looks at pictures, the figures write.
-        extra * time(bookKindOf(kind) === "atlas" ? "images" : "write"));
+  const part = bookPartSeconds(n, models, _length?.minutes, kind);
   // The writing runs BOOK_POOL cards at once: the trial cards first, then the rest.
   const trial = Math.min(n, Math.max(0, Math.floor(trialCards)));
   const waves = Math.ceil(trial / BOOK_POOL) + Math.ceil((n - trial) / BOOK_POOL);
-  // The whole-book AI proofread (two chapters or more): one check and its expected fix rounds.
-  const bookProof = n >= 2 ? time("proof") + share * MAX_AI_FIX_ROUNDS * fixRound : 0;
-  const modelled = time("global") + (n >= PLAN_EDIT_MIN_CARDS ? time("plan") : 0) + waves * perCard + bookProof;
   return {
     cards: n,
     // The whole-book plan and proofread, and every chapter's calls: an upper bound.
@@ -347,7 +292,7 @@ export function bookStartEstimate(
     limit: tokenLimit ?? bookAutoTokenLimit(n, kind),
     mayExceed: tokenLimit !== undefined && tokenLimit < bookEstimatedTokens(n, kind),
     ownerLimit: tokenLimit !== undefined,
-    seconds: modelled * BOOK_TIME_CALIBRATION
+    seconds: part.global + part.planEdit + waves * (part.plan + part.write + part.check) + part.bookProof
   };
 }
 /** The one cost line: cards, about how long, and the tokens (never a money amount: VAM runs on the owner's own subscription); it is an estimate, not a limit. */
@@ -385,6 +330,8 @@ export interface BookStartModels {
 }
 export interface BookStartInput {
   cards: number;
+  /** The tree the book is made from, named in the title when the map has more than one. */
+  treeTitle?: string;
   /** How many of the cards the trial covers (`bookStructure().trialOf()`). */
   trialCards: number;
   /** The preface + chapters + sections (`bookStructure()`); no longer shown: the cost line names the card count only. */
@@ -667,7 +614,8 @@ export class BookStartModal extends Modal {
     this.opened = true;
     const { contentEl } = this;
     contentEl.addClass("vam-tokens");
-    this.titleEl.setText(t("ui.book_start_title"));
+    const { treeTitle } = this.input;
+    this.titleEl.setText(treeTitle ? t("ui.book_start_title_tree_0", treeTitle) : t("ui.book_start_title"));
     this.minutes = clampReadingMinutes(
       this.input.prefill?.minutes ?? this.input.readingMinutes ?? DEFAULT_READING_MINUTES
     );

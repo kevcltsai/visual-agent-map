@@ -287,7 +287,7 @@ test('pictureLinksIn: a local picture needs a picture extension and an existing 
 const pagesOf = async (lengths, over = {}) => {
   const urls = lengths.map((_, i) => `https://example.org/p${i}`);
   const text = urls.map((url, i) => `Claim ${i}. [a](${url})`).join('\n\n');
-  const fetch = async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'x'.repeat(lengths[urls.indexOf(request.url)]) });
+  const fetch = async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: (over.char ?? '工').repeat(lengths[urls.indexOf(request.url)]) });
   return sourcesMod.fetchProofSources({ parts: [], citations: cite(['', text]), allowed: urls, fetch, parseHtml: x => x, ...over });
 };
 const readCount = async (lengths, over) => (await pagesOf(lengths, over)).filter(source => source.status === 'read').length;
@@ -321,14 +321,17 @@ test('whole pages get the budget, shortest first; a page that does not fit is cu
   assert.equal(await readCount([70000]), 1);
   const [big, small] = await pagesOf([120000, 5000]);
   assert.deepEqual(plain([big.status, big.text, small.status, small.text.length]), ['cut', '', 'read', 5000]);
+  // English takes about a quarter of a token a character: two long pages of a news room both fit.
+  assert.equal(await readCount([69500, 50100], { char: 'x' }), 2);
+  assert.equal(await readCount([260000], { char: 'x' }), 0);
   const [spaced] = await pagesOf([10], { fetch: async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: `a${' \t '.repeat(5000)}\n\n\n\n${' \n'.repeat(5000)}b` }) });
   assert.equal(spaced.text, 'a\nb', 'spaces and blank lines are collapsed before measuring');
 });
 
 test('local documents are packed the same way; pages use what the documents leave of the combined budget', async () => {
-  const documents = [{ path: 'R/a.md', content: 'a'.repeat(30000) }, { path: 'R/b.md', content: 'b'.repeat(30000) }, { path: 'R/c.md', content: 'c'.repeat(100) }];
+  const documents = [{ path: 'R/a.md', content: '甲'.repeat(30000) }, { path: 'R/b.md', content: '乙'.repeat(30000) }, { path: 'R/c.md', content: 'c'.repeat(100) }];
   const text = ['', '[[a]] [[b]] [[c]] [p](https://example.org/p0)'];
-  const fetch = async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'x'.repeat(65000) });
+  const fetch = async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: '工'.repeat(65000) });
   const sources = await sourcesMod.fetchProofSources({ parts: [], citations: cite(text, documents.map(d => d.path)), allowed: ['https://example.org/p0'], fetch, parseHtml: x => x, documents });
   assert.deepEqual(plain(sources.map(s => [s.status, s.text.length])), [['read', 65000], ['read', 30000], ['cut', 0], ['read', 100]]);
 });
@@ -343,7 +346,7 @@ test('a full prompt with the largest source budget, also in Chinese, stays insid
 
 test('a long note takes its length from the source budget, so the proofread still runs', async () => {
   const urls = Array.from({ length: 8 }, (_, at) => `https://e.org/p${at}`);
-  const page = '工人"說"。\n'.repeat(1500);
+  const page = '工人"說"。\n'.repeat(2400);
   const fetch = async request => ({ status: 200, headers: { 'content-type': 'text/html' }, text: page, url: request.url });
   const readOf = async length => {
     const note = '塔建於1530年，由行會出資興建。\n'.repeat(Math.ceil(length / 19));
@@ -439,3 +442,7 @@ test('an unverifiable sentence that only says nothing was found is not counted; 
   assert.equal(proof.unverified, 1);
   assert.deepEqual([...proof.unverifiedQuotes], ['Built in 1530.']);
 });
+
+// ---- An answer for every sentence (full web research) ---------------------------------------------------------------------------
+const PAGE_A = 'The tower was built in 1530 by the guild. It has 12 floors.';
+const PAGE_B = 'The mill stands on two arches. Entry costs 185 crowns.';

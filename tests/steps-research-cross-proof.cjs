@@ -106,7 +106,9 @@ const write = entry => ({ ...answer(entry), detail: `${entry.title === 'Kid1' ? 
 /** The reply of the cross proofread for cards by title. */
 const says = (...rows) => input => ({ issues: rows.map(([title, old, next]) => ({ card: `n${input.cards.findIndex(card => card.title === title) + 1}`, old, new: next, why: 'w' })) });
 const bothFixed = says(['Root', OLD, NEW], ['Kid2', OLD, NEW]);
-const takenOut = { proof: { checks: [{ id: 'C1', kind: 'fact', chapter: 2, quote: OWN, verdict: 'problem', problem: 'wrong', fixable: true, why: '', suggestion: 'use 80', sources: [READ] }], prior: [] }, fix: { edits: [{ id: 'C1', chapter: 2, quote: OWN, replacement: 'Break-even is 80 cups a day.' }] } };
+const RIGHT = 'Break-even is 80 cups a day.';
+/** The page says 80: the comparison finds those words, so the card's own sentence is put right from them. */
+const takenOut = { differs: { [OWN]: RIGHT }, proof: { checks: [{ id: 'C1', kind: 'fact', chapter: 2, quote: OWN, verdict: 'problem', problem: 'wrong', fixable: true, why: '', suggestion: 'use 80', sources: [READ] }], prior: [] }, fix: { edits: [{ id: 'C1', chapter: 2, quote: OWN, replacement: RIGHT }] } };
 
 /** `fast()` with a proofread port: `h.own` holds the cards' own proofreads (by title), `h.cross` the cross ones ('1', '2', …). */
 async function batch({ hold = [], reply = bothFixed, own = () => undefined, timeoutMs = 60_000, noPort = false, start = {}, ...rest } = {}) {
@@ -124,9 +126,11 @@ async function batch({ hold = [], reply = bothFixed, own = () => undefined, time
     const fix = options.topic.endsWith('fix');
     const title = /More on (\w+)\./.exec(input.parts.join('\n'))[1];
     if (!fix) await single.wait(title, options.signal);
-    return finish(JSON.stringify(own(title)?.[fix ? 'fix' : 'proof'] ?? { checks: [], prior: [] }), {});
+    const mine = own(title);
+    const facts = (input.cited ?? []).map(({ id, text }) => mine?.differs?.[text] ? { id, verdict: 'different', proofs: [{ source: input.sources[0].id, quote: mine.differs[text] }], year: '' } : { id, verdict: 'own', proofs: [], year: '' });
+    return finish(JSON.stringify(fix ? mine?.fix ?? {} : { checks: [], prior: [], ...mine?.proof, facts }), {});
   };
-  if (!noPort) h.host.proofPorts = { aiCalls: () => ({ run }), pageFetch: () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: 'page text' }), parseHtml: x => x, timeoutMs: () => timeoutMs };
+  if (!noPort) h.host.proofPorts = { aiCalls: () => ({ run }), pageFetch: () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: `page text\n${RIGHT}` }), parseHtml: x => x, timeoutMs: () => timeoutMs };
   h.view.noteRecord.queueCharts = job => charts.push({ path: job.path, detail: job.detail, saved: job.saved.detail });
   const live = new Map();
   h.host.researchProgress = { get: path => live.get(path), begin: (path, id) => live.set(path, { id }), newAttempt() {}, stage: (path, id, stage) => { if (live.get(path)?.id === id) live.get(path).stage = stage; }, preview() {}, markSlow() {}, end: (path, id) => { if (!id || live.get(path)?.id === id) live.delete(path); } };

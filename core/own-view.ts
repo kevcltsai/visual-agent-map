@@ -32,7 +32,7 @@ const NOT_FOUND = new RegExp(
     String.raw`^(?:也|且|並|并|但|仍|尚|還|还|而|目前|本次|這次|这次|此次|本文)*(?:沒有?|没有?|尚未|未能?|無法|无法)(?:查到|找到|查證|查证|核對過?|核对过?|打開|打开|開啟|开启|讀取|读取|取得)(?:[^的]{0,16}的?${SOUGHT})?$`,
     String.raw`^(?:但|其餘|其余|因此|這部分|这部分)*(?:現有|现有|可核對的|可核对的|已核對的|已核对的)(?:資料|资料)(?:仍|尚)?不足$`,
     String.raw`^[\w.\-]{0,24}\s*(?:PDF|網頁|网页|頁面|页面|來源頁?|来源页?)\s*(?:\d{3}\s*)?(?:目前|仍|都|皆)?(?:(?:無法|无法|沒有?|没有?|未能)(?:打開|打开|開啟|开启|讀取|读取|讀到|读到)|打不開|打不开|讀不到|读不到)$`,
-    String.raw`^(?:also |but |and )*no (?:\w+ ){0,3}(?:source|page|figure)s? (?:was|were|could be) (?:found|opened|available)$`
+    String.raw`^(?:also |but |and )*no (?:\w+ ){0,3}(?:data|(?:source|page|figure)s?)(?: (?:on|for|about) [\w' -]{1,40}?)? (?:was|were|could be) (?:found|opened|available)$`
   ].join("|"),
   "i"
 );

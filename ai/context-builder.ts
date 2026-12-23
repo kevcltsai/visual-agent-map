@@ -22,7 +22,7 @@ export const isLookupOverBudget = (error: unknown): boolean =>
 export const estimateTokens = (value: string | undefined): number => Math.ceil((value || "").length / 4);
 /** CJK characters (same set as `claudeTokens` in core/source-gateway.ts): about one token each, not one per 4 characters. */
 const CJK_CHAR = /[\u3000-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;
-const CJK_CHARS = new RegExp(CJK_CHAR.source, "g");
+export const CJK_CHARS = new RegExp(CJK_CHAR.source, "g");
 /** Quarter-token units: 4 per CJK character, 1 per other character. */
 const tokenUnits = (text: string): number => text.length + 3 * (text.match(CJK_CHARS)?.length ?? 0);
 /**

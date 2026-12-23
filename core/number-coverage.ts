@@ -36,7 +36,7 @@ export const DERIVED = /反推|推論|推论|推斷|推断|相減|相减|相加|
 /** A count of the things a sentence lists, a step or an ordinal: no quantity of a source. */
 const STRUCTURE = [
   /(?:第|步驟|步骤|Step|step|STEP|方法|方案|階段|阶段|Phase|phase)\s*[0-9一二兩两三四五六七八九十]+/g,
-  /[0-9一二兩两三四五六七八九十]{1,2}\s*(?:個|个|種|种|步|項|项|類|类|者|位|條|条|點|点|層|层|大|層面|面向|方面|階段|阶段|角度|原則|原则|招|式|派|組|组|名)/g
+  /(?<![\d.,])[0-9一二兩两三四五六七八九十]{1,2}\s*(?:個|个|種|种|步|項|项|類|类|者|位|條|条|點|点|層|层|大|層面|面向|方面|階段|阶段|角度|原則|原则|招|式|派|組|组|名)/g
 ];
 const CITE = /\[\^[^\]\n]+\]|\[[^\]\n]*\]\([^)\n]*\)|<a\b[^>\n]*>|https?:\/\/[^\s<>)\]"']+/g;
 const BARE_SMALL = 10;
@@ -214,6 +214,36 @@ const sameSubject = (subjects: ReadonlySet<string>, about: ReadonlySet<string>):
   return shared >= 2;
 };
 
+/** Whether two texts speak of the same thing. */
+export const speakAlike = (text: string, other: string): boolean => sameSubject(subjectsOf(text), subjectsOf(other));
+
+/**
+ * Whether one of `texts` (whole pages) has a number of `sentence` where it speaks of the same thing. `beside`: more words of the note
+ * that name it (a table's header); `cell`: the unit may stand in the header.
+ */
+export function numberFinder(
+  texts: readonly string[]
+): (number: Written, sentence: string, beside?: string, cell?: boolean) => boolean {
+  const pages = texts.map(text => ({ passages: passagesOf(text), han: /\p{Script=Han}{2}/u.test(text) }));
+  return (number, sentence, beside = "", cell = false) => {
+    const about = subjectsOf(`${sentence} ${beside}`);
+    const han = [...about].some(item => !/[a-z]/.test(item));
+    const plain = sentence.normalize("NFKC").replace(/(?<=\d),(?=\d{3})/g, "");
+    const percent = new RegExp(`(?<![\\d.])${number.amount}\\s*%`).test(plain);
+    // One or two digits stand somewhere on nearly every page: more than the topic must agree.
+    const common = /^\d{1,2}$/.test(number.amount);
+    return pages.some(page =>
+      page.passages.some(passage => {
+        const amounts = percent ? passage.percents : passage.amounts;
+        return (
+          (holds(amounts, number) || (cell && [...amounts].some(amount => scaled(amount, number.amount)))) &&
+          (han !== page.han || sameSubject(common ? passage.telling : passage.subjects, about))
+        );
+      })
+    );
+  };
+}
+
 /** The numbers of a sentence that a source could hold (see the head of this file). */
 export function sourceNumbers(sentence: string): Written[] {
   let text = sentence.replace(CITE, " ").normalize("NFKC");
@@ -349,25 +379,35 @@ export function markUnreadSources(
   text: string,
   pageOf: (url: string) => string | undefined,
   language: ContentLanguage,
-  options: { only?: string } = {}
+  options: { only?: string; tooLong?: (url: string) => boolean } = {}
 ): { text: string; marked: number } {
   const lines = text.split("\n");
   const code = fencedLines([...lines]);
   const byLabel = footnoteUrls(lines);
-  const mark = translateNote(language, "note.sentence_source_unread");
+  const unread = translateNote(language, "note.sentence_source_unread");
+  const long = translateNote(language, "note.sentence_source_too_long");
+  const markOf = (urls: readonly string[]): string =>
+    urls.filter(url => !pageOf(url)).every(url => options.tooLong?.(url)) ? long : unread;
   const onlyText = options.only?.normalize("NFKC").replace(CITE, "").replace(/\s+/g, "");
   let marked = 0;
   const out = lines.map((line, at) => {
-    if (
-      code[at] ||
-      DEFINITION.test(line) ||
-      /^\s*#{1,6}\s/.test(line) ||
-      /^[\s>]*\|/.test(line) ||
-      MEDIA_LINE.test(line)
-    )
-      return line;
+    if (code[at] || DEFINITION.test(line) || /^\s*#{1,6}\s/.test(line) || MEDIA_LINE.test(line)) return line;
     // A mark written before is taken off and put back, so a second pass changes nothing.
-    const bare = line.split(mark).join("");
+    const bare = line.split(unread).join("").split(long).join("");
+    if (/^[\s>]*\|/.test(line)) {
+      if (onlyText && !onlyText.includes(bare.normalize("NFKC").replace(/\s+/g, "").replace(CITE, ""))) return line;
+      // In a table the cell that names the source says it.
+      const row = bare
+        .split(/(?<!\\)\|/)
+        .map(cell =>
+          citedBy(cell, byLabel).some(url => !pageOf(url))
+            ? `${cell.trimEnd()}${markOf(citedBy(cell, byLabel))}${/\s$/.test(cell) ? " " : ""}`
+            : cell
+        )
+        .join("|");
+      if (row !== line && row !== bare) marked += 1;
+      return row;
+    }
     const prefix = bare.match(/^[\s>]*(?:[-*+]\s+|\d+[.)]\s+)?/)?.[0] ?? "";
     let added = 0;
     const next = linkSafeSentences(bare.slice(prefix.length)).map(sentence => {
@@ -376,7 +416,7 @@ export function markUnreadSources(
       if (onlyText && !onlyText.includes(sentence.normalize("NFKC").replace(/\s+/g, "").replace(CITE, "")))
         return sentence;
       added += 1;
-      return `${sentence.replace(/\s+$/, "")}${mark}${/\s$/.test(sentence) ? " " : ""}`;
+      return `${sentence.replace(/\s+$/, "")}${markOf(urls)}${/\s$/.test(sentence) ? " " : ""}`;
     });
     if (!added) return line;
     const result = prefix + next.join("");

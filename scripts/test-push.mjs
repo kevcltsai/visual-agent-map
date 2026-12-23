@@ -296,6 +296,7 @@ export const files = [
 // Files that failed in CI more than once but take too long for every push: seconds alone, as `--add` measured them. CI covers them.
 export const ciOnly = {
   "tests/steps-book-pipeline-view.cjs": 23,
+  "tests/steps-research-cross-proof.cjs": 75,
   "tests/suites/topic-chat.cjs": 99,
 };
 

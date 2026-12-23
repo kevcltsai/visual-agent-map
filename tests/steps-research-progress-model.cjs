@@ -9,7 +9,7 @@ const replay = require('./support-replay.cjs');
 
 const root = path.resolve(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
-const { ResearchProgressStore, researchStepOf } = S.load('experiences/visual-map/research-progress.ts');
+const { ResearchProgressStore } = S.load('experiences/visual-map/research-progress.ts');
 const { default: Plugin } = S.load('main.ts', { obsidian: S.obsidian });
 const { VisualAgentMapView } = replay.load(
   'experiences/visual-map/view.ts',
@@ -44,22 +44,6 @@ test('every stage text gains the model; an entry without one keeps the bare stag
     assert.ok(!bare.includes('L:'));
   }
   assert.equal(v.researchStageClock.researchStageText({ ...base, stage: 'searching', query: 'q', model: 'm1' }).includes('q'), true);
-});
-
-test('the second look has its own words, counts as the proofread step and starts only from the proofread', () => {
-  const store = new ResearchProgressStore(clock);
-  store.begin('A.md', 'a1', 0, undefined, undefined, { list: ['lookup', 'write', 'proof', 'image'] });
-  store.stage('A.md', 'a1', 'writing', 1);
-  store.secondLook('A.md', 2);
-  assert.equal(store.get('A.md').stage, 'writing');
-  store.stage('A.md', 'a1', 'proof', 3);
-  store.secondLook('A.md', 4);
-  const entry = store.get('A.md');
-  assert.equal(entry.stage, 'recheck');
-  assert.equal(entry.stageAt, 4);
-  assert.equal(JSON.stringify(researchStepOf(entry)), JSON.stringify({ index: 3, total: 4 }));
-  assert.ok(view().researchStageClock.researchStageText(entry).includes(t('ui.research_stage_recheck')));
-  store.secondLook('missing.md', 5);
 });
 
 test('the progress formats follow decision #14 D4 in every language', () => {

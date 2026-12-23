@@ -173,7 +173,7 @@ export function checkExample(example, { vault = "", home = homedir() } = {}) {
       for (const [picture] of value.matchAll(/!\[[^\]\n]*\]\([^)\n]*\)|<img\b[^>]*>/g)) notes.push(`${where}: ${field} has a picture (the example window drops it): ${picture}`);
       if (value.includes("<!--")) notes.push(`${where}: ${field} has a hidden comment`);
     }
-    if (card.trust === 1) notes.push(`${where}: researched, but VAM gives it trust 1 (edited after the research, or no source found)`);
+    if (card.trust === 1) notes.push(`${where}: researched, but VAM gives it trust 1 (a quick research, edited after the research, or no source found)`);
     if ("fullNote" in card && !urlsOf(card.fullNote).length) notes.push(`${where}: the full note has no source link`);
   }
   if (!example.cards.some(card => card.fullNote)) notes.push("no card has a full note: was the quick research saved?");

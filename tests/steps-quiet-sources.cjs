@@ -140,3 +140,10 @@ test('a run that only adds to a note leaves the lines it had, and tidies the new
   for (const line of quoteLines(before)) assert.ok(out.includes(line));
   assert.ok(out.includes('每坪 3,200 元整。') && !out.includes('本季成交量持平'));
 });
+
+test('a sentence too long to show whole is never cut inside a number or a word', () => {
+  const shown = words => quotes.shownPassages([{ url: B, shown: [words] }]).get(B)[0].shown;
+  assert.equal(shown(`${'字'.repeat(157)}3,200元左右的租金一直往上`), `${'字'.repeat(157)}…`);
+  assert.match(shown('safe to refreeze it '.repeat(9)), /(?:safe|to|refreeze|it)…$/);
+  assert.equal(shown('x'.repeat(200)), `${'x'.repeat(160)}…`);
+});

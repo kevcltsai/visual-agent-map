@@ -196,7 +196,8 @@ function shownLine(words: string): string {
   if (chars.length <= SOURCE_QUOTE_SENTENCE_MAX) return line;
   const cut = chars.slice(0, SOURCE_QUOTE_SENTENCE_MAX).join("");
   // Not in the middle of a word, or of a number.
-  return `${/[\w.,]/.test(chars[SOURCE_QUOTE_SENTENCE_MAX]) ? cut.replace(/\s[\w.,]+$/, "") : cut}…`;
+  const whole = /[\w.,]/.test(chars[SOURCE_QUOTE_SENTENCE_MAX]) ? cut.replace(/[\w.,]+$/, "").trimEnd() : cut;
+  return `${whole || cut}…`;
 }
 
 /** A passage too long to be shown whole, sentence by sentence: cut at a length it could lose the number it is shown for. */

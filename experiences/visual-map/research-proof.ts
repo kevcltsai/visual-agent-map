@@ -26,9 +26,10 @@ import {
   runNoteFix,
   runNoteProof
 } from "../../core/steps/research-proof/step";
-import { translateNote, type ContentLanguage } from "../../i18n";
+import { noteLanguageOf, translateNote, type ContentLanguage } from "../../i18n";
 import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
-import type { DetailTemplate } from "../../ai/detail-templates";
+import { standardTemplate, type DetailTemplate } from "../../ai/detail-templates";
+import { numberSources, numbersWanted } from "../../core/numbered-sources";
 import { guardGivenMedia } from "../../ai/markdown-neutralize";
 import { noteNumbers, numberTokens } from "../../core/evidence-tokens";
 import { type Note } from "../../repository";
@@ -693,14 +694,10 @@ export class ResearchProof {
         });
         if (unreadMarks.marked && (!record || chartPreserves(record, unreadMarks.text))) detail = unreadMarks.text;
       }
-      // (Switched off, see NUMBER_CHECK_ENABLED.) The numbers of the note's sentences that stand in none of the page sentences of the sources they cite are named under those sources.
-      const quoted =
-        everyPage && NUMBER_CHECK_ENABLED
-          ? markNumberGaps(setSourceQuotes(detail, fresh, input.language, missing), input.language, pageOf)
-          : setSourceQuotes(detail, fresh, input.language, missing);
-      if (quoted !== detail && (!record || chartPreserves(record, quoted))) detail = quoted;
       // The source beside a sentence opens the page at the passage; a year from elsewhere on the page, or from nowhere, is said.
-      detail = linkPassages(detail, backed, input.language);
+      const linked = linkPassages(detail, backed, input.language);
+      const sourceAdded = linked !== detail;
+      detail = linked;
       if (proof?.compared) {
         const lost = new Set(unfound.filter(item => item.fate === "gone" && !kept.includes(item)));
         const stays = openNow.filter(
@@ -745,6 +742,19 @@ export class ResearchProof {
           ).length +
           stated;
       }
+      // A source added beside a sentence gets its number like the writer's, before the page sentences are written under the numbers.
+      if (sourceAdded && numbersWanted(context))
+        detail = numberSources(detail, {
+          language: input.language,
+          template: input.template ?? standardTemplate(noteLanguageOf(input.language)),
+          own: context.detail
+        });
+      // (Switched off, see NUMBER_CHECK_ENABLED.) The numbers of the note's sentences that stand in none of the page sentences of the sources they cite are named under those sources.
+      const quoted =
+        everyPage && NUMBER_CHECK_ENABLED
+          ? markNumberGaps(setSourceQuotes(detail, fresh, input.language, missing), input.language, pageOf)
+          : setSourceQuotes(detail, fresh, input.language, missing);
+      if (quoted !== detail && (!record || chartPreserves(record, quoted))) detail = quoted;
       if (removed.length && !record) detail = logRemoved(detail, removed, input.language, localDate(new Date()));
       const summaryCut = summaryOut !== (applied?.summary ?? saved.summary);
       const previewCut = previewOut !== result.preview;

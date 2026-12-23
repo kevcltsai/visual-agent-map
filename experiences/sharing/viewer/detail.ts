@@ -233,7 +233,10 @@ export function fillDetailRoot(
     if (/^(https?:|mailto:)/i.test(href)) {
       link.setAttribute("target", "_blank");
       link.setAttribute("rel", "noopener noreferrer");
-    } else if (!href.startsWith("#")) link.removeAttribute("href");
+    } else if (href.startsWith("#")) {
+      // A source number leads to its place in this same panel: Obsidian's own target would open a second tab.
+      link.removeAttribute("target");
+    } else link.removeAttribute("href");
   }
   cleanViewerMath(root);
   for (const table of Array.from(root.querySelectorAll("table"))) {

@@ -199,6 +199,7 @@ export class SelectedCardList {
 
   /** A drag of `id` begins: the list goes and every card stands where it is stored, with `id` still under the pointer. */
   hold(id: string): void {
+    if (!this.at) return;
     this.held = true;
     this.at = null;
     this.draw(null);

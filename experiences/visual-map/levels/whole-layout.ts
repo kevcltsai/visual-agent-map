@@ -147,8 +147,8 @@ const textWidth = (text: string, size: number): number =>
   [...text].reduce((sum, char) => sum + (char.charCodeAt(0) > 0x2e7f ? size : size * 0.58), 0);
 
 function rowsLayout({ tree, direction, width, height, rootHeight, title }: WholeInput): WholeLayout {
-  // How the map is laid out follows from the screen and the number of cards. A long name is cut, alone (its card says it whole
-  // when pointed at): it never puts the third level away for all the others.
+  // The screen and the number of cards decide how many levels show. A name longer than LEAST_NAME counts as one of that length: it
+  // is cut, alone (its card says it whole when pointed at), and never puts the third level away. Where all are shorter, less will do.
   const longest = Math.max(
     0,
     ...tree

@@ -25,12 +25,12 @@ export function lookThenWrite(context: TaskContext, language: UiLanguage): Stage
   const scope = joined([
     context.ancestorPath,
     context.planBrief,
-    part(context, language, LABEL_SUMMARY, context.summary),
-    part(context, language, LABEL_DETAIL, context.detail)
+    part(context, language, LABEL_SUMMARY, context.summary)
   ]);
+  const note = part(context, language, LABEL_DETAIL, context.detail);
   return {
     look: async (lookUp, signal) => ({
-      lookup: await lookUp({ scope, known: "" }, signal),
+      lookup: await lookUp({ scope, known: "", ...(note ? { note } : {}) }, signal),
       ...(context.planBrief ? { planBrief: briefWithoutSearch(context.planBrief) } : {})
     }),
     maySave: async () => true,
@@ -42,7 +42,7 @@ export function lookThenWrite(context: TaskContext, language: UiLanguage): Stage
 /** What a card's look-up is asked: its task and what `about` adds, with the user's own words and the findings so far. */
 export function lookupRequest(
   context: TaskContext,
-  about: { scope: string; known: string },
+  about: { scope: string; known: string; note?: string },
   language: UiLanguage
 ): ResearchLookupRequest {
   return {
@@ -55,6 +55,7 @@ export function lookupRequest(
       part(context, language, LABEL_FINDINGS, context.workingFindings)
     ]),
     known: about.known,
+    ...(about.note ? { note: about.note } : {}),
     language,
     ...(context.outputLanguage ? { contentLanguage: context.outputLanguage } : {}),
     ...(context.usageMapPath ? { usageMapPath: context.usageMapPath } : {}),

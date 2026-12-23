@@ -392,6 +392,25 @@ test('outline: a full look-up settles the sections first in a call without the w
   }
 });
 
+test('outline: an earlier note helps settle the sections and is not looked up line by line; without settled sections the look-up reads it', async () => {
+  const note = 'Current Detail:\n- An old line';
+  for (const [contentLanguage, limit] of [['en', /15 pages at most/], ['zh-TW', /最多開 15 個網頁/]]) {
+    const rig = service({ handler: call => (call.controls.webSearch ? reply() : JSON.stringify({ question: 'Q', outline: [{ section: 'Steps', shows: 'x', form: 'steps' }] })) });
+    await rig.instance.lookUp(request({ note, outline: true, contentLanguage }), MODEL, 'low');
+    const [draft, find] = rig.calls;
+    assert.match(draft.prompt, /An old line/);
+    assert.ok(!find.prompt.includes('An old line'), 'each old line would be one more point to open pages for');
+    assert.match(find.prompt, /Find the rent per ping/);
+    assert.match(find.prompt, limit);
+    // No section came back: the note is all there is to go by.
+    const bare = service({ handler: call => (call.controls.webSearch ? reply() : JSON.stringify({ question: '', outline: [] })) });
+    await bare.instance.lookUp(request({ note, outline: true, contentLanguage }), MODEL, 'low');
+    assert.match(bare.calls[1].prompt, /An old line/);
+  }
+  for (const extra of [{}, { searchOnly: true }, { searchOnly: true, outline: true }])
+    assert.match((await lookUp([], extra.outline ? outlined() : reply(), { note, ...extra })).calls[0].prompt, /An old line/);
+});
+
 test('outline: the writer of a full research with the map tree gets one outline, and leaves a missing figure to the picture search', async () => {
   const extra = { aiSections: 'decide', mapTree: '- Topic', visualMode: 'on' };
   const lookup = { text: 'Outline', webEvents: [] };

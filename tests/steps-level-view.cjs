@@ -83,6 +83,46 @@ test('whole map to the right: it fits between the name above and the buttons bel
   assert.ok(small.width * small.zoom <= 1140 + 1);
 });
 
+test('one long title does not change the whole map: the third level stays, in the same places, and only that title is cut', () => {
+  // Kevin's two maps of 2026-12-24: 35 and 37 names; the first has long ones, and showed two levels where the second showed three.
+  const map = (counts, title) => {
+    const nodes = [card('root', null, 0, 0)];
+    counts.forEach((count, i) => {
+      nodes.push(card(`a${i}`, 'root', 400, i * 100));
+      for (let k = 0; k < count; k++) nodes.push(card(`a${i}-${k}`, `a${i}`, 800, i * 100 + k));
+    });
+    return ({ direction = 'right', ...size }) => whole(nodes, direction, { ...size, title });
+  };
+  const economy = [5, 6, 5, 6, 5, 5, 3], thinking = [3, 5, 5, 6, 4, 3, 4, 4, 3];
+  const short = () => '人身攻擊', long = '邊際報酬遞減：加人為什麼越來越沒用', one = id => (id === 'a3-1' ? long : '人身攻擊');
+  const huge = id => (id === 'a3-1' ? long.repeat(4) : '人身攻擊');
+  for (const width of [1140, 1300, 1460, 1700, 2000])
+    for (const height of [800, 900, 1100])
+      for (const direction of ['right', 'left']) {
+        const at = `${width}x${height} ${direction}`, size = { width, height, direction };
+        const plainMap = map(economy, short)(size).layout;
+        assert.equal(plainMap.folded, false, at);
+        for (const title of [one, huge, () => long]) {
+          const { layout } = map(economy, title)(size);
+          assert.equal(layout.folded, false, `${at}: still three levels`);
+          assert.deepEqual([...layout.boxes].map(([, box]) => Math.round(box.y)), [...plainMap.boxes].map(([, box]) => Math.round(box.y)), `${at}: the same rows`);
+        }
+        assert.equal(map(thinking, short)(size).layout.folded, false, at);
+      }
+  // On a wide screen there is room to say it whole: 17 characters of 13.5 px and the sides of the card.
+  const wide = map(economy, one)({ width: 1700, height: 900 }).layout;
+  assert.ok(wide.boxes.get('a3-1').w >= 17 * 13.5 + 22);
+  // Too narrow for twelve characters, or too many cards for the height: only then the third level is put away, at the same width for
+  // a title of 12 characters and for a longer one.
+  const twelve = () => '定義：有理由地相信與行動';
+  for (let width = 700; width <= 1300; width += 20) {
+    const states = [twelve, one, huge, () => long].map(title => map(economy, title)({ width, height: 900 }).layout.folded);
+    assert.equal(new Set(states).size, 1, `${width}: ${states}`);
+    if (width === 700) assert.equal(states[0], true);
+  }
+  assert.equal(map(economy.map(count => count * 2), one)({ width: 1700, height: 700 }).layout.folded, true);
+});
+
 test('zoomed far out every title stays inside its card, and the topic is as large as in 「摘要全開」 with its card grown for it', () => {
   const long = '每個人的代謝速度不同，由 CYP1A2 基因決定，而且會隨年齡、懷孕和用藥改變';
   for (const direction of DIRECTIONS)

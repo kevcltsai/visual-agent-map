@@ -70,7 +70,7 @@ interface Rows {
 const FULL_CARD = 55;
 const NAME_MIN = 17;
 
-/** The heights: every name gets a row; when they get too low the names stand in two columns, and after that they are put away. */
+/** The heights: every name gets a row; when they get too low the names stand in two columns, and after that they are put away. `namesFit`: the screen is wide enough for that many columns. */
 export function levelRows(tree: LevelTree, height: number, namesFit: (columns: 1 | 2) => boolean = () => true): Rows {
   const branches = tree.kids(tree.rootId);
   const room = height - LEVEL_TOP - LEVEL_FOOT;
@@ -116,27 +116,39 @@ export function levelRows(tree: LevelTree, height: number, namesFit: (columns: 1
   return { rows, second, twoColumns, folded, bottom: Math.max(top - between, LEVEL_TOP) };
 }
 
-/** Topic, gap, first level, gap, names; and how much they shrink to fit. */
-function columnsFor(width: number, twoColumns: boolean, names: boolean): { parts: number[]; scale: number } {
+/** Topic, gap, first level, gap, names; and how much they shrink to fit. `wanted`: the column that shows every name whole. */
+function columnsFor(
+  width: number,
+  twoColumns: boolean,
+  names: boolean,
+  wanted: number
+): { parts: number[]; scale: number } {
   const parts = twoColumns ? [200, 34, 386, 34, 330] : width > 1210 ? [290, 60, 420, 60, 210] : [210, 36, 380, 36, 190];
   if (!names) parts.splice(3, 2, 0, 0);
   const spare = width - 60 - parts.reduce((sum, part) => sum + part, 0);
-  // Room left over goes to the names first: they are never cut.
-  if (names && spare > 0) parts[4] += Math.min(spare, 130);
+  // Room left over goes to the names first, and more of it where they are long; half of it is for the conclusions then.
+  const more = names && spare > 0 ? Math.min(spare, Math.max(130, Math.min(wanted - parts[4], spare / 2))) : 0;
+  parts[4] += more;
   // Then to the first level, whose conclusions are cut otherwise, and some to the topic.
-  const left = Math.max(0, spare - (names ? 130 : 0));
+  const left = Math.max(0, spare - more);
   parts[2] += Math.min(left * 0.8, 340);
   parts[0] += Math.min(left * 0.2, 90);
   return { parts, scale: Math.min(1, 1 + spare / (width - 60 - spare)) };
 }
-/** A name longer than this may end in an ellipsis. */
-const MAX_NAME = 200;
+/** The names column does not grow for a name longer than this (about 18 Chinese characters): that one ends in an ellipsis. */
+const MAX_NAME = 240;
+/** Where not even this much of a name fits (12 Chinese characters) the conclusions need the room: the third level is put away. */
+const LEAST_NAME = 162;
+/** The sides of a name's card, and how much of the column each of two names side by side gets. */
+const NAME_SIDES = 24;
+const HALF = 0.48;
 /** About how wide a text is: a Chinese character is as wide as it is tall, a Latin one a little over half. */
 const textWidth = (text: string, size: number): number =>
   [...text].reduce((sum, char) => sum + (char.charCodeAt(0) > 0x2e7f ? size : size * 0.58), 0);
 
 function rowsLayout({ tree, direction, width, height, rootHeight, title }: WholeInput): WholeLayout {
-  // A name is never cut: where the longest one does not fit its column, the third level is put away.
+  // The screen and the number of cards decide how many levels show. A name longer than LEAST_NAME counts as one of that length: it
+  // is cut, alone (its card says it whole when pointed at), and never puts the third level away. Where all are shorter, less will do.
   const longest = Math.max(
     0,
     ...tree
@@ -144,14 +156,17 @@ function rowsLayout({ tree, direction, width, height, rootHeight, title }: Whole
       .flatMap(id => tree.kids(id))
       .map(id => Math.min(MAX_NAME, textWidth(title(id), 13.5) + (tree.kids(id).length ? 48 : 0)))
   );
+  const share = (two: boolean): number => (two ? HALF : 1);
+  const columns = (two: boolean, names: boolean): ReturnType<typeof columnsFor> =>
+    columnsFor(width, two, names, (longest + NAME_SIDES) / share(two));
   const namesFit = (count: 1 | 2): boolean => {
-    const { parts, scale } = columnsFor(width, count === 2, true);
-    return parts[4] * scale * (count === 2 ? 0.48 : 1) >= longest + 24;
+    const { parts, scale } = columns(count === 2, true);
+    return parts[4] * scale * share(count === 2) >= Math.min(longest, LEAST_NAME) + NAME_SIDES;
   };
   const { rows, second, twoColumns, folded, bottom } = levelRows(tree, height, namesFit);
   const branches = tree.kids(tree.rootId);
   const names = !folded && branches.some(id => tree.kids(id).length > 0);
-  const { parts, scale } = columnsFor(width, twoColumns, names);
+  const { parts, scale } = columns(twoColumns, names);
   const [rootW, gap1, branchW, gap2, nameW] = parts.map(part => part * scale);
   const x = [0, rootW + gap1, rootW + gap1 + branchW + gap2];
   const boxes = new Map<string, LevelBox>();
@@ -168,8 +183,8 @@ function rowsLayout({ tree, direction, width, height, rootHeight, title }: Whole
     put(id, x[1], branchW, row.y, row.h, "full");
     for (const name of names ? tree.kids(id) : []) {
       const at = rows.get(name)!;
-      const left = second.has(name) ? x[2] + nameW * 0.52 : x[2];
-      put(name, left, twoColumns ? nameW * 0.48 : nameW, at.y, at.h, "name");
+      const left = second.has(name) ? x[2] + nameW * (1 - HALF) : x[2];
+      put(name, left, nameW * share(twoColumns), at.y, at.h, "name");
     }
   }
   const total = names ? x[2] + nameW : x[1] + branchW;

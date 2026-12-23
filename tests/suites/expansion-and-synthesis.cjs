@@ -568,7 +568,7 @@ integrationTest('integration with no note style set is a whole rewrite: the old 
   assert.match(context.subtreeOutline, /Unresearched topics: 1 of 2\. Grand topic\./);
 });
 // 可信度: an integration looks nothing up, so it never shows a level its cards do not have (a new card is in web mode from the start).
-integrationTest('an integration records whether its cards were looked up: 低 from cards never researched, 中 from researched ones; undo takes the record back', async () => {
+integrationTest('an integration records whether its cards were compared with their pages: 低 from cards never researched, 中 from compared ones; undo takes the record back', async () => {
   const { trustLevel } = load('core/card-trust.ts', { obsidian });
   const f = await subtreeFixture();
   const read = () => f.repo.readNote(f.parent.path), raw = () => f.app.vault.read(f.app.vault.getAbstractFileByPath(f.parent.path));
@@ -580,7 +580,7 @@ integrationTest('an integration records whether its cards were looked up: 低 fr
   await f.view.history.undo().undo();
   assert.doesNotMatch(await raw(), /web-basis/);
   await f.repo.updateNote(f.parent.path, { aiDetail: 'rewrite', detail: '' });
-  await f.repo.updateNote(f.child.path, { researchMode: 'research', researchRetrievedAt: '2026-12-22T10:00:00.000Z', aiDetail: 'result', summary: 'Looked up summary', detail: 'Looked up finding.' });
+  await f.repo.updateNote(f.child.path, { researchMode: 'research', researchRetrievedAt: '2026-12-22T10:00:00.000Z', researchChecked: 'part', aiDetail: 'result', summary: 'Looked up summary', detail: 'Looked up finding.' });
   await integrate();
   assert.match(await raw(), /web-basis: cards v1:/);
   assert.equal(trustLevel(await read()), 2);
@@ -2888,13 +2888,13 @@ integrationTest('multi-select synthesis with a preview: the draft request asks f
   const redone = await h.repo.readNote(made.path);
   assert.equal(redone.preview, SYN_PREVIEW); assert.equal(redone.previewAutoHash, written.previewAutoHash);
 });
-integrationTest('selected cards integrated into a new card: 中 only when every one was looked up on the web, 低 once the user edits it', async () => {
+integrationTest('selected cards integrated into a new card: 中 only when every one was compared with its pages, 低 once the user edits it', async () => {
   const { trustLevel } = load('core/card-trust.ts', { obsidian });
   for (const [all, level] of [[true, 2], [false, 1]]) {
     const h = await templateHarness({ language: 'en', reply: () => ({ summary: 'Synth', detail: '### Core conclusions\n\nTwo', visualReferences: [], suggestions: [] }) });
     const other = await h.repo.createNote('Other', 'model-a', h.doc, h.mapPath, 'workspace'); h.doc.nodes.push(other); await h.repo.saveMap(h.mapPath, h.doc);
     for (const card of [h.topic, other])
-      await h.repo.updateNote(card.path, { status: 'completed', researchMode: 'research', aiDetail: 'rewrite', summary: `About ${card.id}`, detail: `Found ${card.id}`, ...(all || card === other ? { researchRetrievedAt: '2026-12-22T10:00:00.000Z' } : {}) });
+      await h.repo.updateNote(card.path, { status: 'completed', researchMode: 'research', aiDetail: 'rewrite', summary: `About ${card.id}`, detail: `Found ${card.id}`, ...(all || card === other ? { researchRetrievedAt: '2026-12-22T10:00:00.000Z', researchChecked: 'part' } : {}) });
     await createIntegratedNode(h.view, 'Combined', [h.topic, other], 'Compare');
     const made = h.view.map.nodes.find(node => ![h.topic.id, other.id].includes(node.id));
     const note = await h.repo.readNote(made.path);

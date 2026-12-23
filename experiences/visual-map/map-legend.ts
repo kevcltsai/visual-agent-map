@@ -112,10 +112,11 @@ export class MapLegend {
     if (!root) return;
     root.empty();
     const open = this.open && !this.aside && !this.under;
+    this.openDrawn = open;
     root.toggleClass("is-open", open);
     root.dataset.corner = open ? this.corner : CORNERS[0];
     this.canvas?.toggleClass("has-legend-open", open);
-    if (open) root.removeClass("is-low");
+    if (open) root.toggleClass("is-low", false);
     if (open) this.drawPanel(root);
     else {
       const button = root.createEl("button", {
@@ -130,6 +131,7 @@ export class MapLegend {
       this.stepDown();
     }
   }
+  private openDrawn = false;
   private sizes: ResizeObserver | null = null;
   /** The zoom bar grows and shrinks with the map and what it says. */
   private keepLow(controls: HTMLElement): void {
@@ -144,7 +146,7 @@ export class MapLegend {
   /** On a narrow map the button stands above the zoom bar, over the cards: only where there is no room beside the bar. */
   private stepDown(): void {
     const zoom = this.canvas?.querySelector(".vam-zoom-controls");
-    if (!this.root || !zoom || this.root.hasClass("is-open")) return;
+    if (!this.root || !zoom || this.openDrawn) return;
     this.root.toggleClass("is-low", screenRect(this.root).right + 8 <= screenRect(zoom).left);
   }
   private drawPanel(root: HTMLElement): void {

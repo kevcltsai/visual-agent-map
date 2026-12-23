@@ -108,13 +108,15 @@ export class RelatedJumps {
       target.host.levels().land(row.card.nodeId, row.quote)
     );
   }
-  /** To the card the last jump started from, as it was left. */
+  /** To the card the last jump started from, as it was left: with its list open, to go on with the next row. */
   async back(): Promise<void> {
     const stops = [...this.current()];
     const stop = stops.pop();
     if (!stop) return;
     await this.travel(stop, stops, target => {
-      if (stop.place) target.host.levels().restore(stop.place);
+      if (stop.place) return target.host.levels().restore(stop.place);
+      const node = target.host.session().map?.nodes.find(({ id }) => id === stop.nodeId);
+      if (node) target.openWindow(node);
     });
   }
   private async travel(

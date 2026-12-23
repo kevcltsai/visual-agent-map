@@ -69,6 +69,8 @@ export interface LevelViewHost {
 export interface LevelPlace {
   id: string;
   show: LevelShow;
+  /** What showed before 「相關卡片」 was opened. */
+  beside: LevelShow;
   scrolls: ReadonlyMap<string, number>;
 }
 interface ShownTree {
@@ -538,16 +540,17 @@ export class LevelView {
   place(): LevelPlace | null {
     if (!this.reading) return null;
     this.keepPlace();
-    return { id: this.at!, show: this.show === "related" ? this.beside : this.show, scrolls: new Map(this.scrolls) };
+    return { id: this.at!, show: this.show, beside: this.beside, scrolls: new Map(this.scrolls) };
   }
   /** Shows a card, already open, as it was left. */
-  restore({ id, show, scrolls }: LevelPlace): void {
+  restore({ id, show, beside, scrolls }: LevelPlace): void {
     if (this.readingId !== id) return;
     // Drawn from the start, or keeping the place would write over what is put back.
     this.page?.remove();
     this.page = null;
     this.drawn = "";
     this.show = show;
+    this.beside = beside;
     this.scrolls = new Map(scrolls);
     this.draw();
   }

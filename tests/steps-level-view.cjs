@@ -156,9 +156,12 @@ test('a card open already: the map centring it again keeps the list or the sente
   assert.equal(levels.open(h.id('A'), false), true);
   assert.equal(levels.show, 'related');
   assert.ok(levels.passage);
+  const left = levels.place();
   levels.open(h.id('A'));
   assert.equal(levels.show, 'text');
   assert.equal(levels.passage, null);
+  levels.restore(left);
+  assert.equal(levels.show, 'related', 'back from a related card: its list is open again');
 });
 
 test('the camera of 逐層看 is never written: an edit while it shows keeps the map\'s own one, on disk and in Undo', async () => {

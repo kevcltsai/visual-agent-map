@@ -21,6 +21,7 @@ import {
   cardTarget,
   clampReadingMinutes,
   lengthTotal,
+  titleBookChapters,
   unitForLanguage,
   type ReadingUnit
 } from "../../core/book-pipeline/length-plan";
@@ -295,11 +296,11 @@ export function bookStartEstimate(
     seconds: part.global + part.planEdit + waves * (part.plan + part.write + part.check) + part.bookProof
   };
 }
-/** The one cost line: cards, about how long, and the tokens (never a money amount: VAM runs on the owner's own subscription); it is an estimate, not a limit. */
+/** The one cost line: about how long, and the tokens (never a money amount: VAM runs on the owner's own subscription); it is an estimate, not a limit. */
 export function bookStartEstimateText(estimate: BookStartEstimate): string {
   const minutes = Math.round(estimate.seconds / 60);
   const time = minutes < 1 ? t("ui.book_start_under_minute") : t("ui.book_start_minutes_0", minutes);
-  return t("ui.book_start_estimate_0_1_2", estimate.cards, time, bookTokensNumber(estimate.tokens));
+  return t("ui.book_start_estimate_0_1", time, bookTokensNumber(estimate.tokens));
 }
 
 /**
@@ -328,8 +329,23 @@ export interface BookStartModels {
   images: string;
   proof: string;
 }
+/** What the book is made of, in one line: "the 5 cards you picked", one branch, the whole tree, or a title alone. */
+export function bookStartMaterialText({ kind, count, title }: BookStartMaterial): string {
+  if (kind === "picked") return t("ui.book_start_from_picked_0", count);
+  if (kind === "branch") return t("ui.book_start_from_branch_0_1", title ?? "", count);
+  return kind === "title" ? t("ui.book_start_from_title") : t("ui.book_start_from_all_0", count);
+}
+export interface BookStartMaterial {
+  kind: "all" | "branch" | "picked" | "title";
+  count: number;
+  /** The card the book is about. */
+  title?: string;
+}
 export interface BookStartInput {
   cards: number;
+  material?: BookStartMaterial;
+  /** "Use the whole tree": the card closes and opens again on it. */
+  onWholeTree?: () => void;
   /** The tree the book is made from, named in the title when the map has more than one. */
   treeTitle?: string;
   /** How many of the cards the trial covers (`bookStructure().trialOf()`). */
@@ -630,6 +646,7 @@ export class BookStartModal extends Modal {
       this.kind = kind;
       this.refreshReading();
     });
+    this.renderMaterial(top);
     const prefill = this.input.prefill;
     const asked = prefill ? top.createDiv({ cls: "vam-book-start-asked" }) : null;
     contentEl.createEl("p", { cls: "vam-modal-intro", text: t("ui.book_start_intro") });
@@ -776,14 +793,31 @@ export class BookStartModal extends Modal {
     this.reading.select(this.minutes);
     this.refreshReading();
   }
+  private renderMaterial(parent: HTMLElement): void {
+    const { material, onWholeTree } = this.input;
+    if (!material) return;
+    const line = parent.createDiv({ cls: "vam-book-start-from" });
+    line.createSpan({ text: bookStartMaterialText(material) });
+    if (!onWholeTree) return;
+    const whole = line.createEl("button", { cls: "vam-book-start-asked-change", text: t("ui.book_start_whole_tree") });
+    whole.addEventListener("click", () => {
+      this.close();
+      onWholeTree();
+    });
+  }
+  /** The cards the estimate counts: a title alone has no chapters yet, so it counts what the reading time holds (and the preface). */
+  private cards(): number {
+    if (this.input.material?.kind !== "title") return this.input.cards;
+    return 1 + titleBookChapters(lengthTotal(this.minutes, this.unit()), this.unit());
+  }
   /** The reading time changed (or the per-chapter ceiling did): what it holds, the "smaller wins" line, the estimate. */
   private refreshReading(): void {
     const unit = this.unit();
-    const { total } = bookStartFit(this.minutes, this.input.cards, unit);
+    const { total } = bookStartFit(this.minutes, this.cards(), unit);
     const text = kindTextCeiling(this.kind, total);
     const number = text.toLocaleString("en-US");
     // Every card stays (the time shrinks the words per card); when even the floor per card is more than the time holds, the book is longer.
-    const longer = bookStartLonger(this.minutes, this.input.cards, unit, total);
+    const longer = bookStartLonger(this.minutes, this.cards(), unit, total);
     const words = unit === "words";
     // Illustrated: the whole ceiling is text. Another kind: only its share is text, the rest of the time is for looking.
     const looking = this.kind !== "illustrated";
@@ -800,7 +834,7 @@ export class BookStartModal extends Modal {
                 ? "ui.book_start_fit_words_0_1_2"
                 : "ui.book_start_fit_chars_0_1_2",
             number,
-            this.input.cards,
+            this.cards(),
             longer
           )
     );
@@ -916,7 +950,7 @@ export class BookStartModal extends Modal {
     this.refreshValues();
     const length = { minutes: this.minutes, unit: this.unit() };
     const estimate = bookStartEstimate(
-      this.input.cards,
+      this.cards(),
       this.input.trialCards,
       this.models,
       this.currentTokenLimit(),
@@ -925,7 +959,7 @@ export class BookStartModal extends Modal {
     );
     this.estimateEl?.setText(bookStartEstimateText(estimate));
     // The empty field shows the automatic limit it stands for (the approved mockup: "1,710" beside 萬 token).
-    this.limitInput?.setAttr("placeholder", bookTokensNumber(bookAutoTokenLimit(this.input.cards, this.kind)));
+    this.limitInput?.setAttr("placeholder", bookTokensNumber(bookAutoTokenLimit(this.cards(), this.kind)));
     this.limitHint?.setText(t("ui.book_token_limit_hint"));
     this.limitWarn?.setText(estimate.mayExceed ? t("ui.book_token_limit_over") : "");
     this.limitWarn?.toggleClass("is-empty", !estimate.mayExceed);

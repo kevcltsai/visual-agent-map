@@ -1,5 +1,4 @@
 import { bookStructure } from "../../core/book-pipeline/structure";
-import { bookKindOf } from "../../core/book-pipeline/book-kind";
 import {
   dropStruck,
   undoStructure,
@@ -20,7 +19,7 @@ import {
   parseBookPlanDecisions,
   parseBookPlanSourceLines
 } from "../../core/book-pipeline/plan-text";
-import { bookAutoTokenLimit, bookCallCap } from "../../core/book-pipeline/estimate";
+import { roomForCards, unlink } from "./book-complete";
 import { BookPipelineRunError } from "./book-pipeline-run-error";
 import { bookReadingOrder } from "./presentation-order";
 import {
@@ -98,26 +97,6 @@ export class StructureUndo {
     const ids = [...undoClosure(edit.applied, struck, edit.before.rootId)].filter(id => !undone.has(id));
     await this.undoOps(drive, data, edit, ids, dropStruck);
     return true;
-  }
-
-  /**
-   * Cards put back make a longer book: the call cap is raised to the new size and an automatic token limit with it
-   * (`tokenAuto`); the owner's own limit is never changed, whatever its value, and nothing is lowered. Only for a run with a length plan.
-   */
-  private roomForCards(state: BookPipelineData, mapPath: string, cards: number): BookPipelineData {
-    if (!state.lengthPlan) return state;
-    const config = this.host.config(mapPath);
-    const budget = { ...state.budget };
-    budget.limit = Math.max(
-      budget.limit,
-      budget.used + bookCallCap(cards, config.maxAutoCalls, bookKindOf(state.kind))
-    );
-    if (budget.tokenLimit !== undefined && budget.tokenAuto)
-      budget.tokenLimit = Math.max(
-        budget.tokenLimit,
-        (budget.tokensUsed ?? 0) + bookAutoTokenLimit(cards, bookKindOf(state.kind))
-      );
-    return { ...state, budget };
   }
 
   /**
@@ -259,6 +238,7 @@ export class StructureUndo {
         );
         if (all.length !== map.nodes.length - dropped.length + restored.filter(id => !leftBack.has(id)).length)
           throw new Error("map changed");
+        unlink(map, droppedSet);
         map.nodes = arrangeMap(all, undefined, undefined, layoutOf(map));
         const reading = bookReadingOrder(map).filter(id => survivors.has(id));
         if (reading.length !== placed.length) throw new Error("order differs");
@@ -284,9 +264,9 @@ export class StructureUndo {
             structureEdit: { ...(state.structureEdit as StructureEditState), archived: { ...kept, ...parkedNow } },
             ...(leftNext ? { leftOut: leftNext } : {})
           };
-          return this.roomForCards(
+          return roomForCards(
             settle(moved, [...ids], this.host.now(), [...affected]),
-            drive.mapPath,
+            this.host.config(drive.mapPath).maxAutoCalls,
             reading.length
           );
         };

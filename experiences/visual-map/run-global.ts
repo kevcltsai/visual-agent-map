@@ -15,6 +15,7 @@ import { bookStepBase } from "./book-picture-search";
 import { type Outcome, type CardInfo, type Drive, type GuardOptions } from "./book-run-types";
 import { structureOf, placeOf, summaryText } from "./run-place";
 import { CHAPTER_REF_LIMIT, sameMapSources } from "./chapter-ref-sources";
+import { spareCards } from "./book-complete";
 import { StructureWrite } from "./structure-write";
 import { RunWrites } from "./run-writes";
 import type { BookPipelinePorts } from "./book-pipeline-run";
@@ -91,6 +92,10 @@ export class RunGlobal {
     const lengthPlan = drive.store.state.lengthPlan;
     const sourced = new Map<string, Awaited<ReturnType<RunGlobal["sourcesOf"]>>>();
     for (const id of order) sourced.set(id, await this.sourcesOf(drive, id).catch(() => ({ notes: [], more: 0 })));
+    const complete = !!drive.store.state.oneStop;
+    const spare = complete
+      ? await spareCards(await this.host.readMap(drive.mapPath), order, drive.rootId, path => this.host.readCard(path))
+      : [];
     const request: GlobalPlanRequest = {
       ...bookStepBase(drive, drive.config.planModel),
       bookTitle: before.title,
@@ -110,7 +115,9 @@ export class RunGlobal {
       }),
       ...(lengthPlan
         ? { lengthPlan: { minutes: lengthPlan.minutes, unit: lengthPlan.unit, total: lengthPlan.total } }
-        : {})
+        : {}),
+      ...(complete ? { complete: true as const } : {}),
+      ...(spare.length ? { spare } : {})
     };
     // What the owner is shown as "the research behind this chapter" is what the request really carries (after the token cap), nothing more.
     const shownCount = shownSources(request);
@@ -187,7 +194,11 @@ export class RunGlobal {
       after: async () => {
         // A card the plan left out keeps its note as it is: its role is kept in the run, for the day it is put back.
         if (lengthPlan) await this.host.structure.storeLeftOutRoles(drive, result);
-        for (const { id, role } of result.cards) {
+        // An added chapter is named by its real card in the saved record; only the closing one has a role of its own.
+        const added = (drive.store.state.structureEdit?.applied ?? []).flatMap(({ op }) =>
+          op.kind === "add" && op.role ? [{ id: op.ref, role: op.role }] : []
+        );
+        for (const { id, role } of [...result.cards, ...added]) {
           const info = drive.cards.get(id);
           if (!info || drive.ownerRoles.has(id)) continue;
           // The owner may have changed the role while the plan was awaited: the write decides again at commit.

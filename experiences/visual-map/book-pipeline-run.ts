@@ -222,6 +222,7 @@ export type {
 };
 
 import { leafKindOf, structuralKindOf, ruleKindOf, structureOf, orderOf, summaryText, bookRootId } from "./run-place";
+import { putRun } from "./book-complete";
 import { NeighbourPlans } from "./neighbour-plans";
 import { StructureWrite } from "./structure-write";
 /** Everything the runner touches. `mutate` is the plugin's serialized write queue; the others are repository/model/network seams. */
@@ -487,6 +488,7 @@ export class BookPipelineRuns {
       readCard: path => ports.readCard(path),
       readMap: mapPath => ports.readMap(mapPath),
       mutate: work => ports.mutate(work),
+      maxAutoCalls: mapPath => ports.config(mapPath).maxAutoCalls,
       get editBookStructure() {
         return (
           ports.editBookStructure && ((mapPath: string, work: StructureWork) => ports.editBookStructure!(mapPath, work))
@@ -631,12 +633,12 @@ export class BookPipelineRuns {
           read.kind === "usable" && read.data.planWrote
             ? await this.restorePlanned(drive, read.data.planWrote, map.nodes)
             : {};
-        const order = orderOf(map);
+        const order = orderOf(map, options.oneStop);
         // Roles the previous run's pipeline wrote (defaults and plan choices) are not the owner's; only roles written outside the pipeline are.
         const prior = read.kind === "usable" ? (read.data.autoRoles ?? []) : [];
         await this.load(drive, map, order, new Set(prior));
         const stale = order.filter(id => drive.stages.get(id) !== undefined);
-        // The root topic's `book-token-limit` as it is now (no key: automatic). A run does not re-read it later.
+        // The root topic's `book-token-limit` (no key: automatic) and `book-reading-minutes` as they are now. A run does not re-read them later.
         const rootInfo = drive.cards.get(drive.rootId);
         const rootCard = rootInfo ? await this.ports.readCard(rootInfo.path).catch(() => undefined) : undefined;
         // With a reading time a card without a role is `intro` only as the root (the plan gives the others theirs).
@@ -647,7 +649,6 @@ export class BookPipelineRuns {
             const info = drive.cards.get(id);
             if (info) info.role = role;
           }
-        // The reading time (root `book-reading-minutes`) as it is now, kept with the run like the token limit.
         // The language: the start card's choice, else the map's, else the one the titles are written in, else the interface's.
         drive.config = newBookConfig(map, drive.config, {
           chosen: options.language,
@@ -665,7 +666,6 @@ export class BookPipelineRuns {
                 round: 0
               };
         // Every card of the outline stays in the book (the reading time shrinks words, not cards): the cap and the limit count them all.
-        const paid = order.length;
         const state = newBookPipeline({
           runId,
           order,
@@ -673,8 +673,8 @@ export class BookPipelineRuns {
           oneStop: options.oneStop,
           now: this.ports.now(),
           // The call cap is internal only (a runaway guard); the owner's token limit, else the automatic one for this many cards (the same count the start card's estimate used).
-          budgetLimit: bookCallCap(paid, this.ports.config(mapPath).maxAutoCalls, rootCard?.bookKind),
-          tokenLimit: rootCard?.tokenLimit ?? bookAutoTokenLimit(paid, rootCard?.bookKind),
+          budgetLimit: bookCallCap(order.length, this.ports.config(mapPath).maxAutoCalls, rootCard?.bookKind),
+          tokenLimit: rootCard?.tokenLimit ?? bookAutoTokenLimit(order.length, rootCard?.bookKind),
           ...(rootCard?.bookKind ? { kind: rootCard.bookKind } : {}),
           ...(lengthPlan ? { lengthPlan, tokenAuto: rootCard?.tokenLimit === undefined } : {}),
           staleStages: stale,
@@ -684,7 +684,7 @@ export class BookPipelineRuns {
               return info ? [[id, { title: info.title, path: info.path }]] : [];
             })
           ),
-          // With a reading time no card gets a default role now (cards may be left out): the global plan writes the roles of the cards in the book.
+          // With a reading time the global plan writes the roles (cards may be left out).
           autoRoles: [
             ...new Set([...prior.filter(id => order.includes(id)), ...(lengthPlan ? [] : drive.missingRoles.keys())])
           ]
@@ -699,7 +699,7 @@ export class BookPipelineRuns {
           const found = readBookPipeline(doc);
           if (found.kind === "unusable" || (found.kind === "usable" && !replaceable(found.data)))
             throw new BookPipelineRunError("exists");
-          doc.bookPipeline = state;
+          putRun(doc, state);
         });
         initial = state;
         // First start: a missing role gets its default (root and first-level topics intro, the rest body); an existing one is kept.

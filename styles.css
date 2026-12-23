@@ -2875,3 +2875,6 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-book-one-added { border: 1px solid currentColor; color: var(--vam-muted, var(--text-muted)); }
 .vam-book-one-row.is-struck .vam-book-one-title { text-decoration: line-through; color: var(--vam-muted, var(--text-muted)); }
 .vam-book-one-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.vam-book-start-from { display: flex; align-items: baseline; gap: 8px; }
+.vam-book-one-what { min-width: 0; }
+.vam-book-one-why { color: var(--vam-muted, var(--text-muted)); font-size: var(--font-ui-smaller); }

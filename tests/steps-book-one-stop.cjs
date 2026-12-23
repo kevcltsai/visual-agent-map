@@ -39,6 +39,26 @@ test('a book from a title alone marks no chapter: they are all VAM\'s', () => {
   assert.ok(oneStopView(run({ structureEdit: edit(['p']) }), structure, card).rows.every(row => !row.added));
 });
 
+test('a card of the user\'s that the plan left out: struck through with its reason and a way back; a section VAM added is told as another change', () => {
+  const data = run();
+  data.structureEdit.applied = [
+    { id: 'o1', op: { id: 'o1', kind: 'remove', card: 'q', reason: '和其他幾張接不起來' }, before: { parent: 'p', title: '咖啡' } },
+    { id: 'o2', op: { id: 'o2', kind: 'rename', card: 'a', title: 'T-a', reason: '' }, before: { parent: 'p', title: 'old' } }
+  ];
+  const view = oneStopView(data, structure, card);
+  same(view.leftOut, [{ op: 'o1', title: '咖啡', why: '和其他幾張接不起來' }]);
+  const undone = [];
+  const bar = dom.element('div');
+  const item = (id, kind) => ({ id, kind, text: id, reason: '', dependents: [] });
+  renderOneStop(bar, { view, read() {}, strike() {} }, { confirmGate1() {}, undoStructure: ids => undone.push(...ids), structureFold: { expanded: false, toggle() {} } }, { items: [item('o1', 'remove'), item('o2', 'rename')], active: 2 });
+  assert.ok(dom.texts(bar).includes('和其他幾張接不起來'));
+  assert.ok(dom.texts(bar).includes('其他調整 1 處'), dom.texts(bar).join('|'));
+  dom.findAll(bar, i => i.tag === 'button' && i.text === '復原')[0].click();
+  assert.deepEqual(undone, ['o1']);
+  data.structureEdit.undone = ['o1'];
+  same(oneStopView(data, structure, card).leftOut, []);
+});
+
 test('the first sentence of a thread, in both kinds of writing', () => {
   assert.equal(firstSentence('A house of 3.5 rooms grows. Then more.'), 'A house of 3.5 rooms grows.');
   assert.equal(firstSentence('沒有句點'), '沒有句點');

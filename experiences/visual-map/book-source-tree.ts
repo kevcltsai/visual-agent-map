@@ -3,6 +3,8 @@ import { t } from "../../i18n";
 import { readBookPipeline } from "../../core/book-pipeline/model";
 import { shareTrees, treeCardIds } from "../../core/share-trees";
 import type { MapDocument } from "../../map-model";
+import { layoutOf } from "../../map-layout";
+import { readingOrder } from "./presentation-order";
 import { modalActions } from "../../ui/modals/action-bar";
 
 /**
@@ -28,6 +30,65 @@ export function meantSourceTree(
     return selected.some(id => cards.has(id));
   });
   return holding.length === 1 ? holding[0] : undefined;
+}
+
+/** What the owner gives VAM to make a new book of. */
+export interface BookMaterial {
+  /** The card the book is about: the tree's root, or the selected branch. */
+  sourceId: string;
+  /** `all`: the whole tree. `branch`: one selected card and what hangs under it. `picked`: the selected cards. `title`: a card with nothing under it. */
+  kind: "all" | "branch" | "picked" | "title";
+  /** The research cards the book is made of (`picked` in reading order: they become its chapters). */
+  cards: string[];
+}
+
+/** `picks` of the book tree plan: hand-picked cards, none for a title alone, and undefined where the branches are the chapters. */
+export const picksOf = ({ kind, cards }: BookMaterial): string[] | undefined =>
+  kind === "picked" ? cards : kind === "title" ? [] : undefined;
+
+/**
+ * What the owner means by the selection when a new book starts. Two cards or more: those cards. One card with cards under it: that branch.
+ * One card alone, or none: the whole tree. The tree's own root among the picks is the book's subject, not a chapter. Undefined when
+ * several trees are left to choose from, and on a map that already has a book.
+ */
+export function bookMaterial(
+  map: MapDocument,
+  selected: readonly string[],
+  options: { sourceId?: string; whole?: boolean } = {}
+): BookMaterial | undefined {
+  const trees = bookSourceTrees(map);
+  const all = (sourceId: string): BookMaterial => ({
+    sourceId,
+    kind: "all",
+    cards: [...treeCardIds(map.nodes, sourceId)]
+  });
+  if (options.sourceId) return all(options.sourceId);
+  const roots = map.nodes.filter(node => !node.parentId);
+  if (readBookPipeline(map).kind !== "absent") return undefined;
+  const book = roots.filter(root => root.treeKind === "book");
+  // A card alone: the only tree there is, or the one selected beside others. An outline's book tree is used as it is.
+  const chosen = roots.length === 1 ? roots : roots.filter(root => selected.includes(root.id));
+  const lone = (book.length ? book : chosen).filter(root => treeCardIds(map.nodes, root.id).size === 1);
+  if (lone.length === 1 && (!trees.length || selected.length === 1))
+    return { sourceId: lone[0].id, kind: "title", cards: [lone[0].id] };
+  if (!trees.length) return undefined;
+  const treeOf = new Map(trees.flatMap(root => [...treeCardIds(map.nodes, root)].map(id => [id, root] as const)));
+  const picked = new Set(selected.filter(id => treeOf.has(id)));
+  if (!options.whole) {
+    const cards = readingOrder(map.nodes, {
+      includeHidden: true,
+      balanced: layoutOf(map).direction === "balanced"
+    }).filter(id => picked.has(id) && !trees.includes(id));
+    if (cards.length > 1) {
+      const count = (root: string): number => cards.filter(id => treeOf.get(id) === root).length;
+      const [sourceId] = [...trees].sort((a, b) => count(b) - count(a));
+      return { sourceId, kind: "picked", cards };
+    }
+    const under = cards.length === 1 ? treeCardIds(map.nodes, cards[0]) : undefined;
+    if (under && under.size > 1) return { sourceId: cards[0], kind: "branch", cards: [...under] };
+  }
+  const tree = meantSourceTree(map, trees, selected);
+  return tree ? all(tree) : undefined;
 }
 
 /** Several trees and no card selected: asks once which one the book is made from; one click picks it. */

@@ -25,6 +25,7 @@ import { arrangeMap, layoutOf } from "../../map-layout";
 import type { StructureResult, StructureWork } from "./book-structure-port";
 import { mayRewriteRaw } from "../../core/book-pipeline/body-integrity";
 import { type StructureParts, type CardInfo, type Drive, type PipelineCard, type GuardOptions } from "./book-run-types";
+import { closingOp, linkAdded, roomForCards } from "./book-complete";
 import { placeLeftOut, researchBesideBook, summaryText, withResearchBack } from "./run-place";
 
 /** What a structure change needs from the runner. `authorize` is asked inside the write queue: nothing here caches it. */
@@ -47,6 +48,7 @@ export interface StructureWriteHost {
   readCard(path: string): Promise<PipelineCard>;
   readMap(mapPath: string): Promise<MapDocument>;
   mutate(work: () => Promise<void>): Promise<unknown>;
+  maxAutoCalls(mapPath: string): number | undefined;
   /** Absent: the structure is only recorded. Read on every use. */
   readonly editBookStructure?: (mapPath: string, work: StructureWork) => Promise<StructureResult>;
   /** The AI writer's guarded raw write; the caller says it rejects an AI-locked card (`rejectAiCard: true`) in its own call. */
@@ -127,7 +129,13 @@ export class StructureWrite {
     const input = { rootId: drive.rootId, nodes: baseNodes };
     const proposed = (result.structure ?? []).map(op => (plan ? { ...op, id: `r${plan.round}-${op.id}` } : op));
     // The length never leaves a card out (owner 2026-12-09): only the editor's own changes are proposed.
-    return withoutPhantoms(proposed, list => (list.length ? simulateStructure(input, list, locked) : undefined));
+    const simulated = (ops: StructureOp[]): SimulatedStructure | undefined =>
+      withoutPhantoms(ops, list => (list.length ? simulateStructure(input, list, locked) : undefined));
+    const sim = simulated(proposed);
+    if (!state.oneStop || sim?.overCap) return sim;
+    // A complete book always closes: the program adds that chapter when the editor planned none.
+    const closing = closingOp(result, sim, baseNodes, drive.rootId, drive.config.language);
+    return closing ? simulated([...proposed, closing]) : sim;
   }
 
   /** Cards the editor may not remove, merge, move or rename: the owner's hand is in them (and the root). A card that cannot be read now is the owner's too. */
@@ -214,22 +222,27 @@ export class StructureWrite {
       sim,
       baseNodes,
       materials,
-      (state, parts) => ({
-        ...state,
-        order: parts.order,
-        accepted: parts.accepted,
-        ...(Object.keys({ ...state.leftOut, ...parts.leftOut }).length
-          ? { leftOut: { ...state.leftOut, ...parts.leftOut } }
-          : {}),
-        chapters: parts.chapters,
-        ...(state.trial ? { trial: parts.trial } : {}),
-        structureEdit: {
-          ...record,
-          applied: [...record.applied, ...parts.applied],
-          archived: { ...record.archived, ...parts.archived }
-        },
-        revision: state.revision + 1
-      })
+      (state, parts) =>
+        roomForCards(
+          {
+            ...state,
+            order: parts.order,
+            accepted: parts.accepted,
+            ...(Object.keys({ ...state.leftOut, ...parts.leftOut }).length
+              ? { leftOut: { ...state.leftOut, ...parts.leftOut } }
+              : {}),
+            chapters: parts.chapters,
+            ...(state.trial ? { trial: parts.trial } : {}),
+            structureEdit: {
+              ...record,
+              applied: [...record.applied, ...parts.applied],
+              archived: { ...record.archived, ...parts.archived }
+            },
+            revision: state.revision + 1
+          },
+          this.host.maxAutoCalls(drive.mapPath),
+          parts.order.length
+        )
     );
     const outcome = await this.writeStructure(
       drive,
@@ -425,6 +438,11 @@ export class StructureWrite {
           map
         );
         if (all.length !== map.nodes.length + refs.length) throw new Error("map changed");
+        linkAdded(
+          map,
+          refs.map(op => ({ id: real(op.ref), from: op.from })),
+          beside.ids
+        );
         map.nodes = arrangeMap(all, undefined, undefined, layoutOf(map));
         const order = bookReadingOrder(map).filter(id => inBook.has(id));
         if (order.length !== nodes.length) throw new Error("order differs");

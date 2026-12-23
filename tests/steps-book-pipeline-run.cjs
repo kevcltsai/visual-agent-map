@@ -9195,7 +9195,8 @@ test('one stop: a struck added chapter leaves the book on "go on": it is never w
   await confirmDone(r.runs, r.mapPath);
   s = await r.state();
   assert.equal(s.phase, 'done');
-  same(s.order, r.nodes.map(n => n.id));
+  same(s.order.slice(0, 3), r.nodes.map(n => n.id));
+  assert.equal(s.order.length, 4, 'and the closing the program adds to every book');
   assert.ok(!r.stat.author.includes(added));
   assert.equal(r.stat.author.filter(id => id === r.nodes[1].id).length, 1);
   assert.equal((await r.note(1)).detail, chapterOne);
@@ -9212,4 +9213,67 @@ test('one stop: "I want to change" goes back to the plan review, and an older ru
   await old.runs.start(old.mapPath);
   assert.equal((await old.state()).planReview, true);
   same(old.stat.author, []);
+});
+
+test('one stop: a title alone becomes a whole book on its own card: chapters planned, chapter 1 written, a closing added by the program', async () => {
+  const holder = {};
+  const r = await rig({ trial: true, planReview: true, titles: ['房子'], script: {
+    global: request => { holder.request = request; return { thread: 't', cards: [{ id: r.nodes[0].id, role: 'intro' }], materials: [], decisions: {}, structure: ['地基', '屋頂'].map((title, i) => ({ id: `s${i}`, kind: 'add', title, summary: 's', parent: r.nodes[0].id, ...(i ? { after: `n${i - 1}` } : {}), ref: `n${i}`, reason: '' })) }; }
+  } });
+  r.ports.editBookStructure = createBookStructurePort({ repo: r.repo, rebuildDerivedData: async () => undefined });
+  r.runs.ports = r.ports;
+  await assert.rejects(() => r.runs.start(r.mapPath), e => e.code === 'empty', 'only a run that stops once is planned from a title');
+  await r.runs.start(r.mapPath, { oneStop: true });
+  let s = await r.state();
+  assert.equal(holder.request.complete, true);
+  assert.equal(s.phase, 'gate1');
+  const map = await mapNow(r);
+  assert.equal(map.nodes.length, 4);
+  assert.equal(map.nodes.find(n => !n.parentId).treeKind, 'book', 'one tree, and it is the book');
+  const titles = await Promise.all(s.order.map(async id => (await r.repo.readNote(map.nodes.find(n => n.id === id).path)).title));
+  same(titles, ['房子', '地基', '屋頂', '結語']);
+  same(r.stat.author, [s.order[1]]);
+  const last = await r.repo.readNote(map.nodes.find(n => n.id === s.order[3]).path);
+  assert.equal(last.bookRole, 'closing');
+  await confirmDone(r.runs, r.mapPath);
+  s = await r.state();
+  assert.equal(s.phase, 'done');
+  assert.equal(r.stat.author.length, 4);
+});
+
+test('one stop: a gap filled from a card left out points at it, and the link goes when the chapter is struck; the card put back by "undo" comes back to the same stop', async () => {
+  const r = await rig({ trial: true, planReview: true, titles: ['書', '甲', '乙'], script: {
+    global: request => { r.request = request; return { ...planRoles(r, ['intro', 'body', 'body']), structure: [
+      { id: 's1', kind: 'add', title: '補一章', summary: 's', parent: r.nodes[0].id, after: r.nodes[1].id, ref: 'n1', from: ['left', 'nope'], reason: '' },
+      { id: 's2', kind: 'remove', card: r.nodes[2].id, reason: '接不起來' }
+    ] }; }
+  } });
+  r.ports.editBookStructure = createBookStructurePort({ repo: r.repo, rebuildDerivedData: async () => undefined });
+  r.runs.ports = r.ports;
+  const doc = await mapNow(r);
+  const research = [];
+  for (const title of ['研究', '甲的研究', '沒選的']) research.push(await r.repo.createNote(title, 'm', doc, r.mapPath, 'workspace', { summary: `summary of ${title}` }));
+  await r.repo.updateMap(r.mapPath, d => {
+    d.nodes.find(n => n.id === r.nodes[0].id).treeKind = 'book';
+    research.forEach((node, i) => d.nodes.push({ ...node, id: ['top', 'used', 'left'][i], parentId: i ? 'top' : null, x: 0, y: 1000 + i * 100 }));
+    d.topicRelations = [[r.nodes[0].id, 'top'], [r.nodes[1].id, 'used']].map(([from, to]) => ({ kind: 'derives_from', from, to }));
+  });
+  await r.runs.start(r.mapPath, { oneStop: true });
+  same(r.request.spare.map(card => card.title), ['沒選的']);
+  let s = await r.state();
+  assert.equal(s.phase, 'gate1');
+  const added = s.structureEdit.applied.find(a => a.op.kind === 'add' && !a.op.role).op.ref;
+  same((await mapNow(r)).topicRelations.filter(link => link.from === added).map(link => link.to), ['left']);
+  await r.runs.undoStructureEdit(r.mapPath, ['s2']);
+  while (r.runs.isRunning(r.mapPath)) await new Promise(resolve => setImmediate(resolve));
+  s = await r.state();
+  assert.equal(s.phase, 'gate1'); assert.equal(s.planReview, undefined, 'the same one stop');
+  assert.ok(s.order.includes(r.nodes[2].id));
+  await r.repo.updateMap(r.mapPath, d => { d.bookPipeline = strikeAdded(readBookPipeline(d).data, 's1', true); });
+  await confirmDone(r.runs, r.mapPath);
+  assert.equal((await r.state()).phase, 'done');
+  const map = await mapNow(r);
+  assert.ok(!map.nodes.some(n => n.id === added));
+  assert.ok(map.nodes.some(n => n.id === 'left'), 'the research card stays');
+  assert.equal(map.topicRelations.length, 2);
 });

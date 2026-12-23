@@ -675,7 +675,7 @@ test('start card: opens with the estimate (every step counted, about minutes), t
   assert.ok(modal.isOpen);
   assert.equal(h.entries.length, 0, 'nothing starts before the owner presses Start');
   const all = texts(modal.modalEl);
-  assert.ok(all.includes('3 張卡 · 約 12 分鐘 · 約 358 萬 token（估計值，不是上限）'), all.join('|'));
+  assert.ok(all.includes('約 12 分鐘 · 約 358 萬 token（估計值，不是上限）'), all.join('|'));
   assert.ok(all.includes('AI 會企劃、寫作、找圖、校對每一章；第 1 章寫好後停下來給你看。'), 'one intro sentence holds the old promise lines');
   assert.ok(!all.some(x => /只會停一次|重跑那一章|前言 \+/.test(x)), 'no promise lines, no breakdown (the call-limit hint now says the book stops and asks when the limit is used up)');
   assert.equal(dom.findAll(modal.modalEl, i => i.tag === 'details').length, 1, 'one fold for everything with a ready value');
@@ -745,12 +745,19 @@ test('start card: the first screen makes no AI call; the suggestions are asked f
   assert.equal(h.ctl.saves.length, 0); assert.equal(h.entries.length, 0);
 });
 
-test('start: a map with a root and no chapter cards opens no card; the entry gives its plain refusal', async () => {
+test('start: a title alone opens the card too (owner 2026-12-23): it says VAM plans the chapters, and the estimate counts a whole book', async () => {
   const h = await harness({ book: false });
   h.view.map.nodes = h.view.map.nodes.filter(n => n.id === h.ids.root);
   await h.view.startBookPipelineFromUi();
-  assert.equal(h.view.bookStart.bookStartModal, null);
-  assert.equal(h.entries.length, 1);
+  const modal = h.view.bookStart.bookStartModal;
+  assert.ok(modal && modal.isOpen);
+  const all = texts(modal.modalEl);
+  assert.ok(all.includes('只有一個題目，章節由 VAM 排'), all.join('|').slice(0, 400));
+  assert.ok(!all.includes('整棵都用'));
+  const tokens = Number(/約 ([\d,]+) 萬 token/.exec(all.join('|'))[1].replace(/,/g, ''));
+  assert.ok(tokens > 400, `more than one card: ${tokens}`);
+  assert.equal(h.entries.length, 0);
+  modal.close();
 });
 
 // ---- the start card's grey suggestions (T1 P1b) ----
@@ -905,9 +912,9 @@ test('start card: the estimate counts every step of a chapter (plan, write and i
   near(start.bookStartEstimate(10, 4, owner).seconds, 0.5 * (20 + 20 + 2 * perCard + bookProof));
   near(start.bookStartEstimate(17, 8, owner).seconds, 0.5 * (20 + 20 + 3 * perCard + bookProof));
   lang('zh-TW');
-  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), '15 張卡 · 約 7 分鐘 · 約 639 萬 token（估計值，不是上限）');
+  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), '約 7 分鐘 · 約 639 萬 token（估計值，不是上限）');
   lang('en');
-  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), "15 cards · about 7 minutes · about 6.4M tokens (an estimate, not a limit)");
+  assert.equal(start.bookStartEstimateText(start.bookStartEstimate(15, 3)), "About 7 minutes · about 6.4M tokens (an estimate, not a limit)");
   lang('zh-TW');
 });
 
@@ -2079,14 +2086,14 @@ test('P4 gate words: the plan review counts, buttons and progress use the new st
   assert.equal(drawStruct(gateData(), progress({ phase: 'gate1', active: false, total: 5 }), undefined).state.structure, undefined);
 });
 
-test('P4 words in en and zh-CN; the start dialog line is the card count, time and calls only (no preface/chapter/section breakdown, 2026-11-23); card menu line', () => {
+test('P4 words in en and zh-CN; the start dialog line is the time and calls only (no preface/chapter/section breakdown, 2026-11-23); card menu line', () => {
   const est = () => bundle.bookStartEstimateText(bundle.bookStartEstimate(10, 4));
   lang('zh-TW');
-  assert.match(est(), /^10 張卡 · 約 \d+ 分鐘 · 約 429 萬 token（估計值，不是上限）$/);
+  assert.match(est(), /^約 \d+ 分鐘 · 約 429 萬 token（估計值，不是上限）$/);
   lang('en');
-  assert.match(est(), /^10 cards · about \d+ minutes · about 4\.3M tokens \(an estimate, not a limit\)$/);
+  assert.match(est(), /^About \d+ minutes · about 4\.3M tokens \(an estimate, not a limit\)$/);
   lang('zh-CN');
-  assert.match(est(), /^10 张卡 · 约 \d+ 分钟 · 约 429 万 token（估算值，不是上限）$/);
+  assert.match(est(), /^约 \d+ 分钟 · 约 429 万 token（估算值，不是上限）$/);
   // T6: a small book shows its own estimate (retries included), never the 20 million automatic floor; an owner's limit is not the estimate (its own field shows it).
   lang('zh-TW');
   assert.doesNotMatch(bundle.bookStartEstimateText(bundle.bookStartEstimate(2, 2)), /2,000 萬/);
@@ -3199,12 +3206,23 @@ test('two trees and nothing selected: asks once which one, then opens the start 
   assert.equal(h.bookFrom().join(), 'b');
 });
 
-test('cards selected in two trees do not say which one: the question comes', async () => {
+test('two cards selected, even in two trees, are the book: no question, one chapter for each; "use the whole tree" asks which tree', async () => {
   const h = await twoTrees();
   h.view.selection.multi = new Set([h.ids.b, h.ids.c]);
   await h.view.startBookPipelineFromUi();
-  assert.equal(h.view.bookStart.bookStartModal, null);
   assert.equal(h.opened.length, 1);
+  const line = dom.findAll(h.opened[0].contentEl, i => (i.cls ?? '').includes('vam-book-start-from'))[0];
+  assert.ok(texts(line).includes('用你選的 2 張'), texts(line).join('|'));
+  await pressStart(h);
+  assert.equal(h.bookFrom().sort().join(), 'b,c');
+  const again = await twoTrees();
+  again.view.selection.multi = new Set([again.ids.b, again.ids.c]);
+  await again.view.startBookPipelineFromUi();
+  dom.findAll(again.opened[0].contentEl, i => i.tag === 'button' && i.text === '整棵都用')[0].click();
+  await dom.tick();
+  assert.equal(again.opened[0].isOpen, false);
+  assert.equal(again.opened.length, 2);
+  assert.equal(dom.findAll(again.opened[1].contentEl, i => i.classes?.includes('vam-share-tree-option')).length, 2);
 });
 
 test('a lone card beside one tree is no choice: the tree is used without a question', async () => {

@@ -17,10 +17,20 @@ export interface OneStopRow {
   added?: { op: string; struck: boolean };
 }
 
+/** One of the user's own cards that the plan left out of the book, with the plan's reason. */
+export interface OneStopLeftOut {
+  op: string;
+  title: string;
+  why: string;
+}
+
 export interface OneStopView {
   /** What the book is about, in one sentence; none when the plan holds no thread. */
   about?: string;
   rows: OneStopRow[];
+  leftOut: OneStopLeftOut[];
+  /** The changes the panel itself shows or that need no word (each chapter of a book from a title, the closing one). */
+  told: string[];
   /** The chapter to read now. */
   first?: string;
 }
@@ -54,8 +64,15 @@ export function oneStopView(
   const undone = new Set(edit?.undone ?? []);
   // A book from a title alone: every chapter is VAM's, and a mark on each of them would say nothing.
   const own = !!edit && edit.before.nodes.length > 1;
+  const standing = (edit?.applied ?? []).filter(a => !undone.has(a.id));
+  // The preface and the closing always belong to a book: they are never "added".
   const adds = new Map(
-    (own ? edit.applied : []).flatMap(a => (a.op.kind === "add" && !undone.has(a.id) ? [[a.op.ref, a.id]] : []))
+    standing.flatMap(({ id, op }) =>
+      own && op.kind === "add" && op.role !== "closing" && card.role(op.ref) !== "closing" ? [[op.ref, id]] : []
+    )
+  );
+  const leftOut = standing.flatMap(({ id, op, before }) =>
+    op.kind === "remove" ? [{ op: id, title: before.title, why: op.reason }] : []
   );
   const struck = new Set(edit?.struck ?? []);
   const isReady = (id: string): boolean => {
@@ -70,9 +87,8 @@ export function oneStopView(
     rows: [
       ...(preface ? [{ id: preface, place: t("ui.book_place_preface"), title: "", ready: isReady(preface) }] : []),
       ...structure.chapters.map((id, at) => {
-        // The preface and the closing always belong to a book: they are never "added".
         const closing = card.role(id) === "closing";
-        const op = closing ? undefined : adds.get(id);
+        const op = adds.get(id);
         return {
           id,
           place: closing ? t("ui.book_role_closing") : String(at + 1),
@@ -82,6 +98,8 @@ export function oneStopView(
         };
       })
     ],
+    leftOut,
+    told: standing.flatMap(a => (a.op.kind === "add" || a.op.kind === "remove" ? [a.id] : [])),
     ...(first && isReady(first) ? { first } : {})
   };
 }
@@ -89,7 +107,7 @@ export function oneStopView(
 /** The structure changes the chapter list does not show itself. */
 function otherChanges(list: BookStructureEditView | undefined, view: OneStopView): BookStructureEditView | undefined {
   if (!list) return undefined;
-  const shown = new Set(view.rows.flatMap(row => (row.added ? [row.added.op] : [])));
+  const shown = new Set(view.told);
   const items = list.items.filter(item => !shown.has(item.id));
   if (!items.length) return undefined;
   const { notApplied: _notApplied, ...rest } = list;
@@ -120,6 +138,19 @@ export function renderOneStop(
       strike(added.op, !added.struck)
     );
     button.setAttr("aria-label", t(added.struck ? "ui.book_one_put_back_0" : "ui.book_one_drop_0", title));
+  }
+  for (const { op, title, why } of view.leftOut) {
+    const row = list.createEl("li", { cls: "vam-book-one-row is-struck" });
+    row.createSpan({ cls: "vam-book-one-place" });
+    const what = row.createDiv("vam-book-one-what");
+    what.createSpan({ cls: "vam-book-one-title", text: title });
+    if (why) what.createDiv({ cls: "vam-book-one-why", text: why });
+    const { undoStructure } = actions;
+    if (undoStructure && actions.structureUndo !== "busy")
+      makeButton(row, t("ui.undo"), "vam-book-link vam-book-one-strike", () => undoStructure([op])).setAttr(
+        "aria-label",
+        t("ui.book_one_put_back_0", title)
+      );
   }
   const others = otherChanges(changes, view);
   if (others) renderStructureEdit(box, others, actions, t("ui.book_one_others_0", others.active));

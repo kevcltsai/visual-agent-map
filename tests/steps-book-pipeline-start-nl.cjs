@@ -321,14 +321,14 @@ test('length first: the card count stays whatever the time; cost, making time an
   const modal = card({ cards: 24 });
   pick(modal, 0);
   const small = estimateText(modal);
-  assert.match(small, /^24 張卡 · 約 \d+ 分鐘/, 'every card, no "about"');
+  assert.match(small, /^約 \d+ 分鐘/, 'the time and tokens; the line above says how many cards');
   assert.match(small, /萬 token（估計值，不是上限）$/, small);
-  const parts = text => { const m = /^24 張卡 · 約 (\d+) 分鐘 · 約 ([\d,]+) 萬 token/.exec(text); assert.ok(m, text); return { minutes: Number(m[1]), tokens: Number(m[2].replace(/,/g, '')) }; };
+  const parts = text => { const m = /^約 (\d+) 分鐘 · 約 ([\d,]+) 萬 token/.exec(text); assert.ok(m, text); return { minutes: Number(m[1]), tokens: Number(m[2].replace(/,/g, '')) }; };
   const at = box => limitBox(box).attrs.placeholder;
   const placeholder30 = at(modal);
   pick(modal, 2);
   const long = estimateText(modal);
-  assert.match(long, /^24 張卡 · /, 'the cards do not change');
+  assert.doesNotMatch(long, /張卡/, 'the line above the kinds says how many cards');
   const a = parts(small), b = parts(long);
   assert.ok(b.tokens > a.tokens && b.minutes > a.minutes, `3 hours costs more than 30 minutes: ${small} -> ${long}`);
   assert.ok(b.tokens / a.tokens <= 4.01, 'the length factor is capped at 4x');

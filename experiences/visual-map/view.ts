@@ -317,6 +317,7 @@ export class VisualAgentMapView extends ItemView {
   /** Writes the actions of a chat reply one at a time; every read goes back to this view when it happens. */
   private chatWriter = new ChatActionWriter({
     map: () => this.map,
+    bookOutline: () => !!this.chat?.bookOutline,
     path: () => this.path,
     plugin: () => this.plugin,
     notes: () => this.notes,

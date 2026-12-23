@@ -566,6 +566,7 @@ function structureOpShape(op: unknown): boolean {
   if (!isObject(op) || !isText(op.id) || !isText(op.reason) || !isText(op.kind)) return false;
   const fields = Object.hasOwn(OP_TEXT_FIELDS, op.kind) ? OP_TEXT_FIELDS[op.kind] : undefined;
   if (!fields || !fields.every(key => isText(op[key]))) return false;
+  if ((op.role !== undefined && op.role !== "closing") || (op.from !== undefined && !isTextList(op.from))) return false;
   return op.after === undefined || isText(op.after);
 }
 const structureNodeShape = (node: unknown): boolean =>

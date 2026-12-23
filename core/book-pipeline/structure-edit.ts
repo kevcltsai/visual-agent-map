@@ -2,15 +2,25 @@
 // touches the map. Pure: model text is untrusted, so every title and reason is cleaned here and every op is checked one by one.
 import { sanitizeGeneratedTitle } from "../title-safety";
 
-/** The caps count add, move and rename ops; a remove or merge leaves a card out of the book and never changes the map, so it is uncapped (bounded by the card count). */
+/** Move and rename ops are capped; a remove or merge leaves a card out of the book and never changes the map, so it is uncapped (bounded by the card count). */
 export const MAX_STRUCTURE_OPS = 6;
-export const MAX_STRUCTURE_ADDS = 3;
+/** A runaway guard only, as many chapters as a book tree starts with: a book is given every chapter it is missing (owner 2026-12-23). */
+export const MAX_STRUCTURE_ADDS = 40;
 const MAX_TITLE = 80;
 const MAX_REASON = 120;
 
 type Base = { id: string; reason: string };
 export type StructureOp =
-  | (Base & { kind: "add"; title: string; summary: string; parent: string; after?: string; ref: string })
+  | (Base & {
+      kind: "add";
+      title: string;
+      summary: string;
+      parent: string;
+      after?: string;
+      ref: string;
+      /** The chapter that closes the book. */ role?: "closing";
+      /** The research cards of this map it is built on. */ from?: string[];
+    })
   | (Base & { kind: "remove"; card: string })
   | (Base & { kind: "merge"; card: string; into: string })
   | (Base & { kind: "move"; card: string; parent: string; after?: string })
@@ -204,7 +214,7 @@ export function simulateStructure(
 ): SimulatedStructure {
   const original = copyNodes(input.nodes);
   const adds = ops.filter(o => o.kind === "add").length;
-  const capped = ops.filter(o => o.kind !== "remove" && o.kind !== "merge").length;
+  const capped = ops.filter(o => o.kind === "move" || o.kind === "rename").length;
   if (!options.uncapped && (capped > MAX_STRUCTURE_OPS || adds > MAX_STRUCTURE_ADDS))
     return { applied: [], rejected: [], result: original, overCap: true };
 

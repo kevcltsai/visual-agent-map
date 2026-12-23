@@ -3679,7 +3679,7 @@ export const en = {
     "This is a normal mind map again. The progress bar, the book plan and the proofreading boxes were removed; the chapter text was not changed again, and other picture-book sections in the notes are still there.",
   "ui.book_add_budget_0": "Add budget and continue (about {0}M tokens)",
   "ui.book_budget_title_0_1": "Budget almost used up: {0} chapters wrapped up, {1} to go",
-  "ui.book_start_estimate_0_1_2": "{0} cards · about {1} · about {2}M tokens (an estimate, not a limit)",
+  "ui.book_start_estimate_0_1": "About {0} · about {1}M tokens (an estimate, not a limit)",
   "ui.book_start_language": "Book language",
   "ui.book_start_language_hint":
     "The whole book is written in this language: chapters, preface, summaries and captions. Pre-filled from your mind map and its titles; change it if you want another.",
@@ -3693,6 +3693,11 @@ export const en = {
   "ui.book_start_tip_images": "Finds and picks the pictures for each chapter: a fast, light model is enough.",
   "ui.book_start_tip_proof":
     "Checks facts, sources and consistency: a different model from writing finds more mistakes.",
+  "ui.book_start_from_picked_0": "Made of the {0} cards you picked",
+  "ui.book_start_from_branch_0_1": "Made of the branch “{0}”, {1} cards",
+  "ui.book_start_from_all_0": "The whole tree, {0} cards",
+  "ui.book_start_from_title": "Only a title: VAM plans the chapters",
+  "ui.book_start_whole_tree": "Use the whole tree",
   "ui.book_phase_plan_review": "Whole-book plan ready, check the direction",
   "ui.book_struct_label": "Editor's structure changes",
   "ui.book_struct_head_0": "{0} structure changes ·",

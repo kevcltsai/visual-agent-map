@@ -13,7 +13,7 @@ export const LEGEND_MARKS = 1;
 const CORNERS = ["bottom-left", "bottom-right", "top-left", "top-right"] as const;
 /** What else stands over the canvas and must stay in sight, the names of the trees included. */
 const CONTROLS =
-  ".vam-zoom-controls, .vam-map-tools, .vam-map-search, .vam-plain-bar, .vam-selection-bar, .vam-branch-focus, .vam-exit-focus, .vam-tree-zone text, .vam-level-switch";
+  ".vam-zoom-controls, .vam-map-tools, .vam-map-search, .vam-plain-bar, .vam-selection-bar, .vam-branch-focus, .vam-exit-focus, .vam-tree-zone text, .vam-level-switch, .vam-suggest-panel";
 /** The map has to stand still this long before the legend opens by itself. */
 const STILL_MS = 600;
 const DEPTHS = [
@@ -36,6 +36,10 @@ export class MapLegend {
   private open = false;
   /** A card is being read: an open legend steps back to its button until it is asked for. */
   private aside = false;
+  /** The suggested cards of the selected card stand where the open legend does: it steps back until they are gone. */
+  private under = false;
+  /** Asked for while that list shows: it stays. */
+  private asked = false;
   private corner: (typeof CORNERS)[number] = CORNERS[0];
   private root: HTMLElement | null = null;
   private openTrust: () => void = () => {};
@@ -59,6 +63,20 @@ export class MapLegend {
     if (this.open) this.draw();
   }
 
+  /** A list with buttons shows over the map, or none does any more: the legend must not cover it. */
+  keepOff(list: HTMLElement | null): void {
+    if (!list) this.asked = false;
+    // Once stepped back it stays so while the list shows: the button is out of the way, and nothing jumps as the map moves.
+    const under =
+      !!list &&
+      !this.asked &&
+      (this.under ||
+        (this.open && !this.aside && !!this.root && rectsIntersect(screenRect(list), screenRect(this.root))));
+    if (under === this.under) return;
+    this.under = under;
+    if (this.open) this.draw();
+  }
+
   private get unseen(): boolean {
     return (this.plugin().settings.legendSeen ?? 0) < LEGEND_MARKS;
   }
@@ -68,7 +86,8 @@ export class MapLegend {
 
   private setOpen(open: boolean): void {
     this.stop();
-    this.aside = false;
+    this.asked = open && this.under;
+    this.aside = this.under = false;
     this.open = open;
     this.corner = CORNERS[0];
     this.draw();
@@ -82,7 +101,7 @@ export class MapLegend {
     const { root } = this;
     if (!root) return;
     root.empty();
-    const open = this.open && !this.aside;
+    const open = this.open && !this.aside && !this.under;
     root.toggleClass("is-open", open);
     root.dataset.corner = open ? this.corner : CORNERS[0];
     this.canvas?.toggleClass("has-legend-open", open);

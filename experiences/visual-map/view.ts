@@ -1307,7 +1307,6 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private suggestedState?: SuggestedInView;
-  /** The AI's suggested cards that are still open: offered, added or dismissed (suggested-cards/in-view.ts). */
   get suggested(): SuggestedInView {
     return (this.suggestedState ??= new SuggestedInView({
       app: this.app,
@@ -1321,8 +1320,9 @@ export class VisualAgentMapView extends ItemView {
       selection: () => this.selection,
       levels: () => this.levels,
       plain: () => this.treeProof.plain,
-      noteLoading: () => this.noteLoading,
-      busy: () => !!this.mapFind.searchOpen || !!this.presentationSession.presentation,
+      legend: () => this.layoutControls.legend,
+      busy: () =>
+        !!this.mapFind.searchOpen || !!this.presentationSession.presentation || this.noteLoading.notesLoading(),
       canvasNodes: () => this.keyboardNav.canvasNodes(),
       transform: () => this.mapCamera.transform(),
       openModal: modal => this.uiParts.openMapModal(modal)

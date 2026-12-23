@@ -7,6 +7,7 @@ import type { EdgeLayer } from "../edge-layer";
 import { computeTidy, mapSignature, overlayPositions } from "../layout-preview";
 import { TOOLS_MIN_ZOOM } from "../map-camera";
 import type { MapCanvas } from "../map-canvas";
+import type { MapLegend } from "../map-legend";
 import type { MapLayout } from "../map-layout";
 import type { MapSession } from "../session/map-session";
 import type { TopicSelection } from "../topic-selection";
@@ -29,6 +30,8 @@ export interface SelectedCardListHost {
   mapLayout(): MapLayout;
   edgeLayer(): EdgeLayer;
   suggested(): SuggestedCards;
+  /** Steps back from under a list that opens where it stands. */
+  legend(): Pick<MapLegend, "keepOff">;
   canvasNodes(): readonly MapNode[];
   /** The map shows something else than its cards with their own summaries: 逐層看, a tab, a search, a presentation. */
   elsewhere(id: string): boolean;
@@ -80,7 +83,13 @@ export class SelectedCardList {
       this.draw(now);
       // The card the user looks at stays under the eye: the one just selected, or the one just left.
       this.move(now, this.host.selection().state.selected ?? was);
-      if (now && now.id !== was) window.setTimeout(() => this.reveal(now.id), REVEAL_MS);
+      if (!now) this.host.legend().keepOff(null);
+      else if (now.id === was) this.host.legend().keepOff(this.panel);
+      else
+        window.setTimeout(() => {
+          this.reveal(now.id);
+          if (this.at === now.id) this.host.legend().keepOff(this.panel);
+        }, REVEAL_MS);
     } finally {
       this.syncing = false;
     }

@@ -23,6 +23,8 @@ export interface CorpusCard {
   title: string;
   foldedTitle: string;
   foldedBody: string;
+  /** The topic above everything this card belongs to (its own id when it is that topic). */
+  rootId?: string;
   /** The note carries `ai-locked`: the cross-map search still lists it, an automatic find does not bring it to the AI. */
   aiLocked: boolean;
 }
@@ -72,6 +74,19 @@ export class CorpusReads {
   }
 }
 
+/** The topic at the top of each card's branch; a card whose parents run in a circle or are gone ends where the way up ends. */
+function rootFinder(nodes: MapRead["nodes"]): (id: string) => string {
+  const parents = new Map(nodes.map(node => [node.id, node.parentId]));
+  return id => {
+    const seen = new Set([id]);
+    for (let up = parents.get(id); up && parents.has(up) && !seen.has(up); up = parents.get(up)) {
+      seen.add(up);
+      id = up;
+    }
+    return id;
+  };
+}
+
 /**
  * Every authorised card of every marked map. With `kept`, files it already holds are not read again. An abort stops the reading
  * before the next read and gives `[]`: the caller drops whatever it was waiting for.
@@ -90,18 +105,22 @@ export async function loadAuthorizedCards(
     const map = await io.readMap(path).catch(() => null);
     if (!map) return null;
     // Only what the corpus needs: a whole map document is not kept in memory.
-    const read = { id: map.id, title: map.title, nodes: map.nodes.map(({ id, path }) => ({ id, path })) };
+    const read = {
+      id: map.id,
+      title: map.title,
+      nodes: map.nodes.map(({ id, path, parentId }) => ({ id, path, parentId }))
+    };
     kept.maps.set(path, read);
     return read;
   });
   const holders = new Map<string, number>();
   for (const map of maps) if (map) holders.set(map.id, (holders.get(map.id) ?? 0) + 1);
-  const nodes = maps.flatMap((map, index) =>
-    map && typeof map.id === "string" && map.id && holders.get(map.id) === 1
-      ? map.nodes.map(node => ({ node, map, mapPath: paths[index] }))
-      : []
-  );
-  const cards = await mapPool(nodes, NOTE_READS, async ({ node, map, mapPath }): Promise<CorpusCard | null> => {
+  const nodes = maps.flatMap((map, index) => {
+    if (!map || typeof map.id !== "string" || !map.id || holders.get(map.id) !== 1) return [];
+    const rootOf = rootFinder(map.nodes);
+    return map.nodes.map(node => ({ node, map, mapPath: paths[index], rootId: rootOf(node.id) }));
+  });
+  const cards = await mapPool(nodes, NOTE_READS, async ({ node, map, mapPath, rootId }): Promise<CorpusCard | null> => {
     if (signal.aborted) return null;
     const fm = await io.noteFrontmatter(node.path).catch(() => null);
     if (signal.aborted || isArchivedVamNote(node.path, fm)) return null;
@@ -123,6 +142,7 @@ export async function loadAuthorizedCards(
       nodeId: node.id,
       notePath: node.path,
       ...text,
+      rootId,
       aiLocked: fm ? readAiLocked(fm) : false
     };
   });

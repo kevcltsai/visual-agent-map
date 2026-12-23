@@ -26,6 +26,7 @@ export type CardActionId =
   | "focus-branch"
   | "leave-focus"
   | "open-note"
+  | "related"
   | "rename"
   | "add-summary-field"
   | "card-settings"
@@ -98,6 +99,8 @@ export interface CardActionHost {
   rewriteSummary(node: MapNode): void;
   /** The Style popover (style-popover.ts) under the card's toolbar Style button (`opener`). */
   openStyle(node: MapNode, opener?: HTMLElement): void;
+  /** 「相關卡片」 of a card that is not open for reading: the list in a small window under the button. */
+  openRelated(node: MapNode, opener?: HTMLElement): void;
   rename(node: MapNode): void;
   openNote(node: MapNode, newTab: boolean): void;
   addSummaryField(node: MapNode): void;
@@ -187,6 +190,8 @@ export interface CardActionContext {
   aimMap: boolean;
   /** The card is a chapter of this map's picture book (chapterRewrite.addMenu has rows). */
   bookMenu(): boolean;
+  /** There is another map to find related cards in, and the card shows no tab for it (a card open for reading has one). */
+  relatedOffered?(): boolean;
   /** Why the selection cannot be merged (mergeCheck), or null. */
   mergeBlock(): TranslationKey | null;
   multiResearchRunning(): boolean;
@@ -388,6 +393,20 @@ const ACTIONS: readonly CardAction[] = [
     available: ctx =>
       ctx.surface === "command" ? OK : ctx.surface === "toolbar" ? gate(ctx, ["multiSelect"]) : gate(ctx, CARD),
     run: (ctx, options) => ctx.host.openNote(card(ctx), options?.newTab ?? false)
+  },
+  {
+    // It reads the other maps and changes nothing here, so a tab, a lock or loading does not hold it back.
+    id: "related",
+    onTab: true,
+    titleKey: "ui.related_cards",
+    icon: "waypoints",
+    scope: ["card"],
+    surfaces: ["toolbar"],
+    order: 42,
+    group: 2,
+    applies: ctx => !!ctx.node && !!ctx.note(ctx.node.id) && !!ctx.relatedOffered?.(),
+    available: ctx => gate(ctx, ["presentation", "multiSelect"]),
+    run: (ctx, options) => ctx.host.openRelated(card(ctx), options?.opener)
   },
   {
     id: "rewrite-summary",
@@ -930,9 +949,9 @@ export const CARD_ACTIONS: readonly CardAction[] = ACTIONS.map(action => ({
         : off(CARD_ACTION_REASONS.plainTab)
 }));
 
-/** The toolbar sets, in their order (B08, mockup §4): the card toolbar "AI | Style | Note" and the selection bar. ⋯ follows on a card. */
+/** The toolbar sets, in their order (B08, mockup §4): the card toolbar "AI | Style | Note | Related cards" and the selection bar. ⋯ follows on a card. */
 export const CARD_TOOLBAR: Readonly<Record<"card" | "multi", readonly CardActionId[]>> = {
-  card: ["ai", "style", "open-note"],
+  card: ["ai", "style", "open-note", "related"],
   multi: ["merge", "multi-research", "batch-color", "batch-size", "move-to", "finish-selection"]
 };
 

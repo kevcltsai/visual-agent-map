@@ -4332,6 +4332,12 @@ export const en = {
   "ui.ask_here": "Ask about this spot",
   "ui.ask_here_note": "📍Here",
   "ui.ask_here_draft": "📍Here: ",
+  "ui.guide_example_entry": "No AI connected? See an example",
+  "ui.guide_example_use_mine": "Use my topic",
+  "ui.guide_example_you": "You say",
+  "ui.guide_example_map_label": "Example mind map: arrow keys move it, + and - zoom, 0 shows the whole map",
+  "ui.guide_example_fit": "Whole map",
+  "ui.guide_example_dismiss": "Close this line for good",
   "ui.trust_title": "Trust",
   "ui.trust_low": "Low",
   "ui.trust_low_text":

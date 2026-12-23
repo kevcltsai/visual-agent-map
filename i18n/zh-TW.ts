@@ -4025,6 +4025,12 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.ask_here": "問這一塊",
   "ui.ask_here_note": "📍這裡",
   "ui.ask_here_draft": "📍這裡：",
+  "ui.guide_example_entry": "還沒接 AI？先看範例",
+  "ui.guide_example_use_mine": "換成我的題目",
+  "ui.guide_example_you": "你說",
+  "ui.guide_example_map_label": "範例心智圖：方向鍵移動，+ 和 - 縮放，0 看全圖",
+  "ui.guide_example_fit": "看全圖",
+  "ui.guide_example_dismiss": "關閉這行，不再出現",
   "ui.trust_title": "可信度",
   "ui.trust_low": "低",
   "ui.trust_low_text":

@@ -45,8 +45,8 @@ function centered(scale: number, diagram: Size, viewport: Size): View {
 }
 
 /** The "fit to window" view: the whole diagram, centered. */
-export function fitView(diagram: Size, viewport: Size): View {
-  return centered(fitScale(diagram, viewport), diagram, viewport);
+export function fitView(diagram: Size, viewport: Size, padding = FIT_PADDING): View {
+  return centered(fitScale(diagram, viewport, padding), diagram, viewport);
 }
 
 /**

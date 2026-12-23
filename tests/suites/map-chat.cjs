@@ -764,7 +764,7 @@ async function harness({ aim = false, document = false, empty = false, realRende
   });
   const leaves = []; let activeMarkdown = null;
   const handlers = []; const linkOpens = [];
-  app.workspace = { getLeavesOfType: type => type === 'markdown' ? leaves : [], getActiveViewOfType: () => activeMarkdown, requestSaveLayout() {}, on(name, fn) { const ref = { name, fn }; handlers.push(ref); return ref; }, openLinkText(link, source, newLeaf) { linkOpens.push([link, source, newLeaf]); } };
+  app.workspace = { getLeavesOfType: type => type === 'markdown' ? leaves : [], getActiveViewOfType: () => activeMarkdown, requestSaveLayout() {}, on(name, fn) { const ref = { name, fn }; handlers.push(ref); return ref; }, offref(ref) { const at = handlers.indexOf(ref); if (at >= 0) handlers.splice(at, 1); }, openLinkText(link, source, newLeaf) { linkOpens.push([link, source, newLeaf]); } };
   class Notice { constructor(message) { notices.push(message); } hide() {} }
   const { VisualAgentMapView, default: LanguagePlugin } = load('main.ts', { obsidian: { ...obsidian, MarkdownView, Notice, Modal: class { constructor(app) { this.app = app; } open() { (control.modals ??= []).push(this); if (typeof this.resolve === 'function' && this.local) this.resolve(this.local); } close() {} }, Component: class { load() {} unload() {} }, MarkdownRenderer: { render: async (_app, text, el, sourcePath, owner) => { control.markdown.push({ text, el, sourcePath, owner }); el.setText(text); } } } }, { ...(document ? { document: { documentElement: { style: {} }, get activeElement() { return ctx.page?.doc.activeElement ?? null; } } } : {}), CSS: { escape: value => String(value) }, createSvg: tag => ({ tag, attrs: {}, classes: [], children: [], setAttribute(name, value) { this.attrs[name] = value; }, addClass(name) { this.classes.push(name); }, appendChild(child) { this.children.push(child); return child; } }), requestAnimationFrame: run => { run(); return 1; }, cancelAnimationFrame() {}, setTimeout: (fn, delay) => { ctx.timers.push(fn); const id = ctx.timers.length; ctx.clock.pending.push({ id, fn, at: ctx.clock.now + (delay ?? 0) }); return id; }, clearTimeout: id => { ctx.clock.pending = ctx.clock.pending.filter(entry => entry.id !== id); }, setInterval: fn => { ctx.intervals.set(++ctx.intervalSeq, fn); return ctx.intervalSeq; }, clearInterval: id => { ctx.intervals.delete(id); } });
   // A real language switch of this bundle (like languageView below), so the view's fixed words follow `language`.
@@ -3637,7 +3637,7 @@ integrationTest('opening screen: removing the only item does not take the keyboa
 integrationTest('UX B6: on the opening screen the model menu is in the composer after the message field (never in the head row); the head row is hidden there and shows again in the window', async () => {
   const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; assert.equal(chat.isHero, true);
   const body = () => chat.bodyEl.children;
-  if (chat.emptyMapEl.hidden === false) { assert.equal(body().at(-1), chat.heroActionsEl, 'the button row is last in the body (the head row now stays on top, AI-06)'); assert.equal(body()[0], chat.headEl, 'the head row is first'); assert.equal(chat.heroActionsEl.children[0], chat.examplesEl, 'the examples lead the row'); assert.equal(chat.heroActionsEl.children[1], chat.emptyMapEl, 'the empty-map button follows them'); }
+  if (chat.emptyMapEl.hidden === false) { assert.equal(body().at(-1), chat.heroActionsEl, 'the button row is last in the body (the head row now stays on top, AI-06)'); assert.equal(body()[0], chat.headEl, 'the head row is first'); assert.equal(chat.heroActionsEl.children[0], chat.openingTip.lineEl, 'the example line sits between the field and the tiles'); assert.equal(chat.heroActionsEl.children[1], chat.examplesEl, 'the examples follow it'); assert.equal(chat.heroActionsEl.children[2], chat.emptyMapEl, 'the empty-map button is last'); }
   assert.ok(chat.headEl.hasClass('is-hero'), 'the head row is hidden on the opening screen'); assert.equal(find(chat.headEl, i => i === modelBtn(chat)), undefined, 'the model menu is not in the head row');
   const order = findAll(chat.bodyEl, i => i === chat.heroTitleEl || i === chat.inputEl || i === modelBtn(chat)).map(i => i === chat.heroTitleEl ? 'title' : i === chat.inputEl ? 'input' : 'model');
   eq(order, ['title', 'input', 'model'], 'reading and Tab order: the question, the field, then the model');
@@ -3703,6 +3703,127 @@ const exampleButtons = chat => {
   const input = chat.inputEl; input.setSelectionRange = (a, b) => { input.selectionStart = a; input.selectionEnd = b; };
   return findAll(chat.examplesEl, i => i.tag === 'button' && hasClass(i, 'vam-map-chat-example'));
 };
+// ---- opening screen: the example line over the tiles, for someone who has no AI yet ------------------------------------------
+const lineButtons = chat => findAll(chat.openingTip.lineEl, i => i.tag === 'button');
+const entryPort = () => { const log = []; const state = { visible: true }; return { log, state, port: { visible: () => state.visible, open: () => log.push('open'), dismiss: () => { log.push('dismiss'); state.visible = false; }, lookAgain: () => log.push('look') } }; };
+test('example line: no port, no line; with one, a link and a close key sit between the field and the tiles; neither sends, and a redraw keeps the same link', () => {
+  const none = heroFixture(); assert.equal(none.panel.openingTip.lineEl.hidden, true); assert.equal(lineButtons(none.panel).length, 0);
+  const e = entryPort(); const f = heroFixture({ exampleEntry: e.port }); const c = f.panel; const line = c.openingTip.lineEl;
+  assert.equal(line.hidden, false); assert.equal(c.heroActionsEl.children.indexOf(line), c.heroActionsEl.children.indexOf(c.examplesEl) - 1, 'directly before the tiles');
+  const [link, close] = lineButtons(c); assert.equal(lineButtons(c).length, 2); assert.equal(link.text, 'No AI connected? See an example'); assert.equal(exampleButtons(c).length, 4, 'the four tiles are unchanged');
+  c.openingTip.render(); assert.equal(lineButtons(c)[0], link, 'not rebuilt: the keyboard focus stays'); c.openingTip.windowFocused(); link.click(); assert.equal(line.hidden, false, 'opening keeps it');
+  close.click(); assert.equal(line.hidden, true); assert.equal(lineButtons(c).length, 0); c.openingTip.windowFocused(); assert.deepEqual(e.log, ['look', 'open', 'dismiss'], 'no look for the tools once the line is gone'); assert.equal(f.calls.send, 0);
+});
+test('example line: not in the side window', () => {
+  const e = entryPort(); const f = heroFixture({ exampleEntry: e.port }); f.panel.mount(f.overlay, 'side'); assert.equal(f.panel.openingTip.lineEl.hidden, true); assert.deepEqual(e.log, []);
+});
+// ---- opening screen: the question held back because no AI tool was found ------------------------------------------------------
+// The real view, chat, port and check; only the installed tools, the look for them and the model's answer are stand-ins. `saved` is a data.json value.
+const exampleLine = h => findAll(h.rootEl, i => hasClass(i, 'vam-map-chat-example-link')).length;
+// The real check (main.ts) with a window that is only counted; a test takes the cards opened during it.
+let setupCards = [], gatePlugin = null;
+const gateNotices = [];
+const realGate = () => (gatePlugin ??= load('main.ts', { obsidian: { ...obsidian, MarkdownView: class MarkdownView {}, Notice: class { constructor(text) { gateNotices.push(text); } }, Modal: class { constructor() { this.contentEl = { empty() {} }; } open() { setupCards.push(this); } close() { this.onClose?.(); } } } }).default);
+async function openingView({ saved, installed = false, language = 'en', empty = true, agreed = false } = {}) {
+  const h = await harness({ empty }); h.installed = installed; const { plugin } = h;
+  const { settingsFromSaved } = load('settings-from-saved.ts', { obsidian });
+  Object.assign(plugin.settings, { beginnerGuide: settingsFromSaved({ beginnerGuide: saved }).beginnerGuide, language, claudeUsageNoticeSeen: agreed });
+  // Like the real discovery: a look is remembered and told to the listeners; asking for the state looks for nothing.
+  const states = { codex: 'idle', claude: 'idle' }; h.looks = 0;
+  h.signIn = 'in';
+  Object.assign(plugin, { app: h.app, aiCalls: { idle: true }, aiRuntime: { runtimeFor: () => ({ capabilities: { id: 'codex' } }), signIn: async () => h.signIn, reset() {} }, codexDiagnostic: () => ({ executable: 'codex', installed: h.installed }), claudeDiagnostic: () => ({ executable: 'claude', installed: false }), bookAiBlocked: closed => realGate().prototype.bookAiBlocked.call(plugin, closed),
+    modelDiscoveryState: provider => ({ provider, status: states[provider], models: [], reasoningEfforts: {} }),
+    refreshModelDiscovery: async provider => { h.looks++; states[provider] = provider === 'codex' && h.installed ? 'ready' : 'missing'; for (const told of [...h.control.listeners]) told(); return plugin.modelDiscoveryState(provider); } }); setupCards = []; h.cards = setupCards;
+  await h.view.mapWrite.hydrate(); h.repaint(); h.chat = h.view.chat;
+  h.guide = () => plugin.settings.beginnerGuide; h.onDisk = () => JSON.parse(JSON.stringify(h.guide()));
+  // What data.json holds: only a save changes it. `quit` is Obsidian's own event; it waits for the tasks it is given.
+  h.disk = h.onDisk(); const save = plugin.saveSettings; plugin.saveSettings = async () => { h.disk = h.onDisk(); await save(); };
+  h.quit = async () => { const tasks = []; for (const { name, fn } of [...h.handlers]) if (name === 'quit') fn({ add: work => tasks.push(work) }); await Promise.all(tasks.map(work => work())); return tasks.length; };
+  h.enter = text => { h.chat.inputEl.value = text; h.chat.inputEl.fire('input'); };
+  h.press = async () => { h.chat.sendEl.click(); await new Promise(resolve => setTimeout(resolve, 20)); };
+  h.aiWork = () => h.control.calls.length + h.control.requests.length + h.control.usageAsks;
+  return h;
+}
+integrationTest('held question: a send with no AI keeps it, it comes back after a restart, and only the user\'s own press sends it', async () => {
+  const h = await openingView(); h.enter('  why is coffee sour  '); await h.press();
+  assert.equal(h.cards.length, 1, 'the setup card opened'); assert.equal(h.chat.isHero, true); assert.equal(h.chat.draft.trim(), 'why is coffee sour'); assert.deepEqual([...h.notices], [], 'the card says it; no notice on top');
+  assert.equal(h.guide().pendingQuestion, 'why is coffee sour'); assert.equal(h.aiWork(), 0); assert.ok(h.control.saves >= 1, 'saved to disk');
+  // Obsidian closed and opened again, still no AI; then once more with a tool there.
+  const still = await openingView({ saved: h.onDisk() }); assert.equal(still.chat.draft, 'why is coffee sour'); still.repaint(); still.repaint(); assert.equal(still.aiWork(), 0);
+  const back = await openingView({ saved: still.onDisk(), installed: true }); assert.equal(back.chat.draft, 'why is coffee sour');
+  back.repaint(); back.view.onMapWindowFocus(); for (const told of [...back.control.listeners]) told(); await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(back.aiWork(), 0, 'filled, redrawn and told that an AI is there: nothing went out'); assert.equal(back.chat.hasMessages, false);
+  await back.press(); assert.equal(back.control.requests.length, 1, 'the press sends it'); assert.equal(back.control.requests[0].message, 'why is coffee sour'); assert.equal(back.guide().pendingQuestion, '');
+  const later = await openingView({ saved: back.onDisk() }); assert.equal(later.chat.draft, '');
+});
+integrationTest('held question: "check again" finds a tool: the words stay, nothing is sent', async () => {
+  const h = await openingView(); h.enter('q'); await h.press(); const look = () => h.cards[0].look(); assert.equal((await look()).state, 'missing');
+  h.installed = true; assert.equal((await look()).state, 'ready'); await new Promise(resolve => setTimeout(resolve, 30)); assert.equal(h.chat.draft, 'q'); assert.equal(h.aiWork(), 0);
+});
+integrationTest('held question: a picture book held back by the same check is kept too', async () => {
+  const h = await openingView(); h.enter('Make a picture book about sleep'); await h.press();
+  assert.equal(h.cards.length, 1); assert.equal(h.guide().pendingQuestion, 'Make a picture book about sleep'); assert.equal(h.chat.draft, 'Make a picture book about sleep'); assert.deepEqual([...h.notices], []); assert.equal(h.aiWork(), 0);
+});
+integrationTest('held question: typed words are never written over; an emptied field forgets it', async () => {
+  const saved = { pendingQuestion: 'old question' };
+  const typed = await openingView({ saved }); typed.enter('something else'); typed.repaint(); typed.repaint(); assert.equal(typed.chat.draft, 'something else'); assert.equal(typed.guide().pendingQuestion, 'something else', 'the kept question follows the field');
+  const emptied = await openingView({ saved }); emptied.enter(''); assert.equal(emptied.guide().pendingQuestion, ''); emptied.repaint(); assert.equal(emptied.chat.draft, '', 'not filled again');
+  for (const h of [typed, emptied]) assert.equal(h.aiWork(), 0);
+});
+integrationTest('held question: a question changed after it was held back is the one that comes back, however Obsidian is left', async () => {
+  const held = async () => { const h = await openingView(); h.enter('question A'); await h.press(); assert.equal(h.disk.pendingQuestion, 'question A'); return h; };
+  const comesBack = async (h, text) => assert.equal((await openingView({ saved: h.disk })).chat.draft, text);
+  const waited = await held(); const saves = waited.control.saves; for (const text of ['q', 'qu', 'question B']) waited.enter(text);
+  assert.equal(waited.control.saves, saves, 'no write on a key'); waited.clock.advance(5000); assert.equal(waited.control.saves, saves + 1, 'one write for the three'); await comesBack(waited, 'question B'); assert.equal(await waited.quit(), 0, 'nothing left to write');
+  const quit = await held(); quit.enter('question B'); assert.equal(await quit.quit(), 1); await comesBack(quit, 'question B');
+  const closed = await held(); closed.enter('question B'); await closed.view.onClose(); await comesBack(closed, 'question B'); const after = closed.control.saves; closed.clock.advance(5000); assert.equal(closed.control.saves, after, 'no late write'); assert.equal(await closed.quit(), 0);
+  const tile = await held(); exampleButtons(tile.chat)[0].click(); const filled = tile.chat.draft; assert.notEqual(filled, 'question A'); await tile.quit(); await comesBack(tile, filled);
+  const emptied = await held(); emptied.enter(''); await comesBack(emptied, ''); emptied.enter('question C'); await emptied.quit(); await comesBack(emptied, 'question C');
+  const ime = await held(); ime.chat.inputEl.fire('compositionstart'); ime.enter(''); ime.enter('手沖'); ime.chat.inputEl.fire('compositionend'); await ime.quit(); await comesBack(ime, '手沖');
+  const sent = await held(); sent.installed = true; sent.enter('question B'); await sent.press(); assert.equal(sent.control.requests[0].message, 'question B'); sent.clock.advance(5000); assert.equal(await sent.quit(), 0); await comesBack(sent, '');
+  for (const h of [waited, quit, closed, tile, emptied]) assert.equal(h.aiWork(), 0);
+});
+integrationTest('held question: a tool that is installed but not signed in holds the question back too, and closing its card puts the cursor back', async () => {
+  const h = await openingView({ installed: true }); h.signIn = 'out';
+  h.plugin.usageNoticePending = () => true; h.plugin.confirmAiUsage = (...args) => realGate().prototype.confirmAiUsage.apply(h.plugin, args);
+  h.enter('why is coffee sour'); await h.press(); assert.equal(h.cards.length, 1); assert.equal(h.disk.pendingQuestion, 'why is coffee sour'); assert.equal(h.chat.draft.trim(), 'why is coffee sour'); assert.deepEqual([...h.notices], []);
+  h.page.doc.activeElement = null; h.cards[0].close(); await new Promise(resolve => setTimeout(resolve, 20)); assert.equal(h.page.doc.activeElement, h.chat.inputEl); assert.equal(h.aiWork(), 0);
+});
+integrationTest('held question: a draft that was never held back is not written, and neither is one about a map', async () => {
+  const h = await openingView(); h.enter('only a draft'); h.clock.advance(5000); assert.equal(await h.quit(), 0); await h.view.onClose(); assert.equal(h.disk.pendingQuestion, ''); assert.equal(h.control.saves ?? 0, 0);
+});
+integrationTest('setup card: closing it puts the cursor back in the message field, for a question, a picture book and the side window; a card opened elsewhere leaves the focus alone', async () => {
+  const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+  for (const [text, options] of [['q', {}], ['Make a picture book about sleep', {}], ['about this map', { empty: false }]]) {
+    const h = await openingView(options); h.chat.setOpen(true); h.enter(text); await h.press(); assert.equal(h.cards.length, 1); h.page.doc.activeElement = null;
+    h.cards[0].close(); await settle(); assert.equal(h.page.doc.activeElement, h.chat.inputEl, text); assert.equal(h.chat.draft.trim(), text); assert.equal(h.aiWork(), 0);
+  }
+  const other = await openingView(); other.plugin.bookAiBlocked(); other.page.doc.activeElement = null; other.cards[0].close(); await settle(); assert.equal(other.page.doc.activeElement, null);
+});
+integrationTest('held question: only the opening screen keeps and fills; a map with cards does neither, and leaving the opening screen carries nothing along', async () => {
+  const side = await openingView({ empty: false, saved: { pendingQuestion: 'old question' } }); side.chat.setOpen(true); assert.equal(side.chat.isHero, false); assert.equal(side.chat.draft, '');
+  side.enter('about this map'); await side.press(); assert.equal(side.guide().pendingQuestion, 'old question'); assert.equal(side.chat.draft.trim(), 'about this map');
+  side.enter(''); assert.equal(side.guide().pendingQuestion, 'old question', 'emptying the side window says nothing about it');
+  const blank = await openingView({ saved: { pendingQuestion: 'old question' } }); blank.view.mapFiles.startBlankMap(); blank.repaint(); assert.equal(blank.chat.isHero, false); assert.equal(blank.chat.draft, '');
+});
+integrationTest('example line: it stays after a send with no AI and after a restart, goes when an AI is found, and a redraw never looks for the tools', async () => {
+  const h = await openingView({ language: 'zh-TW' }); assert.equal(exampleLine(h), 1); const looks = h.looks; for (let n = 0; n < 5; n++) h.repaint(); assert.equal(h.looks, looks, 'no look on a redraw');
+  h.enter('q'); await h.press(); assert.equal(h.chat.isHero, true); assert.equal(exampleLine(h), 1, 'blocked is not closed'); assert.equal(h.guide().exampleClosed, false);
+  const again = await openingView({ language: 'zh-TW', saved: h.onDisk() }); assert.equal(exampleLine(again), 1); assert.equal(again.chat.draft, 'q');
+  const before = again.looks; again.view.onMapWindowFocus(); assert.equal(again.looks, before + 2, 'back in the window: one look per tool'); assert.equal(exampleLine(again), 1);
+  again.installed = true; again.view.onMapWindowFocus(); assert.equal(exampleLine(again), 0, 'an AI was found'); assert.equal(again.chat.draft, 'q'); assert.equal(again.aiWork(), 0);
+  const after = again.looks; again.view.onMapWindowFocus(); assert.equal(again.looks, after, 'no line, no look');
+});
+integrationTest('example line: closed for good by its close key; never for someone who agreed to the usage notice, who has an AI, or in a language with no example', async () => {
+  const h = await openingView({ language: 'zh-TW' }); lineButtons(h.chat)[1].click(); assert.equal(exampleLine(h), 0); assert.equal(h.control.saves, 1); h.repaint(); assert.equal(exampleLine(h), 0);
+  h.enter('q'); await h.press(); assert.equal(h.guide().pendingQuestion, 'q', 'closing the line does not stop the question from being kept');
+  const again = await openingView({ language: 'zh-TW', saved: h.onDisk() }); assert.equal(exampleLine(again), 0, 'after a restart too');
+  for (const options of [{ language: 'zh-TW', agreed: true }, { language: 'zh-TW', installed: true }, { language: 'en' }, { language: 'zh-TW', empty: false }]) assert.equal(exampleLine(await openingView(options)), 0, JSON.stringify(options));
+});
+test('fillDraft fills the field and selects the blank; it never sends', () => {
+  const f = heroFixture(); const c = f.panel; const input = c.inputEl; input.setSelectionRange = (a, b) => { input.selectionStart = a; input.selectionEnd = b; };
+  c.fillDraft('我想搞懂手沖咖啡為什麼會酸', '手沖咖啡為什麼會酸'); assert.equal(input.value, '我想搞懂手沖咖啡為什麼會酸'); assert.deepEqual([input.selectionStart, input.selectionEnd], [4, 13]); assert.equal(f.calls.send, 0);
+});
 test('Book entry 12: the opening screen shows two examples under the field (owner 2026-11-23), the picture one first, then the book one, each drawn as a picture of its result; a click fills the field and selects the blank', () => {
   const f = heroFixture(); const c = f.panel; const buttons = exampleButtons(c);
   assert.equal(buttons.length, 4, 'four examples (owner 2026-12-02 added the atomic one, 2026-12-03 the bottom-up one)');

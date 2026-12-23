@@ -4152,6 +4152,8 @@ export const en = {
   "ui.book_reader_opening": "Opening the book…",
   "ui.book_reader_failed": "This book could not be opened.",
   "ui.book_picture_swap": "Change picture",
+  "ui.book_rewrite_undo_busy": "The book is being written. Undo this rewrite when it has stopped.",
+  "ui.book_rewrite_undo_changed": "You changed this chapter after the rewrite, so it was left as it is.",
   "ui.tree_proof_answer_changed": "The answer changed",
   "ui.history_kept_cards_0": "Done, but these cards were changed since, so they stay as they are: {0}",
   "ui.history_kept_all_cards_0": "Nothing was changed: these cards were changed since, so they stay as they are: {0}",

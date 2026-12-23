@@ -169,3 +169,70 @@ test('nothing moves on opening a map that waits, on a stop the user pressed, whi
   for (const w of [opened, stopped, dragging, typing]) assert.equal(w.shown.length, 0);
   assert.equal(typingIn(undefined), false);
 });
+
+/* ---- A chapter's rewrite can be taken back ---- */
+
+const words = text => text.replace(/^updated: .*\n/m, '');
+async function rewriting(write) {
+  const h = await harness();
+  const node = h.view.map.nodes.find(n => n.id === h.ids['Chapter heat']);
+  await h.repo.updateMap(MAP, map => {
+    map.bookPipeline.status = 'running'; map.bookPipeline.phase = 'done';
+    map.bookPipeline.revisions = { [node.id]: 2 };
+    map.bookPipeline.aiProof = { [node.id]: { key: '2:old', attempts: 0, round: 0, step: 'proof', checked: 1, fixed: 0, open: [], done: true } };
+  });
+  h.view.map = await h.repo.readMap(MAP);
+  const plugin = h.view.plugin;
+  plugin.getBookPipelineProgress = () => (h.active ? { active: true } : undefined);
+  plugin.bookCallouts = { idle: async () => undefined, reconcile: async () => undefined };
+  plugin.rerunBookCard = async (path, id) => {
+    await (write ?? (async () => {
+      await h.repo.updateNote(node.path, { detail: 'The rewritten chapter.' });
+      await h.repo.updateMap(path, map => { map.bookPipeline.revisions[id] = 5; delete map.bookPipeline.aiProof; });
+    }))();
+    return { unchanged: false };
+  };
+  const before = h.contents.get(node.path);
+  return { ...h, node, before, set active(value) { h.active = value; }, rewrite: () => h.view.chapterReview.rerun(MAP, node.id) };
+}
+
+test('a rewritten chapter goes back to the words it had with the map\'s undo, and forward again', async () => {
+  const h = await rewriting();
+  await h.rewrite();
+  assert.match(h.contents.get(h.node.path), /The rewritten chapter\./);
+  assert.equal(h.view.history.canUndo, true);
+  await h.view.historyTravel.travel(false);
+  assert.equal(words(h.contents.get(h.node.path)), words(h.before), 'byte for byte, but for the time stamp');
+  const back = (await h.repo.readMap(MAP)).bookPipeline;
+  assert.equal(back.revisions[h.node.id], 2);
+  assert.equal(back.aiProof[h.node.id].key, '2:old', 'the run knows the text that is there');
+  await h.view.historyTravel.travel(true);
+  assert.match(h.contents.get(h.node.path), /The rewritten chapter\./);
+  const again = (await h.repo.readMap(MAP)).bookPipeline;
+  assert.equal(again.revisions[h.node.id], 5);
+  assert.equal(again.aiProof, undefined);
+});
+
+test('a chapter the user changed after the rewrite is not taken back, and nothing while the book is being written', async () => {
+  const h = await rewriting();
+  await h.rewrite();
+  h.active = true;
+  await assert.rejects(h.view.historyTravel.travel(false));
+  h.active = false;
+  await h.repo.updateNote(h.node.path, { detail: 'My own words after the rewrite.' });
+  await assert.rejects(h.view.historyTravel.travel(false));
+  assert.match(h.contents.get(h.node.path), /My own words after the rewrite\./);
+  assert.equal(h.view.history.canUndo, true, 'the step stays');
+});
+
+test('a rewrite that changed no word leaves no step; one that failed half-way leaves one', async () => {
+  const same = await rewriting(async () => undefined);
+  await same.rewrite();
+  assert.equal(same.view.history.canUndo, false);
+  const failed = await rewriting();
+  const write = failed.view.plugin.rerunBookCard;
+  failed.view.plugin.rerunBookCard = async (...args) => { await write(...args); throw new Error('cut short'); };
+  await assert.rejects(failed.rewrite(), /cut short/);
+  await failed.view.historyTravel.travel(false);
+  assert.equal(words(failed.contents.get(failed.node.path)), words(failed.before));
+});

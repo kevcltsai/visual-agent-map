@@ -15,13 +15,20 @@ import {
   type ReviewProblem,
   type ReviewState
 } from "./book-pipeline-review";
+import { RewriteUndo } from "./book-rewrite-undo";
 import type { MapSession } from "./session/map-session";
 
 export interface BookChapterReviewHost {
   app: App;
   plugin: Pick<
     VisualAgentMapPlugin,
-    "repo" | "bookHandEdits" | "bookCallouts" | "confirmBookSeam" | "bookPipelineRuns" | "rerunBookCard"
+    | "repo"
+    | "getBookPipelineProgress"
+    | "bookHandEdits"
+    | "bookCallouts"
+    | "confirmBookSeam"
+    | "bookPipelineRuns"
+    | "rerunBookCard"
   >;
   session: MapSession;
   closed(): boolean;
@@ -245,12 +252,32 @@ export class BookChapterReview {
   /** One chapter's rerun, from the card button or the note: the chapter is read again when this map is still the open one. */
   async rerun(path: string, nodeId: string, overwrite?: { operation: string; fingerprint: string }): Promise<void> {
     const current = this.session();
+    const node = this.host.session.map?.nodes.find(item => item.id === nodeId);
+    const { plugin } = this.host;
+    const undo =
+      node &&
+      (await RewriteUndo.begin(
+        {
+          repo: plugin.repo,
+          running: () => !!plugin.getBookPipelineProgress(path)?.active,
+          settled: () => plugin.bookCallouts.idle(),
+          saved: ({ id, bookPipeline }) => {
+            const open = this.host.session.map;
+            if (open?.id === id && bookPipeline !== undefined) open.bookPipeline = bookPipeline;
+          }
+        },
+        path,
+        { id: node.id, path: node.path }
+      ));
     try {
       await runTrackedRerun(this.memory, nodeId, () =>
-        this.host.plugin.rerunBookCard(path, nodeId, overwrite ? { overwrite } : {})
+        plugin.rerunBookCard(path, nodeId, overwrite ? { overwrite } : {})
       );
     } finally {
+      // A rewrite that stopped or failed half-way can have written too: what it wrote goes back the same way.
+      const step = await undo?.end();
       if (current()) {
+        if (step) this.host.session.history.push(step);
         await this.host.rereadCard(nodeId);
         if (current()) this.host.render();
       }

@@ -3864,6 +3864,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.book_reader_opening": "正在打開這本書…",
   "ui.book_reader_failed": "這本書打不開。",
   "ui.book_picture_swap": "換圖",
+  "ui.book_rewrite_undo_busy": "書還在寫，停下來後才能復原這一章。",
+  "ui.book_rewrite_undo_changed": "這一章重寫後你又改過，所以沒有復原，內容照你現在的。",
   "ui.tree_proof_answer_changed": "答案已改變",
   "ui.history_kept_cards_0": "已完成，但這些卡之後又改過，所以維持現狀：{0}",
   "ui.history_kept_all_cards_0": "沒有改動：這些卡之後又改過，所以維持現狀：{0}",

@@ -1273,6 +1273,16 @@ test('turn: no AI tool found: the setup card has opened, nothing is built or sen
   assert.equal(all(r, 'notice').length, 0, 'the card says it; no second notice');
 });
 
+test('turn: the opening screen hears of a blocked message after the panel is back, and of a message only when it goes out', async () => {
+  const told = r => { r.panel.openingTip = { blocked: text => { r.log.push(['tipBlocked', text]); return true; }, wentOut: () => r.log.push(['tipWentOut']) }; return r; };
+  const blocked = told(turnRig({ aiBlocked: true })); await start(blocked);
+  assert.deepEqual(first(blocked, 'tipBlocked'), ['tipBlocked', 'hello']); assert.equal(all(blocked, 'tipWentOut').length, 0);
+  assert.ok(blocked.log.findLastIndex(e => e[0] === 'relocate') < blocked.log.findIndex(e => e[0] === 'tipBlocked'));
+  const again = told(turnRig({ aiBlocked: true })); await start(again, { text: 'hello', chips: [], selectedIds: [] }); assert.equal(all(again, 'tipBlocked').length, 0, 'a retry or an offer is not a typed question');
+  for (const confirmAs of ['declined', 'notReady']) { const no = told(turnRig({ confirmAs })); await start(no); assert.equal(all(no, 'tipWentOut').length, 0, `${confirmAs}: nothing went out, the question stays`); }
+  const sent = told(turnRig()); await start(sent); assert.equal(sent.state.requests.length, 1); assert.equal(all(sent, 'tipWentOut').length, 1);
+});
+
 test('turn: a tool is found (not blocked): the turn goes on as before', async () => {
   const r = turnRig({ aiBlocked: false });
   await start(r);
@@ -1379,7 +1389,7 @@ test('pictures off: the plan gate estimate does not count a picture search (the 
   await free.user(REPLY([research({ images: true })], { changeRequested: false }), '研究咖啡機');
   assert.equal(free.plans.length, 1);
   assert.equal(free.plans[0].estimatedCalls, off + 1, 'without the words the picture search is one more call');
-  assert.equal(off, 7, 'one research card: the plan, the look-up, the research, two passes, the second look and the diagram, no picture search');
+  assert.equal(off, 6, 'one research card: the plan, the look-up, the research, two passes and the diagram, no picture search');
 });
 
 test('pictures off: a later automatic round of the same request is off too, whatever its reply says', async () => {
@@ -1426,7 +1436,7 @@ test('pictures off: a follow-up typed during the run that says it counts, for th
   const gate = picturesRig();
   gate.panel.takeSteerTexts = () => ['這次不要找圖'];
   await gate.user(REPLY([research({ images: true })], { changeRequested: false }), '研究咖啡機');
-  assert.equal(gate.plans[0].estimatedCalls, 7);
+  assert.equal(gate.plans[0].estimatedCalls, 6);
 });
 
 // Building a tree does not start its research (owner 2026-12-16): it is held, and the last reply offers it as a button.

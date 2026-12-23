@@ -112,8 +112,6 @@ export class ResearchStageClock {
         return t("ui.research_stage_charts");
       case "proof":
         return t("ui.research_stage_proof");
-      case "recheck":
-        return t("ui.research_stage_recheck");
       case "image":
         return t("ui.research_stage_image");
       default:

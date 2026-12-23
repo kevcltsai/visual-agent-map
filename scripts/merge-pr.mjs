@@ -3,10 +3,10 @@
 // file; the sum passed its line limit), and CI tests a branch as it is, not as it will be after the merge. A full CI run of every
 // combination would never end while main moves every few minutes; the full run on main after the merge covers the rest. It also refuses
 // while a test file that failed on this branch and on another one within 14 days is unknown to the push check (scripts/test-push.mjs),
-// so a repeated failure becomes a check before the work lands. Exit 1 with the next step when the PR is not ready.
+// so a repeated failure becomes a check before the work lands, and while a product change names no complete decision sheet ("DCS:" line). Exit 1 with the next step when the PR is not ready.
 // --check only says whether it would merge. Run it in the background or with a 10-minute timeout: the check of the merged result takes 4 to 6.
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +21,56 @@ export function refusal(pr, runs) {
   if (pr.base.ref !== "main") return "the PR does not go into main";
   if (!runs.some(run => run.head_sha === pr.head.sha && run.conclusion === "success" && run.display_title.startsWith("CI full"))) return `no green full CI run for ${pr.head.sha}`;
   return "";
+}
+
+// A change a user can meet must name the decision sheet it follows, so that the finished screen can be traced back to its reason.
+// The sheets and the program that checks them are in the owner's private team repository: one master, nothing copied here.
+// Only the .md files at the root are documents: those in core/, ai/ and experiences/ are prompts the product sends.
+const NOT_PRODUCT = /^(tests|docs|scripts|tools|\.github|\.githooks|\.claude)\/|^[^/]+\.md$|^(package(-lock)?|tsconfig|versions|release-channel)\.json$|^(esbuild|eslint)\.config\.mjs$/;
+const TEAM = "repos/kevcltsai/vam-ai-team/contents";
+
+// The words of the interface that a change to its dictionary takes away. patch: the diff of i18n/zh-TW.ts.
+export function goneKeys(patch) {
+  const keys = sign => new Set([...patch.matchAll(new RegExp(`^\\${sign}\\s*"([\\w.]+)":`, "gm"))].map(found => found[1]));
+  const added = keys("+");
+  return [...keys("-")].filter(key => !added.has(key));
+}
+
+// body: the PR text; files: its changed paths; check(id): "" when that sheet is complete, or what it lacks.
+export function decisionRefusal(body, files, check, gone = []) {
+  if (files.every(file => NOT_PRODUCT.test(file))) return "";
+  const said = /^DCS:[ \t]*(.+)$/m.exec((body ?? "").replace(/\r/g, ""))?.[1].trim() ?? "";
+  const how = "Put \"DCS: <sheet name>\" in the PR text; the sheet is decisions/<sheet name>.md on main of vam-ai-team, made with python3 scripts/sheet.py new there. A fix that decides nothing: \"DCS: none - <why nothing was decided>\"";
+  if (!said) return `it changes the product and names no decision sheet. ${how}`;
+  const none = /^none\b[\s:-]*(.*)$/i.exec(said);
+  const reworded = /^Reworded:[ \t]*\S.{9,}$/m.test((body ?? "").replace(/\r/g, ""));
+  const removed = reworded ? [] : gone;
+  if (none && removed.length) return `it takes ${removed.length} text(s) off the screen (${removed.slice(0, 5).join(", ")}), so something was decided. Name the decision sheet that lists why each was made; if they were only written differently, add "Reworded: <what replaced them>" to the PR text`;
+  if (none) return none[1].length >= 10 ? "" : `"DCS: none" needs a reason. ${how}`;
+  for (const id of said.split(/[,\s]+/).filter(Boolean)) {
+    const lacks = /^[\p{L}\p{N}_-]+$/u.test(id) ? check(id, removed) : "no such sheet";
+    if (lacks) return `the decision sheet ${id} is not ready: ${lacks}. ${how}`;
+  }
+  return "";
+}
+
+// Runs the team's own check on one sheet. gone: what the change takes off the screen; read(path): a file on main of the team repository, or null.
+export function checkSheet(id, read, gone = []) {
+  const sheet = read(`decisions/${id}.md`);
+  const program = read("scripts/sheet.py");
+  const origin = read("scripts/origin.py"); // looks up in this repository's history why each removed thing was made
+  if (sheet === null || program === null) return `${sheet === null ? `decisions/${id}.md` : "scripts/sheet.py"} is not on main of vam-ai-team, or this login cannot read it`;
+  const dir = mkdtempSync(join(tmpdir(), "vam-sheet-"));
+  try {
+    writeFileSync(join(dir, "sheet.py"), program);
+    if (origin !== null) writeFileSync(join(dir, "origin.py"), origin);
+    writeFileSync(join(dir, "sheet.md"), sheet);
+    const run = spawnSync("python3", [join(dir, "sheet.py"), "check", join(dir, "sheet.md"), "--at", "merge", ...(gone.length ? ["--gone", gone.join(",")] : [])], { encoding: "utf8", env: { ...process.env, VAM_PRODUCT: root } });
+    if (run.status === 0) return "";
+    return (run.stdout || run.stderr || String(run.error ?? "the check did not run")).trim().replace(/\n/g, "; ");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 // The files that test-push.mjs, as it is at the PR's head, names neither as a push check nor as CI only.
@@ -50,6 +100,20 @@ async function main(number, checkOnly) {
   const pr = gh(`${repo}/pulls/${number}`);
   const why = refusal(pr, gh(`${repo}/actions/workflows/ci.yml/runs?head_sha=${pr.head.sha}&per_page=50`).workflow_runs);
   if (why) return why;
+  const files = [];
+  for (let page = 1; files.length === (page - 1) * 100; page++) files.push(...gh(`${repo}/pulls/${number}/files?per_page=100&page=${page}`));
+  const read = path => {
+    try { return Buffer.from(gh(`${TEAM}/${path.split("/").map(encodeURIComponent).join("/")}`).content, "base64").toString("utf8"); } catch { return null; }
+  };
+  const words = files.find(file => file.filename === "i18n/zh-TW.ts");
+  if (words && words.patch === undefined) return "GitHub does not show what it changes in i18n/zh-TW.ts, so what it takes off the screen cannot be checked. Split it";
+  const undecided = decisionRefusal(
+    pr.body,
+    files.map(file => file.filename),
+    (id, gone) => checkSheet(id, read, gone),
+    goneKeys(words?.patch ?? "")
+  );
+  if (undecided) return undecided;
 
   const since = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10);
   const failed = gh(`${repo}/actions/workflows/ci.yml/runs?status=failure&created=%3E%3D${since}&per_page=100`).workflow_runs;

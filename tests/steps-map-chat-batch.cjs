@@ -536,15 +536,7 @@ test('answer: a look-up again that leaves nothing open says in one line what cam
   shown.panel.refreshBatch(shown.panel.attachBatch({ ...batchOf(1, 1), answers: message.batch.answers }));
   assert.ok(dom.texts(shown.panel.logEl).join('|').includes(t('ui.map_chat_look_changed_0_1', '1.5', '1.6')));
 });
-const PROOF = { fixed: 0, unverified: 1, unreadable: 1, unchanged: 0, noSources: false, settled: true };
-test('answer: a full research that already looked twice does not offer to look up again; one whose second look failed does', async () => {
-  for (const [extra, again] of [[{ lookedTwice: true }, true], [{}, undefined]]) {
-    const { message, start } = await answered({ notes: { n1: { summary: 'About 700 by taxi.' } } });
-    await settle(start, [done(1, { proof: { ...PROOF, ...extra, open: ['A taxi costs 700.'] } })]);
-    assert.deepEqual(plain(message.batch.answers[0].open), ['A taxi costs 700.']);
-    assert.equal(message.batch.answers[0].again, again);
-  }
-});
+const PROOF = { fixed: 0, unverified: 1, unreadable: 1, unchanged: 0, noSources: false };
 test('answer: the finding itself is not called a guess when the note gives its numbers in sentences that have a source', async () => {
   const open = ['About 700 by taxi.'];
   const told = async (detail, summary = open[0]) => {
@@ -561,9 +553,8 @@ test('answer: the finding itself is not called a guess when the note gives its n
 });
 test('answer: a number whose sentence was taken out of the note, but that the finding still gives, is named', async () => {
   const { message, start } = await answered({ notes: { n1: { summary: '1.2 by bus, 1.5 by taxi.', detail: '### Costs\nA bus is 1.2.' } } });
-  await settle(start, [done(1, { proof: { ...PROOF, lookedTwice: true, gone: ['A taxi costs 1.5.', 'A bike costs 9.'] } })]);
+  await settle(start, [done(1, { proof: { ...PROOF, gone: ['A taxi costs 1.5.', 'A bike costs 9.'] } })]);
   assert.deepEqual(plain(message.batch.answers[0].open), ['A taxi costs 1.5.']);
-  assert.equal(message.batch.answers[0].again, true);
 });
 test('answer: a look-up again whose sources were not checked keeps the sentences and says so; it never rewrites the whole note', async () => {
   const open = ['A taxi costs 700.'];

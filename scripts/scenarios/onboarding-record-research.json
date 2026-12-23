@@ -1,0 +1,47 @@
+{
+ "name": "beginner example, step 2: Quick research on the card titled window.__card (rehearse with the stand-in first)",
+ "stepTimeoutMs": 120000,
+ "steps": [
+  {
+   "wait": true
+  },
+  {
+   "theme": "light"
+  },
+  {
+   "assert": "exactly one card has the title in window.__card",
+   "eval": "!!window.__card&&[...document.querySelectorAll('.vam-node .vam-card-title')].filter(e=>e.textContent===window.__card).length",
+   "equals": 1
+  },
+  {
+   "eval": "(()=>{const c=[...document.querySelectorAll('.vam-node')].find(n=>n.querySelector('.vam-card-title')?.textContent===window.__card);const r=c.getBoundingClientRect();c.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));return true})()"
+  },
+  {
+   "waitUntil": "[...document.querySelectorAll('.menu .menu-item')].some(i=>i.textContent.trim()==='快速研究')"
+  },
+  {
+   "eval": "(()=>{[...document.querySelectorAll('.menu .menu-item')].find(i=>i.textContent.trim()==='快速研究').click();return true})()"
+  },
+  {
+   "waitUntil": "(async()=>{const p=app.plugins.plugins['visual-agent-map'];const v=p.views()[0];const map=await p.repo.readMap(v.mapPath);for(const n of map.nodes){const note=await p.repo.readNote(n.path,map);if(note.title===window.__card)return note.status==='completed'&&note.researchMode==='research'}return false})()",
+   "timeoutMs": 900000
+  },
+  {
+   "sleep": 3000
+  },
+  {
+   "waitUntil": "app.plugins.plugins['visual-agent-map'].chartJobs.size===0",
+   "timeoutMs": 900000
+  },
+  {
+   "sleep": 1000
+  },
+  {
+   "assert": "the note holds a finished text",
+   "eval": "(async()=>{const p=app.plugins.plugins['visual-agent-map'];const v=p.views()[0];const map=await p.repo.readMap(v.mapPath);for(const n of map.nodes){const note=await p.repo.readNote(n.path,map);if(note.title===window.__card)return note.detail.length>100}return false})()"
+  },
+  {
+   "screenshotFull": "2-researched"
+  }
+ ]
+}

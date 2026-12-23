@@ -94,6 +94,8 @@ import SourceQuotesZH from "./source-quotes.zh.md";
 import SourceQuotesEN from "./source-quotes.en.md";
 import ClaimsZH from "./claims.zh.md";
 import ClaimsEN from "./claims.en.md";
+import OwnWordsZH from "./own-words.zh.md";
+import OwnWordsEN from "./own-words.en.md";
 import LabelDetailTopZH from "./label-detail-top.zh.md";
 import LabelDetailTopEN from "./label-detail-top.en.md";
 import JsonZH from "./json.zh.md";
@@ -229,6 +231,8 @@ export const PLAN_FIGURES: FragmentPair = pair(PlanFiguresZH, PlanFiguresEN);
 export const SOURCE_QUOTES: FragmentPair = pair(SourceQuotesZH, SourceQuotesEN);
 /** Full web research: every checkable statement tagged as quoted from a page ("source") or worked out of page numbers ("estimate"), in the `claims` array. */
 export const CLAIMS: FragmentPair = pair(ClaimsZH, ClaimsEN);
+/** Full web research: the writer labels its own judgement, in the form core/own-view.ts recognises. */
+export const OWN_WORDS: FragmentPair = pair(OwnWordsZH, OwnWordsEN);
 export const LABEL_DETAIL_TOP: FragmentPair = pair(LabelDetailTopZH, LabelDetailTopEN);
 /** A template, not text: {@link jsonContractFor} (assemble.ts) fills `{{shape}}` and `{{notes}}`. */
 export const JSON_CONTRACT: FragmentPair = { zh: JsonZH, en: JsonEN };

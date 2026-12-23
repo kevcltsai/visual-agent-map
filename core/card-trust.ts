@@ -1,6 +1,6 @@
 import { isPureAiDetail, matchesAiHash, summaryOwner } from "./detail-ai-hash";
 import { childContribution } from "./integration-content";
-import { shownChecked } from "./research-checked";
+import { shownChecked, shownCompared } from "./research-checked";
 import { shownUnsourced } from "./research-unsourced";
 import type { ResearchProofOutcome } from "./steps/research-proof/outcome";
 import type { Note } from "./repository-note-types";
@@ -8,17 +8,18 @@ import { webBasisNow } from "./web-basis";
 
 /**
  * 可信度 of a card (3 highest), worked out by the program from what the stored records say, never rated by the AI:
- *  1  not checked on the web: the AI's own knowledge, a card the user wrote, a research without the web, or text changed since a
+ *  1  not compared with the pages it cites: the AI's own knowledge, a card the user wrote, a research without the web, a quick research
+ *     (search summaries only), a full research with no record of its proofread (older ones have none), or text changed since a
  *     research (the level is about the words on the card, so an edit of one word drops a 2 or 3 to 1; an undo brings it back).
  *     Also a researched card that shows the 查不到來源 mark (`research-unsourced`: its tagged claims were looked for and no source
  *     confirms them): it states things nothing holds, the same as the AI's own knowledge. The mark is only counted while it shows,
  *     i.e. while the prose is the one the proofread judged; after an edit the card is judged by the other rules.
- *  2  a quick research (search summaries only), or a full research that still has numbers nothing holds (`uncovered` above 0: a
- *     sentence with a number that no tag, page or sum holds; not the same as the 查不到來源 mark, which is about tagged claims and
- *     gives 1). A card researched before this level existed has no record of its proofread and reads as 2.
+ *  2  a full research that was compared with its pages and keeps numbers that were not found, nearly always because their page could
+ *     not be read; the sentence says so (`research-checked` with "part").
  *  A text with no look-up of its own (`web-basis`: integrated, merged, or a research that found nothing on the web) is as good as the
  *  weakest card it was made from, and never above 2. Texts from before that key are told apart by `lookedUp`.
- *  3  a full research whose proofread found every number held by a page it read (`research-checked`), text unchanged since.
+ *  3  a full research whose proofread found every number that is left on a page it read (`research-checked`), text unchanged since. A
+ *     number no page has was taken out (core/unfound-numbers.ts).
  */
 export type TrustLevel = 1 | 2 | 3;
 
@@ -62,8 +63,8 @@ export function trustLevel(note: TrustNote | undefined): TrustLevel | undefined 
   if (shownUnsourced(note) !== undefined) return 1; // a mark that still shows: claims on the card with no source behind them
   const researched = note.researchMode === "research";
   if (researched && !note.researchOverview && shownChecked(note)) return 3;
-  if (basis) return basis === "cards" ? 2 : 1;
-  return researched && lookedUp(note) ? 2 : 1;
+  if (researched && !note.researchOverview && shownCompared(note)) return 2;
+  return basis === "cards" ? 2 : 1;
 }
 
 /**
@@ -116,6 +117,10 @@ export function basisLookedUp(input: {
   return none ? !!input.staged : webBasisOf(cards) === "cards";
 }
 
+/** Whether a proofread held the text against at least one page it could read; what it found does not matter here. */
+export const comparedWithPages = (outcome: Pick<ResearchProofOutcome, "skipped" | "noSources">): boolean =>
+  outcome.skipped?.phase !== "proof" && !outcome.noSources;
+
 /** What a proofread's outcome adds for `allMatched`: the number-coverage count of a full research (PR 681's `uncovered`, with `claimsChecked`). */
 export type ProofResult = Pick<
   ResearchProofOutcome,
@@ -126,8 +131,9 @@ export type ProofResult = Pick<
   | "skipped"
   | "claimsChecked"
   | "uncovered"
-  | "settled"
   | "open"
+  | "openNumbers"
+  | "compared"
 >;
 
 /**
@@ -135,13 +141,18 @@ export type ProofResult = Pick<
  * was claimed, nothing was left unfixed, and the number check counted none left unheld. A result with no number check
  * (`uncovered` unset) proves nothing about untagged numbers, and one that checked no tagged claim (`claimsChecked` 0 or unset)
  * has nothing a page was held against, so neither is 3.
+ * When every sentence was compared with the pages (`compared`), that alone decides: something was compared, and no sentence is left
+ * that states a number nobody found (`openNumbers`). A sentence without a number that no page says is listed and changes nothing, but on a
+ * card that states no number at all.
  */
 export function allMatched(outcome: ProofResult): boolean {
+  if (outcome.compared !== undefined)
+    return outcome.skipped?.phase !== "proof" && outcome.compared > 0 && !outcome.openNumbers;
   return (
     !outcome.skipped &&
     !outcome.noSources &&
     outcome.unverified === 0 &&
-    (outcome.settled || outcome.unreadable === 0) &&
+    outcome.unreadable === 0 &&
     outcome.unchanged === 0 &&
     !outcome.open?.length &&
     (outcome.claimsChecked ?? 0) > 0 &&

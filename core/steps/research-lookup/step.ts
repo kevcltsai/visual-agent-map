@@ -15,8 +15,6 @@ import briefEn from "./prompt-brief.en.md";
 import briefZh from "./prompt-brief.zh.md";
 import outlineEn from "./prompt-outline.en.md";
 import outlineZh from "./prompt-outline.zh.md";
-import paceRecheckEn from "./pace-recheck.en.md";
-import paceRecheckZh from "./pace-recheck.zh.md";
 import paceEn from "./pace.en.md";
 import paceZh from "./pace.zh.md";
 import templateEn from "./prompt.en.md";
@@ -38,8 +36,6 @@ export interface ResearchLookupRequest {
   searchOnly?: boolean;
   /** The card's sections are the AI's to decide: this look-up first drafts them from the card's question, then searches for each. 淺研究 only. */
   outline?: boolean;
-  /** One more look for statements whose page did not open (core/unread-recheck.ts): one other page each, no second round. */
-  recheck?: boolean;
   /** Ask for pictures only when picture finding is on, for videos only when the video mode is "on". */
   pictures?: boolean;
   videos?: boolean;
@@ -210,7 +206,7 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
     const language = request.contentLanguage ?? request.language;
     const zh = instructionLanguageOf(language) === "zh";
     // Deep research keeps looking while it helps; a standard one stops once every point has a checked answer (淺研究 has its own prompt).
-    const deep = request.researchDepth === "deep" && !request.recheck;
+    const deep = request.researchDepth === "deep";
     const media = [
       request.pictures ? (zh ? mediaPicturesZh : mediaPicturesEn).trimEnd() : "",
       request.videos ? (zh ? mediaVideosZh : mediaVideosEn).trimEnd() : ""
@@ -228,7 +224,7 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
     return renderTemplate(zh ? templateZh : templateEn, {
       pace: deep
         ? `${translate(language, "research.deep")} ${translate(language, "research.web")} ${(zh ? paceDeepZh : paceDeepEn).trimEnd()}`
-        : (request.recheck ? (zh ? paceRecheckZh : paceRecheckEn) : zh ? paceZh : paceEn).trimEnd(),
+        : (zh ? paceZh : paceEn).trimEnd(),
       media: media ? `${media}\n` : "",
       ...about
     });
@@ -306,35 +302,6 @@ export function outlineText(reply: LookupReply, language: ContentLanguage): stri
     .map(item => `- ${item.section} | ${item.form} | ${plain(item.shows)}`);
   if (!lines.length) return "";
   return `${labels.question} ${plain(reply.question ?? "")}\n${labels.outline}\n${lines.join("\n")}`;
-}
-
-/** One fact of a page the look-up opened (its own web events show it), with the sentence it copied from there. */
-export interface OpenedFact {
-  url: string;
-  fact: string;
-  value: string;
-  quote: string;
-}
-
-/** What a second look (`recheck`) brought: the facts of the pages it opened, and the statements it says it could not check. */
-export interface RecheckFound {
-  facts: OpenedFact[];
-  notFound: string[];
-}
-
-/**
- * The reply of a second look. A fact counts only when the page's own web event shows that it was opened (same trust as
- * {@link lookupQuotes}); undefined when no page was opened at all, because then nothing was looked at.
- */
-export function recheckFound(reply: LookupReply, events: readonly unknown[]): RecheckFound | undefined {
-  const opened = new Map<string, string>();
-  for (const url of openedUrlsFromEvents(events)) if (!opened.has(webUrlKey(url))) opened.set(webUrlKey(url), url);
-  if (!opened.size) return undefined;
-  const facts = reply.facts.flatMap(item => {
-    const url = opened.get(webUrlKey(item.url));
-    return url ? [{ url, fact: item.fact, value: item.value, quote: item.quote ?? "" }] : [];
-  });
-  return { facts, notFound: reply.notFound };
 }
 
 /** The pages a search-only look-up named for its facts, once each, in their order; only addresses its own search returned. */

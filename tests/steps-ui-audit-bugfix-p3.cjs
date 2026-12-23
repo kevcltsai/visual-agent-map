@@ -1,5 +1,6 @@
 // UI audit bugfix-2 P3: error messages and done notices. Each message says what happened and what to do, in the
 // interface language, and no internal code, English parser text or absolute path reaches the person.
+const { watchDone } = require('./support-just-done.cjs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -167,24 +168,31 @@ test('P3 manual merge JSON: a syntax slip gets a Chinese JSON message; the parse
   assert.match(structure, /心智圖格式/);
 });
 
-test('P3 manual merge: a merge by hand says it is done and can be undone, like the AI merge', async () => {
+/** Told on the map, not in a notice: the merged card glows, and the step beside it is the one Undo takes back. */
+function assertMerged(h, done) {
+  assert.deepEqual(takeNotices(), []);
+  assert.deepEqual([...done.slots.values()].flatMap(kept => kept.done).map(id => h.view.notes.get(id)?.title), ['Budget']);
+  assert.equal(h.view.history.canUndo, true);
+}
+
+test('P3 manual merge: a merge by hand shows on the map that it is done and can be undone, like the AI merge', async () => {
   takeNotices();
   const h = await manualMergeHarness(['Budget', 'Pricing']);
+  const done = watchDone(h.view);
   await h.view.mergeFlow.mergeSelected('Budget', snapshot(h, h.nodes));
-  const notices = takeNotices();
-  assert.ok(notices.some(text => text.includes('Merged into “Budget”') && text.includes('undo')), `notices: ${JSON.stringify(notices)}`);
+  assertMerged(h, done);
 });
 
-test('P3 manual merge into a parent: the same done notice with the undo, as the plain merge', async () => {
+test('P3 manual merge into a parent: the same mark with the undo, as the plain merge', async () => {
   takeNotices();
   const h = await manualMergeHarness(['Budget', 'Pricing']);
   const [parent, child] = h.nodes;
   child.parentId = parent.id;
   await h.repo.saveMap(MAP, h.view.map);
   await h.view.mapWrite.hydrate();
+  const done = watchDone(h.view);
   await h.view.mergeFlow.mergeSelected('Budget', snapshot(h, h.nodes, parent.id));
-  const notices = takeNotices();
-  assert.ok(notices.some(text => text.includes('Merged into “Budget”') && text.includes('undo')), `notices: ${JSON.stringify(notices)}`);
+  assertMerged(h, done);
 });
 
 test('P3 outline import: the new cards are on screen and selected: no notice', async () => {

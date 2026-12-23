@@ -333,7 +333,7 @@ test('T6 P3 entries (counterexample 15, D4/D10): Note style… only for one regu
   assert.deepEqual(opened, [h.ids.b], 'the entry opens the chooser for the topic of the More list');
   h.view.selection.replaceMulti([h.ids.b, h.ids.c]);
   h.view.onCanvasContextMenu(event());
-  assert.deepEqual(titles(), ['Add summary bracket', 'More'], 'two or more selected topics: no per-topic style');
+  assert.deepEqual(titles(), ['Add summary bracket'], 'two or more selected topics: no per-topic style');
   h.view.selection.replaceMulti([]);
   h.view.onCanvasContextMenu(event(0, 0));
   assert.deepEqual(plain(h.menus.at(-1).at), { x: 500, y: 190 }, 'keyboard: the menu sits at the bottom-left of the card');
@@ -490,7 +490,7 @@ test('C1 card context menu (B07): one topic gets the five everyday entries, Remo
   assert.deepEqual(sorted(calls), sorted([['add', h.ids.b], ['details', h.ids.b], ['summary', h.ids.b], ['panel', h.ids.b], ['focus', h.ids.b], ['select', h.ids.b], ['bracket', h.ids.b], ['tidy', h.ids.b], ['style', h.ids.b], ['add', b.parentId], ['copy-ref', h.ids.b], ['fold', h.ids.b], ['tab', h.ids.b], ['remove', h.ids.b]]));
   h.view.selection.replaceMulti([h.ids.b, h.ids.c]);
   h.view.onCanvasContextMenu(event());
-  assert.deepEqual(h.menus.at(-1).items.map(i => i.title), ['Add summary bracket', 'More'], 'several topics: the bracket, and the other ways to join them');
+  assert.deepEqual(h.menus.at(-1).items.map(i => i.title), ['Add summary bracket'], 'several topics: only the bracket; the ways to join them are in the bar below');
 });
 
 test('a failed save gives the typed text back: a new bracket and a stored one open their editor again', async () => {

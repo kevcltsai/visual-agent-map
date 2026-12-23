@@ -187,7 +187,7 @@ test('the consumers: tally, map chat, notices and topic chat', () => {
   assert.match(lines, /researchProofLine\(web\.proof \?\? \[\]\)/, 'the folded record keeps the proofread');
   assert.match(lines, /researchImageLine\(web\.image \?\? \[\]\)/, 'and the picture search');
   assert.doesNotMatch(lines.slice(lines.indexOf('researchWebText')), /researchProofLine|researchImageLine|web\.media/, 'the notice tells neither');
-  assert.equal((view.match(/researchWeb(?:Lines|Text)\(web\)/g) ?? []).length, 7, 'the definition of researchWebText is not a call; selection notice, research-all notice, the map chat line, its line for a look-up again and the topic chat (quick research and integration) go through them');
+  assert.equal((view.match(/researchWeb(?:Lines|Text)\(web\)/g) ?? []).length, 5, 'the definition of researchWebText is not a call; the map chat line, its line for a look-up again and the topic chat (quick research and integration) go through them');
   assert.equal((view.match(/tallyResearch\(/g) ?? []).length, 4, 'topic chat research_standard, research-first children and chain steps fill the tally (plus its definition)');
   assert.match(view, /researchProofLine\(result\.proof \? \[result\.proof\] : \[\]\)/);
 });

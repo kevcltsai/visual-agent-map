@@ -579,6 +579,19 @@ test('a group let go on top of others keeps its shape; dropped clear of every ca
   assert.deepEqual([free.x, free.y], [0, 0], 'a free place is kept to the point');
 });
 
+test('a group let go among its own siblings: each card takes the place it was let go at in the order, what comes after moves on, one undo takes it back', async () => {
+  const h = await harness(SIBLINGS);
+  const before = h.positions();
+  const order = () => childTitles(h);
+  assert.deepEqual(order(), ['A', 'B', 'C', 'D']);
+  await groupDrop(h, ['C', 'D'], 0, (h.node('A').y + h.node('B').y) / 2 - h.node('C').y);
+  // B stands between the two where they were let go.
+  assert.deepEqual(order(), ['A', 'C', 'B', 'D']);
+  assert.deepEqual(h.overlaps(), []);
+  await h.view.historyTravel.travel(false);
+  assert.equal(h.positions(), before);
+});
+
 test('nearestFreeOffset: the shortest way out, past a second card it would land on; touching is not covering', () => {
   const { nearestFreeOffset } = load('map-layout.ts');
   const box = (x, y, w = 100, h = 50) => ({ x, y, w, h });

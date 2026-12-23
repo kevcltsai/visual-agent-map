@@ -10,9 +10,10 @@ const SHAPE = "vam-depth-shape";
  */
 export function paintCardDepth(card: HTMLElement, note: Note | undefined): CardDepth {
   const depth = cardDepth(note);
+  if (card.dataset.depth)
+    for (const old of Array.from(card.querySelectorAll(`:scope > .${SHEETS}, :scope > .${SHAPE}`))) old.remove();
   if (depth) card.dataset.depth = String(depth);
   else delete card.dataset.depth;
-  for (const old of Array.from(card.querySelectorAll(`:scope > .${SHEETS}, :scope > .${SHAPE}`))) old.remove();
   if (!depth) return depth;
   // A type drawn as a shape has no frame of its own: its sheets are the same shape again.
   const shape = card.querySelector<SVGElement>(":scope > .vam-kind-shape");
@@ -24,9 +25,8 @@ export function paintCardDepth(card: HTMLElement, note: Note | undefined): CardD
     }
     return depth;
   }
-  const sheets = card.createDiv({ cls: SHEETS, attr: { "aria-hidden": "true" } });
-  const glow = card.querySelector(":scope > .vam-done-glow");
-  card.insertBefore(sheets, glow ? glow.nextSibling : card.firstChild);
+  const sheets = card.createDiv({ cls: SHEETS, prepend: true, attr: { "aria-hidden": "true" } });
+  card.querySelector(":scope > .vam-done-glow")?.after(sheets);
   return depth;
 }
 
@@ -35,7 +35,7 @@ export function paintCardDepth(card: HTMLElement, note: Note | undefined): CardD
  * of the sheets. Where the card is a shape, the outline is that shape and its sheets again.
  */
 export function paintGlow(card: HTMLElement): void {
-  const glow = card.createDiv({ cls: "vam-done-glow", attr: { "aria-hidden": "true" } });
+  const glow = card.createDiv({ cls: "vam-done-glow", prepend: true, attr: { "aria-hidden": "true" } });
   const shape = card.querySelector<SVGElement>(":scope > .vam-kind-shape");
   if (shape) {
     glow.addClass("is-shape");
@@ -45,5 +45,4 @@ export function paintGlow(card: HTMLElement): void {
       glow.appendChild(copy);
     }
   }
-  card.insertBefore(glow, card.firstChild);
 }

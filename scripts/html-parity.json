@@ -296,7 +296,6 @@
         "vam-plain-num",
         "vam-plain-update",
         "vam-plain-word",
-        "vam-proof-tag",
         "vam-relation-hot",
         "vam-task-input",
         "vam-tree-picker",
@@ -514,6 +513,30 @@
         "is-relation-end",
         "is-ring-quiet"
       ]
+    },
+    {
+      "why": "running",
+      "note": "The marks over a card while a proofread writes or checks it, and what it leaves the owner to look at again (答案已改變, 可能過時); 查不到來源 is in the page.",
+      "names": [
+        "is-answer",
+        "is-checking",
+        "is-outdated"
+      ]
+    },
+    {
+      "why": "ai",
+      "note": "Cards an AI only proposes in a review of the structure.",
+      "names": [
+        "vam-structure-suggested"
+      ]
+    },
+    {
+      "why": "running",
+      "note": "Cards of a picture book that is being written, and those the owner leaves out of it while choosing.",
+      "names": [
+        "vam-book-out",
+        "vam-book-working"
+      ]
     }
   ],
   "notYet": [
@@ -562,7 +585,14 @@
         "vam-read-tools",
         "vam-read-why"
       ],
-      "growing": "Being redesigned; what it gains until it is ported may join this group."
+      "growing": "Being redesigned; what it gains until it is ported may join this group.",
+      "family": [
+        "vam-level-",
+        "vam-read-",
+        "has-levels",
+        "has-suggestions",
+        "is-in-levels"
+      ]
     },
     {
       "what": "The tone tabs beside a tree, with the text each tab gives its cards.",
@@ -712,7 +742,7 @@
     "Note.researchDepthMark": "depth",
     "Note.researchOverview": "depth",
     "Note.researchOutline": "depth",
-    "Note.researchUnsourced": "trust",
+    "Note.researchUnsourced": "unsourced",
     "Note.researchChecked": "trust",
     "Note.webBasis": "trust",
     "Note.researchRetrievedAt": "trust",

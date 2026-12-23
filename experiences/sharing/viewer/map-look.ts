@@ -1,4 +1,5 @@
 import { HYPOTHESIS_LEANINGS, HYPOTHESIS_STRENGTHS } from "../../../note-values";
+import { OVERVIEW_IN } from "../../visual-map/zoom-tier";
 import { zoneNeighbours, zoneRects, ZONE_PAD, type zoneTrees } from "../../visual-map/tree-zones";
 import type { ShareNodePayload, SharePayload } from "../share-format";
 import type { ShareViewerUi } from "../share-viewer-ui";
@@ -6,6 +7,8 @@ import type { ViewerKind } from "./topic-shapes";
 import type { Make } from "./legend";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
+/** What stays free on both sides of the card a phone opens on. */
+const PHONE_EDGE = 16;
 interface Box {
   x: number;
   y: number;
@@ -38,8 +41,9 @@ export function holdHeights(viewport: HTMLElement, cards: readonly HTMLElement[]
 
 /**
  * The part of the map that was on screen when the file was made, at the size it had there: the same middle, zoomed out as far as a
- * smaller window needs to show as much. On a phone it keeps the size, or nothing could be read. Null when the file does not say, or
- * when nothing of the file is there (one tree of several was shared).
+ * smaller window needs to show as much, but never so far that the summaries its maker saw go. A phone keeps the size and stands on
+ * the first whole card that was on screen: the middle of a large screen may hold none. Null when the file does not say, or when
+ * nothing of the file is there (one tree of several was shared). `drawn`: the cards in the map's order, parents first.
  */
 export function openPosition(
   saved: Partial<SharePayload["viewport"]> | undefined,
@@ -54,7 +58,15 @@ export function openPosition(
   if (![x, y, zoom, width, height].every(Number.isFinite) || zoom <= 0 || width <= 0 || height <= 0) return null;
   const middle = { x: (width / 2 - x) / zoom, y: (height / 2 - y) / zoom };
   const room = narrow ? 1 : Math.min(1, size.width / width, size.height / height);
-  const scale = Math.min(zooms.max, Math.max(zooms.min, zoom * room));
+  let scale = Math.min(zooms.max, Math.max(zooms.min, zoom * room, Math.min(zoom, OVERVIEW_IN)));
+  const whole = ({ x: left, y: top, w, h }: Box): boolean =>
+    left * zoom + x >= 0 && top * zoom + y >= 0 && (left + w) * zoom + x <= width && (top + h) * zoom + y <= height;
+  const first = narrow ? drawn.find(whole) : undefined;
+  if (first) {
+    scale = Math.max(zooms.min, Math.min(scale, (size.width - 2 * PHONE_EDGE) / first.w));
+    middle.x = first.x + first.w / 2;
+    middle.y = first.y + first.h / 2;
+  }
   const at = { x: size.width / 2 - middle.x * scale, y: size.height / 2 - middle.y * scale, zoom: scale };
   const seen = drawn.some(box => {
     const left = at.x + box.x * scale;
@@ -100,6 +112,29 @@ export const firstIn =
     card.prepend(el);
     return el;
   };
+
+/**
+ * How far the text of a card can be trusted, as the map shows it: the colour of its frame, and 查不到來源 where the proofread found no
+ * source. A press says how many claims, or shuts that again; the map's menu also starts a research, which a page cannot.
+ */
+export function markTrust(card: HTMLElement, make: Make, ui: ShareViewerUi, item: ShareNodePayload): string {
+  if (item.trust === 1 || item.trust === 2 || item.trust === 3) card.dataset.trust = String(item.trust);
+  const count = item.unsourced;
+  if (typeof count !== "number" || !Number.isInteger(count) || count < 0) return "";
+  const why = `${ui.unsourced}${ui.lang.startsWith("zh") ? "：" : ": "}${count ? ui.unsourcedCount.replace("{0}", String(count)) : ui.unsourcedUnread}`;
+  const tag = make("button", "vam-proof-tag is-unsourced", ui.unsourced);
+  tag.type = "button";
+  tag.setAttribute("aria-label", why);
+  tag.setAttribute("aria-expanded", "false");
+  tag.addEventListener("click", event => {
+    event.stopPropagation();
+    const open = tag.getAttribute("aria-expanded") !== "true";
+    tag.setAttribute("aria-expanded", String(open));
+    tag.textContent = open ? why : ui.unsourced;
+  });
+  card.append(tag);
+  return why;
+}
 
 /** The type of a card, named in its header; a hypothesis also says what it leans to and how strongly. */
 export function kindTag(make: Make, ui: ShareViewerUi, item: ShareNodePayload, kind: ViewerKind): HTMLElement {

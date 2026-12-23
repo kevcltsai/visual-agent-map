@@ -72,7 +72,7 @@ import {
   type LeakCategory
 } from "./share-leak-scan";
 import { RECORDS_SUBPATH } from "../../core/map-chat-records";
-import { cardLook, hasTreeAreas, shownSummary } from "./share-card-look";
+import { cardLook, hasTreeAreas, shownSummary, type ShownMarks } from "./share-card-look";
 import { externalForbiddenPaths, loadExternalSources } from "../visual-map/external-sources";
 import { shareViewerUiFor } from "./share-viewer-text";
 import type { ShareTranslateDiagram, ShareTranslateSource } from "./share-translate-service";
@@ -92,7 +92,7 @@ import {
 } from "./share-web-images";
 
 /** Everything the exporter reads from the open map. A snapshot: later edits to the map do not change an export in progress. */
-export interface ShareSource {
+export interface ShareSource extends ShownMarks {
   map: MapDocument;
   notes: ReadonlyMap<string, Note>;
   /** topic id -> vault path of the card's cover picture (`topic-cover` or its first embed); the cover is part of what the card shows, so it travels with the note. */
@@ -1316,7 +1316,7 @@ export class ShareExporter {
         title: plainWikilinks(note.title),
         summary: plainWikilinks(shownSummary(note)),
         status: note.status,
-        ...cardLook(note),
+        ...cardLook(note, this.source.unsourced?.get(node.id)),
         ...(note.links?.length ? { links: note.links } : {})
       };
       const rendered = this.rendered.get(node.id);

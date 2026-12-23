@@ -147,6 +147,8 @@ export interface ShareNodePayload {
   treeKind?: "analysis" | "book";
   /** Optional: how far the card's text can be trusted, as the map worked it out (core/card-trust.ts); the viewer draws the same frame. Absent in older files. */
   trust?: 1 | 2 | 3;
+  /** Optional: how many claims of the card have no source (0: no cited source could be opened), while the map shows its 查不到來源 tag. */
+  unsourced?: number;
   /** Optional: how many sheets lie under the card in the map (core/card-depth.ts). Absent means none. Only written with the notes: without them there is nothing more to read. */
   depth?: 1 | 2;
   /** Optional: a hypothesis's leaning and strength, for the tag on its card; only whitelisted words are written. */
@@ -319,6 +321,7 @@ export interface ShareNoteInput {
   shape?: unknown;
   /** Worked out by the exporter from the note's records. */
   trust?: 1 | 2 | 3;
+  unsourced?: number;
   depth?: 0 | 1 | 2;
   /** Hypothesis leaning and strength; anything not on the whitelist is dropped when the payload is built. */
   leaning?: unknown;
@@ -688,6 +691,7 @@ export function buildSharePayload(
       out.strength = note.strength;
     }
     if (note?.trust) out.trust = note.trust;
+    if (note?.unsourced !== undefined) out.unsourced = note.unsourced;
     if (note?.depth && options.includeDetail) out.depth = note.depth;
     const markers = readTopicMarkers({ "topic-markers": note?.markers });
     if (markers.length) out.markers = markers;

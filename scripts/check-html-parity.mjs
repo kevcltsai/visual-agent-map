@@ -3,7 +3,9 @@
 // Each of them is either in the page (the viewer names it, or the file carries it) or in scripts/html-parity.json with the reason why not.
 // The same list decides which rules of styles.css the page gets (viewer-css.mjs), so a rule cannot be left out in silence either.
 // Part of `npm run lint` and of the check before a merge. It also refuses an entry added to "notYet" since origin/main (or --base=<ref>).
-// Not seen here: a change of behaviour with no new name and no new field, in code the page does not share. Share the code instead.
+// Not seen here: something new that styles.css has no rule for, a rule on a name that is neither the plugin's nor a state (`mod-…`), a thing of a
+// listed family whose rule does not name the canvas, and a change of behaviour with no new name in code the page does not share. Sharing the
+// map's own code covers all of these.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -27,6 +29,9 @@ export const REASONS = {
 };
 /** Names on the canvas itself: each is listed by its full name, so that a new one is noticed. */
 export const ON_THE_MAP = /^(?:is-|has-|data-|vam-(?:annotated|anchor|boundar|branch|canvas|card|depth|edge|hypothesis-tag|image|kind|knowledge-refs?$|legend|level|map-legend|node|plain-(?!template)|read-|ref|relation|stage|status|summar|text|tree-|trust|view|zoom))/;
+
+/** The canvas, a card and the layers between: what a rule draws in one of them is on the map, whatever family its name is of. */
+const CANVAS = /^vam-(?:viewport|stage|edges|node|text-node|annotated-image|image-node|boundary|summary|knowledge-ref)$/;
 
 /** The program of the page, comments left out: a name in a comment is not drawn. */
 export async function viewerSource(base = root) {
@@ -91,12 +96,18 @@ export function findGaps({ css, source, list, fields, format }) {
     if (!REASONS[group.why]) problems.push(`"${group.why}" is not a reason. Use one of: ${Object.keys(REASONS).join(", ")}.`);
     if ((group.note ?? "").length < 10) problems.push(`A group of "${group.why}" (${group.names[0]}) needs a note that says what these are.`);
   }
+  for (const group of list.notYet)
+    for (const name of group.growing ? group.names : [])
+      if (!(group.family ?? []).some(start => name.startsWith(start))) problems.push(`${name} does not belong to the group "${group.what}" (its "family" says what does).`);
   for (const group of list.notYet) if (!group.what || !group.who) problems.push(`A "notYet" group needs "what" and "who" (${group.names[0]}).`);
   const names = groups.flatMap(group => group.names);
   for (const name of new Set(names.filter((each, index) => names.indexOf(each) !== index))) problems.push(`${name} is listed twice.`);
   for (const name of list.notInPage.flatMap(group => group.names))
     if (name.endsWith("*") && ON_THE_MAP.test(name)) problems.push(`${name}: things on the map are listed one by one, so that a new one is noticed.`);
   const left = nameMatcher(names);
+  // A whole family ("vam-next-*") says nothing about a thing of that family that is drawn on a card: that one needs its own name.
+  const spelled = nameMatcher(names.filter(name => !name.endsWith("*")));
+  const onCanvas = new Map();
   // Classes that come with the text of a note, which the page draws as it is.
   const inNotes = new Set(list.inNotes ?? []);
   const missing = new Map();
@@ -104,13 +115,18 @@ export function findGaps({ css, source, list, fields, format }) {
   for (const rule of cssRules(css))
     for (const needed of neededNames(rule.prelude)) {
       for (const name of needed) seen.add(name);
-      if (!needed.length || needed.some(left)) continue;
+      if (!needed.length || needed.some(spelled)) continue;
+      if (needed.some(left)) {
+        if (needed.some(name => CANVAS.test(name))) for (const name of needed.filter(left)) if (!onCanvas.has(name)) onCanvas.set(name, rule.prelude.slice(0, 120));
+        continue;
+      }
       // A state of something the page does not have is no gap of its own.
       const gaps = needed.filter(name => !inPage(name) && !inNotes.has(name));
       const classes = gaps.filter(name => name.startsWith("vam-"));
       for (const name of classes.length ? classes : gaps) if (!missing.has(name)) missing.set(name, rule.prelude.slice(0, 120));
     }
   for (const [name, where] of missing) problems.push(`${name} is on the map and not in the exported page (styles.css: ${where})`);
+  for (const [name, where] of onCanvas) problems.push(`${name} is drawn on the map (styles.css: ${where}): draw it in the page too, or list it by its full name with its reason.`);
   for (const name of names) {
     const own = nameMatcher([name]);
     if (![...seen].some(own)) problems.push(`${name} is listed but no longer in styles.css: take it off the list.`);

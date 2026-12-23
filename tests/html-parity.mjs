@@ -40,6 +40,13 @@ test("a new class, state, data attribute or attribute value on the map is caught
   }
 });
 
+test("a new thing drawn on a card is caught although its name is of a family that is left out", () => {
+  for (const name of ["vam-next-badge", "vam-progress-ring", "vam-ai-ring", "vam-review-badge", "vam-field-tag"])
+    assert.match(gaps({ css: `${css}\n.vam-node > .${name} { color: red; }` })[0], new RegExp(`^${name} is drawn on the map`), name);
+  assert.deepEqual(gaps({ css: `${css}\n.vam-modal-new .vam-next-badge { color: red; }` }), []);
+  assert.match(gaps({ list: changed(copy => copy.notYet.find(group => group.growing).names.push("vam-mood-ring")) }).join("\n"), /vam-mood-ring does not belong to the group/);
+});
+
 test("a new relation or tree kind is caught although the page builds such names from two parts", () => {
   assert.match(gaps({ css: `${css}\n.vam-relation-title-of { stroke: red; }` })[0], /^vam-relation-title-of is on the map/);
   assert.match(gaps({ css: `${css}\n.vam-tree-zone.is-current rect { stroke: red; }`, list: changed(copy => copy.built["is-"].pop()) }).join("\n"), /^is-book is on the map/m);

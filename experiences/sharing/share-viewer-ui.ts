@@ -108,6 +108,10 @@ export interface ShareViewerUi {
   legendTrustLow: string;
   legendTrustMid: string;
   legendTrustHigh: string;
+  /** The tag of a card whose text has claims without a source, `{0}` how many, and what it says when no cited source could be opened. */
+  unsourced: string;
+  unsourcedCount: string;
+  unsourcedUnread: string;
   /** Heading of the side panel's relation list. */
   relationsHeading: string;
   /** Accessible name of a frame around cards, and `{0}` the frame's own name. */
@@ -180,7 +184,7 @@ export const SHARE_VIEWER_UI_DEFAULT: Readonly<ShareViewerUi> = {
   attachmentDownload: "Download ({0})",
   attachmentNotIncluded: "Not included",
   refLabel: "Reference",
-  refUnavailable: "Unavailable reference",
+  refUnavailable: "⚠ Original card unavailable",
   resizePanel: "Resize the side panel",
   outline: "Outline",
   untitledMap: "Untitled map",
@@ -237,6 +241,9 @@ export const SHARE_VIEWER_UI_DEFAULT: Readonly<ShareViewerUi> = {
   legendTrustLow: "Not checked against sources yet",
   legendTrustMid: "Some numbers have a source",
   legendTrustHigh: "Every number has a source",
+  unsourced: "No source found",
+  unsourcedCount: "{0} not verified",
+  unsourcedUnread: "none of the cited sources could be opened",
   relationsHeading: "Relations",
   frameLabel: "Frame",
   frameNamed: "Frame: {0}",

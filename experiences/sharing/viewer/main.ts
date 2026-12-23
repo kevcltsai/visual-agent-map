@@ -64,7 +64,7 @@ import { buildCover, placeCardCover, removeCardCover } from "./cover-dom";
 import { readCover, readImages, type ViewerCover, type ViewerImage } from "./image-data";
 import { createLegend } from "./legend";
 import { lightRelations, partLineData, startHead, type DrawnRelation } from "./map-lines";
-import { firstIn, holdHeights, kindTag, openPosition, treeAreaShapes } from "./map-look";
+import { firstIn, holdHeights, kindTag, markTrust, openPosition, treeAreaShapes } from "./map-look";
 import { readJson, readUiExtras, uiFrom } from "./ui-text";
 import { createScaleControl } from "./scale-control";
 import { arrowPolygons, readFrames, readRelations, relationRows, type ViewerRelationKind } from "./relation-data";
@@ -1197,7 +1197,7 @@ export function startViewer(doc: Document): void {
         : (readViewerShape(item.shape) ?? (kind ? readViewerShape(TOPIC_KIND_SHAPES[kind]) : undefined));
       if (kind) card.dataset.topicKind = kind;
       if (shape && renderShapeBackground(doc, card, shape)) cardShapes.set(node.id, shape);
-      if (item.trust === 1 || item.trust === 2 || item.trust === 3) card.dataset.trust = String(item.trust);
+      const unsourced = markTrust(card, make, ui, item);
       if (item.depth === 1 || item.depth === 2) drawSheets(card, item.depth, firstIn(card, make));
       const markedName = nameWithMarkers(String(shown.title ?? ""), markers);
       const separator = cjk() ? "，" : ", ";
@@ -1205,7 +1205,7 @@ export function startViewer(doc: Document): void {
       if (color) labelParts.push(fill(ui.colorLabel, ui.colorNames[color]));
       if (kind) labelParts.push(fill(ui.kindLabel, ui.kindNames[kind]));
       // The card itself shows no such mark, as in the map; a screen reader is told.
-      if (item.status !== "completed") labelParts.push(ui.toResearch);
+      labelParts.push(...[item.status !== "completed" ? ui.toResearch : "", unsourced].filter(Boolean));
       card.setAttribute("aria-label", labelParts.join(separator));
       if (count) card.setAttribute("aria-expanded", String(!node.collapsed));
       const header = make("div", "vam-node-header");

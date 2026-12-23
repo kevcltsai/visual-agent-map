@@ -7,7 +7,8 @@ import type { Note, NotePatch } from "./repository-note-types";
  * 查不到來源 mark: pictures, charts and sources are not part of it). It counts while the card's prose matches one entry, so an edit
  * hides it and an undo that brings the text back finds it again. An entry
  * that ends in "part" is a text that was compared with its pages and keeps numbers that were not found: 2, not 3. A program step on
- * the text (a fix between cards) keeps a record as "part": the new words were not compared. Never shared, exported or sent to an AI.
+ * the text (a fix between cards) keeps a record as "part": the new words were not compared. The record is never shared, exported or sent to an AI; a shared map
+ * carries what the card shows of it (share-card-look.ts).
  */
 export const CHECKED_KEY = "research-checked";
 const KEPT = 5;

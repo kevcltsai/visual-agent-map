@@ -12,7 +12,7 @@ import { type MapCanvas } from "./map-canvas";
 import { type MapSession } from "./session/map-session";
 import { PROOF_TAGS, type ManualReason, type TreeProofControl } from "./tree-proof-control";
 import { type ChangeWhy } from "./tree-changes";
-import { closeHints, hintKey, hintsClosed, reopenHint } from "../../core/closed-hints";
+import { type ClosedHintsStore, closeHints, hintKey, hintsClosed, reopenHint } from "../../core/closed-hints";
 import { shownUnsourced, unsourcedHash } from "../../core/research-unsourced";
 import { paintCardDepth } from "./card-depth";
 import { paintCardTrust } from "./card-trust";
@@ -51,6 +51,14 @@ export function toolsMeta(tools: HTMLElement): HTMLElement {
 const cardMarkerRows = new WeakMap<HTMLElement, HTMLElement>();
 /** The image-relations mark of a card, kept by reference so a repaint removes it without querying the card's DOM. */
 const cardImageRelationMarks = new WeakMap<HTMLElement, HTMLElement>();
+/** The key of a card's 查不到來源 tag: it comes back when a new text is marked. */
+const unsourcedKey = (id: string, note: Note | undefined): string =>
+  hintKey("unsourced", id, note ? unsourcedHash(note) : "");
+/** How many claims have no source, or undefined: no mark, or its tag was put away. */
+export function unsourcedOnCard(plugin: ClosedHintsStore, id: string, note: Note | undefined): number | undefined {
+  const count = shownUnsourced(note);
+  return count === undefined || hintsClosed(plugin, [unsourcedKey(id, note)]) ? undefined : count;
+}
 const whyUnsourced = (count: number): string =>
   count ? t("ui.proof_unverified_0", count) : t("ui.unsourced_no_sources");
 /** What a press on a mark above a card opens, for the views that draw that mark again (逐層看). */
@@ -278,15 +286,11 @@ export class CardMarks {
       if (named) this.labelCard(card, text ? t("ui.topic_card_label_0_1", named, text) : named);
     }
   }
-  /** The key of a card's 查不到來源 tag: it comes back when a new text is marked. */
   private unsourcedKey(id: string): string {
-    const note = this.notes.get(id);
-    return hintKey("unsourced", id, note ? unsourcedHash(note) : "");
+    return unsourcedKey(id, this.notes.get(id));
   }
-  /** How many claims have no source, or undefined: no mark, or its tag was put away. */
   private unsourcedOf(id: string): number | undefined {
-    const count = shownUnsourced(this.notes.get(id));
-    return count === undefined || hintsClosed(this.host.plugin(), [this.unsourcedKey(id)]) ? undefined : count;
+    return unsourcedOnCard(this.host.plugin(), id, this.notes.get(id));
   }
   /** The rows of a card's menu that name its tags that were put away; a press shows the tag again. */
   addPutAwayTag(menu: Menu, id: string): void {

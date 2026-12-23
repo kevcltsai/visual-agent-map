@@ -243,8 +243,8 @@ const LABELS = {
   zh: {
     question: "這張卡片的問題：",
     outline: "大綱（段名｜形式｜要讓讀者看到什麼）：",
-    facts: "已打開來源核對的事實（可附連結）：",
-    leads: "線索（沒打開、未核對，不附連結）：",
+    facts: "有來源網頁的事實（可附連結）：",
+    leads: "線索（來源沒打開，不附連結）：",
     searched: "搜尋結果（沒打開核對，當作據報；可附這裡的連結）：",
     pictures: "可用的圖片（來源頁已打開）：",
     videos: "可用的影片（影片頁已打開）：",
@@ -255,8 +255,8 @@ const LABELS = {
   en: {
     question: "The question of this card:",
     outline: "Outline (section | form | contents):",
-    facts: "Checked facts (cite with the link):",
-    leads: "Leads, not opened or checked (no link):",
+    facts: "Facts from pages (cite with the link):",
+    leads: "Leads, not opened (no link):",
     searched: "Search results, not opened or checked: treat as reported; these links may be cited:",
     pictures: "Usable pictures (source page opened):",
     videos: "Usable videos (video page opened):",

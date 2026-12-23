@@ -97,3 +97,10 @@ test('a chart that draws a number the note lost goes; a note of headings, source
   assert.equal(U.saysNothing(`### 重點\n\n### 來源\n\n- [a](${A})\n\n### 更新紀錄\n\n2026-12-23 寫入`), true);
   assert.equal(U.saysNothing('### 重點\n\n茶葉很香。'), false);
 });
+
+test('a time and a count over ten are facts that a page must hold; only a short list the sentence itself counts is not', () => {
+  for (const said of ['電池平均在第 19 個月開始明顯變慢。', '可以冷凍 6 個月。', '約 8 個小時。', '2 個半月後失效。', '第 3 年開始虧損。', '第 10 天。', '全台有 45 個據點。', '約 12 種口味。'])
+    assert.equal(U.owesSource(said), true, said);
+  for (const said of ['分成 3 類。', '第 2 步是冷卻。', '有 3 個做法。', '一年有 4 個季節。', '第 10 章。'])
+    assert.equal(U.owesSource(said), false, said);
+});

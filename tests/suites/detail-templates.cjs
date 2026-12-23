@@ -4,14 +4,14 @@ const api = load('ai/detail-templates.ts');
 
 test('standard template: six sections, language names, roles, other-language aliases', () => {
   const zh = api.standardTemplate('zh-TW'), en = api.standardTemplate('en');
-  assert.deepEqual(plain(zh.sections.map(s => s.name)), ['核心結論', '背景與機制', '不同看法與限制', '待確認問題', '來源', '更新紀錄']);
-  assert.deepEqual(plain(en.sections.map(s => s.name)), ['Core conclusions', 'Background and mechanism', 'Disagreements and limits', 'Open questions to check', 'Sources', 'Update log']);
+  assert.deepEqual(plain(zh.sections.map(s => s.name)), ['核心結論', '背景與機制', '不同看法與限制', '可以接著研究', '來源', '更新紀錄']);
+  assert.deepEqual(plain(en.sections.map(s => s.name)), ['Core conclusions', 'Background and mechanism', 'Disagreements and limits', 'Worth researching next', 'Sources', 'Update log']);
   assert.deepEqual(plain(zh.sections.map(s => s.role)), ['none', 'none', 'none', 'none', 'sources', 'log']);
   // the earlier (0.29.0) names stay aliases, so a note written with them still lines up
   assert.ok(['Sources', '證據與來源', 'Evidence and sources'].every(alias => plain(zh.sections[4].aliases).includes(alias)));
   assert.ok(['關鍵知識', 'Key knowledge'].every(alias => plain(zh.sections[1].aliases).includes(alias)));
   assert.ok(['取捨與限制', 'Tradeoffs and limitations'].every(alias => plain(zh.sections[2].aliases).includes(alias)));
-  assert.ok(['待確認事項', 'Open questions'].every(alias => plain(zh.sections[3].aliases).includes(alias)));
+  assert.ok(['待確認問題', 'Open questions to check', '待確認事項', 'Open questions'].every(alias => plain(zh.sections[3].aliases).includes(alias)));
   assert.equal(zh.id, 'standard');
 });
 test('copyTemplate keeps both-language names as aliases so old notes still match', () => {
@@ -73,8 +73,8 @@ test('checkCounts reads sections by template name or alias', () => {
   assert.deepEqual(plain(api.checkCounts('### 核心結論\n\n- a\n\n### Examples\n\n- 1\n- 2\n- 3', t)), [{ section: 'Core conclusions', mode: 'min', n: 2, actual: 1 }]);
 });
 const STANDARD_DESCRIPTIONS = {
-  'zh-TW': ['第一句直接回答議題的問題，再用 2–4 點理由支持；每點一句結論加一句理由。不放背景介紹。', '理解結論需要的概念、數據和運作方式；不重複核心結論，也不放不同看法。', '有爭議的地方、反例、適用條件，以及這次研究沒涵蓋的範圍；沒有爭議就只寫限制。', '還沒查證、值得開成子議題的問題；每點寫成一個可以研究的問句。', '正文用註腳標出處；這段只放來源清單，來源清單會自動放在這段最後，不重述正文。', '只新增一行，寫這次更新了什麼。'],
-  en: ["The first sentence answers the topic's question directly, then 2–4 reasons, each one sentence of conclusion plus one sentence of reason. No background here.", 'The concepts, data and workings needed to understand the conclusions; do not repeat the core conclusions or the disagreements.', 'Where the evidence is contested, counterexamples, when the conclusions apply, and what this research did not cover; write only limits if nothing is contested.', 'Questions not yet verified that are worth opening as subtopics; write each as a question that can be researched.', 'Mark sources with footnotes in the body; this section holds only the source list, which is added to the end of this section automatically, without restating the body.', 'Add only one line saying what this update changed.']
+  'zh-TW': ['第一句直接回答議題的問題，再用 2–4 點理由支持；每點一句結論加一句理由。不放背景介紹。', '理解結論需要的概念、數據和運作方式；不重複核心結論，也不放不同看法。', '有爭議的地方、反例、適用條件，以及這次研究沒涵蓋的範圍；問了但查不到的，每件在這段另起一行寫一次「查無：…」；沒有爭議就只寫限制。', '值得另開一張卡片再研究的題目，一點一個，寫成能當卡片標題的短句。查不到的事不放這裡。', '正文用註腳標出處；這段只放來源清單，來源清單會自動放在這段最後，不重述正文。', '只新增一行，寫這次更新了什麼。'],
+  en: ["The first sentence answers the topic's question directly, then 2–4 reasons, each one sentence of conclusion plus one sentence of reason. No background here.", 'The concepts, data and workings needed to understand the conclusions; do not repeat the core conclusions or the disagreements.', 'Where the evidence is contested, counterexamples, when the conclusions apply, and what this research did not cover; what was asked but not found goes here, once each on its own line, as "Not found: …"; write only limits if nothing is contested.', 'Topics worth a card of their own, one per item, each written as a short title. Nothing that was not found.', 'Mark sources with footnotes in the body; this section holds only the source list, which is added to the end of this section automatically, without restating the body.', 'Add only one line saying what this update changed.']
 };
 test('standard template: each section carries its AI instruction; copies keep them', () => {
   for (const language of ['zh-TW', 'en']) {
@@ -87,10 +87,10 @@ test('standard template: each section carries its AI instruction; copies keep th
 });
 test('detailStructurePrompt: Standard is the existing sentence plus six description lines; custom lists headings, log rule, descriptions and counts', () => {
   const standard = api.detailStructurePrompt(api.standardTemplate('zh-TW'), 'zh-TW', h => `STD(${h})`);
-  const zhNames = ['核心結論', '背景與機制', '不同看法與限制', '待確認問題', '來源', '更新紀錄'];
-  assert.equal(standard, ['STD(### 核心結論, ### 背景與機制, ### 不同看法與限制, ### 待確認問題, ### 來源, ### 更新紀錄)',
+  const zhNames = ['核心結論', '背景與機制', '不同看法與限制', '可以接著研究', '來源', '更新紀錄'];
+  assert.equal(standard, ['STD(### 核心結論, ### 背景與機制, ### 不同看法與限制, ### 可以接著研究, ### 來源, ### 更新紀錄)',
     ...zhNames.map((name, i) => `### ${name}：${STANDARD_DESCRIPTIONS['zh-TW'][i]}`)].join('\n'));
-  const enNames = ['Core conclusions', 'Background and mechanism', 'Disagreements and limits', 'Open questions to check', 'Sources', 'Update log'];
+  const enNames = ['Core conclusions', 'Background and mechanism', 'Disagreements and limits', 'Worth researching next', 'Sources', 'Update log'];
   assert.equal(api.detailStructurePrompt(api.standardTemplate('en'), 'en', h => `STD(${h})`), [`STD(${enNames.map(n => `### ${n}`).join(', ')})`,
     ...enNames.map((name, i) => `### ${name}: ${STANDARD_DESCRIPTIONS.en[i]}`)].join('\n'));
   const t = { id: 't', name: 'T', sections: [
@@ -128,7 +128,7 @@ test('canonicalDetail without a template is unchanged (Standard)', () => {
 });
 test('canonicalDetail follows a custom template: order, aliases, empty fill, removed sections kept as text', () => {
   const out = utils.canonicalDetail('### 關鍵知識\n\nK\n\n### 取捨與限制\n\nT\n\n### 核心結論\n\nC', 'zh-TW', teach());
-  assert.deepEqual(out.split('\n').filter(l => l.startsWith('### ')), ['### 核心結論', '### 概念', '### 取捨與限制', '### 範例', '### 待確認問題', '### 來源', '### 更新紀錄']); // '### 取捨與限制' is kept text, not a section
+  assert.deepEqual(out.split('\n').filter(l => l.startsWith('### ')), ['### 核心結論', '### 概念', '### 取捨與限制', '### 範例', '### 可以接著研究', '### 來源', '### 更新紀錄']); // '### 取捨與限制' is kept text, not a section
   assert.match(out, /### 概念\n\nK\n\n### 取捨與限制\n\nT/); // unknown heading stays as text inside the section where it appeared
   assert.match(out, /### 範例\n\n本次無新增內容。/);
 });
@@ -221,8 +221,8 @@ test('normalizeTemplates: a custom template saved with the id textbook keeps its
 test('detailStructurePrompt: textbook states the intro, six headings in order, omit-empty override and the self-check before the update log', () => {
   const none = () => { throw new Error('standard sentence must not be used'); };
   for (const [language, names, intro, omit, selfCheck] of [
-    ['zh-TW', ['核心結論', '背景與機制', '不同看法與限制', '待確認問題', '來源', '更新紀錄'], /開頭（導讀）：2–4 個流暢的段落，不加任何標題/, /不要保留標題，也不要寫「本次無新增內容」；這一條優先於後面格式規則/, /在「### 更新紀錄」之前（也就是它上面）加一小塊「\*\*自我檢核\*\*」/],
-    ['en', ['Core conclusions', 'Background and mechanism', 'Disagreements and limits', 'Open questions to check', 'Sources', 'Update log'], /Opening \(lead-in\): 2–4 flowing paragraphs with no heading at all/, /this rule overrides the later formatting rule/, /Just before "### Update log" \(that is, above it\) add a short block led by bold "\*\*Self-check\*\*"/]
+    ['zh-TW', ['核心結論', '背景與機制', '不同看法與限制', '可以接著研究', '來源', '更新紀錄'], /開頭（導讀）：2–4 個流暢的段落，不加任何標題/, /不要保留標題，也不要寫「本次無新增內容」；這一條優先於後面格式規則/, /在「### 更新紀錄」之前（也就是它上面）加一小塊「\*\*自我檢核\*\*」/],
+    ['en', ['Core conclusions', 'Background and mechanism', 'Disagreements and limits', 'Worth researching next', 'Sources', 'Update log'], /Opening \(lead-in\): 2–4 flowing paragraphs with no heading at all/, /this rule overrides the later formatting rule/, /Just before "### Update log" \(that is, above it\) add a short block led by bold "\*\*Self-check\*\*"/]
   ]) {
     const prompt = api.detailStructurePrompt(api.textbookTemplate(language), language, none);
     assert.match(prompt, intro); assert.match(prompt, omit); assert.match(prompt, selfCheck);
@@ -268,7 +268,7 @@ test('canonicalDetail textbook: source footnotes go to the sources section, or t
 });
 test('canonicalDetail: Standard and custom templates still fold leading text into the first section and fill empty sections (byte-identical regression)', () => {
   assert.equal(utils.canonicalDetail('Lead\n\n### Key knowledge\n\nK', 'en'),
-    '### Core conclusions\n\nLead\n\n### Background and mechanism\n\nK\n\n### Disagreements and limits\n\nNo new information in this task.\n\n### Open questions to check\n\nNo new information in this task.\n\n### Sources\n\nNo new information in this task.\n\n### Update log\n\nNo new information in this task.');
+    '### Core conclusions\n\nLead\n\n### Background and mechanism\n\nK\n\n### Disagreements and limits\n\nNo new information in this task.\n\n### Worth researching next\n\nNo new information in this task.\n\n### Sources\n\nNo new information in this task.\n\n### Update log\n\nNo new information in this task.');
   assert.equal(utils.canonicalDetail('Only text', 'zh-TW').split('\n\n')[1], 'Only text');
   const custom = api.copyTemplate(api.standardTemplate('en'), 'Custom', 'c1');
   assert.ok(utils.canonicalDetail('Lead\n\n### Core conclusions\n\nC', 'en', custom).startsWith('### Core conclusions\n\nLead\n\nC\n\n### Background and mechanism\n\nNo new information in this task.'));

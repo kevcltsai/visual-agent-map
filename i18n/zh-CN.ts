@@ -2091,9 +2091,10 @@ export const zhCN: Record<TranslationKey, string> = {
     "第一句直接回答议题的问题，再用 2–4 点理由支持；每点一句结论加一句理由。不放背景介绍。",
   "detail.description_background_and_mechanism": "理解结论需要的概念、数据和运作方式；不重复核心结论，也不放不同看法。",
   "detail.description_disagreements_and_limits":
-    "有争议的地方、反例、适用条件，以及这次研究没涵盖的范围；没有争议就只写限制。",
-  "detail.description_open_questions_to_check": "还没查证、值得开成子议题的问题；每点写成一个可以研究的问句。",
+    "有争议的地方、反例、适用条件，以及这次研究没涵盖的范围；问了但查不到的，每件在这段另起一行写一次“查无：…”；没有争议就只写限制。",
   "detail.description_sources_heading": "正文用脚注标出处；这段只放来源列表，来源列表会自动放在这段最后，不重述正文。",
+  "detail.description_research_next":
+    "值得另开一张卡片再研究的题目，一点一个，写成能当卡片标题的短句。查不到的事不放这里。",
   "ui.detail_template_standard": "标准",
   "ui.detail_template_textbook": "教科书",
   "ui.note_style": "笔记风格",
@@ -2338,6 +2339,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "detail.book_slots_reason_mismatch": "与前后文对不上",
   "detail.book_slots_count_0_1": "图数与已放图位不符（{0}／{1}）",
   "detail.book_slots_bad_0": "{0} 个图位标记不合格，已删除",
+  "detail.research_next": "可以接着研究",
   "ui.map_file_description": "此文件保存心智图结构；完整内容保存在各卡片笔记。从文件菜单选择“以心智图打开”。",
   "ui.preset_name_plain": "白话说明",
   "ui.preset_name_magazine": "叙事",

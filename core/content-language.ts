@@ -154,7 +154,8 @@ const STANDARD_HEADING_KEYS: readonly TranslationKey[] = [
   // The editorial redesign's new names (the distinctive ones; "Sources" alone is too generic to say which language wrote a note).
   "detail.background_and_mechanism",
   "detail.disagreements_and_limits",
-  "detail.open_questions_to_check"
+  "detail.open_questions_to_check",
+  "detail.research_next"
 ];
 
 /**

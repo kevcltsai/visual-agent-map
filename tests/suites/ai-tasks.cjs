@@ -5,10 +5,10 @@ const { loadSource } = require('../support-replay.cjs');
 test('AI result formatting always produces the canonical knowledge structure', async () => {
   const { canonicalDetail } = load('ai/result-utils.ts', { obsidian });
   const result = canonicalDetail('New analysis');
-  for (const heading of ['核心結論', '背景與機制', '不同看法與限制', '待確認問題', '來源', '更新紀錄']) assert.match(result, new RegExp(`### ${heading}`));
+  for (const heading of ['核心結論', '背景與機制', '不同看法與限制', '可以接著研究', '來源', '更新紀錄']) assert.match(result, new RegExp(`### ${heading}`));
   assert.equal((result.match(/New analysis/g) || []).length, 1);
   const english = canonicalDetail('New analysis', 'en');
-  for (const heading of ['Core conclusions', 'Background and mechanism', 'Disagreements and limits', 'Open questions to check', 'Sources', 'Update log']) assert.match(english, new RegExp(`### ${heading}`));
+  for (const heading of ['Core conclusions', 'Background and mechanism', 'Disagreements and limits', 'Worth researching next', 'Sources', 'Update log']) assert.match(english, new RegExp(`### ${heading}`));
   assert.doesNotMatch(english, /核心結論|尚待補充|整理為結構化知識/);
   const bilingual = canonicalDetail('### 核心結論\n\n中文結論\n\n### 證據與來源\n\n[[來源.md]]', 'en');
   assert.equal((bilingual.match(/中文結論/g) || []).length, 1);

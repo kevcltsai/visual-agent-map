@@ -1731,7 +1731,7 @@ integrationTest('no templates, zh-TW interface, English output: Standard follows
   assert.equal(h.contexts[0].detailTemplate.sections[0].name, 'Core conclusions');
   const note = await h.repo.readNote(h.topic.path);
   assert.equal(note.summary, 'English summary');
-  assert.deepEqual(note.detail.split('\n').filter(line => line.startsWith('### ')), ['### Core conclusions', '### Background and mechanism', '### Disagreements and limits', '### Open questions to check', '### Sources', '### Update log']);
+  assert.deepEqual(note.detail.split('\n').filter(line => line.startsWith('### ')), ['### Core conclusions', '### Background and mechanism', '### Disagreements and limits', '### Worth researching next', '### Sources', '### Update log']);
   assert.match(note.detail, /### Core conclusions\n\nC\n\n### Background and mechanism\n\nK/);
 });
 integrationTest('multi research with a chosen style uses it for each started topic and records it on none (skipped topics untouched; was: a chosen template, recorded on each started topic; grilling Q18, D2)', async () => {

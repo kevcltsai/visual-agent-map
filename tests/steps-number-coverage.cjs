@@ -160,3 +160,10 @@ test('a mark behind a sentence of the body does not hide its number', () => {
   const note = '市場規模為 148,700 單位。 %%vam-q:9212ebc6%%';
   assert.ok(dropUncovered(note, [], () => '水溫和研磨粗細影響最大。').dropped.includes('市場規模為 148,700 單位。'));
 });
+
+test('what was not found and what only the user can answer state no figure; the sentence after them does', () => {
+  const of = text => dropUncovered(text, [], () => '水溫和研磨粗細影響最大。').dropped.join('|');
+  for (const line of ['查無：2023 年 148,700 家店的明細。', '- 查无：148,700 家店的明细。', '**Not found:** the 148,700 stores by city.', '- 要你回答：預算是 148,700 元以內嗎？'])
+    assert.equal(of(line), '', line);
+  assert.equal(of('查無：2023 年的明細。市場規模為 148,700 單位。'), '市場規模為 148,700 單位。');
+});

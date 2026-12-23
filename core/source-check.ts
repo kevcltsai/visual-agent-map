@@ -8,6 +8,7 @@ import { nothingNewSentences } from "../ai/section-locale";
 import { translateNote, type ContentLanguage } from "../i18n";
 import { linkSafeSentences } from "./number-coverage";
 import { passageUrl, siteOf, sourceQuoteMark, surroundings } from "./source-quotes";
+import { asksUser } from "./note-labels";
 import { DEFINITION, sourcesOf, type NoteCitations } from "./steps/research-proof/citations";
 import type { ProofSource } from "./steps/research-proof/sources";
 import { asRead, type OpenReason } from "./steps/research-proof/outcome";
@@ -145,6 +146,8 @@ export function noteSentences(
       pieces.forEach((raw, place) => {
         const said = bare(raw);
         if (nothingNewSentences().has(said.replace(/[.。]$/, ""))) return;
+        // A question to the author of the note states nothing to compare.
+        if (asksUser(said)) return;
         if (said.length < 4 || !/\p{L}/u.test(said)) return;
         // "甲 41,870；乙 26,550 [a]": a series is cited at its end.
         let last = place;

@@ -14,9 +14,10 @@ import { webUrlKey, webUrlsIn } from "./web-sources";
  * a statement; here each page becomes one footnote, whichever note style wrote it. The page sentences (source-quotes.ts) can only stand
  * under a footnote, so a note without them also loses those.
  *
- * `（[Site](url)）` and a `[Site](url)` after a finished sentence or alone in a table cell become `[^n]`. A link whose words are part of
- * the sentence keeps the words and gets the number after them. Left alone: code, headings, pictures and their credit lines, videos, a line or list item that is only a
- * link (there the link is the content), and the user's own sentences (`own`: the note before this run).
+ * `（[Site](url)）` and a `[Site](url)` after a finished sentence or alone in a cell of a sources column become `[^n]`. A link whose words are
+ * part of the sentence, or the content of any other cell, keeps the words and gets the number after them. Left alone: code, headings, pictures and their credit lines, videos, a line or list item that is only a
+ * link (there the link is the content), and what stood in the note before this run (`own`: the user may have written it), except a source in
+ * brackets, which moves to the list with its name.
  */
 export interface NumberedSourcesInput {
   language: ContentLanguage;
@@ -56,7 +57,7 @@ const PROTECTED = new RegExp(
     "`+[^`\\n]*`+",
     String.raw`\[!\[[^\]\n]*\]\([^)\n]*\)[^\]\n]*\]\([^)\n]*\)`,
     String.raw`!${LINK_TEXT}\([^)\n]*\)`,
-    String.raw`!?\[\[[^\]\n]*\]\]`,
+    String.raw`!?\[\[[^\]\n]*\]\](?!\()`,
     String.raw`<a\s[^\n]*?<\/a\s*>`,
     String.raw`<(?!https?:)[A-Za-z/][^>\n]*>`
   ].join("|"),
@@ -77,7 +78,15 @@ const NUMBERS = new RegExp(`${OPEN}(\\d+)${CLOSE}`, "g");
 const LEAD = /^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?/;
 const SENTENCE_END = /(?:[。！？；!?…」』）)”"]|[^\s.]{2}\.|\[\^[^\]\s]+\])$/;
 const ENDS = /^[ \t]*(?:$|\||[。，；、,.;）)（(])/;
+/** What follows a name that is the subject of its sentence: there the link is words, not a citation of the sentence before. */
+const PREDICATE =
+  /^[ \t]*(?:[是的在為为有則则也都把將将可會会能要用以從从由對对與与和及於于讓让給给被比還还又已曾多最只僅仅另]|並|并|提供|支援|支持|指出|建議|建议|認為|认为|表示|說|说|列|估|強調|强调|寫|写|報|报|採|采|免費|免费|適合|适合|沒|没|不|(?:is|are|was|were|has|have|had|can|will|may|also|and|or|of|for|in|on|to|with|that|which|says?|said|offers?|lists?|reports?|recommends?|suggests?|notes?|shows?|finds?|found|puts?|gives?|uses?|supports?|does|did|do)\b|'s|’s|,|:|：)/i;
 const POINTING = /^(?:此文|本文|這篇|这篇|該文|该文|這裡|这里|此處|此处|here|this (?:page|article))$/i;
+/** A table column that holds sources and nothing else. */
+const SOURCE_COLUMN =
+  /^[*_ ]*(?:資料|资料|參考|参考|引用|主要|原始)?(?:來源|来源|出處|出处|參考|参考|文獻|文献|連結|链接|sources?|references?|citations?|links?)(?:資料|资料|文獻|文献|連結|链接)?[*_ ]*$/i;
+const TABLE_RULE = /^[ \t>]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+const cellsOf = (line: string): string[] => line.replace(/^[ \t>]*\|?/, "").split(/(?<!\\)\|/);
 const LIST_ITEM = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(.*)$/;
 const DEFINITION = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]*(.*)$/;
 
@@ -151,7 +160,21 @@ export function numberSources(detail: string, { language, template, own = "" }: 
     return label;
   };
 
-  // `| Site A |` or `（Site A）`: the name of a source the note links elsewhere, written without its link. A name two pages share is left.
+  // Which cells of a table row name its sources, by the head of their column.
+  const sourceColumns = new Map<number, ReadonlySet<number>>();
+  for (let at = 1; at < lines.length; at++) {
+    if (code[at] || !lines[at].includes("|") || !TABLE_RULE.test(lines[at]) || !lines[at - 1].includes("|")) continue;
+    const columns = new Set(
+      cellsOf(lines[at - 1]).flatMap((name, index) => (index > 0 && SOURCE_COLUMN.test(name) ? [index] : []))
+    );
+    for (let row = at + 1; row < lines.length && lines[row].includes("|") && !code[row]; row++)
+      sourceColumns.set(row, columns);
+  }
+  // The first column says what the row is about, also in a table that compares sources.
+  const inSourceColumn = (at: number, said: string): boolean => !!sourceColumns.get(at)?.has(cellsOf(said).length - 1);
+
+  // `| Site A |` in a sources column: the name of a source the note links elsewhere, written without its link. A name two pages share is left.
+  // Not in brackets: `世界衛生組織（WHO）` has the same form.
   const named = new Map<string, string | undefined>();
   lines.forEach((line, at) => {
     if (code[at]) return;
@@ -164,16 +187,14 @@ export function numberSources(detail: string, { language, template, own = "" }: 
       );
     }
   });
-  const nameLinked = (whole: string, open: string, name: string, close: string): string => {
-    const url = named.get(lower(name));
-    return url ? `${open}${asLink(name, url)}${close}` : whole;
-  };
-  const withNames = (line: string): string => {
-    const cells = /^[ \t>]*\|/.test(line)
-      ? line.replace(/(?<=\|[^|\n]*)(\|[ \t]*)([^|\n[\]]+?)([ \t]*)(?=\|)/g, nameLinked)
-      : line;
-    return cells.replace(/([（(])([^（()）[\]\n]+)([)）])/g, nameLinked);
-  };
+  const withNames = (line: string, at: number): string =>
+    line.replace(
+      /(\|[ \t]*)([^|\n[\]]+?)([ \t]*)(?=\||$)/g,
+      (whole, open: string, name: string, close: string, from: number) => {
+        const url = inSourceColumn(at, line.slice(0, from + 1)) ? named.get(lower(name)) : undefined;
+        return url ? `${open}${asLink(name, url)}${close}` : whole;
+      }
+    );
 
   const beside = (at: number, step: 1 | -1): string => {
     let to = at + step;
@@ -213,6 +234,9 @@ export function numberSources(detail: string, { language, template, own = "" }: 
       return marker ? rest.trimStart().slice(marker.length) : rest;
     };
     const mine = before.has(line.trim());
+    // `甲。[A](a) 乙。[B](b)`: a line that ends on a source after a full stop puts each source there, also between two sentences.
+    const afterStops =
+      !mine && new RegExp(`(?:[。！？!?]|[^\\s.]{2}\\.)[ \\t]*${LINKS}[ \\t]*$`).test(text) && !/^[ \t>]*\|/.test(text);
     let done = "";
     let rest = text;
     // One pass from the left, so the numbers follow the reading order.
@@ -231,14 +255,15 @@ export function numberSources(detail: string, { language, template, own = "" }: 
       const said = done + rest.slice(0, run.index);
       const after = rest.slice(run.index + whole.length);
       const cell = /\|[ \t]*$/.test(said) && /^[ \t]*\|/.test(after);
-      const firstCell = cell && /^[ \t>]*\|[ \t]*$/.test(said);
       const starts = said.length <= lead.length;
       const citation =
-        (cell && !firstCell) ||
+        (cell && (inSourceColumn(at, said) || linksOf(tokens).every(link => saysNothing(link.title)))) ||
         (!starts &&
           !cell &&
           (SENTENCE_END.test(said.trimEnd())
-            ? ENDS.test(after) || linksOf(tokens).every(link => isBareName(link))
+            ? (!mine && ENDS.test(after)) ||
+              linksOf(tokens).every(link => isBareName(link)) ||
+              (afterStops && /[。！？!?.]$/.test(said.trimEnd()) && !PREDICATE.test(after))
             : ENDS.test(after) && linksOf(tokens).every(link => saysNothing(link.title))));
       rest = after;
       if (citation) {
@@ -252,7 +277,7 @@ export function numberSources(detail: string, { language, template, own = "" }: 
         done = said + label + marks(tokens);
         rest = unmarked(after);
       } else if (mine || linksOf(tokens).some(link => VIDEO.test(link.url)))
-        // The user's own sentence keeps its links, and a video its way to play.
+        // What stood there before keeps its links, and a video its way to play.
         done = said + label + tokens;
       else {
         const worded = (index: string): string =>
@@ -268,7 +293,7 @@ export function numberSources(detail: string, { language, template, own = "" }: 
   const out = lines.map((line, at) =>
     code[at] || inList(at) || /^[ \t]{0,3}#{1,6}[ \t]/.test(line) || DEFINITION.test(line)
       ? line
-      : numbered(before.has(line.trim()) ? line : withNames(line), at)
+      : numbered(before.has(line.trim()) ? line : withNames(line, at), at)
   );
   if (!cited.size) return detail;
 

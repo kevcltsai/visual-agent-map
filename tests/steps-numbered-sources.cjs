@@ -19,7 +19,7 @@ const text = (detail, own) => {
   return out.split('\n\n### 來源')[0];
 };
 
-test('a citation in brackets, after a sentence or alone in a cell leaves only its number', () => {
+test('a citation in brackets, after a sentence or alone in a sources column leaves only its number', () => {
   assert.equal(text(`甲（[A](${A})、[B](${B})）。乙（來源：[A](${A})）。`), '甲[^1][^2]。乙[^1]。');
   assert.equal(text(`文字。[A](${A})`), '文字。[^1]');
   assert.equal(text(`序列；[a.org](${A})較新的資料沒有查。`), '序列；[^1]較新的資料沒有查。');
@@ -39,9 +39,28 @@ test('a link that is part of the sentence keeps its words', () => {
   assert.equal(text(`- [工具](${A})：免費`), '- 工具[^1]：免費');
 });
 
-test('the bare name of a source the note links elsewhere is a citation too, alone in a cell or in brackets', () => {
-  assert.equal(text(`甲（[Site A](${A})）。乙（Site A）。\n\n| 項目 | 出處 |\n|---|---|\n| Site A | Site A |`), '甲[^1]。乙[^1]。\n\n| 項目 | 出處 |\n|---|---|\n| Site A | [^1] |');
-  assert.equal(text(`甲（[NHS](${A})）（[NHS](${B})）。乙（NHS）。`), '甲[^1][^2]。乙（NHS）。', 'a name of two pages says neither');
+test('a source between two sentences: a citation where the line puts its sources after the stop, a subject keeps its name', () => {
+  assert.equal(text(`沉沒成本收不回。[OpenStax](${A}) 辨認時問一句：==都一樣？== 只有不同的成本才有關。[Wikipedia：Relevant cost](<${B}>)`), '沉沒成本收不回。[^1] 辨認時問一句：==都一樣？== 只有不同的成本才有關。[^2]');
+  assert.equal(text(`| 類型 | 是不是 |\n|---|---|\n| 收不回 | 是。[OpenStax](${A}) |\n| 心力 | 也涵蓋。[Arkes 與 Ayton](<${B}>) |`), '| 類型 | 是不是 |\n|---|---|\n| 收不回 | 是。[^1] |\n| 心力 | 也涵蓋。[^2] |');
+  assert.equal(text(`有兩種工具。[Notion](${A}) 是線上的。資料存在雲端。[說明](<${B}>)`), '有兩種工具。Notion[^1] 是線上的。資料存在雲端。[^2]');
+  assert.equal(text(`有兩種工具。[Notion](${A}) 離線難用。`), '有兩種工具。Notion[^1] 離線難用。');
+});
+
+test('the bare name of a source the note links elsewhere is a citation in a sources column only', () => {
+  assert.equal(text(`甲（[Site A](${A})）。\n\n| 項目 | 出處 |\n|---|---|\n| Site A | Site A |`), '甲[^1]。\n\n| 項目 | 出處 |\n|---|---|\n| Site A | [^1] |');
+  assert.equal(text(`甲（[NHS](${A})）（[NHS](${B})）。\n\n| 項目 | 出處 |\n|---|---|\n| 乙 | NHS |`), '甲[^1][^2]。\n\n| 項目 | 出處 |\n|---|---|\n| 乙 | NHS |', 'a name of two pages says neither');
+});
+
+test('nothing the note says is lost: an abbreviation in brackets, the content of a cell, the head of a table', () => {
+  assert.equal(text(`世界衛生組織（WHO）建議每天 5 份（[WHO](${A})）。`), '世界衛生組織（WHO）建議每天 5 份[^1]。');
+  assert.equal(text(`| 名次 | 工具 | 價格 |\n|---|---|---|\n| 1 | [Notion](${A}) | 免費 |`), '| 名次 | 工具 | 價格 |\n|---|---|---|\n| 1 | Notion[^1] | 免費 |');
+  assert.equal(text(`| 模型 | 開發商 | 來源 |\n|---|---|---|\n| GPT | OpenAI | [OpenAI](${A}) |`), '| 模型 | 開發商 | 來源 |\n|---|---|---|\n| GPT | OpenAI | [^1] |');
+  assert.equal(text(`甲（[Coto Academy](${A})）。\n\n| 項目 | Coto Academy | 出處 |\n|---|---|---|\n| 費用 | 3 | Coto Academy |`), '甲[^1]。\n\n| 項目 | Coto Academy | 出處 |\n|---|---|---|\n| 費用 | 3 | [^1] |');
+  assert.equal(text(`票房各有出入（[Wikipedia](${A})）。\n\n| 來源 | 票房 |\n|---|---|\n| Wikipedia | 2.58 億 |\n| [The Numbers](<${B}>) | 2.54 億 |`), '票房各有出入[^1]。\n\n| 來源 | 票房 |\n|---|---|\n| Wikipedia | 2.58 億 |\n| The Numbers[^2] | 2.54 億 |', 'the first column says what the row is about');
+});
+
+test('a number the AI wrote itself is replaced: `[[1]](url)`', () => {
+  assert.equal(text(`甲成長 3%。[[1]](${A})`), '甲成長 3%。[^1]');
 });
 
 test('left alone: code, headings, pictures and their credit, videos, lines that are only a link, bare addresses', () => {
@@ -52,6 +71,7 @@ test('left alone: code, headings, pictures and their credit, videos, lines that 
 test("the user's own sentence keeps its link; a citation of an earlier run beside it still becomes a number", () => {
   const mine = `我照 [這份指南](${A}) 做過。`;
   assert.equal(run(mine, mine), mine);
+  for (const own of [`我查過了。[我整理的表](${A})`, `| 1 | [我的餐廳](${A}) |`]) assert.equal(run(own, own), own);
   assert.equal(text(`${mine}\n\n甲（[B](${B})）。`, `${mine}\n\n甲（[B](${B})）。`), `${mine}\n\n甲[^1]。`);
 });
 

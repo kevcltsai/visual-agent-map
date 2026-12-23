@@ -79,7 +79,7 @@ test('a chart and the summary callout are left to the format rules; quick resear
 // The numbers do not hang on the prompt: whatever the style, the AI's links become numbers after the writing.
 const A = 'https://a.example.org/rent';
 const B = 'https://b.example.org/cost';
-const REPLY = `### Answer\n\nRents rose 3% ([Site A](${A})).\n\n| Item | Value | Where |\n|---|---|---|\n| Rent | 3 | [B](${B}) |\n\n### Sources\n\n- [The A report](${A})\n- [The B report](${B})\n\n### Update log\n\nNew.`;
+const REPLY = `### Answer\n\nRents rose 3% ([Site A](${A})).\n\n| Item | Value | Source |\n|---|---|---|\n| Rent | 3 | [B](${B}) |\n\n### Sources\n\n- [The A report](${A})\n- [The B report](${B})\n\n### Update log\n\nNew.`;
 const write = async extra => {
   const service = new AiTaskService({
     pluginDirectory: () => '/plugin', language: () => 'en', defaultReasoning: () => 'low', exchangeLoggingEnabled: () => false, exchanges: () => undefined,

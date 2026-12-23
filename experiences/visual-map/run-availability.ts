@@ -5,8 +5,9 @@ import { ResearchAllRuns } from "./research-all";
 import { classifyProviderError, otherProviderModel, providerOfFailure } from "../../ai/provider-error";
 import { type MapDocument, type MapNode } from "../../map-model";
 import type { Note } from "../../repository";
+import type { RunStyle } from "../../ai/note-style-store";
 import { bookCardLock, bookTreeIds, type PipelinePhase, readBookPipeline } from "../../core/book-pipeline/model";
-import { styleMayRepairCounts, type ResearchCallBasis } from "../../core/research-calls";
+import { styleDraftsSections, styleMayRepairCounts, type ResearchCallBasis } from "../../core/research-calls";
 import { NOTE_READS, mapPool } from "../../core/map-pool";
 import { aiLockBlock, type AiLockOp, type AiLockReason, managedNodeIds } from "../../core/ai-lock";
 import type { ChatChainRun } from "./map-chat-chain-run";
@@ -121,17 +122,17 @@ export class RunAvailability {
       depth: "normal",
       diagrams: addDiagramsAfterResearch,
       images: (once.visualMode ?? this.modeOptions().visualMode) === "on",
-      countRepair: this.stylesMayRepairCounts(ids)
+      countRepair: this.anyStyle(ids, styleMayRepairCounts),
+      sectionDraft: this.anyStyle(ids, styleDraftsSections)
     };
   }
-  /** The worst note style of a run: any card's (`ids`, else every card of the map) or the default style of a new card has section counts. */
-  private stylesMayRepairCounts(ids?: Iterable<string>): boolean {
+  /** The worst note style of a run: whether `costs` holds for any card's (`ids`, else every card of the map) or for the default style of a new card. */
+  private anyStyle(ids: Iterable<string> | undefined, costs: (style: RunStyle) => boolean): boolean {
     const language = this.plugin.settings.language;
     const notes = ids ? [...ids].flatMap(id => this.notes.get(id) ?? []) : [...this.notes.values()];
     try {
-      if (styleMayRepairCounts(this.host.cards().noteStyles.runStyle({ kind: "topic", outputLanguage: language })))
-        return true;
-      return notes.some(note => styleMayRepairCounts(this.host.cards().topicStyle(note, undefined, language)));
+      if (costs(this.host.cards().noteStyles.runStyle({ kind: "topic", outputLanguage: language }))) return true;
+      return notes.some(note => costs(this.host.cards().topicStyle(note, undefined, language)));
     } catch {
       // A style that cannot be read stops that run on its own message; no estimate is made from it.
       return false;

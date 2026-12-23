@@ -56,6 +56,7 @@ import {
   lookupPages,
   lookupText,
   outlineText,
+  researchLookupDraftStep,
   researchLookupOutlineStep,
   researchLookupStep,
   type LookupReply,
@@ -240,14 +241,22 @@ export class AiTaskService {
     if (this.runtimeIdFor(model) === "claude" && !claudeModelChoice(model))
       throw new Error(t("ui.claude_model_is_not_supported_0", model));
     if (signal?.aborted) throw cancelled();
-    const step = prepareStep(request.outline ? researchLookupOutlineStep : researchLookupStep, {
-      ...request,
-      today: request.today ?? this.options.today?.() ?? localDate(new Date())
-    });
     const effort = normalizeReasoningLevel(reasoning ?? this.options.defaultReasoning());
     const events: CodexWebSearchEvent[] = [];
     const exchanges = this.options.exchangeLoggingEnabled() ? this.options.exchanges() : null;
     const calls = this.callsIn(this.options.pluginDirectory(), exchanges);
+    const noteLanguage = request.contentLanguage ?? request.language;
+    // Asked in one reply with the look-up, the outline is written after the searches and follows what they found.
+    const settled =
+      request.outline && !request.searchOnly
+        ? await this.settleSections(request, noteLanguage, model, effort, calls, signal, onRequestAccepted)
+        : "";
+    if (signal?.aborted) throw cancelled();
+    const step = prepareStep(request.outline && request.searchOnly ? researchLookupOutlineStep : researchLookupStep, {
+      ...request,
+      ...(settled ? { settled } : {}),
+      today: request.today ?? this.options.today?.() ?? localDate(new Date())
+    });
     const timeoutMs =
       request.timeoutMs === undefined ? undefined : Math.min(600_000, Math.max(180_000, request.timeoutMs));
     const sendLookup = async (setup?: AttemptSetup): Promise<{ raw: string }> => {
@@ -323,8 +332,7 @@ export class AiTaskService {
     if (signal?.aborted) throw cancelled();
     const reply = JSON.parse(raw) as LookupReply;
     const quotes = lookupQuotes(reply, events);
-    const noteLanguage = request.contentLanguage ?? request.language;
-    const outline = outlineText(reply, noteLanguage);
+    const outline = settled || outlineText(reply, noteLanguage);
     const found = lookupText(reply, events, noteLanguage, false, request.searchOnly);
     return {
       text: [outline, found].filter(Boolean).join("\n\n"),
@@ -333,6 +341,49 @@ export class AiTaskService {
       ...(quotes.length ? { quotes } : {}),
       ...(request.searchOnly ? { searchedPages: lookupPages(reply, events) } : {})
     };
+  }
+
+  /** The question and sections of one card as text, from a call without the web; empty when the reply named none. */
+  private async settleSections(
+    request: ResearchLookupRequest,
+    language: ContentLanguage,
+    model: string,
+    effort: ReasoningLevel,
+    calls: AiCalls,
+    signal?: AbortSignal,
+    onRequestAccepted?: () => void
+  ): Promise<string> {
+    const step = prepareStep(researchLookupDraftStep, request);
+    return calls.run(
+      step,
+      {
+        model,
+        effort,
+        topic: request.title,
+        mode: "task",
+        taskName: "ai-lookup-draft",
+        signal: signal ?? new AbortController().signal,
+        localCodex: true,
+        usage: { action: "research", mapPath: request.usageMapPath },
+        ...(request.admission ? { admission: request.admission } : {}),
+        ...(request.noContentLog ? { noContentLog: true } : {}),
+        requestLog: "request",
+        stopped: cancelled,
+        task: {
+          timeoutMs: 180_000,
+          timeoutMessage: translate(this.options.language(), "ui.aim_task_timeout", 3),
+          webSearch: false,
+          textOnly: true,
+          searchBudget: 0,
+          onAccepted: onRequestAccepted
+        }
+      },
+      (raw, exchange) => {
+        const reply = step.parse(raw);
+        exchange.parsed();
+        return outlineText(reply, language);
+      }
+    );
   }
 
   /**

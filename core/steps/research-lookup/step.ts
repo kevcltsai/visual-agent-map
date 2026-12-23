@@ -19,6 +19,12 @@ import mediaVideosEn from "./media-videos.en.md";
 import mediaVideosZh from "./media-videos.zh.md";
 import outlineFirstEn from "./outline-first.en.md";
 import outlineFirstZh from "./outline-first.zh.md";
+import outlineThinkEn from "./outline-think.en.md";
+import outlineThinkZh from "./outline-think.zh.md";
+import outlineValueEn from "./outline-value.en.md";
+import outlineValueZh from "./outline-value.zh.md";
+import outlineSettledEn from "./outline-settled.en.md";
+import outlineSettledZh from "./outline-settled.zh.md";
 import paceDeepEn from "./pace-deep.en.md";
 import paceDeepZh from "./pace-deep.zh.md";
 import briefEn from "./prompt-brief.en.md";
@@ -27,6 +33,8 @@ import outlineEn from "./prompt-outline.en.md";
 import outlineZh from "./prompt-outline.zh.md";
 import paceEn from "./pace.en.md";
 import paceZh from "./pace.zh.md";
+import draftEn from "./prompt-draft.en.md";
+import draftZh from "./prompt-draft.zh.md";
 import templateEn from "./prompt.en.md";
 import templateZh from "./prompt.zh.md";
 import valueEn from "./value.en.md";
@@ -46,8 +54,13 @@ export interface ResearchLookupRequest {
   researchDepth?: TaskContext["researchDepth"];
   /** 淺研究: one round of searches, no page opened. */
   searchOnly?: boolean;
-  /** The card's sections are the AI's to decide: this look-up first drafts them from the card's question, then looks up each. */
+  /**
+   * The card's sections are the AI's to decide, from the card's question. 淺研究: the look-up drafts them in its own reply. A research
+   * that opens pages: `researchLookupDraftStep` settles them first, without the web, and the look-up gets them as `settled`.
+   */
   outline?: boolean;
+  /** The question and sections already settled (`outlineText`): this look-up looks up each and drafts none. */
+  settled?: string;
   /** Ask for pictures only when picture finding is on, for videos only when the video mode is "on". */
   pictures?: boolean;
   videos?: boolean;
@@ -231,9 +244,21 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
       scope: JSON.stringify(request.scope),
       known: JSON.stringify(request.known?.trim() || "")
     };
-    const outline = request.outline ? (zh ? outlineFirstZh : outlineFirstEn).trimEnd() : "";
-    if (request.searchOnly && outline) return renderTemplate(zh ? outlineZh : outlineEn, { outline, ...about });
+    if (request.searchOnly && request.outline)
+      return renderTemplate(zh ? outlineZh : outlineEn, {
+        outline: renderTemplate(zh ? outlineFirstZh : outlineFirstEn, {
+          think: (zh ? outlineThinkZh : outlineThinkEn).trimEnd(),
+          value: (zh ? outlineValueZh : outlineValueEn).trimEnd()
+        }).trimEnd(),
+        ...about
+      });
     if (request.searchOnly) return renderTemplate(zh ? briefZh : briefEn, about);
+    const outline = request.settled
+      ? renderTemplate(zh ? outlineSettledZh : outlineSettledEn, {
+          outline: request.settled,
+          value: (zh ? outlineValueZh : outlineValueEn).trimEnd()
+        }).trimEnd()
+      : "";
     return renderTemplate(zh ? templateZh : templateEn, {
       ask: (outline ? (zh ? askOutlineZh : askOutlineEn) : zh ? askZh : askEn).trimEnd(),
       outline: outline ? `${outline}\n\n` : "",
@@ -252,10 +277,38 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
   parse: raw => parseLookupReply(raw)
 };
 
-/** The same look-up, drafting the card's sections first. */
+/** The 淺研究 look-up that drafts the card's sections in the same reply. */
 export const researchLookupOutlineStep: StepDefinition<ResearchLookupRequest, LookupReply> = {
   ...researchLookupStep,
   schema: RESEARCH_LOOKUP_OUTLINE_SCHEMA
+};
+
+/** Settles the card's question and sections before anything is looked up; no web. */
+export const researchLookupDraftStep: StepDefinition<ResearchLookupRequest, LookupReply> = {
+  id: "research-lookup-draft",
+  version: 1,
+  render: request => {
+    const zh = instructionLanguageOf(request.contentLanguage ?? request.language) === "zh";
+    return renderTemplate(zh ? draftZh : draftEn, {
+      think: (zh ? outlineThinkZh : outlineThinkEn).trimEnd(),
+      title: JSON.stringify(request.title),
+      scope: JSON.stringify(request.scope)
+    });
+  },
+  schema: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      question: RESEARCH_LOOKUP_OUTLINE_SCHEMA.properties.question,
+      outline: RESEARCH_LOOKUP_OUTLINE_SCHEMA.properties.outline
+    },
+    required: ["question", "outline"]
+  },
+  parse: raw => {
+    const value: unknown = JSON.parse(raw);
+    if (!isRecord(value) || !Array.isArray(value.outline)) throw new Error("The outline reply has the wrong shape.");
+    return parseLookupReply(JSON.stringify({ ...value, facts: [], media: [], notFound: [] }));
+  }
 };
 
 const LABELS = {

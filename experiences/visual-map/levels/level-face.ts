@@ -108,7 +108,7 @@ export function drawFace(parent: HTMLElement, card: LevelCard, given: FaceLook):
   const size = SIZES[card.look.size ?? ""] ?? 1;
   const look = { ...given, font: given.font * size };
   const el = parent.createDiv({
-    cls: `vam-node vam-level-card is-${look.face}${look.topic ? " is-root" : ""}`,
+    cls: `vam-node vam-level-card is-${look.face}${look.topic ? " is-root" : ""}${look.more ? " has-more" : ""}`,
     attr: { role: "button", tabindex: "-1", title: card.title }
   });
   el.dataset.levelId = card.id;

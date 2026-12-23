@@ -3004,10 +3004,12 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-view .vam-viewport.is-zoom-overview .vam-level-card:not(.is-measuring) { align-items: center; padding-block: 0; }
 .vam-view .vam-viewport.is-zoom-overview .vam-level-card.is-root:not(.is-measuring) { min-height: var(--vam-level-far-height, 0); margin-block-start: calc(var(--vam-level-far-more, 0px) / -2); }
 .vam-viewport.is-zoom-overview .vam-level-card:not(.is-measuring) .vam-level-line, .vam-viewport.is-zoom-overview .vam-level-more { display: none; }
-.vam-view .vam-viewport.is-zoom-overview .vam-level-card:not(.is-measuring) .vam-level-title { visibility: visible; display: -webkit-box; margin: 0; white-space: normal; line-height: 1.1; zoom: min(var(--vam-level-grow, 1), calc(0.9 / var(--vam-zoom, 1))); -webkit-box-orient: vertical; -webkit-line-clamp: var(--vam-level-rows, 1); }
+.vam-view .vam-viewport.is-zoom-overview .vam-level-card:not(.is-measuring) .vam-level-title { visibility: visible; display: -webkit-box; margin: 0; padding: 0; white-space: normal; line-height: 1.1; zoom: min(var(--vam-level-grow, 1), calc(0.9 / var(--vam-zoom, 1))); -webkit-box-orient: vertical; -webkit-line-clamp: var(--vam-level-rows, 1); }
 /* 「N 張」: inside the card, apart from the sheets under its corner. */
 .vam-level-more { flex: none; margin-inline-start: 6px; color: var(--text-muted); font-size: 12.5px; white-space: nowrap; }
 .is-slim > .vam-level-more, .is-full > .vam-level-more { position: absolute; top: 7px; right: 10px; font-size: 14px; }
+/* Its corner is not the title's. */
+:is(.is-slim, .is-full).has-more > .vam-level-said > .vam-level-title { padding-inline-end: 34px; white-space: normal; }
 :is(.vam-stage, .vam-level-read) :is(.vam-level-card, .vam-read-card).vam-node.is-last.is-last { outline: calc(3px / var(--vam-zoom, 1)) solid var(--interactive-accent); outline-offset: calc(2px / var(--vam-zoom, 1)); }
 .vam-level-status { flex: none; max-width: 40%; margin-inline-start: 8px; }
 /* The mark of a card: above it as on the map, in the row where the cards stand close. */

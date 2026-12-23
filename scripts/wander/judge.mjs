@@ -36,6 +36,8 @@ export function judge(step, before, after, files, errors) {
   if (!after.read && !after.cards && before.cards && !["pan", "zoom", "wheel", "button", "size"].includes(step.kind)) add("畫面上一張卡都沒有", `${before.cards} → 0`);
   for (const text of after.covered) if (!before.covered.includes(text)) add("按鈕被蓋住", text);
   if (escape && before.overlay && before.overlay === after.overlay && before.modal === after.modal && !before.typing) add("Esc 關不掉", before.modal || before.overlay);
-  if (["button", "menu"].includes(step.kind) && !step.twice && !step.chosen && !files.length && same(before, after)) add("按了沒反應", describe(step));
+  // An entry that opens a further menu leaves the menu standing.
+  const opensMore = step.kind === "menu" && after.overlay === "menu";
+  if (["button", "menu"].includes(step.kind) && !opensMore && !step.twice && !step.chosen && !files.length && same(before, after)) add("按了沒反應", describe(step));
   return found;
 }

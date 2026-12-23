@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { connectCdp } from "../obsidian-cdp.mjs";
+import { vaultRecord } from "../test-cleanup.mjs";
 import { assertSessionOwner } from "../test-harness.mjs";
 import { BIG, buildMaps, LITTLE } from "./maps.mjs";
 
@@ -22,9 +23,10 @@ function parts(path, text) {
     } catch { /* Not a map this version can read: compared as text below. */ }
   }
   const out = {}, front = /^---\n([\s\S]*?)\n---\n?/.exec(text);
+  let property = "";
   for (const line of (front?.[1] ?? "").split("\n")) {
-    const key = /^([\w-]+):/.exec(line)?.[1];
-    if (key && !/^(updated|last-updated|modified|updated-at|agent-map-updated)/.test(key)) out[key] = line;
+    property = /^([\w-]+):/.exec(line)?.[1] ?? property; // a list goes on over the next lines
+    if (property && !/^(updated|last-updated|modified|updated-at|agent-map-updated)/.test(property)) out[property] = `${out[property] ?? ""}${line}\n`;
   }
   let section = "text";
   for (const line of text.slice(front?.[0].length ?? 0).split("\n")) {
@@ -57,10 +59,23 @@ function readFiles(folder, prefix, read, out = {}) {
   return out;
 }
 
+/** A vault made with --live or --unguarded can reach a real AI, and random presses would use it. */
+export function assertNoRealAi(record) {
+  if (record?.cleanup?.live) throw new Error("This test vault may call a real AI (--live or --unguarded). Make another session for random play.");
+}
+
+/** An answer that must come: when Obsidian closed or hangs, the run fails instead of ending quietly or waiting forever. */
+export function answered(promise, what, ms = 60_000) {
+  let timer;
+  return Promise.race([promise, new Promise((_, fail) => { timer = setTimeout(() => fail(new Error(`Obsidian gave no answer for ${ms / 1000} seconds (${what}): it closed or hangs.`)), ms); })]).finally(() => clearTimeout(timer));
+}
+
 export async function openApp(vault) {
   // A vault this checkout made for tests, never anyone's notes.
   assertSessionOwner(vault);
-  const cdp = await connectCdp(vault), workspace = join(vault, WORKSPACE);
+  assertNoRealAi(vaultRecord(vault));
+  const link = await connectCdp(vault), workspace = join(vault, WORKSPACE);
+  const cdp = { send: (method, params) => answered(link.send(method, params), method), evaluate: expression => answered(link.evaluate(expression), "evaluate"), press: combo => answered(link.press(combo), `key ${combo}`), errors: () => link.errors() };
   const mod = process.platform === "darwin" ? 4 : 2;
   const evaluate = expression => cdp.evaluate(expression);
   /** Runs a function of this file's caller inside the app; its arguments travel as JSON. */

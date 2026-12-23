@@ -55,6 +55,17 @@ test('wander: a changed file is named by its part; moving a card on the map is n
   assert.deepEqual(changed({ 'W/A/Map.md': map(1) }, { 'W/A/Map.md': map(2) }), []);
   assert.deepEqual(changed({ 'a.md': '---\nupdated: 1\n---\n## 摘要\n甲\n' }, { 'a.md': '---\nupdated: 2\n---\n## 摘要\n乙\n' }), [['a.md', ['摘要']]]);
   assert.deepEqual(changed({}, { 'b.md': 'x' }), [['b.md', ['new']]]);
+  assert.deepEqual(changed({ 'a.md': '---\nsources:\n  - 甲\n---\n' }, { 'a.md': '---\nsources:\n  - 乙\n---\n' }), [['a.md', ['sources']]]);
+});
+test('wander: Obsidian that no longer answers fails the run with its last steps, and a vault with a real AI is refused', async () => {
+  const { answered, assertNoRealAi } = await load('app'), { explore } = await load('play');
+  await assert.rejects(answered(new Promise(() => {}), 'evaluate', 20), /no answer/);
+  assert.equal(await answered(Promise.resolve(3), 'evaluate', 20), 3);
+  assert.throws(() => assertNoRealAi({ cleanup: { live: true } }), /real AI/);
+  assert.doesNotThrow(() => assertNoRealAi({ cleanup: { live: false } }));
+  let asked = 0;
+  const app = { reset: async () => {}, files: () => ({}), errors: () => [], key: async () => {}, size: async () => {}, openMap: async () => {}, press: async () => {}, wheel: async () => {}, drag: async () => {}, inApp: async () => { if (++asked > 1) throw new Error('gone'); return screen(); } };
+  await assert.rejects(explore(app, { seed: 1, round: 0, steps: 5, view: 'levels', until: Infinity, onFound: async () => {} }), /gone/);
 });
 test('wander: shards are merged into one list, and a missing shard is said out loud', async () => {
   const { mergeReports } = await load('report'), folder = mkdtempSync(join(tmpdir(), 'vam-wander-test-'));
@@ -66,6 +77,11 @@ test('wander: shards are merged into one list, and a missing shard is said out l
     assert.deepEqual([whole.faults.length, whole.faults[0].times, whole.faults[0].seeds, whole.faults[0].steps.length], [1, 4, [1, 2], 2]);
     assert.match(whole.text, /found-2\.json/);
     assert.equal(short.complete, false);
-    assert.match(short.text, /少了 1 份/);
+    assert.match(short.text, /1 份沒有跑完/);
+    writeFileSync(join(folder, 'found-3.json'), JSON.stringify({ seed: 3, steps: 4, seconds: 60, setup: 20, stopped: { text: '沒有回應', steps: [{ kind: 'key', text: 'Escape' }] }, found: [] }));
+    const cut = mergeReports(folder);
+    assert.equal(cut.complete, false, 'a shard that stopped half way is not a finished one');
+    assert.match(cut.text, /種子 3 停在半路：沒有回應/);
+    assert.equal(mergeReports(mkdtempSync(join(folder, 'none-'))).complete, false, 'no shard at all is not a pass');
   } finally { rmSync(folder, { recursive: true, force: true }); }
 });

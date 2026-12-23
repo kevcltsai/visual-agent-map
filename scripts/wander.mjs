@@ -37,7 +37,10 @@ async function run() {
     if (options.replay) return await again(app, resolve(options.replay), out, until);
     const seed = Number(options.seed ?? 1), rounds = Number(options.rounds ?? 3), found = new Map();
     let steps = 0;
-    for (let round = 0; round < rounds && Date.now() < until; round++) {
+    // Written after every finding: what was found before a crash stays. "stopped" goes away only at the end of the run.
+    const save = stopped => writeFileSync(join(out, `found-${seed}.json`), JSON.stringify({ seed, rounds, steps, seconds: Math.round((Date.now() - ready) / 1000), setup: Math.round((ready - began) / 1000), ...(stopped ? { stopped } : {}), found: [...found.values()] }, null, 1));
+    save({ text: "還沒跑完" });
+    try { for (let round = 0; round < rounds && Date.now() < until; round++) {
       steps += await explore(app, {
         seed, round, steps: Number(options.steps ?? 45), view: options.view ?? "levels", until,
         onFound: async fault => {
@@ -45,14 +48,14 @@ async function run() {
           if (known) { known.times++; return; }
           const shot = `seed${seed}-${found.size + 1}.jpg`;
           found.set(fault.key, { ...fault, times: 1, shot });
+          save({ text: "還沒跑完" });
           await app.shot(join(out, shot));
           console.log(`! ${fault.key}\n  ${fault.text}\n  ${fault.steps.slice(-4).map(describe).join(" → ")}`);
         }
       });
-    }
-    const seconds = Math.round((Date.now() - ready) / 1000), setup = Math.round((ready - began) / 1000);
-    writeFileSync(join(out, `found-${seed}.json`), JSON.stringify({ seed, rounds, steps, seconds, setup, found: [...found.values()] }, null, 1));
-    console.log(`${steps} 步，${found.size} 種可疑的地方，準備 ${setup} 秒，玩 ${seconds} 秒：${out}`);
+    } } catch (error) { save({ text: error.message, steps: error.steps, round: error.round }); throw error; }
+    save();
+    console.log(`${steps} 步，${found.size} 種可疑的地方，準備 ${Math.round((ready - began) / 1000)} 秒，玩 ${Math.round((Date.now() - ready) / 1000)} 秒：${out}`);
     return 0;
   } finally {
     if (own && !options.keep) await closeOnLinux(vault);
@@ -64,7 +67,7 @@ async function again(app, file, out, until) {
   const report = JSON.parse(readFileSync(file, "utf8"));
   let missing = 0;
   for (const [index, fault] of report.found.entries()) {
-    if (Date.now() > until) break;
+    if (Date.now() > until) { missing += report.found.length - index; console.log(`時間到，還有 ${report.found.length - index} 個沒有重播`); break; }
     const shows = steps => replay(app, steps, fault.view, fault.rule);
     if (options.shrink) fault.shortest = await shrink(fault.steps, shows, until);
     const hit = options.shrink && !fault.shortest ? null : await shows(fault.shortest ?? fault.steps);

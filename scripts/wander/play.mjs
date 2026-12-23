@@ -30,7 +30,9 @@ export async function explore(app, { seed, round, steps, view, until, onFound })
   const next = random(seed * 1000 + round), played = [];
   let now = await start(app, view), last;
   for (let i = 0; i < steps && Date.now() < until; i++) {
-    const step = choose(next, now.screen, await targetsOf(app), last), result = await play(app, step, now);
+    const step = choose(next, now.screen, await targetsOf(app), last);
+    // A step that stops Obsidian is a finding too: its steps go with the error.
+    const result = await play(app, step, now).catch(error => { throw Object.assign(error, { steps: [...played, step], round }); });
     if (!result) continue;
     played.push(step);
     for (const { rule, text } of result.found) {

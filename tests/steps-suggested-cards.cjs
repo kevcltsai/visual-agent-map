@@ -136,7 +136,7 @@ test('the list of the selected card: the card under it steps aside on the screen
   const list = new SelectedCardList({
     session: () => ({ map }), selection: () => ({ state: { selected, multiSelectMode: false, multiSelected: new Set() } }),
     mapCanvas: () => ({ cardEls, textEls: new Map(), zoomTier: 'normal', viewportEl: null }), mapLayout: () => layout,
-    edgeLayer: () => ({ drawEdges: () => drawn++ }), suggested: () => ({ of: () => titles }), canvasNodes: () => list.display(map.nodes), elsewhere: () => false, transform() {}
+    edgeLayer: () => ({ drawEdges: () => drawn++ }), suggested: () => ({ of: () => titles }), canvasNodes: () => list.display(map.nodes), elsewhere: () => false, legend: () => ({ keepOff() {} }), transform() {}
   });
   globalThis.window ??= { setTimeout() {} };
   list.sync();

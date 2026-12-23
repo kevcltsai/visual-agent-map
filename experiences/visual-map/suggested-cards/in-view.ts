@@ -1,7 +1,6 @@
 // The suggested cards of one open map: what is open, the list in the selected card, and the window for the whole map.
 import type { App } from "obsidian";
 import type { LevelView } from "../levels/level-view";
-import type { NoteLoading } from "../note-loading";
 import type { PlainView } from "../plain-view";
 import { SelectedCardList, type SelectedCardListHost } from "./selected-card-list";
 import { SuggestedCards, type SuggestedCardsHost } from "./suggested-cards";
@@ -13,11 +12,11 @@ export interface SuggestedInViewHost
   openModal(modal: SuggestionsModal): void;
   levels(): LevelView;
   plain(): PlainView;
-  noteLoading(): NoteLoading;
-  /** A search or a presentation decides what the map shows. */
+  /** A search or a presentation decides what the map shows, or its notes are still being read. */
   busy(): boolean;
 }
 
+/** The AI's suggested cards that are still open: offered, added or dismissed. */
 export class SuggestedInView {
   readonly cards: SuggestedCards;
   readonly list: SelectedCardList;
@@ -31,9 +30,9 @@ export class SuggestedInView {
       edgeLayer: () => host.edgeLayer(),
       canvasNodes: () => host.canvasNodes(),
       transform: () => host.transform(),
+      legend: () => host.legend(),
       suggested: () => this.cards,
-      elsewhere: id =>
-        host.levels().holds(id) || host.plain().holds(id) || host.busy() || host.noteLoading().notesLoading()
+      elsewhere: id => host.levels().holds(id) || host.plain().holds(id) || host.busy()
     });
   }
 

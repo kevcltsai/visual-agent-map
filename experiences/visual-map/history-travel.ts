@@ -1,3 +1,4 @@
+import { type LooseNotes } from "./loose-notes";
 import { type MapSession, type Action } from "./session/map-session";
 import { type NoteStyleStore } from "../../ai/note-style-store";
 import { type MapWrite } from "./map-write";
@@ -29,11 +30,16 @@ export interface HistoryTravelHost {
   noteStyles(): NoteStyleStore;
   cardContext(): CardTaskContext;
   chatUndo(): ChatUndo;
+  looseNotes(): LooseNotes;
 }
 
 /** This view's undo steps: moving along them, their two buttons, dropping them, and the one step a chat reply leaves. */
 export class HistoryTravel {
   constructor(private readonly host: HistoryTravelHost) {}
+  /** The ▾ beside Undo: what left the map on any day (recently-removed.ts). */
+  renderRecentlyRemoved(parent: HTMLElement): void {
+    this.host.looseNotes().renderRecentlyRemoved(parent);
+  }
   private get map(): MapDocument | null {
     return this.host.session().map;
   }

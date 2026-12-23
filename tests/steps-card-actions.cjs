@@ -105,6 +105,8 @@ const TABLE = [
   ['add-child', 'context', 'a', 'ok ro ok ok pr ms ok bk'],
   // Note: a plain button since V3.3 A5 (no whenEditing): it works while loading and presenting.
   ['open-note', 'toolbar', 'a', 'ok ok ok ok ok ms ok ok'],
+  // 相關卡片 reads the other maps and changes nothing here: only presenting and picking topics hold it back.
+  ['related', 'toolbar', 'a', 'ok ok ok ok pr ms ok ok', { relatedOffered: () => true }],
   ['add-summary-field', 'more', 'a', 'ok ro ok ok pr ms ok ok'], // B08: out of the toolbar into ⋯ (summaryFieldOffered)
   // Edge "+ card" (paintCardEdgeEntries, V3.3 A6): drawn while cardTextEditable (not loading, presenting or picking) and
   // !bookLock.structure; the click goes through whenEditing. It reads neither merging nor the AI locks.
@@ -594,7 +596,7 @@ test('a 白話 tab greys every structure action with its own reason; notes still
   assert.notEqual(en[R.plainTab], en[R.readOnly]);
   assert.match(zhTW[R.plainTab], /分頁只能看.*原版/);
   // What only looks or marks is named here, so an action added later is refused on a tab until somebody decides it may run there.
-  eq(CARD_ACTIONS.filter(action => action.onTab).map(action => action.id), ['open-note', 'focus-branch', 'leave-focus', 'select-subtopics', 'knowledge-ref-copy', 'impact', 'toggle-collapse', 'zoom-fit', 'zoom-reset', 'search', 'shortcuts', 'ai-lock-selected', 'finish-selection']);
+  eq(CARD_ACTIONS.filter(action => action.onTab).map(action => action.id), ['open-note', 'related', 'focus-branch', 'leave-focus', 'select-subtopics', 'knowledge-ref-copy', 'impact', 'toggle-collapse', 'zoom-fit', 'zoom-reset', 'search', 'shortcuts', 'ai-lock-selected', 'finish-selection']);
   for (const action of CARD_ACTIONS.filter(item => !item.onTab)) {
     const ctx = ctxFor(action.scope.includes('card') ? 'b' : null, 'normal', { readOnly: 'plain' });
     eq(action.available(ctx), { ok: false, reasonKey: R.plainTab }, action.id);

@@ -9,15 +9,22 @@ export interface ReadingPage {
   /** The cards above, the topic of the tree first. */
   path: readonly LevelCard[];
   kids: readonly LevelCard[];
-  /** What is shown of a card that has cards below it. */
-  show: "kids" | "text";
+  show: LevelShow;
+  /** The card can be looked up in the user's other maps. */
+  related: boolean;
 }
+/** What is shown under the title: the cards below, the text, or 「相關卡片」. */
+export type LevelShow = "kids" | "text" | "related";
 export interface ReadingActions {
   open(id: string): void;
-  show(what: "kids" | "text"): void;
+  show(what: LevelShow): void;
   /** The whole map. */
   whole(): void;
   markdown(text: string, into: HTMLElement, id: string): void;
+  /** The cards of other maps about the same topic. */
+  relatedList(into: HTMLElement, id: string): void;
+  /** The way back to the card of another map the user came from, when there is one. */
+  relatedBack(into: HTMLElement): void;
   /** The card's own buttons (AI, style, note, more). */
   tools(into: HTMLElement, id: string): void;
   /** The markers of the card. */
@@ -32,6 +39,7 @@ export interface ReadingActions {
 export function drawReadingPage(parent: HTMLElement, page: ReadingPage, actions: ReadingActions): HTMLElement {
   const { card, path, kids } = page;
   const root = parent.createDiv("vam-read-page");
+  actions.relatedBack(root);
   drawPath(root, path, actions);
   const head = root.createDiv("vam-read-head");
   const title = head.createEl("h2", {
@@ -43,8 +51,7 @@ export function drawReadingPage(parent: HTMLElement, page: ReadingPage, actions:
   drawTag(head, card);
   if (actions.naming(head, card.id)) title.addClass("vam-sr-only");
   actions.marks(head, card.id);
-  // The topic of the tree is opened for its own text: its cards are the whole map.
-  if (kids.length && path.length) drawTabs(head, page, actions);
+  drawTabs(head, page, actions);
   if (!card.text) actions.tools(head.createDiv("vam-node-tools vam-read-tools"), card.id);
   root.createDiv({ cls: "vam-read-line", text: card.line, attr: { dir: "auto" } });
   if (card.failed) drawFailure(root, card, actions);
@@ -52,7 +59,8 @@ export function drawReadingPage(parent: HTMLElement, page: ReadingPage, actions:
     const why = card.why.split("\n").join(t("ui.level_sentence_gap"));
     root.createDiv({ cls: "vam-read-why", text: why, attr: { title: card.why } });
   }
-  if (kids.length && path.length && page.show === "kids") drawKids(root, kids, actions);
+  if (page.show === "related") actions.relatedList(root, card.id);
+  else if (kids.length && path.length && page.show === "kids") drawKids(root, kids, actions);
   else drawText(root, card, actions);
   return root;
 }
@@ -81,14 +89,18 @@ function drawPath(root: HTMLElement, path: readonly LevelCard[], actions: Readin
   if (above) bar.createSpan({ cls: "vam-read-above", text: above });
 }
 
-function drawTabs(head: HTMLElement, { kids, show }: ReadingPage, actions: ReadingActions): void {
+function drawTabs(head: HTMLElement, { kids, path, show, related }: ReadingPage, actions: ReadingActions): void {
+  // The topic of the tree is opened for its own text: its cards are the whole map.
+  const below = kids.length > 0 && path.length > 0;
+  if (!below && !related) return;
   const tabs = head.createDiv({ cls: "vam-level-pick", attr: { role: "group" } });
-  const tab = (what: ReadingPage["show"], text: string): void => {
+  const tab = (what: LevelShow, text: string): void => {
     const button = tabs.createEl("button", { text, attr: { type: "button", "aria-pressed": String(show === what) } });
     button.addEventListener("click", () => actions.show(what));
   };
-  tab("kids", t("ui.level_below_0", kids.length));
+  if (below) tab("kids", t("ui.level_below_0", kids.length));
   tab("text", t("ui.level_text"));
+  if (related) tab("related", t("ui.related_cards"));
 }
 
 function drawKids(root: HTMLElement, kids: readonly LevelCard[], actions: ReadingActions): void {

@@ -1275,6 +1275,19 @@ export const en = {
   "ui.removed_0_cards_1_undo_available": "Removed {0} cards ({1}). Undo to bring them back.",
   "ui.removed_branch_0_1": "Removed “{0}” with its branch: {1} cards. The notes are kept.",
   "ui.removed_branch_only_this": "Remove only this card, keep the ones below",
+  "ui.removed_others_0": "{0} other notes have no saved place and go back one at a time",
+  "ui.removed_others_open": "Open",
+  "ui.removed_others_one": "1 other note has no saved place",
+  "ui.removed_one_card": "1 card",
+  "ui.removed_cards_0": "{0} cards",
+  "ui.removed_from_under_0": "was under “{0}”",
+  "ui.removed_own_tree": "was a tree of its own",
+  "ui.removed_detail_join": " · ",
+  "ui.removed_lost_relations_0":
+    "Relation lines that can't be drawn again, because the other card is not on the map: {0}",
+  "ui.removed_goes_under_0": "the card above it is gone, so it goes under “{0}”",
+  "ui.removed_goes_alone": "the cards above it are gone, so it becomes a tree of its own",
+  "ui.removed_missing_0_1": "Can't go back: {0}. The note was moved or deleted: {1}",
   "ui.no_topics_with_a_missing_map_md": "No mind maps with a missing Map.md.",
   "ui.repair_missing_map": "Repair missing map",
   "ui.choose_a_topic_to_repair": "Choose a mind map to repair",
@@ -4573,7 +4586,17 @@ export const en = {
   "ui.level_nothing": "Nothing written yet. Use AI above to research it, or Note to write it yourself.",
   "ui.level_path": "Cards above",
   "ui.level_back_whole": "Whole map",
-  "ui.level_sentence_gap": ". "
+  "ui.level_sentence_gap": ". ",
+  "ui.recently_removed": "Recently removed",
+  "ui.recently_removed_none": "No removed cards",
+  "ui.related_cards": "Related cards",
+  "ui.related_finding": "Looking in your other maps…",
+  "ui.related_stop": "Stop",
+  "ui.related_stopped": "Stopped.",
+  "ui.related_none": "Your other maps say nothing about this.",
+  "ui.related_again": "Search again",
+  "ui.related_old": "This card or your other maps have changed since.",
+  "ui.related_back_0": "Back to “{0}”"
 } as const;
 
 export type TranslationKey = keyof typeof en;

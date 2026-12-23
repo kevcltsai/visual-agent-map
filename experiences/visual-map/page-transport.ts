@@ -70,7 +70,8 @@ export function createPageFetch(
           maxBytes: MAX_PAGE_BYTES,
           lengthOnAnyStatus: true,
           failure: reason => new Error(reason),
-          networkFailure: error => new Error(error.message)
+          networkFailure: error =>
+            Object.assign(new Error(error.message), { code: (error as NodeJS.ErrnoException).code })
         });
         if (!("redirect" in result)) {
           const text = pageText(result.bytes, result.headers);

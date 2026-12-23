@@ -4,6 +4,7 @@ import DetailDescription from "./schema-detail-description.md";
 import { renderTemplate } from "../../step-runner";
 import { inLanguage } from "../_shared/fragments";
 import { PREVIEW_DESCRIPTION, PREVIEW_FINDINGS_DESCRIPTION, PREVIEW_KNOWN_DESCRIPTION } from "./fragments";
+import { replyFieldsOf } from "./assemble";
 import {
   mapTreeWanted,
   outlineWanted,
@@ -153,7 +154,10 @@ function previewSchema(context: TaskContext, language: ContentLanguage): unknown
 }
 
 export function taskResponseShape(context: TaskContext, language: ContentLanguage): TaskResponseShape {
-  const responseSchema = localizedResponseSchema(language);
+  const base = localizedResponseSchema(language);
+  // Only what the prompt asks for is required; the other list field stays allowed, so a reply that has it is not refused either.
+  const asked: Record<string, boolean> = replyFieldsOf(context);
+  const responseSchema = { ...base, required: base.required.filter(field => asked[field] !== false) };
   // A card research with the map tree may propose map changes; at standard and deep it writes its plan first (the program ignores the outline).
   const tree = mapTreeWanted(context);
   const planned = tree && outlineWanted(context);

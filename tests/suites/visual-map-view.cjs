@@ -4902,9 +4902,9 @@ const b17Header = ({ popout = false, collapsed = true, nodes = 1 } = {}) => {
   const reader = () => dom.find(header, c => c.tag === 'button' && (c.cls ?? '').includes('vam-reader-toggle'));
   return { ...fx, calls, rightSplit, header, order, reader, layoutHandlers };
 };
-integrationTest('B17 header: data sources, search, undo, redo, book, share, research all (owner 2026-12-03), ⋯, then the reader toggle; the canvas toolbar no longer has the sources button', () => {
+integrationTest('B17 header: data sources, search, undo with the ▾ of what was removed, redo, book, share, research all (owner 2026-12-03), ⋯, then the reader toggle; the canvas toolbar no longer has the sources button', () => {
   const fx = b17Header();
-  assert.deepEqual(fx.order(), ['sources', 'search', 'undo-2', 'redo-2', 'book', 'share', 'research-all', 'research-all-more', 'more-vertical', 'panel-right']);
+  assert.deepEqual(fx.order(), ['sources', 'search', 'undo-2', 'chevron-down', 'redo-2', 'book', 'share', 'research-all', 'research-all-more', 'more-vertical', 'panel-right']);
   const search = dom.find(fx.header, c => c.tag === 'button' && c.dataset.icon === 'search');
   assert.equal(search.attrs['aria-label'], 'Search this map');
   let searched = 0; fx.view.mapFind.openMapSearch = () => searched++;

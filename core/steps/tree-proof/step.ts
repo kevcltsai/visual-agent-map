@@ -371,7 +371,7 @@ export function treeFoundFrom(text: string, about: ReadonlyArray<{ card: string;
   };
   for (const section of text.split("\n\n")) {
     const [heading, ...lines] = section.split("\n");
-    if (/事實|Checked facts/.test(heading)) {
+    if (/事實|Facts from/.test(heading)) {
       for (const line of lines) {
         const link = /^(- .*) \[(.*)\]\(<(.+)>\)$/.exec(line);
         const parts = link && split(link[1]);

@@ -155,3 +155,8 @@ test('the page sentence the program writes under a source is no statement of the
     assert.deepEqual([...dropUncovered(note, [], () => page).dropped], [], note);
   }
 });
+
+test('a mark behind a sentence of the body does not hide its number', () => {
+  const note = '市場規模為 148,700 單位。 %%vam-q:9212ebc6%%';
+  assert.ok(dropUncovered(note, [], () => '水溫和研磨粗細影響最大。').dropped.includes('市場規模為 148,700 單位。'));
+});

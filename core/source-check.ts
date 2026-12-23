@@ -7,7 +7,7 @@
 import { nothingNewSentences } from "../ai/section-locale";
 import { translateNote, type ContentLanguage } from "../i18n";
 import { linkSafeSentences } from "./number-coverage";
-import { passageUrl, siteOf, surroundings } from "./source-quotes";
+import { passageUrl, siteOf, sourceQuoteMark, surroundings } from "./source-quotes";
 import { DEFINITION, sourcesOf, type NoteCitations } from "./steps/research-proof/citations";
 import type { ProofSource } from "./steps/research-proof/sources";
 import { asRead, type OpenReason } from "./steps/research-proof/outcome";
@@ -59,7 +59,7 @@ export const namedAs = (raw: string): string =>
     .trim();
 
 const bare = (text: string): string =>
-  asRead(text.replace(ALL_CITATIONS, ""))
+  asRead(text.replace(/%%vam-[^%\n]*%%/g, "").replace(ALL_CITATIONS, ""))
     .replace(/[（(]\s*[）)]/g, "")
     .trim();
 const squeezed = (text: string): string => bare(text).normalize("NFKC").replace(/\s+/g, "");
@@ -112,7 +112,7 @@ export function noteSentences(
     let heads: string[] = [];
     lines.forEach((line, row) => {
       // A line the program wrote (the page's sentence under a source, %%vam-q:9212ebc6%%) says nothing of the note's own.
-      if (/^\s*#{1,6}\s/.test(line) || DEFINITION.test(line) || line.includes("%%vam-")) return;
+      if (/^\s*#{1,6}\s/.test(line) || DEFINITION.test(line) || sourceQuoteMark(line) !== undefined) return;
       if (TABLE.test(line)) {
         const cells = line.split(/(?<!\\)\|/).slice(1, -1);
         if (RULE.test(lines[row + 1] ?? "")) heads = cells.map(bare);

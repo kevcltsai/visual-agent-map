@@ -15,7 +15,7 @@ import { fencedLines } from "../ai/markdown-blocks";
 import { isOpenQuestionsHeading, updateLogKeys } from "../ai/section-aliases";
 import { amountsWithStep } from "./evidence-tokens";
 import { DEFINITION } from "./steps/research-proof/citations";
-import { ESTIMATED } from "./source-quotes";
+import { ESTIMATED, sourceQuoteMark } from "./source-quotes";
 import {
   holds,
   pageAmountsOf,
@@ -81,7 +81,7 @@ function unstatedLines(lines: readonly string[], code: readonly boolean[]): bool
       if (!level && (logNames.has(name.toLowerCase()) || isOpenQuestionsHeading(name))) level = heading[1].length;
     }
     // A line of the program's own (the page sentence under a source, %%vam-q:9212ebc6%%) is no statement of the note either.
-    return level > 0 || line.includes("%%vam-");
+    return level > 0 || sourceQuoteMark(line) !== undefined;
   });
 }
 

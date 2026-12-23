@@ -1,6 +1,7 @@
 // Read-only checks before a plugin reload. Installing only replaces the plugin files and reloads the plugin, so the one thing the owner
-// can lose is work that is running: the owner's vault refuses only while the plugin in the running Obsidian has AI work or a write in
-// progress (owner 2026-11-27 「只要我的 obsidian 不是正在執行 AI任務的話 隨時可以裝」). A waiting plan or a recent chat does not refuse.
+// can lose is what lives in memory: the owner's vault waits while the plugin in the running Obsidian has AI work or a write in progress
+// (owner 2026-11-27 「只要我的 obsidian 不是正在執行 AI任務的話 隨時可以裝」), while a chat plan waits for the owner's Apply (a reload expires it;
+// it happened on 2026-12-23), and while Obsidian is the window the owner is working in. A recent chat does not refuse.
 // waitOwnerIdle (--wait-idle) re-checks every minute for up to an hour instead of refusing at once.
 // recordBusyReasons reads the chat records instead and guards only the reload of test sessions.
 import { spawnSync } from "node:child_process";
@@ -107,6 +108,21 @@ if(views.some(view=>view.mapChatConversation?.applying))busy.push("chatApplying"
 if(views.some(view=>view.researchAllRuns?.runs.size>0))busy.push("researchAll");
 if(p.writing>0)busy.push("writing");return busy})()`;
 
+// What an install into the owner's Obsidian waits for: the running work, a plan that waits for Apply (`chatPlan`), and the owner at work in it.
+export const ownerHoldsExpression = `(()=>{const holds=[...${runningWorkExpression}];
+if(app.workspace.getLeavesOfType("visual-agent-map-view").some(leaf=>leaf.view.chat?.pendingPlan?.()))holds.push("chatPlan");
+if((globalThis.activeDocument??globalThis.document)?.hasFocus())holds.push("inUse");return holds})()`;
+
+/** The names a probe found, as reasons to wait. */
+export function ownerReasons(names) {
+  const busy = names.filter(name => name !== "chatPlan" && name !== "inUse");
+  return [
+    ...(busy.length ? [`Obsidian 正在執行 AI 工作或寫入（${busy.join("、")}）`] : []),
+    ...(names.includes("chatPlan") ? ["AI 對話裡有一份等使用者確認的計畫，重新載入會讓它失效"] : []),
+    ...(names.includes("inUse") ? ["使用者正在用 Obsidian"] : [])
+  ];
+}
+
 export const profileRunning = (vault, run = spawnSync) => run("pgrep", ["-f", "--", instancePattern(join(vault, ".vam-app"))]).status !== 1; // 1 = no match; a failed pgrep is unknown
 
 // No Obsidian on this vault's profile or no window open: nothing can be running. Any other failure is an unknown state and refuses.
@@ -126,19 +142,19 @@ export function ownerRunningWork(vault, { command = [fileURLToPath(import.meta.u
   let busy;
   try { busy = JSON.parse(result.stdout); } catch { /* reported below */ }
   if (result.status !== 0 || !Array.isArray(busy)) return [`問不到 Obsidian 裡的外掛有沒有在跑 AI（${(result.stderr || result.error?.message || "沒有回應").trim().split("\n")[0]}）`];
-  return busy.length ? [`Obsidian 正在執行 AI 工作或寫入（${busy.join("、")}）`] : [];
+  return ownerReasons(busy);
 }
 
-// Throws while the owner's Obsidian is running AI work.
+// Throws while there is a reason to wait.
 export function assertOwnerIdle(vault, { probe = ownerRunningWork } = {}) {
   const reasons = probe(vault);
-  if (reasons.length) throw new Error(`Refusing to install into the owner's vault ${vault}: AI work is running or its state is unknown.\n${reasons.map(reason => `- ${reason}`).join("\n")}\nRerun with --update-current --wait-idle (run in background) to install as soon as it ends, or ask the session that opened you to get the owner's 「可以裝」 and rerun with --owner-idle-confirmed.`);
+  if (reasons.length) throw new Error(`Refusing to install into the owner's vault ${vault}: something there would be lost or disturbed, or its state is unknown.\n${reasons.map(reason => `- ${reason}`).join("\n")}\nRerun with --update-current --wait-idle (run in background) to install as soon as it ends, or ask the session that opened you to get the owner's 「可以裝」 and rerun with --owner-idle-confirmed.`);
 }
 
 export const WAIT_IDLE_TIMEOUT_MS = 60 * 60 * 1000;
 export const WAIT_IDLE_INTERVAL_MS = 60 * 1000;
 
-// --wait-idle: re-checks until no AI work is running, then returns; after the timeout it refuses with the current reasons.
+// --wait-idle: re-checks until nothing holds the install, then returns; after the timeout it refuses with the current reasons.
 export function waitOwnerIdle(vault, { timeoutMs = WAIT_IDLE_TIMEOUT_MS, intervalMs = WAIT_IDLE_INTERVAL_MS, clock = Date.now, sleep, probe = ownerRunningWork, out = text => process.stdout.write(text) } = {}) {
   const startedAt = clock();
   let shown = "";
@@ -147,7 +163,7 @@ export function waitOwnerIdle(vault, { timeoutMs = WAIT_IDLE_TIMEOUT_MS, interva
     if (!reasons.length) return;
     if (clock() - startedAt >= timeoutMs) return assertOwnerIdle(vault, { probe });
     const text = reasons.join("\n");
-    if (text !== shown) out(`--wait-idle: AI work is running in the owner's Obsidian; re-checking every ${Math.round(intervalMs / 1000)}s for up to ${Math.round(timeoutMs / 60000)} minutes.\n${reasons.map(reason => `- ${reason}`).join("\n")}\n`);
+    if (text !== shown) out(`--wait-idle: waiting for the owner's Obsidian; re-checking every ${Math.round(intervalMs / 1000)}s for up to ${Math.round(timeoutMs / 60000)} minutes.\n${reasons.map(reason => `- ${reason}`).join("\n")}\n`);
     shown = text;
     sleep(intervalMs);
   }

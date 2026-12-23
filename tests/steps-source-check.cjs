@@ -158,6 +158,11 @@ test('of a compared note only the sentences not confirmed count; they are never 
   assert.deepEqual([views.compared.own, views.unverified], [1, 0]);
 });
 
+test('a line the program wrote under a source is never asked about, and its mark behind a sentence is no sentence', () => {
+  const line = quotes.sourceQuoteLine('zh-TW', URL_A, '全球用量創新高。', true, false);
+  assert.deepEqual(plain(listed(`秘魯用掉 4,120 千袋。 %%vam-q:57105d58%%\n${line}\n    原文：「改過的字。」 [打開網頁](${URL_A}) %%vam-q:57105d58%%`).map(item => item.text)), ['秘魯用掉 4,120 千袋。']);
+});
+
 test('an open sentence says why it is open and which page to look at', () => {
   const detail = `2031 年用量：秘魯 4,120 千袋；奧斯陸 9 千袋。${A}\n\n沒有查到奧斯陸的運量。\n\n海邊有三座塔。\n\n鐵塔高 80 公尺。[c](https://closed.example/x)`;
   const closed = [...sources, { id: 'S9', url: 'https://closed.example/x', status: 'unreadable', text: '' }];

@@ -202,6 +202,7 @@ test('merge-pr: a product change names a complete decision sheet, or says why no
   for (const body of ['DCS: 2026-12-24-made-up', 'DCS: 2026-12-24-quiet-mark 2026-12-24-made-up', 'DCS: ../../secrets']) assert.match(refuse(body), /is not ready: (not on main|no such sheet)/);
   assert.match(refuse('DCS: 2026-12-24-half'), /half is not ready: 「證據」還沒填/);
   assert.equal(refuse('', ['tests/a.cjs', 'docs/x.png', 'README.md', 'scripts/merge-pr.mjs']), '');
+  for (const prompt of ['core/steps/map-chat/a.md', 'ai/prompt-presets/a.md', 'core/blocks/format/a.md', 'experiences/visual-map/steps/a.md']) assert.match(refuse('', [prompt]), /names no decision sheet/);
   for (const file of ['i18n/en.ts', 'styles.css', 'main.ts', 'core/steps/build.ts']) assert.match(refuse('', ['tests/a.cjs', file]), /names no decision sheet/);
 });
 

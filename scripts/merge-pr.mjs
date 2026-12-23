@@ -25,7 +25,8 @@ export function refusal(pr, runs) {
 
 // A change a user can meet must name the decision sheet it follows, so that the finished screen can be traced back to its reason.
 // The sheets and the program that checks them are in the owner's private team repository: one master, nothing copied here.
-const NOT_PRODUCT = /^(tests|docs|scripts|tools|\.github|\.githooks|\.claude)\/|\.md$|^(package(-lock)?|tsconfig|versions|release-channel)\.json$|^(esbuild|eslint)\.config\.mjs$/;
+// Only the .md files at the root are documents: those in core/, ai/ and experiences/ are prompts the product sends.
+const NOT_PRODUCT = /^(tests|docs|scripts|tools|\.github|\.githooks|\.claude)\/|^[^/]+\.md$|^(package(-lock)?|tsconfig|versions|release-channel)\.json$|^(esbuild|eslint)\.config\.mjs$/;
 const TEAM = "repos/kevcltsai/vam-ai-team/contents";
 
 // body: the PR text; files: its changed paths; check(id): "" when that sheet is complete, or what it lacks.

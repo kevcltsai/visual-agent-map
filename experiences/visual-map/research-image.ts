@@ -25,7 +25,7 @@ export interface ImagePorts {
     }
   ): Promise<ImageCandidate[]>;
   /** Keeps the pictures that really load. */
-  probe(found: ImageCandidate[], signal: AbortSignal): Promise<ImageCandidate[]>;
+  probe(found: ImageCandidate[], signal: AbortSignal, minEdge?: number): Promise<ImageCandidate[]>;
   timeoutMs(): number;
 }
 

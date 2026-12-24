@@ -35,11 +35,11 @@ export async function withPagePictures(
   lookup: LookupResult,
   context: TaskContext,
   language: ContentLanguage,
-  ports: Pick<PagePicturePorts, "pageFetch">,
+  ports: Pick<PagePicturePorts, "pageFetch"> | undefined,
   signal: AbortSignal,
   waitMs = WAIT_MS
 ): Promise<LookupResult> {
-  if (!context.switches?.briefPictures || context.researchDepth !== "fast") return lookup;
+  if (!ports || !context.switches?.briefPictures || context.researchDepth !== "fast") return lookup;
   // Only an address the search itself returned, never one read out of its text.
   const returned = new Set(searchedUrlsFromEvents(fetchableSearches(lookup.webEvents)).map(webUrlKey));
   const pages = (lookup.searchedPages ?? [])
@@ -81,7 +81,11 @@ export async function withPagePictures(
       return !seen.has(key) && !!seen.add(key);
     });
     if (!pictures.length) return lookup;
-    return { ...lookup, text: `${lookup.text}\n\n${pagePicturesText(pictures, language)}`, pagePictures: pictures };
+    return {
+      ...lookup,
+      text: `${lookup.text}\n\n${pagePicturesText(pictures, context.outputLanguage ?? language)}`,
+      pagePictures: pictures
+    };
   } finally {
     signal.removeEventListener("abort", stop);
     own.abort();
@@ -112,10 +116,10 @@ export async function placeChosenPictures(
   result: AiResult,
   pictures: readonly PagePicture[] | undefined,
   context: Pick<TaskContext, "detail" | "updateMode">,
-  ports: Pick<PagePicturePorts, "probe">,
+  ports: Pick<PagePicturePorts, "probe"> | undefined,
   signal: AbortSignal
-): Promise<void> {
-  if (!pictures?.length || !result.chosenPictures?.length) return;
+): Promise<AiResult> {
+  if (!ports || !pictures?.length || !result.chosenPictures?.length) return result;
   // The old text of a "top" update stays below the reply as it is; otherwise a picture it had moves to where the writer wants it now.
   const old = imageKeysIn(context.detail);
   const seen =
@@ -127,7 +131,7 @@ export async function placeChosenPictures(
   const again = new Set(chosen.map(({ item }) => imageKey(noteImageLink(item.url))));
   const stay = pictureLinksIn(context.detail, () => true).web.filter(link => !again.has(imageKey(link)));
   const room = MAX_PICTURE_SLOTS - stay.length;
-  if (room <= 0 || !chosen.length) return;
+  if (room <= 0 || !chosen.length) return result;
   const loaded = new Set(
     (
       await ports
@@ -146,7 +150,8 @@ export async function placeChosenPictures(
       slot,
       markdown: imageMarkdown({ ...item, title: cleanImageTitle(slot.want) || cleanImageTitle(item.title) })
     }));
-  if (!placed.length) return;
+  if (!placed.length) return result;
   const detail = placed.reduce((text, { markdown }) => withoutPicture(text, markdown), result.detail);
   result.detail = placePictures(detail, placed, result.decidedTemplate);
+  return result;
 }

@@ -947,9 +947,7 @@ export class TopicRuns {
         // Without looked-up material the call goes online itself, on the look-up model (see AiCallsOptions.webModel).
         job.progress.setModel?.(web && !lookup ? lookupModel : used.model);
         const result = await again(signal, () => ask({ ...job.context, lookup }));
-        const images = this.ports.image?.();
-        if (images) await placeChosenPictures(result, lookup?.pagePictures, job.context, images, signal);
-        return result;
+        return placeChosenPictures(result, lookup?.pagePictures, job.context, this.ports.image?.(), signal);
       };
       // Web switched off: nothing is looked up; the figures are still settled and the cards written at the same time.
       const settled = await staged.look(async (about, lookSignal) => {
@@ -964,9 +962,7 @@ export class TopicRuns {
             observer
           )
         );
-        const pages = this.ports.proof?.();
-        const language = job.context.outputLanguage ?? this.ports.settings().language;
-        return pages ? withPagePictures(found, job.context, language, pages, lookSignal) : found;
+        return withPagePictures(found, job.context, this.ports.settings().language, this.ports.proof?.(), lookSignal);
       }, signal);
       if (settled) {
         let draft: AiResult | undefined;

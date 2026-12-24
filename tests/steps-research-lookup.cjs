@@ -95,7 +95,7 @@ test('a 淺研究 look-up searches once and opens no page; its note has no link 
   assert.ok(!/https?:/.test(body), body);
   assert.ok(!result.detail.includes(CLAIMED));
   assert.ok(sources.includes(`- [Lead page](<${SEARCHED}>)`) && !sources.includes('No new information'), sources);
-  assert.ok(/did not open these pages[\s\S]*Full research[\s\S]*### Update log/.test(sources), 'one line says what they are, above the log');
+  assert.ok(/did not check the text against these pages[\s\S]*Full research[\s\S]*### Update log/.test(sources), 'one line says what they are, above the log');
 });
 
 test('a 淺研究 rewrite keeps the links the note, the task or the user already had, and lists a page once', async () => {
@@ -175,7 +175,7 @@ test('淺研究 again: the pages of the earlier list never get lost or listed tw
   for (const again of ['Text.\n', old.replace('#### Pages', '### Pages'), old.replace('#### Pages the search found', '**Pages the search found**'), old.replace('- [Lead', '1. [Lead'), old.replace('#### Pages the search found', 'Pages the search found:'), old.replace('#### Pages the search found', '#### Search results'), `Text ([x](${SEARCHED})).\n`]) {
     const { result } = await writing(more, again, { researchDepth: 'fast', detail: old });
     assert.equal(result.detail.split('Pages the search found').length, 2, result.detail);
-    assert.equal(result.detail.split('did not open these pages').length, 2, result.detail);
+    assert.equal(result.detail.split('did not check the text against these pages').length, 2, result.detail);
     assert.equal(result.detail.split(SEARCHED).length, 2, result.detail);
     assert.ok(result.detail.includes(`- [New](<${OPENED}>)`));
   }
@@ -198,12 +198,13 @@ test('淺研究: a long line of links does not stall', async () => {
   assert.equal(result.detail.split(SEARCHED).length, 2);
 });
 
-test('a full research takes the 淺研究 line and heading away and keeps the links', async () => {
+for (const before of [false, true]) test(`a full research takes the 淺研究 line and heading away and keeps the links${before ? ', also the line as it was until 2026-12-24' : ''}`, async () => {
   const quick = await lookUp([claudeSearch([SEARCHED])], reply({ facts: [fact({ url: SEARCHED, title: 'Lead page', opened: false })] }), { researchDepth: 'fast', searchOnly: true });
-  const old = (await writing(quick, 'Text.\n', { researchDepth: 'fast' })).result.detail;
+  let old = (await writing(quick, 'Text.\n', { researchDepth: 'fast' })).result.detail;
+  if (before) old = old.replace(translateNote('en', 'note.searched_pages_explained'), 'Quick research only searches and did not open these pages, so it cannot tell which sentence comes from which page. To check them one by one, run Full research.');
   const full = await lookUp([claudeOpen(OPENED)]);
   const { result } = await writing(full, `Rent [r](${OPENED}).\n\n${old}`, { detail: old });
-  assert.ok(!/Pages the search found|did not open these pages/.test(result.detail), result.detail);
+  assert.ok(!/Pages the search found|did not check the text against these pages|did not open these pages/.test(result.detail), result.detail);
   assert.ok(result.detail.includes(`- [Lead page](<${SEARCHED}>)`) && result.detail.includes(`[r](${OPENED})`));
 });
 

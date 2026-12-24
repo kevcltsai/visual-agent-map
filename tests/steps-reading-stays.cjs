@@ -141,3 +141,32 @@ test('folding a branch from a card\'s list leaves the open card open', async () 
   assert.deepEqual(asked, [], 'to 逐層看, showing a card means opening it');
   assert.deepEqual(settle(h), [true, h.ids.a]);
 });
+
+test('a map opens in 逐層看 with its first paint, not with all its cards for a moment', async () => {
+  const h = await chatHarness();
+  h.view.edgeLayer.zonesEl = null; // Nothing was painted yet.
+  h.view.levels.settle();
+  assert.equal(h.view.levels.showing, true);
+});
+
+test('a pinch over the open card does not scroll its text away; an ordinary scroll does its work', () => {
+  const { drawReadingPage } = replay.load('experiences/visual-map/levels/reading-page.ts', { obsidian });
+  const into = dom.element('div'), stopped = [];
+  const card = { id: 'a', title: 'A', line: 'So.', points: '', body: 'Long.', why: '', kind: '', tag: null, change: null, status: 'idle', failed: '', below: [], note: undefined, color: undefined, text: false };
+  drawReadingPage(into, { card, path: [], kids: [], show: 'text', suggested: [], related: false }, { naming: () => false, marks() {}, tools() {}, more() {}, markdown() {}, relatedBack() {} });
+  for (const ctrlKey of [true, false]) into.children[0].fire('wheel', { ctrlKey, preventDefault: () => stopped.push(ctrlKey) });
+  assert.deepEqual(stopped, [true]);
+});
+
+test('Escape closes an open search before it leaves the card, also when the focus is back on the map', async () => {
+  const h = await reading(), key = () => ({ key: 'Escape', target: null, preventDefault() {}, stopPropagation() {} });
+  let left = 0, closed = 0;
+  h.view.levels.escape = () => { left++; return true; };
+  h.view.mapFind.closeMapSearch = () => { closed++; h.view.mapFind.mapSearch = null; };
+  h.view.mapFind.mapSearch = {};
+  h.view.contentEl.ownerDocument = { querySelector: () => null };
+  h.view.onMapKeydown(key());
+  assert.deepEqual([closed, left], [1, 0]);
+  h.view.onMapKeydown(key());
+  assert.deepEqual([closed, left], [1, 1]);
+});

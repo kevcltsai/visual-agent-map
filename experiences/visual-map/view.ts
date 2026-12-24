@@ -992,8 +992,8 @@ export class VisualAgentMapView extends ItemView {
       event.stopPropagation();
       return;
     }
-    // A branch an outline reveal opened for the view (no search box) folds back first; with a search box Esc is the box's.
-    if (event.key === "Escape" && !this.mapFind.mapSearch && this.mapFind.searchOpen) {
+    // An open search closes first, also when the focus went back to the map; so does a branch an outline reveal opened (no box).
+    if (event.key === "Escape" && (this.mapFind.mapSearch || this.mapFind.searchOpen)) {
       event.preventDefault();
       event.stopPropagation();
       this.mapFind.closeMapSearch(false);

@@ -10,7 +10,8 @@ export function readScreen() {
   if (!view) return { leaf: leaf?.getViewType?.() ?? "none", notice, covered: [], picked: [], scroll: {}, panels: {}, cards: 0, count: 0 };
   const reading = all(".vam-level-read")[0], picks = leaf.selection?.state, active = document.activeElement;
   const typing = active && (/^(INPUT|TEXTAREA)$/.test(active.tagName) || active.isContentEditable);
-  const overlay = all(".modal", document).length ? "modal" : all(".menu", document).length ? "menu" : "";
+  // The map switcher and the search for a card are a .prompt.
+  const overlay = all(".modal,.prompt", document).length ? "modal" : all(".menu", document).length ? "menu" : "";
   const onTop = element => {
     const box = element.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + Math.min(box.height / 2, 16);
     return x < 0 || y < 0 || x > innerWidth || y > innerHeight ? null : document.elementFromPoint(x, y);
@@ -23,9 +24,11 @@ export function readScreen() {
     if (!top || element.contains(top) || top.contains(element) || top.closest(".notice,.tooltip,[class*=popover]")) return [];
     return [`${name(element)} ← ${(top.className?.toString() || top.tagName).slice(0, 50)}`];
   });
-  const viewport = leaf.map?.viewport, classes = root => [...root].map(element => `${element.className}${element.ariaPressed ?? ""}${element.checked ?? ""}${element.value ?? ""}`).join().length;
+  const viewport = leaf.map?.viewport,
+    // As one number, by place: the choice going from one button to the next keeps the length of all the names together.
+    classes = root => [...root].map(element => `${element.className}${element.ariaPressed ?? ""}${element.ariaChecked ?? ""}${element.checked ?? ""}${element.value ?? ""}`).join().split("").reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) | 0, 0);
   return {
-    leaf: "map", map: leaf.path?.split("/").at(-2), notice, covered, overlay, count: leaf.map?.nodes.length ?? 0, cards: cards.length,
+    leaf: "map", other: activeDocument === document ? "" : activeDocument.title, menus: all(".menu", document).length, map: leaf.path?.split("/").at(-2), notice, covered, overlay, count: leaf.map?.nodes.length ?? 0, cards: cards.length,
     face: reading ? "讀" : all(".vam-level-card").length ? "逐層" : "全開",
     faces: all(".vam-level-switch").map(element => name(element.querySelector("[aria-pressed=true]") ?? element)).join(),
     // The view the user chose, whether it has a tree to show, and a tool that works on the map's own cards (levels/map-tools.ts).
@@ -39,7 +42,7 @@ export function readScreen() {
     scroll: Object.fromEntries(reading ? [...reading.querySelectorAll("[data-scroll]")].map(element => [element.dataset.scroll, Math.round(element.scrollTop)]) : []),
     camera: viewport ? [Math.round(viewport.x), Math.round(viewport.y), Number(viewport.zoom.toFixed(2))] : null,
     // A fingerprint of everything else, to tell that a press did nothing at all.
-    look: [view.innerText.length, all("*").length, classes(view.querySelectorAll("[class*=is-],[aria-pressed]")), classes(document.querySelectorAll(".modal *,.menu")), document.querySelector(".modal")?.innerText.length ?? 0, (box => box ? `${box.scrollLeft},${box.scrollTop}` : "")(view.querySelector(".vam-viewport"))].join("|")
+    look: [view.innerText.length, all("textarea,input").map(element => element.value).join(), all("*").length, classes(view.querySelectorAll("[class*=is-],[aria-pressed]")), classes(document.querySelectorAll(".modal *,.menu")), document.querySelector(".modal")?.innerText.length ?? 0, (box => box ? `${box.scrollLeft},${box.scrollTop}` : "")(view.querySelector(".vam-viewport"))].join("|")
   };
 }
 

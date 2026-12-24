@@ -328,6 +328,7 @@
     "ui.level_view",
     "ui.level_view_all",
     "ui.list_separator",
+    "ui.map_chat_ghost_label",
     "ui.map_chat_impact_missing",
     "ui.map_chat_plan_blocked_loading",
     "ui.map_chat_plan_blocked_presenting",

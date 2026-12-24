@@ -8,6 +8,8 @@ import { longestStall, readScreen } from "./page.mjs";
 /** Does one step and checks it. Null when what it names is not on the screen. */
 async function play(app, step, before) {
   const errors = app.errors().length;
+  // Obsidian's settings open in a window of their own. While it is the active one, every menu and dialog opens there, out of sight.
+  if (before.screen.other) await app.inApp(() => window.app.setting?.close?.());
   await app.inApp(longestStall);
   if (!(await perform(app, step))) return null;
   // A save can come a moment after the press: wait until two copies are the same.

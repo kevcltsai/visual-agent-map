@@ -60,6 +60,8 @@ export interface ReadingActions {
 export function drawReadingPage(parent: HTMLElement, page: ReadingPage, actions: ReadingActions): HTMLElement {
   const { card, path, kids } = page;
   const root = parent.createDiv("vam-read-page");
+  // A pinch on the trackpad arrives as a wheel with Ctrl: it zooms the map, and here it must not scroll the text away.
+  root.addEventListener("wheel", event => event.ctrlKey && event.preventDefault(), { passive: false });
   actions.relatedBack(root);
   drawPath(root, path, actions);
   const head = root.createDiv("vam-read-head");

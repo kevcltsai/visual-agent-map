@@ -25,9 +25,10 @@ export function judge(step, before, after, files, errors) {
   const jump = before.map !== after.map ? `換到別張圖 ${after.map}` : before.face !== after.face ? `${before.face} → ${after.face}` : before.read !== after.read ? `${place(before)} → ${place(after)}` : "";
   // Only the switch leaves 逐層看, and the tools a user starts by hand: never the AI, a run, a menu or a key.
   if (before.face !== "全開" && after.face === "全開" && before.map === after.map && after.chose === "levels" && after.trees && !after.tool) add("自己跳到摘要全開", `${before.face} → 全開`);
-  // Writing to the chat ends such a tool: coming back to the card is right.
-  if (jump && STAYS.has(step.kind) && !(step.kind === "say" && before.tool)) add("畫面跳走", jump);
-  if (jump && escape && !/^新卡片/.test(before.read) && (before.overlay || before.typing || before.popover || before.picking || before.panels.search)) add("Esc 多做了一步", `本來只該關掉最上面那一層，卻 ${jump}`);
+  // A press elsewhere or Escape ends such a tool, and 逐層看 comes back: right only when a tool was on and is over.
+  const back = before.tool && !after.tool && before.face === "全開" && after.face !== "全開" && before.map === after.map;
+  if (jump && STAYS.has(step.kind) && !back) add("畫面跳走", jump);
+  if (jump && escape && !back && !/^新卡片/.test(before.read) && (before.overlay || before.typing || before.popover || before.picking || before.panels.search)) add("Esc 多做了一步", `本來只該關掉最上面那一層，卻 ${jump}`);
   if (!jump && STAYS.has(step.kind) && before.faces && after.faces && before.faces.split(",")[0] !== after.faces.split(",")[0]) add("看法自己換了", `${before.faces} → ${after.faces}`);
   if (!jump && ((STAYS.has(step.kind) && !["wheel", "size"].includes(step.kind)) || (escape && before.overlay)))
     for (const [part, top] of Object.entries(before.scroll)) if (part in after.scroll && Math.abs(after.scroll[part] - top) > 60) add("捲動位置跑掉", `${part} ${top} → ${after.scroll[part]}`);
@@ -41,7 +42,7 @@ export function judge(step, before, after, files, errors) {
   if (after.count < before.count && before.map === after.map && !["menu", "button", "key", "drag", "tab"].includes(step.kind)) add("卡片變少", `${before.count} → ${after.count}`);
   if (!after.read && !after.cards && before.cards && !["pan", "zoom", "wheel", "button", "size"].includes(step.kind)) add("畫面上一張卡都沒有", `${before.cards} → 0`);
   for (const text of after.covered) if (!before.covered.includes(text)) add("按鈕被蓋住", text);
-  if (escape && before.overlay && before.overlay === after.overlay && before.modal === after.modal && !before.typing) add("Esc 關不掉", before.modal || before.overlay);
+  if (escape && before.overlay && before.overlay === after.overlay && before.modal === after.modal && !(after.menus < before.menus) && !before.typing) add("Esc 關不掉", before.modal || before.overlay);
   // Buttons only: a menu entry that opens a further menu leaves everything else as it was.
   if (step.kind === "button" && !step.twice && !step.chosen && !files.length && same(before, after)) add("按了沒反應", describe(step));
   return found;

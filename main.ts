@@ -421,7 +421,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       content
     });
   }
-  /** The editor menu item and the command of "find another picture" (no public API for a picture's menu in reading mode). */
+  /** The editor menu item and the command of "find another picture" (a right click on the picture itself: `watchPictures`). */
   private registerBookRefind(): void {
     const refind = this.bookNoteView.watchPictures(this, this.bookRefindSlot);
     this.registerEvent(
@@ -433,7 +433,7 @@ export default class VisualAgentMapPlugin extends Plugin {
           item
             .setTitle(t(running ? "ui.book_refind_cancel" : "ui.book_refind_menu"))
             .setIcon("image")
-            .onClick(() => refind.press(at.path, at.url))
+            .onClick(() => refind.press(at.path, at.url, running))
         );
       })
     );

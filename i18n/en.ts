@@ -1447,7 +1447,7 @@ export const en = {
   "ui.map_chat_input_context_placeholder": "How would you like to continue?",
   "ui.map_chat_refs_more_0": "+{0} more",
   "ui.map_chat_send": "Send",
-  "ui.map_chat_improve": "✨ Complete my prompt",
+  "ui.map_chat_improve": "✨ Complete it",
   "ui.map_chat_improve_busy": "✨ Writing…",
   "ui.map_chat_improve_cancel": "Click or press Esc to cancel",
   "ui.map_chat_improve_head": "✨ Suggested wording",

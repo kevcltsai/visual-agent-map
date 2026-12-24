@@ -11,24 +11,30 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MAP = "experiences/visual-map/", SCENES = "tests/steps-screen-marks.cjs", CHECK = "tests/screen-marks.mjs", CHECKER = "scripts/check-screen-marks.mjs", DRIVER = "tests/support-screen-marks.cjs";
 export const WATCHED = ["scripts/break-tests.mjs", "scripts/screen-marks.json", CHECKER, SCENES, CHECK, DRIVER];
-/** What is broken, where, and the test that must fail then. `from` stands in the file once. */
+/** What is broken, where, and the test that must fail then (the last word: only its tests with that name). `from` stands in the file once. */
 export const BREAKS = [
-  ["the ✕ of the just written cards does nothing", MAP + "research-paint.ts", '"click", () => store.seeAll(mapId)', '"click", () => {}', SCENES],
-  ["it takes a card with it", MAP + "research-paint.ts", '"click", () => store.seeAll(mapId)', '"click", () => { store.seeAll(mapId); this.notes.delete("c1"); }', SCENES],
-  ["it clears one card", MAP + "just-done.ts", "this.state(mapId).done.clear();\n    this.steps.delete(mapId);", "this.state(mapId).done.delete([...this.state(mapId).done][0]);\n    this.steps.delete(mapId);", SCENES],
-  ["a second line of the same mark stays behind", MAP + "research-paint.ts", "if (!length) return;\n    parent.addClass(\"has-run\");\n    const label = t(\"ui.just_done_0\"", "parent.createSpan({ text: t(\"ui.just_done_0\", 3) });\n    if (!length) return;\n    parent.addClass(\"has-run\");\n    const label = t(\"ui.just_done_0\"", SCENES],
-  ["the ✕ of the rest is forgotten on closing", MAP + "just-done.ts", "state.rest = null;\n    this.changed(mapId);", "state.rest = null;", SCENES],
-  ["the ✕ of the replaced texts clears one", MAP + "just-done.ts", 'dropReplaced(mapId: string): void {\n    const state = this.state(mapId);\n    state.left = state.left.filter(item => item.kind !== "unsure");', 'dropReplaced(mapId: string): void {\n    const state = this.state(mapId);\n    state.left = state.left.slice(1);', SCENES],
-  ["failed cards come back after they were cleared", MAP + "just-done.ts", "for (const id of failed) state.quiet.add(id);", "void failed;", SCENES],
-  ["closing the list leaves all of it", MAP + "just-done.ts", 'sawList(mapId: string): void {\n    const state = this.state(mapId);\n    state.left = state.left.filter(item => item.kind === "unsure");', "sawList(mapId: string): void {\n    const state = this.state(mapId);\n    void state;", SCENES],
-  ["the × of the title bar closes the first card's only", MAP + "title-suggest.ts", "closeHints(this.plugin, waitingKeys);", "closeHints(this.plugin, waitingKeys.slice(0, 1));", SCENES],
-  ["the × of the tree bar does nothing", MAP + "structure-review-control.ts", "closeHints(this.plugin, this.treeProposalKeys());\n    this.host.render();", "this.host.render();", SCENES],
-  ["closed hints are not saved", "core/closed-hints.ts", "withClosedHints(store.settings.closedHints, keys);\n  void store.saveSettings();", "withClosedHints(store.settings.closedHints, keys);", SCENES],
-  ["the × of the outline bar does nothing", MAP + "outline-ai-draft.ts", "this.task = null;\n        draft.notice?.hide();", "draft.notice?.hide();", SCENES],
-  ["one notice for each card in another language", "ui/other-language-notice.ts", "shown?.notice.containerEl?.isConnected ?", "shown?.notice.containerEl?.isConnected === null ?", SCENES],
-  ["the driver does not open Obsidian again", DRIVER, "left = Math.max(now, later)", "left = now", SCENES],
-  ["the driver does not look at the notes", DRIVER, "if (!done?.same) continue;", "if (!done) continue;", SCENES],
-  ["a text no scene shows is hung under a mark", "scripts/screen-marks.json", '"ui.just_done_0"', '"ui.just_done_0", "ui.cancel"', SCENES],
+  ["the ✕ of the just written cards does nothing", MAP + "research-paint.ts", '"click", () => store.seeAll(mapId)', '"click", () => {}', SCENES, "just-done"],
+  ["it takes a card with it", MAP + "research-paint.ts", '"click", () => store.seeAll(mapId)', '"click", () => { store.seeAll(mapId); this.notes.delete("c1"); }', SCENES, "just-done"],
+  ["it clears one card", MAP + "just-done.ts", "this.state(mapId).done.clear();\n    this.steps.delete(mapId);", "this.state(mapId).done.delete([...this.state(mapId).done][0]);\n    this.steps.delete(mapId);", SCENES, "just-done"],
+  ["a second line of the same mark stays behind", MAP + "research-paint.ts", "if (!length) return;\n    parent.addClass(\"has-run\");\n    const label = t(\"ui.just_done_0\"", "parent.createSpan({ text: t(\"ui.just_done_0\", 3) });\n    if (!length) return;\n    parent.addClass(\"has-run\");\n    const label = t(\"ui.just_done_0\"", SCENES, "just-done"],
+  ["the ✕ of the rest is forgotten on closing", MAP + "just-done.ts", "state.rest = null;\n    this.changed(mapId);", "state.rest = null;", SCENES, "research-rest"],
+  ["the ✕ of the replaced texts clears one", MAP + "just-done.ts", 'dropReplaced(mapId: string): void {\n    const state = this.state(mapId);\n    state.left = state.left.filter(item => item.kind !== "unsure");', 'dropReplaced(mapId: string): void {\n    const state = this.state(mapId);\n    state.left = state.left.slice(1);', SCENES, "run-left"],
+  ["failed cards come back after they were cleared", MAP + "just-done.ts", "for (const id of failed) state.quiet.add(id);", "void failed;", SCENES, "run-left"],
+  ["closing the list leaves all of it", MAP + "just-done.ts", 'sawList(mapId: string): void {\n    const state = this.state(mapId);\n    state.left = state.left.filter(item => item.kind === "unsure");', "sawList(mapId: string): void {\n    const state = this.state(mapId);\n    void state;", SCENES, "run-left"],
+  ["the × of the title bar closes the first card's only", MAP + "title-suggest.ts", "closeHints(this.plugin, waitingKeys);", "closeHints(this.plugin, waitingKeys.slice(0, 1));", SCENES, "title-bar"],
+  ["the × of the tree bar does nothing", MAP + "structure-review-control.ts", "closeHints(this.plugin, this.treeProposalKeys());\n    this.host.render();", "this.host.render();", SCENES, "tree-bar"],
+  ["closed hints are not saved", "core/closed-hints.ts", "withClosedHints(store.settings.closedHints, keys);\n  void store.saveSettings();", "withClosedHints(store.settings.closedHints, keys);", SCENES, "title-bar"],
+  ["the × of the outline bar does nothing", MAP + "outline-ai-draft.ts", "this.task = null;\n        draft.notice?.hide();", "draft.notice?.hide();", SCENES, "outline-bar"],
+  ["putting all tags away puts one away", MAP + "card-marks.ts", '"list-x", all)', '"list-x", all.slice(0, 1))', SCENES, "tag-"],
+  ["of more than 500 closed in one press the first are forgotten", "core/closed-hints.ts", "Math.max(KEPT, added.size)", "500", SCENES, "bars-over-500"],
+  ["skip all skips one", MAP + "book-must-list.ts", "left.map(item => item.ref),", "left.slice(0, 1).map(item => item.ref),", SCENES, "book-must"],
+  ["skip all leaves a count to close", MAP + "book-bar.ts", "if (on && (!advisory || hints.closed))", "if (false)", SCENES, "book-must"],
+  ["all chapters checked removes one tag", MAP + "card-book-face.ts", "run: done(all)", "run: done(all.slice(0, 1))", SCENES, "book-seam"],
+  ["the × of the notices of a book does nothing", MAP + "book-bar.ts", "        closeHints(this.plugin, keys);\n        this.host.render();", "        this.host.render();", SCENES, "book-left"],
+  ["one notice for each card in another language", "ui/other-language-notice.ts", "shown?.notice.containerEl?.isConnected ?", "shown?.notice.containerEl?.isConnected === null ?", SCENES, "other-language"],
+  ["the driver does not open Obsidian again", DRIVER, "left = Math.max(now, later)", "left = now", SCENES, "the driver itself"],
+  ["the driver does not look at the notes", DRIVER, "if (!done?.same) continue;", "if (!done) continue;", SCENES, "the driver itself"],
+  ["a text no scene shows is hung under a mark", "scripts/screen-marks.json", '"ui.just_done_0"', '"ui.just_done_0", "ui.cancel"', SCENES, "just-done"],
   ["the check lets a red one call itself something else", CHECKER, 'was.get(mark.id)?.red && !mark.red && mark.kind !== "tell"', "false", CHECK],
   ["the check lets a new mark say it can not be tried", CHECKER, "base && (mark.notTried || mark.red?.notTried)", "false && (mark.notTried || mark.red?.notTried)", CHECK],
   ["the check lets a new text say no scene shows it", CHECKER, "base && !was.get(mark.id)?.notShown?.[key]", "false", CHECK],
@@ -41,7 +47,7 @@ export const BREAKS = [
   ["the check asks for no scene", CHECKER, "if (!scenes.has(mark.id)) problems.push(", "if (false) problems.push(", CHECK],
   ["the check lets a new red one in", CHECKER, "if (base && !was.get(mark.id)?.red) problems.push(", "if (false) problems.push(", CHECK],
   ["the check overlooks a notice that stays", CHECKER, "if (now[part] > known) problems.push(", "if (false) problems.push(", CHECK]
-].map(([name, file, from, to, test]) => ({ name, file, from, to, test }));
+].map(([name, file, from, to, test, named]) => ({ name, file, from, to, test, named }));
 
 /** The checkout without what these tests do not read; node_modules and .git are only linked. */
 function copy() {
@@ -52,10 +58,10 @@ function copy() {
   }
   return to;
 }
-const run = (cwd, test) => new Promise(done => {
+const run = (cwd, test, named) => new Promise(done => {
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT; // Inside a test run, a child would report to it instead of failing.
-  const child = spawn(process.execPath, ["--test", test], { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(process.execPath, ["--test", ...(named ? [`--test-name-pattern=${named}`] : []), test], { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
   let out = "";
   for (const stream of [child.stdout, child.stderr]) stream.on("data", data => { out += data; });
   child.on("close", code => done({ code, out }));
@@ -72,7 +78,7 @@ export async function breakAll(breaks = BREAKS) {
         const file = path.join(dir, one.file), whole = readFileSync(file, "utf8");
         if (whole.split(one.from).length !== 2) { missed.push(`${one.name}: the text to break is not once in ${one.file}. Correct it in scripts/break-tests.mjs.`); continue; }
         writeFileSync(file, whole.replace(one.from, () => one.to));
-        const result = await run(dir, one.test);
+        const result = await run(dir, one.test, one.named);
         writeFileSync(file, whole);
         if (noticed(result)) checked.push(one.name);
         else missed.push(`${one.name} (${one.file}): ${one.test} ${result.code ? "could not run" : "still passes"}.`);

@@ -246,6 +246,9 @@ export class BookBar {
     const rerunAsk = this.chapterRewrite.rerunAskFor(path);
     // Giving up an unfinished book takes its own tree away; a finished one only becomes a plain mind map.
     const ownTree = state.mode !== "done" && !!bookTreeRemoval(map);
+    const { runId } = read.data;
+    const { advisory } = state.ai;
+    const hints = this.hintsOf(runId, advisory);
     const bar = renderBookBar(toolbar, state, {
       stop: () => void this.bookEntry(() => this.plugin.stopBookPipeline(path, { saved: true })),
       showSettings: () => void this.host.bookStart().showBookSettings(),
@@ -311,10 +314,17 @@ export class BookBar {
       },
       openChapter: nodeId => void this.openBookChapter(nodeId),
       openIssues: () => void this.openBookOpenIssues(),
-      hints: this.hintsOf(read.data.runId, state.ai.advisory),
+      hints,
       skipItem: {
         set: (ref, on) => void this.skipBookItem(path, ref, on),
-        recent: ref => !!this.bookSkipped?.items.has(JSON.stringify(ref))
+        recent: ref => !!this.bookSkipped?.items.has(JSON.stringify(ref)),
+        setAll: (refs, on) => {
+          // What was just skipped counts as hints: with no other hint open, that count needs no second press.
+          if (on && (!advisory || hints.closed))
+            closeHints(this.plugin, [hintKey("book", runId, String(advisory + refs.length))]);
+          void this.skipAllBookItems(path, refs, on);
+        },
+        all: this.bookSkipped?.all ?? []
       },
       undoStructure: ids => void this.bookStructurePanel.undoBookStructure(path, ids),
       ...(state.length ? { length: this.bookStructurePanel.bookLengthControl() } : {}),
@@ -444,13 +454,24 @@ export class BookBar {
     if (!this.closed) this.render();
   }
   /** The things skipped since this map was opened or the last round began: their rows stay, with the way back. */
-  private bookSkipped: { path: string; items: Set<string> } | null = null;
+  private bookSkipped: { path: string; items: Set<string>; all?: readonly BookItemRef[] } | null = null;
   private async skipBookItem(path: string, ref: BookItemRef, on: boolean): Promise<void> {
     await this.bookEntry(() => this.plugin.bookPipelineRuns.skipBookItem(path, ref, on));
     if (this.closed || this.session.path !== path) return;
-    const items = this.bookSkipped?.path === path ? this.bookSkipped.items : new Set<string>();
+    const { items, all } = this.bookSkipped?.path === path ? this.bookSkipped : { items: new Set<string>() };
     if (on) items.add(JSON.stringify(ref));
-    this.bookSkipped = { path, items };
+    this.bookSkipped = { path, items, ...(all ? { all } : {}) };
+    await this.rereadBookRun();
+  }
+  /** Everything left at once: one line stays, with the way back for all of it. */
+  private async skipAllBookItems(path: string, refs: readonly BookItemRef[], on: boolean): Promise<void> {
+    let done = false;
+    await this.bookEntry(async () => {
+      await this.plugin.bookPipelineRuns.skipBookItem(path, refs, on);
+      done = true;
+    });
+    if (!done || this.closed || this.session.path !== path) return;
+    this.bookSkipped = on ? { path, items: new Set(), all: refs } : null;
     await this.rereadBookRun();
   }
   /** Sharing a book that still has must-fix problems: one reminder per book and session, listing them; sharing is never blocked. */

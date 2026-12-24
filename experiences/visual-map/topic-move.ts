@@ -33,6 +33,7 @@ import { treeOrderAfterDrop, withTreeOrder } from "./tree-order";
 import type { Zone } from "./tree-zones";
 import { sideFromOffset } from "../../layouts/balanced";
 import { TopicTreeModal } from "../../ui/modals/topic-tree-modal";
+import { branchMovesOf } from "./branch-refit/branch-moves";
 import { RecentlyRemoved } from "./recently-removed";
 import { type OutlineMove } from "../../ui/outline-view";
 import { type TFile, type App } from "obsidian";
@@ -116,6 +117,10 @@ export class TopicMove {
   private get presentationSession(): PresentationSession {
     return this.host.presentationSession();
   }
+  /** These branches go under another card: their texts can be fitted to it (branch-refit.ts). */
+  private leaving(ids: readonly string[]): void {
+    if (this.map) branchMovesOf(this.plugin).leaving(this.map, ids);
+  }
   /** True when the branch root leaves a parent that grows in the way `target` grows (balanced: on the same side), so a batch move can carry that branch whole. */
   private growsLikeTarget(map: MapDocument, root: MapNode, target: MapNode): boolean {
     const way = branchDirectionResolver(
@@ -195,6 +200,7 @@ export class TopicMove {
   /** Moves one topic and its branch under a new parent, in one undo step. */
   async moveTopic(node: MapNode, parent: MapNode): Promise<void> {
     if (!this.runAvailability.mergeUnlocked([node.id, parent.id])) return;
+    this.leaving([node.id]);
     await this.mapWrite.mapChange(map => {
       if (!canParent(map.nodes, node.id, parent.id)) throw new Error(t("ui.circular_links_are_not_allowed"));
       // The siblings first take the order on screen, so the moved topic's place among them in the map's order is what is seen.
@@ -265,6 +271,7 @@ export class TopicMove {
   async chatMoveBefore(node: MapNode, parent: MapNode, before: MapNode): Promise<boolean> {
     if (!this.runAvailability.mergeUnlocked([node.id, parent.id])) return false;
     const box = { placed: false };
+    this.leaving([node.id]);
     await this.mapWrite.mapChange(map => {
       const moving = map.nodes.find(item => item.id === node.id);
       const target = map.nodes.find(item => item.id === parent.id);
@@ -467,6 +474,7 @@ export class TopicMove {
     if (!this.map) return;
     if (this.host.offTab([...(target ? [target.id] : []), ...roots.map(root => root.id)])) return;
     if (!this.runAvailability.mergeUnlocked([...(target ? [target.id] : []), ...roots.map(root => root.id)])) return;
+    this.leaving(roots.map(root => root.id));
     await this.mapWrite.mapChange(map => {
       const moved = new Set<string>();
       const branchOf = new Map<string, Set<string>>();

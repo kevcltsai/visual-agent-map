@@ -15,10 +15,13 @@ export interface LedgerPush {
   /** The map paths the change touched. */
   paths: readonly string[];
   entry: LedgerHandlers;
+  /** What the undo button calls it; absent for a cut. */
+  label?: string;
 }
 export interface LedgerView {
   id: string;
   paths: readonly string[];
+  label?: string;
   status: LedgerStatus;
 }
 export type LedgerRunResult =
@@ -34,6 +37,7 @@ interface Slot {
   id: string;
   paths: readonly string[];
   entry: LedgerHandlers;
+  label?: string;
   status: LedgerStatus;
   running: boolean;
 }
@@ -48,6 +52,7 @@ export class CrossMapLedger {
       id: input.id,
       paths: Object.freeze([...new Set(input.paths)]),
       entry: input.entry,
+      ...(input.label === undefined ? {} : { label: input.label }),
       status: "applied",
       running: false
     });
@@ -59,7 +64,12 @@ export class CrossMapLedger {
   entriesFor(path: string): LedgerView[] {
     return this.slots
       .filter(slot => slot.paths.includes(path))
-      .map(slot => ({ id: slot.id, paths: slot.paths, status: slot.status }));
+      .map(slot => ({
+        id: slot.id,
+        paths: slot.paths,
+        status: slot.status,
+        ...(slot.label === undefined ? {} : { label: slot.label })
+      }));
   }
 
   statusOf(id: string): LedgerStatus | undefined {

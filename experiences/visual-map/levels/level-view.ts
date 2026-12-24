@@ -149,6 +149,8 @@ export class LevelView {
   private lent: { own: Camera; camera: Camera } | null = null;
   /** The camera as this view set it: still the same means nobody moved the map. */
   private framed: Camera | null = null;
+  /** Drawn last with notes still to come: framed anew with them, unless the user moved the map meanwhile. */
+  private loading = false;
   /** The tree it was last set to. */
   private framedRoot = "";
   private layer: HTMLElement | null = null;
@@ -455,7 +457,7 @@ export class LevelView {
     if (this.at && this.show === "kids" && !this.trees.get(this.rootOf.get(this.at)!)!.tree.kids(this.at).length)
       this.show = "text";
     this.draw();
-    if (this.host.cardMenu().cardMenuWhileLoading()) this.framed = null;
+    this.loading = this.host.cardMenu().cardMenuWhileLoading();
     this.watchFor(stageEl, viewportEl);
     this.endPicking();
   }
@@ -533,7 +535,7 @@ export class LevelView {
       canvas?.closest(".vam-view")?.toggleClass("is-reading-card", this.reading && this.flows);
       if (move) this.host.relatedJumps().paintBack();
     }
-    if (!this.framed) this.frame();
+    if (!this.framed || (this.loading && sameCamera(this.map?.viewport, this.framed))) this.frame();
     this.host.edgeLayer().drawTreeZones();
     this.placeSwitches();
     this.paintLive();

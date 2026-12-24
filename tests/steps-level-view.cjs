@@ -567,6 +567,29 @@ test('the open card is removed: the one above it opens, and Undo opens the card 
   assert.equal(levels.readingId, h.id('A'));
 });
 
+test('a card is removed after the notes came in: the map stays where the user dragged it, and is framed anew only while nobody moved it', async () => {
+  const h = await harness({ more: [['C', 800]] }), { levels, map } = h.view;
+  Object.assign(h.view.mapCanvas, { viewportEl: Object.assign(dom.element('div'), { clientWidth: 1000, clientHeight: 800 }), stageEl: dom.element('div') });
+  // Only the camera counts here, not what is drawn.
+  for (const part of ['arrange', 'drawWhole', 'placeSwitches', 'paintLive', 'paintPicks', 'takeKeys', 'watchFor']) levels[part] = () => {};
+  h.view.edgeLayer.drawTreeZones = () => {};
+  let loading = true, framed = 0;
+  h.view.cardMenu.cardMenuWhileLoading = () => loading;
+  levels.frame = () => { framed++; levels.framed = { ...map.viewport }; };
+  const paint = () => { levels.settle(); levels.paintAll(); };
+  paint();
+  loading = false;
+  paint();
+  assert.equal(framed, 2, 'once more with the notes');
+  loading = true;
+  paint();
+  loading = false;
+  map.viewport = { ...map.viewport, y: map.viewport.y - 200 };
+  map.nodes = map.nodes.filter(n => n.id !== h.id('C'));
+  paint();
+  assert.equal(framed, 2, 'dragged by the user: it stays');
+});
+
 test('the topic of the map opens with the conclusions of the cards below it, like any other card, and its text is one tab away', async () => {
   const h = await harness(), { levels } = h.view, root = h.id('Root');
   levels.settle();

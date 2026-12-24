@@ -101,17 +101,11 @@ export class ResearchStatus {
           } catch {
             // No sources: the batch runs on the topics alone.
           }
-          await this.multiResearch.startMultiResearch(
-            { ...request, ...(referenceGroups.length ? { referenceGroups } : {}) },
-            retryBatchKey,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            { sourcesRead }
-          );
+          await this.multiResearch.startMultiResearch({
+            request: { ...request, ...(referenceGroups.length ? { referenceGroups } : {}) },
+            retryOf: retryBatchKey,
+            sourcesRead
+          });
         })(),
       this.uiParts.fieldLinks(),
       names.length >= 2 ||
@@ -176,8 +170,8 @@ export class ResearchStatus {
         referenceGroups = undefined;
       }
     }
-    await this.multiResearch.startMultiResearch(
-      {
+    await this.multiResearch.startMultiResearch({
+      request: {
         requirements: kept?.requirements ?? "",
         ...(kept?.noOwnRequest ? { noOwnRequest: true as const } : {}),
         ...(kept?.noteStyle ? { noteStyle: kept.noteStyle } : {}),
@@ -186,15 +180,10 @@ export class ResearchStatus {
         ...(referenceGroups?.length ? { referenceGroups } : {}),
         model
       },
-      retryBatchKey,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      { userWords: kept?.userWords ?? [], sourcesRead }
-    );
+      retryOf: retryBatchKey,
+      userWords: kept?.userWords ?? [],
+      sourcesRead
+    });
   }
   /** Selects the failed topics and opens the multi-research dialog so the owner can pick another model. */
   private retryFailed(batchKey: string): void {

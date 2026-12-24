@@ -193,7 +193,7 @@ test('the view entries refuse a locked topic before the AI: the topic chat and m
   assert.match(h.notices.at(-1) ?? '', LOCKED_NOTICE, 'the topic chat is not opened');
   assert.equal(h.view.topicChatRequest.topicChatOpen ?? null, null, 'no topic chat window is open on a locked topic');
   h.view.selection.replaceMulti([a.id, b.id]);
-  await h.view.multiResearch.startMultiResearch({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
+  await h.view.multiResearch.startMultiResearch({ request: { requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false } });
   await until(() => h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
   assert.deepEqual(h.calls.map(call => call.title), ['B'], 'only the unlocked topic reaches the provider');
   assert.notEqual((await h.repo.readNote(a.path)).summary, 'AI summary');
@@ -207,7 +207,7 @@ test('multi research leaves the final-question card out (the program integrates 
   await h.view.mapWrite.hydrate();
   assert.equal(h.view.cardContext.isFinalQuestionId(q.id), true, 'fixture: Q is the final question');
   h.view.selection.replaceMulti([q.id, b.id]);
-  await h.view.multiResearch.startMultiResearch({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
+  await h.view.multiResearch.startMultiResearch({ request: { requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false } });
   await until(() => h.view.plugin.expansionBatches.get(`multi-research:${MAP}`)?.status === 'completed');
   assert.deepEqual(h.calls.map(call => call.title), ['B'], 'only the ordinary card reaches the provider');
   assert.notEqual((await h.repo.readNote(q.path)).summary, 'AI summary');

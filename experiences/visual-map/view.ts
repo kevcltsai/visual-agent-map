@@ -4883,7 +4883,7 @@ export class VisualAgentMapView extends ItemView {
       selection: () => this.selection,
       chat: () => this.chat,
       closed: () => this.closed,
-      startMultiResearch: (...args) => this.multiResearch.startMultiResearch(...args)
+      startMultiResearch: batch => this.multiResearch.startMultiResearch(batch)
     }));
   }
   private chatExpanderState?: ChatExpander;

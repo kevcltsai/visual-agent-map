@@ -7,7 +7,7 @@ import { researchMediaLine, type TopicChatWork, type SubtreeChainOutcome } from 
 import { ChatExpander } from "./chat-expand";
 import { expandFailureLine } from "./map-chat";
 import { requestedLevels } from "../../core/expand-levels";
-import { addTally, researchWebText, tallyResearch, type ResearchWebTally } from "./chat-research-run";
+import { researchWebText, tallyResearch, type ResearchWebTally } from "./chat-research-run";
 import type { TopicChatRequest } from "./topic-chat-request";
 import type { MapWrite } from "./map-write";
 import type { NoteWriteRecord } from "./note-write-record";
@@ -268,17 +268,14 @@ export class TopicChatTurns {
   ): Promise<void> {
     // A batch takes no additions while it runs: they wait and go back into the field.
     steers.live(false);
-    const web: ResearchWebTally = { searches: 0 };
     const key = `brief:${this.host.session().path}:${node.id}`;
     const stop = (): void => this.plugin.expansionCoordinator.stop(key);
     controller.signal.addEventListener("abort", stop, { once: true });
-    const outcome = await this.host
-      .researchAll()
-      .runBriefs([node.id], tally => addTally(web, tally), controller.signal, key, text);
+    const outcome = await this.host.researchAll().runBriefs([node.id], controller.signal, key, text);
     controller.signal.removeEventListener("abort", stop);
     if (outcome.kind === "settled" && outcome.succeeded) {
       if (live()) await this.mapWrite.hydrate();
-      const line = [t("ui.topic_chat_research_done"), researchWebText(web)].filter(Boolean).join(" ");
+      const line = [t("ui.topic_chat_research_done"), researchWebText(outcome.web)].filter(Boolean).join(" ");
       this.settleTopicChat(entry, line, live, true, "done");
     } else if (controller.signal.aborted || (outcome.kind === "settled" && outcome.stopped && !outcome.failed))
       this.settleTopicChat(entry, t("ui.topic_chat_stopped"), live, false, "stopped");

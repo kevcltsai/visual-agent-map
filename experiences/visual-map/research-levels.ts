@@ -371,7 +371,7 @@ export class ResearchLevels {
     const { path } = this.session;
     const outcome = await this.host
       .researchAll()
-      .runBriefs([id], undefined, new AbortController().signal, `brief:${path}:${id}`, requirements);
+      .runBriefs([id], new AbortController().signal, `brief:${path}:${id}`, requirements);
     if (outcome.kind !== "settled") return false;
     if (!this.host.closed() && this.session.map?.id === map.id) await this.host.mapWrite().hydrate();
     return outcome.succeeded > 0;
@@ -525,7 +525,7 @@ export class ResearchLevels {
     const writes = this.host.noteRecord().collectWrites(paths);
     let outcome: ChatResearchOutcome;
     try {
-      outcome = await this.host.researchAll().runBriefs(ids, undefined, signal);
+      outcome = await this.host.researchAll().runBriefs(ids, signal);
     } finally {
       writes.end();
     }

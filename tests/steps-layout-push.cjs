@@ -258,3 +258,17 @@ test('tidy branch: cards hidden under a collapsed card keep no room', () => {
   assert.equal(y('c') - y('b'), y('b') - y('a'));
   assert.ok(y('c') - y('a') < 400, 'siblings sit close: no room kept for the four hidden cards');
 });
+
+test('spare: a push stops at the first gap that takes it, keeps the order of the siblings and leaves nothing covered', () => {
+  // s1 grew over s2; s3 stands close to s2, s4 far below, s4's own child too.
+  const nodes = [node('root', null, 0, 0), node('s1', 'root', 360, 0), node('s2', 'root', 360, 150), node('s3', 'root', 360, 270), node('s4', 'root', 360, 1500), node('s4k', 's4', 720, 1500)];
+  const over = { heights: { s1: 200 } };
+  const all = run(nodes, ['s1'], over); assert.equal(pos(all, 's4')[1] > 1500, true, 'without it the whole rest of the column goes along');
+  const result = run(nodes, ['s1'], { ...over, opts: { spare: true } });
+  assert.deepEqual(['s2', 's3', 's4', 's4k'].map(id => pos(result, id)[1]), [224, 344, 1500, 1500]);
+  // A small gap: s3 may not be jumped over, it goes along.
+  const tight = nodes.map(item => (item.id === 's3' ? { ...item, y: 290 } : item));
+  const kept = run(tight, ['s1'], { ...over, opts: { spare: true } });
+  assert.deepEqual(['s2', 's3', 's4'].map(id => pos(kept, id)[1]), [224, 364, 1500]);
+  noOverlap(kept, heights({ s1: 200 }));
+});

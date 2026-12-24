@@ -20,7 +20,7 @@ export function readScreen() {
   const tools = `.vam-toolbar button,.vam-zoom-controls button,${reading ? "" : ".vam-level-switch button,"}.vam-read-pick button,.vam-map-chat-close`;
   const covered = overlay ? [] : all(tools).flatMap(element => {
     const top = onTop(element);
-    if (!top || element.contains(top) || top.contains(element) || top.closest(".notice,.tooltip,[class*=popover]")) return [];
+    if (!top || element.contains(top) || top.contains(element) || top.closest(".notice,.tooltip,[class*=popover],.vam-recent-list")) return [];
     return [`${name(element)} ← ${(top.className?.toString() || top.tagName).slice(0, 50)}`];
   });
   const viewport = leaf.map?.viewport, spot = camera => camera ? [Math.round(camera.x), Math.round(camera.y), Number(camera.zoom.toFixed(2))] : null,

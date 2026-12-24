@@ -215,6 +215,11 @@ const parents = { parents: {}, selectedCount: 0 };
 test('preview mode plans a reply with image actions; direct mode does not', () => {
   assert.deepEqual(plain(planFor([anchorAction], parents, { imageMode: 'preview', imageAttached: true })).reasons, ['image_preview']);
   assert.deepEqual(plain(planFor([linkAction], parents, { imageMode: 'preview' })).reasons, ['image_preview']);
+  // In a later round of a continuation the same plan does not say "delete or rewrite" when there is only something to add; a real delete still does.
+  const round2 = { imageMode: 'preview', imageAttached: true, chain: { round: 2, researchSoFar: 0 } };
+  const child = { kind: 'add_child', parentId: '', title: 'Back', summary: 's', ref: 'r1' };
+  assert.deepEqual(plain(planFor([child, anchorAction, linkAction], parents, round2)).reasons, ['image_preview']);
+  assert.ok(planFor([anchorAction, { kind: 'delete_topic', nodeId: 'a', branch: false }], parents, round2).reasons.includes('auto_round_other_actions'));
   assert.equal(planFor([anchorAction, linkAction], parents, { imageMode: 'direct', imageAttached: true }), null);
   assert.equal(planFor([anchorAction], parents), null);
   assert.equal(planFor([{ kind: 'rename_topic', nodeId: 'a', title: 'T' }], parents, { imageMode: 'preview' }), null);

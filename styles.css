@@ -2076,11 +2076,11 @@ a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
 /* The same cards inside 逐層看, at the place they get after 「套用」, and 「預覽 N」 on a card that has some further down. */
 .vam-view :is(.vam-level-card, .vam-read-card).vam-node.is-planned { border: 1.5px dashed var(--interactive-accent); background: color-mix(in srgb, var(--interactive-accent) 10%, var(--background-primary)); box-shadow: none; color: color-mix(in srgb, var(--interactive-accent) 50%, var(--text-normal)); cursor: default; }
 .vam-view .is-planned :is(.vam-level-title, .vam-level-line, h3, p) { color: inherit; }
-.vam-view .vam-planned-tag, .vam-planned-more { flex: none; font-size: var(--font-ui-smaller); font-weight: 400; color: color-mix(in srgb, var(--interactive-accent) 50%, var(--text-normal)); white-space: nowrap; }
-.vam-planned-more { margin-inline-start: 6px; padding: 0 6px; border: 1.5px dashed var(--interactive-accent); border-radius: 6px; background: var(--background-primary); }
+.vam-view :is(.vam-planned-tag, .vam-planned-more) { flex: none; font-size: var(--font-ui-smaller); font-weight: 400; color: color-mix(in srgb, var(--interactive-accent) 50%, var(--text-normal)); white-space: nowrap; }
+.vam-view .vam-planned-more { margin-inline-start: 6px; padding: 0 6px; border: 1.5px dashed var(--interactive-accent); border-radius: 6px; background: var(--background-primary); }
 .vam-view button.vam-planned-more { height: auto; margin: 0; padding: 4px 11px; background: var(--background-primary); box-shadow: none; font-size: var(--font-ui-small); line-height: 1.5; cursor: pointer; }
 .vam-view button.vam-planned-more:is(:hover, [aria-pressed="true"]) { background: color-mix(in srgb, var(--interactive-accent) 16%, var(--background-primary)); }
-:is(.is-slim, .is-full) > .vam-planned-more { position: absolute; right: 10px; bottom: 7px; }
+.vam-view :is(.is-slim, .is-full) > .vam-planned-more { position: absolute; right: 10px; bottom: 7px; }
 .vam-view .vam-read-next button.is-planned { border: 1.5px dashed var(--interactive-accent); background: transparent; box-shadow: none; color: color-mix(in srgb, var(--interactive-accent) 50%, var(--text-normal)); opacity: 1; cursor: default; }
 .vam-view .vam-anchor.is-linked { border-color: var(--background-primary); background: var(--interactive-accent); box-shadow: 0 0 0 1px var(--interactive-accent); }
 .vam-view .vam-anchor:hover, .vam-view .vam-anchor:focus-visible { transform: scale(1.35); outline: none; box-shadow: 0 0 0 4px color-mix(in srgb, var(--interactive-accent) 35%, transparent); }

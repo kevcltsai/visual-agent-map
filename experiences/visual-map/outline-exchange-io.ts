@@ -3,6 +3,7 @@ import { Notice, type Vault } from "obsidian";
 import type { ReferenceOutline } from "./knowledge-refs";
 import { t } from "../../i18n";
 import type { MapDocument } from "../../map-model";
+import { isPlaceholder } from "../../repository";
 import {
   EXCHANGE_MAX_BYTES,
   parseOutlineExchange,
@@ -111,17 +112,18 @@ export async function exportMapExchange(
   request: {
     mapPath: string;
     map: Pick<MapDocument, "title" | "nodes">;
-    notes: ReadonlyMap<string, { title: string; detail: string }>;
+    notes: ReadonlyMap<string, { title: string; summary: string; detail: string }>;
     format: ExchangeFormat;
     /** Reference lines (titles only) hung under their parent cards. */
     references?: ReferenceOutline;
   }
 ): Promise<string> {
   const notes = new Map<string, ExchangeNoteInput>();
+  // Both formats know a title and one note text, so the card's conclusion opens that text: left out, it is lost without a word.
   for (const [id, note] of request.notes)
     notes.set(id, {
       title: note.title,
-      body: note.detail
+      body: [isPlaceholder(note.summary) ? "" : note.summary, note.detail].filter(text => text.trim()).join("\n\n")
     });
   const refs = request.references;
   for (const [id, title] of refs?.titles ?? []) notes.set(id, { title, body: "" });

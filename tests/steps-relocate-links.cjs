@@ -125,6 +125,17 @@ test('relocate: a Markdown-style link to the moved note cannot be rewritten here
   assert.equal(notices.length, 1);
 });
 
+test('relocate: a Markdown link in angle brackets or with a bracket in its path is seen too, spaces included', async () => {
+  for (const link of [path => `<${path}>`, path => `<${path}#Part> "title"`, path => `${path} 'title'`.replace(/^(.*?)( '.*)$/, (_all, target, title) => encodeURI(target) + title)]) {
+    const { repo, contents, calls, notices, mapPath, a, g } = await scenario();
+    a.path = await repo.renameNote(a.path, 'Alpha one (draft)');
+    calls.vault.length = 0;
+    contents.set(g.path, `${contents.get(g.path)}\nSee [Alpha](${link(a.path)}).\n`);
+    await repo.moveUnique(a.path, repo.topicFolder(mapPath, 'Unassigned'));
+    assert.deepEqual([calls.vault.length, calls.file.length, notices.length], [0, 1, 1], link(a.path));
+  }
+});
+
 test('relocate: renaming a note rewrites bare-name links to the new name', async () => {
   const { repo, contents, calls, a, g } = await scenario();
   const target = await repo.renameNote(a.path, 'Alpha prime');

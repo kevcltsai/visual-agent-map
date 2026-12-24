@@ -103,6 +103,16 @@ test('a plan of many cards waits: 逐層看 stays and has the new cards in its t
   assert.equal([...levels.trees.values()][0].tree.there(h.ids.a).length, 18);
 });
 
+test('a tree that only the waiting cards made goes with them: the map is painted anew, not left as it was', async () => {
+  const h = await reading(), { levels } = h.view;
+  let painted = 0;
+  levels.host.render = () => painted++;
+  levels.layer = { isConnected: true };
+  levels.readTrees = () => false;
+  levels.planChanged();
+  assert.equal(painted, 1);
+});
+
 test('only these tools, each started by the user, put the map itself in place of 逐層看', () => {
   const none = { presentationSession: { presentation: null }, branchFocusView: { branchFocus: null }, summaries: { drawing: false }, textNodes: { linkingTextId: null }, imageAnchors: { placing: null, picking: null } };
   // Adding one here takes Kevin's yes: the user is moved out of what they read.
@@ -183,4 +193,85 @@ test('Escape with the keyboard on nothing stays with the map, and leaves whateve
   doc.activeElement = body;
   assert.equal(nav.nowhere({ ...press, defaultPrevented: true }), false);
   assert.match(readFileSync(join(root, 'experiences/visual-map/view.ts'), 'utf8'), /scope\.register\(\[\], "Escape",[^;]*\{\s*if \(this\.closed \|\| !this\.keyboardNav\.nowhere\(event\)\) return true;\s*this\.onMapKeydown\(event\);\s*return false;/);
+});
+
+test('a card made out of several others does not take the place of the one being read', async () => {
+  const h = await reading(), { mapCamera: camera, levels } = h.view, made = { id: h.ids.b }, went = [];
+  assert.ok(levels.holds(made.id), 'this view could open it');
+  camera.showCard = id => went.push(`scrolls to ${id}`);
+  camera.focusNode = node => went.push(`opens ${node.id}`);
+  h.view.integratedNode.host.showMade(made);
+  assert.deepEqual([went, levels.readingId], [[], h.ids.a], 'the open card stays');
+  levels.at = null;
+  h.view.integratedNode.host.showMade(made);
+  assert.deepEqual(went, [`scrolls to ${made.id}`], 'on the whole map it is brought into view, not opened');
+  levels.active = false;
+  h.view.integratedNode.host.showMade(made);
+  assert.equal(went.at(-1), `opens ${made.id}`, 'in 編輯 as before');
+});
+
+test('a page drawn anew puts the line being read back where it stood, whatever came above it and however wide it is now', () => {
+  const { inSight, scrollFor } = replay.load('experiences/visual-map/levels/reading-place.ts');
+  // [name, height] from the top down; the paper holds what follows it.
+  const page = (scrollTop, parts) => {
+    const flow = { scrollTop, clientHeight: 600, getBoundingClientRect: () => ({ top: 100 }) };
+    let at = 0;
+    const els = parts.map(([name, height]) => {
+      const top = at, own = name.startsWith('vam-');
+      if (name !== 'vam-read-paper') at += height;
+      return { dataset: name.startsWith('card') ? { levelId: name } : {}, textContent: name, classList: { contains: other => own && other === name }, offsetHeight: height, getBoundingClientRect: () => ({ top: 100 + top - flow.scrollTop }) };
+    });
+    flow.querySelectorAll = () => els;
+    return { flow, root: { querySelector: () => flow } };
+  };
+  const cards = [['vam-read-title', 100], ['card a', 200], ['card b', 200]], text = [['vam-read-paper', 2000], ['First', 400], ['Again', 300], ['Again', 300], ['Last', 1000]];
+  assert.equal(inSight(page(0, cards).root), null, 'at its start the page stays at its start');
+  const deep = inSight(page(1250, [...cards, ...text]).root);
+  assert.deepEqual(plain(deep[0]), { key: 'Again', nth: 1, top: -50 }, 'the second of two alike');
+  const added = page(0, [['vam-read-title', 100], ['card a', 200], ['card new', 200], ['card b', 260], ...text]);
+  assert.equal(scrollFor(added.flow, deep), 1510, 'a card above it and a taller one: 260 further down');
+  assert.equal(scrollFor(page(0, [...cards, ['vam-read-paper', 0]]).flow, deep), 1250, 'its text is not drawn yet: by the start of the text');
+  const onCards = inSight(page(150, [...cards, ...text]).root);
+  assert.equal(scrollFor(added.flow, onCards), 350, 'the card in the middle of the screen stays, and the new one above it goes out at the top');
+  const half = inSight(page(300, [...cards, ...text]).root);
+  assert.equal(half[0].key, 'First', 'cards in the upper half, text in the middle: the text is what is read');
+  const many = page(0, [...cards, ['card c', 200], ['card d', 200], ['card e', 200], ...text]);
+  assert.equal(scrollFor(many.flow, half), 900, 'three cards planned between them do not push it away');
+  assert.equal(scrollFor(page(0, [['card z', 50]]).flow, onCards), null, 'nothing of it is left');
+});
+
+test('the place on the page is the one the reader scrolled to: a page squeezed for a moment, or drawn again by itself, does not move it', async () => {
+  const { PagePlace } = replay.load('experiences/visual-map/levels/reading-place.ts');
+  // Two paragraphs; a narrow page makes the first one higher.
+  const page = (scrollTop, clientWidth) => {
+    const flow = { scrollTop, clientWidth, clientHeight: 600, isConnected: true, getBoundingClientRect: () => ({ top: 0 }) };
+    const el = (name, top, height) => ({ dataset: {}, textContent: name, classList: { contains: () => false }, offsetHeight: height, getBoundingClientRect: () => ({ top: top() - flow.scrollTop }) });
+    const first = () => 300000 / flow.clientWidth;
+    flow.querySelectorAll = () => [el('First', () => 0, first()), el('Second', first, 200), el('Third', () => first() + 200, 200)];
+    return { flow, root: { querySelector: () => flow } };
+  };
+  const place = new PagePlace(), wide = page(0, 1000);
+  place.drawn(wide.flow, null, []);
+  wide.flow.scrollTop = 100;
+  place.note(wide.root); // Second stands at 200, in the middle
+  wide.flow.clientWidth = 150; // the chat slides in: the old page is squeezed before anything is drawn
+  place.note(wide.root);
+  const thin = page(0, 150), wanted = place.wanted(thin.flow);
+  assert.equal(wanted, 1800);
+  thin.flow.scrollTop = 1200; // its text is not there yet, so it is shorter
+  place.drawn(thin.flow, wanted, [Promise.resolve()]);
+  place.note(thin.root);
+  await new Promise(done => setTimeout(done));
+  assert.equal(thin.flow.scrollTop, 1800, 'put right when the text is there');
+  place.note(thin.root);
+  const last = page(0, 600);
+  assert.equal(place.wanted(last.flow), 300, 'the same line, at the same height');
+  last.flow.scrollTop = 300;
+  place.drawn(last.flow, 300, []);
+  last.flow.scrollTop = 500;
+  place.note(last.root);
+  assert.equal(place.wanted(page(0, 600).flow), 500, 'the reader scrolled on: that place counts now');
+  place.clear();
+  assert.equal(place.wanted(last.flow), null, 'another card is opened');
+  assert.match(readFileSync(join(root, 'experiences/visual-map/levels/level-view.ts'), 'utf8'), /private keepPlace\(\): void \{[^}]*this\.pagePlace\.note\(this\.page\)/, 'noted before a paint of the whole map takes the page away');
 });

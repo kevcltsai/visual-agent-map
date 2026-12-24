@@ -62,7 +62,7 @@ test('an import that throws is reported and returns false', async () => {
 
 const MAP_PATH = 'Agent Workspace/Topics/map-x/Map.md';
 const mapOf = () => ({ title: 'Plan: A/B?', nodes: [{ id: 'r', parentId: null }, { id: 'c', parentId: 'r' }] });
-const notesOf = () => new Map([['r', { title: 'Root', detail: 'root text' }], ['c', { title: 'Kid', detail: '' }]]);
+const notesOf = () => new Map([['r', { title: 'Root', summary: '', detail: 'root text' }], ['c', { title: 'Kid', summary: '', detail: '' }]]);
 
 test('export writes next to the map and a second export takes a new name without touching the first', async () => {
   const { app, contents } = fixture('en');
@@ -81,6 +81,23 @@ test('export writes next to the map and a second export takes a new name without
   const mm = await io.exportMapExchange(app.vault, request('freemind'));
   assert.equal(mm, 'Agent Workspace/Topics/map-x/Plan A B.mm');
   assert.match(contents.get(mm), /<map version="1\.0\.1">/);
+});
+
+test('the conclusion on a card goes out with its note, in both formats; a card that only says it has none adds nothing', async () => {
+  const { app, contents } = fixture('en');
+  await app.vault.createFolder('Agent Workspace'); await app.vault.createFolder('Agent Workspace/Topics'); await app.vault.createFolder('Agent Workspace/Topics/map-x');
+  const map = { title: 'Plan', nodes: [{ id: 'both', parentId: null }, { id: 'only', parentId: 'both' }, { id: 'none', parentId: 'both' }] };
+  const notes = new Map([
+    ['both', { title: 'Rent', summary: 'Keep it under 15%.', detail: '### Why\n\nMargins.' }],
+    ['only', { title: 'Traffic', summary: 'Count heads for a morning.', detail: '' }],
+    ['none', { title: 'New', summary: 'No conclusion yet', detail: '' }]
+  ]);
+  const read = load('experiences/visual-map/outline-exchange.ts', { obsidian: stubbed }).parseOutlineExchange;
+  for (const format of ['opml', 'freemind']) {
+    const path = await io.exportMapExchange(app.vault, { mapPath: MAP_PATH, map, notes, format });
+    const back = read(contents.get(path), { fileName: path });
+    assert.deepEqual(plain(back.nodes.map(node => [node.title, node.body])), [['Rent', 'Keep it under 15%.\n\n### Why\n\nMargins.'], ['Traffic', 'Count heads for a morning.'], ['New', '']], format);
+  }
 });
 
 test('export skips a name that exists only on disk, and one that create reports as existing', async () => {
@@ -156,7 +173,7 @@ test('export carries the manual notes but never the prompt', async () => {
   const { app, contents } = fixture('en');
   await app.vault.createFolder('Agent Workspace'); await app.vault.createFolder('Agent Workspace/Topics'); await app.vault.createFolder('Agent Workspace/Topics/map-x');
   const notes = notesOf();
-  notes.set('r', { title: 'Root', detail: 'Manual notes', prompt: 'Private prompt' });
+  notes.set('r', { title: 'Root', summary: '', detail: 'Manual notes', prompt: 'Private prompt' });
   const path = await io.exportMapExchange(app.vault, { mapPath: MAP_PATH, map: mapOf(), notes, format: 'opml' });
   const xml = contents.get(path);
   assert.match(xml, /Manual notes/);

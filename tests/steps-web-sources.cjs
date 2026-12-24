@@ -29,6 +29,8 @@ test('code, images, embeds, HTML tags and reference definitions are left byte fo
   const text = [
     '```\nhttps://fake.example/code\n```',
     '`https://fake.example/inline`',
+    '``https://fake.example/two``',
+    'Run ``curl https://fake.example/`x` `` first',
     '![](https://fake.example/a.png)',
     '<iframe src="https://fake.example/embed"></iframe>',
     '[ref]: https://fake.example/ref',
@@ -36,6 +38,10 @@ test('code, images, embeds, HTML tags and reference definitions are left byte fo
     'https://fake.example/y（來源未驗證）'
   ].join('\n');
   assert.equal(mark(text), text);
+});
+test('backticks that nothing closes are no code: the URL after them is still marked', () => {
+  assert.equal(mark('``https://fake.example/p'), `\`\`https://fake.example/p ${M}`);
+  assert.equal(mark('``a`` https://fake.example/p ``b``'), `\`\`a\`\` https://fake.example/p ${M} \`\`b\`\``);
 });
 test('the URL text of a link is one URL: [url](url) gets one marker', () => {
   assert.equal(mark('[https://fake.example/p](https://fake.example/p)'), `[https://fake.example/p](https://fake.example/p) ${M}`);

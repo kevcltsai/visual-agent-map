@@ -109,6 +109,8 @@ const TABLE = [
   ['related', 'toolbar', 'a', 'ok ok ok ok pr ms ok ok', { relatedOffered: () => true }],
   ['refit', 'toolbar', 'b', 'ok ro mg al pr ms bk ok', { refitOffered: () => true }],
   ['refit', 'context', 'b', 'ok ro mg al pr ms bk ok'],
+  // Moves notes, never their text: an AI lock does not hold it back. A book's own cards are not offered it (branch-split.ts).
+  ['split', 'context', 'b', 'ok ro mg ok pr ms ok bk', { splitOffered: () => true, nodes: [...nodes, { id: 'bb', parentId: 'b', path: 'bb.md', collapsed: false }] }],
   ['add-summary-field', 'more', 'a', 'ok ro ok ok pr ms ok ok'], // B08: out of the toolbar into ⋯ (summaryFieldOffered)
   // Edge "+ card" (paintCardEdgeEntries, V3.3 A6): drawn while cardTextEditable (not loading, presenting or picking) and
   // !bookLock.structure; the click goes through whenEditing. It reads neither merging nor the AI locks.

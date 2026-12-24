@@ -58,7 +58,7 @@ import { createHoverPreview } from "./hover-preview";
 import { ICONS } from "./icons";
 import { createLegend } from "./legend";
 import { lightRelations, partLineData, startHead, type DrawnRelation } from "./map-lines";
-import { firstIn, headTags, holdHeights, markTrust, openPosition, speak, treeAreaShapes } from "./map-look";
+import { firstIn, headTags, holdHeights, markTrust, openPosition, refCard, speak, treeAreaShapes } from "./map-look";
 import { fill, readJson, readUiExtras, uiFrom } from "./ui-text";
 import { createScaleControl } from "./scale-control";
 import { arrowPolygons, readFrames, readRelations, relationRows, type ViewerRelationKind } from "./relation-data";
@@ -1088,10 +1088,7 @@ export function startViewer(doc: Document): void {
     for (const ref of refs) {
       const parent = byId.get(ref.parentId);
       if (!parent || !cards.has(ref.parentId) || parent.collapsed) continue;
-      const el = make("div", `vam-knowledge-ref${ref.title === null ? " is-unavailable" : ""}`);
-      el.setAttribute("role", "note");
-      if (ref.title !== null) el.append(make("div", "vam-knowledge-ref-source", ui.refLabel));
-      el.append(make("div", "vam-knowledge-ref-title", ref.title ?? ui.refUnavailable));
+      const el = refCard(make, ref, ui);
       el.style.left = `${parent.x + ref.dx}px`;
       el.style.top = `${parent.y + ref.dy}px`;
       refLayer.append(el);

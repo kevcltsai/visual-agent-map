@@ -20,6 +20,10 @@ export function drawRelatedList(parent: HTMLElement, state: RelatedState | undef
     return line;
   };
   if (!state) return;
+  if (state.phase === "new") {
+    button(parent.createDiv("vam-related-say"), t("ui.related_find"), actions.again);
+    return;
+  }
   if (state.phase === "busy") {
     if (state.slow) button(say(t("ui.related_finding")), t("ui.related_stop"), actions.stop);
     return;
@@ -41,6 +45,6 @@ export function drawRelatedList(parent: HTMLElement, state: RelatedState | undef
     el.createSpan({ cls: "vam-related-map", text: row.card.mapTitle, attr: { dir: "auto" } });
     el.addEventListener("click", () => actions.go(row));
   }
-  if (state.old)
-    button(parent.createDiv("vam-related-say"), t("ui.related_again"), actions.again).title = t("ui.related_old");
+  const again = button(parent.createDiv("vam-related-say"), t("ui.related_again"), actions.again);
+  if (state.old) again.title = t("ui.related_old");
 }

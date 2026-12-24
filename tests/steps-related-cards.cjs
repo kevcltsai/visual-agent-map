@@ -94,13 +94,17 @@ const REPLIES = {
   'related-pick': prompt => { const at = JSON.parse(prompt.split('Candidates (JSON array):\n')[1]).find(c => c.title === '分析框架').id; return { picks: [{ id: at, why: '看數據前先定標準', quote: '總經數據每個月都在變，先講好看哪幾個。' }] }; }
 };
 
-test('a search asks AI twice, only when the list is opened; the row names topic, card, reason and map; the next time nothing is asked', async () => {
+test('a search asks AI twice, only when its button is pressed; the row names topic, card, reason and map; the next time nothing is asked', async () => {
   const h = vault(REPLIES), related = new RelatedCards(h.plugin);
   await related.count();
   assert.equal(related.offered, true);
   await tick();
   assert.equal(h.calls.length, 0, 'nothing runs by itself');
   related.show(CARD);
+  await tick();
+  same(related.stateOf(CARD), { phase: 'new' });
+  assert.equal(h.calls.length, 0, 'an opened list does not search by itself');
+  related.again(CARD);
   same(related.stateOf(CARD), { phase: 'busy', slow: false });
   await tick();
   same(h.calls.map(c => c.task), ['related-words', 'related-pick']);
@@ -131,15 +135,15 @@ test('a search asks AI twice, only when the list is opened; the row names topic,
 test('nothing found without a second call; a failure and a stop say so and keep nothing; one map alone offers no list', async () => {
   const none = vault({ 'related-words': () => ({ words: ['和弦'] }) }), a = new RelatedCards(none.plugin);
   none.maps['S/Map.md'].nodes[1].title = '和弦';
-  a.show(CARD);
+  a.again(CARD);
   await tick();
   same([a.stateOf(CARD).phase, a.stateOf(CARD).rows.length, none.calls.length], ['found', 0, 1]);
   const bad = vault({ 'related-words': () => { throw new Error('offline'); } }), b = new RelatedCards(bad.plugin);
-  b.show(CARD);
+  b.again(CARD);
   await tick();
   assert.equal(b.stateOf(CARD).phase, 'failed');
   const slow = vault({ 'related-words': () => new Promise(() => {}) }), c = new RelatedCards(slow.plugin);
-  c.show(CARD);
+  c.again(CARD);
   await tick();
   c.stop(CARD);
   await tick();
@@ -184,7 +188,7 @@ test('the way back: one card at a time, to the place that was left; gone once an
   const at = { s: ['S/s1.md', 's1', 'One'], m: ['M/m2.md', 'm2', 'Two'], k: ['K/k1.md', 'k1', 'Three'] };
   const show = id => { const [path, node, title] = at[id]; session = { path: `${id}/Map.md`, map: { id, nodes: [{ id: node, path }] }, notes: new Map([[node, { title }]]) }; };
   const did = [], levels = { reading: true, refresh() {}, place: () => ({ id: at[session.map.id][1], show: 'text', scrolls: new Map([['x', 7]]) }), land: (id, quote) => did.push(['land', id, quote]), restore: place => did.push(['restore', place.id, place.scrolls.get('x')]) };
-  const jumps = new RelatedJumps({ session: () => session, plugin: () => ({}), levels: () => levels, mapCanvas: () => ({ viewportEl: null }), contentEl: () => dom.element('div'), openCard: async card => { show(card.mapId); return { relatedJumps: jumps }; } });
+  const jumps = new RelatedJumps({ home: () => null, session: () => session, plugin: () => ({}), levels: () => levels, mapCanvas: () => ({ viewportEl: null }), contentEl: () => dom.element('div'), openCard: async card => { show(card.mapId); return { relatedJumps: jumps }; } });
   const go = (id, quote) => jumps.go({ card: { mapId: id, mapPath: '', notePath: '', nodeId: at[id][1] }, quote });
   assert.equal(jumps.backTitle(), null);
   await go('m', 'q'); await go('k', '');

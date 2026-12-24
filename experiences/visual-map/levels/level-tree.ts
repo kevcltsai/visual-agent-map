@@ -3,6 +3,7 @@ import type { MapNode } from "../../../map-graph";
 import type { LayoutKind } from "../../../map-layout";
 import { sideFromOffset } from "../../../layouts/balanced";
 import { bySiblingAxis } from "../presentation-order";
+import { isSplitRef } from "../knowledge-refs";
 import { isPlanned } from "./planned-cards";
 
 /** A text block hung on a card: read as a card without anything under it. */
@@ -43,6 +44,13 @@ export class LevelTree {
       queue.push(...this.children.get(id)!);
     }
   }
+  /** The same tree without what hangs under its first level. */
+  top(): LevelTree {
+    const top = new LevelTree(this.rootId, [], [], "right");
+    for (const kid of this.kids(this.rootId)) top.parents.set(kid, this.rootId);
+    top.children.set(this.rootId, [...this.kids(this.rootId)]);
+    return top;
+  }
   has(id: string): boolean {
     return this.parents.has(id);
   }
@@ -78,8 +86,10 @@ export class LevelTree {
    */
   step(id: string, by: 1 | -1): string | null {
     const parent = this.parent(id);
-    if (!parent) return by === 1 ? (this.there(id)[0] ?? null) : null;
-    const group = this.there(parent);
+    // A branch that is a map of its own is read there: going on here passes it by.
+    const read = (up: string): string[] => this.there(up).filter(kid => !isSplitRef(kid));
+    if (!parent) return by === 1 ? (read(id)[0] ?? null) : null;
+    const group = read(parent);
     const next = group[group.indexOf(id) + by];
     if (next) return next;
     if (by === -1) return parent === this.rootId ? null : parent;

@@ -470,6 +470,14 @@ test('controller: press runs, a second press cancels (no write), the 3-minute li
   assert.equal(busy.notices.at(-1), t('ui.book_refused_drive_running'));
 });
 
+test('controller: a "stop" pressed after its search ended starts nothing, and a "find" pressed while one runs does not stop it', async () => {
+  const r = ctlRig((path, url, signal) => aborted(signal)); r.ctl.press('N/c.md', URL1, true); await settle();
+  assert.equal(r.ctl.isRunning('N/c.md'), false); assert.deepEqual(r.notices, []);
+  r.ctl.press('N/c.md', URL1, false); assert.equal(r.ctl.isRunning('N/c.md'), true);
+  r.ctl.press('N/c.md', URL1, false); assert.equal(r.ctl.isRunning('N/c.md'), true);
+  r.ctl.press('N/c.md', URL1, true); await settle(); assert.equal(r.ctl.isRunning('N/c.md'), false);
+});
+
 test('controller undo: an untouched chapter gets its earlier text back byte for byte; a changed one gets the reverse swap; a gone picture is refused', async () => {
   const real = await rig();
   const result = await real.refind();

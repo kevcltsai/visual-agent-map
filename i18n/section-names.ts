@@ -592,6 +592,9 @@ export const localPhrase = (
 export const LOCAL_TO_CHECK: readonly string[] = PHRASES["To check"];
 
 const keyOf = (name: string): string => name.trim().toLocaleLowerCase();
+/** Every name in the table, in every language. */
+export const everySectionName = (): readonly string[] =>
+  Object.entries(ROWS).flatMap(([english, row]) => [english, ...row]);
 const byEnglish = new Map(Object.entries(ROWS).map(([english, row]) => [keyOf(english), row]));
 
 /** The name in `language` of a built-in section called `english`; undefined for any other name. */

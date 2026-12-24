@@ -469,6 +469,7 @@ test('C1 card context menu (B07): one topic gets the five everyday entries, Remo
   h.view.topicProperties.chooseTopicStyle = node => calls.push(['style', node.id]);
   h.view.branchFocusView.enterBranchFocus = id => calls.push(['focus', id]);
   h.view.knowledgeRefLayer.copyAsKnowledgeRef = node => calls.push(['copy-ref', node.id]);
+  h.view.knowledgeRefLayer.split.start = node => calls.push(['split', node.id]);
   h.view.onCanvasContextMenu(event());
   const menu = h.menus.at(-1);
   const titles = menu.items.map(i => i.title);
@@ -488,7 +489,7 @@ test('C1 card context menu (B07): one topic gets the five everyday entries, Remo
   const b = h.view.map.nodes.find(n => n.id === h.ids.b);
   // The two add entries go through the map's work queue, so they land after the direct ones; the order is not the point.
   const sorted = list => plain(list).map(item => JSON.stringify(item)).sort();
-  assert.deepEqual(sorted(calls), sorted([['add', h.ids.b], ['details', h.ids.b], ['summary', h.ids.b], ['panel', h.ids.b], ['focus', h.ids.b], ['select', h.ids.b], ['bracket', h.ids.b], ['tidy', h.ids.b], ['style', h.ids.b], ['add', b.parentId], ['copy-ref', h.ids.b], ['fold', h.ids.b], ['tab', h.ids.b], ['remove', h.ids.b]]));
+  assert.deepEqual(sorted(calls), sorted([['add', h.ids.b], ['details', h.ids.b], ['summary', h.ids.b], ['panel', h.ids.b], ['focus', h.ids.b], ['select', h.ids.b], ['bracket', h.ids.b], ['tidy', h.ids.b], ['style', h.ids.b], ['add', b.parentId], ['copy-ref', h.ids.b], ['split', h.ids.b], ['fold', h.ids.b], ['tab', h.ids.b], ['remove', h.ids.b]]));
   h.view.selection.replaceMulti([h.ids.b, h.ids.c]);
   h.view.onCanvasContextMenu(event());
   assert.deepEqual(h.menus.at(-1).items.map(i => i.title), ['Add summary bracket'], 'several topics: only the bracket; the ways to join them are in the bar below');

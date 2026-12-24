@@ -1,5 +1,6 @@
 import { HYPOTHESIS_LEANINGS, HYPOTHESIS_STRENGTHS } from "../../../note-values";
 import { OVERVIEW_IN } from "../../visual-map/zoom-tier";
+import { isSplitRef } from "../../visual-map/knowledge-refs";
 import { ZONE_PAD, type Zone } from "../../visual-map/tree-zones";
 import type { ShareNodePayload, SharePayload } from "../share-format";
 import type { ShareViewerUi } from "../share-viewer-ui";
@@ -187,4 +188,14 @@ export function headTags(
   const tag = make("span", "vam-book-leftout", item.outOfBook);
   tag.title = item.outOfBook;
   header.append(tag);
+}
+
+/** A reference to a card of another map; a branch that became a map of its own looks like a card. */
+export function refCard(make: Make, ref: { id: string; title: string | null }, ui: ShareViewerUi): HTMLElement {
+  const look = ref.title === null ? " is-unavailable" : isSplitRef(ref.id) ? " is-split" : "";
+  const el = make("div", `vam-knowledge-ref${look}`);
+  el.setAttribute("role", "note");
+  if (ref.title !== null) el.append(make("div", "vam-knowledge-ref-source", ui.refLabel));
+  el.append(make("div", "vam-knowledge-ref-title", ref.title ?? ui.refUnavailable));
+  return el;
 }

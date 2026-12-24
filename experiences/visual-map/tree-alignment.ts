@@ -3,6 +3,7 @@ import { basisIds, withRootFallback, type BasisLink } from "./question-plan";
 import { type MapDocument, type MapNode, relationAllowed, setTopicRelations } from "../../map-model";
 import { type Note, type Repository } from "../../repository";
 import { type PlanNode } from "./subtree-plan";
+import { isSplitRef, type KnowledgeRef, visibleKnowledgeRefs } from "./knowledge-refs";
 import {
   affectedCards,
   alignmentOf,
@@ -244,7 +245,33 @@ export class TreeAlignment {
   }
   /** The map's nodes as the subtree plan reads them (title and summary from the note; a note not loaded counts as not researched). */
   treeCardList(): ReturnType<typeof treeCardsOf> {
-    return treeCardsOf(this.host.subtreePlanNodes(), this.host.basisRelations(), this.notes, this.alignBaseline?.of);
+    const cards = treeCardsOf(
+      this.host.subtreePlanNodes(),
+      this.host.basisRelations(),
+      this.notes,
+      this.alignBaseline?.of
+    );
+    // A branch that became a map of its own still says the same: the cards built on one of its cards lost nothing. The map no
+    // longer knows which of its cards a relation line came from, so for such a card every basis that left the map counts as split off.
+    const split = this.splitRefs();
+    if (!split.length || !this.map) return cards;
+    const refs = new Set(split.map(ref => ref.id));
+    const linked = new Set(
+      (this.map.topicRelations ?? []).flatMap(({ from, to }) => (refs.has(from) ? [to] : refs.has(to) ? [from] : []))
+    );
+    const here = new Set(this.map.nodes.map(node => node.id));
+    const top = new Set(split.map(ref => `${ref.parentId}>${ref.nodeId}`));
+    return cards.map(card => {
+      if (!card.alignedTo) return card;
+      const stays = (item: string): boolean => {
+        const id = item.slice(0, item.lastIndexOf(":"));
+        return !top.has(`${card.id}>${id}`) && (!linked.has(card.id) || here.has(id));
+      };
+      return { ...card, alignedTo: card.alignedTo.filter(stays) };
+    });
+  }
+  private splitRefs(): KnowledgeRef[] {
+    return this.map ? visibleKnowledgeRefs(this.map).filter(ref => isSplitRef(ref.id)) : [];
   }
   /** The cards that changed and the cards affected (never both), from the stored `aligned-to`; the true sets, whether or not a run is going. */
   treeChanges(): { changed: Set<string>; affected: Set<string>; why: Map<string, ChangeWhy> } {
@@ -258,6 +285,9 @@ export class TreeAlignment {
     const key = [
       this.alignBaseline?.key ?? "",
       JSON.stringify(relations),
+      this.splitRefs()
+        .map(ref => `${ref.parentId}>${ref.nodeId}`)
+        .join(),
       ...(this.map?.nodes ?? []).map(node => `${node.id}|${node.parentId ?? ""}|${serial(this.notes.get(node.id))}`)
     ].join("\n");
     if (this.treeChangeCache?.key === key) return this.treeChangeCache.value;

@@ -37,7 +37,7 @@ import { ImageMenu } from "./image-menu";
 import { TextMenu } from "./text-menu";
 import { outputLanguageForMap } from "../../core/content-language";
 import { findAnnotatedImage } from "./canvas-items";
-import { readKnowledgeRefs, rawKnowledgeRefs } from "./knowledge-refs";
+import { readKnowledgeRefs } from "./knowledge-refs";
 import { MapExport } from "./map-export-control";
 import { focusIsLost } from "./map-focus";
 import { MapSearchControl } from "./map-search-control";
@@ -247,8 +247,6 @@ export type MapCommandAction =
   | "zoom-reset"
   | "search"
   | "shortcuts";
-/** How long a map open reads before the cards are drawn ahead of their notes. */
-const NOTE_LOAD_FRAME_DELAY_MS = 150;
 
 export class VisualAgentMapView extends ItemView {
   private sessionState?: MapSession;
@@ -1295,9 +1293,9 @@ export class VisualAgentMapView extends ItemView {
       reading: on => this.layoutControls.legend.setReading(on),
       ...readingPort(this, this.mapCanvas, this.selection, this.selectionState),
       relatedJumps: () => this.relatedJumps,
+      refs: () => this.knowledgeRefLayer,
       suggested: () => this.suggested,
       cardToolbar: () => this.cardToolbar,
-      cardMarks: () => this.cardMarks,
       cardMenu: () => this.cardMenu,
       cardTextEdit: () => this.cardTextEdit,
       researchAgain: id => this.researchStatus.researchAgain(id)
@@ -1335,6 +1333,7 @@ export class VisualAgentMapView extends ItemView {
       mapCanvas: () => this.mapCanvas,
       contentEl: () => this.contentEl,
       render: () => this.render(),
+      home: () => this.knowledgeRefLayer.home,
       openCard: card => this.locateCrossMapCard(card)
     }));
   }
@@ -1428,7 +1427,8 @@ export class VisualAgentMapView extends ItemView {
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
       flushChatRender: () => this.flushChatRender(),
       camera: () => this.mapCamera,
-      plain: () => this.treeProof.plain
+      plain: () => this.treeProof.plain,
+      thirdLevel: () => this.levels.thirdLevel()
     }));
   }
   private imageDropState?: ImageDrop;
@@ -1973,12 +1973,7 @@ export class VisualAgentMapView extends ItemView {
       load = state;
       this.noteLoading.noteLoad = state;
       // A fast read paints once, as it always did; the cards come early only when the wait is long enough to notice.
-      state.frameTimer = window.setTimeout(() => {
-        state.frameTimer = null;
-        if (this.noteLoading.noteLoad !== state || !isCurrent()) return;
-        state.framed = true;
-        this.render();
-      }, NOTE_LOAD_FRAME_DELAY_MS);
+      this.noteLoading.drawEarly(state, map.nodes, () => this.render());
     }
     try {
       await this.mapWrite.hydrate(
@@ -2109,7 +2104,15 @@ export class VisualAgentMapView extends ItemView {
       enqueue: work => this.mapQueue.enqueue(work),
       drawEdges: () => this.edgeLayer.drawEdges(),
       canvasNodes: () => this.keyboardNav.canvasNodes(),
-      clipboardReadOnly: () => this.clipboardReadOnly()
+      clipboardReadOnly: () => this.clipboardReadOnly(),
+      branches: () => ({
+        crossMapPaste: () => this.crossMapPaste,
+        noteRecord: () => this.noteRecord,
+        selection: () => this.selection,
+        levels: () => this.levels,
+        relatedJumps: () => this.relatedJumps,
+        newMenu: () => this.uiParts.newMenu()
+      })
     }));
   }
   private canvasItemEditsState?: CanvasItemEdits;
@@ -2408,7 +2411,7 @@ export class VisualAgentMapView extends ItemView {
   private onCanvasContextMenu(event: MouseEvent): void {
     const hit = event.target as Element | null;
     const refEl = hit?.closest?.<HTMLElement>(".vam-knowledge-ref");
-    if (refEl) return this.knowledgeRefLayer.openRefMenu(event, refEl.dataset.refId, () => this.uiParts.newMenu());
+    if (refEl) return this.knowledgeRefLayer.openRefMenu(event, refEl.dataset.refId);
     const card = hit?.closest?.<HTMLElement>(".vam-node");
     // While the notes load one card's list still opens, its rows that write greyed with the reason (decision #35, P1.1).
     const loadingCard = this.cardMenu.cardMenuWhileLoading();
@@ -2606,8 +2609,7 @@ export class VisualAgentMapView extends ItemView {
       remove: card => this.topicRemoval.removeByKey(card),
       enterBranchFocus: card => void this.branchFocusView.enterBranchFocus(card.id),
       exitBranchFocus: () => void this.branchFocusView.exitBranchFocus(),
-      copyKnowledgeRef: card => this.knowledgeRefLayer.copyAsKnowledgeRef(card),
-      pasteKnowledgeRef: card => this.knowledgeRefLayer.pasteKnowledgeRef(card.id),
+      ...this.knowledgeRefLayer.cardActions,
       impactAnalysis: card => void this.chatMapLinks.showCardImpact(card.id),
       zoomFit: () => this.mapCamera.fit(),
       zoomReset: () => void (this.map && this.mapCamera.zoomBy(1 / this.map.viewport.zoom)),
@@ -2646,6 +2648,7 @@ export class VisualAgentMapView extends ItemView {
         },
         copied: !!sessionFor(this.plugin).getReference()
       },
+      splitOffered: () => !!node && this.knowledgeRefLayer.split.offered(node),
       analysisRole: id => analysisRoles(this.map?.nodes ?? []).get(id) ?? null,
       note: id => this.notes.get(id),
       isMerging: id => this.runAvailability.isMerging(id),
@@ -4296,23 +4299,13 @@ export class VisualAgentMapView extends ItemView {
       send: (...args) => this.chatControl.sendMapChat(...args)
     };
   }
-  // ---- conversation records (the settings switch "save map AI conversations") -----------------------------------------
-  /** The relation text of a reference end: "<card title> · ↗ Reference from “<map>”", or the unavailable text. Resolved data only. */
-  private knowledgeRefLabel(id: string): string | null {
-    // Any stored entry counts, shown or not (a hidden or malformed one still never reaches the user as its id).
-    if (!this.map || !rawKnowledgeRefs(this.map).some(raw => (raw as { id?: unknown } | null)?.id === id)) return null;
-    const found = this.knowledgeRefLayer.refResolved.get(id);
-    return found?.ok
-      ? `${found.title} · ${t("ui.knowledge_ref_from_0", found.mapTitle)}`
-      : t("ui.knowledge_ref_unavailable");
-  }
   /** What the relation editor reads from this view (all lazily: a test may replace a member after the view is built). */
   private relationEditorPorts(): RelationEditorPorts {
     return {
       app: () => this.app,
       map: () => this.map,
       notes: () => this.notes,
-      refLabel: id => this.knowledgeRefLabel(id),
+      refLabel: id => this.knowledgeRefLayer.label(id),
       selection: () => this.selection,
       relationsEnabled: () => this.cardContext.relationsEnabled(),
       anchorEditable: () => this.relationLines.anchorRelationsEditable(),
@@ -4677,7 +4670,7 @@ export class VisualAgentMapView extends ItemView {
       relationEditor: () => this.relationEditor,
       cardContext: () => this.cardContext,
       shownChanges: () => this.edgeLayer.shownChanges(),
-      knowledgeRefLabel: id => this.knowledgeRefLabel(id),
+      knowledgeRefLabel: id => this.knowledgeRefLayer.label(id),
       relationMarkerId: () => this.edgeLayer.relationMarkerId
     }));
   }
@@ -4799,7 +4792,7 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private cardMarksState?: CardMarks;
-  private get cardMarks(): CardMarks {
+  get cardMarks(): CardMarks {
     return (this.cardMarksState ??= new CardMarks({
       session: () => this.session,
       plugin: () => this.plugin,
@@ -4992,7 +4985,7 @@ export class VisualAgentMapView extends ItemView {
       owner: () => this,
       closed: () => this.closed,
       render: () => this.render(),
-      focusNode: target => this.mapCamera.focusNode(target)
+      showMade: target => this.mapCamera.showMade(target)
     }));
   }
   private bookStartState?: BookStart;
@@ -5238,7 +5231,7 @@ export class VisualAgentMapView extends ItemView {
       chatApplying: () => this.mapChatConversation.applying,
       sendMapChat: (...args) => this.chatControl.sendMapChat(...args),
       chatPickKind: (...args) => this.chatMapLinks.chatPickKind(...args),
-      knowledgeRefLabel: (...args) => this.knowledgeRefLabel(...args)
+      knowledgeRefLabel: (...args) => this.knowledgeRefLayer.label(...args)
     }));
   }
   private chatControlState?: ChatControl;

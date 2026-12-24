@@ -225,6 +225,23 @@ test('Claude launch failure before stdin flush never reports accepted', async ()
   await assert.rejects(task);
   assert.equal(accepted, 0);
 });
+test('Claude that ends before it reads the question reports what it printed, not the broken pipe', async () => {
+  const { EventEmitter } = require('node:events');
+  const run = closes => {
+    const spawn = () => {
+      const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.kill = () => true;
+      child.stdin = { on: () => {}, end: (_prompt, callback) => process.nextTick(() => {
+        callback(new Error('write EPIPE'));
+        if (closes) setTimeout(() => { child.stderr.emit('data', Buffer.from('Not logged in')); child.emit('close', 1); }, 20);
+      }) };
+      return child;
+    };
+    const { ClaudeCodeCliRuntime } = load('ai/runtime/claude-code-cli.ts', { 'node:child_process': { spawn } });
+    return new ClaudeCodeCliRuntime({ executable: 'claude', cwd: '/plugin', env: {}, spawn }).runTask('prompt', 'sonnet', 'low', {}, { onAccepted: () => {} });
+  };
+  await assert.rejects(run(true), /Not logged in/);
+  await assert.rejects(run(false), /EPIPE/);
+});
 integrationTest('Claude nonzero exit exposes structured provider rejection without stderr', async () => {
   const {EventEmitter}=require('node:events');const spawn=()=>{const child=new EventEmitter();child.stdout=new EventEmitter();child.stderr=new EventEmitter();child.kill=()=>true;child.stdin={end:()=>process.nextTick(()=>{child.stdout.emit('data',Buffer.from(JSON.stringify({type:'result',is_error:true,result:'Subscription access disabled'})));child.emit('close',1);})};return child;};
   const {ClaudeCodeCliRuntime}=load('ai/runtime/claude-code-cli.ts');const runtime=new ClaudeCodeCliRuntime({executable:'claude',cwd:'/test',env:{},spawn});

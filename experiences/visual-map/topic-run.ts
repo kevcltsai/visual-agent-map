@@ -994,8 +994,9 @@ export class TopicRuns {
    */
   private async saveResearch(job: ResearchJob, result: AiResult): Promise<(() => Promise<void>) | undefined> {
     const { path, options, repo, note, treeRefs, controller, context, language, raw, progress, fail } = job;
-    // The answer is final (or about to be dropped): the unsaved preview goes away before anything is written.
+    // The answer is final (or dropped, as after a stop, when the card was taken off the map): the unsaved preview goes away first.
     progress.end();
+    if (repo.hasNote?.(path) === false) return void fail(t("ui.research_stopped_existing_content_was_preserved"));
     const { note: latest, content: expectedContent } = repo.readNoteSnapshot
       ? await repo.readNoteSnapshot(path, options.map)
       : { note: await repo.readNote(path, options.map), content: undefined };
@@ -1365,9 +1366,11 @@ export class TopicRuns {
     return this.ports.activeTasks().get(path);
   }
 
-  /** Aborts the registered task of the path, if any. */
-  stopTask(path: string): void {
-    this.ports.activeTasks().get(path)?.abort();
+  /** Aborts the registered task of the path, if any; says which kind of run it ended. */
+  stopTask(path: string): TopicRunKind | undefined {
+    const ended = this.taskController(path)?.signal.aborted === false ? this.kinds.get(path) : undefined;
+    this.taskController(path)?.abort();
+    return ended;
   }
 
   /** Registers the stop handle of a single topic's integration (startTopicSynthesis); it is released only when still the same one. */

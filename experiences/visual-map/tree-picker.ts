@@ -69,6 +69,8 @@ export interface TreePicker {
   close(): void;
 }
 
+const TITLE_ID = "vam-tree-picker-title";
+
 /**
  * A small window under `anchor`: one ticked row per tree (title and kind) and a start button, disabled when nothing is ticked.
  * Esc closes it without running; the caller closes it for a click outside or another map.
@@ -78,8 +80,9 @@ export function openTreePicker(host: HTMLElement, anchor: HTMLElement, options: 
   let current = anchor;
   const el = host.createDiv("vam-tree-picker");
   el.setAttr("role", "dialog");
-  el.setAttr("aria-label", options.title);
-  el.createEl("b", { text: options.title, cls: "vam-tree-picker-title" });
+  // Named by its own title: Obsidian shows an aria-label as a tooltip, the same words a second time.
+  el.setAttr("aria-labelledby", TITLE_ID);
+  el.createEl("b", { text: options.title, cls: "vam-tree-picker-title", attr: { id: TITLE_ID } });
   const boxes: Array<{ box: HTMLInputElement; rootId: string }> = [];
   const ticked = (): string[] => boxes.filter(item => item.box.checked).map(item => item.rootId);
   const start = el.createEl("button", { text: options.buttonText, cls: "mod-cta vam-tree-picker-start" });

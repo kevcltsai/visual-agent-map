@@ -31,6 +31,7 @@ import type VisualAgentMapPlugin from "../../main";
 import type { MapSession, Action } from "./session/map-session";
 import { rereadNote } from "./reread-note";
 import { describeCard, type CardTaskContext } from "./card-task-context";
+import { justDoneOf } from "./just-done";
 import type { TreeAlignment } from "./tree-alignment";
 import type { ChatRollup } from "./chat-rollup";
 
@@ -605,6 +606,10 @@ export class TopicIntegration {
       basisLookedUp: () => lookedUp,
       accepted,
       ...(staged ? { around: staged.around } : {}),
+      // A rewrite the user asked for said before that everything is replaced.
+      ...(options?.updateMode === "fresh"
+        ? {}
+        : { onTextReplaced: () => justDoneOf(this.plugin).textReplaced(mapId, node.id, node.path) }),
       drafted:
         drafted ??
         (async (_result, write, summary, detail, note) => {

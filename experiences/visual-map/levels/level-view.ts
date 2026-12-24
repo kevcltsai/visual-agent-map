@@ -773,8 +773,11 @@ export class LevelView {
     // The map centres a card again when its room changes: one that is open already stays as it is.
     if (!select && this.at === id) return true;
     const node = this.map?.nodes.find(item => item.id === id);
-    if (select && node && this.host.picks().on) this.host.readPicking(id);
-    else if (select && node) this.host.select(node);
+    // Also when the map search opened it: the chat and the note beside the map are always about the card being read. While
+    // cards are being picked, only a click changes the picks.
+    if (node && this.host.picks().on) {
+      if (select) this.host.readPicking(id);
+    } else if (node) this.host.select(node);
     const { tree } = this.trees.get(this.rootOf.get(id)!)!;
     if (this.at) this.shows.set(this.at, this.show === "related" ? this.beside : this.show);
     // A card read before is as it was left; any other starts at its top.

@@ -1652,6 +1652,8 @@ button.vam-template-section-header:hover { background: var(--background-modifier
 .markdown-source-view.mod-cm6 .vam-editor-scope .is-unresolved .cm-underline { text-decoration: none; border-bottom: 1px dashed currentcolor; }
 .markdown-rendered a.vam-link-scope.footnote-backref { color: var(--text-muted); }
 .markdown-rendered a.vam-link-scope.footnote-backref:hover { color: var(--text-normal); }
+/* One way back per source: a source cited ten times had ten arrows in a row. */
+.markdown-rendered a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
 /* Research progress: stage + seconds on the card, and the unsaved answer preview in the hover card. */
 .vam-research-stage { display: inline-block; max-width: 16em; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .vam-research-step { font-weight: var(--font-semibold); margin-inline-end: 0.4em; }
@@ -2766,9 +2768,13 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-trust-pick-row { padding-inline-start: calc(12px + var(--vam-pick-depth, 0) * 16px); }
 .vam-trust-pick-row.is-disabled { opacity: 0.55; cursor: default; }
 .vam-research-pick-tree { background: var(--background-secondary); font-weight: var(--font-semibold); }
-.vam-research-pick-depth { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-bottom: 10px; }
-.vam-research-pick-depth-row { display: flex; align-items: center; gap: 8px; cursor: pointer; }
-.vam-research-pick-depth-row input { margin: 0; }
+.vam-research-pick-depth { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 10px; }
+.vam-research-pick-depth-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); cursor: pointer; }
+.vam-research-pick-depth-row.is-chosen { border-color: var(--interactive-accent); box-shadow: inset 0 0 0 1px var(--interactive-accent); }
+.vam-research-pick-depth-row.is-disabled { opacity: 0.55; cursor: default; }
+.vam-research-pick-depth-row input { flex: none; margin: 3px 0 0; }
+.vam-research-pick-takes { min-height: 2.8em; margin-top: 6px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.vam-research-pick-go { height: auto; white-space: normal; }
 .vam-trust-pick-own { flex: none; color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-trust-left { max-height: 60vh; overflow-y: auto; }
 .vam-trust-left-row { display: flex; flex-direction: column; gap: 3px; padding: 10px 0; line-height: 1.5; }
@@ -3131,15 +3137,21 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-canvas.is-level-reading .vam-zoom-controls > :is([data-icon="minus"], [data-icon="plus"], .vam-controls-sep, .vam-layout-button), .vam-canvas.is-level-reading:not(.is-level-picking) .vam-zoom-controls > .vam-select-toggle { display: none; }
 /* Picking cards: the bar comes over the empty foot of this view, so no card moves; the ring means "ticked" alone. */
 .vam-canvas.has-selection-bar.is-levels-shown { padding-bottom: 0; }
-.vam-canvas.has-selection-why .vam-level-main { bottom: calc(82px + var(--vam-status-clearance, 0px)); }
+/* The controls stand close to the bar, and the text ends above them. */
+.vam-canvas.has-selection-bar.is-levels-shown:not(.has-selection-why) .vam-zoom-controls { margin-bottom: 34px; }
+.vam-canvas.has-selection-bar.is-level-picking .vam-level-main { bottom: calc(96px + var(--vam-status-clearance, 0px)); }
+.vam-canvas.has-selection-bar.is-level-picking.has-selection-why .vam-level-main { bottom: calc(130px + var(--vam-status-clearance, 0px)); }
 .vam-canvas.is-level-picking .is-last.is-last { outline-width: 2px; outline-offset: 2px; }
 .vam-canvas.is-level-picking .is-last.is-last:not(.is-selected) { outline: none; }
 /* Narrow, the bar takes several rows: what floats above it would stand on the cards one wants to tick. */
 @container (max-width: 480px) {
   .vam-canvas.has-selection-bar.is-levels-shown .vam-zoom-controls { display: none; }
-  .vam-canvas.has-selection-bar .vam-level-main { bottom: 132px; }
+  .vam-canvas.has-selection-bar.is-level-picking.is-level-picking .vam-level-main { bottom: 132px; }
 }
-.vam-canvas.is-level-picking .vam-level-dots, .vam-canvas.is-level-reading .vam-tools-mini { display: none; }
+/* 完成選取 at the top left would stand on the name of the tree; the bar and 選取 below end the picking too. */
+.vam-canvas.is-level-picking :is(.vam-level-dots, .vam-tools-mini), .vam-canvas.is-level-reading .vam-tools-mini { display: none; }
+/* The ring goes around the card in one piece, over its sheets of paper. */
+.vam-view .vam-node.is-selected > .vam-depth-sheets { z-index: -1; }
 /* Pushed up by the bar it would stand on the lowest card. */
 .vam-canvas.has-selection-bar.is-levels-shown .vam-map-legend { display: none; }
 .vam-view .vam-level-check { position: absolute; z-index: 1; top: -8px; left: -8px; margin: 0; pointer-events: none; }

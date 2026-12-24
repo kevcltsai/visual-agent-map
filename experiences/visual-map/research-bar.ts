@@ -113,7 +113,7 @@ export class ResearchBar {
     proof = false,
     again = false,
     chosen?: readonly string[],
-    level?: ResearchLevel,
+    level?: ResearchLevel | "notes",
     ask = false
   ): void {
     if (!this.map || (proof && (!this.host.researchAll().zonesAllowed() || this.host.treeProof().treeProofBlocked())))
@@ -132,11 +132,16 @@ export class ResearchBar {
     const trees = every.filter(tree => !plain.holds(tree.rootId));
     if (every.length && !trees.length) return void plain.refuses(every.map(tree => tree.rootId));
     if (trees.length && !proof && level !== "outline")
-      return this.openCardChoice(trees, level === "preview" ? "quick" : "full", again, chosen);
+      return this.openCardChoice(
+        trees,
+        level === "preview" ? "quick" : level === "notes" ? "full" : undefined,
+        again,
+        chosen
+      );
     const start = (roots?: readonly string[]): void =>
       void (proof
         ? menu.startTreeProof(roots)
-        : level
+        : level && level !== "notes"
           ? this.host.treeProof().levels.start(level, roots)
           : this.host.researchAll().startResearchAll(roots, again));
     if (chosen) return start(chosen);
@@ -208,7 +213,7 @@ export class ResearchBar {
   /** 全部研究's window (`all`: 全部重新研究's, with every card ticked): the cards of these trees, those with no text yet ticked (of the selected cards' trees when some are selected). */
   private openCardChoice(
     every: readonly PickableTree[],
-    depth: ResearchDepth,
+    depth: ResearchDepth | undefined,
     all: boolean,
     chosen?: readonly string[]
   ): void {
@@ -233,7 +238,7 @@ export class ResearchBar {
         roots: all
           ? (chosen ?? roots)
           : (chosen ?? pickedFirst(nodes, trees, multiSelected.size ? multiSelected : selected ? [selected] : [])),
-        depth,
+        ...(depth ? { depth } : {}),
         all,
         quick: researchAll.zonesAllowed(),
         web: this.host.plugin().settings.webResearch !== false,
@@ -263,7 +268,8 @@ export class ResearchBar {
     anchor: HTMLElement,
     roots?: readonly string[]
   ): Array<{ title: string; hint?: string; icon: string; run: () => void }> {
-    const press = (level?: ResearchLevel) => (): void => this.pressResearchAll(anchor, false, false, roots, level);
+    const press = (level: ResearchLevel | "notes") => (): void =>
+      this.pressResearchAll(anchor, false, false, roots, level);
     const hints = researchDepthHints(this.host.plugin().settings.webResearch !== false);
     return [
       ...(this.proofOffered()
@@ -281,7 +287,7 @@ export class ResearchBar {
         title: t("ui.research_all_notes"),
         hint: hints.full,
         icon: "flask-conical",
-        run: press()
+        run: press("notes")
       }
     ];
   }

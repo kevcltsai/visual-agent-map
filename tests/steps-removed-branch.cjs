@@ -195,3 +195,16 @@ test('逐層看 shows the cards at places of its own: the bar stands at the bott
   assert.equal(h.titles().length, 5);
   assert.equal(find(map, i => i.hasClass('vam-removed-branch')), undefined);
 });
+
+test('a card taken off the map while AI is on it: the AI stops, and the note is not left as "running"', async () => {
+  const h = await harness();
+  const lease = h.card('Lease'), task = new AbortController();
+  await h.view.plugin.repo.updateNote(lease.path, { status: 'running' });
+  h.view.plugin.topicRuns.registerTask(lease.path, task);
+  await h.view.topicRemoval.removeToUnassigned(lease, false);
+  await h.settle();
+  assert.equal(task.signal.aborted, true);
+  const gone = h.view.app.vault.getMarkdownFiles().find(({ path }) => /Unassigned\/.*Lease/.test(path));
+  assert.ok(gone, 'the note moved');
+  assert.doesNotMatch(await h.view.app.vault.read(gone), /^status: running$/m);
+});

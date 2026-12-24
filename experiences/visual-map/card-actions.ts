@@ -39,6 +39,7 @@ export type CardActionId =
   | "knowledge-ref-copy"
   | "knowledge-ref-paste"
   | "impact"
+  | "open-old-version"
   | "book"
   | "remove"
   | "reorder-sibling"
@@ -189,6 +190,8 @@ export interface CardActionContext {
   stylesEditable: boolean;
   /** The map is an old AIM map (map.aim): its cards keep no custom size. */
   aimMap: boolean;
+  /** The card's note as it was before its text was last replaced: opens that copy; null when none was kept. Only its menus ask. */
+  oldVersion?(): (() => void) | null;
   /** The card is a chapter of this map's picture book (chapterRewrite.addMenu has rows). */
   bookMenu(): boolean;
   /** There is another map to find related cards in, and the card shows no tab for it (a card open for reading has one). */
@@ -658,6 +661,20 @@ const ACTIONS: readonly CardAction[] = [
     // Read only (it writes nothing): it works while merging or on an AIM map, but like every row it is greyed while the notes load (decision #35).
     available: ctx => gate(ctx, ["readOnly"]),
     run: ctx => ctx.host.impactAnalysis(card(ctx))
+  },
+  {
+    // The way back to a replaced text once 「N 張換了新內容」 was put away. It opens a copy and changes nothing.
+    id: "open-old-version",
+    onTab: true,
+    titleKey: "ui.run_left_backup",
+    icon: "history",
+    scope: ["card"],
+    surfaces: ["more", "context"],
+    order: 169,
+    group: 4,
+    applies: ctx => !!ctx.oldVersion?.(),
+    available: ctx => gate(ctx, CARD),
+    run: ctx => ctx.oldVersion?.()?.()
   },
   {
     id: "toggle-collapse",

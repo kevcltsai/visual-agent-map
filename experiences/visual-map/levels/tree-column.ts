@@ -1,7 +1,8 @@
 // Where the trees of a map stand in 逐層看. In the look read from top to bottom they follow each other in one column, in the order they have
 // on the map; in the earlier look each stays near its own place. Pure geometry.
 import { ZONE_PAD, ZONE_TITLE } from "../tree-zones";
-import type { LevelBox } from "./whole-layout";
+import { widthWithCards } from "./flow-layout";
+import { LEVEL_FOOT, LEVEL_TOP, type LevelBox, type WholeLayout } from "./whole-layout";
 
 export interface Placed {
   at: { x: number; y: number };
@@ -42,6 +43,35 @@ export function putBack(
     y: card ? (now === undefined ? y : y + card.y - now!) : top - at.y * zoom,
     zoom
   };
+}
+
+/** The camera that shows one tree; `all`: the trees of its column, empty when it stands alone. */
+export function framed(input: {
+  one: { at: { x: number; y: number }; layout: WholeLayout };
+  all: readonly Placed[];
+  width: number;
+  height: number;
+  /** The card read last, or the topic: it stays in sight in a tree wider than the screen. */
+  box: LevelBox;
+  /** The map opens, instead of coming back from a card. */
+  opens: boolean;
+  folded: boolean;
+}): Camera {
+  const { all, width, height, box, opens, folded } = input;
+  const { layout, at } = input.one;
+  const zoom = layout.zoom;
+  // Trees in one column start at the same left edge, so the widest one that fits says where that is.
+  const widths = all.map(other => other.layout?.width ?? 0).filter(wide => wide * zoom <= width - 40);
+  const widest = Math.max(layout.width, ...widths, folded ? widthWithCards(width / zoom) : 0);
+  let left = (width - widest * zoom) / 2;
+  if (all.length && opens) left = Math.max(24, left);
+  else if (layout.width * zoom > width - 40)
+    left = Math.min(30, Math.max(width - 30 - layout.width * zoom, width / 2 - (box.x + box.w / 2) * zoom));
+  const room = height - LEVEL_TOP - LEVEL_FOOT;
+  const top = layout.top ?? LEVEL_TOP + (all.length ? 0 : Math.max(0, (room - layout.height * zoom) / 2));
+  // The column shows from its start as long as the tree still fits below it.
+  const start = all.length && (at.y + layout.height - all[0].at.y) * zoom <= room ? all[0].at.y : at.y;
+  return { x: left - at.x * zoom, y: top - start * zoom, zoom };
 }
 
 export const areaOf = (

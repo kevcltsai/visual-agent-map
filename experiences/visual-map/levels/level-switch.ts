@@ -26,28 +26,71 @@ export class LevelSwitch {
     >,
     private readonly port: SwitchPort
   ) {}
+  /** What the switches in place were made for; "" when there are none to keep. */
+  private madeFor = "";
+  /** The name a width was measured for, and its width at the size the name has on a map that is not zoomed out. */
+  private readonly labelWidths = new WeakMap<SVGElement, { text: string | null; width: number }>();
   stop(): void {
     this.seen?.disconnect();
+    this.madeFor = "";
   }
+  /**
+   * Beside each tree's name, a switch. This runs after every change on the map, so what stands where it should is left alone: a new
+   * switch, or a name measured again, makes the browser lay out every card.
+   */
   place(): void {
     const { stageEl, zoneEls } = this.host.mapCanvas();
     const { map } = this.host.session();
-    for (const old of this.els.splice(0)) old.remove();
-    this.stop();
-    if (!stageEl || !map || map.aim || this.host.suspended()) return;
-    const onScreen = new Map<string, HTMLElement>();
-    for (const { rootId, kind, ids } of this.host.edgeLayer().zoneTreesNow()) {
-      const label = zoneEls.get(rootId)?.label;
-      if (kind === "book" || ids.length < 2 || !label) continue;
-      const bar = this.draw(stageEl);
-      bar.dataset.rootId = rootId;
-      onScreen.set(rootId, bar);
-      const width = label.getBBox?.().width ?? 0;
-      bar.style.left = `${Number(label.getAttribute("x")) + width}px`;
-      bar.style.top = `${Number(label.getAttribute("y"))}px`;
+    const shows = !!stageEl && !!map && !map.aim && !this.host.suspended();
+    const trees = !shows
+      ? []
+      : this.host
+          .edgeLayer()
+          .zoneTreesNow()
+          .filter(({ rootId, kind, ids }) => kind !== "book" && ids.length > 1 && zoneEls.get(rootId)?.label)
+          .map(({ rootId }) => rootId);
+    const { mapView } = this.host.plugin().settings ?? {};
+    const { port } = this;
+    const made = JSON.stringify([
+      shows,
+      mapView,
+      port.levelsShown(),
+      port.flows(),
+      port.readable(),
+      port.order(),
+      trees
+    ]);
+    if (this.madeFor !== made || this.els.some(el => !el.isConnected)) {
+      for (const old of this.els.splice(0)) old.remove();
+      this.seen?.disconnect();
+      const bars = new Map<string, HTMLElement>();
+      for (const rootId of trees) {
+        const bar = this.draw(stageEl!);
+        bar.dataset.rootId = rootId;
+        bars.set(rootId, bar);
+      }
+      if (shows) this.keep(bars);
+      this.madeFor = this.els.length ? made : "";
     }
-    this.keep(onScreen);
+    for (const bar of this.els) this.putBeside(bar, zoneEls.get(bar.dataset.rootId ?? "")?.label);
     this.mayFold();
+  }
+  private putBeside(bar: HTMLElement, label: SVGGraphicsElement | undefined): void {
+    if (!label) return; // the one that stays in reach
+    let known = this.labelWidths.get(label);
+    // A map behind another tab measures 0: asked again when it shows.
+    if (!known?.width || known.text !== label.textContent) {
+      const zoom = Number(this.host.mapCanvas().stageEl?.style.getPropertyValue("--vam-zoom")) || 1;
+      const width = (label.getBBox?.().width ?? 0) / Math.min(2, Math.max(1, 0.9 / zoom));
+      this.labelWidths.set(label, (known = { text: label.textContent, width }));
+    }
+    const x = Number(label.getAttribute("x")),
+      y = Number(label.getAttribute("y")),
+      place = [x, y, known.width].join(" ");
+    if (bar.dataset.place === place) return;
+    bar.dataset.place = place;
+    // The stylesheet adds the width at the size the name has now: larger on a map zoomed out.
+    bar.setCssProps({ "--vam-name-x": `${x}px`, "--vam-name-y": `${y}px`, "--vam-name-width": `${known.width}px` });
   }
   private draw(parent: HTMLElement): HTMLElement {
     const bar = parent.createDiv("vam-level-switch");
@@ -90,7 +133,7 @@ export class LevelSwitch {
   /** The way to the other view stays in reach: with no tree's name on the screen, the switch stands at the top left of the map. */
   private keep(bars: ReadonlyMap<string, HTMLElement>): void {
     const { viewportEl } = this.host.mapCanvas();
-    const Observer = viewportEl?.ownerDocument.defaultView?.IntersectionObserver;
+    const Observer = viewportEl?.ownerDocument?.defaultView?.IntersectionObserver;
     if (!viewportEl || !Observer || (!bars.size && !this.port.readable())) return;
     const fixed = this.draw(viewportEl);
     fixed.addClass("is-fixed");

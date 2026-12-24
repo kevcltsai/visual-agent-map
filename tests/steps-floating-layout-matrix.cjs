@@ -95,3 +95,31 @@ test('floating layout matrix: a second layout pass over the same view writes the
   for (const scenario of Object.values(SCENARIOS)) { const twice = run(scenario, 2), once = run(scenario, 1); assert.equal(twice.sourcesPlaced, once.sourcesPlaced === null ? null : 2, 'placeMapSourcesPanel runs once per pass'); twice.sourcesPlaced = once.sourcesPlaced; assert.deepEqual(twice, once); }
 });
 if (process.env.GEN) require('node:fs').writeFileSync(process.env.GEN, JSON.stringify(Object.fromEntries(Object.entries(SCENARIOS).map(([k, v]) => [k, run(v)])), null, 2) + '\n');
+test('the clearance is written once: a later pass and a new canvas do not style every card again', () => {
+  const { CanvasChrome } = load('experiences/visual-map/canvas-chrome.ts', { obsidian });
+  const chrome = Object.create(CanvasChrome.prototype);
+  Object.assign(chrome, { clearances: new Map(), cleared: new WeakMap() });
+  const canvas = () => { const writes = []; return { writes, style: { setProperty: (_, value) => writes.push(value) } }; };
+  const first = canvas(), next = canvas();
+  assert.equal(chrome.startClear(first), first);
+  assert.deepEqual(first.writes, [], 'nothing was measured yet');
+  chrome.keepClearance(first, '.vam-canvas', '22px');
+  chrome.keepClearance(first, '.vam-canvas', '22px');
+  assert.deepEqual(first.writes, ['22px']);
+  chrome.startClear(next); // the next paint's canvas, still empty
+  chrome.keepClearance(next, '.vam-canvas', '22px');
+  assert.deepEqual(next.writes, ['22px']);
+  chrome.keepClearance(next, '.vam-canvas', '30px');
+  assert.deepEqual(next.writes, ['22px', '30px'], 'a status bar that grew still counts');
+});
+test('cards refreshed together are fitted together, once, after all of them', () => {
+  const { CardPaintPass } = load('experiences/visual-map/card-paint-pass.ts', { obsidian });
+  const pass = Object.create(CardPaintPass.prototype), fits = [];
+  Object.assign(pass, { host: { fitCards: cards => fits.push(cards.length) }, pendingCardFits: null });
+  pass.fitTogether(() => { for (const card of ['a', 'b', 'c']) pass.fitCard(card, 'topic'); assert.deepEqual(fits, []); });
+  assert.deepEqual(fits, [3]);
+  pass.fitCard('d', 'topic');
+  assert.deepEqual(fits, [3, 1], 'one card alone is fitted at once');
+  assert.throws(() => pass.fitTogether(() => { throw new Error('x'); }));
+  assert.equal(pass.pendingCardFits, null, 'a failure does not hold later cards back');
+});

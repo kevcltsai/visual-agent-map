@@ -7,13 +7,7 @@ import { trustLevel } from "../../../core/card-trust";
 import type VisualAgentMapPlugin from "../../../main";
 import type { MapDocument, MapNode } from "../../../map-model";
 import type { LayoutKind } from "../../../map-layout";
-import {
-  isAnnotatedImage,
-  treeTextNodes,
-  type AnnotatedImageItem,
-  type ImageItem,
-  type TextItem
-} from "../canvas-items";
+import { treeTextNodes } from "../canvas-items";
 import type { CardMarks } from "../card-marks";
 import type { CardMenu } from "../card-menu";
 import type { CardTextEdit } from "../card-text-edit";
@@ -34,14 +28,14 @@ import { LevelCards, marksOf, statusOf } from "./level-cards";
 import { BESIDE, WholeMeasure } from "./whole-measure";
 import { LevelTree } from "./level-tree";
 import { LevelSwitch, TwoLevels } from "./level-switch";
-import { hideOriginals, type RefCards } from "./level-originals";
+import { hideOriginalCards, hideOriginals, standsBeside, type RefCards } from "./level-originals";
 import { clearanceOf, menuLayout } from "./menu-layout";
 import { clearPassage, markPassage } from "../related-cards/passage-mark";
 import type { RelatedJumps } from "../related-cards/related-jumps";
 import { drawReadingFlow, hideEndDots, type Flow, type NextCard } from "./reading-flow";
 import { drawReadingPage, type LevelShow, type ReadingActions } from "./reading-page";
-import { topicSize, WIDEST, widthWithCards } from "./flow-layout";
-import { areaOf, closeGaps, FRAME_PAD, inColumn, pushClear, hold, putBack, type Held } from "./tree-column";
+import { topicSize, WIDEST } from "./flow-layout";
+import { areaOf, closeGaps, FRAME_PAD, inColumn, pushClear, framed, hold, putBack, type Held } from "./tree-column";
 import { LEVEL_FOOT, LEVEL_TOP, wholeLayout, type LevelBox, type WholeLayout } from "./whole-layout";
 
 type Camera = { x: number; y: number; zoom: number };
@@ -323,6 +317,7 @@ export class LevelView {
     this.map = map;
     this.keepPlace();
     this.active = this.wanted() && this.readTrees();
+    this.painting = true;
     if (this.active && this.lent) {
       if (map && sameCamera(map.viewport, this.lent.camera)) map.viewport = { ...this.lent.own };
       this.lent = null;
@@ -431,6 +426,15 @@ export class LevelView {
     return this.trees.size > 0;
   }
 
+  /** A paint runs from settle() to paint(), which puts the switches in place itself. */
+  private painting = false;
+  /** The view's classes, set on a new viewport while it is empty: set later, they make the browser style every card again. */
+  mark(viewport: HTMLElement): HTMLElement {
+    viewport.toggleClass("has-levels", this.active);
+    viewport.parentElement?.toggleClass("is-levels-shown", this.active);
+    viewport.parentElement?.toggleClass("is-calm", this.active && this.flows);
+    return viewport;
+  }
   /** After the map drew its cards and lines. */
   paint(): void {
     this.paintAll();
@@ -443,9 +447,8 @@ export class LevelView {
     this.page?.remove();
     this.layer = this.page = null;
     this.faces.clear();
-    viewportEl?.toggleClass("has-levels", this.active);
-    viewportEl?.parentElement?.toggleClass("is-levels-shown", this.active);
-    viewportEl?.parentElement?.toggleClass("is-calm", this.active && this.flows);
+    this.painting = false;
+    if (viewportEl) this.mark(viewportEl);
     if (!viewportEl || !stageEl || !this.map) return;
     if (!this.active) {
       // stop() ended the watch over the switch that stays in reach.
@@ -629,22 +632,8 @@ export class LevelView {
   }
   /** What stays as it is on the canvas: the trees this view does not show, pictures and loose text. */
   private others(): LevelBox[] {
-    const { cardEls, textEls } = this.host.mapCanvas();
-    const boxes = this.host.canvasNodes().flatMap(node => {
-      const el = cardEls.get(node.id);
-      return el && !this.rootOf.has(node.id) ? [{ x: node.x, y: node.y, w: el.offsetWidth, h: el.offsetHeight }] : [];
-    });
-    for (const item of this.map?.canvasItems ?? []) {
-      if (item.kind === "image" || isAnnotatedImage(item)) {
-        const { x, y, w, h } = item as ImageItem | AnnotatedImageItem;
-        boxes.push({ x, y, w, h });
-      }
-      const el = item.kind === "text" ? textEls.get((item as TextItem).id) : undefined;
-      if (!el?.hasClass("is-free")) continue;
-      const { x, y } = item as TextItem;
-      boxes.push({ x, y, w: el.offsetWidth, h: el.offsetHeight });
-    }
-    return boxes;
+    const nodes = this.host.canvasNodes().filter(node => !this.rootOf.has(node.id));
+    return standsBeside(this.host.mapCanvas(), nodes, this.map?.canvasItems ?? []);
   }
   private drawWhole(layer: HTMLElement, rootId: string, { tree, map, direction, layout, at }: ShownTree): void {
     if (!layout) return;
@@ -1203,25 +1192,16 @@ export class LevelView {
     const shown = this.trees.get(rootId);
     if (!viewportEl || !this.map || !shown?.layout) return;
     const { layout, at, tree } = shown;
-    const width = viewportEl.clientWidth - BESIDE,
-      height = viewportEl.clientHeight;
-    const zoom = layout.zoom;
-    // Trees in one column start at the same left edge, so the widest one that fits says where that is.
-    const column = this.flows && this.trees.size > 1 ? [...this.trees.values()] : [];
-    const widths = column.map(other => other.layout?.width ?? 0).filter(wide => wide * zoom <= width - 40);
-    const widest = Math.max(layout.width, ...widths, this.two ? widthWithCards(width / zoom) : 0);
-    let left = (width - widest * zoom) / 2;
     const last = this.was && tree.has(this.was) ? this.was : null;
-    if (column.length && !last) left = Math.max(24, left);
-    else if (layout.width * zoom > width - 40) {
-      const box = layout.boxes.get(this.lastShown(tree, layout, last ?? rootId))!; // the card read last, else the topic
-      left = Math.min(30, Math.max(width - 30 - layout.width * zoom, width / 2 - (box.x + box.w / 2) * zoom));
-    }
-    const room = height - LEVEL_TOP - LEVEL_FOOT;
-    const top = layout.top ?? LEVEL_TOP + (column.length ? 0 : Math.max(0, (room - layout.height * zoom) / 2));
-    // The column shows from its start as long as the tree still fits below it.
-    const start = column.length && (at.y + layout.height - column[0].at.y) * zoom <= room ? column[0].at.y : at.y;
-    this.map.viewport = { x: left - at.x * zoom, y: top - start * zoom, zoom };
+    this.map.viewport = framed({
+      one: { layout, at },
+      all: this.flows && this.trees.size > 1 ? [...this.trees.values()] : [],
+      width: viewportEl.clientWidth - BESIDE,
+      height: viewportEl.clientHeight,
+      box: layout.boxes.get(this.lastShown(tree, layout, last ?? rootId))!,
+      opens: !last,
+      folded: this.two
+    });
     this.framed = { ...this.map.viewport };
     this.framedRoot = rootId;
     this.host.transform();
@@ -1271,11 +1251,15 @@ export class LevelView {
       return { ...zone, rect: { x: x - pad, y: y - pad - ZONE_TITLE, w: w + 2 * pad, h: h + 2 * pad + ZONE_TITLE } };
     });
   }
+  /** The map's own cards of these trees are hidden before they are measured: hidden after it, the browser styles them all again. */
+  hideCards(): void {
+    if (this.active) hideOriginalCards(this.host.mapCanvas(), id => this.rootOf.has(id));
+  }
   /** After the lines and areas were drawn: hides the map's own cards of these trees and puts the switch beside each tree's name. */
   afterLines(areas: { spineEls: ReadonlyMap<string, SVGElement>; refs: RefCards }): void {
     const canvas = this.host.mapCanvas();
     if (this.active) hideOriginals(canvas, this.map?.canvasItems ?? [], id => this.rootOf.has(id), areas);
-    this.switches.place();
+    if (!this.painting) this.switches.place();
   }
   /** Two: the third level is folded. Null where no card has anything under a first-level card, or the other look is on. */
   private levelsShown(): 2 | 3 | null {

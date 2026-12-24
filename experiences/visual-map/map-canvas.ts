@@ -275,6 +275,9 @@ export class MapCanvas {
     paint();
     if (this.stageEl === stage) return;
     this.pace.drew(from);
+    // What follows a paint at once (the cards' heights) is part of what it costs.
+    const drawn = this.stageEl;
+    window.setTimeout(() => this.stageEl === drawn && this.pace.drew(from), 0);
     if (this.stepTimer !== null) window.clearTimeout(this.stepTimer);
     this.stepTimer = null;
   }

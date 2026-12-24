@@ -400,30 +400,29 @@ export function buildKnowledgeOutline(
   }
   const far = (id: string): number => distance.get(id) ?? Number.MAX_SAFE_INTEGER;
   const farthest = [...lines].sort((a, b) => far(b.node.id) - far(a.node.id)).map(line => line.node.id);
-  const withSummary = new Set(lines.map(line => line.node.id));
-  const dropped = new Set<string>();
-  const render = (): string =>
-    lines
-      .filter(line => !dropped.has(line.node.id))
-      .map(({ node, depth }) => {
-        const summary =
-          withSummary.has(node.id) && node.summary
-            ? ` — ${clip(summaryLead(node.summary), KNOWLEDGE_SUMMARY_CHARS)}`
-            : "";
-        const mark = node.id === cardId ? `\u3000${CARD_TREE_TEXT[instruction].mark}` : "";
-        return `${"  ".repeat(depth)}- ${clip(node.title, CARD_TREE_TITLE_CHARS)}${summary}${mark}`;
-      })
-      .join("\n");
-  let text = render();
+  // Every line in both lengths, worked out once: a big map drops hundreds of summaries, one at a time, until the rest fits.
+  const parts = new Map(
+    lines.map(({ node, depth }) => {
+      const head = `${"  ".repeat(depth)}- ${clip(node.title, CARD_TREE_TITLE_CHARS)}`;
+      const mark = node.id === cardId ? `\u3000${CARD_TREE_TEXT[instruction].mark}` : "";
+      const summary = node.summary ? ` — ${clip(summaryLead(node.summary), KNOWLEDGE_SUMMARY_CHARS)}` : "";
+      return [node.id, { head, summary, mark }];
+    })
+  );
+  const width = ({ head, summary, mark }: { head: string; summary: string; mark: string }): number =>
+    head.length + summary.length + mark.length + 1;
+  let length = -1; // The last line has no line break after it.
+  for (const part of parts.values()) length += width(part);
   for (const id of farthest) {
-    if (text.length <= maxChars) break;
-    withSummary.delete(id);
-    text = render();
+    if (length <= maxChars) break;
+    const part = parts.get(id)!;
+    length -= part.summary.length;
+    part.summary = "";
   }
   for (const id of farthest) {
-    if (text.length <= maxChars || id === cardId) break;
-    dropped.add(id);
-    text = render();
+    if (length <= maxChars || id === cardId) break;
+    length -= width(parts.get(id)!);
+    parts.delete(id);
   }
-  return text;
+  return [...parts.values()].map(({ head, summary, mark }) => head + summary + mark).join("\n");
 }

@@ -143,13 +143,17 @@ export class CardFit {
   private overflows(card: HTMLElement): boolean {
     return card.scrollHeight > card.clientHeight + 1;
   }
-  /** measureClipped over many cards without interleaving: all classes off, then all reads (one layout), then all classes on. */
-  private measureClippedBatch(cards: HTMLElement[]): void {
+  /**
+   * measureClipped over many cards without interleaving: all classes off, then all reads (one layout), then all classes on.
+   * `read`: what else reads the cards, in the same layout; their size is set, so the classes do not change it.
+   */
+  private measureClippedBatch(cards: HTMLElement[], read?: () => void): void {
     for (const card of cards) {
       card.toggleClass("is-clipped", false);
       card.toggleClass("is-measuring", true);
     }
     const clipped = cards.map(card => this.overflows(card));
+    read?.();
     cards.forEach((card, i) => {
       card.toggleClass("is-measuring", false);
       card.toggleClass("is-clipped", clipped[i]);
@@ -532,9 +536,13 @@ export class CardFit {
       card.dataset.detailHold = "1";
       this.ensureClipParts(card);
     }
-    if (!live) this.measureClippedBatch(held.map(([card]) => card));
+    if (live) return;
     // The areas were drawn from the zoomed-out card heights; the cards now hold their normal ones.
-    if (!live && held.length) this.host.edgeLayer().drawTreeZones();
+    // Behind 逐層看 nobody sees whether a held card is cut, and leaving that view draws the map again.
+    this.measureClippedBatch(
+      held.map(([card]) => card).filter(card => !card.classList?.contains("is-in-levels")),
+      () => held.length && this.host.edgeLayer().drawTreeZones()
+    );
   }
   /** Cards with a set height changed their content lines too: their clipped state is looked at again after the class is on. */
   remeasureDetailClips(): void {

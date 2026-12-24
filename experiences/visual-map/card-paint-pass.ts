@@ -134,6 +134,22 @@ export class CardPaintPass {
     }
     this.host.fitCards(fits);
   }
+  /** Runs `change` over drawn cards and fits them together after it: fitted one by one, each makes the browser lay out the whole map. */
+  fitTogether(change: () => void): void {
+    if (this.pendingCardFits) return change();
+    const fits: Array<[HTMLElement, TopicKind]> = (this.pendingCardFits = []);
+    try {
+      change();
+    } finally {
+      this.pendingCardFits = null;
+    }
+    this.host.fitCards(fits);
+  }
+  /** Fits this card now, or with the others while many are drawn. */
+  fitCard(card: HTMLElement, kind: TopicKind): void {
+    if (this.pendingCardFits) this.pendingCardFits.push([card, kind]);
+    else this.host.fitCards([[card, kind]]);
+  }
   /** Redraws only the cards whose notes arrived since the last batch, in place, then the lines once. */
   rebuildLoadedCards(load: NoteLoadState): void {
     const ids = [...load.pending];

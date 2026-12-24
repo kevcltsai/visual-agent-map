@@ -663,3 +663,64 @@ test('the list of a card in 逐層看, which has no toolbar, also has AI and Sty
   rows[2].run();
   assert.deepEqual(opened, [['ai', node.id, at], ['style', node.id, at]]);
 });
+
+test('a paint puts the switches in place once, and the new viewport has its classes while it is still empty', () => {
+  const { LevelView } = replay.load(`${base}/level-view.ts`, { obsidian });
+  const view = Object.create(LevelView.prototype), placed = [], has = {};
+  const node = name => ({ toggleClass: (cls, on) => void (has[`${name}.${cls}`] = on) });
+  Object.assign(view, { host: { mapCanvas: () => ({}), plugin: () => ({ settings: {} }) }, active: false, painting: false, switches: { place: () => placed.push('switch') } });
+  view.afterLines({});
+  assert.equal(placed.length, 1, 'lines drawn on their own (a card dragged) move the switches');
+  view.painting = true; // settle() began a paint
+  view.afterLines({});
+  assert.equal(placed.length, 1, 'inside a paint, paint() does it');
+  view.active = true;
+  const viewport = { ...node('viewport'), parentElement: node('canvas') };
+  assert.equal(view.mark(viewport), viewport);
+  assert.deepEqual(has, { 'viewport.has-levels': true, 'canvas.is-levels-shown': true, 'canvas.is-calm': true });
+});
+
+test('switches in place are left alone: a change on the map measures no name again and adds no element', () => {
+  const { LevelSwitch } = replay.load(`${base}/level-switch.ts`, { obsidian });
+  const made = [];
+  let measured = 0, x = 10;
+  let zoom = '1';
+  const larger = () => Math.min(2, Math.max(1, 0.9 / Number(zoom)));
+  const label = { textContent: 'Tree', getAttribute: name => (name === 'x' ? x : 5), getBBox: () => (measured++, { width: 100 * larger() }) };
+  const stageEl = { style: { getPropertyValue: () => zoom } };
+  const at = (x, width) => ({ '--vam-name-x': `${x}px`, '--vam-name-y': '5px', '--vam-name-width': `${width}px` });
+  const settings = { mapView: 'levels' }, zoneEls = new Map([['r', { label }]]);
+  let levels = 3;
+  const view = new LevelSwitch(
+    { session: () => ({ map: { nodes: [] } }), mapCanvas: () => ({ stageEl, zoneEls }), suspended: () => false, plugin: () => ({ settings }), edgeLayer: () => ({ zoneTreesNow: () => [{ rootId: 'r', kind: 'knowledge', ids: ['r', 'a'] }] }) },
+    { order: () => ['r'], flows: () => true, readable: () => true, levelsShown: () => levels, pickedBelow: () => false }
+  );
+  Object.assign(view, {
+    keep() {}, mayFold() {},
+    draw() { const bar = { dataset: {}, css: null, setCssProps(css) { bar.css = { ...css }; }, isConnected: true, remove() { bar.isConnected = false; } }; made.push(bar); this.els.push(bar); return bar; }
+  });
+  view.place();
+  view.place();
+  assert.deepEqual([made.length, measured, made[0].css], [1, 1, at(10, 100)]);
+  x = 40;
+  view.place();
+  assert.deepEqual([made.length, measured, made[0].css], [1, 1, at(40, 100)], 'a tree that moved takes its switch along');
+  settings.mapView = 'all';
+  view.place();
+  assert.deepEqual([made.length, measured, made[0].isConnected], [2, 1, false], 'the other view is a new switch');
+  made[1].isConnected = false; // a new paint threw the stage away
+  view.place();
+  assert.equal(made.length, 3);
+  levels = 2;
+  view.place();
+  assert.equal(made.length, 4, 'the third level was folded: the button says the other thing');
+  // Zoomed out, the name is drawn larger: the place says so itself, whatever the zoom the name was measured at.
+  zoom = '0.6';
+  label.textContent = 'Longer tree';
+  view.place();
+  assert.equal(measured, 2, 'a new name is measured');
+  assert.equal(Math.round(parseFloat(made[3].css['--vam-name-width'])), 100, 'its width is kept as at full size');
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8');
+  assert.match(css, /\.vam-level-switch \{[^}]*left: calc\(var\(--vam-name-x, 0px\) \+ var\(--vam-name-width, 0px\) \* min\(2, max\(1, calc\(0\.9 \/ var\(--vam-zoom, 1\)\)\)\)\)/);
+  assert.match(css, /\.vam-tree-zone text \{ font-size: calc\(16px \* min\(2, max\(1, calc\(0\.9 \/ var\(--vam-zoom, 1\)\)\)\)\)/, 'the name grows by the same rule');
+});

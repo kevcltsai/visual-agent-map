@@ -187,12 +187,10 @@ test('runBookAuthor: the card\'s image slots reach the author requirements; no s
   assert.ok(!/Image plan for this chapter/.test(h.calls[1][1].choices.requirements)); assert.equal(h.calls[2][1].choices.requirements, h.calls[1][1].choices.requirements);
 });
 
-test('runBookAuthor: forces the book-chapter template for the run (never the card\'s own template); researchCard hands it to detailTemplateFor', async () => {
+test('runBookAuthor: forces the book-chapter template for the run (never the card\'s own template); what the research does with it: steps-note-writeback.cjs', async () => {
   const h = authorView(async () => ({ kind: 'written', result: {} }));
   await startOf(h.view).runBookAuthor(h.input());
   assert.equal(h.calls[0][1].book.template, 'book-chapter');
-  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map/research-run.ts'), 'utf8');
-  assert.match(source, /detailTemplateFor\(\s*node,\s*choices\.noteStyle,\s*gate,\s*outputLanguage,\s*book\?\.template\s*\)/);
 });
 
 test('runBookAuthor: budget exhaustion is its own outcome (not failed, no thrown error)', async () => {

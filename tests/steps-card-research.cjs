@@ -20,10 +20,10 @@ async function world({ ask, proof, repoPatch } = {}) {
   map.nodes.push(node);
   await repo.saveMap(MAP, map);
   await repo.updateNote(node.path, { prompt: 'Research the tower', detail: 'Old text.', aiDetail: 'result' });
-  const log = { order: [], charts: [], writes: [] };
+  const log = { order: [], charts: [], writes: [], failures: [], progress: [] };
   const plugin = attachTopicRuns(withExpansionCoordinator({
     repo, settings: { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna', cliReasoning: 'low', aiTaskTimeoutMinutes: 1 }, running: new Set(),
-    rebuildDerivedData: async () => {}, recordFailure: (_label, error) => String(error?.message ?? error), views: () => [], mutate: async work => work(),
+    rebuildDerivedData: async () => {}, recordFailure: (label, error) => { log.failures.push(label); return String(error?.message ?? error); }, views: () => [], mutate: async work => work(),
     askModel: async (_context, _model, _reasoning, signal, _exchange, accepted) => {
       log.order.push('ask');
       if (ask) return ask({ accepted, signal });
@@ -32,6 +32,7 @@ async function world({ ask, proof, repoPatch } = {}) {
     }
   }));
   repo.settings = plugin.settings;
+  plugin.researchProgress = { get: () => undefined, begin: (_path, _id, _now, model, style) => log.progress.push([model, style]), newAttempt() {}, stage() {}, preview() {}, markSlow() {}, end() {} };
   Object.assign(repo, repoPatch);
   const edits = { edits: [{ id: 'C1', chapter: 2, quote: SENTENCE, replacement: 'The tower was built in 1503 by the guild.' }] };
   const check = { id: 'C1', kind: 'fact', chapter: 2, quote: SENTENCE, verdict: 'problem', problem: 'wrong year', fixable: true, why: '', suggestion: 'use 1503', sources: [READ] };
@@ -105,6 +106,7 @@ test('stopped and failed: the note keeps its text; an answer that broke off with
   const failed = await world({ ask: async ({ accepted }) => { accepted(); throw new Error('quota'); } });
   assert.deepEqual({ ...await failed.run() }, { kind: 'failed', message: 'quota' });
   assert.equal((await failed.note()).status, 'error');
+  assert.deepEqual(failed.log.failures, [S.load('i18n.ts').translate('en', 'log.ai_task_failed')]);
   const aborted = await world({ ask: async ({ accepted }) => { accepted(); throw Object.assign(new Error('x'), { name: 'AbortError' }); } });
   assert.equal((await aborted.run()).kind, 'failed');
   for (const h of [stopped, failed, aborted]) {
@@ -159,5 +161,18 @@ test('the charts of a card write the note as their own undo record, and nothing 
     assert.equal(await job.apply(chart), !change);
     assert.deepEqual(h.log.writes.map(write => write.kind), change ? ['text'] : ['text', 'charts']);
     assert.equal((await h.note()).detail.includes('A --> B'), !change);
+  }
+});
+
+test('the progress starts with the model that runs the task, and names the note style only when it is not the one every topic has', async () => {
+  const style = (source, ref) => ({ template: undefined, recipe: { ref, source }, label: { fileName: 'std' }, contextFields: {}, issues: {} });
+  const usual = S.load('ai/note-style-recipe.ts').KIND_DEFAULT_RECIPE.topic;
+  for (const [source, ref, named] of [['kind', usual, false], ['kind', 'builtin:atomic', true], ['topic', usual, true]]) {
+    const h = await world();
+    await h.run({ runOnce: { model: 'gpt-6-sol', reasoning: 'low' }, request: { task: 'go', researchMode: 'local', visualMode: 'off', referenceGroups: [], runStyle: style(source, ref) } });
+    assert.equal(h.log.progress.length, 1);
+    const [[model, label]] = h.log.progress;
+    assert.equal(model, 'gpt-6-sol');
+    assert.equal(label !== undefined, named, `${source} ${ref}: ${label}`);
   }
 });

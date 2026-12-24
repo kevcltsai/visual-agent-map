@@ -1075,7 +1075,8 @@ export class LevelView {
   private readonly switchEls: HTMLElement[] = [];
   /** What the switches in place were made for; "" when there are none to keep. */
   private switchesFor = "";
-  private readonly labelWidths = new WeakMap<SVGElement, number>();
+  /** The name a width was measured for, and its width at the size the name has on a map that is not zoomed out. */
+  private readonly labelWidths = new WeakMap<SVGElement, { text: string | null; width: number }>();
   /**
    * Beside each tree's name, a switch. This runs after every change on the map, so what stands where it should is left alone: a new
    * switch, or a name measured again, makes the browser lay out every card.
@@ -1105,13 +1106,20 @@ export class LevelView {
     for (const bar of this.switchEls) {
       const label = zoneEls.get(bar.dataset.rootId ?? "")?.label;
       if (!label) continue; // the one that stays in reach
-      let width = this.labelWidths.get(label);
+      let known = this.labelWidths.get(label);
       // A map behind another tab measures 0: asked again when it shows.
-      if (!width) this.labelWidths.set(label, (width = label.getBBox?.().width ?? 0));
-      const left = `${Number(label.getAttribute("x")) + width}px`,
-        top = `${Number(label.getAttribute("y"))}px`;
-      if (bar.style.left !== left) bar.style.left = left;
-      if (bar.style.top !== top) bar.style.top = top;
+      if (!known?.width || known.text !== label.textContent) {
+        const zoom = Number(stageEl?.style.getPropertyValue("--vam-zoom")) || 1;
+        const width = (label.getBBox?.().width ?? 0) / Math.min(2, Math.max(1, 0.9 / zoom));
+        this.labelWidths.set(label, (known = { text: label.textContent, width }));
+      }
+      const x = Number(label.getAttribute("x")),
+        y = Number(label.getAttribute("y")),
+        place = [x, y, known.width].join(" ");
+      if (bar.dataset.place === place) continue;
+      bar.dataset.place = place;
+      // The stylesheet adds the width at the size the name has now: larger on a map zoomed out.
+      bar.setCssProps({ "--vam-name-x": `${x}px`, "--vam-name-y": `${y}px`, "--vam-name-width": `${known.width}px` });
     }
   }
   private drawSwitch(parent: HTMLElement): HTMLElement {

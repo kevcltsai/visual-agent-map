@@ -4985,7 +4985,7 @@ export class VisualAgentMapView extends ItemView {
       owner: () => this,
       closed: () => this.closed,
       render: () => this.render(),
-      focusNode: target => this.mapCamera.focusNode(target)
+      showMade: target => this.mapCamera.showMade(target)
     }));
   }
   private bookStartState?: BookStart;

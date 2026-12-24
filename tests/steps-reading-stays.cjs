@@ -194,3 +194,18 @@ test('Escape with the keyboard on nothing stays with the map, and leaves whateve
   assert.equal(nav.nowhere({ ...press, defaultPrevented: true }), false);
   assert.match(readFileSync(join(root, 'experiences/visual-map/view.ts'), 'utf8'), /scope\.register\(\[\], "Escape",[^;]*\{\s*if \(this\.closed \|\| !this\.keyboardNav\.nowhere\(event\)\) return true;\s*this\.onMapKeydown\(event\);\s*return false;/);
 });
+
+test('a card made out of several others does not take the place of the one being read', async () => {
+  const h = await reading(), { mapCamera: camera, levels } = h.view, made = { id: h.ids.b }, went = [];
+  assert.ok(levels.holds(made.id), 'this view could open it');
+  camera.showCard = id => went.push(`scrolls to ${id}`);
+  camera.focusNode = node => went.push(`opens ${node.id}`);
+  h.view.integratedNode.host.showMade(made);
+  assert.deepEqual([went, levels.readingId], [[], h.ids.a], 'the open card stays');
+  levels.at = null;
+  h.view.integratedNode.host.showMade(made);
+  assert.deepEqual(went, [`scrolls to ${made.id}`], 'on the whole map it is brought into view, not opened');
+  levels.active = false;
+  h.view.integratedNode.host.showMade(made);
+  assert.equal(went.at(-1), `opens ${made.id}`, 'in 編輯 as before');
+});

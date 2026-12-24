@@ -199,3 +199,21 @@ test('wander judge: a card under its new name is no jump, and a book being made 
   assert.deepEqual(await rules(cmd, {}, { look: 'b' }, ['Map.md bookPipeline']), []);
   assert.deepEqual(await rules(cmd, {}, { look: 'b' }, ['Map.md bookPipeline', 'Map.md canvasItems']), ['只是看卻改了內容']);
 });
+
+test('wander judge: cards that come in above the text may change the scroll place as long as the lines being read stay where they were', async () => {
+  const say = { kind: 'say', text: '幫我加一張卡' }, lines = move => ({ page: [['押金', 200 + move], ['裝潢', 260 + move]] });
+  assert.deepEqual(await rules(say, { scroll: { page: 300 }, lines: lines(0) }, { scroll: { page: 700 }, lines: lines(3) }), []);
+  assert.deepEqual(await rules(say, { scroll: { page: 300 }, lines: lines(0) }, { scroll: { page: 700 }, lines: lines(-400) }), ['捲動位置跑掉']);
+  assert.deepEqual(await rules(say, { scroll: { page: 300 }, lines: lines(0) }, { scroll: { page: 700 }, lines: { page: [['別段', 200]] } }), ['捲動位置跑掉']);
+  const menu = (top, here) => ({ menu: [['租金', top, false], ['執照', here, true]] });
+  assert.deepEqual(await rules(say, { scroll: { menu: 10 }, lines: menu(190, 539) }, { scroll: { menu: 194 }, lines: menu(120, 539) }), [], 'the card being read stays in its place in the menu');
+  assert.deepEqual(await rules(say, { scroll: { menu: 10 }, lines: menu(190, 539) }, { scroll: { menu: 194 }, lines: menu(190, 355) }), ['捲動位置跑掉']);
+});
+
+test('wander: a button pressed right after itself may have nothing left to do; the first press still has to', async () => {
+  assert.deepEqual(await rules({ kind: 'button', text: '像朋友聊天', again: true }, {}, {}), []);
+  assert.deepEqual(await rules({ kind: 'button', text: '像朋友聊天' }, {}, {}), ['按了沒反應']);
+  const { choose } = await load('moves'), targets = { modal: true, buttons: ['像朋友聊天'] };
+  assert.equal(choose(() => 0, {}, targets, { kind: 'button', text: '像朋友聊天' }).again, true);
+  assert.equal(choose(() => 0, {}, targets, { kind: 'button', text: '新增' }).again, undefined);
+});

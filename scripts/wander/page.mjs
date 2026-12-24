@@ -39,6 +39,11 @@ export function readScreen() {
     modal: all(".modal", document).map(element => element.innerText.trim().slice(0, 60).replace(/\s+/g, " ")).at(-1) ?? "", popover: all("[class*=popover]", document).length,
     panels: { chat: all(".vam-map-chat.is-open").length, note: all(".vam-reader,.vam-details,.vam-note-pane").length, search: all(".vam-map-search-input").length, list: all(".vam-level-menu").length },
     scroll: Object.fromEntries(reading ? [...reading.querySelectorAll("[data-scroll]")].map(element => [element.dataset.scroll, Math.round(element.scrollTop)]) : []),
+    // What stands where in each of these parts: cards that come in above a text move its scroll place, not its lines.
+    lines: Object.fromEntries(reading ? [...reading.querySelectorAll("[data-scroll]")].map(part => {
+      const area = part.getBoundingClientRect();
+      return [part.dataset.scroll, [...part.querySelectorAll("h1,h2,h3,h4,p,li,.vam-level-card")].map(element => [element.textContent.trim().replace(/⋯$/, "").slice(0, 40), Math.round(element.getBoundingClientRect().top), element.ariaCurrent === "true"]).filter(([text, top]) => text && top >= area.top && top < area.bottom)];
+    }) : []),
     camera: spot(viewport), own: spot(leaf.levels?.kept), framed: !!leaf.levels?.framed && String(spot(leaf.levels.framed)) === String(spot(viewport)),
     // A fingerprint of everything else, to tell that a press did nothing at all.
     look: [view.innerText.length, all("textarea,input").map(element => element.value).join(), all("*").length, classes(view.querySelectorAll("[class*=is-],[aria-pressed]")), classes(document.querySelectorAll(".modal *,.menu")), document.querySelector(".modal")?.innerText.length ?? 0, (box => box ? `${box.scrollLeft},${box.scrollTop}` : "")(view.querySelector(".vam-viewport"))].join("|")

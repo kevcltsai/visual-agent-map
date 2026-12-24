@@ -6,6 +6,11 @@ const STAYS = new Set(["say", "cmd", "right", "wheel", "zoom", "pan", "marquee",
 /** Steps that only look: no file may change. */
 const LOOKS = new Set(["click", "cmd", "shift", "right", "wheel", "zoom", "pan", "marquee", "size", "map", "outside"]);
 const far = (a, b) => Math.abs(a[0] - b[0]) > 40 || Math.abs(a[1] - b[1]) > 40 || a[2] !== b[2];
+/** What the eye is on kept its height: the first line in sight, or in the menu the card being read. A narrower page still wraps the rest anew. */
+const stood = (before = [], after = []) => {
+  const eye = before.find(line => line[2]) ?? before[0];
+  return !!eye && after.some(line => line[0] === eye[0] && Math.abs(line[1] - eye[1]) <= 20);
+};
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The longest time the window answered nothing during a step. A person notices from about one second; two leaves out a slow test machine. */
@@ -35,7 +40,7 @@ export function judge(step, before, after, files, errors) {
   if (jump && escape && !back && !/^新卡片/.test(before.read) && (before.overlay || before.typing || before.popover || before.picking || before.panels.search)) add("Esc 多做了一步", `本來只該關掉最上面那一層，卻 ${jump}`);
   if (!jump && STAYS.has(step.kind) && before.faces && after.faces && before.faces.split(",")[0] !== after.faces.split(",")[0]) add("看法自己換了", `${before.faces} → ${after.faces}`);
   if (!jump && ((STAYS.has(step.kind) && !["wheel", "size"].includes(step.kind)) || (escape && before.overlay)))
-    for (const [part, top] of Object.entries(before.scroll)) if (part in after.scroll && Math.abs(after.scroll[part] - top) > 60) add("捲動位置跑掉", `${part} ${top} → ${after.scroll[part]}`);
+    for (const [part, top] of Object.entries(before.scroll)) if (part in after.scroll && Math.abs(after.scroll[part] - top) > 60 && !stood(before.lines?.[part], after.lines?.[part])) add("捲動位置跑掉", `${part} ${top} → ${after.scroll[part]}`);
   // While a card is read the map behind it is out of sight, and one that stood as 逐層看 framed it may be framed anew. The user's own place may not move.
   const reframed = before.face === "讀" && before.framed && !(before.own && after.own && far(before.own, after.own));
   if (!jump && !reframed && ["cmd", "right", "type"].includes(step.kind) && before.camera && after.camera && far(before.camera, after.camera)) add("鏡頭自己動了", `${before.camera} → ${after.camera}`);
@@ -51,7 +56,8 @@ export function judge(step, before, after, files, errors) {
   if (!after.read && !after.cards && before.cards && !["pan", "zoom", "wheel", "button", "size"].includes(step.kind)) add("畫面上一張卡都沒有", `${before.cards} → 0`);
   for (const text of after.covered) if (!before.covered.includes(text)) add("按鈕被蓋住", text);
   if (escape && before.overlay && before.overlay === after.overlay && before.modal === after.modal && !(before.overlay === "menu" && after.menus < before.menus) && !before.typing) add("Esc 關不掉", before.modal || before.overlay);
+  // Pressed right after itself (a template that filled the field already) a button may have nothing left to do.
   // Buttons only: a menu entry that opens a further menu leaves everything else as it was.
-  if (step.kind === "button" && !step.twice && !step.chosen && !files.length && same(before, after)) add("按了沒反應", describe(step));
+  if (step.kind === "button" && !step.twice && !step.again && !step.chosen && !files.length && same(before, after)) add("按了沒反應", describe(step));
   return found;
 }

@@ -119,6 +119,8 @@ export interface ResearchStart extends WritebackHooks {
   failed?: (message: string, stopped?: boolean) => void;
   /** Shows a message when `failed` is not given. */
   notify?: (message: string) => void;
+  /** The rewrite left so many old numbers and links out; they stand in the note's box of the earlier version. Heard before the note is written. */
+  putBack?: (count: number) => void;
   /** Called once the AI accepted the request. */
   accepted?: () => void;
   /** Resolves the note style when `request.runStyle` is not given (the view's version also writes choices and shows notices). */
@@ -1060,7 +1062,7 @@ export class TopicRuns {
               context,
               language: writeLanguage,
               references: visualReferencesMarkdown(result.visualReferences, noteLanguageOf(language)),
-              restored: count => options.notify?.(t("ui.note_style_restored_0", count))
+              quoted: count => options.putBack?.(count)
             })
           : composed;
       }

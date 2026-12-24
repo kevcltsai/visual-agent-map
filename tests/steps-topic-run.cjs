@@ -599,8 +599,8 @@ test('the view research entry holds no registration, progress, model or write co
   assert.match(body, /topicRuns\.start\(node\.path, "research"/);
 });
 
-function viewOverDouble(start) {
-  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class {} } });
+function viewOverDouble(start, told = []) {
+  const { VisualAgentMapView } = S.load('main.ts', { obsidian: { ...S.obsidian, Notice: class { constructor(text) { told.push(text); } } } });
   const plugin = { settings: { ...S.DEFAULT_SETTINGS, language: 'en' }, running: new Set(), activeTasks: new Map(), topicRuns: { start }, views: () => [] };
   const view = new VisualAgentMapView({ app: {} }, plugin);
   Object.assign(view, { map: { id: 'm', nodes: [], viewport: {} }, contentEl: { querySelector: () => null }, render() {},  }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
@@ -618,6 +618,21 @@ test('view.runAgent passes the topic, the request, the run-once model and the ca
   assert.deepEqual(options.request, { task: 'go' }); assert.equal(options.runOnce, runOnce);
   assert.equal(options.done, done); assert.equal(options.failed, failed); assert.equal(options.accepted, accepted);
   assert.equal(plugin.running.size, 0); assert.equal(plugin.activeTasks.size, 0);
+});
+
+test('a research of a card on a picture, and a rewrite that left old numbers out: no black message, both are kept for the list', async () => {
+  for (const [anchors, count, expected] of [['- ANCHOR', 2, ['kept', 'no-picture']], ['', 0, []]]) {
+    let options; const told = [];
+    const { view, plugin } = viewOverDouble(async (_p, _kind, given) => { options = given; return null; }, told);
+    let kept = []; plugin.app = { ...plugin.app, loadLocalStorage: () => null, saveLocalStorage: (_key, data) => { kept = (data?.left ?? []).map(item => item.kind).sort(); } };
+    view.anchorContextText = () => anchors;
+    await view.researchRun.runAgent({ id: 'n1', path: 'A.md' }, {});
+    options.accepted?.(); options.putBack(count);
+    await Promise.resolve(options.onWritten({ before: {}, after: {} })).catch(() => undefined);
+    options.done?.({});
+    assert.deepEqual([...kept], expected);
+    assert.deepEqual(told, []);
+  }
 });
 
 test('a text without anything from the web is kept for the list; not for a chapter of a picture book, which checks its own sources', async () => {

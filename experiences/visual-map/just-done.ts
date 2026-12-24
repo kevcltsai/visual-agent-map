@@ -8,9 +8,21 @@ import type { Action } from "./session/map-session";
 import { paintGlow } from "./card-depth";
 
 /** What a research left for the user to look at. "cross": the cards of the run were not all compared with each other; "not-started": no card was
- * started and nothing said why; these two name no card. */
+ * started and nothing said why; these two name no card. "kept": the rewrite left old numbers or links out, and the program put them back at the end
+ * of the note. "no-web", "no-picture": what the text on the card was not made from. */
 export type LeftKind =
-  "unsure" | "failed" | "cross" | "no-web" | "locked" | "busy" | "vague" | "nothing" | "changed" | "not-started";
+  | "unsure"
+  | "kept"
+  | "failed"
+  | "cross"
+  | "no-web"
+  | "no-picture"
+  | "locked"
+  | "busy"
+  | "vague"
+  | "nothing"
+  | "changed"
+  | "not-started";
 export interface LeftItem {
   kind: LeftKind;
   /** The card; "" for "cross" and "not-started". */
@@ -21,7 +33,19 @@ export interface LeftItem {
   detail?: true;
   /** "failed": why. */
   why?: string;
+  /** "kept": how many numbers and links. */
+  count?: number;
 }
+/** For reference only, in the grey 「N 張換了新內容」: the earlier text is still there. They stay told until the user puts them away. */
+const EARLIER: ReadonlySet<LeftKind> = new Set(["unsure", "kept"]);
+export const isEarlier = ({ kind }: LeftItem): boolean => EARLIER.has(kind);
+/**
+ * What a research says of the text it wrote: true until the card gets another one, whatever else a later run says of the card. A map with
+ * a picture book, where the rest of the row is hidden, still tells these.
+ */
+export const ABOUT_TEXT: ReadonlySet<LeftKind> = new Set(["kept", "no-web", "no-picture"]);
+/** One row of a kind per card: what is said of its text beside what a run says of the card itself. */
+const slotOfKind = (kind: LeftKind): string => (ABOUT_TEXT.has(kind) || kind === "unsure" ? kind : "run");
 /** The cards of a research that have not come out yet, and how it writes them. */
 export interface ResearchRest {
   depth: "full" | "quick";
@@ -41,10 +65,12 @@ interface MapState {
 
 const KINDS: readonly LeftKind[] = [
   "unsure",
+  "kept",
   "not-started",
   "failed",
   "cross",
   "no-web",
+  "no-picture",
   "locked",
   "busy",
   "vague",
@@ -73,7 +99,8 @@ function readState(value: unknown): MapState {
                 id: item.id,
                 ...(typeof item.backup === "string" ? { backup: item.backup } : {}),
                 ...(typeof item.why === "string" ? { why: item.why } : {}),
-                ...(item.detail === true ? { detail: true as const } : {})
+                ...(item.detail === true ? { detail: true as const } : {}),
+                ...(typeof item.count === "number" ? { count: item.count } : {})
               }
             ]
           : []
@@ -147,11 +174,10 @@ export class JustDone {
   }
   private keep(mapId: string, item: LeftItem): void {
     const state = this.state(mapId);
-    if (item.id && item.kind !== "unsure") this.cameOut(state, item.id);
+    if (item.id && !isEarlier(item)) this.cameOut(state, item.id);
     if (item.kind === "failed") state.quiet.delete(item.id);
     const same = (other: LeftItem): boolean =>
-      other.id === item.id &&
-      (item.id ? (other.kind === "unsure") === (item.kind === "unsure") : other.kind === item.kind);
+      other.id === item.id && (item.id ? slotOfKind(other.kind) === slotOfKind(item.kind) : other.kind === item.kind);
     state.left = [...state.left.filter(other => !same(other)), item];
     this.changed(mapId);
   }
@@ -164,8 +190,8 @@ export class JustDone {
     const state = this.state(mapId);
     state.done.clear();
     this.steps.delete(mapId);
-    // Nothing from the web: still so until the card really gets another text (a run may be stopped before it reaches the card).
-    state.left = state.left.filter(item => item.kind === "unsure" || item.kind === "no-web");
+    // What is said of the text is still so until the card really gets another one (a run may be stopped before it reaches the card).
+    state.left = state.left.filter(item => item.kind === "unsure" || ABOUT_TEXT.has(item.kind));
     state.rest = rest?.ids.length ? { depth: rest.depth, ids: [...rest.ids] } : null;
     for (const id of all?.ids ?? []) {
       if (all!.depth === "quick") state.quick.add(id);
@@ -202,15 +228,26 @@ export class JustDone {
     state.quick.delete(id);
     state.done.add(id);
     // What this very run found out about the card it wrote stays; it was told before the card came out.
-    state.left = state.left.filter(item => item.id !== id || item.kind === "unsure" || item.kind === "no-web");
+    state.left = state.left.filter(item => item.id !== id || item.kind === "unsure" || ABOUT_TEXT.has(item.kind));
     this.changed(mapId);
   }
   /** A research with the web on wrote this card. `found` false: nothing came from the web, the text is what the AI knew already. */
   searched(mapId: string, id: string, found: boolean): void {
-    if (!found) return this.keep(mapId, { kind: "no-web", id });
+    this.tell(mapId, id, "no-web", !found);
+  }
+  /** A research wrote this card. `looked` false: the card belongs to a picture, and only the words about the picture were read. */
+  lookedAt(mapId: string, id: string, looked: boolean): void {
+    this.tell(mapId, id, "no-picture", !looked);
+  }
+  /** A rewrite left `count` old numbers and links out; they stand quoted at the end of the note. */
+  putBack(mapId: string, id: string, count: number): void {
+    this.tell(mapId, id, "kept", count > 0, count);
+  }
+  private tell(mapId: string, id: string, kind: LeftKind, holds: boolean, count?: number): void {
+    if (holds) return this.keep(mapId, { kind, id, ...(count ? { count } : {}) });
     const state = this.state(mapId);
-    if (!state.left.some(item => item.id === id && item.kind === "no-web")) return;
-    state.left = state.left.filter(item => item.id !== id || item.kind !== "no-web");
+    if (!state.left.some(item => item.id === id && item.kind === kind)) return;
+    state.left = state.left.filter(item => item.id !== id || item.kind !== kind);
     this.changed(mapId);
   }
   /** A merge or an integration wrote this card: only it is marked now, and `step` takes it back. */
@@ -249,7 +286,7 @@ export class JustDone {
   /** Nothing to tell about this card after all. */
   forget(mapId: string, id: string): void {
     const state = this.state(mapId);
-    state.left = state.left.filter(item => item.id !== id || item.kind === "unsure");
+    state.left = state.left.filter(item => item.id !== id || isEarlier(item));
     this.changed(mapId);
   }
   crossLeft(mapId: string): void {
@@ -280,26 +317,26 @@ export class JustDone {
     this.changed(mapId);
   }
   /**
-   * The list was looked at, or only this card of it ("": the line that names no card); `only`: the list showed nothing but this kind. The replaced texts have their own label and list, which stay until the user puts
+   * The list was looked at, or only this card of it ("": the line that names no card); `only`: the list showed nothing but these kinds. The replaced texts have their own label and list, which stay until the user puts
    * them away.
    */
-  sawList(mapId: string, id?: string, only?: LeftKind): void {
+  sawList(mapId: string, id?: string, only?: ReadonlySet<LeftKind>): void {
     const state = this.state(mapId);
     state.left = state.left.filter(
-      item => item.kind === "unsure" || (id !== undefined && item.id !== id) || (!!only && item.kind !== only)
+      item => isEarlier(item) || (id !== undefined && item.id !== id) || (!!only && !only.has(item.kind))
     );
     this.changed(mapId);
   }
   /** 「清掉這些提醒」 for all replaced texts at once: the earlier versions stay, and the card's menu opens them. */
-  dropReplaced(mapId: string): void {
+  dropReplaced(mapId: string, only?: ReadonlySet<LeftKind>): void {
     const state = this.state(mapId);
-    state.left = state.left.filter(item => item.kind !== "unsure");
+    state.left = state.left.filter(item => !isEarlier(item) || (!!only && !only.has(item.kind)));
     this.changed(mapId);
   }
   /** 「清掉這些提醒」 for what is left of a research. `failed`: the cards that say they failed; they are told again when they fail again. */
   dropLeft(mapId: string, failed: readonly string[]): void {
     const state = this.state(mapId);
-    state.left = state.left.filter(item => item.kind === "unsure");
+    state.left = state.left.filter(isEarlier);
     for (const id of failed) state.quiet.add(id);
     this.changed(mapId);
   }
@@ -376,6 +413,8 @@ const WHY = {
   busy: "ui.run_left_busy",
   cross: "ui.run_left_cross",
   "no-web": "ui.research_web_none",
+  "no-picture": "ui.research_no_image_done",
+  kept: "ui.note_style_restored_0",
   "not-started": "ui.run_left_not_started"
 } as const;
 
@@ -402,6 +441,9 @@ export interface RunLeftActions {
   quiet(): void;
 }
 
+/** How many to look at: a card told for two reasons is still one card; a line that names no card counts by itself. */
+export const cardsIn = (items: readonly LeftItem[]): number => new Set(items.map(item => item.id || item.kind)).size;
+
 /** 「N 件要看」: each card a research left something on, why, and what to do. Or, with only replaced texts, 「N 張換了新內容」: for reference. */
 export class RunLeftModal extends Modal {
   private went?: string;
@@ -414,19 +456,20 @@ export class RunLeftModal extends Modal {
     super(app);
   }
   onOpen(): void {
-    const replaced = this.items.every(item => item.kind === "unsure");
-    this.titleEl.setText(t(replaced ? "ui.run_replaced_0" : "ui.run_left_0", this.items.length));
+    const replaced = this.items.every(isEarlier);
+    this.titleEl.setText(t(replaced ? "ui.run_replaced_0" : "ui.run_left_0", cardsIn(this.items)));
     this.modalEl.addClass("vam-trust-modal");
     const list = this.contentEl.createDiv("vam-trust-left vam-run-left");
-    const noWeb = this.items.filter(item => item.kind === "no-web");
     for (const item of this.items) {
-      if (item.kind === "no-web" && noWeb.length > 1) {
+      const alike = ABOUT_TEXT.has(item.kind) ? this.items.filter(({ kind }) => kind === item.kind) : [item];
+      const count = alike.reduce((sum, one) => sum + (one.count ?? 0), 0);
+      if (alike.length > 1) {
         // The same reason and the same next step for each of them: said once above their names, with one button for all.
-        if (item !== noWeb[0]) continue;
+        if (item !== alike[0]) continue;
         const group = list.createDiv("vam-trust-left-row");
-        group.createDiv({ text: t(WHY["no-web"]) });
+        group.createDiv({ text: t(WHY[item.kind as keyof typeof WHY], count) });
         this.next(group, item);
-        for (const { id } of noWeb) this.card(group, id);
+        for (const { id } of alike) this.card(group, id);
         continue;
       }
       const row = list.createDiv("vam-trust-left-row");
@@ -439,7 +482,8 @@ export class RunLeftModal extends Modal {
               ? "ui.run_left_text_kept"
               : item.kind === "unsure" && item.backup
                 ? "ui.run_left_unsure_kept"
-                : WHY[item.kind]
+                : WHY[item.kind],
+            count
           )
         });
       this.next(row, item);

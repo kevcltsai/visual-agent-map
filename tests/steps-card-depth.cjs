@@ -225,8 +225,30 @@ test('"nothing from the web" outlives the card coming out, and goes when the car
   store.sawList('m', 'b'); assert.equal(left(store), '');
   store.searched('m', 'b', false); store.begin('m', { depth: 'quick', ids: ['a', 'b'] }); assert.equal(left(store), 'no-web:b', 'a run stopped at once wrote nothing: it still holds');
   store.searched('m', 'b', true); assert.equal(left(store), '');
-  store.searched('m', 'b', false); store.skipped('m', 'a', 'locked'); store.sawList('m', undefined, 'no-web');
+  store.searched('m', 'b', false); store.skipped('m', 'a', 'locked'); store.sawList('m', undefined, new Set(['no-web']));
   assert.equal(left(store), 'locked:a', 'a list that showed one kind puts only that away');
+});
+
+test('what a research says of its text: each thing once with all its cards; the two that say what it rests on are to be looked at, the older lines are not', () => {
+  const store = new JustDone(plugin()), kinds = () => store.left('m', nodes, []);
+  for (const id of ['a', 'b']) { store.searched('m', id, false); store.lookedAt('m', id, false); store.putBack('m', id, id === 'a' ? 2 : 3); store.written('m', id); }
+  store.failed('m', 'a', 'Network');
+  assert.equal(left(store), 'kept:a,kept:b,failed:a,no-web:a,no-web:b,no-picture:a,no-picture:b', 'none of them takes the place of another');
+  const open = items => { const modal = new RunLeftModal({}, items, { titleOf: id => id, show() {}, openBackup() {}, sawUnsure() {}, again() {}, lookUp() {}, proofread: null, retry() {}, seen() {}, quiet() {} }); modal.open(); return modal; };
+  const grey = open(kinds().filter(item => item.kind === 'kept'));
+  assert.match(grey.titleEl.textContent, /^2 with new text/);
+  const row = grey.contentEl.querySelectorAll('.vam-trust-left-row');
+  assert.equal(row.length, 1);
+  assert.match(row[0].children[0].text, /dropped 5 old numbers/, 'one number for all of them');
+  const orange = open(kinds().filter(item => item.kind === 'no-picture')).contentEl.querySelectorAll('.vam-trust-left-row');
+  assert.equal(orange.length, 1);
+  assert.match(orange[0].children[0].text, /did not look at the picture/);
+  assert.equal(orange[0].children.length, 3, 'no button: researching again would not look at it either');
+  assert.match(open(kinds().filter(item => item.kind !== 'kept')).titleEl.textContent, /^2 to look at/, 'two cards, five reasons');
+  store.sawList('m'); assert.equal(left(store), 'kept:a,kept:b', 'the grey ones have their own way out');
+  store.dropReplaced('m', new Set(['no-web'])); assert.equal(left(store), 'kept:a,kept:b', 'not shown there, so not put away there');
+  store.begin('m', { depth: 'quick', ids: ['a'] }); store.putBack('m', 'a', 0); assert.equal(left(store), 'kept:b', 'the next text has all of them');
+  store.dropReplaced('m'); assert.equal(left(store), '');
 });
 
 test('a button of the list that opens a window the user may cancel puts nothing else away', () => {

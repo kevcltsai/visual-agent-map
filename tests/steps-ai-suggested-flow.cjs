@@ -47,6 +47,8 @@ async function harness({ style = 'builtin:ai-suggested', detail } = {}) {
   });
   host.addChartsAfterWrite = job => jobs.push(job);
   repo.settings = host.settings;
+  // What the map's list keeps on this device about the cards.
+  const told = {}; host.app = { ...host.app, loadLocalStorage: () => null, saveLocalStorage: (_key, data) => { told.left = data?.left ?? []; } };
   const { VisualAgentMapView } = load('main.ts', { obsidian: { ...obsidian, Notice: class { constructor(message) { notices.push(message); } } } });
   const view = new VisualAgentMapView({ app }, attachTopicRuns(host));
   view.notes = new Map([[node.id, { title: 'Swing plane' }]]);
@@ -60,7 +62,7 @@ async function harness({ style = 'builtin:ai-suggested', detail } = {}) {
     await until(() => true);
   };
   run.queue = reply => { replies.push(reply); };
-  return { repo, host, view, node, mapDoc, contexts, prompts, notices, logged, jobs, read, run, settings, noteStyles };
+  return { repo, host, view, node, mapDoc, contexts, prompts, notices, logged, jobs, told, read, run, settings, noteStyles };
 }
 
 const FIRST = [
@@ -105,7 +107,7 @@ test('flow: first research decides the sections, the chart job keeps them, the r
   assert.deepEqual(sectionsOf((await h.read()).detail), decided);
 });
 
-test('flow: a second research that drops an old number or link gets it back once, with one Notice; the sections stay', async () => {
+test('flow: a second research that drops an old number or link gets it back once, told to the list of the map and not in a Notice; the sections stay', async () => {
   const h = await harness();
   await h.run({ detail: FIRST });
   h.notices.length = 0;
@@ -117,8 +119,8 @@ test('flow: a second research that drops an old number or link gets it back once
   assert.ok(note.detail.includes('> - Over the top 3 times.'), note.detail);
   assert.ok(note.detail.includes('https://example.com/plane'));
   assert.equal(note.detail.split(translate('en', 'note.kept_from_earlier_version')).length - 1 >= 1, true);
-  const restored = h.notices.filter(message => message.startsWith('The rewrite dropped'));
-  assert.equal(restored.length, 1);
+  assert.deepEqual(h.notices.filter(message => message.startsWith('The rewrite dropped')), []);
+  assert.deepEqual(h.told.left.map(({ kind, count }) => `${kind} ${count}`), ['kept 3'], 'the three numbers in the box; the link went to the sources and needs no word');
   // Running the same dropped reply again does not stack the quotes.
   const once = note.detail.split('> The plane is 60 degrees.').length - 1;
   assert.equal(once, 1);
@@ -191,7 +193,7 @@ for (const [name, detail] of Object.entries(notes)) {
     assert.ok(note.detail.includes(value), note.detail);
     // A number on a line with a link comes back with the link in the sources section; any other line comes back as a quote.
     assert.ok(note.detail.split('\n').some(line => (line.startsWith('> ') || line.startsWith('- ')) && line.includes(value)), note.detail);
-    assert.equal(h.notices.filter(message => message.startsWith('The rewrite dropped')).length, 1);
+    assert.deepEqual(h.told.left.map(item => item.kind), ['kept']);
   });
 }
 
@@ -233,12 +235,12 @@ test('keepDroppedContent: numbers dropped, links dropped, both dropped; a restor
   const old = `### ${first}\nThe rate is 44 percent.\n\n### ${second}\nSee https://example.com/a for it.\n\n### ${sourcesName}\n- [S1] https://example.com/a\n`;
   // numbers
   const numbers = keepDroppedContent({ ...base, template: withSources, oldDetail: old, newDetail: `### ${first}\nThe rate is high.\n\n### ${second}\nSee https://example.com/a for it.\n\n### ${sourcesName}\n- [S1] https://example.com/a\n` });
-  assert.equal(numbers.restored, 1);
+  assert.equal(numbers.restored, 1); assert.equal(numbers.quoted, 1);
   assert.ok(numbers.detail.includes('> The rate is 44 percent.'));
   assert.deepEqual(names(numbers.detail), names(old));
   // links (go to the sources section, no quote needed)
   const links = keepDroppedContent({ ...base, template: withSources, oldDetail: old, newDetail: `### ${first}\nThe rate is 44 percent.\n\n### ${second}\nNothing.\n\n### ${sourcesName}\n- nothing\n` });
-  assert.equal(links.restored, 1);
+  assert.equal(links.restored, 1); assert.equal(links.quoted, 0, 'it stands in the sources section');
   assert.ok(links.detail.includes('https://example.com/a'));
   assert.deepEqual(names(links.detail), names(old));
   // both
@@ -247,7 +249,7 @@ test('keepDroppedContent: numbers dropped, links dropped, both dropped; a restor
   assert.ok(both.detail.includes('> The rate is 44 percent.') && both.detail.includes('https://example.com/a'));
   // nothing missing: nothing changes
   const same = keepDroppedContent({ ...base, template: withSources, oldDetail: old, newDetail: old });
-  assert.deepEqual({ ...same }, { detail: old, restored: 0 });
+  assert.deepEqual({ ...same }, { detail: old, restored: 0, quoted: 0 });
   // run again on the restored note with the same dropped rewrite: the line is there once, as one quote
   const again = keepDroppedContent({ ...base, template: withSources, oldDetail: numbers.detail, newDetail: `### ${first}\nThe rate is high.\n\n### ${second}\nSee https://example.com/a for it.\n\n### ${sourcesName}\n- [S1] https://example.com/a\n` });
   assert.equal(again.detail.split('The rate is 44 percent.').length - 1, 1);
@@ -456,7 +458,7 @@ test('B3: a mermaid fence is a chart, regenerated by the chart step, and is not 
   const first = noSources.sections[0].name;
   const old = `### ${first}\nKept 12.\n\n\`\`\`mermaid\ngraph TD\nA[Node 77] --> B[Node 88]\nclick A "https://m.example/x"\n\`\`\`\n`;
   const out = keepDroppedContent({ ...base, template: withSources, oldDetail: old, newDetail: `### ${first}\nKept 12.\n` });
-  assert.deepEqual({ ...out }, { detail: `### ${first}\nKept 12.\n`, restored: 0 });
+  assert.deepEqual({ ...out }, { detail: `### ${first}\nKept 12.\n`, restored: 0, quoted: 0 });
   const dropped = keepDroppedContent({ ...base, template: noSources, oldDetail: old, newDetail: `### ${first}\nnothing\n` });
   assert.equal(dropped.restored, 1);
   assert.equal(dropped.detail.includes('Node'), false);

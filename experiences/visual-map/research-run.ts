@@ -518,27 +518,21 @@ export class ResearchRun {
     const { request, runOnce, failed, steer, pipeline, staged, watch, sendAgain, chartOwner } = run;
     const { onSaved, onTextFinal } = run;
     // A card tied to anchors on a picture: the research reads the picture's note and the anchor notes, never the picture itself.
-    // Said when it starts and again with the result, so nobody takes it for a research that looked at the picture.
+    // Told with the result, in the list of what is left, so nobody takes it for a research that looked at the picture.
     const noImage = !pipeline && !!this.anchorContextText(node.id, "en");
-    const accepted = noImage
-      ? (): void => {
-          new Notice(t("ui.research_no_image_start"));
-          run.accepted?.();
-        }
-      : run.accepted;
     const startMapId = this.session.map?.id;
     // The web was on: a text without anything from it is told once for the whole run, in the list of what is left (never a notice per card).
     // A chapter of a picture book is written from its cards, and the book checks its own sources.
     const webMap = !pipeline && request?.switches?.web ? startMapId : undefined;
-    const done =
-      noImage || webMap
-        ? (...args: Parameters<NonNullable<AgentRun["done"]>>): void => {
-            if (noImage) new Notice(t("ui.research_no_image_done"));
-            const { retrievals } = args[0];
-            if (webMap && retrievals !== undefined) justDoneOf(this.plugin).searched(webMap, node.id, retrievals > 0);
-            run.done?.(...args);
-          }
-        : run.done;
+    const done = webMap
+      ? (...args: Parameters<NonNullable<AgentRun["done"]>>): void => {
+          const { retrievals } = args[0];
+          if (retrievals !== undefined) justDoneOf(this.plugin).searched(webMap, node.id, retrievals > 0);
+          run.done?.(...args);
+        }
+      : run.done;
+    /** Old numbers and links this run's text had left out. */
+    let putBack = 0;
     // The cards as the prompt's tree showed them: a proposal's basis (titles, parents) is what the model saw.
     let shown: PlanNode[] = [];
     // The notes of the cards above, shared by the two texts made of them.
@@ -563,7 +557,8 @@ export class ResearchRun {
       failed,
       // Off the header: the button that stops the run is there.
       notify: sayOnce,
-      accepted,
+      accepted: run.accepted,
+      putBack: count => (putBack = count),
       resolveStyle: language => this.cardContext.detailTemplateFor(node, undefined, undefined, language),
       ancestors: language =>
         this.cardContext.ancestorContext(node, language, (above = this.cardContext.ancestorNotes(node))),
@@ -578,6 +573,10 @@ export class ResearchRun {
       },
       onWritten: ({ before, after }) => {
         const written = Promise.resolve(hooks.readRaw?.(node.path)).catch(() => undefined);
+        if (startMapId && !pipeline) {
+          justDoneOf(this.plugin).lookedAt(startMapId, node.id, !noImage);
+          justDoneOf(this.plugin).putBack(startMapId, node.id, putBack);
+        }
         // The note must be recorded at once (the batch and its undo step wait for it); the bytes join the step when read.
         this.noteRecord.recordNoteWrite(node.path, before, after, t("ui.research_task"), true, {
           bytes: Promise.all([fileBefore, written]).then(([from, to]) =>

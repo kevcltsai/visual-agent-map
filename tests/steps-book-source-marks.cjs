@@ -85,6 +85,13 @@ test('a page that could not be opened: the sentence says so once, after its refe
   assert.equal(marks.markUnreadChecks(once, [unread('冰島出口 9,870 噸[^1]。')], 'en').text, once);
 });
 
+test('a sentence the writing step already marked as not verified gets no second note', () => {
+  for (const [quote, text] of [['出口 9,870 噸[甲](https://a.example/1)（來源未驗證）。', '出口 9,870 噸[甲](https://a.example/1)（來源未驗證）。後。'], ['Wool: 9,870 t [a](https://a.example/1)', 'Wool: 9,870 t [a](https://a.example/1) (source not verified). Next.']]) {
+    const got = marks.markUnreadChecks(text, [unread(quote)], 'zh-TW');
+    assert.deepEqual([got.text, got.missed.length], [text, 0]);
+  }
+});
+
 test('a sentence that stands twice, is gone or carries the reader\'s note is not touched, and is named', () => {
   for (const text of [`${SAID}${SAID}`, '別的。', `==${SAID}==%%備註#1：我的%%`]) {
     const got = marks.markUnreadChecks(text, [unread(SAID)], 'zh-TW');

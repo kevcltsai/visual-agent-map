@@ -11,6 +11,8 @@ const LANGUAGES: readonly ContentLanguage[] = ["zh-TW", "zh-CN", "en"];
 const markIn = (language: ContentLanguage): string => translateNote(language, "note.sentence_source_unread");
 /** The mark in every language: a book may have been written before its language was changed. */
 const everyMark = (): string[] => [...new Set(LANGUAGES.map(markIn))];
+/** The writing step's own note beside a link nobody opened (「（來源未驗證）」): the sentence says it already. */
+const saidBefore = (): string[] => LANGUAGES.map(language => translateNote(language, "note.source_unverified"));
 const numbersOf = (text: string): string[] =>
   (text.normalize("NFKC").match(/\d(?:[\d,.]*\d)?/g) ?? []).map(number => number.replace(/,/g, ""));
 
@@ -59,7 +61,8 @@ export function markUnreadChecks(
     const found = marks
       .map(mark => [end, tail].find(from => text.startsWith(mark, from)))
       .findIndex(from => from !== undefined);
-    if (unread && found < 0) text = text.slice(0, tail) + markIn(language) + text.slice(tail);
+    const said = saidBefore().some(mark => quote.includes(mark) || rest.trimStart().startsWith(mark));
+    if (unread && found < 0 && !said) text = text.slice(0, tail) + markIn(language) + text.slice(tail);
     else if (!unread && found >= 0) {
       const from = [end, tail].find(start => text.startsWith(marks[found], start)) ?? tail;
       text = text.slice(0, from) + text.slice(from + marks[found].length);

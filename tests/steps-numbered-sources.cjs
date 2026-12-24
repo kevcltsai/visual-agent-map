@@ -110,3 +110,20 @@ test('with numbers, the page sentences stand under their source, and a source ad
   assert.ok(out.startsWith('一樓店面每坪 3,200 元。[^2]空置率 4.8%[^1]。'), out);
   assert.match(out, /\[\^2\]: \[a\.org\]\(https:\/\/a\.org\/x\)\n {4}原文：「本季東區一樓店面平均月租為每坪 3,200 元。」/);
 });
+
+// The first full research after the numbers came back (2026-12-24) had names left in the text right before their number.
+test("a site's name the program put beside a sentence without a stop leaves only its number", () => {
+  assert.equal(text(`他們的問題不同：[a.org](${A}#:~:text=x)`), '他們的問題不同：[^1]');
+});
+
+test('a name that may be the subject or the answer is never taken: one name too many reads better than a sentence without one', () => {
+  const clear = `有上限。[Notion](${A})`;
+  for (const words of ['小團隊推薦', '改用', '例子取自', '開發商是', '得獎者包括', '最受歡迎的工具：', '市占第一名', 'The winner was', 'Microsoft later bought']) assert.equal(text(`${clear}\n\n${words} [Notion](${A})`), `有上限。[^1]\n\n${words} Notion[^1]`);
+  for (const [before, name, url, after] of [
+    ['共有兩家公司。', 'OpenAI', 'https://openai.com/index/gpt-4-research', ' 在 2023 年推出 GPT-4。'],
+    ['有兩類資料庫。', 'Neo4j', 'https://neo4j.com/docs/what-is-neo4j.html', ' 使用 Cypher。'],
+    ['兩篇論文結論相反。', 'Loss aversion is not robust', 'https://a.org/z', ' 認為效果不穩。'],
+    ['| 誰推出？ | 美國公司 ', 'Stripe', 'https://stripe.com/blog/payment-api-design', ' |'],
+    ['| 誰推出？', 'Stripe', 'https://stripe.com/blog/payment-api-design', ' |']
+  ]) assert.equal(text(`${before}[${name}](${url})${after}`), `${before}${name}[^1]${after}`);
+});

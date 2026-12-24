@@ -103,6 +103,12 @@ interface Link {
 /** A link named by its address, as linkPassages writes one after a sentence, says nothing in the text; `Booking.com` is a name. */
 const isBareName = ({ title, url }: Link): boolean => saysNothing(title) || title.trim() === siteOf(url);
 
+/**
+ * A link linkPassages put there: the site's name, at a passage of the page. A name the AI wrote after words without a stop stays: it may
+ * be the answer (`得獎者包括 [Notion](a)`), and no list of words tells the two apart.
+ */
+const isOurs = ({ title, url }: Link): boolean => title.trim() === siteOf(url) && url.includes("#:~:text=");
+
 /** Where the sources section is: its heading, and one past its last line. */
 function sectionAt(
   lines: readonly string[],
@@ -321,7 +327,7 @@ export function numberSources(detail: string, { language, template, own = "" }: 
           !cell &&
           (SENTENCE_END.test(said.trimEnd())
             ? (ENDS.test(after) && !/[？?]$/.test(said.trimEnd())) || linksOf(tokens).every(isSource)
-            : ENDS.test(after) && linksOf(tokens).every(link => saysNothing(link.title))));
+            : ENDS.test(after) && linksOf(tokens).every(link => saysNothing(link.title) || isOurs(link))));
       rest = after;
       if (citation) {
         // `見[來源](a)` in a sentence keeps its verb; after a finished sentence the label only repeated what the number says.

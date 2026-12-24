@@ -1054,7 +1054,7 @@ test('a page too long to be read is told apart from one that did not open', asyn
   h.host.proofPorts.pageFetch = () => async request => ({ status: 200, url: request.url, headers: { 'content-type': 'text/plain' }, text: `${SENTENCE} ${'x'.repeat(270000)}` });
   await h.run({ request: { researchMode: 'research', researchDepth: 'normal' } });
   const note = await h.note();
-  assert.ok(note.detail.includes('(this page was too long to read)') && !note.detail.includes('could not be read'), note.detail);
+  assert.ok(note.detail.includes('(this page was too long to check)') && !note.detail.includes('could not be read'), note.detail);
   assert.equal(trustOf(note), 1, 'no page was read, so nothing was compared');
 });
 

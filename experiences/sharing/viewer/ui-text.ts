@@ -12,6 +12,8 @@ export function readJson(doc: Document, id: string): unknown {
   }
 }
 
+export const fill = (template: string, value: string | number): string => template.replace("{0}", String(value));
+
 /** Files edited by hand may miss strings; fall back to English per field. */
 export function uiFrom(raw: unknown): ShareViewerUi {
   const ui: ShareViewerUi = { ...SHARE_VIEWER_UI_DEFAULT };

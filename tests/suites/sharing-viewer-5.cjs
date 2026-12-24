@@ -741,3 +741,72 @@ test('sharing viewer: a translation longer than its original covers no card, and
     assert.ok(direct.a[2] > 130 && free(direct), JSON.stringify(direct));
   });
 });
+
+test('sharing viewer: a click on a picture\'s point hides the cards it links to, as on the map, and every way back shows them', async t => {
+  await withChrome(t, 'vam-viewer-points-', async (chrome, directory) => {
+    const node = (id, parentId, x, y) => ({ id, parentId, x, y, title: id, summary: 'One line.', collapsed: false, status: 'completed', detailHtml: '<p>n</p>' });
+    const data = { ...payload(), nodes: [node('root', null, 0, 0), node('a', 'root', 420, 0), node('a1', 'a', 840, 0), node('b', 'root', 420, 260)], assets: {},
+      images: [{ id: 'pic', x: 0, y: 500, w: 300, h: 200, note: 'Picture', anchors: [{ id: 'p', x: 0.3, y: 0.3, note: 'Point' }, { id: 'q', x: 0.7, y: 0.7 }, { id: 'none', x: 0.9, y: 0.1 }], links: [{ anchor: 'p', topic: 'a' }, { anchor: 'q', topic: 'b' }] }] };
+    for (const key of ['textNodes', 'summaries', 'refs', 'relations', 'boundaries', 'attachments', 'book', 'layout']) delete data[key];
+    const r = await dumpDomLight(chrome, directory, await pageOf(directory, data), 60000, async send => {
+      const { evaluate } = pageTools(send);
+      const state = () => evaluate(`({ cards: Object.fromEntries([...document.querySelectorAll('.vam-node')].map(n => [n.dataset.nodeId, [n.offsetLeft, n.offsetTop]])), lines: document.querySelectorAll('.vam-relation').length, all: document.querySelector('.vam-annotated-showall')?.textContent ?? null, points: [...document.querySelectorAll('.vam-anchor')].map(a => [a.getAttribute('aria-pressed'), a.classList.contains('is-topics-hidden'), a.querySelector('.vam-anchor-tip-links')?.textContent ?? null]), focus: document.activeElement?.dataset.anchorId ?? null })`);
+      const point = id => evaluate(`(() => { const a = document.querySelector('.vam-anchor[data-anchor-id="${id}"]'); a.focus(); a.click(); })()`);
+      const out = { open: await state() };
+      await point('p'); out.hidden = await state();
+      out.lit = await evaluate(`({ off: document.querySelectorAll('.vam-relation.is-related').length, q: (() => { document.querySelector('.vam-anchor[data-anchor-id="q"]').dispatchEvent(new PointerEvent('pointerenter')); return [document.querySelectorAll('.vam-relation.is-related').length, document.querySelector('.vam-anchor[data-anchor-id="q"]').classList.contains('is-related')]; })() })`);
+      await point('none'); out.none = await state();
+      await point('p'); out.back = await state();
+      await point('p'); await point('q'); out.both = await state();
+      await evaluate(`document.querySelector('.vam-annotated-showall').click()`); out.all = await state();
+      await point('p'); await evaluate(`[...document.querySelectorAll('.vam-outline [role=treeitem], .vam-outline button')].find(e => e.textContent.trim() === 'a1').click()`); out.reached = await state();
+      // From the parent's details, a hidden card comes back too.
+      await point('p'); await evaluate(`document.querySelector('[data-node-id="root"]').click()`); await evaluate(`[...document.querySelectorAll('.vam-subtopics button')].find(e => e.textContent === 'a').click()`); out.listed = await state();
+      return out;
+    });
+    const all = JSON.stringify(r);
+    assert.deepEqual(Object.keys(r.hidden.cards).sort(), ['b', 'root'], `the card and what hangs under it are hidden: ${all}`);
+    for (const id of ['b', 'root']) assert.deepEqual(r.hidden.cards[id], r.open.cards[id], `${id} does not move: ${all}`);
+    assert.equal(r.hidden.lines, r.open.lines - 1, all);
+    assert.equal(r.hidden.focus, 'p', 'the point keeps the keyboard');
+    assert.deepEqual(r.lit, { off: 0, q: [1, true] }, 'the lines of the point under the pointer stand out');
+    assert.match(r.open.points[0][2], /1.*click to hide/);
+    assert.deepEqual(r.hidden.points[0], ['true', true, '2 card(s) hidden · click to show']);
+    assert.deepEqual(r.open.points[2], [null, false, null], 'a point with no link is no switch');
+    assert.equal(r.hidden.all, 'Show all (2 hidden)');
+    assert.deepEqual(r.none.cards, r.hidden.cards);
+    assert.deepEqual({ ...r.back, focus: null }, { ...r.open, focus: null }, all);
+    assert.equal(r.both.all, 'Show all (3 hidden)');
+    assert.deepEqual({ ...r.all, focus: null }, { ...r.open, focus: null }, all);
+    assert.deepEqual(r.listed.cards, r.open.cards, `so does the list of subtopics: ${all}`);
+    assert.deepEqual(r.reached.cards, r.open.cards, `the outline leads to a hidden card: ${all}`);
+    // Arranged while tall cards are hidden: they still cover nothing when they come back.
+    const tall = 'A conclusion that takes many lines on its card and so needs much more room than the others. '.repeat(5);
+    data.nodes = [node('root', null, 0, 0), node('a', 'root', 420, 0), node('a1', 'a', 840, 0), node('a2', 'a', 840, 400), node('b', 'root', 420, 800), node('b1', 'b', 840, 800), node('b2', 'b', 840, 1000), node('b3', 'b', 840, 1200)];
+    for (const one of data.nodes) if (['a', 'a1', 'a2'].includes(one.id)) one.summary = tall;
+    data.images[0].y = 2000;
+    const boxes = await dumpDomLight(chrome, directory, await pageOf(directory, data), 60000, async send => {
+      const { evaluate } = pageTools(send);
+      const point = () => evaluate(`document.querySelector('.vam-anchor[data-anchor-id="p"]').click()`);
+      await point(); await evaluate(`document.querySelector('.vam-toolbar [aria-haspopup]').click()`); await evaluate(`[...document.querySelectorAll('[role=menuitem]')].find(b => b.textContent.startsWith('Auto layout')).click()`); await point();
+      return evaluate(`[...document.querySelectorAll('.vam-node')].map(n => [n.dataset.nodeId, n.offsetLeft, n.offsetTop, n.offsetWidth, n.offsetHeight])`);
+    });
+    assert.equal(boxes.length, 8);
+    for (const p of boxes) for (const q of boxes) assert.ok(p === q || p[1] >= q[1] + q[3] || q[1] >= p[1] + p[3] || p[2] >= q[2] + q[4] || q[2] >= p[2] + p[4], `${p[0]} and ${q[0]} do not cover each other: ${JSON.stringify(boxes)}`);
+  });
+});
+
+test('sharing viewer: a card the picture book leaves out is faded and says so, on the card and to a screen reader', async t => {
+  await withChrome(t, 'vam-viewer-out-', async (chrome, directory) => {
+    const data = payload();
+    data.nodes[1].outOfBook = 'Merged into <b>Heat</b>';
+    const [, out] = data.nodes;
+    const r = await dumpDomLight(chrome, directory, await pageOf(directory, data), 60000, async send => {
+      const { evaluate } = pageTools(send);
+      return evaluate(`(() => { const all = [...document.querySelectorAll('.vam-node')], card = document.querySelector('[data-node-id="${out.id}"]'), tag = card.querySelector('.vam-node-header .vam-book-leftout'); return { faded: all.filter(n => getComputedStyle(n).opacity === '0.55').map(n => n.dataset.nodeId), text: tag.textContent, border: getComputedStyle(tag).borderStyle, tags: document.querySelectorAll('.vam-book-leftout').length, label: card.getAttribute('aria-label') }; })()`);
+    });
+    assert.deepEqual(r.faded, [out.id]);
+    assert.deepEqual([r.text, r.border, r.tags], ['Merged into <b>Heat</b>', 'dashed', 1]);
+    assert.match(r.label, /Merged into/);
+  });
+});

@@ -51,6 +51,10 @@ export function shareViewerUiFor(language: ShareLanguage): ShareViewerUi {
     annotatedAnchors: text("share.viewer_annotated_anchors_0"),
     anchorNamed: text("share.viewer_anchor_named_0"),
     anchorUnnamed: text("share.viewer_anchor_unnamed"),
+    anchorLinks: text("ui.anchor_links"),
+    anchorClickToHide: text("ui.anchor_click_to_hide"),
+    anchorTopicsHidden: text("ui.anchor_topics_hidden"),
+    anchorShowAll: text("ui.anchor_show_all"),
     markerNames: {
       done: text("share.viewer_marker_done"),
       warning: text("share.viewer_marker_warning"),

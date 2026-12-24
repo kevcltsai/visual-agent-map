@@ -103,6 +103,7 @@ async function harness() {
   view.canvasChrome.syncStatusBarClearance = () => { log.push('syncStatusBarClearance'); };
   view.cardCoverLayer.releaseCovers = () => {};
   view.edgeLayer.drawEdges = () => { log.push('drawEdges'); };
+  view.levels.hideCards = () => {}; // with the lines, like the rest of that view's drawing
   view.canvasImageLayer.renderCanvasItems = () => {};
   view.noteLoading.lockWhileLoading = () => { log.push('lockWhileLoading'); };
   view.cardFit.settleCardHeights = () => { log.push('settleCardHeights'); };

@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 - Research on a big map no longer waits for the screen. The whole map was drawn again at every step of every card, and finished answers waited in line to be saved: on a map of 675 cards, twelve quick researches need a fraction of the time now. While a run goes on, such a map is redrawn with pauses; what you do yourself still shows at once.
-- A big map is drawn again in a bit more than half the time, and getting many cards ready for research no longer goes through the whole map again for each of them, so the screen stops less often and for less long.
+- A big map is drawn again in about half the time, the small switch beside a tree's name no longer makes the browser lay out every card after each change, and getting many cards ready for research no longer goes through the whole map again for each of them, so the screen stops less often and for less long.
 - A source sentence that differs from its page only in curly or straight quotation marks is found.
 - The black message at the top right that listed cards of your other maps is gone. When the AI chat reads such cards, a small tag under its reply says how many; press it to see them, one per line under the name of their map, and press a card to open it; the conversation stays open in its own tab.
 - "Research all" now starts on quick research, and "Re-research all" too, while a card can be done that way. Full research is one click beside it. Each of the two says what it gives, and about how many tokens and minutes the ticked cards take; the start button names the kind, the cards and the tokens. "Full research" in the arrow menu still opens on full.

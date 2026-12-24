@@ -112,3 +112,14 @@ test('the clearance is written once: a later pass and a new canvas do not style 
   chrome.keepClearance(next, '.vam-canvas', '30px');
   assert.deepEqual(next.writes, ['22px', '30px'], 'a status bar that grew still counts');
 });
+test('cards refreshed together are fitted together, once, after all of them', () => {
+  const { CardPaintPass } = load('experiences/visual-map/card-paint-pass.ts', { obsidian });
+  const pass = Object.create(CardPaintPass.prototype), fits = [];
+  Object.assign(pass, { host: { fitCards: cards => fits.push(cards.length) }, pendingCardFits: null });
+  pass.fitTogether(() => { for (const card of ['a', 'b', 'c']) pass.fitCard(card, 'topic'); assert.deepEqual(fits, []); });
+  assert.deepEqual(fits, [3]);
+  pass.fitCard('d', 'topic');
+  assert.deepEqual(fits, [3, 1], 'one card alone is fitted at once');
+  assert.throws(() => pass.fitTogether(() => { throw new Error('x'); }));
+  assert.equal(pass.pendingCardFits, null, 'a failure does not hold later cards back');
+});

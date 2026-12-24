@@ -10,6 +10,9 @@ export interface RefCards {
   refConnectorEls: ReadonlyMap<string, SVGElement>;
 }
 
+export function hideOriginalCards(canvas: MapCanvas, holds: (id: string) => boolean): void {
+  for (const [id, card] of canvas.cardEls) card.toggleClass(HIDDEN, holds(id));
+}
 export function hideOriginals(
   canvas: MapCanvas,
   items: readonly CanvasItem[],
@@ -18,7 +21,7 @@ export function hideOriginals(
 ): void {
   const { stageEl, edgesEl } = canvas;
   if (!stageEl || !edgesEl) return;
-  for (const [id, card] of canvas.cardEls) card.toggleClass(HIDDEN, holds(id));
+  hideOriginalCards(canvas, holds);
   for (const [id, text] of canvas.textEls) text.toggleClass(HIDDEN, holds(id));
   for (const [id, zone] of canvas.zoneEls) zone.rect.parentElement?.toggleClass("is-levels", holds(id));
   const members = new Map<string, readonly string[]>();

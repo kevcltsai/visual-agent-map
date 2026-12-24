@@ -656,3 +656,28 @@ test('a paint puts the switches in place once, and the new viewport has its clas
   assert.equal(view.mark(viewport), viewport);
   assert.deepEqual(has, { 'viewport.has-levels': true, 'canvas.is-levels-shown': true });
 });
+
+test('switches in place are left alone: a change on the map measures no name again and adds no element', () => {
+  const { LevelView } = replay.load(`${base}/level-view.ts`, { obsidian });
+  const view = Object.create(LevelView.prototype), made = [];
+  let measured = 0, x = 10;
+  const label = { getAttribute: name => (name === 'x' ? x : 5), getBBox: () => (measured++, { width: 100 }) };
+  const settings = { mapView: 'levels' }, zoneEls = new Map([['r', { label }]]);
+  Object.assign(view, {
+    host: { mapCanvas: () => ({ stageEl: {}, zoneEls }), suspended: () => false, plugin: () => ({ settings }), edgeLayer: () => ({ zoneTreesNow: () => [{ rootId: 'r', kind: 'knowledge', ids: ['r', 'a'] }] }) },
+    map: { nodes: [] }, switchEls: [], switchesFor: '', labelWidths: new WeakMap(), keepSwitch() {},
+    drawSwitch() { const bar = { dataset: {}, style: {}, isConnected: true, remove() { bar.isConnected = false; } }; made.push(bar); this.switchEls.push(bar); return bar; }
+  });
+  view.placeSwitches();
+  view.placeSwitches();
+  assert.deepEqual([made.length, measured, made[0].style.left], [1, 1, '110px']);
+  x = 40;
+  view.placeSwitches();
+  assert.deepEqual([made.length, measured, made[0].style.left], [1, 1, '140px'], 'a tree that moved takes its switch along');
+  settings.mapView = 'all';
+  view.placeSwitches();
+  assert.deepEqual([made.length, measured, made[0].isConnected], [2, 1, false], 'the other view is a new switch');
+  made[1].isConnected = false; // a new paint threw the stage away
+  view.placeSwitches();
+  assert.equal(made.length, 3);
+});

@@ -32,7 +32,7 @@ import { CARD_WIDTH } from "../../../map-graph";
 import { drawFace, type LevelCard } from "./level-face";
 import { drawLevelLines, wholeLines } from "./level-lines";
 import { LevelTree } from "./level-tree";
-import { hideOriginals, type RefCards } from "./level-originals";
+import { hideOriginalCards, hideOriginals, type RefCards } from "./level-originals";
 import { menuLayout } from "./menu-layout";
 import { clearPassage, markPassage } from "../related-cards/passage-mark";
 import type { RelatedJumps } from "../related-cards/related-jumps";
@@ -1035,6 +1035,10 @@ export class LevelView {
       return { ...zone, rect: { x: x - pad, y: y - pad - ZONE_TITLE, w: w + 2 * pad, h: h + 2 * pad + ZONE_TITLE } };
     });
   }
+  /** The map's own cards of these trees are hidden before they are measured: hidden after it, the browser styles them all again. */
+  hideCards(): void {
+    if (this.active) hideOriginalCards(this.host.mapCanvas(), id => this.rootOf.has(id));
+  }
   /** After the lines and areas were drawn: hides the map's own cards of these trees and puts the switch beside each tree's name. */
   afterLines(areas: { spineEls: ReadonlyMap<string, SVGElement>; refs: RefCards }): void {
     const canvas = this.host.mapCanvas();
@@ -1042,23 +1046,46 @@ export class LevelView {
     if (!this.painting) this.placeSwitches();
   }
   private readonly switchEls: HTMLElement[] = [];
+  /** What the switches in place were made for; "" when there are none to keep. */
+  private switchesFor = "";
+  private readonly labelWidths = new WeakMap<SVGElement, number>();
+  /**
+   * Beside each tree's name, a switch. This runs after every change on the map, so what stands where it should is left alone: a new
+   * switch, or a name measured again, makes the browser lay out every card.
+   */
   private placeSwitches(): void {
     const { stageEl, zoneEls } = this.host.mapCanvas();
-    for (const old of this.switchEls.splice(0)) old.remove();
-    this.switchSeen?.disconnect();
-    if (!stageEl || !this.map || this.map.aim || this.host.suspended()) return;
-    const onScreen = new Map<string, HTMLElement>();
-    for (const { rootId, kind, ids } of this.host.edgeLayer().zoneTreesNow()) {
-      const label = zoneEls.get(rootId)?.label;
-      if (kind === "book" || ids.length < 2 || !label) continue;
-      const bar = this.drawSwitch(stageEl);
-      bar.dataset.rootId = rootId;
-      onScreen.set(rootId, bar);
-      const width = label.getBBox?.().width ?? 0;
-      bar.style.left = `${Number(label.getAttribute("x")) + width}px`;
-      bar.style.top = `${Number(label.getAttribute("y"))}px`;
+    const trees =
+      !stageEl || !this.map || this.map.aim || this.host.suspended()
+        ? []
+        : this.host
+            .edgeLayer()
+            .zoneTreesNow()
+            .filter(({ rootId, kind, ids }) => kind !== "book" && ids.length > 1 && zoneEls.get(rootId)?.label);
+    const made = JSON.stringify([this.host.plugin().settings?.mapView, trees.map(({ rootId }) => rootId)]);
+    if (this.switchesFor !== made || this.switchEls.some(el => !el.isConnected)) {
+      for (const old of this.switchEls.splice(0)) old.remove();
+      this.switchSeen?.disconnect();
+      const bars = new Map<string, HTMLElement>();
+      for (const { rootId } of trees) {
+        const bar = this.drawSwitch(stageEl!);
+        bar.dataset.rootId = rootId;
+        bars.set(rootId, bar);
+      }
+      this.keepSwitch(bars);
+      this.switchesFor = trees.length ? made : "";
     }
-    this.keepSwitch(onScreen);
+    for (const bar of this.switchEls) {
+      const label = zoneEls.get(bar.dataset.rootId ?? "")?.label;
+      if (!label) continue; // the one that stays in reach
+      let width = this.labelWidths.get(label);
+      // A map behind another tab measures 0: asked again when it shows.
+      if (!width) this.labelWidths.set(label, (width = label.getBBox?.().width ?? 0));
+      const left = `${Number(label.getAttribute("x")) + width}px`,
+        top = `${Number(label.getAttribute("y"))}px`;
+      if (bar.style.left !== left) bar.style.left = left;
+      if (bar.style.top !== top) bar.style.top = top;
+    }
   }
   private drawSwitch(parent: HTMLElement): HTMLElement {
     const bar = parent.createDiv({ cls: "vam-level-switch vam-level-pick", attr: { role: "group" } });
@@ -1264,6 +1291,7 @@ export class LevelView {
   /** The view closes or paints anew. */
   stop(): void {
     this.switchSeen?.disconnect();
+    this.switchesFor = "";
     this.watch?.disconnect();
     this.sized?.disconnect();
     this.watch = this.sized = null;

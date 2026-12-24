@@ -26,7 +26,8 @@ export interface MapDiskSyncHost {
   /** After cards are refreshed in place: the edges (when a card was) and the header's "researched x / y" follow. */
   followCards(drawn: boolean): void;
   render(): void;
-  refreshCard(node: MapNode, redraw: boolean, measure: boolean): void;
+  /** Shows the notes of these cards on them, and fits the cards once at the end. */
+  refreshEach(nodes: readonly MapNode[]): void;
   /** A run holds the card, or it waits for one: what is drawn on it (its mark, the text coming in) is the run's. */
   running(node: MapNode): boolean;
   /** A hidden tab is drawn when it is shown, not now. */
@@ -80,9 +81,6 @@ export class MapDiskSync {
   }
   private render(): void {
     this.host.render();
-  }
-  private refreshCard(node: MapNode, redraw: boolean, measure: boolean): void {
-    this.host.refreshCard(node, redraw, measure);
   }
   private get app(): VisualAgentMapPlugin["app"] {
     return this.host.plugin().repo.app;
@@ -165,7 +163,8 @@ export class MapDiskSync {
     const compared = only && map.nodes.filter(node => only.has(node.path) || !this.notes.has(node.id));
     const shown = (): string =>
       JSON.stringify(compared ? compared.map(node => this.notes.get(node.id) ?? null) : Array.from(this.notes));
-    const before = shown();
+    const before = shown(),
+      notesBefore = this.notes;
     const hydrationMap = this.map;
     const read = await this.mapWrite.hydrate(current, undefined, meta, only);
     if (!current() || this.map !== hydrationMap) return;
@@ -178,7 +177,8 @@ export class MapDiskSync {
       const editing = this.mapCanvas.typingInField();
       if (structureChanged && !this.canvasHold.dragging) this.render();
       else if (!editing && !this.canvasHold.dragging) this.mapCanvas.renderForRun();
-      else this.refreshCards();
+      else if (structureChanged) this.refreshCards();
+      else this.refreshChanged(notesBefore);
     }
   }
   /**
@@ -193,29 +193,29 @@ export class MapDiskSync {
         node => JSON.stringify(before.get(node.id)) !== JSON.stringify(this.notes.get(node.id))
       );
       if (this.mapCanvas.typingInField()) {
-        // A card whose result was read back while its run still held it keeps its running mark until the run is over: now.
-        const marked = (this.map?.nodes ?? []).filter(node => {
-          const drawn = this.mapCanvas.cardEls.get(node.id)?.dataset.status;
-          return (
-            !changed.includes(node) &&
-            drawn !== undefined &&
-            drawn !== this.notes.get(node.id)?.status &&
-            !this.host.running(node)
-          );
-        });
-        this.refreshCards([...changed, ...marked]);
+        this.refreshChanged(before);
         later();
       } else if (!changed.length && this.mapCanvas.hiddenTab()) this.host.renderLater();
       else this.mapCanvas.renderForRun();
     });
   }
+  /** Shows what differs from the notes of before on the cards already drawn. */
+  private refreshChanged(before: MapSession["notes"]): void {
+    this.refreshCards(
+      (this.map?.nodes ?? []).filter(node => {
+        const note = this.notes.get(node.id),
+          old = before.get(node.id);
+        if (old !== note && JSON.stringify(old) !== JSON.stringify(note)) return true;
+        // A card whose result was read back while its run still held it keeps its running mark until the run is over: now.
+        const drawn = this.mapCanvas.cardEls.get(node.id)?.dataset.status;
+        return drawn !== undefined && drawn !== note?.status && !this.host.running(node);
+      })
+    );
+  }
   /** Shows the notes of `nodes` (default: all) on the cards already drawn, without replacing any element (a field being typed in stays). */
   refreshCards(nodes: readonly MapNode[] = this.map?.nodes ?? []): void {
     // Cards are refreshed without redrawing the edges each time (a redraw reads every card's layout); once at the end.
-    if (nodes.length)
-      this.cardMarks.withPaintMarks(() => {
-        for (const node of nodes) this.refreshCard(node, false, false);
-      });
+    if (nodes.length) this.cardMarks.withPaintMarks(() => this.host.refreshEach(nodes));
     // Also with no card to refresh: a run that ended changes the header's count of running ones.
     this.host.followCards(nodes.length > 0);
   }

@@ -27,14 +27,15 @@ test('wander judge: only the switch and the tools a user starts leave 逐層看,
   assert.deepEqual(await rules(menu, on, { ...gone, tool: true }), []);
   assert.ok((await rules({ kind: 'button', text: '套用' }, on, { ...gone, chose: 'all' })).includes('自己跳到摘要全開'), 'the setting was changed for the user');
   assert.ok((await rules({ kind: 'say', text: '還少了什麼？' }, on, { ...gone, tool: true })).includes('自己跳到摘要全開'), 'an answer turned a tool on');
-  assert.deepEqual(await rules({ kind: 'button', text: '摘要全開' }, on, { ...gone, chose: 'all' }), []);
+  assert.deepEqual(await rules({ kind: 'button', text: '編輯' }, on, { ...gone, chose: 'all' }), []);
   assert.deepEqual(await rules(menu, on, { ...gone, trees: 0 }), [], 'no tree is left to read');
   assert.deepEqual(await rules({ kind: 'say', text: '還少了什麼？' }, on, { ...on, read: '人流', look: 'b' }), ['畫面跳走'], 'nor open another card');
 });
 test('wander: the chat gets cards at once, a plan that waits and a proposal back', async () => {
   const { chatActions, SAYS } = await load('stand-in');
   const outline = ['n0', 'n1', 'n2', 'n3'].map(id => ({ id, title: id })), ask = words => chatActions(`規則\n${JSON.stringify({ mapTitle: 'A', outline })}\n\n使用者訊息（JSON 字串）：\n${JSON.stringify(words)}`);
-  assert.deepEqual(SAYS.map(words => [ask(words).actions.length, ask(words).changeRequested]), [[1, true], [18, true], [1, false], [2, false]]);
+  assert.deepEqual(SAYS.map(words => [ask(words).actions.length, ask(words).changeRequested]), [[1, true], [18, true], [1, false], [2, false], [1, true]]);
+  assert.deepEqual(ask(SAYS[4]).unsure, { title: '沒把握的卡', reason: '年份可能記錯' });
   assert.deepEqual(ask('別的話'), {});
 });
 test('wander judge: Escape closes only what is on top, and looking never changes a file', async () => {
@@ -190,4 +191,30 @@ test('verify: the reader of the pictures gets one fixed question and nothing abo
   assert.equal(asked.length, 2, 'how to open the pictures, then the question');
   assert.equal(asked[1], '你覺得這個畫面怎麼樣？');
   assert.doesNotMatch(asked[0], /問題|毛病|錯|壞|檢查|審查/);
+});
+
+test('wander judge: a card under its new name is no jump, and a book being made may write its record; a real jump or change still counts', async () => {
+  const cmd = { kind: 'cmd', text: '人流', where: '左邊的樹' };
+  assert.deepEqual(await rules(cmd, { read: '新卡片', readId: 'a' }, { read: '？', readId: 'a' }), []);
+  assert.deepEqual(await rules(cmd, { read: '租金', readId: 'a' }, { read: '人流', readId: 'b' }), ['畫面跳走']);
+  assert.deepEqual(await rules(cmd, {}, { look: 'b' }, ['Map.md bookPipeline']), []);
+  assert.deepEqual(await rules(cmd, {}, { look: 'b' }, ['Map.md bookPipeline', 'Map.md canvasItems']), ['只是看卻改了內容']);
+});
+
+test('wander judge: cards that come in above the text may change the scroll place as long as the lines being read stay where they were', async () => {
+  const say = { kind: 'say', text: '幫我加一張卡' }, lines = move => ({ page: [['押金', 200 + move], ['裝潢', 260 + move]] });
+  assert.deepEqual(await rules(say, { scroll: { page: 300 }, lines: lines(0) }, { scroll: { page: 700 }, lines: lines(3) }), []);
+  assert.deepEqual(await rules(say, { scroll: { page: 300 }, lines: lines(0) }, { scroll: { page: 700 }, lines: lines(-400) }), ['捲動位置跑掉']);
+  assert.deepEqual(await rules(say, { scroll: { page: 300 }, lines: lines(0) }, { scroll: { page: 700 }, lines: { page: [['別段', 200]] } }), ['捲動位置跑掉']);
+  const menu = (top, here) => ({ menu: [['租金', top, false], ['執照', here, true]] });
+  assert.deepEqual(await rules(say, { scroll: { menu: 10 }, lines: menu(190, 539) }, { scroll: { menu: 194 }, lines: menu(120, 539) }), [], 'the card being read stays in its place in the menu');
+  assert.deepEqual(await rules(say, { scroll: { menu: 10 }, lines: menu(190, 539) }, { scroll: { menu: 194 }, lines: menu(190, 355) }), ['捲動位置跑掉']);
+});
+
+test('wander: a button pressed right after itself may have nothing left to do; the first press still has to', async () => {
+  assert.deepEqual(await rules({ kind: 'button', text: '像朋友聊天', again: true }, {}, {}), []);
+  assert.deepEqual(await rules({ kind: 'button', text: '像朋友聊天' }, {}, {}), ['按了沒反應']);
+  const { choose } = await load('moves'), targets = { modal: true, buttons: ['像朋友聊天'] };
+  assert.equal(choose(() => 0, {}, targets, { kind: 'button', text: '像朋友聊天' }).again, true);
+  assert.equal(choose(() => 0, {}, targets, { kind: 'button', text: '新增' }).again, undefined);
 });

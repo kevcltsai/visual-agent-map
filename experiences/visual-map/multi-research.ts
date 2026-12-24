@@ -284,12 +284,14 @@ export class MultiResearch {
           referenceGroups: sources.groups,
           requirements: request.requirements,
           ...(request.superseded ? { superseded: request.superseded } : {}),
+          ...(request.noOwnRequest ? { noOwnRequest: true as const } : {}),
           ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
           ...(rewrite ? { rewrite: true } : {})
         };
         // Kept for "retry with another provider" (D4): the retry changes the model only.
         this.batchRequests.set(key, {
           requirements: request.requirements,
+          ...(request.noOwnRequest ? { noOwnRequest: true as const } : {}),
           ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
           ...(rewrite ? { rewrite: true } : {}),
           ...(request.referenceGroups?.length ? { referenceGroups: request.referenceGroups } : {}),
@@ -566,6 +568,7 @@ export class MultiResearch {
               const note = await this.plugin.repo.readNote(child.path, this.session.map ?? undefined);
               let outcome: "written" | undefined;
               let proof: ResearchProofOutcome | undefined;
+              let answer: string | undefined;
               try {
                 const planned = session?.has(child.id) === true;
                 const choices = {
@@ -610,7 +613,10 @@ export class MultiResearch {
                           count => (summaryOnly += count)
                         ),
                         ...(staged ? { staged } : {}),
-                        onSaved: saved => flow?.watch(child.id)?.saved(saved)
+                        onSaved: saved => flow?.watch(child.id)?.saved(saved),
+                        ...(request.requirements?.trim() && !request.noOwnRequest
+                          ? { onAnswer: (text: string | undefined) => (answer = text) }
+                          : {})
                       }
                     });
                   const staged = inFlow ? await flow!.parent(child.id, outputLanguage, batchSignal) : undefined;
@@ -629,6 +635,7 @@ export class MultiResearch {
                       // Only reached once the note is written: a failed card reports nothing and its dependants see the gap.
                       if (planned) session!.report(child.id, result.figures);
                       proof = result.proof;
+                      answer = result.checkAnswer;
                       if (result.proof) (web.proof ??= []).push(result.proof);
                       if (result.image) (web.image ??= []).push(result.image);
                       if (!choices.switches?.web || result.retrievals === undefined) return;
@@ -682,7 +689,8 @@ export class MultiResearch {
                 id: child.id,
                 title: note.title,
                 status: batchSignal.aborted && !outcome ? "stopped" : "succeeded",
-                ...(proof ? { proof } : {})
+                ...(proof ? { proof } : {}),
+                ...(answer ? { answer } : {})
               });
               return outcome;
             }),

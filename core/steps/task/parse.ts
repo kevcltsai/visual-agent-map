@@ -1,5 +1,10 @@
-import { composeDeepSummary, DEEP_SUMMARY_MAX_POINTS, deepSummaryOf } from "../../deep-summary";
+import { composeDeepSummary, DEEP_SUMMARY_MAX_POINTS, deepSummaryOf, sentenceWithList } from "../../deep-summary";
 import {
+  correctedConclusion,
+  namedChanges,
+  partOfAnswer,
+  saysAnswer,
+  words,
   heldText,
   keptExamples,
   replyRows,
@@ -10,6 +15,7 @@ import {
 import { pointsWithLostExamples, withExamples, withLostExamples } from "../../summary-examples";
 import { DEEP_SUMMARY_MAX_RANGE } from "../../repository-settings";
 import { neutralizeUnsafeMermaid } from "../../../ai/mermaid-safety";
+import { parseChosenPictures } from "../../page-pictures";
 import { parsePictureSlots } from "../../picture-slots";
 import { SUMMARY_LIMIT, summaryWidth, truncateSummary } from "../../../ai/result-utils";
 import { wikimediaThumbnail, wikimediaThumbnails } from "../../image-candidates";
@@ -162,6 +168,14 @@ function summaryText(reply: string, deep?: string, held = deep ?? ""): string {
     : withLostExamples(held, paragraph, Math.max(width, Math.min(width * PARAGRAPH_GROWTH, PARAGRAPH_MAX)));
 }
 
+/** How long a conclusion may get by corrections alone: as one the reply writes anew. */
+function roomOf(conclusion: string): number {
+  const width = summaryWidth(conclusion);
+  return width <= SUMMARY_LIMIT || sentenceWithList(conclusion)
+    ? SUMMARY_LIMIT
+    : Math.max(width, Math.min(width * PARAGRAPH_GROWTH, PARAGRAPH_MAX));
+}
+
 /** The text without the Mermaid charts that `before` does not have. */
 export const withoutNewCharts = (text: string, before: string): string =>
   text
@@ -170,6 +184,11 @@ export const withoutNewCharts = (text: string, before: string): string =>
     )
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+
+/** As much of the answer to a check as the chat shows of a finding. */
+const CHECK_ANSWER_MAX = 600;
+const checkAnswerText = (value: unknown): string =>
+  typeof value === "string" ? truncateSummary(value.replace(/\s+/g, " ").trim(), CHECK_ANSWER_MAX) : "";
 
 export function parseAiResult(
   raw: string,
@@ -183,7 +202,11 @@ export function parseAiResult(
   /** A brief: the note as it was, whose own charts may stay; every new one is dropped. */
   briefOf?: string,
   /** The card's own summary, which the reply starts from. */
-  base?: ConclusionBase
+  base?: ConclusionBase,
+  /** How many pictures of the source pages the request listed. */
+  pagePictures = 0,
+  /** The run was asked for a `checkAnswer`. */
+  check = false
 ): AiResult {
   const cleaned = raw
     .replace(/^```(?:json)?\s*/i, "")
@@ -199,9 +222,11 @@ export function parseAiResult(
     treeProposals?: unknown;
     titleSuggestion?: unknown;
     pictureSlots?: unknown;
+    pagePictures?: unknown;
     sourceQuotes?: unknown;
     claims?: unknown;
     changes?: unknown;
+    checkAnswer?: unknown;
   } = JSON.parse(extractJsonObject(cleaned)) as {
     summary?: unknown;
     detail?: unknown;
@@ -212,9 +237,11 @@ export function parseAiResult(
     treeProposals?: unknown;
     titleSuggestion?: unknown;
     pictureSlots?: unknown;
+    pagePictures?: unknown;
     sourceQuotes?: unknown;
     claims?: unknown;
     changes?: unknown;
+    checkAnswer?: unknown;
   };
   if (typeof parsed.summary !== "string" || typeof parsed.detail !== "string")
     throw new Error(t("error.ai_reply_missing_summary_0", label));
@@ -259,19 +286,43 @@ export function parseAiResult(
   const proposals = treeProposals ? parseTreeProposals(parsed.treeProposals) : [];
   const titleSuggestion = readTitleSuggestionReply(parsed.titleSuggestion);
   const slots = pictureSlots ? parsePictureSlots(parsed.pictureSlots) : [];
+  const chosen = pagePictures ? parseChosenPictures(parsed.pagePictures, pagePictures) : [];
   const quotes = parseSourceQuotes(parsed.sourceQuotes);
   const claims = parseClaims(parsed.claims);
   const detail = briefOf === undefined ? parsed.detail.trim() : withoutNewCharts(parsed.detail.trim(), briefOf);
-  const rows: ReplyRows = base ? replyRows(parsed.changes, base) : { statements: new Map(), detail: [] };
+  const given: ReplyRows = base ? replyRows(parsed.changes, base) : { statements: new Map(), detail: [] };
+  const checkAnswer = check ? checkAnswerText(parsed.checkAnswer) : "";
+  // Asked to check the card: its conclusion stays, with only what the reply corrects by name.
+  const kept = checkAnswer && base ? correctedConclusion(base, given, checkAnswer, roomOf(base.conclusion)) : undefined;
+  const rows = kept?.rows ?? given;
+  // A card that had no conclusion keeps none when the reply only repeats the answer: that says nothing of the topic.
+  const repeats = !!checkAnswer && [saysAnswer, partOfAnswer].some(says => says(parsed.summary as string, checkAnswer));
+  const reply = kept?.text ?? (repeats ? "" : parsed.summary);
+  const settled = kept && [...rows.statements.values()].every(row => row.what === "unfound");
   const summary = wikimediaThumbnails(
-    base?.examples
-      ? withExamples(deepSummaryOf(parsed.summary)?.lead ?? parsed.summary, [...keptExamples(base, rows).values()])
-      : summaryText(parsed.summary, deepSummary, base && heldText(base, rows))
+    settled
+      ? base!.summary
+      : base?.examples
+        ? withExamples(kept?.text ?? deepSummaryOf(reply)?.lead ?? reply, [...keptExamples(base, rows).values()])
+        : (kept?.text ?? summaryText(reply, deepSummary, base && heldText(base, rows)))
   );
-  const changes = base ? summaryChanges(base, rows, { now: summary, reply: parsed.summary, detail }) : [];
+  const changes = kept
+    ? namedChanges(base!, kept, detail)
+    : base
+      ? summaryChanges(base, rows, { now: summary, reply, detail })
+      : [];
+  // A conclusion the reply wrote besides, and nothing of it is on the card: the update log says so.
+  const aside =
+    kept &&
+    !repeats &&
+    ![summary, kept.text, base!.summary].some(text => words(text) === words(parsed.summary as string))
+      ? parsed.summary.trim()
+      : "";
   const result: AiResult = {
     summary,
     ...(changes.length ? { summaryChanges: changes } : {}),
+    ...(checkAnswer ? { checkAnswer } : {}),
+    ...(aside ? { summaryAside: aside } : {}),
     // Checked before anything is written: an unsafe mermaid block is kept as plain code, never rendered.
     detail: wikimediaThumbnails(neutralizeUnsafeMermaid(detail)),
     suggestions,
@@ -279,6 +330,7 @@ export function parseAiResult(
     ...(treeProposals && proposals.length ? { treeProposals: proposals } : {}),
     ...(titleSuggestion ? { titleSuggestion } : {}),
     ...(slots.length ? { pictureSlots: slots } : {}),
+    ...(chosen.length ? { chosenPictures: chosen } : {}),
     ...(quotes.length ? { sourceQuotes: quotes } : {}),
     ...(claims.length ? { claims } : {}),
     // Optional: only non-empty text counts; absent, null, empty or any other type is no preview, never an error.

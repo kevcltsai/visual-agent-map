@@ -1,6 +1,7 @@
 import { anchorRef } from "../../visual-map/anchor-hide";
 import { startArrow } from "./relation-data";
 import type { TreeLine } from "../../visual-map/tree-lines";
+import type { DrawnLines } from "./levels";
 
 /** A relation line as drawn, with the cards at its ends and, for a line to a picture, the picture and its anchor. */
 export interface DrawnRelation {
@@ -39,13 +40,22 @@ export function lightRelations(
       dot.classList.toggle("is-related", dots.has(anchorRef(id, dot.dataset.anchorId ?? "")));
 }
 const SVG_NS = "http://www.w3.org/2000/svg";
-/** The described tree lines as the page's elements (`edge-layer.ts` makes the map's). */
-export function treeLineShapes(doc: Document, lines: readonly TreeLine[]): SVGElement[] {
+/** Where a line is found again, by the cards it joins; the link of a free text is not looked up. */
+function remember(drawn: DrawnLines, { kind, from, to }: TreeLine, path: SVGElement): void {
+  if (kind === "tree" || kind === "text") drawn.edges.set(`${from}\0${to}`, path);
+  else if (kind === "part") drawn.parts.set(to, path);
+  else if (kind === "ref") drawn.refs.set(to, path);
+  else if (kind === "spine") drawn.spines.set(from, path);
+}
+/** The described tree lines as the page's elements (`edge-layer.ts` makes the map's); `drawn` then knows these lines only. */
+export function treeLineShapes(doc: Document, lines: readonly TreeLine[], drawn: DrawnLines): SVGElement[] {
+  for (const known of [drawn.edges, drawn.parts, drawn.spines, drawn.refs]) known.clear();
   return lines.flatMap(line => {
     const path = doc.createElementNS(SVG_NS, "path");
     path.setAttribute("d", line.d);
     path.setAttribute("class", line.classes.join(" "));
     for (const mark of line.marks) path.setAttribute(mark, "");
+    remember(drawn, line, path);
     if (!line.startArrow) return [path];
     // A polygon instead of the map's marker: the file may not contain `url(`.
     const head = doc.createElementNS(SVG_NS, "polygon");

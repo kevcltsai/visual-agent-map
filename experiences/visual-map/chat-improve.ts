@@ -16,7 +16,7 @@ export interface ChatImproveHost {
 /** The key that rewrites the draft into a clearer instruction, and the box with its result. */
 export class ChatImprove {
   constructor(private readonly host: ChatImproveHost) {}
-  // ---- "Complete my prompt" -------------------------------------------------------------------------------------------
+  // ---- "Complete it" -------------------------------------------------------------------------------------------
 
   /** The key beside Send: only with text in the field and no turn running (the research tab takes a claim, not a prompt). */
   renderImprove(): void {
@@ -119,7 +119,7 @@ export class ChatImprove {
     this.improveResult = null;
     this.renderImprove();
   }
-  /** "Complete my prompt": the key beside Send, the suggestion box above the composer, and the request in work. */
+  /** "Complete it": the key beside Send, the suggestion box above the composer, and the request in work. */
   improveEl!: HTMLButtonElement;
   improveBoxEl!: HTMLElement;
   improveRun: AbortController | null = null;

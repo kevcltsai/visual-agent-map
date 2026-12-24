@@ -118,5 +118,5 @@ export const TOUR = [
   size(2560, 1300), at("click", "租金與地點", "圖上"), at("click", "租金", "閱讀區"), at("click", "租金佔營收多少才合理", "閱讀區"), { kind: "wheel", x: 0.6, y: 0.6, dy: 500 }, key("Escape"), key("Escape"), key("Escape"),
   key("Mod+f"), { kind: "type", text: "批判思考怎麼練" }, key("Enter"), at("click", "檢查證據", "左邊的樹"), at("cmd", "看懂論點", "左邊的樹"), at("cmd", "常見的偏誤", "左邊的樹"), key("Escape"), key("Escape"), key("Escape"),
   size(1440, 860), { kind: "theme", text: "dark" }, at("button", "全部研究"), key("Escape"), size(1000, 700), key("Escape"), key("Escape"),
-  size(1440, 860), at("button", "摘要全開"), at("click", "找出前提", "圖上"), at("right", "找出前提", "圖上"), key("Escape"), { kind: "zoom", x: 0.4, y: 0.5, dy: -240 }, { kind: "theme", text: "light" }
+  size(1440, 860), at("button", "編輯"), at("click", "找出前提", "圖上"), at("right", "找出前提", "圖上"), key("Escape"), { kind: "zoom", x: 0.4, y: 0.5, dy: -240 }, { kind: "theme", text: "light" }
 ];

@@ -1335,9 +1335,9 @@ test('ebook golden: the mind-map share of the fixture is byte-identical to the o
         .replace(/<style>[\s\S]*?<\/style>/g, '<style></style>').replace(/<script>[\s\S]*?<\/script>/g, '<script></script>');
       return crypto.createHash('sha256').update(text).digest('hex');
     };
-    // Re-taken when the style and the program left the hash, for the two names of the tone tabs and for the four texts of a picture's points in the interface text; what it holds is the page round them, the interface text and the payload.
-    assert.equal(hashOf([]), 'e7e81da7f145bbb93a71cb7a0ae9ee505959f01f578c85257cf36a8929c60a28');
-    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), 'aa0a02f431d96a9e82b7392b6fde658bb142f7968ca1892d00768c38add72ff9');
+    // Re-taken when the style and the program left the hash, for the two names of the tone tabs for the four texts of a picture's points and for the words of the reading view in the interface text; what it holds is the page round them, the interface text and the payload.
+    assert.equal(hashOf([]), 'c7cf20f87aca8500186ef615c73113065eb1c9e4b2c099189b1154ac6af5d1b0');
+    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), 'f407ee63ec1e7a09b41dd2fd46301b4875631005c0e9116175fc189144a111cd');
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

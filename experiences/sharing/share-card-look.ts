@@ -8,12 +8,15 @@ import { t } from "../../i18n";
 import { TOPIC_KIND_SHAPES } from "../visual-map/topic-kind-shape";
 import { treesNamed } from "../visual-map/tree-zones";
 import { plainWikilinks } from "./share-build";
+import type { LevelsShown } from "./share-levels";
 import type { ShareNoteInput } from "./share-format";
 
 /** What the map shows on a card and its note alone does not tell. */
 export interface ShownMarks {
   /** topic id -> how many claims its 查不到來源 tag speaks of; a tag the user put away is not in it. */
   unsourced?: ReadonlyMap<string, number>;
+  /** Where the reader of the map stood. */
+  levels?: LevelsShown;
 }
 /**
  * How the map draws a card, worked out the way the map does: type, shape, trust, sheets, markers, colour and style. Of the note's

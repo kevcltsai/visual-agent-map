@@ -96,3 +96,21 @@ test('a fishbone draws a spine for each head with a topic on screen, last', () =
 test('a head with an empty id (only a damaged export file has one) takes no other head for its topic', () => {
   assert.deepEqual(describe([node('', null, 1000, 400), node('b', null, 500, 0)], { direction: 'fishbone' }), []);
 });
+
+test('the exported page finds each line again by the cards it joins, and forgets the lines of the last drawing', () => {
+  const { treeLineShapes } = load('experiences/sharing/viewer/map-lines.ts');
+  const doc = { createElementNS: (_, tag) => { const set = {}; return { tag, set, setAttribute: (key, value) => { set[key] = value; } }; } };
+  const drawn = { edges: new Map([['gone\0kid', {}]]), parts: new Map([['gone', {}]]), spines: new Map([['gone', {}]]), refs: new Map([['gone', {}]]), zones: new Map([['tree', {}]]) };
+  const line = (kind, from, to, extra = {}) => ({ kind, from, to, d: 'M 0 0 C 1 1, 2 2, 3 3', classes: [`${kind}-line`], marks: [], ...extra });
+  const shapes = treeLineShapes(doc, [
+    line('tree', 'note', 'kid', { parentId: 'root', own: true, startArrow: true }), line('part', 'pic', 'loose'), line('text', 'root', 'note'),
+    line('link', 'free', 'kid'), line('ref', 'root', 'book'), line('spine', 'root', 'root')
+  ], drawn);
+  assert.deepEqual(shapes.map(shape => shape.tag), ['polygon', 'path', 'path', 'path', 'path', 'path', 'path']);
+  const known = map => [...map].map(([key, shape]) => [key.replace('\0', '>'), shape.tag, shape.set.class]);
+  assert.deepEqual(known(drawn.edges), [['note>kid', 'path', 'tree-line'], ['root>note', 'path', 'text-line']]);
+  assert.deepEqual(known(drawn.parts), [['loose', 'path', 'part-line']]);
+  assert.deepEqual(known(drawn.refs), [['book', 'path', 'ref-line']]);
+  assert.deepEqual(known(drawn.spines), [['root', 'path', 'spine-line']]);
+  assert.deepEqual([...drawn.zones.keys()], ['tree']);
+});

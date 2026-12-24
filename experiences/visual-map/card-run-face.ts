@@ -175,9 +175,9 @@ export class CardRunFace {
     const stop = this.cardRuns.headerStop(node, batchChild);
     if (stop) this.uiParts.button(header, t(stop.label), stop.abort).addClass("vam-node-stop");
     if (research?.slow && research.resend)
-      this.uiParts.button(header, t("ui.research_resend"), () =>
-        this.plugin.researchProgress.get(node.path)?.resend?.()
-      );
+      this.uiParts
+        .button(header, t("ui.research_resend"), () => this.plugin.researchProgress.get(node.path)?.resend?.())
+        .addClass("vam-node-resend");
     if (research?.stage === "charts")
       this.uiParts
         .button(header, t("ui.stop_adding_charts"), () => this.plugin.abortChartJobs(node.path))

@@ -14,8 +14,8 @@ export function fill(part) {
   if (part.type === "boolean") return false;
   return part.type === "number" || part.type === "integer" ? part.minimum ?? 0 : "";
 }
-/** What the random player says in the AI chat, and what comes back: cards at once, a plan that waits for 「套用」, or a proposal nobody asked to do. */
-export const SAYS = ["幫我加一張卡", "重新分類整張圖", "還少了什麼？", "哪些卡有關係？"];
+/** What the random player says in the AI chat, and what comes back: cards at once, a plan that waits for 「套用」, a proposal nobody asked to do, or a card the AI doubts, with its research button. */
+export const SAYS = ["幫我加一張卡", "重新分類整張圖", "還少了什麼？", "哪些卡有關係？", "加一張你沒把握的"];
 export function chatActions(input) {
   let text = input;
   try { const { content } = JSON.parse(input.split("\n")[0]).message; text = typeof content === "string" ? content : content.map(part => part.text ?? "").join("\n"); } catch { /* Sent as plain text. */ }
@@ -28,9 +28,10 @@ export function chatActions(input) {
     // Over 15 actions a plan waits.
     () => Array.from({ length: 18 }, (_, i) => add([first, second, topic, "new:a0"][i % 4], `分類 ${i + 1}`, `a${i}`)),
     () => [add(first, "還少的卡", "a")],
-    () => [relation(first, second), relation(first, third)]
+    () => [relation(first, second), relation(first, third)],
+    () => [add(first, "沒把握的卡", "a")]
   ][said]();
-  return { actions, changeRequested: said < 2 };
+  return { actions, changeRequested: said < 2 || said === 4, ...(said === 4 ? { unsure: { title: "沒把握的卡", reason: "年份可能記錯" } } : {}) };
 }
 function answer(input) {
   const out = fill(schema), keys = Object.keys(schema?.properties ?? {});

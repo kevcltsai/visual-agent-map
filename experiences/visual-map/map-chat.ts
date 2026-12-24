@@ -70,6 +70,7 @@ import { ChatTaskLine } from "./chat-task-line";
 import { ModelMenu } from "./model-menu";
 import { renderExampleTiles } from "./map-chat-example-tiles";
 import { OpeningTip } from "./map-chat-opening-tip";
+import { offersDue, upgradeChoices } from "./map-chat-doubt";
 export { openingScreenHost } from "./opening-screen-port";
 export * from "./map-chat-types";
 
@@ -1808,7 +1809,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       this.resumeBlock.build(form);
     }
     this.cardBar.history.build(form);
-    // "Complete my prompt"'s suggestion, right above the message box; nothing in it sends. Not live: the panel has one live region.
+    // "Complete it"'s suggestion, right above the message box; nothing in it sends. Not live: the panel has one live region.
     this.improveKey.buildBox(form);
     // The send / stop key sits inside the message box, bottom right: one box, one key at a time (↵ when idle, ■ while working).
     // What this turn may change, said as it is: the whole map, and the selection an action that names no card falls back to.
@@ -2061,24 +2062,23 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const upgrades = message.upgrades;
     const host = this.host;
     if (!upgrades || !host.sendUpgrade) return;
-    // Shown although nothing was written: the last round of a chain may only check the earlier tree; held research needs its button.
-    const free = !message.plan && (heldResearch || !!this.messages[this.messages.indexOf(message) - 1]?.auto);
-    if (!free && !message.lines.some(line => line.status === "done")) return;
+    if (!offersDue(message, this.messages[this.messages.indexOf(message) - 1], heldResearch)) return;
     message.upgrades = undefined;
     // A question of the same reply still waiting for an answer (a topic type, which map to open) keeps its place.
     if (message.choices && !message.choices.picked) return;
+    const choices = upgradeChoices(upgrades, host, again => {
+      // Its row is built anew: a press only greys the buttons of the row that is there.
+      if (this.messages.at(-1) !== message || !this.rows.delete(message)) return;
+      again.picked = false;
+      this.renderLog();
+    });
+    if (!choices) return;
     this.retireChoices();
-    message.choices = {
-      prompt: t("ui.map_chat_upgrade_prompt"),
-      options: upgrades.map(upgrade => ({ label: upgrade.label, pick: () => host.sendUpgrade?.(upgrade.message) })),
-      picked: false,
-      upgrade: true
-    };
+    message.choices = choices;
   }
-
   private onKey(event: KeyboardEvent): void {
     if (event.key === "Escape" && !event.isComposing && !this.composing) {
-      // A "Complete my prompt" request in work: Escape cancels it, and only it.
+      // A "Complete it" request in work: Escape cancels it, and only it.
       if (this.improveKey.improveRun) {
         event.preventDefault();
         this.dismissImprove();

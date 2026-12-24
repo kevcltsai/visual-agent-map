@@ -184,6 +184,9 @@ export class HistoryTravel {
       for (const view of this.plugin.views())
         if (view.historyTravel !== this && touched.has(view.mapPath)) view.historyTravel.clearUndoHistory();
       this.updateHistoryButtons();
+      // While the reply was applied its cards were not looked at. A new card with a long summary makes room now, in the reply's own
+      // undo step; left alone it covers the next card until the map is opened again.
+      this.host.cardFit().settleCardHeights();
     }
   }
 }

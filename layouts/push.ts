@@ -31,6 +31,8 @@ export interface PushOptions {
   settleMoving?: boolean;
   /** Free space a moving card needs under it: a card that stands closer below it is pushed as if it were covered. */
   room?: number;
+  /** The siblings after a pushed one go along only up to the first free space that takes the push (opening a map): what stands clear of it stays. */
+  spare?: boolean;
 }
 
 export interface PushResult {
@@ -282,11 +284,31 @@ export function pushAffected(nodes: MapNode[], movingIds: Iterable<string>, opts
           }
           const groupFrom = (first: string): Set<string> => {
             const out = new Set<string>();
-            for (const sibling of lca ? (kids.get(lca) ?? []) : (kids.get("") ?? [])) {
-              if (sibling.id !== first && !before(first, sibling.id)) continue;
-              if (balanced && sideOf(sibling.id) !== sideOf(first)) continue;
-              if (!opts.settleMoving && sibling.id !== first && original.has(sibling.id)) continue;
-              subtree(sibling.id, out);
+            const row = (lca ? (kids.get(lca) ?? []) : (kids.get("") ?? [])).filter(
+              sibling =>
+                sibling.id === first ||
+                (before(first, sibling.id) &&
+                  !(balanced && sideOf(sibling.id) !== sideOf(first)) &&
+                  !(!opts.settleMoving && original.has(sibling.id)))
+            );
+            if (!opts.spare) {
+              for (const sibling of row) subtree(sibling.id, out);
+              return out;
+            }
+            row.sort((x, y) => (x.id === y.id ? 0 : before(x.id, y.id) ? -1 : 1));
+            let end = -Infinity;
+            for (const sibling of row) {
+              const branch = new Set<string>();
+              const wasBlocked = blocked;
+              subtree(sibling.id, branch);
+              const boxes = [...branch].map(rectOf);
+              const start = Math.min(...boxes.map(r => (vertical ? r.l : r.t)));
+              if (sibling.id !== first && start - end >= delta + gap) {
+                blocked = wasBlocked;
+                break;
+              }
+              end = Math.max(end, ...boxes.map(r => (vertical ? r.r : r.b)));
+              for (const id of branch) out.add(id);
             }
             return out;
           };

@@ -297,6 +297,12 @@ test('research: the map tree reaches the request, null adds nothing, and a pictu
   assert.deepEqual(calls, []); assert.equal('mapTree' in book.log.asks[0].context, false);
 });
 
+test('research: what the near cards say reaches the request beside the map tree', async () => {
+  const h = researchRuns();
+  await (await h.runs.start('A.md', 'research', h.options({ mapTree: () => ({ text: '- [n1] Root', refs: { n1: 'root' }, near: '- Root: x' }) }))).finished;
+  assert.equal(h.log.asks[0].context.nearCards, '- Root: x');
+});
+
 test('research: a mind-map research carries its map path as usageMapPath; without one the request has none', async () => {
   const h = researchRuns();
   await (await h.runs.start('A.md', 'research', h.options({ usageMapPath: 'Maps/Plan.vam' }))).finished;

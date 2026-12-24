@@ -141,7 +141,10 @@ const bare = (value: string): string => value.replace(/\]\([^)\n]*\)|https?:\/\/
 const ZH_AMOUNT = /[〇零一二兩两三四五六七八九十百千萬万億亿半]+\p{Script=Han}?/gu;
 /** Everyday words with a numeral in them that state no amount ("不一致", "零星", "這一區", "同一口徑"); never one that could ("一半", "一成", "這一萬人"). */
 const ZH_WORDS =
-  /(?<![〇零一二兩两三四五六七八九十百千萬万億亿半\d])(?:一(?:致|般|併|并|些|旦|直|定|律|向)|零(?:星|散|碎|售)|唯一|多半(?=[會会是在不要])|[進进]一步|[這这那哪每]一(?:[區区帶带類类]|方面|部分)|同一(?:口[徑径]|平[台臺]|[來来]源|[標标基][準准]|[時时]期))/gu;
+  /(?<![〇零一二兩两三四五六七八九十百千萬万億亿半\d])(?:一(?:致|起(?=[去來来吃喝玩看走住做用搭算排聊討讨參参活])(?!走[火私])|同(?=[去來来前參参])|般|併|并|些|旦|直|定|律|向)|零(?:星|散|碎|售)|唯一|多半(?=[會会是在不要])|[進进]一步|[這这那哪每]一(?:[區区帶带類类]|方面|部分)|同一(?:口[徑径]|平[台臺]|[來来]源|[標标基][準准]|[時时]期))/gu;
+
+/** The amounts of a text that are written in Chinese numerals. */
+export const zhAmounts = (value: string): string[] => value.replace(ZH_WORDS, "·").match(ZH_AMOUNT) ?? [];
 
 const percentsIn = (value: string): number[] =>
   [...value.matchAll(/(\d[\d,]*(?:\.\d+)?)\s?[%％]/g)].map(match => Number(match[1].replace(/,/g, "")));
@@ -236,7 +239,7 @@ export function applyCrossIssue(
     )
       return null;
   }
-  if ((written.replace(ZH_WORDS, "·").match(ZH_AMOUNT) ?? []).some(amount => !evidence.includes(amount))) return null;
+  if (zhAmounts(written).some(amount => !evidence.includes(amount))) return null;
   // A per cent sign the old passage has none of needs that per cent in the evidence or in a checked calculation, not only its number.
   if (known.verified && !/[%％]/.test(quote)) {
     const shares = percentsIn(evidence);

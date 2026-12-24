@@ -211,15 +211,17 @@ test('while the window says that cards stay, the list opens on them with the res
   assert.match(f.note(), /^1 may hold/);
   f.byHand();
   assert.deepEqual(f.boxes().map(f.title), ['r', 'Only this card', 'a', 'Only this card', 'a1', 'a2', 'Only this card', 'a21', 'b', 'c', 's'], 'the branches with it are open, the others not');
-  assert.deepEqual(sides(f), { r: '6 ticked', a: '3 ticked', a2: '1 ticked', b: '1 ticked', c: 'May be your own text / 1 ticked', s: '5' });
+  assert.deepEqual(sides(f), { r: '6 of 9 ticked', a: '3 of 4 ticked', a2: '1 of 2 ticked', b: '1 of 2 ticked', c: 'May be your own text / 1 of 2 ticked', s: '5' });
   assert.equal(f.run(), 'r,a,a1,a21,b,c');
-  // Another group first, then the list: the ticks are those of the last one; with nothing to say it starts empty.
+  // Another group first, then the list: the ticks are those of the last one the user pressed.
   const g = open(forest(), { selected: ['a1'] });
   g.group(newIn('r'));
   g.byHand();
   g.group(NEW);
   g.change(radio(g.modal, 'quick'));
   g.byHand();
+  assert.deepEqual([sides(g).r, sides(g).s], ['7 of 9 ticked', '5 of 5 ticked'], 'the group pressed, to leave some of it out');
+  dom.findAll(g.modal.contentEl, el => el.cls?.includes('vam-trust-pick-head'))[0].children[0].click();
   assert.equal(g.go().disabled, true);
   // Ticks of the user's own are never replaced.
   g.tick('s');
@@ -234,13 +236,13 @@ test('by hand: a text ticked with its branch under quick is not taken to full; t
   f.byHand();
   assert.deepEqual(sides(f), { r: '9', s: '5' });
   f.tick('r');
-  assert.equal(sides(f).r, '7 ticked');
+  assert.equal(sides(f).r, '7 of 9 ticked');
   f.change(radio(f.modal, 'full'));
-  assert.deepEqual(sides(f), { r: 'May be your own text / 6 ticked', s: '5' });
+  assert.deepEqual(sides(f), { r: 'May be your own text / 6 of 9 ticked', s: '5' });
   assert.match(f.note(), /^1 may hold your own text and stay/);
   f.fold('r');
   f.fold('b');
-  assert.equal(sides(f).r, '6 ticked', 'open, the rows inside say it');
+  assert.equal(sides(f).r, '6 of 9 ticked', 'open, the rows inside say it');
   const row = name => f.boxes().find(box => f.title(box) === name).parent.children.slice(1);
   assert.deepEqual(row('b1').map(el => el.text).filter(Boolean), ['b1', 'Researched']);
   assert.equal(row('b1')[1].cls, 'vam-trust-sample', 'the level stands after the title, not beside the checkbox');
@@ -267,8 +269,8 @@ test('several trees: the tree of the selected card is chosen, never more than be
   assert.deepEqual(f.groups().map(item => `${item.label} ${item.side}`), [`${NEW} 5`, `${newIn('r')} 3`, `${newIn('a')} 2`, 'Pick by hand… ']);
   assert.equal(f.groupOn(), newIn('r'));
   assert.equal(open(two()).run(), 'r,a,a1,s,t');
-  assert.equal(open(two(), { only: 's', selected: ['a'] }).run(), 's,t', 'opened for one tree by name');
-  assert.equal(open(two(), { only: 's', all: true }).run(), 's,t');
+  assert.equal(open(two(), { tree: 's', selected: ['a'] }).run(), 's,t', 'opened for one tree by name');
+  assert.equal(open(two(), { tree: 's', all: true }).run(), 's,t');
   assert.equal(open(two(), { selected: ['a'], all: true }).run(), 'r,a,a1,s,t', '全部重新研究 is for all');
   const spent = open([tree('r', done('r'), done('a')), tree('s', card('s'), card('t'))], { selected: ['a'] });
   assert.equal(spent.groupOn(), undefined, 'the tree is done: the bigger group is not chosen in its place');
@@ -280,11 +282,11 @@ test('by hand: a branch ticks everything below it that has no text yet, says how
   assert.equal(f.go().disabled, true, 'nothing is ticked');
   assert.deepEqual(f.boxes().map(f.title), ['r', 'd', 'e', 'f', 'g', 'h', 'i'], 'closed into trees');
   f.tick('r');
-  assert.deepEqual(f.ticked(), ['r']);
-  assert.match(text(f.modal), /3 ticked/);
+  assert.deepEqual([f.ticked(), f.boxes()[0].indeterminate], [[], true], 'not a full tick: the cards done before are left out');
+  assert.match(text(f.modal), /3 of \d+ ticked/);
   f.fold('r');
   assert.deepEqual(f.boxes().map(f.title).slice(0, 5), ['r', 'Only this card', 'a', 'b', 'c']);
-  assert.deepEqual(f.ticked(), ['r', 'a', 'c']);
+  assert.deepEqual(f.ticked(), ['c']);
   f.tick('Only this card');
   f.tick('c', false);
   assert.equal(f.boxes()[0].indeterminate, true);
@@ -304,7 +306,7 @@ test('by hand: all, none, and the ticks stay when another group or depth was loo
   const f = open();
   f.byHand();
   const every = () => dom.findAll(f.modal.contentEl, el => el.cls?.includes('vam-trust-pick-head'))[0].children[0];
-  assert.deepEqual([every().text, f.ticked().length], ['Clear', 4], 'the group that left a card out, ticked');
+  assert.deepEqual([every().text, f.ticked().length], ['Clear', 3], 'the group that left a card out, ticked');
   every().click();
   every().click();
   assert.equal(f.ticked().includes('mine'), false, "the user's own text is ticked one by one");
@@ -456,7 +458,7 @@ test("the user's own words in 全部重新研究: how many, or once for all; qui
   const every = open([tree('r', mine('r'), mine('a'), mine('b'))], { all: true });
   assert.match(every.note(), /you wrote.*backed up/);
   every.change(radio(every.modal, 'quick'));
-  assert.equal(every.note(), '');
+  assert.match(every.note(), /^3 may hold text you wrote.*yours stays.*backed up/);
   const some = open(undefined, { all: true });
   some.byHand();
   assert.equal(dom.findAll(some.modal.contentEl, el => el.cls?.includes('vam-trust-pick-own') && /yours|your/i.test(el.text ?? '')).length, 1, 'said on its row in the list');
@@ -484,6 +486,28 @@ test('快速研究 and 完整研究 of the arrow menu open the window with that 
   h.view.researchBar.pressResearchAll(dom.element('button'));
   h.view.researchBar.pressResearchAll(dom.element('button'), false, true);
   assert.deepEqual(depths, ['quick', 'full', undefined, undefined], 'the button and 全部重新研究 name none');
+  assert.equal(h.asks.length + h.looks.length, 0);
+});
+
+test('「再研究」 of cards the web gave nothing for: only they are ticked, written or not, quick first, and another depth keeps the ticks', () => {
+  const h = open(undefined, { depth: undefined, only: ['done', 'new'] });
+  assert.equal(radio(h.modal, 'quick').checked, true);
+  h.go().click();
+  assert.deepEqual(h.started, [['quick', 'new', 'done']]);
+  const full = open(undefined, { depth: undefined, only: ['done'] });
+  full.change(radio(full.modal, 'full'), true); full.go().click();
+  assert.deepEqual(full.started, [['full', 'done']]);
+});
+
+test('「再研究」 opens that window for the cards named and starts nothing', async () => {
+  const h = await fast({ make: raHarness, knowledge: true, children: 2 });
+  const seen = [];
+  h.view.uiParts.openMapModal = modal => { seen.push(modal.options.only); };
+  assert.equal(h.view.researchBar.chooseAgain([h.kids[0].id]), true);
+  assert.deepEqual(seen, [[h.kids[0].id]]);
+  h.view.map.nodes.push({ ...h.kids[0], id: 'alone', parentId: null });
+  assert.equal(h.view.researchBar.chooseAgain([h.kids[0].id, 'alone']), false, 'a card without a tree is not in that window: the other one takes both');
+  assert.equal(seen.length, 1);
   assert.equal(h.asks.length + h.looks.length, 0);
 });
 

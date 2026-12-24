@@ -128,12 +128,14 @@ test('the setting is written in one place: the switch', () => {
   const files = folder => readdirSync(folder, { withFileTypes: true }).flatMap(item => {
     if (/^(node_modules|tests|\.|dist|scripts)/.test(item.name)) return [];
     const path = join(folder, item.name);
-    return item.isDirectory() ? files(path) : /(?<!\.d)\.ts$/.test(item.name) ? [path] : [];
+    return item.isDirectory() ? files(path) : /(?<!\.d|\.generated)\.ts$/.test(item.name) ? [path] : [];
   });
   const writes = files(root).flatMap(path => (readFileSync(path, 'utf8').match(/(?<!const )\bmapView\s*(?:=(?!=)|:)[^;,\n]*/g) ?? []).map(text => `${relative(root, path)}: ${text.trim()}`));
   assert.deepEqual(writes.sort(), [
     'core/repository-settings.ts: mapView: "levels"',
     'core/repository-settings.ts: mapView: "levels" | "all"',
+    // An exported page has no settings: it starts as the map stood when it was exported, and writes nothing.
+    'experiences/sharing/viewer/levels.ts: mapView: told.shown ? "levels" : "all"',
     'experiences/visual-map/levels/level-view.ts: mapView = view',
     'settings-from-saved.ts: mapView: saved?.mapView === "all" ? "all" : "levels"'
   ]);
@@ -274,4 +276,24 @@ test('the place on the page is the one the reader scrolled to: a page squeezed f
   place.clear();
   assert.equal(place.wanted(last.flow), null, 'another card is opened');
   assert.match(readFileSync(join(root, 'experiences/visual-map/levels/level-view.ts'), 'utf8'), /private keepPlace\(\): void \{[^}]*this\.pagePlace\.note\(this\.page\)/, 'noted before a paint of the whole map takes the page away');
+});
+
+test('the list on the left is not taken back to the open card while the reader looks further along it', () => {
+  const { PagePlace } = replay.load('experiences/visual-map/levels/reading-place.ts');
+  // The open card is 40 high and stands 300 down in a list of which 200 are in sight.
+  const page = scrollTop => {
+    const list = { scrollTop, clientHeight: 200, getBoundingClientRect: () => ({ top: 50 }) };
+    const here = { offsetHeight: 40, shown: 0, scrollIntoView: () => here.shown++, getBoundingClientRect: () => ({ top: 50 + 300 - list.scrollTop }) };
+    list.querySelector = () => here;
+    return { list, here, root: { querySelector: what => (what.includes('menu') ? list : null) } };
+  };
+  const place = new PagePlace(), drawn = () => { const { here } = page(0); place.showInList(here); return here.shown; };
+  assert.equal(drawn(), 1, 'a card just opened is brought into sight');
+  for (const [scrollTop, shown, why] of [[0, 0, 'above it'], [150, 1, 'a part of it is in sight'], [340, 0, 'just past it'], [320, 1, 'back']]) {
+    place.scrolled(page(scrollTop).root);
+    assert.equal(drawn(), shown, why);
+  }
+  place.scrolled(page(0).root);
+  place.clear();
+  assert.equal(drawn(), 1, 'another card is opened');
 });

@@ -67,6 +67,8 @@ export interface ResearchAllControlHost {
 
 /** 全部研究 on this map: which trees it can run, the chain from the leaves up, and its stop. */
 export class ResearchAllControl {
+  /** The run that holds {@link treeProofKey} fits a moved branch (branch-refit.ts), it does not proofread. */
+  refitting = false;
   constructor(private readonly host: ResearchAllControlHost) {}
   private get session(): MapSession {
     return this.host.session();
@@ -645,7 +647,7 @@ export class ResearchAllControl {
   /** 全部校對 runs on this map: says so. */
   blockedByProof(): boolean {
     if (!this.proofRuns.isRunning(this.treeProofKey())) return false;
-    new Notice(t("ui.research_all_blocked_by_proof"));
+    new Notice(t(this.refitting ? "ui.research_blocked_by_refit" : "ui.research_all_blocked_by_proof"));
     return true;
   }
   treeProofKey(): string {

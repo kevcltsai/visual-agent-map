@@ -203,11 +203,13 @@ test('picking several cards stays in 逐層看: the open card stays open and sel
   selection.click(h.id('A'));
   levels.at = h.id('A');
   press(h.id('B'), { metaKey: true });
+  assert.deepEqual([...selection.state.multiSelected], [h.id('B')], 'the open card is read, not picked');
+  press(h.id('A'), { metaKey: true });
   paint();
   assert.equal(levels.holds(h.id('A')), true, 'the map does not change to 「摘要全開」');
   assert.equal(levels.readingId, h.id('A'));
   assert.deepEqual([selection.state.multiSelectMode, selection.state.selected], [true, h.id('A')]);
-  assert.deepEqual([...selection.state.multiSelected], [h.id('A'), h.id('B')]);
+  assert.deepEqual([...selection.state.multiSelected], [h.id('B'), h.id('A')]);
   press(h.id('C'));
   assert.equal(selection.state.multiSelected.has(h.id('C')), true, 'while picking a press without a key ticks too');
   assert.equal(levels.readingId, h.id('A'));
@@ -386,7 +388,7 @@ test('a map with several trees opens: the switch asks for the nearest tree befor
 });
 
 test('a card open for reading: the conclusion right under the title, then why it failed with 「再研究」, then why it is marked, in one line', () => {
-  const { drawReadingPage } = replay.load(`${base}/reading-page.ts`, { obsidian });
+  const { drawReadingPage } = replay.loadLevels(`${base}/reading-page.ts`, { obsidian });
   const root = dom.element('div'), again = [];
   const marked = { id: 'a', title: 'A', line: 'So it is.', points: '', body: '', why: 'A card below changed\nNext: Integrate', kind: '', tag: { text: 'Affected', look: 'vam-change-tag is-affected' }, change: 'affected', status: 'error', failed: 'The network was cut off.', below: [], note: undefined, color: undefined, text: false };
   drawReadingPage(root, { card: marked, path: [], kids: [], suggested: [], show: 'text' }, { naming: () => false, marks() {}, tools() {}, more() {}, markdown() {}, relatedBack() {}, again: id => again.push(id) });
@@ -399,9 +401,10 @@ test('a card open for reading: the conclusion right under the title, then why it
 });
 
 test('the switch of an open card has 「建議卡片」 only while there are some; pressed, each can be added or dismissed, or all', () => {
-  const { drawReadingPage } = replay.load(`${base}/reading-page.ts`, { obsidian });
+  const { drawReadingPage, SuggestedInView } = replay.loadSource(`import './${base}/level-cards.ts'; export { drawReadingPage } from './${base}/reading-page.ts'; export { SuggestedInView } from './experiences/visual-map/suggested-cards/in-view.ts';`, { obsidian });
   const card = { id: 'a', title: 'A', line: 'So it is.', points: '', body: '', why: '', kind: '', tag: null, below: [], text: false };
-  const said = [], quiet = { naming: () => false, marks() {}, tools() {}, more() {}, markdown() {}, relatedBack() {}, show: what => said.push(what), allSuggested: () => said.push('whole'), suggested: { add: titles => said.push(['add', ...titles]), dismiss: titles => said.push(['drop', ...titles]) } };
+  const said = [], quiet = { naming: () => false, marks() {}, tools() {}, more() {}, markdown() {}, relatedBack() {}, show: what => said.push(what), suggestedList: (into, titles) => SuggestedInView.prototype.draw.call(offers, into, 'a', titles) };
+  const offers = { open: () => said.push('whole'), cards: { add: ([{ titles }]) => said.push(['add', ...titles]), dismiss: ([{ titles }]) => said.push(['drop', ...titles]) } };
   const page = (suggested, show) => { const root = dom.element('div'); drawReadingPage(root, { card, path: [], kids: [], show, suggested, related: true }, quiet); return root; };
   const buttons = root => dom.findAll(root, el => el.tag === 'button');
   assert.equal(buttons(page([], 'text')).length, 3, 'back to the whole map, the text and the related cards');
@@ -595,7 +598,7 @@ test('the topic of the map opens with the conclusions of the cards below it, lik
   levels.settle();
   levels.open(root);
   assert.equal(levels.show, 'kids');
-  const { drawReadingPage } = replay.load(`${base}/reading-page.ts`, { obsidian });
+  const { drawReadingPage } = replay.loadLevels(`${base}/reading-page.ts`, { obsidian });
   const card = (id, line) => ({ id, title: id, line, points: '', body: 'Its text.', why: '', kind: '', tag: null, look: {}, change: '', status: '', failed: '', below: [], text: false });
   const page = show => {
     const into = dom.element('div');
@@ -613,7 +616,7 @@ test('the topic of the map opens with the conclusions of the cards below it, lik
 });
 
 test('a card with a text is read without buttons to edit it; one without a text keeps AI and Note beside the sentence that names them', () => {
-  const { drawReadingPage } = replay.load(`${base}/reading-page.ts`, { obsidian });
+  const { drawReadingPage } = replay.loadLevels(`${base}/reading-page.ts`, { obsidian });
   const drawn = more => {
     const into = dom.element('div'), at = [];
     const card = { id: 'a', title: 'A', line: 'So it is.', points: '', body: '', why: '', kind: '', tag: null, below: [], text: false, ...more };
@@ -625,26 +628,41 @@ test('a card with a text is read without buttons to edit it; one without a text 
   assert.deepEqual(drawn({ text: true }), [], 'a text block of the map has no note');
 });
 
-test('a research on the card being read can be stopped there: the button of the hidden card stands beside its state, once, and goes with it', async () => {
-  const h = await harness(), { levels } = h.view, a = h.id('A'), head = dom.element('div'), pressed = [];
+test('a research on the card being read can be stopped there, and a slow one sent again: the buttons of the hidden card stand beside its state, once, and go with it', async () => {
+  const h = await harness(), { levels } = h.view, a = h.id('A'), head = dom.element('div'), pressed = [], here = {};
   levels.settle();
   levels.open(a);
-  let behind = { textContent: 'Stop research', click: () => pressed.push('stop') };
-  h.view.mapCanvas.cardEls = new Map([[a, { querySelector: () => behind }]]);
-  let here = null;
+  const behind = { '.vam-node-stop': { textContent: 'Stop research', click: () => pressed.push('stop') } };
+  h.view.mapCanvas.cardEls = new Map([[a, { querySelector: selector => behind[selector.split(' > ')[1]] ?? null }]]);
   const made = head.createEl.bind(head);
-  head.createEl = (...args) => (here = Object.defineProperty(Object.assign(made(...args), { remove() { here = null; } }), 'textContent', { value: '', writable: true }));
-  head.querySelector = selector => (selector.includes('vam-read-stop') ? here : null);
-  levels.paintStop(head);
-  const first = here;
-  levels.paintStop(head);
-  assert.equal(here, first, 'the same button stays, so a press on it is not lost');
-  assert.equal(here.textContent, 'Stop research');
-  here.click();
-  assert.deepEqual(pressed, ['stop']);
-  behind = null;
-  levels.paintStop(head);
-  assert.equal(here, null, 'nothing runs, no button');
+  head.createEl = (tag, options) => (here[options.cls] = Object.defineProperty(Object.assign(made(tag, options), { remove() { delete here[options.cls]; } }), 'textContent', { value: '', writable: true }));
+  head.querySelector = selector => here[selector.split('> .')[1]] ?? null;
+  levels.paintRun(head);
+  const first = here['vam-read-stop'];
+  assert.deepEqual(Object.keys(here), ['vam-read-stop'], 'nothing is slow yet');
+  behind['.vam-node-resend'] = { textContent: 'Send again', click: () => pressed.push('resend') };
+  behind['.vam-research-slow'] = { textContent: 'Slow, still waiting' };
+  levels.paintRun(head);
+  assert.equal(here['vam-read-stop'], first, 'the same button stays, so a press on it is not lost');
+  assert.equal(first.textContent, 'Stop research');
+  assert.deepEqual([here['vam-read-resend'].textContent, here['vam-read-resend'].title], ['Send again', 'Slow, still waiting']);
+  first.click();
+  here['vam-read-resend'].click();
+  assert.deepEqual(pressed, ['stop', 'resend']);
+  delete behind['.vam-node-resend'];
+  levels.paintRun(head);
+  assert.deepEqual(Object.keys(here), ['vam-read-stop'], 'sent again: the button goes, stop stays');
+  delete behind['.vam-node-stop'];
+  levels.paintRun(head);
+  assert.deepEqual(here, {}, 'nothing runs, no button');
+});
+
+test('the state of a research keeps its parts apart: step, stage and time do not run together', () => {
+  const { statusOf } = replay.load(`${base}/level-face.ts`, { obsidian });
+  const said = (children, textContent) => statusOf({ className: 'vam-status', children: children.map(text => ({ textContent: text })), textContent }, {}).textContent;
+  assert.equal(said(['0/2 done', 'Waiting', ' ・0:12'], '0/2 doneWaiting ・0:12'), '0/2 done · Waiting · 0:12');
+  assert.equal(said(['Waiting', ''], 'Waiting'), 'Waiting');
+  assert.equal(said([], 'Queued'), 'Queued');
 });
 
 test('⋯ on the card being read opens the list its right button has, and the press does not open the card again', async () => {
@@ -772,4 +790,30 @@ test('a map framed again by itself (the bar of the ticked cards takes room) stay
   assert.equal(view({}).stands(), undefined, 'a map just opened looks for its tree');
   assert.equal(view({ refit: true, framedRoot: 'gone' }).stands(), undefined);
   assert.match(require('node:fs').readFileSync(`${__dirname}/../${base}/level-view.ts`, 'utf8'), /this\.anchor\.card\.id\) : this\.stands\(\)/);
+});
+
+test('the card read before is not picked along: picking starts with the card that is pressed', () => {
+  const { readingPort } = replay.load(`${base}/reading-port.ts`, { obsidian });
+  const { TopicSelection } = replay.load('experiences/visual-map/topic-selection.ts', { obsidian });
+  const start = () => {
+    const selection = new TopicSelection(), touched = [];
+    const port = readingPort({ app: {}, contentEl: {} }, {}, selection, { canSelectTopics: () => true, applySelectionChange: change => touched.push(...change.touched) });
+    return { selection, port, touched, ids: () => [...selection.state.multiSelected] };
+  };
+  const { selection, port, touched, ids } = start();
+  selection.setSelected('a'); // Opened and closed again.
+  port.pick('b', null);
+  assert.deepEqual([ids(), selection.state.selected], [['b'], 'b']);
+  assert.ok(touched.includes('a'), 'its frame goes');
+  port.pick('c', null);
+  assert.deepEqual([ids(), selection.state.multiSelectMode], [['b', 'c'], true], 'a ticked card stays ticked');
+  port.pick('b', null);
+  assert.deepEqual(ids(), ['c']);
+
+  const reading = start();
+  reading.selection.setSelected('a');
+  reading.port.pick('b', 'a');
+  assert.deepEqual([reading.ids(), reading.selection.state.selected], [['b'], 'a'], 'the open card stays the one that is read');
+  reading.port.pick('a', 'a');
+  assert.deepEqual(reading.ids(), ['b', 'a'], 'and can be ticked itself');
 });

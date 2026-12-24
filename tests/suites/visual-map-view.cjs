@@ -409,7 +409,7 @@ integrationTest('structure panel: choosing a parent moves the topic at once and 
   // Every card on a map has coordinates; moving under another parent lays the branch out from them.
   const nodes = [{ id: 'a', path: 'A.md', parentId: null, x: 80, y: 80 }, { id: 'b', path: 'B.md', parentId: null, x: 80, y: 400 }, { id: 'c', path: 'C.md', parentId: 'a', x: 400, y: 80 }];
   const changes = []; let closed = 0, removed = 0;
-  const view = {
+  const view = { plugin: {},
     inspectorSections: { renderHypothesisSection() {}, renderMarkerSection() {} }, topicLinks: { renderLinkSection() {} }, cardCoverLayer: { renderCoverSection() {} }, aiLockControl: { renderAiLockSection() {} }, layoutControls: { renderBranchLayoutSection() {}, branchLayoutChoices: () => [] }, chatSources: Object.assign(Object.create(load('experiences/visual-map/chat-sources.ts', { obsidian: heObsidian }).ChatSources.prototype), { host: { session: () => view }, referenceSourcePaths: () => [] }),
     selection: { state: {}, afterMove() { return { touched: [] }; } }, render() {},
     map: { nodes }, notes: new Map([['a', { title: 'Heat' }], ['b', { title: 'Water' }], ['c', { title: 'Pan', sourcePaths: [] }]]),
@@ -4630,6 +4630,8 @@ test('map sources panel (external folders): path row, Enter and Add, orange reas
   assert.ok(!JSON.stringify(dom.findAll(panel, () => true).map(c => [c.text, c.attrs])).includes('SECRET'), 'no path anywhere in the panel');
   const removes = dom.findAll(panel, c => c.tag === 'button' && (c.cls ?? '').includes('vam-map-sources-remove'));
   assert.equal(removes[0].attrs['aria-label'], 'Remove "docs"'); removes[1].click(); assert.deepEqual(plain(log.removed), [externals[1]]);
+  input.value = '  '; add.focus(); add.click(); await dom.tick();
+  assert.deepEqual([dom.focusedNow() === input, calls.length], [true, 0], 'Add without a path puts the cursor where the path goes');
   // Refused: the reason shows in the orange block, with the pasted text; the draft stays for editing.
   answer = 'relative'; input.value = 'research'; input.fire('input'); assert.equal(session.pathDraft, 'research');
   input.fire('keydown', { key: 'Enter', preventDefault() {} }); await dom.tick();

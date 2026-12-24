@@ -41,14 +41,14 @@ function under(cards: readonly ResearchPickCard[], ids: Iterable<string>): Resea
  */
 export function researchScopes(
   trees: readonly ResearchPickTree[],
-  { selected, only, all }: { selected: readonly string[]; only?: string; all: boolean }
+  { selected, tree: asked, all }: { selected: readonly string[]; tree?: string; all: boolean }
 ): ResearchScope[] {
   const cards = trees.flatMap(tree => tree.cards);
   const listed = new Map(cards.map(card => [card.id, card]));
-  const chosen = only ? [] : selected.filter(id => listed.has(id));
+  const chosen = asked ? [] : selected.filter(id => listed.has(id));
   const one = chosen.length === 1 ? listed.get(chosen[0]) : undefined;
   const tree =
-    trees.length > 1 ? trees.find(item => item.rootId === only || (one && item.cards.includes(one))) : undefined;
+    trees.length > 1 ? trees.find(item => item.rootId === asked || (one && item.cards.includes(one))) : undefined;
   const found: ResearchScope[] = [];
   const add = (label: string, group: readonly ResearchPickCard[], first: boolean, again = false): void => {
     const same = (other: ResearchScope): boolean =>
@@ -73,8 +73,8 @@ export function researchScopes(
       rest(below, t("ui.research_pick_new_in_selected"), t("ui.research_pick_again_in_selected"), false);
   }
   // A tree the window was opened for, or that holds the selected card, comes before the whole map as the first choice.
-  rest(cards, t("ui.research_pick_new"), t("ui.research_pick_again"), all ? !only : chosen.length < 2 && !tree);
-  if (tree) branch(tree.title, tree.cards, !all || !!only);
+  rest(cards, t("ui.research_pick_new"), t("ui.research_pick_again"), all ? !asked : chosen.length < 2 && !tree);
+  if (tree) branch(tree.title, tree.cards, !all || !!asked);
   if (one) {
     const below = under(cards, [one.id]);
     if (below.length > 1) branch(one.title, below, false);

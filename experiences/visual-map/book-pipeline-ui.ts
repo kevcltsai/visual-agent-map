@@ -12,6 +12,7 @@ import {
 } from "../../core/book-pipeline/structure";
 import {
   simulateStructure,
+  opsWithout,
   undoClosure,
   type AppliedOp,
   type StructureNode
@@ -433,7 +434,7 @@ function structureEditField(
       edit.before.rootId,
       simulateStructure(
         edit.before,
-        ops.map(a => a.op),
+        opsWithout(edit.applied, new Set(edit.applied.filter(a => !ops.includes(a)).map(a => a.id))),
         new Set()
       ).result,
       nameOf

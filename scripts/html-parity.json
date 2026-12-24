@@ -6,12 +6,13 @@
   ],
   "sameThing": [
     "vam-anchor",
+    "vam-canvas",
     "vam-canvas-hint",
     "vam-canvas-image",
     "vam-canvas-overlay",
+    "vam-hover-markdown",
     "vam-inspector",
     "vam-inspector-heading",
-    "vam-map-legend",
     "vam-map-switcher",
     "vam-node",
     "vam-node-tools",
@@ -22,7 +23,6 @@
     "vam-toolbar",
     "vam-toolbar-actions",
     "vam-view",
-    "vam-workspace",
     "vam-zoom-controls"
   ],
   "built": {
@@ -41,6 +41,9 @@
       "prerequisite"
     ],
     "is-": [
+      "name",
+      "slim",
+      "full",
       "issue",
       "book"
     ],
@@ -53,9 +56,20 @@
   },
   "notInPage": [
     {
+      "why": "edit",
+      "note": "說明 as it opens when asked for (map-help-panel.ts): its pages say how to change the map and what the AI does. The page keeps the legend, which stands on the first level of 說明.",
+      "names": [
+        "is-help",
+        "is-deeper",
+        "vam-legend-all",
+        "vam-maphelp-*"
+      ]
+    },
+    {
       "why": "ai",
       "note": "The AI chat of the map and of one card, and what an AI proposes or asks there.",
       "names": [
+        "has-suggestions",
         "is-planned",
         "is-preview",
         "vam-ai-*",
@@ -161,6 +175,7 @@
       "why": "window",
       "note": "Dialogs, lists, menus, settings, the outline and other tabs beside the map.",
       "names": [
+        "has-map-search",
         "vam-callout-*",
         "vam-choice-*",
         "vam-conflict-*",
@@ -185,6 +200,14 @@
         "vam-presentation-*",
         "vam-progress-*",
         "vam-recent-*",
+        "vam-refit-hint",
+        "vam-refit-modal",
+        "vam-refit-new",
+        "vam-refit-old",
+        "vam-refit-row",
+        "vam-refit-said",
+        "vam-refit-texts",
+        "vam-refit-why",
         "vam-related-back",
         "vam-related-back-to",
         "vam-related-list",
@@ -255,8 +278,9 @@
       "why": "edit",
       "note": "The buttons, handles, fields and drop marks that change cards, lines, frames, texts and pictures.",
       "names": [
+        "has-selection-bar",
+        "has-selection-why",
         "is-align-left",
-        "is-cut",
         "is-draggable",
         "is-drop-target",
         "is-empty",
@@ -412,10 +436,12 @@
         "vam-done-glow",
         "vam-image-working",
         "vam-image-working-chip",
+        "vam-level-folded",
         "vam-loading-bar",
         "vam-map-load-status",
         "vam-node-rerun",
         "vam-node-stop",
+        "vam-read-resend",
         "vam-read-stop",
         "vam-status",
         "vam-status-blocked",
@@ -574,9 +600,8 @@
     },
     {
       "why": "viewer",
-      "note": "The page's canvas is vam-workspace, its tokens stand on :root, a card's links are in its side panel, its name for a screen reader is an aria-label.",
+      "note": "The page's tokens stand on :root, a card's links are in its side panel, its name for a screen reader is an aria-label.",
       "names": [
-        "vam-canvas",
         "vam-card-label",
         "vam-card-links",
         "vam-export-measure",
@@ -592,7 +617,6 @@
         "data-corner",
         "data-corner=bottom-right",
         "is-below",
-        "is-low",
         "is-relation-end",
         "is-ring-quiet"
       ]
@@ -603,6 +627,7 @@
       "names": [
         "is-answer",
         "is-checking",
+        "is-refitting",
         "is-format",
         "is-outdated"
       ]
@@ -634,99 +659,17 @@
       "names": [
         "vam-outline-tree"
       ]
-    }
-  ],
-  "notYet": [
+    },
     {
-      "what": "逐層看, the view that reads a map layer by layer.",
-      "who": "Leon",
+      "why": "viewer",
+      "note": "A branch that became a map of its own shows its title in the page; its one-sentence conclusion is text of a map that was not shared.",
       "names": [
-        "has-levels",
-        "has-suggestions",
-        "is-down",
-        "is-flow",
-        "is-in-levels",
-        "is-next",
-        "is-reading-card",
-        "vam-card-name",
-        "vam-level-card",
-        "vam-level-check",
-        "vam-level-dots",
-        "vam-level-inside",
-        "vam-level-layer",
-        "vam-level-line",
-        "vam-level-line-path",
-        "vam-level-lines",
-        "vam-level-main",
-        "vam-level-menu",
-        "vam-level-menu-in",
-        "vam-level-more",
-        "vam-level-fold",
-        "vam-level-folded",
-        "vam-level-pick",
-        "vam-level-read",
-        "vam-level-said",
-        "vam-level-small",
-        "vam-level-small-name",
-        "vam-level-status",
-        "vam-level-switch",
-        "vam-level-tag",
-        "vam-level-title",
-        "vam-level-tree",
-        "vam-read-above",
-        "vam-read-card",
-        "vam-read-card-points",
-        "vam-read-card-said",
-        "vam-read-dot",
-        "vam-read-empty",
-        "vam-read-failed",
-        "vam-read-flow",
-        "vam-read-fold",
-        "vam-read-fold-said",
-        "vam-read-head",
-        "vam-read-here",
-        "vam-read-hold",
-        "vam-read-inside",
-        "vam-read-inside-parts",
-        "vam-read-kind",
-        "vam-read-line",
-        "vam-read-list",
-        "vam-read-next",
-        "vam-read-onward",
-        "vam-read-own",
-        "vam-read-page",
-        "vam-read-paper",
-        "vam-read-paper-in",
-        "vam-read-part",
-        "vam-read-part-names",
-        "vam-read-parts",
-        "vam-read-path",
-        "vam-read-pick",
-        "vam-read-pick-list",
-        "vam-read-points",
-        "vam-read-row",
-        "vam-read-strip",
-        "vam-read-title",
-        "vam-read-to-text",
-        "vam-read-topic",
-        "vam-read-tools",
-        "vam-read-why"
-      ],
-      "growing": "Being redesigned; what it gains until it is ported may join this group.",
-      "family": [
-        "vam-level-",
-        "vam-read-",
-        "has-levels",
-        "has-suggestions",
-        "is-in-levels",
-        "vam-card-name",
-        "is-flow",
-        "is-next",
-        "is-reading-card",
-        "is-down"
+        "vam-knowledge-ref-line",
+        "vam-read-split"
       ]
     }
   ],
+  "notYet": [],
   "types": {
     "MapDocument": "map-model.ts",
     "TopicRelation": "map-model.ts",

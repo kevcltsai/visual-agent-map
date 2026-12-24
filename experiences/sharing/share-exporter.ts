@@ -66,11 +66,11 @@ import {
   type ShareOriginalLanguage,
   type SharePayload,
   type ShareNoteInput,
-  type ShareToneText,
-  type ShareOptions
+  type ShareToneText
 } from "./share-format";
 import { renderEbookHtml, renderEbookShell, renderShareHtml, renderShareShell, serializeEbookJson } from "./share-html";
 import { isStoredBookKind, type StoredBookKind } from "../../core/book-pipeline/book-kind";
+import { withLevels } from "./share-levels";
 import { bookRootOf, bookScopeRoot } from "../../core/book-tree";
 import { readBookPipeline } from "../../core/book-pipeline/model";
 import { toEbookPayload, type EbookPayload } from "./share-ebook-format";
@@ -1296,7 +1296,7 @@ export class ShareExporter {
     const language = this.config.language;
     const omitted = translate(language, "share.viewer_image_omitted");
     // A picture read for an earlier version of the file and left out since stays behind.
-    const images = [...this.images].filter(([name]) => !this.shownImages || this.shownImages.has(name));
+    const images = [...this.images].filter(([name]) => this.shownImages?.has(name) ?? true);
     const failed = new Set(images.filter(([, data]) => data === null).map(([name]) => name));
     const notesById: Record<string, ShareNoteInput> = {};
     let notesWithContent = 0;
@@ -1333,7 +1333,7 @@ export class ShareExporter {
       for (const [name, data] of images) if (data) assets[name] = data;
     // A downloaded web picture travels only when a note of this file shows it.
     if (options.includeDetail && options.includeImages) {
-      const shown = new Set(Object.values(notesById).flatMap(note => (note.detailHtml ? [note.detailHtml] : [])));
+      const shown = new Set(Object.values(notesById).flatMap(note => note.detailHtml || []));
       for (const entry of this.webImages.values())
         if (entry && [...shown].some(html => html.includes(`src="vam-asset:${entry.name}"`)))
           assets[entry.name] = entry.data;
@@ -1351,10 +1351,7 @@ export class ShareExporter {
         const data = this.fileData.get(name);
         if (data) assets[name] = data;
       }
-    const covers: NonNullable<ShareOptions["covers"]> = Object.fromEntries(
-      [...this.coverNames].map(([id, asset]) => [id, { asset, ...this.source.coverLooks?.get(id) }])
-    );
-    const payload = buildSharePayload(this.source.map, notesById, {
+    const base = buildSharePayload(this.source.map, notesById, {
       includeDetail: options.includeDetail,
       includeImages: options.includeImages && options.includeDetail,
       language,
@@ -1362,7 +1359,9 @@ export class ShareExporter {
       exportedAt: (this.config.now?.() ?? new Date()).toISOString(),
       assets,
       attachments,
-      covers,
+      covers: Object.fromEntries(
+        [...this.coverNames].map(([id, asset]) => [id, { asset, ...this.source.coverLooks?.get(id) }])
+      ),
       previewCovers: previewCovers(this.previewNames, this.source.previewCovers),
       previewScale: this.source.previewScale,
       tones: shareTones(this.source.map, this.source.tones, plainWikilinks),
@@ -1377,6 +1376,7 @@ export class ShareExporter {
         ? { bookOpen: options.layout ? (options.layout === "map" ? "map" : "read") : options.bookOpen }
         : {})
     });
+    const payload = withLevels(base, this.source, options.includeDetail);
     return { payload, failed, notesWithContent, undrawn, blocked };
   }
 

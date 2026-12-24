@@ -72,11 +72,11 @@ const STATE = `(() => {
 })()`;
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 /** The page of the fixture, exported with the reading view as `levels` says. */
-const visit = (t, levels, drive) =>
+const visit = (t, levels, drive, more = {}) =>
   withChrome(t, 'vam-share-levels-', async (chrome, directory) => {
     const data = payload();
     data.levels = levels;
-    data.treeAreas = true;
+    Object.assign(data, { treeAreas: true }, more);
     for (const item of data.nodes) if (item.detailHtml) item.reading = { text: true };
     await dumpDomLight(chrome, directory, await pageOf(directory, data), 60000, async send => {
       const { evaluate, click } = pageTools(send);
@@ -105,6 +105,19 @@ test('the page opens in the reading view: a card opens for reading, its parts le
     const back = await state();
     assert.deepEqual([back.reading, back.stage], [false, whole.stage], 'Escape: the whole map, where it stood');
   }));
+
+test('a branch that became a map of its own keeps its place: its name is there, a press opens nothing and reading passes it by (headless Chrome)', t => {
+  const { x, y } = payload().nodes.find(item => item.id === 'salt');
+  const refs = [{ id: 'split-1', parentId: 'salt', title: 'Sugar in food', x: x + 300, y: y - 500 }, { id: 'other', parentId: 'salt', title: 'A plain reference', x: x + 300, y }];
+  return visit(t, { shown: true, card: 'salt' }, async ({ state, after, evaluate }) => {
+    const names = await evaluate(`[...document.querySelectorAll('.vam-read-card')].map(el => el.textContent)`);
+    assert.match(names.join('|'), /Sugar in food/);
+    assert.doesNotMatch(names.join('|'), /A plain reference/, 'only a split-off branch is a card here, as on the map');
+    const before = await state();
+    assert.equal((await after(() => evaluate(`document.querySelector('.vam-read-card[data-level-id="split-1"]').click()`))).title, before.title);
+    assert.doesNotMatch(await evaluate(`document.querySelector('.vam-read-onward')?.textContent ?? ''`), /Sugar in food/);
+  }, { refs });
+});
 
 test('the third level folds, and 「all cards」 and back give each view its own place (headless Chrome)', t =>
   visit(t, { shown: true }, async ({ state, after, evaluate }) => {

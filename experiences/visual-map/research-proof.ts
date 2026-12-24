@@ -17,6 +17,7 @@ import {
   type CrossIssue,
   type CrossProofRequest
 } from "../../core/steps/research-proof/cross";
+import { runRefit, type RefitEdit, type RefitRequest } from "../../core/steps/branch-refit/step";
 import { runTreeProof, type TreeProofReply, type TreeProofRequest } from "../../core/steps/tree-proof/step";
 import { fetchProofSources, fetchQuotePages, readPage } from "../../core/steps/research-proof/sources";
 import {
@@ -24,7 +25,8 @@ import {
   noteSourceText,
   proofBody,
   runNoteFix,
-  runNoteProof
+  runNoteProof,
+  type NoteRun
 } from "../../core/steps/research-proof/step";
 import { noteLanguageOf, translateNote, type ContentLanguage } from "../../i18n";
 import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
@@ -237,12 +239,19 @@ export class ResearchProof {
    * The one call of the tree proofread (a text-only call, same model, reasoning, language and usage path as the request says).
    * A request that is too long rejects with the step's own over-budget error, unchanged, because the runner splits on it.
    */
-  async treeProof(request: TreeProofRequest, signal: AbortSignal): Promise<TreeProofReply> {
+  treeProof(request: TreeProofRequest, signal: AbortSignal): Promise<TreeProofReply> {
+    return this.timed(signal, (aiCalls, run) => runTreeProof(aiCalls, request, run));
+  }
+  /** The one call that fits the texts of a moved branch to its new place. */
+  refit(request: RefitRequest, signal: AbortSignal): Promise<RefitEdit[]> {
+    return this.timed(signal, (aiCalls, run) => runRefit(aiCalls, request, run));
+  }
+  private async timed<T>(signal: AbortSignal, call: (aiCalls: AiCalls, run: NoteRun) => Promise<T>): Promise<T> {
     const ports = this.host.proof()!;
     const limit = ports.timeoutMs();
     const own = stopWindow({ signal }, limit);
     try {
-      return await own.watch(runTreeProof(ports.aiCalls(), request, { signal: own.signal, timeoutMs: limit + 2000 }));
+      return await own.watch(call(ports.aiCalls(), { signal: own.signal, timeoutMs: limit + 2000 }));
     } catch (error) {
       throw own.error(error);
     } finally {

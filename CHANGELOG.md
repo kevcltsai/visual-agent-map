@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Export as PNG or SVG no longer starts a line with a comma, a full stop or a closing bracket. A picture you add keeps its name in Chinese and other languages; before, every such letter became "_".
 - Export as OPML or FreeMind now takes the conclusion of each card along: it opens the card's note, before the text. Until now only titles and note texts went out, and nothing said so.
 - What you type while the AI chat carries on by itself now shows in the conversation. Before, the text left the field and nothing showed that it had been sent.
 - A plan that only adds marks to a picture no longer says that it wants to "delete or rewrite". A translated picture is named after the picture, not after its folders.

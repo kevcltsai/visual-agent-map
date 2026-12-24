@@ -154,6 +154,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     mapChatFindImages: true,
     findVideos: true,
     planThenSearch: false,
+    ...(saved?.pageReading === "program" || saved?.pageReading === "half" ? { pageReading: saved.pageReading } : {}),
     // A new install saves conversations. Saved settings that say off, or nothing, stay off here: `adoptMapChatRecords` decides.
     mapChatRecords: saved ? saved.mapChatRecords === true : DEFAULT_SETTINGS.mapChatRecords,
     ...(saved?.mapChatRecordsChosen === true ? { mapChatRecordsChosen: true } : {}),

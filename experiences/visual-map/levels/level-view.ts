@@ -23,12 +23,12 @@ import type { SuggestedInView } from "../suggested-cards/in-view";
 import { ZONE_TITLE, type Zone } from "../tree-zones";
 import { focusViewport, READABLE_ZOOM } from "../viewport-inset";
 import { CARD_WIDTH } from "../../../map-graph";
-import { drawFace, type LevelCard } from "./level-face";
+import { drawFace, mirrorStop, type LevelCard } from "./level-face";
 import { drawLevelLines, wholeLines } from "./level-lines";
 import { LevelCards, marksOf, statusOf } from "./level-cards";
 import { BESIDE, WholeMeasure } from "./whole-measure";
 import { LevelTree } from "./level-tree";
-import { fadeCut, slide, turnPage } from "./level-motion";
+import { LEAVING_ZOOM, sameCamera, fadeCut, slide, turnPage } from "./level-motion";
 import { LevelSwitch, TwoLevels } from "./level-switch";
 import {
   hideOriginalCards,
@@ -1386,14 +1386,9 @@ export class LevelView {
 
   /** The button that stops the run stands on the card behind, out of reach: the one here presses it. */
   private paintStop(head: HTMLElement): void {
-    const stopOf = (): HTMLElement | null | undefined =>
-      this.at ? this.host.mapCanvas().cardEls.get(this.at)?.querySelector(".vam-node-header > .vam-node-stop") : null;
-    const label = stopOf()?.textContent;
-    const here = head.querySelector<HTMLElement>(":scope > .vam-read-stop");
-    if (!label) return void here?.remove();
-    const stop = here ?? head.createEl("button", { cls: "vam-read-stop", attr: { type: "button" } });
-    if (!here) stop.addEventListener("click", () => stopOf()?.click());
-    if (stop.textContent !== label) stop.textContent = label;
+    mirrorStop(head, () =>
+      this.at ? this.host.mapCanvas().cardEls.get(this.at)?.querySelector(".vam-node-header > .vam-node-stop") : null
+    );
   }
 
   /** The cards behind are refreshed one by one (a research, an edit): this view follows them. */
@@ -1502,8 +1497,3 @@ export class LevelView {
     slide(moves, before, this.at ? 1 : this.map!.viewport.zoom);
   }
 }
-
-/** The words of a card can be read on the map from here on. */
-const LEAVING_ZOOM = 0.9;
-const sameCamera = (a: Camera | null | undefined, b: Camera | null | undefined): boolean =>
-  !!a && !!b && Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01 && Math.abs(a.zoom - b.zoom) < 0.0001;

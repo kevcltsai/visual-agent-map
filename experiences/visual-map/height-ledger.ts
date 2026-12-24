@@ -34,6 +34,10 @@ export interface HeightLedgerHost {
   inTheWay(map: MapDocument, ids: ReadonlySet<string>, how: "covered" | "close" | "ring"): boolean;
   /** Whether a card was placed for this one ending at height `bare`, and `height` reaches over it. */
   placedUnder(map: MapDocument, id: string, bare: number, height: number): boolean;
+  /** Those of these cards that are drawn with a picture. */
+  picturesOf(ids: ReadonlySet<string>): ReadonlyMap<string, PicturedCard>;
+  /** Pictures load when they are scrolled to; these are needed now. */
+  loadPictures(ids: readonly string[]): void;
   /** Waits for its turn among the writes of Map.md. Not run any more when the view was closed. */
   enqueue(job: () => Promise<void>): Promise<void>;
   makeRoom(
@@ -100,7 +104,7 @@ export class HeightLedger {
   private openedWith: unknown = null;
   /** What the cards said at the map's first look. */
   private openedTexts: ReadonlyMap<string, string> = new Map();
-  /** Cards whose summary shows more lines than it was once cut at, at the map's first look. */
+  /** Cards to look at again when their picture is there: a summary with more lines than it was once cut at, or moved by the opening itself. */
   private openedLong: ReadonlySet<string> = new Set();
   /** A write that makes room waits for its turn or runs. */
   private settling = false;
@@ -230,12 +234,25 @@ export class HeightLedger {
         .enqueue(async () => {
           const now = this.host.map();
           if (now?.id !== map.id || this.host.placing() || !this.host.inTheWay(now, ids, "covered")) return;
-          await this.host.makeRoom(ids, "covered", { waits: false });
+          this.lookAtMoved(await this.host.makeRoom(ids, "covered", { waits: false }));
         })
         .catch(() => {
           // Only the tidy-up failed; the user can lay the map out by hand.
         });
     return soon;
+  }
+  /**
+   * Cards an opening moved were given a place while their own picture may not have been there: with it they can cover the next
+   * card. Their pictures load now, and with them they are looked at once more. Ends when a look moves nothing.
+   */
+  private lookAtMoved(move: GrowthMove | null): void {
+    if (!move) return;
+    const was = new Map(move.before.nodes.map(node => [node.id, node]));
+    const moved = move.after.nodes.filter(({ id, x, y }) => was.get(id)?.x !== x || was.get(id)?.y !== y);
+    const pictured = this.host.picturesOf(new Set(moved.map(node => node.id)));
+    if (!pictured.size) return;
+    this.openedLong = new Set([...this.openedLong, ...pictured.keys()]);
+    this.host.loadPictures(this.uncover(pictured, true));
   }
   /**
    * Looks at cards again after an undo or redo moved their neighbours: one that kept its longer text (no shorter than in
@@ -309,6 +326,7 @@ export class HeightLedger {
       waits: [...grew].some(id => this.host.workOn(id).writing),
       instead: over?.moves
     });
+    if (room === "covered") this.lookAtMoved(move);
     if (over) this.running = null;
     else if (move && (this.running || [...grew].some(id => this.host.workOn(id).running))) {
       this.running ??= { mapId, ids: new Set(), moves: [] };

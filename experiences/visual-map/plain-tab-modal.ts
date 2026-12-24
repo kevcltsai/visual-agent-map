@@ -95,9 +95,11 @@ export class PlainTabModal extends Modal {
   }
   /**
    * Obsidian's Modal binds Escape to `onEscapeKey` (not in obsidian.d.ts) and runs it before the page sees the key: with a
-   * template row open, Escape closes only that row, so the tab's half-typed name and tone stay.
+   * template row open, Escape closes only that row, so the tab's half-typed name and tone stay. Claimed, as Obsidian's own does.
    */
-  onEscapeKey(): void {
+  onEscapeKey(event: KeyboardEvent): void {
+    if (event.defaultPrevented) return;
+    event.preventDefault();
     if (!this.editor?.closeEditor()) this.close();
   }
   onClose(): void {

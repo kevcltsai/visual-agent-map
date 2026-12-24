@@ -14,7 +14,7 @@ const table = heights => new Map(Object.entries(heights));
  * Room is made as the map does it: what a grown card covers (or, for "usual", comes too close to) goes on to the usual space under it.
  */
 const world = (cards = { a: [0, 100], b: [124, 100] }, { mapId = 'm', owner = {} } = {}) => {
-  const w = { cards, asked: [], placing: false, dragging: false, selecting: false, step: null, texts: {}, work: {}, jobs: [] };
+  const w = { cards, asked: [], loaded: [], placing: false, dragging: false, selecting: false, step: null, texts: {}, work: {}, jobs: [] };
   const mapOf = (id, ids) => ({ id, nodes: ids.map(card => ({ id: card, parentId: null, collapsed: false, x: 0, get y() { return cards[card]?.[0] ?? 9999; }, set y(y) { cards[card][0] = y; } })) });
   w.map = mapOf(mapId, Object.keys(cards));
   const height = id => cards[id]?.[1] ?? 0;
@@ -30,15 +30,18 @@ const world = (cards = { a: [0, 100], b: [124, 100] }, { mapId = 'm', owner = {}
     dragging: () => w.dragging,
     inTheWay: (map, ids, how) => how === 'ring' ? !!w.ring : cardsOverlapAny(map.nodes, ids, height, () => 280, room(how)),
     placedUnder: (_map, id, bare, tall) => Object.values(cards).some(([y]) => Math.abs(y - cards[id][0] - bare - GAP) < 2 && y - cards[id][0] < tall),
+    picturesOf: ids => new Map([...pictured()].filter(([id]) => ids.has(id))),
+    loadPictures: ids => w.loaded.push(...ids),
     // The write waits until the test lets it run.
     enqueue: job => new Promise((resolve, reject) => w.jobs.push(() => job().then(resolve, reject))),
     makeRoom: async (ids, how, { waits, instead = [] }) => {
       w.asked.push({ ids: [...ids].sort(), room: how, waits, instead: instead.length });
-      for (const move of [...instead].reverse()) for (const [id, y] of move.before) cards[id][0] = y;
-      const before = new Map(Object.entries(cards).map(([id, [y]]) => [id, y]));
+      const places = () => ({ nodes: Object.entries(cards).map(([id, [y]]) => ({ id, x: 0, y })) });
+      for (const move of [...instead].reverse()) for (const { id, y } of move.before.nodes) cards[id][0] = y;
+      const before = places();
       const column = Object.values(cards).sort((one, two) => one[0] - two[0]);
       column.forEach((card, i) => { const above = column[i - 1]; if (above && card[0] < above[0] + above[1] + room(how)) card[0] = above[0] + above[1] + GAP; });
-      return { before };
+      return { before, after: places() };
     }
   });
   const pictured = () => new Map(Object.entries(cards).filter(([, card]) => card[2]?.pictured).map(([id, [, tall, more]]) => [id, { height: tall, bare: more.bare, waiting: !!more.waiting }]));
@@ -171,6 +174,23 @@ test('a card placed for the one above without its picture: the picture is loaded
   assert.deepEqual(byHand.asked, []);
 });
 
+test('a card the opening moved is looked at again with its own picture: loaded at once, and then the next card gets its room; one with its picture there is looked at right away', async () => {
+  // a covers b. Without its picture b (100) ends above c, with it (300) it covers c.
+  const column = (a, waiting) => world({ a, b: [150, 100, { pictured: true, bare: 100, waiting }], c: [500, 100], far: [3000, 100, { pictured: true, bare: 100, waiting: true }] });
+  const arrives = async w => { w.cards.b = [w.cards.b[0], 300, { pictured: true, bare: 100 }]; w.ledger.uncover(new Map([['b', w.pictured().get('b')]]), true); await w.run(); };
+  const long = column([0, 200, { long: true }], true);
+  await long.paint();
+  assert.deepEqual([[...long.loaded], long.ys()], [['b'], [0, 224, 500, 3000]], 'pushed by a long summary; a card that stayed is not loaded for it');
+  await arrives(long);
+  assert.deepEqual(long.ys(), [0, 224, 548, 3000]);
+  assert.deepEqual(long.asked.map(({ room }) => room), ['covered', 'covered']);
+  const pushed = column([0, 200, { long: true, pictured: true, bare: 90, waiting: true }], true);
+  pushed.cards.a[1] = 100; await pushed.paint(); pushed.loaded.length = 0;
+  pushed.cards.a = [0, 200, { long: true, pictured: true, bare: 90 }]; pushed.ledger.uncover(new Map([['a', pushed.pictured().get('a')]]), true); await pushed.run();
+  assert.deepEqual([[...pushed.loaded], pushed.ys()], [['b'], [0, 224, 500, 3000]], 'pushed by a picture that came');
+  await arrives(pushed);
+  assert.deepEqual(pushed.ys(), [0, 224, 548, 3000]);
+});
 test('zoomed in or out a taller card moves nothing unless its picture came; at normal zoom it is looked at', async () => {
   const w = world();
   await w.paint();

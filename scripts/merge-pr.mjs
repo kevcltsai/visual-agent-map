@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { failuresOfRun } from "./ci-repeat-failures.mjs";
+import { listedMarks } from "./wander/old-marks.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -126,12 +127,20 @@ export function excused(pr, since) {
   return status === "ahead" && from?.sha === EXCEPTION.commit && files.length > 0 && files.every(file => EXCEPTION.files.includes(file.filename) && file.status === "modified");
 }
 
+const testedLines = body => [...(body ?? "").replace(/\r/g, "").matchAll(/^Tested:[ \t]*(.+)$/gm)].map(([, line]) => line.split(/[|｜]/).map(part => part.trim()));
+
+/** `onMain`: whether a commit is one of main's. */
+export function marksRefusal(body, onMain) {
+  const foreign = listedMarks(testedLines(body)).commits.find(commit => !onMain(commit));
+  return foreign === undefined ? "" : `an old fault was played on ${foreign}, which is not a commit of main`;
+}
+
 export function testedRefusal(body, files, mac = false, roundsExcused = false) {
   if (files.every(file => NOT_PRODUCT.test(file))) return "";
   const how =
     'Go through .claude/skills/verify and put what you saw in the PR text: "Tested: opened | <did> | <saw> | Linux or Mac", "Tested: looked | <how many pictures, who looked at them> | <found, and what became of it>", "Tested: broke | <tried> | <happened>", "Tested: big | <cards, how many at once> | <happened>", ' +
-    '"Tested: rounds | <number> | nothing". looked, broke and big may be "not needed: <why>"; a change nobody can see in a running Obsidian: "Tested: none - <why>"';
-  const lines = [...(body ?? "").replace(/\r/g, "").matchAll(/^Tested:[ \t]*(.+)$/gm)].map(([, line]) => line.split(/[|｜]/).map(part => part.trim()));
+    '"Tested: rounds | <number> | nothing". When main shows the same faults with the same steps: "Tested: rounds | <number> | <how many> old", and for each one the line node scripts/wander.mjs --old=<found.json> --main=<found.json> prints, with an owner. looked, broke and big may be "not needed: <why>"; a change nobody can see in a running Obsidian: "Tested: none - <why>"';
+  const lines = testedLines(body);
   const none = lines.length === 1 && /^none\b[\s:-]*(.*)$/i.exec(lines[0][0]);
   if (none) return none[1].length >= 10 ? "" : `"Tested: none" needs a reason. ${how}`;
   const line = gate => lines.find(([name]) => name.toLowerCase() === gate)?.slice(1) ?? [];
@@ -147,6 +156,14 @@ export function testedRefusal(body, files, mac = false, roundsExcused = false) {
   if (mac && !/\bmac\b/i.test(where) && !said(/^not seen\b[\s:-]*(.*)$/i.exec(line("mac")[0] ?? "")?.[1])) return "it changes keys, mouse or scrolling, and those count only when seen on a Mac: open it there too, or write \"Tested: mac | not seen: <why>\"";
   const [rounds = "", last = ""] = line("rounds");
   const empty = /^(nothing( broken)?|沒有(問題|壞掉?)?)[.。]?$/i.test(last);
+  // The owner chose on 2026-12-24: a fault main has too does not stop a merge when each one is listed. checkMarks() asks GitHub whether the commits are main's.
+  const old = /^([1-9]\d*) old$/i.exec(last);
+  if (old && /^[1-9]\d*\b/.test(rounds)) {
+    const { count, bad } = listedMarks(lines);
+    if (bad !== null) return `the line of an old fault ("${bad}") lacks its play, the commit of main or an owner. ${how}`;
+    if (count !== Number(old[1])) return `it says ${old[1]} old, and lists ${count}. ${how}`;
+    return "";
+  }
   if (!/^[1-9]\d*\b/.test(rounds) || !(empty || (roundsExcused && said(last)))) return `the last round of testing has to find nothing: repair, then go through it again. ${how}`;
   return "";
 }
@@ -214,6 +231,8 @@ async function main(number, checkOnly) {
   const exception = pr.number === EXCEPTION.pr && excused(pr, gh(`${repo}/compare/${EXCEPTION.commit}...${pr.head.sha}`));
   const untested = testedRefusal(pr.body, files.map(file => file.filename), forMac(files), exception);
   if (untested) return untested;
+  const unproven = marksRefusal(pr.body, commit => ["ahead", "identical"].includes(gh(`${repo}/compare/${commit}...main`).status));
+  if (unproven) return unproven;
   const unasked = textRefusal(pr.body, newKeys(words?.patch ?? ""));
   if (unasked) return unasked;
 

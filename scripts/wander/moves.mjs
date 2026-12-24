@@ -104,6 +104,7 @@ export async function perform(app, step) {
       break;
     }
     case "outside": await app.press({ x: 8, y: 300 }); break;
+    case "theme": await app.evaluate(`document.body.classList.toggle("theme-dark",${step.text === "dark"});document.body.classList.toggle("theme-light",${step.text !== "dark"});app.workspace.trigger("css-change")`); slow = true; break;
     case "size": await app.size(step.width, step.height); break;
     case "map": await app.openMap((await app.evaluate(`app.workspace.activeLeaf?.view?.path?.split("/").at(-2)`)) === BIG ? LITTLE : BIG); break;
     case "tab": await app.openMap(BIG); break;
@@ -113,7 +114,7 @@ export async function perform(app, step) {
   return true;
 }
 
-const WORDS = { many: "開始「全部研究」", click: "點", cmd: "⌘ 點", shift: "Shift 點", double: "雙擊", right: "右鍵", button: "按", menu: "選單選", key: "按鍵", type: "打字", wheel: "捲動", zoom: "⌘ 捲動縮放", pan: "拖空白", marquee: "Shift 拖框", drag: "拖卡片", blank: "點空白", outside: "點視窗外", size: "改視窗大小", map: "換一張圖", tab: "回到圖" };
+const WORDS = { many: "開始「全部研究」", click: "點", cmd: "⌘ 點", shift: "Shift 點", double: "雙擊", right: "右鍵", button: "按", menu: "選單選", key: "按鍵", type: "打字", wheel: "捲動", zoom: "⌘ 捲動縮放", pan: "拖空白", marquee: "Shift 拖框", drag: "拖卡片", blank: "點空白", outside: "點視窗外", size: "改視窗大小", theme: "換底色", map: "換一張圖", tab: "回到圖" };
 /** The step in words, for someone who repeats it by hand. */
 export function describe(step) {
   const amount = step.kind === "size" ? ` ${step.width}×${step.height}` : step.dy && !step.text ? ` ${step.dy}` : "";

@@ -5,14 +5,17 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { openApp } from "./wander/app.mjs";
-import { describe } from "./wander/moves.mjs";
+import { describe, perform } from "./wander/moves.mjs";
 import { explore, replay, shrink } from "./wander/play.mjs";
+import { measureLooks, newFaults, TOUR } from "./wander/looks.mjs";
 import { closeOnLinux, openOnLinux } from "./wander/linux.mjs";
 import { mergeReports } from "./wander/report.mjs";
 import { sessionVault } from "./test-harness.mjs";
 
 const usage = `Usage: node scripts/wander.mjs --session=<name> [--seed=1] [--rounds=3] [--steps=45] [--time=<seconds>] [--view=levels|all] [--out=<folder>] [--keep]
          [--cards=675] a big map; [--many] each round starts 「全部研究」 for all cards that have none, then plays while it runs
+       node scripts/wander.mjs --session=<name> --looks [--steps=<file with a list of steps>] [--before=<folder of the same walk on main>]
+         a picture of every step, and what a program can measure on it; with --before only what main did not have
        node scripts/wander.mjs --session=<name> --replay=<found.json> [--shrink]
        node scripts/wander.mjs --merge=<folder> [--expect=<number of shards>]
 On a Mac open the session first: node scripts/test-harness.mjs --session=<name>. On Linux it opens and closes its own Obsidian (VAM_OBSIDIAN=<program>).
@@ -36,6 +39,7 @@ async function run() {
     const earlier = options.replay ? JSON.parse(readFileSync(resolve(options.replay), "utf8")) : {};
     const cards = Number(options.cards ?? earlier.cards ?? 60);
     await app.build(cards); // A fault of a big map shows again only on a big map.
+    if (options.looks) return await looks(app, out);
     const ready = Date.now(), until = options.time ? ready + Number(options.time) * 1000 : Infinity;
     if (options.replay) return await again(app, resolve(options.replay), out, until);
     const seed = Number(options.seed ?? 1), rounds = Number(options.rounds ?? 3), found = new Map();
@@ -63,6 +67,31 @@ async function run() {
   } finally {
     if (own && !options.keep) await closeOnLinux(vault);
   }
+}
+
+/** Walks one way through the app: a picture of each step for a reader who did not make the change (steps.md), and the measured faults (looks.json). */
+async function looks(app, out) {
+  const steps = typeof options.steps === "string" ? JSON.parse(readFileSync(resolve(options.steps), "utf8")) : TOUR, found = new Map(), lines = [];
+  await app.reset(options.view ?? "levels");
+  // The Chinese font of the Linux test machine has no height in vertical text: the tabs beside a tree would look empty.
+  if (process.platform === "linux") await app.evaluate(`document.head.appendChild(Object.assign(document.createElement("style"),{textContent:".vam-plain-bar button{font-family:IPAGothic}"}))`);
+  let shots = 0;
+  for (const step of [null, ...steps]) {
+    if (step && !(await perform(app, step))) { console.log(`沒有做到：${describe(step)}`); continue; }
+    const shot = `${String(++shots).padStart(2, "0")}.jpg`;
+    await app.shot(join(out, shot));
+    lines.push(`${shot}  ${step ? describe(step) : "打開這張圖"}`);
+    for (const fault of await app.inApp(measureLooks)) {
+      const key = `${fault.rule}｜${fault.kind}`, known = found.get(key);
+      if (known) known.shots.push(shot); else found.set(key, { ...fault, shots: [shot] });
+    }
+  }
+  writeFileSync(join(out, "steps.md"), `${lines.join("\n")}\n`);
+  writeFileSync(join(out, "looks.json"), JSON.stringify([...found.values()], null, 1));
+  const all = [...found.values()], fresh = options.before ? newFaults(JSON.parse(readFileSync(join(resolve(options.before), "looks.json"), "utf8")), all) : all;
+  for (const fault of fresh) console.log(`! ${fault.rule}  ${fault.kind}  「${fault.text}」  ${fault.shots[0]}${fault.shots.length > 1 ? ` 等 ${fault.shots.length} 張` : ""}`);
+  console.log(`${shots} 張圖，${all.length} 種量得到的問題${options.before ? `，其中 ${fresh.length} 種是這次才有的` : ""}：${out}`);
+  return 0;
 }
 
 /** Plays every fault of a found-*.json again; with --shrink it also looks for the shortest list and writes it back. */

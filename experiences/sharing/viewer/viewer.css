@@ -3,8 +3,8 @@
   /* Colours and shadows are those of Obsidian's own theme, measured in 1.16.2, so that a card and a line look the same here. */
   color-scheme: light;
   --vam-zoom: 1;
-  /* The plugin measures Obsidian's status bar into this on the canvas; the viewer has none. */
-  --vam-status-clearance: 0px;
+  /* The plugin measures Obsidian's status bar into this on the canvas; here the license mark stands in that corner. */
+  --vam-status-clearance: 24px;
   --background-primary: #ffffff;
   --background-secondary: #f6f6f6;
   --background-primary-alt: #fafafa;
@@ -20,6 +20,8 @@
   --text-error: #d1243c;
   --interactive-accent: #9873f7;
   --text-accent: #6f42e0;
+  --vam-link: #8a5cf5;
+  --text-highlight-bg: rgba(255, 208, 0, 0.4);
   --color-red: #e93147;
   --color-red-rgb: 233, 49, 71;
   --color-orange: #ec7500;
@@ -49,6 +51,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
+    --vam-link: #a68af9;
     --background-primary: #1c1c1c;
     --background-secondary: #282828;
     --background-primary-alt: #232323;
@@ -77,7 +80,7 @@
   /* A light plate behind pictures, so a black drawing on a transparent background (a chapter icon) stays visible. Opaque photos cover it. */
   .vam-sample-detail img, .vam-read-lightbox-figure img, .vam-view .vam-canvas-image img { background: #f2f2f2; border-radius: 4px; }
 }
-*, *::before, *::after { box-sizing: border-box; }
+* { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body { background: var(--background-primary); color: var(--text-normal); font-family: var(--font-interface); font-size: var(--font-ui-small); overflow: hidden; -webkit-text-size-adjust: 100%; }
 /* Bold text and the marks of a list, as Obsidian draws them. */
@@ -89,9 +92,14 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .svg-icon { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .vam-app { display: flex; flex-direction: column; height: 100%; }
 /* @@vam-extracted-rules@@ */
-/* Above the license mark, which stands in the same corner. */
-.vam-map-legend { bottom: 36px; }
 /* Viewer-only parts: the pieces Obsidian would otherwise provide. */
+/* Obsidian's text size around the map; what names no size of its own there has this one. */
+.vam-canvas { font-size: var(--font-ui-medium); }
+.vam-canvas h1 { letter-spacing: -0.015em; }
+.vam-canvas h2 { letter-spacing: -0.011em; }
+.vam-canvas h3 { letter-spacing: -0.008em; }
+.vam-canvas h4 { letter-spacing: -0.005em; }
+.vam-canvas h5 { letter-spacing: -0.002em; }
 .vam-toolbar { padding-left: max(10px, env(safe-area-inset-left, 0px)); padding-right: max(10px, env(safe-area-inset-right, 0px)); }
 .vam-toolbar .vam-map-switcher { cursor: default; margin: 0; font-weight: 600; font-family: inherit; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .vam-toolbar .vam-map-switcher:hover { background: transparent; }
@@ -104,8 +112,10 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .vam-language:hover { background: var(--background-modifier-hover); }
 .vam-translate-note { flex-shrink: 0; padding: 5px max(10px, env(safe-area-inset-left, 0px)); font-size: var(--font-ui-smaller); line-height: 1.4; color: var(--text-muted); background: var(--background-secondary); border-bottom: 1px solid var(--background-modifier-border); }
 .vam-translate-note[hidden] { display: none; }
-.vam-zoom-controls { right: max(12px, env(safe-area-inset-right, 0px)); bottom: max(12px, env(safe-area-inset-bottom, 0px)); }
+.vam-zoom-controls { right: max(12px, env(safe-area-inset-right, 0px)); bottom: max(12px + var(--vam-status-clearance), env(safe-area-inset-bottom, 0px)); }
 .vam-zoom-controls button { background: transparent; }
+/* While one card is read there is no canvas to drag or zoom. */
+.vam-canvas.is-level-reading :is(.vam-canvas-hint, .vam-zoom) { display: none; }
 /* The percentage button: only the shared file has one (the map has the "Zoom to 100%" command instead). */
 .vam-zoom { min-width: 52px; padding: 0 6px; text-align: center; font-variant-numeric: tabular-nums; color: var(--text-muted); }
 @container vam-canvas (max-width: 460px) { .vam-zoom-controls .vam-zoom { min-width: 40px; padding: 0 2px; } }
@@ -158,7 +168,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .vam-outline-twist .svg-icon { width: 12px; height: 12px; transition: transform 0.1s; }
 .vam-outline-item[aria-expanded="true"] > .vam-outline-twist .svg-icon { transform: rotate(90deg); }
 .vam-outline-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (min-width: 601px) { .vam-workspace.has-outline > .vam-canvas-overlay { left: 260px; } }
+
 @media (max-width: 600px) { .vam-outline { position: absolute; left: 0; top: 0; bottom: 0; z-index: 6; width: min(85vw, 320px); box-shadow: var(--shadow-l); } }
 /* Topic markers (ticket 33): plain-text symbols, the same row on cards and in the outline. */
 .vam-markers { display: inline-flex; flex: none; align-items: center; gap: 4px; font-size: var(--font-ui-smaller); font-weight: 600; line-height: 1.4; color: var(--text-normal); white-space: nowrap; }
@@ -173,15 +183,15 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .vam-sample-detail ul, .vam-sample-detail ol { padding-left: 22px; margin: 8px 0; }
 .vam-sample-detail a { color: var(--text-accent); }
 /* One way back per source, as in the note itself. */
-.vam-sample-detail a.footnote-backref ~ a.footnote-backref { display: none; }
+:is(.vam-sample-detail, .vam-hover-markdown) a.footnote-backref ~ a.footnote-backref { display: none; }
 .vam-sample-detail blockquote { margin: 10px 0; padding: 2px 12px; border-left: 3px solid var(--background-modifier-border-hover); color: var(--text-muted); }
 .vam-sample-detail hr { border: 0; border-top: 1px solid var(--background-modifier-border); margin: 14px 0; }
 .vam-sample-detail code { font-family: var(--font-monospace); font-size: 12px; background: var(--background-secondary); padding: 1px 4px; border-radius: 3px; }
 .vam-sample-detail pre { overflow-x: auto; background: var(--background-secondary); padding: 8px; border-radius: 6px; }
 .vam-sample-detail pre code { background: transparent; padding: 0; }
 .vam-sample-detail img { max-width: 100%; height: auto; }
-.vam-sample-detail svg { max-width: 100%; height: auto; }
-.vam-sample-detail .mermaid, .vam-sample-detail .vam-table-scroll { overflow-x: auto; margin: 10px 0; }
+:is(.vam-sample-detail, .vam-hover-markdown) svg { max-width: 100%; height: auto; }
+:is(.vam-sample-detail, .vam-hover-markdown) .mermaid, :is(.vam-sample-detail, .vam-hover-markdown) .vam-table-scroll { overflow-x: auto; margin: 10px 0; }
 .vam-sample-detail table { border-collapse: collapse; font-size: 12.5px; min-width: 100%; }
 .vam-sample-detail th, .vam-sample-detail td { border: 1px solid var(--background-modifier-border); padding: 4px 6px; text-align: left; vertical-align: top; min-width: 5em; overflow-wrap: normal; word-break: normal; }
 .vam-sample-detail .callout { margin: 10px 0; padding: 8px 12px; border-radius: var(--radius-m); background: color-mix(in srgb, var(--interactive-accent) 9%, transparent); border-left: 3px solid var(--interactive-accent); }
@@ -192,33 +202,67 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .vam-sample-detail .callout[data-callout="vam-embed"] { padding: 6px 10px; border-radius: 0 var(--radius-m) var(--radius-m) 0; background: var(--background-secondary); border-left: 3px solid var(--interactive-accent); }
 .vam-sample-detail .callout[data-callout="vam-embed"] .callout-title { font-weight: 400; font-size: 0.85em; color: var(--text-muted); }
 .vam-sample-detail .callout[data-callout="vam-embed"] .callout-icon { display: none; }
-.vam-sample-detail .vam-image-source { display: block; margin: 2px 0 8px; color: var(--text-faint); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; }
-.vam-sample-detail .vam-attachment { display: inline-flex; align-items: center; gap: 8px; padding: 4px 8px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); max-width: 100%; }
-.vam-sample-detail .vam-attachment-type { font-size: 0.7em; font-weight: 600; padding: 1px 5px; border-radius: 3px; background: var(--background-modifier-border); color: var(--text-muted); }
-.vam-sample-detail .vam-attachment-name { overflow-wrap: anywhere; }
-.vam-sample-detail .vam-attachment-missing { color: var(--text-faint); font-size: var(--font-ui-smaller); }
-.vam-sample-detail .vam-image-omitted { color: var(--text-faint); font-size: var(--font-ui-smaller); }
-.vam-sample-detail .vam-math-note { color: var(--text-faint); font-size: var(--font-ui-smaller); }
-.vam-sample-detail math[display="block"] { display: block; margin: 0.6em 0; text-align: center; overflow-x: auto; }
-.vam-sample-detail .vam-video-card { margin: 8px 0; }
-.vam-sample-detail .vam-video-stage { border-radius: 8px; background: #111; color: #eee; aspect-ratio: 16 / 9; max-width: 100%; display: grid; place-items: center; text-align: center; overflow: hidden; }
-.vam-sample-detail a.vam-video-play { text-decoration: none; }
-.vam-sample-detail .vam-video-play { display: grid; gap: 6px; justify-items: center; background: none; border: 0; color: inherit; font: inherit; font-size: 0.85em; cursor: pointer; padding: 10px; width: 100%; height: 100%; align-content: center; }
-.vam-sample-detail .vam-video-icon { width: 46px; height: 32px; border-radius: 8px; background: #e33; display: grid; place-items: center; }
-.vam-sample-detail .vam-video-icon::after { content: ""; border-left: 13px solid #fff; border-top: 8px solid transparent; border-bottom: 8px solid transparent; margin-left: 3px; }
-.vam-sample-detail .vam-video-frame { width: 100%; height: 100%; border: 0; }
+:is(.vam-sample-detail, .vam-hover-markdown) .vam-image-source { display: block; margin: 2px 0 8px; color: var(--text-faint); font-size: var(--font-ui-smaller); overflow-wrap: anywhere; }
+:is(.vam-sample-detail, .vam-hover-markdown) .vam-attachment { display: inline-flex; align-items: center; gap: 8px; padding: 4px 8px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-secondary); max-width: 100%; }
+:is(.vam-sample-detail, .vam-hover-markdown) .vam-attachment-type { font-size: 0.7em; font-weight: 600; padding: 1px 5px; border-radius: 3px; background: var(--background-modifier-border); color: var(--text-muted); }
+:is(.vam-sample-detail, .vam-hover-markdown) .vam-attachment-name { overflow-wrap: anywhere; }
+:is(.vam-sample-detail, .vam-hover-markdown) .vam-attachment-missing { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+:is(.vam-sample-detail, .vam-hover-markdown) .vam-image-omitted { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+:is(.vam-sample-detail, .vam-hover-markdown) .vam-math-note { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+:is(.vam-sample-detail, .vam-hover-markdown) math[display="block"] { display: block; margin: 0.6em 0; text-align: center; overflow-x: auto; }
+:is(.vam-sample-detail, .vam-hover-markdown) .vam-video-card { margin: 8px 0; }
+:is(.vam-sample-detail, .vam-hover-markdown) .vam-video-stage { border-radius: 8px; background: #111; color: #eee; aspect-ratio: 16 / 9; max-width: 100%; display: grid; place-items: center; text-align: center; overflow: hidden; }
+:is(.vam-sample-detail, .vam-hover-markdown) a.vam-video-play { text-decoration: none; }
+:is(.vam-sample-detail, .vam-hover-markdown) .vam-video-play { display: grid; gap: 6px; justify-items: center; background: none; border: 0; color: inherit; font: inherit; font-size: 0.85em; cursor: pointer; padding: 10px; width: 100%; height: 100%; align-content: center; }
+:is(.vam-sample-detail, .vam-hover-markdown) .vam-video-icon { width: 46px; height: 32px; border-radius: 8px; background: #e33; display: grid; place-items: center; }
+:is(.vam-sample-detail, .vam-hover-markdown) .vam-video-icon::after { content: ""; border-left: 13px solid #fff; border-top: 8px solid transparent; border-bottom: 8px solid transparent; margin-left: 3px; }
+:is(.vam-sample-detail, .vam-hover-markdown) .vam-video-frame { width: 100%; height: 100%; border: 0; }
 /* An Instagram post or reel is portrait. */
-.vam-sample-detail .vam-video-stage.vam-video-tall { aspect-ratio: 9 / 16; width: 360px; }
-.vam-sample-detail .vam-video-note { display: block; color: var(--text-faint); font-size: var(--font-ui-smaller); margin-top: 4px; }
-.vam-sample-detail .vam-video-card > a { display: inline-block; margin-top: 2px; font-size: var(--font-ui-smaller); }
-.vam-sample-detail .vam-media-text { color: var(--text-muted); }
+:is(.vam-sample-detail, .vam-hover-markdown) .vam-video-stage.vam-video-tall { aspect-ratio: 9 / 16; width: 360px; }
+:is(.vam-sample-detail, .vam-hover-markdown) .vam-video-note { display: block; color: var(--text-faint); font-size: var(--font-ui-smaller); margin-top: 4px; }
+:is(.vam-sample-detail, .vam-hover-markdown) .vam-video-card > a { display: inline-block; margin-top: 2px; font-size: var(--font-ui-smaller); }
+:is(.vam-sample-detail, .vam-hover-markdown) .vam-media-text { color: var(--text-muted); }
 .vam-sample-detail .internal-link { color: inherit; text-decoration: none; }
+/* A note's text while the map is read, and in the preview beside a card: as Obsidian shows it there (measured in 1.16.2). */
+.vam-hover-markdown :is(h1, h2, h3, h4, h5, h6) { margin: 16px 0; }
+.vam-hover-markdown h2 { font-weight: 680; }
+.vam-hover-markdown h3 { font-weight: 660; }
+.vam-hover-markdown h4 { font-weight: 640; }
+.vam-hover-markdown h5 { font-weight: 620; }
+.vam-hover-markdown h6 { font-weight: 600; }
+.vam-hover-markdown strong { font-weight: 600; }
+.vam-hover-markdown a { color: var(--vam-link); }
+.vam-hover-markdown a[href^="http"]:not(.vam-video-play, .vam-attachment)::after { content: "↗"; display: inline-block; width: 0.9em; font-size: 0.825em; text-align: right; text-decoration: none; }
+.vam-hover-markdown img { border-radius: 4px; }
+.vam-hover-markdown hr { margin: 2rem 0; border: 0 solid var(--background-modifier-border); border-top-width: 2px; }
+.vam-hover-markdown :is(code, pre) { font-family: var(--font-monospace); font-size: inherit; }
+.vam-hover-markdown pre { overflow-x: auto; }
+.vam-hover-markdown pre code { line-height: 1.5; }
+.vam-hover-markdown .footnote-ref { margin: 0 0.1em; font-size: 0.8em; vertical-align: top; }
+.vam-hover-markdown .footnote-ref a { padding: 0.05em 0.4em; border-radius: 2em; background: var(--background-primary-alt); color: var(--text-muted); text-decoration: none; }
+.vam-hover-markdown .footnotes { font-size: 0.875em; }
+.vam-hover-markdown a.footnote-backref { display: inline-block; margin-inline-start: 4px; color: var(--text-faint); text-decoration: none; }
+.vam-hover-markdown .callout { --vam-callout: var(--color-blue); overflow: hidden; margin: 16px 0; padding: 16px; border: 1px solid color-mix(in oklch, var(--vam-callout) 5%, transparent); border-radius: 8px; background: color-mix(in oklch, var(--vam-callout) 10%, transparent); }
+.vam-hover-markdown .callout:is([data-callout="abstract"], [data-callout="summary"], [data-callout="tldr"], [data-callout="tip"], [data-callout="hint"], [data-callout="important"]) { --vam-callout: var(--color-cyan); }
+.vam-hover-markdown .callout:is([data-callout="success"], [data-callout="check"], [data-callout="done"]) { --vam-callout: var(--color-green); }
+.vam-hover-markdown .callout:is([data-callout="warning"], [data-callout="caution"], [data-callout="attention"], [data-callout="question"], [data-callout="help"], [data-callout="faq"]) { --vam-callout: var(--color-orange); }
+.vam-hover-markdown .callout:is([data-callout="failure"], [data-callout="fail"], [data-callout="missing"], [data-callout="danger"], [data-callout="error"], [data-callout="bug"]) { --vam-callout: var(--color-red); }
+.vam-hover-markdown .callout[data-callout="example"] { --vam-callout: var(--color-purple); }
+.vam-hover-markdown .callout:is([data-callout="quote"], [data-callout="cite"]) { --vam-callout: var(--text-faint); }
+.vam-hover-markdown .callout-title { display: flex; align-items: flex-start; gap: 8px; color: var(--vam-callout); line-height: 1.3; }
+.vam-hover-markdown .callout-title-inner { font-weight: 600; }
+.vam-hover-markdown .callout-icon { display: flex; flex: 0 0 auto; align-items: center; height: 1.3em; }
+.vam-hover-markdown .callout-icon svg { width: 16px; height: 16px; }
+.vam-hover-markdown .callout-content { overflow-x: auto; padding-left: 24px; }
+.vam-hover-markdown .callout-content > :first-child { margin-top: 8px; }
+.vam-hover-markdown .callout-content > :last-child { margin-bottom: 0; }
 /* Repeating the class raises specificity above the extracted per-card cursor rules (up to 0,3,0), so no !important is needed. */
 .vam-resizing.vam-resizing.vam-resizing.vam-resizing, .vam-resizing.vam-resizing.vam-resizing.vam-resizing * { cursor: col-resize; user-select: none; }
 @media (max-width: 700px) { .vam-canvas-overlay > .vam-canvas-hint { display: none; } }
-@media (max-width: 600px) { .vam-workspace.has-inspector > .vam-canvas-overlay { right: 0; } .vam-inspector { width: 100%; box-shadow: none; } }
+@media (max-width: 600px) { .vam-inspector { width: 100%; box-shadow: none; } }
 /* Phone: one bar row (menu, title, language, Close). The topic heading scrolls away with the text; the install link, the read-only line and the license live at the foot of the outline drawer. */
 @media (max-width: 600px) {
+  :root { --vam-status-clearance: 0px; }
   .vam-toolbar { flex-wrap: nowrap; gap: 6px; padding-top: 4px; padding-bottom: 4px; min-height: 0; }
   .vam-toolbar > button { flex: none; min-width: 44px; min-height: 44px; }
   .vam-toolbar .vam-map-switcher { flex: 1 1 0; min-width: 0; }
@@ -280,7 +324,7 @@ html.vam-reading-page .vam-app { position: fixed; inset: 0; visibility: hidden; 
 .vam-read-scale-item { justify-content: flex-start; width: 100%; padding: 0 12px; border: 0; background: transparent; box-shadow: none; text-align: left; font-size: var(--font-ui-medium); }
 .vam-read-scale-item[aria-checked="true"] { background: var(--background-modifier-active-hover); font-weight: 600; box-shadow: inset 3px 0 0 var(--interactive-accent); }
 .vam-read-bar-install { display: none; align-items: center; height: 34px; padding: 0 12px; border-radius: var(--radius-s); background: var(--interactive-accent); color: var(--text-on-accent); font-size: var(--font-ui-small); text-decoration: none; white-space: nowrap; }
-.vam-read-body { position: relative; flex: 1; min-height: 0; display: flex; align-items: flex-start; }
+.vam-read-columns { position: relative; flex: 1; min-height: 0; display: flex; align-items: flex-start; }
 .vam-read-toc { display: none; overflow-y: auto; overscroll-behavior: contain; background: var(--background-secondary); border-right: 1px solid var(--background-modifier-border); padding: 6px 0; }
 .vam-read-toc.is-open { display: block; position: fixed; left: 0; top: 52px; bottom: 0; z-index: 6; width: min(85vw, 320px); box-shadow: var(--shadow-l); }
 .vam-read-toc-list { list-style: none; margin: 0; padding: 0; }

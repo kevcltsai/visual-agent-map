@@ -133,15 +133,19 @@ export class PanSelect {
       // Any press while Space is down (on a card too) turns the Space press into a drag, not a fold.
       if (this.host.canvasHold().spaceHeld) this.host.canvasHold().spacePendingNodeId = null;
       const target = event.target as Element;
+      // While the whole map is read its cards stay where they are and fill most of the screen: a drag that starts on one pans too.
+      const read = target.closest<HTMLElement>(".vam-level-tree .vam-level-card");
+      const onRead = !!read && !target.closest("button, a") && !this.host.selection().state.multiSelectMode;
+      if (onRead && (event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey)) return;
       // A frame's label chip is its own target: panning would capture the pointer and retarget its double-click.
       if (
-        target.closest(".vam-node") ||
+        (!onRead && target.closest(".vam-node")) ||
         target.closest(".vam-text-node") ||
         target.closest(".vam-boundary-label") ||
         target.closest(".vam-summary") ||
         target.closest(".vam-summary-text") ||
         target.closest(".vam-knowledge-ref") ||
-        target.closest(INTERACTIVE_SELECTOR) ||
+        (!onRead && target.closest(INTERACTIVE_SELECTOR)) ||
         !this.host.session().map
       )
         return;
@@ -167,10 +171,18 @@ export class PanSelect {
         y = event.clientY,
         origin = { ...this.host.session().map!.viewport };
       let moved = false;
-      viewport.setPointerCapture(event.pointerId);
-      viewport.addClass("is-panning");
+      const start = (): void => {
+        viewport.setPointerCapture(event.pointerId);
+        viewport.addClass("is-panning");
+      };
+      // A press on a card opens it: the pointer is taken only once it is a drag.
+      if (!onRead) start();
       const move = (e: PointerEvent): void => {
-        moved ||= Math.hypot(e.clientX - x, e.clientY - y) > 3;
+        if (!moved && Math.hypot(e.clientX - x, e.clientY - y) > 3) {
+          moved = true;
+          if (onRead) start();
+        }
+        if (onRead && !moved) return;
         this.host.session().map!.viewport.x = origin.x + e.clientX - x;
         this.host.session().map!.viewport.y = origin.y + e.clientY - y;
         this.host.transform();
@@ -180,8 +192,15 @@ export class PanSelect {
         viewport.removeEventListener("pointerup", up);
         viewport.removeEventListener("pointercancel", up);
         viewport.removeClass("is-panning");
+        if (onRead && !moved) return;
         this.host.saveViewport();
         if (moved) this.host.markCanvasHintSeen();
+        if (onRead) {
+          // The click that ends the drag opens nothing.
+          const swallow = (e: Event): void => e.stopPropagation();
+          viewport.addEventListener("click", swallow, { capture: true, once: true });
+          viewport.win.setTimeout(() => viewport.removeEventListener("click", swallow, { capture: true }));
+        }
         if (!moved && event.button === 0) {
           // In multi-select a press on the empty canvas only ends a line selection; otherwise it clears the selection.
           if (this.host.selection().state.multiSelectMode) {

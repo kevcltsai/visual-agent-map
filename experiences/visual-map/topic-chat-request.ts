@@ -316,6 +316,8 @@ export class TopicChatRequest {
     let reason = t("ui.map_chat_skip_unavailable");
     // True while `reason` is one chatExpand already told by a Notice.
     let noticed = false;
+    /** What a check among the words came to, for each card: the chat tells it, the conclusion does not. */
+    const answers: string[] = [];
     const web: ResearchWebTally = { searches: 0 };
     for (const id of targets) {
       if (signal.aborted) break;
@@ -348,6 +350,7 @@ export class TopicChatRequest {
           },
           choice
         );
+        if (run.result?.checkAnswer) answers.push(run.result.checkAnswer);
         if (run.result) done++;
         else if (run.failure) {
           reason = run.failure;
@@ -386,7 +389,8 @@ export class TopicChatRequest {
             }),
             signal,
             runOnce: choice,
-            onProgress: () => {}
+            onProgress: () => {},
+            onAnswer: text => answers.push(text)
           },
           action.direction,
           message => {
@@ -405,7 +409,7 @@ export class TopicChatRequest {
         if (written) done++;
       }
     }
-    const lines = researchWebLines(web).map(line => line.text);
+    const lines = [...researchWebLines(web).map(line => line.text), ...answers];
     return done
       ? { status: "done", ...(lines.length ? { web: lines } : {}) }
       : { status: "failed", reason, ...(noticed ? { noticed } : {}) };

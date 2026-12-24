@@ -26,6 +26,11 @@ function loadSource(contents, overrides = {}, globals = {}) {
   return module.exports;
 }
 
+/** A file of 逐層看 on its own, with the words the map gives it (level-cards.ts sets them; the exported page sets its own). */
+function loadLevels(entry, overrides = {}, globals = {}) {
+  return loadSource(`import './experiences/visual-map/levels/level-cards.ts'; export * from './${entry}';`, overrides, globals);
+}
+
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const ISO_TIME = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g;
 /** Replace values that legitimately change between runs; everything else is compared byte for byte. */
@@ -99,4 +104,4 @@ function replayRuntime(entries) {
 
 function readJson(file) { return JSON.parse(fs.readFileSync(file, 'utf8')); }
 
-module.exports = { root, load, loadSource, normalizeText, sha256, capturingRuntime, makeService, promptsFor, replayRuntime, ReplayMiss, readJson, EMPTY_RESULT };
+module.exports = { root, load, loadSource, loadLevels, normalizeText, sha256, capturingRuntime, makeService, promptsFor, replayRuntime, ReplayMiss, readJson, EMPTY_RESULT };

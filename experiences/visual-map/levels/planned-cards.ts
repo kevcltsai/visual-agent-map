@@ -1,8 +1,8 @@
 // The cards a chat plan would make, hung in the trees of 逐層看 where they would stand after 「套用」. Drawn only, never a map node.
-import { MAP_CHAT_NEW_PREFIX } from "../../../core/steps/map-chat/step";
-import { t } from "../../../i18n";
+import { MAP_CHAT_NEW_PREFIX } from "../../../core/map-chat-prefix";
+import { t } from "./level-words";
 import type { PlanGhostSpec } from "../chat-plan-preview";
-import type { LevelCard } from "./level-face";
+import { UNRATED, type LevelCard } from "./level-face";
 import type { LevelText, LevelTree } from "./level-tree";
 
 const PLANNED = "planned-card:";
@@ -34,14 +34,26 @@ export class PlannedCards {
   cardOf(id: string, below: LevelCard["below"]): LevelCard | undefined {
     const card = this.cards.get(id);
     if (!card) return undefined;
-    const none = { points: "", body: "", why: "", kind: "", change: "", status: "", failed: "", look: {} };
+    const none = {
+      points: "",
+      body: "",
+      own: "",
+      opens: false,
+      why: "",
+      kind: "",
+      change: "",
+      status: "",
+      failed: "",
+      look: {}
+    };
     return {
       ...none,
       id,
       title: card.title,
       line: card.summary,
       below,
-      note: undefined,
+      parts: [],
+      ...UNRATED,
       color: undefined,
       // The word the map's own dashed cards carry.
       tag: { text: t("ui.map_chat_ghost_label"), look: "vam-planned-tag" },
@@ -66,16 +78,19 @@ export class PlannedCards {
   }
 }
 
+/** The cards below that are on the map; of a planned card, those planned under it. */
+export const countBelow = ({ below, planned }: Pick<LevelCard, "below" | "planned">): number =>
+  below.filter(({ id }) => planned || !isPlanned(id)).length;
 /** How many cards the plan would make anywhere under this one. */
 export const plannedUnder = (tree: LevelTree, id: string): number => tree.under(id).filter(isPlanned).length;
 
 /** Brings the next planned card, or the card that has it further down, into sight, with the end of the card before it; after the last one the first. */
 export function scrollToPlanned(page: HTMLElement, tree: LevelTree): void {
-  const list = page.querySelector<HTMLElement>("[data-scroll=kids]");
+  const list = page.querySelector<HTMLElement>("[data-scroll=kids], [data-scroll=page]");
   if (!list) return;
   const top = list.getBoundingClientRect().top;
   const most = list.scrollHeight - list.clientHeight;
-  const stops = (Array.from(list.children) as HTMLElement[])
+  const stops = Array.from(list.querySelectorAll<HTMLElement>(".vam-read-card"))
     .filter(({ dataset: { levelId = "" } }) => isPlanned(levelId) || plannedUnder(tree, levelId) > 0)
     .map(el => Math.max(0, Math.min(most, list.scrollTop + el.getBoundingClientRect().top - top - 56)));
   // The one that is at its place already was seen: a press always moves on.

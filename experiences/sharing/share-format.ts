@@ -164,6 +164,8 @@ export interface ShareNodePayload {
   strength?: HypothesisStrength;
   /** Optional (share-match-map): the card's cover picture; only with notes and images in the file. Default look values are not written. `version` stays 1. */
   cover?: ShareCoverPayload;
+  /** Optional: what 「閱讀」 says of this card that only its Markdown tells (share-levels.ts). Absent when there is nothing to say. */
+  reading?: ShareReading;
   /** Optional (D-2026-10-116): this note's text per translated language, keyed by language id. The original stays in the fields above. */
   translations?: Record<string, ShareNodeTranslation>;
 }
@@ -299,6 +301,40 @@ export interface ShareRefPayload {
   title?: string;
 }
 
+/** A name of a part of a text; a pair when the words in the text that a press leads to are others. */
+export type SharePart = string | [string, string];
+/** How 「閱讀」 shows a card (experiences/visual-map/levels/level-cards.ts), worked out at export: the page has no Markdown to read it from. */
+export interface ShareReading {
+  /** Its text says more than the card. */
+  text?: true;
+  /** Its preview says more than the card. */
+  preview?: true;
+  /** The preview stands before the text on the card's own page. */
+  points?: true;
+  /** That page starts with the text's own conclusion. */
+  opens?: true;
+  /** The first paragraph of the text, or of the preview, only says the conclusion of the card again. */
+  repeats?: true;
+  previewRepeats?: true;
+  /** The parts of its text. */
+  parts?: SharePart[];
+  /** The names beside the card on the whole map. */
+  beside?: SharePart[];
+}
+/** Where the reader of the map stood when the file was made, and the names its notes give their sources and their log. */
+export interface ShareLevels {
+  /** 「閱讀」 was on the screen, not 「編輯」. */
+  shown?: true;
+  /** The look before 2026-12-24. */
+  tabs?: true;
+  /** The third level was folded. */
+  two?: true;
+  /** The card that was open. */
+  card?: string;
+  sources?: string[];
+  log?: string[];
+}
+
 /** What the map's canvas was like on its maker's screen. Everything is optional: older files have none of it. */
 export interface ShareCanvas {
   width?: number;
@@ -320,6 +356,8 @@ export interface SharePayload {
   viewport: { x: number; y: number; zoom: number } & ShareCanvas;
   /** Optional: the map draws a named area behind each of its trees. */
   treeAreas?: true;
+  /** Optional: the map can be read level by level. Absent in older files, which show the map with all its cards. */
+  levels?: ShareLevels;
   /** Optional: the size its maker reads previews at, in percent. Absent means 120, the standard. */
   previewScale?: number;
   nodes: ShareNodePayload[];

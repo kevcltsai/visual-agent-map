@@ -48,6 +48,21 @@
       "file": "core/steps/book-pipeline/global-plan.ts",
       "text": "At most 6 items",
       "reason": "One count sentence filled into the plan step's template; a book that must come out complete leaves it out."
+    },
+    {
+      "file": "core/steps/task/searched-pages.ts",
+      "text": "快速研究只搜尋，沒有打開這些網頁，所以分不出哪句話出自哪一頁。要逐項核對，請做「完整研究」。",
+      "reason": "a line the program itself wrote into notes until 2026-12-24, kept only to recognise and remove it; never sent to a model or written again"
+    },
+    {
+      "file": "core/steps/task/searched-pages.ts",
+      "text": "快速研究只搜索，没有打开这些网页，所以分不出哪句话出自哪一页。要逐项核对，请做“完整研究”。",
+      "reason": "a line the program itself wrote into notes until 2026-12-24, kept only to recognise and remove it; never sent to a model or written again"
+    },
+    {
+      "file": "core/steps/task/searched-pages.ts",
+      "text": "Quick research only searches and did not open these pages, so it cannot tell which sentence comes from which page. To check them one by one, run Full research.",
+      "reason": "a line the program itself wrote into notes until 2026-12-24, kept only to recognise and remove it; never sent to a model or written again"
     }
   ]
 }

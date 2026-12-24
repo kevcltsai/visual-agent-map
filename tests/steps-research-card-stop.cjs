@@ -1,7 +1,7 @@
 // A card the user stops on the card itself while a run over several goes on: the run ends as usual; the card is neither marked as done nor listed as failed.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { fast, raHarness, poll: until, settled, notices } = require('./support-research-plan.cjs');
+const { fast, answer, raHarness, poll: until, settled, notices } = require('./support-research-plan.cjs');
 
 const { watchDone } = require('./support-just-done.cjs');
 const tree = async (options = {}) => {
@@ -79,6 +79,21 @@ test('several selected cards: the stopped card is no failure, has no retry, and 
   assert.equal(h.state().failures.length, 0);
   assert.equal(h.state().stoppedPaths.join(), h.kids[2].path);
   quiet(h, ['Kid1', 'Kid2', 'Root']);
+});
+
+test('全部研究 that finds nothing on the web: no message for each card, all of them once in the list; not where the web is off or gave something', async () => {
+  const run = async (retrievals, web = true) => {
+    const h = await tree({ knowledge: true, holds: [], ask: entry => ({ ...answer(entry), ...(retrievals === undefined ? {} : { retrievals }) }) });
+    Object.assign(h.view.plugin.settings, { planThenSearch: false, webResearch: web });
+    await h.view.researchAll.startResearchAll(); await settled();
+    assert.deepEqual(notices, []);
+    assert.equal(h.left().done.length, 4);
+    return h.left().left;
+  };
+  assert.deepEqual(await run(0), ['no-web:Kid1', 'no-web:Kid2', 'no-web:Kid3', 'no-web:Root']);
+  assert.deepEqual(await run(2), []);
+  assert.deepEqual(await run(0, false), [], 'the user turned the web off');
+  assert.deepEqual(await run(undefined), []);
 });
 
 test('「再研究」 of one card whose quick research did not come out makes a quick one; never over a full research that came in between', async () => {

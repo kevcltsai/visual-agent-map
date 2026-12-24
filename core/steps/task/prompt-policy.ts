@@ -69,6 +69,16 @@ export function pictureSlotsWanted(context: TaskContext): boolean {
   );
 }
 
+/** The look-up brought pictures of its source pages: the writer may choose from them. */
+export function pagePicturesWanted(context: TaskContext): boolean {
+  return (
+    !!context.lookup?.pagePictures?.length &&
+    (context.mode ?? "task") === "task" &&
+    !context.countRepair &&
+    !context.intermediateDetail
+  );
+}
+
 /**
  * The summary a card's own research or integration starts from. A planned run gets it too: that its planner has read every summary
  * does not tell the writer, who gets only the questions and points, what to keep or correct.
@@ -78,6 +88,9 @@ export function summaryBase(context: TaskContext): ConclusionBase | undefined {
     ? conclusionBase(context.summary ?? "", (context.updateMode ?? "merge") === "merge" ? context.detail : "")
     : undefined;
 }
+/** A card's own research or integration that carries a request of the user's: the request may be to check the cards. */
+export const checkAnswerWanted = (context: TaskContext): boolean =>
+  context.extraRequest === true && ["task", "synthesize"].includes(context.mode ?? "task") && wantsNotePreview(context);
 /** Only a run with web material can say that it found nothing about a sentence. */
 export const unfoundWanted = (context: TaskContext): boolean => !!context.lookup || context.researchMode !== "local";
 

@@ -18,6 +18,8 @@ import AiDecidedFigureMissingZH from "./ai-decided-figure-missing.zh.md";
 import AiDecidedFigureMissingEN from "./ai-decided-figure-missing.en.md";
 import AiDecidedFigureSearchedZH from "./ai-decided-figure-searched.zh.md";
 import AiDecidedFigureSearchedEN from "./ai-decided-figure-searched.en.md";
+import AiDecidedFigureListedZH from "./ai-decided-figure-listed.zh.md";
+import AiDecidedFigureListedEN from "./ai-decided-figure-listed.en.md";
 import AiDecidedOutlineZH from "./ai-decided-outline.zh.md";
 import AiDecidedOutlineEN from "./ai-decided-outline.en.md";
 import AiDecidedSectionsZH from "./ai-decided-sections.zh.md";
@@ -96,6 +98,8 @@ import LabelPlanBriefZH from "./label-plan-brief.zh.md";
 import LabelPlanBriefEN from "./label-plan-brief.en.md";
 import DeepSummaryRuleZH from "./deep-summary-rule.zh.md";
 import DeepSummaryRuleEN from "./deep-summary-rule.en.md";
+import CheckAnswerZH from "./check-answer.zh.md";
+import CheckAnswerEN from "./check-answer.en.md";
 import BaseRuleZH from "./base-rule.zh.md";
 import BaseRuleEN from "./base-rule.en.md";
 import BaseUnfoundZH from "./base-unfound.zh.md";
@@ -186,6 +190,8 @@ import VisualPreserveZH from "./visual-preserve.zh.md";
 import VisualPreserveEN from "./visual-preserve.en.md";
 import PictureSlotsZH from "./picture-slots.zh.md";
 import PictureSlotsEN from "./picture-slots.en.md";
+import PagePicturesZH from "./page-pictures.zh.md";
+import PagePicturesEN from "./page-pictures.en.md";
 
 /** Prompt text of the general task step and its visual guidance; Markdown files next to this module. */
 const text = (template: string): string => renderTemplate(template, {});
@@ -195,6 +201,7 @@ export const ADAPTIVE_DETAIL_STRUCTURE: FragmentPair = pair(AdaptiveDetailStruct
 const AI_DECIDED_OUTLINE: FragmentPair = { zh: AiDecidedOutlineZH, en: AiDecidedOutlineEN };
 const FIGURE_MISSING: FragmentPair = pair(AiDecidedFigureMissingZH, AiDecidedFigureMissingEN);
 const FIGURE_SEARCHED: FragmentPair = pair(AiDecidedFigureSearchedZH, AiDecidedFigureSearchedEN);
+const FIGURE_LISTED: FragmentPair = pair(AiDecidedFigureListedZH, AiDecidedFigureListedEN);
 const AI_DECIDED_SECTIONS: FragmentPair = { zh: AiDecidedSectionsZH, en: AiDecidedSectionsEN };
 const AI_DECIDED_NORMS: FragmentPair = pair(AiDecidedNormsZH, AiDecidedNormsEN);
 const AI_DECIDED_CLOSING: FragmentPair = pair(AiDecidedClosingZH, AiDecidedClosingEN);
@@ -202,17 +209,24 @@ const AI_DECIDED_CLOSING_FRESH: FragmentPair = pair(AiDecidedClosingFreshZH, AiD
 /**
  * "AI suggested" style, first research: the AI decides the sections, or follows the outline the look-up drafted from the card's
  * question (`outlined`). A figure that cannot be laid out in words is named as missing, or, when the note gets a picture search
- * afterwards (`pictures`), left to that search. `log`: the writer adds the update log (a whole rewrite gets it from the plugin).
+ * afterwards (`pictures: "searched"`), left to that search, or taken from the pages the look-up named (`"listed"`). `log`: the writer adds the update log (a whole rewrite gets it from the plugin).
  * What every note keeps whatever its sections (AI_DECIDED_NORMS) is one text for both; tests/steps-note-norms.cjs holds the list.
  */
 export const aiDecidedSections = (
   language: ContentLanguage,
-  { outlined, pictures, log }: { outlined: boolean; pictures: boolean; log: boolean }
+  { outlined, pictures, log }: { outlined: boolean; pictures: "searched" | "listed" | "none"; log: boolean }
 ): string =>
   renderTemplate(inLanguage(outlined ? AI_DECIDED_OUTLINE : AI_DECIDED_SECTIONS, language), {
     norms: inLanguage(AI_DECIDED_NORMS, language),
     closing: inLanguage(log ? AI_DECIDED_CLOSING : AI_DECIDED_CLOSING_FRESH, language),
-    ...(outlined ? { no_layout: inLanguage(pictures ? FIGURE_SEARCHED : FIGURE_MISSING, language).trimEnd() } : {})
+    ...(outlined
+      ? {
+          no_layout: inLanguage(
+            { searched: FIGURE_SEARCHED, listed: FIGURE_LISTED, none: FIGURE_MISSING }[pictures],
+            language
+          ).trimEnd()
+        }
+      : {})
   });
 const AI_DECIDED_NAMES: FragmentPair = { zh: AiDecidedNamesZH, en: AiDecidedNamesEN };
 /** The list above is English; in a language without its own list the AI's own section names follow the text. */
@@ -278,6 +292,8 @@ export const BASE_RULE: FragmentPair = pair(BaseRuleZH, BaseRuleEN);
 export const BASE_UNFOUND: FragmentPair = pair(BaseUnfoundZH, BaseUnfoundEN);
 export const BASE_DETAIL: FragmentPair = pair(BaseDetailZH, BaseDetailEN);
 export const BASE_EXAMPLES: FragmentPair = { zh: BaseExamplesZH.trim(), en: BaseExamplesEN.trim() };
+/** A run with a request of the user's own: a check is answered in a field of its own, not in the conclusion. */
+export const CHECK_ANSWER: FragmentPair = pair(CheckAnswerZH, CheckAnswerEN);
 export const LABEL_BASE: FragmentPair = pair(LabelBaseZH, LabelBaseEN);
 export const PLAN_BRIEF_RULES: FragmentPair = pair(PlanBriefRulesZH, PlanBriefRulesEN);
 /** A template, not text: assemble fills its `<<names>>` with the JSON array of the figure names the card owns. */
@@ -350,6 +366,8 @@ export const VISUAL_NONE: FragmentPair = pair(VisualNoneZH, VisualNoneEN);
 export const VISUAL_ON: FragmentPair = pair(VisualOnZH, VisualOnEN);
 export const VISUAL_PRESERVE: FragmentPair = pair(VisualPreserveZH, VisualPreserveEN);
 export const PICTURE_SLOTS: FragmentPair = pair(PictureSlotsZH, PictureSlotsEN);
+/** 快速研究: the writer chooses from the pictures the program read on the source pages. */
+export const PAGE_PICTURES: FragmentPair = pair(PagePicturesZH, PagePicturesEN);
 
 /** The six standard Detail headings are interface text, so the caller builds them; this fills the structure sentence. */
 export function detailStructure(language: ContentLanguage, headings: string): string {

@@ -24,6 +24,13 @@ test('a calculation passes only when it is right, starts from numbers with a sou
   assert.equal(calc.verifyCalcs(['12×30×365=131400'], []), null, 'constants alone are no source');
   assert.equal(calc.verifyCalcs(['12+36=48', '1+1=3'], held('12 36 1')), null, 'one wrong calculation refuses all');
   assert.deepEqual(plain(calc.verifyCalcs([], [])), []);
+  // A lower end that is written out keeps its own size; only a bare "3–4萬" takes the unit of the upper end.
+  for (const text of ['3萬7,616~4萬+1萬=4萬7,616~5萬', '37,616~4萬+1萬=47,616~5萬'])
+    assert.deepEqual(plain(calc.checkCalc(text).values), [47616, 50000], text);
+  assert.deepEqual(plain(calc.checkCalc('3–4萬+1萬=4–5萬').values), [40000, 50000]);
+  assert.deepEqual(plain(calc.checkCalc('10,000–20,000萬+1億=2–3億').values), [2e8, 3e8]);
+  for (const text of ['3萬7,616~4萬+1萬=4萬8,616~5萬', '5~4萬+1萬=6~5萬', '4萬5,000~4萬+1萬=5萬5,000~5萬'])
+    assert.equal(calc.checkCalc(text).ok, false, text);
   // A sum whose numbers all leave out the same unit: the notes say 15 萬, the model writes 15.
   const wan = held('15 萬、36 萬、10 萬');
   assert.deepEqual(plain(calc.verifyCalcs(['15+36+10=61'], wan)), [610000], 'proves 61萬, not 61');

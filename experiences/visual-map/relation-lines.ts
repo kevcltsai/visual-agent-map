@@ -30,7 +30,7 @@ import {
   type TopicRelationKind
 } from "../../map-model";
 import { layoutOf } from "../../map-layout";
-import { ringMembers, ringSide } from "./image-ring";
+import { anchorLineSide, ringMembers } from "./image-ring";
 import { edgeBoxReader } from "./tree-edge-rules";
 import { type Note } from "../../repository";
 import { type TopicKind } from "../../note-values";
@@ -355,27 +355,14 @@ export class RelationLines {
     this.relationGapEls.get(key)?.setAttribute("d", d);
     this.placeRelationLabel(key, this.anchorLabelPoint(line, box));
   }
-  /**
-   * The side of its picture a ring card stands on, or null when the line is not a ring line or the card has been dragged
-   * into the picture (the end rule does not hold there; the caller falls back to the curve). Reads only the line it is given:
-   * a drag preview passes a moved copy.
-   */
-  anchorLineSide(line: AnchorLine, box: RelationBox): ReturnType<typeof ringSide> | null {
-    const image = line.image;
-    if (!image) return null;
-    const cx = box.x + box.width / 2,
-      cy = box.y + box.height / 2;
-    if (cx > image.x && cx < image.x + image.w && cy > image.y && cy < image.y + image.h) return null;
-    return ringSide(image, { x: box.x, y: box.y, w: box.width, h: box.height });
-  }
   private anchorPathData(line: AnchorLine, box: RelationBox): string {
-    const side = this.anchorLineSide(line, box);
+    const side = anchorLineSide(line.image, box);
     return side
       ? pointToBoxStraightPathData(line.point, box, side, line.fromAnchor)
       : pointToBoxPathData(line.point, box, line.fromAnchor);
   }
   private anchorLabelPoint(line: AnchorLine, box: RelationBox): { x: number; y: number } {
-    const side = this.anchorLineSide(line, box);
+    const side = anchorLineSide(line.image, box);
     return side
       ? pointToBoxStraightLabelPoint(line.point, box, side, line.fromAnchor)
       : pointToBoxLabelPoint(line.point, box, line.fromAnchor);

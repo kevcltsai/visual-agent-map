@@ -100,6 +100,8 @@ export function shareViewerUiFor(language: ShareLanguage): ShareViewerUi {
       knowledge: text("ui.tree_kind_topdown"),
       book: text("ui.tree_kind_book")
     },
+    tonesLabel: text("ui.plain_tabs_label"),
+    toneOriginal: text("ui.plain_tab_original"),
     legend: text("ui.legend"),
     legendDepth: text("ui.legend_depth"),
     legendDepthSummary: text("ui.legend_depth_summary"),

@@ -9,12 +9,13 @@ import { extractViewerRules } from "../scripts/viewer-css.mjs";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const read = file => readFileSync(`${root}${file}`, "utf8");
 const css = read("styles.css");
+const own = read("experiences/sharing/viewer/viewer.css");
 const format = read("experiences/sharing/share-format.ts");
 const source = await viewerSource();
 const list = readList();
 const fields = storedFields(list.types);
 /** The repository as it is, with one thing changed. */
-const gaps = change => findGaps({ css, source, list, fields, format, ...change });
+const gaps = change => findGaps({ css, own, source, list, fields, format, ...change });
 const changed = edit => {
   const copy = structuredClone(list);
   edit(copy);
@@ -46,6 +47,11 @@ test("a new thing drawn on a card is caught although its name is of a family tha
   assert.match(gaps({ css: `${css}\n.vam-next-badge { color: red; }`, source: `${source}\nvam-next-badge` })[0], /^vam-next-badge is drawn by the page, but/);
   assert.deepEqual(gaps({ css: `${css}\n.vam-modal-new .vam-next-badge { color: red; }` }), []);
   assert.match(gaps({ list: changed(copy => copy.notYet.find(group => group.growing).names.push("vam-mood-ring")) }).join("\n"), /vam-mood-ring does not belong to the group/);
+});
+
+test("a new thing of the map under the name of a part of the page is caught", () => {
+  assert.match(gaps({ css: `${css}\n.vam-read-bar { position: fixed; }` })[0], /^vam-read-bar has rules in styles\.css and in the page's own/);
+  assert.match(gaps({ list: changed(copy => copy.sameThing.push("vam-gone")) })[0], /^vam-gone is in "sameThing" but no longer/);
 });
 
 test("a new relation or tree kind is caught although the page builds such names from two parts", () => {

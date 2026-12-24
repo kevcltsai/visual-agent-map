@@ -2509,7 +2509,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "note.research_plan_line": "{0}：{1}",
   "note.research_plan_line_assumed": "{0}：{1}（{2}）",
   "note.sentence_source_unread": "（這個來源沒讀到）",
-  "note.sentence_source_too_long": "（這頁太長，沒有讀）",
+  "note.sentence_source_too_long": "（這頁太長，沒有核對）",
   "note.sentence_unsourced": "（查不到來源）",
   "note.sentence_compare": "（請對照來源）",
   "note.searched_pages": "搜尋到的網頁",

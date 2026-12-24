@@ -653,7 +653,7 @@ const READING_AUDIT = `(() => {
     const hit = document.elementFromPoint(r.left + Math.min(r.width / 2, 40), (top + bottom) / 2);
     if (!hit || !el.contains(hit)) covered.push((hit && (hit.className || hit.tagName)) + ' over ' + el.textContent.slice(0, 20));
   }
-  const small = Array.from(document.querySelectorAll('.vam-read-bar button, .vam-read-bar select, .vam-read-toc-item, .vam-read-next, .vam-read-install, #vam-license-notice summary')).filter(vis)
+  const small = Array.from(document.querySelectorAll('.vam-read-bar button, .vam-read-bar select, .vam-read-toc-item, .vam-read-onto, .vam-read-install, #vam-license-notice summary')).filter(vis)
     .filter(el => { const r = el.getBoundingClientRect(); return r.width < 43.5 || r.height < 43.5; }).map(el => el.className + ' ' + Math.round(el.getBoundingClientRect().width) + 'x' + Math.round(el.getBoundingClientRect().height));
   return {
     fixedOrSticky, barHeight: bar.height, barTop: bar.top,

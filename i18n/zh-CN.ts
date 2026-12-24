@@ -2509,7 +2509,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "note.research_plan_line": "{0}：{1}",
   "note.research_plan_line_assumed": "{0}：{1}（{2}）",
   "note.sentence_source_unread": "（这个来源没读到）",
-  "note.sentence_source_too_long": "（这页太长，没有读）",
+  "note.sentence_source_too_long": "（这页太长，没有核对）",
   "note.sentence_unsourced": "（查不到来源）",
   "note.sentence_compare": "（请对照来源）",
   "note.searched_pages": "搜索到的网页",

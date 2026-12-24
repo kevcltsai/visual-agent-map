@@ -365,7 +365,7 @@ export function createReading(host: ReadingHost): Reading {
     column.replaceChildren();
     if (!cover) return;
     const coverEl = make("section", "vam-read-section vam-read-cover");
-    const heading = make("h1", "vam-read-title", host.bookTitle());
+    const heading = make("h1", "vam-read-book-title", host.bookTitle());
     heading.tabIndex = -1;
     coverEl.append(heading);
     if (cover.summary.trim()) coverEl.append(make("p", "vam-read-summary", cover.summary));
@@ -410,11 +410,11 @@ export function createReading(host: ReadingHost): Reading {
         section.append(content);
       }
       if (next) {
-        const link = make("button", "vam-read-next");
+        const link = make("button", "vam-read-onto");
         link.type = "button";
         link.append(
-          make("span", "vam-read-next-label", ui.nextChapter),
-          make("span", "vam-read-next-title", `${next.title} →`)
+          make("span", "vam-read-onto-label", ui.nextChapter),
+          make("span", "vam-read-onto-title", `${next.title} →`)
         );
         link.addEventListener("click", () => show(next.id));
         section.append(link);

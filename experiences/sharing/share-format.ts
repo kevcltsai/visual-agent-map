@@ -145,6 +145,8 @@ export interface ShareNodePayload {
   previewHtml?: string;
   /** Optional: the picture in that preview, which the card itself does not show; only with notes and images in the file. */
   previewCover?: SharePreviewCover;
+  /** Optional: the card's texts in the tone tabs of its tree, by tab id; a tab with no text for this card is absent. The HTML is cleaned like `detailHtml`. */
+  tones?: Record<string, ShareToneText>;
   /** Optional (share-match-map): this branch's own growth direction (already cleaned by the map reader). Absent means the map's. `version` stays 1. */
   layout?: { direction: BranchDirection };
   /** Optional (analysis tree v3): only on a root; "analysis" means its whole tree grows down like the map's Analysis tree, "book" names it a book tree. Absent otherwise. `version` stays 1. */
@@ -191,6 +193,21 @@ export interface ShareSummaryPayload {
   members: string[];
   side: "right" | "left" | "down" | "up";
   text: string;
+}
+
+/** One card in one tone tab of its tree; what is missing here is missing in the tab. */
+export interface ShareToneText {
+  summary?: string;
+  previewHtml?: string;
+  detailHtml?: string;
+}
+/** A tone tab beside a tree. `shown`: the tree stood on this tab when the file was made; `folds`: the cards folded or unfolded in that tab only. */
+export interface ShareTonePayload {
+  root: string;
+  id: string;
+  name: string;
+  shown?: true;
+  folds?: Record<string, boolean>;
 }
 
 /** The picture in a card's preview, with its author and licence and the page it comes from. */
@@ -294,6 +311,8 @@ export interface SharePayload {
   /** Optional: the size its maker reads previews at, in percent. Absent means 120, the standard. */
   previewScale?: number;
   nodes: ShareNodePayload[];
+  /** Optional: the tone tabs beside the trees, in their order. Absent when no tree has one. */
+  tones?: ShareTonePayload[];
   /** Optional (tree-text-node): present only when the map has text nodes; absent keeps older files byte-identical. `version` stays 1. */
   textNodes?: ShareTextNodePayload[];
   /** Optional (knowledge-reference): references hung under cards of this map; absent when there are none. `version` stays 1. */
@@ -351,6 +370,8 @@ export interface ShareNoteInput {
   detailHtml?: string;
   /** The same for the preview beside the card. */
   previewHtml?: string;
+  /** The card's texts in the tone tabs of its tree. */
+  tones?: Record<string, ShareToneText>;
 }
 
 export interface ShareOptions {
@@ -384,6 +405,8 @@ export interface ShareOptions {
   canvasSize?: { width: number; height: number };
   /** topic id -> the picture in its preview. */
   previewCovers?: Readonly<Record<string, SharePreviewCover>>;
+  /** The tone tabs of the trees in the file (share-tones.ts). */
+  tones?: ShareTonePayload[];
   /** The size the maker reads previews at, in percent; 120 is the standard. */
   previewScale?: number;
   /** Whether the map draws a named area behind each tree. */
@@ -396,6 +419,21 @@ const optionalText = (value: string | undefined): string | undefined => {
   const trimmed = value?.trim();
   return trimmed ? trimmed : undefined;
 };
+
+/** A card's tone texts as the file carries them: without the notes only the summaries, which stand on the cards. */
+function shareToneTexts(
+  tones: Readonly<Record<string, ShareToneText>> | undefined,
+  withNotes: boolean
+): Record<string, ShareToneText> | undefined {
+  const kept = Object.entries(tones ?? {}).flatMap(([id, text]): Array<[string, ShareToneText]> => {
+    const out: ShareToneText = {};
+    if (text.summary?.trim()) out.summary = text.summary;
+    if (withNotes && text.previewHtml?.trim()) out.previewHtml = text.previewHtml;
+    if (withNotes && text.detailHtml?.trim()) out.detailHtml = text.detailHtml;
+    return Object.keys(out).length ? [[id, out]] : [];
+  });
+  return kept.length ? Object.fromEntries(kept) : undefined;
+}
 
 /** Same limit as `cleanText` in canvas-items.ts, kept literal so the viewer bundle imports nothing new. */
 const SHARE_TEXT_LIMIT = 2000;
@@ -724,6 +762,8 @@ export function buildSharePayload(
       if (note?.detailHtml?.trim()) out.detailHtml = note.detailHtml;
       if (note?.previewHtml?.trim()) out.previewHtml = note.previewHtml;
     }
+    const tones = shareToneTexts(note?.tones, options.includeDetail);
+    if (tones) out.tones = tones;
     const branch = branchDirectionOf(node);
     if (branch) out.layout = { direction: branch };
     if (!node.parentId && (node.treeKind === "analysis" || node.treeKind === "book")) out.treeKind = node.treeKind;
@@ -772,6 +812,7 @@ export function buildSharePayload(
     ...(options.treeAreas ? { treeAreas: true as const } : {}),
     ...(options.previewScale && options.previewScale !== 120 ? { previewScale: options.previewScale } : {}),
     nodes,
+    ...(options.tones?.length ? { tones: options.tones } : {}),
     ...(textNodes.length ? { textNodes } : {}),
     ...(summaries.length ? { summaries } : {}),
     ...(refs.length ? { refs } : {}),

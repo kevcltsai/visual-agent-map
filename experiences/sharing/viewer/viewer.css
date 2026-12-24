@@ -295,10 +295,10 @@ html.vam-reading-page .vam-app { position: fixed; inset: 0; visibility: hidden; 
 .vam-read-section { padding-top: 24px; }
 .vam-read-chapter { margin-top: 28px; border-top: 1px solid var(--background-modifier-border); }
 .vam-read-cover { padding: 28px 0 18px; text-align: center; }
-.vam-read-title, .vam-read-chapter-title { font-family: var(--font-interface); line-height: 1.3; margin: 0 0 8px; }
-.vam-read-title { font-size: calc(26px * var(--vam-read-scale)); }
+.vam-read-book-title, .vam-read-chapter-title { font-family: var(--font-interface); line-height: 1.3; margin: 0 0 8px; }
+.vam-read-book-title { font-size: calc(26px * var(--vam-read-scale)); }
 .vam-read-chapter-title { font-size: calc(24px * var(--vam-read-scale)); }
-.vam-read-title:focus, .vam-read-chapter-title:focus { outline: none; }
+.vam-read-book-title:focus, .vam-read-chapter-title:focus { outline: none; }
 .vam-read-summary { white-space: pre-line; margin: 0 0 10px; color: var(--text-muted); }
 .vam-read-resume { display: block; width: 100%; min-height: 44px; height: auto; margin: 10px 0 6px; padding: 8px 14px; border-radius: 10px; white-space: normal; overflow-wrap: anywhere; font-family: var(--font-interface); font-size: var(--font-ui-medium); }
 .vam-read-resume[hidden] { display: none; }
@@ -315,9 +315,9 @@ html.vam-reading-page .vam-app { position: fixed; inset: 0; visibility: hidden; 
 .vam-read .vam-sample-detail pre { max-width: 100%; overflow-x: auto; }
 .vam-read .vam-sample-detail table { font-size: 14px; }
 .vam-read .vam-sample-detail code { font-size: 14px; }
-.vam-read-next { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 44px; height: auto; margin-top: 18px; padding: 10px 14px; border-radius: 10px; white-space: normal; text-align: left; font-family: var(--font-interface); font-size: var(--font-ui-medium); }
-.vam-read-next-label { flex: none; color: var(--text-muted); font-size: var(--font-ui-small); }
-.vam-read-next-title { flex: 1; min-width: 0; text-align: right; font-weight: 600; overflow-wrap: anywhere; }
+.vam-read-onto { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 44px; height: auto; margin-top: 18px; padding: 10px 14px; border-radius: 10px; white-space: normal; text-align: left; font-family: var(--font-interface); font-size: var(--font-ui-medium); }
+.vam-read-onto-label { flex: none; color: var(--text-muted); font-size: var(--font-ui-small); }
+.vam-read-onto-title { flex: 1; min-width: 0; text-align: right; font-weight: 600; overflow-wrap: anywhere; }
 .vam-read-end { margin-top: 36px; padding-top: 22px; border-top: 1px solid var(--background-modifier-border); text-align: center; font-family: var(--font-interface); font-size: var(--font-ui-small); color: var(--text-muted); }
 .vam-read-end p { margin: 0 0 10px; }
 .vam-read-install { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px; border-radius: var(--radius-s); background: var(--interactive-accent); color: var(--text-on-accent); font-size: var(--font-ui-medium); text-decoration: none; }

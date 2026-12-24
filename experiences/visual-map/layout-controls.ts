@@ -305,24 +305,26 @@ export class LayoutControls {
           this.mapLayout.heightPin = pinned ? { id: n.id, height: pinned } : null;
           n.collapsed = !n.collapsed;
           // Folding moves nothing; unfolding keeps the revealed cards where they were stored and pushes only what they cover.
-          if (tidy || !this.mapLayout.placesLocally(map)) this.mapLayout.arrangeAll(map);
-          else if (!n.collapsed) {
-            const revealed = new Set<string>();
-            const reveal = (id: string): void => {
-              for (const child of map.nodes) {
-                if (child.parentId !== id || revealed.has(child.id)) continue;
-                revealed.add(child.id);
-                if (!child.collapsed) reveal(child.id);
+          this.host.plain().asOriginal(() => {
+            if (tidy || !this.mapLayout.placesLocally(map)) this.mapLayout.arrangeAll(map);
+            else if (!n.collapsed) {
+              const revealed = new Set<string>();
+              const reveal = (id: string): void => {
+                for (const child of map.nodes) {
+                  if (child.parentId !== id || revealed.has(child.id)) continue;
+                  revealed.add(child.id);
+                  if (!child.collapsed) reveal(child.id);
+                }
+              };
+              reveal(n.id);
+              if (revealed.size) {
+                this.mapLayout.pushFrom(map, revealed);
+                // A card still covered after the push (a revealed card over its own neighbour) falls back to the whole layout.
+                if (cardsOverlapAny(map.nodes, revealed, this.mapLayout.cardHeightOf, this.mapLayout.cardWidthOf))
+                  this.mapLayout.arrangeAll(map);
               }
-            };
-            reveal(n.id);
-            if (revealed.size) {
-              this.mapLayout.pushFrom(map, revealed);
-              // A card still covered after the push (a revealed card over its own neighbour) falls back to the whole layout.
-              if (cardsOverlapAny(map.nodes, revealed, this.mapLayout.cardHeightOf, this.mapLayout.cardWidthOf))
-                this.mapLayout.arrangeAll(map);
             }
-          }
+          });
           this.mapLayout.heightPin = null;
         });
       } finally {
@@ -339,8 +341,9 @@ export class LayoutControls {
       // Cards just unfolded were laid out with guessed heights; drawn now, the map is laid out again with the real ones, in the
       // same undo step as the fold.
       this.flushChatRender();
-      if (computeTidy(this.map, copy => this.mapLayout.arrangeAll(copy)).positions.size) {
-        await this.mapWrite.mapChange(map => this.mapLayout.arrangeAll(map), false);
+      const arrange = (map: MapDocument): void => this.host.plain().asOriginal(() => this.mapLayout.arrangeAll(map));
+      if (computeTidy(this.map, arrange).positions.size) {
+        await this.mapWrite.mapChange(arrange, false);
         this.history.collapseSince(mark);
       }
       const placed = this.map?.nodes.find(item => item.id === node.id);
@@ -376,7 +379,7 @@ export class LayoutControls {
       if (direction) current.layout = { direction };
       else delete current.layout;
       cleanBranchLayouts(map.nodes, layoutOf(map).direction);
-      this.mapLayout.arrangeAll(map);
+      this.host.plain().asOriginal(() => this.mapLayout.arrangeAll(map));
     }, false);
   }
   /** Inspector section: how the branch under this topic is arranged (D9). Absent for a root and for radial, timeline and fishbone maps. */

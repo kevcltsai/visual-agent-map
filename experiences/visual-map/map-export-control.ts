@@ -19,6 +19,8 @@ import { type MapLayout } from "./map-layout";
 import { hasPicture, previewCoverOf } from "./hover-card";
 import { type PreviewCover } from "../sharing/share-preview";
 import { type MapQueue } from "./map-queue";
+import { readToneTexts, type MapTones } from "./plain-texts";
+import { type PlainView } from "./plain-view";
 import { type NoteLoading } from "./note-loading";
 import { exportMapWithNotice } from "./outline-exchange-io";
 import { type OutlineImportRun } from "./outline-import-run";
@@ -53,13 +55,13 @@ export interface MapExportHost {
   contentEl(): HTMLElement;
   noteLoading(): NoteLoading;
   openShare(): Promise<void>;
-  /** Runs `work` while every tree is drawn as its original: an export is of the map, never of a tab. */
-  onOriginal<T>(work: () => Promise<T>): Promise<T>;
+  plainView(): Pick<PlainView, "onOriginal" | "shownNow">;
 }
 
 /** Export of the open map (Markdown, PNG, SVG, OPML, FreeMind) and the snapshot the share dialog reads. */
 export class MapExport {
   private shareRefTitles = new Map<string, string | null>();
+  private toneTexts: MapTones["texts"] = new Map();
 
   constructor(private readonly host: MapExportHost) {}
   private get session(): MapSession {
@@ -207,7 +209,8 @@ export class MapExport {
   }
   private exportMap(format: "png" | "svg" | "md", target: "vault" | "download"): Promise<void> {
     const work = (): Promise<void> => exportMap(this.mapExportSource(), format, target);
-    return format === "md" ? work() : this.host.onOriginal(work);
+    // A picture is of the map, never of a tab.
+    return format === "md" ? work() : this.host.plainView().onOriginal(work);
   }
   private mapExportSource(): MapExportPorts {
     return {
@@ -271,6 +274,7 @@ export class MapExport {
         for (const ref of shareRefs) this.shareRefTitles.set(ref.id, null);
       }
     }
+    this.toneTexts = await readToneTexts(this.app.vault, this.map);
     const waits: Promise<void>[] = [];
     const finish: Array<() => void> = [];
     for (const id of ringMemberIds(this.map.nodes, this.map.canvasItems ?? [])) {
@@ -323,6 +327,7 @@ export class MapExport {
         previewCovers: Map<string, PreviewCover>;
         previewScale: number;
         lostPictures: Map<string, number>;
+        tones?: MapTones;
         unsourced?: Map<string, number>;
         ringHeights?: Map<string, number>;
         refTitles?: Map<string, string | null>;
@@ -370,6 +375,7 @@ export class MapExport {
     }
     if (!ringMeasured) ringHeights.clear();
     const canvas = this.mapCanvas.viewportEl;
+    const { shown, folds } = this.host.plainView().shownNow();
     return {
       map: copy,
       notes: new Map(this.notes),
@@ -378,14 +384,12 @@ export class MapExport {
       previewCovers,
       previewScale: this.plugin.settings.previewScale,
       lostPictures,
+      ...(this.toneTexts.size || shown.size ? { tones: { texts: this.toneTexts, shown, folds } } : {}),
       ...(unsourced.size ? { unsourced } : {}),
       ...(ringHeights.size ? { ringHeights } : {}),
       ...(this.shareRefTitles?.size ? { refTitles: new Map(this.shareRefTitles) } : {}),
-      // 逐層看 and a tree's other tone place the cards elsewhere: where the screen stood says nothing about the file's cards.
-      ...(canvas?.clientWidth &&
-      canvas.clientHeight &&
-      !canvas.classList.contains("has-levels") &&
-      !canvas.querySelector(".vam-plain-held")
+      // 逐層看 places the cards elsewhere: where the screen stood says nothing about the file's cards.
+      ...(canvas?.clientWidth && canvas.clientHeight && !canvas.classList.contains("has-levels")
         ? { canvasSize: { width: canvas.clientWidth, height: canvas.clientHeight } }
         : {}),
       mapPath: this.path

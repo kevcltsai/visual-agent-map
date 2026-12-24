@@ -10,16 +10,8 @@ import {
   walkDescendants,
   type MapNode
 } from "../../../map-graph";
-import {
-  arrangeMap,
-  cardsOverlapAny,
-  isLayoutKind,
-  medianHeight,
-  isStoredLayoutSpacing,
-  type LayoutKind,
-  type MapLayout
-} from "../../../map-layout";
-import { arrangeMapWithRings, ringImagesInTheWay, ringOutwardDirections } from "../../../map-layout-text";
+import { arrangeMap, cardsOverlapAny, medianHeight, type LayoutKind } from "../../../map-layout";
+import { arrangeMapWithRings, ringImagesInTheWay, ringOutwardDirections, ringTreeIds } from "../../../map-layout-text";
 import { isBranchDirection } from "../../../layouts/compose";
 import { withTextParents } from "../../../map-graph";
 import { boundaryBounds, type AnnotatedImageItem, type CanvasItem, type TextItem } from "../../visual-map/canvas-items";
@@ -40,16 +32,11 @@ import {
 } from "../../visual-map/relation-geometry";
 import { branchDirectionResolver, edgeBoxReader, lineKind, treeDepthResolver } from "../../visual-map/tree-edge-rules";
 import { drawSheets } from "../../visual-map/depth-sheets";
-import { zoneTrees } from "../../visual-map/tree-zones";
+import { zoneNeighbours, zoneRects, zoneTrees } from "../../visual-map/tree-zones";
 import { nextZoomTier, TOOLS_MIN_ZOOM, type ZoomTier } from "../../visual-map/zoom-tier";
 import { fitViewport, focusViewport, insetFromRects, type MapViewport } from "../../visual-map/viewport-inset";
 import type { ShareNodePayload, ShareNodeTranslation, SharePayload } from "../share-format";
-import {
-  avoidBracketObstacles,
-  bracketShape,
-  type BracketRect,
-  type BracketSide
-} from "../../visual-map/summary-bracket-geometry";
+import { avoidBracketObstacles, bracketShape, type BracketRect } from "../../visual-map/summary-bracket-geometry";
 import { wrapText } from "../../visual-map/wrap-text";
 import type { ShareViewerUi } from "../share-viewer-ui";
 import { isCompactEntry } from "../share-translate-compact";
@@ -61,6 +48,9 @@ import { readTopicColor, readTopicStyle, type TopicColor } from "../../../topic-
 import { markerSymbol, readTopicMarkers, type TopicMarker } from "../../../topic-markers";
 import { pickShareLanguage, shareLanguageKey, shareReadKey } from "./language";
 import { buildCover, placeCardCover, removeCardCover } from "./cover-dom";
+import { readLayout, readRefs, readSummaries, readTexts } from "./text-data";
+import { takePlaces, type Spot } from "./take-places";
+import { createTones, nearestMiddle } from "./tones";
 import { readCover, readImages, type ViewerCover, type ViewerImage } from "./image-data";
 import { createHoverPreview } from "./hover-preview";
 import { ICONS } from "./icons";
@@ -163,12 +153,7 @@ export function startViewer(doc: Document): void {
     if (typeof ringHeight === "number" && Number.isFinite(ringHeight) && ringHeight >= 1 && ringHeight <= 20000)
       ringHeights.set(item.id, ringHeight);
   }
-  // The map's arrangement (direction and spacing); a file without one, or with a value the viewer does not know, is "right".
-  const mapLayout: MapLayout = (() => {
-    const stored = (data.layout ?? {}) as { direction?: unknown; spacing?: unknown };
-    const direction: LayoutKind = isLayoutKind(stored.direction) ? stored.direction : "right";
-    return isStoredLayoutSpacing(stored.spacing) ? { direction, spacing: stored.spacing } : { direction };
-  })();
+  const mapLayout = readLayout(data.layout);
   const byId = new Map(nodes.map(node => [node.id, node]));
   for (const node of nodes)
     if (node.parentId && (!byId.has(node.parentId) || node.parentId === node.id)) node.parentId = null;
@@ -177,55 +162,8 @@ export function startViewer(doc: Document): void {
   /** Root topic id -> its picture: the topic's card is the picture's title bar (as on the map); readImages let each topic through once. */
   const rootImages = new Map<string, ViewerImage>();
   for (const image of images) if (image.topic !== undefined) rootImages.set(image.topic, image);
-  // Text nodes (tree-text-node): plain text only. One hung under a topic keeps its offset from that topic; an orphan stays at its own spot.
-  const texts: Array<{
-    id: string;
-    parentId: string | null;
-    text: string;
-    dx: number;
-    dy: number;
-    width?: number;
-    links: string[];
-  }> = [];
-  if (Array.isArray(data.textNodes)) {
-    const seenText = new Set<string>();
-    for (const item of data.textNodes) {
-      if (!item || typeof item.id !== "string" || seenText.has(item.id) || typeof item.text !== "string") continue;
-      if (!item.text.trim() || !Number.isFinite(item.x) || !Number.isFinite(item.y)) continue;
-      seenText.add(item.id);
-      const parent = typeof item.parentId === "string" ? byId.get(item.parentId) : undefined;
-      texts.push({
-        id: item.id,
-        parentId: parent ? parent.id : null,
-        text: item.text,
-        dx: parent ? item.x - parent.x : item.x,
-        dy: parent ? item.y - parent.y : item.y,
-        ...(typeof item.width === "number" && item.width > 0 && item.width <= 5000 ? { width: item.width } : {}),
-        links:
-          !parent && Array.isArray(item.links)
-            ? Array.from(new Set(item.links.filter((id): id is string => typeof id === "string" && byId.has(id))))
-            : []
-      });
-    }
-  }
-  // Knowledge references: a title and a "reference" mark, or the unavailable mark when there is no title. Never a path or text.
-  const refs: Array<{ id: string; parentId: string; title: string | null; dx: number; dy: number }> = [];
-  if (Array.isArray(data.refs)) {
-    const seenRef = new Set<string>();
-    for (const item of data.refs) {
-      if (!item || typeof item.id !== "string" || seenRef.has(item.id) || typeof item.parentId !== "string") continue;
-      const parent = byId.get(item.parentId);
-      if (!parent || !Number.isFinite(item.x) || !Number.isFinite(item.y)) continue;
-      seenRef.add(item.id);
-      refs.push({
-        id: item.id,
-        parentId: parent.id,
-        title: typeof item.title === "string" && item.title.trim() ? item.title : null,
-        dx: item.x - parent.x,
-        dy: item.y - parent.y
-      });
-    }
-  }
+  const texts = readTexts(data.textNodes, byId);
+  const refs = readRefs(data.refs, byId);
   const refEls = new Map<string, HTMLElement>();
   const textById = new Map(texts.map(text => [text.id, text]));
   const textsByParent = new Map<string, typeof texts>();
@@ -241,24 +179,7 @@ export function startViewer(doc: Document): void {
     if (!node || typeof item.afterTextId !== "string" || !node.parentId) continue;
     if (textById.get(item.afterTextId)?.parentId === node.parentId) node.afterTextId = item.afterTextId;
   }
-  // Summary brackets (summary-bracket): plain text and one SVG path per bracket; the run is the payload's member list.
-  const sideOf = (value: unknown): BracketSide | null =>
-    value === "right" || value === "left" || value === "down" || value === "up" ? value : null;
-  const summaries: Array<{ id: string; members: string[]; side: BracketSide; text: string }> = [];
-  if (Array.isArray(data.summaries)) {
-    const seenSummary = new Set<string>();
-    for (const item of data.summaries) {
-      const side = sideOf(item?.side);
-      if (!item || typeof item.id !== "string" || seenSummary.has(item.id) || !side) continue;
-      if (typeof item.text !== "string" || !item.text.trim() || !Array.isArray(item.members)) continue;
-      const members = Array.from(
-        new Set(item.members.filter((id): id is string => typeof id === "string" && byId.has(id)))
-      );
-      if (!members.length) continue;
-      seenSummary.add(item.id);
-      summaries.push({ id: item.id, members, side, text: item.text });
-    }
-  }
+  const summaries = readSummaries(data.summaries, byId);
   const frames = readFrames(
     data.boundaries,
     new Set([...byId.keys(), ...images.map(image => image.id), ...texts.map(text => text.id)])
@@ -306,14 +227,14 @@ export function startViewer(doc: Document): void {
     ui = uiOf(language);
     doc.documentElement.lang = language;
   }
-  type Shown = Pick<ShareNodePayload, "title" | "summary" | "detailHtml"> & {
+  type Shown = Pick<ShareNodePayload, "title" | "summary" | "detailHtml" | "previewHtml"> & {
     /** A compact translation (D-2026-10-122): the note is rebuilt from `detailHtml`, the original, with it. */
     compact?: ShareNodeTranslation;
   };
   /** A note's text in the language on screen; a field the translation lacks shows the original. */
   const textOf = (item: ShareNodePayload): Shown => {
     const translation = isTranslated() ? item.translations?.[language] : undefined;
-    if (!translation || typeof translation !== "object") return item;
+    if (!translation || typeof translation !== "object") return tones.textOf(item) ?? item;
     return {
       title: isText(translation.title) ? translation.title : item.title,
       summary: isText(translation.summary) ? translation.summary : item.summary,
@@ -480,6 +401,19 @@ export function startViewer(doc: Document): void {
   const treeAreas = data.treeAreas === true;
   const areas = treeAreas ? zoneTrees(nodes, new Set(rootImages.keys())) : [];
   if (areas.length) stage.append(zonesEl);
+  const spots = { images, texts } as unknown as { images: Spot[]; texts: Spot[] };
+  const tones = createTones(data.tones, areas, {
+    make,
+    ui: () => ui,
+    viewport,
+    stage,
+    view: () => view,
+    nodes,
+    ...spots,
+    layout: mapLayout,
+    allowed: () => !isTranslated(),
+    changed: root => showTone(root)
+  });
   const textLayer = make("div", "vam-text-nodes");
   const refLayer = make("div", "vam-knowledge-refs");
   if (frames.length) {
@@ -580,6 +514,7 @@ export function startViewer(doc: Document): void {
     viewport.classList.toggle("is-zoomed-out", view.zoom < TOOLS_MIN_ZOOM);
     stage.style.setProperty("--vam-zoom", String(Math.min(view.zoom, 1)));
     stage.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
+    tones.place();
     const percent = `${Math.round(view.zoom * 100)}%`;
     zoomLabel.textContent = percent;
     // Only a file that has named lines carries the attribute: a plain file keeps its page unchanged.
@@ -773,7 +708,13 @@ export function startViewer(doc: Document): void {
   function drawZones(): void {
     if (!areas.length) return;
     const rects = new Map([...cards].map(([id, el]) => [id, rectOfEl(el)]));
-    zonesEl.replaceChildren(...treeAreaShapes(doc, areas, rects, ui.treeKindNames));
+    const zones = zoneRects(
+      areas,
+      id => rects.get(id),
+      ids => zoneNeighbours(rects, ids)
+    );
+    zonesEl.replaceChildren(...treeAreaShapes(doc, zones, ui.treeKindNames));
+    tones.paint(zones);
   }
   /** Draws the tree lines as the map does (view.ts drawEdges): by the direction each branch grows in, then the lines from anchors to topic cards. */
   function drawEdges(): void {
@@ -1039,6 +980,7 @@ export function startViewer(doc: Document): void {
       const others = [...cards].filter(([id]) => !members.has(id)).map(([, el]) => rectOfEl(el));
       const at = avoidBracketObstacles(summary.side, brace.label, { w: 200, h: lines * 18 + 4 }, others);
       const el = make("div", `vam-summary is-side-${summary.side}`);
+      el.dataset.id = summary.id;
       el.setAttribute("role", "note");
       const svg = doc.createElementNS(SVG_NS, "svg");
       svg.setAttribute("class", "vam-summary-brace");
@@ -1154,7 +1096,7 @@ export function startViewer(doc: Document): void {
       const rootImage = rootImages.get(node.id);
       const card = make(
         "div",
-        `vam-node${node.id === selected ? " is-selected" : ""}${node.id === readingId ? " is-reading" : ""}${rootImage ? " is-image-root" : ""}`
+        `vam-node${tones.holds(node.id) ? " vam-plain-held" : ""}${node.id === selected ? " is-selected" : ""}${node.id === readingId ? " is-reading" : ""}${rootImage ? " is-image-root" : ""}`
       );
       card.dataset.nodeId = node.id;
       card.dataset.status = item.status === "completed" ? "completed" : "idea";
@@ -1286,12 +1228,12 @@ export function startViewer(doc: Document): void {
       markClipped();
       // Once the reader has folded or unfolded, covers sized after it can overlap what was just arranged: the map's settle pass, once per frame.
       // Opening a file never gets here with a change (it keeps the saved places).
-      if (arranged && needsSecondPass()) {
+      if ((arranged || tones.any()) && needsSecondPass()) {
         // Keep the reader's place: the selected card, else the one last folded or unfolded, stays where it is on screen.
         const anchorId = selected ?? lastActed;
         const anchor = anchorId ? cards.get(anchorId) : undefined;
         const before = anchor?.getBoundingClientRect();
-        layout();
+        arrange();
         if (anchor && before) {
           const rect = anchor.getBoundingClientRect();
           view = { ...view, x: view.x + before.left - rect.left, y: view.y + before.top - rect.top };
@@ -1466,27 +1408,7 @@ export function startViewer(doc: Document): void {
         mapLayout,
         { widthOf, treeAreas }
       );
-      for (const placed of out.nodes) {
-        const node = byId.get(placed.id);
-        if (!node) continue;
-        node.x = placed.x;
-        node.y = placed.y;
-      }
-      for (const item of out.items) {
-        if (item.kind === "annotated-image") {
-          const image = images.find(each => each.id === (item as AnnotatedImageItem).id);
-          if (image) {
-            image.x = (item as AnnotatedImageItem).x;
-            image.y = (item as AnnotatedImageItem).y;
-          }
-        } else if (item.kind === "text") {
-          const text = textById.get((item as TextItem).id);
-          const parent = text?.parentId ? byId.get(text.parentId) : undefined;
-          if (!text) continue;
-          text.dx = (item as TextItem).x - (parent ? parent.x : 0);
-          text.dy = (item as TextItem).y - (parent ? parent.y : 0);
-        }
-      }
+      takePlaces(nodes, spots, out);
     } else if (!leading.length) {
       const arranged = arrangeMap(nodes, undefined, cardHeightOf, mapLayout, { treeAreas });
       arranged.forEach((placed, index) => {
@@ -1529,6 +1451,47 @@ export function startViewer(doc: Document): void {
     placeImages();
     markClipped();
   }
+  /** The arrangement what is on screen gets after a change: a tab's cards make room where they stand, until "Auto layout" arranged them. */
+  function arrange(): void {
+    // A tab makes room round the summary brackets too: they are measured where they are drawn.
+    if (tones.any()) {
+      tones.restore();
+      for (const id of cards.keys()) place(id);
+      drawEdges();
+    }
+    const items = [
+      ...imageItems(),
+      ...textItems(),
+      ...summaries.map(one => ({ ...one, kind: "summary" }))
+    ] as CanvasItem[];
+    const whole = !tones.any() || (tidied && tones.all());
+    if (whole || !tones.settle(cardHeights(), cards, textEls, summaryLayer, items, ringTreeIds(nodes, items), tidied))
+      return layout();
+    dockRoots();
+    for (const id of cards.keys()) place(id);
+    placeImages();
+    markClipped();
+  }
+  /** Draws a tree in the tab just chosen (or on its original again); the card nearest the middle of the screen stays where it is. */
+  function showTone(root: string): void {
+    const tree = areas.find(area => area.rootId === root)?.ids ?? [];
+    const stood = nearestMiddle(viewport, tree, cards);
+    viewTouched = true;
+    tidied = false;
+    renderCards();
+    if (tones.any()) arrange();
+    placeImages();
+    drawEdges();
+    const kept = stood.find(({ id }) => cards.has(id));
+    if (kept) {
+      const now = cards.get(kept.id)!.getBoundingClientRect();
+      view = { ...view, x: view.x + kept.rect.left - now.left, y: view.y + kept.rect.top - now.top };
+      transform();
+    }
+    if (selected !== null && tree.includes(selected) && !inspector.hidden) select(selected);
+  }
+  /** "Auto layout" was pressed while a tab shows: the whole arrangement is made for its texts. */
+  let tidied = false;
   /** Rebuilds the cards after a fold change, keeping the card the user acted on where it was on screen. */
   function relayout(focusId?: string, focusButton = false): void {
     const before = focusId ? cards.get(focusId)?.getBoundingClientRect() : undefined;
@@ -1537,16 +1500,21 @@ export function startViewer(doc: Document): void {
     // A fold change or level is the reader's doing: a cover that loads later must not fit the view away from it.
     viewTouched = true;
     // The map arranges first and draws after (toggleCollapsed -> arrangeAll), so new cards are laid out with the median height.
+    tones.followFolds(renderCards, () => {
+      layout();
+      renderCards();
+      if (needsSecondPass()) layout();
+    });
     const blocksBefore = [...textEls.keys()].sort().join("\n");
-    layout();
+    arrange();
     renderCards();
     // Text blocks come and go with the fold, and they take part in the arrangement only once drawn: arrange again when the set changed.
-    if ([...textEls.keys()].sort().join("\n") !== blocksBefore) layout();
+    if ([...textEls.keys()].sort().join("\n") !== blocksBefore) arrange();
     for (const id of cards.keys()) place(id);
     placeImages();
     markClipped();
     // The map's one conditional second pass, with the heights now drawn.
-    if (needsSecondPass()) layout();
+    if (tones.any() || needsSecondPass()) arrange();
     drawEdges();
     const after = focusId ? cards.get(focusId) : undefined;
     if (after) {
@@ -1563,6 +1531,8 @@ export function startViewer(doc: Document): void {
   /** Moves one card for this visit only; nothing is saved and Auto layout puts it back. */
   function dragCard(event: PointerEvent, node: MapNode, card: HTMLElement): void {
     if (event.button !== 0 || !event.isPrimary || (event.target as Element).closest("button")) return;
+    // As on the map: the cards of a tab stand where the tab puts them.
+    if (tones.holds(node.id)) return;
     const startX = event.clientX,
       startY = event.clientY,
       originX = node.x,
@@ -1625,6 +1595,10 @@ export function startViewer(doc: Document): void {
       card.removeEventListener("pointercancel", up);
       card.classList.remove("is-dragging");
       if (dragging) {
+        tones.moved(
+          [node.id, ...followers.map(one => one.node.id)],
+          pictures.map(one => one.image) as unknown as Spot[]
+        );
         suppressClick = true;
         window.setTimeout(() => (suppressClick = false), 0);
       }
@@ -1781,8 +1755,13 @@ export function startViewer(doc: Document): void {
     read: id => {
       const item = info.get(id);
       if (!item) return null;
-      const { title, summary } = textOf(item);
-      return { item, title: String(title ?? ""), summary: String(summary ?? ""), translated: isTranslated() };
+      const { title, summary, previewHtml } = textOf(item);
+      return {
+        item: tones.holds(id) ? { ...item, previewHtml } : item,
+        title: String(title ?? ""),
+        summary: String(summary ?? ""),
+        translated: isTranslated()
+      };
     },
     fill: (target, html) => fillDetail(doc, target, html, assets, ui)
   });
@@ -1890,7 +1869,8 @@ export function startViewer(doc: Document): void {
         label: ui.autoLayout,
         run: () => {
           arranged = true;
-          layout();
+          tidied = tones.any();
+          arrange();
           drawEdges();
         }
       }
@@ -2006,6 +1986,10 @@ export function startViewer(doc: Document): void {
     if (languageStorageKey) storageSet(languageStorageKey, code);
     doc.documentElement.lang = code;
     const scroll = inspector.scrollTop;
+    if (isTranslated() && tones.any()) {
+      tones.clear();
+      placeImages();
+    }
     applyText();
     reading?.render();
     renderCards();
@@ -2430,9 +2414,11 @@ export function startViewer(doc: Document): void {
   setOutlineOpen(isNarrow() ? false : outlineWanted(), false);
   // The map as it was saved: cards and pictures where the file puts them, folds as saved. No arrangement and no folding on open;
   // an arrangement runs only when the reader folds, unfolds or picks "Auto layout".
+  tones.start();
   dockRoots();
   renderImages();
   renderCards();
+  if (tones.any()) arrange();
   drawEdges();
   openView();
   applyPhoneChrome();
@@ -2447,6 +2433,7 @@ export function startViewer(doc: Document): void {
     void fonts.ready.then(() => {
       if (selected !== null || pointers.size || viewTouched) return;
       holdOverview();
+      if (tones.any()) arrange();
       drawEdges();
       settleView();
     });

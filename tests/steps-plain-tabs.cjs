@@ -905,6 +905,44 @@ test('a direction or spacing chosen on a tab writes the very places it writes on
   }
 });
 
+test('folding another tree, or giving a branch of it its own direction, writes the very places it writes on the original', async () => {
+  const works = {
+    fold: (h, other) => h.view.layoutControls.toggleCollapsed(other),
+    branch: (h, other) => h.view.plugin.mutate(() => h.view.layoutControls.changeBranchLayout(h.view.map.nodes.find(node => node.parentId === other.id), 'down'))
+  };
+  for (const [name, run] of Object.entries(works)) {
+    const places = [];
+    for (const onTab of [false, true]) {
+      const h = await shortThenTall(onTab);
+      h.view.plugin.settings.autoTidyOnFold = true;
+      const folder = h.kids[0].path.replace(/[^/]*$/, '');
+      const at = { x: 0, y: 3000, collapsed: false };
+      await h.view.mapWrite.mapChange(map => void map.nodes.push({ ...at, id: 'o', path: `${folder}o.md`, parentId: null }, { ...at, id: 'o1', path: `${folder}o1.md`, parentId: 'o', x: 360 }, { ...at, id: 'o2', path: `${folder}o2.md`, parentId: 'o1', x: 720 }));
+      for (const id of ['o', 'o1', 'o2']) h.view.mapCanvas.cardEls.set(id, { offsetHeight: 100, offsetWidth: 320 });
+      h.view.focusNode = () => {};
+      await run(h, h.view.map.nodes.find(node => node.id === 'o'));
+      await h.settled();
+      assert.equal(h.view.mapLayout.viewHeights, null);
+      assert.ok(name === 'fold' ? h.view.map.nodes.find(node => node.id === 'o').collapsed : h.view.map.nodes.some(node => node.layout), `${name}: the choice was written`);
+      places.push(h.places());
+    }
+    assert.deepEqual(plain(places[1]), plain(places[0]), name);
+  }
+});
+
+test('a tree back on its original is laid out with the heights it has now, also while another tree keeps its tab', async () => {
+  const h = await shortThenTall(true);
+  // Another tree stays on a tab, so nothing else lets the kept heights go.
+  h.view.render = () => {};
+  h.pv.originals.set('elsewhere', 80);
+  const heightThen = () => { let seen; h.pv.asOriginal(() => { seen = h.view.mapLayout.cardHeightOf(h.kids[0].id); }); return seen; };
+  assert.equal(heightThen(), 100, 'on the tab: the height on the original');
+  await h.pv.select(h.root.id, null);
+  h.view.mapCanvas.cardEls.get(h.kids[0].id).offsetHeight = 300;
+  assert.equal(heightThen(), 300);
+  assert.deepEqual([...h.pv.originals.keys()], ['elsewhere']);
+});
+
 test('收合全部 and 展開到第 N 層 on a tab fold the picture only: Map.md stays byte for byte', async () => {
   const h = await shortThenTall(true);
   const before = h.files();
@@ -931,7 +969,7 @@ test('the wiring: a tab freezes cards (no drag, no handles, no settle write), an
   assert.match(read('experiences/visual-map/edge-layer.ts'), /this\.host\.plainTabBar\(\)\.paint\(zones\)/);
 });
 
-test('share and export never read a tab: only the plain modules and the view know the plain keys', () => {
+test('share and export read a tab in one place only: the export control asks the plain view, and nothing under sharing knows the plain keys', () => {
   const offenders = [];
   const walk = dir => {
     for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
@@ -939,7 +977,9 @@ test('share and export never read a tab: only the plain modules and the view kno
       const rel = path.join(dir, entry.name);
       if (entry.isDirectory()) walk(rel);
       else if (/^(experiences\/sharing|.*export.*)\.ts$/.test(rel) || rel.startsWith('experiences/sharing')) {
-        if (/plain-summary|plainTabs|readPlain|PlainView/.test(read(rel))) offenders.push(rel);
+        // The exported page has the tabs' texts and never how they were asked for: the control may ask what is shown, not read the notes or the settings.
+        const known = rel === 'experiences/visual-map/map-export-control.ts' ? /plain-summary|plainTabs|readPlain|instruction/ : /plain-summary|plainTabs|readPlain|PlainView/;
+        if (known.test(read(rel))) offenders.push(rel);
       }
     }
   };
@@ -960,7 +1000,8 @@ test('an export of the picture is of the original: the tab is put away while the
   await assert.rejects(() => h.pv.onOriginal(async () => { throw new Error('no picture'); }), /no picture/);
   assert.equal(h.pv.activeTab(h.root.id), tab.id, 'a failed export shows the tab again too');
   const control = read('experiences/visual-map/map-export-control.ts');
-  assert.match(control, /format === "md" \? work\(\) : this\.host\.onOriginal\(work\)/);
+  assert.match(control, /format === "md" \? work\(\) : this\.host\.plainView\(\)\.onOriginal\(work\)/);
+  assert.match(control, /plainView\(\): Pick<PlainView, "onOriginal" \| "shownNow">;/, 'nothing else of the tabs is asked');
 });
 
 test('the map search looks through what the tab shows, and through the original again on the original', async () => {

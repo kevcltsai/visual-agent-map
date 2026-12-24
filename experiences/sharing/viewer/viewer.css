@@ -175,6 +175,8 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .vam-sample-detail p { margin: 8px 0; }
 .vam-sample-detail ul, .vam-sample-detail ol { padding-left: 22px; margin: 8px 0; }
 .vam-sample-detail a { color: var(--text-accent); }
+/* One way back per source, as in the note itself. */
+.vam-sample-detail a.footnote-backref ~ a.footnote-backref { display: none; }
 .vam-sample-detail blockquote { margin: 10px 0; padding: 2px 12px; border-left: 3px solid var(--background-modifier-border-hover); color: var(--text-muted); }
 .vam-sample-detail hr { border: 0; border-top: 1px solid var(--background-modifier-border); margin: 14px 0; }
 .vam-sample-detail code { font-family: var(--font-monospace); font-size: 12px; background: var(--background-secondary); padding: 1px 4px; border-radius: 3px; }

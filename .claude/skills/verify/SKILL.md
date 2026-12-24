@@ -24,13 +24,18 @@ Report every gate with the command you ran and its result. What you did not run 
 - Every change that can be seen or operated in Obsidian. A shared or exported page: open it in Chromium. Unit, integration or CI results are not a live pass.
 - Delegate to the `vam-tester` subagent: a task name (lowercase letters, digits and hyphens, at most 32), what changed, the user flow, the expected result. It returns PASS, FAIL or BLOCKED per scenario with evidence; put that in your report as it is.
 - Look at the screenshots yourself: out of place, covered, cut off, empty.
+- **Then have the look checked, not only the function** (the owner, 2026-12-24):
+  1. *A program measures.* `node scripts/wander.mjs --session=<name> --looks` walks a map in wide, middle and narrow windows, light and dark, takes a picture of every step and lists words cut off, out of their frame or covered, too small or too pale, buttons outside the window or out of reach of the keyboard. `--steps=<file>` walks through your own change instead (a list of steps, as `TOUR` in `scripts/wander/looks.mjs`). Run it on `main` too and pass that folder as `--before=`: what is new is yours, repair it.
+  2. *Someone who did not make the change looks* at all pictures in order, for a new or redesigned view, a changed layout, a new control or a changed way through: a fresh subagent whose whole prompt is "Read `<path>/.claude/skills/verify/look.md` and follow it. The folder is `<pictures>`. Read no other file." Take `looks.json` out of that folder first. Do not tell it what changed or what you doubt. One reader; two for a redesign (of two in the exam the weaker found 5 of 9, the better 7).
+  3. Check each finding on the picture. Plainly broken and yours: back to gate 1. It would change how people use the product: ask the owner. There before your change: write it down, do not start on it.
+- It is not a guarantee. In the exam on the owner's own complaints the readers found 12 of 17 in single screens and 7 of 9 in a walk; they miss buttons that disturb while reading, things that disappear when the window gets narrower, and content that says nothing. Look for those three yourself.
 
 ## Gate 3: try to break it
 In the isolated vault, with real mouse and keys and replayed AI answers. How much depends on the change; when unsure, take the larger one.
 
 | Change | At least |
 |---|---|
-| Text or colour | look at the changed screen; no random play needed |
+| Text or colour | `--looks` on the changed screen; no reader, no random play |
 | One button, one fault | 3 rounds of random play around it, one long task that uses it |
 | Clicking, keyboard, switching views, scrolling | 10 rounds, one round of exploring, a Mac |
 | AI output written into notes | as above, and compare every file before and after |
@@ -48,11 +53,12 @@ In the isolated vault, with real mouse and keys and replayed AI answers. How muc
 - **What you saw goes in the PR text**, in lines that `scripts/merge-pr.mjs` asks for. It refuses a product change without them:
   ```
   Tested: opened | <what you did> | <what you saw> | Linux or Mac
+  Tested: looked | <how many pictures, who looked at them> | <what was found and what became of it>
   Tested: broke | <what you tried> | <what happened>
   Tested: big | <how many cards, how many at once> | <what happened>
   Tested: rounds | <how often you went through gates 2 and 3> | <what the last one found: nothing>
   ```
-  `broke` and `big` may be `not needed: <why>`. A change nobody can see in a running Obsidian: `Tested: none - <why>`. The script cannot tell whether the lines are true; you can.
+  `looked`, `broke` and `big` may be `not needed: <why>`. A change to keys, mouse or scrolling needs `Mac` in the first line, or `Tested: mac | not seen: <why>`. A change nobody can see in a running Obsidian: `Tested: none - <why>`. The script cannot tell whether the lines are true; you can.
 - **CI** on the pushed commit: `sh scripts/find-green-ci-run.sh <full commit sha>` prints the green full run's id (exit 0). If there is none, read the failure with `gh run view <run id> --log-failed`, repair it and go back to gate 1.
 - **Owner's vault**, after the merge into `main`: from an up-to-date `main` checkout run `npm run test:ui:update -- --queue`. It queues until the owner's Obsidian has been quiet for 5 minutes; report when it landed (its log). Merges meanwhile do not stop it once the full CI of its commit is green.
 - Report one list by severity, one item per cause, each marked Linux, Mac or not seen. For every kind of test you left out, say why.

@@ -27,6 +27,8 @@ export interface MultiResearchRequest {
   videosOff?: boolean;
   /** Map chat only: sentences of the notes the user had looked up again; a rewrite that drops them does not put them back. */
   superseded?: readonly string[];
+  /** Map chat only: `requirements` holds nothing but the program's own words (look these sentences up again), so there is no check to answer. */
+  noOwnRequest?: true;
   requirements: string;
   /** Model for every started topic, for this batch only (never saved on a topic); undefined keeps each topic's model. */
   model?: string;

@@ -123,4 +123,14 @@ test('a complete book reads in order: chapters added without a place follow the 
   assert.equal(chapters([add('end', { role: 'closing', after: 'a' }), add('n1')], []), 'a z n1 end');
   assert.equal(chapters([add('n1'), add('n2', { after: 'z' })], ['z']), 'a n1 n2 z', 'the closing chapter the book already has stays last');
   assert.equal(chapters([add('n1')]), 'n1 a z', 'any other change keeps its rule');
+  const move = (card, after, parent = 'B') => ({ id: `m-${card}`, kind: 'move', card, parent, after, reason: '' });
+  assert.equal(chapters([add('n1', { after: 'end' }), add('end', { role: 'closing' })], []), 'a z n1 end', 'placed behind the closing chapter of the same reply');
+  assert.equal(chapters([add('n1', { after: 'a' }), move('a', 'z')], ['z']), 'n1 a z', 'a chapter sent behind the closing one stands in front of it');
+  assert.equal(chapters([add('n1', { after: 'a' }), move('n1', 'z')], ['z']), 'a n1 z', 'the last one before it stays where it is');
+  assert.equal(chapters([move('a', 'end'), add('end', { role: 'closing' })], []), 'z a end');
+  assert.equal(chapters([move('z', undefined, 'a')], ['z']), 'a z', 'a closing chapter goes nowhere else');
+  assert.equal(chapters([move('a', undefined)], ['a']), 'z a', 'one that stood in the middle goes to the end');
+  assert.equal(chapters([move('a', 'z')]), 'z a', 'a book that is not made complete keeps the order asked for');
+  const skipped = B.simulateStructure(input, [move('z', undefined, 'a'), add('n1', { after: 'z' })], new Set(['B']), { closers: new Set(['z']) });
+  assert.deepEqual([skipped.applied.length, skipped.rejected.length], [1, 0], 'what is left out is not reported as refused');
 });

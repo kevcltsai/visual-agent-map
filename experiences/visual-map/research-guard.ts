@@ -132,6 +132,7 @@ export function followUpWrite(input: {
   /** The preview stays as it is now, also what the user wrote in it since `saved`, and does not follow the summary. */
   keepPreview?: boolean;
   busy?: () => boolean;
+  backup?: () => Promise<boolean>;
   written?: AiNoteWrite["written"];
 }): AiNoteWrite {
   const { patch, options, signal } = input;
@@ -143,6 +144,7 @@ export function followUpWrite(input: {
     version: note => researchVersion(note, note.status),
     stopped: () => signal.aborted,
     busy: input.busy,
+    backup: input.backup,
     content: now => ({
       patch: { aiDetail: "follow-up", ...patch, ...(input.keepPreview ? { previewSection: now.previewSection } : {}) },
       options: { detailTemplate: input.template, structure: input.structure }

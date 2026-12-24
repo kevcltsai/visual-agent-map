@@ -1,5 +1,4 @@
-import { Notice, TFile, parseYaml } from "obsidian";
-import { noteTextAiLocked } from "../../note-values";
+import { Notice, TFile } from "obsidian";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
 import { joinCardUndo, type CardUndoItem } from "../../map-history";
@@ -38,6 +37,7 @@ import { errorNotice } from "./note-style-picker";
 import { runReport, type SkipReason } from "./research-report";
 import type { PlanNode } from "./subtree-plan";
 import type { TreeProofControlHost } from "./tree-proof-control";
+import type { NoteTextAnswer, NoteTextChange } from "./ai-note-write";
 
 /** Which tab each tree is written for; `redo`: also the cards that are up to date (全部重新改寫). */
 export interface PlainOrder {
@@ -415,20 +415,9 @@ export class PlainLanguageRun {
     undo: CardUndoItem[],
     gone: () => boolean
   ): Promise<"written" | "failed" | SkipReason> {
-    let skipped: SkipReason | undefined;
-    const item = await this.change(
-      card.path,
-      card.title,
-      raw => {
-        skipped = undefined;
-        if (gone()) {
-          skipped = "left";
-          return raw;
-        }
-        if (noteTextAiLocked(raw, parseYaml)) {
-          skipped = "locked";
-          return raw;
-        }
+    const out = await this.changeTab(card, tab.id, {
+      stopped: gone,
+      build: raw => {
         let next = raw;
         if ((text.summary || text.preview) && !plainEdited(readPlain(raw, tab.id)))
           next = writePlain(
@@ -453,27 +442,29 @@ export class PlainLanguageRun {
             },
             t("ui.plain_detail_heading_0", tab.name)
           );
-        if (next === raw) skipped = "edited";
         return next;
-      },
-      tab.id,
-      gone
-    );
-    if (item) undo.push(item);
-    return item ? "written" : (skipped ?? "failed");
+      }
+    });
+    if (out.answer === "written") undo.push(out.undo);
+    const reasons: Partial<Record<typeof out.answer, "written" | SkipReason>> = {
+      written: "written",
+      stopped: "left",
+      locked: "locked",
+      // The texts of the tab are the user's own.
+      unchanged: "edited"
+    };
+    return reasons[out.answer] ?? "failed";
   }
 
   /** The user typed the summary of a card in a tab: it is theirs from now on, and one undo step. */
   async ownSummary(card: { path: string; title: string }, tab: PlainTab, summary: string): Promise<void> {
     const heading = t("ui.plain_heading_0", tab.name);
-    const item = await this.change(
-      card.path,
-      card.title,
-      raw => writeOwnPlainSummary(raw, tab.id, summary, heading),
-      tab.id
-    );
-    if (!item) return void new Notice(t("ui.plain_summary_not_saved"));
-    this.pushUndo([item], t("ui.card_edit_summary_label"));
+    const out = await this.changeTab(card, tab.id, {
+      byUser: true,
+      build: raw => writeOwnPlainSummary(raw, tab.id, summary, heading)
+    });
+    if (out.answer !== "written") return void new Notice(t("ui.plain_summary_not_saved"));
+    this.pushUndo([out.undo], t("ui.card_edit_summary_label"));
     await this.host.mapWrite().hydrate();
   }
 
@@ -492,6 +483,7 @@ export class PlainLanguageRun {
     cards: ReadonlyArray<{ path: string; title: string }>,
     tabId: string
   ): Promise<{ restore?: () => Promise<string[]>; left: string[] }> {
+    const { texts } = this.host.noteRecord();
     const vault = this.host.noteRecord().vault();
     // The files, not their paths: a map that was renamed since took its notes along.
     const taken: Array<{ file: TFile; title: string; before: string }> = [];
@@ -499,8 +491,7 @@ export class PlainLanguageRun {
       const left: string[] = [];
       for (const { file, title, before } of taken) {
         try {
-          if (!vault.getAbstractFileByPath(file.path)) throw new Error(file.path);
-          await vault.process(file, raw => putPlainTabBack(raw, before, tabId));
+          await texts.restore(file.path, raw => putPlainTabBack(raw, before, tabId));
         } catch {
           left.push(title);
         }
@@ -513,8 +504,11 @@ export class PlainLanguageRun {
         if (!(file instanceof TFile)) continue;
         let before = await vault.read(file);
         if (removePlainTab(before, tabId) === before) continue;
-        if (!(await this.change(path, title, raw => removePlainTab((before = raw), tabId), tabId)))
-          throw new Error(path);
+        const out = await this.changeTab({ path, title }, tabId, {
+          byUser: true,
+          build: raw => removePlainTab((before = raw), tabId)
+        });
+        if (out.answer !== "written") throw new Error(path);
         taken.push({ file, title, before });
       }
     } catch {
@@ -530,73 +524,24 @@ export class PlainLanguageRun {
   }
 
   /**
-   * Changes a note to `build(raw)`, reading it again when it changed meanwhile; a text of this tab that is there is backed up first.
-   * Returns the way back, or undefined when nothing was written.
+   * Changes the texts of one tab in a card's note; a text of the tab that is there is backed up first. The undo of a note written again
+   * since by something else (its links rebuilt, its frontmatter written anew, the original edited) takes back only this tab, while its
+   * texts are still the ones written; a tab text changed since (the user's) leaves the note alone.
    */
-  private async change(
-    path: string,
-    name: string,
-    build: (raw: string) => string,
+  private changeTab(
+    card: { path: string; title: string },
     tabId: string,
-    stop: () => boolean = () => false
-  ): Promise<CardUndoItem | undefined> {
-    const vault = this.host.noteRecord().vault();
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const file = vault.getAbstractFileByPath(path);
-      if (!(file instanceof TFile)) return undefined;
-      const raw = await vault.read(file);
-      const next = build(raw);
-      if (next === raw) return undefined;
-      if (removePlainTab(raw, tabId) !== raw && !(await this.backup(path, raw))) return undefined;
-      if (await this.swap(path, raw, next, stop))
-        return {
-          name,
-          undo: async () => this.swapBack(path, next, raw, tabId),
-          redo: async () => this.swapBack(path, raw, next, tabId)
-        };
-    }
-    return undefined;
-  }
-  /** Puts `to` in the note, only while it still holds `from` and `stop` does not say otherwise at the write. */
-  private async swap(path: string, from: string, to: string, stop: () => boolean = () => false): Promise<boolean> {
-    const vault = this.host.noteRecord().vault();
-    const file = vault.getAbstractFileByPath(path);
-    if (!(file instanceof TFile)) return false;
-    let swapped = false;
-    await vault.process(file, current => {
-      if (current !== from || stop()) return current;
-      swapped = true;
-      return to;
-    });
-    return swapped;
-  }
-  private async swapBack(path: string, from: string, to: string, tabId: string): Promise<void> {
-    if (!(await this.swap(path, from, to)) && !(await this.swapTab(path, from, to, tabId))) throw new Error(path);
-  }
-  /**
-   * A note written again since by something else (its links rebuilt, its frontmatter written anew, the original edited) is not
-   * `from` byte for byte. While this tab's own texts in it are still those of `from`, only the tab goes to what `to` held of it,
-   * and every other part of the note stays as it is now. A tab text changed since (the user's) leaves the note alone.
-   */
-  private async swapTab(path: string, from: string, to: string, tabId: string): Promise<boolean> {
-    const vault = this.host.noteRecord().vault();
-    const file = vault.getAbstractFileByPath(path);
-    if (!(file instanceof TFile)) return false;
+    change: Pick<NoteTextChange, "build" | "byUser" | "stopped">
+  ): Promise<NoteTextAnswer> {
     const tabOf = (raw: string): string =>
       JSON.stringify([readPlain(raw, tabId) ?? null, readPlainDetail(raw, tabId) ?? null]);
-    let swapped = false;
-    await vault.process(file, current => {
-      if (tabOf(current) !== tabOf(from)) return current;
-      swapped = true;
-      return putPlainTabBack(removePlainTab(current, tabId), to, tabId);
+    return this.host.noteRecord().texts.change({
+      path: card.path,
+      name: card.title,
+      ...change,
+      replaces: raw => removePlainTab(raw, tabId) !== raw,
+      putBack: (now, from, to) =>
+        tabOf(now) === tabOf(from) ? putPlainTabBack(removePlainTab(now, tabId), to, tabId) : null
     });
-    return swapped;
-  }
-  private async backup(path: string, raw: string): Promise<boolean> {
-    try {
-      return (await this.host.noteRecord().bookBackupNote(path, raw)).ok;
-    } catch {
-      return false;
-    }
   }
 }

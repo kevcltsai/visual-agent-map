@@ -23,7 +23,7 @@ import type { SuggestedInView } from "../suggested-cards/in-view";
 import { ZONE_TITLE, type Zone } from "../tree-zones";
 import { focusViewport, READABLE_ZOOM } from "../viewport-inset";
 import { CARD_WIDTH } from "../../../map-graph";
-import { drawFace, mirrorStop, type LevelCard } from "./level-face";
+import { drawFace, mirrorRun, type LevelCard } from "./level-face";
 import { drawLevelLines, wholeLines } from "./level-lines";
 import { LevelCards, marksOf, statusOf } from "./level-cards";
 import { BESIDE, WholeMeasure } from "./whole-measure";
@@ -1381,13 +1381,13 @@ export class LevelView {
       into.querySelector(":scope > .vam-level-title")?.after(chip);
       statusOf(from, chip);
     }
-    if (head) this.paintStop(head);
+    if (head) this.paintRun(head);
   }
 
-  /** The button that stops the run stands on the card behind, out of reach: the one here presses it. */
-  private paintStop(head: HTMLElement): void {
-    mirrorStop(head, () =>
-      this.at ? this.host.mapCanvas().cardEls.get(this.at)?.querySelector(".vam-node-header > .vam-node-stop") : null
+  /** The buttons of a run stand on the card behind, out of reach: the ones here press them. */
+  private paintRun(head: HTMLElement): void {
+    mirrorRun(head, button =>
+      this.at ? this.host.mapCanvas().cardEls.get(this.at)?.querySelector(`.vam-node-header > ${button}`) : null
     );
   }
 

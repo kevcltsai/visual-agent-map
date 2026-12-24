@@ -625,26 +625,41 @@ test('a card with a text is read without buttons to edit it; one without a text 
   assert.deepEqual(drawn({ text: true }), [], 'a text block of the map has no note');
 });
 
-test('a research on the card being read can be stopped there: the button of the hidden card stands beside its state, once, and goes with it', async () => {
-  const h = await harness(), { levels } = h.view, a = h.id('A'), head = dom.element('div'), pressed = [];
+test('a research on the card being read can be stopped there, and a slow one sent again: the buttons of the hidden card stand beside its state, once, and go with it', async () => {
+  const h = await harness(), { levels } = h.view, a = h.id('A'), head = dom.element('div'), pressed = [], here = {};
   levels.settle();
   levels.open(a);
-  let behind = { textContent: 'Stop research', click: () => pressed.push('stop') };
-  h.view.mapCanvas.cardEls = new Map([[a, { querySelector: () => behind }]]);
-  let here = null;
+  const behind = { '.vam-node-stop': { textContent: 'Stop research', click: () => pressed.push('stop') } };
+  h.view.mapCanvas.cardEls = new Map([[a, { querySelector: selector => behind[selector.split(' > ')[1]] ?? null }]]);
   const made = head.createEl.bind(head);
-  head.createEl = (...args) => (here = Object.defineProperty(Object.assign(made(...args), { remove() { here = null; } }), 'textContent', { value: '', writable: true }));
-  head.querySelector = selector => (selector.includes('vam-read-stop') ? here : null);
-  levels.paintStop(head);
-  const first = here;
-  levels.paintStop(head);
-  assert.equal(here, first, 'the same button stays, so a press on it is not lost');
-  assert.equal(here.textContent, 'Stop research');
-  here.click();
-  assert.deepEqual(pressed, ['stop']);
-  behind = null;
-  levels.paintStop(head);
-  assert.equal(here, null, 'nothing runs, no button');
+  head.createEl = (tag, options) => (here[options.cls] = Object.defineProperty(Object.assign(made(tag, options), { remove() { delete here[options.cls]; } }), 'textContent', { value: '', writable: true }));
+  head.querySelector = selector => here[selector.split('> .')[1]] ?? null;
+  levels.paintRun(head);
+  const first = here['vam-read-stop'];
+  assert.deepEqual(Object.keys(here), ['vam-read-stop'], 'nothing is slow yet');
+  behind['.vam-node-resend'] = { textContent: 'Send again', click: () => pressed.push('resend') };
+  behind['.vam-research-slow'] = { textContent: 'Slow, still waiting' };
+  levels.paintRun(head);
+  assert.equal(here['vam-read-stop'], first, 'the same button stays, so a press on it is not lost');
+  assert.equal(first.textContent, 'Stop research');
+  assert.deepEqual([here['vam-read-resend'].textContent, here['vam-read-resend'].title], ['Send again', 'Slow, still waiting']);
+  first.click();
+  here['vam-read-resend'].click();
+  assert.deepEqual(pressed, ['stop', 'resend']);
+  delete behind['.vam-node-resend'];
+  levels.paintRun(head);
+  assert.deepEqual(Object.keys(here), ['vam-read-stop'], 'sent again: the button goes, stop stays');
+  delete behind['.vam-node-stop'];
+  levels.paintRun(head);
+  assert.deepEqual(here, {}, 'nothing runs, no button');
+});
+
+test('the state of a research keeps its parts apart: step, stage and time do not run together', () => {
+  const { statusOf } = replay.load(`${base}/level-cards.ts`, { obsidian });
+  const said = (children, textContent) => statusOf({ className: 'vam-status', children: children.map(text => ({ textContent: text })), textContent }, {}).textContent;
+  assert.equal(said(['0/2 done', 'Waiting', ' ・0:12'], '0/2 doneWaiting ・0:12'), '0/2 done · Waiting · 0:12');
+  assert.equal(said(['Waiting', ''], 'Waiting'), 'Waiting');
+  assert.equal(said([], 'Queued'), 'Queued');
 });
 
 test('⋯ on the card being read opens the list its right button has, and the press does not open the card again', async () => {

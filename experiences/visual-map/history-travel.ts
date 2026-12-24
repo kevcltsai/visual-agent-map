@@ -103,7 +103,7 @@ export class HistoryTravel {
     const action = redo ? this.history.redo() : this.history.undo();
     if (!action) return;
     try {
-      const heights = this.host.cardFit().drawnHeights();
+      const heights = this.host.cardFit().heights.last;
       await (redo ? action.redo() : action.undo());
       if (!redo && this.map) justDoneOf(this.plugin).undone(this.map.id, action);
       await this.mapWrite.hydrate();

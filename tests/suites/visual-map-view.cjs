@@ -5034,7 +5034,7 @@ test('B12-y: release measures the cards that kept their own height in one batch 
 test('B12-y: holdDetailHeights(false) holds from the last normal heights, then measures all cards in one batch', () => {
   const { view, log, makeCard, phases } = batchProbe();
   const cards = ['a', 'b', 'c'].map(makeCard);
-  view.map = { id: 'm' }; view.cardFit.heights.seenOn = 'm'; view.cardFit.heights.seen = new Map([['n1', 70], ['n2', 70], ['n3', 70]]);
+  Object.assign(view, { map: { id: 'm', nodes: [] }, plugin: {}, selection: { state: {} } }); require('../support-heights.cjs').sawHeights(view, { n1: 70, n2: 70, n3: 70 });
   view.mapCanvas.cardEls = new Map(cards.map((card, i) => [`n${i + 1}`, card]));
   view.cardFit.holdDetailHeights(false);
   assert.equal(phases(), 'wrw', 'writes, then one measuring read, then the classes on');

@@ -120,7 +120,7 @@ test('flow: a second research that drops an old number or link gets it back once
   assert.ok(note.detail.includes('https://example.com/plane'));
   assert.equal(note.detail.split(translate('en', 'note.kept_from_earlier_version')).length - 1 >= 1, true);
   assert.deepEqual(h.notices.filter(message => message.startsWith('The rewrite dropped')), []);
-  assert.deepEqual(h.told.left.map(({ kind, count }) => `${kind} ${count}`), ['kept 3'], 'the three numbers in the box; the link went to the sources and needs no word');
+  assert.deepEqual([...h.told.left.map(({ kind, count }) => `${kind} ${count}`)], ['kept 3'], 'the three numbers in the box; the link went to the sources and needs no word');
   // Running the same dropped reply again does not stack the quotes.
   const once = note.detail.split('> The plane is 60 degrees.').length - 1;
   assert.equal(once, 1);
@@ -193,7 +193,7 @@ for (const [name, detail] of Object.entries(notes)) {
     assert.ok(note.detail.includes(value), note.detail);
     // A number on a line with a link comes back with the link in the sources section; any other line comes back as a quote.
     assert.ok(note.detail.split('\n').some(line => (line.startsWith('> ') || line.startsWith('- ')) && line.includes(value)), note.detail);
-    assert.deepEqual(h.told.left.map(item => item.kind), ['kept']);
+    assert.deepEqual([...h.told.left.map(item => item.kind)], ['kept']);
   });
 }
 

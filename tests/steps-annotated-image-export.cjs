@@ -23,7 +23,7 @@ const mapWith = withImage => ({
   id: 'map-x', title: 'Plan', version: 1, nodes, viewport: { x: 0, y: 0, zoom: 1 }, topicRelations,
   ...(withImage ? { canvasItems: [annotated()] } : {})
 });
-const notes = new Map([['r', { title: 'Root', detail: 'root text' }], ['c', { title: 'Kid', detail: 'kid text' }], ['d', { title: 'Kid 2', detail: '' }]]);
+const notes = new Map([['r', { title: 'Root', summary: '', detail: 'root text' }], ['c', { title: 'Kid', summary: '', detail: 'kid text' }], ['d', { title: 'Kid 2', summary: '', detail: '' }]]);
 
 async function exported(map, format) {
   const { app, contents } = fixture('en');
@@ -88,7 +88,7 @@ const ringMap = withImage => ({
     relations: [{ kind: 'related', from: 'a1', to: 'r1', ring: true }, { kind: 'related', from: 'a2', to: 'r2', ring: true }, { kind: 'related', from: 'a3', to: 'r3', ring: true }]
   }] } : {})
 });
-const ringNotes = new Map([['r1', { title: 'Part 1', detail: '' }], ['r2', { title: 'Part 2', detail: '' }], ['r3', { title: 'Part 3', detail: '' }]]);
+const ringNotes = new Map([['r1', { title: 'Part 1', summary: '', detail: '' }], ['r2', { title: 'Part 2', summary: '', detail: '' }], ['r3', { title: 'Part 3', summary: '', detail: '' }]]);
 for (const format of ['opml', 'freemind']) {
   test(`P6 A15 ${format}: three top-level topics with ring relations export the same as without the picture, all three topics present`, async () => {
     const { app, contents } = fixture('en');
@@ -140,7 +140,7 @@ test('image root share payload and page: the text of the root note\'s Prompt sec
   const { renderShareHtml } = load('experiences/sharing/share-html.ts', { obsidian });
   const { shareViewerUiFor } = load('experiences/sharing/share-viewer-text.ts', { obsidian });
   const body = '## Current Summary\n\nroot summary\n\n## Detail\n\nroot detail\n\n## Prompt\n\nROOT-PROMPT-SECRET the owner purpose\n';
-  const notesById = { ...rootNotes, r: { title: 'Root', detailHtml: `<p>${section(body, 'Detail').replace(/^#.*\n+/, '')}</p>` } };
+  const notesById = { ...rootNotes, r: { title: 'Root', summary: '', detailHtml: `<p>${section(body, 'Detail').replace(/^#.*\n+/, '')}</p>` } };
   const payload = share.buildSharePayload(rootMap([picture('p1', { topicId: 'r' })]), notesById, rootOptions);
   const json = share.serializeShareJson(payload);
   assert.ok(json.includes('root detail'), 'the root note\'s detail travels');

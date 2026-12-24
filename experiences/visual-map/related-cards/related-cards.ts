@@ -33,6 +33,8 @@ export interface RelatedRow {
   quote: string;
 }
 export type RelatedState =
+  /** Never looked for. */
+  | { phase: "new" }
   /** `slow`: it takes long enough to say so. */
   | { phase: "busy"; slow: boolean }
   /** `old`: the card or the other maps have changed a good deal since. */
@@ -100,12 +102,13 @@ export class RelatedCards {
     for (const view of this.plugin.views?.() ?? []) view.relatedJumps.refresh(offer);
   }
 
-  /** The user opens the list: what was found before is shown again, else the search starts. */
+  /** The user opens the list: what was found before is shown again. A search uses AI, so it starts only with its own button. */
   show(card: RelatedFor): void {
     const key = keyOf(card);
     if (this.running.has(key)) return;
     const saved = this.kept().get(key);
-    void this.run(card, saved ? () => this.rowsOf(card, saved) : signal => this.search(card, signal));
+    if (saved) void this.run(card, () => this.rowsOf(card, saved));
+    else if (!this.states.has(key)) this.set(key, { phase: "new" });
   }
   /** Searches anew. */
   again(card: RelatedFor): void {

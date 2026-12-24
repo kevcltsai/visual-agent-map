@@ -41,7 +41,7 @@ class El {
   setAttribute(name, value) { this.attrs[name] = String(value); }
   appendChild(child) { child.parent = this; this.children.push(child); return child; }
   fire(name, event) { for (const fn of this.listeners[name] ?? []) fn(event); }
-  get style() { return (this._style ??= {}); }
+  get style() { return (this._style ??= { setProperty(name, value) { this[name] = value; }, removeProperty(name) { delete this[name]; } }); }
   getBoundingClientRect() { return { left: 0, top: 0, right: 100, bottom: 50, width: 100, height: 50 }; }
   get offsetLeft() { return 0; } get offsetTop() { return 0; } get offsetWidth() { return 100; } get offsetHeight() { return 50; }
   detach() { if (this.contains(this.doc.activeElement)) this.doc.activeElement = this.doc.body; if (this.parent) this.parent.children = this.parent.children.filter(c => c !== this); this.parent = null; }

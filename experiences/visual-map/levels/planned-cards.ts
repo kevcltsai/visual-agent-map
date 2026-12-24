@@ -41,6 +41,7 @@ export class PlannedCards {
       title: card.title,
       line: card.summary,
       below,
+      parts: [],
       note: undefined,
       color: undefined,
       // The word the map's own dashed cards carry.
@@ -66,16 +67,19 @@ export class PlannedCards {
   }
 }
 
+/** The cards below that are on the map; of a planned card, those planned under it. */
+export const countBelow = ({ below, planned }: Pick<LevelCard, "below" | "planned">): number =>
+  below.filter(({ id }) => planned || !isPlanned(id)).length;
 /** How many cards the plan would make anywhere under this one. */
 export const plannedUnder = (tree: LevelTree, id: string): number => tree.under(id).filter(isPlanned).length;
 
 /** Brings the next planned card, or the card that has it further down, into sight, with the end of the card before it; after the last one the first. */
 export function scrollToPlanned(page: HTMLElement, tree: LevelTree): void {
-  const list = page.querySelector<HTMLElement>("[data-scroll=kids]");
+  const list = page.querySelector<HTMLElement>("[data-scroll=kids], [data-scroll=page]");
   if (!list) return;
   const top = list.getBoundingClientRect().top;
   const most = list.scrollHeight - list.clientHeight;
-  const stops = (Array.from(list.children) as HTMLElement[])
+  const stops = Array.from(list.querySelectorAll<HTMLElement>(".vam-read-card"))
     .filter(({ dataset: { levelId = "" } }) => isPlanned(levelId) || plannedUnder(tree, levelId) > 0)
     .map(el => Math.max(0, Math.min(most, list.scrollTop + el.getBoundingClientRect().top - top - 56)));
   // The one that is at its place already was seen: a press always moves on.

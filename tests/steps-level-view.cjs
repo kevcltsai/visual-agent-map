@@ -480,7 +480,7 @@ test('a card read before opens on the tab it was left on; one not read yet start
 });
 
 test('trees far apart on the map stand close together in 逐層看, in the same order; one beside another stays where it is', () => {
-  const { closeGaps } = replay.load(`${base}/level-view.ts`, { obsidian });
+  const { closeGaps } = replay.load(`${base}/tree-column.ts`);
   const tree = (x, y) => ({ at: { x, y }, layout: { width: 800, height: 400 } });
   const trees = [tree(0, 9000), tree(0, 100), tree(2000, 5000), tree(0, 4000)];
   closeGaps(trees);
@@ -567,6 +567,29 @@ test('the open card is removed: the one above it opens, and Undo opens the card 
   assert.equal(levels.readingId, h.id('A'));
 });
 
+test('a card is removed after the notes came in: the map stays where the user dragged it, and is framed anew only while nobody moved it', async () => {
+  const h = await harness({ more: [['C', 800]] }), { levels, map } = h.view;
+  Object.assign(h.view.mapCanvas, { viewportEl: Object.assign(dom.element('div'), { clientWidth: 1000, clientHeight: 800 }), stageEl: dom.element('div') });
+  // Only the camera counts here, not what is drawn.
+  for (const part of ['arrange', 'drawWhole', 'paintLive', 'paintPicks', 'takeKeys', 'watchFor']) levels[part] = () => {};
+  h.view.edgeLayer.drawTreeZones = levels.switches.place = () => {};
+  let loading = true, framed = 0;
+  h.view.cardMenu.cardMenuWhileLoading = () => loading;
+  levels.frame = () => { framed++; levels.framed = { ...map.viewport }; };
+  const paint = () => { levels.settle(); levels.paintAll(); };
+  paint();
+  loading = false;
+  paint();
+  assert.equal(framed, 2, 'once more with the notes');
+  loading = true;
+  paint();
+  loading = false;
+  map.viewport = { ...map.viewport, y: map.viewport.y - 200 };
+  map.nodes = map.nodes.filter(n => n.id !== h.id('C'));
+  paint();
+  assert.equal(framed, 2, 'dragged by the user: it stays');
+});
+
 test('the topic of the map opens with the conclusions of the cards below it, like any other card, and its text is one tab away', async () => {
   const h = await harness(), { levels } = h.view, root = h.id('Root');
   levels.settle();
@@ -600,6 +623,28 @@ test('a card with a text is read without buttons to edit it; one without a text 
   assert.deepEqual(drawn({ body: 'Its text.' }), [['more', 'vam-read-head']]);
   assert.deepEqual(drawn({}), [['more', 'vam-read-head'], ['tools', 'vam-read-empty']]);
   assert.deepEqual(drawn({ text: true }), [], 'a text block of the map has no note');
+});
+
+test('a research on the card being read can be stopped there: the button of the hidden card stands beside its state, once, and goes with it', async () => {
+  const h = await harness(), { levels } = h.view, a = h.id('A'), head = dom.element('div'), pressed = [];
+  levels.settle();
+  levels.open(a);
+  let behind = { textContent: 'Stop research', click: () => pressed.push('stop') };
+  h.view.mapCanvas.cardEls = new Map([[a, { querySelector: () => behind }]]);
+  let here = null;
+  const made = head.createEl.bind(head);
+  head.createEl = (...args) => (here = Object.defineProperty(Object.assign(made(...args), { remove() { here = null; } }), 'textContent', { value: '', writable: true }));
+  head.querySelector = selector => (selector.includes('vam-read-stop') ? here : null);
+  levels.paintStop(head);
+  const first = here;
+  levels.paintStop(head);
+  assert.equal(here, first, 'the same button stays, so a press on it is not lost');
+  assert.equal(here.textContent, 'Stop research');
+  here.click();
+  assert.deepEqual(pressed, ['stop']);
+  behind = null;
+  levels.paintStop(head);
+  assert.equal(here, null, 'nothing runs, no button');
 });
 
 test('⋯ on the card being read opens the list its right button has, and the press does not open the card again', async () => {
@@ -645,7 +690,7 @@ test('a paint puts the switches in place once, and the new viewport has its clas
   const { LevelView } = replay.load(`${base}/level-view.ts`, { obsidian });
   const view = Object.create(LevelView.prototype), placed = [], has = {};
   const node = name => ({ toggleClass: (cls, on) => void (has[`${name}.${cls}`] = on) });
-  Object.assign(view, { host: { mapCanvas: () => ({}) }, active: false, painting: false, placeSwitches: () => placed.push('switch') });
+  Object.assign(view, { host: { mapCanvas: () => ({}), plugin: () => ({ settings: {} }) }, active: false, painting: false, switches: { place: () => placed.push('switch') } });
   view.afterLines({});
   assert.equal(placed.length, 1, 'lines drawn on their own (a card dragged) move the switches');
   view.painting = true; // settle() began a paint
@@ -654,12 +699,29 @@ test('a paint puts the switches in place once, and the new viewport has its clas
   view.active = true;
   const viewport = { ...node('viewport'), parentElement: node('canvas') };
   assert.equal(view.mark(viewport), viewport);
-  assert.deepEqual(has, { 'viewport.has-levels': true, 'canvas.is-levels-shown': true });
+  assert.deepEqual(has, { 'viewport.has-levels': true, 'canvas.is-levels-shown': true, 'canvas.is-calm': true });
+});
+
+test('a switch under the buttons at the lower edge counts as out of sight: the one at the top left takes over', () => {
+  const { LevelSwitch } = replay.load(`${base}/level-switch.ts`, { obsidian }, { getComputedStyle: () => ({ getPropertyValue: () => '24px' }) });
+  let given, tell;
+  class IntersectionObserver { constructor(run, options) { tell = run; given = options; } observe() {} disconnect() {} }
+  const viewportEl = { ownerDocument: { defaultView: { IntersectionObserver } }, parentElement: {}, querySelectorAll: () => [] };
+  const view = new LevelSwitch({ mapCanvas: () => ({ viewportEl }) }, { order: () => ['r'], flows: () => true, readable: () => true });
+  const away = [], bar = { toggleClass() {} };
+  view.draw = () => ({ addClass() {}, toggleClass: (_, on) => away.push(on) });
+  view.keep(new Map([['r', bar]]));
+  assert.equal(given.root, viewportEl);
+  assert.equal(given.rootMargin, '0px 0px -110px', 'the buttons and what the status bar takes');
+  // The browser speaks only when a share passes one of the given numbers: just below one, it must count as out of sight already.
+  const [, whole] = given.threshold;
+  for (const intersectionRatio of [1, whole - 0.005]) tell([{ intersectionRatio, target: bar }]);
+  assert.deepEqual(away, [true, false], 'cut by the edge a little, then more without another word');
 });
 
 test('switches in place are left alone: a change on the map measures no name again and adds no element', () => {
-  const { LevelView } = replay.load(`${base}/level-view.ts`, { obsidian });
-  const view = Object.create(LevelView.prototype), made = [];
+  const { LevelSwitch } = replay.load(`${base}/level-switch.ts`, { obsidian });
+  const made = [];
   let measured = 0, x = 10;
   let zoom = '1';
   const larger = () => Math.min(2, Math.max(1, 0.9 / Number(zoom)));
@@ -667,30 +729,47 @@ test('switches in place are left alone: a change on the map measures no name aga
   const stageEl = { style: { getPropertyValue: () => zoom } };
   const at = (x, width) => ({ '--vam-name-x': `${x}px`, '--vam-name-y': '5px', '--vam-name-width': `${width}px` });
   const settings = { mapView: 'levels' }, zoneEls = new Map([['r', { label }]]);
+  let levels = 3;
+  const view = new LevelSwitch(
+    { session: () => ({ map: { nodes: [] } }), mapCanvas: () => ({ stageEl, zoneEls }), suspended: () => false, plugin: () => ({ settings }), edgeLayer: () => ({ zoneTreesNow: () => [{ rootId: 'r', kind: 'knowledge', ids: ['r', 'a'] }] }) },
+    { order: () => ['r'], flows: () => true, readable: () => true, levelsShown: () => levels, pickedBelow: () => false }
+  );
   Object.assign(view, {
-    host: { mapCanvas: () => ({ stageEl, zoneEls }), suspended: () => false, plugin: () => ({ settings }), edgeLayer: () => ({ zoneTreesNow: () => [{ rootId: 'r', kind: 'knowledge', ids: ['r', 'a'] }] }) },
-    map: { nodes: [] }, switchEls: [], switchesFor: '', labelWidths: new WeakMap(), keepSwitch() {},
-    drawSwitch() { const bar = { dataset: {}, css: null, setCssProps(css) { bar.css = { ...css }; }, isConnected: true, remove() { bar.isConnected = false; } }; made.push(bar); this.switchEls.push(bar); return bar; }
+    keep() {}, mayFold() {},
+    draw() { const bar = { dataset: {}, css: null, setCssProps(css) { bar.css = { ...css }; }, isConnected: true, remove() { bar.isConnected = false; } }; made.push(bar); this.els.push(bar); return bar; }
   });
-  view.placeSwitches();
-  view.placeSwitches();
+  view.place();
+  view.place();
   assert.deepEqual([made.length, measured, made[0].css], [1, 1, at(10, 100)]);
   x = 40;
-  view.placeSwitches();
+  view.place();
   assert.deepEqual([made.length, measured, made[0].css], [1, 1, at(40, 100)], 'a tree that moved takes its switch along');
   settings.mapView = 'all';
-  view.placeSwitches();
+  view.place();
   assert.deepEqual([made.length, measured, made[0].isConnected], [2, 1, false], 'the other view is a new switch');
   made[1].isConnected = false; // a new paint threw the stage away
-  view.placeSwitches();
+  view.place();
   assert.equal(made.length, 3);
+  levels = 2;
+  view.place();
+  assert.equal(made.length, 4, 'the third level was folded: the button says the other thing');
   // Zoomed out, the name is drawn larger: the place says so itself, whatever the zoom the name was measured at.
   zoom = '0.6';
   label.textContent = 'Longer tree';
-  view.placeSwitches();
+  view.place();
   assert.equal(measured, 2, 'a new name is measured');
-  assert.equal(Math.round(parseFloat(made[2].css['--vam-name-width'])), 100, 'its width is kept as at full size');
+  assert.equal(Math.round(parseFloat(made[3].css['--vam-name-width'])), 100, 'its width is kept as at full size');
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8');
   assert.match(css, /\.vam-level-switch \{[^}]*left: calc\(var\(--vam-name-x, 0px\) \+ var\(--vam-name-width, 0px\) \* min\(2, max\(1, calc\(0\.9 \/ var\(--vam-zoom, 1\)\)\)\)\)/);
   assert.match(css, /\.vam-tree-zone text \{ font-size: calc\(16px \* min\(2, max\(1, calc\(0\.9 \/ var\(--vam-zoom, 1\)\)\)\)\)/, 'the name grows by the same rule');
+});
+
+test('a map framed again by itself (the bar of the ticked cards takes room) stays at the tree it stands at', () => {
+  const { LevelView } = replay.load(`${base}/level-view.ts`, { obsidian });
+  const view = more => Object.assign(Object.create(LevelView.prototype), { trees: new Map([['a', {}], ['b', {}]]), framedRoot: 'b', framed: null, refit: false, ...more });
+  assert.equal(view({ refit: true }).stands(), 'b');
+  assert.equal(view({ framed: {} }).stands(), 'b', 'while its notes are still being read');
+  assert.equal(view({}).stands(), undefined, 'a map just opened looks for its tree');
+  assert.equal(view({ refit: true, framedRoot: 'gone' }).stands(), undefined);
+  assert.match(require('node:fs').readFileSync(`${__dirname}/../${base}/level-view.ts`, 'utf8'), /this\.anchor\.card\.id\) : this\.stands\(\)/);
 });

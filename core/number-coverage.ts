@@ -372,6 +372,9 @@ export function dropUncovered(
   return { text: out.join("\n"), removed: dropped.length, dropped };
 }
 
+/** A sentence that states an amount, also in words: 八成, 十萬, 三分之一, 翻倍. */
+const AMOUNT = /\d|[一二兩两三四五六七八九十百千][成倍十百千萬万億亿]|分之|翻倍|加倍|[過过一減减]半/;
+
 /** Earlier wordings of the marks, in notes already written. */
 const OLD_MARKS = ["（這頁太長，沒有讀）", "（这页太长，没有读）", "(this page was too long to read)"];
 
@@ -403,7 +406,7 @@ export function markUnreadSources(
     if (!missing.length) return false;
     const isNew = missing.some(key => !named.has(key));
     for (const key of missing) named.add(key);
-    return isNew || /\d/.test(sentence.normalize("NFKC").replace(CITE, ""));
+    return isNew || AMOUNT.test(sentence.normalize("NFKC").replace(CITE, ""));
   };
   const out = lines.map((line, at) => {
     if (!code[at] && /^\s*#{1,3}\s/.test(line)) named = new Set();

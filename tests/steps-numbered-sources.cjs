@@ -111,17 +111,22 @@ test('with numbers, the page sentences stand under their source, and a source ad
   assert.match(out, /\[\^2\]: \[a\.org\]\(https:\/\/a\.org\/x\)\n {4}原文：「本季東區一樓店面平均月租為每坪 3,200 元。」/);
 });
 
-// The first full research after the numbers came back (2026-12-24): eleven names stood in the text right before their number.
-test('the name of a source goes also in the middle of a line and at the end of a cell without a stop', () => {
-  const [wide, fed, econ, loss] = ['https://openstax.org/books/economics/2-1-how-individuals-make-choices', 'https://www.stlouisfed.org/open-vault/2020/march/three-ways-think-like-an-economist', 'https://www.econlib.org/library/Columns/y2007/Whitman.html', 'https://ideas.repec.org/a/v107y2025.html'];
-  const list = `\n\n### 來源\n\n- [Three Ways（St. Louis Fed）](${fed})\n- [Loss aversion is not robust: A re-meta-analysis](${loss})`;
-  assert.equal(text(`有代價。[OpenStax 2.1](${wide})\n\n| 工具 | 錯 |\n|---|---|\n| 機會成本 | 漏掉等候時間 [OpenStax 2.1](${wide}) |\n| 誘因 | 人會怎麼做？[Econlib](${econ}) |\n| 規則 | 忽略後果 [Econlib](${econ}) |`), '有代價。[^1]\n\n| 工具 | 錯 |\n|---|---|\n| 機會成本 | 漏掉等候時間[^1] |\n| 誘因 | 人會怎麼做？[^2] |\n| 規則 | 忽略後果[^2] |');
-  assert.equal(text(`欲望無限。[St. Louis Fed](${fed}) 因為要選，就得放棄。不高於 1.0。[Loss aversion is not robust](${loss}) 作者據此質疑。${list}`), '欲望無限。[^1] 因為要選，就得放棄。不高於 1.0。[^2] 作者據此質疑。');
+// The first full research after the numbers came back (2026-12-24) had names left in the text right before their number.
+test('a source the note clearly cites goes also at the end of a cell or a line without a stop', () => {
+  const wide = 'https://openstax.org/books/economics/2-1-how-individuals-make-choices';
+  const econ = 'https://www.econlib.org/library/Columns/y2007/Whitman.html';
+  assert.equal(text(`有代價。[OpenStax 2.1](${wide})\n\n也有反應。[Econlib](${econ})\n\n| 工具 | 錯 |\n|---|---|\n| 機會成本 | 漏掉等候時間 [OpenStax 2.1](${wide}) |\n| 規則 | 忽略後果 [Econlib](${econ}) |`), '有代價。[^1]\n\n也有反應。[^2]\n\n| 工具 | 錯 |\n|---|---|\n| 機會成本 | 漏掉等候時間[^1] |\n| 規則 | 忽略後果[^2] |');
   assert.equal(text(`他們的問題不同：[a.org](${A}#:~:text=x)`), '他們的問題不同：[^1]', 'a link the program put there');
 });
 
-test('a name the words before it ask for stays', () => {
+test('a name that may be the subject or the answer is never taken: one name too many reads better than a sentence without one', () => {
   const clear = `有上限。[Notion](${A})`;
-  for (const words of ['小團隊推薦', '改用', '例子取自', '分類依', '開發商是', 'We recommend using']) assert.equal(text(`${clear}\n\n${words} [Notion](${A})`), `有上限。[^1]\n\n${words} Notion[^1]`);
-  assert.equal(text(`筆記工具很多。[Notion](https://www.notion.so/product) 適合團隊。`), '筆記工具很多。Notion[^1] 適合團隊。', 'the front pages of a product');
+  for (const words of ['小團隊推薦', '改用', '例子取自', '開發商是', '得獎者包括', '最受歡迎的工具：', 'The winner was', 'Microsoft later bought']) assert.equal(text(`${clear}\n\n${words} [Notion](${A})`), `有上限。[^1]\n\n${words} Notion[^1]`);
+  for (const [before, name, url, after] of [
+    ['共有兩家公司。', 'OpenAI', 'https://openai.com/index/gpt-4-research', ' 在 2023 年推出 GPT-4。'],
+    ['有兩類資料庫。', 'Neo4j', 'https://neo4j.com/docs/what-is-neo4j.html', ' 使用 Cypher。'],
+    ['兩篇論文結論相反。', 'Loss aversion is not robust', 'https://a.org/z', ' 認為效果不穩。'],
+    ['| 誰推出？ | 美國公司 ', 'Stripe', 'https://stripe.com/blog/payment-api-design', ' |'],
+    ['| 誰推出？', 'Stripe', 'https://stripe.com/blog/payment-api-design', ' |']
+  ]) assert.equal(text(`${before}[${name}](${url})${after}`), `${before}${name}[^1]${after}`);
 });

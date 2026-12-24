@@ -79,7 +79,7 @@ const LEAD = /^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?/;
 const SENTENCE_END = /(?:[。！？；!?…」』）)”"]|[^\s.]{2}\.|\[\^[^\]\s]+\])$/;
 /** Words that need the name after them: `例子取自 [Lander](a)`, `推薦 [Notion](a)`. */
 const WANTS_A_NAME =
-  /(?:[依按自見见是為为叫稱称用選选在到與与和或像如從从讀读看找問问給给對对把被]|(?<![理事])由|(?<![證证數数])[據据]|(?<![對对])照|參考|参考|推薦|推荐|下載|下载|\b(?:a|an|and|as|at|by|from|in|is|of|on|or|see|the|to|use|using|via|with))$/i;
+  /(?:[依按自見见是為为叫稱称用選选在到與与和或像如從从讀读看找問问給给對对把被]|(?<![理事])由|(?<![證证數数])[據据]|(?<![對对])照|參考|参考|推薦|推荐|下載|下载|包括|包含|[：:]|\b(?:a|an|and|as|at|by|from|in|is|of|on|or|see|the|to|use|using|via|with))$/i;
 const ENDS = /^[ \t]*(?:$|\||[。，；、,.;）)（(])/;
 const POINTING = /^(?:此文|本文|這篇|这篇|該文|该文|這裡|这里|此處|此处|here|this (?:page|article))$/i;
 /** A table column that holds sources and nothing else. */
@@ -117,9 +117,10 @@ function isPublisher({ title, url }: Link): boolean {
   return isArticle && name.length > 2 && !/[^\x20-\x7e]/.test(title) && host.split(".").slice(0, -1).includes(name);
 }
 
-/** `Loss aversion is not robust` for the page listed as `Loss aversion is not robust: A re-meta-analysis`; a short name may be a product. */
-const isWorkTitle = (title: string, entry: string): boolean =>
-  title.trim().split(/\s+/).length > 3 && entry.includes(lower(title));
+/** `OpenStax 2.1`, `Porter et al., 2022`, a whole title: written to say where something stands, not to name a thing. */
+const isReference = ({ title }: Link): boolean =>
+  /(?<!\d)(?:1[89]|20)\d{2}(?!\d)|(?<![\d.])\d+\.\d+|第.{1,4}[章節节]|\bet al\b/.test(title) ||
+  title.trim().split(/\s+/).length > 3;
 
 /** Where the sources section is: its heading, and one past its last line. */
 function sectionAt(
@@ -255,18 +256,8 @@ export function numberSources(detail: string, { language, template, own = "" }: 
         clearly.add(webUrlKey(match[2] ?? match[3]));
     }
   });
-  // How the sources section calls each page.
-  const entryOf = new Map<string, string>();
-  if (listed)
-    for (const line of lines.slice(listed.from + 1, listed.to))
-      for (const url of new Set(webUrlsIn(line))) {
-        const key = webUrlKey(url);
-        if (!entryOf.has(key)) entryOf.set(key, lower(line.replace(LINK, "$1").replace(/https?:\/\/\S+/g, "")));
-      }
   const isSource = (link: Link): boolean =>
-    isBareName(link) ||
-    (!spoken.includes(lower(link.title)) &&
-      (clearly.has(link.key) || isPublisher(link) || isWorkTitle(link.title, entryOf.get(link.key) ?? "")));
+    isBareName(link) || (clearly.has(link.key) && !spoken.includes(lower(link.title)));
 
   const beside = (at: number, step: 1 | -1): string => {
     let to = at + step;
@@ -354,7 +345,10 @@ export function numberSources(detail: string, { language, template, own = "" }: 
                 link =>
                   saysNothing(link.title) ||
                   isOurs(link) ||
-                  (!WANTS_A_NAME.test(said.trimEnd()) && /\s$/.test(said) && isSource(link))
+                  (!WANTS_A_NAME.test(said.trimEnd()) &&
+                    /\s$/.test(said) &&
+                    isSource(link) &&
+                    (isPublisher(link) || isReference(link)))
               )));
       rest = after;
       if (citation) {

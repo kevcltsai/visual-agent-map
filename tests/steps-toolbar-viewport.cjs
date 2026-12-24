@@ -725,7 +725,7 @@ test('applyInitialViewport lifts a saved viewport only on the first paint of a m
 
 test('render order: toolbar overlay before the viewport, zoom controls in a second overlay after it', () => {
   const source = read('experiences/visual-map/view.ts');
-  const render = source.slice(source.indexOf('  render(): void {'));
+  const render = source.slice(source.indexOf('  render(step = false): void {'));
   const at = text => render.indexOf(text);
   assert.ok(at('const overlay = canvas.createDiv("vam-canvas-overlay");') > at('this.mapCanvas.viewportEl = canvas.createDiv("vam-viewport");'));
   assert.ok(at('canvas.insertBefore(overlay, this.mapCanvas.viewportEl);') > at('const overlay = canvas.createDiv("vam-canvas-overlay");'));

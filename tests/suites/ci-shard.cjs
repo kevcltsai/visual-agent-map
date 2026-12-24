@@ -311,6 +311,10 @@ test('merge gate: a product change says what was seen when it was opened and whe
   assert.match(refuse(opened, broke, 'big | not needed', rounds), /big map/);
   assert.equal(refuse(opened, broke, 'big | not needed: one label, no list behind it', rounds), '');
   assert.match(refuse(opened, broke, big, 'rounds | 1 | one card still jumps'), /has to find nothing/);
+  assert.equal(refuse('opened | 移除卡片 | 都還在 | Linux', 'broke | 連按復原 | 都回來', big, 'rounds | 2 | 沒有問題'), '');
+  assert.match(refuse('opened | <what you did> | <what you saw> | Linux or Mac', broke, big, rounds), /done and seen/, 'the pattern itself says nothing');
+  assert.match(refuse(opened, broke, big, 'rounds | 2 | nothing new, one card still jumps'), /has to find nothing/);
+  assert.match(refuse(opened, 'none - no reason to try the rest'), /tried to break it/);
   assert.match(refuse('none'), /needs a reason/);
   assert.equal(refuse('none - only a type that no screen shows'), '');
 });

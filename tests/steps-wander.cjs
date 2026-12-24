@@ -92,3 +92,9 @@ test('wander: a big map has the asked number of cards, and a window that stops a
   assert.deepEqual(stalled(900), []);
   assert.match(stalled(3700)[0].text, /3\.7 秒/);
 });
+test('wander: a card that stays "running" after a batch is counted, one that ends is not', async () => {
+  const { neverDone } = await load('play');
+  const app = list => ({ files: () => (list.length > 1 ? list.shift() : list[0]) }), on = { 'a.md': '---\nstatus: running\n---', 'b.md': '---\nstatus: completed\n---' };
+  assert.equal(await neverDone(app([on]), 1, 3), 1);
+  assert.equal(await neverDone(app([on, {}, on, {}]), 1, 3), 0);
+});

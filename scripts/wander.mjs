@@ -33,13 +33,15 @@ async function run() {
     const began = Date.now();
     if (own) await openOnLinux(vault, process.env.VAM_OBSIDIAN);
     const app = await openApp(vault);
-    await app.build(Number(options.cards ?? 60));
+    const earlier = options.replay ? JSON.parse(readFileSync(resolve(options.replay), "utf8")) : {};
+    const cards = Number(options.cards ?? earlier.cards ?? 60);
+    await app.build(cards); // A fault of a big map shows again only on a big map.
     const ready = Date.now(), until = options.time ? ready + Number(options.time) * 1000 : Infinity;
     if (options.replay) return await again(app, resolve(options.replay), out, until);
     const seed = Number(options.seed ?? 1), rounds = Number(options.rounds ?? 3), found = new Map();
     let steps = 0;
     // Written after every finding: what was found before a crash stays. "stopped" goes away only at the end of the run.
-    const save = stopped => writeFileSync(join(out, `found-${seed}.json`), JSON.stringify({ seed, rounds, steps, seconds: Math.round((Date.now() - ready) / 1000), setup: Math.round((ready - began) / 1000), ...(stopped ? { stopped } : {}), found: [...found.values()] }, null, 1));
+    const save = stopped => writeFileSync(join(out, `found-${seed}.json`), JSON.stringify({ seed, rounds, cards, steps, seconds: Math.round((Date.now() - ready) / 1000), setup: Math.round((ready - began) / 1000), ...(stopped ? { stopped } : {}), found: [...found.values()] }, null, 1));
     save({ text: "還沒跑完" });
     try { for (let round = 0; round < rounds && Date.now() < until; round++) {
       steps += await explore(app, {

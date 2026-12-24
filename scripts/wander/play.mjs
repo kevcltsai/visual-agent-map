@@ -24,6 +24,22 @@ async function play(app, step, before) {
   return { screen, files, found: [...judge(step, before.screen, screen, names, app.errors().slice(errors)), ...stalled(await app.inApp(longestStall))] };
 }
 
+/** Waits for the cards AI is on. 0 when all ended (done, failed or stopped); how many still say "running" when none ended for a minute. */
+export async function neverDone(app, wait = 2000, patience = 30) {
+  const running = () => Object.entries(app.files()).filter(([path, text]) => path.endsWith(".md") && /^status: running$/m.test(text)).map(([path]) => path).join();
+  let last = running();
+  for (let still = 0, none = 0; still < patience; ) {
+    await delay(wait);
+    const now = running();
+    // Between two cards of a batch nothing may run for a moment.
+    if (!now && ++none === 3) return 0;
+    if (now) none = 0;
+    still = now === last ? still + 1 : 0;
+    last = now;
+  }
+  return last ? last.split(",").length : 0;
+}
+
 const start = async (app, view) => { await app.reset(view); return { screen: await app.inApp(readScreen), files: app.files() }; };
 
 /** One round of new random steps. `onFound` gets each kind of fault once, with the steps that led to it. */
@@ -44,6 +60,8 @@ export async function explore(app, { seed, round, steps, view, until, many, onFo
     now = result;
     last = step;
   }
+  const waiting = many ? await neverDone(app) : 0;
+  if (waiting) await onFound({ key: "研究沒做完", rule: "研究沒做完", text: `${waiting} 張一直停在研究中`, seed, round, view, steps: [...played] });
   return played.length;
 }
 

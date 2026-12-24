@@ -56,7 +56,7 @@ test('dispose stops everything and later begin returns null', () => {
 });
 
 test('the module imports neither obsidian nor the view', () => {
-  for (const file of ['topic-run', 'research-charts', 'topic-synthesis', 'research-guard', 'research-proof', 'research-image', 'research-write', 'topic-run-ports']) {
+  for (const file of ['topic-run', 'research-charts', 'topic-synthesis', 'research-guard', 'ai-note-write', 'research-proof', 'research-image', 'research-write', 'topic-run-ports']) {
     const src = fs.readFileSync(path.join(__dirname, '..', `experiences/visual-map/${file}.ts`), 'utf8');
     assert.doesNotMatch(src, /from\s+["']obsidian["']/); assert.doesNotMatch(src, /from\s+["'][^"']*view["']/);
     if (file !== 'topic-run') assert.doesNotMatch(src, /from\s+["']\.\/topic-run["']/, `${file} does not import topic-run`);

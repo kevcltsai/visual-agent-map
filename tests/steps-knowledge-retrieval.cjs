@@ -455,7 +455,7 @@ test('wiring: the new code stays out of map-search.ts and the files that must no
   const root = path.join(__dirname, '..');
   const read = f => fs.readFileSync(path.join(root, f), 'utf8');
   assert.equal(/knowledge-retrieval|KnowledgeIndex/.test(read('experiences/visual-map/map-search.ts')), false);
-  for (const name of fs.readdirSync(path.join(root, 'experiences/visual-map')).filter(n => /^(map-chat|living-node|run-all|topic-run|topic-synthesis|research-charts|research-guard|research-proof|research-image|research-write|argument-run)/.test(n) && n.endsWith('.ts')))
+  for (const name of fs.readdirSync(path.join(root, 'experiences/visual-map')).filter(n => /^(map-chat|living-node|run-all|topic-run|topic-synthesis|research-charts|research-guard|ai-note-write|research-proof|research-image|research-write|argument-run)/.test(n) && n.endsWith('.ts')))
     assert.equal(/knowledge-retrieval|KnowledgeIndex/.test(read(`experiences/visual-map/${name}`)), false, name);
   const source = read('experiences/visual-map/knowledge-retrieval.ts');
   assert.equal(/\.(write|modify|create|process|trash|delete)\(|setInterval|registerEvent|\.on\(/.test(source), false, 'no write, no watcher');

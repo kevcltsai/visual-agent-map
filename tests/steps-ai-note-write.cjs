@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { load, fixture, topicNote, obsidian } = require('./support.cjs');
-const { AiNoteWriter, aiWriteRefusal } = load('experiences/visual-map/ai-note-write.ts', { obsidian });
+const { AiNoteWriter, NoteTextWriter, aiWriteRefusal } = load('experiences/visual-map/ai-note-write.ts', { obsidian });
 
 async function setup(over = {}) {
   const { repo, app, contents } = fixture('en');
@@ -219,6 +219,109 @@ test('a write whose caller has nothing to write after all leaves the file, and o
   await s.untouched({ content: () => undefined }, 'refused');
   assert.equal((await s.writer.write(s.job({ keepsOtherHistories: true }))).answer, 'written');
   assert.deepEqual(s.cleared, []);
+});
+
+test('a backup the job asks for comes before everything else; when it fails nothing is read, written or queued', async () => {
+  const s = await setup();
+  await s.untouched({ backup: async () => false }, 'backup_failed');
+  assert.deepEqual(s.order, []);
+  await s.writer.write(s.job({ backup: async () => { s.order.push('backup'); return true; } }));
+  assert.deepEqual(s.order.slice(0, 2), ['backup', 'queue']);
+});
+
+// ---- a change of the note's own text (the texts of a tab) -------------------------------------------------------------------------
+async function texts() {
+  const s = await setup();
+  s.contents.set(s.note, `${s.raw().trimEnd()}\n\nTAB: old\n`);
+  s.backups = [];
+  s.host = {
+    repository: () => s.repo,
+    readRaw: async () => s.raw(),
+    backupNote: async (_path, content) => { s.backups.push(content); return { ok: true }; },
+    isLocked: raw => /^ai-locked: true$/m.test(raw)
+  };
+  s.texts = new NoteTextWriter(s.host);
+  const tab = raw => /^TAB: (.*)$/m.exec(raw)?.[1];
+  const put = (raw, text) => raw.replace(/^TAB: .*$/m, `TAB: ${text}`);
+  s.type = change => s.contents.set(s.note, change(s.raw()));
+  s.change = (extra = {}) => s.texts.change({
+    path: s.note, name: 'Cost', build: raw => put(raw, 'new'), replaces: raw => tab(raw) !== undefined,
+    putBack: (now, from, to) => (tab(now) === tab(from) ? put(now, tab(to)) : null), ...extra
+  });
+  s.stays = async (extra, answer) => {
+    const before = s.raw();
+    assert.equal((await s.change(extra)).answer, answer);
+    assert.equal(s.raw(), before);
+  };
+  return s;
+}
+
+test('a text change is backed up, written, and undone and redone byte for byte', async () => {
+  const s = await texts();
+  const before = s.raw();
+  const out = await s.change();
+  const after = s.raw();
+  assert.equal(out.answer, 'written');
+  assert.equal(out.undo.name, 'Cost');
+  assert.match(after, /TAB: new/);
+  assert.deepEqual(s.backups, [before]);
+  await out.undo.undo();
+  assert.equal(s.raw(), before);
+  await out.undo.redo();
+  assert.equal(s.raw(), after);
+});
+
+test('undo of a note written again since takes back only the change; when its own text was changed since it refuses and leaves the note', async () => {
+  const s = await texts();
+  const { undo } = await s.change();
+  s.type(raw => raw.replace('Rent is 12.', 'Rent is 99, says the user.'));
+  await undo.undo();
+  assert.match(s.raw(), /TAB: old/);
+  assert.match(s.raw(), /Rent is 99, says the user\./);
+  s.type(raw => raw.replace('TAB: old', 'TAB: mine'));
+  const mine = s.raw();
+  await assert.rejects(undo.redo());
+  assert.equal(s.raw(), mine);
+});
+
+test('a text change answers why nothing was written: unchanged, locked, stopped, gone, backup_failed', async () => {
+  const s = await texts();
+  await s.stays({ build: raw => raw }, 'unchanged');
+  await s.stays({ stopped: () => true }, 'stopped');
+  assert.equal(s.backups.length, 0);
+  s.host.backupNote = async () => ({ ok: false });
+  await s.stays({}, 'backup_failed');
+  s.host.backupNote = async () => { throw new Error('disk full'); };
+  await s.stays({}, 'backup_failed');
+  s.type(raw => raw.replace('---\n', '---\nai-locked: true\n'));
+  await s.stays({}, 'locked');
+  s.app.vault.getAbstractFileByPath = () => null;
+  await s.stays({}, 'gone');
+  await assert.rejects(s.texts.restore(s.note, raw => raw));
+});
+
+test('the lock is against the AI: the user\'s own change of a locked card is written', async () => {
+  const s = await texts();
+  s.type(raw => raw.replace('---\n', '---\nai-locked: true\n'));
+  assert.equal((await s.change({ byUser: true })).answer, 'written');
+});
+
+test('a text change over a file that changed meanwhile is built again on the new text; one that never rests is left alone', async () => {
+  const s = await texts();
+  let typed = 0;
+  s.host.backupNote = async () => { if (!typed++) s.type(raw => `${raw}typed meanwhile\n`); return { ok: true }; };
+  assert.equal((await s.change()).answer, 'written');
+  assert.match(s.raw(), /TAB: new\ntyped meanwhile/);
+  s.host.backupNote = async () => { s.type(raw => `${raw}again ${typed++}\n`); return { ok: true }; };
+  assert.equal((await s.change({ build: raw => raw.replace('TAB: new', 'TAB: third') })).answer, 'edited');
+  assert.doesNotMatch(s.raw(), /TAB: third/);
+});
+
+test('a stop between the backup and the write keeps the text', async () => {
+  const s = await texts();
+  let stop = false;
+  s.host.backupNote = async () => { stop = true; return { ok: true }; };
+  await s.stays({ stopped: () => stop }, 'stopped');
 });
 
 test('the module stands below the features: no obsidian, no view, no feature', () => {

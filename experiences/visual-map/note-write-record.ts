@@ -3,7 +3,8 @@ import { frontmatter } from "../../core/repository-frontmatter";
 import { MERGE_DONE_NOTICE_MS } from "./merge-flow";
 import { backgroundResultNotice, lateUndoNotice, type BackgroundAction } from "../../ui/background-run";
 import { noteLanguageOf, outputStructure, t, type ContentLanguage } from "../../i18n";
-import { TFile } from "obsidian";
+import { parseYaml, TFile } from "obsidian";
+import { noteTextAiLocked } from "../../note-values";
 import { noteUndoStep, type ExactBytes } from "./note-undo";
 import { type MapDocument } from "../../map-model";
 import { History, joinCardUndo, type CardUndoItem } from "../../map-history";
@@ -13,7 +14,7 @@ import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import type { UpdateMode } from "../../ai/note-style-recipe";
 import { justDoneOf, type JustDone } from "./just-done";
-import { AiNoteWriter } from "./ai-note-write";
+import { AiNoteWriter, NoteTextWriter } from "./ai-note-write";
 import { backupNoteFile } from "./note-backup";
 import { type QueuedCharts, type WritebackHooks } from "./topic-run";
 import type { CardWatch } from "./research-flow";
@@ -48,6 +49,13 @@ export class NoteWriteRecord {
     repository: () => this.plugin.repo,
     mutate: () => work => this.plugin.mutate(work),
     clearOtherHistory: () => this.host.clearOtherViewHistories()
+  });
+  /** The changes of a note's own text (the texts of a tab), and the one backup of a card before a run replaces its text. */
+  readonly texts = new NoteTextWriter({
+    repository: () => this.plugin.repo,
+    readRaw: path => this.writebackHooks().readRaw!(path),
+    backupNote: (path, content) => this.bookBackupNote(path, content),
+    isLocked: raw => noteTextAiLocked(raw, parseYaml)
   });
   constructor(private readonly host: NoteWriteRecordHost) {}
   private get plugin(): VisualAgentMapPlugin {

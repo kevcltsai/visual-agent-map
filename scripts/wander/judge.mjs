@@ -21,8 +21,9 @@ export function judge(step, before, after, files, errors) {
     if (before.leaf === "map" && !["button", "menu", "double", "click"].includes(step.kind)) add("離開了心智圖", after.leaf);
     return found;
   }
+  // The same card under its new name is no jump.
   const place = screen => screen.read || "整張圖";
-  const jump = before.map !== after.map ? `換到別張圖 ${after.map}` : before.face !== after.face ? `${before.face} → ${after.face}` : before.read !== after.read ? `${place(before)} → ${place(after)}` : "";
+  const jump = before.map !== after.map ? `換到別張圖 ${after.map}` : before.face !== after.face ? `${before.face} → ${after.face}` : before.read !== after.read && !(before.readId && before.readId === after.readId) ? `${place(before)} → ${place(after)}` : "";
   // Only the switch leaves 逐層看, and the tools a user starts by hand: never the AI, a run, a menu or a key.
   if (before.face !== "全開" && after.face === "全開" && before.map === after.map && after.trees && (after.chose === "levels" ? !after.tool || step.kind === "say" : step.text !== "編輯")) add("自己跳到摘要全開", `${before.face} → 全開`);
   // The text of a frame or bracket is typed on the map's own cards. A press elsewhere or Escape ends the typing, and 逐層看 comes back:
@@ -43,7 +44,9 @@ export function judge(step, before, after, files, errors) {
   if (before.face === after.face && LOOKS.has(step.kind) && !["map", "size"].includes(step.kind))
     for (const panel of ["chat", "note", "list"]) if (before.panels[panel] && !after.panels[panel] && !(panel === "list" && jump)) add("面板自己關了", panel);
   if (!before.typing && after.typing && !/search|chat/.test(after.typing) && !after.overlay && LOOKS.has(step.kind) && !["size", "map", "outside"].includes(step.kind)) add("自己進入編輯", after.typing);
-  if (files.length && !before.typing && ((LOOKS.has(step.kind) && step.kind !== "map") || escape)) add("只是看卻改了內容", files.slice(0, 3).join("；"));
+  // A book being made keeps its own record in the map while the user looks around.
+  const touched = files.filter(file => file !== "Map.md bookPipeline");
+  if (touched.length && !before.typing && ((LOOKS.has(step.kind) && step.kind !== "map") || escape)) add("只是看卻改了內容", touched.slice(0, 3).join("；"));
   if (after.count < before.count && before.map === after.map && !["menu", "button", "key", "drag", "tab"].includes(step.kind)) add("卡片變少", `${before.count} → ${after.count}`);
   if (!after.read && !after.cards && before.cards && !["pan", "zoom", "wheel", "button", "size"].includes(step.kind)) add("畫面上一張卡都沒有", `${before.cards} → 0`);
   for (const text of after.covered) if (!before.covered.includes(text)) add("按鈕被蓋住", text);

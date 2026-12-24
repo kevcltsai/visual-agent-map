@@ -20,7 +20,7 @@ export function readScreen() {
   const tools = `.vam-toolbar button,.vam-zoom-controls button,${reading ? "" : ".vam-level-switch button,"}.vam-read-pick button,.vam-map-chat-close`;
   const covered = overlay ? [] : all(tools).flatMap(element => {
     const top = onTop(element);
-    if (!top || element.contains(top) || top.contains(element) || top.closest(".notice,.tooltip,[class*=popover]")) return [];
+    if (!top || element.contains(top) || top.contains(element) || top.closest(".notice,.tooltip,[class*=popover],.modal-container")) return [];
     return [`${name(element)} ← ${(top.className?.toString() || top.tagName).slice(0, 50)}`];
   });
   const viewport = leaf.map?.viewport, spot = camera => camera ? [Math.round(camera.x), Math.round(camera.y), Number(camera.zoom.toFixed(2))] : null,
@@ -33,7 +33,7 @@ export function readScreen() {
     // The view the user chose, whether it has a tree to show, and a tool that works on the map's own cards (levels/map-tools.ts).
     chose: leaf.plugin?.settings.mapView ?? "", trees: (leaf.edgeLayer?.zoneTreesNow?.() ?? []).filter(({ kind, ids }) => kind !== "book" && ids.length > 1).length,
     tool: !!(leaf.presentationSession?.presentation || leaf.branchFocusView?.branchFocus || leaf.summaries?.drawing || leaf.textNodes?.linkingTextId || leaf.imageAnchors?.placing || leaf.imageAnchors?.picking),
-    read: reading?.querySelector(".vam-read-title")?.textContent ?? "",
+    read: reading?.querySelector(".vam-read-title")?.textContent ?? "", readId: (reading && leaf.levels?.readingId) || "",
     picked: [...(picks?.multiSelected ?? [])].sort(), picking: !!picks?.multiSelectMode,
     typing: typing ? (active.className || active.tagName).toString().split(" ")[0] : "",
     modal: all(".modal", document).map(element => element.innerText.trim().slice(0, 60).replace(/\s+/g, " ")).at(-1) ?? "", popover: all("[class*=popover]", document).length,

@@ -191,3 +191,11 @@ test('verify: the reader of the pictures gets one fixed question and nothing abo
   assert.equal(asked[1], '你覺得這個畫面怎麼樣？');
   assert.doesNotMatch(asked[0], /問題|毛病|錯|壞|檢查|審查/);
 });
+
+test('wander judge: a card under its new name is no jump, and a book being made may write its record; a real jump or change still counts', async () => {
+  const cmd = { kind: 'cmd', text: '人流', where: '左邊的樹' };
+  assert.deepEqual(await rules(cmd, { read: '新卡片', readId: 'a' }, { read: '？', readId: 'a' }), []);
+  assert.deepEqual(await rules(cmd, { read: '租金', readId: 'a' }, { read: '人流', readId: 'b' }), ['畫面跳走']);
+  assert.deepEqual(await rules(cmd, {}, { look: 'b' }, ['Map.md bookPipeline']), []);
+  assert.deepEqual(await rules(cmd, {}, { look: 'b' }, ['Map.md bookPipeline', 'Map.md canvasItems']), ['只是看卻改了內容']);
+});

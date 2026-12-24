@@ -4710,6 +4710,15 @@ integrationTest('apply automatically: a map with only a picture counts as empty,
   await h.view.historyTravel.travel(false); assert.equal(h.view.map.nodes.length, 0, 'still one undo step'); assert.equal(h.view.map.canvasItems.length, 1);
 });
 
+integrationTest('first cards beside what lay on the map: a text of several lines counts whole, a card of the user or another map stops the move', async () => {
+  const h = await harness({ empty: true }); await h.view.mapWrite.hydrate(); const { chatReplyLayout: layout } = h.view; const batch = { tidy: (_reply, work) => work() }; const node = (id, x, y) => ({ id, path: `${id}.md`, parentId: null, x, y, collapsed: false });
+  const at = (map, created = ['n'], before = async () => {}) => { h.view.map.canvasItems = map.items; h.view.map.nodes = map.nodes; const { id } = h.view.map; const reply = { anchor: { id, path: h.view.path }, run: { created } }; return layout.clearOfPictures(reply, { tidy: async (_reply, work) => { await before(); await work(); } }).then(() => h.view.map.nodes.map(item => item.x)); };
+  const text = { id: 't', kind: 'text', text: 'many lines', x: 0, y: 0 }; layout.host.cardHeightOf = () => id => id === 't' ? 400 : 100; void batch;
+  eq(await at({ items: [text], nodes: [node('n', 0, 300)] }), [380], 'its lower lines too'); eq(await at({ items: [text], nodes: [node('n', 0, 500)] }), [0]);
+  eq(await at({ items: [text], nodes: [node('n', 0, 300)] }, ['n'], async () => { h.view.map.nodes.push(node('mine', 40, 300)); }), [0, 40]);
+  eq(await at({ items: [text], nodes: [node('n', 0, 300)] }, ['n'], async () => { h.view.map.id = 'other'; }), [0]);
+});
+
 const undoRig = async (options = {}) => {
   const h = await harness(options); await h.view.mapWrite.hydrate(); h.repaint(); const chat = h.view.chat; const at = new Map(); chat.host.replyUndoState = step => at.get(step) ?? 'other';
   const events = []; chat.messages.push({ role: 'user', text: 'Q', lines: [] }, { role: 'assistant', text: '', lines: [], streaming: true });

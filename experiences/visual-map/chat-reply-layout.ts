@@ -184,27 +184,38 @@ export class ChatReplyLayout {
         if (local && !reply.stopped && !ringed && !focuses) this.showAdded(run.created);
       });
     }
-    if (!this.closed && this.path === anchor.path && this.map?.id === anchor.id)
-      await this.clearOfPictures(reply, batch, focuses);
+    await this.clearOfPictures(reply, batch);
   }
   /** The first cards of a map that only held pictures or texts stand to the right of these, never on top of them. */
-  private async clearOfPictures(reply: ChatReply, batch: ChatReplyBatch, focuses: boolean): Promise<void> {
-    const { created } = reply.run;
-    const { map } = this;
-    if (!map || !this.madeWhole(map, created) || this.stepAside(map) <= 0) return;
+  private async clearOfPictures(reply: ChatReply, batch: ChatReplyBatch): Promise<void> {
+    const { anchor, run } = reply;
+    const covers = (map: MapDocument | null): boolean =>
+      !!map &&
+      !this.closed &&
+      this.path === anchor.path &&
+      map.id === anchor.id &&
+      this.madeWhole(map, run.created) &&
+      this.stepAside(map) > 0;
+    if (!covers(this.map)) return;
     await batch.tidy(reply, async () => {
-      await this.host.mapChange(now => {
-        const step = this.stepAside(now);
-        for (const node of now.nodes) node.x += step;
+      // Another map, or a card of the user, may have come while this waited for its turn.
+      if (!covers(this.map)) return;
+      await this.host.mapChange(map => {
+        const step = this.stepAside(map);
+        for (const node of map.nodes) node.x += step;
       }, false);
-      if (!focuses) this.showAdded(created);
+      // Also after a reply that went to one card: that card is not where the view went any more.
+      this.showAdded(run.created);
     });
   }
   /** How far right the cards go to clear what lay on the map before them; 0 when they stand clear, or hang on a picture. */
   private stepAside({ nodes, canvasItems = [] }: MapDocument): number {
     if (imageRoots(canvasItems, nodes).size || ringMemberIds(nodes, canvasItems).size) return 0;
     const loose = canvasItems.flatMap(item => {
-      if (isTextItem(item)) return [{ x: item.x, y: item.y, w: item.width ?? TEXT_NODE_WIDTH, h: TEXT_NODE_HEIGHT }];
+      if (isTextItem(item))
+        return [
+          { x: item.x, y: item.y, w: item.width ?? TEXT_NODE_WIDTH, h: this.cardHeightOf(item.id) ?? TEXT_NODE_HEIGHT }
+        ];
       return isAnnotatedImage(item) || item.kind === "image" ? [item as ImageItem] : [];
     });
     const covered = visibleNodes(nodes).some(({ id, x, y, width }) => {

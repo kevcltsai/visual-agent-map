@@ -28,6 +28,8 @@ import { LEVEL_FOOT, LEVEL_TOP, saidLayout, type Heights, type LevelBox, type Wh
 
 /** The tabs of a tree (plain-tab-bar.ts) stand right of it. */
 export const BESIDE = 40;
+/** Less than a row of cards is no reason for columns that are less even. */
+const CLEARLY = 40;
 /** The title of a topic with what is around its words, and one line of its conclusion. */
 const TOPIC_AROUND = 120;
 const TOPIC_LINE = 25.6;
@@ -147,6 +149,8 @@ export class WholeMeasure {
           : size === "above"
             ? Math.min(3, cut + 1)
             : Math.max(3, Math.floor((room / zoom - TOPIC_AROUND) / TOPIC_LINE));
+        // Of those that fit the earlier one, with its evener columns, unless another makes the tree clearly lower.
+        let fits: typeof nearest | null = null;
         for (const column of tight ? columnsFor(tight) : wide)
           for (const narrow of [false, true]) {
             let best = { same: whole, tall: Infinity };
@@ -159,9 +163,10 @@ export class WholeMeasure {
               const tall = Math.max(...layouts.map(layout => layout.height)) * zoom;
               if (tall < best.tall - 1) best = { same, tall };
             }
-            if (best.tall <= room) return best.same;
+            if (best.tall <= room && (!fits || best.tall < fits.tall - CLEARLY)) fits = best;
             if (!cut && zoom === 1 && best.tall < nearest.tall - 1) nearest = best;
           }
+        if (fits) return fits.same;
       }
     return nearest.same;
   }

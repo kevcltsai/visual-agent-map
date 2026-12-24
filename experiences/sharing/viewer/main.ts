@@ -14,17 +14,11 @@ import { arrangeMapWithRings, ringOutwardDirections, ringTreeIds } from "../../.
 import { isBranchDirection } from "../../../layouts/compose";
 import { withTextParents } from "../../../map-graph";
 import { boundaryBounds, type AnnotatedImageItem, type CanvasItem, type TextItem } from "../../visual-map/canvas-items";
-import { ringMembers, ringSide } from "../../visual-map/image-ring";
+import { ringMembers } from "../../visual-map/image-ring";
 import { dockImageRoots, imageRootBar, imageRootFollowers } from "../../visual-map/image-root";
-import {
-  pointToBoxLabelPoint,
-  pointToBoxPathData,
-  pointToBoxStraightLabelPoint,
-  pointToBoxStraightPathData,
-  type RelationBox
-} from "../../visual-map/relation-geometry";
+import { type RelationBox } from "../../visual-map/relation-geometry";
 import { edgeBoxReader } from "../../visual-map/tree-edge-rules";
-import { linkLook, relationLines } from "../../visual-map/link-lines";
+import { anchorLines, relationLines } from "../../visual-map/link-lines";
 import { treeLines } from "../../visual-map/tree-lines";
 import { drawSheets } from "../../visual-map/depth-sheets";
 import { zoneNeighbours, zoneRects, zoneTrees } from "../../visual-map/tree-zones";
@@ -54,7 +48,7 @@ import { carryFolded, drawnCovered, placesWhole, pushRevealed, rememberPlaces, w
 import { createHoverPreview } from "./hover-preview";
 import { ICONS } from "./icons";
 import { createLegend } from "./legend";
-import { lightRelations, linkShapes, treeLineShapes, type DrawnRelation } from "./map-lines";
+import { lightRelations, linkShapes, pictureLinks, treeLineShapes, type DrawnRelation } from "./map-lines";
 import { firstIn, headTags, holdHeights, markTrust, openPosition, refCard, speak, drawTreeAreas } from "./map-look";
 import { fill, readJson, readUiExtras, uiFrom } from "./ui-text";
 import { createScaleControl } from "./scale-control";
@@ -693,7 +687,7 @@ export function startViewer(doc: Document): void {
     drawTreeAreas(doc, zonesEl, lines.zones, zones, ui.treeKindNames);
     tones.paint(zones);
   }
-  /** Draws the tree lines (`treeLines`, which the map draws from too), then the relations, the lines from anchors and the brackets. */
+  /** Draws the tree lines (`treeLines`, which the map draws from too), then the relations and the brackets. */
   function drawEdges(): void {
     // A synchronous draw supersedes the queued drag/cover draw.
     if (edgeFrame !== null) window.cancelAnimationFrame?.(edgeFrame);
@@ -728,7 +722,6 @@ export function startViewer(doc: Document): void {
     });
     for (const shape of treeLineShapes(doc, described, lines)) edges.append(shape);
     drawRelations(boxFor);
-    drawAnchorLines(boxFor);
     drawBrackets(summaryLayer, summaries, { doc, make, cards, kids: graphChildren, rectOf: rectOfEl });
     syncRelations();
     levels?.afterLines();
@@ -748,7 +741,7 @@ export function startViewer(doc: Document): void {
   let relationEls: DrawnRelation[] = [];
   const syncRelations = (): void =>
     lightRelations(relationEls, imageEls, selected, hovered, anchors.at(), id => rootImages.get(id)?.id);
-  /** The lines between topic cards that the map owner drew; an end that is not on screen (folded away) gets no line. */
+  /** The relations that the map owner drew, between cards and from the points of pictures; an end that is not on screen (folded away) gets no line. */
   function drawRelations(boxFor: typeof boxOf): void {
     relationEls = [];
     const boxOfCard = (id: string): RelationBox | undefined => {
@@ -760,48 +753,18 @@ export function startViewer(doc: Document): void {
       relationEls.push({ path: shapes[0], ends: [line.from, line.to] });
       edges.append(...shapes);
     }
-  }
-  /**
-   * The line from each linked anchor to its topic card, as the map draws it (view.ts anchorPathData): straight to the facing edge
-   * for a card of a picture's ring, a curve for the others. A card that is not drawn gets no line; no name and no arrowhead.
-   */
-  function drawAnchorLines(boxFor: typeof boxOf): void {
     if (!images.length) return;
     const ringed = new Set(ringMembers(imageItems(), nodes).map(member => member.imageId));
-    for (const image of images) {
-      for (const link of image.links) {
-        const anchor = image.anchors.find(each => each.id === link.anchor);
-        const card = cards.get(link.topic);
-        if (!anchor || !card) continue;
-        const point = { x: image.x + anchor.x * image.w, y: image.y + anchor.y * image.h };
-        const box = boxFor(card);
-        const inside =
-          box.x + box.width / 2 > image.x &&
-          box.x + box.width / 2 < image.x + image.w &&
-          box.y + box.height / 2 > image.y &&
-          box.y + box.height / 2 < image.y + image.h;
-        const side =
-          ringed.has(image.id) && !inside
-            ? ringSide(
-                { x: image.x, y: image.y, w: image.w, h: image.h },
-                { x: box.x, y: box.y, w: box.width, h: box.height }
-              )
-            : null;
-        const fromAnchor = !link.toAnchor;
-        const d = side
-          ? pointToBoxStraightPathData(point, box, side, fromAnchor)
-          : pointToBoxPathData(point, box, fromAnchor);
-        // A ring's plain line says nothing the line does not: no name on it.
-        const quiet = !link.kind || (link.ring && link.kind === "related");
-        const label = side
-          ? pointToBoxStraightLabelPoint(point, box, side, fromAnchor)
-          : pointToBoxLabelPoint(point, box, fromAnchor);
-        const kind = link.kind ?? "related";
-        const shapes = linkShapes(doc, { ...linkLook(kind), d, at: label }, quiet ? undefined : ui.relationNames[kind]);
-        shapes[0].setAttribute("data-anchor-relation", "");
-        relationEls.push({ path: shapes[0], ends: [link.topic], image: image.id, anchor: link.anchor });
-        edges.append(...shapes);
-      }
+    for (const line of anchorLines(pictureLinks(images), ringed, boxOfCard)) {
+      const shapes = linkShapes(doc, line, line.quiet ? undefined : ui.relationNames[line.kind]);
+      shapes[0].setAttribute("data-anchor-relation", "");
+      relationEls.push({
+        path: shapes[0],
+        ends: [line.link.topicId],
+        image: line.imageId,
+        anchor: line.link.anchorId
+      });
+      edges.append(...shapes);
     }
   }
   const rectOfEl = (el: HTMLElement): BracketRect => ({

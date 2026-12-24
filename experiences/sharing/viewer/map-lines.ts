@@ -1,4 +1,5 @@
 import { anchorRef } from "../../visual-map/anchor-hide";
+import type { ViewerImage } from "./image-data";
 import type { LinkLook } from "../../visual-map/link-lines";
 import { arrowPolygons, startArrow } from "./relation-data";
 import type { TreeLine } from "../../visual-map/tree-lines";
@@ -99,3 +100,16 @@ export function linkShapes(
   }
   return [path, ...rest];
 }
+/** The links of the file's pictures as `anchorLines` takes them. */
+export const pictureLinks = (images: readonly ViewerImage[]) =>
+  images.map(({ id, x, y, w, h, anchors, links }) => ({
+    id,
+    x,
+    y,
+    w,
+    h,
+    links: links.flatMap(({ anchor: anchorId, topic: topicId, kind, ring, toAnchor }) => {
+      const at = anchors.find(each => each.id === anchorId);
+      return at ? [{ anchorId, topicId, x: at.x, y: at.y, fromAnchor: !toAnchor, kind, ring }] : [];
+    })
+  }));

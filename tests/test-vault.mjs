@@ -955,7 +955,7 @@ test('expensive affected plans refresh stale dependency tables without accepting
 test('viewer cache uses actual local graph and config, detects added resolution paths and output tampering', t => {
   const { folder } = environment(t);
   const output = 'experiences/sharing/viewer-bundle.generated.ts';
-  const fixed = ['scripts/build-viewer.mjs', 'scripts/viewer-css.mjs', 'scripts/viewer-cache.mjs', 'styles.css',
+  const fixed = ['scripts/build-viewer.mjs', 'scripts/viewer-css.mjs', 'scripts/viewer-cache.mjs', 'scripts/html-parity.json', 'styles.css',
     'experiences/sharing/viewer/viewer.css', 'experiences/sharing/ebook/ebook.css', 'package.json', 'package-lock.json', 'tsconfig.json', '.prettierrc.json',
     'experiences/sharing/viewer/index.ts', 'core/used.ts', 'core/other.ts', output,
     'node_modules/esbuild/index.js', 'node_modules/@esbuild/platform/bin', 'node_modules/prettier/index.js'];
@@ -985,6 +985,9 @@ test('viewer cache uses actual local graph and config, detects added resolution 
   assert.notEqual(key(), initial);
   rmSync(join(folder, 'core/used.js'));
   assert.equal(key(), initial);
+  writeFileSync(join(folder, 'scripts/html-parity.json'), '{"notInPage":[]}');
+  assert.notEqual(key(), initial, 'the list decides which rules the page gets');
+  writeFileSync(join(folder, 'scripts/html-parity.json'), '{}');
   writeFileSync(join(folder, output), 'tampered output');
   assert.equal(viewerCacheHit(folder, readViewerCache(folder), initial), false);
   writeFileSync(join(folder, 'node_modules/esbuild/index.js'), 'changed tool');

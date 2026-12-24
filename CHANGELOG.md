@@ -4,70 +4,77 @@
 
 ## [0.40.0] - 2026-12-25
 
-Maps now open as something to read: one page per card, and the topic and two levels below it at a glance. If you have ever merged cards, please read "Good to know" below.
+Your mind map is now something you can read: see the whole picture first, then open a card for the full text. If you merged cards in an earlier version, check "Good to know" below.
 
-### Read a map like a page
+### Read your map
 
-A map opens in **Read**, with the topic, its main points and the names of the cards below at a readable size.
+A map now opens with the topic, its main points and what lies below them.
 
-- Click a card to read it as one page; Esc goes one level up. **Edit**, beside it, is the map as you know it.
-- A map saved as an HTML file opens the same way.
-- "Related cards" finds cards in your other maps that go with the one you are reading.
-- To go back, turn on "Earlier reading screen" in Settings → Advanced.
+- Click a card to read it as a full page. Press Esc to go back.
+- Switch to "Edit" when you want to move cards.
+- Save a map as HTML, and others can read it the same way.
+- Find "Related cards" from your other maps beside the card you are reading.
 
-### Research that checks its sources
+### Trust your research more
 
-A full research now opens the pages it cites and compares the text with them.
+Full research now checks what it wrote against the web pages it cites.
 
-- What does not match is rewritten. A number that none of the cited pages contains is taken out or marked.
-- A research builds on the conclusion a card already has, and never touches one you wrote.
-- "Research all" lets you choose the cards and shows the estimated tokens before it starts.
+- Sentences that do not match their page are rewritten.
+- Numbers that no page backs up are removed or marked.
+- The frame of each card shows how far it was checked: Low, Medium or High.
 
-### Tidy up big maps
+### Get your first map sooner
 
-- "Make this branch a map of its own" moves a branch out with its notes and pictures, and leaves a card that leads there.
-- After you move a branch, the AI can rewrite the sentences that no longer fit. One undo takes them back.
-- "Recently removed", beside Undo, puts back a branch you removed, also days later. Removing no longer asks first.
-- Opening a map no longer lays it out again.
+Type a question, and the map grows in front of you while the AI writes it.
 
-### AI on every card
+- VAM finds Codex and Claude Code on your computer by itself.
+- Not what you wanted? One undo clears it.
+- "Help", at the bottom left, explains the marks on your map.
 
-- Select a card and press "AI". Quick research, Expand and Integrate start at once; a full research waits until you send it.
-- Click any picture on a map to ask about it.
-- VAM finds Codex and Claude Code by itself, and your first map grows on the canvas while the AI writes it.
-- "Help", at the bottom left, explains the marks on the map you are looking at.
+### Do more with a card
 
-### Picture books from any cards
+Select a card and press "AI" to research it, expand it or integrate the cards below it.
 
-- Pick some cards, or give only a title, and the AI plans the missing chapters.
-- It writes chapter 1 first and waits for you to look before writing the rest.
-- A finished book opens with a cover, contents and pages to turn, and no longer writes into your research cards.
+- Click a picture to ask about it.
+- Turn a big branch into a map of its own.
+- Move a branch, and let the AI adjust its text to the new place.
+- Put a removed branch back from "Recently removed", even days later.
+
+### Make a book from any cards
+
+Pick a few cards, or just give a title. The AI plans the missing chapters.
+
+- Read chapter 1 first, then decide whether to go on.
+- Read the finished book with a cover, contents and pages to turn.
 
 ### Good to know
 
-- **Merged cards are safe again.** Merging could lose note text. VAM repairs what it can. If a merged card shows only one card's text, [read this before you edit it](https://github.com/kevcltsai/visual-agent-map/blob/0.40.0/INSTALL.md#after-updating-to-0400).
-- **More cards say Low trust.** Your notes are the same. Low now means "not compared with its sources".
-- **Token counts look higher** because Claude's web searches are now fully counted.
-- **AI conversations are saved** with each map. You can turn this off in the ⚙ below the chat.
+- **Merged cards:** earlier versions could lose note text. VAM repairs what it can. If a merged card shows only one card's text, [read this before you edit it](https://github.com/kevcltsai/visual-agent-map/blob/0.40.0/INSTALL.md#after-updating-to-0400).
+- **More cards say Low trust.** Your notes have not changed. Low means the text was not compared with its sources.
+- **Token counts look higher,** because Claude's web searches are now fully counted.
+- **Some actions start right away.** Quick research, Expand and Integrate no longer wait for Send, and removing a card no longer asks first.
+- **"Derives from" lines are now "Leads to",** and their arrows point the other way. What they mean has not changed.
+- **AI conversations are saved** with each map. Turn this off in the ⚙ below the chat.
 
 ### Removed
 
-- The "AI explore" button. Use "AI" on the card instead.
-- The ways to explore in the chat's ＋ menu. Type what you want instead.
+- The "AI explore" button. Use "AI" on the card.
+- The ways to explore in the chat's ＋ menu. Type what you want.
 - The "To check" line, the question count and the "Changed" tag on the map.
 
 ### Fixed
 
-- With Claude, some notes are no longer written twice, so they use fewer tokens.
+- Opening a map no longer lays the whole map out again.
 - Renaming a map folder no longer cuts text out of notes.
 - Editing a copied map folder no longer changes the original.
-- Summaries no longer cover titles in exported pictures.
-- Big maps draw faster.
+- Research no longer pops up a message for every finished card.
+- Claude no longer writes some notes twice, so it uses fewer tokens.
+- Big maps slow down less while cards are researched.
 
 ### Known limits
 
-- The new AI features have had few real runs. Check results that matter to you, even with High trust.
-- Apply or cancel a waiting AI plan before you update, or it is lost.
+- The new AI features have had few real runs. Check what matters to you, even with High trust.
+- Before you update, apply or cancel any plan waiting in the AI chat, or it is lost.
 - Undoing a full research can take two undos.
 - Windows and Linux are not fully tested.
 

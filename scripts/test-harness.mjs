@@ -10,7 +10,7 @@ import { enterHeavy, keepProfile, refuseLocalFullRun } from "./heavy-lock.mjs";
 export { focusAction };
 import { copyShared, createTestVault, ensureSourceSelectionFixture } from "./create-onboarding-test-vault.mjs";
 import { applyProviderGuard, parseLive, withRecording } from "./provider-guard.mjs";
-import { assertOwnerIdle, ownerHoldsExpression, ownerReasons, ownerRunningWork, recordBusyReasons, runningWorkExpression, waitOwnerIdle, WAIT_IDLE_TIMEOUT_MS } from "./owner-idle.mjs";
+import { assertOwnerIdle, ownerHoldsExpression, ownerReasons, ownerRunningWork, recordBusyReasons, runningWorkExpression, QUIET_MS, waitOwnerIdle, WAIT_IDLE_TIMEOUT_MS } from "./owner-idle.mjs";
 import { queueOwnerInstall, queuedInstallBlocked } from "./owner-install-queue.mjs";
 import { connectCdp } from "./obsidian-cdp.mjs";
 import { sourceFingerprint } from "./candidate-id.mjs";
@@ -326,6 +326,7 @@ export const runObsidianCli = args => spawnSync(obsidianCliPath, args, { encodin
 // fails at once. The new files are already installed; the old plugin keeps running until Obsidian is restarted.
 export function ownerBusyViaCli(vault, runCli = runObsidianCli, expression = ownerHoldsExpression) {
   const result = runCli([`vault=${basename(vault)}`, "eval", `code=${expression}`]);
+  if (result.error?.code === "ETIMEDOUT") return ["Obsidian 忙到沒有回應"]; // not idle: a big save can hold it for half a minute
   let busy;
   try { busy = JSON.parse(/\[[^\]]*\]/.exec(result.stdout)?.[0]); } catch { /* reported below */ }
   if (result.error || result.status !== 0 || !Array.isArray(busy)) throw notReloaded(`cannot connect to the owner's Obsidian through the CLI: ${(result.error?.message || result.stderr || result.stdout || "no answer").trim().split("\n")[0]}; a test Obsidian may be holding the CLI connection`);
@@ -811,11 +812,11 @@ export function main(args = process.argv.slice(2)) {
   if (update) {
     assertMayInstall();
     // Checked before the build so a busy owner is not kept waiting, and again right before the files are replaced.
-    if (queue && ownerHolds(canonicalVault).length) {
-      // The owner is busy: the same install waits for idle in a detached process, and this run ends at once.
+    if (queue) {
+      // The install waits in a detached process until the owner's Obsidian has been quiet for a while, and this run ends at once.
       const result = queueOwnerInstall({ root });
       recordDevEvent("owner-install-queued", 0, "ok", { commit: result.commit });
-      process.stdout.write(`${JSON.stringify(result, null, 2)}\nThe owner's Obsidian is in use, runs AI work or holds a plan that waits for the owner: the install is queued and lands when that is over (log above).\n`);
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\nThe install is queued. It lands once the owner's Obsidian was not in use and had no unfinished work, waiting plan or fresh undo for 5 minutes (log above).\n`);
       return;
     }
     if (ownerIdleConfirmed) process.stdout.write("--owner-idle-confirmed: skipping the owner-idle check (only after the owner said 「可以裝」).\n");
@@ -922,7 +923,7 @@ export function whichInstalled(vault = canonicalVault, checkout = root) {
 // and updateCurrentTestVault checks again before replacing files. If the owner became busy
 // in the queue, refuse instead of waiting while holding the lock.
 export async function runHarnessCli(argv, {
-  wait = () => waitOwnerIdle(canonicalVault, { probe: ownerHolds, sleep: ms => spawnSync("sleep", [String(ms / 1000)]), timeoutMs: Number(process.env.VAM_WAIT_IDLE_TIMEOUT_MS) || WAIT_IDLE_TIMEOUT_MS }),
+  wait = () => waitOwnerIdle(canonicalVault, { probe: ownerHolds, sleep: ms => spawnSync("sleep", [String(ms / 1000)]), quietMs: QUIET_MS, timeoutMs: Number(process.env.VAM_WAIT_IDLE_TIMEOUT_MS) || WAIT_IDLE_TIMEOUT_MS }),
   enter = enterHeavy,
   execute = main,
   refuse = refuseLocalFullRun

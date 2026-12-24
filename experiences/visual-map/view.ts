@@ -5068,7 +5068,7 @@ export class VisualAgentMapView extends ItemView {
       contentEl: () => this.contentEl,
       floatingControlRects: () => this.keyboardNav.floatingControlRects(),
       canvasHold: () => this.canvasHold,
-      transform: () => this.mapCamera.transform()
+      mapCamera: () => this.mapCamera
     }));
   }
   private chatHighlightState?: ChatHighlight;

@@ -3025,6 +3025,8 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-level-tag:is(.is-name > *, .vam-read-head > *, h3 > *) { position: static; flex: none; margin-inline-start: 8px; font-weight: 500; }
 .vam-level-menu .vam-level-tag { display: none; }
 .vam-level-switch.is-fixed { left: 12px; top: 10px; z-index: 2; margin: 0; transform: none; }
+/* 完成選取 has the corner while cards are picked. */
+.vam-canvas:not(.is-level-picking) .is-selecting > .vam-level-switch.is-fixed { left: 58px; }
 .vam-level-switch.is-away { display: none; }
 .vam-level-switch.is-cut { visibility: hidden; }
 .is-name > .vam-level-status:not(.vam-status-error), .vam-level-menu .is-name > .vam-level-status { width: 7px; overflow: hidden; color: transparent; }

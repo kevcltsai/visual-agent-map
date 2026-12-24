@@ -11,6 +11,7 @@ import { documentsSnapshot, type ReferenceGroup } from "../../ai/reference-mater
 import { type ResearchAllParentOutcome } from "./research-all";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { History } from "../../map-history";
+import { isCardTaskSentence } from "./chat-card-task";
 import { synthesisGoalTask } from "./steps/fragments";
 import { type Note } from "../../repository";
 import { plannedUpdateMode, summaryOwner } from "../../core/detail-ai-hash";
@@ -91,6 +92,8 @@ export interface IntegrationScope {
   staged?: StagedParent;
   /** A planned batch with a cross proofread: hears the saved note. */
   onSaved?: (note: Note) => void;
+  /** The batch carries a request of the user's own: hears what a check among it came to for this card. */
+  onAnswer?: (answer: string | undefined) => void;
 }
 
 /** What integrating a card's subtree needs: the modules it reads and the few things the view still does. */
@@ -450,6 +453,13 @@ export class TopicIntegration {
       failed?.(t("ui.research_plan_map_changed"));
       return;
     }
+    // The user's own words, not the goal the dialog or the chat's button fills in: they may ask to check the cards.
+    const asked =
+      !!scope?.onAnswer ||
+      !!options?.requirements?.trim() ||
+      (!!direction.trim() &&
+        direction !== t("ui.identify_shared_conclusions_key_differences_tradeoffs_and_ne") &&
+        !isCardTaskSentence("synthesize", direction));
     const staged = scope?.staged;
     const queueCharts = this.chartQueues.get(node.path) ?? ((job: QueuedCharts) => this.host.queueCharts(job));
     // The fast flow writes the batch cards below at the same time: only the other cards are read, waited for and compared.
@@ -597,6 +607,7 @@ export class TopicIntegration {
             ...(this.planBriefs.get(node.path) ? { planBrief: this.planBriefs.get(node.path) } : {}),
             ...(this.planUserTexts.get(node.path) ? { planUserText: this.planUserTexts.get(node.path) } : {}),
             addCharts: true,
+            ...(asked ? { extraRequest: true as const } : {}),
             notePreview: true
           },
           note
@@ -617,9 +628,11 @@ export class TopicIntegration {
           await write(summary, detail);
           this.host.markMade(node.id, previous);
         }),
-      onWritten: async ({ before, after }) => {
+      onWritten: async ({ before, after, checkAnswer }) => {
         this.host.recordNoteWrite(node.path, before, after, t("ui.synthesize_subtopics"), true);
         scope?.onSaved?.(after);
+        scope?.onAnswer?.(checkAnswer);
+        if (checkAnswer) options?.onAnswer?.(checkAnswer);
         wrote = true;
         // The write this runs in reads the changed notes back when it ends; the card shows its new text already now.
         if (this.map?.id === mapId) this.notes.set(node.id, after);

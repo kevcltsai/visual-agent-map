@@ -541,3 +541,22 @@ test('#18-keyboard: the shortcuts window lists copy, cut and paste in every lang
     for (const language of ['en', 'zh-TW', 'zh-CN']) assert.notEqual(translate(language, entry.action), entry.action);
   }
 });
+
+test('an Escape nobody claimed stays with the map that is active: Obsidian would go to the note in the sidebar', () => {
+  const { MapWindow } = load('experiences/visual-map/map-window.ts', { obsidian });
+  const page = () => { const run = []; return { run, addEventListener: (name, fn) => run.push([name, fn]), removeEventListener: (name, fn) => run.splice(run.findIndex(r => r[1] === fn), 1) }; };
+  const doc = page(), win = page(), other = page(); doc.defaultView = win; other.defaultView = page();
+  let active = true;
+  const el = { ...page(), win, ownerDocument: doc, closest: selector => (active && selector === '.workspace-leaf.mod-active' ? {} : null) };
+  const map = new MapWindow({ contentEl: () => el, canvasHold: () => ({}), cardTextEdit: () => ({}), mapCanvas: () => ({ typingOver() {} }), onFocus() {} });
+  const press = (key, on = doc) => { const event = dom.keyEvent(key); for (const [name, fn] of [...on.run]) if (name === 'keydown') fn(event); return event.defaultPrevented; };
+  map.bind();
+  assert.equal(press('Escape'), true);
+  assert.equal(press('a'), false);
+  active = false;
+  assert.equal(press('Escape'), false, 'in a note Escape is Obsidian\'s');
+  active = true;
+  Object.assign(el, { win: other.defaultView, ownerDocument: other });
+  map.bind();
+  assert.deepEqual([press('Escape'), press('Escape', other)], [false, true], 'a map moved to another window keeps it there');
+});

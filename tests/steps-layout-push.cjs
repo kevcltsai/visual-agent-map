@@ -210,11 +210,16 @@ test('q: a card inserted on top of many siblings is pushed in about linear time 
     }
     return { best, result };
   };
-  const small = timed(30);
-  const large = timed(300);
+  // A busy machine can stretch one measurement; a push that is really slow is slow every time.
+  let small, large, quick = false;
+  for (let attempt = 0; attempt < 5 && !quick; attempt++) {
+    small = timed(30);
+    large = timed(300);
+    quick = large.best < 40 * Math.max(small.best, 0.2);
+  }
   assert.deepEqual(pos(large.result, 'c299'), [360, 299 * 124 + 124]);
   // 10x the cards: linear is ~10x, quadratic ~100x, cubic ~1000x.
-  assert.ok(large.best < 40 * Math.max(small.best, 0.2), `30 siblings ${small.best}ms, 300 siblings ${large.best}ms`);
+  assert.ok(quick, `30 siblings ${small.best}ms, 300 siblings ${large.best}ms`);
 });
 
 // P1.4-a follow-up: the first child of a parent goes under it and pushes what it overlaps, never slides past other branches.

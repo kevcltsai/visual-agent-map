@@ -1,8 +1,10 @@
 // A card as 逐層看 draws it: what it says and its marks (可信度, sheets, colour). Not the map's own card, which stays untouched behind it.
-import { t } from "../../../i18n";
-import type { Note } from "../../../repository";
-import { paintCardDepth } from "../card-depth";
-import { paintCardTrust } from "../card-trust";
+import { t } from "./level-words";
+import type { CardDepth } from "../../../core/card-depth";
+import type { TrustLevel } from "../../../core/card-trust";
+import { drawSheets } from "../depth-sheets";
+import { showTrust } from "../trust-frame";
+import type { CardPart } from "./card-words";
 import type { LevelBox, LevelFace } from "./whole-layout";
 
 export interface LevelCard {
@@ -13,6 +15,10 @@ export interface LevelCard {
   /** Its points, and its whole text (Markdown). */
   points: string;
   body: string;
+  /** What its page shows as its own text: the body, and the points where they say more than it does. */
+  own: string;
+  /** That text starts with its own conclusion: the sentence of the card would say it twice. */
+  opens: boolean;
   /** Why it is marked as changed, when it is. */
   why: string;
   /** Its type in words (evidence, hypothesis…): the shape that says it on the map is not drawn here. */
@@ -25,7 +31,12 @@ export interface LevelCard {
   /** Why the last run failed, in plain words. */
   failed: string;
   below: ReadonlyArray<{ id: string; title: string }>;
-  note: Note | undefined;
+  /** What its own text has inside, by names that say something about it, for a card with nothing below it (card-words.ts). */
+  parts: readonly CardPart[];
+  /** Its 可信度, the sheets under it, and its markers. */
+  trust: TrustLevel | undefined;
+  depth: CardDepth;
+  markers: readonly string[];
   color: string | undefined;
   /** What the user chose under 「樣式」 besides the colour. */
   look: { bold?: string; border?: string; size?: string };
@@ -33,6 +44,31 @@ export interface LevelCard {
   text: boolean;
   /** A card a waiting chat plan would make (planned-cards.ts). */
   planned?: boolean;
+}
+
+/** A card without a note. */
+export const UNRATED = { trust: undefined, depth: 0, markers: [] } as const;
+
+/** A card without a mark. */
+export const UNMARKED = { tag: null, change: "", status: "", failed: "", look: {} };
+/** What the map's own card says about itself besides its words. `pressOf`: what a press on its mark does. */
+export function marksOf(
+  card: HTMLElement | undefined,
+  status: string,
+  pressOf: (tag: HTMLElement) => ((at: HTMLElement) => void) | undefined
+): Pick<LevelCard, "tag" | "change" | "status" | "failed" | "look"> {
+  const tag = card?.querySelector<HTMLElement>(":scope > :is(.vam-change-tag, .vam-proof-tag)");
+  return {
+    tag: tag ? { text: tag.textContent ?? "", look: tag.className, press: pressOf(tag) } : null,
+    change: card?.dataset.treeChange ?? "",
+    status,
+    look: {
+      bold: card?.dataset.topicStyleBold,
+      border: card?.dataset.topicStyleBorder,
+      size: card?.dataset.topicStyleSize
+    },
+    failed: card?.querySelector(":scope > .vam-card-error")?.getAttribute("title") ?? ""
+  };
 }
 
 /** The marks of a card, painted as on the map's own card. */
@@ -44,8 +80,8 @@ export function paintCardMarks(el: HTMLElement, card: LevelCard): void {
   if (card.change) el.dataset.treeChange = card.change;
   if (card.status === "error") el.dataset.status = card.status;
   el.toggleClass("is-planned", !!card.planned);
-  paintCardTrust(el, card.note);
-  paintCardDepth(el, card.note);
+  showTrust(el, card.trust);
+  drawSheets(el, card.depth, cls => el.createDiv({ cls, prepend: true, attr: { "aria-hidden": "true" } }));
 }
 
 /** Its mark, beside or above the title. */
@@ -54,7 +90,11 @@ export function drawTag(parent: HTMLElement, { tag }: LevelCard): void {
   const cls = `${tag.look} vam-level-tag`;
   const { press } = tag;
   if (!press) return void parent.createSpan({ cls, text: tag.text });
-  const button = parent.createEl("button", { cls, text: tag.text, attr: { type: "button", "aria-haspopup": "menu" } });
+  const button = parent.createEl("button", {
+    cls,
+    text: tag.text,
+    attr: { type: "button", "aria-haspopup": "menu", title: tag.text }
+  });
   button.addEventListener("pointerdown", event => event.stopPropagation());
   button.addEventListener("keydown", event => event.stopPropagation());
   button.addEventListener("click", event => {
@@ -71,6 +111,10 @@ export interface FaceLook {
   more: number;
   /** The topic of the tree on the whole map. */
   topic?: boolean;
+  /** It says everything it has to say: the words set its height. */
+  whole?: boolean;
+  /** The most lines of its conclusion, where a tree would not fit on the screen otherwise; it is whole on the page of the card. */
+  lines?: number;
 }
 
 /**
@@ -104,6 +148,18 @@ const FAR_LINE = 1.1;
 const FAR_FONT = 33;
 const FAR_LEAST = 25;
 
+/** As many lines of the conclusion as the card has room for. A narrow card has its title on several lines; far out the title is set larger: not while it is measured. */
+function roomFor(
+  el: HTMLElement,
+  title: HTMLElement,
+  { box, font }: FaceLook,
+  [around, row]: readonly [number, number]
+): number {
+  el.addClass("is-measuring");
+  const named = Math.max(font * 1.35, title.offsetHeight || 0);
+  el.removeClass("is-measuring");
+  return Math.max(1, Math.floor((box.h - around - named + 1) / row));
+}
 /** 「小」 and 「大」 under 「樣式」. */
 const SIZES: Record<string, number> = { small: 0.88, large: 1.15 };
 /** A card at its place on the whole map or in the menu. */
@@ -111,8 +167,12 @@ export function drawFace(parent: HTMLElement, card: LevelCard, given: FaceLook):
   const size = SIZES[card.look.size ?? ""] ?? 1;
   const look = { ...given, font: given.font * size };
   const el = parent.createDiv({
-    cls: `vam-node vam-level-card is-${look.face}${look.topic ? " is-root" : ""}${look.more ? " has-more" : ""}`,
-    attr: { ...(card.planned ? {} : { role: "button", tabindex: "-1" }), title: card.title }
+    cls: `vam-node vam-level-card is-${look.face}${look.topic ? " is-root" : ""}${look.more ? " has-more" : ""}${look.whole ? " is-whole" : ""}`,
+    attr: {
+      ...(card.planned ? {} : { role: "button", tabindex: "-1" }),
+      // Where its conclusion is cut short, pointing at the card shows all of it.
+      title: look.lines && card.line ? `${card.title}\n${card.line}` : card.title
+    }
   });
   el.dataset.levelId = card.id;
   const { box } = look;
@@ -130,19 +190,47 @@ export function drawFace(parent: HTMLElement, card: LevelCard, given: FaceLook):
   }
   if (look.face !== "name" && card.line) {
     const line = said.createDiv({ cls: "vam-level-line", text: card.line, attr: { dir: "auto" } });
-    // As many lines as the card has room for.
     const [around, row] = look.topic
       ? [36, look.face === "slim" ? 23.2 : 25.6]
       : [look.face === "slim" ? 34 : 12, 19.6];
+    if (look.whole) line.style.setProperty("--vam-level-lines", look.lines ? String(look.lines) : "none");
     if (size !== 1) line.style.fontSize = `${(look.topic && look.face !== "slim" ? 16 : 14.5) * size}px`;
-    // A narrow card has its title on several lines. Far out the title is set larger: not while it is measured.
-    el.addClass("is-measuring");
-    const named = Math.max(look.font * 1.35, title.offsetHeight || 0);
-    el.removeClass("is-measuring");
-    const lines = Math.max(1, Math.floor((box.h - around - named + 1) / (row * size)));
-    line.style.setProperty("--vam-level-lines", String(lines));
+    if (!look.whole)
+      line.style.setProperty("--vam-level-lines", String(roomFor(el, title, look, [around, row * size])));
   }
-  drawTag(el, card);
+  drawTag(look.whole ? title : el, card);
   if (look.more) el.createDiv({ cls: "vam-level-more", text: t("ui.level_cards_0", look.more) });
   return el;
+}
+/** What runs on a card, said as the map's own card says it. */
+export function statusOf(from: HTMLElement, chip: HTMLElement): HTMLElement {
+  chip.className = `${from.className} vam-level-status`;
+  // The step, the stage and the time stand apart on the map's card by room alone, which their words don't carry.
+  // The time brings its own separator along.
+  const parts = Array.from(from.children, part => part.textContent?.replace(/^[\s·・]+|\s+$/g, "")).filter(Boolean);
+  const said = parts.length > 1 ? parts.join(" · ") : (from.textContent ?? "");
+  if (chip.textContent !== said) chip.textContent = said;
+  chip.title = said;
+  return chip;
+}
+
+/** What the head shows of the buttons of a run on the card behind: its class here, and the button there. (Not a list of pairs: two opening square brackets read as a note link in the exported page.) */
+const RUN_BUTTONS = { "vam-read-stop": ".vam-node-stop", "vam-read-resend": ".vam-node-resend" };
+
+/** The buttons of the card behind that stop its run or send a slow one again, shown in this head as well; gone when there is none. */
+export function mirrorRun(head: HTMLElement, behind: (selector: string) => HTMLElement | null | undefined): void {
+  for (const [cls, selector] of Object.entries(RUN_BUTTONS)) {
+    const label = behind(selector)?.textContent;
+    const here = head.querySelector<HTMLElement>(`:scope > .${cls}`);
+    if (!label) {
+      here?.remove();
+      continue;
+    }
+    const button = here ?? head.createEl("button", { cls, attr: { type: "button" } });
+    if (!here) button.addEventListener("click", () => behind(selector)?.click());
+    if (button.textContent !== label) button.textContent = label;
+    // Why it is offered stands beside the button on the map's card.
+    const why = cls === "vam-read-resend" ? (behind(".vam-research-slow")?.textContent ?? "") : "";
+    if (button.title !== why) button.title = why;
+  }
 }

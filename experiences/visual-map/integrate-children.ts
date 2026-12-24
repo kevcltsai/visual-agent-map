@@ -1,7 +1,7 @@
 import { integratedDepth } from "../../core/card-depth";
 import { chartGuard, notePictures, readOriginal, readUnsure, snapshotRaw } from "./research-write";
 import type { RunProgressHandle, RunRepository, TopicRunPorts } from "./topic-run-ports";
-import { changeLog, withoutSettled } from "../../core/conclusion-base";
+import { runLog, withoutSettled } from "../../core/conclusion-base";
 import { isPureAiDetail, SUMMARY_MANUAL, summaryOwner } from "../../core/detail-ai-hash";
 import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
 import type { AiNoteWriter, RewriteText } from "./ai-note-write";
@@ -142,7 +142,7 @@ export class IntegrateChildren {
           const own = owner === "user";
           // A draft the user edited is theirs: nothing the reply says of its own text holds for it.
           const said = summary === result.summary && draft === result.detail ? result.summaryChanges : undefined;
-          const changes = changeLog(said, noteLanguage, own);
+          const changes = runLog({ ...result, summaryChanges: said }, noteLanguage, own);
           let issues: AiResult["formatIssues"];
           let record: WritebackRecord | undefined;
           /** The new Detail over the note as it is at the write. */
@@ -252,7 +252,8 @@ export class IntegrateChildren {
               if (mode === "top") record = composed.record;
               return { patch: patchOver(latest, composed.detail), options: writeOptions };
             },
-            written: ({ before, after }) => options.onWritten({ before: { ...before, status: note.status }, after })
+            written: ({ before, after }) =>
+              options.onWritten({ before: { ...before, status: note.status }, after, checkAnswer: result.checkAnswer })
           });
           if (wrote.answer !== "written") {
             if (wrote.answer === "gone") throw wrote.error;

@@ -1,11 +1,13 @@
 // The moves of the random player. A step is a plain object, so it can be written down and played again.
 import { setTimeout as delay } from "node:timers/promises";
 import { BIG, LITTLE } from "./maps.mjs";
-import { emptyAt, findPoint, listTargets, mapBox } from "./page.mjs";
+import { SAYS } from "./stand-in.mjs";
+import { emptyAt, findPoint, listTargets, mapBox, middleOf } from "./page.mjs";
 
 const VIEW = ".workspace-leaf.mod-active .vam-view";
 const CARD = `${VIEW} .vam-node,${VIEW} .vam-level-card`;
 const BUTTON = `.modal-container button,.modal-container label,${VIEW} button,${VIEW} [role=tab]`;
+const CHAT = `${VIEW} .vam-map-chat-input`;
 /** Never pressed: they leave the test (a system file window, a web page, another program). */
 const LEAVES = /下載|匯出|存成檔案|開啟資料夾|檔案總管|PDF|Codex|登入|安裝|更新|複製連結|送出|回報/;
 
@@ -50,7 +52,8 @@ export function choose(next, screen, targets, last) {
     [8, { kind: "key", text: pick(["Mod+z", "Mod+z", "Mod+Shift+z"]) }],
     [3, { kind: "blank", x: part(), y: part() }],
     [2, { kind: "size", width: pick([1000, 1280, 1440, 1700]), height: pick([700, 860]) }],
-    [2, { kind: "map" }]
+    [2, { kind: "map" }],
+    [5, { kind: "say", text: pick(SAYS) }]
   ];
   let left = next() * moves.reduce((sum, [weight]) => sum + weight, 0);
   for (const [weight, move] of moves) if ((left -= weight) <= 0) return move;
@@ -103,6 +106,23 @@ export async function perform(app, step) {
       slow = true;
       break;
     }
+    case "say": {
+      point = await app.inApp(middleOf, CHAT);
+      if (!point) {
+        const open = await app.inApp(findPoint, BUTTON, "開啟 AI 對話");
+        if (!open) return false;
+        await app.press(open);
+        await delay(700);
+        point = await app.inApp(middleOf, CHAT);
+      }
+      if (!point) return false;
+      await app.press(point);
+      await app.type(step.text);
+      await app.key("Enter");
+      await delay(1800); // The answer, and what it does to the map.
+      slow = true;
+      break;
+    }
     case "outside": await app.press({ x: 8, y: 300 }); break;
     case "theme": await app.evaluate(`document.body.classList.toggle("theme-dark",${step.text === "dark"});document.body.classList.toggle("theme-light",${step.text !== "dark"});app.workspace.trigger("css-change")`); slow = true; break;
     case "size": await app.size(step.width, step.height); break;
@@ -114,7 +134,7 @@ export async function perform(app, step) {
   return true;
 }
 
-const WORDS = { many: "開始「全部研究」", click: "點", cmd: "⌘ 點", shift: "Shift 點", double: "雙擊", right: "右鍵", button: "按", menu: "選單選", key: "按鍵", type: "打字", wheel: "捲動", zoom: "⌘ 捲動縮放", pan: "拖空白", marquee: "Shift 拖框", drag: "拖卡片", blank: "點空白", outside: "點視窗外", size: "改視窗大小", theme: "換底色", map: "換一張圖", tab: "回到圖" };
+const WORDS = { many: "開始「全部研究」", say: "對 AI 說", click: "點", cmd: "⌘ 點", shift: "Shift 點", double: "雙擊", right: "右鍵", button: "按", menu: "選單選", key: "按鍵", type: "打字", wheel: "捲動", zoom: "⌘ 捲動縮放", pan: "拖空白", marquee: "Shift 拖框", drag: "拖卡片", blank: "點空白", outside: "點視窗外", size: "改視窗大小", theme: "換底色", map: "換一張圖", tab: "回到圖" };
 /** The step in words, for someone who repeats it by hand. */
 export function describe(step) {
   const amount = step.kind === "size" ? ` ${step.width}×${step.height}` : step.dy && !step.text ? ` ${step.dy}` : "";

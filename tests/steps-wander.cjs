@@ -19,6 +19,22 @@ test('wander judge: picking a card with ⌘ may not leave the card being read, m
   assert.deepEqual(await rules(cmd, { scroll: { text: 500 } }, { scroll: { text: 0 } }), ['捲動位置跑掉']);
   assert.deepEqual(await rules(cmd, { picked: ['a', 'b', 'c'] }, { picked: [] }), ['選取不見了']);
 });
+test('wander judge: only the switch and the tools a user starts leave 逐層看, never an answer of the AI, a menu or a key', async () => {
+  const on = { chose: 'levels', trees: 1, tool: false }, gone = { ...on, face: '全開', faces: '', read: '', look: 'b' };
+  for (const step of [{ kind: 'say', text: '重新分類整張圖' }, { kind: 'button', text: '套用' }, { kind: 'menu', text: '研究' }, { kind: 'key', text: 't' }])
+    assert.ok((await rules(step, on, gone)).includes('自己跳到摘要全開'), step.kind);
+  const menu = { kind: 'menu', text: '聚焦此分支' };
+  assert.deepEqual(await rules(menu, on, { ...gone, tool: true }), []);
+  assert.deepEqual(await rules({ kind: 'button', text: '摘要全開' }, on, { ...gone, chose: 'all' }), []);
+  assert.deepEqual(await rules(menu, on, { ...gone, trees: 0 }), [], 'no tree is left to read');
+  assert.deepEqual(await rules({ kind: 'say', text: '還少了什麼？' }, on, { ...on, read: '人流', look: 'b' }), ['畫面跳走'], 'nor open another card');
+});
+test('wander: the chat gets cards at once, a plan that waits and a proposal back', async () => {
+  const { chatActions, SAYS } = await load('stand-in');
+  const outline = ['n0', 'n1', 'n2', 'n3'].map(id => ({ id, title: id })), ask = words => chatActions(`規則\n${JSON.stringify({ mapTitle: 'A', outline })}\n\n使用者訊息（JSON 字串）：\n${JSON.stringify(words)}`);
+  assert.deepEqual(SAYS.map(words => [ask(words).actions.length, ask(words).changeRequested]), [[1, true], [18, true], [1, false], [2, false]]);
+  assert.deepEqual(ask('別的話'), {});
+});
 test('wander judge: Escape closes only what is on top, and looking never changes a file', async () => {
   const escape = { kind: 'key', text: 'Escape' };
   assert.deepEqual(await rules(escape, {}, { face: '逐層', read: '' }), [], 'with nothing open Escape leaves the card');

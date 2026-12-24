@@ -29,6 +29,7 @@ import { type NoteLoadState, NoteLoading } from "./note-loading";
 import { CardPaintPass } from "./card-paint-pass";
 import { BranchFocus } from "./branch-focus";
 import { LevelView } from "./levels/level-view";
+import { usesMapCards } from "./levels/map-tools";
 import { readingPort } from "./levels/reading-port";
 import { RelatedJumps } from "./related-cards/related-jumps";
 import { locateCard, type LocatedCard } from "./locate-card";
@@ -1282,10 +1283,8 @@ export class VisualAgentMapView extends ItemView {
       edgeLayer: () => this.edgeLayer,
       mapLayout: () => this.mapLayout,
       canvasNodes: () => this.keyboardNav.canvasNodes(),
-      suspended: () =>
-        !!(this.presentationSession.presentation || this.branchFocusView.branchFocus || this.summaries.drawing) ||
-        !!(this.textNodes.linkingTextId || this.imageAnchors.placing || this.imageAnchors.picking) ||
-        this.planPreview.showsCards(),
+      suspended: () => usesMapCards(this),
+      plan: () => this.planPreview,
       plain: () => this.treeProof.plain,
       transform: () => this.mapCamera.transform(),
       render: () => this.render(),
@@ -2150,7 +2149,7 @@ export class VisualAgentMapView extends ItemView {
   }
   private imageAnchorsState?: ImageAnchors;
   /** The anchors on annotated images (image-anchors.ts). */
-  private get imageAnchors(): ImageAnchors {
+  get imageAnchors(): ImageAnchors {
     return (this.imageAnchorsState ??= new ImageAnchors({
       session: () => this.session,
       plugin: () => this.plugin,
@@ -2331,6 +2330,7 @@ export class VisualAgentMapView extends ItemView {
     return (this.planPreviewState ??= new PlanPreview({
       session: this.session,
       planToken: () => this.mapChatConversation.planToken,
+      levels: () => this.levels,
       stage: () => this.mapCanvas.stageEl,
       cardEls: () => this.mapCanvas.cardEls,
       imageEls: () => this.mapCanvas.canvasImageEls,

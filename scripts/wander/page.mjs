@@ -28,6 +28,9 @@ export function readScreen() {
     leaf: "map", map: leaf.path?.split("/").at(-2), notice, covered, overlay, count: leaf.map?.nodes.length ?? 0, cards: cards.length,
     face: reading ? "讀" : all(".vam-level-card").length ? "逐層" : "全開",
     faces: all(".vam-level-switch").map(element => name(element.querySelector("[aria-pressed=true]") ?? element)).join(),
+    // The view the user chose, whether it has a tree to show, and a tool that works on the map's own cards (levels/map-tools.ts).
+    chose: leaf.plugin?.settings.mapView ?? "", trees: (leaf.edgeLayer?.zoneTreesNow?.() ?? []).filter(({ kind, ids }) => kind !== "book" && ids.length > 1).length,
+    tool: !!(leaf.presentationSession?.presentation || leaf.branchFocusView?.branchFocus || leaf.summaries?.drawing || leaf.textNodes?.linkingTextId || leaf.imageAnchors?.placing || leaf.imageAnchors?.picking),
     read: reading?.querySelector(".vam-read-title")?.textContent ?? "",
     picked: [...(picks?.multiSelected ?? [])].sort(), picking: !!picks?.multiSelectMode,
     typing: typing ? (active.className || active.tagName).toString().split(" ")[0] : "",
@@ -86,6 +89,12 @@ export function findPoint(selector, text, where) {
     if (place === where && (title(element.dataset.nodeId ?? element.dataset.levelId ?? element.dataset.id) === text || shown.startsWith(text))) return at;
   }
   return null;
+}
+
+/** The middle of the first element of that kind that shows; null without one. */
+export function middleOf(selector) {
+  const box = [...document.querySelectorAll(selector)].map(element => element.getBoundingClientRect()).find(({ width, height }) => width > 4 && height > 4);
+  return box ? { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) } : null;
 }
 
 /** The part of the window the map is drawn in. */

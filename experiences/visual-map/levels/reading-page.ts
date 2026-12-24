@@ -8,6 +8,7 @@ import {
   suggestionButton,
   type SuggestionActions
 } from "../suggested-cards/suggestion-rows";
+import { isPlanned } from "./planned-cards";
 import { drawTag, paintCardMarks, type LevelCard } from "./level-face";
 
 export interface ReadingPage {
@@ -20,6 +21,8 @@ export interface ReadingPage {
   suggested: readonly string[];
   /** The card can be looked up in the user's other maps. */
   related: boolean;
+  /** How many cards a waiting chat plan would make under this one. */
+  planned: number;
 }
 /** What is shown under the title: the cards below, the text, 「建議卡片」 or 「相關卡片」. */
 export type LevelShow = "kids" | "text" | "suggested" | "related";
@@ -32,6 +35,8 @@ export interface ReadingActions {
   /** A press on a card below: opens it, or ticks it while cards are being picked. */
   press(event: MouseEvent | KeyboardEvent, id: string): void;
   show(what: LevelShow): void;
+  /** Shows the cards below, at the first one the plan would make. */
+  planned(): void;
   /** The whole map. */
   whole(): void;
   markdown(text: string, into: HTMLElement, id: string): void;
@@ -107,18 +112,29 @@ function drawPath(root: HTMLElement, path: readonly LevelCard[], actions: Readin
   if (above) bar.createSpan({ cls: "vam-read-above", text: above });
 }
 
-function drawTabs(root: HTMLElement, { kids, show, suggested, related }: ReadingPage, actions: ReadingActions): void {
-  const below = kids.length > 0;
-  if (!below && !related && !suggested.length) return;
-  const tabs = root.createDiv({ cls: "vam-level-pick vam-read-pick", attr: { role: "group" } });
+function drawTabs(root: HTMLElement, page: ReadingPage, actions: ReadingActions): void {
+  const { show, suggested, related, planned } = page;
+  const below = page.kids.filter(kid => !kid.planned).length;
+  if (!below && !related && !suggested.length && !planned) return;
+  const row = root.createDiv("vam-read-row");
+  const tabs = row.createDiv({ cls: "vam-level-pick vam-read-pick", attr: { role: "group" } });
   const tab = (what: LevelShow, text: string): void => {
     const button = tabs.createEl("button", { text, attr: { type: "button", "aria-pressed": String(show === what) } });
     button.addEventListener("click", () => actions.show(what));
   };
-  if (below) tab("kids", t("ui.level_below_0", kids.length));
+  if (below) tab("kids", t("ui.level_below_0", below));
   tab("text", t("ui.level_text"));
   if (suggested.length) tab("suggested", t("ui.suggested_cards"));
   if (related) tab("related", t("ui.related_cards"));
+  if (planned) {
+    // With no card below yet this is the only way to them, so it says when they are shown.
+    const button = row.createEl("button", {
+      cls: "vam-planned-more",
+      text: `${t("ui.map_chat_ghost_label")} ${planned}`,
+      attr: { type: "button", ...(below ? {} : { "aria-pressed": String(show === "kids") }) }
+    });
+    button.addEventListener("click", () => actions.planned());
+  }
 }
 
 function drawSuggested(root: HTMLElement, titles: readonly string[], actions: ReadingActions): void {
@@ -135,20 +151,25 @@ function drawKids(root: HTMLElement, kids: readonly LevelCard[], actions: Readin
   const list = root.createDiv("vam-read-list");
   list.dataset.scroll = "kids";
   for (const kid of kids) {
-    const big = list.createDiv({ cls: "vam-node vam-read-card", attr: { role: "button", tabindex: "0" } });
+    // A card that is only planned has nothing to open.
+    const attr: Record<string, string> = kid.planned ? {} : { role: "button", tabindex: "0" };
+    const big = list.createDiv({ cls: "vam-node vam-read-card", attr });
     big.dataset.levelId = kid.id;
     paintCardMarks(big, kid);
     const left = big.createDiv("vam-read-card-said");
     const title = left.createEl("h3", { text: kid.title, attr: { dir: "auto" } });
     if (kid.kind) title.createSpan({ cls: "vam-read-kind", text: kid.kind });
     drawTag(title, kid);
-    if (kid.below.length) title.createEl("small", { text: t("ui.level_below_0", kid.below.length) });
+    const below = kid.below.filter(({ id }) => kid.planned || !isPlanned(id)).length;
+    if (below) title.createEl("small", { text: t("ui.level_below_0", below) });
     actions.marks(left, kid.id);
     if (kid.line) left.createEl("p", { text: kid.line, attr: { dir: "auto" } });
     if (kid.below.length) {
       const next = left.createDiv("vam-read-next");
       for (const deeper of kid.below) {
         const button = next.createEl("button", { text: deeper.title, attr: { type: "button" } });
+        if (isPlanned(deeper.id)) button.addClass("is-planned");
+        button.disabled = isPlanned(deeper.id);
         button.addEventListener("click", event => {
           event.stopPropagation();
           actions.open(deeper.id);
@@ -157,6 +178,7 @@ function drawKids(root: HTMLElement, kids: readonly LevelCard[], actions: Readin
     }
     if (kid.points) actions.markdown(kid.points, big.createDiv("vam-read-card-points vam-hover-markdown"), kid.id);
     else big.addClass("is-short");
+    if (kid.planned) continue;
     big.addEventListener("click", event => {
       if (!(event.target as Element).closest("a, button")) actions.press(event, kid.id);
     });

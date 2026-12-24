@@ -2,7 +2,7 @@
 import { describe } from "./moves.mjs";
 
 /** Steps after which the same card, at the same place, must still be open. */
-const STAYS = new Set(["cmd", "right", "wheel", "zoom", "pan", "marquee", "type", "size"]);
+const STAYS = new Set(["say", "cmd", "right", "wheel", "zoom", "pan", "marquee", "type", "size"]);
 /** Steps that only look: no file may change. */
 const LOOKS = new Set(["click", "cmd", "shift", "right", "wheel", "zoom", "pan", "marquee", "size", "map", "outside"]);
 const far = (a, b) => Math.abs(a[0] - b[0]) > 40 || Math.abs(a[1] - b[1]) > 40 || a[2] !== b[2];
@@ -23,7 +23,10 @@ export function judge(step, before, after, files, errors) {
   }
   const place = screen => screen.read || "整張圖";
   const jump = before.map !== after.map ? `換到別張圖 ${after.map}` : before.face !== after.face ? `${before.face} → ${after.face}` : before.read !== after.read ? `${place(before)} → ${place(after)}` : "";
-  if (jump && STAYS.has(step.kind)) add("畫面跳走", jump);
+  // Only the switch leaves 逐層看, and the tools a user starts by hand: never the AI, a run, a menu or a key.
+  if (before.face !== "全開" && after.face === "全開" && before.map === after.map && after.chose === "levels" && after.trees && !after.tool) add("自己跳到摘要全開", `${before.face} → 全開`);
+  // Writing to the chat ends such a tool: coming back to the card is right.
+  if (jump && STAYS.has(step.kind) && !(step.kind === "say" && before.tool)) add("畫面跳走", jump);
   if (jump && escape && !/^新卡片/.test(before.read) && (before.overlay || before.typing || before.popover || before.picking || before.panels.search)) add("Esc 多做了一步", `本來只該關掉最上面那一層，卻 ${jump}`);
   if (!jump && STAYS.has(step.kind) && before.faces && after.faces && before.faces.split(",")[0] !== after.faces.split(",")[0]) add("看法自己換了", `${before.faces} → ${after.faces}`);
   if (!jump && ((STAYS.has(step.kind) && !["wheel", "size"].includes(step.kind)) || (escape && before.overlay)))

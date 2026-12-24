@@ -131,6 +131,7 @@ export class MapHelpPanel {
     if (this.input) this.input.value = last.query;
     this.draw(last.scroll);
     this.focus();
+    if (last.query) this.input?.select(); // Typing starts a new search instead of adding to the old words.
   }
   private go(shown: Shown, block: number | null = null): void {
     this.trail.push({ shown: this.shown, scroll: this.scroll, query: this.query });

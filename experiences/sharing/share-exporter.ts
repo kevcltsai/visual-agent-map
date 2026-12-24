@@ -15,6 +15,8 @@ import { translate } from "../../i18n";
 import { createAssetRegistry, cleanShareMarkdown } from "./share-clean";
 import { anchorEmbeddedFiles, extractEmbedContent, isManagedShareEmbed, shareNoteMarkdown } from "./share-embeds";
 import { classifyShareTarget, markdownProtectedRanges, normalizeNewlines } from "./share-code";
+import { encodeShareImage } from "./share-picture";
+import { onlyPicturesOf, previewCovers, PREVIEW_COVER_EDGE, previewMarkdown, type PreviewCover } from "./share-preview";
 import { applyNodeLinks } from "./share-node-links";
 import { replaceMediaWithLinks } from "./share-media";
 import { mathFromLatex, MATHML_NS, MATH_NOTE_CLASS, MATH_SOURCE_CLASS } from "./share-math";
@@ -47,10 +49,8 @@ import {
 } from "./share-dom";
 import {
   buildSharePayload,
-  fitWithin,
   SHARE_ATTACHMENT_DATA_PREFIX,
   SHARE_ATTACHMENT_MAX_BYTES,
-  SHARE_IMAGE_MAX_EDGE,
   type ShareLanguage,
   type ShareOriginalLanguage,
   type SharePayload,
@@ -102,6 +102,10 @@ export interface ShareSource extends ShownMarks {
     string,
     { frame?: { x: number; y: number; w: number; h: number } | null; size?: number; position?: string }
   >;
+  /** topic id -> the picture the map shows in the preview of a card (hover-card.ts), with its credit. */
+  previewCovers?: ReadonlyMap<string, PreviewCover>;
+  /** The size the maker reads previews at (設定 → 預覽大小). */
+  previewScale?: number;
   /** topic id -> how many cover or preview pictures its note names that are gone from the vault: the dialog counts them as unreadable. */
   lostPictures?: ReadonlyMap<string, number>;
   /** ring member topic id -> its rendered card height in the map; the viewer solves the ring with it. Absent for maps without rings. */
@@ -230,6 +234,8 @@ export interface EmbeddedFigure {
 
 interface RenderedNote {
   html: string;
+  /** What the preview of the card shows. */
+  preview?: string;
   /** Diagrams in the final html: the place among its top-level `<svg>` elements and the source the renderer showed. */
   diagrams: ShareTranslateDiagram[];
   /** Drawn diagrams in the final html whose source was not captured: a translation cannot redraw them (they keep their original drawing). */
@@ -282,8 +288,6 @@ const IMAGE_MIME: Record<string, string> = {
   bmp: "image/bmp",
   avif: "image/avif"
 };
-/** Embedded images are re-encoded as WebP at this quality (OQ-8). */
-export const SHARE_WEBP_QUALITY = 0.82;
 const FORMULA_SLOT = "vam-math-slot";
 interface Formula {
   latex: string;
@@ -313,71 +317,8 @@ function collectFormulas(host: HTMLElement): Formula[] {
 
 const MERMAID_UNIT = ".mermaid-wrapper, .mermaid";
 
-const blobToDataUrl = (blob: Blob): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
-    reader.onerror = () => reject(reader.error ?? new Error("read failed"));
-    reader.readAsDataURL(blob);
-  });
-
-async function drawable(
-  bytes: ArrayBuffer,
-  mime: string
-): Promise<{ source: CanvasImageSource; width: number; height: number; release(): void }> {
-  const blob = new Blob([bytes], { type: mime });
-  if (mime !== "image/svg+xml") {
-    const bitmap = await createImageBitmap(blob);
-    return { source: bitmap, width: bitmap.width, height: bitmap.height, release: () => bitmap.close() };
-  }
-  // SVG: an <img> rasterizes it without running anything inside it.
-  const url = URL.createObjectURL(blob);
-  const image = new Image();
-  try {
-    image.src = url;
-    await image.decode();
-  } catch (error) {
-    URL.revokeObjectURL(url);
-    throw error;
-  }
-  // An SVG without width/height has no intrinsic size (the browser reports 300x150): take the viewBox instead.
-  const markup = new TextDecoder().decode(bytes);
-  const box = /<svg\b[^>]*\sviewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(markup);
-  const sized = /<svg\b[^>]*\swidth\s*=/i.test(markup);
-  const fromBox = !sized && box && Number(box[1]) > 0 && Number(box[2]) > 0;
-  return {
-    source: image,
-    width: fromBox ? Number(box[1]) : image.naturalWidth || 1024,
-    height: fromBox ? Number(box[2]) : image.naturalHeight || 768,
-    release: () => URL.revokeObjectURL(url)
-  };
-}
-
 /** Pictures converted at the same time; more would hold that many decoded pictures in memory. */
 const IMAGES_AT_ONCE = 3;
-
-/** Re-encodes one image: longest edge at most 1600 px, WebP (PNG if the engine cannot produce WebP). Null when it cannot be decoded. */
-export async function encodeShareImage(bytes: ArrayBuffer, mime: string): Promise<string | null> {
-  let picture: Awaited<ReturnType<typeof drawable>> | null = null;
-  try {
-    picture = await drawable(bytes, mime);
-    const size = fitWithin(picture.width, picture.height, SHARE_IMAGE_MAX_EDGE);
-    const canvas = createEl("canvas");
-    canvas.width = size.width;
-    canvas.height = size.height;
-    const context = canvas.getContext("2d");
-    if (!context) return null;
-    context.drawImage(picture.source, 0, 0, size.width, size.height);
-    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/webp", SHARE_WEBP_QUALITY));
-    if (blob) return await blobToDataUrl(blob);
-    const png = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/png"));
-    return png ? await blobToDataUrl(png) : null;
-  } catch {
-    return null;
-  } finally {
-    picture?.release();
-  }
-}
 
 const topLevelMermaid = (host: HTMLElement): HTMLElement[] =>
   Array.from(host.querySelectorAll<HTMLElement>(MERMAID_UNIT)).filter(
@@ -534,6 +475,9 @@ export class ShareExporter {
   /** topic id -> asset name of its cover picture; annotated image id -> asset name of its picture (set by ensureImages). */
   private readonly coverNames = new Map<string, string>();
   private readonly imageNames = new Map<string, string>();
+  private readonly previewNames = new Map<string, string>();
+  /** The pictures only a preview shows: kept small. */
+  private readonly smallImages = new Set<string>();
   /** topic id -> how many pictures its embedded notes name that the vault does not have (they become plain text). */
   private readonly lostEmbedded = new Map<string, number>();
   private readonly component = new Component();
@@ -658,8 +602,11 @@ export class ShareExporter {
 
   /** Renders every note's detail once; later builds reuse the result. */
   async ensureRendered(ticket: BuildTicket, onProgress: (progress: ShareProgress) => void): Promise<void> {
-    const nodes = this.source.map.nodes.filter(node => !this.rendered.has(node.id) && this.renderSource(node.id));
-    const total = this.source.map.nodes.filter(node => this.renderSource(node.id)).length;
+    const book = isIllustratedBook(this.source);
+    const previewOf = (id: string): string => previewMarkdown(this.source.notes.get(id), book);
+    const shown = this.source.map.nodes.filter(node => this.renderSource(node.id) || previewOf(node.id));
+    const nodes = shown.filter(node => !this.rendered.has(node.id));
+    const total = shown.length;
     let done = total - nodes.length;
     const titles = this.titles();
     const nodeIds = this.nodeIds();
@@ -672,6 +619,13 @@ export class ShareExporter {
       assertCurrent(ticket);
       const result = await this.renderOne(detail, titles, nodeIds, embeds, node.path, ticket);
       assertCurrent(ticket);
+      const preview = previewOf(node.id);
+      if (preview) {
+        const drawn = await this.renderOne(preview, titles, nodeIds, new Map(), node.path, ticket);
+        assertCurrent(ticket);
+        result.preview = onlyPicturesOf(result.html, drawn.html);
+        result.localRefs += drawn.localRefs;
+      }
       if (this.disposed) return;
       this.rendered.set(node.id, result);
       for (const name of result.attachments) if (!this.ownerPath.has(name)) this.ownerPath.set(name, node.path);
@@ -1091,6 +1045,8 @@ export class ShareExporter {
   private nameExtraImages(): void {
     this.coverNames.clear();
     this.imageNames.clear();
+    this.previewNames.clear();
+    this.smallImages.clear();
     const nameOfFile = new Map<string, string>();
     for (const { name, ref } of this.registry.entries()) {
       const file = this.resolveImageFile(name, ref)?.path;
@@ -1110,6 +1066,14 @@ export class ShareExporter {
       )
         this.imageNames.set(raw.id, this.assetNameFor(raw.path, this.source.mapPath, nameOfFile));
     }
+    const large = new Set(nameOfFile.values());
+    for (const node of this.source.map.nodes) {
+      const cover = this.source.previewCovers?.get(node.id);
+      if (!cover) continue;
+      const name = this.assetNameFor(cover.path, node.path, nameOfFile);
+      this.previewNames.set(node.id, name);
+      if (!large.has(name)) this.smallImages.add(name);
+    }
   }
 
   /** Converts every vault image the rendered notes use, once. */
@@ -1119,7 +1083,8 @@ export class ShareExporter {
       ...new Set([
         ...[...this.rendered.values()].flatMap(note => note.attachments),
         ...this.coverNames.values(),
-        ...this.imageNames.values()
+        ...this.imageNames.values(),
+        ...this.previewNames.values()
       ])
     ];
     const todo = names.filter(name => !this.images.has(name));
@@ -1141,7 +1106,8 @@ export class ShareExporter {
         let data: string | null = null;
         try {
           const found = this.resolveImage(todo[index], refs.get(todo[index]));
-          if (found) data = await encodeShareImage(await found.bytes, found.mime);
+          const edge = this.smallImages.has(todo[index]) ? PREVIEW_COVER_EDGE : undefined;
+          if (found) data = await encodeShareImage(await found.bytes, found.mime, edge);
         } catch {
           data = null;
         }
@@ -1327,7 +1293,9 @@ export class ShareExporter {
       }
       if (options.includeDetail && rendered) {
         const dropNames = options.includeImages ? failed : null;
-        entry.detailHtml = embedWebImages(omitAssetImages(rendered.html, dropNames, omitted), webNames);
+        const carried = (html: string): string => embedWebImages(omitAssetImages(html, dropNames, omitted), webNames);
+        entry.detailHtml = carried(rendered.html);
+        entry.previewHtml = carried(rendered.preview ?? "");
       }
       notesById[node.id] = entry;
     }
@@ -1366,6 +1334,8 @@ export class ShareExporter {
       assets,
       attachments,
       covers,
+      previewCovers: previewCovers(this.previewNames, this.source.previewCovers),
+      previewScale: this.source.previewScale,
       imageAssets: Object.fromEntries(this.imageNames),
       ...(this.source.ringHeights?.size ? { ringHeights: Object.fromEntries(this.source.ringHeights) } : {}),
       ...(this.source.refTitles?.size ? { refTitles: Object.fromEntries(this.source.refTitles) } : {}),

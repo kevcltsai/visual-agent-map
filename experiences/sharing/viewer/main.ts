@@ -62,6 +62,8 @@ import { markerSymbol, readTopicMarkers, type TopicMarker } from "../../../topic
 import { pickShareLanguage, shareLanguageKey, shareReadKey } from "./language";
 import { buildCover, placeCardCover, removeCardCover } from "./cover-dom";
 import { readCover, readImages, type ViewerCover, type ViewerImage } from "./image-data";
+import { createHoverPreview } from "./hover-preview";
+import { ICONS } from "./icons";
 import { createLegend } from "./legend";
 import { lightRelations, partLineData, startHead, type DrawnRelation } from "./map-lines";
 import { firstIn, holdHeights, kindTag, markTrust, openPosition, treeAreaShapes } from "./map-look";
@@ -93,27 +95,6 @@ const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 2;
 const DRAG_THRESHOLD = 4;
 
-/** Icon parts as "tag|attribute=value|…": a flat string list, so the minified bundle never contains a doubled bracket. */
-const ICONS: Record<string, string[]> = {
-  minus: ["path|d=M5 12h14"],
-  list: [
-    "path|d=M8 6h13",
-    "path|d=M8 12h13",
-    "path|d=M8 18h13",
-    "path|d=M3 6h.01",
-    "path|d=M3 12h.01",
-    "path|d=M3 18h.01"
-  ],
-  chevron: ["path|d=m9 18 6-6-6-6"],
-  pin: ["path|d=M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z", "circle|cx=12|cy=10|r=3"],
-  plus: ["path|d=M5 12h14", "path|d=M12 5v14"],
-  max: [
-    "path|d=M8 3H5a2 2 0 0 0-2 2v3",
-    "path|d=M21 8V5a2 2 0 0 0-2-2h-3",
-    "path|d=M3 16v3a2 2 0 0 0 2 2h3",
-    "path|d=M16 21h3a2 2 0 0 0 2-2v-3"
-  ]
-};
 const fill = (template: string, value: string | number): string => template.replace("{0}", String(value));
 
 const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
@@ -1757,12 +1738,13 @@ export function startViewer(doc: Document): void {
     refreshOutline();
   }
   // A link from one note to another card of this map (share-node-links.ts): never follows the address; goes to the card only when the file has it.
-  inspector.addEventListener("click", event => {
+  workspace.addEventListener("click", event => {
     const link = (event.target as Element | null)?.closest?.("a.vam-node-link");
     if (!link) return;
     event.preventDefault();
     const href = link.getAttribute("href") ?? "";
     if (!href.startsWith("#vam-node-")) return;
+    preview.close();
     const targetId = href.slice("#vam-node-".length);
     if (!byId.has(targetId) || !info.has(targetId)) return;
     if (!cards.has(targetId)) {
@@ -1789,6 +1771,21 @@ export function startViewer(doc: Document): void {
     else fillDetail(doc, container, item.detailHtml, assets, ui);
     return true;
   }
+  const preview = createHoverPreview({
+    make,
+    workspace,
+    viewport,
+    cards,
+    assets,
+    scale: data.previewScale,
+    read: id => {
+      const item = info.get(id);
+      if (!item) return null;
+      const { title, summary } = textOf(item);
+      return { item, title: String(title ?? ""), summary: String(summary ?? ""), translated: isTranslated() };
+    },
+    fill: (target, html) => fillDetail(doc, target, html, assets, ui)
+  });
   function select(id: string): void {
     const node = byId.get(id);
     const source = info.get(id);

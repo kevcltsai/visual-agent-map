@@ -49,6 +49,7 @@
         "vam-annotation*",
         "vam-batch-*",
         "vam-chat-*",
+        "vam-hover-label",
         "vam-hover-research*",
         "vam-integration-*",
         "vam-just-done*",
@@ -520,7 +521,8 @@
       "names": [
         "is-answer",
         "is-checking",
-        "is-outdated"
+        "is-outdated",
+        "vam-hover-why"
       ]
     },
     {
@@ -623,20 +625,6 @@
         "is-topics-hidden",
         "vam-anchor-tip-links",
         "vam-annotated-showall"
-      ]
-    },
-    {
-      "what": "The preview that opens when the pointer rests on a card.",
-      "who": "Leon",
-      "names": [
-        "vam-hover-card",
-        "vam-hover-cover",
-        "vam-hover-image",
-        "vam-hover-image-grid",
-        "vam-hover-label",
-        "vam-hover-markdown",
-        "vam-hover-table",
-        "vam-hover-why"
       ]
     },
     {

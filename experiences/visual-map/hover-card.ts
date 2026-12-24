@@ -5,7 +5,13 @@ import { type MapCanvas } from "./map-canvas";
 import { type PresentationState } from "./presentation-mode";
 import { type MapDocument } from "../../map-model";
 import { type Note } from "../../repository";
-import { previewMetrics, placeHoverPreview, shrinkHoverPreview } from "../../ui/preview-utils";
+import {
+  fitHoverPreview,
+  PREVIEW_AFTER,
+  PREVIEW_STAYS,
+  previewMetrics,
+  previewProperties
+} from "../../ui/preview-utils";
 import { t } from "../../i18n";
 import { type App, type Component, MarkdownRenderer, setIcon, TFile } from "obsidian";
 import { type ResearchProgress } from "./research-progress";
@@ -22,6 +28,18 @@ export interface HoverCardHost {
   inlineName(): unknown;
   inlineSummary(): unknown;
   styleOpen(): unknown;
+}
+
+/** A preview with a picture of its own gets no second one. */
+export const hasPicture = (preview: string): boolean => /!\[/.test(preview);
+
+/** The picture the preview of the card at `path` shows, with its credit and the page it comes from; null without one or when the file is gone. */
+export function previewCoverOf(app: App, path: string): { file: TFile; credit: string; source?: string } | null {
+  const note = app.vault.getAbstractFileByPath(path);
+  const cover = note instanceof TFile ? readCardCover(app.metadataCache.getFileCache(note)?.frontmatter) : undefined;
+  const name = typeof cover?.link === "string" ? /^!?\[\[([^\]|#]+)/.exec(cover.link.trim())?.[1] : undefined;
+  const file = name ? app.metadataCache.getFirstLinkpathDest(name, path) : null;
+  return cover && file ? { file, credit: cover.credit, ...(cover.source ? { source: cover.source } : {}) } : null;
 }
 
 /** The preview beside a card on hover or focus, and the text a card and its preview show for research not yet saved. */
@@ -64,7 +82,7 @@ export class HoverCard {
     this.hoverTimer = window.setTimeout(() => {
       this.hoverTimer = null;
       run();
-    }, 700);
+    }, PREVIEW_AFTER);
   }
   clearHoverTimer(): void {
     if (this.hoverTimer !== null) window.clearTimeout(this.hoverTimer);
@@ -82,7 +100,7 @@ export class HoverCard {
       this.hoverCard?.remove();
       this.hoverCard = null;
       this.hoverTimer = null;
-    }, 220);
+    }, PREVIEW_STAYS);
   }
   showHoverCard(card: HTMLElement, note: Note): void {
     if (this.presentation) return;
@@ -100,13 +118,7 @@ export class HoverCard {
     const preview = workspace.createDiv("vam-hover-card");
     this.hoverCard = preview;
     preview.style.maxHeight = `${size.height}px`;
-    preview.style.setProperty("--vam-hover-image-max", size.image);
-    preview.style.setProperty("--vam-hover-title-size", size.title);
-    preview.style.setProperty("--vam-hover-body-size", size.body);
-    preview.style.setProperty("--vam-hover-label-size", size.labelSize);
-    preview.style.setProperty("--vam-hover-table-size", size.table);
-    preview.style.setProperty("--vam-hover-line-height", size.line);
-    preview.style.setProperty("--vam-hover-padding", size.padding);
+    for (const [name, value] of Object.entries(previewProperties(size))) preview.style.setProperty(name, value);
     preview.addEventListener("mouseenter", () => this.clearHoverTimer());
     preview.addEventListener("mouseleave", () => this.hideHoverCardSoon());
     preview.createEl("strong", { text: note.title });
@@ -131,34 +143,13 @@ export class HoverCard {
     const render = (text: string, parent: HTMLElement): void =>
       void MarkdownRenderer.render(this.app, text, parent, path, this.host.owner());
     if (unsaid) render(unsaid, preview.createDiv("vam-hover-markdown vam-hover-summary"));
-    if (!/!\[/.test(note.preview)) this.renderCover(preview, path);
+    if (!hasPicture(note.preview)) this.renderCover(preview, path);
     const content = preview.createDiv("vam-hover-markdown");
     render(note.preview || t("ui.no_preview_content_yet"), content);
-    const host = workspace.getBoundingClientRect(),
-      rect = card.getBoundingClientRect();
-    const availableWidth = Math.max(180, host.width - 24);
-    const width = Math.min(size.max, Math.max(Math.min(size.min, availableWidth), availableWidth));
-    const visibleHeight = Math.min(size.height, Math.max(180, host.height - 24));
-    // The first side of the card that clears it (right, left, below, above); with none, the preview is not shown at all.
-    const local = (box: DOMRect): { left: number; top: number; right: number; bottom: number } => ({
-      left: box.left - host.left,
-      top: box.top - host.top,
-      right: box.right - host.left,
-      bottom: box.bottom - host.top
-    });
-    // The hovered card's own tool row stays uncovered; so do the tools and resize handles of a selected card beside it.
-    const tools = card.querySelector<HTMLElement>(".vam-node-tools")?.getBoundingClientRect();
-    const own = tools && tools.width > 0 ? [local(tools)] : [];
-    const selected = [...this.mapCanvas.cardEls.values()]
-      .filter(other => other !== card && other.classList.contains("is-selected"))
-      .flatMap(other => [other, other.querySelector<HTMLElement>(".vam-node-tools")])
-      .flatMap(el => (el ? [local(el.getBoundingClientRect())] : []));
-    const placement = { keepClear: own, avoid: selected };
-    // No full-size side clear (a narrow pane with a large preview size): the preview is made narrower or lower to fit.
-    const spot = placeHoverPreview(host, local(rect), { width, height: visibleHeight }, 12, placement);
-    const fitted = spot
-      ? { ...spot, width, height: visibleHeight }
-      : shrinkHoverPreview(host, local(rect), { width, height: visibleHeight }, 12, placement);
+    const selected = [...this.mapCanvas.cardEls.values()].filter(
+      other => other !== card && other.classList.contains("is-selected")
+    );
+    const fitted = fitHoverPreview(workspace, card, selected, size);
     if (!fitted) {
       preview.remove();
       this.hoverCard = null;
@@ -172,14 +163,10 @@ export class HoverCard {
   }
   /** The cover found for the card, with its credit linked to its Wikimedia Commons page; nothing when the file is gone. */
   private renderCover(parent: HTMLElement, path: string): void {
-    const note = this.app.vault.getAbstractFileByPath(path);
-    const cover =
-      note instanceof TFile ? readCardCover(this.app.metadataCache.getFileCache(note)?.frontmatter) : undefined;
-    const name = typeof cover?.link === "string" ? /^!?\[\[([^\]|#]+)/.exec(cover.link.trim())?.[1] : undefined;
-    const image = name ? this.app.metadataCache.getFirstLinkpathDest(name, path) : null;
-    if (!cover || !image) return;
+    const cover = previewCoverOf(this.app, path);
+    if (!cover) return;
     const figure = parent.createDiv("vam-hover-markdown vam-hover-cover");
-    figure.createEl("img", { attr: { src: this.app.vault.getResourcePath(image), alt: "" } });
+    figure.createEl("img", { attr: { src: this.app.vault.getResourcePath(cover.file), alt: "" } });
     if (!cover.source) return;
     const text = [cover.credit, "Wikimedia Commons"].filter(Boolean).join(" · ");
     figure.createEl("a", { text, href: cover.source, cls: "external-link" });

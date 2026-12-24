@@ -205,3 +205,15 @@ test('a card that quotes a number the fix itself changed and was left is in the 
   assert.match(await h.detail(h.beans), /24,000/);
   assert.match(words(h.bar()), /✓ Cards changed: 2 to change by hand: 1/);
 });
+
+test('a card whose text is in line but whose Preview still shows the old number is told, with its reason', async () => {
+  const h = await cafe();
+  await h.repo.updateNote(h.beans.path, { preview: 'With an income of 312,000 this works.' });
+  await h.sync();
+  await h.change(h.income, NEW);
+  h.reply = follows(h);
+  await h.press('vam-number-fix-new');
+  assert.match(await h.detail(h.beans), /288,000/);
+  assert.match(words(h.bar()), /✓ Cards changed: 2 to change by hand: 1/);
+  assert.equal(JSON.stringify(h.view.researchBar.numberFix.done.left), JSON.stringify([{ id: h.beans.id, why: 'ui.number_fix_left_preview' }]));
+});

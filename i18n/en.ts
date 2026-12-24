@@ -4686,6 +4686,10 @@ export const en = {
   "ui.number_fix_left_source": "This sentence has an outside source, so AI left it. Open the card to change it",
   "ui.number_fix_left_locked": "The card is locked. Unlock it to let AI change it",
   "ui.number_fix_left_own": "You wrote this, so AI left it. Open the card to change it",
+  "ui.number_fix_left_preview":
+    "The text is changed, but the note's Preview still shows the old number. Open the card to change it",
+  "ui.number_fix_left_chart":
+    "The text is changed, but a chart may still show the old number. Open the card to check it",
   "ui.number_fix_chart": "Follows the changed numbers"
 } as const;
 

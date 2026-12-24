@@ -4369,5 +4369,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.number_fix_left_source": "這句有外部來源，AI 沒有動；要改請打開卡片",
   "ui.number_fix_left_locked": "這張卡鎖定了，解鎖後 AI 才能改",
   "ui.number_fix_left_own": "這段是你寫的，AI 沒有動；要改請打開卡片",
+  "ui.number_fix_left_preview": "內文改好了，但筆記的「預覽」還是舊數字；請打開卡片改",
+  "ui.number_fix_left_chart": "內文改好了，但圖表可能還是舊數字；請打開卡片看一下",
   "ui.number_fix_chart": "跟著新的數字改"
 };

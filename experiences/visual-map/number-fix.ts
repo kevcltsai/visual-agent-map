@@ -40,6 +40,11 @@ const LEFT_WHY: Partial<Record<string, TranslationKey>> = {
   cited: "ui.number_fix_left_refused",
   own: "ui.number_fix_left_own"
 };
+/** The text is in line, but a part made from it is not: told although the card counts as changed. */
+const PART_LEFT: Partial<Record<string, TranslationKey>> = {
+  preview: "ui.number_fix_left_preview",
+  chart: "ui.number_fix_left_chart"
+};
 
 /** 「AI 改了 6 個數字，6 張卡還寫著舊的」 above the map: one press brings the cards in line, another goes back, and a window with each number. */
 export class NumberFix {
@@ -215,12 +220,20 @@ export class NumberFix {
     if (!map) return [];
     const rows = numberChangesOf(this.host.plugin()).rows(map.id, map.nodes, notes);
     const failed = new Set([...notRestored, ...result.notProofread.map(item => item.card)]);
-    const reasons = new Map(result.notChanged.map(item => [item.card, LEFT_WHY[item.reason] ?? LEFT_FAILED]));
+    const reasons = new Map<string, TranslationKey>();
+    const parts = new Map<string, TranslationKey>();
+    for (const { card, reason } of result.notChanged) {
+      const part = PART_LEFT[reason];
+      if (part) parts.set(card, part);
+      else reasons.set(card, LEFT_WHY[reason] ?? LEFT_FAILED);
+    }
     for (const id of result.outdated) reasons.set(id, "ui.number_fix_left_locked");
     const still = rows.flatMap(row => (notRestored.includes(row.id) ? [] : row.quotedIn));
-    return [...new Set([...still, ...failed])].map(id => ({
+    return [...new Set([...still, ...failed, ...parts.keys()])].map(id => ({
       id,
-      why: failed.has(id) ? LEFT_FAILED : (reasons.get(id) ?? "ui.number_fix_left_none")
+      why: failed.has(id)
+        ? LEFT_FAILED
+        : (reasons.get(id) ?? (still.includes(id) ? "ui.number_fix_left_none" : parts.get(id)!))
     }));
   }
 }

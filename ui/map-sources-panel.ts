@@ -532,7 +532,9 @@ export function drawMapSourcesPanel(
     });
     const submit = async (): Promise<void> => {
       const text = input.value.trim();
-      if (!isActive() || !text || addButton.disabled) return;
+      if (!isActive() || addButton.disabled) return;
+      // Nothing to add yet: the cursor goes where the path is written.
+      if (!text) return input.focus();
       addButton.disabled = true;
       let result: ExternalAddFailure | "stale" | null;
       try {

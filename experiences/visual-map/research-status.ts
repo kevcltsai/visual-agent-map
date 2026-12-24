@@ -179,6 +179,7 @@ export class ResearchStatus {
     await this.multiResearch.startMultiResearch(
       {
         requirements: kept?.requirements ?? "",
+        ...(kept?.noOwnRequest ? { noOwnRequest: true as const } : {}),
         ...(kept?.noteStyle ? { noteStyle: kept.noteStyle } : {}),
         ...(sameBatch && kept?.rewrite ? { rewrite: true } : {}),
         ...(sameBatch && kept?.settled ? { settled: kept.settled } : {}),

@@ -4630,6 +4630,8 @@ test('map sources panel (external folders): path row, Enter and Add, orange reas
   assert.ok(!JSON.stringify(dom.findAll(panel, () => true).map(c => [c.text, c.attrs])).includes('SECRET'), 'no path anywhere in the panel');
   const removes = dom.findAll(panel, c => c.tag === 'button' && (c.cls ?? '').includes('vam-map-sources-remove'));
   assert.equal(removes[0].attrs['aria-label'], 'Remove "docs"'); removes[1].click(); assert.deepEqual(plain(log.removed), [externals[1]]);
+  input.value = '  '; add.focus(); add.click(); await dom.tick();
+  assert.deepEqual([dom.focusedNow() === input, calls.length], [true, 0], 'Add without a path puts the cursor where the path goes');
   // Refused: the reason shows in the orange block, with the pasted text; the draft stays for editing.
   answer = 'relative'; input.value = 'research'; input.fire('input'); assert.equal(session.pathDraft, 'research');
   input.fire('keydown', { key: 'Enter', preventDefault() {} }); await dom.tick();

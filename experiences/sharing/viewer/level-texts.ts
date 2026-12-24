@@ -9,7 +9,7 @@ import type { LevelTree } from "../../visual-map/levels/level-tree";
 import { setLevelWords } from "../../visual-map/levels/level-words";
 import type { ShareNodePayload, SharePart, SharePayload, ShareReading } from "../share-format";
 import type { ShareViewerUi } from "../share-viewer-ui";
-import type { ViewerText } from "./text-data";
+import type { ViewerRef, ViewerText } from "./text-data";
 import type { Make } from "./legend";
 
 export interface LevelTextsHost {
@@ -20,6 +20,7 @@ export interface LevelTextsHost {
   translated(): boolean;
   info: ReadonlyMap<string, ShareNodePayload>;
   texts: ReadonlyMap<string, ViewerText>;
+  refs: readonly ViewerRef[];
   cards: ReadonlyMap<string, HTMLElement>;
   /** A card's texts as they are shown now. */
   textOf(item: ShareNodePayload): Pick<ShareNodePayload, "title" | "summary" | "previewHtml">;
@@ -152,7 +153,10 @@ export function createLevelTexts(host: LevelTextsHost, told: NonNullable<SharePa
   }
   function titleOf(id: string): string {
     const item = host.info.get(id);
-    return item ? String(host.textOf(item).title ?? "") : (host.texts.get(id)?.text.split("\n")[0].trim() ?? "");
+    if (item) return String(host.textOf(item).title ?? "");
+    const ref = host.refs.find(each => each.id === id);
+    if (ref) return ref.title ?? host.ui().refUnavailable;
+    return host.texts.get(id)?.text.split("\n")[0].trim() ?? "";
   }
 
   /** The first paragraph only says the conclusion again: it goes, and a picture in it stays (levels/text-outline.ts withoutRepeat). */

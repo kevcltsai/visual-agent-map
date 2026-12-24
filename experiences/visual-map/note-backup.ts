@@ -46,6 +46,20 @@ export function latestNoteBackup(
   return newest?.path ?? null;
 }
 
+const creating = new WeakMap<Vault, Map<string, Promise<unknown>>>();
+/** Cards of one run are backed up at the same moment: the folder is made once, and the others wait for it instead of failing. */
+async function ensureFolder(vault: Vault, folder: string): Promise<void> {
+  if (folderIn(vault, folder)) return;
+  let busy = creating.get(vault);
+  if (!busy) creating.set(vault, (busy = new Map<string, Promise<unknown>>()));
+  let made = busy.get(folder);
+  if (!made) {
+    made = vault.createFolder(folder).finally(() => busy.delete(folder));
+    busy.set(folder, made);
+  }
+  await made;
+}
+
 /** Backs `content` up; `{ ok: false }` (never a throw) means nothing was saved and the caller must not replace the note. */
 export function backupNoteFile(
   vault: Vault,
@@ -57,9 +71,7 @@ export function backupNoteFile(
       folderExists: async candidate => folderAt(candidate) !== null,
       list: async folder =>
         (folderAt(folder)?.children ?? []).filter(child => child instanceof TFile).map(child => child.name),
-      createFolder: async folder => {
-        await vault.createFolder(folder);
-      },
+      createFolder: folder => ensureFolder(vault, folder),
       create: async (file, text) => {
         await vault.create(file, text);
       },

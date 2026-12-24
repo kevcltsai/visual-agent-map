@@ -421,6 +421,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "branch-refit.en": {
+      "builder": "core/steps/branch-refit/step.ts refitStep (a moved card with one below it, which is locked)",
+      "language": "en",
+      "schema": true
+    },
+    "branch-refit.zh": {
+      "builder": "core/steps/branch-refit/step.ts refitStep (a moved card with one below it, which is locked)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "branch-refit.zh-CN": {
+      "builder": "core/steps/branch-refit/step.ts refitStep (a moved card with one below it, which is locked)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "card-rank.en": {
       "builder": "core/card-rank-service.ts buildCardRankPrompt (candidate cards with an injection attempt)",
       "language": "en",

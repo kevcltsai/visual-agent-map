@@ -81,10 +81,13 @@ test('13: the translation plumbing reads no refs: no source file of share-transl
 
 test('13: the viewer draws the title and the mark with textContent, imports nothing from share-format at run time, and every language has both strings', () => {
   const source = read('experiences/sharing/viewer/main.ts');
-  assert.match(source, /"vam-knowledge-ref-title", ref\.title \?\? ui\.refUnavailable/);
-  assert.match(source, /ui\.refUnavailable/);
-  assert.equal(/import\s+(?!type)[^;]*share-format/.test(source), false, 'type-only import of share-format');
+  const look = read('experiences/sharing/viewer/map-look.ts');
+  const drawn = look.slice(look.indexOf('export function refCard'));
+  assert.match(source, /refCard\(make, ref, ui\)/);
+  assert.match(drawn, /"vam-knowledge-ref-title", ref\.title \?\? ui\.refUnavailable/);
+  assert.equal(/import\s+(?!type)[^;]*share-format/.test(source + look), false, 'type-only import of share-format');
   assert.equal(/innerHTML/.test(source.slice(source.indexOf('function renderRefs'), source.indexOf('function renderCards'))), false);
+  assert.equal(/innerHTML/.test(drawn), false);
   for (const lang of ['en', 'zh-TW', 'zh-CN', 'ja', 'ko', 'es']) {
     const u = text.shareViewerUiFor(lang);
     assert.ok(u.refLabel && u.refUnavailable, lang);

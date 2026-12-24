@@ -1112,6 +1112,22 @@ test('the light research writes what is left; a locked card is listed, a researc
   assert.deepEqual(left().left, ['locked:Kid3']);
 });
 
+test('undoing the one step of a run over the whole map takes its cards out of the "just finished" count, redo brings them back', async () => {
+  for (const run of [h => h.view.treeProof.levels.start('preview'), RA]) {
+    const h = await light();
+    const left = watchDone(h.view);
+    await run(h);
+    await ended(h);
+    const { done } = left();
+    assert.equal(done.length, 3, String(run));
+    await h.view.historyTravel.travel(false);
+    assert.equal(h.view.history.canUndo, false, 'one step');
+    assert.deepEqual(left().done, []);
+    await h.view.historyTravel.travel(true);
+    assert.deepEqual(left().done, done);
+  }
+});
+
 test('the light level with nothing left says why and what to choose', async () => {
   const h = await tree();
   for (const node of [h.root, ...h.kids]) await make(h, node);

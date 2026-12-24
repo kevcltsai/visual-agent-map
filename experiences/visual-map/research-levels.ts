@@ -531,7 +531,9 @@ export class ResearchLevels {
     if (live() && !signal.aborted) marks.dropRest(map.id);
     if (writes.items.length && live()) {
       const label = t("ui.research_all_preview");
-      this.session.history.pushSolo(joinCardUndo(writes.items, label), ids);
+      const step = joinCardUndo(writes.items, label);
+      this.session.history.pushSolo(step, ids);
+      marks.wroteAll(step, ids);
       this.host.updateHistoryButtons();
     }
     // Nothing started: the cards that were locked or busy say why.

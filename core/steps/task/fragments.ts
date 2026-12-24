@@ -96,6 +96,8 @@ import LabelPlanBriefZH from "./label-plan-brief.zh.md";
 import LabelPlanBriefEN from "./label-plan-brief.en.md";
 import DeepSummaryRuleZH from "./deep-summary-rule.zh.md";
 import DeepSummaryRuleEN from "./deep-summary-rule.en.md";
+import CheckAnswerZH from "./check-answer.zh.md";
+import CheckAnswerEN from "./check-answer.en.md";
 import BaseRuleZH from "./base-rule.zh.md";
 import BaseRuleEN from "./base-rule.en.md";
 import BaseUnfoundZH from "./base-unfound.zh.md";
@@ -278,6 +280,8 @@ export const BASE_RULE: FragmentPair = pair(BaseRuleZH, BaseRuleEN);
 export const BASE_UNFOUND: FragmentPair = pair(BaseUnfoundZH, BaseUnfoundEN);
 export const BASE_DETAIL: FragmentPair = pair(BaseDetailZH, BaseDetailEN);
 export const BASE_EXAMPLES: FragmentPair = { zh: BaseExamplesZH.trim(), en: BaseExamplesEN.trim() };
+/** A run with a request of the user's own: a check is answered in a field of its own, not in the conclusion. */
+export const CHECK_ANSWER: FragmentPair = pair(CheckAnswerZH, CheckAnswerEN);
 export const LABEL_BASE: FragmentPair = pair(LabelBaseZH, LabelBaseEN);
 export const PLAN_BRIEF_RULES: FragmentPair = pair(PlanBriefRulesZH, PlanBriefRulesEN);
 /** A template, not text: assemble fills its `<<names>>` with the JSON array of the figure names the card owns. */

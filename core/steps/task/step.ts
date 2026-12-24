@@ -1,5 +1,5 @@
 import { isLightResearch } from "../../../ai/task-policy";
-import { deepSummaryWanted, summaryBase } from "./prompt-policy";
+import { checkAnswerWanted, deepSummaryWanted, summaryBase } from "./prompt-policy";
 import type { AiResult, TaskContext } from "../../../ai/types";
 import type { ContentLanguage } from "../../../i18n";
 import type { AiProviderId } from "../../../ai/providers/provider";
@@ -53,7 +53,8 @@ export function createTaskStep(id: string, schema: unknown): StepDefinition<Task
         input.pictureSlots,
         deepSummaryWanted(input.context) ? input.context.summary : undefined,
         isLightResearch(input.context) ? input.context.detail : undefined,
-        summaryBase(input.context)
+        summaryBase(input.context),
+        checkAnswerWanted(input.context)
       );
       return input.context.researchMode === "local" ? result : uncheckedResult(result, input.context);
     }

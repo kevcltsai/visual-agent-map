@@ -46,6 +46,8 @@ test('collect snapshots: AiTaskService general task prompt', async () => {
     await recordContext(`service.task-web.${tag}`, 'AiTaskService instructions: mode task, web research, visual auto', language, ctx);
     // Packet 1-i: a plain research run carries titleCheck (a corrected claim-title may come back); no other case does.
     await recordContext(`service.task-title-check.${tag}`, 'AiTaskService instructions: mode task, web research, titleCheck and notePreview as every plain research run has (title-check text after the step; optional titleSuggestion in the schema)', language, { ...ctx, notePreview: true, titleCheck: true });
+    // The run carries a request of the user's own: a check is answered in `checkAnswer`, and the conclusion stays the topic's.
+    await recordContext(`service.task-check-answer.${tag}`, 'AiTaskService instructions: mode task, web research, notePreview, with a request of the user beside the topic (check-answer text and the required checkAnswer field)', language, { ...ctx, notePreview: true, extraRequest: true });
     // The fast multi-card research: the writing call after a look-up has no web, its own input section, and pictures and videos only from the material.
     await recordContext(`service.task-lookup.${tag}`, 'AiTaskService instructions: mode task, research after a look-up (no web, looked-up material as its own input, pictures and videos only from it)', language, { ...ctx, visualMode: 'on', videoMode: 'on', lookup: { text: 'Facts:\n- Rent: 1,200', webEvents: [] } });
     await recordContext(`service.task-web-visual-on.${tag}`, 'AiTaskService instructions: mode task, visual on', language, { ...ctx, visualMode: 'on' });

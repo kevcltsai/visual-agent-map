@@ -18,6 +18,7 @@ import {
   previewCoversExistingNote,
   sourceQuotesWanted,
   summaryBase,
+  checkAnswerWanted,
   unfoundWanted,
   claimsWanted,
   wantsNotePreview
@@ -199,7 +200,18 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
   const quotes = sourceQuotesWanted(context);
   const claims = claimsWanted(context);
   const changes = !!summaryBase(context);
-  if (!tree && !preview && !pictures && !quotes && !claims && !changes && !context.titleCheck && !names.length)
+  const check = checkAnswerWanted(context);
+  if (
+    !tree &&
+    !preview &&
+    !pictures &&
+    !quotes &&
+    !claims &&
+    !changes &&
+    !check &&
+    !context.titleCheck &&
+    !names.length
+  )
     return { schema: responseSchema };
   return {
     schema: {
@@ -208,6 +220,7 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
         ...(planned ? { outline: { type: "string" } } : {}),
         ...responseSchema.properties,
         ...(changes ? { changes: changesSchema(unfoundWanted(context)) } : {}),
+        ...(check ? { checkAnswer: { type: "string" } } : {}),
         // Optional (not in `required`): a reply without it keeps the note; the proofread then finds no sentence to check.
         ...(quotes ? { sourceQuotes: SOURCE_QUOTES_SCHEMA } : {}),
         ...(claims ? { claims: CLAIMS_SCHEMA } : {}),
@@ -231,6 +244,7 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
         ...(planned ? ["outline"] : []),
         ...responseSchema.required,
         ...(changes ? ["changes"] : []),
+        ...(check ? ["checkAnswer"] : []),
         ...(preview ? ["preview"] : []),
         ...(tree ? ["treeProposals"] : []),
         ...(pictures ? ["pictureSlots"] : [])

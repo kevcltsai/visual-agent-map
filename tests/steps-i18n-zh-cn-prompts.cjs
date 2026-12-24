@@ -161,7 +161,7 @@ test('zh-CN prompt snapshots: exactly 107 lines carry a research.* text that dif
   assert.equal(lines.length, 107);
 });
 
-test('zh-CN prompt snapshots: the heading-verbatim additions are exactly 104 output-language sentences and 104 clauses, none in zh-TW', () => {
+test('zh-CN prompt snapshots: the heading-verbatim additions are exactly 103 output-language sentences and 103 clauses, none in zh-TW', () => {
   const total = { rules: 0, clauses: 0 };
   for (const file of fs.readdirSync(directory).filter(name => /\.zh-CN(\.\d+)?\.txt$/.test(name))) {
     const found = stripVerbatim(fs.readFileSync(path.join(directory, file), 'utf8'));
@@ -189,6 +189,6 @@ test('zh-CN prompt snapshots: the heading-verbatim additions are exactly 104 out
   // The removed view.{guided,guided-empty-direction,synthesis-directions} zh-CN snapshots take 3 sentences and 1 clause: 114 and 104.
   // The removed argument map snapshots take 2 sentences and 2 clauses: 112 and 102.
   // The removed decompose snapshots take 10 sentences and no clause: 102 and 102.
-  // The zh-CN snapshot service.task-near-cards adds 1 sentence and 1 clause: 103 and 103; service.task-quick-pictures the same: 104 and 104.
-  assert.deepEqual(total, { rules: 104, clauses: 104 });
+  // The zh-CN snapshot service.task-near-cards adds 1 sentence and 1 clause: 103 and 103; service.task-quick-pictures (sections decided by the AI) adds none.
+  assert.deepEqual(total, { rules: 103, clauses: 103 });
 });

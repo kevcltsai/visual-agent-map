@@ -54,8 +54,15 @@ function previewContent(host: HoverPreviewHost, id: string): HTMLElement[] | nul
   if (html && !translated) host.fill(content, html);
   const summary = plain(card.summary).trim();
   // The preview itself is not translated: in another language the summary stands for it.
-  const above = html && translated ? summary : unsaidSummary(summary, content.textContent ?? "");
+  const above = !html ? unsaidSummary(summary, "") : translated ? summary : "";
   const parts: HTMLElement[] = above ? [summaryBlock(make, above)] : [];
+  // What the file rendered of the summary stands above the picture, the rest below it.
+  const said = content.querySelector<HTMLElement>(":scope > .vam-hover-summary");
+  if (said) {
+    said.classList.add("vam-hover-markdown");
+    parts.push(said);
+    said.remove();
+  }
   const cover = item.previewCover;
   const picture = typeof cover?.asset === "string" ? host.assets[cover.asset] : undefined;
   if (cover && typeof picture === "string" && picture.startsWith("data:image/")) {
@@ -83,7 +90,7 @@ function previewContent(host: HoverPreviewHost, id: string): HTMLElement[] | nul
  * The preview beside a card, as the map shows it (experiences/visual-map/hover-card.ts): after the pointer or the keyboard focus has rested
  * on the card, at the same place, of the same size. A press, a key or the wheel takes it away. A finger has no resting: it opens the note.
  */
-export function createHoverPreview(host: HoverPreviewHost): { close(): void } {
+export function createHoverPreview(host: HoverPreviewHost): { close(): boolean } {
   const { viewport, workspace, make } = host;
   let timer = 0;
   let open: HTMLElement | null = null;
@@ -94,13 +101,16 @@ export function createHoverPreview(host: HoverPreviewHost): { close(): void } {
       run();
     }, wait);
   };
-  const close = (): void => {
+  /** True when a preview was open. */
+  const close = (): boolean => {
+    const was = open !== null;
     window.clearTimeout(timer);
     timer = 0;
     open?.remove();
     open = null;
+    return was;
   };
-  const leave = (): void => later(close, PREVIEW_STAYS);
+  const leave = (): void => later(() => void close(), PREVIEW_STAYS);
   const show = (card: HTMLElement): void => {
     const id = [...host.cards].find(([, el]) => el === card)?.[0];
     close();
@@ -156,6 +166,7 @@ export function createHoverPreview(host: HoverPreviewHost): { close(): void } {
   });
   viewport.addEventListener("pointerdown", close);
   viewport.addEventListener("wheel", close, { passive: true });
-  viewport.addEventListener("keydown", close);
+  // Escape is the page's: it closes one thing at a time.
+  viewport.addEventListener("keydown", event => void (event.key !== "Escape" && close()));
   return { close };
 }

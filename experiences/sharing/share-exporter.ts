@@ -76,7 +76,7 @@ import { cardLook, hasTreeAreas, shownSummary, type ShownMarks } from "./share-c
 import { externalForbiddenPaths, loadExternalSources } from "../visual-map/external-sources";
 import { shareViewerUiFor } from "./share-viewer-text";
 import type { ShareTranslateDiagram, ShareTranslateSource } from "./share-translate-service";
-import { figuresOf, withoutFigures, type FigureProblem } from "./share-image-check";
+import { figuresOf, pictureRefs, withoutFigures, type FigureProblem } from "./share-image-check";
 import { cleanBookForReader } from "./share-reader-clean";
 import { topLevelSvgs } from "./share-translate-segments";
 import { withoutPlanRegions } from "../../core/research-plan-region";
@@ -470,6 +470,8 @@ export class ShareExporter {
   private readonly fileNames = new Map<string, string>();
   /** topic id -> the licence problems of the pictures its embedded notes show (numbered after the card's own pictures). */
   private readonly embeddedFigures = new Map<string, EmbeddedFigure[]>();
+  /** topic id -> the vault files of the pictures left out of its embedded notes. */
+  private readonly embeddedLeftOut = new Map<string, string[]>();
   /** File name -> `data:application/octet-stream;base64,…`, or null when it is too big or could not be read. */
   private readonly fileData = new Map<string, string | null>();
   /** topic id -> asset name of its cover picture; annotated image id -> asset name of its picture (set by ensureImages). */
@@ -580,6 +582,18 @@ export class ShareExporter {
     return titles;
   }
 
+  /** The pictures of a note that stay out of the file: those its owner left out and, in a book, those of unknown licence. */
+  private leftOut(id: string, raw: string): Set<number> {
+    const drop = new Set(this.dropped.get(id));
+    // A book's file never carries a picture of unknown licence, whatever was ticked; its owner reading it at home sees every picture.
+    if (isIllustratedBook(this.source) && !this.config.ownReading)
+      for (const figure of figuresOf(raw)) if (figure.problem === "unknown") drop.add(figure.index);
+    return drop;
+  }
+  private filesOf(text: string, indexes: ReadonlySet<number>, fromPath: string): string[] {
+    return pictureRefs(text, indexes).flatMap(ref => this.locateFile(ref, fromPath)?.path ?? []);
+  }
+
   /**
    * The Markdown a topic renders from: its detail with the cover picture on top (a cover lives in the note's front
    * matter, not in the detail). A cover the detail already embeds is not shown twice. Empty when there is neither.
@@ -587,11 +601,7 @@ export class ShareExporter {
   private renderSource(id: string): string {
     const raw = shareNoteMarkdown(this.source.notes.get(id));
     const book = isIllustratedBook(this.source);
-    const drop = new Set(this.dropped.get(id));
-    // A book's file never carries a picture of unknown licence, whatever was ticked; its owner reading it at home sees every picture.
-    if (book && !this.config.ownReading)
-      for (const figure of figuresOf(raw)) if (figure.problem === "unknown") drop.add(figure.index);
-    const kept = withoutFigures(raw, drop);
+    const kept = withoutFigures(raw, this.leftOut(id, raw));
     const detail = book ? cleanBookForReader(kept) : kept;
     const cover = this.source.covers?.get(id);
     if (!cover) return detail;
@@ -603,7 +613,8 @@ export class ShareExporter {
   /** Renders every note's detail once; later builds reuse the result. */
   async ensureRendered(ticket: BuildTicket, onProgress: (progress: ShareProgress) => void): Promise<void> {
     const book = isIllustratedBook(this.source);
-    const previewOf = (id: string): string => previewMarkdown(this.source.notes.get(id), book);
+    const previewOf = (id: string): ReturnType<typeof previewMarkdown> =>
+      previewMarkdown(this.source.notes.get(id), book);
     const shown = this.source.map.nodes.filter(node => this.renderSource(node.id) || previewOf(node.id));
     const nodes = shown.filter(node => !this.rendered.has(node.id));
     const total = shown.length;
@@ -621,9 +632,12 @@ export class ShareExporter {
       assertCurrent(ticket);
       const preview = previewOf(node.id);
       if (preview) {
-        const drawn = await this.renderOne(preview, titles, nodeIds, new Map(), node.path, ticket);
+        const drawn = await this.renderOne(preview.text, titles, nodeIds, new Map(), node.path, ticket);
         assertCurrent(ticket);
-        result.preview = onlyPicturesOf(result.html, drawn.html);
+        // One file can be written in two ways (with its folder or without): the file decides, not the reference.
+        const refs = new Map(this.registry.entries().map(item => [item.name, item.ref]));
+        const fileOf = (name: string): string => this.locateFile(refs.get(name) ?? "", node.path)?.path ?? name;
+        result.preview = onlyPicturesOf(result.html, preview.split(drawn.html), fileOf);
         result.localRefs += drawn.localRefs;
       }
       if (this.disposed) return;
@@ -650,6 +664,7 @@ export class ShareExporter {
     const drop = this.dropped.get(topicId) ?? new Set<number>();
     const book = isIllustratedBook(this.source);
     const problems: EmbeddedFigure[] = [];
+    const leftOutFiles: string[] = [];
     let lost = 0;
     let next = firstIndex;
     const plain = normalizeNewlines(detail);
@@ -696,14 +711,13 @@ export class ShareExporter {
             problem: figure.problem,
             note: file.basename
           });
-      content = withoutFigures(
-        content,
-        new Set(
-          figures
-            .filter(item => drop.has(next + item.index) || (book && item.problem === "unknown"))
-            .map(item => item.index)
-        )
+      const out = new Set(
+        figures
+          .filter(item => drop.has(next + item.index) || (book && item.problem === "unknown"))
+          .map(item => item.index)
       );
+      leftOutFiles.push(...this.filesOf(content, out, file.path));
+      content = withoutFigures(content, out);
       if (book) content = cleanBookForReader(content);
       content = anchorEmbeddedFiles(content, ref => {
         const found = this.locateFile(ref, file.path);
@@ -714,6 +728,7 @@ export class ShareExporter {
       found.set(target, content);
     }
     this.embeddedFigures.set(topicId, problems);
+    this.embeddedLeftOut.set(topicId, leftOutFiles);
     this.lostEmbedded.set(topicId, lost);
     return found;
   }
@@ -1067,9 +1082,17 @@ export class ShareExporter {
         this.imageNames.set(raw.id, this.assetNameFor(raw.path, this.source.mapPath, nameOfFile));
     }
     const large = new Set(nameOfFile.values());
-    for (const node of this.source.map.nodes) {
+    const nodes = this.source.map.nodes;
+    // A picture left out of a note is not brought back by a preview, whatever card it stands on.
+    const out = new Set([...this.embeddedLeftOut.values()].flat());
+    for (const node of nodes) {
+      const raw = shareNoteMarkdown(this.source.notes.get(node.id));
+      for (const path of this.filesOf(raw, this.leftOut(node.id, raw), node.path)) out.add(path);
+    }
+    const needsSource = isIllustratedBook(this.source) && !this.config.ownReading;
+    for (const node of nodes) {
       const cover = this.source.previewCovers?.get(node.id);
-      if (!cover) continue;
+      if (!cover || out.has(cover.path) || (needsSource && !cover.source)) continue;
       const name = this.assetNameFor(cover.path, node.path, nameOfFile);
       this.previewNames.set(node.id, name);
       if (!large.has(name)) this.smallImages.add(name);

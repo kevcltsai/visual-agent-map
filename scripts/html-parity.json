@@ -521,7 +521,13 @@
       "names": [
         "is-answer",
         "is-checking",
-        "is-outdated",
+        "is-outdated"
+      ]
+    },
+    {
+      "why": "edit",
+      "note": "The line in a card's preview that tells its owner what to look at again and how (受影響, 有變動, 答案已改變). A preview's own picture that its note does not show is left out as well: the export window lists only the note's.",
+      "names": [
         "vam-hover-why"
       ]
     },

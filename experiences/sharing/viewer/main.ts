@@ -1937,7 +1937,7 @@ export function startViewer(doc: Document): void {
       setOutlineOpen(false, false);
   });
   doc.addEventListener("keydown", event => {
-    if (event.key !== "Escape") return;
+    if (event.key !== "Escape" || preview.close()) return;
     if (mode === "reading") {
       reading?.closeDrawer(true);
       return;

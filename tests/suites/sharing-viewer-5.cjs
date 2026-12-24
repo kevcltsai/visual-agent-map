@@ -494,7 +494,7 @@ test('sharing viewer: resting on a card opens its preview, as on the map; the wh
   await withChrome(t, 'vam-viewer-preview-', async (chrome, directory) => {
     const node = { collapsed: false, status: 'completed' };
     const data = { ...payload(), nodes: [
-      { ...node, id: 'root', parentId: null, x: 0, y: 0, title: 'Root', summary: 'One.\n\n- first\n- second', previewHtml: '<p>Own <strong>preview</strong></p>', previewCover: { asset: 'pic', credit: 'Ann', source: 'https://commons.wikimedia.org/wiki/File:P.png' } },
+      { ...node, id: 'root', parentId: null, x: 0, y: 0, title: 'Root', summary: 'One.\n\n- first\n- second', previewHtml: '<div class="vam-hover-summary"><p>One.</p><ul><li>first</li><li>second</li></ul></div><p>Own <strong>preview</strong></p>', previewCover: { asset: 'pic', credit: 'Ann', source: 'https://commons.wikimedia.org/wiki/File:P.png' } },
       { ...node, id: 'bare', parentId: 'root', x: 360, y: 0, title: 'Bare', summary: 'Two.' }
     ], assets: { pic: pngDataUri(40, 20, [40, 90, 160]) } };
     for (const key of ['textNodes', 'summaries', 'refs', 'images', 'relations', 'boundaries', 'attachments', 'book']) delete data[key];

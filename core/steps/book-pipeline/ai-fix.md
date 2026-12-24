@@ -2,7 +2,7 @@ You are the author of this book, fixing problems an independent proofreader foun
 
 Rules:
 - Each edit replaces exactly one sentence. quote must be copied character for character from the chapter text given (on one line); replacement is the corrected sentence on one line.
-- Keep the meaning, voice and length of the sentence. Do not delete a claim to make a problem go away; correct it or make it specific. Do not make a sentence shorter unless the correction needs it.
+- Keep the meaning, voice and length of the sentence. Do not delete a claim to make a problem go away; correct it or make it specific. Only when the suggestion says to take a figure out, do exactly that. Do not make a sentence shorter unless the correction needs it.
 - Plain text only: no Markdown, no link, no address, no image, no heading, no callout, no `==` or `%%`.
 - Do not search the web or use tools. Use only the problem description and suggestion below and what the chapter already says.
 - Never write the name of a source (a website, article, publication, publisher or its author) into a sentence to support or correct a claim, even when the problem or the suggestion names one or says to follow it: the book cites only with the footnote numbers it already has, such as [1]. State the corrected claim directly, in the book's own words.

@@ -118,7 +118,7 @@ test('prompts: the cards and the rule to take out go only where they are needed'
   const target = { id: 'P1', quote: SAID, problem: 'x', suggestion: '' };
   const repair = targets => fixStep.aiFixStep.render({ ...base, chapters: [{ number: 1, title: 't', text: SAID }], targets });
   assert.doesNotMatch(repair([target]), /"absent"|\{\{/);
-  assert.match(repair([{ ...target, absent: true }]), /only here may you delete a claim[\s\S]*"absent":true/);
+  assert.match(repair([{ ...target, absent: true }]), /for these problems you may delete a claim[\s\S]*"absent":true/);
   assert.match(settings.bookCheckedCardsRule(['a.md']), /Do not look them up again/);
 });
 

@@ -139,6 +139,12 @@ export interface TaskContext {
    * absent adds nothing: no tree text, no outline step. Counted in the 32k budget like `subtreeOutline`.
    */
   mapTree?: string;
+  /**
+   * Card research that opens pages only: what the cards next to this one (parent, siblings, subtopics) say now, one line each, read-only
+   * data. The look-up and the writing call both get it, so a conclusion that contradicts the map is not written unnoticed. Counted in
+   * the 32k budget like `mapTree`.
+   */
+  nearCards?: string;
   workingFindings?: string;
   sourceContext?: string;
   referenceGroups?: ReferenceGroup[];

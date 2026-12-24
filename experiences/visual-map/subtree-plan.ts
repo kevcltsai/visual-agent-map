@@ -266,6 +266,32 @@ export interface CardTree {
   text: string;
   /** Short ref (n1, n2…) to node id, for the cards the text shows; a reply that names another ref is not about this map. */
   refs: Record<string, string>;
+  /** What the parent, the subtopics and the siblings say now, one line each; absent when none of them has a summary. */
+  near?: string;
+}
+
+/** The near cards' block and the longest summary in it, in characters: it goes into every look-up of the card. */
+export const NEAR_CARDS_MAX_CHARS = 1000;
+export const NEAR_SUMMARY_CHARS = 120;
+
+/**
+ * The summaries of the cards next to `cardId`: its subtopics first (they answer parts of its question), then the parent, then the
+ * siblings in the order given. A card that does not fit is left out whole. Untrusted single-line data.
+ */
+function nearCards(
+  card: PlanNode,
+  children: readonly PlanNode[],
+  parent: PlanNode | undefined,
+  siblings: readonly PlanNode[]
+): string {
+  let text = "";
+  for (const node of [...children, ...(parent ? [parent] : []), ...siblings]) {
+    if (node.id === card.id || !node.summary.trim()) continue;
+    const line = `- ${clip(node.title, CARD_TREE_TITLE_CHARS)}: ${clip(summaryLead(node.summary), NEAR_SUMMARY_CHARS)}`;
+    const next = text ? `${text}\n${line}` : line;
+    if (next.length <= NEAR_CARDS_MAX_CHARS) text = next;
+  }
+  return text;
 }
 
 /**
@@ -311,6 +337,7 @@ export function buildCardTree(
   const first = [...path.map(n => n.id), ...siblings.map(n => n.id), ...(index.get(cardId) ?? []).map(n => n.id)];
   const rest = [...(index.get(rootId) ?? []).map(n => n.id)];
   rest.push(...[...distance.keys()].sort((a, b) => distance.get(a)! - distance.get(b)! || order(a) - order(b)));
+  const near = nearCards(byId.get(cardId)!.node, index.get(cardId) ?? [], path.at(-2), siblings);
   const text = CARD_TREE_TEXT[instruction];
   const render = (shown: ReadonlySet<string>): CardTree => {
     const lines: string[] = [];
@@ -332,7 +359,7 @@ export function buildCardTree(
       if (hidden) lines.push(`${"  ".repeat(depth + 1)}- ${text.more(hidden)}`);
     };
     visit(rootId, 0);
-    return { text: lines.join("\n"), refs };
+    return { text: lines.join("\n"), refs, ...(near ? { near } : {}) };
   };
   // Parents come before children in every list, so any prefix is a connected tree.
   const fill = (ids: readonly string[], required: number): CardTree => {

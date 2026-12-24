@@ -249,7 +249,7 @@ export class CardFit {
     if (this.noteLoading.noteLoad) return;
     // B12-x: cards painted while in the detail tier get the normal height they had (a no-op when none is new).
     if (this.mapCanvas.zoomTier !== "normal") this.holdDetailHeights(false);
-    this.uncoverPictures(opened);
+    this.uncoverPictures(opened, true);
     // A picture of the map's first look is recorded and moves nothing, in a zoom tier like at normal zoom.
     if (this.mapCanvas.zoomTier !== "normal")
       for (const [id, card] of opened) this.mapLayout.heightsSeen.set(id, card.offsetHeight);
@@ -288,9 +288,10 @@ export class CardFit {
       this.cardCoverLayer.recordOpeningCovers(this.mapCanvas.cardEls);
       // A map saved when summaries were cut at 3 lines has its cards placed for those heights. Cards whose summary now shows
       // more lines are looked at once; only a card really covering another moves, so a map without overlap is not written.
-      for (const id of this.cardsPastOldClamp()) grew.add(id);
+      this.openedLong = this.cardsPastOldClamp();
+      for (const id of this.openedLong) grew.add(id);
       this.mapLayout.relaid = false;
-      this.uncoverPictures(this.mapCanvas.cardEls);
+      this.uncoverPictures(this.mapCanvas.cardEls, false);
     }
     if (!selecting) this.rememberDrawn(this.map.id, now);
     if (this.runsOver() && !this.settling) {
@@ -334,14 +335,23 @@ export class CardFit {
    * is without the picture, so the picture now covers it. That is pushed apart and saved, with no undo step. A card the user
    * put over another does not stand on that exact spot, and stays.
    */
-  private uncoverPictures(cards: Iterable<[string, HTMLElement]>): void {
-    const ids = new Set<string>();
+  private uncoverPictures(cards: Iterable<[string, HTMLElement]>, arrived: boolean): void {
+    const ids = new Set<string>(),
+      soon: HTMLElement[] = [];
     for (const [id, card] of cards) {
       const cover = card.querySelector?.<HTMLElement>(".vam-card-cover");
       if (!cover) continue;
       const bare = card.offsetHeight - cover.offsetHeight + COVER_PLACEHOLDER;
-      if (this.mapLayout.placedUnder(this.map!, id, bare, card.offsetHeight)) ids.add(id);
+      const unsized = this.cardCoverLayer.unsized(card);
+      if (this.openedLong.has(id)) {
+        // With its picture there it got its room at the first look itself; without, it is looked at again when the picture arrives.
+        if (!arrived && !unsized) continue;
+      } else if (!this.mapLayout.placedUnder(this.map!, id, bare, unsized ? Infinity : card.offsetHeight)) continue;
+      if (unsized) soon.push(card);
+      else ids.add(id);
     }
+    // Pictures load when they are scrolled to; these cards need theirs now, so all the room is made at the opening and not while the user scrolls.
+    this.cardCoverLayer.loadNow(soon);
     if (!ids.size) return;
     const mapId = this.map!.id;
     void this.plugin
@@ -423,6 +433,8 @@ export class CardFit {
   private openedWith: unknown = null;
   /** What the cards said at the map's first look. */
   private openedTexts: ReadonlyMap<string, string> = new Map();
+  /** Cards whose summary shows more lines than it was once cut at, at the map's first look. */
+  private openedLong: ReadonlySet<string> = new Set();
   private textOf(id: string): string {
     const note = this.host.session().notes.get(id);
     return `${note?.title ?? ""}\n${note?.summary ?? ""}`;

@@ -319,7 +319,7 @@ async function chatRig() {
     map: { aiMode: 'standard', nodes: r.nodes }
   });
   r.instance.plugin.settings.mapChatRecords = true;
-  r.instance.plugin.topicRuns = { isBusy: () => false, hasTask: () => false };
+  r.instance.plugin.topicRuns = { noteRuns: { holds: () => false } };
   const action = { kind: 'run_map_action', action: 'research_standard', nodeIds: ['n1', 'n2', 'n3', 'n6'], direction: 'picture book' };
   const run = async () => { r.chat.messages.length = 0; r.chat.messages.push(); return r.instance.chatActions.runChatSelection(action); };
   return { ...r, writes, run };

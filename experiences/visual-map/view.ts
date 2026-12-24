@@ -472,7 +472,9 @@ export class VisualAgentMapView extends ItemView {
     owner: () => this,
     mapPath: () => this.path,
     mapBatchKey: () => this.runAvailability.multiResearchKey(),
-    isMerging: (id, except) => this.runAvailability.isMerging(id, except as MergeTask | undefined)
+    isMerging: (id, except) => this.runAvailability.isMerging(id, except as MergeTask | undefined),
+    levels: () => this.treeProof.levels,
+    treeProofRunning: () => this.treeProof.proofRuns.isRunning(this.researchAll.treeProofKey())
   });
   private reviewControlState?: StructureReviewControl;
   private titleSuggestState?: TitleSuggest;
@@ -683,15 +685,7 @@ export class VisualAgentMapView extends ItemView {
     if (this.plugin.topicRuns.synthesis.anyRunning(this)) return true;
     if (this.cardRuns.hasStarting() || this.mergeFlow.mergeDrafts.isRunning()) return true;
     if (this.outlineAi.task) return true;
-    const runs = this.plugin.topicRuns,
-      batches = this.plugin.expansionCoordinator;
-    return (this.map?.nodes ?? []).some(
-      node =>
-        runs.isBusy(node.path) ||
-        this.plugin.quickExpandPending?.has(node.path) ||
-        batches.isRunning(node.path) ||
-        batches.isQueued(node.path)
-    );
+    return !!this.map?.nodes.some(node => this.plugin.topicRuns.noteRuns.holds(node.path, "leaveMap"));
   }
   async setState(state: Record<string, unknown>, result: { history: boolean; layout?: boolean }): Promise<void> {
     if (typeof state.file === "string" && state.file !== this.path && this.path && this.hasRunningWork()) {
@@ -1541,7 +1535,7 @@ export class VisualAgentMapView extends ItemView {
       render: () => this.render(),
       refreshEach: nodes =>
         this.cardPaintPass.fitTogether(() => nodes.forEach(node => this.refreshCard(node, false, false))),
-      running: node => this.cardRuns.holds(node, "paint") || this.researchPaint.isResearchQueued(node),
+      running: node => this.cardRuns.holds(node, "paintOrQueued"),
       renderLater: () => (this.renderWhenShown = true)
     }));
   }
@@ -1893,13 +1887,13 @@ export class VisualAgentMapView extends ItemView {
     for (const node of [...this.map.nodes]) {
       if (!isCurrent()) return;
       const note = this.notes.get(node.id);
-      if (note?.status !== "running" || this.plugin.isNoteTaskBusy(node.path)) continue;
+      if (note?.status !== "running" || this.plugin.topicRuns.noteRuns.holds(node.path, "alive")) continue;
       const was = !rest.has(node.id) ? undefined : note.detail.trim() ? "completed" : "idea";
       try {
         await this.plugin.repo.markInterruptedRun(
           node.path,
           message,
-          () => !this.plugin.isNoteTaskBusy(node.path),
+          () => !this.plugin.topicRuns.noteRuns.holds(node.path, "alive"),
           was
         );
         if (!isCurrent()) return;
@@ -3033,7 +3027,7 @@ export class VisualAgentMapView extends ItemView {
     renderShapeBackground(card, this.cardContext.topicKindOf(node.id));
     card.dataset.nodeId = node.id;
     // Research state drives the card's frame: frontier (idea), running, concluded, or failed.
-    const queued = this.researchPaint.isResearchQueued(node);
+    const queued = this.cardRuns.has(node, "queued");
     const merging = this.runAvailability.isMerging(node.id);
     const active = this.cardRuns.holds(node, "paint");
     card.dataset.status = active ? "running" : queued ? "queued" : loading ? "idea" : (note?.status ?? "error");
@@ -3335,7 +3329,7 @@ export class VisualAgentMapView extends ItemView {
     }
     const header = card.querySelector<HTMLElement>(".vam-node-header");
     const status = card.querySelector<HTMLElement>(".vam-node-header > .vam-status:not(.vam-aim-question-status)");
-    if (!this.cardRuns.holds(node, "paint") && !this.researchPaint.isResearchQueued(node)) {
+    if (!this.cardRuns.holds(node, "paintOrQueued")) {
       // A running card keeps its running frame and chip until the next full render.
       const label =
         note.status === "completed" ? t("ui.researched") : topicStatusLabel(note.status, this.plugin.settings.language);
@@ -3526,7 +3520,6 @@ export class VisualAgentMapView extends ItemView {
       topicIntegration: () => this.topicIntegration,
       treeAlignment: () => this.treeAlignment,
       researchAllRuns: () => this.researchAllRuns,
-      proofRuns: () => this.treeProof.proofRuns,
       render: () => this.render(),
       closed: () => this.closed
     }));

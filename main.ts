@@ -307,6 +307,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     repository: () => this.repo,
     running: () => this.running,
     activeTasks: () => this.activeTasks,
+    expanding: () => this.quickExpandPending,
+    batches: () => this.expansionBatches,
     askModel: (...args) => this.askModel(...args),
     proof: () => ({
       aiCalls: () => this.aiCalls,
@@ -597,7 +599,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     readRaw: path => this.app.vault.adapter.read(path),
     mutate: work => this.mutate(work),
     wanted: () => this.settings.webResearch !== false && this.settings.mapChatFindImages,
-    busy: path => this.topicRuns.isBusy(path) || this.topicRuns.hasTask(path),
+    busy: path => this.topicRuns.noteRuns.holds(path, "followUp"),
     log: line => this.logs.appendLog("info", line)
   });
   readonly bookPipelineRuns = new BookPipelineRuns({
@@ -2379,13 +2381,6 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   openDetails(file: TFile, intent?: PaneIntent, plainTab?: string, sentence?: string): Promise<void> {
     return this.nodeDetailsSidebar.openDetails(file, intent, plainTab, sentence);
-  } /** Whether this plugin instance is running, queued or batching an AI task for the note. A `running` note that is not busy was left by a reload. */
-  isNoteTaskBusy(path: string): boolean {
-    if (this.running.has(path) || this.activeTasks.has(path) || this.quickExpandPending.has(path)) return true;
-    if (this.expansionCoordinator.isRunning(path)) return true;
-    for (const batch of this.expansionBatches.values())
-      if (batch.status === "running" && (batch.currentPath === path || batch.queuedPaths.includes(path))) return true;
-    return false;
   }
 
   closeStaleDetails(): void {

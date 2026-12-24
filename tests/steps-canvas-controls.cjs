@@ -208,7 +208,7 @@ function researchAllView({ running = false } = {}) {
   const state = { running, started: [], stopped: 0, shown: [], windows: 0 };
   view.researchAllRuns = { isRunning: () => state.running };
   view.runAvailability.researchAllKey = () => 'research-all:a.md';
-  view.treeProof.proofRuns = { isRunning: () => false }; view.researchAll.treeProofKey = () => 'tree-proof:a.md';
+  view.cardRuns = { holds: () => false, treeProofRunning: () => false };
   view.researchAll.startResearchAll = async (...args) => { state.started.push(args.filter(a => a !== undefined && a !== false).length); };
   view.researchAll.stopResearchAll = () => { state.stopped++; };
   view.uiParts.openMapModal = () => { state.windows++; };

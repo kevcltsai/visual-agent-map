@@ -94,7 +94,7 @@ export class NoteLoading {
   cardLoading(node: MapNode): boolean {
     if (!this.noteLoad) return false;
     const note = this.notes.get(node.id);
-    return !note || (note.status === "running" && !this.plugin.isNoteTaskBusy(node.path));
+    return !note || (note.status === "running" && !this.plugin.topicRuns.noteRuns.holds(node.path, "alive"));
   }
   /** The title shown before the note is read: first level-1 heading, else frontmatter title, else the file name (as the note's own title is chosen). */
   preReadTitle(node: MapNode): string {

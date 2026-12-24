@@ -2,7 +2,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./support.cjs');
-const { TopicRuns, stopLabelKey } = load('experiences/visual-map/topic-run.ts', { obsidian: {} });
+const { TopicRuns } = load('experiences/visual-map/topic-run.ts', { obsidian: {} });
+const { stopLabelKey } = load('experiences/visual-map/card-runs.ts', { obsidian: {} });
 const dicts = [['en', load('i18n/en.ts').en], ['zh-TW', load('i18n/zh-TW.ts').zhTW], ['zh-CN', load('i18n/zh-CN.ts').zhCN]];
 
 test('stopLabelKey: expansion gets its own label, research keeps the old one', () => {

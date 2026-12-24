@@ -10,6 +10,7 @@ import {
   type ProofSkipReason,
   type ResearchProofOutcome
 } from "../../core/steps/research-proof/outcome";
+import type { NoteRuns } from "./card-runs";
 import { noteCitations } from "../../core/steps/research-proof/citations";
 import {
   applyCrossIssue,
@@ -113,8 +114,7 @@ export interface ResearchProofHost {
   proof(): ProofPorts | undefined;
   repository(): GuardedNoteStore | undefined;
   progress(): ProofProgress | undefined;
-  isBusy(path: string): boolean;
-  hasTask(path: string): boolean;
+  readonly noteRuns: Pick<NoteRuns, "holds">;
   writer(): AiNoteWriter;
 }
 
@@ -181,7 +181,7 @@ export class ResearchProof {
         patch: { summary: neutralizeText(fixed.summary), detail: neutralizeText(fixed.detail) },
         options: { map: input.map, origin: input.origin },
         signal,
-        busy: () => this.host.isBusy(path) || this.host.hasTask(path),
+        busy: () => this.host.noteRuns.holds(path, "followUp"),
         written: input.onWritten
       })
     );
@@ -227,7 +227,7 @@ export class ResearchProof {
         },
         options: { map: input.map, origin: input.origin },
         signal,
-        busy: () => this.host.isBusy(path) || this.host.hasTask(path),
+        busy: () => this.host.noteRuns.holds(path, "followUp"),
         written: input.onWritten
       })
     );
@@ -262,7 +262,7 @@ export class ResearchProof {
   showProofreading(paths: readonly string[], model: string): () => void {
     const id = this.progressIds.next("proof");
     const progress = this.host.progress();
-    const shown = paths.filter(path => !this.host.isBusy(path));
+    const shown = paths.filter(path => !this.host.noteRuns.holds(path, "running"));
     for (const path of shown) {
       progress?.begin(path, id, Date.now(), model);
       progress?.stage(path, id, "proof", Date.now());

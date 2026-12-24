@@ -37,7 +37,7 @@ function fixture(findImages = true, findVideos = true, researchDepth = 'normal',
       currentModelChoice: () => ({ model: 'm', reasoning: 'low' }),
       settings: { ...S.DEFAULT_SETTINGS, language: 'zh-TW', cliModel: 'm', mapChatFindImages: findImages, findVideos, researchDepth, webResearch, addDiagramsAfterResearch: true },
       repo: { readNote: async () => NOTE, readPlanBlock: async () => ({ kind: 'none' }) },
-      topicRuns: { isBusy: () => false },
+      topicRuns: { noteRuns: { holds: () => false } },
       confirmAiUsage: async (_model, run) => { await run(); return true; }
     },
     map: MAP,
@@ -210,13 +210,12 @@ test('research all sends no mode of its own: every leaf takes the quality settin
   Object.assign(view, {
     researchAllRuns: { begin: () => new AbortController(), end: () => {}, isRunning: () => false },
     researchAllKey: () => 'all',
-    cardRuns: { holds: () => false },
+    cardRuns: { holds: () => false, treeProofRunning: () => false },
     researchAllLeafKey: () => 'all-leaf',
     render: () => {},
     
     currentModelId: () => 'm',
   }); Object.assign(view.mapWrite ??= {}, { hydrate: async () => {} });
-  view.treeProof.proofRuns = { isRunning: () => false };
   view.multiResearch.startMultiResearch = async (request, _retry, _settled, onOutcome) => { sent.push(request); onOutcome({ kind: 'not_started' }); };
   view.cardContext.subtreePlanNodes = () => [
     { id: 'r', parentId: null, title: 'Root', summary: '', researched: true },

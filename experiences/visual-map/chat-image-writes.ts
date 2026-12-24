@@ -240,8 +240,8 @@ export class ChatImageWrites {
     const node = map.nodes.find(candidate => candidate.id === block.nodeId);
     if (!node) return { reason: "ui.map_chat_images_stale_gone" };
     if (this.host.isMerging(node.id)) return { reason: "ui.map_chat_images_stale_merging" };
-    const runs = this.host.plugin.topicRuns;
-    if (runs.isBusy(node.path) || runs.hasTask(node.path)) return { reason: "ui.map_chat_images_stale_running" };
+    if (this.host.plugin.topicRuns.noteRuns.holds(node.path, "followUp"))
+      return { reason: "ui.map_chat_images_stale_running" };
     return { node };
   }
   /** Why no search may start for the card of `block` (map switched, AI lock, being merged, an AI task on it), or null. No AI call is spent. */

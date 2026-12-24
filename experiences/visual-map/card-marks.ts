@@ -21,6 +21,7 @@ import { openTagMenu, pressable, type TagStep } from "./tag-menu";
 import { type AiLockControl } from "./ai-lock-control";
 import { type CardAi } from "./card-ai";
 import { type ResearchBar } from "./research-bar";
+import { type CardRuns } from "./card-runs";
 import { type TreeAlignment } from "./tree-alignment";
 /** Why a card the proofread keeps as it is is marked "needs you" (or "locked" for an AI-locked note). */
 const MANUAL_WHY = {
@@ -91,6 +92,7 @@ export interface CardMarksHost {
     readonly researchStatus: { readonly trust: { openPicker(ids: readonly string[]): unknown } };
     readonly topicChatWindows: { readonly cardAi: CardAi };
     readonly aiLockControl: AiLockControl;
+    readonly cardRuns: CardRuns;
     readonly researchBar: ResearchBar;
   };
 }
@@ -210,6 +212,7 @@ export class CardMarks {
     }
     card.querySelector(":scope > .vam-proof-tag")?.remove();
     const proofMark = this.proofMarkOf(id);
+    const tab = this.host.view().cardRuns.tabState(id);
     if (proofMark === "answer" || proofMark === "outdated") {
       const why = t(PROOF_NEXT[proofMark]);
       this.pressTag(card, `vam-proof-tag is-${proofMark}`, t(PROOF_TAGS[proofMark]), why, () => [
@@ -222,18 +225,14 @@ export class CardMarks {
         text: t(PROOF_TAGS[proofMark])
       });
     // 全部研究大綱: the cards it writes now.
-    else if (this.treeProof.levels.isWriting(id))
+    else if (tab === "writing")
       card.createSpan({
         cls: "vam-proof-tag is-checking",
         text: t(this.treeProof.levels.plainRunning ? "ui.plain_tag_writing" : "ui.research_outline_tag_writing")
       });
-    else if (this.treeProof.levels.isQueued(id))
-      card.createSpan({ cls: "vam-proof-tag", text: t("ui.research_outline_tag_queued") });
+    else if (tab === "queued") card.createSpan({ cls: "vam-proof-tag", text: t("ui.research_outline_tag_queued") });
     // 查不到來源: a press says why and what to do, or puts the tag away (可信度 stays 低). While the text is what the proofread of its 完整研究 judged.
-    const unsourced =
-      proofMark || this.treeProof.levels.isWriting(id) || this.treeProof.levels.isQueued(id)
-        ? undefined
-        : this.unsourcedOf(id);
+    const unsourced = proofMark || tab ? undefined : this.unsourcedOf(id);
     const unsourcedWhy = unsourced === undefined ? "" : whyUnsourced(unsourced);
     const unsourcedText = unsourcedWhy && `${t("ui.unsourced_tag")}：${unsourcedWhy}`;
     if (unsourcedWhy) {

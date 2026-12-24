@@ -882,15 +882,15 @@ test('synthesizeSelection draft: a thrown draftFailed or a failing write reaches
   assert.match(runSrc, /this\.host\.start\(mapPath, "synthesizeSelection"/);
 });
 
-test('04c: isBusy, hasTask, stopTask, registerTask and releaseTask go through the ports', () => {
+test('04c: noteRuns, stopTask, registerTask and releaseTask go through the ports', () => {
   const running = new Set(), activeTasks = new Map();
   const runs = fresh({ running: () => running, activeTasks: () => activeTasks });
-  running.add('A.md'); assert.equal(runs.isBusy('A.md'), true); assert.equal(runs.isBusy('B.md'), false);
+  running.add('A.md'); assert.equal(runs.noteRuns.has('A.md', 'run'), true); assert.equal(runs.noteRuns.has('B.md', 'run'), false);
   const a = new AbortController(), b = new AbortController();
-  runs.registerTask('A.md', a); assert.equal(runs.hasTask('A.md'), true); assert.equal(runs.taskController('A.md'), a);
-  runs.releaseTask('A.md', b); assert.equal(runs.hasTask('A.md'), true, 'a foreign controller does not release');
+  runs.registerTask('A.md', a); assert.equal(runs.noteRuns.has('A.md', 'task'), true); assert.equal(runs.taskController('A.md'), a);
+  runs.releaseTask('A.md', b); assert.equal(runs.noteRuns.has('A.md', 'task'), true, 'a foreign controller does not release');
   runs.stopTask('A.md'); assert.equal(a.signal.aborted, true); runs.stopTask('Z.md');
-  runs.releaseTask('A.md', a); assert.equal(runs.hasTask('A.md'), false);
+  runs.releaseTask('A.md', a); assert.equal(runs.noteRuns.has('A.md', 'task'), false);
 });
 
 test('04c: the view never touches the running set or topic-run stop registration directly', () => {
@@ -1032,13 +1032,13 @@ test('topic synthesis: a second start on the same path is refused, the first con
   const first = topicStart({ directions: () => gate.promise });
   const running = runs.startTopicSynthesis(owner, 'T.md', first.input);
   const task = runs.synthesis.syntheses(owner).topics.get('T.md');
-  assert.equal(task.state, 'running'); assert.equal(runs.hasTask('T.md'), true); assert.equal(runs.taskController('T.md'), task.controller);
+  assert.equal(task.state, 'running'); assert.equal(runs.noteRuns.has('T.md', 'task'), true); assert.equal(runs.taskController('T.md'), task.controller);
   const second = topicStart();
   await runs.startTopicSynthesis(owner, 'T.md', second.input);
   assert.equal(second.failed.length, 1); assert.match(second.failed[0], AI_RUNNING);
   assert.equal(runs.synthesis.syntheses(owner).topics.get('T.md'), task); assert.equal(task.controller.signal.aborted, false);
   gate.resolve(); await running;
-  assert.equal(activeTasks.size, 0); assert.equal(runs.hasTask('T.md'), false);
+  assert.equal(activeTasks.size, 0); assert.equal(runs.noteRuns.has('T.md', 'task'), false);
 });
 
 test('dropSyntheses aborts the running integrations of that view and clears them; another view is not touched', async () => {

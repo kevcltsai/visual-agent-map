@@ -302,9 +302,9 @@ test('N5 hasRunningWork: false when idle, true for each kind of work', () => {
     startingTasks: v => { v.cardRuns.startingTasks.set('k', new AbortController()); },
     mergeTasks: v => { v.mergeFlow.mergeDrafts.tasks.set('k', { controller: new AbortController() }); },
     outlineDraftTask: v => { v.outlineAi.task = { controller: new AbortController() }; },
-    topicRunsBusy: v => { v.map.nodes.push({ id: 'n', path: 'Maps/A/Notes/n.md' }); v.plugin.topicRuns.isBusy = p => p === 'Maps/A/Notes/n.md'; },
-    expansionRunning: v => { v.map.nodes.push({ id: 'n', path: 'Maps/A/Notes/n.md' }); v.plugin.expansionCoordinator.isRunning = p => p === 'Maps/A/Notes/n.md'; },
-    expansionQueued: v => { v.map.nodes.push({ id: 'n', path: 'Maps/A/Notes/n.md' }); v.plugin.expansionCoordinator.isQueued = p => p === 'Maps/A/Notes/n.md'; },
+    topicRunsBusy: v => { v.map.nodes.push({ id: 'n', path: 'Maps/A/Notes/n.md' }); v.plugin.running.add('Maps/A/Notes/n.md'); },
+    expansionRunning: v => { v.map.nodes.push({ id: 'n', path: 'Maps/A/Notes/n.md' }); v.plugin.expansionBatches.set('Maps/A/Notes/n.md', { status: 'running', queuedPaths: [] }); },
+    expansionQueued: v => { v.map.nodes.push({ id: 'n', path: 'Maps/A/Notes/n.md' }); v.plugin.expansionBatches.set('batch', { status: 'running', queuedPaths: ['Maps/A/Notes/n.md'] }); },
     quickExpandPending: v => { v.map.nodes.push({ id: 'n', path: 'Maps/A/Notes/n.md' }); v.plugin.quickExpandPending.add('Maps/A/Notes/n.md'); }
   };
   for (const [name, arm] of Object.entries(cases)) { const { view } = idle(); arm(view); assert.equal(view.hasRunningWork(), true, name); }

@@ -92,15 +92,8 @@ import { titleSuggestionToStore } from "../../core/title-suggestion";
 import { SelectionSynthesis } from "./selection-synthesis-run";
 import { IntegrateChildren } from "./integrate-children";
 import { TopicWaits } from "./topic-waits";
+import { NoteRuns } from "./card-runs";
 import { planSteps, type ResearchSteps } from "./research-progress";
-
-/** The i18n key of the Stop button on a card: expanding (proposing subtopics) is not research. */
-export function stopLabelKey(
-  kind: TopicRunKind | undefined,
-  quickExpandPending: boolean
-): "ui.stop_expand" | "ui.stop_research" {
-  return quickExpandPending || kind === "expand" ? "ui.stop_expand" : "ui.stop_research";
-}
 
 /** What a research run needs from the entry that starts it (the view); every function is optional where a run can go on without it. */
 export interface ResearchStart extends WritebackHooks {
@@ -380,6 +373,14 @@ export class TopicRuns {
   private readonly controllers = new Map<string, AbortController>();
   private readonly kinds = new Map<string, TopicRunKind>();
   readonly failures = new RunFailures();
+  /** What the plugin runs on each note, for whoever asks whether it may be written, moved or run. */
+  readonly noteRuns: NoteRuns = new NoteRuns({
+    running: () => this.running,
+    tasks: () => this.ports.activeTasks(),
+    charts: () => this.charts.chartJobs,
+    expanding: () => this.ports.expanding?.(),
+    batches: () => this.ports.batches?.()
+  });
   private disposed = false;
   private readonly writer = new AiNoteWriter({
     repository: () => this.ports.repository(),
@@ -391,8 +392,7 @@ export class TopicRuns {
     proof: () => this.ports.proof?.(),
     repository: () => this.ports.repository(),
     progress: () => this.ports.progress(),
-    isBusy: path => this.isBusy(path),
-    hasTask: path => this.hasTask(path),
+    noteRuns: this.noteRuns,
     writer: () => this.writer
   });
   /** The one picture search of a researched card. */
@@ -618,7 +618,7 @@ export class TopicRuns {
         structure: outputStructure(input.language),
         keepPreview: researched,
         signal: input.signal,
-        busy: () => this.isBusy(path) || this.hasTask(path),
+        busy: () => this.noteRuns.holds(path, "followUp"),
         backup: input.backup,
         written: input.onWritten
       })
@@ -1309,16 +1309,6 @@ export class TopicRuns {
     return this.kinds.get(path);
   }
 
-  /** Whether the topic has a run in flight, or another path (chat expansion, a reload leftover) holds it in the running set. */
-  isBusy(path: string): boolean {
-    return this.running.has(path);
-  }
-
-  /** Whether any stoppable AI task (shared registry: AiCalls, shallow expansion, selection synthesis) is registered for the path. */
-  hasTask(path: string): boolean {
-    return this.ports.activeTasks().has(path);
-  }
-
   taskController(path: string): AbortController | undefined {
     return this.ports.activeTasks().get(path);
   }
@@ -1349,7 +1339,7 @@ export class TopicRuns {
     const { options, direction, failed, accepted, observer } = input;
     const topics = this.synthesis.syntheses(owner).topics;
     const existing = topics.get(path);
-    if (this.isBusy(path) || this.hasTask(path) || existing?.state === "running") {
+    if (this.noteRuns.holds(path, "followUp") || existing?.state === "running") {
       failed(t("ui.ai_running_ai"));
       return;
     }

@@ -479,7 +479,7 @@ test('research all: a usage notice that is refused starts nothing and plans noth
 async function otherMap(h) {
   // What the real openMap touches beyond the vault: the workspace layout and the host's model and run lists.
   h.app.workspace = h.app.workspace ?? { requestSaveLayout() {} };
-  Object.assign(h.host, { availableModels: () => [], isNoteTaskBusy: () => false, modelLabel: model => model, refreshModelDiscovery() {}, subscribeModelDiscovery: () => () => {} });
+  Object.assign(h.host, { availableModels: () => [], modelLabel: model => model, refreshModelDiscovery() {}, subscribeModelDiscovery: () => () => {} });
   const doc = { id: 'map-b', title: 'map-b', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await h.repo.ensureTopicFolders('Agent Workspace/Topics/map-b');
   await h.app.vault.create(MAP_B, core.serializeMap(doc));
@@ -548,9 +548,9 @@ test('B1: the screen changes to another map right as the parent integration star
   await otherMap(h);
   await handWrite(h);
   const second = await h.repo.readMap(MAP_B);
-  const busy = h.host.topicRuns.isBusy.bind(h.host.topicRuns);
+  const { noteRuns } = h.host.topicRuns, holds = noteRuns.holds.bind(noteRuns);
   // The change lands inside the integration's own start, where only the second fence can see it.
-  h.host.topicRuns.isBusy = path => { if (path === h.root.path && h.view.topicIntegration.integrationScopes.has(path)) Object.assign(h.view, { path: MAP_B, map: second }); return busy(path); };
+  noteRuns.holds = (path, question) => { if (path === h.root.path && h.view.topicIntegration.integrationScopes.has(path)) Object.assign(h.view, { path: MAP_B, map: second }); return holds(path, question); };
   h.select(allIds(h));
   await startRaw(h, { referenceGroups: [SRC] });
   await h.finished();

@@ -41,12 +41,12 @@ function comparableNoteText(text: string): string {
 /** What undoing a chat reply needs from the map view. */
 export interface ChatUndoHost {
   app(): App;
-  plugin(): VisualAgentMapPlugin;
+  plugin(): Pick<VisualAgentMapPlugin, "repo" | "mutate" | "logs">;
   session(): MapSession;
   chatTurn(): ChatTurnState;
-  chatPicture(): ChatPicture;
-  chatRequest(): ChatRequest;
-  chat(): MapChatPanel | null;
+  chatPicture(): Pick<ChatPicture, "chatSelectedImage">;
+  chatRequest(): Pick<ChatRequest, "foundForReply">;
+  chat(): Pick<MapChatPanel, "markTurn"> | null;
   applying(): boolean;
   travelBackTo(step: TransactionEntry): Promise<void>;
   closed(): boolean;
@@ -56,7 +56,7 @@ export interface ChatUndoHost {
 /** A written reply becomes one undo step of the view; this keeps that step and reports on it. */
 export class ChatUndo {
   constructor(private readonly host: ChatUndoHost) {}
-  private get plugin(): VisualAgentMapPlugin {
+  private get plugin(): ReturnType<ChatUndoHost["plugin"]> {
     return this.host.plugin();
   }
   private get chatTurn(): ChatTurnState {
@@ -74,10 +74,10 @@ export class ChatUndo {
   private get history(): MapSession["history"] {
     return this.host.session().history;
   }
-  private get chatPicture(): ChatPicture {
+  private get chatPicture(): ReturnType<ChatUndoHost["chatPicture"]> {
     return this.host.chatPicture();
   }
-  private get chatRequest(): ChatRequest {
+  private get chatRequest(): ReturnType<ChatUndoHost["chatRequest"]> {
     return this.host.chatRequest();
   }
   /** The undo step of the reply applied last (undefined when it wrote nothing): the chat's "undo this reply" button acts on it. */

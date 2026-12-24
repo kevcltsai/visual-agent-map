@@ -577,10 +577,11 @@ test('owner install guard: only running work in the open Obsidian refuses; a wai
     [{ bookRefindSlot: { jobs: one } }, 'bookRefind'], [{ livingNodes: { runs: one } }, 'livingRuns'], [{ livingNodes: { background: one } }, 'livingBackground'], [{ markdownAnnotations: { runs: one } }, 'annotations'], [{ expansionBatches: new Map([['a', { status: 'running' }]]) }, 'expansionBatches'], [{ writing: 1 }, 'writing']])
     assert.deepEqual(await busy(plugin(extra)), [name]);
   // A chat continuation runs between its rounds and while it waits for research; one that waits on a plan does not refuse.
-  const chain = phase => ({ chatChainRunner: { current: { state: { phase } } } });
-  for (const phase of ['round', 'waiting']) assert.deepEqual(await busy(plugin(), chain(phase)), ['chatChain']);
+  // `old`: how a build before 2026-12-25 names it; the owner's Obsidian may still run one.
+  const chain = (phase, old) => (old ? { chatChainRunner: { current: { state: { phase } } } } : { chatTurns: { chain: { current: { state: { phase } } }, conversation: { applying: false } } });
+  for (const old of [false, true]) for (const phase of ['round', 'waiting']) assert.deepEqual(await busy(plugin(), chain(phase, old)), ['chatChain']);
   for (const phase of ['plan', 'ended']) assert.deepEqual(await busy(plugin(), chain(phase)), []);
-  assert.deepEqual(await busy(plugin(), { mapChatConversation: { applying: true } }), ['chatApplying']);
+  for (const view of [{ chatTurns: { conversation: { applying: true } } }, { mapChatConversation: { applying: true } }]) assert.deepEqual(await busy(plugin(), view), ['chatApplying']);
   assert.deepEqual(await busy(plugin(), { researchAllRuns: { runs: one } }), ['researchAll']);
   // Not reachable: idle only when no Obsidian runs on the vault's profile.
   const failing = message => async () => { throw new Error(message); };
@@ -601,7 +602,9 @@ test('owner install guard: only running work in the open Obsidian refuses; a wai
     assert.match(source(`experiences/visual-map/${file}.ts`), new RegExp(`private readonly ${name} = new (Map|Set)`), `${file}.${name}`);
   // The probe reads the notes jobs through the run.
   assert.match(source('experiences/visual-map/book-pipeline-run.ts'), /^  get notesJobs\(\)/m);
-  for (const name of ['chatChainRunner', 'mapChatConversation', 'researchAllRuns']) assert.match(source('experiences/visual-map/view.ts'), new RegExp(`private readonly ${name} = new `), name);
+  assert.match(source('experiences/visual-map/view.ts'), /private readonly researchAllRuns = new /);
+  assert.match(source('experiences/visual-map/view.ts'), /private get chatTurns\(\): ChatTurns \{/);
+  for (const name of ['chain', 'conversation']) assert.match(source('experiences/visual-map/chat-turns.ts'), new RegExp(`^  readonly ${name}: `, 'm'), name);
 });
 
 test('owner install: a chat plan that waits for Apply and an Obsidian in use hold the install; an answered plan does not', () => {

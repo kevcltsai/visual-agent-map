@@ -10,7 +10,7 @@ import type { MapChatTurnRecord } from "./map-chat-turn-record";
 
 /** What the chat's turn state needs from the map view. */
 export interface ChatTurnStateHost {
-  chatLog(): ChatRecords;
+  chatLog(): Pick<ChatRecords, "session" | "sourcesMarkedIn">;
   chatFiles(): MapChatFiles;
 }
 
@@ -68,7 +68,7 @@ export class ChatTurnState {
   /** The cards the AI picked last: an action with no cards named works on these, not on what the user clicked meanwhile. */
   aiTargets: string[] | null = null;
   constructor(private readonly host: ChatTurnStateHost) {}
-  private get chatLog(): ChatRecords {
+  private get chatLog(): ReturnType<ChatTurnStateHost["chatLog"]> {
     return this.host.chatLog();
   }
   private get chatFiles(): MapChatFiles {

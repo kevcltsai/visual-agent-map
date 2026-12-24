@@ -46,26 +46,53 @@ function ownerCheckoutState(owner) {
 }
 
 // A vault recorded for one checkout may also be updated from another checkout of the SAME git repo (e.g. a worktree), but only when that
-// checkout contains origin/main (main itself, or a tested branch on top of it that is installed before it is merged) and has no
-// uncommitted or untracked source: it can neither be behind main nor carry edits that no commit names.
+// checkout may replace what is installed (installBlocked below) and has no uncommitted or untracked source: it can neither take merged
+// fixes away nor carry edits that no commit names.
 // The generated main.js is tracked and rewritten by every build, so it alone is ignored here; styles.css is hand-written source.
-export function sameRepoCleanCandidate(owner, checkout) {
+export function sameRepoCleanCandidate(owner, checkout, installed = null, green = greenInstallRun) {
   const git = (dir, ...args) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   const common = dir => realpathSync(resolve(dir, git(dir, "rev-parse", "--git-common-dir")));
   try {
-    if (common(owner) !== common(checkout)) return false;
-    git(checkout, "merge-base", "--is-ancestor", "refs/remotes/origin/main", "HEAD");
+    if (common(owner) !== common(checkout) || installBlocked(checkout, installed, green)) return false;
     return git(checkout, "status", "--porcelain", "--untracked-files=normal", "--", ".", ":(exclude)main.js") === "";
   } catch { return false; }
 }
 
-// A candidate must contain origin/main (main itself, or a branch with its own commits on top), or the install would drop fixes
-// already merged. Fetches first so the comparison is never against a stale remote ref.
-export function assertContainsOriginMain(checkout = root) {
-  const git = (...args) => execFileSync("git", ["-C", checkout, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-  git("fetch", "-q", "origin");
-  try { git("merge-base", "--is-ancestor", "refs/remotes/origin/main", "HEAD"); }
-  catch { throw new Error(`Refusing to install: ${checkout} does not contain origin/main (${git("rev-list", "--count", "HEAD..refs/remotes/origin/main").trim()} commit(s) missing), so it would drop fixes already merged. Run git fetch origin && git rebase origin/main (or merge origin/main), then rerun --update-current.`); }
+// Why this checkout may not replace the installed commit, or null. The owner must never lose a merged fix they already have. A checkout
+// that contains origin/main (main itself, or a branch with its own commits on top) cannot do that. Neither can an older commit of main
+// that contains the installed one: an install that waits for hours need not start over each time something is merged, but that commit
+// is no longer the one everybody works on, so it also needs its own green full CI run.
+function installBlocked(checkout, installed, green = greenInstallRun) {
+  const git = (...args) => execFileSync("git", ["-C", checkout, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const main = "refs/remotes/origin/main";
+  const contains = (older, newer) => { try { git("merge-base", "--is-ancestor", older, newer); return true; } catch { return false; } };
+  if (contains(main, "HEAD")) return null;
+  const behind = `${checkout} does not contain origin/main (${git("rev-list", "--count", `HEAD..${main}`)} commit(s) missing)`;
+  const update = "Run git fetch origin && git rebase origin/main (or merge origin/main), then rerun --update-current.";
+  if (!contains("HEAD", main)) return `${behind}, so it would drop fixes already merged. ${update}`;
+  if (!installed || !contains(installed, "HEAD")) return `${behind}, and ${installed ? `the installed ${installed.slice(0, 9)} is not part of it` : "the installed commit is unknown"}, so it could take merged fixes away. ${update}`;
+  return green(checkout) ? null : `${behind}, and it has no green full CI run (yet). Rerun when CI is green, or: ${update}`;
+}
+
+// The commit in the vault, or null when the files are no longer the ones that install wrote.
+function installedCommit(vault) {
+  try {
+    const record = json(join(vault, marker));
+    return hash(readFileSync(join(vault, ".obsidian/plugins/visual-agent-map/main.js"))) === record.hashes["main.js"] ? record.source?.commit ?? null : null;
+  } catch { return null; }
+}
+
+// Fetches first so the comparison is never against a stale remote ref. Another process fetching at the same moment holds the ref's lock
+// for an instant, which must not end an install that waited for hours.
+export function assertMayInstall(checkout = root, installed = installedCommit(canonicalVault), green = greenInstallRun) {
+  for (let left = 5; ; left--) {
+    const fetched = spawnSync("git", ["-C", checkout, "fetch", "-q", "origin"], { encoding: "utf8" });
+    if (fetched.status === 0) break;
+    if (!left || !/cannot lock ref/.test(fetched.stderr ?? "")) throw new Error(`git fetch origin failed: ${(fetched.stderr || String(fetched.error ?? "")).trim()}`);
+    spawnSync("sleep", ["2"]);
+  }
+  const blocked = installBlocked(checkout, installed, green);
+  if (blocked) throw new Error(`Refusing to install: ${blocked}`);
 }
 
 // The owner's canonical vault holds their own maps; the regression fixture maps are neither seeded into nor required of it.
@@ -145,7 +172,7 @@ export function updateCurrentTestVault({ vault = canonicalVault, artifact = root
   if (!existsSync(vault) || lstatSync(vault).isSymbolicLink() || !lstatSync(vault).isDirectory() || !existsSync(join(vault, marker))) throw new Error("Refusing to update a missing or unowned test vault.");
   const recordPath = join(vault, marker), record = json(recordPath);
   if (record.kind !== "vam-disposable-test-vault") throw new Error("Refusing to update a missing or unowned test vault.");
-  if (record.owner !== realpathSync(root) && !sameRepoCleanCandidate(record.owner, root)) throw new Error(`Refusing to update a test vault owned by another checkout: ${ownerCheckoutState(record.owner)}. Run --update-current from that checkout once it is on main, or from a worktree of the same repo that contains origin/main (fetch first) with every source edit committed; if another session holds it, tell the session that opened you what you are waiting for.`);
+  if (record.owner !== realpathSync(root) && !sameRepoCleanCandidate(record.owner, root, installedCommit(vault))) throw new Error(`Refusing to update a test vault owned by another checkout: ${ownerCheckoutState(record.owner)}. Run --update-current from that checkout once it is on main, or from a worktree of the same repo that contains origin/main (fetch first), or a commit of main that is newer than the installed one and green in CI, with every source edit committed; if another session holds it, tell the session that opened you what you are waiting for.`);
   const manifest = json(join(artifact, "manifest.json"));
   const plugin = join(vault, ".obsidian/plugins/visual-agent-map");
   if (!existsSync(plugin) || lstatSync(plugin).isSymbolicLink() || !lstatSync(plugin).isDirectory()) throw new Error("Refusing an invalid installed plugin directory.");
@@ -782,7 +809,7 @@ export function main(args = process.argv.slice(2)) {
   for (const name of ["VAM_TEST_TARGET_VERSION", "VAM_TEST_VAULT_PARENT", "VAM_TEST_ARTIFACT_DIR", "VAM_TEST_WORKSPACE_ROOT"]) if (process.env[name]) throw new Error(`${name} is retired in the current-branch harness; unset it to avoid testing a stale target.`);
   if (prepare) assertObsidianClosed();
   if (update) {
-    assertContainsOriginMain();
+    assertMayInstall();
     // Checked before the build so a busy owner is not kept waiting, and again right before the files are replaced.
     if (queue && ownerHolds(canonicalVault).length) {
       // The owner is busy: the same install waits for idle in a detached process, and this run ends at once.

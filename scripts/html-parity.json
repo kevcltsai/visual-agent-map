@@ -100,6 +100,7 @@
         "vam-model-*",
         "vam-multi-research*",
         "vam-next-*",
+        "vam-number-*",
         "vam-plan-*",
         "vam-planned-more",
         "vam-planned-tag",
@@ -200,6 +201,14 @@
         "vam-presentation-*",
         "vam-progress-*",
         "vam-recent-*",
+        "vam-refit-hint",
+        "vam-refit-modal",
+        "vam-refit-new",
+        "vam-refit-old",
+        "vam-refit-row",
+        "vam-refit-said",
+        "vam-refit-texts",
+        "vam-refit-why",
         "vam-related-back",
         "vam-related-back-to",
         "vam-related-list",
@@ -619,6 +628,7 @@
       "names": [
         "is-answer",
         "is-checking",
+        "is-refitting",
         "is-format",
         "is-outdated"
       ]
@@ -649,6 +659,14 @@
       "note": "The page has an outline of its own (viewer.css), which uses this name too.",
       "names": [
         "vam-outline-tree"
+      ]
+    },
+    {
+      "why": "viewer",
+      "note": "A branch that became a map of its own shows its title in the page; its one-sentence conclusion is text of a map that was not shared.",
+      "names": [
+        "vam-knowledge-ref-line",
+        "vam-read-split"
       ]
     }
   ],

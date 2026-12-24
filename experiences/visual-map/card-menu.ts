@@ -19,7 +19,6 @@ import {
   type CardActionId
 } from "./card-actions";
 import { type CardMarks } from "./card-marks";
-import { type MapQueue } from "./map-queue";
 import { latestNoteBackup } from "./note-backup";
 import { type NoteLoading } from "./note-loading";
 import { type PresentationState } from "./presentation-mode";
@@ -40,20 +39,10 @@ export interface CardMenuHost {
   noteLoading(): NoteLoading;
   selection(): TopicSelection;
   runAvailability(): RunAvailability;
-  mapQueue(): MapQueue;
   canvasItemEdits(): CanvasItemEdits;
   textNodes(): TextNodeLayer;
   presentation(): PresentationState | null;
-  addNode(
-    parent: MapNode | null,
-    suggestedTitle: undefined,
-    rebuildDerivedData: boolean,
-    focus: boolean,
-    kind: TopicKind,
-    keyboardFocus?: boolean,
-    hypothesisStart?: Record<string, never>,
-    afterTextId?: string
-  ): Promise<void>;
+  askTopic(parent: MapNode | null, kind: TopicKind, afterTextId?: string): Promise<void>;
   /** For one card, a selection of cards, or (null) none. */
   cardActionContext(target: MapNode | readonly string[] | null): CardActionContext;
   whenEditing(action: () => void, ids: readonly string[]): void;
@@ -95,17 +84,7 @@ export class CardMenu {
           .setTitle(t(TOPIC_KIND_SHAPES[kind].labelKey))
           .setIcon(kindIconId(kind))
           .onClick(() =>
-            this.host.whenEditing(
-              () =>
-                this.host
-                  .mapQueue()
-                  .enqueue(() =>
-                    afterTextId
-                      ? this.host.addNode(parent, undefined, true, true, kind, false, {}, afterTextId)
-                      : this.host.addNode(parent, undefined, true, true, kind)
-                  ),
-              parent ? [parent.id] : []
-            )
+            this.host.whenEditing(() => void this.host.askTopic(parent, kind, afterTextId), parent ? [parent.id] : [])
           )
       );
     menu.addSeparator();

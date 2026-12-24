@@ -28,7 +28,7 @@ test('laying a map out reads each card once, and a text is worked out again only
   const note = { title: 'A', summary: 'So it is.', preview: 'So it is.', detail: '## Why\nBecause of this and that.' };
   const notes = { get: id => (reads++, id === 'a' ? note : undefined) };
   const plainTexts = { previewNote: (_, shown) => shown, lacksSummary: () => false };
-  const host = { session: () => ({ map: { nodes: [{ id: 'a', path: 'x/A.md' }] }, notes }), plain: () => plainTexts, mapCanvas: () => ({ cardEls: new Map() }), suggested: () => ({ cards: { textWithout: (_, text) => text } }) };
+  const host = { session: () => ({ map: { nodes: [{ id: 'a', path: 'x/A.md' }] }, notes }), plain: () => plainTexts, mapCanvas: () => ({ cardEls: new Map() }), suggested: () => ({ cards: { textWithout: (_, text) => text } }), refs: () => ({ linked: { cardOf: () => undefined, titleOf: () => undefined } }) };
   const cards = new LevelCards(host, () => ({ kids: () => [] }), () => true);
   cards.still(() => {
     const first = cards.of('a'), once = reads;

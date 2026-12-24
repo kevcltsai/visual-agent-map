@@ -63,7 +63,7 @@ function openView(disk, setUp = () => {}) {
   view.map = { id: 'm', title: 'M', version: 1, viewport: { x: 0, y: 0, zoom: 1 }, nodes: disk.notes.map((note, i) => ({ id: note.id, parentId: i ? 'c0' : null, path: `${note.id}.md`, x: 0, y: i * 100 })) };
   view.notes = new Map(disk.notes.map(note => [note.id, clone(note)]));
   // What starts an AI, or takes off a lock the user set, does nothing here: a mark must also go for someone who wants neither.
-  for (const [part, starts] of [[view.researchStatus, ['researchAgain', 'renderRetry']], [view.researchBar, ['finishRest', 'chooseProof']], [view.researchStatus.trust, ['openPicker']], [view.topicChatWindows.cardAi, ['pick']], [view.aiLockControl, ['setAiLock']]])
+  for (const [part, starts] of [[view.researchStatus, ['researchAgain', 'renderRetry']], [view.researchBar, ['finishRest', 'chooseProof', 'chooseAgain']], [view.researchStatus.trust, ['openPicker']], [view.topicChatWindows.cardAi, ['pick']], [view.aiLockControl, ['setAiLock']]])
     for (const name of starts) { if (typeof part[name] !== 'function') throw new Error(`${name} is gone: name what does it now`); part[name] = () => {}; }
   view.uiParts.openMapModal = modal => modal.open();
   if (disk.book) openBook(disk, view, plugin);

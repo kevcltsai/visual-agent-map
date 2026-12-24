@@ -206,13 +206,20 @@ export class ResearchStatus {
     if (!this.host.closed()) this.host.render();
     this.openMultiResearch(batchKey);
   }
-  /** 「再研究」 of one card: a quick research again when that is what did not come out, else the research window with that card. */
-  researchAgain(id: string): void {
+  /** 「再研究」 of one card: a quick research again when that is what did not come out, else the research window with that card, or with all of several. */
+  researchAgain(...ids: string[]): void {
+    const [id] = ids;
     const note = this.notes.get(id);
     // Never over a full research that came in between.
-    if (this.map && note && cardDepth(note) < 2 && justDoneOf(this.plugin).wasQuick(this.map.id, id))
+    if (
+      ids.length === 1 &&
+      this.map &&
+      note &&
+      cardDepth(note) < 2 &&
+      justDoneOf(this.plugin).wasQuick(this.map.id, id)
+    )
       return this.host.quickResearch(id);
-    this.selection.retryFailed([id]);
+    this.selection.retryFailed(ids);
     if (!this.host.closed()) this.host.render();
     this.openMultiResearch();
   }

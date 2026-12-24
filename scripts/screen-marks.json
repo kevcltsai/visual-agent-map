@@ -62,6 +62,7 @@
         "experiences/visual-map/note-style-host.ts",
         "experiences/visual-map/note-style-picker.ts",
         "experiences/visual-map/note-undo.ts",
+        "experiences/visual-map/number-fix-modals.ts",
         "experiences/visual-map/outline-exchange-io.ts",
         "experiences/visual-map/outline-import-control.ts",
         "experiences/visual-map/outline-import-modal.ts",
@@ -354,6 +355,22 @@
     "ui.new_map",
     "ui.no_parent_root_topic",
     "ui.note_style_menu",
+    "ui.number_fix_close",
+    "ui.number_fix_details",
+    "ui.number_fix_left_chart",
+    "ui.number_fix_left_failed",
+    "ui.number_fix_left_locked",
+    "ui.number_fix_left_none",
+    "ui.number_fix_left_own",
+    "ui.number_fix_left_preview",
+    "ui.number_fix_left_refused",
+    "ui.number_fix_left_source",
+    "ui.number_fix_new",
+    "ui.number_fix_new_hint",
+    "ui.number_fix_old",
+    "ui.number_fix_old_hint",
+    "ui.number_fix_running",
+    "ui.number_fix_undo",
     "ui.parent_topic",
     "ui.plain_first_add",
     "ui.plain_menu_add",
@@ -363,6 +380,10 @@
     "ui.plain_tab_original",
     "ui.reader_toggle",
     "ui.redo",
+    "ui.related_stop",
+    "ui.refit_action",
+    "ui.refit_failed",
+    "ui.refit_stopped_same",
     "ui.rename_mind_map",
     "ui.research_all",
     "ui.research_all_again",
@@ -405,7 +426,10 @@
     "ui.unsourced_again",
     "ui.unsourced_close",
     "ui.zoom_in",
-    "ui.zoom_out"
+    "ui.zoom_out",
+    "ui.split_action",
+    "ui.split_ref",
+    "ui.untitled_mind_map"
   ],
   "facts": {
     "ui.0_moved": "a choice in the card settings",
@@ -446,6 +470,10 @@
     "ui.plain_update_cards_0": "hover text of a button: which cards it writes",
     "ui.plain_write_0": "the name of a button",
     "ui.plain_write_cards_0": "hover text of a button: which cards it writes",
+    "ui.refit_done_0_1": "the notice at the end of a branch's AI rewrite; a click closes it",
+    "ui.refit_left_0_1": "the notice at the end of a branch's AI rewrite; a click closes it",
+    "ui.refit_same_0": "the notice at the end of a branch's AI rewrite; a click closes it",
+    "ui.refit_stopped_0": "the notice at the end of a branch's AI rewrite; a click closes it",
     "ui.related_back_0": "a way back after a jump, gone with the next one",
     "ui.support_uses_figure_0": "which figure a card took over, inside an opened list",
     "ui.tag_again_all_0": "a row of the menu of a tag",
@@ -467,7 +495,11 @@
     "ui.tree_proof_skip_not_researched_0": "part of the notice at the end of a proofread",
     "ui.tree_proof_skip_too_long_0": "part of the notice at the end of a proofread",
     "ui.tree_proof_skipped_0": "the notice at the end of a proofread",
-    "ui.tree_proof_stopped_0_1": "the notice at the end of a proofread"
+    "ui.tree_proof_stopped_0_1": "the notice at the end of a proofread",
+    "ui.number_fix_running_0_1": "how far the run is; only there while it runs",
+    "ui.split_done_0_1": "the notice after a branch became a map of its own; it goes by itself, a click closes it",
+    "ui.split_ref_0": "where a branch is now",
+    "ui.split_ref_aria_0_1": "the name of a card for a screen reader"
   },
   "marks": [
     {
@@ -484,6 +516,7 @@
         "ui.run_left_busy",
         "ui.run_left_cross",
         "ui.run_left_not_started",
+        "ui.research_web_none",
         "ui.run_replaced_0",
         "ui.run_replaced_close"
       ],
@@ -507,6 +540,21 @@
       ],
       "ends": "the rest is done, or the ✕ beside it",
       "all": "one button does all the rest, one ✕ leaves all of it"
+    },
+    {
+      "id": "numbers-behind",
+      "what": "numbers that changed while other cards still show the old ones, and what a fix of them did",
+      "kind": "act",
+      "keys": [
+        "ui.number_fix_by_ai_0_1",
+        "ui.number_fix_by_you_0_1",
+        "ui.number_fix_by_both_0_1",
+        "ui.number_fix_done_0",
+        "ui.number_fix_done_kept_0",
+        "ui.number_fix_done_left_0"
+      ],
+      "ends": "the cards follow, the changed cards go back, or the ✕ beside it",
+      "all": "one button does all of them, one ✕ puts all of it away"
     },
     {
       "id": "tag-affected",
@@ -849,7 +897,10 @@
         "ui.book_eta_0",
         "ui.book_foot_0",
         "ui.book_cell_running_0_1_2",
-        "ui.book_bar_fix_again_0_1_2"
+        "ui.book_bar_fix_again_0_1_2",
+        "ui.refit_running_0_1",
+        "ui.refit_running",
+        "ui.refit_tag"
       ],
       "ends": "the run ends or is stopped"
     },
@@ -897,6 +948,10 @@
     "experiences/visual-map/levels/level-switch.ts": {
       "n": 1,
       "what": "which maps show two levels: the same switch puts the third back"
+    },
+    "experiences/visual-map/number-changes.ts": {
+      "n": 1,
+      "what": "cards whose changed numbers others still quote, as they were: the mark above the map"
     }
   },
   "stays": {
@@ -923,6 +978,10 @@
     "main.ts": {
       "n": 1,
       "what": "progress of moving folders; it closes itself at the end"
+    },
+    "experiences/visual-map/branch-split/branch-split.ts": {
+      "n": 1,
+      "what": "the cards of a branch are being moved to a map of their own; it goes when they are there"
     }
   },
   "built": {

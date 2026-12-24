@@ -162,6 +162,8 @@ import MergeRepairZH from "./merge-repair.zh.md";
 import MergeRepairEN from "./merge-repair.en.md";
 import SynthesizeZH from "./synthesize.zh.md";
 import SynthesizeEN from "./synthesize.en.md";
+import LabelNearCardsZH from "./label-near-cards.zh.md";
+import LabelNearCardsEN from "./label-near-cards.en.md";
 import LabelMapTreeZH from "./label-map-tree.zh.md";
 import LabelMapTreeEN from "./label-map-tree.en.md";
 import MapTreeRuleZH from "./map-tree-rule.zh.md";
@@ -347,6 +349,8 @@ export function outputLanguage(language: ContentLanguage, anchor?: FollowAnchor,
 export const MERGE: FragmentPair = pair(MergeZH, MergeEN);
 export const SYNTHESIZE: FragmentPair = pair(SynthesizeZH, SynthesizeEN);
 /** Card research with the map tree: the block label, the leave-it-to-the-owning-card rule, and (standard and deep) the outline-first step. */
+/** The writer has no web any more, so it gets its own words: what to do when the material and a near card differ. */
+export const LABEL_NEAR_CARDS_WRITE: FragmentPair = pair(LabelNearCardsZH, LabelNearCardsEN);
 export const LABEL_MAP_TREE: FragmentPair = pair(LabelMapTreeZH, LabelMapTreeEN);
 export const MAP_TREE_RULE: FragmentPair = pair(MapTreeRuleZH, MapTreeRuleEN);
 export const RESEARCH_OUTLINE: FragmentPair = pair(ResearchOutlineZH, ResearchOutlineEN);

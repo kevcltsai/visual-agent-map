@@ -145,6 +145,16 @@ export interface MustListActions {
     setAll?: (refs: readonly BookItemRef[], on: boolean) => void;
     all?: readonly BookItemRef[];
   };
+  /** Whether the reader unfolded a long list, and how far it was scrolled (`top`); kept while this map is open. */
+  unfold?: { open: boolean; top: number };
+}
+/** A long list would cover the map: this many of what is left stand there, the rest one press further. */
+const FIRST_ROWS = 3;
+/** How many rows stand there while the list is folded: up to the third one left, all when a single one would be hidden. */
+function foldedRows(items: readonly BookMustView[]): number {
+  let left = 0;
+  const end = items.findIndex(item => !item.skipped && ++left === FIRST_ROWS) + 1;
+  return end && items.slice(end).filter(item => !item.skipped).length > 1 ? end : items.length;
 }
 /** The rows the list shows: what is left, and what was skipped just now. */
 export const mustRows = (items: readonly BookMustView[] | undefined, actions: MustListActions): BookMustView[] =>
@@ -172,7 +182,7 @@ export function renderMustList(
     const { setAll } = skipping;
     const row = bar.createDiv("vam-book-unfinished-all");
     if (left.length > 1)
-      button(row, "vam-book-link vam-book-unfinished-skip-all", t("ui.book_item_skip_all"), () =>
+      button(row, "vam-book-link vam-book-unfinished-skip-all", t("ui.book_item_skip_all", left.length), () =>
         setAll(
           left.map(item => item.ref),
           true
@@ -187,9 +197,12 @@ export function renderMustList(
   const list = bar.createDiv("vam-book-unfinished");
   // No aria-label: Obsidian shows it as a tooltip over the rows, and the title right above says the same.
   list.setAttr("role", "list");
-  for (const item of items) {
+  const rest: HTMLElement[] = [];
+  const first = foldedRows(items);
+  for (const [i, item] of items.entries()) {
     const row = list.createDiv(`vam-book-unfinished-item${item.skipped ? " is-skipped" : ""}`);
     row.setAttr("role", "listitem");
+    if (i >= first) rest.push(row);
     if (item.chapter) row.createEl("b", { cls: "vam-book-unfinished-chapter", text: item.chapter });
     row.createSpan({ cls: "vam-book-unfinished-text", text: item.text });
     const { nodeId, ref } = item;
@@ -209,6 +222,27 @@ export function renderMustList(
         open
       );
     if (skip) button(row, "vam-book-link vam-book-unfinished-skip", t("ui.book_item_skip"), () => skip.set(ref, true));
+  }
+  if (rest.length) {
+    const unfold = actions.unfold ?? { open: false, top: 0 };
+    const more = bar.createEl("button", { cls: "vam-book-link vam-book-unfinished-more", attr: { type: "button" } });
+    const others = items.slice(first).filter(item => !item.skipped).length;
+    const draw = (): void => {
+      for (const row of rest) row.hidden = !unfold.open;
+      more.setText(unfold.open ? t("ui.collapse") : t("ui.book_left_more_0", others));
+      more.setAttr("aria-expanded", String(unfold.open));
+    };
+    more.addEventListener("click", event => {
+      event.stopPropagation();
+      unfold.open = !unfold.open;
+      draw();
+    });
+    draw();
+    // The bar is drawn anew after each skip: the reader stays at the row they were at.
+    list.scrollTop = unfold.top;
+    list.addEventListener("scroll", () => {
+      unfold.top = list.scrollTop;
+    });
   }
   if (hint) bar.createDiv({ cls: "vam-book-left-hint", text: hint });
 }

@@ -81,6 +81,7 @@ import {
   LABEL_DETAIL_TOP,
   LABEL_FINDINGS,
   LABEL_MAP_TREE,
+  LABEL_NEAR_CARDS_WRITE,
   LABEL_LOOKUP,
   LABEL_PLAN_BRIEF,
   MAP_TREE_RULE,
@@ -112,6 +113,7 @@ import {
   isQuickTask,
   mapTreeWanted,
   pagePicturesWanted,
+  nearCardsWanted,
   pictureSlotsWanted,
   deepSummaryForm,
   summaryBase,
@@ -692,6 +694,8 @@ export function assembleTaskPrompt(
     )
   );
   if (mapTreeWanted(context)) add(input(`${inLanguage(LABEL_MAP_TREE, language)}:\n${context.mapTree}`, "map-tree"));
+  if (nearCardsWanted(context))
+    add(input(`${inLanguage(LABEL_NEAR_CARDS_WRITE, language)}:\n${context.nearCards}`, "near-cards"));
   if (step === "synthesize" && context.subtreeOutline)
     add(input(`${inLanguage(LABEL_SYNTHESIZE_OUTLINE, language)}:\n${context.subtreeOutline}`, "subtree-outline"));
   if (context.planBrief) add(input(`${inLanguage(LABEL_PLAN_BRIEF, language)}:\n${context.planBrief}`, "plan-brief"));

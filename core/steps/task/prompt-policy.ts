@@ -49,6 +49,10 @@ export function mapTreeWanted(context: TaskContext): boolean {
   );
 }
 
+/** What the cards next to this one say, for a research that opens pages. A 淺研究 promises one quick round, not two sides. */
+export const nearCardsWanted = (context: TaskContext): boolean =>
+  !!context.nearCards && mapTreeWanted(context) && context.researchMode !== "local" && context.researchDepth !== "fast";
+
 /**
  * A research whose note may get a picture search afterwards asks where its pictures belong. Never with the user's documents
  * in the request: the slot's words go into a web search.

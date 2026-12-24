@@ -204,6 +204,16 @@ export class TopicChatRun {
       // The research count lines (proofread, picture search) belong to the answer even when the reply has its own words.
       const counts = lines.filter(line => line.tally).map(line => line.text);
       if (counts.length && result.reply.trim()) sentence = [sentence, counts.join(" ")].join("\n\n");
+      // The one new card the model doubts: named here, researched from the card itself (this window has no offer buttons).
+      const { unsure } = result;
+      if (
+        unsure &&
+        !problems.length &&
+        allowed.some(action => action.kind === "add_child" && action.title === unsure.title)
+      ) {
+        const key = request.context.webOff ? "ui.map_chat_unsure_web_off_0_1" : "ui.map_chat_unsure_card_0_1";
+        sentence = [sentence, t(key, unsure.title, unsure.reason)].filter(Boolean).join("\n\n");
+      }
       if (refused) sentence = [sentence, t("ui.topic_chat_out_of_scope")].filter(Boolean).join("\n\n");
       if (!sentence) sentence = t("ui.topic_chat_result_unknown");
       if (controller.signal.aborted) this.settle(entry, t("ui.topic_chat_stopped"), live, false, "stopped", true);

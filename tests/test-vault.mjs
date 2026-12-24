@@ -555,6 +555,10 @@ test('owner install --wait-idle: re-checks while AI work runs, returns once it e
   waitOwnerIdle('/v', { ...options, probe: () => slept.length < 6 ? ['AI 在跑'] : [] });
   assert.equal(slept.length, 6);
   assert.equal(out.length, 1, 'the same reasons are printed once');
+  // A quiet minute between two cards is not the end: the five minutes start again.
+  clock = NOW; slept.length = 0;
+  waitOwnerIdle('/v', { ...options, quietMs: 5 * 60000, probe: () => (slept.length === 3 ? ['AI 在跑'] : []) });
+  assert.equal(slept.length, 9, 'busy at minute 3, then quiet from minute 4 to 9');
   clock = NOW; slept.length = 0;
   assert.throws(() => waitOwnerIdle('/v', { ...options, probe: () => ['AI 在跑'], timeoutMs: 3 * 60000 }), /Refusing to install[\s\S]*AI 在跑/);
   assert.equal(slept.length, 3);
@@ -606,6 +610,12 @@ test('owner install: a chat plan that waits for Apply and an Obsidian in use hol
   assert.deepEqual(holds({ chat: { pendingPlan: () => null } }, false), []);
   assert.deepEqual(holds({ chat: { pendingPlan: () => ({}) } }, false), ['chatPlan']);
   assert.deepEqual(holds({}, true), ['inUse']);
+  // A card whose answer still waits to be saved says running although no AI call is on.
+  const cards = (...states) => ({ notes: new Map(states.map((status, i) => [`${i}`, { status }])) });
+  assert.deepEqual(holds(cards('completed', 'running'), false), ['unsaved']);
+  assert.deepEqual(holds(cards('completed', 'idea', 'error'), false), []);
+  assert.match(ownerBusyViaCli('/x/v', () => ({ status: 0, stdout: '=> ["unsaved"]', stderr: '' })).join(), /還沒存進筆記/);
+  assert.deepEqual(ownerBusyViaCli('/x/v', () => ({ status: null, error: Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }) })), ['Obsidian 忙到沒有回應']);
   // A reload takes undo away: a map changed a short while ago waits, one left alone for longer than the window does not.
   const undoable = (minutes, canUndo = true) => holds({ mapPath: 'M.md', history: { canUndo } }, false, plugin, { getAbstractFileByPath: path => (path === 'M.md' ? { stat: { mtime: Date.now() - minutes * 60_000 } } : null) });
   assert.deepEqual(undoable(5), ['undo']);

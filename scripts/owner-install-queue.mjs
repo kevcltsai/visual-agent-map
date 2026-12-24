@@ -1,6 +1,5 @@
-// Owner-vault install without waiting in the foreground. `test-harness.mjs --update-current --queue` installs at once when the
-// owner's Obsidian has no AI work running; when it has, the same install is handed to a detached process that waits for idle
-// (up to QUEUED_WAIT_MS) and the caller goes on. The queued install is pinned: it installs only the commit it was queued for, from a
+// Owner-vault install without waiting in the foreground. `test-harness.mjs --update-current --queue` hands the install to a
+// detached process that waits until the owner's Obsidian has been quiet for 5 minutes (up to QUEUED_WAIT_MS), and the caller goes on. The queued install is pinned: it installs only the commit it was queued for, from a
 // clean worktree, and only while it is still the newest queued install, so a later candidate or a later edit is never installed by it.
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";

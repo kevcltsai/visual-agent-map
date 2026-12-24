@@ -21,12 +21,10 @@ import {
   pointToBoxPathData,
   pointToBoxStraightLabelPoint,
   pointToBoxStraightPathData,
-  relationAxisFor,
-  relationLabelPoint,
-  relationPathData,
   type RelationBox
 } from "../../visual-map/relation-geometry";
 import { edgeBoxReader } from "../../visual-map/tree-edge-rules";
+import { linkLook, relationLines } from "../../visual-map/link-lines";
 import { treeLines } from "../../visual-map/tree-lines";
 import { drawSheets } from "../../visual-map/depth-sheets";
 import { zoneNeighbours, zoneRects, zoneTrees } from "../../visual-map/tree-zones";
@@ -37,7 +35,6 @@ import type { BracketRect } from "../../visual-map/summary-bracket-geometry";
 import type { ShareViewerUi } from "../share-viewer-ui";
 import { isCompactEntry } from "../share-translate-compact";
 import { fillDetail, fillTranslatedDetail, linkRow } from "./detail";
-import { shownEnds } from "../../../core/relation-direction";
 import { createViewerElement } from "./dom";
 import { createReading, type Reading, type ReadingEntry } from "./reading";
 import { readTopicColor, readTopicStyle, type TopicColor } from "../../../topic-colors";
@@ -57,11 +54,11 @@ import { carryFolded, drawnCovered, placesWhole, pushRevealed, rememberPlaces, w
 import { createHoverPreview } from "./hover-preview";
 import { ICONS } from "./icons";
 import { createLegend } from "./legend";
-import { lightRelations, treeLineShapes, type DrawnRelation } from "./map-lines";
+import { lightRelations, linkShapes, treeLineShapes, type DrawnRelation } from "./map-lines";
 import { firstIn, headTags, holdHeights, markTrust, openPosition, refCard, speak, drawTreeAreas } from "./map-look";
 import { fill, readJson, readUiExtras, uiFrom } from "./ui-text";
 import { createScaleControl } from "./scale-control";
-import { arrowPolygons, readFrames, readRelations, relationRows, type ViewerRelationKind } from "./relation-data";
+import { readFrames, readRelations, relationRows } from "./relation-data";
 import {
   fitShapePaddings,
   markClippedCards,
@@ -751,55 +748,17 @@ export function startViewer(doc: Document): void {
   let relationEls: DrawnRelation[] = [];
   const syncRelations = (): void =>
     lightRelations(relationEls, imageEls, selected, hovered, anchors.at(), id => rootImages.get(id)?.id);
-  /** One semantic line: the stroke in the kind's pattern, an arrowhead unless "related", a canvas-coloured gap for "derives from", and its name. */
-  function drawRelationShape(
-    d: string,
-    kind: ViewerRelationKind,
-    at: { x: number; y: number } | undefined,
-    of: { ends: string[]; image?: string; anchor?: string }
-  ): void {
-    const path = doc.createElementNS(SVG_NS, "path");
-    relationEls.push({ path, ...of });
-    if (of.image !== undefined) path.setAttribute("data-anchor-relation", "");
-    path.setAttribute("d", d);
-    path.setAttribute("class", `vam-relation vam-relation-${kind}`);
-    edges.append(path);
-    if (kind === "derives_from") {
-      const gap = doc.createElementNS(SVG_NS, "path");
-      gap.setAttribute("d", d);
-      gap.setAttribute("class", "vam-relation-gap");
-      edges.append(gap);
-    }
-    if (kind !== "related") {
-      arrowPolygons(d, kind === "contradicts").forEach((points, index) => {
-        const polygon = doc.createElementNS(SVG_NS, "polygon");
-        polygon.setAttribute("points", points);
-        polygon.setAttribute("class", index === 0 ? "vam-relation-arrow" : "vam-relation-arrow-bar");
-        edges.append(polygon);
-      });
-    }
-    if (!at) return;
-    const label = doc.createElementNS(SVG_NS, "text");
-    label.setAttribute("class", "vam-relation-label");
-    label.setAttribute("x", String(at.x));
-    label.setAttribute("y", String(at.y));
-    label.textContent = ui.relationNames[kind];
-    edges.append(label);
-  }
   /** The lines between topic cards that the map owner drew; an end that is not on screen (folded away) gets no line. */
   function drawRelations(boxFor: typeof boxOf): void {
     relationEls = [];
-    const axis = relationAxisFor(mapLayout.direction);
-    for (const relation of relations) {
-      const ends = shownEnds(relation.kind, relation.from, relation.to);
-      const from = cards.get(ends.from);
-      const to = cards.get(ends.to);
-      if (!from || !to) continue;
-      const a = boxFor(from);
-      const b = boxFor(to);
-      drawRelationShape(relationPathData(a, b, axis), relation.kind, relationLabelPoint(a, b, axis), {
-        ends: [ends.from, ends.to]
-      });
+    const boxOfCard = (id: string): RelationBox | undefined => {
+      const card = cards.get(id);
+      return card && boxFor(card);
+    };
+    for (const line of relationLines(relations, mapLayout.direction, boxOfCard)) {
+      const shapes = linkShapes(doc, line, ui.relationNames[line.kind]);
+      relationEls.push({ path: shapes[0], ends: [line.from, line.to] });
+      edges.append(...shapes);
     }
   }
   /**
@@ -837,11 +796,11 @@ export function startViewer(doc: Document): void {
         const label = side
           ? pointToBoxStraightLabelPoint(point, box, side, fromAnchor)
           : pointToBoxLabelPoint(point, box, fromAnchor);
-        drawRelationShape(d, link.kind ?? "related", quiet ? undefined : label, {
-          ends: [link.topic],
-          image: image.id,
-          anchor: link.anchor
-        });
+        const kind = link.kind ?? "related";
+        const shapes = linkShapes(doc, { ...linkLook(kind), d, at: label }, quiet ? undefined : ui.relationNames[kind]);
+        shapes[0].setAttribute("data-anchor-relation", "");
+        relationEls.push({ path: shapes[0], ends: [link.topic], image: image.id, anchor: link.anchor });
+        edges.append(...shapes);
       }
     }
   }

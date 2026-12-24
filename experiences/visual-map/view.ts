@@ -1291,7 +1291,7 @@ export class VisualAgentMapView extends ItemView {
         if (this.plugin.detailsShown() && !this.noteLoading.notesLoading()) this.openDetails(node, "follow");
       },
       reading: on => this.layoutControls.legend.setReading(on),
-      ...readingPort(this, this.mapCanvas, this.selection, this.selectionState),
+      ...readingPort(this, this.mapCanvas, this.selection, this.selectionState, this.plugin),
       relatedJumps: () => this.relatedJumps,
       suggested: () => this.suggested,
       cardToolbar: () => this.cardToolbar,
@@ -2195,11 +2195,11 @@ export class VisualAgentMapView extends ItemView {
       contentEl: () => this.contentEl,
       noteLoading: () => this.noteLoading,
       openShare: () => this.plugin.openShare(this),
-      plainView: () => this.treeProof.plain
+      plainView: () => this.treeProof.plain,
+      levels: () => this.levels
     }));
   }
   private cardCoverLayerState?: CardCoverLayer;
-  /** The cover pictures on the map's cards (card-cover-layer.ts). */
   private get cardCoverLayer(): CardCoverLayer {
     return (this.cardCoverLayerState ??= new CardCoverLayer({
       session: () => this.session,

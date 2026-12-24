@@ -3,6 +3,28 @@ import type { TopicMarker } from "../../topic-markers";
 import type { HypothesisLeaning, HypothesisStrength } from "../../note-values";
 import type { ShareNodeKind, ShareRelationKind } from "./share-format";
 
+/** What the view 「閱讀」 (experiences/visual-map/levels/) says on the page; a test finds a word it uses that is not here. */
+export const LEVEL_WORDS = [
+  "level_view",
+  "level_view_all",
+  "level_fold_third",
+  "level_unfold_third",
+  "level_cards_0",
+  "level_below_0",
+  "level_text",
+  "level_nothing",
+  "level_path",
+  "level_back_whole",
+  "level_up",
+  "level_read_below",
+  "level_next",
+  "level_next_block",
+  "level_sources_0",
+  "level_sentence_gap",
+  "related_back_0"
+] as const;
+export type LevelWord = (typeof LEVEL_WORDS)[number];
+
 /**
  * Interface text of the share viewer. The exporter fills it in its own interface language and it travels inside the file
  * (`<script type="application/json" id="vam-ui">`), so the viewer needs no dictionary. `{0}` is replaced by the viewer.
@@ -103,6 +125,8 @@ export interface ShareViewerUi {
   strengthNames: Record<HypothesisStrength, string>;
   /** The names the map writes on the area behind each kind of tree. */
   treeKindNames: Record<"issue" | "knowledge" | "book", string>;
+  /** The words of 「閱讀」, by the map's own keys (`ui.<name>`); 「編輯」 is called 「全部卡片」 here, since nothing can be edited. */
+  levels: Record<LevelWord, string>;
   /** The tone tabs beside a tree: their name, and the first one, which is the tree as it was written. */
   tonesLabel: string;
   toneOriginal: string;
@@ -244,6 +268,25 @@ export const SHARE_VIEWER_UI_DEFAULT: Readonly<ShareViewerUi> = {
   leaningNames: { supported: "Supported", undecided: "Undecided", refuted: "Refuted" },
   strengthNames: { none: "None", weak: "Weak", medium: "Medium", strong: "Strong" },
   treeKindNames: { issue: "Issue tree", knowledge: "Knowledge tree", book: "Book tree" },
+  levels: {
+    level_view: "Read",
+    level_view_all: "All cards",
+    level_fold_third: "Fold third level",
+    level_unfold_third: "Unfold third level",
+    level_cards_0: "{0} cards",
+    level_below_0: "{0} cards below",
+    level_text: "Text",
+    level_nothing: "This card has no notes in the shared file.",
+    level_path: "Cards above",
+    level_back_whole: "Whole map",
+    level_up: "One level up",
+    level_read_below: "Start with the first card below",
+    level_next: "Next card",
+    level_next_block: "This part is read. Next part",
+    level_sources_0: "Sources ({0})",
+    level_sentence_gap: ". ",
+    related_back_0: "Back to “{0}”"
+  },
   tonesLabel: "Original and tabs of this tree",
   toneOriginal: "Original",
   legend: "Legend",

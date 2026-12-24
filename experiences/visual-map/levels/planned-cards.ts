@@ -1,8 +1,8 @@
 // The cards a chat plan would make, hung in the trees of 逐層看 where they would stand after 「套用」. Drawn only, never a map node.
-import { MAP_CHAT_NEW_PREFIX } from "../../../core/steps/map-chat/step";
-import { t } from "../../../i18n";
+import { MAP_CHAT_NEW_PREFIX } from "../../../core/map-chat-prefix";
+import { t } from "./level-words";
 import type { PlanGhostSpec } from "../chat-plan-preview";
-import type { LevelCard } from "./level-face";
+import { UNRATED, type LevelCard } from "./level-face";
 import type { LevelText, LevelTree } from "./level-tree";
 
 const PLANNED = "planned-card:";
@@ -34,7 +34,18 @@ export class PlannedCards {
   cardOf(id: string, below: LevelCard["below"]): LevelCard | undefined {
     const card = this.cards.get(id);
     if (!card) return undefined;
-    const none = { points: "", body: "", why: "", kind: "", change: "", status: "", failed: "", look: {} };
+    const none = {
+      points: "",
+      body: "",
+      own: "",
+      opens: false,
+      why: "",
+      kind: "",
+      change: "",
+      status: "",
+      failed: "",
+      look: {}
+    };
     return {
       ...none,
       id,
@@ -42,7 +53,7 @@ export class PlannedCards {
       line: card.summary,
       below,
       parts: [],
-      note: undefined,
+      ...UNRATED,
       color: undefined,
       // The word the map's own dashed cards carry.
       tag: { text: t("ui.map_chat_ghost_label"), look: "vam-planned-tag" },

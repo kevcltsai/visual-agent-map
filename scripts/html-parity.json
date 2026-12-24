@@ -598,10 +598,11 @@
     },
     {
       "why": "running",
-      "note": "The marks over a card while a proofread writes or checks it, and what it leaves the owner to look at again (答案已改變, 可能過時); 查不到來源 is in the page.",
+      "note": "The marks over a card while a proofread writes or checks it, and what it leaves the owner to look at again (答案已改變, 可能過時, 格式未達要求); 查不到來源 is in the page.",
       "names": [
         "is-answer",
         "is-checking",
+        "is-format",
         "is-outdated"
       ]
     },

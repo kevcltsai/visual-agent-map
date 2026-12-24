@@ -1569,7 +1569,7 @@ test('toolbar done: the sentence has the chapters, what the AI fixed and what is
   done.view.map.bookPipeline.aiProof = { [done.ids.a]: aiSlot(true, 1, 2), [done.ids.b]: aiSlot(true, 0, 1) };
   done.view.map.bookPipeline.bookProof = aiSlot(true, 1, 2);
   const bar = done.drawBar();
-  assert.deepEqual(done.labels(bar), ['讀這本書', '存成 HTML', '分享', '看仍有問題', '再修一輪', '改回一般心智圖', '打開這一章', '略過', '看問題說明', '略過'], 'open AI proofread problems offer one more round, and the not-finished list offers the chapter, or the closing page for a problem of the whole book');
+  assert.deepEqual(done.labels(bar), ['讀這本書', '存成 HTML', '分享', '看仍有問題', '再修一輪', '改回一般心智圖', '全部略過', '打開這一章', '略過', '看問題說明', '略過'], 'open AI proofread problems offer one more round, and the not-finished list offers the chapter, or the closing page for a problem of the whole book');
   assert.ok(texts(bar).includes('圖文書：還有 2 項要你看'), JSON.stringify(texts(bar)));
   for (const cls of ['vam-book-panel', 'vam-book-finish', 'vam-book-confirm', 'vam-book-gate1-ask']) assert.equal(dom.find(bar, i => i.cls.includes(cls)), undefined, cls);
   const plain = await harness({ book: false });
@@ -1658,6 +1658,15 @@ markHandled: async path => { calls.handled.push(path); await g.view.app.vault.pr
   const attention = () => Array.from(g.view.chapterReview.cards(g.view.map.bookPipeline), c => c.id).filter(id => id === g.ids.a);
   return { ...g, calls, node, fresh, writeBox, modified, folded, attention };
 }
+test('all chapters checked: their seams are confirmed one after another, and a failure stops there', async () => {
+  const r = await boxRig(), done = [];
+  let busy = false;
+  r.plugin.confirmBookSeam = async (_path, id) => { assert.equal(busy, false, 'one at a time'); busy = true; await new Promise(resolve => setTimeout(resolve, 1)); busy = false; if (id === 'c') throw new Error('no'); done.push(id); };
+  await r.view.cardBookFace.confirmSeams('Map.md', ['a', 'b']);
+  assert.deepEqual(done, ['a', 'b']);
+  await assert.rejects(r.view.cardBookFace.confirmSeams('Map.md', ['c', 'd']), /no/);
+  assert.deepEqual(done, ['a', 'b']);
+});
 test('review box: a tick for the attention it has now resolves the chapter (the bar stops counting it at once, the box says handled and folds after the wait); unticking brings it back', async () => {
   const r = await boxRig();
   assert.deepEqual(r.attention(), [r.ids.a]);

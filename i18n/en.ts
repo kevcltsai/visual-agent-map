@@ -3979,6 +3979,7 @@ export const en = {
   "ui.book_panel_rerun_card_0": "Rerun this book card: {0} (plan → write → check)",
   "ui.book_seam_label": "Check seam",
   "ui.book_seam_done": "I checked it, remove this tag",
+  "ui.book_seam_done_all_0": "I checked all {0}, remove these tags",
   "ui.book_seam_reason": "A neighbouring chapter changed; the join is not confirmed",
   "ui.book_card_menu_rerun": "Rewrite this part",
   "ui.book_card_menu_rerun_sub":
@@ -4104,8 +4105,10 @@ export const en = {
   "ui.book_tree_unavailable": "A book tree cannot be added to this map.",
   "ui.book_tree_failed": "Could not make the book tree. The map was left as it was.",
   "ui.book_item_skip": "Skip",
+  "ui.book_item_skip_all": "Skip all",
   "ui.book_item_unskip": "Undo",
   "ui.book_item_skipped": "Skipped",
+  "ui.book_item_skipped_all_0": "Skipped {0}",
   "ui.book_round_title_0": "“{0}”",
   "ui.book_round_rewrite_0": "Rewrites the text of {0}.",
   "ui.book_round_fix_0": "Changes a few sentences in {0}.",
@@ -4615,7 +4618,10 @@ export const en = {
   "ui.suggested_cards_drop_one": "Dismiss",
   "ui.suggested_cards_whole_map": "See the whole map's suggested cards…",
   "ui.suggested_cards_menu": "Add suggested cards…",
-  "ui.suggested_cards_more_0": "{0} more"
+  "ui.suggested_cards_more_0": "{0} more",
+  "ui.tag_close_all_0_1": 'Put away all {0} "{1}" tags',
+  "ui.tag_show_all_0_1": 'Show all {0} "{1}" tags again',
+  "ui.tag_again_all_0": "Research all {0} again…"
 } as const;
 
 export type TranslationKey = keyof typeof en;

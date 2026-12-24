@@ -62,13 +62,34 @@ function openView(disk, setUp = () => {}) {
   Object.assign(view, { app, path: MAP, render() {}, openDetails() {}, revealPath: async () => true });
   view.map = { id: 'm', title: 'M', version: 1, viewport: { x: 0, y: 0, zoom: 1 }, nodes: disk.notes.map((note, i) => ({ id: note.id, parentId: i ? 'c0' : null, path: `${note.id}.md`, x: 0, y: i * 100 })) };
   view.notes = new Map(disk.notes.map(note => [note.id, clone(note)]));
-  // What starts an AI does nothing here: a mark must also go for someone who wants no AI now.
-  for (const [part, starts] of [[view.researchStatus, ['researchAgain', 'renderRetry']], [view.researchBar, ['finishRest', 'chooseProof']], [view.researchStatus.trust, ['openPicker']]])
-    for (const name of starts) { if (typeof part[name] !== 'function') throw new Error(`${name} is gone: name what starts the AI now`); part[name] = () => {}; }
+  // What starts an AI, or takes off a lock the user set, does nothing here: a mark must also go for someone who wants neither.
+  for (const [part, starts] of [[view.researchStatus, ['researchAgain', 'renderRetry']], [view.researchBar, ['finishRest', 'chooseProof']], [view.researchStatus.trust, ['openPicker']], [view.topicChatWindows.cardAi, ['pick']], [view.aiLockControl, ['setAiLock']]])
+    for (const name of starts) { if (typeof part[name] !== 'function') throw new Error(`${name} is gone: name what does it now`); part[name] = () => {}; }
   view.uiParts.openMapModal = modal => modal.open();
+  if (disk.book) openBook(disk, view, plugin);
   setUp(view, plugin);
   return view;
 }
+
+/** The map holds a picture book. What writes it goes to the disk at once, by the program's own rules; what starts an AI does nothing. */
+function openBook(disk, view, plugin) {
+  const { setSkipped } = load('core/book-pipeline/ai-round.ts', { obsidian });
+  const read = () => { view.map.bookPipeline = clone(disk.book); };
+  const nothing = async () => {};
+  Object.assign(plugin, {
+    getBookPipelineProgress: () => undefined, bookAiBlocked: () => false, fixBookAgain: nothing, abandonBookPipeline: nothing, openShare: nothing, stopBookPipeline: nothing, resumeBookPipeline: nothing,
+    bookPipelineRuns: { skipBookItem: async (_path, refs, on) => { for (const ref of [refs].flat()) disk.book = setSkipped(disk.book, ref, on).state; read(); } },
+    confirmBookSeam: (_path, id) => { for (const note of [view.notes.get(id), disk.notes.find(other => other.id === id)]) delete note.pipelineSeam; }
+  });
+  view.bookBar.rereadBookRun = async () => read();
+  view.openShare = nothing;
+  // One after another in the product (steps-book-pipeline-view.cjs); here at once, as the screen is looked at right after the press.
+  view.cardBookFace.confirmSeams = async (path, ids) => { for (const id of ids) plugin.confirmBookSeam(path, id); };
+  read();
+}
+
+/** The notes without the mark VAM itself keeps in them. */
+const own = notes => JSON.stringify(notes, (key, value) => (key === 'pipelineSeam' ? undefined : value));
 
 /** Everything that can be pressed now: in the newest menu or window when one is open, else on the screen. One of each kind is enough. */
 function pressable(screen) {
@@ -108,9 +129,9 @@ function fewestLeft(mark, n, depth = 3) {
     for (const way of ways) {
       // The screen after this way, to know what can be pressed there.
       const walk = names => {
-        const disk = start(), notes = JSON.stringify(disk.notes), files = disk.files.length, at = see(disk);
+        const disk = start(), notes = own(disk.notes), files = disk.files.length, at = see(disk);
         for (const name of names) { const item = pressable(at.screen).find(each => each.name === name); if (!item) return null; item.press(); }
-        return { disk, at, same: disk.files.length === files && JSON.stringify(disk.notes) === notes && JSON.stringify([...at.view.notes.values()]) === notes };
+        return { disk, at, same: disk.files.length === files && own(disk.notes) === notes && own([...at.view.notes.values()]) === notes };
       };
       const here = walk(way);
       if (!here) continue;

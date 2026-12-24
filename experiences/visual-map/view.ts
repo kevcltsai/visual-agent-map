@@ -3244,11 +3244,6 @@ export class VisualAgentMapView extends ItemView {
     if (header) this.aiLockControl.paintAiLock(card, header, node);
     // Failure reasons are shown on the card, not only in a hover tooltip.
     const errorDetails: string[] = [];
-    if (note?.detailFormatIssues?.length) {
-      const issue = header.createSpan({ cls: "vam-status vam-status-error", text: t("ui.detail_format_unmet") });
-      issue.setAttr("title", note.detailFormatIssues.join("\n"));
-      errorDetails.push(...note.detailFormatIssues);
-    }
     const technicalDetails: string[] = [];
     collectFailure(this.plugin.topicRuns, node.path, note, errorDetails, technicalDetails);
     this.cardRunFace.paintRuns(node, note, {

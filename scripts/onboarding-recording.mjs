@@ -14,7 +14,7 @@
 //   research() { node scripts/obsidian-cdp.mjs --vault="$1" eval "window.__card=$(node -p 'JSON.stringify(process.argv[1])' "$2")" && node scripts/run-scenario.mjs scripts/scenarios/onboarding-record-research.json --vault="$1"; }
 // A. Rehearsal, 0 tokens. Do not go on until every line passes.
 //   1. $R standin $T/standin
-//   2. PATH="$T/standin:$PATH" $H --session=onion-dry --live=sonnet --record=$T/dry          (the only `claude` it can reach is the stand-in)
+//   2. PATH="$T/standin:$PATH" $H --session=onion-dry --live=sonnet --rehearsal --record=$T/dry          (the only `claude` it can reach is the stand-in)
 //   3. V=/private/tmp/vam-e2e-onion-dry; grep -c "$T/standin/claude" $V/.obsidian/vam-provider-guard/claude    must print 1; 0 = stop
 //   4. first_map $V; research $V '替身：怎麼切'; $R status $T/dry        4 calls, 4800 tokens (the 4th asks for charts, after the note is saved)
 //   5. Replay: $H --session=onion-dry --stop --keep; $H --session=onion-again; $R replay $T/dry --vault=/private/tmp/vam-e2e-onion-again
@@ -22,7 +22,7 @@
 //   6. export_example $V $T/dry.json      it must refuse ("替身"): the stand-in texts can never become the example
 //   7. $H --session=onion-dry --stop; $H --session=onion-again --stop
 // B. The real run: one topic, one run, at most 200000 tokens. Nobody presses anything else in this window.
-//   1. $H --session=onion --live=sonnet --record=$T/real --token-limit=200000; V=/private/tmp/vam-e2e-onion
+//   1. $H --session=onion --live=sonnet --sheet=<vam-ai-team>/decisions/<name>.md --record=$T/real --token-limit=200000; V=/private/tmp/vam-e2e-onion
 //   2. first_map $V; $R status $T/real; look at the map. A wrong map (not one main card, no branch about how to cut) = stop and ask.
 //   3. Pick ONE card under the "how to cut" branch: research $V '<its title>'; $R status $T/real
 //   4. $H --session=onion --stop --keep (the export below reads the vault). Do not try again:

@@ -40,7 +40,8 @@ export interface CardToolbarHost {
   contentEl(): HTMLElement;
   floatingControlRects(): { left: number; top: number; right: number; bottom: number }[];
   canvasHold(): CanvasHold;
-  transform(): void;
+  /** The camera, and whether 逐層看 draws this card in place of the map. */
+  mapCamera(): { transform(): void; inLevels(id: string): boolean };
 }
 
 /** The selected card's toolbar: its buttons, and where the row sits so it covers no other card. */
@@ -126,8 +127,9 @@ export class CardToolbar {
    * so it follows panning and zooming.
    */
   alignCardTools(card: HTMLElement): void {
-    // A card that 逐層看 hides has no row to make room for.
-    if (!this.mapCanvas.viewportEl || card.hasClass?.("is-in-levels")) return;
+    // A card that 逐層看 hides has no row to make room for. Asked of the view, not of the card's class: a repaint gives the
+    // focus back before that class is on, and the camera would go to the card's place on the map, far from what shows.
+    if (!this.mapCanvas.viewportEl || this.host.mapCamera().inLevels(card.dataset?.nodeId ?? "")) return;
     const tools = card.querySelector<HTMLElement>(":scope > .vam-node-tools");
     if (!tools) return;
     const cardRect = card.getBoundingClientRect(),
@@ -237,7 +239,7 @@ export class CardToolbar {
         x: this.map.viewport.x + spot.pan.dx,
         y: this.map.viewport.y + spot.pan.dy
       };
-      this.host.transform();
+      this.host.mapCamera().transform();
     }
   }
   /** With several cards selected only the hovered or focused card shows its tool row (see styles.css). */

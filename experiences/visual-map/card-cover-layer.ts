@@ -457,6 +457,17 @@ export class CardCoverLayer {
     const cover = cardCovers.get(card);
     return !!cover && !cover.frame.hasClass("is-sized");
   }
+  /** Loads these cards' pictures without waiting until they are scrolled to; their size arrives as for every other picture. */
+  loadNow(cards: readonly HTMLElement[]): void {
+    for (const card of cards) {
+      const img = cardCovers.get(card)?.img;
+      const source = img?.getAttribute("data-src");
+      if (!img || !source || !this.coverPending.delete(img)) continue;
+      this.coverObserver?.unobserve(img);
+      img.setAttr("loading", "eager");
+      img.setAttr("src", source);
+    }
+  }
   /** Takes the card's picture from lazy loading so the caller can load it now; null when there is nothing to wait for. */
   takeUnsized(card: HTMLElement): HTMLImageElement | null {
     this.settleSizedCovers();

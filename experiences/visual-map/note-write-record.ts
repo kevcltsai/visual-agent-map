@@ -118,8 +118,11 @@ export class NoteWriteRecord {
             label: t("ui.undo"),
             open: () => {
               if (this.closed) return;
-              if (this.history.undoEntry === entry) this.host.enqueue(() => this.host.travel(false));
-              else lateUndoNotice(this.history.holds(entry));
+              // Asked when its turn comes: another change may wait in the queue before it.
+              this.host.enqueue(async () => {
+                if (this.history.undoEntry === entry) await this.host.travel(false);
+                else lateUndoNotice(this.history.holds(entry));
+              });
             }
           }
         ],

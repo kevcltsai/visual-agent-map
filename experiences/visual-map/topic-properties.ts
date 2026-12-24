@@ -262,7 +262,7 @@ export class TopicProperties {
     const grew = this.host.drawCardSize(targets, change);
     await this.mapWrite.mapChange(map => {
       for (const node of map.nodes) if (targets.has(node.id)) applyCardSize(node, change);
-      if (grew.size) this.mapLayout.tidyAfterResize(map, grew);
+      this.mapLayout.cardsGrew(map, grew, "resized");
     }, false);
     // 逐層看 lays its cards out itself: nothing on the screen would show that anything happened.
     if ([...targets].some(id => this.host.inLevels(id))) new Notice(t("ui.level_size_in_all"));

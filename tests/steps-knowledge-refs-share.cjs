@@ -181,7 +181,7 @@ test('14: the OPML/FreeMind file export tells about titles only first, only when
 test('references stay out of layout, and in-map search: none of them reads knowledgeRefs', () => {
   const walkers = ['map-layout.ts', 'map-layout-text.ts', 'map-graph.ts', 'experiences/visual-map/map-search.ts'];
   for (const file of walkers) assert.equal(/knowledgeRefs|knowledge-refs/.test(read(file)), false, file);
-  const consumers = fs.readdirSync(path.join(root, 'experiences/visual-map')).filter(name => /^(map-chat|run-all|topic-run|topic-synthesis|research-charts|research-guard|research-proof|research-image|research-write|argument-run)/.test(name) && name.endsWith('.ts'));
+  const consumers = fs.readdirSync(path.join(root, 'experiences/visual-map')).filter(name => /^(map-chat|run-all|topic-run|topic-synthesis|research-charts|research-guard|ai-note-write|research-proof|research-image|research-write|argument-run)/.test(name) && name.endsWith('.ts'));
   assert.ok(consumers.length > 3);
   for (const file of consumers) assert.equal(/knowledgeRefs|knowledge-refs/.test(read(`experiences/visual-map/${file}`)), false, file);
   // The data itself: a reference is an entry of its own key, never a node, so a walk over map.nodes cannot meet it.

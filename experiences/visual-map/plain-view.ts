@@ -464,7 +464,7 @@ export class PlainView {
           if (fold !== undefined) node.collapsed = fold;
           if (opened.has(node.id)) node.collapsed = false;
         }
-        if (!this.tidied) layout.tidyAfterResize(copy, grew);
+        if (!this.tidied) layout.cardsGrew(copy, grew, "shown");
         else if (copy.nodes.every(node => grew.has(node.id))) layout.arrangeAll(copy);
         else
           arrangeTabTrees(this.active.keys(), {

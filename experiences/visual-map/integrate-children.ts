@@ -12,7 +12,7 @@ import type { RunProgressHandle, RunRepository, TopicRunPorts } from "./topic-ru
 import { runLog, withoutSettled } from "../../core/conclusion-base";
 import { isPureAiDetail, SUMMARY_MANUAL, summaryOwner } from "../../core/detail-ai-hash";
 import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
-import { noteIdentity } from "./research-guard";
+import { noteIdentity } from "./ai-note-write";
 import { aiLockedError, isAiLockedError } from "../../core/ai-lock";
 import { aiWriteGate } from "../../core/ai-write-gate";
 import { noteLanguageOf, outputStructure, t } from "../../i18n";

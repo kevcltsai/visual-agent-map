@@ -277,16 +277,41 @@ test('7: a request with a look-up carries the material as its own input and no w
   assert.ok(!plain.calls[0].prompt.includes('Looked-up material'));
 });
 
-test('a look-up stops once every point has a checked answer; normal opens two or three sites per point, deep keeps its open-ended rule', async () => {
+test('a look-up stops once every point has a checked answer; normal opens one site per point and two for a figure, deep keeps its open-ended rule', async () => {
   const ask = async extra => (await lookUp([claudeOpen(OPENED)], reply(), extra)).calls[0].prompt;
   const [unset, normal, quick, deep] = [await ask({}), await ask({ researchDepth: 'normal' }), await ask({ researchDepth: 'fast' }), await ask({ researchDepth: 'deep' })];
-  const stop = /When every point has checked facts that answer it, stop/, two = /two independent sources/, sites = /two or three best source pages/;
+  const stop = /When every point has checked facts that answer it, stop/, sites = /the best source page of every point/;
   assert.equal(unset, normal);
-  assert.ok(stop.test(normal) && two.test(normal) && sites.test(normal));
+  assert.ok(stop.test(normal) && sites.test(normal) && /statistics two different sites/.test(normal));
   // 淺研究 is looked up search-only (its own test below); without that mark a fast depth reads as a standard one.
   assert.equal(quick, normal);
-  assert.ok(!stop.test(deep) && two.test(deep) && !sites.test(deep));
+  assert.ok(!stop.test(deep) && /two independent sources/.test(deep) && !sites.test(deep));
   for (const prompt of [normal, deep]) assert.ok(/Every point needs at least one source you opened/.test(prompt));
+});
+
+test('the program holds the searches and pages of a look-up: by its sections, five searches for a quick one, none for a deep one', async () => {
+  const { lookupLimits, pageGuard } = load('core/steps/research-lookup/limits.ts');
+  assert.deepEqual({ ...lookupLimits({ settled: 'Question: q\n- A | text | a\n- B | text | b' }) }, { searches: 3, pages: 4 });
+  assert.deepEqual({ ...lookupLimits({ searchOnly: true }) }, { searches: 5, pages: 0 });
+  assert.equal(lookupLimits({ researchDepth: 'deep', settled: '- A | text | a' }), null);
+  const controls = async extra => (await lookUp([claudeOpen(OPENED)], reply(), extra)).calls[0].controls;
+  assert.equal((await controls({})).maxSearches, 6);
+  assert.equal((await controls({ searchOnly: true })).maxSearches, 5);
+  assert.equal((await controls({ researchDepth: 'deep' })).maxSearches, undefined);
+  assert.ok(/at most 6 searches and open at most 7 pages/.test((await lookUp([claudeOpen(OPENED)])).calls[0].prompt));
+  // The word to stop goes out once, at the limit, whichever comes first: the channel or the last page.
+  const sent = [], send = async text => { sent.push(text); };
+  const guard = pageGuard({ searches: 3, pages: 2 }, 'en');
+  const asked = id => ({ method: 'item/started', params: { item: { id, type: 'webSearch', action: null, opens: true } } });
+  guard.onEvent(asked('p1')); guard.onSteer(send); guard.onEvent({ method: 'item/completed', params: { item: { id: 'p1', type: 'webSearch', action: { type: 'openPage', url: OPENED } } } });
+  assert.equal(sent.length, 0, 'a page asked for and then opened is one page');
+  guard.onEvent(claudeSearch([OPENED])); assert.equal(sent.length, 0, 'a search is no page');
+  guard.onEvent(asked('p2')); guard.onEvent(asked('p3'));
+  assert.equal(sent.length, 1); assert.ok(/report at once/.test(sent[0]));
+  const late = pageGuard({ searches: 3, pages: 1 }, 'zh-TW');
+  late.onEvent(codexOpen(OPENED)); late.onSteer(async text => { sent.push(text); throw new Error('ended'); });
+  assert.ok(/立刻/.test(sent[1]), 'a reply that already ended is no failure');
+  assert.equal(pageGuard(null, 'en'), null);
 });
 
 // ---- The page sentence ("原文") comes from the step that opens the pages: the look-up --------------------------------------------
@@ -401,8 +426,8 @@ test('outline: the writer of a full research with the map tree gets one outline,
   assert.ok('outline' in (await writing(lookup, 'Text', extra)).calls[0].schema.properties);
 });
 
-test('pace: a full research at the standard depth is told to open an address once and at most 15 pages, in both prompt languages', async () => {
-  for (const [contentLanguage, once, cap] of [['zh-TW', /同一個網址只打開一次/, /最多打開 15 頁/], ['en', /Open each address once/, /at most 15 pages/]]) {
+test('pace: a full research at the standard depth is told to open an address once and how many pages it has, in both prompt languages', async () => {
+  for (const [contentLanguage, once, cap] of [['zh-TW', /同一個網址只打開一次/, /最多搜尋 6 次、打開 7 頁/], ['en', /Open each address once/, /at most 6 searches and open at most 7 pages/]]) {
     const ask = async extra => (await lookUp([claudeOpen(OPENED)], reply(), { contentLanguage, ...extra })).calls[0].prompt;
     const normal = await ask({ researchDepth: 'normal' });
     assert.match(normal, once);
@@ -432,7 +457,7 @@ test('groups: five settled sections are looked up by three calls at the same tim
     const named = SECTIONS.filter(name => prompt.includes(`- ${name} |`));
     const others = /do not list them in notFound: (.*)/.exec(prompt)[1].split('; ');
     assert.deepEqual([...named, ...others].sort(), [...SECTIONS].sort(), 'told which ones the others take');
-    assert.match(prompt, /at most 5 pages/);
+    assert.match(prompt, /at most (3 searches and open at most 4|2 searches and open at most 3) pages/, 'a share of the sections, a share of the pages');
   }
   const pictured = finds.filter(prompt => /YouTube/.test(prompt));
   assert.equal(pictured.length, 1, 'pictures and videos are looked for once');

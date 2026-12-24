@@ -5,7 +5,7 @@ import { parseSourceQuotes } from "../task/parse";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
 import { webUrlKey } from "../../web-sources";
 import { cleanPlanField } from "../research-plan/step";
-import { LOOKUP_PAGES } from "./groups";
+import { lookupLimits, type LookupLimits } from "./limits";
 import askEn from "./ask.en.md";
 import askZh from "./ask.zh.md";
 import askOutlineEn from "./ask-outline.en.md";
@@ -66,8 +66,8 @@ export interface ResearchLookupRequest {
   settled?: string;
   /** `settled` is a share of the sections: the names of the others, which other look-ups take at the same time. */
   others?: string[];
-  /** The pages it may open; absent: the whole card's. */
-  pages?: number;
+  /** The searches and pages it may use; absent: what `lookupLimits` gives the request. */
+  limits?: LookupLimits;
   /** Ask for pictures only when picture finding is on, for videos only when the video mode is "on". */
   pictures?: boolean;
   videos?: boolean;
@@ -233,12 +233,13 @@ export function parseLookupReply(raw: string): LookupReply {
 
 export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupReply> = {
   id: "research-lookup",
-  version: 1,
+  version: 2,
   render: request => {
     const language = request.contentLanguage ?? request.language;
     const zh = instructionLanguageOf(language) === "zh";
     // Deep research keeps looking while it helps; a standard one stops once every point has a checked answer (淺研究 has its own prompt).
-    const deep = request.researchDepth === "deep";
+    const limits = lookupLimits(request);
+    const deep = !limits;
     const media = [
       request.pictures ? (zh ? mediaPicturesZh : mediaPicturesEn).trimEnd() : "",
       request.videos ? (zh ? mediaVideosZh : mediaVideosEn).trimEnd() : ""
@@ -257,9 +258,11 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
           think: (zh ? outlineThinkZh : outlineThinkEn).trimEnd(),
           value: (zh ? outlineValueZh : outlineValueEn).trimEnd()
         }).trimEnd(),
+        searches: String(limits?.searches),
         ...about
       });
-    if (request.searchOnly) return renderTemplate(zh ? briefZh : briefEn, about);
+    if (request.searchOnly)
+      return renderTemplate(zh ? briefZh : briefEn, { ...about, searches: String(limits?.searches) });
     const outline = request.settled
       ? renderTemplate(zh ? outlineSettledZh : outlineSettledEn, {
           outline: request.settled,
@@ -277,7 +280,8 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
       pace: deep
         ? `${translate(language, "research.deep")} ${translate(language, "research.web")} ${(zh ? paceDeepZh : paceDeepEn).trimEnd()}`
         : renderTemplate(zh ? paceZh : paceEn, {
-            pages: String(request.pages ?? LOOKUP_PAGES),
+            searches: String(limits?.searches),
+            pages: String(limits?.pages),
             length: (outline ? (zh ? lengthOutlineZh : lengthOutlineEn) : zh ? lengthZh : lengthEn).trimEnd()
           }).trimEnd(),
       media: media ? `${media}\n` : "",

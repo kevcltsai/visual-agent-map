@@ -51,7 +51,8 @@ import {
   estimateCondenseCalls,
   CLAUDE_WHOLE_SOURCE_TOKEN_LIMIT
 } from "./source-gateway";
-import { joinLookupReplies, LOOKUP_PAGES, lookupGroups, shareObserver } from "./steps/research-lookup/groups";
+import { lookupGroups, runLookupGroups } from "./steps/research-lookup/groups";
+import { lookupLimits, pageGuard } from "./steps/research-lookup/limits";
 import { referenceTask } from "./steps/reference/step";
 import {
   lookupQuotes,
@@ -262,28 +263,10 @@ export class AiTaskService {
       });
     // A deep research decides by itself how far it goes, so it stays one look-up.
     const groups = settled && request.researchDepth !== "deep" ? lookupGroups(settled) : [];
-    let found: { reply: LookupReply; events: CodexWebSearchEvent[] };
-    if (groups.length > 1) {
-      // One that fails ends the others: the writer needs every section.
-      const own = new AbortController();
-      const stop = (): void => own.abort();
-      signal?.addEventListener("abort", stop, { once: true });
-      const share = observer && shareObserver(observer, groups.length);
-      const pages = Math.ceil(LOOKUP_PAGES / groups.length);
-      const all = groups.map(({ media, ...group }, i) =>
-        ask({ ...group, pages, ...(media ? {} : { pictures: false, videos: false }) }, own.signal, share?.(i))
-      );
-      try {
-        const parts = await Promise.all(all);
-        found = { reply: joinLookupReplies(parts.map(part => part.reply)), events: parts.flatMap(part => part.events) };
-      } catch (error) {
-        stop();
-        await Promise.allSettled(all);
-        throw error;
-      } finally {
-        signal?.removeEventListener("abort", stop);
-      }
-    } else found = await ask(settled ? { settled } : {}, signal, observer);
+    const found =
+      groups.length > 1
+        ? await runLookupGroups(groups, ask, signal, observer)
+        : await ask(settled ? { settled } : {}, signal, observer);
     const { reply, events } = found;
     const quotes = lookupQuotes(reply, events);
     const outline = settled || outlineText(reply, noteLanguage);
@@ -316,6 +299,7 @@ export class AiTaskService {
     }
   ): Promise<{ reply: LookupReply; events: CodexWebSearchEvent[] }> {
     const events: CodexWebSearchEvent[] = [];
+    const limits = lookupLimits(request);
     const step = prepareStep(request.outline && request.searchOnly ? researchLookupOutlineStep : researchLookupStep, {
       ...request,
       today: request.today ?? this.options.today?.() ?? localDate(new Date())
@@ -324,6 +308,7 @@ export class AiTaskService {
       request.timeoutMs === undefined ? undefined : Math.min(600_000, Math.max(180_000, request.timeoutMs));
     const sendLookup = async (setup?: AttemptSetup): Promise<{ raw: string }> => {
       events.length = 0;
+      const guard = setup && pageGuard(limits, request.contentLanguage ?? request.language);
       let pending = true;
       const live = (): boolean => pending && !setup?.signal.aborted && !signal?.aborted;
       try {
@@ -359,6 +344,7 @@ export class AiTaskService {
               ...(request.searchOnly ? { webSearchOnly: true, webFetch: false } : {}),
               // One dead page would hold up every card that waits for this look-up.
               pageDeadlineMs: LOOKUP_PAGE_DEADLINE_MS,
+              ...(limits ? { maxSearches: limits.searches } : {}),
               searchBudget: 0,
               webSearch: true,
               onAccepted: onRequestAccepted,
@@ -367,8 +353,10 @@ export class AiTaskService {
                 events.push(event);
                 onWebSearchEvent?.(event);
                 setup?.onWebEvent(event);
+                guard?.onEvent(event);
               },
-              ...(setup ? setup.hooks : {})
+              ...(setup ? setup.hooks : {}),
+              ...(guard ? { onSteer: send => (setup?.hooks.onSteer?.(send), guard.onSteer(send)) } : {})
             },
             ...(setup
               ? { exchangeId: setup.exchangeId, extraMilestones: setup.extraMilestones, afterReply: setup.afterReply }

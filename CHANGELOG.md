@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Research goes to the web less often: VAM now holds the number of searches and opened pages itself instead of only asking the AI to keep to one. A full research gets one search and one page per section and a little over for what is still missing; a quick one gets five searches.
 - Research on a big map no longer waits for the screen. The whole map was drawn again at every step of every card, and finished answers waited in line to be saved: on a map of 675 cards, twelve quick researches need a fraction of the time now. While a run goes on, such a map is redrawn with pauses; what you do yourself still shows at once.
 - A source sentence that differs from its page only in curly or straight quotation marks is found.
 - The black message at the top right that listed cards of your other maps is gone. When the AI chat reads such cards, a small tag under its reply says how many; press it to see them, one per line under the name of their map, and press a card to open it; the conversation stays open in its own tab.

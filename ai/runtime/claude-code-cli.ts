@@ -53,6 +53,8 @@ export interface ClaudeTaskControls {
   webFetch?: boolean;
   /** The longest wait for one page; a page that takes longer counts as not opened. Unset: the CLI's own limit. */
   pageDeadlineMs?: number;
+  /** The most web searches this call may make: the CLI refuses the next one and tells the model to go on with what it has. Unset: the CLI's own limit. */
+  maxSearches?: number;
   onRequest?: (request: unknown) => void;
   onAccepted?: () => void;
   onProgress?: (message: string) => void;
@@ -309,7 +311,12 @@ export class ClaudeWebActivity {
           ...(item.name === "WebFetch" && typeof requested === "string" && requested ? { url: requested } : {}),
           ...(item.name === "WebSearch" && typeof searched === "string" && searched ? { query: searched } : {})
         });
-        this.send({ method: "item/started", params: { item: { id: item.id, type: "webSearch", action: null } } });
+        // `opens` says at once that a page is asked for: the action itself is known only when the call is done.
+        const opens = item.name === "WebFetch" ? { opens: true } : {};
+        this.send({
+          method: "item/started",
+          params: { item: { id: item.id, type: "webSearch", action: null, ...opens } }
+        });
       } else if (
         record.type === "user" &&
         item.type === "tool_result" &&
@@ -319,6 +326,9 @@ export class ClaudeWebActivity {
         const opened = this.pending.get(item.tool_use_id)!;
         this.pending.delete(item.tool_use_id);
         if (item.is_error === true) continue;
+        // Over the search limit the CLI answers without searching: no web use, so it is not counted.
+        if (opened.action === "search" && JSON.stringify(item.content ?? "").includes("Web search was not performed"))
+          continue;
         this.retrievals++;
         const found = opened.action === "search" ? searchedUrls(record, item.content, opened.query) : {};
         this.send({
@@ -488,9 +498,15 @@ export class ClaudeCodeCliRuntime {
       // Caller hooks may synchronously stop the call. No process may receive the prompt after that.
       if (controls.signal?.aborted) throw abortError();
     };
-    const warm = warmArgs && pool ? pool.take(this.warmKey(warmArgs), () => prepare(true)) : null;
+    // The search limit is read when the process starts, so a pre-started one does not hold it.
+    const warm =
+      warmArgs && pool && !controls.maxSearches ? pool.take(this.warmKey(warmArgs), () => prepare(true)) : null;
     if (!warm) prepare(false);
 
+    const limits = {
+      ...(controls.pageDeadlineMs ? { CLAUDE_CODE_WEBFETCH_DEADLINE_MS: String(controls.pageDeadlineMs) } : {}),
+      ...(controls.maxSearches ? { CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION: String(controls.maxSearches) } : {})
+    };
     return new Promise<string>((resolve, reject) => {
       let child: ClaudeProcess;
       try {
@@ -498,9 +514,7 @@ export class ClaudeCodeCliRuntime {
           warm ??
           this.spawn(this.options.executable, args, {
             cwd: this.options.cwd,
-            env: controls.pageDeadlineMs
-              ? { ...this.options.env, CLAUDE_CODE_WEBFETCH_DEADLINE_MS: String(controls.pageDeadlineMs) }
-              : this.options.env,
+            env: Object.keys(limits).length ? { ...this.options.env, ...limits } : this.options.env,
             stdio: ["pipe", "pipe", "pipe"],
             windowsHide: true
           });

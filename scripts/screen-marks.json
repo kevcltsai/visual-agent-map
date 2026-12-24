@@ -168,6 +168,7 @@
         "experiences/visual-map/map-chat-book-ask.ts",
         "experiences/visual-map/map-chat-chain-run.ts",
         "experiences/visual-map/map-chat-conversation.ts",
+        "experiences/visual-map/map-chat-doubt.ts",
         "experiences/visual-map/map-chat-opening-tip.ts",
         "experiences/visual-map/map-chat-run-settings.ts",
         "experiences/visual-map/map-chat-turn-record.ts",

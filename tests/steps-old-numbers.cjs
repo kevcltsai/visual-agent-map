@@ -54,6 +54,16 @@ test('each number is shown with what stands there now: the summary first, one en
   assert.deepEqual(shown({ summary: '', detail: 'Rent is $47,000 a month.' }, { summary: '', detail: 'Rent is $32,000 a month.' }, [47000]), [{ was: '47,000', now: '32,000' }]);
 });
 
+test('the successor of a total is the new total, not the number whose words happen to match; a doubtful one is not shown', () => {
+  const was = { summary: '2026 年每月約編 4.0 萬–5.2 萬元：行銷 5,000–15,000 元、維修 1,400–3,700 元。', detail: '行銷、設備維修與折舊三項，2026 年每月合計約編 4.0 萬–5.2 萬元，其中約 33,333 元是折舊。' };
+  const now = { summary: '行銷每月約0.9–2.4萬元、保養維修約1,200–4,600元、折舊約3.3萬元。', detail: '三項合計每月約 4.4–6.2 萬元，其中當月要付現的只有行銷與保養維修。' };
+  assert.deepEqual(shown(was, now, [40000, 52000]), [{ was: '4.0 萬–5.2 萬元', now: '4.4–6.2 萬元' }]);
+  assert.deepEqual(shown(was, { ...now, detail: '' }, [40000, 52000]), [{ was: '4.0 萬–5.2 萬元' }]);
+  // The new range is made of numbers the old text had elsewhere.
+  const rent = '一般商圈，月租約4.7–6.4萬元。文山區約3.2萬元。';
+  assert.deepEqual(shown({ summary: rent, detail: '' }, { summary: '一般商圈，月租約3.2–6.4萬元。', detail: '' }, [47000]), [{ was: '4.7–6.4萬元', now: '3.2–6.4萬元' }]);
+});
+
 test('the reason is the one the AI wrote in the update log since; without one there is none', () => {
   const log = line => ({ summary: '', detail: `內文\n\n### 更新紀錄\n2026-12-01　結論原本寫「月租約4.7–6.4萬元」，改成「更早」：舊的原因\n${line}` });
   const before = { summary: '', detail: '內文\n\n### 更新紀錄\n2026-12-01　結論原本寫「月租約4.7–6.4萬元」，改成「更早」：舊的原因' };

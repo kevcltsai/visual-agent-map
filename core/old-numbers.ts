@@ -113,8 +113,14 @@ const alike = (a: Written, b: Written): number => {
   const same = [...a.words].filter(word => b.words.has(word)).length;
   return same / Math.max(1, Math.min(a.words.size, b.words.size));
 };
-/** How much of the words around a number must be the same for one to be shown as the other's successor. */
-const ALIKE = 0.3;
+/** Two estimates of one thing are mostly close: ranges overlap, single numbers are within half as much again. */
+const near = (a: Written, b: Written): boolean =>
+  a.range
+    ? Math.max(a.amounts[0], b.amounts[0]) <= Math.min(a.amounts[1], b.amounts[1])
+    : Math.max(a.amounts[0], b.amounts[0]) <= 1.5 * Math.min(a.amounts[0], b.amounts[0]);
+/** How much of the words around a number must be the same for one to be shown as the other's successor: a close one, one far off. */
+const ALIKE = 0.2;
+const ALIKE_FAR = 0.7;
 
 /** How many of these numbers the card has. */
 export const numbersIn = (note: NoteText, amounts: readonly number[]): number =>
@@ -122,20 +128,35 @@ export const numbersIn = (note: NoteText, amounts: readonly number[]): number =>
 
 /** The quoted numbers that went, as the card wrote them, each with what it says there now; the summary's first. */
 export function numberChanges(before: NoteText, now: NoteText, quoted: readonly number[]): NumberChange[] {
-  const old = ownAmounts(before);
-  const came = written(now).filter(item => item.amounts.some(value => !old.has(value)));
+  const same = (a: Written, b: Written): boolean => a.amounts.join() === b.amounts.join();
+  const were = written(before);
+  const are = written(now);
+  const came = are.filter(item => !were.some(other => same(item, other)));
+  const gone = were.filter(item => !are.some(other => same(item, other)));
+  // A number stands in more than one place: the two places that read most alike count.
+  const score = (a: Written, b: Written): number =>
+    Math.max(
+      ...were
+        .filter(item => same(item, a))
+        .flatMap(item => came.filter(other => same(other, b)).map(other => alike(item, other)))
+    );
   const wanted = new Set(quoted);
   const changes: NumberChange[] = [];
-  for (const item of written(before)) {
+  for (const item of were) {
     // A longer way to write a number that is already in the list (31.2 beside 31.2–39.5) is no second change.
     if (!item.amounts.some(value => wanted.has(value))) continue;
     for (const value of item.amounts) wanted.delete(value);
     const [best] = came
       .filter(other => other.unit === item.unit && other.range === item.range)
-      .map(other => ({ other, score: alike(item, other) }))
-      .filter(({ score }) => score >= ALIKE)
-      .sort((a, b) => b.score - a.score);
-    changes.push({ was: item.text, ...(best ? { now: best.other.text } : {}) });
+      .map(other => ({ other, close: near(item, other), score: score(item, other) }))
+      .filter(({ close, score }) => score >= (close ? ALIKE : ALIKE_FAR))
+      .sort((a, b) => Number(b.close) - Number(a.close) || b.score - a.score);
+    // One far off may be the successor of another number that went: then none is shown.
+    const own =
+      best &&
+      (best.close ||
+        !gone.some(other => !same(other, item) && other.range === item.range && score(other, best.other) > best.score));
+    changes.push({ was: item.text, ...(own ? { now: best.other.text } : {}) });
   }
   return changes;
 }

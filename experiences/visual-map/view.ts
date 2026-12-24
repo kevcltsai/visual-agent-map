@@ -1291,7 +1291,7 @@ export class VisualAgentMapView extends ItemView {
         if (this.plugin.detailsShown() && !this.noteLoading.notesLoading()) this.openDetails(node, "follow");
       },
       reading: on => this.layoutControls.legend.setReading(on),
-      ...readingPort(this, this.mapCanvas, this.selection, this.selectionState),
+      ...readingPort(this, this.mapCanvas, this.selection, this.selectionState, this.plugin),
       relatedJumps: () => this.relatedJumps,
       suggested: () => this.suggested,
       cardToolbar: () => this.cardToolbar,
@@ -2195,11 +2195,11 @@ export class VisualAgentMapView extends ItemView {
       contentEl: () => this.contentEl,
       noteLoading: () => this.noteLoading,
       openShare: () => this.plugin.openShare(this),
-      plainView: () => this.treeProof.plain
+      plainView: () => this.treeProof.plain,
+      levels: () => this.levels
     }));
   }
   private cardCoverLayerState?: CardCoverLayer;
-  /** The cover pictures on the map's cards (card-cover-layer.ts). */
   private get cardCoverLayer(): CardCoverLayer {
     return (this.cardCoverLayerState ??= new CardCoverLayer({
       session: () => this.session,
@@ -2862,7 +2862,7 @@ export class VisualAgentMapView extends ItemView {
       });
     }
     this.headerBar.renderNewMapButton(toolbar);
-    if (this.map && this.map.nodes.length && !this.noteLoading.notesLoading() && !this.bookBar.showsBookBar())
+    if (this.map && this.map.nodes.length && !this.noteLoading.notesLoading())
       this.researchPaint.renderResearchProgress(toolbar, this.treeProof.levels.plainProgress());
     const headerActions = toolbar.createDiv("vam-toolbar-actions");
     if (this.map) this.headerBar.renderHeaderActions(headerActions);
@@ -3919,7 +3919,7 @@ export class VisualAgentMapView extends ItemView {
   }
   private bookBarInstance?: BookBar;
   /** The map's picture-book bar and what it keeps in memory (book-bar.ts). */
-  private get bookBar(): BookBar {
+  get bookBar(): BookBar {
     return (this.bookBarInstance ??= new BookBar({
       session: () => this.session,
       plugin: () => this.plugin,

@@ -52,6 +52,7 @@ export function uiFrom(raw: unknown): ShareViewerUi {
   ui.leaningNames = nameMap("leaningNames", SHARE_VIEWER_UI_DEFAULT.leaningNames);
   ui.strengthNames = nameMap("strengthNames", SHARE_VIEWER_UI_DEFAULT.strengthNames);
   ui.treeKindNames = nameMap("treeKindNames", SHARE_VIEWER_UI_DEFAULT.treeKindNames);
+  ui.levels = nameMap("levels", SHARE_VIEWER_UI_DEFAULT.levels);
   return ui;
 }
 

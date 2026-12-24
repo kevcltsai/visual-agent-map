@@ -627,7 +627,10 @@ export class ResearchAllControl {
       void this.multiResearch.startMultiResearch(
         {
           requirements,
-          settled: briefOptions(aiModeOptions(mapChatFindImages, false, "fast", webResearch !== false, true)),
+          settled: briefOptions(
+            aiModeOptions(mapChatFindImages, false, "fast", webResearch !== false, true),
+            mapChatFindImages
+          ),
           // A card that holds the user's own text keeps it.
           rewrite: false
         },

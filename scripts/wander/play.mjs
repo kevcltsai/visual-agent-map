@@ -1,13 +1,14 @@
 // Plays steps and checks each one; plays them again; finds the shortest list that still shows a fault.
 import { setTimeout as delay } from "node:timers/promises";
 import { changed } from "./app.mjs";
-import { judge } from "./judge.mjs";
+import { judge, stalled } from "./judge.mjs";
 import { choose, describe, perform, random, targetsOf } from "./moves.mjs";
-import { readScreen } from "./page.mjs";
+import { longestStall, readScreen } from "./page.mjs";
 
 /** Does one step and checks it. Null when what it names is not on the screen. */
 async function play(app, step, before) {
   const errors = app.errors().length;
+  await app.inApp(longestStall);
   if (!(await perform(app, step))) return null;
   // A save can come a moment after the press: wait until two copies are the same.
   let files = app.files();
@@ -20,19 +21,36 @@ async function play(app, step, before) {
   const screen = await app.inApp(readScreen);
   const running = Object.values(before.files).some(text => /^status: running$/m.test(text));
   const names = running ? [] : changed(before.files, files).map(([path, parts]) => `${path.split("/").pop()} ${parts.slice(0, 3).join(",")}`);
-  return { screen, files, found: judge(step, before.screen, screen, names, app.errors().slice(errors)) };
+  return { screen, files, found: [...judge(step, before.screen, screen, names, app.errors().slice(errors)), ...stalled(await app.inApp(longestStall))] };
+}
+
+/** Waits for the cards AI is on. 0 when all ended (done, failed or stopped); how many still say "running" when none ended for a minute. */
+export async function neverDone(app, wait = 2000, patience = 30) {
+  const running = () => Object.entries(app.files()).filter(([path, text]) => path.endsWith(".md") && /^status: running$/m.test(text)).map(([path]) => path).join();
+  let last = running();
+  for (let still = 0, none = 0; still < patience; ) {
+    await delay(wait);
+    const now = running();
+    // Between two cards of a batch nothing may run for a moment.
+    if (!now && ++none === 3) return 0;
+    if (now) none = 0;
+    still = now === last ? still + 1 : 0;
+    last = now;
+  }
+  return last ? last.split(",").length : 0;
 }
 
 const start = async (app, view) => { await app.reset(view); return { screen: await app.inApp(readScreen), files: app.files() }; };
 
 /** One round of new random steps. `onFound` gets each kind of fault once, with the steps that led to it. */
-export async function explore(app, { seed, round, steps, view, until, onFound }) {
+export async function explore(app, { seed, round, steps, view, until, many, onFound }) {
   const next = random(seed * 1000 + round), played = [];
   let now = await start(app, view), last;
   for (let i = 0; i < steps && Date.now() < until; i++) {
-    const step = choose(next, now.screen, await targetsOf(app), last);
+    const step = many && !played.length ? { kind: "many" } : choose(next, now.screen, await targetsOf(app), last);
     // A step that stops Obsidian is a finding too: its steps go with the error.
     const result = await play(app, step, now).catch(error => { throw Object.assign(error, { steps: [...played, step], round }); });
+    if (!result && step.kind === "many") throw Object.assign(new Error("「全部研究」開不起來"), { steps: [step], round });
     if (!result) continue;
     played.push(step);
     for (const { rule, text } of result.found) {
@@ -42,6 +60,8 @@ export async function explore(app, { seed, round, steps, view, until, onFound })
     now = result;
     last = step;
   }
+  const waiting = many ? await neverDone(app) : 0;
+  if (waiting) await onFound({ key: "研究沒做完", rule: "研究沒做完", text: `${waiting} 張一直停在研究中`, seed, round, view, steps: [...played] });
   return played.length;
 }
 

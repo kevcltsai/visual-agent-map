@@ -8,6 +8,9 @@ const LOOKS = new Set(["click", "cmd", "shift", "right", "wheel", "zoom", "pan",
 const far = (a, b) => Math.abs(a[0] - b[0]) > 40 || Math.abs(a[1] - b[1]) > 40 || a[2] !== b[2];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+/** The longest time the window answered nothing during a step. A person notices from about one second; two leaves out a slow test machine. */
+export const stalled = ms => ms > 2000 ? [{ rule: "畫面停住", text: `${(ms / 1000).toFixed(1)} 秒沒有反應` }] : [];
+
 /** Compares the screen before and after one step. `files`: names of changed files (empty while AI runs). Returns [{ rule, text }]. */
 export function judge(step, before, after, files, errors) {
   const found = [], add = (rule, text) => found.push({ rule, text });

@@ -3,7 +3,7 @@
 // file; the sum passed its line limit), and CI tests a branch as it is, not as it will be after the merge. A full CI run of every
 // combination would never end while main moves every few minutes; the full run on main after the merge covers the rest. It also refuses
 // while a test file that failed on this branch and on another one within 14 days is unknown to the push check (scripts/test-push.mjs),
-// so a repeated failure becomes a check before the work lands, while a product change names no complete decision sheet ("DCS:" line), and while a new text on the screen has no answer to the three questions ("Text:" line). Exit 1 with the next step when the PR is not ready.
+// so a repeated failure becomes a check before the work lands, while a product change names no complete decision sheet ("DCS:" line), while a new text on the screen has no answer to the three questions ("Text:" line), and while nobody says what they saw when they opened it and tried to break it ("Tested:" lines). Exit 1 with the next step when the PR is not ready.
 // --check only says whether it would merge. Run it in the background or with a 10-minute timeout: the check of the merged result takes 4 to 6.
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -105,6 +105,31 @@ export function decisionRefusal(body, files, check, gone = []) {
   return "";
 }
 
+// The owner's four gates (.claude/skills/verify): a product change is handed in with what was seen when it was opened and when someone
+// tried to break it. body: the PR text; files: its changed paths. It catches a gate that was left out, not one that is made up.
+export function testedRefusal(body, files) {
+  if (files.every(file => NOT_PRODUCT.test(file))) return "";
+  const how =
+    'Go through .claude/skills/verify and put what you saw in the PR text: "Tested: opened | <did> | <saw> | Linux or Mac", "Tested: broke | <tried> | <happened>", "Tested: big | <cards, how many at once> | <happened>", ' +
+    '"Tested: rounds | <number> | nothing". broke and big may be "not needed: <why>"; a change nobody can see in a running Obsidian: "Tested: none - <why>"';
+  const lines = [...(body ?? "").replace(/\r/g, "").matchAll(/^Tested:[ \t]*(.+)$/gm)].map(([, line]) => line.split(/[|｜]/).map(part => part.trim()));
+  const none = lines.length === 1 && /^none\b[\s:-]*(.*)$/i.exec(lines[0][0]);
+  if (none) return none[1].length >= 10 ? "" : `"Tested: none" needs a reason. ${how}`;
+  const line = gate => lines.find(([name]) => name.toLowerCase() === gate)?.slice(1) ?? [];
+  // Two Chinese characters can say it; the pattern's own <...> does not.
+  const said = (text = "") => !/^<.*>$/.test(text) && text.replace(/\p{Script=Han}/gu, "xxx").length >= 6;
+  const [did, saw, where = ""] = line("opened");
+  if (!said(did) || !said(saw)) return `it does not say what was done and seen in a real Obsidian. ${how}`;
+  if (!/\b(linux|mac)\b/i.test(where)) return `it does not say where it was opened, Linux or Mac. ${how}`;
+  for (const [gate, lacks] of [["broke", "what was tried to break it"], ["big", "what a big map with many at once did"]]) {
+    const [tried = "", happened] = line(gate), skipped = /^not needed\b[\s:-]*(.*)$/i.exec(tried);
+    if (skipped ? !said(skipped[1]) : !said(tried) || !said(happened)) return `it does not say ${lacks}, or why that is not needed. ${how}`;
+  }
+  const [rounds = "", last = ""] = line("rounds");
+  if (!/^[1-9]\d*\b/.test(rounds) || !/^(nothing( broken)?|沒有(問題|壞掉?)?)[.。]?$/i.test(last)) return `the last round of testing has to find nothing: repair, then go through it again. ${how}`;
+  return "";
+}
+
 // Runs the team's own check on one sheet. gone: what the change takes off the screen; read(path): a file on main of the team repository, or null.
 export function checkSheet(id, read, gone = []) {
   const sheet = read(`decisions/${id}.md`);
@@ -165,6 +190,8 @@ async function main(number, checkOnly) {
     goneKeys(words?.patch ?? "")
   );
   if (undecided) return undecided;
+  const untested = testedRefusal(pr.body, files.map(file => file.filename));
+  if (untested) return untested;
   const unasked = textRefusal(pr.body, newKeys(words?.patch ?? ""));
   if (unasked) return unasked;
 

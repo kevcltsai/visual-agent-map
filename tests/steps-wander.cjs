@@ -85,3 +85,16 @@ test('wander: shards are merged into one list, and a missing shard is said out l
     assert.equal(mergeReports(mkdtempSync(join(folder, 'none-'))).complete, false, 'no shard at all is not a pass');
   } finally { rmSync(folder, { recursive: true, force: true }); }
 });
+test('wander: a big map has the asked number of cards, and a window that stops answering is a finding', async () => {
+  const { moreTrees } = await load('maps'), { stalled } = await load('judge');
+  const count = tree => Object.values(tree).reduce((sum, kids) => sum + 1 + (kids ? count(kids) : 0), 0);
+  for (const cards of [60, 61, 62, 150, 675]) assert.equal(60 + moreTrees(cards).reduce((sum, tree) => sum + count(tree), 0), cards);
+  assert.deepEqual(stalled(900), []);
+  assert.match(stalled(3700)[0].text, /3\.7 秒/);
+});
+test('wander: a card that stays "running" after a batch is counted, one that ends is not', async () => {
+  const { neverDone } = await load('play');
+  const app = list => ({ files: () => (list.length > 1 ? list.shift() : list[0]) }), on = { 'a.md': '---\nstatus: running\n---', 'b.md': '---\nstatus: completed\n---' };
+  assert.equal(await neverDone(app([on]), 1, 3), 1);
+  assert.equal(await neverDone(app([on, {}, on, {}]), 1, 3), 0);
+});

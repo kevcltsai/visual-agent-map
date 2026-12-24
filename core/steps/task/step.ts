@@ -1,5 +1,5 @@
 import { isLightResearch } from "../../../ai/task-policy";
-import { deepSummaryWanted, summaryBase } from "./prompt-policy";
+import { checkAnswerWanted, deepSummaryWanted, summaryBase } from "./prompt-policy";
 import type { AiResult, TaskContext } from "../../../ai/types";
 import type { ContentLanguage } from "../../../i18n";
 import type { AiProviderId } from "../../../ai/providers/provider";
@@ -21,6 +21,8 @@ export interface TaskStepInput {
   treeProposals?: boolean;
   /** A research that asked where its pictures belong: the reply may carry `pictureSlots`. */
   pictureSlots?: boolean;
+  /** How many pictures of the source pages were listed: the reply may carry `pagePictures`. */
+  pagePictures?: number;
   /** Selects provider-specific output instructions; Codex prompts stay as they were. Absent: Codex. */
   provider?: AiProviderId;
 }
@@ -53,7 +55,9 @@ export function createTaskStep(id: string, schema: unknown): StepDefinition<Task
         input.pictureSlots,
         deepSummaryWanted(input.context) ? input.context.summary : undefined,
         isLightResearch(input.context) ? input.context.detail : undefined,
-        summaryBase(input.context)
+        summaryBase(input.context),
+        input.pagePictures,
+        checkAnswerWanted(input.context)
       );
       return input.context.researchMode === "local" ? result : uncheckedResult(result, input.context);
     }

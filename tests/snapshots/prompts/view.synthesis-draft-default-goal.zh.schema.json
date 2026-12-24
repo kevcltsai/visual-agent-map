@@ -106,6 +106,9 @@
         ]
       }
     },
+    "checkAnswer": {
+      "type": "string"
+    },
     "preview": {
       "type": "string",
       "description": "整個議題的收斂內容，約 150–300 字，只從 detail 濃縮；只寫成段的文字，不放表格和清單"
@@ -117,6 +120,7 @@
     "suggestions",
     "visualReferences",
     "changes",
+    "checkAnswer",
     "preview"
   ],
   "additionalProperties": false

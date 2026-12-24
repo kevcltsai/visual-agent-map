@@ -59,6 +59,8 @@ export class CardFit {
     inTheWay: (map, ids, how) =>
       how === "ring" ? this.mapLayout.ringTidyNeeded(ids) : this.mapLayout.crowded(map, ids, how === "covered"),
     placedUnder: (...args) => this.mapLayout.placedUnder(...args),
+    picturesOf: ids => this.picturedCards([...this.mapCanvas.cardEls].filter(([id]) => ids.has(id))),
+    loadPictures: ids => this.cardCoverLayer.loadNow(this.cardsOf(ids)),
     enqueue: job => this.host.plugin().mutate(async () => (this.closed ? undefined : job())),
     makeRoom: (ids, room, { waits, instead }) => {
       const opening = room === "covered";

@@ -33,7 +33,7 @@ const LINK_TEXT = String.raw`\[(?:[^[\]\n]|\[[^[\]\n]*\])*\]`;
 const TOKENS = new RegExp(
   [
     String.raw`(\`{3,}|~{3,})[\s\S]*?(?:\1|$(?![\s\S]))`, // fenced code
-    String.raw`\`[^\`\n]*\``, // inline code
+    String.raw`(\`+)(?!\`)[^\n]*?[^\`\n]\2(?!\`)`, // inline code, closed by as many backticks as open it
     String.raw`!${LINK_TEXT}\([^)\n]*\)`, // image or embed
     String.raw`^ {0,3}\[(?!\^)[^\]\n]+\]:[^\n]*`, // reference definition
     String.raw`${LINK_TEXT}\(\s*(?:<(https?:\/\/[^>\n]*)>|(${URL_BODY}))(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)`, // [text](url)
@@ -70,6 +70,7 @@ export function eachUrl(
     (
       match: string,
       _fence,
+      _code,
       angleLink,
       plainLink,
       destination,

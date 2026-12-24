@@ -716,14 +716,18 @@ test('語氣範本: 編輯範本 edits the list inside the dialog; 完成 shows 
   await domSupport.tick();
   assert.deepEqual(plain(dialog.store.saved.at(-1)), [{ name: 'B', tone: 'b' }]);
   domSupport.find(list, item => domSupport.hasCls(item, 'vam-plain-template-row')).click();
-  dialog.modal.onEscapeKey();
+  const event = domSupport.keyEvent('Escape');
+  dialog.modal.onEscapeKey(event);
   assert.equal(dialog.modal.isOpen, true, 'Escape with a row open closes only the row');
+  assert.equal(event.defaultPrevented, true, 'claimed: Obsidian does not also go to the note in the sidebar');
   assert.equal(domSupport.find(list, item => domSupport.hasCls(item, 'vam-plain-template-editor')), undefined);
   domSupport.button(dialog.modal.contentEl, translate('en', 'ui.plain_templates_done')).click();
   assert.deepEqual(dialog.chips(), ['B']);
   assert.equal(dialog.fields[0].value, 'my tab');
   assert.equal(dialog.modal.isOpen, true);
-  dialog.modal.onEscapeKey();
+  const last = domSupport.keyEvent('Escape');
+  dialog.modal.onEscapeKey(last);
+  assert.equal(last.defaultPrevented, true);
   assert.equal(dialog.modal.isOpen, false, 'with no row open Escape closes the dialog');
 });
 

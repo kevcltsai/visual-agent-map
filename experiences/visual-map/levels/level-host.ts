@@ -7,7 +7,9 @@ import type { CardMenu } from "../card-menu";
 import type { CardTextEdit } from "../card-text-edit";
 import type { CardToolbar } from "../card-toolbar";
 import type { PlanGhostSpec } from "../chat-plan-preview";
+import type { LinkedBranches } from "../branch-split/linked-branches";
 import type { EdgeLayer } from "../edge-layer";
+import type { KnowledgeRefLayer } from "../knowledge-ref-layer";
 import type { MapCanvas } from "../map-canvas";
 import type { MapLayout } from "../map-layout";
 import type { PlainView } from "../plain-view";
@@ -93,6 +95,10 @@ export interface LevelViewHost {
   suggested(): Pick<SuggestedInView, "draw"> & {
     cards: Pick<SuggestedInView["cards"], "of" | "textWithout">;
     list: Pick<SuggestedInView["list"], "sync">;
+  };
+  /** The references of this map to branches that became maps of their own. */
+  refs(): Pick<KnowledgeRefLayer, "openRefMenu"> & {
+    linked: Pick<LinkedBranches, "take" | "titleOf" | "cardOf" | "open">;
   };
   cardToolbar(): Pick<CardToolbar, "paintCardToolbar" | "alignCardTools">;
   cardMarks(): Pick<CardMarks, "paintCardMarkers">;

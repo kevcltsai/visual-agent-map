@@ -11,7 +11,7 @@
 //   {"click": "<css selector>"}                 trusted click on the first visible match
 //   {"key": "Mod+Enter"}                        trusted key press
 //   {"sleep": 500}                              wait milliseconds
-//   {"screenshot": "name"}                      save <log dir>/name.png (path goes to the log)
+//   {"screenshot": "name"}                      save <log dir>/name.png and a small name.preview.jpg to read (paths go to the log)
 //   {"screenshotFull": "name"}                 like screenshot, but the whole layout (every pane), not only the scrolled-into-view part
 //   {"theme": "light"|"dark"}                   switch Obsidian's theme (test vault only)
 //   {"window": "narrow"|"normal"|"wide"}        resize the window (520x860 / 1100x800 / 1600x900), or {"window": {"width": n, "height": n}} (test vault only; never focuses)
@@ -174,7 +174,12 @@ export async function runScenario(scenario, { logDir, connect = connectCdp, wait
       else if (step.ime !== undefined) await guard(cdp.imeSetComposition(step.ime));
       else if (step.imeCommit !== undefined) await guard(cdp.imeCommit(step.imeCommit));
       else if (step.screenshotFull !== undefined) log(`  => ${await guard(cdp.screenshot(join(logDir, `${String(step.screenshotFull).replace(/[^\w.-]/g, "_")}.png`), { full: true }))}`);
-      else if (step.screenshot !== undefined) log(`  => ${await guard(cdp.screenshot(join(logDir, `${String(step.screenshot).replace(/[^\w.-]/g, "_")}.png`)))}`);
+      else if (step.screenshot !== undefined) {
+        const name = String(step.screenshot).replace(/[^\w.-]/g, "_");
+        log(`  => ${await guard(cdp.screenshot(join(logDir, `${name}.png`)))}`);
+        // The small copy is the one to read; the PNG stays as evidence.
+        if (cdp.preview) log(`  => preview ${await guard(cdp.preview(join(logDir, `${name}.preview.jpg`)))}`);
+      }
     }
     let errors = [];
     if (cdp) { current = "reading app errors"; await delay(ERRORS_SETTLE_MS); errors = await guard(Promise.resolve().then(() => cdp.errors())); }

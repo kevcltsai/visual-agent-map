@@ -53,6 +53,8 @@ export class CardTextEdit {
     created: boolean;
     /** For a new topic: the history step that made it. Esc in its name field takes exactly this step back. */
     createdStep?: TransactionEntry;
+    /** For a new topic: the user went to another card before this one was written, and is not taken away from there. */
+    left?: () => boolean;
     /** Where the caret goes on the next focus (a click in the text puts it there); cleared by typing. */
     caret?: number | null;
   } | null = null;

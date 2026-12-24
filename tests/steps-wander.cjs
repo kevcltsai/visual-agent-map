@@ -1,6 +1,6 @@
 // The random player (scripts/wander): its rules, its repeatable choices and its shortening, without Obsidian.
 const assert = require('node:assert/strict');
-const { mkdtempSync, rmSync, writeFileSync } = require('node:fs');
+const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { test } = require('node:test');
@@ -97,4 +97,21 @@ test('wander: a card that stays "running" after a batch is counted, one that end
   const app = list => ({ files: () => (list.length > 1 ? list.shift() : list[0]) }), on = { 'a.md': '---\nstatus: running\n---', 'b.md': '---\nstatus: completed\n---' };
   assert.equal(await neverDone(app([on]), 1, 3), 1);
   assert.equal(await neverDone(app([on, {}, on, {}]), 1, 3), 0);
+});
+test('wander: a walk for the look shows wide and narrow, light and dark, and lists only what the change brought', async () => {
+  const { measureLooks, newFaults, TOUR } = await load('looks'), { describe } = await load('moves');
+  const sizes = TOUR.filter(step => step.kind === 'size').map(step => step.width);
+  assert.ok(Math.max(...sizes) > 2000 && Math.min(...sizes) <= 1000);
+  assert.deepEqual(TOUR.filter(step => step.kind === 'theme').map(step => step.text), ['dark', 'light']);
+  assert.ok(TOUR.every(step => !describe(step).startsWith('undefined')), 'every step can be told to a reader');
+  const pale = { rule: '字太淡', kind: 'vam-a' }, out = { rule: '字跑出框外', kind: 'vam-a' };
+  assert.deepEqual(newFaults([pale], [pale, out]), [out]);
+  // It is sent to the app as text: a name from outside the function would fail only there.
+  assert.throws(() => new Function(`return (${measureLooks})()`)(), /document is not defined/);
+});
+test('verify: the reader of the pictures gets one fixed question and nothing about faults', () => {
+  const asked = readFileSync(join(__dirname, '../.claude/skills/verify/look.md'), 'utf8').trim().split('\n').filter(Boolean);
+  assert.equal(asked.length, 2, 'how to open the pictures, then the question');
+  assert.equal(asked[1], '你覺得這個畫面怎麼樣？');
+  assert.doesNotMatch(asked[0], /問題|毛病|錯|壞|檢查|審查/);
 });

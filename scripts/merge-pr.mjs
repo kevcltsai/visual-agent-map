@@ -107,11 +107,15 @@ export function decisionRefusal(body, files, check, gone = []) {
 
 // The owner's four gates (.claude/skills/verify): a product change is handed in with what was seen when it was opened and when someone
 // tried to break it. body: the PR text; files: its changed paths. It catches a gate that was left out, not one that is made up.
-export function testedRefusal(body, files) {
+// Added lines that handle keys, the mouse or the trackpad: those behave differently on a Mac.
+const HANDS = /^\+.*\b(keydown|keyup|metaKey|ctrlKey|wheel|pointer(down|move|up)|mouse(down|move|up)|dblclick|contextmenu|dragstart|scrollTop)\b/m;
+export const forMac = files => files.some(file => /\.(ts|css)$/.test(file.filename) && !NOT_PRODUCT.test(file.filename) && HANDS.test(file.patch ?? ""));
+
+export function testedRefusal(body, files, mac = false) {
   if (files.every(file => NOT_PRODUCT.test(file))) return "";
   const how =
-    'Go through .claude/skills/verify and put what you saw in the PR text: "Tested: opened | <did> | <saw> | Linux or Mac", "Tested: broke | <tried> | <happened>", "Tested: big | <cards, how many at once> | <happened>", ' +
-    '"Tested: rounds | <number> | nothing". broke and big may be "not needed: <why>"; a change nobody can see in a running Obsidian: "Tested: none - <why>"';
+    'Go through .claude/skills/verify and put what you saw in the PR text: "Tested: opened | <did> | <saw> | Linux or Mac", "Tested: looked | <how many pictures, who looked at them> | <found, and what became of it>", "Tested: broke | <tried> | <happened>", "Tested: big | <cards, how many at once> | <happened>", ' +
+    '"Tested: rounds | <number> | nothing". looked, broke and big may be "not needed: <why>"; a change nobody can see in a running Obsidian: "Tested: none - <why>"';
   const lines = [...(body ?? "").replace(/\r/g, "").matchAll(/^Tested:[ \t]*(.+)$/gm)].map(([, line]) => line.split(/[|｜]/).map(part => part.trim()));
   const none = lines.length === 1 && /^none\b[\s:-]*(.*)$/i.exec(lines[0][0]);
   if (none) return none[1].length >= 10 ? "" : `"Tested: none" needs a reason. ${how}`;
@@ -121,10 +125,11 @@ export function testedRefusal(body, files) {
   const [did, saw, where = ""] = line("opened");
   if (!said(did) || !said(saw)) return `it does not say what was done and seen in a real Obsidian. ${how}`;
   if (!/\b(linux|mac)\b/i.test(where)) return `it does not say where it was opened, Linux or Mac. ${how}`;
-  for (const [gate, lacks] of [["broke", "what was tried to break it"], ["big", "what a big map with many at once did"]]) {
+  for (const [gate, lacks] of [["looked", "who looked at the pictures and what they found"], ["broke", "what was tried to break it"], ["big", "what a big map with many at once did"]]) {
     const [tried = "", happened] = line(gate), skipped = /^not needed\b[\s:-]*(.*)$/i.exec(tried);
     if (skipped ? !said(skipped[1]) : !said(tried) || !said(happened)) return `it does not say ${lacks}, or why that is not needed. ${how}`;
   }
+  if (mac && !/\bmac\b/i.test(where) && !said(/^not seen\b[\s:-]*(.*)$/i.exec(line("mac")[0] ?? "")?.[1])) return "it changes keys, mouse or scrolling, and those count only when seen on a Mac: open it there too, or write \"Tested: mac | not seen: <why>\"";
   const [rounds = "", last = ""] = line("rounds");
   if (!/^[1-9]\d*\b/.test(rounds) || !/^(nothing( broken)?|沒有(問題|壞掉?)?)[.。]?$/i.test(last)) return `the last round of testing has to find nothing: repair, then go through it again. ${how}`;
   return "";
@@ -190,7 +195,7 @@ async function main(number, checkOnly) {
     goneKeys(words?.patch ?? "")
   );
   if (undecided) return undecided;
-  const untested = testedRefusal(pr.body, files.map(file => file.filename));
+  const untested = testedRefusal(pr.body, files.map(file => file.filename), forMac(files));
   if (untested) return untested;
   const unasked = textRefusal(pr.body, newKeys(words?.patch ?? ""));
   if (unasked) return unasked;

@@ -296,10 +296,12 @@ export const files = [
 
 // Files that failed in CI more than once but take too long for every push: seconds alone, as `--add` measured them. CI covers them.
 export const ciOnly = {
+  "tests/html-parity.mjs": 11,
   "tests/steps-book-pipeline-view.cjs": 23,
   "tests/steps-research-cross-proof.cjs": 75,
   "tests/steps-research-proof-wiring.cjs": 52,
   "tests/suites/topic-chat.cjs": 99,
+  "tests/test-vault.mjs": 17,
 };
 
 // map-chat.cjs failed most often but takes about a minute alone: it runs when the branch changes a chat file or the suite itself.

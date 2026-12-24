@@ -4,6 +4,8 @@
  * href only when it is a base64 PNG/JPEG/GIF/WebP data URI. Nothing in the scene can add a script, a style, an event
  * attribute, a url() reference or an external href. Pure functions, no DOM.
  */
+import { wrapText } from "./wrap-text";
+
 export interface SceneCard {
   x: number;
   y: number;
@@ -363,52 +365,6 @@ export function buildMapSvg(scene: MapScene): string {
   }
   out.push("</svg>");
   return out.filter(Boolean).join("\n");
-}
-
-/** Lays a title out in lines no wider than `maxWidth` px (wide characters count 13, the rest 7). A latin word moves whole to the next line; only a word wider than a line is cut, as the screen's `overflow-wrap: anywhere` does. */
-export function wrapText(text: string, maxWidth: number): string[] {
-  const WIDE = "\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7af\uf900-\ufaff\uff00-\uffef";
-  const wide = new RegExp(`[${WIDE}]`);
-  const tokens = new RegExp(`[${WIDE}]|\\s+|[^\\s${WIDE}]+`, "gu");
-  const widthOf = (token: string): number => Array.from(token).reduce((sum, ch) => sum + (wide.test(ch) ? 13 : 7), 0);
-  const lines: string[] = [];
-  for (const paragraph of String(text ?? "").split(/\r?\n/)) {
-    let line = "";
-    let used = 0;
-    const flush = (): void => {
-      lines.push(line);
-      line = "";
-      used = 0;
-    };
-    for (const token of paragraph.match(tokens) ?? []) {
-      const w = widthOf(token);
-      if (used + w <= maxWidth || (!line && w <= maxWidth)) {
-        line += token;
-        used += w;
-        continue;
-      }
-      if (w <= maxWidth) {
-        // Whitespace that would overflow stays at the line's end; a word starts the next line.
-        if (/^\s+$/.test(token)) {
-          line += token;
-          continue;
-        }
-        if (line) flush();
-        line = token;
-        used = w;
-        continue;
-      }
-      // A word wider than a whole line: cut it by character.
-      for (const ch of Array.from(token)) {
-        const cw = wide.test(ch) ? 13 : 7;
-        if (used + cw > maxWidth && line) flush();
-        line += ch;
-        used += cw;
-      }
-    }
-    lines.push(line);
-  }
-  return lines;
 }
 
 /** A title kept to one line of at most `maxWidth` px (the same widths as `wrapText`): when it needs more, the line is cut and ends in "…". */

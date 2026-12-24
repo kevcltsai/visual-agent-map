@@ -19,6 +19,8 @@ export interface WholeLayout {
   across?: number;
   /** The most lines a conclusion gets here; none: all of it. */
   lines?: number;
+  /** The same for the conclusion of the topic. */
+  topicLines?: number;
   /** On a narrow screen: everything under each other. */
   stacked?: boolean;
   /** The topic says so much that it stands over its cards, not beside them. */

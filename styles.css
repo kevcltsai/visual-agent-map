@@ -131,7 +131,7 @@
 /* A solid chip like the zoom cluster, so the hint stays readable when it sits over a card. */
 .vam-canvas-overlay > .vam-canvas-hint { position: absolute; left: 12px; bottom: 12px; max-width: 50%; padding: 6px 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); color: var(--text-muted); pointer-events: none; }
 .vam-canvas-overlay > .vam-canvas-hint { bottom: calc(12px + var(--vam-status-clearance, 0px)); }
-/* The first-use gesture hint stands between the 圖例 button and the zoom bar, below the cards (the share viewer has no legend: its hint keeps the corner). */
+/* The first-use gesture hint stands between the 圖例 button and the zoom bar, below the cards. */
 .vam-view .vam-canvas-overlay > .vam-canvas-hint { left: 96px; max-width: calc(100% - 460px); }
 .vam-workspace { display: flex; flex: 1; min-height: 0; min-width: 0; position: relative; }
 .vam-viewport { position: relative; flex: 1; min-width: 0; overflow: hidden; cursor: grab; touch-action: none; background-color: var(--background-secondary); background-image: radial-gradient(var(--background-modifier-border) 1px, transparent 1px); background-size: 24px 24px; }
@@ -166,7 +166,7 @@
 .vam-view .vam-annotated-count:empty { display: none; }
 .vam-view button.vam-annotated-showall { flex: none; height: auto; padding: 0 6px; font-size: var(--font-ui-smaller); line-height: 1.4; color: var(--interactive-accent); background: transparent; border: 1px solid var(--interactive-accent); border-radius: 4px; box-shadow: none; cursor: pointer; }
 .vam-view button.vam-annotated-showall:hover { background: color-mix(in srgb, var(--interactive-accent) 12%, transparent); }
-/* An image root (the picture's topic): its card is the picture's one-line title bar, as wide as the picture, standing on its top edge. Written under .vam-view so the share viewer's stylesheet does not pick it up. The card keeps its own states (selected, running, error, locked) from the .vam-node rules. */
+/* An image root (the picture's topic): its card is the picture's one-line title bar, as wide as the picture, standing on its top edge. The card keeps its own states (selected, running, error, locked) from the .vam-node rules. */
 .vam-view .vam-node.is-image-root { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 12px; border-radius: 8px 8px 0 0; font-weight: 650; }
 .vam-view .vam-node.is-image-root > .vam-card-title { order: 0; flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
 .vam-view .vam-node.is-image-root > .vam-node-header { order: 1; flex: none; flex-wrap: nowrap; }
@@ -205,7 +205,7 @@
 .vam-node.is-clipped > .vam-card-fade { display: block; left: 0; right: 0; bottom: 0; height: 34px; border-radius: 0 0 calc(var(--vam-radius-card) - 1px) calc(var(--vam-radius-card) - 1px); background: linear-gradient(to bottom, transparent, var(--vam-card-bg) 75%); }
 .vam-node.is-clipped > .vam-card-more { display: block; right: 22px; bottom: 4px; color: var(--text-muted); font-size: var(--font-ui-small); line-height: 1; }
 [data-topic-kind="atomic"].vam-node.is-clipped > .vam-card-fade, [data-topic-kind="hypothesis"].vam-node.is-clipped > .vam-card-fade, [data-topic-kind="evidence"].vam-node.is-clipped > .vam-card-fade, [data-topic-kind="conclusion"].vam-node.is-clipped > .vam-card-fade { display: none; }
-/* The width handle on a card's right edge (card-resize). Quiet until the card is hovered or focused. The share viewer's stylesheet carries these rules too (the vam-card- prefix is collected) but the viewer never builds the handles. */
+/* The width handle on a card's right edge (card-resize). Quiet until the card is hovered or focused. */
 .vam-card-resize { position: absolute; top: 12px; right: -5px; bottom: 12px; width: 10px; border-radius: 5px; cursor: ew-resize; opacity: 0; transition: opacity 120ms ease-out, background-color 120ms ease-out; touch-action: none; }
 .vam-node.is-selected > .vam-card-resize, .vam-node:focus-within > .vam-card-resize { opacity: 1; background: color-mix(in srgb, var(--interactive-accent) 35%, transparent); }
 .vam-card-resize:hover, .vam-card-resize:focus-visible { opacity: 1; background: var(--interactive-accent); outline: none; }
@@ -216,12 +216,12 @@
 .vam-card-resize-corner { position: absolute; right: 2px; bottom: 2px; z-index: 1; width: 14px; height: 14px; border-radius: 3px; cursor: nwse-resize; opacity: 0; transition: opacity 120ms ease-out; touch-action: none; background: linear-gradient(135deg, transparent 55%, var(--interactive-accent) 55%); }
 .vam-node.is-selected > .vam-card-resize-corner, .vam-node:focus-within > .vam-card-resize-corner { opacity: 0.6; }
 .vam-card-resize-corner:hover { opacity: 1; }
-/* Mind-map-only polish (decision 35). None of these starts with a class the share viewer collects (scripts/viewer-css.mjs), so the viewer's stylesheet is unchanged. The parent line is a thin low-saturation line, lighter than the semantic lines; AIM and the sample edges do not carry the attribute. */
+/* Mind-map-only polish (decision 35). The parent line is a thin low-saturation line, lighter than the semantic lines; AIM and the sample edges do not carry the attribute. */
 path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35%, var(--text-muted)); stroke-width: 1.5px; }
 /* An ordinary card's frame was invisible on the dotted canvas: use the hover token, one step deeper on hover. The typed cards' own border rules are more specific and keep winning. :where keeps the specificity of the rules above and below (status, selected) so they still win. */
 :where([data-node-id]).vam-node:where(:not([data-aim-kind])) { border-color: color-mix(in srgb, var(--text-muted) 45%, var(--background-modifier-border-hover)); }
 :where([data-node-id]).vam-node:where(:not([data-aim-kind], .is-selected)):hover { border-color: color-mix(in srgb, var(--vam-muted) 75%, var(--background-modifier-border-hover)); }
-/* AIM was removed: an old AIM map's cards carry .vam-aim-hidden and take the ordinary card's frame, topic colour and topic style. The AIM-on card does not carry it, so its rules above are unchanged; the share viewer leaves these rules out (the name says aim). */
+/* AIM was removed: an old AIM map's cards carry .vam-aim-hidden and take the ordinary card's frame, topic colour and topic style. The AIM-on card does not carry it, so its rules above are unchanged. */
 :where([data-node-id]).vam-node.vam-aim-hidden:where([data-aim-kind]) { border-color: color-mix(in srgb, var(--text-muted) 45%, var(--background-modifier-border-hover)); }
 :where([data-node-id]).vam-node.vam-aim-hidden:where([data-aim-kind]:not(.is-selected)):hover { border-color: color-mix(in srgb, var(--vam-muted) 75%, var(--background-modifier-border-hover)); }
 .vam-node > .vam-card-label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; white-space: nowrap; border: 0; }
@@ -232,7 +232,7 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-node[data-aim-kind="research"] { border-radius: 4px; }
 .vam-node[data-aim-kind="synthesis"] { border-style: dashed; border-color: var(--vam-accent); }
 .vam-edge-convergence { stroke: var(--interactive-accent); stroke-dasharray: 5 5; opacity: 1; }
-/* Semantic lines (V1.6): six patterns in the text colour, told apart by pattern and end, not by hue. Every rule starts with .vam-relation, so the share viewer, which draws none, does not pick them up. */
+/* Semantic lines (V1.6): six patterns in the text colour, told apart by pattern and end, not by hue. */
 .vam-relation { fill: none; stroke: color-mix(in srgb, var(--text-normal) 78%, var(--background-primary)); stroke-width: var(--vam-relation-width, 1.75px); pointer-events: none; }
 .vam-relation-supports { stroke-dasharray: none; }
 .vam-relation-contradicts { stroke-dasharray: 8 4; }
@@ -255,13 +255,12 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-image-relations-mark { display: flex; align-items: center; gap: 4px; margin-top: 6px; color: var(--text-muted); font-size: var(--font-ui-smaller); line-height: 1.3; }
 .vam-image-relations-mark-icon { display: inline-flex; flex: none; }
 .vam-image-relations-mark-icon svg { width: 12px; height: 12px; }
-/* Written with the class first so the share viewer, which draws no relations, does not pick the rule up (scripts/viewer-css.mjs). */
 .is-relation-end.vam-node { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
 .vam-relation-row:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
 .vam-hypothesis-tag { display: inline-flex; align-items: center; max-width: 100%; font-size: var(--font-ui-smaller); font-weight: 600; line-height: 1.4; white-space: nowrap; color: color-mix(in srgb, var(--text-accent) 80%, var(--text-normal)); }
 /* Every typed card names its type in this tag; the hue is the type's own, mixed toward the text colour to stay at 4.5:1 on the type's tint. */
 [data-topic-kind="atomic"].vam-node .vam-hypothesis-tag, [data-topic-kind="hypothesis"].vam-node .vam-hypothesis-tag, [data-topic-kind="evidence"].vam-node .vam-hypothesis-tag, [data-topic-kind="conclusion"].vam-node .vam-hypothesis-tag, [data-topic-kind="action"].vam-node .vam-hypothesis-tag { color: color-mix(in srgb, var(--vam-kind-hue) 45%, var(--text-normal)); }
-/* The "Structure and links" dialog (decision 35, P20). Every rule below starts with .vam-topic-modal or a class the share viewer does not collect (scripts/viewer-css.mjs), so the viewer's stylesheet is unchanged. */
+/* The "Structure and links" dialog (decision 35, P20). */
 .vam-relation-list { margin: 0; padding: 0; list-style: none; }
 .vam-relation-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--background-modifier-border); }
 .vam-relation-row:first-child { border-top: 0; }
@@ -491,7 +490,7 @@ button.vam-card-error-report:hover { background: transparent; color: var(--text-
 /* A card at work breathes softly in the blue it glows in once it is done. */
 .vam-node:not([data-aim-kind])[data-status="running"]::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; box-shadow: 0 0 12px 4px color-mix(in srgb, var(--color-blue) 45%, transparent); animation: vam-pulse 2.4s ease-in-out infinite; }
 .vam-node:not([data-aim-kind])[data-status="error"] { border-color: rgba(var(--color-red-rgb), 0.55); }
-/* Topic types (V1.6). Every rule starts with the attribute or `.vam-kind-shape`, so the share viewer, which shows no types, does not pick them up (scripts/viewer-css.mjs). An ordinary topic has no attribute and keeps the rules above unchanged.
+/* Topic types (V1.6). An ordinary topic has no attribute and keeps the rules above unchanged.
    Hue per type; the fill is a low share of it over the card surface and the line mixes it into the muted text colour (the ratios are what map-view-color.cjs measures). */
 [data-topic-kind="atomic"].vam-node { --vam-kind-hue: var(--color-cyan); }
 [data-topic-kind="hypothesis"].vam-node { --vam-kind-hue: var(--color-purple); }
@@ -547,7 +546,7 @@ button.vam-card-error-report:hover { background: transparent; color: var(--text-
 .vam-card-lock-pill[hidden] { display: none; }
 .vam-card-lock-pill button.vam-card-lock-unlock { height: auto; padding: 0 8px; border-radius: 999px; font-size: var(--font-ui-smaller); }
 .vam-inspector-topic { margin: -8px 0 14px; color: var(--text-muted); }
-/* Card settings (ticket 41): the add-relation sentence, the folded groups and the AI lock state. Classes below are not collected by the share viewer. */
+/* Card settings (ticket 41): the add-relation sentence, the folded groups and the AI lock state. */
 .vam-topic-modal .vam-relation-list { max-height: 9em; overflow-y: auto; }
 .vam-topic-modal .vam-relation-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
 /* Card search field (relation target, parent topic): the input; its list is Obsidian's body-level suggest popover. */
@@ -1690,7 +1689,7 @@ a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
 .vam-share-open-language select.dropdown { max-width: 100%; }
 .vam-share-publish { margin-top: 10px; }
 .vam-share-publish-text { display: block; width: 100%; margin-top: 8px; font-size: var(--font-ui-smaller); }
-/* The "Edit relation" dialog (decision 35, P24). Every rule starts with .vam-topic-modal, which the share viewer does not collect (scripts/viewer-css.mjs). */
+/* The "Edit relation" dialog (decision 35, P24). */
 .vam-topic-modal .vam-relation-editor-summary { display: flex; align-items: center; gap: 10px; margin: 8px 0 0; padding: 10px 0; border-bottom: 1px solid var(--background-modifier-border); }
 .vam-topic-modal .vam-relation-editor-summary .vam-relation-sentence { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .vam-topic-modal .vam-relation-field { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 16px 0 0; }
@@ -1755,7 +1754,7 @@ a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
 /* The model a card runs on when it is not the current model (MS-08): muted small text. */
 
 /* Topic colour (ticket 37): a light tint of the card fill and a 4px stripe, on top of the type's own shape; the border, dashes and outline keep their meaning.
-   Card rules start with .vam-node (the share viewer collects them); menu swatches start with .vam-topic-modal (it does not). */
+   Card rules start with .vam-node; menu swatches start with .vam-topic-modal. */
 .vam-node[data-topic-color="red"]:not([data-aim-kind]) { --vam-topic-hue: var(--color-red); --vam-card-bg: color-mix(in srgb, var(--vam-topic-hue) 14%, var(--background-primary)); }
 .vam-node[data-topic-color="orange"]:not([data-aim-kind]) { --vam-topic-hue: var(--color-orange); --vam-card-bg: color-mix(in srgb, var(--vam-topic-hue) 14%, var(--background-primary)); }
 .vam-node[data-topic-color="yellow"]:not([data-aim-kind]) { --vam-topic-hue: var(--color-yellow); --vam-card-bg: color-mix(in srgb, var(--vam-topic-hue) 14%, var(--background-primary)); }
@@ -1782,7 +1781,7 @@ a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
 .vam-topic-modal .vam-color-swatch, .vam-style-popover .vam-color-swatch { flex: none; width: 14px; height: 14px; border: 1px solid var(--background-modifier-border); border-radius: 50%; }
 .vam-node.is-drop-target { outline: 2px solid var(--interactive-accent); outline-offset: 3px; }
 .vam-viewport.is-image-drop { outline: 2px dashed var(--interactive-accent); outline-offset: -4px; }
-/* Topic style (card-style): bold, text size and thick border on the card, thick line on the edge into it. Every rule starts with .vam-view so the share viewer does not collect it. Only the type, colour and status rules above set shape, fill and dashes; these set weight, size and width, and a selected or relation-end card adds 1px on top. */
+/* Topic style (card-style): bold, text size and thick border on the card, thick line on the edge into it. Only the type, colour and status rules above set shape, fill and dashes; these set weight, size and width, and a selected or relation-end card adds 1px on top. */
 .vam-view .vam-node[data-topic-style-bold]:not([data-aim-kind]) .vam-card-title { font-weight: 800; }
 .vam-view .vam-node[data-topic-style-size="small"]:not([data-aim-kind]) .vam-card-title, .vam-view .vam-node[data-topic-style-size="small"]:not([data-aim-kind]) .vam-card-summary { font-size: var(--font-ui-small); }
 .vam-view .vam-node[data-topic-style-size="large"]:not([data-aim-kind]) .vam-card-title, .vam-view .vam-node[data-topic-style-size="large"]:not([data-aim-kind]) .vam-card-summary { font-size: var(--font-ui-large); }
@@ -1950,7 +1949,7 @@ a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
 .vam-view .vam-map-load-status { position: absolute; left: 12px; bottom: calc(10px + var(--vam-status-clearance, 0px)); z-index: 2; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-ui-smaller); color: var(--text-accent); pointer-events: none; }
 .vam-view .vam-map-load-status.is-lifted { bottom: calc(10px + var(--vam-load-lift, 0px) + var(--vam-status-clearance, 0px)); }
 
-/* Map search (Mod+F). Every rule starts with .vam-view so the share viewer never collects it. */
+/* Map search (Mod+F). */
 .vam-view .vam-map-search { position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 6px; max-width: calc(100% - 24px); padding: 4px 6px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); }
 .vam-view .vam-map-search-input { width: 180px; min-width: 0; flex: 1 1 auto; }
 .vam-view .vam-map-search-count { flex: none; min-width: 3ch; color: var(--text-muted); font-size: var(--font-ui-small); white-space: nowrap; }
@@ -1975,7 +1974,7 @@ a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
 /* A branch the search opened only for itself: dotted, so it reads as temporary. */
 .vam-view .vam-node.is-temp-open { outline: 2px dotted var(--text-muted); outline-offset: 2px; }
 .vam-view .vam-node .vam-search-temp-label { position: absolute; top: 0; right: 0; padding: 0 6px; background: var(--background-modifier-hover); color: var(--text-muted); font-size: var(--font-ui-smaller); border-radius: var(--radius-s); pointer-events: none; }
-/* Presentation mode. Every rule starts with .vam-view so the share viewer never collects it. */
+/* Presentation mode. */
 .vam-view .vam-stage[data-presenting] .vam-node { opacity: 0.35; }
 .vam-view .vam-stage[data-presenting] .vam-node.is-presenting { opacity: 1; outline: 3px solid var(--interactive-accent); outline-offset: 3px; }
 .vam-view .vam-stage[data-presenting] .vam-hover-card { display: none; }
@@ -1987,7 +1986,7 @@ a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
 .vam-view .vam-presentation-count { color: var(--text-normal); font-size: var(--font-ui-small); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .vam-view .vam-presentation-exit:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
 .vam-view .vam-node.is-reparent-target { outline: 3px dashed var(--interactive-accent); outline-offset: 3px; background-color: color-mix(in srgb, var(--interactive-accent) 14%, var(--background-primary)); }
-/* Text nodes (tree-text-node). Every rule starts with .vam-view so the share viewer never collects it. */
+/* Text nodes (tree-text-node). */
 .vam-view .vam-text-nodes { position: absolute; left: 0; top: 0; width: 1px; height: 1px; }
 .vam-view .vam-text-node { position: absolute; box-sizing: border-box; width: max-content; min-width: 32px; max-width: 300px; padding: 3px 6px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--text-normal); font-size: var(--font-ui-small); line-height: 1.45; cursor: text; user-select: none; }
 .vam-view .vam-text-node.has-width { max-width: none; }
@@ -2130,7 +2129,7 @@ a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
 .vam-topic-chat-composer { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 6px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); }
 .vam-topic-chat-composer:focus-within { border-color: var(--interactive-accent); box-shadow: 0 0 0 2px var(--background-modifier-border-focus); }
 .vam-topic-chat-input { box-sizing: border-box; width: 100%; min-width: 0; resize: none; border: 0; background: transparent; box-shadow: none; caret-color: var(--text-accent); }
-/* The window lives in the first canvas overlay; the controls overlay (zoom, layout) comes later in the DOM at the same level and would cover it. The class order (.has-topic-chat first) keeps scripts/viewer-css.mjs from pulling this rule into the share viewer. */
+/* The window lives in the first canvas overlay; the controls overlay (zoom, layout) comes later in the DOM at the same level and would cover it. */
 .has-topic-chat.vam-canvas-overlay { z-index: 5; }
 .vam-topic-chat-input { padding: 0; font: inherit; line-height: var(--line-height-normal); }
 .vam-topic-chat-input::placeholder { color: var(--text-faint); }
@@ -2377,7 +2376,7 @@ a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
 .vam-view .vam-run-all-icon svg { width: 13px; height: 13px; }
 .vam-edge.vam-edge-prompt { stroke: var(--text-faint); stroke-width: 1.2; }
 /* D2-4: a selected AI card shows what it depends on. Run = an AI dependency (accent, heavier); read = an ordinary card it reads (dashed, muted). An overlay joins a pair that has no tree line drawn; semantic lines are never marked. */
-/* Question and knowledge trees: an area behind each tree with its name at the top left (drawn under the lines and the cards, ignores the pointer). The name grows as the map zooms out so it can still be read. The tag, count and kind-label rules below are no longer used by the map; they stay only because the share viewer's stylesheet is cut from this file and its output is held byte-identical. */
+/* Question and knowledge trees: an area behind each tree with its name at the top left (drawn under the lines and the cards, ignores the pointer). The name grows as the map zooms out so it can still be read. */
 .vam-tree-zones { position: absolute; left: 0; top: 0; width: 1px; height: 1px; z-index: -3; overflow: visible; pointer-events: none; }
 .vam-tree-zone rect { fill: color-mix(in srgb, var(--text-muted) 14%, var(--background-primary)); }
 .vam-tree-zone.is-issue rect { fill: color-mix(in srgb, var(--interactive-accent) 14%, var(--background-primary)); }
@@ -3230,9 +3229,11 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .is-whole.is-root > .vam-level-said > .vam-level-line { font-size: 15px; line-height: 1.5; }
 .vam-view .is-whole .vam-level-title > .vam-level-tag { position: static; display: inline-block; margin-inline-start: 8px; vertical-align: 1px; }
 .vam-level-inside { position: absolute; color: var(--text-muted); font-size: 13.5px; line-height: 1.6; }
-.vam-level-small { display: grid; grid-template-columns: repeat(var(--vam-across, 1), minmax(0, 1fr)); grid-auto-rows: 22px; gap: 4px 9px; }
+.vam-level-small { display: grid; grid-template-columns: repeat(var(--vam-across, 1), minmax(0, 1fr)); grid-auto-rows: auto; gap: 4px 9px; }
 .vam-view .vam-level-small > .vam-level-card { position: relative; inset: auto; width: auto; height: 22px; min-height: 0; padding: 0 9px; border-radius: 5px; }
 .vam-level-small > .is-name > .vam-level-said > .vam-level-title { color: var(--text-normal); font-weight: 550; }
+.vam-view .vam-level-small > .is-long { height: 38px; }
+.vam-level-small > .is-long > .vam-level-said > .vam-level-title { display: -webkit-box; line-height: 16px; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .vam-level-small-name { position: absolute; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .vam-view .vam-level-inside .vam-read-part button { display: inline; height: auto; padding: 0; border: 0; background: transparent; box-shadow: none; color: inherit; font-size: inherit; font-weight: inherit; line-height: inherit; white-space: normal; cursor: pointer; }
 .vam-view .vam-level-inside .vam-read-part button:is(:hover, :focus-visible) { color: var(--text-accent); }
@@ -3259,7 +3260,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .is-flow .vam-read-paper { margin: 0 5px 16px 0; overflow: visible; }
 .is-flow .vam-read-paper-in { max-width: 840px; margin-inline: 0; }
 .vam-read-fold { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--background-modifier-border); color: var(--text-muted); font-size: 14.5px; line-height: 1.55; }
-.vam-read-fold > .vam-read-fold-said { flex: 1 0 100%; margin: 0; }
+.vam-read-fold > .vam-read-fold-said { flex: 1 0 100%; min-width: 0; margin: 0; }
 .vam-read-fold > details[open] { flex: 1 0 100%; }
 .vam-read-fold summary { width: fit-content; cursor: pointer; }
 .vam-read-fold summary:hover { color: var(--text-normal); }

@@ -217,7 +217,7 @@ test('all user-facing translations use stable semantic keys', () => {
   const extract = value => new Set([...value.matchAll(/^  "((?:[^"\\]|\\.)+)":/gm)].map(match => match[1]));
   const keys = extract(english);
   for (const [id, source] of dictionaryFiles) assert.deepEqual([...extract(source)].sort(), [...keys].sort(), `${id} must define exactly the same semantic keys as en`);
-  const tsFiles = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? tsFiles(`${dir}/${entry.name}`) : entry.name.endsWith('.ts') ? [`${dir}/${entry.name}`] : []);
+  const tsFiles = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? tsFiles(`${dir}/${entry.name}`) : entry.name.endsWith('.ts') && !entry.name.endsWith('.generated.ts') ? [`${dir}/${entry.name}`] : []); // A built bundle's short names (t) are not calls of ours.
   const sourceFiles = ['main.ts', 'map-model.ts', 'map-history.ts', ...runtimeMessageFiles.filter(file => !file.startsWith('ui/') && file !== 'main.ts'), ...tsFiles('ui'), ...tsFiles('experiences')];
   const missing = [];
   let checked = 0;

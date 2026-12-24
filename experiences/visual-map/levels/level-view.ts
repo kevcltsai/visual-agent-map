@@ -31,7 +31,7 @@ import { CARD_WIDTH } from "../../../map-graph";
 import { drawFace, type LevelCard } from "./level-face";
 import { drawLevelLines, wholeLines } from "./level-lines";
 import { LevelCards, marksOf, statusOf } from "./level-cards";
-import { BESIDE, drawInside, WholeMeasure } from "./whole-measure";
+import { BESIDE, WholeMeasure } from "./whole-measure";
 import { LevelTree } from "./level-tree";
 import { hideOriginals, type RefCards } from "./level-originals";
 import { menuLayout } from "./menu-layout";
@@ -632,7 +632,7 @@ export class LevelView {
         more: depth === 2 || (depth === 1 && layout.folded) ? below : 0,
         topic: id === rootId && !layout.loose,
         whole: !!layout.inside,
-        lines: layout.lines
+        lines: id === rootId && !layout.loose ? layout.topicLines : layout.lines
       });
       if (id === last) face.addClass("is-last");
       this.listen(face, id);
@@ -640,7 +640,7 @@ export class LevelView {
       face.tabIndex = id === (last ?? rootId) ? 0 : -1;
     }
     for (const [id, box] of layout.inside ?? []) {
-      const names = drawInside(tier, this.cards, id, box, layout.across ?? 1, (event, part) =>
+      const names = this.measure.drawInside(tier, id, box, layout.across ?? 1, (event, part) =>
         this.press(event, id, () => this.open(id, true, { part }))
       );
       for (const name of Array.from(names.querySelectorAll<HTMLElement>(".vam-level-card"))) {

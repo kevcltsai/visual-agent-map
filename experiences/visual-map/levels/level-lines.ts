@@ -3,6 +3,7 @@ import type { LayoutKind } from "../../../map-layout";
 import { fishboneSpinePathData, treeEdgePathData, type RelationBox } from "../relation-geometry";
 import type { LevelTree } from "./level-tree";
 import type { MenuLine } from "./menu-layout";
+import { smallHeight } from "./flow-layout";
 import { trunkPath } from "./trunk";
 import type { LevelBox, WholeLayout } from "./whole-layout";
 
@@ -109,7 +110,7 @@ export function wholeLines(tree: LevelTree, direction: LayoutKind, layout: Whole
     const to = right ? x - (cards ? 8 : 5) : x + w + (cards ? 14 : 5);
     add(`M ${from} ${y + h / 2} H ${to}`);
     // A group of small cards: a line as tall as the group says which card they belong to.
-    if (cards > (layout.across ?? 1)) add(`M ${to} ${y} v ${h}`);
+    if (cards && h > smallHeight(2)) add(`M ${to} ${y} v ${h}`);
   }
   if (layout.stacked || layout.above) {
     // One line down the left side, a branch to each card.

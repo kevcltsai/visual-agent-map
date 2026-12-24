@@ -12,7 +12,7 @@ const SIDES = 48;
 const GAP = 9;
 /** Cards stand this near before anything is made smaller, and two lists of small cards never nearer than LISTS. */
 const LEAST_GAP = 5;
-const LISTS = 12;
+export const LISTS = 12;
 /** The most that cards get apart where there is room left. */
 const WIDEST_GAP = 22;
 /** Between two small cards of the third level that stand side by side. */
@@ -20,10 +20,16 @@ const BESIDE_EACH_OTHER = 9;
 /** And under each other: nearer than two groups ever are. */
 const UNDER_EACH_OTHER = 4;
 const SMALL_CARD = 22;
-/** The longest name a small card makes room for; a longer one ends in an ellipsis. */
+/** Columns that have to share the room are no wider than this. */
 const LONGEST_NAME = 264;
+/** Where there is room to spare a column is as wide as a name of some thirty characters. */
+const WIDEST_NAME = 480;
+/** A column is as wide as this share of the names needs. */
+const MOST_NAMES = 0.8;
 /** No conclusion gets a card narrower than this for the sake of another column of small cards. */
 const LEAST_CARD = 340;
+/** And none narrower than this for a column wider than most names need. */
+const LEAST_BESIDE_WIDE = 520;
 /** The most columns of small cards, and the smallest the whole map gets so that a tree fits on the screen. */
 export const MOST_COLUMNS = 3;
 export const SMALLER = [1, 0.93, 0.86] as const;
@@ -52,12 +58,46 @@ export interface SmallCards {
   /** The column of the topic gives up what it can. */
   narrow?: boolean;
 }
-export const smallCard = (longestName: number): number => Math.min(LONGEST_NAME, Math.max(110, longestName));
-/** How tall a group of small cards is. */
-export const groupHeight = (cards: number, across: number): number => {
-  const rows = Math.ceil(cards / across);
-  return rows * SMALL_CARD + (rows - 1) * UNDER_EACH_OTHER;
-};
+/**
+ * The columns to try for names this wide, the better one first: as wide as the longest name, so that all stand in even columns; or as wide
+ * as most of them, where a longer one takes two columns or a second line. No name is cut for the sake of a column.
+ */
+export function smallCards(widths: readonly number[]): number[] {
+  const sorted = [...widths].sort((a, b) => a - b);
+  const most = Math.min(LONGEST_NAME, Math.max(110, sorted[Math.floor((sorted.length - 1) * MOST_NAMES)] ?? 0));
+  const longest = Math.min(WIDEST_NAME, Math.max(110, sorted.at(-1) ?? 0));
+  return longest - most > 8 ? [longest, most] : [Math.max(longest, most)];
+}
+export interface SmallPlace {
+  /** How many columns it takes, and on how many lines its name stands. */
+  span: number;
+  lines: 1 | 2;
+}
+/** The small cards of a group, in reading order, and how tall the group is. */
+export function placeSmall(
+  widths: readonly number[],
+  { across, each }: SmallCards
+): { places: SmallPlace[]; height: number } {
+  const wide = (span: number): number => sideBySide({ across: span, each });
+  const rows: number[] = [];
+  let used = across;
+  const places = widths.map((width): SmallPlace => {
+    let span = 1;
+    while (span < across && wide(span) < width) span++;
+    const lines = wide(span) < width - 1 ? 2 : 1;
+    if (used + span > across) {
+      rows.push(1);
+      used = 0;
+    }
+    used += span;
+    if (lines === 2) rows[rows.length - 1] = 2;
+    return { span, lines };
+  });
+  const height =
+    rows.reduce((sum, lines) => sum + smallHeight(lines), 0) + Math.max(0, rows.length - 1) * UNDER_EACH_OTHER;
+  return { places, height };
+}
+export const smallHeight = (lines: number): number => SMALL_CARD + (lines - 1) * 16;
 const sideBySide = ({ across, each }: SmallCards): number => across * each + (across - 1) * BESIDE_EACH_OTHER;
 const howMany = (width: number, each: number): number =>
   Math.max(1, Math.min(MOST_COLUMNS, Math.floor((width + BESIDE_EACH_OTHER) / (each + BESIDE_EACH_OTHER))));
@@ -85,8 +125,10 @@ export function flowColumns(width: number, names: boolean, size: TopicSize = "sh
   return { stacked: false, above, topic, card, names: inside, across: small?.across ?? 1, gaps };
 }
 /** Whether this many columns of small cards leave the conclusions room to be read. */
-export const leavesRoom = ({ card }: FlowColumns, { across }: SmallCards): boolean =>
-  across === 1 || card >= LEAST_CARD;
+export const leavesRoom = ({ card }: FlowColumns, { across, each }: SmallCards): boolean =>
+  each > LONGEST_NAME ? card >= LEAST_BESIDE_WIDE : across === 1 || card >= LEAST_CARD;
+/** How wide each is where `across` of them share this room. */
+export const eachOf = (room: number, across: number): number => (room - (across - 1) * BESIDE_EACH_OTHER) / across;
 /** Small cards under a card of this width. */
 export const acrossUnder = (width: number, each: number): number => howMany(width, each);
 const INDENT = 16;

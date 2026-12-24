@@ -179,7 +179,6 @@ test('L7: layoutOf reads the map, and AIM maps or missing fields are always righ
 });
 
 const geometry = load('experiences/visual-map/relation-geometry.ts');
-const viewerEdge = load('experiences/sharing/viewer/edge-path.ts');
 const boxes = [
   [{ x: 80, y: 80, width: 300, height: 180 }, { x: 440, y: 0, width: 300, height: 180 }],
   [{ x: 0, y: 500, width: 300, height: 92 }, { x: 360, y: 20, width: 300, height: 260 }],
@@ -191,7 +190,7 @@ test('L8: treeEdgePathData right is exactly the plugin edge curve; left goes fro
   for (const [parent, child] of boxes)
     assert.equal(
       geometry.treeEdgePathData(parent, child, 'right'),
-      viewerEdge.edgePathData(parent.x + parent.width, parent.y + parent.height / 2, child.x, child.y + child.height / 2)
+      geometry.edgePathData(parent.x + parent.width, parent.y + parent.height / 2, child.x, child.y + child.height / 2)
     );
   const parent = { x: 800, y: 100, width: 300, height: 180 }, child = { x: 440, y: 0, width: 300, height: 100 };
   assert.equal(geometry.treeEdgePathData(parent, child, 'left'), 'M 800 190 C 770 190, 770 50, 740 50');
@@ -200,7 +199,7 @@ test('L8: treeEdgePathData right is exactly the plugin edge curve; left goes fro
 });
 
 const ctrl = path => { const n = path.match(/-?\d+(?:\.\d+)?/g).map(Number); return { c1: [n[2], n[3]], c2: [n[4], n[5]] }; };
-const armOf = (x1, x2) => { const { c1, c2 } = ctrl(viewerEdge.edgePathData(x1, 0, x2, 100)); return c1[0] - x1 + 0 * c2[0]; };
+const armOf = (x1, x2) => { const { c1, c2 } = ctrl(geometry.edgePathData(x1, 0, x2, 100)); return c1[0] - x1 + 0 * c2[0]; };
 
 test('L8b: with the standard ~72px gap the two control points do not cross, so sibling curves do not bundle', () => {
   const parent = { x: 66, y: 0, width: 400, height: 96 };
@@ -208,7 +207,7 @@ test('L8b: with the standard ~72px gap the two control points do not cross, so s
     const child = { x: 538, y: mid - 40, width: 300, height: 80 };
     const right = ctrl(geometry.treeEdgePathData(parent, child, 'right'));
     assert.ok(right.c1[0] <= right.c2[0], `right to y=${mid}: c1x ${right.c1[0]} <= c2x ${right.c2[0]}`);
-    const edge = ctrl(viewerEdge.edgePathData(466, 48, 538, mid));
+    const edge = ctrl(geometry.edgePathData(466, 48, 538, mid));
     assert.ok(edge.c1[0] <= edge.c2[0], `edgePathData to y=${mid}`);
   }
   const p = { x: 1000, y: 0, width: 400, height: 96 }, c = { x: 528, y: 300, width: 400, height: 80 };

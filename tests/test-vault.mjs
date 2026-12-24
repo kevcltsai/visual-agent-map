@@ -342,7 +342,8 @@ test('harness stops at the first failing layer', t => {
   for (const [index, stage] of stages.entries()) {
     writeFileSync(log, '');
     assert.throws(() => execFileSync(process.execPath, [join(root, 'scripts/test-harness.mjs')], {
-      stdio: 'pipe', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, VAM_TEST_COMMAND_LOG: log, VAM_FAIL_STAGE: stage }
+      // npm is a stand-in here, so the rule against whole suites on this machine has nothing to stop.
+      stdio: 'pipe', env: { ...process.env, VAM_LOCAL_FULL_TEST: '1', PATH: `${bin}:${process.env.PATH}`, VAM_TEST_COMMAND_LOG: log, VAM_FAIL_STAGE: stage }
     }));
     assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), stages.slice(0, index + 1).map(value => `run ${value}`));
   }
@@ -980,7 +981,7 @@ test('expensive affected plans refresh stale dependency tables without accepting
 test('viewer cache uses actual local graph and config, detects added resolution paths and output tampering', t => {
   const { folder } = environment(t);
   const output = 'experiences/sharing/viewer-bundle.generated.ts';
-  const fixed = ['scripts/build-viewer.mjs', 'scripts/viewer-css.mjs', 'scripts/viewer-cache.mjs', 'styles.css',
+  const fixed = ['scripts/build-viewer.mjs', 'scripts/viewer-css.mjs', 'scripts/viewer-cache.mjs', 'scripts/html-parity.json', 'styles.css',
     'experiences/sharing/viewer/viewer.css', 'experiences/sharing/ebook/ebook.css', 'package.json', 'package-lock.json', 'tsconfig.json', '.prettierrc.json',
     'experiences/sharing/viewer/index.ts', 'core/used.ts', 'core/other.ts', output,
     'node_modules/esbuild/index.js', 'node_modules/@esbuild/platform/bin', 'node_modules/prettier/index.js'];
@@ -1010,6 +1011,9 @@ test('viewer cache uses actual local graph and config, detects added resolution 
   assert.notEqual(key(), initial);
   rmSync(join(folder, 'core/used.js'));
   assert.equal(key(), initial);
+  writeFileSync(join(folder, 'scripts/html-parity.json'), '{"notInPage":[]}');
+  assert.notEqual(key(), initial, 'the list decides which rules the page gets');
+  writeFileSync(join(folder, 'scripts/html-parity.json'), '{}');
   writeFileSync(join(folder, output), 'tampered output');
   assert.equal(viewerCacheHit(folder, readViewerCache(folder), initial), false);
   writeFileSync(join(folder, 'node_modules/esbuild/index.js'), 'changed tool');

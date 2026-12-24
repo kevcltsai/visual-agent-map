@@ -10,7 +10,7 @@ const base = 'experiences/visual-map/levels';
 const outline = replay.load(`${base}/text-outline.ts`);
 const { LevelTree } = replay.load(`${base}/level-tree.ts`);
 const { saidLayout, textWidth } = replay.load(`${base}/whole-layout.ts`);
-const { flowColumns, flowLayout, groupHeight, leavesRoom, looseLayout, looseWidth, noWider, smallCard, topicSize, WIDEST } = replay.load(`${base}/flow-layout.ts`);
+const { flowColumns, flowLayout, leavesRoom, looseLayout, looseWidth, noWider, placeSmall, smallCards, topicSize, WIDEST } = replay.load(`${base}/flow-layout.ts`);
 const { inColumn } = replay.load(`${base}/tree-column.ts`);
 const { MapWords, readWords } = replay.load(`${base}/card-words.ts`);
 const { trunkPath, levelWith } = replay.load(`${base}/trunk.ts`);
@@ -126,7 +126,7 @@ test('a topic that says very much stands over its cards; none covers another, an
   all.forEach((a, i) => all.slice(i + 1).forEach(b => assert.equal(covers(a, b), false)));
   const root = layout.boxes.get('root');
   for (const id of tree.kids('root')) assert.ok(layout.boxes.get(id).y >= root.y + root.h);
-  const groups = [...layout.inside.values()].filter(({ h }) => h > 22).length;
+  const groups = [...layout.inside.values()].filter(({ h }) => h > 38).length;
   assert.equal(wholeLines(tree, 'left', layout).length, layout.inside.size + groups + 1 + 6, 'a list of several rows has a line as tall as itself');
 });
 test('one tree fills the screen; with others it is as tall as its words, its topic at the top', () => {
@@ -140,17 +140,27 @@ test('one tree fills the screen; with others it is as tall as its words, its top
 test('three levels on one screen: small cards for the third, whole names in columns, each group apart from the next', () => {
   const below = [5, 6, 4, 5, 6, 5, 5, 5, 6, 7, 3, 4, 4];
   const nodes = [card('root', null, 0, 0), ...below.map((_, i) => card(`a${i}`, 'root', 400, i * 100))], tree = new LevelTree('root', nodes, [], 'right');
-  const small = { across: 3, each: smallCard(230) }, columns = flowColumns(2500, true, 'short', small);
+  const small = { across: 3, each: 230 }, columns = flowColumns(2500, true, 'short', small);
   assert.ok(leavesRoom(columns, small) && columns.names >= 3 * 230, 'three columns of whole names, and room for the conclusions');
   assert.equal(leavesRoom(flowColumns(1000, true, 'short', small), small), false, 'on 1000 three columns leave the conclusions no room');
-  const rows = { card: id => (id === 'root' ? 180 : 57), names: id => groupHeight(below[Number(id.slice(1))], columns.across) };
-  assert.deepEqual([1, 3, 4, 7].map(n => groupHeight(n, 3)), [22, 22, 48, 74]);
+  const rows = { card: id => (id === 'root' ? 180 : 57), names: id => placeSmall(Array(below[Number(id.slice(1))]).fill(200), small).height };
+  assert.deepEqual([1, 3, 4, 7].map(n => placeSmall(Array(n).fill(200), small).height), [22, 22, 48, 74]);
   const { boxes, inside, height } = flowLayout({ tree, direction: 'right', height: 1173, columns, heights: rows, alone: false });
   assert.ok(height <= 1173, `13 cards with 65 below them fit (${height})`);
   const groups = tree.kids('root').map(id => inside.get(id)), firsts = tree.kids('root').map(id => boxes.get(id));
   groups.slice(1).forEach((box, i) => assert.ok(box.y - groups[i].y - groups[i].h >= 12, 'groups are further apart than the cards in them'));
   firsts.slice(1).forEach((box, i) => assert.ok(box.y - firsts[i].y - firsts[i].h >= 5));
   assert.equal(new Set(groups.map(({ x, w }) => `${x} ${w}`)).size, 1, 'the columns of all groups are aligned');
+});
+test('a long name is read whole: it takes two small columns, or two lines where there is one column; it does not widen all the others', () => {
+  const names = [100, 120, 130, 140, 150, 160, 400], [longest, most] = smallCards(names);
+  assert.deepEqual([longest, most], [400, 150]);
+  assert.deepEqual(plain(smallCards([200, 201, 205])), [205], 'names of about one length stand in even columns');
+  const { places, height } = placeSmall(names, { across: 3, each: 150 });
+  assert.deepEqual(plain(places), [1, 1, 1, 1, 1, 2, 3].map(span => ({ span, lines: 1 })));
+  assert.equal(height, 4 * 22 + 3 * 4, 'three, two, one of two columns, one of three');
+  assert.deepEqual(plain(placeSmall([400, 100], { across: 1, each: 264 })), { places: [{ span: 1, lines: 2 }, { span: 1, lines: 1 }], height: 38 + 4 + 22 });
+  assert.equal(leavesRoom(flowColumns(1100, true, 'short', { across: 1, each: 400 }), { across: 1, each: 400 }), false, 'a wide column needs a wide window');
 });
 test('the trees of a map follow each other in one column; topics without cards are rows close together; what is not a tree stays free', () => {
   const tree = (x, y, loose) => ({ at: { x, y }, layout: { width: 800, height: 400, loose } });

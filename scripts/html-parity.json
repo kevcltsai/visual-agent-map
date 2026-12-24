@@ -1,0 +1,947 @@
+{
+  "inNotes": [
+    "vam-figure",
+    "vam-figure-svg",
+    "vam-figure-note"
+  ],
+  "built": {
+    "vam-relation-": [
+      "supports",
+      "contradicts",
+      "verifies",
+      "derives_from",
+      "related",
+      "prerequisite"
+    ],
+    "is-": [
+      "issue",
+      "book"
+    ],
+    "is-side-": [
+      "left",
+      "right",
+      "up",
+      "down"
+    ]
+  },
+  "notInPage": [
+    {
+      "why": "ai",
+      "note": "The AI chat of the map and of one card, and what an AI proposes or asks there.",
+      "names": [
+        "is-preview",
+        "vam-ai-*",
+        "vam-analysis-add",
+        "vam-analysis-banner",
+        "vam-analysis-form",
+        "vam-analysis-issue",
+        "vam-analysis-mode",
+        "vam-analysis-note",
+        "vam-analysis-outline",
+        "vam-analysis-placement",
+        "vam-analysis-placement-option",
+        "vam-analysis-remove",
+        "vam-analysis-review",
+        "vam-analysis-row",
+        "vam-analysis-step",
+        "vam-analysis-steps",
+        "vam-analysis-title",
+        "vam-annotation*",
+        "vam-batch-*",
+        "vam-chat-*",
+        "vam-hover-research*",
+        "vam-integration-*",
+        "vam-just-done*",
+        "vam-map-chat*",
+        "vam-merge-*",
+        "vam-model-*",
+        "vam-multi-research*",
+        "vam-next-*",
+        "vam-plan-*",
+        "vam-prompt-*",
+        "vam-proposal*",
+        "vam-put-back-*",
+        "vam-research-*",
+        "vam-run-*",
+        "vam-setup-*",
+        "vam-structure-*",
+        "vam-suggest-*",
+        "vam-topic-chat*"
+      ]
+    },
+    {
+      "why": "book",
+      "note": "Starting, writing and reading a picture book; its own file has its own check.",
+      "names": [
+        "vam-book-*"
+      ]
+    },
+    {
+      "why": "window",
+      "note": "Dialogs, lists, menus, settings, the outline and other tabs beside the map.",
+      "names": [
+        "vam-callout-*",
+        "vam-choice-*",
+        "vam-conflict-*",
+        "vam-debug-*",
+        "vam-disclosure*",
+        "vam-editor-*",
+        "vam-example-*",
+        "vam-feedback-*",
+        "vam-field*",
+        "vam-manage-*",
+        "vam-map-search*",
+        "vam-map-sources*",
+        "vam-menu-*",
+        "vam-mermaid-*",
+        "vam-modal-*",
+        "vam-more-options*",
+        "vam-note-style*",
+        "vam-outline-*",
+        "vam-picker-*",
+        "vam-plain-template*",
+        "vam-presentation-*",
+        "vam-progress-*",
+        "vam-recent-*",
+        "vam-related-back",
+        "vam-related-back-to",
+        "vam-related-list",
+        "vam-related-map",
+        "vam-related-mark",
+        "vam-related-name",
+        "vam-related-root",
+        "vam-related-row",
+        "vam-related-say",
+        "vam-related-why",
+        "vam-related-window",
+        "vam-relation-list",
+        "vam-relation-row",
+        "vam-relation-title",
+        "vam-removed-*",
+        "vam-review-*",
+        "vam-ribbon-*",
+        "vam-setting*",
+        "vam-share-*",
+        "vam-shortcuts*",
+        "vam-social-*",
+        "vam-sources-*",
+        "vam-style-card",
+        "vam-style-card-body",
+        "vam-style-card-label",
+        "vam-style-chip",
+        "vam-style-chips",
+        "vam-style-choice",
+        "vam-style-choice-line",
+        "vam-style-choice-panel",
+        "vam-style-choice-text",
+        "vam-style-popover",
+        "vam-style-popover-branch",
+        "vam-style-popover-choice",
+        "vam-style-popover-choices",
+        "vam-style-popover-color",
+        "vam-style-popover-label",
+        "vam-style-popover-row",
+        "vam-style-row",
+        "vam-style-sample",
+        "vam-style-sample-caption",
+        "vam-style-tag",
+        "vam-style-unused",
+        "vam-template-*",
+        "vam-thumb-*",
+        "vam-topic-kinds",
+        "vam-topic-link-form",
+        "vam-topic-link-input",
+        "vam-topic-link-item",
+        "vam-topic-link-list",
+        "vam-topic-link-menu",
+        "vam-topic-link-open",
+        "vam-topic-link-remove",
+        "vam-topic-link-row",
+        "vam-topic-link-status",
+        "vam-topic-markdown",
+        "vam-topic-marker-group",
+        "vam-topic-markers",
+        "vam-topic-modal",
+        "vam-topic-panel",
+        "vam-topic-tree",
+        "vam-topic-tree-heading",
+        "vam-topic-tree-row",
+        "vam-usage-*"
+      ]
+    },
+    {
+      "why": "edit",
+      "note": "The buttons, handles, fields and drop marks that change cards, lines, frames, texts and pictures.",
+      "names": [
+        "is-align-left",
+        "is-cut",
+        "is-draggable",
+        "is-drop-target",
+        "is-empty",
+        "is-image-drop",
+        "is-inline-editable",
+        "is-linking",
+        "is-marquee-hit",
+        "is-marquee-remove",
+        "is-multi-selected",
+        "is-picked",
+        "is-placing",
+        "is-reparent-target",
+        "is-selecting",
+        "is-wrapped",
+        "vam-actions",
+        "vam-anchor-choice",
+        "vam-anchor-choices",
+        "vam-anchor-crosshair",
+        "vam-anchor-move-link",
+        "vam-anchor-note-input",
+        "vam-anchor-pick-list",
+        "vam-anchor-pick-row",
+        "vam-anchor-pick-taken",
+        "vam-annotated-note-hint",
+        "vam-annotated-note-input",
+        "vam-boundary-label-input",
+        "vam-canvas-image-handle",
+        "vam-card-edge",
+        "vam-card-edge-ai",
+        "vam-card-edge-button",
+        "vam-card-frame-actions",
+        "vam-card-frame-box",
+        "vam-card-frame-error",
+        "vam-card-frame-ghost",
+        "vam-card-frame-handle",
+        "vam-card-frame-hint",
+        "vam-card-frame-label",
+        "vam-card-frame-modal",
+        "vam-card-frame-position",
+        "vam-card-frame-positions",
+        "vam-card-frame-stage",
+        "vam-card-frame-tool",
+        "vam-card-frame-tools",
+        "vam-card-resize-corner",
+        "vam-card-summary-input",
+        "vam-card-tool-more",
+        "vam-controls-sep",
+        "vam-image-action",
+        "vam-image-action-buttons",
+        "vam-image-action-field",
+        "vam-image-action-header",
+        "vam-image-action-icon",
+        "vam-image-action-pill",
+        "vam-image-action-popover",
+        "vam-image-action-status",
+        "vam-knowledge-ref-remove",
+        "vam-marquee",
+        "vam-name-input",
+        "vam-picture-swap",
+        "vam-place-hint",
+        "vam-place-hint-esc",
+        "vam-relation-hit",
+        "vam-relation-swatch",
+        "vam-relation-tools",
+        "vam-select-toggle",
+        "vam-select-toggle-key",
+        "vam-select-toggle-segment",
+        "vam-selection-bar",
+        "vam-selection-key",
+        "vam-selection-sep",
+        "vam-selection-why",
+        "vam-summary-input",
+        "vam-text-add",
+        "vam-text-node-input",
+        "vam-text-node-links",
+        "vam-text-node-measure",
+        "vam-text-node-promote",
+        "vam-text-probe",
+        "vam-text-resize",
+        "vam-tools-mini",
+        "vam-tools-select",
+        "vam-tools-select-icon",
+        "vam-tree-grip"
+      ]
+    },
+    {
+      "why": "ai",
+      "note": "Cards, titles and trees an AI is proposing or writing, the lock against it, and the way to raise a card's trust.",
+      "names": [
+        "data-tree-change=affected",
+        "has-title-suggestion",
+        "has-topic-chat",
+        "is-chat-located",
+        "vam-anchor-preview-note",
+        "vam-card-ai-lock",
+        "vam-card-ai-lock-label",
+        "vam-card-lock-pill",
+        "vam-card-lock-unlock",
+        "vam-card-title-suggestion",
+        "vam-card-title-suggestion-buttons",
+        "vam-card-title-suggestion-reason",
+        "vam-card-title-suggestion-title",
+        "vam-change-tag",
+        "vam-edge-hot",
+        "vam-growing",
+        "vam-growing-card",
+        "vam-growing-edges",
+        "vam-growing-line",
+        "vam-growing-lines",
+        "vam-growing-spinner",
+        "vam-growing-stage",
+        "vam-growing-status",
+        "vam-growing-summary",
+        "vam-growing-title",
+        "vam-growing-under",
+        "vam-legend-raise",
+        "vam-plain-first",
+        "vam-plain-more",
+        "vam-plain-num",
+        "vam-plain-update",
+        "vam-plain-word",
+        "vam-relation-hot",
+        "vam-task-input",
+        "vam-tree-picker",
+        "vam-tree-picker-row",
+        "vam-tree-picker-start",
+        "vam-tree-picker-title",
+        "vam-tree-proposal-acts",
+        "vam-tree-proposal-title"
+      ]
+    },
+    {
+      "why": "running",
+      "note": "The state of a research, a book or a picture that is being made, waits or failed, and the stop and retry buttons.",
+      "names": [
+        "data-status=queued",
+        "data-status=running",
+        "has-run-stop",
+        "is-notes-loading",
+        "vam-background-notice-action",
+        "vam-background-notice-text",
+        "vam-badge-new",
+        "vam-card-error",
+        "vam-card-error-details",
+        "vam-card-error-report",
+        "vam-card-loading-bars",
+        "vam-card-preview-label",
+        "vam-card-source",
+        "vam-card-source-icon",
+        "vam-card-source-text",
+        "vam-card-sources",
+        "vam-card-tool-stop",
+        "vam-done-glow",
+        "vam-image-working",
+        "vam-image-working-chip",
+        "vam-loading-bar",
+        "vam-map-load-status",
+        "vam-node-rerun",
+        "vam-node-stop",
+        "vam-status",
+        "vam-status-blocked",
+        "vam-status-completed",
+        "vam-status-error",
+        "vam-status-failed",
+        "vam-status-idea",
+        "vam-status-preview",
+        "vam-status-queued",
+        "vam-status-running",
+        "vam-status-stale",
+        "vam-status-stopped",
+        "vam-status-waiting",
+        "vam-task-cancel",
+        "vam-task-preview"
+      ]
+    },
+    {
+      "why": "window",
+      "note": "The header, dialogs and forms round the map, and Obsidian's own ways of working on it: search marks, focus, one branch alone, presenting.",
+      "names": [
+        "data-presenting",
+        "data-type=visual-agent-map-outline",
+        "data-type=visual-agent-map-view",
+        "is-focus-empty",
+        "is-focus-mode",
+        "is-presenting",
+        "is-search-current",
+        "is-search-match",
+        "is-temp-open",
+        "vam-advanced",
+        "vam-block-row",
+        "vam-block-status-error",
+        "vam-branch-focus",
+        "vam-branch-focus-key",
+        "vam-branch-focus-label",
+        "vam-canvas-controls",
+        "vam-card-search",
+        "vam-card-search-current",
+        "vam-card-search-icon",
+        "vam-card-search-input",
+        "vam-card-search-none",
+        "vam-card-search-row",
+        "vam-card-search-title",
+        "vam-card-search-trail",
+        "vam-collection-actions",
+        "vam-collection-row",
+        "vam-danger-text",
+        "vam-empty",
+        "vam-empty-actions",
+        "vam-empty-state",
+        "vam-exit-focus",
+        "vam-header-fold",
+        "vam-header-sources",
+        "vam-header-wide",
+        "vam-hint",
+        "vam-icon-button",
+        "vam-inspector-section",
+        "vam-inspector-topic",
+        "vam-kind-icon",
+        "vam-knowledge-ref-detail",
+        "vam-knowledge-ref-hint",
+        "vam-knowledge-ref-modal",
+        "vam-map-switcher-current",
+        "vam-map-switcher-icon",
+        "vam-map-title",
+        "vam-map-title-input",
+        "vam-map-tools",
+        "vam-new-map-button",
+        "vam-new-map-icon",
+        "vam-new-map-label",
+        "vam-note-list",
+        "vam-notices-under-header",
+        "vam-relation-description-text",
+        "vam-search-temp-label",
+        "vam-trust-actions",
+        "vam-trust-info",
+        "vam-trust-left",
+        "vam-trust-left-group",
+        "vam-trust-left-kind",
+        "vam-trust-left-more",
+        "vam-trust-left-name",
+        "vam-trust-left-next",
+        "vam-trust-left-row",
+        "vam-trust-left-source",
+        "vam-trust-left-which",
+        "vam-trust-left-why",
+        "vam-trust-levels",
+        "vam-trust-modal",
+        "vam-trust-note",
+        "vam-trust-pick",
+        "vam-trust-pick-head",
+        "vam-trust-pick-own",
+        "vam-trust-pick-row",
+        "vam-trust-pick-title",
+        "vam-trust-raise-title"
+      ]
+    },
+    {
+      "why": "notes",
+      "note": "How Obsidian shows a note of its own; the page has its own text styles and leaves the program's marks out of a note.",
+      "names": [
+        "data-callout=vam-book",
+        "data-callout=vam-review",
+        "data-callout=vam-trial",
+        "is-phone",
+        "vam-internal-marker-line",
+        "vam-internal-marker-only",
+        "vam-link-scope",
+        "vam-picture-paragraph",
+        "vam-reference-sources"
+      ]
+    },
+    {
+      "why": "book",
+      "note": "The mark on a chapter card whose book has something to settle.",
+      "names": [
+        "vam-card-book-issue"
+      ]
+    },
+    {
+      "why": "old",
+      "note": "Maps of the removed goal feature, and marks of trees that no version draws any more.",
+      "names": [
+        "data-aim-kind=answer",
+        "data-aim-kind=conclusion",
+        "data-aim-kind=question",
+        "data-aim-kind=research",
+        "data-aim-kind=synthesis",
+        "data-aim-kind=topic",
+        "data-tree-role=root",
+        "is-readonly",
+        "vam-aim-actions",
+        "vam-aim-answer-option",
+        "vam-aim-answer-options",
+        "vam-aim-answer-snapshot",
+        "vam-aim-context",
+        "vam-aim-eta",
+        "vam-aim-failure",
+        "vam-aim-hidden",
+        "vam-aim-pending",
+        "vam-aim-pending-state",
+        "vam-aim-question-status",
+        "vam-aim-start",
+        "vam-aim-status-title",
+        "vam-aim-status-value",
+        "vam-aim-statusbar",
+        "vam-aim-topic",
+        "vam-conclusion-background",
+        "vam-edge-convergence",
+        "vam-edge-prompt",
+        "vam-tree-count",
+        "vam-tree-kind-label",
+        "vam-tree-tag"
+      ]
+    },
+    {
+      "why": "viewer",
+      "note": "The page's canvas is vam-workspace, its tokens stand on :root, a card's links are in its side panel, its name for a screen reader is an aria-label.",
+      "names": [
+        "vam-canvas",
+        "vam-card-label",
+        "vam-card-links",
+        "vam-export-measure",
+        "vam-node-tools-meta",
+        "vam-reader-toggle",
+        "vam-tokens"
+      ]
+    },
+    {
+      "why": "viewer",
+      "note": "The page's legend always stands in the first corner; a line in a ring has no name at all where the map hides it; the page lights a line, not its two cards; a card's buttons always stand above it.",
+      "names": [
+        "data-corner",
+        "data-corner=bottom-right",
+        "is-below",
+        "is-low",
+        "is-relation-end",
+        "is-ring-quiet"
+      ]
+    },
+    {
+      "why": "running",
+      "note": "The marks over a card while a proofread writes or checks it, and what it leaves the owner to look at again (答案已改變, 可能過時); 查不到來源 is in the page.",
+      "names": [
+        "is-answer",
+        "is-checking",
+        "is-outdated"
+      ]
+    },
+    {
+      "why": "ai",
+      "note": "Cards an AI only proposes in a review of the structure.",
+      "names": [
+        "vam-structure-suggested"
+      ]
+    },
+    {
+      "why": "running",
+      "note": "The card the writing of a picture book is at.",
+      "names": [
+        "vam-book-working"
+      ]
+    },
+    {
+      "why": "viewer",
+      "note": "The page has an outline of its own (viewer.css), which uses this name too.",
+      "names": [
+        "vam-outline-tree"
+      ]
+    }
+  ],
+  "notYet": [
+    {
+      "what": "逐層看, the view that reads a map layer by layer.",
+      "who": "Leon",
+      "names": [
+        "has-levels",
+        "has-suggestions",
+        "is-down",
+        "is-flow",
+        "is-in-levels",
+        "is-next",
+        "is-reading-card",
+        "vam-card-name",
+        "vam-level-card",
+        "vam-level-check",
+        "vam-level-dots",
+        "vam-level-inside",
+        "vam-level-layer",
+        "vam-level-line",
+        "vam-level-line-path",
+        "vam-level-lines",
+        "vam-level-main",
+        "vam-level-menu",
+        "vam-level-menu-in",
+        "vam-level-more",
+        "vam-level-pick",
+        "vam-level-read",
+        "vam-level-said",
+        "vam-level-small",
+        "vam-level-small-name",
+        "vam-level-status",
+        "vam-level-switch",
+        "vam-level-tag",
+        "vam-level-title",
+        "vam-level-tree",
+        "vam-read-above",
+        "vam-read-card",
+        "vam-read-card-points",
+        "vam-read-card-said",
+        "vam-read-dot",
+        "vam-read-empty",
+        "vam-read-failed",
+        "vam-read-flow",
+        "vam-read-fold",
+        "vam-read-fold-said",
+        "vam-read-head",
+        "vam-read-here",
+        "vam-read-hold",
+        "vam-read-inside",
+        "vam-read-inside-parts",
+        "vam-read-kind",
+        "vam-read-line",
+        "vam-read-list",
+        "vam-read-own",
+        "vam-read-page",
+        "vam-read-paper",
+        "vam-read-paper-in",
+        "vam-read-part",
+        "vam-read-part-names",
+        "vam-read-parts",
+        "vam-read-path",
+        "vam-read-pick",
+        "vam-read-pick-list",
+        "vam-read-points",
+        "vam-read-to-text",
+        "vam-read-tools",
+        "vam-read-why"
+      ],
+      "growing": "Being redesigned; what it gains until it is ported may join this group.",
+      "family": [
+        "vam-level-",
+        "vam-read-",
+        "has-levels",
+        "has-suggestions",
+        "is-in-levels",
+        "vam-card-name",
+        "is-flow",
+        "is-next",
+        "is-reading-card",
+        "is-down"
+      ]
+    },
+    {
+      "what": "The tone tabs beside a tree, with the text each tab gives its cards.",
+      "who": "Leon",
+      "names": [
+        "vam-plain-bar",
+        "vam-plain-c0",
+        "vam-plain-c1",
+        "vam-plain-c2",
+        "vam-plain-c3",
+        "vam-plain-held",
+        "vam-plain-label",
+        "vam-plain-line",
+        "vam-plain-tabs",
+        "vam-plain-tone"
+      ]
+    },
+    {
+      "what": "Clicking a point of a picture to hide its topics, and the button that shows them again.",
+      "who": "Leon",
+      "names": [
+        "is-topics-hidden",
+        "vam-anchor-tip-links",
+        "vam-annotated-showall"
+      ]
+    },
+    {
+      "what": "The preview that opens when the pointer rests on a card.",
+      "who": "Leon",
+      "names": [
+        "vam-hover-card",
+        "vam-hover-cover",
+        "vam-hover-image",
+        "vam-hover-image-grid",
+        "vam-hover-label",
+        "vam-hover-markdown",
+        "vam-hover-table",
+        "vam-hover-why"
+      ]
+    },
+    {
+      "what": "The faded look of a card that a finished picture book leaves out, on the map of that book.",
+      "who": "Leon",
+      "names": [
+        "vam-book-out"
+      ]
+    }
+  ],
+  "types": {
+    "MapDocument": "map-model.ts",
+    "TopicRelation": "map-model.ts",
+    "MapNode": "map-graph.ts",
+    "Note": "core/repository-note-types.ts",
+    "ImageItem": "experiences/visual-map/canvas-items.ts",
+    "BoundaryItem": "experiences/visual-map/canvas-items.ts",
+    "TextItem": "experiences/visual-map/canvas-items.ts",
+    "SummaryItem": "experiences/visual-map/canvas-items.ts",
+    "ImageAnchor": "experiences/visual-map/canvas-items.ts",
+    "AnchorRelation": "experiences/visual-map/canvas-items.ts",
+    "AnnotatedImageItem": "experiences/visual-map/canvas-items.ts"
+  },
+  "fields": {
+    "MapDocument.title": "title",
+    "MapDocument.nodes": "nodes",
+    "MapDocument.viewport": "viewport",
+    "MapDocument.layout": "layout",
+    "MapDocument.topicRelations": "relations",
+    "MapDocument.canvasItems": "images",
+    "MapDocument.knowledgeRefs": "refs",
+    "MapDocument.version": {
+      "why": "viewer"
+    },
+    "MapDocument.id": {
+      "why": "viewer"
+    },
+    "MapDocument.outputLanguage": {
+      "why": "ai"
+    },
+    "MapDocument.aiMode": {
+      "why": "ai"
+    },
+    "MapDocument.detailTemplateId": {
+      "why": "ai"
+    },
+    "MapDocument.toneId": {
+      "why": "ai"
+    },
+    "MapDocument.aim": {
+      "why": "old"
+    },
+    "MapDocument.argumentMap": {
+      "why": "old"
+    },
+    "MapDocument.bookPipeline": {
+      "why": "book"
+    },
+    "MapDocument.bookPipelines": {
+      "why": "book"
+    },
+    "MapDocument.activeBookId": {
+      "why": "book"
+    },
+    "MapDocument.removedBranches": {
+      "why": "edit"
+    },
+    "MapDocument.plainTabs": {
+      "notYet": "The tone tabs beside a tree"
+    },
+    "TopicRelation.kind": "kind",
+    "TopicRelation.from": "from",
+    "TopicRelation.to": "to",
+    "TopicRelation.description": "description",
+    "MapNode.id": "id",
+    "MapNode.parentId": "parentId",
+    "MapNode.x": "x",
+    "MapNode.y": "y",
+    "MapNode.collapsed": "collapsed",
+    "MapNode.width": "width",
+    "MapNode.height": "height",
+    "MapNode.layout": "layout",
+    "MapNode.afterTextId": "afterTextId",
+    "MapNode.treeKind": "treeKind",
+    "MapNode.path": {
+      "why": "notes"
+    },
+    "MapNode.suggestionsLeft": {
+      "why": "ai"
+    },
+    "MapNode.aimKind": {
+      "why": "old"
+    },
+    "MapNode.aimQuestion": {
+      "why": "old"
+    },
+    "MapNode.aimConvergesFromNodeIds": {
+      "why": "old"
+    },
+    "MapNode.aimDismissedQuestionRequestIds": {
+      "why": "old"
+    },
+    "Note.title": "title",
+    "Note.summary": "summary",
+    "Note.detail": "detailHtml",
+    "Note.status": "status",
+    "Note.topicKind": "kind",
+    "Note.hypothesisLeaning": "leaning",
+    "Note.hypothesisStrength": "strength",
+    "Note.markers": "markers",
+    "Note.links": "links",
+    "Note.color": "color",
+    "Note.style": "style",
+    "Note.preview": "summary",
+    "Note.previewSection": "summary",
+    "Note.researchDepthMark": "depth",
+    "Note.researchOverview": "depth",
+    "Note.researchOutline": "depth",
+    "Note.researchUnsourced": "unsourced",
+    "Note.researchChecked": "trust",
+    "Note.webBasis": "trust",
+    "Note.researchRetrievedAt": "trust",
+    "Note.prompt": {
+      "why": "ai"
+    },
+    "Note.rules": {
+      "why": "ai"
+    },
+    "Note.thinkingOrigin": {
+      "why": "ai"
+    },
+    "Note.newFindings": {
+      "why": "ai"
+    },
+    "Note.previewInitialized": {
+      "why": "ai"
+    },
+    "Note.summaryNeverWritten": {
+      "why": "ai"
+    },
+    "Note.previewAutoHash": {
+      "why": "ai"
+    },
+    "Note.detailAiHash": {
+      "why": "ai"
+    },
+    "Note.summaryAiHash": {
+      "why": "ai"
+    },
+    "Note.summaryTextHash": {
+      "why": "ai"
+    },
+    "Note.alignedTo": {
+      "why": "ai"
+    },
+    "Note.model": {
+      "why": "ai"
+    },
+    "Note.reasoning": {
+      "why": "ai"
+    },
+    "Note.researchMode": {
+      "why": "ai"
+    },
+    "Note.visualMode": {
+      "why": "ai"
+    },
+    "Note.detailTemplateId": {
+      "why": "ai"
+    },
+    "Note.toneId": {
+      "why": "ai"
+    },
+    "Note.detailFormatIssues": {
+      "why": "ai"
+    },
+    "Note.titleSuggestion": {
+      "why": "ai"
+    },
+    "Note.aiLocked": {
+      "why": "ai"
+    },
+    "Note.contentLanguage": {
+      "why": "notes"
+    },
+    "Note.headingLanguage": {
+      "why": "notes"
+    },
+    "Note.detailLead": {
+      "why": "notes"
+    },
+    "Note.visualReferences": {
+      "why": "notes"
+    },
+    "Note.noteStyle": {
+      "why": "notes"
+    },
+    "Note.mapId": {
+      "why": "notes"
+    },
+    "Note.topicId": {
+      "why": "notes"
+    },
+    "Note.topicState": {
+      "why": "notes"
+    },
+    "Note.sourcePaths": {
+      "why": "notes"
+    },
+    "Note.referencePaths": {
+      "why": "notes"
+    },
+    "Note.lastError": {
+      "why": "running"
+    },
+    "Note.bookSettings": {
+      "why": "book"
+    },
+    "Note.bookSourceCheck": {
+      "why": "book"
+    },
+    "Note.bookTokenLimit": {
+      "why": "book"
+    },
+    "Note.bookReadingMinutes": {
+      "why": "book"
+    },
+    "Note.bookKind": {
+      "why": "book"
+    },
+    "Note.bookKindUnreadable": {
+      "why": "book"
+    },
+    "ImageItem.id": "id",
+    "ImageItem.path": "asset",
+    "ImageItem.x": "x",
+    "ImageItem.y": "y",
+    "ImageItem.w": "w",
+    "ImageItem.h": "h",
+    "ImageItem.kind": "free",
+    "BoundaryItem.id": "id",
+    "BoundaryItem.members": "members",
+    "BoundaryItem.label": "label",
+    "BoundaryItem.kind": "boundaries",
+    "TextItem.id": "id",
+    "TextItem.text": "text",
+    "TextItem.parentId": "parentId",
+    "TextItem.x": "x",
+    "TextItem.y": "y",
+    "TextItem.links": "links",
+    "TextItem.width": "width",
+    "TextItem.kind": "textNodes",
+    "SummaryItem.id": "id",
+    "SummaryItem.parentId": "parentId",
+    "SummaryItem.members": "members",
+    "SummaryItem.text": "text",
+    "SummaryItem.kind": "summaries",
+    "ImageAnchor.id": "id",
+    "ImageAnchor.at": "x",
+    "ImageAnchor.note": "note",
+    "AnchorRelation.kind": "kind",
+    "AnchorRelation.from": "anchor",
+    "AnchorRelation.to": "topic",
+    "AnchorRelation.description": "description",
+    "AnchorRelation.ring": "ring",
+    "AnnotatedImageItem.id": "id",
+    "AnnotatedImageItem.path": "asset",
+    "AnnotatedImageItem.x": "x",
+    "AnnotatedImageItem.y": "y",
+    "AnnotatedImageItem.w": "w",
+    "AnnotatedImageItem.h": "h",
+    "AnnotatedImageItem.note": "note",
+    "AnnotatedImageItem.topicId": "topic",
+    "AnnotatedImageItem.anchors": "anchors",
+    "AnnotatedImageItem.relations": "links",
+    "AnnotatedImageItem.kind": "images",
+    "AnnotatedImageItem.noteByAi": {
+      "why": "ai"
+    }
+  }
+}

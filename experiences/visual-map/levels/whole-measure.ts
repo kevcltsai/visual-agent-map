@@ -1,21 +1,24 @@
 // How tall the cards of 逐層看 are with their words, which only the page itself can say, and the whole map laid out with that.
 import type { MapDocument } from "../../../map-model";
 import type { LayoutKind } from "../../../map-layout";
-import { drawFace } from "./level-face";
+import { drawFace, type LevelCard } from "./level-face";
 import { statusOf, type LevelCards } from "./level-cards";
 import type { LevelTree } from "./level-tree";
 import {
   acrossUnder,
+  eachOf,
   flowColumns,
   flowLayout,
-  groupHeight,
   leavesRoom,
+  LISTS,
   looseLayout,
   looseWidth,
   noWider,
   MOST_COLUMNS,
-  smallCard,
+  placeSmall,
   SMALLER,
+  smallCards,
+  smallHeight,
   type SmallCards,
   type TopicSize
 } from "./flow-layout";
@@ -25,6 +28,9 @@ import { LEVEL_FOOT, LEVEL_TOP, saidLayout, type Heights, type LevelBox, type Wh
 
 /** The tabs of a tree (plain-tab-bar.ts) stand right of it. */
 export const BESIDE = 40;
+/** The title of a topic with what is around its words, and one line of its conclusion. */
+const TOPIC_AROUND = 120;
+const TOPIC_LINE = 25.6;
 
 /** What the trees of a map have in common, so that they look the same. */
 export interface SameForAll {
@@ -36,42 +42,14 @@ export interface SameForAll {
   zoom: number;
   /** The most lines of a conclusion. */
   lines?: number;
+  /** The same for the topic, which gives way first. */
+  topicLines?: number;
   /** No card that stands alone is wider than the trees around it. */
   widest?: number;
 }
 interface Drawn {
   tree: LevelTree;
   direction: LayoutKind;
-}
-
-/** What is in a card: a small card for each card below it, `across` of them side by side, or the names of the parts of its text. */
-export function drawInside(
-  parent: HTMLElement,
-  cards: Pick<LevelCards, "of">,
-  id: string,
-  { x, y, w, h }: LevelBox,
-  across: number,
-  openPart: (event: MouseEvent, part: string) => void = () => {}
-): HTMLElement {
-  const el = parent.createDiv("vam-level-inside");
-  Object.assign(el.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
-  const { below, parts } = cards.of(id);
-  if (below.length) {
-    const group = el.createDiv("vam-level-small");
-    group.style.setProperty("--vam-across", String(across));
-    for (const { id: kid } of below) {
-      const card = cards.of(kid);
-      const face = drawFace(group, card, {
-        box: { x: 0, y: 0, w: w / across, h: 22 },
-        face: "name",
-        font: 13,
-        more: card.below.length
-      });
-      // The grid of the group places it.
-      for (const side of ["left", "top", "width", "height"]) face.style.removeProperty(side);
-    }
-  } else if (parts.length) drawNames(el.createDiv("vam-read-inside-parts"), parts, openPart, shortName);
-  return el;
 }
 
 export class WholeMeasure {
@@ -81,58 +59,122 @@ export class WholeMeasure {
     private readonly cards: LevelCards,
     private readonly layer: () => HTMLElement
   ) {}
+  /** While the sizes are chosen nothing on the map changes, and reading a card with its note takes its time. */
+  private seen: Map<string, LevelCard> | null = null;
+  private of(id: string): LevelCard {
+    const card = this.seen?.get(id) ?? this.cards.of(id);
+    this.seen?.set(id, card);
+    return card;
+  }
+  /** What is in a card: a small card for each card below it, in `across` columns, or the names of the parts of its text. */
+  drawInside(
+    parent: HTMLElement,
+    id: string,
+    { x, y, w, h }: LevelBox,
+    across: number,
+    openPart: (event: MouseEvent, part: string) => void = () => {}
+  ): HTMLElement {
+    const el = parent.createDiv("vam-level-inside");
+    Object.assign(el.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+    const { below, parts } = this.of(id);
+    if (below.length) {
+      const group = el.createDiv("vam-level-small");
+      group.style.setProperty("--vam-across", String(across));
+      const { places } = placeSmall(this.namesOf(id), { across, each: eachOf(w, across) });
+      below.forEach(({ id: kid }, i) => {
+        const card = this.of(kid);
+        const { span, lines } = places[i];
+        const face = drawFace(group, card, {
+          box: { x: 0, y: 0, w: w / across, h: smallHeight(1) },
+          face: "name",
+          font: 13,
+          more: card.below.length
+        });
+        // The grid of the group places it.
+        for (const side of ["left", "top", "width", "height"]) face.style.removeProperty(side);
+        if (span > 1) face.style.gridColumn = `span ${span}`;
+        face.toggleClass("is-long", lines > 1);
+      });
+    } else if (parts.length) drawNames(el.createDiv("vam-read-inside-parts"), parts, openPart, shortName);
+    return el;
+  }
   /**
    * What fits the trees of this map on the screen one at a time, three levels each: first the cards move together, then the small cards
-   * take more columns and the topic a narrower one, then everything gets a little smaller. What does not fit even so keeps its size.
+   * take more columns and the topic a narrower one, then everything gets a little smaller, then conclusions are cut short, the topic's
+   * first. What does not fit even so keeps its size and its words.
    */
   sameForAll(trees: readonly Drawn[], viewport: HTMLElement, size: TopicSize): SameForAll {
+    this.seen = new Map();
+    try {
+      return this.choose(trees, viewport, size);
+    } finally {
+      this.seen = null;
+    }
+  }
+  private choose(trees: readonly Drawn[], viewport: HTMLElement, size: TopicSize): SameForAll {
     const alone = trees.length === 1;
-    const third = trees.flatMap(({ tree }) =>
-      tree
-        .kids(tree.rootId)
-        .flatMap(id => this.cards.of(id).below.map(kid => ({ title: kid.title, more: tree.kids(kid.id).length > 0 })))
-    );
-    if (!third.length) return { size, alone, zoom: 1 };
-    const each = smallCard(this.longest(third));
-    const whole: SameForAll = { size, alone, small: { across: 1, each }, zoom: 1 };
+    const firsts = trees.map(({ tree }) => tree.kids(tree.rootId));
+    const names = firsts.flat().flatMap(id => this.namesOf(id));
+    if (!names.length) return { size, alone, zoom: 1 };
+    const wide = smallCards(names);
+    const whole: SameForAll = { size, alone, small: { across: 1, each: wide.at(-1)! }, zoom: 1 };
     const rows = trees.filter(
       ({ tree, direction }) => tree.kids(tree.rootId).length && (direction === "right" || direction === "left")
     );
     const width = viewport.clientWidth - BESIDE,
       room = viewport.clientHeight - LEVEL_TOP - LEVEL_FOOT;
     if (!rows.length || flowColumns(width, true, size).stacked) return whole;
-    let least = { same: whole, tall: Infinity };
-    for (const lines of [undefined, 2, 1])
-      for (const zoom of SMALLER)
-        for (const narrow of [false, true]) {
-          let best = { same: whole, tall: Infinity };
-          for (let across = 1; across <= MOST_COLUMNS; across++) {
-            const small = { across, each, narrow };
-            if (!leavesRoom(flowColumns(width / zoom, true, size, small), small)) continue;
-            const same = { size, alone, small, zoom, lines };
-            const layouts = rows.map(tree => this.flowWhole(tree, viewport, null, { ...same, alone: false }));
-            const tall = Math.max(...layouts.map(layout => layout.height)) * zoom;
-            if (tall < best.tall - 1) best = { same, tall };
+    /** The small cards alone, so that nothing is measured for what cannot fit. */
+    const least = (small: SmallCards): number =>
+      Math.max(
+        ...rows.map(({ tree }) =>
+          tree.kids(tree.rootId).reduce((sum, id) => sum + placeSmall(this.namesOf(id), small).height + LISTS, 0)
+        )
+      ) - LISTS;
+    let nearest = { same: whole, tall: Infinity };
+    for (const cut of size === "short" ? [0, 2, 1] : [0, 3, 2, 1])
+      for (const zoom of SMALLER) {
+        const lines = cut === 3 ? undefined : cut || undefined;
+        const topicLines = !cut
+          ? undefined
+          : size === "above"
+            ? Math.min(3, cut + 1)
+            : Math.max(3, Math.floor((room / zoom - TOPIC_AROUND) / TOPIC_LINE));
+        for (const each of wide)
+          for (const narrow of [false, true]) {
+            let best = { same: whole, tall: Infinity };
+            for (let across = 1; across <= MOST_COLUMNS; across++) {
+              const small = { across, each, narrow };
+              if (!leavesRoom(flowColumns(width / zoom, true, size, small), small)) continue;
+              if ((cut || zoom < 1) && least(small) * zoom > room) continue;
+              const same = { size, alone, small, zoom, lines, topicLines };
+              const layouts = rows.map(tree => this.flowWhole(tree, viewport, null, { ...same, alone: false }));
+              const tall = Math.max(...layouts.map(layout => layout.height)) * zoom;
+              if (tall < best.tall - 1) best = { same, tall };
+            }
+            if (best.tall <= room) return best.same;
+            if (!cut && zoom === 1 && best.tall < nearest.tall - 1) nearest = best;
           }
-          if (best.tall <= room) return best.same;
-          if (!lines && zoom === 1 && best.tall < least.tall - 1) least = best;
-        }
-    return least.same;
+      }
+    return nearest.same;
   }
-  /** The width the longest of these names takes in a small card. */
-  private longest(cards: ReadonlyArray<{ title: string; more: boolean }>): number {
-    const key = JSON.stringify(["longest", cards]);
-    const known = this.heights.get(key);
-    if (known) return known;
-    const probe = this.layer().createDiv("vam-level-inside is-measuring");
-    const names = cards.map(({ title, more }) => ({
-      el: probe.createSpan({ cls: "vam-level-small-name", text: title }),
-      more
-    }));
-    const width = Math.ceil(Math.max(...names.map(({ el, more }) => el.offsetWidth + (more ? 34 : 0)))) + 20;
-    probe.remove();
-    this.heights.set(key, width);
-    return width;
+  /** How wide the names of the cards below this one are on one line, with what else stands in a small card. */
+  private namesOf(id: string): number[] {
+    const below = this.of(id).below.map(kid => {
+      const { title, below: more, status, failed, tag } = this.of(kid.id);
+      const beside =
+        20 + (more.length ? 34 : 0) + (status || failed || this.cards.chipOf(kid.id) ? 20 : 0) + (tag ? 15 : 0);
+      return { title, key: `name|${title}`, beside };
+    });
+    const unknown = below.filter(({ key }) => !this.heights.has(key));
+    if (unknown.length) {
+      const probe = this.layer().createDiv("vam-level-inside is-measuring");
+      const els = unknown.map(({ title }) => probe.createSpan({ cls: "vam-level-small-name", text: title }));
+      const widths = els.map(el => Math.ceil(el.offsetWidth));
+      unknown.forEach(({ key }, i) => this.heights.set(key, widths[i]));
+      probe.remove();
+    }
+    return below.map(({ key, beside }) => this.heights.get(key)! + beside);
   }
   /** How wide the widest tree of the map is, if it has one with cards. */
   widest(
@@ -157,26 +199,27 @@ export class WholeMeasure {
     { tree, direction }: Drawn,
     viewport: HTMLElement,
     map: MapDocument | null,
-    { size, alone, small, zoom, lines, widest }: SameForAll
+    { size, alone, small, zoom, lines, topicLines, widest }: SameForAll
   ): WholeLayout {
     const width = (viewport.clientWidth - BESIDE) / zoom,
       height = (viewport.clientHeight - LEVEL_TOP - LEVEL_FOOT) / zoom + LEVEL_TOP + LEVEL_FOOT;
     const root = tree.rootId;
     if (!tree.kids(root).length) {
-      const columns = noWider(flowColumns(width, this.cards.of(root).parts.length > 0, size, small), widest);
+      const columns = noWider(flowColumns(width, this.of(root).parts.length > 0, size, small), widest);
       const card = looseWidth(columns);
       const names = columns.stacked ? card - 12 : columns.names;
       return { ...looseLayout(root, columns, this.measure(tree, card, null, names, 1, lines)), zoom, lines };
     }
-    const names = tree.kids(root).some(id => tree.kids(id).length || this.cards.of(id).parts.length);
+    const names = tree.kids(root).some(id => tree.kids(id).length || this.of(id).parts.length);
     const columns = flowColumns(width, names, size, small);
     if (columns.stacked || direction === "right" || direction === "left") {
-      const heights = this.measure(tree, columns.card, columns.topic, columns.names, columns.across, lines);
+      const heights = this.measure(tree, columns.card, columns.topic, columns.names, columns.across, lines, topicLines);
       return {
         ...flowLayout({ tree, direction, height, columns, heights, alone }),
         across: columns.across,
         zoom,
-        lines
+        lines,
+        topicLines
       };
     }
     const nodes = new Map(map?.nodes.map(node => [node.id, node]));
@@ -203,19 +246,29 @@ export class WholeMeasure {
     topic: number | null,
     names: number,
     across: number,
-    lines?: number
+    lines?: number,
+    topicLines?: number
   ): Heights {
     const branches = tree.kids(tree.rootId);
     const known = this.heights;
     const isTopic = (id: string): boolean => topic !== null && id === tree.rootId;
     const cardKey = (id: string): string => {
-      const { title, line, look, tag } = this.cards.of(id);
+      const { title, line, look, tag } = this.of(id);
       const root = isTopic(id);
       const status = root && !!this.cards.chipOf(id);
-      return JSON.stringify([root, root ? topic : card, title, line, look, tag?.text, status, lines]);
+      return JSON.stringify([
+        root,
+        root ? topic : card,
+        title,
+        line,
+        look,
+        tag?.text,
+        status,
+        root ? topicLines : lines
+      ]);
     };
     const namesKey = (id: string): string => {
-      const { parts } = this.cards.of(id);
+      const { parts } = this.of(id);
       return JSON.stringify([names, parts]);
     };
     // All at once: measuring one by one would lay the page out anew for each.
@@ -235,28 +288,31 @@ export class WholeMeasure {
         more: 0,
         topic: root,
         whole: true,
-        lines: root ? undefined : lines
+        lines: root ? topicLines : lines
       } as const;
       const box = { x: 0, y: 0, w: root ? topic! : card, h: 0 };
       probe(cardKey(id), () => {
-        const face = drawFace(this.layer(), this.cards.of(id), { ...look, box });
+        const face = drawFace(this.layer(), this.of(id), { ...look, box });
         const chip = root && this.cards.chipOf(id);
         if (chip) face.querySelector(".vam-level-title")?.after(statusOf(chip, face.createSpan()));
         return face;
       });
       if (!root && !tree.kids(id).length)
-        probe(namesKey(id), () => drawInside(this.layer(), this.cards, id, { x: 0, y: 0, w: names, h: 0 }, 1));
+        probe(namesKey(id), () => this.drawInside(this.layer(), id, { x: 0, y: 0, w: names, h: 0 }, 1));
     }
     for (const [key, el] of probes) known.set(key, el.childElementCount ? el.offsetHeight : 0);
     for (const [, el] of probes) el.remove();
     return {
       card: id => known.get(cardKey(id))!,
-      names: id => (tree.kids(id).length ? groupHeight(tree.kids(id).length, across) : known.get(namesKey(id))!)
+      names: id =>
+        tree.kids(id).length
+          ? placeSmall(this.namesOf(id), { across, each: eachOf(names, across) }).height
+          : known.get(namesKey(id))!
     };
   }
   /** The topic says its whole conclusion: it is as tall as that needs. */
   rootHeight(id: string, width: number, room: number): number {
-    const card = this.cards.of(id);
+    const card = this.of(id);
     const key = `${Math.round(width)}|${Math.round(room)}|${card.title}|${card.line}`;
     const known = this.heights.get(key);
     if (known) return known;

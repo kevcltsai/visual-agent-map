@@ -5,8 +5,8 @@
 // Part of `npm run lint` and of the check before a merge. A mark can not be added to the known red ones since origin/main (or --base=<ref>).
 // `--list` prints what is not listed yet, by file.
 // Why not one function every mark must go through: 236 files write on the screen, and moving them all would rewrite the product to get a check.
-// Not seen here: a mark that is only an icon or a colour, a new text in a file of "elsewhere", a text listed as a name though it is a mark
-// (a reviewer sees that line), and whether a mark should be there at all.
+// Not seen here: a mark that is only an icon or a colour, a text written in the code itself, a known text shown in a new place, a new text in a
+// file of "elsewhere", a mark listed as a name, a fact or a run (a reviewer sees that line), and whether a mark should be there at all.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -69,11 +69,12 @@ function isValueOfMark(property, source) {
   return false;
 }
 
-/** Places that keep something on this device, and notices that never go by themselves: each can bring a mark back or leave it there. */
+/** Places that keep something on this device, notices that never go by themselves, and texts whose name is put together while it runs (not found by textsOf). */
 export function keepersOf(code) {
   const source = treeOf(code);
-  const out = { stored: 0, stays: 0 };
+  const out = { stored: 0, stays: 0, built: 0 };
   const visit = node => {
+    if (ts.isTemplateHead(node) && node.text.startsWith("ui.")) out.built++;
     if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
       const name = node.expression.getText(source).split(/[?.]+/).pop();
       const args = node.arguments ?? [];
@@ -148,9 +149,13 @@ export function findProblems({ files, english, list, scenes, base }) {
     ids.add(mark.id);
     if (!KINDS.includes(mark.kind)) problems.push(`${name} needs a "kind": tell (only tells something), act (something the user must decide or repair) or run (there while VAM works).`);
     if ((mark.what ?? "").length < 4) problems.push(`${name} needs "what": what it tells the user.`);
+    if (was.get(mark.id)?.red && !mark.red && mark.kind !== "tell") problems.push(`${name} was red: calling it "${mark.kind}" does not clear it. Give it a way to clear all at once.`);
+    for (const [key, why] of Object.entries(mark.notShown ?? {})) if (!mark.keys.includes(key) || String(why).length < 8) problems.push(`${name}: "notShown" names ${key}; it must be one of its keys and say why no scene shows it.`);
     if (mark.red) {
       if (!mark.red.why || !mark.red.who) problems.push(`${name} is known to be red: say "why" and "who" repairs it.`);
       if (base && !was.get(mark.id)?.red) problems.push(`${name} can not be cleared and is new among the red ones: give it a way to clear all at once instead. Red marks can only become fewer.`);
+      const more = mark.keys.filter(key => was.get(mark.id)?.red && !was.get(mark.id).keys.includes(key));
+      if (more.length) problems.push(`${name} is red and says more than before (${more.join(", ")}): a new text needs a mark of its own that can be cleared.`);
       if (!scenes.has(mark.id) && !mark.red.notTried) problems.push(`${name} is red but ${SCENES} has no scene that shows it: write one, or say in "notTried" why it can not be tried.`);
       continue;
     }
@@ -158,18 +163,20 @@ export function findProblems({ files, english, list, scenes, base }) {
       if (!mark.clear) problems.push(`${name} only tells something, so one press must clear all of them: say in "clear" which control does.`);
       if (!scenes.has(mark.id)) problems.push(`${name} has no scene in ${SCENES}: put 1, 16 and 100 of them on the screen there and show that all go in one go.`);
     } else if ((mark.ends ?? "").length < 8) problems.push(`${name} needs "ends": what makes it go away.`);
+    if (mark.kind === "act" && !scenes.has(mark.id) && (mark.notTried ?? "").length < 8) problems.push(`${name} has no scene in ${SCENES}: show there that a hundred can be dealt with in one go, or say in "notTried" why it can not be tried.`);
     if (mark.kind === "act" && (mark.all ?? "").length < 8) problems.push(`${name} needs "all": how a user deals with a hundred of them at once, or why there is never more than one.`);
   }
 
   for (const [file, code] of files) {
     const now = keepersOf(code);
-    for (const [part, what] of [["stored", "keeps something on this device (saveLocalStorage)"], ["stays", "shows a notice that never goes by itself"]]) {
+    if (elsewhere.has(file)) now.built = 0;
+    for (const [part, what] of [["built", "puts the name of a text together, so it can not be looked up"], ["stored", "keeps something on this device (saveLocalStorage)"], ["stays", "shows a notice that never goes by itself"]]) {
       const known = list[part][file]?.n ?? 0;
       if (now[part] > known) problems.push(`${say(file)} ${what} in ${now[part]} place(s), ${known} listed: say in "${part}" of ${LIST} what it is and how the user gets rid of it.`);
       if (now[part] < known) problems.push(`"${part}" lists ${known} place(s) in ${say(file)}, there are ${now[part]}: correct the number.`);
     }
   }
-  for (const part of ["stored", "stays"]) for (const file of Object.keys(list[part])) if (!files.has(file)) problems.push(`${file} is in "${part}" but does not exist: take it off.`);
+  for (const part of ["stored", "stays", "built"]) for (const file of Object.keys(list[part])) if (!files.has(file)) problems.push(`${file} is in "${part}" but does not exist: take it off.`);
   return { problems, unlisted };
 }
 

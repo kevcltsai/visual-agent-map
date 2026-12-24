@@ -51,6 +51,20 @@ test("red ones can only become fewer", () => {
   assert.deepEqual(problems({ base: list }), []);
 });
 
+test("a red mark can not be renamed away, nor take new texts in", () => {
+  const as = edit => problems({ base: list, list: edited(copy => edit(copy.marks.find(mark => mark.id === "tag-answer"))) }).join("\n");
+  assert.match(as(mark => { delete mark.red; Object.assign(mark, { kind: "act", ends: "the card is opened", all: "open each card one by one" }); }), /was red: calling it "act" does not clear it/);
+  assert.match(as(mark => mark.keys.push("ui.cancel")), /is red and says more than before/);
+});
+
+test("something to act on is tried too, or says why not", () => {
+  assert.match(problems({ list: edited(copy => { delete copy.marks.find(mark => mark.id === "integration").notTried; }) }).join("\n"), /"integration" has no scene/);
+});
+
+test("a text whose name is put together can not slip through", () => {
+  assert.match(problems({ files: added(PAINT, "bar.setText(t(`ui.mood_${kind}`));") }).join("\n"), /puts the name of a text together/);
+});
+
 test("a new place that keeps something, or a notice that never goes, stops", () => {
   assert.match(problems({ files: added(PAINT, 'this.app.saveLocalStorage("x", 1);') }).join("\n"), /keeps something on this device/);
   assert.match(problems({ files: added(PAINT, 'new Notice(text, 0);') }).join("\n"), /never goes by itself/);

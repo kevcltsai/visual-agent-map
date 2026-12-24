@@ -72,6 +72,7 @@
         "experiences/visual-map/run-availability.ts",
         "experiences/visual-map/select-tools.ts",
         "experiences/visual-map/selection-synthesis.ts",
+        "experiences/visual-map/structure-review-control.ts",
         "experiences/visual-map/structure-review-modal.ts",
         "experiences/visual-map/style-popover.ts",
         "experiences/visual-map/suggested-cards/suggestions-modal.ts",
@@ -207,7 +208,6 @@
         "experiences/visual-map/research-write.ts",
         "experiences/visual-map/selection-synthesis-run.ts",
         "experiences/visual-map/session/map-file.ts",
-        "experiences/visual-map/structure-review-control.ts",
         "experiences/visual-map/topic-integration.ts",
         "experiences/visual-map/topic-run.ts"
       ]
@@ -558,7 +558,8 @@
         "ui.structure_review_apply"
       ],
       "ends": "the title is taken or kept",
-      "all": "the bar opens one window with all of them"
+      "all": "the bar opens one window with all of them",
+      "notTried": "drawn by the scene of title-bar; that the window takes or keeps all of them was read in the code"
     },
     {
       "id": "tree-bar",
@@ -610,7 +611,8 @@
         "ui.feedback_report_this"
       ],
       "ends": "the card is tried again",
-      "all": "the button that tries all failed cards again (retry_failed_topics)"
+      "all": "the button that tries all failed cards again (retry_failed_topics)",
+      "notTried": "a run is needed to try again; read in the code"
     },
     {
       "id": "batch-failed",
@@ -623,7 +625,8 @@
         "ui.retry_with_other_provider_0"
       ],
       "ends": "all of them are tried again, or the next run starts",
-      "all": "one button tries all of them again"
+      "all": "one button tries all of them again",
+      "notTried": "a run is needed to try again; read in the code"
     },
     {
       "id": "suggested-cards",
@@ -638,12 +641,13 @@
         "ui.suggested_cards_more_0"
       ],
       "ends": "the card is added or refused; shown only under the card the user selected, and switched off since 2026-12-24",
-      "all": "two buttons under the list: all of them, none of them"
+      "all": "two buttons under the list: all of them, none of them",
+      "notTried": "switched off since 2026-12-24"
     },
     {
       "id": "book-must",
       "what": "what the reader should look at before the book is shared",
-      "kind": "act",
+      "kind": "tell",
       "keys": [
         "ui.book_item_skipped",
         "ui.book_item_unskip",
@@ -655,23 +659,31 @@
         "ui.book_left_hint_self"
       ],
       "ends": "the row is skipped or repaired",
-      "all": "the button above the list lets the AI repair what it can; the rest is skipped row by row"
+      "red": {
+        "why": "what the AI can not repair is skipped row by row",
+        "who": "Leon",
+        "notTried": "drawn by the book bar, which needs a whole book; read in the code"
+      }
     },
     {
       "id": "book-seam",
       "what": "a chapter whose neighbours changed",
-      "kind": "act",
+      "kind": "tell",
       "keys": [
         "ui.book_seam_label",
         "ui.book_seam_reason"
       ],
       "ends": "the menu says the join is fine, or the chapter is written again",
-      "all": "the last step of the book reads all joins"
+      "red": {
+        "why": "each join is said to be fine chapter by chapter",
+        "who": "Leon",
+        "notTried": "needs a whole book; read in the code"
+      }
     },
     {
       "id": "book-left",
       "what": "how many things in a finished book still need a look",
-      "kind": "act",
+      "kind": "tell",
       "keys": [
         "ui.book_bar_chapters_one",
         "ui.book_bar_chapters_0",
@@ -683,7 +695,11 @@
         "ui.book_work_needs_you_0"
       ],
       "ends": "each row of the list under it is skipped or repaired",
-      "all": "same as book-must"
+      "red": {
+        "why": "it only falls when each row of its list is skipped or repaired",
+        "who": "Leon",
+        "notTried": "drawn by the book bar, which needs a whole book; read in the code"
+      }
     },
     {
       "id": "missing-note",
@@ -696,7 +712,8 @@
         "ui.relink_note"
       ],
       "ends": "the note is linked again or the card removed",
-      "all": "several cards can be selected and removed at once"
+      "all": "several cards can be selected and removed at once",
+      "notTried": "needs a whole canvas; read in the code"
     },
     {
       "id": "missing-picture",
@@ -706,7 +723,8 @@
         "ui.card_cover_missing_0"
       ],
       "ends": "another picture is chosen or the picture is taken off",
-      "all": "more than a few only when a whole folder was moved; putting it back ends all of them"
+      "all": "more than a few only when a whole folder was moved; putting it back ends all of them",
+      "notTried": "needs a whole canvas; read in the code"
     },
     {
       "id": "missing-reference",
@@ -716,7 +734,8 @@
         "ui.knowledge_ref_unavailable"
       ],
       "ends": "the reference is removed",
-      "all": "several can be selected and removed at once"
+      "all": "several can be selected and removed at once",
+      "notTried": "needs a whole canvas; read in the code"
     },
     {
       "id": "missing-workspace",
@@ -733,7 +752,8 @@
         "ui.restore_deleted_map"
       ],
       "ends": "a map is opened or the folder is made again",
-      "all": "there is one, in place of the map"
+      "all": "there is one, in place of the map",
+      "notTried": "stands in place of the map; read in the code"
     },
     {
       "id": "integration",
@@ -746,7 +766,8 @@
         "ui.choose_synthesis_direction"
       ],
       "ends": "a direction is chosen, tried again or dropped",
-      "all": "there is one at a time"
+      "all": "there is one at a time",
+      "notTried": "needs a run; read in the code"
     },
     {
       "id": "sources-unreadable",
@@ -756,7 +777,8 @@
         "ui.map_sources_unreadable_description_0"
       ],
       "ends": "the source is removed or can be read again",
-      "all": "only a number on the button of the list of sources"
+      "all": "only a number on the button of the list of sources",
+      "notTried": "only a number on a button; read in the code"
     },
     {
       "id": "other-language",
@@ -766,7 +788,10 @@
         "ui.other_language_0_1",
         "ui.book_quote_0"
       ],
-      "clear": "the notice itself: one for all cards"
+      "clear": "the notice itself: one for all cards",
+      "notShown": {
+        "ui.book_quote_0": "puts marks around each title inside the sentence"
+      }
     },
     {
       "id": "working",
@@ -830,6 +855,16 @@
         "ui.book_bar_fix_again_0_1_2"
       ],
       "ends": "the run ends or is stopped"
+    },
+    {
+      "id": "bars-over-500",
+      "what": "a bar about more than 500 cards comes back after it was closed",
+      "kind": "tell",
+      "keys": [],
+      "red": {
+        "why": "only the last 500 closed hints are remembered (core/closed-hints.ts)",
+        "who": "Leon"
+      }
     }
   ],
   "stored": {
@@ -890,6 +925,12 @@
     "main.ts": {
       "n": 1,
       "what": "progress of moving folders; it closes itself at the end"
+    }
+  },
+  "built": {
+    "experiences/visual-map/book-work-line.ts": {
+      "n": 2,
+      "what": "which chapter the book is working on: goes with the run"
     }
   }
 }

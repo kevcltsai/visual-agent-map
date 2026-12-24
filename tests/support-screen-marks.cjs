@@ -88,7 +88,7 @@ function pressable(screen) {
 
 /**
  * mark: { put?(disk, n), open?(view, plugin, n, again), draw(view) -> element, count(element) -> how many things it still tells,
- * only?: the one control that must do it, where another press ends the mark too }.
+ * says?(text): whether a text belongs to the mark; none may be left either, only?: the one control that must do it, where another press ends the mark too }.
  * Returns { before, left, by, tried }: how many are told, the fewest any way of up to `depth` presses leaves after Obsidian was closed and
  * opened again, and that way. A way
  * that changed or deleted something the user has (a note, a backup) does not count.
@@ -96,7 +96,11 @@ function pressable(screen) {
 function fewestLeft(mark, n, depth = 3) {
   const start = () => { const disk = newDisk(n); mark.put?.(disk, n); return disk; };
   const see = (disk, again) => { const view = openView(disk, (v, p) => mark.open?.(v, p, n, again)); return { view, screen: () => mark.draw(view) }; };
-  const before = mark.count(see(start()).screen());
+  // What the mark says, not only the element its scene counts: a second line under the same mark may not stay behind.
+  const seen = new Set(), look = screen => { for (const text of readable(screen)) seen.add(text); };
+  const told = screen => Math.max(mark.count(screen), textsIn(screen).filter(text => mark.says?.(text)).length ? 1 : 0);
+  const first = see(start()).screen(); look(first);
+  const before = mark.count(first);
   let best = { left: before, by: [] }, tried = 0;
   let ways = [[]];
   for (let step = 0; step < depth && best.left; step++) {
@@ -115,13 +119,17 @@ function fewestLeft(mark, n, depth = 3) {
         const names = [...way, name], done = walk(names);
         tried++;
         if (!done?.same) continue;
-        const now = mark.count(done.at.screen()), later = mark.count(see(done.disk, true).screen()), left = Math.max(now, later);
+        look(done.at.screen());
+        const now = told(done.at.screen()), later = told(see(done.disk, true).screen()), left = Math.max(now, later);
         if (left < best.left) best = { left, by: names };
         next.push(names);
       }
     }
     ways = next;
   }
-  return { before, tried, ...best };
+  return { before, tried, seen, ...best };
 }
+/** Every text a user can read or hover on now: the screen, the open window and the open menu. */
+const textsIn = el => findAll(el, item => shown(item)).flatMap(item => [item.text, item.attrs?.title, item.attrs?.['aria-label'], item.title]).filter(text => typeof text === 'string' && text.trim());
+const readable = screen => [...textsIn(screen), ...opened.flatMap(modal => textsIn(modal.modalEl)), ...menus.flatMap(menu => menu.items.map(item => String(item.title))), ...notices.map(notice => String(notice.message))];
 module.exports = { fewestLeft, openView, words, Notice, openNotices: () => notices };

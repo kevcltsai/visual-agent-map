@@ -13,6 +13,7 @@ export interface PlanGhostSpec {
   parentId: string;
   title: string;
   ref?: string;
+  summary?: string;
 }
 /** One relation a pending plan would add: its two ends are cards on the canvas (their ids) or cards of the same plan (`new:<ref>`). */
 export interface PlanGhostRelation {
@@ -53,7 +54,14 @@ const GAP_Y = 16;
 export function planGhostSpecs(actions: readonly MapChatAction[]): PlanGhostSpec[] {
   return actions.flatMap(action =>
     action.kind === "add_child"
-      ? [{ parentId: action.parentId, title: action.title, ...(action.ref ? { ref: action.ref } : {}) }]
+      ? [
+          {
+            parentId: action.parentId,
+            title: action.title,
+            ...(action.ref ? { ref: action.ref } : {}),
+            ...(action.summary ? { summary: action.summary } : {})
+          }
+        ]
       : []
   );
 }

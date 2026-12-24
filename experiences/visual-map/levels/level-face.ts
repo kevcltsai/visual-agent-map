@@ -34,6 +34,8 @@ export interface LevelCard {
   look: { bold?: string; border?: string; size?: string };
   /** A text block of the map: it has no note and no buttons. */
   text: boolean;
+  /** A card a waiting chat plan would make (planned-cards.ts). */
+  planned?: boolean;
 }
 
 /** The marks of a card, painted as on the map's own card. */
@@ -44,6 +46,7 @@ export function paintCardMarks(el: HTMLElement, card: LevelCard): void {
   if (card.look.size) el.dataset.topicStyleSize = card.look.size;
   if (card.change) el.dataset.treeChange = card.change;
   if (card.status === "error") el.dataset.status = card.status;
+  el.toggleClass("is-planned", !!card.planned);
   paintCardTrust(el, card.note);
   paintCardDepth(el, card.note);
 }
@@ -133,8 +136,7 @@ export function drawFace(parent: HTMLElement, card: LevelCard, given: FaceLook):
   const el = parent.createDiv({
     cls: `vam-node vam-level-card is-${look.face}${look.topic ? " is-root" : ""}${look.more ? " has-more" : ""}${look.whole ? " is-whole" : ""}`,
     attr: {
-      role: "button",
-      tabindex: "-1",
+      ...(card.planned ? {} : { role: "button", tabindex: "-1" }),
       // Where its conclusion is cut short, pointing at the card shows all of it.
       title: look.lines && card.line ? `${card.title}\n${card.line}` : card.title
     }

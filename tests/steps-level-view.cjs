@@ -426,7 +426,7 @@ test('查不到來源: a press on the tag, on the map or in 逐層看, says why,
   const notes = new Map([['a', marked(said)]]), again = [], plugin = { settings: { ...DEFAULT_SETTINGS }, saveSettings: async () => {} };
   const quiet = { isWriting: () => false, isQueued: () => false };
   const el = dom.element('div'), tag = () => dom.find(el, item => item.cls?.includes('is-unsourced'));
-  const marks = new run.CardMarks({ session: () => ({ map: null, notes }), plugin: () => plugin, cardContext: () => ({}), mapCanvas: () => ({ cardEls: new Map([['a', el]]) }), treeProof: () => ({ levels: quiet, tagOf: () => undefined }), view: () => ({ render() {}, researchStatus: { trust: { openPicker: ids => again.push(...ids) } }, edgeLayer: { shownChanges: () => ({ changed: new Set(), affected: new Set() }) }, treeAlignment: { treeChanges: () => ({ changed: new Set(), affected: new Set() }), changeHint: () => '' } }) });
+  const marks = new run.CardMarks({ session: () => ({ map: null, notes }), plugin: () => plugin, cardContext: () => ({}), mapCanvas: () => ({ cardEls: new Map([['a', el]]) }), treeProof: () => ({ levels: quiet, tagOf: () => undefined }), view: () => ({ render() { marks.paintTreeTag(el, 'a'); }, researchStatus: { trust: { openPicker: ids => again.push(...ids) } }, edgeLayer: { shownChanges: () => ({ changed: new Set(), affected: new Set() }) }, treeAlignment: { treeChanges: () => ({ changed: new Set(), affected: new Set() }), changeHint: () => '' } }) });
   // The fake page knows no `:scope >`.
   el.querySelector = selector => dom.find(el, item => item.cls?.split(' ').includes(selector.split('.').pop()));
   marks.paintTreeTag(el, 'a');
@@ -678,6 +678,23 @@ test('a paint puts the switches in place once, and the new viewport has its clas
   const viewport = { ...node('viewport'), parentElement: node('canvas') };
   assert.equal(view.mark(viewport), viewport);
   assert.deepEqual(has, { 'viewport.has-levels': true, 'canvas.is-levels-shown': true, 'canvas.is-calm': true });
+});
+
+test('a switch under the buttons at the lower edge counts as out of sight: the one at the top left takes over', () => {
+  const { LevelSwitch } = replay.load(`${base}/level-switch.ts`, { obsidian }, { getComputedStyle: () => ({ getPropertyValue: () => '24px' }) });
+  let given, tell;
+  class IntersectionObserver { constructor(run, options) { tell = run; given = options; } observe() {} disconnect() {} }
+  const viewportEl = { ownerDocument: { defaultView: { IntersectionObserver } }, parentElement: {}, querySelectorAll: () => [] };
+  const view = new LevelSwitch({ mapCanvas: () => ({ viewportEl }) }, { order: () => ['r'], flows: () => true, readable: () => true });
+  const away = [], bar = { toggleClass() {} };
+  view.draw = () => ({ addClass() {}, toggleClass: (_, on) => away.push(on) });
+  view.keep(new Map([['r', bar]]));
+  assert.equal(given.root, viewportEl);
+  assert.equal(given.rootMargin, '0px 0px -110px', 'the buttons and what the status bar takes');
+  // The browser speaks only when a share passes one of the given numbers: just below one, it must count as out of sight already.
+  const [, whole] = given.threshold;
+  for (const intersectionRatio of [1, whole - 0.005]) tell([{ intersectionRatio, target: bar }]);
+  assert.deepEqual(away, [true, false], 'cut by the edge a little, then more without another word');
 });
 
 test('switches in place are left alone: a change on the map measures no name again and adds no element', () => {

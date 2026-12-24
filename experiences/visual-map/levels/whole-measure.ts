@@ -4,6 +4,7 @@ import type { LayoutKind } from "../../../map-layout";
 import { drawFace, type LevelCard } from "./level-face";
 import { statusOf, type LevelCards } from "./level-cards";
 import type { LevelTree } from "./level-tree";
+import { countBelow } from "./planned-cards";
 import {
   acrossUnder,
   eachOf,
@@ -102,7 +103,7 @@ export class WholeMeasure {
   }
   /** How many cards under this one the whole map leaves out. */
   hidden(id: string, tree: LevelTree): number {
-    return this.folded() && id !== tree.rootId ? this.cards.of(id).below.length : 0;
+    return this.folded() && id !== tree.rootId ? countBelow(this.cards.of(id)) : 0;
   }
   /** What is in a card: a small card for each card below it, in `across` columns, or the names of the parts of its text. */
   drawInside(
@@ -127,7 +128,7 @@ export class WholeMeasure {
           box: { x: 0, y: 0, w: w / across, h: smallHeight(1) },
           face: "name",
           font: tight ? 13 : 14,
-          more: card.below.length
+          more: countBelow(card)
         });
         // The grid of the group places it.
         for (const side of ["left", "top", "width", "height"]) face.style.removeProperty(side);

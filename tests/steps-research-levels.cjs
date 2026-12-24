@@ -1028,7 +1028,7 @@ test('the request for a card with a detailed summary shows it and asks for the s
   const field = extra => taskResponseShape({ ...context, ...extra }, 'zh-TW').schema.properties.summary.description;
   assert.ok(!field({}).includes('一句') && field({ summary: ONE_LINE }).includes('一句'), 'the reply format asks for the same');
   for (const mode of ['task', 'synthesize']) {
-    assert.ok(ask({ mode }).includes('不要縮成一句') && ask({ mode }).includes(PARAGRAPH), mode);
+    assert.ok(ask({ mode }).includes('不要縮成一句') && PARAGRAPH.split(/(?<=。)/).every((sentence, index) => ask({ mode }).includes(`${index + 1}. ${sentence}`)), mode);
     assert.ok(!ask({ mode, summary: ONE_LINE }).includes('不要縮成一句'), mode);
   }
   assert.ok(!ask({ notePreview: undefined }).includes('不要縮成一句'), 'a picture book chapter keeps its own rules');

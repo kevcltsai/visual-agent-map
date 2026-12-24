@@ -1,0 +1,196 @@
+'use strict';
+// Reading stays reading (Kevin, 2026-12-24): only the switch 逐層看｜摘要全開 changes the view of a map. What the AI proposes, adds or
+// changes shows up where the user reads. A new chat action, a new tool that needs the map's own cards or a new place that writes the
+// setting fails here until someone decides about it.
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { readdirSync, readFileSync } = require('node:fs');
+const { join, relative } = require('node:path');
+const { obsidian, plain } = require('./support.cjs');
+const dom = require('./support-dom.cjs');
+const replay = require('./support-replay.cjs');
+const { chatHarness } = require('./support-chat-harness.cjs');
+
+const root = join(__dirname, '..');
+const { MAP_CHAT_ACTION_KINDS, MAP_RUN_ACTIONS } = replay.load('core/steps/map-chat/step.ts', { obsidian });
+const { mapTools, usesMapCards } = replay.load('experiences/visual-map/levels/map-tools.ts');
+
+/** What the user reads: a card open in 逐層看. */
+const settle = h => { h.view.levels.settle(); return [h.view.levels.showing, h.view.levels.readingId]; };
+async function reading() {
+  const h = await chatHarness();
+  h.view.edgeLayer.zonesEl = dom.element('g');
+  h.view.levels.settle();
+  h.view.levels.at = h.ids.a;
+  assert.deepEqual(settle(h), [true, h.ids.a], 'the test starts while a card is read');
+  return h;
+}
+
+/** One action of every kind, as the AI may answer. */
+const samples = ({ root: top, a, b }) => ({
+  add_child: [{ parentId: a, title: 'New', summary: 'Said', ref: 'n1' }, { parentId: 'new:n1', title: 'Below new', summary: '' }, { parentId: '', title: 'New topic', summary: '' }],
+  rename_topic: [{ nodeId: a, title: 'Other name' }],
+  update_summary: [{ nodeId: a, summary: 'Other words' }],
+  edit_topic_note: [{ nodeId: a, detail: 'Text' }],
+  move_topic: [{ nodeId: a, newParentId: b }],
+  delete_topic: [{ nodeId: b, branch: true }],
+  edit_md_file: [{ path: 'x.md', find: 'a', replace: 'b' }],
+  create_md_file: [{ path: 'x.md', content: 'a' }],
+  select_topics: [{ nodeIds: [a, b], all: false }],
+  run_map_action: MAP_RUN_ACTIONS.map(action => ({ action, nodeIds: [a, b], title: 'T', direction: '', mode: '', images: false })),
+  create_map: [{ title: 'Another map' }],
+  open_map: [{ title: 'Another map' }],
+  collapse_topic: [{ nodeId: a }],
+  expand_topic: [{ nodeId: a }],
+  auto_layout: [{}],
+  focus_topic: [{ nodeId: b }],
+  set_topic_kind: [{ nodeIds: [a], topicKind: 'question' }],
+  ask_topic_kind: [{ nodeIds: [a], topicKind: 'question' }],
+  add_relation: [{ fromId: a, toId: b, relationKind: 'related' }],
+  remove_relation: [{ fromId: a, toId: b }],
+  set_appearance: [{ nodeIds: [a], color: 'blue' }],
+  rename_map: [{ title: 'Other title' }],
+  reorder_topics: [{ parentId: top, nodeIds: [b, a] }],
+  add_anchor: [{ imageId: 'img', ref: 'p1', x: 0.5, y: 0.5, note: '' }],
+  link_anchor: [{ imageId: 'img', anchorId: 'anchor:p1', nodeId: a, relationKind: 'related' }],
+  read_md_file: [{ path: 'x.md' }],
+  edit_book_plan: [{ changes: [] }],
+  edit_book_thread: [{ content: 'a' }],
+  place_image: [{ direction: 'steak' }],
+  move_anchor: [{ imageId: 'img', anchorId: 'p', x: 0.5, y: 0.5 }],
+  set_image_note: [{ imageId: 'img', note: 'a' }]
+});
+/** They ask for another map or another card: going there is the answer. Shown as a proposal they stay too. */
+const GOES = ['create_map', 'open_map', 'focus_topic'];
+/** They start a background run or read files: nothing here answers them. Seen in Obsidian by scripts/wander. */
+const RUNS = ['run_map_action', 'place_image', 'read_md_file', 'edit_md_file', 'create_md_file'];
+
+test('every kind of chat action has a sample here: a new one is tried before it ships', () => {
+  assert.deepEqual(Object.keys(samples({})).sort(), [...plain(MAP_CHAT_ACTION_KINDS)].sort());
+});
+
+for (const kind of MAP_CHAT_ACTION_KINDS)
+  test(`${kind}: the AI's proposal leaves the open card open, also after Cancel`, async () => {
+    const h = await reading();
+    const actions = samples(h.ids)[kind].map(fields => ({ kind, ...fields }));
+    h.control.reply = async () => ({ reply: 'Shall I?', changeRequested: false, actions, rejected: [] });
+    await h.send('what is missing?');
+    assert.deepEqual(settle(h), [true, h.ids.a], 'while it waits');
+    h.chat.plans[0]?.cancel();
+    assert.deepEqual(settle(h), [true, h.ids.a], 'after Cancel');
+    if (GOES.includes(kind) || RUNS.includes(kind)) return;
+    h.control.reply = async () => ({ reply: 'Done', changeRequested: true, actions: samples(h.ids)[kind].map(fields => ({ kind, ...fields })), rejected: [] });
+    await h.send('do it');
+    assert.deepEqual(settle(h), [true, h.ids.a], 'after it was done');
+  });
+
+test('a plan of many cards waits: 逐層看 stays and has the new cards in its tree; after Apply they are real', async () => {
+  const h = await reading(), { levels, planPreview } = h.view, titles = Array.from({ length: 18 }, (_, i) => `Planned${i}`);
+  h.control.reply = async () => ({ reply: 'Plan', actions: titles.map(title => ({ kind: 'add_child', parentId: h.ids.a, title, summary: 'S' })), rejected: [] });
+  await h.send('add many');
+  assert.equal(h.chat.plans.length, 1);
+  assert.equal(planPreview.cards().length, 18);
+  assert.deepEqual(settle(h), [true, h.ids.a]);
+  const { tree } = [...levels.trees.values()][0];
+  assert.deepEqual([tree.kids(h.ids.a).length, tree.there(h.ids.a).length], [18, 0], 'drawn, and not counted as cards the map has');
+  assert.equal(levels.open(tree.kids(h.ids.a)[0]), false, 'nothing to open yet');
+  assert.equal(tree.step(h.ids.a, 1), h.ids.b, 'the arrows pass them by');
+  assert.equal(h.view.map.nodes.length, 3, 'never in the map');
+  await h.chat.plans[0].apply();
+  for (let i = 0; i < 100 && h.view.map.nodes.length < 21; i++) await new Promise(done => setTimeout(done, 20));
+  assert.deepEqual(settle(h), [true, h.ids.a]);
+  assert.equal([...levels.trees.values()][0].tree.there(h.ids.a).length, 18);
+});
+
+test('a tree that only the waiting cards made goes with them: the map is painted anew, not left as it was', async () => {
+  const h = await reading(), { levels } = h.view;
+  let painted = 0;
+  levels.host.render = () => painted++;
+  levels.layer = { isConnected: true };
+  levels.readTrees = () => false;
+  levels.planChanged();
+  assert.equal(painted, 1);
+});
+
+test('only these tools, each started by the user, put the map itself in place of 逐層看', () => {
+  const none = { presentationSession: { presentation: null }, branchFocusView: { branchFocus: null }, summaries: { drawing: false }, textNodes: { linkingTextId: null }, imageAnchors: { placing: null, picking: null } };
+  // Adding one here takes Kevin's yes: the user is moved out of what they read.
+  assert.deepEqual(Object.keys(mapTools(none)).sort(), ['frameText', 'linkingText', 'oneBranch', 'pictureAnchor', 'presenting']);
+  assert.equal(usesMapCards(none), false);
+  for (const on of [{ presentationSession: { presentation: {} } }, { branchFocusView: { branchFocus: {} } }, { summaries: { drawing: true } }, { textNodes: { linkingTextId: 't' } }, { imageAnchors: { placing: {}, picking: null } }])
+    assert.equal(usesMapCards({ ...none, ...on }), true);
+  assert.match(readFileSync(join(root, 'experiences/visual-map/view.ts'), 'utf8'), /suspended: \(\) => usesMapCards\(this\),/, 'nothing is added beside the list');
+  assert.match(readFileSync(join(root, 'experiences/visual-map/levels/level-view.ts'), 'utf8'), /plugin\(\)\.settings\?\.mapView !== "all" &&\s*!canvas\.hiddenTab\(\) &&\s*!this\.host\.suspended\(\)\s*\);/, 'and nothing decides beside it');
+});
+
+test('the setting is written in one place: the switch', () => {
+  const files = folder => readdirSync(folder, { withFileTypes: true }).flatMap(item => {
+    if (/^(node_modules|tests|\.|dist|scripts)/.test(item.name)) return [];
+    const path = join(folder, item.name);
+    return item.isDirectory() ? files(path) : /(?<!\.d)\.ts$/.test(item.name) ? [path] : [];
+  });
+  const writes = files(root).flatMap(path => (readFileSync(path, 'utf8').match(/(?<!const )\bmapView\s*(?:=(?!=)|:)[^;,\n]*/g) ?? []).map(text => `${relative(root, path)}: ${text.trim()}`));
+  assert.deepEqual(writes.sort(), [
+    'core/repository-settings.ts: mapView: "levels"',
+    'core/repository-settings.ts: mapView: "levels" | "all"',
+    'experiences/visual-map/levels/level-view.ts: mapView = view',
+    'settings-from-saved.ts: mapView: saved?.mapView === "all" ? "all" : "levels"'
+  ]);
+});
+
+test('folding a branch from a card\'s list leaves the open card open', async () => {
+  const h = await reading(), asked = [];
+  h.view.plugin.settings.autoTidyOnFold = true;
+  h.view.mapCamera.focusNode = node => asked.push(node.id);
+  h.view.layoutControls.toggleCollapsed(h.view.map.nodes.find(node => node.id === h.ids.root));
+  await h.view.mapQueue.idle?.();
+  for (let i = 0; i < 100 && !h.view.map.nodes[0].collapsed; i++) await new Promise(done => setTimeout(done, 10));
+  await new Promise(done => setTimeout(done, 50));
+  assert.equal(h.view.map.nodes[0].collapsed, true, 'it was folded');
+  assert.deepEqual(asked, [], 'to 逐層看, showing a card means opening it');
+  assert.deepEqual(settle(h), [true, h.ids.a]);
+});
+
+test('a map opens in 逐層看 with its first paint, not with all its cards for a moment', async () => {
+  const h = await chatHarness();
+  h.view.edgeLayer.zonesEl = null; // Nothing was painted yet.
+  h.view.levels.settle();
+  assert.equal(h.view.levels.showing, true);
+});
+
+test('a pinch over the open card or the tree beside it scrolls nothing away; an ordinary scroll does its work', async () => {
+  const { keepsPlaceOnPinch } = replay.load('experiences/visual-map/levels/reading-page.ts', { obsidian });
+  const page = dom.element('div'), stopped = [];
+  keepsPlaceOnPinch(page);
+  for (const ctrlKey of [true, false]) page.fire('wheel', { ctrlKey, preventDefault: () => stopped.push(ctrlKey) });
+  assert.deepEqual(stopped, [true]);
+  assert.match(readFileSync(join(root, 'experiences/visual-map/levels/level-view.ts'), 'utf8'), /this\.page = page;\s*keepsPlaceOnPinch\(page\);/, 'on the whole page, whatever scrolls in it');
+});
+
+test('Escape closes an open search before it leaves the card, also when the focus is back on the map', async () => {
+  const h = await reading(), key = () => ({ key: 'Escape', target: null, preventDefault() {}, stopPropagation() {} });
+  let left = 0, closed = 0;
+  h.view.levels.escape = () => { left++; return true; };
+  h.view.mapFind.closeMapSearch = () => { closed++; h.view.mapFind.mapSearch = null; };
+  h.view.mapFind.mapSearch = {};
+  h.view.contentEl.ownerDocument = { querySelector: () => null };
+  h.view.onMapKeydown(key());
+  assert.deepEqual([closed, left], [1, 0]);
+  h.view.onMapKeydown(key());
+  assert.deepEqual([closed, left], [1, 1]);
+});
+
+test('Escape with the keyboard on nothing stays with the map, and leaves whatever is open to itself', async () => {
+  const h = await chatHarness(), body = {}, nav = h.view.keyboardNav, press = { isComposing: false, defaultPrevented: false };
+  let open = null;
+  const doc = h.view.contentEl.ownerDocument = { body, activeElement: body, querySelector: selector => (selector.split(', ').includes(open) ? {} : null) };
+  assert.equal(nav.nowhere(press), true);
+  for (open of ['.menu', '.modal-container', '.vam-batch-popover', '.vam-usage-panel', '.vam-image-action', '.vam-presentation-bar']) assert.equal(nav.nowhere(press), false, open);
+  open = null;
+  doc.activeElement = {};
+  assert.equal(nav.nowhere(press), false, 'the keyboard is in a field, a note or on a card');
+  doc.activeElement = body;
+  assert.equal(nav.nowhere({ ...press, defaultPrevented: true }), false);
+  assert.match(readFileSync(join(root, 'experiences/visual-map/view.ts'), 'utf8'), /scope\.register\(\[\], "Escape",[^;]*\{\s*if \(this\.closed \|\| !this\.keyboardNav\.nowhere\(event\)\) return true;\s*this\.onMapKeydown\(event\);\s*return false;/);
+});

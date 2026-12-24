@@ -75,6 +75,38 @@
         "additionalProperties": false
       }
     },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "n": {
+            "type": "integer"
+          },
+          "what": {
+            "type": "string",
+            "enum": [
+              "changed",
+              "unfound",
+              "removed"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "n",
+          "what",
+          "text",
+          "why"
+        ]
+      }
+    },
     "sourceQuotes": {
       "type": "array",
       "maxItems": 60,
@@ -156,6 +188,7 @@
     "summary",
     "detail",
     "visualReferences",
+    "changes",
     "preview"
   ],
   "additionalProperties": false

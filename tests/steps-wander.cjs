@@ -19,12 +19,88 @@ test('wander judge: picking a card with ⌘ may not leave the card being read, m
   assert.deepEqual(await rules(cmd, { scroll: { text: 500 } }, { scroll: { text: 0 } }), ['捲動位置跑掉']);
   assert.deepEqual(await rules(cmd, { picked: ['a', 'b', 'c'] }, { picked: [] }), ['選取不見了']);
 });
+test('wander judge: only the switch and the tools a user starts leave 逐層看, never an answer of the AI, a menu or a key', async () => {
+  const on = { chose: 'levels', trees: 1, tool: false }, gone = { ...on, face: '全開', faces: '', read: '', look: 'b' };
+  for (const step of [{ kind: 'say', text: '重新分類整張圖' }, { kind: 'button', text: '套用' }, { kind: 'menu', text: '研究' }, { kind: 'key', text: 't' }])
+    assert.ok((await rules(step, on, gone)).includes('自己跳到摘要全開'), step.kind);
+  const menu = { kind: 'menu', text: '聚焦此分支' };
+  assert.deepEqual(await rules(menu, on, { ...gone, tool: true }), []);
+  assert.ok((await rules({ kind: 'button', text: '套用' }, on, { ...gone, chose: 'all' })).includes('自己跳到摘要全開'), 'the setting was changed for the user');
+  assert.ok((await rules({ kind: 'say', text: '還少了什麼？' }, on, { ...gone, tool: true })).includes('自己跳到摘要全開'), 'an answer turned a tool on');
+  assert.deepEqual(await rules({ kind: 'button', text: '編輯' }, on, { ...gone, chose: 'all' }), []);
+  assert.deepEqual(await rules(menu, on, { ...gone, trees: 0 }), [], 'no tree is left to read');
+  assert.deepEqual(await rules({ kind: 'say', text: '還少了什麼？' }, on, { ...on, read: '人流', look: 'b' }), ['畫面跳走'], 'nor open another card');
+});
+test('wander: the chat gets cards at once, a plan that waits and a proposal back', async () => {
+  const { chatActions, SAYS } = await load('stand-in');
+  const outline = ['n0', 'n1', 'n2', 'n3'].map(id => ({ id, title: id })), ask = words => chatActions(`規則\n${JSON.stringify({ mapTitle: 'A', outline })}\n\n使用者訊息（JSON 字串）：\n${JSON.stringify(words)}`);
+  assert.deepEqual(SAYS.map(words => [ask(words).actions.length, ask(words).changeRequested]), [[1, true], [18, true], [1, false], [2, false]]);
+  assert.deepEqual(ask('別的話'), {});
+});
 test('wander judge: Escape closes only what is on top, and looking never changes a file', async () => {
   const escape = { kind: 'key', text: 'Escape' };
   assert.deepEqual(await rules(escape, {}, { face: '逐層', read: '' }), [], 'with nothing open Escape leaves the card');
   assert.deepEqual(await rules(escape, { picking: true }, { face: '逐層', read: '' }), ['Esc 多做了一步']);
   assert.deepEqual(await rules(escape, { overlay: 'modal', modal: '設定' }, { overlay: 'modal', modal: '設定' }), ['Esc 關不掉']);
   assert.deepEqual(await rules({ kind: 'wheel', x: 0.5, y: 0.5, dy: 120 }, {}, { look: 'b' }, ['租金.md summary']), ['只是看卻改了內容']);
+});
+test('wander judge: the end of typing in a bracket gives 逐層看 back, and nothing else may; a menu inside a menu closes first', async () => {
+  const on = { chose: 'levels', trees: 1, face: '全開', faces: '', read: '', tool: true, typing: 'vam-summary-input', home: '租金' }, back = { ...on, face: '讀', read: '租金', tool: false, typing: '', look: 'b' };
+  const cmd = { kind: 'cmd', text: '人流', where: '圖上' }, escape = { kind: 'key', text: 'Escape' }, right = { ...cmd, kind: 'right' };
+  for (const step of [cmd, right, escape]) assert.deepEqual(await rules(step, on, back), [], step.kind);
+  assert.deepEqual(await rules(cmd, { ...on, home: '' }, { ...back, face: '逐層', read: '' }), [], 'the whole map');
+  const jumps = async (step, before, after, why) => assert.ok((await rules(step, before, after)).includes(step === escape ? 'Esc 多做了一步' : '畫面跳走'), why);
+  assert.deepEqual(await rules({ kind: 'say', text: '還少了什麼？' }, on, back), []);
+  await jumps({ kind: 'say', text: '還少了什麼？' }, on, { ...back, read: '人流' }, 'the answer opened another card');
+  await jumps(cmd, { ...on, home: undefined }, back, 'nobody noted the card');
+  await jumps(cmd, { ...on, typing: 'vam-map-chat-input' }, back, 'typing in the chat while another tool is on');
+  await jumps(cmd, { ...on, chose: 'all' }, { ...back, chose: 'all' }, 'the user chose 摘要全開');
+  for (const kind of ['wheel', 'zoom', 'pan', 'marquee', 'type', 'size']) await jumps({ kind }, on, back, kind);
+  await jumps(cmd, { ...on, tool: false }, back, 'no tool was on');
+  await jumps(cmd, { ...on, typing: '' }, back, 'presenting or one branch, not typing');
+  await jumps(cmd, on, { ...back, tool: true }, 'the tool is still on');
+  await jumps(cmd, on, { ...back, typing: 'x' }, 'still typing');
+  await jumps(cmd, on, { ...back, map: 'B' }, 'another map');
+  await jumps(cmd, on, { ...back, read: '人流' }, 'another card');
+  await jumps(cmd, { ...on, face: '讀', read: '人流' }, back, 'it never was 摘要全開');
+  for (const over of [{ overlay: 'menu' }, { overlay: 'modal' }, { popover: 1 }, { panels: { search: 1 } }, { picking: true }]) await jumps(escape, { ...on, ...over }, back, `Escape closed two things: ${JSON.stringify(over)}`);
+  const menu = { overlay: 'menu', menus: 2 };
+  assert.deepEqual(await rules(escape, menu, { overlay: 'menu', menus: 1 }), []);
+  for (const menus of [2, 3]) assert.deepEqual(await rules(escape, menu, { overlay: 'menu', menus }), ['Esc 關不掉']);
+  assert.deepEqual(await rules(escape, { overlay: 'modal', menus: 1 }, { overlay: 'modal', menus: 0 }), ['Esc 關不掉'], 'the dialog on top stayed');
+});
+test('wander judge: the map behind an open card may only be framed anew, and the user\'s own place on it never moves', async () => {
+  const cmd = { kind: 'cmd', text: '人流', where: '圖上' }, before = { framed: true, own: [40, 40, 1] }, after = { ...before, look: 'b', camera: [0, -90, 1] };
+  assert.deepEqual(await rules(cmd, before, after), []);
+  for (const [was, now, why] of [[{ ...before, framed: false }, after, 'the user had moved it'], [before, { ...after, own: [40, 200, 1] }, 'the own place moved'], [{ ...before, face: '逐層', read: '' }, { ...after, face: '逐層', read: '' }, 'the map is on the screen']])
+    assert.deepEqual(await rules(cmd, was, now), ['鏡頭自己動了'], why);
+});
+test('wander: the player notes the card that was read when a tool began', async () => {
+  const { replay } = await load('play');
+  const on = { chose: 'levels', trees: 1, face: '全開', faces: '', read: '', tool: true, typing: 'vam-summary-input' };
+  const walk = async card => {
+    const shown = [screen({ chose: 'levels', trees: 1, tool: false }), screen(on), screen({ ...on, look: 'c' }), screen({ chose: 'levels', trees: 1, tool: false, read: card, look: 'b' })];
+    const app = { reset: async () => {}, files: () => ({}), errors: () => [], press: async () => {}, key: async () => {},
+      inApp: async fn => ({ readScreen: () => shown.shift(), findPoint: () => ({ x: 1, y: 1 }), mapBox: () => ({ left: 0, top: 0, width: 100, height: 100 }), longestStall: () => 0 })[fn.name]?.() };
+    return replay(app, [{ kind: 'menu', text: '加摘要括號' }, { kind: 'key', text: 'ArrowDown' }, { kind: 'cmd', text: '人流', where: '圖上' }], 'levels', '畫面跳走');
+  };
+  assert.equal(await walk('租金'), null);
+  assert.equal((await walk('人流'))?.[0].rule, '畫面跳走');
+});
+test('wander: settings in a window of their own are closed before the next step, and a dead button is still named', async () => {
+  const { replay } = await load('play');
+  let other = '設定';
+  const closed = [], app = { reset: async () => {}, files: () => ({}), errors: () => [], press: async () => {},
+    inApp: async fn => {
+      const name = fn.name;
+      if (name === 'readScreen') return screen({ other });
+      if (name === 'findPoint') return { x: 1, y: 1 };
+      if (name === 'mapBox') return { left: 0, top: 0, width: 100, height: 100 };
+      if (name === 'longestStall') return 0;
+      closed.push(1); other = ''; return null;
+    } };
+  assert.deepEqual((await replay(app, [{ kind: 'button', text: '死的' }], 'levels', '按了沒反應'))?.map(item => item.rule), ['按了沒反應']);
+  assert.equal(closed.length, 1);
 });
 test('wander judge: a press that does nothing, a hidden button, an error and program words in a notice are named', async () => {
   const button = { kind: 'button', text: '全部研究' };

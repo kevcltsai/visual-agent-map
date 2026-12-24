@@ -187,6 +187,9 @@ export class MapCamera {
       this.toolbarClearedFor = this.path;
     // One branch shown alone and 逐層看 are view-only states: their pan and zoom are not the map's saved view.
     if (this.branchFocusView.keptViewport) return;
+    this.saveViewportSoon();
+  }
+  private saveViewportSoon(): void {
     // A hidden pane measures 0: nothing is requested from it (a camera move asked meanwhile is replayed when the tab is shown).
     // A save scheduled while the pane was shown was computed from a sized pane, so it is written even if the tab hides within the wait.
     if (this.mapCanvas.hiddenTab()) return;
@@ -492,19 +495,37 @@ export class MapCamera {
       this.fitNotice = new Notice(hint);
     }
   }
+  /** A map just made: every card in view, also for its own camera that waits while 逐層看 shows the map. */
+  fitNew(): void {
+    if (!this.map || !this.mapCanvas.viewportEl || this.holdCamera(() => this.fitNew())) return;
+    const own = this.wholeView(this.map);
+    if (own && this.host.levels().keepCamera(own)) this.saveViewportSoon();
+    this.fit();
+  }
   /** The zoom that would show every card of `map` in the free part of the canvas; 1 when there is no canvas (nothing to judge by). */
   wholeZoom(map: MapDocument): number {
+    return this.wholeView(map)?.zoom ?? 1;
+  }
+  private wholeView(map: MapDocument): MapDocument["viewport"] | null {
     const viewport = this.mapCanvas.viewportEl;
-    if (!viewport?.clientWidth || !viewport.clientHeight || !map.nodes.length) return 1;
-    const heightOf = this.mapLayout.cardHeightOf;
+    if (!viewport?.clientWidth || !viewport.clientHeight || !map.nodes.length) return null;
+    const { cardHeightOf } = this.mapLayout;
+    const boxes = map.nodes.map(node => ({
+      x: node.x,
+      y: node.y,
+      w: node.width ?? CARD_WIDTH,
+      h: cardHeightOf(node.id) ?? CARD_HEIGHT_MIN
+    }));
     const bounds = {
-      minX: Math.min(...map.nodes.map(node => node.x)),
-      minY: Math.min(...map.nodes.map(node => node.y)),
-      maxX: Math.max(...map.nodes.map(node => node.x + (node.width ?? CARD_WIDTH))),
-      maxY: Math.max(...map.nodes.map(node => node.y + (heightOf(node.id) ?? CARD_HEIGHT_MIN)))
+      minX: Math.min(...boxes.map(box => box.x)),
+      minY: Math.min(...boxes.map(box => box.y)),
+      maxX: Math.max(...boxes.map(box => box.x + box.w)),
+      maxY: Math.max(...boxes.map(box => box.y + box.h))
     };
-    return fitViewport(bounds, { width: viewport.clientWidth, height: viewport.clientHeight }, this.canvasInsets())
-      .zoom;
+    const size = { width: viewport.clientWidth, height: viewport.clientHeight };
+    const root = boxes[map.nodes.findIndex(node => !node.parentId)];
+    const anchor = root && { x: root.x + root.w / 2, y: root.y + root.h / 2 };
+    return fitViewport(bounds, size, this.canvasInsets(), undefined, anchor);
   }
   /** Frames only `ids` (a reply's ring and what grew from it), no smaller than `minZoom`. */
   fitCards(ids: ReadonlySet<string>, minZoom?: number): void {

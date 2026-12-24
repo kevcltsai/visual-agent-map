@@ -41,7 +41,7 @@ export interface LayoutControlsHost {
   travel(redo: boolean): Promise<void>;
   updateHistoryButtons(): void;
   flushChatRender(): void;
-  camera(): Pick<MapCamera, "focusNode" | "fitArranged" | "showBeside">;
+  camera(): Pick<MapCamera, "focusNode" | "fitArranged" | "showBeside" | "inLevels">;
   /** The tabs: a fold or a tidy while one shows changes only the picture. */
   plain(): PlainView;
   /** 「閱讀」 folds the third level or shows it; null: it is not on the screen, or the map has none. */
@@ -359,7 +359,8 @@ export class LayoutControls {
         this.history.collapseSince(mark);
       }
       const placed = this.map?.nodes.find(item => item.id === node.id);
-      if (placed) this.focusNode(placed, true, true);
+      // 逐層看 has its own places and would open the card instead of centring it: the user stays where they are.
+      if (placed && !this.host.camera().inLevels(placed.id)) this.focusNode(placed, true, true);
     });
   }
   /** The directions this branch may take of its own: those the parse keeps (never the one opposite its parent's). */

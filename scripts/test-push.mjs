@@ -7,6 +7,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { WATCHED } from "./break-tests.mjs";
 import { changedFiles } from "./test-affected.mjs";
 import { guardRun } from "./test-guard.mjs";
 
@@ -22,6 +23,7 @@ export const files = [
   "tests/prompt-monitor-timing.cjs",
   "tests/prompt-snapshots.cjs",
   "tests/replay.cjs",
+  "tests/screen-marks.mjs",
   "tests/step-runner.cjs",
   "tests/steps-abort-preaborted.cjs",
   "tests/steps-after-text.cjs",
@@ -216,6 +218,7 @@ export const files = [
   "tests/steps-note-style-editor.cjs",
   "tests/steps-note-style-kinds.cjs",
   "tests/steps-note-writeback.cjs",
+  "tests/steps-onboarding-recording.cjs",
   "tests/steps-outline-sources.cjs",
   "tests/steps-paint-focus.cjs",
   "tests/steps-plain-tabs.cjs",
@@ -237,6 +240,7 @@ export const files = [
   "tests/steps-response-schema-language.cjs",
   "tests/steps-run-once-model.cjs",
   "tests/steps-run-style.cjs",
+  "tests/steps-screen-marks.cjs",
   "tests/steps-selection-bar.cjs",
   "tests/steps-source-urls.cjs",
   "tests/steps-stop-expand-label.cjs",
@@ -335,6 +339,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === "-
 else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   guardRun();
   // The dot reporter prints one character per test and the details of the failures only.
-  const run = spawnSync(process.execPath, ["--test", "--test-concurrency=4", "--test-reporter=dot", ...filesFor(changedFiles(root, "origin/main"))], { cwd: root, stdio: "inherit" });
-  process.exit(run.status ?? 1);
+  const changed = changedFiles(root, "origin/main");
+  const run = spawnSync(process.execPath, ["--test", "--test-concurrency=4", "--test-reporter=dot", ...filesFor(changed)], { cwd: root, stdio: "inherit" });
+  if (run.status !== 0 || !changed.some(file => WATCHED.includes(file))) process.exit(run.status ?? 1);
+  // The checks of the marks on the screen changed: do they still notice a broken program? (about a minute)
+  process.exit(spawnSync(process.execPath, ["scripts/break-tests.mjs"], { cwd: root, stdio: "inherit" }).status ?? 1);
 }

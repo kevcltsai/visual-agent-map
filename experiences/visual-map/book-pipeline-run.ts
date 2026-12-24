@@ -185,7 +185,7 @@ import { PROBE_PARALLEL, PROBE_PER_CHAPTER, bookStepBase } from "./book-picture-
 import { composeChapterFigures } from "./book-figure-compose";
 import { previewWithoutAuto } from "./book-preview-auto";
 import { fixAgainStepsOf } from "./book-fix-again-retry";
-import { markStaleAfterRerun, settleRedo, skipItem, startFixRound, type FixRoundHost } from "./book-fix-round";
+import { markStaleAfterRerun, settleRedo, skipItems, startFixRound, type FixRoundHost } from "./book-fix-round";
 import { noBodyReason } from "./book-no-body";
 import { authorChapters, proofChapters } from "./book-chapter-lines";
 
@@ -1140,12 +1140,12 @@ export class BookPipelineRuns {
       await startFixRound(this.fixRound, drive, await this.openSaved(drive, mapPath, { allowDone: true }));
     });
   }
-  /** "Skip" on one thing left on a finished book, or "undo" of it. No AI call. */
-  async skipBookItem(mapPath: string, ref: BookItemRef, on: boolean): Promise<void> {
+  /** "Skip" on what is left on a finished book, one thing or all of it at once, or "undo" of it. No AI call. */
+  async skipBookItem(mapPath: string, ref: BookItemRef | readonly BookItemRef[], on: boolean): Promise<void> {
     return this.enter(mapPath, async drive => {
       drive.quiet = true;
       await this.openSaved(drive, mapPath, { allowDone: true });
-      await skipItem(this.fixRound, drive, ref, on);
+      await skipItems(this.fixRound, drive, [ref].flat(), on);
     });
   }
   private readonly fixRound: FixRoundHost = {

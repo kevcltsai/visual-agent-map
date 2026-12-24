@@ -2,6 +2,7 @@
 import type VisualAgentMapPlugin from "../../../main";
 import { t } from "../../../i18n";
 import type { LevelViewHost } from "./level-view";
+import { clearanceOf } from "./menu-layout";
 
 export interface SwitchPort {
   /** The trees in the order they are read; empty while the map is edited. */
@@ -16,6 +17,10 @@ export interface SwitchPort {
   showLevels(levels: 2 | 3): void;
 }
 
+/** How high the bars at the lower edge of the map stand. */
+const BARS = 86;
+/** From this share on a switch counts as in sight. Also where the browser reports it: between two numbers it would say nothing. */
+const WHOLE = 0.96;
 export class LevelSwitch {
   private readonly els: HTMLElement[] = [];
   private seen: IntersectionObserver | null = null;
@@ -146,7 +151,7 @@ export class LevelSwitch {
     this.seen = new Observer(
       entries => {
         for (const entry of entries)
-          if (entry.intersectionRatio > 0.95) seen.add(entry.target);
+          if (entry.intersectionRatio >= WHOLE) seen.add(entry.target);
           else seen.delete(entry.target);
         fixed.toggleClass("is-away", seen.size > 0);
         // It changes the whole map, so it stands once: at the first tree whose name is in sight. One cut off by the edge gives way.
@@ -157,7 +162,12 @@ export class LevelSwitch {
           .querySelectorAll<HTMLElement>(".vam-node.is-selected")
           .forEach(card => this.host.cardToolbar().alignCardTools(card));
       },
-      { root: viewportEl, threshold: [0, 0.96, 1] }
+      {
+        root: viewportEl,
+        // The legend's button and the bar of the ticked cards stand there: a switch under them can not be pressed.
+        rootMargin: `0px 0px -${BARS + clearanceOf(viewportEl.parentElement ?? viewportEl)}px`,
+        threshold: [0, WHOLE, 1]
+      }
     );
     for (const bar of bars.values()) this.seen.observe(bar);
   }

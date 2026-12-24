@@ -77,3 +77,29 @@ export function standsBeside(
   }
   return boxes;
 }
+
+/** What is watched on the map's own cards while 逐層看 stands in front of them. */
+export const WATCHED: MutationObserverInit = {
+  subtree: true,
+  childList: true,
+  characterData: true,
+  attributes: true,
+  attributeFilter: [
+    "data-topic-style-bold",
+    "data-topic-style-border",
+    "data-topic-style-size",
+    "data-depth",
+    "data-trust",
+    "data-topic-color",
+    "data-status",
+    "data-change-why"
+  ]
+};
+/** Something changed on the map's own cards, not only in what 逐層看 or a waiting plan draws. */
+export function touchesCards(records: readonly MutationRecord[], stage: HTMLElement): boolean {
+  const ours = ".vam-level-layer, .vam-level-switch, .vam-plain-tabs, .vam-edges, .vam-tree-zones, .vam-plan-ghosts";
+  return records.some(({ target }) => {
+    const el = target.nodeType === 1 ? (target as Element) : target.parentElement;
+    return target !== stage && !el?.closest(ours);
+  });
+}

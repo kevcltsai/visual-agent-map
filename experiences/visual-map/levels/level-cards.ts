@@ -8,6 +8,7 @@ import type { LevelCard } from "./level-face";
 import type { LevelTree } from "./level-tree";
 import type { LevelViewHost } from "./level-view";
 import { MapWords, readWords, type CardPart, type NoteWords } from "./card-words";
+import { isPlanned, PlannedCards } from "./planned-cards";
 import { partsOf, saysMore, withoutRepeat } from "./text-outline";
 
 export class LevelCards {
@@ -21,7 +22,8 @@ export class LevelCards {
   constructor(
     private readonly host: Pick<LevelViewHost, "session" | "plain" | "mapCanvas" | "suggested">,
     private readonly treeOf: (id: string) => LevelTree,
-    private readonly flows: () => boolean
+    private readonly flows: () => boolean,
+    private readonly planned = new PlannedCards()
   ) {}
   private get map(): MapDocument | null | undefined {
     return this.host.session().map;
@@ -59,6 +61,8 @@ export class LevelCards {
     const { notes } = this.host.session();
     const tree = this.treeOf(id);
     const below = tree.kids(id).map(kid => ({ id: kid, title: this.titleOf(kid) }));
+    const planned = this.planned.cardOf(id, below);
+    if (planned) return planned;
     const text = this.textOf(id);
     if (text !== undefined) {
       const [, ...rest] = text.split("\n");
@@ -122,13 +126,13 @@ export class LevelCards {
   /** The line over the text of a card: all its parts, since it leads to them; with cards below, those that say something. */
   partsOf({ body, below }: LevelCard): readonly CardPart[] {
     return partsOf(body)
-      .filter(name => !below.length || !this.template.isTemplate(name))
+      .filter(name => below.every(({ id }) => isPlanned(id)) || !this.template.isTemplate(name))
       .map(name => this.template.part(name));
   }
   titleOf(id: string): string {
     const node = this.seen ? this.seen.nodes.get(id) : this.map?.nodes.find(item => item.id === id);
     if (node) return this.host.session().notes.get(id)?.title ?? node.path.split("/").pop()!.replace(/\.md$/, "");
-    return this.textOf(id)?.split("\n")[0].trim() ?? "";
+    return this.planned.titleOf(id) ?? this.textOf(id)?.split("\n")[0].trim() ?? "";
   }
   private textOf(id: string): string | undefined {
     const item = this.map?.canvasItems?.find(each => each.id === id);

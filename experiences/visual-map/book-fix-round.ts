@@ -72,8 +72,21 @@ export async function settleRedo(host: Pick<FixRoundHost, "giveBack">, drive: Dr
 }
 
 /** Skips one thing left on a finished book, or takes the skip back; the closing page follows. */
-export async function skipItem(host: FixRoundHost, drive: Drive, ref: BookItemRef, on: boolean): Promise<void> {
-  const done = await drive.store.commit(state => setSkipped(state, ref, on));
+export async function skipItems(
+  host: FixRoundHost,
+  drive: Drive,
+  refs: readonly BookItemRef[],
+  on: boolean
+): Promise<void> {
+  // One change of the book, whatever the number; one that is no longer there does not hold back the others.
+  const done = await drive.store.commit(state => {
+    let next = { state, accepted: false };
+    for (const ref of refs) {
+      const step = setSkipped(next.state, ref, on);
+      if (step.accepted) next = { state: step.state, accepted: true };
+    }
+    return next;
+  });
   if (!done?.accepted) throw new BookPipelineRunError("nothing");
   await host.settle(drive);
 }

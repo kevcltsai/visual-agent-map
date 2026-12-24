@@ -273,11 +273,11 @@ test('multi research modal: no per-topic depth radios (no web/no-web switch, req
   find(cancelled.modalEl, i => i.tag === 'button' && i.text === 'Cancel').listeners.click();
   assert.equal(m5.length, 0); assert.equal(cancelled.closed, 1);
 });
-test('card shows a Format not met badge with the issues as tooltip', () => {
+test('a card says Format not met in a quiet tag that can be pressed, with what is missing', () => {
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const element = tag => ({ tag, children: [], dataset: {}, style: {},
     createDiv(options) { const child = element('div'); child.cls = options?.cls ?? options; this.children.push(child); return child; },
-    createEl(name, options) { const child = element(name); child.text = options?.text; this.children.push(child); return child; },
+    createEl(name, options) { const child = element(name); Object.assign(child, options); this.children.push(child); return child; },
     createSpan(options) { const child = element('span'); child.text = options?.text; child.cls = options?.cls; this.children.push(child); return child; },
     setAttr(name, value) { this[name] = value; }, addClass(name) { this.cls = name; },
     addEventListener() {}, removeEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; }, setPointerCapture() {}
@@ -289,12 +289,14 @@ test('card shows a Format not met badge with the issues as tooltip', () => {
     const view = new VisualAgentMapView({ app: {} }, plugin); view.mapCanvas.stageEl = element('stage'); view.map = map([topic]);
     view.notes = new Map([[topic.id, { title: 'Topic', summary: '', status: 'completed', detailFormatIssues: issues }]]);
     view.renderNode(topic);
-    return find(view.mapCanvas.stageEl, item => item.tag === 'span' && item.text === 'Format not met');
+    return find(view.mapCanvas.stageEl, item => item.cls?.includes('is-format'));
   };
   const badge = render(['Examples: needs exactly 3, has 1']);
-  assert.ok(badge, 'badge shown');
-  assert.equal(badge.cls, 'vam-status vam-status-error');
-  assert.equal(badge.title, 'Examples: needs exactly 3, has 1');
+  assert.ok(badge, 'tag shown');
+  assert.equal(badge.tag, 'button');
+  assert.equal(badge.cls, 'vam-proof-tag is-format');
+  assert.match(JSON.stringify(badge), /Format not met/);
+  assert.match(JSON.stringify(badge), /Examples: needs exactly 3, has 1/);
   assert.equal(render([]), undefined);
 });
 

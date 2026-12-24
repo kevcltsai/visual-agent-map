@@ -56,6 +56,7 @@
       "why": "ai",
       "note": "The AI chat of the map and of one card, and what an AI proposes or asks there.",
       "names": [
+        "is-planned",
         "is-preview",
         "vam-ai-*",
         "vam-analysis-add",
@@ -86,6 +87,8 @@
         "vam-multi-research*",
         "vam-next-*",
         "vam-plan-*",
+        "vam-planned-more",
+        "vam-planned-tag",
         "vam-prompt-*",
         "vam-proposal*",
         "vam-put-back-*",
@@ -595,10 +598,11 @@
     },
     {
       "why": "running",
-      "note": "The marks over a card while a proofread writes or checks it, and what it leaves the owner to look at again (答案已改變, 可能過時); 查不到來源 is in the page.",
+      "note": "The marks over a card while a proofread writes or checks it, and what it leaves the owner to look at again (答案已改變, 可能過時, 格式未達要求); 查不到來源 is in the page.",
       "names": [
         "is-answer",
         "is-checking",
+        "is-format",
         "is-outdated"
       ]
     },
@@ -699,6 +703,7 @@
         "vam-read-pick",
         "vam-read-pick-list",
         "vam-read-points",
+        "vam-read-row",
         "vam-read-strip",
         "vam-read-title",
         "vam-read-to-text",

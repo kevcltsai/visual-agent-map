@@ -71,12 +71,12 @@ test('a card edited while it was researched, and a text an integration replaced,
   store.backedUp('A.md', 'Backups/a.md');
   store.textReplaced('m', 'a', 'A.md');
   const modal = new RunLeftModal({}, new JustDone(host).left('m', nodes, []), {
-    titleOf: id => id, show() {}, openBackup: path => calls.push(path), sawUnsure() {}, again: id => calls.push(id), proofread: null, retry() {}, seen() {}
+    titleOf: id => id, show() {}, openBackup: path => calls.push(path), sawUnsure() {}, again: id => calls.push(id), proofread: null, retry() {}, seen() {}, quiet() {}
   });
   modal.open();
   const rows = modal.contentEl.querySelectorAll('.vam-trust-left-row');
   assert.equal(rows[0].children[1].text, 'The text inside was replaced. The original is kept.');
-  dom.button(rows[0], 'Open the old text').click();
+  dom.button(rows[0], 'Open the earlier version').click();
   dom.button(rows[1], 'Research again').click();
   assert.deepEqual(calls, ['Backups/a.md', 'b']);
 });
@@ -129,7 +129,7 @@ test('a merged or integrated card is marked alone, with the step that takes it b
   assert.equal(store.cards('m', nodes, notes).join(), ''); assert.equal(store.stepOf('m'), undefined);
 });
 
-test('a replaced summary comes first and stays until its own row is used, also through a new research', () => {
+test('a replaced summary comes first and stays through a new research and a look at the list, until its row is used or all are put away', () => {
   const store = new JustDone(plugin());
   store.failed('m', 'a'); store.backedUp('b.md', 'Backups/b.md'); store.unsure('m', 'b', 'b.md');
   assert.equal(left(store), 'unsure:b,failed:a');
@@ -180,14 +180,14 @@ test('「N 件要看」: a failed card and an unfinished comparison have their o
   const open = proofread => {
     const modal = new RunLeftModal({}, items, {
       titleOf: id => id, show: id => calls.push(`show ${id}`), openBackup: path => calls.push(`backup ${path}`), sawUnsure: id => calls.push(`saw ${id}`),
-      again: id => calls.push(`again ${id}`), proofread, retry() {}, seen() {}
+      again: id => calls.push(`again ${id}`), proofread, retry() {}, seen() {}, quiet() {}
     });
     modal.open();
     return modal.contentEl;
   };
   const rows = open(() => calls.push('proofread')).querySelectorAll('.vam-trust-left-row');
   assert.deepEqual(rows.map(row => row.children.slice(row.children[0].tag === 'button' ? 1 : 0).map(el => el.text)), [
-    ['The summary was replaced with a new one. The old one is kept.', 'Open the old text'],
+    ['The summary was replaced with a new one. The old one is kept.', 'Open the earlier version'],
     ['The summary was replaced with a new one.'],
     ['Network', 'Research again'],
     ['These cards were not all compared with each other, so they may disagree.', 'Proofread all']
@@ -195,4 +195,63 @@ test('「N 件要看」: a failed card and an unfinished comparison have their o
   dom.button(rows[2], 'Research again').click(); dom.button(rows[3], 'Proofread all').click();
   assert.deepEqual(calls, ['again a', 'proofread']);
   assert.equal(dom.button(open(null), 'Proofread all'), undefined, 'not offered where the trees get no areas');
+});
+
+test('sixteen replaced texts are put away at once, and what is left to do stays', () => {
+  const host = plugin(), store = new JustDone(host), many = Array.from({ length: 16 }, (_, i) => ({ id: `n${i}`, parentId: null }));
+  const kinds = kept => [...kept.left('m', [...many, ...nodes], [])].map(item => item.kind);
+  for (const { id } of many) store.unsure('m', id, `${id}.md`);
+  store.failed('m', 'a', 'Network');
+  assert.equal(kinds(store).length, 17);
+  store.dropReplaced('m');
+  assert.deepEqual(kinds(store), ['failed']);
+  assert.deepEqual(kinds(new JustDone(host)), ['failed'], 'also after closing Obsidian');
+  store.unsure('m', 'n1', 'n1.md');
+  assert.deepEqual(kinds(store), ['unsure', 'failed'], 'a text replaced later is told');
+});
+
+test('failed cards put away stay away, also after closing Obsidian, until they fail again; replaced texts are not touched', () => {
+  const host = plugin(), failing = ['a', 'b'].map(id => ({ kind: 'failed', id })), store = new JustDone(host);
+  const seen = (kept, now = failing) => kept.left('m', nodes, now).map(item => `${item.kind}:${item.id}`).join();
+  store.unsure('m', 'r', 'r.md'); store.failed('m', 'a');
+  store.dropLeft('m', ['a', 'b']);
+  assert.equal(seen(store), 'unsure:r');
+  const later = new JustDone(host);
+  assert.equal(seen(later), 'unsure:r');
+  later.failed('m', 'a', 'again');
+  assert.equal(seen(later), 'unsure:r,failed:a');
+  later.failedNoMore('m', ['b']);
+  assert.equal(seen(later), 'unsure:r,failed:a,failed:b');
+});
+
+test('the list of replaced texts and the one with a failed card end with one button that puts all away; the others go when it is closed', () => {
+  const calls = [];
+  const open = items => {
+    const modal = new RunLeftModal({}, items, {
+      titleOf: id => id, show: id => calls.push(`show ${id}`), openBackup() {}, sawUnsure: id => calls.push(`saw ${id}`), again() {}, proofread: null, retry() {}, seen() {}, quiet: () => calls.push('quiet')
+    });
+    modal.open();
+    return modal;
+  };
+  const replaced = open([{ kind: 'unsure', id: 'r' }, { kind: 'unsure', id: 'a' }]);
+  assert.equal(replaced.titleEl.text, '2 with new text');
+  dom.button(replaced.contentEl, 'Clear these reminders').click();
+  dom.button(open([{ kind: 'failed', id: 'a' }]).contentEl, 'Clear these reminders').click();
+  dom.button(replaced.contentEl.querySelectorAll('.vam-trust-left-row')[0] ?? open([{ kind: 'unsure', id: 'r' }]).contentEl, 'r').click();
+  assert.deepEqual(calls, ['quiet', 'quiet', 'show r'], 'going to the card does not count as having seen the earlier version');
+  assert.equal(dom.button(open([{ kind: 'locked', id: 'a' }]).contentEl, 'Clear these reminders'), undefined);
+});
+
+test('the earlier version of a card is found by the card it says it is, the newest one, and never another map\'s', () => {
+  const { TFile, TFolder } = obsidian;
+  const { latestNoteBackup } = load('experiences/visual-map/note-backup.ts', { obsidian });
+  const front = new Map(), files = new Map(), add = (path, topic, node, ctime = 0) => { const file = Object.assign(new TFile(path), { stat: { ctime } }); files.set(path, file); front.set(file, { 'topic-id': topic, 'node-id': node }); return file; };
+  const folder = path => { const made = Object.assign(new TFolder(path), { children: [] }); files.set(path, made); return made; };
+  folder('Styles/Backups'); const kept = folder('Styles/Backups/Notes');
+  add('M/Notes/new name.md', 't1', 'c7'); add('M/Notes/none.md', 't1', 'c8'); add('M/plain.md');
+  kept.children = [add('Styles/Backups/Notes/c7 1.md', 't1', 'c7', 1), add('Styles/Backups/Notes/c7 3.md', 't1', 'c7', 3), add('Styles/Backups/Notes/c7 2.md', 't1', 'c7', 2), add('Styles/Backups/Notes/c7 9.md', 't2', 'c7', 9), add('Styles/Backups/Notes/x.md')];
+  const app = { vault: { getAbstractFileByPath: path => files.get(path) ?? null }, metadataCache: { getFileCache: file => ({ frontmatter: front.get(file) }) } };
+  const of = path => latestNoteBackup(app, { styleFolder: 'Styles', language: 'en', path });
+  assert.equal(of('M/Notes/new name.md'), 'Styles/Backups/Notes/c7 3.md');
+  assert.equal(of('M/Notes/none.md'), null); assert.equal(of('M/plain.md'), null); assert.equal(of('gone.md'), null);
 });

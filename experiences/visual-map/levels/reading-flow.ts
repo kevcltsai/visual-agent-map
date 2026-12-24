@@ -5,6 +5,7 @@ import { paintCardTrust } from "../card-trust";
 import { drawTag, paintCardMarks, type LevelCard } from "./level-face";
 import { drawFailure, drawSuggested, type ReadingActions, type ReadingPage } from "./reading-page";
 import type { CardPart } from "./card-words";
+import { isPlanned } from "./planned-cards";
 import { endPart, headingKey, opensWithConclusion, shortName } from "./text-outline";
 
 /** Where reading goes from the end of a page. */
@@ -65,7 +66,7 @@ export function drawReadingFlow(parent: HTMLElement, page: FlowPage, actions: Fl
   else {
     if (kids.length) drawKids(flow, kids, actions);
     if (kids.length && text) flow.createEl("h3", { cls: "vam-read-own", text: t("ui.level_text") });
-    if (text || !kids.length) body.el = drawText(flow, card, text, actions, () => follow());
+    if (text || kids.every(kid => kid.planned)) body.el = drawText(flow, card, text, actions, () => follow());
   }
   // At the end of a list there is only the way back: it is not a page one has read.
   drawEnd(flow, list ? { ...page, next: null } : page, actions);
@@ -128,10 +129,10 @@ function drawParts(
   toPart: (name?: string) => void,
   actions: FlowActions
 ): HTMLElement | null {
-  const { kids, show, suggested, related } = page;
+  const { kids, show, suggested, related, planned } = page;
   const list = show === "related" || show === "suggested";
   const named = parts !== null && (list || kids.length > 0 || parts.length > 0);
-  if (!named && !related && !suggested.length) return null;
+  if (!named && !related && !suggested.length && !planned) return null;
   const row = into.createDiv("vam-read-parts");
   if (named) {
     if (list) button(row, t("ui.level_text"), () => toPart(), "vam-read-to-text");
@@ -147,6 +148,9 @@ function drawParts(
   };
   if (suggested.length) pick("suggested", t("ui.suggested_cards"));
   if (related) pick("related", t("ui.related_cards"));
+  if (planned) {
+    button(row, `${t("ui.map_chat_ghost_label")} ${planned}`, () => actions.planned(), "vam-planned-more");
+  }
   return row;
 }
 
@@ -191,7 +195,9 @@ export function drawCardNames(
 function drawKids(flow: HTMLElement, kids: readonly LevelCard[], actions: FlowActions): void {
   const list = flow.createDiv("vam-read-list");
   for (const kid of kids) {
-    const big = list.createDiv({ cls: "vam-node vam-read-card", attr: { role: "button", tabindex: "0" } });
+    // A card that is only planned has nothing to open.
+    const attr: Record<string, string> = kid.planned ? {} : { role: "button", tabindex: "0" };
+    const big = list.createDiv({ cls: "vam-node vam-read-card", attr });
     big.dataset.levelId = kid.id;
     paintCardMarks(big, kid);
     const left = big.createDiv("vam-read-card-said");
@@ -203,6 +209,11 @@ function drawKids(flow: HTMLElement, kids: readonly LevelCard[], actions: FlowAc
     if (kid.below.length)
       for (const name of drawCardNames(big.createDiv("vam-read-inside is-cards"), kid.below)) {
         const id = name.dataset.levelId!;
+        if (isPlanned(id)) {
+          name.addClass("is-planned");
+          (name as HTMLButtonElement).disabled = true;
+          continue;
+        }
         name.addEventListener("click", event => {
           event.stopPropagation();
           actions.open(event, id);
@@ -217,6 +228,7 @@ function drawKids(flow: HTMLElement, kids: readonly LevelCard[], actions: FlowAc
         shortName
       );
     else big.addClass("is-short");
+    if (kid.planned) continue;
     big.addEventListener("click", event => {
       if (!(event.target as Element).closest("a, button")) actions.press(event, kid.id);
     });
@@ -359,6 +371,17 @@ const topIn = (flow: HTMLElement, el: HTMLElement): number =>
 /** The line with the names stands over the top of the text by then. */
 const UNDER_BAR = 44;
 
+/** Where the card's own text begins on the page. */
+export function paperTop(flow: HTMLElement): number | null {
+  const paper = flow.querySelector<HTMLElement>(".vam-read-paper");
+  return paper && topIn(flow, paper);
+}
+/** The same while that text is what is being read: it has reached the upper half of the screen. */
+export function textTop(root: HTMLElement): number | null {
+  const flow = root.querySelector<HTMLElement>("[data-scroll=page]");
+  const top = flow && flow.scrollTop > 0 ? paperTop(flow) : null;
+  return top !== null && top < flow!.scrollTop + flow!.clientHeight / 2 ? top : null;
+}
 /** The point or the row of a table that starts with these words. */
 const startsWith = (body: HTMLElement | null, key: string): HTMLElement | undefined =>
   Array.from(body?.querySelectorAll<HTMLElement>("li, p, td") ?? []).find(el =>
@@ -398,4 +421,12 @@ function followScroll(
   const end0 = now ? now.offsetLeft + now.offsetWidth - names.offsetLeft : 0;
   const starts = buttons.map(el => el.offsetLeft - names.offsetLeft);
   names.scrollLeft = starts.find(start => end0 - start <= names.clientWidth) ?? 0;
+}
+
+/** A footnote and the arrow back from it: both stand in the same text. */
+export function showFootnote(page: HTMLElement, href: string): void {
+  const note = Array.from(page.querySelectorAll("[id]")).find(el => el.id === decodeURIComponent(href.slice(1)));
+  const folded = note?.closest("details");
+  if (folded) folded.open = true;
+  note?.scrollIntoView?.({ block: "center" });
 }

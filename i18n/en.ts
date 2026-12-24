@@ -2690,6 +2690,13 @@ export const en = {
   "note.list_separator": ", ",
   "note.numbers_removed_0_1": "Removed {0} number(s) with no source found: {1}",
   "note.sentences_removed_0_1": "Removed {0} statement(s) no source was found for: {1}",
+  "note.conclusion_changed_0_1_2": 'the conclusion said "{0}", now "{1}": {2}',
+  "note.conclusion_removed_0_1": 'taken out of the conclusion: "{0}": {1}',
+  "note.conclusion_unfound_0": 'kept in the conclusion, though this research found nothing for or against it: "{0}"',
+  "note.conclusion_unexplained_0": 'the conclusion said "{0}"; that is no longer there, and the AI gave no reason',
+  "note.conclusion_cut_0": 'no room was left in the conclusion for "{0}"',
+  "note.log_joined_0_1": "{0}; {1}",
+  "note.detail_example_removed_0_1": 'the text no longer says "{0}": {1}',
   "error.outline_generate_empty_topic": "Enter a research topic before generating an outline.",
   "error.outline_generate_over_budget": "The topic and preset are too long to send; shorten them.",
   "error.outline_generate_note_too_long": "This card's note is too long to expand.",
@@ -3981,6 +3988,7 @@ export const en = {
   "ui.book_panel_rerun_card_0": "Rerun this book card: {0} (plan → write → check)",
   "ui.book_seam_label": "Check seam",
   "ui.book_seam_done": "I checked it, remove this tag",
+  "ui.book_seam_done_all_0": "I checked all {0}, remove these tags",
   "ui.book_seam_reason": "A neighbouring chapter changed; the join is not confirmed",
   "ui.book_card_menu_rerun": "Rewrite this part",
   "ui.book_card_menu_rerun_sub":
@@ -4106,8 +4114,10 @@ export const en = {
   "ui.book_tree_unavailable": "A book tree cannot be added to this map.",
   "ui.book_tree_failed": "Could not make the book tree. The map was left as it was.",
   "ui.book_item_skip": "Skip",
+  "ui.book_item_skip_all": "Skip all",
   "ui.book_item_unskip": "Undo",
   "ui.book_item_skipped": "Skipped",
+  "ui.book_item_skipped_all_0": "Skipped {0}",
   "ui.book_round_title_0": "“{0}”",
   "ui.book_round_rewrite_0": "Rewrites the text of {0}.",
   "ui.book_round_fix_0": "Changes a few sentences in {0}.",
@@ -4558,7 +4568,7 @@ export const en = {
   "ui.run_left_0": "{0} to look at",
   "ui.run_left_unsure": "The summary was replaced with a new one.",
   "ui.run_left_unsure_kept": "The summary was replaced with a new one. The old one is kept.",
-  "ui.run_left_backup": "Open the old text",
+  "ui.run_left_backup": "Open the earlier version",
   "ui.run_left_locked": 'Locked, so it was left as it is. To let the AI change it, press "Locked" on the card.',
   "ui.run_left_vague": "The title does not say what the card is about. Give it a clearer title and research it again.",
   "ui.run_left_nothing": "No card below it has content yet. Research those first.",
@@ -4569,6 +4579,9 @@ export const en = {
   "ui.run_left_busy": "The AI is working on it. Research it again when that is done.",
   "ui.run_left_not_started": "The research did not start. Press “Research all” again.",
   "ui.run_left_text_kept": "The text inside was replaced. The original is kept.",
+  "ui.run_left_quiet": "Clear these reminders",
+  "ui.run_replaced_0": "{0} with new text",
+  "ui.run_replaced_close": "Clear these reminders. The earlier versions are kept.",
   "ui.merged_cards_relinked_0":
     "Fixed cards that an earlier merge had linked to the wrong note: {0}. The cards they were merged from are in “Unassigned notes”.",
   "ui.just_done_0": "{0} just finished. Press to mark all as seen.",
@@ -4625,7 +4638,10 @@ export const en = {
   "ui.suggested_cards_drop_one": "Dismiss",
   "ui.suggested_cards_whole_map": "See the whole map's suggested cards…",
   "ui.suggested_cards_menu": "Add suggested cards…",
-  "ui.suggested_cards_more_0": "{0} more"
+  "ui.suggested_cards_more_0": "{0} more",
+  "ui.tag_close_all_0_1": 'Put away all {0} "{1}" tags',
+  "ui.tag_show_all_0_1": 'Show all {0} "{1}" tags again',
+  "ui.tag_again_all_0": "Research all {0} again…"
 } as const;
 
 export type TranslationKey = keyof typeof en;

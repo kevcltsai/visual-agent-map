@@ -533,14 +533,14 @@ export class LevelView {
       for (const el of Array.from(root?.querySelectorAll<HTMLElement>("[data-level-id]") ?? [])) {
         const ticked = ids.has(el.dataset.levelId!);
         el.toggleClass("is-selected", ticked);
+        if (ids.size) el.removeClass("is-last"); // Its frame looks like a tick.
         // The tick of the map's own cards; the card itself is what is pressed and what a screen reader reads.
         el.querySelector(":scope > .vam-level-check")?.remove();
         if (ticked) {
           const attr = { type: "checkbox", tabindex: "-1", "aria-hidden": "true" };
           el.createEl("input", { cls: "vam-level-check", attr }).checked = true;
         }
-        if (on) el.setAttr("aria-pressed", String(ticked));
-        else el.removeAttribute("aria-pressed");
+        el.setAttr("aria-pressed", on ? String(ticked) : null);
       }
   }
   /** Something the reading screen shows beside the map changed (「相關卡片」). */
@@ -800,14 +800,14 @@ export class LevelView {
       () => {
         if (!page.clientWidth || this.away) return;
         this.keepScroll();
-        if (page === this.page) this.pagePlace.note(page);
+        if (page === this.page) this.pagePlace.scrolled(page);
       },
       true
     );
     if (this.passage) this.markPassage(main, texts);
     fadeCut(main, texts);
     const here = this.faces.get(id);
-    if (here && (this.flows || menu.height > canvas.clientHeight)) here.scrollIntoView?.({ block: "nearest" });
+    if (here && (this.flows || menu.height > canvas.clientHeight)) this.pagePlace.showInList(here);
     if (this.hadFocus && !this.host.cardTextEdit().namingCard) page.focus({ preventScroll: true });
   }
 

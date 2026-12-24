@@ -12,6 +12,7 @@
 - A plan that only adds marks to a picture no longer says that it wants to "delete or rewrite". A translated picture is named after the picture, not after its folders.
 - "Level by level": a research that runs on the card you are reading can be stopped there, beside its state. When several cards find nothing on the web, that is said once and no longer once for each card.
 - The AI chat no longer says after every tree that the cards are written from its own knowledge; the frame of a card shows how far it was checked. Only when it thinks a claim in a new card is probably wrong does it name that one card and the claim, with a button that starts a quick research of it, told what to check.
+- Reading a card you had left halfway and opened again: the page no longer scrolls away by itself when the AI then adds or picks cards.
 - The list "Recently removed" is no longer cut off on its left side when the map is narrow.
 - Picture book: the list of what is left for you to look at shows three at first, so it no longer covers most of the map. One press shows the others, and another folds them again.
 - A research starts from the conclusion a card has instead of writing it anew: what agrees with the findings stays, what does not is changed or removed, and what is new is added. This holds for Quick research, Full research, Research all and Integrate. The note's update log says which sentence changed or went and why, which one stays although nothing was found for it, and when the AI gave no reason. A conclusion you wrote yourself is not touched.

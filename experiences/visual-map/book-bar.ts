@@ -243,6 +243,7 @@ export class BookBar {
     if (this.bookFixAgainAsking === path && !state.fixAgain) this.bookFixAgainAsking = null;
     const left = state.mustItems?.filter(item => !item.skipped);
     if (this.bookSkipped && this.bookSkipped.path !== path) this.bookSkipped = null;
+    if (this.bookUnfolded.path !== path) this.bookUnfolded = { path, open: false, top: 0 };
     const rerunAsk = this.chapterRewrite.rerunAskFor(path);
     // Giving up an unfinished book takes its own tree away; a finished one only becomes a plain mind map.
     const ownTree = state.mode !== "done" && !!bookTreeRemoval(map);
@@ -315,12 +316,14 @@ export class BookBar {
       openChapter: nodeId => void this.openBookChapter(nodeId),
       openIssues: () => void this.openBookOpenIssues(),
       hints,
+      unfoldItems: this.bookUnfolded,
       skipItem: {
         set: (ref, on) => void this.skipBookItem(path, ref, on),
         recent: ref => !!this.bookSkipped?.items.has(JSON.stringify(ref)),
         setAll: (refs, on) => {
-          // What was just skipped counts as hints: with no other hint open, that count needs no second press.
-          if (on && (!advisory || hints.closed))
+          // What the reader skipped counts as hints: with no other hint open, that count needs no second press.
+          const own = state.mustItems?.filter(item => item.skipped).length ?? 0;
+          if (on && (advisory === own || hints.closed))
             closeHints(this.plugin, [hintKey("book", runId, String(advisory + refs.length))]);
           void this.skipAllBookItems(path, refs, on);
         },
@@ -453,6 +456,8 @@ export class BookBar {
     this.bookBarFocus = asking ? "again-cancel" : "again-opener";
     if (!this.closed) this.render();
   }
+  /** Whether the reader unfolded the list of what is left, of which book, and how far it was scrolled. */
+  private bookUnfolded = { path: "", open: false, top: 0 };
   /** The things skipped since this map was opened or the last round began: their rows stay, with the way back. */
   private bookSkipped: { path: string; items: Set<string>; all?: readonly BookItemRef[] } | null = null;
   private async skipBookItem(path: string, ref: BookItemRef, on: boolean): Promise<void> {

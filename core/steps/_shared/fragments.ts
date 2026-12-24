@@ -12,6 +12,8 @@ import {
 } from "../../../i18n";
 import LabelAncestorsZH from "./label-ancestors.zh.md";
 import LabelAncestorsEN from "./label-ancestors.en.md";
+import LabelNearCardsZH from "./label-near-cards.zh.md";
+import LabelNearCardsEN from "./label-near-cards.en.md";
 import LabelAnchorContextZH from "./label-anchor-context.zh.md";
 import LabelAnchorContextEN from "./label-anchor-context.en.md";
 import FieldsAnchorContextZH from "./fields-anchor-context.zh.md";
@@ -131,6 +133,7 @@ export function withProviderOutput(contract: string, provider: "claude" | "codex
   return provider === "claude" ? `${contract}\n${inLanguage(CLAUDE_STRUCTURED_OUTPUT, language)}` : contract;
 }
 
+export const LABEL_NEAR_CARDS: FragmentPair = pair(LabelNearCardsZH, LabelNearCardsEN);
 export const LABEL_ANCHOR_CONTEXT: FragmentPair = pair(LabelAnchorContextZH, LabelAnchorContextEN);
 const FIELDS_ANCHOR_CONTEXT: FragmentPair = pair(FieldsAnchorContextZH, FieldsAnchorContextEN);
 export interface AnchorContextFields {

@@ -640,3 +640,19 @@ test('the list of a card in 逐層看, which has no toolbar, also has AI and Sty
   rows[2].run();
   assert.deepEqual(opened, [['ai', node.id, at], ['style', node.id, at]]);
 });
+
+test('a paint puts the switches in place once, and the new viewport has its classes while it is still empty', () => {
+  const { LevelView } = replay.load(`${base}/level-view.ts`, { obsidian });
+  const view = Object.create(LevelView.prototype), placed = [], has = {};
+  const node = name => ({ toggleClass: (cls, on) => void (has[`${name}.${cls}`] = on) });
+  Object.assign(view, { host: { mapCanvas: () => ({}) }, active: false, painting: false, placeSwitches: () => placed.push('switch') });
+  view.afterLines({});
+  assert.equal(placed.length, 1, 'lines drawn on their own (a card dragged) move the switches');
+  view.painting = true; // settle() began a paint
+  view.afterLines({});
+  assert.equal(placed.length, 1, 'inside a paint, paint() does it');
+  view.active = true;
+  const viewport = { ...node('viewport'), parentElement: node('canvas') };
+  assert.equal(view.mark(viewport), viewport);
+  assert.deepEqual(has, { 'viewport.has-levels': true, 'canvas.is-levels-shown': true });
+});

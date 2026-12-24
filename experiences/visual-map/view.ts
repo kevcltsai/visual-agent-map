@@ -2985,8 +2985,8 @@ export class VisualAgentMapView extends ItemView {
     else this.headerBar.renderMapTools(tools);
     const workspace = this.contentEl.createDiv("vam-workspace");
     // The workspace is a row: the chat window (put in first by mountMapChat) and the canvas.
-    const canvas = workspace.createDiv("vam-canvas");
-    this.mapCanvas.viewportEl = canvas.createDiv("vam-viewport");
+    const canvas = this.canvasChrome.startClear(workspace.createDiv("vam-canvas"));
+    this.mapCanvas.viewportEl = this.levels.mark(canvas.createDiv("vam-viewport"));
     if (this.selection.state.multiSelectMode) this.mapCanvas.viewportEl.addClass("is-selecting");
     // A full repaint makes a new viewport, so it takes the several-selected class again (else every selected card shows its row).
     this.cardToolbar.syncToolsVisibility();

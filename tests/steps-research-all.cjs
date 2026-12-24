@@ -446,6 +446,21 @@ test('knowledge outline: every card with title and summary, this card marked; ov
   assert.deepEqual(plain(S.knowledgeCards([{ id: 'x', parentId: null, title: 'x', summary: '', researched: false }], 'x')), [], 'a root with no subtopics has no tree');
 });
 
+test('buildKnowledgeOutline on a big map: it fills the room, summaries go first and from the far end, and the card itself stays', () => {
+  const nodes = [{ id: 'n0', parentId: null, title: 'T0', summary: 'S0 '.repeat(20), researched: false }];
+  for (let i = 1; i < 300; i++) nodes.push({ id: `n${i}`, parentId: `n${Math.floor((i - 1) / 3)}`, title: `T${i}`, summary: `S${i} `.repeat(20), researched: false });
+  const all = S.buildKnowledgeOutline(nodes, 'n0', 'en', 1e6), lines = text => text.split('\n');
+  assert.equal(lines(all).length, 300);
+  const some = S.buildKnowledgeOutline(nodes, 'n0', 'en', 12000), full = new Set(lines(all));
+  assert.ok(some.length <= 12000, 'within the room');
+  assert.equal(lines(some).length, 300, 'every title is kept while there are summaries to drop');
+  const cut = lines(some).filter(line => !full.has(line)).length;
+  assert.ok(cut > 0 && cut < 300);
+  assert.ok(12000 - some.length < 100, 'not one summary more than needed goes');
+  const tight = S.buildKnowledgeOutline(nodes, 'n0', 'en', 200);
+  assert.ok(tight.length <= 200 && /^- T0/.test(tight) && !/S\d/.test(tight));
+});
+
 test('the knowledge batch in the result: what it did, or why it did not start', () => {
   const none = { done: 0, skipped: 0, failed: 0, stopped: false, notStarted: false };
   const join = (outcome, batch, done = none) => plain(M.joinKnowledge(done, outcome, { cards: 3, blocked: 0, alone: true, aborted: false, ...batch }));

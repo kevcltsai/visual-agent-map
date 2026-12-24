@@ -255,6 +255,7 @@ export class LevelView {
     this.map = map;
     this.keepPlace();
     this.active = this.wanted() && this.readTrees();
+    this.painting = true;
     if (this.active && this.lent) {
       if (map && sameCamera(map.viewport, this.lent.camera)) map.viewport = { ...this.lent.own };
       this.lent = null;
@@ -322,6 +323,14 @@ export class LevelView {
     return this.trees.size > 0;
   }
 
+  /** A paint runs from settle() to paint(), which puts the switches in place itself. */
+  private painting = false;
+  /** The view's classes, set on a new viewport while it is empty: set later, they make the browser style every card again. */
+  mark(viewport: HTMLElement): HTMLElement {
+    viewport.toggleClass("has-levels", this.active);
+    viewport.parentElement?.toggleClass("is-levels-shown", this.active);
+    return viewport;
+  }
   /** After the map drew its cards and lines. */
   paint(): void {
     this.paintAll();
@@ -334,8 +343,8 @@ export class LevelView {
     this.page?.remove();
     this.layer = this.page = null;
     this.faces.clear();
-    viewportEl?.toggleClass("has-levels", this.active);
-    viewportEl?.parentElement?.toggleClass("is-levels-shown", this.active);
+    this.painting = false;
+    if (viewportEl) this.mark(viewportEl);
     if (!viewportEl || !stageEl || !this.map) return;
     if (!this.active) {
       // stop() ended the watch over the switch that stays in reach.
@@ -1030,7 +1039,7 @@ export class LevelView {
   afterLines(areas: { spineEls: ReadonlyMap<string, SVGElement>; refs: RefCards }): void {
     const canvas = this.host.mapCanvas();
     if (this.active) hideOriginals(canvas, this.map?.canvasItems ?? [], id => this.rootOf.has(id), areas);
-    this.placeSwitches();
+    if (!this.painting) this.placeSwitches();
   }
   private readonly switchEls: HTMLElement[] = [];
   private placeSwitches(): void {

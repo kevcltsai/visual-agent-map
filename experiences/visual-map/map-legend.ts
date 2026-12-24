@@ -79,11 +79,6 @@ export class MapLegend {
     else this.waitForMarks();
   }
 
-  /** Before the map is drawn anew; call what it returns after it. */
-  hold(): () => void {
-    return this.help.hold();
-  }
-
   /** 逐層看 opened a card, or came back to the whole map. */
   setReading(on: boolean): void {
     if (on === this.aside) return;

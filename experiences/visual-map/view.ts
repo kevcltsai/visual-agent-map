@@ -2809,7 +2809,6 @@ export class VisualAgentMapView extends ItemView {
     const styleHeld = this.cardStyle.detachStylePopover();
     const pickerHeld = this.treeProofMenu.detachTreePicker();
     const restoreSearch = this.mapFind.holdMapSearch();
-    const restoreHelp = this.layoutControls.legend.hold();
     this.mapSourcesControl?.detach();
     // A name being typed survives the repaint as its draft; one whose card is gone is dropped.
     this.cardTextEdit.suspendInlineName?.();
@@ -3118,7 +3117,6 @@ export class VisualAgentMapView extends ItemView {
     this.canvasChrome.syncStatusBarClearance();
     this.presentationSession.applyPresentationMarks();
     restoreSearch();
-    restoreHelp();
   }
   private renderNode(shownNode: MapNode, cut: ReadonlySet<string> = this.cardMarks.cutIds()): void {
     if (!this.mapCanvas.stageEl) return;

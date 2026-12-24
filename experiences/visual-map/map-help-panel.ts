@@ -33,6 +33,9 @@ export class MapHelpPanel {
   private input: HTMLInputElement | null = null;
   private body: HTMLElement | null = null;
   private back: HTMLElement | null = null;
+  /** The field has the focus, or had it when the map was drawn anew. */
+  private typing = false;
+
   constructor(private readonly host: Host) {}
 
   /** The contents, asked for from the marks alone. */
@@ -47,24 +50,22 @@ export class MapHelpPanel {
     this.trail = [];
     this.query = "";
     this.scroll = 0;
+    this.typing = false;
   }
   focus(): void {
     this.input?.focus({ preventScroll: true });
   }
-  /** Before the map is drawn anew: the returned function names the marks now on it and gives the field its focus and caret back. */
-  hold(): () => void {
+  /**
+   * After the map was drawn anew: the panel stood before the cards and lines did, so the marks now on it are named here; the field that
+   * had the focus has it back, with the caret where it was.
+   */
+  private settle(old: HTMLInputElement | null): void {
     const { input } = this;
-    const focused = !!input && input.ownerDocument?.activeElement === input;
-    const [start, end] = focused ? [input.selectionStart, input.selectionEnd] : [null, null];
-    return () => {
-      const { input: next } = this;
-      if (!next?.isConnected) return;
-      // The panel stood before the cards and lines were drawn.
-      if (this.shown === "home" && !this.query.trim()) this.draw(this.scroll);
-      if (!focused) return;
-      next.focus({ preventScroll: true });
-      if (start !== null && end !== null) next.setSelectionRange(start, end);
-    };
+    if (!input?.isConnected || old === input) return;
+    if (this.shown === "home" && !this.query.trim()) this.draw(this.scroll);
+    if (!old || !this.typing) return;
+    input.focus({ preventScroll: true });
+    if (old.selectionStart !== null) input.setSelectionRange(old.selectionStart, old.selectionEnd);
   }
   /** Esc: first empties the search, then goes one step back; false when there is nothing left but to close. */
   stepBack(): boolean {
@@ -112,7 +113,12 @@ export class MapHelpPanel {
       const [first] = searchHelp(this.query);
       if (first) this.follow(first);
     });
+    input.addEventListener("focus", () => (this.typing = true));
+    // Taken away with the map, it is not left: only a field that still stands has lost the focus.
+    input.addEventListener("blur", () => void Promise.resolve().then(() => input.isConnected && (this.typing = false)));
+    const old = this.input;
     this.input = input;
+    void Promise.resolve().then(() => this.settle(old));
     const body = (this.body = root.createDiv("vam-maphelp-body"));
     body.addEventListener("scroll", () => (this.scroll = body.scrollTop));
     this.draw(this.scroll);
